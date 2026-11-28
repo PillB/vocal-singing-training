@@ -183,7 +183,7 @@ test.describe("practice clock boundaries after permission and in the rate ladder
     await page.evaluate(() => {
       const gum = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
       window.__qaMicAsked = false;
-      navigator.mediaDevices.getUserMedia = (...args) => {
+      const delayedMic = (...args) => {
         window.__qaMicAsked = true;
         return new Promise((resolve, reject) => {
           window.__qaReleaseMic = async () => {
@@ -191,6 +191,10 @@ test.describe("practice clock boundaries after permission and in the rate ladder
           };
         });
       };
+      // WebKit dispatches through MediaDevices.prototype; delaying only the
+      // instance let the take start before this test's permission barrier.
+      navigator.mediaDevices.getUserMedia = delayedMic;
+      if (typeof MediaDevices !== "undefined") MediaDevices.prototype.getUserMedia = delayedMic;
     });
     await page.locator("#btn-practice-start").click();
     await expect.poll(() => page.evaluate(() => window.__qaMicAsked)).toBe(true);

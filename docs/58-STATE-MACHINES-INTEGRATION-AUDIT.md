@@ -1,5 +1,11 @@
 # 58 — Forensic state machines and integrated skill-set QA
 
+**Historical snapshot:** the first-visit entry proposal below was subsequently
+replaced by second-document-session discovery. See the current
+[state-machine atlas and follow-up diagnosis](63-STATE-MACHINE-ATLAS.md) and
+[research/implementation ledger](61-SKILL-DISCOVERY-AND-ACCESS.md)
+for current behavior and verification limits.
+
 **Audit date 2026-11-27** · PR #65 stacked on #64. Status: inspected repository and executed *local Chromium* tests on the feature checkout; **not a production skill-set release**. Sources: js/app.js, js/session.js, js/session-sets.js, js/practice-days.js, js/daily-loop.js, js/voice-path.js, js/storage.js, js/sync.js, workers/entitlements/src, docs/53, 55, 57.
 
 ## Verified architectural inventory: explicit and implicit machines

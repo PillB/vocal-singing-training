@@ -8034,7 +8034,10 @@ body.view-exercise .highway-stage {
     container-type: inline-size;
   }
   body .app-header:has(#header-nav) .header-actions {
-    flex: 0 0 auto;
+    /* CSS zoom does not change viewport media queries. Allow the utility
+       group to wrap inside the available row rather than pushing Help out. */
+    flex: 0 1 auto;
+    min-width: 0;
   }
 }
 @container (max-width: 20rem) {

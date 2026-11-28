@@ -1075,17 +1075,23 @@
     return !!map[feature];
   }
 
+  function skillTrialEnd(ent, fallback) {
+    const end = Date.parse(ent.expiresAt);
+    return Number.isFinite(end) ? end : fallback;
+  }
+
   /** Pro curriculum has an explicit launch preview; never silently starts a trial. */
   function skillSetAccess() {
     const ent = getEntitlement();
     const dates = [ent.expiresAt, ent.licenseExpiresAt].map(Date.parse).filter(Number.isFinite);
-    const endsAt = dates.length ? Math.min(...dates) : null;
-    const current = endsAt === null || nowMs() < endsAt;
+    const refreshAt = dates.length ? Math.min(...dates) : null;
+    const current = refreshAt === null || nowMs() < refreshAt;
     const entitled = can("skill_sets") && current;
     const preview = cfg().skillSetsRequirePro === false;
-    const trial = ent.plan === "trial" || ent.source === "trial";
+    const trial = ent.plan === "trial" || ent.source === "trial" || licenseClaims()?.source === "trial";
+    const endsAt = trial ? skillTrialEnd(ent, refreshAt) : refreshAt;
     const mode = entitled ? (trial ? "trial" : "pro") : (preview ? "preview" : trialStartedAt() ? "expired" : "locked");
-    return { allowed: entitled || preview, mode, endsAt: entitled ? endsAt : null };
+    return { allowed: entitled || preview, mode, endsAt: entitled ? endsAt : null, refreshAt: entitled ? refreshAt : null };
   }
 
   function exportProgressJson() {

@@ -254,3 +254,24 @@ test("verified signed Pro permits a skill start under the future policy", async 
   expect(await second.evaluate(() => VTStorage.getSession()?.set)).toBe("s-skill-breath");
   expect(await second.evaluate(() => VTBilling.trialStartedAt())).toBeNull();
 });
+
+test("a signed account trial shows its real seven-day end while retaining the shorter verification limit", async ({ page, context }) => {
+  await initBrowser(context);
+  await bootPage(page, true);
+  const second = await context.newPage();
+  await patchBillingConfig(second, { skillSetsRequirePro: true });
+  const license = await mintLicense({ origin: BASE, provider: "trial" });
+  const claims = { ...license.claims, source: "trial", periodEnd: license.claims.iat + 7 * 86400 };
+  license.token = await license.sign(claims);
+  await installLicense(second, license);
+  await second.route("https://entitlements.invalid/**", (route) => route.fulfill({ status: 503, json: { ok: false, reason: "offline" } }));
+  await second.goto(BASE + "/", { waitUntil: "domcontentloaded" });
+  await waitForLicenseState(second, "ok");
+  await showSkills(second);
+  await expect(second.locator("#skill-access-status")).toContainText(/prueba/i);
+  const access = await second.evaluate(() => VTBilling.skillSetAccess());
+  expect(access).toEqual({ allowed: true, mode: "trial", endsAt: claims.periodEnd * 1000, refreshAt: claims.exp * 1000 });
+  await second.locator('[data-set-start="s-skill-breath"]').click();
+  await expect(second.locator("#view-exercise")).toHaveClass(/active/);
+  expect(await second.evaluate(() => VTBilling.trialStartedAt())).toBeNull();
+});

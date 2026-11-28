@@ -9,6 +9,16 @@ for (const [lang, dayWords, sessionWords, explanation] of [
   test(`weekly units stay distinct and a synced 14-session goal survives rendering (${lang})`, async ({ page }) => {
     await enableQaPro(page);
     await boot(page, { lang, mic: "silent" });
+    // The day-range goal deliberately appears only after a first practice day.
+    // Model a returning learner before asserting that surface's units.
+    await expect(page.locator("#loop-today")).toBeHidden();
+    await page.evaluate(() => {
+      const take = VTStorage.saveExerciseResult("s7-humming", { durationSec: 60 });
+      VTDays.record({ exerciseId: "s7-humming", sec: 60, saved: true, bump: true, source: "save", day: take.day });
+    });
+    await page.locator('[data-view="history"]').first().click();
+    await page.locator('[data-view="home"]').first().click();
+    await expect(page.locator("#loop-today")).toBeVisible();
     await expect(page.locator("#loop-goal-label")).toContainText(dayWords);
     await page.evaluate(() => VTStorage.setGoals({ weeklySessionsTarget: 14 }));
     await page.locator('[data-view="history"]').first().click();

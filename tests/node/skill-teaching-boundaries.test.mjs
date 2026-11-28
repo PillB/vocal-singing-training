@@ -107,7 +107,7 @@ test("future gated starts require explicit trial consent and stop exactly at its
   q.setTime(end - 1);
   assert.equal(q.win.VTSets.skillAccess().allowed, true);
   q.setTime(end);
-  assert.deepEqual(plain(q.win.VTSets.skillAccess()), { allowed: false, mode: "expired", endsAt: null });
+  assert.deepEqual(plain(q.win.VTSets.skillAccess()), { allowed: false, mode: "expired", endsAt: null, refreshAt: null });
   assert.equal(q.win.VTSets.start("s-skill-pitch"), null);
   assert.equal(JSON.stringify(q.win.VTStorage.getSession()), saved, "denying a new start does not delete the existing session");
   assert.equal(q.win.VTBilling.startTrial().reason, "used");

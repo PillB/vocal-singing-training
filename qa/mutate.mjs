@@ -1394,6 +1394,7 @@ export const MUTANTS = {
     ["LF19 late microphone permission starts hidden practice credit", "js/app.js", "state.sessionPractice.liveSince == null && !document.hidden", "state.sessionPractice.liveSince == null", "permission granted after hiding", "tests/practice-hidden-time.spec.js"],
     ["LF20 rate ladder scores wall time including time hidden", "js/practice-modes.js", "const sec = Number.isFinite(ctx?.practicedSec) ? Math.max(0, ctx.practicedSec) : 0;", "const sec = (performance.now() - (st.wallStart || st.startedAt)) / 1000;", "rate ladder's minutes exclude hidden", "tests/practice-hidden-time.spec.js"],
     ["LF27 zoomed skill sheet ignores its available grid height", "css/session-sets.css", "max-height: min(calc(100dvh - 2rem), 100%);", "max-height: calc(100dvh - 2rem);", "200% CSS layout scale", "tests/skill-discovery-access.spec.js"],
+    ["LF29 enlarged header refuses to shrink inside the viewport", "css/styles.css", "flex: 0 1 auto;\n    min-width: 0;", "flex: 0 0 auto;", "200% CSS layout scale", "tests/skill-discovery-access.spec.js"],
     ["LF28 desktop Stop shrinks below the practice hit target", "css/styles.css", "  padding: 0.4rem 0.75rem;\n  min-height: var(--min-tap);", "  padding: 0.4rem 0.75rem;\n  min-height: 40px;", "pitch graph off/on", "tests/skill-teaching.spec.js"],
     ["LF23 skill training overwhelms the first visit", "js/session-sets.js", "entry.hidden = !discovery.eligible;", "entry.hidden = false;", "first website session", "tests/skill-discovery-access.spec.js"],
     ["LF24 reloading the same tab counts as a return visit", "js/session-sets.js", 'if (session === "first" || session === "return") return { eligible: session === "return", celebrate: false };', "", "first website session", "tests/skill-discovery-access.spec.js"],
@@ -2131,12 +2132,16 @@ MUTANTS["promises-time-2"] = TIME_LIMIT.slice(THIRD, 2 * THIRD);
 MUTANTS["promises-time-3"] = TIME_LIMIT.slice(2 * THIRD);
 
 MUTANTS.sets.push(...[
+  ["SM1 fractional or negative session indices are resumable", "js/session.js", "if (!Number.isInteger(s.index) || s.index < 0 || s.index > s.order.length) return null;", "if (!Number.isFinite(s.index)) return null;", "tests/node/session-state-machine.test.mjs"],
+  ["SM2 a completed session advances again", "js/session.js", 'if (!s || s.status === "completed") return s;', "if (!s) return s;", "tests/node/session-state-machine.test.mjs"],
+  ["SM3 a contradictory session status resumes", "js/session.js", 'if ((s.status === "completed") !== (s.index === s.order.length)) return null;', "", "tests/node/session-state-machine.test.mjs"],
+  ["SK9 a signed account trial is presented as paid Pro", "js/billing.js", ' || licenseClaims()?.source === "trial"', '', "tests/node/skill-access-policy.test.mjs"],
   ["SK8 returning home replays the discovery celebration", "js/session-sets.js", 'event.currentTarget.classList.remove("is-new-skill");', "return;", "tests/node/skill-teaching-boundaries.test.mjs"],
   ["SK7 delayed next-day review is accepted in a short same-session set", "qa/audit-skill-sets.mjs", "if(ex?.audio?.reviewWorkflow)", "if(false)", "tests/node/skill-sets.test.mjs"],
   ["SK5 stale saved order receives incompatible new curriculum teaching", "js/session-sets.js", "    if (JSON.stringify(session.order) !== JSON.stringify(set.order)) return null;", "", "tests/node/skill-teaching-boundaries.test.mjs"],
   ["SK6 new steps retain quiet feedback from the prior step", "js/session-sets.js", 'if (teachingStep !== key || !context) $("#view-exercise")?.classList.remove("skill-feedback-quiet");', 'if (!context) $("#view-exercise")?.classList.remove("skill-feedback-quiet");', "tests/node/skill-teaching-boundaries.test.mjs"],
   ["SK1 future premium gate silently becomes a launch preview", "js/billing.js", "const preview = cfg().skillSetsRequirePro === false;", "const preview = true;", "tests/node/skill-access-policy.test.mjs"],
-  ["SK2 trial or paid expiry is ignored", "js/billing.js", "const current = endsAt === null || nowMs() < endsAt;", "const current = true;", "tests/node/skill-access-policy.test.mjs"],
+  ["SK2 trial or paid expiry is ignored", "js/billing.js", "const current = refreshAt === null || nowMs() < refreshAt;", "const current = true;", "tests/node/skill-access-policy.test.mjs"],
   ["SK3 missing premium curriculum tag passes authoring", "qa/audit-skill-sets.mjs", 'if(set.accessTier!=="pro")', "if (false)", "tests/node/skill-sets.test.mjs"],
   ["SK4 locked direct skill start reaches the engine", "js/session-sets.js", 'if (set.kind === "skill" && !skillAccess().allowed) return null;', "", "tests/node/skill-sets.test.mjs"]
 ].map(([name,file,from,to,spec])=>({name,file,from,to,cmd:node([spec])})));

@@ -29,3 +29,4 @@ Personal operator emails, resource IDs and credential recovery references are
 in ignored private records. Never copy those records into a public wiki.
 
 - [Skill discovery, Pro access and authentic transfer](../61-SKILL-DISCOVERY-AND-ACCESS.md): second-tab discovery, explicit rollout policy and current verification gates.
+- [State-machine atlas](../63-STATE-MACHINE-ATLAS.md): owner inventory, transition/sequence diagrams, invalid session states, signed trial horizons, month-long cross-tab simulation and deployment boundaries. Final-tree hosted verification remains required.

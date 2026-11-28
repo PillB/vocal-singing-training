@@ -1187,7 +1187,8 @@
     status.hidden = false;
     status.textContent = skillAccessMessage(access);
     modal.querySelectorAll("[data-skill-set]").forEach((button) => paintSkillStart(button, access));
-    if (access.endsAt) accessTimer = setTimeout(refreshSkillAccess, Math.max(1, Math.min(3600000, access.endsAt - Date.now() + 1)));
+    const refreshAt = access.refreshAt || access.endsAt;
+    if (refreshAt) accessTimer = setTimeout(refreshSkillAccess, Math.max(1, Math.min(3600000, refreshAt - Date.now() + 1)));
   }
 
   function paintSkillStart(button, access) {

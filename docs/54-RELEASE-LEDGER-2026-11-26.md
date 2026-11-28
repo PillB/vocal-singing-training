@@ -245,3 +245,37 @@ final changed-head hosted browser, merge and live checks pending. PR53 merged
 only to its feature base (ca2292f); PR51 remains draft. Updated AGENTS.md and
 CLAUDE.md references preserve the existing per-round falsifiability and<=15
 complexity contract. Versioned wiki is updated locally; remote wiki unpublished.
+
+## 2026-11-28 — State-machine inventory and failed-run follow-up
+
+[State-machine atlas](63-STATE-MACHINE-ATLAS.md) documents module owners,
+orthogonal states, diagrams, CAS/outbox/pooling decisions, five adversarial
+lenses and precise residual gates. Source baseline main5d740f3; integrated
+PR63 df9bb413 run46104870868 had34successful/5failed/3intentional skipped
+jobs. The merge watcher stopped without writing main. Both Safari layout
+shards passed; remaining failures are recorded with actual snapshots/logs.
+
+Header controls extended6px beyond1280 at200% CSS scale: permit wide-row
+shrink/wrapping, retaining actual hit/overflow assertions (LF29). Returning
+weekly-goal fixture now earns a first day before reading that intentionally
+hidden first-use surface. Safari delayed-permission hook now intercepts
+instance and prototype: the trace showed practice already live while its
+old instance-only hook reported no request. No production mic behavior was
+changed for that fixture. An unseeded low-fan VAD early-speech failure is
+retained as a limitation; three reproducible waveform seeds replace the
+unreconstructable input without weakening the detector assertions.
+
+State audit found fractional/contradictory persisted session cursors and
+repeated advancement after completion. Validate order/index/status at read
+and make terminal advancement a no-op; retain raw malformed storage for
+recovery. Signed account trials now use verified source for copy and separate
+actual trial end from token refresh/verification expiry. No later period end
+can authorize an expired token, and no unsigned account label grants access.
+
+Local integrated core1536tests/1532pass/0fail/4existing payment TODO. New
+session/policy tests and negative mutations protect invalid cursor, terminal
+idempotency and signed trial semantics. Final hosted browser/merge/deployment
+verification still pending. The month simulation is added to early CI;
+it walks surfaces after daily routines, not every individual note. No claim
+of exhaustive physical/device/admin interaction coverage. Remote wiki remains
+unpublished; this repository's versioned wiki is maintained.

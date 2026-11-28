@@ -39,3 +39,13 @@ explicit; every planted session/access defect killed; focused Chromium and
 WebKit/phone interaction tests; month usage and cross-tab consistency; exact
 merged tree, deployed bytes and live Playwright journeys. Physical iOS audio,
 teacher/novice and assistive-technology checks remain distinct release gates.
+
+Completed head0ec20ea:37CI checks passed,3reviewed skips,2mutation failures.
+LF9's duplicate mode finalization no longer changes foreground duration, so
+the test must also observe exactly one real finalizer call across Stop,
+reflection and navigation. C14's old bad-index fixtures also had invalid
+statuses, so the status validator masked index-guard removal; six new cases
+corrupt only the index of a valid session. Both original mutants remain.
+The new head requires fresh baseline/mutation CI before merge. The release
+watcher stopped without merging. See the dated ledger for primary evidence,
+negative controls and the distinction between local and hosted verification.

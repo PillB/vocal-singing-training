@@ -309,3 +309,65 @@ gating remains intact. The learner mutation gate again refused its red
 baseline instead of reporting false kills. Stronger usage head5c6bb1c was
 published before this later log arrived; this fixture correction needs a new
 exact-head browser result.
+
+Final0ec20ea focused journeys passed, including per-step/two-tab month use and
+Free/Pro weekly goals. Learner job140988484042 then killed28of29mutants; LF9
+survived. Diagnosis: the new foreground-duration calculation independently
+prevents the old7-minute inflation even when a stopped mode is finalized again.
+The old metric-only oracle therefore no longer proves the finalizer's
+exactly-once callback contract. Preserve the mutant and real metric assertions;
+observe/delegate the real mode callback and assert one invocation before and
+after reflection/navigation. No production code changed for this correction.
+All other learner mutations, including cross-tab month coherence, hidden
+permission, graph quieting, enlarged sheet/header and Stop size, were killed.
+The gate correctly stopped merge; the strengthened callback oracle needs its
+new exact-head baseline/mutation/browser result.
+
+Callback-oracle rationale: [MDN Reflect.apply](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Reflect/apply)
+preserves the real receiver, arguments and return value; the observer counts
+invocations without replacing the mode's calculation. Reject checking only
+duration (LF9 survived that oracle) or substituting a canned mode result (would
+hide integration defects). The trade-off is deliberate callback-protocol
+coupling alongside the existing user-visible duration/summary assertions.
+
+The completed0ec20ea CI has37successful checks,3reviewed skips and2failures.
+Regress job140988484025 killed54of55mutants: C14 survived because every old
+bad-index fixture also lacked a valid status. The new status guard rejected
+these fixtures independently, masking removal of the index guard. Reject
+weakening either production guard or dropping the mutation. Add browser cases
+that keep the complete valid session and corrupt only its index (missing,
+null, numeric string, negative, fractional and beyond the order). The existing
+valid cursor and step-completion controls remain. Trade-off: six extra browser
+boots in exchange for isolating the persisted-cursor boundary. Hosted mutation
+verification is still pending. The first local core attempt in this resumed
+round was blocked by sandbox EPERM on the harness's127.0.0.1 listener; rerun
+with the existing authorized test-server permission, not a code workaround.
+
+Research: [Stryker's survivor definition](https://stryker-mutator.io/docs/mutation-testing-elements/mutant-states-and-metrics/)
+requires a discriminating test, not deleting the survivor;
+[MDN Number.isInteger](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Number/isInteger)
+confirms that numeric strings, null and fractions are distinct invalid inputs.
+Five review lenses for this test-only round: malformed input (isolate each
+bad cursor against otherwise valid fields); interruptions (observe the real
+finalizer across Stop/reflection/navigation); accessibility (no UI changes,
+prior viewport/keyboard CI remains historical evidence); numerical validity
+(keep duration/summary and valid-cursor controls); integration/privacy/CI
+(preserve both mutations and release gate, no secrets or production changes).
+Four visual passes are unchanged-source historical evidence, not fresh human
+or device signoff. The independent QA thread resumed and approved both test
+corrections after source review and separate execution of the real session
+reader against all six C14 inputs and valid/terminal controls. This is reader-
+and source-level review; it did not run fresh hosted browsers. LF9 directly
+covers the rate-ladder Stop/reflection/leave-save protocol, not every mode,
+permission cancellation or physical-device callback.
+
+Resumed default-concurrency core:1538tests,1533pass,1fail,4known payment
+TODO. The failure is the existing five-year-history wall-time oracle:84.3ms
+against the unchanged60ms ceiling. A concurrent GitHub inventory fan-out was
+also running on this host; that is a plausible scheduling contributor, not
+proof of the cause. Retain the failure log and run the same full assertions
+with Node test-file concurrency1. Do not increase the limit, retry browser
+assertions or call a serial result equivalent to a parallel performance proof.
+All six isolated C14 inputs were independently checked through JSON
+persistence against the real reader and exact retained mutation: correct
+rejects, mutant accepts; hosted integrated browser proof remains required.

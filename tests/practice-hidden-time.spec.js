@@ -114,11 +114,25 @@ test.describe("QA-78 a take is ended once", () => {
     await openExercise(page, "v1-diction");
     await ownClock(page);
     await startTake(page);
+    // Observe the real mode callback and delegate its actual measurement.
+    // Frozen foreground duration now masks a duplicate stop's old 7-minute
+    // symptom; a stopped take must still finalize its mode exactly once.
+    await page.evaluate(() => {
+      const mode = VTApp.getState().modeInstance;
+      if (typeof mode?.onStop !== "function") throw Error("Expected the real rate-ladder finalizer");
+      const original = mode.onStop;
+      window.__qaModeStops = 0;
+      mode.onStop = function (...args) {
+        window.__qaModeStops++;
+        return Reflect.apply(original, this, args);
+      };
+    });
     await page.clock.fastForward(3 * 60000);
     await page.locator("#btn-practice-stop").click();
     await expect.poll(() => page.evaluate(() => VTApp.getState().practiceLive)).toBe(false);
     const minutes = page.locator('#metrics-form [name="duration"]');
     await expect(minutes, "control: the take filled in its own minutes").toHaveValue("3");
+    expect(await page.evaluate(() => window.__qaModeStops), "one finalization for the live take").toBe(1);
     const summary = await page.evaluate(() => VTApp.getState().rate.summary);
     // Reading the review for 4 minutes, then Inicio: the leave question, and "Puntuar ahora".
     await page.clock.fastForward(4 * 60000);
@@ -127,6 +141,7 @@ test.describe("QA-78 a take is ended once", () => {
     await expect(page.locator("#view-exercise")).toHaveClass(/active/);
     await expect(minutes).toHaveValue("3");
     expect(await page.evaluate(() => VTApp.getState().rate.summary), "the take's own words stay on the card").toBe(summary);
+    expect(await page.evaluate(() => window.__qaModeStops), "reflection/navigation cannot finalize the stopped mode again").toBe(1);
   });
 });
 

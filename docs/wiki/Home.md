@@ -1,6 +1,6 @@
 # Vocal Studio project wiki
 
-Versioned wiki source, updated 2026-11-27. **Not yet published to the GitHub wiki.**
+Versioned wiki source, updated 2026-11-28. **Not yet published to the GitHub wiki.**
 Reconcile current remote pages before publishing; do not overwrite newer work.
 
 - [Operations and recovery](Operations-and-recovery.md): where services live,
@@ -30,3 +30,6 @@ in ignored private records. Never copy those records into a public wiki.
 
 - [Skill discovery, Pro access and authentic transfer](../61-SKILL-DISCOVERY-AND-ACCESS.md): second-tab discovery, explicit rollout policy and current verification gates.
 - [State-machine atlas](../63-STATE-MACHINE-ATLAS.md): owner inventory, transition/sequence diagrams, invalid session states, signed trial horizons, month-long cross-tab simulation and deployment boundaries. Final-tree hosted verification remains required.
+- [State integration issue context](../issues/state-machine-integration.md):
+  the latest completed CI stopped merge on two surviving mutations; preserved
+  mutants and isolated callback/cursor tests require new exact-head checks.

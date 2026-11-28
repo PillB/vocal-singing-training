@@ -154,6 +154,15 @@ literal enum. Some takes do not request a recording; that branch still stops
 the engine and credits foreground time once. Physical audio output, headset
 routing and actual iOS interruption cycles remain unverified by emulation.
 
+The mode's finalizer runs once for the live take. Later navigation from
+reflection must retain its result without invoking it again. LF9 now observes
+the real rate-ladder callback and delegates its calculation, in addition to
+checking saved duration/summary. Foreground-time freezing can hide the old
+duration symptom of duplicate finalization, so duration alone is insufficient.
+Likewise, malformed-cursor fixtures must keep a valid status: otherwise the
+status guard masks a missing index guard (C14). Both retained mutations must
+be killed on the final hosted head before release.
+
 ## One record, multiple projections
 
 ```mermaid

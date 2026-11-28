@@ -1,7 +1,7 @@
 /**
  * A learner's first month, day by day, with every surface read after each step (state-machine inventory,
  * 2026-11-26). The test keeps its own account of what was practised (which days, how many takes, how many
- * seconds the clock ran), and after the first visit and after each day's basics it walks Inicio, Plan,
+ * seconds the clock ran), and after the first visit and every individual guided step it walks Inicio, Plan,
  * Historial and Inicio again, and reads a second tab that was open all along and never reloaded. Each surface
  * must say what the test did: the same days, the same week, the same takes, no more minutes than were sung.
  *
@@ -11,6 +11,9 @@
  */
 const { test, expect } = require("@playwright/test");
 const { boot } = require("./helpers/e2e");
+// The month oracle names local calendar days; do not inherit the runner's zone.
+// Midnight, DST and other zones are independently exercised by local-day tests.
+test.use({ timezoneId: "America/Lima" });
 
 // Noon UTC: the same calendar day in every time zone from -11 to +11, so the day keys do not move with the host.
 const at = (d) => new Date(`2026-11-${String(d).padStart(2, "0")}T12:00:00Z`);
@@ -58,18 +61,27 @@ async function walk(page) {
   return { home, planWeek, history, again: await readHome(page) };
 }
 
-/** The day's basics from Inicio's main button: two steps, each sung for STEP_MS. */
-async function basics(page) {
+/** Two steps, each sung for STEP_MS; navigate and inspect every surface between steps. */
+async function basics(page, afterStep) {
   await page.locator("#btn-next-step").click();
   await page.clock.runFor(500);
   let takes = 0;
-  for (let i = 0; i < 2 && (await page.locator("#btn-practice-start").isVisible()); i += 1) {
+  for (let i = 0; i < 2; i += 1) {
+    await expect(page.locator("#btn-practice-start"), `guided step ${i + 1} is reachable`).toBeVisible();
     await page.locator("#btn-practice-start").click();
     await page.clock.fastForward(STEP_MS);
     // Not awaited in the page: the step's way out may wait on a timer, which only this clock moves.
     await page.evaluate(() => void window.VTApp.advanceStructured("next"));
     await page.clock.runFor(400);
     takes += 1;
+    if (await page.locator("#loop-done-close").isVisible()) await page.locator("#loop-done-close").click();
+    await afterStep(takes);
+    if (i === 0) {
+      await page.bringToFront();
+      await expect(page.locator("#btn-next-step")).toBeVisible();
+      await page.locator("#btn-next-step").click();
+      await page.clock.runFor(500);
+    }
   }
   if (await page.locator("#loop-done-close").isVisible()) await page.locator("#loop-done-close").click();
   await page.clock.runFor(300);
@@ -119,7 +131,20 @@ test.describe("a learner's first month, every surface after every step", () => {
       expect(before.home.days, `day ${d} on load: the days practised so far`).toBe(done.length);
       expect(before.again, `day ${d}: Inicio reads the same after a walk through Plan and Historial`).toEqual(before.home);
 
-      const sung = await basics(tab);
+      const priorWeekDays = done.filter((x) => x >= mondayOf(d) && x <= d).length;
+      const sung = await basics(tab, async (step) => {
+        const label = `day ${d}, step ${step}`;
+        const current = await walk(tab);
+        expect(current.home.days, `${label}: days do not multiply with takes`).toBe(done.length + 1);
+        expect(current.history.sessions, `${label}: each completed take appears once`).toBe(takes + step);
+        expect(current.history.weekTakes, `${label}: weekly session count`).toBe(priorWeekDays * 2 + step);
+        expect(current.again, `${label}: navigation does not alter the record`).toEqual(current.home);
+        await other.clock.runFor(600);
+        const mirrored = await walk(other);
+        expect(mirrored.home, `${label}: other tab's home`).toEqual(current.home);
+        expect(mirrored.history, `${label}: other tab's history`).toEqual(current.history);
+        expect(mirrored.planWeek, `${label}: other tab's plan`).toEqual(current.planWeek);
+      });
       expect(sung, `day ${d}: the basics are two takes`).toBe(2);
       done.push(d);
       takes += sung;

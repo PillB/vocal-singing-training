@@ -871,8 +871,8 @@ export const MUTANTS = {
       ["C4 the metronome-speech deck turns over at UTC midnight again (QA-36)", "js/practice-modes.js", "const day = Math.floor(Date.parse(`${dayKey}T00:00:00Z`) / 86400000);", "const day = Math.floor(Date.now() / 86400000);"],
       ["C17 the coach summary .txt is named for the UTC day again, beside a JSON named for the learner's (QA-36)", "js/app.js", "at.download = `vocal-studio-coach-summary-${day}.txt`;", "at.download = `vocal-studio-coach-summary-${new Date().toISOString().slice(0, 10)}.txt`;"],
       // QA-44: an object is not yet a session; the fields the callers dereference must be there
-      ["C13 a stored session with no order array is used (QA-44)", "js/session.js", "!Array.isArray(s.order) || !Number.isFinite(s.index)", "!Number.isFinite(s.index)"],
-      ["C14 a stored session with no numeric index is used (QA-44)", "js/session.js", "!Array.isArray(s.order) || !Number.isFinite(s.index)", "!Array.isArray(s.order)"],
+      ["C13 a stored session with no order array is used (QA-44)", "js/session.js", 'if (!s || typeof s !== "object" || !Array.isArray(s.order)) return null;', 'if (!s || typeof s !== "object") return null;'],
+      ["C14 a stored session with no numeric index is used (QA-44)", "js/session.js", "if (!Number.isInteger(s.index) || s.index < 0 || s.index > s.order.length) return null;", ""],
       ["C15 a stored session without completedIds throws on the next step (QA-44)", "js/session.js", "    if (!Array.isArray(s.completedIds)) s.completedIds = [];\n", ""],
       ["C16 the session reader hands back whatever is stored (QA-44)", "js/session.js", "return usable(global.VTStorage.getSession());", "return global.VTStorage.getSession();"]
     ].map(([name, file, from, to]) => ({
@@ -1394,7 +1394,7 @@ export const MUTANTS = {
     ["LF19 late microphone permission starts hidden practice credit", "js/app.js", "state.sessionPractice.liveSince == null && !document.hidden", "state.sessionPractice.liveSince == null", "permission granted after hiding", "tests/practice-hidden-time.spec.js"],
     ["LF20 rate ladder scores wall time including time hidden", "js/practice-modes.js", "const sec = Number.isFinite(ctx?.practicedSec) ? Math.max(0, ctx.practicedSec) : 0;", "const sec = (performance.now() - (st.wallStart || st.startedAt)) / 1000;", "rate ladder's minutes exclude hidden", "tests/practice-hidden-time.spec.js"],
     ["LF27 zoomed skill sheet ignores its available grid height", "css/session-sets.css", "max-height: min(calc(100dvh - 2rem), 100%);", "max-height: calc(100dvh - 2rem);", "200% CSS layout scale", "tests/skill-discovery-access.spec.js"],
-    ["LF29 enlarged header refuses to shrink inside the viewport", "css/styles.css", "flex: 0 1 auto;\n    min-width: 0;", "flex: 0 0 auto;", "200% CSS layout scale", "tests/skill-discovery-access.spec.js"],
+    ["LF29 enlarged header refuses to shrink inside the viewport", "css/styles.css", "inside the available row rather than pushing Help out. */\n    flex: 0 1 auto;\n    min-width: 0;", "inside the available row rather than pushing Help out. */\n    flex: 0 0 auto;", "200% CSS layout scale", "tests/skill-discovery-access.spec.js"],
     ["LF28 desktop Stop shrinks below the practice hit target", "css/styles.css", "  padding: 0.4rem 0.75rem;\n  min-height: var(--min-tap);", "  padding: 0.4rem 0.75rem;\n  min-height: 40px;", "pitch graph off/on", "tests/skill-teaching.spec.js"],
     ["LF23 skill training overwhelms the first visit", "js/session-sets.js", "entry.hidden = !discovery.eligible;", "entry.hidden = false;", "first website session", "tests/skill-discovery-access.spec.js"],
     ["LF24 reloading the same tab counts as a return visit", "js/session-sets.js", 'if (session === "first" || session === "return") return { eligible: session === "return", celebrate: false };', "", "first website session", "tests/skill-discovery-access.spec.js"],
@@ -2169,6 +2169,19 @@ function mutantEdits(m, root) {
   return own.concat((m.also || []).map((e) => ({ file: path.join(root, e.file), from: e.from, to: e.to })));
 }
 
+/** Resolve anchors without writing files; shared by the runner and the early CI audit. */
+export function mutatedTexts(m, root = process.cwd()) {
+  const edits = mutantEdits(m, root);
+  const mutated = new Map(edits.map((e) => [e.file, readFileSync(e.file, "utf8")]));
+  for (const e of edits) {
+    const src = mutated.get(e.file);
+    if (src.split(e.from).length !== 2) return null;
+    mutated.set(e.file, src.replace(e.from, e.to));
+  }
+  return mutated;
+}
+
+
 /**
  * A mutant changes one file, or the same text in every file of a list (a defect
  * made on all four pages at once, which a "the pages agree" check cannot see).
@@ -2181,12 +2194,8 @@ function mutantEdits(m, root) {
 export function tryMutant(m, root = process.cwd()) {
   const edits = mutantEdits(m, root);
   const originals = new Map(edits.map((e) => [e.file, readFileSync(e.file, "utf8")]));
-  const mutated = new Map(originals);
-  for (const e of edits) {
-    const src = mutated.get(e.file);
-    if (src.split(e.from).length !== 2) return "ANCHOR";
-    mutated.set(e.file, src.replace(e.from, e.to));
-  }
+  const mutated = mutatedTexts(m, root);
+  if (!mutated) return "ANCHOR";
   mutated.forEach((src, f) => writeFileSync(f, src));
   try {
     return runTests(m.cmd, root) ? "SURVIVED" : "KILLED";

@@ -176,10 +176,22 @@ flowchart TD
 Weekly practice-day range and weekly session target have different units and
 must not be equalized. One day can contain multiple takes; rest has its own
 mark. The existing `tests/usage-calendar.spec.js` maintains its own expected
-day/take history for November 2, 3, 4, 6, 9, 20 and 30, walks Home → Plan →
-History → Home after each daily routine, and checks a second tab without
-reload. It now also runs in the early integration job. It does **not** yet
-walk all pages between each individual note or click every backend admin action.
+day/take history for November 2, 3, 4, 6, 9, 20 and 30. The strengthened flow
+walks Home → Plan → History → Home after each individual guided step, checks
+the same surfaces in a second tab without reload, then continues the routine
+through the actual Home CTA. It also runs in the early integration job.
+This changed browser flow requires hosted verification. It does **not** click
+every backend admin action or simulate account migration against production.
+
+The pending payment integration's broader anchor audit caught two old corruption
+mutants still pointing at the replaced Session guard and a generic header
+anchor matching twice in that branch. The fix reanchors the same wrong
+behaviors on the new guards and uses the actual header rule as context. Its
+read-only all-mutant anchor audit and resolver are brought forward from PR54
+into the shared contracts job: missing, duplicate and chained-edit controls
+exercise the same resolver used to plant defects. Stale anchors now fail early,
+rather than waiting for a long browser-mutation job to reach them. No mutant
+or corruption assertion was removed.
 
 ## Account ownership and revision protocol
 
@@ -313,3 +325,86 @@ journey verification after merge; physical audio/accessibility/teacher checks;
 original backend ownership/key/data recovery; four payment TODOs; and the
 separately gated BreathFlow/payment draft integrations. There is no claim here
 that all interactive elements or every account/backend state were exercised.
+
+The existing independent QA thread supplied the discovery/teaching boundary
+tests used in earlier rounds. That thread subsequently stopped at its service
+usage limit. The later session-state and every-step additions have primary
+review, negative controls and CI gates; a fresh independent review is not
+claimed. Preserve that distinction alongside physical/human checks.
+
+## Appendix: every catalog exercise's mode owner
+
+This source-derived snapshot was read from the real catalog/profile/registry
+modules on 2026-11-28: **52 exercises, 41 registered modes, all 52 mapped**.
+Every registered mode has at least one current catalog exercise; there is no
+obvious unused registry entry in this snapshot. That does not prove every
+internal phase is reachable. `qa/check-catalog.mjs` protects catalog IDs and
+mode coverage; update this map when those owners change.
+
+All modes share the app's take/generation/clock boundary above. Mode-specific
+phase, target, VAD and repetition state lives in each fresh registry instance,
+not a second account/day ledger. `weekPlan` opens the existing dashboard;
+`reviewSession` is a delayed workflow and is rejected from short skill sets.
+
+| Mode owner in `js/practice-modes.js` | Current exercises |
+|---|---|
+| rateLadder | `v1-diction` |
+| metronomeSpeech | `v8-fluency-metaphors` |
+| volumeSteady | `v2-volume` |
+| volumeLadder | `v13-volume-ladder` |
+| countPace | `v3-soft-palate` |
+| articulationContrast | `v4-articulation-pen` |
+| recordOnly | `v5-neutral-ears` |
+| facePhases | `v16-facial-expression` |
+| speechEnergy | `v6-connect` |
+| reviewSession | `v7-record-review` |
+| weekPlan | `v9-12-week` |
+| pauseDetect | `v10-power-pause` |
+| fillerDetect | `v11-kill-fillers` |
+| keyPointPace | `v14-pace-variation` |
+| gestureReps | `v15-gestures` |
+| concisionGate | `v17-strategic-concision` |
+| storyTimer | `v18-story-peak` |
+| authorityLand | `v19-authority-close` |
+| energyMatch | `v20-energy-match` |
+| pitchContour | `v12-melodic-speech` |
+| pitchHold | `s1-vocal-fry` |
+| pitchChord | `s2-solfege-chords`, `s13-arpeggio-match` |
+| pitchSong | `s3-song-stanzas` |
+| pitchMatch | `s9-pitch-match` |
+| sovtFlow | `s4-lip-trills`, `s6-straw` |
+| humTargets | `s7-humming` |
+| sirenRange | `s5-sirens` |
+| breathS | `s8-breath-support` |
+| shAirLadder | `s15-sh-air-ladder` |
+| scaleSteps | `s16-major-scale-coord`, `s10-five-note` |
+| dynamicSwell | `s11-dynamics` |
+| staccatoLegato | `s14-staccato-legato` |
+| onsetReps | `s12-easy-onset` |
+| releaseFlow | `s17-jaw-neck-release` |
+| breathCycle | `s18-costal-breath` |
+| openSpace | `s19-soft-palate-surprise` |
+| vowelLadder | `s20-five-vowels` |
+| resonanceZone | `s21-chest-resonance`, `s22-mid-voice-hola`, `s23-mask-ya`, `s24-nana-high`, `s25-zone-tour` |
+| placementAB | `s26-placement-compare` |
+| trillSolfege | `s27-lip-trill-solfege` |
+| voiceDrill | `v21-straw-to-speech`, `v22-voice-recovery`, `v23-clear-speech`, `v24-vocal-function`, `s28-vocal-function` |
+
+```mermaid
+stateDiagram-v2
+  [*] --> Mounted
+  Mounted --> Ready: new instance and exercise profile
+  Ready --> Running: current app take starts
+  Running --> Running: frames / phase or target transitions
+  Running --> Stopped: onStop returns measured patches
+  Stopped --> Running: deliberate new take with reset state
+  Ready --> Mounted: next exercise replaces instance
+  Stopped --> Mounted: next exercise replaces instance
+  Running --> Stopped: leave / interruption / cancel
+```
+
+The app decides whether a stopped take is saved, reflected on or discarded.
+A mode patch does not itself authorize paid access, create another day,
+certify retention or identify microphone anatomy. Existing numerical/VAD
+negative fixtures and 52-exercise catalog regression remain necessary alongside
+this ownership map.

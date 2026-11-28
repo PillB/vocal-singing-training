@@ -276,6 +276,26 @@ Local integrated core1536tests/1532pass/0fail/4existing payment TODO. New
 session/policy tests and negative mutations protect invalid cursor, terminal
 idempotency and signed trial semantics. Final hosted browser/merge/deployment
 verification still pending. The month simulation is added to early CI;
-it walks surfaces after daily routines, not every individual note. No claim
+its strengthened flow walks both tabs' Home/Plan/History after every guided
+step, then continues through the actual Home CTA. This update needs hosted
+verification. No claim
 of exhaustive physical/device/admin interaction coverage. Remote wiki remains
 unpublished; this repository's versioned wiki is maintained.
+
+Follow-up source adds the PR54-derived early all-mutant anchor audit/resolver,
+reanchors the two existing session-corruption mutants and disambiguates LF29
+in the payment integration. The anchor controls pass; all37set/session mutants
+are killed. Simultaneous local final core runs hit the unchanged five-year
+history wall-time limit (78.3ms primary /89.8ms payment versus60ms). Retain
+these failures and serialize reruns; no threshold, retry or assertion relaxed.
+The earlier single core and1552-test BreathFlow integration passed; they do not
+substitute for the final modified-tree check. PR63 head9b893c7's focused hosted
+browser suite passed; stronger per-step usage and early-anchor additions still
+need their new exact-head checks. Fresh production byte verification on
+2026-11-28T12:53:43Z matches main5d740f3, index+all77versioned assets.
+
+Serialized final primary run:1538tests,1534pass,0fail,4existing payment TODO;
+the unchanged five-year performance oracle passes. All37set/session/access
+mutants are killed after the shared resolver extraction. The52-exercise /
+41-mode mapping is documented in the atlas. Final stronger usage/anchor head
+still requires fresh hosted CI and post-merge live verification.

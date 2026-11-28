@@ -54,6 +54,15 @@ what an expert would reject about each, the selected route, and its explicit
 trade-offs before editing. After the round, compare predicted failures with
 observed failures and update the shared-path regression matrix.
 
+When changing an implicit state owner, update
+[`docs/63-STATE-MACHINE-ATLAS.md`](docs/63-STATE-MACHINE-ATLAS.md): identify
+its authoritative storage, independent axes, transitions, side effects and
+invalid combinations. Keep diagrams aligned with real enums and distinguish
+practice-day evidence from routine cursor progress, account identity from
+verified access, and entitlement period from token verification expiry.
+Exercise duplicate events, stale callbacks, malformed persisted cursors and
+cross-page/other-tab projections with an independent expected outcome.
+
 Simulate future source drift: removed catalogue IDs, stale cached assets,
 unknown/renamed skill tags, malformed persisted state, and older/newer clients
 merging the same data. Fail with a useful diagnostic at the authoring/CI gate;

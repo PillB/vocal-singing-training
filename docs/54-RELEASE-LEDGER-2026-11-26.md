@@ -299,3 +299,13 @@ the unchanged five-year performance oracle passes. All37set/session/access
 mutants are killed after the shared resolver extraction. The52-exercise /
 41-mode mapping is documented in the atlas. Final stronger usage/anchor head
 still requires fresh hosted CI and post-merge live verification.
+
+Head9b893c7's learner job140984535124 then exposed the next weekly-fixture
+precondition: `enableQaPro` allows the QA switch but does not activate access.
+The14-session synced value rendered correctly; editing was correctly disabled
+for Free. The fixture now proves disabled Free behavior, explicitly activates
+QA Pro, proves `studio_goals` and enabled state, then edits/reloads. Production
+gating remains intact. The learner mutation gate again refused its red
+baseline instead of reporting false kills. Stronger usage head5c6bb1c was
+published before this later log arrived; this fixture correction needs a new
+exact-head browser result.

@@ -26,6 +26,12 @@ for (const [lang, dayWords, sessionWords, explanation] of [
     await expect(page.locator("#sel-week-goal")).toHaveValue("14");
     await expect(page.locator('[data-i18n="pro.goalUnits"]')).toContainText(explanation);
     expect(await page.evaluate(() => VTStorage.getGoals().weeklySessionsTarget)).toBe(14);
+    // enableQaPro permits the explicit QA activation; it does not grant Pro.
+    // A Free learner may read a synced target but cannot edit this Pro field.
+    await expect(page.locator("#sel-week-goal")).toBeDisabled();
+    await page.evaluate(() => VTBilling.activateDemo("pro_monthly"));
+    expect(await page.evaluate(() => VTBilling.can("studio_goals"))).toBe(true);
+    await expect(page.locator("#sel-week-goal")).toBeEnabled();
     await page.locator("#sel-week-goal").selectOption("5");
     await page.reload();
     await page.locator('[data-view="history"]').first().click();

@@ -1,5 +1,51 @@
 # Release ledger — 2026-11-26
 
+## Feature completion follow-up — 2026-11-27
+
+The subsequent [recent-PR red-team round](60-FEATURE-COMPLETION-2026-11-27.md)
+integrates PR58 phone fit and PR59 session/active-time/reminder fixes with
+main03f59bc. It additionally corrects late-hidden permission credit, rate
+ladder wall-time scoring, and a reproduced cross-tab account-pull data loss.
+Weekly days and sessions are labeled separately and existing custom targets
+are preserved. That branch has its own CI/served-release gate; the completed
+deployment below verifies03f59bc, not these newer features. Payment security
+completion is isolated on a different branch and payments remain disabled.
+
+## Post-merge verification — 2026-11-27
+
+This entry supersedes the earlier pending/blocked release status below while
+preserving those observations as history. [PR55](https://github.com/PillB/vocal-singing-training/pull/55)
+merged as `03f59bc0aa854ac1d54a4255cc9312995f4f3568` after its exact head
+`54307b81b4b1a7b3714f9ab5f7a74074eb30c7bb` had 37 successful checks and
+three intentional manual/nightly skips. The local checkout was brought onto
+that main commit after preserving operator documentation as commit `2beaa81`;
+ignored identity/configuration files retained their byte hashes. No private
+binding file in the historical Documents checkout was changed.
+
+| Target / oracle | Observed result and evidence |
+| --- | --- |
+| Pages publishing at merged main | [Deployment46001538365](https://github.com/PillB/vocal-singing-training/actions/runs/46001538365) succeeded at `03f59bc`. |
+| Production bytes | Independent HTTPS check and hosted verification both matched index.html and all77 versioned assets. An index mismatch, stale same-version asset or HTTP404 fails the existing negative controls. |
+| Production live browser | [Job140516303208](https://github.com/PillB/vocal-singing-training/actions/runs/46002164387/job/140516303208), manually dispatched on merged main: Chromium9/9 passed in9.9s. The workflow's automatic post-deployment trigger was not observed this round; manual dispatch is verified. |
+| Cloudflare preview | Its separately packaged index/all77 assets were freshly rechecked; its earlier hosted Chromium9/9 remains the browser evidence. Source8c87acc and active version29b171b5 are unchanged. This is local practice only, with accounts/payments/sync off. |
+| Deployment regression controls | [Post-merge ops job](https://github.com/PillB/vocal-singing-training/actions/runs/46001539676/job/140516591692) killed all12 mutants, measured0.40s each. The earlier60s allowance remains a conservative scheduling policy, not this measurement. |
+| Broader post-merge CI | [Run46001539676](https://github.com/PillB/vocal-singing-training/actions/runs/46001539676) was still running when this entry was saved; contracts/core, integration-focus and ops had passed. Do not label the whole run complete from those jobs alone. |
+
+The round selected independent live-byte checks plus hosted Chromium over
+repeating the known broken local macOS browser launch. This checks the deployed
+release and avoids relabeling synthetic UI as physical audio evidence. No app
+code changed in this documentation round; fresh `npm run lint` passed,
+including all14 lint-gate controls. Exact-head core/browser gates are recorded
+above rather than rerun against unchanged code. Existing mutation
+and malformed-release controls establish the wrong-behavior oracle.
+
+Remaining gates: PR54's checkout/portal issues60/61, original backend
+ownership/key/data recovery issue62, authenticated origin migration, actual
+iOS/acoustic audio and human accessibility checks. The earlier local latency
+failure and four billing TODOs remain recorded. GitHub wiki publication and
+health-alarm activation are not claimed. Public documentation excludes private
+operator IDs; the ignored receipts are not an encrypted external backup.
+
 ## Subsequent deployment round: PyArcana web-route reference
 
 The earlier approval-review limitation below was temporary. On the user's
@@ -181,3 +227,147 @@ The half-limit budget is a project policy derived from observed runner variance,
 not a guarantee offered by GitHub. Observable assertion polling is distinct
 from retrying an entire failing test. The scroll specification is a draft;
 actual browser behavior still needs its regression suite.
+
+## 2026-11-27 — PR65 discovery, trial policy and actual transfer
+
+See [round61](61-SKILL-DISCOVERY-AND-ACCESS.md) for alternatives, primary
+research, actual CI failures, fixes and negative controls. First tab session
+hides skills; returning tab session reveals a finite reduced-motion-aware glow.
+All10 skill sets tagged Pro with explicit free launch preview, truthful opt-in
+trial expiry, preserved ongoing practice/history and free individual exercises.
+Teaching persists during actual sessions; applicable sequences end on a new
+phrase and optional pitch feedback quieting preserves piano/Stop. Stale saved
+orders fall back to original exercise guidance. No efficacy or conversion
+claim is inferred from curriculum integrity tests.
+
+Core1532/0fail/4existing payment TODO and29/29set mutants passed locally;
+final changed-head hosted browser, merge and live checks pending. PR53 merged
+only to its feature base (ca2292f); PR51 remains draft. Updated AGENTS.md and
+CLAUDE.md references preserve the existing per-round falsifiability and<=15
+complexity contract. Versioned wiki is updated locally; remote wiki unpublished.
+
+## 2026-11-28 — State-machine inventory and failed-run follow-up
+
+[State-machine atlas](63-STATE-MACHINE-ATLAS.md) documents module owners,
+orthogonal states, diagrams, CAS/outbox/pooling decisions, five adversarial
+lenses and precise residual gates. Source baseline main5d740f3; integrated
+PR63 df9bb413 run46104870868 had34successful/5failed/3intentional skipped
+jobs. The merge watcher stopped without writing main. Both Safari layout
+shards passed; remaining failures are recorded with actual snapshots/logs.
+
+Header controls extended6px beyond1280 at200% CSS scale: permit wide-row
+shrink/wrapping, retaining actual hit/overflow assertions (LF29). Returning
+weekly-goal fixture now earns a first day before reading that intentionally
+hidden first-use surface. Safari delayed-permission hook now intercepts
+instance and prototype: the trace showed practice already live while its
+old instance-only hook reported no request. No production mic behavior was
+changed for that fixture. An unseeded low-fan VAD early-speech failure is
+retained as a limitation; three reproducible waveform seeds replace the
+unreconstructable input without weakening the detector assertions.
+
+State audit found fractional/contradictory persisted session cursors and
+repeated advancement after completion. Validate order/index/status at read
+and make terminal advancement a no-op; retain raw malformed storage for
+recovery. Signed account trials now use verified source for copy and separate
+actual trial end from token refresh/verification expiry. No later period end
+can authorize an expired token, and no unsigned account label grants access.
+
+Local integrated core1536tests/1532pass/0fail/4existing payment TODO. New
+session/policy tests and negative mutations protect invalid cursor, terminal
+idempotency and signed trial semantics. Final hosted browser/merge/deployment
+verification still pending. The month simulation is added to early CI;
+its strengthened flow walks both tabs' Home/Plan/History after every guided
+step, then continues through the actual Home CTA. This update needs hosted
+verification. No claim
+of exhaustive physical/device/admin interaction coverage. Remote wiki remains
+unpublished; this repository's versioned wiki is maintained.
+
+Follow-up source adds the PR54-derived early all-mutant anchor audit/resolver,
+reanchors the two existing session-corruption mutants and disambiguates LF29
+in the payment integration. The anchor controls pass; all37set/session mutants
+are killed. Simultaneous local final core runs hit the unchanged five-year
+history wall-time limit (78.3ms primary /89.8ms payment versus60ms). Retain
+these failures and serialize reruns; no threshold, retry or assertion relaxed.
+The earlier single core and1552-test BreathFlow integration passed; they do not
+substitute for the final modified-tree check. PR63 head9b893c7's focused hosted
+browser suite passed; stronger per-step usage and early-anchor additions still
+need their new exact-head checks. Fresh production byte verification on
+2026-11-28T12:53:43Z matches main5d740f3, index+all77versioned assets.
+
+Serialized final primary run:1538tests,1534pass,0fail,4existing payment TODO;
+the unchanged five-year performance oracle passes. All37set/session/access
+mutants are killed after the shared resolver extraction. The52-exercise /
+41-mode mapping is documented in the atlas. Final stronger usage/anchor head
+still requires fresh hosted CI and post-merge live verification.
+
+Head9b893c7's learner job140984535124 then exposed the next weekly-fixture
+precondition: `enableQaPro` allows the QA switch but does not activate access.
+The14-session synced value rendered correctly; editing was correctly disabled
+for Free. The fixture now proves disabled Free behavior, explicitly activates
+QA Pro, proves `studio_goals` and enabled state, then edits/reloads. Production
+gating remains intact. The learner mutation gate again refused its red
+baseline instead of reporting false kills. Stronger usage head5c6bb1c was
+published before this later log arrived; this fixture correction needs a new
+exact-head browser result.
+
+Final0ec20ea focused journeys passed, including per-step/two-tab month use and
+Free/Pro weekly goals. Learner job140988484042 then killed28of29mutants; LF9
+survived. Diagnosis: the new foreground-duration calculation independently
+prevents the old7-minute inflation even when a stopped mode is finalized again.
+The old metric-only oracle therefore no longer proves the finalizer's
+exactly-once callback contract. Preserve the mutant and real metric assertions;
+observe/delegate the real mode callback and assert one invocation before and
+after reflection/navigation. No production code changed for this correction.
+All other learner mutations, including cross-tab month coherence, hidden
+permission, graph quieting, enlarged sheet/header and Stop size, were killed.
+The gate correctly stopped merge; the strengthened callback oracle needs its
+new exact-head baseline/mutation/browser result.
+
+Callback-oracle rationale: [MDN Reflect.apply](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Reflect/apply)
+preserves the real receiver, arguments and return value; the observer counts
+invocations without replacing the mode's calculation. Reject checking only
+duration (LF9 survived that oracle) or substituting a canned mode result (would
+hide integration defects). The trade-off is deliberate callback-protocol
+coupling alongside the existing user-visible duration/summary assertions.
+
+The completed0ec20ea CI has37successful checks,3reviewed skips and2failures.
+Regress job140988484025 killed54of55mutants: C14 survived because every old
+bad-index fixture also lacked a valid status. The new status guard rejected
+these fixtures independently, masking removal of the index guard. Reject
+weakening either production guard or dropping the mutation. Add browser cases
+that keep the complete valid session and corrupt only its index (missing,
+null, numeric string, negative, fractional and beyond the order). The existing
+valid cursor and step-completion controls remain. Trade-off: six extra browser
+boots in exchange for isolating the persisted-cursor boundary. Hosted mutation
+verification is still pending. The first local core attempt in this resumed
+round was blocked by sandbox EPERM on the harness's127.0.0.1 listener; rerun
+with the existing authorized test-server permission, not a code workaround.
+
+Research: [Stryker's survivor definition](https://stryker-mutator.io/docs/mutation-testing-elements/mutant-states-and-metrics/)
+requires a discriminating test, not deleting the survivor;
+[MDN Number.isInteger](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Number/isInteger)
+confirms that numeric strings, null and fractions are distinct invalid inputs.
+Five review lenses for this test-only round: malformed input (isolate each
+bad cursor against otherwise valid fields); interruptions (observe the real
+finalizer across Stop/reflection/navigation); accessibility (no UI changes,
+prior viewport/keyboard CI remains historical evidence); numerical validity
+(keep duration/summary and valid-cursor controls); integration/privacy/CI
+(preserve both mutations and release gate, no secrets or production changes).
+Four visual passes are unchanged-source historical evidence, not fresh human
+or device signoff. The independent QA thread resumed and approved both test
+corrections after source review and separate execution of the real session
+reader against all six C14 inputs and valid/terminal controls. This is reader-
+and source-level review; it did not run fresh hosted browsers. LF9 directly
+covers the rate-ladder Stop/reflection/leave-save protocol, not every mode,
+permission cancellation or physical-device callback.
+
+Resumed default-concurrency core:1538tests,1533pass,1fail,4known payment
+TODO. The failure is the existing five-year-history wall-time oracle:84.3ms
+against the unchanged60ms ceiling. A concurrent GitHub inventory fan-out was
+also running on this host; that is a plausible scheduling contributor, not
+proof of the cause. Retain the failure log and run the same full assertions
+with Node test-file concurrency1. Do not increase the limit, retry browser
+assertions or call a serial result equivalent to a parallel performance proof.
+All six isolated C14 inputs were independently checked through JSON
+persistence against the real reader and exact retained mutation: correct
+rejects, mutant accepts; hosted integrated browser proof remains required.

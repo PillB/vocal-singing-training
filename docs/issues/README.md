@@ -9,6 +9,7 @@ below are now posted; preserve their full diagnosis and acceptance criteria.
 | [Concurrent checkout](checkout-concurrency.md) | [issue60](https://github.com/PillB/vocal-singing-training/issues/60) | Payment-release blocker in PR54. |
 | [Portal authorization](portal-authorization.md) | [issue61](https://github.com/PillB/vocal-singing-training/issues/61) | Payment-release blocker in PR54. |
 | [Backend recovery](backend-recovery.md) | [issue62](https://github.com/PillB/vocal-singing-training/issues/62) | Frontend-cutover and recovery gate. |
+| [State-machine integration](state-machine-integration.md) | Existing issue29 / PR63 | Local context draft; final browser/merge/live verification pending. |
 
 The fresh open-issue listing contained issue29 before these were created;
 list again before creating further issues to avoid duplicates.

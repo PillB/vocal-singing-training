@@ -1,0 +1,419 @@
+# State-machine atlas and integration diagnosis
+
+Evidence date: 2026-11-28 UTC. Source baseline: main
+`5d740f3fa30cb5ae3210115d1fcd5ddb57687e50`, integrated PR #63 tree and
+the follow-up changes described below. This is a code inventory and test map,
+not proof that every reachable browser/device/backend combination was executed.
+The release receipt must identify the final commit and actual deployment.
+
+## How to read the app
+
+The app has interacting state owners, rather than one state machine. Being
+signed in, having verified access, having a paused routine, having a live
+microphone and having unsynced progress are separate facts. Collapsing them
+into one `ready` or `Pro` flag loses essential information. The diagrams group
+related transitions; they do not enumerate their full Cartesian product.
+
+This follows the distinction between compound and parallel states in the
+[W3C state-chart specification](https://www.w3.org/TR/scxml/). A wholesale
+state-library rewrite was rejected: it would replace tested ownership and
+storage contracts while adding migration risk. The selected route documents
+owners, validates persisted boundaries and tests observable transitions.
+Trade-off: diagrams require upkeep when an owner or transition changes.
+
+## Inventory of state owners
+
+The states below include derived states and independent axes, not just literal
+enum values. File names are relative to the repository root.
+
+| Domain / owner | States, events and persistent authority | Collision or forbidden interpretation / regression evidence |
+|---|---|---|
+| Bootstrap: `js/boot-head.js`, `boot-ready.js` | parsing → modules ready → interactive; failed/missing assets; language before paint | Ready markup is not proof that handlers loaded. Asset-manifest, boot and live-release tests. |
+| Region/privacy: `js/region-gate.js`, `analytics.js`, `privacy-switch.js` | pending → allowed/restricted; remote consent/opt-out, local-only analytics; service unavailable | A guessed location cannot authorize forbidden remote collection. Region/privacy suites; original no-voice-network guard retained. |
+| Design/language: `js/site-version.js`, `site-layout.js`, `i18n*.js` | design A/B, ES/EN, persisted preference and runtime relabel | Relabel must preserve current exercise, clock, feedback choice and focus. Site-version/browser-language suites. |
+| Navigation: `js/app.js` | home/plan/history/exercise; singing/speaking; design-specific progress subviews | Navigation can stop audio without completing a routine or spending a trial. All-flows and usage-calendar suites. |
+| Header: `js/app.js` header/help menu handlers, `css/styles.css` | full/folded help, More closed/open, selected destination, responsive reflow | Media query width and CSS zoom are distinct axes. The 200% trace found Help at x=1286 on a 1280 viewport; allow utility-row shrink instead of clipping it. LF29. |
+| Tour/primer: `js/tour.js` | unseen/dismissed; active pack + bounded step; mic primer pending/accepted/cancelled | Starting a tour must not start practice or force a hidden target. Tour/focus-trap suites. |
+| Skill discovery: `js/session-sets.js` | first document-session → return-session → ordinary returning; glow pending/spent | A reload, recorded day or authentication event is not another visit. Session marker prevents reload increments; local marker saturates at two. SK8 and discovery tests. |
+| Set picker: `js/session-sets.js` | closed/open, goal/skill, track/filter; start/offer/close | Opening/filtering changes no practice record. Gate checked again at Start, not just when rendering the card. Skill/goal-set suites. |
+| Guided cursor: `js/session.js` | absent → active ↔ paused → completed → cleared/new; order/index/step seconds | Fractional/negative/out-of-range cursor, terminal status with a live cursor and repeated terminal advancement are invalid. New SM1–3 tests. |
+| Exercise/take: `js/app.js` | selected → starting → live → stopped → reflection → saved/discarded/next; generation token | Late permission and old callbacks must not revive a superseded exercise. Practice-hidden-time/learner-flow suites. |
+| Foreground clock: `js/app.js` | idle/running/hidden-paused/resumed/committed | Hidden wall time cannot become practice time. Permission resolved while hidden starts neither live nor hidden credit. LF19–22 tests. |
+| Mode runner: `js/practice-modes.js` | reset → calibration/listen → mode-specific phases/attempts → stop; runner index/remaining | Timer completion, a successful drill and retained vocal skill are different outcomes. Mode, DSP and scientific-claim tests. |
+| Vocal measurement: `js/voice-features.js`, `metrics.js`, `range-adapter.js` | insufficient/abstain, voiced/unvoiced, calibrated/adapting, valid/invalid metric input | Noise, range adaptation and a heuristic score are not anatomical diagnosis or mastery. DSP fixtures and promise guards. |
+| Microphone/engine: `js/practice-engine.js` | idle → requesting → running; muted/ended/interrupted/retry/stopped; stream ownership | Denied, late, busy or stale permission cannot leak a stream or credit stale analyser frames. Audio recovery and cross-browser suites. |
+| Output/piano: `js/piano.js`, `audio-recovery.js` | no context/suspended/running/interrupted/closed; output unlocked/blocked; scheduled/cancelled | A running input analyser does not prove audible speaker output. Tap unlock and cancellation tests; physical routing remains a gate. |
+| Recording: `js/recorder.js` + engine | idle/starting/recording/finalizing/ready/deleted; borrowed/owned stream/context; generation | Stop is asynchronous; a final chunk from an old recording cannot tear down a newer take. Recorder/ownership tests. |
+| Playback and scene: `js/app.js`, `pitch-game.js`, `exercise-viz.js`, `scenes/*` | playback paused/playing/ended, scene mounted/live/reset, pitch target/hit/miss | Prior playback must stop before the next recording; render state is not practice credit. Audio, pitch and UI suites. |
+| Skill instruction: `js/session-sets.js` | observe/try/transfer by exact saved order; feedback visible/quiet; step reset | Old persisted order cannot receive incompatible new teaching. Hiding a trace must preserve piano, Stop and the take. SK5–7, skill-teaching tests. |
+| Day ledger: `js/practice-days.js` | absent day → credited day; open/done/rest/missed/future; rest bank earned/spent | Takes ≠ days; rest ≠ practice; local midnight ≠ UTC midnight. `vt_days_v1` is authoritative for practice-day/calendar views. Days/usage-calendar tests. |
+| Daily loop: `js/daily-loop.js` | first/return/gap, selected minimum/essential/class, in progress/done; surprise eligible/spent | Completion metadata cannot fabricate a performed take or a mastery assessment. Loop/evidence-ledger tests. |
+| Weekly plan: `js/app.js`, `storage.js` | idle + focus → active → review → next week/continue; date-based review availability | A plan state is a single cursor, not a union of independent completed rows. Sync plan conflict tests and usage-calendar flow. |
+| Long-term path: `js/voice-path.js`, `value-pulse.js` | stages/check-ins/achievements derived from recorded practice and explicit flags | Ten targeted sets cannot mint ten mastered skills. Path/curriculum/achievement mutation suites. |
+| History/review: `js/app.js`, `storage.js` | loading/loaded/empty/error; take automatic/rated/rerated; delayed review due/done | Rating edits retain take identity/day, rather than duplicating sessions. Async IndexedDB render must not show a different profile. History/storage tests. |
+| Storage: `js/storage.js` | valid/default/malformed; persistent/memory-only; IndexedDB opening/ready/failure | Quota refusal preserves a page-local copy and announces unsaved state. It does not imply durable or cross-tab persistence. Storage failure tests. |
+| Practice profiles: `js/practice-profiles.js`, `storage.js` | default/created/active/deleted; free/Pro capacity | Profile switch changes all scoped ledgers and cancels in-flight work. Account/profile suites. |
+| Local test identity: `js/auth.js` | signed out/authenticating/local role; soft expiry/attempt lock | Static tester credentials/role are not server account or payment authority. Auth/security tests. |
+| Account identity: `js/account.js` | anonymous/method-probe/email-code-or-Google/sign-in/refresh/signed-out; probe generation | Stale auth-method responses cannot replace a newer answer; unsigned display snapshot is not access authority. Account/pro-state suites. |
+| Sync owner: `js/sync.js` | mine/other/unknown; handover waiting/accepted/refused; account epoch | A sign-out/sign-in changes authority even if profile ID matches. Never overwrite another owner's practice. Sync ownership tests. |
+| Sync transport: `js/sync.js`, Worker `progress.js` | dirty/pulling/merging/pushing/settled/conflict/offline/rejected | Merge a take created during an awaited pull. Server update uses revision CAS; 409 triggers bounded merge/retry. SY62 and concurrency suites. |
+| Entitlement: `js/license.js`, `billing.js` | free/local trial/verified subscription/verified grant; signature valid/expired/revoked; launch preview/future gate | Signed `source:trial` uses a paid-shaped plan ID. It must still say trial. Trial end and token verification expiry are separate dates. SK2/SK9 and signed-browser test. |
+| Billing UI: `js/app.js`, `billing.js` | offer/trial opt-in/checkout pending/claim pending/active/error; current rail vs grant kind | No automatic opt-in, fake countdown, restarted expiry or claim that a preview is paid. Billing/account/prelaunch suites. |
+| Worker authentication: `accounts.js`, `google.js`, `api.js` | code requested/used/expired, session valid/revoked/expired, Google token verified/rejected, admin authorized/refused | Google client ID or local role does not identify Worker owner or authorize server administration. Worker account tests. |
+| Grants: Worker `grants.js` | trial/gift/admin grant scheduled/active/expired/revoked; gift code usable/exhausted/revoked | Longest effective access and actual charging rail can differ. Signed payload carries grant source independently. Grants/account tests. |
+| Payment ingestion: Worker `stripe.js`, `creem.js`, `mercadopago.js`, `store.js`, `ledger.js` | event received/verified/deduplicated/applied; subscription pending/active/past_due/canceled/expired/reversed | Webhook order, underpayment and failed yearly renewal have four existing TODO cases. Passing other tests does not clear those release gates. |
+| Purchase intent/billing ownership: pending PR #54 integration | reservation creating/uncertain/ready/completed; verified payer owner or no portal authority | Local integration adds durable immutable intent + provider idempotency and payer ownership. **Not merged/deployed in this source baseline.** Docs/59 and issues/checkout-concurrency, portal-authorization. |
+| Reminders: `js/reminders.js` | disabled/enabled; permission default/granted/denied; slot due/notified; practiced/rest | Morning notification cannot consume the evening slot. No notification or paid promise when browser capability is absent. LF12–15 tests. |
+| Experiments/ads: `js/experiments.js`, `ads.js` | assigned/disabled, eligible/suppressed, requested/filled/unfilled; active routine suppression | Consent, routine status and ad-fill status are independent. Experiment/ads/privacy suites. |
+| Reports/support: `js/reports.js`, Worker `reports.js` | draft/editing/submitting/sent/failure; new/triaged/fixed/wontfix/duplicate status set | Failed submission preserves text; concurrent/admin state must not leak contact data. Reports/admin suites. |
+| Release: Actions, `qa/build-cloudflare-site.mjs`, `tests/live-pages.spec.js` | exact source → CI → merge → Pages deploy → byte verification → live journeys; preview separate | A green old SHA, healthy API or uploaded artifact is not the deployed frontend. Exact-tree merge and live-asset gates. |
+
+This inventory covers the current module families and their observable owners.
+It is not a formal completeness proof of every boolean inside each DSP scene.
+Changes to these owners must update this table and the affected transition tests.
+
+## First use, discovery and access are independent
+
+```mermaid
+stateDiagram-v2
+  state Browser {
+  state Discovery {
+    [*] --> FirstSession
+    FirstSession --> FirstSession: reload or same-tab return
+    FirstSession --> ReturnSession: a new tab session with persisted visit
+    ReturnSession --> OrdinaryReturn: glow ended or cancelled
+    OrdinaryReturn --> OrdinaryReturn: later visits
+  }
+  --
+  state Access {
+    [*] --> LaunchPreview
+    LaunchPreview --> GatedFree: operator enables future policy
+    GatedFree --> Trial: explicit opt-in or signed trial grant
+    GatedFree --> VerifiedPro: valid signed paid or gift entitlement
+    Trial --> GatedFree: trial or verification expires
+    VerifiedPro --> GatedFree: entitlement or verification expires
+  }
+  }
+```
+
+Discovery never opens pricing or spends a trial. The launch preview flag is
+explicitly false for `skillSetsRequirePro`; future true gates new bundle starts,
+preserves existing history/routines and leaves individual exercises available.
+Client-side gates are product behavior, not content confidentiality. Clearing
+browser data can reset a local trial; server-backed trials require recovered
+account infrastructure before activation.
+
+## Guided routine versus actual take
+
+```mermaid
+stateDiagram-v2
+  [*] --> Absent
+  Absent --> Active: start valid routine
+  Active --> Paused: pause
+  Paused --> Active: resume
+  Active --> Active: advance with index below length
+  Paused --> Paused: advance with index below length
+  Active --> Completed: final advance
+  Paused --> Completed: final explicit advance
+  Completed --> Completed: duplicate advance / skip / pause / resume
+  Active --> Absent: clear
+  Paused --> Absent: clear
+  Completed --> Absent: clear
+  Completed --> Active: start new routine
+```
+
+Cursor invariant: integer `0 <= index <= order.length`; nonempty string IDs;
+`status === completed` iff `index === order.length`. Corrupt persisted sessions
+are unreadable as active routines; reads preserve the raw storage for recovery.
+Unknown catalog IDs still follow the existing missing-exercise fallback, and
+the skill teaching layer refuses a stale catalog order. Skip records cursor
+progress only; it is not scientific evidence that the learner performed a drill.
+The current historical `completedIds` name still includes skips; consumers
+must use performed-take/day evidence for practice credit.
+
+```mermaid
+stateDiagram-v2
+  [*] --> Selected
+  Selected --> Requesting: Start and output unlock on gesture
+  Requesting --> Live: permission and current generation
+  Requesting --> Selected: denied / timeout / superseded
+  Live --> HiddenPaused: page hidden
+  HiddenPaused --> Live: foreground and still current
+  Live --> Interrupted: track or audio interruption
+  Interrupted --> Live: explicit recovery
+  Live --> Finalizing: Stop / leave / next
+  HiddenPaused --> Finalizing: Stop / leave / next
+  Finalizing --> Reflection: final media chunk received
+  Reflection --> Selected: discard / next exercise
+  Reflection --> Saved: save or rate same take ID
+  Saved --> Selected: replay / next
+```
+
+This is a product-level composition of engine/recorder/app ownership, not a
+literal enum. Some takes do not request a recording; that branch still stops
+the engine and credits foreground time once. Physical audio output, headset
+routing and actual iOS interruption cycles remain unverified by emulation.
+
+The mode's finalizer runs once for the live take. Later navigation from
+reflection must retain its result without invoking it again. LF9 now observes
+the real rate-ladder callback and delegates its calculation, in addition to
+checking saved duration/summary. Foreground-time freezing can hide the old
+duration symptom of duplicate finalization, so duration alone is insufficient.
+Likewise, malformed-cursor fixtures must keep a valid status: otherwise the
+status guard masks a missing index guard (C14). Both retained mutations must
+be killed on the final hosted head before release.
+
+## One record, multiple projections
+
+```mermaid
+flowchart TD
+  Take[Performed take and foreground seconds] --> Storage[Profile-scoped VTStorage]
+  Storage --> Takes[Take history: stable take ID]
+  Storage --> Days[VTDays: local calendar day ledger]
+  Days --> Home[Home: lifetime days and Monday week]
+  Days --> Calendar[History: five-week calendar and minutes]
+  Days --> Path[Path: practice evidence]
+  Takes --> Sessions[History: takes per week]
+  Plan[Week plan: idle / active / review] --> PlanUI[Plan view]
+  Storage --> Event[Same-page write notification / other-tab storage event]
+  Event --> Redraw[Refresh current profile views]
+  Redraw --> Home
+  Redraw --> Calendar
+  Redraw --> PlanUI
+```
+
+Weekly practice-day range and weekly session target have different units and
+must not be equalized. One day can contain multiple takes; rest has its own
+mark. The existing `tests/usage-calendar.spec.js` maintains its own expected
+day/take history for November 2, 3, 4, 6, 9, 20 and 30. The strengthened flow
+walks Home → Plan → History → Home after each individual guided step, checks
+the same surfaces in a second tab without reload, then continues the routine
+through the actual Home CTA. It also runs in the early integration job.
+This changed browser flow requires hosted verification. It does **not** click
+every backend admin action or simulate account migration against production.
+
+The pending payment integration's broader anchor audit caught two old corruption
+mutants still pointing at the replaced Session guard and a generic header
+anchor matching twice in that branch. The fix reanchors the same wrong
+behaviors on the new guards and uses the actual header rule as context. Its
+read-only all-mutant anchor audit and resolver are brought forward from PR54
+into the shared contracts job: missing, duplicate and chained-edit controls
+exercise the same resolver used to plant defects. Stale anchors now fail early,
+rather than waiting for a long browser-mutation job to reach them. No mutant
+or corruption assertion was removed.
+
+## Account ownership and revision protocol
+
+```mermaid
+sequenceDiagram
+  participant User as Browser / profile
+  participant Sync as Sync owner + account epoch
+  participant API as Existing Worker
+  participant DB as D1 progress
+  User->>Sync: local take saved (dirty)
+  Sync->>API: GET current account profile
+  Note over User,Sync: A second take during await must survive
+  API->>DB: read revision and document
+  DB-->>Sync: revision r + remote document
+  Sync->>Sync: recheck owner/epoch; merge current local copy
+  Sync->>API: PUT merged document with base r
+  API->>DB: UPDATE WHERE revision = r
+  alt changed row
+    DB-->>Sync: accepted revision r+1
+  else another device won
+    DB-->>Sync: 409 + winner document
+    Sync->>Sync: bounded merge and retry
+  end
+  Note over Sync,DB: Unknown or other owner blocks destructive overwrite
+```
+
+The server already implements optimistic locking in `progress.js`; replacing
+it with read-then-unconditional-write would reintroduce lost updates. A local
+clock is not a safe substitute for the server revision or account epoch.
+
+## Trial end versus verification end
+
+```mermaid
+flowchart LR
+  Signed[Verified signed claims] --> Kind[Signed source: trial / paid / gift]
+  Signed --> Token[exp: short verification horizon]
+  Signed --> Period[periodEnd: actual access period]
+  Kind --> Copy[Truthful trial or Pro label]
+  Period --> Copy
+  Token --> Gate[Allow only before both horizons]
+  Period --> Gate
+  Gate --> Start[Recheck on every new skill Start]
+```
+
+Account trials use plan `pro_monthly`; that ID alone cannot establish that a
+subscription was bought. The new client reads the signed source for trial
+copy. `endsAt` describes the trial period, while `refreshAt` schedules the
+earlier verification check. The later trial end never extends an expired token.
+Unsigned remembered account text remains display-only.
+
+## Distributed patterns: apply to the actual failure
+
+| Pattern | Decision and trade-off |
+|---|---|
+| Connection pooling | No pool added. This Worker uses `env.DB` D1 bindings, KV and fetch, not a per-request PostgreSQL/MySQL TCP connection. A pool would not fix the observed UI or lost-update errors. Reassess if a network SQL driver is introduced. [D1 binding API](https://developers.cloudflare.com/d1/worker-api/d1-database/). |
+| Optimistic locking | Preserve existing profile revision CAS, bounded conflicts and account epoch checks. Avoid a long-held browser lock across network awaits. Conflict diagnostics remain visible instead of silently overwriting a winner. |
+| Durable intent + idempotency | Pending payment integration reserves an immutable checkout before the provider request, retains uncertain outcomes and retries the same provider key. This trades instant retry availability for avoiding a second charge. It is not yet a deployed guarantee. |
+| Transactional outbox | Use when a committed database change must cause a later external message. It requires atomic intent insertion, retry/deduplication and an observable relay; it does not make an arbitrary provider side effect exactly-once. No speculative queue/DB migration added to this frontend release. [Authoritative pattern explanation](https://learn.microsoft.com/en-us/azure/architecture/databases/guide/transactional-out-box-cosmos). |
+| State-chart library | Document orthogonal owners and enforce boundary invariants first. No global replacement in this release; migration of audio/storage callbacks would need its own measured regression budget. |
+
+## Four adversarial rounds, plus integration/privacy
+
+| Pass | Attack → defense → falsifiable retest | Status |
+|---|---|---|
+| 1: persisted corruption / drift | Negative, fractional or terminal-but-active cursor → validate at Session.get → SM1/SM3 and nearby valid legacy session | Local tests; full final-tree CI required. |
+| 2: duplicate / race events | Completed cursor advances repeatedly; late mic permission or awaited account pull collides → terminal no-op, generation/foreground/owner checks → SM2, LF19–22, SY62 | Local transition tests; browser CI required. |
+| 3: accessibility / occlusion | Enlarged layout still uses desktop media rule → shrink utility row and retain wrapping → LF29 and actual 200% pointer hit/overflow checks | Previous trace proves defect; corrected browser result pending. Narrow/landscape/keyboard/reduced-motion remain in suite. |
+| 4: scientific / commercial semantics | Trial-shaped paid plan appears purchased; verification TTL appears to be trial end → signed origin plus separate horizons → SK9, expired-token control and real signed-browser trial | Local policy tests; browser CI required. Motor-transfer claims remain bounded by docs/61 research. |
+| 5: integration / privacy / deployment | Green isolated PR mistaken for live release → exact-tree CI/merge/deploy/asset/live gates; selected existing Worker only | Failed df9bb413 CI stopped merge, as intended. No backend migration or payment activation. |
+
+The four visual passes are desktop, narrow mobile, enlarged layout/keyboard,
+and locale/color/motion. Automated measurements do not replace a physical
+device, assistive-technology or novice-teacher session. The affected scene is
+the shared header/skill picker and practice state, not a newly validated vocal
+body pose. The existing 52-exercise coverage and physical-audio gates remain.
+
+## Stack, storage and recovery
+
+### Latest failed-run diagnosis
+
+Exact head `df9bb413a6781423005e6a8d781b934f3ad11c04`, run
+[46104870868](https://github.com/PillB/vocal-singing-training/actions/runs/46104870868):
+34 successful jobs, five failures, three intentional workflow skips. Both
+Safari layout shards passed, validating the prior split under the same budget.
+Three failing jobs share the 200% header overflow; learner mutation refused a
+red baseline, correctly preventing a misleading mutation result.
+
+Browser shard 4 also read an empty day-goal label on a fresh profile: the
+daily-loop `renderHome` intentionally hides that whole panel until there is a
+practice day. The fixture now explicitly verifies first-use hiding, records a
+real take/day, navigates back and verifies returning-learner units plus the
+synced 14-session target. No production onboarding behavior was changed.
+
+Safari's delayed-permission test showed the take already **live**, while its
+instance-only microphone hook reported no request. The downloaded failure
+snapshot and existing cross-browser helper identify the mismatch: WebKit also
+dispatches through `MediaDevices.prototype`. The hold fixture now intercepts
+both routes; it must still prove permission is pending before hiding, zero
+hidden credit, then exactly 20 foreground seconds. No swallowed wait/retry.
+
+Browser shard 2 found early speech in random 100 Hz fan noise, segments
+`s0.66 p0.72 s2.15 p5.34 s6.47 p9.65 s10.80`. The old unseeded waveform
+cannot be reconstructed. Reject a threshold change without a reproducible
+signal: three fixed independent noise seeds now run the same real-engine
+assertions, retaining the deterministic VAD floor/whisper/hum counterexamples.
+This improves reproducibility and coverage; it does **not** establish that the
+reported noisy-room false positive has been eliminated for every waveform.
+[Analyser samples](https://developer.mozilla.org/en-US/docs/Web/API/AnalyserNode/getFloatTimeDomainData)
+and [Playwright isolation](https://playwright.dev/docs/test-fixtures) support
+the measurement/fixture distinction, not a claim of clinical sensitivity.
+
+See [deployment ownership and recovery](53-DEPLOYMENT-OWNERSHIP-AND-RECOVERY.md)
+and [Cloudflare frontend procedure](55-CLOUDFLARE-FRONTEND.md) for the existing
+services, last deployment receipts and rollback. Versioned docs live in this
+repository; `docs/wiki/` is a wiki draft, not proof of remote wiki publication.
+Local recordings live in browser IndexedDB; scoped progress lives in browser
+localStorage with optional account sync to the Worker/D1. Entitlement records
+use Worker KV and the D1 ledger/account schema. No voice recording upload is
+introduced. Account IDs, login addresses and private recovery inventory stay in
+the ignored operator files linked from the recovery document.
+
+Production frontend: GitHub Pages. Cloudflare frontend: explicitly separate
+local-only preview, accounts/payments/sync off. Original entitlements Worker
+and selected-account replica are distinct deployments; a healthy replica does
+not establish original data/key ownership. Reuse the existing frontend Worker
+for a verified update; do not create a third service or repoint billing as a
+side effect of this audit.
+
+Remaining work is explicit: final-tree CI and hosted Playwright; live byte and
+journey verification after merge; physical audio/accessibility/teacher checks;
+original backend ownership/key/data recovery; four payment TODOs; and the
+separately gated BreathFlow/payment draft integrations. There is no claim here
+that all interactive elements or every account/backend state were exercised.
+
+The existing independent QA thread supplied the discovery/teaching boundary
+tests used in earlier rounds. That thread subsequently stopped at its service
+usage limit. The later session-state and every-step additions have primary
+review, negative controls and CI gates; a fresh independent review is not
+claimed. Preserve that distinction alongside physical/human checks.
+
+## Appendix: every catalog exercise's mode owner
+
+This source-derived snapshot was read from the real catalog/profile/registry
+modules on 2026-11-28: **52 exercises, 41 registered modes, all 52 mapped**.
+Every registered mode has at least one current catalog exercise; there is no
+obvious unused registry entry in this snapshot. That does not prove every
+internal phase is reachable. `qa/check-catalog.mjs` protects catalog IDs and
+mode coverage; update this map when those owners change.
+
+All modes share the app's take/generation/clock boundary above. Mode-specific
+phase, target, VAD and repetition state lives in each fresh registry instance,
+not a second account/day ledger. `weekPlan` opens the existing dashboard;
+`reviewSession` is a delayed workflow and is rejected from short skill sets.
+
+| Mode owner in `js/practice-modes.js` | Current exercises |
+|---|---|
+| rateLadder | `v1-diction` |
+| metronomeSpeech | `v8-fluency-metaphors` |
+| volumeSteady | `v2-volume` |
+| volumeLadder | `v13-volume-ladder` |
+| countPace | `v3-soft-palate` |
+| articulationContrast | `v4-articulation-pen` |
+| recordOnly | `v5-neutral-ears` |
+| facePhases | `v16-facial-expression` |
+| speechEnergy | `v6-connect` |
+| reviewSession | `v7-record-review` |
+| weekPlan | `v9-12-week` |
+| pauseDetect | `v10-power-pause` |
+| fillerDetect | `v11-kill-fillers` |
+| keyPointPace | `v14-pace-variation` |
+| gestureReps | `v15-gestures` |
+| concisionGate | `v17-strategic-concision` |
+| storyTimer | `v18-story-peak` |
+| authorityLand | `v19-authority-close` |
+| energyMatch | `v20-energy-match` |
+| pitchContour | `v12-melodic-speech` |
+| pitchHold | `s1-vocal-fry` |
+| pitchChord | `s2-solfege-chords`, `s13-arpeggio-match` |
+| pitchSong | `s3-song-stanzas` |
+| pitchMatch | `s9-pitch-match` |
+| sovtFlow | `s4-lip-trills`, `s6-straw` |
+| humTargets | `s7-humming` |
+| sirenRange | `s5-sirens` |
+| breathS | `s8-breath-support` |
+| shAirLadder | `s15-sh-air-ladder` |
+| scaleSteps | `s16-major-scale-coord`, `s10-five-note` |
+| dynamicSwell | `s11-dynamics` |
+| staccatoLegato | `s14-staccato-legato` |
+| onsetReps | `s12-easy-onset` |
+| releaseFlow | `s17-jaw-neck-release` |
+| breathCycle | `s18-costal-breath` |
+| openSpace | `s19-soft-palate-surprise` |
+| vowelLadder | `s20-five-vowels` |
+| resonanceZone | `s21-chest-resonance`, `s22-mid-voice-hola`, `s23-mask-ya`, `s24-nana-high`, `s25-zone-tour` |
+| placementAB | `s26-placement-compare` |
+| trillSolfege | `s27-lip-trill-solfege` |
+| voiceDrill | `v21-straw-to-speech`, `v22-voice-recovery`, `v23-clear-speech`, `v24-vocal-function`, `s28-vocal-function` |
+
+```mermaid
+stateDiagram-v2
+  [*] --> Mounted
+  Mounted --> Ready: new instance and exercise profile
+  Ready --> Running: current app take starts
+  Running --> Running: frames / phase or target transitions
+  Running --> Stopped: onStop returns measured patches
+  Stopped --> Running: deliberate new take with reset state
+  Ready --> Mounted: next exercise replaces instance
+  Stopped --> Mounted: next exercise replaces instance
+  Running --> Stopped: leave / interruption / cancel
+```
+
+The app decides whether a stopped take is saved, reflected on or discarded.
+A mode patch does not itself authorize paid access, create another day,
+certify retention or identify microphone anatomy. Existing numerical/VAD
+negative fixtures and 52-exercise catalog regression remain necessary alongside
+this ownership map.

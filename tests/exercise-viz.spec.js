@@ -140,7 +140,9 @@ test.describe("exercise pictures", () => {
     expect(n, vad.segs).toBe(2);
   });
 
-  test("power pause counts pauses over a fan's low rumble at 100 Hz", async ({ page }) => {
+  // Fixed, independent noise sequences keep an early-speech failure reproducible.
+  for (const seed of [1, 2, 3]) {
+  test(`power pause counts pauses over a fan's low rumble at 100 Hz (seed ${seed})`, async ({ page }) => {
     // Noise under 100 Hz wobbles ~1.5 dB from frame to frame and 6 dB over
     // 0.6 s: it was often never learned as the room, the take read as one
     // stretch of speech and the pauses went uncounted. Often, not always: the
@@ -149,7 +151,7 @@ test.describe("exercise pictures", () => {
     // lead-in. The deterministic guards are in tests/vad-floor.spec.js: the
     // wobbling rumble ("a fan's low rumble that wobbles…") and how high this
     // same noise sits ("how high a sound sits…"). Here, the real engine.
-    await boot(page, "es", [fanInRoom, { gain: 0.009, hz: 100, order: 2 }]);
+    await boot(page, "es", [fanInRoom, { gain: 0.009, hz: 100, order: 2, seed }]);
     await openAndStart(page, "v10-power-pause");
     // 2 s of the fan alone, then the speaker (3 s talk, 1.2 s pause)
     await page.waitForTimeout(1750);
@@ -164,6 +166,8 @@ test.describe("exercise pictures", () => {
     expect(vad.segs, "nothing said before the voice").toMatch(/^s2\./);
     expect(n, vad.segs).toBe(2);
   });
+
+  }
 
   test("power pause counts pauses over a fan's low rumble with the mic's own hiss under it", async ({ page }) => {
     // A real mic adds its own hiss: here 18 dB under a 100 Hz rumble (−58

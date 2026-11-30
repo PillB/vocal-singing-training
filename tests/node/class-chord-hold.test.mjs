@@ -163,6 +163,20 @@ test("drift: 35 cents toward the voice that entered is a pull; the same 35 cents
   assert.deepEqual(outcomes(judge(0, (t) => vib(t < E1 + 0.1 ? C3 : C3 + 0.25, t))), ["held", "held"]);
 });
 
+test("tuning onto your note as the chord fills in is not a pull; moving off it toward the voice is", () => {
+  // Root round, E3 enters above. 35 cents flat before, on the note after: a correction, not a pull
+  const fix = judge(0, (t) => vib(t < E1 + 0.1 ? C3 - 0.35 : C3, t));
+  assert.deepEqual(outcomes(fix), ["held", "held"]);
+  assert.ok(fix.entries.every((e) => Math.abs(e.drift - 35) <= 5), "it did move 35 cents toward the voice");
+  // Crossing the note: from 20 flat to 15 sharp ends closer to the note than it began
+  assert.deepEqual(outcomes(judge(0, (t) => vib(t < E1 + 0.1 ? C3 - 0.2 : C3 + 0.15, t))), ["held", "held"]);
+  // Controls: the same 35-cent move starting on the note, or from 10 sharp, ends off it toward the voice
+  assert.deepEqual(outcomes(judge(0, (t) => vib(t < E1 + 0.1 ? C3 : C3 + 0.35, t))), ["pulled", "pulled"]);
+  assert.deepEqual(outcomes(judge(0, (t) => vib(t < E1 + 0.1 ? C3 + 0.1 : C3 + 0.45, t))), ["pulled", "pulled"]);
+  // Fifth round, the voices enter below: 35 sharp, then on G3, is a correction too
+  assert.deepEqual(outcomes(judge(2, (t) => vib(t < E1 + 0.1 ? G3 + 0.35 : G3, t))), ["held", "held"]);
+});
+
 test("a lock needs 0.3 s on another chord tone: a 50-cent blip and a 0.25 s touch are not pulls, 0.35 s is", () => {
   const at = (from, len, m) => (t) => (t >= from && t < from + len ? m : vib(C3, t));
   // A 50-cent blip for 0.1 s in the middle of the first window
@@ -278,6 +292,36 @@ test("through a speaker, a voice that stays on its note for most of the window i
   assert.deepEqual(outcomes(quick), ["held", "held"]);
 });
 
+test("through a speaker, 0.3 s or more on another chord tone could be you or the speaker: never 'held', counts neither way", () => {
+  // One second on E3 in the first window, otherwise on C3: with headphones that is a pull
+  const slip = (t) => (t >= 4 && t < 5 ? E3 : vib(C3, t));
+  assert.deepEqual(outcomes(judge(0, slip, false)), ["pulled", "held"]);
+  // Through a speaker those frames are set aside (37 % of the window, under the 40 % limit):
+  // judging only the rest would credit the pull as "held"
+  const spk = judge(0, slip, true);
+  assert.deepEqual(outcomes(spk), ["bleed", "held"]);
+  assert.ok(spk.entries[0].excluded < 0.4, `set aside ${spk.entries[0].excluded}`);
+  assert.ok(spk.entries[0].asideLockSec >= 0.9, `aside on E3 for ${spk.entries[0].asideLockSec} s`);
+  // Controls: a 0.2 s reading on E3 is under the lock time (held); a stretch between the tones is not on one (held)
+  assert.deepEqual(outcomes(judge(0, (t) => (t >= 4 && t < 4.2 ? E3 : vib(C3, t)), true)), ["held", "held"]);
+  assert.deepEqual(outcomes(judge(0, (t) => (t >= 4 && t < 5 ? 50 : vib(C3, t)), true)), ["held", "held"]);
+});
+
+test("each step-1 listen decides the speaker afresh once it has 20 frames; until then the last full listen speaks", () => {
+  const speaker = { frames: 400, heard: 300 };
+  const phones = { frames: 400, heard: 0 };
+  // Headphones on after the warning: the next listen is believed
+  assert.equal(CH.probeState(CH.probeOf(phones, speaker)), "clear");
+  // The defect this replaces: one count over the whole take would still say "heard" (300 of 800)
+  assert.equal(CH.probeState({ frames: 800, heard: 300 }), "heard");
+  // A listen cut short (Next after 10 frames) keeps the last full verdict, either way
+  assert.equal(CH.probeState(CH.probeOf({ frames: 10, heard: 0 }, speaker)), "heard");
+  assert.equal(CH.probeState(CH.probeOf({ frames: 10, heard: 10 }, phones)), "clear");
+  // Nothing yet: unknown (the strict rule)
+  assert.equal(CH.probeState(CH.probeOf(undefined, undefined)), "unknown");
+  assert.equal(CH.probeState(CH.probeOf({ frames: 5, heard: 0 }, null)), "unknown");
+});
+
 /* —— Silence, malformed input —— */
 
 test("stopping when the voice enters is a measured miss ('stopped'); never singing is not measured", () => {
@@ -331,6 +375,17 @@ test("Stop writes only heldEntries, and only when step 3 measured an entry; neve
   const six = [0, 1, 2].reduce((t) => CH.tally(t, { entries: [{ outcome: "held" }, { outcome: "held" }] }), null);
   assert.deepEqual(plain(CH.stopPatches(six)), { heldEntries: 6 });
   assert.equal(Object.keys(CH.stopPatches(six)).includes("ownLane"), false);
+});
+
+test("why a round measured nothing: the speaker the listen heard, a listen never done (no 'use headphones' to a learner who may wear them), or silence", () => {
+  const mk = (...o) => ({ entries: o.map((outcome) => ({ outcome })) });
+  assert.equal(CH.abstainWhy(mk("bleed", "bleed"), "heard"), "speaker");
+  assert.equal(CH.abstainWhy(mk("bleed", "silent"), "unknown"), "unchecked");
+  assert.equal(CH.abstainWhy(mk("silent", "silent"), "unknown"), "silent");
+  assert.equal(CH.abstainWhy(mk("silent", "silent"), "heard"), "silent", "nothing set aside: not the speaker");
+  // Controls: anything measured, held or missed, needs no excuse
+  assert.equal(CH.abstainWhy(mk("bleed", "held"), "heard"), null);
+  assert.equal(CH.abstainWhy(mk("bleed", "stopped"), "unknown"), null);
 });
 
 test("after the fifth's round comes 'How was it?'; after the root's and the third's, the next round", () => {

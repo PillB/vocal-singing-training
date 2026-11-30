@@ -14,6 +14,7 @@
  *   classScaleFlat    every note 60¢ flat (outside ±40¢)
  *   classScaleJolt    in tune on the M, the pitch jumps 80¢ up when it opens to A
  *   classScaleLoud    in tune, 14 dB louder at the top (s29); the A 12 dB over the M (s30)
+ *   classScaleHum     in tune, but s30's mmm never opens to MA (the hum runs on)
  *   classScaleBleed   never sings; the app's piano is wired into the microphone
  *                     (a phone speaker with no headphones)
  */
@@ -52,7 +53,7 @@
         timbre(h, false, 0.04);
         h.setPitch(f, 0.05);
         h.voiceOn(g, 0.05);
-        if (!ma) return;
+        if (!ma || o.humOnly) return;
         h.at(450, () => {
           timbre(h, true, 0.12);
           if (o.blip) h.setPitch(f * Math.pow(2, o.blip / 1200), 0.06);
@@ -102,6 +103,7 @@
   V.define("classScaleFlat", singer({ cents: -60 }));
   V.define("classScaleJolt", singer({ blip: 80 }));
   V.define("classScaleLoud", singer({ topDb: 14, stepDb: 12, gain: 0.06 }));
+  V.define("classScaleHum", singer({ humOnly: true }));
 
   V.define("classScaleBleed", (h) => {
     h.voiceOff(0.01);

@@ -1875,18 +1875,18 @@ window.VT_EXERCISES = {
       number: 31,
       title: "Melody Memory",
       durationMin: 3,
-      original: "Hear a short phrase three times, then sing it back on A.",
+      original: "Hear a short phrase three times, then sing it back on /A/.",
       research:
-        "The class trains the ear the way a choir does: listen three times, sing it back on A, then make it harder one change at a time: a longer phrase, a wait before singing, faster, wider leaps, and finally no starting note. The app moves you up a level after two phrases sung back right and down one after a miss, so it stays a little hard. It compares the steps between your notes with the phrase, so singing it in another key still counts.",
+        "The class trains the ear the way a choir does: listen three times, sing it back on /A/, then make it harder one change at a time: a longer phrase, a wait before singing, faster, wider leaps, and finally no starting note. The app moves you up a level after two phrases sung back right and down one after a miss, so it stays a little hard. It compares the steps between your notes with the phrase, so singing it in another key still counts.",
       steps: [
         "Listen: the phrase plays three times. Follow it in your head without singing.",
-        "Together: sing it on A with the guide once.",
-        "On your own: sing it back on A with no help. The app shows which steps of the melody matched.",
+        "Together: sing it on /A/ with the guide once.",
+        "On your own: sing it back on /A/ with no help. The app shows which steps of the melody matched.",
         "How was it: say how much effort it took, from 0 to 10. The next phrase is longer or harder only after two right in a row."
       ],
       tips: [
         "Hum the phrase silently in your head during the wait: that is the memory working.",
-        "The shape matters more than the exact key: up, down, a leap, a repeat.",
+        "The shape matters more than the exact key: up, down, a leap.",
         "Headphones help: the app can then tell your voice from the guide."
       ],
       mistakes: [
@@ -1912,7 +1912,7 @@ window.VT_EXERCISES = {
       durationMin: 3,
       original: "Your note first, then the other voices join; you stay on yours.",
       research:
-        "In class the chord was built in three groups: one held the root, one the third, one the fifth, entering one after another. The skill is staying on your own note while new notes sound around you, without sliding toward them. Here the app plays the other voices and listens only to yours. With the guide coming out of a speaker the microphone also hears it, so use headphones for a fair reading.",
+        "In class the chord was built in three groups: one held the root, one the third, one the fifth, entering one after another. The skill is staying on your own note while new notes sound around you, without sliding toward them. Here the app plays the other voices and measures only yours. With the guide coming out of a speaker the microphone also hears it, so use headphones for a fair reading.",
       steps: [
         "Listen: your note sounds alone, then the other two voices enter one at a time and the chord rings.",
         "Together: sing your note with the guide doubling it while the other voices enter.",
@@ -1921,7 +1921,7 @@ window.VT_EXERCISES = {
       ],
       tips: [
         "Listen to the chord, but sing from your own note: think of it as your lane.",
-        "If a new voice pulls you, sing a little softer, not louder.",
+        "If a new voice pulls you, hear your note in your head before it enters and keep your volume.",
         "Headphones let the app hear only you."
       ],
       mistakes: [
@@ -1956,7 +1956,8 @@ window.VT_EXERCISES = {
       tips: [
         "Learn your line alone first: replay the together step until it feels easy.",
         "A third away sounds sweet; if it sounds like one voice, you joined the melody.",
-        "Headphones help the app tell your line from the melody."
+        "Headphones help the app tell your line from the melody.",
+        "If the line sits too low for your voice, tap + beside octave: the app checks the line in the octave you choose."
       ],
       mistakes: [
         "Drifting onto the melody",
@@ -1998,7 +1999,7 @@ window.VT_EXERCISES = {
         "Spreading the lips into a smile on the A"
       ],
       metrics: [
-        { id: "cleanOpens", label: "Openings at the same pitch and level (heard)", labelEs: "Aperturas con la misma afinación y nivel (oídas)", type: "number", target: 6, unit: "" },
+        { id: "cleanOpens", label: "Openings on the note, no pitch jump, no extra volume (heard)", labelEs: "Aperturas en la nota, sin salto ni volumen de más (oídas)", type: "number", target: 6, unit: "" },
         { id: "sameSpace", label: "Same space from I to A", labelEs: "Mismo espacio de la I a la A", type: "scale", min: 1, max: 5 },
         { id: "effort", label: "Effort you felt, 0–10 (not scored)", labelEs: "Esfuerzo que sentiste, 0–10 (no puntúa)", type: "effort", min: 0, max: 10, selfReport: true }
       ],
@@ -2018,13 +2019,14 @@ window.VT_EXERCISES = {
       steps: [
         "Listen: the guide sings a neutral Ney, then a bright Ney at the same loudness.",
         "Together: sing neutral Ney three times, soft, normal and a bit stronger, so the app learns your neutral.",
-        "On your own: sing a bright Ney (or Hey, or Ney into A) at your normal level. The app compares it with your neutral at the same level.",
+        "On your own: sing a bright Ney (or Hey) at your normal level. The app compares it with your neutral at the same level.",
         "How was it: say how much effort it took, from 0 to 10. Brighter should not mean harder."
       ],
       tips: [
-        "Think of a cheeky, nasal \"ney\" like a duck or a playground taunt, then make it easy.",
+        "Think of a cheeky, teasing \"ney\", like a playground taunt, then make it easy.",
         "Keep the same note and the same vowel for both: otherwise you compare two different things.",
-        "If the meter says louder, sing the bright one softer, not the neutral one louder."
+        "If the meter says louder, sing the bright one softer, not the neutral one louder.",
+        "Keep the microphone at the same distance for the neutral and the bright takes: distance changes the level."
       ],
       mistakes: [
         "Making it brighter by singing louder",

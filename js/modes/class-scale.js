@@ -20,8 +20,12 @@
  * relative level are acoustic estimates of the sound. Nothing here measures
  * how the vocal folds close, air pressure or airflow. The "M → A opening" is
  * found from the sound's balance of high to low frequencies (the hum is
- * dark, an open A is not) — never from the level, so "louder" can never pass
- * for "opened" — and the level step at that moment is reported on its own.
+ * dark, an open A is not), not from the level: the MIC slider and the
+ * distance to the phone cancel out of that balance. A voice that gets louder
+ * also gets a little brighter on its own (its upper partials grow faster
+ * than the fundamental), so the balance must rise by more than that share
+ * of any level step before an opening counts; the level step itself is
+ * reported on its own ("pushed").
  *
  * The decision logic sits above the browser guard (window.VTClassLogic.classScale)
  * so tests/node/class-scale.test.mjs runs it without a page.
@@ -60,11 +64,19 @@
     pushDb: 9,
     // The hum → A opening: the high/low balance rises this much over the note's start
     openDb: 4,
+    // ... plus this much per dB the level rose: a louder voice brightens on its
+    // own (a 3 kHz band gains about 0.6 dB per dB at 600 Hz in trained voices,
+    // IM16–IM29; this broadband balance moves less), so a pushed hum that
+    // never opens is not read as M → A
+    loudTiltPerDb: 0.5,
     // Frames this close to the note describe it (cents, level)
     nearCents: 60,
     // Frames this close go into the opening's before/after windows (a jolt of
     // up to 150¢ is kept; the glide to the next note, 200¢ away, mostly is not)
     windowCents: 150,
+    // The end of a note's frames is the glide to the next one (or the release):
+    // the A's pitch is read only up to this long before the voice leaves the note
+    leaveSec: 0.2,
     gapMs: 150,
     tailGapMs: 300,
     tailSec: Object.freeze({ m: 0.6, ma: 1.3 }),
@@ -198,6 +210,19 @@
     if (!g || g.cents == null || g.out < CFG.hintMs || Math.abs(g.cents) > CFG.windowCents) return null;
     return g.cents < 0 ? "up" : "down";
   }
+  /**
+   * The hint during a pass: hintFor, except while the voice is still nearer
+   * the note that just landed (a learner holding Mi a little longer is not
+   * told to go up to Fa; they have not left Mi yet).
+   */
+  function soloHint(solo) {
+    const g = solo && solo.gate;
+    const dir = hintFor(g);
+    const prev = solo && solo.idx > 0 ? solo.seq[solo.idx - 1] : null;
+    if (!dir || prev == null || !g.hist.length) return dir;
+    const fromPrev = Math.abs(centsTo(S.median(g.hist), prev));
+    return fromPrev < Math.abs(g.cents) ? null : dir;
+  }
 
   /* —— One pass on your own —— */
 
@@ -262,35 +287,50 @@
     return (frames || []).filter((f) => finite(f.midi) && Math.abs(centsTo(f.midi, target)) <= cents);
   }
   /**
+   * Whether 100 ms of frames sound open against the note's start: the
+   * high/low balance at least openDb over it, and beyond the brightening a
+   * louder voice brings on its own (loudTiltPerDb for each dB the level rose).
+   */
+  function opensAgainst(run, base) {
+    const rise = S.median(run.map((f) => f.db)) - base.db;
+    const need = base.tilt + CFG.openDb + CFG.loudTiltPerDb * (finite(rise) ? Math.max(0, rise) : 0);
+    return S.median(run.map((f) => f.tilt)) >= need;
+  }
+  /**
    * When the note opened from M to A: the first moment the high/low balance
-   * stays at least openDb above the note's first 150 ms for 100 ms. Null when
-   * the note never opened (or started open: an A with no M before it).
+   * stays open (opensAgainst) against the note's first 150 ms for 100 ms.
+   * Null when the note never opened (or started open: an A with no M before
+   * it, or only got louder).
    */
   function findOpening(frames, target) {
     const v = voicedNear(frames, target, CFG.windowCents).filter((f) => finite(f.tilt));
     if (v.length < 6) return null;
     const head = v.filter((f) => f.t < v[0].t + 0.15);
     if (head.length < 3) return null;
-    const need = S.median(head.map((f) => f.tilt)) + CFG.openDb;
+    const base = { tilt: S.median(head.map((f) => f.tilt)), db: S.median(head.map((f) => f.db)) };
     for (let k = head.length; k < v.length; k++) {
-      if (v[k].tilt < need) continue;
+      if (v[k].tilt < base.tilt + CFG.openDb) continue;
       const run = v.filter((f) => f.t >= v[k].t && f.t < v[k].t + 0.1);
-      if (run.length >= 3 && S.median(run.map((f) => f.tilt)) >= need) return v[k].t;
+      if (run.length >= 3 && opensAgainst(run, base)) return v[k].t;
     }
     return null;
   }
   /**
    * The opening of one note: the pitch 300 ms before it against the pitch
    * from 150 to 450 ms after it (blipCents), and the level step (stepDb).
-   * smooth: |blip| ≤ 35¢. pushed: the A more than 9 dB over the M.
+   * smooth: |blip| ≤ 35¢. pushed: the A more than 9 dB over the M. The
+   * "after" part stops leaveSec before the voice leaves the note, so a late
+   * opening followed by a glide to the next note is not read as a jump at
+   * the opening; with less than 100 ms of A left it is not read at all.
    */
   function openingFacts(frames, target) {
     const at = findOpening(frames, target);
     if (at == null) return { found: false, readable: false, smooth: false, pushed: false };
     const v = voicedNear(frames, target, CFG.windowCents);
+    const end = Math.min(at + 0.45, v[v.length - 1].t - CFG.leaveSec);
     const before = v.filter((f) => f.t >= at - 0.3 && f.t < at);
-    const after = v.filter((f) => f.t >= at + 0.15 && f.t < at + 0.45);
-    if (before.length < 3 || after.length < 3) return { found: true, readable: false, smooth: false, pushed: false };
+    const after = v.filter((f) => f.t >= at + 0.15 && f.t < end);
+    if (before.length < 3 || after.length < 6) return { found: true, readable: false, smooth: false, pushed: false };
     const tf = S.transitionFacts(before, after);
     return {
       found: true,
@@ -330,6 +370,8 @@
       smoothOpens: opens.filter((o) => o.readable && o.smooth).length,
       jumps: opens.filter((o) => o.readable && !o.smooth).length,
       closed: opens.filter((o) => !o.found).length,
+      // Opened, but too little A before the voice moved on to read its pitch
+      unread: opens.filter((o) => o.found && !o.readable).length,
       pushed: levelOk ? opens.filter((o) => o.pushed).length : null
     };
   }
@@ -363,14 +405,24 @@
     return best;
   }
   /**
+   * Whether a pass measured its count at all: s29 when a note landed; s30
+   * when an opening was heard and its pitch read (a smooth one or a jump).
+   * A hum the microphone never heard open is not "0 smooth openings": the
+   * learner may have opened and the sound's balance not shown it.
+   */
+  function measured(p) {
+    if (!p || !(p.landed > 0)) return false;
+    return p.variant !== "ma" || p.smoothOpens + p.jumps > 0;
+  }
+  /**
    * What Stop writes: the measured count of the best pass on your own (only
-   * when a note was heard landing there) and the effort the learner gave.
+   * when it measured one, see measured) and the effort the learner gave.
    * Never the scale self-ratings (evenHum, easyOpen): those are the learner's.
    */
   function stopPatches(variant, passes, selfPatch) {
     const out = {};
-    const best = bestPass(passes);
-    if (best && best.landed > 0) out[METRIC[variantOf(variant)]] = passScore(best);
+    const best = bestPass((passes || []).filter(measured));
+    if (best) out[METRIC[variantOf(variant)]] = passScore(best);
     if (selfPatch && finite(selfPatch.effort)) out.effort = selfPatch.effort;
     return out;
   }
@@ -392,6 +444,7 @@
     newGate,
     gateFeed,
     hintFor,
+    soloHint,
     newSolo,
     soloFeed,
     findOpening,
@@ -401,6 +454,7 @@
     passFacts,
     passScore,
     bestPass,
+    measured,
     stopPatches
   });
 
@@ -539,7 +593,11 @@
       /* the piano is optional */
     }
   }
-  /** "playing", "done", "cut", "wait" (scheduling) or "none" (no sound). */
+  /**
+   * "playing", "done", "cut", "wait" (scheduling) or "none" (no sound). The
+   * kit keeps a cut plan cut, so a demo the app's piano silenced halfway
+   * never moves the lesson on as if it had been heard.
+   */
   function soundState(st) {
     if (st.pending) return "wait";
     if (st.noSound) return "none";
@@ -611,8 +669,6 @@
   const solo = {
     enter() {
       const st = this.state;
-      const rate = this.$("[data-cls-rate]");
-      if (rate) rate.hidden = true;
       st.solo = X.newSolo(st.variant, seqOf(st));
       st.soloListening = true;
       if (st.viz) {
@@ -628,7 +684,10 @@
       return soloFrame(this, frame, now);
     },
     replay() {
+      // The pass cut here keeps what it measured (like Next and Stop): a
+      // replay of the starting note must not throw away eight landed notes
       hush(this.state);
+      finishPass(this);
       solo.enter.call(this);
     },
     leave() {
@@ -659,7 +718,8 @@
     aim(mode, frame, pass.idx);
     if (st.viz) {
       st.viz.frac = pass.idx < pass.seq.length ? Math.min(1, pass.gate.acc / CFG.holdMs) : null;
-      st.viz.dir = X.hintFor(pass.gate);
+      // The painter writes "go up ↑" / "go down ↓" beside the dot; the cue line stays still
+      st.viz.dir = X.soloHint(pass);
       chips(st, Math.min(pass.idx, pass.seq.length - 1), pass.idx);
     }
     return undefined;
@@ -710,8 +770,8 @@
     const trouble = soundTrouble(soundState(st));
     if (trouble) return trouble;
     return st.variant === "ma"
-      ? L("Escucha: cada nota empieza en mmm y se abre a MA. Tú todavía no cantas.", "Listen: each note starts on mmm and opens to MA. Don't sing yet.")
-      : L("Escucha la escala en M, con los labios cerrados. Tú todavía no cantas.", "Listen to the scale on M, lips closed. Don't sing yet.");
+      ? L("Escucha: cada nota empieza en mmm y se abre a MA. Todavía no cantes.", "Listen: each note starts on mmm and opens to MA. Don't sing yet.")
+      : L("Escucha la escala en M, con los labios cerrados. Todavía no cantes.", "Listen to the scale on M, lips closed. Don't sing yet.");
   }
   function togetherCue(st) {
     const ps = soundState(st);
@@ -722,31 +782,29 @@
       ? L("Canta mmm-MA con el piano en cada nota. Aquí nada puntúa.", "Sing mmm-MA with the piano on every note. Nothing is scored here.")
       : L("Tararea con el piano: suave y parejo. Aquí nada puntúa.", "Hum with the piano: soft and even. Nothing is scored here.");
   }
-  function hintText(dir) {
-    if (dir === "up") return L(" · un poco más arriba ↑", " · a little higher ↑");
-    if (dir === "down") return L(" · un poco más abajo ↓", " · a little lower ↓");
-    return "";
-  }
   function soloCue(st) {
     const pass = st.solo;
     if (!pass) return "";
-    if (st.soloListening) {
-      const first = nameOf(st, pass.seq[0]);
-      return L(`Escucha tu primera nota, ${first}. Luego canta tú solo.`, `Listen to your first note, ${first}. Then sing on your own.`);
+    const first = nameOf(st, pass.seq[0]);
+    if (st.soloListening) return L(`Escucha tu primera nota, ${first}. Luego canta tú solo.`, `Listen to your first note, ${first}. Then sing on your own.`);
+    if (!pass.landed.length && soundState(st) === "none") {
+      return L(`La primera nota no sonó: toca ▶ Escuchar otra vez, o empieza tú en ${first}.`, `The first note did not sound: tap ▶ Listen again, or start on ${first} yourself.`);
     }
     if (pass.idx >= pass.seq.length) return L("Termina la última nota…", "Finish the last note…");
     // The same words for the whole pass: this line is a live region, and a
-    // screen reader naming every note would speak into the microphone during
-    // the one step that is measured. The note itself is on the lanes.
-    const line =
-      st.variant === "ma"
-        ? L("Tú solo: mmm-MA en cada nota, sin la guía.", "On your own: mmm-MA on every note, without the guide.")
-        : L("Tú solo: la escala en M, sin la guía.", "On your own: the scale on M, without the guide.");
-    return line + hintText(X.hintFor(pass.gate));
+    // screen reader naming every note (or every "higher") would speak into
+    // the microphone during the one step that is measured. The note is on
+    // the lanes, and the up/down hint is drawn beside the dot.
+    return st.variant === "ma"
+      ? L("Tú solo: mmm-MA en cada nota, sin la guía.", "On your own: mmm-MA on every note, without the guide.")
+      : L("Tú solo: la escala en M, sin la guía.", "On your own: the scale on M, without the guide.");
   }
   function doneCue(st) {
     const p = st.lastPass;
     if (!p) return L("No se oyó una pasada tuya. Puedes repetirla o decir cómo te sentiste.", "No pass of yours was heard. You can repeat it or say how it felt.");
+    if (p.variant === "ma" && !X.measured(p)) {
+      return L(`Tu pasada: ${p.landed} de ${p.total} notas afinadas; no se pudo leer ninguna apertura a MA.`, `Your pass: ${p.landed} of ${p.total} notes in tune; no opening to MA could be read.`);
+    }
     return p.variant === "ma"
       ? L(`Tu pasada: ${p.smoothOpens} de ${p.total} notas abiertas a MA sin salto.`, `Your pass: ${p.smoothOpens} of ${p.total} notes opened to MA with no jump.`)
       : L(`Tu pasada: ${p.landed} de ${p.total} notas afinadas.`, `Your pass: ${p.landed} of ${p.total} notes in tune.`);
@@ -766,29 +824,43 @@
     return [doneCue(st), ""];
   }
 
+  /** A level step in both languages, ["+11,2 dB", "+11.2 dB"] (a decimal comma and a true minus in Spanish). */
+  function dbText(x) {
+    const sign = x > 0 ? "+" : x < 0 ? "−" : "";
+    const n = Math.abs(x).toFixed(1);
+    return [`${sign}${n.replace(".", ",")} dB`, `${sign}${n} dB`];
+  }
   /** Words for the measured facts of a pass (the panel list, the review card, the summary). */
   function factValues(p) {
     const cents = p.medAbsCents != null ? `±${p.medAbsCents}¢` : "—";
     let third = "—";
     if (p.variant === "ma") third = `${p.smoothOpens}/${p.total}`;
-    else if (p.level) third = `${p.level.rise > 0 ? "+" : ""}${p.level.rise} dB`;
+    else if (p.level) third = L(...dbText(p.level.rise));
     return { notes: `${p.landed}/${p.total}`, cents, third };
   }
   function levelNotes(p) {
     if (!p.levelOk) return [L("Volumen no comparado: el navegador ajusta el micrófono por su cuenta.", "Level not compared: the browser is adjusting the microphone on its own.")];
     if (p.variant !== "ma") {
-      return p.level && p.level.louder
-        ? [L(`Aprox.: la parte alta salió más fuerte (+${p.level.rise} dB sobre la primera nota). Prueba el mismo volumen cómodo.`, `Approx.: the top got louder (+${p.level.rise} dB over the first note). Try the same easy volume.`)]
-        : [];
+      if (!p.level || !p.level.louder) return [];
+      const [es, en] = dbText(p.level.rise);
+      return [L(`Aprox.: la parte alta salió más fuerte (${es} sobre la primera nota). Prueba el mismo volumen cómodo.`, `Approx.: the top got louder (${en} over the first note). Try the same easy volume.`)];
     }
     return p.pushed > 0
       ? [L(`Aprox.: en ${p.pushed} de ${p.total} notas la A salió más de 9 dB por encima de la M. La A sube un poco sola: no le añadas fuerza.`, `Approx.: on ${p.pushed} of ${p.total} notes the A came out more than 9 dB over the M. The A rises a little on its own: don't add force.`)]
       : [];
   }
+  /** ["En 1 nota", "On 1 note"] / ["En 3 notas", "On 3 notes"]: both languages, so L() records a true pair. */
+  function onNotes(n) {
+    return n === 1 ? ["En 1 nota", "On 1 note"] : [`En ${n} notas`, `On ${n} notes`];
+  }
   function openNotes(p) {
     const out = [];
-    if (p.jumps > 0) out.push(L(`En ${p.jumps} notas la afinación saltó al abrir: abre más despacio.`, `On ${p.jumps} notes the pitch jumped as you opened: open more slowly.`));
-    if (p.closed > 0) out.push(L(`En ${p.closed} notas no se oyó la apertura de M a A.`, `On ${p.closed} notes no opening from M to A was heard.`));
+    const [jEs, jEn] = onNotes(p.jumps);
+    const [cEs, cEn] = onNotes(p.closed);
+    const [uEs, uEn] = onNotes(p.unread);
+    if (p.jumps > 0) out.push(L(`${jEs} la afinación saltó al abrir: abre más despacio.`, `${jEn} the pitch jumped as you opened: open more slowly.`));
+    if (p.closed > 0) out.push(L(`${cEs} no se oyó la apertura de M a A: empieza en mmm y luego abre.`, `${cEn} no opening from M to A was heard: start on mmm, then open.`));
+    if (p.unread > 0) out.push(L(`${uEs} la A duró muy poco para leer su afinación: abre antes y sostén la A.`, `${uEn} the A was too short to read its pitch: open sooner and hold the A.`));
     return out;
   }
   function notesFor(p) {
@@ -841,16 +913,8 @@
       if (b.textContent !== t) b.textContent = t;
     }
   }
-  /** Words and picture, refreshed a few times a second (in the language the page is in now). */
-  function paint(mode, now, force) {
-    const st = mode.state;
-    // A new step paints at once (the kit just emptied its cue); otherwise a few times a second
-    if (!force && st.paintStage === st.stage && now - (st.paintAt || 0) < 120) return;
-    st.paintAt = now;
-    st.paintStage = st.stage;
-    K.setCue(mode, cueFor(st));
-    bleedLine(mode);
-    showAgain(mode);
+  /** The picture's header, every frame: it names the chip the step row has just moved to. */
+  function paintHead(st) {
     if (!st.viz) return;
     const [head, right] = headFor(st);
     st.viz.head = head;
@@ -858,6 +922,18 @@
     st.viz.right = right;
     st.viz.rightAlt = [];
     st.viz.headColor = st.stage === 3 && st.lastPass ? global.VTViz?.C?.done || null : null;
+  }
+  /** Words and picture (in the language the page is in now): the panel's text a few times a second. */
+  function paint(mode, now, force) {
+    const st = mode.state;
+    paintHead(st);
+    // A new step paints at once (the kit just emptied its cue); otherwise a few times a second
+    if (!force && st.paintStage === st.stage && now - (st.paintAt || 0) < 120) return;
+    st.paintAt = now;
+    st.paintStage = st.stage;
+    K.setCue(mode, cueFor(st));
+    bleedLine(mode);
+    showAgain(mode);
   }
 
   /* —— The octave moved (auto range or ±): same step, new notes —— */
@@ -888,12 +964,16 @@
     if (p.variant === "ma") rows.push(L(`Abiertas a MA sin salto: ${v.third}`, `Opened to MA with no jump: ${v.third}`));
     return rows.concat(notesFor(p));
   }
+  /** The pass the facts, the summary and Stop's patch all describe: the best measured one, else the best heard. */
   function bestPassOf(st) {
-    return X.bestPass(st.passes);
+    return X.bestPass((st.passes || []).filter(X.measured)) || X.bestPass(st.passes);
   }
   function summaryOf(st) {
     const p = bestPassOf(st);
     if (!p) return L("Sin pasada tuya medida: el paso 3 es el que se mide", "No pass of yours was measured: step 3 is the part that is measured");
+    if (p.variant === "ma" && !X.measured(p)) {
+      return L(`Tú solo: ${p.landed} de ${p.total} notas afinadas; no se pudo leer ninguna apertura a MA (aprox.)`, `On your own: ${p.landed} of ${p.total} notes in tune; no opening to MA could be read (approx.)`);
+    }
     if (p.variant === "ma") return L(`Tú solo: ${p.smoothOpens} de ${p.total} notas abiertas a MA sin salto (aprox.)`, `On your own: ${p.smoothOpens} of ${p.total} notes opened to MA with no jump (approx.)`);
     const loud = p.level && p.level.louder ? L(" · la parte alta salió más fuerte (aprox.)", " · the top got louder (approx.)") : "";
     return L(`Tú solo: ${p.landed} de ${p.total} notas afinadas${loud}`, `On your own: ${p.landed} of ${p.total} notes in tune${loud}`);
@@ -912,7 +992,9 @@
     st.viz.frac = null;
     st.viz.headColor = null;
     st.viz.reviewRows = reviewRows(st);
-    st.viz.steps = st.viz.steps.map((s) => Object.assign({}, s));
+    // The chips in the language the page is in at Stop (a switch mid-take renamed Do3 to C3)
+    const seq = seqOf(st);
+    st.viz.steps = st.viz.steps.map((s, k) => Object.assign({}, s, seq[k] != null ? { label: `${X.degreeOf(st.pattern, k)} ${nameOf(st, seq[k])}` } : {}));
     st.viz.review = true;
   }
 
@@ -979,6 +1061,8 @@
       st.shift = 0;
       st.passes = [];
       st.lastPass = null;
+      // The kit's advice line is written at a tap; its pairs are recorded by
+      // K.selfAssessHtml() inside panelHtml (render), so a switch relabels it
       this.hud.innerHTML = panelHtml(st);
       K.bindSelfAssess(this);
       st.lesson = K.lesson(this, [demo, together, solo]);
@@ -1008,7 +1092,8 @@
       const patches = X.stopPatches(st.variant, st.passes, K.selfRatePatch(st));
       review(this);
       showResults(this, bestPassOf(st));
-      K.setCue(this, st.lastPass ? doneCue(st) : "");
+      // The best pass, as the facts above and the rating card say it (not the last one)
+      K.setCue(this, summaryOf(st));
       showAgain(this);
       // The kit's selfRatePatch above locked the effort chips: the answer
       // was just written to the rating form, the advice stays
@@ -1016,8 +1101,9 @@
     },
     onUnmount() {
       const st = this.state;
+      // Left mid-demo without a Stop (another exercise opened): the demo goes quiet with the panel
+      hush(st);
       st.stopped = true;
-      st.reqId = (st.reqId || 0) + 1;
     }
   });
 })(typeof window !== "undefined" ? window : globalThis);

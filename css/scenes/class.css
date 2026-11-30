@@ -255,6 +255,16 @@
   pointer-events: auto;
 }
 
+/* Step 3 is the learner's own (js/modes/class-kit.js markMeasured): the
+   app's live tuning readouts (the note and cents chip in the stage corner,
+   the tuning line under the stage) go while it runs, and the lesson's
+   reduced feedback stays. The whole chip goes, not only its words (an empty
+   frame looked broken); visibility keeps its room, so nothing jumps back. */
+#view-exercise:has(.cls-panel.cls-measured) #pitch-stats,
+#view-exercise:has(.cls-panel.cls-measured) #pitch-game-hud {
+  visibility: hidden;
+}
+
 /* The profile's own cue repeats, for the whole exercise, what the lesson's
    cue says step by step: while a lesson panel is up the strip keeps the
    lesson's (the exercise's summary stays in "Pasos y consejos"). */
@@ -325,7 +335,9 @@
     grid-row: 1;
     margin: 0;
   }
-  .stage-coach .cls-panel > .cls-row {
+  /* Only the kit's own Next/Replay row: a lesson's other rows ("Otra
+     melodía" after the rating) stay full width under the steps */
+  .stage-coach .cls-panel > .cls-row:has(> [data-cls-next]) {
     grid-column: 3;
     grid-row: 1;
     justify-content: flex-end;
@@ -337,15 +349,26 @@
 }
 /* Screens on their side keep the stage on one screen (js/app.js
    growStageForContent), so the lesson's strip may not grow down over the
-   Detener rail: it scrolls within about half the window, and step 4's
-   eleven effort chips take one row. */
+   Detener rail: it scrolls within about half the window (one scroller:
+   no list scrolls inside it, which on touch would trap the swipe and in
+   Safari cannot take the keyboard), and step 4's eleven effort chips take
+   one row where they fit. */
 @media (max-height: 500px) {
+  /* --coach-max: the room down to the bottom rail (js/app.js capCoachAboveRail) */
   .stage-coach:has(.cls-panel) {
-    max-height: 52vh;
+    max-height: min(52vh, var(--coach-max, 52vh));
     overflow-y: auto;
     overscroll-behavior: contain;
     pointer-events: auto;
   }
+  /* Eleven 44px chips need about 532px: where the strip is narrower
+     (568x320) they take two rows of six and five, not a sideways scroll */
+  .stage-coach .cls-effort-grid {
+    grid-template-columns: repeat(6, minmax(var(--min-tap), 1fr));
+  }
+}
+/* Wide enough on its side (740x360): the eleven chips in one row */
+@media (max-height: 500px) and (min-width: 640px) {
   .stage-coach .cls-effort-grid {
     grid-template-columns: repeat(11, minmax(var(--min-tap), 1fr));
   }

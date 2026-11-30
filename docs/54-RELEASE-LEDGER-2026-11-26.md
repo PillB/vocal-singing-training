@@ -371,3 +371,82 @@ assertions or call a serial result equivalent to a parallel performance proof.
 All six isolated C14 inputs were independently checked through JSON
 persistence against the real reader and exact retained mutation: correct
 rejects, mutant accepts; hosted integrated browser proof remains required.
+
+## 2026-11-30 — Clase 2: six lessons on one four-step frame
+
+Design record: [docs/65](65-CLASS-2-INTERMEDIATE.md). Six lesson modes (scale
+on M and M to MA, melody memory, your note in the chord, harmony line, I to
+A, twang with Ney and Hey) share `js/modes/class-kit.js`: listen, together,
+on your own, how was it. Only step 3 is measured; the effort answer is asked
+in step 4 and never scored. No copy claims closure, subglottal pressure,
+epilaryngeal narrowing or the soft palate.
+
+Alternatives compared before execution: one generic "lesson" mode driven by
+data (rejected: the six measures differ in kind, pitch intervals against
+spectral balance against formants, and a data-driven mode would hide each
+measure's controls); one mode per exercise with no shared frame (rejected:
+the four steps, Stop, language and bleed rules would drift six ways, which
+is what the review then found); a shared controller with each lesson's pure
+logic exposed for node tests (chosen).
+
+Root causes observed this round, each with a test and a mutant:
+- A cut demo read "done" once its planned end passed, so every lesson could
+  move on over a demo never heard. Six modes had grown six local latches;
+  the kit's `planState` now keeps a cut and the local copies were removed
+  (their mutants survived as equivalent once the kit latched, so the
+  defect is now planted in the kit and killed by each lesson's own test).
+- Stop left Next and Replay live under the review (the lesson stays live
+  to draw it). `selfRatePatch`, which every lesson calls at Stop, now stops
+  the lesson.
+- The app's own tuning readouts kept showing cents and "go up" in the
+  measured step, and through a speaker named the piano as the learner. A
+  panel class hides them in step 3 only.
+- The effort advice is written on a tap outside any recording, so no
+  language switch, live or at Stop, could relabel it.
+- On a phone on its side the strip took three rows and the visualiser's
+  120 px floor letterboxed the lanes; result rows left them about 30 px.
+- Test-harness root causes, not app defects: an orphaned http.server on a
+  reused port served a deleted mutation copy, so every browser mutant
+  "survived" (fresh ports per run); a Playwright click scrolls the page, so
+  desktop screenshots showed the strip under the sticky header while a tap
+  does not; a language test raced the first result repaint (it now waits for
+  the result key).
+
+A fifth red-team round (five lenses over the frame and the six lessons, 19
+findings, 16 confirmed, each fix reviewed by a second agent) found:
+- Twang's vowel check missed a spread /i/ from C4 up: its F1 sits under the
+  1.8·F0 line and is never read. The first fix, an F2-rise line, passed its
+  test only on ideal formant numbers; through the app's own LPC, which reads
+  formants near a harmonic at C4 (a step of about 11 %), twang's /e/ read a
+  bigger F2 rise than the /i/. Root cause of the miss: a test that fed the
+  rule numbers instead of running the reader. The rule is now an F1 line
+  (most of the take's F1 under 1.8·F0 after a neutral over it), and the
+  node test runs `resonanceKit.formants` on synthesised audio.
+- I to A credited an opening read only from the spectral balance while
+  automatic gain evened the level, so an I that only faded could pass. Such a
+  breath is now "not readable", neither credited nor a miss.
+- Chord hold, harmony and I to A recorded mixed-language pairs (a piece in
+  the page's language inside the English half), so a switch after Stop left
+  "notas 1 y 2" in English. Every text is now built whole per language.
+- A cut guide in chord hold's step 2 stalled with no word; the cue and the
+  header now say so, and so do they when the piano never sounded.
+- At 568x320 the strip ran under the two-row Detener rail; it is now capped
+  above the rail (`--coach-max`), scrolls as one, and has no list scrolling
+  inside it.
+
+Shared-path regressions checked: the catalog-wide suites (all flows, exercise
+features, language red-team, phone fit, full journey, usage calendar,
+catalog design and regression, daily loop, skill discovery) and the Clase 2
+month journey, which walks Inicio, Plan, Historial and Tu camino after each
+of the 27 lesson steps and reads a second tab that was never reloaded.
+
+Simulated source drift: each lesson's thresholds were moved by their mutants
+(LK, CS, CR, CB, CJ and the per-lesson rows in docs/65 §10); a drifted
+constant or a dropped guard turns its test red. Five red-team lenses per
+lesson (science and method, state machine, tests and mutants, UX at 360×740,
+740×360 and 1280×800, integration) and four aesthetic passes (phone, phone
+on its side, desktop, both languages) were run by independent reviewers.
+
+Unverified: real microphones, rooms, phones and voices (every threshold was
+checked with synthetic singers and a simulated speaker); WebKit; Bluetooth
+latency beyond the node model. The worker was not changed or redeployed.

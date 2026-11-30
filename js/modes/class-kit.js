@@ -428,8 +428,10 @@
     const who = mode.hud.querySelector("[data-cls-who]");
     if (who) who.textContent = stageWho()[clamp(i, 0, 3)];
     if (cue != null) setCue(mode, cue);
+    // The rating belongs to step 4 only: a lesson that goes back for another
+    // round ("Otra vuelta") does not keep it, live and tappable, over the lanes
     const rate = mode.hud.querySelector("[data-cls-rate]");
-    if (rate && i === 3) rate.hidden = false;
+    if (rate) rate.hidden = i !== 3;
   }
 
   function setCue(mode, text) {
@@ -480,6 +482,9 @@
 
   /** The self-assessment block: effort 0–10 and two discomfort boxes. Hidden until step 4. */
   function selfAssessHtml() {
+    // The advice is written later, on a tap, outside the recording: its
+    // pairs are recorded here (render) so a language switch can swap it
+    ["pain", "hoarse", "high", "mid", "low"].forEach(adviceText);
     const chips = Array.from(
       { length: 11 },
       (_, v) =>
@@ -536,6 +541,8 @@
     // and boxes go quiet, so a later tap cannot look as if it counted (the
     // form below still takes a change). The next take mounts a new panel.
     if (st && st.selfBox) st.selfBox.disabled = true;
+    // Every lesson asks for this patch at Stop: the step buttons go with it
+    if (st && st.lesson && typeof st.lesson.stop === "function") st.lesson.stop();
     const r = st && st.selfRate;
     return r && finite(r.effort) ? { effort: r.effort } : {};
   }
@@ -673,8 +680,14 @@
   function planState(plan) {
     const P = piano();
     if (!plan || !P || !P.ctx) return "none";
+    // A cut stays a cut: once its planned end has passed, a silenced demo
+    // would otherwise read "done", as if it had been heard to the end
+    if (plan.cut) return "cut";
     const now = P.ctx.currentTime;
-    if ((P.soundingUntil || 0) < plan.endsAt - 0.01 && now < plan.endsAt) return "cut";
+    if ((P.soundingUntil || 0) < plan.endsAt - 0.01 && now < plan.endsAt) {
+      plan.cut = true;
+      return "cut";
+    }
     return now >= plan.endsAt + 0.3 ? "done" : "playing";
   }
 
@@ -746,9 +759,48 @@
   function showButtons(mode, step) {
     const st = mode.state;
     const next = mode.$("[data-cls-next]");
-    if (next) next.hidden = !st.live || st.stage >= 3;
+    if (next) next.hidden = !st.live || !!st.stopped || st.stage >= 3;
+    // Before Start a demo would play into the permission prompt and under
+    // the take's own first demo (the idle panel is unmounted at Start)
     const rep = mode.$("[data-cls-replay]");
-    if (rep) rep.hidden = !(step && step.replay);
+    if (rep) rep.hidden = !st.live || !!st.stopped || !(step && step.replay);
+  }
+
+  /**
+   * Step 3 is the learner's own: the app's live tuning readouts (the note and
+   * cents in the stage corner, the tuning line under it) are hidden while it
+   * runs (css/scenes/class.css "cls-measured"), so only the lesson's reduced
+   * feedback is left. A class on the panel, not on the page, so a panel
+   * that is unmounted mid-step takes it with it.
+   */
+  function markMeasured(mode) {
+    const st = mode.state;
+    if (!mode.hud) return;
+    const measured = !!st.live && !st.stopped && st.stage === 2;
+    mode.hud.classList.toggle("cls-measured", measured);
+    // A screen reader speaking the cue through the speaker would be read as
+    // the voice (the microphone runs without echo cancellation): in step 3
+    // the cue is written but not announced; it is still in the page to read
+    const cue = mode.hud.querySelector("[data-cls-cue]");
+    if (cue) cue.setAttribute("aria-live", measured ? "off" : "polite");
+  }
+
+  function pageEs() {
+    return MK && typeof MK.isEs === "function" ? MK.isEs() : null;
+  }
+
+  /**
+   * The page's language changed during the take. The app relabels a running
+   * panel only at Stop, so the kit's texts (step names, who-line, buttons,
+   * the rating and its advice, all recorded at render) follow now through
+   * the recorded pairs. A mode's own watcher repaints its facts.
+   */
+  function watchLang(mode) {
+    const st = mode.state;
+    const es = pageEs();
+    if (es === st.clsEs) return;
+    st.clsEs = es;
+    if (typeof mode.relabel === "function") mode.relabel();
   }
 
   /** Leave the current step and enter step `i` (0–3); step 4 is the self-assessment. */
@@ -761,6 +813,7 @@
     st.stageAt = performance.now();
     st.playGen = (st.playGen || 0) + 1;
     setStage(mode, st.stage, "");
+    markMeasured(mode);
     const nx = steps[st.stage];
     showButtons(mode, nx);
     if (nx && nx.enter) inStep(mode, () => nx.enter.call(mode));
@@ -770,7 +823,7 @@
    * Wire the four steps. steps: up to three { enter(), frame(frame, nowMs) →
    * "next" | void, replay(), leave() } called with the mode as `this`; the
    * fourth step (how was it?) is the kit's own self-assessment. Returns
-   * { start(), frame(frame, nowMs), go(i) }. start() runs on the first
+   * { start(), frame(frame, nowMs), go(i), stop() }. start() runs on the first
    * microphone frame, so the demo never plays into a permission prompt or
    * under the app's own Start sound.
    */
@@ -778,6 +831,7 @@
     const st = mode.state;
     st.stage = 0;
     st.live = false;
+    st.clsEs = pageEs();
     const api = {
       start() {
         if (st.live || st.stopped) return;
@@ -787,8 +841,15 @@
       go(i) {
         goStage(mode, steps, i);
       },
+      /** Stop: the take is over, so Next and Replay go (under the review they would move the steps or start a demo). */
+      stop() {
+        st.stopped = true;
+        showButtons(mode, null);
+        markMeasured(mode);
+      },
       frame(frame, nowMs) {
         if (!st.live || st.stopped) return;
+        watchLang(mode);
         const s = steps[st.stage];
         if (s && s.frame && inStep(mode, () => s.frame.call(mode, frame, nowMs)) === "next") goStage(mode, steps, st.stage + 1);
       }
@@ -797,8 +858,10 @@
       // The panel takes part in the stage's coach strip (css/scenes/class.css)
       mode.hud.classList.add("cls-panel");
       mode.hud.addEventListener("click", (e) => {
+        // Only a live take moves the steps or plays a demo: not before Start, not after Stop
+        if (st.stopped || !st.live) return;
         if (e.target.closest("[data-cls-next]")) {
-          if (st.live) goStage(mode, steps, st.stage + 1);
+          goStage(mode, steps, st.stage + 1);
           return;
         }
         if (!e.target.closest("[data-cls-replay]")) return;

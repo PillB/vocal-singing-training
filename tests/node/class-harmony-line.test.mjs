@@ -8,9 +8,13 @@
 // each note, the windows' seconds) or built from hand-made pitch traces fed
 // at 60 frames a second; none is re-derived with the code's own formulas.
 // Each positive case has a negative control that must fail: a line an octave
-// away, a note 50 cents off, a note held too short, the melody sung instead,
-// the speaker's melody heard quietly, a silent take, a Stop with nothing
-// measured.
+// away (said as such, with its direction), a note 50 cents off, a note held
+// too short, the melody sung instead, the speaker's melody heard quietly, a
+// silent take, a Stop with nothing measured, a vibrato centred off the note
+// or a slow drift (against a wide vibrato centred on it), a re-entry off
+// pitch after a breath, a note found late but off pitch (against one found
+// late in tune, which is "short" and never called low), and windows that
+// ignore a slow output's delay.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -71,10 +75,14 @@ const idxAt = (t, start, n) => {
   const k = Math.floor((t - start) / NOTE);
   return t >= start && k < n ? k : -1;
 };
-/** A whole phrase sung with `pick(i, t)` → MIDI (null = silent), first note at `start`. */
-function take(ph, pick, { start = 10, lat = 0.17, floor = null, db = () => -20 } = {}) {
-  const tk = H.newTake(ph, start, lat, floor);
-  sing(tk, start - 1, start + ph.n * NOTE + 0.5, (t) => {
+/**
+ * A whole phrase sung with `pick(i, t)` → MIDI (null = silent), first note at
+ * `start`, on an output `delay` s slow (a desktop's 20 ms by default). The
+ * singer's note i is `pick(i)` from note i's start for one note.
+ */
+function take(ph, pick, { start = 10, delay = 0.02, floor = null, db = () => -20 } = {}) {
+  const tk = H.newTake(ph, start, delay, floor);
+  sing(tk, start - 1, start + ph.n * NOTE + 1, (t) => {
     const i = idxAt(t, start, ph.n);
     return i < 0 ? null : pick(i, t);
   }, db);
@@ -158,18 +166,49 @@ test("step 3: your first note and one beat, then the melody alone (softer than i
 
 /* —— The clock —— */
 
-test("each note's window opens after the output's delay plus 0.15 s and closes at the note's end", () => {
-  assert.ok(Math.abs(H.latencyOf({ outputLatency: 0.02, baseLatency: 0.01 }) - 0.18) < 1e-9);
-  assert.ok(Math.abs(H.latencyOf({}) - 0.15) < 1e-9);
-  assert.ok(Math.abs(H.latencyOf({ outputLatency: NaN, baseLatency: undefined }) - 0.15) < 1e-9);
-  // A Bluetooth delay of 2 s is capped, so every window keeps at least 0.3 s
-  assert.ok(Math.abs(H.latencyOf({ outputLatency: 2 }) - 0.5) < 1e-9);
-  const w = H.windows(H.phrase(0, 48), 10, 0.17);
+test("each note's window opens 0.15 s after the note is heard and closes when the next one is heard", () => {
+  // The delay is the output's own (output + base latency), capped at 0.35 s
+  assert.ok(Math.abs(H.latencyOf({ outputLatency: 0.02, baseLatency: 0.01 }) - 0.03) < 1e-9);
+  assert.equal(H.latencyOf({}), 0);
+  assert.equal(H.latencyOf({ outputLatency: NaN, baseLatency: undefined }), 0);
+  assert.equal(H.latencyOf({ outputLatency: -1 }), 0);
+  assert.ok(Math.abs(H.latencyOf({ outputLatency: 2 }) - 0.35) < 1e-9, "a 2 s report (broken or Bluetooth) is taken as 0.35 s");
+  // Desktop, 20 ms: [t + 0.17, t + 0.82]
+  const w = H.windows(H.phrase(0, 48), 10, 0.02);
   assert.equal(w.length, 8);
-  assert.ok(Math.abs(w[0].a - 10.17) < 1e-9 && Math.abs(w[0].b - 10.8) < 1e-9);
-  assert.ok(Math.abs(w[1].a - 10.97) < 1e-9 && Math.abs(w[1].b - 11.6) < 1e-9);
-  assert.ok(Math.abs(w[7].a - 15.77) < 1e-9 && Math.abs(w[7].b - 16.4) < 1e-9);
+  assert.ok(Math.abs(w[0].a - 10.17) < 1e-9 && Math.abs(w[0].b - 10.82) < 1e-9);
+  assert.ok(Math.abs(w[1].a - 10.97) < 1e-9 && Math.abs(w[1].b - 11.62) < 1e-9);
+  assert.ok(Math.abs(w[7].a - 15.77) < 1e-9 && Math.abs(w[7].b - 16.42) < 1e-9);
   same([w[3].harm, w[3].mel], [52, 55]);
+  // A slow output, 0.3 s: the same 0.65 s, later at both ends
+  const bt = H.windows(H.phrase(0, 48), 10, 0.3);
+  assert.ok(Math.abs(bt[0].a - 10.45) < 1e-9 && Math.abs(bt[0].b - 11.1) < 1e-9);
+  // The take is judged only once its last window has closed
+  const tk = H.newTake(H.phrase(2, 48), 10, 0.3, null);
+  assert.equal(H.takeDone(tk, 14.09), false);
+  assert.equal(H.takeDone(tk, 14.3), true);
+  assert.equal(H.takeDone(tk, NaN), false);
+  assert.equal(H.takeDone(null, 20), false);
+});
+
+test("a slow (Bluetooth) output: a singer in time with the melody as heard keeps every note; a window that ignored the delay would drop them", () => {
+  const ph = H.phrase(0, 48);
+  // The melody reaches the ear 0.3 s late; the singer moves to each note of the line 0.2 s after hearing it
+  // and stops when the last melody note is heard ending
+  const sung = (t) => {
+    const k = Math.floor((t - 10 - 0.5) / NOTE);
+    if (k < 0 || t >= 10 + ph.n * NOTE + 0.3) return null;
+    return ph.harmony[Math.min(k, ph.n - 1)];
+  };
+  const singAt = (delay) => {
+    const tk = H.newTake(ph, 10, delay, null);
+    sing(tk, 9, 10 + ph.n * NOTE + 1, sung);
+    return H.judge(tk);
+  };
+  assert.equal(singAt(0.3).ok, 8, "the windows follow the delay");
+  // Control: the same singer judged on windows that assume no delay misses the notes where the line moves
+  const noDelay = singAt(0);
+  assert.ok(noDelay.ok <= 4, `no delay: ${noDelay.ok} of 8`);
 });
 
 test("where the demo is: the note under the clock in step 1's two passes and in steps 2–3", () => {
@@ -211,14 +250,74 @@ test("a just-tuned third (−16 or +14 cents) still counts; 45 or 50 cents off d
   assert.equal(blip.notes[3].cents, -50);
 });
 
-test("not octave-folded: your line an octave up (a sixth above the melody) or down is another line", () => {
+test("not octave-folded: your line an octave up (a sixth above the melody) or down is another line, said as such with its direction", () => {
   const ph = H.phrase(0, 48);
-  for (const shift of [12, -12]) {
+  for (const [shift, oct] of [[12, 1], [-12, -1], [24, 1]]) {
     const r = H.judge(take(ph, (i) => ph.harmony[i] + shift));
+    assert.equal(r.outcome, "scored", `octave ${shift}: sung, so a result`);
     assert.equal(r.ok, 0, `octave ${shift}`);
     assert.equal(r.melody, 0, `octave ${shift}`);
-    same(r.notes.map((n) => n.verdict), Array(8).fill("miss"));
+    assert.equal(r.octave, 8, `octave ${shift}`);
+    same(r.notes.map((n) => [n.verdict, n.oct]), Array(8).fill(["octave", oct]));
   }
+  // Control: a line a tone off is not "your line in another octave", it is off pitch
+  const tone = H.judge(take(ph, (i) => ph.harmony[i] + 2));
+  assert.equal(tone.octave, 0);
+  same(tone.notes.map((n) => n.verdict), Array(8).fill("miss"));
+  // Control: an octave slip on two notes only says those two
+  const two = H.judge(take(ph, (i) => ph.harmony[i] + (i === 2 || i === 5 ? 12 : 0)));
+  same(two.notes.map((n) => n.verdict), ["ok", "ok", "octave", "ok", "ok", "octave", "ok", "ok"]);
+});
+
+test("a wide vibrato centred on your note counts (it is heard at its centre); one centred off the note, or a slow drift, does not", () => {
+  const ph = H.phrase(0, 48);
+  const vib = (centre, cents, hz) => (i, t) => ph.harmony[i] + (centre + cents * Math.sin(2 * Math.PI * hz * t)) / 100;
+  for (const hz of [4.5, 5.5, 7]) {
+    for (const cents of [70, 100]) assert.equal(H.judge(take(ph, vib(0, cents, hz))).ok, 8, `±${cents} cents at ${hz} Hz, centred`);
+    // A narrower vibrato centred 55 cents sharp: the centre is off, so the note is
+    const sharp = H.judge(take(ph, vib(55, 30, hz)));
+    assert.equal(sharp.ok, 0, `±30 cents at ${hz} Hz centred +55`);
+    same(sharp.notes.map((n) => n.dir), Array(8).fill(1));
+  }
+  // A drift of ±100 cents over a second is not vibrato: the pitch really leaves the note
+  assert.ok(H.judge(take(ph, vib(0, 100, 1.2))).ok <= 1);
+});
+
+test("the smoothing bridges a detector dropout of a frame but not a breath: a re-entry off pitch gets no credit from the note before", () => {
+  const ph = H.phrase(0, 48);
+  // A ±80-cent vibrato whose detector drops every fourth frame (unvoiced): still judged at its centre
+  let f = 0;
+  const drop = H.judge(take(ph, (i, t) => (f++ % 4 === 3 ? null : ph.harmony[i] + 0.8 * Math.sin(2 * Math.PI * 5.5 * t))));
+  assert.equal(drop.ok, 8, "dropped frames do not break the vibrato's median");
+  // In tune for 0.30 s of each window (under the 0.325 s needed), an 80 ms breath, then back 60 cents flat
+  const breath = H.judge(
+    take(ph, (i, t) => {
+      const into = t - (10 + i * NOTE + 0.17);
+      if (into < 0.3) return ph.harmony[i];
+      return into < 0.38 ? null : ph.harmony[i] - 0.6;
+    })
+  );
+  assert.equal(breath.ok, 0, "the in-tune part before the breath does not vote for the flat part after it");
+  same(breath.notes.map((n) => n.verdict), Array(8).fill("short"));
+  // Control: the same singer back in tune after the breath passes
+  const back = H.judge(take(ph, (i, t) => (t - (10 + i * NOTE + 0.17) < 0.3 || t - (10 + i * NOTE + 0.17) >= 0.38 ? ph.harmony[i] : null)));
+  assert.equal(back.ok, 8);
+});
+
+test("in tune but late: the note is 'short' (too briefly), never called off pitch; one sung 60 cents flat is off, and low", () => {
+  const ph = H.phrase(0, 48);
+  // Each note found 0.35 s into its window and held to the note's end: 0.28 s in tune, under the 0.325 s needed
+  const late = H.judge(take(ph, (i, t) => (t - (10 + i * NOTE + 0.17) >= 0.35 ? ph.harmony[i] : null)));
+  assert.equal(late.outcome, "scored");
+  assert.equal(late.ok, 0);
+  same(late.notes.map((n) => [n.verdict, n.dir]), Array(8).fill(["short", 0]));
+  // Control: the same lateness on a note 60 cents flat is off pitch, with its direction
+  const flat = H.judge(take(ph, (i, t) => (t - (10 + i * NOTE + 0.17) >= 0.35 ? ph.harmony[i] - 0.6 : null)));
+  same(flat.notes.map((n) => [n.verdict, n.dir]), Array(8).fill(["miss", -1]));
+  // Control: found late but searching through other notes first is off pitch, not short
+  const hunt = H.judge(take(ph, (i, t) => (t - (10 + i * NOTE + 0.17) >= 0.35 ? ph.harmony[i] : ph.harmony[i] + 2)));
+  assert.equal(hunt.short, 0);
+  assert.equal(hunt.miss, 8);
 });
 
 test("joining the melody is the slip, counted apart, in the melody's octave or another", () => {
@@ -237,13 +336,24 @@ test("joining the melody is the slip, counted apart, in the melody's octave or a
 
 test("the time rule: in tune for half the window and at least 250 ms", () => {
   const ph = H.phrase(2, 48);
-  // lat 0.17: windows of 0.63 s, so half is 0.315 s
-  const held = (sec, lat) => H.judge(take(ph, (i, t) => (t - (10 + i * NOTE + lat) < sec ? ph.harmony[i] : null), { lat }));
-  assert.equal(held(0.28, 0.17).ok, 0, "0.28 s of a 0.63 s window is under half");
-  assert.equal(held(0.36, 0.17).ok, 5, "0.36 s of a 0.63 s window is over half");
-  // lat 0.5: windows of 0.3 s, where 250 ms is the larger rule
-  assert.equal(held(0.2, 0.5).ok, 0, "0.2 s is under 250 ms even though it is over half of 0.3 s");
-  assert.equal(held(0.28, 0.5).ok, 5);
+  // Each window is 0.65 s, so half is 0.325 s. The singer starts each note as it is heard (`delay` late)
+  // and holds it until `sec` into the note's window, then is silent
+  const held = (sec, delay = 0.02) => {
+    const tk = H.newTake(ph, 10, delay, null);
+    sing(tk, 9, 10 + ph.n * NOTE + 1, (t) => {
+      const i = idxAt(t - delay, 10, ph.n);
+      return i >= 0 && t - (10 + i * NOTE + delay + 0.15) < sec ? ph.harmony[i] : null;
+    });
+    return H.judge(tk);
+  };
+  assert.equal(held(0.28).ok, 0, "0.28 s of a 0.65 s window is under half");
+  assert.equal(held(0.37).ok, 5, "0.37 s of a 0.65 s window is over half");
+  // The same on a slow output: the window moves, its length does not
+  assert.equal(held(0.28, 0.3).ok, 0);
+  assert.equal(held(0.37, 0.3).ok, 5);
+  // A shorter window (a faster tempo) is held to 250 ms even where half of it is less
+  assert.equal(H.need({ a: 0, b: 0.4 }), 0.25, "0.25 s, not half of 0.4 s");
+  assert.ok(Math.abs(H.need({ a: 0, b: 0.65 }) - 0.325) < 1e-9, "half of 0.65 s");
 });
 
 test("a detector glitch (two frames an octave off) inside a held note changes nothing", () => {
@@ -261,7 +371,7 @@ test("a detector that misreads two frames in five (an octave low) on a short-hel
   const ph = H.phrase(2, 48);
   const flicker = [false, true, false, false, true];
   // In tune 0.45 s from each window's start, then silent: 0.45 s of a 0.63 s window passes only if the misread frames are smoothed away
-  const tk = H.newTake(ph, 10, 0.17, null);
+  const tk = H.newTake(ph, 10, 0.02, null);
   let f = 0;
   sing(tk, 9, 10 + ph.n * NOTE + 0.5, (t) => {
     const i = idxAt(t, 10, ph.n);
@@ -277,7 +387,7 @@ test("a detector that misreads two frames in five (an octave low) on a short-hel
 
 test("frames before the melody (the count-in) and between windows are not your line", () => {
   const ph = H.phrase(0, 48);
-  const tk = H.newTake(ph, 10, 0.17, null);
+  const tk = H.newTake(ph, 10, 0.02, null);
   // Singing the first note through the count-in only, then silence
   sing(tk, 8.4, 10, () => 48);
   sing(tk, 10, 17, () => null);
@@ -347,4 +457,143 @@ test("three phrases, then How was it?; Stop writes only the notes counted in ste
   // A take whose step 3 was all wrong still measured: 0, never the learner's own rating
   same(H.stopPatches(H.tally(undefined, { outcome: "scored", ok: 0, melody: 8, n: 8 })), { harmonyNotes: 0 });
   same(H.stopPatches(undefined), {});
+});
+
+/* —— The words: each text whole in its own language ——
+ *
+ * A text built from pieces (a noun, a list, a count) is handed to L() once,
+ * whole, as an [es, en] pair: after Stop the app's relabel() swaps exactly the
+ * pairs L() recorded, so a piece already turned into the page's language in
+ * both halves ("Joined the melody: notas 1 y 2") stays Spanish in English.
+ * The oracles are the rows written out by hand; the word checker below is
+ * shown to catch that mixed pair before it is trusted.
+ */
+
+/** Words that only one of the two languages uses here (plus Spanish quotes and accents, English quotes). */
+const ONLY_ES = /[áéíóúñ¿¡«»]|\b(nota|notas|y|de|tu|te|la|el|en|se|sin|con|por|una|afinadas?|desafinadas|alta|baja|poco|tiempo|altavoz|auriculares|usa|sobre|todo|toca|junto|otra|vez|solo|paso|cuenta|medidas|llega|antes|cada|ella|canta|hasta|repite|esta|frase)\b/i;
+const ONLY_EN = /[“”]|\b(note|notes|and|of|in|the|your|you|joined|melody|line|tune|octave|higher|lower|speaker|heard|not|off|pitch|high|low|but|too|briefly|mostly|was|on|use|headphones|approx|tap|beside|again|repeats|this|phrase|sing|through|last|reach|each|sooner|stay|kept|once|more|own|hear|enough|measured|only|step|counts|onto|microphone|sounded)\b/i;
+/** Why a pair is not whole in each language ("" when it is). */
+function mixed([es, en]) {
+  if (ONLY_EN.test(es)) return `English in the Spanish half: ${es}`;
+  if (ONLY_ES.test(en)) return `Spanish in the English half: ${en}`;
+  return "";
+}
+
+test("control: the word checker flags the mixed pairs the rows once recorded, and passes the same rows whole", () => {
+  assert.equal(mixed(["A la melodía: notas 1 y 2", "Joined the melody: notes 1 and 2"]), "");
+  assert.equal(mixed(["Sin oírte: nota 8", "Not heard: note 8"]), "");
+  assert.match(mixed(["A la melodía: notas 1 y 2", "Joined the melody: notas 1 y 2"]), /Spanish in the English half/);
+  assert.match(mixed(["Afinadas, pero por poco tiempo: notas 3 y 5", "In tune, but briefly: notas 3 y 5"]), /Spanish in the English half/);
+  assert.match(mixed(["Desafinadas (↑ alta, ↓ baja): 2 y 7↑", "Off pitch (↑ high, ↓ low): 2 y 7↑"]), /Spanish in the English half/);
+  assert.match(mixed(["0 de 8 notas de tu línea afinadas (aprox.) · 2 onto the melody", "0 of 8 notes of your line in tune (approx.) · 2 onto the melody"]), /English in the Spanish half/);
+});
+
+/** Phrase 1 sung with one of each slip: notes 1–2 the melody, 3–4 an octave up, 5–6 found late, 7 a semitone sharp, 8 silent. */
+function everySlip() {
+  const ph = H.phrase(0, 48);
+  return H.judge(
+    take(ph, (i, t) => {
+      if (i < 2) return ph.melody[i];
+      if (i < 4) return ph.harmony[i] + 12;
+      if (i < 6) return t - (10 + i * NOTE + 0.17) >= 0.35 ? ph.harmony[i] : null;
+      return i === 6 ? ph.harmony[i] + 1 : null;
+    })
+  );
+}
+/** One of each, singular: note 1 the melody, 6 an octave down, 7 a semitone flat, 8 only the speaker (quiet, on the melody). */
+function oneOfEach() {
+  const ph = H.phrase(0, 48);
+  const pick = (i) => [ph.melody[0], 48, 50, 52, 52, ph.harmony[5] - 12, ph.harmony[6] - 1, ph.melody[7]][i];
+  return H.judge(take(ph, pick, { floor: -30, db: (t) => (idxAt(t, 10, 8) === 7 ? -40 : -20) }));
+}
+
+test("the result's rows: every slip with its numbers, each row whole in Spanish and whole in English", () => {
+  const r = everySlip();
+  // Precondition: the phrase holds each kind of note a row puts into words
+  same(r.notes.map((n) => n.verdict), ["melody", "melody", "octave", "octave", "short", "short", "miss", "quiet"]);
+  same(H.factPairs(r, true), [
+    { pair: ["Tu línea afinada (aprox.): 0 de 8", "Your line in tune (approx.): 0 of 8"], mark: null },
+    { pair: ["A la melodía: notas 1 y 2", "Joined the melody: notes 1 and 2"], mark: "melody" },
+    { pair: ["Tu línea, una octava más arriba: notas 3 y 4", "Your line, an octave higher: notes 3 and 4"], mark: "octave" },
+    { pair: ["Afinadas, pero por poco tiempo: notas 5 y 6", "In tune, but too briefly: notes 5 and 6"], mark: null },
+    { pair: ["Desafinadas (↑ alta, ↓ baja): 7↑", "Off pitch (↑ high, ↓ low): 7↑"], mark: "miss" },
+    { pair: ["Sin oírte: nota 8", "Not heard: note 8"], mark: null },
+    { pair: ["Con altavoz, «a la melodía» es aproximado: usa auriculares.", "On a speaker, “joined the melody” is approximate: use headphones."], mark: null }
+  ]);
+  same(H.resultPair(r), ["0 de 8 notas de tu línea afinadas. En 2 notas te fuiste a la melodía (♪).", "0 of 8 notes of your line in tune. On 2 notes you joined the melody (♪)."]);
+  // Singular, the octave below, a flat note and the speaker heard alone; the speaker was measured, so no headphones row
+  const one = oneOfEach();
+  same(one.notes.map((n) => n.verdict), ["melody", "ok", "ok", "ok", "ok", "octave", "miss", "quiet"]);
+  same(H.factPairs(one, false), [
+    { pair: ["Tu línea afinada (aprox.): 4 de 8", "Your line in tune (approx.): 4 of 8"], mark: null },
+    { pair: ["A la melodía: nota 1", "Joined the melody: note 1"], mark: "melody" },
+    { pair: ["Tu línea, una octava más abajo: nota 6", "Your line, an octave lower: note 6"], mark: "octave" },
+    { pair: ["Desafinadas (↑ alta, ↓ baja): 7↓", "Off pitch (↑ high, ↓ low): 7↓"], mark: "miss" },
+    { pair: ["Se oyó sobre todo el altavoz: nota 8", "Mostly the speaker was heard: note 8"], mark: null }
+  ]);
+  same(H.resultPair(one), ["4 de 8 notas de tu línea afinadas. En 1 nota te fuiste a la melodía (♪).", "4 of 8 notes of your line in tune. On 1 note you joined the melody (♪)."]);
+  // A list of three or more: commas, then the language's own "y" / "and"; one number alone has neither
+  same(H.listPair([1, 2, 3]), ["1, 2 y 3", "1, 2 and 3"]);
+  same(H.listPair(["7↑"]), ["7↑", "7↑"]);
+  same(H.notesPair(1), ["nota", "note"]);
+  same(H.notesPair(3), ["notas", "notes"]);
+  // Control: no result, no rows
+  same(H.factPairs(null, true), []);
+  same(H.factPairs({ outcome: "unheard", notes: [] }, true), []);
+});
+
+test("the line heard an octave up on some notes and down on others: one row per direction, and no '+' or '−' advice that would move the other notes away", () => {
+  const ph = H.phrase(0, 48);
+  const r = H.judge(take(ph, (i) => ph.harmony[i] + (i === 2 ? 12 : i === 5 ? -12 : 0)));
+  // Precondition: notes 3 and 6 are each an octave away, the rest in tune
+  same(r.notes.map((n) => n.verdict), ["ok", "ok", "octave", "ok", "ok", "octave", "ok", "ok"]);
+  same(H.factPairs(r, false), [
+    { pair: ["Tu línea afinada (aprox.): 6 de 8", "Your line in tune (approx.): 6 of 8"], mark: null },
+    { pair: ["Tu línea, una octava más arriba: nota 3", "Your line, an octave higher: note 3"], mark: "octave" },
+    { pair: ["Tu línea, una octava más abajo: nota 6", "Your line, an octave lower: note 6"], mark: "octave" }
+  ]);
+  same(H.resultPair(r), [
+    "6 de 8 notas de tu línea afinadas. Unas notas sonaron una octava más arriba y otras más abajo: quédate en la octava de tu línea.",
+    "6 of 8 notes of your line in tune. Some notes sounded an octave higher and others lower: stay in your line's octave."
+  ]);
+  // Control: both an octave up, one row and the '+' advice
+  const both = H.judge(take(ph, (i) => ph.harmony[i] + (i === 2 || i === 5 ? 12 : 0)));
+  same(H.factPairs(both, false)[1], { pair: ["Tu línea, una octava más arriba: notas 3 y 6", "Your line, an octave higher: notes 3 and 6"], mark: "octave" });
+  same(H.resultPair(both)[1], "6 of 8 notes of your line in tune. It sounded an octave higher: tap + beside octave.");
+});
+
+test("the cue, Stop's summary and the review rows: whole in each language for every result a take can end with", () => {
+  const ph = H.phrase(0, 48);
+  same(H.summaryPair({ scored: 1, ok: 0, melody: 2, notes: 8 }), ["0 de 8 notas de tu línea afinadas (aprox.) · 2 a la melodía", "0 of 8 notes of your line in tune (approx.) · 2 onto the melody"]);
+  same(H.summaryPair({ scored: 2, ok: 15, melody: 0, notes: 15 }), ["15 de 15 notas de tu línea afinadas (aprox.)", "15 of 15 notes of your line in tune (approx.)"]);
+  same(H.summaryPair({ scored: 0, ok: 0, melody: 0, notes: 0 }), ["Sin notas medidas: cuenta solo el paso 3 (tú solo).", "No notes measured: only step 3 (on your own) counts."]);
+  same(H.reviewPairs({ scored: 1, ok: 0, melody: 1, notes: 8 }, true), [
+    ["Tu línea afinada (aprox.): 0 de 8 notas", "Your line in tune (approx.): 0 of 8 notes"],
+    ["A la melodía: 1 nota", "Joined the melody: 1 note"],
+    ["El micrófono oyó el altavoz: usa auriculares.", "The microphone heard the speaker: use headphones."]
+  ]);
+  same(H.reviewPairs({ scored: 0, ok: 0, melody: 0, notes: 0 }, false), [["Sin notas medidas: cuenta el paso 3, cuando cantas tú solo.", "No notes measured: step 3 counts, when you sing on your own."]]);
+  // Each tip the cue can end with, most telling slip first
+  const takes = {
+    right: H.judge(take(ph, (i) => ph.harmony[i])),
+    octave: H.judge(take(ph, (i) => ph.harmony[i] + 12)),
+    late: H.judge(take(ph, (i, t) => (t - (10 + i * NOTE + 0.17) >= 0.35 ? ph.harmony[i] : null))),
+    half: H.judge(take(ph, (i) => (i < 4 ? ph.harmony[i] : null))),
+    off: H.judge(take(ph, (i) => ph.harmony[i] + 1)),
+    silent: H.judge(take(ph, () => null))
+  };
+  same(H.resultPair(takes.right), ["✓ 8 de 8 notas de tu línea afinadas. ¡Mantuviste tu línea!", "✓ 8 of 8 notes of your line in tune. You kept your line!"]);
+  same(H.resultPair(takes.octave), ["0 de 8 notas de tu línea afinadas. Sonó una octava más arriba: toca «+» junto a octava.", "0 of 8 notes of your line in tune. It sounded an octave higher: tap + beside octave."]);
+  same(H.resultPair(takes.late), ["0 de 8 notas de tu línea afinadas. Llega antes a cada nota y quédate en ella.", "0 of 8 notes of your line in tune. Reach each note sooner and stay on it."]);
+  same(H.resultPair(takes.half), ["4 de 8 notas de tu línea afinadas. Canta tu línea hasta la última nota.", "4 of 8 notes of your line in tune. Sing your line through to the last note."]);
+  same(H.resultPair(takes.off), ["0 de 8 notas de tu línea afinadas. «Otra vez» repite esta frase.", "0 of 8 notes of your line in tune. “Again” repeats this phrase."]);
+  same(H.resultPair(takes.silent), ["No te oí lo bastante: otra vez, tú solo.", "I didn't hear enough: once more, on your own."]);
+  // Every pair any of these results gives, through the checker the control above showed can see a mixed one
+  const results = [...Object.values(takes), everySlip(), oneOfEach()];
+  const pairs = [
+    ...results.flatMap((r) => [H.resultPair(r), ...H.factPairs(r, true).map((row) => row.pair)]),
+    ...[0, 1, 3].flatMap((m) => [H.summaryPair({ scored: 1, ok: 2, melody: m, notes: 8 }), ...H.reviewPairs({ scored: 1, ok: 2, melody: m, notes: 8 }, true)])
+  ];
+  assert.ok(pairs.length > 40, `${pairs.length} pairs checked`);
+  assert.deepEqual(pairs.map((p) => mixed(plain(p))).filter(Boolean), []);
 });

@@ -17,6 +17,11 @@
  *             into the microphone as well; the learner sings like chPulled.
  *             Step 3 cannot tell the learner on the entering voice from the
  *             speaker playing it, so those entries must count neither way
+ *   chPhonesLater  the first round through a speaker, singing it right (a
+ *             correct singer the speaker must never turn into a miss); from
+ *             the second round on, headphones (no speaker) and slides like
+ *             chPulled: the next listen must believe the headphones, so the
+ *             slides read as pulled, not as the speaker
  */
 (function () {
   const V = window.__VTVoice;
@@ -83,17 +88,23 @@
   V.define("chHold", (h) => singer(h, byStage(holdAlone)));
   V.define("chPulled", (h) => singer(h, byStage(slideAlone)));
 
-  /** The app's output (piano and demo voice) heard by the microphone, as a speaker would be. */
-  function speaker(h) {
-    const fed = new WeakSet();
+  /**
+   * The app's output (piano and demo voice) heard by the microphone, as a
+   * speaker would be; `live()` false is headphones on (the feed goes silent).
+   */
+  function speaker(h, live) {
+    const fed = new WeakMap();
     h.every(100, () => {
       const P = window.VTPiano;
       const { dest } = h.nodes() || {};
-      if (!P || !P.comp || !dest || fed.has(P.comp) || P.comp.context !== dest.context) return;
-      const g = dest.context.createGain();
-      g.gain.value = 0.8;
-      P.comp.connect(g).connect(dest);
-      fed.add(P.comp);
+      if (!P || !P.comp || !dest || P.comp.context !== dest.context) return;
+      let g = fed.get(P.comp);
+      if (!g) {
+        g = dest.context.createGain();
+        P.comp.connect(g).connect(dest);
+        fed.set(P.comp, g);
+      }
+      g.gain.value = !live || live() ? 0.8 : 0;
     });
   }
 
@@ -101,8 +112,10 @@
     speaker(h);
     singer(h, byStage(slideAlone));
   });
-  V.define("chHoldBleed", (h) => {
-    speaker(h);
-    singer(h, byStage(holdAlone));
+  /** Round 1 (the root's) through the speaker, holding; then headphones, sliding. */
+  const firstRound = () => !(lesson()?.round >= 1);
+  V.define("chPhonesLater", (h) => {
+    speaker(h, firstRound);
+    singer(h, byStage((st, t) => (st.round >= 1 ? slideAlone(st, t) : holdAlone(st, t))));
   });
 })();

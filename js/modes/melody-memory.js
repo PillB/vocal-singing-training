@@ -13,13 +13,23 @@
  * is reported apart, as information). That is "phrases sung back", never a
  * measure of musical memory or a span: there is no validated norm for one.
  *
- * Levels change one thing at a time (a weighted up-down staircase: two right
- * in a row → up, one miss → down): 1 three notes by step · 2 four or five
- * with skips up to a third · 3 five or six with leaps up to a fifth, faster ·
+ * Levels (a transformed up-down staircase: two right in a row → up, one miss
+ * → down, about 71 % right): 1 three notes by step · 2 four or five with
+ * skips up to a third · 3 five or six with leaps up to a fifth, faster ·
  * 4 the same with a 4 s wait before singing · 5 a figure in a far key during
  * the wait (intervening tones disturb pitch memory far more than silence) ·
- * 6 no starting note. The contour and the guide's lanes are shown while
- * listening only at levels 1–3 (guidance that fades as the learner moves up).
+ * 6 no starting note. From 3 to 4 two things change, not one: the wait
+ * comes, and the contour and the guide's lanes stop showing while listening
+ * (guidance that fades as the learner moves up; the cue says so).
+ *
+ * The phrases are seeded by level and item, and by a salt drawn per take, so
+ * a test can replay a take while a learner does not meet the same phrases in
+ * the same order every day (that would train recognition of known items).
+ *
+ * A turn the capture could not hear whole is not judged: a take too short
+ * ("unheard"), or a miss after the learner came in under the starting note
+ * (frames while the reference sounds are dropped as possible echo, so a
+ * phrase begun with it reaches the capture without its start: "early").
  *
  * The pure decisions sit above the browser guard as VTClassLogic.melodyMemory
  * so tests/node can run them without a page.
@@ -51,6 +61,14 @@
   const RESULT_MS = 4000;
   /** Silence that ends a sung phrase, once enough of it was heard. */
   const END_SILENCE = 1.5;
+  /**
+   * Under the starting note, a pitch this far from it (semitones, octaves
+   * folded) is the learner singing on, not the note's echo in the microphone
+   * (a semitone step is 1; vibrato and the detector stay within about 0.3).
+   */
+  const EARLY_OFF = 0.6;
+  /** Seconds sung before the turn opened that make a missed take "early" (not judged). */
+  const EARLY_SEC = 0.25;
 
   const LEVELS = Object.freeze([
     null,
@@ -162,19 +180,23 @@
     });
   }
 
-  /** The seed of the `item`-th phrase at a level (reproducible takes, different phrases). */
-  function seedFor(level, item) {
-    return ((levelOf(level) * 7919) ^ (Math.max(0, Math.floor(Number(item) || 0)) * 104729 + 0x9e37)) >>> 0;
+  /**
+   * The seed of the `item`-th phrase at a level in a take salted `salt`
+   * (reproducible from the three; another salt, another sequence of phrases).
+   */
+  function seedFor(level, item, salt) {
+    const base = (levelOf(level) * 7919) ^ (Math.max(0, Math.floor(Number(item) || 0)) * 104729 + 0x9e37);
+    return (base ^ (salt >>> 0)) >>> 0;
   }
   /** The same tune, maybe in another key: the same steps between the notes. */
   function sameTune(a, b) {
     if (!a || !b || a.semis.length !== b.semis.length) return false;
     return a.semis.every((s, i) => i === 0 || s - a.semis[i - 1] === b.semis[i] - b.semis[i - 1]);
   }
-  /** The next phrase, never the tune just sung. */
-  function nextPhrase(level, item, prev) {
-    let ph = phrase(level, seedFor(level, item));
-    for (let k = 1; k < 8 && sameTune(ph, prev); k++) ph = phrase(level, seedFor(level, item + 1000 * k));
+  /** The next phrase of a take salted `salt`, never the tune just sung. */
+  function nextPhrase(level, item, prev, salt) {
+    let ph = phrase(level, seedFor(level, item, salt));
+    for (let k = 1; k < 8 && sameTune(ph, prev); k++) ph = phrase(level, seedFor(level, item + 1000 * k, salt));
     return ph;
   }
 
@@ -223,6 +245,16 @@
     const k = Math.floor((e - rep * repLen) / ph.dur);
     return { rep: Math.min(rep, REPS - 1), note: k < n && rep < REPS ? k : -1 };
   }
+  /**
+   * A demo step after a frame, from the plan's state (VTClassKit.planState):
+   * `cut` stays true once the demo was cut short (the plan reads "done" after
+   * its planned end all the same), and the step moves on only after a demo
+   * heard to its end; a cut one waits for "Listen again".
+   */
+  function demoStep(cutSeen, ps) {
+    const cut = !!cutSeen || ps === "cut";
+    return { cut, next: ps === "done" && !cut };
+  }
 
   /** A capture for the learner's turn, opened at `t0` s: it ends after n·dur·2 + 3 s at most. */
   function captureNew(ph, t0) {
@@ -256,6 +288,41 @@
     if (enough && cap.last != null && now - cap.last >= END_SILENCE) return "score";
     if (now - cap.t0 >= cap.timeout) return enough ? "score" : "unheard";
     return "listen";
+  }
+
+  /** Semitones between two pitches with whole octaves folded away (0–6). */
+  function foldDist(a, b) {
+    const d = Math.abs(a - b) % 12;
+    return Math.min(d, 12 - d);
+  }
+  /**
+   * Whether a frame before the turn opened is the learner already singing the
+   * phrase, which the capture will then miss: while the starting note sounds
+   * ("cue"), a pitch away from it (its echo is at its own pitch or an octave
+   * off); in the breath before a turn with no starting note ("prep", level
+   * 6), any pitch once nothing sounds. The wait (levels 4–5) is not this.
+   */
+  function earlyFrame(phase, ev, midi, cueMidi, refOn) {
+    if (!finite(midi)) return false;
+    if (phase === "cue") return finite(cueMidi) && foldDist(midi, cueMidi) > EARLY_OFF;
+    return phase === "prep" && !!ev && !ev.startNote && !refOn;
+  }
+  /** A pass or a miss: the outcomes that are judged, move the level and count. */
+  function isScored(outcome) {
+    return outcome === "pass" || outcome === "miss";
+  }
+  /**
+   * The outcome of a turn, given the seconds sung before it opened: a miss or
+   * a take too short after the learner came in early is "early" (part of it
+   * was never heard, so it is not judged); a pass stands.
+   */
+  function outcomeOf(outcome, earlySec) {
+    if ((outcome === "miss" || outcome === "unheard") && earlySec >= EARLY_SEC) return "early";
+    return outcome;
+  }
+  /** The result of a turn that was not judged (too little sound). */
+  function notJudged(target) {
+    return { outcome: "unheard", correct: 0, total: Math.max(0, (target || []).length - 1), pairs: [], sung: [], notes: [] };
   }
 
   /** The sung take against the phrase: notes, octave slips repaired, aligned by interval. */
@@ -335,6 +402,8 @@
     BLOCK,
     RESULT_MS,
     END_SILENCE,
+    EARLY_OFF,
+    EARLY_SEC,
     levelOf,
     degSemis,
     phrase,
@@ -346,9 +415,15 @@
     soloEvents,
     soloPhase,
     noteAt,
+    demoStep,
     captureNew,
     captureFeed,
     captureVerdict,
+    foldDist,
+    earlyFrame,
+    isScored,
+    outcomeOf,
+    notJudged,
     judge,
     intervalMarks,
     keyShift,
@@ -385,81 +460,139 @@
     const P = global.VTPiano;
     return P && P.ctx ? P.ctx.currentTime : null;
   }
+  /** This take's salt for the phrase seeds: another take, another sequence of phrases. */
+  function takeSalt() {
+    try {
+      const c = global.crypto;
+      if (c && typeof c.getRandomValues === "function") return c.getRandomValues(new Uint32Array(1))[0];
+    } catch {
+      /* fall back below */
+    }
+    return Math.floor(Math.random() * 4294967296);
+  }
   function arrow(v) {
     return `${v > 0 ? "↑" : "↓"}${Math.abs(Math.round(v))}`;
   }
-  /** "sube 2 semitonos" / "up 2 semitones". */
-  function stepWords(v) {
+  /*
+   * Texts built from pieces are assembled in both languages and passed to L()
+   * once, whole: a piece already turned into the page's language inside the
+   * other language's text (L(`… ${L("más grave", "lower")} …`, …)) records a
+   * mixed pair, and relabel() after a language switch then writes "You started
+   * 2 semitones más grave que la nota de partida".
+   */
+  /** "sube 2 semitonos" / "up 2 semitones": a step of the phrase, as [es, en]. */
+  function stepPair(v) {
     const n = Math.abs(Math.round(v));
-    const unit = L(n === 1 ? "semitono" : "semitonos", n === 1 ? "semitone" : "semitones");
-    return v > 0 ? L(`sube ${n} ${unit}`, `up ${n} ${unit}`) : L(`baja ${n} ${unit}`, `down ${n} ${unit}`);
+    const es = n === 1 ? "semitono" : "semitonos";
+    const en = n === 1 ? "semitone" : "semitones";
+    return v > 0 ? [`sube ${n} ${es}`, `up ${n} ${en}`] : [`baja ${n} ${es}`, `down ${n} ${en}`];
   }
-  /** "sube 3" / "up 3": the sung step, beside the phrase's own in words. */
-  function shortStep(v) {
+  /** "tú bajaste 1" / "you went down 1": the step the learner sang, as [es, en]. */
+  function sungPair(v) {
+    if (v == null) return ["no se oyó", "not heard"];
     const n = Math.abs(Math.round(v));
-    return v > 0 ? L(`sube ${n}`, `up ${n}`) : L(`baja ${n}`, `down ${n}`);
+    if (n === 0) return ["tú repetiste la nota", "you stayed on the note"];
+    return v > 0 ? [`tú subiste ${n}`, `you went up ${n}`] : [`tú bajaste ${n}`, `you went down ${n}`];
   }
   function escape(s) {
     return MK.escText(s);
   }
 
+  /** "más grave que la nota de partida" / "lower than the starting note", as [es, en]. */
+  function keyDirPair(lower, startNote, es) {
+    const dir = lower ? ["más grave", "lower"] : [es, "higher"];
+    const ref = startNote ? ["que la nota de partida", "than the starting note"] : ["que la demo", "than the demo"];
+    return [`${dir[0]} ${ref[0]}`, `${dir[1]} ${ref[1]}`];
+  }
   /** How the take's key compared with the phrase, in words (information only: the steps are what counts). */
   function keyWords(last) {
     const k = M.keyShift(last && last.r ? last.r.keyCents : null);
     if (!k || (k.oct === 0 && k.rest === 0)) return "";
-    const ref = last.ph.startNote ? L("que la nota de partida", "than the starting note") : L("que la demo", "than the demo");
     if (k.rest === 0) {
-      const dir = k.oct < 0 ? L("más grave", "lower") : L("más aguda", "higher");
-      return L(`La cantaste una octava ${dir} ${ref}: vale, cuentan los pasos.`, `You sang it an octave ${dir} ${ref}: fine, the steps are what count.`);
+      const n = Math.abs(k.oct);
+      const oct = n === 1 ? ["una octava", "an octave"] : [`${n} octavas`, `${n} octaves`];
+      // "La cantaste … más aguda": the adjective agrees with la (the phrase)
+      const d = keyDirPair(k.oct < 0, last.ph.startNote, "más aguda");
+      return L(`La cantaste ${oct[0]} ${d[0]}. No importa: cuentan los pasos.`, `You sang it ${oct[1]} ${d[1]}. That's fine: the steps are what count.`);
     }
     const n = Math.abs(k.semis);
-    const dir = k.semis < 0 ? L("más grave", "lower") : L("más aguda", "higher");
+    // "Empezaste … más agudo": an adverb, nothing to agree with
+    const d = keyDirPair(k.semis < 0, last.ph.startNote, "más agudo");
     return L(
-      `Empezaste ${n} ${n === 1 ? "semitono" : "semitonos"} ${dir} ${ref}: vale, cuentan los pasos.`,
-      `You started ${n} ${n === 1 ? "semitone" : "semitones"} ${dir} ${ref}: fine, the steps are what count.`
+      `Empezaste ${n} ${n === 1 ? "semitono" : "semitonos"} ${d[0]}. No importa: cuentan los pasos.`,
+      `You started ${n} ${n === 1 ? "semitone" : "semitones"} ${d[1]}. That's fine: the steps are what count.`
     );
   }
 
+  /** The words for a turn that was not judged: too little heard, or begun under the starting note. */
+  function unjudgedWords(last) {
+    if (last.r.outcome !== "early") return L("No te oí lo bastante: la escuchas otra vez.", "I didn't hear enough: you'll hear it again.");
+    return last.ph.startNote
+      ? L("Empezaste antes de que acabara la nota de partida: no cuenta. Escúchala otra vez y canta cuando acabe.", "You came in before the starting note ended: not counted. Hear it again and sing when it ends.")
+      : L("Empezaste antes de tu turno: no cuenta. Escúchala otra vez y espera a «Tu turno».", "You started before your turn: not counted. Hear it again and wait for “Your turn”.");
+  }
   /** The words for a result, and what happens to the level. */
   function resultWords(last) {
     const r = last.r;
-    if (r.outcome === "unheard") return L("No te oí lo bastante: la escuchas otra vez.", "I didn't hear enough: you'll hear it again.");
-    const of = L(`${r.correct} de ${r.total} pasos`, `${r.correct} of ${r.total} steps`);
+    if (!M.isScored(r.outcome)) return unjudgedWords(last);
+    const c = r.correct;
+    const n = r.total;
     if (r.outcome === "pass") {
-      if (last.moved > 0) return L(`✓ Bien cantada (${of}). Dos seguidas: subes al nivel ${last.after}.`, `✓ Sung back right (${of}). Two in a row: up to level ${last.after}.`);
-      if (last.after >= M.MAX_LEVEL) return L(`✓ Bien cantada (${of}), en el nivel más alto.`, `✓ Sung back right (${of}), at the top level.`);
-      return L(`✓ Bien cantada (${of}). Una más bien y subes de nivel.`, `✓ Sung back right (${of}). One more right and you move up.`);
+      if (last.moved > 0) return L(`✓ Bien cantada (${c} de ${n} pasos). Dos seguidas: subes al nivel ${last.after}.`, `✓ Sung back right (${c} of ${n} steps). Two in a row: up to level ${last.after}.`);
+      if (last.after >= M.MAX_LEVEL) return L(`✓ Bien cantada (${c} de ${n} pasos), en el nivel más alto.`, `✓ Sung back right (${c} of ${n} steps), at the top level.`);
+      return L(`✓ Bien cantada (${c} de ${n} pasos). Una más bien y subes de nivel.`, `✓ Sung back right (${c} of ${n} steps). One more right and you move up.`);
     }
-    if (last.moved < 0) return L(`Esta vez no coincidió del todo (${of}). Volvemos al nivel ${last.after}.`, `Not quite this time (${of}). Back to level ${last.after}.`);
-    return L(`Esta vez no coincidió del todo (${of}). Seguimos en el nivel ${last.after}.`, `Not quite this time (${of}). Staying on level ${last.after}.`);
+    if (last.moved < 0) return L(`Esta vez no coincidió del todo (${c} de ${n} pasos). Volvemos al nivel ${last.after}.`, `Not quite this time (${c} of ${n} steps). Back to level ${last.after}.`);
+    return L(`Esta vez no coincidió del todo (${c} de ${n} pasos). Seguimos en el nivel ${last.after}.`, `Not quite this time (${c} of ${n} steps). Staying on level ${last.after}.`);
   }
 
   function listenCue(st) {
     const ps = K.planState(st.stepPlan);
     if (st.playFail) return L("No sonó la demo: toca «Escuchar otra vez».", "The demo did not sound: tap “Listen again”.");
-    if (ps === "cut") return L("La demo se cortó: toca «Escuchar otra vez».", "The demo was cut: tap “Listen again”.");
-    if (st.early >= 0.6) return L("Solo escucha por ahora: cantas en el paso siguiente.", "Just listen for now: you sing in the next step.");
+    if (ps === "cut" || st.planCut) return L("La demo se cortó: toca «Escuchar otra vez».", "The demo was cut: tap “Listen again”.");
+    if (st.sungInListen >= 0.6) return L("Solo escucha por ahora: cantas en el paso siguiente.", "Just listen for now: you sing in the next step.");
     return st.ph && st.ph.guide
       ? L("La frase suena 3 veces. Síguela por dentro, sin cantar.", "The phrase plays 3 times. Follow it in your head, without singing.")
-      : L("La frase suena 3 veces. Escúchala con el oído: aquí ya no se muestra.", "The phrase plays 3 times. Take it in by ear: it is no longer shown.");
+      : L("La frase suena 3 veces. Ya no se muestra: apréndela de oído.", "The phrase plays 3 times. It is no longer shown: learn it by ear.");
   }
   function togetherCue(st) {
     if (st.playFail) return L("No sonó la guía: toca «Escuchar otra vez».", "The guide did not sound: tap “Listen again”.");
-    return L("Canta en A con la guía. Aquí no se puntúa.", "Sing on A with the guide. Nothing is scored here.");
+    if (st.planCut) return L("La guía se cortó: toca «Escuchar otra vez».", "The guide was cut: tap “Listen again”.");
+    return L("Canta en /A/ con la guía. Aquí no se puntúa.", "Sing on /A/ with the guide. Nothing is scored here.");
+  }
+  /** The wait (levels 4–5): no humming; at level 5, other notes will sound in it. */
+  function waitCue(st) {
+    if (st.s3.hum >= 0.4) return L("Sin tararear: solo imagínala.", "No humming: just imagine it.");
+    return st.ph.distractor
+      ? L("Sonarán otras notas: no las sigas, guarda tu frase.", "Other notes will play: don't follow them, keep your phrase.")
+      : L("Guárdala en la cabeza, sin cantarla.", "Keep it in your head, without singing it.");
+  }
+  /** Before the turn: a breath, then the starting note (none at level 6). */
+  function prepCue(st) {
+    const s3 = st.s3;
+    // "ready": the note has ended and its echo is dying away, the turn opens next
+    if (s3.phase === "cue" || (s3.phase === "ready" && st.ph.startNote)) {
+      return s3.early >= M.EARLY_SEC / 2
+        ? L("Espera a que acabe la nota de partida.", "Wait for the starting note to end.")
+        : L("Escucha la nota de partida; canta cuando acabe.", "Hear the starting note; sing when it ends.");
+    }
+    if (st.ph.wait > 0 && s3.phase === "prep") return L("Guárdala en la cabeza, sin cantarla.", "Keep it in your head, without singing it.");
+    return st.ph.startNote
+      ? L("Respira: enseguida suena la nota de partida.", "Breathe: the starting note comes next.")
+      : L("Respira: tu turno empieza enseguida.", "Breathe: your turn starts in a moment.");
   }
   function soloCue(st) {
     const s3 = st.s3;
     if (!s3) return "";
     const p = s3.phase;
     if (p === "result") return st.last ? resultWords(st.last) : "";
-    if (p === "wait") return s3.hum >= 0.4 ? L("Sin tararear: solo imagínala.", "No humming: just imagine it.") : L("Guárdala en la cabeza, sin cantarla.", "Keep it in your head, without singing it.");
-    if (p === "cue") return L("Escucha la nota de partida y empieza después.", "Hear the starting note, then begin.");
+    if (p === "wait") return waitCue(st);
     if (p === "sing") {
       return st.ph.startNote
-        ? L("Tu turno: cántala en A desde esa nota.", "Your turn: sing it on A from that note.")
-        : L("Tu turno: cántala en A, en el tono que recuerdes.", "Your turn: sing it on A, in the key you remember.");
+        ? L("Tu turno: cántala en /A/ desde esa nota.", "Your turn: sing it on /A/ from that note.")
+        : L("Tu turno: cántala en /A/, en el tono que recuerdes.", "Your turn: sing it on /A/, in the key you remember.");
     }
-    return L("Ahora tú solo.", "Now on your own.");
+    return prepCue(st);
   }
   function cueFor(st) {
     if (st.stage === 0) return listenCue(st);
@@ -472,26 +605,29 @@
   function soloHead(st) {
     const s3 = st.s3 || {};
     const last = st.last;
-    if (s3.phase === "result" && last && last.r.outcome !== "unheard") {
+    if (s3.phase === "result" && last && M.isScored(last.r.outcome)) {
       const head = L(`${last.r.correct} de ${last.r.total} pasos coinciden`, `${last.r.correct} of ${last.r.total} steps match`);
       return last.r.outcome === "pass" ? ["✓ " + head, `✓ ${last.r.correct}/${last.r.total}`] : [head, `${last.r.correct}/${last.r.total}`];
     }
+    // Not judged (too little heard, or begun under the starting note): the same phrase comes back
+    if (s3.phase === "result") return [L("Sin puntuar: la frase vuelve", "Not scored: the phrase comes back"), L("Otra vez", "Again")];
     if (s3.phase === "wait") {
       const left = Math.max(1, Math.ceil(s3.left || 0));
       return [L(`Guárdala en la cabeza · ${left}`, `Keep it in your head · ${left}`), `${left}`];
     }
     if (s3.phase === "cue") return [L("Nota de partida", "Starting note"), L("Partida", "Start")];
-    if (s3.phase === "sing") return [L("Tu turno: cántala en A", "Your turn: sing it on A"), L("Tu turno", "Your turn")];
+    if (s3.phase === "sing") return [L("Tu turno: cántala en /A/", "Your turn: sing it on /A/"), L("Tu turno", "Your turn")];
     return [L("Ahora tú solo", "Now on your own"), L("Tú solo", "Your turn")];
   }
   function headFor(st) {
+    if (st.stage <= 1 && st.planCut) return [L("Se cortó: toca «Escuchar otra vez»", "Cut short: tap “Listen again”"), L("Se cortó", "Cut short")];
     if (st.stage === 0) {
       const rep = (st.cursor && st.cursor.rep) || 0;
       return [L(`Escucha ${rep + 1} de 3 · sin cantar`, `Listen ${rep + 1} of 3 · don't sing`), `${rep + 1}/3`];
     }
     if (st.stage === 1) {
       return st.cursor && st.cursor.note >= 0
-        ? [L("Canta con la guía en A", "Sing with the guide on A"), L("Con la guía", "With the guide")]
+        ? [L("Canta con la guía en /A/", "Sing with the guide on /A/"), L("Con la guía", "With the guide")]
         : [L("Prepárate: canta con la guía", "Get ready: sing with the guide"), L("Prepárate", "Get ready")];
     }
     if (st.stage === 2) return soloHead(st);
@@ -501,7 +637,7 @@
   /** The interval chips on the highway: the contour while guided, "?" while it is to be remembered, ✓/✗ after a take. */
   function chipsFor(st) {
     const showLast = (st.stage === 2 && st.s3 && st.s3.phase === "result") || st.stage === 3;
-    if (showLast && st.last && st.last.r.outcome !== "unheard") {
+    if (showLast && st.last && M.isScored(st.last.r.outcome)) {
       return M.intervalMarks(st.last.target, st.last.r).map((m) => (m.ok ? { label: arrow(m.semis), short: arrow(m.semis), done: true } : { label: `✗ ${arrow(m.semis)}`, short: `✗${arrow(m.semis)}`, done: false }));
     }
     const ints = S.intervals(st.target || []);
@@ -521,12 +657,13 @@
    * they all matched; then the key, as information.
    */
   function factRows(last) {
-    if (!last || last.r.outcome === "unheard") return [];
+    if (!last || !M.isScored(last.r.outcome)) return [];
     const marks = M.intervalMarks(last.target, last.r);
     const wrong = marks.map((m, i) => ({ m, i })).filter((x) => !x.m.ok);
     const rows = wrong.slice(0, 2).map(({ m, i }) => {
-      const sung = m.sung == null ? L(" · no se oyó", " · not heard") : L(` · cantaste ${shortStep(m.sung)}`, ` · you sang ${shortStep(m.sung)}`);
-      return { text: `${i + 1}→${i + 2}: ${stepWords(m.semis)}${sung}`, ok: false };
+      const step = stepPair(m.semis);
+      const sung = sungPair(m.sung);
+      return { text: L(`Notas ${i + 1}→${i + 2}: ${step[0]} · ${sung[0]}`, `Notes ${i + 1}→${i + 2}: ${step[1]} · ${sung[1]}`), ok: false };
     });
     if (!wrong.length) rows.push({ text: L(`Los ${marks.length} pasos coinciden`, `All ${marks.length} steps match`), ok: true });
     const key = keyWords(last);
@@ -567,10 +704,11 @@
           "The microphone hears the speaker during the demo. With headphones the app tells your voice from the guide; your turn alone is measured either way."
         )}</p>
         <ul class="cls-facts" data-mm-facts aria-label="${L("Tu última frase", "Your last phrase")}" hidden></ul>
-        <div class="cls-row"><button type="button" class="btn btn-sm cls-btn" data-mm-more hidden>${L("Seguir con otra frase →", "Keep going: another phrase →")}</button></div>
-        ${K.selfAssessHtml()}`;
+        ${K.selfAssessHtml()}
+        <div class="cls-row" data-mm-more hidden><button type="button" class="btn btn-sm cls-btn">${L("Seguir con otra frase →", "Keep going: another phrase →")}</button></div>`;
       K.bindSelfAssess(this);
-      const more = this.$("[data-mm-more]");
+      // After the rating, as the cue reads ("say how much effort… then you can keep going")
+      const more = this.$("[data-mm-more] button");
       if (more) more.addEventListener("click", () => this._more());
       st.lesson = K.lesson(this, [this._listenStep(), this._togetherStep(), this._soloStep()]);
       this._idle();
@@ -613,15 +751,16 @@
       st.resumed = st.stair.level > 1;
       st.tally = { scored: 0, passed: 0, top: 0, block: 0 };
       st.item = 0;
+      st.salt = takeSalt();
       st.ph = null;
       st.target = [];
       st.s3 = null;
       st.last = null;
       st.stepPlan = null;
       st.playFail = false;
-      st.early = 0;
+      st.planCut = false;
+      st.sungInListen = 0;
       st.cursor = null;
-      st.es = MK.isEs();
       st.trace = kit ? new kit.Trace(8) : null;
       st.viz = { trace: st.trace || { pts: [] }, steps: [], i: -1, frac: null, dir: null, head: "", headAlt: [], right: "", rightAlt: [], headColor: null, marks: [], review: false, reviewRows: [] };
     },
@@ -657,7 +796,7 @@
     _newPhrase() {
       const st = this.state;
       st.item += 1;
-      st.ph = M.nextPhrase(st.stair.level, st.item, st.ph);
+      st.ph = M.nextPhrase(st.stair.level, st.item, st.ph, st.salt);
       st.target = st.ph.semis.map((s) => st.tonic + s);
     },
     /** Play a demo on the audio clock; the plan lands in st.stepPlan unless the step moved on meanwhile. */
@@ -665,6 +804,7 @@
       const st = this.state;
       st.stepPlan = null;
       st.playFail = false;
+      st.planCut = false;
       st.cursor = null;
       const p = K.play(this, events);
       const gen = st.playGen;
@@ -697,7 +837,7 @@
     _listenEnter() {
       const st = this.state;
       if (!st.ph) this._newPhrase();
-      st.early = 0;
+      st.sungInListen = 0;
       st.viz.marks = [];
       this._guide(st.ph.guide);
       this._play(M.listenEvents(st.ph, st.tonic).events);
@@ -706,9 +846,16 @@
     _listenFrame(frame) {
       const st = this.state;
       K.bleedFeed(st, frame);
-      if (frame && frame.sounding && frame.rawFreq && !K.refSounding()) st.early += Math.min(50, frame.dtMs || 16) / 1000;
-      if (K.planState(st.stepPlan) === "done") return "next";
+      if (frame && frame.sounding && frame.rawFreq && !K.refSounding()) st.sungInListen += Math.min(50, frame.dtMs || 16) / 1000;
+      if (this._demoEnded()) return "next";
       this._follow(frame, "listen");
+    },
+    /** The step's demo was heard to its end (a cut one waits for "Listen again", the cue says so). */
+    _demoEnded() {
+      const st = this.state;
+      const d = M.demoStep(st.planCut, K.planState(st.stepPlan));
+      st.planCut = d.cut;
+      return d.next;
     },
 
     /* Step 2 — together (never scored) */
@@ -718,7 +865,7 @@
       this._play(M.togetherEvents(st.ph, st.tonic).events);
     },
     _togetherFrame(frame) {
-      if (K.planState(this.state.stepPlan) === "done") return "next";
+      if (this._demoEnded()) return "next";
       this._follow(frame, "together");
     },
     /**
@@ -730,7 +877,8 @@
     _follow(frame, kind) {
       const st = this.state;
       const now = ctxNow();
-      if (st.stepPlan && now != null) st.cursor = M.noteAt(now - st.stepPlan.t0, st.ph, kind);
+      // A cut demo no longer sounds: no note of it is "playing" now
+      if (st.stepPlan && now != null) st.cursor = st.planCut ? null : M.noteAt(now - st.stepPlan.t0, st.ph, kind);
       if (st.guideOn && st.cursor && st.cursor.note >= 0) MK.pzTarget(st.target[st.cursor.note], frame);
       else if (!st.guideOn) MK.pzFollowVoice(st, frame, performance.now());
     },
@@ -739,7 +887,7 @@
     _soloEnter() {
       const st = this.state;
       const ev = M.soloEvents(st.ph, st.tonic);
-      st.s3 = { phase: "prep", ev, cap: null, hum: 0, left: 0, until: 0 };
+      st.s3 = { phase: "prep", ev, cap: null, hum: 0, early: 0, left: 0, until: 0 };
       this._guide(false);
       this._play(ev.events);
     },
@@ -747,8 +895,8 @@
       const st = this.state;
       const s3 = st.s3;
       this._hush();
-      // A phrase that got its result is done with; one left unsung comes back
-      if (s3 && s3.phase === "result" && st.last && st.last.r.outcome !== "unheard") this._newPhrase();
+      // A phrase that got its result is done with; one left unsung, or not judged, comes back
+      if (s3 && s3.phase === "result" && st.last && M.isScored(st.last.r.outcome)) this._newPhrase();
       st.s3 = null;
     },
     _soloFrame(frame, now) {
@@ -772,8 +920,23 @@
       const cut = s3.ev.events.length > 0 && K.planState(plan) === "cut";
       s3.phase = cut ? "ready" : M.soloPhase(t - plan.t0, s3.ev);
       s3.left = plan.t0 + s3.ev.waitTo - t;
-      if (s3.phase === "wait" && frame && frame.sounding && frame.rawFreq && !K.refSounding()) s3.hum += Math.min(50, frame.dtMs || 16) / 1000;
+      this._preFrame(frame, now);
       if (s3.phase === "ready" && !K.refSounding()) this._openSing(now);
+    },
+    /**
+     * A frame before the turn opens: humming in the wait (the cue asks for
+     * none), and singing already under the starting note, which the capture
+     * will not hear (VTClassLogic.melodyMemory.earlyFrame).
+     */
+    _preFrame(frame, now) {
+      const st = this.state;
+      const s3 = st.s3;
+      const s = K.sampleOf(frame, now);
+      const midi = s.sounding ? s.midi : null;
+      const refOn = K.refSounding();
+      const dt = Math.min(50, (frame && frame.dtMs) || 16) / 1000;
+      if (s3.phase === "wait" && midi != null && !refOn) s3.hum += dt;
+      if (M.earlyFrame(s3.phase, s3.ev, midi, st.target[0], refOn)) s3.early += dt;
     },
     _openSing(now) {
       const st = this.state;
@@ -782,12 +945,15 @@
     },
     _sing(frame, now) {
       const st = this.state;
-      const cap = st.s3.cap;
+      const s3 = st.s3;
+      const cap = s3.cap;
       const s = K.sampleOf(frame, now);
       M.captureFeed(cap, { t: s.t, midi: s.sounding ? s.midi : null }, K.refSounding());
       const v = M.captureVerdict(cap, now / 1000);
-      if (v === "score") this._settle(M.judge(st.target, cap.samples), now);
-      else if (v === "unheard") this._settle({ outcome: "unheard", correct: 0, total: st.target.length - 1, pairs: [], sung: [], notes: [] }, now);
+      if (v === "listen") return;
+      const r = v === "score" ? M.judge(st.target, cap.samples) : M.notJudged(st.target);
+      r.outcome = M.outcomeOf(r.outcome, s3.early);
+      this._settle(r, now);
     },
     /** A result: the staircase moves (or not), the counts change, the picture marks the steps that matched. */
     _settle(r, now) {
@@ -804,6 +970,7 @@
     },
     _marks(r) {
       const st = this.state;
+      if (!M.isScored(r.outcome)) return;
       M.intervalMarks(st.target, r).forEach((m) => {
         const n = m.ok && r.notes ? r.notes[m.si + 1] : null;
         if (n) st.viz.marks.push({ t: n.t0 * 1000, m: n.midi, res: null, below: false });
@@ -875,7 +1042,7 @@
         this,
         kit.idleCard(L("Escucha, recuerda y canta de vuelta", "Listen, remember, sing it back"), [
           L("La frase suena 3 veces; luego la cantas con la guía", "The phrase plays 3 times; then you sing it with the guide"),
-          L("Después la cantas tú solo en A: solo cuenta ese paso", "Then you sing it alone on A: only that step counts")
+          L("Después la cantas tú solo en /A/: solo cuenta ese paso", "Then you sing it alone on /A/: only that step counts")
         ]),
         { chordBadge: false }
       );
@@ -942,7 +1109,7 @@
       const rows = [];
       if (st.tally.scored > 0) {
         rows.push(this._tallyText());
-        if (st.last && st.last.r.outcome !== "unheard") rows.push(L(`Última frase: ${st.last.r.correct} de ${st.last.r.total} pasos`, `Last phrase: ${st.last.r.correct} of ${st.last.r.total} steps`));
+        if (st.last && M.isScored(st.last.r.outcome)) rows.push(L(`Última frase: ${st.last.r.correct} de ${st.last.r.total} pasos`, `Last phrase: ${st.last.r.correct} of ${st.last.r.total} steps`));
       } else rows.push(L("Sin frases medidas: cuenta el paso 3, cuando la cantas tú solo.", "No phrases measured: step 3 counts, when you sing it on your own."));
       if (K.bleedHeard(st)) rows.push(L("El micrófono oyó el altavoz: usa auriculares.", "The microphone heard the speaker: use headphones."));
       v.reviewRows = rows;

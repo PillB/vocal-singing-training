@@ -15,6 +15,9 @@
  *            sings every step in the other direction
  *   mmBleed  a speaker reaching the microphone: while the piano plays in
  *            step 1 the microphone hears a tone; otherwise sings like mmEcho
+ *   mmEarly  comes in with the starting note: sings the phrase right from the
+ *            moment the starting note begins (step 3's `cue` phase), slowly
+ *            (0.7 s a note), so the turn opens on its second note
  */
 (function () {
   const V = window.__VTVoice;
@@ -49,30 +52,39 @@
     h.at(wait, () => phrase(h, st.target.slice(), Math.round(st.ph.dur * 1000)));
   }
 
+  /** Whether this tick is the singer's moment in step 3: "your turn", or (early) the starting note. */
+  function soloMoment(s3, early) {
+    if (!s3) return false;
+    return early ? s3.phase === "cue" : s3.phase === "sing" && !!s3.cap;
+  }
+
   /**
-   * A singer: `solo(st)` is what it sings when the app says "your turn".
+   * A singer: `solo(st)` is what it sings when the app says "your turn"
+   * (`opts.early`: as soon as the starting note sounds), `opts.noteMs` a note.
    * `onListen(st)` runs on each tick of step 1.
    */
-  function singer(h, solo, onListen) {
+  function singer(h, solo, onListen, opts = {}) {
     const done = new Set();
+    const turns = new WeakSet();
     h.every(40, () => {
       const st = lesson();
       if (!st || !st.ph || !Array.isArray(st.target)) return;
       if (st.stage === 0 && onListen) onListen(st);
       if (st.stage === 1) singAlong(h, st, done);
       const s3 = st.s3;
-      if (s3 && s3.phase === "sing" && s3.cap) {
-        const key = `solo:${st.item}:${s3.cap.t0}`;
-        if (done.has(key)) return;
-        done.add(key);
-        const notes = solo(st);
-        h.at(250, () => phrase(h, notes, NOTE_MS));
-      }
+      if (!soloMoment(s3, opts.early) || turns.has(s3)) return;
+      turns.add(s3);
+      const notes = solo(st);
+      h.at(opts.early ? 0 : 250, () => phrase(h, notes, opts.noteMs || NOTE_MS));
     });
   }
 
   V.define("mmEcho", (h) => {
     singer(h, (st) => st.target.map((m) => (st.item >= 2 ? m - 2 : m)));
+  });
+
+  V.define("mmEarly", (h) => {
+    singer(h, (st) => st.target.slice(), null, { early: true, noteMs: 700 });
   });
 
   V.define("mmWrong", (h) => {

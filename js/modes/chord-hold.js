@@ -19,12 +19,18 @@
  *   4 · How was it?   after the fifth's round: the kit's effort 0–10 and
  *                     discomfort boxes
  *
+ * A demo or guide cut short (the app's piano stopped, the auto-piano
+ * unticked) is never taken as heard: its step stays, the entry chips stop
+ * where it was cut, and the cue and header ask for "Listen again".
+ *
  * What step 3 measures, per entry (from 0.3 s after the voice enters, the
  * time choral singers take to re-tune, to the next event): the median pitch
  * against your note and against your own note before anything entered
  * ("drift"), its spread, and whether a voice pulled you — a shift of 30 cents
- * or more toward the voice that just entered, or 0.3 s within ±35 cents of
- * another chord tone. An entry is "held" when it was not pulled and you sang
+ * or more toward the voice that just entered that leaves you further from
+ * your note than you began (tuning onto your note from flat or sharp is a
+ * correction, not a pull), or 0.3 s within ±35 cents of another chord
+ * tone. An entry is "held" when it was not pulled and you sang
  * within ±40 cents (a just-tuned third, −14 cents, is inside) for at least
  * 60 % of the window. The pitch is read through a ±0.1 s running median (one
  * vibrato cycle), so a centred vibrato counts as its centre, the pitch a
@@ -41,8 +47,12 @@
  * while a piano tone sounds is evidence only when it sits within ±60 cents
  * of your note's pitch class; any other frame (on a piano tone, between two,
  * an octave off, or no pitch) may be the speaker and is set aside. An entry
- * with more than 40 % set aside is "can't tell you from the speaker — use
- * headphones" and counts neither way. With headphones (probe clear) every
+ * with more than 40 % set aside, or with 0.3 s of set-aside frames in a row
+ * on another chord tone (a pull and the speaker look the same there, and
+ * judging only the rest would credit the pull as held), is "can't tell you
+ * from the speaker — use headphones" and counts neither way. Each step-1
+ * listen counts the speaker afresh, so headphones put on after the warning
+ * are believed at the next listen. With headphones (probe clear) every
  * frame is yours, so sliding onto the entering voice reads as "pulled",
  * which is the mistake this lesson trains.
  *
@@ -218,6 +228,16 @@
   function bleedOn(probe) {
     return probeState(probe) !== "clear";
   }
+  /**
+   * The probe that speaks for the learner's setup now: the latest step-1
+   * listen once it has heard enough frames, otherwise the last one that did.
+   * Each listen starts a fresh count, so a learner who puts headphones on
+   * after the warning is believed at the next listen, not outvoted by the
+   * speaker frames of earlier rounds.
+   */
+  function probeOf(cur, prev) {
+    return cur && cur.frames >= CFG.probeFrames ? cur : prev || cur || null;
+  }
 
   /** The other chord tones in cents from your note, in any octave within a fifth (the lock targets). */
   function lockTargets(ch) {
@@ -301,12 +321,27 @@
       acc.lockTo = hit.midi;
     }
   }
+  /**
+   * A frame set aside as maybe the speaker that sits on another chord tone
+   * (in your octave, within the lock band). 0.3 s of them in a row is as
+   * likely you sliding onto that voice as the speaker playing it: setting
+   * them aside and judging the rest would credit a pull as "held".
+   */
+  function asideStep(acc, f, o) {
+    const cn = finite(f.midi) ? 100 * (f.midi - o.ch.mine) - 1200 * o.k : null;
+    const onTone = cn != null && o.lock.some((x) => Math.abs(cn - x.cents) <= CFG.lockCents);
+    acc.aside = onTone ? acc.aside + f.dt : 0;
+    if (acc.aside > acc.asideMax) acc.asideMax = acc.aside;
+  }
   /** One frame of an entry window into its sums. */
   function addFrame(acc, f, o) {
     acc.total += f.dt;
     const bleed = o.on && maySpeaker(f.midi, o.ch.mine, soundingAt(o.plan, o.ch, f.t));
+    if (bleed) {
+      acc.excl += f.dt;
+      asideStep(acc, f, o);
+    } else acc.aside = 0;
     if (bleed || !finite(f.midi)) {
-      if (bleed) acc.excl += f.dt;
       breakRun(acc);
       return;
     }
@@ -323,18 +358,24 @@
     lockStep(acc, cn, f.dt, o.lock);
   }
 
-  /** A pull: 0.3 s on another chord tone, or a shift of 30 cents toward the voice that just entered. */
+  /**
+   * A pull: 0.3 s on another chord tone, or a shift of 30 cents toward the
+   * voice that just entered that leaves you further from your note than you
+   * began. A learner who started flat and tunes onto their note as the chord
+   * fills in moved toward the voice too, but into tune: that is not a pull.
+   */
   function pullOf(acc, o) {
     if (acc.lockMax >= CFG.lockSec) return { how: "lock", toward: acc.lockTo, shift: null };
     const med = S.median(acc.cents);
     if (o.base == null || med == null) return null;
     const shift = med - o.base;
-    return shift * Math.sign(o.entered - o.ch.mine) >= CFG.pullCents ? { how: "shift", toward: o.entered, shift } : null;
+    const dir = Math.sign(o.entered - o.ch.mine);
+    return shift * dir >= CFG.pullCents && med * dir > Math.abs(o.base) ? { how: "shift", toward: o.entered, shift } : null;
   }
 
   function verdict(acc, o, pull) {
     if (acc.total < CFG.coverMin * o.len) return "silent";
-    if (acc.excl > CFG.bleedMax * acc.total) return "bleed";
+    if (acc.excl > CFG.bleedMax * acc.total || acc.asideMax >= CFG.lockSec) return "bleed";
     const meas = acc.total - acc.excl;
     if (acc.voiced < CFG.voicedMin * meas) return o.sangBefore ? "stopped" : "silent";
     if (pull) return "pulled";
@@ -354,13 +395,14 @@
       sd: sdOf(acc.cents),
       share: meas > 0 ? acc.inTune / meas : 0,
       excluded: acc.total > 0 ? acc.excl / acc.total : 0,
-      lockSec: acc.lockMax
+      lockSec: acc.lockMax,
+      asideLockSec: acc.asideMax
     };
   }
 
   /** One entry window: its frames against your note, the voice that entered and the others. */
   function judgeEntry(frames, o) {
-    const acc = { total: 0, excl: 0, voiced: 0, inTune: 0, cents: [], run: 0, runTo: null, lockMax: 0, lockTo: null };
+    const acc = { total: 0, excl: 0, voiced: 0, inTune: 0, cents: [], run: 0, runTo: null, lockMax: 0, lockTo: null, aside: 0, asideMax: 0 };
     frames.forEach((f) => addFrame(acc, f, o));
     const pull = pullOf(acc, o);
     return entryFacts(acc, o, pull, verdict(acc, o, pull));
@@ -419,6 +461,18 @@
   function stopPatches(t) {
     return t && t.measured > 0 ? { heldEntries: t.held } : {};
   }
+  /**
+   * Why a round measured nothing, for the words after it: "speaker" (the
+   * step-1 listen heard it), "unchecked" (entries set aside, but no listen
+   * ever checked: with headphones on, "use headphones" would be wrong),
+   * "silent", or null when something was measured.
+   */
+  function abstainWhy(res, probe) {
+    if (roundCounts(res).measured) return null;
+    const aside = ((res && res.entries) || []).some((e) => e.outcome === "bleed");
+    if (!aside) return "silent";
+    return probe === "unknown" ? "unchecked" : "speaker";
+  }
   /** After a round: "rate" once the fifth's round is done, otherwise "next". */
   function afterRound(ch) {
     return ch && ch.index === 2 ? "rate" : "next";
@@ -438,11 +492,13 @@
     maySpeaker,
     probeState,
     bleedOn,
+    probeOf,
     lockTargets,
     judgeRound,
     phaseAt,
     enteredBy,
     roundCounts,
+    abstainWhy,
     tally,
     stopPatches,
     afterRound
@@ -473,9 +529,17 @@
   function nm(m) {
     return L(nameEs(m), nameEn(m));
   }
-  function roleWord(role) {
-    if (role === "third") return L("tercera", "third");
-    return role === "fifth" ? L("quinta", "fifth") : L("fundamental", "root");
+  /*
+   * Texts built from pieces are assembled in both languages and passed to L()
+   * once, whole: a piece already turned into the page's language inside the
+   * other language's text (L(`… ${L("2 de 3 entradas", "2 of 3 entries")}`, …)) records a
+   * mixed pair, and after Stop a switch to English (relabel() swaps exactly
+   * the recorded pairs) leaves "Your note E3: 2 de 3 entradas".
+   */
+  /** "tercera" / "third": your note's place in the chord, as [es, en]. */
+  function rolePair(role) {
+    if (role === "third") return ["tercera", "third"];
+    return role === "fifth" ? ["quinta", "fifth"] : ["fundamental", "root"];
   }
   function fmtCents(c) {
     const r = Math.round(c);
@@ -491,8 +555,13 @@
     if (!c) return 0;
     return clamp((Number(c.outputLatency) || 0) + (Number(c.baseLatency) || 0), 0, 0.3);
   }
-  function heldWord(h, n) {
-    return L(`${h} de ${n} ${n === 1 ? "entrada" : "entradas"}`, `${h} of ${n} ${n === 1 ? "entry" : "entries"}`);
+  /** "2 de 3 entradas" / "2 of 3 entries", as [es, en]. */
+  function heldPair(h, n) {
+    return [`${h} de ${n} ${n === 1 ? "entrada" : "entradas"}`, `${h} of ${n} ${n === 1 ? "entry" : "entries"}`];
+  }
+  /** Steps 1 and 2: the demo cut short (the piano stopped, the auto-piano unticked) waits for "Listen again". */
+  function demoCut(st) {
+    return K.planState(st.stepPlan) === "cut";
   }
 
   /* —— Words —— */
@@ -509,6 +578,7 @@
   }
   function togetherCue(st) {
     if (st.playFail) return L("No sonó el piano: toca «Escuchar otra vez».", "The piano did not sound: tap “Listen again”.");
+    if (demoCut(st)) return L("La guía se cortó: toca «Escuchar otra vez».", "The guide was cut: tap “Listen again”.");
     const m = st.ch.mine;
     return L(
       `Canta ${nameEs(m)} con el piano mientras entran las otras voces. Aquí no se puntúa.`,
@@ -516,34 +586,37 @@
     );
   }
   /** The cue after a round: what was held, and the one thing to change. */
-  function resultWords(res) {
+  function abstainWords(why) {
+    if (why === "speaker") return L("No te distingo del altavoz en esta vuelta: usa auriculares.", "I can't tell you from the speaker this round: use headphones.");
+    if (why === "unchecked") return L("No te distingo del piano en esta vuelta. Escucha el paso 1 sin cantar: así la app comprueba si llevas auriculares.", "I can't tell you from the piano this round. Listen to step 1 without singing so the app can check for headphones.");
+    return L("No te oí en esta vuelta: canta tu nota desde la nota de partida.", "I didn't hear you this round: sing your note from the starting note.");
+  }
+  function resultWords(last) {
+    const res = last.res;
     const c = CH.roundCounts(res);
     const list = res.entries;
-    if (!c.measured) {
-      return list.some((e) => e.outcome === "bleed")
-        ? L("No te distingo del altavoz en esta vuelta: usa auriculares.", "I can't tell you from the speaker this round: use headphones.")
-        : L("No te oí en esta vuelta: canta tu nota desde la nota de partida.", "I didn't hear you this round: sing your note from the starting note.");
-    }
-    const of = heldWord(c.held, c.measured);
-    if (c.held === c.measured) return L(`✓ Aguantaste ${of}: te quedaste en tu nota.`, `✓ You held ${of}: you stayed on your note.`);
-    if (list.some((e) => e.outcome === "pulled")) return L(`Aguantaste ${of}. Una voz te llevó: canta un poco más suave y escucha tu nota.`, `You held ${of}. A voice pulled you: sing a little softer and listen to your note.`);
-    if (list.some((e) => e.outcome === "stopped")) return L(`Aguantaste ${of}. Sigue cantando cuando entra otra voz.`, `You held ${of}. Keep singing when another voice enters.`);
-    return L(`Aguantaste ${of}. Vuelve a tu nota de partida y sostenla.`, `You held ${of}. Go back to your starting note and hold it.`);
+    if (!c.measured) return abstainWords(CH.abstainWhy(res, last.probe));
+    const of = heldPair(c.held, c.measured);
+    if (c.held === c.measured) return L(`✓ Aguantaste ${of[0]}: te quedaste en tu nota.`, `✓ You held ${of[1]}: you stayed on your note.`);
+    // Not "sing softer": a reference too loud against your own voice is what costs precision
+    if (list.some((e) => e.outcome === "pulled")) return L(`Aguantaste ${of[0]}. Una voz te llevó: piensa tu nota antes de que entre y no cambies el volumen.`, `You held ${of[1]}. A voice pulled you: hear your note in your head before it enters, and keep your volume.`);
+    if (list.some((e) => e.outcome === "stopped")) return L(`Aguantaste ${of[0]}. Sigue cantando cuando entra otra voz.`, `You held ${of[1]}. Keep singing when another voice enters.`);
+    return L(`Aguantaste ${of[0]}. Vuelve a tu nota de partida y sostenla.`, `You held ${of[1]}. Go back to your starting note and hold it.`);
   }
   function soloCue(st) {
     const s3 = st.s3;
     if (!s3) return "";
     const m = st.ch.mine;
-    if (s3.phase === "result") return st.last ? resultWords(st.last.res) : "";
+    if (s3.phase === "result") return st.last ? resultWords(st.last) : "";
     if (s3.phase === "failed") return L("No sonó el piano: toca «Escuchar otra vez».", "The piano did not sound: tap “Listen again”.");
     if (s3.phase === "cut") return L("El acorde se cortó: toca «Escuchar otra vez».", "The chord was cut: tap “Listen again”.");
     if (s3.phase === "cue") return L(`Tu nota de partida: ${nameEs(m)}. Cántala y sostenla.`, `Your starting note: ${nameEn(m)}. Sing it and hold it.`);
     if (s3.phase === "alone") return L(`Sostén ${nameEs(m)}. Van a entrar las otras voces: no las sigas.`, `Hold ${nameEn(m)}. The other voices will enter: don't follow them.`);
     if (s3.phase === "entry" || s3.phase === "tail") {
       const o = st.ch.others[Math.max(0, s3.entered - 1)];
-      return L(`Entra ${nameEs(o)}: tú sigue en ${nameEs(m)}.`, `${nameEn(o)} enters: you stay on ${nameEn(m)}.`);
+      return L(`Entra ${nameEs(o)}: sigue en ${nameEs(m)}.`, `${nameEn(o)} enters: stay on ${nameEn(m)}.`);
     }
-    return L("Ahora tú solo: la app escucha solo tu nota.", "Now on your own: the app listens to your note only.");
+    return L("Ahora tú solo: la app mide solo tu nota.", "Now on your own: the app scores your note only.");
   }
   function cueFor(st) {
     if (st.stage === 0) return listenCue(st);
@@ -559,7 +632,8 @@
     if (s3.phase === "result" && st.last) {
       const c = CH.roundCounts(st.last.res);
       if (!c.measured) return [L("Vuelta sin medir", "Round not measured"), "—"];
-      return [L(`Aguantaste ${heldWord(c.held, c.measured)}`, `You held ${heldWord(c.held, c.measured)}`), `${c.held}/${c.measured}`];
+      const of = heldPair(c.held, c.measured);
+      return [L(`Aguantaste ${of[0]}`, `You held ${of[1]}`), `${c.held}/${c.measured}`];
     }
     if (s3.phase === "entry" || s3.phase === "tail") return [L(`Sigue en ${nameEs(m)}: escúchate`, `Stay on ${nameEn(m)}: listen to yourself`), L(`Sigue en ${nameEs(m)}`, `Stay on ${nameEn(m)}`)];
     if (s3.phase === "cue" || s3.phase === "alone") return [L(`Tu nota: ${nameEs(m)}`, `Your note: ${nameEn(m)}`), nm(m)];
@@ -567,6 +641,8 @@
   }
   function headFor(st) {
     const m = st.ch.mine;
+    if (st.stage <= 1 && st.playFail) return [L("No sonó: toca «Escuchar otra vez»", "No sound: tap “Listen again”"), L("No sonó", "No sound")];
+    if (st.stage <= 1 && demoCut(st)) return [L("Se cortó: toca «Escuchar otra vez»", "Cut short: tap “Listen again”"), L("Se cortó", "Cut short")];
     if (st.stage === 0) return [L(`Escucha · tu nota es ${nameEs(m)}`, `Listen · your note is ${nameEn(m)}`), L("Escucha", "Listen")];
     if (st.stage === 1) return [L(`Canta ${nameEs(m)} con el piano`, `Sing ${nameEn(m)} with the piano`), L(`Canta ${nameEs(m)}`, `Sing ${nameEn(m)}`)];
     if (st.stage === 2) return soloHead(st);
@@ -610,7 +686,7 @@
       case "stopped":
         return L(`Entra ${es}: dejaste de cantar`, `${en} enters: you stopped singing`);
       case "bleed":
-        return L(`Entra ${es}: no te distingo del altavoz`, `${en} enters: can't tell you from the speaker`);
+        return L(`Entra ${es}: no te distingo del piano`, `${en} enters: can't tell you from the piano`);
       default:
         return L(`Entra ${es}: no te oí`, `${en} enters: didn't hear you`);
     }
@@ -622,8 +698,8 @@
   /** A round of the cycle in one row: your note, and each entry's mark. */
   function roundRow(r) {
     const c = CH.roundCounts(r.res);
-    const what = c.measured ? heldWord(c.held, c.measured) : L("sin medir", "not measured");
-    const text = L(`Tu nota ${nameEs(r.ch.mine)}: ${what}`, `Your note ${nameEn(r.ch.mine)}: ${what}`);
+    const what = c.measured ? heldPair(c.held, c.measured) : ["sin medir", "not measured"];
+    const text = L(`Tu nota ${nameEs(r.ch.mine)}: ${what[0]}`, `Your note ${nameEn(r.ch.mine)}: ${what[1]}`);
     return `<li><span>${MK.escText(text)}</span><strong>${r.res.entries.map((e) => markHtml(e.outcome)).join(" ")}</strong></li>`;
   }
   /** The rows under the cue: the last round's entries after it, the cycle's rounds at "How was it?" and after Stop. */
@@ -642,7 +718,8 @@
   /** " · tu nota: Mi3 (tercera)", beside the title. */
   function noteText(st) {
     const ch = st.ch;
-    return L(` · tu nota: ${nameEs(ch.mine)} (${roleWord(ch.role)})`, ` · your note: ${nameEn(ch.mine)} (${roleWord(ch.role)})`);
+    const role = rolePair(ch.role);
+    return L(` · tu nota: ${nameEs(ch.mine)} (${role[0]})`, ` · your note: ${nameEn(ch.mine)} (${role[1]})`);
   }
 
   /** The highway's look: the three chord tones as lanes, yours the green one (it is the target). */
@@ -664,8 +741,8 @@
         <div class="viz-row viz-head"><div class="mode-title">${L("Mantén tu nota en el acorde", "Hold your note in the chord")}<span data-ch-note>${noteText(st)}</span></div></div>
         ${K.stagesHtml()}
         <p class="cls-note" data-ch-bleed hidden>${L(
-          "El micrófono oye el altavoz. Con auriculares la app te oye solo a ti; sin ellos, una entrada que no pueda separar de tu voz no cuenta.",
-          "The microphone hears the speaker. With headphones the app hears only you; without them, an entry it can't tell from your voice does not count."
+          "Parece que el micrófono oye el altavoz. Con auriculares te oye solo a ti; sin ellos, una entrada que no pueda separar de tu voz no cuenta.",
+          "The microphone seems to hear the speaker. With headphones it hears only you; without them, an entry it can't tell from your voice does not count."
         )}</p>
         <ul class="cls-facts" data-ch-facts aria-label="${L("Tus entradas", "Your entries")}" hidden></ul>
         <div class="cls-row"><button type="button" class="btn btn-sm cls-btn" data-ch-more hidden>${L("Otra vuelta →", "Another round →")}</button></div>
@@ -783,6 +860,7 @@
     /* Steps 1 and 2 — the demo, then together (never scored) */
     _demoEnter(kind) {
       const st = this.state;
+      if (kind === "listen") this._newProbe();
       st.demo = CH.demoEvents(st.ch, kind);
       st.viz.marks = [];
       this._display();
@@ -793,12 +871,25 @@
       K.bleedFeed(this.state, frame);
       return this._demoFrame();
     },
+    /** Each step-1 listen counts the speaker afresh; the last full count speaks until this one has enough frames. */
+    _newProbe() {
+      const st = this.state;
+      st.probePrev = CH.probeOf(st.bleed, st.probePrev);
+      st.bleed = { frames: 0, heard: 0 };
+    },
+    _probe() {
+      const st = this.state;
+      return CH.probeOf(st.bleed, st.probePrev);
+    },
     _demoFrame() {
       const st = this.state;
       const plan = st.stepPlan;
+      const ps = K.planState(plan);
+      // A cut demo waits for "Listen again" where it was cut: its chips must not go on entering as if heard
+      if (ps === "cut") return;
       const t = ctxNow();
       st.cursor = plan && t != null ? CH.enteredBy(st.demo.entries, t - plan.t0) : 0;
-      if (K.planState(plan) === "done") return "next";
+      if (ps === "done") return "next";
     },
 
     /* Step 3 — on your own (the only scored step) */
@@ -857,10 +948,13 @@
     _settle(now) {
       const st = this.state;
       const s3 = st.s3;
-      const res = CH.judgeRound(s3.samples, st.ch, s3.plan, CH.bleedOn(st.bleed));
+      const probe = CH.probeState(this._probe());
+      const res = CH.judgeRound(s3.samples, st.ch, s3.plan, probe !== "clear");
       st.tally = CH.tally(st.tally, res);
-      st.last = { ch: st.ch, res, plan: st.stepPlan, lat: outLatency() };
+      st.last = { ch: st.ch, res, probe, plan: st.stepPlan, lat: outLatency() };
+      // A new cycle starts at the root; a round sung again (replayed) shows its latest take
       if (st.ch.index === 0) st.cycle = [];
+      else if (st.cycle.length && st.cycle[st.cycle.length - 1].ch.index === st.ch.index) st.cycle.pop();
       st.cycle.push(st.last);
       s3.phase = "result";
       s3.until = now + CH.RESULT_MS;
@@ -949,7 +1043,7 @@
         this,
         kit.idleCard(L("Mantén tu nota mientras entran las otras", "Hold your note while the others enter"), [
           L("Tu nota suena sola; luego entran las otras dos voces, una a una", "Your note sounds alone; then the other two voices enter, one at a time"),
-          L("Paso 3: la app escucha solo tu nota; con auriculares, mejor", "Step 3: the app listens to your note only; headphones help")
+          L("Paso 3: la app mide solo tu nota; con auriculares, mejor", "Step 3: the app scores your note only; headphones help")
         ]),
         Object.assign({ chordBadge: false }, displayFor(this.state))
       );
@@ -972,7 +1066,8 @@
       v.headAlt = head.slice(1);
       v.headColor = result && allHeld(st.last) ? global.VTViz?.C?.done || null : null;
       const n = st.ch.index + 1;
-      v.right = L(`Vuelta ${n}/3 · ${roleWord(st.ch.role)}`, `Round ${n}/3 · ${roleWord(st.ch.role)}`);
+      const role = rolePair(st.ch.role);
+      v.right = L(`Vuelta ${n}/3 · ${role[0]}`, `Round ${n}/3 · ${role[1]}`);
       v.rightAlt = [`${n}/3`];
       v.steps = chipsFor(st, result || st.stage === 3);
       v.i = st.stage <= 2 && !result ? st.cursor || 0 : -1;
@@ -988,7 +1083,7 @@
       const nt = noteText(st);
       if (note && note.textContent !== nt) note.textContent = nt;
       const bleed = this.$("[data-ch-bleed]");
-      if (bleed) bleed.hidden = CH.probeState(st.bleed) !== "heard";
+      if (bleed) bleed.hidden = CH.probeState(this._probe()) !== "heard";
       const more = this.$("[data-ch-more]");
       if (more) more.hidden = !(st.live && !st.stopped && st.stage === 3);
       if (full) this._paintFacts();
@@ -1017,7 +1112,7 @@
         rows.push(this._tallyText());
         if (t.pulled > 0) rows.push(L(`Te llevó la voz que entraba: ${t.pulled}`, `Pulled by the entering voice: ${t.pulled}`));
       } else rows.push(L("Sin entradas medidas: cuenta el paso 3, cuando sostienes tu nota tú solo.", "No entries measured: step 3 counts, when you hold your note on your own."));
-      if (t.bleed > 0 || CH.probeState(st.bleed) === "heard") rows.push(L("El micrófono oyó el altavoz: usa auriculares.", "The microphone heard the speaker: use headphones."));
+      if (t.bleed > 0 || CH.probeState(this._probe()) === "heard") rows.push(L("Parece que el micrófono oyó el altavoz: usa auriculares.", "The microphone seems to have heard the speaker: use headphones."));
       v.reviewRows = rows;
       v.head = t.measured > 0 ? L(`${t.held} de ${t.measured} entradas aguantadas`, `${t.held} of ${t.measured} entries held`) : L("Mantén tu nota", "Hold your note");
       v.headAlt = [];

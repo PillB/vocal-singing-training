@@ -1163,18 +1163,18 @@
     ]
   },
   "s31-melody-memory": {
-    original: "Oye una frase corta tres veces y cántala de vuelta en A.",
+    original: "Oye una frase corta tres veces y cántala de vuelta en /A/.",
     research:
-      "La clase entrena el oído como un coro: escuchar tres veces, cantar de vuelta en A y hacerlo más difícil un cambio a la vez: una frase más larga, una espera antes de cantar, más rápido, saltos más grandes y, al final, sin nota de partida. La app te sube un nivel tras dos frases bien cantadas y te baja uno tras un fallo, para que siga siendo un poco difícil. Compara los pasos entre tus notas con los de la frase, así que cantarla en otra tonalidad también cuenta.",
+      "La clase entrena el oído como un coro: escuchar tres veces, cantar de vuelta en /A/ y hacerlo más difícil un cambio a la vez: una frase más larga, una espera antes de cantar, más rápido, saltos más grandes y, al final, sin nota de partida. La app te sube un nivel tras dos frases bien cantadas y te baja uno tras un fallo, para que siga siendo un poco difícil. Compara los pasos entre tus notas con los de la frase, así que cantarla en otra tonalidad también cuenta.",
     steps: [
       "Escucha: la frase suena tres veces. Síguela por dentro, sin cantar.",
-      "Juntos: cántala en A una vez con la guía.",
-      "Tú solo: cántala de vuelta en A sin ayuda. La app muestra qué pasos de la melodía coincidieron.",
+      "Juntos: cántala en /A/ una vez con la guía.",
+      "Tú solo: cántala de vuelta en /A/ sin ayuda. La app muestra qué pasos de la melodía coincidieron.",
       "¿Cómo fue?: di cuánto esfuerzo te costó, de 0 a 10. La siguiente frase es más larga o difícil solo tras dos bien seguidas."
     ],
     tips: [
       "Tararéala por dentro durante la espera: eso es la memoria trabajando.",
-      "Importa más la forma que la tonalidad exacta: sube, baja, salta, repite.",
+      "Importa más la forma que la tonalidad exacta: sube, baja, salta.",
       "Los auriculares ayudan: así la app distingue tu voz de la guía."
     ],
     mistakes: [
@@ -1186,7 +1186,7 @@
   "s32-chord-hold": {
     original: "Tu nota primero; luego entran las otras voces y tú sigues en la tuya.",
     research:
-      "En clase el acorde se construyó en tres grupos: uno sostenía la fundamental, otro la tercera y otro la quinta, entrando uno tras otro. La habilidad es quedarte en tu nota mientras suenan notas nuevas alrededor, sin deslizarte hacia ellas. Aquí la app toca las otras voces y escucha solo la tuya. Si la guía sale por un altavoz, el micrófono también la oye: usa auriculares para una lectura justa.",
+      "En clase el acorde se construyó en tres grupos: uno sostenía la fundamental, otro la tercera y otro la quinta, entrando uno tras otro. La habilidad es quedarte en tu nota mientras suenan notas nuevas alrededor, sin deslizarte hacia ellas. Aquí la app toca las otras voces y mide solo la tuya. Si la guía sale por un altavoz, el micrófono también la oye: usa auriculares para una lectura justa.",
     steps: [
       "Escucha: tu nota suena sola, luego entran las otras dos voces una a una y suena el acorde.",
       "Juntos: canta tu nota con la guía doblándola mientras entran las otras voces.",
@@ -1195,7 +1195,7 @@
     ],
     tips: [
       "Escucha el acorde, pero canta desde tu nota: piensa en ella como tu carril.",
-      "Si una voz nueva te arrastra, canta un poco más suave, no más fuerte.",
+      "Si una voz nueva te arrastra, piensa tu nota antes de que entre y no cambies el volumen.",
       "Con auriculares la app solo te oye a ti."
     ],
     mistakes: [
@@ -1217,7 +1217,8 @@
     tips: [
       "Aprende primero tu línea: repite el paso juntos hasta que salga fácil.",
       "A una tercera suena dulce; si suena como una sola voz, te uniste a la melodía.",
-      "Los auriculares ayudan a la app a distinguir tu línea de la melodía."
+      "Los auriculares ayudan a la app a distinguir tu línea de la melodía.",
+      "Si la línea te queda baja, toca «+» junto a octava: la app revisa la línea en la octava que elijas."
     ],
     mistakes: [
       "Irse a la melodía",
@@ -1253,13 +1254,14 @@
     steps: [
       "Escucha: la guía canta un Ney neutro y luego un Ney brillante al mismo volumen.",
       "Juntos: canta Ney neutro tres veces, suave, normal y un poco más fuerte, para que la app aprenda tu neutro.",
-      "Tú solo: canta un Ney brillante (o Hey, o Ney hacia A) a tu nivel normal. La app lo compara con tu neutro al mismo nivel.",
+      "Tú solo: canta un Ney brillante (o Hey) a tu nivel normal. La app lo compara con tu neutro al mismo nivel.",
       "¿Cómo fue?: di cuánto esfuerzo te costó, de 0 a 10. Más brillo no debería costar más."
     ],
     tips: [
-      "Piensa en un \"ney\" pícaro y nasal, como un pato o una burla de patio, y hazlo fácil.",
+      "Piensa en un \"ney\" pícaro, de burla, como en el patio, y hazlo fácil.",
       "Mantén la misma nota y la misma vocal en los dos: si no, comparas dos cosas distintas.",
-      "Si el medidor dice más fuerte, canta el brillante más suave, no el neutro más fuerte."
+      "Si el medidor dice más fuerte, canta el brillante más suave, no el neutro más fuerte.",
+      "Mantén el micrófono a la misma distancia en las tomas neutras y brillantes: la distancia cambia el nivel."
     ],
     mistakes: [
       "Lograr más brillo cantando más fuerte",

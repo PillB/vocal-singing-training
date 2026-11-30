@@ -14,9 +14,16 @@
  *   called a slip;
  * - Stop writes only the count step 3 measured plus the effort the learner
  *   gave; the scale self-rating (ownLine) stays theirs; with nothing measured
- *   it writes nothing;
+ *   it writes nothing; after Stop the step buttons are gone;
+ * - a demo cut by something else stays cut (the lesson does not move on at
+ *   its scheduled end) until the learner taps Listen again;
+ * - a voice singing the line an octave up is told so, with the button that
+ *   moves the exercise, and counts once the learner taps it;
  * - Spanish and English each render with no words of the other, and the
- *   panel fits a 360 px phone and a 740×360 landscape phone.
+ *   panel fits a 360 px phone and a 740×360 landscape phone;
+ * - a switch to English after Stop turns each result row and the summary
+ *   whole: a row built from pieces already in Spanish ("Joined the melody:
+ *   notas 1 y 2") would keep them (the control: Spanish before the switch).
  * Screenshots of each step go to qa/screenshots/class-harmony-line-*.png.
  */
 const { test, expect } = require("@playwright/test");
@@ -84,7 +91,7 @@ function snapshotScript() {
   window.__hlSnap = () => {
     const st = modeState();
     const panel = document.querySelector(".mode-harmonyLine");
-    return Object.assign({ stage: st.stage, live: !!st.live, idx: st.idx, heard: !!st.bleed && st.bleed.heard > 0 }, counts(st), view(panel));
+    return Object.assign({ stage: st.stage, live: !!st.live, idx: st.idx, heard: !!st.bleed && st.bleed.heard > 0, probeFrames: st.bleed?.frames || 0, dim: !!st.viz?.dim }, counts(st), view(panel));
   };
 }
 
@@ -154,7 +161,10 @@ test.describe("harmony line lesson (s33)", () => {
     await until(page, () => { const s = window.__hlSnap(); return s.stage === 1 && s.pill === 1; }, 15000);
     await page.waitForFunction(() => window.VTPiano.isSounding(0), null, { timeout: 4000 });
     await page.waitForTimeout(3000);
-    expect((await lesson(page)).scored).toBe(0);
+    const l2 = await lesson(page);
+    expect(l2.scored).toBe(0);
+    // Together, the learner's trace is drawn whole (concurrent feedback is the point of this step)
+    expect(l2.dim).toBe(false);
     await shot(page, "2-together");
 
     // Step 3: the learner's turn alone, then the result
@@ -163,6 +173,8 @@ test.describe("harmony line lesson (s33)", () => {
     expect(s3.replay).toBe("▶ Otra vez");
     await page.waitForTimeout(2500);
     await shot(page, "3-solo");
+    // On your own the trace fades: feedback fades as the learner takes over
+    expect(await lesson(page)).toMatchObject({ stage: 2, phase: "sing", dim: true });
     await until(page, () => window.__hlSnap().phase === "result", 12000);
     const r1 = await lesson(page);
     expect(r1.scored).toBe(1);
@@ -172,6 +184,8 @@ test.describe("harmony line lesson (s33)", () => {
     expect(r1.facts[0]).toMatch(/^Tu línea afinada \(aprox\.\): [78] de 8/);
     expect(r1.facts.some((f) => f.includes("A la melodía"))).toBe(false);
     await page.waitForTimeout(400);
+    // The result shows the line whole again
+    expect((await lesson(page)).dim).toBe(false);
     await shot(page, "3b-result");
 
     // Phrases 2 and 3: skip their listening and together steps
@@ -212,7 +226,7 @@ test.describe("harmony line lesson (s33)", () => {
   });
 
   test("a singer who joins the melody alone is not counted, and each slip is marked", async ({ page }) => {
-    await open(page, { lang: "es" });
+    await open(page, { lang: "es", viewport: { width: 1280, height: 800 } });
     await playVoice(page, "hlMelody");
     await until(page, () => window.__hlSnap().live, 8000);
     // Skip listening; precondition: it really sings the line in the together step
@@ -234,8 +248,26 @@ test.describe("harmony line lesson (s33)", () => {
     expect(r.last.melody).toBeGreaterThanOrEqual(7);
     expect(r.cue).toMatch(/En \d notas te fuiste a la melodía \(♪\)\.$/);
     expect(r.facts.some((f) => /^A la melodía: notas [0-9, y]+♪/.test(f))).toBe(true);
-    await page.waitForTimeout(400);
+    // Step 1 was skipped, so the speaker was (almost always) never measured: the slip count says it is approximate.
+    // Next lands a moment after the demo starts, so the probe may have had its 20 frames: then the row must not show
+    const unknown = r.probeFrames < 20;
+    expect(r.facts.some((f) => f.startsWith("Con altavoz, «a la melodía» es aproximado")), `the speaker probe had ${r.probeFrames} frames`).toBe(unknown);
+    await page.waitForTimeout(300);
     await shot(page, "6-wrong");
+    // The fullest result on a phone, upright and on its side, while the same result is on screen
+    for (const [w, h, name] of [[360, 740, "6-wrong-phone"], [740, 360, "6-wrong-landscape"]]) {
+      await page.setViewportSize({ width: w, height: h });
+      const fit = await page.evaluate(() => {
+        const rows = [...document.querySelectorAll(".mode-harmonyLine [data-hl-facts] li")];
+        return { scrollW: document.documentElement.scrollWidth, w: innerWidth, rows: rows.length, right: Math.max(...rows.map((li) => li.getBoundingClientRect().right)) };
+      });
+      expect(fit.scrollW, `${w}×${h}: no sideways scroll`).toBeLessThanOrEqual(fit.w);
+      expect(fit.rows, `${w}×${h}: the result's rows`).toBe(unknown ? 3 : 2);
+      expect(fit.right, `${w}×${h}: rows inside the screen`).toBeLessThanOrEqual(fit.w);
+      await page.locator(".mode-harmonyLine [data-hl-facts]").scrollIntoViewIfNeeded();
+      await shot(page, name);
+    }
+    expect((await lesson(page)).phase, "the screenshots show the result").toBe("result");
     const res = await stopAndRead(page);
     expect(res.patches).toEqual({ harmonyNotes: 0 });
     expect(res.summary).toMatch(/^0 de 8 notas de tu línea afinadas \(aprox\.\) · \d a la melodía$/);
@@ -256,7 +288,7 @@ test.describe("harmony line lesson (s33)", () => {
     expect(r.last.verdicts.slice(0, 4)).toEqual(["ok", "ok", "ok", "ok"]);
     expect(r.last.melody).toBe(0);
     expect(r.last.quiet).toBeGreaterThanOrEqual(3);
-    expect(r.facts.some((f) => f.startsWith("Solo se oyó el altavoz, no tu voz: notas"))).toBe(true);
+    expect(r.facts.some((f) => f.startsWith("Se oyó sobre todo el altavoz: notas"))).toBe(true);
     expect(r.facts.some((f) => f.includes("A la melodía"))).toBe(false);
     await page.waitForTimeout(400);
     await shot(page, "7-bleed");
@@ -274,15 +306,60 @@ test.describe("harmony line lesson (s33)", () => {
     await until(page, () => window.__hlSnap().phase === "result", 20000);
     // Control: the result is in Spanish before the switch
     expect((await lesson(page)).facts[0]).toMatch(/^Tu línea afinada \(aprox\.\)/);
+    // The mode has painted this result under its own key: a switch now can only show through the language
+    // in that key (a switch inside the first repaint of the result would be relabelled even without it)
+    await page.waitForFunction(() => /\|result\|/.test(window.VTApp.getState().modeInstance?.state?.factsKey || ""), null, { timeout: 2000 });
     await page.evaluate(() => document.getElementById("btn-lang").click());
     await page.waitForFunction(() => window.VTI18n.lang === "en", null, { timeout: 4000 });
-    // The lesson's own cue and facts follow within a repaint
+    // The lesson's own cue and facts follow within a repaint, while this same result is still on screen
+    // (not later, when the next phrase would rebuild the panel anyway: that would hide a panel that ignores the switch)
+    const before = await lesson(page);
     await until(page, () => /^Your line in tune \(approx\.\)/.test(window.__hlSnap().facts[0] || ""), 2000);
+    const flipped = await lesson(page);
+    expect({ stage: flipped.stage, phase: flipped.phase, idx: flipped.idx }, "the same result, relabelled").toEqual({ stage: before.stage, phase: "result", idx: before.idx });
     const res = await stopAndRead(page);
     expect(res.summary).toMatch(/^\d of 8 notes of your line in tune \(approx\.\)/);
     const words = await page.evaluate(() => document.querySelector(".mode-harmonyLine").innerText);
     expect(words, "no Spanish left in the lesson's panel").not.toMatch(/[áéíóúñ¿¡«»]|\b(canta|escucha|nota|notas|tú|guía|esfuerzo|frase|línea|melodía|afinadas?|vuelta|otra)\b/i);
     expect(words).toContain("On your own");
+  });
+
+  test("a switch to English after Stop: every result row and the summary turn whole, with no Spanish piece left (slips, an octave, brief, off and unheard notes)", async ({ page }) => {
+    await open(page, { lang: "es" });
+    await playVoice(page, "hlMixed");
+    await until(page, () => window.__hlSnap().live, 8000);
+    const next = page.locator(".mode-harmonyLine [data-cls-next]");
+    await next.click();
+    await next.click();
+    await until(page, () => window.__hlSnap().phase === "result" && window.__hlSnap().scored === 1, 20000);
+    const r = await lesson(page);
+    // Precondition: the phrase holds the pieces a row builds from (a noun, a list with "y", the octave's words)
+    const count = (v) => r.last.verdicts.filter((x) => x === v).length;
+    expect(count("melody"), "two slips onto the melody").toBeGreaterThanOrEqual(2);
+    expect(count("octave"), "the line an octave up").toBeGreaterThanOrEqual(1);
+    expect(count("short"), "the line found but held too briefly").toBeGreaterThanOrEqual(1);
+    // Stop in Spanish: the take is over, so only the app's relabel() can turn the panel now
+    const res = await stopAndRead(page);
+    expect(res.summary).toMatch(/ · \d a la melodía$/);
+    const es = await lesson(page);
+    // Control: before the switch the rows and the summary are Spanish, built from the pieces a mixed pair would keep
+    expect(es.facts.some((f) => /^A la melodía: notas [0-9, ]+ y \d/.test(f)), es.facts.join(" | ")).toBe(true);
+    expect(es.facts.some((f) => /^Tu línea, una octava más arriba: notas? \d/.test(f))).toBe(true);
+    expect(es.facts.some((f) => /^Afinadas, pero por poco tiempo: notas? \d/.test(f))).toBe(true);
+    expect(es.cue).toMatch(/^\d de 8 notas de tu línea afinadas \(aprox\.\) · \d a la melodía$/);
+    await page.evaluate(() => document.getElementById("btn-lang").click());
+    await page.waitForFunction(() => window.VTI18n.lang === "en", null, { timeout: 4000 });
+    await until(page, () => /^Your line in tune \(approx\.\)/.test(window.__hlSnap().facts[0] || ""), 3000);
+    const en = await lesson(page);
+    expect(en.facts.length, "the same rows, relabelled").toBe(es.facts.length);
+    expect(en.facts.some((f) => /^Joined the melody: notes [0-9, ]+ and \d/.test(f)), en.facts.join(" | ")).toBe(true);
+    expect(en.facts.some((f) => /^Your line, an octave higher: notes? \d/.test(f))).toBe(true);
+    expect(en.facts.some((f) => /^In tune, but too briefly: notes? \d/.test(f))).toBe(true);
+    const SPANISH = /[áéíóúñ¿¡«»]|\b(nota|notas|y|de|tu|sin|con|afinadas?|desafinadas|alta|baja|poco|tiempo|altavoz|auriculares|usa|octava|arriba|abajo)\b/i;
+    en.facts.forEach((f) => expect(f, "a result row in English").not.toMatch(SPANISH));
+    expect(en.cue).toMatch(/^\d of 8 notes of your line in tune \(approx\.\) · \d onto the melody$/);
+    const words = await page.evaluate(() => document.querySelector(".mode-harmonyLine").innerText);
+    expect(words, "no Spanish left in the lesson's panel").not.toMatch(/[áéíóúñ¿¡«»]|\b(canta|escucha|nota|notas|y|tú|guía|esfuerzo|frase|línea|melodía|afinadas?|vuelta|otra)\b/i);
   });
 
   test("English on a 360 px phone: no overflow, 44 px targets, and a Stop with nothing measured writes nothing", async ({ page }) => {
@@ -330,7 +407,76 @@ test.describe("harmony line lesson (s33)", () => {
     expect(fit.scrollW).toBeLessThanOrEqual(fit.w);
     await panel.scrollIntoViewIfNeeded();
     await shot(page, "landscape-es");
+    // Control: in step 3 both step buttons are there to tap
+    await expect(panel.locator("[data-cls-next]")).toBeVisible();
+    await expect(panel.locator("[data-cls-replay]")).toBeVisible();
     const res = await stopAndRead(page);
     expect(res.patches).toEqual({});
+    // The take is over: the step buttons go, so nothing can move the pills or restart a step under the review
+    await expect(panel.locator("[data-cls-next]")).toBeHidden();
+    await expect(panel.locator("[data-cls-replay]")).toBeHidden();
+    expect((await lesson(page)).pill).toBe(2);
+    // Start again: a new take mounts a new lesson from step 1, its buttons back, nothing carried over
+    await startPractice(page);
+    await until(page, () => { const s = window.__hlSnap(); return s.live && s.stage === 0 && s.pill === 0 && s.scored === 0; }, 10000);
+    await expect(page.locator(".mode-harmonyLine [data-cls-next]")).toBeVisible();
+    await expect(page.locator(".mode-harmonyLine [data-cls-replay]")).toHaveText("▶ Escuchar otra vez");
+    await page.waitForFunction(() => window.VTPiano.isSounding(0), null, { timeout: 5000 });
+  });
+
+  test("a cut demo stays cut: the lesson waits for Listen again instead of moving on at the demo's scheduled end", async ({ page }) => {
+    await open(page, { lang: "es" });
+    await playVoice(page, "hlLine");
+    await page.waitForFunction(
+      () => {
+        const st = window.VTApp.getState().modeInstance.state;
+        return st.stage === 0 && !!st.stepPlan && window.VTPiano.isSounding(0);
+      },
+      null,
+      { timeout: 10000 }
+    );
+    // Something else silences the piano (a context rebuild, the app's own sound): the demo is cut
+    const endsAt = await page.evaluate(() => {
+      window.VTPiano.stopAll();
+      return window.VTApp.getState().modeInstance.state.stepPlan.endsAt;
+    });
+    await until(page, () => window.__hlSnap().cue.includes("La demo se cortó"), 3000);
+    // Well past the demo's scheduled end (and the kit's 0.3 s tail): still step 1, still saying why
+    await page.waitForFunction((end) => window.VTPiano.ctx.currentTime > end + 0.8, endsAt, { timeout: 20000 });
+    const held = await lesson(page);
+    expect({ stage: held.stage, pill: held.pill, cut: held.cue.includes("La demo se cortó") }).toEqual({ stage: 0, pill: 0, cut: true });
+    // Listen again plays it from the start
+    await page.locator(".mode-harmonyLine [data-cls-replay]").click();
+    await page.waitForFunction(() => window.VTPiano.isSounding(0), null, { timeout: 5000 });
+    await until(page, () => window.__hlSnap().cue.includes("la melodía sola"), 4000);
+    expect((await lesson(page)).stage).toBe(0);
+  });
+
+  test("a voice an octave up: nothing counts, the lesson says so and which button moves the exercise; after +, the same voice counts", async ({ page }) => {
+    await open(page, { lang: "es" });
+    await playVoice(page, "hlOctave");
+    await until(page, () => window.__hlSnap().live, 8000);
+    const next = page.locator(".mode-harmonyLine [data-cls-next]");
+    await next.click();
+    await until(page, () => window.__hlSnap().stage === 1, 3000);
+    await next.click();
+    await until(page, () => window.__hlSnap().phase === "result" && window.__hlSnap().scored === 1, 20000);
+    const r = await lesson(page);
+    expect(r.last.ok).toBe(0);
+    expect(r.last.melody).toBe(0);
+    expect(r.last.verdicts.filter((v) => v === "octave").length).toBeGreaterThanOrEqual(7);
+    expect(r.cue).toMatch(/Sonó una octava más arriba: toca «\+» junto a octava\.$/);
+    expect(r.facts.some((f) => /^Tu línea, una octava más arriba: notas [0-9, y]+8ª/.test(f))).toBe(true);
+    // Never called off pitch: the notes were right, in another octave
+    expect(r.facts.some((f) => f.startsWith("Desafinadas"))).toBe(false);
+    await page.waitForTimeout(300);
+    await shot(page, "8-octave");
+    // The learner follows the advice; the next phrase is in the voice's octave and counts
+    await page.locator("#btn-oct-up").click();
+    await page.waitForFunction(() => window.VTApp.getState().modeInstance.state.tonic === 60, null, { timeout: 3000 });
+    const r2 = await soloOfNext(page, 2);
+    expect(r2.idx).toBe(1);
+    expect(r2.last.verdicts.filter((v) => v === "octave")).toEqual([]);
+    expect(r2.last.ok).toBeGreaterThanOrEqual(6);
   });
 });

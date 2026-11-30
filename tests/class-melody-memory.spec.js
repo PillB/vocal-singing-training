@@ -16,7 +16,15 @@
  *   gave; the scale self-rating (recallEase) stays theirs; with nothing
  *   measured it writes nothing;
  * - Spanish and English each render with no words of the other, and the
- *   panel fits a 360 px phone and a 740×360 landscape phone.
+ *   panel fits a 360 px phone and a 740×360 landscape phone;
+ * - a language switch after Stop (and one during the take) leaves no word of
+ *   the old language in the panel: a text built from pieces once recorded
+ *   "You started 2 semitones más grave que la nota de partida";
+ * - a singer who comes in with the starting note is not judged (the capture
+ *   drops what sounds under the reference, so it lost the start): the same
+ *   phrase comes back, the level stays, nothing is counted;
+ * - a demo cut short waits for "Listen again" instead of moving on at its
+ *   planned end, and an octave change moves the phrase and plays the step again.
  * Screenshots of each step go to qa/screenshots/class-melody-memory-*.png.
  */
 const { test, expect } = require("@playwright/test");
@@ -92,6 +100,8 @@ function until(page, pred, timeout = 30000) {
 /** Record what the mode's onStop returns (the patches Stop writes), then Stop. */
 async function stopAndRead(page) {
   await page.evaluate(() => {
+    // A second take's Stop must not read the first one's answer
+    window.__mmStop = null;
     const m = window.VTApp.getState().modeInstance;
     const orig = m.onStop;
     m.onStop = function (ctx) {
@@ -116,7 +126,7 @@ test.describe("melody memory lesson (s31)", () => {
   test.describe.configure({ timeout: 120_000 });
 
   test("a singer who sings it back right: the steps advance, the demo sounds, two passes move the level up, Stop writes only what was measured", async ({ page }) => {
-    await open(page, { lang: "es" });
+    await open(page, { lang: "es", viewport: { width: 1280, height: 800 } });
     await playVoice(page, "mmEcho");
 
     // Step 1 starts on the first frame and the piano really sounds
@@ -169,7 +179,15 @@ test.describe("melody memory lesson (s31)", () => {
     await until(page, () => { const s = window.__mmSnap(); return s.stage === 3 && s.pill === 3; }, 3000);
     expect((await lesson(page)).rateShown).toBe(true);
     await expect(page.locator(".mode-melodyMemory [data-mm-more]")).toBeVisible();
+    // "Say how much effort it took. Then you can keep going": the button comes after the rating, in reading order
+    const order = await page.evaluate(() => {
+      const p = document.querySelector(".mode-melodyMemory");
+      return p.querySelector("[data-cls-rate]").compareDocumentPosition(p.querySelector("[data-mm-more]")) & Node.DOCUMENT_POSITION_FOLLOWING;
+    });
+    expect(order).toBeTruthy();
     await page.locator('.mode-melodyMemory [data-cls-effort="3"]').click();
+    // The chip's colour eases in over 0.15 s: a capture at once shows it half-way, dark on dark
+    await page.waitForTimeout(400);
     await shot(page, "4-rate");
 
     const res = await stopAndRead(page);
@@ -183,6 +201,15 @@ test.describe("melody memory lesson (s31)", () => {
     expect(ease).not.toBeNull();
     expect(ease.measured).toBeNull();
     await shot(page, "5-review");
+
+    // The review, switched to English: every text whole in English, the key row included
+    const facts = page.locator(".mode-melodyMemory [data-mm-facts]");
+    await expect(facts).toContainText("Empezaste 2 semitonos más grave que la nota de partida");
+    await page.evaluate(() => window.VTI18n.setLang("en"));
+    await expect(facts).toContainText("You started 2 semitones lower than the starting note. That's fine: the steps are what count.");
+    const words = await page.locator(".mode-melodyMemory").innerText();
+    expect(words).toContain("All 2 steps match");
+    expect(words, "Spanish left in the panel after the switch").not.toMatch(/\b(Empezaste|semitonos|más grave|nota de partida|No importa|cuentan|pasos|coinciden|Seguir|frases?|nivel|Escucha|Juntos|Tú solo|Cómo fue)\b/);
   });
 
   test("a singer who gets it right with the guide but wrong alone is not counted", async ({ page }) => {
@@ -204,6 +231,8 @@ test.describe("melody memory lesson (s31)", () => {
     expect(r.passed).toBe(0);
     expect(r.cue).toContain("no coincidió");
     expect(r.facts.some((f) => /✗\s*no coincide$/.test(f))).toBe(true);
+    // The strip resizes as the facts appear: let the highway redraw before the shot
+    await page.evaluate(() => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(ok, 250)))));
     await shot(page, "6-wrong");
     const res = await stopAndRead(page);
     expect(res.patches).toEqual({ phrasesRight: 0, topLevel: 1 });
@@ -248,10 +277,22 @@ test.describe("melody memory lesson (s31)", () => {
     expect(fit.panelRight).toBeLessThanOrEqual(fit.w);
     expect(fit.tall.length).toBeGreaterThan(5);
     fit.tall.forEach((h) => expect(h).toBeGreaterThanOrEqual(44));
+    await page.locator('.mode-melodyMemory [data-cls-effort="2"]').click();
+    await page.waitForTimeout(400);
     await shot(page, "phone-en-rate");
     const res = await stopAndRead(page);
-    expect(res.patches).toEqual({});
+    expect(res.patches).toEqual({ effort: 2 });
     expect(res.summary).toContain("No phrases measured");
+
+    // Start again: a new take from step 1, its own phrase and an unanswered rating
+    await page.locator("#btn-practice-start").click();
+    await until(page, () => { const s = window.__mmSnap(); return s.live && s.stage === 0 && s.item === 1 && s.scored === 0 && !s.rateShown; }, 10000);
+    const effort = await page.evaluate(() => window.VTApp.getState().modeInstance.state.selfRate?.effort);
+    expect(effort, "the new take carried the last take's effort").toBeNull();
+    // Its demo sounds again (the app's Start plays nothing for this lesson: the lesson does)
+    await page.waitForFunction(() => window.__mmSnap().stage === 0 && window.VTPiano.isSounding(0), null, { timeout: 5000 });
+    const res2 = await stopAndRead(page);
+    expect(res2.patches, "a second take with nothing answered writes nothing").toEqual({});
   });
 
   test("Spanish on a landscape phone resumes one level below the last take, with no English in the panel", async ({ page }) => {
@@ -266,8 +307,96 @@ test.describe("melody memory lesson (s31)", () => {
     expect(fit.scrollW).toBeLessThanOrEqual(fit.w);
     await panel.scrollIntoViewIfNeeded();
     await shot(page, "landscape-es");
-    // Level 3 shows no guide lanes in step 3, and its cue explains the turn
+    // Switched to English during the take: the cue and the panel's fixed texts follow at once, not only at Stop
+    await page.evaluate(() => window.VTI18n.setLang("en"));
+    await expect(panel.locator("[data-cls-cue]")).toContainText("The phrase plays 3 times", { timeout: 3000 });
+    await expect(panel.locator(".mode-title")).toContainText("Melody memory", { timeout: 3000 });
+    await expect(panel.locator("[data-cls-next]")).toHaveText("Next step →");
+    const live = await panel.innerText();
+    expect(live, "Spanish left in the running panel after the switch").not.toMatch(/\b(Memoria|nivel|Escucha|Juntos|Tú solo|Cómo fue|Siguiente|otra vez|frase)\b/);
+    await shot(page, "landscape-en-switched");
+    // Step 4 on its side: "Keep going" is on screen, 44 px tall, and a tap at its centre reaches it
+    for (let k = 0; k < 3; k++) await panel.locator("[data-cls-next]").click();
+    await until(page, () => window.__mmSnap().stage === 3, 3000);
+    const more = panel.locator("[data-mm-more] button");
+    await expect(more).toHaveText("Keep going: another phrase →");
+    await more.scrollIntoViewIfNeeded();
+    const hit = await more.evaluate((b) => {
+      const r = b.getBoundingClientRect();
+      const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      return { h: r.height, inView: r.top >= 0 && r.bottom <= innerHeight && r.right <= innerWidth, self: !!top && (top === b || b.contains(top)) };
+    });
+    expect(hit).toEqual({ h: expect.any(Number), inView: true, self: true });
+    expect(hit.h).toBeGreaterThanOrEqual(44);
+    await shot(page, "landscape-en-rate");
     const res = await stopAndRead(page);
     expect(res.patches).toEqual({});
+    await expect(panel.locator("[data-mm-level]")).toHaveText(" · level 3/6");
+    const after = await panel.innerText();
+    expect(after, "Spanish left in the panel after a switch during the take").not.toMatch(/\b(Memoria|nivel|Escucha|Juntos|Tú solo|Cómo fue|frases?|Sin frases|cuenta|paso|esfuerzo|Siguiente)\b/);
+  });
+
+  test("a singer who comes in with the starting note is not judged: the same phrase comes back, the level stays, nothing is counted", async ({ page }) => {
+    await open(page, { lang: "es", viewport: { width: 1280, height: 800 } });
+    await playVoice(page, "mmEarly");
+    await until(page, () => { const s = window.__mmSnap(); return s.live && s.stage === 0 && s.item === 1; }, 8000);
+    await page.locator(".mode-melodyMemory [data-cls-next]").click();
+    // Precondition: it really sings under the starting note (step 3's cue phase)
+    await until(page, () => { const s = window.__mmSnap(); return s.stage === 2 && s.phase === "cue"; }, 12000);
+    await page.waitForFunction(() => { const st = window.VTApp.getState().modeInstance.state; return st.s3 && st.s3.early >= 0.25; }, null, { timeout: 4000 });
+    await until(page, () => window.__mmSnap().phase === "result", 15000);
+    const r = await lesson(page);
+    expect(r.scored, "a turn whose start was lost under the reference was judged").toBe(0);
+    expect(r.passed).toBe(0);
+    expect(r.level).toBe(1);
+    expect(r.cue).toContain("Empezaste antes de que acabara la nota de partida: no cuenta");
+    expect(r.facts).toEqual([]);
+    // The highway says it too, and marks no step as matched or missed
+    const viz = await page.evaluate(() => {
+      const v = window.VTApp.getState().modeInstance.state.viz;
+      return { head: v.head, steps: v.steps.map((s) => s.label), marks: v.marks.length };
+    });
+    expect(viz.head).toBe("Sin puntuar: la frase vuelve");
+    expect(viz.steps.every((l) => l === "?")).toBe(true);
+    expect(viz.marks).toBe(0);
+    await shot(page, "8-early");
+    // The same phrase comes back from its first step
+    await until(page, () => { const s = window.__mmSnap(); return s.stage === 0 && s.item === 1 && s.phase === null; }, 8000);
+    const res = await stopAndRead(page);
+    expect(res.patches).toEqual({});
+  });
+
+  test("a demo cut short waits for a replay instead of moving on, and an octave change moves the phrase and plays the step again", async ({ page }) => {
+    await open(page, { lang: "es" });
+    await page.waitForFunction(() => window.__mmSnap().stage === 0 && window.VTApp.getState().modeInstance.state.stepPlan && window.VTPiano.isSounding(0), null, { timeout: 8000 });
+    const plan = await page.evaluate(() => {
+      const st = window.VTApp.getState().modeInstance.state;
+      window.VTPiano.stopAll();
+      return { endsAt: st.stepPlan.endsAt, t0: st.stepPlan.t0, first: st.target[0], tonic: st.tonic };
+    });
+    // Past the demo's planned end: still step 1, and the cue says what to do
+    await page.waitForFunction((end) => window.VTPiano.ctx.currentTime > end + 0.8, plan.endsAt, { timeout: 12000 });
+    const cut = await lesson(page);
+    expect(cut.stage, "a cut demo moved the lesson on as if heard").toBe(0);
+    expect(cut.cue).toContain("La demo se cortó");
+    // …and the highway no longer counts repetitions of a demo that is silent
+    expect(await page.evaluate(() => window.VTApp.getState().modeInstance.state.viz.head)).toBe("Se cortó: toca «Escuchar otra vez»");
+    await shot(page, "9-cut");
+    // One octave up: the phrase moves 12 semitones and the step plays again, in the new octave
+    await page.locator("#btn-oct-up").click();
+    await page.waitForFunction((p) => {
+      const st = window.VTApp.getState().modeInstance.state;
+      return st.tonic === p.tonic + 12 && st.stepPlan && st.stepPlan.t0 > p.endsAt && window.VTPiano.isSounding(0);
+    }, plan, { timeout: 8000 });
+    const moved = await page.evaluate(() => {
+      const st = window.VTApp.getState().modeInstance.state;
+      return { first: st.target[0], stage: st.stage, cue: document.querySelector(".mode-melodyMemory [data-cls-cue]").textContent };
+    });
+    expect(moved.first).toBe(plan.first + 12);
+    expect(moved.stage).toBe(0);
+    expect(moved.cue).not.toContain("se cortó");
+    // Heard whole this time: the lesson moves on by itself
+    await until(page, () => window.__mmSnap().stage === 1, 15000);
+    await stopAndRead(page);
   });
 });

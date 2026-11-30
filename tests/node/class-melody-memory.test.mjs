@@ -133,6 +133,31 @@ test("the next phrase is never the tune just sung, even transposed", () => {
   }
 });
 
+test("each take draws its own sequence of phrases (a salt), reproducible from it, and every salted phrase still follows its level's rule", () => {
+  // Salt 0 is the unsalted seed, so a take can be replayed from (level, item, salt)
+  assert.equal(M.seedFor(3, 1, 0), M.seedFor(3, 1));
+  const take = (salt) => {
+    let prev = null;
+    const out = [];
+    for (let i = 1; i <= 3; i++) {
+      prev = M.nextPhrase(3, i, prev, salt);
+      out.push(prev.semis.join(","));
+    }
+    return out.join(" | ");
+  };
+  assert.equal(take(987654321), take(987654321), "the same salt, the same take");
+  // Wrong behaviour: one fixed sequence, so a learner meets the same first phrases every day (a known item, not recall)
+  const first = new Set();
+  for (let s = 1; s <= 20; s++) first.add(take(s * 2654435761));
+  assert.ok(first.size >= 15, `20 takes open with only ${first.size} different phrase sequences`);
+  for (let lv = 1; lv <= 6; lv++) {
+    for (let s = 0; s < 100; s++) {
+      const ph = M.nextPhrase(lv, 1 + (s % 5), null, s * 40503 + 17);
+      assert.deepEqual(violations(lv, [...ph.degrees], [...ph.semis]), [], `level ${lv} salt ${s}: ${ph.degrees}`);
+    }
+  }
+});
+
 test("levels clamp to 1–6 whatever arrives", () => {
   assert.equal(M.levelOf(0), 1);
   assert.equal(M.levelOf(-4), 1);
@@ -219,6 +244,24 @@ test("the demo's cursor: which repetition and note sound at a moment", () => {
   assert.equal(M.noteAt(1.0 + 0.65, ph, "together").note, 1);
 });
 
+test("a demo cut short never moves the step on, even after its planned end reads 'done'; one heard whole does", () => {
+  const run = (states) => {
+    let cut = false;
+    for (const ps of states) {
+      const d = M.demoStep(cut, ps);
+      cut = d.cut;
+      if (d.next) return "next";
+    }
+    return cut ? "waits (cut)" : "waits";
+  };
+  assert.equal(run(["none", "playing", "playing", "done"]), "next");
+  // The kit's planState reads "cut" only until the planned end, then "done": the cut must be remembered
+  assert.equal(run(["playing", "cut", "cut", "done", "done"]), "waits (cut)");
+  assert.equal(run(["none", "none"]), "waits", "no plan yet (the piano is starting)");
+  // A replay starts a new plan with nothing remembered
+  assert.equal(M.demoStep(false, "done").next, true);
+});
+
 /* —— The learner's turn: what is captured, when it ends —— */
 
 /** Frames every 20 ms: [midi|null, seconds] segments → { t, midi } samples, vibrato ±`vib` cents. */
@@ -277,6 +320,84 @@ test("the turn ends 1.5 s after enough singing, not at a breath; too little soun
   assert.equal(M.captureVerdict(long, 100 + 6.61), "score");
 });
 
+/* —— Coming in early, under the starting note —— */
+
+test("under the starting note, its own pitch (or an octave off) is its echo; a pitch away from it is the learner singing on", () => {
+  const ev = M.soloEvents(M.phrase(1, M.seedFor(1, 1)), 48);
+  const cue = 52; // E3 sounding
+  // …an octave off and a little flat too (a voice an octave up, or the piano's sub-octave read 30 cents low)
+  for (const m of [52, 52.3, 51.7, 64, 40, 76, 63.7, 40.3, 75.6]) assert.equal(M.earlyFrame("cue", ev, m, cue, true), false, `${m} is the starting note or its octave`);
+  assert.equal(M.foldDist(63.7, 52), M.foldDist(52, 51.7), "folding is symmetric about the octave");
+  for (const m of [53, 50, 55, 57.2, 65]) assert.equal(M.earlyFrame("cue", ev, m, cue, true), true, `${m} is another note`);
+  assert.equal(M.earlyFrame("cue", ev, null, cue, true), false, "silence");
+  // Humming in the wait is another matter (its own cue), and the breath before a starting note is not the turn
+  assert.equal(M.earlyFrame("wait", ev, 55, cue, false), false);
+  assert.equal(M.earlyFrame("prep", ev, 55, cue, false), false);
+  assert.equal(M.earlyFrame("sing", ev, 55, cue, false), false);
+  // Level 6 has no starting note: any singing in the breath, once nothing sounds, is early
+  const ev6 = M.soloEvents(M.phrase(6, M.seedFor(6, 1)), 48);
+  assert.equal(M.earlyFrame("prep", ev6, 55, null, false), true);
+  assert.equal(M.earlyFrame("prep", ev6, 55, null, true), false, "the guide's tail may still be in the microphone");
+});
+
+/**
+ * Step 3 at level 1 on the frame clock: the starting note sounds `cueSec`
+ * (+0.3 s of tail), then the turn opens. `voice(t)` is the pitch the
+ * microphone hears at t s from the note's start (null = silence).
+ */
+function turn(target, voice, cueSec = 0.8) {
+  const ph = { semis: target.map((m) => m - target[0]), dur: 0.6 };
+  const open = cueSec + 0.3;
+  let early = 0;
+  const cap = M.captureNew(ph, 100 + open);
+  for (let t = 0; t < open + 6; t += 0.02) {
+    const midi = voice(t);
+    if (t < open) {
+      if (M.earlyFrame("cue", { startNote: true }, midi, target[0], true)) early += 0.02;
+    } else M.captureFeed(cap, { t: 100 + t, midi }, false);
+  }
+  const r = M.judge(target, cap.samples);
+  return { early, base: r.outcome, outcome: M.outcomeOf(r.outcome, early) };
+}
+/** A phrase sung from `start` s, `sec` per note, with ±10 cent vibrato. */
+const singFrom = (notes, start, sec) => (t) => {
+  const k = Math.floor((t - start) / sec);
+  return t >= start && k < notes.length ? notes[k] + 0.1 * Math.sin(2 * Math.PI * 5.5 * t) : null;
+};
+
+test("a phrase begun with the starting note reaches the capture without its start: not judged ('early'), never a miss", () => {
+  const target = [52, 53, 55]; // E F G: a semitone, then a tone
+  // Sung right, from the note's onset, 0.7 s a note: the turn opens at 1.1 s, after the first note and part of the second
+  const withNote = turn(target, singFrom(target, 0, 0.7));
+  assert.equal(withNote.base, "miss", "the capture alone reads a miss: it lost the start");
+  assert.ok(withNote.early >= M.EARLY_SEC, `early ${withNote.early}`);
+  assert.equal(withNote.outcome, "early");
+  // Control: the same singer waiting for the note to end is judged, and passes
+  const after = turn(target, singFrom(target, 1.25, 0.6));
+  assert.equal(after.early, 0);
+  assert.equal(after.outcome, "pass");
+  // Control: no headphones, the microphone hears the note itself (its pitch) and the learner then sings it wrong: a miss stays a miss
+  const wrong = [52, 50, 48];
+  const bleedThenWrong = turn(target, (t) => (t < 0.8 ? 52 : singFrom(wrong, 1.25, 0.6)(t)));
+  assert.equal(bleedThenWrong.early, 0, "the starting note's echo is not the learner");
+  assert.equal(bleedThenWrong.outcome, "miss");
+});
+
+test("an early turn is not judged: it moves no level, counts nothing, and the phrase comes back; a pass after an early start stands", () => {
+  assert.equal(M.outcomeOf("miss", M.EARLY_SEC), "early");
+  assert.equal(M.outcomeOf("unheard", 1), "early", "too short because it began under the note: say why");
+  assert.equal(M.outcomeOf("miss", M.EARLY_SEC - 0.01), "miss", "a breath of overlap is not early");
+  assert.equal(M.outcomeOf("pass", 2), "pass");
+  assert.equal(M.outcomeOf("unheard", 0), "unheard");
+  assert.equal(M.isScored("early"), false);
+  const stair = M.advance({ level: 3, streak: 1 }, "early");
+  assert.deepEqual([stair.level, stair.streak, stair.moved], [3, 1, 0]);
+  const t = M.tally({ scored: 2, passed: 1, top: 3, block: 2 }, "early", 3, 3);
+  assert.deepEqual({ ...t }, { scored: 2, passed: 1, top: 3, block: 2 });
+  assert.equal(M.afterResult(t, "early"), "again");
+  assert.deepEqual({ ...M.stopPatches(M.tally(null, "early", 2, 2)) }, {}, "Stop after only an early turn writes nothing");
+});
+
 /* —— Judging a take —— */
 
 test("the right phrase sung back passes, in its key or in another one (the key offset is reported apart)", () => {
@@ -291,6 +412,7 @@ test("the right phrase sung back passes, in its key or in another one (the key o
   assert.ok(Math.abs(lower.keyCents + 500) <= 30, `key ${lower.keyCents}`);
   assert.deepEqual({ ...M.keyShift(lower.keyCents) }, { semis: -5, oct: 0, rest: -5 });
   assert.deepEqual({ ...M.keyShift(-1200) }, { semis: -12, oct: -1, rest: 0 });
+  assert.deepEqual({ ...M.keyShift(2400) }, { semis: 24, oct: 2, rest: 0 }, "two octaves are two, not one");
   assert.equal(M.keyShift(null), null);
 });
 
@@ -304,6 +426,18 @@ test("one wrong interval fails the phrase, and the marks say which one and what 
   assert.deepEqual([...marks.map((m) => m.ok)], [true, true, true, false]);
   assert.equal(marks[3].semis, 2);
   assert.equal(marks[3].sung, 4);
+});
+
+test("a note left out: the marks show which step was not heard (no sung step), and the phrase does not pass", () => {
+  const target = [48, 50, 52, 53, 55]; // four steps
+  const r = M.judge(target, trace(notes([48, 50, 53, 55]))); // the E left out
+  assert.equal(r.outcome, "miss");
+  const marks = M.intervalMarks(target, r);
+  assert.equal(marks.length, 4);
+  assert.equal(marks.filter((m) => m.sung == null).length, 1, "one step of the phrase has nothing sung against it");
+  assert.ok(marks.filter((m) => m.sung == null).every((m) => !m.ok));
+  // Control: the whole phrase gives every step a sung step
+  assert.ok(M.intervalMarks(target, M.judge(target, trace(notes(target)))).every((m) => m.sung != null && m.ok));
 });
 
 test("intervals squeezed 60 cents each fail; 40 cents each still pass (the ±50 cent band)", () => {

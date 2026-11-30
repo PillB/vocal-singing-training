@@ -11,9 +11,13 @@
 //   - "louder as it went up": the top note +10 dB is flagged, +8 dB is the
 //     pitch's own rise and is not
 //   - M → A: no jump is counted, a 50¢ jump at the opening is not, louder
-//     alone is no opening at all, a pushed A (+12 dB) is flagged but its pitch
-//     still counts
-//   - Stop writes the measured count and the effort, never the scale self-ratings.
+//     alone is no opening at all (neither a gain change nor a hum pushed 8–12 dB,
+//     which brightens on its own), a pushed A (+12 dB) is flagged but its pitch
+//     still counts, a late opening followed by a slide to the next note is too
+//     short to read rather than a "jump"
+//   - the up/down hint is not given to a learner still holding the note that landed
+//   - Stop writes the measured count and the effort, never the scale self-ratings,
+//     and no s30 count when no opening could be read at all.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -43,11 +47,17 @@ const FPS = 60;
  *   octave      whole octaves up                   vib        vibrato depth, cents
  *   topDb       level rise at the top (scales with the step's height)
  *   s30 only:   blip (cents the A moves at the opening), stepDb (A over M, dB),
- *               tiltStep (high/low balance of A over M, dB), aOnly, mOnly
+ *               tiltStep (high/low balance of A over M from the vowel alone, dB),
+ *               aOnly, mOnly, openAt (s into the note the mouth opens, 0.45),
+ *               glideMs (the slide into each note from the one before, 60)
+ *   loudTilt    how much brighter a voice gets per dB louder, on its own (a
+ *               3 kHz band gains about 0.6 dB per dB at 600 Hz in trained
+ *               voices; docs/65 IM16–IM29). A voice is not a gain knob:
+ *               singing louder moves the balance too, opened or not.
  */
 function sing(opts) {
   const o = Object.assign(
-    { variant: "m", root: 48, cents: 0, noteCents: {}, octave: 0, vib: 0, topDb: 0, blip: 0, stepDb: 3, tiltStep: 10, aOnly: false, mOnly: false, processed: false, pattern: PATTERN },
+    { variant: "m", root: 48, cents: 0, noteCents: {}, octave: 0, vib: 0, topDb: 0, blip: 0, stepDb: 3, tiltStep: 10, loudTilt: 0.6, aOnly: false, mOnly: false, openAt: 0.45, glideMs: 60, processed: false, pattern: PATTERN },
     opts
   );
   const d = o.variant === "ma" ? 1.1 : 0.7;
@@ -65,13 +75,15 @@ function sing(opts) {
     const start = t;
     while (t < start + d) {
       const u = t - start;
-      const open = o.variant === "ma" && !o.mOnly && (o.aOnly || u >= 0.45);
-      const scoop = prev != null && u < 0.06 ? (prev - target) * (1 - u / 0.06) : 0;
+      const open = o.variant === "ma" && !o.mOnly && (o.aOnly || u >= o.openAt);
+      const g = o.glideMs / 1000;
+      const scoop = prev != null && u < g ? (prev - target) * (1 - u / g) : 0;
       const vib = (o.vib / 100) * Math.sin(2 * Math.PI * 5.5 * t);
+      const louder = (o.topDb * s) / 7 + (open ? o.stepDb : 0);
       push({
         midi: target + scoop + vib + (open ? o.blip / 100 : 0),
-        db: -30 + (o.topDb * s) / 7 + (open ? o.stepDb : 0),
-        tilt: -30 + (open ? o.tiltStep : 0)
+        db: -30 + louder,
+        tilt: -30 + (open ? o.tiltStep : 0) + o.loudTilt * louder
       });
     }
     prev = target;
@@ -162,6 +174,27 @@ test("step 3 hint: up/down only after 1.5 s out of tune (bandwidth feedback, not
   assert.equal(X.hintFor(away), null, "a note 250¢ away was told to bend down");
 });
 
+test("step 3 hint: holding the note that just landed is not told to go up; flat on the next note is", () => {
+  // Mi3 (52) then Fa3 (53), a semitone: Mi held on is 100¢ under Fa, inside the 150¢ hint window
+  const solo = X.newSolo("m", [52, 53, 52]);
+  const feed = (midi, ms) => {
+    for (let t = 0; t < ms; t += 20) X.soloFeed(solo, { t: (solo.clock = (solo.clock || 0) + 0.02), dtMs: 20, midi, db: -30, tilt: -30 });
+  };
+  feed(52, 300);
+  assert.equal(solo.idx, 1, "precondition: Mi landed");
+  feed(52, 2000);
+  assert.equal(X.hintFor(solo.gate), "up", "precondition: the gate alone would say up after 2 s under Fa");
+  assert.equal(X.soloHint(solo), null, "a learner still holding the Mi that landed was told to go up");
+  // Now 45¢ flat of Fa (nearer Fa than Mi) for 1.6 s: this one is out of tune on Fa
+  feed(52.55, 1600);
+  assert.equal(solo.idx, 1, "45¢ flat landed Fa");
+  assert.equal(X.soloHint(solo), "up", "flat on the new note got no hint");
+  // Before any note lands there is no previous note to be near
+  const first = X.newSolo("m", [48, 50]);
+  for (let t = 0; t < 1700; t += 20) X.soloFeed(first, { t: t / 1000, dtMs: 20, midi: 47.4, db: -30, tilt: -30 });
+  assert.equal(X.soloHint(first), "up");
+});
+
 /* —— s29: level —— */
 
 test("s29: the top note 10 dB over the first is flagged; 8 dB is what the pitch adds and is not", () => {
@@ -202,11 +235,44 @@ test("s30: a 50¢ jump at the opening is not smooth; a 30¢ drift still is (limi
   assert.equal(pass({ variant: "ma", blip: 30 }).smoothOpens, 9);
 });
 
-test("s30: louder alone is not an opening (the level rises 8 dB, the sound's balance does not move)", () => {
-  const p = pass({ variant: "ma", stepDb: 8, tiltStep: 0 });
+test("s30: a late opening and then a slow glide to the next note is not a jump at the opening (too little A to read); a real late jump still is", () => {
+  // Opened at 0.9 s of 1.1 s, a steady A, then 250 ms of slide into the next
+  // note: read up to the voice leaving, the slide pulled the "after" pitch 30–60¢
+  // and six steady openings were called jumps ("open more slowly", wrong advice)
+  const late = pass({ variant: "ma", openAt: 0.9, glideMs: 250 });
+  assert.equal(late.landed, 9, "precondition: in tune");
+  assert.equal(late.jumps, 0, `a steady late opening read as a pitch jump (${JSON.stringify(plain(late.notes.map((n) => n.open.blipCents)))})`);
+  assert.equal(late.unread, 9, "the late openings were not reported as too short to read");
+  assert.equal(X.measured(late), false, "nothing readable, yet Stop would write a count");
+  // Controls: the same slides with the opening on time are smooth; a real 60¢ jump opened at 0.7 s is still a jump
+  assert.equal(pass({ variant: "ma", glideMs: 250 }).smoothOpens, 9, "slow slides spoiled on-time openings");
+  const jolt = pass({ variant: "ma", openAt: 0.7, glideMs: 200, blip: 60 });
+  assert.equal(jolt.smoothOpens, 0, "a late 60¢ jump counted as a smooth opening");
+  // (Mi jolted up 60¢ is within 40¢ of Fa and lands it, and the last note has no A left before its release)
+  assert.ok(jolt.jumps >= 6, `a late 60¢ jump was missed (${jolt.jumps} jumps, ${jolt.unread} unread)`);
+});
+
+test("s30: louder alone is not an opening (a gain change leaves the balance where it was)", () => {
+  const p = pass({ variant: "ma", stepDb: 8, tiltStep: 0, loudTilt: 0 });
   assert.equal(p.smoothOpens, 0, "a louder hum was read as an M → A opening");
   assert.equal(p.closed, 9);
   assert.equal(p.landed, 9, "the hum itself is still in tune");
+});
+
+test("s30: a hum pushed louder, brightening as a louder voice does, is not an opening; the same push with the mouth opening is", () => {
+  // The hum never opens, but 8–12 dB louder makes it 4.8–7.2 dB brighter on its
+  // own: over the 4 dB opening step, so a detector that ignores the level step
+  // credits a pushed hum as M → A
+  for (const stepDb of [8, 12]) {
+    const pushed = pass({ variant: "ma", stepDb, tiltStep: 0 });
+    assert.equal(pushed.smoothOpens, 0, `a hum pushed ${stepDb} dB louder counted as opened to MA`);
+    assert.equal(pushed.closed, 9);
+  }
+  // Control: a real opening (the vowel's own +10 dB of balance) on top of the same push is still found
+  const opened = pass({ variant: "ma", stepDb: 12, tiltStep: 10 });
+  assert.equal(opened.smoothOpens, 9, "an opening sung louder was missed");
+  // ... and a quiet opening, a modest +6 dB of balance at +2 dB of level
+  assert.equal(pass({ variant: "ma", stepDb: 2, tiltStep: 6 }).smoothOpens, 9, "a modest opening was missed");
 });
 
 test("s30: an opening at the same level is found (the level is not the detector)", () => {
@@ -281,6 +347,21 @@ test("Stop: s30 writes smoothOpens and the effort; never easyOpen, never scaleNo
   assert.equal(p.smoothOpens, 9);
   // Heard and in tune, but every opening jumped: a measured 0, not "nothing measured"
   assert.deepEqual(plain(X.stopPatches("ma", [pass({ variant: "ma", blip: 50 })], {})), { smoothOpens: 0 });
+});
+
+test("Stop: s30 with no opening heard at all abstains (not a measured 0); a pass that heard one wins over it", () => {
+  const humOnly = pass({ variant: "ma", mOnly: true });
+  assert.equal(humOnly.landed, 9, "precondition: the hum is in tune");
+  assert.equal(humOnly.closed, 9, "precondition: no opening was heard");
+  assert.equal(X.measured(humOnly), false);
+  assert.deepEqual(plain(X.stopPatches("ma", [humOnly], { effort: 2 })), { effort: 2 }, "an opening the microphone never heard was written as 0 smooth");
+  // A pass whose openings were heard (all jumped) is measured even though the hum-only pass landed as many notes
+  const jumped = pass({ variant: "ma", blip: 50 });
+  assert.equal(X.measured(jumped), true);
+  assert.deepEqual(plain(X.stopPatches("ma", [humOnly, jumped], {})), { smoothOpens: 0 });
+  // s29 is measured by a landed note alone
+  assert.equal(X.measured(pass({})), true);
+  assert.equal(X.measured(pass({ cents: -60 })), false);
 });
 
 test("Stop: nothing measured in step 3 writes nothing but the effort answer, and no effort when unanswered", () => {

@@ -1762,8 +1762,8 @@
       noProgression: true,
       ownsMetrics: true,
       freeRange: true,
-      cue: "Hear the phrase three times, then sing it back on A. Two right in a row and it gets harder.",
-      cueEs: "Oye la frase tres veces y cántala de vuelta en A. Dos bien seguidas y se vuelve más difícil."
+      cue: "Hear the phrase three times, then sing it back on /A/. Two right in a row and it gets harder.",
+      cueEs: "Oye la frase tres veces y cántala de vuelta en /A/. Dos bien seguidas y se vuelve más difícil."
     },
     "s32-chord-hold": {
       mode: "chordHold",
@@ -1809,8 +1809,8 @@
       ownsTarget: true,
       noProgression: true,
       ownsMetrics: true,
-      cue: "I opens into A on the same note, at the same level. Space, not volume.",
-      cueEs: "La I se abre en A en la misma nota, al mismo nivel. Espacio, no volumen."
+      cue: "I opens into A on the same note, with no extra volume. Space, not volume.",
+      cueEs: "La I se abre en A en la misma nota, sin volumen de más. Espacio, no volumen."
     },
     "s35-twang-ney": {
       mode: "twangCompare",

@@ -13,6 +13,11 @@
  *     and landing note 1 for a learner who never sang
  *   - Stop writing anything but the measured count and the effort answer: the
  *     learner's own scale ratings (evenHum, easyOpen) must stay unmeasured
+ *   - a replay in step 3 throwing away the notes the pass had landed
+ *   - a demo the piano cut halfway moving the lesson on as if it had been heard
+ *   - the picture's header naming the previous note for a moment after each landing
+ *   - a language switch mid-take leaving Spanish (the kit's advice line) after Stop
+ *   - s30: a hum that never opens written as a measured 0; s29: loudness earning notes
  *   - English in the Spanish lesson; a phone at 360 px or 740×360 scrolling sideways
  * Screenshots of each step and the result go to qa/screenshots/class-scale-*.png.
  */
@@ -142,6 +147,22 @@ test.describe("class lesson · M scales (classScale)", () => {
     expect(s.cue).toMatch(/Tararea con el piano/);
     await shot(page, "2-together");
 
+    // Every frame of step 3, the picture's header must name the chip that is current
+    // (it lagged a paint behind, "3 · Mi3" over the "4 Fa3" chip, after each landing)
+    await page.evaluate(() => {
+      const m = window.VTApp.getState().modeInstance;
+      const orig = m.onFrame;
+      window.__csHead = { frames: 0, wrong: [] };
+      m.onFrame = function (frame) {
+        orig.call(this, frame);
+        const st = this.state;
+        if (st.stage !== 2 || !st.viz || !st.viz.steps[st.viz.i]) return;
+        const want = `Tú solo · ${st.viz.steps[st.viz.i].label.replace(" ", " · ")}`;
+        window.__csHead.frames += 1;
+        if (st.viz.head !== want && window.__csHead.wrong.length < 5) window.__csHead.wrong.push(`${st.viz.head} ≠ ${want}`);
+      };
+    });
+
     // 3 · On your own: the starting note, then the singer alone
     await waitStage(page, 2, 12000);
     s = await lesson(page);
@@ -155,6 +176,9 @@ test.describe("class lesson · M scales (classScale)", () => {
 
     // 4 · How was it?: one full pass of 9 notes moved the lesson on
     await waitStage(page, 3, 15000);
+    const head = await page.evaluate(() => window.__csHead);
+    expect(head.frames, "precondition: step 3 frames were checked").toBeGreaterThan(200);
+    expect(head.wrong, "the header named another note than the current chip").toEqual([]);
     s = await lesson(page);
     expect(s.passes).toHaveLength(1);
     expect(s.passes[0]).toMatchObject({ landed: 9, total: 9, complete: true });
@@ -284,6 +308,127 @@ test.describe("class lesson · M scales (classScale)", () => {
     await stopPractice(page);
     await expect.poll(async () => (await metric(page, "evenHum")) != null).toBe(true);
     expect((await metric(page, "scaleNotes"))?.value).toBe("");
+  });
+
+  test("replay in step 3: the starting note sounds again and the notes the pass had landed are kept, not thrown away", async ({ page }) => {
+    test.setTimeout(60000);
+    await open(page, "s29-m-scale");
+    await start(page, "classScaleRight");
+    await next(page);
+    await waitStage(page, 1, 3000);
+    await next(page);
+    await waitStage(page, 2, 3000);
+    await page.waitForFunction(() => window.VTApp.getState().modeInstance.state.solo?.landed.length >= 4, null, { timeout: 12000 });
+    await page.locator("[data-cls-replay]").click();
+    const s = await lesson(page);
+    expect(s.stage).toBe(2);
+    expect(s.solo?.landed, "the replay starts a new pass").toBe(0);
+    expect(s.passes, "the pass cut by the replay was thrown away").toHaveLength(1);
+    const kept = s.passes[0].landed;
+    expect(kept).toBeGreaterThanOrEqual(4);
+    expect(s.passes[0].complete).toBe(false);
+    // The starting note sounds again and the new pass is listening to it, not to the speaker
+    await page.waitForFunction(() => window.VTPiano?.isSounding?.(0), null, { timeout: 5000 });
+    expect((await lesson(page)).listening).toBe(true);
+    await stopPractice(page);
+    await expect.poll(async () => (await metric(page, "scaleNotes"))?.value).toBe(String(kept));
+    expect((await metric(page, "evenHum"))?.measured).toBeNull();
+  });
+
+  test("cut demo: a demo the piano silenced halfway keeps the Listen step, says so, and plays again on replay", async ({ page }) => {
+    test.setTimeout(60000);
+    await open(page, "s29-m-scale");
+    await start(page, "classScaleRight");
+    await page.waitForFunction(() => window.VTPiano?.isSounding?.(0), null, { timeout: 5000 });
+    await page.waitForTimeout(800);
+    // Something else (the app's own reference button, a hot-applied option) silences the piano
+    const endsIn = await page.evaluate(() => {
+      const st = window.VTApp.getState().modeInstance.state;
+      window.VTPiano.stopAll();
+      return st.plan.endsAt - window.VTPiano.ctx.currentTime;
+    });
+    expect(endsIn, "precondition: the demo was cut well before its end").toBeGreaterThan(3);
+    // Past the demo's planned end (+0.3 s tail): a lesson reading the clock alone would move on now
+    await page.waitForTimeout((endsIn + 1.2) * 1000);
+    let s = await lesson(page);
+    expect(s.stage, "a cut demo moved the lesson on as if it had been heard").toBe(0);
+    expect(s.cue).toMatch(/se cortó/);
+    await shot(page, "cut-demo");
+    await page.locator("[data-cls-replay]").click();
+    await page.waitForFunction(() => window.VTPiano?.isSounding?.(0), null, { timeout: 5000 });
+    // The cue repaints a few times a second
+    await expect(page.locator("[data-cls-cue]")).toHaveText(/Escucha la escala en M/);
+    expect((await lesson(page)).stage).toBe(0);
+    // The replayed demo, heard to its end, moves the lesson on
+    await waitStage(page, 1, 12000);
+    await stopPractice(page);
+  });
+
+  test("language switched mid-take (es → en): after Stop the whole panel, the kit's advice line included, reads in English", async ({ page }) => {
+    test.setTimeout(45000);
+    await open(page, "s29-m-scale");
+    await start(page, "classScaleRight");
+    await next(page);
+    await waitStage(page, 1, 3000);
+    await next(page);
+    await waitStage(page, 2, 3000);
+    await next(page);
+    await waitStage(page, 3, 3000);
+    await page.locator('[data-cls-effort="3"]').click();
+    await expect(page.locator("[data-cls-advice]")).toHaveText(/Así de cómodo es la meta/);
+    await page.evaluate(() => window.VTI18n.setLang("en"));
+    await page.waitForTimeout(300);
+    await stopPractice(page);
+    await expect.poll(async () => (await metric(page, "evenHum")) != null).toBe(true);
+    const words = await panelText(page);
+    expect(words).toMatch(/This level of comfort is the goal/);
+    expect(words).toMatch(/How was it\?/);
+    expect(words, "Spanish left in the panel after the switch").not.toMatch(/\b(Escucha|Juntos|Tú solo|Cómo fue|afinadas|Otra pasada|aprox\.|la guía|meta|cómodo|esfuerzo|moderado|Molestia|ronca|pasada)\b/);
+    await shot(page, "relabel-en");
+  });
+
+  test("s30: a hum that never opens to MA lands the notes, says no opening was heard, and Stop writes no smoothOpens (no measured 0)", async ({ page }) => {
+    test.setTimeout(60000);
+    await open(page, "s30-m-to-ma");
+    await start(page, "classScaleHum");
+    await next(page);
+    await waitStage(page, 1, 3000);
+    await next(page);
+    await waitStage(page, 2, 3000);
+    await waitStage(page, 3, 20000);
+    const s = await lesson(page);
+    expect(s.passes[0], "the hum is in tune and no opening was read").toMatchObject({ landed: 9, complete: true, smoothOpens: 0, jumps: 0 });
+    await expect(page.locator("[data-cs-note]")).toContainText(/En 9 notas no se oyó la apertura de M a A: empieza en mmm y luego abre/);
+    // Not "0 of 9 opened with no jump": nothing about the openings could be read
+    await expect(page.locator("[data-cls-cue]")).toHaveText(/9 de 9 notas afinadas; no se pudo leer ninguna apertura a MA/);
+    await shot(page, "ma-hum");
+    await stopPractice(page);
+    await expect.poll(async () => (await metric(page, "easyOpen")) != null).toBe(true);
+    expect((await metric(page, "smoothOpens"))?.value, "a detector that heard no opening wrote a measured 0").toBe("");
+    expect((await metric(page, "easyOpen"))?.measured).toBeNull();
+    const summary = await page.evaluate(() => window.VTApp.getState().rate?.summary || "");
+    expect(summary).toMatch(/9 de 9 notas afinadas; no se pudo leer ninguna apertura a MA/);
+  });
+
+  test("s29: a singer 14 dB louder at the top lands the same 9 notes (loudness earns nothing) and is told the top got louder", async ({ page }) => {
+    test.setTimeout(60000);
+    await open(page, "s29-m-scale");
+    await start(page, "classScaleLoud");
+    await next(page);
+    await waitStage(page, 1, 3000);
+    await next(page);
+    await waitStage(page, 2, 3000);
+    await waitStage(page, 3, 20000);
+    const s = await lesson(page);
+    expect(s.passes[0]).toMatchObject({ landed: 9, complete: true });
+    expect(s.passes[0].level?.louder, `the louder top was not flagged (${JSON.stringify(s.passes[0].level)})`).toBe(true);
+    // Spanish numbers: a decimal comma ("+11,2 dB"), never "+11.2 dB"
+    await expect(page.locator("[data-cs-note]")).toContainText(/la parte alta salió más fuerte \(\+\d+,\d dB sobre la primera nota\)/);
+    await expect(page.locator('[data-cs-v="third"]')).toHaveText(/^\+\d+,\d dB$/);
+    await shot(page, "louder");
+    await stopPractice(page);
+    await expect.poll(async () => (await metric(page, "scaleNotes"))?.value).toBe("9");
+    expect((await metric(page, "evenHum"))?.measured, "the level verdict was written into the learner's own rating").toBeNull();
   });
 
   for (const vp of [

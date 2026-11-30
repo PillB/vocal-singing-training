@@ -14,13 +14,18 @@
  *                     sing your line. Your pitch shows live; nothing counts
  *   3 · On your own   your first note and one beat, then the melody alone,
  *                     a little softer: you keep your line. The only step
- *                     measured: each note of your line is in tune when it
- *                     sits within ±40 cents of its note (not octave-folded:
- *                     the same letter an octave away is another line) for at
- *                     least half of the note's window and at least 250 ms.
- *                     Each note where you joined the melody instead (±40
- *                     cents of the melody note, any octave, 250 ms) is
- *                     counted apart: the classic slip
+ *                     measured: each note of your line is in tune when its
+ *                     pitch (the median of the last 0.2 s, so a vibrato
+ *                     counts at its centre) sits within ±40 cents of its
+ *                     note for at least half of the note's window and at
+ *                     least 250 ms. The window is [t + delay + 0.15 s,
+ *                     t + 0.8 s + delay], the delay being the output's own.
+ *                     Not octave-folded: your line an octave away is another
+ *                     line, said apart ("an octave up: tap +"). Each note
+ *                     where you joined the melody instead (±40 cents of the
+ *                     melody note, any octave, 250 ms) is counted apart: the
+ *                     classic slip. A note on your pitch but held too briefly
+ *                     is said as such, never as off pitch
  *   4 · How was it?   after the third phrase, the kit's effort 0–10
  *
  * The melody sounds during step 3 by design, and with echo cancellation off
@@ -33,7 +38,10 @@
  * (pitch and relative level), never of the voice's physiology.
  *
  * The pure decisions sit above the browser guard as VTClassLogic.harmonyLine
- * so tests/node/class-harmony-line.test.mjs runs them without a page.
+ * so tests/node/class-harmony-line.test.mjs runs them without a page. So do
+ * the texts built from pieces (the result's rows, its cue, Stop's summary):
+ * each is assembled as a whole [es, en] pair there and passed to L() once,
+ * so a language switch after Stop turns all of it, never half.
  */
 (function (global) {
   "use strict";
@@ -62,8 +70,17 @@
     share: 0.5,
     /** Seconds added to the output latency before a note's window opens. */
     slack: 0.15,
-    /** Latency above this (a Bluetooth link) is taken as this: the window keeps 0.3 s. */
+    /** An output delay reported above this (a broken or Bluetooth figure) is taken as this. */
     maxLatency: 0.35,
+    /**
+     * Seconds of voiced pitch whose median is judged: about one vibrato
+     * cycle (4.5–7 Hz). A vibrato is heard at its centre, and trained singers
+     * swing ±70–100 cents, so a frame-by-frame ±40 band would fail a wide
+     * vibrato centred on the note; a slower drift is still followed.
+     */
+    smoothSec: 0.2,
+    /** A break in the voice longer than this (s) is a new start for the smoothing, not a dropout. */
+    smoothGap: 0.06,
     /** A frame this close to the melody (cents, any octave) and this quiet may be the speaker. */
     bleedCents: 25,
     bleedDb: 6,
@@ -145,22 +162,33 @@
     return { pass: 1, note: noteAt(e, ph.n) };
   }
 
-  /** Seconds from a note's start to its window: the output's own delay (capped) plus slack. */
+  /** How late the learner hears each melody note: the output's own delay (s), capped. */
   function latencyOf(ctx) {
     const c = ctx || {};
     const out = finite(c.outputLatency) ? c.outputLatency : 0;
     const base = finite(c.baseLatency) ? c.baseLatency : 0;
-    return clamp(out + base, 0, CFG.maxLatency) + CFG.slack;
+    return clamp(out + base, 0, CFG.maxLatency);
   }
-  /** Each note's window [t_i + lat, t_i + note] on the audio clock, with its two notes. */
-  function windows(ph, startSec, lat) {
+  /**
+   * Each note's window on the audio clock, with its two notes:
+   * [t_i + delay + slack, t_(i+1) + delay]. Both ends move with the delay,
+   * because the learner sings with the melody as it is heard: on a slow
+   * (Bluetooth) output the window keeps its 0.65 s instead of shrinking.
+   */
+  function windows(ph, startSec, delay) {
+    const d = finite(delay) ? delay : 0;
     return ph.harmony.map((h, i) => ({
       i,
-      a: startSec + i * CFG.note + lat,
-      b: startSec + (i + 1) * CFG.note,
+      a: startSec + i * CFG.note + d + CFG.slack,
+      b: startSec + (i + 1) * CFG.note + d,
       harm: h,
       mel: ph.melody[i]
     }));
+  }
+  /** Whether the take's last window has closed at `tc` (the take can be judged). */
+  function takeDone(take, tc) {
+    const last = take && take.wins[take.wins.length - 1];
+    return !!last && finite(tc) && tc >= last.b;
   }
   /** Seconds in tune a note needs: half its window, and never less than 250 ms. */
   function need(w) {
@@ -173,23 +201,27 @@
   }
   /**
    * One frame against a note: "harm" (your note, ±40 cents, this octave
-   * only), "bleed" (on the melody, any octave, no louder than the speaker
-   * was), "melody" (on the melody, any octave), "other", or "none" (no pitch).
+   * only), "up" / "down" (your note an octave or more away: another line,
+   * said apart so the learner can move the octave), "bleed" (on the melody,
+   * any octave, no louder than the speaker was), "melody" (on the melody,
+   * any octave), "other", or "none" (no pitch).
    */
   function classify(midi, db, w, floorDb) {
     if (!finite(midi) || !w) return "none";
-    if (Math.abs(midi - w.harm) * 100 <= CFG.tolCents) return "harm";
+    const dh = midi - w.harm;
+    if (Math.abs(dh) * 100 <= CFG.tolCents) return "harm";
+    if (Math.abs(foldSemis(midi, w.harm)) * 100 <= CFG.tolCents) return dh > 0 ? "up" : "down";
     const dm = Math.abs(foldSemis(midi, w.mel)) * 100;
     if (dm <= CFG.bleedCents && finite(floorDb) && finite(db) && db <= floorDb) return "bleed";
     return dm <= CFG.tolCents ? "melody" : "other";
   }
 
-  /** A take of step 3 for phrase `ph`, its first melody note at `startSec` (audio clock). */
-  function newTake(ph, startSec, lat, floorDb) {
-    const wins = windows(ph, startSec, lat);
+  /** A take of step 3 for phrase `ph`, its first melody note at `startSec` (audio clock), heard `delay` s late. */
+  function newTake(ph, startSec, delay, floorDb) {
+    const wins = windows(ph, startSec, delay);
     return {
       wins,
-      acc: wins.map(() => ({ harm: 0, melody: 0, other: 0, bleed: 0, cents: [] })),
+      acc: wins.map(() => ({ harm: 0, up: 0, down: 0, melody: 0, other: 0, bleed: 0, cents: [] })),
       floorDb: finite(floorDb) ? floorDb : null,
       prev: null,
       hist: []
@@ -199,14 +231,19 @@
     for (let k = 0; k < wins.length; k++) if (t >= wins[k].a && t < wins[k].b) return k;
     return -1;
   }
-  /** The median of the voiced pitches of the last 120 ms (a detector glitch of a frame or two is ignored). */
+  /**
+   * The median of the voiced pitches of the last `smoothSec`: a vibrato is
+   * judged at its centre, and a detector glitch of a few frames (an octave
+   * off, a dropped frame) is outvoted. An unvoiced frame gives no pitch; a
+   * dropout of a frame or two keeps the history, a real break (over
+   * `smoothGap`) starts it again, so a note never lends its pitch across a breath.
+   */
   function smooth(take, t, midi) {
-    if (!finite(midi)) {
-      take.hist.length = 0;
-      return null;
-    }
+    if (!finite(midi)) return null;
+    const h = take.hist;
+    if (h.length && t - h[h.length - 1].t > CFG.smoothGap) h.length = 0;
     take.hist.push({ t, midi });
-    while (take.hist.length > 5 || (take.hist.length && t - take.hist[0].t > 0.12)) take.hist.shift();
+    while (take.hist.length > 48 || t - take.hist[0].t > CFG.smoothSec) take.hist.shift();
     return S.median(take.hist.map((h) => h.midi));
   }
   /**
@@ -229,11 +266,33 @@
     if (kind !== "bleed" && Math.abs(midi - w.harm) < 1.5 && a.cents.length < 96) a.cents.push(Math.round((midi - w.harm) * 100));
     return k;
   }
-  /** A note: "ok" (in tune long enough), "melody" (joined it), "quiet" (too little heard) or "miss". */
+  /** Seconds of a note's window with a pitch that counts as the learner's voice (the speaker's is left out). */
+  function voicedSec(a) {
+    return a.harm + a.up + a.down + a.melody + a.other;
+  }
+  /**
+   * A note: "ok" (in tune long enough), "octave" (your line, an octave
+   * away), "melody" (joined it), "quiet" (too little voice), "short" (on your
+   * note, but not long enough: never called off pitch) or "miss".
+   */
   function verdictOf(a, w) {
     if (a.harm >= need(w)) return "ok";
+    if (a.up + a.down >= need(w)) return "octave";
     if (a.melody >= CFG.minHold) return "melody";
-    return a.harm + a.melody + a.other < CFG.minHold ? "quiet" : "miss";
+    // At least 125 ms on your note, and more on it than off it: found, but held too briefly
+    if (a.harm >= CFG.minHold / 2 && a.harm >= a.other) return "short";
+    return voicedSec(a) < CFG.minHold ? "quiet" : "miss";
+  }
+  /** −1 / +1 when the note's median sits outside the band (flat / sharp), else 0: no arrow on a note in tune. */
+  function dirOf(cents) {
+    return finite(cents) && Math.abs(cents) > CFG.tolCents ? Math.sign(cents) : 0;
+  }
+  function noteResult(take, w, i) {
+    const a = take.acc[i];
+    const c = S.median(a.cents);
+    const cents = c == null ? null : Math.round(c);
+    const verdict = verdictOf(a, w);
+    return { i, harm: w.harm, mel: w.mel, verdict, inSec: a.harm, melSec: a.melody, bleedSec: a.bleed, cents, dir: dirOf(cents), oct: a.up >= a.down ? 1 : -1 };
   }
   /**
    * The take's result: each note's verdict and median cents, the counts, and
@@ -241,16 +300,22 @@
    * voice (nothing is counted then, the phrase comes back).
    */
   function judge(take) {
-    const notes = take.wins.map((w, i) => {
-      const a = take.acc[i];
-      const c = S.median(a.cents);
-      return { i, harm: w.harm, mel: w.mel, verdict: verdictOf(a, w), inSec: a.harm, melSec: a.melody, bleedSec: a.bleed, cents: c == null ? null : Math.round(c) };
-    });
+    const notes = take.wins.map((w, i) => noteResult(take, w, i));
     const count = (v) => notes.filter((n) => n.verdict === v).length;
-    const voiced = take.acc.reduce((s, a) => s + a.harm + a.melody + a.other, 0);
+    const voiced = take.acc.reduce((s, a) => s + voicedSec(a), 0);
     const span = take.wins.reduce((s, w) => s + (w.b - w.a), 0);
     const heard = voiced >= Math.max(2 * CFG.minHold, 0.25 * span);
-    return { notes, ok: count("ok"), melody: count("melody"), quiet: count("quiet"), miss: count("miss"), n: notes.length, outcome: heard ? "scored" : "unheard" };
+    return {
+      notes,
+      ok: count("ok"),
+      melody: count("melody"),
+      octave: count("octave"),
+      short: count("short"),
+      quiet: count("quiet"),
+      miss: count("miss"),
+      n: notes.length,
+      outcome: heard ? "scored" : "unheard"
+    };
   }
 
   /** The speaker's level as heard in step 1, +6 dB: below it a frame on the melody may be the speaker. */
@@ -279,6 +344,133 @@
     return t && t.scored > 0 ? { harmonyNotes: t.ok } : {};
   }
 
+  /* —— Words, as [es, en] pairs ——
+   *
+   * A text built from pieces is assembled in both languages here and passed
+   * to L() once, whole, by the browser side. A piece already turned into the
+   * page's language and put into both halves (L(`A la melodía: ${L("notas",
+   * "notes")}`, `Joined the melody: ${L("notas", "notes")}`)) records a mixed
+   * pair, and the app's relabel() after a switch made once the take has
+   * stopped then writes "Joined the melody: notas 1 y 2" (see
+   * js/modes/melody-memory.js, stepPair).
+   */
+
+  /** Pieces joined in each language: a pair [es, en] gives each half its own, a string (numbers, symbols) the same to both. */
+  function cat(...parts) {
+    const half = (k) => parts.map((p) => (Array.isArray(p) ? p[k] : String(p))).join("");
+    return [half(0), half(1)];
+  }
+  /** "2, 5 y 6" / "2, 5 and 6": note numbers as the learner counts them. */
+  function listPair(items) {
+    const list = (items || []).map(String);
+    if (list.length < 2) return [list.join(""), list.join("")];
+    const head = list.slice(0, -1).join(", ");
+    const tail = list[list.length - 1];
+    return [`${head} y ${tail}`, `${head} and ${tail}`];
+  }
+  function notesPair(n) {
+    return n === 1 ? ["nota", "note"] : ["notas", "notes"];
+  }
+  /** "notas 2 y 5" / "notes 2 and 5": the numbers with their noun, singular for one. */
+  function notesListPair(items) {
+    return cat(notesPair(items.length), " ", listPair(items));
+  }
+  /** Note numbers (from 1) with verdict `v`. */
+  function numsOf(r, v) {
+    return r.notes.filter((n) => n.verdict === v).map((n) => n.i + 1);
+  }
+  /** Note numbers (from 1) heard an octave above (`sign` 1) or below (−1) the line. */
+  function octNums(r, sign) {
+    return r.notes.filter((n) => n.verdict === "octave" && Math.sign(n.oct) === sign).map((n) => n.i + 1);
+  }
+  /**
+   * "Tu línea, una octava más arriba: notas 1, 2 y 3", one row per direction
+   * heard: a phrase with notes an octave up and others down says both.
+   */
+  function octavePairs(r) {
+    const up = octNums(r, 1);
+    const down = octNums(r, -1);
+    const rows = [];
+    if (up.length) rows.push(cat(["Tu línea, una octava más arriba: ", "Your line, an octave higher: "], notesListPair(up)));
+    if (down.length) rows.push(cat(["Tu línea, una octava más abajo: ", "Your line, an octave lower: "], notesListPair(down)));
+    return rows;
+  }
+  /**
+   * Notes with too little of your voice: said apart when what the microphone
+   * heard there was mostly the speaker's melody (an estimate: a slip sung as
+   * softly as the speaker reads the same).
+   */
+  function quietPair(r) {
+    const speaker = r.notes.some((n) => n.verdict === "quiet" && n.bleedSec >= CFG.minHold);
+    return cat(speaker ? ["Se oyó sobre todo el altavoz: ", "Mostly the speaker was heard: "] : ["Sin oírte: ", "Not heard: "], notesListPair(numsOf(r, "quiet")));
+  }
+  /** The notes off pitch, each with its arrow only when its centre sat outside the band (a note in tune is never called high or low). */
+  function offItems(r) {
+    return r.notes.filter((n) => n.verdict === "miss").map((n) => `${n.i + 1}${n.dir > 0 ? "↑" : n.dir < 0 ? "↓" : ""}`);
+  }
+  /**
+   * The rows under a result, as { pair: [es, en], mark }: the count, the
+   * slips onto the melody, your line in another octave, the notes too brief,
+   * off pitch or not heard. `speakerUnknown`: step 1 never measured the
+   * speaker (when it heard it, the note above the steps already says so).
+   */
+  function factPairs(r, speakerUnknown) {
+    if (!r || r.outcome !== "scored") return [];
+    const rows = [{ pair: [`Tu línea afinada (aprox.): ${r.ok} de ${r.n}`, `Your line in tune (approx.): ${r.ok} of ${r.n}`], mark: r.ok === r.n ? "ok" : null }];
+    if (r.melody) rows.push({ pair: cat(["A la melodía: ", "Joined the melody: "], notesListPair(numsOf(r, "melody"))), mark: "melody" });
+    if (r.octave) octavePairs(r).forEach((pair) => rows.push({ pair, mark: "octave" }));
+    if (r.short) rows.push({ pair: cat(["Afinadas, pero por poco tiempo: ", "In tune, but too briefly: "], notesListPair(numsOf(r, "short"))), mark: null });
+    const off = offItems(r);
+    if (off.length) rows.push({ pair: cat(["Desafinadas (↑ alta, ↓ baja): ", "Off pitch (↑ high, ↓ low): "], listPair(off)), mark: "miss" });
+    if (r.quiet) rows.push({ pair: quietPair(r), mark: null });
+    if (r.melody && speakerUnknown) rows.push({ pair: ["Con altavoz, «a la melodía» es aproximado: usa auriculares.", "On a speaker, “joined the melody” is approximate: use headphones."], mark: null });
+    return rows;
+  }
+  /**
+   * What to do about a line heard an octave away: move the exercise to the
+   * voice ("+" when the voice was higher). Notes both above and below: no
+   * button fixes that, so stay in the line's own octave.
+   */
+  function octaveAdvicePair(r) {
+    const up = octNums(r, 1).length > 0;
+    const down = octNums(r, -1).length > 0;
+    if (up && down) return ["Unas notas sonaron una octava más arriba y otras más abajo: quédate en la octava de tu línea.", "Some notes sounded an octave higher and others lower: stay in your line's octave."];
+    return up
+      ? ["Sonó una octava más arriba: toca «+» junto a octava.", "It sounded an octave higher: tap + beside octave."]
+      : ["Sonó una octava más abajo: toca «−» junto a octava.", "It sounded an octave lower: tap − beside octave."];
+  }
+  /** The result's next move, most telling slip first. */
+  function tipPair(r) {
+    if (r.melody > 0) return cat(["En ", "On "], `${r.melody} `, notesPair(r.melody), [" te fuiste a la melodía (♪).", " you joined the melody (♪)."]);
+    if (r.octave > 0) return octaveAdvicePair(r);
+    if (r.short > 0) return ["Llega antes a cada nota y quédate en ella.", "Reach each note sooner and stay on it."];
+    if (r.quiet > 0) return ["Canta tu línea hasta la última nota.", "Sing your line through to the last note."];
+    return ["«Otra vez» repite esta frase.", "“Again” repeats this phrase."];
+  }
+  /** The cue under a result: the count and the next move, one whole text in each language. */
+  function resultPair(r) {
+    if (!r || r.outcome !== "scored") return ["No te oí lo bastante: otra vez, tú solo.", "I didn't hear enough: once more, on your own."];
+    const of = [`${r.ok} de ${r.n} notas de tu línea afinadas`, `${r.ok} of ${r.n} notes of your line in tune`];
+    if (r.ok === r.n) return cat("✓ ", of, [". ¡Mantuviste tu línea!", ". You kept your line!"]);
+    return cat(of, ". ", tipPair(r));
+  }
+  /** What Stop says of the take (the cue and the app's summary). */
+  function summaryPair(t) {
+    if (!t || !t.scored) return ["Sin notas medidas: cuenta solo el paso 3 (tú solo).", "No notes measured: only step 3 (on your own) counts."];
+    const of = [`${t.ok} de ${t.notes} notas de tu línea afinadas (aprox.)`, `${t.ok} of ${t.notes} notes of your line in tune (approx.)`];
+    return t.melody ? cat(of, [` · ${t.melody} a la melodía`, ` · ${t.melody} onto the melody`]) : of;
+  }
+  /** The take's rows on the highway after Stop. `speakerHeard`: the microphone heard the speaker in step 1. */
+  function reviewPairs(t, speakerHeard) {
+    const rows = [];
+    if (t && t.scored > 0) {
+      rows.push([`Tu línea afinada (aprox.): ${t.ok} de ${t.notes} notas`, `Your line in tune (approx.): ${t.ok} of ${t.notes} notes`]);
+      if (t.melody) rows.push(cat(["A la melodía: ", "Joined the melody: "], `${t.melody} `, notesPair(t.melody)));
+    } else rows.push(["Sin notas medidas: cuenta el paso 3, cuando cantas tú solo.", "No notes measured: step 3 counts, when you sing on your own."]);
+    if (speakerHeard) rows.push(["El micrófono oyó el altavoz: usa auriculares.", "The microphone heard the speaker: use headphones."]);
+    return rows;
+  }
+
   const Logic = (global.VTClassLogic = global.VTClassLogic || {});
   Logic.harmonyLine = Object.freeze({
     CFG,
@@ -293,6 +485,7 @@
     listenCursor,
     latencyOf,
     windows,
+    takeDone,
     need,
     classify,
     newTake,
@@ -302,7 +495,13 @@
     bleedFloor,
     tally,
     afterResult,
-    stopPatches
+    stopPatches,
+    listPair,
+    notesPair,
+    factPairs,
+    resultPair,
+    summaryPair,
+    reviewPairs
   });
   const H = Logic.harmonyLine;
 
@@ -325,13 +524,9 @@
   function nameOf(st, midi) {
     return st.kit ? st.kit.noteName(midi) : MK.pzKey(midi) || "";
   }
-  function notesWord(n) {
-    return L(n === 1 ? "nota" : "notas", n === 1 ? "note" : "notes");
-  }
-  /** "2, 5 y 6" / "2, 5 and 6": note numbers as the learner counts them. */
-  function listWords(nums) {
-    if (nums.length < 2) return nums.join("");
-    return `${nums.slice(0, -1).join(", ")} ${L("y", "and")} ${nums[nums.length - 1]}`;
+  /** A text built in both languages (H.*Pair), passed to L() once, whole, so a switch after Stop swaps all of it. */
+  function say(pair) {
+    return L(pair[0], pair[1]);
   }
   /** The probe has not run long enough to know whether the speaker reaches the microphone. */
   function probeUnknown(st) {
@@ -340,18 +535,15 @@
   function resultShown(st) {
     return !!st.last && (st.stopped || st.stage === 3 || (st.stage === 2 && !!st.s3 && st.s3.phase === "result"));
   }
+  /** The step's demo plan as the kit reports it (a cut stays cut there). */
+  function stepState(st) {
+    return K.planState(st.stepPlan);
+  }
 
   /* —— Words —— */
 
-  function resultWords(r) {
-    if (r.outcome !== "scored") return L("No te oí lo bastante: otra vez, tú solo.", "I didn't hear enough: once more, on your own.");
-    const of = L(`${r.ok} de ${r.n} notas de tu línea afinadas`, `${r.ok} of ${r.n} notes of your line in tune`);
-    if (r.ok === r.n) return L(`✓ ${of}. ¡Mantuviste tu línea!`, `✓ ${of}. You kept your line!`);
-    if (r.melody > 0) return L(`${of}. En ${r.melody} ${notesWord(r.melody)} te fuiste a la melodía (♪).`, `${of}. On ${r.melody} ${notesWord(r.melody)} you joined the melody (♪).`);
-    return L(`${of}. «Otra vez» repite esta frase.`, `${of}. “Again” repeats this phrase.`);
-  }
   function listenCue(st) {
-    const ps = K.planState(st.stepPlan);
+    const ps = stepState(st);
     if (st.playFail) return L("No sonó la demo: toca «Escuchar otra vez».", "The demo did not sound: tap “Listen again”.");
     if (ps === "cut") return L("La demo se cortó: toca «Escuchar otra vez».", "The demo was cut: tap “Listen again”.");
     if (st.early >= 0.6) return L("Solo escucha por ahora: cantas en el paso siguiente.", "Just listen for now: you sing in the next step.");
@@ -360,13 +552,13 @@
   }
   function togetherCue(st) {
     if (st.playFail) return L("No sonó la guía: toca «Escuchar otra vez».", "The guide did not sound: tap “Listen again”.");
-    if (K.planState(st.stepPlan) === "cut") return L("La guía se cortó: toca «Escuchar otra vez».", "The guide was cut: tap “Listen again”.");
+    if (stepState(st) === "cut") return L("La guía se cortó: toca «Escuchar otra vez».", "The guide was cut: tap “Listen again”.");
     return L("Canta tu línea, la del piano, bajo la melodía. Aquí no se puntúa.", "Sing your line, the piano's, under the melody. Nothing is scored here.");
   }
   function soloCue(st) {
     const s3 = st.s3;
     if (!s3) return "";
-    if (s3.phase === "result") return st.last ? resultWords(st.last.r) : "";
+    if (s3.phase === "result") return st.last ? say(H.resultPair(st.last.r)) : "";
     if (st.playFail) return L("No sonó la guía: toca «Otra vez».", "The guide did not sound: tap “Again”.");
     if (s3.phase === "sing") return L("Tú solo: tu línea bajo la melodía. No te unas a ella.", "On your own: your line under the melody. Don't join it.");
     return L("Tu primera nota y un pulso; luego entra la melodía.", "Your first note and one beat; then the melody comes in.");
@@ -416,12 +608,17 @@
     if (!t.scored) return [ph, short];
     return [`${ph} · ${count}`, `${ph} · ${t.ok}/${t.notes}`, ph, short];
   }
-  /** A note's chip after a result: ✓ and amber in tune, ♪ joined the melody, ✗ off, – not heard. */
+  /**
+   * A note's chip after a result: ✓ and amber in tune, ♪ joined the melody,
+   * 8ª your line an octave away, ✗ off, – not enough of it (too brief or not heard).
+   */
   function chipOf(st, nt) {
     const name = nameOf(st, nt.harm);
-    if (nt.verdict === "ok") return { label: name, short: name, done: true };
-    if (nt.verdict === "melody") return { label: `♪ ${L("melodía", "melody")}`, short: "♪", done: false };
-    if (nt.verdict === "quiet") return { label: `– ${name}`, short: "–", done: false };
+    const v = nt.verdict;
+    if (v === "ok") return { label: name, short: name, done: true };
+    if (v === "melody") return { label: `♪ ${L("melodía", "melody")}`, short: "♪", done: false };
+    if (v === "octave") return { label: `${L("8ª", "8ve")} ${name}`, short: L("8ª", "8ve"), done: false };
+    if (v === "quiet" || v === "short") return { label: `– ${name}`, short: "–", done: false };
     return { label: `✗ ${name}`, short: "✗", done: false };
   }
   function chipsFor(st) {
@@ -429,32 +626,16 @@
     return st.ph.harmony.map((m) => ({ label: nameOf(st, m), short: nameOf(st, m), done: false }));
   }
 
-  /** The rows under a result: the count, the slips onto the melody, the notes off pitch or not heard. */
+  /** The rows under a result (H.factPairs), each passed to L() whole. */
   function factRows(st) {
-    const r = st.last && st.last.r;
-    if (!r || r.outcome !== "scored") return [];
-    const nums = (v) => r.notes.filter((n) => n.verdict === v).map((n) => n.i + 1);
-    const rows = [{ text: L(`Tu línea afinada (aprox.): ${r.ok} de ${r.n}`, `Your line in tune (approx.): ${r.ok} of ${r.n}`), mark: r.ok === r.n ? "ok" : null }];
-    if (r.melody) rows.push({ text: L(`A la melodía: ${notesWord(r.melody)} ${listWords(nums("melody"))}`, `Joined the melody: ${notesWord(r.melody)} ${listWords(nums("melody"))}`), mark: "melody" });
-    const off = r.notes.filter((n) => n.verdict === "miss").map((n) => `${n.i + 1}${n.cents == null ? "" : n.cents > 0 ? "↑" : "↓"}`);
-    if (off.length) rows.push({ text: L(`Desafinadas (↑ alta, ↓ baja): ${listWords(off)}`, `Off pitch (↑ high, ↓ low): ${listWords(off)}`), mark: "miss" });
-    if (r.quiet) rows.push({ text: quietText(r, listWords(nums("quiet"))), mark: null });
-    if (r.melody && (K.bleedHeard(st) || probeUnknown(st))) rows.push({ text: L("Con altavoz, «a la melodía» es aproximado: usa auriculares.", "On a speaker, “joined the melody” is approximate: use headphones."), mark: null });
-    return rows;
-  }
-  /** Notes with too little of your voice: said apart when the microphone heard only the speaker there. */
-  function quietText(r, list) {
-    const words = notesWord(r.quiet);
-    if (r.notes.some((n) => n.verdict === "quiet" && n.bleedSec >= CFG.minHold)) {
-      return L(`Solo se oyó el altavoz, no tu voz: ${words} ${list}`, `Only the speaker was heard, not your voice: ${words} ${list}`);
-    }
-    return L(`Sin oírte: ${words} ${list}`, `Not heard: ${words} ${list}`);
+    return H.factPairs(st.last && st.last.r, probeUnknown(st)).map((row) => ({ text: say(row.pair), mark: row.mark }));
   }
   /** A symbol for the eye and the same in words for a screen reader. */
   function markHtml(mark) {
     const m = {
       ok: ["✓", L("todas afinadas", "all in tune")],
       melody: ["♪", L("te uniste a la melodía", "joined the melody")],
+      octave: [L("8ª", "8ve"), L("otra octava", "another octave")],
       miss: ["✗", L("fuera de tono", "off pitch")]
     }[mark];
     return m ? `<strong><span aria-hidden="true">${m[0]}</span><span class="sr-only">${m[1]}</span></strong>` : "";
@@ -479,8 +660,8 @@
         <div class="viz-row viz-head"><div class="mode-title">${L("Armoniza la frase", "Harmonise the phrase")}<span data-hl-phrase>${phraseText(st)}</span></div></div>
         ${K.stagesHtml()}
         <p class="cls-note" data-hl-bleed hidden>${L(
-          "El micrófono oye el altavoz. Con auriculares la app sabe cuándo te vas a la melodía; tus notas de armonía cuentan igual.",
-          "The microphone hears the speaker. With headphones the app can tell when you join the melody; your harmony notes count either way."
+          "El micrófono oye el altavoz: tus notas cuentan igual; con auriculares se sabe mejor cuándo te vas a la melodía.",
+          "The microphone hears the speaker: your notes still count; headphones tell better when you join the melody."
         )}</p>
         <ul class="cls-facts" data-hl-facts aria-label="${L("Tu última frase", "Your last phrase")}" hidden></ul>
         <div class="cls-row"><button type="button" class="btn btn-sm cls-btn" data-hl-more hidden>${L("Otra vuelta →", "Another round →")}</button></div>
@@ -501,8 +682,9 @@
       const st = this.state;
       if (st.stopped || !st.lesson) return;
       const now = performance.now();
-      st.lesson.start();
+      // The octave first: an octave moved before the first frame builds the first phrase there (no demo thrown away)
       this._watchShift();
+      st.lesson.start();
       this._trace(frame, now);
       st.lesson.frame(frame, now);
       this._paint(now);
@@ -512,6 +694,7 @@
       st.stopped = true;
       const patches = Object.assign(H.stopPatches(st.tally), K.selfRatePatch(st));
       this._review();
+      // The kit's selfRatePatch above stopped the lesson: Next and Replay are gone under the review
       return { patches, summary: this._summary() };
     },
     onUnmount() {
@@ -539,7 +722,7 @@
       st.cursor = null;
       st.bleedDb = [];
       st.trace = kit ? new kit.Trace(8) : null;
-      st.viz = { trace: st.trace || { pts: [] }, steps: [], i: -1, frac: null, dir: null, head: "", headAlt: [], right: "", rightAlt: [], headColor: null, marks: [], review: false, reviewRows: [] };
+      st.viz = { trace: st.trace || { pts: [] }, steps: [], i: -1, frac: null, dir: null, head: "", headAlt: [], right: "", rightAlt: [], headColor: null, marks: [], review: false, reviewRows: [], dim: false };
     },
     _listenStep() {
       return {
@@ -620,7 +803,7 @@
       K.bleedFeed(st, frame);
       this._probeLevel(frame);
       if (frame && frame.sounding && frame.rawFreq && !K.refSounding()) st.early += Math.min(50, frame.dtMs || 16) / 1000;
-      if (K.planState(st.stepPlan) === "done") return "next";
+      if (stepState(st) === "done") return "next";
       this._follow(frame);
     },
     /** While the demo sounds and the learner is silent: how loud the speaker is at the microphone. */
@@ -637,7 +820,7 @@
       this._play(H.togetherEvents(this.state.ph).events);
     },
     _togetherFrame(frame) {
-      if (K.planState(this.state.stepPlan) === "done") return "next";
+      if (stepState(this.state) === "done") return "next";
       this._follow(frame);
     },
     /** Where the demo is, and the highway's target on your note there. */
@@ -691,7 +874,7 @@
       if (!plan || tc == null) return;
       const P = piano();
       if (!s3.take) s3.take = H.newTake(st.ph, plan.t0 + s3.ev.start, H.latencyOf(P && P.ctx), this._floor(frame));
-      const ps = K.planState(plan);
+      const ps = stepState(st);
       // Cut (the app's piano, the octave): the phrase starts again, uncounted
       if (ps === "cut") {
         st.lesson.go(2);
@@ -700,7 +883,8 @@
       s3.phase = tc >= plan.t0 + s3.ev.start ? "sing" : "prep";
       const s = K.sampleOf(frame, now);
       H.feed(s3.take, { tc, midi: s.sounding ? s.midi : null, db: s.db });
-      if (ps === "done") this._settle(H.judge(s3.take), now);
+      // Judged once the demo has ended and the last note's window (moved by the output's delay) has closed
+      if (ps === "done" && H.takeDone(s3.take, tc)) this._settle(H.judge(s3.take), now);
     },
     /** The speaker's level (+6 dB), when step 1 measured it and the level can be trusted (no automatic gain). */
     _floor(frame) {
@@ -820,6 +1004,8 @@
       v.steps = chipsFor(st);
       v.i = st.stage <= 2 && !resultShown(st) && st.cursor && st.cursor.note >= 0 ? st.cursor.note : -1;
       v.frac = null;
+      // On your own the trace fades (feedback fades as the learner takes over); the result shows it whole
+      v.dim = st.stage === 2 && !resultShown(st);
     },
     /** The panel under the highway; `full` also rebuilds the facts list (a new result, a language switch). */
     _paintPanel(full) {
@@ -852,13 +1038,7 @@
       const v = st.viz;
       if (!v) return;
       const t = st.tally;
-      const rows = [];
-      if (t.scored > 0) {
-        rows.push(L(`Tu línea afinada (aprox.): ${t.ok} de ${t.notes} notas`, `Your line in tune (approx.): ${t.ok} of ${t.notes} notes`));
-        if (t.melody) rows.push(L(`A la melodía: ${t.melody} ${notesWord(t.melody)}`, `Joined the melody: ${t.melody} ${notesWord(t.melody)}`));
-      } else rows.push(L("Sin notas medidas: cuenta el paso 3, cuando cantas tú solo.", "No notes measured: step 3 counts, when you sing on your own."));
-      if (K.bleedHeard(st)) rows.push(L("El micrófono oyó el altavoz: usa auriculares.", "The microphone heard the speaker: use headphones."));
-      v.reviewRows = rows;
+      v.reviewRows = H.reviewPairs(t, K.bleedHeard(st)).map(say);
       v.head = t.scored > 0 ? L(`${t.ok} de ${t.notes} notas afinadas`, `${t.ok} of ${t.notes} notes in tune`) : L("Armoniza la frase", "Harmonise the phrase");
       v.headAlt = [];
       v.headColor = null;
@@ -867,14 +1047,12 @@
       v.dir = null;
       v.steps = st.last && st.last.r.outcome === "scored" ? st.last.r.notes.map((nt) => chipOf(st, nt)) : [];
       v.i = -1;
+      v.dim = false;
       v.review = true;
       this._paintPanel(true);
     },
     _summary() {
-      const t = this.state.tally;
-      if (!t.scored) return L("Sin notas medidas: cuenta solo el paso 3 (tú solo).", "No notes measured: only step 3 (on your own) counts.");
-      const slips = t.melody ? L(` · ${t.melody} a la melodía`, ` · ${t.melody} onto the melody`) : "";
-      return L(`${t.ok} de ${t.notes} notas de tu línea afinadas (aprox.)${slips}`, `${t.ok} of ${t.notes} notes of your line in tune (approx.)${slips}`);
+      return say(H.summaryPair(this.state.tally));
     }
   });
 })(typeof window !== "undefined" ? window : globalThis);

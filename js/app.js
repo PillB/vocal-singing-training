@@ -1112,6 +1112,20 @@
    * Sets --rail-t (top rail's bottom edge) and --rail-h (bottom rail plus a gap)
    * on the stage. Returns true when either moved.
    */
+  /**
+   * The room between the coach strip's top and the bottom rail, for a strip
+   * that scrolls inside (a class lesson on a phone on its side,
+   * css/scenes/class.css --coach-max). A share of the height alone (52vh) ran
+   * under the two-row rail at 568x320 and left the effort boxes under Detener.
+   */
+  function capCoachAboveRail(stage, rail) {
+    const coach = document.getElementById("stage-coach");
+    if (!coach || coach.hidden || !rail) return;
+    const room = Math.floor(rail.getBoundingClientRect().top - coach.getBoundingClientRect().top - 6);
+    const v = `${Math.max(80, room)}px`;
+    if (stage.style.getPropertyValue("--coach-max") !== v) stage.style.setProperty("--coach-max", v);
+  }
+
   function syncStageInsets() {
     try {
       const stage = document.getElementById("highway-stage");
@@ -1128,6 +1142,7 @@
       });
       syncPictureInset(stage, sr, shown);
       const rail = document.getElementById("hud-bottom-rail");
+      capCoachAboveRail(stage, rail);
       const rh = Math.ceil(rail?.getBoundingClientRect().height || 0);
       // +12px gap so mode-focus bottom stays above rail top
       const clear = Math.max(72, rh + 12 + Math.min(12, getViewportMetrics().safeBottom));
@@ -4420,7 +4435,7 @@
     chordHold: ["Mantener la nota en el acorde", "Hold your note in the chord"],
     harmonyLine: ["Armonizar la frase", "Harmonise the phrase"],
     vowelBridge: ["De I a A", "I to A"],
-    twangCompare: ["Twang con Ney", "Twang with Ney"]
+    twangCompare: ["Twang con ney y hey", "Twang on ney and hey"]
   };
 
   function modeDisplayName(modeId) {

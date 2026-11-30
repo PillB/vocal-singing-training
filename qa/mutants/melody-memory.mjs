@@ -25,12 +25,22 @@ export const NODE = [
   ["MM12 a saved level outside 1-6 is trusted, so a tampered history starts the take at level 98", FILE, "if (Number.isInteger(v) && v >= 1 && v <= MAX_LEVEL) return Math.max(1, v - 1);", "if (Number.isFinite(v)) return Math.max(1, v - 1);", NODE_TEST],
   ["MM13 a tritone may appear in a phrase", FILE, "if (Math.abs(degSemis(d) - degSemis(last)) === 6) return false;", "", NODE_TEST],
   ["MM14 the next phrase may be the tune just sung (the repeat check never runs)", FILE, "k < 8 && sameTune(ph, prev)", "k < 1 && sameTune(ph, prev)", NODE_TEST],
-  ["MM15 a key shift under half an octave reads as minus zero octaves", FILE, "const oct = Math.round(semis / 12) || 0;", "const oct = Math.round(semis / 12);", NODE_TEST]
+  ["MM15 a key shift under half an octave reads as minus zero octaves", FILE, "const oct = Math.round(semis / 12) || 0;", "const oct = Math.round(semis / 12);", NODE_TEST],
+  ["MM16 a miss after coming in under the starting note is judged a miss: the start the capture dropped counts against the learner", FILE, '    if ((outcome === "miss" || outcome === "unheard") && earlySec >= EARLY_SEC) return "early";\n', "", NODE_TEST],
+  ["MM17 the starting note's own echo in the microphone counts as the learner coming in early", FILE, "return finite(cueMidi) && foldDist(midi, cueMidi) > EARLY_OFF;", "return finite(cueMidi);", NODE_TEST],
+  ["MM18 octaves are not folded: a learner an octave above the starting note reads as singing another note", FILE, "return Math.min(d, 12 - d);", "return d;", NODE_TEST],
+  ["MM19 every take draws the same phrases in the same order (the per-take salt is ignored)", FILE, "return (base ^ (salt >>> 0)) >>> 0;", "return base >>> 0;", NODE_TEST],
+  ["MM20 a demo cut short moves the step on once its planned end reads done, as if heard", FILE, 'return { cut, next: ps === "done" && !cut };', 'return { cut, next: ps === "done" };', NODE_TEST]
 ];
 
 export const BROWSER = [
   ["MMB1 step 2 (Together) is scored like step 3, so the phrase sung with the guide counts", FILE, "st.lesson = K.lesson(this, [this._listenStep(), this._togetherStep(), this._soloStep()]);", "st.lesson = K.lesson(this, [this._listenStep(), this._soloStep(), this._soloStep()]);", SPEC, "wrong alone is not counted"],
   ["MMB2 Stop writes the learner's own recall-ease rating from the microphone's count", FILE, "const patches = Object.assign(M.stopPatches(st.tally), K.selfRatePatch(st));", "const patches = Object.assign(M.stopPatches(st.tally), K.selfRatePatch(st), { recallEase: st.tally && st.tally.passed ? 4 : 2 });", SPEC, "nothing measured writes nothing"],
   ["MMB3 step 1 plays nothing: the lesson moves on without the learner ever hearing the phrase", FILE, "this._play(M.listenEvents(st.ph, st.tonic).events);", "this._play([]);", SPEC, "sings it back right"],
-  ["MMB4 the speaker warning never shows, though the microphone hears the piano", FILE, "if (bleed) bleed.hidden = !K.bleedHeard(st);", "if (bleed) bleed.hidden = true;", SPEC, "speaker reaching"]
+  ["MMB4 the speaker warning never shows, though the microphone hears the piano", FILE, "if (bleed) bleed.hidden = !K.bleedHeard(st);", "if (bleed) bleed.hidden = true;", SPEC, "speaker reaching"],
+  ["MMB5 the early abstention is not wired: a phrase begun under the starting note is judged a miss", FILE, "      r.outcome = M.outcomeOf(r.outcome, s3.early);\n", "", SPEC, "comes in with the starting note"],
+  ["MMB6 a cut demo is forgotten on the next frame, so the step moves on at its planned end as if heard", FILE, "st.planCut = d.cut;", "st.planCut = false;", SPEC, "cut short"],
+  ["MMB7 the phrase does not move with the octave: lanes and scoring stay an octave from what plays", FILE, "if (st.ph) st.target = st.ph.semis.map((s) => st.tonic + s);", "", SPEC, "cut short"],
+  ["MMB8 a text built with a Spanish piece in its English half: after a switch the key row reads 'más grave'", FILE, 'const dir = lower ? ["más grave", "lower"] : [es, "higher"];', 'const dir = lower ? ["más grave", "más grave"] : [es, es];', SPEC, "sings it back right"],
+  ["MMB9 a language switch during the take leaves the panel's title, steps and buttons in the old language until Stop (the kit's watch)", "js/modes/class-kit.js", "        watchLang(mode);\n", "", SPEC, "landscape phone"]
 ];

@@ -53,6 +53,40 @@ retention on a voice task (Steinhauer & Grayhack 2000), so feedback fades in
 step 3. No trial has tested "I do, we do, you do" in singing; the copy never
 calls it proven.
 
+```mermaid
+stateDiagram-v2
+    [*] --> Idle: mount (panel rendered, pairs recorded)
+    Idle --> Listen: first microphone frame (start)
+    Listen --> Together: demo done / Next
+    Together --> OnYourOwn: Next or the step's own "next"
+    OnYourOwn --> HowWasIt: result shown / Next
+    Listen --> Listen: Replay (new plan)
+    Together --> Together: Replay
+    OnYourOwn --> OnYourOwn: Replay (keeps what was landed)
+    Listen --> Stopped: Stop
+    Together --> Stopped: Stop
+    OnYourOwn --> Stopped: Stop
+    HowWasIt --> Stopped: Stop
+    Stopped --> [*]: unmount (a new take mounts a new panel)
+    state OnYourOwn {
+        [*] --> Measured
+        Measured: cls-measured on the panel, app readouts hidden
+    }
+    state "Demo plan (orthogonal)" as Plan {
+        [*] --> None
+        None --> Playing: play()
+        Playing --> Done: end + 0.3 s
+        Playing --> Cut: piano silenced early
+        Cut --> Cut: any later read
+        Cut --> Playing: Replay schedules a new plan
+    }
+```
+
+Invariants: a step never moves on over a `Cut` plan; only `OnYourOwn`
+writes a measured patch; in `Stopped` Next and Replay are hidden and a click
+that reaches them does nothing; `cls-measured` holds only in a live, not
+stopped `OnYourOwn`; the language follows the page in every state.
+
 **State machine.** The lesson starts on the first engine frame, never in
 `onStart` (Start may still be waiting on the microphone prompt). `Next`
 works only while the lesson is live, so a click before Start does nothing
@@ -68,13 +102,59 @@ The click handlers check `disabled` themselves, because a script click on a
 disabled button inside a delegated listener still fires (CB5, CB6). The next
 take mounts a new panel.
 
+**A cut stays cut.** `planState` said `cut` only until the demo's planned
+end and `done` after it, so a demo the app's piano, an octave change or an
+audio interruption silenced moved the lesson on as if it had been heard. The
+plan now keeps `cut` once it has been seen cut, until Replay schedules a new
+one (CB14; the modes' own latches CHB, HLB, MMB and VBB rows stay as a second
+guard).
+
+**Stop takes the step buttons.** The lesson stays `live` after Stop (the
+review is drawn from it), so Next and Replay kept working under the review:
+Next moved the pills and Replay started a demo. Every lesson asks the kit for
+the effort patch at Stop, so `selfRatePatch` now calls the lesson's `stop()`,
+which hides both buttons, and the click handler ignores a click that still
+reaches them (CB15–CB17). Before Start the same holds: the idle panel offered
+Replay, and a demo started there kept playing into the permission prompt and
+under the take's own first demo once Start remounted the panel. Replay now
+shows only while the lesson is live, and the handler takes no click before
+Start (CB4, CB26). The rating belongs to step 4: a lesson that goes back for
+another round hides it again instead of leaving it, live and tappable, over
+the lanes (CB25).
+
+**Step 3 is the learner's own.** The lesson fades its own feedback in step 3,
+but the app's readouts kept running beside it: the note and cents in the
+stage corner and the tuning line under the stage ("Afinación grave · sube
+(−117¢)"), which through a speaker even named the piano as the learner. While
+step 3 runs the kit puts `cls-measured` on the panel and the stylesheet hides
+those readouts (the whole chip, by `visibility`, so nothing moves when they come back at step 4
+or at Stop). The class is on the panel, not the page, so a panel unmounted in
+the middle of step 3 takes it with it. Evidence: feedback given on every
+attempt guides performance and harms retention (the guidance hypothesis,
+Salmoni, Schmidt & Walter 1984; reduced relative frequency, Winstein &
+Schmidt 1990; on a voice task, Steinhauer & Grayhack 2000). Step 2 keeps the
+readouts: it is the guided step (CB18–CB21, CB24). The cue is a polite live
+region, and the microphone runs without echo cancellation, so a screen
+reader speaking a step-3 cue through the speaker was measured as the voice
+(in twang it opened the next take). In step 3 the cue is still written but
+not announced (`aria-live="off"`); it is announced again in step 4 and after
+Stop (CB27). The cost, stated: a screen-reader user without headphones hears
+step 3's instruction only by reading the cue.
+
 **Language.** The app relabels a running take at Stop, not live (it would
 otherwise rewrite text the learner is reading while they sing). The kit's own
 lines were relabelled, but a step's `enter`, `leave`, `frame` and `replay`
 write text outside `render`, so they were not: a learner who switched to
 English in step 3 kept "Lo haces tú" after Stop. `inStep()` now runs those
 hooks inside the kit's `recording()`, so every line a step writes has its
-pair in both languages (CB10, CB11).
+pair in both languages (CB10, CB11). The kit's own texts now follow a switch
+during the take too: each frame the lesson checks the page's language and
+relabels its panel from the recorded pairs, so the step names, the who-line,
+the buttons and the rating read in the new language at once (CB22). The
+effort advice is written on a tap, outside any recording, so its five pairs
+are recorded at render; before, it stayed in Spanish even after Stop (CB23).
+Each mode's own watcher repaints its facts. Not relabelled: text already
+drawn on the canvas at Stop (the review rows), in every lesson.
 
 **On a phone and on its side.** At 360 px the four pills wrapped to two rows
 and the guide line repeated the lesson's own cue, which left the pitch lanes
@@ -90,6 +170,17 @@ visualiser's 120 px floor, so the whole drawing was shrunk into the middle of
 the box at 69 % (CB12, CB13). The lanes are about 116 px tall at 360×740 and
 at least 120 px at 740×360; at 667×375 they are 114 px (5 % shrink, the
 bottom rail takes two rows there), and at 568×320 every exercise shrinks.
+Only the kit's own Next/Replay row takes that third column
+(`.cls-row:has(> [data-cls-next])`); a lesson's other rows ("Another round")
+stay full width under it. A step's result rows are capped at about two rows
+and scroll inside the strip, because three rows left the lanes about 30 px
+at 740×360. The strip's cap is the room down to the bottom rail, measured by
+the app (`--coach-max`, `capCoachAboveRail`), not only 52 % of the height: at
+568×320 the rail takes two rows and a 52 % strip ran under it, leaving the
+effort boxes under Detener (CB30). The eleven effort chips take one row only
+where 11 × 44 px fit (from 640 px wide); at 568 px they take two rows instead
+of scrolling sideways (CB28). Only the kit's own row joins the title row
+(CB29).
 
 ## 3. What the microphone may claim
 
@@ -227,20 +318,30 @@ runs. Thresholds marked *heuristic* have no published figure behind them.
   the octave, so the scale an octave up counts). Stray frames drain the gate
   at half rate; a gap over 150 ms empties it.
 - Feedback fades in step 3: a check without cents until the pass ends, and an
-  up or down hint only after 1.5 s out of tune and within ±150 cents. The cue
-  line stays the same for the whole pass: it is a live region, and a screen
-  reader naming every note would be heard by the microphone.
+  up or down hint only after 1.5 s out of tune and within ±150 cents, drawn
+  beside the dot on the lanes, never in the cue. No hint while the voice is
+  nearer the note it just landed than the next one (holding Mi is not "go up"
+  to Fa). The cue line stays the same for the whole pass: it is a live
+  region, and a screen reader naming every note would be heard by the
+  microphone.
 - s29 also says, after the pass, when the top note was louder than the first
   by more than 0.4 dB a semitone plus 6 dB (about 8.8 dB over a fifth; rising
   pitch alone adds a few dB). *Heuristic.*
 - s30 finds each M → A opening from the spectral tilt (the level of the
   signal's first difference, a gentle high-pass, against the level of the
-  signal), which a louder hum does not change, then checks
-  the pitch either side: within 35 cents is smooth. A level step over 9 dB at
-  the opening is "pushed". *Heuristic*: no published figure was found.
-- Writes `scaleNotes` (s29) or `smoothOpens` (s30, 0 when openings were heard
-  and none was smooth, nothing when none was heard) and the effort answer.
-  Never `evenHum` or `easyOpen`.
+  signal), then checks the pitch either side: within 35 cents is smooth. A
+  louder voice brightens on its own (about 0.6 dB per dB at 3 kHz), so the
+  balance must rise 4 dB plus 0.5 dB for every dB the level rose: a hum
+  pushed 8–12 dB louder is not an opening. The pitch after the opening is
+  read up to 0.2 s before the voice leaves the note and needs 100 ms; an
+  opening later than that is "unread" ("open earlier and hold the A"),
+  never a jump. A level step over 9 dB at the opening is "pushed".
+  *Heuristic*: no published figure was found for this balance measure.
+- Writes `scaleNotes` (s29) or `smoothOpens` (s30, 0 when openings were read
+  and none was smooth, nothing when none was read: a detector miss is not the
+  learner's 0) and the effort answer. Never `evenHum` or `easyOpen`. The
+  facts, the summary and the patch all describe the best measured pass;
+  Replay in step 3 keeps what the cut pass had landed.
 - Trade-offs: a mouth that opens with no change in brightness is not credited
   in s30; a jolt big enough to land on the next semitone reads as "no
   opening" rather than "jump" (the count is the same); a modest push under
@@ -251,7 +352,9 @@ runs. Thresholds marked *heuristic* have no published figure behind them.
 - Phrases are drawn from a seeded generator on the C major scale around C3:
   no repeated notes (two equal notes on one vowel merge into one), no
   tritone, a leap of a fourth or more turns back, at most an octave. The next
-  phrase is never the one just sung, even transposed.
+  phrase is never the one just sung, even transposed. Each take draws its own
+  order (a per-take salt), so a returning learner cannot learn the sequence
+  instead of the phrase.
 - Six levels: 1 three stepwise notes; 2 four or five notes with thirds;
   3 five or six notes with leaps up to a fifth, faster; 4 adds a 4 s silent
   wait; 5 adds a three-note figure a tritone away between hearing and singing
@@ -266,6 +369,19 @@ runs. Thresholds marked *heuristic* have no published figure behind them.
   apart. Rhythm is not scored.
 - At most two missed intervals are named, with what was sung. Marks are text
   and shape, not colour alone.
+- Singing before the starting note has finished is "early" when, for at least
+  0.25 s while it sounds, the voice is more than 0.6 semitones (folded to the
+  octave) away from it: the phrase repeats and the staircase does not move,
+  so a capture that lost the first notes is not scored. A voice within 0.6
+  semitones of the starting note cannot be told from its echo or the
+  speaker, so it is not early; a learner who sings note 1 in unison with the
+  starting note and moves on before it ends loses note 1 from the capture
+  and can be scored a miss (the cue says to wait for the note to end). The
+  cost of the rule is one unscored repeat for a learner who came in early
+  and also sang it wrong.
+- Composite lines are written whole in each language, so a switch never
+  leaves "2 semitones más grave". "Keep going: another phrase" sits under the
+  effort question, so the rating is seen first.
 - Writes `phrasesRight` and `topLevel` only once a phrase was scored, and the
   effort answer; never `recallEase`. The level is "the level reached in this
   lesson", never a memory score: no validated tonal-memory span exists.
@@ -283,6 +399,19 @@ runs. Thresholds marked *heuristic* have no published figure behind them.
   takes about 200–260 ms (Grell 2009): a reflex inside that time is not a
   pull. Windows follow what the learner hears: the output's delay
   (`outputLatency` + `baseLatency`, capped at 0.3 s) is subtracted.
+- A drift towards the entering voice is a pull only when it leaves the
+  singer further from their own note than they began: tuning onto the note
+  from 35 cents flat is a correction, not a pull.
+- Through a speaker, 0.3 s or more of set-aside frames on another chord tone
+  (±35 cents, the learner's octave) makes the entry "can't tell"; it is never
+  judged on the rest, so a pull is never credited as held. Each step-1 listen
+  measures the speaker afresh (15 % of the frames while the guide sounds), so
+  headphones put on after the warning are believed at the next listen. A
+  learner who skipped step 1 is asked to listen once without singing, not
+  told to use headphones.
+- After a pull the advice is "hear your note in your head before it enters
+  and keep your volume", not "sing softer": precision drops when the
+  reference is loud relative to your own voice (Ternström & Sundberg 1988).
 - Pitch is a ±0.1 s running median, because the pitch heard in a vibrato is
   its mean (Shonle & Horan 1980); per-frame judging marked a ±60 cent
   vibrato as off.
@@ -293,6 +422,11 @@ runs. Thresholds marked *heuristic* have no published figure behind them.
   octave or sub-harmonic reading is never a pull. Stopped after singing is a
   measured miss; never sang, or set aside as speaker, counts neither way.
 - The trace dims in step 3 (feedback fades) and shows in full at the result.
+- A guide cut short in step 2 holds the step: the cue and the highway's
+  header say "cut short: tap Listen again", and the entry chips stay where
+  the cut came. A guide that never sounded says so in both too.
+- Each round's row, the note line and the round label are built whole in
+  each language (`heldPair`, `rolePair`); no half carries the other's words.
 - Writes `heldEntries` only when an entry was measured, and the effort answer;
   never `ownLane`. A Stop in the middle of a round drops that round.
 
@@ -308,17 +442,122 @@ runs. Thresholds marked *heuristic* have no published figure behind them.
 - In tune is ±40 cents of the harmony note, not folded to the octave: the
   line sung an octave up is a sixth above the melody and is not credited. A
   slip onto the melody is told apart in any octave.
-- Pitch is a median of 5 frames (about 50 ms of lag, inside the 150 ms
-  slack). A phrase with too little sound is not a result: it asks again and
-  writes nothing.
+- Each note's window is [t + d + 0.15 s, t_next + d], with d the output's
+  delay capped at 0.35 s, so a Bluetooth output does not shrink it; the
+  phrase is judged after the last window closes.
+- Pitch is a 0.2 s median (about one vibrato cycle at 4.5–7 Hz), because the
+  pitch heard in a vibrato is its mean: a ±70–100 cent vibrato centred on the
+  note passes. A dropout of up to 60 ms is bridged; a longer break starts the
+  median again, so a note never lends its pitch across a breath.
+- Verdicts: in tune; "short" (in tune at least 125 ms and more on than off,
+  but found late: never called off pitch); "octave" (the line an octave
+  away: not credited, with "tap + / − beside octave"); "melody" (a slip onto
+  the melody, in any octave); "quiet"; off. The ↑/↓ arrow shows only beyond
+  ±40 cents. A phrase with too little sound is not a result: it asks again
+  and writes nothing.
+- The trace dims in step 3 and is whole in step 2, at the result and in the
+  review.
+- The result rows, the cue's tip, Stop's summary and the review rows are
+  built whole in each language and passed once: after Stop, a switch to
+  English reads "notes 1 and 2", not "notas 1 y 2".
+- Notes heard an octave up and others down get one row per direction, and the
+  advice is to stay in the line's octave, not "+" or "−", which would move
+  the other notes away.
 - Writes `harmonyNotes`, the in-tune notes over every scored phrase of the
   take (replays add), and the effort answer; never `ownLine`.
+
+### I to A on one note (`vowelBridge`, s34)
+
+- Three notes (C3, D3, E3, moved by the learner's octave). Step 1 plays the
+  demo voice opening I into A; step 2 sings it with the learner; in step 3
+  each note sounds once (1.2 s) before its breath, and only a breath that
+  starts after the note ends is read. The skill trained is the opening, not
+  finding D3 by ear; the cost is a 15 s pass.
+- The I and A ends come from the breath itself (its first and last 400 ms),
+  so any voice calibrates itself. At or below 300 Hz the vowel is read from
+  LPC F2: an opening needs F2 to fall at least 27 % (ln 0.32). Spanish male
+  formants put /i/ at about 2190 Hz, /e/ at 1830–1930 Hz and /a/ at about
+  1390 Hz (Chládková, Escudero & Boersma 2011), so I → E (and an /e/ as low
+  as 1650 Hz) is not an A. Above 300 Hz the 1.6–3.2 kHz against 0.5–1.25 kHz
+  balance is used instead; it cannot tell E from A, and a quieter A must fall
+  further than its quietness explains (about 1 dB per dB, Nordenberg &
+  Sundberg 2004), so singing the I softer is not an opening.
+- Clean: within ±40 cents, a move of at most 35 cents across the opening and
+  at most +6 dB (an A is a few dB louder than an I on its own). An exact
+  octave flip is folded away, because the detector errs by octaves on /i/.
+- A cut demo is held as cut until ▶ Listen again; an octave change in step 3
+  restarts it when nothing was read, otherwise sounds the next note again in
+  the new octave. While step 3 runs only the latest breath's row shows (all
+  three at step 4 and after Stop).
+- Writes `cleanOpens`, summed over passes (target 6 is two passes), a measured
+  0 when breaths were read and none was clean, nothing when no vowel could be
+  read; never `sameSpace`. With automatic gain on, the level is not compared.
+- With automatic gain on, a breath read only from the balance (above 300 Hz,
+  or with no F2) is "not readable (automatic volume)": neither credited nor
+  a miss, because the gain can even out an I that only fades so that it
+  reads like an opening. A breath read from F2 is still judged. A pass where
+  no breath could be judged says "you were heard, but the opening could not
+  be read" and writes nothing.
+- Note names and every row are built whole in each language (`namePair`),
+  so a switch after Stop turns "Do3" into "C3".
+
+### Twang with Ney and Hey (`twangCompare`, s35)
+
+- One note (C3 moved by the octave). Step 1 plays a neutral and a bright demo
+  Ney at the same gain. Step 2 is the calibration, never scored: three
+  neutral Neys, soft, normal and a bit stronger, each captured on its own
+  (opens after 0.15 s of sound, closes after 0.6 s of silence), at the same
+  distance from the microphone. Each gives one point (median level, median
+  ring = 2–4 kHz minus 0.1–1 kHz); a line is fitted through them, with the
+  learner's own slope when the takes span 3 dB, else 0.5 dB per dB.
+- Step 3 alternates Ney and Hey. A take is compared only when it is on its
+  note, the level is trusted (no automatic gain), the band above 3.6 kHz
+  arrives (not a narrowband link), clipping stays under 25 % and the level
+  sits inside the calibrated range ±2 dB. Louder than that reads "louder
+  than your neutral Neys: I do not compare the brightness" and counts as a
+  measured 0; softer is not compared.
+- Otherwise the residual (ring minus the neutral line at the take's own
+  level) of +3 dB or more is "brighter at the same level (approx.)" and
+  counts; −3 dB or less is "less bright". *Heuristic*, not validated against
+  expert ratings, so every verdict says approx.
+- Vowel check: per-frame LPC formants (F0 ≤ 300 Hz, F1 kept only at
+  ≥ 1.8·F0); a take whose F1 or F2 falls more than 26 % below the neutral's
+  is "another vowel" and is not compared. A spread /i/ brightens 2–4 kHz and
+  would otherwise count as twang. Rises are allowed: twang raises F1 and F2.
+- From C4 up (the octave +), an /i/'s F1 (about 270–360 Hz) sits under the
+  1.8·F0 line (471 Hz) and is never read, so the 26 % drop cannot see it.
+  The LPC there reads a formant at or near a harmonic: an /e/'s F1 lands near
+  the 2nd harmonic, over the line, an /i/'s near the 1st, under it. A take
+  whose F1 readings sit under the line in at least 75 % of its frames, after
+  a neutral whose F1 sat under it in at most 25 %, is another vowel; a take
+  half under is still the /e/. An F2-rise rule was tried and dropped: one
+  harmonic step at C4 is about 11 % of F2, and through the app's own reader
+  twang's /e/ (a true +8 %) read +5 % to +22 % and the /i/ +13 % to +29 %, so no line
+  separates them (LPC's pull toward the harmonics at high F0: Vallabha &
+  Tuller 2002; Shadle, Nam & Whalen 2016). The node test runs the real
+  `resonanceKit.formants` on a cascade-synthesised voice, two voices at three
+  bandwidths; the browser test runs the synthetic singer's /i/ at C4.
+- Next during a take that has enough sound judges it as Stop would. "↺
+  Neutral again" and an octave change drop it uncounted: there is no neutral
+  left to compare it with. In steps 2 and 3 Replay reads "▶ Hear the note" and
+  always plays the starting note, also when the step takes no more takes.
+- Frames held with the Space key carry no level. No cue says "nasal": twang
+  is not a lowered soft palate.
+- Writes `brightSameLevel` only when a take was compared, and the effort
+  answer; never `easyBright`. After four compared takes the rating step
+  comes up.
 
 ## 10. Tests and mutants
 
 - Node: `tests/node/class-kit.test.mjs` (18), `catalog-modes-gate.test.mjs`
-  (4), `skill-evidence-docs.test.mjs` (3), one per lesson mode.
-- Browser: `tests/class-lessons.spec.js` (the frame), one per lesson mode,
+  (4), `skill-evidence-docs.test.mjs` (3), and one file per lesson mode:
+  scale 28, melody memory 30, chord hold 28, harmony 29, I to A 20, twang 26.
+  Each runs the mode's pure logic (`window.VTClassLogic`) on synthetic traces
+  with a control that the wrong rule would pass.
+- Browser: `tests/class-lessons.spec.js` (the frame, 20 tests), one per lesson
+  mode (scale 12, melody memory 7, chord hold 12, harmony 9, I to A 13,
+  twang 12) driven by synthetic singers in `qa/voices/class-*.js` (right, wrong,
+  pushed, early, bleed through a simulated speaker),
   the "Clase 2 route" block of `tests/daily-loop.spec.js`, and
   `tests/class2-journey.spec.js`: a first visit and its Mínimo, three Clase 2
   days in one week and a comeback three weeks later, walking Inicio, Plan,
@@ -329,8 +568,22 @@ runs. Thresholds marked *heuristic* have no published figure behind them.
   correctly not counted.
 - Mutants in `qa/mutants/*.mjs`, sets `lessons` (node, in the contracts job)
   and `lessonsui` (browser, in the mutation matrix). Kit and route rows:
-  LK1–LK15, CS1–CS2, CR1 (node); CB1–CB4, CR2–CR6, CJ1–CJ2 (browser). Each
-  was run and turned its test red.
+  LK1–LK15, CS1–CS2, CR1 (node); CB1–CB31, CR2–CR8, CJ1–CJ2 (browser).
+  Lessons: CSC1–CSC13 and CSCB1–CSCB7 (no CSCB6); MM1–MM20 and MMB1–MMB9;
+  CH1–CH15 and CHB1–CHB16; HL1–HL28 and HLB1–HLB11; VB1–VB19 and
+  VBB1–VBB15; TW1–TW29 and TWB1–TWB16. Each was run and turned its test red.
+- When the kit took over the cut latch, the Stop buttons and the language
+  watch, the lessons' own copies became code no test could tell apart: their
+  mutants survived. The copies were removed rather than the mutants. CSCB5,
+  CHB5, CHB8, HLB6, HLB7, VBB8, MMB9 and TWB8 now plant the defect in the
+  kit and are killed by each lesson's own test. CSCB6 (the advice pairs, now
+  CB23) and chord hold's row for its private plan state (gone) were retired;
+  CHB9 now names chord hold's cut cue.
+- Twang's vowel rule at C4 was first written as an F2 rise and proved only on
+  ideal formant numbers. Run through the app's own LPC it failed (a true +17 %
+  /i/ read +13 %, twang's own +8 % read up to +22 %), so the test now drives
+  `resonanceKit.formants` on synthesised audio, and TW23–TW29 plant the
+  defects of the F1-line rule that replaced it.
 
 ## 11. Trade-offs, stated
 
@@ -344,3 +597,29 @@ runs. Thresholds marked *heuristic* have no published figure behind them.
    reaches the microphone.
 5. The effort answer is asked every lesson and never scored; it can only
    advise to go softer or stop.
+6. Step 3 hides the app's live tuning readouts. A learner who wants the
+   cents back has step 2, which can be replayed; the cost is less help in
+   the step that is measured, by design.
+7. A cut demo waits for ▶ Listen again: one more tap after an interruption,
+   but no step moves on over a demo the learner did not hear.
+8. On a phone on its side the strip scrolls as one, capped above the Detener
+   rail; nothing scrolls inside it, because a list scrolling inside a
+   scroller traps the swipe on touch and cannot take the keyboard in Safari.
+   The cost: at 568x320 the strip is about 90 px, so twang's level meter and
+   "↺ Neutral again" need a scroll of the strip, and at 740x360 the lanes keep
+   about 30 px in twang's step 3, where the meter, not the lanes, is the
+   measure.
+9. Real microphones, rooms, phones and voices are unverified: every
+   threshold was checked with synthetic singers and a simulated speaker.
+10. Twang at C4: a singer whose neutral /e/ already reads under the F1 line
+    gets no vowel check there, and a take with fewer than 8 readings is not
+    checked. Rejected alternative: an F2-rise line, which the LPC's harmonic
+    pull at C4 makes refuse real twang and pass the /i/.
+11. I to A under automatic gain: a voice above 300 Hz gets no opening credited
+    (the balance cannot be trusted when the gain evens the level). In a pass
+    where some breaths were judged and others not, the unjudged ones still sit
+    in "x of 3", with their row saying why; higher voices see this most.
+12. After Stop a language switch turns the panel's text; the highway's
+    canvas (its header, chips and review rows) keeps the language it had at
+    Stop until the next take. Every pair behind it is whole, so a canvas
+    relabel would get it right.

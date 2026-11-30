@@ -16,8 +16,8 @@
     "sha": "78e90230c5c5f665"
   },
   "css/scenes/class.css": {
-    "v": "20261130d",
-    "sha": "379b6400252fe087"
+    "v": "20261130i",
+    "sha": "40fc4ae12b3f262e"
   },
   "css/scenes/dynamics.css": {
     "v": "20261002a",
@@ -88,8 +88,8 @@
     "sha": "6ddbb40663db0968"
   },
   "js/app.js": {
-    "v": "20261130c",
-    "sha": "361c674510788865"
+    "v": "20261130e",
+    "sha": "812bd63a9c509f96"
   },
   "js/audio-recovery.js": {
     "v": "20261103c",
@@ -128,12 +128,12 @@
     "sha": "414c0bf8b52829e1"
   },
   "js/exercises-data.js": {
-    "v": "20261130b",
-    "sha": "abefdebfe48b840e"
+    "v": "20261130c",
+    "sha": "e6ad6afcb74654a8"
   },
   "js/exercises-locale-es.js": {
-    "v": "20261130b",
-    "sha": "e201c5c8c1cef053"
+    "v": "20261130c",
+    "sha": "5ed4b7fd1d4d0ed3"
   },
   "js/experiments-config.js": {
     "v": "20261121a",
@@ -168,32 +168,32 @@
     "sha": "2084d69ee381eb0d"
   },
   "js/modes/chord-hold.js": {
-    "v": "20261130b",
-    "sha": "631e87e2e153065f"
+    "v": "20261130f",
+    "sha": "f824b54bc49bc2db"
   },
   "js/modes/class-kit.js": {
-    "v": "20261130c",
-    "sha": "6dac2a99fda6ec1b"
+    "v": "20261130e",
+    "sha": "2b3ce34c7ae09009"
   },
   "js/modes/class-scale.js": {
-    "v": "20261130b",
-    "sha": "896d5ca7e32e2276"
+    "v": "20261130e",
+    "sha": "a79d67b0a891503d"
   },
   "js/modes/harmony-line.js": {
-    "v": "20261130b",
-    "sha": "3500f5a4aa512122"
+    "v": "20261130f",
+    "sha": "f328074dcbb53f40"
   },
   "js/modes/melody-memory.js": {
-    "v": "20261130b",
-    "sha": "6aefe488187dac3c"
+    "v": "20261130d",
+    "sha": "1b5ca12f44940752"
   },
   "js/modes/twang-compare.js": {
-    "v": "20261130a",
-    "sha": "bfca11b49573873a"
+    "v": "20261130d",
+    "sha": "f1c3fd02d8f87677"
   },
   "js/modes/vowel-bridge.js": {
-    "v": "20261130a",
-    "sha": "66db5f0ad5bc6d11"
+    "v": "20261130f",
+    "sha": "f17771b576f68bf1"
   },
   "js/piano.js": {
     "v": "20261123a",
@@ -220,8 +220,8 @@
     "sha": "7588085163805279"
   },
   "js/practice-profiles.js": {
-    "v": "20261130b",
-    "sha": "a8c1cc09ce6d9aa5"
+    "v": "20261130c",
+    "sha": "88dd3fbf30b03c22"
   },
   "js/privacy-switch.js": {
     "v": "20261111a",

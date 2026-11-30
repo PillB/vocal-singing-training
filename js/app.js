@@ -63,6 +63,8 @@
     pendingMicro: false,
     /** The reminder shown today, kept until dismissed (renderRetentionChrome). */
     remindDue: null,
+    /** The reminder dialog's opening, which each of its saves is judged against (VTReminders.beginEdit). */
+    reminderEdit: null,
     /** The guided step on the step-done card was listening when its clock ran out. */
     stepDoneMic: false,
     /**
@@ -9122,21 +9124,47 @@
     const wrap2 = $("#rem-time-2-wrap");
     const t2 = $("#rem-time-2");
     if (wrap2) wrap2.hidden = !isPro;
-    // Empty unless chosen: a pre-filled 09:00 was saved as if picked, and spent the day's reminder (QA-80). One
-    // the old form stored is not told; the field stays empty and a note names it, so the learner decides.
-    const unconfirmed = VTReminders.unconfirmedSecondTime(cfg);
-    if (t2) t2.value = unconfirmed ? "" : cfg.times[1] || "";
-    const note = $("#rem-time-2-note");
-    if (note) {
-      note.hidden = !(isPro && unconfirmed);
-      note.textContent = note.hidden ? "" : tt("retain.time2Unconfirmed", { time: clockTime(unconfirmed) });
-    }
+    // Empty unless chosen: a pre-filled 09:00 was saved as if picked, and spent the day's reminder (QA-80).
+    if (t2) t2.value = cfg.times[1] || "";
+    renderSecondTimeAsk(cfg, isPro);
+    renderSecondTimePaused(cfg, isPro);
     const bn = $("#chk-browser-notify");
     if (bn) bn.checked = !!cfg.browserNotify;
     // A browser without notifications (an iPhone outside the home screen) has
     // nothing to tick: the row would only ever answer "permission not granted".
     const notifyRow = bn?.closest(".retain-check");
     if (notifyRow) notifyRow.hidden = !("Notification" in window);
+  }
+
+  /**
+   * The old form's 09:00, kept aside and not told: a note under the second field names it and asks, with its two
+   * answers beside it (red team round 2: it could not be declined, and any other change threw it away). The
+   * field is described by the note while it shows, so a screen reader says it on reaching the empty field; a
+   * live region filled before the dialog opens said nothing.
+   */
+  function renderSecondTimeAsk(cfg, isPro) {
+    const box = $("#rem-time-2-ask");
+    const note = $("#rem-time-2-note");
+    if (!box || !note) return;
+    const pending = VTReminders.unconfirmedSecondTime(cfg);
+    box.hidden = !(isPro && pending);
+    note.textContent = box.hidden ? "" : tt("retain.time2Unconfirmed", { time: clockTime(pending) });
+    const t2 = $("#rem-time-2");
+    if (box.hidden) t2?.removeAttribute("aria-describedby");
+    else t2?.setAttribute("aria-describedby", "rem-time-2-note");
+  }
+
+  /**
+   * A second time chosen with Pro, on a plan without it: kept and silent, and said so in one line, so it does
+   * not stop without a word (red team round 2). The line sells nothing: the reminder is no way to the plans.
+   */
+  function renderSecondTimePaused(cfg, isPro) {
+    const line = $("#rem-time-2-paused");
+    if (!line) return;
+    // A second field equal to the first is no time of its own: 6:00 p.m. "paused" while it rings as the first.
+    const kept = VTReminders.secondTime(cfg);
+    line.hidden = isPro || !kept;
+    line.textContent = line.hidden ? "" : tt("retain.time2Paused", { time: clockTime(kept) });
   }
 
   /**
@@ -9348,6 +9376,9 @@
     window.VTFocusTrap?.release?.(modal);
     modal.onkeydown = null;
     modal.onclick = null;
+    // The fields as the learner left them settle the old 09:00, not a value typed on the way (RV-REM-1).
+    state.reminderEdit = null;
+    VTReminders.settleSecondTime();
     renderRetentionChrome();
   }
 
@@ -9356,6 +9387,8 @@
     if (!modal || !modal.hidden) return;
     renderRetentionChrome();
     syncReminderActions();
+    // After the redraw, which may tell a time that has passed: the dialog's saves are judged against this.
+    state.reminderEdit = VTReminders.beginEdit();
     modal.hidden = false;
     const on = !!$("#chk-reminders")?.checked;
     window.VTFocusTrap?.activate?.(modal, { initialFocus: $(on ? "#chk-reminders" : "#rem-time-1") });
@@ -9379,18 +9412,40 @@
     };
   }
 
+  /**
+   * The note's answers about the old form's 09:00: keep it as the second reminder, or not. The note that held
+   * focus is hidden, so the field it was about takes it (or the first, on a plan without a second).
+   */
+  function answerSecondTime(keep) {
+    VTReminders.answerSecondTime(keep, new Date(), state.reminderEdit);
+    const second = VTReminders.allowsSecondTime();
+    renderReminderSettings(VTReminders.getConfig(), second);
+    $(second ? "#rem-time-2" : "#rem-time-1")?.focus();
+  }
+
+  /** The note's two buttons. */
+  function bindSecondTimeAsk() {
+    $("#rem-time-2-keep")?.addEventListener("click", () => answerSecondTime(true));
+    $("#rem-time-2-drop")?.addEventListener("click", () => answerSecondTime(false));
+  }
+
   function bindRetention() {
     $("#btn-reminder")?.addEventListener("click", openReminders);
     $("#btn-reminder-classic")?.addEventListener("click", openReminders);
     const saveTimes = () => {
-      const times = [$("#rem-time-1")?.value || "18:00"];
-      if (VTReminders.allowsSecondTime() && $("#rem-time-2")?.value) times.push($("#rem-time-2").value);
-      // The module keeps the day's count of reminders given and owes none for a time already past.
-      VTReminders.saveTimes({
-        enabled: !!$("#chk-reminders")?.checked,
-        times,
-        browserNotify: !!$("#chk-browser-notify")?.checked
-      });
+      // An emptied first field keeps the stored time (the module's rule), never "18:00".
+      const times = [$("#rem-time-1")?.value || ""];
+      // On a plan without a second time the dialog hides its field, and the stored one is kept, silent, for a
+      // return to Pro: building the times from the visible fields alone erased it (red team round 2).
+      const second = VTReminders.allowsSecondTime() ? $("#rem-time-2")?.value : VTReminders.getConfig().times[1];
+      if (second) times.push(second);
+      // The module carries each time's "told today" over, field by field, from the dialog's opening, and owes
+      // none for a time already past.
+      VTReminders.saveTimes(
+        { enabled: !!$("#chk-reminders")?.checked, times, browserNotify: !!$("#chk-browser-notify")?.checked },
+        new Date(),
+        state.reminderEdit
+      );
       renderReminderSettings(VTReminders.getConfig(), VTReminders.allowsSecondTime());
     };
     $("#chk-reminders")?.addEventListener("change", async (e) => {
@@ -9413,7 +9468,12 @@
       renderRetentionChrome();
       syncReminderActions();
     });
-    $("#rem-time-1")?.addEventListener("change", saveTimes);
+    // A time field fires `change` at each keystroke that makes a time, and with "" when one is erased: an empty
+    // first field is one being typed, so it is neither saved nor drawn over with the stored time (RV-REM-1).
+    $("#rem-time-1")?.addEventListener("change", (e) => {
+      if (e.target.value) saveTimes();
+    });
+    bindSecondTimeAsk();
     $("#rem-time-2")?.addEventListener("change", () => {
       if (!VTReminders.allowsSecondTime()) {
         toast(tt("retain.proTime"));

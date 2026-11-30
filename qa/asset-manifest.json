@@ -84,8 +84,8 @@
     "sha": "6ddbb40663db0968"
   },
   "js/app.js": {
-    "v": "20261130b",
-    "sha": "051a238d04a211fe"
+    "v": "20261130f",
+    "sha": "b910fe9603ed9a7c"
   },
   "js/audio-recovery.js": {
     "v": "20261103c",
@@ -152,8 +152,8 @@
     "sha": "c71728a23a6aaa7d"
   },
   "js/i18n.js": {
-    "v": "20261130b",
-    "sha": "355addabd222e56c"
+    "v": "20261130c",
+    "sha": "3cbdc63474b03139"
   },
   "js/license.js": {
     "v": "20261130c",

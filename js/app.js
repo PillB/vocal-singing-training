@@ -2835,7 +2835,12 @@
       hiddenSince: null,
       saved: false,
       entryId: null,
-      creditedSec: 0
+      creditedSec: 0,
+      // Seconds "30 s más" asked the next take to run, until the Start it made goes live or is stopped (a Start
+      // the microphone refused keeps it for Reintentar); and the length this open's clock was asked for when that
+      // take began a new open after a Save, until the clock is the step's again (red team round 2 of QA-86)
+      askedSec: 0,
+      lengthSec: 0
     };
   }
 
@@ -2884,8 +2889,18 @@
    * prompt say "14s of 20:00".
    */
   function stepTargetSec(ex = state.exercise) {
-    if (state.timer?.total > 0) return state.timer.total;
+    const asked = openTimerSec();
+    if (asked > 0) return asked;
     return getExerciseTargetSec(ex);
+  }
+
+  /**
+   * The length this open's clock was asked for: the step's timer, or the 30 s that "30 s más" asked for after a
+   * Save, which start a take of their own (red team round 2 of QA-86). 0 when the exercise has no timer.
+   */
+  function openTimerSec() {
+    if (!(state.timer?.total > 0)) return 0;
+    return state.sessionPractice?.lengthSec || state.timer.total;
   }
 
   /**
@@ -4731,15 +4746,26 @@
   }
 
   function startNewTakeAfterSave() {
+    const asked = state.sessionPractice.askedSec;
     if (state.sessionPractice.saved) {
       resetSessionPractice();
-      resetRating();
-      const scored = $("#score-result");
-      if (scored) scored.hidden = true;
       // "Otra vez" is a new take, with the step's whole clock. The timer belonged to the open and ran on from the
       // saved take, so the new take's card read that take's time, and its time away (red team round 1 of QA-77).
       resetTimer();
+      // "30 s más" asked for a length of its own, and the reset ran the step's whole 1:30 (red team round 2).
+      if (asked > 0) timeTakeAsAsked(asked);
+      // The card is drawn once the clock is the new take's: drawn before, it read the old clock against the new one.
+      resetRating();
+      const scored = $("#score-result");
+      if (scored) scored.hidden = true;
     }
+  }
+
+  /** The new take runs the length "30 s más" asked for, and its card and leave question measure it against that. */
+  function timeTakeAsAsked(sec) {
+    state.timer.remaining = sec;
+    state.sessionPractice.lengthSec = sec;
+    $("#timer-display").textContent = formatTime(sec);
   }
 
   /**
@@ -5228,6 +5254,11 @@
       return;
     }
 
+    // The last take was rated while this Start waited on the microphone. The rating stands for that take, and this
+    // is a take of its own, as after "Otra vez": it went live in the saved open, whose time nothing recorded and
+    // whose leave asked nothing (red team round 2 of QA-86). Any length its Start asked for is kept.
+    startNewTakeAfterSave();
+    state.sessionPractice.askedSec = 0;
     setPracticeUI(true);
     runLiveTake(ex, profile, plan, { micOk, soundOk });
   }
@@ -5452,9 +5483,7 @@
     // on to that second call, and the larger number was saved and scored (QA-78).
     const wasLive = !!state.practiceLive;
     const hadTake = wasLive || !!state.practiceStarting;
-    // Invalidate any in-flight Start
-    state.practiceGen = (state.practiceGen || 0) + 1;
-    state.practiceStarting = false;
+    invalidateStart(hadTake);
     stopModeTicker();
     if (state._pianoKeepAlive) {
       clearInterval(state._pianoKeepAlive);
@@ -5468,11 +5497,27 @@
     if (answer?.patches) applyMetricPatches(answer.patches);
     setPracticeUI(false);
     $("#level-fill").style.width = "0%";
+    // The take's pitch game, which its rating reads: a Start resets the game before it knows its take will go
+    // live, so one abandoned on its way scored the last take from a game nobody sang (red team round 2 of QA-86).
+    if (wasLive) state.rate.pitch = state.pitchGame?.snapshot() || null;
     // This take's own words, kept whether or not the Stop is announced: a timer
     // that ends the take must not leave the previous take's numbers on the card,
     // and a stop with no take must not take them off it
     if (wasLive) state.rate.summary = answer?.summary || null;
     if (!silent) announceStop(answer);
+  }
+
+  /**
+   * No Start is on its way any more: one in flight is invalidated. The length "30 s más" asked for goes with the
+   * Start that asked: stopped on its way, it ran the next Empezar after a Save for 30 s instead of the step's whole
+   * clock (review of QA-89). A Start the microphone refused ended without a stop, and Reintentar, whose stop finds
+   * no take, still runs what was asked.
+   * @param {boolean} hadTake a take was live or its Start on its way
+   */
+  function invalidateStart(hadTake) {
+    state.practiceGen = (state.practiceGen || 0) + 1;
+    state.practiceStarting = false;
+    if (hadTake) state.sessionPractice.askedSec = 0;
   }
 
   /** The mode's own end of the take: its patches and summary, or null. */
@@ -5622,7 +5667,8 @@
    * @returns {{ done: number, total: number }} seconds
    */
   function takeTimes() {
-    const total = state.timer.total > 0 ? state.timer.total : 0;
+    // After a Save, "30 s más" is a take of 30 s, measured from where its clock started (red team round 2).
+    const total = openTimerSec();
     // The timer runs on while the page is hidden; that time was not sung (QA-77).
     const ran = total ? Math.max(0, Math.min(total, total - state.timer.remaining - hiddenSec())) : 0;
     return { done: Math.round(Math.max(ran, getPracticedSec())), total };
@@ -5630,7 +5676,7 @@
 
   /** A new exercise starts with nothing chosen. */
   function resetRating() {
-    state.rate = { feel: null, result: null, end: null, prevScore: null, firstWin: false, scored: null, nextId: null, summary: null };
+    state.rate = { feel: null, result: null, end: null, prevScore: null, firstWin: false, scored: null, nextId: null, summary: null, pitch: null };
     const more = $("#rate-more");
     if (more) more.open = rateQuiet();
     paintRating();
@@ -6258,10 +6304,13 @@
     }
   }
 
-  /** Pitch game → self-scores */
+  /**
+   * Pitch game → self-scores, from the rated take's own game as its Stop kept it: the live game is the next
+   * Start's, reset before it knew its take would go live (red team round 2 of QA-86).
+   */
   function fillPitchGameScores() {
-    if (state.pitchGame && state.exercise?.audio?.pitchViz) {
-      const snap = state.pitchGame.snapshot();
+    const snap = state.rate.pitch;
+    if (snap && state.exercise?.audio?.pitchViz) {
       const accInput = $('#metrics-form [name="accuracy"]');
       const precInput = $('#metrics-form [name="precision"]');
       if (accInput && accInput.type === "range") {
@@ -6442,7 +6491,8 @@
     // before stopPractice means an accidental early tap won't end the take.
     if (!canSaveRatedTake()) return;
     if (state.practiceLive) stopPractice(true);
-    else if (state.pitchRunning) stopPitchViz();
+    // A Start on its way keeps its highway: the rating is the last take's, and this take still goes live.
+    else if (state.pitchRunning && !state.practiceStarting) stopPitchViz();
     flushPracticeClock();
     fillBestHold();
     fillPitchGameScores();
@@ -6597,7 +6647,7 @@
   /* —— Timer —— */
   function startTimer() {
     if (state.timer.running) return;
-    if (state.timer.remaining <= 0) state.timer.remaining = state.timer.total;
+    if (state.timer.remaining <= 0) refillStepClock();
     state.timer.running = true;
     // Wall-clock: remaining anchored to now so interval drift doesn't steal seconds
     state.timer.startedAt = performance.now();
@@ -6719,9 +6769,19 @@
   function stopTimer(keepDisplay) {
     pauseTimer();
     if (!keepDisplay && state.exercise) {
-      state.timer.remaining = state.timer.total;
+      refillStepClock();
       $("#timer-display").textContent = formatTime(state.timer.remaining);
     }
+  }
+
+  /**
+   * The clock is the step's again, its whole length, and so is the open's: the 30 s that "30 s más" asked for
+   * after a Save end with their clock. Kept past it, Empezar ran the step's 1:30 while the card, the leave
+   * question and the practice credit measured that 1:30 against 0:30 (review of QA-89).
+   */
+  function refillStepClock() {
+    state.timer.remaining = state.timer.total;
+    if (state.sessionPractice) state.sessionPractice.lengthSec = 0;
   }
 
   function resetTimer() {
@@ -8029,6 +8089,8 @@
     $("#btn-step-done-more")?.addEventListener("click", () => {
       stepDoneChoice("more");
       hideStepDone();
+      // Kept for the take it asks for, past a rating given before that take goes live (startNewTakeAfterSave)
+      state.sessionPractice.askedSec = STEP_MORE_SEC;
       state.timer.remaining = STEP_MORE_SEC;
       $("#timer-display").textContent = formatTime(STEP_MORE_SEC);
       startPractice();

@@ -91,6 +91,11 @@ function tab(store, publicKeyJwk, opts = {}) {
   return { L, told, storageEvent: deliver };
 }
 
+/**
+ * Fifty turns of the event loop: room for something that should not happen (an ask, a call) to show, after what it
+ * would follow has been seen. Never a wait for a signature check: webcrypto runs those off the event loop, so a
+ * count of turns is not enough on a busy machine (RT3-TM-1); until() waits for one.
+ */
 const turns = async () => {
   for (let i = 0; i < 50; i += 1) await new Promise((r) => setImmediate(r));
 };
@@ -148,8 +153,8 @@ test("a licence another tab stored is taken up, and a check that ends late does 
   assert.equal(a.L.getClaims(), null, "the late check does not restore a licence that is gone");
   store.set(KEY, record(bruno, "lic_bruno"));
   a.storageEvent(KEY);
-  await turns();
-  assert.equal(a.L.getClaims()?.plan, "pro_yearly", "Bruno's stored licence is verified here too");
+  // Its signature check runs off the event loop (webcrypto): waited for, not counted in turns (RT3-TM-1).
+  await until(() => a.L.getClaims()?.plan === "pro_yearly", 2000, "Bruno's stored licence to be verified here too");
 });
 
 test("control: a write of another key, or the same licence written again, changes nothing here and tells nobody", async () => {
@@ -174,8 +179,8 @@ test("a licence another tab refreshed replaces this tab's in one change: Pro nev
   store.set(KEY, record(fresh));
   a.storageEvent(KEY);
   assert.equal(a.L.getClaims()?.plan, "pro_monthly", "while the new token is checked, the verified claims stand");
-  await turns();
-  assert.equal(a.L.getClaims()?.iat, lic.claims.iat - 60, "control: the new token is the one verified now");
+  // Read at once above, before the check can end; the swap itself is waited for, not counted in turns (RT3-TM-1).
+  await until(() => a.L.getClaims()?.iat === lic.claims.iat - 60, 2000, "the new token to be the one verified (control)");
   assert.ok(a.told.length > 0, "control: the listeners heard of the new token");
   assert.ok(!a.told.includes(null), `the listeners never heard "free" (${JSON.stringify(a.told)})`);
 });
@@ -342,3 +347,88 @@ test("Salir while the stored licence is still being checked at load leaves the p
   assert.equal(a.L.getStatus().state, "none");
   assert.deepEqual(a.told, [null], "and nobody is told Pro again");
 });
+
+/*
+ * Red-team round 3 (QA-91). keep() moves the generation counter too, so a refresh of the old licence answered after
+ * a purchase was kept in the same tab is dropped (RT3-TM-2: no test held that half of XT-6's fix). And a purchase
+ * claim stopped while the licence it was answered with is being checked keeps nothing (RT3-XT-1: the sign-out was
+ * checked only before that check).
+ */
+
+const json = (body) => new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
+
+test("a licence kept while the old one's refresh is out stays: the refresh's late answer does not replace it (RT3-TM-2)", async () => {
+  const lic = await mintLicense({ origin: ORIGIN, plan: "pro_monthly" });
+  const now = Math.floor(Date.now() / 1000);
+  // A guest's licence issued 30 h ago: the tab asks the worker for a fresh one as it opens.
+  const old = await lic.sign({ ...lic.claims, sub: "lic_old", iat: now - 30 * HOUR_S, exp: now + 40 * HOUR_S });
+  const bought = await lic.sign({ ...lic.claims, sub: "lic_bought", plan: "pro_yearly", iat: now, exp: now + 72 * HOUR_S });
+  const store = new Map([[KEY, record(old, "lic_old")]]);
+  let answer;
+  const held = new Promise((r) => (answer = r));
+  const asked = [];
+  // The worker answers each licence id with that licence's own fresh token, once the test lets it.
+  const fetch = async (url, init) => {
+    const { licenseId } = JSON.parse(init.body);
+    asked.push(licenseId);
+    await held;
+    return json({ ok: true, token: await lic.sign({ ...lic.claims, sub: licenseId, iat: now, exp: now + 72 * HOUR_S }) });
+  };
+  let checked = 0;
+  const verify = async (...args) => {
+    const ok = await webcrypto.subtle.verify(...args);
+    checked += 1;
+    return ok;
+  };
+  const a = tab(store, lic.publicKeyJwk, { fetch, verify });
+  await until(() => asked.length === 1, 2000, "the old licence's refresh to go out");
+  assert.deepEqual(asked, ["lic_old"], "control: the refresh asks about the old licence");
+  // Meanwhile the checkout's claim answers, and the purchase is kept (VTLicense.claim and VTAccount.adopt keep it so).
+  assert.equal((await a.L.adopt(bought, "lic_bought"))?.plan, "pro_yearly", "control: the purchase is kept");
+  const seen = checked;
+  answer();
+  // The refresh's answer has been checked; what is left of it runs before this poll's next turn (no network, no timer).
+  await until(() => checked === seen + 1, 2000, "the old licence's fresh token to be checked");
+  assert.equal(JSON.parse(store.get(KEY)).licenseId, "lic_bought", "the old licence's answer is not stored over the purchase");
+  assert.equal(a.L.getClaims()?.plan, "pro_yearly", "nor does it replace the purchase's claims here");
+  assert.deepEqual(asked, ["lic_old"], "control: only the refresh asked at load reached the worker");
+});
+
+for (const stopped of [true, false]) {
+  test(
+    stopped
+      ? "a purchase claim stopped while its answer's licence is being checked keeps nothing (RT3-XT-1)"
+      : "control: a purchase claim nobody stops keeps and stores the licence it was answered with",
+    async () => {
+      const lic = await mintLicense({ origin: ORIGIN, plan: "pro_yearly", provider: "creem" });
+      const store = new Map();
+      let release;
+      const held = new Promise((r) => (release = r));
+      let reached;
+      const checking = new Promise((r) => (reached = r));
+      // The licence the claim is answered with is checked; that check is held until the test lets it end.
+      const verify = async (...args) => {
+        reached();
+        await held;
+        return webcrypto.subtle.verify(...args);
+      };
+      const fetch = async () => json({ ok: true, token: lic.token, licenseId: "lic_bought" });
+      const a = tab(store, lic.publicKeyJwk, { fetch, verify });
+      const claiming = a.L.claim({ provider: "creem", sessionId: "ch_rt3" });
+      await checking;
+      // The learner signs out in another tab, and this tab follows (js/account.js followLicence stops its claims).
+      if (stopped) a.L.cancelClaims();
+      release();
+      const res = await claiming;
+      if (stopped) {
+        assert.equal(res.ok, false, "the claim reports no licence, so billing records no purchase");
+        assert.equal(store.has(KEY), false, "no licence is stored for whoever uses the browser next");
+        assert.equal(a.L.getClaims(), null, "nor is this signed-out tab Pro");
+      } else {
+        assert.equal(res.ok, true);
+        assert.equal(JSON.parse(store.get(KEY) || "null")?.licenseId, "lic_bought");
+        assert.equal(a.L.getClaims()?.plan, "pro_yearly");
+      }
+    }
+  );
+}

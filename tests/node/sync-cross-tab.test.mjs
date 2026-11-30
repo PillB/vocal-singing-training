@@ -7,7 +7,10 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { runInNewContext } from "node:vm";
 import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { createWorker, createBrowser, takes } from "./sync-env.mjs";
+
+const { mintLicense } = createRequire(import.meta.url)("../helpers/billing.js");
 
 const BRUNO_OWN = {
   v: 1,
@@ -511,4 +514,255 @@ test("signing out on a page without the licence script still drops the stored li
   store.set(KEY, JSON.stringify({ licenseId: "grant_ana", token: "header.payload.signature", storedAt: new Date().toISOString() }));
   await admin.win.VTAccount.signOut();
   assert.equal(store.has(KEY), false, "the last account's licence does not stay behind for whoever uses the browser next");
+});
+
+/*
+ * Red-team round 3 (QA-91). A tab that followed a sign-out went on with a purchase claim it had started under the
+ * session that left, and stored the licence for whoever signed in next (RT3-XT-1). A sign-out on a page without
+ * js/billing.js left the purchase still waiting for its licence, for the app's next load to claim signed out
+ * (RT3-XT-2). And a tab that followed the next sign-in sent the last account's unsent take into the newcomer's
+ * account when nobody's practice was on record (RT3-XT-3).
+ */
+const LICENCE_ID = "AbCdEfGhIjKlMnOpQrStUvWxYz0123456789-_abcde";
+
+/** Wait, a real millisecond at a time, until `cond()` holds; fails after `ms`. */
+async function until(cond, ms, what) {
+  const end = Date.now() + ms;
+  while (!cond()) {
+    if (Date.now() > end) throw new Error(`timed out waiting for ${what}`);
+    await new Promise((r) => setTimeout(r, 1));
+  }
+}
+
+/**
+ * A worker whose /v1/claim answers 202 (the payment's webhook has not landed) until `shop.landed`, then the licence
+ * bought; every other route is the real one. `served` lists the claim answers, in order.
+ */
+async function shop() {
+  const worker = createWorker();
+  const lic = await mintLicense({ origin: "https://site.test", provider: "creem" });
+  const shop = { landed: false, served: [] };
+  const serve = async (method, path, o) => {
+    if (path !== "/v1/claim") return worker.serve(method, path, o);
+    shop.served.push(shop.landed ? 200 : 202);
+    return shop.landed
+      ? { status: 200, data: { ok: true, token: lic.token, licenseId: LICENCE_ID } }
+      : { status: 202, data: { ok: false, reason: "pending" } };
+  };
+  return Object.assign(shop, { worker: { ...worker, serve }, lic });
+}
+
+/**
+ * Tabs A and B of the app (js/license.js loaded), Ana signed in in B when `ana`; tab A claims a purchase and is told
+ * to ask again (202). It asks again when the test fires its 1.5 s retry.
+ */
+async function claimWaiting(ana) {
+  const s = await shop();
+  const store = new Map();
+  const A = createBrowser(s.worker, { store, storageEvents: true, licence: s.lic.publicKeyJwk });
+  const B = createBrowser(s.worker, { store, storageEvents: true, licence: s.lic.publicKeyJwk });
+  if (ana) await B.signIn("ana@example.test");
+  await A.settle();
+  await B.settle();
+  assert.equal(!!A.win.VTAccount.getSessionToken(), ana, "control: tab A holds the session B holds");
+  const claiming = A.win.VTLicense.claim({ provider: "creem", sessionId: "ch_rt3" });
+  await A.settle();
+  assert.deepEqual(s.served, [202], "control: the claim waits for the webhook");
+  return Object.assign(s, { store, A, B, claiming });
+}
+
+/** The webhook lands, and tab A's claim asks again: its answer is the licence. */
+async function webhookLands(s) {
+  s.landed = true;
+  await s.A.fire([1500]);
+  await s.B.settle();
+  assert.deepEqual(s.served, [202, 200], "control: tab A's claim was answered with the licence bought");
+  return s.claiming;
+}
+
+test("Salir in another tab stops this tab's purchase claim: its late answer is neither kept nor stored for whoever signs in next (RT3-XT-1)", async () => {
+  const s = await claimWaiting(true);
+  await s.B.win.VTAccount.signOut();
+  await s.A.settle();
+  assert.equal(s.A.win.VTAccount.getSessionToken(), null, "control: tab A followed the sign-out");
+  const res = await webhookLands(s);
+  assert.equal(res.ok, false, "the claim reports no licence, so billing records no purchase");
+  assert.equal(s.store.has("vt_license_v1"), false, "no licence is stored on the signed-out browser");
+  assert.deepEqual([s.A, s.B].map((t) => t.win.VTLicense.getClaims()), [null, null], "and neither tab is Pro");
+});
+
+test("control: a purchase claim answered while the session stands keeps and stores the licence", async () => {
+  const s = await claimWaiting(true);
+  const res = await webhookLands(s);
+  assert.equal(res.ok, true);
+  assert.equal(JSON.parse(s.store.get("vt_license_v1") || "null")?.licenseId, LICENCE_ID);
+  assert.equal(s.A.win.VTLicense.getClaims()?.provider, "creem");
+  // Tab B takes it up from storage once its signature check, which runs off the event loop, has ended.
+  await until(() => s.B.win.VTLicense.getClaims()?.provider === "creem", 2000, "tab B to take up the licence tab A stored");
+});
+
+test("a guest's purchase claim goes on when the tab follows a sign-in: the licence lands, for the account to link (RT3-XT-1)", async () => {
+  const s = await claimWaiting(false);
+  await s.B.signIn("ana@example.test");
+  await s.A.settle();
+  assert.equal(s.A.win.VTAccount.getSessionToken(), s.B.win.VTAccount.getSessionToken(), "control: tab A followed the sign-in");
+  const res = await webhookLands(s);
+  assert.equal(res.ok, true, "the purchase made signed out still lands");
+  assert.equal(JSON.parse(s.store.get("vt_license_v1") || "null")?.licenseId, LICENCE_ID);
+});
+
+/**
+ * The app's next load on this browser, as index.html loads it (js/license.js, then js/billing.js), over `store`; it
+ * claims a purchase still waiting for its licence at once. `asked` lists the paths it sent. Timers never fire: a
+ * claim told to ask again stops there.
+ */
+function appLoads(store) {
+  const asked = [];
+  const localStorage = { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) };
+  const page = { getItem: () => null, setItem() {}, removeItem() {} };
+  const location = { href: "https://site.test/", origin: "https://site.test", pathname: "/", search: "", hash: "" };
+  const navigator = { language: "es-US", languages: ["es-US"] };
+  const win = {
+    VT_BILLING_CONFIG: { verification: { apiBaseUrl: "https://entitlements.test", publicKeyJwk: { kty: "EC", crv: "P-256", x: "x", y: "y" }, required: true } },
+    crypto: globalThis.crypto, addEventListener() {}, location, navigator, history: { replaceState() {} }, localStorage, sessionStorage: page,
+    document: { documentElement: { lang: "es" } }
+  };
+  win.window = win;
+  const fetch = async (url) => {
+    asked.push(new URL(url).pathname);
+    return new Response(JSON.stringify({ ok: false, reason: "pending" }), { status: 202, headers: { "content-type": "application/json" } });
+  };
+  const ctx = {
+    window: win, document: win.document, localStorage, sessionStorage: page, location, navigator, history: win.history, fetch, Response, URL,
+    URLSearchParams, TextEncoder, TextDecoder, atob, btoa, console, crypto: globalThis.crypto, Intl, setTimeout: () => 0, clearTimeout() {}
+  };
+  for (const f of ["license.js", "billing.js"]) runInNewContext(readFileSync(new URL(`../../js/${f}`, import.meta.url), "utf8"), ctx, { filename: f });
+  return { asked, billing: win.VTBilling };
+}
+
+/** The purchase record billing keeps for a checkout still waiting for its licence, under billing's own key, read from it. */
+const BILLING_KEY = appLoads(new Map()).billing.LS_KEY;
+const purchase = (status) => JSON.stringify({ status, plan: "pro_monthly", provider: "creem", source: "checkout_return", activatedAt: new Date().toISOString(), sessionId: "ch_rt3" });
+
+/** admin.html: js/account.js with neither js/license.js nor js/billing.js. Ana is signed in, and a purchase record is stored. */
+async function adminWith(status) {
+  const store = new Map();
+  const admin = createBrowser(createWorker(), { store });
+  assert.deepEqual([admin.win.VTLicense, admin.win.VTBilling], [undefined, undefined], "control: neither script on this page");
+  await admin.signIn("ana@example.test");
+  await admin.settle();
+  store.set(BILLING_KEY, purchase(status));
+  return { store, admin };
+}
+
+for (const salir of [true, false]) {
+  test(
+    salir
+      ? "Salir on a page without the billing script drops a purchase still waiting for its licence: the app's next load claims nothing (RT3-XT-2)"
+      : "control: with no Salir, the app's next load claims the purchase still waiting for its licence",
+    async () => {
+      // Back from the checkout, the webhook later than the return page's claims: the purchase still waits.
+      const { store, admin } = await adminWith("pending");
+      if (salir) await admin.win.VTAccount.signOut();
+      const app = appLoads(store);
+      if (salir) {
+        assert.deepEqual(app.asked, [], "the next load, signed out, does not claim the last account's purchase");
+        assert.equal(store.has(BILLING_KEY), false, "the record is gone, as billing's own sign-out drops it");
+      } else {
+        assert.deepEqual(app.asked, ["/v1/claim"], "the next load claims it");
+      }
+    }
+  );
+}
+
+test("Salir without the billing script drops what billing's own sign-out drops, status by status (RT3-XT-2)", async () => {
+  // Written out by hand: a record still waiting for its licence goes; one of a purchase claimed, or superseded, stays.
+  const expected = { pending: false, unclaimed: false, active: true, superseded: true };
+  for (const [status, kept] of Object.entries(expected)) {
+    // index.html: billing.js's forgetPendingClaim, which its sign-out calls (js/account.js dropPendingClaim).
+    const store = new Map();
+    const app = appLoads(store);
+    store.set(BILLING_KEY, purchase(status));
+    app.billing.forgetPendingClaim();
+    assert.equal(store.has(BILLING_KEY), kept, `control: billing's own sign-out, a ${status} record`);
+    const { store: adminStore, admin } = await adminWith(status);
+    await admin.win.VTAccount.signOut();
+    assert.equal(adminStore.has(BILLING_KEY), kept, `the admin page's sign-out, a ${status} record`);
+  }
+});
+
+const OWNER = "vt_sync_owner_v1";
+
+/**
+ * Tabs A and B; tab A has a second profile. Ana signs in in B, and tab A follows. With `synced`, B's first sync
+ * runs and puts Ana on record as the owner of this browser's practice; without, nobody is on record (her sign-in
+ * was made on admin.html, where sync does not run, or her first syncs failed).
+ */
+async function anaFollowed(synced) {
+  const worker = createWorker();
+  const store = new Map();
+  const A = createBrowser(worker, { store, storageEvents: true });
+  const B = createBrowser(worker, { store, storageEvents: true });
+  await A.settle();
+  const p2 = A.win.VTStorage.createProfile("Hija", { maxSlots: 3 }).id;
+  A.win.VTStorage.setActiveProfile("default");
+  await B.signIn("ana@example.test");
+  if (synced) await B.fire([0]);
+  await A.settle();
+  assert.equal(A.win.VTAccount.getSessionToken(), B.win.VTAccount.getSessionToken(), "control: tab A followed Ana's sign-in");
+  assert.equal(store.has(OWNER), synced, "control: whether anyone's practice is on record");
+  return { worker, store, A, B, p2, ana: B.win.VTAccount.getSessionToken() };
+}
+
+/** A take in tab A's second profile, then back to the first. */
+function takeInSecond(t, p2, marker) {
+  t.win.VTStorage.setActiveProfile(p2);
+  t.take(marker);
+  t.win.VTStorage.setActiveProfile("default");
+}
+
+/** Ana signs out in tab B, and tab A follows; tab A's quiet period then runs out signed out, sending nothing. */
+async function anaLeaves({ A, B }) {
+  await B.win.VTAccount.signOut();
+  await B.settle();
+  await A.settle();
+  assert.equal(A.win.VTAccount.getSessionToken(), null, "control: tab A followed the sign-out");
+  await A.fire([0, 8000]);
+}
+
+/** `email` signs in in tab B; tab A follows, and both tabs' timers run out twice. */
+async function signsInAndSettles({ A, B }, email) {
+  await B.signIn(email);
+  await B.settle();
+  await A.settle();
+  for (let i = 0; i < 2; i += 1) {
+    await B.fire([0, 8000]);
+    await A.fire([0, 8000]);
+  }
+  return B.win.VTAccount.getSessionToken();
+}
+
+test("a tab that follows the next sign-in sends the last account's unsent take nowhere, with nobody's practice on record (RT3-XT-3)", async () => {
+  const s = await anaFollowed(false);
+  // As Ana, in tab A, in the second profile; she signs out in tab B within the quiet period, before it is sent.
+  takeInSecond(s.A, s.p2, "ana-p2-unsent");
+  await anaLeaves(s);
+  const bruno = await signsInAndSettles(s, "bruno@example.test");
+  assert.ok(s.A.log.some((e) => e.token === bruno), "control: tab A followed Bruno's sign-in and asked the worker as him");
+  assert.deepEqual(takes((await s.worker.progress(bruno, s.p2)).doc), [], "Bruno's account holds none of Ana's take");
+  assert.ok(takes(s.A.win.VTStorage.readSyncBag(s.p2)).includes("ana-p2-unsent"), "control: the take is still on this browser");
+});
+
+test("control: a take made as an account that went up holds back nothing saved signed out afterwards (RT3-XT-3)", async () => {
+  const s = await anaFollowed(true);
+  takeInSecond(s.A, s.p2, "ana-p2-sent");
+  await s.A.fire([8000]);
+  assert.deepEqual(takes((await s.worker.progress(s.ana, s.p2)).doc), ["ana-p2-sent"], "control: Ana's take went up from tab A");
+  await anaLeaves(s);
+  takeInSecond(s.A, s.p2, "p2-signed-out");
+  // Its quiet period runs out signed out: what sends it is the follow of the next sign-in alone (XT-4).
+  await s.A.fire([8000]);
+  assert.equal(s.A.win.VTSync.getStatus().pending, true, "control: the take saved signed out is still waiting");
+  const ana = await signsInAndSettles(s, "ana@example.test");
+  assert.deepEqual(takes((await s.worker.progress(ana, s.p2)).doc), ["ana-p2-sent", "p2-signed-out"], "what was saved signed out reaches the account that signs in");
 });

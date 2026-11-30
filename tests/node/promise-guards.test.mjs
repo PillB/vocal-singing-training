@@ -395,12 +395,12 @@ export const PLAN_USES = {
     adopt: ["VTLicense:4", "keeps the licence the worker signed for this account"],
     heldPaidLicence: ["VTLicense:2", "the paid licence held here and not yet the account's, by id, so it is linked before the account's own answer replaces or drops it; it only reads"],
     forgetLicence: ["VTLicense:2", "clears the licence on signing out; on a page without js/license.js (admin.html, guide.html) removes its stored key, so no tab that follows the sign-out takes it up again (QA-88, XT-1)"],
-    dropPendingClaim: ["VTBilling:1", "on signing out, and only then, drops the checkout still waiting for its licence, so it is not linked to whoever signs in next"],
+    dropPendingClaim: ["VTBilling:2", "on signing out, and only then, drops the checkout still waiting for its licence, so it is not linked to whoever signs in next: billing's own drop, or, where js/billing.js is not loaded (admin.html), its record by key (QA-91, RT3-XT-2)"],
     refresh: ["VTLicense:1", "asks the worker for the account and its licence again"],
     getState: ["VTLicense:1", "the account's state: Pro when the account holds a signed licence"],
     init: ["VTLicense:1", "hands the licence its way to refresh itself"],
-    followLicence: ["VTLicense:2", "a session another tab stored: hands the licence its way to refresh, as init does, and has it read storage's licence again (QA-76)"],
-    "(top)": ["vt_license_v1:1 vt_pro_paid_first_v1:1", "the key of the first paid plan's event, sent once, and js/license.js's own key, removed on signing out where that script is not loaded (QA-88, XT-1)"]
+    followLicence: ["VTLicense:3", "a session another tab stored: hands the licence its way to refresh, as init does, and has it read storage's licence again (QA-76); when the session this tab held is the one leaving, stops its purchase claims, as the tab that signed out does (QA-91, RT3-XT-1). It runs only on another tab's sign-in or sign-out"],
+    "(top)": ["vt_billing_v1:1 vt_license_v1:1 vt_pro_paid_first_v1:1", "the key of the first paid plan's event, sent once, and the keys of js/license.js and js/billing.js, whose licence and purchase still waiting for its licence are removed on signing out where those scripts are not loaded (QA-88, XT-1; QA-91, RT3-XT-2)"]
   },
   "js/ads.js": {
     isProUser: ["VTBilling:1 isPro:1", "no ads for Pro"],
@@ -555,7 +555,7 @@ export const ACCOUNT_USES = {
     getState: ["VTLicense:1 signedIn:1", "the account itself: its state"],
     getSessionToken: ["getSessionToken:1", "the account itself: its session"],
     init: ["VTLicense:1", "the account itself: hands the licence its way to refresh"],
-    followLicence: ["VTLicense:2", "the account itself: the licence follows the session another tab stored, as init hands it (QA-76)"],
+    followLicence: ["VTLicense:3", "the account itself: the licence follows the session another tab stored, as init hands it (QA-76), and a purchase claim stops when the session this tab held leaves (QA-91, RT3-XT-1)"],
     "(top)": ["VTAccount:1 getSessionToken:2 renderGoogleButton:2 signInWithGoogle:2 startEmailSignIn:2 vt_account_plan_v1:1 vt_account_session_v1:1 vt_pending_link_v1:1 vt_pending_links_v2:1", "the account's storage keys and its exports, with the checkouts paid while signed in that wait to be tied to the account"]
   },
   "js/admin-layouts.js": {

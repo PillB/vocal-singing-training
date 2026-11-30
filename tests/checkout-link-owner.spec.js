@@ -196,6 +196,8 @@ async function sessionRoute(worker, license, request, path, body) {
   if (path === "/v1/me") return [200, await meBody(worker, license, who)];
   if (path === "/v1/me/link") return linkAnswer(worker, license, who, body);
   if (path === "/v1/me/progress") return [200, { ok: true, profiles: [], rev: 0, doc: null, updatedAt: 1 }];
+  // Nobody in these stories is an admin: the admin page shows its "not an admin" gate, with its Salir.
+  if (path.startsWith("/v1/admin/")) return [403, { ok: false, reason: "forbidden" }];
   return [404, { ok: false, reason: "not_found" }];
 }
 
@@ -630,4 +632,113 @@ test.describe("round two: the claim already running, and a session the worker re
     await expect.poll(() => worker.owner, { timeout: 10000 }).toBe(ANA.id);
     await expect.poll(() => licenceNow(page)).toEqual({ pro: true, provider: "creem", accountId: ANA.id });
   });
+});
+
+/**
+ * What this browser keeps of the purchase: whether a licence is stored, and the status of billing's purchase record
+ * (null when there is none).
+ */
+function keptNow(page) {
+  return page.evaluate(() => ({
+    licence: !!localStorage.getItem("vt_license_v1"),
+    purchase: JSON.parse(localStorage.getItem("vt_billing_v1") || "null")?.status || null
+  }));
+}
+
+/**
+ * Two tabs of the app with Ana signed in. Tab A holds a checkout waiting for its licence, as the return page leaves it,
+ * and claims it as a load does (`window.__claim`, the claim's own promise); the webhook is late, so the claim is told
+ * to ask again.
+ */
+async function claimingInTabA(context, worker, license) {
+  const session = issueSession(worker, ANA);
+  const tabs = [];
+  for (let i = 0; i < 2; i += 1) {
+    const page = await context.newPage();
+    await install(page, worker, license, { session });
+    await open(page, "");
+    await accountIs(page, ANA);
+    tabs.push(page);
+  }
+  await tabs[0].evaluate((sessionId) => {
+    const at = new Date().toISOString();
+    localStorage.setItem("vt_billing_v1", JSON.stringify({ status: "pending", plan: "pro_monthly", provider: "creem", source: "checkout_return", activatedAt: at, expiresAt: null, sessionId, verified: false }));
+    window.__claim = window.VTBilling.resumePendingClaim();
+  }, CHECKOUT);
+  await expect.poll(() => worker.claims, { timeout: 5000, message: "control: tab A's claim is waiting for the webhook" }).toBe(1);
+  return tabs;
+}
+
+test.describe("round three: a claim running in another tab, and Salir on a page without billing", () => {
+  test.use({ locale: "en-US", timezoneId: "America/New_York" });
+
+  test("Salir in another tab stops this tab's claim: the licence is neither stored on the signed-out browser nor linked to whoever signs in next (RT3-XT-1)", async ({ context }) => {
+    // Wrong (round two): only the tab that signed out stopped its claims. Tab A followed the sign-out in memory,
+    // its claim stored the licence when the webhook landed, both tabs were Pro signed out, and the next person's
+    // sign-in asked the worker to link Ana's purchase to their account.
+    const license = await mintLicense({ origin: BASE });
+    const worker = freshWorker();
+    const [a, b] = await claimingInTabA(context, worker, license);
+    await signOutByPanel(b);
+    await expect.poll(() => a.evaluate(() => window.VTAccount.getState().signedIn), { message: "control: tab A followed the sign-out" }).toBe(false);
+    worker.landed = true;
+    const res = await a.evaluate(() => window.__claim);
+    expect(worker.claims, "control: tab A asked again after the webhook landed, and was answered with the licence").toBe(2);
+    expect(res.ok, "the claim reports no licence").toBe(false);
+    expect(await keptNow(a), "nothing of Ana's purchase is kept on the signed-out browser").toEqual({ licence: false, purchase: null });
+    expect(await licenceNow(a)).toEqual(FREE);
+    expect(await licenceNow(b)).toEqual(FREE);
+    await signInByCode(b, BRUNO);
+    await b.evaluate(() => window.VTAccount.refresh());
+    expect(linksBy(worker, BRUNO), "nothing of Ana's is linked under Bruno's session").toEqual([]);
+    expect(worker.owner).toBeNull();
+  });
+
+  test("control: a claim answered while Ana is still signed in stores her licence, in both tabs", async ({ context }) => {
+    const license = await mintLicense({ origin: BASE });
+    const worker = freshWorker();
+    const [a, b] = await claimingInTabA(context, worker, license);
+    worker.landed = true;
+    const res = await a.evaluate(() => window.__claim);
+    expect(res.ok).toBe(true);
+    expect(await keptNow(a)).toEqual({ licence: true, purchase: "active" });
+    expect(await licenceNow(a)).toEqual({ pro: true, provider: "creem", accountId: null });
+    await expect.poll(() => licenceNow(b), { message: "tab B takes it up from storage" }).toEqual({ pro: true, provider: "creem", accountId: null });
+  });
+
+  for (const salir of [true, false]) {
+    test(
+      salir
+        ? "Salir on the admin page drops the checkout still waiting for its licence: the app's next load, signed out, neither claims it nor is Pro (RT3-XT-2)"
+        : "control: leaving the admin page without Salir, the app's next load claims the checkout still waiting",
+      async ({ page }) => {
+        // Wrong (round two): admin.html loads no js/billing.js, so its sign-out left the record, and the app's next
+        // load claimed Ana's licence signed out, for whoever used the browser next.
+        const license = await mintLicense({ origin: BASE });
+        const worker = freshWorker();
+        await install(page, worker, license, { session: issueSession(worker, ANA) });
+        await open(page, `?billing=success&checkout_id=${CHECKOUT}`);
+        await accountIs(page, ANA);
+        await expect.poll(() => worker.claims, { timeout: 5000 }).toBeGreaterThan(0);
+        expect(await claimWaiting(page), "control: the checkout waits for its licence").toBe(true);
+        await page.goto(`${BASE}/admin.html`, { waitUntil: "domcontentloaded" });
+        await expect(page.locator("body")).toHaveAttribute("data-gate", "notAdmin", { timeout: 10000 });
+        if (salir) {
+          await page.locator("#admin-signout").click();
+          await expect(page.locator("body")).toHaveAttribute("data-gate", "signedOut");
+        }
+        worker.landed = true;
+        await open(page, "");
+        if (salir) {
+          expect(await sentTo(page, worker, "/v1/claim"), "the next load claims nothing").toEqual([]);
+          expect(await keptNow(page)).toEqual({ licence: false, purchase: null });
+          expect(await licenceNow(page)).toEqual(FREE);
+        } else {
+          expect(await sentTo(page, worker, "/v1/claim"), "the next load claims it").toHaveLength(1);
+          // Ana is still signed in here, so her account links it too.
+          await expect.poll(() => licenceNow(page), { timeout: 8000 }).toMatchObject({ pro: true, provider: "creem" });
+        }
+      }
+    );
+  }
 });

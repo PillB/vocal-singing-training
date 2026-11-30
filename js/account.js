@@ -23,6 +23,9 @@
   const LS_KEY = "vt_account_session_v1";
   /** Where js/license.js keeps the licence (its LS_KEY); see forgetLicence(). */
   const LICENCE_KEY = "vt_license_v1";
+  /** Where js/billing.js keeps the purchase (its LS_KEY), and the statuses of one still waiting for its licence; see forgetWaitingPurchase(). */
+  const PURCHASE_KEY = "vt_billing_v1";
+  const WAITING_PURCHASE = new Set(["pending", "unclaimed"]);
   /**
    * Which KIND of access the last `/v1/me` reported. Display only, and kept
    * apart from the session for that reason: a signed licence token says
@@ -530,10 +533,24 @@
    */
   function dropPendingClaim() {
     try {
-      global.VTBilling?.forgetPendingClaim?.();
+      if (global.VTBilling?.forgetPendingClaim) global.VTBilling.forgetPendingClaim();
+      else forgetWaitingPurchase();
     } catch {
-      /* ignore */
+      /* private mode, or a record that is not JSON, which billing reads as none and keeps */
     }
+  }
+
+  /**
+   * What js/billing.js forgetPendingClaim drops, by key, on a page that
+   * loads this file without it (admin.html): a purchase record still waiting
+   * for its licence. Left there, the next load of the app, signed out,
+   * claimed the licence and was Pro for whoever used the browser next
+   * (RT3-XT-2). A record of anything else (a purchase claimed, a trial) is
+   * billing's to keep. The key and the statuses are billing.js's own.
+   */
+  function forgetWaitingPurchase() {
+    const rec = JSON.parse(localStorage.getItem(PURCHASE_KEY) || "null");
+    if (WAITING_PURCHASE.has(rec?.status)) localStorage.removeItem(PURCHASE_KEY);
   }
 
   /**
@@ -1358,9 +1375,21 @@
     return !!token || !session || sessionStored;
   }
 
-  /** The licence this tab verified was the last account's: refresh it for the new one, and read storage's again. */
-  function followLicence(token) {
+  /**
+   * The licence this tab verified was the last account's: refresh it for the
+   * new one, and read storage's again. When the session this tab held is the
+   * one leaving (a sign-out, or another account), a purchase claim this tab
+   * is still running stops too, as it does in the tab that signed out
+   * (dropPendingClaim): its answer, kept, was the paid licence of a browser
+   * nobody is signed in to, linked to whoever signed in next (RT3-XT-1). A
+   * sign-in followed from signed out leaves it running: a guest's purchase
+   * still lands, and the account links it.
+   * @param {string|null} token The session followed.
+   * @param {boolean} left Whether this tab held another session until now.
+   */
+  function followLicence(token, left) {
     try {
+      if (left) global.VTLicense?.cancelClaims?.();
       global.VTLicense?.setRefresher?.(token ? () => refresh() : null);
       global.VTLicense?.reload?.();
     } catch {
@@ -1384,12 +1413,13 @@
     const token = stored?.token || null;
     if (!storedSessionMoved(token)) return;
     const how = { followed: true };
+    const left = !!session?.token;
     // Memory only: the tab that signed in or out has written what is stored.
     session = token ? stored : null;
     sessionStored = !!token;
     snapshot = null;
     lastPlan = undefined;
-    followLicence(token);
+    followLicence(token, left);
     // Signed in, account not yet known: listeners (sync) see the new token now,
     // and the answer about whose it is follows.
     emit(how);

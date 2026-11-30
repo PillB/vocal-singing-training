@@ -19,7 +19,7 @@ import { createAccountEnv } from "../../workers/entitlements/test/fixtures.mjs";
 export const API = "https://entitlements.test";
 const ORIGIN = "https://site.test";
 const SOURCES = Object.fromEntries(
-  ["storage.js", "practice-days.js", "account.js", "sync.js"].map((f) => [f, readFileSync(new URL(`../../js/${f}`, import.meta.url), "utf8")])
+  ["storage.js", "practice-days.js", "license.js", "account.js", "sync.js"].map((f) => [f, readFileSync(new URL(`../../js/${f}`, import.meta.url), "utf8")])
 );
 
 /** One account worker (one database), shared by every browser built on it. */
@@ -119,11 +119,13 @@ function makeStorage(store, quota, wrote = () => {}) {
 /**
  * One browser tab: its own storage, the three real modules, and a fetch to `worker`.
  * @param {object} worker From createWorker().
- * @param {{store?: Map, quota?: number, extra?: object, days?: boolean, storageEvents?: boolean}} [opts] Shared
+ * @param {{store?: Map, quota?: number, extra?: object, days?: boolean, storageEvents?: boolean, licence?: object}} [opts] Shared
  *   storage (a reload, or a second tab), a quota in characters, more window globals
  *   (VT_WEEK_ELEMENTS), and the real day ledger (js/practice-days.js), which a take
  *   then records on as the app's save does. storageEvents: this tab hears the storage writes of the other
  *   tabs made with it on the same store, as a browser's storage event, and its page events through event().
+ *   licence: the real js/license.js too, loaded before js/account.js as index.html loads it, checking
+ *   licences against this public key (JWK); without it the tab is a page with no licence script (admin.html).
  */
 /** The open tabs that hear each other's storage writes, by the storage they share (opts.storageEvents). */
 const TABS = new WeakMap();
@@ -191,7 +193,9 @@ export function createBrowser(worker, opts = {}) {
   };
   const clearTimeout = (id) => timers.delete(id);
   const win = {
-    VT_BILLING_CONFIG: { verification: { apiBaseUrl: API } },
+    VT_BILLING_CONFIG: { verification: { apiBaseUrl: API, ...(opts.licence ? { publicKeyJwk: opts.licence } : {}) } },
+    // js/license.js checks signatures with the page's own SubtleCrypto.
+    crypto: webcrypto,
     addEventListener: opts.storageEvents
       ? (type, fn) => heard.set(type, [...(heard.get(type) || []), fn])
       : () => {},
@@ -206,11 +210,11 @@ export function createBrowser(worker, opts = {}) {
   const document = { documentElement: { dataset: {} } };
   const ctx = {
     window: win, document, localStorage, fetch, setTimeout, clearTimeout,
-    AbortController, Response, Request, Headers, Blob, TextEncoder, URL, Intl,
+    AbortController, Response, Request, Headers, Blob, TextEncoder, TextDecoder, atob, URL, Intl,
     console, crypto: webcrypto, CustomEvent: class { constructor(type) { this.type = type; } }
   };
   for (const [name, src] of Object.entries(SOURCES)) {
-    if (name !== "practice-days.js" || opts.days) runInNewContext(src, ctx, { filename: name });
+    if ((name !== "practice-days.js" || opts.days) && (name !== "license.js" || opts.licence)) runInNewContext(src, ctx, { filename: name });
   }
   // The page reads the ledger as it first draws (its backfill runs then, once),
   // before any take is recorded on it.

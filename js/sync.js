@@ -112,8 +112,30 @@
   // Kept in memory: the next visit tries once, in case the account has room.
   const refusals = new Map();
 
+  // The version of the last change each profile had while this tab held a
+  // session. Such a change is that account's, whoever is signed in by the time
+  // it goes up; one made signed out is nobody's yet (RT3-XT-3).
+  const changedSignedIn = new Map();
+
   function unpushed(profileId) {
     return (changedAt.get(profileId) || 0) > (pushedAt.get(profileId) || 0);
+  }
+
+  /** A profile's synced data changed here: it is to be pushed, and noted as made under the session held, if any. */
+  function noteChange(profileId) {
+    version += 1;
+    changedAt.set(profileId, version);
+    if (sessionToken()) changedSignedIn.set(profileId, version);
+  }
+
+  /**
+   * Whether every change waiting here was made while this tab held no
+   * session: none made as an account is still to go up. A push lifts a
+   * profile's mark (pushedAt), as it does its change.
+   * @returns {boolean} Answer.
+   */
+  function onlySignedOutUnpushed() {
+    return ![...changedSignedIn].some(([id, at]) => at > (pushedAt.get(id) || 0) && !deleted(id));
   }
 
   /**
@@ -492,8 +514,7 @@
       }
       const merged = mergeBag(global.VTStorage.readSyncBag(profileId), bag);
       global.VTStorage.writeSyncBag(merged, profileId);
-      version += 1;
-      changedAt.set(profileId, version);
+      noteChange(profileId);
       dataChanged(profileId);
       restored = true;
     }
@@ -1568,8 +1589,7 @@
     const changed = before !== null && JSON.stringify(current) !== before;
     global.VTStorage.writeSyncBag(changed ? mergeBag(current, doc) : doc, profileId);
     if (changed) {
-      version += 1;
-      changedAt.set(profileId, version);
+      noteChange(profileId);
       schedule();
     } else {
       pushedAt.set(profileId, version);
@@ -1655,8 +1675,7 @@
         return;
       }
       global.VTStorage.writeSyncBag(kept[id], id);
-      version += 1;
-      changedAt.set(id, version);
+      noteChange(id);
     });
     return kept;
   }
@@ -1798,8 +1817,7 @@
   // Anything a sync carries was just written: a take, a day's practice, the
   // plan, a goal. Asking here, once, means no screen has to remember to.
   global.VTStorage?.onSyncedChange?.((profileId) => {
-    version += 1;
-    changedAt.set(profileId, version);
+    noteChange(profileId);
     schedule();
     // An open panel stops saying "saved" the moment there is something new.
     emit();
@@ -1822,16 +1840,20 @@
         // send: the tab that signed in sends its own changes and the active
         // profile, not another profile this one practised in, and this tab's
         // panel said "not in your account yet" for good (XT-4). Once, after
-        // the quiet period, so the signing tab's first read goes first; and
-        // only from signed out: a change made as the last account is not the
-        // newcomer's (ownerStop asks whose it is before any of it goes).
+        // the quiet period, so the signing tab's first read goes first; only
+        // from signed out, and only when every change waiting here was made
+        // signed out. A change made here as the last account is not the
+        // newcomer's, and with no owner on record ownerStop asks nothing: the
+        // follow sent it into the newcomer's account (RT3-XT-3). It waits, as
+        // before XT-4, for the next change made here, which sends it with the
+        // rest: practice with no owner on record goes to whoever syncs it.
         const fromSignedOut = !seenToken;
         seenToken = token;
         // Nor does it sync on the account's answer that follows: the tab that
         // signed in does, and every open tab syncing at once collided (409s,
         // "not saved") and wrote the same revision once per tab.
         followedQuiet = token;
-        if (token && fromSignedOut && hasUnpushed()) schedule();
+        if (token && fromSignedOut && hasUnpushed() && onlySignedOutUnpushed()) schedule();
         emit();
         return;
       }

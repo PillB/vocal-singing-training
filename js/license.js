@@ -345,13 +345,15 @@
    * ask again (pending, or no answer).
    */
   async function claimOutcome(res, generation) {
-    // Signed out while this ran (js/billing.js forgetPendingClaim): the
-    // licence is not this browser's to keep any more.
+    const token = res.ok ? res.data?.token : null;
+    const claims = token ? await verifyToken(token) : null;
+    // Signed out while this ran, here (js/billing.js forgetPendingClaim) or
+    // in another tab this one followed (js/account.js followLicence): the
+    // licence is not this browser's to keep any more. Checked after the
+    // signature check, the last wait, so a sign-out made during it is not
+    // followed by a stored licence (RT3-XT-1).
     if (generation !== claimGeneration) return { ok: false, reason: "cancelled" };
-    if (res.ok && res.data?.token) {
-      const claims = await adopt(res.data.token, res.data.licenseId);
-      return claims ? { ok: true, claims } : { ok: false, reason: "bad_signature" };
-    }
+    if (token) return keep(token, res.data.licenseId, claims) ? { ok: true, claims } : { ok: false, reason: "bad_signature" };
     if (res.status === 202 || res.status === 0) return null;
     state = "none";
     emit();
@@ -362,7 +364,7 @@
     return { ok: false, reason: res.data?.reason || "error" };
   }
 
-  /** Stop every claim running in this page; see claim(). */
+  /** Stop every claim running in this page: an answer still to come is neither kept nor stored; see claim(). */
   function cancelClaims() {
     claimGeneration += 1;
   }

@@ -521,7 +521,8 @@ test("signing out on a page without the licence script still drops the stored li
  * session that left, and stored the licence for whoever signed in next (RT3-XT-1). A sign-out on a page without
  * js/billing.js left the purchase still waiting for its licence, for the app's next load to claim signed out
  * (RT3-XT-2). And a tab that followed the next sign-in sent the last account's unsent take into the newcomer's
- * account when nobody's practice was on record (RT3-XT-3).
+ * account when nobody's practice was on record (RT3-XT-3), at the follow and, once that was held, at the tab's next
+ * sync of any kind (CR-XT3-1).
  */
 const LICENCE_ID = "AbCdEfGhIjKlMnOpQrStUvWxYz0123456789-_abcde";
 
@@ -696,9 +697,10 @@ const OWNER = "vt_sync_owner_v1";
 /**
  * Tabs A and B; tab A has a second profile. Ana signs in in B, and tab A follows. With `synced`, B's first sync
  * runs and puts Ana on record as the owner of this browser's practice; without, nobody is on record (her sign-in
- * was made on admin.html, where sync does not run, or her first syncs failed).
+ * was made on admin.html, where sync does not run, or her first syncs failed). With `holdMe`, tab A's first ask of
+ * whose the session is (/v1/me) is held unanswered: `me.release()` lets it through.
  */
-async function anaFollowed(synced) {
+async function anaFollowed(synced, holdMe = false) {
   const worker = createWorker();
   const store = new Map();
   const A = createBrowser(worker, { store, storageEvents: true });
@@ -706,12 +708,13 @@ async function anaFollowed(synced) {
   await A.settle();
   const p2 = A.win.VTStorage.createProfile("Hija", { maxSlots: 3 }).id;
   A.win.VTStorage.setActiveProfile("default");
+  const me = holdMe ? A.gate((e) => e.method === "GET" && e.path === "/v1/me") : null;
   await B.signIn("ana@example.test");
   if (synced) await B.fire([0]);
   await A.settle();
   assert.equal(A.win.VTAccount.getSessionToken(), B.win.VTAccount.getSessionToken(), "control: tab A followed Ana's sign-in");
   assert.equal(store.has(OWNER), synced, "control: whether anyone's practice is on record");
-  return { worker, store, A, B, p2, ana: B.win.VTAccount.getSessionToken() };
+  return { worker, store, A, B, p2, me, ana: B.win.VTAccount.getSessionToken() };
 }
 
 /** A take in tab A's second profile, then back to the first. */
@@ -753,7 +756,69 @@ test("a tab that follows the next sign-in sends the last account's unsent take n
   assert.ok(takes(s.A.win.VTStorage.readSyncBag(s.p2)).includes("ana-p2-unsent"), "control: the take is still on this browser");
 });
 
-test("control: a take made as an account that went up holds back nothing saved signed out afterwards (RT3-XT-3)", async () => {
+/**
+ * Tab A syncs on its own after the follow, with no new change of its own: as js/app.js catchUpAccount does when
+ * the tab is shown again (VTSync.schedule(0)); then Bruno makes a take there, whose quiet period runs out.
+ */
+async function laterSyncs({ A }) {
+  A.win.VTSync.schedule(0);
+  await A.fire([0]);
+  A.take("bruno-own");
+  await A.fire([8000]);
+}
+
+test("nor does any later sync of that tab, shown again or after a take of the newcomer's: he is asked whose the practice is, and Ana gets her take back when she signs in again (CR-XT3-1)", async () => {
+  const s = await anaFollowed(false);
+  takeInSecond(s.A, s.p2, "ana-p2-unsent");
+  await anaLeaves(s);
+  const bruno = await signsInAndSettles(s, "bruno@example.test");
+  await laterSyncs(s);
+  assert.ok(s.A.log.some((e) => e.method === "GET" && e.path === "/v1/me" && e.token === bruno), "control: tab A asked whose the new session is");
+  assert.deepEqual(takes((await s.worker.progress(bruno, s.p2)).doc), [], "Bruno's account holds none of Ana's take");
+  assert.equal(s.A.win.VTSync.getStatus().otherOwner, true, "tab A asks Bruno whose this browser's practice is");
+  // He keeps his account's alone: what was here goes aside, his own take since he signed in goes up.
+  assert.equal((await s.A.win.VTSync.useAccountOnly()).ok, true, "control: Bruno's answer is taken");
+  await s.A.settle();
+  assert.deepEqual(takes((await s.worker.progress(bruno, s.p2)).doc), [], "nor after he answers");
+  assert.deepEqual(takes((await s.worker.progress(bruno)).doc), ["bruno-own"], "control: his own take reaches his account");
+  await s.B.win.VTAccount.signOut();
+  await s.B.settle();
+  await s.A.settle();
+  const ana = await signsInAndSettles(s, "ana@example.test");
+  assert.equal((await s.B.win.VTSync.useAccountOnly()).ok, true, "control: Ana keeps her account's alone");
+  // What she left here comes back, and goes up after the quiet period.
+  await s.B.fire([0, 8000]);
+  assert.deepEqual(takes((await s.worker.progress(ana, s.p2)).doc), ["ana-p2-unsent"], "Ana's take reaches her own account");
+});
+
+test("a take made before the tab knows whose the session is goes on record as that account's all the same (CR-XT3-1)", async () => {
+  const s = await anaFollowed(false, true);
+  await s.me.held;
+  assert.equal(s.A.win.VTAccount.getState().account, null, "control: tab A does not know whose the session is yet");
+  takeInSecond(s.A, s.p2, "ana-p2-unknown");
+  s.me.release();
+  await s.A.settle();
+  await anaLeaves(s);
+  const bruno = await signsInAndSettles(s, "bruno@example.test");
+  await laterSyncs(s);
+  assert.deepEqual(takes((await s.worker.progress(bruno, s.p2)).doc), [], "Bruno's account holds none of Ana's take");
+  assert.equal(s.A.win.VTSync.getStatus().otherOwner, true, "tab A asks Bruno whose this browser's practice is");
+});
+
+test("control: a take the newcomer makes while he is asked leaves the last account on record: the question stands, and her practice stays out of his account (CR-XT3-1)", async () => {
+  const s = await anaFollowed(true);
+  takeInSecond(s.A, s.p2, "ana-p2-sent");
+  await s.A.fire([8000]);
+  assert.deepEqual(takes((await s.worker.progress(s.ana, s.p2)).doc), ["ana-p2-sent"], "control: Ana's take went up from tab A");
+  await anaLeaves(s);
+  const bruno = await signsInAndSettles(s, "bruno@example.test");
+  assert.equal(s.A.win.VTSync.getStatus().otherOwner, true, "control: Bruno is asked whose the practice is");
+  await laterSyncs(s);
+  assert.equal(s.A.win.VTSync.getStatus().otherOwner, true, "the question stands after his take");
+  assert.deepEqual(takes((await s.worker.progress(bruno, s.p2)).doc), [], "Bruno's account holds none of Ana's practice");
+});
+
+test("control: what was saved signed out after the last account's take went up reaches that account when it signs in again (XT-4, RT3-XT-3)", async () => {
   const s = await anaFollowed(true);
   takeInSecond(s.A, s.p2, "ana-p2-sent");
   await s.A.fire([8000]);

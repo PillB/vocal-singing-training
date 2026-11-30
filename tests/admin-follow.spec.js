@@ -10,6 +10,10 @@
  * admin's own name (UX-2, mutant SY84). And a sign-out made here left the licence in storage, because this page has
  * no js/license.js to clear it, for every app tab that followed to take up again (XT-1, mutant SY75 in the node
  * tests; the cross-page case below).
+ *
+ * Red-team round 3, review (QA-91, CR-XT3-1). Sync does not run here, so a sign-in made here put nobody's practice on
+ * record: a take the app saved as that account, unsent when it signed out here, went into the next account signed in
+ * here at the app's next sync of any kind. Mutant SY94 (node tests; also killed by the last test below).
  */
 const { test, expect } = require("@playwright/test");
 const path = require("path");
@@ -221,4 +225,61 @@ test("signing out on the admin page ends Pro in the app's open tab too, and afte
   await app.reload({ waitUntil: "domcontentloaded" });
   await app.waitForFunction(() => window.VTLicense?.getStatus().state === "none" && window.VTAccount && !window.VTAccount.getState().signedIn);
   expect(await state(), "nor after a reload").toEqual(free);
+});
+
+test("a take saved in the app while Ana is signed in on the admin page stays out of the next account's: the app asks whose it is, shown again too (CR-XT3-1)", async ({ context }) => {
+  // Wrong (QA-91 as first written): sync does not run on admin.html, so nobody's practice was on record. Ana's take
+  // in the app's second profile, unsent when she signed out there, went into Bruno's account at the app tab's next
+  // sync of any kind after he signed in there (shown again: js/app.js catchUpAccount; or a take of his).
+  const worker = await localWorker();
+  const ana = await worker.signIn("ana@example.com", { displayName: "Ana" });
+  const bruno = await worker.signIn("bruno@example.com", { displayName: "Bruno" });
+  const log = [];
+  const app = await context.newPage();
+  await wire(app, worker, undefined, log, { name: "app" });
+  await app.goto(`${BASE}/index.html`, { waitUntil: "domcontentloaded" });
+  await app.waitForFunction(() => !!window.VTSync && !!window.VTStorage);
+  const p2 = await app.evaluate(() => {
+    const id = window.VTStorage.createProfile("Hija", { maxSlots: 3 }).id;
+    window.VTStorage.setActiveProfile("default");
+    return id;
+  });
+  const accountInApp = (id) => app.waitForFunction((x) => window.VTAccount.getState().account?.id === x, id, { timeout: 10000 });
+
+  const admin = await context.newPage();
+  await wire(admin, worker, { token: ana.token, expiresAt: ana.expiresAt }, log, { name: "admin" });
+  await admin.goto(`${BASE}/admin.html`, { waitUntil: "domcontentloaded" });
+  await expect(admin.locator("body"), "control: Ana is signed in on the admin page").toHaveAttribute("data-gate", "admin", { timeout: 15000 });
+  await accountInApp(ana.accountId);
+  expect(await app.evaluate(() => localStorage.getItem("vt_sync_owner_v1")), "control: nobody's practice is on record").toBeNull();
+
+  // As Ana, in the app's second profile; she signs out on the admin page before it is sent.
+  await app.evaluate((id) => {
+    window.VTStorage.setActiveProfile(id);
+    window.VTStorage.saveExerciseResult("ex-1", { score: 7, notes: "ana-p2-unsent", durationSec: 60 });
+    window.VTStorage.setActiveProfile("default");
+  }, p2);
+  await admin.locator("#admin-signout").dispatchEvent("click");
+  await expect(admin.locator("body")).toHaveAttribute("data-gate", "signedOut");
+  await app.waitForFunction(() => !window.VTAccount.getState().signedIn);
+  expect(await app.evaluate(() => window.VTSync.getStatus().pending), "control: the take is still unsent").toBe(true);
+
+  // Bruno signs in on the admin page; the app follows.
+  await admin.evaluate((rec) => localStorage.setItem("vt_account_session_v1", JSON.stringify(rec)), { token: bruno.token, expiresAt: bruno.expiresAt });
+  await accountInApp(bruno.accountId);
+  await expect.poll(() => app.evaluate(() => window.VTSync.getStatus().otherOwner), { message: "the app asks Bruno whose this browser's practice is" }).toBe(true);
+
+  // The app tab is shown again, as the learner switches back to it, and every sync it would start stops at the question.
+  await app.evaluate(() => {
+    let state = "hidden";
+    Object.defineProperty(document, "visibilityState", { configurable: true, get: () => state });
+    document.dispatchEvent(new Event("visibilitychange"));
+    state = "visible";
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  expect(await app.evaluate((id) => window.VTSync.syncNow(id), p2), "a sync of the second profile stops at the question").toEqual({ ok: false, reason: "other_owner" });
+  const brunoP2 = await worker.call("GET", `/v1/me/progress?profileId=${encodeURIComponent(p2)}`, { token: bruno.token });
+  const notes = Object.values(brunoP2.body?.doc?.progress || {}).flatMap((r) => (r.history || []).map((h) => h.notes));
+  expect(notes, "Bruno's account holds none of Ana's take").toEqual([]);
+  expect(log.filter((e) => e.tab === "app" && e.method === "PUT" && e.token === bruno.token), "nothing was written as Bruno from the app").toEqual([]);
 });

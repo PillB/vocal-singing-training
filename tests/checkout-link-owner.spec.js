@@ -81,6 +81,8 @@ function freshWorker(over) {
     links: [],
     claims: 0,
     meGate: null,
+    // A path whose next request is refused (401), as the worker answers a session ended elsewhere.
+    refuseNext: null,
     ...(over || {})
   };
 }
@@ -192,7 +194,10 @@ async function sessionRoute(worker, license, request, path, body) {
     worker.live.delete(token);
     return [200, { ok: true }];
   }
-  if (!who) return [401, { ok: false, reason: "no_session" }];
+  if (!who || worker.refuseNext === path) {
+    worker.refuseNext = null;
+    return [401, { ok: false, reason: "no_session" }];
+  }
   if (path === "/v1/me") return [200, await meBody(worker, license, who)];
   if (path === "/v1/me/link") return linkAnswer(worker, license, who, body);
   if (path === "/v1/me/progress") return [200, { ok: true, profiles: [], rev: 0, doc: null, updatedAt: 1 }];
@@ -741,4 +746,93 @@ test.describe("round three: a claim running in another tab, and Salir on a page 
       }
     );
   }
+});
+
+/** What the return page says once a claim stopped by a sign-out comes back (pricing.toast.verifyStopped, en). */
+const STOPPED =
+  "You were signed out, so this browser stopped waiting for your payment to be confirmed. Sign in again with the account you paid with. If you were charged and Pro doesn’t switch on, contact support with your receipt.";
+/** What it says of a claim that will be asked again (pricing.toast.verifyFailed, en). */
+const ASKED_AGAIN =
+  "The provider hasn’t confirmed the payment yet. We check again each time you open the app, for up to 7 days after the payment, and when you tap “Check my payment”. If you were charged and Pro doesn’t switch on, contact support with your receipt.";
+const VERIFIED = "Payment verified — Pro is active in this browser.";
+
+/** Show this tab's toasts (the e2e flag hides them) and note each one as it is written, so none replaced is missed. */
+async function noteToasts(page) {
+  await page.addInitScript(() => {
+    sessionStorage.setItem("vt_debug", "1");
+    window.__toasts = [];
+    document.addEventListener("DOMContentLoaded", () => {
+      const el = document.getElementById("toast");
+      const note = () => el.textContent && window.__toasts.push(el.textContent);
+      if (el) new MutationObserver(note).observe(el, { childList: true, characterData: true, subtree: true });
+    });
+  });
+}
+
+/** The toasts tab `page` has shown, in order. */
+function toastsOf(page) {
+  return page.evaluate(() => window.__toasts.slice());
+}
+
+/**
+ * Two tabs of the app with Ana signed in. Tab B is open first; tab A is the return page from Creem's checkout, come
+ * back before the webhook: its claim is told to ask again (202) and keeps asking, as the page does. Tab B, loaded
+ * before there was a purchase to claim, claims nothing.
+ */
+async function returnPageWaiting(context, worker, license) {
+  const session = issueSession(worker, ANA);
+  const b = await context.newPage();
+  await install(b, worker, license, { session });
+  await open(b, "");
+  await accountIs(b, ANA);
+  const a = await context.newPage();
+  await install(a, worker, license, { session });
+  await noteToasts(a);
+  await open(a, `?billing=success&checkout_id=${CHECKOUT}`);
+  await accountIs(a, ANA);
+  expect(await sentTo(b, worker, "/v1/claim"), "control: tab B claims nothing").toEqual([]);
+  await expect.poll(() => worker.claims, { timeout: 5000, message: "control: the return page's claim waits for the webhook" }).toBeGreaterThan(0);
+  expect(await claimWaiting(a), "control: the checkout waits for its licence").toBe(true);
+  return { a, b };
+}
+
+test.describe("round three, review: what the return page says of a claim a sign-out stopped", () => {
+  test.use({ locale: "en-US", timezoneId: "America/New_York" });
+
+  for (const where of ["in another tab", "here"]) {
+    test(`Salir ${where} while the return page's claim waits: it says the browser stopped waiting, and promises no check it will not make (CR-XT1-TOAST)`, async ({ context }) => {
+      // Wrong (QA-91 as first written): the stopped claim fell through to "We check again each time you open the
+      // app … and when you tap “Check my payment”", while the sign-out had dropped the purchase record, so no load
+      // checked again and the button was gone. Before QA-91, in another tab, it said "Payment verified".
+      const license = await mintLicense({ origin: BASE });
+      const worker = freshWorker();
+      const { a, b } = await returnPageWaiting(context, worker, license);
+      await signOutByPanel(where === "here" ? a : b);
+      await expect.poll(() => a.evaluate(() => window.VTAccount.getState().signedIn), { message: "control: the return page is signed out" }).toBe(false);
+      worker.landed = true;
+      await expect.poll(() => toastsOf(a), { timeout: 15000, message: "the return page says the browser stopped waiting" }).toContain(STOPPED);
+      const said = await toastsOf(a);
+      expect(said, "nothing promises a check that will not come").not.toContain(ASKED_AGAIN);
+      expect(said, "nor says Pro is on").not.toContain(VERIFIED);
+      expect(await claimWaiting(a), "control: nothing is left here to check again").toBe(false);
+      expect(await licenceNow(a)).toEqual(FREE);
+    });
+  }
+
+  test("control: a claim stopped by following a refused session still promises the check, and the next load makes it", async ({ context }) => {
+    const license = await mintLicense({ origin: BASE });
+    const worker = freshWorker();
+    const { a, b } = await returnPageWaiting(context, worker, license);
+    // The worker refuses Ana's session (ended elsewhere, or expired) when tab B next asks with it; tab A follows.
+    worker.refuseNext = "/v1/me";
+    await b.evaluate(() => window.VTAccount.refresh());
+    await expect.poll(() => a.evaluate(() => window.VTAccount.getState().signedIn), { message: "control: tab A followed the refusal" }).toBe(false);
+    worker.landed = true;
+    await expect.poll(() => toastsOf(a), { timeout: 15000, message: "the return page says the payment is checked again" }).toContain(ASKED_AGAIN);
+    expect(await toastsOf(a)).not.toContain(STOPPED);
+    expect(await claimWaiting(a), "the purchase record stays for the next check").toBe(true);
+    await open(a, "");
+    expect(await sentTo(a, worker, "/v1/claim"), "the next load checks again").toHaveLength(1);
+    await expect.poll(() => licenceNow(a), { timeout: 8000, message: "and the purchase reaches this browser" }).toMatchObject({ pro: true, provider: "creem" });
+  });
 });

@@ -608,6 +608,8 @@
       "pricing.toast.verifyOk": "¡Pago verificado! Pro activo en este navegador.",
       "pricing.toast.verifyFailed":
         "Todavía no recibimos la confirmación del proveedor. Lo volvemos a comprobar cada vez que abres la app, hasta 7 días después del pago, y cuando pulsas «Comprobar mi pago». Si ya te cobraron y Pro no se activa, escribe a soporte con el comprobante.",
+      "pricing.toast.verifyStopped":
+        "Se cerró la sesión, así que este navegador dejó de esperar la confirmación de tu pago. Vuelve a entrar con la cuenta con la que pagaste. Si ya te cobraron y Pro no se activa, escribe a soporte con el comprobante.",
       "pricing.toast.verifyInactive":
         "El proveedor nos dice que este pago no se completó o ya no está activo, así que Pro no se activó. Si ves el cobro en tu tarjeta o tu cuenta, escribe a soporte con el comprobante; si no, puedes suscribirte de nuevo.",
       "pricing.toast.verifyNotFound":
@@ -1849,6 +1851,8 @@
       "pricing.toast.verifyOk": "Payment verified — Pro is active in this browser.",
       "pricing.toast.verifyFailed":
         "The provider hasn’t confirmed the payment yet. We check again each time you open the app, for up to 7 days after the payment, and when you tap “Check my payment”. If you were charged and Pro doesn’t switch on, contact support with your receipt.",
+      "pricing.toast.verifyStopped":
+        "You were signed out, so this browser stopped waiting for your payment to be confirmed. Sign in again with the account you paid with. If you were charged and Pro doesn’t switch on, contact support with your receipt.",
       "pricing.toast.verifyInactive":
         "The provider tells us this payment didn’t go through or is no longer active, so Pro didn’t switch on. If you see the charge on your card or account, contact support with your receipt; if not, you can subscribe again.",
       "pricing.toast.verifyNotFound":

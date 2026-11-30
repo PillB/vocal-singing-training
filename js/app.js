@@ -11951,6 +11951,7 @@
   function claimToast(res, mp) {
     const reason = res?.reason;
     if (res?.ok) return ["pricing.toast.verifyOk", 3600];
+    if (claimStoppedForGood(res)) return ["pricing.toast.verifyStopped", 12000];
     if (mp && reason === "pending") return ["pricing.toast.verifyPendingMp", 9000];
     if (mp && reason === "declined") return ["pricing.toast.verifyDeclinedMp", 12000];
     if (res?.terminal) {
@@ -11958,6 +11959,19 @@
     }
     if (reason === "suspended") return ["pricing.toast.verifySuspended", 12000];
     return ["pricing.toast.verifyFailed", 12000];
+  }
+
+  /**
+   * Whether a claim was stopped by a sign-out, here or in a tab this one
+   * followed, and the purchase record went with it: no load and no
+   * «Comprobar mi pago» will ask again, so "lo volvemos a comprobar" is not
+   * true (CR-XT1-TOAST). A claim stopped by following a refused session (401)
+   * keeps its record, and the check it is promised still comes.
+   * @param {{reason?: string}|null} res The claim's answer.
+   * @returns {boolean} Answer.
+   */
+  function claimStoppedForGood(res) {
+    return res?.reason === "cancelled" && !window.VTBilling?.hasPendingClaim?.();
   }
 
   function claimResultToast(res, provider) {

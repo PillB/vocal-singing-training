@@ -17,9 +17,11 @@
 
   const LS_REV = "vt_sync_rev_v1";
   /**
-   * Which account this browser's practice was last synced with. A browser is
-   * often shared, so the next account to sign in here must not be handed the
-   * last one's practice, nor push it to itself, without being asked.
+   * Which account this browser's practice was last synced with, or, while
+   * none has synced it, the account the first change made signed in here was
+   * made as (ownIfNobodys). A browser is often shared, so the next account to
+   * sign in here must not be handed the last one's practice, nor push it to
+   * itself, without being asked.
    */
   const LS_OWNER = "vt_sync_owner_v1";
   /**
@@ -112,30 +114,15 @@
   // Kept in memory: the next visit tries once, in case the account has room.
   const refusals = new Map();
 
-  // The version of the last change each profile had while this tab held a
-  // session. Such a change is that account's, whoever is signed in by the time
-  // it goes up; one made signed out is nobody's yet (RT3-XT-3).
-  const changedSignedIn = new Map();
-
   function unpushed(profileId) {
     return (changedAt.get(profileId) || 0) > (pushedAt.get(profileId) || 0);
   }
 
-  /** A profile's synced data changed here: it is to be pushed, and noted as made under the session held, if any. */
+  /** A profile's synced data changed here: it is to be pushed, and is the account's signed in, if nobody's yet (see ownIfNobodys). */
   function noteChange(profileId) {
     version += 1;
     changedAt.set(profileId, version);
-    if (sessionToken()) changedSignedIn.set(profileId, version);
-  }
-
-  /**
-   * Whether every change waiting here was made while this tab held no
-   * session: none made as an account is still to go up. A push lifts a
-   * profile's mark (pushedAt), as it does its change.
-   * @returns {boolean} Answer.
-   */
-  function onlySignedOutUnpushed() {
-    return ![...changedSignedIn].some(([id, at]) => at > (pushedAt.get(id) || 0) && !deleted(id));
+    ownIfNobodys(sessionToken());
   }
 
   /**
@@ -451,10 +438,11 @@
 
   /**
    * Whose this browser's practice is, as far as a sync may act on it.
-   *   mine     the signed-in account synced it last; or nobody has (practice
-   *            from before any sign-in, which merges on the first sign-in as
-   *            it always has); or there is no practice here at all.
-   *   other    another account synced it last and it holds practice. Nothing
+   *   mine     the signed-in account is on record (it synced it last, or
+   *            made the first change here while signed in); or nobody is
+   *            (practice from before any sign-in, which merges on the first
+   *            sign-in as it always has); or there is no practice here at all.
+   *   other    another account is on record and it holds practice. Nothing
    *            is merged or sent until the person signed in chooses.
    *   unknown  an owner is on file and the account has not said who it is.
    * @returns {{state: "mine"|"other"|"unknown", owner: string|null, me: string|null}} Answer.
@@ -1081,16 +1069,46 @@
   function noteOwner(token) {
     if (sessionMoved(token)) return;
     const me = accountId();
-    if (me) {
-      writeOwner(me);
-      return;
-    }
+    if (me) writeOwner(me);
+    else ownerOnceKnown(token);
+  }
+
+  /**
+   * Ask /v1/me who `token` is, and record that account as the owner if
+   * nobody is on record by the answer and `token` is still the session here.
+   * @param {string} token The session whose account it is.
+   */
+  function ownerOnceKnown(token) {
     Promise.resolve(global.VTAccount?.refresh?.())
       .then(() => {
         const id = accountId();
         if (id && !readOwner() && !sessionMoved(token)) writeOwner(id);
       })
       .catch(() => {});
+  }
+
+  /**
+   * A change made as an account, on a browser whose practice nobody is on
+   * record for, is that account's: it is recorded as the owner now, as its
+   * first sync would have done. A sign-out before that sync (made on
+   * admin.html, which runs none; inside the quiet period; while offline) left
+   * the change nobody's, and the next account's first sync of any kind (its
+   * sign-in followed, the tab shown again, a new take) sent it into that
+   * account as its own (RT3-XT-3). With the owner on record, that sync asks
+   * whose it is first (ownerStop), and "Usar solo la de mi cuenta" keeps it
+   * here for its account. An owner already on record is never replaced: a
+   * change made while the owner question waits is the newcomer's through the
+   * handover, not by rewriting whose the rest is. Still open: a change made
+   * before /v1/me has answered, in a session that leaves before it does (or
+   * offline all page long), stays nobody's, and the next account's sync takes
+   * it with the rest.
+   * @param {string|null} token The session the change was made under.
+   */
+  function ownIfNobodys(token) {
+    if (!token || readOwner()) return;
+    const me = accountId();
+    if (me) writeOwner(me);
+    else ownerOnceKnown(token);
   }
 
   /**
@@ -1840,20 +1858,18 @@
         // send: the tab that signed in sends its own changes and the active
         // profile, not another profile this one practised in, and this tab's
         // panel said "not in your account yet" for good (XT-4). Once, after
-        // the quiet period, so the signing tab's first read goes first; only
-        // from signed out, and only when every change waiting here was made
-        // signed out. A change made here as the last account is not the
-        // newcomer's, and with no owner on record ownerStop asks nothing: the
-        // follow sent it into the newcomer's account (RT3-XT-3). It waits, as
-        // before XT-4, for the next change made here, which sends it with the
-        // rest: practice with no owner on record goes to whoever syncs it.
+        // the quiet period, so the signing tab's first read goes first; and
+        // only from signed out. A change made here as the last account is not
+        // the newcomer's: its account went on record as the owner when it was
+        // made (ownIfNobodys, which says what is still open), so ownerStop
+        // asks whose it is before any of it goes (RT3-XT-3).
         const fromSignedOut = !seenToken;
         seenToken = token;
         // Nor does it sync on the account's answer that follows: the tab that
         // signed in does, and every open tab syncing at once collided (409s,
         // "not saved") and wrote the same revision once per tab.
         followedQuiet = token;
-        if (token && fromSignedOut && hasUnpushed() && onlySignedOutUnpushed()) schedule();
+        if (token && fromSignedOut && hasUnpushed()) schedule();
         emit();
         return;
       }

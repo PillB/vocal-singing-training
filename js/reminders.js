@@ -45,9 +45,12 @@
   }
 
   /**
-   * `times`: the times the learner chose, field 1 then field 2. `lastNotifiedDay` and `toldMins`: the minutes of
-   * the times told on that day. `pending2`: the old form's 09:00, kept aside and asked about. `timesV` 2, which
-   * getConfig sets on every record it reads: its times are read as chosen (see upgradeTimes).
+   * `times`: the times the learner chose, field 1 then field 2. For `lastNotifiedDay`, three sets of minutes of the
+   * day, none owed again that day: `toldMins`, the times a reminder was given for (markNotified, and nothing else);
+   * `movedMins`, the times a told reminder was moved to; `skipMins`, the times set, or switched on, after they had
+   * passed. One set held both tells and "not owed", and a later move read a "not owed" as a tell (red team round 3,
+   * RT3-REM-4). `pending2`: the old form's 09:00, kept aside and asked about. `timesV` 2, which getConfig sets on
+   * every record it reads: its times are read as chosen (see upgradeTimes).
    */
   function defaultReminders() {
     return {
@@ -56,6 +59,8 @@
       days: [0, 1, 2, 3, 4, 5, 6], // 0=Sun
       lastNotifiedDay: null,
       toldMins: [],
+      movedMins: [],
+      skipMins: [],
       browserNotify: false
     };
   }
@@ -92,7 +97,8 @@
   /**
    * The minutes told on `lastNotifiedDay`, from a record that kept them another way: one threshold
    * (`lastNotifiedSlot`, QA-80), every time up to it told; or, before that, only the day, which counted for all
-   * of it. Nobody is told twice on the day this ships.
+   * of it. Nobody is told twice on the day this ships. A `toldMins` of the round before the three sets (which held
+   * "not owed" marks too) is read as told, for the same reason.
    */
   function legacyTold(c, times) {
     if (!c.lastNotifiedDay) return [];
@@ -110,7 +116,9 @@
       ...up,
       timesV: 2,
       days: Array.isArray(c.days) ? c.days : defaultReminders().days,
-      toldMins: Array.isArray(c.toldMins) ? c.toldMins : legacyTold(c, up.times)
+      toldMins: Array.isArray(c.toldMins) ? c.toldMins : legacyTold(c, up.times),
+      movedMins: Array.isArray(c.movedMins) ? c.movedMins : [],
+      skipMins: Array.isArray(c.skipMins) ? c.skipMins : []
     };
     delete cfg.lastNotifiedSlot;
     return cfg;
@@ -180,14 +188,19 @@
   }
 
   /**
-   * The times that remind, in the order of the day and each once: the learner's first, and their second on a
-   * plan that allows it (a trial that ended kept it stored, and a free learner was told twice a day by a field
-   * the dialog hides). `times` holds only chosen times (see upgradeTimes), and keeps the second on any plan, so
-   * it comes back with Pro (QA-80, red team rounds 1 and 2).
+   * The fields that remind, by place: the learner's first, and their second on a plan that allows it (a trial
+   * that ended kept it stored, and a free learner was told twice a day by a field the dialog hides). `times` holds
+   * only chosen times (see upgradeTimes), and keeps the second on any plan, so it comes back with Pro (QA-80, red
+   * team rounds 1 and 2).
    */
+  function activeFields(times, extra = allowsSecondTime()) {
+    const t = Array.isArray(times) ? times : [];
+    return extra ? t.slice(0, 2) : t.slice(0, 1);
+  }
+
+  /** The times that remind, in the order of the day and each once. */
   function activeTimes(cfg, extra = allowsSecondTime()) {
-    const t = Array.isArray(cfg?.times) ? cfg.times : [];
-    return dayOrder(extra ? t.slice(0, 2) : t.slice(0, 1));
+    return dayOrder(activeFields(cfg?.times, extra));
   }
 
   /**
@@ -217,6 +230,19 @@
     return new Set(Array.isArray(cfg.toldMins) ? cfg.toldMins : legacyTold(cfg, cfg.times || []));
   }
 
+  /** Today's three sets (see defaultReminders): told, moved to, and set after they passed. */
+  function dayMarks(cfg, now = new Date()) {
+    const today = cfg?.lastNotifiedDay === dayKey(now);
+    const set = (v) => new Set(today && Array.isArray(v) ? v : []);
+    return { told: toldToday(cfg, now), moved: set(cfg?.movedMins), skip: set(cfg?.skipMins) };
+  }
+
+  /** The minutes that remind, have passed today, and are owed: in none of today's sets. */
+  function dueMins(cfg, now) {
+    const k = dayMarks(cfg, now);
+    return passedMins(cfg, now).filter((m) => !k.told.has(m) && !k.moved.has(m) && !k.skip.has(m));
+  }
+
   /**
    * True when a time has passed today that nobody was told about yet. Each time is told once: one flag for the
    * day let the earlier time spend it, so a Pro learner's second reminder never came (QA-80); and one threshold
@@ -226,8 +252,7 @@
     if (!cfg?.enabled) return false;
     if (!isDayEnabled(cfg, now)) return false;
     if (practicedToday()) return false;
-    const told = toldToday(cfg, now);
-    return passedMins(cfg, now).some((m) => !told.has(m));
+    return dueMins(cfg, now).length > 0;
   }
 
   /**
@@ -265,39 +290,47 @@
     return messageAt(pickMessageIndex(), isEs, min);
   }
 
-  /** Today's reminder was given, for every time that has passed so far. */
+  /** The record with today's three sets. */
+  function withMarks(c, k, now) {
+    const sorted = (set) => [...set].sort((a, b) => a - b);
+    return { ...c, lastNotifiedDay: dayKey(now), toldMins: sorted(k.told), movedMins: sorted(k.moved), skipMins: sorted(k.skip) };
+  }
+
+  /** A reminder was given, for every time owed so far today. The one writer of `toldMins`. */
   function markNotified(now = new Date()) {
     const c = getConfig();
-    const told = toldToday(c, now);
-    passedMins(c, now).forEach((m) => told.add(m));
-    c.lastNotifiedDay = dayKey(now);
-    c.toldMins = [...told].sort((a, b) => a - b);
-    write(LS_KEY, c);
+    const k = dayMarks(c, now);
+    dueMins(c, now).forEach((m) => k.told.add(m));
+    write(LS_KEY, withMarks(c, k, now));
   }
 
   /**
-   * Today's told minutes after the learner set the fields, field by field (field 1 is times[0], field 2 is
-   * times[1], before the day's order), judged against `before`: the record as the dialog opened (beginEdit). An
-   * untouched time keeps its own; a changed field's new time takes over the old one's, so a time moved after it
-   * was told is not told again (red team round 1) and one moved before it was told is still owed; a cleared
-   * field's goes. One count for the day spent an untouched time instead (red team round 2). A field told while
-   * the dialog was open (`heard`, by place) keeps that too. A time put in after it has passed today, or every
-   * time when the reminder is switched on then, is not owed at once: the first is tomorrow's. A changed field
-   * that lands on an untouched time leaves it its own.
+   * Today's sets after the learner set the fields, judged against `before`, the record as the dialog opened
+   * (beginEdit). A time that reminded when the dialog opened keeps its own marks, in whichever field it ends:
+   * matched by place, a field that came to hold another field's time took over the old time's status, so dropping
+   * a told first time silenced the evening one kept, and a free learner's paused second time, made the first,
+   * was told at once (red team round 3, RT3-REM-2, RT3-REM-3). A time new to the reminders was moved there from
+   * a told one when its field held, as the dialog opened, a time told today (or itself a told time moved) that is
+   * no longer set: it is not told again (red team round 1), also after a second move in another opening. Else, a
+   * new time that has already passed is not owed today, nor is any time when the reminder is switched on after it:
+   * the first is tomorrow's. A time only "not owed" is no tell: moved on to a later time, it is owed (RT3-REM-4).
+   * `told` is today's tells as stored now, from any tab, so a time told while the dialog is open stays told; no
+   * save writes one, so another tab's save is never heard as a tell (RT3-REM-5).
    */
-  function carryTold(before, fields, now, switchedOn, heard) {
-    const was = toldToday(before, now);
+  function carryMarks(before, fields, now, switchedOn, told) {
+    const was = dayMarks(before, now);
     const nowMin = nowMinutes(now);
-    const prev = before.times;
-    const untouched = new Set(fields.filter((t, i) => sameMinute(t, prev[i])).map(timeToMinutes));
-    const told = new Set();
-    fields.forEach((t, i) => {
+    const opened = new Set(activeTimes(before).map(timeToMinutes));
+    const kept = new Set(activeTimes({ times: fields }).map(timeToMinutes));
+    const spent = (m) => m != null && !kept.has(m) && (told.has(m) || was.moved.has(m));
+    const k = { told, moved: new Set(), skip: new Set() };
+    activeFields(fields).forEach((t, i) => {
       const m = timeToMinutes(t);
-      const from = timeToMinutes(prev[i]);
-      if (m == null || (m !== from && untouched.has(m))) return;
-      if (was.has(from) || heard.has(i) || (m <= nowMin && (switchedOn || m !== from))) told.add(m);
+      const own = opened.has(m);
+      if (own ? was.moved.has(m) : spent(timeToMinutes(before.times[i]))) k.moved.add(m);
+      else if (m <= nowMin && (!own || switchedOn || was.skip.has(m))) k.skip.add(m);
     });
-    return told;
+    return k;
   }
 
   /**
@@ -306,29 +339,9 @@
    * each, so judged against the last save the told status followed the in-between values: 21:00 retyped as 22:00
    * at 19:00 passes through 13:00, which had passed and was marked told, and 22:00 took that over; a field
    * emptied on the way dropped its own. Against the opening record, any path to the same fields ends the same.
-   * `wrote`: the told minutes the last save wrote, so a time told meanwhile (markNotified, here or in another
-   * tab) is heard and kept by the field that held it.
    */
   function beginEdit() {
-    const c = getConfig();
-    return {
-      base: c,
-      wrote: { day: c.lastNotifiedDay, mins: new Set(c.toldMins) },
-      heard: { day: null, at: new Set() }
-    };
-  }
-
-  /** The fields (by place) told today since the edit's last save, as `stored` says, the edit's own saves aside. */
-  function heardSince(edit, stored, now) {
-    const day = dayKey(now);
-    if (edit.heard.day !== day) edit.heard = { day, at: new Set() };
-    const wrote = edit.wrote.day === day ? edit.wrote.mins : new Set();
-    const told = toldToday(stored, now);
-    stored.times.forEach((t, i) => {
-      const m = timeToMinutes(t);
-      if (told.has(m) && !wrote.has(m)) edit.heard.at.add(i);
-    });
-    return edit.heard.at;
+    return { base: getConfig() };
   }
 
   /**
@@ -364,14 +377,10 @@
   function saveTimes({ enabled, times, browserNotify }, now = new Date(), edit = null) {
     const stored = getConfig();
     const before = edit ? edit.base : stored;
-    const heard = edit ? heardSince(edit, stored, now) : new Set();
     const fields = fieldsOf(times, stored);
-    const next = setConfig({ enabled: !!enabled, times: fields, browserNotify: !!browserNotify });
-    const told = carryTold(before, fields, now, next.enabled && !before.enabled, heard);
-    next.lastNotifiedDay = dayKey(now);
-    next.toldMins = [...told].sort((a, b) => a - b);
-    write(LS_KEY, next);
-    if (edit) edit.wrote = { day: next.lastNotifiedDay, mins: told };
+    const next = { ...stored, enabled: !!enabled, times: fields, browserNotify: !!browserNotify };
+    const marks = carryMarks(before, fields, now, next.enabled && !before.enabled, dayMarks(stored, now).told);
+    write(LS_KEY, withMarks(next, marks, now));
     return edit ? getConfig() : settleSecondTime();
   }
 

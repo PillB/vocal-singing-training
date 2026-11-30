@@ -8177,12 +8177,20 @@ body.loop-on #start-panel .loop-actions {
 #reminder-modal .retain-toggle[hidden] {
   display: none;
 }
-/* The note on the old form's 09:00 and its two answers, under the second time. */
+/* The note on the old form's 09:00 and its two answers, under the second time: one block, a question and its
+   answers, set apart from the settings around it (red team round 3, UX3-4). */
 #reminder-modal .retain-ask {
   display: flex;
   flex-direction: column;
-  gap: 0.35rem;
+  gap: 0.6rem;
+  align-self: stretch;
   max-width: 100%;
+  margin: 0.2rem 0 0.5rem;
+  padding: 0.65rem 0.75rem;
+  background: var(--bg-soft);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--accent);
+  border-radius: var(--radius-sm);
 }
 #reminder-modal .retain-ask .retain-hint {
   margin: 0;

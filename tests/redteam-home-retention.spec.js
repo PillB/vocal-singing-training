@@ -742,6 +742,8 @@ test.describe("Home and retention: red-team fixes", () => {
     await boot(page, { days: ledger([-3, -2, -1]), reminders: TWO(["18:00", "20:00"]) });
     await page.click("#btn-reminder");
     await expect(page.locator("#rem-time-2-paused"), "control: a time of its own is paused").toHaveText(/8:00\s?p\.?\s?m/i);
+    // UX3-5: the line is heard on Tab, as the first field's description, while it shows.
+    await expect(page.locator("#rem-time-1")).toHaveAccessibleDescription(/8:00\s?p\.?\s?m.*pausa/i);
     await page.keyboard.press("Escape");
     await page.evaluate(() => VTReminders.setConfig({ times: ["18:00", "18:00"] }));
     await page.reload();
@@ -749,6 +751,156 @@ test.describe("Home and retention: red-team fixes", () => {
     await page.click("#btn-reminder");
     await expect(page.locator("#btn-reminder-label"), "control: the dialog's redraw ran").toHaveText(/6:00/);
     await expect(page.locator("#rem-time-2-paused")).toBeHidden();
+    await expect(page.locator("#rem-time-1"), "and the field is described by nothing hidden").toHaveAccessibleDescription("");
+  });
+
+  // ---------------------------------------------------------------- QA-93
+  // Red team round 3 of PR #66. Round 2 carried each time's told status by the field's place, and one set held both
+  // real tells and "not owed" marks. Each time now keeps its own marks by its minute (js/reminders.js carryMarks).
+
+  test.describe("QA-93", () => {
+    // RT3-REM-1: Chromium fires `change` with "" at a leading 0 or a Backspace in a part of a time field. The dialog
+    // saved "" for the second field and its redraw wrote "" into the field, which clears the parts already typed: the
+    // learner's next keys made no time, and the chosen 9:00 p.m. was erased from the record.
+    for (const [keys, end] of [
+      [["08"], "20:00"],
+      [["ArrowRight", "Backspace", "30"], "21:30"]
+    ]) {
+      test(`QA-93 the second time retyped by keyboard through an empty value keeps the keys typed (${keys.join(" ")})`, async ({ page }) => {
+        await page.setViewportSize(LAPTOP);
+        await enableQaPro(page);
+        await boot(page, { now: "2026-10-28T10:00:00-05:00", days: ledger([-3, -2, -1]), reminders: TWO(["08:00", "21:00"]) });
+        await asPro(page);
+        await page.click("#btn-reminder");
+        const seen = await typeIn(page, "#rem-time-2", keys);
+        expect(seen[0], "control: the field was empty on the way, and that was saved").toBe("");
+        await expect(page.locator("#rem-time-2")).toHaveValue(end);
+        expect((await stored(page)).times).toEqual(["08:00", end]);
+        await page.keyboard.press("Escape");
+        await expect(page.locator("#btn-reminder-label"), "both named").toHaveText(/8:00.*(8|9):(00|30)/);
+      });
+    }
+
+    // RT3-REM-2: matched by place, the 18:00 typed into field 1 took over the told 08:00's status, and clearing the
+    // duplicate in field 2, the one way to keep only the evening time (field 1 cannot be emptied), silenced it.
+    test("QA-93 dropping a told first time keeps the evening time the learner kept owed", async ({ page }) => {
+      await page.setViewportSize(LAPTOP);
+      await enableQaPro(page);
+      await boot(page, { now: "2026-10-28T07:00:00-05:00", days: ledger([-3, -2, -1]), reminders: TWO(["08:00", "18:00"]) });
+      await asPro(page);
+      await at(page, "2026-10-28T08:05:00-05:00");
+      expect(await dueDrawn(page), "control: told at 08:00").toBe(true);
+      await at(page, "2026-10-28T10:00:00-05:00");
+      await page.click("#btn-reminder");
+      expect((await typeIn(page, "#rem-time-1", ["06", "00", "p"])).at(-1)).toBe("18:00");
+      expect(await typeIn(page, "#rem-time-2", ["Backspace"]), "control: the second field cleared").toEqual([""]);
+      expect((await stored(page)).times).toEqual(["18:00"]);
+      await page.keyboard.press("Escape");
+      await at(page, "2026-10-28T18:05:00-05:00");
+      expect(await dueDrawn(page), "the 18:00 the learner kept is told").toBe(true);
+    });
+
+    // RT3-REM-3: on a plan without a second time, the paused one was matched by place as "untouched", and the first
+    // field moved onto it took its status: never told. Made the first time at 19:00, 7:30 a.m. was told at once.
+    test("QA-93 a free learner who makes the paused second time the first is not reminded again that day", async ({ page }) => {
+      await page.setViewportSize(LAPTOP);
+      await boot(page, {
+        now: "2026-10-28T19:00:00-05:00",
+        days: ledger([-3, -2, -1]),
+        reminders: REMINDER_ON(["18:00", "07:30"], { timesV: 2, browserNotify: true, lastNotifiedDay: TODAY, toldMins: [1080] }),
+        notif: true
+      });
+      expect(await dueDrawn(page), "control: 18:00 was told already").toBe(false);
+      await page.click("#btn-reminder");
+      await expect(page.locator("#rem-time-2-paused"), "control: 7:30 a.m. is the paused second time").toHaveText(/7:30\s?a\.?\s?m/i);
+      expect((await typeIn(page, "#rem-time-1", ["07", "30", "a"])).at(-1)).toBe("07:30");
+      await page.click("#reminder-done");
+      await expect(page.locator("#btn-reminder-label"), "control: the close redrew home").toHaveText(/7:30/);
+      expect(await due(page), "no due card").toBe(false);
+      expect(await page.evaluate(() => window.__notifs.length), "no notification").toBe(0);
+    });
+
+    // RT3-REM-4: switched on after 18:00, the 18:00 was marked "not owed" in the same set as real tells, and the
+    // next opening read it as told: the 21:00 it was moved to never reminded. In one opening it did.
+    test("QA-93 set up after its time, then moved to a later time in a second opening, the reminder still comes that day", async ({ page }) => {
+      await page.setViewportSize(LAPTOP);
+      await boot(page, { now: "2026-10-28T19:00:00-05:00", days: ledger([-3, -2, -1]) });
+      await page.click("#btn-reminder");
+      await page.click("#reminder-done"); // "Activar recordatorio", default 18:00
+      await expect(page.locator("#btn-reminder-label"), "control: switched on at 6:00 p.m.").toHaveText(/6:00/);
+      expect(await due(page), "control: 18:00 had passed, not owed").toBe(false);
+      await page.click("#btn-reminder");
+      expect((await typeIn(page, "#rem-time-1", ["09"])).at(-1)).toBe("21:00");
+      await page.keyboard.press("Escape");
+      await at(page, "2026-10-28T21:05:00-05:00");
+      expect(await dueDrawn(page), "told at 21:00").toBe(true);
+    });
+
+    // RT3-REM-5: a told minute in the record that the dialog's own saves had not written was "heard" as told and
+    // pinned to its field: another tab's passed 6:30 p.m. (not owed) silenced whatever this tab then put in that field.
+    for (const [keys, end, check] of [
+      [["9"], "21:30", "2026-10-28T21:35:00-05:00"],
+      [["9", "00"], "21:00", "2026-10-28T21:05:00-05:00"]
+    ]) {
+      test(`QA-93 another tab's save is not heard as a tell: the time set in this tab is owed (${end})`, async ({ page }) => {
+        await page.setViewportSize(LAPTOP);
+        await enableQaPro(page);
+        await boot(page, { now: "2026-10-28T07:00:00-05:00", days: ledger([-3, -2, -1]), reminders: TWO(["18:00", "21:00"]) });
+        await asPro(page);
+        await at(page, "2026-10-28T18:05:00-05:00");
+        expect(await dueDrawn(page), "control: told at 18:00").toBe(true);
+        await at(page, "2026-10-28T19:00:00-05:00");
+        const b = await page.context().newPage();
+        await enableQaPro(b);
+        await b.setViewportSize(LAPTOP);
+        await b.goto(BASE + "/", { waitUntil: "domcontentloaded" });
+        await b.waitForFunction(() => !!window.VTApp && !!window.VTLoop && !!window.VTDays);
+        await b.clock.runFor(800);
+        await page.click("#btn-reminder");
+        await b.click("#btn-reminder");
+        expect((await typeIn(b, "#rem-time-2", ["6", "30"])).at(-1), "control: tab B set 6:30 p.m.").toBe("18:30");
+        await expect(page.locator("#rem-time-2"), "control: this tab drew tab B's time").toHaveValue("18:30");
+        expect((await typeIn(page, "#rem-time-2", keys)).at(-1)).toBe(end);
+        await page.keyboard.press("Escape");
+        await b.close();
+        await at(page, check);
+        expect(await dueDrawn(page), `the ${end} set here is told`).toBe(true);
+      });
+    }
+
+    // UX3-4: the note stated a fact and two buttons followed, 5 px under it and 5 px over the next setting, in the
+    // calendar buttons' style; "No, gracias" answered an offer the screen never made, and was heard with no context.
+    test("QA-93 the note on the old 09:00 asks its question, and its two answers are a group named by it, set apart", async ({ page }) => {
+      await page.setViewportSize(PHONE);
+      await enableQaPro(page);
+      await boot(page, { now: "2026-10-28T08:00:00-05:00", days: ledger([-3, -2, -1]), reminders: REMINDER_ON(["18:00", "09:00"]) });
+      await asPro(page);
+      await page.click("#btn-reminder");
+      const note = page.locator("#rem-time-2-note");
+      await expect(note, "control: asked").toBeVisible();
+      await expect(note).toHaveText(/\?$/);
+      const group = page.getByRole("group", { name: /9:00.*\?$/ });
+      await expect(group.getByRole("button")).toHaveText(["Avísame también a esa hora", "No, gracias"]);
+      const box = await page.evaluate(() => {
+        const r = (sel) => document.querySelector(sel).getBoundingClientRect();
+        const ask = document.querySelector("#rem-time-2-ask");
+        const bg = (el) => getComputedStyle(el).backgroundColor;
+        const clear = (c) => c === "transparent" || /^rgba\(.*,\s*0\)$/.test(c);
+        let under = ask.parentElement;
+        while (under && clear(bg(under))) under = under.parentElement;
+        return {
+          ask: r("#rem-time-2-ask"),
+          note: r("#rem-time-2-note"),
+          next: document.querySelector("#chk-browser-notify").closest(".retain-check").getBoundingClientRect(),
+          own: clear(bg(ask)) ? null : bg(ask),
+          under: under ? bg(under) : null
+        };
+      });
+      expect(box.own, "the block paints a background of its own").not.toBeNull();
+      expect(box.own, "and it differs from the surface it sits on").not.toBe(box.under);
+      expect(box.note.left - box.ask.left, "the note sits inside the block, not on its edge").toBeGreaterThanOrEqual(8);
+      expect(box.next.top - box.ask.bottom, "the next setting is set apart from the block").toBeGreaterThanOrEqual(12);
+    });
   });
 
   // ---------------------------------------------------------------- home-01

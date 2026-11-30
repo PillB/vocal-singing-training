@@ -71,6 +71,7 @@ import {
   functionNodes,
   functionsOf,
   openerHandles,
+  exportsReadingPlan,
   practicePath,
   reachable,
   selectorWords,
@@ -262,6 +263,8 @@ export const PLAN_READERS = {
   renderReminderSettings: ["#rem-time-2:1 isPro:4", "the reminders card's second time field, shown on a plan that allows one, and that answer handed to its note and its paused line"],
   renderSecondTimeAsk: ["#rem-time-2:1 isPro:2", "the note on the old form's 09:00 under the second time, on a plan that allows one: it describes the field and asks, and starts nothing"],
   renderSecondTimePaused: ["isPro:2", "the line saying a second time chosen with Pro is paused on a plan without it: it sells nothing and starts nothing"],
+  reminderTimes: ["VTReminders.activeTimes:1", "the reminder's way in names the times that remind, the second only on a plan that allows it (QA-80): words, and nothing else"],
+  renderRemindDue: ["VTReminders.evaluate:1 VTReminders.markNotified:1", "the due card: whether a time that reminds on this plan has passed untold, and the tell recorded; it shows or hides the card (and a browser notice), and starts or stops nothing"],
   showValueMoment: ["VTBilling:1", "the note about the trial after a long hold, a saved or rated take, or opening the history"],
   putAwayValueBanner: ["#btn-profile-add:1 #btn-value-pro:1", "puts that note away, and hands the focus it held to the board's next control (Pro's button among them)"],
   valueMomentFor: ["getEntitlement:1 trialDaysLeft:2", "which note that is"],
@@ -313,10 +316,13 @@ export const REVIEWED = {
   renderProSpark: ["b70d065fe419", "handed whether this is Pro: the board's spark bars, dimmed or not"],
   renderProStudio: ["36bc138d2d7e", "handed whether this is Pro: draws the board's Pro panels, and Tu camino's card beside them (free, not handed the answer), and nothing else"],
   renderProGoalPicker: ["2f52608f1197", "Pro's goal picker, shown locked to a free visitor; the temporary numeric option preserves a synced target and never gates practice"],
-  renderReminderSettings: ["d33f9d58a133", "the reminders card's second time field, Pro's, empty unless chosen (QA-80); hands whether this is Pro to the note and the paused line"],
+  reminderTimes: ["6d281a5d390f", "the times that remind, through VTReminders.activeTimes (the second only on a plan that allows it), as one phrase for the way in; it gates nothing"],
+  renderReminderSettings: ["e7597c203141", "the reminders card's second time field, Pro's, empty unless chosen (QA-80), written only when the record says another value (RT3-REM-1); hands whether this is Pro to the note and the paused line"],
+  renderReminderWayIn: ["b9057b8637f1", "uses reminderTimes' answer as the way in's label text; it shows or hides the classic arm's way in by the loop's arm, not by the plan"],
+  renderRemindDue: ["45f6918594a7", "the due card: VTReminders.evaluate says whether a time that reminds on this plan is owed, markNotified records the tell; the card is shown or hidden, and nothing is started or stopped"],
   renderRetentionChrome: ["baedbb3d586e", "the reminders card and its way in: asks the plan only to hand it to the dialog's settings, and stops nothing"],
   renderSecondTimeAsk: ["6361041c2f0b", "handed whether this is Pro: the note on the old form's 09:00 with its two answers, shown or hidden, and the field's description; nothing else"],
-  renderSecondTimePaused: ["1a4fc793d6c8", "handed whether this is Pro: the line on a second time paused without it, shown or hidden, and not for a second field equal to the first (VTReminders.secondTime, which reads no plan); it links to no plan"],
+  renderSecondTimePaused: ["17ab9e4b7806", "handed whether this is Pro: the line on a second time paused without it, shown or hidden, and not for a second field equal to the first (VTReminders.secondTime, which reads no plan), and the first field described by it while it shows (UX3-5); it links to no plan"],
   renderValuePulse: ["544c0e133c5e", "the progress board's numbers, Pro panel and tag; on hold keeps the panel locked and the board's Pro button hidden"],
   showValueBanner: ["8a681379dce0", "the trial's days left on the note"],
   showValueMoment: ["fccc67c81e1d", "the note about the trial: shown or put away, nothing else; on hold puts it away, as Pro does"],
@@ -424,8 +430,10 @@ export const PLAN_USES = {
     renderReminderSettings: ["#rem-time-2:1 isPro:4", "the reminders card's second time field, shown on a plan that allows one, and that answer handed to its note and its paused line"],
     renderSecondTimeAsk: ["#rem-time-2:1 isPro:2", "the note on the old form's 09:00, on a plan that allows a second time, and the field it describes"],
     renderSecondTimePaused: ["isPro:2", "the line saying a second time chosen with Pro is paused on a plan without it; no way to the plans"],
-    answerSecondTime: ["#rem-time-2:1 allowsSecondTime:1", "the note's two answers: the old form's 09:00 kept as the second time on a plan that allows one, or let go; focus to the field it was about"],
-    saveTimes: ["#rem-time-2:1 allowsSecondTime:2", "saving the reminders: the second field on a plan that allows it, else the stored second time kept, silent, for a return to Pro"],
+    reminderTimes: ["VTReminders.activeTimes:1", "the way in names the times that remind, the second only on a plan that allows it"],
+    renderRemindDue: ["VTReminders.evaluate:1 VTReminders.markNotified:1", "the due card: whether a time that reminds on this plan is owed, and the tell recorded; it starts nothing"],
+    answerSecondTime: ["#rem-time-2:1 VTReminders.answerSecondTime:1 allowsSecondTime:1", "the note's two answers: the old form's 09:00 kept as the second time on a plan that allows one (VTReminders.answerSecondTime asks the plan again), or let go; focus to the field it was about"],
+    saveTimes: ["#rem-time-2:1 VTReminders.saveTimes:1 allowsSecondTime:2", "saving the reminders: the second field on a plan that allows it, else the stored second time kept, silent, for a return to Pro; VTReminders.saveTimes judges each time's marks by the times that reminded on this plan"],
     bindRetention: ["#rem-time-2:1", "binds the reminders card's second time, Pro's"],
     bindProStudio: ["#btn-profile-add:1 #sel-week-goal:1", "binds Pro's second profile and weekly goal"],
     "bindRetention #rem-time-2": ["allowsSecondTime:1 openPricing:1", "a free visitor setting a second reminder time is shown the plans"],
@@ -513,7 +521,8 @@ export const PLAN_USES = {
   },
   "js/reminders.js": {
     allowsSecondTime: ["VTBilling:1 allowsSecondTime:1 isPro:1", "Pro's second reminder time: told and named only on a plan that allows it (QA-80)"],
-    activeTimes: ["allowsSecondTime:1", "the times that remind: the second only on a plan that allows it, and kept stored either way"],
+    activeFields: ["allowsSecondTime:1", "the fields that remind: the second only on a plan that allows it, and kept stored either way (the save's marks read them by place)"],
+    activeTimes: ["allowsSecondTime:1", "the times that remind, from those fields: the second only on a plan that allows it"],
     answerSecondTime: ["allowsSecondTime:1", "the note's answer on the old form's 09:00: kept as the second time only on a plan that allows one"],
     "(top)": ["allowsSecondTime:2", "the module's export of that wrapper, for app.js"],
     freezeAllowance: ["isPro:2", "the old name for that rest-day allowance"]
@@ -1507,12 +1516,31 @@ test("control: a sync that reads a take, a helper that sends what a hearer hands
 
 // Red team round 2 of PR #66 (TM-3): three of app.js's reads of the plan moved behind a wrapper another module
 // exports, and every count lost them; a Start gated through it passed every guard while one through isPro failed three.
+// Round 3 (RT3-TM-4): only that name was counted, and a cap through activeTimes, which reaches it, passed every
+// guard; the round 2 control called markNotified a call that reads no plan, and it reaches the wrapper too.
 test("control: a cap behind the reminders' wrapper of the plan (VTReminders.allowsSecondTime) is caught, and a call of the module that reads no plan is not", () => {
   const app = `
     function startPractice() { if (!VTReminders.allowsSecondTime()) return; go(); }
-    function go() { VTReminders.markNotified(); }
+    function go() { VTReminders.secondTime(VTReminders.getConfig()); }
   `;
   assert.deepEqual(practicePath(app, ["startPractice"]), { startPractice: { uses: "allowsSecondTime:1", via: "startPractice" } });
+});
+
+test("control: a cap through any export of the reminders that reaches its wrapper of the plan is caught, derived from the module", () => {
+  for (const name of ["activeTimes", "isDue", "evaluate", "markNotified", "answerSecondTime", "saveTimes"]) {
+    const app = `function startPractice() { if (window.VTReminders?.${name}?.({ times: ["08:00", "20:00"] })?.length < 2) return; }`;
+    assert.deepEqual(practicePath(app, ["startPractice"]), { startPractice: { uses: `VTReminders.${name}:1`, via: "startPractice" } }, name);
+  }
+  // Derived, not listed: a module's new export that reaches its listed wrapper counts on its own, any number deep.
+  const mod = `(function (global) {
+    function allowsSecondTime() { return !!global.VTBilling?.isPro?.(); }
+    function slots() { return allowsSecondTime() ? 2 : 1; }
+    function capOf() { return slots(); }
+    function plain() { return 1; }
+    global.VTX = { allowsSecondTime, cap: capOf, plain };
+  })(window);`;
+  assert.deepEqual(exportsReadingPlan(mod), ["VTX.cap"]);
+  assert.deepEqual(exportsReadingPlan(mod.replace("allowsSecondTime, cap", "cap")), [], "control: a module that exports no wrapper of the plan lends none");
 });
 
 test("control: a new prop on a known event, a new event and a new relay are each caught", () => {

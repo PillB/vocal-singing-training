@@ -1,0 +1,1151 @@
+# Routines, days, reminders and Tu camino
+
+This part of the app keeps track of what a learner practised and when: the guided routine they are walking through,
+which local calendar days counted as practice, the rest days that bridge a missed day, the daily loop's memory (the
+routine size, the weekly goal, surprises and milestones), the practice reminder, the Tu camino logros and stages
+with which of them were already shown, and the report dialog and scoring that sit beside them. Each tab holds in
+memory the "¿Terminar la rutina?" question (`js/app.js:2115`), the reminder banner (`state.remindDue`,
+`js/app.js:8735-8743`), the rest-day notice already told (`lastRest`, `js/daily-loop.js:288`), Tu camino's watcher,
+lingering labels and handover memory (`js/voice-path.js:581-585`, `:1087-1094`) and the report form
+(`js/reports.js:455`). sessionStorage, also per tab, holds `vt_path_takes_v1` (`js/voice-path.js:537`),
+`vt_report_draft_v1` (`js/reports.js:35`), `vt_value_prompt_<id>` (`js/value-pulse.js:511-513`) and `vt_wb_dismiss`
+(`js/app.js:8694`). localStorage, shared by every tab of the browser, holds `vt_session_v1` (one per browser,
+`js/storage.js:10`, `:391-397`), `vt_reminders_v1` (one per browser, `js/reminders.js:14`), `vt_ab_v1` (experiment
+arms, `js/experiments.js:25`), and per profile `vt_days_v1`, `vt_loop_v1`, `vt_achievements_v1` and `vt_goals_v1`
+(`js/storage.js:8-22`; a profile other than the main one reads `vt_prof_<id>_<key>`, `js/storage.js:127-131`).
+IndexedDB holds the recordings Historial lists (`js/app.js:6909`). The worker keeps, per account, the D1 `progress`
+row, whose synced bag carries `days`, `loop`, `achievements` and `goals` (`js/sync.js:1028-1038`,
+`workers/entitlements/src/schema.js:144`), and the D1 `reports` table (`workers/entitlements/src/schema.js:239`). No
+KV key is involved in this part. Checked on 2026-11-26 against branch `claude/project-thread-0x2uc3`, which is main
+plus the open PR #59; every line number below is that branch's.
+
+In the diagrams, blue states are written to storage (localStorage, sessionStorage or D1) and white states are held
+in memory or derived on each read. A note in each diagram says whether its states are kept per tab, per browser, per
+profile, per account or per device. Most defects below are two copies of one state disagreeing: the browser's copy
+of the days before the first pull against the account's, the browser-wide routine against the profile-scoped
+ledger, a tab's banner against the stored session, two goals that count different things.
+
+| Machine | Files | Where its state lives | What it decides |
+| --- | --- | --- | --- |
+| [R1. Guided routine session](#r1-guided-routine-session) | `js/session.js`, `js/app.js`, `js/daily-loop.js`, `js/session-sets.js` | `vt_session_v1` (per browser), tab memory | Which step of which routine is open, and whether it is paused or done |
+| [R2. Day ledger rows](#r2-day-ledger-rows) | `js/practice-days.js`, `js/app.js`, `js/sync.js` | `vt_days_v1.days` per profile, synced | Which local days counted as practice, and what each day was |
+| [R3. Rest-day bank](#r3-rest-day-bank) | `js/practice-days.js`, `js/reminders.js`, `js/daily-loop.js` | `vt_days_v1.rest` and `restJustUsed`, tab memory | Whether a missed day is bridged, and whether the learner is told |
+| [R4. Daily loop memory](#r4-daily-loop-memory) | `js/daily-loop.js`, `js/sync.js` | `vt_loop_v1` per profile, synced | The routine size, the weekly day goal, surprises, milestones, the Tu camino switch |
+| [R5. Home start panel](#r5-home-start-panel) | `js/daily-loop.js`, `js/app.js`, `index.html` | DOM, derived on each redraw | What home's one button offers |
+| [R6. Routine completion verdict](#r6-routine-completion-verdict) | `js/daily-loop.js`, `js/session-sets.js` | none of its own (reads today's row) | Whether a finished routine counts as today's basics |
+| [R7. Practice reminder](#r7-practice-reminder) | `js/reminders.js`, `js/app.js`, `index.html` | `vt_reminders_v1` (per browser), tab memory | Whether to remind now, and whether the banner stays |
+| [R8. Value pulse, the sessions goal and the upgrade prompt](#r8-value-pulse-the-sessions-goal-and-the-upgrade-prompt) | `js/value-pulse.js`, `js/app.js` | derived; `vt_goals_v1`; `vt_value_prompt_<id>` | Historial's numbers, the Pro sessions goal, which upgrade moment to show |
+| [R9. Loop and set dialogs](#r9-loop-and-set-dialogs) | `js/daily-loop.js`, `js/session-sets.js`, `js/app.js` | DOM, tab memory | Whether a completion card, the cards collection or the sets sheet is open |
+| [P1. Tu camino earned and seen flags](#p1-tu-camino-earned-and-seen-flags) | `js/voice-path.js`, `js/storage.js`, `js/sync.js` | `vt_achievements_v1` per profile, synced as a union | Which logros and stages are earned, and which were shown |
+| [P2. News on one page](#p2-news-on-one-page) | `js/voice-path.js`, `js/app.js` | tab memory and DOM | What the home button and the card call new |
+| [P3. Hide switch](#p3-hide-switch) | `js/voice-path.js`, `js/daily-loop.js` | `vt_loop_v1.pathOff` per profile, synced | Whether Tu camino is shown |
+| [P4. Experiment arm and exposure](#p4-experiment-arm-and-exposure) | `js/voice-path.js`, `js/experiments.js` | `vt_ab_v1` per browser | Whether this browser is served Tu camino, and whether it counted as exposed |
+| [P5. Handover wait, as Tu camino sees it](#p5-handover-wait-as-tu-camino-sees-it) | `js/voice-path.js`, `js/sync.js` | tab memory, `vt_sync_handover_v1` | Whether Tu camino may write or announce anything |
+| [P6. This tab's takes, for the warm-up logro](#p6-this-tabs-takes-for-the-warm-up-logro) | `js/voice-path.js`, `js/practice-days.js` | `vt_path_takes_v1` (per tab) | Whether a song came after a warm-up in this tab today |
+| [P7. Jump from the home button to the card](#p7-jump-from-the-home-button-to-the-card) | `js/voice-path.js`, `js/app.js` | tab memory | Whether Historial scrolls to the card once drawn |
+| [P8. Historial and the design-b progress tabs](#p8-historial-and-the-design-b-progress-tabs) | `js/app.js`, `js/site-layout.js` | tab memory, DOM | Which progress view is drawn, and when |
+| [P9. Report dialog](#p9-report-dialog) | `js/reports.js` | `vt_report_draft_v1` (per tab), D1 `reports` | Which step of a report is on screen, and whether the draft is kept |
+| [P10. Scoring](#p10-scoring) | `js/metrics.js` | none (pure function) | A take's score from its rating |
+
+## Routine and day machines
+
+### R1. Guided routine session
+
+**What it is for.** A guided routine (today's basics, the daily class, a goal set or a catalog route) is a list of
+exercise ids walked one step at a time. The stored session holds the list, the current index and a status
+(`js/session.js:33-56`), and every routine control reads it again from localStorage (`js/session.js:58-60`), so two
+tabs walk one shared index.
+
+```mermaid
+stateDiagram-v2
+  direction LR
+  state "No session, key absent" as NoSession
+  state "Active, step i" as Active
+  state "Paused, step i" as Paused
+  state "Completed, index past the end" as Completed
+  state "Asking to end, tab memory" as Asking
+  [*] --> NoSession
+  NoSession --> Active : start a routine
+  Completed --> Active : start a routine
+  Paused --> Active : a new start overwrites it
+  Active --> Active : Siguiente, Saltar or rated Save
+  Paused --> Paused : Siguiente or Saltar, still paused
+  Active --> Paused : Pausar
+  Paused --> Active : Reanudar, Continuar, Start
+  Active --> Completed : the last step passed
+  Paused --> Completed : the last step passed
+  Active --> Asking : Terminar past step 1
+  Paused --> Asking : Terminar past step 1
+  Asking --> Active : No or Escape, was active
+  Asking --> Paused : No or Escape, was paused
+  Asking --> NoSession : Si, cleared
+  Active --> NoSession : Terminar on step 1
+  Paused --> NoSession : Terminar on step 1
+  note right of Completed
+    vt_session_v1 is one per browser, read with
+    the bare key, so every tab, profile and account
+    sees the same session. Nothing expires it.
+  end note
+  classDef stored fill:#dbe8ff,stroke:#2f5fa8,color:#111
+  class Active,Paused,Completed stored
+```
+
+**Invariants.**
+- `status` is `completed` exactly when `index >= order.length` (holds: `js/session.js:91-94`).
+- A press of Siguiente or a rated Save moves one step, not two (holds: `js/app.js:7349`, `:6205-6208` advance only
+  when `currentExerciseId()` is the open exercise).
+- Each learner record belongs to one profile. Broken: the session is read and written with the bare key
+  (`js/storage.js:391-397`) while days, loop, progress and plan use `scopedKey` (`js/storage.js:127-131`,
+  `:449-461`), and `clearProfileData` does not list it (`js/storage.js:342`). See SM-RTN-03.
+- Throwing a place away asks first. Holds for Terminar (`js/app.js:2190-2199`); broken for every new start, which
+  overwrites without a word (`js/session.js:54`). See SM-RTN-08.
+- `completedIds` includes skipped steps (`js/session.js:86-101`), so it does not mean "practised"; nothing outside
+  `js/session.js` reads it.
+- Nothing expires a session: `startedAt` and `pausedAt` are written (`js/session.js:47-48`, `:66`) and never read.
+  See SM-RTN-07.
+
+**Talks to, and the copy it can disagree with.** Starts come from the loop (`js/daily-loop.js:1327-1336`), goal sets
+(`js/session-sets.js:740-755`), the guided-session button and the reminder's start button (`js/app.js:7408`,
+`:8959-8963`), all through `startStructured` (`js/app.js:7284-7302`). Each step credits the day ledger through
+`recordPracticeIfDue` (`js/app.js:2771-2812`), and the last one hands the session to the goal set or the loop for
+the verdict (`js/app.js:7356-7363`). The open session owns home's start panel (`js/daily-loop.js:1303-1306`,
+`js/app.js:2044-2088`). Three copies can disagree with it. Another profile's or account's view of the browser-wide
+key (SM-RTN-03). Another tab's in-memory routine screen: Terminar in tab A clears the key, and tab B's banner and
+Siguiente are not reconciled (SM-RTN-09). And two tabs on the same last step: the second Siguiente finds the session
+completed, does not advance it, and still calls `onRoutineComplete` (`js/app.js:7349-7363`), so the basics and the
+completion count are recorded twice (`js/daily-loop.js:905-907`). After a reload a paused session toasts "Tienes una
+sesión en pausa" (`js/app.js:11400-11403`).
+
+### R2. Day ledger rows
+
+**What it is for.** One row per local calendar day on which anything was practised, kept apart from the progress
+history so a streak is not capped at 50 takes and turns over at local midnight, not UTC
+(`js/practice-days.js:1-19`, `:43-47`). A day counts once it holds a take, 60 seconds or a rated save
+(`js/practice-days.js:126-128`). What each day was (done, rest, missed, before, today, future) is derived on every
+read and never stored (`js/practice-days.js:203-211`).
+
+```mermaid
+stateDiagram-v2
+  state "No row" as NoRow
+  state "Counted, a take, 60 s or saved" as Counted
+  state "Counted, with basics" as Basics
+  [*] --> NoRow
+  NoRow --> Counted : auto record or rated Save
+  NoRow --> Counted : backfill from old takes
+  NoRow --> Counted : pull brings another device
+  Counted --> Counted : more takes and seconds
+  Counted --> Basics : routine verdict counted
+  Basics --> Basics : another routine counted
+  state DerivedOnRead {
+    state "before the first day" as Before
+    state "today, still open" as Today
+    state "done" as DayDone
+    state "missed" as Missed
+    state "rest, in rest.used" as Rest
+    state "future, dated after today" as Future
+    Today --> DayDone : counted before midnight
+    Today --> Missed : midnight, nothing counted
+    Missed --> Rest : a later read spends rest
+  }
+  note right of Basics
+    vt_days_v1 per profile and per browser,
+    synced in the bag as days. A merge keeps the
+    larger sec and n of each row and unions ex.
+  end note
+  classDef stored fill:#dbe8ff,stroke:#2f5fa8,color:#111
+  class Counted,Basics,Rest stored
+```
+
+**Invariants.**
+- A day key is the local day when the practice was recorded; a rated take keeps the day it was sung
+  (`js/app.js:6121-6129`, `js/practice-days.js:259-261`).
+- Rows only grow on one device. A merge takes the maximum (`js/practice-days.js:455-476`); the handover split can
+  move days out (`js/sync.js:809-818`, `:854`).
+- `read()` is not a pure read. It backfills, earns and spends rest days, and writes a synced change
+  (`js/practice-days.js:248-256`), and every home, Historial, reminder and value-pulse render calls it through
+  `summary`, `span` or `countDays` (`js/practice-days.js:350`, `:412`, `:424`).
+- Since PR #59 (QA-77) a take's seconds exclude time with the page hidden (`js/app.js:7860-7883`), so a row no longer
+  counts half an hour in another app as practice.
+
+**Talks to, and the copy it can disagree with.** It feeds home's aside and panel, the Historial calendar, the
+heatmap, the Plan week, the reminders and the goal sets' "Hecho hoy". Two tabs of one browser add up, because
+`record()` reads storage again first (`js/practice-days.js:274-275`). Two devices disagree until a pull, and the merge
+keeps the larger figure rather than the sum (SM-SYN-12 in [accounts-and-sync.md](accounts-and-sync.md)). Before this
+page load's first pull, which is scheduled 8 seconds after load (`js/sync.js:44`, `:1807`), the browser's copy lacks
+the other devices' days, and the render-time reads act on it (SM-RTN-01, SM-RTN-05). A row recorded in a time zone
+ahead of the current one reads as "future" while it already counts in `practiceDays` (`js/practice-days.js:209-210`,
+`:353`).
+
+### R3. Rest-day bank
+
+**What it is for.** A rest day is earned by practising (one per six counted days, up to 2, or 3 with Pro) and spent
+on a day that was really missed, so the streak survives a bad day (`js/practice-days.js:23-28`, `:171-180`,
+`:228-242`). The notice that one was spent is said once, on home or in a toast.
+
+```mermaid
+stateDiagram-v2
+  state RestDays {
+    state BankCount {
+      state "Empty, 0" as Empty
+      state "Partial, below the cap" as Partial
+      state "Full, at the cap" as Full
+      [*] --> Partial : first read, 1, or backfill
+      [*] --> Full : backfill reaches the free cap of 2
+      Partial --> Full : 6 more counted days
+      Empty --> Partial : 6 more counted days
+      Full --> Full : 6 more days at the cap, lost
+      Partial --> Empty : a read spends the last
+      Full --> Partial : a read spends some
+      Full --> Empty : a read spends all
+    }
+    --
+    state Notice {
+      state "nothing to tell" as Quiet
+      state "pending, restJustUsed" as Pending
+      state "told, lastRest in tab memory" as Told
+      [*] --> Quiet
+      Quiet --> Pending : a spend
+      Pending --> Told : retention chrome, ackRest
+      Pending --> Quiet : a merge drops the notice
+      Told --> Quiet : the next local day
+    }
+  }
+  classDef stored fill:#dbe8ff,stroke:#2f5fa8,color:#111
+  class Empty,Partial,Full,Pending stored
+```
+
+The bank and its notice are per profile and per browser in `vt_days_v1`, synced in the bag; `lastRest` is per tab
+(`js/daily-loop.js:878-883`). A spend happens in whichever tab or device reads first on the new day.
+
+**Invariants.**
+- A rest day is spent only on a day that was really missed. Broken before the first pull, when the browser's copy
+  lacks a day practised on another device (SM-RTN-01).
+- A gap is covered whole or not at all (the comment at `js/practice-days.js:221-227`). Broken across successive
+  reads: each opening spends the gap so far (`js/practice-days.js:233-236`). See SM-RTN-06.
+- A sync never mints a rest day (holds: the merge takes the bank of the side that has done more,
+  `js/practice-days.js:477-483`). It also never refunds one.
+- The bank is not trimmed when Pro lapses: `normalize` keeps 3 (`js/practice-days.js:95`), and `earnRest` only stops
+  adding (`js/practice-days.js:176`).
+
+**Talks to, and the copy it can disagree with.** The streak and best run (`js/practice-days.js:335-345`), home's
+streak and rest lines (`js/daily-loop.js:950-957`, `:1060-1065`), Historial's ☾ marks, the classic arm's toast
+(`js/app.js:8638-8655`), the value pulse's `restBank`, and Pro's `extra_freezes` (`js/practice-days.js:113-123`). The
+first tab to draw the retention chrome acknowledges the notice (`js/reminders.js:264-271`), so other tabs never say
+it, and a merge drops `restJustUsed` altogether (`js/practice-days.js:480-485`). The stored bank is not derivable from
+the merged days, so two devices' copies cannot be reconciled; the merge takes one side whole.
+
+### R4. Daily loop memory
+
+**What it is for.** The loop's own memory per profile: the routine size the learner picked, the weekly goal in days,
+the Tu camino switch, milestones and surprises already told, comebacks and finished routines
+(`js/daily-loop.js:388-426`).
+
+```mermaid
+stateDiagram-v2
+  state "Absent" as LoopAbsent
+  state LoopStored {
+    state Tier {
+      state "no size picked" as TierNone
+      state "min, ess or class, tierAt" as TierPicked
+      [*] --> TierNone
+      TierNone --> TierPicked : chip, start, or routine done
+      TierPicked --> TierPicked : another size
+    }
+    --
+    state Goal {
+      state "3-5 by default, no goalAt" as GoalUnset
+      state "2-3, 3-5 or 5-7, goalAt" as GoalChosen
+      [*] --> GoalUnset
+      GoalUnset --> GoalChosen : goal selector
+      GoalChosen --> GoalChosen : goal selector
+    }
+    --
+    state Surprise {
+      state "since s, none today" as Waiting
+      state "surprise drawn today" as Drawn
+      [*] --> Waiting
+      Waiting --> Waiting : routine done, no draw
+      Waiting --> Drawn : roll, pity at 7, comeback
+      Drawn --> Waiting : the next day
+    }
+  }
+  [*] --> LoopAbsent
+  LoopAbsent --> LoopStored : first readLoop writes it
+  note right of LoopAbsent
+    vt_loop_v1 per profile, synced in the bag as loop.
+    A merge keeps the latest-dated size, goal and switch,
+    unions the rest, and keeps the seed of this device.
+  end note
+  classDef stored fill:#dbe8ff,stroke:#2f5fa8,color:#111
+  class TierPicked,GoalChosen,Drawn stored
+```
+
+**Invariants.**
+- At most one surprise a day, but per device only: the check reads this copy (`js/daily-loop.js:742-743`), and two
+  devices finishing on one day each draw one; the merge keeps both cards and one surprise row
+  (`js/daily-loop.js:484-491`).
+- The daily roll is stable per device only, because the merge keeps `A.seed` (`js/daily-loop.js:494`).
+- A milestone is told on the exact count only (`js/daily-loop.js:862-866`), so a pull that jumps past one never
+  tells it.
+- A choice beats a default across devices: size, goal and switch follow the later time stamp
+  (`js/daily-loop.js:460-465`, `:480-483`).
+
+**Talks to, and the copy it can disagree with.** Home's panel and aside, the completion card, Tu camino (`pathOff`,
+`goal`, `js/voice-path.js:191-195`, `:336-342`) and the experiments' exposures. Its goal is one of two weekly goals:
+Historial's Pro card counts takes against `vt_goals_v1.weeklySessionsTarget` instead (SM-PTH-01). The merge builds a
+new object from the fields it knows (`js/daily-loop.js:492-508`), so a tab still running an older build drops fields
+added later (SM-PTH-08).
+
+### R5. Home start panel
+
+**What it is for.** In the loop's arm of `loop_home_2026_10` (`js/daily-loop.js:520-526`), the start panel has one
+primary button, and its copy says where the learner's day stands (`js/daily-loop.js:1152-1160`). The state is drawn
+into the DOM on every redraw and stored nowhere.
+
+```mermaid
+stateDiagram-v2
+  state "Classic arm, old panel" as Classic
+  state "First, no practice day yet" as First
+  state "Guided, the session copy" as Guided
+  state LoopPanel {
+    state "go" as Go
+    state "sang, practised, no basics" as Sang
+    state "back, gap not covered" as Back
+    state "done, basics finished" as PanelDone
+    Go --> Sang : a take counts today
+    Back --> Sang : a take counts today
+    Go --> PanelDone : routine verdict counted
+    Sang --> PanelDone : routine verdict counted
+    Back --> PanelDone : routine verdict counted
+    PanelDone --> Go : new day and a redraw
+    Sang --> Go : new day and a redraw
+    Go --> Back : new day after an uncovered gap
+    Sang --> Back : new day after an uncovered gap
+    PanelDone --> Back : new day after an uncovered gap
+  }
+  [*] --> Classic : classic arm
+  [*] --> First : loop arm, no counted day
+  First --> Sang : first counted day
+  First --> Guided : a session is open
+  LoopPanel --> Guided : a session is open
+  Guided --> LoopPanel : session ends or completes
+  note right of Guided
+    DOM per tab, derived from vt_days_v1,
+    vt_loop_v1 and vt_session_v1 on each redraw.
+  end note
+```
+
+**Invariants.**
+- The loop panel needs a counted day and the loop's arm (`js/daily-loop.js:1284-1299`).
+- One primary button (`js/daily-loop.js:1265-1268`); a done day keeps it, quietly.
+- A comeback is offered the Mínimo unless a size was picked today (`js/daily-loop.js:645-648`). Broken while a
+  session from an earlier day is open, which outranks it (SM-RTN-07).
+
+**Talks to, and the copy it can disagree with.** `VTDays.summary`, `vt_loop_v1`, `vt_session_v1` through
+`guidedOpen()` (`js/daily-loop.js:1051-1057`), and the experiments. It is redrawn when home is shown
+(`js/app.js:1795-1798`), when the tab is shown again (`js/app.js:8970-8978`), on another tab's storage event
+(`js/app.js:9036-9042`) and after a sync pull (`js/app.js:10949`). A page left visible over midnight keeps
+yesterday's state until one of those happens. Before the first pull it can say "back" or "Usamos un día de
+descanso" and contradict itself 8 seconds later (SM-RTN-01).
+
+### R6. Routine completion verdict
+
+**What it is for.** When basics or the daily class runs to its last step, the loop decides whether it counts as
+today's basics: at least half its steps must be in today's ledger row (`js/daily-loop.js:890-934`). A goal set ends
+on its own card with "Practicaste n de N pasos" and no verdict (`js/session-sets.js:1005-1016`, `:957-971`).
+
+```mermaid
+stateDiagram-v2
+  direction LR
+  state "Last step passed" as Finished
+  state "Not counted, toast" as NotCounted
+  state "Counted, first today" as CountedFirst
+  state "Counted again" as CountedAgain
+  state "Set card, n of N" as SetCard
+  state "Plain toast" as Plain
+  [*] --> Finished
+  Finished --> SetCard : path set
+  Finished --> NotCounted : under half in the row of today
+  Finished --> CountedFirst : half in the row of today
+  Finished --> CountedAgain : half, basics already today
+  Finished --> Plain : catalog route or loop off
+  note right of NotCounted
+    No state of its own, judged per tab.
+    It reads the vt_days_v1 row of today only,
+    not what this session practised.
+  end note
+```
+
+**Invariants.**
+- The verdict is about this routine. Broken: it asks which of the routine's ids are in today's row
+  (`js/daily-loop.js:896-898`), so a routine that crosses midnight, or is resumed on a later day, is judged by the
+  last day alone (SM-RTN-04).
+- Steps practised earlier today and skipped in the routine still count (by design, `js/daily-loop.js:897`).
+
+**Talks to, and the copy it can disagree with.** It writes `basics` through `markBasics`
+(`js/practice-days.js:314-324`), the size and completion count to `vt_loop_v1` (`js/daily-loop.js:906-913`), draws a
+surprise on the first finish (`js/daily-loop.js:916`), and tells Tu camino of a finished set
+(`js/session-sets.js:1012`). Two tabs on the same last step both run it (R1).
+
+### R7. Practice reminder
+
+**What it is for.** An opt-in reminder at one time (two with Pro), shown as a banner while the site is open and,
+when allowed, as a browser notification (`js/reminders.js:47-66`, `:200-235`). Since PR #59 (QA-80) each time is
+told once: `markNotified` records the latest time that has passed (`lastNotifiedSlot`, `js/reminders.js:181-187`),
+and `isDue` is true when a later one passes (`js/reminders.js:134-143`).
+
+```mermaid
+stateDiagram-v2
+  state "Off" as Off
+  state StoredOn {
+    state "Nothing owed now" as Owed0
+    state "Due, a time passed untold" as Due
+    state "Told up to time t" as Told
+    [*] --> Owed0
+    Owed0 --> Due : a time passes, seen at a render
+    Due --> Told : banner or notification marks it
+    Told --> Due : a later time passes
+    Told --> Owed0 : local midnight
+    Due --> Owed0 : practised today
+  }
+  state BannerInTab {
+    state "Hidden" as BannerHidden
+    state "Shown, state.remindDue" as BannerShown
+    [*] --> BannerHidden
+    BannerHidden --> BannerShown : due at a render
+    BannerShown --> BannerHidden : practised today
+    BannerShown --> BannerHidden : Cerrar or start button
+    BannerShown --> BannerHidden : another day
+  }
+  [*] --> Off
+  Off --> StoredOn : switched on
+  StoredOn --> Off : switched off
+  note right of Off
+    vt_reminders_v1 is per browser, not per profile,
+    not synced. The banner is per tab. Due is noticed
+    only at a render, there is no timer.
+  end note
+  classDef stored fill:#dbe8ff,stroke:#2f5fa8,color:#111
+  class Owed0,Due,Told stored
+```
+
+Switching the reminder on, or changing a time, after a time has already passed today marks it told, so the first
+reminder is the next one (`js/app.js:8884-8887`).
+
+**Invariants.**
+- Each configured time is told at most once a day. Since PR #59 this holds for two times; before it, one flag for the
+  day let the first time spend it (SM-RTN-02).
+- Never for a day already practised (`js/reminders.js:137`). Broken before the first pull, which judges on this
+  browser's copy of the days (SM-RTN-05).
+- The second time is saved only when chosen. Since PR #59 the field starts empty (`index.html:1027`,
+  `js/app.js:8624`).
+
+**Talks to, and the copy it can disagree with.** `VTDays.summary` for "practised today" and days away
+(`js/reminders.js:82-104`), the loop's Mínimo for the minutes (`js/reminders.js:150-162`), the Notification API, the
+calendar file and the way in on the week card (`js/app.js:8668-8679`, which names every time since PR #59). The stored
+"told" flag is shared by the browser's tabs while the banner lives in the tab that marked it, so a tab opened later
+the same day shows none. Each device keeps its own configuration and judges "practised today" on its own copy of the
+days. Every profile shares one configuration, while `practicedToday` reads the active profile. The calendar file is
+built from the first time only (`js/app.js:8929-8936`, `js/reminders.js:305-308`) and fires whether or not the
+learner practised.
+
+### R8. Value pulse, the sessions goal and the upgrade prompt
+
+**What it is for.** Historial's "Tu progreso" card and the Pro studio add up the record: sessions, minutes, streak,
+rest bank, a 28-day spark, the heatmap, and "Sesiones esta semana: N · meta T" against the Pro goal
+(`js/value-pulse.js:108-252`, `js/app.js:8459-8467`). It also picks one soft upgrade moment
+(`js/value-pulse.js:483-509`), dismissed for the rest of the tab session (`js/value-pulse.js:511-529`).
+
+```mermaid
+stateDiagram-v2
+  state ValuePulse {
+    state SessionsGoal {
+      state "under the target" as GoalUnder
+      state "met, is-met styling" as GoalMet
+      [*] --> GoalUnder : local Monday midnight
+      GoalUnder --> GoalMet : takes since Monday reach T
+      GoalMet --> GoalUnder : the next Monday
+    }
+    --
+    state Prompt {
+      state "no moment" as PromptNone
+      state "candidate moment" as PromptCand
+      state "dismissed, this tab" as PromptDismissed
+      [*] --> PromptNone
+      PromptNone --> PromptCand : compute, not Pro, or trial
+      PromptCand --> PromptNone : condition gone
+      PromptCand --> PromptDismissed : dismiss
+    }
+  }
+  note right of ValuePulse
+    Derived on each render. The target is
+    vt_goals_v1 per profile, synced. The
+    dismissal is sessionStorage, per tab.
+  end note
+  classDef stored fill:#dbe8ff,stroke:#2f5fa8,color:#111
+  class PromptDismissed stored
+```
+
+**Invariants.**
+- Streak, practice days, rest bank and "today done" come from the ledger, so they agree with home
+  (`js/value-pulse.js:108-252`).
+- "Sessions this week" counts history entries by take day since local Monday (`js/value-pulse.js:212-222`), auto
+  recorded takes included and capped at 50 takes per exercise (`js/storage.js:385`). It is not the loop's count of
+  days (SM-PTH-01).
+- The Plan's week is 7 days from the plan's start, while home's week is Monday to Sunday
+  (`js/value-pulse.js:40-46`, `js/practice-days.js:72-78`).
+
+**Talks to, and the copy it can disagree with.** Home's value strip, the Pro insights and their coach line ("Foco:
+2/3 sesiones esta semana", `js/value-pulse.js:330-334`), the coach export and the pricing moments. It disagrees
+with the loop's weekly goal on the same week (SM-PTH-01), and it inherits the ledger's staleness before the first
+pull (R2).
+
+### R9. Loop and set dialogs
+
+**What it is for.** Four dialogs, each alone: the loop's completion card, the cards collection, the goal-set sheet
+and the set's finishing card (`js/daily-loop.js:1434-1484`, `:1488-1525`, `js/session-sets.js:903-935`,
+`:957-998`).
+
+```mermaid
+stateDiagram-v2
+  direction LR
+  state "Closed, hidden" as DialogClosed
+  state "Open, focus trapped" as DialogOpen
+  [*] --> DialogClosed
+  DialogClosed --> DialogOpen : card, Cartas, Rutinas or set done
+  DialogOpen --> DialogClosed : close, Escape, backdrop or drag
+  DialogOpen --> DialogClosed : Back, or home view left
+  note right of DialogOpen
+    Per tab, nothing stored.
+    Not opened under vt_e2e.
+  end note
+```
+
+**Invariants.** One close path per dialog, through `closeOpen` (`js/daily-loop.js:1341-1349`,
+`js/session-sets.js:832-836`), which the browser's Back also uses (`js/app.js:1589`).
+
+**Talks to, and the copy it can disagree with.** The focus trap, and the reminder dialog through the completion
+card's "Recordármelo". Nothing is stored, so there is no other copy.
+
+## Tu camino and Historial machines
+
+### P1. Tu camino earned and seen flags
+
+**What it is for.** Tu camino shows areas counted in days with stages at 1, 5, 15, 40 and 100 days, and logros
+earned by practice (`js/voice-path.js:41-76`, `:274-297`). Each logro and stage has two true flags, earned and seen,
+in `vt_achievements_v1`, so sync's union of true flags keeps both (`js/voice-path.js:97-105`,
+`js/sync.js:714-718`, `:1035`). The first run on a browser files everything already earned as seen
+(`js/voice-path.js:438-442`).
+
+```mermaid
+stateDiagram-v2
+  state PathFlags {
+    state Logro {
+      state "absent" as LogroAbsent
+      state "earned, unseen" as LogroUnseen
+      state "earned, seen" as LogroSeen
+      [*] --> LogroAbsent
+      LogroAbsent --> LogroUnseen : earned with news allowed
+      LogroAbsent --> LogroSeen : earned while quiet
+      LogroUnseen --> LogroSeen : card on screen or done card
+    }
+    --
+    state Stage {
+      state "absent" as StageAbsent
+      state "earned, unseen" as StageUnseen
+      state "earned, seen" as StageSeen
+      state "legacy pending, false flag" as LegacyPending
+      state "legacy seen" as LegacySeen
+      [*] --> StageAbsent
+      [*] --> LegacyPending : pre-merge builds only
+      StageAbsent --> StageUnseen : exact count, not stage 1
+      StageAbsent --> StageSeen : jump, stage 1, or quiet
+      StageUnseen --> StageSeen : card on screen or done card
+      LegacyPending --> StageUnseen : any readFlags migrates
+      LegacySeen --> StageSeen : any readFlags migrates
+    }
+    --
+    state ProfileInit {
+      state "uninitialised" as Uninit
+      state "initialised, g init" as Init
+      [*] --> Uninit
+      Uninit --> Init : first evaluate files all seen
+    }
+  }
+  note right of PathFlags
+    vt_achievements_v1 per profile and per browser,
+    and the D1 progress row of the account. A pull unions
+    true keys, so a seen flag from either device wins.
+  end note
+  classDef stored fill:#dbe8ff,stroke:#2f5fa8,color:#111
+  class LogroUnseen,LogroSeen,StageUnseen,StageSeen,LegacyPending,LegacySeen,Init stored
+```
+
+"Quiet" means the first run, the layer hidden, no practice today, or more than three logros at once
+(`js/voice-path.js:431-442`). A finished goal set (`g:set:<id>`) and the warm-up evidence (`g:ev:warmfirst`) are
+facts kept the same way, in every experiment arm (`js/voice-path.js:514-522`, `:672-687`).
+
+**Invariants.**
+- Monotonic: nothing earned is removed except by `clearProfileData` (`js/storage.js:337-347`) or a handover split,
+  which keeps the flags with the earlier owner's part (`js/sync.js:833-857`).
+- Seen implies earned: `unseen()` requires the earned key (`js/voice-path.js:475-484`) and `markSeen` receives ids
+  from it.
+- While a handover question waits, Tu camino writes nothing. Broken by the migration write inside every
+  `readFlags()` (`js/voice-path.js:107-114`, `:133`). See SM-PTH-09.
+- A stage is news only at its exact count and never at stage 1 (`js/voice-path.js:403-415`).
+
+**Talks to, and the copy it can disagree with.** `VTStorage`, `VTSync` (status and handover), `VTDays`, `VTLoop` (goal
+and switch), `VTExperiments`, `VTAnalytics`, and the coach export through `VTValuePulse.achievements`
+(`js/value-pulse.js:346-348`, `js/billing.js:1096`). Every write is a whole-object read-modify-write with no version,
+safe only because each one is synchronous. Across devices a logro earned unseen on one device is "Nuevo" on every
+device until one of them shows it (accepted: D2, "could be wrong" 4, `docs/48-TU-CAMINO.md:135-136`). The newcomer's
+part of a handover split carries no flags, so its first evaluate files everything as seen
+(`js/voice-path.js:438-442`). Before PR #59 a second tab that missed a sign-in made in another tab kept filing logros
+into the earlier owner's bag (§10 D, "could be wrong" 5, `docs/48-TU-CAMINO.md:554-556`). Since PR #59 that tab
+follows the stored session (`js/account.js:837-870`); once its `/v1/me` names the new account, sync reports the owner
+as another (`js/sync.js:462-472`) and Tu camino waits there too.
+
+### P2. News on one page
+
+**What it is for.** What the page calls new: the home button "Tu camino · N nuevos" with a gold dot, the card's
+"Nuevo" labels, and the completion cards' lines. News counts as seen once the card is on screen, through an
+IntersectionObserver, and its labels linger until the card leaves the screen (`js/voice-path.js:1087-1154`).
+
+```mermaid
+stateDiagram-v2
+  state "Nothing to tell" as NoNews
+  state "News waiting, gold dot" as NewsWaiting
+  state "Card drawn, watcher armed" as Armed
+  state "Card on screen, labels linger" as OnScreen
+  state "Labels stuck, watcher replaced" as Stuck
+  [*] --> NoNews
+  NoNews --> NewsWaiting : evaluate files news
+  NewsWaiting --> Armed : Historial draws the card
+  NewsWaiting --> NoNews : completion card shows it
+  Armed --> OnScreen : first intersect, markSeen
+  Armed --> NoNews : no observer, seen on draw
+  OnScreen --> NoNews : card leaves the screen
+  OnScreen --> Stuck : Inicio redraws the hidden card
+  Stuck --> Stuck : next Historial says Nuevo again
+  Stuck --> NoNews : card seen leaving, or reload
+  note right of Stuck
+    Tab memory and DOM, per page.
+    Lingering labels are keyed to the
+    sign-in and the profile.
+  end note
+```
+
+**Invariants.**
+- What the home button calls new is findable as new on the card it opens. Broken for stages: the button and the
+  done card count them, the card labels only logros and lists only the current track's areas (SM-PTH-02).
+- A "Nuevo" label is shown for one visit. Broken on the Historial, Inicio, Historial round (SM-PTH-05).
+- Nothing is marked seen while a handover waits (`js/voice-path.js:497-498`).
+
+**Talks to, and the copy it can disagree with.** `VTSync` status, `renderHistory` and `renderValuePulse` in
+`js/app.js`, the loop's completion card (`js/daily-loop.js:1359-1363`) and the set's (`js/session-sets.js:950-954`).
+Another tab's `markSeen` reaches this one through the storage event and a redraw (`js/app.js:9036-9042`), but a page
+restored from the back-forward cache keeps its stale button until the next redraw. A reload clears the lingering
+labels.
+
+### P3. Hide switch
+
+**What it is for.** The learner can hide Tu camino. The choice is kept in the loop's synced memory with when it was
+made, so the latest choice on any device wins (`js/daily-loop.js:695-699`, `:483`). Hidden, what is earned is still
+filed, as seen (`js/voice-path.js:368-378`).
+
+```mermaid
+stateDiagram-v2
+  state "Shown, pathOff false" as Shown
+  state "Hidden, pathOff true" as PathHidden
+  state "Switch withheld, handover waits" as Withheld
+  [*] --> Shown
+  Shown --> PathHidden : Ocultar
+  PathHidden --> Shown : Mostrar, hidden weeks filed first
+  Shown --> PathHidden : pull, later pathOffAt
+  PathHidden --> Shown : pull, later pathOffAt
+  PathHidden --> Shown : an older build drops the field
+  Shown --> Withheld : a handover waits
+  PathHidden --> Withheld : a handover waits
+  Withheld --> Shown : wait ends, pathOff false
+  Withheld --> PathHidden : wait ends, pathOff true
+  note right of Withheld
+    vt_loop_v1 per profile, synced in the
+    D1 progress row of the account. Withheld is
+    what this tab draws, not a stored value.
+  end note
+  classDef stored fill:#dbe8ff,stroke:#2f5fa8,color:#111
+  class Shown,PathHidden stored
+```
+
+**Invariants.**
+- The latest choice wins across devices (`js/daily-loop.js:483`, `:505-506`). Broken while a tab from before PR #47
+  is still open somewhere (SM-PTH-08).
+- Hidden, everything earned is filed as seen at that moment (`js/voice-path.js:368-378`, `:695-698`).
+- Days, rest days and the loop are untouched by the switch.
+
+**Talks to, and the copy it can disagree with.** `VTLoop`, `VTSync`, `VTAnalytics` (`path_hide`). A device in the
+experiment's other arm still files quietly while the layer is hidden elsewhere (`js/voice-path.js:449-453`). A device
+that has not pulled an un-hide files quietly in the meantime (accepted P48-15, `docs/GAP-REGISTRY.md:28`). What was
+unseen when the learner hid the layer is still unseen when it is shown again (SM-PTH-06).
+
+### P4. Experiment arm and exposure
+
+**What it is for.** Tu camino runs as experiment `path_2026_12`. The control arm (and everybody while the experiment
+is off) is served the layer; the `none` arm earns and shows nothing but keeps facts (`js/voice-path.js:324-334`). A
+browser counts as exposed once, when the button or card would first draw for someone with a practice day
+(`js/voice-path.js:1167-1169`, `:1214-1216`, `js/experiments.js:154-175`).
+
+```mermaid
+stateDiagram-v2
+  state PathExperiment {
+    state Arm {
+      state "served, control or off" as Served
+      state "none arm" as NoneArm
+      [*] --> Served : variant not none
+      [*] --> NoneArm : variant none
+      NoneArm --> NoneArm : evaluate earns nothing
+    }
+    --
+    state Exposure {
+      state "not exposed" as NotExposed
+      state "exposed, once per browser" as Exposed
+      [*] --> NotExposed
+      NotExposed --> Exposed : drawn with a practice day
+    }
+  }
+  note right of PathExperiment
+    vt_ab_v1 per browser, not per account,
+    so one account can be in both arms.
+  end note
+  classDef stored fill:#dbe8ff,stroke:#2f5fa8,color:#111
+  class Served,NoneArm,Exposed stored
+```
+
+**Invariants.** Both arms are exposed on the same condition (`js/voice-path.js:1167-1169`, `:1214-1216`), so a
+readout compares like with like.
+
+**Talks to, and the copy it can disagree with.** `VTExperiments` and `VTAnalytics`. The arm is per browser while the
+flags are per profile and synced, so one account's bag is filled by a served browser and left alone by a `none`
+one; when the layer is hidden on another device, the `none` browser files quietly (`js/voice-path.js:449-453`).
+
+### P5. Handover wait, as Tu camino sees it
+
+**What it is for.** When another account signs in on a browser that holds someone else's practice, sync asks whose
+it is (S4 and S5 in [accounts-and-sync.md](accounts-and-sync.md)). While that question waits, everything unseen is
+the earlier owner's, so Tu camino writes nothing and announces nothing (`js/voice-path.js:587-607`).
+
+```mermaid
+stateDiagram-v2
+  direction LR
+  state "Not waiting" as NotWaiting
+  state "Waiting, nothing written" as WaitingNow
+  state "Waiting, a card said De vuelta" as SaidBack
+  state "Wait ended, redraw due" as WaitEnded
+  [*] --> NotWaiting
+  NotWaiting --> WaitingNow : another account signs in
+  NotWaiting --> WaitingNow : reload with a handover record
+  WaitingNow --> SaidBack : done card says its comeback
+  WaitingNow --> WaitEnded : answer or sign-out
+  SaidBack --> WaitEnded : answer or sign-out, fileSaid
+  WaitEnded --> NotWaiting : home and card redrawn
+  note right of WaitingNow
+    heldBack, drawnWaiting and saidWhileWaiting
+    are tab memory. Waiting itself is read from
+    vt_sync_handover_v1 and the owner on record.
+  end note
+```
+
+**Invariants.**
+- Nothing is written or marked seen while waiting. Holds in `evaluate`, `markSeen`, `noteSet`, `noteTake` and
+  `setHidden` (`js/voice-path.js:350-351`, `:454`, `:497-498`, `:514-515`, `:681`); broken by the migration write
+  (SM-PTH-09).
+- A redraw happens only when a wait began or ended since the last draw (`js/voice-path.js:619-630`).
+
+**Talks to, and the copy it can disagree with.** `VTSync.getStatus` and `onChange`, and `VTAccount.onChange`
+(`js/voice-path.js:706-713`). A reload loses the memory and sync's record restores the wait. `saidWhileWaiting`
+holds bare logro ids with no owner, so after the wait it marks seen whatever matches in the bag that is active then,
+which can be another person's (SM-PTH-07).
+
+### P6. This tab's takes, for the warm-up logro
+
+**What it is for.** The logro "Calentar antes de cantar" needs to know that a song was sung after a warm-up, which
+only the order of one tab's takes can show. The tab keeps today's takes per practiser (the sign-in fingerprint and
+the profile) in sessionStorage (`js/voice-path.js:523-578`, `:640-698`).
+
+```mermaid
+stateDiagram-v2
+  state "Empty for today" as TakesEmpty
+  state "Takes, no warm-up" as NoWarmUp
+  state "Warm-up recorded" as WarmUp
+  state "Evidence stored, warmfirst" as Evidence
+  [*] --> TakesEmpty
+  TakesEmpty --> NoWarmUp : a take of another area
+  TakesEmpty --> WarmUp : a warm-up or breath take
+  NoWarmUp --> WarmUp : a warm-up or breath take
+  WarmUp --> Evidence : a new song take, no wait
+  WarmUp --> WarmUp : a song take while a wait is on
+  NoWarmUp --> TakesEmpty : midnight, or another practiser
+  WarmUp --> TakesEmpty : midnight, or another practiser
+  note right of WarmUp
+    vt_path_takes_v1 per tab, last 80 entries.
+    The evidence is a flag in vt_achievements_v1,
+    per profile and synced.
+  end note
+  classDef stored fill:#dbe8ff,stroke:#2f5fa8,color:#111
+  class NoWarmUp,WarmUp,Evidence stored
+```
+
+**Invariants.** Only this tab's own takes, in recorded order, are evidence; takes belong to one sign-in and profile
+(`js/voice-path.js:569-578`, `:640-642`).
+
+**Talks to, and the copy it can disagree with.** `VTDays` (the `vt:practice-recorded` event,
+`js/practice-days.js:301-308`), `VTAccount.getSessionToken` and the active profile. Two tabs never combine
+(accepted), and a duplicated tab copies the list (accepted). A page restored from the back-forward cache keeps its
+own memory and ignores takes other pages of the tab recorded meanwhile (`js/voice-path.js:533-536`, `:551`).
+
+### P7. Jump from the home button to the card
+
+**What it is for.** The home button opens Historial (or the Estadísticas tab in design "b") and brings the card into
+view once Historial has drawn, so the scroll lands below the calendar (`js/voice-path.js:1156-1161`, `:1205-1208`,
+`:1342-1354`).
+
+```mermaid
+stateDiagram-v2
+  direction LR
+  state "Idle" as JumpIdle
+  state "Wanted, under 4 s" as Wanted
+  state "Consumed, scrolled and focused" as Consumed
+  state "Expired" as Expired
+  [*] --> JumpIdle
+  JumpIdle --> Wanted : home button
+  Wanted --> Consumed : historyDrawn, card shown
+  Wanted --> Expired : 4 s pass first
+  Consumed --> JumpIdle : reset
+  Expired --> Wanted : the next press
+  note right of Wanted
+    focusWanted, tab memory, per page.
+  end note
+```
+
+**Invariants.** Scroll only after the calendar is drawn (P48-25, `docs/GAP-REGISTRY.md:37`), from `historyDrawn`
+(`js/app.js:6949`).
+
+**Talks to, and the copy it can disagree with.** `renderHistory` and `VTSiteLayout.openProgress`
+(`js/app.js:8531-8541`). A slow IndexedDB read of the recordings (`js/app.js:6909`) can outlast the 4 seconds, and
+then the card is drawn without the jump. Per page only.
+
+### P8. Historial and the design-b progress tabs
+
+**What it is for.** Historial draws the calendar, the recent list, the recordings, "Tu progreso", the Pro studio and
+the Tu camino card. In design "b" the same view is split into tabs by a CSS attribute (`js/app.js:6899-6956`,
+`js/site-layout.js:56-89`, `:149-158`).
+
+```mermaid
+stateDiagram-v2
+  state "Home view" as HomeView
+  state "Historial loading, recordings" as HistLoading
+  state "Historial drawn" as HistDrawn
+  state "Load error line" as HistError
+  [*] --> HomeView
+  HomeView --> HistLoading : Historial, route or Tu camino
+  HistLoading --> HistDrawn : recordings read, or none
+  HistLoading --> HistError : drawing threw
+  HistDrawn --> HistDrawn : storage event or sync pull
+  HistDrawn --> HomeView : Inicio redraws the hidden card
+  state DesignBTabs {
+    state "history" as TabHistory
+    state "stats" as TabStats
+    state "profiles" as TabProfiles
+    TabHistory --> TabStats : tab strip or swipe
+    TabStats --> TabHistory : tab strip or swipe
+    TabStats --> TabProfiles : tab strip or swipe
+    TabProfiles --> TabStats : tab strip or swipe
+  }
+  note right of HistDrawn
+    state.view and site-layout state, tab memory.
+    The data comes from localStorage per profile
+    and IndexedDB recordings per browser.
+  end note
+```
+
+**Invariants.** Every surface that names this week's goal uses one goal. Broken: the Pro sessions goal sits beside
+the loop's day range and Tu camino's weeks within goal (SM-PTH-01).
+
+**Talks to, and the copy it can disagree with.** `VTValuePulse.compute`, `VTPath.renderCard`, `VTDays.summary` and
+`VTStorage`. A design-b tab change only sets the attribute and redraws nothing (`js/site-layout.js:56-89`). Storage
+events and sync pulls redraw Historial when it is the open view (`js/app.js:8999-9011`). Going back to Inicio calls
+`renderValuePulse` (`js/app.js:1795-1796`), which draws the hidden Tu camino card again (`js/app.js:8587`), the
+start of SM-PTH-05.
+
+### P9. Report dialog
+
+**What it is for.** Every page can send a report to the worker (`POST /v1/reports`) without losing what was typed:
+the draft is kept per tab until the worker confirms (`js/reports.js:333-347`, `:517-533`, `:814-844`).
+
+```mermaid
+stateDiagram-v2
+  state "Closed, no draft" as RepClosed
+  state "Closed, draft kept" as RepDraft
+  state "Form" as RepForm
+  state "Sending, POST out" as RepSending
+  state "Thanks, reference" as RepThanks
+  state "Failure, copyable text" as RepFailure
+  [*] --> RepClosed
+  RepClosed --> RepForm : open
+  RepDraft --> RepForm : open, draft drawn
+  RepForm --> RepDraft : close with words typed
+  RepForm --> RepClosed : close, nothing typed
+  RepForm --> RepSending : Enviar
+  RepSending --> RepDraft : Cancelar, Escape or overlay
+  RepSending --> RepThanks : worker answers ok
+  RepSending --> RepFailure : refused, offline, unconfigured
+  RepDraft --> RepClosed : a late ok clears the draft
+  RepThanks --> RepForm : another
+  RepFailure --> RepForm : retry
+  RepThanks --> RepClosed : close
+  RepFailure --> RepDraft : close
+  note right of RepDraft
+    vt_report_draft_v1 in sessionStorage, per tab.
+    It survives a sign-out in the same tab.
+    A sent report is a row in D1 reports.
+  end note
+  classDef stored fill:#dbe8ff,stroke:#2f5fa8,color:#111
+  class RepDraft,RepForm stored
+```
+
+**Invariants.** A report is never lost: the draft stays until the worker confirms (holds,
+`js/reports.js:837-842`). A report is sent once. Broken: nothing guards a send already out (SM-PTH-04).
+
+**Talks to, and the copy it can disagree with.** `VTAccount.request` for `POST /v1/reports` and `GET
+/v1/reports/mine`. The draft's contact field is the signed-in email at the time it was typed, and nothing clears it
+when the account changes in the tab (SM-PTH-03).
+
+### P10. Scoring
+
+**What it is for.** A pure function from a take's rating to a score out of 10 (`js/metrics.js:38-131`). Its states
+are the outcomes of each metric.
+
+```mermaid
+stateDiagram-v2
+  direction LR
+  state "Values in" as ValuesIn
+  state "Scored" as Scored
+  state "Skipped, blank count" as Skipped
+  state "Not rated, scale at 0" as NotRated
+  state "Result, score, max, pct" as ScoreOut
+  [*] --> ValuesIn
+  ValuesIn --> Scored : the metric has a value
+  ValuesIn --> Skipped : a count left blank
+  ValuesIn --> NotRated : a scale with no value
+  Scored --> ScoreOut
+  Skipped --> ScoreOut
+  NotRated --> ScoreOut
+  note right of NotRated
+    No storage. Unreachable from the form,
+    where a scale is a range input.
+  end note
+```
+
+**Invariants.** A blank count is skipped, not scored as zero, and a take with nothing scored has a maximum of 0,
+which the card shows as a dash (`js/metrics.js:79-82`, `:99-103`, `:127-128`).
+
+**Talks to, and the copy it can disagree with.** `rateTake` and `relabelExercise` in `js/app.js` (`:6083`, `:3641`).
+No storage, so no other copy.
+
+## Issues found
+
+Statuses are read on branch `claude/project-thread-0x2uc3` (main plus the open PR #59, whose ledger rows are in
+`docs/41-FORENSIC-AUDIT-2026-11-02.md`). The independent verifier's verdicts cover none of these findings yet, so
+every row reads "Not yet verified". Where the inventory's reproduction script was run again on this branch for this
+document, the result is said in brackets: reproduced means the defect still shows on the branch, not that the
+verifier has confirmed it.
+
+| ID | Severity | What goes wrong | Root cause (file:line) | Status | Verified |
+| --- | --- | --- | --- | --- | --- |
+| SM-RTN-01 | medium | A learner who practises on two devices opens the second one the morning after practising on the first: the app spends a rest day on a day they practised, says so, and the sync copies the emptied bank to every device. | `js/practice-days.js:228-242`, `:248-256` (spent inside `read()`), `:477-478` (merge keeps one side's bank), `js/sync.js:44`, `:1807` (first pull 8 s after load) | Open | Not yet verified (repro run again on the branch: reproduced) |
+| SM-RTN-02 | medium | A Pro learner's second reminder time was never told, and a Pro learner who set only 18:00 was reminded at a pre-filled 09:00 instead. The calendar file still carries only the first time. | On main: `js/reminders.js:122` (one flag a day) and `index.html:1027` (09:00 pre-filled). On the branch: `js/app.js:8929-8936` (calendar file) | Fixed in PR #59 (QA-80) and its follow-up: the second time is told only on a plan that allows it and once chosen in this dialog (`VTReminders.activeTimes`); the calendar file half is Open | Verified (tests/redteam-home-retention.spec.js, QA-80 cases; mutants LF12 to LF15, LF33 to LF36) |
+| SM-RTN-03 | low | On a browser with two profiles, the second profile's home resumes the first one's half-done routine, and its steps and basics are credited to the second learner. | `js/storage.js:391-397` (bare key at `:392`), `js/daily-loop.js:1051-1057` | Open | Not yet verified (repro run again on the branch: reproduced) |
+| SM-RTN-04 | low | A routine sung across midnight, or finished on a later day, reads "Rutina recorrida. Para que cuente…" although every step was sung, and no day gets its basics. | `js/daily-loop.js:896-898`, `js/app.js:2796` | Open | Not yet verified (repro run again on the branch: reproduced) |
+| SM-RTN-05 | low | The browser notification "Unos minutos de voz te esperan" fires on opening the laptop for a day already practised on the phone. | `js/reminders.js:82-83`, `:220-229`, `js/app.js:11174`, `:8970-8978`, `js/sync.js:1807` | Open | Not yet verified (repro run again on the branch: reproduced) |
+| SM-RTN-06 | low | A learner who opens the app on the days they miss loses rest days on a gap that outgrows the bank, while one who stays away keeps them; the stated rule is the opposite. | `js/practice-days.js:233-236` | Open (the policy is the owner's to choose) | Not yet verified (repro run again on the branch: reproduced) |
+| SM-RTN-07 | low | A routine left open on an earlier day keeps home's one button and hides today's sizes, so a comeback is offered last week's half routine instead of the Mínimo. | `js/daily-loop.js:1051-1057`, `:1303-1306` | Open | Not yet verified |
+| SM-RTN-08 | low | Starting a goal set, the reminder's Mínimo or the guided session throws away a half-done routine without asking. | `js/session.js:54`, `js/app.js:7284-7286`, `js/daily-loop.js:1294` | Open | Not yet verified |
+| SM-RTN-09 | low | After Terminar in one tab, the other tab's banner still says "Ejercicio 2 de 7", its Siguiente does nothing, and Pausar says "Sesión en pausa" for a routine that is gone. | `js/app.js:8999-9011` (no banner redraw), `:7338-7339`, `:7317-7325` | Open | Not yet verified (read from the code by the inventory, not run) |
+| SM-PTH-01 | medium | Inicio says "Esta semana: 2 de 3–5 días" while Historial's Pro card says "Sesiones esta semana: 4 · meta 3" with the met styling; one three-step Mínimo already meets Historial's goal. | `js/value-pulse.js:212-222`, `:250`, `js/app.js:8459-8467` (takes); `js/daily-loop.js:959-963`, `js/voice-path.js:191-195`, `:733-740` (days) | Open: product decision awaiting the owner, recommended one goal in days (`docs/64-STATE-MACHINES-BY-SUBSYSTEM.md`, "Decisions waiting on the owner") | Not yet verified (repro run again on the branch: reproduced) |
+| SM-PTH-02 | medium | The home button says "Tu camino · 1 nuevo", the card it opens labels nothing as new (or does not list the area), and the stage is marked seen without being shown. | `js/voice-path.js:1226`, `:1278`, `:1283` (stages counted), `:1067`, `:1013-1024` (only logros labelled), `:722` (areas of one track), `:1195` | Open | Not yet verified (repro run again on the branch: reproduced) |
+| SM-PTH-03 | low | On a shared computer the report dialog shows the previous person's email, and a report sent as is names them as the contact. | `js/reports.js:517-533`, `:694` | Open | Not yet verified |
+| SM-PTH-04 | low | Closing the report dialog while "Enviando…" and sending again files two reports; the first answer is drawn into a closed or a new form. | `js/reports.js:814-844` (no in-flight state, await at `:833`), `:919-931`, `:948-963` | Open | Not yet verified |
+| SM-PTH-05 | low | After Historial, Inicio, Historial in one page, logros seen hours ago are labelled "Nuevo" again, while the home button shows no dot. | `js/voice-path.js:1127-1128`, `:1144-1148`, `js/app.js:1795-1796`, `:8587` | Open | Not yet verified (repro run again on the branch: reproduced) |
+| SM-PTH-06 | low | News left unseen when the learner hides Tu camino is announced as "Nuevo" weeks later when it is shown again. | `js/voice-path.js:350-362`, `:376-378` | Open (or record it as wanted in docs/48 §2) | Not yet verified (repro run again on the branch: reproduced) |
+| SM-PTH-07 | low | After a handover wait ends, the earlier owner's own unseen "De vuelta" is marked seen because the loop's card welcomed the newcomer back. | `js/voice-path.js:585`, `:633-638`, `:1265-1268` | Open | Not yet verified (repro run again on the branch: reproduced) |
+| SM-PTH-08 | low | A tab still running the build from before PR #47 strips the hide switch from the synced loop, so a third device shows the hidden Tu camino again for a while. | `js/daily-loop.js:475-509` (merge rebuilds from known fields), old build `43374b7` | Open (old tabs cannot be fixed after the fact) | Not yet verified (repro run again on the branch: reproduced) |
+| SM-PTH-09 | low | The legacy-stage migration writes the flags while a handover question waits, which the design forbids; harmless today. | `js/voice-path.js:107-114`, `:133` | Open (latent) | Not yet verified (repro run again on the branch: reproduced) |
+| SM-PTH-10 | low | The gap registry and docs/48 still say a pending stage is a false flag that sync drops, which stopped being true with PR #52. | `docs/GAP-REGISTRY.md:19`, `docs/48-TU-CAMINO.md:176-177` | Open | Not yet verified |
+
+**SM-RTN-01. A rest day is spent on a day practised on the other device.** The learner is signed in on a laptop and
+a phone. On Sunday 22 November they practise on the laptop, which syncs. On Monday they practise on the phone only,
+which syncs. On Tuesday at 08:00 they open the laptop. Home draws at once, and its `VTDays.summary()` calls `read()`,
+whose `applyRest` (`js/practice-days.js:228-242`) finds Monday missing from the laptop's copy and spends the only
+rest day on it: `rest {bank: 0, used: ["2026-11-23"]}` and a `restJustUsed` notice, written as a synced change. Home
+says "Usamos un día de descanso y tu racha sigue en 1" (`js/daily-loop.js:1060-1065`), or the classic arm toasts
+"quedan 0", and analytics records `rest_used`. The first pull runs 8 seconds after load (`js/sync.js:44`, `:1807`)
+and brings Monday, but the merge keeps the side that has "done more", counted as `earnedAt + used.length`
+(`js/practice-days.js:477-478`), which is the laptop, so bank 0 goes up to the account and down to the phone. The
+tab's `lastRest` keeps the rest line on home for the rest of the day (`js/daily-loop.js:1061`). Run again on this
+branch, the inventory's script shows the phone's bank go from 1 to 0 with Monday both practised and in `used`.
+Suggested fix: derive the bank rather than store it, by replaying the merged set of practised and spent days (earn
+one per six counted days up to the cap, spend on a gap only when the bank covers it whole) as a pure function at read
+time, so every device computes the same bank from the same days (`docs/state-machines/research.md`, section 1). A
+smaller fix: while signed in, do not commit `applyRest` until this page load's first pull has finished, and in the
+merge refund any spent day the merged days show as practised. Trade-off: the derived bank changes the stored shape,
+and an older build keeps merging the old counters until it reloads; the smaller fix leaves an offline device showing
+a streak "held" without committing, and refunds only what a merge can see. Test to write: the script as a node
+test, red now (bank 0), green when the bank stays 1, with a control where the day was missed on both devices and one
+rest day is still spent.
+
+**SM-RTN-02. The second reminder never came, and 09:00 was saved as a choice.** Before PR #59: a Pro learner opened
+the reminder dialog, set 18:00 and switched it on. The second field was pre-filled with 09:00, and saving kept a
+filled field, so the configuration became `["18:00", "09:00"]`. `isDue` was true once any time had passed and the
+day was not marked, so the first visit after 09:00 showed the banner, marked the day, and 18:00 never came. A
+learner who deliberately chose 08:00 and 20:00 got only the first. Fix applied in PR #59 (QA-80): `markNotified`
+records the latest time it told (`js/reminders.js:181-187`), `isDue` is true when a later time has passed
+(`js/reminders.js:134-143`), a record from before the change counts for the whole day so nobody is told twice on the
+day it ships (`js/reminders.js:141`), the second field is empty unless chosen (`index.html:1027`,
+`js/app.js:8624`), and the way in names every time (`js/app.js:8658-8679`). Run again on this branch, 08:00 and 20:00
+both come due once. Trade-off of the fix: a learner told at 08:00 who has not practised is told again at 20:00, which
+is what two times ask for. Two halves remain. The calendar file is still built from the first time only
+(`js/app.js:8929-8936`, `js/reminders.js:305-308`); writing one event per time would close it. And after Pro lapses
+a stored second time keeps firing and is named on the way in while its field is hidden (`js/app.js:8622`,
+`js/reminders.js:118-126`), until the learner next saves the dialog.
+
+**SM-PTH-01. Two weekly goals disagree on the same week.** On Monday a learner sings one Mínimo of three steps, which
+records three automatic takes. Historial's "Tu progreso" says "Sesiones esta semana: 3 · meta 3" with the met styling,
+because `compute` counts every history entry since local Monday (`js/value-pulse.js:212-222`) against
+`vt_goals_v1.weeklySessionsTarget`, 3 by default (`js/value-pulse.js:91-95`, `:250`, `js/app.js:8459-8467`). On the
+same screen Tu camino says "Semanas cumpliendo tu meta: 0 · Tu mejor semana: 1 día" (`js/voice-path.js:760`) and home
+says "Esta semana: 1 de 3–5 días" (`js/i18n.js:1047`), because the loop counts distinct practice days
+(`js/practice-days.js:393`) against `vt_loop_v1.goal` (`js/daily-loop.js:959-963`, `js/voice-path.js:191-195`,
+`:733-740`). On day 3 of the month simulation, Inicio said "Esta semana: 2 de 3–5 días" while Historial said "Sesiones
+esta semana: 4 · meta 3": one said the week's goal was not met, the other that it was. The Pro coach line repeats the
+takes goal ("Foco: 2/3 sesiones esta semana", `js/value-pulse.js:330-334`). Free learners see the picker disabled at 3
+and the same met line (`js/app.js:8446-8456`). `tests/usage-calendar.spec.js:135` pins today's two units.
+Recommendation awaiting the owner: one goal, counted in days, as the loop's range. The habit unit is the day, a range
+survives a bad week, and a goal in takes is met by splitting one evening into short takes
+(`docs/state-machines/research.md`, "What it means for the two weekly goals"). Historial would keep takes and minutes
+as facts without "meta" or the met styling, and Pro's picker would become the range picker. Trade-off: Pro loses a
+separately tunable number unless the range picker is presented as the Pro goal, and `weeklySessionsTarget` is synced
+data that older builds keep merging, so it should stay stored and stop being shown rather than be deleted. Test to
+write: one Mínimo on day one must not read as goal met anywhere, and the two surfaces must name the same count.
+
+**SM-PTH-02. Stage news that the card never shows.** A learner has practised an Aire exercise on four earlier days
+and practises one today outside a routine, so there is no completion card. Back home, `renderHomeButton` counts
+unseen logros plus unseen stages (`js/voice-path.js:1226`), so the button reads "Tu camino · 1 nuevo" with the gold
+dot for stage `breath:5`. The learner taps it. The card draws "Aire · 5 días · Lo practicas · esta semana" with no
+"Nuevo" label, because only logros get one (`js/voice-path.js:1067`, `:1031-1046`) and an area row has no new marker
+(`js/voice-path.js:1013-1024`). The watcher marks the stage seen (`js/voice-path.js:1195`, `:1139-1143`) and the
+button drops to "Tu camino · 3 logros". In a variant, a speaking area reaches its fifth day on the vocal tab and the
+learner switches to the singing tab: the button says "1 nuevo", the singing card does not list the area at all
+(`js/voice-path.js:722`), and the stage is still marked seen. The completion card's "Y 1 más en Historial, en Tu
+camino" points at the same invisible stage (`js/voice-path.js:1278`, `:1283`). Suggested fix: give an area row a
+"Nuevo" state for its unseen stage (pass the unseen stages into `cardHtml`), and mark seen only the stages of the
+areas listed for the current track. Trade-off: a stage reached on the other track stays news until the learner opens
+that track's card, which is honest but leaves the dot on longer. The other route, counting only logros and listed
+stages on the button, is simpler and keeps stages from ever being news on the home button. Test to write: the
+inventory's scenario must find a labelled row for `breath:5`, and the other track's stage must stay unseen.
+
+**Low issues, in a line each.**
+- SM-RTN-03: store the session under `scopedKey`, or stamp the profile and account into it and treat another's as
+  none, leaving it parked for its owner. Trade-off: a teacher who switches profile mid-routine on purpose has to
+  switch back to finish.
+- SM-RTN-04: record practised steps in the session (`session.practised`) as `recordPracticeIfDue` credits them,
+  judge on that list, and mark basics on the day the routine started. Trade-off: a step sung at 00:10 counts toward
+  yesterday's basics, which the learner may read as the wrong day (`docs/state-machines/research.md`, section 6).
+- SM-RTN-05: while signed in, hold the browser notification until this visit's first pull has settled, or a short
+  timeout offline. Trade-off: an honest reminder comes a few seconds later.
+- SM-RTN-06: show coverage at render without writing, and commit spends in `record()` against the whole gap when the
+  learner practises again. Trade-off: until then the streak reads as "held" on a promise. The owner may instead keep
+  the code and change the stated rule to a spend per missed day.
+- SM-RTN-07: a basics, daily or set session not started today stops owning the panel, which offers the Mínimo with
+  "Continuar la del lunes" as a secondary link. Trade-off: a learner who meant to finish yesterday's class needs one
+  more tap.
+- SM-RTN-08: ask the Terminar question when a session past step 1 is open, or park the old one. Trade-off: one more
+  question on the way into a set.
+- SM-RTN-09: on a storage event for `vt_session_v1`, redraw the banner, and when the open step is no longer the
+  session's, leave guided mode with a short message; record the step's practice even when the session is gone.
+  Trade-off: a tab can drop out of a routine under the learner, with a message saying why.
+- SM-PTH-03: do not persist the contact when it equals the signed-in email, or store the account with the draft and
+  drop the contact when it differs. Trade-off: a reporter who typed another address on purpose keeps it only in the
+  second form.
+- SM-PTH-04: keep one pending send per page; reopening during it shows the sending state, and a reference that lands
+  in a closed dialog is shown on the next open. Trade-off: a stuck request blocks a second report until its 12 s
+  timeout.
+- SM-PTH-05: when `watchSeen` replaces a watcher that saw the card on screen, or the card is drawn while not rendered,
+  clear the lingering labels. Trade-off: a label can vanish slightly earlier when Historial draws the card twice on
+  the way in, which is what lingering was for, so the clear must key on the card not being rendered.
+- SM-PTH-06: mark the unseen items seen on Ocultar or Mostrar, or record in docs/48 §2 that they are kept. Trade-off:
+  marking them loses news the learner never saw.
+- SM-PTH-07: store the sign-in fingerprint and profile with each id said during the wait, and act after it only for
+  the same practiser and only on ids today's practice earned. Trade-off: a little more memory state.
+- SM-PTH-08: make the merge keep unknown fields (`{...B, ...A}` normalised, then the known fields), and consider a
+  reload prompt when the served build changes. Trade-off: unknown fields are carried forever, with no way to drop
+  one but a new version.
+- SM-PTH-09: migrate in memory on every read and persist only when no handover waits. Trade-off: the migration runs
+  on every read until the wait ends.
+- SM-PTH-10: mark P48-6 Fixed by PR #52 (earned and seen split, with the migration) and rewrite docs/48 D4 (5).
+
+## Useless or contradictory states
+
+- **Completed session** (R1). Never leaves except by a new start: the banner hides on `completed`
+  (`js/app.js:2139-2145`), so neither Terminar nor Reanudar can reach it, and `resumeStructured`'s "already done"
+  toast (`js/app.js:7308-7310`) is unreachable from the page. Harmless: home and Continuar ignore it
+  (`js/daily-loop.js:1054`, `js/app.js:2093`), and the next start overwrites it.
+- **Orphan session** (R1, an open session whose current step left the catalog after a deploy). Home's panel treats it
+  as none (`js/daily-loop.js:1055-1056`), while the banner, drawn on every view (`js/app.js:1788`, `:2134-2178`),
+  still names "Ejercicio n de N". Contradictory, rare, low harm.
+- **Stale session** (R1, open since an earlier day). Not a state the code names: nothing reads `startedAt`. It never
+  leaves and outranks the loop's comeback. Not harmless: SM-RTN-07.
+- **`completedIds`, `startedAt` and `pausedAt`** (R1). Written (`js/session.js:47-49`, `:66`, `:90`) and read by
+  nothing outside `js/session.js`; `completedIds` also lists skipped steps. Harmless dead fields, but a future reader
+  would take `completedIds` for "practised".
+- **One session for every profile** (R1 against R2). The session says one learner is mid-routine while the
+  profile-scoped ledger belongs to another. Not harmless: SM-RTN-03.
+- **Another tab's routine screen after Terminar** (R1). Its banner and buttons contradict the cleared key. Not
+  harmless: SM-RTN-09.
+- **Rest spent on a practised day** (R3 against R2). After SM-RTN-01's pull, a day is both practised and in
+  `rest.used`, and the tab's `lastRest` keeps saying a rest day covered it (`js/daily-loop.js:1061`). Not harmless.
+- **Rest notice dropped by a merge** (R3 Pending). `merge` returns no `restJustUsed` (`js/practice-days.js:480-485`),
+  so a notice not yet told when a pull is written is lost and the spend goes unsaid; other tabs never tell it
+  either. Low harm.
+- **Bank above the cap** (R3). After Pro lapses a bank of 3 stays over a cap of 2 (`js/practice-days.js:95`,
+  `:121-123`). Contradicts the cap shown; harmless, the learner keeps what they earned.
+- **Future day** (R2). A row dated after today reads "future" while it counts in `practiceDays`
+  (`js/practice-days.js:209-210`, `:353`). Rare (time zones), harmless.
+- **Told flag in one tab, banner in another** (R7). The browser's flag says told while a tab opened later shows no
+  banner. Harmless by design: one reminder per time.
+- **Second time after a Pro lapse** (R7). Hidden field, still due and named on the way in (`js/app.js:8622`,
+  `:8668-8679`). Low harm, ends on the next save of the dialog.
+- **A record from before `lastNotifiedSlot`** (R7). Counts for the whole day (`js/reminders.js:141`). Transitional and
+  intended, so nobody is told twice on the day PR #59 ships.
+- **Milestone jumped by a pull** (R4). A count that passes a milestone through a merge never tells it
+  (`js/daily-loop.js:862-866`). Harmless.
+- **Sessions goal met, day goal not** (R8 against R4). Not harmless: SM-PTH-01.
+- **Fallback badge list** (R8). `achievements()` builds the old grid, `goal_week` included, only when `VTPath` is
+  missing (`js/value-pulse.js:346-363`); `index.html` loads `js/voice-path.js` (`index.html:1426`), so it is
+  unreachable there. Harmless dead code.
+- **Legacy stage states** (P1). Written only by the pre-merge builds 622052a and d8206e9, never on main, so the
+  migration is effectively dormant in production. Harmless, except that it is the one writer that breaks the wait
+  rule (SM-PTH-09).
+- **Uninitialised newcomer's part** (P1). After a handover split the newcomer's bag has no flags, and its first
+  evaluate files everything as seen (`js/voice-path.js:438-442`), so a logro earned during the wait is never
+  announced. Harmless: the wait announces nothing anyway.
+- **Stage unseen on another track** (P1, P2). Counted as news on home, never listed on this track's card, and marked
+  seen when that card shows. Not harmless: SM-PTH-02.
+- **Labels stuck** (P2). Never leaves on the common Historial, Inicio, Historial path. Not harmless: SM-PTH-05.
+- **Switch withheld** (P3). Drawn only while a handover waits; the card says why (`js/voice-path.js:1056-1061`).
+  Harmless.
+- **Thanks drawn into a closed report dialog** (P9). The reference is never seen and the next open shows an empty
+  form. Not harmless: SM-PTH-04.
+- **Scale "not rated"** (P10). Unreachable from the form, whose scales always hold a value (`js/metrics.js:71-75`).
+  Harmless dead branch.
+- **Historial load error** (P8). Reached only if drawing throws; a failed recordings read is caught and drawn as none
+  (`js/app.js:6909-6912`, `:6953-6956`). Harmless.

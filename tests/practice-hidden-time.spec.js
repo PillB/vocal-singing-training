@@ -27,6 +27,23 @@ async function startTake(page) {
   await expect.poll(() => page.evaluate(() => VTApp.getState().practiceLive)).toBe(true);
 }
 
+/** getUserMedia held until the test lets it go: a Start that waits on the microphone, as a slow headset does. */
+async function holdMic(page) {
+  await page.evaluate(() => {
+    const md = navigator.mediaDevices;
+    const orig = md.getUserMedia.bind(md);
+    const held = (c) => new Promise((r) => (window.__releaseMic = () => r(orig(c))));
+    md.getUserMedia = held;
+    MediaDevices.prototype.getUserMedia = held;
+  });
+}
+
+/** Stop the live take and wait until it is over. */
+async function stopTake(page) {
+  await page.locator("#btn-practice-stop").click();
+  await expect.poll(() => page.evaluate(() => VTApp.getState().practiceLive)).toBe(false);
+}
+
 /** What the take was credited: the clock, the card's line, today's seconds on the day ledger. */
 const credit = (page) =>
   page.evaluate(() => ({
@@ -81,6 +98,31 @@ test.describe("QA-77 a hidden page is not practice", () => {
     const c = await credit(page);
     expect(c.clock, "20 s before, 25 s after, none of the 15 s away").toBe(45);
     expect(c.card).toContain("0:45");
+  });
+
+  // Red team round 1: the step timer belongs to the open, the practice clock to the take since the last Save, so
+  // a take after a Save read the time the timer had run before it, the hidden 90 s included.
+  test("after a Save, the next take's card says that take's time", async ({ page }) => {
+    await page.clock.install();
+    await boot(page, { lang: "es", mic: "silent" });
+    await openExercise(page, "s4-lip-trills");
+    await ownClock(page);
+    await startTake(page);
+    await page.clock.fastForward(30000);
+    await setHidden(page, true);
+    await page.clock.fastForward(90000);
+    await setHidden(page, false);
+    await page.clock.fastForward(30000);
+    await stopTake(page);
+    expect((await credit(page)).card, "control: take 1 is the minute sung").toContain("1:00");
+    await page.locator('.rate-btn[data-feel="ok"]').click();
+    await expect.poll(() => page.evaluate(() => VTApp.getState().sessionPractice.saved), "control: take 1 was saved").toBe(true);
+    await startTake(page);
+    await page.clock.fastForward(20000);
+    await stopTake(page);
+    const c = await credit(page);
+    expect(c.clock).toBe(20);
+    expect(c.card, "20 s, not take 1's time and its time away").toContain("0:20");
   });
 
   test("control: a take never hidden is credited all of it", async ({ page }) => {
@@ -143,6 +185,37 @@ test.describe("QA-78 a take is ended once", () => {
     expect(await page.evaluate(() => VTApp.getState().rate.summary), "the take's own words stay on the card").toBe(summary);
     expect(await page.evaluate(() => window.__qaModeStops), "reflection/navigation cannot finalize the stopped mode again").toBe(1);
   });
+
+  // Red team round 1: the QA-78 guard counted a Start still opening the microphone as a take. Its fresh mode had
+  // heard nothing, and its answer replaced the last take's words, and filled its fields, while that take was rated.
+  test("a Start that never went live leaves the last take's card as it was", async ({ page }) => {
+    await page.clock.install();
+    await boot(page, { lang: "es", mic: "silent" });
+    await openExercise(page, "v1-diction");
+    await ownClock(page);
+    await startTake(page);
+    // Long enough for the leave question (the practice credit, 45 s here), and for the ladder's minute.
+    await page.clock.fastForward(50000);
+    await stopTake(page);
+    const minutes = page.locator('#metrics-form [name="duration"]');
+    const before = await page.evaluate(() => VTApp.getState().rate.summary);
+    expect(before, "control: take 1 left its words").toBeTruthy();
+    await expect(minutes, "control: take 1's minute").toHaveValue("1");
+    await holdMic(page);
+    await page.locator("#btn-practice-start").click();
+    await expect.poll(() => page.evaluate(() => typeof window.__releaseMic)).toBe("function");
+    // The fresh mode's answer, made to differ from take 1's so the two can be told apart.
+    await page.evaluate(() => {
+      VTApp.getState().modeInstance.onStop = () => ({ summary: "NADA OÍDO", patches: { duration: 9 } });
+    });
+    await page.locator('[data-view="home"]').first().click();
+    await expect(page.locator("#leave-modal")).toBeVisible();
+    await page.locator("#leave-save").click();
+    await expect(page.locator("#view-exercise")).toHaveClass(/active/);
+    expect(await page.evaluate(() => VTApp.getState().practiceLive), "control: the Start never went live").toBe(false);
+    expect(await page.evaluate(() => VTApp.getState().rate.summary), "take 1's words stay").toBe(before);
+    await expect(minutes, "and its fields").toHaveValue("1");
+  });
 });
 
 /**
@@ -182,6 +255,44 @@ test.describe("QA-79 the next take does not hear the last one", () => {
     expect(playing, "control: the old take is playing").toBe(true);
     await startTake(page);
     expect(await page.evaluate(() => document.querySelector("#playback-area audio.audio-player")?.paused)).toBe(true);
+  });
+
+  // Red team round 1: Start paused the player once, and it stayed in the open card: ▶, a media key or the
+  // system's Now Playing control played it into the live microphone.
+  test("a take player started mid-take is stopped again, and the learner is told why", async ({ page }) => {
+    // Toasts are quiet under automation; this one is the point, so it is shown.
+    await page.addInitScript(() => sessionStorage.setItem("vt_debug", "1"));
+    await page.clock.install();
+    await boot(page, { lang: "es", mic: "silent" });
+    await openExercise(page, "s4-lip-trills");
+    await ownClock(page);
+    await startTake(page);
+    await page.evaluate(() => {
+      const a = document.createElement("audio");
+      a.className = "audio-player";
+      a.controls = true;
+      a.id = "old-take";
+      document.getElementById("playback-area").appendChild(a);
+    });
+    await page.clock.fastForward(5000);
+    // What the native ▶ does: the element starts, and says so with its play event.
+    const paused = await page.evaluate(() => {
+      const a = document.getElementById("old-take");
+      Object.defineProperty(a, "paused", { configurable: true, get: () => !!a.__stopped });
+      a.pause = () => (a.__stopped = true);
+      a.dispatchEvent(new Event("play"));
+      return a.paused;
+    });
+    expect(paused, "stopped again while the take is live").toBe(true);
+    await expect(page.locator("#toast")).toContainText("Detén la toma");
+    await stopTake(page);
+    const after = await page.evaluate(() => {
+      const a = document.getElementById("old-take");
+      a.__stopped = false;
+      a.dispatchEvent(new Event("play"));
+      return a.paused;
+    });
+    expect(after, "control: once the take is stopped it plays").toBe(false);
   });
 });
 

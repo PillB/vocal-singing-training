@@ -60,16 +60,16 @@
     "sha": "7a22204f54e3c15f"
   },
   "js/account.js": {
-    "v": "20261126a",
-    "sha": "66b86313f5a278f9"
+    "v": "20261130a",
+    "sha": "77af70612556ca2e"
   },
   "js/admin-layouts.js": {
     "v": "20261111a",
     "sha": "d1a309907c0e8b86"
   },
   "js/admin.js": {
-    "v": "20261118b",
-    "sha": "63623aaff918b896"
+    "v": "20261130a",
+    "sha": "e9cb598f4fde31fb"
   },
   "js/ads-config.js": {
     "v": "20261113a",
@@ -84,8 +84,8 @@
     "sha": "6ddbb40663db0968"
   },
   "js/app.js": {
-    "v": "20261127d",
-    "sha": "6f9b239bce928fd4"
+    "v": "20261130c",
+    "sha": "515a12556776ab66"
   },
   "js/audio-recovery.js": {
     "v": "20261103c",
@@ -152,12 +152,12 @@
     "sha": "c71728a23a6aaa7d"
   },
   "js/i18n.js": {
-    "v": "20261127c",
-    "sha": "494e97ab9ef02d2c"
+    "v": "20261130a",
+    "sha": "9f93fbe903d7a049"
   },
   "js/license.js": {
-    "v": "20261103d",
-    "sha": "d667f789ec86cbd9"
+    "v": "20261130a",
+    "sha": "dc2e1cc62a677ee7"
   },
   "js/metrics.js": {
     "v": "20260924c",
@@ -208,8 +208,8 @@
     "sha": "0f564ccb9e300624"
   },
   "js/reminders.js": {
-    "v": "20261126a",
-    "sha": "4cba0702ead791e9"
+    "v": "20261126b",
+    "sha": "bb0dc9611dce5616"
   },
   "js/reports.js": {
     "v": "20261113d",
@@ -276,8 +276,8 @@
     "sha": "b4d0d814c3138e46"
   },
   "js/sync.js": {
-    "v": "20261127a",
-    "sha": "58c3d5739449f77e"
+    "v": "20261130a",
+    "sha": "b7ced89466717a17"
   },
   "js/tour.js": {
     "v": "20261125a",

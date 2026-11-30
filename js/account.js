@@ -57,6 +57,9 @@
 
   /** @type {{token: string, expiresAt: number}|null} */
   let session = null;
+  // Whether storage holds this tab's session: a write can fail (storage full,
+  // site data blocked), and then the session lives in this tab alone.
+  let sessionStored = false;
   /** @type {object|null} Last `/v1/me` answer. */
   let snapshot = null;
   /**
@@ -162,8 +165,10 @@
     try {
       if (!rec) localStorage.removeItem(LS_KEY);
       else localStorage.setItem(LS_KEY, JSON.stringify(rec));
+      sessionStored = !!rec;
     } catch {
-      /* private mode */
+      /* private mode, or storage full: the session lives in this tab's memory only */
+      sessionStored = false;
     }
   }
 
@@ -241,11 +246,16 @@
     }
   }
 
-  function emit() {
+  /**
+   * Tell the listeners. `how.followed` marks a session this tab took up from
+   * storage after another tab signed in or out: the shared records (whose the
+   * practice is, the handover) are that tab's to write, not this one's.
+   */
+  function emit(how) {
     const state = getState();
     listeners.forEach((fn) => {
       try {
-        fn(state);
+        fn(state, how);
       } catch (err) {
         console.warn(err);
       }
@@ -647,11 +657,7 @@
         return { ok: true, claims: global.VTLicense?.getClaims?.() || null };
       }
       if (res.status === 401) {
-        // The session is gone server-side: signed out elsewhere, or expired.
-        // Only this token is: another tab may have stored a newer one since,
-        // which is not this answer's to delete (QA-76).
-        if ((readSession()?.token || null) !== token) followStoredSession();
-        else forget();
+        refused(token);
         return { ok: false, reason: "signed_out" };
       }
       if (res.status === 0) return { ok: false, reason: "offline" };
@@ -792,6 +798,7 @@
    */
   async function init() {
     session = readSession();
+    sessionStored = !!session;
     if (!isConfigured()) {
       emit();
       return getState();
@@ -823,6 +830,25 @@
     return getState();
   }
 
+  /** Whether the stored session is another one than this tab holds, and following it is safe. */
+  function storedSessionMoved(token) {
+    if (token === (session?.token || null)) return false;
+    // Storage never held this tab's session (full, or site data blocked): an
+    // empty key there says nothing about another tab, and following it signed
+    // the learner out on every return from the back-forward cache.
+    return !!token || !session || sessionStored;
+  }
+
+  /** The licence this tab verified was the last account's: refresh it for the new one, and read storage's again. */
+  function followLicence(token) {
+    try {
+      global.VTLicense?.setRefresher?.(token ? () => refresh() : null);
+      global.VTLicense?.reload?.();
+    } catch {
+      /* ignore */
+    }
+  }
+
   /**
    * Follow the session another tab of this browser stored: a sign-in, a
    * sign-out or a new account. The session is kept in localStorage, one for
@@ -837,25 +863,30 @@
   function followStoredSession() {
     const stored = readSession();
     const token = stored?.token || null;
-    if (token === (session?.token || null)) return;
-    if (!token) {
-      // The tab that signed out already cleared what is stored; forget() only
-      // removes it again here, and empties this tab's memory.
-      forget();
-      return;
-    }
-    session = stored;
+    if (!storedSessionMoved(token)) return;
+    const how = { followed: true };
+    // Memory only: the tab that signed in or out has written what is stored.
+    session = token ? stored : null;
+    sessionStored = !!token;
     snapshot = null;
     lastPlan = undefined;
-    try {
-      global.VTLicense?.setRefresher?.(() => refresh());
-    } catch {
-      /* ignore */
-    }
+    followLicence(token);
     // Signed in, account not yet known: listeners (sync) see the new token now,
     // and the answer about whose it is follows.
-    emit();
-    refresh().catch(() => {});
+    emit(how);
+    if (token) refresh().catch(() => {});
+  }
+
+  /**
+   * The worker refused `token`: signed out elsewhere, or expired. Only that
+   * token is gone; another tab may have stored a newer one since, which is not
+   * this answer's to delete (QA-76).
+   * @param {string|null} token The token the refused request carried.
+   */
+  function refused(token) {
+    if (!token) return;
+    if ((readSession()?.token || null) !== token) followStoredSession();
+    else forget();
   }
 
   if (typeof document !== "undefined") {
@@ -878,6 +909,7 @@
     knownRails,
     getState,
     getSessionToken,
+    refused,
     onChange,
     startEmailSignIn,
     verifyEmailCode,

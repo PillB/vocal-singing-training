@@ -114,13 +114,49 @@
     return Number(m[1]) * 60 + Number(m[2]);
   }
 
+  /** Whether the plan allows a second time a day: Pro, or the trial. */
+  function allowsSecondTime() {
+    try {
+      const b = global.VTBilling;
+      return !!(b?.can?.("extra_reminders") || b?.isPro?.());
+    } catch {
+      return false;
+    }
+  }
+
+  /** "HH:MM" times, each once, in the order of the day. */
+  function dayOrder(times) {
+    const byMin = new Map();
+    for (const t of times) {
+      const m = timeToMinutes(t);
+      if (m != null && !byMin.has(m)) byMin.set(m, t);
+    }
+    return [...byMin.keys()].sort((a, b) => a - b).map((m) => byMin.get(m));
+  }
+
+  /**
+   * The times that remind, in the order of the day and each once. The second counts only on a plan that allows
+   * it (a trial that ended kept it stored, and a free learner was told twice a day by a field the dialog hides),
+   * and only once chosen in this dialog (`timesV` 2): the old form pre-filled 09:00 and saved it as if picked
+   * (QA-80, red team round 1). The stored record keeps it either way, for a learner who comes back to Pro.
+   */
+  function activeTimes(cfg, extra = allowsSecondTime()) {
+    const t = Array.isArray(cfg?.times) ? cfg.times : [];
+    return dayOrder(extra && cfg.timesV >= 2 ? t.slice(0, 2) : t.slice(0, 1));
+  }
+
+  /** A second time the old form stored and nobody confirmed, or null: the dialog asks about it, it is never told. */
+  function unconfirmedSecondTime(cfg) {
+    return cfg && !(cfg.timesV >= 2) && Array.isArray(cfg.times) && timeToMinutes(cfg.times[1]) != null ? cfg.times[1] : null;
+  }
+
   /** The latest of the reminder's times that has passed today, in minutes since midnight, or null. */
   function lastPassedSlot(cfg, now = new Date()) {
     const nowMin = now.getHours() * 60 + now.getMinutes();
     let best = null;
-    for (const t of cfg?.times || []) {
+    for (const t of activeTimes(cfg)) {
       const m = timeToMinutes(t);
-      if (m != null && m <= nowMin && (best == null || m > best)) best = m;
+      if (m <= nowMin) best = m;
     }
     return best;
   }
@@ -184,6 +220,38 @@
     const slot = lastPassedSlot(c, now);
     c.lastNotifiedSlot = slot == null ? -1 : slot;
     write(LS_KEY, c);
+  }
+
+  /**
+   * How many of today's reminders were given, carried over to times the learner has just changed. Without it,
+   * a time moved later after being told was told again, once more for each move (red team round 1): the day
+   * keeps its count, and only the times the plan allows beyond it are still owed.
+   */
+  function carryTold(before, next) {
+    const told = Number.isFinite(before.lastNotifiedSlot) ? before.lastNotifiedSlot : Infinity;
+    const given = activeTimes(before).filter((t) => timeToMinutes(t) <= told).length;
+    const times = activeTimes(next);
+    if (given >= times.length) return 1440;
+    return given > 0 ? timeToMinutes(times[given - 1]) : -1;
+  }
+
+  /**
+   * The dialog's answer: on or off, its times in the learner's order and each once, browser notices. A reminder
+   * switched on, or moved, after its time has passed today is not owed at once: the first one is tomorrow's.
+   */
+  function saveTimes({ enabled, times, browserNotify }, now = new Date()) {
+    const before = getConfig();
+    const kept = [];
+    for (const t of times || []) if (timeToMinutes(t) != null && !kept.includes(t)) kept.push(t);
+    const next = setConfig({ enabled: !!enabled, times: kept.length ? kept : ["18:00"], browserNotify: !!browserNotify, timesV: 2 });
+    const changed = (next.enabled && !before.enabled) || activeTimes(before).join() !== activeTimes(next).join();
+    if (!changed) return next;
+    if (before.lastNotifiedDay === dayKey(now)) {
+      next.lastNotifiedSlot = carryTold(before, next);
+      write(LS_KEY, next);
+    }
+    if (isDue(next, now)) markNotified(now);
+    return getConfig();
   }
 
   async function requestBrowserPermission() {
@@ -369,6 +437,10 @@
   global.VTReminders = {
     getConfig,
     setConfig,
+    saveTimes,
+    activeTimes,
+    allowsSecondTime,
+    unconfirmedSecondTime,
     evaluate,
     markNotified,
     isDue,

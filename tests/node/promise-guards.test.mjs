@@ -251,8 +251,7 @@ export const PLAN_READERS = {
   renderValuePulse: ["VTBilling:1 getEntitlement:1 trialDaysLeft:1", "the progress board's Pro panel and trial line"],
   headerPlanState: ["VTBilling:1 getEntitlement:1", "the header's plan label, the progress board's tag, and Start's trial funnel (it records trial_first_practice once, and starts nothing)"],
   renderProGoalPicker: ["#sel-week-goal:1 VTBilling:2", "Pro's goal picker, shown locked to a free visitor"],
-  renderRetentionChrome: ["VTBilling:2 isPro:3", "the reminders card: Pro's second reminder"],
-  renderReminderSettings: ["#rem-time-2:1 isPro:2", "the same card's second time field"],
+  renderReminderSettings: ["#rem-time-2:1 isPro:3", "the reminders card's second time field, and the note on one the old form stored"],
   showValueMoment: ["VTBilling:1", "the note about the trial after a long hold, a saved or rated take, or opening the history"],
   putAwayValueBanner: ["#btn-profile-add:1 #btn-value-pro:1", "puts that note away, and hands the focus it held to the board's next control (Pro's button among them)"],
   valueMomentFor: ["getEntitlement:1 trialDaysLeft:2", "which note that is"],
@@ -299,8 +298,7 @@ export const REVIEWED = {
   renderProSpark: ["b70d065fe419", "handed whether this is Pro: the board's spark bars, dimmed or not"],
   renderProStudio: ["36bc138d2d7e", "handed whether this is Pro: draws the board's Pro panels, and Tu camino's card beside them (free, not handed the answer), and nothing else"],
   renderProGoalPicker: ["2f52608f1197", "Pro's goal picker, shown locked to a free visitor; the temporary numeric option preserves a synced target and never gates practice"],
-  renderReminderSettings: ["25550dc9ef36", "the reminders card's second time field, Pro's, empty unless chosen (QA-80)"],
-  renderRetentionChrome: ["7ad87c5e4427", "the reminders card: Pro's second reminder"],
+  renderReminderSettings: ["c1b0078fe1c6", "the reminders card's second time field, Pro's, empty unless chosen, and a note on one the old form stored and nobody confirmed (QA-80)"],
   renderValuePulse: ["9b25f6afc411", "the progress board's Pro panel, its tag and the trial line"],
   showValueBanner: ["8a681379dce0", "the trial's days left on the note"],
   showValueMoment: ["d4d29b42fa1d", "the note about the trial: shown or put away, nothing else"],
@@ -381,7 +379,7 @@ export const PLAN_USES = {
     refresh: ["VTLicense:1", "asks the worker for the account and its licence again"],
     getState: ["VTLicense:1", "the account's state: Pro when the account holds a signed licence"],
     init: ["VTLicense:1", "hands the licence its way to refresh itself"],
-    followStoredSession: ["VTLicense:1", "a session another tab stored: hands the licence its way to refresh, as init does (QA-76)"],
+    followLicence: ["VTLicense:2", "a session another tab stored: hands the licence its way to refresh, as init does, and has it read storage's licence again (QA-76)"],
     "(top)": ["vt_pro_paid_first_v1:1", "the key of the first paid plan's event, sent once"]
   },
   "js/ads.js": {
@@ -401,12 +399,11 @@ export const PLAN_USES = {
     updateBillingChrome: ["#btn-pricing:1 VTBilling:1 getEntitlement:1", "the header's Pro button's label"],
     renderValuePulse: ["VTBilling:1 getEntitlement:1 trialDaysLeft:1", "the progress board's Pro panel and trial line"],
     renderProGoalPicker: ["#sel-week-goal:1 VTBilling:2", "Pro's goal picker, shown locked to a free visitor"],
-    renderReminderSettings: ["#rem-time-2:1 isPro:2", "the reminders card's second time field"],
-    renderRetentionChrome: ["VTBilling:2 isPro:3", "the reminders card: Pro's second reminder"],
-    saveTimes: ["#rem-time-2:2 VTBilling:1 isPro:2", "saving the reminders keeps the second time for Pro only"],
+    renderReminderSettings: ["#rem-time-2:1 isPro:3", "the reminders card's second time field, and the note on one the old form stored"],
+    saveTimes: ["#rem-time-2:2", "saving the reminders keeps the second time for Pro only (VTReminders.allowsSecondTime)"],
     bindRetention: ["#rem-time-2:1", "binds the reminders card's second time, Pro's"],
     bindProStudio: ["#btn-profile-add:1 #sel-week-goal:1", "binds Pro's second profile and weekly goal"],
-    "bindRetention #rem-time-2": ["VTBilling:1 openPricing:1", "a free visitor setting a second reminder time is shown the plans"],
+    "bindRetention #rem-time-2": ["openPricing:1", "a free visitor setting a second reminder time is shown the plans"],
     "bindProStudio #btn-profile-add": ["VTBilling:1 openPricing:1", "a second singer's profile is Pro's"],
     "bindProStudio #sel-week-goal": ["VTBilling:1 openPricing:1", "the weekly goal picker is Pro's"],
     valueMomentFor: ["getEntitlement:1 trialDaysLeft:2", "which note follows a rated take"],
@@ -480,6 +477,7 @@ export const PLAN_USES = {
     bindAccess: ["VTBilling:1", "listens for entitlement changes to redraw skill offer buttons and the true expiry, never starts a trial"]
   },
   "js/reminders.js": {
+    allowsSecondTime: ["VTBilling:1 isPro:1", "Pro's second reminder time: told and named only on a plan that allows it (QA-80)"],
     freezeAllowance: ["isPro:2", "the old name for that rest-day allowance"]
   },
   "js/value-pulse.js": {
@@ -518,7 +516,7 @@ export const ACCOUNT_USES = {
     getState: ["VTLicense:1 signedIn:1", "the account itself: its state"],
     getSessionToken: ["getSessionToken:1", "the account itself: its session"],
     init: ["VTLicense:1", "the account itself: hands the licence its way to refresh"],
-    followStoredSession: ["VTLicense:1", "the account itself: follows the session another tab stored, as init reads it (QA-76)"],
+    followLicence: ["VTLicense:2", "the account itself: the licence follows the session another tab stored, as init hands it (QA-76)"],
     "(top)": ["VTAccount:1 getSessionToken:2 renderGoogleButton:2 signInWithGoogle:2 startEmailSignIn:2 vt_account_plan_v1:1 vt_account_session_v1:1", "the account's storage keys and its exports"]
   },
   "js/admin-layouts.js": {
@@ -526,12 +524,13 @@ export const ACCOUNT_USES = {
     loadGlance: ["VTAccount:3", "the same window's summary"]
   },
   "js/admin.js": {
-    api: ["VTAccount:1", "the owner's admin window: its requests, as the owner"],
-    failureText: ["VTAccount:1", "the same window's error line"],
+    api: ["VTAccount:2 getSessionToken:1", "the owner's admin window: its requests, as the owner, each noting the session it was sent with"],
+    failureText: ["VTAccount:2 signedIn:1", "the same window's error line; a refusal forgets only the session it was sent with (QA-76)"],
     drawSignIn: ["VTAccount:1 renderGoogleButton:1", "the owner's admin window asks its owner to sign in"],
     boot: ["VTAccount:1 signedIn:2", "the owner's admin window starts: is the owner signed in"],
     "bindSession #admin-signout": ["VTAccount:1", "the admin window's sign-out"],
-    "bindSession #gate-retry": ["VTAccount:1", "the admin window's 'try again' at its sign-in"]
+    "bindSession #gate-retry": ["VTAccount:1", "the admin window's 'try again' at its sign-in"],
+    "(top)": ["VTAccount:1", "the admin window follows a sign-in or sign-out made in another tab, and draws the gate again (QA-76)"]
   },
   "js/app.js": {
     "bindPageLifecycle window": ["VTSync:1", "when the page hides, after the take is kept here, a signed-in visitor's copy is sent; a guest's is nothing"],

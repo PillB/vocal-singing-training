@@ -812,7 +812,13 @@
     return /^[^\s@]+@[^\s@.]+(\.[^\s@.]+)+$/.test(String(value || "").trim());
   }
 
-  const api = (method, path, body, options) => window.VTAccount.request(method, path, body, options);
+  /** An admin call, carrying which session it was sent as, so a refusal names that one. */
+  const api = (method, path, body, options) => {
+    const sent = (options && options.token) || window.VTAccount.getSessionToken?.() || null;
+    return Promise.resolve(window.VTAccount.request(method, path, body, options)).then((res) =>
+      res && typeof res === "object" ? Object.assign(res, { sent }) : res
+    );
+  };
 
   /**
    * Turn a failed response into one sentence, and handle the two that change
@@ -823,8 +829,12 @@
   function failureText(res) {
     if (!res || res.status === 0) return t("offline");
     if (res.status === 401) {
-      // Drop the dead session locally too, so the sign-in drawn next is real.
-      window.VTAccount.signOut().finally(() => showGate("signedOut", t("sessionGone")));
+      // Only the refused session is gone. Another tab may have signed someone
+      // in since; signing out here deleted that one and revoked it on the
+      // server (QA-76). The page then asks again as whoever is signed in.
+      window.VTAccount.refused?.(res.sent || null);
+      if (window.VTAccount.getState().signedIn) boot();
+      else showGate("signedOut", t("sessionGone"));
       return t("sessionGone");
     }
     if (res.status === 403) return t("forbidden");
@@ -2434,6 +2444,10 @@
 
   applyStaticText();
   bind();
+  // Another tab signed someone in or out: this page asks again as whoever that is.
+  window.VTAccount?.onChange?.((state, how) => {
+    if (how?.followed) boot();
+  });
   boot();
 
   window.VTAdmin = { boot, lookup, loadReports, loadHolders, t };

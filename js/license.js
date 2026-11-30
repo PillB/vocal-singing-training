@@ -397,8 +397,31 @@
     };
   }
 
+  /**
+   * Drop what this tab verified and read storage's licence again. Another tab
+   * signed someone else in, or adopted or cleared a licence: what this tab
+   * verified was the last account's (QA-76). Memory only, so it never deletes
+   * a licence the other tab has just stored.
+   * @returns {Promise<object>} Status after the check.
+   */
+  function reload() {
+    const had = !!verified;
+    verified = null;
+    state = read()?.token ? "checking" : "none";
+    if (had) emit();
+    return init().catch(() => {
+      state = "invalid";
+      return getStatus();
+    });
+  }
+
+  /** Checks started, so an answer for a licence no longer stored is dropped. */
+  let checks = 0;
+
   /** Verify what is in storage, then refresh in the background when it is stale. */
   async function init() {
+    // Every check, even one that finds nothing stored, outdates the ones still out.
+    const gen = ++checks;
     const rec = read();
     if (!rec?.token) {
       state = "none";
@@ -412,6 +435,8 @@
     }
     state = "checking";
     const claims = await verifyToken(rec.token);
+    // A later check (storage changed meanwhile) speaks for what is stored now.
+    if (gen !== checks) return getStatus();
     if (claims) {
       verified = claims;
       state = "ok";
@@ -444,6 +469,7 @@
     claim,
     refresh,
     clear,
+    reload,
     getClaims,
     getStatus,
     hasStoredLicense,
@@ -454,6 +480,14 @@
   };
   // QA-05: `VTLicense.getClaims = () => ({ plan: "pro_yearly" })` must not unlock Pro
   Object.defineProperty(global, "VTLicense", { value: Object.freeze(global.VTLicense), writable: false, configurable: false, enumerable: true });
+
+  // Another tab adopted or cleared the licence: this tab follows what is stored.
+  if (typeof document !== "undefined") {
+    global.addEventListener?.("storage", (e) => {
+      if (e.storageArea && e.storageArea !== global.localStorage) return;
+      if (e.key === LS_KEY || e.key === null) reload();
+    });
+  }
 
   // Fail closed until the signature check finishes.
   if (read()?.token) state = "checking";

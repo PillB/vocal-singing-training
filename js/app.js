@@ -4736,6 +4736,9 @@
       resetRating();
       const scored = $("#score-result");
       if (scored) scored.hidden = true;
+      // "Otra vez" is a new take, with the step's whole clock. The timer belonged to the open and ran on from the
+      // saved take, so the new take's card read that take's time, and its time away (red team round 1 of QA-77).
+      resetTimer();
     }
   }
 
@@ -4765,6 +4768,25 @@
         /* a player that cannot pause is not playing */
       }
     });
+  }
+
+  /**
+   * Pausing at Start was not enough: the last take's player stays in the open rating card, and ▶, a media key
+   * or the system's Now Playing control played it into the live microphone (red team round 1 of QA-79). While
+   * a take is live or starting, a take player that starts is stopped again and the learner is told why.
+   */
+  function bindTakePlayerGuard() {
+    document.addEventListener(
+      "play",
+      (e) => {
+        const a = e.target;
+        if (!(a instanceof HTMLMediaElement) || !a.classList.contains("audio-player")) return;
+        if (!state.practiceLive && !state.practiceStarting) return;
+        a.pause();
+        toast(tt("toast.playerMidTake"));
+      },
+      true
+    );
   }
 
   async function startPractice() {
@@ -5428,7 +5450,8 @@
     // (Puntuar ahora, a view switch, leaving) stops too, and asking the mode to
     // end a take a second time measured it again: the rate ladder's minutes ran
     // on to that second call, and the larger number was saved and scored (QA-78).
-    const hadTake = !!(state.practiceLive || state.practiceStarting);
+    const wasLive = !!state.practiceLive;
+    const hadTake = wasLive || !!state.practiceStarting;
     // Invalidate any in-flight Start
     state.practiceGen = (state.practiceGen || 0) + 1;
     state.practiceStarting = false;
@@ -5437,16 +5460,19 @@
       clearInterval(state._pianoKeepAlive);
       state._pianoKeepAlive = null;
     }
+    // A Start still opening the microphone has a fresh mode that heard nothing: it is settled, and its empty
+    // answer does not replace the last take's numbers on the card (red team round 1).
     const modeResult = hadTake ? takeModeResult() : null;
+    const answer = wasLive ? modeResult : null;
     haltTake();
-    if (modeResult?.patches) applyMetricPatches(modeResult.patches);
+    if (answer?.patches) applyMetricPatches(answer.patches);
     setPracticeUI(false);
     $("#level-fill").style.width = "0%";
     // This take's own words, kept whether or not the Stop is announced: a timer
     // that ends the take must not leave the previous take's numbers on the card,
     // and a stop with no take must not take them off it
-    if (hadTake) state.rate.summary = modeResult?.summary || null;
-    if (!silent) announceStop(modeResult);
+    if (wasLive) state.rate.summary = answer?.summary || null;
+    if (!silent) announceStop(answer);
   }
 
   /** The mode's own end of the take: its patches and summary, or null. */
@@ -8089,6 +8115,7 @@
     bindGuideToggles();
     bindPianoPanel();
     bindTakeTools();
+    bindTakePlayerGuard();
     bindPianoOptions();
     bindReferenceCues();
     bindRating();
@@ -8808,6 +8835,15 @@
     return !!window.VTDays && !!window.VTLoop?.enabled?.();
   }
 
+  /**
+   * What to say after an answer to whose the practice is. Answered already in
+   * another window, this press changed nothing, so it is not confirmed as if it
+   * had: the first answer may have been the other choice.
+   */
+  function ownerDoneKey(res, done) {
+    return res.reason === "answered" ? "auth.ownerAnsweredElsewhere" : done;
+  }
+
   /** The reminder dialog's settings as stored: on or off, the times, and browser notifications. */
   function renderReminderSettings(cfg, isPro) {
     const chk = $("#chk-reminders");
@@ -8817,8 +8853,15 @@
     const wrap2 = $("#rem-time-2-wrap");
     const t2 = $("#rem-time-2");
     if (wrap2) wrap2.hidden = !isPro;
-    // Empty unless chosen: a pre-filled 09:00 was saved as if picked, and spent the day's reminder (QA-80).
-    if (t2) t2.value = cfg.times[1] || "";
+    // Empty unless chosen: a pre-filled 09:00 was saved as if picked, and spent the day's reminder (QA-80). One
+    // the old form stored is not told; the field stays empty and a note names it, so the learner decides.
+    const unconfirmed = VTReminders.unconfirmedSecondTime(cfg);
+    if (t2) t2.value = unconfirmed ? "" : cfg.times[1] || "";
+    const note = $("#rem-time-2-note");
+    if (note) {
+      note.hidden = !(isPro && unconfirmed);
+      note.textContent = note.hidden ? "" : tt("retain.time2Unconfirmed", { time: clockTime(unconfirmed) });
+    }
     const bn = $("#chk-browser-notify");
     if (bn) bn.checked = !!cfg.browserNotify;
     // A browser without notifications (an iPhone outside the home screen) has
@@ -8851,9 +8894,12 @@
     }
   }
 
-  /** The reminder's times as one phrase ("6:00 p. m. y 8:00 p. m."): a second time was never named (QA-80). */
-  function reminderTimes(times) {
-    const said = times.filter(Boolean).map(clockTime);
+  /**
+   * The times that remind as one phrase ("8:00 a. m. y 8:00 p. m."): a second time was never named (QA-80). In
+   * the order of the day and each once, and only those that are told: a free learner's stored second time is not.
+   */
+  function reminderTimes(cfg) {
+    const said = VTReminders.activeTimes(cfg).map(clockTime);
     try {
       return new Intl.ListFormat(locale(), { type: "conjunction" }).format(said);
     } catch {
@@ -8864,7 +8910,7 @@
   /** The week card's way in to the reminder says whether one is set. */
   function renderReminderWayIn(cfg, loopOn) {
     const remText =
-      cfg.enabled && cfg.times[0] ? tt("retain.openOn", { time: reminderTimes(cfg.times) }) : tt("retain.open");
+      cfg.enabled && cfg.times[0] ? tt("retain.openOn", { time: reminderTimes(cfg) }) : tt("retain.open");
     const remLabel = $("#btn-reminder-label");
     if (remLabel) remLabel.textContent = remText;
     // The classic arm has no week card: its way in sits in the start panel.
@@ -8945,9 +8991,8 @@
   function renderRetentionChrome() {
     if (!window.VTReminders) return;
     const isEs = isEsLang();
-    const isPro = !!window.VTBilling?.can?.("extra_reminders") || !!window.VTBilling?.isPro?.();
     const cfg = VTReminders.getConfig();
-    renderReminderSettings(cfg, isPro);
+    renderReminderSettings(cfg, VTReminders.allowsSecondTime());
 
     const loopOn = loopArm();
 
@@ -9069,19 +9114,15 @@
     $("#btn-reminder")?.addEventListener("click", openReminders);
     $("#btn-reminder-classic")?.addEventListener("click", openReminders);
     const saveTimes = () => {
-      const isPro = !!window.VTBilling?.can?.("extra_reminders");
       const times = [$("#rem-time-1")?.value || "18:00"];
-      if (isPro && $("#rem-time-2")?.value) times.push($("#rem-time-2").value);
-      const before = VTReminders.getConfig();
-      const next = VTReminders.setConfig({
+      if (VTReminders.allowsSecondTime() && $("#rem-time-2")?.value) times.push($("#rem-time-2").value);
+      // The module keeps the day's count of reminders given and owes none for a time already past.
+      VTReminders.saveTimes({
         enabled: !!$("#chk-reminders")?.checked,
         times,
         browserNotify: !!$("#chk-browser-notify")?.checked
       });
-      // A reminder switched on, or moved, after its time has already passed
-      // today is not owed at once: the first one is tomorrow's.
-      const changed = (next.enabled && !before.enabled) || before.times.join() !== next.times.join();
-      if (changed && VTReminders.isDue(next)) VTReminders.markNotified();
+      renderReminderSettings(VTReminders.getConfig(), VTReminders.allowsSecondTime());
     };
     $("#chk-reminders")?.addEventListener("change", async (e) => {
       if (e.target.checked) {
@@ -9105,7 +9146,7 @@
     });
     $("#rem-time-1")?.addEventListener("change", saveTimes);
     $("#rem-time-2")?.addEventListener("change", () => {
-      if (!window.VTBilling?.can?.("extra_reminders")) {
+      if (!VTReminders.allowsSecondTime()) {
         toast(tt("retain.proTime"));
         openPricing();
         return;
@@ -10767,7 +10808,7 @@
       accountError(null);
       try {
         const res = await window.VTSync?.addDeviceToAccount?.();
-        if (res && res.ok) toast(tt("auth.ownerAdded"));
+        if (res && res.ok) toast(tt(ownerDoneKey(res, "auth.ownerAdded")));
         else if (res) accountErrorFor(res.reason);
       } finally {
         btn.disabled = false;
@@ -10780,7 +10821,7 @@
       accountError(null);
       try {
         const res = await window.VTSync?.useAccountOnly?.();
-        if (res && res.ok) toast(tt("auth.ownerMineDone"));
+        if (res && res.ok) toast(tt(ownerDoneKey(res, "auth.ownerMineDone")));
         else if (res) accountErrorFor(res.reason);
       } finally {
         btn.disabled = false;

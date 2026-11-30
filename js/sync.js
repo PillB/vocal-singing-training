@@ -1514,6 +1514,11 @@
   function forgetAccount(leaving) {
     setAsideLeaver(leaving);
     writeHandover(null);
+    forgetMemory();
+  }
+
+  /** This page's memory of the account that was signed in, and nothing shared. */
+  function forgetMemory() {
     confirmed.clear();
     // "Guardado en tu cuenta" was about the account that just left.
     lastError = null;
@@ -1579,6 +1584,11 @@
   async function addDeviceToAccount() {
     const me = accountId();
     if (!isAvailable() || !me) return { ok: false, reason: "signed_out" };
+    // Asked once, as useAccountOnly is: answered in another window, this press changes nothing.
+    if (ownerState().state !== "other") {
+      emit();
+      return { ok: true, reason: "answered" };
+    }
     const token = sessionToken();
     writeOwner(me);
     if (lastError === "other_owner") lastError = null;
@@ -1795,12 +1805,32 @@
     emit();
   });
 
+  /** A session this tab took up from another tab, which syncs it: no cycle here until something changes here. */
+  let followedQuiet = null;
+
   if (typeof document !== "undefined" && global.VTAccount?.onChange) {
     seenToken = sessionToken();
-    global.VTAccount.onChange((state) => {
+    global.VTAccount.onChange((state, how) => {
       const token = state.signedIn ? sessionToken() : null;
-      // Signed out, or somebody else signed in.
-      if (token !== seenToken) forgetAccount(seenToken);
+      // Taken up from another tab's sign-in or sign-out: that tab noted the
+      // handover, set aside whoever left and syncs. This one forgets what it
+      // knew and goes on as a page loaded now would; rewriting the shared
+      // records here sent a newcomer's takes to the last owner (QA-76).
+      if (how?.followed) {
+        if (token !== seenToken) forgetMemory();
+        seenToken = token;
+        // Nor does it sync on the account's answer that follows: the tab that
+        // signed in does, and every open tab syncing at once collided (409s,
+        // "not saved") and wrote the same revision once per tab.
+        followedQuiet = token;
+        emit();
+        return;
+      }
+      // Signed out, or somebody else signed in, here.
+      if (token !== seenToken) {
+        forgetAccount(seenToken);
+        followedQuiet = null;
+      }
       const arrived = !!token && token !== seenToken;
       seenToken = token;
       if (arrived) {
@@ -1811,7 +1841,7 @@
         fetchingFor = token;
         schedule(0);
         emit();
-      } else if (token && !timer) {
+      } else if (token && !timer && token !== followedQuiet) {
         schedule();
       }
     });
@@ -1826,6 +1856,10 @@
     // Whose the practice is, answered in another window: this one stops asking (QA-76).
     global.addEventListener?.("storage", (e) => {
       if (e.key === LS_OWNER || e.key === LS_HANDOVER || e.key === null) emit();
+    });
+    // A page kept in the back-forward cache heard none of that while it was away.
+    global.addEventListener?.("pageshow", (e) => {
+      if (e.persisted) emit();
     });
   }
 })(window);

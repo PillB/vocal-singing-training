@@ -239,21 +239,96 @@ test.describe("Home and retention: red-team fixes", () => {
   // A Pro learner's second reminder (state-machine inventory, 2026-11-26): one "told today" flag for the day let
   // the earlier time spend it, so the second never came; and the second time's field was pre-filled with 09:00,
   // saved as if chosen, so every Pro learner was reminded in the morning instead of at the hour they picked.
+  const due = (page) => page.evaluate(() => !document.getElementById("remind-due").hidden);
+  /** Pro through the demo unlock (enableQaPro before boot), which outlives a reload. */
+  async function asPro(page) {
+    await page.evaluate(() => VTBilling.activateDemo("pro_monthly"));
+    await page.reload();
+    await page.clock.runFor(800);
+  }
+  /** Another moment of the same day, or of another, seen as a reload there. */
+  async function at(page, when) {
+    await page.clock.setSystemTime(new Date(when));
+    await page.reload();
+    await page.clock.runFor(800);
+  }
+  // `timesV: 2`: times chosen in this dialog (a second time stored by the old form is not told; see below).
+  const TWO = (times) => REMINDER_ON(times, { timesV: 2 });
+
   test("QA-80 two times in a day: each is told once, the second as well", async ({ page }) => {
     await page.setViewportSize(LAPTOP);
-    await boot(page, { now: "2026-10-28T08:30:00-05:00", days: ledger([-3, -2, -1]), reminders: REMINDER_ON(["08:00", "20:00"]) });
-    const due = () => page.evaluate(() => !document.getElementById("remind-due").hidden);
-    await expect.poll(due, "control: the morning one").toBe(true);
+    await enableQaPro(page);
+    await boot(page, { now: "2026-10-28T08:30:00-05:00", days: ledger([-3, -2, -1]), reminders: TWO(["08:00", "20:00"]) });
+    await expect.poll(() => due(page), "control: the morning one").toBe(true);
+    await asPro(page);
     // The way in names both times (8:00 a. m. and 8:00 p. m.), not only the first.
     await expect(page.locator("#btn-reminder-label")).toHaveText(/8:00.*8:00/);
-    await page.clock.setSystemTime(new Date("2026-10-28T12:00:00-05:00"));
+    await at(page, "2026-10-28T12:00:00-05:00");
+    expect(await due(page), "told once: not again at noon").toBe(false);
+    await at(page, "2026-10-28T20:30:00-05:00");
+    expect(await due(page), "the evening one comes too").toBe(true);
+  });
+
+  // Red team round 1: the second time is Pro. A trial that ended kept it stored, and the free learner was told at
+  // both times while the dialog hid the field that holds the second.
+  test("QA-80 a free learner with a second time stored is told at the first only, and the way in names only it", async ({ page }) => {
+    await page.setViewportSize(LAPTOP);
+    await boot(page, { now: "2026-10-28T08:30:00-05:00", days: ledger([-3, -2, -1]), reminders: TWO(["08:00", "20:00"]) });
+    await expect.poll(() => due(page), "control: the first time is told").toBe(true);
+    const label = page.locator("#btn-reminder-label");
+    await expect(label).toContainText("8:00");
+    await expect(label).not.toHaveText(/8:00.*8:00/);
+    await at(page, "2026-10-28T20:30:00-05:00");
+    expect(await due(page), "not told at the Pro time").toBe(false);
+    expect(await page.evaluate(() => VTReminders.getConfig().times), "kept for a return to Pro").toEqual(["08:00", "20:00"]);
+  });
+
+  // Red team round 1: the old form's pre-filled 09:00 is still stored for learners who saved before QA-80. It is
+  // not told and not named; the dialog says it is there, and the learner chooses it again if it was theirs.
+  test("QA-80 a 09:00 the old form saved is not told, and the dialog says so", async ({ page }) => {
+    await page.setViewportSize(LAPTOP);
+    await enableQaPro(page);
+    await boot(page, { now: "2026-10-28T08:00:00-05:00", days: ledger([-3, -2, -1]), reminders: REMINDER_ON(["18:00", "09:00"]) });
+    await asPro(page);
+    await at(page, "2026-10-28T09:30:00-05:00");
+    expect(await due(page), "the 09:00 nobody chose").toBe(false);
+    await expect(page.locator("#btn-reminder-label")).not.toContainText("9:00");
+    await page.click("#btn-reminder");
+    await expect(page.locator("#rem-time-2")).toHaveValue("");
+    await expect(page.locator("#rem-time-2-note")).toBeVisible();
+    await expect(page.locator("#rem-time-2-note")).toContainText("9:00");
+    await page.keyboard.press("Escape");
+    await at(page, "2026-10-28T18:30:00-05:00");
+    expect(await due(page), "control: the learner's own time").toBe(true);
+  });
+
+  // Red team round 1: one slot per time let a time moved later after it was told be told again, once per move.
+  test("QA-80 a time moved later after it was told is not told again that day", async ({ page }) => {
+    await page.setViewportSize(LAPTOP);
+    await boot(page, { lang: "en", now: "2026-10-28T18:30:00-05:00", days: ledger([-3, -2, -1]), reminders: REMINDER_ON(["18:00"]) });
+    await expect.poll(() => due(page), "control: told at 18:00").toBe(true);
+    await page.click("#btn-reminder");
+    await page.fill("#rem-time-1", "19:00");
+    await page.locator("#rem-time-1").dispatchEvent("change");
+    await page.keyboard.press("Escape");
+    expect(await page.evaluate(() => VTReminders.getConfig().times)).toEqual(["19:00"]);
+    await at(page, "2026-10-28T19:05:00-05:00");
+    expect(await due(page), "one reminder a day, not one per move").toBe(false);
+    await at(page, "2026-10-29T19:05:00-05:00");
+    expect(await due(page), "control: the next day at the new time").toBe(true);
+  });
+
+  test("QA-80 the way in names the times in the order of the day, each once", async ({ page }) => {
+    await page.setViewportSize(LAPTOP);
+    await enableQaPro(page);
+    await boot(page, { days: ledger([-3, -2, -1]), reminders: TWO(["20:00", "08:00"]) });
+    await asPro(page);
+    const label = page.locator("#btn-reminder-label");
+    await expect(label, "morning first, though entered second").toHaveText(/8:00\s?a\.?\s?m.*8:00\s?p\.?\s?m/i);
+    await page.evaluate(() => VTReminders.setConfig({ times: ["18:00", "18:00"] }));
     await page.reload();
     await page.clock.runFor(800);
-    expect(await due(), "told once: not again at noon").toBe(false);
-    await page.clock.setSystemTime(new Date("2026-10-28T20:30:00-05:00"));
-    await page.reload();
-    await page.clock.runFor(800);
-    expect(await due(), "the evening one comes too").toBe(true);
+    expect(((await label.textContent()).match(/6:00/g) || []).length, "one time named once").toBe(1);
   });
 
   test("QA-80 a Pro learner who sets one time is reminded at that time only", async ({ page }) => {

@@ -855,6 +855,31 @@ function updateForEvent(event, object, env) {
   return { update };
 }
 
+/**
+ * When a Stripe event says the subscription fell into dunning (`pastDueAt`: a
+ * renewal's payment failed, or the subscription is past_due or unpaid), or
+ * was paid up again (`activeAt`: the subscription is active), so a
+ * cancellation can tell, in any order, whether it ended a subscription that
+ * was not paid up (store.js `noteDunning`, VG-100). Stripe: a failed renewal
+ * "makes the subscription `past_due`"; `unpaid` is that dunning given up on.
+ * A paused subscription is neither: nothing is owed.
+ * @param {Object} update Entitlement update descriptor, already dated.
+ * @param {Object} event Stripe event.
+ * @param {Object} object The event's object.
+ * @returns {void}
+ */
+function stampDunning(update, event, object) {
+  if (!Number.isFinite(update.occurredAt)) {
+    return;
+  }
+  const subscriptionStatus = String(event.type).startsWith("customer.subscription.") ? object.status : null;
+  if (event.type === "invoice.payment_failed" || subscriptionStatus === "past_due" || subscriptionStatus === "unpaid") {
+    update.pastDueAt = update.occurredAt;
+  } else if (subscriptionStatus === "active") {
+    update.activeAt = update.occurredAt;
+  }
+}
+
 /** Date an update by its event: when it happened, when money went back or a cancellation took effect, a paid checkout's start. */
 function stampEventTimes(update, event, object) {
   // When the event was emitted, so a delayed or retried delivery cannot undo a
@@ -886,6 +911,7 @@ function stampEventTimes(update, event, object) {
   if (update.status === "canceled" && !Number.isFinite(update.endedAt)) {
     update.endedAt = update.occurredAt;
   }
+  stampDunning(update, event, object);
   // A checkout whose money arrived buys one plan interval from the moment it
   // arrived. This is a floor, never a ceiling: `extendForCharge` only ever
   // lengthens a period, and a subscription event that carries the real

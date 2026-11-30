@@ -314,18 +314,20 @@ const RAILS = {
     setUp: [
       creemEvent("cevt_co", "checkout.completed", T0, {
         id: "ch_race", object: "checkout", status: "completed", mode: "prod",
-        order: { id: "ord_1", amount: 1000, currency: "USD", status: "paid", type: "recurring", transaction: "tran_1" },
+        order: { id: "ord_1", amount: 1000, currency: "USD", status: "paid", type: "recurring", transaction: "tran_1", created_at: iso(T0), updated_at: iso(T0) },
         product: { id: "prod_monthly", name: "Pro Monthly", billing_type: "recurring", billing_period: "every-month" },
         customer: { id: "cust_1", email: "singer@example.com" },
         subscription: { id: "csub_race", object: "subscription", status: "active" }, metadata: {}
       }),
       creemEvent("cevt_sp", "subscription.paid", T0, creemSub("active", {
         last_transaction_id: "tran_1", last_transaction: { id: "tran_1", amount: 1000, amount_paid: 1000, status: "paid" },
-        last_transaction_date: iso(T0), next_transaction_date: iso(T0 + 31 * DAY)
+        last_transaction_date: iso(T0), next_transaction_date: iso(T0 + 31 * DAY), updated_at: iso(T0)
       }))
     ],
-    older: creemEvent("cevt_old_pastdue", "subscription.update", OLD_AT, creemSub("past_due")),
-    newer: creemEvent("cevt_new_canceled", "subscription.canceled", NEW_AT, creemSub("canceled", { canceled_at: iso(NEW_AT) })),
+    // Each snapshot carries its own `updated_at`, as Creem's do, which is what
+    // a Creem event is dated by (creem.js `creemStateTime`, VG-115).
+    older: creemEvent("cevt_old_pastdue", "subscription.update", OLD_AT, creemSub("past_due", { updated_at: iso(OLD_AT) })),
+    newer: creemEvent("cevt_new_canceled", "subscription.canceled", NEW_AT, creemSub("canceled", { canceled_at: iso(NEW_AT), updated_at: iso(NEW_AT) })),
     olderStatus: "past_due",
     // A Creem cancellation is the end of the subscription, dated by its
     // canceled_at (PR #54, red-team round two: only `canceled` ends one), so,
@@ -515,14 +517,16 @@ test("race gate: it holds every key store.js keeps per license, and says so when
   assert.notDeepEqual(licenseKeyPrefixes(drifted), [...LICENSE_KEYS].sort(), "and no longer matches the gate's list");
 });
 
-// What D1 does not settle (VG-100): the race now ends as SOME serial order,
-// not as the provider's. Here the subscription was past due when it was
-// cancelled, so in the provider's order the cancellation keeps none of the
-// unpaid period (no token). When the cancellation is applied first it cannot
-// know that, and the late past_due is refused, so the unpaid period stays
-// open. The status is right in every arm above; access is not yet.
+// What D1 does not settle on its own (VG-100): the race ends as SOME serial
+// order, not as the provider's. Here the subscription was past due when it
+// was cancelled, so in the provider's order the cancellation keeps none of the
+// unpaid period (no token). Applied first, the cancellation used to learn the
+// dunning from the record's status at the time, and the late past_due was
+// refused, so the unpaid period stayed open. The dunning is now a fact with
+// its own time, kept in any order (store.js `noteDunning`), and a dunning
+// processed after the cancellation it came before ends the period there.
 for (const railName of ["stripe", "creem"]) {
-  test(`${railName}: a subscription cancelled while past due gets no token in any order`, { timeout: DEADLINE, todo: "VG-100 the cancellation learns the dunning from the record's status at the time, so the order decides access" }, async () => {
+  test(`${railName}: a subscription cancelled while past due gets no token in any order`, { timeout: DEADLINE }, async () => {
     for (const arm of ["in sequence", "older commits last", "newer commits last"]) {
       const { record } = await race(railName, () => createAccountEnv(), arm);
       assert.equal(record.status, "canceled");

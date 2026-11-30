@@ -127,3 +127,7 @@ import "./webhook-order.test.mjs";
 // checkout no longer counts a fresh month from the day it was pressed (VG-116).
 import "./creem-resend-snapshot.test.mjs";
 import "./creem-resend-checkout.test.mjs";
+// A subscription cancelled while it was not paid up keeps none of the unpaid
+// period, whatever order the cancellation and its dunning are processed in
+// (VG-100), and a second cancellation snapshot does not hand it back (VG-120).
+import "./cancel-while-past-due.test.mjs";

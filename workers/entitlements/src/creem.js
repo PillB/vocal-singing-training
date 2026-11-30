@@ -824,6 +824,31 @@ function objectEditedAt(eventType, object) {
   return isoSeconds(object.updated_at);
 }
 
+/**
+ * When a Creem event says the subscription fell into dunning, so a
+ * cancellation can tell, in any order, whether it ended a subscription that
+ * was not paid up (store.js `noteDunning`, VG-100).
+ *
+ * An expiry is dunning from the end of the period it reached: "the
+ * `current_period_end_date` has been reached without a new payment". Not from
+ * the expiry's own time: it "doesn't change the subscription", so its
+ * `updated_at` is the last change, often the last payment, and dunning dated
+ * there would read as cleared by that payment. A snapshot whose own status is
+ * past_due or unpaid is dunning from when it was taken. A pause is not money
+ * owed, and nothing on this rail says dunning ended but a payment: Creem's
+ * status "remains 'active' during retry period".
+ * @param {Object} update Mapped update, already dated.
+ * @param {string} eventType The event's type.
+ * @param {Object} object The event's object.
+ * @returns {number|null} Unix seconds or null.
+ */
+function creemPastDueAt(update, eventType, object) {
+  if (update.status === "past_due" && eventType === "subscription.expired") {
+    return isoSeconds(object.current_period_end_date) ?? update.occurredAt;
+  }
+  return update.status === "past_due" || object.status === "unpaid" ? update.occurredAt : null;
+}
+
 /** Write onto a mapped update when it happened: occurredAt, and from it reversedAt, endedAt and periodEndFromCharge. */
 function stampCreemUpdate(update, event, object) {
   // When the state was true, so a retried, delayed or resent delivery cannot
@@ -841,6 +866,10 @@ function stampCreemUpdate(update, event, object) {
   }
   if (update.status === "canceled" && !Number.isFinite(update.endedAt)) {
     update.endedAt = update.occurredAt;
+  }
+  const pastDueAt = creemPastDueAt(update, event.eventType, object);
+  if (Number.isFinite(pastDueAt)) {
+    update.pastDueAt = pastDueAt;
   }
   // Money arriving buys one plan interval from the moment it arrived. A floor,
   // never a ceiling: it only ever lengthens a period, and the subscription's

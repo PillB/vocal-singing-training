@@ -1178,9 +1178,11 @@ function pickLicenseId(existing, existingId, derived, mintId) {
  * @param {Object} update Entitlement update descriptor.
  * @param {Object|null} existing The record as read, or null for a new license.
  * @param {number} now Unix seconds.
- * @returns {{stale: boolean, ended: boolean, restored: boolean}} Whether state
- *   was refused, whether a deletion was already on record, and whether a
- *   payment made before that deletion gave its period back.
+ * @returns {{stale: boolean, ended: boolean, restored: boolean, capped: boolean}}
+ *   Whether state was refused, whether a deletion was already on record,
+ *   whether a payment (or a return to paid up) made before that deletion gave
+ *   its period back, and whether dunning processed after a cancellation ended
+ *   its period.
  */
 function applyUpdate(record, update, existing, now) {
   // What the period was before this update touched anything, so
@@ -1200,6 +1202,7 @@ function applyUpdate(record, update, existing, now) {
   notePayment(record, update);
   noteReversal(record, update, now);
   noteDecline(record, update);
+  noteDunning(record, update);
 
   const held = heldByFailedPayment(record, update);
   // A deleted Stripe subscription never comes back, so once its deletion is on
@@ -1215,6 +1218,7 @@ function applyUpdate(record, update, existing, now) {
   } else if (!ended) {
     applyStaleUpdate(record, update, now);
   }
+  const capped = capLateDunning(record, update);
   // A Stripe subscription deleted while no payment had been seen (or while in
   // dunning) kept none of its period. A payment confirmed afterwards but made
   // before the deletion shows it was paid up when it was cancelled, so it
@@ -1223,10 +1227,7 @@ function applyUpdate(record, update, existing, now) {
   // the period the payment paid for (an invoice's own period; a checkout's
   // plan interval from when it was paid). A payment made after the deletion
   // buys nothing.
-  let restored = false;
-  if (ended && update.paid === true) {
-    restored = restoreDeletedPeriod(record, update, now);
-  }
+  const restored = ended && restoreAfterDeletion(record, update, now);
   // A Mercado Pago subscription, authorized, paused or cancelled, runs to
   // what its latest approved charge bought, whichever order its notices are
   // processed in: Pro stops when that runs out, while Mercado Pago retries a
@@ -1245,7 +1246,7 @@ function applyUpdate(record, update, existing, now) {
   if (!Number.isFinite(record.createdAt)) {
     record.createdAt = now;
   }
-  return { stale, ended, restored };
+  return { stale, ended, restored, capped };
 }
 
 /**
@@ -1258,10 +1259,9 @@ function notePayment(record, update) {
   if (update.paid === true) {
     record.paid = true;
     // When the latest payment it heard of was made, so a deletion can say
-    // which payments it knew of.
-    if (Number.isFinite(update.occurredAt) && !(record.paidAt >= update.occurredAt)) {
-      record.paidAt = Math.floor(update.occurredAt);
-    }
+    // which payments it knew of. One made after a known cancellation is not
+    // kept: it cannot hide the payment that cleared dunning before it.
+    noteLatestBefore(record, "paidAt", update.occurredAt);
   } else if (update.paid === false && record.paid !== true) {
     record.paid = false;
   }
@@ -1274,6 +1274,161 @@ function notePayment(record, update) {
   } else if (update.paymentFailed === true) {
     record.paymentFailed = true;
   }
+}
+
+/**
+ * Remember, whatever order they arrive in, when the subscription was last said
+ * to be in dunning and when it was last said to be paid up again (VG-100).
+ *
+ * A cancellation ends the period of a subscription that was not paid up when
+ * it was cancelled. It used to learn that from the record's status just
+ * before it, which is the status of whichever event was processed last: a
+ * dunning event delayed, retried or racing past the cancellation left the
+ * unpaid period open, up to a year on a yearly plan. The mappers now state
+ * dunning as a fact with its own time (`pastDueAt`: a failed Stripe invoice, a
+ * Stripe subscription said past_due or unpaid, a Creem period that ended
+ * without a payment) and, on Stripe, a return to paid up (`activeAt`: the
+ * subscription said active). A pause is neither: it is not money owed.
+ * @param {Object} record Record being built.
+ * @param {Object} update Entitlement update descriptor.
+ * @returns {void}
+ */
+function noteDunning(record, update) {
+  noteLatestBefore(record, "pastDueAt", update.pastDueAt);
+  noteLatestBefore(record, "recoveredAt", update.activeAt);
+}
+
+/**
+ * Keep the latest of a time, up to a known cancellation. One after it is not
+ * about the subscription the cancellation ended (Stripe lets an open invoice
+ * be retried by hand after a deletion), and kept as the latest it would hide
+ * the one before.
+ * @param {Object} record Record being built.
+ * @param {string} field The record's field.
+ * @param {unknown} at Unix seconds, or anything else for none.
+ * @returns {void}
+ */
+function noteLatestBefore(record, field, at) {
+  if (!Number.isFinite(at)) {
+    return;
+  }
+  const t = Math.floor(at);
+  const cancelAt = cancellationTime(record);
+  if ((cancelAt === null || t <= cancelAt) && !(record[field] >= t)) {
+    record[field] = t;
+  }
+}
+
+/**
+ * When the subscription was cancelled: its deletion, or a cancellation it reported without one.
+ * @param {Object} record Record being built.
+ * @returns {number|null} Unix seconds, or null while it is not cancelled.
+ */
+function cancellationTime(record) {
+  if (Number.isFinite(record.endedAt)) {
+    return record.endedAt;
+  }
+  return record.status === "canceled" && Number.isFinite(record.canceledAt) ? record.canceledAt : null;
+}
+
+/**
+ * What the dunning facts say about the subscription at `at`: "open" when it
+ * was said to be in dunning at or before then and neither paid (at or after
+ * the dunning) nor said to be paid up again (after it) by then, "cleared" when
+ * it was, and null when no dunning is known by then.
+ *
+ * A payment in the same second as the dunning clears it, and an "active" in
+ * the same second does not. Money taken is the stronger fact, and it is what
+ * a payment made before a deletion restores by anyway (`periodRestoredBy`);
+ * Stripe sends a renewal's subscription, still active, before the attempt
+ * that fails.
+ * @param {Object} record Record being built.
+ * @param {number} at Unix seconds.
+ * @returns {"open"|"cleared"|null}
+ */
+function dunningStateAt(record, at) {
+  if (!Number.isFinite(at) || !(record.pastDueAt <= at)) {
+    return null;
+  }
+  const paidSince = record.paidAt >= record.pastDueAt && record.paidAt <= at;
+  const recoveredSince = record.recoveredAt > record.pastDueAt && record.recoveredAt <= at;
+  return paidSince || recoveredSince ? "cleared" : "open";
+}
+
+/** Whether the subscription was in dunning when it was cancelled at `cancelAt` (`dunningStateAt`). */
+function dunningOpenAt(record, cancelAt) {
+  return dunningStateAt(record, cancelAt) === "open";
+}
+
+/**
+ * Dunning processed after the cancellation it came before: end the period at
+ * the cancellation, as the provider's order would have (VG-100).
+ * @param {Object} record Record being built.
+ * @param {Object} update Entitlement update descriptor.
+ * @returns {boolean} Whether the period was ended.
+ */
+function capLateDunning(record, update) {
+  const cancelAt = cancellationTime(record);
+  if (!Number.isFinite(update.pastDueAt) || !(record.periodEnd > cancelAt) || !dunningOpenAt(record, cancelAt)) {
+    return false;
+  }
+  endPeriodAtCancellation(record, cancelAt, Number.isFinite(record.endedAt));
+  return true;
+}
+
+/**
+ * What an update processed after a deletion gives back: a payment made before
+ * it, the period that payment paid for; a Stripe subscription said paid up
+ * again between its dunning and the deletion, the period the deletion ended.
+ * @param {Object} record Deleted subscription's record being built.
+ * @param {Object} update Entitlement update descriptor.
+ * @param {number} now Unix seconds.
+ * @returns {boolean} Whether a period was given back.
+ */
+function restoreAfterDeletion(record, update, now) {
+  return update.paid === true
+    ? restoreDeletedPeriod(record, update, now)
+    : restoreRecoveredPeriod(record, update, now);
+}
+
+/**
+ * Give a deleted subscription back the period it ended for dunning, when a
+ * return to paid up between that dunning and the deletion is processed after
+ * both (VG-100). Processed before the deletion it would have kept the period;
+ * only the order differs. Only on a subscription money was confirmed for: a
+ * status alone never restores what was not paid.
+ * @param {Object} record Deleted subscription's record being built.
+ * @param {Object} update Entitlement update descriptor.
+ * @param {number} now Unix seconds.
+ * @returns {boolean} Whether the period was given back.
+ */
+function restoreRecoveredPeriod(record, update, now) {
+  if (!Number.isFinite(update.activeAt) || record.paid !== true || !(record.recoveredAt > record.pastDueAt)
+    || !(record.periodEndIfPaid > record.periodEnd) || dunningOpenAt(record, record.endedAt)) {
+    return false;
+  }
+  record.periodEnd = record.periodEndIfPaid;
+  record.updatedAt = now;
+  return true;
+}
+
+/**
+ * End a cancelled subscription's period at its cancellation. A deletion keeps
+ * the period it ended (`periodEndIfPaid`) and the latest payment it knew of
+ * (`paidAtWhenEnded`), for a payment made before it to restore.
+ * @param {Object} record Record being built.
+ * @param {number} cancelAt Unix seconds.
+ * @param {boolean} deletion Whether the cancellation is a deletion.
+ * @returns {void}
+ */
+function endPeriodAtCancellation(record, cancelAt, deletion) {
+  if (deletion && Number.isFinite(cancelAt) && record.periodEnd > cancelAt) {
+    record.periodEndIfPaid = record.periodEnd;
+    if (Number.isFinite(record.paidAt)) {
+      record.paidAtWhenEnded = record.paidAt;
+    }
+  }
+  capPeriodEnd(record, cancelAt);
 }
 
 /**
@@ -1312,6 +1467,9 @@ function applyCurrentState(record, update, existing, now) {
   // re-extends it. (Money given back is handled below, in any order.)
   capPeriodEnd(record, update.endsAt);
   endUnpaidCanceledPeriod(record, update, before);
+  if (record.status === "canceled" && Number.isFinite(update.endedAt)) {
+    record.canceledAt = Math.floor(update.endedAt);
+  }
   if (update.terminal) {
     record.endedAt = Number.isFinite(update.endedAt)
       ? Math.floor(update.endedAt)
@@ -1404,19 +1562,35 @@ function endUnpaidCanceledPeriod(record, update, before) {
   // or paused, or never paid at all) keeps none of the period it was in:
   // access ends when it ended. A paid one cancelled early keeps the period it
   // paid for.
-  if (record.status === "canceled"
-    && (before === "past_due" || before === "suspended" || before === "pending" || record.paid === false)) {
-    // A deletion is final, but what it knew of the money may not be: a
-    // payment made before it can be processed after it. Keep the period it
-    // would have left a paid-up subscription, for such a payment to restore.
-    if (update.terminal && Number.isFinite(update.endedAt) && record.periodEnd > update.endedAt) {
-      record.periodEndIfPaid = record.periodEnd;
-      if (Number.isFinite(record.paidAt)) {
-        record.paidAtWhenEnded = record.paidAt;
-      }
-    }
-    capPeriodEnd(record, update.endedAt);
+  //
+  // A deletion is final, but what it knew of the money may not be: a
+  // payment made before it can be processed after it. It keeps the period it
+  // would have left a paid-up subscription, for such a payment to restore.
+  if (record.status === "canceled" && unpaidWhenCanceled(record, before, update.endedAt)) {
+    endPeriodAtCancellation(record, update.endedAt, update.terminal === true);
   }
+}
+
+/**
+ * Whether a subscription was not paid up when it was cancelled at `endedAt`.
+ *
+ * The status just before it is only whichever event happened to be processed
+ * last (VG-100), so the dunning facts decide first: dunning open at that time
+ * is unpaid in any order, and dunning a payment (or a return to paid up)
+ * cleared by then is not, though a past_due status processed after that
+ * payment, in the same second or ahead of the subscription's own "active",
+ * still reads past_due. The status decides what the facts do not cover: a
+ * pause or a stop (suspended), a first payment that never came, and a record
+ * kept before the facts were.
+ * @param {Object} record Record being built.
+ * @param {string|null} before The record's status before this update, or null for a new license.
+ * @param {number|undefined} endedAt When the cancellation took effect.
+ * @returns {boolean}
+ */
+function unpaidWhenCanceled(record, before, endedAt) {
+  const dunning = dunningStateAt(record, endedAt);
+  return dunning === "open" || before === "suspended" || before === "pending" || record.paid === false
+    || (before === "past_due" && dunning !== "cleared");
 }
 
 /**
@@ -1497,10 +1671,10 @@ function restoreDeletedPeriod(record, update, now) {
  * @param {string} licenseId Opaque license id.
  * @param {Object} record Record being written.
  * @param {Object} update Entitlement update descriptor.
- * @param {{stale: boolean, ended: boolean, restored: boolean}} outcome What `applyUpdate` said.
+ * @param {{stale: boolean, ended: boolean, restored: boolean, capped: boolean}} outcome What `applyUpdate` said.
  * @returns {Promise<void>} Resolves when written.
  */
-async function putOneWayFacts(kv, licenseId, record, update, { stale, ended, restored }) {
+async function putOneWayFacts(kv, licenseId, record, update, { stale, ended, restored, capped }) {
   if (update.paid === true) {
     await putPaid(kv, licenseId, record, update);
   }
@@ -1515,7 +1689,9 @@ async function putOneWayFacts(kv, licenseId, record, update, { stale, ended, res
   if (Number.isFinite(update.reversedChargeAt) || update.reverseLatestCharge === true) {
     await kv.put(reversedKey(licenseId), JSON.stringify(reversalMarker(record)));
   }
-  if ((update.terminal && !stale) || restored) {
+  // Every change to a deletion's period: the deletion itself, a period given
+  // back, and dunning that ended it late (VG-100).
+  if ((update.terminal && !stale) || restored || capped) {
     await kv.put(endedKey(licenseId), JSON.stringify(endedMarker(record)));
   }
 }

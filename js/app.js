@@ -2836,8 +2836,9 @@
       saved: false,
       entryId: null,
       creditedSec: 0,
-      // Seconds "30 s más" asked the next take to run, until that take goes live; and the length this open's
-      // clock was asked for when that take began a new open after a Save (red team round 2 of QA-86)
+      // Seconds "30 s más" asked the next take to run, until the Start it made goes live or is stopped (a Start
+      // the microphone refused keeps it for Reintentar); and the length this open's clock was asked for when that
+      // take began a new open after a Save, until the clock is the step's again (red team round 2 of QA-86)
       askedSec: 0,
       lengthSec: 0
     };
@@ -5482,9 +5483,7 @@
     // on to that second call, and the larger number was saved and scored (QA-78).
     const wasLive = !!state.practiceLive;
     const hadTake = wasLive || !!state.practiceStarting;
-    // Invalidate any in-flight Start
-    state.practiceGen = (state.practiceGen || 0) + 1;
-    state.practiceStarting = false;
+    invalidateStart(hadTake);
     stopModeTicker();
     if (state._pianoKeepAlive) {
       clearInterval(state._pianoKeepAlive);
@@ -5506,6 +5505,19 @@
     // and a stop with no take must not take them off it
     if (wasLive) state.rate.summary = answer?.summary || null;
     if (!silent) announceStop(answer);
+  }
+
+  /**
+   * No Start is on its way any more: one in flight is invalidated. The length "30 s más" asked for goes with the
+   * Start that asked: stopped on its way, it ran the next Empezar after a Save for 30 s instead of the step's whole
+   * clock (review of QA-89). A Start the microphone refused ended without a stop, and Reintentar, whose stop finds
+   * no take, still runs what was asked.
+   * @param {boolean} hadTake a take was live or its Start on its way
+   */
+  function invalidateStart(hadTake) {
+    state.practiceGen = (state.practiceGen || 0) + 1;
+    state.practiceStarting = false;
+    if (hadTake) state.sessionPractice.askedSec = 0;
   }
 
   /** The mode's own end of the take: its patches and summary, or null. */
@@ -6635,7 +6647,7 @@
   /* —— Timer —— */
   function startTimer() {
     if (state.timer.running) return;
-    if (state.timer.remaining <= 0) state.timer.remaining = state.timer.total;
+    if (state.timer.remaining <= 0) refillStepClock();
     state.timer.running = true;
     // Wall-clock: remaining anchored to now so interval drift doesn't steal seconds
     state.timer.startedAt = performance.now();
@@ -6757,9 +6769,19 @@
   function stopTimer(keepDisplay) {
     pauseTimer();
     if (!keepDisplay && state.exercise) {
-      state.timer.remaining = state.timer.total;
+      refillStepClock();
       $("#timer-display").textContent = formatTime(state.timer.remaining);
     }
+  }
+
+  /**
+   * The clock is the step's again, its whole length, and so is the open's: the 30 s that "30 s más" asked for
+   * after a Save end with their clock. Kept past it, Empezar ran the step's 1:30 while the card, the leave
+   * question and the practice credit measured that 1:30 against 0:30 (review of QA-89).
+   */
+  function refillStepClock() {
+    state.timer.remaining = state.timer.total;
+    if (state.sessionPractice) state.sessionPractice.lengthSec = 0;
   }
 
   function resetTimer() {

@@ -721,10 +721,11 @@ function mapInvoice(invoice, env, paid) {
     customerId: idOf(invoice && invoice.customer),
     plan: byPrice || undefined,
     planSource: byPrice ? "price_id" : undefined,
-    // An invoice is money, not the subscription's status (VG-103). Stripe: "A
-    // paid invoice doesn't necessarily transition the subscription to
-    // `active`", and a payment that succeeds leaves it "`active`, if the
-    // invoice or invoices governing subscription status are settled;
+    // An invoice is money, not the subscription's status (VG-103). Stripe:
+    // "After receiving `invoice.paid`, retrieve the associated subscription
+    // and confirm that its status is `active` before extending the
+    // customer's access", and a payment that succeeds leaves it "`active`,
+    // if the invoice or invoices governing subscription status are settled;
     // otherwise, the existing `past_due` or `unpaid` status". Read as a
     // status, a declined attempt or an older invoice paid on an `unpaid`
     // subscription handed out Pro to the rolled-forward period end, and,
@@ -754,8 +755,8 @@ function mapInvoice(invoice, env, paid) {
 /**
  * What an invoice says about the subscription's state: nothing, beyond the
  * money (`moneyOnly`: judged by the clock, never moving it), except that a
- * paid one may lift a license still waiting for its first state
- * (`impliedStatus`), and one on a price that is not ours is refused.
+ * paid one lifts a license still waiting for its first payment ("pending",
+ * `impliedStatus`), and one on a price that is not ours is refused.
  * @param {boolean} paid Whether the invoice was paid.
  * @param {boolean} unlisted Whether its price is one this worker does not sell.
  * @returns {{status: string|undefined, moneyOnly: boolean, impliedStatus: string|undefined}}
@@ -884,13 +885,18 @@ function updateForEvent(event, object, env) {
 }
 
 /**
- * When a Stripe event says the subscription fell into dunning (`pastDueAt`: a
- * renewal's payment failed, or the subscription is past_due or unpaid), or
- * was paid up again (`activeAt`: the subscription is active), so a
- * cancellation can tell, in any order, whether it ended a subscription that
- * was not paid up (store.js `noteDunning`, VG-100). Stripe: a failed renewal
- * "makes the subscription `past_due`"; `unpaid` is that dunning given up on.
- * A paused subscription is neither: nothing is owed.
+ * When a Stripe event says the subscription owed money (`pastDueAt`: a
+ * renewal's payment failed, or the subscription is past_due, unpaid, paused
+ * or incomplete) or was active again (`activeAt`: the subscription is
+ * active), so a cancellation can tell, in any order, whether it ended a
+ * subscription that was not paid up (store.js `noteDunning`, VG-100).
+ * Stripe: a failed renewal "makes the subscription `past_due`"; `unpaid` is
+ * that dunning given up on; `paused` is a trial that ended with no payment
+ * method, so nothing has been paid for the time since; `incomplete` is a
+ * first payment that has not gone through. Each is cleared by a payment or
+ * by the subscription said active after it, so a paused subscription resumed
+ * and paid, or an incomplete one whose first invoice was paid, keeps its
+ * period when it is cancelled whatever order the events are processed in.
  * @param {Object} update Entitlement update descriptor, already dated.
  * @param {Object} event Stripe event.
  * @param {Object} object The event's object.
@@ -901,12 +907,15 @@ function stampDunning(update, event, object) {
     return;
   }
   const subscriptionStatus = String(event.type).startsWith("customer.subscription.") ? object.status : null;
-  if (event.type === "invoice.payment_failed" || subscriptionStatus === "past_due" || subscriptionStatus === "unpaid") {
+  if (event.type === "invoice.payment_failed" || OWING_STATUSES.includes(subscriptionStatus)) {
     update.pastDueAt = update.occurredAt;
   } else if (subscriptionStatus === "active") {
     update.activeAt = update.occurredAt;
   }
 }
+
+/** Stripe subscription statuses that say it is not paid up (`stampDunning`). */
+const OWING_STATUSES = ["past_due", "unpaid", "paused", "incomplete"];
 
 /** Date an update by its event: when it happened, when money went back or a cancellation took effect, a paid checkout's start. */
 function stampEventTimes(update, event, object) {

@@ -561,8 +561,8 @@ export function mapPaymentResource(payment, env) {
  * good, and, processed before the cancellation notice, made it stale. The
  * charge still buys its interval and is still judged by its clock; it never
  * moves the clock (`moneyOnly`), and its "active" only lifts a license still
- * waiting for its first state (`impliedStatus`: a charge processed before the
- * preapproval's own notice).
+ * waiting for its first payment (`impliedStatus` on "pending": a charge
+ * processed before the preapproval's own notice).
  * @param {unknown} subscriptionId The preapproval the payment belongs to, if any.
  * @param {unknown} status The payment's status.
  * @param {boolean} approved Whether its money arrived.

@@ -41,8 +41,8 @@
  *
  * The fix: an invoice and a subscription's charge are money (`moneyOnly`):
  * judged by the clock, never moving it, and saying no status, except that a
- * paid one lifts a license still waiting for its first state
- * (`impliedStatus`). A failed invoice says dunning (`pastDueAt`, VG-100). The
+ * paid one lifts a license still waiting for its first payment ("pending",
+ * `impliedStatus`). A failed invoice says dunning (`pastDueAt`, VG-100). The
  * subscription's own events say its status. The cost, pinned in
  * test/router.test.mjs: a payer whose subscription event is lost stays at 402
  * until Stripe's retry of it arrives.
@@ -412,7 +412,9 @@ async function mercadoPagoPausedThenResumed(makeEnv, topic, order) {
 for (const [store, makeEnv] of ENVS) {
   for (const topic of MP_TOPICS) {
     for (const order of ["provider order", "reactivation notified last"]) {
-      test(`VG-103 control, Mercado Pago, ${store}, ${topic}, ${order}: a paused subscription reactivated and charged again is open, with the month it paid for`, async () => {
+      // Only the provider order is a control (green on main too): on main the
+      // charge said "active", which the other order's cost pin below refuses.
+      test(`VG-103${order === "provider order" ? " control" : ""}, Mercado Pago, ${store}, ${topic}, ${order}: a paused subscription reactivated and charged again is open, with the month it paid for`, async () => {
         const { before, record, answer: a } = await mercadoPagoPausedThenResumed(makeEnv, topic, order);
         // Wrong (a careless fix that also drops the preapproval's own
         // notice, or freezes a "canceled" status): it stays cancelled, and a
@@ -431,4 +433,114 @@ for (const [store, makeEnv] of ENVS) {
       });
     }
   }
+}
+
+// ------------------------------------------------------------------ round 2: what money still settles
+
+/*
+ * Found by the red team of this fix. A subscription bought through a Payment
+ * Link with a delayed method (SEPA Direct Debit), the price table filled in
+ * and no `metadata.plan` on the link: Stripe makes the subscription active
+ * at once ("a subscription can become `active` while its first payment is
+ * still processing ... wait for the `invoice.paid` event"), the checkout
+ * completes unpaid, a second later, and says "pending"; days later the
+ * invoice is paid and the async payment succeeds, and nothing changes the
+ * subscription's status, so no subscription event follows. Since the invoice
+ * says no status (VG-103), the record stayed "pending" (202) for the whole
+ * month, in all 24 orders; on main the invoice said "active". "Pending" means
+ * waiting for the first money, so the money settles it.
+ */
+const SEPA_T0 = NOW - 3 * DAY;
+const SEPA_SETTLED = NOW - 120;
+const SEPA_END = SEPA_T0 + 30 * DAY;
+const SEPA_PRICE = { id: "price_vg103_sepa", recurring: { interval: "month", interval_count: 1 } };
+const sepaSub = { id: "sub_vg103s", customer: "cus_vg103s", status: "active", current_period_end: SEPA_END, items: { data: [{ price: SEPA_PRICE, current_period_end: SEPA_END }] } };
+const sepaSession = (paymentStatus) => ({ id: "cs_vg103s", object: "checkout.session", mode: "subscription", subscription: "sub_vg103s", customer: "cus_vg103s", payment_status: paymentStatus, status: "complete" });
+const SEPA = {
+  created: { id: "evt_s1", type: "customer.subscription.created", created: SEPA_T0, data: { object: sepaSub } },
+  checkout: { id: "evt_s2", type: "checkout.session.completed", created: SEPA_T0 + 1, data: { object: sepaSession("unpaid") } },
+  invoicePaid: { id: "evt_s3", type: "invoice.paid", created: SEPA_SETTLED, data: { object: { id: "in_vg103s", subscription: "sub_vg103s", customer: "cus_vg103s", payment_intent: "pi_vg103s", lines: { data: [{ period: { start: SEPA_T0, end: SEPA_END }, price: { id: SEPA_PRICE.id } }] } } } },
+  settled: { id: "evt_s4", type: "checkout.session.async_payment_succeeded", created: SEPA_SETTLED, data: { object: sepaSession("paid") } }
+};
+const SEPA_ENVS = [["KV", () => createTestEnv({ STRIPE_PRICE_PRO_MONTHLY: SEPA_PRICE.id })], ["D1", () => createAccountEnv({ STRIPE_PRICE_PRO_MONTHLY: SEPA_PRICE.id })]];
+
+function permutationsOf(items) {
+  return items.length <= 1 ? [items] : items.flatMap((x, i) => permutationsOf([...items.slice(0, i), ...items.slice(i + 1)]).map((rest) => [x, ...rest]));
+}
+
+async function stripeAnswer(makeEnv, events, subscriptionId) {
+  const env = makeEnv();
+  for (const event of events) {
+    await deliverStripe(env, event);
+  }
+  const { id, record } = await recordFor(env, "stripe", subscriptionId);
+  return { record, answer: await refresh(env, id) };
+}
+
+for (const [store, makeEnv] of SEPA_ENVS) {
+  test(`VG-103, Stripe, ${store}: a SEPA subscriber whose money cleared is Pro in all 24 orders, with no subscription event after the money`, async () => {
+    for (const order of permutationsOf([SEPA.created, SEPA.checkout, SEPA.invoicePaid, SEPA.settled])) {
+      const { record, answer: a } = await stripeAnswer(makeEnv, order, "sub_vg103s");
+      // Wrong before round 2: 202 "pending" until the next renewal.
+      assert.equal(a.status, 200, `${order.map((e) => e.id).join(" > ")}: ${JSON.stringify(a.body)}, status ${record.status}`);
+      assert.equal(record.periodEnd, SEPA_END, order.map((e) => e.id).join(" > "));
+    }
+  });
+
+  test(`VG-103, Stripe, ${store}: the same subscriber heard only through invoice.paid is Pro in all six orders, a later "pending" checkout included`, async () => {
+    // With no async_payment_succeeded, nothing after the money moves the
+    // record's clock past the checkout's "pending" (SEPA_T0 + 1), so the
+    // checkout processed last is not stale. Main kept 200 here (its invoice
+    // said "active" and moved the clock); letting that "pending" re-pend a
+    // record whose money is confirmed answers 202 for the whole month.
+    for (const order of permutationsOf([SEPA.created, SEPA.checkout, SEPA.invoicePaid])) {
+      const { record, answer: a } = await stripeAnswer(makeEnv, order, "sub_vg103s");
+      assert.equal(a.status, 200, `${order.map((e) => e.id).join(" > ")}: ${JSON.stringify(a.body)}, status ${record.status}`);
+    }
+  });
+
+  test(`VG-103 control, Stripe, ${store}: the same subscriber before the money clears waits (202), in either order`, async () => {
+    for (const order of [[SEPA.created, SEPA.checkout], [SEPA.checkout, SEPA.created]]) {
+      const { answer: a } = await stripeAnswer(makeEnv, order, "sub_vg103s");
+      assert.equal(a.status, 202, `${order.map((e) => e.id).join(" > ")}: ${JSON.stringify(a.body)}`);
+    }
+  });
+}
+
+/*
+ * QA-W-07's shape after VG-103: a renewal that failed, heard only through its
+ * invoice (the subscription's own past_due late or lost). On main the failed
+ * invoice said past_due and moved the period to the end of the month nobody
+ * paid for (200 throughout it; a whole year on a yearly plan). Round 1 made
+ * it money only, and the record read as a period that simply ran out: 403,
+ * and a browser without an account forgets its licence, though Stripe is
+ * still retrying and a retry that goes through brings Pro back. The record
+ * knows the renewal failed (`dunningStateAt`), so it answers 402 now.
+ */
+const W_B = NOW - 40 * DAY;
+const W_E1 = W_B + 30 * DAY;
+const W_E2 = W_E1 + 30 * DAY;
+const W_SET_UP = [
+  { id: "evt_w1", type: "customer.subscription.created", created: W_B, data: subEvent("x", "active", W_B, W_E1).data },
+  invoiceEvent("evt_w2", "invoice.paid", W_B, "in_w1", W_B, W_E1, "pi_w1")
+];
+const W_FAILED = invoiceEvent("evt_w3", "invoice.payment_failed", W_E1 + 3600, "in_w2", W_E1, W_E2, null);
+const W_RETRY_PAID = invoiceEvent("evt_w4", "invoice.paid", W_E1 + 3 * DAY, "in_w2", W_E1, W_E2, "pi_w2");
+
+for (const [store, makeEnv] of ENVS) {
+  test(`VG-103, Stripe, ${store}: a renewal that failed, heard only through its invoice, answers 402 after the paid period, not 200 and not 403`, async () => {
+    const { record, answer: a } = await stripeAnswer(makeEnv, [...W_SET_UP, W_FAILED], "sub_vg103");
+    // Wrong on main: 200 to W_E2 (status past_due). Wrong in round 1: 403 "inactive".
+    assert.equal(record.periodEnd, W_E1, "no month nobody paid for");
+    assert.equal(a.status, 402, JSON.stringify(a.body));
+    assert.equal(a.body.reason, "suspended");
+  });
+
+  test(`VG-103 control, Stripe, ${store}: the retry paid brings Pro back, and a period that ran out with nothing failed answers 403`, async () => {
+    const retried = await stripeAnswer(makeEnv, [...W_SET_UP, W_FAILED, W_RETRY_PAID], "sub_vg103");
+    assert.equal(retried.answer.status, 200, JSON.stringify(retried.answer.body));
+    assert.equal(retried.record.periodEnd, W_E2);
+    const ranOut = await stripeAnswer(makeEnv, W_SET_UP, "sub_vg103");
+    assert.equal(ranOut.answer.status, 403, JSON.stringify(ranOut.answer.body));
+  });
 }

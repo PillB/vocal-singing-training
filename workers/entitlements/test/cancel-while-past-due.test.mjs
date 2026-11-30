@@ -25,11 +25,16 @@
  * `subscription.expired` "The subscription was expired, given that the
  * `current_period_end_date` has been reached without a new payment. Payment
  * retries can happen at this stage"; `subscription.canceled` "The
- * subscription was canceled by the merchant or by the customer". Its own
- * examples do NOT roll the period forward on a failed renewal: the past_due
- * example is sent at 2024-11-12T12:05:31Z with `current_period_end_date`
- * 2024-11-12T11:58:38Z, the expired one at 2024-12-17T19:31:12Z with
- * 2024-12-16T12:39:47Z.
+ * subscription was canceled by the merchant or by the customer". Its
+ * past_due and expired examples do not roll the period forward on a failed
+ * renewal: the past_due example is sent at 2024-11-12T12:05:31Z with
+ * `current_period_end_date` 2024-11-12T11:58:38Z, the expired one at
+ * 2024-12-17T19:31:12Z with 2024-12-16T12:39:47Z. Its `subscription.unpaid`
+ * example does ("moved to the `unpaid` status after failed payment
+ * collection": period 2026-02-28 to 2026-03-30, edited 2026-02-28T07:56:39Z),
+ * so no expiry follows it, and a cancellation after it names a period nobody
+ * paid for (found by the red team of this fix; the worker did not handle
+ * `subscription.past_due` or `subscription.unpaid` at all before it).
  *
  * What "past due" means here, per rail, after PR #54:
  *   - Stripe: `past_due` is a grace state that ENTITLES (200) until the period
@@ -38,11 +43,11 @@
  *     unpaid month is the thing at stake.
  *   - Creem: `subscription.expired` with an "active" snapshot is `past_due`,
  *     and its period is the one that was reached: no Pro, 402 (`isSuspended`).
- *     `subscription.past_due` itself is not subscribed to. With the documented
- *     payloads the cancellation names that same reached period, so the order
- *     changes nothing (the Creem control below). It matters when the
- *     cancellation names a later period than anything paid, which the docs
- *     neither show nor exclude; the red Creem case is labelled as that shape.
+ *     `subscription.past_due` and `subscription.unpaid` are handled since the
+ *     red team of this fix. With the past_due and expired payloads the
+ *     cancellation names that same reached period, so the order changes
+ *     nothing (the Creem control below). It matters when the cancellation
+ *     names a later period than anything paid, which the unpaid example shows.
  *
  * The defect, before the fix (src/store.js `endUnpaidCanceledPeriod`): the
  * cancellation learned the subscription was unpaid from the record's status
@@ -52,13 +57,16 @@
  * late dunning was then refused (after a deletion, or as stale), so a token
  * was issued until the unpaid period ended: up to a year on a yearly plan.
  *
- * The fix: the mappers state dunning as a fact with its own time (Stripe: a
- * failed invoice, a subscription past_due or unpaid; Creem: the end of the
- * period an expiry reached) and, on Stripe, a return to paid up (the
- * subscription active). The store keeps the latest of each up to a known
- * cancellation (`noteDunning`), a cancellation ends the period when dunning
- * was open at its time, and dunning processed after the cancellation it came
- * before ends the period there (`capLateDunning`). The race on D1 is in
+ * The fix: the mappers state each debt as a fact with its own time (Stripe:
+ * a failed invoice, a subscription past_due, unpaid, paused or incomplete;
+ * Creem: the end of the period an expiry reached, `subscription.past_due`,
+ * `subscription.unpaid`, a pause) and a return to active (a Stripe
+ * subscription said active, Creem's `subscription.active`). The store keeps
+ * them, with every payment, as a short log (`noteDunning`); a cancellation
+ * ends the period when a debt was open at its time, a debt processed after
+ * the cancellation it came before ends the period there (`capLateDunning`),
+ * and a return to active processed after it gives the period back
+ * (`restoreRecoveredPeriod`). The race on D1 is in
  * test/webhook-order.test.mjs.
  *
  * Oracle: POST /v1/license through the real router (D1 ledger and KV), the
@@ -499,6 +507,22 @@ for (const [store, makeEnv] of ENVS) {
   });
 }
 
+// A Creem month paid at Q_B, paused two days in, resumed two days later,
+// cancelled two days after that.
+const Q_B = NOW - 10 * DAY;
+const Q_E = Q_B + 31 * DAY;
+const Q_C = Q_B + 6 * DAY;
+const q = (status, edited, extra) => kSub(status, Q_B, Q_E, edited, { created_at: iso(Q_B), ...(extra || {}) });
+const QUIET = {
+  paid: kEvent("cevt_q_paid", "subscription.paid", Q_B, q("active", Q_B, {
+    last_transaction_id: "tran_q", last_transaction: { id: "tran_q", amount: 1000, amount_paid: 1000, status: "paid" },
+    last_transaction_date: iso(Q_B), next_transaction_date: iso(Q_E)
+  })),
+  paused: kEvent("cevt_q_paused", "subscription.paused", Q_B + 2 * DAY, q("paused", Q_B + 2 * DAY)),
+  resumed: kEvent("cevt_q_resumed", "subscription.active", Q_B + 4 * DAY, q("active", Q_B + 4 * DAY)),
+  canceled: kEvent("cevt_q_canceled", "subscription.canceled", Q_C, q("canceled", Q_C, { canceled_at: iso(Q_C) }))
+};
+
 // ============================================================ what dunning is not, and its ties
 //
 // A fix that ends the period of every subscription ever in dunning takes back
@@ -511,7 +535,7 @@ const recoveredWithoutPayment = sEvent("evt_s_active_again", "customer.subscript
 const paidSameSecond = sEvent("evt_s_paid_tie", "invoice.paid", S_R, sInvoice("in_2", "pi_2", S_R, S_E2, "paid"));
 
 for (const [store, makeEnv] of ENVS) {
-  test(`VG-100 control, Stripe, ${store}: past due, then active again with no payment processed, then deleted keeps the period, in all six orders`, async () => {
+  test(`VG-100, Stripe, ${store}: past due, then active again with no payment processed, then deleted keeps the period, in all six orders`, async () => {
     // Wrong: dunning cleared only by money takes the month back (the order
     // that processes the deletion between the dunning and the recovery also
     // did before the fix); wrong too: the recovery processed after the
@@ -522,7 +546,7 @@ for (const [store, makeEnv] of ENVS) {
     }
   });
 
-  test(`VG-100 control, Stripe, ${store}: an "active" from before the dunning does not clear it`, async () => {
+  test(`VG-100, Stripe, ${store}: an "active" from before the dunning does not clear it`, async () => {
     // The renewal's own snapshot, still active, rolled to the unpaid period
     // a second before the attempt failed. Wrong: any active clears dunning.
     const renewed = sEvent("evt_s_renewed", "customer.subscription.updated", S_R - 1, sSub("active", S_E2));
@@ -530,7 +554,7 @@ for (const [store, makeEnv] of ENVS) {
     assertEndedAt(await stripeRun(makeEnv, [renewed, ...STRIPE.dunning, STRIPE.deleted]), S_C, "provider order");
   });
 
-  test(`VG-100 control, Stripe, ${store}: a payment in the same second as the failure clears it, in all six orders`, async () => {
+  test(`VG-100, Stripe, ${store}: a payment in the same second as the failure clears it, in all six orders`, async () => {
     // Money taken is the stronger fact; a payment made before the deletion
     // restores its period anyway. Wrong ("paidAt > pastDueAt"): the orders
     // that see the dunning last end the paid month.
@@ -540,41 +564,263 @@ for (const [store, makeEnv] of ENVS) {
     }
   });
 
-  test(`VG-100 control, Creem, ${store}: paused, resumed, then cancelled keeps the period paid for`, async () => {
-    // A pause is not money owed. Wrong: a pause counted as dunning that only
-    // a payment clears takes the paid month back at the cancellation.
-    const Q_B = NOW - 10 * DAY;
-    const Q_E = Q_B + 31 * DAY;
-    const q = (status, edited, extra) => kSub(status, Q_B, Q_E, edited, { created_at: iso(Q_B), ...(extra || {}) });
-    const events = [
-      kEvent("cevt_q_paid", "subscription.paid", Q_B, q("active", Q_B, {
-        last_transaction_id: "tran_q", last_transaction: { id: "tran_q", amount: 1000, amount_paid: 1000, status: "paid" },
-        last_transaction_date: iso(Q_B), next_transaction_date: iso(Q_E)
-      })),
-      kEvent("cevt_q_paused", "subscription.paused", Q_B + 2 * DAY, q("paused", Q_B + 2 * DAY)),
-      kEvent("cevt_q_resumed", "subscription.active", Q_B + 4 * DAY, q("active", Q_B + 4 * DAY)),
-      kEvent("cevt_q_canceled", "subscription.canceled", Q_B + 6 * DAY, q("canceled", Q_B + 6 * DAY, { canceled_at: iso(Q_B + 6 * DAY) }))
-    ];
+  test(`VG-100 control, Creem, ${store}: paused, resumed, then cancelled keeps the period paid for, in the provider order`, async () => {
     const env = makeEnv();
-    await deliverAll(env, events);
+    await deliverAll(env, [QUIET.paid, QUIET.paused, QUIET.resumed, QUIET.canceled]);
     assertKeeps(await licenseAnswer(env, "creem", "csub_vg"), Q_E, "provider order");
+  });
+
+  test(`VG-124, Creem, ${store}: paused, resumed, then cancelled keeps the period paid for, in all six orders`, async () => {
+    // Wrong before the fix (red team of it): the resume processed after the
+    // cancellation was refused, and the cut the paused status made stayed:
+    // 403 in the order paused > canceled > resumed. A pause leaves a dated
+    // fact now, and Creem's `subscription.active` ("when a paused
+    // subscription resumes") clears it in any order.
+    const groups = { paused: [QUIET.paused], resumed: [QUIET.resumed], canceled: [QUIET.canceled] };
+    for (const order of permutations(Object.keys(groups))) {
+      const env = makeEnv();
+      await deliverAll(env, [QUIET.paid, ...order.flatMap((k) => groups[k])]);
+      assertKeeps(await licenseAnswer(env, "creem", "csub_vg"), Q_E, order.join(" > "));
+    }
+  });
+
+  test(`VG-124, Creem, ${store}: paused and then cancelled ends at the cancellation in either order`, async () => {
+    // What a cancellation while paused keeps is the operator's to decide
+    // (VG-124). What is not is that the order decides it: in the provider's
+    // order it ended at the cancellation, and processed first the
+    // cancellation kept the period. Wrong before the fix: 200 to Q_E, cancellation first.
+    for (const events of [[QUIET.paused, QUIET.canceled], [QUIET.canceled, QUIET.paused]]) {
+      const env = makeEnv();
+      await deliverAll(env, [QUIET.paid, ...events]);
+      assertEndedAt(await licenseAnswer(env, "creem", "csub_vg"), Q_C, events.map((e) => e.eventType).join(" > "));
+    }
   });
 }
 
-
-// What one latest dunning time cannot tell (VG-122): a decline on the open
-// invoice after the deletion, processed BEFORE the deletion, is the latest
-// dunning when the deletion arrives, and later than it, so it hides the failed
-// renewal before it. Processed after the deletion it is not kept (the control
-// above, "a declined attempt after the deletion does not hide the dunning
-// before it"). The subscription's own past_due, when it arrives, still ends
-// the period (the second case), so it takes the invoice alone.
+// What one latest dunning time could not tell (VG-122, a regression of
+// VG-103 in this change, found by its red team): a decline on the open
+// invoice after the deletion, processed BEFORE the deletion, was the latest
+// dunning when the deletion arrived, and later than it, so it hid the failed
+// renewal before it. On main the failed invoice set past_due, so this order
+// ended access there. The facts are a log now, read up to the deletion.
 for (const [store, makeEnv] of ENVS) {
-  test(`VG-122, Stripe, ${store}: a decline after the deletion, processed before it, does not hide the failed renewal`, { todo: "VG-122 one latest pastDueAt: a later decline processed first hides the earlier one" }, async () => {
+  test(`VG-122, Stripe, ${store}: a decline after the deletion, processed before it, does not hide the failed renewal`, async () => {
+    // Wrong before the log: 200 to S_E2.
     assertEndedAt(await stripeRun(makeEnv, [...STRIPE.invoiceFailedOnly, ...STRIPE.failedAfterDeletion, STRIPE.deleted]), S_C, "failed, declined after the deletion, deleted");
   });
 
   test(`VG-122 control, Stripe, ${store}: with the subscription's own past_due, the same order ends access at the deletion`, async () => {
     assertEndedAt(await stripeRun(makeEnv, [...STRIPE.dunning, ...STRIPE.failedAfterDeletion, STRIPE.deleted]), S_C, "dunning, declined after the deletion, deleted");
+  });
+}
+
+// ============================================================ round 2: what VG-103 broke, and Creem's own dunning events
+//
+// Found by the red team of this fix. Since a paid invoice no longer says
+// "active" (VG-103), a Stripe subscription whose own "active" was processed
+// after its deletion kept the status that came before the payment: an
+// incomplete first purchase, or a trial paused with no card and then paid.
+// The deletion read it as unpaid and cut the period, and nothing gave it back:
+// on main, every order of these kept the month paid for. Now a payment settles
+// a pending record, an incomplete or paused subscription is a dated debt like
+// dunning, and a payment or an "active" after it clears it in any order.
+
+/** A Stripe run with no set-up of its own: the subscription is created by the events given. */
+async function stripeFrom(makeEnv, events) {
+  const env = makeEnv();
+  await deliverAll(env, events);
+  return licenseAnswer(env, STRIPE.provider, STRIPE.subscriptionId);
+}
+
+const deletedAt = (at, end) => sEvent("evt_s_deleted_at", "customer.subscription.deleted", at, sSub("canceled", end, { canceled_at: at, ended_at: at, cancellation_details: { reason: "cancellation_requested" } }));
+
+// Incomplete: created at I_B needing the customer's action, paid a minute
+// later (I_P), active then, cancelled by request two days in.
+const I_B = NOW - 10 * DAY;
+const I_P = I_B + 60;
+const I_E = I_P + 30 * DAY;
+const I_C = I_B + 2 * DAY;
+const INCOMPLETE = {
+  created: sEvent("evt_i_created", "customer.subscription.created", I_B, sSub("incomplete", I_E)),
+  paid: sEvent("evt_i_paid", "invoice.paid", I_P, sInvoice("in_i1", "pi_i1", I_P, I_E, "paid")),
+  active: sEvent("evt_i_active", "customer.subscription.updated", I_P, sSub("active", I_E)),
+  deleted: deletedAt(I_C, I_E)
+};
+/** The first invoice paid by hand a day after the deletion: buys nothing. */
+const INCOMPLETE_PAID_LATE = sEvent("evt_i_paid_late", "invoice.paid", I_C + DAY, sInvoice("in_i1", "pi_i1", I_P, I_E, "paid"));
+
+// Paused: a trial to P_T that ended with no card (paused), resumed by paying
+// at P_P, cancelled by request two days after.
+const P_B = NOW - 20 * DAY;
+const P_T = P_B + 7 * DAY;
+const P_P = P_T + 2 * DAY;
+const P_E = P_P + 30 * DAY;
+const P_C = P_P + 2 * DAY;
+const PAUSED = {
+  trial: sEvent("evt_p_created", "customer.subscription.created", P_B, sSub("trialing", P_T)),
+  paused: sEvent("evt_p_paused", "customer.subscription.updated", P_T, sSub("paused", P_T)),
+  paid: sEvent("evt_p_paid", "invoice.paid", P_P, sInvoice("in_p2", "pi_p2", P_P, P_E, "paid")),
+  active: sEvent("evt_p_active", "customer.subscription.updated", P_P, sSub("active", P_E)),
+  deleted: deletedAt(P_C, P_E)
+};
+
+for (const [store, makeEnv] of ENVS) {
+  test(`VG-103, Stripe, ${store}: an incomplete first purchase, paid and then cancelled, keeps its month in all 24 orders`, async () => {
+    // Wrong before round 2: 403 with the period ended at the cancellation, for
+    // good, in the orders that process the deletion before the "active".
+    const groups = { created: [INCOMPLETE.created], paid: [INCOMPLETE.paid], active: [INCOMPLETE.active], deleted: [INCOMPLETE.deleted] };
+    for (const order of permutations(Object.keys(groups))) {
+      assertKeeps(await stripeFrom(makeEnv, order.flatMap((k) => groups[k])), I_E, order.join(" > "));
+    }
+  });
+
+  test(`VG-103 control, Stripe, ${store}: an incomplete subscription never paid, or paid only after its deletion, ends at the cancellation`, async () => {
+    for (const events of [[INCOMPLETE.created, INCOMPLETE.deleted], [INCOMPLETE.created, INCOMPLETE.deleted, INCOMPLETE_PAID_LATE]]) {
+      assertEndedAt(await stripeFrom(makeEnv, events), I_C, events.map((e) => e.id).join(" > "));
+    }
+  });
+
+  test(`VG-100, Stripe, ${store}: an incomplete subscription never paid before its deletion ends at the cancellation in the other orders too`, async () => {
+    // Wrong before round 2, and on main: 200 to I_E, a month never paid for.
+    // Deletion first: it knew nothing yet, so it kept the period it named,
+    // and the incomplete status was then refused after it. Incomplete is a
+    // dated debt now, and one processed after the cancellation ends it there.
+    // The first invoice paid a day after the deletion, processed before it:
+    // on main it set "active"; now it settles the pending status but is no
+    // payment before the cancellation, which reads the debt as open.
+    for (const events of [
+      [INCOMPLETE.deleted, INCOMPLETE.created],
+      [INCOMPLETE.deleted, INCOMPLETE.created, INCOMPLETE_PAID_LATE],
+      [INCOMPLETE.created, INCOMPLETE_PAID_LATE, INCOMPLETE.deleted]
+    ]) {
+      assertEndedAt(await stripeFrom(makeEnv, events), I_C, events.map((e) => e.id).join(" > "));
+    }
+  });
+
+  test(`VG-103, Stripe, ${store}: a trial paused with no card, resumed by paying, then cancelled, keeps its month in all 24 orders`, async () => {
+    // Wrong before round 2: 403 in the orders that process the deletion
+    // before the "active" and after the pause.
+    const groups = { paused: [PAUSED.paused], paid: [PAUSED.paid], active: [PAUSED.active], deleted: [PAUSED.deleted] };
+    for (const order of permutations(Object.keys(groups))) {
+      assertKeeps(await stripeFrom(makeEnv, [PAUSED.trial, ...order.flatMap((k) => groups[k])]), P_E, order.join(" > "));
+    }
+  });
+}
+
+// Creem's own dunning events. The worker did not handle them before round 2
+// (they answered 200 `unhandled_event_type`), so a renewal that failed left
+// no fact unless an expiry followed, and Creem's `subscription.unpaid`
+// example has already rolled the period, so none does. A cancellation naming
+// that period, whatever its order, kept a month nobody paid for.
+const unpaidRolled = kEvent("cevt_vg_unpaid", "subscription.unpaid", K_E + 30, kSub("unpaid", K_E, K_E2, K_E + 30));
+const pastDueEvent = kEvent("cevt_vg_past_due", "subscription.past_due", K_E + 420, kSub("past_due", K_B, K_E, K_E + 420));
+const resumedAfterRetry = kEvent("cevt_vg_active_again", "subscription.active", K_PAID, kSub("active", K_E, K_E2, K_PAID));
+const editedDuringRetry = kEvent("cevt_vg_edited", "subscription.update", K_PAID, kSub("active", K_B, K_E, K_PAID, { metadata: { seat: "2" } }));
+
+for (const [store, makeEnv] of ENVS) {
+  test(`VG-100, Creem, ${store}: Creem's documented unpaid shape, then cancelled, ends access at the cancellation in either order`, async () => {
+    // Wrong before round 2: 200 with a token to K_E2, both orders.
+    assertEndedAt(await creemRun(makeEnv, [unpaidRolled, CREEM.canceledLaterPeriod]), K_C, "provider order");
+    assertEndedAt(await creemRun(makeEnv, [CREEM.canceledLaterPeriod, unpaidRolled]), K_C, "cancellation first");
+  });
+
+  test(`VG-100, Creem, ${store}: subscription.past_due, then a cancellation naming a later period, ends access at the cancellation in either order`, async () => {
+    // Wrong before round 2: 200 with a token to K_E2, both orders.
+    assertEndedAt(await creemRun(makeEnv, [pastDueEvent, CREEM.canceledLaterPeriod]), K_C, "provider order");
+    assertEndedAt(await creemRun(makeEnv, [CREEM.canceledLaterPeriod, pastDueEvent]), K_C, "cancellation first");
+  });
+
+  test(`VG-100 control, Creem, ${store}: unpaid, then the retry paid and active again, then cancelled, keeps the month paid for in all 24 orders`, async () => {
+    const groups = { unpaid: [unpaidRolled], paid: CREEM.retryPaid, active: [resumedAfterRetry], canceled: [CREEM.canceledLaterPeriod] };
+    for (const order of permutations(Object.keys(groups))) {
+      assertKeeps(await creemRun(makeEnv, order.flatMap((k) => groups[k])), K_E2, order.join(" > "));
+    }
+  });
+
+  test(`VG-100, Creem, ${store}: a subscription.update that still reads active during the retry period does not clear the expiry, in all six orders`, async () => {
+    // Creem's status "remains 'active' during retry period" and
+    // subscription.update fires "without a change of status", so this
+    // snapshot, later than the expiry, says nothing about the debt. Read as a
+    // recovery it would keep K_E2, a month nobody paid for.
+    const groups = { expired: CREEM.expired, edited: [editedDuringRetry], canceled: [CREEM.canceledLaterPeriod] };
+    for (const order of permutations(Object.keys(groups))) {
+      assertEndedAt(await creemRun(makeEnv, order.flatMap((k) => groups[k])), K_C, order.join(" > "));
+    }
+  });
+}
+
+// What a payment is for (VG-126, open, pre-existing): a payment clears a debt
+// it was made after, whatever period it paid for. Stripe keeps a subscription
+// past_due while the invoice that governs its status is open ("otherwise, the
+// existing `past_due` or `unpaid` status"), so paying an OLDER open invoice
+// while the latest stays unpaid reads here as paid up, and a cancellation
+// after it keeps the unpaid period. Same on main (where that invoice set
+// "active"). Closing it needs to know which period a payment and a debt are
+// for, which risks the other direction (a payer cut off) when an invoice's
+// period and the subscription's differ.
+const O_R3 = NOW - 12 * DAY;
+const O_R2 = O_R3 - 30 * DAY;
+const O_B = O_R2 - 30 * DAY;
+const O_E4 = O_R3 + 30 * DAY;
+const O_PAID = O_R3 + 8 * DAY;
+const O_C = O_R3 + 9 * DAY;
+const OLDER = [
+  sEvent("evt_o_created", "customer.subscription.created", O_B, sSub("active", O_R2)),
+  sEvent("evt_o_paid1", "invoice.paid", O_B, sInvoice("in_o1", "pi_o1", O_B, O_R2, "paid")),
+  sEvent("evt_o_rolled2", "customer.subscription.updated", O_R2, sSub("active", O_R3)),
+  sEvent("evt_o_failed2", "invoice.payment_failed", O_R2 + 3600, sInvoice("in_o2", null, O_R2, O_R3, "open")),
+  sEvent("evt_o_pastdue2", "customer.subscription.updated", O_R2 + 3600, sSub("past_due", O_R3)),
+  sEvent("evt_o_rolled3", "customer.subscription.updated", O_R3, sSub("past_due", O_E4)),
+  sEvent("evt_o_failed3", "invoice.payment_failed", O_R3 + 7 * DAY, sInvoice("in_o3", null, O_R3, O_E4, "open")),
+  sEvent("evt_o_paid2", "invoice.paid", O_PAID, sInvoice("in_o2", "pi_o2", O_R2, O_R3, "paid")),
+  deletedAt(O_C, O_E4)
+];
+
+for (const [store, makeEnv] of ENVS) {
+  test(`VG-126, Stripe, ${store}: an older invoice paid while the latest stays open does not clear the debt the cancellation ends`, { todo: "VG-126 a payment clears any debt before it, whatever period it paid for" }, async () => {
+    assertEndedAt(await stripeFrom(makeEnv, OLDER), O_C, "provider order");
+  });
+
+  test(`VG-126 control, Stripe, ${store}: without that payment the cancellation ends access`, async () => {
+    assertEndedAt(await stripeFrom(makeEnv, OLDER.filter((e) => e.id !== "evt_o_paid2")), O_C, "provider order");
+  });
+}
+
+// A long subscription: fourteen months renewed and paid, each a payment and
+// an "active", more facts than the record keeps (the latest 12), then a
+// renewal that fails and a deletion. Only the latest facts decide, so
+// dropping the oldest must change nothing in either direction.
+const L_B = NOW - (14 * 30 + 5) * DAY;
+const L_R = L_B + 14 * 30 * DAY;
+const L_E = L_R + 30 * DAY;
+const L_C = L_R + 2 * DAY;
+const L_RETRY = L_R + DAY;
+const LONG_HISTORY = Array.from({ length: 14 }, (_, k) => {
+  const start = L_B + k * 30 * DAY;
+  return [
+    sEvent(`evt_l_active_${k}`, k === 0 ? "customer.subscription.created" : "customer.subscription.updated", start, sSub("active", start + 30 * DAY)),
+    sEvent(`evt_l_paid_${k}`, "invoice.paid", start + 60, sInvoice(`in_l${k}`, `pi_l${k}`, start, start + 30 * DAY, "paid"))
+  ];
+}).flat();
+const LONG_FAILED = [
+  sEvent("evt_l_past_due", "customer.subscription.updated", L_R + 3600, sSub("past_due", L_E)),
+  sEvent("evt_l_failed", "invoice.payment_failed", L_R + 3600, sInvoice("in_l14", null, L_R, L_E, "open"))
+];
+const LONG_RECOVERED = [
+  sEvent("evt_l_retry_paid", "invoice.paid", L_RETRY, sInvoice("in_l14", "pi_l14", L_R, L_E, "paid")),
+  sEvent("evt_l_active_again", "customer.subscription.updated", L_RETRY, sSub("active", L_E))
+];
+
+for (const [store, makeEnv] of ENVS) {
+  test(`VG-100, Stripe, ${store}: fourteen paid months, then a failed renewal and a deletion, ends at the deletion in either order`, async () => {
+    const deleted = deletedAt(L_C, L_E);
+    assertEndedAt(await stripeFrom(makeEnv, [...LONG_HISTORY, ...LONG_FAILED, deleted]), L_C, "provider order");
+    assertEndedAt(await stripeFrom(makeEnv, [...LONG_HISTORY, deleted, ...LONG_FAILED]), L_C, "deletion first");
+  });
+
+  test(`VG-100 control, Stripe, ${store}: the same history with the retry paid before the deletion keeps the month, in either order`, async () => {
+    const deleted = deletedAt(L_C, L_E);
+    assertKeeps(await stripeFrom(makeEnv, [...LONG_HISTORY, ...LONG_FAILED, ...LONG_RECOVERED, deleted]), L_E, "provider order");
+    assertKeeps(await stripeFrom(makeEnv, [...LONG_HISTORY, deleted, ...LONG_RECOVERED, ...LONG_FAILED]), L_E, "deletion first, failure last");
   });
 }

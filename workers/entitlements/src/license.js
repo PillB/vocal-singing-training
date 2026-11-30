@@ -381,6 +381,45 @@ export function isTokenIssuable(entitlement, nowSeconds) {
 }
 
 /**
+ * What a subscription's dated payment facts say about it at `at` (VG-100):
+ * "open" when it was last said to be owing (a renewal that failed, a
+ * subscription said past due, unpaid, paused or still waiting for its first
+ * payment) at or before then and has neither been paid at or after that nor
+ * said to be active after it by then; "cleared" when it has; null when
+ * nothing owing is known by then.
+ *
+ * The facts are a log (`dunningFacts`, store.js `noteDunning`), not one
+ * latest time of each kind, because they are processed in any order: kept as
+ * the latest only, a decline after a cancellation, processed before it,
+ * hid the failed renewal before it (VG-122). Reading only the facts at or
+ * before `at` is what makes the answer the same in every order.
+ *
+ * A payment in the same second as the debt clears it, and an "active" in the
+ * same second does not. Money taken is the stronger fact; Stripe sends a
+ * renewal's subscription, still active, before the attempt that fails.
+ * @param {Object} entitlement Stored entitlement record.
+ * @param {number} at Unix seconds.
+ * @returns {"open"|"cleared"|null}
+ */
+export function dunningStateAt(entitlement, at) {
+  if (!entitlement || !Array.isArray(entitlement.dunningFacts) || !Number.isFinite(at)) {
+    return null;
+  }
+  const known = entitlement.dunningFacts.filter((fact) => Array.isArray(fact) && fact[0] <= at);
+  let owedAt = null;
+  for (const [t, kind] of known) {
+    if (kind === "owed" && !(owedAt >= t)) {
+      owedAt = t;
+    }
+  }
+  if (owedAt === null) {
+    return null;
+  }
+  const cleared = known.some(([t, kind]) => (kind === "paid" && t >= owedAt) || (kind === "active" && t > owedAt));
+  return cleared ? "cleared" : "open";
+}
+
+/**
  * True while a license waits for money that has not arrived yet, so the routes
  * answer 202 and the browser keeps polling instead of giving up on a 403.
  * That is a "pending" record, or one the provider already treats as live (a
@@ -505,10 +544,17 @@ export function isManagedSubscription(entitlement) {
  *     record keeps `cancelScheduled` from Creem's own `scheduled_cancel` (or
  *     an "active" snapshot carrying `canceled_at`) and that one is refused,
  *     as is a period a refund or a chargeback ended.
+ *   - a subscription that still reads "active", whose period is over, with
+ *     a renewal that failed and was not paid since (`dunningStateAt`): the
+ *     failed invoice was heard and the subscription's own `past_due` was
+ *     not yet. Stripe retries it as it would a `past_due` one. Since a
+ *     failed invoice is money, not a status (VG-103), this record read as a
+ *     period that simply ran out and answered 403 (red team of VG-103,
+ *     QA-W-07's shape).
  * Never a one-off payment (nothing charges it again), a deleted Stripe
  * subscription, a paused or cancelled Mercado Pago one, a Creem one set to
  * cancel, or a Stripe period that ran out while the subscription still
- * reads "active".
+ * reads "active" and nothing failed.
  * @param {Object} entitlement Stored entitlement record.
  * @param {number} nowSeconds Unix seconds.
  * @returns {boolean} Whether the refusal can still be undone by a payment.
@@ -524,7 +570,8 @@ export function isSuspended(entitlement, nowSeconds) {
   if (entitlement.paymentFailed === true && entitlement.paid !== true) {
     return true;
   }
-  return entitlement.status === "active" && chargedAgainByItself(entitlement);
+  return entitlement.status === "active"
+    && (chargedAgainByItself(entitlement) || dunningStateAt(entitlement, nowSeconds) === "open");
 }
 
 /**

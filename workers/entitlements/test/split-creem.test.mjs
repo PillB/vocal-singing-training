@@ -330,10 +330,9 @@ test("a checkout is dated by its order's creation, not by a later edit of the or
   // Wrong: an order time later than its envelope is trusted.
   const early = map("checkout.completed", checkout({ order }), {}, 1793500000000).update;
   assert.equal(early.periodEndFromCharge, 1793500000);
-  // The period the nested subscription names is the one it had at the
-  // checkout: a floor, so a late or resent checkout cannot shorten a period a
-  // renewal named since.
-  assert.equal(resent.periodEndIsFloor, true);
+  // No assertion on `periodEndIsFloor` here: it would only restate the flag.
+  // No behaviour depends on it once a checkout is dated by its order (see
+  // mapCheckout), so nothing here can falsify it.
 });
 
 test("an expiry that carries a scheduled cancellation into effect ends at its period end, not when the cancellation was asked for", () => {

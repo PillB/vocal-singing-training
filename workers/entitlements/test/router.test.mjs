@@ -1123,9 +1123,10 @@ test("a Stripe subscription that stopped paying or is paused gives no token, eve
     // Paying the open invoice brings it back. Stripe sends the invoice.paid
     // and the subscription's own update to active ("To move the subscription
     // to `active`, pay the most recent non-voided invoice"). The invoice alone
-    // is money, not the status (VG-103): a paid invoice "doesn't necessarily
-    // transition the subscription to `active`" (an older invoice paid leaves
-    // it unpaid), so until the subscription says so it stays refused. That
+    // is money, not the status (VG-103): Stripe says to "confirm that its
+    // status is `active` before extending the customer's access" (an older
+    // invoice paid leaves it unpaid), so until the subscription says so it
+    // stays refused. That
     // is the cost of the rule, pinned here: a lost subscription event keeps
     // a payer at 402 until Stripe's retry of it arrives.
     await deliverStripe(env, {

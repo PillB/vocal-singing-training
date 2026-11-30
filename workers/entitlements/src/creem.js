@@ -66,6 +66,8 @@ export const HANDLED_CREEM_EVENT_TYPES = [
   "subscription.trialing",
   "subscription.update",
   "subscription.paused",
+  "subscription.past_due",
+  "subscription.unpaid",
   "subscription.canceled",
   "subscription.expired",
   "refund.created",
@@ -770,6 +772,8 @@ export function mapCreemEvent(event, env) {
     case "subscription.trialing":
     case "subscription.update":
     case "subscription.paused":
+    case "subscription.past_due":
+    case "subscription.unpaid":
     case "subscription.canceled":
     case "subscription.expired":
       update = mapSubscription(object, env, event.eventType);
@@ -833,18 +837,21 @@ function objectEditedAt(eventType, object) {
 }
 
 /**
- * When a Creem event says the subscription fell into dunning, so a
- * cancellation can tell, in any order, whether it ended a subscription that
- * was not paid up (store.js `noteDunning`, VG-100).
+ * When a Creem event says the subscription owed money, so a cancellation can
+ * tell, in any order, whether it ended a subscription that was not paid up
+ * (store.js `noteDunning`, VG-100).
  *
  * An expiry is dunning from the end of the period it reached: "the
  * `current_period_end_date` has been reached without a new payment". Not from
  * the expiry's own time: it "doesn't change the subscription", so its
  * `updated_at` is the last change, often the last payment, and dunning dated
- * there would read as cleared by that payment. A snapshot whose own status is
- * past_due or unpaid is dunning from when it was taken. A pause is not money
- * owed, and nothing on this rail says dunning ended but a payment: Creem's
- * status "remains 'active' during retry period".
+ * there would read as cleared by that payment. `subscription.past_due` ("a
+ * payment attempt fails"), `subscription.unpaid` ("after failed payment
+ * collection"; its example has already rolled the period forward, so no
+ * expiry follows it) and any snapshot whose own status is past_due, unpaid
+ * or paused say it from when they were taken. A pause owes nothing new, but
+ * nothing is paid for the time it lasts, and a subscription cancelled while
+ * paused keeps none of the rest of its period, now in any order (VG-124).
  * @param {Object} update Mapped update, already dated.
  * @param {string} eventType The event's type.
  * @param {Object} object The event's object.
@@ -854,7 +861,25 @@ function creemPastDueAt(update, eventType, object) {
   if (update.status === "past_due" && eventType === "subscription.expired") {
     return isoSeconds(object.current_period_end_date) ?? update.occurredAt;
   }
-  return update.status === "past_due" || object.status === "unpaid" ? update.occurredAt : null;
+  return update.status === "past_due" || CREEM_OWING.includes(object.status) ? update.occurredAt : null;
+}
+
+/** Creem statuses that say a subscription is not paid up, besides past_due (`creemPastDueAt`). */
+const CREEM_OWING = ["unpaid", "paused"];
+
+/**
+ * When a Creem event says the subscription is active again: `subscription.active`
+ * "fires whenever an existing subscription changes back to `active` from
+ * another status, for example when a paused subscription resumes", and when
+ * a retry of a past-due renewal succeeds. Not `subscription.update`, which is
+ * sent "without a change of status": Creem's status "remains 'active' during
+ * retry period", so an "active" snapshot says nothing about a debt.
+ * @param {Object} update Mapped update, already dated.
+ * @param {string} eventType The event's type.
+ * @returns {number|null} Unix seconds or null.
+ */
+function creemActiveAt(update, eventType) {
+  return eventType === "subscription.active" && update.status === "active" ? update.occurredAt : null;
 }
 
 /** Write onto a mapped update when it happened: occurredAt, and from it reversedAt, endedAt and periodEndFromCharge. */
@@ -878,6 +903,10 @@ function stampCreemUpdate(update, event, object) {
   const pastDueAt = creemPastDueAt(update, event.eventType, object);
   if (Number.isFinite(pastDueAt)) {
     update.pastDueAt = pastDueAt;
+  }
+  const activeAt = creemActiveAt(update, event.eventType);
+  if (Number.isFinite(activeAt)) {
+    update.activeAt = activeAt;
   }
   // Money arriving buys one plan interval from the moment it arrived. A floor,
   // never a ceiling: it only ever lengthens a period, and the subscription's

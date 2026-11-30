@@ -440,12 +440,14 @@ test("invoice.paid renews and invoice.payment_failed dunning-flags the same subs
     }
   }, { STRIPE_PRICE_PRO_MONTHLY: "price_m" });
   // An invoice is money, not the subscription's status (VG-103): Stripe says
-  // "A paid invoice doesn't necessarily transition the subscription to
-  // `active`". Wrong: "active", which put Pro back on an `unpaid`
-  // subscription whose customer paid an older invoice.
+  // to "retrieve the associated subscription and confirm that its status is
+  // `active` before extending the customer's access", and "A paid invoice
+  // doesn't necessarily transition the subscription to `active` when status
+  // resolution uses all invoices". Wrong: "active", which put Pro back on an
+  // `unpaid` subscription whose customer paid an older invoice.
   assert.equal(paid.update.status, undefined);
   assert.equal(paid.update.moneyOnly, true, "judged by the clock, never moving it");
-  assert.equal(paid.update.impliedStatus, "active", "only a license with no state yet is lifted");
+  assert.equal(paid.update.impliedStatus, "active", "only a license waiting for its first payment is lifted");
   assert.equal(paid.update.paid, true);
   assert.equal(paid.update.subscriptionId, "sub_4");
   assert.equal(paid.update.plan, "pro_monthly");

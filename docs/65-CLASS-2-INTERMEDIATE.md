@@ -555,7 +555,7 @@ runs. Thresholds marked *heuristic* have no published figure behind them.
   Each runs the mode's pure logic (`window.VTClassLogic`) on synthetic traces
   with a control that the wrong rule would pass.
 - Browser: `tests/class-lessons.spec.js` (the frame, 20 tests), one per lesson
-  mode (scale 12, melody memory 7, chord hold 12, harmony 9, I to A 13,
+  mode (scale 12, melody memory 7, chord hold 12, harmony 10, I to A 13,
   twang 12) driven by synthetic singers in `qa/voices/class-*.js` (right, wrong,
   pushed, early, bleed through a simulated speaker),
   the "Clase 2 route" block of `tests/daily-loop.spec.js`, and
@@ -568,7 +568,7 @@ runs. Thresholds marked *heuristic* have no published figure behind them.
   correctly not counted.
 - Mutants in `qa/mutants/*.mjs`, sets `lessons` (node, in the contracts job)
   and `lessonsui` (browser, in the mutation matrix). Kit and route rows:
-  LK1–LK15, CS1–CS2, CR1 (node); CB1–CB31, CR2–CR8, CJ1–CJ2 (browser).
+  LK1–LK15, CS1–CS2, CR1 (node); CB1–CB32, CR2–CR8, CJ1–CJ2 (browser).
   Lessons: CSC1–CSC13 and CSCB1–CSCB7 (no CSCB6); MM1–MM20 and MMB1–MMB9;
   CH1–CH15 and CHB1–CHB16; HL1–HL28 and HLB1–HLB11; VB1–VB19 and
   VBB1–VBB15; TW1–TW29 and TWB1–TWB16. Each was run and turned its test red.
@@ -584,6 +584,15 @@ runs. Thresholds marked *heuristic* have no published figure behind them.
   /i/ read +13 %, twang's own +8 % read up to +22 %), so the test now drives
   `resonanceKit.formants` on synthesised audio, and TW23–TW29 plant the
   defects of the F1-line rule that replaced it.
+- The landscape checks also run with DejaVu Sans as the page font (a
+  `FONTCONFIG_FILE` that maps `system-ui` to it), because Linux CI draws the
+  words wider than the Inter this machine has: CI found the 568x320 title
+  squeezed to "T..." where Inter left "Twang ...". CB32 and TWB13 are killed
+  in both fonts.
+- HLB5 (harmony's facts key without the page's language) survived the full
+  browser run: the kit's own relabel mends every recorded pair, so the
+  language test passed either way. The rebuild is the fallback for a text no
+  pair can mend; its test now turns relabel off and still sees the facts turn.
 
 ## 11. Trade-offs, stated
 
@@ -623,3 +632,9 @@ runs. Thresholds marked *heuristic* have no published figure behind them.
     canvas (its header, chips and review rows) keeps the language it had at
     Stop until the next take. Every pair behind it is whole, so a canvas
     relabel would get it right.
+13. On a phone on its side narrower than 640 px (568x320) the strip does not
+    repeat the lesson's name: the steps and the buttons leave it 32 to 65 px
+    depending on the font, which showed "T..." and cut the note off anyway.
+    The top bar just above names the lesson, the status pill shows the note,
+    and a screen reader still reads the title. From 640 px the title is back,
+    and a long one still ends in "...".

@@ -347,6 +347,30 @@
     margin: 0.1rem 0 0;
   }
 }
+/* Narrow phones on their side (568x320): once the steps and the buttons are
+   whole, what is left for the title depends on the font, 65px in Inter and
+   32px in DejaVu Sans (Linux's default): "Twang ..." or a bare "T...",
+   with the note cut off either way. The top bar just above names the
+   lesson, so the strip does not repeat it: the title stays for screen
+   readers, its cell closes, and the room goes to the buttons. */
+@media (max-height: 500px) and (min-width: 560px) and (max-width: 639.98px) {
+  .stage-coach .mode-panel.cls-panel {
+    grid-template-columns: 0 auto minmax(0, 1fr);
+    column-gap: 0;
+  }
+  .stage-coach .cls-panel > .cls-stages {
+    margin-right: 0.5rem;
+  }
+  .stage-coach .cls-panel > .viz-head > .mode-title {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
 /* Screens on their side keep the stage on one screen (js/app.js
    growStageForContent), so the lesson's strip may not grow down over the
    Detener rail: it scrolls within about half the window (one scroller:

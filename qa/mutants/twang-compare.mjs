@@ -58,5 +58,5 @@ export const BROWSER = [
   ["TWB13 the lesson's own buttons go back into the kit's row: on a landscape phone the row beside the title wraps and the title is squeezed away", FILE, "      K.bindSelfAssess(this);\n", "      K.bindSelfAssess(this);\n      this.$(\"[data-cls-next]\").parentElement.append(...this.$(\"[data-tw-row]\").children);\n", SPEC, "landscape phones: the lesson"],
   ["TWB15 the neutral keeps no F1-under share, so at C4 a spread 'nii' is compared with the /e/ line and credited", FILE, ", f1Under: S.median(ok.map((f) => f.f1Under)) };", " };", SPEC, "another vowel at C4"],
   ["TWB16 '▶ Hear the note' in step 3 with no neutral plays nothing, though its label promises the note", FILE, "    else playPlan(mode, T.noteEvents(mode.state.note));\n", "", SPEC, "automatic gain"],
-  ["TWB14 the replay button keeps 'Escuchar otra vez' in steps 2 and 3, though it plays the starting note, and squeezes the title away at 568 px", FILE, 'stage === 1 || stage === 2 ? L("▶ Oír la nota", "▶ Hear the note") : ', "", SPEC, "landscape phones: the lesson"]
+  ["TWB14 the replay button keeps 'Escuchar otra vez' in steps 2 and 3, though it plays the starting note", FILE, 'stage === 1 || stage === 2 ? L("▶ Oír la nota", "▶ Hear the note") : ', "", SPEC, "automatic gain: said at once"]
 ];

@@ -42,5 +42,5 @@ export const BROWSER = [
   ["MMB6 a cut demo is forgotten on the next frame, so the step moves on at its planned end as if heard", FILE, "st.planCut = d.cut;", "st.planCut = false;", SPEC, "cut short"],
   ["MMB7 the phrase does not move with the octave: lanes and scoring stay an octave from what plays", FILE, "if (st.ph) st.target = st.ph.semis.map((s) => st.tonic + s);", "", SPEC, "cut short"],
   ["MMB8 a text built with a Spanish piece in its English half: after a switch the key row reads 'más grave'", FILE, 'const dir = lower ? ["más grave", "lower"] : [es, "higher"];', 'const dir = lower ? ["más grave", "más grave"] : [es, es];', SPEC, "sings it back right"],
-  ["MMB9 a language switch during the take leaves the panel's title, steps and buttons in the old language until Stop (the kit's watch)", "js/modes/class-kit.js", "        watchLang(mode);\n", "", SPEC, "landscape phone"]
+  ["MMB9 a language switch during the take leaves the panel's title, steps and buttons in the old language until Stop (the kit's watch)", "js/modes/class-kit.js", "        watchLang(mode);\n", "", SPEC, "landscape phone"],
 ];

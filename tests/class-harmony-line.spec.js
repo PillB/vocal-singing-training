@@ -324,6 +324,30 @@ test.describe("harmony line lesson (s33)", () => {
     expect(words).toContain("On your own");
   });
 
+  test("a language switch during step 3 rebuilds the result from its state: with the recorded words' mending turned off, the facts still turn", async ({ page }) => {
+    await open(page, { lang: "es" });
+    await playVoice(page, "hlLine");
+    await until(page, () => window.__hlSnap().live, 8000);
+    const next = page.locator(".mode-harmonyLine [data-cls-next]");
+    await next.click();
+    await next.click();
+    await until(page, () => window.__hlSnap().phase === "result", 20000);
+    await page.waitForFunction(() => /\|result\|/.test(window.VTApp.getState().modeInstance?.state?.factsKey || ""), null, { timeout: 2000 });
+    // relabel() mends the words it recorded; a text it cannot mend (written outside a step, or a piece of a
+    // longer one) is modelled by turning it off. Only the mode's own rebuild can turn the facts now.
+    const idx = await page.evaluate(() => {
+      window.VTApp.getState().modeInstance.relabel = () => {};
+      return window.__hlSnap().idx;
+    });
+    // Control: the result is in Spanish before the switch
+    expect((await lesson(page)).facts[0]).toMatch(/^Tu línea afinada \(aprox\.\)/);
+    await page.evaluate(() => document.getElementById("btn-lang").click());
+    await until(page, () => /^Your line in tune \(approx\.\)/.test(window.__hlSnap().facts[0] || ""), 2000);
+    const s = await lesson(page);
+    expect({ phase: s.phase, idx: s.idx }, "the same result, rebuilt in English").toEqual({ phase: "result", idx });
+    await stopAndRead(page);
+  });
+
   test("a switch to English after Stop: every result row and the summary turn whole, with no Spanish piece left (slips, an octave, brief, off and unheard notes)", async ({ page }) => {
     await open(page, { lang: "es" });
     await playVoice(page, "hlMixed");

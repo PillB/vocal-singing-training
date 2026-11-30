@@ -434,6 +434,19 @@ findings, 16 confirmed, each fix reviewed by a second agent) found:
   above the rail (`--coach-max`), scrolls as one, and has no list scrolling
   inside it.
 
+CI on the pull request then found two things the local runs could not:
+- Root cause, font: the 568x320 twang test measured the title at 65 px here
+  and 33 px in CI. Local `system-ui` is Inter; the Ubuntu runner draws it in
+  DejaVu Sans, which is wider. Reproduced here with a fontconfig file that
+  maps `system-ui` to DejaVu Sans (32 px, a bare "T..."). The strip under
+  640 px wide on its side now leaves the name to the top bar (CB32), and the
+  landscape suites were run in both fonts.
+- Root cause, time: Safari layout shard 1 holds phone-fit's catalogue-wide
+  tests, which open every exercise. It ran 9.9 of its 10-minute guard on
+  main and 47 s in shard 2, so six more lessons took it over (49 of 79 done
+  at the guard). The guard is now 15 minutes, inside the job's 20; the shards
+  stay unbalanced, which is a follow-up.
+
 Shared-path regressions checked: the catalog-wide suites (all flows, exercise
 features, language red-team, phone fit, full journey, usage calendar,
 catalog design and regression, daily loop, skill discovery) and the Clase 2

@@ -195,6 +195,9 @@ const rowFit = (page) =>
     const box = (el) => el.getBoundingClientRect();
     const kit = [...p.querySelector("[data-cls-next]").parentElement.querySelectorAll("button")].filter((b) => b.offsetParent).map(box);
     const head = box(p.querySelector(".viz-head"));
+    const title = p.querySelector(".viz-head .mode-title");
+    const bar = document.getElementById("ex-title");
+    const barBox = box(bar);
     const steps = box(p.querySelector(".cls-stages"));
     const recal = p.querySelector("[data-tw-recal]");
     const rowBottom = Math.max(head.bottom, steps.bottom, ...kit.map((b) => b.bottom));
@@ -204,6 +207,12 @@ const rowFit = (page) =>
       kitTall: Math.round(Math.max(...kit.map((b) => b.height))),
       kitLines: Math.round(Math.max(...kit.map((b) => b.top)) - Math.min(...kit.map((b) => b.top))),
       head: Math.round(head.width),
+      // A title on show but wider than its cell is cut off ("Twang ..." or a bare "T..."); in the strip it
+      // is an inline box, as wide as its words however much of them the cell shows
+      titleCut: box(title).width > 2 && Math.max(box(title).width, title.scrollWidth) > p.querySelector(".viz-head").clientWidth + 1,
+      titleShown: box(title).width > 2,
+      titleText: title.textContent,
+      bar: { text: bar.textContent, inView: barBox.width > 2 && barBox.top >= 0 && barBox.bottom <= innerHeight },
       recal: !!recal.offsetParent,
       recalBelow: Math.round(box(recal).top - rowBottom),
       recalRight: Math.round(box(recal).right),
@@ -568,7 +577,14 @@ test.describe("twang lesson (s35)", () => {
       expect(f.kitN, at).toBe(2);
       expect(f.kitTall, `a button of the kit's row wrapped, ${at}`).toBeLessThanOrEqual(48);
       expect(f.kitLines, `the kit's buttons took two lines, ${at}`).toBeLessThanOrEqual(2);
-      expect(f.head, `the title was squeezed away, ${at}`).toBeGreaterThan(40);
+      // Whatever the font, the 568 px row shows no cut-off title: the steps and the buttons leave it
+      // 32 to 65 px, so the strip leaves the name to the top bar just above (a screen reader keeps it).
+      // From 640 px it has room again (a long one may still end in "...", as designed)
+      expect(f.titleText, `the title is kept for a screen reader, ${at}`).toBe("Twang con Ney y Hey · Do3");
+      if (vp.width < 640) {
+        expect(f.titleCut, `a cut-off title in the row, ${at}`).toBe(false);
+        expect(f.bar, `the top bar names the lesson the strip leaves out, ${at}`).toEqual({ text: "Twang con Ney y Hey", inView: true });
+      } else expect([f.titleShown, f.head > 40], `the title was squeezed away, ${at}`).toEqual([true, true]);
       expect(f.recal, at).toBe(true);
       expect(f.recalBelow, `'↺ Neutro otra vez' sits in the title's row, ${at}`).toBeGreaterThanOrEqual(0);
       expect(f.minTap, at).toBeGreaterThanOrEqual(44);

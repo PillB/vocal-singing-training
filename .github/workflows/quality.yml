@@ -75,8 +75,12 @@ jobs:
           cache: npm
       - run: npm ci --ignore-scripts
       - run: npx playwright install webkit
+      # The global timeout is the hang guard (every test has its own). Shard 1 holds phone-fit's
+      # catalogue-wide tests, which open every exercise: it ran 9.9 of its 10 minutes on main
+      # (30 Nov 2026) and shard 2 ran 47 s, so six class lessons took it over. 15 minutes gives
+      # about 1.3x the measured run and still ends inside the job's 20.
       - name: macOS WebKit design selection and device layouts
-        run: npx playwright test --project=webkit-layout --shard=${{ matrix.shard }}/2 --workers=2 --reporter=line --global-timeout=600000
+        run: npx playwright test --project=webkit-layout --shard=${{ matrix.shard }}/2 --workers=2 --reporter=line --global-timeout=900000
       - name: Native select regression must be detected on macOS
         if: matrix.shard == 1
         env:

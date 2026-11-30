@@ -8177,6 +8177,24 @@ body.loop-on #start-panel .loop-actions {
 #reminder-modal .retain-toggle[hidden] {
   display: none;
 }
+/* The note on the old form's 09:00 and its two answers, under the second time. */
+#reminder-modal .retain-ask {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  max-width: 100%;
+}
+#reminder-modal .retain-ask .retain-hint {
+  margin: 0;
+}
+#reminder-modal .retain-ask-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+#reminder-modal .retain-ask-actions .btn {
+  min-height: var(--min-tap);
+}
 /* Historial: the record, then the progress, then profiles, then any offer. */
 #view-history .value-banner {
   margin: 1rem 0 0;

@@ -81,8 +81,12 @@ export const VOICE_SOURCES = new Set([
 ]);
 /** The takes' own store, opened by its name rather than through js/storage.js. */
 const VOICE_LITERALS = new Set(["vt_recordings_db", "recordings"]);
-/** What reads the plan or opens the sale: the signed licence (VTLicense) is the only proof of a paid plan billing trusts. */
-export const BILLING_NAMES = new Set(["VTBilling", "VTLicense", "openPricing", "openAccount", "isPro", "trialActive", "trialStartedAt", "trialDaysLeft", "getEntitlement"]);
+/**
+ * What reads the plan or opens the sale: the signed licence (VTLicense) is the only proof of a paid plan billing
+ * trusts. A wrapper another module exports to read the plan is one too: VTReminders.allowsSecondTime hid three of
+ * app.js's reads of it from every count (red team round 2 of PR #66, TM-3).
+ */
+export const BILLING_NAMES = new Set(["VTBilling", "VTLicense", "openPricing", "openAccount", "isPro", "trialActive", "trialStartedAt", "trialDaysLeft", "getEntitlement", "allowsSecondTime"]);
 /** An element's id as a selector and as getElementById's argument: "#btn-pricing" and "btn-pricing". */
 const byId = (...ids) => ids.flatMap((id) => [id, "#" + id]);
 /**

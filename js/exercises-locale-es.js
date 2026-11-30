@@ -1119,6 +1119,174 @@
       "Fuerte en lugar de suave",
       "Abrir mucho los labios en la “o”"
     ]
+  },
+  "s29-m-scale": {
+    original: "Cinco notas arriba y abajo en M, suave y parejo.",
+    research:
+      "En clase, la escala en M es la primera del día: labios cerrados, un zumbido delante en la cara y una voz que cierra con suavidad en lugar de empujar. La regla es más suave, no más fuerte. El micrófono oye la afinación, la estabilidad y el nivel relativo. No ve las cuerdas vocales ni el aire, así que cómo cierra la voz y cuánta presión hay detrás sigue siendo cosa del oído de tu profesor y de tu propia sensación, no un número de aquí.",
+    steps: [
+      "Escucha: la guía tararea la escala 1-2-3-4-5-4-3-2-1 en M. Todavía no cantes.",
+      "Juntos: tararea con la guía, labios cerrados y dientes separados, tan suave como siga claro.",
+      "Tú solo: la guía da solo la primera nota; tararea la escala y la app sigue cada nota.",
+      "¿Cómo fue?: di cuánto esfuerzo te costó, de 0 a 10. Más que moderado es señal de ir más suave."
+    ],
+    tips: [
+      "Siente el zumbido en labios y nariz; si lo sientes en la garganta, ve más suave.",
+      "El mismo volumen en todas las notas: la parte alta de la escala no necesita más empuje.",
+      "Cambia de octava para que la nota más alta siga siendo cómoda."
+    ],
+    mistakes: [
+      "Subir el volumen a medida que sube la escala",
+      "Apretar la mandíbula o los labios",
+      "Aguantar el aire antes de la primera nota"
+    ]
+  },
+  "s30-m-to-ma": {
+    original: "Cada nota empieza cerrada en M y se abre a MA sin un salto.",
+    research:
+      "La clase pasa del hum cerrado a una vocal abierta en la misma nota: la M mantiene el cierre suave y la A deja salir el sonido. La habilidad es abrir la boca sin que la afinación salte ni la voz suba de volumen a la fuerza. El micrófono oye la afinación, la estabilidad y el nivel relativo. No ve las cuerdas vocales ni el aire, así que cómo cierra la voz y cuánta presión hay detrás sigue siendo cosa del oído de tu profesor y de tu propia sensación, no un número de aquí.",
+    steps: [
+      "Escucha: la guía canta cada nota como mmm-MA. Fíjate dónde se abre la boca.",
+      "Juntos: canta mmm-MA con la guía en cada nota de la escala.",
+      "Tú solo: solo suena la primera nota; abre cada nota de M a MA y la app revisa la afinación al abrir.",
+      "¿Cómo fue?: di cuánto esfuerzo te costó, de 0 a 10."
+    ],
+    tips: [
+      "Mantén el zumbido de la M en la A: abre la boca, no la garganta.",
+      "La A puede salir un poco más fuerte por sí sola; no le añadas más a propósito.",
+      "Si la afinación salta al abrir, abre más despacio."
+    ],
+    mistakes: [
+      "Un salto o arrastre de afinación al abrir la boca",
+      "Gritar la A",
+      "Perder el zumbido en cuanto se abre la vocal"
+    ]
+  },
+  "s31-melody-memory": {
+    original: "Oye una frase corta tres veces y cántala de vuelta en A.",
+    research:
+      "La clase entrena el oído como un coro: escuchar tres veces, cantar de vuelta en A y hacerlo más difícil un cambio a la vez: una frase más larga, una espera antes de cantar, más rápido, saltos más grandes y, al final, sin nota de partida. La app te sube un nivel tras dos frases bien cantadas y te baja uno tras un fallo, para que siga siendo un poco difícil. Compara los pasos entre tus notas con los de la frase, así que cantarla en otra tonalidad también cuenta.",
+    steps: [
+      "Escucha: la frase suena tres veces. Síguela por dentro, sin cantar.",
+      "Juntos: cántala en A una vez con la guía.",
+      "Tú solo: cántala de vuelta en A sin ayuda. La app muestra qué pasos de la melodía coincidieron.",
+      "¿Cómo fue?: di cuánto esfuerzo te costó, de 0 a 10. La siguiente frase es más larga o difícil solo tras dos bien seguidas."
+    ],
+    tips: [
+      "Tararéala por dentro durante la espera: eso es la memoria trabajando.",
+      "Importa más la forma que la tonalidad exacta: sube, baja, salta, repite.",
+      "Los auriculares ayudan: así la app distingue tu voz de la guía."
+    ],
+    mistakes: [
+      "Cantar durante el paso de escuchar",
+      "Entrar antes de que acabe la frase",
+      "Adivinar el ritmo en lugar de las notas"
+    ]
+  },
+  "s32-chord-hold": {
+    original: "Tu nota primero; luego entran las otras voces y tú sigues en la tuya.",
+    research:
+      "En clase el acorde se construyó en tres grupos: uno sostenía la fundamental, otro la tercera y otro la quinta, entrando uno tras otro. La habilidad es quedarte en tu nota mientras suenan notas nuevas alrededor, sin deslizarte hacia ellas. Aquí la app toca las otras voces y escucha solo la tuya. Si la guía sale por un altavoz, el micrófono también la oye: usa auriculares para una lectura justa.",
+    steps: [
+      "Escucha: tu nota suena sola, luego entran las otras dos voces una a una y suena el acorde.",
+      "Juntos: canta tu nota con la guía doblándola mientras entran las otras voces.",
+      "Tú solo: la guía deja tu nota; sostenla mientras entran las demás. La app marca cada entrada que aguantaste.",
+      "¿Cómo fue?: di cuánto esfuerzo te costó, de 0 a 10. Tu nota cambia en cada vuelta: fundamental, tercera, quinta."
+    ],
+    tips: [
+      "Escucha el acorde, pero canta desde tu nota: piensa en ella como tu carril.",
+      "Si una voz nueva te arrastra, canta un poco más suave, no más fuerte.",
+      "Con auriculares la app solo te oye a ti."
+    ],
+    mistakes: [
+      "Deslizarte a la voz que acaba de entrar",
+      "Tapar el acorde cantando más fuerte",
+      "Pararte cuando el acorde cambia de color"
+    ]
+  },
+  "s33-harmony-line": {
+    original: "La guía canta la melodía; tú cantas la línea a una tercera.",
+    research:
+      "Tras el acorde sostenido, la clase cantó armonías sobre frases enteras: una voz lleva la melodía y otra se mueve con ella a una tercera por encima o por debajo. El tropiezo clásico es irse a la melodía. La app canta la melodía, te da tu línea una vez, luego te deja solo y marca cada nota de armonía, y cada nota en la que te uniste a la melodía.",
+    steps: [
+      "Escucha: la melodía sola y luego la melodía con tu línea de armonía.",
+      "Juntos: canta tu línea mientras la guía canta las dos.",
+      "Tú solo: la guía canta solo la melodía; tú mantienes tu línea. La app marca cada nota.",
+      "¿Cómo fue?: di cuánto esfuerzo te costó, de 0 a 10."
+    ],
+    tips: [
+      "Aprende primero tu línea: repite el paso juntos hasta que salga fácil.",
+      "A una tercera suena dulce; si suena como una sola voz, te uniste a la melodía.",
+      "Los auriculares ayudan a la app a distinguir tu línea de la melodía."
+    ],
+    mistakes: [
+      "Irse a la melodía",
+      "Cantar más fuerte que la melodía",
+      "Adivinar la línea en vez de aprenderla primero"
+    ]
+  },
+  "s34-i-to-a": {
+    original: "Abre la I en A en la misma nota: mismo espacio, sin más volumen.",
+    research:
+      "La clase usó la I a la A para sentir el espacio al fondo de la boca: la I mantiene el sonido adelante y estrecho, la A lo abre, y la meta es conservar el mismo sitio y el mismo volumen mientras cambia la vocal. Una A suena de por sí algo más fuerte que una I, así que la app permite unos decibelios antes de decir que empujaste. Puede saber cuánto se abrió la vocal por el sonido mismo; no ve el velo del paladar.",
+    steps: [
+      "Escucha: la guía canta I y la abre despacio a A en la misma nota.",
+      "Juntos: canta I-A con la guía, una respiración por nota.",
+      "Tú solo: canta I-A en la nota que se te da. La app muestra la afinación y el nivel al abrir.",
+      "¿Cómo fue?: di cuánto esfuerzo te costó, de 0 a 10."
+    ],
+    tips: [
+      "Piensa la A como una I con más espacio, no como un sonido nuevo.",
+      "Abre la mandíbula despacio; abrir rápido sacude la afinación.",
+      "Una pequeña sensación de bostezo atrás ayuda al espacio; no la fuerces."
+    ],
+    mistakes: [
+      "Subir el volumen en la A",
+      "Que la afinación baje al abrir la boca",
+      "Estirar los labios en sonrisa en la A"
+    ]
+  },
+  "s35-twang-ney": {
+    original: "Un Ney neutro y luego uno más brillante al mismo nivel.",
+    research:
+      "El twang es un color más estrecho y brillante que hace que una voz llegue lejos sin cantar más fuerte. Como una voz más fuerte también es más brillante, la app primero graba tu Ney neutro a tres niveles y luego juzga un Ney brillante frente a tu propio neutro al mismo nivel: más brillo con el mismo volumen es twang; más brillo solo por más volumen, no. Lee el brillo en el sonido; no ve la garganta, así que la sensación de un sonido estrecho y fácil la juzgas tú.",
+    steps: [
+      "Escucha: la guía canta un Ney neutro y luego un Ney brillante al mismo volumen.",
+      "Juntos: canta Ney neutro tres veces, suave, normal y un poco más fuerte, para que la app aprenda tu neutro.",
+      "Tú solo: canta un Ney brillante (o Hey, o Ney hacia A) a tu nivel normal. La app lo compara con tu neutro al mismo nivel.",
+      "¿Cómo fue?: di cuánto esfuerzo te costó, de 0 a 10. Más brillo no debería costar más."
+    ],
+    tips: [
+      "Piensa en un \"ney\" pícaro y nasal, como un pato o una burla de patio, y hazlo fácil.",
+      "Mantén la misma nota y la misma vocal en los dos: si no, comparas dos cosas distintas.",
+      "Si el medidor dice más fuerte, canta el brillante más suave, no el neutro más fuerte."
+    ],
+    mistakes: [
+      "Lograr más brillo cantando más fuerte",
+      "Apretar la garganta para el color brillante",
+      "Cambiar de nota entre la toma neutra y la brillante"
+    ]
+  },
+  "s36-song-line-apply": {
+    original: "Una frase sin intención y luego con el color adelante, al mismo nivel.",
+    research:
+      "La clase terminó llevando el trabajo a una canción: la misma frase cantada neutra y luego con el color adelante y más brillante del twang y el espacio de la I a la A, al mismo volumen. Una voz grave y narrativa llega por color y claridad, no por fuerza. Graba las dos, escúchalas igualadas de nivel y quédate con la que llega mejor sin costar más.",
+    steps: [
+      "Elige una frase de una canción que conozcas, grave y cómoda.",
+      "Toma A: cántala neutra, como te salga.",
+      "Toma B: la misma frase, misma tonalidad y mismo volumen, ahora con el color adelante del Ney y el espacio abierto de la I a la A.",
+      "Escucha las dos al mismo nivel y quédate con la que llega mejor con menos esfuerzo."
+    ],
+    tips: [
+      "Voz narrativa: di las palabras sobre las notas, tranquilo y cercano, como contando una historia.",
+      "Si la toma B sale más fuerte, la comparación no es justa: vuelve a cantarla al nivel de A.",
+      "La misma tonalidad y el mismo tempo en las dos tomas, o comparas dos cosas distintas."
+    ],
+    mistakes: [
+      "Hacer la toma B más fuerte en lugar de más brillante",
+      "Empujar las notas graves para sonar más profundo",
+      "Cambiar de tonalidad entre tomas"
+    ]
   }
 };
 })(window);

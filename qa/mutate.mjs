@@ -8,7 +8,7 @@
  *
  *   node qa/mutate.mjs            # every Node set (DEFAULT_SETS); CI runs them in the contracts job and node-mutation
  *   node qa/mutate.mjs audio      # one set
- *   node qa/mutate.mjs stage a11y flows regress boot billing account checkout pricing opening lapsed links scoring controls audit toast designs splits syncing inject learner authwall promises promises-time-2 promises-time-3 promises-voice promises-account-ads lang pathui curriculumui phones  # browser sets: need Playwright's Chromium; the same list as CI's mutation matrix (tests/node/mutation-matrix.test.mjs holds the two together)
+ *   node qa/mutate.mjs stage a11y flows regress boot billing account checkout pricing opening lapsed links scoring controls audit toast designs splits syncing inject learner authwall promises promises-time-2 promises-time-3 promises-voice promises-account-ads lang pathui curriculumui phones lessonsui  # browser sets: need Playwright's Chromium; the same list as CI's mutation matrix (tests/node/mutation-matrix.test.mjs holds the two together)
  *
  * Exit code 1 when any mutant survives or an anchor no longer matches (so a
  * refactor that moves the code cannot silently retire its mutant).
@@ -20,6 +20,14 @@ import path from "node:path";
 // all of them: a hard-coded four missed #26's terms.html and qa/index.html, and a defect on four of six pages dies
 // to the "pages agree" test instead of proving that csp-pins can see it on its own.
 import { PAGES } from "./asset-versions.mjs";
+// The class-2 lessons (js/modes/) keep their mutants beside each other, one file per mode.
+import * as LESSON_0 from "./mutants/class-kit.mjs";
+import * as LESSON_1 from "./mutants/class-scale.mjs";
+import * as LESSON_2 from "./mutants/melody-memory.mjs";
+import * as LESSON_3 from "./mutants/chord-hold.mjs";
+import * as LESSON_4 from "./mutants/harmony-line.mjs";
+import * as LESSON_5 from "./mutants/vowel-bridge.mjs";
+import * as LESSON_6 from "./mutants/twang-compare.mjs";
 
 const AUDIO_TESTS = [
   "tests/node/audio-contract.test.mjs",
@@ -531,7 +539,7 @@ export const MUTANTS = {
     ["L62 every mutation job uploads under one name: the second red set's traces are refused", ".github/workflows/quality.yml", "          name: mutation-failures-${{ matrix.set }}\n", "          name: mutation-failures\n", ["tests/node/mutation-matrix.test.mjs"]],
     ["L71 the six sets split off billing are left out of the mutation matrix, so 254 of its mutants never run (PR #54)", ".github/workflows/quality.yml", "billing, account, checkout, pricing, opening, lapsed, links,", "billing,", ["tests/node/mutation-matrix.test.mjs"]],
     ["L63 the harness's usage line drops the time limit's middle third, so the documented command skips its 15 mutants", "qa/mutate.mjs", "authwall promises promises\u002Dtime-2 promises-time-3", "authwall promises promises-time-3", ["tests/node/mutation-matrix.test.mjs"]],
-    ["L64 audio and guards go back into the contracts step, the shape that ran out of its 25 minutes on 331e83b (QA-75)", ".github/workflows/quality.yml", "        run: node qa/mutate.mjs pitch lint coaching sets ledger mpPaid claims path curriculum\n\n  # Isolated Node sets, one job each, after the contracts they mutate are green. They need no\n  # browser. tests/node/mutation-matrix.test.mjs holds every Node job's estimate (its mutants at CI's measured\n  # seconds per mutant) under half its limit, so a set that grows past it turns that test red before CI cancels it.\n  node-mutation:\n    needs: contracts\n    runs-on: ubuntu-24.04\n    timeout-minutes: 25\n    strategy:\n      fail-fast: false\n      matrix:\n        set: [audio, guards, ops]", "        run: node qa/mutate.mjs\n\n  # Isolated Node sets, one job each, after the contracts they mutate are green. They need no\n  # browser. tests/node/mutation-matrix.test.mjs holds every Node job's estimate (its mutants at CI's measured\n  # seconds per mutant) under half its limit, so a set that grows past it turns that test red before CI cancels it.\n  node-mutation:\n    needs: contracts\n    runs-on: ubuntu-24.04\n    timeout-minutes: 25\n    strategy:\n      fail-fast: false\n      matrix:\n        set: []", ["tests/node/mutation-matrix.test.mjs"]],
+    ["L64 audio and guards go back into the contracts step, the shape that ran out of its 25 minutes on 331e83b (QA-75)", ".github/workflows/quality.yml", "        run: node qa/mutate.mjs pitch lint coaching sets ledger mpPaid claims path curriculum lessons\n\n  # Isolated Node sets, one job each, after the contracts they mutate are green. They need no\n  # browser. tests/node/mutation-matrix.test.mjs holds every Node job's estimate (its mutants at CI's measured\n  # seconds per mutant) under half its limit, so a set that grows past it turns that test red before CI cancels it.\n  node-mutation:\n    needs: contracts\n    runs-on: ubuntu-24.04\n    timeout-minutes: 25\n    strategy:\n      fail-fast: false\n      matrix:\n        set: [audio, guards, ops]", "        run: node qa/mutate.mjs\n\n  # Isolated Node sets, one job each, after the contracts they mutate are green. They need no\n  # browser. tests/node/mutation-matrix.test.mjs holds every Node job's estimate (its mutants at CI's measured\n  # seconds per mutant) under half its limit, so a set that grows past it turns that test red before CI cancels it.\n  node-mutation:\n    needs: contracts\n    runs-on: ubuntu-24.04\n    timeout-minutes: 25\n    strategy:\n      fail-fast: false\n      matrix:\n        set: []", ["tests/node/mutation-matrix.test.mjs"]],
     ["L65 guards leaves the contracts step for a job whose matrix never names it: its mutants run nowhere", ".github/workflows/quality.yml", "        set: [audio, guards, ops]", "        set: [audio]", ["tests/node/mutation-matrix.test.mjs"]],
     ["L66 the Node sets' own job has no time limit, so a hung mutant holds its runner six hours", ".github/workflows/quality.yml", "  node-mutation:\n    needs: contracts\n    runs-on: ubuntu-24.04\n    timeout-minutes: 25\n", "  node-mutation:\n    needs: contracts\n    runs-on: ubuntu-24.04\n", ["tests/node/mutation-matrix.test.mjs"]],
     ["L67 ops is omitted when the deployment branch meets the explicit CI matrix", ".github/workflows/quality.yml", "        set: [audio, guards, ops]", "        set: [audio, guards]", ["tests/node/mutation-matrix.test.mjs"]],
@@ -847,7 +855,7 @@ export const MUTANTS = {
         ["VD6 the longest sound is rounded up to more than was held", "js/practice-modes.js", "patches[p.longestMetric] = Math.floor(st.longest);", "patches[p.longestMetric] = Math.round(st.longest);", "what the microphone counts"],
         ["VD7 quiet minutes are counted while the learner talks", "js/practice-modes.js", "if (phase.rest && !heard && st.mic) st.quietSec += tick;", "if (phase.rest && st.mic) st.quietSec += tick;", "the piano's own note"],
         ["VD8 Stop rates the learner's ease for them", "js/practice-modes.js", "      const patches = {};\n      // Only what was heard is written", "      const patches = { easeAfter: 5, comfortAfter: 5, clarityBack: 5, easyVoice: 5 };\n      // Only what was heard is written", "Stop never fills a self-rating"],
-        ["VD9 the note drill plays the piano on Start, over its silent first step", "js/app.js", 'const OWN_REFERENCE_MODES = ["openSpace", "voiceDrill"];', 'const OWN_REFERENCE_MODES = ["openSpace"];', "s28 is silent on Start"],
+        ["VD9 the note drill plays the piano on Start, over its silent first step", "js/app.js", 'const OWN_REFERENCE_MODES = ["openSpace", "voiceDrill", "classScale",', 'const OWN_REFERENCE_MODES = ["openSpace", "classScale",', "s28 is silent on Start"],
         ["VD10 a take that was skipped is shown as still to come", "js/scenes/voice-drill.js", 'return key === "a" && asked === "b" ? "none" : "later";', 'return "later";', "the pictures' own rules"],
         ["VD11 a spoken step shows hold bars", "js/practice-modes.js", "    if (ph && ph.speech) return { draw: A.speak, aspect: DRILL_ASPECT.speak, plain: true };\n", "", "what the microphone counts|the five exercises"],
         ["VD12 a drill's steps run past its timer", "js/practice-profiles.js", "          sec: 230,", "          sec: 330,", "steps add up to the timer"],
@@ -2579,7 +2587,17 @@ MUTANTS.sets.push(...[
   ["SK4 locked direct skill start reaches the engine", "js/session-sets.js", 'if (set.kind === "skill" && !skillAccess().allowed) return null;', "", "tests/node/skill-sets.test.mjs"]
 ].map(([name,file,from,to,spec])=>({name,file,from,to,cmd:node([spec])})));
 
-export const DEFAULT_SETS = ["audio", "pitch", "lint", "coaching", "sets", "ledger", "mpPaid", "claims", "path", "curriculum", "guards", "ops"];
+const LESSON_FILES = [LESSON_0, LESSON_1, LESSON_2, LESSON_3, LESSON_4, LESSON_5, LESSON_6];
+MUTANTS.lessons = LESSON_FILES.flatMap((f) => f.NODE || []).map(([name, file, from, to, spec]) => ({ name, file, from, to, cmd: node([spec]) }));
+MUTANTS.lessonsui = LESSON_FILES.flatMap((f) => f.BROWSER || []).map(([name, file, from, to, spec, grep]) => ({
+  name,
+  file,
+  from,
+  to,
+  cmd: [...PIANO_SPEC.slice(0, 3), spec, "--project=chromium", "--workers=2", "--reporter=dot", ...(grep ? ["-g", grep] : [])]
+}));
+
+export const DEFAULT_SETS = ["audio", "pitch", "lint", "coaching", "sets", "ledger", "mpPaid", "claims", "path", "curriculum", "guards", "ops", "lessons"];
 
 /** What the last failing command printed, so a red baseline in CI says which test failed. */
 let lastFailure = "";

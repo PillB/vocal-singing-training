@@ -1,0 +1,187 @@
+/* Class-2 lessons (js/modes/*.js): the four steps — listen, together, on
+   your own, how was it? — and the effort self-rating. Shared by every class
+   mode so the six lessons read as one system. */
+
+.mode-panel .cls-stages {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin: 0.35rem 0 0.25rem;
+  padding: 0;
+  list-style: none;
+  counter-reset: none;
+}
+.mode-panel .cls-stage {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 32px;
+  padding: 0.2rem 0.6rem 0.2rem 0.25rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--text-muted);
+  font-size: 0.85rem;
+  line-height: 1.2;
+}
+.mode-panel .cls-num {
+  display: inline-grid;
+  place-items: center;
+  width: 1.45rem;
+  height: 1.45rem;
+  border-radius: 50%;
+  background: var(--bg-soft);
+  color: var(--text);
+  font-weight: 600;
+  font-size: 0.8rem;
+}
+/* The current step: more than colour (a ring and bold words) */
+.mode-panel .cls-stage[aria-current="step"] {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+  color: var(--text);
+  font-weight: 600;
+}
+.mode-panel .cls-stage[aria-current="step"] .cls-num {
+  background: var(--accent);
+  color: #08121c;
+}
+/* A finished step keeps its words and gains a tick */
+.mode-panel .cls-stage.is-done .cls-num {
+  background: var(--success);
+  color: #08121c;
+  font-size: 0;
+}
+.mode-panel .cls-stage.is-done .cls-num::before {
+  content: "✓";
+  font-size: 0.8rem;
+}
+
+.mode-panel .cls-who {
+  margin: 0.15rem 0 0;
+  color: var(--text-muted);
+}
+.mode-panel .cls-cue {
+  margin: 0.2rem 0 0.35rem;
+  min-height: 1.3em;
+  color: var(--text);
+  font-weight: 500;
+}
+.mode-panel .cls-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin: 0.25rem 0 0.4rem;
+}
+.mode-panel .cls-btn {
+  min-height: var(--min-tap);
+  min-width: var(--min-tap);
+}
+.mode-panel .cls-btn[hidden] {
+  display: none;
+}
+
+/* The measured facts of a step, one short row each */
+.mode-panel .cls-facts {
+  display: grid;
+  gap: 0.2rem;
+  margin: 0.3rem 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.9rem;
+}
+.mode-panel .cls-facts li {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.6rem;
+  padding: 0.25rem 0.45rem;
+  border-radius: var(--radius-sm);
+  background: var(--bg-soft);
+}
+.mode-panel .cls-facts li strong {
+  white-space: nowrap;
+}
+.mode-panel .cls-note {
+  margin: 0.25rem 0;
+  padding: 0.35rem 0.55rem;
+  border-left: 3px solid var(--warn);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  background: rgba(240, 184, 79, 0.1);
+  font-size: 0.88rem;
+}
+.mode-panel .cls-note[hidden] {
+  display: none;
+}
+
+/* Step 4: effort 0–10 and two discomfort boxes */
+.mode-panel .cls-rate {
+  margin: 0.4rem 0 0;
+  padding: 0.5rem 0.6rem 0.4rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+.mode-panel .cls-rate[hidden] {
+  display: none;
+}
+.mode-panel .cls-rate legend {
+  padding: 0 0.3rem;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+.mode-panel .cls-effort-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(var(--min-tap), 1fr));
+  gap: 0.3rem;
+  margin: 0.3rem 0;
+}
+.mode-panel .cls-effort {
+  min-height: var(--min-tap);
+  min-width: var(--min-tap);
+  padding: 0;
+  font-variant-numeric: tabular-nums;
+}
+.mode-panel .cls-effort[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #08121c;
+  font-weight: 700;
+}
+.mode-panel .cls-flags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem 1rem;
+  margin: 0.25rem 0;
+}
+.mode-panel .cls-flags label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: var(--min-tap);
+}
+.mode-panel .cls-flags input {
+  width: 20px;
+  height: 20px;
+  accent-color: var(--accent);
+}
+.mode-panel .cls-advice {
+  margin: 0.2rem 0 0;
+  min-height: 1.3em;
+  font-weight: 500;
+}
+
+/* Landscape phones: the steps scroll sideways instead of taking three rows */
+@media (max-height: 500px) {
+  .mode-panel .cls-stages {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+  }
+  .mode-panel .cls-stage {
+    flex: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mode-panel .cls-stage,
+  .mode-panel .cls-effort {
+    transition: none;
+  }
+}

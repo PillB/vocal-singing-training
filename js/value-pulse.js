@@ -105,6 +105,37 @@
     };
   }
 
+  /**
+   * The lowest-averaging 1–5 metric over each exercise's last eight takes, for
+   * the weakest-skill tip. A learner's own answer (effort felt, 0–10) is not a
+   * skill: a low effort is good news, so it never becomes "your weakest".
+   */
+  function weakestOf(progress) {
+    const sums = {};
+    const ns = {};
+    Object.keys(progress).forEach((exId) => {
+      (progress[exId].history || []).slice(0, 8).forEach((h) => {
+        const m = h.metrics || {};
+        Object.keys(m).forEach((k) => {
+          const v = Number(m[k]);
+          if (!Number.isFinite(v) || v < 1 || v > 5 || metricDef(k).selfReport) return;
+          sums[k] = (sums[k] || 0) + v;
+          ns[k] = (ns[k] || 0) + 1;
+        });
+      });
+    });
+    let weakestMetric = null;
+    let weakestAvg = 6;
+    Object.keys(ns).forEach((k) => {
+      const avg = sums[k] / ns[k];
+      if (avg < weakestAvg) {
+        weakestAvg = avg;
+        weakestMetric = k;
+      }
+    });
+    return { weakestMetric, weakestAvg };
+  }
+
   function compute() {
     const progress = global.VTStorage?.getProgress?.() || {};
     const holds = global.VTStorage?.getHoldLogs?.() || [];
@@ -178,28 +209,7 @@
     const avgScore = lastScoreN ? lastScoreSum / lastScoreN : null;
 
     // Metric averages from recent history (for weakest-skill tip)
-    const metricSums = {};
-    const metricNs = {};
-    Object.keys(progress).forEach((exId) => {
-      (progress[exId].history || []).slice(0, 8).forEach((h) => {
-        const m = h.metrics || {};
-        Object.keys(m).forEach((k) => {
-          const v = Number(m[k]);
-          if (!Number.isFinite(v) || v < 1 || v > 5) return;
-          metricSums[k] = (metricSums[k] || 0) + v;
-          metricNs[k] = (metricNs[k] || 0) + 1;
-        });
-      });
-    });
-    let weakestMetric = null;
-    let weakestAvg = 6;
-    Object.keys(metricNs).forEach((k) => {
-      const avg = metricSums[k] / metricNs[k];
-      if (avg < weakestAvg) {
-        weakestAvg = avg;
-        weakestMetric = k;
-      }
-    });
+    const { weakestMetric, weakestAvg } = weakestOf(progress);
 
     // 28-day sparkline buckets (sessions per day)
     const spark = sparkline(progress);

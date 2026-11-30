@@ -15,6 +15,10 @@
     "v": "20261002a",
     "sha": "78e90230c5c5f665"
   },
+  "css/scenes/class.css": {
+    "v": "20261130a",
+    "sha": "b944f65d1de45a0b"
+  },
   "css/scenes/dynamics.css": {
     "v": "20261002a",
     "sha": "63e8ab5a97d802fc"
@@ -84,8 +88,8 @@
     "sha": "6ddbb40663db0968"
   },
   "js/app.js": {
-    "v": "20261130a",
-    "sha": "c441e33eb31d4419"
+    "v": "20261130c",
+    "sha": "361c674510788865"
   },
   "js/audio-recovery.js": {
     "v": "20261103c",
@@ -124,12 +128,12 @@
     "sha": "414c0bf8b52829e1"
   },
   "js/exercises-data.js": {
-    "v": "20261123b",
-    "sha": "c09c5e989b4f179c"
+    "v": "20261130a",
+    "sha": "d00f834096dea6f2"
   },
   "js/exercises-locale-es.js": {
-    "v": "20261123b",
-    "sha": "84e375127898454b"
+    "v": "20261130a",
+    "sha": "abdafa4bc85621be"
   },
   "js/experiments-config.js": {
     "v": "20261121a",
@@ -152,16 +156,44 @@
     "sha": "c71728a23a6aaa7d"
   },
   "js/i18n.js": {
-    "v": "20261130a",
-    "sha": "fd4aa000a9344b72"
+    "v": "20261130b",
+    "sha": "cad8f5bb14f09abe"
   },
   "js/license.js": {
     "v": "20261130a",
     "sha": "a6f52d0d72f2877b"
   },
   "js/metrics.js": {
-    "v": "20260924c",
-    "sha": "8e4162c28ab1f554"
+    "v": "20261130a",
+    "sha": "2084d69ee381eb0d"
+  },
+  "js/modes/chord-hold.js": {
+    "v": "20261130a",
+    "sha": "3604a32916fcd48e"
+  },
+  "js/modes/class-kit.js": {
+    "v": "20261130a",
+    "sha": "0ad0fe60d4674ffc"
+  },
+  "js/modes/class-scale.js": {
+    "v": "20261130a",
+    "sha": "1bbf5c71a3bcf223"
+  },
+  "js/modes/harmony-line.js": {
+    "v": "20261130a",
+    "sha": "139fd489f875630c"
+  },
+  "js/modes/melody-memory.js": {
+    "v": "20261130a",
+    "sha": "0e32151a9d9651cd"
+  },
+  "js/modes/twang-compare.js": {
+    "v": "20261130a",
+    "sha": "bfca11b49573873a"
+  },
+  "js/modes/vowel-bridge.js": {
+    "v": "20261130a",
+    "sha": "66db5f0ad5bc6d11"
   },
   "js/piano.js": {
     "v": "20261123a",
@@ -184,12 +216,12 @@
     "sha": "1155596a5c7cd831"
   },
   "js/practice-modes.js": {
-    "v": "20261127a",
-    "sha": "a09f77d6ba48a293"
+    "v": "20261130a",
+    "sha": "911b0a232eac552e"
   },
   "js/practice-profiles.js": {
-    "v": "20261125a",
-    "sha": "68ab4ab7fdbf3f6f"
+    "v": "20261130a",
+    "sha": "5f6e06d115b79c77"
   },
   "js/privacy-switch.js": {
     "v": "20261111a",
@@ -284,16 +316,16 @@
     "sha": "b660e8a931ee6279"
   },
   "js/value-pulse.js": {
-    "v": "20261123a",
-    "sha": "0103f40fc329c9a2"
+    "v": "20261130a",
+    "sha": "19162ce017311c63"
   },
   "js/voice-features.js": {
     "v": "20261112c",
     "sha": "fdb6b849b629fe36"
   },
   "js/voice-path.js": {
-    "v": "20261125a",
-    "sha": "51e8b651b6bc06b9"
+    "v": "20261130a",
+    "sha": "bbeb3e79707df8a4"
   },
   "js/wake-lock.js": {
     "v": "20261112b",

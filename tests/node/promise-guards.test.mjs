@@ -132,6 +132,9 @@ export const EGRESS = {
   "js/boot-head.js": { "(top) › navigate": [1, "out of a frame another site put the page in"] },
   "js/frame-guard.js": { "(top) › navigate": [1, "out of a frame another site put the page in"] },
   "js/license.js": { "postJson › fetch": [1, "a licence key checked with the worker"] },
+  "js/modes/class-kit.js": {
+    "selfAssessHtml › html:input": [2, "the class lessons' two discomfort boxes, no address"]
+  },
   "js/region-gate.js": {
     "askWorker › fetch": [1, "which country's consent rules apply, asked once"],
     "renderBar › setAttribute:href": [1, "the consent bar's link to the privacy page"]

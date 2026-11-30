@@ -53,19 +53,19 @@
       ex: ["s4-lip-trills", "s6-straw", "s17-jaw-neck-release", "s28-vocal-function", "v21-straw-to-speech", "v22-voice-recovery", "v24-vocal-function"]
     },
     { id: "breath", tracks: ["singing", "vocal"], ex: ["s8-breath-support", "s15-sh-air-ladder", "s18-costal-breath"] },
-    { id: "onset", tracks: ["singing"], ex: ["s1-vocal-fry", "s11-dynamics", "s12-easy-onset", "s14-staccato-legato"] },
+    { id: "onset", tracks: ["singing"], ex: ["s1-vocal-fry", "s11-dynamics", "s12-easy-onset", "s14-staccato-legato", "s29-m-scale", "s30-m-to-ma"] },
     {
       id: "pitch",
       tracks: ["singing"],
-      ex: ["s2-solfege-chords", "s9-pitch-match", "s10-five-note", "s13-arpeggio-match", "s16-major-scale-coord", "s27-lip-trill-solfege"]
+      ex: ["s2-solfege-chords", "s9-pitch-match", "s10-five-note", "s13-arpeggio-match", "s16-major-scale-coord", "s27-lip-trill-solfege", "s31-melody-memory", "s32-chord-hold", "s33-harmony-line"]
     },
     {
       id: "reso",
       tracks: ["singing", "vocal"],
-      ex: ["s7-humming", "s19-soft-palate-surprise", "s20-five-vowels", "s23-mask-ya", "s26-placement-compare", "v3-soft-palate"]
+      ex: ["s7-humming", "s19-soft-palate-surprise", "s20-five-vowels", "s23-mask-ya", "s26-placement-compare", "s34-i-to-a", "s35-twang-ney", "v3-soft-palate"]
     },
     { id: "range", tracks: ["singing"], ex: ["s5-sirens", "s21-chest-resonance", "s22-mid-voice-hola", "s24-nana-high", "s25-zone-tour"] },
-    { id: "songs", tracks: ["singing"], ex: ["s3-song-stanzas"] },
+    { id: "songs", tracks: ["singing"], ex: ["s3-song-stanzas", "s36-song-line-apply"] },
     { id: "clarity", tracks: ["vocal"], ex: ["v1-diction", "v4-articulation-pen", "v23-clear-speech"] },
     { id: "volume", tracks: ["vocal"], ex: ["v2-volume", "v13-volume-ladder"] },
     { id: "pace", tracks: ["vocal"], ex: ["v10-power-pause", "v11-kill-fillers", "v14-pace-variation", "v17-strategic-concision"] },

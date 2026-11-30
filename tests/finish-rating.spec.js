@@ -734,3 +734,84 @@ test.describe("Rating: one tap after a take", () => {
     await expect(page.locator("#btn-complete")).toBeVisible();
   });
 });
+
+/**
+ * Red team round 2 of QA-86: after a Save, Empezar starts a new take on the step's whole clock, and "30 s más" on
+ * the step's done card went through the same Empezar. Rated from the card while the done card was still up, the
+ * step's 30 s ran 1:30. Without a rating the button keeps its old meaning: 30 more seconds of the same take.
+ */
+test.describe("30 s más after a rating", () => {
+  /** Mínimo's first step (1:30): 20 s and Detener, which opens the card; then Empezar until the step runs out. */
+  async function stepDoneWithCardOpen(page) {
+    await boot(page);
+    await page.locator("#btn-next-step").click();
+    await page.clock.runFor(400);
+    await start(page);
+    await page.clock.fastForward(20000);
+    await page.locator("#btn-practice-stop").click();
+    await expect.poll(() => live(page)).toBe(false);
+    await expect(page.locator("#rate-q"), "control: Detener opened the rating card").toBeVisible();
+    await start(page);
+    await runClockOut(page);
+    await expect(page.locator("#step-done"), "control: the step ran out").toBeVisible();
+  }
+
+  /** Run the live take's clock to 00:00, jumping over most of it. */
+  async function runClockOut(page) {
+    const left = await page.evaluate(() => window.VTApp.getState().timer.remaining);
+    await page.clock.fastForward(Math.max(0, left - 5) * 1000);
+    await page.clock.runFor(5600);
+    await expect.poll(() => live(page)).toBe(false);
+  }
+
+  /** The take now live has 30 s on its clock, not the step's 1:30. */
+  async function thirtySecondsOnTheClock(page) {
+    const left = await page.evaluate(() => window.VTApp.getState().timer.remaining);
+    expect(left, "the clock runs the 30 s asked for").toBeLessThanOrEqual(30);
+    expect(left).toBeGreaterThan(27);
+    await expect(page.locator("#timer-display")).toHaveText(/^00:(30|29|28)$/);
+  }
+
+  test("rated at the step's end, 30 s más runs 30 s, and the card measures those 30 s", async ({ page }) => {
+    await stepDoneWithCardOpen(page);
+    await page.locator('.rate-btn[data-feel="ok"]').click();
+    await expect(page.locator("#rate-note"), "control: the step was saved").toContainText("Guardado");
+    await expect(page.locator("#step-done"), "control: its done card is still up").toBeVisible();
+    await page.locator("#btn-step-done-more").click();
+    await expect.poll(() => live(page)).toBe(true);
+    await thirtySecondsOnTheClock(page);
+    await runClockOut(page);
+    await page.locator("#btn-step-done-rate").click();
+    await expect(page.locator("#rate-time"), "30 s of the 30 s asked for, not 1:30 of 1:30").toHaveText("Tiempo: 0:30 de 0:30 ✓");
+  });
+
+  test("rated while 30 s más waits on the microphone, the take still runs 30 s", async ({ page }) => {
+    await stepDoneWithCardOpen(page);
+    await page.evaluate(() => {
+      const md = navigator.mediaDevices;
+      const orig = md.getUserMedia.bind(md);
+      const held = (c) => new Promise((r) => (window.__releaseMic = () => r(orig(c))));
+      md.getUserMedia = held;
+      MediaDevices.prototype.getUserMedia = held;
+    });
+    await page.locator("#btn-step-done-more").click();
+    await expect.poll(() => page.evaluate(() => typeof window.__releaseMic)).toBe("function");
+    expect(await page.evaluate(() => window.VTApp.getState().practiceStarting), "control: the Start waits").toBe(true);
+    await page.locator('.rate-btn[data-feel="ok"]').click();
+    await expect(page.locator("#rate-note"), "control: the step was saved").toContainText("Guardado");
+    await page.evaluate(() => window.__releaseMic());
+    await expect.poll(() => live(page)).toBe(true);
+    await thirtySecondsOnTheClock(page);
+  });
+
+  test("control: not rated, 30 s más is 30 more seconds of the same take", async ({ page }) => {
+    await stepDoneWithCardOpen(page);
+    await page.locator("#btn-step-done-more").click();
+    await expect.poll(() => live(page)).toBe(true);
+    await thirtySecondsOnTheClock(page);
+    await runClockOut(page);
+    await page.locator("#btn-step-done-rate").click();
+    // 20 s, the step's other 1:10, then 30 s: the time sung after 00:00 is held, against the step's length.
+    await expect(page.locator("#rate-time")).toHaveText("Tiempo: 2:00 de 1:30 ✓");
+  });
+});

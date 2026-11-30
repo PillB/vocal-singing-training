@@ -169,6 +169,44 @@ test.describe("class lessons: the strip on phones and on its side", () => {
     await stopPractice(page);
   });
 
+  // s32 has the longest title ("Mantén tu nota en el acorde · tu nota: Do3 (fundamental)"): it must give way, not the buttons
+  for (const [id, width, height] of [["s31-melody-memory", 740, 360], ["s32-chord-hold", 740, 360], ["s32-chord-hold", 568, 320]]) test(`${width}x${height}, steps 1 to 3 of ${id}: title, steps and buttons share a row, so the lanes are drawn at their own size, not shrunk into the middle`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await boot(page, { lang: "es" });
+    await openExercise(page, id);
+    await startPractice(page);
+    const next = page.locator("#mode-hud [data-cls-next]");
+    for (let step = 1; step <= 3; step++) {
+      // The canvas is measured a frame after the strip settles
+      await page.waitForTimeout(300);
+      const g = await page.evaluate(() => {
+        const mid = (s) => { const r = document.querySelector(s).getBoundingClientRect(); return Math.round(r.top + r.height / 2); };
+        const c = document.querySelector("#highway-stage canvas");
+        return {
+          rows: [mid("#mode-hud .viz-head"), mid("#mode-hud .cls-stages"), mid("#mode-hud .cls-row")],
+          // A button on one line is about the tap height; a wrapped one is taller
+          // Nothing runs out of the panel or under its neighbour
+          spill: (() => {
+            const box = (s) => document.querySelector(s).getBoundingClientRect();
+            const panel = box("#mode-hud .cls-panel");
+            const btns = [...document.querySelectorAll("#mode-hud .cls-row .btn")].filter((b) => b.offsetParent).map((b) => b.getBoundingClientRect());
+            return Math.round(Math.max(box("#mode-hud .viz-head").right - box("#mode-hud .cls-stages").left, box("#mode-hud .cls-stages").right - Math.min(...btns.map((r) => r.left)), Math.max(...btns.map((r) => r.right)) - panel.right));
+          })(),
+          tallest: Math.max(...[...document.querySelectorAll("#mode-hud .cls-row .btn")].filter((b) => b.offsetParent).map((b) => Math.round(b.getBoundingClientRect().height))),
+          box: Math.round(c.getBoundingClientRect().height),
+          drawn: Math.round(c.height / (window.devicePixelRatio || 1))
+        };
+      });
+      expect(Math.max(...g.rows) - Math.min(...g.rows), `step ${step}: one row`).toBeLessThanOrEqual(4);
+      expect(g.tallest, `step ${step}: every button on one line`).toBeLessThanOrEqual(48);
+      expect(g.spill, `step ${step}: title, steps and buttons side by side inside the panel`).toBeLessThanOrEqual(1);
+      // At 568x320 every exercise's lanes are under the 120px floor (s9 too): there only the row is checked
+      if (height >= 360) expect(g.drawn, `step ${step}: the drawing is no taller than its box (no letterbox)`).toBeLessThanOrEqual(g.box + 2);
+      if (step < 3) await next.click();
+    }
+    await stopPractice(page);
+  });
+
   test("740x360, step 4: the strip stays above the Detener rail and every effort chip and box can be reached", async ({ page }) => {
     await page.setViewportSize({ width: 740, height: 360 });
     await boot(page, { lang: "es" });
@@ -176,13 +214,14 @@ test.describe("class lessons: the strip on phones and on its side", () => {
     await startPractice(page);
     const next = page.locator("#mode-hud [data-cls-next]");
     for (let i = 0; i < 3; i++) await next.click();
-    const m = await page.evaluate(() => ({
-      strip: document.querySelector("#stage-coach").getBoundingClientRect().bottom,
-      rail: document.querySelector("#hud-bottom-rail").getBoundingClientRect().top
-    }));
-    expect(m.strip, "the lesson's strip ends above the bottom rail").toBeLessThanOrEqual(m.rail + 1);
-    const chips = await page.evaluate(() => [...document.querySelectorAll("#mode-hud [data-cls-effort]")].map((b) => Math.round(b.getBoundingClientRect().top)));
-    expect(new Set(chips).size, "eleven chips, one row").toBe(1);
+    // Step 4 draws on the next engine frame; measure once its chips are there and the layout has settled
+    await expect(page.locator("#mode-hud [data-cls-effort]")).toHaveCount(11);
+    await expect
+      .poll(() => page.evaluate(() => Math.round(document.querySelector("#stage-coach").getBoundingClientRect().bottom - document.querySelector("#hud-bottom-rail").getBoundingClientRect().top)), { message: "the lesson's strip ends above the bottom rail" })
+      .toBeLessThanOrEqual(1);
+    await expect
+      .poll(() => page.evaluate(() => new Set([...document.querySelectorAll("#mode-hud [data-cls-effort]")].map((b) => Math.round(b.getBoundingClientRect().top))).size), { message: "eleven chips, one row" })
+      .toBe(1);
     // The pain box is reached by scrolling the strip, then takes the tap itself
     await page.locator('#mode-hud [data-cls-flag="pain"]').check();
     await expect(page.locator("#mode-hud [data-cls-advice]")).toContainText("Para por hoy");

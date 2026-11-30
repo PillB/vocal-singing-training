@@ -1944,7 +1944,7 @@ window.VT_EXERCISES = {
       number: 33,
       title: "Harmonise the Phrase",
       durationMin: 3,
-      original: "The guide sings the melody; you sing the line a third away.",
+      original: "The guide sings the melody; you sing the line a third below.",
       research:
         "After the held chord, the class sang harmonies over whole phrases: one voice keeps the melody, another moves with it a third above or below. The classic slip is drifting onto the melody. The app sings the melody, gives you your line once, then leaves you on your own and marks each harmony note, and each note where you joined the melody instead.",
       steps: [

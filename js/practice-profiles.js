@@ -1794,8 +1794,8 @@
       noProgression: true,
       ownsMetrics: true,
       freeRange: true,
-      cue: "The guide sings the melody, you sing the line a third away. Do not join the melody.",
-      cueEs: "La guía canta la melodía y tú la línea a una tercera. No te unas a la melodía."
+      cue: "The guide sings the melody, you sing the line a third below. Do not join the melody. Headphones give a fairer count.",
+      cueEs: "La guía canta la melodía y tú la línea una tercera más abajo. No te unas a la melodía. Con auriculares se mide mejor."
     },
     "s34-i-to-a": {
       mode: "vowelBridge",

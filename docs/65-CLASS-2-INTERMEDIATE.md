@@ -61,6 +61,36 @@ generation number: a stage change, Replay or Stop cuts the plan and the next
 frame sees it as `cut`. After every `await` the mode re-checks that it is
 still mounted and not stopped.
 
+**The answer goes quiet at Stop.** Stop is the last moment the effort answer
+reaches the take: `selfRatePatch` reads it and, in the same call, disables
+the chips and boxes, so a tap after Stop cannot look like part of the take.
+The click handlers check `disabled` themselves, because a script click on a
+disabled button inside a delegated listener still fires (CB5, CB6). The next
+take mounts a new panel.
+
+**Language.** The app relabels a running take at Stop, not live (it would
+otherwise rewrite text the learner is reading while they sing). The kit's own
+lines were relabelled, but a step's `enter`, `leave`, `frame` and `replay`
+write text outside `render`, so they were not: a learner who switched to
+English in step 3 kept "Lo haces tú" after Stop. `inStep()` now runs those
+hooks inside the kit's `recording()`, so every line a step writes has its
+pair in both languages (CB10, CB11).
+
+**On a phone and on its side.** At 360 px the four pills wrapped to two rows
+and the guide line repeated the lesson's own cue, which left the pitch lanes
+about 40 px tall. Under 480 px wide or 500 px tall the pills are one row,
+only the current step keeps its name (the others keep their number and a
+screen-reader label), the "who sings" line and the duplicate cue are hidden,
+and the effort chips sit in six columns (eleven in one row on its side). On a
+740×360 phone the strip is capped at 52 % of the height and scrolls on its
+own, so step 4's boxes never sit under the Stop rail (CB7–CB9). On its side
+the title, the steps and the buttons share one row, the title giving way
+first, and the cue goes under it: three rows left the lanes 83 px, under the
+visualiser's 120 px floor, so the whole drawing was shrunk into the middle of
+the box at 69 % (CB12, CB13). The lanes are about 116 px tall at 360×740 and
+at least 120 px at 740×360; at 667×375 they are 114 px (5 % shrink, the
+bottom rail takes two rows there), and at 568×320 every exercise shrinks.
+
 ## 3. What the microphone may claim
 
 A phone or laptop microphone estimates the **sound**: pitch, steadiness,
@@ -158,11 +188,133 @@ heard:
   vowel bridge, twang) still score, ignoring frames while a starting note
   sounds.
 - Lessons whose reference sounds during step 3 by design (chord hold,
-  harmony line) drop frames that sit on a sounding piano tone and away from
-  the learner's target, and when too many are dropped they say "use
-  headphones" rather than count the entry either way.
+  harmony line) set aside what may be the speaker, and when too much is set
+  aside they say "use headphones" rather than count the entry either way.
+  The first design dropped only frames that sat on a sounding tone. In the
+  browser the pitch detector reads a voice plus a piano tone as a note
+  between them (C3 and E3 read as D#3) or as no pitch at all, so that rule
+  scored a correct singer as pulled. What the code does instead:
+  - Chord hold: with the speaker heard (15 % of at least 20 step-1 frames,
+    stricter than the kit's 40 %, so a modest speaker is caught), while a
+    tone sounds only frames within ±60 cents of the learner's own note count.
+    A learner who skips step 1 gets the same strict rule.
+  - Harmony line: frames within ±25 cents of the melody and no louder than
+    the speaker measured in step 1 plus 6 dB are ignored; a learner who truly
+    slips onto the melody very quietly is under-counted as a slip, which the
+    headphones note covers. Under automatic gain the floor is unknown, the
+    rule is off and the lesson says to use headphones.
+- Neither lesson has adaptive echo cancellation; both are proven with the
+  app's own output wired into a synthetic microphone, not with a real phone
+  speaker.
 
-## 9. Tests and mutants
+## 9. Lesson by lesson
+
+Each lesson's pure logic sits above its browser guard and is exposed frozen
+as `window.VTClassLogic.<mode>`, so the node tests run the same code the page
+runs. Thresholds marked *heuristic* have no published figure behind them.
+
+### Scales with M, and M to MA (`classScale`, s29 and s30)
+
+- Pattern 1-3-5-6-8-6-5-3-1 of the major scale (degrees 0 2 4 5 7 5 4 2 0)
+  from C3, moved by the learner's octave. "Again" after a full pass moves the
+  root C3 → D3 → E3 and stops there.
+- Step 1 plays the demo voice on M (s30 opens to A half-way through each
+  note) over a soft piano. Step 2 is the piano alone, so the learner's hum is
+  not masked; no bleed probe runs there, because it cannot tell the speaker
+  from the learner. Step 3 plays only the first note and ignores the
+  microphone while it sounds or rings.
+- A note lands after 250 ms within ±40 cents (median of 5 frames, folded to
+  the octave, so the scale an octave up counts). Stray frames drain the gate
+  at half rate; a gap over 150 ms empties it.
+- Feedback fades in step 3: a check without cents until the pass ends, and an
+  up or down hint only after 1.5 s out of tune and within ±150 cents. The cue
+  line stays the same for the whole pass: it is a live region, and a screen
+  reader naming every note would be heard by the microphone.
+- s29 also says, after the pass, when the top note was louder than the first
+  by more than 0.4 dB a semitone plus 6 dB (about 8.8 dB over a fifth; rising
+  pitch alone adds a few dB). *Heuristic.*
+- s30 finds each M → A opening from the spectral tilt (the level of the
+  signal's first difference, a gentle high-pass, against the level of the
+  signal), which a louder hum does not change, then checks
+  the pitch either side: within 35 cents is smooth. A level step over 9 dB at
+  the opening is "pushed". *Heuristic*: no published figure was found.
+- Writes `scaleNotes` (s29) or `smoothOpens` (s30, 0 when openings were heard
+  and none was smooth, nothing when none was heard) and the effort answer.
+  Never `evenHum` or `easyOpen`.
+- Trade-offs: a mouth that opens with no change in brightness is not credited
+  in s30; a jolt big enough to land on the next semitone reads as "no
+  opening" rather than "jump" (the count is the same); a modest push under
+  the s29 allowance is not flagged.
+
+### Melody memory (`melodyMemory`, s31)
+
+- Phrases are drawn from a seeded generator on the C major scale around C3:
+  no repeated notes (two equal notes on one vowel merge into one), no
+  tritone, a leap of a fourth or more turns back, at most an octave. The next
+  phrase is never the one just sung, even transposed.
+- Six levels: 1 three stepwise notes; 2 four or five notes with thirds;
+  3 five or six notes with leaps up to a fifth, faster; 4 adds a 4 s silent
+  wait; 5 adds a three-note figure a tritone away between hearing and singing
+  (intervening tones disturb pitch memory more than silence); 6 gives no
+  starting note and no note name. The contour guide shows at levels 1–3 only.
+- The level walks a 2-up/1-down staircase, which settles near 71 % right
+  (Levitt 1971), a little under the 75–85 % that desirable-difficulty work
+  aims for; 3-up/1-down (79 %) would move too slowly in a 3-minute step. A
+  phrase not heard (too little sound) is played again and moves nothing.
+- Scored by intervals (±50 cents) after segmenting notes and repairing octave
+  slips, so a phrase sung in another key passes; the key difference is said
+  apart. Rhythm is not scored.
+- At most two missed intervals are named, with what was sung. Marks are text
+  and shape, not colour alone.
+- Writes `phrasesRight` and `topLevel` only once a phrase was scored, and the
+  effort answer; never `recallEase`. The level is "the level reached in this
+  lesson", never a memory score: no validated tonal-memory span exists.
+- The next take starts one level below the last saved level, as a warm-up.
+
+### Hold your note in the chord (`chordHold`, s32)
+
+- Three rounds: you hold the root, then the third, then the fifth, while the
+  other two voices enter one by one (step 3: your starting note 1.2 s, the
+  entries at 3.2 s and 6.2 s, the end at 9.2 s). Step 1 plays a demo voice
+  as "you" and the piano as the others; step 2 doubles your note softly;
+  in step 3 the entering voices are no louder than a voice, so the test is
+  fair, and your note is no longer doubled.
+- Each entry is judged from 0.3 s after it, because re-tuning to a new voice
+  takes about 200–260 ms (Grell 2009): a reflex inside that time is not a
+  pull. Windows follow what the learner hears: the output's delay
+  (`outputLatency` + `baseLatency`, capped at 0.3 s) is subtracted.
+- Pitch is a ±0.1 s running median, because the pitch heard in a vibrato is
+  its mean (Shonle & Horan 1980); per-frame judging marked a ±60 cent
+  vibrato as off.
+- Held: within ±40 cents of your note, in any octave, for 60 % of the window
+  (*heuristic*; a just third, −14 cents, passes; −55 cents does not).
+  Pulled: locked within ±35 cents of the entering voice for 0.3 s, or a
+  drift of 30 cents or more towards it, judged unfolded within a fifth so an
+  octave or sub-harmonic reading is never a pull. Stopped after singing is a
+  measured miss; never sang, or set aside as speaker, counts neither way.
+- The trace dims in step 3 (feedback fades) and shows in full at the result.
+- Writes `heldEntries` only when an entry was measured, and the effort answer;
+  never `ownLane`. A Stop in the middle of a round drops that round.
+
+### Harmonise the phrase (`harmonyLine`, s33)
+
+- The guide sings the melody; the learner's line is a third below it. Step 1
+  plays the melody, then the melody with the line; step 2 sings both with the
+  learner; in step 3 the piano plays only the melody.
+- Notes last 0.8 s, not the class's 0.6 s: a note's window opens after the
+  output's delay plus 150 ms and must hold at least 250 ms (and half the
+  window), and a phone with 0.2 s of output delay left too little of a 0.6 s
+  note after a 200–260 ms re-tune. The phrase is slower for it.
+- In tune is ±40 cents of the harmony note, not folded to the octave: the
+  line sung an octave up is a sixth above the melody and is not credited. A
+  slip onto the melody is told apart in any octave.
+- Pitch is a median of 5 frames (about 50 ms of lag, inside the 150 ms
+  slack). A phrase with too little sound is not a result: it asks again and
+  writes nothing.
+- Writes `harmonyNotes`, the in-tune notes over every scored phrase of the
+  take (replays add), and the effort answer; never `ownLine`.
+
+## 10. Tests and mutants
 
 - Node: `tests/node/class-kit.test.mjs` (18), `catalog-modes-gate.test.mjs`
   (4), `skill-evidence-docs.test.mjs` (3), one per lesson mode.
@@ -180,7 +332,7 @@ heard:
   LK1–LK15, CS1–CS2, CR1 (node); CB1–CB4, CR2–CR6, CJ1–CJ2 (browser). Each
   was run and turned its test red.
 
-## 10. Trade-offs, stated
+## 11. Trade-offs, stated
 
 1. No "intermediate" label: intermediate is the levels inside the lessons,
    the skill lessons and the Clase 2 size.

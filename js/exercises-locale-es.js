@@ -1205,7 +1205,7 @@
     ]
   },
   "s33-harmony-line": {
-    original: "La guía canta la melodía; tú cantas la línea a una tercera.",
+    original: "La guía canta la melodía; tú cantas la línea una tercera más abajo.",
     research:
       "Tras el acorde sostenido, la clase cantó armonías sobre frases enteras: una voz lleva la melodía y otra se mueve con ella a una tercera por encima o por debajo. El tropiezo clásico es irse a la melodía. La app canta la melodía, te da tu línea una vez, luego te deja solo y marca cada nota de armonía, y cada nota en la que te uniste a la melodía.",
     steps: [

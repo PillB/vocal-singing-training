@@ -334,6 +334,19 @@ test.describe("Rating: one tap after a take", () => {
     expect(after.day.n).toBe(n0);
   });
 
+  // Review of QA-92 (RV-TAKE-2): the card, drawn again when a take goes live, kept the step's "¡Listo! Se acabó el
+  // tiempo y el micrófono se apagó" above the live take's note, with Detener on screen and the microphone on again.
+  test("Otra vez after the clock ran out, unrated: the live take's card drops the step's ¡Listo!", async ({ page }) => {
+    await boot(page);
+    await openSingle(page, "s4-lip-trills");
+    await runOut(page);
+    await expect(page.locator("#rate-done"), "control: the card says the time ran out").toHaveText("¡Listo! Se acabó el tiempo y el micrófono se apagó.");
+    await expect(page.locator("#btn-practice-start")).toHaveText("↻ Otra vez");
+    await start(page);
+    await expect(page.locator("#rate-done")).toBeHidden();
+    await expect(page.locator("#rate-note")).toHaveText("Cuando termines, toca cómo te fue.");
+  });
+
   test("Salir sin puntuar outside a routine goes home and counts the practice once", async ({ page }) => {
     await boot(page);
     await openSingle(page, "s4-lip-trills");

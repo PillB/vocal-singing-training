@@ -4830,16 +4830,17 @@
 
   /**
    * What a take player stopped mid-take is told, by what is true now (red team round 3 of QA-79). The rating
-   * card's recording, not yet in Historial, is replaced by this take's own when a take that records stops: the
-   * way to keep it is its Save, on the same card. Anything else can be heard once the take is over. A Start
-   * still opening the microphone is not singing yet. History's players are never told to save to Historial.
+   * card's recording is replaced by this take's own when a take that records stops: not yet in Historial, the
+   * way to keep it is its Save, on the same card; already there, Historial is where it can be heard, since the
+   * card will no longer hold it (and its Save is disabled). Anything else can be heard once the take is over. A
+   * Start still opening the microphone is not singing yet. History's players are never told to save to Historial.
    * @param {HTMLMediaElement} a the player that was stopped
    * @returns {string} the toast's key
    */
   function stoppedPlayerToast(a) {
     const save = $("#btn-save-rec");
-    const unsavedCardTake = !!a.closest("#playback-area") && !!save && !save.disabled;
-    if (unsavedCardTake && takeUnderWayRecords()) return "toast.playerReplaced";
+    const cardTake = !!a.closest("#playback-area") && !!save;
+    if (cardTake && takeUnderWayRecords()) return save.disabled ? "toast.playerInHistory" : "toast.playerReplaced";
     return state.practiceLive ? "toast.playerMidTake" : "toast.playerStarting";
   }
 
@@ -5730,9 +5731,16 @@
     paintRating();
   }
 
-  /** A new take starts: the last take's numbers no longer describe what is on the card. */
+  /**
+   * A new take goes live: the last take's words no longer describe what is on the card. Its numbers go, and so
+   * does the step's "¡Listo! Se acabó el tiempo", which stood above the live take's note while the microphone was
+   * on again (review of QA-92). A Start still waiting leaves both: the card is still that take's (QA-89).
+   */
   function clearTakeSummary() {
-    if (state.rate) state.rate.summary = null;
+    if (state.rate) {
+      state.rate.summary = null;
+      state.rate.end = null;
+    }
     paintTakeSummary(null);
   }
 

@@ -781,8 +781,34 @@ test.describe("30 s más after a rating", () => {
     await expect.poll(() => live(page)).toBe(true);
     await thirtySecondsOnTheClock(page);
     await runClockOut(page);
-    await page.locator("#btn-step-done-rate").click();
+    await expect(page.locator("#step-done"), "control: the 30 s ran out").toBeVisible();
+    // Red team round 3 (UX3-2): under "¡Listo!" the card said "Primero pulsa Empezar y practica 15 s más", with no
+    // time, until Calificar drew it, though one tap on it saves the 30 s just sung. It is drawn when the take stops.
     await expect(page.locator("#rate-time"), "30 s of the 30 s asked for, not 1:30 of 1:30").toHaveText("Tiempo: 0:30 de 0:30 ✓");
+    await expect(page.locator("#rate-note")).toHaveText("Un toque guarda la toma.");
+    await expect(page.locator("#rate-sum"), "and the take's own words, which a silent stop kept").toBeVisible();
+    await page.locator("#btn-step-done-rate").click();
+    await expect(page.locator("#rate-time"), "Calificar draws the same").toHaveText("Tiempo: 0:30 de 0:30 ✓");
+  });
+
+  /**
+   * Red team round 3 (RT3-TM-3): the order that keeps the old clock off the new take's card (QA-89) had no test.
+   * The card is read while the 30 s más Start waits on the microphone and while its take runs: no time, and no
+   * "Primero pulsa Empezar" for a Start already pressed (UX3-1). A tap in the wait asks for the take's 15 s.
+   */
+  test("rated, then 30 s más waits on the microphone: the card is the new take's through the wait and the take", async ({ page }) => {
+    await stepDoneWithCardOpen(page);
+    await rateOk(page);
+    await moreWhileTheMicWaits(page);
+    await expect(page.locator("#rate-time"), "not the saved take's time against the new clock").toBeHidden();
+    await expect(page.locator("#rate-note")).toHaveText("Cuando termines, toca cómo te fue.");
+    await page.locator('.rate-btn[data-feel="ok"]').click();
+    await expect(page.locator("#rate-note"), "the new take's 15 s, not Empezar again").toHaveText("Practica 15 s más para guardar esta toma.");
+    await page.evaluate(() => window.__releaseMic());
+    await expect.poll(() => live(page)).toBe(true);
+    await thirtySecondsOnTheClock(page);
+    await expect(page.locator("#rate-time")).toBeHidden();
+    await expect(page.locator("#rate-note")).toHaveText("Cuando termines, toca cómo te fue.");
   });
 
   /**

@@ -4456,6 +4456,10 @@
       flushPracticeClock();
       if (wasLive) leaveLivePractice();
     }
+    // The rating card describes the take as it now stands: a Start on its way, a take live, a take over. It was
+    // drawn only when a take was reset or rated, so it told a live take, or one whose clock had run out under the
+    // step's "¡Listo!", "Primero pulsa Empezar" (red team round 3 of QA-86).
+    paintRating();
   }
 
   /** The body class for the compact pitch strip, and the manual-sound state a stopped take must not keep. */
@@ -4747,6 +4751,10 @@
     }
   }
 
+  /**
+   * After a Save the next take begins a new open, with the step's clock and an unanswered card.
+   * @returns {boolean} a new open was begun
+   */
   function startNewTakeAfterSave() {
     const asked = state.sessionPractice.askedSec;
     if (state.sessionPractice.saved) {
@@ -4756,11 +4764,14 @@
       resetTimer();
       // "30 s más" asked for a length of its own, and the reset ran the step's whole 1:30 (red team round 2).
       if (asked > 0) timeTakeAsAsked(asked);
-      // The card is drawn once the clock is the new take's: drawn before, it read the old clock against the new one.
+      // The saved take's answer goes with it. Both callers draw the card again once their take's state is set
+      // (setPracticeUI), so the order of this paint against the clock no longer decides what the card says.
       resetRating();
       const scored = $("#score-result");
       if (scored) scored.hidden = true;
+      return true;
     }
+    return false;
   }
 
   /** The new take runs the length "30 s más" asked for, and its card and leave question measure it against that. */
@@ -4811,10 +4822,32 @@
         if (!(a instanceof HTMLMediaElement) || !a.classList.contains("audio-player")) return;
         if (!state.practiceLive && !state.practiceStarting) return;
         a.pause();
-        toast(tt("toast.playerMidTake"));
+        toast(tt(stoppedPlayerToast(a)));
       },
       true
     );
+  }
+
+  /**
+   * What a take player stopped mid-take is told, by what is true now (red team round 3 of QA-79). The rating
+   * card's recording, not yet in Historial, is replaced by this take's own when a take that records stops: the
+   * way to keep it is its Save, on the same card. Anything else can be heard once the take is over. A Start
+   * still opening the microphone is not singing yet. History's players are never told to save to Historial.
+   * @param {HTMLMediaElement} a the player that was stopped
+   * @returns {string} the toast's key
+   */
+  function stoppedPlayerToast(a) {
+    const save = $("#btn-save-rec");
+    const unsavedCardTake = !!a.closest("#playback-area") && !!save && !save.disabled;
+    if (unsavedCardTake && takeUnderWayRecords()) return "toast.playerReplaced";
+    return state.practiceLive ? "toast.playerMidTake" : "toast.playerStarting";
+  }
+
+  /** The take live or on its way records: the recorder runs, or the Start asked for it and the microphone is opening. */
+  function takeUnderWayRecords() {
+    if (state.practiceLive) return !!state.practice.recording;
+    const ex = state.exercise;
+    return !!ex && startPlan(ex, getProfile(ex)).wantRecord;
   }
 
   async function startPractice() {
@@ -4846,7 +4879,7 @@
       if (!stillThisStart()) return;
 
       mountModeForStart(profile);
-      wireEngineForTake(ex, profile);
+      const take = wireEngineForTake(ex, profile);
       if (profile.showPitch) preparePitchForTake(ex, profile);
 
       // Mic first: getUserMedia dialog often suspends AudioContext if piano
@@ -4859,7 +4892,7 @@
       const soundOk = plan.wantPiano ? await startSoundForTake(ex, profile, stillThisStart) : false;
       if (!stillThisStart()) return abandonReplacedStart(pianoStop);
 
-      goLive(ex, profile, plan, { micOk, soundOk });
+      goLive(ex, profile, plan, { micOk, soundOk }, take);
     } catch (e) {
       console.error(e);
       state.practiceStarting = false;
@@ -5038,18 +5071,20 @@
     // The final MediaRecorder chunk arrives asynchronously after Stop.
     // If the learner has already opened another exercise, never attach the
     // old take to that exercise's player (and release the stale object URL).
+    // The take's open is the one it goes live in, which goLive may begin after this wiring (`take.open`).
     const recordingExerciseId = ex.id;
-    const recordingTake = state.sessionPractice;
+    const take = { open: state.sessionPractice };
     state.practice.onRecordingReady = (result) => {
       if (!result) return;
       if (state.view !== "exercise" ||
           state.exercise?.id !== recordingExerciseId ||
-          state.sessionPractice !== recordingTake) {
+          state.sessionPractice !== take.open) {
         URL.revokeObjectURL(result.url);
         return;
       }
       showPlayback(result);
     };
+    return take;
   }
 
   function paintLevelAndChip(frame, profile) {
@@ -5245,8 +5280,11 @@
     setPracticeUI(false);
   }
 
-  /** The take is live: or, with neither microphone nor sound, it says why not. */
-  function goLive(ex, profile, plan, { micOk, soundOk }) {
+  /**
+   * The take is live: or, with neither microphone nor sound, it says why not.
+   * @param {{ open: object }} take this Start's take, as wireEngineForTake bound its recording
+   */
+  function goLive(ex, profile, plan, { micOk, soundOk }, take) {
     // A time-driven mode (paced breathing, guided release) advances on the
     // clock alone, so a refused mic must not make the exercise unusable.
     if (!micOk && !soundOk && !profile.timeDriven) {
@@ -5259,9 +5297,15 @@
     // The last take was rated while this Start waited on the microphone. The rating stands for that take, and this
     // is a take of its own, as after "Otra vez": it went live in the saved open, whose time nothing recorded and
     // whose leave asked nothing (red team round 2 of QA-86). Any length its Start asked for is kept.
-    startNewTakeAfterSave();
+    const lastTakeKept = startNewTakeAfterSave();
     state.sessionPractice.askedSec = 0;
+    // Its recording belongs to that open. Bound to the saved one at wiring, it was taken for an older take's and
+    // thrown away, and the card kept the last take's player, "Guardada en historial ✓", as this take's (round 3).
+    take.open = state.sessionPractice;
     setPracticeUI(true);
+    // The card the learner was just answering is this take's now: say where the last take's answer went, so a
+    // tap meant to correct it is not taken for this take's in silence (round 3, UX3-1).
+    if (lastTakeKept) $("#rate-note").textContent = tt("rate.lastKept");
     runLiveTake(ex, profile, plan, { micOk, soundOk });
   }
 
@@ -5497,15 +5541,16 @@
     const answer = wasLive ? modeResult : null;
     haltTake();
     if (answer?.patches) applyMetricPatches(answer.patches);
+    // This take's own words, kept whether or not the Stop is announced: a timer
+    // that ends the take must not leave the previous take's numbers on the card,
+    // and a stop with no take must not take them off it. Kept before the card is
+    // drawn for the stopped take (setPracticeUI), which a silent stop does not draw again.
+    if (wasLive) state.rate.summary = answer?.summary || null;
     setPracticeUI(false);
     $("#level-fill").style.width = "0%";
     // The take's pitch game, which its rating reads: a Start resets the game before it knows its take will go
     // live, so one abandoned on its way scored the last take from a game nobody sang (red team round 2 of QA-86).
     if (wasLive) state.rate.pitch = state.pitchGame?.snapshot() || null;
-    // This take's own words, kept whether or not the Stop is announced: a timer
-    // that ends the take must not leave the previous take's numbers on the card,
-    // and a stop with no take must not take them off it
-    if (wasLive) state.rate.summary = answer?.summary || null;
     if (!silent) announceStop(answer);
   }
 
@@ -5629,7 +5674,8 @@
    */
   function shortTakeHint() {
     const s = Math.max(1, Math.ceil(RATED_MIN_TAKE_SEC - getPracticedSec()));
-    if (!state.sessionPractice.everStarted) return tt("rate.practiceFirst", { s });
+    // A Start on its way was pressed: "Primero pulsa Empezar" while Empezar waits on the microphone (round 3)
+    if (!state.sessionPractice.everStarted && !state.practiceStarting) return tt("rate.practiceFirst", { s });
     return tt(s === 1 ? "rate.practiceMore_one" : "rate.practiceMore", { s });
   }
 
@@ -5704,7 +5750,8 @@
     const { done, total } = takeTimes();
     const time = $("#rate-time");
     if (time) {
-      time.hidden = done < 1;
+      // A live take's time is the stage's clock: drawn once here, it stood still while the take ran on.
+      time.hidden = done < 1 || !!state.practiceLive;
       const strong = document.createElement("strong");
       strong.textContent = total
         ? tt("metrics.timeOf", { done: VTMetrics.clock(done), total: VTMetrics.clock(total) }) +
@@ -5720,13 +5767,7 @@
     });
     $$(".rate-btn").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.feel === r.feel)));
     const note = $("#rate-note");
-    if (note) {
-      note.textContent = r.result
-        ? tt("rate.saved", { score: VTMetrics.formatScore(r.result) })
-        : !state.sessionPractice.everStarted || getPracticedSec() < RATED_MIN_TAKE_SEC
-          ? shortTakeHint()
-          : tt("rate.hint");
-    }
+    if (note) note.textContent = rateNote(r);
     const kicker = $("#rate-done");
     if (kicker) {
       kicker.hidden = !r.end;
@@ -5739,6 +5780,20 @@
       skip.hidden = !!state.sessionPractice.saved;
       skip.textContent = tt(state.structured ? "rate.skipNext" : "rate.skip");
     }
+  }
+
+  /**
+   * What a tap on the card does now. A live take, or a Start waiting on the microphone in an open with nothing
+   * stopped yet, is rated when it ends: a count drawn at its start ran stale as it went on, and "Primero pulsa
+   * Empezar" stood beside Detener (red team round 3 of QA-86). A Start on its way in an open with a stopped take
+   * leaves the card that take's, answerable (QA-89).
+   * @param {object} r state.rate
+   */
+  function rateNote(r) {
+    if (r.result) return tt("rate.saved", { score: VTMetrics.formatScore(r.result) });
+    const sp = state.sessionPractice;
+    if (state.practiceLive || (state.practiceStarting && !sp.everStarted)) return tt("rate.live");
+    return !sp.everStarted || getPracticedSec() < RATED_MIN_TAKE_SEC ? shortTakeHint() : tt("rate.hint");
   }
 
   /**

@@ -48,8 +48,51 @@ async function stopTake(page) {
   await expect.poll(() => page.evaluate(() => VTApp.getState().practiceLive)).toBe(false);
 }
 
-/** The toast that says why a take player was stopped mid-take. */
-const MID_TAKE = "Mientras cantas no se reproducen tus grabaciones: el micrófono las oiría como tu voz.";
+/**
+ * What a take player stopped mid-take is told (red team round 3, UX3-6): while the learner sings, it can be heard
+ * when the take is over; while the microphone opens, the same without "while you sing"; and the rating card's
+ * recording, not yet in Historial, under a take that records, is replaced by that take's when it stops.
+ */
+const MID_TAKE = "No suena mientras cantas: el micrófono la oiría como tu voz. Escúchala al terminar la toma.";
+const MIC_OPENING = "No suena mientras se abre el micrófono: la oiría como tu voz. Escúchala al terminar la toma.";
+const REPLACED = "No suena durante la toma, y al terminarla se reemplaza. Toca «Guardar en historial» para conservarla.";
+
+/** The rating card's note while a take is live: what to do when it ends, with no count the take outruns. */
+const LIVE_NOTE = "Cuando termines, toca cómo te fue.";
+
+/** "Grabarme": the next take records. */
+const recordTakes = (page, on = true) =>
+  page.evaluate((v) => {
+    const chk = document.querySelector("#chk-auto-record");
+    chk.checked = v;
+    chk.dispatchEvent(new Event("change", { bubbles: true }));
+  }, on);
+
+/** The recording in the rating card: its player's source and what its Save says. */
+const cardRecording = (page) =>
+  page.evaluate(() => ({
+    src: document.querySelector("#playback-area audio")?.src || null,
+    save: document.querySelector("#btn-save-rec")?.textContent.trim() || null
+  }));
+
+/** The take's recording reached the rating card. */
+async function recordingOnCard(page) {
+  await expect.poll(async () => (await cardRecording(page)).src, { timeout: 10000 }).toMatch(/^blob:/);
+  return cardRecording(page);
+}
+
+/**
+ * What the native ▶, a media key or Now Playing does to the player `sel`: it starts, and says so with its play
+ * event. Its pause is observed, not run. Returns whether it was stopped again.
+ */
+const pressPlay = (page, sel) =>
+  page.evaluate((q) => {
+    const a = document.querySelector(q);
+    Object.defineProperty(a, "paused", { configurable: true, get: () => !!a.__stopped });
+    a.pause = () => (a.__stopped = true);
+    a.dispatchEvent(new Event("play"));
+    return a.paused;
+  }, sel);
 
 /** What the take was credited: the clock, the card's line, today's seconds on the day ledger. */
 const credit = (page) =>
@@ -241,16 +284,25 @@ test.describe("QA-86 a rating while the next Start waits", () => {
     await page.addInitScript(() => sessionStorage.setItem("vt_rate_e2e", "1"));
   });
 
-  /** Sing take 1 for 50 s on `id`, stop it, then press Start with the microphone held. */
-  async function takeOneThenHeldStart(page, id, sing) {
+  /**
+   * Sing take 1 for 50 s on `id`, stop it, then press Start with the microphone held. `record`: with Grabarme, and
+   * take 1's recording kept in Historial from the card before the Start, as the learner of RT3-TAKE-1 did.
+   */
+  async function takeOneThenHeldStart(page, id, sing, { record = false } = {}) {
     await page.clock.install();
     await boot(page, { lang: "es", mic: "silent" });
     await openExercise(page, id);
+    if (record) await recordTakes(page);
     await ownClock(page);
     await startTake(page);
     await page.clock.fastForward(50000);
     if (sing) await page.evaluate(sing);
     await stopTake(page);
+    if (record) {
+      await recordingOnCard(page);
+      await page.locator("#btn-save-rec").click();
+      await expect(page.locator("#btn-save-rec"), "control: take 1's recording is in Historial").toHaveText("Guardada en historial ✓");
+    }
     await holdMic(page);
     await page.locator("#btn-practice-start").click();
     await expect.poll(() => page.evaluate(() => typeof window.__releaseMic)).toBe("function");
@@ -289,6 +341,58 @@ test.describe("QA-86 a rating while the next Start waits", () => {
     }));
     expect(kept.takes, "Historial: take 2 unrated, take 1 rated").toEqual([60, 50]);
     expect(kept.day, "the day: both takes").toBe(110);
+  });
+
+  /**
+   * Red team round 3 (RT3-TAKE-1): the take's recording was bound to the open of its Start's wiring, before the
+   * microphone wait. The rating in that wait saved that open, and the take went live in a new one, so its recording
+   * was taken for an older take's and thrown away. The card went on showing take 1's player, "Guardada en historial
+   * ✓", under take 2's time; unsaved, its Save would have filed take 1's audio as take 2.
+   */
+  test("the recording of a take that goes live after a rating in its wait reaches its card; the last take's stays in Historial", async ({ page }) => {
+    await takeOneThenHeldStart(page, "s4-lip-trills", null, { record: true });
+    const take1 = await cardRecording(page);
+    await page.locator('.rate-btn[data-feel="ok"]').click();
+    await expect(page.locator("#rate-note"), "control: take 1 was rated").toContainText("Guardado");
+    await page.evaluate(() => window.__releaseMic());
+    await expect.poll(() => page.evaluate(() => VTApp.getState().practiceLive)).toBe(true);
+    expect(await page.evaluate(() => VTApp.getState().practice.recording), "control: take 2 records").toBe(true);
+    await page.clock.fastForward(30000);
+    await stopTake(page);
+    await expect
+      .poll(async () => (await cardRecording(page)).src, { timeout: 10000, message: "take 2's own recording, not take 1's player" })
+      .not.toBe(take1.src);
+    expect((await cardRecording(page)).save, "take 2's recording is not in Historial yet").toBe("Guardar en historial");
+    expect(await page.evaluate(async () => (await VTStorage.listRecordings("s4-lip-trills")).length), "Historial: take 1's only").toBe(1);
+  });
+
+  test("control: with no rating in the wait, the next take's recording takes the card too", async ({ page }) => {
+    await takeOneThenHeldStart(page, "s4-lip-trills", null, { record: true });
+    const take1 = await cardRecording(page);
+    await page.evaluate(() => window.__releaseMic());
+    await expect.poll(() => page.evaluate(() => VTApp.getState().practiceLive)).toBe(true);
+    await page.clock.fastForward(30000);
+    await stopTake(page);
+    await expect.poll(async () => (await cardRecording(page)).src, { timeout: 10000 }).not.toBe(take1.src);
+    expect((await cardRecording(page)).save).toBe("Guardar en historial");
+  });
+
+  /**
+   * Red team round 3 (UX3-1): when the microphone answered, the card the learner had just rated, "Si te equivocaste,
+   * toca otra opción", became the new take's without a word, and read "Primero pulsa Empezar" beside Detener. A tap
+   * meant to correct take 1 was taken for take 2.
+   */
+  test("when the take goes live, the card says the last take's rating stayed saved and that it now rates this one", async ({ page }) => {
+    await takeOneThenHeldStart(page, "s4-lip-trills");
+    await page.locator('.rate-btn[data-feel="ok"]').click();
+    await expect(page.locator("#rate-note"), "control: take 1 was saved").toContainText("Si te equivocaste");
+    await page.evaluate(() => window.__releaseMic());
+    await expect.poll(() => page.evaluate(() => VTApp.getState().practiceLive)).toBe(true);
+    await expect(page.locator("#rate-note")).toHaveText(
+      "La calificación de tu toma anterior quedó guardada. Cuando termines esta, toca cómo te fue."
+    );
+    await expect(page.locator('.rate-btn[aria-pressed="true"]'), "no answer carried over").toHaveCount(0);
+    await expect(page.locator("#rate-time"), "no time drawn for a take that runs on").toBeHidden();
   });
 
   test("a pitch take rated while the next Start waits keeps its own numbers, and the next take's highway runs", async ({ page }) => {
@@ -381,10 +485,11 @@ test.describe("QA-79 the next take does not hear the last one", () => {
       return a.paused;
     });
     expect(paused, "stopped again while the take is live").toBe(true);
-    await expect(page.locator("#toast")).toContainText(MID_TAKE);
     // Red team round 2 (UX-3): it told the learner to stop the take to hear the recording, and a take that records
-    // puts its own recording in that place when it stops, so following it lost the one they wanted to hear.
-    await expect(page.locator("#toast"), "no step that promises the recording back").not.toContainText(/Detén|escuchar/);
+    // puts its own recording in that place when it stops. This take does not record and the player is no take's
+    // the card can lose, so it can be heard when the take is over (round 3, UX3-6).
+    expect(await page.evaluate(() => VTApp.getState().practice.recording), "control: this take does not record").toBe(false);
+    await expect(page.locator("#toast")).toHaveText(MID_TAKE);
     await stopTake(page);
     const after = await page.evaluate(() => {
       const a = document.getElementById("old-take");
@@ -423,7 +528,117 @@ test.describe("QA-79 the next take does not hear the last one", () => {
       return a.paused;
     });
     expect(paused, "stopped again while the microphone opens").toBe(true);
-    await expect(page.locator("#toast")).toContainText(MID_TAKE);
+    // Not "while you sing": nothing is sung yet (round 3, UX3-6).
+    await expect(page.locator("#toast")).toHaveText(MIC_OPENING);
+  });
+
+  /**
+   * Take 1 recorded and left unsaved on the card, then take 2 live; `record`: whether take 2 records too; `held`:
+   * take 2's Start waits on the microphone instead.
+   */
+  async function unsavedTakeThenLive(page, { record, held = false }) {
+    await page.addInitScript(() => sessionStorage.setItem("vt_debug", "1"));
+    await page.addInitScript(() => sessionStorage.setItem("vt_rate_e2e", "1"));
+    await page.clock.install();
+    await boot(page, { lang: "es", mic: "silent" });
+    await openExercise(page, "s4-lip-trills");
+    await recordTakes(page);
+    await ownClock(page);
+    await startTake(page);
+    await page.clock.fastForward(20000);
+    await stopTake(page);
+    const take1 = await recordingOnCard(page);
+    expect(take1.save, "control: take 1's recording is not in Historial").toBe("Guardar en historial");
+    await recordTakes(page, record);
+    if (held) {
+      await holdMic(page);
+      await page.locator("#btn-practice-start").click();
+      await expect.poll(() => page.evaluate(() => typeof window.__releaseMic)).toBe("function");
+      expect(await takeState(page), "control: the Start waits on the microphone").toEqual({ live: false, starting: true });
+      return;
+    }
+    await startTake(page);
+    expect(await page.evaluate(() => VTApp.getState().practice.recording), "control: whether take 2 records").toBe(record);
+  }
+
+  // Red team round 3 (UX3-6): the toast gave no way on, though the card's Save is the one that keeps the recording
+  // the next Stop replaces.
+  test("the card's unsaved recording played under a take that records: the toast says it will be replaced, and how to keep it", async ({ page }) => {
+    await unsavedTakeThenLive(page, { record: true });
+    expect(await pressPlay(page, "#playback-area audio"), "stopped again").toBe(true);
+    await expect(page.locator("#toast")).toHaveText(REPLACED);
+  });
+
+  test("the card's unsaved recording played while a Start that records waits on the microphone: it will be replaced", async ({ page }) => {
+    await unsavedTakeThenLive(page, { record: true, held: true });
+    expect(await pressPlay(page, "#playback-area audio"), "stopped again").toBe(true);
+    await expect(page.locator("#toast")).toHaveText(REPLACED);
+  });
+
+  test("the card's unsaved recording played under a take that does not record: it can be heard when the take is over", async ({ page }) => {
+    await unsavedTakeThenLive(page, { record: false });
+    expect(await pressPlay(page, "#playback-area audio"), "stopped again").toBe(true);
+    await expect(page.locator("#toast")).toHaveText(MID_TAKE);
+  });
+
+  test("a player of Historial's, under a take that records, is never told to save to Historial", async ({ page }) => {
+    await unsavedTakeThenLive(page, { record: true });
+    // The player Historial draws under the row tapped (bindHistoryList), left in the page and started by a media key.
+    await page.evaluate(() => {
+      const box = document.createElement("div");
+      box.id = "history-player";
+      const a = document.createElement("audio");
+      a.className = "audio-player";
+      a.controls = true;
+      box.appendChild(a);
+      document.getElementById("view-history").appendChild(box);
+    });
+    expect(await pressPlay(page, "#history-player audio"), "stopped again").toBe(true);
+    await expect(page.locator("#toast")).toHaveText(MID_TAKE);
+  });
+});
+
+/**
+ * Red team round 3 of QA-86 (UX3-1, UX3-2): the rating card was drawn only when a take was reset or rated, so it
+ * described a take that had not started: "Primero pulsa Empezar" beside Detener, and a count or a time drawn at
+ * the take's start that the take then outran. It is drawn again whenever a take starts, goes live or stops.
+ */
+test.describe("QA-92 the rating card through a take", () => {
+  test.beforeEach(async ({ page }) => {
+    await page.addInitScript(() => sessionStorage.setItem("vt_rate_e2e", "1"));
+  });
+
+  /** Take 1 of 50 s on s4-lip-trills, stopped: its card is open. */
+  async function takeOne(page) {
+    await page.clock.install();
+    await boot(page, { lang: "es", mic: "silent" });
+    await openExercise(page, "s4-lip-trills");
+    await ownClock(page);
+    await startTake(page);
+    await page.clock.fastForward(50000);
+    await stopTake(page);
+    await expect(page.locator("#rate-time"), "control: take 1's card").toHaveText("Tiempo: 0:50 de 5:00");
+  }
+
+  test("Otra vez after a rated take: beside Detener the card says to rate when the take ends, not to press Empezar", async ({ page }) => {
+    await takeOne(page);
+    await page.locator('.rate-btn[data-feel="ok"]').click();
+    await expect(page.locator("#rate-note"), "control: take 1 was saved").toContainText("Guardado");
+    await startTake(page);
+    await expect(page.locator("#btn-practice-stop")).toBeVisible();
+    await expect(page.locator("#rate-note")).toHaveText(LIVE_NOTE);
+    await expect(page.locator("#rate-time")).toBeHidden();
+  });
+
+  test("a second take of an unrated open: no time stands still on the card while it runs, and Detener draws both takes'", async ({ page }) => {
+    await takeOne(page);
+    await startTake(page);
+    await expect(page.locator("#rate-time"), "take 1's 0:50 does not stand for a take that runs on").toBeHidden();
+    await expect(page.locator("#rate-note")).toHaveText(LIVE_NOTE);
+    await page.clock.fastForward(10000);
+    await stopTake(page);
+    await expect(page.locator("#rate-time"), "the open's time: both takes").toHaveText("Tiempo: 1:00 de 5:00");
+    await expect(page.locator("#rate-note")).toHaveText("Un toque guarda la toma.");
   });
 });
 

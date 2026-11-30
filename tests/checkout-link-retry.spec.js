@@ -118,13 +118,19 @@ async function linkAnswer(state, body, license) {
   return reply;
 }
 
-/** What the real route answers: 202 before the webhook, the account after. */
+/**
+ * What the real route answers: 202 before the webhook, the account after.
+ * `linked` turns true only once the answer is built, so a test that waits on
+ * it finds the link's entry answered: signing the licence is awaited, and a
+ * poll that ran in between used to read a 200 link as unanswered (null).
+ */
 async function linkReply(state, body, license) {
   if (state.linkAnswer) return state.linkAnswer;
   if (body.sessionId && !webhookLanded(state)) return [202, { ok: false, reason: "pending" }];
+  const reply = [200, await meBody({ ...state, linked: true }, license)];
   if (!state.linked) state.linkedAt = Date.now();
   state.linked = true;
-  return [200, await meBody(state, license)];
+  return reply;
 }
 
 /** `/v1/claim`: pending once, then the anonymous licence, unless it pends forever. */

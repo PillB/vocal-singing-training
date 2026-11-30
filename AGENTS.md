@@ -40,11 +40,28 @@ For **every feature and meaningful design/implementation decision**:
 
 ## Before execution and after each round
 
+Maintain the durable handoff: `docs/54-RELEASE-LEDGER-2026-11-26.md`, the
+versioned wiki under `docs/wiki/`, and issue context under `docs/issues/`.
+Record the exact source SHA, evidence date/method, diagnosis, rejected route,
+trade-offs, negative control and remaining gate. Mark issue/wiki drafts as
+unpublished until read back from the remote service. Refresh PR heads and
+checks before merging; a green separate branch does not verify its integration
+with newer main. Preserve newer contributors' work and private ownership data.
+
 Compare at least two plausible implementation routes against the existing
 storage, session, localization, accessibility and deployment contracts. Record
 what an expert would reject about each, the selected route, and its explicit
 trade-offs before editing. After the round, compare predicted failures with
 observed failures and update the shared-path regression matrix.
+
+When changing an implicit state owner, update
+[`docs/63-STATE-MACHINE-ATLAS.md`](docs/63-STATE-MACHINE-ATLAS.md): identify
+its authoritative storage, independent axes, transitions, side effects and
+invalid combinations. Keep diagrams aligned with real enums and distinguish
+practice-day evidence from routine cursor progress, account identity from
+verified access, and entitlement period from token verification expiry.
+Exercise duplicate events, stale callbacks, malformed persisted cursors and
+cross-page/other-tab projections with an independent expected outcome.
 
 Simulate future source drift: removed catalogue IDs, stale cached assets,
 unknown/renamed skill tags, malformed persisted state, and older/newer clients
@@ -299,6 +316,15 @@ un-run test is **unverified**, not passed.
 Avoid committing `.env`, account secrets or recordings; never auto-correct
 historical scores without a trustworthy provenance signal and learner consent.
 
+Deployment/account changes must update `docs/53-DEPLOYMENT-OWNERSHIP-AND-RECOVERY.md`
+and the ignored `docs/SERVICE-ACCOUNTS.local.md` / `.deployment-local/` records.
+Record the verified login, account/resource ownership, exact main source SHA,
+live version, rollback target and backup reference; unknown ownership stays
+unknown. A successful listing with zero rows differs from an API failure.
+Use `wrangler.sh` for existing-worker updates; never run setup or rotate a
+signing key merely because authentication, inventory or DNS failed. Private
+records need a durable encrypted backup outside git; do not invent one.
+
 ## QA / red-team thread protocol
 
 A separate QA thread checks other threads' work. It works in two modes:
@@ -342,3 +368,38 @@ trade-off of the fix to the user.
 
 See `docs/40-PRODUCTION-AUDIT-2026-11-01.md` for the current evidence, debt,
 trade-offs, and explicit outstanding release gates.
+
+
+## BreathFlow scientific design and source-status gate (2026-11-27)
+
+Before editing or shipping BreathFlow exercises, read
+[docs/56-BREATHFLOW-EVIDENCE-BASED-DESIGN.md](docs/56-BREATHFLOW-EVIDENCE-BASED-DESIGN.md)
+and its versioned [evidence registry](data/breathflow-evidence-design.v1.json).
+The design document distinguishes shipped-main functionality from draft PR #51
+and #53 fixes, as well as future animations, SOVT, human examples and opt-in
+gamification. Its teaching cues are hypotheses requiring qualified observations,
+not anatomy measured through a microphone.
+
+Per task and red-team round, run the existing chore(lint) complexity ceiling
+(McCabe modified <=15) and test:core, plus this independent positive/negative
+documentation drift check:
+
+    node --test tests/node/breathflow-evidence-design.test.mjs
+
+A future PR merging BreathFlow into main MUST update registry status and retest
+before merging: a known draft path appearing in main is an intentional red
+flag to review which features are truly live. Never claim the evidence-audit
+test proves clinical effects; it proves traceability, status and counterexamples.
+
+## Skill discovery and paid curriculum
+
+Read `docs/61-SKILL-DISCOVERY-AND-ACCESS.md` before changing discovery, trials
+or skill sequences. Keep the first tab session simple; returning-tab discovery
+must not open a modal, move focus or silently start a trial. Honor reduced
+motion. All skill definitions carry `accessTier: "pro"`; launch preview is an
+explicit configuration policy, separate from the Pro capability. A paid rollout
+must retain individual free practice and history, recheck actual expiry at new
+starts, and preserve ongoing recordings. No resetting urgency counter or claim
+that a drill score proves retained singing skill. Test old persisted sequences
+against newer curriculum before overlaying teaching cues. Falsifiable tests,
+independent QA and the complexity ceiling above apply to every round.

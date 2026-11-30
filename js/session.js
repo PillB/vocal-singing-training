@@ -11,7 +11,11 @@
    * markCurrentComplete pushes to it. Checking only that the value is an object is not enough: `{}` is one.
    */
   function usable(s) {
-    if (!s || typeof s !== "object" || !Array.isArray(s.order) || !Number.isFinite(s.index)) return null;
+    if (!s || typeof s !== "object" || !Array.isArray(s.order)) return null;
+    if (!s.order.length || s.order.some((id) => typeof id !== "string" || !id.trim())) return null;
+    if (!Number.isInteger(s.index) || s.index < 0 || s.index > s.order.length) return null;
+    if (!["active", "paused", "completed"].includes(s.status)) return null;
+    if ((s.status === "completed") !== (s.index === s.order.length)) return null;
     if (!Array.isArray(s.completedIds)) s.completedIds = [];
     return s;
   }
@@ -85,7 +89,7 @@
 
     markCurrentComplete() {
       const s = this.get();
-      if (!s) return s;
+      if (!s || s.status === "completed") return s;
       const id = s.order[s.index];
       if (id && !s.completedIds.includes(id)) s.completedIds.push(id);
       s.index += 1;

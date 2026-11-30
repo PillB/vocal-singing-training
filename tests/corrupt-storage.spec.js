@@ -87,6 +87,15 @@ for (const bad of [{}, { order: null }, { path: "daily" }, { order: ["v1-breath-
   });
 }
 
+// Isolate the cursor guard: older corrupt fixtures also omitted status, so
+// the new status guard rejected them even when the index guard was removed.
+// Keep every other field valid so that C14 must fail on its own contract.
+for (const index of [undefined, null, "0", -1, 0.5, 3]) {
+  test(`QA-44 a valid session with only index=${String(index)} corrupted is rejected`, async ({ page }) => {
+    expect(await sessionAfterBoot(page, { ...SESSION_GOOD, index })).toBeNull();
+  });
+}
+
 test("a stored session without completedIds still completes a step", async ({ page }) => {
   const partial = { ...SESSION_GOOD };
   delete partial.completedIds;

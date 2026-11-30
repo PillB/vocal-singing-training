@@ -65,6 +65,26 @@ describeLive("Live Pages validation", () => {
     expect(shipped.hasManualGrace).toBe(true);
   });
 
+  test("deployed account configuration matches the selected site", async ({ page }) => {
+    const external = [];
+    page.on("request", (request) => {
+      if (new URL(request.url()).protocol === "https:" && new URL(request.url()).origin !== new URL(LIVE).origin) external.push(request.url());
+    });
+    await bootLive(page);
+    const api = await page.evaluate(() => window.VT_BILLING_CONFIG.verification.apiBaseUrl);
+    const preview = new URL(LIVE).hostname === "vocal-studio.pablo-illescas-buendia.workers.dev";
+    if (preview) {
+      expect(api).toBe("");
+      await expect(page.locator("aside[role=note]")).toContainText("Local practice preview");
+      await page.locator("#btn-account").click();
+      await expect(page.locator("#account-unconfigured")).toBeVisible();
+      await expect(page.locator("#account-signin")).toBeHidden();
+      expect(external).toEqual([]);
+    } else {
+      expect(api).toBe("https://vocal-studio-entitlements.vocalstudio-pe.workers.dev");
+    }
+  });
+
   test("the user guide is published alongside the app", async ({ page }) => {
     // guide.html is a separate file: it can be missing from a deploy without
     // anything on the home page looking wrong.
@@ -154,7 +174,7 @@ describeLive("Live Pages validation", () => {
       const scripts = [...document.querySelectorAll("script[src]")].map((s) => s.src);
       const bad = [];
       for (const src of scripts) {
-        if (!src.includes("pillb.github.io") && !src.includes("vocal-singing")) continue;
+        if (new URL(src).origin !== location.origin) continue;
         try {
           const t = await fetch(src).then((r) => r.text());
           if (/(?:sk_live_|rk_live_)[a-zA-Z0-9]{16,}|whsec_[A-Za-z0-9]{16,}/.test(t)) {
@@ -193,4 +213,37 @@ describeLive("Live Pages validation", () => {
     await page.locator("#btn-history").click();
     await expect(page.locator("#view-history")).toHaveClass(/active/, { timeout: 8000 });
   });
+  for (const viewport of [{width:1280,height:720},{width:360,height:740},{width:844,height:390}]) {
+    test(`live returning-visit skill discovery and practice at ${viewport.width}x${viewport.height}`, async ({page,context}) => {
+      await page.setViewportSize(viewport);
+      await bootLive(page);
+      await expect(page.locator("#btn-next-step")).toBeVisible();
+      await expect(page.locator("#btn-skill-first")).toBeHidden();
+      await page.reload({waitUntil:"domcontentloaded"});
+      await expect(page.locator("#btn-skill-first")).toBeHidden();
+      const next=await context.newPage();
+      await next.setViewportSize(viewport);
+      await bootLive(next);
+      await expect(next.locator("#btn-skill-first")).toBeVisible();
+      await expect(next.locator("#sets-sheet")).toBeHidden();
+      expect(await next.evaluate(()=>VTBilling.trialStartedAt())).toBeNull();
+      await next.locator("#btn-skill-first").click();
+      await expect(next.locator("#sets-sheet")).toBeVisible();
+      await expect(next.locator("#skill-access-status")).toContainText(/lanzamiento/);
+      await expect(next.locator("#sets-list .set-card")).toHaveCount(5);
+      await next.locator("#sets-focus").selectOption("breath");
+      await expect(next.locator("#sets-list .set-card")).toHaveCount(1);
+      await next.locator("[data-skill-set]").click();
+      await expect(next.locator("#view-exercise")).toHaveClass(/active/);
+      await expect(next.locator("#skill-context")).toBeVisible();
+      await expect(next.locator("#skill-context-task")).toContainText(/pausa/);
+      await next.locator("#btn-practice-start").click();
+      await expect(next.locator("#btn-practice-stop")).toBeVisible();
+      await next.locator("#btn-practice-stop").click();
+      await expect(next.locator("#btn-practice-start")).toBeVisible();
+      expect(await next.evaluate(()=>VTBilling.trialStartedAt())).toBeNull();
+      await next.close();
+    });
+  }
+
 });

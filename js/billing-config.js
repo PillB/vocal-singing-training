@@ -17,6 +17,8 @@
      * Official Payment Links: https://docs.stripe.com/payment-links
      */
     demoUnlockEnabled: false,
+    /** Explicit launch preview. Set true only with the reviewed paid/trial release. */
+    skillSetsRequirePro: false,
     /**
      * Require session_id (or payment_id) on the ?billing=success return before we
      * even try to claim a license. Cheap first filter; the real check is the
@@ -250,11 +252,15 @@
         // ads" sits behind the fold: in the 2026-11 concept test ads were the
         // most common hesitation (33-44% of answers per concept), driven by
         // "Pro adds: no ads"; and it is only drawn at all while ads are on.
+        // The guided skill sets (docs/61) are Pro once skillSetsRequirePro is
+        // on, which the config says ships with the paid release; they take
+        // the fifth place, and profiles go one click away.
         features: [
           "all_free",
           "pro_insights",
           "coach_pack",
           "studio_goals",
+          "skill_sets",
           "multi_profile",
           "export_progress",
           "ad_free",

@@ -93,7 +93,7 @@ const byId = (...ids) => ids.flatMap((id) => [id, "#" + id]);
  * it opens the plans again when the currency it would now charge in is not the one the pressed card showed (VG-85).
  */
 export const BILLING_HANDLES = new Set([
-  ...byId("btn-pricing", "btn-value-pro", "value-banner-cta", "btn-account-pricing", "btn-profile-add", "sel-week-goal", "rem-time-2", "btn-export-progress", "account-pay-anyway-btn"),
+  ...byId("sets-list", "btn-pricing", "btn-value-pro", "value-banner-cta", "btn-account-pricing", "btn-profile-add", "sel-week-goal", "rem-time-2", "btn-export-progress", "account-pay-anyway-btn"),
   "[data-ad-cta]"
 ]);
 /**

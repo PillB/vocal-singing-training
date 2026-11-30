@@ -296,3 +296,57 @@ test("a paid checkout with no envelope date counts its month from the checkout's
   const unpaid = map("checkout.completed", checkout({ status: "pending", created_at: 1793521800000 }), {}, undefined);
   assert.equal(Object.hasOwn(unpaid.update, "periodEndFromCharge"), false);
 });
+
+/* ------------------------------------ the object's own time (VG-115, VG-116) */
+
+// A manual resend from Creem's dashboard gets a new `id` and a new `created_at`
+// and keeps the object it sent the first time (docs.creem.io/code/webhooks), so
+// the envelope says when the event was sent and the object says when its state
+// was true. In the cases below the envelope (2026-11-05T12:00Z) is a resend,
+// days after the state it carries.
+
+test("a subscription event is dated by its own updated_at, never later than its envelope", () => {
+  // Wrong (VG-115): the envelope's time, so a pause resent after the resume is
+  // taken for the newer of the two.
+  const resent = map("subscription.paused", subscription({ status: "paused", updated_at: "2026-11-03T00:00:00.000Z" }), {}, 1793880000000).update;
+  assert.equal(resent.occurredAt, 1793664000);
+  // Wrong: an updated_at later than the envelope that carried it is trusted,
+  // so one skewed snapshot outranks every event after it.
+  const skewed = map("subscription.paused", subscription({ status: "paused", updated_at: "2026-11-06T00:00:00.000Z" }), {}, 1793880000000).update;
+  assert.equal(skewed.occurredAt, 1793880000);
+  // Controls: with no updated_at the envelope dates it; with no envelope, updated_at does.
+  assert.equal(map("subscription.paused", subscription({ status: "paused" }), {}, 1793880000000).update.occurredAt, 1793880000);
+  assert.equal(map("subscription.paused", subscription({ status: "paused", updated_at: "2026-11-03T00:00:00.000Z" }), {}, undefined).update.occurredAt, 1793664000);
+});
+
+test("a checkout is dated by its order's creation, not by a later edit of the order, and never later than its envelope", () => {
+  const order = { id: "ord_k", status: "paid", transaction: "tran_k", created_at: "2026-11-01T08:30:00.000Z", updated_at: "2026-11-03T00:00:00.000Z" };
+  const resent = map("checkout.completed", checkout({ order }), {}, 1793880000000).update;
+  // Wrong (VG-116): the envelope's time, so the resend counts a fresh month
+  // from the day it was pressed. Wrong too: the order's updated_at, an edit
+  // made after the money was taken.
+  assert.equal(resent.occurredAt, 1793521800);
+  assert.equal(resent.periodEndFromCharge, 1793521800);
+  // Wrong: an order time later than its envelope is trusted.
+  const early = map("checkout.completed", checkout({ order }), {}, 1793500000000).update;
+  assert.equal(early.periodEndFromCharge, 1793500000);
+  // The period the nested subscription names is the one it had at the
+  // checkout: a floor, so a late or resent checkout cannot shorten a period a
+  // renewal named since.
+  assert.equal(resent.periodEndIsFloor, true);
+});
+
+test("an expiry that carries a scheduled cancellation into effect ends at its period end, not when the cancellation was asked for", () => {
+  // Creem's scheduled_cancel example has canceled_at null, and an expiry
+  // "doesn't change the subscription", so its updated_at is when the customer
+  // asked to cancel. Wrong: that, or the envelope, as the cancellation's end.
+  const expiry = map("subscription.expired", subscription({ status: "scheduled_cancel", updated_at: "2026-11-03T00:00:00.000Z" }), {}, 1793880000000).update;
+  assert.equal(expiry.status, "canceled");
+  assert.equal(expiry.endedAt, 1796256000);
+  // Control: a canceled_at, when there is one, is the end.
+  const named = map("subscription.expired", subscription({ status: "scheduled_cancel", canceled_at: "2026-11-06T00:00:00.000Z" }), {}, 1793880000000).update;
+  assert.equal(named.endedAt, 1793923200);
+  // Control: a cancellation event naming no canceled_at is dated by its own time.
+  const canceled = map("subscription.canceled", subscription({ status: "canceled", updated_at: "2026-11-03T00:00:00.000Z" }), {}, 1793880000000).update;
+  assert.equal(canceled.endedAt, 1793664000);
+});

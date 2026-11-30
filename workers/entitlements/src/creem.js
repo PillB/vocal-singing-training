@@ -381,7 +381,11 @@ function mapCheckout(checkout, env) {
     // `periodEndFromCharge` below bounds this to one plan interval from the
     // checkout, so a subscription whose own events never arrive sells a month
     // rather than a lifetime.
-    periodEnd: subscriptionPeriodEnd(subscription && typeof subscription === "object" ? subscription : null)
+    periodEnd: subscriptionPeriodEnd(subscription && typeof subscription === "object" ? subscription : null),
+    // The nested subscription is the one it was when the checkout completed. A
+    // resent checkout (VG-116) or a late one carries that first period, so it
+    // may lengthen what is stored and never shorten a period a renewal named.
+    periodEndIsFloor: true
   };
 }
 
@@ -418,7 +422,6 @@ function checkoutPaid(checkout) {
 function mapSubscription(subscription, env, eventType) {
   const paid = eventType === "subscription.paid";
   const { plan, planSource, unlisted } = planForProduct(subscriptionProduct(subscription), env);
-  const endedAt = isoSeconds(subscription && subscription.canceled_at);
   const status = subscriptionEventStatus(subscription, eventType);
   return {
     provider: "creem",
@@ -456,7 +459,7 @@ function mapSubscription(subscription, env, eventType) {
     // through its own path, none of which reads this field. Everywhere else in
     // this worker the same tie-break goes the same way.
     periodEndIsFloor: true,
-    endedAt: status === "canceled" ? endedAt : undefined,
+    endedAt: status === "canceled" ? creemEndedAt(subscription, eventType) : undefined,
     // Only a cancellation ends a Creem subscription for good: the event, an
     // expiry whose snapshot says canceled or scheduled_cancel
     // (`subscriptionEventStatus`), or money going back whose subscription says
@@ -483,6 +486,28 @@ function mapSubscription(subscription, env, eventType) {
     // the card, the Pro they had paid for (red team rt2, truth-1).
     terminal: status === "canceled"
   };
+}
+
+/**
+ * When a cancelled Creem subscription ended: its `canceled_at`; for an expiry
+ * that carries a scheduled cancellation into effect and names no
+ * `canceled_at` (Creem's example of one has null), the end of the period it
+ * ran to, which is when Creem says it "transitions to `canceled`"; otherwise
+ * null, and the event's own time stands in (`stampCreemUpdate`).
+ *
+ * Not the event's time for that expiry: an expiry "doesn't change the
+ * subscription", so its `updated_at` is when the customer asked to cancel,
+ * mid-period, and the cancellation would be dated weeks before it took effect.
+ * @param {Object} subscription Creem subscription object.
+ * @param {string} eventType The event's type.
+ * @returns {number|null} Unix seconds or null.
+ */
+function creemEndedAt(subscription, eventType) {
+  const canceledAt = isoSeconds(subscription && subscription.canceled_at);
+  if (Number.isFinite(canceledAt) || eventType !== "subscription.expired") {
+    return canceledAt;
+  }
+  return subscription.status === "scheduled_cancel" ? isoSeconds(subscription.current_period_end_date) : null;
 }
 
 /** The product a subscription names: its own `product`, else the first item's `product_id`. */
@@ -760,12 +785,52 @@ export function mapCreemEvent(event, env) {
   return { handled: true, update };
 }
 
+/**
+ * When the state an event carries was true: the object's own last edit (a
+ * checkout's, its order's creation), never later than the envelope that sent
+ * it, and the envelope alone when the object names no time.
+ *
+ * The envelope's `created_at` is when the event was SENT, and a manual resend
+ * from the dashboard gets a new one (docs.creem.io/code/webhooks: "a manual
+ * resend is sent with a new `id` and `created_at`"), while the object stays
+ * the snapshot sent the first time. Dated by the envelope, an old pause or an
+ * old checkout resent after newer events is taken for the newest thing Creem
+ * has said (VG-115, VG-116). A subscription's `updated_at` is "the date and
+ * time when the subscription was last updated" (SubscriptionEntity, required),
+ * and Creem's own Convex component orders subscription writes by it. A
+ * checkout carries no time of its own; its order's `created_at` is when the
+ * money was taken. The order's `updated_at` is not used: an order edited
+ * later (a refund note) would date the purchase after newer events.
+ *
+ * Bounded by the envelope, because an object cannot have been edited after
+ * the event carrying it was sent: a clock-skewed or forged `updated_at` far in
+ * the future would otherwise make one event outrank every later one.
+ * @param {{eventType: string, created_at?: unknown}} event Creem event envelope.
+ * @param {Object} object The event's object.
+ * @returns {number|null} Unix seconds or null.
+ */
+function creemStateTime(event, object) {
+  const sent = epochSeconds(event.created_at);
+  const own = objectEditedAt(event.eventType, object);
+  return Number.isFinite(own) && Number.isFinite(sent) ? Math.min(own, sent) : (own ?? sent);
+}
+
+/** The object's own time: a checkout's order creation, otherwise the object's `updated_at`. */
+function objectEditedAt(eventType, object) {
+  if (eventType === "checkout.completed") {
+    const order = object.order && typeof object.order === "object" ? object.order : null;
+    return isoSeconds(order && order.created_at);
+  }
+  return isoSeconds(object.updated_at);
+}
+
 /** Write onto a mapped update when it happened: occurredAt, and from it reversedAt, endedAt and periodEndFromCharge. */
 function stampCreemUpdate(update, event, object) {
-  // When the event was emitted, so a retried or delayed delivery cannot undo a
-  // newer one. Creem guarantees neither ordering nor exactly-once delivery: it
-  // makes five attempts over 24 hours and a manual resend gets a new id.
-  update.occurredAt = epochSeconds(event.created_at);
+  // When the state was true, so a retried, delayed or resent delivery cannot
+  // undo a newer one. Creem guarantees neither ordering nor exactly-once
+  // delivery: it makes five attempts over 24 hours and a manual resend gets a
+  // new id and a new created_at (see creemStateTime).
+  update.occurredAt = creemStateTime(event, object);
   if (update.isReversal) {
     update.reversedAt = update.occurredAt ?? epochSeconds(object.created_at);
     // A refund or a dispute carries no status, plan or period, so it stays

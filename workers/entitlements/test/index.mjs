@@ -120,3 +120,10 @@ import "./rt2-creem-reversal.test.mjs";
 // on all three rails on D1 and on KV, and the two clocks the stale check was
 // handed wrong (a refund's; a Mercado Pago charge's last edit). 2026-11-25.
 import "./webhook-order.test.mjs";
+
+// A Creem event resent by hand from the dashboard carries a new id and a new
+// created_at and the object it sent the first time: dated by the object's own
+// time, it no longer outranks what happened since (VG-115), and a resent
+// checkout no longer counts a fresh month from the day it was pressed (VG-116).
+import "./creem-resend-snapshot.test.mjs";
+import "./creem-resend-checkout.test.mjs";

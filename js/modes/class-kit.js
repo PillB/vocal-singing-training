@@ -504,6 +504,7 @@
     if (!box) return;
     const st = mode.state;
     st.selfRate = { effort: null, flags: {} };
+    st.selfBox = box;
     const paint = () => {
       const r = st.selfRate;
       box.querySelectorAll("[data-cls-effort]").forEach((b) => {
@@ -517,13 +518,13 @@
     };
     box.addEventListener("click", (e) => {
       const b = e.target.closest("[data-cls-effort]");
-      if (!b) return;
+      if (!b || box.disabled) return;
       st.selfRate.effort = Number(b.dataset.clsEffort);
       paint();
     });
     box.addEventListener("change", (e) => {
       const c = e.target.closest("[data-cls-flag]");
-      if (!c) return;
+      if (!c || box.disabled) return;
       st.selfRate.flags[c.dataset.clsFlag] = !!c.checked;
       paint();
     });
@@ -531,6 +532,10 @@
 
   /** The patch Stop writes for the self-rating: only what the learner answered. */
   function selfRatePatch(st) {
+    // Stop is the last moment the answer reaches the rating form: the chips
+    // and boxes go quiet, so a later tap cannot look as if it counted (the
+    // form below still takes a change). The next take mounts a new panel.
+    if (st && st.selfBox) st.selfBox.disabled = true;
     const r = st && st.selfRate;
     return r && finite(r.effort) ? { effort: r.effort } : {};
   }
@@ -729,6 +734,15 @@
 
   /* —— The shared four-step controller —— */
 
+  /**
+   * Run a step's code with the mode's language pairs recorded (js/practice-
+   * modes.js recording), so every L() text a step writes during the take,
+   * not only those written at render, is relabelled after a language switch.
+   */
+  function inStep(mode, fn) {
+    return MK && MK.recording ? MK.recording(mode, fn) : fn();
+  }
+
   function showButtons(mode, step) {
     const st = mode.state;
     const next = mode.$("[data-cls-next]");
@@ -742,14 +756,14 @@
     const st = mode.state;
     if (!mode.hud) return;
     const cur = steps[st.stage];
-    if (cur && cur.leave) cur.leave.call(mode);
+    if (cur && cur.leave) inStep(mode, () => cur.leave.call(mode));
     st.stage = clamp(i, 0, 3);
     st.stageAt = performance.now();
     st.playGen = (st.playGen || 0) + 1;
     setStage(mode, st.stage, "");
     const nx = steps[st.stage];
     showButtons(mode, nx);
-    if (nx && nx.enter) nx.enter.call(mode);
+    if (nx && nx.enter) inStep(mode, () => nx.enter.call(mode));
   }
 
   /**
@@ -776,7 +790,7 @@
       frame(frame, nowMs) {
         if (!st.live || st.stopped) return;
         const s = steps[st.stage];
-        if (s && s.frame && s.frame.call(mode, frame, nowMs) === "next") goStage(mode, steps, st.stage + 1);
+        if (s && s.frame && inStep(mode, () => s.frame.call(mode, frame, nowMs)) === "next") goStage(mode, steps, st.stage + 1);
       }
     };
     if (mode.hud) {
@@ -790,7 +804,7 @@
         if (!e.target.closest("[data-cls-replay]")) return;
         unlockInTap();
         const s = steps[st.stage];
-        if (s && s.replay) s.replay.call(mode);
+        if (s && s.replay) inStep(mode, () => s.replay.call(mode));
       });
       showButtons(mode, steps[0]);
     }

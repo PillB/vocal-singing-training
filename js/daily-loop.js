@@ -176,6 +176,16 @@
     "s16-major-scale-coord": ["escala mayor", "the major scale"],
     "s10-five-note": ["escala de cinco notas", "the five-note scale"],
     "s9-pitch-match": ["afinar una nota", "pitch matching"],
+    // Class 2 (docs/65): the route's and the skill lessons' step names, in
+    // the same lowercase short form as the rest, not the catalog titles.
+    "s29-m-scale": ["escala con M", "scale on M"],
+    "s30-m-to-ma": ["de M a MA", "M to MA"],
+    "s31-melody-memory": ["recordar la melodía", "recall the melody"],
+    "s32-chord-hold": ["tu nota en el acorde", "your note in the chord"],
+    "s33-harmony-line": ["línea de armonía", "harmony line"],
+    "s34-i-to-a": ["de I a A", "I to A"],
+    "s35-twang-ney": ["twang con ney", "twang on ney"],
+    "s36-song-line-apply": ["llevarlo a una frase", "into a song line"],
     "v1-diction": ["dicción", "diction"],
     "v2-volume": ["volumen", "volume"],
     "v3-soft-palate": ["velo del paladar", "soft palate"],

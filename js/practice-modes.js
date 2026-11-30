@@ -11727,7 +11727,8 @@
     pzLevel,
     pzSec,
     pzPl,
-    quantile
+    quantile,
+    recording
   });
 
   global.VTPracticeModes = Registry;

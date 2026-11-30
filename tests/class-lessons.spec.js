@@ -127,3 +127,119 @@ test.describe("class lessons: the shared frame", () => {
     await expect(page.locator(".breakdown li", { hasText: "Effort you felt" })).toContainText("Not answered · not scored");
   });
 });
+
+test.describe("class lessons: the strip on phones and on its side", () => {
+  test("after Stop the effort chips go quiet: a later tap changes neither the panel nor the rating form", async ({ page }) => {
+    await boot(page, { lang: "es" });
+    await openExercise(page, "s29-m-scale");
+    await startPractice(page);
+    const next = page.locator("#mode-hud [data-cls-next]");
+    for (let i = 0; i < 3; i++) await next.click();
+    await page.locator('#mode-hud [data-cls-effort="4"]').click();
+    await stopPractice(page);
+    await creditTake(page);
+    await expect(page.locator('#mode-hud [data-cls-effort="9"]')).toBeDisabled();
+    await expect(page.locator('#mode-hud [data-cls-flag="pain"]')).toBeDisabled();
+    const effort = page.locator('#metrics-form select[name="effort"]');
+    await expect(effort).toHaveValue("4");
+    // A tap now cannot look as if it counted
+    await page.locator('#mode-hud [data-cls-effort="9"]').dispatchEvent("click");
+    await expect(page.locator('#mode-hud [data-cls-effort="9"]')).toHaveAttribute("aria-pressed", "false");
+    await expect(effort).toHaveValue("4");
+  });
+
+  test("360x740: one row of steps with only the current one named, and no second copy of the cue", async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 740 });
+    await boot(page, { lang: "es" });
+    await openExercise(page, "s29-m-scale");
+    await startPractice(page);
+    const pills = page.locator("#mode-hud .cls-stage");
+    await expect(pills).toHaveCount(4);
+    const g = await page.evaluate(() =>
+      [...document.querySelectorAll("#mode-hud .cls-stage")].map((p) => {
+        const label = p.querySelector("span:not(.cls-num)");
+        return { top: Math.round(p.getBoundingClientRect().top), named: label.getBoundingClientRect().width > 2, name: p.textContent.replace(/\s+/g, "").trim() };
+      })
+    );
+    expect(new Set(g.map((x) => x.top)).size, "the four steps on one row").toBe(1);
+    expect(g.map((x) => x.named), "only the current step shows its name").toEqual([true, false, false, false]);
+    expect(g.map((x) => x.name), "every step keeps its name for a screen reader").toEqual(["1Escucha", "2Juntos", "3Túsolo", "4¿Cómofue?"]);
+    await expect(page.locator("#mode-cue"), "the profile's cue does not repeat the lesson's").toBeHidden();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+    await stopPractice(page);
+  });
+
+  test("740x360, step 4: the strip stays above the Detener rail and every effort chip and box can be reached", async ({ page }) => {
+    await page.setViewportSize({ width: 740, height: 360 });
+    await boot(page, { lang: "es" });
+    await openExercise(page, "s29-m-scale");
+    await startPractice(page);
+    const next = page.locator("#mode-hud [data-cls-next]");
+    for (let i = 0; i < 3; i++) await next.click();
+    const m = await page.evaluate(() => ({
+      strip: document.querySelector("#stage-coach").getBoundingClientRect().bottom,
+      rail: document.querySelector("#hud-bottom-rail").getBoundingClientRect().top
+    }));
+    expect(m.strip, "the lesson's strip ends above the bottom rail").toBeLessThanOrEqual(m.rail + 1);
+    const chips = await page.evaluate(() => [...document.querySelectorAll("#mode-hud [data-cls-effort]")].map((b) => Math.round(b.getBoundingClientRect().top)));
+    expect(new Set(chips).size, "eleven chips, one row").toBe(1);
+    // The pain box is reached by scrolling the strip, then takes the tap itself
+    await page.locator('#mode-hud [data-cls-flag="pain"]').check();
+    await expect(page.locator("#mode-hud [data-cls-advice]")).toContainText("Para por hoy");
+    await page.locator('#mode-hud [data-cls-effort="3"]').click();
+    await expect(page.locator('#mode-hud [data-cls-effort="3"]')).toHaveAttribute("aria-pressed", "true");
+    await stopPractice(page);
+  });
+});
+
+test.describe("class lessons: a language switch in the middle of a lesson", () => {
+  test("switched during step 3, the lesson reads in English once the take stops: who-line, steps and the cue written mid-take", async ({ page }) => {
+    await boot(page, { lang: "es" });
+    await openExercise(page, "s29-m-scale");
+    await startPractice(page);
+    const next = page.locator("#mode-hud [data-cls-next]");
+    await next.click();
+    await next.click();
+    // Step 3, written during the take (its cue too), in Spanish
+    await expect(page.locator("#mode-hud [data-cls-who]")).toHaveText(/Lo haces tú/);
+    const cueEs = (await page.locator("#mode-hud [data-cls-cue]").textContent()).trim();
+    expect(cueEs.length, "control: step 3 has a cue").toBeGreaterThan(5);
+    await page.evaluate(() => document.getElementById("btn-lang").click());
+    await page.waitForFunction(() => window.VTI18n.lang === "en");
+    await page.waitForTimeout(400);
+    // The app keeps a running take's panel as it is (js/app.js switchExerciseLanguage) ...
+    expect(await page.evaluate(() => document.body.classList.contains("practice-live")), "the take goes on").toBe(true);
+    // ... and relabels it at Stop: every string the lesson wrote, before or during the take
+    await stopPractice(page);
+    await expect(page.locator("#mode-hud [data-cls-who]")).toHaveText(/You do it/);
+    await expect(page.locator("#mode-hud .cls-stage").nth(2)).toHaveText("3On your own");
+    const words = await page.evaluate(() => document.querySelector("#mode-hud").innerText);
+    expect(words, "no Spanish left in the lesson's panel").not.toMatch(/[áéíóúñ¿¡]|\b(canta|escucha|nota|tú|guía|esfuerzo)\b/i);
+  });
+});
+
+test.describe("class lessons: what a step writes during the take is relabelled too", () => {
+  test("a cue a step writes only while it runs is recorded for the switch (the kit wraps each step)", async ({ page }) => {
+    await boot(page, { lang: "es" });
+    const r = await page.evaluate(() => {
+      const K = window.VTClassKit;
+      const hud = document.createElement("div");
+      const mode = { state: {}, hud, _lpairs: new Map(), $: (s) => hud.querySelector(s) };
+      hud.innerHTML = K.stagesHtml();
+      const steps = [
+        { enter() { K.setCue(this, K.L("Solo al entrar en el paso", "Only on entering the step")); } },
+        { frame() { K.setCue(this, K.L("Solo en un fotograma", "Only in a frame")); return "next"; } },
+        {}
+      ];
+      const lesson = K.lesson(mode, steps);
+      const outside = K.L("Fuera de la lección", "Outside the lesson");
+      lesson.start();
+      lesson.go(1);
+      lesson.frame({}, performance.now());
+      return { keys: [...mode._lpairs.keys()], outside };
+    });
+    expect(r.keys, "written on entering a step").toContain("Solo al entrar en el paso");
+    expect(r.keys, "written in a step's frame").toContain("Solo en un fotograma");
+    expect(r.keys, "control: a text written outside any step is not the mode's").not.toContain(r.outside);
+  });
+});

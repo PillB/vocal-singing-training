@@ -16,8 +16,8 @@
     "sha": "78e90230c5c5f665"
   },
   "css/scenes/class.css": {
-    "v": "20261130b",
-    "sha": "25bb5b352f6c690f"
+    "v": "20261130c",
+    "sha": "3d1e25f58e9736f6"
   },
   "css/scenes/dynamics.css": {
     "v": "20261002a",
@@ -120,8 +120,8 @@
     "sha": "3cb392b8987ff544"
   },
   "js/daily-loop.js": {
-    "v": "20261130a",
-    "sha": "d9887bda65c5db95"
+    "v": "20261130b",
+    "sha": "8738bffb0edc271c"
   },
   "js/exercise-viz.js": {
     "v": "20261112b",
@@ -172,20 +172,20 @@
     "sha": "3604a32916fcd48e"
   },
   "js/modes/class-kit.js": {
-    "v": "20261130b",
-    "sha": "13290eb1774b0d8c"
+    "v": "20261130c",
+    "sha": "6dac2a99fda6ec1b"
   },
   "js/modes/class-scale.js": {
-    "v": "20261130a",
-    "sha": "1bbf5c71a3bcf223"
+    "v": "20261130b",
+    "sha": "896d5ca7e32e2276"
   },
   "js/modes/harmony-line.js": {
     "v": "20261130a",
     "sha": "139fd489f875630c"
   },
   "js/modes/melody-memory.js": {
-    "v": "20261130a",
-    "sha": "0e32151a9d9651cd"
+    "v": "20261130b",
+    "sha": "6aefe488187dac3c"
   },
   "js/modes/twang-compare.js": {
     "v": "20261130a",
@@ -216,8 +216,8 @@
     "sha": "1155596a5c7cd831"
   },
   "js/practice-modes.js": {
-    "v": "20261130a",
-    "sha": "911b0a232eac552e"
+    "v": "20261130b",
+    "sha": "7588085163805279"
   },
   "js/practice-profiles.js": {
     "v": "20261130a",

@@ -128,6 +128,16 @@ for (const layout of [
     await expect(second.locator(".set-card")).toHaveCount(3);
     for (const id of ["s-skill-pitch", "s-skill-memory", "s-skill-harmony"]) await expect(second.locator(`[data-set="${id}"]`)).toBeVisible();
     await expect(second.locator('[data-set="s-skill-closure"]')).toHaveCount(0);
+    // Each step is named short and lowercase, as on every other card, never by its capitalised catalog title ("Hold Your Note in the Chord")
+    const steps = await second.evaluate(() => [...document.querySelectorAll(".set-card")].flatMap((card) => {
+      const set = VTSets.SKILL_SETS.find((s) => s.id === card.dataset.set);
+      const all = [...VT_EXERCISES.singing, ...VT_EXERCISES.vocal];
+      return [...card.querySelectorAll(".set-steps li")].map((li, i) => ({
+        shown: li.textContent.trim(), title: VTI18n.exTitle(all.find((x) => x.id === set.steps[i][0]))
+      }));
+    }));
+    expect(steps.length, "every step of the three pitch cards is drawn").toBe(await second.evaluate(() => VTSets.SKILL_SETS.filter((s) => s.focus === "pitch" && s.track === "singing").reduce((n, s) => n + s.steps.length, 0)));
+    for (const s of steps) expect(s.shown, JSON.stringify(s)).toMatch(/^[a-záéíóúñ]/);
     await second.keyboard.press("Escape");
     await expect(second.locator("#sets-sheet")).toBeHidden();
     await expect(second.locator("#btn-skill-first")).toBeFocused();

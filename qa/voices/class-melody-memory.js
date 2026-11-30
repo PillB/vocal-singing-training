@@ -1,0 +1,107 @@
+/**
+ * Synthetic singers for the melody-memory lesson (s31, js/modes/melody-memory.js);
+ * qa only, loaded after qa/synthetic-voice.js by tests/helpers/voice.js.
+ *
+ * They follow the lesson the way a learner follows the screen: the step pill
+ * that is current (the mode's `stage`), the guide that is playing, and the
+ * moment the app says "your turn" (step 3's `sing` phase).
+ *
+ *   mmEcho   silent while the phrase plays (step 1), sings along with the
+ *            guide (step 2), and sings the phrase back right on its own
+ *            (step 3); from its second phrase on it starts two semitones low
+ *            (the same tune in another key)
+ *   mmWrong  can sing it with the guide but not alone: in "Together"
+ *            (stage 1) it sings the phrase right, on its own (stage 2) it
+ *            sings every step in the other direction
+ *   mmBleed  a speaker reaching the microphone: while the piano plays in
+ *            step 1 the microphone hears a tone; otherwise sings like mmEcho
+ */
+(function () {
+  const V = window.__VTVoice;
+  if (!V || !V.define) return;
+
+  const hz = (m) => 440 * Math.pow(2, (m - 69) / 12);
+  const lesson = () => window.VTApp?.getState?.()?.modeInstance?.state || null;
+  const NOTE_MS = 500;
+
+  /** Sing `midis` from now, `ms` each, legato on one breath, then stop. */
+  function phrase(h, midis, ms) {
+    h.vibrato(10);
+    midis.forEach((m, k) =>
+      h.at(k * ms, () => {
+        h.setPitch(hz(m), 0.03);
+        if (k === 0) h.voiceOn(0.3, 0.04);
+      })
+    );
+    h.at(midis.length * ms, () => h.voiceOff(0.08));
+  }
+
+  /** Step 2: join the guide voice on its first note, on the audio clock. */
+  function singAlong(h, st, done) {
+    const plan = st.stepPlan;
+    const P = window.VTPiano;
+    if (!plan || !P || !P.ctx || st.s3) return;
+    const key = `along:${st.item}:${plan.t0}`;
+    if (done.has(key)) return;
+    done.add(key);
+    const lead = 1.0; // the lesson's count-in (VTClassLogic.melodyMemory.LEAD)
+    const wait = Math.max(0, (plan.t0 + lead - P.ctx.currentTime) * 1000);
+    h.at(wait, () => phrase(h, st.target.slice(), Math.round(st.ph.dur * 1000)));
+  }
+
+  /**
+   * A singer: `solo(st)` is what it sings when the app says "your turn".
+   * `onListen(st)` runs on each tick of step 1.
+   */
+  function singer(h, solo, onListen) {
+    const done = new Set();
+    h.every(40, () => {
+      const st = lesson();
+      if (!st || !st.ph || !Array.isArray(st.target)) return;
+      if (st.stage === 0 && onListen) onListen(st);
+      if (st.stage === 1) singAlong(h, st, done);
+      const s3 = st.s3;
+      if (s3 && s3.phase === "sing" && s3.cap) {
+        const key = `solo:${st.item}:${s3.cap.t0}`;
+        if (done.has(key)) return;
+        done.add(key);
+        const notes = solo(st);
+        h.at(250, () => phrase(h, notes, NOTE_MS));
+      }
+    });
+  }
+
+  V.define("mmEcho", (h) => {
+    singer(h, (st) => st.target.map((m) => (st.item >= 2 ? m - 2 : m)));
+  });
+
+  V.define("mmWrong", (h) => {
+    singer(h, (st) => {
+      if (st.stage === 1) return st.target.slice();
+      const first = st.target[0];
+      return st.target.map((m) => first - (m - first));
+    });
+  });
+
+  V.define("mmBleed", (h) => {
+    let on = false;
+    singer(
+      h,
+      (st) => st.target.slice(),
+      (st) => {
+        const P = window.VTPiano;
+        const sounding = !!(P && P.isSounding && P.isSounding(0));
+        if (sounding && !on) {
+          // The speaker's piano, heard back: its tonic, steady, no vibrato
+          h.vibrato(0);
+          h.setPitch(hz(st.target[0]), 0.02);
+          h.voiceOn(0.2, 0.02);
+          on = true;
+        } else if (!sounding && on) {
+          h.voiceOff(0.02);
+          on = false;
+        }
+      }
+    );
+  });
+})();

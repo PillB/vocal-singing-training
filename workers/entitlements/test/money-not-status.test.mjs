@@ -544,3 +544,114 @@ for (const [store, makeEnv] of ENVS) {
     assert.equal(ranOut.answer.status, 403, JSON.stringify(ranOut.answer.body));
   });
 }
+
+// ------------------------------------------------------------------ round 3: what the round-2 rules broke
+
+/*
+ * Found by the red team of round 2. A SEPA subscription bought in Checkout:
+ * Stripe makes it active at once, and when the debit fails "the invoice
+ * remains `open` and the subscription becomes `past_due`"; the checkout says
+ * async_payment_failed ("Email the customer and request that they attempt
+ * the payment again"). The customer then pays the open invoice: invoice.paid
+ * and customer.subscription.updated to active ("pay the most recent
+ * non-voided invoice"). The failed debit leaves the license refused until
+ * money arrives, so the "active" processed before the money is held back;
+ * since the invoice stopped saying "active" (VG-103), nothing lifted the
+ * refusal, the record stayed "canceled" (no billing rail, no checkout guard),
+ * and a failure redelivered after the payment cut the month at the failed
+ * debit (403, the browser forgets its licence). On main the invoice said
+ * "active": 200 and open in every order.
+ */
+const F_T0 = NOW - 6 * DAY;
+const F_FAILED = F_T0 + 4 * DAY;
+const F_PAID = F_T0 + 5 * DAY;
+const F_END = F_T0 + 30 * DAY;
+const F_PRICE = { id: "price_vg103_failed_first", recurring: { interval: "month", interval_count: 1 } };
+const fSub = (status) => ({ id: "sub_vg103f", customer: "cus_vg103f", status, current_period_end: F_END, items: { data: [{ price: F_PRICE, current_period_end: F_END }] } });
+const fSession = (paymentStatus) => ({ id: "cs_vg103f", object: "checkout.session", mode: "subscription", subscription: "sub_vg103f", customer: "cus_vg103f", payment_status: paymentStatus, status: "complete" });
+const fInvoice = (paid) => ({ id: "in_vg103f", subscription: "sub_vg103f", customer: "cus_vg103f", billing_reason: "subscription_create", ...(paid ? { payment_intent: "pi_vg103f" } : {}), lines: { data: [{ period: { start: F_T0, end: F_END }, price: { id: F_PRICE.id } }] } });
+const FAILED_FIRST = {
+  setUp: [
+    { id: "evt_f1", type: "customer.subscription.created", created: F_T0, data: { object: fSub("active") } },
+    { id: "evt_f2", type: "checkout.session.completed", created: F_T0 + 1, data: { object: fSession("unpaid") } }
+  ],
+  asyncFailed: { id: "evt_f3", type: "checkout.session.async_payment_failed", created: F_FAILED, data: { object: fSession("unpaid") } },
+  invoiceFailed: { id: "evt_f4", type: "invoice.payment_failed", created: F_FAILED, data: { object: fInvoice(false) } },
+  pastDue: { id: "evt_f5", type: "customer.subscription.updated", created: F_FAILED, data: { object: fSub("past_due") } },
+  invoicePaid: { id: "evt_f6", type: "invoice.paid", created: F_PAID, data: { object: fInvoice(true) } },
+  active: { id: "evt_f7", type: "customer.subscription.updated", created: F_PAID, data: { object: fSub("active") } }
+};
+const F_ENVS = [["KV", () => createTestEnv({ STRIPE_PRICE_PRO_MONTHLY: F_PRICE.id })], ["D1", () => createAccountEnv({ STRIPE_PRICE_PRO_MONTHLY: F_PRICE.id })]];
+
+for (const [store, makeEnv] of F_ENVS) {
+  test(`VG-103, Stripe, ${store}: a SEPA debit that failed, then the open invoice paid, is Pro with the subscription open, in all 120 orders`, async () => {
+    const { asyncFailed, invoiceFailed, pastDue, invoicePaid, active } = FAILED_FIRST;
+    for (const order of permutationsOf([asyncFailed, invoiceFailed, pastDue, invoicePaid, active])) {
+      const { record, answer: a } = await stripeAnswer(makeEnv, [...FAILED_FIRST.setUp, ...order], "sub_vg103f");
+      const label = `${order.map((e) => e.id).join(" > ")}: ${JSON.stringify(a.body)}, status ${record.status}, periodEnd ${record.periodEnd - NOW}`;
+      // Wrong in round 2: 200 with the record "canceled" (not open), or 403 with the month cut at the failed debit.
+      assert.equal(a.status, 200, label);
+      assert.equal(isOpenSubscription(record), true, label);
+    }
+  });
+
+  test(`VG-103 control, Stripe, ${store}: the same debit failed and not paid is refused (402) and keeps its licence, in all six orders`, async () => {
+    const { asyncFailed, invoiceFailed, pastDue } = FAILED_FIRST;
+    for (const order of permutationsOf([asyncFailed, invoiceFailed, pastDue])) {
+      const { answer: a } = await stripeAnswer(makeEnv, [...FAILED_FIRST.setUp, ...order], "sub_vg103f");
+      assert.equal(a.status, 402, `${order.map((e) => e.id).join(" > ")}: ${JSON.stringify(a.body)}`);
+    }
+  });
+}
+
+/*
+ * Found by the red team of round 2. A one-off Mercado Pago payment is its own
+ * lifecycle: its status is the license's. A buyer's dispute turns it
+ * `in_mediation` ("The payment is under a mediation or dispute process"),
+ * mapped to "pending", which withholds Pro while the licence stays on file so
+ * a mediation won gives it back (VG-119). The round-2 rule that a "pending"
+ * does not re-pend a record whose money is confirmed was written for a
+ * subscription's late `incomplete`; applied to a one-off payment it kept Pro
+ * for the whole dispute. Main answered 202.
+ */
+const MED_PAID = NOW - 5 * DAY;
+const oneOff = (id, status, editedAt) => ({
+  id, status, status_detail: status === "in_mediation" ? "pending" : "accredited",
+  description: "Vocal Studio Pro anual", payer: { id: 55 },
+  date_created: iso(MED_PAID), date_approved: iso(MED_PAID), date_last_updated: iso(editedAt)
+});
+
+async function claimOneOff(env, paymentId) {
+  const res = await handleRequest(post("/v1/claim", JSON.stringify({ provider: "mercadopago", sessionId: String(paymentId) }), { "cf-connecting-ip": "203.0.113.119" }), env, { ledger: NO_WAIT });
+  return answer(res);
+}
+
+async function disputedOneOff(makeEnv, paymentId, ending) {
+  const env = makeEnv();
+  await deliverMercadoPago(env, "payment", oneOff(paymentId, "approved", MED_PAID));
+  const claim = await claimOneOff(env, paymentId);
+  assert.equal(claim.status, 200, `the paid one-off is claimed: ${JSON.stringify(claim.body)}`);
+  assert.ok(claim.body.token, "and gets Pro before the dispute");
+  await deliverMercadoPago(env, "payment", oneOff(paymentId, "in_mediation", NOW - 2 * DAY));
+  if (ending) {
+    await deliverMercadoPago(env, "payment", oneOff(paymentId, ending, NOW - DAY));
+  }
+  return refresh(env, claim.body.licenseId);
+}
+
+for (const [store, makeEnv] of ENVS) {
+  test(`VG-119, Mercado Pago, ${store}: a one-off payment under dispute withholds Pro (202) and keeps the licence`, async () => {
+    const during = await disputedOneOff(makeEnv, 7770101, null);
+    // Wrong in round 2: 200 with a token for the whole dispute.
+    assert.equal(during.status, 202, JSON.stringify(during.body));
+    assert.equal(during.body.token, undefined);
+  });
+
+  test(`VG-119 control, Mercado Pago, ${store}: the mediation won gives Pro back, and lost ends it (403)`, async () => {
+    const won = await disputedOneOff(makeEnv, 7770102, "approved");
+    assert.equal(won.status, 200, JSON.stringify(won.body));
+    assert.ok(won.body.token);
+    const lost = await disputedOneOff(makeEnv, 7770103, "refunded");
+    assert.equal(lost.status, 403, JSON.stringify(lost.body));
+  });
+}

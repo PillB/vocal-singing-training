@@ -392,7 +392,9 @@ export function isTokenIssuable(entitlement, nowSeconds) {
  * latest time of each kind, because they are processed in any order: kept as
  * the latest only, a decline after a cancellation, processed before it,
  * hid the failed renewal before it (VG-122). Reading only the facts at or
- * before `at` is what makes the answer the same in every order.
+ * before `at` is what makes the answer the same in every order: a payment
+ * made after a deletion, processed before it, does not clear the debt the
+ * deletion ended.
  *
  * A payment in the same second as the debt clears it, and an "active" in the
  * same second does not. Money taken is the stronger fact; Stripe sends a
@@ -553,8 +555,9 @@ export function isManagedSubscription(entitlement) {
  *     QA-W-07's shape).
  * Never a one-off payment (nothing charges it again), a deleted Stripe
  * subscription, a paused or cancelled Mercado Pago one, a Creem one set to
- * cancel, or a Stripe period that ran out while the subscription still
- * reads "active" and nothing failed.
+ * cancel with no debt open (with one open, a retry may still be paid, so it
+ * is 402 by the clause above), or a Stripe period that ran out while the
+ * subscription still reads "active" and nothing failed.
  * @param {Object} entitlement Stored entitlement record.
  * @param {number} nowSeconds Unix seconds.
  * @returns {boolean} Whether the refusal can still be undone by a payment.

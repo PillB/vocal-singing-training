@@ -87,8 +87,11 @@ const STATUS_MAP = {
   trialing: "active",
   scheduled_cancel: "active",
   past_due: "past_due",
-  // Nothing is being charged and nothing is being retried. Revoke, as with
-  // Stripe's "unpaid" and "paused"; a payment brings it back.
+  // A payment failed and is not being made good: Creem moves a subscription
+  // "to `unpaid` status" while it retries a failed payment ("Treat it like
+  // `subscription.past_due` in payment-recovery UI"), and a pause charges
+  // nothing. Revoke, as with Stripe's "unpaid" and "paused"; a payment
+  // brings it back.
   unpaid: "suspended",
   paused: "suspended",
   canceled: "canceled",
@@ -873,7 +876,8 @@ const CREEM_OWING = ["unpaid", "paused"];
  * another status, for example when a paused subscription resumes", and when
  * a retry of a past-due renewal succeeds. Not `subscription.update`, which is
  * sent "without a change of status": Creem's status "remains 'active' during
- * retry period", so an "active" snapshot says nothing about a debt.
+ * retry period" (the creem-api skill's WEBHOOKS page, read 23 November
+ * 2026), so an "active" snapshot says nothing about a debt.
  * @param {Object} update Mapped update, already dated.
  * @param {string} eventType The event's type.
  * @returns {number|null} Unix seconds or null.

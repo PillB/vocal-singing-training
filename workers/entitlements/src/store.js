@@ -1196,6 +1196,9 @@ function applyUpdate(record, update, existing, now) {
   applyIfPresent(record, "customerId", update.customerId);
   applyIfPresent(record, "subscriptionId", update.subscriptionId);
 
+  // Read before the payment below clears a failed one: whether this license
+  // is still waiting for its first money, so the money can settle it.
+  const waiting = waitsForFirstMoney(record);
   // So is money: once a payment is confirmed it stays confirmed, whatever order
   // the events arrive in. "Not paid" only holds while no confirmation has been
   // seen. Records stored before this field existed have none.
@@ -1214,7 +1217,7 @@ function applyUpdate(record, update, existing, now) {
   }
   const stale = ended || (!update.terminal && (held || isStaleUpdate(record, update)));
   if (!stale) {
-    applyCurrentState(record, update, existing, now);
+    applyCurrentState(record, update, existing, now, waiting);
   } else if (!ended) {
     applyStaleUpdate(record, update, now);
   }
@@ -1464,17 +1467,21 @@ function heldByFailedPayment(record, update) {
  * @param {Object} update Entitlement update descriptor.
  * @param {Object|null} existing The record as read, or null for a new license.
  * @param {number} now Unix seconds.
+ * @param {boolean} waiting Whether the license was still waiting for its first money (`waitsForFirstMoney`).
  * @returns {void}
  */
-function applyCurrentState(record, update, existing, now) {
+function applyCurrentState(record, update, existing, now, waiting) {
   const before = existing ? record.status : null;
   const planBefore = record.plan;
   applyIfPresent(record, "plan", update.plan);
   // A subscription money was confirmed for is not waiting for it: a "pending"
   // processed after its payment (an incomplete subscription's own notice, an
-  // unpaid checkout) leaves the status the payment settled.
-  applyIfPresent(record, "status", update.status === "pending" && record.paid === true ? undefined : update.status);
-  applyImpliedStatus(record, update);
+  // unpaid checkout) leaves the status the payment settled. Only a
+  // subscription: a one-off payment's status is the license's, and its
+  // "pending" after the money is a dispute (Mercado Pago's `in_mediation`),
+  // which withholds Pro (VG-119).
+  applyIfPresent(record, "status", update.status === "pending" && record.paid === true && record.subscriptionId ? undefined : update.status);
+  applyImpliedStatus(record, update, waiting);
   applyIfPresent(record, "cancelScheduled", update.cancelScheduled);
   applyIfPresent(record, "planSource", update.planSource);
   applyPeriodEnd(record, update, planBefore);
@@ -1501,21 +1508,40 @@ function applyCurrentState(record, update, existing, now) {
 }
 
 /**
- * Let money settle a license waiting for its first payment: "pending" means
- * exactly that, whether it is the store's default for a charge processed
- * before any of the subscription's own events or a status a provider stated
- * (Stripe's `incomplete`, an unpaid checkout). Stripe turns an incomplete
- * subscription active when its first invoice is paid, and one bought with a
- * delayed method can be active before that and sends nothing more when the
- * money clears ("wait for the `invoice.paid` event"). Never any other status
- * a subscription stated: paying an `unpaid` one's older invoice does not make
- * it active (VG-103).
+ * Whether a license is still waiting for its first money: "pending", or
+ * refused because its first payment, made by a delayed method, failed and
+ * nothing has been paid since (Stripe's `async_payment_failed`: "Email the
+ * customer and request that they attempt the payment again"), and not
+ * deleted.
+ * @param {Object} record Record being built.
+ * @returns {boolean}
+ */
+function waitsForFirstMoney(record) {
+  if (record.status === "pending") {
+    return true;
+  }
+  return record.status === "canceled" && record.paymentFailed === true && record.paid !== true
+    && !Number.isFinite(record.endedAt);
+}
+
+/**
+ * Let money settle a license waiting for its first payment
+ * (`waitsForFirstMoney`): whether "pending" is the store's default for a
+ * charge processed before any of the subscription's own events, a status a
+ * provider stated (Stripe's `incomplete`, an unpaid checkout), or a delayed
+ * first payment that failed and was then paid. Stripe turns an incomplete or
+ * past-due subscription active when its open invoice is paid, and one bought
+ * with a delayed method can be active before that and sends nothing more
+ * when the money clears ("wait for the `invoice.paid` event"). Never any
+ * other status a subscription stated: paying an `unpaid` one's older invoice
+ * does not make it active (VG-103).
  * @param {Object} record Record being built.
  * @param {Object} update Entitlement update descriptor.
+ * @param {boolean} waiting Whether the license was waiting for its first money before this update.
  * @returns {void}
  */
-function applyImpliedStatus(record, update) {
-  if (update.status === undefined && update.impliedStatus && update.paid === true && record.status === "pending") {
+function applyImpliedStatus(record, update, waiting) {
+  if (update.status === undefined && update.impliedStatus && update.paid === true && waiting) {
     record.status = update.impliedStatus;
   }
 }

@@ -885,8 +885,8 @@ function updateForEvent(event, object, env) {
 }
 
 /**
- * When a Stripe event says the subscription owed money (`pastDueAt`: a
- * renewal's payment failed, or the subscription is past_due, unpaid, paused
+ * When a Stripe event says the subscription owed money (`pastDueAt`: its
+ * first or a renewal's invoice failed (`failureOwes`), or it is past_due, unpaid, paused
  * or incomplete) or was active again (`activeAt`: the subscription is
  * active), so a cancellation can tell, in any order, whether it ended a
  * subscription that was not paid up (store.js `noteDunning`, VG-100).
@@ -907,7 +907,7 @@ function stampDunning(update, event, object) {
     return;
   }
   const subscriptionStatus = String(event.type).startsWith("customer.subscription.") ? object.status : null;
-  if (event.type === "invoice.payment_failed" || OWING_STATUSES.includes(subscriptionStatus)) {
+  if ((event.type === "invoice.payment_failed" && failureOwes(object)) || OWING_STATUSES.includes(subscriptionStatus)) {
     update.pastDueAt = update.occurredAt;
   } else if (subscriptionStatus === "active") {
     update.activeAt = update.occurredAt;
@@ -916,6 +916,26 @@ function stampDunning(update, event, object) {
 
 /** Stripe subscription statuses that say it is not paid up (`stampDunning`). */
 const OWING_STATUSES = ["past_due", "unpaid", "paused", "incomplete"];
+
+/**
+ * Whether a failed invoice leaves the subscription owing: its first invoice
+ * or a renewal's, the ones whose failure makes it `incomplete` or `past_due`
+ * (or a payload that names no reason). Not a plan change's: with
+ * `pending_if_incomplete` "Stripe creates a pending update, which applies
+ * only if the payment eventually succeeds", and the subscription stays paid
+ * up; with the default `allow_incomplete` it goes `past_due`, and its own
+ * `customer.subscription.updated` says so. Not a manual or threshold
+ * invoice either: the subscription's own event says what their failure did.
+ * `subscription` is the reason of invoices before May 2018, cycles included.
+ * @param {Object} invoice The failed invoice.
+ * @returns {boolean}
+ */
+function failureOwes(invoice) {
+  return !invoice.billing_reason || OWING_INVOICE_REASONS.includes(invoice.billing_reason);
+}
+
+/** Invoice billing reasons whose failure puts the subscription in arrears (`failureOwes`). */
+const OWING_INVOICE_REASONS = ["subscription_create", "subscription_cycle", "subscription"];
 
 /** Date an update by its event: when it happened, when money went back or a cancellation took effect, a paid checkout's start. */
 function stampEventTimes(update, event, object) {

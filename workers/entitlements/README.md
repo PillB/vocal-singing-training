@@ -103,12 +103,13 @@ customer's Pro for good.
   and from the pricing panel's re-check button after that);
 - a Mercado Pago subscription still `authorized` whose period ended when a
   charge's money went back (a refund or a chargeback): it charges again.
-- a Stripe or Creem subscription still `active` whose period is over with a
-  renewal that failed and has not been paid since, when only the failed
-  invoice has been processed (VG-103: the invoice is not the status) and the
+- a Stripe subscription still `active` whose period is over with a renewal
+  that failed and has not been paid since, when only the failed invoice has
+  been processed (VG-103: the invoice is not the status) and the
   subscription's own `past_due` has not arrived. Stripe retries the card,
   and a retry that goes through gives Pro back. How long Pro should last
-  meanwhile is QA-W-07's grace, still the operator's (docs/33).
+  meanwhile is QA-W-07's grace, still the operator's (docs/33). The same
+  holds for a Creem subscription set to cancel while a debt is still open.
 
 - a Creem subscription that still reads `active`, not set to cancel, whose
   period is over: its renewal has not been paid yet. A renewal that failed
@@ -546,14 +547,19 @@ Consequences worth understanding before you ship:
   was past due used to (VG-100): it kept none of the unpaid period only when
   the past due was processed first. Dunning is now a log of dated facts on
   the record (`dunningFacts`, the latest 12), kept whatever the order. A
-  debt: a failed Stripe invoice; a Stripe subscription `past_due`, `unpaid`,
+  debt: a failed Stripe first or renewal invoice; a Stripe subscription `past_due`, `unpaid`,
   `paused` or `incomplete`; the end of the period a Creem expiry reached; a
   Creem `subscription.past_due` or `subscription.unpaid`, or a snapshot
   saying `unpaid` or `paused`. A payment at or after a debt clears it, and so
   does the subscription saying active strictly after it (Stripe's `active`,
-  Creem's `subscription.active`). Each question is asked at a time and
-  reads only the facts up to it, so a decline after a deletion, processed
-  first, does not hide the failure before it. A cancellation ends the period
+  Creem's `subscription.active`). Kept as a log, a decline after a deletion,
+  processed first, does not hide the failure before it; and each question
+  is asked at a time and reads only the facts up to it, so a payment made
+  after a deletion does not clear the debt the deletion ended. A Stripe
+  invoice that failed is a debt only when it is the first or a renewal's
+  (`billing_reason`): a plan change's failure leaves a pending update with
+  the subscription paid up, or makes it `past_due`, which its own event
+  says. A cancellation ends the period
   when a debt was open at its time, and a debt processed after the
   cancellation it came before ends the period there. Two orders it does not
   settle are `todo` tests: on KV alone the race loses the fact (VG-121, it
@@ -737,7 +743,7 @@ Subscribe exactly these events:
 | `subscription.update` | The subscription's own answer for its period, so a downgrade shortens it |
 | `subscription.paused` | Nothing is being charged: suspended until it is resumed (`subscription.active`) or a payment brings it back. Kept as a debt with its time, so a cancellation while paused ends at the cancellation in any order, and one after the resume keeps what was paid for (VG-124: what a cancelled pause keeps is the operator's to change) |
 | `subscription.past_due` | A renewal failed and Creem is retrying it ("If all retries are exhausted, the subscription is canceled"). `past_due`: no Pro after the period end, 402, a debt with its time, so a cancellation after it ends the unpaid period in any order (VG-100). Not handled before 2026-11-30: subscribe it |
-| `subscription.unpaid` | Creem stopped retrying, and its example has already rolled the period forward. Suspended (402) and a debt with its time, as above. Not handled before 2026-11-30: subscribe it |
+| `subscription.unpaid` | "The subscription moved to the `unpaid` status after failed payment collection": Creem may still retry it ("Treat it like `subscription.past_due` in payment-recovery UI"), and its example has already rolled the period forward. Suspended (402) and a debt with its time, as above, so a retry paid brings Pro back. Not handled before 2026-11-30: subscribe it |
 | `subscription.canceled` | Cancelled, and terminal: nothing after it reopens the subscription. The period already paid for is kept, unless it was cancelled with a debt open (an expiry, `subscription.past_due`, `subscription.unpaid` or a pause, not paid or resumed since, in any order, VG-100 and VG-124). Creem: "the subscription status will be terminal only when status is changed to `canceled`" |
 | `subscription.expired` | The paid period ended without a payment, and Creem may still retry the card ("Payment retries can happen at this stage", docs.creem.io/code/webhooks). Not terminal: no Pro after the period end, the subscription stays open (named in `billingRails`, no second checkout, `/v1/license` answers 402 so a browser without an account keeps its licence), and a later `subscription.paid` brings Pro back. A snapshot that still says active is read as `past_due`. One that says `scheduled_cancel` is the cancellation the customer asked for taking effect ("after which it transitions to `canceled`"), so it is read as cancelled and terminal |
 | `refund.created` | Money going back. A **full** refund ends the access its transaction bought. When the subscription it embeds says `canceled` (as in Creem's own example), the subscription is cancelled here too, terminal, so the customer can subscribe again without waiting for `subscription.canceled`. A refund that is not full is not read at all, so its cancellation comes through `subscription.canceled` |

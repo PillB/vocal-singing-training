@@ -824,3 +824,69 @@ for (const [store, makeEnv] of ENVS) {
     assertKeeps(await stripeFrom(makeEnv, [...LONG_HISTORY, deleted, ...LONG_RECOVERED, ...LONG_FAILED]), L_E, "deletion first, failure last");
   });
 }
+
+// A plan change whose charge failed (found by the red team of round 2). With
+// `pending_if_incomplete` "Stripe creates a pending update, which applies
+// only if the payment eventually succeeds", and the subscription stays
+// active and paid up; with the default `allow_incomplete` it is "past_due".
+// Logging every failed invoice as a debt cut the paid month of a subscriber
+// who then cancelled by request, in every order. Only a first or renewal
+// invoice says the subscription owes; the subscription's own event says what
+// a plan change's failure did.
+const U_AT = S_R + 2 * DAY;
+const U_C = U_AT + 600;
+const U_HISTORY = [
+  sEvent("evt_u_renew", "customer.subscription.updated", S_R, sSub("active", S_E2)),
+  sEvent("evt_u_paid2", "invoice.paid", S_R + 3600, sInvoice("in_u2", "pi_u2", S_R, S_E2, "paid"))
+];
+const U_FAILED = sEvent("evt_u_failed", "invoice.payment_failed", U_AT, { ...sInvoice("in_u_up", null, U_AT, S_E2, "open"), billing_reason: "subscription_update" });
+const U_PENDING = sEvent("evt_u_pending", "customer.subscription.updated", U_AT, sSub("active", S_E2, { pending_update: { expires_at: U_AT + 82800 } }));
+const U_PAST_DUE = sEvent("evt_u_past_due", "customer.subscription.updated", U_AT, sSub("past_due", S_E2));
+const U_DELETED = sEvent("evt_u_deleted", "customer.subscription.deleted", U_C, sSub("canceled", S_E2, { canceled_at: U_C, ended_at: U_C, cancellation_details: { reason: "cancellation_requested" } }));
+const U_RENEWAL_FAILED = sEvent("evt_u_cycle_failed", "invoice.payment_failed", S_R + 3600, { ...sInvoice("in_u2", null, S_R, S_E2, "open"), billing_reason: "subscription_cycle" });
+
+for (const [store, makeEnv] of ENVS) {
+  test(`VG-100, Stripe, ${store}: a paid-up subscriber whose plan change failed (a pending update) keeps the paid month when cancelling, in all six orders`, async () => {
+    const groups = { failed: [U_FAILED], pending: [U_PENDING], deleted: [U_DELETED] };
+    for (const order of permutations(Object.keys(groups))) {
+      // Wrong in round 2: 403 at the cancellation in every order.
+      assertKeeps(await stripeRun(makeEnv, [...U_HISTORY, ...order.flatMap((k) => groups[k])]), S_E2, order.join(" > "));
+    }
+  });
+
+  test(`VG-100, Stripe, ${store}: the same plan change with the default allow_incomplete (past due) ends at the cancellation, in all six orders`, async () => {
+    const groups = { failed: [U_FAILED], pastDue: [U_PAST_DUE], deleted: [U_DELETED] };
+    for (const order of permutations(Object.keys(groups))) {
+      assertEndedAt(await stripeRun(makeEnv, [...U_HISTORY, ...order.flatMap((k) => groups[k])]), U_C, order.join(" > "));
+    }
+  });
+
+  test(`VG-100 control, Stripe, ${store}: a renewal's invoice that failed, heard alone, still ends the period at the cancellation`, async () => {
+    const paidFirstMonth = U_HISTORY.slice(0, 1);
+    // "subscription" is the reason Stripe gave every subscription invoice
+    // before May 2018, renewals included; none is the shape of older payloads.
+    for (const reason of ["subscription_cycle", "subscription", undefined]) {
+      const failed = { ...U_RENEWAL_FAILED, data: { object: { ...U_RENEWAL_FAILED.data.object, billing_reason: reason } } };
+      assertEndedAt(await stripeRun(makeEnv, [...paidFirstMonth, failed, U_DELETED]), U_C, `billing_reason ${reason}`);
+    }
+  });
+}
+
+// A first payment by a delayed method (SEPA) that failed, heard only through
+// its invoice (`billing_reason` subscription_create): Stripe made the
+// subscription active at once, and its own past_due has not been processed.
+// Cancelled by request a day later, it was never paid for.
+const X_B = NOW - 8 * DAY;
+const X_F = X_B + 4 * DAY;
+const X_C = X_F + DAY;
+const X_E = X_B + 30 * DAY;
+const X_CREATED = sEvent("evt_x_created", "customer.subscription.created", X_B, sSub("active", X_E));
+const X_FAILED = sEvent("evt_x_failed", "invoice.payment_failed", X_F, { ...sInvoice("in_x1", null, X_B, X_E, "open"), billing_reason: "subscription_create" });
+
+for (const [store, makeEnv] of ENVS) {
+  test(`VG-100, Stripe, ${store}: a first invoice that failed, heard alone, ends the never-paid period at the cancellation in either order`, async () => {
+    const deleted = deletedAt(X_C, X_E);
+    assertEndedAt(await stripeFrom(makeEnv, [X_CREATED, X_FAILED, deleted]), X_C, "provider order");
+    assertEndedAt(await stripeFrom(makeEnv, [X_CREATED, deleted, X_FAILED]), X_C, "deletion first");
+  });
+}

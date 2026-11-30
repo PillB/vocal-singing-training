@@ -584,14 +584,18 @@ const FAILED_FIRST = {
 const F_ENVS = [["KV", () => createTestEnv({ STRIPE_PRICE_PRO_MONTHLY: F_PRICE.id })], ["D1", () => createAccountEnv({ STRIPE_PRICE_PRO_MONTHLY: F_PRICE.id })]];
 
 for (const [store, makeEnv] of F_ENVS) {
-  test(`VG-103, Stripe, ${store}: a SEPA debit that failed, then the open invoice paid, is Pro with the subscription open, in all 120 orders`, async () => {
+  test(`VG-103, Stripe, ${store}: a SEPA debit that failed, then the open invoice paid, is Pro and active, with the subscription open, in all 120 orders`, async () => {
     const { asyncFailed, invoiceFailed, pastDue, invoicePaid, active } = FAILED_FIRST;
     for (const order of permutationsOf([asyncFailed, invoiceFailed, pastDue, invoicePaid, active])) {
       const { record, answer: a } = await stripeAnswer(makeEnv, [...FAILED_FIRST.setUp, ...order], "sub_vg103f");
       const label = `${order.map((e) => e.id).join(" > ")}: ${JSON.stringify(a.body)}, status ${record.status}, periodEnd ${record.periodEnd - NOW}`;
-      // Wrong in round 2: 200 with the record "canceled" (not open), or 403 with the month cut at the failed debit.
+      // Wrong in round 2: 200 with the record "canceled" (not open), or 403
+      // with the month cut at the failed debit. Wrong in round 3: "past_due"
+      // on the paid subscriber in five orders, shown as a payment pending
+      // until the subscription's next event.
       assert.equal(a.status, 200, label);
       assert.equal(isOpenSubscription(record), true, label);
+      assert.equal(record.status, "active", label);
     }
   });
 
@@ -601,6 +605,115 @@ for (const [store, makeEnv] of F_ENVS) {
       const { answer: a } = await stripeAnswer(makeEnv, [...FAILED_FIRST.setUp, ...order], "sub_vg103f");
       assert.equal(a.status, 402, `${order.map((e) => e.id).join(" > ")}: ${JSON.stringify(a.body)}`);
     }
+  });
+}
+
+/*
+ * Found by the red team of round 3: the same failed debit, and Stripe's own
+ * dunning marks the subscription `unpaid` before the customer pays ("After
+ * retries end, your failed payment settings [...] determine whether the
+ * subscription remains past_due or changes to unpaid"); paying the most
+ * recent invoice makes it active again. In round 3 the lift by money did not
+ * move the record's clock, so an `unpaid` sent before the payment and
+ * processed after it overwrote the lifted "active"; and an
+ * async_payment_failed processed after the `unpaid` left a refused record the
+ * money did not lift, because only a "canceled" one counted as waiting for
+ * its first money. Both left the paying customer at 402 "suspended", with the
+ * subscription's own "active" already dropped, until its next event. Main
+ * answered 200 in every order (its invoice said "active" and moved the clock).
+ */
+const F_UNPAID = { id: "evt_f8", type: "customer.subscription.updated", created: F_FAILED + 12 * 3600, data: { object: fSub("unpaid") } };
+
+/*
+ * Found by the red team of round 3: the same failed debit, paid two hours
+ * before the renewal, and the renewal paid too, with the payment's events
+ * delivered after the renewal's (Stripe retries a failed delivery "for up to
+ * three days"). The failed debit held the renewal's snapshot back, and
+ * dropped its time with it; the money lifted the hold but not the clock, so
+ * the first month's own "active", sent at the payment and processed last,
+ * was taken for the newest and put the period back to the first month's end:
+ * 403, though both months were paid. Main answered 200 to the renewed end.
+ */
+const N_R = NOW - 5 * DAY;
+const N_T0 = N_R - 30 * DAY;
+const N_F = N_T0 + 6 * DAY;
+const N_P = N_R - 7200;
+const N_END2 = N_R + 30 * DAY;
+const nSub = (status, end) => ({ id: "sub_vg103n", customer: "cus_vg103n", status, current_period_end: end, items: { data: [{ price: F_PRICE, current_period_end: end }] } });
+const nSession = { id: "cs_vg103n", object: "checkout.session", mode: "subscription", subscription: "sub_vg103n", customer: "cus_vg103n", payment_status: "unpaid", status: "complete" };
+const nInvoice = (invoiceId, reason, start, end, paid) => ({
+  id: invoiceId, subscription: "sub_vg103n", customer: "cus_vg103n", billing_reason: reason, ...(paid ? { payment_intent: `pi_${invoiceId}` } : {}),
+  lines: { data: [{ period: { start, end }, price: { id: F_PRICE.id } }] }
+});
+const NEAR_RENEWAL = {
+  setUp: [
+    { id: "evt_n1", type: "customer.subscription.created", created: N_T0, data: { object: nSub("active", N_R) } },
+    { id: "evt_n2", type: "checkout.session.completed", created: N_T0 + 1, data: { object: nSession } },
+    { id: "evt_n3", type: "checkout.session.async_payment_failed", created: N_F, data: { object: nSession } },
+    { id: "evt_n4", type: "invoice.payment_failed", created: N_F, data: { object: nInvoice("in_vg103n1", "subscription_create", N_T0, N_R, false) } },
+    { id: "evt_n5", type: "customer.subscription.updated", created: N_F, data: { object: nSub("past_due", N_R) } }
+  ],
+  firstPaid: { id: "evt_n6", type: "invoice.paid", created: N_P, data: { object: nInvoice("in_vg103n1", "subscription_create", N_T0, N_R, true) } },
+  firstActive: { id: "evt_n7", type: "customer.subscription.updated", created: N_P, data: { object: nSub("active", N_R) } },
+  renewed: { id: "evt_n8", type: "customer.subscription.updated", created: N_R, data: { object: nSub("active", N_END2) } },
+  renewalPaid: { id: "evt_n9", type: "invoice.paid", created: N_R + 3600, data: { object: nInvoice("in_vg103n2", "subscription_cycle", N_R, N_END2, true) } },
+  renewalFailed: { id: "evt_n10", type: "invoice.payment_failed", created: N_R + 3600, data: { object: nInvoice("in_vg103n2", "subscription_cycle", N_R, N_END2, false) } },
+  renewalPastDue: { id: "evt_n11", type: "customer.subscription.updated", created: N_R + 3600, data: { object: nSub("past_due", N_END2) } }
+};
+
+for (const [store, makeEnv] of F_ENVS) {
+  test(`VG-103, Stripe, ${store}: a SEPA debit that failed, then marked unpaid, then paid, is Pro and active in all 720 orders`, async () => {
+    const { asyncFailed, invoiceFailed, pastDue, invoicePaid, active } = FAILED_FIRST;
+    for (const order of permutationsOf([asyncFailed, invoiceFailed, pastDue, F_UNPAID, invoicePaid, active])) {
+      const { record, answer: a } = await stripeAnswer(makeEnv, [...FAILED_FIRST.setUp, ...order], "sub_vg103f");
+      const label = `${order.map((e) => e.id).join(" > ")}: ${JSON.stringify(a.body)}, status ${record.status}`;
+      // Wrong in round 3: 402 "suspended" in 60 orders, "past_due" in 12.
+      assert.equal(a.status, 200, label);
+      assert.equal(record.status, "active", label);
+    }
+  });
+
+  test(`VG-103 control, Stripe, ${store}: the same debit marked unpaid and not paid is refused (402), in all 24 orders`, async () => {
+    const { asyncFailed, invoiceFailed, pastDue } = FAILED_FIRST;
+    for (const order of permutationsOf([asyncFailed, invoiceFailed, pastDue, F_UNPAID])) {
+      const { answer: a } = await stripeAnswer(makeEnv, [...FAILED_FIRST.setUp, ...order], "sub_vg103f");
+      assert.equal(a.status, 402, `${order.map((e) => e.id).join(" > ")}: ${JSON.stringify(a.body)}`);
+    }
+  });
+
+  test(`VG-103, Stripe, ${store}: a SEPA debit that failed, paid just before a paid renewal, is Pro to the renewed end in all 24 orders`, async () => {
+    const { firstPaid, firstActive, renewed, renewalPaid } = NEAR_RENEWAL;
+    for (const order of permutationsOf([firstPaid, firstActive, renewed, renewalPaid])) {
+      const { record, answer: a } = await stripeAnswer(makeEnv, [...NEAR_RENEWAL.setUp, ...order], "sub_vg103n");
+      const label = `${order.map((e) => e.id).join(" > ")}: ${JSON.stringify(a.body)}, status ${record.status}, periodEnd ${record.periodEnd - NOW}`;
+      // Wrong in round 3: 403 with the first month's end in three orders.
+      assert.equal(a.status, 200, label);
+      assert.equal(record.status, "active", label);
+      assert.equal(record.periodEnd, N_END2, label);
+    }
+  });
+
+  test(`VG-103, Stripe, ${store}: the same debit paid, then a renewal that failed, is past due to the renewed end in all 24 orders`, async () => {
+    // Found by the round-4 sweep: the renewal's past_due, processed before the
+    // first payment, was held back by the failed debit and dropped, so the
+    // lift said "active" on the first month's ended period with a debt open:
+    // 402 where Stripe's own order gives the past-due grace (200 to the
+    // renewed end), in 12 of the 24 orders in round 3. Main answered 403 in 8.
+    const { firstPaid, firstActive, renewalFailed, renewalPastDue } = NEAR_RENEWAL;
+    for (const order of permutationsOf([firstPaid, firstActive, renewalFailed, renewalPastDue])) {
+      const { record, answer: a } = await stripeAnswer(makeEnv, [...NEAR_RENEWAL.setUp, ...order], "sub_vg103n");
+      const label = `${order.map((e) => e.id).join(" > ")}: ${JSON.stringify(a.body)}, status ${record.status}, periodEnd ${record.periodEnd - NOW}`;
+      assert.equal(a.status, 200, label);
+      assert.equal(record.status, "past_due", label);
+      assert.equal(record.periodEnd, N_END2, label);
+    }
+  });
+
+  test(`VG-103 control, Stripe, ${store}: the same renewal with no failed debit is Pro to the renewed end with the first month's events last`, async () => {
+    const { firstPaid, firstActive, renewed, renewalPaid } = NEAR_RENEWAL;
+    const { record, answer: a } = await stripeAnswer(makeEnv, [NEAR_RENEWAL.setUp[0], renewed, renewalPaid, firstPaid, firstActive], "sub_vg103n");
+    assert.equal(a.status, 200, JSON.stringify(a.body));
+    assert.equal(record.periodEnd, N_END2);
   });
 }
 

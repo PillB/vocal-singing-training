@@ -384,9 +384,10 @@ export function isTokenIssuable(entitlement, nowSeconds) {
  * What a subscription's dated payment facts say about it at `at` (VG-100):
  * "open" when it was last said to be owing (a renewal that failed, a
  * subscription said past due, unpaid, paused or still waiting for its first
- * payment) at or before then and has neither been paid at or after that nor
- * said to be active after it by then; "cleared" when it has; null when
- * nothing owing is known by then.
+ * payment, another invoice that failed while it already owed: `owingAt`) at
+ * or before then and has neither been paid at or after that nor said to be
+ * active after it by then; "cleared" when it has; null when nothing owing is
+ * known by then.
  *
  * The facts are a log (`dunningFacts`, store.js `noteDunning`), not one
  * latest time of each kind, because they are processed in any order: kept as
@@ -410,7 +411,7 @@ export function dunningStateAt(entitlement, at) {
   const known = entitlement.dunningFacts.filter((fact) => Array.isArray(fact) && fact[0] <= at);
   let owedAt = null;
   for (const [t, kind] of known) {
-    if (kind === "owed" && !(owedAt >= t)) {
+    if ((kind === "owed" || (kind === "owedIfOwing" && owingAt(known, t))) && !(owedAt >= t)) {
       owedAt = t;
     }
   }
@@ -419,6 +420,31 @@ export function dunningStateAt(entitlement, at) {
   }
   const cleared = known.some(([t, kind]) => (kind === "paid" && t >= owedAt) || (kind === "active" && t > owedAt));
   return cleared ? "cleared" : "open";
+}
+
+/**
+ * Whether the subscription was owing at `t` by its debts and returns to
+ * active alone, payments aside: the latest debt at or before `t` with no
+ * "active" strictly after it. A Stripe plan change's invoice that failed is a
+ * debt only then (`owedIfOwing`): a paid-up subscription whose plan change
+ * failed is left with a pending update and stays paid up, while one already
+ * past due stays past due through the next failed attempt, which comes with
+ * no subscription event, even after an older invoice is paid.
+ * @param {Array} facts Dated facts known at the time asked about.
+ * @param {number} t Unix seconds.
+ * @returns {boolean}
+ */
+function owingAt(facts, t) {
+  let owed = null;
+  let active = null;
+  for (const [ft, kind] of facts) {
+    if (ft <= t && kind === "owed" && !(owed >= ft)) {
+      owed = ft;
+    } else if (ft <= t && kind === "active" && !(active >= ft)) {
+      active = ft;
+    }
+  }
+  return owed !== null && !(active > owed);
 }
 
 /**

@@ -461,10 +461,18 @@ Consequences worth understanding before you ship:
   the unpaid due date back. An invoice and a subscription's charge are money,
   not the subscription's status (VG-103): they are judged by that clock but
   never move it, and say no status, except that a paid one lifts a license
-  still waiting for its first payment (`pending`), in any order, and a
-  `pending` snapshot never re-pends a license whose money is confirmed: a
-  SEPA subscriber whose debit settles days later, with no subscription
-  event after it, is Pro (Stripe: "wait for the `invoice.paid` event").
+  still waiting for its first payment (`pending`, or refused because a
+  delayed first payment failed, whatever its subscription said meanwhile),
+  in any order, and a `pending` snapshot never re-pends a license whose
+  money is confirmed: a SEPA subscriber whose debit settles days later, with
+  no subscription event after it, is Pro (Stripe: "wait for the
+  `invoice.paid` event"). A failed payment's hold keeps the latest state
+  it held back; the lift applies it when it is newer than the money (a
+  renewal's `past_due` processed first) and says active otherwise. That
+  lift does move the clock, to the payment or to that state, whichever is
+  later, so a status sent before them and processed after (an `unpaid` from
+  before the payment, the first month's snapshot after a held renewal) is
+  stale.
   Stripe also says to "retrieve the associated subscription and confirm that
   its status is `active` before extending the customer's access", and a
   payment leaves it "`active`, if the invoice or invoices governing
@@ -559,9 +567,15 @@ Consequences worth understanding before you ship:
   invoice that failed is a debt only when it is the first or a renewal's
   (`billing_reason`): a plan change's failure leaves a pending update with
   the subscription paid up, or makes it `past_due`, which its own event
-  says. A cancellation ends the period
+  says. A later failed attempt on that invoice comes with no subscription
+  event, since the status does not change, so another invoice's failure is
+  a debt only while the subscription already owes (its latest debt has no
+  return to active after it): one past due through a plan change stays
+  owing after paying an older invoice. A cancellation ends the period
   when a debt was open at its time, and a debt processed after the
-  cancellation it came before ends the period there. Two orders it does not
+  cancellation it came before ends the period there. A payment made before a
+  deletion and processed after it gives back the period it paid for only
+  when, with it counted, no debt was open at the deletion. Two orders it does not
   settle are `todo` tests: on KV alone the race loses the fact (VG-121, it
   has no side key), and a payment of an older invoice clears a later debt,
   since the record does not know which period each is for (VG-126). What
@@ -643,8 +657,8 @@ Subscribe exactly these events:
 | `customer.subscription.created` | First subscription state |
 | `customer.subscription.updated` | Plan change, renewal, status change |
 | `customer.subscription.deleted` | Cancellation. A subscription paid up to it keeps the period it paid for; one cancelled while unpaid (in dunning, stopped or paused, never paid, or with `cancellation_details.reason` `payment_failed`/`payment_disputed`) ends at `ended_at`, whoever cancelled it, and in any order its dunning is processed in (VG-100) |
-| `invoice.paid` | Successful renewal. Money, not the subscription's status (VG-103): it moves `periodEnd` **forward only** (an invoice reports one billing period, so a paid invoice for an earlier period redelivered after a later one cannot shorten access; a `customer.subscription.*` event carries `current_period_end` and does replace it), it clears a debt made before it, and the subscription's own event says it is active. The one status it sets: a license still waiting for its first payment (`pending`) becomes active, as Stripe says to provision on it |
-| `invoice.payment_failed` | Dunning, kept with its own time: a cancellation before or after it ends the unpaid period (VG-100). Not a status: an `unpaid` subscription's declined attempt leaves it suspended (VG-103) |
+| `invoice.paid` | Successful renewal. Money, not the subscription's status (VG-103): it moves `periodEnd` **forward only** (an invoice reports one billing period, so a paid invoice for an earlier period redelivered after a later one cannot shorten access; a `customer.subscription.*` event carries `current_period_end` and does replace it), it clears a debt made before it, and the subscription's own event says it is active. The one status it sets: a license still waiting for its first payment (`pending`, or a delayed first payment that failed) becomes active, as Stripe says to provision on it |
+| `invoice.payment_failed` | Dunning, kept with its own time: a cancellation before or after it ends the unpaid period (VG-100). A first or renewal invoice is a debt; any other (a plan change's) is a debt only while the subscription already owes. Not a status: an `unpaid` subscription's declined attempt leaves it suspended (VG-103) |
 | `charge.refunded` | Money given back in full ends the access that charge paid for. A partial refund changes nothing |
 | `charge.dispute.created` | A chargeback was opened: access ends when it is opened, not when it is lost — **but only for a formal dispute.** An inquiry (`warning_*`), a `prevented` dispute and a `won` one take no money and change nothing |
 | `charge.dispute.updated` | An inquiry that became a formal dispute ends access here |

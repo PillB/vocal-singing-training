@@ -890,3 +890,97 @@ for (const [store, makeEnv] of ENVS) {
     assertEndedAt(await stripeFrom(makeEnv, [X_CREATED, deleted, X_FAILED]), X_C, "deletion first");
   });
 }
+
+// A plan change while past due (found by the red team of round 3). The
+// monthly renewal failed; the customer switches to yearly in the portal, and
+// the switch's invoice fails too: "the subscription change request succeeds
+// and the subscription transitions to `past_due`" (Stripe, change-price),
+// with a year's period. The customer then pays only the older renewal
+// invoice; the switch's invoice, the most recent, stays open, so the
+// subscription stays past due and sends no event when that invoice fails
+// again. Cancelled by request, it never paid for the year, nor cleared what
+// it owed. Round 3 took a plan change's failure for no debt at all, so the
+// payment of the older invoice cleared everything and the cancellation kept
+// the unpaid year (357 days) in half the orders. Main ended it at the
+// cancellation in the provider order, and kept the year or the month in 16
+// of the 24 orders.
+const W_T1 = NOW - 8 * DAY;
+const W_YE = W_T1 + 365 * DAY;
+const W_T2 = NOW - 6 * DAY;
+const W_T3 = NOW - 4 * DAY;
+const W_C = NOW - DAY;
+const wYearly = (status, extra) => sSub(status, W_YE, { items: { data: [{ id: "si_vg", price: { id: "price_y", recurring: { interval: "year", interval_count: 1 } }, current_period_end: W_YE }] }, ...(extra || {}) });
+const wInvoice = (id, type, created, pi) => sEvent(id, type, created, {
+  ...sInvoice("in_w2", pi, W_T1, W_YE, pi ? "paid" : "open"), billing_reason: "subscription_update",
+  lines: { data: [{ period: { start: W_T1, end: W_YE }, price: { id: "price_y" } }] }
+});
+const W_HISTORY = [
+  sEvent("evt_w_renew_pd", "customer.subscription.updated", S_R + 3600, sSub("past_due", S_E2)),
+  sEvent("evt_w_i1_failed", "invoice.payment_failed", S_R + 3600, { ...sInvoice("in_w1", null, S_R, S_E2, "open"), billing_reason: "subscription_cycle" })
+];
+const W_GROUPS = {
+  switch: [sEvent("evt_w_switch", "customer.subscription.updated", W_T1, wYearly("past_due")), wInvoice("evt_w_i2_failed", "invoice.payment_failed", W_T1, null)],
+  i1Paid: [sEvent("evt_w_i1_paid", "invoice.paid", W_T2, { ...sInvoice("in_w1", "pi_w1", S_R, S_E2, "paid"), billing_reason: "subscription_cycle" })],
+  i2Retry: [wInvoice("evt_w_i2_retry", "invoice.payment_failed", W_T3, null)],
+  deleted: [sEvent("evt_w_deleted", "customer.subscription.deleted", W_C, wYearly("canceled", { canceled_at: W_C, ended_at: W_C, cancellation_details: { reason: "cancellation_requested" } }))]
+};
+
+for (const [store, makeEnv] of ENVS) {
+  test(`VG-100, Stripe, ${store}: a plan change that failed while past due, its retry failed after an older invoice was paid, then cancelled, ends at the cancellation in all 24 orders`, async () => {
+    for (const order of permutations(Object.keys(W_GROUPS))) {
+      // Wrong in round 3: 200 to the unpaid year's end (357 days) or to the
+      // older invoice's month, in every order.
+      assertEndedAt(await stripeRun(makeEnv, [...W_HISTORY, ...order.flatMap((k) => W_GROUPS[k])]), W_C, order.join(" > "));
+    }
+  });
+
+  test(`VG-100 control, Stripe, ${store}: the same plan change whose retry is paid keeps the year when cancelled, in all 24 orders`, async () => {
+    const groups = { ...W_GROUPS, i2Retry: [wInvoice("evt_w_i2_paid", "invoice.paid", W_T3, "pi_w2")] };
+    for (const order of permutations(Object.keys(groups))) {
+      assertKeeps(await stripeRun(makeEnv, [...W_HISTORY, ...order.flatMap((k) => groups[k])]), W_YE, order.join(" > "));
+    }
+  });
+}
+
+// The guard on that rule: a failed plan change counts as a debt only while
+// the subscription owes. One that recovered from a failed renewal (the retry
+// paid and the subscription active again) and whose plan change then failed
+// with a pending update is paid up, and keeps its month when cancelled.
+const V_AT = S_PAID + 3600;
+const V_C = V_AT + 600;
+const V_GROUPS = {
+  recovered: STRIPE.retryPaid,
+  failed: [sEvent("evt_v_failed", "invoice.payment_failed", V_AT, { ...sInvoice("in_v_up", null, V_AT, S_E2, "open"), billing_reason: "subscription_update" })],
+  pending: [sEvent("evt_v_pending", "customer.subscription.updated", V_AT, sSub("active", S_E2, { pending_update: { expires_at: V_AT + 82800 } }))],
+  deleted: [sEvent("evt_v_deleted", "customer.subscription.deleted", V_C, sSub("canceled", S_E2, { canceled_at: V_C, ended_at: V_C, cancellation_details: { reason: "cancellation_requested" } }))]
+};
+
+for (const [store, makeEnv] of ENVS) {
+  test(`VG-100, Stripe, ${store}: a renewal recovered, then a plan change that failed with a pending update, keeps the paid month when cancelled, in all 24 orders`, async () => {
+    for (const order of permutations(Object.keys(V_GROUPS))) {
+      // Wrong on main: 403 at the cancellation in 5 of the 24 orders, where
+      // the plan change's failed invoice set past_due and the deletion read
+      // it. Round 3 kept the month in every order; this pins that a return
+      // to active ends owing (`owingAt`).
+      assertKeeps(await stripeRun(makeEnv, [...STRIPE.dunning, ...order.flatMap((k) => V_GROUPS[k])]), S_E2, order.join(" > "));
+    }
+  });
+}
+
+// The same rule on the KV store's `paid:` key. A retry paid before the
+// deletion and processed after it gives the month back; a worker that read
+// the record before that payment then writes its older copy last, without the
+// payment's fact. The read restores the month from the key, and must count
+// the key's payment when it asks whether a debt was still open at the
+// deletion, or the copy's own facts (the debt, and no payment) cut it again.
+test("VG-100 control, Stripe, KV: a retry paid before the deletion, processed after it, keeps the month when an older copy of the record is written last", async () => {
+  const env = createTestEnv();
+  await deliverAll(env, [...STRIPE.setUp, ...STRIPE.dunning, STRIPE.deleted]);
+  const beforePayment = new Map(env.ENTITLEMENTS.store);
+  await deliverAll(env, STRIPE.retryPaid.slice(0, 1));
+  await deliverAll(staleEnv(env, beforePayment), [RENEWAL_SNAPSHOT]);
+  const id = await getLicenseIdForSubscription(env.ENTITLEMENTS, "stripe", "sub_vg");
+  const written = JSON.parse(await env.ENTITLEMENTS.get(`lic:${id}`));
+  assert.equal((written.dunningFacts || []).some(([t, kind]) => kind === "paid" && t === S_PAID), false, "precondition: the record written last lost the payment's fact");
+  assertKeeps(await licenseAnswer(env, STRIPE.provider, STRIPE.subscriptionId), S_E2, "deleted, retry paid, older copy written last");
+});

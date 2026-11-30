@@ -887,7 +887,8 @@ function updateForEvent(event, object, env) {
 /**
  * When a Stripe event says the subscription owed money (`pastDueAt`: its
  * first or a renewal's invoice failed (`failureOwes`), or it is past_due, unpaid, paused
- * or incomplete) or was active again (`activeAt`: the subscription is
+ * or incomplete), owed if it already did (`owedIfOwingAt`: another invoice
+ * failed) or was active again (`activeAt`: the subscription is
  * active), so a cancellation can tell, in any order, whether it ended a
  * subscription that was not paid up (store.js `noteDunning`, VG-100).
  * Stripe: a failed renewal "makes the subscription `past_due`"; `unpaid` is
@@ -909,6 +910,10 @@ function stampDunning(update, event, object) {
   const subscriptionStatus = String(event.type).startsWith("customer.subscription.") ? object.status : null;
   if ((event.type === "invoice.payment_failed" && failureOwes(object)) || OWING_STATUSES.includes(subscriptionStatus)) {
     update.pastDueAt = update.occurredAt;
+  } else if (event.type === "invoice.payment_failed") {
+    // Another invoice's failure owes only if the subscription already did
+    // (license.js `owingAt`).
+    update.owedIfOwingAt = update.occurredAt;
   } else if (subscriptionStatus === "active") {
     update.activeAt = update.occurredAt;
   }
@@ -926,6 +931,11 @@ const OWING_STATUSES = ["past_due", "unpaid", "paused", "incomplete"];
  * up; with the default `allow_incomplete` it goes `past_due`, and its own
  * `customer.subscription.updated` says so. Not a manual or threshold
  * invoice either: the subscription's own event says what their failure did.
+ * A later failed attempt on such an invoice comes with no subscription event
+ * (the status does not change), so it is kept as a debt that counts only
+ * while the subscription already owes (`owedIfOwingAt`, license.js
+ * `owingAt`): one past due through a plan change stays owing after paying an
+ * older invoice.
  * `subscription` is the reason of invoices before May 2018, cycles included.
  * @param {Object} invoice The failed invoice.
  * @returns {boolean}

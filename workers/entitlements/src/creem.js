@@ -87,11 +87,14 @@ const STATUS_MAP = {
   trialing: "active",
   scheduled_cancel: "active",
   past_due: "past_due",
-  // A payment failed and is not being made good: Creem moves a subscription
-  // "to `unpaid` status" while it retries a failed payment ("Treat it like
-  // `subscription.past_due` in payment-recovery UI"), and a pause charges
-  // nothing. Revoke, as with Stripe's "unpaid" and "paused"; a payment
-  // brings it back.
+  // A payment failed and was not collected: Creem's `subscription.unpaid`
+  // says "The subscription moved to the `unpaid` status after failed payment
+  // collection. Treat it like `subscription.past_due` in payment-recovery
+  // UI, and suspend access according to your policy" (docs.creem.io/code/
+  // webhooks, read 30 November 2026), and a pause charges nothing. Revoke,
+  // as with Stripe's "unpaid" and "paused". That the payment may still be
+  // retried or made from the portal is this repo's reading, not Creem's
+  // words; a payment brings it back.
   unpaid: "suspended",
   paused: "suspended",
   canceled: "canceled",

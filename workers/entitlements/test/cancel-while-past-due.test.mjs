@@ -380,6 +380,56 @@ for (const [store, makeEnv] of ENVS) {
   });
 }
 
+// The cut a late dunning makes is a one-way fact like the deletion itself, so
+// it is written to the deletion's `ended:` key too (store.js `putOneWayFacts`,
+// `capped`). Without D1, a worker that read the record before the deletion
+// can write it last, and the record then shows neither the deletion nor the
+// cut; the read falls back to that key (`applyEndedMarker`). Wrong without
+// it: the key still holds the period the deletion kept, so the unpaid month
+// comes back. The older writer here is Stripe's renewal snapshot (still
+// active, the period rolled forward to S_E2), processed against the record
+// as it was before the deletion.
+/** A worker whose reads see the KV as it was at `snapshot`; its writes land on the real one. */
+function staleEnv(env, snapshot) {
+  const kv = env.ENTITLEMENTS;
+  return {
+    ...env,
+    ENTITLEMENTS: {
+      async get(key) {
+        const entry = snapshot.get(key);
+        return entry === undefined ? null : entry.value;
+      },
+      put: (key, value, options) => kv.put(key, value, options),
+      delete: (key) => kv.delete(key)
+    }
+  };
+}
+
+const RENEWAL_SNAPSHOT = sEvent("evt_s_rolled", "customer.subscription.updated", S_R, sSub("active", S_E2));
+
+async function staleWriteAfter(events) {
+  const env = createTestEnv();
+  await deliverAll(env, STRIPE.setUp);
+  const beforeDeletion = new Map(env.ENTITLEMENTS.store);
+  await deliverAll(env, events);
+  await deliverAll(staleEnv(env, beforeDeletion), [RENEWAL_SNAPSHOT]);
+  const id = await getLicenseIdForSubscription(env.ENTITLEMENTS, "stripe", "sub_vg");
+  const written = JSON.parse(await env.ENTITLEMENTS.get(`lic:${id}`));
+  assert.equal(Number.isFinite(written.endedAt), false, "precondition: the record itself lost the deletion");
+  return licenseAnswer(env, STRIPE.provider, STRIPE.subscriptionId);
+}
+
+test("VG-100, Stripe, KV: dunning processed after the deletion ends the period even when an older copy of the record is written last", async () => {
+  // Wrong with the cut kept off `ended:`: 200 to S_E2.
+  assertEndedAt(await staleWriteAfter([STRIPE.deleted, ...STRIPE.invoiceFailedOnly]), S_C, "deleted, failed invoice, older copy written last");
+});
+
+test("VG-100 control, Stripe, KV: with no dunning heard, the same older copy leaves the period the deletion kept", async () => {
+  // The test reaches the key: without the failed invoice the key holds S_E2
+  // and the read keeps it, so the cut is the only difference.
+  assertKeeps(await staleWriteAfter([STRIPE.deleted]), S_E2, "deleted, older copy written last");
+});
+
 test("VG-100 control, Stripe, D1: unpaid (Stripe stopped retrying) then cancelled ends access at the cancellation", async () => {
   assertEndedAt(await stripeRun(createAccountEnv, [...STRIPE.unpaid, STRIPE.deleted]), S_C, "unpaid, then deleted");
 });

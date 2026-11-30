@@ -1396,7 +1396,9 @@ function restoreAfterDeletion(record, update, now) {
  * return to paid up between that dunning and the deletion is processed after
  * both (VG-100). Processed before the deletion it would have kept the period;
  * only the order differs. Only on a subscription money was confirmed for: a
- * status alone never restores what was not paid.
+ * status alone never restores what was not paid. (A subscription with no
+ * money confirmed is ended by `record.paid === false` in any order, so no
+ * test reaches that guard on its own; it says what the rule is.)
  * @param {Object} record Deleted subscription's record being built.
  * @param {Object} update Entitlement update descriptor.
  * @param {number} now Unix seconds.

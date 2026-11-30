@@ -425,9 +425,16 @@ Consequences worth understanding before you ship:
   expiries — watch for repeated non-2xx in the Stripe/MP dashboards, and
   replay events from there.
 - **Out-of-order delivery cannot resurrect a dead entitlement.** Every update
-  that can change state carries `occurredAt` (Stripe's `event.created`,
-  Creem's `created_at`; Mercado Pago's `date_last_updated`/`last_modified`
-  for a preapproval and a one-off payment), stored on the record. An update older
+  that can change state carries `occurredAt` (Stripe's `event.created`;
+  on Creem the object's own `updated_at`, a checkout's order `created_at`,
+  never later than the envelope's `created_at`, which stands in when the
+  object names no time; Mercado Pago's `date_last_updated`/`last_modified`
+  for a preapproval and a one-off payment), stored on the record. Creem's is
+  the object's because a resend by hand from the dashboard gets a new
+  envelope `created_at` and keeps the object it sent the first time: dated by
+  the envelope, a pause resent after the resume suspended a paying
+  subscriber, and a resent `checkout.completed` unpaused and counted a fresh
+  month (VG-115, VG-116). An update older
   than the stored one may not change plan, status or `periodEnd` — so a late or
   retried `invoice.paid` arriving after `customer.subscription.deleted` is
   filed, not applied. Two kinds of update are dated differently, because the
@@ -444,7 +451,19 @@ Consequences worth understanding before you ship:
   cancellation turned the cancelled subscription back to active. Only a stated
   approval counts: a debit or creation date is passed days before a retried
   charge is approved, and dating by it let an older preapproval snapshot put
-  the unpaid due date back. A charge that states no approval (the
+  the unpaid due date back. An invoice and a subscription's charge are money,
+  not the subscription's status (VG-103): they are judged by that clock but
+  never move it, and say no status, except that a paid one lifts a license
+  still waiting for its first state. Stripe: "A paid invoice doesn't
+  necessarily transition the subscription to `active`"; read as a status, a
+  declined attempt on an `unpaid` subscription's open invoice, or an older
+  invoice paid, handed out Pro. Mercado Pago calls a cancelled preapproval
+  irreversible, and a charge approved after it reopened it for good. The
+  subscription's own events say its status. The cost: a payer whose
+  `customer.subscription.updated` to active is lost stays at 402 until
+  Stripe's retry of it arrives, and a paused Mercado Pago subscription
+  charged before its reactivation notice reads cancelled until that notice
+  arrives (its money counts at once). A charge that states no approval (the
   authorized-payment topic, as documented) keeps its last edit as its clock,
   so an authorized payment edited after a cancellation can still undo it; its
   payment's own notification, which does state one, cannot. Identity fields, a confirmed or failed payment, money
@@ -510,12 +529,22 @@ Consequences worth understanding before you ship:
   is taken away. What D1 does not do
   is pick the provider's order: the race ends as if the two had been delivered
   in whichever order they committed, so anything that still depends on
-  delivery order depends on the race too. One thing does (VG-100, a `todo` test
-  in that file): a Stripe or Creem subscription cancelled while it was past
-  due keeps none of the unpaid period only when the past due is processed
-  first; processed after the cancellation, it is refused as stale, and the
-  unpaid period stays open until it ends. What follows is the KV-only
-  fallback, a worker deployed without D1.
+  delivery order depends on the race too. A subscription cancelled while it
+  was past due used to (VG-100): it kept none of the unpaid period only when
+  the past due was processed first. Dunning is now a fact with its own time
+  (`pastDueAt`: a failed Stripe invoice, a Stripe subscription `past_due` or
+  `unpaid`, the end of the period a Creem expiry reached, a Creem snapshot
+  saying `past_due` or `unpaid`), kept whatever the
+  order up to a known cancellation, and cleared by a payment at or after it
+  or, on Stripe, the subscription saying active after it. A cancellation ends
+  the period when dunning was open at its time, and dunning processed after
+  the cancellation it came before ends the period there. A pause is not
+  dunning. Two orders it does not settle are `todo` tests: on KV alone the
+  race loses the fact (VG-121, it has no side key), and a decline on the
+  open invoice after a deletion, processed before the deletion, hides the
+  failed renewal before it when the subscription's own `past_due` never
+  arrives (VG-122). What follows is the KV-only fallback, a worker deployed
+  without D1.
   Two webhooks for one license processed at
   the same moment both read the record, and the later write wins. A confirmed
   payment, a deletion, a charge that went through (so a subscriber who pays
@@ -592,9 +621,9 @@ Subscribe exactly these events:
 | `checkout.session.async_payment_failed` | It never cleared → not entitled |
 | `customer.subscription.created` | First subscription state |
 | `customer.subscription.updated` | Plan change, renewal, status change |
-| `customer.subscription.deleted` | Cancellation. A subscription paid up to it keeps the period it paid for; one cancelled while unpaid (in dunning, stopped or paused, never paid, or with `cancellation_details.reason` `payment_failed`/`payment_disputed`) ends at `ended_at`, whoever cancelled it |
-| `invoice.paid` | Successful renewal. Moves `periodEnd` **forward only**: an invoice reports one billing period, so a paid invoice for an earlier period redelivered after a later one cannot shorten access. A `customer.subscription.*` event carries `current_period_end` and does replace it |
-| `invoice.payment_failed` | Dunning → `past_due` |
+| `customer.subscription.deleted` | Cancellation. A subscription paid up to it keeps the period it paid for; one cancelled while unpaid (in dunning, stopped or paused, never paid, or with `cancellation_details.reason` `payment_failed`/`payment_disputed`) ends at `ended_at`, whoever cancelled it, and in any order its dunning is processed in (VG-100) |
+| `invoice.paid` | Successful renewal. Money, not the subscription's status (VG-103): it moves `periodEnd` **forward only** (an invoice reports one billing period, so a paid invoice for an earlier period redelivered after a later one cannot shorten access; a `customer.subscription.*` event carries `current_period_end` and does replace it), and the subscription's own event says it is active |
+| `invoice.payment_failed` | Dunning, kept with its own time: a cancellation before or after it ends the unpaid period (VG-100). Not a status: an `unpaid` subscription's declined attempt leaves it suspended (VG-103) |
 | `charge.refunded` | Money given back in full ends the access that charge paid for. A partial refund changes nothing |
 | `charge.dispute.created` | A chargeback was opened: access ends when it is opened, not when it is lost — **but only for a formal dispute.** An inquiry (`warning_*`), a `prevented` dispute and a `won` one take no money and change nothing |
 | `charge.dispute.updated` | An inquiry that became a formal dispute ends access here |
@@ -691,8 +720,8 @@ Subscribe exactly these events:
 | `subscription.active` | Synchronization only: a status and a period, and nothing about money |
 | `subscription.trialing` | A Creem-side trial. Entitles, like Stripe's `trialing` |
 | `subscription.update` | The subscription's own answer for its period, so a downgrade shortens it |
-| `subscription.paused` | Nothing is being charged: suspended until a payment brings it back |
-| `subscription.canceled` | Cancelled, and terminal: nothing after it reopens the subscription. The period already paid for is kept. Creem: "the subscription status will be terminal only when status is changed to `canceled`" |
+| `subscription.paused` | Nothing is being charged: suspended until it is resumed (`subscription.active`) or a payment brings it back. A pause is not dunning |
+| `subscription.canceled` | Cancelled, and terminal: nothing after it reopens the subscription. The period already paid for is kept, unless it was cancelled in dunning (an expiry, in any order, VG-100) or while paused (in the provider's order only, VG-124). Creem: "the subscription status will be terminal only when status is changed to `canceled`" |
 | `subscription.expired` | The paid period ended without a payment, and Creem may still retry the card ("Payment retries can happen at this stage", docs.creem.io/code/webhooks). Not terminal: no Pro after the period end, the subscription stays open (named in `billingRails`, no second checkout, `/v1/license` answers 402 so a browser without an account keeps its licence), and a later `subscription.paid` brings Pro back. A snapshot that still says active is read as `past_due`. One that says `scheduled_cancel` is the cancellation the customer asked for taking effect ("after which it transitions to `canceled`"), so it is read as cancelled and terminal |
 | `refund.created` | Money going back. A **full** refund ends the access its transaction bought. When the subscription it embeds says `canceled` (as in Creem's own example), the subscription is cancelled here too, terminal, so the customer can subscribe again without waiting for `subscription.canceled`. A refund that is not full is not read at all, so its cancellation comes through `subscription.canceled` |
 | `dispute.created` | A chargeback. Ends access the day it is raised. An embedded subscription that says `canceled` cancels it here too; one that says active (Creem's example) stays open, because it may still charge |
@@ -729,7 +758,11 @@ get it wrong:
   ever counted from *now*: every instant in an update is read out of the body,
   so a replay sets the period it set the first time. Creem retries an automatic
   delivery with the same event id and gives a manual resend from the dashboard
-  a new one, which is exactly what the marker wants.
+  a new one, which is exactly what the marker wants. A manual resend also gets
+  a new envelope `created_at` and keeps the object as it was first sent, so
+  the time a state is ordered by is the object's own (`updated_at`; a
+  checkout's order `created_at`), never later than the envelope (VG-115,
+  VG-116).
 - **A dispute carries no status and no reason.** Stripe's does, and there an
   inquiry must be told from a chargeback or Pro is taken from somebody whose
   money was never reversed. Creem sends an amount and a transaction whose
@@ -737,8 +770,8 @@ get it wrong:
   is nothing to tell apart.
 - **Two time formats in one payload.** The envelope's `created_at`, and a
   refund's and a dispute's own, are epoch **milliseconds**. A subscription's
-  `current_period_end_date`, `last_transaction_date` and `canceled_at` are
-  **ISO 8601 strings**. Reading one as the other is a thousand-fold error in a
+  `current_period_end_date`, `last_transaction_date`, `canceled_at` and
+  `updated_at`, and an order's `created_at`, are **ISO 8601 strings**. Reading one as the other is a thousand-fold error in a
   date that decides access.
 - **"Was it a full refund" is three questions, not one.** The transaction's own
   `status` is read first: `refunded` against `partialRefund`, Creem's verdict
@@ -1028,10 +1061,11 @@ webhook → claim → token flow through the router with a fake `fetch`.
 - **Shared/copied entitlements going stale.** Tokens expire in 72h and are
   re-issued only from live KV state.
 - **Cancellations and failed renewals lingering.** `customer.subscription.deleted`,
-  `invoice.payment_failed` and a paused Mercado Pago preapproval all flip the
-  stored status; the next `/v1/license` call refuses or downgrades. Even with no
-  event at all, access stops at `periodEnd`. A subscription cancelled while it
-  was not paid up keeps none of the unpaid period.
+  `customer.subscription.updated` to `past_due` or `unpaid`, and a paused
+  Mercado Pago preapproval all flip the stored status; the next `/v1/license`
+  call refuses or downgrades. Even with no event at all, access stops at
+  `periodEnd`. A subscription cancelled while it was not paid up keeps none of
+  the unpaid period, in any order its dunning is processed in (VG-100).
 - **Unpaid "completed" checkouts.** A delayed payment method that never clears
   never yields a token, even when the subscription turns `active` first or its
   invoices keep coming after the payment failed.

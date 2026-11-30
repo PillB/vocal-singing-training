@@ -420,3 +420,30 @@ for (const [store, makeEnv] of ENVS) {
     assertPro(await outcome(env), R_E2, R_E1, R_B, "original created_at after the renewal");
   });
 }
+
+// ======================================= VG-125. the same resend, from a payload whose order names no time
+
+// Creem's OrderEntity marks `created_at` required, so only a malformed or
+// legacy payload (the shape of this repo's older fixtures) has none. Such a
+// checkout is dated by its envelope, the last resort the QA-W-05 control
+// above needs, and a manual resend replaces the envelope: VG-116 again, for
+// that shape only. Left open on purpose (docs/VALUE-GAP-REGISTRY.md VG-125):
+// any time read from the payload is a guess once the order's is missing, and
+// asking Creem for the order (VG-123) is the remedy that covers both.
+const R_NO_TIME = ev("cevt_r_co", "checkout.completed", R_B, checkout(null, [R_B, R_E1]));
+
+for (const [store, makeEnv] of ENVS) {
+  test(`VG-125, ${store}: a checkout with no order time, resent on day 40, neither adds a month nor takes back the renewal's`, { todo: "VG-125: dated by the resend's envelope, it counts day 40 + 31 d" }, async () => {
+    const env = makeEnv();
+    await deliverAll(env, [R.paid1, R.paid2]);
+    await deliver(env, resend(R_NO_TIME, R_PRESSED));
+    // Observed today: periodEnd day 71, chargedAt day 40, 200 until day 71.
+    assertPro(await outcome(env), R_E2, R_E1, R_B, "no order time, resent");
+  });
+
+  test(`VG-125 control, ${store}: the same checkout with its ORIGINAL created_at, after the renewal, changes nothing`, async () => {
+    const env = makeEnv();
+    await deliverAll(env, [R.paid1, R.paid2, R_NO_TIME]);
+    assertPro(await outcome(env), R_E2, R_E1, R_B, "no order time, original created_at");
+  });
+}

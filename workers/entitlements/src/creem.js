@@ -384,7 +384,15 @@ function mapCheckout(checkout, env) {
     periodEnd: subscriptionPeriodEnd(subscription && typeof subscription === "object" ? subscription : null),
     // The nested subscription is the one it was when the checkout completed. A
     // resent checkout (VG-116) or a late one carries that first period, so it
-    // may lengthen what is stored and never shorten a period a renewal named.
+    // may lengthen what is stored and never shorten a period a renewal named,
+    // as on every subscription event of this rail (see mapSubscription).
+    //
+    // Measured honesty: since a checkout is dated by its order
+    // (`creemStateTime`), a late or resent one is refused as stale before its
+    // period is read, and no mutant of this line dies. It stays because it
+    // is the rule of this rail. A payload with no order time, resent, is
+    // dated by the resend, and then the month counted from that charge time
+    // outruns this floor anyway (VG-125, a todo test).
     periodEndIsFloor: true
   };
 }

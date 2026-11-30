@@ -630,36 +630,37 @@ stateDiagram-v2
   signedOut --> unreachable : Google button reports unreachable
   signedOut --> checking : Google sign-in accepted
   unreachable --> checking : Reintentar
-  admin --> signedOut : Salir, or any admin call 401
+  admin --> signedOut : Salir, or a 401 for the session held now
   notAdmin --> signedOut : Salir
   admin --> checking : designs read 401
-  admin --> admin : session ended in another tab
+  admin --> admin : a 401 for an earlier session, says so
+  admin --> checking : a sign-in or sign-out in another tab followed
   note right of admin
     Page memory, per tab. The session it rests on is
-    per browser in vt_account_session_v1. Since PR 59
-    account.js follows it, but admin.js does not listen.
+    per browser in vt_account_session_v1. account.js
+    follows it, and admin.js draws the gate again when
+    it does.
   end note
 ```
 
 **Invariants.**
 - Exactly one gate block is visible, and the tools are visible only in `admin` (holds: `js/admin.js:867-896`).
-- Leaving `admin` through `showGate` always clears what was drawn (holds: `js/admin.js:886`, `:903-933`). Nothing calls
-  `showGate` when the session ends outside this tab or the page comes back from the back-forward cache: `admin.js`
-  and `admin-layouts.js` have no `storage`, `pageshow` or `onChange` listener, and `sync.js` is not loaded here
+- Leaving `admin` through `showGate` always clears what was drawn (holds: `js/admin.js:886`, `:903-933`). Since QA-85 a
+  session that changes outside this tab is followed: `account.js` reads storage again on the `storage` event and on a
+  return from the back-forward cache, and `admin.js` runs `boot()` again on a followed change (`js/admin.js:2464-2466`),
+  which draws the gate for the session held now. `admin-layouts.js` has no listener, and `sync.js` is not loaded here
   (`admin.html:314-317`, P48-24). See SM-ADM-07.
-- A 401 ends only the session it was answered for. Not kept on the admin page: `failureText` calls `signOut()` of
-  whatever session is current (`js/admin.js:823-829`). Since PR #59 the page's `account.js` follows a new session
-  stored by another tab (`js/account.js:837-870`), so an admin request sent with the old token before the follow and
-  answered 401 after it signs out, and revokes on the server, the session the other tab has just made. The window is
-  one request in flight across the follow; the same blind path is noted under SM-ACC-02.
+- A 401 ends only the session it was answered for. Holds: `api()` notes the token each request was sent with
+  (`js/admin.js:817-823`), and `refusedText` passes it to `VTAccount.refused` (`:845-858`). When the page holds another
+  session by then, the page says "No se hizo: se envió con la sesión anterior, que ya se cerró. Vuelve a intentarlo."
+  and draws nothing again, because the follow already drew the new session's gate (QA-85, QA-88).
 - The `/v1/me` race allows 10 s while `account.js` allows 15 s (`js/admin.js:982-985`, `js/account.js:41`), so an
   answer in between is ignored (SM-ACC-10) and "Reintentar" joins the request still out (SM-ADM-12).
 
 **Talks to, and the copy it can disagree with.** `js/account.js`, `/v1/auth/methods`, `/v1/me`,
-`/v1/admin/gift-codes`, `/v1/auth/google`, `/v1/auth/logout` and the Google script. The gate disagrees with the
-browser's stored session after a sign-out elsewhere, and with `ADMIN_EMAILS` until the next admin request answers 403.
-Salir here signs the studio out in every tab too: the token is shared and revoked on the server
-(`js/account.js:619-630`).
+`/v1/admin/gift-codes`, `/v1/auth/google`, `/v1/auth/logout` and the Google script. The gate disagrees with
+`ADMIN_EMAILS` until the next admin request answers 403. Salir here signs the studio out in every tab too: the token is
+shared and revoked on the server (`js/account.js:619-630`).
 
 ### AD2. Lookup, give Pro and revoke
 
@@ -1040,7 +1041,7 @@ The report-triage lost update was found by both inventories and is listed once, 
 | SM-ADM-04 | medium | A buyer whose payment is pending or suspended looks, on the admin lookup, like someone who never paid, so the owner's natural move (gifting days) hides the payment problem. | `workers/entitlements/src/grants.js:840-845`, `workers/entitlements/src/api.js:1214` | Open | Not yet verified |
 | SM-ADM-05 | medium | With only the Creem rail configured, the admin page says payments are off, and `redeploy.sh` never mentions Creem. | `js/admin.js:1521`, `workers/entitlements/scripts/redeploy.sh:140-141` | Open | Not yet verified |
 | SM-ADM-06 | medium | A push to main cancels the running nightly (sweeps and the wide mutation run), and a late nightly can cancel the CI of a just-merged commit that Pages has already deployed. | `.github/workflows/quality.yml:26-28` | Open | Not yet verified |
-| SM-ADM-07 | low | After a sign-out in another tab, or Back from the studio after Salir there, the admin page keeps the tools and the last lookups and reports on screen until a click fails. If someone else signed in there meanwhile, the clicks go out with their session under the old admin's address. | `js/admin.js:867-896` (no listener), `:893`, `admin.html:315-317` | Fixed in the follow-up to PR #59: the admin page draws its gate again when a session is followed, and a 401 forgets only the session it was sent with (`js/admin.js`) | Verified (tests/admin-follow.spec.js, red on the old code; mutants SY72, SY73) |
+| SM-ADM-07 | low | After a sign-out in another tab, or Back from the studio after Salir there, the admin page keeps the tools and the last lookups and reports on screen until a click fails. If someone else signed in there meanwhile, the clicks go out with their session under the old admin's address. | `js/admin.js:867-896` (no listener), `:893`, `admin.html:315-317` | Fixed in the follow-up to PR #59: the admin page draws its gate again when a session is followed, and a 401 forgets only the session it was sent with (`js/admin.js`) | Verified (tests/admin-follow.spec.js, red on the old code; mutants SY72, SY73, SY84) |
 | SM-ADM-08 | low | Gift codes past the newest 100 vanish from the page, so an older leaked code cannot be found or revoked there. | `workers/entitlements/src/api.js:1000-1003` | Open | Not yet verified |
 | SM-ADM-09 | low | Pressing "Ver más antiguos" while a filter change is loading shows the old filter's rows, with revoke buttons, under the new chip, and misses some matching rows. | `js/admin.js:1916-1920`, `:2203-2207` | Open | Not yet verified |
 | SM-ADM-10 | low | Revoking a grant another tab already revoked says "Listo: se quitó el acceso". | `workers/entitlements/src/api.js:1141`, `js/admin.js:1952-1961` | Open | Not yet verified |
@@ -1253,9 +1254,8 @@ Actions minutes, and a push run that a newer push supersedes runs to the end.
   (`workers/entitlements/src/db.js:682-683`, `:588-609`). Harmless: one row per flag name; the comment is wrong.
 - **Table unfinished** (WA11). Reported to nobody on either path (`workers/entitlements/src/index.js:877-882`,
   `js/admin.js:1544-1551`). Harmless while a later run finishes it; not harmless if a table stays behind every night.
-- **Admin tools after a sign-out elsewhere** (AD1 `admin`). Since PR #59 the page's `account.js` says signed out
-  while the gate still shows the tools. Contradictory; low harm, since the next request fails, but the last lookups
-  stay readable on a shared computer (SM-ADM-07).
+- **Admin tools after a sign-out elsewhere** (AD1 `admin`). Gone since QA-85: the gate is drawn again when `account.js`
+  follows the sign-out, which clears the last lookups (SM-ADM-07).
 - **Grant `scheduled`** (AD3). Every writer starts a grant now (`workers/entitlements/src/grants.js:331`, `:561-571`,
   `:708-718`), yet a label, a revoke rule, a count bucket and a list filter exist for it
   (`js/admin.js:807`, `:1219`, `workers/entitlements/src/grants.js:456-458`, `:502`). Unreachable; harmless dead code.

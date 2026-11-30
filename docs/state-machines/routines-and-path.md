@@ -390,9 +390,9 @@ surprise on the first finish (`js/daily-loop.js:916`), and tells Tu camino of a 
 ### R7. Practice reminder
 
 **What it is for.** An opt-in reminder at one time (two with Pro), shown as a banner while the site is open and,
-when allowed, as a browser notification (`js/reminders.js:47-66`, `:200-235`). Since PR #59 (QA-80) each time is
-told once: `markNotified` records the latest time that has passed (`lastNotifiedSlot`, `js/reminders.js:181-187`),
-and `isDue` is true when a later one passes (`js/reminders.js:134-143`).
+when allowed, as a browser notification (`js/reminders.js:47-66`, `:200-235`). Since PR #59 (QA-80, QA-90) each time is
+told once: `markNotified` adds every passed time to today's set (`toldMins` for `lastNotifiedDay`,
+`js/reminders.js:269-276`), and `isDue` is true when a passed time is not in it (`js/reminders.js:225-231`).
 
 ```mermaid
 stateDiagram-v2
@@ -400,11 +400,12 @@ stateDiagram-v2
   state StoredOn {
     state "Nothing owed now" as Owed0
     state "Due, a time passed untold" as Due
-    state "Told up to time t" as Told
+    state "Some times told today, toldMins" as Told
     [*] --> Owed0
     Owed0 --> Due : a time passes, seen at a render
     Due --> Told : banner or notification marks it
-    Told --> Due : a later time passes
+    Told --> Due : a time not in the set passes
+    Told --> Told : the dialog's fields changed, each time's told status carried by place from the dialog's opening
     Told --> Owed0 : local midnight
     Due --> Owed0 : practised today
   }
@@ -429,16 +430,25 @@ stateDiagram-v2
   class Owed0,Due,Told stored
 ```
 
-Switching the reminder on, or changing a time, after a time has already passed today marks it told, so the first
-reminder is the next one (`js/app.js:8884-8887`).
+Switching the reminder on after a time has passed today marks every passed time told; changing a field to a time already
+passed marks that new time told; the first reminder is the next one. A changed field's new time takes over the old one's
+told status, an untouched time keeps its own, a cleared field's goes, and a time told while the dialog is open stays
+told (`js/reminders.js:278-301`). Every save of the dialog is judged against the record as the dialog opened
+(`js/reminders.js:303-376`, `js/app.js:9385-9391`, `:9435-9449`): a time field saves at each key, and the values typed
+on the way decide nothing. The fields are kept as set, two equal ones as two; an emptied first field is not saved
+(`js/reminders.js:334-343`, `js/app.js:9471-9475`).
 
 **Invariants.**
 - Each configured time is told at most once a day. Since PR #59 this holds for two times; before it, one flag for the
   day let the first time spend it (SM-RTN-02).
 - Never for a day already practised (`js/reminders.js:137`). Broken before the first pull, which judges on this
   browser's copy of the days (SM-RTN-05).
-- The second time is saved only when chosen. Since PR #59 the field starts empty (`index.html:1027`,
-  `js/app.js:8624`).
+- The second time is saved only when chosen. Since PR #59 the field starts empty (`index.html:1037`); since QA-90 a
+  record from before `timesV` 2 keeps its second time unless it is 09:00, which goes aside as `pending2` and is asked
+  about under the field, or equals the first, which goes (`js/reminders.js:85-90`, `js/app.js:9145-9155`,
+  `index.html:1041-1047`). The 09:00 leaves the record on an answer, or when the dialog closes on fields that settle it
+  (`js/reminders.js:345-356`, `js/app.js:9372-9383`). On a plan without a second time the stored one is kept through
+  saves and said to be paused, unless it equals the first (`js/app.js:9161-9168`, `:9435-9440`).
 
 **Talks to, and the copy it can disagree with.** `VTDays.summary` for "practised today" and days away
 (`js/reminders.js:82-104`), the loop's Mínimo for the minutes (`js/reminders.js:150-162`), the Notification API, the
@@ -1007,16 +1017,16 @@ rest day is still spent.
 the reminder dialog, set 18:00 and switched it on. The second field was pre-filled with 09:00, and saving kept a
 filled field, so the configuration became `["18:00", "09:00"]`. `isDue` was true once any time had passed and the
 day was not marked, so the first visit after 09:00 showed the banner, marked the day, and 18:00 never came. A
-learner who deliberately chose 08:00 and 20:00 got only the first. Fix applied in PR #59 (QA-80): `markNotified`
-records the latest time it told (`js/reminders.js:181-187`), `isDue` is true when a later time has passed
-(`js/reminders.js:134-143`), a record from before the change counts for the whole day so nobody is told twice on the
-day it ships (`js/reminders.js:141`), the second field is empty unless chosen (`index.html:1027`,
-`js/app.js:8624`), and the way in names every time (`js/app.js:8658-8679`). Run again on this branch, 08:00 and 20:00
-both come due once. Trade-off of the fix: a learner told at 08:00 who has not practised is told again at 20:00, which
-is what two times ask for. Two halves remain. The calendar file is still built from the first time only
-(`js/app.js:8929-8936`, `js/reminders.js:305-308`); writing one event per time would close it. And after Pro lapses
-a stored second time keeps firing and is named on the way in while its field is hidden (`js/app.js:8622`,
-`js/reminders.js:118-126`), until the learner next saves the dialog.
+learner who deliberately chose 08:00 and 20:00 got only the first. Fix applied in PR #59 (QA-80), and its told times
+reworked in QA-90: `markNotified` adds the times it told to today's set (`js/reminders.js:269-276`), `isDue` is true
+when a passed time is not in it (`js/reminders.js:225-231`), a record from before the set is read into it, its threshold
+or its day mark alone, so nobody is told twice on the day it ships (`js/reminders.js:97-101`), the second field is empty
+unless chosen (`index.html:1027`, `js/app.js:8624`), and the way in names every time (`js/app.js:8658-8679`). Run again
+on this branch, 08:00 and 20:00 both come due once. Trade-off of the fix: a learner told at 08:00 who has not practised
+is told again at 20:00, which is what two times ask for. One half remains: the calendar file is still built from the
+first time only (`js/app.js:8929-8936`, `js/reminders.js:305-308`); writing one event per time would close it. After Pro
+lapses the stored second time is silent and not named, kept through any save of the dialog, which says it is paused, and
+it reminds again with Pro (QA-87, QA-90).
 
 **SM-PTH-01. Two weekly goals disagree on the same week.** On Monday a learner sings one Mínimo of three steps, which
 records three automatic takes. Historial's "Tu progreso" says "Sesiones esta semana: 3 · meta 3" with the met styling,
@@ -1122,10 +1132,11 @@ inventory's scenario must find a labelled row for `breath:5`, and the other trac
   (`js/practice-days.js:209-210`, `:353`). Rare (time zones), harmless.
 - **Told flag in one tab, banner in another** (R7). The browser's flag says told while a tab opened later shows no
   banner. Harmless by design: one reminder per time.
-- **Second time after a Pro lapse** (R7). Hidden field, still due and named on the way in (`js/app.js:8622`,
-  `:8668-8679`). Low harm, ends on the next save of the dialog.
-- **A record from before `lastNotifiedSlot`** (R7). Counts for the whole day (`js/reminders.js:141`). Transitional and
-  intended, so nobody is told twice on the day PR #59 ships.
+- **Second time after a Pro lapse** (R7). Hidden field, silent, not named, kept through saves and said to be paused in
+  the dialog; it reminds again with Pro (QA-90). If it has passed when Pro returns that day, it is told once that day.
+- **A record from before `toldMins`** (R7). Its `lastNotifiedSlot` is read as every time up to it told, and a day mark
+  with no slot as the whole day (`js/reminders.js:97-101`). Transitional and intended, so nobody is told twice on the
+  day this ships.
 - **Milestone jumped by a pull** (R4). A count that passes a milestone through a merge never tells it
   (`js/daily-loop.js:862-866`). Harmless.
 - **Sessions goal met, day goal not** (R8 against R4). Not harmless: SM-PTH-01.

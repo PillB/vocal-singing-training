@@ -1,7 +1,7 @@
 # The app's state machines, subsystem by subsystem
 
 Written on 2026-11-26 against PR #59, and brought up to date on 2026-11-30 against main `c204d42` plus the follow-up
-pull request that carries the first red team's fixes. PR #59 itself was merged on 2026-11-28.
+pull request (PR #66) that carries the first and second red teams' fixes. PR #59 itself was merged on 2026-11-28.
 
 Two other documents cover the same ground from other sides:
 [63-STATE-MACHINE-ATLAS.md](63-STATE-MACHINE-ATLAS.md) is the one-page atlas of state owners and the tests for each,
@@ -70,14 +70,36 @@ The first red team of PR #59 found seventeen more of the same kind, all fixed in
   that follows now changes only its own memory; the tab that signed in writes what is shared, and syncs.
 - The same tab kept the licence it had verified for the last account, synced four times over with three other
   tabs, confirmed "answered" for a question answered elsewhere, and on the admin page a late 401 signed out the
-  session another tab had just made. The licence now follows storage, only the signing tab syncs, and a refusal
-  forgets only the session it was sent with.
+  session another tab had just made. The licence now follows storage, only the signing tab syncs on the account's answer
+  (a following tab sends only what it saved while signed out, once), and a refusal forgets only the session it was sent
+  with.
 - "Otra vez" after a Save ran on the saved take's step timer, so the new card read the old take's time; a Start
   still opening the microphone put an empty answer over the last take's card; and a take player could be started
   in the middle of a take, into a microphone without echo cancellation.
 - A free learner with a second reminder time left from a trial was reminded at a time the dialog hid; the 09:00 the
   old form saved was told every morning; a time moved later was told again; and the way in named the times unsorted
   and twice.
+
+The second red team, run on that follow-up pull request, found more of the same kind in the first red team's fixes, all
+fixed there too:
+
+- A sign-out on the admin page or the guide left the licence for every tab to take up again; each licence write dropped
+  Pro in every other tab for a signature check, and two tabs on a clock a day ahead asked the worker about each other's
+  writes without end; a late refresh wrote back a licence another tab cleared; a session kept only in memory stayed
+  signed in after a 401; a following tab never sent a second profile's take; and the admin page told a new admin their
+  session ended. The licence key goes with every sign-out, a follow checks only a token it does not hold and never asks
+  the worker, an old licence is asked about once a minute, and a refusal for an earlier session says so (QA-88).
+- A rating given while the next Start waited on the microphone saved the last take and let the Start go live in the
+  saved open, so its time was credited nowhere; the same Start had reset the pitch game the rating read; and "30 s más"
+  after a rating ran the step's whole length. The fix's own review then found the 30 s outliving a Start stopped on its
+  way, and outliving the clock that ran them. A Start that goes live after a rating now starts a new open, the rating
+  reads the game its take's Stop kept, and the 30 s end with their Start and with their clock (QA-89).
+- A second reminder time typed before `timesV` existed stopped reminding and was called unchosen; one threshold for the
+  day silenced an untouched time when another moved; a free learner's first save erased the paused second time; the note
+  on the old 09:00 could not be answered no; and the dialog, saving at each key of a time field, let the values typed on
+  the way decide which times were told, and erased the second time when the first passed through it. Told times are now
+  a set for the day carried field by field, every save of the dialog is judged against its opening, and a paused second
+  time is kept and said to be paused (QA-90).
 
 ## The flows that cross machines
 
@@ -154,8 +176,10 @@ sequenceDiagram
 ```
 
 Every payment rail ships closed today. The open gaps on this path are listed in
-[billing-and-payments.md](state-machines/billing-and-payments.md), and two of them (an open tab lapses after the
-72-hour licence, and a second tab never sees the purchase) must be fixed before any rail opens.
+[billing-and-payments.md](state-machines/billing-and-payments.md), and one of them, an open tab that lapses after the
+72-hour licence, must be fixed before any rail opens. The other named here before, a second tab that never saw the
+purchase, is closed for the licence by the red teams of PR #59: a licence another tab stores is taken up at once
+(SM-BIL-06).
 
 ## The regression matrix
 
@@ -164,15 +188,16 @@ reader, so each row names the tests that guard it.
 
 | Shared state | Written by | Read by | Guarded by |
 | --- | --- | --- | --- |
-| Session token `vt_account_session_v1` | `js/account.js` (sign-in, sign-out, refresh, `followStoredSession`, `refused`) | `js/sync.js`, `js/license.js`, the admin page, the guide | `tests/node/sync-cross-tab.test.mjs`, `tests/admin-follow.spec.js`, `tests/sync.spec.js`, `tests/redteam-accounts-profiles.spec.js`, mutants SY55 to SY61 and SY63 to SY73 |
-| Owner and handover records `vt_sync_owner_v1`, `vt_sync_handover_v1`, `vt_sync_aside_v1` | `js/sync.js` (`useAccountOnly`, `putAside`, `restoreAside`), only in the tab that signed in or out | the sync panel, the closing write, every window still asking | `tests/node/sync-cross-tab.test.mjs`, `tests/node/sync-pull-concurrency.test.mjs`, the `syncing` mutation set |
-| The take's clock `state.sessionPractice` and the step timer | `js/app.js` (`startPractice`, `startNewTakeAfterSave`, `stopPractice`, `pausePracticeClock`, `resumePracticeClock`) | `takeTimes`, the rating card, `recordPracticeIfDue`, the leave question, the rate ladder's minutes | `tests/practice-hidden-time.spec.js`, `tests/finish-rating.spec.js`, `tests/take-summary.spec.js`, mutants LF6 to LF8, LF19, LF20, LF22, LF30 |
-| The mode's result | `js/practice-modes.js` through `takeModeResult` | `stopPractice` (used only for a take that went live), the card's summary, the metrics form | `tests/practice-hidden-time.spec.js` (QA-78), mutants LF9, LF10, LF32, A13 |
-| Take players in the rating card | the rating card | `startPractice`, which pauses them, and a guard that stops one started mid-take | `tests/practice-hidden-time.spec.js` (QA-79), mutants LF11, LF31 |
+| Session token `vt_account_session_v1` | `js/account.js` (sign-in, sign-out, refresh, `followStoredSession`, `refused`) | `js/sync.js`, `js/license.js`, the admin page, the guide | `tests/node/sync-cross-tab.test.mjs`, `tests/admin-follow.spec.js`, `tests/sync.spec.js`, `tests/redteam-accounts-profiles.spec.js`, mutants SY55 to SY61, SY63 to SY77 and SY84 to SY86 |
+| Owner and handover records `vt_sync_owner_v1`, `vt_sync_handover_v1`, `vt_sync_aside_v1` | `js/sync.js` (`useAccountOnly`, `putAside`, `restoreAside`): the handover only in the tab that signed in or out; the owner by any tab's sync once the owner question is settled, a following tab's included (it syncs on a change made in it, or once after following a sign-in with changes saved while signed out) | the sync panel, the closing write, every window still asking | `tests/node/sync-cross-tab.test.mjs`, `tests/node/sync-pull-concurrency.test.mjs`, the `syncing` mutation set |
+| The take's clock `state.sessionPractice` (with `askedSec`, the length "30 s más" asked the next take to run, which a stop of its Start on the way drops and a refused microphone keeps for Reintentar, and `lengthSec`, the length an open begun by it after a Save is measured against until the clock is the step's again) and the step timer | `js/app.js` (`startPractice`, `goLive`, which starts a new open when the last take was rated while the Start waited, `startNewTakeAfterSave`, the "30 s más" button, `stopPractice` through `invalidateStart`, `startTimer` and `stopTimer` through `refillStepClock`, `pausePracticeClock`, `resumePracticeClock`) | `takeTimes` and `stepTargetSec` through `openTimerSec`, the rating card, `recordPracticeIfDue`, the leave question, the rate ladder's minutes | `tests/practice-hidden-time.spec.js`, `tests/finish-rating.spec.js`, `tests/take-summary.spec.js`, mutants LF6 to LF8, LF19, LF20, LF22, LF30, LF37, LF40, LF40b, LF40c, LF41, LF41b |
+| The mode's result | `js/practice-modes.js` through `takeModeResult` | `stopPractice` (used only for a take that went live), the card's summary, the metrics form | `tests/practice-hidden-time.spec.js` (QA-78; a Start that never went live still settles its mode once), mutants LF9, LF10, LF32, LF43, A13 |
+| Take players in the rating card | the rating card | `startPractice`, which pauses them, and a guard that stops one started while a take is live or its Start waits on the microphone, with a toast that says why without promising the recording back | `tests/practice-hidden-time.spec.js` (QA-79), mutants LF11, LF31, LF42, LF44 |
+| The pitch game `state.pitchGame`, and the take's own copy `state.rate.pitch` | the frames of a live take (the game, reset by each Start before it goes live); `stopPractice`, which keeps the game of a take that went live | `fillPitchGameScores` (from the kept copy only), the stage's HUD and the mode's review (from the live game) | `tests/practice-hidden-time.spec.js` ("QA-86 a rating while the next Start waits"), mutants LF38, LF39 |
 | The day ledger, per profile | `js/practice-days.js` (`record`, merge, rest days) | Inicio's loop, Historial's days and minutes, `js/value-pulse.js`, reminders, sync | `tests/usage-calendar.spec.js`, `tests/redteam-home-retention.spec.js`, mutants LF16 to LF18 |
-| Reminder config `vt_reminders_v1` | `VTReminders.saveTimes` (the dialog), `markNotified` | `isDue` and the way in on Inicio, through `activeTimes`: the times the plan allows, in the order of the day, each once | `tests/redteam-home-retention.spec.js` (QA-80), `tests/retention.spec.js`, mutants LF12 to LF15, LF33 to LF36 |
+| Reminder config `vt_reminders_v1` | `VTReminders.saveTimes`, `answerSecondTime` and `settleSecondTime` (the dialog, each save judged against its opening, `beginEdit`), `markNotified`; `getConfig` reads a record from before `timesV` 2 as chosen, except a second 09:00, which goes aside as `pending2` | `isDue` and the way in on Inicio, through `activeTimes`: the chosen times the plan allows, in the order of the day, each once; told times are today's set `toldMins` | `tests/redteam-home-retention.spec.js` (QA-80, QA-90), `tests/node/reminder-edit-paths.test.mjs`, `tests/retention.spec.js`, mutants LF12 to LF15, LF33 to LF36, LF45 to LF56, LF56b to LF56k |
 | The two weekly goals | `js/daily-loop.js` (days, in the loop) and the Pro goal picker (sessions, in goals) | Inicio's goal line and Historial's goal card | `tests/usage-calendar.spec.js`, `tests/weekly-goal-units.spec.js` (each surface names its unit, QA-84) |
-| Licence and plan `vt_license_v1`, `vt_account_plan_v1` | `js/license.js` (follows storage in every tab), `js/account.js` | `VTBilling.can` and every Pro gate | `tests/node/license-follow.test.mjs`, `tests/tier-values.spec.js`, `tests/billing.spec.js`, mutants SY67, SY68 |
+| Licence and plan `vt_license_v1`, `vt_account_plan_v1` | `js/license.js` (follows storage in every tab: the same token is left alone, another is verified then swapped, a removal drops at once, and a follow never asks the worker), `js/account.js` (removes the key itself where `license.js` is not loaded) | `VTBilling.can` and every Pro gate | `tests/node/license-follow.test.mjs`, `tests/tier-values.spec.js`, `tests/billing.spec.js`, mutants SY67 to SY69, SY75, SY78 to SY83, SY86, SY87 |
 | Progress row in D1 (`rev`) | `workers/entitlements/src/progress.js` | every device's sync | `tests/node/sync-*.test.mjs`, the worker tests |
 | Webhook events into KV and the D1 ledger | `workers/entitlements/src/stripe.js`, `mercadopago.js`, `creem.js`, `ledger.js` | the licence, the admin page | the worker tests and the race mutants from PR #56 |
 
@@ -191,13 +216,19 @@ These are the ways the code could drift back into the defects above, and what wo
   turn red if the pause or the subtraction goes.
 - A new writer of the session token outside `js/account.js`: the other tabs follow storage, not the writer, so they
   would still follow; `tests/node/sync-cross-tab.test.mjs` covers sign-in, sign-out and the back-forward cache.
-- A new listener of `VTAccount.onChange` that writes something every tab shares (storage, the worker): it must
-  skip `how.followed`, or a tab that only followed a sign-in writes as if it had signed in. SY63 and SY65 turn red
-  for sync's own listener; a new listener needs its own case in `tests/node/sync-cross-tab.test.mjs`.
+- A new listener of `VTAccount.onChange` that writes something every tab shares (storage, the worker): it must skip
+  `how.followed`, or a tab that only followed a sign-in writes as if it had signed in. Sync's one exception is a single
+  sync of changes saved while signed out, behind the owner question (SY77). SY63, SY65 and SY74 turn red for sync's own
+  listener; a new listener needs its own case in `tests/node/sync-cross-tab.test.mjs`.
+- A new page that loads `account.js` without `license.js`: `forget()` removes the licence key itself, and a test
+  reads the key from `license.js` so a rename cannot leave it behind (SY75, SY86).
 - A new mode that reports time: it reads `ctx.practicedSec`, the practice clock that stops while the page is
   hidden, and keeps no wall clock of its own (LF20).
-- A new reader of the reminder's times: it goes through `VTReminders.activeTimes`, or it tells a free learner's
-  stored second time, or the old form's 09:00 (LF33, LF34).
+- A new reader of the reminder's times: it goes through `VTReminders.getConfig` and `activeTimes`, or it tells a free
+  learner's stored second time (LF33) or the old form's 09:00 (LF34), or silences a second time the learner typed
+  (LF45). A new writer keeps `toldMins` field by field (`carryTold`), or a moved time silences an untouched one (LF48,
+  LF49); and judges each save of the dialog against its opening (`beginEdit`) and keeps the fields as set, or a value
+  typed on the way decides the record (LF56b, LF56f).
 
 ## Decisions waiting on the owner
 
@@ -208,6 +239,7 @@ These are the ways the code could drift back into the defects above, and what wo
 - **A Web Lock for sync.** Every tab follows the stored session, and since the first red team only the tab that
   signed in syncs on the account's answer. A per-origin lock or a leader tab would serialise the syncs that remain
   (a take saved in two tabs at once); it becomes worth it if two tabs' syncs are seen racing in the worker's logs.
-- **The licence across tabs.** A licence another tab stores is now taken up at once (the first red team), so a
-  purchase made in one tab reaches the others. An open tab still lapses after the 72-hour licence: that must be
-  fixed before a payment rail opens.
+- **The licence across tabs.** A licence another tab stores is now taken up at once, by signature only and without
+  asking the worker (the first and second red teams), so a purchase made in one tab reaches the others, and two tabs no
+  longer answer each other's writes. An open tab still lapses after the 72-hour licence: that must be fixed before a
+  payment rail opens.

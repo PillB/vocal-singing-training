@@ -92,11 +92,15 @@ stateDiagram-v2
 - `signedIn: true` means the server session is live. Broken: a session revoked or expired on the server stays
   signed in here, because only `refresh()` forgets on a 401 (`js/account.js:649-655`) and nothing calls it while the
   account is known (`js/app.js:9051`, `:10294-10300`).
-- Forgetting removes only what this session wrote. PR #59 makes the 401 path compare first
-  (`js/account.js:653`); `forget()` itself still removes whatever is stored (`js/account.js:346-357`).
-- Every way out of a session removes the licence it brought. Broken on `admin.html` and `guide.html`, which load
-  `account.js` without `license.js` (`admin.html:315`, `guide.html:1539`), and on the local 90-day expiry, which
-  bypasses `forget()` (`js/account.js:151-153`). See SM-ACC-01.
+- Forgetting removes only what this session wrote. PR #59 makes the 401 path compare first: `refused()` forgets when
+  storage holds the refused token, or holds none while this tab holds it in memory alone (storage full, QA-88), and
+  follows storage when another session is stored (`js/account.js:1405-1415`); `forget()` itself still removes whatever
+  is stored (`js/account.js:496-503`).
+- Every way out of a session removes the licence it brought. On `admin.html` and `guide.html`, which load `account.js`
+  without `license.js` (`admin.html:315`, `guide.html:1539`), `forget()` removes `vt_license_v1` itself
+  (`forgetLicence`, `js/account.js:513-520`, QA-88), and every tab that follows the sign-out drops the licence on the
+  storage event. Broken on the local 90-day expiry, whose branch in `readSession()` bypasses `forget()`
+  (`js/account.js:215-217`). See SM-ACC-01.
 
 **Talks to, and the copy it can disagree with.** It hands its licence token to VTLicense, tells sync through
 `onChange` (`js/sync.js:1786-1803`), and serves the account panel, the admin gate and the report dialog. It can
@@ -320,10 +324,16 @@ stateDiagram-v2
   LicInvalid --> LicOk : adopt a fresh token
   LicNone --> LicChecking : claim after a checkout
   LicNone --> LicOk : adopt from /v1/me
+  LicOk --> LicOk : another tab stores the same token, nothing told
+  LicOk --> LicOk : another tab stores a new token, verified then swapped
+  LicOk --> LicNone : another tab clears it, told at once
+  LicNone --> LicChecking : another tab stores a token
   note right of LicOk
     State and claims are per tab in memory.
     The token is per browser in vt_license_v1.
     Paid records are in KV ENTITLEMENTS.
+    A follow never asks the worker.
+    An old token is asked about at most once a minute per tab.
   end note
   classDef stored fill:#dbe8ff,stroke:#2f5fa8,color:#111
   class LicOk stored
@@ -332,14 +342,18 @@ stateDiagram-v2
 **Invariants.**
 - `verified` is set only while `state` is `ok`. Broken lazily: `getClaims()` drops an expired token and sets
   `invalid` with no emit (`js/license.js:365-374`), and the adopt race restores it after a `clear()` (SM-ACC-08).
-- A licence brought by an account goes when the account goes. Broken by SM-ACC-01.
+- A licence brought by an account goes when the account goes. Holds for every sign-out and every refusal of the session
+  held, on every page (QA-88); broken by the local 90-day expiry (SM-ACC-01) and by SM-ACC-08's trial-start race.
 - Only one module revalidates a token issued to an account. Broken by load order: `license.js` can post the bare
   id before `account.js` installs its refresher (`js/license.js:319`, `:423-425`, `js/account.js:818`). See SM-ACC-06.
 
 **Talks to, and the copy it can disagree with.** `VTBilling.getEntitlement` and every Pro gate, VTAccount (adopt,
-clear, setRefresher). It has no `storage` listener, so a purchase or a clear in one tab is not seen in another
-until reload (payment finding F4, licence half, open on PR #54). It disagrees with the account snapshot once the
-token lapses in a long-open tab (SM-ACC-05).
+clear, setRefresher). It follows `vt_license_v1` on the `storage` event (`js/license.js:489-501`, `:579-584`): the token
+it holds is left alone, a removal drops Pro at once, and another token is verified and then swapped, with the old claims
+standing for the check. A follow never asks the worker, an old token is asked about at most once a minute per tab
+(`js/license.js:537-543`), and a refresh answered after storage moved on is dropped (QA-85, QA-88). A page back from the
+back-forward cache re-reads it only when the session moved. It disagrees with the account snapshot once the token lapses
+in a long-open tab (SM-ACC-05).
 
 ### A8. Staff session
 
@@ -384,23 +398,25 @@ stateDiagram-v2
   checking --> unreachable : no /v1/me answer in 10 s
   checking --> notAdmin : gift-codes probe 403
   checking --> admin : gift-codes probe 200
-  admin --> signedOut : Salir, or any request 401
+  admin --> signedOut : Salir, or a 401 for the session held now
   notAdmin --> signedOut : Salir
   unreachable --> checking : Intentar de nuevo
   signedOut --> checking : signed in with Google
-  admin --> admin : signed out in another tab
+  admin --> admin : a 401 for an earlier session, says so
+  admin --> checking : a sign-in or sign-out in another tab followed
   note right of unreachable
     Page memory. A /v1/me answer between 10 s and 15 s
-    is ignored, because admin.js has no onChange.
+    is ignored, because admin.js redraws only for a followed session.
   end note
 ```
 
-**Invariants.** The tools are visible only to the admin signed in now. Broken across tabs: since PR #59 the page's
-`account.js` follows a sign-out made elsewhere, but `admin.js` subscribes to nothing, so the tools stay on screen
-until the next request answers 401 (`js/admin.js:823-828`).
+**Invariants.** The tools are visible only to the admin signed in now. Holds across tabs: `admin.js` draws the gate
+again when `account.js` follows another session (QA-85, `js/admin.js:2464-2466`). A 401 for a request sent with an
+earlier session forgets only that one and draws nothing again; the page says "No se hizo: se envió con la sesión
+anterior, que ya se cerró. Vuelve a intentarlo." (QA-88, `js/admin.js:845-858`).
 
-**Talks to, and the copy it can disagree with.** VTAccount and the admin routes. The gate disagrees with the
-session after a late `/v1/me` (SM-ACC-10) and after a sign-out in another tab.
+**Talks to, and the copy it can disagree with.** VTAccount and the admin routes. The gate disagrees with the session
+after a late `/v1/me` (SM-ACC-10).
 
 ### A10. First-payment latch
 
@@ -657,25 +673,31 @@ the handover note and an immediate read, and a sign-out triggers setting the lea
 ```mermaid
 stateDiagram-v2
   [*] --> SignedOut
-  SignedOut --> Fetching : sign-in here, or followed
+  SignedOut --> Fetching : sign-in here
+  SignedOut --> Fetching : followed, with changes saved while signed out, once after the quiet period
   Fetching --> Known : first round done, account known
   Fetching --> AccountUnknown : first round done, no /v1/me
   AccountUnknown --> Known : /v1/me 200
-  Known --> Fetching : another account followed in
+  Known --> Known : another account followed in, memory reset, no read until a change here
   Known --> SignedOut : Salir here, or followed sign-out
   Known --> Zombie : session ended on the server
   Zombie --> Zombie : progress GET or PUT 401, silent
   Zombie --> SignedOut : a refresh gets 401, or reload
   note right of Fetching
-    Memory only, per tab. Every token change runs
-    forgetAccount and noteHandover, followed ones too.
+    Memory only, per tab. A sign-in made here runs
+    forgetAccount and noteHandover, a sign-out made here
+    forgetAccount. A followed one resets only this tab's
+    memory, forgetMemory for another token, and sends
+    nothing, except one sync of what this tab saved
+    while signed out (QA-88).
   end note
 ```
 
-**Invariants.** One session per browser. Since PR #59 each tab's token follows storage (`js/account.js:837-870`), so
-this holds again for tabs of one browser, but every followed change also runs the browser-wide side effects in
-each following tab (`js/sync.js:1789-1793`), which is SM-SYN-01. A 401 from `/v1/me/progress` still does not end
-the session (`js/sync.js:1082`, `:1141`, `:1386`). See SM-SYN-08.
+**Invariants.** One session per browser. Since PR #59 each tab's token follows storage (`js/account.js:1382-1397`), so
+this holds again for tabs of one browser, and a followed change touches only the following tab's memory (SM-SYN-01,
+fixed in QA-85). The one write a following tab starts on its own is a single sync of changes it saved while signed out,
+after the quiet period and behind the owner question (QA-88, `js/sync.js:1819-1836`). A 401 from `/v1/me/progress` still
+does not end the session (`js/sync.js:1082`, `:1141`, `:1386`). See SM-SYN-08.
 
 **Talks to, and the copy it can disagree with.** `sessionToken()` and `accountId()`, Tu camino, the panel. The
 Zombie state disagrees with the D1 `sessions` row.
@@ -838,14 +860,14 @@ corrected a scenario or a severity, the correction is used here.
 
 | ID | Severity | What goes wrong | Root cause (file:line) | Status | Verified |
 | --- | --- | --- | --- | --- | --- |
-| SM-ACC-01 | medium | After signing out on the admin page or the guide, or after the 90-day session ends, the site says "Entrar" but Pro is still on. On a shared computer the next person keeps the last person's paid Pro. | `js/account.js:352` (licence clear is optional), `js/account.js:151-153` (expiry skips `forget()`), `admin.html:315`, `guide.html:1539` (no `license.js`), `workers/entitlements/src/index.js:551-566` | Open (narrowed by PR #59 when an `index.html` tab follows the sign-out) | Verified (reproduced) |
+| SM-ACC-01 | medium | After signing out on the admin page or the guide, or after the 90-day session ends, the site says "Entrar" but Pro is still on. On a shared computer the next person keeps the last person's paid Pro. | `js/account.js:352` (licence clear is optional), `js/account.js:151-153` (expiry skips `forget()`), `admin.html:315`, `guide.html:1539` (no `license.js`), `workers/entitlements/src/index.js:551-566` | Partly fixed in the follow-up to PR #59 (red team round 2, QA-88): a sign-out on `admin.html` or `guide.html` removes `vt_license_v1`, and every tab that follows drops the licence. The 90-day expiry (`js/account.js:215-217`) is Open | Verified (tests/node/sync-cross-tab.test.mjs, tests/admin-follow.spec.js, red on the old code; mutants SY75, SY86) |
 | SM-ACC-02 | medium | A tab that had missed `/v1/me` signed out the account another tab had just signed in, and deleted its trial licence. | `js/account.js:346-357`, `js/account.js:649-655` | Fixed in PR #59 (QA-76) at `js/account.js:649-655` and `:861-870` | Verified (reproduced) |
-| SM-ACC-03 | medium | A tab whose session ended elsewhere stays signed in, and a valid gift code is answered "Ese código fue retirado" or "Código incorrecto o vencido". | `js/account.js:276-322` (no 401 handling), `js/account.js:684`, `:698`, `js/app.js:9693`, `:9700` | Partly fixed in PR #59 (tabs of one browser follow, `js/account.js:837-870`); a session ended on the server is Open | Verified (reproduced) |
-| SM-ACC-04 | medium | Back from the admin page after signing out there, `index.html` still showed the account and Pro. | `js/account.js:867-869` (listener added), formerly no `pageshow` handler | Fixed in PR #59 (QA-76); the reload half is SM-ACC-01 | Verified (reproduced) |
+| SM-ACC-03 | medium | A tab whose session ended elsewhere stays signed in, and a valid gift code is answered "Ese código fue retirado" or "Código incorrecto o vencido". | `js/account.js:276-322` (no 401 handling), `js/account.js:684`, `:698`, `js/app.js:9693`, `:9700` | Partly fixed in PR #59 (tabs of one browser follow, `js/account.js:837-870`); a refused session held in memory alone (storage full) is forgotten (QA-88, mutant SY76); a session ended on the server is Open | Verified (reproduced) |
+| SM-ACC-04 | medium | Back from the admin page after signing out there, `index.html` still showed the account and Pro. | `js/account.js:867-869` (listener added), formerly no `pageshow` handler | Fixed in PR #59 (QA-76); the reload half is fixed in QA-88: the admin page's own sign-out removes `vt_license_v1` (`forgetLicence`) | Verified (reproduced) |
 | SM-ACC-05 | medium | A tab left open for 72 hours loses Pro features while the account panel still says "Prueba gratis hasta…" or "Se renueva el…". | `js/license.js:365-374`, `:423-425`, `js/app.js:9051`, `:9805-9806` | Open (payment finding F3, to fix before any payment rail opens) | Verified (reproduced) |
 | SM-ACC-06 | medium | A trial or gift holder's first visit of the day can show Free and "Probar Pro" for up to 15 s, or for the whole visit if `/v1/me` fails. | `js/license.js:319`, `:333`, `:342-344`, `:423-425`, `index.html:1384` before `:1403` | Open | Verified (reproduced) |
 | SM-ACC-07 | medium | The Pro dialog says "Ya usaste tu prueba gratis en este navegador" when the press failed for any reason, offline included. | `js/app.js:11012`, `js/account.js:684` | Open | Verified (reproduced) |
-| SM-ACC-08 | low | Pressing Salir while a licence is being verified, or while a trial start is answering, leaves the page signed out but Pro, with the licence stored. | `js/account.js:330-343`, `js/license.js:257-273` | Open | Verified (reproduced) |
+| SM-ACC-08 | low | Pressing Salir while a licence is being verified, or while a trial start is answering, leaves the page signed out but Pro, with the licence stored. | `js/account.js:330-343`, `js/license.js:257-273` | Partly fixed in QA-88: Salir while the stored licence is being checked no longer leaves Pro on (`clear()` goes through `drop()`, which moves the generation counter, so the check's late answer is dropped). Open: Salir while a trial start is answering, whose answer is still adopted and stored (`VTAccount.adopt` to `VTLicense.adopt` to `keep`, with no generation or session check) | Verified (reproduced); the check half by tests/node/license-follow.test.mjs, red on the old code; mutant SY87 |
 | SM-ACC-09 | low | After starting the trial on the phone, the laptop stays Free, and its trial button says "Ya usaste tu prueba gratis". | `js/account.js:674-685`, `js/app.js:9051` | Open | Verified (reproduced) |
 | SM-ACC-10 | low | The admin page says the account server did not answer when it answered in 10 to 15 s, and stays there. | `js/admin.js:980-985`, `js/account.js:41` | Open | Verified (reproduced) |
 | SM-ACC-11 | low | A person who lost a phone cannot end its session from the app; only the operator can, by SQL. | `js/account.js:619-630` (option exists), `js/app.js:10379`, `js/admin.js:827`, `:2298` (no caller passes it) | Open | Verified (reproduced) |
@@ -867,33 +889,38 @@ corrected a scenario or a severity, the correction is used here.
 | SM-SYN-14 | low | A tab left open across a deploy drops a newer build's new section from the account copy and stamps it `v: 1`. | `js/sync.js:1017-1039`, `:1025` | Open | Verified (reproduced) |
 | SM-SYN-15 | low | Dead code and a compare-and-swap that would report a lost write as saved on a D1 shim without `meta`. | `workers/entitlements/src/progress.js:289`, `js/sync.js:1570`, `:1715` | Open | Verified (reproduced); the claim that the `deleted` results are unreachable was refuted |
 
-**SM-ACC-01. Leaving a session leaves its licence behind.** Sign in on `index.html` with a trial or paid Pro. Then
-do one of three things: press Salir on `admin.html`, let `guide.html` be the first page to meet a revoked session,
-or keep using the site past the session's fixed 90-day end. Reload `index.html`. The header says "Entrar" and Pro is
-on: `license.js` (`index.html:1384`) verifies the stored token before `account.js` (`index.html:1403`) finds no
-session and so installs no refresher (`js/account.js:810-813`). A trial clears at the first load 24 hours after it
-was issued, because `/v1/license` answers 404 for a `grant_` id (`workers/entitlements/src/index.js:558-559`). A
-paid licence is re-issued by id for as long as the subscription runs (`:561-566`), so on a shared computer the next
-person keeps it; this contradicts `docs/ADMIN-GUIDE.md:780` ("shows Pro again only after they sign in"). PR #59
-narrows it: an `index.html` tab that is open, or comes back from the back-forward cache, follows the sign-out and
-its `forget()` clears the licence (`js/account.js:841-845`). Suggested fix (verifier): `account.js` removes
-`vt_license_v1` by key even where `license.js` is absent, from `forget()` and from the expiry branch;
-`license.js` `init()` checks that the token it verified is still stored before it sets `verified`; and the worker
-refuses `/v1/license` for a licence linked to an account. Trade-off: a linked subscriber who stays signed out then
-loses Pro on that browser until they sign in, which is what the admin guide already promises.
+**SM-ACC-01. Leaving a session leaves its licence behind.** Sign in on `index.html` with a trial or paid Pro. Then keep
+using the site past the session's fixed 90-day end. (Before QA-88 two more ways led here: pressing Salir on
+`admin.html`, and letting `guide.html` be the first page to meet a revoked session.) Reload `index.html`. The header
+says "Entrar" and Pro is on: `license.js` (`index.html:1384`) verifies the stored token before `account.js`
+(`index.html:1403`) finds no session and so installs no refresher (`js/account.js:810-813`). A trial clears at the first
+load 24 hours after it was issued, because `/v1/license` answers 404 for a `grant_` id
+(`workers/entitlements/src/index.js:558-559`). A paid licence is re-issued by id for as long as the subscription runs
+(`:561-566`), so on a shared computer the next person keeps it; this contradicts `docs/ADMIN-GUIDE.md:780` ("shows Pro
+again only after they sign in"). QA-88 narrows it: `forget()` removes `vt_license_v1` by key where `license.js` is
+absent (`forgetLicence`), so the admin and guide ways out no longer leave it, and every tab that follows the sign-out
+drops its claims on the storage event. (QA-85's follow is memory only: it is `license.js`'s own listener that drops the
+claims, not a following tab's `forget()`, and before QA-88 a sign-out on the admin page or the guide removed nothing for
+it to hear.) The expiry branch of `readSession()` (`js/account.js:215-217`) still bypasses `forget()` and leaves it.
+Suggested fix (verifier), done for `forget()` in QA-88 and still to do for the expiry branch: `account.js` removes
+`vt_license_v1` by key even where `license.js` is absent; `license.js` `init()` checks that the token it verified is
+still stored before it sets `verified`; and the worker refuses `/v1/license` for a licence linked to an account.
+Trade-off: a linked subscriber who stays signed out then loses Pro on that browser until they sign in, which is what the
+admin guide already promises.
 
 **SM-ACC-02. A stale tab's 401 deleted another tab's new session.** Before PR #59: tab B loads as Ana but misses
 `/v1/me`. In tab A, Ana signs out, then Bea signs in and starts her trial. Tab B is shown, sends Ana's old token to
 `/v1/me`, gets 401, and `forget()` removes `vt_account_session_v1`, `vt_account_plan_v1` and `vt_license_v1`, all of
 them Bea's by then; Bea is signed out on her next reload. Fix applied in PR #59 (QA-76): `refresh()` forgets only
 when storage still holds the refused token and otherwise follows the stored session (`js/account.js:649-655`), and
-every tab follows storage events (`js/account.js:861-870`). Two blind deletes remain. `forget()` itself still
-removes whatever is stored (`js/account.js:346-357`), and it is reached from the admin page on any 401
-(`js/admin.js:823-828`), so an admin request sent with the old token just before the follow and answered after it
-would still delete the new session. Sync's `forgetAccount` clears the handover record whatever it holds
-(`js/sync.js:1516`), which is SM-SYN-01. Trade-off of the applied fix: a tab whose 401 was for an old token becomes
-the new account's tab without asking, which is the one-account-per-browser rule Firebase Auth's local persistence
-also follows (`js/account.js:833-835`).
+every tab follows storage events (`js/account.js:861-870`). The two blind deletes that remained after PR #59 are closed.
+The admin page passes the token each request was sent with to `VTAccount.refused` (QA-85), which forgets only that
+session, and since QA-88 `refusedText` says "No se hizo: se envió con la sesión anterior, que ya se cerró. Vuelve a
+intentarlo." and draws nothing again when the page holds another session by then (`js/admin.js:845-858`). A following
+tab no longer runs sync's `forgetAccount` (SM-SYN-01, QA-85). `forget()` itself still removes whatever is stored
+(`js/account.js:496-503`), so each caller compares first. Trade-off of the applied fix: a tab whose 401 was for an old
+token becomes the new account's tab without asking, which is the one-account-per-browser rule Firebase Auth's local
+persistence also follows (`js/account.js:833-835`).
 
 **SM-ACC-03. A session that ended elsewhere reads as a gift-code error.** Ana is signed in on her laptop, and her
 session ends on the server: an operator signs her out everywhere (`docs/ADMIN-GUIDE.md:769`), or the 90 days end
@@ -913,9 +940,10 @@ gift-code messages. Trade-off: a stray 401 from a misrouted call would sign the 
 restored from the back-forward cache keeps its memory, so before PR #59 it showed the session, the snapshot and
 the licence from before the sign-out. `catchUpAccount` skipped `/v1/me` because the account was known
 (`js/app.js:9051`), and the sync's 401 was silent. Fixed in PR #59 (QA-76): `pageshow` with `persisted` runs
-`followStoredSession` (`js/account.js:867-869`), which finds no stored token and runs `forget()`, and on
-`index.html` that also clears the licence. A full reload after the admin sign-out still leaves the licence behind,
-which is SM-ACC-01. Trade-off: one storage read on every restore.
+`followStoredSession` (`js/account.js:1423-1425`), which follows storage in memory (QA-85) and re-reads the licence
+(`followLicence`, `VTLicense.reload`). Since QA-88 the admin page's own sign-out removes `vt_license_v1`, so the
+restored page finds none and drops Pro, and a full reload after it starts free too. Trade-off: one storage read on every
+restore.
 
 **SM-ACC-05. An open tab loses Pro after 72 hours while the panel still says Pro.** Hold Pro and leave the tab open
 past the token's expiry plus 300 s (`LICENSE_TTL_SECONDS = "259200"`, `workers/entitlements/wrangler.toml:38`).
@@ -1108,9 +1136,9 @@ no longer moves the row's `updated_at`, which the account's profile list is orde
   start `init()` (`js/license.js:459-462`). Harmless.
 - **Licence `invalid` set by `getClaims()`** (A7). Reached with no emit (`js/license.js:365-374`), so the header, the
   gates and the account panel can say opposite things until the next redraw. Not harmless: SM-ACC-05.
-- **Signed out, Pro on** (A1 with A7). The page says "Entrar" while a verified licence unlocks Pro: after SM-ACC-01's
-  ways out, and after SM-ACC-08's race, where `getState()` also reports `signedIn: false` with an account email. Not
-  harmless on a shared computer.
+- **Signed out, Pro on** (A1 with A7). The page says "Entrar" while a verified licence unlocks Pro: after the session's
+  local 90-day expiry (SM-ACC-01's remaining way out), and after SM-ACC-08's trial-start race, where `getState()` also
+  reports `signedIn: false` with an account email. Not harmless on a shared computer.
 - **Plan label held with no session** (A3 Orphaned). Contradicts the session, but the header uses it only while the
   licence verifies (`js/app.js:7982-7985`). Harmless on its own.
 - **Both sign-in steps on screen** (A5 BothSteps). Contradicts itself, and the second "Enviar código" retires the code
@@ -1119,9 +1147,9 @@ no longer moves the row's `updated_at`, which the account's profile list is orde
   (SM-ACC-12). Latent.
 - **Sign out everywhere** (A1). Built in the client and the worker (`js/account.js:619-630`,
   `workers/entitlements/src/api.js:522-528`) and reached by no control (SM-ACC-11). Unreachable.
-- **Admin tools after a sign-out elsewhere** (A9 `admin`). The page's `account.js` has signed out, but the gate still
-  shows the tools until a request answers 401 (`js/admin.js:823-828`). Contradictory, low harm: the next request
-  fails.
+- **Admin tools after a sign-out elsewhere** (A9 `admin`). Gone since QA-85: the gate is drawn again when `account.js`
+  follows the sign-out (`js/admin.js:2464-2466`), and since QA-88 a 401 for an earlier session draws nothing over the
+  new one.
 - **Staff lock** (A8 Locked). Forgotten on reload (`js/auth.js:12-13`), and the hashes ship to every browser.
   Cosmetic, internal only.
 - **`lastError` of `other_owner`** (S1). Never assigned, so the clears at `js/sync.js:1570` and `:1715` can never

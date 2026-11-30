@@ -302,6 +302,7 @@ stateDiagram-v2
   Starting --> LiveNoMic : mic refused, sound or clock runs
   Starting --> MicFailed : no mic, no sound, not paced
   Starting --> Ready : Stop, leave or other exercise
+  Starting --> Starting : last take rated and saved, the take goes live in a new open
   Live --> Stopped : Detener
   Live --> ClockEnded : step timer reaches 0
   Live --> Interrupted : mic ended, muted or stalled
@@ -332,6 +333,11 @@ stateDiagram-v2
 - A Start whose generation was bumped never goes live, and leaves no microphone or piano on
   (`js/app.js:4997-5008`). Holds.
 - A rated save needs at least 15 s of practice in this open (`js/app.js:5361`, `:5377-5386`). Holds.
+- A take never goes live in a saved open: a Start that goes live after a rating given while it waited starts a new
+  open first (`goLive`, `js/app.js:5259-5263`). Holds since QA-89.
+- The length "30 s más" asked for lives as long as the Start that asked: stopped on its way (Pausar, Detener, a
+  leave, Puntuar ahora, the browser cutting the microphone), it is dropped (`invalidateStart`, `js/app.js:5519-5523`);
+  refused by the microphone, the Start ends on the notice without a stop and Reintentar runs it. Holds since QA-89.
 - `pendingLeave` describes the take the leave question was asked about. Broken: it is cleared only by a rated save,
   "Salir sin puntuar" and opening another exercise (`js/app.js:6240-6241`, `:5579-5581`, `:2996`), not by a new
   Start (`:4582-4631`). See SM-PRA-06.
@@ -350,10 +356,11 @@ day is credited twice. A profile switched in another tab moves this tab's next t
 ### P6. Take clock and automatic record
 
 **What it is for.** `state.sessionPractice` counts the live seconds of one open of an exercise
-(`js/app.js:2672-2685`). It decides whether the open is practice worth keeping (`practiceCreditSec`: a third of the
-step, between 15 and 45 s, `:2741-2744`), writes or updates one unrated history entry for it at every way out
-(`recordPracticeIfDue`, `:2771-2813`), and gives the rating card its time (`takeTimes`, `:5409-5414`). Since PR #59
-(QA-77) it pauses while the page is hidden (`:7860-7893`).
+(`js/app.js:2672-2685`). It decides whether the open is practice worth keeping (`practiceCreditSec`, `:2913-2916`: a
+third of the length this open was asked for, between 15 and 45 s; that length is the step's, or the 30 s of "30 s más"
+begun after a rating, until their clock runs out and Empezar fills the step's), writes or updates one unrated history
+entry for it at every way out (`recordPracticeIfDue`, `:2771-2813`), and gives the rating card its time (`takeTimes`,
+`:5409-5414`). Since PR #59 (QA-77) it pauses while the page is hidden (`:7860-7893`).
 
 ```mermaid
 stateDiagram-v2
@@ -374,7 +381,7 @@ stateDiagram-v2
   Paused --> Paused : credit due, entry written or updated
   Counting --> Saved : rated save stops the take
   Paused --> Saved : rated save
-  Saved --> NotStarted : next Start
+  Saved --> NotStarted : next Start, or a Start already waiting when the rating was given, as it goes live
   Paused --> NotStarted : other exercise or leave
   classDef stored fill:#dbe8ff,stroke:#2f5fa8,color:#111
   class Saved stored
@@ -417,7 +424,8 @@ stateDiagram-v2
   Paused --> Running : take goes live again
   Running --> Paused : take stops
   Running --> Done : tick finds 0, also late after hidden
-  Done --> Running : 30 s more, new take
+  Done --> Running : 30 s more, 30 s, after a rating a take of its own measured against 30 s
+  Done --> Running : Empezar fills the step's total again, the open measured against it
   Done --> Running : Otra vez restarts from the total
   Running --> Full : leave or open an exercise
   Paused --> Full : leave or open an exercise
@@ -433,6 +441,11 @@ stateDiagram-v2
 - A step ends when its time is up even if the learner was away. Holds by choice (QA-77's trade-off): the microphone
   then closes instead of staying open with nobody there. It is why a guided step can end with its guide part-way
   (SM-MOD-06).
+- The card's "de X" is the step's total, except in an open begun by "30 s más" after a rating, where it is those
+  30 s ("0:30 de 0:30 ✓") until their clock runs out and Empezar fills the step's total again: every refill of the
+  clock to the step's total ends the open's own length (`refillStepClock`, `js/app.js:6784-6787`). Without a rating,
+  "30 s más" is 30 more seconds of the same take, measured against the step's total ("2:00 de 1:30 ✓"). Holds since
+  QA-89.
 
 **Talks to, and the copy it can disagree with.** The take clock (P6) and `takeTimes`, which now subtracts the hidden
 span from the timer's run (`js/app.js:5412`). The scene clocks of the guided drills and the breath pacer (M4, M10)
@@ -972,6 +985,9 @@ stateDiagram-v2
   note right of Sing
     Memory only, per tab.
     The game object is shared by every pitch exercise of the page.
+    The rating reads the game as the take's Stop kept it,
+    state.rate.pitch, not this shared object, which the
+    next Start resets before it knows its take will go live.
   end note
 ```
 

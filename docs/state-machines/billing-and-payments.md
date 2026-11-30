@@ -82,7 +82,8 @@ stateDiagram-v2
   note right of LOk
     Per tab, in memory.
     The token is per browser in vt_license_v1.
-    No storage or pageshow listener.
+    It follows vt_license_v1 on storage events.
+    No pageshow listener of its own.
   end note
 ```
 
@@ -90,19 +91,20 @@ stateDiagram-v2
 - Pro holds exactly while `verified` is set and `verified.exp + 300 s` has not passed (`js/license.js:365-374`).
   Broken lazily: once the token expires nothing emits until something calls `getClaims()`, so no surface redraws
   (SM-ACC-05, SM-BIL-07).
-- `state` is advisory. It reads `checking` while a held trial licence is still Pro during a claim
-  (`js/license.js:288`), stays `checking` after the claim gives up (`:306-308`), and reads `none` while a token
-  another tab wrote sits on disk (`:46`, no listener anywhere in the file). See SM-BIL-06.
+- `state` is advisory. It reads `checking` while a held trial licence is still Pro during a claim (`js/license.js:321`),
+  and stays `checking` after the claim gives up (`:331-333`). A token another tab writes is followed: `state` reads
+  `checking` while the new token is verified and the old claims still stand, then both swap; a removal reads `none` at
+  once (`js/license.js:489-501`; QA-85, QA-88). See SM-BIL-06.
 - The signed `source` (trial, gift, comp, paid) and `accountId` claims (`workers/entitlements/src/api.js:204-206`)
   are dropped by `getStatus()` (`js/license.js:384-398`) and by the licence branch of `getEntitlement()`
   (`js/billing.js:319-336`). See SM-BIL-08.
 
 **Talks to, and the copy it can disagree with.** `POST /v1/claim` and `POST /v1/license` directly, `/v1/me` through
 the refresher `js/account.js` installs at load or when it follows another tab's sign-in (`js/account.js:818`,
-`:851`), and `VTBilling`, which re-emits every change (`js/billing.js:1136-1139`). It disagrees with the token
-another tab stored (SM-BIL-06), with the account snapshot once the token lapses in an open tab (SM-ACC-05), and with
-the worker's record after a refund or a revoked grant until the next refresh, at most the token's 72 hours
-(`workers/entitlements/wrangler.toml:38`).
+`:851`), and `VTBilling`, which re-emits every change (`js/billing.js:1136-1139`). It disagrees with the token another
+tab stored for the length of one signature check (SM-BIL-06), with the account snapshot once the token lapses in an open
+tab (SM-ACC-05), and with the worker's record after a refund or a revoked grant until the next refresh, at most the
+token's 72 hours (`workers/entitlements/wrangler.toml:38`).
 
 ### B2. Checkout record
 
@@ -845,7 +847,7 @@ call "Ya pagué" reads "Comprobar mi pago" (`index.html:1349`, `js/i18n.js:264`)
 | SM-BIL-03 (F9) | medium | A monthly subscriber is offered "Suscribirse" on the yearly card (and the reverse), which starts a second subscription that renews beside the first. | `js/app.js:9401-9402`, `js/billing.js:671-709` | Open (follow-up; latent until checkout links are pasted) | Verified (reproduced) |
 | SM-BIL-04 (F7) | medium | On the Mercado Pago rail outside Peru the cards show "$7.99" while the Mercado Pago Perú plan charges S/ 19.90; with only Mercado Pago live, every visitor outside Peru is put on it. | `js/app.js:9483-9485`, `:9494-9498`, `js/billing-config.js:250-268` | Fixed in PR #54 (open); the residual is an open follow-up | Verified (reproduced) |
 | SM-BIL-05 (F6) | medium | The dialog says "Tu región: México · MXN" over "$7.99" in US dollars, and the same for GB, CA, BR, AR, CL, CO, AU, PH and IN; a "$" next to a peso code reads as pesos. | `js/app.js:9272`, `js/billing.js:981-992` | Open (follow-up, the label residual after PR #54) | Verified (reproduced) |
-| SM-BIL-06 (F4) | medium | A tab opened before the purchase never sees it: it moves from "Confirmando tu pago…" to "Pago aún sin confirmar" and keeps offering "Suscribirse". The same happens today for a trial or gift taken in another tab. | `js/license.js:46` (no listener), `js/app.js:9031`, `:9051`, `js/billing.js:316-318` | Licence half partly fixed in the follow-up to PR #59: a licence another tab stores is taken up at once (`js/license.js`, storage listener); the open checkout dialog's own wait is not re-tested. Sign-out half Fixed in PR #59 (QA-76) | Verified for the licence (tests/node/license-follow.test.mjs; mutants SY67, SY68) |
+| SM-BIL-06 (F4) | medium | A tab opened before the purchase never sees it: it moves from "Confirmando tu pago…" to "Pago aún sin confirmar" and keeps offering "Suscribirse". The same happens today for a trial or gift taken in another tab. | `js/license.js:46` (no listener), `js/app.js:9031`, `:9051`, `js/billing.js:316-318` | Licence half partly fixed in the follow-up to PR #59: a licence another tab stores is taken up at once (`js/license.js`, storage listener); the open checkout dialog's own wait is not re-tested. Sign-out half Fixed in PR #59 (QA-76) | Verified for the licence (tests/node/license-follow.test.mjs; mutants SY67 to SY69 and SY78 to SY83) |
 | SM-BIL-07 (F3) | medium | Once a licence bought in this browser is gone (an open tab past 72 hours, a refund, a lapsed plan), the dialog says "Pago aún sin confirmar", then "Tu prueba terminó" to someone who never trialled, while the account panel says something else. | `js/billing.js:747-760`, `:388-409`, `js/app.js:9444-9453` | Open (pre-existing, to fix before any payment rail opens) | Verified (reproduced) |
 | SM-BIL-08 (F5) | medium | Signed out with a licence still stored, an account trial, a gift or a cancelled plan reads "Pro · activo · se renueva el …", and the monthly card reads "Plan actual". | `js/app.js:8004`, `js/billing.js:319-336` | Open (follow-up) | Verified (reproduced) |
 | SM-BIL-09 (F13) | medium | On a deploy with accounts, a trial press before the sign-in probe answers (or with the worker unreachable) starts the browser trial; after signing in the header says "Prueba" and the panel "Plan gratis", and a second trial is granted later. | `js/app.js:10978-10988`, `:8166-8169`, `:8018-8021` | Open (follow-up) | Verified (reproduced); severity raised from low |
@@ -966,13 +968,17 @@ cost some conversion until local prices exist.
    from the back-forward cache behaves the same. Today the same happens for a trial started or a gift redeemed in
    tab A: B keeps offering the trial, and its press answers "Ya usaste tu prueba gratis".
 
-Status: the sign-out half is fixed in PR #59 (QA-76): tab B follows a sign-out in A, and `forget()` clears its
-licence (`js/account.js:837-870`, `:346-357`). The licence half is open and must be fixed before any rail opens.
-Suggested fix (verifier): in `js/license.js`, re-read `vt_license_v1` on `storage` and on `pageshow` with
-`persisted`, verify only, with no network call, and handle removal; in `js/account.js`, drop `lastPlan` on a storage
-event for `vt_account_plan_v1`. Do not call a refresh from these events: two tabs would answer each other's writes
-(389 `/v1/me` calls in the verifier's run with a skewed clock). Trade-off: every write costs one signature check in
-each other tab, and a revocation still reaches the tabs only when one of them asks the worker.
+Status: the sign-out half is fixed: tab B follows a sign-out in A in memory (QA-76, QA-85), and its `license.js` drops
+the claims when `vt_license_v1` is removed. Since QA-88 that holds for a sign-out on `admin.html` or `guide.html` too,
+whose `forget()` removes the key itself. The licence half is fixed (QA-85, QA-88) as the verifier suggested: `storage`
+re-reads `vt_license_v1`, verifies with no network call and handles removal; the same token is left alone, an old token
+is asked about at most once a minute per tab, and a late refresh answer is dropped. Still open: `pageshow` with
+`persisted` re-reads the licence only when the session moved, and `vt_account_plan_v1` is not followed. Suggested fix
+(verifier): in `js/license.js`, re-read `vt_license_v1` on `storage` and on `pageshow` with `persisted`, verify only,
+with no network call, and handle removal; in `js/account.js`, drop `lastPlan` on a storage event for
+`vt_account_plan_v1`. Do not call a refresh from these events: two tabs would answer each other's writes (389 `/v1/me`
+calls in the verifier's run with a skewed clock). Trade-off: every write costs one signature check in each other tab,
+and a revocation still reaches the tabs only when one of them asks the worker.
 
 **SM-BIL-07. A licence gone, a receipt misread (F3).**
 1. A claim succeeds and `claimLicense` writes the receipt once, with `expiresAt` set to the period end at claim time
@@ -996,8 +1002,8 @@ the writer also corrects the receipts already in buyers' browsers, with no migra
 **SM-BIL-08. The browser's own reading ignores the signed source (F5).**
 1. Signed in, a learner holds an account trial, a gift or a cancelled paid plan. `/v1/me` signs `source` and
    `status` into the token (`workers/entitlements/src/api.js:197`, `:204-206`) and the labels are right.
-2. They reach "signed out, licence stored": a sign-out on `admin.html`, which loads no `license.js`, or a load after
-   the session's local 90-day expiry (SM-ACC-01).
+2. They reach "signed out, licence stored": a load after the session's local 90-day expiry (SM-ACC-01), or SM-ACC-08's
+   trial-start race. (Before QA-88, a sign-out on `admin.html`, which loads no `license.js`, led here too.)
 3. `headerPlanState` falls to `browserPlanState`, which reads only `past_due` (`js/app.js:8000-8006`), and the
    licence branch drops `claims.source` (`js/billing.js:319-336`). Header "Pro · activo", dialog "Pro activo · se
    renueva el <fecha>", monthly card "Plan actual". A trial is described as a renewing subscription, and so is a
@@ -1102,8 +1108,8 @@ Browser:
 - **Licence `checking` after a claim gives up** (`js/license.js:306-308`) says a check runs when none does. Nobody
   sees it: the resume was already attempted at load, and `getEntitlement` gives the same answer for a pending
   record. Harmless today, misleading to the next reader of the code.
-- **Token on disk, not in memory** (`hasToken` true with state `none`) contradicts the stored copy. Not harmless:
-  it is SM-BIL-06.
+- **Token on disk, not in memory** (`hasToken` true with state `none`) contradicts the stored copy. Since QA-85 it lasts
+  only from another tab's write to the storage event that checks the token (`js/license.js:579-584`). Harmless.
 - **Record `superseded`** (`js/billing.js:792`) is terminal, written without an emit, and read only as "not
   pending", so the dialog falls to free (`js/billing.js:422-429`). It says a licence landed while the worker may hold
   an unlinked paid subscription. Latent today (SM-BIL-12); retiring it costs nothing.

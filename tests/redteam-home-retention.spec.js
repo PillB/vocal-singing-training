@@ -407,6 +407,10 @@ test.describe("Home and retention: red-team fixes", () => {
     await expect(page.locator("#rem-time-2-note"), "control: asked").toBeVisible();
     await change(page, "#rem-time-1", "09:00");
     await expect(page.locator("#rem-time-2-note"), "not asked about the learner's own first time").toBeHidden();
+    // Settled by the fields the learner leaves when the dialog closes, not by a value on the way (RV-REM-1).
+    await page.keyboard.press("Escape");
+    await page.click("#btn-reminder");
+    await expect(page.locator("#rem-time-1"), "control: the dialog is drawn from the record").toHaveValue("09:00");
     await change(page, "#rem-time-1", "18:00");
     await expect.poll(async () => (await stored(page)).times).toEqual(["18:00"]);
     await expect(page.locator("#rem-time-2-note"), "the question was answered by the learner, not hidden").toBeHidden();
@@ -462,8 +466,11 @@ test.describe("Home and retention: red-team fixes", () => {
     await at(page, "2026-10-28T10:00:00-05:00");
     await page.click("#btn-reminder");
     await change(page, "#rem-time-1", "18:00");
-    await expect.poll(async () => (await stored(page)).times).toEqual(["18:00"]);
+    // Kept as the learner set them (RV-REM-2): every reader names and tells 18:00 once.
+    await expect.poll(async () => (await stored(page)).times).toEqual(["18:00", "18:00"]);
+    await expect(page.locator("#rem-time-2")).toHaveValue("18:00");
     await page.keyboard.press("Escape");
+    expect(((await page.locator("#btn-reminder-label").textContent()).match(/6:00/g) || []).length, "named once").toBe(1);
     await at(page, "2026-10-28T18:05:00-05:00");
     expect(await dueDrawn(page), "the 18:00 the learner had not touched").toBe(true);
   });
@@ -558,6 +565,10 @@ test.describe("Home and retention: red-team fixes", () => {
     await change(page, "#rem-time-1", "19:00");
     await expect.poll(async () => (await stored(page)).times).toEqual(["19:00"]);
     await expect(note, "still asked after another change").toBeVisible();
+    await page.keyboard.press("Escape");
+    await page.click("#btn-reminder");
+    await expect(page.locator("#rem-time-1"), "control: the dialog is drawn from the record").toHaveValue("19:00");
+    await expect(note, "and after the dialog closes on it").toBeVisible();
     await page.click("#rem-time-2-drop");
     await expect(note).toBeHidden();
     await expect(t2, "focus stays in the dialog, on the field the note was about").toBeFocused();
@@ -584,6 +595,160 @@ test.describe("Home and retention: red-team fixes", () => {
     await expect(page.locator("#btn-reminder-label"), "both named").toHaveText(/9:00.*6:00/);
     await at(page, "2026-10-28T09:30:00-05:00");
     expect(await dueDrawn(page), "told at the 09:00 kept").toBe(true);
+  });
+
+  // ---------------------------------------------------------------- QA-90, the review of its fix
+  // The review of red team round 2 (RV-REM-1, RV-REM-2). A time field fires `change` at each key that makes a time,
+  // and with "" when one is erased, in Chromium as in Firefox; the dialog saves on each. page.fill sets the end
+  // value in one step, so the tests above never saw the values on the way. These type as a learner does.
+  /** Keys pressed in a field of the dialog (names such as "Backspace", or text); returns the values it changed to. */
+  async function typeIn(page, id, keys) {
+    await page.evaluate(() => {
+      window.__remChanges = [];
+      if (window.__remHeard) return;
+      window.__remHeard = true;
+      document.addEventListener("change", (e) => /^rem-time-/.test(e.target.id) && window.__remChanges.push(e.target.value), true);
+    });
+    await page.locator(id).focus();
+    for (const k of keys) await (/^[A-Z][a-z]+/.test(k) ? page.keyboard.press(k) : page.keyboard.type(k));
+    return page.evaluate(() => window.__remChanges);
+  }
+
+  // RV-REM-1 (a): judged against the last save, the 13:00 typed on the way from 21:00 to 22:00 had passed at 19:00
+  // and was marked told, and 22:00 took that over: the evening reminder never came. The told 08:00 stays told.
+  test("QA-80 a time not told yet, retyped by keyboard through a time already past, is still owed that day", async ({ page }) => {
+    await page.setViewportSize(LAPTOP);
+    await enableQaPro(page);
+    await boot(page, { now: "2026-10-28T07:00:00-05:00", days: ledger([-3, -2, -1]), reminders: TWO(["21:00", "08:00"]) });
+    await asPro(page);
+    await at(page, "2026-10-28T08:05:00-05:00");
+    expect(await dueDrawn(page), "control: told at 08:00").toBe(true);
+    await at(page, "2026-10-28T19:00:00-05:00");
+    await page.click("#btn-reminder");
+    const seen = await typeIn(page, "#rem-time-1", ["Backspace", "10"]);
+    expect(seen, "control: the field went through an empty value and a time already past").toEqual(["", "13:00", "22:00"]);
+    expect((await stored(page)).times).toEqual(["22:00", "08:00"]);
+    await page.keyboard.press("Escape");
+    await at(page, "2026-10-28T19:30:00-05:00");
+    expect(await dueDrawn(page), "the 08:00 told this morning and the 13:00 typed on the way are not owed").toBe(false);
+    await at(page, "2026-10-28T22:05:00-05:00");
+    expect(await dueDrawn(page), "the moved evening time is told").toBe(true);
+  });
+
+  // RV-REM-1 (b): erased on the way, the told 08:00 dropped its status, and the 21:00 it became was told again.
+  test("QA-80 a told time retyped by keyboard is not told again that day", async ({ page }) => {
+    await page.setViewportSize(LAPTOP);
+    await enableQaPro(page);
+    await boot(page, { now: "2026-10-28T07:00:00-05:00", days: ledger([-3, -2, -1]), reminders: TWO(["18:00", "08:00"]) });
+    await asPro(page);
+    await at(page, "2026-10-28T08:05:00-05:00");
+    expect(await dueDrawn(page), "control: told at 08:00").toBe(true);
+    await at(page, "2026-10-28T10:00:00-05:00");
+    await page.click("#btn-reminder");
+    const seen = await typeIn(page, "#rem-time-2", ["Backspace", "0900p"]);
+    expect(seen[0], "control: the field was empty on the way").toBe("");
+    expect(seen.at(-1)).toBe("21:00");
+    await expect.poll(async () => (await stored(page)).times).toEqual(["18:00", "21:00"]);
+    await page.keyboard.press("Escape");
+    await at(page, "2026-10-28T18:05:00-05:00");
+    expect(await dueDrawn(page), "control: the untouched 18:00 is told").toBe(true);
+    await at(page, "2026-10-28T21:05:00-05:00");
+    expect(await dueDrawn(page), "the morning time moved to 21:00 was told already today").toBe(false);
+  });
+
+  // RV-REM-2: two equal fields were merged at save and the dialog redrawn from the record, so the first field
+  // passing through the second's 13:00 emptied the second, and the next key saved the first alone: erased for good.
+  test("QA-80 the first time retyped by keyboard through the second's time keeps the second", async ({ page }) => {
+    await page.setViewportSize(LAPTOP);
+    await enableQaPro(page);
+    await boot(page, { now: "2026-10-28T07:00:00-05:00", days: ledger([-3, -2, -1]), reminders: TWO(["21:00", "13:00"]) });
+    await asPro(page);
+    await page.click("#btn-reminder");
+    const seen = await typeIn(page, "#rem-time-1", ["10"]);
+    expect(seen, "control: the first field went through the second's time").toEqual(["13:00", "22:00"]);
+    await expect(page.locator("#rem-time-2")).toHaveValue("13:00");
+    expect((await stored(page)).times).toEqual(["22:00", "13:00"]);
+    await page.keyboard.press("Escape");
+    await expect(page.locator("#btn-reminder-label"), "both named").toHaveText(/1:00.*10:00/);
+  });
+
+  // RV-REM-1: an erased first field was saved as "18:00" and the dialog redrawn with it while the learner typed.
+  test("QA-80 an erased first time is neither saved nor drawn over, and another save keeps the stored one", async ({ page }) => {
+    await page.setViewportSize(LAPTOP);
+    await enableQaPro(page);
+    await boot(page, { now: "2026-10-28T07:00:00-05:00", days: ledger([-3, -2, -1]), reminders: TWO(["09:00", "18:00"]), notif: true });
+    await asPro(page);
+    await page.click("#btn-reminder");
+    expect(await typeIn(page, "#rem-time-1", ["Backspace"]), "control: the change was heard").toEqual([""]);
+    await expect(page.locator("#rem-time-1"), "left as the learner made it").toHaveValue("");
+    await expect(page.locator("#rem-time-2")).toHaveValue("18:00");
+    expect((await stored(page)).times).toEqual(["09:00", "18:00"]);
+    // Another save while the first field is empty: the browser notice ticked.
+    await page.click("#chk-browser-notify");
+    await expect.poll(async () => (await stored(page)).browserNotify).toBe(true);
+    expect((await stored(page)).times, "the stored first time, not 18:00").toEqual(["09:00", "18:00"]);
+    await expect(page.locator("#rem-time-1")).toHaveValue("09:00");
+  });
+
+  // A time told while the dialog is open (the tab came back after 18:00) is told: the saves after it, judged
+  // against the dialog's opening, keep it, or the close tells it a second time.
+  test("QA-80 a time told while the dialog is open stays told through its saves", async ({ page }) => {
+    await page.setViewportSize(LAPTOP);
+    await enableQaPro(page);
+    await boot(page, {
+      now: "2026-10-28T17:55:00-05:00",
+      days: ledger([-3, -2, -1]),
+      reminders: REMINDER_ON(["18:00", "21:00"], { timesV: 2, browserNotify: true }),
+      notif: true
+    });
+    await asPro(page);
+    await page.click("#btn-reminder");
+    await page.clock.setSystemTime(new Date("2026-10-28T18:01:00-05:00"));
+    await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+    await page.clock.runFor(300);
+    await expect.poll(() => page.evaluate(() => window.__notifs.length), "control: told at 18:00, the dialog open").toBe(1);
+    await change(page, "#rem-time-2", "22:00");
+    await expect.poll(async () => (await stored(page)).times).toEqual(["18:00", "22:00"]);
+    await page.keyboard.press("Escape");
+    await expect(page.locator("#btn-reminder-label"), "the close redrew home").toHaveText(/6:00.*10:00/);
+    expect(await page.evaluate(() => window.__notifs.length), "18:00 not told twice").toBe(1);
+  });
+
+  // The old 09:00 was settled by any save whose fields settled it, also one on the way: a first field passing
+  // through 09:00 dropped the question for good. The fields as the learner leaves them settle it, at the close.
+  test("QA-80 the old 09:00 stays asked about when the first time passes through 09:00 on the way to another", async ({ page }) => {
+    await page.setViewportSize(LAPTOP);
+    await enableQaPro(page);
+    await boot(page, { now: "2026-10-28T07:00:00-05:00", days: ledger([-3, -2, -1]), reminders: REMINDER_ON(["18:00", "09:00"]) });
+    await asPro(page);
+    await page.click("#btn-reminder");
+    const note = page.locator("#rem-time-2-note");
+    await expect(note, "control: asked").toBeVisible();
+    // 6:00 p.m. to 9:30 a.m.: morning first, then the hour, then the minutes.
+    const seen = await typeIn(page, "#rem-time-1", ["ArrowRight", "ArrowRight", "ArrowUp", "ArrowLeft", "ArrowLeft", "9", "30"]);
+    expect(seen, "control: the first field went through 09:00").toContain("09:00");
+    expect(seen.at(-1)).toBe("09:30");
+    await expect(note, "still asked").toBeVisible();
+    await page.keyboard.press("Escape");
+    await page.click("#btn-reminder");
+    await expect(page.locator("#rem-time-1"), "control: the dialog is drawn from the record").toHaveValue("09:30");
+    await expect(note, "still asked after the close").toBeVisible();
+  });
+
+  // RV-REM-2's trade-off: two equal fields are kept as two. On a plan without a second time, the second is not
+  // "paused" while the same time rings as the first.
+  test("QA-80 a second time equal to the first is not called paused on a plan without it", async ({ page }) => {
+    await page.setViewportSize(LAPTOP);
+    await boot(page, { days: ledger([-3, -2, -1]), reminders: TWO(["18:00", "20:00"]) });
+    await page.click("#btn-reminder");
+    await expect(page.locator("#rem-time-2-paused"), "control: a time of its own is paused").toHaveText(/8:00\s?p\.?\s?m/i);
+    await page.keyboard.press("Escape");
+    await page.evaluate(() => VTReminders.setConfig({ times: ["18:00", "18:00"] }));
+    await page.reload();
+    await page.clock.runFor(800);
+    await page.click("#btn-reminder");
+    await expect(page.locator("#btn-reminder-label"), "control: the dialog's redraw ran").toHaveText(/6:00/);
+    await expect(page.locator("#rem-time-2-paused")).toBeHidden();
   });
 
   // ---------------------------------------------------------------- home-01

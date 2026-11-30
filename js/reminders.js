@@ -277,14 +277,15 @@
 
   /**
    * Today's told minutes after the learner set the fields, field by field (field 1 is times[0], field 2 is
-   * times[1], before the day's order). An untouched time keeps its own; a changed field's new time takes over
-   * the old one's, so a time moved after it was told is not told again (red team round 1) and one moved before
-   * it was told is still owed; a cleared field's goes. One count for the day spent an untouched time instead
-   * (red team round 2). A time put in after it has passed today, or every time when the reminder is switched on
-   * then, is not owed at once: the first is tomorrow's. A changed field that lands on an untouched time leaves
-   * it its own.
+   * times[1], before the day's order), judged against `before`: the record as the dialog opened (beginEdit). An
+   * untouched time keeps its own; a changed field's new time takes over the old one's, so a time moved after it
+   * was told is not told again (red team round 1) and one moved before it was told is still owed; a cleared
+   * field's goes. One count for the day spent an untouched time instead (red team round 2). A field told while
+   * the dialog was open (`heard`, by place) keeps that too. A time put in after it has passed today, or every
+   * time when the reminder is switched on then, is not owed at once: the first is tomorrow's. A changed field
+   * that lands on an untouched time leaves it its own.
    */
-  function carryTold(before, fields, now, switchedOn) {
+  function carryTold(before, fields, now, switchedOn, heard) {
     const was = toldToday(before, now);
     const nowMin = nowMinutes(now);
     const prev = before.times;
@@ -294,41 +295,105 @@
       const m = timeToMinutes(t);
       const from = timeToMinutes(prev[i]);
       if (m == null || (m !== from && untouched.has(m))) return;
-      if (was.has(from) || (m <= nowMin && (switchedOn || m !== from))) told.add(m);
+      if (was.has(from) || heard.has(i) || (m <= nowMin && (switchedOn || m !== from))) told.add(m);
     });
     return told;
   }
 
   /**
-   * The dialog's answer: on or off, its times in the learner's order and each once, browser notices. The old
-   * form's 09:00 stays a question until the learner answers it (answerSecondTime) or fills the second field.
+   * The dialog opened: what its saves are judged against (the review of red team round 2, RV-REM-1). A time
+   * field fires `change` at each keystroke that makes a time, in Chromium as in Firefox, and the dialog saves on
+   * each, so judged against the last save the told status followed the in-between values: 21:00 retyped as 22:00
+   * at 19:00 passes through 13:00, which had passed and was marked told, and 22:00 took that over; a field
+   * emptied on the way dropped its own. Against the opening record, any path to the same fields ends the same.
+   * `wrote`: the told minutes the last save wrote, so a time told meanwhile (markNotified, here or in another
+   * tab) is heard and kept by the field that held it.
    */
-  function saveTimes({ enabled, times, browserNotify }, now = new Date()) {
-    const before = getConfig();
-    const fields = (times || []).slice(0, 2);
-    const kept = [];
-    for (const t of fields) if (timeToMinutes(t) != null && !kept.includes(t)) kept.push(t);
-    const next = setConfig({ enabled: !!enabled, times: kept.length ? kept : ["18:00"], browserNotify: !!browserNotify });
-    if (!unconfirmedSecondTime(next)) delete next.pending2;
-    const told = carryTold(before, fields, now, next.enabled && !before.enabled);
+  function beginEdit() {
+    const c = getConfig();
+    return {
+      base: c,
+      wrote: { day: c.lastNotifiedDay, mins: new Set(c.toldMins) },
+      heard: { day: null, at: new Set() }
+    };
+  }
+
+  /** The fields (by place) told today since the edit's last save, as `stored` says, the edit's own saves aside. */
+  function heardSince(edit, stored, now) {
+    const day = dayKey(now);
+    if (edit.heard.day !== day) edit.heard = { day, at: new Set() };
+    const wrote = edit.wrote.day === day ? edit.wrote.mins : new Set();
+    const told = toldToday(stored, now);
+    stored.times.forEach((t, i) => {
+      const m = timeToMinutes(t);
+      if (told.has(m) && !wrote.has(m)) edit.heard.at.add(i);
+    });
+    return edit.heard.at;
+  }
+
+  /**
+   * The fields to keep, as the learner set them: the first always a time (one emptied on the way to another keeps
+   * the stored one, where it was "18:00"), the second when it is one. Two equal fields are kept as two (the review
+   * of red team round 2, RV-REM-2): merged at save, a first field passing through the second's time on the way to
+   * another emptied the second for good. Every reader names and tells each time once (dayOrder).
+   */
+  function fieldsOf(times, stored) {
+    const f = (times || []).slice(0, 2);
+    return [timeToMinutes(f[0]) != null ? f[0] : stored.times[0], f[1]].filter((t) => timeToMinutes(t) != null);
+  }
+
+  /**
+   * The old form's 09:00 leaves the record once the learner's fields settle it (a second time chosen, or 09:00
+   * the first): when the dialog closes, never on a save on the way (a first field passing through 09:00 dropped
+   * the question for good). Until then unconfirmedSecondTime reads the fields as they are.
+   */
+  function settleSecondTime() {
+    const c = getConfig();
+    if (!c.pending2 || unconfirmedSecondTime(c)) return c;
+    delete c.pending2;
+    write(LS_KEY, c);
+    return c;
+  }
+
+  /**
+   * The dialog's answer: on or off, its times in the learner's order, browser notices. `edit` (beginEdit) is the
+   * dialog's opening, which every save of it is judged against; without one this save is judged alone, and is
+   * the dialog closing too. The old form's 09:00 stays a question until the learner answers it
+   * (answerSecondTime), or the fields settle it when the dialog closes (settleSecondTime).
+   */
+  function saveTimes({ enabled, times, browserNotify }, now = new Date(), edit = null) {
+    const stored = getConfig();
+    const before = edit ? edit.base : stored;
+    const heard = edit ? heardSince(edit, stored, now) : new Set();
+    const fields = fieldsOf(times, stored);
+    const next = setConfig({ enabled: !!enabled, times: fields, browserNotify: !!browserNotify });
+    const told = carryTold(before, fields, now, next.enabled && !before.enabled, heard);
     next.lastNotifiedDay = dayKey(now);
     next.toldMins = [...told].sort((a, b) => a - b);
     write(LS_KEY, next);
-    return getConfig();
+    if (edit) edit.wrote = { day: next.lastNotifiedDay, mins: told };
+    return edit ? getConfig() : settleSecondTime();
   }
 
   /**
    * The note's answer about the old form's 09:00 (red team round 2): kept as the second reminder, on a plan that
-   * allows one, or let go. Nothing else settles it, so an unrelated save never decides for the learner.
+   * allows one, or let go. An answer is final, on the way or not.
    */
-  function answerSecondTime(keep, now = new Date()) {
+  function answerSecondTime(keep, now = new Date(), edit = null) {
     const c = getConfig();
     const t = unconfirmedSecondTime(c);
     if (!t || (keep && !allowsSecondTime())) return c;
-    if (keep) return saveTimes({ enabled: c.enabled, times: [c.times[0], t], browserNotify: c.browserNotify }, now);
-    delete c.pending2;
-    write(LS_KEY, c);
-    return c;
+    if (keep) saveTimes({ enabled: c.enabled, times: [c.times[0], t], browserNotify: c.browserNotify }, now, edit);
+    const after = getConfig();
+    delete after.pending2;
+    write(LS_KEY, after);
+    return after;
+  }
+
+  /** The second time, when it is one of its own: a second field equal to the first adds nothing. */
+  function secondTime(cfg) {
+    const t = Array.isArray(cfg?.times) ? cfg.times : [];
+    return timeToMinutes(t[1]) != null && !sameMinute(t[1], t[0]) ? t[1] : null;
   }
 
   async function requestBrowserPermission() {
@@ -519,6 +584,9 @@
     allowsSecondTime,
     unconfirmedSecondTime,
     answerSecondTime,
+    beginEdit,
+    settleSecondTime,
+    secondTime,
     evaluate,
     markNotified,
     isDue,

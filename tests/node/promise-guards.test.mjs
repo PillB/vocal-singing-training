@@ -316,7 +316,7 @@ export const REVIEWED = {
   renderReminderSettings: ["d33f9d58a133", "the reminders card's second time field, Pro's, empty unless chosen (QA-80); hands whether this is Pro to the note and the paused line"],
   renderRetentionChrome: ["baedbb3d586e", "the reminders card and its way in: asks the plan only to hand it to the dialog's settings, and stops nothing"],
   renderSecondTimeAsk: ["6361041c2f0b", "handed whether this is Pro: the note on the old form's 09:00 with its two answers, shown or hidden, and the field's description; nothing else"],
-  renderSecondTimePaused: ["a8b188c2acef", "handed whether this is Pro: the line on a second time paused without it, shown or hidden; it links to no plan"],
+  renderSecondTimePaused: ["1a4fc793d6c8", "handed whether this is Pro: the line on a second time paused without it, shown or hidden, and not for a second field equal to the first (VTReminders.secondTime, which reads no plan); it links to no plan"],
   renderValuePulse: ["544c0e133c5e", "the progress board's numbers, Pro panel and tag; on hold keeps the panel locked and the board's Pro button hidden"],
   showValueBanner: ["8a681379dce0", "the trial's days left on the note"],
   showValueMoment: ["fccc67c81e1d", "the note about the trial: shown or put away, nothing else; on hold puts it away, as Pro does"],

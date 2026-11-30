@@ -1825,6 +1825,7 @@ export const MUTANTS = {
     ["SY84 a 401 for the last admin's request draws the new admin's page again and tells them their session ended (QA-88, UX-2)", "js/admin.js", "    if (sent && now && now !== sent) return t(\"sentBefore\");\n", "", "admin-follow.spec.js"],
     ["SY85 the owner question pressed in a window that missed the answer says \"Listo\" for a choice it did not make (QA-88, TM-6)", "js/app.js", "    return res.reason === \"answered\" ? \"auth.ownerAnsweredElsewhere\" : done;", "    return done;", "sync-shared-browser.spec.js", "answered elsewhere"],
     ["SY86 signing out on the admin page leaves the licence stored: the app's open tab stays Pro, and after a reload (QA-88, XT-1)", "js/account.js", "      else localStorage.removeItem(LICENCE_KEY);\n", "", "admin-follow.spec.js", "XT-1"],
+    ["SY87 Salir while the stored licence is still being checked at load leaves the page Pro: clear() outdates no check (QA-88, SM-ACC-08)", "js/license.js", "    write(null);\n    drop();\n", "    write(null);\n    heldToken = null;\n    verified = null;\n    state = \"none\";\n    emit();\n", "license-follow"],
   ].map(([name, file, from, to, test, grep]) => ({
     name,
     file,

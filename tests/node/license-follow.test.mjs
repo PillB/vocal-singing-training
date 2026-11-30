@@ -41,9 +41,10 @@ function skewedDate(clock) {
  * One tab: the real license.js over `store`, with the storage listener it registers.
  * @param {Map} store Storage shared by the tabs.
  * @param {object} publicKeyJwk The key the licence is checked with.
- * @param {{bus?: Set, fetch?: Function, clock?: {skewMs: number}}} [opts] `bus`: the tabs on it hear each
- *   other's writes as a browser's storage event (never the writer's own, in a task of their own). `fetch`: the
- *   worker (offline when not given). `clock`: this tab's clock, ahead of the machine's by `skewMs`.
+ * @param {{bus?: Set, fetch?: Function, clock?: {skewMs: number}, verify?: Function}} [opts] `bus`: the tabs on it
+ *   hear each other's writes as a browser's storage event (never the writer's own, in a task of their own). `fetch`:
+ *   the worker (offline when not given). `clock`: this tab's clock, ahead of the machine's by `skewMs`. `verify`: the
+ *   page's SubtleCrypto.prototype.verify (the real one when not given), so a test can hold a signature check.
  */
 function tab(store, publicKeyJwk, opts = {}) {
   const heard = [];
@@ -68,7 +69,7 @@ function tab(store, publicKeyJwk, opts = {}) {
     location: { origin: ORIGIN, hostname: "pillb.github.io" },
     // license.js pins the page's own SubtleCrypto at load (QA-05).
     crypto: webcrypto,
-    SubtleCrypto: webcrypto.subtle.constructor,
+    SubtleCrypto: opts.verify ? { prototype: { verify: opts.verify, importKey: webcrypto.subtle.importKey } } : webcrypto.subtle.constructor,
     addEventListener: (type, fn) => type === "storage" && heard.push(fn)
   };
   win.window = win;
@@ -314,4 +315,30 @@ test("control: a refresh nobody overtook keeps and stores its answer", async () 
   const a = tab(store, lic.publicKeyJwk, { fetch });
   await until(() => a.L.getClaims()?.iat === now, 2000, "the fresh token to be kept");
   assert.equal(JSON.parse(store.get(KEY)).token, fresh, "and stored");
+});
+
+test("Salir while the stored licence is still being checked at load leaves the page free: the check's answer is dropped (QA-88, SM-ACC-08)", async () => {
+  const lic = await mintLicense({ origin: ORIGIN, plan: "pro_monthly" });
+  const store = new Map([[KEY, record(lic.token)]]);
+  // The signature check the page starts as it loads is held until the learner has pressed Salir.
+  let release;
+  const held = new Promise((r) => (release = r));
+  let answered = 0;
+  const verify = async (...args) => {
+    await held;
+    const ok = await webcrypto.subtle.verify(...args);
+    answered += 1;
+    return ok;
+  };
+  const a = tab(store, lic.publicKeyJwk, { verify });
+  assert.equal(a.L.getStatus().state, "checking", "control: the check started at load is still out");
+  // Salir: account.js forget() clears the licence through VTLicense.clear().
+  a.L.clear();
+  assert.deepEqual(a.told, [null], "control: Salir tells billing and the header the licence went");
+  release();
+  // The check has answered. What is left of it runs in the same turn (no network, no timer), before this poll's next one.
+  await until(() => answered === 1, 2000, "the check started at load to answer");
+  assert.equal(a.L.getClaims(), null, "its answer does not make the signed-out page Pro on the licence Salir removed");
+  assert.equal(a.L.getStatus().state, "none");
+  assert.deepEqual(a.told, [null], "and nobody is told Pro again");
 });

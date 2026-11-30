@@ -131,3 +131,8 @@ import "./creem-resend-checkout.test.mjs";
 // period, whatever order the cancellation and its dunning are processed in
 // (VG-100), and a second cancellation snapshot does not hand it back (VG-120).
 import "./cancel-while-past-due.test.mjs";
+// An invoice or a subscription's charge is money, not the subscription's
+// status: an unpaid Stripe subscription stays unpaid after a declined attempt
+// or an older invoice paid, and a cancelled Mercado Pago preapproval stays
+// cancelled after a late charge, which still buys its month (VG-103).
+import "./money-not-status.test.mjs";

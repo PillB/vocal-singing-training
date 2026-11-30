@@ -1459,6 +1459,7 @@ function applyCurrentState(record, update, existing, now) {
   const planBefore = record.plan;
   applyIfPresent(record, "plan", update.plan);
   applyIfPresent(record, "status", update.status);
+  applyImpliedStatus(record, update);
   applyIfPresent(record, "cancelScheduled", update.cancelScheduled);
   applyIfPresent(record, "planSource", update.planSource);
   applyPeriodEnd(record, update, planBefore);
@@ -1475,10 +1476,29 @@ function applyCurrentState(record, update, existing, now) {
       ? Math.floor(update.endedAt)
       : (Number.isFinite(update.occurredAt) ? Math.floor(update.occurredAt) : now);
   }
-  if (Number.isFinite(update.occurredAt)) {
+  // Money is judged by the clock but never moves it (VG-103): a charge says
+  // nothing newer about the subscription's state than the subscription's own
+  // last event did, and moved, it refused that state's redelivery as stale.
+  if (Number.isFinite(update.occurredAt) && update.moneyOnly !== true) {
     record.occurredAt = Math.floor(update.occurredAt);
   }
   record.updatedAt = now;
+}
+
+/**
+ * Let money lift a license still waiting for its first state: one created by
+ * a charge processed before any of the subscription's own events, which has
+ * no clock yet and only the store's "pending" default. Never a status the
+ * subscription stated (VG-103).
+ * @param {Object} record Record being built.
+ * @param {Object} update Entitlement update descriptor.
+ * @returns {void}
+ */
+function applyImpliedStatus(record, update) {
+  if (update.status === undefined && update.impliedStatus
+    && record.status === "pending" && !Number.isFinite(record.occurredAt)) {
+    record.status = update.impliedStatus;
+  }
 }
 
 /**

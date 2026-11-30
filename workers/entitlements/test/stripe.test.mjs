@@ -425,10 +425,11 @@ test("subscription period end is read from the item on the newer API shape", () 
   assert.equal(mapped.update.plan, "pro_monthly");
 });
 
-test("invoice.paid renews and invoice.payment_failed dunning-flags the same subscription", () => {
+test("invoice.paid renews and invoice.payment_failed dunning-flags the same subscription, neither saying its status", () => {
   const paid = mapStripeEvent({
     id: "evt_15",
     type: "invoice.paid",
+    created: 1787400000,
     data: {
       object: {
         id: "in_1",
@@ -438,7 +439,14 @@ test("invoice.paid renews and invoice.payment_failed dunning-flags the same subs
       }
     }
   }, { STRIPE_PRICE_PRO_MONTHLY: "price_m" });
-  assert.equal(paid.update.status, "active");
+  // An invoice is money, not the subscription's status (VG-103): Stripe says
+  // "A paid invoice doesn't necessarily transition the subscription to
+  // `active`". Wrong: "active", which put Pro back on an `unpaid`
+  // subscription whose customer paid an older invoice.
+  assert.equal(paid.update.status, undefined);
+  assert.equal(paid.update.moneyOnly, true, "judged by the clock, never moving it");
+  assert.equal(paid.update.impliedStatus, "active", "only a license with no state yet is lifted");
+  assert.equal(paid.update.paid, true);
   assert.equal(paid.update.subscriptionId, "sub_4");
   assert.equal(paid.update.plan, "pro_monthly");
   assert.equal(paid.update.periodEnd, 1790000000);
@@ -446,15 +454,23 @@ test("invoice.paid renews and invoice.payment_failed dunning-flags the same subs
   const failed = mapStripeEvent({
     id: "evt_16",
     type: "invoice.payment_failed",
+    created: 1790000000,
     data: {
       object: {
         id: "in_2",
         parent: { subscription_details: { subscription: "sub_4" } },
-        lines: { data: [{}] }
+        lines: { data: [{ period: { end: 1792600000 } }] }
       }
     }
   }, {});
-  assert.equal(failed.update.status, "past_due");
+  // Wrong: "past_due", which a declined attempt on an `unpaid`
+  // subscription's open invoice turned into a grace that entitles. The
+  // dunning is a fact with its own time (VG-100), and the failed invoice
+  // paid for no period.
+  assert.equal(failed.update.status, undefined);
+  assert.equal(failed.update.pastDueAt, 1790000000);
+  assert.equal(failed.update.periodEnd, undefined);
+  assert.equal(failed.update.impliedStatus, undefined);
   assert.equal(failed.update.subscriptionId, "sub_4");
   assert.equal(failed.update.plan, undefined, "unknown plan must not clobber the stored one");
 });

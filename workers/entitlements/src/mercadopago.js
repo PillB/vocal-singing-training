@@ -533,7 +533,7 @@ export function mapPaymentResource(payment, env) {
     customerId: p.payer && p.payer.id ? String(p.payer.id) : null,
     plan: named.plan,
     planSource: named.planSource,
-    status: silent ? undefined : mapOneOffPaymentStatus(p.status),
+    ...chargeState(subscriptionId, p.status, approved),
     // Money arrived. A subscription is recorded unpaid until a charge says so
     // (see mapPreapprovalResource); this is what says so on the payment topic.
     paid: approved || undefined,
@@ -548,6 +548,31 @@ export function mapPaymentResource(payment, env) {
     ...paymentReversal(p, subscriptionId, occurredAt),
     occurredAt: silent ? null : stateAt
   };
+}
+
+/**
+ * What a payment says about the license's state. A one-off payment is its own
+ * lifecycle, so its status is the license's. A subscription's charge is money,
+ * not the subscription's status (VG-103): the preapproval says that, and a
+ * cancelled preapproval is "an irreversible state" (PUT /preapproval/{id}),
+ * yet an instalment due before the cancellation can be approved after it ("it
+ * will be pending in a `waiting for gateway` status until the payment is
+ * resolved"). Read as "active", such a charge reopened the subscription for
+ * good, and, processed before the cancellation notice, made it stale. The
+ * charge still buys its interval and is still judged by its clock; it never
+ * moves the clock (`moneyOnly`), and its "active" only lifts a license still
+ * waiting for its first state (`impliedStatus`: a charge processed before the
+ * preapproval's own notice).
+ * @param {unknown} subscriptionId The preapproval the payment belongs to, if any.
+ * @param {unknown} status The payment's status.
+ * @param {boolean} approved Whether its money arrived.
+ * @returns {{status: string|undefined, moneyOnly: boolean, impliedStatus: string|undefined}}
+ */
+function chargeState(subscriptionId, status, approved) {
+  if (!subscriptionId) {
+    return { status: mapOneOffPaymentStatus(status), moneyOnly: false, impliedStatus: undefined };
+  }
+  return { status: undefined, moneyOnly: true, impliedStatus: approved ? "active" : undefined };
 }
 
 /**
@@ -738,7 +763,7 @@ export function mapAuthorizedPaymentResource(authorized, env) {
     customerId: null,
     plan: undefined,
     planSource: undefined,
-    status: approved ? "active" : undefined,
+    ...chargeState(a.preapproval_id, payment.status, approved),
     // Money arrived, which is what lets the subscription entitle (VG-84).
     paid: approved || undefined,
     // `next_retry_date` is a dunning date, not a paid-through date: never let it

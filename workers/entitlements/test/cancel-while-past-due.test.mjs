@@ -510,3 +510,21 @@ for (const [store, makeEnv] of ENVS) {
     assertKeeps(await licenseAnswer(env, "creem", "csub_vg"), Q_E, "provider order");
   });
 }
+
+
+// What one latest dunning time cannot tell (VG-122): a decline on the open
+// invoice after the deletion, processed BEFORE the deletion, is the latest
+// dunning when the deletion arrives, and later than it, so it hides the failed
+// renewal before it. Processed after the deletion it is not kept (the control
+// above, "a declined attempt after the deletion does not hide the dunning
+// before it"). The subscription's own past_due, when it arrives, still ends
+// the period (the second case), so it takes the invoice alone.
+for (const [store, makeEnv] of ENVS) {
+  test(`VG-122, Stripe, ${store}: a decline after the deletion, processed before it, does not hide the failed renewal`, { todo: "VG-122 one latest pastDueAt: a later decline processed first hides the earlier one" }, async () => {
+    assertEndedAt(await stripeRun(makeEnv, [...STRIPE.invoiceFailedOnly, ...STRIPE.failedAfterDeletion, STRIPE.deleted]), S_C, "failed, declined after the deletion, deleted");
+  });
+
+  test(`VG-122 control, Stripe, ${store}: with the subscription's own past_due, the same order ends access at the deletion`, async () => {
+    assertEndedAt(await stripeRun(makeEnv, [...STRIPE.dunning, ...STRIPE.failedAfterDeletion, STRIPE.deleted]), S_C, "dunning, declined after the deletion, deleted");
+  });
+}

@@ -721,12 +721,24 @@ function mapInvoice(invoice, env, paid) {
     customerId: idOf(invoice && invoice.customer),
     plan: byPrice || undefined,
     planSource: byPrice ? "price_id" : undefined,
-    status: unlisted ? "suspended" : (paid ? "active" : "past_due"),
+    // An invoice is money, not the subscription's status (VG-103). Stripe: "A
+    // paid invoice doesn't necessarily transition the subscription to
+    // `active`", and a payment that succeeds leaves it "`active`, if the
+    // invoice or invoices governing subscription status are settled;
+    // otherwise, the existing `past_due` or `unpaid` status". Read as a
+    // status, a declined attempt or an older invoice paid on an `unpaid`
+    // subscription handed out Pro to the rolled-forward period end, and,
+    // processed first, made the unpaid event stale. The subscription's own
+    // events say its status; a failed invoice says dunning (`pastDueAt`,
+    // stampDunning). Only an unlisted price is refused here, which only takes
+    // access away.
+    ...invoiceMoney(paid, unlisted),
     // A paid invoice confirms money arrived; a failed one says nothing about
     // whether an earlier payment did.
     paid: paid && !unlisted ? true : undefined,
     paymentId: paid && !unlisted ? paymentIdForInvoice(invoice) : null,
-    periodEnd: unixOrNull(line && line.period && line.period.end),
+    // The period money paid for. A failed invoice paid for none.
+    periodEnd: paid ? unixOrNull(line && line.period && line.period.end) : undefined,
     // An invoice is about one billing period, not the subscription's current
     // state, so the period it names is a floor on paid-through and never a
     // ceiling. A subscription event carries `current_period_end` and does
@@ -737,6 +749,22 @@ function mapInvoice(invoice, env, paid) {
     // (QA round 5 re-attack, D2).
     periodEndIsFloor: true
   };
+}
+
+/**
+ * What an invoice says about the subscription's state: nothing, beyond the
+ * money (`moneyOnly`: judged by the clock, never moving it), except that a
+ * paid one may lift a license still waiting for its first state
+ * (`impliedStatus`), and one on a price that is not ours is refused.
+ * @param {boolean} paid Whether the invoice was paid.
+ * @param {boolean} unlisted Whether its price is one this worker does not sell.
+ * @returns {{status: string|undefined, moneyOnly: boolean, impliedStatus: string|undefined}}
+ */
+function invoiceMoney(paid, unlisted) {
+  if (unlisted) {
+    return { status: "suspended", moneyOnly: false, impliedStatus: undefined };
+  }
+  return { status: undefined, moneyOnly: true, impliedStatus: paid ? "active" : undefined };
 }
 
 /** The price id of an invoice line, in the pre-2025 `price` shape or the newer `pricing.price_details` one. */

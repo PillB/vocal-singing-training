@@ -533,6 +533,18 @@ for (const railName of ["stripe", "creem"]) {
       assert.equal(isTokenIssuable(record, NOW), false, `${arm}: periodEnd ${record.periodEnd - NOW}s from now`);
     }
   });
+
+  // Without the ledger (KV only), the two writers each read before the other
+  // wrote: the cancellation's `ended:` key wins what the worker reads, and the
+  // dunning fact lives on the record alone, which that key overrides. A side
+  // key for it, as `paid:` is for a payment, would close it (VG-121).
+  test(`${railName}, KV: a subscription cancelled while past due gets no token in any order`, { timeout: DEADLINE, todo: "VG-121 the dunning fact has no side key, so on KV the race loses it" }, async () => {
+    for (const arm of ["in sequence", "older commits last", "newer commits last"]) {
+      const { record } = await race(railName, () => createTestEnv(), arm);
+      assert.equal(record.status, "canceled");
+      assert.equal(isTokenIssuable(record, NOW), false, `${arm}: periodEnd ${record.periodEnd - NOW}s from now`);
+    }
+  });
 }
 
 // ------------------------------------------- refunds stay off the clock
@@ -695,18 +707,24 @@ for (const [store, makeEnv] of ENVS) {
   }
 }
 
-test("Mercado Pago: a charge approved after a cancellation is still newer than it", async () => {
+test("Mercado Pago: a charge approved after a cancellation buys its month and leaves the cancellation", async () => {
   // The positive case next to the fix: dating a charge by its money must not
-  // make a charge that really went through later look old.
-  for (const [, makeEnv] of ENVS) {
+  // make money that arrived later count for nothing. What the charge may not
+  // do any more is reopen the subscription (VG-103): Mercado Pago calls a
+  // cancelled preapproval "an irreversible state", and an instalment due
+  // before the cancellation can still be approved after it. Wrong before:
+  // "active" for good, with its clock, so nothing could cancel it again.
+  for (const [store, makeEnv] of ENVS) {
     const env = makeEnv();
     const later = MP_CANCEL + 3600;
     await deliverMercadoPago(env, "subscription_preapproval", mpPre("authorized", MP_B));
     await deliverMercadoPago(env, "subscription_preapproval", mpPre("cancelled", MP_CANCEL));
     await deliverMercadoPago(env, "payment", { ...mpPayment(later), status_detail: "accredited", date_created: iso(later), date_approved: iso(later) });
     const { record } = await recordFor(env, "mercadopago", "pre_ch");
-    assert.equal(record.status, "active", "money that arrived after the cancellation brings access back, as the README says");
-    assert.equal(record.occurredAt, later);
+    assert.equal(record.status, "canceled", `${store}: a cancelled preapproval stays cancelled`);
+    assert.equal(record.occurredAt, MP_CANCEL, `${store}: money never moves the clock`);
+    assert.equal(record.periodEnd, later + 31 * DAY, `${store}: the money that arrived buys its month`);
+    assert.equal(isTokenIssuable(record, NOW), true, `${store}: and Pro for it`);
   }
 });
 

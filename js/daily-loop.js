@@ -30,7 +30,14 @@
 (function (global) {
   "use strict";
 
-  const TIERS = ["min", "ess", "class"];
+  const TIERS = ["min", "ess", "class", "class2"];
+  /** Copy keys per size: the title, the why line. A size with no entry reads as the class. */
+  const TIER_COPY = {
+    min: ["loop.titleMin", "loop.whyMin"],
+    ess: ["loop.titleEss", "loop.whyEss"],
+    class: ["loop.titleClass", "loop.whyClass"],
+    class2: ["loop.titleClass2", "loop.whyClass2"]
+  };
   /** Weekly range goals on offer, as "low-high" days. */
   const GOALS = ["2-3", "3-5", "5-7"];
   const DEFAULT_GOAL = "3-5";
@@ -85,7 +92,22 @@
         ]
       ],
       // The prepared class session (VT_DAILY_SESSION), run as it always was.
-      class: "daily"
+      class: "daily",
+      // The second class's own 23-minute routine, in the teacher's order:
+      // closure on M, trills, M to MA, ear memory, holding a note in a chord,
+      // a harmony line, I to A, twang, and a song line to apply it. Singing
+      // only; the vocal track has no class 2, so its chip stays hidden there.
+      class2: [
+        ["s29-m-scale", 120],
+        ["s4-lip-trills", 180],
+        ["s30-m-to-ma", 120],
+        ["s31-melody-memory", 180],
+        ["s32-chord-hold", 180],
+        ["s33-harmony-line", 180],
+        ["s34-i-to-a", 120],
+        ["s35-twang-ney", 120],
+        ["s36-song-line-apply", 180]
+      ]
     },
     vocal: {
       min: [
@@ -622,9 +644,15 @@
     return list(names);
   }
 
-  function preferredTier() {
-    const L = readLoop();
-    return L.tier || "min";
+  /**
+   * The size picked last time, when the track on screen has it; otherwise the
+   * Mínimo. Clase 2 is a singing routine: on Voz the panel offers the Mínimo
+   * rather than nothing, and the pick is kept for when Canto is back.
+   */
+  function preferredTier(trackId) {
+    const t = readLoop().tier || "min";
+    const track = trackId || (hooks.getTab?.() === "vocal" ? "vocal" : "singing");
+    return ROUTINES[track]?.[t] ? t : "min";
   }
 
   /** True when the size was picked today (a pick records when, in the browser's own day). */
@@ -642,9 +670,9 @@
    * today: then the pick stands. It used to be forced, so the chips pressed on
    * a comeback panel changed nothing.
    */
-  function offeredTier(sum) {
+  function offeredTier(sum, trackId) {
     if (!sum.todayDone && sum.comeback && !pickedToday()) return "min";
-    return preferredTier();
+    return preferredTier(trackId);
   }
 
   /**
@@ -659,7 +687,7 @@
     if (!D || !loopEnabled()) return null;
     const sum = D.summary();
     if (!(sum.practiceDays > 0)) return null;
-    const tier = offeredTier(sum);
+    const tier = offeredTier(sum, track);
     const r = routine(track, tier);
     return r ? { tier, order: r.order } : null;
   }
@@ -1219,7 +1247,7 @@
     el.sub.hidden = !restTxt;
     if (el.label) el.label.textContent = tt("loop.label." + tier, { min });
     if (el.cardTitle) el.cardTitle.textContent = capitalize(stepsTxt);
-    const whyKey = tier === "min" ? "loop.whyMin" : tier === "ess" ? "loop.whyEss" : "loop.whyClass";
+    const whyKey = (TIER_COPY[tier] || TIER_COPY.class)[1];
     if (el.why) el.why.textContent = tl(whyKey, null, trackId);
     // The button says which size it starts, so another size is never a
     // blind second tap: "▶ Empezar básicos" over "Esencial · 10 min".
@@ -1236,7 +1264,7 @@
   function renderNextStep(D, sum, sub) {
     const trackId = hooks.getTab?.() === "vocal" ? "vocal" : "singing";
     // A comeback is offered the smallest step back in, unless a size was picked today.
-    const tier = offeredTier(sum);
+    const tier = offeredTier(sum, trackId);
     const r = routine(trackId, tier);
     if (!r) return false;
     renderTiers(tier, trackId);
@@ -1253,7 +1281,7 @@
         ? r.order.map((id) => `${short(id)} ${stepLen(r.sec[id] || 0)}`).join(" → ")
         : tt("loop.stepsN", { n: r.order.length, what: r.order.slice(0, 3).map(short).join(", ") });
     const tierName = tt("loop.tier." + tier);
-    const minKey = tier === "min" ? "loop.titleMin" : tier === "ess" ? "loop.titleEss" : "loop.titleClass";
+    const minKey = (TIER_COPY[tier] || TIER_COPY.class)[0];
 
     const state = loopState(sum);
     el.card.dataset.loop = state;
@@ -1265,7 +1293,7 @@
     // Done for today: the button stays, quietly. Nothing on the page asks for more.
     el.cta.classList.toggle("btn-practice", state !== "done");
     el.cta.classList.toggle("btn-ghost", state === "done");
-    el.cta.onclick = () => startTier(state === "done" ? preferredTier() : tier);
+    el.cta.onclick = () => startTier(state === "done" ? preferredTier(trackId) : tier);
     return true;
   }
 

@@ -104,7 +104,7 @@ test("returning discovery also works for an existing learner with a recorded pra
   expect(await second.evaluate(() => VTDays.summary().practiceDays)).toBe(1);
   await expect(second.locator("#btn-skill-first")).toBeVisible();
   await showSkills(second);
-  await expect(second.locator(".set-card")).toHaveCount(5);
+  await expect(second.locator(".set-card")).toHaveCount(9);
 });
 
 for (const layout of [
@@ -124,8 +124,10 @@ for (const layout of [
     await hittable(second.locator("#sets-close"));
     await hittable(second.locator("#sets-focus"));
     await second.locator("#sets-focus").selectOption("pitch");
-    await expect(second.locator(".set-card")).toHaveCount(1);
-    await expect(second.locator('[data-set="s-skill-pitch"]')).toBeVisible();
+    // Pitch: the pitch lesson and the class-2 ear memory and harmony lessons, nothing else
+    await expect(second.locator(".set-card")).toHaveCount(3);
+    for (const id of ["s-skill-pitch", "s-skill-memory", "s-skill-harmony"]) await expect(second.locator(`[data-set="${id}"]`)).toBeVisible();
+    await expect(second.locator('[data-set="s-skill-closure"]')).toHaveCount(0);
     await second.keyboard.press("Escape");
     await expect(second.locator("#sets-sheet")).toBeHidden();
     await expect(second.locator("#btn-skill-first")).toBeFocused();

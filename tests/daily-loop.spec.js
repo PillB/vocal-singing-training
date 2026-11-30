@@ -721,3 +721,81 @@ test.describe("Daily loop", () => {
     expect(text).not.toMatch(/básicos|minutos|Tus |Hoy /);
   });
 });
+
+/**
+ * Clase 2: the second class's own 23-minute routine, a fourth size on Canto.
+ * Each test models the wrong behaviour it guards (qa/mutants/class-kit.mjs CR*):
+ * a size the loop forgets, a Voz panel left empty by a Canto-only pick, the
+ * teacher's order or timers lost, a lone square corner on Voz.
+ */
+test.describe("Clase 2 route", () => {
+  const CLASS2 = [
+    ["s29-m-scale", 120],
+    ["s4-lip-trills", 180],
+    ["s30-m-to-ma", 120],
+    ["s31-melody-memory", 180],
+    ["s32-chord-hold", 180],
+    ["s33-harmony-line", 180],
+    ["s34-i-to-a", 120],
+    ["s35-twang-ney", 120],
+    ["s36-song-line-apply", 180]
+  ];
+
+  test("the chip offers 23 minutes in the teacher's order, Start runs it with its timers, and the pick is kept", async ({ page }) => {
+    await boot(page, { days: ledger(["2026-09-21", "2026-09-22"]) });
+    const chip = page.locator('#loop-tiers [data-tier="class2"]');
+    await expect(chip).toBeVisible();
+    await expect(chip).toHaveText(/Clase 2\s*23\smin/);
+    // Control: the first class is still its own size, longer and different
+    await expect(page.locator('#loop-tiers [data-tier="class"]')).toHaveText(/Clase\s*3\d\smin/);
+    await chip.click();
+    await page.clock.runFor(300);
+    const p = await panel(page);
+    expect(p.pressed).toBe("class2");
+    expect(p.title).toMatch(/clase 2, 23\sminutos/);
+    expect(p.cta).toMatch(/Clase 2 · 23 min/);
+    await page.locator("#btn-next-step").click();
+    await page.clock.runFor(500);
+    const s = await page.evaluate(() => {
+      const x = window.VTSession.get();
+      return { order: x.order, sec: x.sec, tier: x.tier, path: x.path, ex: window.VTApp.getState().exercise?.id, timer: document.querySelector("#timer-display").textContent };
+    });
+    expect(s.path).toBe("basics");
+    expect(s.tier).toBe("class2");
+    expect(s.order).toEqual(CLASS2.map(([id]) => id));
+    expect(CLASS2.map(([id]) => s.sec[id])).toEqual(CLASS2.map(([, sec]) => sec));
+    expect(CLASS2.reduce((n, [, sec]) => n + sec, 0)).toBe(23 * 60);
+    expect(s.ex).toBe("s29-m-scale");
+    expect(s.timer).toBe("02:00");
+    // Step two runs the routine's 3 minutes, not the trills' own 5
+    await page.evaluate(() => window.VTApp.advanceStructured("next"));
+    await page.clock.runFor(400);
+    expect(await page.evaluate(() => window.VTApp.getState().exercise?.id)).toBe("s4-lip-trills");
+    await expect(page.locator("#timer-display")).toHaveText("03:00");
+    // The pick survives a reload (the loop keeps only the sizes it knows)
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await page.waitForFunction(() => !!window.VTLoop);
+    await page.clock.runFor(500);
+    expect(await page.evaluate(() => JSON.parse(localStorage.getItem("vt_loop_v1")).tier)).toBe("class2");
+  });
+
+  test("on Voz there is no class 2: its chip is hidden, the panel offers the Mínimo, the pick waits for Canto", async ({ page }) => {
+    await boot(page, { days: ledger(["2026-09-21", "2026-09-22"]), loop: { v: 1, tier: "class2", tierAt: "2026-09-23T09:00:00-05:00" } });
+    let p = await panel(page);
+    expect(p.pressed).toBe("class2");
+    await page.locator('.tab[data-tab="vocal"]').click();
+    await page.clock.runFor(300);
+    p = await panel(page);
+    await expect(page.locator('#loop-tiers [data-tier="class2"]')).toBeHidden();
+    expect(p.state, "the Voz panel is still drawn").toBe("go");
+    expect(p.pressed).toBe("min");
+    expect(p.cta).toMatch(/Mínimo/);
+    // The visible end of the row keeps its rounded corner
+    const corner = await page.evaluate(() => parseFloat(getComputedStyle(document.querySelector('#loop-tiers [data-tier="class"]')).borderTopRightRadius));
+    expect(corner).toBeGreaterThan(0);
+    expect(await page.evaluate(() => JSON.parse(localStorage.getItem("vt_loop_v1")).tier)).toBe("class2");
+    await page.locator('.tab[data-tab="singing"]').click();
+    await page.clock.runFor(300);
+    expect((await panel(page)).pressed).toBe("class2");
+  });
+});

@@ -280,7 +280,7 @@
     { id: "rest", group: "back", test: (c) => c.lg.restUsed.length >= 1 },
     { id: "basics7", group: "routine", test: (c) => c.basicsDays >= 7 },
     { id: "basics30", group: "routine", test: (c) => c.basicsDays >= 30 },
-    { id: "more", group: "routine", test: (c) => rowsOf(c.lg).some((r) => Number(r.basics) > 0 && (r.len === "ess" || r.len === "class")) },
+    { id: "more", group: "routine", test: (c) => rowsOf(c.lg).some((r) => Number(r.basics) > 0 && ["ess", "class", "class2"].includes(r.len)) },
     { id: "allSinging", group: "explore", test: (c) => allAreas("singing", c.byArea) },
     { id: "allVocal", group: "explore", test: (c) => allAreas("vocal", c.byArea) },
     {

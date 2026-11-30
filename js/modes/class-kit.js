@@ -780,6 +780,8 @@
       }
     };
     if (mode.hud) {
+      // The panel takes part in the stage's coach strip (css/scenes/class.css)
+      mode.hud.classList.add("cls-panel");
       mode.hud.addEventListener("click", (e) => {
         if (e.target.closest("[data-cls-next]")) {
           if (st.live) goStage(mode, steps, st.stage + 1);

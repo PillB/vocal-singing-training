@@ -6272,7 +6272,8 @@ body.loop-on .start-steps {
   margin-left: 0;
   border-radius: var(--radius-sm) 0 0 var(--radius-sm);
 }
-.loop-tiers-seg .loop-tier:last-child {
+.loop-tiers-seg .loop-tier:last-child,
+.loop-tiers-seg .loop-tier:has(+ .loop-tier[hidden]) {
   border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
 }
 .loop-tier-name {

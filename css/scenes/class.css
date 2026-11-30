@@ -185,3 +185,72 @@
     transition: none;
   }
 }
+
+/* —— In the coach strip on the stage (exercises with a pitch highway) ——
+   The strip is one line that lets clicks through to the lanes
+   (styles.css "coach-strip"). A lesson needs its steps, its cue and, at
+   step 4, the effort answer: those take part in the strip and take clicks;
+   the rest of the strip keeps letting them through. */
+.stage-coach .mode-panel.cls-panel {
+  display: block;
+}
+.stage-coach .cls-panel .viz-head {
+  display: inline;
+}
+.stage-coach .cls-stages {
+  display: inline-flex;
+  margin: 0 0 0 0.5rem;
+  vertical-align: middle;
+  gap: 0.25rem;
+}
+.stage-coach .cls-stage {
+  min-height: 26px;
+  padding: 0.1rem 0.5rem 0.1rem 0.15rem;
+  font-size: 0.78rem;
+}
+.stage-coach .cls-num {
+  width: 1.25rem;
+  height: 1.25rem;
+  font-size: 0.72rem;
+}
+/* The step's who-does-what and its cue are the lesson: they show in the strip */
+.stage-coach .mode-meta.cls-who,
+.stage-coach .mode-meta.cls-cue {
+  display: block;
+  margin: 0.15rem 0 0;
+}
+.stage-coach .mode-meta.cls-who {
+  font-size: 0.78rem;
+}
+.stage-coach .mode-meta.cls-cue:empty {
+  display: none;
+}
+.stage-coach .cls-row {
+  display: flex;
+  margin: 0.2rem 0 0.1rem;
+}
+.stage-coach .cls-row .btn {
+  margin: 0;
+  min-height: var(--min-tap);
+}
+.stage-coach .cls-rate {
+  pointer-events: auto;
+  margin-top: 0.3rem;
+  background: rgba(6, 10, 16, 0.96);
+}
+.stage-coach .cls-rate .btn.cls-effort {
+  display: inline-grid;
+  place-items: center;
+  margin: 0;
+  min-height: var(--min-tap);
+  padding: 0;
+  font-size: 0.9rem;
+}
+.stage-coach .mode-meta.cls-advice,
+.stage-coach .cls-rate .mode-meta {
+  display: block;
+}
+.stage-coach .cls-facts,
+.stage-coach .cls-note {
+  pointer-events: auto;
+}

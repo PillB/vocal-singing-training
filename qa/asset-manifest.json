@@ -52,16 +52,16 @@
     "sha": "6d2cd87298d15518"
   },
   "css/styles.css": {
-    "v": "20261128b",
-    "sha": "9ec7e3b7801efbc6"
+    "v": "20261130a",
+    "sha": "2d2481ef2a0dff40"
   },
   "css/voice-path.css": {
     "v": "20261121f",
     "sha": "7a22204f54e3c15f"
   },
   "js/account.js": {
-    "v": "20261126a",
-    "sha": "66b86313f5a278f9"
+    "v": "20261130a",
+    "sha": "cea71f26e0c01ec1"
   },
   "js/admin-layouts.js": {
     "v": "20261111a",
@@ -84,8 +84,8 @@
     "sha": "6ddbb40663db0968"
   },
   "js/app.js": {
-    "v": "20261127d",
-    "sha": "6f9b239bce928fd4"
+    "v": "20261130a",
+    "sha": "c441e33eb31d4419"
   },
   "js/audio-recovery.js": {
     "v": "20261103c",
@@ -100,12 +100,12 @@
     "sha": "dfe04ab98bbedd4b"
   },
   "js/billing-config.js": {
-    "v": "20261127a",
-    "sha": "db94594352984221"
+    "v": "20261130a",
+    "sha": "a599e7f325bb60d6"
   },
   "js/billing.js": {
-    "v": "20261128c",
-    "sha": "1848c71c17cbe4ad"
+    "v": "20261130a",
+    "sha": "dab6dfc65b32d692"
   },
   "js/boot-head.js": {
     "v": "20261121d",
@@ -152,12 +152,12 @@
     "sha": "c71728a23a6aaa7d"
   },
   "js/i18n.js": {
-    "v": "20261127c",
-    "sha": "494e97ab9ef02d2c"
+    "v": "20261130a",
+    "sha": "fd4aa000a9344b72"
   },
   "js/license.js": {
-    "v": "20261103d",
-    "sha": "d667f789ec86cbd9"
+    "v": "20261130a",
+    "sha": "a6f52d0d72f2877b"
   },
   "js/metrics.js": {
     "v": "20260924c",

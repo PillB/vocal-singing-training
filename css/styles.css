@@ -6308,6 +6308,16 @@ body.loop-on .start-steps {
     font-size: 0.8rem;
   }
 }
+/* Four sizes (Canto's Clase 2): a quarter of a phone is ~80px, so the
+   compact type starts earlier and "✓ Clase 2" stays on one line */
+@media (min-width: 361px) and (max-width: 480px) {
+  .loop-tiers-seg:has(> .loop-tier:nth-child(4):not([hidden])) .loop-tier {
+    padding-inline: 0.15rem;
+  }
+  .loop-tiers-seg:has(> .loop-tier:nth-child(4):not([hidden])) .loop-tier-name {
+    font-size: 0.85rem;
+  }
+}
 
 /* Done for today: the card settles, the button goes quiet. */
 #start-panel .next-step.is-done {

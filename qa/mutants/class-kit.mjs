@@ -10,6 +10,7 @@ const KIT = "tests/node/class-kit.test.mjs";
 const GATE = "tests/node/catalog-modes-gate.test.mjs";
 const SPEC = "tests/class-lessons.spec.js";
 const ROUTE = "tests/daily-loop.spec.js";
+const JOURNEY = "tests/class2-journey.spec.js";
 
 export const NODE = [
   ["LK1 a melody is matched by absolute pitch, so the right tune in another key fails", "js/modes/class-kit.js", "    const tI = intervals(target || []);\n    const sI = intervals(sung || []);", "    const tI = (target || []).slice(1);\n    const sI = (sung || []).slice(1);", KIT],
@@ -41,5 +42,8 @@ export const BROWSER = [
   ["CR3 a Canto-only pick leaves the Voz panel without an offer", "js/daily-loop.js", '    return ROUTINES[track]?.[t] ? t : "min";', "    return t;", ROUTE, "Clase 2 route"],
   ["CR4 the class 2 routine loses the teacher's order", "js/daily-loop.js", '        ["s29-m-scale", 120],\n        ["s4-lip-trills", 180],', '        ["s4-lip-trills", 180],\n        ["s29-m-scale", 120],', ROUTE, "Clase 2 route"],
   ["CR5 the routine's timer is replaced by the exercise's own", "js/daily-loop.js", '        ["s4-lip-trills", 180],\n        ["s30-m-to-ma", 120],', '        ["s4-lip-trills", 300],\n        ["s30-m-to-ma", 120],', ROUTE, "Clase 2 route"],
+  ["CJ1 the path leaves the class-2 resonance lessons out of their area", "js/voice-path.js", '"s26-placement-compare", "s34-i-to-a", "s35-twang-ney", "v3-soft-palate"]', '"s26-placement-compare", "v3-soft-palate"]', JOURNEY, "Clase 2 over a month"],
+  ["CJ2 the path leaves the ear and harmony lessons out of pitch", "js/voice-path.js", '"s27-lip-trill-solfege", "s31-melody-memory", "s32-chord-hold", "s33-harmony-line"]', '"s27-lip-trill-solfege"]', JOURNEY, "Clase 2 over a month"],
+  ["CR7 four sizes on a phone keep the three-size type, so \"✓ Clase 2\" breaks onto two lines", "css/styles.css", "@media (min-width: 361px) and (max-width: 480px) {\n  .loop-tiers-seg:has(", "@media (max-width: 1px) {\n  .loop-tiers-seg:has(", ROUTE, "four sizes at"],
   ["CR6 on Voz the row ends on a square corner", "css/styles.css", ".loop-tiers-seg .loop-tier:last-child,\n.loop-tiers-seg .loop-tier:has(+ .loop-tier[hidden]) {", ".loop-tiers-seg .loop-tier:last-child {", ROUTE, "Clase 2 route"]
 ];

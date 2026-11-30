@@ -745,7 +745,7 @@ test.describe("Clase 2 route", () => {
     await boot(page, { days: ledger(["2026-09-21", "2026-09-22"]) });
     const chip = page.locator('#loop-tiers [data-tier="class2"]');
     await expect(chip).toBeVisible();
-    await expect(chip).toHaveText(/Clase 2\s*23\smin/);
+    await expect(chip).toHaveText(/Clase\s2\s*23\smin/);
     // Control: the first class is still its own size, longer and different
     await expect(page.locator('#loop-tiers [data-tier="class"]')).toHaveText(/Clase\s*3\d\smin/);
     await chip.click();
@@ -753,7 +753,7 @@ test.describe("Clase 2 route", () => {
     const p = await panel(page);
     expect(p.pressed).toBe("class2");
     expect(p.title).toMatch(/clase 2, 23\sminutos/);
-    expect(p.cta).toMatch(/Clase 2 · 23 min/);
+    expect(p.cta).toMatch(/Clase\s2 · 23 min/);
     await page.locator("#btn-next-step").click();
     await page.clock.runFor(500);
     const s = await page.evaluate(() => {
@@ -778,6 +778,26 @@ test.describe("Clase 2 route", () => {
     await page.clock.runFor(500);
     expect(await page.evaluate(() => JSON.parse(localStorage.getItem("vt_loop_v1")).tier)).toBe("class2");
   });
+
+  for (const width of [390, 412, 480]) {
+    test(`four sizes at ${width}px: every name, "✓ Clase 2" too, reads on one line, in both languages`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 800 });
+      for (const lang of ["es", "en"]) {
+        await boot(page, { days: ledger(["2026-09-21", "2026-09-22"]), loop: { v: 1, tier: "class2", tierAt: "2026-09-23T09:00:00-05:00" }, lang });
+        const rows = await page.evaluate(() =>
+          [...document.querySelectorAll("#loop-tiers .loop-tier:not([hidden]) .loop-tier-name")].map((n) => {
+            const cs = getComputedStyle(n);
+            const line = parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.2;
+            return { text: n.textContent.trim(), lines: Math.round(n.getBoundingClientRect().height / line), pressed: n.closest(".loop-tier").getAttribute("aria-pressed") };
+          })
+        );
+        expect(rows.length, "control: four sizes on Canto").toBe(4);
+        expect(rows.find((r) => r.pressed === "true")?.text, "control: Clase 2 is the pressed one").toMatch(/Clas[es]\s2/);
+        for (const r of rows) expect(r.lines, `${lang} ${width}px: "${r.text}" on one line`).toBe(1);
+        await page.evaluate(() => sessionStorage.clear());
+      }
+    });
+  }
 
   test("on Voz there is no class 2: its chip is hidden, the panel offers the Mínimo, the pick waits for Canto", async ({ page }) => {
     await boot(page, { days: ledger(["2026-09-21", "2026-09-22"]), loop: { v: 1, tier: "class2", tierAt: "2026-09-23T09:00:00-05:00" } });

@@ -1818,11 +1818,20 @@
       // records here sent a newcomer's takes to the last owner (QA-76).
       if (how?.followed) {
         if (token !== seenToken) forgetMemory();
+        // What was saved here while nobody was signed in is this tab's to
+        // send: the tab that signed in sends its own changes and the active
+        // profile, not another profile this one practised in, and this tab's
+        // panel said "not in your account yet" for good (XT-4). Once, after
+        // the quiet period, so the signing tab's first read goes first; and
+        // only from signed out: a change made as the last account is not the
+        // newcomer's (ownerStop asks whose it is before any of it goes).
+        const fromSignedOut = !seenToken;
         seenToken = token;
         // Nor does it sync on the account's answer that follows: the tab that
         // signed in does, and every open tab syncing at once collided (409s,
         // "not saved") and wrote the same revision once per tab.
         followedQuiet = token;
+        if (token && fromSignedOut && hasUnpushed()) schedule();
         emit();
         return;
       }

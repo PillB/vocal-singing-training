@@ -5,6 +5,8 @@
 // sync modules against the real worker router, two tabs over one storage, as tests/node/sync-env.mjs builds.
 import test from "node:test";
 import assert from "node:assert/strict";
+import { runInNewContext } from "node:vm";
+import { readFileSync } from "node:fs";
 import { createWorker, createBrowser, takes } from "./sync-env.mjs";
 
 const BRUNO_OWN = {
@@ -366,4 +368,147 @@ test("a window back from the back-forward cache stops asking a question answered
   winC.event("pageshow", { persisted: true });
   await winC.settle();
   assert.equal(told.at(-1), false, "its panel is told on return");
+});
+
+/*
+ * Red-team round 2 of PR #59 (QA-88). The follower model of round 1 left gaps where it assumed the tab that acted
+ * wrote every shared record, and where the follower's own memory and unsent work went untested.
+ */
+
+test("a tab that follows another account's sign-in forgets what it knew of the last one, and its closing write sends none of it (TM-1)", async () => {
+  const worker = createWorker();
+  const b = await worker.signIn("bruno@example.test");
+  // Bruno's copy at revision 2, the revision Ana's will be at: a write on Ana's revision would be taken, not
+  // refused with a 409 that hides it.
+  await worker.writeProgress(b.token, BRUNO_OWN);
+  await worker.writeProgress(b.token, BRUNO_OWN);
+  const store = new Map();
+  const tabA = createBrowser(worker, { store, storageEvents: true });
+  const tabB = createBrowser(worker, { store, storageEvents: true });
+  await tabA.signIn("ana@example.test");
+  await tabA.fire([0]);
+  tabA.take("A-1");
+  assert.equal((await tabA.win.VTSync.syncNow()).ok, true, "control: Ana's take is in her account");
+  const ana = tabA.win.VTAccount.getSessionToken();
+  assert.equal((await worker.progress(ana)).rev, (await worker.progress(b.token)).rev, "control: Ana's copy is at Bruno's revision");
+  assert.ok(tabA.win.VTSync.getStatus().lastSyncedAt, "control: tab A says when it saved Ana's practice");
+  await tabB.settle();
+  // Bruno signs in in tab B, straight over Ana's session; tab A follows.
+  await tabB.signIn("bruno@example.test");
+  await tabA.settle();
+  await tabB.settle();
+  const bruno = tabB.win.VTAccount.getSessionToken();
+  assert.equal(tabA.win.VTAccount.getSessionToken(), bruno, "control: tab A followed Bruno");
+  assert.equal(tabA.win.VTSync.getStatus().lastSyncedAt, null, "tab A does not say Bruno's progress was saved at Ana's time");
+  await tabB.fire([0]);
+  assert.equal(tabB.win.VTSync.getStatus().otherOwner, true, "control: Bruno is asked whose the practice is");
+  assert.equal((await tabB.win.VTSync.useAccountOnly()).ok, true, "Bruno keeps only his account's copy");
+  await tabB.settle();
+  await tabA.settle();
+  tabA.take("X-tabA");
+  tabA.win.VTSync.flush({ unloading: true });
+  await tabA.settle();
+  const brunos = takes((await worker.progress(bruno)).doc);
+  assert.ok(brunos.includes("B-own-1"), `control: Bruno's own practice is in his account (${brunos.join(", ")})`);
+  assert.ok(!brunos.includes("A-1"), `Bruno's account holds none of Ana's (${brunos.join(", ")})`);
+});
+
+/** Practice saved in tab A while nobody is signed in: `p2-pre` in a second profile, then `default-pre` in the first. */
+async function savedSignedOut() {
+  const worker = createWorker();
+  const store = new Map();
+  const tabA = createBrowser(worker, { store, storageEvents: true });
+  const tabB = createBrowser(worker, { store, storageEvents: true });
+  await tabA.settle();
+  const S = tabA.win.VTStorage;
+  const p2 = S.createProfile("Hija", { maxSlots: 3 });
+  assert.equal(p2.ok, true, "control: a second profile");
+  tabA.take("p2-pre");
+  S.setActiveProfile("default");
+  tabA.take("default-pre");
+  return { worker, store, tabA, tabB, p2: p2.id };
+}
+
+test("practice saved in a second profile while signed out reaches the account when another tab signs in (XT-4)", async () => {
+  const { worker, tabA, tabB, p2 } = await savedSignedOut();
+  await tabB.signIn("ana@example.test");
+  await tabB.fire([0]);
+  await tabA.settle();
+  assert.equal(tabA.win.VTAccount.getSessionToken(), tabB.win.VTAccount.getSessionToken(), "control: tab A followed the sign-in");
+  // Tab A's quiet period runs out; the signing tab's own syncs have run already.
+  await tabA.fire([8000]);
+  await tabB.fire([0, 8000]);
+  const ana = tabB.win.VTAccount.getSessionToken();
+  assert.ok(takes((await worker.progress(ana, "default")).doc).includes("default-pre"), "control: the active profile went up");
+  assert.deepEqual(takes((await worker.progress(ana, p2)).doc), ["p2-pre"], "the second profile's take is in the account");
+  assert.equal(tabA.win.VTSync.getStatus().pending, false, "tab A no longer says its practice is not in the account");
+  assert.deepEqual([tabA, tabB].map((t) => t.win.VTSync.getStatus().lastError || null), [null, null], "and neither tab failed a save");
+});
+
+test("an account switch followed in a tab holding the last account's unsent take sends none of it to the newcomer (XT-4)", async () => {
+  const worker = createWorker();
+  const store = new Map();
+  const tabA = createBrowser(worker, { store, storageEvents: true });
+  const tabB = createBrowser(worker, { store, storageEvents: true });
+  await tabB.signIn("ana@example.test");
+  await tabB.fire([0]);
+  await tabA.settle();
+  tabA.take("A-synced");
+  assert.equal((await tabA.win.VTSync.syncNow()).ok, true, "control: this browser's practice is Ana's on record");
+  // Saved in tab A as Ana, not sent yet (its quiet period has not run out).
+  tabA.take("A-unsent");
+  assert.equal(tabA.win.VTSync.getStatus().pending, true, "control: tab A holds a take not yet sent");
+  await tabB.signIn("bruno@example.test");
+  await tabA.settle();
+  const bruno = tabB.win.VTAccount.getSessionToken();
+  assert.equal(tabA.win.VTAccount.getSessionToken(), bruno, "control: tab A followed Bruno");
+  for (let i = 0; i < 2; i += 1) {
+    await tabB.fire([0, 8000]);
+    await tabA.fire([0, 8000]);
+  }
+  assert.equal(tabB.win.VTSync.getStatus().otherOwner, true, "control: Bruno is asked whose the practice is");
+  assert.equal((await tabB.win.VTSync.useAccountOnly()).ok, true);
+  for (let i = 0; i < 2; i += 1) {
+    await tabB.fire([0, 8000]);
+    await tabA.fire([0, 8000]);
+  }
+  const brunos = takes((await worker.progress(bruno)).doc);
+  assert.ok(!brunos.some((n) => n.startsWith("A-")), `Bruno's account holds none of Ana's takes (${brunos.join(", ")})`);
+});
+
+test("storage full: a session kept in this tab's memory alone that the worker refuses signs the tab out (XT-3)", async () => {
+  const worker = createWorker();
+  const store = new Map();
+  const QUOTA = 4000;
+  const tab = createBrowser(worker, { store, quota: QUOTA, storageEvents: true });
+  await tab.settle();
+  const used = [...store].reduce((n, [k, v]) => n + k.length + v.length, 0);
+  store.set("filler", "x".repeat(QUOTA - used - 10));
+  assert.equal((await tab.signIn("bruno@example.test")).ok, true, "control: the sign-in itself worked");
+  assert.equal(store.has(tab.win.VTAccount.LS_KEY), false, "control: storage could not keep the session");
+  // Bruno signs out everywhere on his phone: the worker no longer knows this session.
+  const token = tab.win.VTAccount.getSessionToken();
+  assert.equal((await worker.serve("POST", "/v1/auth/logout", { token, body: { everywhere: true } })).status, 200);
+  const res = await tab.win.VTAccount.refresh();
+  await tab.settle();
+  assert.equal(res.ok, false, "control: the worker refused the session");
+  assert.equal(tab.win.VTAccount.getState().signedIn, false, "the refused session is forgotten: the learner is asked to sign in again");
+  assert.equal(tab.win.VTAccount.getSessionToken(), null);
+});
+
+test("signing out on a page without the licence script still drops the stored licence (XT-1)", async () => {
+  // The key is js/license.js's own, read from it: if it moved, this account.js would be clearing the wrong one.
+  const licenceWin = {};
+  runInNewContext(readFileSync(new URL("../../js/license.js", import.meta.url), "utf8"), { window: licenceWin, localStorage: { getItem: () => null }, console });
+  const KEY = licenceWin.VTLicense.LS_KEY;
+  const worker = createWorker();
+  const store = new Map();
+  // admin.html and guide.html load js/account.js without js/license.js, as this tab does.
+  const admin = createBrowser(worker, { store });
+  assert.equal(admin.win.VTLicense, undefined, "control: no licence script on this page");
+  await admin.signIn("ana@example.test");
+  await admin.settle();
+  store.set(KEY, JSON.stringify({ licenseId: "grant_ana", token: "header.payload.signature", storedAt: new Date().toISOString() }));
+  await admin.win.VTAccount.signOut();
+  assert.equal(store.has(KEY), false, "the last account's licence does not stay behind for whoever uses the browser next");
 });

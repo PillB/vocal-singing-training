@@ -21,6 +21,8 @@
   "use strict";
 
   const LS_KEY = "vt_account_session_v1";
+  /** Where js/license.js keeps the licence (its LS_KEY); see forgetLicence(). */
+  const LICENCE_KEY = "vt_license_v1";
   /**
    * Which KIND of access the last `/v1/me` reported. Display only, and kept
    * apart from the session for that reason: a signed licence token says
@@ -496,12 +498,25 @@
     snapshot = null;
     writeSession(null);
     writeLastPlan(null);
-    try {
-      global.VTLicense?.clear?.();
-    } catch {
-      /* ignore */
-    }
+    forgetLicence();
     emit();
+  }
+
+  /**
+   * Drop the stored licence with the session. The other open tabs only
+   * follow what is stored (QA-85), so the tab that signs out is the one that
+   * clears it, on every page: admin.html and guide.html load this file
+   * without js/license.js, and the licence they left behind was taken up
+   * again by every tab that followed the sign-out, Pro for whoever used the
+   * browser next (XT-1). The key is js/license.js's LS_KEY.
+   */
+  function forgetLicence() {
+    try {
+      if (global.VTLicense?.clear) global.VTLicense.clear();
+      else localStorage.removeItem(LICENCE_KEY);
+    } catch {
+      /* private mode */
+    }
   }
 
   /**
@@ -1389,8 +1404,14 @@
    */
   function refused(token) {
     if (!token) return;
-    if ((readSession()?.token || null) !== token) followStoredSession();
-    else forget();
+    const stored = readSession()?.token || null;
+    // Storage holds that session, or holds none and this tab holds it in
+    // memory alone (storage was full when it signed in): it is this tab's,
+    // and it is gone. Following storage there kept a dead session signed in
+    // with nothing stored to follow (XT-3).
+    if (stored === token || (!stored && session?.token === token)) forget();
+    // Another tab has stored another session since: follow it.
+    else if (stored) followStoredSession();
   }
 
   if (typeof document !== "undefined") {

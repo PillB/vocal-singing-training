@@ -60,16 +60,16 @@
     "sha": "7a22204f54e3c15f"
   },
   "js/account.js": {
-    "v": "20261130b",
-    "sha": "fa63d17780708355"
+    "v": "20261130c",
+    "sha": "e8ac78b395754fcd"
   },
   "js/admin-layouts.js": {
     "v": "20261111a",
     "sha": "d1a309907c0e8b86"
   },
   "js/admin.js": {
-    "v": "20261130a",
-    "sha": "e9cb598f4fde31fb"
+    "v": "20261130b",
+    "sha": "4203a98832968fe0"
   },
   "js/ads-config.js": {
     "v": "20261113a",
@@ -156,8 +156,8 @@
     "sha": "355addabd222e56c"
   },
   "js/license.js": {
-    "v": "20261130b",
-    "sha": "6693e6917aea8956"
+    "v": "20261130c",
+    "sha": "9fb6590cc7207f3a"
   },
   "js/metrics.js": {
     "v": "20260924c",
@@ -276,8 +276,8 @@
     "sha": "b4d0d814c3138e46"
   },
   "js/sync.js": {
-    "v": "20261130a",
-    "sha": "b7ced89466717a17"
+    "v": "20261130b",
+    "sha": "aba7c0e115dcea3b"
   },
   "js/tour.js": {
     "v": "20261125a",

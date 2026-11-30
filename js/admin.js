@@ -158,6 +158,7 @@
         "No hay ninguna cuenta con {email}. Nadie ha entrado con ese correo y nadie le ha dado Pro. Si le das Pro, la cuenta se crea.",
       forbidden: "Tu cuenta ya no es administradora. Recarga la página.",
       sessionGone: "Tu sesión terminó. Vuelve a entrar.",
+      sentBefore: "No se hizo: se envió con la sesión anterior, que ya se cerró. Vuelve a intentarlo.",
       offline: "No se pudo contactar al servidor. Revisa la conexión y vuelve a intentarlo.",
       generic: "Algo falló ({reason}). Vuelve a intentarlo.",
       giveMaybe:
@@ -422,6 +423,7 @@
         "There is no account for {email}. Nobody has signed in with that address and nobody has given it Pro. Giving it Pro creates the account.",
       forbidden: "Your account is no longer an admin. Reload the page.",
       sessionGone: "Your session ended. Sign in again.",
+      sentBefore: "Not done: it was sent with the previous session, which has closed. Try again.",
       offline: "Could not reach the server. Check the connection and try again.",
       generic: "Something failed ({reason}). Try again.",
       giveMaybe:
@@ -828,17 +830,31 @@
    */
   function failureText(res) {
     if (!res || res.status === 0) return t("offline");
-    if (res.status === 401) {
-      // Only the refused session is gone. Another tab may have signed someone
-      // in since; signing out here deleted that one and revoked it on the
-      // server (QA-76). The page then asks again as whoever is signed in.
-      window.VTAccount.refused?.(res.sent || null);
-      if (window.VTAccount.getState().signedIn) boot();
-      else showGate("signedOut", t("sessionGone"));
-      return t("sessionGone");
-    }
+    if (res.status === 401) return refusedText(res);
     if (res.status === 403) return t("forbidden");
     return t("generic", { reason: (res.data && res.data.reason) || res.status });
+  }
+
+  /**
+   * A 401: only the session the request was sent with is gone. Another tab
+   * may have signed someone in since; signing out here deleted that one and
+   * revoked it on the server (QA-76).
+   * @param {{sent?: string|null}} res The refused response.
+   * @returns {string} Message.
+   */
+  function refusedText(res) {
+    const A = window.VTAccount;
+    const sent = res.sent || null;
+    A.refused?.(sent);
+    const now = A.getSessionToken?.() || null;
+    // Sent as a session this page no longer holds: the page has followed the
+    // one stored now and drawn its gate for it already. Drawing it again
+    // emptied the new admin's forms, and "your session ended" under their
+    // own name said what was not so (UX-2). Only this request is lost.
+    if (sent && now && now !== sent) return t("sentBefore");
+    if (now) boot();
+    else showGate("signedOut", t("sessionGone"));
+    return t("sessionGone");
   }
 
   /**

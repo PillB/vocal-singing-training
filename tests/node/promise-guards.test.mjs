@@ -388,13 +388,13 @@ export const PLAN_USES = {
   "js/account.js": {
     adopt: ["VTLicense:4", "keeps the licence the worker signed for this account"],
     heldPaidLicence: ["VTLicense:2", "the paid licence held here and not yet the account's, by id, so it is linked before the account's own answer replaces or drops it; it only reads"],
-    forget: ["VTLicense:1", "clears the licence on signing out"],
+    forgetLicence: ["VTLicense:2", "clears the licence on signing out; on a page without js/license.js (admin.html, guide.html) removes its stored key, so no tab that follows the sign-out takes it up again (QA-88, XT-1)"],
     dropPendingClaim: ["VTBilling:1", "on signing out, and only then, drops the checkout still waiting for its licence, so it is not linked to whoever signs in next"],
     refresh: ["VTLicense:1", "asks the worker for the account and its licence again"],
     getState: ["VTLicense:1", "the account's state: Pro when the account holds a signed licence"],
     init: ["VTLicense:1", "hands the licence its way to refresh itself"],
     followLicence: ["VTLicense:2", "a session another tab stored: hands the licence its way to refresh, as init does, and has it read storage's licence again (QA-76)"],
-    "(top)": ["vt_pro_paid_first_v1:1", "the key of the first paid plan's event, sent once"]
+    "(top)": ["vt_license_v1:1 vt_pro_paid_first_v1:1", "the key of the first paid plan's event, sent once, and js/license.js's own key, removed on signing out where that script is not loaded (QA-88, XT-1)"]
   },
   "js/ads.js": {
     isProUser: ["VTBilling:1 isPro:1", "no ads for Pro"],
@@ -533,7 +533,7 @@ export const ACCOUNT_USES = {
   "js/account.js": {
     adopt: ["VTLicense:4", "the account itself: keeps the licence the worker signed for it"],
     heldPaidLicence: ["VTLicense:2", "the account itself: the paid licence this browser holds that the account does not name yet (claimed back from a checkout, or bought signed out), linked before the account's answer drops it or its own token replaces it (VG-88); read only while that answer is adopted"],
-    forget: ["VTLicense:1", "the account itself: signing out clears the licence"],
+    forgetLicence: ["VTLicense:2", "the account itself: signing out clears the licence, by its stored key where js/license.js is not loaded (QA-88, XT-1)"],
     startEmailSignIn: ["startEmailSignIn:1", "the account itself: the emailed code"],
     renderGoogleButton: ["renderGoogleButton:1", "the account itself: Google's button"],
     "renderGoogleButton.callback": ["signInWithGoogle:1", "what Google's button does when pressed"],
@@ -551,7 +551,7 @@ export const ACCOUNT_USES = {
   },
   "js/admin.js": {
     api: ["VTAccount:2 getSessionToken:1", "the owner's admin window: its requests, as the owner, each noting the session it was sent with"],
-    failureText: ["VTAccount:2 signedIn:1", "the same window's error line; a refusal forgets only the session it was sent with (QA-76)"],
+    refusedText: ["VTAccount:1 getSessionToken:1", "the same window's error line for a 401: a refusal forgets only the session it was sent with (QA-76), and one sent with the session the window held before it followed another tab is reported as not done, without drawing the window again (QA-88, UX-2)"],
     drawSignIn: ["VTAccount:1 renderGoogleButton:1", "the owner's admin window asks its owner to sign in"],
     boot: ["VTAccount:1 signedIn:2", "the owner's admin window starts: is the owner signed in"],
     "bindSession #admin-signout": ["VTAccount:1", "the admin window's sign-out"],

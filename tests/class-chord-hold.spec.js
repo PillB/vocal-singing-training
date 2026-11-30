@@ -361,6 +361,31 @@ test.describe("chord hold lesson (s32)", () => {
     expect((await stopAndRead(page)).patches).toEqual({});
   });
 
+  test("a language switch during the take rebuilds the result's rows from its state: with the recorded words' mending turned off, they still turn", async ({ page }) => {
+    await open(page, { lang: "es" });
+    await playVoice(page, "chHold");
+    await until(page, () => { const s = window.__chSnap(); return s.live && s.stage === 0; }, 8000);
+    const panel = page.locator(".mode-chordHold");
+    for (let k = 0; k < 2; k++) await panel.locator("[data-cls-next]").click();
+    await until(page, () => { const s = window.__chSnap(); return s.phase === "result" && s.facts.length === 2; }, 25000);
+    // The mode has painted this result under its own key, in Spanish
+    await page.waitForFunction(() => /^true\|2\|result\|/.test(window.VTApp.getState().modeInstance?.state?.factsKey || ""), null, { timeout: 2000 });
+    // relabel() mends the words it recorded; a text it cannot mend is modelled by turning it off, so only the
+    // mode's own rebuild can turn the rows now
+    const at = await page.evaluate(() => {
+      window.VTApp.getState().modeInstance.relabel = () => {};
+      const s = window.__chSnap();
+      return { stage: s.stage, round: s.round, phase: s.phase };
+    });
+    // Control: the entries' rows are in Spanish before the switch
+    expect((await lesson(page)).facts.map((f) => f.text)).toEqual(["Entra Mi3: te quedaste en tu nota", "Entra Sol3: te quedaste en tu nota"]);
+    await page.evaluate(() => window.VTI18n.setLang("en"));
+    await until(page, () => window.__chSnap().facts.map((f) => f.text).join("|") === "E3 enters: you stayed on your note|G3 enters: you stayed on your note", 2000);
+    const s = await lesson(page);
+    expect({ stage: s.stage, round: s.round, phase: s.phase }, "the same result, rebuilt in English").toEqual(at);
+    await stopAndRead(page);
+  });
+
   test("after Stop, a switch to English turns each round's row and the note line whole: no Spanish half left", async ({ page }) => {
     await open(page, { lang: "es" });
     await playVoice(page, "chHold");

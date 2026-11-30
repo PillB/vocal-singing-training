@@ -555,8 +555,8 @@ runs. Thresholds marked *heuristic* have no published figure behind them.
   Each runs the mode's pure logic (`window.VTClassLogic`) on synthetic traces
   with a control that the wrong rule would pass.
 - Browser: `tests/class-lessons.spec.js` (the frame, 20 tests), one per lesson
-  mode (scale 12, melody memory 7, chord hold 12, harmony 10, I to A 13,
-  twang 12) driven by synthetic singers in `qa/voices/class-*.js` (right, wrong,
+  mode (scale 12, melody memory 8, chord hold 12, harmony 10, I to A 13,
+  twang 13) driven by synthetic singers in `qa/voices/class-*.js` (right, wrong,
   pushed, early, bleed through a simulated speaker),
   the "Clase 2 route" block of `tests/daily-loop.spec.js`, and
   `tests/class2-journey.spec.js`: a first visit and its Mínimo, three Clase 2
@@ -569,9 +569,9 @@ runs. Thresholds marked *heuristic* have no published figure behind them.
 - Mutants in `qa/mutants/*.mjs`, sets `lessons` (node, in the contracts job)
   and `lessonsui` (browser, in the mutation matrix). Kit and route rows:
   LK1–LK15, CS1–CS2, CR1 (node); CB1–CB32, CR2–CR8, CJ1–CJ2 (browser).
-  Lessons: CSC1–CSC13 and CSCB1–CSCB7 (no CSCB6); MM1–MM20 and MMB1–MMB9;
-  CH1–CH15 and CHB1–CHB16; HL1–HL28 and HLB1–HLB11; VB1–VB19 and
-  VBB1–VBB15; TW1–TW29 and TWB1–TWB16. Each was run and turned its test red.
+  Lessons: CSC1–CSC13 and CSCB1–CSCB7 (no CSCB6); MM1–MM20 and MMB1–MMB10;
+  CH1–CH15 and CHB1–CHB17; HL1–HL28 and HLB1–HLB11; VB1–VB19 and
+  VBB1–VBB15; TW1–TW29 and TWB1–TWB17. Each was run and turned its test red.
 - When the kit took over the cut latch, the Stop buttons and the language
   watch, the lessons' own copies became code no test could tell apart: their
   mutants survived. The copies were removed rather than the mutants. CSCB5,
@@ -592,7 +592,9 @@ runs. Thresholds marked *heuristic* have no published figure behind them.
 - HLB5 (harmony's facts key without the page's language) survived the full
   browser run: the kit's own relabel mends every recorded pair, so the
   language test passed either way. The rebuild is the fallback for a text no
-  pair can mend; its test now turns relabel off and still sees the facts turn.
+  pair can mend; its test now turns relabel off and still sees the facts
+  turn. Melody memory, chord hold and twang keep the same key and had no row
+  for it: MMB10, CHB17 and TWB17 plant it, each killed by the same kind of test.
 
 ## 11. Trade-offs, stated
 

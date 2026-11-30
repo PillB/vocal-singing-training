@@ -549,6 +549,35 @@ test.describe("twang lesson (s35)", () => {
     expect(res.patches).toEqual({ brightSameLevel: 1 });
   });
 
+  test("a language switch during the take rebuilds the step's rows from its state: with the recorded words' mending turned off, they still turn", async ({ page }) => {
+    await open(page, { lang: "es" });
+    await playVoice(page, "twBright");
+    await until(page, () => { const s = window.__twSnap(); return s.live && s.stage === 0; }, 8000);
+    await page.locator(".mode-twangCompare [data-cls-next]").click();
+    await until(page, () => { const s = window.__twSnap(); return s.stage === 2 && s.model && s.phase === "listen"; }, 40000);
+    // The mode has painted step 3 under its own key, in Spanish: one row that says what brightness is
+    await page.waitForFunction(() => /^true\|2\|/.test(window.VTApp.getState().modeInstance?.state?.factsKey || ""), null, { timeout: 2000 });
+    expect((await lesson(page)).facts).toEqual(["Brillo = energía 2–4 kHz frente a 0,1–1 kHz (aprox.)"]);
+    // relabel() mends the words it recorded; a text it cannot mend is modelled by turning it off, so only the
+    // mode's own rebuild can turn the row now
+    const before = await page.evaluate(() => {
+      const m = window.VTApp.getState().modeInstance;
+      m.relabel = () => {};
+      return m.state.factsKey;
+    });
+    await page.evaluate(() => window.VTI18n.setLang("en"));
+    // The key the row was rebuilt under, read in the same frame as the turned row
+    const after = await (
+      await page.waitForFunction(() => {
+        const li = document.querySelector(".mode-twangCompare [data-tw-facts] li");
+        return !!li && li.textContent === "Brightness = energy 2–4 kHz against 0.1–1 kHz (approx.)" && window.VTApp.getState().modeInstance.state.factsKey;
+      }, null, { timeout: 2000 })
+    ).jsonValue();
+    // Nothing but the language changed: no take, no step, no phase moved the rebuild
+    expect(after.replace(/^false\|/, ""), "the same step, rebuilt in English").toBe(before.replace(/^true\|/, ""));
+    await stopAndRead(page);
+  });
+
   test("Stop in step 2, then English: the step's own who-line turns with the steps", async ({ page }) => {
     await open(page, { lang: "es" });
     await until(page, () => { const s = window.__twSnap(); return s.live && s.stage === 0; }, 8000);

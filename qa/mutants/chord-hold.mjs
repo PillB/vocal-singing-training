@@ -45,4 +45,5 @@ export const BROWSER = [
   ["CHB14 the cue after a round is recorded as a mixed pair ('✓ You held 2 de 2 entradas: …'), its count already in the page's language", FILE, "`✓ You held ${of[1]}: you stayed on your note.`", "`✓ You held ${L(of[0], of[1])}: you stayed on your note.`", SPEC, "after Stop, a switch to English"],
   ["CHB15 the highway's round label is recorded as a mixed pair ('Round 1/3 · fundamental'), its role already in the page's language", FILE, "`Round ${n}/3 · ${role[1]}`", "`Round ${n}/3 · ${L(role[0], role[1])}`", SPEC, "after Stop, a switch to English"],
   ["CHB16 a guide that never sounded leaves the header asking to sing with the piano", FILE, '    if (st.stage <= 1 && st.playFail) return [L("No sonó: toca «Escuchar otra vez»", "No sound: tap “Listen again”"), L("No sonó", "No sound")];\n', "", SPEC, "a guide that cannot sound"],
+  ["CHB17 a language switch during the take does not rebuild the result's rows: only the recorded words' mending turns them, and a text it cannot mend stays in the old language", FILE, "const key = [MK.isEs(), st.stage,", "const key = [st.stage,", SPEC, "rebuilds the result's rows"],
 ];

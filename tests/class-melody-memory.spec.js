@@ -212,6 +212,28 @@ test.describe("melody memory lesson (s31)", () => {
     expect(words, "Spanish left in the panel after the switch").not.toMatch(/\b(Empezaste|semitonos|más grave|nota de partida|No importa|cuentan|pasos|coinciden|Seguir|frases?|nivel|Escucha|Juntos|Tú solo|Cómo fue)\b/);
   });
 
+  test("a language switch during the take rebuilds the result's rows from its state: with the recorded words' mending turned off, they still turn", async ({ page }) => {
+    await open(page, { lang: "es" });
+    await playVoice(page, "mmEcho");
+    await until(page, () => { const s = window.__mmSnap(); return s.stage === 2 && s.phase === "result"; }, 40000);
+    // The mode has painted this result under its own key, in Spanish
+    await page.waitForFunction(() => /^true\|2\|result\|/.test(window.VTApp.getState().modeInstance?.state?.factsKey || ""), null, { timeout: 2000 });
+    // relabel() mends the words it recorded; a text it cannot mend is modelled by turning it off, so only the
+    // mode's own rebuild can turn the rows now
+    const at = await page.evaluate(() => {
+      window.VTApp.getState().modeInstance.relabel = () => {};
+      const s = window.__mmSnap();
+      return { stage: s.stage, item: s.item, phase: s.phase };
+    });
+    // Control: the result's row is in Spanish before the switch
+    expect((await lesson(page)).facts).toEqual([expect.stringMatching(/^Los 2 pasos coinciden\s*✓\s*coincide$/)]);
+    await page.evaluate(() => window.VTI18n.setLang("en"));
+    await until(page, () => /^All 2 steps match/.test(window.__mmSnap().facts[0] || ""), 2000);
+    const s = await lesson(page);
+    expect({ stage: s.stage, item: s.item, phase: s.phase }, "the same result, rebuilt in English").toEqual(at);
+    await stopAndRead(page);
+  });
+
   test("a singer who gets it right with the guide but wrong alone is not counted", async ({ page }) => {
     await open(page, { lang: "es" });
     await playVoice(page, "mmWrong");

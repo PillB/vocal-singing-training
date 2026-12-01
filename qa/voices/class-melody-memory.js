@@ -18,9 +18,10 @@
  *   mmEarly  comes in with the starting note: sings the phrase right from the
  *            moment the starting note sounds (on the audio clock), slowly
  *            (0.7 s a note), so the turn opens on its second note
- *   mmRush   rushes the whole phrase under the starting note (0.3 s a
- *            note, done before the turn opens): every note after the first
- *            is sung while the starting note still sounds
+ *   mmRush   rushes under the starting note (0.3 s a note, done before the
+ *            turn opens): the first note, then the second held for 0.6 s,
+ *            so it is off the starting note from 0.3 to 0.9 s on every
+ *            phrase, also one that comes back to its first note
  */
 (function () {
   const V = window.__VTVoice;
@@ -106,7 +107,10 @@
   });
 
   V.define("mmRush", (h) => {
-    singer(h, (st) => st.target.slice(), null, { early: true, noteMs: 300 });
+    // Note 2 held over note 3's place: half of the level-1 phrases come back to
+    // their first note (48, 50, 48), and sung as written the third note is the
+    // starting note again, so only 0.3 s would be off it (review RV58).
+    singer(h, (st) => [st.target[0], st.target[1], st.target[1]], null, { early: true, noteMs: 300 });
   });
 
   V.define("mmWrong", (h) => {

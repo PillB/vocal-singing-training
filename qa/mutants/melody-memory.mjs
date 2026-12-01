@@ -43,7 +43,7 @@ export const BROWSER = [
   ["MMB7 the phrase does not move with the octave: lanes and scoring stay an octave from what plays", FILE, "if (st.ph) st.target = st.ph.semis.map((s) => st.tonic + s);", "", SPEC, "cut short"],
   ["MMB8 a text built with a Spanish piece in its English half: after a switch the key row reads 'más grave'", FILE, 'const dir = lower ? ["más grave", "lower"] : [es, "higher"];', 'const dir = lower ? ["más grave", "más grave"] : [es, es];', SPEC, "sings it back right"],
   ["MMB9 a language switch during the take leaves the panel's title, steps and buttons in the old language until Stop (the kit's watch)", "js/modes/class-kit.js", "        watchLang(mode);\n", "", SPEC, "landscape phone"],
-  ["MMB10 a language switch during the take does not rebuild the result's rows: only the recorded words' mending turns them, and a text it cannot mend stays in the old language", FILE, "const key = [MK.isEs(), st.stage,", "const key = [st.stage,", SPEC, "rebuilds the result's rows"],,
+  ["MMB10 a language switch during the take does not rebuild the result's rows: only the recorded words' mending turns them, and a text it cannot mend stays in the old language", FILE, "const key = [MK.isEs(), st.stage,", "const key = [st.stage,", SPEC, "rebuilds the result's rows"],
   // CI on PR #67: the lesson's clock under the starting note is wall time, not the engine's capped dtMs
   ["MMB11 singing under the starting note is timed with the engine's 50 ms-capped dtMs, so at 5 frames a second a rushed phrase reads as not heard", FILE, "      const dt = S.frameSec(frame);\n", "      const dt = Math.min(50, (frame && frame.dtMs) || 16) / 1000;\n", SPEC, "5 frames a second"]
 ];

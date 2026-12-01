@@ -12091,6 +12091,8 @@
       });
     // The claim landing means the webhook has: link again now rather than at
     // the next scheduled retry, so the account shows Pro while they look.
+    // js/account.js does the same when the licence lands (one request shared);
+    // this one still asks when storage refused the licence and none landed.
     ret.claiming?.then((res) => {
       if (res?.ok) acct.retryPendingLink?.()?.then(settled).catch(() => {});
     });

@@ -498,6 +498,26 @@ purchase reaches her"): the owner stayed null.
     `js/billing.js` now hears the stored claim being dropped in another tab
     and stops its own (B326). A refused session drops nothing, so its claim
     goes on (VG-88, control, B327).
+
+CI on 58506d4 failed the account mutation set: B129 (the return page's
+"the claim landed, link again now" removed) survived.
+- Root cause: two places now link at once when a claim lands, the return
+  page from the claim's promise and `js/account.js` from the licence landing,
+  and B129 ran against `tests/checkout-bound.spec.js` alone, where the
+  account's path covers it. Removing the return page's ask was tried and
+  failed `tests/checkout-link-retry.spec.js` ("with every write refused"):
+  with storage refused no licence lands for the account to hear, so the
+  return page's ask is the only one at once. Both stay; B129 now runs
+  against that test and B129b against the load path (no return page) in
+  `tests/checkout-link-owner.spec.js`, and each is killed.
+
+A review of 58506d4 (RV58, two reviewers, each finding retried by a
+skeptic) confirmed that the new 5 frames a second test failed on about half
+its runs: half of the level-1 phrases come back to their first note, and
+the rushed singer was then off the starting note for one frame only. The
+singer now holds its second note, so it is off the starting note from 0.3
+to 0.9 s on every phrase (10 of 10 runs). It also confirmed that the scored
+counts are still frame-rate bound (docs/65, trade-off 15).
   - Refuted: a second link per purchase on the return page. It reproduced
     only on the first version, and the test that caught it now checks the
     whole outcome (no link by id), not the last request.

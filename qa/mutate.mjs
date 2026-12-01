@@ -1260,7 +1260,12 @@ export const MUTANTS = {
     ["B126 nobody is told before paying that Creem sells the subscription", "js/app.js", "    paintMorNote(prelaunch);\n", "", ["tests/checkout-bound.spec.js"]],
     ["B127 a Creem subscriber has no button to cancel from (VG-86)", "js/app.js", "if (rail === \"creem\") return creemPortalOffered() ? \"creem\" : null;", "if (rail === \"creem\") return null;", ["tests/checkout-bound.spec.js"]],
     ["B128 a refused checkout says nothing", "js/app.js", "    if (res.mode === \"rate_limited\") {", "    if (false) {", ["tests/checkout-bound.spec.js", "-g", "a refusal or a failure keeps the page"]],
-    ["B129 the claim landing does not link at once: the account waits for the next scheduled retry", "js/app.js", "      if (res?.ok) acct.retryPendingLink?.()?.then(settled).catch(() => {});\n", "", ["tests/checkout-bound.spec.js"]],
+    // Two places link at once when a checkout's claim lands: js/account.js hears the licence land (B322, B324,
+    // B129b), and on the return page js/app.js hears the claim itself, which still asks when storage refused
+    // the licence and none landed (B129). Each is killed where the other cannot cover it: run against
+    // checkout-bound alone, B129 survived the account's path (CI run 46546400248, 2026-12-01).
+    ["B129 with storage refusing the licence, the claim landing does not link at once: the account waits for the next scheduled retry", "js/app.js", "      if (res?.ok) acct.retryPendingLink?.()?.then(settled).catch(() => {});\n", "", ["tests/checkout-link-retry.spec.js", "-g", "claim landing links the reference at once"]],
+    ["B129b a licence that lands on a load (no return page) while a checkout reference of the account's waits is left for the next scheduled retry, and never linked by id in that load", "js/account.js", "    if (!readPendingLinks().some(ownsPending)) return void linkHeldLicence(snapshot.licenseId);\n", "    if (readPendingLinks().some(ownsPending)) return;\n", ["tests/checkout-link-owner.spec.js", "-g", "a checkout of Ana's own still settling"]],
     ["B130 the return page and the load's retry each send the same link", "js/account.js", "    if (!linksInFlight.has(key)) {", "    if (true) {", ["tests/checkout-bound.spec.js"]],
     ["B131 the terms promise a management link that never appears, again (VG-86)", "terms.html", "el botón\n          «Gestionar o cancelar suscripción» de la ventana de Pro abre tu portal", "el enlace\n          de gestión que aparecerá en la ventana de Pro abre tu portal", ["tests/terms-page.spec.js"]],
     ["B132 pre-launch, 'no card, nothing charged' stays at the foot below every plan", "js/app.js", "      placePayNote(payNote, prelaunch);\n", "", ["tests/pricing-prelaunch.spec.js"]],

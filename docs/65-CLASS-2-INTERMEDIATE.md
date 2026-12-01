@@ -649,9 +649,13 @@ runs. Thresholds marked *heuristic* have no published figure behind them.
     heard the speaker (the bleed probe counts any pitch while the piano
     plays). Telling them apart needs the speaker's level at the microphone
     or a pitch off the piano's note; that is a follow-up, not in this PR.
-15. The lessons time singing against the reference on the wall clock
-    (`frameSec`, at most 0.25 s a frame), so a slow phone counts the same
-    seconds as a fast one, at its frames' resolution (0.2 s at 5 frames a
-    second). Only melody memory's early turn has a test at 5 frames a
-    second (MMB11); its listen counter and harmony's use the same helper,
-    and no test reaches them (see 14).
+15. Melody memory's and harmony's counts of singing under the reference
+    (the wait, the start under the starting note, step 1's listen) use the
+    frames' wall time (`frameSec`, at most 0.25 s a frame). Only melody
+    memory's early turn has a test at 5 frames a second (MMB11); its listen
+    counter and harmony's use the same helper, and no test reaches them
+    (see 14). The scored counts still cap each frame at 0.05 or 0.1 s:
+    harmony's step 3, melody memory's capture and note segmenting, chord
+    hold's coverage, I to A's breath length and twang's take length. A
+    review (RV58) measured that at 5 to 8 frames a second a correct singer
+    there can read as not heard, short or a miss.

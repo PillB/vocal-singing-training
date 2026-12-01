@@ -404,7 +404,8 @@ test.describe("melody memory lesson (s31)", () => {
     await until(page, () => window.__mmSnap().phase === "result", 25000);
     const early = await page.evaluate(() => window.VTApp.getState().modeInstance.state.s3.early);
     const r = await lesson(page);
-    // Its notes 2 and 3 sound off the starting note for about 0.6 s of the note's 1.1 s. Wrong (before):
+    // It is off the starting note for 0.6 s of the note's 1.1 s (its second note, held: half of the
+    // level-1 phrases come back to their first note, and sung as written only 0.3 s was off). Wrong (before):
     // 3 frames of 50 ms, 0.15 s, under the 0.25 s that makes a lost take "early": it was "not heard enough".
     expect(early, "seconds counted off the starting note while it sounds").toBeGreaterThanOrEqual(0.35);
     expect([r.scored, r.passed, r.level]).toEqual([0, 0, 1]);

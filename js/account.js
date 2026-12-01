@@ -470,9 +470,11 @@
   function linkLandedLicence() {
     if (!mayLinkLanded()) return;
     // This account's own checkout references go first (VG-83): the licence
-    // landing means a webhook has, and the return page retries the same one,
-    // so it is one request shared, not a second. A reference of another
-    // purchase leaves this licence held, and it is linked by id after.
+    // landing means a webhook has, so they are asked now, not at the next
+    // scheduled retry. The return page asks for the same one when its claim
+    // lands (js/app.js linkReturnedCheckout): one request shared, not a
+    // second. A reference of another purchase leaves this licence held, and
+    // it is linked by id after.
     if (!readPendingLinks().some(ownsPending)) return void linkHeldLicence(snapshot.licenseId);
     retryPendingLink()
       .catch(() => null)

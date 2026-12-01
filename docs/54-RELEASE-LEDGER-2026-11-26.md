@@ -1,5 +1,59 @@
 # Release ledger — 2026-11-26
 
+## 2026-12-01 — The pitch detector on real singing (Vocadito)
+
+Source: main `1421c88`; detector files unchanged. Evidence: a world-class-bar
+audit of the whole product found that no measurement the app shows had ever
+been checked against a real voice. Every detector constant was tuned and
+tested on `tests/helpers/pitch-sim.js`, a synthetic set that now passes at
+100 % and can no longer show a regression or an improvement.
+
+What changed: `qa/eval/` runs the shipped detector, through the engine's own
+gate, on Vocadito (40 recordings, 29 singers, 7 languages, hand-corrected F0;
+CC BY 4.0) with mir_eval's metrics and a bootstrap over recordings, plus a
+live-alignment run, a white/pink noise sweep, textbook YIN, nine paired stage
+ablations, a voicing-threshold sweep and a false-alarm error analysis.
+`qa/eval/baselines.py` scores pYIN and CREPE tiny/full on the same grid and
+checks our metric code against mir_eval (largest difference 0.0 over 40
+recordings). Results and limits: `docs/eval/PITCH-DETECTOR-MODEL-CARD.md`.
+Headline: RPA 97.5 % (96.4-98.3), level with pYIN 98.4 % and CREPE full
+98.5 %, at 2.8 cents median error against 4.1 and 7.5; OA 90.4 %.
+
+Findings handed on, not fixed here: the odd-harmonic octave-down rule costs
+0.4 points of octave-down errors on real singing (paired interval -0.8 to
+-0.1); at 0 dB SNR the detector names a wrong note on 13-16 % of the frames it
+answers instead of abstaining; the frame shown live trails the voice by half
+a frame (RPA 81.9 % live against 97.5 % centred); no data at or above 640 Hz,
+one Spanish recording, no child. The data does not look like the app's
+learners; a consented learner set is the next step.
+
+Routes compared: (1) more synthetic cases: rejected, the set is saturated and
+shares its author's assumptions; (2) commit the dataset: rejected, 58 MB and
+a licence to carry; downloaded with a pinned SHA-256 and Zenodo's MD5
+instead; (3) mir_eval in CI through Python: rejected for the PR gate (a
+Python toolchain per run); the JS metrics are checked against mir_eval once
+per report instead, and the agreement is stored in it. Trade-offs: the PR
+gate downloads 58 MB (cached) and runs about two minutes, only when the
+detector, the engine or the benchmark change; the gate compares point values
+(the run is deterministic), and its tolerances (1 point RPA/RCA/OA, 2 VFA,
+0.5 octave, 2 cents) are judgement, not derived.
+
+Negative controls: `tests/node/pitch-benchmark.test.mjs` (16 tests: a
+hand-worked metric set, the 50-cent edge, the recording-level interval, the
+paired interval, the gate both ways, a 150 ms label shift on synthetic
+singing, an octave-off detector, live against centred frames, WAV decoding,
+the SNR, the false-alarm bins, ablation anchors, and the committed report
+against this card). `node qa/mutate.mjs pitch`: 41 of 41 killed, including
+PE1-PE13 for the benchmark itself. `npm run lint` passes (complexity <= 15).
+Red-team passes: malformed input (non-WAV, missing chunk, stereo 24-bit,
+moved ablation anchor), interruption/state (deterministic seeds, paired
+order check), accessibility (no UI change), numerical (mir_eval oracle,
+frame vs recording bootstrap, strict tolerance), integration/CI (workflow
+permissions read-only, no expression in run bodies, checksum before unzip,
+runs only on detector paths). No page, script or stylesheet the site loads
+changed, so no aesthetic pass applies. Remaining gates: the first hosted
+workflow run, and real learner recordings.
+
 ## Feature completion follow-up — 2026-11-27
 
 The subsequent [recent-PR red-team round](60-FEATURE-COMPLETION-2026-11-27.md)

@@ -1,0 +1,78 @@
+# The pitch detector on real singing: Vocadito (40 recordings, 7 languages,
+# consumer microphones; Bittner et al. 2021, CC BY 4.0) against its human F0
+# labels. docs/eval/PITCH-DETECTOR-MODEL-CARD.md has the method and numbers.
+#
+# On a pull request that touches the detector, the engine or the benchmark:
+# the headline condition on all 40 recordings, gated against the committed
+# report (docs/eval/pitch-benchmark-vocadito.json). A drop beyond tolerance
+# (qa/eval/pitch-metrics.mjs DEFAULT_GATE) fails the check: re-measure on
+# purpose and commit the new report with the reason, never loosen the gate to
+# pass. Nightly and on demand: the full run (noise sweep, YIN baseline,
+# ablations, voicing sweep) uploaded as an artifact.
+#
+# The data is not in the repository: it is downloaded from Zenodo, checked
+# against Zenodo's own MD5 and the SHA-256 pinned here, and cached.
+name: Pitch benchmark
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "41 6 * * *"
+  pull_request:
+    paths:
+      - js/pitch-visualizer.js
+      - js/practice-engine.js
+      - qa/eval/**
+      - docs/eval/pitch-benchmark-vocadito.json
+      - .github/workflows/pitch-benchmark.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pitch-benchmark-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  VOCADITO_URL: https://zenodo.org/api/records/5578807/files/vocadito.zip/content
+  VOCADITO_MD5: dea40fd18f14d899643c4ba221b33a46
+  VOCADITO_SHA256: e0d6b99d3f9c594afe5ae5c4d7bdacebe569e53b809e90b89d1c771c4f9990e3
+
+jobs:
+  benchmark:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Cache Vocadito
+        id: cache
+        uses: actions/cache@v4
+        with:
+          path: vocadito.zip
+          key: vocadito-e0d6b99d3f9c594afe5ae5c4d7bdacebe569e53b809e90b89d1c771c4f9990e3
+      - name: Download Vocadito
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: curl -fsSL --retry 4 --retry-delay 10 -o vocadito.zip "$VOCADITO_URL"
+      - name: Check and unpack Vocadito
+        run: |
+          echo "$VOCADITO_MD5  vocadito.zip" | md5sum -c -
+          echo "$VOCADITO_SHA256  vocadito.zip" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/vocadito"
+          unzip -q vocadito.zip -d "$RUNNER_TEMP/vocadito"
+          rm -rf "$RUNNER_TEMP/vocadito/__MACOSX"
+      - name: Headline, gated against the committed report
+        if: github.event_name == 'pull_request'
+        run: node qa/eval/pitch-benchmark.mjs --data "$RUNNER_TEMP/vocadito" --headline-only --out pitch-benchmark.json --gate docs/eval/pitch-benchmark-vocadito.json
+      - name: Full run, gated against the committed report
+        if: github.event_name != 'pull_request'
+        run: node qa/eval/pitch-benchmark.mjs --data "$RUNNER_TEMP/vocadito" --out pitch-benchmark.json --gate docs/eval/pitch-benchmark-vocadito.json
+      - name: Keep the report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pitch-benchmark
+          path: pitch-benchmark.json
+          if-no-files-found: ignore

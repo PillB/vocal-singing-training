@@ -133,6 +133,24 @@ function billingRows(rows) {
   }));
 }
 
+// The pitch benchmark's own machinery (qa/eval/pitch-metrics.mjs, qa/eval/pitch-benchmark.mjs): the numbers it reports on
+// real singing (docs/eval/PITCH-DETECTOR-MODEL-CARD.md) are only as good as the counting, the interval and the gate.
+const PITCH_EVAL = [
+  ["PE1 RPA over the answered frames only (a detector that skips hard frames looks better)", "qa/eval/pitch-metrics.mjs", "RPA: ratio(k.pitchOk, k.refV),", "RPA: ratio(k.pitchOk, k.bothV),", "hand-worked"],
+  ["PE2 chroma forgives no octave (RCA reads as RPA)", "qa/eval/pitch-metrics.mjs", "chromaOk: Math.abs(chromaCents(c)) < tol", "chromaOk: Math.abs(c) < tol", "hand-worked"],
+  ["PE3 a false alarm counts as a correct unvoiced frame in OA", "qa/eval/pitch-metrics.mjs", "OA: ratio(k.estUonU + k.pitchOk, k.n),", "OA: ratio(k.refU + k.pitchOk, k.n),", "hand-worked"],
+  ["PE4 the tolerance 50 -> 70 cents", "qa/eval/pitch-metrics.mjs", "export const CENT_TOL = 50;", "export const CENT_TOL = 70;", "hand-worked|the edge"],
+  ["PE5 the bootstrap never resamples (an interval of zero width)", "qa/eval/pitch-metrics.mjs", "const sample = perTrack.map(() => perTrack[Math.floor(rnd() * perTrack.length)]);", "const sample = perTrack;", "resamples recordings|reproducible"],
+  ["PE6 the gate reads every metric as lower-is-better (an RPA drop passes)", "qa/eval/pitch-metrics.mjs", 'const worse = dir === "up" ? b - c : c - b;', "const worse = c - b;", "the gate fails"],
+  ["PE7 the gate passes a metric that vanished", "qa/eval/pitch-metrics.mjs", "if (b == null || c == null) {", "if (false) {", "the gate fails"],
+  ["PE8 the frame ends at the label instead of centring on it", "qa/eval/pitch-benchmark.mjs", '+ (align === "center" ? N / 2 : 0);', "+ 0;", "aligned live"],
+  ["PE9 the SNR is measured against the whole recording, silences included", "qa/eval/pitch-benchmark.mjs", "  const sig = voicedRms(x, ann, sr);", "  const sig = rms(x);", "SNR asked for"],
+  ["PE10 an ablation whose anchor moved runs the unablated detector", "qa/eval/pitch-benchmark.mjs", "if (out.split(from).length !== 2) throw", "if (false) throw", "missing anchor"],
+  ["PE11 a stereo file is read from its left channel alone", "qa/eval/pitch-benchmark.mjs", "for (let c = 0; c < fmt.ch; c++) s += get", "for (let c = 0; c < 1; c++) s += get", "WAV decoding"],
+  ["PE12 the ablation's two conditions are resampled apart (an unpaired interval on a paired change)", "qa/eval/pitch-metrics.mjs", "metricsOf(addCounts(idx.map((i) => alt[i]))));", "metricsOf(addCounts(idx.map(() => alt[Math.floor(rnd() * alt.length)]))));", "paired interval"],
+  ["PE13 a false alarm's distance counts only the singing before it", "qa/eval/pitch-metrics.mjs", "    out[i] = Math.min(out[i], next - frames[i].t);", "", "binned"]
+].map(([name, file, from, to, only]) => ({ name, file, from, to, cmd: node([`--test-name-pattern=${only}`, "tests/node/pitch-benchmark.test.mjs"]) }));
+
 export const MUTANTS = {
   coaching: [
     ["VC1 the breath mode silently adds 2s when hold is omitted", "js/practice-modes.js", "this.state.holdSec = p.hold != null ? p.hold : 0;", "this.state.holdSec = p.hold != null ? p.hold : 2;"],
@@ -462,7 +480,7 @@ export const MUTANTS = {
     ["PD26 the band floor 50 -> 40 Hz (a rumble named as a note)", "js/pitch-visualizer.js", "const PITCH_LO_HZ = 50;", "const PITCH_LO_HZ = 40;", "uncertain pitch is withheld"],
     ["PD27 the band top 1500 -> 1000 Hz (a soprano's C6 an octave low)", "js/pitch-visualizer.js", "const PITCH_HI_HZ = 1500;", "const PITCH_HI_HZ = 1000;", "C5 to C6"],
     ["PD28 the engine drops every pitch over 1000 Hz", "js/practice-engine.js", "  const PITCH_MAX = 1600;", "  const PITCH_MAX = 1000;", "C5 to C6"]
-  ].map(([name, file, from, to, only]) => ({ name, file, from, to, cmd: node([`--test-name-pattern=${only}`, ...PITCH_TESTS]) })),
+  ].map(([name, file, from, to, only]) => ({ name, file, from, to, cmd: node([`--test-name-pattern=${only}`, ...PITCH_TESTS]) })).concat(PITCH_EVAL),
   lint: [
     ["L1 folders skipped by name again", "qa/lint-complexity.mjs", "if (!EXCLUDED_PATHS.has(name)) visit(name);", "if (!EXCLUDED_PATHS.has(name) && !/^(?:fixtures|geometry)$/.test(item.name)) visit(name);"],
     ["L2 .cjs not scanned", "qa/lint-complexity.mjs", "export const SCANNED = /\\.(?:js|mjs|cjs)$/;", "export const SCANNED = /\\.(?:js|mjs)$/;"],

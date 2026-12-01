@@ -32,13 +32,9 @@ const FRAME = "https://artifact.test";
 const SITE = "https://pillb.github.io/vocal-singing-training/";
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".svg": "image/svg+xml" };
 
-const SKELETON = [
-  "<!doctype html><html><head><meta charset=utf8>",
-  '<meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover">',
-  "<style>:root{color-scheme:light;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}",
-  "body{margin:0;font:14px system-ui,-apple-system,sans-serif}img{max-width:100%}[hidden]{display:none!important}</style>",
-  "</head><body>"
-].join("");
+// Claude's skeleton exactly as it wrapped the published test build (claude.ai/artifact, contract 0.2.99,
+// read back 2026-12-01): a light color scheme, a white body and its own [hidden] rule ahead of the page.
+const SKELETON = "<!doctype html><html><head><meta charset=utf8><meta name=viewport content=\"width=device-width,initial-scale=1,viewport-fit=cover\"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>";
 const CDNS = "https://cdnjs.cloudflare.com https://cdn.jsdelivr.net/npm/ https://unpkg.com https://cdn.tailwindcss.com https://code.jquery.com";
 const POLICY = [
   "default-src 'self'",
@@ -209,9 +205,14 @@ test.describe("Claude artifact: the app in Claude's frame", () => {
       home: document.querySelector("#view-home")?.classList.contains("active"),
       kind: window.VTHost.kind,
       mic: window.VTHost.microphone,
-      hit: document.elementFromPoint(innerWidth / 2, innerHeight / 2)?.closest("main, header, aside, section, [id]") ? "app" : "nothing"
+      hit: document.elementFromPoint(innerWidth / 2, innerHeight / 2)?.closest("main, header, aside, section, [id]") ? "app" : "nothing",
+      // The skeleton paints the body white with black text; the app's own ground and ink win
+      ground: getComputedStyle(document.body).backgroundColor,
+      ink: getComputedStyle(document.body).color
     }));
-    expect(look).toEqual({ display: "block", scheme: "dark", lang: "es", home: true, kind: "claude-artifact", mic: "refused", hit: "app" });
+    expect(look).toMatchObject({ display: "block", scheme: "dark", lang: "es", home: true, kind: "claude-artifact", mic: "refused", hit: "app" });
+    expect(look.ground).not.toBe("rgb(255, 255, 255)");
+    expect(look.ink).not.toBe("rgb(0, 0, 0)");
     await expect(frame.locator("#view-home")).toBeVisible();
     // Busy while it started (the skeleton's <body> exists before the first script), and no longer
     expect(await f.evaluate(() => [window.__busy[0], document.body.hasAttribute("aria-busy")])).toEqual(["true", false]);

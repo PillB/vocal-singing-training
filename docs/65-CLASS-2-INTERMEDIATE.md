@@ -10,6 +10,32 @@ Clase 2 size in `js/daily-loop.js`. Where the site, the worker and the data
 live is in [53-DEPLOYMENT-OWNERSHIP-AND-RECOVERY.md](53-DEPLOYMENT-OWNERSHIP-AND-RECOVERY.md);
 none of this work touches the worker.
 
+## 0. Reading the pull request (review map)
+
+PR #67 is one pull request by choice (Pablo, 2026-12-01): its commits are
+already split by area, and every part carries its own tests and mutants.
+About half of its added lines are tests. Read it in this order; each part
+can be reviewed on its own, with the files, the tests that hold it and the
+mutant rows that prove those tests can fail.
+
+| # | Part | Source to read | Tests | Mutants |
+|---|---|---|---|---|
+| 1 | The lesson frame: the four steps, Stop, language switch, phone strip, effort rating | `js/modes/class-kit.js`, `css/scenes/class.css`, `js/metrics.js`, `js/value-pulse.js`, `js/practice-modes.js`, `js/practice-profiles.js` | `tests/node/class-kit.test.mjs`, `tests/class-lessons.spec.js` | `qa/mutants/class-kit.mjs` (LK, CB) |
+| 2 | The catalog rows s29 to s36 and their Spanish | `js/exercises-data.js`, `js/exercises-locale-es.js`, `qa/check-catalog.mjs` | `tests/node/catalog-modes-gate.test.mjs`, `tests/fixtures/catalog-snapshot.json` | LK14, LK15 |
+| 3 | The Clase 2 size, the four skill lessons, Tu camino | `js/daily-loop.js`, `js/session-sets.js`, `js/voice-path.js` | `tests/daily-loop.spec.js`, `tests/class2-journey.spec.js`, `tests/node/skill-sets.test.mjs` | the `sets` and `path` sets |
+| 4 | Scale on M, M to MA (s29, s30) | `js/modes/class-scale.js`, `qa/voices/class-scale.js` | `tests/node/class-scale.test.mjs`, `tests/class-scale.spec.js` | `qa/mutants/class-scale.mjs` |
+| 5 | Melody memory (s31) | `js/modes/melody-memory.js`, `qa/voices/class-melody-memory.js` | `tests/node/class-melody-memory.test.mjs`, `tests/class-melody-memory.spec.js` | `qa/mutants/melody-memory.mjs` |
+| 6 | Your note in the chord (s32) | `js/modes/chord-hold.js`, `qa/voices/class-chord-hold.js` | `tests/node/class-chord-hold.test.mjs`, `tests/class-chord-hold.spec.js` | `qa/mutants/chord-hold.mjs` |
+| 7 | Harmony line (s33) | `js/modes/harmony-line.js`, `qa/voices/class-harmony-line.js` | `tests/node/class-harmony-line.test.mjs`, `tests/class-harmony-line.spec.js` | `qa/mutants/harmony-line.mjs` |
+| 8 | I to A on one note (s34) | `js/modes/vowel-bridge.js`, `qa/voices/class-vowel-bridge.js` | `tests/node/class-vowel-bridge.test.mjs`, `tests/class-vowel-bridge.spec.js` | `qa/mutants/vowel-bridge.mjs` |
+| 9 | Twang with Ney and Hey (s35) | `js/modes/twang-compare.js`, `qa/voices/class-twang-compare.js` | `tests/node/class-twang-compare.test.mjs`, `tests/class-twang-compare.spec.js` | `qa/mutants/twang-compare.mjs` |
+| 10 | Slow phones: lesson time on the wall clock | `js/modes/class-kit.js` (`frameSec`, `stepSec`, `segmentNotes`) and each lesson's counters | `tests/helpers/frame-rate.js`, the "5 frames a second" tests | LK16 to LK20, MMB11 and each lesson's rows |
+| 11 | Checkout race found by this PR's CI (not class 2) | `js/account.js` (`linkLandedLicence`), `js/billing.js` (`followDroppedClaim`), `js/app.js` (`linkReturnedCheckout`) | `tests/checkout-link-owner.spec.js`, `tests/checkout-bound.spec.js`, `tests/checkout-link-retry.spec.js` | B129, B129b, B322 to B327 |
+| 12 | CI | `.github/workflows/quality.yml` (six browser shards, the `lessons` and `lessonsui` sets), `qa/mutate.mjs` | `tests/node/mutation-matrix.test.mjs` | |
+
+The record of why is this note (sections 1 to 11) and the round-by-round
+root causes are in [54-RELEASE-LEDGER-2026-11-26.md](54-RELEASE-LEDGER-2026-11-26.md).
+
 ## 1. The class, module by module
 
 | Class module | Exercise | Lesson mode | Measured in "on your own" (approx.) | The learner's own answer (never measured) |

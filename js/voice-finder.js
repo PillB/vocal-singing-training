@@ -421,18 +421,20 @@
   function renderEntry() {
     const host = $("#start-panel .start-main");
     if (!host || !VT()) return;
-    let box = $("#vtype-entry");
-    if (!box) {
-      box = doc.createElement("div");
+    let btn = $("#btn-voice-type");
+    if (!btn) {
+      const box = doc.createElement("div");
       box.className = "vtype-entry";
       box.id = "vtype-entry";
+      box.innerHTML = '<button type="button" class="vtype-entry-btn" id="btn-voice-type" aria-haspopup="dialog"></button>';
       host.appendChild(box);
+      btn = $("#btn-voice-type");
     }
+    // The button itself stays: focus given back to it on close survives the new words.
     const w = entryWords();
-    box.innerHTML = `<button type="button" class="vtype-entry-btn" id="btn-voice-type" aria-haspopup="dialog">
-      <span class="vtype-entry-icon">${WAVE}</span>
+    btn.innerHTML = `<span class="vtype-entry-icon">${WAVE}</span>
       <span class="vtype-entry-text"><strong>${esc(w.title)}</strong><span>${esc(w.sub)}</span></span>
-      <span class="vtype-entry-go" aria-hidden="true">→</span></button>`;
+      <span class="vtype-entry-go" aria-hidden="true">→</span>`;
   }
 
   /* —— The dialog —— */
@@ -478,6 +480,8 @@
     }
     modal.hidden = false;
     global.VTFocusTrap?.activate?.(modal, { initialFocus: "#vtype-title", returnFocus: st.opener || null });
+    // The trap starts on a tabbable control; a dialog opens on its heading, as a page change would.
+    $("#vtype-title")?.focus();
   }
 
   function close() {

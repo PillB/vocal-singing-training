@@ -45,6 +45,10 @@ const LINT_TESTS = ["qa/lint-gate.test.mjs", "tests/node/asset-versions.test.mjs
 // contracts job out of time. Each test gets 30 s, ten times the slowest unmutated one.
 const node = (tests) => [process.execPath, "--test", "--test-timeout=30000", ...tests];
 const EVIDENCE = "tests/node/evidence-ledger.test.mjs";
+// The voice-type finder's Node tests: the estimate, its reference data, the plans in the set runner, the exercise review.
+// Its mutants skip the one test that runs audio through the pitch detector (3.5 of a run's 4.5 s): no mutant here
+// touches the detector, and test:core still runs that test on every push.
+const VOICE_TYPE_TESTS = ["tests/node/voice-type.test.mjs", "tests/node/voice-type-reference.test.mjs", "tests/node/voice-type-sets.test.mjs", "tests/node/exercise-evidence.test.mjs"];
 const READINGS = "tests/node/evidence-readings.test.mjs";
 // A D1 batch (one transaction) replaced by the same statements run one by one, for the ledger set.
 const SEQUENTIAL = "(async (list) => { const out = []; for (const s of list) out.push(await s.run()); return out; })([";
@@ -310,6 +314,34 @@ export const MUTANTS = {
     ["CUR3 song transfer ends on a speech-only delayed review", "js/session-sets.js", '["s3-song-stanzas", 180]', '["v7-record-review", 180]'],
     ["CUR4 edited song text becomes executable markup", "js/song-library.js", 'esc(song[l].task)', 'song[l].task']
   ].map(([name, file, from, to]) => ({ name, file, from, to, cmd: node(["tests/node/curriculum.test.mjs"]) })),
+  // The voice-type finder (docs/66-VOICE-TYPE-FINDER.md): its estimate, what it keeps, how its plans run, and the
+  // exercise review the plans are drawn from.
+  voicetype: [
+    ["VTY1 an untrained low voice is named contralto first", "js/voice-type.js", "if (p === contralto && !trained) {", "if (p === contralto && false) {"],
+    ["VTY2 a hoarse day still gets a voice type", "js/voice-type.js", '    if (a.hoarse) return { status: "rest" };\n', ""],
+    ["VTY3 a voice that is changing is given a type", "js/voice-type.js", 'if (a.age === "u16" || a.changing)', 'if (a.age === "u16")'],
+    ["VTY4 a shift heard only on the way up counts as heard both ways", "js/voice-type.js", 'const down = median(events.filter((e) => e.dir === "down").map((e) => e.m1));', "const down = median(events.map((e) => e.m1));"],
+    ["VTY5 a way down above the way up passes as hysteresis", "js/voice-type.js", "down != null && down <= up + 1 && up - down <= 6", "down != null && up - down <= 6"],
+    ["VTY6 the detector's octave slip is read as a register shift", "js/voice-type.js", "return size >= 2 && size <= 17 && Math.abs(size - 12) > 1;", "return size >= 2 && size <= 17;"],
+    ["VTY7 the jump windows stay at 60 ms on a phone drawing 20-30 frames a second", "js/voice-type.js", "return Math.max(0.06, 2.2 * (median(gaps) || 0));", "return 0.06;"],
+    ["VTY8 one name first without a retest on another day", "js/voice-type.js", 'shift.consistent) && agrees ? "medium" : "low";', 'shift.consistent) ? "medium" : "low";'],
+    ["VTY9 the speaking pitch outweighs the band", "js/voice-type.js", "brk: 0.15, speak: 0.05 };", "brk: 0.15, speak: 0.5 };"],
+    ["VTY10 the plan follows the first name, not the band", "js/voice-type.js", "ranked.sort((a, b) => a.hard - b.hard ||", "ranked.sort((a, b) => (b.id === preferred) - (a.id === preferred) || a.hard - b.hard ||"],
+    ["VTY11 a plan may reach past the comfortable top", "js/voice-type.js", "hard: Math.max(0, fit.above - TOP_SLACK),", "hard: 0,"],
+    ["VTY12 the keyboard truncates the band (a key under the low note lit)", "js/voice-type.js", "const lo = Math.round(band.low);", "const lo = Math.floor(band.low);"],
+    ["VTY13 a shift heard one way is kept as the singer's shift", "js/voice-type.js", "if (r && r.shift && r.shift.consistent && Number.isFinite(r.shift.estimate))", "if (r && r.shift && Number.isFinite(r.shift.estimate))"],
+    ["VTY14 the stored result keeps the speaking pitch", "js/voice-type.js", "      sung: raw.sung === true,\n", "      sung: raw.sung === true,\n      speak: raw.speak,\n"],
+    ["VTY15 analytics hears which plan (the band, or under 16)", "js/session-sets.js", 'return set.kind === "voice" ? "voice-plan" : set.id;', "return set.id;"],
+    ["VTY16 finishing a voice plan counts as a goal reached", "js/session-sets.js", '    if (set.kind === "voice") return;\n', ""],
+    ["VTY17 the voice plans are listed with the goal sets", "js/session-sets.js", "return SETS.filter((s) => s.track === trackId)", "return [...SETS, ...voiceSets()].filter((s) => s.track === trackId)"],
+    ["VTY18 the low plan gets the messa di voce the review keeps for middle and high voices", "js/voice-type.js", '["s7-humming", 90], ["s10-five-note", 120]],\n      es: {\n        name: "Plan para voces graves"', '["s7-humming", 90], ["s10-five-note", 120], ["s11-dynamics", 90]],\n      es: {\n        name: "Plan para voces graves"'],
+    ["VTY19 the softened volume line is back in English", "js/exercises-data.js", "Loudness is one of the cues listeners use to judge how sure a speaker sounds.", "Volume signals confidence and authority."],
+    ["VTY20 the softened volume line is back in Spanish", "js/exercises-locale-es.js", "El volumen es una de las señales con que quien escucha juzga cuán segura suena una persona.", "Un volumen estable transmite confianza y autoridad."],
+    ["VTY21 a progression step assumes a man's range again", "js/exercises-data.js", "Play a progression in a comfortable middle range (the octave control moves it for your voice).", "Play a progression (mid-lower male range)."],
+    ["VTY22 a Spanish step assumes a man's range", "js/exercises-locale-es.js", '"Elige una progresión en el piano de la app.",', '"Elige una progresión en el piano de la app (rango medio masculino).",'],
+    ["VTY23 a busy page's missing frames split a held note (the flake under load)", "js/voice-type.js", "return dt <= MAX_GAP || (!heardSilence && dt <= MAX_DROP);", "return dt <= MAX_GAP;"],
+    ["VTY24 a breath heard mid-note is bridged as if the page were busy", "js/voice-type.js", "return dt <= MAX_GAP || (!heardSilence && dt <= MAX_DROP);", "return dt <= MAX_DROP;"]
+  ].map(([name, file, from, to]) => ({ name, file, from, to, cmd: node(["--test-skip-pattern", "^detector:", ...VOICE_TYPE_TESTS]) })),
   curriculumui: [
     ["CUR8 pointer reachability forgets to scroll before hit testing", "tests/helpers/mouse-control.js", 'await page.locator(selector).click({ trial: true, timeout: 5000 });', ''],
     ["CUR7 a layout refit jumps back to the exercise title", "js/app.js", 'const top = stageRestTop(stage, vh);', 'document.getElementById("ex-title").scrollIntoView({ block: "start", behavior: "instant" });\n      const top = stageRestTop(stage, vh);'],
@@ -531,7 +563,7 @@ export const MUTANTS = {
     ["L62 every mutation job uploads under one name: the second red set's traces are refused", ".github/workflows/quality.yml", "          name: mutation-failures-${{ matrix.set }}\n", "          name: mutation-failures\n", ["tests/node/mutation-matrix.test.mjs"]],
     ["L71 the six sets split off billing are left out of the mutation matrix, so 254 of its mutants never run (PR #54)", ".github/workflows/quality.yml", "billing, account, checkout, pricing, opening, lapsed, links,", "billing,", ["tests/node/mutation-matrix.test.mjs"]],
     ["L63 the harness's usage line drops the time limit's middle third, so the documented command skips its 15 mutants", "qa/mutate.mjs", "authwall promises promises\u002Dtime-2 promises-time-3", "authwall promises promises-time-3", ["tests/node/mutation-matrix.test.mjs"]],
-    ["L64 audio and guards go back into the contracts step, the shape that ran out of its 25 minutes on 331e83b (QA-75)", ".github/workflows/quality.yml", "        run: node qa/mutate.mjs pitch lint coaching sets ledger mpPaid claims path curriculum\n\n  # Isolated Node sets, one job each, after the contracts they mutate are green. They need no\n  # browser. tests/node/mutation-matrix.test.mjs holds every Node job's estimate (its mutants at CI's measured\n  # seconds per mutant) under half its limit, so a set that grows past it turns that test red before CI cancels it.\n  node-mutation:\n    needs: contracts\n    runs-on: ubuntu-24.04\n    timeout-minutes: 25\n    strategy:\n      fail-fast: false\n      matrix:\n        set: [audio, guards, ops]", "        run: node qa/mutate.mjs\n\n  # Isolated Node sets, one job each, after the contracts they mutate are green. They need no\n  # browser. tests/node/mutation-matrix.test.mjs holds every Node job's estimate (its mutants at CI's measured\n  # seconds per mutant) under half its limit, so a set that grows past it turns that test red before CI cancels it.\n  node-mutation:\n    needs: contracts\n    runs-on: ubuntu-24.04\n    timeout-minutes: 25\n    strategy:\n      fail-fast: false\n      matrix:\n        set: []", ["tests/node/mutation-matrix.test.mjs"]],
+    ["L64 audio and guards go back into the contracts step, the shape that ran out of its 25 minutes on 331e83b (QA-75)", ".github/workflows/quality.yml", "        run: node qa/mutate.mjs pitch lint coaching sets ledger mpPaid claims path curriculum voicetype\n\n  # Isolated Node sets, one job each, after the contracts they mutate are green. They need no\n  # browser. tests/node/mutation-matrix.test.mjs holds every Node job's estimate (its mutants at CI's measured\n  # seconds per mutant) under half its limit, so a set that grows past it turns that test red before CI cancels it.\n  node-mutation:\n    needs: contracts\n    runs-on: ubuntu-24.04\n    timeout-minutes: 25\n    strategy:\n      fail-fast: false\n      matrix:\n        set: [audio, guards, ops]", "        run: node qa/mutate.mjs\n\n  # Isolated Node sets, one job each, after the contracts they mutate are green. They need no\n  # browser. tests/node/mutation-matrix.test.mjs holds every Node job's estimate (its mutants at CI's measured\n  # seconds per mutant) under half its limit, so a set that grows past it turns that test red before CI cancels it.\n  node-mutation:\n    needs: contracts\n    runs-on: ubuntu-24.04\n    timeout-minutes: 25\n    strategy:\n      fail-fast: false\n      matrix:\n        set: []", ["tests/node/mutation-matrix.test.mjs"]],
     ["L65 guards leaves the contracts step for a job whose matrix never names it: its mutants run nowhere", ".github/workflows/quality.yml", "        set: [audio, guards, ops]", "        set: [audio]", ["tests/node/mutation-matrix.test.mjs"]],
     ["L66 the Node sets' own job has no time limit, so a hung mutant holds its runner six hours", ".github/workflows/quality.yml", "  node-mutation:\n    needs: contracts\n    runs-on: ubuntu-24.04\n    timeout-minutes: 25\n", "  node-mutation:\n    needs: contracts\n    runs-on: ubuntu-24.04\n", ["tests/node/mutation-matrix.test.mjs"]],
     ["L67 ops is omitted when the deployment branch meets the explicit CI matrix", ".github/workflows/quality.yml", "        set: [audio, guards, ops]", "        set: [audio, guards]", ["tests/node/mutation-matrix.test.mjs"]],
@@ -2579,7 +2611,7 @@ MUTANTS.sets.push(...[
   ["SK4 locked direct skill start reaches the engine", "js/session-sets.js", 'if (set.kind === "skill" && !skillAccess().allowed) return null;', "", "tests/node/skill-sets.test.mjs"]
 ].map(([name,file,from,to,spec])=>({name,file,from,to,cmd:node([spec])})));
 
-export const DEFAULT_SETS = ["audio", "pitch", "lint", "coaching", "sets", "ledger", "mpPaid", "claims", "path", "curriculum", "guards", "ops"];
+export const DEFAULT_SETS = ["audio", "pitch", "lint", "coaching", "sets", "ledger", "mpPaid", "claims", "path", "curriculum", "voicetype", "guards", "ops"];
 
 /** What the last failing command printed, so a red baseline in CI says which test failed. */
 let lastFailure = "";

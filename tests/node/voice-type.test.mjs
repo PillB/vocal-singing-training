@@ -56,6 +56,22 @@ test("held notes: a one-second steady note counts, a slide past it does not", ()
   assert.equal(brief, null, "0.6 s at 45 is not a held note");
 });
 
+test("held notes: a busy page that draws no frame for a moment is not a breath", () => {
+  // Hand-made: A2 (45) held from 1.4 s to 2.9 s at 20 frames a second, the jank seen in a loaded browser (gaps of
+  // 150–270 ms, never 400) falling across the middle of the hold.
+  const hold = V.frames({ segs: [[0.2, 1.4, 55, 45], [1.4, 2.9, 45, 45]] }, { fps: 20 });
+  const gap = (from, to, fill) => hold.flatMap((f) => (f.t > from && f.t < to ? (fill ? [{ t: f.t, hz: null, conf: 0.1 }] : []) : [f]));
+  const dropped = gap(2.0, 2.27);
+  assert.ok(dropped.length < hold.length && dropped.some((f) => f.t > 2.27), "control: frames are missing mid-hold, and come back");
+  const held = T.heldExtreme(dropped, "low");
+  assert.ok(held != null && Math.abs(held - 45) < 0.3, `a hold with no frames for 0.27 s still reads 45 (read ${held})`);
+  assert.ok(T.voicedSeconds(T.voicedTrack(dropped)) > 2.4, "the voice was not heard to stop, so its seconds count");
+  // Wrong: the same 0.27 s heard as silence (frames that carry no pitch) is a breath, and splits the hold in two short ones.
+  assert.equal(T.heldExtreme(gap(2.0, 2.27, true), "low"), null, "a breath mid-hold leaves two notes of 0.6 s");
+  // Wrong: no frame for half a second is not known to be voice.
+  assert.equal(T.heldExtreme(gap(1.9, 2.4), "low"), null, "nothing drawn for 0.5 s ends the phrase");
+});
+
 test("fry under the lowest note does not lower it", () => {
   const p = Object.assign({}, V.SINGERS.baritone, { fryTail: true });
   const low = T.heldExtreme(V.frames(V.low(p)), "low");
@@ -290,6 +306,11 @@ test("plans follow the band, not the label: a soprano name on a voice that stops
   assert.equal(near.fits, false);
   assert.equal(near.above, spanOf(near)[1] - 70);
   assert.ok(near.above <= 2);
+  // Safety before fit: a voice from Si♭3 to La4 (58–69) is not sent to Do5 (72, 3 ST past its top) by the plan with
+  // the fewest notes outside the band; a plan that stays under the top wins, low notes and all (they cost no strain).
+  const strained = T.planFor({ status: "labelled", candidates: ["mezzo", "soprano"], band: { low: 58, high: 69 }, center: 63 });
+  assert.ok(spanOf(strained)[1] <= 69 + 2, `${strained.id} at octave ${strained.octave} reaches ${spanOf(strained)[1]}`);
+  assert.ok(T.VOICE_SETS.some((s) => s.octave === 1 && T.planSpan(s) && T.planSpan(s)[1] === 72), "control: a plan to Do5 exists, so the rule is what keeps it out");
 });
 
 test("which of the two names comes first changes no note of the plan", () => {
@@ -337,6 +358,28 @@ test("a stored result is read back safely, newest first, five at most", () => {
   let list = [];
   for (let i = 0; i < 7; i += 1) list = T.pushHistory(list, Object.assign({}, good, { at: i }));
   assert.deepEqual(plain(list.map((r) => r.at)), [6, 5, 4, 3, 2]);
+});
+
+test("the keyboard lights the sung band to the nearest note, and only it", () => {
+  // C2–C6: four octaves of 7 white keys and the top C, 5 black keys an octave.
+  const keys = plain(T.keyboard({ low: 44.6, high: 64.4 }));
+  const whites = keys.filter((k) => !k.black);
+  const blacks = keys.filter((k) => k.black);
+  assert.equal(whites.length, 29);
+  assert.equal(blacks.length, 20);
+  assert.deepEqual([whites[0].midi, whites[28].midi], [36, 84]);
+  // A2 (45) to E4 (64) by hand: 12 white keys (A2 B2, C3–B3, C4 D4 E4) and 8 black ones.
+  const lit = keys.filter((k) => k.lit).map((k) => k.midi).sort((a, b) => a - b);
+  assert.deepEqual(lit, [45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64]);
+  // Each black key sits over the boundary of the white key below it and the next one.
+  const c3 = whites.find((k) => k.midi === 48);
+  const cs3 = blacks.find((k) => k.midi === 49);
+  assert.ok(cs3.x > c3.x && cs3.x < c3.x + c3.w && cs3.x + cs3.w > c3.x + c3.w, "C♯3 straddles C3 and D3");
+  assert.ok(!blacks.some((k) => [40, 47, 52, 59].includes(k.midi)), "no black key between E and F or B and C");
+  assert.equal(keys.filter((k) => k.lit && !k.black).length, 12);
+  // Control: truncating the band instead (G♯2 lit, as `node qa/mutate.mjs voicetype` plants) reads differently here.
+  const truncated = plain(T.keyboard({ low: 44, high: 64 })).filter((k) => k.lit).map((k) => k.midi);
+  assert.notDeepEqual(truncated.sort((a, b) => a - b), lit);
 });
 
 test("plans are published for the set runner", () => {

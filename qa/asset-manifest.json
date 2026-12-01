@@ -296,8 +296,8 @@
     "sha": "fdb6b849b629fe36"
   },
   "js/voice-finder.js": {
-    "v": "20261201c",
-    "sha": "caf59d357efeffef"
+    "v": "20261201d",
+    "sha": "ca21f721ed038177"
   },
   "js/voice-path.js": {
     "v": "20261125a",
@@ -308,8 +308,8 @@
     "sha": "2a243ff08ad6740f"
   },
   "js/voice-type.js": {
-    "v": "20261201b",
-    "sha": "108d45b47ac6fd27"
+    "v": "20261201c",
+    "sha": "dd282b9e4bebb89b"
   },
   "js/wake-lock.js": {
     "v": "20261112b",

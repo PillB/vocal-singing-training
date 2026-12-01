@@ -119,27 +119,68 @@
   const MIN_CONF = 0.6;
   /** Below about A1 the detector reads creak, not a modal note. */
   const MIN_HZ = 55;
-  /** Frames further apart than this are separate phrases. */
+  /** Voiced frames further apart than this, with silence heard between them, are separate phrases. */
   const MAX_GAP = 0.12;
+  /**
+   * No frame at all for up to this long is a busy page (a phone drawing late,
+   * a test runner sharing four cores), not silence: the phrase goes on. Past
+   * it nothing is known, and the phrase ends.
+   */
+  const MAX_DROP = 0.4;
 
   function isVoiced(f) {
     return !!f && Number.isFinite(f.t) && Number.isFinite(f.hz) && f.hz > MIN_HZ && f.conf >= MIN_CONF;
   }
 
   /**
-   * The frames that carry a sung or spoken pitch, as {t, m} (m in MIDI),
-   * smoothed by a 5-frame running median within each phrase, which takes out
-   * the single-frame octave slips the detector makes at a register break.
+   * Whether a voiced frame at `t` goes on the phrase of the one at `prev`:
+   * within MAX_GAP always; further apart only when no frame came between
+   * (the page was busy, the voice was not heard to stop) and for no longer
+   * than MAX_DROP. A frame heard as silence or breath between them ends it.
+   */
+  function samePhrase(prev, t, heardSilence) {
+    const dt = t - prev;
+    return dt <= MAX_GAP || (!heardSilence && dt <= MAX_DROP);
+  }
+
+  /** The voiced frames as {t, m, p}: p numbers the phrase each belongs to. */
+  function phrases(frames) {
+    const out = [];
+    let silence = false;
+    for (const f of frames || []) {
+      if (!f || !Number.isFinite(f.t)) continue;
+      if (!isVoiced(f)) {
+        silence = true;
+        continue;
+      }
+      const last = out[out.length - 1];
+      const p = !last ? 0 : samePhrase(last.t, f.t, silence) ? last.p : last.p + 1;
+      out.push({ t: f.t, m: toMidi(f.hz), p });
+      silence = false;
+    }
+    return out;
+  }
+
+  /**
+   * The frames that carry a sung or spoken pitch, as {t, m, p} (m in MIDI, p
+   * the phrase), smoothed by a 5-frame running median within each phrase,
+   * which takes out the single-frame octave slips the detector makes at a
+   * register break.
    */
   function voicedTrack(frames) {
-    const raw = (frames || []).filter(isVoiced).map((f) => ({ t: f.t, m: toMidi(f.hz) }));
-    return raw.map((p, i) => {
+    const raw = phrases(frames);
+    return raw.map((x, i) => {
       const near = [];
       for (let k = Math.max(0, i - 2); k <= Math.min(raw.length - 1, i + 2); k += 1) {
-        if (Math.abs(raw[k].t - p.t) <= 2.5 * MAX_GAP) near.push(raw[k].m);
+        if (raw[k].p === x.p) near.push(raw[k].m);
       }
-      return { t: p.t, m: median(near) };
+      return { t: x.t, m: median(near), p: x.p };
     });
+  }
+
+  /** Two points of a voiced track on one phrase. */
+  function joined(a, b) {
+    return a.p === b.p;
   }
 
   /** Seconds of voice in a track: the time between neighbouring frames of one phrase. */
@@ -147,7 +188,7 @@
     let sec = 0;
     for (let i = 1; i < track.length; i += 1) {
       const dt = track[i].t - track[i - 1].t;
-      if (dt > 0 && dt <= MAX_GAP) sec += dt;
+      if (dt > 0 && joined(track[i - 1], track[i])) sec += dt;
     }
     return sec;
   }
@@ -159,7 +200,7 @@
     let lo = track[i].m;
     let hi = lo;
     let j = i;
-    while (j + 1 < track.length && track[j + 1].t - track[j].t <= MAX_GAP) {
+    while (j + 1 < track.length && joined(track[j], track[j + 1])) {
       const m = track[j + 1].m;
       if (Math.max(hi, m) - Math.min(lo, m) > spread) break;
       lo = Math.min(lo, m);
@@ -287,7 +328,7 @@
     const gaps = [];
     for (let i = 1; i < track.length; i += 1) {
       const dt = track[i].t - track[i - 1].t;
-      if (dt > 0 && dt <= MAX_GAP) gaps.push(dt);
+      if (dt > 0 && joined(track[i - 1], track[i])) gaps.push(dt);
     }
     return Math.max(0.06, 2.2 * (median(gaps) || 0));
   }
@@ -335,7 +376,7 @@
   /** The index where a spike starting at i returns, or -1 when the jump at i lasts. */
   function returnAfterSpike(track, i) {
     const before = track[i - 1].m;
-    if (Math.abs(track[i].m - before) < 2 || track[i].t - track[i - 1].t > MAX_GAP) return -1;
+    if (Math.abs(track[i].m - before) < 2 || !joined(track[i - 1], track[i])) return -1;
     for (let j = i + 1; j < track.length && track[j].t - track[i].t <= 0.15; j += 1) {
       if (Math.abs(track[j].m - before) <= 1) return j;
     }

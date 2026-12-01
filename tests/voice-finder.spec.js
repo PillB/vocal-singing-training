@@ -4,7 +4,7 @@
  * The microphone is a synthetic singer (tests/helpers/pitch-sim.js rendering the contours of
  * tests/helpers/voice-type-voices.cjs), played into the app's own practice engine, so every step hears a
  * voice of known pitch through the real detector. What is pinned here, each with the defect it would let
- * through (qa/mutants/voice-type.mjs, VTY*):
+ * through (`node qa/mutate.mjs voicefinder`, VF1–VF12; the estimate's own rules are VTY1–VTY24):
  *
  * - the way in: one card on home, in both languages; the dialog takes focus and gives it back;
  * - the intro: Start without the two answers says so; a hoarse day rests instead of testing;

@@ -8,7 +8,7 @@
  *
  *   node qa/mutate.mjs            # every Node set (DEFAULT_SETS); CI runs them in the contracts job and node-mutation
  *   node qa/mutate.mjs audio      # one set
- *   node qa/mutate.mjs stage a11y flows regress boot billing account checkout pricing opening lapsed links scoring controls audit toast designs splits syncing inject learner authwall promises promises-time-2 promises-time-3 promises-voice promises-account-ads lang pathui curriculumui phones  # browser sets: need Playwright's Chromium; the same list as CI's mutation matrix (tests/node/mutation-matrix.test.mjs holds the two together)
+ *   node qa/mutate.mjs stage a11y flows regress boot billing account checkout pricing opening lapsed links scoring controls audit toast designs splits syncing inject learner authwall promises promises-time-2 promises-time-3 promises-voice promises-account-ads lang pathui curriculumui voicefinder phones  # browser sets: need Playwright's Chromium; the same list as CI's mutation matrix (tests/node/mutation-matrix.test.mjs holds the two together)
  *
  * Exit code 1 when any mutant survives or an anchor no longer matches (so a
  * refactor that moves the code cannot silently retire its mutant).
@@ -348,6 +348,27 @@ export const MUTANTS = {
     ["CUR5 score library is not integrated into the exercise", "js/app.js", 'if (globalThis.VTSongLibrary) row.insertAdjacentHTML("beforeend", globalThis.VTSongLibrary.html(VTI18n.lang));', ''],
     ["CUR6 skill selection never redraws cards", "js/session-sets.js", 'picker.onchange = paint;', 'picker.onchange = null;']
   ].map(([name, file, from, to]) => ({ name, file, from, to, cmd: [...PIANO_SPEC.slice(0, 3), name.startsWith("CUR8") ? "tests/sweep-reachability.spec.js" : name.startsWith("CUR7") ? "tests/redteam-exercise-language.spec.js" : name.startsWith("CUR5") ? "tests/song-library.spec.js" : "tests/session-sets.spec.js", "--project=chromium", "--workers=1", "--reporter=dot", "-g", name.startsWith("CUR8") ? "real pointer reaches" : name.startsWith("CUR7") ? "stage refit respects" : name.startsWith("CUR5") ? "song library en at 360" : "skill picker filters"] })),
+  // The voice-type finder's buttons in the browser (tests/voice-finder.spec.js): each defect a learner would meet.
+  voicefinder: [
+    ["VF1 the dialog opens with focus left behind on the home card", "js/voice-finder.js", '    $("#vtype-title")?.focus();\n  }\n\n  function close() {', "  }\n\n  function close() {", "one card on home"],
+    ["VF2 closing the finder leaves the practice engine on the finder's frame handler", "js/voice-finder.js", "    eng.onFrame = borrowed.onFrame;\n", "", "a baritone"],
+    ["VF3 a hoarse day opens the microphone anyway", "js/voice-finder.js", '    if (st.answers.hoarse) return show("rest");\n', "", "hoarse day rests"],
+    ["VF4 the plan runs at the old octave", "js/voice-finder.js", 'if (plan.octave != null && current !== plan.octave) global.VTApplyOctaveShift?.(plan.octave, { source: "voiceType" });', "", "a soprano on a 390"],
+    ["VF5 the speaking plan moves the singer's octave", "js/voice-finder.js", 'id === "vt-narrative" ? { id, octave: null } : st.plan;', 'id === "vt-narrative" ? { id, octave: st.plan.octave } : st.plan;', "speaking plan runs"],
+    ["VF6 leaving the page keeps the microphone listening", "js/voice-finder.js", '    doc.addEventListener("visibilitychange", onHidden);\n', "", "leaving the page"],
+    ["VF7 a deep link keeps its address after the finder closes", "js/voice-finder.js", 'if (!/^#(tipo-de-voz|voice-type)$/.test(global.location?.hash || "")) return;\n    try {', "return;\n    try {", "deep link"],
+    ["VF8 too little voice is kept as a result", "js/voice-finder.js", '!["labelled", "manual", "developing"].includes(result.status)', '!["labelled", "manual", "developing", "insufficient"].includes(result.status)', "not enough heard"],
+    ["VF9 where files can be shared, the text goes instead of the image", "js/voice-share.js", 'if (file && typeof nav.canShare === "function" && nav.canShare({ files: [file] }))', "if (false)", "Share sends the image alone"],
+    ["VF10 a cancelled share downloads the image anyway", "js/voice-share.js", '(err && err.name === "AbortError" ? "cancelled" : download(blob, card.file))', "download(blob, card.file)", "with no share sheet"],
+    ["VF11 the share image leaves the band unlit", "js/voice-share.js", 'litWhite: "#9b8ff5",', 'litWhite: "#e9eef6",', "Share sends the image alone"],
+    ["VF12 the result's 'how we estimate' summary is under the tap floor", "css/voice-finder.css", ".vtype-more summary {\n  display: flex;\n  align-items: center;\n  min-height: var(--min-tap);\n", ".vtype-more summary {\n  display: flex;\n  align-items: center;\n", "320 px phone"]
+  ].map(([name, file, from, to, grep]) => ({
+    name,
+    file,
+    from,
+    to,
+    cmd: [...PIANO_SPEC.slice(0, 3), "tests/voice-finder.spec.js", "--project=chromium", "--workers=2", "--reporter=dot", "-g", grep]
+  })),
   audio: [
     ["M6 +150c (adjacent semitone) accepted as in tune", "js/practice-modes.js", "const hi = this.profile.centsHi == null ? 50 : this.profile.centsHi;", "const hi = this.profile.centsHi == null ? 150 : this.profile.centsHi;"],
     ["M7 -140c accepted as in tune", "js/practice-modes.js", "const lo = this.profile.centsLo == null ? -40 : this.profile.centsLo;", "const lo = this.profile.centsLo == null ? -140 : this.profile.centsLo;"],

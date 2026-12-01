@@ -21,6 +21,11 @@
   "use strict";
 
   const LS_KEY = "vt_account_session_v1";
+  /** Where js/license.js keeps the licence (its LS_KEY); see forgetLicence(). */
+  const LICENCE_KEY = "vt_license_v1";
+  /** Where js/billing.js keeps the purchase (its LS_KEY), and the statuses of one still waiting for its licence; see forgetWaitingPurchase(). */
+  const PURCHASE_KEY = "vt_billing_v1";
+  const WAITING_PURCHASE = new Set(["pending", "unclaimed"]);
   /**
    * Which KIND of access the last `/v1/me` reported. Display only, and kept
    * apart from the session for that reason: a signed licence token says
@@ -97,6 +102,9 @@
 
   /** @type {{token: string, expiresAt: number}|null} */
   let session = null;
+  // Whether storage holds this tab's session: a write can fail (storage full,
+  // site data blocked), and then the session lives in this tab alone.
+  let sessionStored = false;
   /**
    * Licence ids the worker has settled (linked, or refused for good), so an
    * answer cannot loop; and the ones being asked about right now. A licence
@@ -221,8 +229,10 @@
     try {
       if (!rec) localStorage.removeItem(LS_KEY);
       else localStorage.setItem(LS_KEY, JSON.stringify(rec));
+      sessionStored = !!rec;
     } catch {
-      /* private mode */
+      /* private mode, or storage full: the session lives in this tab's memory only */
+      sessionStored = false;
     }
   }
 
@@ -300,11 +310,16 @@
     }
   }
 
-  function emit() {
+  /**
+   * Tell the listeners. `how.followed` marks a session this tab took up from
+   * storage after another tab signed in or out: the shared records (whose the
+   * practice is, the handover) are that tab's to write, not this one's.
+   */
+  function emit(how) {
     const state = getState();
     listeners.forEach((fn) => {
       try {
-        fn(state);
+        fn(state, how);
       } catch (err) {
         console.warn(err);
       }
@@ -486,12 +501,25 @@
     snapshot = null;
     writeSession(null);
     writeLastPlan(null);
-    try {
-      global.VTLicense?.clear?.();
-    } catch {
-      /* ignore */
-    }
+    forgetLicence();
     emit();
+  }
+
+  /**
+   * Drop the stored licence with the session. The other open tabs only
+   * follow what is stored (QA-85), so the tab that signs out is the one that
+   * clears it, on every page: admin.html and guide.html load this file
+   * without js/license.js, and the licence they left behind was taken up
+   * again by every tab that followed the sign-out, Pro for whoever used the
+   * browser next (XT-1). The key is js/license.js's LS_KEY.
+   */
+  function forgetLicence() {
+    try {
+      if (global.VTLicense?.clear) global.VTLicense.clear();
+      else localStorage.removeItem(LICENCE_KEY);
+    } catch {
+      /* private mode */
+    }
   }
 
   /**
@@ -505,10 +533,24 @@
    */
   function dropPendingClaim() {
     try {
-      global.VTBilling?.forgetPendingClaim?.();
+      if (global.VTBilling?.forgetPendingClaim) global.VTBilling.forgetPendingClaim();
+      else forgetWaitingPurchase();
     } catch {
-      /* ignore */
+      /* private mode, or a record that is not JSON, which billing reads as none and keeps */
     }
+  }
+
+  /**
+   * What js/billing.js forgetPendingClaim drops, by key, on a page that
+   * loads this file without it (admin.html): a purchase record still waiting
+   * for its licence. Left there, the next load of the app, signed out,
+   * claimed the licence and was Pro for whoever used the browser next
+   * (RT3-XT-2). A record of anything else (a purchase claimed, a trial) is
+   * billing's to keep. The key and the statuses are billing.js's own.
+   */
+  function forgetWaitingPurchase() {
+    const rec = JSON.parse(localStorage.getItem(PURCHASE_KEY) || "null");
+    if (WAITING_PURCHASE.has(rec?.status)) localStorage.removeItem(PURCHASE_KEY);
   }
 
   /**
@@ -817,11 +859,7 @@
         return { ok: true, claims: global.VTLicense?.getClaims?.() || null };
       }
       if (res.status === 401) {
-        // The session is gone server-side: signed out elsewhere, or expired.
-        // Only this token is: another tab may have stored a newer one since,
-        // which is not this answer's to delete (QA-76).
-        if ((readSession()?.token || null) !== token) followStoredSession();
-        else forget();
+        refused(token);
         return { ok: false, reason: "signed_out" };
       }
       if (res.status === 0) return { ok: false, reason: "offline" };
@@ -1295,6 +1333,7 @@
    */
   async function init() {
     session = readSession();
+    sessionStored = !!session;
     if (!isConfigured()) {
       emit();
       return getState();
@@ -1327,6 +1366,34 @@
     return getState();
   }
 
+  /** Whether the stored session is another one than this tab holds, and following it is safe. */
+  function storedSessionMoved(token) {
+    if (token === (session?.token || null)) return false;
+    // Storage never held this tab's session (full, or site data blocked): an
+    // empty key there says nothing about another tab, and following it signed
+    // the learner out on every return from the back-forward cache.
+    return !!token || !session || sessionStored;
+  }
+
+  /**
+   * The licence this tab verified was the last account's: refresh it for the
+   * new one, and read storage's again. A purchase claim this tab is running
+   * is not this follow's to stop: it stops when the tab that signed out drops
+   * the checkout waiting for its licence (dropPendingClaim), which this tab
+   * hears as billing's own record going (js/billing.js followDroppedClaim,
+   * RT3-XT-1). A session the worker refused drops nothing, so a claim goes on
+   * after it (VG-88), and so does a guest's after a sign-in.
+   * @param {string|null} token The session followed.
+   */
+  function followLicence(token) {
+    try {
+      global.VTLicense?.setRefresher?.(token ? () => refresh() : null);
+      global.VTLicense?.reload?.();
+    } catch {
+      /* ignore */
+    }
+  }
+
   /**
    * Follow the session another tab of this browser stored: a sign-in, a
    * sign-out or a new account. The session is kept in localStorage, one for
@@ -1341,25 +1408,36 @@
   function followStoredSession() {
     const stored = readSession();
     const token = stored?.token || null;
-    if (token === (session?.token || null)) return;
-    if (!token) {
-      // The tab that signed out already cleared what is stored; forget() only
-      // removes it again here, and empties this tab's memory.
-      forget();
-      return;
-    }
-    session = stored;
+    if (!storedSessionMoved(token)) return;
+    const how = { followed: true };
+    // Memory only: the tab that signed in or out has written what is stored.
+    session = token ? stored : null;
+    sessionStored = !!token;
     snapshot = null;
     lastPlan = undefined;
-    try {
-      global.VTLicense?.setRefresher?.(() => refresh());
-    } catch {
-      /* ignore */
-    }
+    followLicence(token);
     // Signed in, account not yet known: listeners (sync) see the new token now,
     // and the answer about whose it is follows.
-    emit();
-    refresh().catch(() => {});
+    emit(how);
+    if (token) refresh().catch(() => {});
+  }
+
+  /**
+   * The worker refused `token`: signed out elsewhere, or expired. Only that
+   * token is gone; another tab may have stored a newer one since, which is not
+   * this answer's to delete (QA-76).
+   * @param {string|null} token The token the refused request carried.
+   */
+  function refused(token) {
+    if (!token) return;
+    const stored = readSession()?.token || null;
+    // Storage holds that session, or holds none and this tab holds it in
+    // memory alone (storage was full when it signed in): it is this tab's,
+    // and it is gone. Following storage there kept a dead session signed in
+    // with nothing stored to follow (XT-3).
+    if (stored === token || (!stored && session?.token === token)) forget();
+    // Another tab has stored another session since: follow it.
+    else if (stored) followStoredSession();
   }
 
   if (typeof document !== "undefined") {
@@ -1382,6 +1460,7 @@
     knownRails,
     getState,
     getSessionToken,
+    refused,
     onChange,
     startEmailSignIn,
     verifyEmailCode,

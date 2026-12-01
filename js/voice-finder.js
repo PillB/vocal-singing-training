@@ -1,0 +1,1212 @@
+/**
+ * "Descubre tu voz" — the voice-type finder (docs/66-VOICE-TYPE-FINDER.md).
+ *
+ * Five short steps on the microphone — speak, a siren, the lowest and the
+ * highest comfortable note, a familiar song — then an honest, provisional
+ * answer: the comfortable band in notes, the register shift if it was heard
+ * both ways, and the two classical voice types that pattern resembles, never
+ * one (js/voice-type.js decides; this file only asks, listens and shows).
+ *
+ * Rules it keeps:
+ * - **No gender question.** The names describe where a voice moves, not who
+ *   has it, and the page says so.
+ * - **No label under 16, while a voice is changing, or on a hoarse day.**
+ * - **One microphone.** It borrows the app's practice engine (never a second
+ *   getUserMedia, which mutes the first on iOS), unlocks audio inside the tap,
+ *   chains the engine's status callback and gives both callbacks back on close.
+ * - **The voice stays here.** Frames live in memory while the dialog is open;
+ *   only the result (names, band, date) is kept, on this device, per profile
+ *   (VTStorage.setVoiceType). Sharing is js/voice-share.js, which hears nothing.
+ * - **Plans follow the band.** "Empezar mi plan" sets the exercises' octave and
+ *   runs a set through js/session-sets.js like any goal set.
+ *
+ * Copy lives here, in both languages, as js/session-sets.js keeps its own.
+ */
+(function (global) {
+  "use strict";
+
+  const doc = global.document;
+  const $ = (sel, root) => (root || doc).querySelector(sel);
+
+  const COPY = {
+    es: {
+      entryTitle: "¿Qué tipo de voz tienes?",
+      entrySub: "Prueba de 4 minutos con el micrófono: tenor, soprano, barítono…",
+      entryDoneTitle: "Tu voz hoy: {names}",
+      entryDoneSub: "{range} · Ver tu resultado o repetir",
+      entryDevSub: "Voz en desarrollo · {range} · Ver o repetir",
+      close: "Cerrar",
+      introTitle: "¿Qué tipo de voz tienes?",
+      introLead: "Cinco pasos cortos, unos 4 minutos. Medimos dónde se mueve tu voz con comodidad y te decimos a qué voces clásicas se parece. Es una estimación honesta, no un diagnóstico.",
+      qAge: "Tu edad",
+      ageU16: "Menos de 16",
+      age1624: "16 a 24",
+      age25: "25 o más",
+      ageNone: "Prefiero no decirlo",
+      qTraining: "¿Has estudiado canto?",
+      trNone: "Nunca",
+      trChoir: "Coro o algunas clases",
+      trLessons: "Clases 2 años o más",
+      qToday: "Marca si te pasa",
+      changing: "Mi voz está cambiando (adolescencia o tratamiento hormonal)",
+      hoarse: "Hoy tengo la voz ronca o cansada",
+      noGender: "No te preguntamos si eres hombre o mujer: los nombres clásicos describen dónde se mueve una voz, no quién la tiene.",
+      tipQuiet: "Busca un sitio tranquilo y pon el teléfono a un palmo de la boca. Tu voz no sale de este dispositivo.",
+      begin: "Empezar la prueba",
+      iKnow: "Ya sé mi tipo de voz",
+      needAnswers: "Responde las dos preguntas para empezar.",
+      restTitle: "Mejor otro día",
+      restBody: "Con la voz ronca o cansada la prueba mediría el cansancio, no tu voz. Descansa y vuelve cuando esté bien.",
+      restCare: "Si la ronquera dura más de tres semanas, o cantar te duele, consulta a un otorrino, foniatra o logopeda.",
+      gotIt: "Entendido",
+      back: "Volver",
+      stepOf: "Paso {n} de {total}",
+      start: "Empezar",
+      listening: "Te escucho…",
+      done: "Listo",
+      redo: "Repetir",
+      skip: "Saltar",
+      next: "Siguiente",
+      seeResult: "Ver mi resultado",
+      changed: "¡Cambió!",
+      changedAria: "Toca cuando notes que la voz cambia o se rompe",
+      tapsFelt: "Marcaste {n} cambio(s).",
+      timeLeft: "Quedan {s} s",
+      micStarting: "Abriendo el micrófono…",
+      noteNow: "Ahora: {note}",
+      silence: "Aún no te oigo. Acércate al micrófono.",
+      skipNeeded: "Sin este paso no podremos estimar tu voz.",
+      paused: "La prueba se pausó al salir de la página. Toca Empezar para seguir.",
+      speakTitle: "Habla con tu voz de siempre",
+      speakBody: "Lee en voz alta, sin prisa y sin cambiar tu voz:",
+      speakText: "«Hoy quiero conocer mi voz. La escucho, la cuido y la dejo sonar tranquila, sin empujar.»",
+      speakDone: "Hablas alrededor de {note}.",
+      speakNone: "No te oímos hablar lo suficiente. Puedes repetir o seguir.",
+      glideTitle: "Una sirena suave",
+      glideBody: "Con una «u» o con los labios vibrando (brrr), sube despacio de grave a agudo y vuelve a bajar, como una sirena. Si notas que la voz cambia o se rompe, toca «¡Cambió!». Es justo lo que buscamos.",
+      glideDone: "Oímos tu cambio de registro cerca de {note}, al subir y al bajar.",
+      glideOne: "Oímos un cambio en una sola dirección; no lo usaremos. No pasa nada.",
+      glideNone: "No oímos un cambio claro. Es normal: muchas voces lo pasan suave.",
+      lowTitle: "Tu nota grave cómoda",
+      lowBody: "Desliza la voz hacia abajo y quédate en la nota más grave que te salga limpia, sin rascar ni apretar. Sostenla un segundo.",
+      lowDone: "Tu nota grave cómoda: {note}.",
+      lowNone: "No oímos una nota sostenida un segundo. Repite y quédate quieto en la nota.",
+      highTitle: "Tu nota aguda cómoda",
+      highBody: "Ahora sube y quédate en la nota más aguda que te salga sin forzar ni gritar. Si la voz se vuelve más ligera, vale. Sostenla un segundo.",
+      highDone: "Tu nota aguda cómoda: {note}.",
+      highNone: "No oímos una nota sostenida un segundo. Repite y sostenla sin forzar.",
+      songTitle: "Canta «Cumpleaños feliz»",
+      songBody: "En el tono que te salga natural, sin pensarlo. Con la primera estrofa basta.",
+      songDone: "Tu canción se movió alrededor de {note}.",
+      songNone: "No oímos suficiente melodía. Puedes repetir o seguir.",
+      resultKicker: "Tu voz hoy se parece a",
+      provisional: "Provisional",
+      or: "o",
+      alsoNear: "también cerca de {name}",
+      manualKicker: "Elegiste",
+      manualNote: "Sin medir: tu plan usa el rango típico de esta voz. Haz la prueba cuando quieras para ajustarlo.",
+      devTitle: "Voz en desarrollo",
+      devBody: "Tu voz está en desarrollo: todavía no tiene sentido ponerle nombre. Hoy cantas con comodidad entre {low} y {high}; practicaremos ahí. Repite la prueba en un mes.",
+      insTitle: "Necesitamos oír un poco más",
+      insBody: "Para estimar tu voz necesitamos una nota grave y una aguda sostenidas un segundo, con al menos medio octava entre ellas. Repite la prueba en un sitio tranquilo, más cerca del micrófono.",
+      factRange: "Rango cómodo hoy",
+      factRangeVal: "{low} – {high} ({n} semitonos)",
+      factSong: "Tu canción",
+      factShift: "Cambio de registro",
+      factShiftVal: "cerca de {note}, al subir y al bajar",
+      factShiftNone: "no lo oímos claro en las dos direcciones",
+      factFelt: "Lo notaste cerca de",
+      factSpeak: "Al hablar",
+      around: "alrededor de {note}",
+      factZone: "Zona de tu voz",
+      zone: { low: "grave", midLow: "media-grave", mid: "media", midHigh: "media-aguda", high: "aguda" },
+      honest: "<strong>Estimación orientativa, no un diagnóstico.</strong> Hoy tu voz se mueve con más comodidad entre <strong>{low} y {high}</strong>{shift}. Ese patrón se parece al de las voces que en canto clásico se llaman <strong>{names}</strong>. Con un micrófono de teléfono y unos minutos no podemos distinguir entre ellas: un profesor suele necesitar meses de clases, con la voz ya coordinada. El rango y el cambio de registro varían con la práctica, la edad, el cansancio, la hora del día y los cambios hormonales. Los ejercicios se ajustan a tu rango medido, no a la etiqueta. Repite la prueba en 4 a 8 semanas.",
+      honestShift: ", y su cambio de registro aparece cerca de <strong>{note}</strong>",
+      care: "Si cantar te duele o la ronquera dura más de tres semanas, consulta a un otorrino, foniatra o logopeda.",
+      planK: "Tu plan",
+      planMeta: "{min} min · {n} ejercicios",
+      octaveUp: "Los ejercicios irán una octava más arriba (+1). Puedes cambiarlo en cada ejercicio.",
+      octaveSame: "Los ejercicios quedan en su octava (0).",
+      planAbove: "La nota más aguda del plan ({note}) queda {n} semitono(s) por encima de lo que sostuviste con comodidad: si te cuesta, sáltala.",
+      planStart: "Empezar mi plan",
+      speechPlanK: "Para tu voz hablada",
+      speechPlanStart: "Probar «{name}»",
+      shareK: "Comparte tu resultado",
+      shareLead: "La imagen se crea en tu dispositivo. Lleva tu rango y los nombres, nunca tu voz.",
+      shareLabel: "Incluir los nombres de voz en la imagen",
+      shareImage: "Compartir imagen",
+      shareDownload: "Descargar imagen",
+      shareCopy: "Copiar texto",
+      shareCopied: "Texto copiado.",
+      shareSaved: "Imagen descargada. Si no aparece, mantén pulsada la vista previa para guardarla.",
+      shareShown: "Mantén pulsada la imagen para guardarla.",
+      shareFail: "No se pudo compartir. Prueba «Descargar imagen».",
+      shareText: "Mi voz hoy se parece a {names} (rango cómodo {range}). Estimación orientativa, no un diagnóstico. ¿Y la tuya? {url}",
+      shareTextRange: "Mi rango cómodo hoy: {range}. ¿Y el tuyo? {url}",
+      cardKicker: "Mi voz hoy se parece a",
+      cardKickerRange: "Mi voz hoy",
+      cardRange: "Rango cómodo: {range}",
+      cardDisclaimer: "Estimación orientativa · no es un diagnóstico",
+      cardCta: "¿Y tú? Descubre tu voz en 4 min",
+      cardDev: "Voz en desarrollo",
+      brand: "Entrenamiento vocal y de canto",
+      fileName: "mi-voz",
+      previewAlt: "Vista previa de la imagen para compartir",
+      retake: "Repetir la prueba",
+      how: "¿Cómo lo calculamos?",
+      whyPlan: "¿Por qué estos ejercicios?",
+      howBody: "Pesa sobre todo dónde cantas con comodidad: tu nota grave y aguda sostenidas y dónde se mueve tu canción. El cambio de registro cuenta solo si lo oímos al subir y al bajar. Tu voz hablada solo desempata. No usamos el «brillo» del sonido, porque cada teléfono lo cambia. Las cifras y sus fuentes (Miller, Doscher, McKinney, Sulter, Printz) están en la guía del proyecto.",
+      ctTitle: "¿Y el contratenor?",
+      ctBody: "El contratenor canta sobre todo con una técnica de falsete entrenada; no es un tipo que se pueda deducir de unos minutos de micrófono. Si cantas así, elígelo con tu profesor.",
+      manualTitle: "Elige tu tipo de voz",
+      manualLead: "Elige solo si un profesor te ha clasificado. Si no, la prueba es mejor guía.",
+      typicalRange: "{low}–{high} aprox.",
+      deniedTitle: "No podemos usar el micrófono",
+      deniedBody: "El navegador no nos deja oírte. Permite el micrófono para esta página (el candado o el icono junto a la dirección) y vuelve a intentarlo.",
+      busyBody: "El micrófono está ocupado por un ejercicio. Termínalo y vuelve a intentarlo.",
+      tryAgain: "Intentar de nuevo",
+      pickByHand: "Elegir mi tipo a mano",
+      lost: "Se cortó el micrófono. Toca Empezar para seguir."
+    },
+    en: {
+      entryTitle: "What's your voice type?",
+      entrySub: "A 4-minute mic test: tenor, soprano, baritone…",
+      entryDoneTitle: "Your voice today: {names}",
+      entryDoneSub: "{range} · See your result or retake",
+      entryDevSub: "Voice still developing · {range} · See or retake",
+      close: "Close",
+      introTitle: "What's your voice type?",
+      introLead: "Five short steps, about 4 minutes. We measure where your voice moves comfortably and tell you which classical voices it resembles. An honest estimate, not a diagnosis.",
+      qAge: "Your age",
+      ageU16: "Under 16",
+      age1624: "16 to 24",
+      age25: "25 or over",
+      ageNone: "Prefer not to say",
+      qTraining: "Have you studied singing?",
+      trNone: "Never",
+      trChoir: "Choir or a few lessons",
+      trLessons: "Lessons for 2+ years",
+      qToday: "Tick if it applies",
+      changing: "My voice is changing (puberty or hormone treatment)",
+      hoarse: "My voice is hoarse or tired today",
+      noGender: "We don't ask whether you're a man or a woman: classical names describe where a voice moves, not who has it.",
+      tipQuiet: "Find a quiet spot and hold the phone a hand's width from your mouth. Your voice never leaves this device.",
+      begin: "Start the test",
+      iKnow: "I already know my voice type",
+      needAnswers: "Answer both questions to start.",
+      restTitle: "Better another day",
+      restBody: "With a hoarse or tired voice the test would measure the tiredness, not your voice. Rest and come back when it's well.",
+      restCare: "If hoarseness lasts more than three weeks, or singing hurts, see an ENT doctor or a speech-language therapist.",
+      gotIt: "Got it",
+      back: "Back",
+      stepOf: "Step {n} of {total}",
+      start: "Start",
+      listening: "Listening…",
+      done: "Done",
+      redo: "Redo",
+      skip: "Skip",
+      next: "Next",
+      seeResult: "See my result",
+      changed: "It changed!",
+      changedAria: "Tap when you feel your voice change or break",
+      tapsFelt: "You marked {n} change(s).",
+      timeLeft: "{s} s left",
+      micStarting: "Opening the microphone…",
+      noteNow: "Now: {note}",
+      silence: "Can't hear you yet. Move closer to the mic.",
+      skipNeeded: "Without this step we can't estimate your voice.",
+      paused: "The test paused when you left the page. Tap Start to go on.",
+      speakTitle: "Speak in your everyday voice",
+      speakBody: "Read this aloud, unhurried, without changing your voice:",
+      speakText: "\"Today I want to get to know my voice. I listen to it, look after it and let it sound easy, without pushing.\"",
+      speakDone: "You speak around {note}.",
+      speakNone: "We didn't hear enough speech. Redo it or go on.",
+      glideTitle: "A gentle siren",
+      glideBody: "On an \"oo\" or a lip trill (brrr), glide slowly from low to high and back down, like a siren. If you feel your voice change or break, tap \"It changed!\". That's exactly what we're looking for.",
+      glideDone: "We heard your register shift near {note}, going up and coming down.",
+      glideOne: "We heard a shift one way only, so we won't use it. That's fine.",
+      glideNone: "We heard no clear shift. That's normal: many voices cross it smoothly.",
+      lowTitle: "Your comfortable low note",
+      lowBody: "Slide down and stay on the lowest note that comes out clean, without rasp or squeezing. Hold it for a second.",
+      lowDone: "Your comfortable low note: {note}.",
+      lowNone: "We didn't hear a note held for a second. Redo it and stay still on the note.",
+      highTitle: "Your comfortable high note",
+      highBody: "Now go up and stay on the highest note that comes without forcing or shouting. If your voice turns lighter, that's fine. Hold it for a second.",
+      highDone: "Your comfortable high note: {note}.",
+      highNone: "We didn't hear a note held for a second. Redo it and hold it without forcing.",
+      songTitle: "Sing \"Happy Birthday\"",
+      songBody: "In whatever key comes naturally, without thinking about it. The first verse is enough.",
+      songDone: "Your song moved around {note}.",
+      songNone: "We didn't hear enough melody. Redo it or go on.",
+      resultKicker: "Your voice today resembles",
+      provisional: "Provisional",
+      or: "or",
+      alsoNear: "also close to {name}",
+      manualKicker: "You chose",
+      manualNote: "Not measured: your plan uses this voice's typical range. Take the test any time to fit it to you.",
+      devTitle: "Voice still developing",
+      devBody: "Your voice is still developing: it's too early to name it. Today you sing comfortably between {low} and {high}; we'll practise there. Retake the test in a month.",
+      insTitle: "We need to hear a little more",
+      insBody: "To estimate your voice we need a low and a high note each held for a second, at least half an octave apart. Retake the test somewhere quiet, closer to the mic.",
+      factRange: "Comfortable range today",
+      factRangeVal: "{low} – {high} ({n} semitones)",
+      factSong: "Your song",
+      factShift: "Register shift",
+      factShiftVal: "near {note}, going up and coming down",
+      factShiftNone: "not heard clearly both ways",
+      factFelt: "You felt it near",
+      factSpeak: "Speaking",
+      around: "around {note}",
+      factZone: "Where your voice sits",
+      zone: { low: "low", midLow: "low-middle", mid: "middle", midHigh: "upper-middle", high: "high" },
+      honest: "<strong>Provisional estimate, not a diagnosis.</strong> Today your voice moves most comfortably between <strong>{low} and {high}</strong>{shift}. That pattern resembles voices classical teachers call <strong>{names}</strong>. A phone mic and a few minutes can't tell those apart; a teacher usually needs months of lessons with a coordinated voice. Range and register shift vary with practice, age, fatigue, time of day and hormonal changes. Your exercises follow your measured range, not the label. Retake the test in 4 to 8 weeks.",
+      honestShift: ", and its register shift shows up near <strong>{note}</strong>",
+      care: "If singing hurts or hoarseness lasts more than three weeks, see an ENT doctor or a speech-language therapist.",
+      planK: "Your plan",
+      planMeta: "{min} min · {n} exercises",
+      octaveUp: "Exercises will sit one octave higher (+1). You can change it in each exercise.",
+      octaveSame: "Exercises stay in their octave (0).",
+      planAbove: "The plan's top note ({note}) is {n} semitone(s) above what you held comfortably: if it's hard, skip it.",
+      planStart: "Start my plan",
+      speechPlanK: "For your speaking voice",
+      speechPlanStart: "Try \"{name}\"",
+      shareK: "Share your result",
+      shareLead: "The image is made on your device. It carries your range and the names, never your voice.",
+      shareLabel: "Include the voice names in the image",
+      shareImage: "Share image",
+      shareDownload: "Download image",
+      shareCopy: "Copy text",
+      shareCopied: "Text copied.",
+      shareSaved: "Image downloaded. If it doesn't show up, press and hold the preview to save it.",
+      shareShown: "Press and hold the image to save it.",
+      shareFail: "Couldn't share. Try \"Download image\".",
+      shareText: "My voice today resembles {names} (comfortable range {range}). A provisional estimate, not a diagnosis. What about yours? {url}",
+      shareTextRange: "My comfortable range today: {range}. What's yours? {url}",
+      cardKicker: "My voice today resembles",
+      cardKickerRange: "My voice today",
+      cardRange: "Comfortable range: {range}",
+      cardDisclaimer: "Provisional estimate · not a diagnosis",
+      cardCta: "What about you? Find your voice in 4 min",
+      cardDev: "Voice still developing",
+      brand: "Vocal & Singing Training",
+      fileName: "my-voice",
+      previewAlt: "Preview of the image to share",
+      retake: "Retake the test",
+      how: "How do we work it out?",
+      whyPlan: "Why these exercises?",
+      howBody: "What weighs most is where you sing comfortably: your held low and high notes and where your song moves. The register shift counts only if heard going up and coming down. Your speaking voice only breaks ties. We don't use the sound's \"brightness\", because every phone changes it. The numbers and their sources (Miller, Doscher, McKinney, Sulter, Printz) are in the project's guide.",
+      ctTitle: "What about countertenor?",
+      ctBody: "A countertenor sings mostly in a trained falsetto; it isn't a type a few minutes of mic can infer. If you sing that way, choose it with your teacher.",
+      manualTitle: "Choose your voice type",
+      manualLead: "Only choose if a teacher has classified you. Otherwise the test is a better guide.",
+      typicalRange: "about {low}–{high}",
+      deniedTitle: "We can't use the microphone",
+      deniedBody: "The browser won't let us hear you. Allow the microphone for this page (the padlock or the icon by the address) and try again.",
+      busyBody: "The microphone is busy with an exercise. Finish it and try again.",
+      tryAgain: "Try again",
+      pickByHand: "Choose my type by hand",
+      lost: "The microphone cut out. Tap Start to go on."
+    }
+  };
+
+  /**
+   * The steps. `need`: the result cannot be placed without it. `maxSec`: when
+   * listening stops on its own. Each step also ends on its own once it has
+   * what it came for (enough()), so nobody waits out a timer.
+   */
+  const STEPS = [
+    { id: "speak", need: false, maxSec: 15 },
+    { id: "glide", need: false, maxSec: 24, taps: true },
+    { id: "low", need: true, maxSec: 15 },
+    { id: "high", need: true, maxSec: 15 },
+    { id: "song", need: false, maxSec: 25 }
+  ];
+  const TICK_MS = 100;
+
+  /** Everything the open dialog knows. Frames are dropped on close. */
+  const st = {
+    screen: "closed",
+    answers: { age: null, training: null, changing: false, hoarse: false },
+    asked: false,
+    step: 0,
+    phase: "ready",
+    frames: {},
+    taps: [],
+    t0: 0,
+    lastVoice: 0,
+    note: null,
+    note2: "",
+    mic: "off",
+    micNote: "",
+    result: null,
+    plan: null,
+    showLabel: true,
+    opener: null,
+    saved: null,
+    timer: 0,
+    share: null
+  };
+
+  /* —— Language and text —— */
+
+  function lang() {
+    return String(doc.documentElement.lang || "es").toLowerCase().startsWith("en") ? "en" : "es";
+  }
+
+  function fill(text, vars) {
+    return String(text).replace(/\{(\w+)\}/g, (m, k) => (vars && vars[k] != null ? String(vars[k]) : m));
+  }
+
+  function tx(key, vars) {
+    const words = COPY[lang()];
+    return fill(words[key] != null ? words[key] : COPY.es[key], vars);
+  }
+
+  function esc(s) {
+    return String(s == null ? "" : s)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  function VT() {
+    return global.VTVoiceType;
+  }
+
+  function note(midi) {
+    return VT().noteName(midi, lang());
+  }
+
+  /** "barítono o tenor" in a sentence; "Barítono o tenor" as a title. */
+  function namesText(names, title) {
+    const words = names.map((n) => VT().NAMES[lang()][n]);
+    const low = words.map((w, i) => (i === 0 && title ? w : w.toLowerCase()));
+    if (low.length < 3) return low.join(` ${tx("or")} `);
+    return `${low.slice(0, -1).join(", ")} ${tx("or")} ${low[low.length - 1]}`;
+  }
+
+  /* —— What is kept —— */
+
+  function history() {
+    const list = global.VTStorage?.getVoiceType?.();
+    return Array.isArray(list) ? list.map((r) => VT().sanitize(r)).filter(Boolean) : [];
+  }
+
+  function lastResult() {
+    return history()[0] || null;
+  }
+
+  function lastLabelled() {
+    return history().find((r) => r.status === "labelled") || null;
+  }
+
+  function keep(result) {
+    if (!global.VTStorage?.setVoiceType || !["labelled", "manual", "developing"].includes(result.status)) return;
+    global.VTStorage.setVoiceType(VT().pushHistory(history(), Object.assign({}, result, { at: Date.now() })));
+  }
+
+  /* —— The way in, on home —— */
+
+  function entryWords() {
+    const r = lastResult();
+    const range = r ? `${note(r.band.low)}–${note(r.band.high)}` : "";
+    if (r && r.status === "developing") return { title: tx("devTitle"), sub: tx("entryDevSub", { range }) };
+    if (r && r.candidates.length) return { title: tx("entryDoneTitle", { names: namesText(r.candidates, false) }), sub: tx("entryDoneSub", { range }) };
+    return { title: tx("entryTitle"), sub: tx("entrySub") };
+  }
+
+  const WAVE = '<svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path d="M4 16h3M9 11v10M14 6v20M19 10v12M24 13v6M28 16h0" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" fill="none"/></svg>';
+
+  function renderEntry() {
+    const host = $("#start-panel .start-main");
+    if (!host || !VT()) return;
+    let box = $("#vtype-entry");
+    if (!box) {
+      box = doc.createElement("div");
+      box.className = "vtype-entry";
+      box.id = "vtype-entry";
+      host.appendChild(box);
+    }
+    const w = entryWords();
+    box.innerHTML = `<button type="button" class="vtype-entry-btn" id="btn-voice-type" aria-haspopup="dialog">
+      <span class="vtype-entry-icon">${WAVE}</span>
+      <span class="vtype-entry-text"><strong>${esc(w.title)}</strong><span>${esc(w.sub)}</span></span>
+      <span class="vtype-entry-go" aria-hidden="true">→</span></button>`;
+  }
+
+  /* —— The dialog —— */
+
+  function dialog() {
+    let modal = $("#vtype");
+    if (modal) return modal;
+    modal = doc.createElement("div");
+    modal.id = "vtype";
+    modal.className = "modal-overlay vtype-overlay";
+    modal.hidden = true;
+    modal.setAttribute("role", "dialog");
+    modal.setAttribute("aria-modal", "true");
+    modal.setAttribute("aria-labelledby", "vtype-title");
+    modal.innerHTML = `<div class="modal-card vtype-card" data-vt-screen="intro">
+      <div class="vtype-top"><span class="vtype-steps" id="vtype-steps" aria-hidden="true"></span>
+      <button type="button" class="btn btn-ghost vtype-close" data-vt="close">×</button></div>
+      <div class="vtype-body" id="vtype-body"></div>
+      <p class="sr-only" id="vtype-live" aria-live="polite"></p></div>`;
+    doc.body.appendChild(modal);
+    modal.addEventListener("click", onClick);
+    modal.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        close();
+      }
+    });
+    return modal;
+  }
+
+  function open(opener) {
+    if (!VT()) return;
+    const modal = dialog();
+    st.opener = opener || doc.activeElement;
+    st.asked = false;
+    st.saved = lastResult();
+    if (st.saved && st.screen === "closed") {
+      st.result = st.saved;
+      st.plan = VT().planFor(st.saved);
+      show("result");
+    } else {
+      show("intro");
+    }
+    modal.hidden = false;
+    global.VTFocusTrap?.activate?.(modal, { initialFocus: "#vtype-title", returnFocus: st.opener || null });
+  }
+
+  function close() {
+    const modal = $("#vtype");
+    if (!modal || modal.hidden) return;
+    stopListening();
+    releaseMic();
+    st.screen = "closed";
+    st.frames = {};
+    st.taps = [];
+    modal.hidden = true;
+    global.VTFocusTrap?.release?.(modal);
+    clearHash();
+    renderEntry();
+  }
+
+  function clearHash() {
+    if (!/^#(tipo-de-voz|voice-type)$/.test(global.location?.hash || "")) return;
+    try {
+      global.history.replaceState(global.history.state, "", global.location.pathname + global.location.search);
+    } catch {
+      /* a sandboxed frame */
+    }
+  }
+
+  /** Draw a screen and move focus to its heading, as a page change would. */
+  function show(screen) {
+    st.screen = screen;
+    const modal = dialog();
+    const card = modal.querySelector(".vtype-card");
+    card.dataset.vtScreen = screen;
+    const body = $("#vtype-body");
+    body.innerHTML = (SCREENS[screen] || SCREENS.intro)();
+    $(".vtype-close", modal).setAttribute("aria-label", tx("close"));
+    paintDots();
+    if (screen === "result") prepareShare();
+    const title = $("#vtype-title");
+    if (title && !modal.hidden) title.focus({ preventScroll: false });
+  }
+
+  function paintDots() {
+    const dots = $("#vtype-steps");
+    if (!dots) return;
+    const on = st.screen === "step";
+    dots.hidden = !on;
+    dots.innerHTML = on ? STEPS.map((s, i) => `<i class="${i < st.step ? "is-done" : i === st.step ? "is-now" : ""}"></i>`).join("") : "";
+  }
+
+  /* —— Screens —— */
+
+  function choice(group, value, label) {
+    const on = st.answers[group] === value;
+    return `<button type="button" class="vtype-choice" data-vt="answer" data-group="${group}" data-value="${value}" aria-pressed="${on}">${esc(label)}</button>`;
+  }
+
+  function toggle(group, label) {
+    const on = !!st.answers[group];
+    return `<button type="button" class="vtype-toggle" data-vt="flag" data-group="${group}" aria-pressed="${on}"><span class="vtype-box" aria-hidden="true"></span>${esc(label)}</button>`;
+  }
+
+  function introScreen() {
+    const missing = st.asked && (!st.answers.age || !st.answers.training);
+    return `<h3 id="vtype-title" tabindex="-1">${esc(tx("introTitle"))}</h3>
+      <p class="vtype-lead">${esc(tx("introLead"))}</p>
+      <div class="vtype-q" role="group" aria-labelledby="vtype-q-age"><p class="vtype-q-k" id="vtype-q-age">${esc(tx("qAge"))}</p>
+        <div class="vtype-choices">${choice("age", "u16", tx("ageU16"))}${choice("age", "16-24", tx("age1624"))}${choice("age", "25+", tx("age25"))}${choice("age", "none", tx("ageNone"))}</div></div>
+      <div class="vtype-q" role="group" aria-labelledby="vtype-q-tr"><p class="vtype-q-k" id="vtype-q-tr">${esc(tx("qTraining"))}</p>
+        <div class="vtype-choices">${choice("training", "none", tx("trNone"))}${choice("training", "choir", tx("trChoir"))}${choice("training", "lessons", tx("trLessons"))}</div></div>
+      <div class="vtype-q" role="group" aria-labelledby="vtype-q-today"><p class="vtype-q-k" id="vtype-q-today">${esc(tx("qToday"))}</p>
+        ${toggle("changing", tx("changing"))}${toggle("hoarse", tx("hoarse"))}</div>
+      <p class="vtype-note">${esc(tx("noGender"))}</p>
+      <p class="vtype-note">${esc(tx("tipQuiet"))}</p>
+      <p class="vtype-error" id="vtype-need" ${missing ? "" : "hidden"}>${esc(tx("needAnswers"))}</p>
+      <div class="vtype-actions"><button type="button" class="btn btn-primary" data-vt="begin" aria-describedby="vtype-need">${esc(tx("begin"))}</button>
+        <button type="button" class="btn btn-ghost" data-vt="manual">${esc(tx("iKnow"))}</button></div>`;
+  }
+
+  function restScreen() {
+    return `<h3 id="vtype-title" tabindex="-1">${esc(tx("restTitle"))}</h3>
+      <p class="vtype-lead">${esc(tx("restBody"))}</p><p class="vtype-note">${esc(tx("restCare"))}</p>
+      <div class="vtype-actions"><button type="button" class="btn btn-primary" data-vt="close">${esc(tx("gotIt"))}</button>
+      <button type="button" class="btn btn-ghost" data-vt="intro">${esc(tx("back"))}</button></div>`;
+  }
+
+  function stepScreen() {
+    const s = STEPS[st.step];
+    const id = s.id;
+    const extra = id === "speak" ? `<p class="vtype-read">${esc(tx("speakText"))}</p>` : "";
+    return `<p class="vtype-k">${esc(tx("stepOf", { n: st.step + 1, total: STEPS.length }))}</p>
+      <h3 id="vtype-title" tabindex="-1">${esc(tx(id + "Title"))}</h3>
+      <p class="vtype-lead">${esc(tx(id + "Body"))}</p>${extra}
+      <div class="vtype-live" data-vt-step="${id}" data-vt-phase="${st.phase}">
+        <p class="vtype-now" id="vtype-now" aria-hidden="true">${esc(st.note || "—")}</p>
+        <canvas class="vtype-trace" id="vtype-trace" width="600" height="120" aria-hidden="true"></canvas>
+        <p class="vtype-status" id="vtype-status" role="status">${esc(statusLine())}</p>
+      </div>
+      <div class="vtype-actions" id="vtype-step-actions">${stepButtons(s)}</div>`;
+  }
+
+  function statusLine() {
+    if (st.phase === "done") return doneLine();
+    if (st.mic === "starting") return tx("micStarting");
+    if (st.phase === "listening") return st.note ? tx("noteNow", { note: st.note }) : tx("listening");
+    return st.micNote || "";
+  }
+
+  function stepButtons(s) {
+    const b = (act, label, cls) => `<button type="button" class="btn ${cls || "btn-ghost"}" data-vt="${act}">${esc(label)}</button>`;
+    if (st.phase === "listening") {
+      const tap = s.taps ? `<button type="button" class="btn vtype-tap" data-vt="tap" aria-label="${esc(tx("changedAria"))}">${esc(tx("changed"))}</button>` : "";
+      return `${tap}${b("done", tx("done"), "btn-primary")}${b("redo", tx("redo"))}`;
+    }
+    if (st.phase === "done") {
+      const last = st.step === STEPS.length - 1;
+      return `${b("next", last ? tx("seeResult") : tx("next"), "btn-primary")}${b("redo", tx("redo"))}`;
+    }
+    const skipNote = s.need ? `<p class="vtype-note">${esc(tx("skipNeeded"))}</p>` : "";
+    return `${b("listen", tx("start"), "btn-primary")}${b("skip", tx("skip"))}${skipNote}`;
+  }
+
+  /** What the finished step heard, in one sentence. */
+  function doneLine() {
+    const id = STEPS[st.step].id;
+    const m = stepMeasure(id);
+    if (id === "glide") return glideLine(m);
+    if (m == null) return tx(id + "None");
+    return tx(id + "Done", { note: note(m) });
+  }
+
+  function glideLine(shift) {
+    const felt = st.taps.length ? ` ${tx("tapsFelt", { n: st.taps.length })}` : "";
+    if (shift.consistent) return tx("glideDone", { note: note(shift.estimate) }) + felt;
+    if (shift.events.length) return tx("glideOne") + felt;
+    return tx("glideNone") + felt;
+  }
+
+  /** The step's answer as one note, for the big readout once it is done. */
+  function resultNote(id) {
+    const m = stepMeasure(id);
+    if (id === "glide") return m.consistent ? note(m.estimate) : "";
+    return m == null ? "" : note(m);
+  }
+
+  /** The one number a step is for, from its own frames. */
+  function stepMeasure(id) {
+    const f = st.frames[id] || [];
+    const T = VT();
+    if (id === "glide") return T.registerShift(f, st.taps);
+    if (id === "low" || id === "high") return T.heldExtreme(f, id);
+    const c = id === "speak" ? T.speakingPitch(f) : T.songCentre(f);
+    return c ? c.p50 : null;
+  }
+
+  function manualScreen() {
+    const T = VT();
+    const rows = T.ORDER.map((id, i) => {
+      const range = tx("typicalRange", { low: note(T.ANCHORS.low[i]), high: note(T.ANCHORS.high[i]) });
+      return `<li><button type="button" class="vtype-pick" data-vt="pick" data-type="${id}"><strong>${esc(T.NAMES[lang()][id])}</strong><span>${esc(range)}</span></button></li>`;
+    }).join("");
+    return `<h3 id="vtype-title" tabindex="-1">${esc(tx("manualTitle"))}</h3>
+      <p class="vtype-lead">${esc(tx("manualLead"))}</p><ul class="vtype-picks">${rows}</ul>
+      <details class="vtype-more"><summary>${esc(tx("ctTitle"))}</summary><p>${esc(tx("ctBody"))}</p></details>
+      <div class="vtype-actions"><button type="button" class="btn btn-ghost" data-vt="intro">${esc(tx("back"))}</button></div>`;
+  }
+
+  function deniedScreen() {
+    const body = st.micNote === "busy" ? tx("busyBody") : tx("deniedBody");
+    return `<h3 id="vtype-title" tabindex="-1">${esc(tx("deniedTitle"))}</h3><p class="vtype-lead">${esc(body)}</p>
+      <div class="vtype-actions"><button type="button" class="btn btn-primary" data-vt="retry">${esc(tx("tryAgain"))}</button>
+      <button type="button" class="btn btn-ghost" data-vt="manual">${esc(tx("pickByHand"))}</button>
+      <button type="button" class="btn btn-ghost" data-vt="close">${esc(tx("close"))}</button></div>`;
+  }
+
+  /* —— The result —— */
+
+  function resultHead(r) {
+    if (r.status === "developing") return `<h3 id="vtype-title" tabindex="-1" class="vtype-name">${esc(tx("devTitle"))}</h3>`;
+    if (r.status === "insufficient") return `<h3 id="vtype-title" tabindex="-1">${esc(tx("insTitle"))}</h3>`;
+    const kicker = r.status === "manual" ? tx("manualKicker") : tx("resultKicker");
+    const words = VT().NAMES[lang()];
+    const first = words[r.candidates[0]];
+    const rest = r.candidates.slice(1).map((n) => words[n].toLowerCase());
+    let second = "";
+    if (rest.length && r.confidence === "medium") second = tx("alsoNear", { name: rest.join(", ") });
+    else if (rest.length) second = `${tx("or")} ${rest.join(` ${tx("or")} `)}`;
+    const pill = r.status === "labelled" ? `<span class="vtype-pill">${esc(tx("provisional"))}</span>` : "";
+    return `<p class="vtype-k">${esc(kicker)} ${pill}</p>
+      <h3 id="vtype-title" tabindex="-1" class="vtype-name" data-vt-names="${esc(r.candidates.join(" "))}">${esc(first)}${second ? `<span class="vtype-name-alt">${esc(second)}</span>` : ""}</h3>`;
+  }
+
+  function fact(k, v) {
+    return `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`;
+  }
+
+  function factsHtml(r) {
+    const low = Math.round(r.band.low);
+    const high = Math.round(r.band.high);
+    const rows = [fact(tx("factRange"), tx("factRangeVal", { low: note(low), high: note(high), n: high - low }))];
+    if (r.status === "manual") return `<dl class="vtype-facts">${rows.join("")}</dl>`;
+    if (r.sung) rows.push(fact(tx("factSong"), tx("around", { note: note(r.center) })));
+    rows.push(fact(tx("factShift"), shiftText(r)));
+    const felt = r.shift && r.shift.felt && r.shift.felt.length ? r.shift.felt : null;
+    if (felt) rows.push(fact(tx("factFelt"), note(felt.reduce((a, b) => a + b, 0) / felt.length)));
+    if (Number.isFinite(r.speak)) rows.push(fact(tx("factSpeak"), tx("around", { note: note(r.speak) })));
+    rows.push(fact(tx("factZone"), COPY[lang()].zone[r.zone] || ""));
+    return `<dl class="vtype-facts">${rows.join("")}</dl>`;
+  }
+
+  function shiftText(r) {
+    const at = VT().shiftNote(r);
+    return at != null ? tx("factShiftVal", { note: note(at) }) : tx("factShiftNone");
+  }
+
+  /** The keyboard from C2 to C6 with the comfortable band lit (no colour alone: the band also has edges and notes). */
+  function keyboardSvg(r) {
+    const keys = VT().keyboard(r.band);
+    const rect = (k) =>
+      `<rect x="${(k.x * 100).toFixed(3)}" y="0" width="${(k.w * 100).toFixed(3)}" height="${k.black ? 25 : 40}" class="${[k.black ? "is-black" : "", k.lit ? "is-in" : ""].join(" ").trim()}" data-midi="${k.midi}"/>`;
+    const labels = keys.filter((k) => !k.black && k.midi % 12 === 0).map((k) => `<span style="left:${((k.x + k.w / 2) * 100).toFixed(2)}%">${esc(note(k.midi))}</span>`);
+    const label = `${tx("factRange")}: ${note(r.band.low)} – ${note(r.band.high)}`;
+    return `<figure class="vtype-keyboard"><svg class="vtype-keys" viewBox="0 0 100 40" preserveAspectRatio="none" role="img" aria-label="${esc(label)}">${keys.map(rect).join("")}</svg>
+      <div class="vtype-keys-labels" aria-hidden="true">${labels.join("")}</div></figure>`;
+  }
+
+  function honestHtml(r) {
+    if (r.status === "developing") return `<p class="vtype-honest">${esc(tx("devBody", { low: note(r.band.low), high: note(r.band.high) }))}</p>`;
+    if (r.status === "manual") return `<p class="vtype-honest">${esc(tx("manualNote"))}</p>`;
+    const at = VT().shiftNote(r);
+    const shift = at != null ? fill(COPY[lang()].honestShift, { note: esc(note(at)) }) : "";
+    const body = fill(COPY[lang()].honest, { low: esc(note(r.band.low)), high: esc(note(r.band.high)), shift, names: esc(namesText(r.candidates, false)) });
+    return `<p class="vtype-honest">${body}</p><p class="vtype-note">${esc(tx("care"))}</p>`;
+  }
+
+  function planHtml(r) {
+    const plan = st.plan;
+    const set = plan && global.VTSets?.resolve?.(plan.id);
+    if (!set) return "";
+    const octave = plan.octave === 1 ? tx("octaveUp") : tx("octaveSame");
+    const above = plan.above > 0 ? `<p class="vtype-note">${esc(tx("planAbove", { note: note(plan.top), n: plan.above }))}</p>` : "";
+    const speech = global.VTSets.resolve("vt-narrative");
+    const speechBox = speech && r.status !== "developing"
+      ? `<div class="vtype-plan vtype-plan-speech"><p class="vtype-k">${esc(tx("speechPlanK"))}</p><p>${esc(speech.goal)}</p>
+        <button type="button" class="btn btn-ghost" data-vt="startset" data-set-id="vt-narrative">${esc(tx("speechPlanStart", { name: speech.name }))}</button></div>`
+      : "";
+    return `<section class="vtype-plan" aria-labelledby="vtype-plan-name"><p class="vtype-k">${esc(tx("planK"))}</p>
+      <h4 id="vtype-plan-name">${esc(set.name)}</h4><p class="vtype-plan-meta">${esc(tx("planMeta", { min: set.minutes, n: set.order.length }))}</p>
+      <p>${esc(set.goal)}</p><p class="vtype-note">${esc(octave)}</p>${above}
+      <details class="vtype-more"><summary>${esc(tx("whyPlan"))}</summary><p>${esc(set.why)}</p><p class="vtype-src">${esc(set.src)}</p></details>
+      <button type="button" class="btn btn-primary" data-vt="startset" data-set-id="${esc(plan.id)}">${esc(tx("planStart"))} (${esc(set.minutes)} min)</button></section>${speechBox}`;
+  }
+
+  function shareHtml(r) {
+    if (r.status === "insufficient") return "";
+    const labelToggle = r.status === "developing" ? "" : `<button type="button" class="vtype-toggle" data-vt="label" aria-pressed="${st.showLabel}"><span class="vtype-box" aria-hidden="true"></span>${esc(tx("shareLabel"))}</button>`;
+    return `<section class="vtype-share" aria-labelledby="vtype-share-k"><p class="vtype-k" id="vtype-share-k">${esc(tx("shareK"))}</p>
+      <p class="vtype-note">${esc(tx("shareLead"))}</p>${labelToggle}
+      <div class="vtype-preview" id="vtype-preview"></div>
+      <div class="vtype-actions"><button type="button" class="btn btn-ghost" data-vt="share">${esc(tx("shareImage"))}</button>
+      <button type="button" class="btn btn-ghost" data-vt="download">${esc(tx("shareDownload"))}</button>
+      <button type="button" class="btn btn-ghost" data-vt="copy">${esc(tx("shareCopy"))}</button></div>
+      <p class="vtype-share-status" id="vtype-share-status" role="status"></p></section>`;
+  }
+
+  function resultScreen() {
+    const r = st.result;
+    if (r.status === "insufficient") {
+      return `${resultHead(r)}<p class="vtype-lead">${esc(tx("insBody"))}</p>
+        <div class="vtype-actions"><button type="button" class="btn btn-primary" data-vt="retake">${esc(tx("retake"))}</button>
+        <button type="button" class="btn btn-ghost" data-vt="manual">${esc(tx("pickByHand"))}</button></div>`;
+    }
+    return `${resultHead(r)}${keyboardSvg(r)}${factsHtml(r)}${honestHtml(r)}${planHtml(r)}${shareHtml(r)}
+      <details class="vtype-more"><summary>${esc(tx("how"))}</summary><p>${esc(tx("howBody"))}</p></details>
+      <details class="vtype-more"><summary>${esc(tx("ctTitle"))}</summary><p>${esc(tx("ctBody"))}</p></details>
+      <div class="vtype-actions"><button type="button" class="btn btn-ghost" data-vt="retake">${esc(tx("retake"))}</button>
+      <button type="button" class="btn btn-ghost" data-vt="close">${esc(tx("close"))}</button></div>`;
+  }
+
+  const SCREENS = { intro: introScreen, rest: restScreen, step: stepScreen, manual: manualScreen, denied: deniedScreen, result: resultScreen };
+
+  /* —— Clicks —— */
+
+  const ACTIONS = {
+    close: () => close(),
+    intro: () => show("intro"),
+    answer: (btn) => {
+      st.answers[btn.dataset.group] = btn.dataset.value;
+      repaintChoices(btn.dataset.group);
+    },
+    flag: (btn) => {
+      st.answers[btn.dataset.group] = !st.answers[btn.dataset.group];
+      btn.setAttribute("aria-pressed", String(st.answers[btn.dataset.group]));
+    },
+    begin: () => begin(),
+    manual: () => {
+      stopListening();
+      releaseMic();
+      show("manual");
+    },
+    pick: (btn) => finishWith(VT().manual(btn.dataset.type)),
+    listen: () => listen(),
+    done: () => endStep(),
+    redo: () => redo(),
+    skip: () => skip(),
+    next: () => next(),
+    tap: () => tap(),
+    retry: () => {
+      show("step");
+      listen();
+    },
+    retake: () => retake(),
+    startset: (btn) => startPlan(btn.dataset.setId),
+    label: (btn) => {
+      st.showLabel = !st.showLabel;
+      btn.setAttribute("aria-pressed", String(st.showLabel));
+      prepareShare();
+    },
+    share: () => doShare("share"),
+    download: () => doShare("download"),
+    copy: () => doShare("copy")
+  };
+
+  function onClick(e) {
+    const modal = $("#vtype");
+    if (e.target === modal) return close();
+    const btn = e.target.closest && e.target.closest("[data-vt]");
+    if (!btn || btn.disabled) return;
+    const act = ACTIONS[btn.dataset.vt];
+    if (act) act(btn);
+  }
+
+  function repaintChoices(group) {
+    doc.querySelectorAll(`#vtype [data-group="${group}"]`).forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.value === st.answers[group])));
+    if (st.answers.age && st.answers.training) $("#vtype-need")?.setAttribute("hidden", "");
+  }
+
+  function begin() {
+    st.asked = true;
+    if (!st.answers.age || !st.answers.training) {
+      $("#vtype-need")?.removeAttribute("hidden");
+      const first = doc.querySelector(`#vtype [data-group="${st.answers.age ? "training" : "age"}"]`);
+      first?.focus();
+      return;
+    }
+    if (st.answers.hoarse) return show("rest");
+    st.step = 0;
+    st.phase = "ready";
+    st.frames = {};
+    st.taps = [];
+    st.note = null;
+    show("step");
+    listen();
+  }
+
+  /* —— The microphone, borrowed from the app's engine —— */
+
+  function engine() {
+    return global.VTApp?.getState?.()?.practice || null;
+  }
+
+  function micBusy(eng) {
+    const s = global.VTApp?.getState?.() || {};
+    return !!(s.practiceLive || s.practiceStarting || (st.mic === "off" && (eng.running || eng.starting)));
+  }
+
+  /** Called inside the tap: audio is unlocked before anything awaits (iOS). */
+  function startMic() {
+    const eng = engine();
+    if (!eng) return micFailed("denied");
+    if (micBusy(eng)) return micFailed("busy");
+    if (global.VTTour?.needsMicPrimer?.()) {
+      global.VTTour.showMicPrimer(() => listen(), { onDecline: () => micFailed("denied") });
+      return;
+    }
+    const unlocked = global.VTPiano?.unlock?.() || Promise.resolve();
+    st.mic = "starting";
+    borrow(eng);
+    Promise.resolve(unlocked)
+      .catch(() => {})
+      .then(() => eng.start({ record: false }))
+      .then(() => {
+        global.VTPiano?.resume?.()?.catch?.(() => {});
+        if (st.mic !== "starting") return;
+        st.mic = eng.running ? "on" : "off";
+        if (st.mic === "on") beginListening();
+        else micFailed("denied");
+      })
+      .catch(() => micFailed("denied"));
+  }
+
+  const borrowed = { eng: null, onFrame: null, onStatus: null };
+
+  function borrow(eng) {
+    if (borrowed.eng) return;
+    borrowed.eng = eng;
+    borrowed.onFrame = eng.onFrame;
+    borrowed.onStatus = eng.onStatus;
+    eng.onFrame = onFrame;
+    eng.onStatus = (s) => {
+      if (typeof borrowed.onStatus === "function") borrowed.onStatus(s);
+      if (["mic-muted", "mic-ended", "input-interrupted"].includes(s)) micLost();
+    };
+  }
+
+  function releaseMic() {
+    const eng = borrowed.eng;
+    st.mic = "off";
+    if (!eng) return;
+    try {
+      eng.stop();
+    } catch {
+      /* already stopped */
+    }
+    eng.onFrame = borrowed.onFrame;
+    eng.onStatus = borrowed.onStatus;
+    borrowed.eng = null;
+  }
+
+  function micFailed(why) {
+    stopListening();
+    releaseMic();
+    st.micNote = why;
+    show("denied");
+  }
+
+  function micLost() {
+    if (st.screen !== "step") return;
+    stopListening();
+    releaseMic();
+    st.phase = "ready";
+    st.micNote = tx("lost");
+    show("step");
+  }
+
+  /* —— A step —— */
+
+  function listen() {
+    st.micNote = "";
+    if (st.mic !== "on") {
+      startMic();
+      if (st.screen === "step") repaintStep();
+      return;
+    }
+    beginListening();
+  }
+
+  function beginListening() {
+    const id = STEPS[st.step].id;
+    st.frames[id] = [];
+    if (id === "glide") st.taps = [];
+    st.t0 = global.performance.now();
+    st.lastVoice = 0;
+    st.note = null;
+    st.phase = "listening";
+    clearInterval(st.timer);
+    st.timer = setInterval(tick, TICK_MS);
+    repaintStep();
+  }
+
+  function stopListening() {
+    clearInterval(st.timer);
+    st.timer = 0;
+  }
+
+  function onFrame(fr) {
+    if (st.phase !== "listening" || !fr || fr.manualSound) return;
+    const t = (global.performance.now() - st.t0) / 1000;
+    const hz = Number.isFinite(fr.rawFreq) ? fr.rawFreq : null;
+    const conf = Number.isFinite(fr.clarity) ? fr.clarity : hz ? 0.7 : 0;
+    const id = STEPS[st.step].id;
+    (st.frames[id] = st.frames[id] || []).push({ t, hz, conf });
+    if (hz && conf >= 0.6) {
+      st.lastVoice = t;
+      st.note2 = note(VT().toMidi(hz));
+    }
+  }
+
+  function elapsed() {
+    return (global.performance.now() - st.t0) / 1000;
+  }
+
+  /** Each step ends on its own once it has what it came for. */
+  function enough(id) {
+    const t = elapsed();
+    const quiet = t - st.lastVoice;
+    const f = st.frames[id] || [];
+    const T = VT();
+    const voiced = () => T.voicedSeconds(T.voicedTrack(f));
+    // The sentence holds about 3–4 s of voice; a second of quiet after it means it was read.
+    if (id === "speak") return voiced() >= 3.5 && quiet > 1;
+    if (id === "glide") return t > 8 && quiet > 1.2 && voiced() >= 4;
+    if (id === "song") return voiced() >= 10 && quiet > 1.5;
+    return quiet > 0.7 && st.lastVoice > 0 && T.heldExtreme(f, id) != null;
+  }
+
+  let lastCheck = 0;
+
+  function tick() {
+    if (st.phase !== "listening") return stopListening();
+    const s = STEPS[st.step];
+    st.note = st.lastVoice && elapsed() - st.lastVoice < 0.4 ? st.note2 : null;
+    paintLive(s);
+    const now = global.performance.now();
+    if (now - lastCheck < 400) return;
+    lastCheck = now;
+    if (elapsed() >= s.maxSec || enough(s.id)) endStep();
+  }
+
+  function paintLive(s) {
+    const now = $("#vtype-now");
+    if (now) now.textContent = st.note || "—";
+    const status = $("#vtype-status");
+    const left = Math.max(0, Math.ceil(s.maxSec - elapsed()));
+    const line = st.note ? tx("noteNow", { note: st.note }) : elapsed() > 3 && !st.lastVoice ? tx("silence") : tx("listening");
+    if (status) status.textContent = `${line} · ${tx("timeLeft", { s: left })}`;
+    drawTrace();
+  }
+
+  /** The last eight seconds of pitch, C2 to C6, octaves ruled. */
+  function drawTrace() {
+    const cv = $("#vtype-trace");
+    const g = cv && cv.getContext && cv.getContext("2d");
+    if (!g) return;
+    const W = cv.width;
+    const H = cv.height;
+    g.clearRect(0, 0, W, H);
+    const y = (m) => H - ((m - 36) / 48) * H;
+    g.strokeStyle = "rgba(197,210,228,0.18)";
+    [48, 60, 72].forEach((m) => {
+      g.beginPath();
+      g.moveTo(0, y(m));
+      g.lineTo(W, y(m));
+      g.stroke();
+    });
+    const f = st.frames[STEPS[st.step].id] || [];
+    const t1 = elapsed();
+    g.fillStyle = "#9b8ff5";
+    for (let i = Math.max(0, f.length - 600); i < f.length; i += 1) {
+      const p = f[i];
+      if (!p.hz || p.conf < 0.6 || t1 - p.t > 8) continue;
+      g.fillRect(W - ((t1 - p.t) / 8) * W, y(VT().toMidi(p.hz)) - 1.5, 3, 3);
+    }
+  }
+
+  function repaintStep() {
+    const box = $("#vtype-body .vtype-live");
+    if (!box) return;
+    box.dataset.vtPhase = st.phase;
+    const status = $("#vtype-status");
+    if (status) status.textContent = statusLine();
+    const actions = $("#vtype-step-actions");
+    if (actions) actions.innerHTML = stepButtons(STEPS[st.step]);
+  }
+
+  function endStep() {
+    if (st.phase !== "listening") return;
+    stopListening();
+    st.phase = "done";
+    st.note = null;
+    repaintStep();
+    const big = $("#vtype-now");
+    if (big) big.textContent = resultNote(STEPS[st.step].id) || "—";
+    const line = doneLine();
+    const live = $("#vtype-live");
+    if (live) live.textContent = line;
+    $("#vtype-step-actions [data-vt='next']")?.focus();
+  }
+
+  function redo() {
+    stopListening();
+    st.phase = "ready";
+    listen();
+  }
+
+  function skip() {
+    stopListening();
+    st.frames[STEPS[st.step].id] = [];
+    next();
+  }
+
+  function next() {
+    stopListening();
+    if (st.step >= STEPS.length - 1) return finish();
+    st.step += 1;
+    st.phase = "ready";
+    st.note = null;
+    show("step");
+    if (st.mic === "on") beginListening();
+  }
+
+  function tap() {
+    if (st.phase !== "listening" || STEPS[st.step].id !== "glide") return;
+    st.taps.push(elapsed());
+    const live = $("#vtype-live");
+    if (live) live.textContent = tx("tapsFelt", { n: st.taps.length });
+  }
+
+  /* —— Finishing —— */
+
+  function finish() {
+    stopListening();
+    releaseMic();
+    const T = VT();
+    const m = T.measure({
+      speak: st.frames.speak,
+      glide: { frames: st.frames.glide || [], taps: st.taps },
+      low: st.frames.low,
+      high: st.frames.high,
+      song: st.frames.song
+    });
+    const result = T.classify(st.answers, m, lastLabelled(), Date.now());
+    st.frames = {};
+    finishWith(result);
+  }
+
+  function finishWith(result) {
+    if (!result) return;
+    st.result = result;
+    st.plan = VT().planFor(result);
+    keep(result);
+    show("result");
+  }
+
+  function retake() {
+    stopListening();
+    releaseMic();
+    st.result = null;
+    st.step = 0;
+    st.phase = "ready";
+    show("intro");
+  }
+
+  /** Close, set the exercises' octave for the plan, and run it as a set. */
+  function startPlan(id) {
+    const plan = id === "vt-narrative" ? { id, octave: null } : st.plan;
+    if (!plan || !global.VTSets?.resolve?.(plan.id)) return;
+    close();
+    const current = global.VTApp?.getOctaveShift?.();
+    if (plan.octave != null && current !== plan.octave) global.VTApplyOctaveShift?.(plan.octave, { source: "voiceType" });
+    global.VTSets.start(plan.id);
+  }
+
+  /* —— Sharing (js/voice-share.js draws and sends; nothing of the voice goes) —— */
+
+  function shareUrl() {
+    const loc = global.location;
+    return `${loc.origin}${loc.pathname}#${lang() === "en" ? "voice-type" : "tipo-de-voz"}`;
+  }
+
+  function shareCard() {
+    const r = st.result;
+    const label = st.showLabel && r.status !== "developing";
+    const words = VT().NAMES[lang()];
+    const range = `${note(r.band.low)}–${note(r.band.high)}`;
+    return {
+      kicker: label ? tx("cardKicker") : tx("cardKickerRange"),
+      title: label ? words[r.candidates[0]] : r.status === "developing" ? tx("cardDev") : range,
+      alt: label && r.candidates.length > 1 ? `${tx("or")} ${r.candidates.slice(1).map((n) => words[n].toLowerCase()).join(` ${tx("or")} `)}` : "",
+      pill: r.status === "labelled" && label ? tx("provisional") : "",
+      band: { low: Math.round(r.band.low), high: Math.round(r.band.high) },
+      range: tx("cardRange", { range }),
+      date: new Date().toLocaleDateString(lang() === "en" ? "en-GB" : "es-ES", { day: "numeric", month: "short", year: "numeric" }),
+      disclaimer: tx("cardDisclaimer"),
+      cta: tx("cardCta"),
+      url: shareUrl().replace(/^https?:\/\//, ""),
+      noteName: (m) => note(m),
+      text: label ? tx("shareText", { names: namesText(r.candidates, false), range, url: shareUrl() }) : tx("shareTextRange", { range, url: shareUrl() }),
+      brand: tx("brand"),
+      file: `${tx("fileName")}-${new Date().toISOString().slice(0, 10)}.png`
+    };
+  }
+
+  function prepareShare() {
+    const S = global.VTVoiceShare;
+    if (!S || !st.result || st.result.status === "insufficient") return;
+    st.share = shareCard();
+    S.prepare(st.share).then((blob) => S.preview($("#vtype-preview"), blob, tx("previewAlt")));
+  }
+
+  function doShare(how) {
+    const S = global.VTVoiceShare;
+    const status = $("#vtype-share-status");
+    if (!S || !st.share) return;
+    S.send(how, st.share).then((outcome) => {
+      const say = { copied: tx("shareCopied"), saved: tx("shareSaved"), shown: tx("shareShown"), failed: tx("shareFail") }[outcome];
+      if (status) status.textContent = say || "";
+    });
+  }
+
+  /* —— Wiring —— */
+
+  function onHidden() {
+    if (doc.visibilityState !== "hidden" || st.screen !== "step" || st.phase !== "listening") return;
+    stopListening();
+    releaseMic();
+    st.phase = "ready";
+    st.micNote = tx("paused");
+    show("step");
+  }
+
+  function onLanguage() {
+    renderEntry();
+    const modal = $("#vtype");
+    if (modal && !modal.hidden) show(st.screen);
+  }
+
+  function bind() {
+    renderEntry();
+    doc.addEventListener("click", (e) => {
+      const b = e.target.closest && e.target.closest("#btn-voice-type");
+      if (b) open(b);
+    });
+    doc.addEventListener("visibilitychange", onHidden);
+    if (global.MutationObserver) {
+      new MutationObserver(onLanguage).observe(doc.documentElement, { attributes: true, attributeFilter: ["lang"] });
+      const home = $("#view-home");
+      if (home) new MutationObserver(() => !home.classList.contains("active") && close()).observe(home, { attributes: true, attributeFilter: ["class"] });
+    }
+    if (/^#(tipo-de-voz|voice-type)$/.test(global.location?.hash || "")) setTimeout(() => open(null), 0);
+  }
+
+  global.VTVoiceFinder = {
+    open,
+    close,
+    state: () => ({ screen: st.screen, step: STEPS[st.step]?.id, phase: st.phase, mic: st.mic, result: st.result, plan: st.plan, answers: Object.assign({}, st.answers) }),
+    renderEntry,
+    COPY,
+    STEPS
+  };
+
+  if (doc.readyState === "loading") doc.addEventListener("DOMContentLoaded", bind);
+  else bind();
+})(window);

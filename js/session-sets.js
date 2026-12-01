@@ -1238,6 +1238,20 @@
 
   /* —— The sets —— */
 
+  /** The voice finder's plans (js/voice-type.js): run like any set, listed only by the finder. */
+  function voiceSets() {
+    return Array.isArray(global.VT_VOICE_SETS) ? global.VT_VOICE_SETS : [];
+  }
+
+  /**
+   * The set as analytics names it. A voice-type plan goes as "voice-plan" only:
+   * its own id says which band the test measured, and "vt-developing" would
+   * say the singer is under 16 or on hormone treatment (docs/66).
+   */
+  function eventSetId(set) {
+    return set.kind === "voice" ? "voice-plan" : set.id;
+  }
+
   /**
    * A set ready to run and to show, in the page's language. Steps whose
    * exercise this build does not have are left out, as the basics do; a set
@@ -1245,7 +1259,7 @@
    * @returns {{ id, track, grade, order: string[], sec: Object<string,number>, totalSec: number, minutes: number, name, goal, why, tip, src } | null}
    */
   function resolve(id) {
-    const def = [...SETS, ...SKILL_SETS].find((s) => s.id === id);
+    const def = [...SETS, ...SKILL_SETS].find((s) => s.id === id) || voiceSets().find((s) => s.id === id);
     if (!def) return null;
     const order = [];
     const sec = {};
@@ -1364,7 +1378,7 @@
     if (set.kind === "skill" && !skillAccess().allowed) return null;
     closeDialogs();
     if (hooks.getTab?.() !== set.track) hooks.setTab?.(set.track);
-    track("set_start", { set: set.id, track: set.track, steps: set.order.length, sec: set.totalSec });
+    track("set_start", { set: eventSetId(set), track: set.track, steps: set.order.length, sec: set.totalSec });
     return (
       hooks.startSet?.({
         order: set.order,
@@ -1658,6 +1672,8 @@
    */
   function noteGoalCompletion(set, n) {
     if (set.kind === "skill") return;
+    // A voice-type plan is a starting point picked from a short mic test, not a goal reached (docs/66).
+    if (set.kind === "voice") return;
     if (global.VTPath) global.VTPath.noteSet(set.id, n, set.order.length);
   }
 
@@ -1666,7 +1682,7 @@
     const set = resolve(session.set);
     if (!set) return false;
     const n = practisedCount(set.order);
-    track("set_complete", { set: set.id, track: set.track, practiced: n, steps: set.order.length });
+    track("set_complete", { set: eventSetId(set), track: set.track, practiced: n, steps: set.order.length });
     // Sets keep no record of their own; Tu camino keeps the one that a set was finished.
     // Only established goal routines earn their existing set milestone.
     noteGoalCompletion(set, n);

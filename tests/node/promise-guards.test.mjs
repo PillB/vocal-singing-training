@@ -150,7 +150,16 @@ export const EGRESS = {
     "runCycle › VTAccount.request": [1, "their progress (days, ratings, minutes) written to their account; takes stay (sync.js header)"],
     "flush › VTAccount.request": [1, "the same, on the way out of the page"]
   },
-  "js/tour.js": { "render › set:href": [1, "a link to the guide"] }
+  "js/tour.js": { "render › set:href": [1, "a link to the guide"] },
+  "js/voice-share.js": {
+    "preview › createElement:img": [1, "the voice-type share image shown on the page, from its blob: address, on the device"],
+    "preview › set:src": [1, "its blob: address"],
+    "viaShare › share": [
+      1,
+      "the voice-type share image (or its sentence), handed to the system share sheet only when the singer presses Share: drawn from names, a note range and a date (js/voice-finder.js shareCard), never frames, a take or the speaking pitch; the singer picks where it goes"
+    ],
+    "download › set:href": [1, "the same image downloaded from its blob: address"]
+  }
 };
 
 /** The files that hear the voice or read a take, and what they use to. */
@@ -358,6 +367,7 @@ export const GUEST_KEYS = {
   achievements: "vt_achievements_v1",
   days: "vt_days_v1",
   loop: "vt_loop_v1",
+  voiceType: "vt_voice_type_v1",
   DB_NAME: "vt_recordings_db",
   DB_STORE: "recordings"
 };

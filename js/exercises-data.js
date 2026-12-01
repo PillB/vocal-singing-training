@@ -46,7 +46,7 @@ window.VT_EXERCISES = {
       title: "Maintain Volume",
       durationMin: 5,
       original: "Count from 1 to 10 keeping the same energy throughout. Until you naturally run out of breath.",
-      research: "Volume signals confidence and authority.",
+      research: "Loudness is one of the cues listeners use to judge how sure a speaker sounds. Aim for a voice that is easy to hear and steady to the end of the phrase: not fading away, not shouting.",
       steps: [
         "Inhale comfortably (not a huge gasp).",
         "Count 1 to 10 at one steady energy and volume — no fade at 8–10, no blast at 1.",
@@ -74,7 +74,7 @@ window.VT_EXERCISES = {
       title: "Lift Soft Palate",
       durationMin: 2,
       original: "1–2 min stick tongue out and count to 60.",
-      research: "Open oral space improves resonance and reduces nasal collapse in speech.",
+      research: "Raising the soft palate closes the way into the nose, so oral vowels sound less nasal, and more space in the mouth changes the colour of the voice. Whether that sounds better depends on your voice and the room: let your recording decide.",
       steps: [
         "Gently stick your tongue out (comfortable stretch, not pain).",
         "Count aloud to 60 with a taller oral space — think gentle yawn or “hot potato.”",
@@ -259,7 +259,7 @@ window.VT_EXERCISES = {
       title: "Improve Fluency (Metaphors)",
       durationMin: 10,
       original: "Improve fluency: Metaphors book.",
-      research: "Metaphorical language increases memorability and fluency under pressure.",
+      research: "Concrete images tend to be remembered better than abstract statements. Practising a few metaphors gives you phrases ready to hand; this app does not claim it makes you more fluent under pressure.",
       steps: [
         "Collect a few strong metaphors.",
         "Pick 5 dry topics; speak 1 minute each with one fresh metaphor.",
@@ -314,7 +314,7 @@ window.VT_EXERCISES = {
       durationMin: 8,
       original: "Strategic silence for processing, authority, and fewer fillers.",
       research:
-        "Pauses give listeners time to process, give you time to think, and replace um/uh with intentional silence — increasing clarity, authority, and credibility.",
+        "Pauses give listeners time to process and you time to think, and a pause can take the place of an um or uh.",
       steps: [
         "Choose a 60–90 second topic you know well.",
         "Speak it once at normal pace (baseline).",
@@ -346,7 +346,7 @@ window.VT_EXERCISES = {
       durationMin: 8,
       original: "When you feel um/ah rising, pause instead.",
       research:
-        "Fillers chip credibility. The fix isn’t faster speech — it’s getting comfortable with silence so the brain chooses pause over clutter.",
+        "Many fillers can make a talk sound less prepared, though an occasional um also tells listeners that something considered is coming. The aim is not zero fillers or faster speech: it is being at ease with a short silence.",
       steps: [
         "Pick a topic and speak for 2 minutes without stopping yourself mid-flow.",
         "Replay or note every um, uh, like, you know, so…",
@@ -409,7 +409,7 @@ window.VT_EXERCISES = {
       durationMin: 6,
       original: "Volume theory: control the full range from intimate to projected without strain.",
       research:
-        "Volume shows confidence and authority when controlled. Laddering builds flexible dynamics for different rooms and moments.",
+        "Speaking at a level the room can hear, without strain, is one of the cues listeners read as confidence. The ladder trains moving between levels, so you can choose one for each room and moment.",
       steps: [
         "Pick one short sentence you use often (8–12 words).",
         "Say it at 5 levels: 1 very soft voice (not a whisper) → 2 soft → 3 conversational → 4 projected → 5 full room (no shouting).",
@@ -471,7 +471,7 @@ window.VT_EXERCISES = {
       durationMin: 8,
       original: "Visual channel of communication: purposeful gestures amplify message.",
       research:
-        "Record-review emphasizes hand gestures and body language as equal to vocal foundations.",
+        "Gestures that match what you say help listeners understand you, and moving your hands may also help you find your words. Keep them in time with the meaning, not constant.",
       steps: [
         "Speak 60s with hands in pockets or clasped (notice deadness).",
         "Re-do with open palms, intentional beats on key words.",
@@ -621,7 +621,7 @@ window.VT_EXERCISES = {
       durationMin: 8,
       original: "Match and gently lead the room’s energy — charisma as calibrated presence.",
       research:
-        "Charisma often looks like calibrated energy: match the listener, then lead slightly. Too flat loses people; too high overwhelms.",
+        "People tend to bring their pace and energy closer to the person they talk to, and listeners often respond well to it. Matching, then leading slightly, is a coaching habit to try, not a proven charisma formula.",
       steps: [
         "Practice three energy levels for the same 30s message: low, medium, high.",
         "Imagine three listeners (tired colleague, excited friend, formal panel).",
@@ -781,7 +781,7 @@ window.VT_EXERCISES = {
       original:
         "Use a gentle vocal fry to feel cord closure, then ease into a clear /A/ with steady air (no force).",
       research:
-        "A soft fry can help you feel efficient cord contact before clear tone; keep air steady so the sound stays free, not breathy or pressed.",
+        "Some teachers use a short, soft fry to find a gentle onset before a clear tone; the support for it is teaching experience, not trials. Keep the fry brief and quiet and the air steady, and stop if your throat tightens.",
       steps: [
         "Inhale gently through the nose (~3 seconds) — enough air, not a huge gasp.",
         "Start a soft vocal fry on /A/ (creaky-door feel) to sense cord closure.",
@@ -822,7 +822,7 @@ window.VT_EXERCISES = {
       research: "Chord-anchored solfège builds pitch center with speech-like ease.",
       steps: [
         "Warm with a few gentle fry→/A/ onsets if helpful.",
-        "Play a progression (mid-lower male range).",
+        "Play a progression in a comfortable middle range (the octave control moves it for your voice).",
         "On each chord, sing /A/ on chord tones with good closure and steady air.",
         "Complete 5 progressions × 5 repetitions.",
         "Enable Sustain on the piano so each chord rings 3–5s while you home in."
@@ -1141,7 +1141,7 @@ window.VT_EXERCISES = {
       original:
         "Low notes with more body: aim the sound at a lower place, with the soft palate open, without pushing the voice down.",
       research:
-        "Low notes benefit from a lower resonance reference and the sensation of weight near the chest. The gain comes from where the sound is aimed, not from pressing it downwards.",
+        "In this class, low notes are found with a lower resonance reference and a feeling of weight near the chest. That buzz is real, but the chest adds little to the sound others hear: use it as a guide, and never press the sound downwards.",
       steps: [
         "Open the pre-yawn space first — the low zone still needs the soft palate.",
         "Speak a low phrase with body, for example 'Buenas noches, mucho gusto', not your everyday voice.",
@@ -1179,7 +1179,7 @@ window.VT_EXERCISES = {
       original:
         "The middle zone is the one closest to everyday speech: repeat 'Hola, hola' on the given notes, natural and relaxed.",
       research:
-        "The middle register sits near the pharynx and near the speaking voice, which is why it is the easiest zone to find and the best reference for how little effort singing should take.",
+        "Middle-voice notes sit close to the pitch you speak at, which is why they are usually the easiest to find and a good reference for how little effort singing should take.",
       steps: [
         "Say 'Hola, ¿qué tal?' the way you would to someone in the room. That is the target colour.",
         "Sing 'Hola, hola' on the middle targets with the same easy production.",
@@ -1217,7 +1217,7 @@ window.VT_EXERCISES = {
       original:
         "Deliberately nasal and bright 'YA, YA, YA' to find the upper mask, the buzz you may feel in the nose, the front of the face, the sinuses and the forehead.",
       research:
-        "An exaggerated nasal sound is the quickest way to locate the upper resonance area. The exaggeration is the finder, not the final tone — once the place is found the sound is balanced back.",
+        "In this class an exaggerated nasal sound is used to find the upper resonance area quickly. The exaggeration is the finder, not the final tone: once the place is found the sound is balanced back. “Mask” and “placement” are sensations, not places the sound goes.",
       steps: [
         "Exaggerate on purpose: 'YA, YA, YA' as nasal and bright as you can make it.",
         "Notice buzzing sensations around the face. Treat them as a cue for tone colour, not where sound literally travels.",
@@ -1410,7 +1410,7 @@ window.VT_EXERCISES = {
       durationMin: 5,
       original: "Lip bubbles balance airflow and fold vibration with less strain.",
       research:
-        "Semi-occluded vocal tract (lip trills) create back pressure that supports efficient phonation — standard modern warm-up.",
+        "Lip trills partly close the mouth, which raises the air pressure above the vocal folds and can let them vibrate with less effort. In singers the measured effects are small and mixed, but it is a safe, standard warm-up.",
       steps: [
         "Relax lips; blow a steady ‘brrr’ / bubble without voice first.",
         "Add gentle pitch on the bubble — siren up and down in mid-low range.",
@@ -1612,7 +1612,7 @@ window.VT_EXERCISES = {
       research:
         "Pentascale patterns are staple coordination drills for pitch accuracy and legato in mid range.",
       steps: [
-        "Choose starting pitch in mid-low male range (e.g. C3).",
+        "Choose a starting pitch low in your comfortable range (e.g. C3, or C4 one octave up).",
         "Listen to the piano step, then sing 1-2-3-4-5-4-3-2-1 on /A/.",
         "Use arpeggio or sustain modes as needed.",
         "Keep same volume and closure ascending and descending.",
@@ -1702,9 +1702,9 @@ window.VT_EXERCISES = {
       number: 13,
       title: "Arpeggio Pitch Match",
       durationMin: 10,
-      original: "Sing chord tones (1-3-5-8) with piano arpeggios in male mid-low range.",
+      original: "Sing chord tones (1-3-5-8) with piano arpeggios in your comfortable mid-low range.",
       research:
-        "Broken-chord patterns train interval accuracy and ear–voice coordination used in baritone warm-ups.",
+        "Broken-chord patterns train interval accuracy and ear–voice coordination; they are a standard warm-up for every voice type.",
       steps: [
         "Enable Arpeggio + Sustain (or longer chord spacing).",
         "Sing root–third–fifth–octave (as comfortable) on /A/ or solfège.",
@@ -1746,7 +1746,7 @@ window.VT_EXERCISES = {
       durationMin: 7,
       original: "Alternate short articulated notes and connected lines on the same pitches.",
       research:
-        "Contrasting articulation builds fold agility and breath management used across contemporary and classical styles.",
+        "Alternating short and connected notes trains clean onsets and steady air; it is standard practice in classical and contemporary teaching, with little direct study.",
       steps: [
         "On a 3-note pattern, sing staccato (short, easy, not punched).",
         "Same pattern legato (connected, even air).",

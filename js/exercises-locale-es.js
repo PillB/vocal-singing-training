@@ -30,7 +30,7 @@
   },
   "v2-volume": {
     "original": "Cuenta del 1 al 10 con la misma energía. Hasta que se acabe el aire de forma natural.",
-    "research": "Un volumen estable transmite confianza y autoridad.",
+    "research": "El volumen es una de las señales con que quien escucha juzga cuán segura suena una persona. Busca una voz que se oiga con facilidad y se mantenga hasta el final de la frase: sin apagarse y sin gritar.",
     "steps": [
       "Inhala con comodidad (sin un gran jadeo).",
       "Cuenta del 1 al 10 con la misma energía y volumen — sin apagarte en 8–10 ni explotar en el 1.",
@@ -50,7 +50,7 @@
   },
   "v3-soft-palate": {
     "original": "1–2 min: saca la lengua y cuenta hasta 60.",
-    "research": "Más espacio oral mejora la resonancia y reduce el colapso nasal al hablar.",
+    "research": "Al elevar el velo del paladar se cierra el paso hacia la nariz y las vocales orales suenan menos nasales; más espacio en la boca cambia el color de la voz. Si suena mejor depende de tu voz y del lugar: que decida tu grabación.",
     "steps": [
       "Saca la lengua con suavidad (estiramiento cómodo, sin dolor).",
       "Cuenta en voz alta hasta 60 con espacio alto en la boca — piensa un bostezo suave o “papa caliente”.",
@@ -151,7 +151,7 @@
   },
   "v8-fluency-metaphors": {
     "original": "Mejora la fluidez: libro de metáforas.",
-    "research": "El lenguaje metafórico aumenta la memoria y la fluidez bajo presión.",
+    "research": "Las imágenes concretas suelen recordarse mejor que las ideas abstractas. Practicar algunas metáforas te deja frases a mano; esta app no promete que te dé más fluidez bajo presión.",
     "steps": [
       "Reúne algunas metáforas potentes.",
       "Elige 5 temas secos; habla 1 minuto cada uno con una metáfora fresca.",
@@ -189,7 +189,7 @@
   },
   "v10-power-pause": {
     "original": "Silencio estratégico: procesar, autoridad y menos rellenos.",
-    "research": "Las pausas dan tiempo al oyente y a ti; reemplazan “eh/um” por silencio intencional y suben claridad y credibilidad.",
+    "research": "Las pausas dan tiempo al oyente para procesar y a ti para pensar, y una pausa puede ocupar el lugar de un “eh” o un “um”.",
     "steps": [
       "Elige un tema de 60–90 s que conozcas bien.",
       "Dilo una vez a ritmo normal (base).",
@@ -211,7 +211,7 @@
   },
   "v11-kill-fillers": {
     "original": "Cuando sientas que sube el “eh/ah”, pausa en su lugar.",
-    "research": "Los rellenos restan credibilidad. La solución no es hablar más rápido: es tolerar el silencio.",
+    "research": "Muchos rellenos pueden dar una impresión de menos preparación, aunque un “eh” ocasional también avisa al oyente de que viene algo pensado. La meta no es cero rellenos ni hablar más rápido: es estar a gusto con un silencio breve.",
     "steps": [
       "Elige un tema y habla 2 minutos sin cortarte a mitad.",
       "Repasa o anota cada eh, este, ah, o sea, digamos, entonces…",
@@ -253,7 +253,7 @@
   },
   "v13-volume-ladder": {
     "original": "Controla el rango de volumen: de íntimo a proyectado, sin esfuerzo.",
-    "research": "El volumen con control transmite confianza; el grito tenso no.",
+    "research": "Hablar a un volumen que la sala oiga, sin esfuerzo, es una de las señales de seguridad que percibe quien escucha; el grito tenso no lo es. La escalera entrena pasar de un nivel a otro para elegir el de cada sala y momento.",
     "steps": [
       "Elige una frase corta que uses a menudo (8–12 palabras).",
       "Dila en 5 niveles: 1 voz muy suave (no susurro) → 2 suave → 3 conversación → 4 proyectada → 5 sala llena (sin gritar).",
@@ -295,7 +295,7 @@
   },
   "v15-gestures": {
     "original": "Gestos de manos y cuerpo que apoyan el mensaje (no lo distraen).",
-    "research": "Gestos alineados con el significado aumentan claridad y credibilidad.",
+    "research": "Los gestos que acompañan lo que dices ayudan a entenderte, y mover las manos también puede ayudarte a encontrar las palabras. Que vayan con el sentido, no todo el rato.",
     "steps": [
       "Habla 60 s con las manos quietas (base).",
       "Repite con 3 gestos anclados: tamaño, dirección, conteo (uno, dos, tres).",
@@ -395,7 +395,7 @@
   },
   "v20-energy-match": {
     "original": "Iguala y guía la energía de la sala o de la cámara.",
-    "research": "Emparejar energía genera rapport; luego puedes elevar o calmar con intención.",
+    "research": "Las personas tienden a acercar su ritmo y su energía a los de quien les habla, y suele recibirse bien. Igualar y luego guiar un poco es un hábito de coaching para probar, no una fórmula probada de carisma.",
     "steps": [
       "Elige tres “salas” imaginarias: 1:1 calmado, equipo animado, presentación formal.",
       "Di el mismo mensaje de 30 s adaptando volumen, ritmo y gestos a cada sala.",
@@ -499,7 +499,7 @@
   },
   "s1-vocal-fry": {
     "original": "De un fry suave a una /A/ clara: siente el cierre y canta sin forzar.",
-    "research": "Un fry suave ayuda a sentir el contacto de las cuerdas; luego pasas a tono libre con aire parejo, sin apretar ni soplar.",
+    "research": "Algunos profesores usan un fry breve y suave para encontrar un inicio delicado antes del tono claro; lo respalda la experiencia docente, no ensayos. Que el fry sea corto y suave y el aire parejo, y para si la garganta se aprieta.",
     "steps": [
       "Inhala suave por la nariz (~3 s): aire suficiente, no un jadeo grande.",
       "Empieza un fry suave en /A/ (sensación de puerta crujiente) para notar el cierre.",
@@ -612,7 +612,7 @@
   },
   "s4-lip-trills": {
     "original": "Trinos de labios (SOVT): equilibra aire y vibración con menos esfuerzo.",
-    "research": "El tracto semi-ocluido (trinos) da contrapresion y favorece fonación eficiente: calentamiento moderno estándar.",
+    "research": "Los trinos cierran a medias la boca: sube la presión del aire sobre las cuerdas vocales y pueden vibrar con menos esfuerzo. En cantantes los efectos medidos son pequeños y variables, pero es un calentamiento seguro y habitual.",
     "steps": [
       "Relaja los labios; sopla un “brrr”/burbuja sin voz primero.",
       "Añade tono suave al burbujeo — sirena arriba y abajo en zona media-baja.",
@@ -824,7 +824,7 @@
   },
   "s14-staccato-legato": {
     "original": "Alterna notas cortas y líneas ligadas en las mismas alturas.",
-    "research": "Contrastar articulación entrena agilidad y gestión del aire.",
+    "research": "Alternar notas cortas y ligadas entrena inicios limpios y aire parejo; es práctica habitual en la enseñanza clásica y moderna, con poco estudio directo.",
     "steps": [
       "En un patrón de 3 notas, canta staccato (corto, fácil, no golpeado).",
       "El mismo patrón en legato (conectado, aire parejo).",
@@ -938,7 +938,7 @@
   },
   "s21-chest-resonance": {
     "original": "Notas graves con más cuerpo: dirige el sonido a una zona más baja, con el paladar blando abierto, sin empujar la voz hacia abajo.",
-    "research": "Los sonidos graves se benefician de una referencia de resonancia más baja y de una sensación de peso cercana al pecho. La ganancia viene de hacia dónde diriges el sonido, no de presionarlo hacia abajo.",
+    "research": "En esta clase los graves se buscan con una referencia de resonancia más baja y una sensación de peso cerca del pecho. Esa vibración es real, pero el pecho apenas cambia el sonido que oyen los demás: úsala como guía y nunca empujes el sonido hacia abajo.",
     "steps": [
       "Abre primero el espacio de pre-bostezo: la zona grave también necesita paladar blando.",
       "Habla una frase grave con cuerpo, por ejemplo «Buenas noches, mucho gusto», no con tu voz de todos los días.",
@@ -961,7 +961,7 @@
   },
   "s22-mid-voice-hola": {
     "original": "La zona media es la más cercana al habla cotidiana: repite «Hola, hola» sobre las notas indicadas, natural y relajado.",
-    "research": "El registro medio se sitúa cerca de la faringe y de la voz hablada, y por eso es la zona más fácil de encontrar y la mejor referencia de lo poco que debería costar cantar.",
+    "research": "Las notas de la voz media quedan cerca del tono en que hablas; por eso suelen ser las más fáciles de encontrar y una buena referencia de lo poco que debería costar cantar.",
     "steps": [
       "Di «Hola, ¿qué tal?, ¿cómo estás?» como se lo dirías a alguien en la sala. Ese es el color objetivo.",
       "Canta «Hola, hola» sobre los objetivos medios con esa misma producción cómoda.",
@@ -984,7 +984,7 @@
   },
   "s23-mask-ya": {
     "original": "«YA, YA, YA» deliberadamente nasal y brillante para encontrar la máscara superior, el zumbido que puedes sentir en la nariz, en la parte delantera de la cara, en los senos paranasales y en la frente.",
-    "research": "Un sonido nasal exagerado es la forma más rápida de localizar la zona de resonancia superior. La exageración es el buscador, no el sonido final: una vez encontrado el lugar, el color se equilibra.",
+    "research": "En esta clase se usa un sonido nasal exagerado para encontrar rápido la zona de resonancia superior. La exageración es el buscador, no el sonido final: una vez encontrado el lugar, el color se equilibra. «Máscara» y «colocación» son sensaciones, no lugares a los que vaya el sonido.",
     "steps": [
       "Exagera a propósito: «YA, YA, YA» lo más nasal y brillante que puedas.",
       "Nota las sensaciones de vibración en la cara. Son una pista sobre el timbre, no un lugar físico adonde viaja el sonido.",

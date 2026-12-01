@@ -92,9 +92,10 @@ stateDiagram-v2
   Broken lazily: once the token expires nothing emits until something calls `getClaims()`, so no surface redraws
   (SM-ACC-05, SM-BIL-07).
 - `state` is advisory. It reads `checking` while a held trial licence is still Pro during a claim (`js/license.js:321`),
-  and stays `checking` after the claim gives up (`:331-333`). A token another tab writes is followed: `state` reads
-  `checking` while the new token is verified and the old claims still stand, then both swap; a removal reads `none` at
-  once (`js/license.js:489-501`; QA-85, QA-88). See SM-BIL-06.
+  and stays `checking` after the claim gives up (`:331-333`), or after a claim stopped in a tab that followed a sign-out
+  while it held no licence (QA-91); a Salir in the tab itself clears it to `none`. A token another tab writes is
+  followed: `state` reads `checking` while the new token is verified and the old claims still stand, then both swap; a
+  removal reads `none` at once (`js/license.js:491-503`; QA-85, QA-88). See SM-BIL-06.
 - The signed `source` (trial, gift, comp, paid) and `accountId` claims (`workers/entitlements/src/api.js:204-206`)
   are dropped by `getStatus()` (`js/license.js:384-398`) and by the licence branch of `getEntitlement()`
   (`js/billing.js:319-336`). See SM-BIL-08.
@@ -131,6 +132,8 @@ stateDiagram-v2
   RPending --> RSuperseded : load while any licence verifies
   RUnclaimed --> RReceipt : Comprobar mi pago, claim 200
   RUnclaimed --> RUnclaimed : Comprobar mi pago, refused again
+  RPending --> RAbsent : Salir, app or admin page
+  RUnclaimed --> RAbsent : Salir, app or admin page
   RReceipt --> RPending : another checkout return
   RSuperseded --> RPending : another checkout return
   RAbsent --> ROverride : QA unlock with demo on
@@ -159,9 +162,12 @@ When no licence verifies and no browser trial runs, `getEntitlement()` reads the
 
 **Invariants.**
 - With verification required, the record alone never makes `pro` true (`js/billing.js:342-373`).
-- A pending record leaves `pending` only through a claim answer or by age. Broken: `superseded` takes a pending
-  record whose purchase was never claimed whenever any licence verifies (`js/billing.js:790-793`). The verifier found
-  this latent today (SM-BIL-12).
+- A pending record leaves `pending` only through a claim answer, by age, or on Salir; an unclaimed one through a claim
+  answer or on Salir. On Salir both go, on the app and on the admin page (billing's `forgetPendingClaim`,
+  `js/billing.js:1303-1320`; `account.js` `forgetWaitingPurchase` where `billing.js` is absent, `js/account.js:543-554`,
+  QA-91); a refused session (401) keeps them. Broken: `superseded` takes a pending record whose purchase was never
+  claimed whenever any licence verifies (`js/billing.js:1335-1338`). The verifier found this latent today
+  (SM-BIL-12).
 - The receipt describes a claim that succeeded once. Broken: once its licence is gone it is read as a payment still
   being verified (SM-BIL-07).
 - The claim key (`sessionId`) is needed only while a claim is owed. Broken: it is kept after the claim and exported
@@ -169,9 +175,13 @@ When no licence verifies and no browser trial runs, `getEntitlement()` reads the
 
 **Talks to, and the copy it can disagree with.** `VTLicense.claim` and the Pro dialog. The record is per browser
 and re-read from storage on every `getEntitlement()` call, while the licence is per tab in memory, so a tab combines
-another tab's record with its own stale licence (SM-BIL-06). Sign-out does not touch it (`js/account.js:346-357`),
-nothing syncs it, and it can say "superseded" or "active" while the worker holds a live, unlinked or refunded
-subscription.
+another tab's record with its own stale licence (SM-BIL-06). A sign-out drops it while it still waits for its licence
+(`pending` or `unclaimed`, `js/account.js:830-842`): billing's own `forgetPendingClaim` where `billing.js` is loaded,
+and `account.js` by key where it is not (`admin.html`, `forgetWaitingPurchase`, QA-91). A purchase claimed or
+superseded stays, and a refused session (401) leaves the record, so the claim still reaches the buyer. Another tab of
+the app hears a waiting record go and stops its own claim of it (`followDroppedClaim`, `js/billing.js:1330-1336`,
+QA-94); it does not stop on a session leaving, so a refusal heard first in another tab stops nothing there. Nothing syncs
+it, and it can say "superseded" or "active" while the worker holds a live, unlinked or refunded subscription.
 
 ### B3. Browser trial clock
 
@@ -240,6 +250,7 @@ stateDiagram-v2
     state "gave up, still pending" as CGaveUp
     state "terminal, unclaimed" as CTerminal
     state "superseded" as CSuper
+    state "stopped, no licence kept" as CStopped
     [*] --> CPoll
     CPoll --> CLicensed : claim 200
     CPoll --> CGaveUp : 5 answers 202 or offline
@@ -247,6 +258,9 @@ stateDiagram-v2
     CGaveUp --> CPoll : next load resumes
     CGaveUp --> CSuper : next load, a licence verifies
     CTerminal --> CPoll : Comprobar mi pago
+    CPoll --> CStopped : Salir here, or another tab's Salir drops the record
+    CPoll --> CPoll : a refusal here or followed, record kept, claim goes on
+    CStopped --> [*] : record gone with the sign-out, toast says this browser stopped waiting
     --
     state "link asked once" as CLinkAsk
     state "linked to the account" as CLinked
@@ -276,7 +290,10 @@ tab or another browser (Mercado Pago's app on a phone) falls back to the URL's p
 URL's provider, `checkout_id` (Creem) or the region's rail (`js/billing.js:883-886`). Signed out on return, the
 claim still works anonymously and the link fails silently (`js/app.js:11115-11117`). A second tab sees the pending
 record, then the receipt as unverified (SM-BIL-06). After the sign-in refusal nothing resumes the checkout
-(SM-BIL-11).
+(SM-BIL-11). A claim stopped by a sign-out, here or in a tab this one follows, keeps nothing, and the page says this
+browser stopped waiting for the payment and to sign in again with the account that paid (`pricing.toast.verifyStopped`,
+`claimToast`, `js/app.js:12027-12051`, QA-91). A refused session, here or in another tab, stops no claim: the claim goes
+on and its licence is kept for the buyer (VG-88, QA-94; QA-91 stopped it in a tab that followed the refusal).
 
 ### B5. Plan view
 
@@ -1003,7 +1020,9 @@ the writer also corrects the receipts already in buyers' browsers, with no migra
 1. Signed in, a learner holds an account trial, a gift or a cancelled paid plan. `/v1/me` signs `source` and
    `status` into the token (`workers/entitlements/src/api.js:197`, `:204-206`) and the labels are right.
 2. They reach "signed out, licence stored": a load after the session's local 90-day expiry (SM-ACC-01), or SM-ACC-08's
-   trial-start race. (Before QA-88, a sign-out on `admin.html`, which loads no `license.js`, led here too.)
+   trial-start race. (Before QA-88, a sign-out on `admin.html`, which loads no `license.js`, led here too; before QA-91,
+   so did a purchase claim running in a tab that followed a sign-out made in another, and the app's next load after
+   Salir on `admin.html` with a purchase still waiting for its licence.)
 3. `headerPlanState` falls to `browserPlanState`, which reads only `past_due` (`js/app.js:8000-8006`), and the
    licence branch drops `claims.source` (`js/billing.js:319-336`). Header "Pro · activo", dialog "Pro activo · se
    renueva el <fecha>", monthly card "Plan actual". A trial is described as a renewing subscription, and so is a

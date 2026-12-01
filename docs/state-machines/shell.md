@@ -806,8 +806,9 @@ stateDiagram-v2
 - The upgrade moment waits while a tour or an automated run is on screen (`valueMomentPaused`,
   `js/app.js:9215-9223`), and is not offered to paid Pro except the trial's end (`js/app.js:9280`). Holds.
 - A due reminder stays until dismissed or until practice makes it moot (`js/app.js:8798-8804`). Holds. Each of several
-  times is told once, fixed in PR #59 (QA-80, QA-90: today's set of told times, `js/reminders.js:225-231`, `:269-276`);
-  that defect was [routines-and-path.md](routines-and-path.md) SM-RTN-02.
+  times is told once, fixed in PR #59 (QA-80, QA-90, QA-93: today's told times by minute, kept apart from times moved
+  from a told one and from times not owed, `js/reminders.js:234-256`, `:300-305`); that defect was
+  [routines-and-path.md](routines-and-path.md) SM-RTN-02.
 
 **Talks to, and the copy it can disagree with.** Billing, the day ledger, the Pro dialog (the banner's CTA). The
 reminder's "told" mark is shared by every tab, so the first tab to draw Practicar shows the banner and the others stay

@@ -135,8 +135,9 @@ back-forward cache recovers only if the browser sends `ended` or `mute`; the inv
 the engine runs a MediaRecorder on the take's stream, gathers 250 ms chunks and, after the recorder's stop event,
 delivers one blob (`js/practice-engine.js:667-728`). It decides whether a take has a recording and which take it
 belongs to, through an epoch number and a callback both captured at the start (`:696`, `:701`), and through the
-app's check that the view, the exercise and the take object are still the ones that recorded
-(`js/app.js:4803-4814`).
+app's check that the view, the exercise and the open the take went live in are still the ones that recorded
+(`wireEngineForTake`'s `take.open`, which `goLive` moves to the open it begins after a rating given in the microphone
+wait, `js/app.js:5072-5088`, `:5305`).
 
 ```mermaid
 stateDiagram-v2
@@ -167,7 +168,9 @@ stateDiagram-v2
 
 **Invariants.**
 - A recording reaches only the take that made it. Holds, through the epoch (`js/practice-engine.js:714`) and the
-  app's guard; but the epoch drops an older take's recording outright when a newer recorded Start came first, though
+  app's guard, since QA-92 for a take that goes live in a new open: before, the guard compared the open of the wiring,
+  threw that take's own recording away and left the last take's player, "Guardada en historial ✓", as its own
+  (RT3-TAKE-1); but the epoch drops an older take's recording outright when a newer recorded Start came first, though
   that take's own callback was captured (SM-PRA-04).
 - Stop releases the stream once the final chunk is in. Holds only if the stop event comes (SM-PRA-03).
 - The recorder ends with the take and not before. Broken: an error ends it mid-take, and its stop handler releases
@@ -302,7 +305,7 @@ stateDiagram-v2
   Starting --> LiveNoMic : mic refused, sound or clock runs
   Starting --> MicFailed : no mic, no sound, not paced
   Starting --> Ready : Stop, leave or other exercise
-  Starting --> Starting : last take rated and saved, the take goes live in a new open
+  Starting --> Starting : last take rated and saved, the take goes live in a new open, its recording with it, and the card says the rating stayed saved
   Live --> Stopped : Detener
   Live --> ClockEnded : step timer reaches 0
   Live --> Interrupted : mic ended, muted or stalled
@@ -334,7 +337,16 @@ stateDiagram-v2
   (`js/app.js:4997-5008`). Holds.
 - A rated save needs at least 15 s of practice in this open (`js/app.js:5361`, `:5377-5386`). Holds.
 - A take never goes live in a saved open: a Start that goes live after a rating given while it waited starts a new
-  open first (`goLive`, `js/app.js:5259-5263`). Holds since QA-89.
+  open first, and moves the take's recording to it (`goLive`, `take.open`, `js/app.js:5298-5309`). Holds since QA-89;
+  the recording since QA-92.
+- The rating card describes the take as it stands: it is drawn whenever `practiceLive` or `practiceStarting` changes
+  (`setPracticeUI`, `js/app.js:4443-4463`). While a take is live, or its Start waits in an open with nothing stopped
+  yet, it shows no time and says to rate when the take ends (`rateNote`, `js/app.js:5800-5805`); a Start waiting in an
+  open with a stopped take leaves the card that take's: its time, its words, its "¡Listo!" and the way to save it
+  ("Un toque guarda la toma." from 15 s). After any stop it shows the open's time, the take's words and the way to save
+  it. When a take goes live, the last take's numbers and the step's "¡Listo! Se acabó el tiempo" go
+  (`clearTakeSummary`, `js/app.js:5739-5745`). Holds since QA-92 (before it, "Primero pulsa Empezar" stood beside
+  Detener and under the step's "¡Listo!", and the "¡Listo!" stood over the next take).
 - The length "30 s más" asked for lives as long as the Start that asked: stopped on its way (Pausar, Detener, a
   leave, Puntuar ahora, the browser cutting the microphone), it is dropped (`invalidateStart`, `js/app.js:5519-5523`);
   refused by the microphone, the Start ends on the notice without a stop and Reintentar runs it. Holds since QA-89.
@@ -466,7 +478,7 @@ stateDiagram-v2
   state "Saved row in vt_recordings_db" as Saved
   state "Discarded, area emptied" as Discarded
   [*] --> None
-  None --> Shown : recording ready for this open
+  None --> Shown : recording ready for the open its take went live in
   Shown --> Shown : next recording replaces it
   Shown --> Saving : Guardar toma
   Saving --> Saving : second tap, second row
@@ -1204,7 +1216,7 @@ or PR #59's tests reproduced a defect, the Verified column says so, but that is 
 | SM-PRA-10 | low | Stop and Start again while the browser is still answering the wake-lock request leaves the new take without a wake lock, so the screen may lock. | `js/wake-lock.js:58-66`, `:84-91` | Open | Not yet verified |
 | SM-PRA-11 | low | An error thrown after the microphone opened resets the page to "ready" but leaves the microphone open and analysing. | `js/app.js:4625-4630` | Open (no throwing path known today) | Not yet verified |
 | SM-MOD-01 | medium | On the rate ladder, reading the review after Detener and then leaving through "Puntuar ahora" saved and scored 7 minutes for a 3-minute take; a way out with no take also wiped the take's summary. | `js/practice-modes.js:620` (minutes measured when asked), `stopPractice` with no live guard | Fixed in PR #59 (QA-78); the ladder now reads the practice clock, so a second ask answers the same, and a Start that never went live leaves the card alone | Verified (tests/practice-hidden-time.spec.js, QA-78 cases; mutants LF9, LF10, LF32) |
-| SM-MOD-02 | medium | A take left playing in the rating card played on through the next take: the microphone heard it as the learner, logged its holds, and recorded it again. | `js/practice-engine.js:376` (no echo cancellation), Start never paused the take player | Fixed in PR #59 (QA-79) and its follow-up: a take player started during a live or starting take is paused again, with a toast (`bindTakePlayerGuard`) | Verified (tests/practice-hidden-time.spec.js, QA-79 cases; mutants LF11, LF31) |
+| SM-MOD-02 | medium | A take left playing in the rating card played on through the next take: the microphone heard it as the learner, logged its holds, and recorded it again. | `js/practice-engine.js:376` (no echo cancellation), Start never paused the take player | Fixed in PR #59 (QA-79) and its follow-up: a take player started during a live or starting take is paused again, with a toast whose words follow what is true then (`bindTakePlayerGuard`, `stoppedPlayerToast`, QA-92) | Verified (tests/practice-hidden-time.spec.js, QA-79 and QA-92 cases; mutants LF11, LF31, LF42, LF44, LF66, LF66b to LF66f) |
 | SM-MOD-03 | medium | On s9 pitch match, staying silent while the 4 s reference rings can lock the note and earn the accuracy score: the speakers sing it. | `js/practice-modes.js:6033`, `:6200-6206`, `js/app.js:4184-4185`, `js/piano.js:357-365` | Open | Not yet verified |
 | SM-MOD-04 | medium | On v7 record and review, after a tab switch or on a slow phone, "Minuto 1" plays the wrong part of the recording and the take's length reads short. | `js/scenes/guided.js:2876-2879`, `:2917` | Open | Not yet verified (the inventory reproduced it with the real `guided.js`) |
 | SM-MOD-05 | low | With auto range on, an in-tune singer's normal reaction to a leap of five semitones or more makes the app move the material an octave and remember it. | `js/range-adapter.js:146-148`, `:170`, `:238-253` | Open | Not yet verified (the inventory simulated it with the real file) |
@@ -1274,16 +1286,18 @@ and none was. What is left: `rateLadder.onStop` still measures when asked, so it
 (SM-MOD-07), and a stop in the instant before the fresh instance is mounted asks the previous one (see "Useless or
 contradictory states").
 
-**SM-MOD-02. The last take played into the next take's microphone.** Before PR #59: stop a recorded take on s1
-vocal fry, press play on the rating card's player, and press Empezar while it plays. The engine opens the microphone
-with echo cancellation off (`js/practice-engine.js:376`), so the replay through the speakers was analysed as the
-learner: its holds went into `vt_hold_logs_v1` (`js/app.js:4781-4799`), the hold value moment fired at 8 s, the mode
-counted it, and the new recording contained it. Fix applied (QA-79): Start pauses every take player, the rating
-card's and History's (`audio.audio-player`, `js/app.js:4572-4580`, `:5661`, `:6846`, `:6885-6887`), before anything
-else (`:4587`). Rejected route: echo cancellation, which bends the pitch and level the exercises measure. Trade-off,
-and what is left: the old take's player stays enabled during the new take (`js/app.js:5661`), so a learner who presses
-play on it mid-take still feeds it to the microphone; disabling the player while `body.practice-live` is set would
-close that, at the cost of not letting a learner listen back while a take runs.
+**SM-MOD-02. The last take played into the next take's microphone.** Before PR #59: stop a recorded take on s1 vocal
+fry, press play on the rating card's player, and press Empezar while it plays. The engine opens the microphone with echo
+cancellation off (`js/practice-engine.js:376`), so the replay through the speakers was analysed as the learner: its
+holds went into `vt_hold_logs_v1` (`js/app.js:5053-5071`), the hold value moment fired at 8 s, the mode counted it, and
+the new recording contained it. Fix applied (QA-79): Start pauses every take player, the rating card's and History's
+(`audio.audio-player`, `js/app.js:4802-4810`, `:5987`, `:7186`, `:7225-7227`), before anything else (`:4859`). Rejected
+route: echo cancellation, which bends the pitch and level the exercises measure. The old take's player stays enabled
+during the new take (`js/app.js:5987`), and since the follow-up (QA-86) a player that starts while a take is live or
+starting, by ▶, a media key or the system's Now Playing control, is paused again at once and the learner is told why
+(`bindTakePlayerGuard`, `js/app.js:4817-4829`); since QA-92 the toast says what is true then (`stoppedPlayerToast`).
+Trade-off: a learner cannot listen back while a take runs, and the player stays enabled, so a press is answered by the
+toast rather than prevented.
 
 **SM-MOD-03. The s9 listen gate opens while the reference still rings.** Open s9 pitch match on laptop or phone
 speakers with sustain on (4 s by default, `js/app.js:4377-4380`). A note locks, and `onChallengeNoteLocked` plays the

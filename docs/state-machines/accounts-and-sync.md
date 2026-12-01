@@ -96,11 +96,16 @@ stateDiagram-v2
   storage holds the refused token, or holds none while this tab holds it in memory alone (storage full, QA-88), and
   follows storage when another session is stored (`js/account.js:1405-1415`); `forget()` itself still removes whatever
   is stored (`js/account.js:496-503`).
-- Every way out of a session removes the licence it brought. On `admin.html` and `guide.html`, which load `account.js`
-  without `license.js` (`admin.html:315`, `guide.html:1539`), `forget()` removes `vt_license_v1` itself
-  (`forgetLicence`, `js/account.js:513-520`, QA-88), and every tab that follows the sign-out drops the licence on the
-  storage event. Broken on the local 90-day expiry, whose branch in `readSession()` bypasses `forget()`
-  (`js/account.js:215-217`). See SM-ACC-01.
+- Every way out of a session removes the licence it brought, and a sign-out stops what would bring one back. On
+  `admin.html` and `guide.html`, which load `account.js` without `license.js` (`admin.html:315`, `guide.html:1539`),
+  `forget()` removes `vt_license_v1` itself (`forgetLicence`, `js/account.js:516-523`, QA-88), and every tab that
+  follows the sign-out drops the licence on the storage event. The tab that signs out drops the purchase still waiting
+  for its licence, by key on a page without `billing.js` (`forgetWaitingPurchase`, `js/account.js:534-554`, QA-91), and
+  stops its own purchase claims; every other tab stops its own when it hears that record go (`followDroppedClaim`,
+  `js/billing.js:1330-1336`, QA-94; QA-91 stopped them on any followed move away from the session, a refusal's too).
+  A refused session (401) drops no record, so no tab stops its claim, by design, and the purchase still reaches its
+  buyer (VG-88). Broken on the local 90-day expiry, whose branch in
+  `readSession()` bypasses `forget()` (`js/account.js:218-221`). See SM-ACC-01.
 
 **Talks to, and the copy it can disagree with.** It hands its licence token to VTLicense, tells sync through
 `onChange` (`js/sync.js:1786-1803`), and serves the account panel, the admin gate and the report dialog. It can
@@ -328,6 +333,8 @@ stateDiagram-v2
   LicOk --> LicOk : another tab stores a new token, verified then swapped
   LicOk --> LicNone : another tab clears it, told at once
   LicNone --> LicChecking : another tab stores a token
+  LicChecking --> LicNone : Salir here, the claim's answer dropped
+  LicChecking --> LicChecking : a sign-out followed, no licence held, the claim's answer dropped
   note right of LicOk
     State and claims are per tab in memory.
     The token is per browser in vt_license_v1.
@@ -342,18 +349,22 @@ stateDiagram-v2
 **Invariants.**
 - `verified` is set only while `state` is `ok`. Broken lazily: `getClaims()` drops an expired token and sets
   `invalid` with no emit (`js/license.js:365-374`), and the adopt race restores it after a `clear()` (SM-ACC-08).
-- A licence brought by an account goes when the account goes. Holds for every sign-out and every refusal of the session
-  held, on every page (QA-88); broken by the local 90-day expiry (SM-ACC-01) and by SM-ACC-08's trial-start race.
+- A licence brought by an account goes when the account goes, and none comes back after a sign-out. Holds for every
+  sign-out and every refusal of the session held, on every page (QA-88); since QA-91 a purchase claim still running in a
+  tab that follows the sign-out is stopped, and one answered during its signature check keeps nothing
+  (`js/license.js:347-365`); broken by the local 90-day expiry (SM-ACC-01) and by SM-ACC-08's trial-start race.
 - Only one module revalidates a token issued to an account. Broken by load order: `license.js` can post the bare
   id before `account.js` installs its refresher (`js/license.js:319`, `:423-425`, `js/account.js:818`). See SM-ACC-06.
 
-**Talks to, and the copy it can disagree with.** `VTBilling.getEntitlement` and every Pro gate, VTAccount (adopt,
-clear, setRefresher). It follows `vt_license_v1` on the `storage` event (`js/license.js:489-501`, `:579-584`): the token
-it holds is left alone, a removal drops Pro at once, and another token is verified and then swapped, with the old claims
+**Talks to, and the copy it can disagree with.** `VTBilling.getEntitlement` and every Pro gate, VTAccount (adopt, clear,
+setRefresher). It follows `vt_license_v1` on the `storage` event (`js/license.js:491-503`, `:581-586`): the token it
+holds is left alone, a removal drops Pro at once, and another token is verified and then swapped, with the old claims
 standing for the check. A follow never asks the worker, an old token is asked about at most once a minute per tab
-(`js/license.js:537-543`), and a refresh answered after storage moved on is dropped (QA-85, QA-88). A page back from the
-back-forward cache re-reads it only when the session moved. It disagrees with the account snapshot once the token lapses
-in a long-open tab (SM-ACC-05).
+(`js/license.js:539-545`), and a refresh answered after storage moved on is dropped (QA-85, QA-88). A purchase claim
+stops when this tab signs out or follows a move away from the session it held, and its answer is checked against that
+after the licence's signature check, so a stopped claim keeps and stores nothing (`js/license.js:347-370`, QA-91). A
+page back from the back-forward cache re-reads it only when the session moved. It disagrees with the account snapshot
+once the token lapses in a long-open tab (SM-ACC-05).
 
 ### A8. Staff session
 
@@ -559,12 +570,14 @@ per-row counters the worker cannot tell two accounts' rev 3 apart.
 ### S4. Browser ownership
 
 **What it is for.** A browser is often shared. The owner record says which account last synced this browser's
-practice, so the next account is asked before it is handed that practice (`js/sync.js:19-24`, `:430-447`).
+practice or, while none has, which account the first change made here while signed in was made as (`ownIfNobodys`,
+`js/sync.js:1090-1112`, QA-91), so the next account is asked before it is handed that practice (`js/sync.js:18-25`,
+`:439-457`).
 
 ```mermaid
 stateDiagram-v2
   [*] --> NoOwner
-  NoOwner --> Mine : first write accepted, or me known
+  NoOwner --> Mine : first write accepted, or a change made signed in, once /v1/me says who
   Mine --> Mine : another account, no bag practice
   Mine --> Unknown : reload or followed sign-in
   Unknown --> Mine : /v1/me says the owner is me
@@ -582,8 +595,11 @@ stateDiagram-v2
 ```
 
 **Invariants.**
-- Nothing of another account's is merged or sent until somebody chooses (`js/sync.js:1167-1187`, and since PR #59
-  the closing write, `js/sync.js:1432`).
+- Nothing of another account's is merged or sent until somebody chooses (`js/sync.js:1200-1226`, and since PR #59
+  the closing write, `js/sync.js:1471`). Practice made as an account is on record as that account's from the change
+  (`noteChange`, `js/sync.js:121-126`, QA-91), so no sync of another account takes it unasked. Still broken for a
+  change made before `/v1/me` answered, in a session that left before it did, or offline all page long: that change is
+  nobody's, and the next account's sync takes it.
 - The record is read fresh on every check, but interpreted against each tab's own `accountId()`
   (`js/sync.js:291-297`), so two tabs with different sessions read one record two ways.
 - An owner change with no practice in the bags is silent and leaves the last owner's recordings listed
@@ -603,35 +619,34 @@ so a newcomer who leaves without answering keeps what they did (RES-2, `js/sync.
 stateDiagram-v2
   direction LR
   state "Recorded, owner me since tok" as Recorded
-  state "Recorded with no me" as NoMe
   state "Inert, owner is now me" as Inert
   [*] --> None
   None --> Recorded : sign-in seen, owner is someone else
   Recorded --> None : any tab forgets a session
   Recorded --> None : that sign-in leaves, its part aside
   Recorded --> None : the owner signs in here again
-  Recorded --> NoMe : a following tab writes it again
-  NoMe --> None : the newcomer leaves, nothing aside
   Recorded --> Inert : Usar solo la de mi cuenta
   Inert --> None : next sign-out or sign-in
-  note right of NoMe
+  note right of Recorded
     vt_sync_handover_v1, per browser.
-    NoMe comes with PR 59. setAsideLeaver needs me,
-    so the newcomer takes stay with the owner.
+    A following tab writes none since QA-85.
+    On PR 59 it wrote one with no me, which
+    setAsideLeaver skips (SM-SYN-01).
   end note
   classDef stored fill:#dbe8ff,stroke:#2f5fa8,color:#111
-  class Recorded,NoMe,Inert stored
+  class Recorded,Inert stored
 ```
 
 **Invariants.**
 - Read only while its `owner` is still the owner on record (`js/sync.js:1670`).
-- Written by the tab that saw the sign-in, for that sign-in (`tok`, `js/sync.js:348-367`). Broken on PR #59: a tab
-  that follows the sign-in also clears it (`js/sync.js:1516`) and writes it again with `me: null`
-  (`js/sync.js:374-379`, `:1789-1793`). See SM-SYN-01.
+- Written by the tab that saw the sign-in, for that sign-in (`tok`, `js/sync.js:357-388`). Holds since QA-85: a tab
+  that follows the sign-in neither clears it nor writes it again (`js/sync.js:1855-1874`). On PR #59 it did both, the
+  second time with `me: null` (SM-SYN-01).
 - A sign-in on `admin.html` is not recorded, because that page has no `sync.js` (`js/sync.js:359-364`).
 
 **Talks to, and the copy it can disagree with.** `ownerFlags().waiting`, which keeps Tu camino from writing
-(`js/sync.js:462-472`). The record disagrees with the acting tab's sign-in whenever a second tab rewrites it.
+(`js/sync.js:472-482`). Before QA-85 the record disagreed with the acting tab's sign-in whenever a second tab rewrote
+it.
 
 ### S6. Put-aside store
 
@@ -674,7 +689,7 @@ the handover note and an immediate read, and a sign-out triggers setting the lea
 stateDiagram-v2
   [*] --> SignedOut
   SignedOut --> Fetching : sign-in here
-  SignedOut --> Fetching : followed, with changes saved while signed out, once after the quiet period
+  SignedOut --> Fetching : followed from signed out, with changes unsent, once after the quiet period
   Fetching --> Known : first round done, account known
   Fetching --> AccountUnknown : first round done, no /v1/me
   AccountUnknown --> Known : /v1/me 200
@@ -688,16 +703,18 @@ stateDiagram-v2
     forgetAccount and noteHandover, a sign-out made here
     forgetAccount. A followed one resets only this tab's
     memory, forgetMemory for another token, and sends
-    nothing, except one sync of what this tab saved
-    while signed out (QA-88).
+    nothing, except one sync of what this tab holds
+    unsent, after following from signed out (QA-88).
   end note
 ```
 
-**Invariants.** One session per browser. Since PR #59 each tab's token follows storage (`js/account.js:1382-1397`), so
+**Invariants.** One session per browser. Since PR #59 each tab's token follows storage (`js/account.js:1411-1427`), so
 this holds again for tabs of one browser, and a followed change touches only the following tab's memory (SM-SYN-01,
-fixed in QA-85). The one write a following tab starts on its own is a single sync of changes it saved while signed out,
-after the quiet period and behind the owner question (QA-88, `js/sync.js:1819-1836`). A 401 from `/v1/me/progress` still
-does not end the session (`js/sync.js:1082`, `:1141`, `:1386`). See SM-SYN-08.
+fixed in QA-85). The one write a following tab starts on its own is a single sync of what it holds unsent, after the
+quiet period and behind the owner question (QA-88, `js/sync.js:1855-1874`). A change made there as the last account is
+on record as that account's from the moment it was made (QA-91, `ownIfNobodys`; S4 names the exception), so that sync,
+and every later one (the tab shown again, a new take), asks whose it is before any of it goes. A 401 from
+`/v1/me/progress` still does not end the session (`js/sync.js:1121`, `:1180`, `:1425`). See SM-SYN-08.
 
 **Talks to, and the copy it can disagree with.** `sessionToken()` and `accountId()`, Tu camino, the panel. The
 Zombie state disagrees with the D1 `sessions` row.
@@ -860,10 +877,10 @@ corrected a scenario or a severity, the correction is used here.
 
 | ID | Severity | What goes wrong | Root cause (file:line) | Status | Verified |
 | --- | --- | --- | --- | --- | --- |
-| SM-ACC-01 | medium | After signing out on the admin page or the guide, or after the 90-day session ends, the site says "Entrar" but Pro is still on. On a shared computer the next person keeps the last person's paid Pro. | `js/account.js:352` (licence clear is optional), `js/account.js:151-153` (expiry skips `forget()`), `admin.html:315`, `guide.html:1539` (no `license.js`), `workers/entitlements/src/index.js:551-566` | Partly fixed in the follow-up to PR #59 (red team round 2, QA-88): a sign-out on `admin.html` or `guide.html` removes `vt_license_v1`, and every tab that follows drops the licence. The 90-day expiry (`js/account.js:215-217`) is Open | Verified (tests/node/sync-cross-tab.test.mjs, tests/admin-follow.spec.js, red on the old code; mutants SY75, SY86) |
+| SM-ACC-01 | medium | After signing out on the admin page or the guide, or after the 90-day session ends, the site says "Entrar" but Pro is still on. On a shared computer the next person keeps the last person's paid Pro. | `js/account.js:352` (licence clear is optional), `js/account.js:151-153` (expiry skips `forget()`), `admin.html:315`, `guide.html:1539` (no `license.js`), `workers/entitlements/src/index.js:551-566` | Partly fixed in the follow-up to PR #59 (red team round 2, QA-88): a sign-out on `admin.html` or `guide.html` removes `vt_license_v1`, and every tab that follows drops the licence. The 90-day expiry (`js/account.js:218-221`) is Open | Verified (tests/node/sync-cross-tab.test.mjs, tests/admin-follow.spec.js, red on the old code; mutants SY75, SY86) |
 | SM-ACC-02 | medium | A tab that had missed `/v1/me` signed out the account another tab had just signed in, and deleted its trial licence. | `js/account.js:346-357`, `js/account.js:649-655` | Fixed in PR #59 (QA-76) at `js/account.js:649-655` and `:861-870` | Verified (reproduced) |
 | SM-ACC-03 | medium | A tab whose session ended elsewhere stays signed in, and a valid gift code is answered "Ese código fue retirado" or "Código incorrecto o vencido". | `js/account.js:276-322` (no 401 handling), `js/account.js:684`, `:698`, `js/app.js:9693`, `:9700` | Partly fixed in PR #59 (tabs of one browser follow, `js/account.js:837-870`); a refused session held in memory alone (storage full) is forgotten (QA-88, mutant SY76); a session ended on the server is Open | Verified (reproduced) |
-| SM-ACC-04 | medium | Back from the admin page after signing out there, `index.html` still showed the account and Pro. | `js/account.js:867-869` (listener added), formerly no `pageshow` handler | Fixed in PR #59 (QA-76); the reload half is fixed in QA-88: the admin page's own sign-out removes `vt_license_v1` (`forgetLicence`) | Verified (reproduced) |
+| SM-ACC-04 | medium | Back from the admin page after signing out there, `index.html` still showed the account and Pro. | `js/account.js:867-869` (listener added), formerly no `pageshow` handler | Fixed in PR #59 (QA-76); the reload half is fixed in QA-88 and QA-91: the admin page's own sign-out removes `vt_license_v1` (`forgetLicence`) and a purchase still waiting for its licence (`forgetWaitingPurchase`) | Verified (reproduced) |
 | SM-ACC-05 | medium | A tab left open for 72 hours loses Pro features while the account panel still says "Prueba gratis hasta…" or "Se renueva el…". | `js/license.js:365-374`, `:423-425`, `js/app.js:9051`, `:9805-9806` | Open (payment finding F3, to fix before any payment rail opens) | Verified (reproduced) |
 | SM-ACC-06 | medium | A trial or gift holder's first visit of the day can show Free and "Probar Pro" for up to 15 s, or for the whole visit if `/v1/me` fails. | `js/license.js:319`, `:333`, `:342-344`, `:423-425`, `index.html:1384` before `:1403` | Open | Verified (reproduced) |
 | SM-ACC-07 | medium | The Pro dialog says "Ya usaste tu prueba gratis en este navegador" when the press failed for any reason, offline included. | `js/app.js:11012`, `js/account.js:684` | Open | Verified (reproduced) |
@@ -873,6 +890,7 @@ corrected a scenario or a severity, the correction is used here.
 | SM-ACC-11 | low | A person who lost a phone cannot end its session from the app; only the operator can, by SQL. | `js/account.js:619-630` (option exists), `js/app.js:10379`, `js/admin.js:827`, `:2298` (no caller passes it) | Open | Verified (reproduced) |
 | SM-ACC-12 | low | With email sign-in on, a double press sends two codes and the first one is refused; the sixth request in an hour says "sent" and sends nothing. | `js/app.js:10510-10545`, `workers/entitlements/src/api.js:353-358` | Open (latent: email sign-in is off) | Verified (reproduced) |
 | SM-ACC-13 | low | With email sign-in on, reopening the panel during the code step shows both forms, and a second "Enviar código" retires the code in the inbox. | `js/app.js:10057`, `:10479-10497` | Open (latent: email sign-in is off) | Verified (reproduced) |
+| SM-ACC-14 | medium | A purchase claim running in one tab outlived Salir pressed in another: when the webhook landed it stored the paid licence on the signed-out browser, every tab was Pro, and the next person's sign-in asked the worker to link the purchase to their account. Salir on the admin page left the purchase still waiting for its licence, and the app's next load claimed it signed out and was Pro. | `js/account.js:1390-1398` (a followed sign-out stopped no claim), `js/license.js:347-356` (the sign-out was checked before the signature check), `js/account.js:534-541` (nothing dropped where `billing.js` is not loaded) | Fixed in the follow-up to PR #59 (red team round 3, QA-91; RT3-XT-1, RT3-XT-2): a tab stops its claims when another tab's sign-out drops the purchase still waiting for its licence (`js/billing.js` `followDroppedClaim`, QA-94, which replaced QA-91's stop on every followed move away from the session, a refused one's too), a claim checks the sign-out after the signature check, and the admin page's sign-out drops a purchase still waiting for its licence (`forgetWaitingPurchase`) | Verified (reproduced); tests/node/sync-cross-tab.test.mjs, tests/node/license-follow.test.mjs, tests/checkout-link-owner.spec.js, red on the old code; mutants SY89 to SY93, SY96, SY97 |
 | SM-SYN-01 | medium | Bruno signs in beside a second open tab, practises without answering whose the practice is, and signs out: his take is not kept for him and reaches Ana's account when she signs in next. | `js/sync.js:1789-1793` (followed change runs the browser-wide steps), `:1516`, `:374-379`, `:1670` | Fixed in the follow-up to PR #59 (red team round 1): a tab that follows a sign-in changes only its own memory (`js/sync.js`, the `how.followed` branch) | Verified (tests/node/sync-cross-tab.test.mjs, red on the old code; mutant SY63) |
 | SM-SYN-02 | medium | Two tabs held two accounts over one shared record, and each account's practice was written into the other's. | `js/account.js:794` (read once, before PR #59), `js/sync.js:1417-1460` (closing write had no owner check), `:1184` | Fixed in PR #59 (QA-76) at `js/account.js:837-870` and `js/sync.js:1432` | Verified (reproduced) |
 | SM-SYN-03 | medium | A closing write answered late, after a sign-out and a new sign-in, arms the new account's closing write with the last account's revision and copy, which can overwrite it. | `js/sync.js:1449-1457` | Open (narrowed by PR #59, `js/sync.js:1432`) | Verified (reproduced) |
@@ -888,6 +906,7 @@ corrected a scenario or a severity, the correction is used here.
 | SM-SYN-13 | low | With a full quota that recovers mid-page, data the quota refused survives "Usar solo la de mi cuenta" and is pushed into the next account. | `js/storage.js:342-344` | Open | Verified (reproduced) |
 | SM-SYN-14 | low | A tab left open across a deploy drops a newer build's new section from the account copy and stamps it `v: 1`. | `js/sync.js:1017-1039`, `:1025` | Open | Verified (reproduced) |
 | SM-SYN-15 | low | Dead code and a compare-and-swap that would report a lost write as saved on a D1 shim without `meta`. | `workers/entitlements/src/progress.js:289`, `js/sync.js:1570`, `:1715` | Open | Verified (reproduced); the claim that the `deleted` results are unreachable was refuted |
+| SM-SYN-16 | low | A take saved as Ana and left unsent when she signed out before her first sync (on the admin page, which runs no sync, within the quiet period, or offline) was nobody's, so the next account's first sync of any kind (its sign-in followed, the tab shown again, a new take) sent it into that account as its own. | `js/sync.js:1069-1074` (the owner went on record only when a sync succeeded), `:1855-1874` | Fixed in the follow-up to PR #59 (red team round 3 and its review, QA-91; RT3-XT-3, CR-XT3-1): a change made signed in puts its account on record as the owner while nobody is (`ownIfNobodys`), so every sync asks whose the practice is first. Open only for a change made before `/v1/me` answered, in a session that left before it did, or offline all page long | Verified (reproduced); tests/node/sync-cross-tab.test.mjs, tests/admin-follow.spec.js, red on the old code; mutants SY94, SY95, SY98 |
 
 **SM-ACC-01. Leaving a session leaves its licence behind.** Sign in on `index.html` with a trial or paid Pro. Then keep
 using the site past the session's fixed 90-day end. (Before QA-88 two more ways led here: pressing Salir on
@@ -901,7 +920,10 @@ again only after they sign in"). QA-88 narrows it: `forget()` removes `vt_licens
 absent (`forgetLicence`), so the admin and guide ways out no longer leave it, and every tab that follows the sign-out
 drops its claims on the storage event. (QA-85's follow is memory only: it is `license.js`'s own listener that drops the
 claims, not a following tab's `forget()`, and before QA-88 a sign-out on the admin page or the guide removed nothing for
-it to hear.) The expiry branch of `readSession()` (`js/account.js:215-217`) still bypasses `forget()` and leaves it.
+it to hear.) Since QA-91 the two ways a licence came back after a sign-out are closed too: a purchase claim running in
+a tab that followed it (now stopped there when the sign-out drops the purchase record, `followDroppedClaim`, QA-94), and a purchase still waiting for its licence after Salir
+on the admin page, which the app's next load claimed signed out (now dropped there, `forgetWaitingPurchase`). The
+expiry branch of `readSession()` (`js/account.js:218-221`) still bypasses `forget()` and leaves it.
 Suggested fix (verifier), done for `forget()` in QA-88 and still to do for the expiry branch: `account.js` removes
 `vt_license_v1` by key even where `license.js` is absent; `license.js` `init()` checks that the token it verified is
 still stored before it sets `verified`; and the worker refuses `/v1/license` for a licence linked to an account.
@@ -940,10 +962,10 @@ gift-code messages. Trade-off: a stray 401 from a misrouted call would sign the 
 restored from the back-forward cache keeps its memory, so before PR #59 it showed the session, the snapshot and
 the licence from before the sign-out. `catchUpAccount` skipped `/v1/me` because the account was known
 (`js/app.js:9051`), and the sync's 401 was silent. Fixed in PR #59 (QA-76): `pageshow` with `persisted` runs
-`followStoredSession` (`js/account.js:1423-1425`), which follows storage in memory (QA-85) and re-reads the licence
+`followStoredSession` (`js/account.js:1453-1455`), which follows storage in memory (QA-85) and re-reads the licence
 (`followLicence`, `VTLicense.reload`). Since QA-88 the admin page's own sign-out removes `vt_license_v1`, so the
-restored page finds none and drops Pro, and a full reload after it starts free too. Trade-off: one storage read on every
-restore.
+restored page finds none and drops Pro, and since QA-91 it drops a purchase still waiting for its licence too, so a full
+reload after it starts free, and stays free when the webhook lands. Trade-off: one storage read on every restore.
 
 **SM-ACC-05. An open tab loses Pro after 72 hours while the panel still says Pro.** Hold Pro and leave the tab open
 past the token's expiry plus 300 s (`LICENSE_TTL_SECONDS = "259200"`, `workers/entitlements/wrangler.toml:38`).
@@ -1125,11 +1147,13 @@ no longer moves the row's `updated_at`, which the account's profile list is orde
   (`js/account.js:649-655`), and it says signed in while the D1 `sessions` row says revoked. Not harmless: it gives
   the misleading copy of SM-ACC-03 and the silent syncs of SM-SYN-08.
 - **A tab whose memory differs from the stored session** (the inventory's "Diverged"). PR #59 removes it for tabs of
-  one browser (`js/account.js:837-870`), except for the moment between a write and its storage event and for a page
-  in the back-forward cache before `pageshow`. Harmless now, apart from the side effect it leaves in sync (SM-SYN-01).
-- **Handover with no `me`** (S5). Written by a following tab (`js/sync.js:376-378`) and never completed, because the
-  only writer of `me` runs on a sign-in seen in the acting tab. It contradicts the acting tab's record. Not
-  harmless: SM-SYN-01.
+  one browser (`js/account.js:1411-1427`, `:1448-1455`), except for the moment between a write and its storage event
+  and for a page in the back-forward cache before `pageshow`. Harmless now: since QA-85 a tab that follows changes only
+  its own memory, so the side effect it left in sync (SM-SYN-01) is gone.
+- **Handover with no `me`** (S5). Gone since QA-85. A following tab wrote it and nothing completed it, because the
+  only writer of `me` runs on a sign-in seen in the acting tab (SM-SYN-01). A following tab now writes no handover
+  (`js/sync.js:1855-1874`), and the tab that signs in writes it with the account known: `adopt` sets the account before
+  it tells sync (`js/account.js:404-421`, `js/sync.js:383-388`).
 - **Handover kept while the owner is the newcomer** (S5 Inert). Never read, because reads require its owner to be the
   owner on record (`js/sync.js:1670`), and cleared at the next sign-in or sign-out. Harmless.
 - **Licence `idle`** (A7). Never observable after the script runs, because the last lines move it to `checking` or
@@ -1138,7 +1162,9 @@ no longer moves the row's `updated_at`, which the account's profile list is orde
   gates and the account panel can say opposite things until the next redraw. Not harmless: SM-ACC-05.
 - **Signed out, Pro on** (A1 with A7). The page says "Entrar" while a verified licence unlocks Pro: after the session's
   local 90-day expiry (SM-ACC-01's remaining way out), and after SM-ACC-08's trial-start race, where `getState()` also
-  reports `signedIn: false` with an account email. Not harmless on a shared computer.
+  reports `signedIn: false` with an account email. (Before QA-91 also after Salir in one tab while another tab's
+  purchase claim waited for the webhook, and on the app's next load after Salir on the admin page with a purchase still
+  waiting.) Not harmless on a shared computer.
 - **Plan label held with no session** (A3 Orphaned). Contradicts the session, but the header uses it only while the
   licence verifies (`js/app.js:7982-7985`). Harmless on its own.
 - **Both sign-in steps on screen** (A5 BothSteps). Contradicts itself, and the second "Enviar código" retires the code

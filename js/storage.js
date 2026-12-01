@@ -18,7 +18,10 @@
     // Daily loop: the local-day practice ledger (js/practice-days.js) and the
     // loop's own memory — surprises found, milestones marked (js/daily-loop.js).
     days: "vt_days_v1",
-    loop: "vt_loop_v1"
+    loop: "vt_loop_v1",
+    // "Descubre tu voz" (js/voice-finder.js): the last five provisional
+    // results, kept on this device only, never synced.
+    voiceType: "vt_voice_type_v1"
   };
 
   const MAX_PROFILES_FREE = 1;
@@ -295,6 +298,7 @@
         remove(`vt_prof_${id}_${LS.achievements}`);
         remove(`vt_prof_${id}_${LS.days}`);
         remove(`vt_prof_${id}_${LS.loop}`);
+        remove(`vt_prof_${id}_${LS.voiceType}`);
       } catch {
         /* ignore */
       }
@@ -339,7 +343,7 @@
     clearProfileData(profileId) {
       const id = profileId || this.getActiveProfileId();
       try {
-        [LS.progress, LS.holdLogs, LS.weekPlan, LS.reviews, LS.goals, LS.achievements, LS.days, LS.loop].forEach(
+        [LS.progress, LS.holdLogs, LS.weekPlan, LS.reviews, LS.goals, LS.achievements, LS.days, LS.loop, LS.voiceType].forEach(
           (base) => localStorage.removeItem(scopedKey(base, id))
         );
       } catch {
@@ -458,6 +462,18 @@
     },
     setLoop(bag) {
       writeSynced(LS.loop, bag);
+    },
+
+    /**
+     * The voice finder's results, newest first; shape owned by
+     * js/voice-type.js (sanitize, pushHistory). Local only: a voice estimate
+     * is not practice a sync should carry to another device.
+     */
+    getVoiceType() {
+      return read(scopedKey(LS.voiceType), []);
+    },
+    setVoiceType(list) {
+      write(scopedKey(LS.voiceType), Array.isArray(list) ? list.slice(0, 5) : []);
     },
 
     getAchievementFlags() {

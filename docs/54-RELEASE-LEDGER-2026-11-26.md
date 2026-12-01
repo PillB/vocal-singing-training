@@ -371,3 +371,27 @@ assertions or call a serial result equivalent to a parallel performance proof.
 All six isolated C14 inputs were independently checked through JSON
 persistence against the real reader and exact retained mutation: correct
 rejects, mutant accepts; hosted integrated browser proof remains required.
+
+## 2026-12-01 — Voice-type finder, voice plans and the exercise review
+
+See [round 66](66-VOICE-TYPE-FINDER.md) for the routes compared, expert
+objections, every rule with its evidence grade, the state machine, the
+exercise review and the trade-offs. A four-minute, five-step mic test gives
+two or three adjacent classical voice types the voice *resembles*, the band
+lit on a keyboard, and a plan of existing exercises fitted to the band, not
+the label. No name under 16, while changing, or on a hoarse day; sex and
+gender are never read; nothing heard is kept. The share card is drawn in the
+page and sent as a file, text or download; nothing is uploaded. All 52
+exercises reviewed: 2 moderate, 22 limited, 28 traditional; 14 claims
+softened (18 English and 14 Spanish lines) and 2 neutralised (gendered
+ranges). Six proposed exercises recorded with what each needs to ship.
+
+Root cause found under load: a fixed 0.12 s phrase gap read a busy page's
+missing frames as a breath and split held notes (2 of 8 loaded runs of the
+under-16 flow read "insufficient"). A frame-less gap up to 0.4 s now
+continues a phrase; heard silence still ends it. Mutants VTY1–24 (Node,
+contracts step, provisional CI rate) and VF1–12 (browser matrix) are
+killed locally. Not deployed: deployment waits for the Cloudflare account
+question. Hosted CI, real phones and a teacher-placed validation remain
+open.
+

@@ -86,7 +86,18 @@ export function verifyBookmark(value) {
   return bookmark;
 }
 
+/**
+ * The live Worker must name the commit just deployed. The version annotation says what
+ * Cloudflare stored; this says what answers requests, from outside, the way the scheduled
+ * health ping sees it. The wrapper stamps SOURCE_SHA into the deployed vars (configuration()).
+ */
+export function verifySource(health, config) {
+  const sha = config.vars?.SOURCE_SHA;
+  if (!/^[0-9a-f]{40}$/.test(sha || "") || health.sourceSha !== sha) throw new Error("The live Worker does not report the commit just deployed; another version or older code is answering.");
+}
+
 export function verifyHealth(health, config, events) {
+  verifySource(health, config);
   if (health.ok !== true || health.probe?.db !== "ok" || health.probe?.kv !== "ok" || health.probe?.writes === "failing") throw new Error("Live D1/KV read probe did not pass.");
   if (!health.accountsConfigured || !health.signingKeyConfigured || health.siteOrigin !== config.vars.SITE_ORIGIN) throw new Error("Live account/signing/origin configuration differs from the intended deployment.");
   if (health.eventsEnabled !== events || health.reportsEnabled !== (config.vars.REPORTS_ENABLED !== "false") || health.authMethods?.trialDays !== Number(config.vars.TRIAL_DAYS)) throw new Error("Live events/reports/trial policy differs from main.");
@@ -120,7 +131,7 @@ function snapshot(repository) {
   return { folder, sha };
 }
 
-function configuration(folder, target) {
+function configuration(folder, target, sha) {
   const cwd = join(folder, "workers/entitlements");
   const config = JSON.parse(command("python3", ["-c", "import sys,json,tomllib;print(json.dumps(tomllib.load(open(sys.argv[1],'rb'))))", join(cwd, "wrangler.toml")]));
   const keys = ["name", "main", "compatibility_date", "compatibility_flags", "kv_namespaces", "d1_databases", "vars", "triggers", "observability", "account_id", "workers_dev"];
@@ -133,6 +144,8 @@ function configuration(folder, target) {
   config.kv_namespaces[0].preview_id = target.previewKvId;
   config.d1_databases[0].database_id = target.databaseId;
   config.d1_databases[0].database_name = target.databaseName;
+  // /v1/health reports it, so anyone can tell which main commit is live (verifySource()).
+  config.vars = { ...config.vars, SOURCE_SHA: sha };
   writeFileSync(join(cwd, "wrangler.deploy.json"), JSON.stringify(config), { mode: 0o600 });
   return { cwd, config };
 }
@@ -238,7 +251,7 @@ export async function main(argv = process.argv.slice(2), repository = ROOT) {
   let source;
   try {
     source = snapshot(repository);
-    const { cwd, config } = configuration(source.folder, target);
+    const { cwd, config } = configuration(source.folder, target, source.sha);
     if (opts.events && config.vars.EVENTS_ENABLED !== "true") throw new Error("main does not enable analytics; --enable-events cannot override its policy.");
     const previousVersion = preflight(cwd, target);
     await accountEndpoint(cwd, target);

@@ -105,7 +105,8 @@ Python 3.11+ parses TOML; Node 22+, git, tar and pinned Wrangler 4.144.0 are nee
    must all pass.
 4. Run `./wrangler.sh --deploy`. It repeats preflight, checks main did not move,
    records the D1 bookmark as its last read before the first write,
-   deploys with anonymous events off, then requires real D1/KV read probes and
+   deploys with anonymous events off and the commit stamped as `SOURCE_SHA`,
+   then requires `/v1/health` to name that commit, real D1/KV read probes and
    unchanged signing identity. Failure stops with a private rollback receipt;
    it does not blindly repeat a write or automatically undo database changes.
 5. Validate authenticated admin/progress/trial flows and physical-device audio

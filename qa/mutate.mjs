@@ -305,7 +305,17 @@ export const MUTANTS = {
     ["OP12 the preview CSP allows arbitrary outgoing API requests", "qa/build-cloudflare-site.mjs", "connect-src 'self'; frame-src", "connect-src *; frame-src", "tests/node/cloudflare-site.test.mjs", "static package"],
     // A Worker rollback restores code only; without the bookmark a bad deploy's data changes have no way back.
     ["OP13 the deploy writes without a D1 restore point", "workers/entitlements/scripts/deploy-main.mjs", "    const d1Bookmark = restorePoint(cwd, target);", "    const d1Bookmark = null;", "tests/node/deploy-main.test.mjs", "failed bookmark-error"],
-    ["OP14 any answer passes for a restore point", "workers/entitlements/scripts/deploy-main.mjs", "if (typeof bookmark !== \"string\" || !/^[0-9a-f][0-9a-f-]{15,127}$/i.test(bookmark))", "if (false)", "tests/node/deploy-main.test.mjs", "restore point is required"]
+    ["OP14 any answer passes for a restore point", "workers/entitlements/scripts/deploy-main.mjs", "if (typeof bookmark !== \"string\" || !/^[0-9a-f][0-9a-f-]{15,127}$/i.test(bookmark))", "if (false)", "tests/node/deploy-main.test.mjs", "restore point is required"],
+    // A worker behind main answered /v1/health 200 while three of the site's routes were 404 (production, 2026-12-01).
+    ["OP15 the route check counts a 404 as an answer", "qa/worker-routes.mjs", "if (status === 404 || typeof status === \"string\")", "if (typeof status === \"string\")", "tests/node/worker-routes.test.mjs", "reported by that route"],
+    ["OP16 a route after a template's base is not read, so /v1/geo is never probed", "qa/worker-routes.mjs", "matchAll(/[\"'`}](\\/v1", "matchAll(/[\"'`](\\/v1", "tests/node/worker-routes.test.mjs", "template after its base"],
+    ["OP17 a route named in a comment counts as a call", "qa/worker-routes.mjs", "matchAll(/[\"'`}](\\/v1", "matchAll(/[\"'`} ](\\/v1", "tests/node/worker-routes.test.mjs", "not from a comment"],
+    ["OP18 the scheduled probe stays green for a worker behind the site", ".github/workflows/health-ping.yml", "if ! routes=$(node qa/worker-routes.mjs \"$BASE\" 2>&1); then", "if ! routes=$(node qa/worker-routes.mjs \"$BASE\" 2>&1 || true); then", "tests/node/worker-routes.test.mjs", "scheduled probe goes red"],
+    // Which main commit is live could not be told from outside: the drift above went unseen for weeks.
+    ["OP19 the deploy does not stamp the commit it deploys", "workers/entitlements/scripts/deploy-main.mjs", "  config.vars = { ...config.vars, SOURCE_SHA: sha };\n", "", "tests/node/deploy-main.test.mjs", "exact-main integration"],
+    ["OP20 a live Worker naming another commit passes the deploy", "workers/entitlements/scripts/deploy-main.mjs", "|| health.sourceSha !== sha)", ")", "tests/node/deploy-main.test.mjs", "unverified source-stale"],
+    ["OP21 no stamp on either side counts as the same commit", "workers/entitlements/scripts/deploy-main.mjs", "if (!/^[0-9a-f]{40}$/.test(sha || \"\") || health.sourceSha !== sha)", "if (health.sourceSha !== sha)", "tests/node/deploy-main.test.mjs", "very commit deployed"],
+    ["OP22 /v1/health repeats whatever SOURCE_SHA holds", "workers/entitlements/src/index.js", "sourceSha: /^[0-9a-f]{40}$/.test(String(env.SOURCE_SHA || \"\")) ? env.SOURCE_SHA : null", "sourceSha: env.SOURCE_SHA || null", "workers/entitlements/test/router.test.mjs", "health names the commit"]
   ].map(([name, file, from, to, spec, pattern]) => ({ name, file, from, to, cmd: node(["--test-name-pattern", pattern, spec]) })),
   curriculum: [
     ["CUR1 skill filter silently shows every routine", "js/session-sets.js", 'sets.filter((set) => set.focus === focus)', 'sets'],

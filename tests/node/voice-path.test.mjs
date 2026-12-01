@@ -1135,6 +1135,17 @@ test("the week's sentence says days, the singer's range and the total, in either
   );
 });
 
+test("inside a Claude artifact the week's sentence passes on the website, never Claude's frame", () => {
+  const days = daysOf(["2026-11-16"]);
+  const { P, win } = page({ days });
+  // The artifact's own address: a frame on Claude's origin that nobody else can open.
+  assert.match(P.shareText("singing"), /https:\/\/example\.test\/index\.html$/, "the website keeps its own address");
+  win.VTHost = { site: "https://pillb.github.io/vocal-singing-training/" };
+  const said = P.shareText("singing");
+  assert.ok(said.endsWith(": https://pillb.github.io/vocal-singing-training/"), said);
+  assert.doesNotMatch(said, /example\.test/);
+});
+
 /* —— Red team: what storage and other devices can hand it —— */
 
 test("stored flags of the wrong kind, rows of the wrong shape and keys made of markup are read as nothing", () => {

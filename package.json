@@ -46,7 +46,8 @@
     "design-test:notes": "python3 qa/design-test/notes.py",
     "serve": "python3 -m http.server 8765",
     "start": "python3 -m http.server 8765",
-    "assets:bump": "node qa/asset-versions.mjs --bump"
+    "assets:bump": "node qa/asset-versions.mjs --bump",
+    "artifact:build": "node qa/build-artifact.mjs"
   },
   "keywords": [
     "vocal",

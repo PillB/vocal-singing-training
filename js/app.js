@@ -114,6 +114,25 @@
       .replace(/"/g, "&quot;");
   }
 
+  /**
+   * A yes/no question. The browser's own dialog on the website; in the copy
+   * published as a Claude artifact, whose frame shows none (confirm() answers
+   * false at once, so a delete silently did nothing), the page asks itself
+   * (js/artifact-host.js). Resolves true for yes.
+   */
+  function askConfirm(message) {
+    const host = window.VTHost;
+    if (host && typeof host.confirm === "function") return host.confirm(message);
+    return Promise.resolve(window.confirm(message));
+  }
+
+  /** A line of text, the same way: the typed text, or null when cancelled. */
+  function askText(message, value) {
+    const host = window.VTHost;
+    if (host && typeof host.prompt === "function") return host.prompt(message, value);
+    return Promise.resolve(window.prompt(message, value));
+  }
+
   function toast(msg, opts = {}) {
     const el = $("#toast");
     if (!el) return;
@@ -4839,7 +4858,9 @@
     // setPracticeUI(false) so #btn-practice-start is still focusable for
     // the focus trap to return to.
     const wantsMic = profile.showPitch || profile.showLevel || profile.showHold;
-    if (!wantsMic || !window.VTTour?.needsMicPrimer?.()) return false;
+    // A host that refuses the microphone without asking (a Claude artifact)
+    // has no prompt to prepare for: the notice that follows says what to do.
+    if (!wantsMic || window.VTHost?.microphone === "refused" || !window.VTTour?.needsMicPrimer?.()) return false;
     // The primer used to say the same thing on every exercise — that the
     // piano keeps playing and only the pitch readout is lost. Roughly half
     // the exercises that show it have no piano and no pitch readout at all,
@@ -5300,9 +5321,26 @@
     return typeof failure === "string" ? { name: failure, message: "" } : { name: failure?.name, message: failure?.message || "" };
   }
 
+  /**
+   * Refused by the page's host rather than by the learner: Claude's frame says
+   * no to an artifact's getUserMedia without asking (js/artifact-host.js), so
+   * neither the address bar nor Retry can change it; the website can.
+   */
+  /**
+   * In Claude's frame the microphone is refused before any device is asked
+   * (js/artifact-host.js), so no failure to get it is the singer's to fix:
+   * not a permission, and not a missing device either (Chromium reports
+   * NotFoundError where no device exists before it consults the policy).
+   * Only an interruption of a microphone already running is its own story.
+   */
+  function micRefusedByHost(name) {
+    return window.VTHost?.microphone === "refused" && !!name && !["interrupted", "AudioResumeTimeout"].includes(name);
+  }
+
   function micBlockMessageKey(canRun, reason) {
     const { name, message } = micFailure(reason);
     const generic = canRun ? "partial" : "none";
+    if (micRefusedByHost(name)) return `mic.host.${generic}`;
     if (["interrupted", "AudioResumeTimeout"].includes(name)) return "mic.blocked.interrupted";
     if (["NotReadableError", "AbortError"].includes(name)) return "mic.blocked.busy";
     // No device at all: "allow it" cannot help, plugging one in can
@@ -5363,7 +5401,10 @@
         stopPractice(true);
         startPractice();
       };
+      // A retry the host will refuse again is no way on; the website is
+      retry.hidden = state.micBlockedText.key.startsWith("mic.host.");
     }
+    showMicSiteLink(box, !!retry?.hidden);
     if (skip) {
       skip.textContent = tt("mic.blocked.skip");
       skip.hidden = !state.structured;
@@ -7046,7 +7087,7 @@
     });
     $$("[data-del]", list).forEach((btn) => {
       btn.addEventListener("click", async () => {
-        if (!confirm(tt("history.confirmDelete"))) return;
+        if (!(await askConfirm(tt("history.confirmDelete")))) return;
         await VTStorage.deleteRecording(btn.dataset.del);
         renderHistory();
         toast(tt("toast.deleted"));
@@ -7310,13 +7351,15 @@
     more.textContent = planShowAllElements ? tt("plan.less") : tt("plan.more", { n: extra });
   }
 
-  function pickPlanElement(el) {
-    const p = VTStorage.getWeekPlan();
+  async function pickPlanElement(el) {
+    let p = VTStorage.getWeekPlan();
     if (p.status !== "idle" && p.element && el !== p.element) {
       // A week under way trains one thing and is reviewed seven days on. A tap
       // used to switch it silently, and "Mejoró" then filed the review under a
       // focus never trained. Another focus starts the week again, asked first.
-      if (!confirm(tt("plan.changeConfirm", { element: weekElementLabel(el) }))) return;
+      if (!(await askConfirm(tt("plan.changeConfirm", { element: weekElementLabel(el) })))) return;
+      // Read again: an in-page question can stay open while another tab writes the plan
+      p = VTStorage.getWeekPlan();
       p.element = el;
       p.startedAt = null;
       p.checkIns = [];
@@ -9488,7 +9531,7 @@
       showActiveProfile();
       toast(tt("pro.profileSwitched"), { durationMs: 1600, debounceMs: 200 });
     });
-    $("#btn-profile-add")?.addEventListener("click", () => {
+    $("#btn-profile-add")?.addEventListener("click", async () => {
       const can = window.VTBilling?.can?.("multi_profile");
       const bag = VTStorage?.getProfiles?.();
       const count = bag?.list?.length || 1;
@@ -9502,7 +9545,7 @@
         toast(tt("pro.profileLimit", { n: String(max) }));
         return;
       }
-      const name = window.prompt(tt("pro.profileNamePrompt"), tt("pro.profileDefaultName"));
+      const name = await askText(tt("pro.profileNamePrompt"), tt("pro.profileDefaultName"));
       if (name == null) return;
       const res = VTStorage.createProfile(name, { maxSlots: max });
       if (!res.ok) {
@@ -9513,12 +9556,12 @@
       showActiveProfile();
       toast(tt("pro.profileCreated"));
     });
-    $("#btn-profile-rename")?.addEventListener("click", () => {
+    $("#btn-profile-rename")?.addEventListener("click", async () => {
       const p = VTStorage?.getActiveProfile?.();
       if (!p) return;
       const list = VTStorage?.getProfiles?.()?.list || [];
       const shown = profileLabel(p, Math.max(0, list.findIndex((x) => x.id === p.id)));
-      const name = window.prompt(tt("pro.profileNamePrompt"), shown);
+      const name = await askText(tt("pro.profileNamePrompt"), shown);
       if (name == null) return;
       const res = VTStorage.renameProfile(p.id, name);
       // The old name stays when nothing is left of the new one.
@@ -11259,17 +11302,17 @@
       toast(tt("pricing.toast.demo"));
       updateBillingChrome();
     });
-    $("#admin-clear-billing")?.addEventListener("click", () => {
+    $("#admin-clear-billing")?.addEventListener("click", async () => {
       if (!window.VTAuth?.isAdmin?.()) return;
-      if (!window.confirm(tt("auth.confirmClearBilling"))) return;
+      if (!(await askConfirm(tt("auth.confirmClearBilling")))) return;
       window.VTBilling?.clearEntitlement?.();
       updateBillingChrome();
     });
-    $("#admin-clear-progress")?.addEventListener("click", () => {
+    $("#admin-clear-progress")?.addEventListener("click", async () => {
       if (!window.VTAuth?.isAdmin?.()) return;
       // The active profile's record, whole: it used to remove the main
       // profile's three keys whoever was active, and nothing else.
-      if (!window.confirm(tt("auth.confirmClearProgress"))) return;
+      if (!(await askConfirm(tt("auth.confirmClearProgress")))) return;
       const done = window.VTStorage?.clearProfileData?.(window.VTStorage.getActiveProfileId?.());
       if (done && !done.ok) return;
       toast(tt("auth.toast.cleared"));
@@ -11960,8 +12003,25 @@
       });
   }
 
+  /**
+   * A file for the learner to keep: the browser's download on the website.
+   * Claude's frame ignores a download the page starts, so in the artifact the
+   * file goes through Claude's save dialog (js/artifact-host.js), one at a
+   * time. Resolves whether it was handed over.
+   */
+  async function offerFile(name, blob) {
+    const host = window.VTHost;
+    if (host && typeof host.save === "function") return (await host.save(name, blob)) === "saved";
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = name;
+    a.click();
+    URL.revokeObjectURL(a.href);
+    return true;
+  }
+
   /** The progress pack (JSON) and the coach summary (text), named for the learner's own day. */
-  function exportProgress() {
+  async function exportProgress() {
     if (!window.VTBilling?.can("export_progress")) {
       toast(tt("pricing.toast.exportNeedPro"));
       openPricing();
@@ -11971,12 +12031,11 @@
     if (!json) return;
     const day = dayKeyLocal(); // the learner's day: UTC named tomorrow's date after 19:00 in Lima (QA-36)
     // JSON pack
-    const blob = new Blob([json], { type: "application/json" });
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
-    a.download = `vocal-studio-progress-${day}.json`;
-    a.click();
-    URL.revokeObjectURL(a.href);
+    const saved = await offerFile(`vocal-studio-progress-${day}.json`, new Blob([json], { type: "application/json" }));
+    if (!saved) {
+      toast(tt("pricing.toast.exportNotSaved"));
+      return;
+    }
     // Human coach summary (.txt) — “coach pack” that is actually delivered
     try {
       const pulse = window.VTValuePulse?.compute?.();
@@ -11986,12 +12045,7 @@
         (isEsLang()
           ? "Exportado desde Estudio Vocal Pro · comparte este resumen con tu coach."
           : "Exported from Vocal Studio Pro · share this summary with your coach.");
-      const tb = new Blob([summary], { type: "text/plain;charset=utf-8" });
-      const at = document.createElement("a");
-      at.href = URL.createObjectURL(tb);
-      at.download = `vocal-studio-coach-summary-${day}.txt`;
-      at.click();
-      URL.revokeObjectURL(at.href);
+      await offerFile(`vocal-studio-coach-summary-${day}.txt`, new Blob([summary], { type: "text/plain;charset=utf-8" }));
     } catch {
       /* ignore */
     }
@@ -12197,6 +12251,31 @@
    * still runs, as showMicBlocked chose them, so a language switch says the
    * same thing in the new language (every cause, the Safari ones included).
    */
+  /**
+   * The way to this exercise on the website, for a host that refuses the
+   * microphone: a real link (Claude's frame opens links in a new tab, while
+   * window.open answers null for most viewers).
+   */
+  function showMicSiteLink(box, show) {
+    let link = box.querySelector("#mic-blocked-site");
+    if (!show || !window.VTHost?.site) {
+      if (link) link.hidden = true;
+      return;
+    }
+    if (!link) {
+      link = document.createElement("a");
+      link.id = "mic-blocked-site";
+      link.className = "btn btn-sm";
+      link.target = "_blank";
+      link.rel = "noopener";
+      box.querySelector(".mic-blocked-actions")?.prepend(link);
+    }
+    const id = state.exercise?.id;
+    link.href = window.VTHost.site + (id && /^[\w-]+$/.test(id) ? `#ejercicio/${id}` : "");
+    link.textContent = tt("mic.host.site");
+    link.hidden = false;
+  }
+
   function paintMicBlockedText() {
     const textEl = $("#mic-blocked-text");
     const said = state.micBlockedText;
@@ -12205,6 +12284,8 @@
 
   function relabelMicBlocked() {
     paintMicBlockedText();
+    const site = $("#mic-blocked-site");
+    if (site) site.textContent = tt("mic.host.site");
     const retry = $("#btn-mic-retry");
     if (retry) retry.textContent = tt("mic.blocked.retry");
     const skip = $("#btn-mic-skip");

@@ -46,11 +46,19 @@
  *    framebusting intervention), and an attacker's onbeforeunload or a
  *    sandbox can stop the move too, but not undo the hiding. A frame that
  *    runs no script runs no app either, so there is nothing in it to click.
- *    admin.html runs the same lines as js/frame-guard.js.
+ *    admin.html runs the same lines as js/frame-guard.js. The copy published
+ *    as a Claude artifact drops exactly these lines at build time (the
+ *    claude-artifact:drop markers below), and nothing else.
  */
 (function () {
   "use strict";
 
+  // claude-artifact:drop-start frame-guard
+  // The Claude artifact build (qa/build-artifact.mjs) removes the lines from
+  // here to the matching drop-end, and only them: Claude always shows an
+  // artifact inside its own frame. No flag turns them off at run time, since
+  // a page of this origin that frames this one can set a flag before it is
+  // read (docs/67-CLAUDE-ARTIFACT-APP.md).
   /** Whether this page is inside a frame: of any origin, a page of this one included (the origin is shared). */
   function framed() {
     try {
@@ -68,6 +76,7 @@
       /* refused (another origin, no tap): the page stays hidden */
     }
   }
+  // claude-artifact:drop-end frame-guard
 
   function memoryStore() {
     var mem = {};
@@ -375,11 +384,18 @@
   if (probe.offsetWidth > probe.clientWidth) html.classList.add("vt-scrollbar-room");
   html.removeChild(probe);
 
-  new MutationObserver(function (_, watch) {
-    if (!document.body) return;
+  // Busy until js/boot-ready.js lets go. In <head> (the website) <body> is not
+  // there yet and is marked as it arrives; where the page is written inside a
+  // <body> that already exists (Claude's artifact skeleton) it is marked now.
+  if (document.body) {
     document.body.setAttribute("aria-busy", "true");
-    watch.disconnect();
-  }).observe(html, { childList: true });
+  } else {
+    new MutationObserver(function (_, watch) {
+      if (!document.body) return;
+      document.body.setAttribute("aria-busy", "true");
+      watch.disconnect();
+    }).observe(html, { childList: true });
+  }
 
   html.classList.add("vt-boot-pending");
   if (firstLoad()) html.classList.add("vt-boot-hero");

@@ -1,0 +1,399 @@
+/* Class-2 lessons (js/modes/*.js): the four steps — listen, together, on
+   your own, how was it? — and the effort self-rating. Shared by every class
+   mode so the six lessons read as one system. */
+
+.mode-panel .cls-stages {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin: 0.35rem 0 0.25rem;
+  padding: 0;
+  list-style: none;
+  counter-reset: none;
+}
+.mode-panel .cls-stage {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 32px;
+  padding: 0.2rem 0.6rem 0.2rem 0.25rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--text-muted);
+  font-size: 0.85rem;
+  line-height: 1.2;
+}
+.mode-panel .cls-num {
+  display: inline-grid;
+  place-items: center;
+  width: 1.45rem;
+  height: 1.45rem;
+  border-radius: 50%;
+  background: var(--bg-soft);
+  color: var(--text);
+  font-weight: 600;
+  font-size: 0.8rem;
+}
+/* The current step: more than colour (a ring and bold words) */
+.mode-panel .cls-stage[aria-current="step"] {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+  color: var(--text);
+  font-weight: 600;
+}
+.mode-panel .cls-stage[aria-current="step"] .cls-num {
+  background: var(--accent);
+  color: #08121c;
+}
+/* A finished step keeps its words and gains a tick */
+.mode-panel .cls-stage.is-done .cls-num {
+  background: var(--success);
+  color: #08121c;
+  font-size: 0;
+}
+.mode-panel .cls-stage.is-done .cls-num::before {
+  content: "✓";
+  font-size: 0.8rem;
+}
+
+.mode-panel .cls-who {
+  margin: 0.15rem 0 0;
+  color: var(--text-muted);
+}
+.mode-panel .cls-cue {
+  margin: 0.2rem 0 0.35rem;
+  min-height: 1.3em;
+  color: var(--text);
+  font-weight: 500;
+}
+.mode-panel .cls-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin: 0.25rem 0 0.4rem;
+}
+.mode-panel .cls-btn {
+  min-height: var(--min-tap);
+  min-width: var(--min-tap);
+}
+.mode-panel .cls-btn[hidden] {
+  display: none;
+}
+
+/* The measured facts of a step, one short row each */
+.mode-panel .cls-facts {
+  display: grid;
+  gap: 0.2rem;
+  margin: 0.3rem 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.9rem;
+}
+.mode-panel .cls-facts li {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.6rem;
+  padding: 0.25rem 0.45rem;
+  border-radius: var(--radius-sm);
+  background: var(--bg-soft);
+}
+.mode-panel .cls-facts li strong {
+  white-space: nowrap;
+}
+.mode-panel .cls-note {
+  margin: 0.25rem 0;
+  padding: 0.35rem 0.55rem;
+  border-left: 3px solid var(--warn);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  background: rgba(240, 184, 79, 0.1);
+  font-size: 0.88rem;
+}
+.mode-panel .cls-note[hidden] {
+  display: none;
+}
+
+/* Step 4: effort 0–10 and two discomfort boxes */
+.mode-panel .cls-rate {
+  margin: 0.4rem 0 0;
+  padding: 0.5rem 0.6rem 0.4rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+.mode-panel .cls-rate[hidden] {
+  display: none;
+}
+.mode-panel .cls-rate legend {
+  padding: 0 0.3rem;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+.mode-panel .cls-effort-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(var(--min-tap), 1fr));
+  gap: 0.3rem;
+  margin: 0.3rem 0;
+}
+.mode-panel .cls-effort {
+  min-height: var(--min-tap);
+  min-width: var(--min-tap);
+  padding: 0;
+  font-variant-numeric: tabular-nums;
+}
+.mode-panel .cls-effort[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #08121c;
+  font-weight: 700;
+}
+.mode-panel .cls-flags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem 1rem;
+  margin: 0.25rem 0;
+}
+.mode-panel .cls-flags label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: var(--min-tap);
+}
+.mode-panel .cls-flags input {
+  width: 20px;
+  height: 20px;
+  accent-color: var(--accent);
+}
+.mode-panel .cls-advice {
+  margin: 0.2rem 0 0;
+  min-height: 1.3em;
+  font-weight: 500;
+}
+
+/* Landscape phones: the steps scroll sideways instead of taking three rows */
+@media (max-height: 500px) {
+  .mode-panel .cls-stages {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+  }
+  .mode-panel .cls-stage {
+    flex: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mode-panel .cls-stage,
+  .mode-panel .cls-effort {
+    transition: none;
+  }
+}
+
+/* —— In the coach strip on the stage (exercises with a pitch highway) ——
+   The strip is one line that lets clicks through to the lanes
+   (styles.css "coach-strip"). A lesson needs its steps, its cue and, at
+   step 4, the effort answer: those take part in the strip and take clicks;
+   the rest of the strip keeps letting them through. */
+.stage-coach .mode-panel.cls-panel {
+  display: block;
+}
+.stage-coach .cls-panel .viz-head {
+  display: inline;
+}
+.stage-coach .cls-stages {
+  display: inline-flex;
+  margin: 0 0 0 0.5rem;
+  vertical-align: middle;
+  gap: 0.25rem;
+}
+.stage-coach .cls-stage {
+  min-height: 26px;
+  padding: 0.1rem 0.5rem 0.1rem 0.15rem;
+  font-size: 0.78rem;
+}
+.stage-coach .cls-num {
+  width: 1.25rem;
+  height: 1.25rem;
+  font-size: 0.72rem;
+}
+/* The step's who-does-what and its cue are the lesson: they show in the strip */
+.stage-coach .mode-meta.cls-who,
+.stage-coach .mode-meta.cls-cue {
+  display: block;
+  margin: 0.15rem 0 0;
+}
+.stage-coach .mode-meta.cls-who {
+  font-size: 0.78rem;
+}
+.stage-coach .mode-meta.cls-cue:empty {
+  display: none;
+}
+.stage-coach .cls-row {
+  display: flex;
+  margin: 0.2rem 0 0.1rem;
+}
+.stage-coach .cls-row .btn {
+  margin: 0;
+  min-height: var(--min-tap);
+}
+.stage-coach .cls-rate {
+  pointer-events: auto;
+  margin-top: 0.3rem;
+  background: rgba(6, 10, 16, 0.96);
+}
+.stage-coach .cls-rate .btn.cls-effort {
+  display: inline-grid;
+  place-items: center;
+  margin: 0;
+  min-height: var(--min-tap);
+  padding: 0;
+  font-size: 0.9rem;
+}
+.stage-coach .mode-meta.cls-advice,
+.stage-coach .cls-rate .mode-meta {
+  display: block;
+}
+.stage-coach .cls-facts,
+.stage-coach .cls-note {
+  pointer-events: auto;
+}
+
+/* Step 3 is the learner's own (js/modes/class-kit.js markMeasured): the
+   app's live tuning readouts (the note and cents chip in the stage corner,
+   the tuning line under the stage) go while it runs, and the lesson's
+   reduced feedback stays. The whole chip goes, not only its words (an empty
+   frame looked broken); visibility keeps its room, so nothing jumps back. */
+#view-exercise:has(.cls-panel.cls-measured) #pitch-stats,
+#view-exercise:has(.cls-panel.cls-measured) #pitch-game-hud {
+  visibility: hidden;
+}
+
+/* The profile's own cue repeats, for the whole exercise, what the lesson's
+   cue says step by step: while a lesson panel is up the strip keeps the
+   lesson's (the exercise's summary stays in "Pasos y consejos"). */
+.stage-coach .mode-hud:has(.cls-panel) + .mode-cue {
+  display: none;
+}
+
+/* Phones, and screens on their side: the lanes stay in view. One row of
+   step chips with only the current step named (the others keep their names
+   for screen readers), and the who-line folds into the cue below it. */
+@media (max-width: 480px), (max-height: 500px) {
+  .stage-coach .cls-stages {
+    display: flex;
+    flex-wrap: nowrap;
+    margin: 0.15rem 0 0;
+  }
+  .stage-coach .cls-stage:not([aria-current="step"]) {
+    padding: 0.1rem;
+  }
+  .stage-coach .cls-stage:not([aria-current="step"]) > span:not(.cls-num) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .stage-coach .mode-meta.cls-who {
+    display: none;
+  }
+}
+/* Portrait phones from 360px: the eleven effort chips in two rows of six
+   and five (auto-fill left "10" alone on a third row); 320px keeps five a
+   row so no chip drops under 44px. */
+@media (min-width: 360px) and (max-width: 480px) and (min-height: 501px) {
+  .stage-coach .cls-effort-grid {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+}
+
+@media (max-height: 500px) and (min-width: 560px) {
+  /* Title, steps and buttons share one row and the cue goes under it: three
+     rows left the lanes about 83px, under the lanes' 120px floor, so the
+     drawing was shrunk into the middle of the box (js/pitch-visualizer.js
+     _resize, object-fit). The steps and the buttons keep their size; the
+     title takes what is left and gives way with an ellipsis ("Mantén tu
+     nota en el acorde · tu nota: Do3 (fundamental)" squeezed the buttons
+     into three-line circles). */
+  .stage-coach .mode-panel.cls-panel {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    column-gap: 0.5rem;
+    align-items: center;
+  }
+  .stage-coach .cls-panel > * {
+    grid-column: 1 / -1;
+  }
+  .stage-coach .cls-panel > .viz-head {
+    grid-column: 1;
+    grid-row: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .stage-coach .cls-panel > .cls-stages {
+    grid-column: 2;
+    grid-row: 1;
+    margin: 0;
+  }
+  /* Only the kit's own Next/Replay row: a lesson's other rows ("Otra
+     melodía" after the rating) stay full width under the steps */
+  .stage-coach .cls-panel > .cls-row:has(> [data-cls-next]) {
+    grid-column: 3;
+    grid-row: 1;
+    justify-content: flex-end;
+    margin: 0;
+  }
+  .stage-coach .cls-panel > .cls-cue {
+    margin: 0.1rem 0 0;
+  }
+}
+/* Narrow phones on their side (568x320): once the steps and the buttons are
+   whole, what is left for the title depends on the font, 65px in Inter and
+   32px in DejaVu Sans (Linux's default): "Twang ..." or a bare "T...",
+   with the note cut off either way. The top bar just above names the
+   lesson, so the strip does not repeat it: the title stays for screen
+   readers, its cell closes, and the room goes to the buttons. */
+@media (max-height: 500px) and (min-width: 560px) and (max-width: 639.98px) {
+  .stage-coach .mode-panel.cls-panel {
+    grid-template-columns: 0 auto minmax(0, 1fr);
+    column-gap: 0;
+  }
+  .stage-coach .cls-panel > .cls-stages {
+    margin-right: 0.5rem;
+  }
+  .stage-coach .cls-panel > .viz-head > .mode-title {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+/* Screens on their side keep the stage on one screen (js/app.js
+   growStageForContent), so the lesson's strip may not grow down over the
+   Detener rail: it scrolls within about half the window (one scroller:
+   no list scrolls inside it, which on touch would trap the swipe and in
+   Safari cannot take the keyboard), and step 4's eleven effort chips take
+   one row where they fit. */
+@media (max-height: 500px) {
+  /* --coach-max: the room down to the bottom rail (js/app.js capCoachAboveRail) */
+  .stage-coach:has(.cls-panel) {
+    max-height: min(52vh, var(--coach-max, 52vh));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    pointer-events: auto;
+  }
+  /* Eleven 44px chips need about 532px: where the strip is narrower
+     (568x320) they take two rows of six and five, not a sideways scroll */
+  .stage-coach .cls-effort-grid {
+    grid-template-columns: repeat(6, minmax(var(--min-tap), 1fr));
+  }
+}
+/* Wide enough on its side (740x360): the eleven chips in one row */
+@media (max-height: 500px) and (min-width: 640px) {
+  .stage-coach .cls-effort-grid {
+    grid-template-columns: repeat(11, minmax(var(--min-tap), 1fr));
+  }
+}

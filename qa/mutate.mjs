@@ -8,7 +8,7 @@
  *
  *   node qa/mutate.mjs            # every Node set (DEFAULT_SETS); CI runs them in the contracts job and node-mutation
  *   node qa/mutate.mjs audio      # one set
- *   node qa/mutate.mjs stage a11y flows regress boot billing account checkout pricing opening lapsed links scoring controls audit toast designs splits syncing inject learner authwall promises promises-time-2 promises-time-3 promises-voice promises-account-ads lang pathui curriculumui phones  # browser sets: need Playwright's Chromium; the same list as CI's mutation matrix (tests/node/mutation-matrix.test.mjs holds the two together)
+ *   node qa/mutate.mjs stage a11y flows regress boot billing account checkout pricing opening lapsed links scoring controls audit toast designs splits syncing inject learner authwall promises promises-time-2 promises-time-3 promises-voice promises-account-ads lang pathui curriculumui phones lessonsui  # browser sets: need Playwright's Chromium; the same list as CI's mutation matrix (tests/node/mutation-matrix.test.mjs holds the two together)
  *
  * Exit code 1 when any mutant survives or an anchor no longer matches (so a
  * refactor that moves the code cannot silently retire its mutant).
@@ -20,6 +20,14 @@ import path from "node:path";
 // all of them: a hard-coded four missed #26's terms.html and qa/index.html, and a defect on four of six pages dies
 // to the "pages agree" test instead of proving that csp-pins can see it on its own.
 import { PAGES } from "./asset-versions.mjs";
+// The class-2 lessons (js/modes/) keep their mutants beside each other, one file per mode.
+import * as LESSON_0 from "./mutants/class-kit.mjs";
+import * as LESSON_1 from "./mutants/class-scale.mjs";
+import * as LESSON_2 from "./mutants/melody-memory.mjs";
+import * as LESSON_3 from "./mutants/chord-hold.mjs";
+import * as LESSON_4 from "./mutants/harmony-line.mjs";
+import * as LESSON_5 from "./mutants/vowel-bridge.mjs";
+import * as LESSON_6 from "./mutants/twang-compare.mjs";
 
 const AUDIO_TESTS = [
   "tests/node/audio-contract.test.mjs",
@@ -531,7 +539,7 @@ export const MUTANTS = {
     ["L62 every mutation job uploads under one name: the second red set's traces are refused", ".github/workflows/quality.yml", "          name: mutation-failures-${{ matrix.set }}\n", "          name: mutation-failures\n", ["tests/node/mutation-matrix.test.mjs"]],
     ["L71 the six sets split off billing are left out of the mutation matrix, so 254 of its mutants never run (PR #54)", ".github/workflows/quality.yml", "billing, account, checkout, pricing, opening, lapsed, links,", "billing,", ["tests/node/mutation-matrix.test.mjs"]],
     ["L63 the harness's usage line drops the time limit's middle third, so the documented command skips its 15 mutants", "qa/mutate.mjs", "authwall promises promises\u002Dtime-2 promises-time-3", "authwall promises promises-time-3", ["tests/node/mutation-matrix.test.mjs"]],
-    ["L64 audio and guards go back into the contracts step, the shape that ran out of its 25 minutes on 331e83b (QA-75)", ".github/workflows/quality.yml", "        run: node qa/mutate.mjs pitch lint coaching sets ledger mpPaid claims path curriculum\n\n  # Isolated Node sets, one job each, after the contracts they mutate are green. They need no\n  # browser. tests/node/mutation-matrix.test.mjs holds every Node job's estimate (its mutants at CI's measured\n  # seconds per mutant) under half its limit, so a set that grows past it turns that test red before CI cancels it.\n  node-mutation:\n    needs: contracts\n    runs-on: ubuntu-24.04\n    timeout-minutes: 25\n    strategy:\n      fail-fast: false\n      matrix:\n        set: [audio, guards, ops]", "        run: node qa/mutate.mjs\n\n  # Isolated Node sets, one job each, after the contracts they mutate are green. They need no\n  # browser. tests/node/mutation-matrix.test.mjs holds every Node job's estimate (its mutants at CI's measured\n  # seconds per mutant) under half its limit, so a set that grows past it turns that test red before CI cancels it.\n  node-mutation:\n    needs: contracts\n    runs-on: ubuntu-24.04\n    timeout-minutes: 25\n    strategy:\n      fail-fast: false\n      matrix:\n        set: []", ["tests/node/mutation-matrix.test.mjs"]],
+    ["L64 audio and guards go back into the contracts step, the shape that ran out of its 25 minutes on 331e83b (QA-75)", ".github/workflows/quality.yml", "        run: node qa/mutate.mjs pitch lint coaching sets ledger mpPaid claims path curriculum lessons\n\n  # Isolated Node sets, one job each, after the contracts they mutate are green. They need no\n  # browser. tests/node/mutation-matrix.test.mjs holds every Node job's estimate (its mutants at CI's measured\n  # seconds per mutant) under half its limit, so a set that grows past it turns that test red before CI cancels it.\n  node-mutation:\n    needs: contracts\n    runs-on: ubuntu-24.04\n    timeout-minutes: 25\n    strategy:\n      fail-fast: false\n      matrix:\n        set: [audio, guards, ops]", "        run: node qa/mutate.mjs\n\n  # Isolated Node sets, one job each, after the contracts they mutate are green. They need no\n  # browser. tests/node/mutation-matrix.test.mjs holds every Node job's estimate (its mutants at CI's measured\n  # seconds per mutant) under half its limit, so a set that grows past it turns that test red before CI cancels it.\n  node-mutation:\n    needs: contracts\n    runs-on: ubuntu-24.04\n    timeout-minutes: 25\n    strategy:\n      fail-fast: false\n      matrix:\n        set: []", ["tests/node/mutation-matrix.test.mjs"]],
     ["L65 guards leaves the contracts step for a job whose matrix never names it: its mutants run nowhere", ".github/workflows/quality.yml", "        set: [audio, guards, ops]", "        set: [audio]", ["tests/node/mutation-matrix.test.mjs"]],
     ["L66 the Node sets' own job has no time limit, so a hung mutant holds its runner six hours", ".github/workflows/quality.yml", "  node-mutation:\n    needs: contracts\n    runs-on: ubuntu-24.04\n    timeout-minutes: 25\n", "  node-mutation:\n    needs: contracts\n    runs-on: ubuntu-24.04\n", ["tests/node/mutation-matrix.test.mjs"]],
     ["L67 ops is omitted when the deployment branch meets the explicit CI matrix", ".github/workflows/quality.yml", "        set: [audio, guards, ops]", "        set: [audio, guards]", ["tests/node/mutation-matrix.test.mjs"]],
@@ -847,7 +855,7 @@ export const MUTANTS = {
         ["VD6 the longest sound is rounded up to more than was held", "js/practice-modes.js", "patches[p.longestMetric] = Math.floor(st.longest);", "patches[p.longestMetric] = Math.round(st.longest);", "what the microphone counts"],
         ["VD7 quiet minutes are counted while the learner talks", "js/practice-modes.js", "if (phase.rest && !heard && st.mic) st.quietSec += tick;", "if (phase.rest && st.mic) st.quietSec += tick;", "the piano's own note"],
         ["VD8 Stop rates the learner's ease for them", "js/practice-modes.js", "      const patches = {};\n      // Only what was heard is written", "      const patches = { easeAfter: 5, comfortAfter: 5, clarityBack: 5, easyVoice: 5 };\n      // Only what was heard is written", "Stop never fills a self-rating"],
-        ["VD9 the note drill plays the piano on Start, over its silent first step", "js/app.js", 'const OWN_REFERENCE_MODES = ["openSpace", "voiceDrill"];', 'const OWN_REFERENCE_MODES = ["openSpace"];', "s28 is silent on Start"],
+        ["VD9 the note drill plays the piano on Start, over its silent first step", "js/app.js", 'const OWN_REFERENCE_MODES = ["openSpace", "voiceDrill", "classScale",', 'const OWN_REFERENCE_MODES = ["openSpace", "classScale",', "s28 is silent on Start"],
         ["VD10 a take that was skipped is shown as still to come", "js/scenes/voice-drill.js", 'return key === "a" && asked === "b" ? "none" : "later";', 'return "later";', "the pictures' own rules"],
         ["VD11 a spoken step shows hold bars", "js/practice-modes.js", "    if (ph && ph.speech) return { draw: A.speak, aspect: DRILL_ASPECT.speak, plain: true };\n", "", "what the microphone counts|the five exercises"],
         ["VD12 a drill's steps run past its timer", "js/practice-profiles.js", "          sec: 230,", "          sec: 330,", "steps add up to the timer"],
@@ -1252,7 +1260,12 @@ export const MUTANTS = {
     ["B126 nobody is told before paying that Creem sells the subscription", "js/app.js", "    paintMorNote(prelaunch);\n", "", ["tests/checkout-bound.spec.js"]],
     ["B127 a Creem subscriber has no button to cancel from (VG-86)", "js/app.js", "if (rail === \"creem\") return creemPortalOffered() ? \"creem\" : null;", "if (rail === \"creem\") return null;", ["tests/checkout-bound.spec.js"]],
     ["B128 a refused checkout says nothing", "js/app.js", "    if (res.mode === \"rate_limited\") {", "    if (false) {", ["tests/checkout-bound.spec.js", "-g", "a refusal or a failure keeps the page"]],
-    ["B129 the claim landing does not link at once: the account waits for the next scheduled retry", "js/app.js", "      if (res?.ok) acct.retryPendingLink?.()?.then(settled).catch(() => {});\n", "", ["tests/checkout-bound.spec.js"]],
+    // Two places link at once when a checkout's claim lands: js/account.js hears the licence land (B322, B324,
+    // B129b), and on the return page js/app.js hears the claim itself, which still asks when storage refused
+    // the licence and none landed (B129). Each is killed where the other cannot cover it: run against
+    // checkout-bound alone, B129 survived the account's path (CI run 46546400248, 2026-12-01).
+    ["B129 with storage refusing the licence, the claim landing does not link at once: the account waits for the next scheduled retry", "js/app.js", "      if (res?.ok) acct.retryPendingLink?.()?.then(settled).catch(() => {});\n", "", ["tests/checkout-link-retry.spec.js", "-g", "claim landing links the reference at once"]],
+    ["B129b a licence that lands on a load (no return page) while a checkout reference of the account's waits is left for the next scheduled retry, and never linked by id in that load", "js/account.js", "    if (!readPendingLinks().some(ownsPending)) return void linkHeldLicence(snapshot.licenseId);\n", "    if (readPendingLinks().some(ownsPending)) return;\n", ["tests/checkout-link-owner.spec.js", "-g", "a checkout of Ana's own still settling"]],
     ["B130 the return page and the load's retry each send the same link", "js/account.js", "    if (!linksInFlight.has(key)) {", "    if (true) {", ["tests/checkout-bound.spec.js"]],
     ["B131 the terms promise a management link that never appears, again (VG-86)", "terms.html", "el botón\n          «Gestionar o cancelar suscripción» de la ventana de Pro abre tu portal", "el enlace\n          de gestión que aparecerá en la ventana de Pro abre tu portal", ["tests/terms-page.spec.js"]],
     ["B132 pre-launch, 'no card, nothing charged' stays at the foot below every plan", "js/app.js", "      placePayNote(payNote, prelaunch);\n", "", ["tests/pricing-prelaunch.spec.js"]],
@@ -1328,7 +1341,15 @@ export const MUTANTS = {
     ["B318 the status line reads a record given up on at 7 days, which the worker never refused, as a final answer (F14)", "js/billing.js", "    const reason = st && st.status === \"unclaimed\" ? st.claimReason : null;\n    return TERMINAL_CLAIM_REASONS.has(reason) ? reason : null;", "    const reason = st && st.status === \"unclaimed\" ? st.claimReason || \"inactive\" : null;\n    return TERMINAL_CLAIM_REASONS.has(reason) ? reason : null;", ["tests/claim-final-answer.spec.js", "-g", "given up on at 7 days"]],
     ["B319 the progress export writes the whole entitlement, checkout id and raw record included (F8)", "js/billing.js", "      entitlement: exportedEntitlement(getEntitlement()),", "      entitlement: getEntitlement(),", ["tests/export-no-checkout-id.spec.js", "-g", "after a Creem purchase"]],
     ["B320 a claimed receipt keeps the checkout id that claims and links the subscription (F8)", "js/billing.js", "            sessionId: null,\n            verified: true", "            sessionId: sessionId ? String(sessionId).slice(0, 128) : null,\n            verified: true", ["tests/export-no-checkout-id.spec.js", "-g", "after a Creem purchase"]],
-    ["B321 the export drops the plan with the id, so the file no longer says what the learner is on (F8)", "js/billing.js", "    for (const field of EXPORTED_ENTITLEMENT_FIELDS) out[field] = ent?.[field] ?? null;\n", "", ["tests/export-no-checkout-id.spec.js", "-g", "after a Creem purchase"]]
+    ["B321 the export drops the plan with the id, so the file no longer says what the learner is on (F8)", "js/billing.js", "    for (const field of EXPORTED_ENTITLEMENT_FIELDS) out[field] = ent?.[field] ?? null;\n", "", ["tests/export-no-checkout-id.spec.js", "-g", "after a Creem purchase"]],
+    // Found by the class lessons' CI run (PR #67): the stored claim and /v1/me race on a load
+    ["B322 a licence a checkout's claim brings after the account answered is not linked until another load", "js/account.js", "      global.VTLicense?.onChange?.(linkLandedLicence);\n", "", ["tests/checkout-link-owner.spec.js"]],
+    ["B323 a licence that lands before the account has answered is linked by id under a session nobody has vouched for (hygiene: one more request, and a pending entry naming a session the worker then refuses)", "js/account.js", "    if (!mayLinkLanded()) return;\n", "    if (!snapshot && session?.token && heldPaidLicence()) return void linkHeldLicence(null);\n    if (!mayLinkLanded()) return;\n", ["tests/checkout-link-owner.spec.js"]],
+    ["B324 a licence landing while this account's own checkout reference waits is linked a second time by id, beside that reference's retry (VG-83)", "js/account.js", "    if (!readPendingLinks().some(ownsPending)) return void linkHeldLicence(snapshot.licenseId);\n", "    linkHeldLicence(snapshot.licenseId);\n", ["tests/checkout-bound.spec.js"]],
+    // Round three, the review of the race fix
+    ["B325 a reference of another purchase still settling keeps the licence that lands from being linked in that load", "js/account.js", "        if (mayLinkLanded()) linkHeldLicence(snapshot.licenseId);\n", "", ["tests/checkout-link-owner.spec.js", "-g", "round three"]],
+    ["B326 a sign-out in another tab leaves this tab's claim running, and the licence it brings goes to whoever this tab follows next", "js/billing.js", "  global.addEventListener?.(\"storage\", followDroppedClaim);\n", "", ["tests/checkout-link-owner.spec.js", "-g", "round three"]],
+    ["B327 every sign-out this tab follows stops its claim, a refused session's too (VG-88: the buyer is still there)", "js/account.js", "      // The tab that signed out already cleared what is stored; forget() only\n", "      global.VTLicense?.cancelClaims?.();\n      // The tab that signed out already cleared what is stored; forget() only\n", ["tests/checkout-link-owner.spec.js", "-g", "round three"]]
   ]),
   pricing: billingRows([
     // The refusal cases in checkout-bound.spec.js once read a toast left from the case before.
@@ -1341,7 +1362,7 @@ export const MUTANTS = {
     // A worker older than the Creem route (the live one before its redeploy) answers health without the Creem fields.
     // Round two: what the new specs found in round one's fixes.
     ["B200 a claim already running when the buyer signs out goes on and stores their licence for the next account", "js/license.js", "    if (generation !== claimGeneration) return { ok: false, reason: \"cancelled\" };\n", "", ["tests/checkout-link-owner.spec.js"]],
-    ["B201 signing out drops the stored claim but leaves the one already running", "js/billing.js", "    global.VTLicense?.cancelClaims?.();\n", "", ["tests/checkout-link-owner.spec.js"]],
+    ["B201 signing out drops the stored claim but leaves the one already running", "js/billing.js", "    // A claim already running would store the licence after this returns.\n    global.VTLicense?.cancelClaims?.();\n", "    // A claim already running would store the licence after this returns.\n", ["tests/checkout-link-owner.spec.js"]],
     ["B202 a session the worker refused (401) drops the claim, stranding a purchase whose link names only that session", "js/account.js", "      global.VTLicense?.clear?.();\n    } catch {", "      global.VTLicense?.clear?.();\n      global.VTBilling?.forgetPendingClaim?.();\n    } catch {", ["tests/checkout-link-owner.spec.js"]],
     ["B203 Mercado Pago's Peruvian plan is shown in US dollars to a buyer outside Peru", "js/billing.js", "    return regions.length === 1 ? regions[0] : \"WW\";", "    return \"WW\";", ["tests/pricing-markets.spec.js", "--workers=1"]],
     ["B204 a Manage press answered 401 says the portal failed instead of asking them to sign in", "js/app.js", "        if (res?.reason === \"no_session\") {", "        if (false) {", ["tests/checkout-press.spec.js"]],
@@ -1955,7 +1976,7 @@ export const MUTANTS = {
     ["MK82 past an hour today, the exercise's mode is handed a copy of each frame with its sound gate shut and no raw pitch: level and pitch still read", "js/app.js", "        state.modeInstance?.onFrame?.(frame);\n", "        state.modeInstance?.onFrame?.((VTStorage.getDays()?.days?.[VTDays.dayKey()]?.sec || 0) > 3600 ? { ...frame, sounding: false, rawFreq: null } : frame);\n", "no time limit"],
     ["MK83 past an hour today, the reference loop stays flagged on but its next pass is cancelled: silent after the first", "js/app.js", "    await playSelectedProgression(true, current);\n    return !!(VTPiano.loopActive", "    await playSelectedProgression(true, current);\n    if ((VTStorage.getDays()?.days?.[VTDays.dayKey()]?.sec || 0) > 3600) clearTimeout(VTPiano.loopTimer);\n    return !!(VTPiano.loopActive", "no time limit"],
     ["MK84 past an hour today, the pitch highway is stopped as the take starts: it is still called, and draws nothing", "js/app.js", "    state.pitchViz.startExternal();\n    state.pitchRunning = true;\n", "    state.pitchViz.startExternal();\n    if ((VTStorage.getDays()?.days?.[VTDays.dayKey()]?.sec || 0) > 3600) state.pitchViz.stop();\n    state.pitchRunning = true;\n", "no time limit"],
-    ["MK85 past an hour today, the start panel offers Esencial when the class chip is picked: the class cannot be started", "js/daily-loop.js", "    if (!sum.todayDone && sum.comeback && !pickedToday()) return \"min\";\n    return preferredTier();\n", "    if (!sum.todayDone && sum.comeback && !pickedToday()) return \"min\";\n    if (preferredTier() === \"class\" && (global.VTStorage?.getDays?.()?.days?.[global.VTDays?.dayKey?.()]?.sec || 0) > 3600) return \"ess\";\n    return preferredTier();\n", "no time limit"],
+    ["MK85 past an hour today, the start panel offers Esencial when the class chip is picked: the class cannot be started", "js/daily-loop.js", "    if (!sum.todayDone && sum.comeback && !pickedToday()) return \"min\";\n    return preferredTier(trackId);\n", "    if (!sum.todayDone && sum.comeback && !pickedToday()) return \"min\";\n    if (preferredTier(trackId) === \"class\" && (global.VTStorage?.getDays?.()?.days?.[global.VTDays?.dayKey?.()]?.sec || 0) > 3600) return \"ess\";\n    return preferredTier(trackId);\n", "no time limit"],
     ["MK86 a guest is sent to the account window instead of hearing a saved take (the app's second sign-in, VTAuth)", "js/app.js", "      btn.addEventListener(\"click\", async () => {\n        const blob = await VTStorage.getRecordingBlob(btn.dataset.play);\n", "      btn.addEventListener(\"click\", async () => {\n        if (!window.VTAuth?.isLoggedIn?.()) {\n          $(\"#account-modal\").hidden = false;\n          return;\n        }\n        const blob = await VTStorage.getRecordingBlob(btn.dataset.play);\n", "no account needed"],
     // MK87 to MK102: the sixth red team's, each on a way in no visit walked before (docs/48 section 11), with the plan
     // read where the static guards do not look: the price list's markup, the progress board's tag, its words or its
@@ -2579,7 +2600,17 @@ MUTANTS.sets.push(...[
   ["SK4 locked direct skill start reaches the engine", "js/session-sets.js", 'if (set.kind === "skill" && !skillAccess().allowed) return null;', "", "tests/node/skill-sets.test.mjs"]
 ].map(([name,file,from,to,spec])=>({name,file,from,to,cmd:node([spec])})));
 
-export const DEFAULT_SETS = ["audio", "pitch", "lint", "coaching", "sets", "ledger", "mpPaid", "claims", "path", "curriculum", "guards", "ops"];
+const LESSON_FILES = [LESSON_0, LESSON_1, LESSON_2, LESSON_3, LESSON_4, LESSON_5, LESSON_6];
+MUTANTS.lessons = LESSON_FILES.flatMap((f) => f.NODE || []).map(([name, file, from, to, spec]) => ({ name, file, from, to, cmd: node([spec]) }));
+MUTANTS.lessonsui = LESSON_FILES.flatMap((f) => f.BROWSER || []).map(([name, file, from, to, spec, grep]) => ({
+  name,
+  file,
+  from,
+  to,
+  cmd: [...PIANO_SPEC.slice(0, 3), spec, "--project=chromium", "--workers=2", "--reporter=dot", ...(grep ? ["-g", grep] : [])]
+}));
+
+export const DEFAULT_SETS = ["audio", "pitch", "lint", "coaching", "sets", "ledger", "mpPaid", "claims", "path", "curriculum", "guards", "ops", "lessons"];
 
 /** What the last failing command printed, so a red baseline in CI says which test failed. */
 let lastFailure = "";

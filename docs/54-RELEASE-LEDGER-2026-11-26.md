@@ -371,3 +371,178 @@ assertions or call a serial result equivalent to a parallel performance proof.
 All six isolated C14 inputs were independently checked through JSON
 persistence against the real reader and exact retained mutation: correct
 rejects, mutant accepts; hosted integrated browser proof remains required.
+
+## 2026-11-30 — Clase 2: six lessons on one four-step frame
+
+Design record: [docs/65](65-CLASS-2-INTERMEDIATE.md). Six lesson modes (scale
+on M and M to MA, melody memory, your note in the chord, harmony line, I to
+A, twang with Ney and Hey) share `js/modes/class-kit.js`: listen, together,
+on your own, how was it. Only step 3 is measured; the effort answer is asked
+in step 4 and never scored. No copy claims closure, subglottal pressure,
+epilaryngeal narrowing or the soft palate.
+
+Alternatives compared before execution: one generic "lesson" mode driven by
+data (rejected: the six measures differ in kind, pitch intervals against
+spectral balance against formants, and a data-driven mode would hide each
+measure's controls); one mode per exercise with no shared frame (rejected:
+the four steps, Stop, language and bleed rules would drift six ways, which
+is what the review then found); a shared controller with each lesson's pure
+logic exposed for node tests (chosen).
+
+Root causes observed this round, each with a test and a mutant:
+- A cut demo read "done" once its planned end passed, so every lesson could
+  move on over a demo never heard. Six modes had grown six local latches;
+  the kit's `planState` now keeps a cut and the local copies were removed
+  (their mutants survived as equivalent once the kit latched, so the
+  defect is now planted in the kit and killed by each lesson's own test).
+- Stop left Next and Replay live under the review (the lesson stays live
+  to draw it). `selfRatePatch`, which every lesson calls at Stop, now stops
+  the lesson.
+- The app's own tuning readouts kept showing cents and "go up" in the
+  measured step, and through a speaker named the piano as the learner. A
+  panel class hides them in step 3 only.
+- The effort advice is written on a tap outside any recording, so no
+  language switch, live or at Stop, could relabel it.
+- On a phone on its side the strip took three rows and the visualiser's
+  120 px floor letterboxed the lanes; result rows left them about 30 px.
+- Test-harness root causes, not app defects: an orphaned http.server on a
+  reused port served a deleted mutation copy, so every browser mutant
+  "survived" (fresh ports per run); a Playwright click scrolls the page, so
+  desktop screenshots showed the strip under the sticky header while a tap
+  does not; a language test raced the first result repaint (it now waits for
+  the result key).
+
+A fifth red-team round (five lenses over the frame and the six lessons, 19
+findings, 16 confirmed, each fix reviewed by a second agent) found:
+- Twang's vowel check missed a spread /i/ from C4 up: its F1 sits under the
+  1.8·F0 line and is never read. The first fix, an F2-rise line, passed its
+  test only on ideal formant numbers; through the app's own LPC, which reads
+  formants near a harmonic at C4 (a step of about 11 %), twang's /e/ read a
+  bigger F2 rise than the /i/. Root cause of the miss: a test that fed the
+  rule numbers instead of running the reader. The rule is now an F1 line
+  (most of the take's F1 under 1.8·F0 after a neutral over it), and the
+  node test runs `resonanceKit.formants` on synthesised audio.
+- I to A credited an opening read only from the spectral balance while
+  automatic gain evened the level, so an I that only faded could pass. Such a
+  breath is now "not readable", neither credited nor a miss.
+- Chord hold, harmony and I to A recorded mixed-language pairs (a piece in
+  the page's language inside the English half), so a switch after Stop left
+  "notas 1 y 2" in English. Every text is now built whole per language.
+- A cut guide in chord hold's step 2 stalled with no word; the cue and the
+  header now say so, and so do they when the piano never sounded.
+- At 568x320 the strip ran under the two-row Detener rail; it is now capped
+  above the rail (`--coach-max`), scrolls as one, and has no list scrolling
+  inside it.
+
+CI on the pull request then found two things the local runs could not:
+- Root cause, font: the 568x320 twang test measured the title at 65 px here
+  and 33 px in CI. Local `system-ui` is Inter; the Ubuntu runner draws it in
+  DejaVu Sans, which is wider. Reproduced here with a fontconfig file that
+  maps `system-ui` to DejaVu Sans (32 px, a bare "T..."). The strip under
+  640 px wide on its side now leaves the name to the top bar (CB32), and the
+  landscape suites were run in both fonts.
+- Root cause, time: Safari layout shard 1 holds phone-fit's catalogue-wide
+  tests, which open every exercise. It ran 9.9 of its 10-minute guard on
+  main and 47 s in shard 2, so six more lessons took it over (49 of 79 done
+  at the guard). The guard is now 15 minutes, inside the job's 20; the shards
+  stay unbalanced, which is a follow-up.
+
+CI on ba0571e stopped the lessonsui mutation job at its baseline: the I to A
+lesson's "Another pass" button measured 43.999996 px against a strict
+`< 44`. Root cause, measurement: CSS gives it 44 px; the hover lift
+(`.btn:hover`, translateY) left on it by the pointer is read back through a
+float32 transform, the noise `tests/helpers/tap-floor.js` already documents
+(CI red on be702cf). The M scales and I to A specs, and melody memory's
+rate check, now compare against that helper's floor, whose own tests fail a
+real 43 or 43.5 px control.
+
+CI on ba0571e then stopped browser shard 2 at its 35-minute guard, with
+135 tests not run and one failure:
+- Root cause, time: Playwright splits shards by test count, and the
+  audio-timed specs (exercise-viz*, the class lessons, marketing-claims) sit
+  together. Shard 2 of 4 already ran 30 of its 35 minutes on main. From
+  that run's logs, six shards put the heaviest at about 26 minutes of tests
+  and the rest at 8 to 19, so the gate now runs six.
+- Root cause, frame rate: melody memory's early turn timed the singing
+  under the starting note with the engine's `dtMs`, which it caps at 50 ms a
+  frame for the signal features. On a busy runner, or a slow phone, at 5
+  frames a second that is a quarter of the time the note sounds, and a
+  learner who came in early was judged. The lessons now time singing
+  against the reference on the frames' wall time (`frameSec`, at most
+  0.25 s a frame; LK16, LK17), with a test at 5 frames a second (MMB11). The
+  synthetic early singer now comes in on the audio clock, not when a frame
+  notices the starting note. Measuring this found that step 1's "just
+  listen" hint cannot show in practice (docs/65, trade-off 14).
+
+CI on 9143909 failed once in browser shard 1, at
+`tests/checkout-link-owner.spec.js` ("a session refused (401) ... Ana's
+purchase reaches her"): the owner stayed null.
+- Root cause, checkout race: on a load, billing's stored claim (`/v1/claim`)
+  and the account's `/v1/me` run side by side, and only `/v1/me`'s answer
+  looked for a paid licence to link (`adopt()`). A claim that answered second
+  left the purchase off the account until another load. Proven on main with
+  the claim held 0.4 s: 4 runs of 4. CI met it by chance, about one run in
+  eight. Fix: `js/account.js` hears every licence that lands
+  (`watchLandedLicence`) and links it once the account has answered for the
+  session (B322, B323). When the account's own checkout reference is still
+  pending (VG-83), that reference goes first, so one purchase is one
+  request (B324).
+- Round three, a review of that fix (three reviewers, each finding retried by
+  a skeptic), confirmed two gaps and refuted one:
+  - A pending reference of another purchase of Ana's kept the licence that
+    landed from being linked (B325). The licence is now linked by id once her
+    references have been retried.
+  - A sign-out in another tab did not stop this tab's claim. Its return page
+    kept retrying for about 17 s, stored the buyer's licence, and linked it to
+    whoever this tab followed next; the race fix made that link immediate.
+    `js/billing.js` now hears the stored claim being dropped in another tab
+    and stops its own (B326). A refused session drops nothing, so its claim
+    goes on (VG-88, control, B327).
+
+CI on 58506d4 failed the account mutation set: B129 (the return page's
+"the claim landed, link again now" removed) survived.
+- Root cause: two places now link at once when a claim lands, the return
+  page from the claim's promise and `js/account.js` from the licence landing,
+  and B129 ran against `tests/checkout-bound.spec.js` alone, where the
+  account's path covers it. Removing the return page's ask was tried and
+  failed `tests/checkout-link-retry.spec.js` ("with every write refused"):
+  with storage refused no licence lands for the account to hear, so the
+  return page's ask is the only one at once. Both stay; B129 now runs
+  against that test and B129b against the load path (no return page) in
+  `tests/checkout-link-owner.spec.js`, and each is killed.
+
+A review of 58506d4 (RV58, two reviewers, each finding retried by a
+skeptic) confirmed that the new 5 frames a second test failed on about half
+its runs: half of the level-1 phrases come back to their first note, and
+the rushed singer was then off the starting note for one frame only. The
+singer now holds its second note, so it is off the starting note from 0.3
+to 0.9 s on every phrase (10 of 10 runs). It also confirmed that the scored
+counts are still frame-rate bound (docs/65, trade-off 15).
+  - Refuted: a second link per purchase on the return page. It reproduced
+    only on the first version, and the test that caught it now checks the
+    whole outcome (no link by id), not the last request.
+- Known gaps, not changed here:
+  - A claim that lands before a `/v1/me` that refuses the session (401):
+    `forget()` clears the anonymous licence, and nothing re-claims it. This
+    was already so on main. The fix belongs in `forget()`/`refused()`, which
+    PR #66 rewrites, so it follows that merge.
+  - With PR #66's licence storage listener, each signed-in tab sends its own
+    link for a licence one tab claimed: redundant requests, the worker
+    answers them idempotently.
+
+Shared-path regressions checked: the catalog-wide suites (all flows, exercise
+features, language red-team, phone fit, full journey, usage calendar,
+catalog design and regression, daily loop, skill discovery) and the Clase 2
+month journey, which walks Inicio, Plan, Historial and Tu camino after each
+of the 27 lesson steps and reads a second tab that was never reloaded.
+
+Simulated source drift: each lesson's thresholds were moved by their mutants
+(LK, CS, CR, CB, CJ and the per-lesson rows in docs/65 §10); a drifted
+constant or a dropped guard turns its test red. Five red-team lenses per
+lesson (science and method, state machine, tests and mutants, UX at 360×740,
+740×360 and 1280×800, integration) and four aesthetic passes (phone, phone
+on its side, desktop, both languages) were run by independent reviewers.
+
+Unverified: real microphones, rooms, phones and voices (every threshold was
+checked with synthetic singers and a simulated speaker); WebKit; Bluetooth
+latency beyond the node model. The worker was not changed or redeployed.

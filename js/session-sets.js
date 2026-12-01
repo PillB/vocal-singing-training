@@ -871,6 +871,206 @@
     }
   },
   {
+    "id": "s-skill-closure",
+    "track": "singing",
+    "focus": "coordination",
+    "steps": [
+      [
+        "s29-m-scale",
+        120
+      ],
+      [
+        "s4-lip-trills",
+        120
+      ],
+      [
+        "s30-m-to-ma",
+        120
+      ],
+      [
+        "s3-song-stanzas",
+        90
+      ]
+    ],
+    "grade": "trad",
+    "evidence": [
+      "SOVT25",
+      "SOVT26",
+      "EFFORT17",
+      "NIDCD"
+    ],
+    "kind": "skill",
+    "accessTier": "pro",
+    "es": {
+      "name": "Cierre suave con M",
+      "goal": "Escalas en M y MA cómodas: más zumbido, no más volumen.",
+      "cue": "Escucha la escala en M de la guía y nota el zumbido en los labios.",
+      "check": "Tararea con la guía y luego solo; abre a MA sin que salte la nota.",
+      "transfer": "Canta una frase de una canción con la misma facilidad del hum.",
+      "fallback": "Sin micrófono: tararea muy suave. Para ante dolor o ronquera.",
+      "why": "El hum y el trino son ejercicios tradicionales; en cantantes los estudios son variados y no fijan una dosis.",
+      "tip": "Más suave suele salir más fácil que más fuerte.",
+      "src": "SOVT25, SOVT26, EFFORT17, NIDCD"
+    },
+    "en": {
+      "name": "Easy closure on M",
+      "goal": "Comfortable M and MA scales: more buzz, not more volume.",
+      "cue": "Listen to the guide's M scale and notice the buzz on the lips.",
+      "check": "Hum with the guide, then alone; open to MA without the note jumping.",
+      "transfer": "Sing one line of a song with the same ease as the hum.",
+      "fallback": "No mic: hum very softly. Stop for pain or hoarseness.",
+      "why": "Humming and lip trills are traditional exercises; studies in singers vary and set no dose.",
+      "tip": "Softer usually comes out easier than louder.",
+      "src": "SOVT25, SOVT26, EFFORT17, NIDCD"
+    }
+  },
+  {
+    "id": "s-skill-memory",
+    "track": "singing",
+    "focus": "pitch",
+    "steps": [
+      [
+        "s9-pitch-match",
+        120
+      ],
+      [
+        "s31-melody-memory",
+        180
+      ],
+      [
+        "s3-song-stanzas",
+        90
+      ]
+    ],
+    "grade": "lim",
+    "evidence": [
+      "IMIT19",
+      "LEVITT71",
+      "MOTOR26"
+    ],
+    "kind": "skill",
+    "accessTier": "pro",
+    "es": {
+      "name": "Memoria de oído",
+      "goal": "Oír una frase, guardarla y cantarla de vuelta sin ayuda.",
+      "cue": "Escucha la frase tres veces sin cantar; síguela por dentro.",
+      "check": "Cántala en A, primero con la guía y luego sola; la siguiente se adapta a ti.",
+      "transfer": "Aprende de oído una frase nueva de una canción y cántala sin la grabación.",
+      "fallback": "Si te pierdes, vuelve a escuchar; sin micrófono, cántala y compárala de oído.",
+      "why": "Imitar una altura depende también de imaginarla y recordarla; la dificultad se ajusta para que siga siendo un poco difícil.",
+      "tip": "Piensa en la forma: sube, baja, salta, repite.",
+      "src": "IMIT19, LEVITT71, MOTOR26"
+    },
+    "en": {
+      "name": "Ear memory",
+      "goal": "Hear a phrase, hold it and sing it back with no help.",
+      "cue": "Listen to the phrase three times without singing; follow it inside.",
+      "check": "Sing it on A, first with the guide, then alone; the next one adapts to you.",
+      "transfer": "Learn a new song line by ear and sing it without the recording.",
+      "fallback": "If you get lost, listen again; with no mic, sing it and compare by ear.",
+      "why": "Imitating a pitch also depends on imagining and remembering it; difficulty adapts so it stays a little hard.",
+      "tip": "Think of the shape: up, down, leap, repeat.",
+      "src": "IMIT19, LEVITT71, MOTOR26"
+    }
+  },
+  {
+    "id": "s-skill-harmony",
+    "track": "singing",
+    "focus": "pitch",
+    "steps": [
+      [
+        "s13-arpeggio-match",
+        120
+      ],
+      [
+        "s32-chord-hold",
+        180
+      ],
+      [
+        "s33-harmony-line",
+        180
+      ]
+    ],
+    "grade": "trad",
+    "evidence": [
+      "CHOIR99",
+      "MOTOR26"
+    ],
+    "kind": "skill",
+    "accessTier": "pro",
+    "es": {
+      "name": "Voces en armonía",
+      "goal": "Mantener tu nota y tu línea mientras suenan otras voces.",
+      "cue": "Escucha el acorde formarse voz a voz y localiza tu nota.",
+      "check": "Sostén tu nota mientras entran las demás; luego tu línea bajo la melodía.",
+      "transfer": "Canta tu línea de armonía bajo la melodía de una frase, sin la guía doblándote.",
+      "fallback": "Con altavoz el micrófono oye la guía: usa auriculares o juzga de oído.",
+      "why": "En coro, oírse a uno mismo frente a los demás ayuda a afinar; aquí la app toca las otras voces.",
+      "tip": "Si una voz te arrastra, canta más suave, no más fuerte.",
+      "src": "CHOIR99, MOTOR26"
+    },
+    "en": {
+      "name": "Singing in harmony",
+      "goal": "Keep your note and your line while other voices sound.",
+      "cue": "Listen to the chord build voice by voice and find your note.",
+      "check": "Hold your note as the others enter; then your line under the melody.",
+      "transfer": "Sing your harmony line under a phrase's melody, with no guide doubling you.",
+      "fallback": "On a speaker the mic hears the guide: use headphones or judge by ear.",
+      "why": "In a choir, hearing yourself against the others helps tuning; here the app plays the other voices.",
+      "tip": "If a voice pulls you, sing softer, not louder.",
+      "src": "CHOIR99, MOTOR26"
+    }
+  },
+  {
+    "id": "s-skill-twang",
+    "track": "singing",
+    "focus": "coordination",
+    "steps": [
+      [
+        "s34-i-to-a",
+        120
+      ],
+      [
+        "s35-twang-ney",
+        120
+      ],
+      [
+        "s36-song-line-apply",
+        180
+      ]
+    ],
+    "grade": "lim",
+    "evidence": [
+      "TWANG10",
+      "LOUD04",
+      "EFFORT17"
+    ],
+    "kind": "skill",
+    "accessTier": "pro",
+    "es": {
+      "name": "Proyectar sin empujar",
+      "goal": "Que la voz llegue por color y espacio, no por volumen.",
+      "cue": "Escucha la I abrirse en A y un Ney neutro frente a uno brillante.",
+      "check": "Abre I-A al mismo nivel y canta Ney brillante sin subir el volumen.",
+      "transfer": "Canta una frase de canción con ese color adelante, al mismo nivel que la neutra.",
+      "fallback": "Si sube el esfuerzo o raspa, vuelve al Ney neutro y suave.",
+      "why": "Una voz más fuerte también suena más brillante; por eso se compara al mismo nivel, y el twang descrito en estudios es de pocos cantantes.",
+      "tip": "Más brillo no debería costar más esfuerzo.",
+      "src": "TWANG10, LOUD04, EFFORT17"
+    },
+    "en": {
+      "name": "Carry without pushing",
+      "goal": "Let the voice carry by colour and space, not volume.",
+      "cue": "Listen to I opening into A, and a neutral Ney against a bright one.",
+      "check": "Open I-A at one level and sing a bright Ney without getting louder.",
+      "transfer": "Sing a song line with that forward colour, at the neutral take's level.",
+      "fallback": "If effort rises or it scratches, go back to a soft, neutral Ney.",
+      "why": "A louder voice also sounds brighter, so takes are compared at one level; twang studies describe few singers.",
+      "tip": "More brightness should not cost more effort.",
+      "src": "TWANG10, LOUD04, EFFORT17"
+    }
+  },
+  {
     "id": "v-skill-breath",
     "track": "vocal",
     "focus": "breath",

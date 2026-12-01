@@ -552,6 +552,9 @@
         // Measured by the mode: a one-tap rating leaves it alone.
         input.dataset.measured = "1";
         input.dispatchEvent(new Event("input"));
+      } else if (input.dataset.selfReport === "1") {
+        // The learner's own answer, given inside the lesson: the latest one stands.
+        input.value = String(v);
       } else {
         const cur = Number(input.value);
         if (!input.value || Number.isNaN(cur) || v > cur) input.value = v;
@@ -1109,6 +1112,20 @@
    * Sets --rail-t (top rail's bottom edge) and --rail-h (bottom rail plus a gap)
    * on the stage. Returns true when either moved.
    */
+  /**
+   * The room between the coach strip's top and the bottom rail, for a strip
+   * that scrolls inside (a class lesson on a phone on its side,
+   * css/scenes/class.css --coach-max). A share of the height alone (52vh) ran
+   * under the two-row rail at 568x320 and left the effort boxes under Detener.
+   */
+  function capCoachAboveRail(stage, rail) {
+    const coach = document.getElementById("stage-coach");
+    if (!coach || coach.hidden || !rail) return;
+    const room = Math.floor(rail.getBoundingClientRect().top - coach.getBoundingClientRect().top - 6);
+    const v = `${Math.max(80, room)}px`;
+    if (stage.style.getPropertyValue("--coach-max") !== v) stage.style.setProperty("--coach-max", v);
+  }
+
   function syncStageInsets() {
     try {
       const stage = document.getElementById("highway-stage");
@@ -1125,6 +1142,7 @@
       });
       syncPictureInset(stage, sr, shown);
       const rail = document.getElementById("hud-bottom-rail");
+      capCoachAboveRail(stage, rail);
       const rh = Math.ceil(rail?.getBoundingClientRect().height || 0);
       // +12px gap so mode-focus bottom stays above rail top
       const clear = Math.max(72, rh + 12 + Math.min(12, getViewportMetrics().safeBottom));
@@ -4411,7 +4429,13 @@
     vowelLadder: ["Cinco vocales", "Five vowels"],
     resonanceZone: ["Zonas de resonancia", "Resonance zones"],
     placementAB: ["Comparar colocaciones", "Placement compare"],
-    trillSolfege: ["Solfeo en trino de labios", "Lip-trill solfège"]
+    trillSolfege: ["Solfeo en trino de labios", "Lip-trill solfège"],
+    classScale: ["Escalas con M", "M scales"],
+    melodyMemory: ["Memoria melódica", "Melody memory"],
+    chordHold: ["Mantener la nota en el acorde", "Hold your note in the chord"],
+    harmonyLine: ["Armonizar la frase", "Harmonise the phrase"],
+    vowelBridge: ["De I a A", "I to A"],
+    twangCompare: ["Twang con ney y hey", "Twang on ney and hey"]
   };
 
   function modeDisplayName(modeId) {
@@ -4551,7 +4575,8 @@
    * Modes that open on silent steps and sound their own reference note at the
    * first step that needs one: s19 (openSpace) and the guided voice drills.
    */
-  const OWN_REFERENCE_MODES = ["openSpace", "voiceDrill"];
+  // The class-2 lessons (js/modes/) play their own demo, step by step.
+  const OWN_REFERENCE_MODES = ["openSpace", "voiceDrill", "classScale", "melodyMemory", "chordHold", "harmonyLine", "vowelBridge", "twangCompare"];
 
   /**
    * Whether Empezar itself starts the piano: an exercise that wants sound,
@@ -5138,6 +5163,11 @@
       await VTPiano.resume?.();
       await VTPiano.ensure();
       if (VTPiano.ctx?.state !== "running") await VTPiano.unlock?.();
+      // A mode that sounds its own reference at its own step (OWN_REFERENCE_MODES)
+      // plays nothing now by design: the piano is ready when its output runs.
+      // It used to fall through to the silent-start recovery and say "the piano
+      // could not start" on every Start of s19, s28 and the class lessons.
+      if (!soundsOnStart(ex, profile)) return VTPiano.ctx?.state === "running";
       const soundOk = await startExerciseSound(ex, profile, current);
       // If still silent (suspended/closed/no voices), recover + replay
       return soundStillSilent(soundOk) ? await replaySound(ex, profile, current) : soundOk;
@@ -6169,7 +6199,9 @@
       const field = document.createElement("div");
       field.className = "field";
       const lab = metricLabel(m);
-      if (m.type === "scale") {
+      if (m.selfReport) {
+        selfReportField(field, m, lab);
+      } else if (m.type === "scale") {
         field.innerHTML = `
           <label for="m-${m.id}">${lab} (1–${m.max || 5})</label>
           <input type="range" id="m-${m.id}" name="${m.id}" min="${m.min || 1}" max="${m.max || 5}" value="3" />
@@ -6211,6 +6243,23 @@
         if (span) span.textContent = r.value;
       });
     });
+  }
+
+  /**
+   * An answer only the learner gives (effort felt, 0–10): a list that starts
+   * unanswered, so a one-tap rating (rateFeel moves range sliders only) never
+   * answers it for them, and the score never counts it (VTMetrics).
+   */
+  function selfReportField(field, m, lab) {
+    const min = m.min == null ? 0 : m.min;
+    const max = m.max == null ? 10 : m.max;
+    const opts = [`<option value="">${escapeHtml(tt("metrics.selfReportPick"))}</option>`];
+    for (let v = min; v <= max; v++) opts.push(`<option value="${v}">${v}</option>`);
+    field.classList.add("field-self");
+    field.innerHTML = `
+      <label for="m-${m.id}">${lab}</label>
+      <select id="m-${m.id}" name="${m.id}" data-self-report="1">${opts.join("")}</select>
+    `;
   }
 
   function collectMetrics() {
@@ -12042,6 +12091,8 @@
       });
     // The claim landing means the webhook has: link again now rather than at
     // the next scheduled retry, so the account shows Pro while they look.
+    // js/account.js does the same when the licence lands (one request shared);
+    // this one still asks when storage refused the licence and none landed.
     ret.claiming?.then((res) => {
       if (res?.ok) acct.retryPendingLink?.()?.then(settled).catch(() => {});
     });

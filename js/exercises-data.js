@@ -1799,6 +1799,281 @@ window.VT_EXERCISES = {
       ],
       audio: { timer: true, record: true, piano: true, pitchViz: false, refPitch: "F3" },
       timerDefaultSec: 420
+    },
+    {
+      id: "s29-m-scale",
+      track: "singing",
+      tier: "basic",
+      number: 29,
+      title: "M Scales (Easy Closure)",
+      durationMin: 2,
+      original: "Hum five notes up and down on M, soft and even.",
+      research:
+        "In class, the hum on M is the first scale of the day: lips closed, a buzz at the front of the face, and a voice that closes gently instead of pushing. Going softer, not louder, is the rule. The microphone hears pitch, steadiness and relative level. It cannot see the vocal folds or the airflow, so how the voice closes and how much pressure is behind it stays your teacher's ear and your own sensation, not a number here.",
+      steps: [
+        "Listen: the guide hums the scale 1-2-3-4-5-4-3-2-1 on M. Do not sing yet.",
+        "Together: hum along with the guide, lips closed and teeth apart, as soft as stays clear.",
+        "On your own: the guide gives only the first note; hum the scale and the app follows each note.",
+        "How was it: say how much effort it took, from 0 to 10. Above moderate means softer next time."
+      ],
+      tips: [
+        "Feel the buzz on the lips and nose; if you feel it in the throat, go softer.",
+        "Same loudness on every note: the top of the scale does not need more push.",
+        "Move the octave so the top note stays comfortable."
+      ],
+      mistakes: [
+        "Getting louder as the scale goes up",
+        "Clenching the jaw or pressing the lips hard",
+        "Holding the breath before the first note"
+      ],
+      metrics: [
+        { id: "scaleNotes", label: "Scale notes in tune on your own (heard)", labelEs: "Notas afinadas tú solo (oídas)", type: "number", target: 9, unit: "" },
+        { id: "evenHum", label: "Even, easy hum", labelEs: "Hum parejo y cómodo", type: "scale", min: 1, max: 5 },
+        { id: "effort", label: "Effort you felt, 0–10 (not scored)", labelEs: "Esfuerzo que sentiste, 0–10 (no puntúa)", type: "effort", min: 0, max: 10, selfReport: true }
+      ],
+      audio: { timer: true, record: false, piano: true, pitchViz: true, refPitch: "C3" },
+      timerDefaultSec: 120
+    },
+    {
+      id: "s30-m-to-ma",
+      track: "singing",
+      tier: "basic",
+      number: 30,
+      title: "M to MA Scales",
+      durationMin: 2,
+      original: "Start each note closed on M, then open it to MA without a jolt.",
+      research:
+        "The class moves from the closed hum to an open vowel on the same note: M keeps the gentle closure, A lets the sound out. The skill is opening the mouth without the pitch jumping or the voice getting louder by force. The microphone hears pitch, steadiness and relative level. It cannot see the vocal folds or the airflow, so how the voice closes and how much pressure is behind it stays your teacher's ear and your own sensation, not a number here.",
+      steps: [
+        "Listen: the guide sings each note as mmm-MA. Hear where the mouth opens.",
+        "Together: sing mmm-MA with the guide on every note of the scale.",
+        "On your own: only the first note sounds; open each note from M to MA and the app checks the pitch at the opening.",
+        "How was it: say how much effort it took, from 0 to 10."
+      ],
+      tips: [
+        "Keep the buzz of the M in the A: open the mouth, not the throat.",
+        "The A may come out a little louder on its own; do not add more on purpose.",
+        "If the pitch jumps when you open, slow the opening down."
+      ],
+      mistakes: [
+        "A pitch jump or scoop when the mouth opens",
+        "Shouting the A",
+        "Losing the buzz as soon as the vowel opens"
+      ],
+      metrics: [
+        { id: "smoothOpens", label: "Notes opened to MA without a pitch jump (heard)", labelEs: "Notas abiertas a MA sin salto de afinación (oídas)", type: "number", target: 9, unit: "" },
+        { id: "easyOpen", label: "Opened without forcing", labelEs: "Abriste sin forzar", type: "scale", min: 1, max: 5 },
+        { id: "effort", label: "Effort you felt, 0–10 (not scored)", labelEs: "Esfuerzo que sentiste, 0–10 (no puntúa)", type: "effort", min: 0, max: 10, selfReport: true }
+      ],
+      audio: { timer: true, record: false, piano: true, pitchViz: true, refPitch: "C3" },
+      timerDefaultSec: 120
+    },
+    {
+      id: "s31-melody-memory",
+      track: "singing",
+      tier: "basic",
+      number: 31,
+      title: "Melody Memory",
+      durationMin: 3,
+      original: "Hear a short phrase three times, then sing it back on /A/.",
+      research:
+        "The class trains the ear the way a choir does: listen three times, sing it back on /A/, then make it harder one change at a time: a longer phrase, a wait before singing, faster, wider leaps, and finally no starting note. The app moves you up a level after two phrases sung back right and down one after a miss, so it stays a little hard. It compares the steps between your notes with the phrase, so singing it in another key still counts.",
+      steps: [
+        "Listen: the phrase plays three times. Follow it in your head without singing.",
+        "Together: sing it on /A/ with the guide once.",
+        "On your own: sing it back on /A/ with no help. The app shows which steps of the melody matched.",
+        "How was it: say how much effort it took, from 0 to 10. The next phrase is longer or harder only after two right in a row."
+      ],
+      tips: [
+        "Hum the phrase silently in your head during the wait: that is the memory working.",
+        "The shape matters more than the exact key: up, down, a leap.",
+        "Headphones help: the app can then tell your voice from the guide."
+      ],
+      mistakes: [
+        "Singing during the listening step",
+        "Rushing in before the phrase has finished",
+        "Guessing the rhythm instead of the notes"
+      ],
+      metrics: [
+        { id: "phrasesRight", label: "Phrases sung back right (heard)", labelEs: "Frases cantadas bien de vuelta (oídas)", type: "number", target: 4, unit: "" },
+        { id: "topLevel", label: "Highest level reached (of 6)", labelEs: "Nivel más alto alcanzado (de 6)", type: "number", target: 6, unit: "" },
+        { id: "recallEase", label: "Remembered it without strain", labelEs: "La recordaste sin agobio", type: "scale", min: 1, max: 5 },
+        { id: "effort", label: "Effort you felt, 0–10 (not scored)", labelEs: "Esfuerzo que sentiste, 0–10 (no puntúa)", type: "effort", min: 0, max: 10, selfReport: true }
+      ],
+      audio: { timer: true, record: false, piano: true, pitchViz: true, refPitch: "C3" },
+      timerDefaultSec: 180
+    },
+    {
+      id: "s32-chord-hold",
+      track: "singing",
+      tier: "basic",
+      number: 32,
+      title: "Hold Your Note in the Chord",
+      durationMin: 3,
+      original: "Your note first, then the other voices join; you stay on yours.",
+      research:
+        "In class the chord was built in three groups: one held the root, one the third, one the fifth, entering one after another. The skill is staying on your own note while new notes sound around you, without sliding toward them. Here the app plays the other voices and measures only yours. With the guide coming out of a speaker the microphone also hears it, so use headphones for a fair reading.",
+      steps: [
+        "Listen: your note sounds alone, then the other two voices enter one at a time and the chord rings.",
+        "Together: sing your note with the guide doubling it while the other voices enter.",
+        "On your own: the guide drops your note; hold it while the others enter. The app marks each entry you held through.",
+        "How was it: say how much effort it took, from 0 to 10. Your note changes each round: root, third, fifth."
+      ],
+      tips: [
+        "Listen to the chord, but sing from your own note: think of it as your lane.",
+        "If a new voice pulls you, hear your note in your head before it enters and keep your volume.",
+        "Headphones let the app hear only you."
+      ],
+      mistakes: [
+        "Sliding to the voice that just entered",
+        "Covering the chord by singing louder",
+        "Stopping when the chord changes colour"
+      ],
+      metrics: [
+        { id: "heldEntries", label: "Entries you held your note through (heard)", labelEs: "Entradas en las que mantuviste tu nota (oídas)", type: "number", target: 6, unit: "" },
+        { id: "ownLane", label: "Stayed on your own note", labelEs: "Te quedaste en tu nota", type: "scale", min: 1, max: 5 },
+        { id: "effort", label: "Effort you felt, 0–10 (not scored)", labelEs: "Esfuerzo que sentiste, 0–10 (no puntúa)", type: "effort", min: 0, max: 10, selfReport: true }
+      ],
+      audio: { timer: true, record: false, piano: true, pitchViz: true, refPitch: "C3" },
+      timerDefaultSec: 180
+    },
+    {
+      id: "s33-harmony-line",
+      track: "singing",
+      tier: "basic",
+      number: 33,
+      title: "Harmonise the Phrase",
+      durationMin: 3,
+      original: "The guide sings the melody; you sing the line a third below.",
+      research:
+        "After the held chord, the class sang harmonies over whole phrases: one voice keeps the melody, another moves with it a third above or below. The classic slip is drifting onto the melody. The app sings the melody, gives you your line once, then leaves you on your own and marks each harmony note, and each note where you joined the melody instead.",
+      steps: [
+        "Listen: the melody alone, then the melody with your harmony line.",
+        "Together: sing your line while the guide sings both.",
+        "On your own: the guide sings only the melody; you keep your line. The app marks each note.",
+        "How was it: say how much effort it took, from 0 to 10."
+      ],
+      tips: [
+        "Learn your line alone first: replay the together step until it feels easy.",
+        "A third away sounds sweet; if it sounds like one voice, you joined the melody.",
+        "Headphones help the app tell your line from the melody.",
+        "If the line sits too low for your voice, tap + beside octave: the app checks the line in the octave you choose."
+      ],
+      mistakes: [
+        "Drifting onto the melody",
+        "Singing louder than the melody",
+        "Guessing the line instead of learning it first"
+      ],
+      metrics: [
+        { id: "harmonyNotes", label: "Harmony notes in tune (heard)", labelEs: "Notas de armonía afinadas (oídas)", type: "number", target: 12, unit: "" },
+        { id: "ownLine", label: "Kept your own line", labelEs: "Mantuviste tu línea", type: "scale", min: 1, max: 5 },
+        { id: "effort", label: "Effort you felt, 0–10 (not scored)", labelEs: "Esfuerzo que sentiste, 0–10 (no puntúa)", type: "effort", min: 0, max: 10, selfReport: true }
+      ],
+      audio: { timer: true, record: false, piano: true, pitchViz: true, refPitch: "C3" },
+      timerDefaultSec: 180
+    },
+    {
+      id: "s34-i-to-a",
+      track: "singing",
+      tier: "basic",
+      number: 34,
+      title: "I to A on One Note",
+      durationMin: 2,
+      original: "Open I into A on one note: same space, no extra volume.",
+      research:
+        "The class used I to A to feel the space at the back of the mouth: the I keeps the sound forward and narrow, the A opens it, and the goal is to keep the same place and the same loudness while the vowel changes. An A is naturally a little louder than an I, so the app allows a few decibels before it says you pushed. It can tell how far the vowel opened from the sound itself; it cannot see the soft palate.",
+      steps: [
+        "Listen: the guide sings I and opens it slowly into A on the same note.",
+        "Together: sing I-A with the guide, one breath per note.",
+        "On your own: sing I-A on the note you are given. The app shows the pitch and the level at the opening.",
+        "How was it: say how much effort it took, from 0 to 10."
+      ],
+      tips: [
+        "Think of the A as an I with more room, not a new sound.",
+        "Open the jaw slowly; a fast opening jolts the pitch.",
+        "A small yawn feeling at the back helps the space; do not force it."
+      ],
+      mistakes: [
+        "Getting louder on the A",
+        "The pitch dropping as the mouth opens",
+        "Spreading the lips into a smile on the A"
+      ],
+      metrics: [
+        { id: "cleanOpens", label: "Openings on the note, no pitch jump, no extra volume (heard)", labelEs: "Aperturas en la nota, sin salto ni volumen de más (oídas)", type: "number", target: 6, unit: "" },
+        { id: "sameSpace", label: "Same space from I to A", labelEs: "Mismo espacio de la I a la A", type: "scale", min: 1, max: 5 },
+        { id: "effort", label: "Effort you felt, 0–10 (not scored)", labelEs: "Esfuerzo que sentiste, 0–10 (no puntúa)", type: "effort", min: 0, max: 10, selfReport: true }
+      ],
+      audio: { timer: true, record: false, piano: true, pitchViz: true, refPitch: "C3" },
+      timerDefaultSec: 120
+    },
+    {
+      id: "s35-twang-ney",
+      track: "singing",
+      tier: "basic",
+      number: 35,
+      title: "Twang: Ney and Hey",
+      durationMin: 2,
+      original: "A neutral Ney, then a brighter one at the same level.",
+      research:
+        "Twang is a narrower, brighter colour that makes a voice carry without singing louder. Because a louder voice is also brighter, the app first records your neutral Ney at three levels, then judges a bright Ney against your own neutral at the same level: brighter for the same loudness is twang, brighter only because louder is not. It reads brightness from the sound; it cannot see the throat, so the sensation of a narrow, easy sound is yours to judge.",
+      steps: [
+        "Listen: the guide sings a neutral Ney, then a bright Ney at the same loudness.",
+        "Together: sing neutral Ney three times, soft, normal and a bit stronger, so the app learns your neutral.",
+        "On your own: sing a bright Ney (or Hey) at your normal level. The app compares it with your neutral at the same level.",
+        "How was it: say how much effort it took, from 0 to 10. Brighter should not mean harder."
+      ],
+      tips: [
+        "Think of a cheeky, teasing \"ney\", like a playground taunt, then make it easy.",
+        "Keep the same note and the same vowel for both: otherwise you compare two different things.",
+        "If the meter says louder, sing the bright one softer, not the neutral one louder.",
+        "Keep the microphone at the same distance for the neutral and the bright takes: distance changes the level."
+      ],
+      mistakes: [
+        "Making it brighter by singing louder",
+        "Squeezing the throat for the bright colour",
+        "Changing the note between the neutral and the bright take"
+      ],
+      metrics: [
+        { id: "brightSameLevel", label: "Bright takes at the same level (heard)", labelEs: "Tomas brillantes al mismo nivel (oídas)", type: "number", target: 3, unit: "" },
+        { id: "easyBright", label: "Bright without pushing", labelEs: "Brillo sin empujar", type: "scale", min: 1, max: 5 },
+        { id: "effort", label: "Effort you felt, 0–10 (not scored)", labelEs: "Esfuerzo que sentiste, 0–10 (no puntúa)", type: "effort", min: 0, max: 10, selfReport: true }
+      ],
+      audio: { timer: true, record: false, piano: true, pitchViz: true, refPitch: "C3" },
+      timerDefaultSec: 120
+    },
+    {
+      id: "s36-song-line-apply",
+      track: "singing",
+      tier: "basic",
+      number: 36,
+      title: "Apply It to a Song Line",
+      durationMin: 3,
+      original: "Sing one line plain, then with the forward colour, at one level.",
+      research:
+        "The class closed by taking the work into a song: the same line sung neutral, then with the forward, brighter colour of the twang and the space of the I to A, at the same loudness. A deep, narrative voice carries by colour and clarity, not by force. Record both, listen back level-matched, and keep the one that carries better without costing more.",
+      steps: [
+        "Pick one line of a song you know, low and comfortable.",
+        "Take A: sing it neutral, the way it comes out.",
+        "Take B: same line, same key, same loudness, now with the forward colour from the Ney and the open space from the I to A.",
+        "Listen to both at the same level and keep the one that carries better with less effort."
+      ],
+      tips: [
+        "Narrative voice: speak the words on the notes, calm and close, as if telling a story.",
+        "If take B is louder, the comparison is not fair: sing it again at A's level.",
+        "Same key and tempo in both takes, or you compare two different things."
+      ],
+      mistakes: [
+        "Making take B louder instead of brighter",
+        "Pushing the low notes down for a deeper sound",
+        "Changing the key between takes"
+      ],
+      metrics: [
+        { id: "takes", label: "A/B takes recorded", labelEs: "Tomas A/B grabadas", type: "number", target: 2, unit: "" },
+        { id: "carries", label: "Take B carried better at the same level", labelEs: "La toma B llegó mejor al mismo nivel", type: "scale", min: 1, max: 5 },
+        { id: "effort", label: "Effort you felt, 0–10 (not scored)", labelEs: "Esfuerzo que sentiste, 0–10 (no puntúa)", type: "effort", min: 0, max: 10, selfReport: true }
+      ],
+      audio: { timer: true, record: true, piano: true, pitchViz: false },
+      timerDefaultSec: 180
     }
   ]
 };

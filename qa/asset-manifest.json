@@ -15,6 +15,10 @@
     "v": "20261002a",
     "sha": "78e90230c5c5f665"
   },
+  "css/scenes/class.css": {
+    "v": "20261130j",
+    "sha": "7a869e171acedfcb"
+  },
   "css/scenes/dynamics.css": {
     "v": "20261002a",
     "sha": "63e8ab5a97d802fc"
@@ -52,16 +56,16 @@
     "sha": "6d2cd87298d15518"
   },
   "css/styles.css": {
-    "v": "20261130a",
-    "sha": "2d2481ef2a0dff40"
+    "v": "20261130c",
+    "sha": "8f1fb314ee95f994"
   },
   "css/voice-path.css": {
     "v": "20261121f",
     "sha": "7a22204f54e3c15f"
   },
   "js/account.js": {
-    "v": "20261130a",
-    "sha": "cea71f26e0c01ec1"
+    "v": "20261201a",
+    "sha": "2ea3af368fe40c3d"
   },
   "js/admin-layouts.js": {
     "v": "20261111a",
@@ -84,8 +88,8 @@
     "sha": "6ddbb40663db0968"
   },
   "js/app.js": {
-    "v": "20261130a",
-    "sha": "c441e33eb31d4419"
+    "v": "20261201a",
+    "sha": "3d20422a315c2600"
   },
   "js/audio-recovery.js": {
     "v": "20261103c",
@@ -104,8 +108,8 @@
     "sha": "a599e7f325bb60d6"
   },
   "js/billing.js": {
-    "v": "20261130a",
-    "sha": "dab6dfc65b32d692"
+    "v": "20261130b",
+    "sha": "62e41b4abd9991d1"
   },
   "js/boot-head.js": {
     "v": "20261121d",
@@ -116,20 +120,20 @@
     "sha": "3cb392b8987ff544"
   },
   "js/daily-loop.js": {
-    "v": "20261123a",
-    "sha": "beefbadc7d31315c"
+    "v": "20261130b",
+    "sha": "8738bffb0edc271c"
   },
   "js/exercise-viz.js": {
     "v": "20261112b",
     "sha": "414c0bf8b52829e1"
   },
   "js/exercises-data.js": {
-    "v": "20261123b",
-    "sha": "c09c5e989b4f179c"
+    "v": "20261130c",
+    "sha": "e6ad6afcb74654a8"
   },
   "js/exercises-locale-es.js": {
-    "v": "20261123b",
-    "sha": "84e375127898454b"
+    "v": "20261130c",
+    "sha": "5ed4b7fd1d4d0ed3"
   },
   "js/experiments-config.js": {
     "v": "20261121a",
@@ -152,16 +156,44 @@
     "sha": "c71728a23a6aaa7d"
   },
   "js/i18n.js": {
-    "v": "20261130a",
-    "sha": "fd4aa000a9344b72"
+    "v": "20261130d",
+    "sha": "9300975ed8d9ac20"
   },
   "js/license.js": {
     "v": "20261130a",
     "sha": "a6f52d0d72f2877b"
   },
   "js/metrics.js": {
-    "v": "20260924c",
-    "sha": "8e4162c28ab1f554"
+    "v": "20261130a",
+    "sha": "2084d69ee381eb0d"
+  },
+  "js/modes/chord-hold.js": {
+    "v": "20261130f",
+    "sha": "f824b54bc49bc2db"
+  },
+  "js/modes/class-kit.js": {
+    "v": "20261201a",
+    "sha": "9b315a3e023b5fbd"
+  },
+  "js/modes/class-scale.js": {
+    "v": "20261130e",
+    "sha": "a79d67b0a891503d"
+  },
+  "js/modes/harmony-line.js": {
+    "v": "20261201a",
+    "sha": "6f97a3273b0fa673"
+  },
+  "js/modes/melody-memory.js": {
+    "v": "20261201a",
+    "sha": "1757e8c227501369"
+  },
+  "js/modes/twang-compare.js": {
+    "v": "20261130d",
+    "sha": "f1c3fd02d8f87677"
+  },
+  "js/modes/vowel-bridge.js": {
+    "v": "20261130f",
+    "sha": "f17771b576f68bf1"
   },
   "js/piano.js": {
     "v": "20261123a",
@@ -184,12 +216,12 @@
     "sha": "1155596a5c7cd831"
   },
   "js/practice-modes.js": {
-    "v": "20261127a",
-    "sha": "a09f77d6ba48a293"
+    "v": "20261130b",
+    "sha": "7588085163805279"
   },
   "js/practice-profiles.js": {
-    "v": "20261125a",
-    "sha": "68ab4ab7fdbf3f6f"
+    "v": "20261130c",
+    "sha": "88dd3fbf30b03c22"
   },
   "js/privacy-switch.js": {
     "v": "20261111a",
@@ -252,8 +284,8 @@
     "sha": "ebfbe0581056b2fa"
   },
   "js/session-sets.js": {
-    "v": "20261128c",
-    "sha": "ff6890e72f9c75d9"
+    "v": "20261130a",
+    "sha": "bea12f1c86b27a30"
   },
   "js/session.js": {
     "v": "20261128a",
@@ -284,16 +316,16 @@
     "sha": "b660e8a931ee6279"
   },
   "js/value-pulse.js": {
-    "v": "20261123a",
-    "sha": "0103f40fc329c9a2"
+    "v": "20261130a",
+    "sha": "19162ce017311c63"
   },
   "js/voice-features.js": {
     "v": "20261112c",
     "sha": "fdb6b849b629fe36"
   },
   "js/voice-path.js": {
-    "v": "20261125a",
-    "sha": "51e8b651b6bc06b9"
+    "v": "20261130b",
+    "sha": "1717822672e8600e"
   },
   "js/wake-lock.js": {
     "v": "20261112b",

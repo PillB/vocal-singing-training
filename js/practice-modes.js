@@ -11686,5 +11686,50 @@
     }
   };
 
+  /** Hook names baseMode owns; a mode from another file may not replace them. */
+  const RESERVED_HOOKS = ["mount", "unmount", "relabel", "$", "_destroyViz"];
+  /**
+   * A mode defined in another file (js/modes/*.js). It goes through the same
+   * baseMode as the modes here, so its L() pairs, relabel() and unmount work
+   * alike. It never replaces a mode that exists, and never a hook name.
+   * @returns {boolean} whether the mode was added
+   */
+  Registry.register = function (id, spec) {
+    if (typeof id !== "string" || !id || Modes[id] || !spec || typeof spec !== "object") return false;
+    if (RESERVED_HOOKS.some((k) => Object.prototype.hasOwnProperty.call(spec, k))) return false;
+    Modes[id] = baseMode(Object.assign({}, spec, { id }));
+    return true;
+  };
+
+  /** The helpers a mode in another file shares with the modes in this one. */
+  global.VTPracticeModeKit = Object.freeze({
+    L,
+    isEs,
+    el,
+    clamp,
+    escText,
+    phaseLabelFor,
+    phaseCueFor,
+    profileText,
+    shiftedNote,
+    pzKit,
+    pzHighway,
+    pzOverlay,
+    pzIdle,
+    pzPlay,
+    pzTarget,
+    pzFollowVoice,
+    pzOwnSound,
+    pzScale,
+    pzMedian,
+    pzHz,
+    pzKey,
+    pzLevel,
+    pzSec,
+    pzPl,
+    quantile,
+    recording
+  });
+
   global.VTPracticeModes = Registry;
 })(window);

@@ -459,6 +459,45 @@
   }
 
   /**
+   * A paid licence that lands after the account has answered: on a load, a
+   * checkout's stored claim and `/v1/me` run side by side, and adopt() only
+   * sees a licence already held when the answer comes. A claim that answered
+   * second left the purchase unlinked until another load. A licence that
+   * lands before the account's first answer waits for it: adopt() links it
+   * then, and a session that answer refuses links nothing (known gap: that
+   * refusal also clears the licence; see docs/54, "checkout race").
+   */
+  function linkLandedLicence() {
+    if (!mayLinkLanded()) return;
+    // This account's own checkout references go first (VG-83): the licence
+    // landing means a webhook has, so they are asked now, not at the next
+    // scheduled retry. The return page asks for the same one when its claim
+    // lands (js/app.js linkReturnedCheckout): one request shared, not a
+    // second. A reference of another purchase leaves this licence held, and
+    // it is linked by id after.
+    if (!readPendingLinks().some(ownsPending)) return void linkHeldLicence(snapshot.licenseId);
+    retryPendingLink()
+      .catch(() => null)
+      .then(() => {
+        if (mayLinkLanded()) linkHeldLicence(snapshot.licenseId);
+      });
+  }
+
+  /** Signed in, the account has answered for this session, and a paid licence is held that it does not name. */
+  function mayLinkLanded() {
+    return !!(session?.token && snapshot && heldPaidLicence());
+  }
+
+  /** Hear every licence that lands (admin.html and guide.html load this file without js/license.js). */
+  function watchLandedLicence() {
+    try {
+      global.VTLicense?.onChange?.(linkLandedLicence);
+    } catch {
+      /* ignore */
+    }
+  }
+
+  /**
    * Ask the worker to link a licence by id, kept pending until it answers
    * for it, so a failure that passes is retried rather than forgotten.
    * @param {string} licenseId Licence id.
@@ -1401,6 +1440,7 @@
   };
 
   if (typeof document !== "undefined") {
+    watchLandedLicence();
     init().catch(() => {
       /* a failed check leaves the visitor signed out, which is the safe side */
     });

@@ -555,7 +555,7 @@ runs. Thresholds marked *heuristic* have no published figure behind them.
   Each runs the mode's pure logic (`window.VTClassLogic`) on synthetic traces
   with a control that the wrong rule would pass.
 - Browser: `tests/class-lessons.spec.js` (the frame, 20 tests), one per lesson
-  mode (scale 12, melody memory 8, chord hold 12, harmony 10, I to A 13,
+  mode (scale 12, melody memory 9, chord hold 12, harmony 10, I to A 13,
   twang 13) driven by synthetic singers in `qa/voices/class-*.js` (right, wrong,
   pushed, early, bleed through a simulated speaker),
   the "Clase 2 route" block of `tests/daily-loop.spec.js`, and
@@ -568,8 +568,8 @@ runs. Thresholds marked *heuristic* have no published figure behind them.
   correctly not counted.
 - Mutants in `qa/mutants/*.mjs`, sets `lessons` (node, in the contracts job)
   and `lessonsui` (browser, in the mutation matrix). Kit and route rows:
-  LK1–LK15, CS1–CS2, CR1 (node); CB1–CB32, CR2–CR8, CJ1–CJ2 (browser).
-  Lessons: CSC1–CSC13 and CSCB1–CSCB7 (no CSCB6); MM1–MM20 and MMB1–MMB10;
+  LK1–LK17, CS1–CS2, CR1 (node); CB1–CB32, CR2–CR8, CJ1–CJ2 (browser).
+  Lessons: CSC1–CSC13 and CSCB1–CSCB7 (no CSCB6); MM1–MM20 and MMB1–MMB11;
   CH1–CH15 and CHB1–CHB17; HL1–HL28 and HLB1–HLB11; VB1–VB19 and
   VBB1–VBB15; TW1–TW29 and TWB1–TWB17. Each was run and turned its test red.
 - When the kit took over the cut latch, the Stop buttons and the language
@@ -640,3 +640,18 @@ runs. Thresholds marked *heuristic* have no published figure behind them.
     The top bar just above names the lesson, the status pill shows the note,
     and a screen reader still reads the title. From 640 px the title is back,
     and a long one still ends in "...".
+14. Singing over the demo in step 1 is not told apart from the speaker. The
+    lessons count singing in step 1 only while nothing plays (they cannot
+    tell the learner from the speaker then), and step 1 is almost all
+    playing: measured, 0.2 s of silence in melody memory's and none in
+    harmony's. So "Just listen for now" does not show in practice, and a
+    learner who sings along through the demo can be told the microphone
+    heard the speaker (the bleed probe counts any pitch while the piano
+    plays). Telling them apart needs the speaker's level at the microphone
+    or a pitch off the piano's note; that is a follow-up, not in this PR.
+15. The lessons time singing against the reference on the wall clock
+    (`frameSec`, at most 0.25 s a frame), so a slow phone counts the same
+    seconds as a fast one, at its frames' resolution (0.2 s at 5 frames a
+    second). Only melody memory's early turn has a test at 5 frames a
+    second (MMB11); its listen counter and harmony's use the same helper,
+    and no test reaches them (see 14).

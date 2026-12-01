@@ -802,7 +802,7 @@
       const st = this.state;
       K.bleedFeed(st, frame);
       this._probeLevel(frame);
-      if (frame && frame.sounding && frame.rawFreq && !K.refSounding()) st.early += Math.min(50, frame.dtMs || 16) / 1000;
+      if (frame && frame.sounding && frame.rawFreq && !K.refSounding()) st.early += S.frameSec(frame);
       if (stepState(st) === "done") return "next";
       this._follow(frame);
     },

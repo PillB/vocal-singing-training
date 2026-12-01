@@ -16,8 +16,11 @@
  *   mmBleed  a speaker reaching the microphone: while the piano plays in
  *            step 1 the microphone hears a tone; otherwise sings like mmEcho
  *   mmEarly  comes in with the starting note: sings the phrase right from the
- *            moment the starting note begins (step 3's `cue` phase), slowly
+ *            moment the starting note sounds (on the audio clock), slowly
  *            (0.7 s a note), so the turn opens on its second note
+ *   mmRush   rushes the whole phrase under the starting note (0.3 s a
+ *            note, done before the turn opens): every note after the first
+ *            is sung while the starting note still sounds
  */
 (function () {
   const V = window.__VTVoice;
@@ -52,10 +55,23 @@
     h.at(wait, () => phrase(h, st.target.slice(), Math.round(st.ph.dur * 1000)));
   }
 
-  /** Whether this tick is the singer's moment in step 3: "your turn", or (early) the starting note. */
-  function soloMoment(s3, early) {
-    if (!s3) return false;
-    return early ? s3.phase === "cue" : s3.phase === "sing" && !!s3.cap;
+  /** Whether this tick is the singer's moment in step 3: "your turn" (an early singer keys off the audio clock). */
+  function soloMoment(s3) {
+    return !!s3 && s3.phase === "sing" && !!s3.cap;
+  }
+
+  /**
+   * An early singer comes in with the starting note's sound, on the audio
+   * clock (as singAlong does), not when the lesson's next frame notices it:
+   * on a slow device those frames come late, and a singer keyed off them
+   * came in late too (CI, PR #67).
+   */
+  function startNoteWait(st) {
+    const s3 = st.s3;
+    const plan = st.stepPlan;
+    const P = window.VTPiano;
+    if (!s3 || !s3.ev || !plan || !P || !P.ctx) return null;
+    return Math.max(0, (plan.t0 + s3.ev.waitTo - P.ctx.currentTime) * 1000);
   }
 
   /**
@@ -72,10 +88,12 @@
       if (st.stage === 0 && onListen) onListen(st);
       if (st.stage === 1) singAlong(h, st, done);
       const s3 = st.s3;
-      if (!soloMoment(s3, opts.early) || turns.has(s3)) return;
+      if (!s3 || turns.has(s3)) return;
+      const wait = opts.early ? startNoteWait(st) : soloMoment(s3) ? 250 : null;
+      if (wait == null) return;
       turns.add(s3);
       const notes = solo(st);
-      h.at(opts.early ? 0 : 250, () => phrase(h, notes, opts.noteMs || NOTE_MS));
+      h.at(wait, () => phrase(h, notes, opts.noteMs || NOTE_MS));
     });
   }
 
@@ -85,6 +103,10 @@
 
   V.define("mmEarly", (h) => {
     singer(h, (st) => st.target.slice(), null, { early: true, noteMs: 700 });
+  });
+
+  V.define("mmRush", (h) => {
+    singer(h, (st) => st.target.slice(), null, { early: true, noteMs: 300 });
   });
 
   V.define("mmWrong", (h) => {

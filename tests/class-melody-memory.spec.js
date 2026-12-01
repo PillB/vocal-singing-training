@@ -32,14 +32,16 @@ const path = require("path");
 const { useVoice, playVoice, stopVoice } = require("./helpers/voice");
 const { tapFloorLimit } = require("./helpers/tap-floor");
 const { boot, openExercise, startPractice } = require("./helpers/e2e");
+const { useFrameRate, frameRateSeen } = require("./helpers/frame-rate");
 
 const EX = "s31-melody-memory";
 const SHOTS = path.join(__dirname, "..", "qa", "screenshots");
 /** What the learner sees: the viewport (a full-page capture draws the sticky header over the stage). */
 const shot = (page, name) => page.screenshot({ path: path.join(SHOTS, `class-melody-memory-${name}.png`) });
 
-async function open(page, { lang = "es", viewport = null, history = null } = {}) {
+async function open(page, { lang = "es", viewport = null, history = null, fps = null } = {}) {
   if (viewport) await page.setViewportSize(viewport);
+  if (fps) await useFrameRate(page, fps);
   // The synthetic singer is the microphone (boot's "real" leaves getUserMedia to it)
   await useVoice(page);
   await page.addInitScript(snapshotScript);
@@ -387,6 +389,27 @@ test.describe("melody memory lesson (s31)", () => {
     await until(page, () => { const s = window.__mmSnap(); return s.stage === 0 && s.item === 1 && s.phase === null; }, 8000);
     const res = await stopAndRead(page);
     expect(res.patches).toEqual({});
+  });
+
+  // CI (browser shard 2, PR #67): on a busy runner the early turn above went unseen. The lesson timed
+  // singing under the starting note with the engine's dtMs, capped at 50 ms a frame: at 5 frames a
+  // second a quarter of the time the note sounds. It now counts the frames' wall time (frameSec).
+  test("at 5 frames a second (a busy phone), a phrase rushed under the starting note is still seen as early, and the turn is not judged", async ({ page }) => {
+    await open(page, { lang: "es", viewport: { width: 1280, height: 800 }, fps: 5 });
+    const seen = await frameRateSeen(page);
+    expect(seen.medianWallMs, `precondition: the lesson gets about 5 frames a second (${JSON.stringify(seen)})`).toBeGreaterThanOrEqual(150);
+    await playVoice(page, "mmRush");
+    await until(page, () => { const s = window.__mmSnap(); return s.live && s.stage === 0 && s.item === 1; }, 8000);
+    await page.locator(".mode-melodyMemory [data-cls-next]").click();
+    await until(page, () => window.__mmSnap().phase === "result", 25000);
+    const early = await page.evaluate(() => window.VTApp.getState().modeInstance.state.s3.early);
+    const r = await lesson(page);
+    // Its notes 2 and 3 sound off the starting note for about 0.6 s of the note's 1.1 s. Wrong (before):
+    // 3 frames of 50 ms, 0.15 s, under the 0.25 s that makes a lost take "early": it was "not heard enough".
+    expect(early, "seconds counted off the starting note while it sounds").toBeGreaterThanOrEqual(0.35);
+    expect([r.scored, r.passed, r.level]).toEqual([0, 0, 1]);
+    expect(r.cue).toContain("Empezaste antes de que acabara la nota de partida: no cuenta");
+    await stopAndRead(page);
   });
 
   test("a demo cut short waits for a replay instead of moving on, and an octave change moves the phrase and plays the step again", async ({ page }) => {

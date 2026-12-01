@@ -846,7 +846,7 @@
     _listenFrame(frame) {
       const st = this.state;
       K.bleedFeed(st, frame);
-      if (frame && frame.sounding && frame.rawFreq && !K.refSounding()) st.sungInListen += Math.min(50, frame.dtMs || 16) / 1000;
+      if (frame && frame.sounding && frame.rawFreq && !K.refSounding()) st.sungInListen += S.frameSec(frame);
       if (this._demoEnded()) return "next";
       this._follow(frame, "listen");
     },
@@ -934,7 +934,7 @@
       const s = K.sampleOf(frame, now);
       const midi = s.sounding ? s.midi : null;
       const refOn = K.refSounding();
-      const dt = Math.min(50, (frame && frame.dtMs) || 16) / 1000;
+      const dt = S.frameSec(frame);
       if (s3.phase === "wait" && midi != null && !refOn) s3.hum += dt;
       if (M.earlyFrame(s3.phase, s3.ev, midi, st.target[0], refOn)) s3.early += dt;
     },

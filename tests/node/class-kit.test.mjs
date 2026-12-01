@@ -271,3 +271,31 @@ test("a low effort answer is never named the weakest skill; a low scale rating i
   assert.equal(s2.weakestMetric, "evenHum");
   assert.equal(s2.weakestAvg, 2);
 });
+
+// CI (browser shard 2, PR #67): melody memory's "came in early" went unseen on a busy runner. The
+// lessons timed singing against the reference with the engine's dtMs, which it caps at 50 ms for the
+// signal features: at 5 frames a second that is a quarter of the wall time the reference runs on.
+test("frameSec: a frame stands for its wall time, so a second sung at 5 frames a second is a second", () => {
+  const slow = { dtMs: 50, wallDtMs: 200 }; // what the engine sends at 5 fps
+  let sung = 0;
+  for (let i = 0; i < 5; i++) sung += S.frameSec(slow);
+  // Wrong (before): min(50, dtMs) / 1000 per frame, 0.25 s for that second.
+  assert.ok(Math.abs(sung - 1) < 1e-9, `one wall second at 5 fps counted as ${sung} s`);
+  // At 60 fps nothing changes.
+  assert.ok(Math.abs(S.frameSec({ dtMs: 16.7, wallDtMs: 16.7 }) - 0.0167) < 1e-12);
+  // A caller without wall time (the silent modes' ticker) gives its dtMs.
+  assert.equal(S.frameSec({ dtMs: 40 }), 0.04);
+});
+
+test("frameSec: the frame after a stall or a hidden tab stands for a quarter second at most, and a frame that says nothing for one 60 fps frame", () => {
+  // Wrong: the 3 s a hidden tab was away counted as 3 s of singing under the starting note.
+  assert.equal(S.FRAME_MAX_SEC, 0.25);
+  assert.equal(S.frameSec({ dtMs: 50, wallDtMs: 3000 }), 0.25);
+  assert.equal(S.frameSec({ dtMs: 50, wallDtMs: 250 }), 0.25);
+  // Control: just under the cap is its own time, so the cap is not the usual answer.
+  assert.equal(S.frameSec({ dtMs: 50, wallDtMs: 240 }), 0.24);
+  // Never negative, NaN or zero (the old default, one 60 fps frame).
+  for (const f of [null, undefined, {}, { dtMs: 0 }, { wallDtMs: 0, dtMs: 30 }, { wallDtMs: -5 }, { wallDtMs: Number.NaN }, { wallDtMs: Infinity }]) {
+    assert.equal(S.frameSec(f), 0.016, JSON.stringify(f));
+  }
+});

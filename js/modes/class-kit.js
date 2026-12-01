@@ -333,6 +333,23 @@
     return clamp(Math.log(f2i / f2) / Math.log(f2i / f2a), 0, 1);
   }
 
+  /** The most one microphone frame stands for on a lesson's clock (the frame after a stall or a hidden tab). */
+  const FRAME_MAX_SEC = 0.25;
+
+  /**
+   * Seconds of wall time a microphone frame stands for, up to FRAME_MAX_SEC:
+   * the engine's uncapped `wallDtMs`, else its `dtMs`; one 60 fps frame for
+   * one that says nothing. A lesson that weighs singing against the
+   * reference's own timeline (sung under the starting note, sung over the
+   * demo) runs on the wall clock, as the reference does. The engine caps
+   * `dtMs` at 50 ms for the signal features, so at 5 frames a second it is a
+   * quarter of the wall time, and a learner who came in early was judged.
+   */
+  function frameSec(frame) {
+    const ms = frame ? (frame.wallDtMs != null ? frame.wallDtMs : frame.dtMs) : null;
+    return Number.isFinite(ms) && ms > 0 ? Math.min(ms / 1000, FRAME_MAX_SEC) : 0.016;
+  }
+
   /**
    * What to say after a self-rating. Effort is the learner's 0–10 answer
    * (adapted Borg CR10, van Leer & van Mersbergen 2017); flags are the
@@ -367,7 +384,9 @@
     fitLine,
     transitionFacts,
     vowelProgress,
-    effortAdvice
+    effortAdvice,
+    frameSec,
+    FRAME_MAX_SEC
   });
   global.VTClassScoring = Scoring;
 

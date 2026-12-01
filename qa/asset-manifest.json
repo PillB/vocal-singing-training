@@ -172,20 +172,20 @@
     "sha": "f824b54bc49bc2db"
   },
   "js/modes/class-kit.js": {
-    "v": "20261130e",
-    "sha": "2b3ce34c7ae09009"
+    "v": "20261201a",
+    "sha": "9b315a3e023b5fbd"
   },
   "js/modes/class-scale.js": {
     "v": "20261130e",
     "sha": "a79d67b0a891503d"
   },
   "js/modes/harmony-line.js": {
-    "v": "20261130f",
-    "sha": "f328074dcbb53f40"
+    "v": "20261201a",
+    "sha": "6f97a3273b0fa673"
   },
   "js/modes/melody-memory.js": {
-    "v": "20261130d",
-    "sha": "1b5ca12f44940752"
+    "v": "20261201a",
+    "sha": "1757e8c227501369"
   },
   "js/modes/twang-compare.js": {
     "v": "20261130d",

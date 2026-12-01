@@ -456,6 +456,24 @@ float32 transform, the noise `tests/helpers/tap-floor.js` already documents
 rate check, now compare against that helper's floor, whose own tests fail a
 real 43 or 43.5 px control.
 
+CI on ba0571e then stopped browser shard 2 at its 35-minute guard, with
+135 tests not run and one failure:
+- Root cause, time: Playwright splits shards by test count, and the
+  audio-timed specs (exercise-viz*, the class lessons, marketing-claims) sit
+  together. Shard 2 of 4 already ran 30 of its 35 minutes on main. From
+  that run's logs, six shards put the heaviest at about 26 minutes of tests
+  and the rest at 8 to 19, so the gate now runs six.
+- Root cause, frame rate: melody memory's early turn timed the singing
+  under the starting note with the engine's `dtMs`, which it caps at 50 ms a
+  frame for the signal features. On a busy runner, or a slow phone, at 5
+  frames a second that is a quarter of the time the note sounds, and a
+  learner who came in early was judged. The lessons now time singing
+  against the reference on the frames' wall time (`frameSec`, at most
+  0.25 s a frame; LK16, LK17), with a test at 5 frames a second (MMB11). The
+  synthetic early singer now comes in on the audio clock, not when a frame
+  notices the starting note. Measuring this found that step 1's "just
+  listen" hint cannot show in practice (docs/65, trade-off 14).
+
 CI on 9143909 failed once in browser shard 1, at
 `tests/checkout-link-owner.spec.js` ("a session refused (401) ... Ana's
 purchase reaches her"): the owner stayed null.

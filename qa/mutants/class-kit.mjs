@@ -30,7 +30,10 @@ export const NODE = [
   ["CS1 an evidence code is accepted with no source row behind it", "docs/57-SKILL-FOCUSED-SETS.md", "| TWANG10 | https://pubmed.ncbi.nlm.nih.gov/20083379/ |", "| TWANG10 | (pending) |", "tests/node/skill-evidence-docs.test.mjs"],
   ["CS2 a lesson card cites fewer codes than its set carries", "js/session-sets.js", '"src": "TWANG10, LOUD04, EFFORT17"\n    }\n  },\n  {\n    "id": "v-skill-breath",', '"src": "TWANG10, EFFORT17"\n    }\n  },\n  {\n    "id": "v-skill-breath",', "tests/node/skill-evidence-docs.test.mjs"],
   ["LK15 the catalog gate accepts applyProfiles' invented fallback profile", "qa/check-catalog.mjs", "    if (!mode) fail(`${e.id}: no practice profile of its own in js/practice-profiles.js`);\n    else if", "    if (false) fail(\"\");\n    else if", GATE],
-  ["CR1 a finished Clase 2 is not more than the minimum", "js/voice-path.js", '["ess", "class", "class2"].includes(r.len)', '["ess", "class"].includes(r.len)', "tests/node/voice-path.test.mjs"]
+  ["CR1 a finished Clase 2 is not more than the minimum", "js/voice-path.js", '["ess", "class", "class2"].includes(r.len)', '["ess", "class"].includes(r.len)', "tests/node/voice-path.test.mjs"],
+  // CI on PR #67: the lessons' clocks against the reference run on wall time, not the engine's capped dtMs
+  ["LK16 a frame stands for the engine's capped dtMs, so at 5 frames a second a second sung counts as a quarter", "js/modes/class-kit.js", "    const ms = frame ? (frame.wallDtMs != null ? frame.wallDtMs : frame.dtMs) : null;", "    const ms = frame ? frame.dtMs : null;", KIT],
+  ["LK17 the frame after a hidden tab counts all the seconds it was away", "js/modes/class-kit.js", "Math.min(ms / 1000, FRAME_MAX_SEC)", "ms / 1000", KIT]
 ];
 
 export const BROWSER = [

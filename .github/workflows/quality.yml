@@ -239,8 +239,12 @@ jobs:
     timeout-minutes: 45
     strategy:
       fail-fast: false
+      # Six shards, not four: Playwright splits by test count, and the audio-timed specs (exercise-viz*,
+      # the class lessons, marketing-claims) sit together. Shard 2 of 4 ran 30 of its 35 minutes on main
+      # (30 Nov 2026) and ran out once the class lessons joined it. Timed from that run's logs, six shards
+      # put the heaviest at about 26 minutes of tests, the others 8 to 19.
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5, 6]
     env:
       CI: '1'
       MIC_HELP: '0'
@@ -252,8 +256,8 @@ jobs:
           cache: npm
       - run: npm ci --ignore-scripts
       - run: npx playwright install --with-deps chromium
-      - name: Chromium PR gate (shard ${{ matrix.shard }} of 4)
-        run: xvfb-run -a npx playwright test --project=chromium --workers=2 --shard=${{ matrix.shard }}/4 --global-timeout=2100000
+      - name: Chromium PR gate (shard ${{ matrix.shard }} of 6)
+        run: xvfb-run -a npx playwright test --project=chromium --workers=2 --shard=${{ matrix.shard }}/6 --global-timeout=2100000
       - name: Preserve browser failures for forensic review
         if: failure()
         uses: actions/upload-artifact@v4

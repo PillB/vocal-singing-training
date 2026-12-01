@@ -121,7 +121,14 @@ export const EGRESS = {
     "renderAbResults › VTAccount.request": [2, "the owner's A/B results (GET), admin only"],
     "openBillingPortal › window.open": [1, "Mercado Pago's subscriptions page, the fixed https://www.mercadopago.com.pe/subscriptions, in a new tab, when a Mercado Pago subscriber presses Manage: a fixed address, nothing of the page in it"],
     "openCreemPortal › navigate": [1, "a Creem subscriber's portal, in the same tab, on Manage or when the worker refuses a second checkout: the link the worker asked Creem for, followed only for the sign-in that asked and only when validateCreemPageUrl passes it (https on creem.io or a subdomain, on the checkout host list, no user name or password); the page adds nothing to it"],
-    "exportProgress › set:href": [2, "the progress file the visitor downloads, from a blob: address"]
+    "offerFile › set:href": [1, "the file the visitor keeps (the progress pack, the coach summary), downloaded from a blob: address on the website; inside a Claude artifact it goes to Claude's save dialog instead (js/artifact-host.js save)"],
+    "showMicSiteLink › set:href": [1, "inside a Claude artifact only: the same exercise on the website (VTHost.site and #ejercicio/<id>), opened in a new tab when clicked; nothing of the page or the voice in it"]
+  },
+  "js/artifact-host.js": {
+    "buildDialog › createElement:form": [1, "the in-page question that stands in for confirm() and prompt() in Claude's frame: a method=dialog form, which closes its dialog and sends nothing"],
+    "buildDialog › createElement:input": [1, "that question's text field, no address"],
+    "follow › setAttribute:href": [2, "a link that leaves the copy, pointed at the website's page (or its own address) while it is followed, then given back the address the app wrote: nothing of the page or the voice in it"],
+    "wireNotice › setAttribute:href": [1, "the list of limits' link to the website, the build's fixed address"]
   },
   "js/billing.js": {
     "openCustomerPortal › window.open": [1, "the payment provider's portal, when a subscriber asks for it"],

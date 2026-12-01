@@ -79,7 +79,7 @@ import { handleRequest } from "../src/index.js";
 import { ledgerReader } from "../src/ledger.js";
 import { hmacSha256Hex, isOpenSubscription } from "../src/license.js";
 import { buildMercadoPagoManifest } from "../src/mercadopago.js";
-import { getEntitlement, getLicenseIdForSubscription } from "../src/store.js";
+import { getEntitlement, getLicenseIdForClaim, getLicenseIdForSubscription } from "../src/store.js";
 import { createAccountEnv, createTestEnv } from "./fixtures.mjs";
 
 const NO_WAIT = { sleep: async () => {}, random: () => 0 };
@@ -370,6 +370,57 @@ for (const [store, makeEnv] of ENVS) {
       assert.equal(a.body.reason, "suspended");
       assert.equal(a.body.token, undefined);
     });
+  }
+}
+
+/*
+ * Found by the red team of round 4: the FIRST instalment. Mercado Pago
+ * charges it "after approximately one hour since the subscription", and it
+ * "will be pending in a `waiting for gateway` status until the payment is
+ * resolved", so it can be approved after the buyer cancelled. Processed
+ * while the licence is still "pending" (no `authorized` notice processed
+ * yet), its money lifts the pending licence. Round 4 also moved the clock to
+ * the approval there, so the cancellation, sent before it, was refused as
+ * stale: the subscription stayed active and open for good, answered 402
+ * "suspended" after the month the charge bought, and refused every new
+ * checkout (409). Round 3 kept it cancelled in both orders; main kept it
+ * active and open in both.
+ */
+const FIRST_DUE = M + 3600;
+const FIRST_CANCEL = FIRST_DUE + 600;
+const FIRST_APPROVED = M + 7200;
+
+async function mercadoPagoFirstInstalmentAfterCancel(makeEnv, topic, pendingFirst, order) {
+  const env = makeEnv();
+  const pre = `pre-vg103-first-${topic}-${pendingFirst}-${order}`.replace(/\s/g, "");
+  const steps = pendingFirst ? [["subscription_preapproval", preapproval(pre, "pending", M - 120, null)]] : [];
+  const charge = mpCharge(topic, pre, 3, "approved", FIRST_DUE, FIRST_APPROVED, FIRST_APPROVED + 5);
+  const cancel = ["subscription_preapproval", preapproval(pre, "cancelled", FIRST_CANCEL, null)];
+  steps.push(...(order === "charge first" ? [charge, cancel] : [cancel, charge]));
+  for (const [t, resource] of steps) {
+    await deliverMercadoPago(env, t, resource);
+  }
+  const { id, record } = await recordFor(env, "mercadopago", pre);
+  return { record, answer: await refresh(env, id) };
+}
+
+for (const [store, makeEnv] of ENVS) {
+  for (const topic of MP_TOPICS) {
+    for (const pendingFirst of [true, false]) {
+      const start = pendingFirst ? "a pending subscription" : "a subscription first heard of through its charge";
+      for (const order of ["provider order", "charge first"]) {
+        test(`VG-103, Mercado Pago, ${store}, ${topic}, ${order}: ${start} cancelled before its first instalment was approved stays cancelled and closed`, async () => {
+          const { record, answer: a } = await mercadoPagoFirstInstalmentAfterCancel(makeEnv, topic, pendingFirst, order);
+          const label = `${JSON.stringify(a.body)}, status ${record.status}`;
+          assert.equal(record.status, "canceled", label);
+          assert.equal(isOpenSubscription(record), false, label);
+          // The month the late charge bought ended nine days ago: over, and
+          // nothing charges a cancelled preapproval again.
+          assert.equal(a.status, 403, label);
+          assert.equal(a.body.reason, "inactive", label);
+        });
+      }
+    }
   }
 }
 
@@ -709,11 +760,172 @@ for (const [store, makeEnv] of F_ENVS) {
     }
   });
 
+  test(`VG-103, Stripe, ${store}: the same debit paid, a renewal that failed, and the failure notice itself processed late, is past due to the renewed end in all 24 orders`, async () => {
+    // Found while checking round 5: when the renewal's "active" is processed
+    // before the failed debit's own notice, that notice is older and changes
+    // no state, the renewal's past_due after it is held back, and the money
+    // for the first month, older than the renewal, changed no state either:
+    // the hold was lifted with the past_due still held, and the payer showed
+    // "active": round 4 in 1 of these 24 orders (and in 210 of the 5,040
+    // orders of a longer history), main and round 3 in 4. The past_due is
+    // now applied when older money lifts the hold.
+    const [created, checkout, asyncFailed, firstFailed, firstPastDue] = NEAR_RENEWAL.setUp;
+    const { firstPaid, firstActive, renewed, renewalFailed, renewalPastDue } = NEAR_RENEWAL;
+    const groups = { failed: [asyncFailed, firstFailed, firstPastDue], paid: [firstPaid, firstActive], renewed: [renewed], renewalFailed: [renewalFailed, renewalPastDue] };
+    for (const order of permutationsOf(Object.keys(groups))) {
+      const { record, answer: a } = await stripeAnswer(makeEnv, [created, checkout, ...order.flatMap((k) => groups[k])], "sub_vg103n");
+      const label = `${order.join(" > ")}: ${JSON.stringify(a.body)}, status ${record.status}, periodEnd ${record.periodEnd - NOW}`;
+      assert.equal(a.status, 200, label);
+      assert.equal(record.status, "past_due", label);
+      assert.equal(record.periodEnd, N_END2, label);
+    }
+  });
+
   test(`VG-103 control, Stripe, ${store}: the same renewal with no failed debit is Pro to the renewed end with the first month's events last`, async () => {
     const { firstPaid, firstActive, renewed, renewalPaid } = NEAR_RENEWAL;
     const { record, answer: a } = await stripeAnswer(makeEnv, [NEAR_RENEWAL.setUp[0], renewed, renewalPaid, firstPaid, firstActive], "sub_vg103n");
     assert.equal(a.status, 200, JSON.stringify(a.body));
     assert.equal(record.periodEnd, N_END2);
+  });
+}
+
+/*
+ * Found by the red team of round 4: the same failed debit, and the
+ * subscription renews while past due, so Stripe rolls its period on and the
+ * renewal's invoice is billed too. Stripe keeps it past due while its most
+ * recent invoice is open: a payment leaves it "`active`, if the invoice or
+ * invoices governing subscription status are settled; otherwise, the
+ * existing `past_due` or `unpaid` status". The customer then pays the OLDER
+ * first invoice: still past due, on the renewed period, with the grace that
+ * gives (200), and no subscription event. Round 4 read that money as the
+ * subscription's state: it dropped the renewal held back by the failed
+ * debit when the money was newer, said "active" on the first month's ended
+ * period, and moved the clock past the renewal's own snapshot: 403 in 70 of
+ * the 120 orders, the provider's own order included, and the payer shown
+ * active in 20 more. Main answered 403 in 60 and showed "active" in the
+ * rest; round 3 was wrong in 20. Money for an older invoice now settles
+ * nothing about a later period.
+ */
+const O_T0 = NOW - 40 * DAY;
+const O_PE1 = O_T0 + 30 * DAY;
+const O_PE2 = O_PE1 + 30 * DAY;
+const O_F = O_T0 + 4 * DAY;
+const oSub = (status, end) => ({ id: "sub_vg103o", customer: "cus_vg103o", status, current_period_end: end, items: { data: [{ price: F_PRICE, current_period_end: end }] } });
+const oSession = { id: "cs_vg103o", object: "checkout.session", mode: "subscription", subscription: "sub_vg103o", customer: "cus_vg103o", payment_status: "unpaid", status: "complete" };
+const oInvoice = (invoiceId, reason, start, end, paid) => ({
+  id: invoiceId, subscription: "sub_vg103o", customer: "cus_vg103o", billing_reason: reason, ...(paid ? { payment_intent: `pi_${invoiceId}` } : {}),
+  lines: { data: [{ period: { start, end }, price: { id: F_PRICE.id } }] }
+});
+const oEvent = (id, type, created, object) => ({ id, type, created, data: { object } });
+const OLDER_PAID = {
+  setUp: [
+    oEvent("evt_o1", "customer.subscription.created", O_T0, oSub("active", O_PE1)),
+    oEvent("evt_o2", "checkout.session.completed", O_T0 + 1, oSession)
+  ],
+  asyncFailed: [oEvent("evt_o3", "checkout.session.async_payment_failed", O_F, oSession)],
+  firstFailed: [
+    oEvent("evt_o4", "invoice.payment_failed", O_F, oInvoice("in_vg103o1", "subscription_create", O_T0, O_PE1, false)),
+    oEvent("evt_o5", "customer.subscription.updated", O_F, oSub("past_due", O_PE1))
+  ],
+  renewal: [oEvent("evt_o6", "customer.subscription.updated", O_PE1, oSub("past_due", O_PE2))],
+  renewalFailed: [oEvent("evt_o7", "invoice.payment_failed", O_PE1 + 3 * DAY, oInvoice("in_vg103o2", "subscription_cycle", O_PE1, O_PE2, false))],
+  firstPaidLate: [oEvent("evt_o8", "invoice.paid", O_PE1 + 4 * DAY, oInvoice("in_vg103o1", "subscription_create", O_T0, O_PE1, true))],
+  // The first invoice paid half an hour into the renewal, before its invoice
+  // was attempted: Stripe makes the subscription active on the renewed period.
+  firstPaidSoon: [
+    oEvent("evt_o9", "invoice.paid", O_PE1 + 1800, oInvoice("in_vg103o1", "subscription_create", O_T0, O_PE1, true)),
+    oEvent("evt_o10", "customer.subscription.updated", O_PE1 + 1800, oSub("active", O_PE2))
+  ],
+  // The renewal's own invoice paid: the most recent one, so active.
+  renewalPaid: [
+    oEvent("evt_o11", "invoice.paid", O_PE1 + 3 * DAY, oInvoice("in_vg103o2", "subscription_cycle", O_PE1, O_PE2, true)),
+    oEvent("evt_o12", "customer.subscription.updated", O_PE1 + 3 * DAY, oSub("active", O_PE2))
+  ]
+};
+
+async function olderPaidRun(makeEnv, groups, order) {
+  return stripeAnswer(makeEnv, [...OLDER_PAID.setUp, ...order.flatMap((k) => groups[k])], "sub_vg103o");
+}
+
+for (const [store, makeEnv] of F_ENVS) {
+  test(`VG-103, Stripe, ${store}: a SEPA debit that failed, a renewal that failed too, then the older first invoice paid, is past due to the renewed end in all 120 orders`, async () => {
+    const { asyncFailed, firstFailed, renewal, renewalFailed, firstPaidLate } = OLDER_PAID;
+    const groups = { asyncFailed, firstFailed, renewal, renewalFailed, firstPaidLate };
+    for (const order of permutationsOf(Object.keys(groups))) {
+      const { record, answer: a } = await olderPaidRun(makeEnv, groups, order);
+      const label = `${order.join(" > ")}: ${JSON.stringify(a.body)}, status ${record.status}, periodEnd ${record.periodEnd - NOW}`;
+      assert.equal(a.status, 200, label);
+      assert.equal(record.status, "past_due", label);
+      assert.equal(record.periodEnd, O_PE2, label);
+    }
+  });
+
+  test(`VG-103, Stripe, ${store}: the same debit, the first invoice paid as the subscription renews, is Pro and active to the renewed end in all 120 orders`, async () => {
+    // Wrong on main and round 4 in 15 of the 120 orders (round 3: 20): 403
+    // on the first month's ended period when the renewal's active and the
+    // money share a second and the active is processed first.
+    const { asyncFailed, firstFailed, renewal, firstPaidSoon } = OLDER_PAID;
+    const groups = { asyncFailed, firstFailed, renewal, paid: firstPaidSoon.slice(0, 1), active: firstPaidSoon.slice(1) };
+    for (const order of permutationsOf(Object.keys(groups))) {
+      const { record, answer: a } = await olderPaidRun(makeEnv, groups, order);
+      const label = `${order.join(" > ")}: ${JSON.stringify(a.body)}, status ${record.status}, periodEnd ${record.periodEnd - NOW}`;
+      assert.equal(a.status, 200, label);
+      assert.equal(record.status, "active", label);
+      assert.equal(record.periodEnd, O_PE2, label);
+    }
+  });
+
+  test(`VG-103 control, Stripe, ${store}: the same debit with the renewal's own invoice paid instead is active to the renewed end in all 120 orders`, async () => {
+    // Money for the most recent invoice does settle the renewal: an
+    // over-reaching fix that kept the renewal's past_due on every lift would
+    // show this payer as past due. Right on main and round 4 (round 3 was
+    // wrong in 12 orders).
+    const { asyncFailed, firstFailed, renewal, renewalPaid } = OLDER_PAID;
+    const groups = { asyncFailed, firstFailed, renewal, paid: renewalPaid.slice(0, 1), active: renewalPaid.slice(1) };
+    for (const order of permutationsOf(Object.keys(groups))) {
+      const { record, answer: a } = await olderPaidRun(makeEnv, groups, order);
+      const label = `${order.join(" > ")}: ${JSON.stringify(a.body)}, status ${record.status}, periodEnd ${record.periodEnd - NOW}`;
+      assert.equal(a.status, 200, label);
+      assert.equal(record.status, "active", label);
+      assert.equal(record.periodEnd, O_PE2, label);
+    }
+  });
+}
+
+/*
+ * Found by the red team of round 4: a one-off Checkout (mode "payment") paid
+ * by a delayed method, with an invoice created for it. Its invoice.paid,
+ * processed before the checkout's own unpaid completion while the money's
+ * confirmation (`async_payment_succeeded`) is still on its way, lifted the
+ * pending licence. Round 4 moved the clock to the invoice there, so the
+ * completion was refused as stale and the licence answered 403 with the
+ * invoice's instant line as its period: the browser forgets a licence that
+ * is about to be paid for. Main answered the same; round 3 waited (202).
+ */
+const ONE_T0 = NOW - 6 * DAY;
+const ONE_T1 = ONE_T0 + 3 * DAY;
+const oneSession = (paymentStatus) => ({
+  id: "cs_vg103one", object: "checkout.session", mode: "payment", status: "complete", payment_status: paymentStatus,
+  customer: "cus_vg103one", payment_intent: "pi_vg103one", metadata: { plan: "pro_yearly" }, created: ONE_T0
+});
+const ONE_OFF = {
+  invoicePaid: { id: "evt_one1", type: "invoice.paid", created: ONE_T1, data: { object: { id: "in_vg103one", object: "invoice", status: "paid", customer: "cus_vg103one", payment_intent: "pi_vg103one", billing_reason: "manual", lines: { data: [{ period: { start: ONE_T1, end: ONE_T1 }, price: { id: "price_vg103_once" } }] } } } },
+  completed: { id: "evt_one2", type: "checkout.session.completed", created: ONE_T0, data: { object: oneSession("unpaid") } },
+  succeeded: { id: "evt_one3", type: "checkout.session.async_payment_succeeded", created: ONE_T1, data: { object: oneSession("paid") } }
+};
+
+for (const [store, makeEnv] of ENVS) {
+  test(`VG-103, Stripe, ${store}: a one-off delayed payment whose invoice is processed before its unpaid checkout waits (202), then is Pro once the money is confirmed`, async () => {
+    const env = makeEnv();
+    await deliverStripe(env, ONE_OFF.invoicePaid);
+    await deliverStripe(env, ONE_OFF.completed);
+    const id = await getLicenseIdForClaim(ledgerReader(env), "stripe", "cs_vg103one");
+    assert.ok(id, "the checkout has a licence");
+    const waiting = await refresh(env, id);
+    assert.equal(waiting.status, 202, JSON.stringify(waiting.body));
+    await deliverStripe(env, ONE_OFF.succeeded);
+    const paid = await refresh(env, id);
+    assert.equal(paid.status, 200, JSON.stringify(paid.body));
   });
 }
 

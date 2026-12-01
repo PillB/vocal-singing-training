@@ -967,6 +967,26 @@ for (const [store, makeEnv] of ENVS) {
   });
 }
 
+// The same guard with the log full. The recovered subscriber's plan change
+// fails again and again with no subscription event (twelve attempts): each
+// failure owes only while the subscription owes, and its return to active
+// after the failed renewal says it does not. The log keeps its latest twelve
+// facts, so it keeps that return to active as well as the debt before it
+// (`keptFacts`), or the failures would read as debts and the cancellation
+// would take the paid month.
+const V_FAILURES = Array.from({ length: 12 }, (_, k) => sEvent(`evt_v_failed_${k}`, "invoice.payment_failed", V_AT + 600 * k, { ...sInvoice("in_v_up", null, V_AT, S_E2, "open"), billing_reason: "subscription_update" }));
+const V_LATE_C = V_AT + 600 * 12 + 60;
+const V_LATE_DELETED = sEvent("evt_v_deleted_late", "customer.subscription.deleted", V_LATE_C, sSub("canceled", S_E2, { canceled_at: V_LATE_C, ended_at: V_LATE_C, cancellation_details: { reason: "cancellation_requested" } }));
+
+for (const [store, makeEnv] of ENVS) {
+  test(`VG-100, Stripe, ${store}: a renewal recovered, then a plan change failing twelve times with no event, keeps the paid month when cancelled, in all 6 orders`, async () => {
+    const groups = { recovered: V_GROUPS.recovered, failed: V_FAILURES, deleted: [V_LATE_DELETED] };
+    for (const order of permutations(Object.keys(groups))) {
+      assertKeeps(await stripeRun(makeEnv, [...STRIPE.dunning, ...order.flatMap((k) => groups[k])]), S_E2, order.join(" > "));
+    }
+  });
+}
+
 // The same rule on the KV store's `paid:` key. A retry paid before the
 // deletion and processed after it gives the month back; a worker that read
 // the record before that payment then writes its older copy last, without the
@@ -984,3 +1004,246 @@ test("VG-100 control, Stripe, KV: a retry paid before the deletion, processed af
   assert.equal((written.dunningFacts || []).some(([t, kind]) => kind === "paid" && t === S_PAID), false, "precondition: the record written last lost the payment's fact");
   assertKeeps(await licenseAnswer(env, STRIPE.provider, STRIPE.subscriptionId), S_E2, "deleted, retry paid, older copy written last");
 });
+
+// ------------------------------------------------------------------ round 5
+
+// A card checkout (found by the red team of round 4). Stripe creates the
+// subscription `incomplete`, charges the card and makes it active in the same
+// second, and the checkout completes a second later (README "Same-second
+// events"; router.test.mjs). That debt is no debt: a payment in its own
+// second ends it. The customer then changes plan with
+// `pending_if_incomplete`; the change's invoice fails ("Stripe creates a
+// pending update, which applies only if the payment eventually succeeds"),
+// its `customer.subscription.updated` still says active, and the customer
+// cancels at once. Paid up, the subscriber keeps the period paid for at
+// every step after the cancellation, in every order, monthly or yearly, and
+// when the pending update's own event is never heard. Round 4 read the first
+// period as owing until some event said active after it, so the failed plan
+// change was a debt: 403 at the cancellation in 2 of the 6 orders until the
+// pending update's event arrived, and for good without it. Main cut it for
+// good in 2 of the 6 orders, and in one of the two without that event;
+// round 3 kept it in every order.
+const CC_T0 = NOW - 10 * DAY;
+const CC_U = CC_T0 + 5 * DAY;
+const CC_C = CC_U + 120;
+const ccPlan = (yearly) => (yearly
+  ? { price: { id: "price_y", recurring: { interval: "year", interval_count: 1 } }, end: CC_T0 + 365 * DAY }
+  : { price: { id: "price_m", recurring: { interval: "month", interval_count: 1 } }, end: CC_T0 + 30 * DAY });
+const ccSub = (plan, status, extra) => ({ id: "sub_vg", object: "subscription", customer: "cus_vg", status, collection_method: "charge_automatically", items: { data: [{ id: "si_vg", price: plan.price, current_period_end: plan.end }] }, ...(extra || {}) });
+const ccInvoice = (id, pi, start, end, reason, price) => ({ id, object: "invoice", billing_reason: reason, subscription: "sub_vg", customer: "cus_vg", ...(pi ? { payment_intent: pi } : {}), lines: { data: [{ period: { start, end }, price: { id: price } }] } });
+function cardCheckout(yearly) {
+  const plan = ccPlan(yearly);
+  return {
+    plan,
+    paid: [
+      sEvent("evt_cc_created", "customer.subscription.created", CC_T0, ccSub(plan, "incomplete")),
+      sEvent("evt_cc_paid", "invoice.paid", CC_T0, ccInvoice("in_cc0", "pi_cc0", CC_T0, plan.end, "subscription_create", plan.price.id)),
+      sEvent("evt_cc_active", "customer.subscription.updated", CC_T0, ccSub(plan, "active")),
+      sEvent("evt_cc_cs", "checkout.session.completed", CC_T0 + 1, { id: "cs_vg", object: "checkout.session", mode: "subscription", status: "complete", customer: "cus_vg", subscription: "sub_vg", payment_status: "paid" })
+    ],
+    failed: sEvent("evt_cc_up_failed", "invoice.payment_failed", CC_U, ccInvoice("in_cc_up", null, CC_U, CC_U + 365 * DAY, "subscription_update", "price_y")),
+    pending: sEvent("evt_cc_pending", "customer.subscription.updated", CC_U, ccSub(plan, "active", { pending_update: { expires_at: CC_U + 82800 } })),
+    deleted: sEvent("evt_cc_deleted", "customer.subscription.deleted", CC_C, ccSub(plan, "canceled", { canceled_at: CC_C, ended_at: CC_C, cancellation_details: { reason: "cancellation_requested" } }))
+  };
+}
+
+for (const [store, makeEnv] of ENVS) {
+  for (const yearly of [false, true]) {
+    const plan = yearly ? "yearly" : "monthly";
+    test(`VG-100, Stripe, ${store}: a ${plan} card checkout, a plan change that failed with a pending update, then cancelled at once, keeps the paid period at every step of all 6 orders`, async () => {
+      const cc = cardCheckout(yearly);
+      for (const order of permutations([cc.failed, cc.pending, cc.deleted])) {
+        const env = makeEnv();
+        await deliverAll(env, cc.paid);
+        for (const [i, event] of order.entries()) {
+          await deliverAll(env, [event]);
+          if (order.slice(0, i + 1).includes(cc.deleted)) {
+            assertKeeps(await licenseAnswer(env, "stripe", "sub_vg"), cc.plan.end, `${order.map((e) => e.id).join(" > ")}, after ${event.id}`);
+          }
+        }
+      }
+    });
+
+    test(`VG-100, Stripe, ${store}: the same ${plan} checkout whose pending update is never heard keeps the paid period in either order`, async () => {
+      const cc = cardCheckout(yearly);
+      for (const order of permutations([cc.failed, cc.deleted])) {
+        const env = makeEnv();
+        await deliverAll(env, [...cc.paid, ...order]);
+        // Wrong in round 4: 403 at the cancellation in both orders, for good.
+        assertKeeps(await licenseAnswer(env, "stripe", "sub_vg"), cc.plan.end, order.map((e) => e.id).join(" > "));
+      }
+    });
+  }
+}
+
+// Two payments made before the deletion (found by the red team of round 4).
+// Renewal A [R1, R2] failed and was left open; renewal B [R2, R3] was charged
+// and paid, so the subscription is active again ("pay the most recent
+// non-voided invoice"); A is tried by hand and declined, then paid by hand;
+// the customer then cancels at once, inside B's month. Every invoice was paid
+// before the cancellation, so the subscriber keeps B's month (R3), as in the
+// provider's order on main. Processed after the deletion, B's payment is
+// rightly refused while A's decline is still an open debt; A's payment then
+// clears it but names only A's older month. Round 4 never looked at B's
+// payment again: 403 at the cancellation in 6 of the 24 orders (main: 2,
+// round 3: 4). Without A's payment before the deletion it was not paid up,
+// and ends at the cancellation in every order, as in the provider's order on
+// main (main kept the month in 4 of the 6 orders with A never paid, and in
+// 22 of the 24 with A paid only after the deletion).
+const CY_R0 = NOW - 65 * DAY;
+const CY_R1 = NOW - 35 * DAY;
+const CY_R2 = NOW - 5 * DAY;
+const CY_R3 = NOW + 25 * DAY;
+const CY_DECLINED = NOW - 3 * DAY;
+const CY_A_PAID = NOW - 2 * DAY;
+const CY_C = NOW - DAY;
+const cyInvoice = (id, pi, start, end) => ({ ...sInvoice(id, pi, start, end, pi ? "paid" : "open"), billing_reason: "subscription_cycle" });
+const CY_HISTORY = [
+  sEvent("evt_cy_created", "customer.subscription.created", CY_R0, sSub("active", CY_R1)),
+  sEvent("evt_cy_paid0", "invoice.paid", CY_R0, { ...sInvoice("in_cy0", "pi_cy0", CY_R0, CY_R1, "paid"), billing_reason: "subscription_create" }),
+  sEvent("evt_cy_a_pd", "customer.subscription.updated", CY_R1, sSub("past_due", CY_R2)),
+  sEvent("evt_cy_a_failed", "invoice.payment_failed", CY_R1, cyInvoice("in_cy_a", null, CY_R1, CY_R2))
+];
+const CY_GROUPS = {
+  bPaid: [
+    sEvent("evt_cy_b_active", "customer.subscription.updated", CY_R2, sSub("active", CY_R3)),
+    sEvent("evt_cy_b_paid", "invoice.paid", CY_R2, cyInvoice("in_cy_b", "pi_cy_b", CY_R2, CY_R3))
+  ],
+  aDeclined: [sEvent("evt_cy_a_declined", "invoice.payment_failed", CY_DECLINED, cyInvoice("in_cy_a", null, CY_R1, CY_R2))],
+  aPaid: [sEvent("evt_cy_a_paid", "invoice.paid", CY_A_PAID, cyInvoice("in_cy_a", "pi_cy_a", CY_R1, CY_R2))],
+  deleted: [sEvent("evt_cy_deleted", "customer.subscription.deleted", CY_C, sSub("canceled", CY_R3, { canceled_at: CY_C, ended_at: CY_C, cancellation_details: { reason: "cancellation_requested" } }))]
+};
+/** A full refund of one of the cycle's charges, processed after everything else. */
+const cyRefund = (pi, chargedAt) => sEvent(`evt_cy_refund_${pi}`, "charge.refunded", NOW - 3600, {
+  id: `ch_${pi}`, object: "charge", payment_intent: pi, customer: "cus_vg", created: chargedAt, refunded: true, amount: 1990, amount_refunded: 1990
+});
+
+async function cycleRun(makeEnv, order, groups, after) {
+  const env = makeEnv();
+  await deliverAll(env, [...CY_HISTORY, ...order.flatMap((k) => groups[k]), ...(after || [])]);
+  return licenseAnswer(env, "stripe", "sub_vg");
+}
+
+for (const [store, makeEnv] of ENVS) {
+  test(`VG-100, Stripe, ${store}: a later renewal paid, then an older one declined and paid, then cancelled, keeps the later month in all 24 orders`, async () => {
+    for (const order of permutations(Object.keys(CY_GROUPS))) {
+      assertKeeps(await cycleRun(makeEnv, order, CY_GROUPS), CY_R3, order.join(" > "));
+    }
+  });
+
+  test(`VG-100, Stripe, ${store}: the same history with the older renewal never paid ends at the cancellation in all 6 orders`, async () => {
+    const { aPaid, ...groups } = CY_GROUPS;
+    for (const order of permutations(Object.keys(groups))) {
+      assertEndedAt(await cycleRun(makeEnv, order, groups), CY_C, order.join(" > "));
+    }
+  });
+
+  test(`VG-100, Stripe, ${store}: the same history with the older renewal paid only after the deletion ends at the cancellation in all 24 orders`, async () => {
+    const groups = { ...CY_GROUPS, aPaid: [sEvent("evt_cy_a_paid_late", "invoice.paid", CY_C + 3600, cyInvoice("in_cy_a", "pi_cy_a", CY_R1, CY_R2))] };
+    for (const order of permutations(Object.keys(groups))) {
+      assertEndedAt(await cycleRun(makeEnv, order, groups), CY_C, order.join(" > "));
+    }
+  });
+
+  test(`VG-100, Stripe, ${store}: the later renewal paid only after the deletion keeps the period the cancellation had, as in the provider's order, in all 24 orders`, async () => {
+    // At the deletion no debt was open: the older renewal had been declined
+    // and paid, and the later one had failed nothing. The cancellation keeps
+    // the period it was sent with, as it does in the provider's order, and B's
+    // money after it changes nothing. When the deletion is processed before A's
+    // payment, the payment clears the debt it was cut for and gives that
+    // period back (`periodRestoredBy`). Round 4, round 3 and main each ended
+    // it at the cancellation in 8 of the 24 orders.
+    const groups = {
+      ...CY_GROUPS,
+      bPaid: [
+        sEvent("evt_cy_b_active_late", "customer.subscription.updated", CY_C + 3600, sSub("active", CY_R3)),
+        sEvent("evt_cy_b_paid_late", "invoice.paid", CY_C + 3600, cyInvoice("in_cy_b", "pi_cy_b", CY_R2, CY_R3))
+      ]
+    };
+    for (const order of permutations(Object.keys(groups))) {
+      assertKeeps(await cycleRun(makeEnv, order, groups), CY_R3, order.join(" > "));
+    }
+  });
+
+  test(`VG-100, Stripe, ${store}: the later month a restore gives back ends when its own payment is refunded, and not when the older one is, in all 24 orders`, async () => {
+    // The restore names the payment that bought the month (B), not the one
+    // that cleared the debt (A), so a refund is judged against the right
+    // money (`endReversedPeriod`), as it is in the provider's order.
+    for (const order of permutations(Object.keys(CY_GROUPS))) {
+      const refundedB = await cycleRun(makeEnv, order, CY_GROUPS, [cyRefund("pi_cy_b", CY_R2)]);
+      assertEndedAt(refundedB, NOW - 3600, `${order.join(" > ")}, B refunded`);
+      assertKeeps(await cycleRun(makeEnv, order, CY_GROUPS, [cyRefund("pi_cy_a", CY_A_PAID)]), CY_R3, `${order.join(" > ")}, A refunded`);
+    }
+  });
+}
+
+// The same with a plan change (round 4's own W case, the payments the other
+// way round): the switch to yearly while past due is paid first, which makes
+// the subscription active; the older monthly invoice is then declined and
+// paid, and the customer cancels. Paid up: the year stays. Round 4 kept only
+// the older invoice's month in 30 of the 120 orders (main: 10, round 3: 22).
+const SW_T2 = NOW - 6 * DAY;
+const SW_T3 = NOW - 4 * DAY;
+const SW_T3B = NOW - 3 * DAY;
+const SW_GROUPS = {
+  switch: W_GROUPS.switch,
+  i2Paid: [wInvoice("evt_sw_i2_paid", "invoice.paid", SW_T2, "pi_w2"), sEvent("evt_sw_active", "customer.subscription.updated", SW_T2, wYearly("active"))],
+  i1Declined: [sEvent("evt_sw_i1_declined", "invoice.payment_failed", SW_T3, { ...sInvoice("in_w1", null, S_R, S_E2, "open"), billing_reason: "subscription_cycle" })],
+  i1Paid: [sEvent("evt_sw_i1_paid", "invoice.paid", SW_T3B, { ...sInvoice("in_w1", "pi_w1", S_R, S_E2, "paid"), billing_reason: "subscription_cycle" })],
+  deleted: W_GROUPS.deleted
+};
+
+for (const [store, makeEnv] of ENVS) {
+  test(`VG-100, Stripe, ${store}: a plan change paid while past due, then the older invoice declined and paid, then cancelled, keeps the year in all 120 orders`, async () => {
+    for (const order of permutations(Object.keys(SW_GROUPS))) {
+      assertKeeps(await stripeRun(makeEnv, [...W_HISTORY, ...order.flatMap((k) => SW_GROUPS[k])]), W_YE, order.join(" > "));
+    }
+  });
+}
+
+// The dunning log keeps its latest 12 facts. Round 4's W case with the
+// switch's invoice failing ten times after the older invoice was paid (eight
+// Smart Retries and two by hand) trimmed away the debt those failures hang on
+// (`owingAt`), so a payment processed after the deletion gave back the
+// unpaid month in 8 of the 24 orders (main: 16; round 3, which counted no
+// such failure: 24). The log now keeps the latest debt and return to active
+// however old.
+const wRetries = (n, paidLast) => Array.from({ length: n }, (_, k) => wInvoice(`evt_w_i2_retry${k}`, "invoice.payment_failed", W_T3 + 3600 * k, null))
+  .concat(paidLast ? [wInvoice("evt_w_i2_paid_last", "invoice.paid", W_T3 + 3600 * n, "pi_w2")] : []);
+
+for (const [store, makeEnv] of ENVS) {
+  for (const n of [10, 12]) {
+    test(`VG-100, Stripe, ${store}: the plan change while past due with ${n} failed retries after the older invoice was paid ends at the cancellation in all 24 orders`, async () => {
+      const groups = { ...W_GROUPS, i2Retry: wRetries(n, false) };
+      for (const order of permutations(Object.keys(groups))) {
+        assertEndedAt(await stripeRun(makeEnv, [...W_HISTORY, ...order.flatMap((k) => groups[k])]), W_C, order.join(" > "));
+      }
+    });
+  }
+
+  for (const n of [1, 10]) {
+    test(`VG-100, Stripe, ${store}: the same plan change with ${n} failed ${n === 1 ? "retry" : "retries"} and then its invoice paid, all before the cancellation, keeps the year in all 24 orders`, async () => {
+      // Wrong in round 4 (4 of the 24 orders with one failed retry, 14 with
+      // ten; main and round 3 kept the year): the older invoice's payment
+      // gave its month back after the deletion, a failed retry ended it
+      // again, and that second ending kept only the month as the period a
+      // payment could restore, so paying the switch's invoice gave back the
+      // month and not the year (`endPeriodAtCancellation`).
+      const groups = { ...W_GROUPS, i2Retry: wRetries(n, true) };
+      for (const order of permutations(Object.keys(groups))) {
+        assertKeeps(await stripeRun(makeEnv, [...W_HISTORY, ...order.flatMap((k) => groups[k])]), W_YE, order.join(" > "));
+      }
+    });
+  }
+
+  test(`VG-100, Stripe, ${store}: the same plan change with its past-due renewal heard in any order too, one failed retry and then its invoice paid, keeps the year in all 120 orders`, async () => {
+    // The renewal's own debt may now be heard after anything else too. Round
+    // 4 kept only the older invoice's month in 14 of the 120 orders (main and
+    // round 3: none); a payment that clears every debt before the deletion
+    // now gives back the deletion's own period (`periodRestoredBy`).
+    const groups = { pastDue: W_HISTORY, ...W_GROUPS, i2Retry: wRetries(1, true) };
+    for (const order of permutations(Object.keys(groups))) {
+      assertKeeps(await stripeRun(makeEnv, order.flatMap((k) => groups[k])), W_YE, order.join(" > "));
+    }
+  });
+}

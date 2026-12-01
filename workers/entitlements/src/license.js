@@ -424,12 +424,18 @@ export function dunningStateAt(entitlement, at) {
 
 /**
  * Whether the subscription was owing at `t` by its debts and returns to
- * active alone, payments aside: the latest debt at or before `t` with no
- * "active" strictly after it. A Stripe plan change's invoice that failed is a
- * debt only then (`owedIfOwing`): a paid-up subscription whose plan change
- * failed is left with a pending update and stays paid up, while one already
- * past due stays past due through the next failed attempt, which comes with
- * no subscription event, even after an older invoice is paid.
+ * active, later payments aside: the latest debt at or before `t` with no
+ * "active" strictly after it and no payment in its own second. A Stripe plan
+ * change's invoice that failed is a debt only then (`owedIfOwing`): a
+ * paid-up subscription whose plan change failed is left with a pending
+ * update and stays paid up, while one already past due stays past due
+ * through the next failed attempt, which comes with no subscription event,
+ * even after an older invoice is paid.
+ *
+ * A payment in the debt's own second ends it, as in `dunningStateAt`: a card
+ * checkout's subscription is created `incomplete`, paid and made active in
+ * one second, and that debt is no debt at all. Without this, its whole first
+ * period read as owing until some later event said active.
  * @param {Array} facts Dated facts known at the time asked about.
  * @param {number} t Unix seconds.
  * @returns {boolean}
@@ -444,7 +450,7 @@ function owingAt(facts, t) {
       active = ft;
     }
   }
-  return owed !== null && !(active > owed);
+  return owed !== null && !(active > owed) && !facts.some(([ft, kind]) => kind === "paid" && ft === owed);
 }
 
 /**

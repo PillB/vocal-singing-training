@@ -1,8 +1,8 @@
 name: Quality and production regressions
 
 # PR gate: lint + catalog + Node/Worker + mutation check, the browser mutation sets
-# (one job each), then the headless Chromium suite in 4 balanced shards (one generated
-# test per exercise).
+# (one job each), then the headless Chromium suite in 6 shards, split by test count
+# (one generated test per exercise; by time they run about 7 to 26 minutes).
 # Nightly / manual: the headed "watch" sweeps (Playwright project `sweep`)
 # and the live GitHub Pages check. Those take ~40 min, write screenshots and
 # reports, and were never meant to gate a pull request.

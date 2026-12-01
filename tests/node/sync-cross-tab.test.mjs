@@ -554,23 +554,30 @@ async function shop() {
 }
 
 /**
- * Tabs A and B of the app (js/license.js loaded), Ana signed in in B when `ana`; tab A claims a purchase and is told
- * to ask again (202). It asks again when the test fires its 1.5 s retry.
+ * Tabs A and B of one browser, Ana signed in in B when `ana`. Tab A is the app (js/license.js and js/billing.js
+ * loaded), back from the checkout before its webhook: the purchase waits for its licence, and tab A claims it as a
+ * load does and is told to ask again (202). It asks again when the test fires its 1.5 s retry. Tab B is the app too,
+ * or the admin page (`admin`), which loads neither script.
  */
-async function claimWaiting(ana) {
+async function claimWaiting(ana, { admin = false } = {}) {
   const s = await shop();
   const store = new Map();
-  const A = createBrowser(s.worker, { store, storageEvents: true, licence: s.lic.publicKeyJwk });
-  const B = createBrowser(s.worker, { store, storageEvents: true, licence: s.lic.publicKeyJwk });
+  const app = { store, storageEvents: true, licence: s.lic.publicKeyJwk, billing: true };
+  const A = createBrowser(s.worker, app);
+  const B = createBrowser(s.worker, admin ? { store, storageEvents: true } : app);
   if (ana) await B.signIn("ana@example.test");
   await A.settle();
   await B.settle();
   assert.equal(!!A.win.VTAccount.getSessionToken(), ana, "control: tab A holds the session B holds");
-  const claiming = A.win.VTLicense.claim({ provider: "creem", sessionId: "ch_rt3" });
+  A.localStorage.setItem(BILLING_KEY, purchase("pending"));
+  const claiming = A.win.VTBilling.resumePendingClaim();
   await A.settle();
   assert.deepEqual(s.served, [202], "control: the claim waits for the webhook");
   return Object.assign(s, { store, A, B, claiming });
 }
+
+/** The status of billing's purchase record in `store`, or null when there is none. */
+const purchaseIn = (store) => JSON.parse(store.get(BILLING_KEY) || "null")?.status || null;
 
 /** The webhook lands, and tab A's claim asks again: its answer is the licence. */
 async function webhookLands(s) {
@@ -581,15 +588,40 @@ async function webhookLands(s) {
   return s.claiming;
 }
 
-test("Salir in another tab stops this tab's purchase claim: its late answer is neither kept nor stored for whoever signs in next (RT3-XT-1)", async () => {
+for (const admin of [false, true]) {
+  test(`Salir in another tab${admin ? ", the admin page," : ""} stops this tab's purchase claim: its late answer is neither kept nor stored for whoever signs in next (RT3-XT-1)`, async () => {
+    // Heard as billing's record of the purchase going, which the sign-out drops (forgetPendingClaim, or
+    // forgetWaitingPurchase where billing is not loaded), not as the session leaving (QA-94).
+    const s = await claimWaiting(true, { admin });
+    await s.B.win.VTAccount.signOut();
+    await s.A.settle();
+    assert.equal(s.A.win.VTAccount.getSessionToken(), null, "control: tab A followed the sign-out");
+    assert.equal(purchaseIn(s.store), null, "control: the sign-out dropped the purchase waiting for its licence");
+    const res = await webhookLands(s);
+    assert.equal(res.ok, false, "the claim reports no licence, so billing records no purchase");
+    assert.equal(purchaseIn(s.store), null, "nor writes one back");
+    assert.equal(s.store.has("vt_license_v1"), false, "no licence is stored on the signed-out browser");
+    assert.equal(s.A.win.VTLicense.getClaims(), null, "and tab A is not Pro");
+    if (!admin) assert.equal(s.B.win.VTLicense.getClaims(), null, "nor is tab B");
+  });
+}
+
+test("control: a session the worker refused, heard in another tab first, stops no claim: this tab's goes on and the purchase lands (VG-88, QA-94)", async () => {
+  // Wrong (QA-91 as first merged): every sign-out a tab followed stopped its claim, a refused session's too. A
+  // refused session is not a sign-out (VG-88): the buyer is still at the screen, and the claim is how the purchase
+  // reaches them; the tab that heard the refusal first drops nothing, and neither does this one.
   const s = await claimWaiting(true);
-  await s.B.win.VTAccount.signOut();
+  const token = s.B.win.VTAccount.getSessionToken();
+  // Signed out everywhere from another device: the worker no longer knows Ana's session, and tab B asks first.
+  await s.worker.serve("POST", "/v1/auth/logout", { token, body: { everywhere: true } });
+  assert.equal((await s.B.win.VTAccount.refresh()).ok, false, "control: the worker refused Ana's session");
   await s.A.settle();
-  assert.equal(s.A.win.VTAccount.getSessionToken(), null, "control: tab A followed the sign-out");
+  assert.equal(s.A.win.VTAccount.getSessionToken(), null, "control: tab A followed the refusal");
+  assert.equal(purchaseIn(s.store), "pending", "control: the purchase still waits for its licence");
   const res = await webhookLands(s);
-  assert.equal(res.ok, false, "the claim reports no licence, so billing records no purchase");
-  assert.equal(s.store.has("vt_license_v1"), false, "no licence is stored on the signed-out browser");
-  assert.deepEqual([s.A, s.B].map((t) => t.win.VTLicense.getClaims()), [null, null], "and neither tab is Pro");
+  assert.equal(res.ok, true, "the claim goes on and brings the purchase");
+  assert.equal(JSON.parse(s.store.get("vt_license_v1") || "null")?.licenseId, LICENCE_ID, "its licence is stored");
+  assert.equal(purchaseIn(s.store), "active", "and billing records the purchase");
 });
 
 test("control: a purchase claim answered while the session stands keeps and stores the licence", async () => {

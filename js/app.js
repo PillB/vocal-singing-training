@@ -12041,8 +12041,8 @@
    * Whether a claim was stopped by a sign-out, here or in a tab this one
    * followed, and the purchase record went with it: no load and no
    * «Comprobar mi pago» will ask again, so "lo volvemos a comprobar" is not
-   * true (CR-XT1-TOAST). A claim stopped by following a refused session (401)
-   * keeps its record, and the check it is promised still comes.
+   * true (CR-XT1-TOAST). A refused session (401), here or in another tab,
+   * stops no claim and drops no record (VG-88).
    * @param {{reason?: string}|null} res The claim's answer.
    * @returns {boolean} Answer.
    */

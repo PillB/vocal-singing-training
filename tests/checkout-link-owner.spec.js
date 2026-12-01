@@ -819,7 +819,10 @@ test.describe("round three, review: what the return page says of a claim a sign-
     });
   }
 
-  test("control: a claim stopped by following a refused session still promises the check, and the next load makes it", async ({ context }) => {
+  test("control: a refused session heard in another tab first stops no claim: the return page's goes on and the purchase lands here (VG-88, QA-94)", async ({ context }) => {
+    // Wrong (QA-91 as first merged): every sign-out this tab followed stopped its claim, a refused session's too, so
+    // the buyer, still at the screen (VG-88), was told the payment would be checked again, and saw Pro only after
+    // another load. Only the purchase record going, which a sign-out drops and a refusal keeps, stops it (QA-94).
     const license = await mintLicense({ origin: BASE });
     const worker = freshWorker();
     const { a, b } = await returnPageWaiting(context, worker, license);
@@ -827,12 +830,11 @@ test.describe("round three, review: what the return page says of a claim a sign-
     worker.refuseNext = "/v1/me";
     await b.evaluate(() => window.VTAccount.refresh());
     await expect.poll(() => a.evaluate(() => window.VTAccount.getState().signedIn), { message: "control: tab A followed the refusal" }).toBe(false);
+    expect(await claimWaiting(a), "control: the refusal dropped no purchase record").toBe(true);
     worker.landed = true;
-    await expect.poll(() => toastsOf(a), { timeout: 15000, message: "the return page says the payment is checked again" }).toContain(ASKED_AGAIN);
+    await expect.poll(() => toastsOf(a), { timeout: 15000, message: "the return page says Pro is on" }).toContain(VERIFIED);
     expect(await toastsOf(a)).not.toContain(STOPPED);
-    expect(await claimWaiting(a), "the purchase record stays for the next check").toBe(true);
-    await open(a, "");
-    expect(await sentTo(a, worker, "/v1/claim"), "the next load checks again").toHaveLength(1);
-    await expect.poll(() => licenceNow(a), { timeout: 8000, message: "and the purchase reaches this browser" }).toMatchObject({ pro: true, provider: "creem" });
+    expect(await keptNow(a), "the licence is kept, and billing records the purchase").toEqual({ licence: true, purchase: "active" });
+    await expect.poll(() => licenceNow(a)).toMatchObject({ pro: true, provider: "creem" });
   });
 });

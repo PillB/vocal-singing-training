@@ -348,10 +348,10 @@
     const token = res.ok ? res.data?.token : null;
     const claims = token ? await verifyToken(token) : null;
     // Signed out while this ran, here (js/billing.js forgetPendingClaim) or
-    // in another tab this one followed (js/account.js followLicence): the
-    // licence is not this browser's to keep any more. Checked after the
-    // signature check, the last wait, so a sign-out made during it is not
-    // followed by a stored licence (RT3-XT-1).
+    // in another tab, which dropped the checkout (js/billing.js
+    // followDroppedClaim): the licence is not this browser's to keep any
+    // more. Checked after the signature check, the last wait, so a sign-out
+    // made during it is not followed by a stored licence (RT3-XT-1).
     if (generation !== claimGeneration) return { ok: false, reason: "cancelled" };
     if (token) return keep(token, res.data.licenseId, claims) ? { ok: true, claims } : { ok: false, reason: "bad_signature" };
     if (res.status === 202 || res.status === 0) return null;

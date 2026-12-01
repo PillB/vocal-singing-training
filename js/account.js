@@ -1377,19 +1377,16 @@
 
   /**
    * The licence this tab verified was the last account's: refresh it for the
-   * new one, and read storage's again. When the session this tab held is the
-   * one leaving (a sign-out, or another account), a purchase claim this tab
-   * is still running stops too, as it does in the tab that signed out
-   * (dropPendingClaim): its answer, kept, was the paid licence of a browser
-   * nobody is signed in to, linked to whoever signed in next (RT3-XT-1). A
-   * sign-in followed from signed out leaves it running: a guest's purchase
-   * still lands, and the account links it.
+   * new one, and read storage's again. A purchase claim this tab is running
+   * is not this follow's to stop: it stops when the tab that signed out drops
+   * the checkout waiting for its licence (dropPendingClaim), which this tab
+   * hears as billing's own record going (js/billing.js followDroppedClaim,
+   * RT3-XT-1). A session the worker refused drops nothing, so a claim goes on
+   * after it (VG-88), and so does a guest's after a sign-in.
    * @param {string|null} token The session followed.
-   * @param {boolean} left Whether this tab held another session until now.
    */
-  function followLicence(token, left) {
+  function followLicence(token) {
     try {
-      if (left) global.VTLicense?.cancelClaims?.();
       global.VTLicense?.setRefresher?.(token ? () => refresh() : null);
       global.VTLicense?.reload?.();
     } catch {
@@ -1413,13 +1410,12 @@
     const token = stored?.token || null;
     if (!storedSessionMoved(token)) return;
     const how = { followed: true };
-    const left = !!session?.token;
     // Memory only: the tab that signed in or out has written what is stored.
     session = token ? stored : null;
     sessionStored = !!token;
     snapshot = null;
     lastPlan = undefined;
-    followLicence(token, left);
+    followLicence(token);
     // Signed in, account not yet known: listeners (sync) see the new token now,
     // and the answer about whose it is follows.
     emit(how);

@@ -405,7 +405,7 @@ export const PLAN_USES = {
     refresh: ["VTLicense:1", "asks the worker for the account and its licence again"],
     getState: ["VTLicense:1", "the account's state: Pro when the account holds a signed licence"],
     init: ["VTLicense:1", "hands the licence its way to refresh itself"],
-    followLicence: ["VTLicense:3", "a session another tab stored: hands the licence its way to refresh, as init does, and has it read storage's licence again (QA-76); when the session this tab held is the one leaving, stops its purchase claims, as the tab that signed out does (QA-91, RT3-XT-1). It runs only on another tab's sign-in or sign-out"],
+    followLicence: ["VTLicense:2", "a session another tab stored: hands the licence its way to refresh, as init does, and has it read storage's licence again (QA-76); a purchase claim is billing's to stop, when the record of it goes (QA-94). It runs only on another tab's sign-in or sign-out"],
     "(top)": ["vt_billing_v1:1 vt_license_v1:1 vt_pro_paid_first_v1:1", "the key of the first paid plan's event, sent once, and the keys of js/license.js and js/billing.js, whose licence and purchase still waiting for its licence are removed on signing out where those scripts are not loaded (QA-88, XT-1; QA-91, RT3-XT-2)"]
   },
   "js/ads.js": {
@@ -487,6 +487,7 @@ export const PLAN_USES = {
     rememberCheckoutIntent: ["vt_billing_intent:1", "remembers which plan a checkout was started for"],
     claimLicense: ["VTLicense:1", "the plan itself: claims the licence a checkout paid for"],
     forgetPendingClaim: ["VTLicense:1", "the plan itself: on signing out, drops the checkout still waiting for its licence, and stops its claim"],
+    followDroppedClaim: ["VTLicense:1", "the plan itself: another tab's sign-out dropped the checkout still waiting for its licence, so this tab's claim of it stops too; it only listens"],
     returnedPlanAndProvider: ["vt_billing_intent:2", "the plan a returning checkout was for"],
     refreshLicense: ["VTLicense:1", "the plan itself: asks the worker for the licence again"],
     trialStartedAt: ["trialStartedAt:1", "the plan itself: when the trial started"],
@@ -565,7 +566,7 @@ export const ACCOUNT_USES = {
     getState: ["VTLicense:1 signedIn:1", "the account itself: its state"],
     getSessionToken: ["getSessionToken:1", "the account itself: its session"],
     init: ["VTLicense:1", "the account itself: hands the licence its way to refresh"],
-    followLicence: ["VTLicense:3", "the account itself: the licence follows the session another tab stored, as init hands it (QA-76), and a purchase claim stops when the session this tab held leaves (QA-91, RT3-XT-1)"],
+    followLicence: ["VTLicense:2", "the account itself: the licence follows the session another tab stored, as init hands it (QA-76)"],
     "(top)": ["VTAccount:1 getSessionToken:2 renderGoogleButton:2 signInWithGoogle:2 startEmailSignIn:2 vt_account_plan_v1:1 vt_account_session_v1:1 vt_pending_link_v1:1 vt_pending_links_v2:1", "the account's storage keys and its exports, with the checkouts paid while signed in that wait to be tied to the account"]
   },
   "js/admin-layouts.js": {
@@ -664,6 +665,7 @@ export const ACCOUNT_USES = {
     checkoutRefusal: ["signedIn:1", "why a checkout cannot start: it needs an account"],
     claimLicense: ["VTLicense:1", "the plan itself: claims the licence a checkout paid for"],
     forgetPendingClaim: ["VTLicense:1", "on a sign-out, a checkout still waiting for its licence is dropped and its claim stopped, so the next person to sign in is not given it; only the sign-out calls it"],
+    followDroppedClaim: ["VTLicense:1", "a sign-out in another tab dropped the checkout still waiting for its licence, so this tab stops its claim too and the account it follows next is not given it; only that storage event reaches it"],
     refreshLicense: ["VTLicense:1", "the plan itself: asks the worker for the licence again"],
     "(top)": ["VTLicense:1", "the plan's exports"]
   },

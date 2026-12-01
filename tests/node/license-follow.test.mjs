@@ -416,7 +416,8 @@ for (const stopped of [true, false]) {
       const a = tab(store, lic.publicKeyJwk, { fetch, verify });
       const claiming = a.L.claim({ provider: "creem", sessionId: "ch_rt3" });
       await checking;
-      // The learner signs out in another tab, and this tab follows (js/account.js followLicence stops its claims).
+      // The learner signs out in another tab, which drops the purchase record; this tab hears it go and stops its
+      // claims (js/billing.js followDroppedClaim).
       if (stopped) a.L.cancelClaims();
       release();
       const res = await claiming;

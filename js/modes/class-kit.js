@@ -55,20 +55,28 @@
     return a.length ? a.reduce((s, x) => s + Math.abs(x), 0) / a.length : null;
   }
 
-  /** Each voiced sample's pitch replaced by the median of its `k` neighbours inside its voiced run. */
-  function smoothRun(samples, k) {
+  /**
+   * Each voiced sample's pitch replaced by the median of its `k` neighbours
+   * that lie within `maxSec` of it. The time limit keeps the window about a
+   * vibrato cycle whatever the frame rate: at 20 frames a second and up it is
+   * the k samples, at 10 a second three, at 5 a second (0.2 s apart) a sample
+   * stands alone, where five would span a second and merge notes of 0.45 s.
+   */
+  function smoothRun(samples, k, maxSec) {
     const half = Math.floor((k || 5) / 2);
+    const span = finite(maxSec) ? maxSec : SEG.smoothSec;
     return samples.map((s, i) => {
       if (!finite(s.midi)) return s;
       const win = [];
       for (let j = Math.max(0, i - half); j <= Math.min(samples.length - 1, i + half); j++) {
-        if (finite(samples[j].midi)) win.push(samples[j].midi);
+        if (finite(samples[j].midi) && Math.abs(samples[j].t - s.t) <= span) win.push(samples[j].midi);
       }
       return Object.assign({}, s, { midi: median(win) });
     });
   }
 
-  const SEG = { jump: 0.6, holdSec: 0.08, minSec: 0.12, gapSec: 0.15, k: 5 };
+  // smoothSec: a little over two frames at 20 a second, whose times jitter by a few ms.
+  const SEG = { jump: 0.6, holdSec: 0.08, minSec: 0.12, gapSec: 0.15, k: 5, smoothSec: 0.12 };
 
   /** A note the segmenter has collected, or null when it was too short to count. */
   function closeNote(cur, t1, o) {
@@ -109,7 +117,7 @@
    */
   function segmentNotes(samples, opts) {
     const o = Object.assign({}, SEG, opts || {});
-    const list = smoothRun(samples || [], o.k);
+    const list = smoothRun(samples || [], o.k, o.smoothSec);
     const state = { cur: null, pend: null, notes: [], lastVoiced: null };
     list.forEach((s) => {
       if (!finite(s.midi)) {
@@ -351,6 +359,17 @@
   }
 
   /**
+   * Seconds between two samples' times (`t`, `tc`), up to FRAME_MAX_SEC: what
+   * a sample stands for when a lesson keeps its own clock. 0 for the first
+   * (no `prev`) and for one out of order. A cap of 0.05 or 0.1 s here counted
+   * a second at 5 frames a second as a quarter or a half (review RV58).
+   */
+  function stepSec(prev, t) {
+    if (!finite(prev) || !finite(t)) return 0;
+    return clamp(t - prev, 0, FRAME_MAX_SEC);
+  }
+
+  /**
    * What to say after a self-rating. Effort is the learner's 0–10 answer
    * (adapted Borg CR10, van Leer & van Mersbergen 2017); flags are the
    * discomfort boxes. Pain or hoarseness always wins (NIDCD voice-care
@@ -386,6 +405,7 @@
     vowelProgress,
     effortAdvice,
     frameSec,
+    stepSec,
     FRAME_MAX_SEC
   });
   global.VTClassScoring = Scoring;

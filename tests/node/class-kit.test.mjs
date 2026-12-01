@@ -299,3 +299,38 @@ test("frameSec: the frame after a stall or a hidden tab stands for a quarter sec
     assert.equal(S.frameSec(f), 0.016, JSON.stringify(f));
   }
 });
+
+/** The same held notes sampled at `fps` frames a second, starting `phase` seconds in. */
+function traceAt(notes, fps, phase = 0) {
+  const out = [];
+  const end = notes.reduce((a, [, sec]) => a + sec, 0);
+  for (let t = phase; t < end; t += 1 / fps) {
+    let acc = 0;
+    const hit = notes.find(([, sec]) => (acc += sec) > t);
+    out.push({ t, midi: hit ? hit[0] : null });
+  }
+  return out;
+}
+
+test("segmentNotes at 5 frames a second: a level-3 phrase of 0.45 s notes is still five notes, at every frame phase (RV58)", () => {
+  const phrase = [60, 53, 57, 59, 55];
+  const notes = phrase.map((m) => [m, 0.45]);
+  for (const phase of [0, 0.05, 0.1, 0.15]) {
+    const got = plain(S.segmentNotes(traceAt(notes, 5, phase)).map((n) => Math.round(n.midi)));
+    // Wrong (a median of five samples, a second at 5 fps): notes merged, e.g. 3 of 5 (59.9, 57.1, 54.9).
+    assert.deepEqual(got, phrase, `phase ${phase}`);
+  }
+  // Control: at 60 and 20 frames a second the same phrase, as before.
+  assert.deepEqual(plain(S.segmentNotes(traceAt(notes, 60)).map((n) => Math.round(n.midi))), phrase);
+  assert.deepEqual(plain(S.segmentNotes(traceAt(notes, 20, 0.01)).map((n) => Math.round(n.midi))), phrase);
+});
+
+test("stepSec: the time between two samples, at most a quarter second; 0 for the first or one out of order", () => {
+  assert.equal(S.stepSec(null, 1.2), 0);
+  assert.equal(S.stepSec(undefined, 1.2), 0);
+  assert.ok(Math.abs(S.stepSec(1.0, 1.2) - 0.2) < 1e-12, "5 fps: a fifth of a second, not 0.05 or 0.1");
+  assert.equal(S.stepSec(1.0, 4.0), 0.25, "a stall or a hidden tab counts a quarter second");
+  assert.equal(S.stepSec(1.0, 1.24), 0.24, "control: just under the cap is its own time");
+  assert.equal(S.stepSec(1.2, 1.0), 0);
+  assert.equal(S.stepSec(1.0, Number.NaN), 0);
+});

@@ -33,7 +33,10 @@ export const NODE = [
   ["CR1 a finished Clase 2 is not more than the minimum", "js/voice-path.js", '["ess", "class", "class2"].includes(r.len)', '["ess", "class"].includes(r.len)', "tests/node/voice-path.test.mjs"],
   // CI on PR #67: the lessons' clocks against the reference run on wall time, not the engine's capped dtMs
   ["LK16 a frame stands for the engine's capped dtMs, so at 5 frames a second a second sung counts as a quarter", "js/modes/class-kit.js", "    const ms = frame ? (frame.wallDtMs != null ? frame.wallDtMs : frame.dtMs) : null;", "    const ms = frame ? frame.dtMs : null;", KIT],
-  ["LK17 the frame after a hidden tab counts all the seconds it was away", "js/modes/class-kit.js", "Math.min(ms / 1000, FRAME_MAX_SEC)", "ms / 1000", KIT]
+  ["LK17 the frame after a hidden tab counts all the seconds it was away", "js/modes/class-kit.js", "Math.min(ms / 1000, FRAME_MAX_SEC)", "ms / 1000", KIT],
+  ["LK18 the note smoothing counts samples, not seconds: at 5 frames a second five samples span a second and merge a phrase's notes", "js/modes/class-kit.js", "        if (finite(samples[j].midi) && Math.abs(samples[j].t - s.t) <= span) win.push(samples[j].midi);", "        if (finite(samples[j].midi)) win.push(samples[j].midi);", KIT],
+  ["LK19 a sample on a lesson's own clock stands for at most 0.1 s, so at 5 frames a second a second sung counts as half", "js/modes/class-kit.js", "    return clamp(t - prev, 0, FRAME_MAX_SEC);", "    return clamp(t - prev, 0, 0.1);", KIT],
+  ["LK20 the step after a stall or a hidden tab counts all the seconds it was away", "js/modes/class-kit.js", "    return clamp(t - prev, 0, FRAME_MAX_SEC);", "    return Math.max(0, t - prev);", KIT]
 ];
 
 export const BROWSER = [

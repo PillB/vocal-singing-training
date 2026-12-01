@@ -309,27 +309,30 @@
    * (beginEdit). A time that reminded when the dialog opened keeps its own marks, in whichever field it ends:
    * matched by place, a field that came to hold another field's time took over the old time's status, so dropping
    * a told first time silenced the evening one kept, and a free learner's paused second time, made the first,
-   * was told at once (red team round 3, RT3-REM-2, RT3-REM-3). A time new to the reminders was moved there from
-   * a told one when its field held, as the dialog opened, a time told today (or itself a told time moved) that is
-   * no longer set: it is not told again (red team round 1), also after a second move in another opening. Else, a
-   * new time that has already passed is not owed today, nor is any time when the reminder is switched on after it:
-   * the first is tomorrow's. A time only "not owed" is no tell: moved on to a later time, it is owed (RT3-REM-4).
+   * was told at once (red team round 3, RT3-REM-2, RT3-REM-3). Each time told today (or itself a told time moved)
+   * that the learner took out moves to one time new to the reminders, the earliest in the day first: it is not told
+   * again (red team round 1), also after a second move in another opening. Which field holds which time decides
+   * nothing: paired by the field's place, the same two times reminded twice or three times that day as the learner
+   * had arranged them (the review of red team round 3, RV3-REM-1). A new time already past takes a move first, as
+   * it is not owed anyway: a later new time is silenced only when a told time is left for it, one for one. Else, a new
+   * time that has already passed is not owed today, nor is any time when the reminder is switched on after it: the
+   * first is tomorrow's. A time only "not owed" is no tell: moved on to a later time, it is owed (RT3-REM-4).
    * `told` is today's tells as stored now, from any tab, so a time told while the dialog is open stays told; no
    * save writes one, so another tab's save is never heard as a tell (RT3-REM-5).
    */
   function carryMarks(before, fields, now, switchedOn, told) {
     const was = dayMarks(before, now);
     const nowMin = nowMinutes(now);
-    const opened = new Set(activeTimes(before).map(timeToMinutes));
-    const kept = new Set(activeTimes({ times: fields }).map(timeToMinutes));
-    const spent = (m) => m != null && !kept.has(m) && (told.has(m) || was.moved.has(m));
-    const k = { told, moved: new Set(), skip: new Set() };
-    activeFields(fields).forEach((t, i) => {
-      const m = timeToMinutes(t);
-      const own = opened.has(m);
-      if (own ? was.moved.has(m) : spent(timeToMinutes(before.times[i]))) k.moved.add(m);
-      else if (m <= nowMin && (!own || switchedOn || was.skip.has(m))) k.skip.add(m);
-    });
+    const opened = activeTimes(before).map(timeToMinutes);
+    const kept = activeTimes({ times: fields }).map(timeToMinutes);
+    const left = opened.filter((m) => !kept.includes(m) && (told.has(m) || was.moved.has(m))).length;
+    const fresh = kept.filter((m) => !opened.includes(m));
+    const k = { told, moved: new Set(fresh.slice(0, left)), skip: new Set() };
+    for (const m of kept) {
+      const own = opened.includes(m);
+      if (own && was.moved.has(m)) k.moved.add(m);
+      else if (!k.moved.has(m) && m <= nowMin && (!own || switchedOn || was.skip.has(m))) k.skip.add(m);
+    }
     return k;
   }
 

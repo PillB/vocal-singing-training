@@ -84,8 +84,8 @@
     "sha": "6ddbb40663db0968"
   },
   "js/app.js": {
-    "v": "20261130h",
-    "sha": "63344ca5bb604c1a"
+    "v": "20261130i",
+    "sha": "318ae8c60b599083"
   },
   "js/audio-recovery.js": {
     "v": "20261103c",
@@ -208,8 +208,8 @@
     "sha": "0f564ccb9e300624"
   },
   "js/reminders.js": {
-    "v": "20261130f",
-    "sha": "849b7f8c557c156b"
+    "v": "20261130g",
+    "sha": "fefd581dfde5f493"
   },
   "js/reports.js": {
     "v": "20261113d",

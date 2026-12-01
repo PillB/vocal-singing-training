@@ -309,3 +309,83 @@ test("a record round 2 wrote, its told set holding \"not owed\" marks too, is re
   edit(R, [[["21:00"]]], at(19, 5));
   assert.equal(R.isDue(R.getConfig(), at(21, 5)), false, "its 1080 is taken for a tell, so 18:00 moved is not told again");
 });
+
+// ---------------------------------------------------------------- the review of red team round 3 (RV3-REM-1)
+// The "moved" mark still followed the field's place: a told time taken out moved to the new time in its own field
+// only. The same two times reminded twice or three times that day as the learner had arranged them in the fields.
+
+/** The times told after `now` for the rest of that day: a tell is due only once a time has passed. */
+function tellsAfter(R, now) {
+  const told = [];
+  const from = now.getHours() * 60 + now.getMinutes();
+  for (const t of R.activeTimes(R.getConfig())) {
+    const m = Number(t.slice(0, 2)) * 60 + Number(t.slice(3));
+    const when = at(Math.floor(m / 60), (m % 60) + 1);
+    if (m >= from && R.isDue(R.getConfig(), when)) {
+      R.markNotified(when);
+      told.push(t);
+    }
+  }
+  return told;
+}
+
+test("RV3-REM-1: a told time taken out moves to a time new to the reminders, whatever field holds it", () => {
+  // Pro, [08:00, 18:00], 08:00 told; at 10:00 the learner ends with 18:00 and 21:00.
+  const a = load(record(["08:00", "18:00"], [480]));
+  edit(a.R, [[["21:00", "18:00"]]], at(10));
+  assert.deepEqual(tellsAfter(a.R, at(10)), ["18:00"], "control: 21:00 typed over the told 08:00 is its move");
+  // The same times the other way round: 18:00 put into field 1, then 21:00 into field 2.
+  const b = load(record(["08:00", "18:00"], [480]));
+  edit(b.R, [[["18:00", "18:00"]], [["18:00", "21:00"]]], at(10));
+  assert.deepEqual(b.raw().times, ["18:00", "21:00"]);
+  assert.deepEqual(tellsAfter(b.R, at(10)), ["18:00"], "21:00 is the told 08:00 moved, not a third reminder");
+  // Both fields new: the earliest new time takes the move. 07:00 has passed and is not owed anyway, so the
+  // evening time is owed, in either field.
+  for (const fields of [["21:00", "07:00"], ["07:00", "21:00"]]) {
+    const c = load(record(["08:00", "18:00"], [480]));
+    edit(c.R, [[fields]], at(10));
+    assert.deepEqual(tellsAfter(c.R, at(10)), ["21:00"], `one more reminder today, at 21:00 (${fields})`);
+  }
+  // Control: one tell moves to one time. Two new evening times after one told time: the later is owed.
+  const d = load(record(["08:00", "18:00"], [480]));
+  edit(d.R, [[["21:00", "22:00"]]], at(10));
+  assert.deepEqual(tellsAfter(d.R, at(10)), ["22:00"], "control: one for one");
+  // Control (TM-7): no told time taken out, so the untold 18:00 moved to 21:00 is owed.
+  const e = load(record(["08:00", "18:00"], [480]));
+  edit(e.R, [[["08:00", "21:00"]]], at(10));
+  assert.deepEqual(tellsAfter(e.R, at(10)), ["21:00"], "control: a time not told yet, moved, is owed");
+});
+
+test("RV3-REM-1: with a second time, either arrangement of the same two times leaves the same marks and the same tells", () => {
+  const T = ["07:00", "08:00", "13:00", "18:00", "21:00", "22:00"];
+  const pairs = T.flatMap((x, i) => T.slice(i + 1).map((y) => [x, y]));
+  const plans = new Map([true, false].map((pro) => [pro, tab(new Map(), pro)]));
+  /** `end` saved over the opening, on a plan with a second time or without: the marks, then the tells after. */
+  const day = (pro, open, told, now, end) => {
+    const x = plans.get(pro);
+    x.store.set(KEY, JSON.stringify(record(open, told)));
+    edit(x.R, [[end]], now);
+    const r = x.raw();
+    return JSON.stringify([r.toldMins, r.movedMins, r.skipMins, tellsAfter(x.R, now)]);
+  };
+  let tried = 0;
+  let moved = 0;
+  let apartFree = 0;
+  for (const open of pairs.flatMap(([x, y]) => [[x, y], [y, x]])) {
+    for (const h of [10, 19]) {
+      const passed = open.filter((t) => Number(t.slice(0, 2)) < h).map((t) => Number(t.slice(0, 2)) * 60);
+      for (const told of [[], passed.slice(0, 1), passed]) {
+        for (const [p, q] of pairs) {
+          const one = day(true, open, told, at(h, 30), [p, q]);
+          assert.equal(day(true, open, told, at(h, 30), [q, p]), one, JSON.stringify({ open, told, h, end: [p, q] }));
+          if (JSON.parse(one)[1].length) moved += 1;
+          if (day(false, open, told, at(h, 30), [p, q]) !== day(false, open, told, at(h, 30), [q, p])) apartFree += 1;
+          tried += 1;
+        }
+      }
+    }
+  }
+  assert.ok(moved > 100, `control: a told time was moved in ${moved} of ${tried} cases`);
+  // Control: on a plan without a second time only the first field reminds, and the comparison sees it.
+  assert.ok(apartFree > 100, `control: without a second time the arrangements differ in ${apartFree} of ${tried} cases`);
+});

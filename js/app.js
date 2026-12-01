@@ -9124,12 +9124,15 @@
     const wrap2 = $("#rem-time-2-wrap");
     const t2 = $("#rem-time-2");
     if (wrap2) wrap2.hidden = !isPro;
-    // Empty unless chosen: a pre-filled 09:00 was saved as if picked, and spent the day's reminder (QA-80). Written
-    // only when the record says something else: a time field half typed reads "", and "" written over it clears
-    // the parts typed so far, so a second time retyped "08" over 9:00 p.m. saved "" on the way and the redraw erased
-    // the hour under the learner's keys (red team round 3, RT3-REM-1). The first field is never written "".
+    // Empty unless chosen: a pre-filled 09:00 was saved as if picked, and spent the day's reminder (QA-80). While the
+    // dialog is open, written only when the record says something else: a time field half typed reads "", and ""
+    // written over it clears the parts typed so far, so a second time retyped "08" over 9:00 p.m. saved "" on the way
+    // and the redraw erased the hour under the learner's keys (red team round 3, RT3-REM-1). Closed, nobody types in
+    // it, and it opens on the record: kept, a field left half typed came back with its parts while the record had no
+    // second time, and minutes typed then made a time of them (RV3-REM-2). The first field is never written "".
     const second = cfg.times[1] || "";
-    if (t2 && t2.value !== second) t2.value = second;
+    const typing = $("#reminder-modal")?.hidden === false;
+    if (t2 && (!typing || t2.value !== second)) t2.value = second;
     renderSecondTimeAsk(cfg, isPro);
     renderSecondTimePaused(cfg, isPro);
     const bn = $("#chk-browser-notify");

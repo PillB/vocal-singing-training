@@ -317,7 +317,7 @@ export const REVIEWED = {
   renderProStudio: ["36bc138d2d7e", "handed whether this is Pro: draws the board's Pro panels, and Tu camino's card beside them (free, not handed the answer), and nothing else"],
   renderProGoalPicker: ["2f52608f1197", "Pro's goal picker, shown locked to a free visitor; the temporary numeric option preserves a synced target and never gates practice"],
   reminderTimes: ["6d281a5d390f", "the times that remind, through VTReminders.activeTimes (the second only on a plan that allows it), as one phrase for the way in; it gates nothing"],
-  renderReminderSettings: ["e7597c203141", "the reminders card's second time field, Pro's, empty unless chosen (QA-80), written only when the record says another value (RT3-REM-1); hands whether this is Pro to the note and the paused line"],
+  renderReminderSettings: ["a612ea0ca1ca", "the reminders card's second time field, Pro's, empty unless chosen (QA-80), written while the dialog is open only when the record says another value (RT3-REM-1) and always while it is closed, so it opens on the record (RV3-REM-2); hands whether this is Pro to the note and the paused line"],
   renderReminderWayIn: ["b9057b8637f1", "uses reminderTimes' answer as the way in's label text; it shows or hides the classic arm's way in by the loop's arm, not by the plan"],
   renderRemindDue: ["45f6918594a7", "the due card: VTReminders.evaluate says whether a time that reminds on this plan is owed, markNotified records the tell; the card is shown or hidden, and nothing is started or stopped"],
   renderRetentionChrome: ["baedbb3d586e", "the reminders card and its way in: asks the plan only to hand it to the dialog's settings, and stops nothing"],

@@ -868,6 +868,55 @@ test.describe("Home and retention: red-team fixes", () => {
       });
     }
 
+    // RV3-REM-1 (the review of this fix): the "moved" mark still followed the field's place. A told 08:00 taken out
+    // by putting 18:00 into its field moved nowhere, and the 21:00 typed into the other field was told as a third
+    // reminder that day; typed over the 08:00 it was not. The same times now remind the same, whatever their fields.
+    for (const [arrangement, steps] of [
+      ["21:00 typed over the told time", [["#rem-time-1", ["09", "00", "p"]]]],
+      ["18:00 put into field 1, then 21:00 into field 2", [["#rem-time-1", ["06", "00", "p"]], ["#rem-time-2", ["09", "00", "p"]]]]
+    ]) {
+      test(`QA-93 a told time taken out is moved to the new time in either field: not told again that day (${arrangement})`, async ({ page }) => {
+        await page.setViewportSize(LAPTOP);
+        await enableQaPro(page);
+        await boot(page, { now: "2026-10-28T07:00:00-05:00", days: ledger([-3, -2, -1]), reminders: TWO(["08:00", "18:00"]) });
+        await asPro(page);
+        await at(page, "2026-10-28T08:05:00-05:00");
+        expect(await dueDrawn(page), "control: told at 08:00").toBe(true);
+        await at(page, "2026-10-28T10:00:00-05:00");
+        await page.click("#btn-reminder");
+        for (const [id, keys] of steps) await typeIn(page, id, keys);
+        expect([...(await stored(page)).times].sort(), "control: the same two times").toEqual(["18:00", "21:00"]);
+        await page.keyboard.press("Escape");
+        await at(page, "2026-10-28T18:05:00-05:00");
+        expect(await dueDrawn(page), "control: the untouched 18:00 is told").toBe(true);
+        await at(page, "2026-10-28T21:05:00-05:00");
+        expect(await dueDrawn(page), "21:00 is the 08:00 moved, told already today").toBe(false);
+      });
+    }
+
+    // RV3-REM-2 (the review of this fix): RT3-REM-1's redraw writes the second field only when the record says
+    // something else, also when the dialog opens. A field half typed reads "" like no second time, so it came back
+    // with its parts while the record had none, and minutes typed then made a time of the hidden hour.
+    test("QA-93 a second time left half typed opens empty, as the record has it", async ({ page }) => {
+      await page.setViewportSize(LAPTOP);
+      await enableQaPro(page);
+      await boot(page, { now: "2026-10-28T10:00:00-05:00", days: ledger([-3, -2, -1]), reminders: TWO(["08:00", "21:00"]) });
+      await asPro(page);
+      await page.click("#btn-reminder");
+      const t2 = page.locator("#rem-time-2");
+      const halfTyped = () => t2.evaluate((el) => el.validity.badInput);
+      expect(await typeIn(page, "#rem-time-2", ["ArrowRight", "Backspace"]), "control: the minutes erased, saved as no second time").toEqual([""]);
+      expect(await halfTyped(), "control: the hour is kept while the dialog is open").toBe(true);
+      expect((await stored(page)).times).toEqual(["08:00"]);
+      await page.keyboard.press("Escape");
+      await expect(page.locator("#btn-reminder-label"), "control: the close redrew home").toHaveText(/8:00/);
+      await page.click("#btn-reminder");
+      await expect(page.locator("#reminder-modal")).toBeVisible();
+      expect(await halfTyped(), "opened on the record: no part of a time is left").toBe(false);
+      expect(await typeIn(page, "#rem-time-2", ["ArrowRight", "45"]), "minutes alone make no time").toEqual([]);
+      expect((await stored(page)).times).toEqual(["08:00"]);
+    });
+
     // UX3-4: the note stated a fact and two buttons followed, 5 px under it and 5 px over the next setting, in the
     // calendar buttons' style; "No, gracias" answered an offer the screen never made, and was heard with no context.
     test("QA-93 the note on the old 09:00 asks its question, and its two answers are a group named by it, set apart", async ({ page }) => {

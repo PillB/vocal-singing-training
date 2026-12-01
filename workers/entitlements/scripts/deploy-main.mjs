@@ -74,6 +74,18 @@ function verifyEnvironment(env) {
   }
 }
 
+/**
+ * A Worker rollback brings back code, never data. D1 Time Travel can restore the
+ * database to a bookmark (30 days on Workers Paid, 7 on Free), so the receipt keeps
+ * the bookmark taken just before the first write. Lenient on shape: Cloudflare's
+ * documented form is 8-8-8-32 hex digits, and a new form must not block a deploy.
+ */
+export function verifyBookmark(value) {
+  const bookmark = value?.bookmark;
+  if (typeof bookmark !== "string" || !/^[0-9a-f][0-9a-f-]{15,127}$/i.test(bookmark)) throw new Error("D1 did not report a Time Travel restore point; refusing to write without a way back for the data.");
+  return bookmark;
+}
+
 export function verifyHealth(health, config, events) {
   if (health.ok !== true || health.probe?.db !== "ok" || health.probe?.kv !== "ok" || health.probe?.writes === "failing") throw new Error("Live D1/KV read probe did not pass.");
   if (!health.accountsConfigured || !health.signingKeyConfigured || health.siteOrigin !== config.vars.SITE_ORIGIN) throw new Error("Live account/signing/origin configuration differs from the intended deployment.");
@@ -150,6 +162,10 @@ function currentVersion(cwd, target) {
   const version = deployment.versions?.[0]?.version_id;
   if (!version || deployment.versions.length !== 1 || deployment.versions[0].percentage !== 100) throw new Error("No single 100% rollback version; review deployment state before proceeding.");
   return version;
+}
+
+function restorePoint(cwd, target) {
+  return verifyBookmark(parseJson(wrangler(["d1", "time-travel", "info", target.databaseName, "--json", "--config", "wrangler.deploy.json"], cwd, target)));
 }
 
 function verifiedVersion(cwd, target, message, previous) {
@@ -230,10 +246,12 @@ export async function main(argv = process.argv.slice(2), repository = ROOT) {
     wrangler(["deploy", "--dry-run", "--config", "wrangler.deploy.json", "--var", "EVENTS_ENABLED:false"], cwd, target);
     freshMain(repository, source.sha);
     if (currentVersion(cwd, target) !== previousVersion) throw new Error("Live deployment changed during preflight. Re-run to capture its actual rollback version.");
-    const record = { checkedAt: new Date().toISOString(), sourceSha: source.sha, workerUrl: target.workerUrl, workerName: target.workerName, accountId: target.accountId, loginEmail: target.email, target, previousVersion, status: "plan-passed" };
+    // Taken last, just before the first write: restoring to it discards only what changed after it.
+    const d1Bookmark = restorePoint(cwd, target);
+    const record = { checkedAt: new Date().toISOString(), sourceSha: source.sha, workerUrl: target.workerUrl, workerName: target.workerName, accountId: target.accountId, loginEmail: target.email, target, previousVersion, d1Bookmark, status: "plan-passed" };
     const receipt = join(state, `deploy-${Date.now()}.json`);
     writeFileSync(receipt, JSON.stringify(record, null, 2), { mode: 0o600 });
-    console.log(`Verified main ${source.sha}; rollback ${previousVersion}.`);
+    console.log(`Verified main ${source.sha}; rollback ${previousVersion}; D1 restore point ${d1Bookmark}.`);
     if (!opts.deploy) { console.log("Plan passed. Nothing deployed."); return; }
     record.status = "deploying-events-off";
     writeFileSync(receipt, JSON.stringify(record, null, 2), { mode: 0o600 });

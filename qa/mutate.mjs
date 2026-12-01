@@ -302,7 +302,10 @@ export const MUTANTS = {
     ["OP9 phase two overwrites another operator's deployment", "workers/entitlements/scripts/deploy-main.mjs", "if (currentVersion(cwd, target) !== record.eventsOffVersion)", "if (false)", "tests/node/deploy-main.test.mjs", "another deployment during phase-one"],
     ["OP10 the static preview still contacts the original account backend", "qa/build-cloudflare-site.mjs", "const closed = source.replace(needle, 'apiBaseUrl: \"\"');", "const closed = source;", "tests/node/cloudflare-site.test.mjs", "static package"],
     ["OP11 a future manifest can publish committed server files", "qa/build-cloudflare-site.mjs", "if (!/^(?:js|css|qa)\\/(?:[\\w-][\\w.-]*\\/)*[\\w-][\\w.-]*\\.(?:js|css)$/.test(path))", "if (false)", "tests/node/cloudflare-site.test.mjs", "future unsafe manifest"],
-    ["OP12 the preview CSP allows arbitrary outgoing API requests", "qa/build-cloudflare-site.mjs", "connect-src 'self'; frame-src", "connect-src *; frame-src", "tests/node/cloudflare-site.test.mjs", "static package"]
+    ["OP12 the preview CSP allows arbitrary outgoing API requests", "qa/build-cloudflare-site.mjs", "connect-src 'self'; frame-src", "connect-src *; frame-src", "tests/node/cloudflare-site.test.mjs", "static package"],
+    // A Worker rollback restores code only; without the bookmark a bad deploy's data changes have no way back.
+    ["OP13 the deploy writes without a D1 restore point", "workers/entitlements/scripts/deploy-main.mjs", "    const d1Bookmark = restorePoint(cwd, target);", "    const d1Bookmark = null;", "tests/node/deploy-main.test.mjs", "failed bookmark-error"],
+    ["OP14 any answer passes for a restore point", "workers/entitlements/scripts/deploy-main.mjs", "if (typeof bookmark !== \"string\" || !/^[0-9a-f][0-9a-f-]{15,127}$/i.test(bookmark))", "if (false)", "tests/node/deploy-main.test.mjs", "restore point is required"]
   ].map(([name, file, from, to, spec, pattern]) => ({ name, file, from, to, cmd: node(["--test-name-pattern", pattern, spec]) })),
   curriculum: [
     ["CUR1 skill filter silently shows every routine", "js/session-sets.js", 'sets.filter((set) => set.focus === focus)', 'sets'],

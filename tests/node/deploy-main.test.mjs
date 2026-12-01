@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { execFileSync, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { validateTarget, verifyIdentity, verifyResources, verifySigning, verifyHealth, verifyEndpoint, parseJson } from "../../workers/entitlements/scripts/deploy-main.mjs";
+import { validateTarget, verifyIdentity, verifyResources, verifySigning, verifyHealth, verifyEndpoint, verifyBookmark, parseJson } from "../../workers/entitlements/scripts/deploy-main.mjs";
 
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const target = { email: "owner@example.com", accountId: "a".repeat(32), workerName: "vocal-studio-entitlements", workerUrl: "https://vocal-studio-entitlements.owner.workers.dev", kvId: "b".repeat(32), previewKvId: "c".repeat(32), databaseId: "12345678-1234-1234-1234-123456789abc", databaseName: "vocal-studio-accounts", publicKeyJwk: { kty: "EC", crv: "P-256", x: "expected-x", y: "expected-y", kid: "k1" } };
@@ -35,6 +35,12 @@ test("operator gates reject misleading identity, bindings, keys and superficial 
   assert.throws(() => parseJson("API denied [not JSON]"), /malformed JSON/);
 });
 
+test("a D1 restore point is required before any write, and its documented shape is accepted", () => {
+  const documented = "00000085-0000024c-00004c6d-8e61117bf38d7adb71b934ebbf891683";
+  assert.equal(verifyBookmark({ bookmark: documented }), documented);
+  for (const bad of [{}, { bookmark: "" }, { bookmark: null }, { bookmark: "<html>error</html>" }, { bookmark: "1; rm -rf" }, [{ uuid: "x" }], null]) assert.throws(() => verifyBookmark(bad), /restore point/);
+});
+
 function fixture(extra = "") {
   const dir = mkdtempSync(join(tmpdir(), "vocal-deploy-test-"));
   const repo = join(dir, "repo"), bin = join(dir, "bin");
@@ -58,6 +64,7 @@ const fs=require('node:fs');const a=process.argv.slice(2);const t=JSON.parse(pro
 fs.appendFileSync(process.env.FIXTURE_LOG,JSON.stringify(a)+'\\n');
 if(a[0]==='whoami'){if(scenario==='json'){console.log('bad JSON');process.exit(0)}console.log(JSON.stringify({loggedIn:true,email:scenario==='account'?'wrong@example.com':t.email,accounts:[{id:t.accountId}]}));}
 else if(a[0]==='kv')console.log(JSON.stringify([{id:t.kvId},{id:t.previewKvId}]));
+else if(a[0]==='d1'&&a[1]==='time-travel'){if(a[3]!==t.databaseName||!a.includes('--json'))process.exit(3);if(scenario==='bookmark-error'){console.error('Time Travel unavailable');process.exit(1)}console.log(JSON.stringify(scenario==='bookmark-missing'?{}:{bookmark:'00000085-0000024c-00004c6d-8e61117bf38d7adb71b934ebbf891683'}));}
 else if(a[0]==='d1')console.log(JSON.stringify([{uuid:t.databaseId,name:t.databaseName}]));
 else if(a[0]==='secret'){if(scenario==='secret-error'){console.error('API unavailable');process.exit(1)}console.log(JSON.stringify(scenario==='key-missing'?[]:[{name:'LICENSE_PRIVATE_KEY_PKCS8_B64'}]));}
 else if(a[0]==='auth')console.log(JSON.stringify({type:'oauth',token:'fixture-token-never-log'}));
@@ -96,11 +103,15 @@ test("exact-main integration ignores dirty checkout and only overlays private bi
     const receipts = readdirSync(join(f.repo, ".deployment-local")).filter((p) => p.startsWith("deploy-"));
     const receipt = JSON.parse(readFileSync(join(f.repo, ".deployment-local", receipts[0])));
     assert.equal(receipt.sourceSha, f.sha); assert.equal(receipt.previousVersion, "previous-version"); assert.equal(receipt.status, "deployed-events-off"); assert.equal(receipt.deployedVersion, "new-version-1");
+    assert.equal(receipt.d1Bookmark, "00000085-0000024c-00004c6d-8e61117bf38d7adb71b934ebbf891683");
+    // The restore point is read after the last preflight read and before the first write.
+    const order = result.calls.map((a) => (a[0] === "d1" && a[1] === "time-travel" ? "bookmark" : a[0] === "deploy" && !a.includes("--dry-run") ? "write" : a[0]));
+    assert.ok(order.lastIndexOf("deployments", order.indexOf("write")) < order.indexOf("bookmark") && order.indexOf("bookmark") < order.indexOf("write"), order.join(" "));
     assert.doesNotMatch(result.stdout + result.stderr + JSON.stringify(receipt), /fixture-token-never-log/);
   } finally { rmSync(f.dir, { recursive: true, force: true }); }
 });
 
-for (const scenario of ["account", "json", "secret-error", "key-missing", "rollback", "stale", "endpoint", "environment", "name-override", "deprecated-api", "key-changed", "concurrent-before"]) {
+for (const scenario of ["account", "json", "secret-error", "key-missing", "rollback", "stale", "endpoint", "environment", "name-override", "deprecated-api", "key-changed", "concurrent-before", "bookmark-error", "bookmark-missing"]) {
   test(`failed ${scenario} preflight performs zero cloud mutations`, () => {
     const f = fixture();
     try {

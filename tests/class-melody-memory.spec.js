@@ -30,6 +30,7 @@
 const { test, expect } = require("@playwright/test");
 const path = require("path");
 const { useVoice, playVoice, stopVoice } = require("./helpers/voice");
+const { tapFloorLimit } = require("./helpers/tap-floor");
 const { boot, openExercise, startPractice } = require("./helpers/e2e");
 
 const EX = "s31-melody-memory";
@@ -349,7 +350,7 @@ test.describe("melody memory lesson (s31)", () => {
       return { h: r.height, inView: r.top >= 0 && r.bottom <= innerHeight && r.right <= innerWidth, self: !!top && (top === b || b.contains(top)) };
     });
     expect(hit).toEqual({ h: expect.any(Number), inView: true, self: true });
-    expect(hit.h).toBeGreaterThanOrEqual(44);
+    expect(hit.h).toBeGreaterThanOrEqual(tapFloorLimit(44));
     await shot(page, "landscape-en-rate");
     const res = await stopAndRead(page);
     expect(res.patches).toEqual({});

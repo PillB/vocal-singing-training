@@ -393,6 +393,7 @@ export const PLAN_USES = {
   "js/account.js": {
     adopt: ["VTLicense:4", "keeps the licence the worker signed for this account"],
     heldPaidLicence: ["VTLicense:2", "the paid licence held here and not yet the account's, by id, so it is linked before the account's own answer replaces or drops it; it only reads"],
+    watchLandedLicence: ["VTLicense:1", "hears a licence that lands after the account answered (a checkout's claim answering second on a load), so it is linked to the account then, not on the next load; it only listens"],
     forget: ["VTLicense:1", "clears the licence on signing out"],
     dropPendingClaim: ["VTBilling:1", "on signing out, and only then, drops the checkout still waiting for its licence, so it is not linked to whoever signs in next"],
     refresh: ["VTLicense:1", "asks the worker for the account and its licence again"],
@@ -474,6 +475,7 @@ export const PLAN_USES = {
     rememberCheckoutIntent: ["vt_billing_intent:1", "remembers which plan a checkout was started for"],
     claimLicense: ["VTLicense:1", "the plan itself: claims the licence a checkout paid for"],
     forgetPendingClaim: ["VTLicense:1", "the plan itself: on signing out, drops the checkout still waiting for its licence, and stops its claim"],
+    followDroppedClaim: ["VTLicense:1", "the plan itself: another tab's sign-out dropped the checkout still waiting for its licence, so this tab's claim of it stops too; it only listens"],
     returnedPlanAndProvider: ["vt_billing_intent:2", "the plan a returning checkout was for"],
     refreshLicense: ["VTLicense:1", "the plan itself: asks the worker for the licence again"],
     trialStartedAt: ["trialStartedAt:1", "the plan itself: when the trial started"],
@@ -538,6 +540,7 @@ export const ACCOUNT_USES = {
   "js/account.js": {
     adopt: ["VTLicense:4", "the account itself: keeps the licence the worker signed for it"],
     heldPaidLicence: ["VTLicense:2", "the account itself: the paid licence this browser holds that the account does not name yet (claimed back from a checkout, or bought signed out), linked before the account's answer drops it or its own token replaces it (VG-88); read only while that answer is adopted"],
+    watchLandedLicence: ["VTLicense:1", "the account itself: a paid licence that lands after the account answered is linked to it then (the claim and /v1/me race on a load); it listens, and asks nothing of a guest"],
     forget: ["VTLicense:1", "the account itself: signing out clears the licence"],
     startEmailSignIn: ["startEmailSignIn:1", "the account itself: the emailed code"],
     renderGoogleButton: ["renderGoogleButton:1", "the account itself: Google's button"],
@@ -645,6 +648,7 @@ export const ACCOUNT_USES = {
     checkoutRefusal: ["signedIn:1", "why a checkout cannot start: it needs an account"],
     claimLicense: ["VTLicense:1", "the plan itself: claims the licence a checkout paid for"],
     forgetPendingClaim: ["VTLicense:1", "on a sign-out, a checkout still waiting for its licence is dropped and its claim stopped, so the next person to sign in is not given it; only the sign-out calls it"],
+    followDroppedClaim: ["VTLicense:1", "a sign-out in another tab dropped the checkout still waiting for its licence, so this tab stops its claim too and the account it follows next is not given it; only that storage event reaches it"],
     refreshLicense: ["VTLicense:1", "the plan itself: asks the worker for the licence again"],
     "(top)": ["VTLicense:1", "the plan's exports"]
   },

@@ -447,6 +447,51 @@ CI on the pull request then found two things the local runs could not:
   at the guard). The guard is now 15 minutes, inside the job's 20; the shards
   stay unbalanced, which is a follow-up.
 
+CI on ba0571e stopped the lessonsui mutation job at its baseline: the I to A
+lesson's "Another pass" button measured 43.999996 px against a strict
+`< 44`. Root cause, measurement: CSS gives it 44 px; the hover lift
+(`.btn:hover`, translateY) left on it by the pointer is read back through a
+float32 transform, the noise `tests/helpers/tap-floor.js` already documents
+(CI red on be702cf). The M scales and I to A specs, and melody memory's
+rate check, now compare against that helper's floor, whose own tests fail a
+real 43 or 43.5 px control.
+
+CI on 9143909 failed once in browser shard 1, at
+`tests/checkout-link-owner.spec.js` ("a session refused (401) ... Ana's
+purchase reaches her"): the owner stayed null.
+- Root cause, checkout race: on a load, billing's stored claim (`/v1/claim`)
+  and the account's `/v1/me` run side by side, and only `/v1/me`'s answer
+  looked for a paid licence to link (`adopt()`). A claim that answered second
+  left the purchase off the account until another load. Proven on main with
+  the claim held 0.4 s: 4 runs of 4. CI met it by chance, about one run in
+  eight. Fix: `js/account.js` hears every licence that lands
+  (`watchLandedLicence`) and links it once the account has answered for the
+  session (B322, B323). When the account's own checkout reference is still
+  pending (VG-83), that reference goes first, so one purchase is one
+  request (B324).
+- Round three, a review of that fix (three reviewers, each finding retried by
+  a skeptic), confirmed two gaps and refuted one:
+  - A pending reference of another purchase of Ana's kept the licence that
+    landed from being linked (B325). The licence is now linked by id once her
+    references have been retried.
+  - A sign-out in another tab did not stop this tab's claim. Its return page
+    kept retrying for about 17 s, stored the buyer's licence, and linked it to
+    whoever this tab followed next; the race fix made that link immediate.
+    `js/billing.js` now hears the stored claim being dropped in another tab
+    and stops its own (B326). A refused session drops nothing, so its claim
+    goes on (VG-88, control, B327).
+  - Refuted: a second link per purchase on the return page. It reproduced
+    only on the first version, and the test that caught it now checks the
+    whole outcome (no link by id), not the last request.
+- Known gaps, not changed here:
+  - A claim that lands before a `/v1/me` that refuses the session (401):
+    `forget()` clears the anonymous licence, and nothing re-claims it. This
+    was already so on main. The fix belongs in `forget()`/`refused()`, which
+    PR #66 rewrites, so it follows that merge.
+  - With PR #66's licence storage listener, each signed-in tab sends its own
+    link for a licence one tab claimed: redundant requests, the worker
+    answers them idempotently.
+
 Shared-path regressions checked: the catalog-wide suites (all flows, exercise
 features, language red-team, phone fit, full journey, usage calendar,
 catalog design and regression, daily loop, skill discovery) and the Clase 2

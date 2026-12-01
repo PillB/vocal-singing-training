@@ -26,6 +26,7 @@ const fs = require("fs");
 const path = require("path");
 const { boot, openExercise, startPractice, stopPractice } = require("./helpers/e2e");
 const { useVoice, playVoice } = require("./helpers/voice");
+const { tapFloorLimit } = require("./helpers/tap-floor");
 
 const SHOTS = path.join(__dirname, "..", "qa", "screenshots");
 
@@ -459,12 +460,14 @@ test.describe("class lesson · M scales (classScale)", () => {
       f = await fits();
       expect(f.page, "the page scrolls sideways at step 4").toBeLessThanOrEqual(f.view);
       expect(f.panelRight).toBeLessThanOrEqual(f.view + 1);
-      const small = await page.evaluate(() =>
+      // Below the floor by more than float noise: the hover lift measures a 44 px button as 43.999996
+      // (CI, Ubuntu fonts), see tests/helpers/tap-floor.js.
+      const small = await page.evaluate((floor) =>
         [...document.querySelectorAll(".mode-panel.mode-classScale button")]
           .filter((b) => b.getClientRects().length && getComputedStyle(b).visibility !== "hidden")
           .map((b) => ({ t: b.textContent.trim().slice(0, 20), w: b.getBoundingClientRect().width, h: b.getBoundingClientRect().height }))
-          .filter((r) => r.w < 44 || r.h < 44)
-      );
+          .filter((r) => r.w < floor || r.h < floor)
+      , tapFloorLimit(44));
       expect(small, "buttons under 44 px").toEqual([]);
       await shot(page, `${vp.name}-4`);
       await stopPractice(page);

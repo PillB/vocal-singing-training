@@ -64,8 +64,8 @@
     "sha": "7a22204f54e3c15f"
   },
   "js/account.js": {
-    "v": "20261130a",
-    "sha": "cea71f26e0c01ec1"
+    "v": "20261130e",
+    "sha": "37563c976dfd0c96"
   },
   "js/admin-layouts.js": {
     "v": "20261111a",
@@ -108,8 +108,8 @@
     "sha": "a599e7f325bb60d6"
   },
   "js/billing.js": {
-    "v": "20261130a",
-    "sha": "dab6dfc65b32d692"
+    "v": "20261130b",
+    "sha": "62e41b4abd9991d1"
   },
   "js/boot-head.js": {
     "v": "20261121d",

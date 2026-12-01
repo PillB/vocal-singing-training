@@ -9187,8 +9187,15 @@
     const wrap2 = $("#rem-time-2-wrap");
     const t2 = $("#rem-time-2");
     if (wrap2) wrap2.hidden = !isPro;
-    // Empty unless chosen: a pre-filled 09:00 was saved as if picked, and spent the day's reminder (QA-80).
-    if (t2) t2.value = cfg.times[1] || "";
+    // Empty unless chosen: a pre-filled 09:00 was saved as if picked, and spent the day's reminder (QA-80). While the
+    // dialog is open, written only when the record says something else: a time field half typed reads "", and ""
+    // written over it clears the parts typed so far, so a second time retyped "08" over 9:00 p.m. saved "" on the way
+    // and the redraw erased the hour under the learner's keys (red team round 3, RT3-REM-1). Closed, nobody types in
+    // it, and it opens on the record: kept, a field left half typed came back with its parts while the record had no
+    // second time, and minutes typed then made a time of them (RV3-REM-2). The first field is never written "".
+    const second = cfg.times[1] || "";
+    const typing = $("#reminder-modal")?.hidden === false;
+    if (t2 && (!typing || t2.value !== second)) t2.value = second;
     renderSecondTimeAsk(cfg, isPro);
     renderSecondTimePaused(cfg, isPro);
     const bn = $("#chk-browser-notify");
@@ -9203,7 +9210,8 @@
    * The old form's 09:00, kept aside and not told: a note under the second field names it and asks, with its two
    * answers beside it (red team round 2: it could not be declined, and any other change threw it away). The
    * field is described by the note while it shows, so a screen reader says it on reaching the empty field; a
-   * live region filled before the dialog opens said nothing.
+   * live region filled before the dialog opens said nothing. The note ends with its question, and labels the
+   * group of its two answers (index.html), so each answer is heard with it (red team round 3, UX3-4).
    */
   function renderSecondTimeAsk(cfg, isPro) {
     const box = $("#rem-time-2-ask");
@@ -9219,7 +9227,9 @@
 
   /**
    * A second time chosen with Pro, on a plan without it: kept and silent, and said so in one line, so it does
-   * not stop without a word (red team round 2). The line sells nothing: the reminder is no way to the plans.
+   * not stop without a word (red team round 2). The line sells nothing: the reminder is no way to the plans. The
+   * first field, the one time field shown then, is described by it while it shows, as the note describes the
+   * second: a paragraph no control points to is never reached by Tab (red team round 3, UX3-5).
    */
   function renderSecondTimePaused(cfg, isPro) {
     const line = $("#rem-time-2-paused");
@@ -9228,6 +9238,9 @@
     const kept = VTReminders.secondTime(cfg);
     line.hidden = isPro || !kept;
     line.textContent = line.hidden ? "" : tt("retain.time2Paused", { time: clockTime(kept) });
+    const t1 = $("#rem-time-1");
+    if (line.hidden) t1?.removeAttribute("aria-describedby");
+    else t1?.setAttribute("aria-describedby", "rem-time-2-paused");
   }
 
   /**
@@ -9502,8 +9515,8 @@
       // return to Pro: building the times from the visible fields alone erased it (red team round 2).
       const second = VTReminders.allowsSecondTime() ? $("#rem-time-2")?.value : VTReminders.getConfig().times[1];
       if (second) times.push(second);
-      // The module carries each time's "told today" over, field by field, from the dialog's opening, and owes
-      // none for a time already past.
+      // The module judges the save against the dialog's opening: a time that reminded then keeps its own marks for
+      // today, a time moved from a told one is not told again, and a time already past is not owed.
       VTReminders.saveTimes(
         { enabled: !!$("#chk-reminders")?.checked, times, browserNotify: !!$("#chk-browser-notify")?.checked },
         new Date(),

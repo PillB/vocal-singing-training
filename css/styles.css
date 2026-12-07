@@ -6898,7 +6898,7 @@ body .app-header {
   flex: none;
 }
 
-/* The piano in the microphone (js/noise-guard.js, docs/69): the check's moment
+/* The piano in the microphone (js/noise-guard.js, docs/75): the check's moment
    of silence, then, in turns, whose turn it is. Compact (✕): the turn alone. */
 .bleed-turn {
   margin: 0 0 0.35rem;

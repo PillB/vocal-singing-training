@@ -374,7 +374,7 @@ rejects, mutant accepts; hosted integrated browser proof remains required.
 
 ## 2026-12-07 — Honest microphone scoring in a real room
 
-[docs/69](69-MIC-HONESTY-IN-NOISE.md) has the root causes, the routes
+[docs/75](75-MIC-HONESTY-IN-NOISE.md) has the root causes, the routes
 compared, the measurements and the five red-team passes. Root cause: no
 part of the take could tell the app's own piano, heard through the
 speaker, from the learner. In the chord loop (s2) a learner who sang

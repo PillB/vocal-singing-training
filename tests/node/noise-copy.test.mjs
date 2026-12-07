@@ -1,4 +1,4 @@
-// The words a learner reads about the room (docs/69-MIC-HONESTY-IN-NOISE.md).
+// The words a learner reads about the room (docs/75-MIC-HONESTY-IN-NOISE.md).
 // No text the site shows may tell anyone to turn the volume up or to sing
 // over the noise: a louder speaker is more piano in the microphone (the
 // very bleed the check guards against), and singing over noise is the

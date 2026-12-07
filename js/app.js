@@ -4263,7 +4263,7 @@
     return tt(loop ? "toast.loopProg" : "toast.playOnce");
   }
 
-  /* —— The room: the piano in the microphone, and the microphone itself (js/noise-guard.js, docs/69) —— */
+  /* —— The room: the piano in the microphone, and the microphone itself (js/noise-guard.js, docs/75) —— */
 
   /** The bleed check's state, or null without js/noise-guard.js. */
   function bleedGuard() {

@@ -317,7 +317,7 @@ export const MUTANTS = {
     ["OP21 no stamp on either side counts as the same commit", "workers/entitlements/scripts/deploy-main.mjs", "if (!/^[0-9a-f]{40}$/.test(sha || \"\") || health.sourceSha !== sha)", "if (health.sourceSha !== sha)", "tests/node/deploy-main.test.mjs", "very commit deployed"],
     ["OP22 /v1/health repeats whatever SOURCE_SHA holds", "workers/entitlements/src/index.js", "sourceSha: /^[0-9a-f]{40}$/.test(String(env.SOURCE_SHA || \"\")) ? env.SOURCE_SHA : null", "sourceSha: env.SOURCE_SHA || null", "workers/entitlements/test/router.test.mjs", "health names the commit"]
   ].map(([name, file, from, to, spec, pattern]) => ({ name, file, from, to, cmd: node(["--test-name-pattern", pattern, spec]) })),
-  // Honest microphone scoring in a real room (docs/69): the bleed check, the loop in turns, processed input, the narrowband probe, the copy.
+  // Honest microphone scoring in a real room (docs/75): the bleed check, the loop in turns, processed input, the narrowband probe, the copy.
   noise: [
     ["NG1 the check never names the piano by its pitch", "js/noise-guard.js", "const bleed = share > CHECK.maxShare || headroomDb < marginDb;", "const bleed = headroomDb < marginDb;", "guard"],
     ["NG2 the check ignores how loud the piano is", "js/noise-guard.js", "const bleed = share > CHECK.maxShare || headroomDb < marginDb;", "const bleed = share > CHECK.maxShare;", "guard"],

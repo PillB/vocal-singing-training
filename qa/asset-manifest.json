@@ -52,8 +52,8 @@
     "sha": "6d2cd87298d15518"
   },
   "css/styles.css": {
-    "v": "20261207d",
-    "sha": "26b73fbeef836b3e"
+    "v": "20261207e",
+    "sha": "0a87593e3f56bc13"
   },
   "css/voice-path.css": {
     "v": "20261121f",
@@ -84,8 +84,8 @@
     "sha": "6ddbb40663db0968"
   },
   "js/app.js": {
-    "v": "20261207d",
-    "sha": "ab3e69baa2eb643e"
+    "v": "20261207e",
+    "sha": "01fd4c06f5d30de7"
   },
   "js/audio-recovery.js": {
     "v": "20261103c",
@@ -164,8 +164,8 @@
     "sha": "8e4162c28ab1f554"
   },
   "js/noise-guard.js": {
-    "v": "20261207b",
-    "sha": "de19d02e310fd027"
+    "v": "20261207c",
+    "sha": "69c2b41d9a3dff2b"
   },
   "js/piano.js": {
     "v": "20261207a",

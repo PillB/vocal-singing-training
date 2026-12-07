@@ -1,5 +1,5 @@
 // The piano in the microphone, and a call microphone's narrow band
-// (js/noise-guard.js, docs/69-MIC-HONESTY-IN-NOISE.md). Each verdict is
+// (js/noise-guard.js, docs/75-MIC-HONESTY-IN-NOISE.md). Each verdict is
 // tested from both sides: the input that must give it and a near miss that
 // must not, so a rule that always (or never) fires turns a test red.
 import test from "node:test";

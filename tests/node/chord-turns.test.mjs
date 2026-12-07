@@ -1,4 +1,4 @@
-// The chord cockpit (s2) when its loop plays in turns (docs/69-MIC-HONESTY-IN-NOISE.md).
+// The chord cockpit (s2) when its loop plays in turns (docs/75-MIC-HONESTY-IN-NOISE.md).
 //
 // In turns each chord is followed by as long a silence, the learner's turn.
 // The cockpit lays out the piano's progression from the app's own settings to

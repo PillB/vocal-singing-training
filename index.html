@@ -46,7 +46,7 @@
     <link rel="alternate" hreflang="en" href="https://pillb.github.io/vocal-singing-training/?lang=en" />
     <link rel="alternate" hreflang="x-default" href="https://pillb.github.io/vocal-singing-training/" />
     <script src="js/boot-head.js?v=20261121d"></script>
-    <link rel="stylesheet" href="css/styles.css?v=20261207d" />
+    <link rel="stylesheet" href="css/styles.css?v=20261207e" />
     <link rel="stylesheet" href="css/exercise-viz.css?v=20261126a" />
     <link rel="stylesheet" href="css/session-sets.css?v=20261128b" />
     <link rel="stylesheet" href="css/voice-path.css?v=20261121f" />
@@ -360,7 +360,7 @@
         <link rel="preload" href="js/pitch-visualizer.js?v=20261112c" as="script" />
         <link rel="preload" href="js/pitch-game.js?v=20261002a" as="script" />
         <link rel="preload" href="js/practice-engine.js?v=20261207a" as="script" />
-        <link rel="preload" href="js/noise-guard.js?v=20261207b" as="script" />
+        <link rel="preload" href="js/noise-guard.js?v=20261207c" as="script" />
         <link rel="preload" href="js/voice-features.js?v=20261112c" as="script" />
         <link rel="preload" href="js/exercise-viz.js?v=20261112b" as="script" />
         <link rel="preload" href="js/scenes/speech.js?v=20261005g" as="script" />
@@ -382,7 +382,7 @@
         <link rel="preload" href="js/site-layout.js?v=20261111a" as="script" />
         <link rel="preload" href="js/tour.js?v=20261125a" as="script" />
         <link rel="preload" href="js/song-library.js?v=20261123c" as="script" />
-        <link rel="preload" href="js/app.js?v=20261207d" as="script" />
+        <link rel="preload" href="js/app.js?v=20261207e" as="script" />
         <link rel="preload" href="js/audio-recovery.js?v=20261103c" as="script" />
         <link rel="preload" href="js/wake-lock.js?v=20261112b" as="script" />
         <link rel="preload" href="js/boot-ready.js?v=20261117c" as="script" />
@@ -641,7 +641,7 @@
               <p class="sound-blocked-short" aria-hidden="true" data-i18n="sound.short">Sonido en pausa</p>
               <button type="button" class="btn btn-sm" id="btn-sound-resume" data-i18n="sound.resume">Reactivar sonido</button>
             </div>
-            <!-- The piano in the microphone (js/noise-guard.js, docs/69): a check
+            <!-- The piano in the microphone (js/noise-guard.js, docs/75): a check
                  asks for a moment of silence, and a loop that plays in turns says
                  whose turn it is. Its compact form (✕) keeps only the turn. -->
             <div id="bleed-note" class="mic-blocked bleed-note" role="status" hidden>
@@ -655,7 +655,7 @@
               </div>
             </div>
             <!-- iPhone, once a visit: some iOS versions send the piano to the call
-                 earpiece while the microphone is open (docs/69). -->
+                 earpiece while the microphone is open (docs/75). -->
             <div id="ios-hear" class="mic-blocked ios-hear" role="status" hidden>
               <p id="ios-hear-text" data-i18n="noise.iosAsk">¿Oyes el piano?</p>
               <div class="mic-blocked-actions">
@@ -724,7 +724,7 @@
             <button type="button" class="btn btn-ghost btn-sm" id="btn-toggle-guide" aria-expanded="false" data-i18n="ex.showGuide" data-i18n-aria="ex.showGuideAria" aria-label="Mostrar los pasos y consejos">Mostrar ▾</button>
           </div>
           <div id="guide-body">
-            <!-- What makes the microphone hear only the learner (docs/69). Never
+            <!-- What makes the microphone hear only the learner (docs/75). Never
                  "sing louder" or "turn it up": both make the room worse. Folded
                  here, not under the stage: there it pushed the rating off the
                  first screen after Stop, and Tab landed on it under the sticky
@@ -1470,7 +1470,7 @@
     <script src="js/pitch-visualizer.js?v=20261112c"></script>
     <script src="js/pitch-game.js?v=20261002a"></script>
     <script src="js/practice-engine.js?v=20261207a"></script>
-    <script src="js/noise-guard.js?v=20261207b"></script>
+    <script src="js/noise-guard.js?v=20261207c"></script>
     <script src="js/voice-features.js?v=20261112c"></script>
     <script src="js/exercise-viz.js?v=20261112b"></script>
     <script src="js/scenes/speech.js?v=20261005g"></script>
@@ -1492,7 +1492,7 @@
     <script src="js/site-layout.js?v=20261111a"></script>
     <script src="js/tour.js?v=20261125a"></script>
     <script src="js/song-library.js?v=20261123c"></script>
-    <script src="js/app.js?v=20261207d"></script>
+    <script src="js/app.js?v=20261207e"></script>
     <script src="js/audio-recovery.js?v=20261103c"></script>
     <script src="js/wake-lock.js?v=20261112b"></script>
     <script src="js/boot-ready.js?v=20261117c"></script>

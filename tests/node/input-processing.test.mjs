@@ -1,5 +1,5 @@
 // Processed microphone input keeps pitch and timing results and loses every
-// loudness score (docs/69-MIC-HONESTY-IN-NOISE.md). Two halves:
+// loudness score (docs/75-MIC-HONESTY-IN-NOISE.md). Two halves:
 //   1. the engine marks input processed from what the browser says it did
 //      (MediaStreamTrack.getSettings) and from which request it answered,
 //      for each way a browser processes: echoCancellation "all" (Chrome

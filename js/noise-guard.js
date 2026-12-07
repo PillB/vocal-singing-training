@@ -1,6 +1,6 @@
 /**
  * Honest microphone scoring in a real room (critic gaps 5 and 8; noise plan
- * steps 1 and 4; docs/69-MIC-HONESTY-IN-NOISE.md).
+ * steps 1 and 4; docs/75-MIC-HONESTY-IN-NOISE.md).
  *
  * 1. The piano in the microphone. The app asks the browser for no echo
  *    cancellation (it changes pitch and loudness), so a loop played through

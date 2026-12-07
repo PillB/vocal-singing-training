@@ -42,6 +42,15 @@ jobs:
     if: vars.HEALTH_PING == 'on'
     runs-on: ubuntu-latest
     steps:
+      # Only the shipped scripts and the route check: the routes are read from
+      # the site itself, so a call added to the site is probed from day one.
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            /*.html
+            js
+            qa/worker-routes.mjs
+          sparse-checkout-cone-mode: false
       - name: Probe /v1/health?probe=1
         id: probe
         env:
@@ -109,8 +118,20 @@ jobs:
           # so it is not a failure here. "failing" never reaches this line: the
           # worker answers 503 for it and the branch above says so.
           writes=$(jq -r '.probe.writes // "absent"' body.json 2>/dev/null || echo absent)
+          # The main commit the deploy wrapper stamped; "not stamped" for a worker deployed any other way.
+          commit=$(jq -r '.sourceSha // "not stamped"' body.json 2>/dev/null || echo "not stamped")
+
+          # A worker months behind main still answers /v1/health. Production did
+          # on 2026-12-01 while the site's statistics, reports and region check
+          # met 404s. So every /v1 route the shipped site calls is asked too,
+          # anonymously and read-only (qa/worker-routes.mjs says why that is safe).
+          if ! routes=$(node qa/worker-routes.mjs "$BASE" 2>&1); then
+            emit ok false
+            emit_detail "/v1/health answered, but the worker is behind the site. $routes"
+            exit 0
+          fi
           emit ok true
-          emit_detail "HTTP 200, db and kv both answered, writes: $writes."
+          emit_detail "HTTP 200, db and kv both answered, writes: $writes, commit: $commit. $routes"
 
       - name: Open or close the alert issue
         env:

@@ -105,6 +105,9 @@
    */
   const linkSettled = new Set();
   const linkAsking = new Set();
+  /** The paid licence last seen landing after the account answered; see linkLicenceThatLanded(). */
+  let landedSeen = null;
+  let billingWatched = false;
   /**
    * The pending link as last written, for a browser whose storage refuses it
    * (quota, blocked site data): the in-page retries read this copy.
@@ -456,6 +459,37 @@
     const held = heldPaidLicence();
     if (!held || held === accountLicenceId || linkSettled.has(held) || linkAsking.has(held) || !session?.token) return;
     linkLicence(held).catch(() => {});
+  }
+
+  /**
+   * A paid licence that lands after the account has answered (a claim that
+   * finishes just after /v1/me) is linked when it lands. adopt() links only
+   * what the browser held when the answer came, so this purchase reached the
+   * account only on the next load: checkout-link-owner's 401 case failed in
+   * CI, and 3 runs in 16 under load, whenever /v1/me answered first. Before
+   * the account answers, adopt() is the one that decides (it knows whether
+   * the account already names the licence), so nothing is sent here then.
+   */
+  async function linkLicenceThatLanded() {
+    const held = heldPaidLicence();
+    if (!held || held === landedSeen || !snapshot) return;
+    landedSeen = held;
+    // This account's own pending checkout reference most likely names this
+    // very purchase (the return page's): asked again first, and deduplicated
+    // with the return page's own retry, its answer names the licence, and
+    // linkHeldLicence() then has nothing to send. Only a licence no reference
+    // of this account's covers (the 401 case) goes by its id.
+    await retryPendingLink().catch(() => null);
+    if (snapshot) linkHeldLicence(snapshot.licenseId);
+  }
+
+  /** Hear every licence billing stores, once per page, signed in or not yet. */
+  function watchLandedLicences() {
+    if (billingWatched || !global.VTBilling?.onChange) return;
+    billingWatched = true;
+    global.VTBilling.onChange(() => {
+      linkLicenceThatLanded().catch(() => {});
+    });
   }
 
   /**
@@ -1310,6 +1344,7 @@
     afterIdle(() => {
       ensureMethods().catch(() => null);
     });
+    watchLandedLicences();
     if (!session?.token) {
       emit();
       return getState();

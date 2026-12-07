@@ -1110,7 +1110,12 @@ test.describe("Admin page", () => {
         (seen[m[1]] = seen[m[1]] || {})[name] = stamp[1];
       }
     }
-    expect(Object.keys(seen["css/styles.css"]).sort()).toEqual([...pages].sort());
+    // index.html loads its stylesheets as one bundle (qa/bundles.json), css/styles.css among them
+    const holder = JSON.parse(fs.readFileSync(path.join(root, "qa/bundles.json"), "utf8")).bundles.find((b) => b.members.includes("css/styles.css"));
+    expect(holder, "control: css/styles.css is in a bundle").toBeTruthy();
+    const viaBundle = Object.keys(seen[`css/bundles/${holder.name}.css`] || {});
+    expect(viaBundle, "control: index.html loads it through the bundle").toEqual(["index.html"]);
+    expect([...Object.keys(seen["css/styles.css"]), ...viaBundle].sort()).toEqual([...pages].sort());
     for (const [file, byPage] of Object.entries(seen)) {
       expect(new Set(Object.values(byPage)).size, `${file}: ${JSON.stringify(byPage)}`).toBe(1);
     }

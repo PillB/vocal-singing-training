@@ -371,3 +371,59 @@ assertions or call a serial result equivalent to a parallel performance proof.
 All six isolated C14 inputs were independently checked through JSON
 persistence against the real reader and exact retained mutation: correct
 rejects, mutant accepts; hosted integrated browser proof remains required.
+
+## 2026-12-07 — First load: bundles, a lazy exercise runtime, a CI budget
+
+See [docs/64](64-FIRST-LOAD-BUNDLES.md) for the measurements, the design and
+every trade-off. Base main 1421c88.
+
+Observed root cause: index.html ran 57 parser-blocking scripts, each a
+request, a parse and an evaluation before the first draw. On Lighthouse's
+slow 4G as DevTools applies it with a 4x slower CPU (h2 + gzip, median of
+five cold loads after a warm-up) main was ready after 8.9 s with 983 KB of
+gzip JavaScript asked for before ready. Built into a core bundle, a
+stylesheet bundle and an exercise runtime fetched after ready, the same
+measure reads 3.25 s (3.20-3.27) and 300.9 KB (budget 3.5 s, 600 KB). Measured routes
+rejected: one bundle with the runtime (5.77 s), stylesheets left as 13
+files (3.54 s), `defer` (DOM ready unchanged at 3.24 s, and the cover let go
+0.2 s before the app had run).
+
+Shared-path regressions found and fixed in this round: an English visitor's
+hold let go when billing-config.js failed before the strings' bundle had
+run (boot-head now waits for the parser); boot-head.js queued behind the
+core bundle on HTTP/2 (preloaded first; HTTP/2 and HTTP/3 send scripts of
+one priority in request order); a literal `<body>` in a head comment ended
+the trickling test server's head; the admin stylesheet test and nine browser
+routes still aimed at member addresses that no longer fire (a static guard,
+tests/node/bundle-routes.test.mjs, now refuses one); tests that read the
+runtime's globals before it arrived; and a tab opened before a deploy that
+would have run the new runtime against the old app (every script bundle
+now records its build; the runtime runs only on its own, and asks for a
+reload otherwise).
+
+Simulated source drift: a member edited without a rebuild fails
+`npm run lint` (`qa/build-bundles.mjs --check`) by name, on a tree of its
+own in tests/node/build-bundles.test.mjs; a browser mutant on a member is
+judged on a bundle rebuilt from it and the tree is rebuilt after
+(qa/mutate.mjs needsRebuild, tests/node/mutant-rebuild.test.mjs).
+
+Mutants (all killed): BB1-BB12, RL1-RL7, PB1-PB4, PS1-PS2, BH1-BH5,
+MR1-MR2 (lint set) and D89-D99 (boot set), with D34, D55, D56, D79-D82
+re-anchored on the bundled page. Full Chromium suite before the last fixes: 2,406 passed, 25 failed. Twenty-four were tests that read the exercise runtime before it arrived, a deep link under a held clock, and the egress control's choice of file; fixed, their 13 files rerun: 251 of 253 pass, and runtime-gate 6 of 6. Of the two left, the toast placement case passes alone (its file was edited mid-run), and the sound-paused banner at 320x568 fails the same way on main 1421c88 in this container (pre-existing, environment-dependent geometry; not touched here). s14 staccato failed once under full-suite load and passed on rerun.
+
+Red-team passes: (1) failure paths: a member that throws, a bundle that
+fails, a runtime that fails, is slow, or is of another build; (2) ordering:
+CSP before preloads, preload order against h2 priorities, the last open
+wins, navigation cancels; (3) tests that could pass holding nothing: member
+routes, holds served whole, a mutant judged on a stale bundle; (4) privacy
+and data: Save-Data skips the prefetch, nothing new leaves the page;
+(5) measurement validity: the drawn guard, the median of five, Kbps against
+bytes, a CPU index per runner. Aesthetic passes: the loading word's timing
+(300 ms, so a cached runtime never shows it), its wording in both
+languages, the boot cover held over an exercise address so the home never
+flashes, and the tour kept off an exercise the address asked for. These
+are browser-test and reading passes, not device or human sign-off.
+
+Sources: [pmeenan/http2priorities](https://github.com/pmeenan/http2priorities),
+[HTTP/3 prioritization (perfplanet)](https://calendar.perfplanet.com/2022/http-3-prioritization-demystified/),
+Lighthouse `core/config/constants.js` (throttling), [MDN reportError](https://developer.mozilla.org/en-US/docs/Web/API/reportError).

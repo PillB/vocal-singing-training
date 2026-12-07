@@ -2,7 +2,7 @@ name: Quality and production regressions
 
 # PR gate: lint + catalog + Node/Worker + mutation check, the browser mutation sets
 # (one job each), then the headless Chromium suite in 4 balanced shards (one generated
-# test per exercise).
+# test per exercise), and the first-load budget (perf-budget).
 # Nightly / manual: the headed "watch" sweeps (Playwright project `sweep`)
 # and the live GitHub Pages check. Those take ~40 min, write screenshots and
 # reports, and were never meant to gate a pull request.
@@ -56,6 +56,31 @@ jobs:
         with:
           name: integration-focus-failures
           path: test-results/
+
+  # The first load on Lighthouse's slow 4G with a 4x slower CPU (qa/perf-budget.mjs): the app ready within 3.5 s
+  # (the median of five cold loads, after a warm-up) and at most 600 KB of gzip JavaScript asked for before then.
+  # The report is kept whatever the result (each run's times, the scripts it counted, the machine's unthrottled CPU
+  # index), so a red run can be read, not only re-run.
+  perf-budget:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npx playwright install --with-deps chromium
+      - name: First-load budget (ready within 3.5 s on slow 4G with a 4x slower CPU, at most 600 KB of first-load JS)
+        run: npm run perf:budget
+      - name: Keep the measurements
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: perf-budget
+          path: test-results/perf-budget.json
+          if-no-files-found: ignore
 
   safari-layout:
     runs-on: macos-latest

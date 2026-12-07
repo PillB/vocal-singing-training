@@ -12,6 +12,10 @@
  *
  * Exit code 1 when any mutant survives or an anchor no longer matches (so a
  * refactor that moves the code cannot silently retire its mutant).
+ *
+ * A mutant judged in a browser that edits a member of a bundle (qa/bundles.json)
+ * builds the bundles after planting it and again after putting the file back
+ * (needsRebuild): the page runs the bundles, not the member files.
  */
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
@@ -540,9 +544,43 @@ export const MUTANTS = {
     // written with an escape so this row does not count as a second occurrence of the line it edits.
     ["L69 the anchor check lets an anchor found twice through, so a mutant may land on the wrong copy of its text (PR #54)", "qa/mutate.mjs", "    if (src.split(e.from).length !\u003d= 2) return null;", "    if (src.split(e.from).length < 2) return null;", ["tests/node/mutant-anchors.test.mjs"]],
     ["L70 the anchor check lets a lost anchor through, so a stale mutant is found only half an hour into its set's job (PR #54)", "qa/mutate.mjs", "    if (src.split(e.from).length !\u003d= 2) return null;", "    if (src.split(e.from).length > 2) return null;", ["tests/node/mutant-anchors.test.mjs"]],
-    ["L7 empty wait-may-fail reason accepted", "qa/lint-playwright-waits.mjs", "/wait-may-fail:\\s*\\S/", "/wait-may-fail:/"]
+    ["L7 empty wait-may-fail reason accepted", "qa/lint-playwright-waits.mjs", "/wait-may-fail:\\s*\\S/", "/wait-may-fail:/"],
   // A mutant that edits a hashed asset (js/css) turns "every versioned asset matches its recorded content" red whatever
   // else is wrong, so it names the one test it is meant to be judged by (red-team: L25 and L26 were killed by the manifest).
+    // The bundles (qa/build-bundles.mjs), the exercise runtime's loader, the first-load budget and the browser tests'
+    // bundle helper, each judged by the test written for it.
+    ["BB1 the members joined without their try/catch: one that throws as it loads stops every member after it", "qa/build-bundles.mjs", "return `/*! vt:member ${file} */try{${out.code}\\n}catch(e){${REPORT}}\\n`;", "return `/*! vt:member ${file} */${out.code}\\n`;", ["tests/node/build-bundles.test.mjs"]],
+    ["BB2 a member's throw swallowed: the window's error listeners never hear of it", "qa/build-bundles.mjs", "export const REPORT = \"window.reportError?reportError(e):setTimeout(function(){throw e})\";", "export const REPORT = \"void e\";", ["tests/node/build-bundles.test.mjs"]],
+    ["BB3 what esbuild warns about is built anyway: an unclosed brace swallows the next stylesheet's rules", "qa/build-bundles.mjs", "  if (out.warnings.length) throw", "  if (false) throw", ["tests/node/build-bundles.test.mjs"]],
+    ["BB4 the version names the bundle, not its bytes: a changed bundle keeps its address and a cached copy", "qa/build-bundles.mjs", "    versions[bundlePath(b)] = hashOf(text);", "    versions[bundlePath(b)] = hashOf(b.name);", ["tests/node/build-bundles.test.mjs"]],
+    ["BB5 a member the page also loads by itself is let through: it runs twice", "qa/build-bundles.mjs", "return b.members.filter((m) => named.has(m))", "return b.members.filter((m) => false && named.has(m))", ["tests/node/build-bundles.test.mjs"]],
+    ["BB6 a member listed in two bundles is accepted: it runs twice", "qa/build-bundles.mjs", "  if (seen.has(member)) return", "  if (false) return", ["tests/node/build-bundles.test.mjs"]],
+    ["BB7 drift compares only that the files exist: a stale bundle passes the check", "qa/build-bundles.mjs", " || readFileSync(path.join(root, f), \"utf8\") !== text).map", ").map", ["tests/node/build-bundles.test.mjs"]],
+    ["BB8 a template commented out counts as holding the lazy runtime: the page never fetches it", "qa/build-bundles.mjs", "  const plain = html.replace(/<!--[\\s\\S]*?-->/g, \"\");\n  const read = live(plain);\n  return cfg.bundles", "  const plain = html;\n  const read = live(plain);\n  return cfg.bundles", ["tests/node/build-bundles.test.mjs"]],
+    ["BB9 the lazy runtime run by the page as well as held in its template is let through: fetched in the first load's way", "qa/build-bundles.mjs", "if (b.load === \"lazy\" && (running !== 0 || held !== 1))", "if (b.load === \"lazy\" && held !== 1)", ["tests/node/build-bundles.test.mjs"]],
+    ["BB10 a stylesheet may load lazily: the page paints without its rules", "qa/build-bundles.mjs", "  const loads = b.kind === \"css\" ? [\"page\"] : [...LOADS];", "  const loads = [...LOADS];", ["tests/node/build-bundles.test.mjs"]],
+    ["RL1 a second open while the runtime is on its way asks for it again: two copies run", "js/runtime-loader.js", "    if (pending) return pending;\n", "", ["tests/node/runtime-loader.test.mjs"]],
+    ["RL2 a failed request is never asked again: no exercise opens until a reload", "js/runtime-loader.js", "        pending = null;\n        if (s.parentNode)", "        if (s.parentNode)", ["tests/node/runtime-loader.test.mjs"]],
+    ["RL3 a runtime that ran without its modes is taken for one: Start answered by nothing", "js/runtime-loader.js", "        if (ready()) return resolve();", "        return resolve();", ["tests/node/runtime-loader.test.mjs"]],
+    ["RL4 the prefetch runs in the first load's way, at once", "js/runtime-loader.js", "if (typeof global.requestIdleCallback === \"function\") global.requestIdleCallback(go, { timeout: 1000 });\n    else setTimeout(go, 200);", "go();", ["tests/node/runtime-loader.test.mjs"]],
+    ["RL5 a visitor who asked to save data is sent the runtime anyway", "js/runtime-loader.js", "    if (ready() || pending || skew || savingData()) return;", "    if (ready() || pending || skew) return;", ["tests/node/runtime-loader.test.mjs"]],
+    ["RL6 a runtime of another build asked for again at every open: the server sends the same, and the visitor waits each time", "js/runtime-loader.js", "    if (skew) return Promise.reject(skew);\n", "", ["tests/node/runtime-loader.test.mjs"]],
+    ["RL7 a runtime of another build reported as a failed line: the visitor is told to check a connection that is fine", "js/runtime-loader.js", "        skew.code = \"skew\";\n", "", ["tests/node/runtime-loader.test.mjs"]],
+    ["BB11 a runtime of another build runs on the page all the same: new code against the old app", "qa/build-bundles.mjs", "if(${same.join(\"&&\") || \"true\"}){", "if(true){", ["tests/node/build-bundles.test.mjs"]],
+    ["BB12 the build id leaves out the members: a deploy that changes only code keeps it, and an old page runs the new runtime", "qa/build-bundles.mjs", "(isScript(b) ? bodies[i] : \"\")", "(isScript(b) ? \"\" : \"\")", ["tests/node/build-bundles.test.mjs"]],
+    ["PB1 a script still downloading at ready is left out of first-load JS", "qa/perf-budget.mjs", "isScript(e) && e.startTime < readyAt", "isScript(e) && e.responseEnd < readyAt", ["tests/node/perf-budget.test.mjs"]],
+    ["PB2 a run marked ready before the app had drawn anything counts as a time", "qa/perf-budget.mjs", "    else if (!(r.drawnAtReady > 0)) problems.push", "    else if (false) problems.push", ["tests/node/perf-budget.test.mjs"]],
+    ["PB3 the gate judges the fastest run, so one quick run passes a slow page", "qa/perf-budget.mjs", "  const mid = median(runs.map((r) => r.readyMs));", "  const mid = Math.min(...runs.map((r) => r.readyMs));", ["tests/node/perf-budget.test.mjs"]],
+    ["PB4 DevTools handed Kbps as if bytes per second: a line 128 times slower than slow 4G", "qa/perf-budget.mjs", "    downloadThroughput: Math.floor((t.downloadThroughputKbps * 1024) / 8),", "    downloadThroughput: t.downloadThroughputKbps,", ["tests/node/perf-budget.test.mjs"]],
+    ["PS1 the server sends text uncompressed: every byte counted three times over", "qa/perf-server.mjs", "  const gzip = COMPRESSIBLE.test(ext) && /\\bgzip\\b/.test(acceptEncoding);", "  const gzip = false;", ["tests/node/perf-budget.test.mjs"]],
+    ["PS2 a path that climbs out of the tree is served", "qa/perf-server.mjs", "  if (file !== root && !file.startsWith(root + path.sep)) return null;\n", "", ["tests/node/perf-budget.test.mjs"]],
+    ["BH1 a hold serves the whole bundle at once: the held member runs at once and the test holds nothing", "tests/helpers/bundles.js", "    if (how && holdable(how.hold)) parts.push", "    if (false) parts.push", ["tests/node/bundle-helper.test.mjs"]],
+    ["BH2 a member the bundle lacks is served as if it were there: the test passes with nothing changed", "tests/helpers/bundles.js", "  if (missing.length) throw", "  if (false) throw", ["tests/node/bundle-helper.test.mjs"]],
+    ["BH3 a replacement runs outside the try/catch a built member has", "tests/helpers/bundles.js", "  return `/*! vt:member ${file} */try{${code}\\n}catch(e){${REPORT}}\\n`;", "  return `/*! vt:member ${file} */${code}\\n`;", ["tests/node/bundle-helper.test.mjs"]],
+    ["BH4 a hold allowed on the lazy runtime, where document.write after the page is read replaces the page", "tests/helpers/bundles.js", "    if (kind === \"hold\" && (b.load !== \"page\" || (b.kind || \"js\") !== \"js\")) throw", "    if (false) throw", ["tests/node/bundle-helper.test.mjs"]],
+    ["BH5 a routed runtime loses the close of its build's block: it no longer parses, and the test runs no runtime", "tests/helpers/bundles.js", "tail + (last ? end : \"\") + ask", "tail + ask", ["tests/node/bundle-helper.test.mjs"]],
+    ["MR1 a browser mutant on a bundle's member is judged on the bundle built before it: it survives unseen", "qa/mutate.mjs", "    if (rebuild && !buildBundles(root)) return \"UNBUILT\";\n", "", ["tests/node/mutant-rebuild.test.mjs"]],
+    ["MR2 the bundles are left built from the last mutant: the tree, and the next set, run a mutated page", "qa/mutate.mjs", "    originals.forEach((src, f) => writeFileSync(f, src));\n    if (rebuild && !buildBundles(root)) throw", "    originals.forEach((src, f) => writeFileSync(f, src));\n    if (false) throw", ["tests/node/mutant-rebuild.test.mjs"]],
   ].map(([name, file, from, to, only]) => ({ name, file, from, to, cmd: node(only || LINT_TESTS) })),
   // What a pitch frame may score (PR #25's grace-held label, the s9 challenge).
   scoring: [
@@ -1040,7 +1078,7 @@ export const MUTANTS = {
     ["D31 a first load at another view's address flashes the home's hero", "js/boot-head.js", "    if (location.hash || String(nav.name || \"\").indexOf(\"#\") !== -1) return true;\n", "", "tests/redteam-boot-a11y-privacy.spec.js", "first load at #"],
     ["D32 the markup's hero title is not the one the app writes for someone new: it changes as the app starts", "js/i18n.js", "\"first.titleMarkup\": \"Entrena tu voz 3\\u00a0minutos", "\"first.titleMarkup\": \"Entrena tu voz 5\\u00a0minutos", "tests/redteam-boot-a11y-privacy.spec.js", "the hero's words show at once"],
     ["D33 the first load's hero shows buttons that do nothing yet", "css/styles.css", "html.vt-boot-hero:not(.vt-boot-ready) #more-ways {\n  display: none;\n}\n", "", "tests/redteam-boot-a11y-privacy.spec.js", "the hero's words show at once"],
-    ["D34 the hold ends before the app has drawn the page, which then jumps", "js/boot-ready.js", "  if (document.readyState === \"loading\") document.addEventListener(\"DOMContentLoaded\", ready);\n  else ready();", "  ready();", "tests/redteam-boot-a11y-privacy.spec.js", "a later load: the markup's home|the hero's words show at once"],
+    ["D34 the hold ends before the app has drawn the page, which then jumps", "js/boot-ready.js", "  if (document.readyState === \"loading\") document.addEventListener(\"DOMContentLoaded\", drawn);\n  else drawn();", "  drawn();", "tests/redteam-boot-a11y-privacy.spec.js", "a later load: the markup's home|the hero's words show at once"],
     // PR #42 review: the first load's hero as the app draws it, at every width, arm and way in
     ["D35 a first load with an experiment's arm forced in the address shows a hero the app then rewrites", "js/boot-head.js", "      if (name.indexOf(\"ab_\") === 0) arm = true;", "      if (false) arm = true;", "tests/redteam-boot-a11y-privacy.spec.js", "first load at \\?"],
     ["D36 a person who read the guide first is held like a returning one: the guide's statistics id taken for the app's", "js/boot-head.js", "\"vt_tour_v1\", \"vt_mic_sens\"];", "\"vt_tour_v1\", \"vt_mic_sens\", \"vt_ab_v1\"];", "tests/redteam-boot-a11y-privacy.spec.js", "straight from the guide"],
@@ -1063,8 +1101,8 @@ export const MUTANTS = {
     ["D53 the first load's hero shows without its intro line (the largest words on a phone, so the page's content waits for the app)", "css/styles.css", "html.vt-boot-hero:not(.vt-i18n-pending) #start-panel {\n  visibility: visible;\n}\n", "html.vt-boot-hero:not(.vt-i18n-pending) #start-panel {\n  visibility: visible;\n}\nhtml.vt-boot-pending.vt-boot-hero #start-sub {\n  display: none;\n}\n", "tests/redteam-boot-a11y-privacy.spec.js", "the hero's words show at once"],
     // Review 5 of PR #42: the scripts found one by one, and what the hold did around the app's start
     ["D54 a reload at the top is held whole: the hero the app draws there shows only seconds later", "js/boot-head.js", "    if (history.state && history.state.y > 0) return true;", "    if (nav.type === \"reload\" || nav.type === \"back_forward\") return true;", "tests/redteam-boot-a11y-privacy.spec.js", "site data blocked"],
-    ["D55 app.js is preloaded at another address: it is asked for only once the scripts before it have run, and fetched twice", "index.html", "<link rel=\"preload\" href=\"js/app.js?v=", "<link rel=\"preload\" href=\"js/app.js?x=", "tests/redteam-boot-a11y-privacy.spec.js", "asks for every script at once"],
-    ["D56 app.js is not preloaded where it runs (the static check)", "index.html", "<link rel=\"preload\" href=\"js/app.js?v=", "<link rel=\"preload\" href=\"js/app.js?x=", "tests/node/boot-preload.test.mjs", ""],
+    ["D55 the core bundle is preloaded at another address: it is asked for only once the scripts before it have run, and fetched twice", "index.html", "<link rel=\"preload\" href=\"js/bundles/core.js?v=", "<link rel=\"preload\" href=\"js/bundles/core.js?x=", "tests/redteam-boot-a11y-privacy.spec.js", "asks for every script at once"],
+    ["D56 the core bundle is not preloaded where it runs (the static check)", "index.html", "<link rel=\"preload\" href=\"js/bundles/core.js?v=", "<link rel=\"preload\" href=\"js/bundles/core.js?x=", "tests/node/boot-preload.test.mjs", ""],
     ["D57 where scrollbars take room, the page keeps none for them: the header and the hero move 7.5 px sideways as the app starts, and between views", "css/styles.css", "html.vt-scrollbar-room {\n  scrollbar-gutter: stable;\n}\n", "", "tests/redteam-boot-a11y-privacy.spec.js", "scrollbars that take room"],
     ["D58 the hero is shown by its own rule only while held: under reduced motion it blinks out when its last resort lets the page go", "css/styles.css", "html.vt-boot-hero:not(.vt-i18n-pending) #start-panel {", "html.vt-boot-pending.vt-boot-hero:not(.vt-i18n-pending) #start-panel {", "tests/redteam-boot-a11y-privacy.spec.js", "reduced motion"],
     ["D59 the hero shows through the hidden body while the page waits for its English strings: the Spanish hero under lang=en", "css/styles.css", "html.vt-boot-hero:not(.vt-i18n-pending) #start-panel {", "html.vt-boot-hero #start-panel {", "tests/redteam-boot-a11y-privacy.spec.js", "only the English choice"],
@@ -1090,10 +1128,22 @@ export const MUTANTS = {
     ["D39 a loop experiment switched on while a first load shows the control arm's hero", "js/experiments-config.js", "    loop_home_2026_10: {\n      enabled: false,", "    loop_home_2026_10: {\n      enabled: true,", "tests/node/static-copy.test.mjs", ""],
     ["D40 the markup's hero title is not first.titleMarkup, so an English first load shows it in Spanish", "index.html", 'data-i18n="first.titleMarkup"', 'data-i18n="first.title"', "tests/node/static-copy.test.mjs", ""],
     // Review 6 of PR #42 (rt4): what the static check missed, read as the parser reads the page
-    ["D79 a script that never runs (another type) is preloaded all the same: a wasted download", "index.html", "<script src=\"js/wake-lock.js?v=", "<script type=\"text/plain\" src=\"js/wake-lock.js?v=", "tests/node/boot-preload.test.mjs", ""],
-    ["D80 a script fetched in another mode (a module) than its preload: fetched twice", "index.html", "<script src=\"js/wake-lock.js?v=", "<script type=\"module\" src=\"js/wake-lock.js?v=", "tests/node/boot-preload.test.mjs", ""],
-    ["D81 the same, judged in the browser: a second download the parser does not wait for, seen once the page has loaded", "index.html", "<script src=\"js/wake-lock.js?v=", "<script type=\"module\" src=\"js/wake-lock.js?v=", "tests/redteam-boot-a11y-privacy.spec.js", "asks for every script at once"],
-    ["D82 the preloads stand before the hero's end: the parser sets up 53 requests before the first paint's markup is read", "index.html", "        </section>\n\n        <!-- The scripts at the end of the body, asked for now", "        <!-- The scripts at the end of the body, asked for now", "tests/node/boot-preload.test.mjs", ""],
+    ["D79 a script that never runs (another type) is preloaded all the same: a wasted download", "index.html", "<script src=\"js/billing-config.js?v=", "<script type=\"text/plain\" src=\"js/billing-config.js?v=", "tests/node/boot-preload.test.mjs", ""],
+    ["D80 a script fetched in another mode (a module) than its preload: fetched twice", "index.html", "<script src=\"js/bundles/core.js?v=", "<script type=\"module\" src=\"js/bundles/core.js?v=", "tests/node/boot-preload.test.mjs", ""],
+    ["D81 the same, judged in the browser: a second download the parser does not wait for, seen once the page has loaded", "index.html", "<script src=\"js/bundles/core.js?v=", "<script type=\"module\" src=\"js/bundles/core.js?v=", "tests/redteam-boot-a11y-privacy.spec.js", "asks for every script at once"],
+    ["D82 a script above the preloads: they are asked for only once it has arrived and run, a round trip later", "index.html", "    <!-- Asked for here, before the first script that stops the parser", "    <script src=\"js/frame-guard.js\"></script>\n    <!-- Asked for here, before the first script that stops the parser", "tests/node/boot-preload.test.mjs", ""],
+    // The exercise runtime fetched after the first load (js/runtime-loader.js), and an open that waits for it
+    ["D90 the hold ends before an address's exercise has its runtime: the home shows, then the exercise replaces it", "js/boot-ready.js", "    var wait = app && typeof app.settled === \"function\" ? app.settled() : null;", "    var wait = null;", "tests/runtime-gate.spec.js", "held until the exercise is drawn"],
+    ["D91 an exercise opens before its runtime has run: Start on screen with nothing to answer it", "js/app.js", "    if (!findExercise(id) || !R || R.ready()) {", "    if (true) {", "tests/runtime-gate.spec.js", "Start is never shown before"],
+    ["D92 an open still lands after the visitor went to another page", "js/app.js", "      () => {\n        if (token !== openToken) return;\n        settle();", "      () => {\n        settle();", "tests/runtime-gate.spec.js", "going to another page meanwhile"],
+    ["D93 going to another page leaves the open waiting: it lands there later", "js/app.js", "    if (name !== \"exercise\") cancelPendingOpen();\n", "", "tests/runtime-gate.spec.js", "going to another page meanwhile"],
+    ["D94 an open waits for the runtime in silence", "js/app.js", "setTimeout(() => toast(tt(\"toast.runtimeLoading\"), { durationMs: 8000 }), 300)", "setTimeout(() => 0, 300)", "tests/runtime-gate.spec.js", "says it is loading"],
+    ["D95 a runtime that fails to arrive fails in silence", "js/app.js", "        toast(tt(err?.code === \"skew\" ? \"toast.runtimeUpdated\" : \"toast.runtimeFailed\"), { kept: true });\n", "", "tests/runtime-gate.spec.js", "fails to arrive says so"],
+    ["D96 the intro tour starts over the exercise an address asked for", "js/app.js", "    if (state.view === \"home\" && !openPending) VTTour.maybeAutoStart();", "    if (state.view === \"home\") VTTour.maybeAutoStart();", "tests/runtime-gate.spec.js", "the tour does not start over it"],
+    ["D97 the runtime is fetched at ready whatever the visitor asked: a data saver pays for it before it is needed", "js/boot-ready.js", "      if (window.VTRuntime) window.VTRuntime.prefetch();", "      if (window.VTRuntime) window.VTRuntime.load().catch(function () {});", "tests/runtime-gate.spec.js", "saving data"],
+    ["D98 a script that fails before the strings lets go of an English visitor's hold at once: the Spanish page shows until the bundle has come", "js/boot-head.js", "    if (document.readyState === \"loading\") document.addEventListener(\"DOMContentLoaded\", letGo);\n    else letGo();", "    letGo();", "tests/redteam-boot-a11y-privacy.spec.js", "the guard holds when a script before the strings cannot be fetched"],
+    ["D99 a runtime of another build than the page is reported as a failed line: the visitor checks a connection that is fine, and no reload is asked for", "js/app.js", "tt(err?.code === \"skew\" ? \"toast.runtimeUpdated\" : \"toast.runtimeFailed\")", "tt(\"toast.runtimeFailed\")", "tests/runtime-gate.spec.js", "another build"],
+    ["D89 boot-head.js not asked for first: behind the bundle, on a server that sends scripts one after another in the order asked, the parser waits for all of it", "index.html", "<link rel=\"preload\" href=\"js/boot-head.js?v=", "<link rel=\"prefetch\" href=\"js/boot-head.js?v=", "tests/node/boot-preload.test.mjs", ""],
     ["D83 site-version.js deferred: the visitor's design is painted after the first frame", "index.html", "<script src=\"js/site-version.js?v=", "<script defer src=\"js/site-version.js?v=", "tests/node/boot-preload.test.mjs", ""],
     ["D84 a scrollbar's room is kept where scrollbars take none: a phone-wide page in a headless run is laid out 15 px narrower than the phone", "js/boot-head.js", "  if (probe.offsetWidth > probe.clientWidth) html.classList.add(\"vt-scrollbar-room\");", "  html.classList.add(\"vt-scrollbar-room\");", "tests/redteam-boot-a11y-privacy.spec.js", "keeps none of a scrollbar's room"],
     ["D85 no scrollbar's room is kept where scrollbars take room: the header moves sideways as the app starts", "js/boot-head.js", "  if (probe.offsetWidth > probe.clientWidth) html.classList.add(\"vt-scrollbar-room\");", "  if (probe.offsetWidth < probe.clientWidth) html.classList.add(\"vt-scrollbar-room\");", "tests/redteam-boot-a11y-privacy.spec.js", "does not move sideways as the app starts"],
@@ -2629,19 +2679,39 @@ export function mutatedTexts(m, root = process.cwd()) {
  * when two layers of one defence are both gone (an end-to-end test behind a
  * sink escape and a normalisation upstream of it). Every anchor must occur
  * exactly once in the text it is applied to, or the result is ANCHOR.
- * @returns {"KILLED"|"SURVIVED"|"ANCHOR"}
+ * @returns {"KILLED"|"SURVIVED"|"ANCHOR"|"UNBUILT"}
  */
 export function tryMutant(m, root = process.cwd()) {
   const edits = mutantEdits(m, root);
   const originals = new Map(edits.map((e) => [e.file, readFileSync(e.file, "utf8")]));
   const mutated = mutatedTexts(m, root);
   if (!mutated) return "ANCHOR";
+  const rebuild = needsRebuild(m, root);
   mutated.forEach((src, f) => writeFileSync(f, src));
   try {
+    if (rebuild && !buildBundles(root)) return "UNBUILT";
     return runTests(m.cmd, root) ? "SURVIVED" : "KILLED";
   } finally {
     originals.forEach((src, f) => writeFileSync(f, src));
+    if (rebuild && !buildBundles(root)) throw new Error(`the bundles did not build again after ${m.name}:\n${lastFailure}`);
   }
+}
+
+/**
+ * Whether a mutant reaches the browser only through a rebuilt bundle: index.html runs its scripts and stylesheets
+ * from js/bundles and css/bundles (qa/build-bundles.mjs), so a defect planted in a member and judged in a browser was
+ * judged on the bundle built before it, and survived without having been seen. Node tests read the sources.
+ */
+export function needsRebuild(m, root = process.cwd()) {
+  if (!m.cmd.some((a) => /playwright/.test(a))) return false;
+  const cfg = JSON.parse(readFileSync(path.join(root, "qa/bundles.json"), "utf8"));
+  const members = new Set(cfg.bundles.flatMap((b) => b.members).concat("qa/bundles.json"));
+  return mutantEdits(m, root).some((e) => members.has(path.relative(root, e.file).split(path.sep).join("/")));
+}
+
+/** Build the bundles from the sources as they stand; false (and the reason in lastFailure) when they do not build. */
+function buildBundles(root) {
+  return runTests([process.execPath, "qa/build-bundles.mjs"], root);
 }
 
 function main(sets) {
@@ -2660,6 +2730,7 @@ function main(sets) {
       const r = tryMutant(m);
       if (r !== "KILLED") bad++;
       console.log(`${r.padEnd(8)} [${set}] ${m.name}`);
+      if (r === "UNBUILT") console.log(`--- the planted defect does not build (qa/build-bundles.mjs): plant one that does ---\n${lastFailure}\n--- end ---`);
     }
     // The rate the Node jobs' time budget is kept with (SECONDS_PER_MUTANT in tests/node/mutation-matrix.test.mjs, QA-75).
     const each = (performance.now() - began) / 1000 / MUTANTS[set].length;

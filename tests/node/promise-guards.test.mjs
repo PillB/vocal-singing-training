@@ -137,6 +137,10 @@ export const EGRESS = {
     "renderBar › setAttribute:href": [1, "the consent bar's link to the privacy page"]
   },
   "js/reminders.js": { "downloadIcs › set:href": [1, "the calendar file the visitor downloads, from a blob: address"] },
+  "js/runtime-loader.js": {
+    "fetchRuntime › createElement:script": [1, "the exercise runtime, this site's own js/bundles/practice.js, fetched once the app is ready or an exercise is opened"],
+    "fetchRuntime › set:src": [1, "its address, read from the page's own <template id=\"vt-lazy-practice\">: a same-site file, nothing of the visitor in it"]
+  },
   "js/reports.js": {
     "mineSection button › VTAccount.request": [1, "the visitor's own bug reports (GET)"],
     "send › VTAccount.request": [1, "a bug report the visitor typed and pressed send on"]

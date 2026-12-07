@@ -13,8 +13,11 @@
  * page's own (an extension, a local override) or an edited copy of the
  * files. Paid access rests on the server-signed license for that reason.
  */
+const fs = require("fs");
+const path = require("path");
 const { test, expect } = require("@playwright/test");
 const { enableQaPro } = require("./helpers/billing");
+const { routeMembers } = require("./helpers/bundles");
 
 const BASE = process.env.BASE_URL || "http://127.0.0.1:8765";
 
@@ -91,12 +94,20 @@ test("control: with the freeze stripped from the served files, the same lines do
     "billing.js": /\n\s*Object\.defineProperty\(global, "VTBilling"[^\n]*/,
     "license.js": /\n\s*Object\.defineProperty\(global, "VTLicense"[^\n]*/
   };
-  await page.route(/\/js\/(billing-config|billing|license)\.js(\?.*)?$/, async (route) => {
+  // billing-config.js is a file of its own; billing.js and license.js run inside the core bundle (qa/bundles.json),
+  // so each is served there from its source with the freeze taken out
+  const unfrozen = (file) => {
+    const source = fs.readFileSync(path.join(__dirname, "..", "js", file), "utf8");
+    const out = source.replace(strip[file], "");
+    expect(out, `control: the freeze was found in ${file}`).not.toBe(source);
+    return out;
+  };
+  await page.route(/\/js\/billing-config\.js(\?.*)?$/, async (route) => {
     const res = await route.fetch();
-    const file = new URL(route.request().url()).pathname.split("/").pop();
-    const body = (await res.text()).replace(strip[file], "");
+    const body = (await res.text()).replace(strip["billing-config.js"], "");
     await route.fulfill({ response: res, body });
   });
+  await routeMembers(page, { "js/billing.js": { code: unfrozen("billing.js") }, "js/license.js": { code: unfrozen("license.js") } });
   // Every route must unlock here, or its test above proves nothing
   for (const name of Object.keys(ROUTES)) {
     await boot(page);

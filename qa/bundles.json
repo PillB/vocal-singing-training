@@ -1,0 +1,97 @@
+{
+  "$comment": [
+    "What qa/build-bundles.mjs builds (npm run assets:bump). Members run in the order listed, the order index.html used to load them as separate scripts.",
+    "Not here, and loaded by index.html as files of their own: js/boot-head.js and js/site-version.js (blocking in <head>, they shape the first paint) and js/billing-config.js (the one file a deployment rewrites: qa/build-cloudflare-site.mjs closes the account backend in it).",
+    "app (stylesheets): the page's 13 stylesheets, minified into one, in the order index.html linked them. core: in the page, run at the end of <body> where the separate scripts ran. practice: the exercise runtime, fetched once the app is ready or when an exercise opens (js/runtime-loader.js); nothing in core reads it at load."
+  ],
+  "page": "index.html",
+  "bundles": [
+    {
+      "name": "app",
+      "kind": "css",
+      "load": "page",
+      "members": [
+        "css/styles.css",
+        "css/exercise-viz.css",
+        "css/session-sets.css",
+        "css/voice-path.css",
+        "css/scenes/speech.css",
+        "css/scenes/speech-shape.css",
+        "css/scenes/volume.css",
+        "css/scenes/guided.css",
+        "css/scenes/breath.css",
+        "css/scenes/pitch.css",
+        "css/scenes/dynamics.css",
+        "css/scenes/resonance.css",
+        "css/site-version.css"
+      ]
+    },
+    {
+      "name": "core",
+      "load": "page",
+      "members": [
+        "js/focus-trap.js",
+        "js/i18n.js",
+        "js/i18n-early.js",
+        "js/exercises-data.js",
+        "js/exercises-locale-es.js",
+        "js/practice-profiles.js",
+        "js/storage.js",
+        "js/practice-days.js",
+        "js/license.js",
+        "js/billing.js",
+        "js/ads-config.js",
+        "js/ads.js",
+        "js/value-pulse.js",
+        "js/region-gate.js",
+        "js/analytics.js",
+        "js/experiments-config.js",
+        "js/experiments.js",
+        "js/privacy-switch.js",
+        "js/reports.js",
+        "js/reminders.js",
+        "js/auth-users.generated.js",
+        "js/auth.js",
+        "js/account.js",
+        "js/sync.js",
+        "js/piano.js",
+        "js/range-adapter.js",
+        "js/practice-engine.js",
+        "js/recorder.js",
+        "js/metrics.js",
+        "js/session.js",
+        "js/session-sets.js",
+        "js/voice-path.js",
+        "js/daily-loop.js",
+        "js/site-layout.js",
+        "js/tour.js",
+        "js/song-library.js",
+        "js/runtime-loader.js",
+        "js/app.js",
+        "js/audio-recovery.js",
+        "js/wake-lock.js",
+        "js/boot-ready.js"
+      ]
+    },
+    {
+      "name": "practice",
+      "load": "lazy",
+      "members": [
+        "js/pitch-visualizer.js",
+        "js/pitch-game.js",
+        "js/voice-features.js",
+        "js/exercise-viz.js",
+        "js/scenes/speech.js",
+        "js/scenes/speech-shape.js",
+        "js/scenes/volume.js",
+        "js/scenes/guided.js",
+        "js/scenes/voice-drill.js",
+        "js/scenes/breath.js",
+        "js/scenes/pitch.js",
+        "js/scenes/dynamics.js",
+        "js/scenes/resonance.js",
+        "js/practice-modes.js"
+      ]
+    }
+  ]
+}

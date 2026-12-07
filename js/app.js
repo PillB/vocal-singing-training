@@ -1913,6 +1913,7 @@
 
   function setView(name) {
     const prev = state.view;
+    if (name !== "exercise") cancelPendingOpen();
     route.leftY = window.scrollY;
     // A restore belongs to the page it was started for.
     if (prev !== name && stopRestore) stopRestore();
@@ -3116,7 +3117,93 @@
     return keptOk ? kept : null;
   }
 
+  /**
+   * The exercise runtime (js/runtime-loader.js: the modes, their scenes, the
+   * pitch visualizer) is not part of the first load. An exercise opened before
+   * it has arrived opens once it has: the open is taken down as it was asked
+   * for (which page it came from, a 5-minute micro session, a tour stop or an
+   * address that must not be written), the page says it is loading, and the
+   * last open asked for wins. Going to another page meanwhile cancels it.
+   * Start is never on screen before the runtime that answers it.
+   */
+  let openToken = 0;
+  let openPending = null;
+
+  /** The open's context as it was when it was asked for, taken from the shared flags. */
+  function captureOpen() {
+    const ctx = { reopening: route.reopening, ready: route.ready, silent: route.silent > 0, catalog: openingFromCatalog, micro: state.pendingMicro };
+    openingFromCatalog = false;
+    state.pendingMicro = false;
+    return ctx;
+  }
+
+  /** Run `fn` with the flags an open reads put back as they were when it was asked for. */
+  function withOpenContext(ctx, fn) {
+    const was = { reopening: route.reopening, ready: route.ready };
+    route.reopening = ctx.reopening;
+    route.ready = ctx.ready;
+    if (ctx.silent) route.silent += 1;
+    openingFromCatalog = ctx.catalog;
+    state.pendingMicro = ctx.micro;
+    try {
+      fn();
+    } finally {
+      route.reopening = was.reopening;
+      route.ready = was.ready;
+      if (ctx.silent) route.silent -= 1;
+    }
+  }
+
+  /** The page says an exercise is on its way, after a moment (a cached runtime never shows it). */
+  function runtimeLoading(on) {
+    clearTimeout(runtimeLoading._t);
+    document.body.toggleAttribute("data-runtime-loading", on);
+    if (on) runtimeLoading._t = setTimeout(() => toast(tt("toast.runtimeLoading"), { durationMs: 8000 }), 300);
+    else if ($("#toast")?.textContent === tt("toast.runtimeLoading")) hideToast();
+  }
+
+  /** Forget an open still waiting for the runtime: another page was asked for. */
+  function cancelPendingOpen() {
+    if (!openPending) return;
+    openToken += 1;
+    openPending = null;
+    runtimeLoading(false);
+  }
+
   function forceOpenExercise(id, fromStructured) {
+    const R = window.VTRuntime;
+    if (!findExercise(id) || !R || R.ready()) {
+      // An older open still waiting would land after this one (the runtime has
+      // run, its load event is a task away): this one is the last asked for.
+      cancelPendingOpen();
+      return openExerciseNow(id, fromStructured);
+    }
+    const ctx = captureOpen();
+    const token = ++openToken;
+    runtimeLoading(true);
+    const settle = () => {
+      if (token !== openToken) return;
+      openPending = null;
+      runtimeLoading(false);
+    };
+    openPending = R.load().then(
+      () => {
+        if (token !== openToken) return;
+        settle();
+        withOpenContext(ctx, () => openExerciseNow(id, fromStructured));
+      },
+      (err) => {
+        if (token !== openToken) return;
+        settle();
+        console.warn("[VT] exercise runtime", err);
+        // A deploy since the page was opened: a reload brings the runtime of its build
+        toast(tt(err?.code === "skew" ? "toast.runtimeUpdated" : "toast.runtimeFailed"), { kept: true });
+      }
+    );
+    return openPending;
+  }
+
+  function openExerciseNow(id, fromStructured) {
     const ex = findExercise(id);
     if (!ex) return;
     // Whatever was running is kept before it is torn down.
@@ -3219,9 +3306,9 @@
       } else if (name === "exercise") {
         const id = tourExerciseId();
         if (id && !(state.view === "exercise" && state.exercise?.id === id)) {
-          forceOpenExercise(id, false);
-          // The stage sizes itself over the next frames (fitStageBelowContent at 80ms).
-          done = new Promise((r) => setTimeout(r, 160));
+          // Opened at once, or once the exercise runtime has arrived. Then the
+          // stage sizes itself over the next frames (fitStageBelowContent at 80ms).
+          done = Promise.resolve(forceOpenExercise(id, false)).then(() => new Promise((r) => setTimeout(r, 160)));
         }
       } else if (state.view !== "home") {
         setView("home");
@@ -12120,6 +12207,14 @@
       return state._hotApplyPromise;
     },
     getState: () => state,
+    /**
+     * Settles once no exercise is waiting for the runtime: an address that
+     * opens one (#ejercicio/<id>) keeps the page held until it is drawn
+     * (js/boot-ready.js), instead of showing the home for a moment.
+     */
+    settled: function settled() {
+      return openPending ? openPending.then(settled) : Promise.resolve();
+    },
     // Small integration surface for platform audio interruption recovery.
     // Status listeners may end an interrupted take without fabricating credit.
     stopPractice,
@@ -12233,6 +12328,18 @@
     }
   }
 
+  /**
+   * The intro tour's buttons, and the tour itself on a first visit. It is a
+   * tour of Practicar: an address that opened another view, or an exercise
+   * still waiting for its runtime (forceOpenExercise), skips it.
+   */
+  function bindTour() {
+    if (!window.VTTour) return;
+    VTTour.bindReplayButton();
+    VTTour.bindUiHelpButton?.();
+    if (state.view === "home" && !openPending) VTTour.maybeAutoStart();
+  }
+
   function init() {
     ensureRangeAdapter();
     installGlobalErrorHandlers();
@@ -12334,13 +12441,8 @@
     // An address (#plan, #historial, #ejercicio/<id>) opens its view.
     applyInitialRoute();
 
-    // Interactive intro tour (first visit or header Tour button). It is a
-    // tour of Practicar, so an address that opened another view skips it.
-    if (window.VTTour) {
-      VTTour.bindReplayButton();
-      VTTour.bindUiHelpButton?.();
-      if (state.view === "home") VTTour.maybeAutoStart();
-    }
+    // Interactive intro tour (first visit or header Tour button).
+    bindTour();
     // Ensure default 1-nota is reflected in select even before first exercise
     setPlayMode("oneNote", { silent: true });
     syncHeaderHeightVar();

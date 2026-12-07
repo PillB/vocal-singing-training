@@ -68,6 +68,37 @@
   /** Default 7/10 — more sensitive than legacy fixed 0.016 (fewer false cutoffs) */
   const DEFAULT_SENS = 7;
 
+  /** Words a browser may use for echo cancellation that is off (a W3C draft named "off"; false is the standard one). */
+  const EC_OFF = new Set(["off", "none"]);
+
+  /** _acquireMic's requests, in order: exact "off" for every processing, the same as ideal, then the bare { audio: true }. */
+  const ATTEMPT_NAMES = ["exact", "ideal", "default"];
+
+  /**
+   * Whether the browser (or the device) processes the microphone's signal,
+   * from the track's settings and the request it answered, with the reasons:
+   * "agc" (automatic gain), "ns" (noise suppression), "voiceIsolation"
+   * (ChromeOS; the W3C spec warns it changes music a great deal), "ec" (any
+   * echo cancellation: true, Safari's own answer to a bare request, or a
+   * mode such as "all" or "remote-only", Chrome 141+; "remote-only" counts
+   * too, since its canceller still runs on the input), and "fallback" (the
+   * bare { audio: true } request, whose defaults turn all of them on; a
+   * browser may not even report them). A setting the browser does not
+   * report is not counted. Processed input keeps pitch scoring and loses
+   * every loudness score: these features change level and its changes.
+   * @returns {{ processed: boolean, reasons: string[] }}
+   */
+  function inputProcessingOf(settings, attempt) {
+    const s = settings || {};
+    const reasons = [];
+    if (s.autoGainControl) reasons.push("agc");
+    if (s.noiseSuppression) reasons.push("ns");
+    if (s.voiceIsolation) reasons.push("voiceIsolation");
+    if (s.echoCancellation && !EC_OFF.has(s.echoCancellation)) reasons.push("ec");
+    if (attempt === ATTEMPT_NAMES.length - 1) reasons.push("fallback");
+    return { processed: reasons.length > 0, reasons };
+  }
+
   /**
    * The analyser's frame: about 43 ms of samples at 44.1 kHz and up, 2048 at
    * 44.1–48 kHz, 4096 at 88.2–96 and 8192 at 176.4–192 (never fewer than 2048,
@@ -159,6 +190,11 @@
 
     getSensitivity() {
       return this.sensitivity;
+    }
+
+    /** The input gain the MIC slider applies at `level` (the current one by default); the bleed check keeps it. */
+    gainFor(level = this.sensitivity) {
+      return this._gainFromSens(level);
     }
 
     _manualGraceMs() {
@@ -405,15 +441,18 @@
           clearTimeout(timer);
         }
       };
-      for (const constraints of attempts) {
+      for (const [attempt, constraints] of attempts.entries()) {
         let pending;
         try {
           pending = Promise.resolve(navigator.mediaDevices.getUserMedia(constraints));
-          return await withTimeout(
+          const stream = await withTimeout(
             pending,
             // Allow human-paced permissions, including assistive technology.
             30000
           );
+          // Which request the browser answered: 0 exact, 1 ideal, 2 the bare { audio: true } (see inputProcessingOf)
+          this.micAttempt = attempt;
+          return stream;
         } catch (e) {
           lastErr = e;
           console.warn("[VT] getUserMedia attempt failed", e?.name || e?.message || e);
@@ -594,14 +633,23 @@
     /**
      * A phone or headset may ignore the request to leave the input alone.
      * Automatic gain evens out exactly the loudness differences the volume
-     * exercises train, so the pictures say so rather than draw a false flat.
+     * exercises train, so the pictures say so rather than draw a false flat,
+     * and the modes keep no loudness score (inputProcessingOf says why).
      */
     _noteInputProcessing(track) {
+      let settings = {};
       try {
-        const st = track.getSettings?.() || {};
-        this.processedInput = !!(st.autoGainControl || st.noiseSuppression);
+        settings = track.getSettings?.() || {};
       } catch {
-        this.processedInput = false;
+        settings = {};
+      }
+      const res = inputProcessingOf(settings, this.micAttempt);
+      this.processedInput = res.processed;
+      this.inputProcessing = res;
+      try {
+        console.info("[VT] microphone input", { attempt: ATTEMPT_NAMES[this.micAttempt] || "unknown", processed: res.processed, reasons: res.reasons });
+      } catch {
+        /* no console */
       }
     }
 
@@ -1155,4 +1203,5 @@
   global.VT_AIR_GRACE_MS = AIR_GRACE_MS;
   global.VT_SILENCE_END_MS = SILENCE_END_MS;
   global.VT_DEFAULT_MIC_SENS = DEFAULT_SENS;
+  global.VTInputProcessingOf = inputProcessingOf;
 })(window);

@@ -1,0 +1,1755 @@
+{
+  "dataset": "Vocadito (40 excerpts, 44.1 kHz)",
+  "band": {
+    "lo": [
+      300,
+      4000
+    ],
+    "gap": [
+      3600,
+      4400
+    ],
+    "hi": [
+      4500,
+      7000
+    ],
+    "narrowDb": -60,
+    "notchDb": -12.5,
+    "minFrames": 40,
+    "maxFrames": 400,
+    "every": 2
+  },
+  "summary": {
+    "fullMinDb": -44.4,
+    "narrowMaxDb": -93.2,
+    "narrowLinearMaxDb": -22.6,
+    "wideMinDb": -44.9,
+    "narrowDb": -60,
+    "fullNotchMinDb": -8.4,
+    "wideNotchMinDb": -8.2,
+    "narrowLinearNotchMaxDb": -16.3,
+    "notchDb": -12.5
+  },
+  "tracks": {
+    "1": {
+      "voicedFrames": 800,
+      "full": {
+        "verdict": "full",
+        "ratioDb": -26.8,
+        "notchDb": -4.2,
+        "firstVerdict": "full",
+        "firstRatioDb": -25.6,
+        "firstNotchDb": -3.3,
+        "bright": 721,
+        "formant": 653
+      },
+      "narrow": {
+        "verdict": "narrow",
+        "ratioDb": -107.1,
+        "notchDb": 48.1,
+        "firstVerdict": "narrow",
+        "firstRatioDb": -104.4,
+        "firstNotchDb": 48.3,
+        "bright": 0,
+        "formant": 0
+      },
+      "narrowLinear": {
+        "verdict": "narrow",
+        "ratioDb": -34.1,
+        "notchDb": -26.8,
+        "firstVerdict": "narrow",
+        "firstRatioDb": -31.5,
+        "firstNotchDb": -26.5,
+        "bright": 0,
+        "formant": 0
+      },
+      "wide": {
+        "verdict": "full",
+        "ratioDb": -27,
+        "notchDb": -4,
+        "firstVerdict": "full",
+        "firstRatioDb": -25.9,
+        "firstNotchDb": -3.1,
+        "bright": 721,
+        "formant": 654
+      }
+    },
+    "2": {
+      "voicedFrames": 800,
+      "full": {
+        "verdict": "full",
+        "ratioDb": -32.9,
+        "notchDb": 4.2,
+        "firstVerdict": "full",
+        "firstRatioDb": -30.2,
+        "firstNotchDb": 2.1,
+        "bright": 721,
+        "formant": 56
+      },
+      "narrow": {
+        "verdict": "narrow",
+        "ratioDb": -101.7,
+        "notchDb": 35.3,
+        "firstVerdict": "narrow",
+        "firstRatioDb": -100.2,
+        "firstNotchDb": 35.2,
+        "bright": 0,
+        "formant": 0
+      },
+      "narrowLinear": {
+        "verdict": "narrow",
+        "ratioDb": -27.7,
+        "notchDb": -40,
+        "firstVerdict": "narrow",
+        "firstRatioDb": -29.1,
+        "firstNotchDb": -38,
+        "bright": 0,
+        "formant": 0
+      },
+      "wide": {
+        "verdict": "full",
+        "ratioDb": -33.1,
+        "notchDb": 4.4,
+        "firstVerdict": "full",
+        "firstRatioDb": -30.7,
+        "firstNotchDb": 2.5,
+        "bright": 721,
+        "formant": 56
+      }
+    },
+    "3": {
+      "voicedFrames": 600,
+      "full": {
+        "verdict": "full",
+        "ratioDb": -26.9,
+        "notchDb": -3.9,
+        "firstVerdict": "full",
+        "firstRatioDb": -29.6,
+        "firstNotchDb": -5.1,
+        "bright": 521,
+        "formant": 457
+      },
+      "narrow": {
+        "verdict": "narrow",
+        "ratioDb": -106.5,
+        "notchDb": 47.6,
+        "firstVerdict": "narrow",
+        "firstRatioDb": -106.7,
+        "firstNotchDb": 47.7,
+        "bright": 0,
+        "formant": 0
+      },
+      "narrowLinear": {
+        "verdict": "narrow",
+        "ratioDb": -33.7,
+        "notchDb": -27.2,
+        "firstVerdict": "narrow",
+        "firstRatioDb": -34.2,
+        "firstNotchDb": -27,
+        "bright": 0,
+        "formant": 0
+      },
+      "wide": {
+        "verdict": "full",
+        "ratioDb": -27.1,
+        "notchDb": -3.7,
+        "firstVerdict": "full",
+        "firstRatioDb": -30,
+        "firstNotchDb": -4.8,
+        "bright": 521,
+        "formant": 459
+      }
+    },
+    "4": {
+      "voicedFrames": 669,
+      "full": {
+        "verdict": "full",
+        "ratioDb": -27.5,
+        "notchDb": -8,
+        "firstVerdict": "full",
+        "firstRatioDb": -30.3,
+        "firstNotchDb": -8.4,
+        "bright": 590,
+        "formant": 534
+      },
+      "narrow": {
+        "verdict": "narrow",
+        "ratioDb": -111.6,
+        "notchDb": 48.3,
+        "firstVerdict": "narrow",
+        "firstRatioDb": -114.6,
+        "firstNotchDb": 41.6,
+        "bright": 0,
+        "formant": 0
+      },
+      "narrowLinear": {
+        "verdict": "narrow",
+        "ratioDb": -38.9,
+        "notchDb": -26.4,
+        "firstVerdict": "narrow",
+        "firstRatioDb": -42.1,
+        "firstNotchDb": -33,
+        "bright": 0,
+        "formant": 0
+      },
+      "wide": {
+        "verdict": "full",
+        "ratioDb": -27.9,
+        "notchDb": -7.6,
+        "firstVerdict": "full",
+        "firstRatioDb": -30.6,
+        "firstNotchDb": -8.2,
+        "bright": 590,
+        "formant": 537
+      }
+    },
+    "5": {
+      "voicedFrames": 783,
+      "full": {
+        "verdict": "full",
+        "ratioDb": -24,
+        "notchDb": -4.2,
+        "firstVerdict": "full",
+        "firstRatioDb": -22.5,
+        "firstNotchDb": -4.6,
+        "bright": 704,
+        "formant": 642
+      },
+      "narrow": {
+        "verdict": "narrow",
+        "ratioDb": -99.6,
+        "notchDb": 37.8,
+        "firstVerdict": "narrow",
+        "firstRatioDb": -100.3,
+        "firstNotchDb": 38.7,
+        "bright": 0,
+        "formant": 0
+      },
+      "narrowLinear": {
+        "verdict": "narrow",
+        "ratioDb": -28.2,
+        "notchDb": -35.3,
+        "firstVerdict": "narrow",
+        "firstRatioDb": -28.5,
+        "firstNotchDb": -34.5,
+        "bright": 0,
+        "formant": 0
+      },
+      "wide": {
+        "verdict": "full",
+        "ratioDb": -24.1,
+        "notchDb": -4.2,
+        "firstVerdict": "full",
+        "firstRatioDb": -22.5,
+        "firstNotchDb": -4.6,
+        "bright": 704,
+        "formant": 642
+      }
+    },
+    "6": {
+      "voicedFrames": 767,
+      "full": {
+        "verdict": "full",
+        "ratioDb": -23.5,
+        "notchDb": 1.7,
+        "firstVerdict": "full",
+        "firstRatioDb": -23.6,
+        "firstNotchDb": 1.7,
+        "bright": 688,
+        "formant": 402
+      },
+      "narrow": {
+        "verdict": "narrow",
+        "ratioDb": -97.1,
+        "notchDb": 43,
+        "firstVerdict": "narrow",
+        "firstRatioDb": -99.9,
+        "firstNotchDb": 43.3,
+        "bright": 0,
+        "formant": 0
+      },
+      "narrowLinear": {
+        "verdict": "narrow",
+        "ratioDb": -26.7,
+        "notchDb": -28.8,
+        "firstVerdict": "narrow",
+        "firstRatioDb": -26.7,
+        "firstNotchDb": -31.5,
+        "bright": 0,
+        "formant": 0
+      },
+      "wide": {
+        "verdict": "full",
+        "ratioDb": -23.5,
+        "notchDb": 1.7,
+        "firstVerdict": "full",
+        "firstRatioDb": -23.7,
+        "firstNotchDb": 1.7,
+        "bright": 688,
+        "formant": 402
+      }
+    },
+    "7": {
+      "voicedFrames": 543,
+      "full": {
+        "verdict": "full",
+        "ratioDb": -30.4,
+        "notchDb": 0.2,
+        "firstVerdict": "full",
+        "firstRatioDb": -29.9,
+        "firstNotchDb": 0.6,
+        "bright": 464,
+        "formant": 168
+      },
+      "narrow": {
+        "verdict": "narrow",
+        "ratioDb": -105.9,
+        "notchDb": 39.6,
+        "firstVerdict": "narrow",
+        "firstRatioDb": -107.3,
+        "firstNotchDb": 36.8,
+        "bright": 0,
+        "formant": 0
+      },
+      "narrowLinear": {
+        "verdict": "narrow",
+        "ratioDb": -34.2,
+        "notchDb": -34.3,
+        "firstVerdict": "narrow",
+        "firstRatioDb": -35,
+        "firstNotchDb": -37.5,
+        "bright": 0,
+        "formant": 0
+      },
+      "wide": {
+        "verdict": "full",
+        "ratioDb": -31.8,
+        "notchDb": 1.6,
+        "firstVerdict": "full",
+        "firstRatioDb": -31.3,
+        "firstNotchDb": 1.9,
+        "bright": 464,
+        "formant": 168
+      }
+    },
+    "8": {
+      "voicedFrames": 425,
+      "full": {
+        "verdict": "full",
+        "ratioDb": -26.6,
+        "notchDb": -7.5,
+        "firstVerdict": "full",
+        "firstRatioDb": -24.3,
+        "firstNotchDb": -7.5,
+        "bright": 346,
+        "formant": 312
+      },
+      "narrow": {
+        "verdict": "narrow",
+        "ratioDb": -105.9,
+        "notchDb": 43,
+        "firstVerdict": "narrow",
+        "firstRatioDb": -105.9,
+        "firstNotchDb": 44.2,
+        "bright": 0,
+        "formant": 0
+      },
+      "narrowLinear": {
+        "verdict": "narrow",
+        "ratioDb": -33.7,
+        "notchDb": -31.3,
+        "firstVerdict": "narrow",
+        "firstRatioDb": -33.7,
+        "firstNotchDb": -30.1,
+        "bright": 0,
+        "formant": 0
+      },
+      "wide": {
+        "verdict": "full",
+        "ratioDb": -26.8,
+        "notchDb": -7.3,
+        "firstVerdict": "full",
+        "firstRatioDb": -24.4,
+        "firstNotchDb": -7.3,
+        "bright": 346,
+        "formant": 312
+      }
+    },
+    "9": {
+      "voicedFrames": 564,
+      "full": {
+        "verdict": "full",
+        "ratioDb": -27.4,
+        "notchDb": -5.7,
+        "firstVerdict": "full",
+        "firstRatioDb": -28,
+        "firstNotchDb": -5,
+        "bright": 485,
+        "formant": 190
+      },
+      "narrow": {
+        "verdict": "narrow",
+        "ratioDb": -105.2,
+        "notchDb": 37,
+        "firstVerdict": "narrow",
+        "firstRatioDb": -103.5,
+        "firstNotchDb": 39.2,
+        "bright": 0,
+        "formant": 0
+      },
+      "narrowLinear": {
+        "verdict": "narrow",
+        "ratioDb": -33.6,
+        "notchDb": -36.8,
+        "firstVerdict": "narrow",
+        "firstRatioDb": -31.7,
+        "firstNotchDb": -34.9,
+        "bright": 0,
+        "formant": 0
+      },
+      "wide": {
+        "verdict": "full",
+        "ratioDb": -28.1,
+        "notchDb": -5,
+        "firstVerdict": "full",
+        "firstRatioDb": -28.7,
+        "firstNotchDb": -4.3,
+        "bright": 485,
+        "formant": 192
+      }
+    },
+    "10": {
+      "voicedFrames": 322,
+      "full": {
+        "verdict": "full",
+        "ratioDb": -33.2,
+        "notchDb": 1.8,
+        "firstVerdict": "full",
+        "firstRatioDb": -35,
+        "firstNotchDb": 4.5,
+        "bright": 243,
+        "formant": 241
+      },
+      "narrow": {
+        "verdict": "narrow",
+        "ratioDb": -107.1,
+        "notchDb": 50.2,
+        "firstVerdict": "narrow",
+        "firstRatioDb": -105.7,
+        "firstNotchDb": 51,
+        "bright": 0,
+        "formant": 0
+      },
+      "narrowLinear": {
+        "verdict": "narrow",
+        "ratioDb": -34.6,
+        "notchDb": -24.4,
+        "firstVerdict": "narrow",
+        "firstRatioDb": -33.9,
+        "firstNotchDb": -23.1,
+        "bright": 0,
+        "formant": 0
+      },
+      "wide": {
+        "verdict": "full",
+        "ratioDb": -33.4,
+        "notchDb": 2,
+        "firstVerdict": "full",
+        "firstRatioDb": -35.4,
+        "firstNotchDb": 4.9,
+        "bright": 243,
+        "formant": 241
+      }
+    },
+    "11": {
+      "voicedFrames": 464,
+      "full": {
+        "verdict": "full",
+        "ratioDb": -36,
+        "notchDb": 14.4,
+        "firstVerdict": "full",
+        "firstRatioDb": -41.4,
+        "firstNotchDb": 14.5,
+        "bright": 385,
+        "formant": 295
+      },
+      "narrow": {
+        "verdict": "narrow",
+        "ratioDb": -103.4,
+        "notchDb": 54.6,
+        "firstVerdict": "narrow",
+        "firstRatioDb": -107.3,
+        "firstNotchDb": 50.7,
+        "bright": 0,
+        "formant": 0
+      },
+      "narrowLinear": {
+        "verdict": "narrow",
+        "ratioDb": -31.8,
+        "notchDb": -19.2,
+        "firstVerdict": "narrow",
+        "firstRatioDb": -34.5,
+        "firstNotchDb": -23.7,
+        "bright": 0,
+        "formant": 0
+      },
+      "wide": {
+        "verdict": "full",
+        "ratioDb": -36.3,
+        "notchDb": 14.8,
+        "firstVerdict": "full",
+        "firstRatioDb": -41.6,
+        "firstNotchDb": 14.6,
+        "bright": 385,
+        "formant": 295
+      }
+    },
+    "12": {
+      "voicedFrames": 527,
+      "full": {
+        "verdict": "full",
+        "ratioDb": -34.3,
+        "notchDb": 6.8,
+        "firstVerdict": "full",
+        "firstRatioDb": -35.8,
+        "firstNotchDb": 7.9,
+        "bright": 448,
+        "formant": 421
+      },
+      "narrow": {
+        "verdict": "narrow",
+        "ratioDb": -99.9,
+        "notchDb": 41.5,
+        "firstVerdict": "narrow",
+        "firstRatioDb": -97.4,
+        "firstNotchDb": 34.7,
+        "bright": 0,
+        "formant": 0
+      },
+      "narrowLinear": {
+        "verdict": "narrow",
+        "ratioDb": -30.5,
+        "notchDb": -30.1,
+        "firstVerdict": "narrow",
+        "firstRatioDb": -29.1,
+        "firstNotchDb": -34.9,
+        "bright": 0,
+        "formant": 0
+      },
+      "wide": {
+        "verdict": "full",
+        "ratioDb": -34.5,
+        "notchDb": 7,
+        "firstVerdict": "full",
+        "firstRatioDb": -36.2,
+        "firstNotchDb": 8.3,
+        "bright": 448,
+        "formant": 420
+      }
+    },
+    "13": {
+      "voicedFrames": 687,
+      "full": {
+        "verdict": "full",
+        "ratioDb": -35.3,
+        "notchDb": 2.4,
+        "firstVerdict": "full",
+        "firstRatioDb": -34.6,
+        "firstNotchDb": 1.2,
+        "bright": 608,
+        "formant": 562
+      },
+      "narrow": {
+        "verdict": "narrow",
+        "ratioDb": -105.3,
+        "notchDb": 43,
+        "firstVerdict": "narrow",
+        "firstRatioDb": -105.3,
+        "firstNotchDb": 42.2,
+        "bright": 0,
+        "formant": 0
+      },
+      "narrowLinear": {
+        "verdict": "narrow",
+        "ratioDb": -31.6,
+        "notchDb": -32.7,
+        "firstVerdict": "narrow",
+        "firstRatioDb": -32.8,
+        "firstNotchDb": -32.2,
+        "bright": 0,
+        "formant": 0
+      },
+      "wide": {
+        "verdict": "full",
+        "ratioDb": -35.5,
+        "notchDb": 2.6,
+        "firstVerdict": "full",
+        "firstRatioDb": -34.8,
+        "firstNotchDb": 1.4,
+        "bright": 608,
+        "formant": 564
+      }
+    },
+    "14": {
+      "voicedFrames": 388,
+      "full": {
+        "verdict": "full",
+        "ratioDb": -28.2,
+        "notchDb": 1.8,
+        "firstVerdict": "full",
+        "firstRatioDb": -26,
+        "firstNotchDb": 2.9,
+        "bright": 309,
+        "formant": 253
+      },
+      "narrow": {
+        "verdict": "narrow",
+        "ratioDb": -103.2,
+        "notchDb": 45.6,
+        "firstVerdict": "narrow",
+        "firstRatioDb": -102,
+        "firstNotchDb": 44.4,
+        "bright": 0,
+        "formant": 0
+      },
+      "narrowLinear": {
+        "verdict": "narrow",
+        "ratioDb": -31.3,
+        "notchDb": -28.3,
+        "firstVerdict": "narrow",
+        "firstRatioDb": -29.9,
+        "firstNotchDb": -29.7,
+        "bright": 0,
+        "formant": 0
+      },
+      "wide": {
+        "verdict": "full",
+        "ratioDb": -29.4,
+        "notchDb": 2.9,
+        "firstVerdict": "full",
+        "firstRatioDb": -27.4,
+        "firstNotchDb": 4.3,
+        "bright": 309,
+        "formant": 253
+      }
+    },
+    "15": {
+      "voicedFrames": 634,
+      "full": {
+        "verdict": "full",
+        "ratioDb": -31.9,
+        "notchDb": 5.9,
+        "firstVerdict": "full",
+        "firstRatioDb": -37.2,
+        "firstNotchDb": 2.2,
+        "bright": 555,
+        "formant": 292
+      },
+      "narrow": {
+        "verdict": "narrow",
+        "ratioDb": -94.6,
+        "notchDb": 40.4,
+        "firstVerdict": "narrow",
+        "firstRatioDb": -106.6,
+        "firstNotchDb": 41.3,
+        "bright": 0,
+        "formant": 0
+      },
+      "narrowLinear": {
+        "verdict": "narrow",
+        "ratioDb": -24.7,
+        "notchDb": -31.4,
+        "firstVerdict": "narrow",
+        "firstRatioDb": -34.8,
+        "firstNotchDb": -32.4,
+        "bright": 0,
+        "formant": 0
+      },
+      "wide": {
+        "verdict": "full",
+        "ratioDb": -31.9,
+        "notchDb": 5.9,
+        "firstVerdict": "full",
+        "firstRatioDb": -37.3,
+        "firstNotchDb": 2.3,
+        "bright": 555,
+        "formant": 292
+      }
+    },
+    "16": {
+      "voicedFrames": 511,
+      "full": {
+        "verdict": "full",
+        "ratioDb": -29.9,
+        "notchDb": -5.2,
+        "firstVerdict": "full",
+        "firstRatioDb": -32.9,
+        "firstNotchDb": -8.3,
+        "bright": 432,
+        "formant": 293
+      },
+      "narrow": {
+        "verdict": "narrow",
+        "ratioDb": -104.6,
+        "notchDb": 36.2,
+        "firstVerdict": "narrow",
+        "firstRatioDb": -111.8,
+        "firstNotchDb": 37.3,
+        "bright": 0,
+        "formant": 0
+      },
+      "narrowLinear": {
+        "verdict": "narrow",
+        "ratioDb": -32.7,
+        "notchDb": -37.9,
+        "firstVerdict": "narrow",
+        "firstRatioDb": -40.8,
+        "firstNotchDb": -35.4,
+        "bright": 0,
+        "formant": 0
+      },
+      "wide": {
+        "verdict": "full",
+        "ratioDb": -30.8,
+        "notchDb": -4.3,
+        "firstVerdict": "full",
+        "firstRatioDb": -33.7,
+        "firstNotchDb": -7.5,
+        "bright": 432,
+        "formant": 293
+      }
+    },
+    "17": {
+      "voicedFrames": 800,
+      "full": {
+        "verdict": "full",
+        "ratioDb": -34,
+        "notchDb": 7.6,
+        "firstVerdict": "full",
+        "firstRatioDb": -33.9,
+        "firstNotchDb": 7.8,
+        "bright": 721,
+        "formant": 500
+      },
+      "narrow": {
+        "verdict": "narrow",
+        "ratioDb": -103.7,
+        "notchDb": 45.9,
+        "firstVerdict": "narrow",
+        "firstRatioDb": -105.6,
+        "firstNotchDb": 49.2,
+        "bright": 0,
+        "formant": 0
+      },
+      "narrowLinear": {
+        "verdict": "narrow",
+        "ratioDb": -30.8,
+        "notchDb": -28.8,
+        "firstVerdict": "narrow",
+        "firstRatioDb": -32.8,
+        "firstNotchDb": -25.5,
+        "bright": 0,
+        "formant": 0
+      },
+      "wide": {
+        "verdict": "full",
+        "ratioDb": -34,
+        "notchDb": 7.6,
+        "firstVerdict": "full",
+        "firstRatioDb": -33.9,
+        "firstNotchDb": 7.8,
+        "bright": 721,
+        "formant": 498
+      }
+    },
+    "18": {
+      "voicedFrames": 611,
+      "full": {
+        "verdict": "full",
+        "ratioDb": -35.2,
+        "notchDb": 9.4,
+        "firstVerdict": "full",
+        "firstRatioDb": -37.7,
+        "firstNotchDb": 11.5,
+        "bright": 532,
+        "formant": 482
+      },
+      "narrow": {
+        "verdict": "narrow",
+        "ratioDb": -104.3,
+        "notchDb": 53.5,
+        "firstVerdict": "narrow",
+        "firstRatioDb": -104.1,
+        "firstNotchDb": 49.9,
+        "bright": 0,
+        "formant": 0
+      },
+      "narrowLinear": {
+        "verdict": "narrow",
+        "ratioDb": -31.3,
+        "notchDb": -21.5,
+        "firstVerdict": "narrow",
+        "firstRatioDb": -31.8,
+        "firstNotchDb": -24.2,
+        "bright": 0,
+        "formant": 0
+      },
+      "wide": {
+        "verdict": "full",
+        "ratioDb": -36,
+        "notchDb": 10.2,
+        "firstVerdict": "full",
+        "firstRatioDb": -38.7,
+        "firstNotchDb": 12.5,
+        "bright": 532,
+        "formant": 481
+      }
+    },
+    "19": {
+      "voicedFrames": 800,
+      "full": {
+        "verdict": "full",
+        "ratioDb": -33,
+        "notchDb": 7.8,
+        "firstVerdict": "full",
+        "firstRatioDb": -35.9,
+        "firstNotchDb": 12.6,
+        "bright": 721,
+        "formant": 688
+      },
+      "narrow": {
+        "verdict": "narrow",
+        "ratioDb": -100.7,
+        "notchDb": 50.9,
+        "firstVerdict": "narrow",
+        "firstRatioDb": -105,
+        "firstNotchDb": 57.2,
+        "bright": 0,
+        "formant": 0
+      },
+      "narrowLinear": {
+        "verdict": "narrow",
+        "ratioDb": -28.4,
+        "notchDb": -23.3,
+        "firstVerdict": "narrow",
+        "firstRatioDb": -32.5,
+        "firstNotchDb": -17.6,
+        "bright": 0,
+        "formant": 0
+      },
+      "wide": {
+        "verdict": "full",
+        "ratioDb": -33.5,
+        "notchDb": 8.2,
+        "firstVerdict": "full",
+        "firstRatioDb": -36.3,
+        "firstNotchDb": 13,
+        "bright": 721,
+        "formant": 688
+      }
+    },
+    "20": {
+      "voicedFrames": 255,
+      "full": {
+        "verdict": "full",
+        "ratioDb": -27.5,
+        "notchDb": 0.8,
+        "firstVerdict": "full",
+        "firstRatioDb": -24.7,
+        "firstNotchDb": -0.3,
+        "bright": 176,
+        "formant": 148
+      },
+      "narrow": {
+        "verdict": "narrow",
+        "ratioDb": -99.4,
+        "notchDb": 41.5,
+        "firstVerdict": "narrow",
+        "firstRatioDb": -98.6,
+        "firstNotchDb": 41.8,
+        "bright": 0,
+        "formant": 0
+      },
+      "narrowLinear": {
+        "verdict": "narrow",
+        "ratioDb": -26.8,
+        "notchDb": -33.1,
+        "firstVerdict": "narrow",
+        "firstRatioDb": -25.6,
+        "firstNotchDb": -33.1,
+        "bright": 0,
+        "formant": 0
+      },
+      "wide": {
+        "verdict": "full",
+        "ratioDb": -27.7,
+        "notchDb": 1,
+        "firstVerdict": "full",
+        "firstRatioDb": -25,
+        "firstNotchDb": 0,
+        "bright": 176,
+        "formant": 148
+      }
+    },
+    "21": {
+      "voicedFrames": 800,
+      "full": {
+        "verdict": "full",
+        "ratioDb": -34.9,
+        "notchDb": -6.8,
+        "firstVerdict": "full",
+        "firstRatioDb": -35.4,
+        "firstNotchDb": -3.4,
+        "bright": 721,
+        "formant": 705
+      },
+      "narrow": {
+        "verdict": "narrow",
+        "ratioDb": -108.8,
+        "notchDb": 43.6,
+        "firstVerdict": "narrow",
+        "firstRatioDb": -109,
+        "firstNotchDb": 44.4,
+        "bright": 0,
+        "formant": 0
+      },
+      "narrowLinear": {
+        "verdict": "narrow",
+        "ratioDb": -33.9,
+        "notchDb": -33.7,
+        "firstVerdict": "narrow",
+        "firstRatioDb": -33.5,
+        "firstNotchDb": -33.3,
+        "bright": 0,
+        "formant": 0
+      },
+      "wide": {
+        "verdict": "full",
+        "ratioDb": -35.2,
+        "notchDb": -6.4,
+        "firstVerdict": "full",
+        "firstRatioDb": -35.8,
+        "firstNotchDb": -2.9,
+        "bright": 721,
+        "formant": 705
+      }
+    },
+    "22": {
+      "voicedFrames": 495,
+      "full": {
+        "verdict": "full",
+        "ratioDb": -31,
+        "notchDb": 1.1,
+        "firstVerdict": "full",
+        "firstRatioDb": -28.5,
+        "firstNotchDb": 0.7,
+        "bright": 416,
+        "formant": 297
+      },
+      "narrow": {
+        "verdict": "narrow",
+        "ratioDb": -98,
+        "notchDb": 38.5,
+        "firstVerdict": "narrow",
+        "firstRatioDb": -98.1,
+        "firstNotchDb": 39.5,
+        "bright": 0,
+        "formant": 0
+      },
+      "narrowLinear": {
+        "verdict": "narrow",
+        "ratioDb": -26.2,
+        "notchDb": -35,
+        "firstVerdict": "narrow",
+        "firstRatioDb": -24.5,
+        "firstNotchDb": -35.6,
+        "bright": 0,
+        "formant": 0
+      },
+      "wide": {
+        "verdict": "full",
+        "ratioDb": -31.8,
+        "notchDb": 2,
+        "firstVerdict": "full",
+        "firstRatioDb": -31.3,
+        "firstNotchDb": 3.6,
+        "bright": 416,
+        "formant": 298
+      }
+    },
+    "23": {
+      "voicedFrames": 532,
+      "full": {
+        "verdict": "full",
+        "ratioDb": -29.4,
+        "notchDb": 3,
+        "firstVerdict": "full",
+        "firstRatioDb": -29.7,
+        "firstNotchDb": 4.6,
+        "bright": 453,
+        "formant": 396
+      },
+      "narrow": {
+        "verdict": "narrow",
+        "ratioDb": -97.5,
+        "notchDb": 48.9,
+        "firstVerdict": "narrow",
+        "firstRatioDb": -93.2,
+        "firstNotchDb": 45.9,
+        "bright": 0,
+        "formant": 0
+      },
+      "narrowLinear": {
+        "verdict": "narrow",
+        "ratioDb": -26.9,
+        "notchDb": -24.1,
+        "firstVerdict": "narrow",
+        "firstRatioDb": -22.6,
+        "firstNotchDb": -26.8,
+        "bright": 0,
+        "formant": 0
+      },
+      "wide": {
+        "verdict": "full",
+        "ratioDb": -29.5,
+        "notchDb": 3.2,
+        "firstVerdict": "full",
+        "firstRatioDb": -30,
+        "firstNotchDb": 4.9,
+        "bright": 453,
+        "formant": 397
+      }
+    },
+    "24": {
+      "voicedFrames": 445,
+      "full": {
+        "verdict": "full",
+        "ratioDb": -31.6,
+        "notchDb": 4.8,
+        "firstVerdict": "full",
+        "firstRatioDb": -29.5,
+        "firstNotchDb": -0.6,
+        "bright": 366,
+        "formant": 295
+      },
+      "narrow": {
+        "verdict": "narrow",
+        "ratioDb": -107,
+        "notchDb": 44.4,
+        "firstVerdict": "narrow",
+        "firstRatioDb": -107.2,
+        "firstNotchDb": 45.4,
+        "bright": 0,
+        "formant": 0
+      },
+      "narrowLinear": {
+        "verdict": "narrow",
+        "ratioDb": -33.1,
+        "notchDb": -31.5,
+        "firstVerdict": "narrow",
+        "firstRatioDb": -31.2,
+        "firstNotchDb": -32.9,
+        "bright": 0,
+        "formant": 0
+      },
+      "wide": {
+        "verdict": "full",
+        "ratioDb": -31.9,
+        "notchDb": 5.1,
+        "firstVerdict": "full",
+        "firstRatioDb": -29.6,
+        "firstNotchDb": -0.5,
+        "bright": 366,
+        "formant": 296
+      }
+    },
+    "25": {
+      "voicedFrames": 463,
+      "full": {
+        "verdict": "full",
+        "ratioDb": -29.3,
+        "notchDb": 1,
+        "firstVerdict": "full",
+        "firstRatioDb": -30.9,
+        "firstNotchDb": 4.3,
+        "bright": 384,
+        "formant": 222
+      },
+      "narrow": {
+        "verdict": "narrow",
+        "ratioDb": -101,
+        "notchDb": 45.4,
+        "firstVerdict": "narrow",
+        "firstRatioDb": -99.7,
+        "firstNotchDb": 43.1,
+        "bright": 0,
+        "formant": 0
+      },
+      "narrowLinear": {
+        "verdict": "narrow",
+        "ratioDb": -30.1,
+        "notchDb": -27.5,
+        "firstVerdict": "narrow",
+        "firstRatioDb": -28.5,
+        "firstNotchDb": -29.9,
+        "bright": 0,
+        "formant": 0
+      },
+      "wide": {
+        "verdict": "full",
+        "ratioDb": -29.7,
+        "notchDb": 1.4,
+        "firstVerdict": "full",
+        "firstRatioDb": -30.9,
+        "firstNotchDb": 4.3,
+        "bright": 384,
+        "formant": 222
+      }
+    },
+    "26": {
+      "voicedFrames": 401,
+      "full": {
+        "verdict": "full",
+        "ratioDb": -28.1,
+        "notchDb": 4.2,
+        "firstVerdict": "full",
+        "firstRatioDb": -28.1,
+        "firstNotchDb": 4.6,
+        "bright": 322,
+        "formant": 266
+      },
+      "narrow": {
+        "verdict": "narrow",
+        "ratioDb": -104.8,
+        "notchDb": 54.8,
+        "firstVerdict": "narrow",
+        "firstRatioDb": -101,
+        "firstNotchDb": 52.5,
+        "bright": 0,
+        "formant": 0
+      },
+      "narrowLinear": {
+        "verdict": "narrow",
+        "ratioDb": -32.4,
+        "notchDb": -19.7,
+        "firstVerdict": "narrow",
+        "firstRatioDb": -29.6,
+        "firstNotchDb": -20.7,
+        "bright": 0,
+        "formant": 0
+      },
+      "wide": {
+        "verdict": "full",
+        "ratioDb": -28.2,
+        "notchDb": 4.3,
+        "firstVerdict": "full",
+        "firstRatioDb": -28.2,
+        "firstNotchDb": 4.7,
+        "bright": 322,
+        "formant": 265
+      }
+    },
+    "27": {
+      "voicedFrames": 397,
+      "full": {
+        "verdict": "full",
+        "ratioDb": -21,
+        "notchDb": -6.8,
+        "firstVerdict": "full",
+        "firstRatioDb": -17.4,
+        "firstNotchDb": -8,
+        "bright": 318,
+        "formant": 244
+      },
+      "narrow": {
+        "verdict": "narrow",
+        "ratioDb": -104.8,
+        "notchDb": 45.6,
+        "firstVerdict": "narrow",
+        "firstRatioDb": -103.9,
+        "firstNotchDb": 43.7,
+        "bright": 0,
+        "formant": 0
+      },
+      "narrowLinear": {
+        "verdict": "narrow",
+        "ratioDb": -33.8,
+        "notchDb": -27.7,
+        "firstVerdict": "narrow",
+        "firstRatioDb": -34.9,
+        "firstNotchDb": -27.7,
+        "bright": 0,
+        "formant": 0
+      },
+      "wide": {
+        "verdict": "full",
+        "ratioDb": -21,
+        "notchDb": -6.8,
+        "firstVerdict": "full",
+        "firstRatioDb": -17.4,
+        "firstNotchDb": -8,
+        "bright": 318,
+        "formant": 245
+      }
+    },
+    "28": {
+      "voicedFrames": 411,
+      "full": {
+        "verdict": "full",
+        "ratioDb": -28.3,
+        "notchDb": 5.2,
+        "firstVerdict": "full",
+        "firstRatioDb": -29.7,
+        "firstNotchDb": 7.2,
+        "bright": 332,
+        "formant": 246
+      },
+      "narrow": {
+        "verdict": "narrow",
+        "ratioDb": -100.8,
+        "notchDb": 53.5,
+        "firstVerdict": "narrow",
+        "firstRatioDb": -98.1,
+        "firstNotchDb": 53.8,
+        "bright": 0,
+        "formant": 0
+      },
+      "narrowLinear": {
+        "verdict": "narrow",
+        "ratioDb": -30,
+        "notchDb": -19.4,
+        "firstVerdict": "narrow",
+        "firstRatioDb": -27.3,
+        "firstNotchDb": -19.3,
+        "bright": 0,
+        "formant": 0
+      },
+      "wide": {
+        "verdict": "full",
+        "ratioDb": -28.4,
+        "notchDb": 5.4,
+        "firstVerdict": "full",
+        "firstRatioDb": -29.9,
+        "firstNotchDb": 7.5,
+        "bright": 332,
+        "formant": 248
+      }
+    },
+    "29": {
+      "voicedFrames": 501,
+      "full": {
+        "verdict": "full",
+        "ratioDb": -34.8,
+        "notchDb": 5.9,
+        "firstVerdict": "full",
+        "firstRatioDb": -32.2,
+        "firstNotchDb": 7.5,
+        "bright": 422,
+        "formant": 284
+      },
+      "narrow": {
+        "verdict": "narrow",
+        "ratioDb": -105.1,
+        "notchDb": 49.4,
+        "firstVerdict": "narrow",
+        "firstRatioDb": -109.2,
+        "firstNotchDb": 56.3,
+        "bright": 0,
+        "formant": 0
+      },
+      "narrowLinear": {
+        "verdict": "narrow",
+        "ratioDb": -35.8,
+        "notchDb": -22,
+        "firstVerdict": "narrow",
+        "firstRatioDb": -38.5,
+        "firstNotchDb": -16.3,
+        "bright": 0,
+        "formant": 0
+      },
+      "wide": {
+        "verdict": "full",
+        "ratioDb": -34.9,
+        "notchDb": 6,
+        "firstVerdict": "full",
+        "firstRatioDb": -32.2,
+        "firstNotchDb": 7.5,
+        "bright": 422,
+        "formant": 281
+      }
+    },
+    "30": {
+      "voicedFrames": 329,
+      "full": {
+        "verdict": "full",
+        "ratioDb": -30.8,
+        "notchDb": 4,
+        "firstVerdict": "full",
+        "firstRatioDb": -27.2,
+        "firstNotchDb": 4,
+        "bright": 250,
+        "formant": 211
+      },
+      "narrow": {
+        "verdict": "narrow",
+        "ratioDb": -101.9,
+        "notchDb": 51.1,
+        "firstVerdict": "narrow",
+        "firstRatioDb": -99,
+        "firstNotchDb": 51.5,
+        "bright": 0,
+        "formant": 0
+      },
+      "narrowLinear": {
+        "verdict": "narrow",
+        "ratioDb": -29.5,
+        "notchDb": -23.4,
+        "firstVerdict": "narrow",
+        "firstRatioDb": -25.7,
+        "firstNotchDb": -23.8,
+        "bright": 0,
+        "formant": 0
+      },
+      "wide": {
+        "verdict": "full",
+        "ratioDb": -30.9,
+        "notchDb": 4.1,
+        "firstVerdict": "full",
+        "firstRatioDb": -27.2,
+        "firstNotchDb": 4.1,
+        "bright": 250,
+        "formant": 212
+      }
+    },
+    "31": {
+      "voicedFrames": 381,
+      "full": {
+        "verdict": "full",
+        "ratioDb": -30.7,
+        "notchDb": 3.1,
+        "firstVerdict": "full",
+        "firstRatioDb": -30.9,
+        "firstNotchDb": 3.4,
+        "bright": 302,
+        "formant": 246
+      },
+      "narrow": {
+        "verdict": "narrow",
+        "ratioDb": -107.5,
+        "notchDb": 49.1,
+        "firstVerdict": "narrow",
+        "firstRatioDb": -107.6,
+        "firstNotchDb": 49.8,
+        "bright": 0,
+        "formant": 0
+      },
+      "narrowLinear": {
+        "verdict": "narrow",
+        "ratioDb": -34.6,
+        "notchDb": -25.8,
+        "firstVerdict": "narrow",
+        "firstRatioDb": -34.8,
+        "firstNotchDb": -25,
+        "bright": 0,
+        "formant": 0
+      },
+      "wide": {
+        "verdict": "full",
+        "ratioDb": -30.8,
+        "notchDb": 3.2,
+        "firstVerdict": "full",
+        "firstRatioDb": -31,
+        "firstNotchDb": 3.5,
+        "bright": 302,
+        "formant": 246
+      }
+    },
+    "32": {
+      "voicedFrames": 725,
+      "full": {
+        "verdict": "full",
+        "ratioDb": -37.4,
+        "notchDb": -0.2,
+        "firstVerdict": "full",
+        "firstRatioDb": -35.7,
+        "firstNotchDb": -0.7,
+        "bright": 646,
+        "formant": 491
+      },
+      "narrow": {
+        "verdict": "narrow",
+        "ratioDb": -113.3,
+        "notchDb": 43.9,
+        "firstVerdict": "narrow",
+        "firstRatioDb": -109.9,
+        "firstNotchDb": 42.6,
+        "bright": 0,
+        "formant": 0
+      },
+      "narrowLinear": {
+        "verdict": "narrow",
+        "ratioDb": -39.7,
+        "notchDb": -31.7,
+        "firstVerdict": "narrow",
+        "firstRatioDb": -36.5,
+        "firstNotchDb": -32.9,
+        "bright": 0,
+        "formant": 0
+      },
+      "wide": {
+        "verdict": "full",
+        "ratioDb": -37.4,
+        "notchDb": -0.1,
+        "firstVerdict": "full",
+        "firstRatioDb": -36,
+        "firstNotchDb": -0.4,
+        "bright": 646,
+        "formant": 493
+      }
+    },
+    "33": {
+      "voicedFrames": 800,
+      "full": {
+        "verdict": "full",
+        "ratioDb": -30.5,
+        "notchDb": -1.8,
+        "firstVerdict": "full",
+        "firstRatioDb": -30.1,
+        "firstNotchDb": -4.9,
+        "bright": 721,
+        "formant": 642
+      },
+      "narrow": {
+        "verdict": "narrow",
+        "ratioDb": -107.6,
+        "notchDb": 50.5,
+        "firstVerdict": "narrow",
+        "firstRatioDb": -107,
+        "firstNotchDb": 43.4,
+        "bright": 0,
+        "formant": 0
+      },
+      "narrowLinear": {
+        "verdict": "narrow",
+        "ratioDb": -33.7,
+        "notchDb": -25.5,
+        "firstVerdict": "narrow",
+        "firstRatioDb": -33.8,
+        "firstNotchDb": -31.8,
+        "bright": 0,
+        "formant": 0
+      },
+      "wide": {
+        "verdict": "full",
+        "ratioDb": -30.6,
+        "notchDb": -1.6,
+        "firstVerdict": "full",
+        "firstRatioDb": -30.2,
+        "firstNotchDb": -4.8,
+        "bright": 721,
+        "formant": 642
+      }
+    },
+    "34": {
+      "voicedFrames": 800,
+      "full": {
+        "verdict": "full",
+        "ratioDb": -39,
+        "notchDb": 7,
+        "firstVerdict": "full",
+        "firstRatioDb": -44.4,
+        "firstNotchDb": 7.1,
+        "bright": 721,
+        "formant": 590
+      },
+      "narrow": {
+        "verdict": "narrow",
+        "ratioDb": -108.5,
+        "notchDb": 45.5,
+        "firstVerdict": "narrow",
+        "firstRatioDb": -113.6,
+        "firstNotchDb": 43.2,
+        "bright": 0,
+        "formant": 0
+      },
+      "narrowLinear": {
+        "verdict": "narrow",
+        "ratioDb": -33.7,
+        "notchDb": -31.2,
+        "firstVerdict": "narrow",
+        "firstRatioDb": -40.4,
+        "firstNotchDb": -31.5,
+        "bright": 0,
+        "formant": 0
+      },
+      "wide": {
+        "verdict": "full",
+        "ratioDb": -39.2,
+        "notchDb": 7.2,
+        "firstVerdict": "full",
+        "firstRatioDb": -44.9,
+        "firstNotchDb": 7.6,
+        "bright": 721,
+        "formant": 590
+      }
+    },
+    "35": {
+      "voicedFrames": 448,
+      "full": {
+        "verdict": "full",
+        "ratioDb": -31.2,
+        "notchDb": 6.3,
+        "firstVerdict": "full",
+        "firstRatioDb": -30.8,
+        "firstNotchDb": 6.9,
+        "bright": 369,
+        "formant": 303
+      },
+      "narrow": {
+        "verdict": "narrow",
+        "ratioDb": -107.2,
+        "notchDb": 50.1,
+        "firstVerdict": "narrow",
+        "firstRatioDb": -104.2,
+        "firstNotchDb": 51.4,
+        "bright": 0,
+        "formant": 0
+      },
+      "narrowLinear": {
+        "verdict": "narrow",
+        "ratioDb": -34.3,
+        "notchDb": -24.6,
+        "firstVerdict": "narrow",
+        "firstRatioDb": -32.2,
+        "firstNotchDb": -22.7,
+        "bright": 0,
+        "formant": 0
+      },
+      "wide": {
+        "verdict": "full",
+        "ratioDb": -32.4,
+        "notchDb": 7.5,
+        "firstVerdict": "full",
+        "firstRatioDb": -31.5,
+        "firstNotchDb": 7.6,
+        "bright": 369,
+        "formant": 307
+      }
+    },
+    "36": {
+      "voicedFrames": 710,
+      "full": {
+        "verdict": "full",
+        "ratioDb": -32.1,
+        "notchDb": 7.7,
+        "firstVerdict": "full",
+        "firstRatioDb": -32.9,
+        "firstNotchDb": 3.8,
+        "bright": 631,
+        "formant": 509
+      },
+      "narrow": {
+        "verdict": "narrow",
+        "ratioDb": -107.5,
+        "notchDb": 53.2,
+        "firstVerdict": "narrow",
+        "firstRatioDb": -110.4,
+        "firstNotchDb": 52.1,
+        "bright": 0,
+        "formant": 0
+      },
+      "narrowLinear": {
+        "verdict": "narrow",
+        "ratioDb": -34.7,
+        "notchDb": -21.3,
+        "firstVerdict": "narrow",
+        "firstRatioDb": -37.9,
+        "firstNotchDb": -22.2,
+        "bright": 0,
+        "formant": 0
+      },
+      "wide": {
+        "verdict": "full",
+        "ratioDb": -32.6,
+        "notchDb": 8.2,
+        "firstVerdict": "full",
+        "firstRatioDb": -33.1,
+        "firstNotchDb": 4,
+        "bright": 631,
+        "formant": 513
+      }
+    },
+    "37": {
+      "voicedFrames": 800,
+      "full": {
+        "verdict": "full",
+        "ratioDb": -41.1,
+        "notchDb": 7.2,
+        "firstVerdict": "full",
+        "firstRatioDb": -40.7,
+        "firstNotchDb": 7.2,
+        "bright": 721,
+        "formant": 244
+      },
+      "narrow": {
+        "verdict": "narrow",
+        "ratioDb": -113,
+        "notchDb": 41.2,
+        "firstVerdict": "narrow",
+        "firstRatioDb": -115.3,
+        "firstNotchDb": 42.7,
+        "bright": 0,
+        "formant": 0
+      },
+      "narrowLinear": {
+        "verdict": "narrow",
+        "ratioDb": -41,
+        "notchDb": -32.8,
+        "firstVerdict": "narrow",
+        "firstRatioDb": -43.6,
+        "firstNotchDb": -30.8,
+        "bright": 0,
+        "formant": 0
+      },
+      "wide": {
+        "verdict": "full",
+        "ratioDb": -41.4,
+        "notchDb": 7.6,
+        "firstVerdict": "full",
+        "firstRatioDb": -40.8,
+        "firstNotchDb": 7.4,
+        "bright": 721,
+        "formant": 242
+      }
+    },
+    "38": {
+      "voicedFrames": 665,
+      "full": {
+        "verdict": "full",
+        "ratioDb": -27,
+        "notchDb": 3.3,
+        "firstVerdict": "full",
+        "firstRatioDb": -26.5,
+        "firstNotchDb": 4.6,
+        "bright": 586,
+        "formant": 390
+      },
+      "narrow": {
+        "verdict": "narrow",
+        "ratioDb": -102.5,
+        "notchDb": 48.4,
+        "firstVerdict": "narrow",
+        "firstRatioDb": -102.5,
+        "firstNotchDb": 49.6,
+        "bright": 0,
+        "formant": 0
+      },
+      "narrowLinear": {
+        "verdict": "narrow",
+        "ratioDb": -30.7,
+        "notchDb": -25.4,
+        "firstVerdict": "narrow",
+        "firstRatioDb": -29.4,
+        "firstNotchDb": -25,
+        "bright": 0,
+        "formant": 0
+      },
+      "wide": {
+        "verdict": "full",
+        "ratioDb": -27,
+        "notchDb": 3.3,
+        "firstVerdict": "full",
+        "firstRatioDb": -26.5,
+        "firstNotchDb": 4.6,
+        "bright": 586,
+        "formant": 390
+      }
+    },
+    "39": {
+      "voicedFrames": 800,
+      "full": {
+        "verdict": "full",
+        "ratioDb": -25.3,
+        "notchDb": 3.5,
+        "firstVerdict": "full",
+        "firstRatioDb": -24.8,
+        "firstNotchDb": 4.3,
+        "bright": 721,
+        "formant": 449
+      },
+      "narrow": {
+        "verdict": "narrow",
+        "ratioDb": -97.4,
+        "notchDb": 44.9,
+        "firstVerdict": "narrow",
+        "firstRatioDb": -95.9,
+        "firstNotchDb": 40,
+        "bright": 0,
+        "formant": 0
+      },
+      "narrowLinear": {
+        "verdict": "narrow",
+        "ratioDb": -26.3,
+        "notchDb": -28,
+        "firstVerdict": "narrow",
+        "firstRatioDb": -25.5,
+        "firstNotchDb": -32.1,
+        "bright": 0,
+        "formant": 0
+      },
+      "wide": {
+        "verdict": "full",
+        "ratioDb": -25.3,
+        "notchDb": 3.5,
+        "firstVerdict": "full",
+        "firstRatioDb": -24.8,
+        "firstNotchDb": 4.3,
+        "bright": 721,
+        "formant": 449
+      }
+    },
+    "40": {
+      "voicedFrames": 555,
+      "full": {
+        "verdict": "full",
+        "ratioDb": -31.5,
+        "notchDb": 7.3,
+        "firstVerdict": "full",
+        "firstRatioDb": -34.8,
+        "firstNotchDb": 8.9,
+        "bright": 476,
+        "formant": 357
+      },
+      "narrow": {
+        "verdict": "narrow",
+        "ratioDb": -97.8,
+        "notchDb": 42.8,
+        "firstVerdict": "narrow",
+        "firstRatioDb": -98.9,
+        "firstNotchDb": 42.1,
+        "bright": 0,
+        "formant": 0
+      },
+      "narrowLinear": {
+        "verdict": "narrow",
+        "ratioDb": -26.9,
+        "notchDb": -30,
+        "firstVerdict": "narrow",
+        "firstRatioDb": -27.1,
+        "firstNotchDb": -31.5,
+        "bright": 0,
+        "formant": 0
+      },
+      "wide": {
+        "verdict": "full",
+        "ratioDb": -31.5,
+        "notchDb": 7.3,
+        "firstVerdict": "full",
+        "firstRatioDb": -34.8,
+        "firstNotchDb": 9,
+        "bright": 476,
+        "formant": 358
+      }
+    }
+  }
+}

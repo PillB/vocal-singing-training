@@ -72,7 +72,8 @@ test("every mutation set runs in CI: the Node sets in contracts and node-mutatio
 // mpPaid (PR #54's Mercado Pago set) is timed on that branch's two contracts runs of 2026-11-26 (22d949e,
 // job 139595001563, 0.93 s; 41d11d6, job 139642247558, 0.87 s).
 // Any other set with no rate fails the budget below until one CI run of it is timed.
-export const SECONDS_PER_MUTANT = { audio: 5.6, pitch: 1.2, lint: 2.2, coaching: 0.2, sets: 0.2, ledger: 0.6, mpPaid: 1, claims: 0.2, path: 0.6, curriculum: 0.2, guards: 4.8, ops: 60 };
+// noise: 0.74 s a mutant measured locally (28 mutants, 2026-12-07), doubled until a CI run is timed.
+export const SECONDS_PER_MUTANT = { audio: 5.6, pitch: 1.2, lint: 2.2, coaching: 0.2, sets: 0.2, ledger: 0.6, mpPaid: 1, claims: 0.2, path: 0.6, curriculum: 0.2, guards: 4.8, ops: 60, noise: 1.5 };
 
 /** A run's expected minutes from its mutants and the measured rates, and the sets it runs that have no rate. */
 export function estimate(sets, counts, rates) {

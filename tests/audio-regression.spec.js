@@ -148,7 +148,8 @@ test.describe("Piano audio regression", () => {
     await expect(page.locator("#sel-progression")).toBeVisible();
     await expect(page.locator("#sel-play-mode")).toBeVisible();
     await page.click("#btn-practice-start");
-    await page.waitForTimeout(400);
+    // The loop starts once the room check's 1 s note is over (js/noise-guard.js); the take is live from then
+    await page.waitForFunction(() => !!window.VTPiano?.loopActive && !!window.VTApp.getState().practiceLive, null, { timeout: 8000 });
     // Switch to 1 note via top Mode select
     await page.selectOption("#sel-play-mode", "oneNote");
     await page.waitForTimeout(400);

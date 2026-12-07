@@ -3155,6 +3155,9 @@
     state.recorder.clear();
     clearPostSessionAd();
     VTPiano.stopAll();
+    // Another loop, another level and register: its first Start checks the room again
+    bleedGuard()?.reset("exercise");
+    state.bleedNoteClosed = false;
     resetSessionPractice();
     renderExerciseAfresh();
     setView("exercise");
@@ -3391,6 +3394,22 @@
     }
     renderExercise();
     renderSkillTeaching();
+    paintSpaceGuide();
+    iosHearStep("");
+  }
+
+  /**
+   * "Prepara tu espacio" under the stage of an exercise that listens: its
+   * earphone and piano-volume lines only where a piano plays.
+   */
+  function paintSpaceGuide() {
+    const guide = $("#space-guide");
+    const ex = state.exercise;
+    if (!guide || !ex) return;
+    const profile = getProfile(ex);
+    guide.hidden = !(profile.showPitch || profile.showLevel !== false || profile.showHold);
+    const piano = exerciseWantsSound(ex, profile);
+    guide.querySelectorAll("[data-piano]").forEach((li) => (li.hidden = !piano));
   }
 
   function renderExercise() {
@@ -4244,6 +4263,199 @@
     return tt(loop ? "toast.loopProg" : "toast.playOnce");
   }
 
+  /* —— The room: the piano in the microphone, and the microphone itself (js/noise-guard.js, docs/69) —— */
+
+  /** The bleed check's state, or null without js/noise-guard.js. */
+  function bleedGuard() {
+    return window.VTNoiseGuard?.bleed || null;
+  }
+
+  /**
+   * Before a loop under a live microphone: whether the microphone hears the
+   * piano (checked once per exercise, while the learner is silent), and so
+   * whether the loop plays in turns. Every loop plays in turns until a check
+   * passes; a loop with no microphone, or with no guard, never does.
+   */
+  async function loopTurns(loop, opts) {
+    const G = bleedGuard();
+    if (!loop || !G || !state.practice?.running) return false;
+    if (G.status === "unchecked") {
+      const probe = bleedProbeNotes(opts);
+      await G.check({ piano: VTPiano, freqs: probe.freqs, velocity: probe.velocity, gain: state.practice.gainFor?.() ?? null });
+    }
+    return G.wantsTurns();
+  }
+
+  /** The loop's first note, or its first chord, as the loop will play it: what the check plays, and how hard. */
+  function bleedProbeNotes(opts) {
+    const base = window.VT_PROGRESSIONS?.[state.selectedProg];
+    const prog = base && typeof window.VTTransposeProgression === "function" ? window.VTTransposeProgression(base, state.octaveShift || 0) : base;
+    const F = window.VT_NOTE_FREQ || {};
+    if (!prog?.chords?.length) return { freqs: [], velocity: 0.42 };
+    if (opts.oneNote) {
+      const first = window.VTMelodicEvents?.(prog)?.[0];
+      return { freqs: first ? [F[first.note]] : [], velocity: 0.55 };
+    }
+    return { freqs: prog.chords[0].notes.map((n) => F[n]), velocity: 0.42 };
+  }
+
+  /**
+   * The frame as the take may score it. While a loop's piano (or the check's
+   * note) can be in the microphone and no check has passed, its pitch and its
+   * sound are taken out: the mode, the highway and its game see silence, and
+   * the hold readout shows none. A frame of the learner's own turn, a frame
+   * after a passed check, and a reference note's frames (no loop: its modes
+   * wait for the piano themselves) go on unchanged.
+   */
+  function heardFrame(frame) {
+    const NG = window.VTNoiseGuard;
+    if (!NG) return frame;
+    NG.bleed.feed(frame);
+    const heard = pianoTakenOut(frame, NG.bleed);
+    noteInputBand(heard, NG);
+    paintTurn(NG.bleed);
+    return heard;
+  }
+
+  function pianoTakenOut(frame, G) {
+    const P = window.VTPiano;
+    if (G.creditable(P) || !(P?.loopActive || G.status === "checking")) return frame;
+    if (frame.sounding) state.bleedVoicedAt = performance.now();
+    return { ...frame, rawFreq: null, voiceFreq: null, voiced: false, sounding: false, holdSec: 0, holdSolid: false, holdGrace: false, pianoTurn: true };
+  }
+
+  /** A hold the engine logged that the piano sounded into (within it, or its end's silence) is not the learner's. */
+  function holdHadPiano(sec) {
+    const at = state.bleedVoicedAt;
+    return !!at && performance.now() - at < sec * 1000 + (window.VT_SILENCE_END_MS || 1500) + 500;
+  }
+
+  /**
+   * A call microphone (a Bluetooth headset's 8 kHz band) reaches the page at
+   * the context's rate; the probe hears its missing top band over the
+   * learner's voice. The frame says so (inputBand) for the resonance
+   * readings, its loudness is processed input, and the learner is told once
+   * a visit. The verdict is kept across takes on one microphone.
+   */
+  function noteInputBand(frame, NG) {
+    const probe = bandProbeFor(NG);
+    probe.feed(frame);
+    const band = probe.verdict;
+    frame.inputBand = band;
+    NG.input.band = band;
+    if (band !== "narrow") return;
+    frame.processedInput = true;
+    if (state.narrowSaid) return;
+    state.narrowSaid = true;
+    toast(tt("noise.narrow"), { kept: true });
+  }
+
+  function bandProbeFor(NG) {
+    const stream = state.practice?.stream || null;
+    if (!state.bandProbe || stream !== state.bandStream) {
+      const label = stream?.getAudioTracks?.()[0]?.label || "";
+      if (!state.bandProbe || label !== state.bandLabel) state.bandProbe = new NG.NarrowbandProbe();
+      state.bandStream = stream;
+      state.bandLabel = label;
+    }
+    return state.bandProbe;
+  }
+
+  /** Which note the room is in now: nothing, a check, or a loop in turns (and whose turn it is). */
+  function bleedNoteKind(G) {
+    if (!G || state.view !== "exercise" || $("#ios-hear")?.hidden === false) return "";
+    if (G.status === "checking") return "checking";
+    if (!state.practice?.running || !window.VTPiano?.loopActive || !window.VTPiano.turns) return "";
+    if (G.status === "bleed") return "bleed";
+    return G.reason === "unsure" ? "unsure" : "unchecked";
+  }
+
+  function paintBleedNote() {
+    const note = $("#bleed-note");
+    if (!note) return;
+    const kind = bleedNoteKind(bleedGuard());
+    note.hidden = !kind;
+    note.dataset.kind = kind;
+    note.classList.toggle("is-compact", !!kind && kind !== "checking" && !!state.bleedNoteClosed);
+    if (!kind) return;
+    const text = $("#bleed-text");
+    if (text) text.textContent = tt(`noise.${kind}`);
+    const actions = $("#bleed-actions");
+    if (actions) actions.hidden = kind === "checking";
+    const close = $("#btn-bleed-close");
+    if (close) close.hidden = kind === "checking" || !!state.bleedNoteClosed;
+    paintTurn(bleedGuard());
+  }
+
+  /** In turns: "Escucha" while the piano's note (or its tail) sounds, "Tu turno" in its silence. */
+  function paintTurn(G) {
+    const el = document.getElementById("bleed-turn");
+    if (!el) return;
+    const P = window.VTPiano;
+    const on = !!(P?.loopActive && P.turns && state.practice?.running);
+    const word = on ? tt(G.creditable(P) ? "noise.turnYou" : "noise.turnListen") : "";
+    if (el.textContent !== word) el.textContent = word;
+    if (el.hidden === on) el.hidden = !on;
+    el.classList.toggle("is-you", on && G.creditable(P));
+  }
+
+  /** Check again now (earphones plugged in, the volume turned down): the loop stops, the room is heard, the loop starts again. */
+  async function retryBleedCheck() {
+    const G = bleedGuard();
+    if (!G || G.status === "checking" || !state.practice?.running) return;
+    VTPiano.stopAll();
+    G.reset("retry");
+    await playSelectedProgression(true, soundTicket());
+  }
+
+  /**
+   * A passed check stopped holding (another audio device, more MIC gain)
+   * while its loop plays along with the learner: that loop would earn
+   * nothing from here on, so it stops and the room is checked again.
+   */
+  async function recheckLiveLoop() {
+    if (!state.practice?.running || !VTPiano.loopActive || VTPiano.turns) return;
+    VTPiano.stopAll();
+    await playSelectedProgression(true, soundTicket());
+  }
+
+  /** Open "Prepara tu espacio" (the first section of "Pasos y consejos", unfolded too) and take the learner to it. */
+  function openSpaceGuide() {
+    const guide = $("#space-guide");
+    if (!guide) return;
+    if (!state.guideOpen) $("#btn-toggle-guide")?.click();
+    guide.open = true;
+    guide.scrollIntoView({ behavior: scrollBehavior(), block: "start" });
+    guide.querySelector("summary")?.focus({ preventScroll: true });
+  }
+
+  function bindNoiseGuard() {
+    const G = bleedGuard();
+    if (!G) return;
+    G.on((status, g) => {
+      // Another microphone: its band is heard again too
+      if (g.reason === "device") state.bandProbe = null;
+      paintBleedNote();
+      if (status === "unchecked" && (g.reason === "device" || g.reason === "gain")) recheckLiveLoop();
+    });
+    $("#btn-bleed-retry")?.addEventListener("click", () => retryBleedCheck());
+    $("#btn-bleed-setup")?.addEventListener("click", openSpaceGuide);
+    const closeNote = (closed) => {
+      state.bleedNoteClosed = closed;
+      paintBleedNote();
+      // The button pressed is gone: its counterpart takes the focus
+      $(closed ? "#btn-bleed-more" : "#btn-bleed-retry")?.focus({ preventScroll: true });
+    };
+    $("#btn-bleed-close")?.addEventListener("click", () => closeNote(true));
+    $("#btn-bleed-more")?.addEventListener("click", () => closeNote(false));
+    $("#btn-ios-yes")?.addEventListener("click", () => iosHearStep(""));
+    $("#btn-ios-no")?.addEventListener("click", () => {
+      iosHearStep("help");
+      $("#btn-ios-ok")?.focus({ preventScroll: true });
+    });
+    $("#btn-ios-ok")?.addEventListener("click", () => iosHearStep(""));
+  }
+
   async function playSelectedProgression(loop, current = soundTicket()) {
     try {
       await VTPiano.ensure();
@@ -4252,6 +4464,11 @@
       if (!state.selectedProg || !VT_PROGRESSIONS?.[state.selectedProg]) {
         state.selectedProg = "prog1";
       }
+      // A loop under a live microphone: does it hear the piano? (checked once per exercise)
+      const turns = await loopTurns(loop, pianoOptions());
+      if (!current()) return;
+      // Read once the check is over: the take is not live during it, so an
+      // option changed then was applied to nothing and is this loop's own
       const opts = pianoOptions();
       // Sustain default ON for practice loops (helps newbies home in)
       if (opts.sustain == null) opts.sustain = true;
@@ -4265,8 +4482,10 @@
         oneNote: opts.oneNote,
         sustain: opts.sustain,
         sustainSec: opts.sustainSec,
-        octaveShift: state.octaveShift || 0
+        octaveShift: state.octaveShift || 0,
+        turns
       });
+      paintBleedNote();
       // null: a Stop, or a newer progression, came while the piano waited for its context
       if (!prog) return;
       // Re-apply same lock (same option) — never shrink to current chord
@@ -4956,8 +5175,11 @@
   /** What the engine's frames, logged holds and finished recording do in this take. */
   function wireEngineForTake(ex, profile) {
     const showHold = !!profile.showHold;
-    state.practice.onFrame = (frame) => {
-      paintLevelAndChip(frame, profile);
+    state.bleedVoicedAt = 0;
+    state.practice.onFrame = (raw) => {
+      // The level meter reads the microphone; everything that scores reads what the take may count
+      paintLevelAndChip(raw, profile);
+      const frame = heardFrame(raw);
       if (showHold) paintHoldReadout(frame);
       feedPitchFrame(frame, profile);
       try {
@@ -4970,8 +5192,8 @@
       // Counting aloud is not a held note: the engine logs any voicing of
       // 2 s or more, so a speaking drill (no hold readout) logs nothing.
       // Every singing exercise still logs its holds, trills and sirens
-      // included.
-      if (!showHold && ex.track !== "singing") return;
+      // included. A hold the piano sounded into is not the learner's.
+      if ((!showHold && ex.track !== "singing") || holdHadPiano(sec)) return;
       if (window.VTStorage) VTStorage.addHoldLog(sec);
       renderHoldHistory();
       const input = $('#metrics-form [name="maxHold"]');
@@ -5208,6 +5430,38 @@
 
     setPracticeUI(true);
     runLiveTake(ex, profile, plan, { micOk, soundOk });
+    askIosHearing(micOk && soundOk);
+  }
+
+  /**
+   * iPhone only, once a visit, at the first take with both the piano and the
+   * microphone on: can the piano be heard? Some iOS versions send it to the
+   * call earpiece while the microphone is open, where it is barely audible.
+   */
+  function askIosHearing(both) {
+    const card = $("#ios-hear");
+    if (!both || !card || state.iosHearAsked || !isIOS()) return;
+    state.iosHearAsked = true;
+    iosHearStep("ask");
+  }
+
+  function isIOS() {
+    const nav = window.navigator || {};
+    return /iPhone|iPad|iPod/i.test(nav.userAgent || "") || (nav.platform === "MacIntel" && nav.maxTouchPoints > 1);
+  }
+
+  /** The card's step: "ask", "help" (it cannot be heard: what to do), or "" (put away). */
+  function iosHearStep(step) {
+    const card = $("#ios-hear");
+    if (!card) return;
+    card.hidden = !step;
+    // One card on the stage at a time: the room's note waits for the answer
+    paintBleedNote();
+    if (!step) return;
+    $("#ios-hear-text").textContent = tt(step === "help" ? "noise.iosHelp" : "noise.iosAsk");
+    $("#btn-ios-yes").hidden = step !== "ask";
+    $("#btn-ios-no").hidden = step !== "ask";
+    $("#btn-ios-ok").hidden = step !== "help";
   }
 
   /** The clocks, the microphone notice, the piano's keep-alive and the first toast of a live take. */
@@ -5488,7 +5742,10 @@
       state.practice.stop();
     }
     pauseTimer();
+    // A check cut short heard a note that was stopped: it says nothing
+    if (bleedGuard()?.status === "checking") bleedGuard().reset("stopped");
     VTPiano.stopAll();
+    paintBleedNote();
     if (state.pitchViz && state.pitchRunning) {
       state.pitchViz.stop();
       state.pitchRunning = false;
@@ -7650,6 +7907,8 @@
     const micVal = $("#mic-sens-val");
     const applyMicSens = (raw) => {
       const n = state.practice.setSensitivity?.(raw) ?? Number(raw);
+      // More gain than a passed check had room for: the piano may now be loud enough to be named
+      bleedGuard()?.gainChanged(state.practice.gainFor?.(n));
       if (micVal) micVal.textContent = String(n);
       if (micRange) {
         micRange.value = String(n);
@@ -8085,6 +8344,7 @@
     bindNavigation();
     bindPracticeButtons();
     bindMicSensitivity();
+    bindNoiseGuard();
     bindManualSpace();
     bindGuideToggles();
     bindPianoPanel();

@@ -347,7 +347,13 @@
    * or mutes). A sustained note holds near full level so students can home in
    * for 3–5 s, then releases gently.
    */
-  function noteEnvelope(gain, t0, duration, velocity, sustain) {
+  /**
+   * A note's gain over time. A sustained note of `holdFrom` seconds or more
+   * (2.5 by default) holds its level; anything shorter decays from its attack.
+   * The bleed check (js/noise-guard.js) asks for a held 1 s note (holdFrom 0)
+   * so that it sounds at the level a held loop note does.
+   */
+  function noteEnvelope(gain, t0, duration, velocity, sustain, holdFrom = 2.5) {
     try {
       gain.setValueAtTime(GAIN_EPS, t0);
     } catch {
@@ -355,7 +361,7 @@
     }
     const vel = Math.max(GAIN_EPS, velocity || 0.4);
     safeExpRamp(gain, vel, t0 + 0.012);
-    if (sustain && duration >= 2.5) {
+    if (sustain && duration >= holdFrom) {
       const holdEnd = t0 + Math.max(0.2, duration - 0.45);
       safeExpRamp(gain, vel * 0.72, t0 + 0.06);
       try {
@@ -395,6 +401,42 @@
     return noise;
   }
 
+  /** What playProgression plays, from its options. */
+  function progressionPlan({ loop = false, chordSec = 2.0, arpeggio = false, oneNote = false, sustain = false, sustainSec = 4.0, octaveShift = 0, turns = false } = {}) {
+    const melodic = !!oneNote;
+    return {
+      loop: !!loop,
+      turns: !!turns,
+      // A turn is as long as the note or chord it follows
+      slot: turns ? 2 : 1,
+      oct: Math.round(Number(octaveShift) || 0),
+      stepSec: stepSeconds(chordSec, sustain || oneNote, sustainSec),
+      melodic,
+      // Flatten to sequential note events when oneNote (or arpeggio for audio + single targets)
+      broken: melodic || !!arpeggio,
+      sustain: !!sustain
+    };
+  }
+
+  /**
+   * A progression as the notes one-note mode plays, in order. The voicing's
+   * left-hand bass doubles a chord tone an octave down (C2 under C3): it is
+   * under the lanes and not a note to sing, so one note at a time walks the
+   * tones above it.
+   */
+  function melodicEvents(prog) {
+    const pitchClass = (n) => String(n).replace(/-?\d+$/, "");
+    const events = [];
+    prog.chords.forEach((ch, cidx) => {
+      const notes = ch.notes || [];
+      notes.forEach((n, i) => {
+        if (i === 0 && notes.length > 3 && notes.slice(1).some((m) => pitchClass(m) === pitchClass(n))) return;
+        events.push({ note: n, chord: ch, cidx });
+      });
+    });
+    return events;
+  }
+
   class PianoEngine {
     constructor() {
       this.ctx = null;
@@ -403,6 +445,10 @@
       this.playing = [];
       this.loopTimer = null;
       this.loopActive = false;
+      // A loop in turns: each note, then as long a silence for the learner (js/noise-guard.js)
+      this.turns = false;
+      // When each scheduled note sounds, in context time: [{ from, to }] (see isSounding)
+      this._spans = [];
       this.onChordChange = null;
       this._monitor = null; // AnalyserNode on master for audibility checks
       this._visibilityBound = false;
@@ -647,14 +693,19 @@
      * True while a note is actually sounding (or within `tailSec` after it),
      * for modes that must not count the piano bleeding into the mic as the
      * learner's voice. `playing` keeps every voice until stopAll(), so it
-     * can't answer this.
+     * can't answer this. A loop counts as sounding throughout, except a loop
+     * in turns, whose silences are the learner's: there each note's own span
+     * answers, as it does for a pass or a reference note. A pass schedules
+     * all its notes at once, so the span of the note sounding now is asked,
+     * not the end of the last one (soundingUntil).
      */
     isSounding(tailSec = 0.25) {
       if (!this.ctx || this.ctx.state !== "running") return false;
-      if (this.loopActive) return true;
+      if (this.loopActive && !this.turns) return true;
       // Nothing scheduled yet (or stopAll): silent, even in the context's first tailSec
       if (!this.soundingUntil) return false;
-      return this.ctx.currentTime < this.soundingUntil + tailSec;
+      const now = this.ctx.currentTime;
+      return this._spans.some((s) => now >= s.from - 0.01 && now < s.to + tailSec);
     }
 
     /** True if context running and we recently scheduled voices. */
@@ -670,7 +721,7 @@
     /**
      * Additive piano-like partials with hammer noise burst + exponential decay.
      */
-    playNote(freq, when, duration = 1.4, velocity = 0.48, sustain = false) {
+    playNote(freq, when, duration = 1.4, velocity = 0.48, sustain = false, holdFrom = 2.5) {
       const ctx = this.ctx;
       if (!ctx || !this.master) {
         console.warn("Piano playNote: context not ready");
@@ -689,7 +740,7 @@
 
       const noteGain = ctx.createGain();
       noteGain.connect(this.master);
-      noteEnvelope(noteGain.gain, t0, duration, velocity, sustain);
+      noteEnvelope(noteGain.gain, t0, duration, velocity, sustain, holdFrom);
 
       const nodes = [];
       for (const p of partials) {
@@ -706,8 +757,10 @@
         osc.stop(t0 + duration + 0.05);
         nodes.push(osc);
       }
-      // When the last scheduled voice ends, in context time (see isSounding)
+      // When the last scheduled voice ends, and when this one sounds, in context time (see isSounding)
       this.soundingUntil = Math.max(this.soundingUntil || 0, t0 + duration + 0.05);
+      this._spans = this._spans.filter((sp) => sp.to > ctx.currentTime - 2);
+      this._spans.push({ from: t0, to: t0 + duration + 0.05 });
 
       const noise = hammerNoise(ctx, freq, t0, velocity, noteGain);
 
@@ -760,6 +813,8 @@
     _silence() {
       this._passGen += 1;
       this.loopActive = false;
+      this.turns = false;
+      this._spans = [];
       if (this.loopTimer) {
         clearTimeout(this.loopTimer);
         this.loopTimer = null;
@@ -861,20 +916,15 @@
       return true;
     }
 
-    async playProgression(
-      progId,
-      {
-        loop = false,
-        chordSec = 2.0,
-        arpeggio = false,
-        /** oneNote: melodic — play & target one pitch at a time (not stacked chords) */
-        oneNote = false,
-        sustain = false,
-        sustainSec = 4.0,
-        /** Whole-octave transpose for singer range (−2…+2 typical) */
-        octaveShift = 0
-      } = {}
-    ) {
+    /**
+     * Play progression `progId` once, or in a loop. Options: loop, chordSec,
+     * arpeggio, oneNote (melodic: one pitch at a time, not stacked chords),
+     * sustain, sustainSec, octaveShift (whole octaves for the singer's range,
+     * -2..+2 typical) and turns: each chord or note is followed by as long a
+     * silence, the learner's turn to sing it back (the fallback when the
+     * microphone hears the speaker, js/noise-guard.js).
+     */
+    async playProgression(progId, opts = {}) {
       const asked = { stop: this._stopGen, prog: ++this._progGen };
       const stale = () => asked.stop !== this._stopGen || asked.prog !== this._progGen;
       // A Stop, or a newer progression, while this one waited for a held context
@@ -884,100 +934,90 @@
         console.warn("Unknown progression", progId);
         return null;
       }
-      const oct = Math.round(Number(octaveShift) || 0);
-      this._lastOctaveShift = oct;
+      const plan = progressionPlan(opts);
+      this._lastOctaveShift = plan.oct;
       // Play + callbacks use transposed copy so highway targets match audio
-      const prog = transposeProgression(baseProg, oct);
-
-      const stepSec = stepSeconds(chordSec, sustain || oneNote, sustainSec);
-
-      // Flatten to sequential note events when oneNote (or arpeggio for audio + single targets)
-      const melodic = !!oneNote;
-      const broken = melodic || !!arpeggio;
+      const prog = transposeProgression(baseProg, plan.oct);
 
       const playOnce = () => {
-        if (!this.loopActive && loop) return;
-        const t0 = this.ctx.currentTime + 0.05;
-        // A silence (Stop, or the next progression) ends this pass: its timers then tell no one of a chord
-        const pass = this._passGen;
-
-        if (melodic) {
-          // Strict one-note-at-a-time: combobox duration applies to EACH note
-          // (not divided across tones of a chord)
-          const events = [];
-          const pitchClass = (n) => String(n).replace(/-?\d+$/, "");
-          prog.chords.forEach((ch, cidx) => {
-            const notes = ch.notes || [];
-            notes.forEach((n, i) => {
-              // The voicing's left-hand bass doubles a chord tone an octave
-              // down (C2 under C3): it is under the lanes and not a note to
-              // sing, so one note at a time walks the tones above it.
-              if (i === 0 && notes.length > 3 && notes.slice(1).some((m) => pitchClass(m) === pitchClass(n))) return;
-              events.push({ note: n, chord: ch, cidx });
-            });
-          });
-          const noteSec = Math.max(0.55, stepSec);
-          const holdEnv = sustain || noteSec >= 2.5;
-          events.forEach((ev, ei) => {
-            const when = t0 + ei * noteSec;
-            const f = NOTE_FREQ[ev.note];
-            if (f) {
-              // Slightly hotter than stacked chord voices so 1-nota stays clearly audible
-              this.playNote(f, when, Math.max(0.45, noteSec * 0.95), 0.55, holdEnv);
-            }
-            if (this.onChordChange || this.onNoteChange) {
-              const delay = Math.max(0, (when - this.ctx.currentTime) * 1000);
-              setTimeout(() => {
-                if (pass !== this._passGen) return;
-                const mini = { name: ev.chord.name, notes: [ev.note], oneNote: true };
-                if (this.onNoteChange) this.onNoteChange(ev.note, ev.chord, ei, prog);
-                if (this.onChordChange) this.onChordChange(mini, ev.cidx, prog, { oneNote: true, noteName: ev.note });
-              }, delay);
-            }
-          });
-          const total = events.length * noteSec * 1000 + 50;
-          if (loop) {
-            this.loopTimer = setTimeout(() => {
-              if (this.loopActive) playOnce();
-            }, total);
-          }
-          return;
-        }
-
-        prog.chords.forEach((ch, idx) => {
-          const when = t0 + idx * stepSec;
-          if (broken) {
-            const noteStep = sustain ? Math.min(0.35, stepSec / (ch.notes.length + 1)) : 0.18;
-            ch.notes.forEach((n, ni) => {
-              const f = NOTE_FREQ[n];
-              if (f) {
-                const dur = sustain
-                  ? stepSec - ni * noteStep * 0.15
-                  : stepSec - ni * 0.1;
-                this.playNote(f, when + ni * noteStep, Math.max(0.4, dur), 0.38, sustain);
-              }
-            });
-          } else {
-            this.playChord(ch.notes, stepSec * (sustain ? 0.98 : 0.95), when, 0.42, sustain);
-          }
-          if (this.onChordChange) {
-            const delay = Math.max(0, (when - this.ctx.currentTime) * 1000);
-            setTimeout(() => {
-              if (pass === this._passGen && this.onChordChange) this.onChordChange(ch, idx, prog, { oneNote: false });
-            }, delay);
-          }
-        });
-        const total = prog.chords.length * stepSec * 1000 + 50;
-        if (loop) {
+        if (!this.loopActive && plan.loop) return;
+        const total = this._playPass(prog, plan);
+        if (plan.loop) {
           this.loopTimer = setTimeout(() => {
             if (this.loopActive) playOnce();
           }, total);
         }
       };
 
-      this.loopActive = !!loop;
+      this.loopActive = plan.loop;
+      this.turns = plan.turns;
       playOnce();
       return prog;
+    }
+
+    /** One pass of `prog` from now: its notes and its chord/note callbacks. Returns its length in ms. */
+    _playPass(prog, plan) {
+      const t0 = this.ctx.currentTime + 0.05;
+      // A silence (Stop, or the next progression) ends this pass: its timers then tell no one of a chord
+      const pass = this._passGen;
+      return plan.melodic ? this._playMelodicPass(prog, plan, t0, pass) : this._playChordPass(prog, plan, t0, pass);
+    }
+
+    /**
+     * Strict one-note-at-a-time: the combobox duration applies to EACH note
+     * (not divided across tones of a chord).
+     */
+    _playMelodicPass(prog, plan, t0, pass) {
+      const events = melodicEvents(prog);
+      const noteSec = Math.max(0.55, plan.stepSec);
+      const slot = noteSec * plan.slot;
+      const holdEnv = plan.sustain || noteSec >= 2.5;
+      events.forEach((ev, ei) => {
+        const when = t0 + ei * slot;
+        const f = NOTE_FREQ[ev.note];
+        if (f) {
+          // Slightly hotter than stacked chord voices so 1-nota stays clearly audible
+          this.playNote(f, when, Math.max(0.45, noteSec * 0.95), 0.55, holdEnv);
+        }
+        if (this.onChordChange || this.onNoteChange) {
+          const delay = Math.max(0, (when - this.ctx.currentTime) * 1000);
+          setTimeout(() => {
+            if (pass !== this._passGen) return;
+            const mini = { name: ev.chord.name, notes: [ev.note], oneNote: true };
+            if (this.onNoteChange) this.onNoteChange(ev.note, ev.chord, ei, prog);
+            if (this.onChordChange) this.onChordChange(mini, ev.cidx, prog, { oneNote: true, noteName: ev.note });
+          }, delay);
+        }
+      });
+      return events.length * slot * 1000 + 50;
+    }
+
+    _playChordPass(prog, plan, t0, pass) {
+      const stepSec = plan.stepSec;
+      prog.chords.forEach((ch, idx) => {
+        const when = t0 + idx * stepSec * plan.slot;
+        if (plan.broken) this._playBroken(ch, when, stepSec, plan.sustain);
+        else this.playChord(ch.notes, stepSec * (plan.sustain ? 0.98 : 0.95), when, 0.42, plan.sustain);
+        if (this.onChordChange) {
+          const delay = Math.max(0, (when - this.ctx.currentTime) * 1000);
+          setTimeout(() => {
+            if (pass === this._passGen && this.onChordChange) this.onChordChange(ch, idx, prog, { oneNote: false });
+          }, delay);
+        }
+      });
+      return prog.chords.length * stepSec * plan.slot * 1000 + 50;
+    }
+
+    /** A chord's notes one after another, each held to the chord's end. */
+    _playBroken(ch, when, stepSec, sustain) {
+      const noteStep = sustain ? Math.min(0.35, stepSec / (ch.notes.length + 1)) : 0.18;
+      ch.notes.forEach((n, ni) => {
+        const f = NOTE_FREQ[n];
+        if (f) {
+          const dur = sustain ? stepSec - ni * noteStep * 0.15 : stepSec - ni * 0.1;
+          this.playNote(f, when + ni * noteStep, Math.max(0.4, dur), 0.38, sustain);
+        }
+      });
     }
   }
 
@@ -988,6 +1028,7 @@
   global.VTShiftNoteName = shiftNoteName;
   global.VTShiftNoteNames = shiftNoteNames;
   global.VTTransposeProgression = transposeProgression;
+  global.VTMelodicEvents = melodicEvents;
   global.VTFreqForNote = freqForNote;
   global.VTGetSharedAudioContext = getSharedAudioContext;
   global.VTAudioUaFlags = uaFlags;

@@ -1,0 +1,244 @@
+# Honest microphone scoring in a real room
+
+Evidence date: 2026-12-07 UTC. Source baseline: main `1421c88` (PR #54
+merged). Thread 4 of the 2026-12-07 quality audit ("Make mic scoring honest in
+noise"; critic gaps 5 and 8, noise plan steps 1 and 4). Code:
+`js/noise-guard.js`, `js/piano.js` (turns), `js/practice-engine.js`
+(`inputProcessingOf`), `js/app.js` (the room section), `js/practice-modes.js`,
+`js/scenes/resonance.js`.
+
+## What was wrong (observed root causes)
+
+| # | Screen / exercise / mode | Observed (main) | Expected | Root cause |
+|---|---|---|---|---|
+| 1 | Cockpit, s2 solfège chords (`pitchChord`), s13 arpeggio stones, s3 song (`pitchSong`), s4 trills (`sovtFlow`) | The loop's piano at −20 dB under a voice, **nobody singing**: 5 of 6 notes landed, 31.9 % of frames added in-tune time, "5" saved to the rating (s13: 4.4 %). `tests/noise-bleed.spec.js` on main. | ≤ 2 % of frames, no note landed or saved. | The app asks for no echo cancellation (it changes pitch and level), so a speaker's piano reaches the microphone, and the pitch read there is the very note the loop asks for. |
+| 2 | Every loudness mode (volume steady, ladder, energy match, swells, onsets, story peak) | Only automatic gain and noise suppression marked input processed. Echo cancellation `"all"` (Chrome 141+), Safari's plain `true`, `voiceIsolation` (ChromeOS) and the bare `{ audio: true }` fallback kept their level scores. | All of them processed; level scores dropped and said so. | `_noteInputProcessing` read two flags. |
+| 3 | Resonance modes (vowel ladder, resonance zone, placement A/B) | A Bluetooth call microphone (8 kHz, 300–3400 Hz) reaches the page at 48 kHz and passed the `sr < 16000` guard: brightness (2–4 kHz) and formants (to 4.8 kHz) were read from a band that is not there. | No such reading from a call microphone, and the learner told why. | The sample rate is the context's, not the microphone's. |
+| 4 | Every exercise | No advice on the room; nothing stopped a learner turning the speaker up, which makes 1 worse. | A short setup guide; never "turn it up" or "sing over the noise". | Missing. |
+| 5 | iPhone, any piano exercise with the microphone | Some iOS versions route output to the call earpiece while the microphone is open with echo cancellation off ([WebKit 326286](https://bugs.webkit.org/show_bug.cgi?id=326286)): the piano is barely audible. | Ask once; if not heard, wired earphones or an iOS update. | Platform bug; the page cannot see the route. |
+
+## Routes compared (before editing)
+
+**Piano bleed.**
+- *A. Gate every frame on `VTPiano.isSounding()`.* An expert rejects it at
+  once: a loop is "sounding" from its first note to its last, so every loop
+  mode would score nothing. The brief forbids it.
+- *B. Turn echo cancellation on in loop modes.* Rejected: Chrome's and
+  Safari's cancellers add nonlinear suppression and AGC-like gain that
+  change the very level and onset the modes measure, and a canceller that
+  only cancels peer audio (`"remote-only"`) does nothing for local playback.
+- *C. Subtract the piano (known reference) from the microphone.* Needs the
+  room's impulse response and drifts with the phone's position; a
+  half-converged filter leaves the target note in, which is the defect.
+- *D. (Selected) Check, then fall back to turns.* Before the first loop of an
+  exercise, with the learner asked to stay silent, the piano plays the loop's
+  first note or chord for 1 s at the loop's own level. Bleed is the detector
+  naming a played note on more than 2 % of frames, or the piano coming
+  within 6 dB of the detector's own floor (so one more step of MIC
+  sensitivity or a louder chord does not cross it). Until a check passes,
+  every loop plays **in turns** (the piano, then as long a silence), and a
+  frame earns credit only when no piano note or its 0.3 s tail is in it.
+  Trade-offs: 1.7 s at the first Start of each loop exercise; in turns the
+  learner sings after the piano, not with it (a different skill: recall, not
+  accompaniment); a phone volume raised after a passed check is invisible to
+  a page (the guide asks for half volume or less); the check plays the first
+  chord only, and a later, higher chord may bleed more than it (6 dB margin).
+
+**Processed input.** *A. A whitelist of "clean" settings* rejected: browsers
+leave flags out. *B. (Selected) Count every processing a browser reports,
+plus the bare request, whose defaults turn them all on.* Trade-off: a browser
+that honours `{ audio: true }` with nothing on is still treated as processed
+(conservative; pitch and timing keep scoring).
+
+**Narrowband.** *A. Keep the sample-rate guard* fails by construction (48 kHz).
+*B. Track label ("Hands-Free", "AirPods")* rejected: localized, absent before
+permission, and wideband headsets share names. *C. (Selected) Hear the band.*
+Over the voiced frames, 4.5–7 kHz against 0.3–4 kHz (a good resampler leaves
+nothing there) **or** a notch at the codec's band edge, 3.6–4.4 kHz far under
+4.5–7 kHz (a crude, linear resampler mirrors 1–3.4 kHz up there, but cannot
+fill the edge). Trade-off: about a second of voice before the verdict, on the
+first take with a new microphone; the verdict then holds for that microphone.
+
+## What ships
+
+- **Bleed guard** (`js/noise-guard.js`, `window.VTNoiseGuard.bleed`): states
+  `unchecked → checking → clear | bleed`, plus `unchecked` with reason
+  `unsure` (a voice in the room during the check, or nothing to play). Reset
+  on a device change, a MIC gain raised past the check's headroom, a new
+  exercise, a Stop during a check, and *Comprobar de nuevo*. A passed check
+  that lapses mid-loop stops the loop, checks again and restarts it.
+- **Turns** (`js/piano.js` `playProgression({ turns })`): each chord or note
+  is followed by an equal silence; `isSounding()` in turns answers from each
+  scheduled note's own span. The chord picture (`pzChord.sched`) lays each
+  event out over both halves.
+- **The frame the take may count** (`app.js heardFrame`): while a loop's
+  piano can be in the microphone and no check has passed, the frame's pitch
+  and sound are taken out before the mode, the highway and its game see it;
+  the level meter still reads the microphone. A hold the engine logged while
+  the piano sounded into it is not saved (`holdHadPiano`). Reference notes
+  without a loop are unchanged (their modes already wait for the piano).
+- **Processed input** (`inputProcessingOf`): reasons `agc`, `ns`,
+  `voiceIsolation`, `ec` (any echo cancellation but `off`/`none`, including
+  `"remote-only"`, since its canceller still runs) and `fallback`; logged
+  as `[VT] microphone input {attempt, processed, reasons}`. A narrowband
+  verdict also marks the frame processed. Loudness modes keep counts that are
+  timing (breaths, ladders) or pitch (pitch at a swell's peak) and replace
+  their level numbers with "volumen sin medir: el micrófono llega procesado…".
+- **Narrowband probe**: `BAND.narrowDb −60`, `BAND.notchDb −12.5`, measured on
+  all 40 Vocadito excerpts (below). The resonance kit reads the band through
+  `VTNoiseGuard.input.band`; `brightnessDb` and `formants` return null on a
+  call microphone and still refuse a band above half the rate. A one-time
+  message says brightness, vowels and loudness are not measured and why.
+- **Prepara tu espacio** (folded, the first section of "Pasos y consejos";
+  the stage's "más" link and the room's note open both): 15–20 cm, wired earphones,
+  TV/music/fan off, piano at half volume or less (WHO safe-listening advice:
+  about 60 % of maximum), "No cantes por encima del ruido" (the Lombard reflex
+  starts at about 43 dB(A) of background noise in singers,
+  [Bottalico et al. 2017](https://pmc.ncbi.nlm.nih.gov/articles/PMC5612409/)).
+  The earphone and volume lines show only where a piano plays.
+  Trade-off: a folded line under the stage was easier to find, but it
+  pushed "¿Cómo te fue?" 38 px off the first screen after Stop, and Tab
+  reached it under the sticky stage (WCAG 2.4.11). Inside the card it costs
+  one tap more; the note offers it whenever the loop plays in turns.
+- **The loop's options are read after the check.** The take is not live
+  during the 1 s check, so a mode or progression chosen then is applied to
+  nothing; the loop reads the options once the check is over (NGU6).
+- **iPhone question**, once a visit, at the first take with piano and
+  microphone: "¿Oyes el piano?" → "No lo oigo" → wired earphones or update
+  iOS. Never "louder". NS, AGC and voice isolation stay off in every request.
+
+## Measurements
+
+**Bleed** (`tests/noise-bleed.spec.js`, Chromium, fake microphone = the app's
+own piano master at −50 dBFS while a note sounds, 20 dB under a −30 dBFS
+synthetic voice; the level is measured in the page, 75th percentile within
+±4 dB of −50):
+
+| Scenario | Main | This change |
+|---|---|---|
+| s2, nobody singing | 31.9 % of frames credited, 5 of 6 landed, "5" saved | ≤ 2 %, 0 landed, nothing saved, no hold logged; check says bleed; note says "turnos" |
+| s13 stones, nobody singing | 4.4 % | ≤ 2 % |
+| s2, voice a semitone off | ≤ 5 % (passed on main too) | ≤ 5 %, 0 landed |
+| s2, voice on the note | landed | landed ≥ 2 in its turns over 24 s, saved count = landed at Stop; its unbroken hold across the piano's notes is not logged (the wired run below logs it) |
+| s2, no bleed (wired earphones) | landed | check clear, loop plays along, landed ≥ 2, > 15 % (≈ 30 % is the ceiling: 1 s held of each 3 s chord) |
+| s2, learner sings through the check | — | check unsure, turns, still lands |
+
+**Narrowband** (`qa/eval/narrowband-probe.mjs`, result
+`docs/eval/narrowband-vocadito.json`; Vocadito, Bittner et al. 2021,
+[zenodo 5578807](https://zenodo.org/record/5578807), 40 excerpts, 29
+singers): 4.5–7 kHz vs 0.3–4 kHz, full band −44.4 dB at its lowest, a 16 kHz
+wideband headset −44.9, the 8 kHz path with a good resampler −93.2 at its
+highest; edge notch, full band −8.4 at its deepest, wideband −8.2, the 8 kHz
+path through linear interpolation −16.3 at its shallowest. Every full and
+wideband excerpt reads full and keeps its brightness readings; every 8 kHz
+excerpt, either resampler, reads narrow from its first verdict and gives no
+brightness or formant reading. The old `sr < 16000` guard passes all 80
+narrow ones (they are at 48 kHz).
+
+## Tests and mutants
+
+- Node: `noise-guard` (14), `input-processing` (15), `resonance-band` (3),
+  `narrowband-calibration` (3), `noise-copy` (3), `chord-turns` (2). Set
+  `noise` in `qa/mutate.mjs`: 28 mutants, 28 killed (0.74 s each locally),
+  one per processing flag, per loudness mode, per check rule, per band rule,
+  the restored `sr < 16000` guard, and the chord cockpit's layout in turns.
+- Browser: `tests/noise-bleed.spec.js` (14). Set `noiseui`: the frame not
+  taken out, no check, no turns, the note never shown, a hold the piano
+  sounded into going to the hold history, the loop playing the options read
+  before the check, the guide opening inside a folded card, the iPhone
+  question and the note open together, the folded note over the menus, and
+  an open card reaching the bottom rail. 10 mutants, 10 killed (15 s each
+  locally).
+- Moved from the browser set to Node: the chord picture laid out without the
+  turn and the chord lost as the loop goes into turns both survived the
+  browser run. The on-pitch voice follows the app's own target, so it lands
+  whatever the cockpit's layout says, and whether the first chord is lost
+  depends on where the cockpit's 500 ms layout clock falls. `chord-turns`
+  drives that race on a clock: the first chord picked up under the old
+  layout, then laid out again; both mutants turn it red every time.
+- Copy: no page or script string may say "sube el volumen", "turn it up" or
+  "sing over the noise"; the guide must say the opposite (red on the
+  mutant that writes "Sube el volumen" into the iPhone answer).
+
+## Red-team passes (round 1)
+
+1. **Malformed and adversarial input.** A learner humming during the check →
+   `unsure`, turns, not `clear` (test). A fan in the room → its level is
+   subtracted before the headroom (test). No piano context, or nothing to
+   play → `unsure`, turns. `echoCancellation: "off"` → not processed (test).
+2. **State, races, interruptions.** Stop during the check → token changes, no
+   verdict, `unchecked/stopped` (test); a device change or MIC raise during a
+   live loop → the loop stops, the room is checked again. The chord sounding
+   when the loop goes into turns is picked up again (`refresh` clears
+   `lastLanes`; mutant NG28, `chord-turns`).
+3. **Accessibility and occlusion.** The note is `role=status`; its ✕ moves
+   focus to "?" and back; the turn word is visual only (the piano itself is
+   the audible cue). The iPhone card moves focus to "Entendido". The note
+   sits at the stage's top like the microphone notice, the iPhone card at its
+   bottom, so the two never overlap.
+4. **Numerical and scientific.** Folded ±50 c naming (an octave of the note is
+   the note); the 6 dB margin is one MIC step and a louder chord; the notch
+   and band thresholds sit 3.8–15 dB inside a gap measured on 40 real
+   recordings, held by a CI test. The narrowband verdict is a heuristic
+   about the input chain, never about the voice.
+   A tautology found on the way: the spec asserted s2's saved longest hold
+   was 0, but s2's form has no longest-hold field, so it read 0 whatever
+   happened. It now reads the hold history the app writes, with the wired
+   run as its control (≥ 1 hold), and the mutant that drops the piano check
+   on holds turns it red.
+5. **Integration, privacy, CI.** No new dependency, no network, no inline
+   script (CSP); the probe's FFT stops after 400 frames. Asset versions
+   bumped. Both mutant sets are in CI (`noise` in contracts, `noiseui` in
+   the browser matrix).
+
+## Shared-path regressions found by the focused suites
+
+Six browser tests that pass on main failed here; each was a real effect of
+the change, not a flake (rerun alone, same result):
+
+- A loop now starts after the 1 s check, so tests that pressed Start and
+  sang or hot-applied an option 250–400 ms later met the check. The shared
+  voice helper now sings once the take is live (a learner who keeps the
+  silence the check asks for), and the hot-apply test waits for the loop.
+  The product side of the same finding: options chosen during the check
+  were dropped (fixed above).
+- The resonance voices (`qa/voices/resonance.js`) left 4.5–7 kHz 96 dB
+  under 0.3–4 kHz, darker than the 8 kHz call path; the probe called them
+  narrowband and hid the vowels. Real singers read −41 to −21 dB. The
+  fixture now has aspiration at −36 dB (inside that range); its formants
+  read as on main within 5 Hz. At the median (−32 dB) the app's formant
+  reader took the noise for U's F2 (2570 Hz for 780): a residual of the
+  reader on breathy dark vowels, outside this change. The vowels test now
+  also asserts the band is full.
+- The guide under the stage: the rating question and focus findings above.
+
+## Aesthetic passes
+
+1. **Desktop 1280×800.** The expanded note sits at the stage's top like the
+   microphone notice; ✕ folds it to "Escucha / Tu turno ?". Found: the
+   folded pill sat over the "Acordes" menu. Fixed: folded, it sits under the
+   top rail (`--rail-t`); the spec now checks both menus are clear (NGU9).
+2. **Phone 390×844, 375×667, 320×568, and 740×360 on its side.** Found: the
+   iPhone question sat over Stop at the stage's bottom, and the room's note
+   was open above it at the same time, so two cards covered most of the
+   stage. Fixed: one card at a time (the note waits for the answer, NGU8),
+   both in the top slot, and neither reaches the bottom rail (a long text
+   scrolls inside the card; NGU10, checked at 390×844 and 740×360).
+3. **200 % zoom (640×400 CSS px, keyboard).** The note ends above the rail;
+   its two actions and ✕ are reachable by Tab; "Prepara tu espacio" reflows
+   with no horizontal scroll (scroll width = viewport width).
+4. **English.** "Listen / Your turn", "Check again", "Set up your space":
+   nothing truncated at either width; the guide's five lines read as the
+   Spanish ones.
+
+## Remaining gates (unverified until done)
+
+- The level at the ear and the bleed on real phones: needs Pablo's phones and
+  a sound-level meter. The −20 dB scenario is a model, not a measurement.
+- A real Bluetooth HFP microphone on Android, iOS and Windows, against the
+  probe (the 8 kHz path here is simulated).
+- A real iPhone on an affected iOS version for the earpiece question.
+- Residual: modes with a single reference note (no loop) are unchanged; a
+  learner who sings along with a 4 s reference over a speaker still feeds it
+  into the mic during the note. Staccato/legato and authority landing are
+  timing and pitch based and keep scoring on processed input.

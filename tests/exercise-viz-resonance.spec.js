@@ -89,6 +89,9 @@ test.describe("resonance pictures", () => {
     // Vowel shapes, approximately: I front and closed, A open, U back
     expect(by.I.f2 - by.U.f2, "I is further front than U").toBeGreaterThan(600);
     expect(by.A.f1 - by.I.f1, "A is more open than I").toBeGreaterThan(200);
+    // The control under the shapes: the synthetic voice reads as a full-band microphone (js/noise-guard.js
+    // NarrowbandProbe), so the readings above are not hidden as a call microphone's would be
+    expect(await page.evaluate(() => window.VTNoiseGuard?.input?.band), "the voice's band").toBe("full");
     const drawn = await pictureInView(page);
     expect(drawn.lit, "the page is drawn").toBeGreaterThan(40);
     await stopVoice(page);

@@ -371,3 +371,70 @@ assertions or call a serial result equivalent to a parallel performance proof.
 All six isolated C14 inputs were independently checked through JSON
 persistence against the real reader and exact retained mutation: correct
 rejects, mutant accepts; hosted integrated browser proof remains required.
+
+## 2026-12-07 — Honest microphone scoring in a real room
+
+[docs/69](69-MIC-HONESTY-IN-NOISE.md) has the root causes, the routes
+compared, the measurements and the five red-team passes. Root cause: no
+part of the take could tell the app's own piano, heard through the
+speaker, from the learner. In the chord loop (s2) a learner who sang
+nothing had 31.9 % of frames credited and 5 of 6 notes landed and saved,
+with the piano 20 dB under a −30 dBFS voice (red on main, green here). A
+second cause: loudness scores were read from input that the browser had
+processed (`echoCancellation: "all"`, Safari's `true`, `voiceIsolation`,
+the bare `{ audio: true }` fallback). A third: the 8 kHz Bluetooth path
+reaches the page at 48 kHz and passed the old `sr < 16000` guard.
+
+Fix: a 1 s check at session volume before any loop under a live mic. Every
+loop plays in turns until that check passes, and the piano's frames are
+taken out of the mode, the highway and the hold history. The engine says
+which request the browser answered and whether the input is processed;
+loudness modes then drop their level scores, and pitch and timing are kept.
+A narrowband probe (4.5–7 vs 0.3–4 kHz plus a band-edge notch) replaces the
+guard. It separates all 40 Vocadito excerpts with 3.8–15 dB margins; the
+result is committed and held by a CI test. The change also adds the
+'Prepara tu espacio' guide, the iPhone "can you hear the piano?" card, and
+a copy test against "sube el volumen".
+
+Shared-path regressions found and fixed on the way:
+- The cockpit's chord layout ignored the turns. It is now laid out with
+  them, and the chord sounding as the loop goes into turns is picked up
+  again (node `chord-turns`; both browser mutants for this had survived,
+  because a voice that follows the app's target lands whatever the layout
+  says).
+- An s2 assertion read a longest-hold field that s2 does not have, so the
+  test could not fail. It now reads the hold history, with a wired control.
+- The wired-earphone share bound sat at its own ceiling: 1 s held of each
+  3 s chord is about 30 %, and one run read 29.9 %. The bound is now 15 %,
+  still seven times the silent bound.
+- Seven older mutants (M110, L64, PX2, MK72, MK76–78) anchored on code this
+  change refactored. They are re-anchored, and each was run again and
+  killed.
+- Six focused browser tests that pass on main failed here, each for a
+  reason in this change: a loop now starts after the check. The voice helper
+  now sings once the take is live, and the hot-apply test waits for the
+  loop. Options chosen during the check were dropped; the loop now reads
+  them after it (NGU6). The resonance voice fixture was darker than an 8 kHz
+  call; it gets aspiration inside the 40 singers' range, and the test checks
+  the band. The guide under the stage pushed the rating off screen and was
+  focusable under the sticky stage; it moved into "Pasos y consejos" (NGU7).
+
+Simulated source drift: #67 (class modes in practice-modes.js) and #76
+(bundles) are open. This branch merges main after both land, adds
+noise-guard.js to the bundle manifest and rebuilds it.
+
+Aesthetic passes found two more problems, both now fixed and tested. On a
+phone, the iPhone question covered Stop and opened together with the note;
+now one card shows at a time and neither reaches the bottom rail. The folded
+note covered the chord menu; it now sits under the top rail.
+
+Local results:
+- Core: 1715 tests, 1711 pass, 0 fail, 4 existing payment TODO.
+- 28 focused browser spec files: 353 pass, 0 fail, 0 skipped.
+- Set `noise`: 28/28 mutants killed (0.75 s each).
+- Set `noiseui`: 10/10 mutants killed (15 s each).
+- Lint and complexity pass, and the baseline shrank.
+
+Unverified gates: the level at the ear and real bleed on Pablo's phones
+with a meter; a real Bluetooth HFP microphone; an iPhone on an affected
+iOS version.

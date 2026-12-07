@@ -423,12 +423,6 @@
     },
     {
       "file": "js/practice-modes.js",
-      "sha": "a58f4dba052bdd60fa2c5a4318a966164483e92a56f213bbb4c42a90a390c5a2",
-      "complexity": 35,
-      "name": "Method 'frame'"
-    },
-    {
-      "file": "js/practice-modes.js",
       "sha": "947c52e2df7695d14647706d99f88a06dbb8dee368ec3a93f1ba13a47e5ebb47",
       "complexity": 21,
       "name": "Method 'observe'"
@@ -549,12 +543,6 @@
     },
     {
       "file": "js/practice-modes.js",
-      "sha": "32f3706646855fce2af256da006a8aa9a2a94d67aacba24817b0c1248860775b",
-      "complexity": 17,
-      "name": "Method 'onStop'"
-    },
-    {
-      "file": "js/practice-modes.js",
       "sha": "424fd1e697b1460d47d8fe9e47c6949fa5bde43b5ea00a8e511a2d327fee685d",
       "complexity": 19,
       "name": "Method 'onStop'"
@@ -563,12 +551,6 @@
       "file": "js/practice-modes.js",
       "sha": "75ae7329fc0bdef11486c3ce72f574d7fefa446d18d33e5fbe4f2eb3d2634df7",
       "complexity": 23,
-      "name": "Method 'onStop'"
-    },
-    {
-      "file": "js/practice-modes.js",
-      "sha": "e5454ec0f1885d9601ac5d431c766ea72c3971bbb834fb3c8547b075b521dbdc",
-      "complexity": 24,
       "name": "Method 'onStop'"
     },
     {
@@ -582,12 +564,6 @@
       "sha": "669f2541d88be13f9bd3dfcca6db60cd8d4afcaed5a7df24fce0b837f2708cb6",
       "complexity": 22,
       "name": "Method 'picture'"
-    },
-    {
-      "file": "js/practice-modes.js",
-      "sha": "f889b6d4039cebbb574f09dfb8b5c4f24113e63e27a7a6d0ba2e027f2972b917",
-      "complexity": 16,
-      "name": "Method 'sched'"
     },
     {
       "file": "js/practice-modes.js",
@@ -930,12 +906,6 @@
       "sha": "01f5d0076a345d858dd078efe9a1ef772cc2e9f1ca7eda501e5416da6ca7988e",
       "complexity": 26,
       "name": "Function 'abTakes'"
-    },
-    {
-      "file": "js/scenes/resonance.js",
-      "sha": "e1c5caa69ea28466c3fa5595904006db0609078da19a964372d53a49990825e7",
-      "complexity": 31,
-      "name": "Function 'formants'"
     },
     {
       "file": "js/scenes/resonance.js",

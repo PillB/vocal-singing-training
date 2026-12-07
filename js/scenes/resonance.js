@@ -135,13 +135,30 @@
   }
 
   /**
+   * Whether a band up to `topHz` can be read from this input. A call
+   * microphone (a Bluetooth headset's 8 kHz, 300–3400 Hz band) reaches the
+   * page resampled to the context's 44.1 or 48 kHz, so the rate says nothing
+   * about the band: the guard is the band itself, as js/noise-guard.js's
+   * NarrowbandProbe hears it over the voice (frame.inputBand, "narrow"). The
+   * rate still bounds what any input can hold: nothing above half of it.
+   */
+  function bandReadable(sr, band, topHz) {
+    return !!sr && band !== "narrow" && sr / 2 > topHz;
+  }
+
+  /** The band of the microphone in use, as the app last heard it (js/noise-guard.js `input`), or null. */
+  function currentBand() {
+    return global.VTNoiseGuard?.input?.band ?? null;
+  }
+
+  /**
    * Brightness: energy 2–4 kHz against 0.1–2 kHz, in dB. Louder singing
    * raises it too (a flatter spectral tilt), which is why every picture that
-   * shows it also shows loudness. Needs a sample rate that reaches 4 kHz
-   * cleanly — a Bluetooth headset at 8–16 kHz does not.
+   * shows it also shows loudness. Needs an input that reaches 4 kHz: a
+   * Bluetooth call microphone does not (`band`, frame.inputBand).
    */
-  function brightnessDb(spec, sr) {
-    if (!sr || sr < 16000) return null;
+  function brightnessDb(spec, sr, band = currentBand()) {
+    if (!bandReadable(sr, band, 4000)) return null;
     const lo = bandPower(spec, sr, 100, 2000);
     const hi = bandPower(spec, sr, 2000, 4000);
     if (lo <= 1e-12 || hi <= 1e-14) return null;
@@ -236,12 +253,27 @@
    * Returns { f1, f2 } or null when the envelope has no two clear peaks.
    * Unreliable above ~300 Hz of pitch (the harmonics are too sparse to
    * trace the resonance) and on O/U, where the two peaks merge — callers
-   * gate on pitch and treat the result as "aprox.".
+   * gate on pitch and treat the result as "aprox.". Needs an input that
+   * reaches 4.8 kHz (`band`, frame.inputBand: not a call microphone).
    */
-  function formants(buf, sr) {
-    if (!buf || !sr || sr < 16000) return null;
+  function formants(buf, sr, band = currentBand()) {
+    if (!buf || !bandReadable(sr, band, 4800)) return null;
     const T = lpcTables(sr);
-    const { D, h, order } = T;
+    const x = lpcInput(buf, T);
+    const a = x && lpcCoefficients(x, T.order);
+    if (!a) return null;
+    const peaks = envelopePeaks(lpcEnvelope(a, T), T);
+    const f1c = peaks.filter((p) => p.hz >= 200 && p.hz <= 1100 && p.prom >= 1.5);
+    if (!f1c.length) return null;
+    const f1 = f1c[0].hz;
+    const f2c = peaks.filter((p) => p.hz >= Math.max(550, f1 + 180) && p.hz <= 3000 && p.prom >= 1.5);
+    if (!f2c.length) return null;
+    return { f1, f2: f2c[0].hz };
+  }
+
+  /** The frame low-passed and decimated to ~11 kHz, pre-emphasised and windowed; null when too short. */
+  function lpcInput(buf, T) {
+    const { D, h } = T;
     const taps = h.length;
     const n = Math.floor((buf.length - taps) / D);
     if (n < 200) return null;
@@ -256,6 +288,12 @@
     // Pre-emphasis (from the end so the input stays usable) + Hamming
     for (let i = n - 1; i > 0; i--) x[i] -= 0.97 * x[i - 1];
     for (let i = 0; i < n; i++) x[i] *= 0.54 - 0.46 * Math.cos((2 * Math.PI * i) / (n - 1));
+    return x;
+  }
+
+  /** Linear-prediction coefficients of `order` (autocorrelation, Levinson–Durbin); null on silence or an unstable fit. */
+  function lpcCoefficients(x, order) {
+    const n = x.length;
     const r = new Float64Array(order + 1);
     for (let k = 0; k <= order; k++) {
       let s = 0;
@@ -264,7 +302,6 @@
     }
     if (r[0] <= 1e-10) return null;
     r[0] *= 1.0001; // a touch of white-noise correction keeps Levinson stable
-    // Levinson–Durbin
     const a = new Float64Array(order + 1);
     const tmp = new Float64Array(order + 1);
     a[0] = 1;
@@ -279,49 +316,54 @@
       err *= 1 - k * k;
       if (err <= 0) return null;
     }
-    // Envelope in dB
+    return a;
+  }
+
+  /** The LPC envelope in dB at the tables' points (0.09–4.8 kHz). */
+  function lpcEnvelope(a, T) {
     const env = T.env;
     for (let i = 0; i < env.length; i++) {
       let re = 0;
       let im = 0;
       const c = T.cs[i];
       const s = T.sn[i];
-      for (let k = 0; k <= order; k++) {
+      for (let k = 0; k <= T.order; k++) {
         re += a[k] * c[k];
         im -= a[k] * s[k];
       }
       env[i] = -10 * Math.log10(re * re + im * im + 1e-12);
     }
-    // Peaks with their prominence over the valleys either side
+    return env;
+  }
+
+  /** The envelope's peaks, each with its prominence over the valleys either side. */
+  function envelopePeaks(env, T) {
     const peaks = [];
     for (let i = 1; i < env.length - 1; i++) {
-      if (env[i] > env[i - 1] && env[i] >= env[i + 1]) {
-        let l = env[i];
-        for (let j = i - 1; j >= 0; j--) {
-          l = Math.min(l, env[j]);
-          if (env[j] > env[i]) break;
-        }
-        let rr = env[i];
-        for (let j = i + 1; j < env.length; j++) {
-          rr = Math.min(rr, env[j]);
-          if (env[j] > env[i]) break;
-        }
-        // Parabolic refinement of the peak frequency
-        const y0 = env[i - 1];
-        const y1 = env[i];
-        const y2 = env[i + 1];
-        const den = y0 - 2 * y1 + y2;
-        const off = den !== 0 ? clamp((0.5 * (y0 - y2)) / den, -0.5, 0.5) : 0;
-        const step = T.hz[1] - T.hz[0];
-        peaks.push({ hz: T.hz[i] + off * step, prom: env[i] - Math.max(l, rr) });
-      }
+      if (env[i] > env[i - 1] && env[i] >= env[i + 1]) peaks.push(envelopePeak(env, T, i));
     }
-    const f1c = peaks.filter((p) => p.hz >= 200 && p.hz <= 1100 && p.prom >= 1.5);
-    if (!f1c.length) return null;
-    const f1 = f1c[0].hz;
-    const f2c = peaks.filter((p) => p.hz >= Math.max(550, f1 + 180) && p.hz <= 3000 && p.prom >= 1.5);
-    if (!f2c.length) return null;
-    return { f1, f2: f2c[0].hz };
+    return peaks;
+  }
+
+  function envelopePeak(env, T, i) {
+    let l = env[i];
+    for (let j = i - 1; j >= 0; j--) {
+      l = Math.min(l, env[j]);
+      if (env[j] > env[i]) break;
+    }
+    let rr = env[i];
+    for (let j = i + 1; j < env.length; j++) {
+      rr = Math.min(rr, env[j]);
+      if (env[j] > env[i]) break;
+    }
+    // Parabolic refinement of the peak frequency
+    const y0 = env[i - 1];
+    const y1 = env[i];
+    const y2 = env[i + 1];
+    const den = y0 - 2 * y1 + y2;
+    const off = den !== 0 ? clamp((0.5 * (y0 - y2)) / den, -0.5, 0.5) : 0;
+    const step = T.hz[1] - T.hz[0];
+    return { hz: T.hz[i] + off * step, prom: env[i] - Math.max(l, rr) };
   }
 
   /* —— Take capture: the frames' samples, stitched back into audio —— */
@@ -515,6 +557,7 @@
     rawOf,
     powerSpectrum,
     bandPower,
+    bandReadable,
     brightnessDb,
     thirdOctave,
     THIRDS,

@@ -6898,6 +6898,90 @@ body .app-header {
   flex: none;
 }
 
+/* The piano in the microphone (js/noise-guard.js, docs/69): the check's moment
+   of silence, then, in turns, whose turn it is. Compact (✕): the turn alone. */
+.bleed-turn {
+  margin: 0 0 0.35rem;
+  font-weight: 800;
+  font-size: 1rem;
+  color: var(--warn);
+}
+.bleed-turn.is-you {
+  color: var(--success);
+}
+.bleed-note.is-compact {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: auto;
+  padding: 0.3rem 0.4rem 0.3rem 0.75rem;
+}
+.bleed-note.is-compact[hidden] {
+  display: none;
+}
+/* Compact: "?" brings the explanation back */
+.bleed-more {
+  min-width: var(--min-tap);
+  min-height: var(--min-tap);
+  padding: 0;
+}
+.bleed-note:not(.is-compact) .bleed-more {
+  display: none;
+}
+.bleed-note.is-compact .bleed-turn {
+  margin: 0;
+}
+.bleed-note.is-compact #bleed-text,
+.bleed-note.is-compact #bleed-actions {
+  display: none;
+}
+.bleed-note.is-compact:has(> .bleed-turn[hidden]) {
+  display: none;
+}
+/* The room's note, folded to whose turn it is: under the top rail, so the
+   chord and mode menus stay in reach (--rail-t: the rail's measured bottom) */
+.bleed-note.is-compact {
+  top: calc(var(--rail-t, 0.6rem) + 0.3rem);
+}
+/* Either card, open: never over the bottom rail, where Stop is; a long text
+   scrolls inside it on a small phone. The iPhone question and the room's note
+   take the same place, one at a time (app.js bleedNoteKind). */
+.bleed-note,
+.ios-hear {
+  max-height: calc(100% - var(--rail-h, 6rem) - 1rem);
+  overflow-y: auto;
+}
+/* "Prepara tu espacio": one folded line at the top of "Pasos y consejos" until it is opened */
+.space-guide > summary {
+  min-height: var(--min-tap);
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  cursor: pointer;
+  list-style: none;
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: var(--accent);
+}
+.space-guide > summary::-webkit-details-marker {
+  display: none;
+}
+.space-guide > summary::before {
+  content: "▸";
+}
+.space-guide[open] > summary::before {
+  content: "▾";
+}
+.space-guide-list {
+  margin: 0 0 0.6rem;
+  padding-left: 1.2rem;
+  line-height: 1.5;
+  font-size: 0.92rem;
+}
+.space-guide-list li + li {
+  margin-top: 0.25rem;
+}
+
 /* —— Design: step-end —— */
 /* A guided step's clock ran out: the stage says so and holds the way on.
    Above the HUD rails (Start sits at 56 on short landscape). The stage can be

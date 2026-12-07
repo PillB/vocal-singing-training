@@ -184,6 +184,22 @@
   const Modes = {};
 
   /**
+   * Input the browser or the device processes (frame.processedInput:
+   * automatic gain, noise suppression, voice isolation, echo cancellation,
+   * the bare { audio: true } request, or a call microphone; see
+   * js/practice-engine.js inputProcessingOf) changes the level and its
+   * changes. A loudness score made from it would be the processing's, not
+   * the voice's, so such a take keeps its timing and pitch results and says,
+   * in place of its level numbers, why they were not measured.
+   */
+  function levelUnmeasured() {
+    return L(
+      "volumen sin medir: el micrófono llega procesado (volumen automático o filtro de ruido)",
+      "loudness not measured: the microphone arrives processed (automatic volume or a noise filter)"
+    );
+  }
+
+  /**
    * relabel(): each phase label that reads differently in the page's
    * language now goes into `swap` (the text on the panel to its pair) and is
    * rewritten on the mounted profile.
@@ -1128,12 +1144,10 @@
       const even = diffs.filter((d) => Math.abs(d) < 3).length;
       const n = breaths.length;
       const fmt = (d) => (K ? K.fmtDb(d) : `${Math.round(d)} dB`);
-      const summary = n
-        ? L(
-            `${n} ${n === 1 ? "respiración" : "respiraciones"} · ${even} parejas · final mediano ${fmt(med)} frente al inicio`,
-            `${n} ${n === 1 ? "breath" : "breaths"} · ${even} even · median end ${fmt(med)} against the start`
-          )
-        : L("Sin respiraciones completas todavía", "No full breaths yet");
+      const lead = L(`${n} ${n === 1 ? "respiración" : "respiraciones"}`, `${n} ${n === 1 ? "breath" : "breaths"}`);
+      const level = L(`${even} parejas · final mediano ${fmt(med)} frente al inicio`, `${even} even · median end ${fmt(med)} against the start`);
+      // Processed input: the count of breaths stays (it is timing); their level is not shown
+      const summary = n ? `${lead} · ${st.processed ? levelUnmeasured() : level}` : L("Sin respiraciones completas todavía", "No full breaths yet");
       K?.finalCaption?.(this.viz, summary);
       return { patches: counts > 0 ? { cycles: counts } : {}, summary };
     }
@@ -1501,27 +1515,44 @@
         this.hud.classList.add("is-replay");
         this.viz.draw();
       }
-      const hist = st.history || [];
-      const full = hist.filter((h) => h.kind === "ladder" && h.voiced).length;
-      const reps = (st.reps || []).map((r) => this._repSummary(r)).filter((s) => s.steps);
-      const d = reps.reduce((a, s) => a + s.distinct, 0);
-      const s = reps.reduce((a, x) => a + x.steps, 0);
-      const span = Math.round(Math.max(0, ...reps.map((x) => x.span)));
-      const story = st.phase === "story" && st.story ? st.story.usedCount : hist.filter((h) => h.kind === "story").map((h) => h.used).pop();
-      const lead = full
-        ? L(`${full} ${full === 1 ? "escalera completa" : "escaleras completas"}`, `${full} full ${full === 1 ? "ladder" : "ladders"}`)
-        : L("Escalera a medias", "Partial ladder");
-      let summary = s
-        ? L(`${lead} · ${d} de ${s} pasos distintos · rango ${span} dB`, `${lead} · ${d} of ${s} steps distinct · range ${span} dB`)
-        : L("Sin escalones medidos todavía", "No measured steps yet");
-      if (story != null) summary += L(` · historia: ${story} de 5 niveles`, ` · story: ${story} of 5 levels`);
+      const t = this._ladderTotals(st);
+      const summary = this._ladderSummary(st, t);
       const ph = this.$("[data-phase]");
       if (ph) ph.textContent = L("Repaso", "Review");
       const rm = this.$("[data-remain]");
       if (rm) rm.textContent = "—";
       global.VTVolumeKit?.finalCaption?.(this.viz, summary);
       // Only the count of full ladders is measured; control and ease stay yours to rate
-      return { patches: full > 0 ? { ladderReps: full } : {}, summary };
+      return { patches: t.full > 0 ? { ladderReps: t.full } : {}, summary };
+    },
+    /** The take's ladders: full ones, distinct steps of all steps, range and the story's levels. */
+    _ladderTotals(st) {
+      const hist = st.history || [];
+      const reps = (st.reps || []).map((r) => this._repSummary(r)).filter((s) => s.steps);
+      return {
+        full: hist.filter((h) => h.kind === "ladder" && h.voiced).length,
+        distinct: reps.reduce((a, s) => a + s.distinct, 0),
+        steps: reps.reduce((a, x) => a + x.steps, 0),
+        span: Math.round(Math.max(0, ...reps.map((x) => x.span))),
+        story: st.phase === "story" && st.story ? st.story.usedCount : hist.filter((h) => h.kind === "story").map((h) => h.used).pop()
+      };
+    },
+    /**
+     * The review line. Processed input (st.processed) keeps the count of
+     * ladders, which is timing, and says why its steps and the story's levels,
+     * which are levels, were not measured.
+     */
+    _ladderSummary(st, t) {
+      const { full, distinct: d, steps: s, span, story } = t;
+      const lead = full
+        ? L(`${full} ${full === 1 ? "escalera completa" : "escaleras completas"}`, `${full} full ${full === 1 ? "ladder" : "ladders"}`)
+        : L("Escalera a medias", "Partial ladder");
+      if (st.processed) return s ? `${lead} · ${levelUnmeasured()}` : L("Sin escalones medidos todavía", "No measured steps yet");
+      const told = story != null ? L(` · historia: ${story} de 5 niveles`, ` · story: ${story} of 5 levels`) : "";
+      const body = s
+        ? L(`${lead} · ${d} de ${s} pasos distintos · rango ${span} dB`, `${lead} · ${d} of ${s} steps distinct · range ${span} dB`)
+        : L("Sin escalones medidos todavía", "No measured steps yet");
+      return body + told;
     }
   });
 
@@ -3586,6 +3617,7 @@
       st.marks = [];
       st.review = false;
       st.compare = null;
+      st.processed = false;
       st._eb = { k: 0, dbs: [], sp: 0, n: 0 };
       st._shown = "";
     },
@@ -3617,6 +3649,7 @@
       }
       const cur = st._eb;
       cur.n += 1;
+      if (frame.processedInput) st.processed = true;
       if (trk.vad.state === "speech") cur.sp += 1;
       if (frame.sounding && F) cur.dbs.push(F.dbfs((frame.rms || 0) / (frame.inputGain || 1)));
     },
@@ -3774,6 +3807,8 @@
         this._closeEnergy();
         st.compare = this._compare();
         const c = st.compare;
+        // Processed input: the peak's loudness against the context would be the processing's
+        if (st.processed) c.dDb = null;
         const fmt = (v, d) => (V ? V.fmtNum(v, d) : v.toFixed(d));
         const sign = (v) => (v >= 0 ? "+" : "−");
         const parts = [];
@@ -3788,6 +3823,7 @@
             : !c.peak
               ? L(" · sin pico que comparar: marca ⚑ o llega a «Pico»", " · no peak to compare: mark ⚑ or reach “Peak”")
               : L(" · poca voz para comparar el pico", " · too little voice to compare the peak"));
+        if (st.processed) summary += ` · ${levelUnmeasured()}`;
       }
       st.review = true;
       if (this.viz) {
@@ -4360,7 +4396,7 @@
       if (!done.length || !K) {
         return { patches: {}, summary: L("Ninguna toma con voz todavía", "No take with voice yet") };
       }
-      const vol = done.map((x) => `${x.d.short} ${st.refDb != null ? K.fmtDb(x.t.db - st.refDb) : "—"}`).join(" · ");
+      const vol = st.processed ? levelUnmeasured() : done.map((x) => `${x.d.short} ${st.refDb != null ? K.fmtDb(x.t.db - st.refDb) : "—"}`).join(" · ");
       const rates = done.map((x) => (x.t.rate != null ? K.fmtNum(x.t.rate, 1) : "—")).join(" → ");
       const ranges = done.map((x) => (x.t.range != null ? String(Math.round(x.t.range)) : "—")).join(" → ");
       const summary = L(`${vol}; ritmo ${rates} síl/s; melodía ${ranges} semitonos`, `${vol}; pace ${rates} syll/s; melody ${ranges} semitones`);
@@ -5270,6 +5306,20 @@
 
   /* —— Chord tones with the path ahead (s2 landing, s13 arpeggio stones) —— */
 
+  /**
+   * How the app's piano plays the progression, from its own controls: one
+   * note at a time, broken chords, each step's length, and `slot`, 2 when the
+   * loop plays in turns (js/noise-guard.js: each note or chord is followed by
+   * as long a silence, the learner's turn), so an event lasts both.
+   */
+  function pzPianoOpts() {
+    const one = !!document.getElementById("chk-one-note")?.checked;
+    const arp = !!document.getElementById("chk-arpeggio")?.checked;
+    const sus = document.getElementById("chk-sustain")?.checked !== false;
+    const sec = Number(document.getElementById("sustain-sec")?.value || 4);
+    return { one, arp, stepMs: (one || sus ? clamp(sec, 1.5, 5.5) : 2.2) * 1000, slot: global.VTPiano?.turns ? 2 : 1 };
+  }
+
   const pzChord = {
     /** The progression the piano plays, as the events it will fire (from the app's own settings). */
     sched(st) {
@@ -5279,18 +5329,14 @@
       if (!base) return null;
       const shift = st.kit.octaveShift();
       const prog = typeof global.VTTransposeProgression === "function" ? global.VTTransposeProgression(base, shift) : base;
-      const one = !!document.getElementById("chk-one-note")?.checked;
-      const arp = !!document.getElementById("chk-arpeggio")?.checked;
-      const sus = document.getElementById("chk-sustain")?.checked !== false;
-      const sec = Number(document.getElementById("sustain-sec")?.value || 4);
-      const stepMs = (one || sus ? clamp(sec, 1.5, 5.5) : 2.2) * 1000;
+      const { one, arp, stepMs, slot } = pzPianoOpts();
       const perChord = st.stones || !one;
       const flat = [];
       prog.chords.forEach((ch, ci) => {
-        if (perChord) flat.push({ ci, dur: one ? ch.notes.length * Math.max(550, stepMs) : stepMs });
-        else ch.notes.forEach((n) => flat.push({ ci, note: n, dur: Math.max(550, stepMs) }));
+        if (perChord) flat.push({ ci, dur: slot * (one ? ch.notes.length * Math.max(550, stepMs) : stepMs) });
+        else ch.notes.forEach((n) => flat.push({ ci, note: n, dur: slot * Math.max(550, stepMs) }));
       });
-      return { key: [id, shift, one, arp, stepMs, !!st.stones].join("|"), id, shift, prog, one, arp, flat };
+      return { key: [id, shift, one, arp, stepMs, !!st.stones, slot].join("|"), id, shift, prog, one, arp, flat };
     },
     /** Bass notes an octave up: sing the chord where your voice is. */
     fold(st, midi) {
@@ -5495,17 +5541,7 @@
       if (!st.viz || !st.kit) return;
       const kit = st.kit;
       const now = performance.now();
-      if (now - st.schedAt > 500) {
-        st.schedAt = now;
-        const s = pzChord.sched(st);
-        if (s && (!st.sched || s.key !== st.sched.key)) {
-          st.sched = s;
-          st.k = -1;
-          if (st.cur) pzChord.finish(mode, st.cur);
-          st.cur = null;
-          pzChord.layout(mode);
-        }
-      }
+      if (now - st.schedAt > 500) pzChord.refresh(mode, now);
       pzChord.observe(mode, now);
       const rel = st.level ? st.level.feed(frame) : null;
       const f = frame.rawFreq;
@@ -5515,39 +5551,63 @@
       st.viz.dir = null;
       if (ev) {
         if (st.stones) pzChord.stoneFrame(mode, frame, ev, now, rel);
-        else {
-          const locked = ev.landed ? false : st.gate.feed(frame, rel);
-          const hit = st.gate.hit;
-          ev.targets.forEach((t) => (t.frac = !ev.landed && t.midi === hit ? st.gate.frac : 0));
-          if (locked) {
-            ev.landed = true;
-            st.landed++;
-            if (Math.abs(ev.leap) >= 5) st.leapsLanded++;
-            ev.targets.forEach((t) => (t.lit = t.midi === hit));
-          }
-          st.viz.ring = ev.landed ? 0 : st.gate.frac;
-          st.viz.dir = ev.landed ? null : st.gate.direction();
-          const aim = ev.targets.find((t) => t.midi === hit) || ev.targets[0];
-          if (aim) pzTarget(aim.midi, frame);
-          const want = ev.targets.length === 1 ? "target" : "nearest";
-          const pv = pzHighway();
-          if (pv && pv.display && pv.display.stats !== want && pv.setDisplay) pv.setDisplay({ stats: want });
-        }
+        else pzChord.chordFrame(mode, frame, ev, rel);
       }
       pzChord.picture(mode, now);
-      if (now - st.lastPanel > 150) {
-        st.lastPanel = now;
-        const r = mode.$("[data-r]");
-        const val = st.stones
-          ? L(`${st.passes} ${st.passes === 1 ? "vuelta" : "vueltas"}`, `${st.passes} ${st.passes === 1 ? "pass" : "passes"}`)
-          : L(`${st.landed} ${st.landed === 1 ? "acertada" : "acertadas"}`, `${st.landed} landed`);
-        if (r && r.textContent !== val) r.textContent = val;
-        const s2 = mode.$("[data-st]");
-        const line = st.stones
-          ? L(`Acordes 1-3-5 completos: ${st.chordsDone}`, `Chords with 1-3-5 complete: ${st.chordsDone}`)
-          : L(`Acertadas ${st.landed} de ${st.seen}`, `Landed ${st.landed} of ${st.seen}`);
-        if (s2 && s2.textContent !== line) s2.textContent = line;
+      if (now - st.lastPanel > 150) pzChord.panel(mode, now);
+    },
+    /**
+     * The app's piano options changed (a note length, one note, the octave,
+     * or the loop going into turns): the events are laid out again, and the
+     * chord sounding now is picked up again from the highway at once rather
+     * than lost until the next one.
+     */
+    refresh(mode, now) {
+      const st = mode.state;
+      st.schedAt = now;
+      const s = pzChord.sched(st);
+      if (!s || (st.sched && s.key === st.sched.key)) return;
+      st.sched = s;
+      st.k = -1;
+      if (st.cur) pzChord.finish(mode, st.cur);
+      st.cur = null;
+      st.lastLanes = null;
+      pzChord.layout(mode);
+    },
+    /** A chord (or one note) in play: any of its tones held lands it. */
+    chordFrame(mode, frame, ev, rel) {
+      const st = mode.state;
+      const locked = ev.landed ? false : st.gate.feed(frame, rel);
+      const hit = st.gate.hit;
+      ev.targets.forEach((t) => (t.frac = !ev.landed && t.midi === hit ? st.gate.frac : 0));
+      if (locked) {
+        ev.landed = true;
+        st.landed++;
+        if (Math.abs(ev.leap) >= 5) st.leapsLanded++;
+        ev.targets.forEach((t) => (t.lit = t.midi === hit));
       }
+      st.viz.ring = ev.landed ? 0 : st.gate.frac;
+      st.viz.dir = ev.landed ? null : st.gate.direction();
+      const aim = ev.targets.find((t) => t.midi === hit) || ev.targets[0];
+      if (aim) pzTarget(aim.midi, frame);
+      const want = ev.targets.length === 1 ? "target" : "nearest";
+      const pv = pzHighway();
+      if (pv && pv.display && pv.display.stats !== want && pv.setDisplay) pv.setDisplay({ stats: want });
+    },
+    /** The panel's count and line, a few times a second. */
+    panel(mode, now) {
+      const st = mode.state;
+      st.lastPanel = now;
+      const r = mode.$("[data-r]");
+      const val = st.stones
+        ? L(`${st.passes} ${st.passes === 1 ? "vuelta" : "vueltas"}`, `${st.passes} ${st.passes === 1 ? "pass" : "passes"}`)
+        : L(`${st.landed} ${st.landed === 1 ? "acertada" : "acertadas"}`, `${st.landed} landed`);
+      if (r && r.textContent !== val) r.textContent = val;
+      const s2 = mode.$("[data-st]");
+      const line = st.stones
+        ? L(`Acordes 1-3-5 completos: ${st.chordsDone}`, `Chords with 1-3-5 complete: ${st.chordsDone}`)
+        : L(`Acertadas ${st.landed} de ${st.seen}`, `Landed ${st.landed} of ${st.seen}`);
+      if (s2 && s2.textContent !== line) s2.textContent = line;
     },
     stoneFrame(mode, frame, ev, now, rel) {
       const st = mode.state;
@@ -7747,7 +7807,6 @@
       this._words();
     },
     onStop() {
-      const f = this._fmt();
       const st = this.state;
       if (st.cur) this._endSwell();
       st.review = true;
@@ -7755,29 +7814,34 @@
         this.hud.classList.add("is-replay");
         this.viz.draw();
       }
-      const counted = st.done.filter((s) => s.counted);
-      const pk = st.done.map((s) => s.peakCents).filter((c) => c != null);
+      return { patches: this._swellPatches(st), summary: this._swellSummary(st) };
+    },
+    /**
+     * Pitch stability is measured (the pitch at each peak against its own
+     * start); dynamic control is left to the learner's own rating. The count
+     * of swells is told from a rise of level, so processed input (automatic
+     * volume reshapes that rise) keeps only the pitch at the peak.
+     */
+    _swellPatches(st) {
       const patches = {};
-      if (st.swells > 0) patches.swells = st.swells;
-      // Pitch stability is measured (the pitch at each peak against its own
-      // start); dynamic control is left to the learner's own rating
+      if (st.swells > 0 && !st.processed) patches.swells = st.swells;
+      const pk = st.done.map((s) => s.peakCents).filter((c) => c != null);
       if (pk.length) {
         const med = global.VTViz.median(pk.map((c) => Math.abs(c)));
         patches.pitchStable = med <= 10 ? 5 : med <= 20 ? 4 : med <= 35 ? 3 : med <= 50 ? 2 : 1;
       }
+      return patches;
+    },
+    _swellSummary(st) {
+      const f = this._fmt();
+      const counted = st.done.filter((s) => s.counted);
+      const pk = st.done.map((s) => s.peakCents).filter((c) => c != null);
       const medRise = counted.length ? global.VTViz.median(counted.map((s) => s.rise)) : null;
       const medPk = pk.length ? global.VTViz.median(pk) : null;
-      return {
-        patches,
-        summary: L(
-          `${st.swells} ${st.swells === 1 ? "regulador" : "reguladores"}` +
-            (medRise != null ? ` · subida mediana ${f.db(medRise)}` : "") +
-            (medPk != null ? ` · afinación en el pico ${f.cents(medPk)}` : ""),
-          `${st.swells} ${st.swells === 1 ? "swell" : "swells"}` +
-            (medRise != null ? ` · median rise ${f.db(medRise)}` : "") +
-            (medPk != null ? ` · pitch at the peak ${f.cents(medPk)}` : "")
-        )
-      };
+      const peak = medPk != null ? L(` · afinación en el pico ${f.cents(medPk)}`, ` · pitch at the peak ${f.cents(medPk)}`) : "";
+      if (st.processed) return levelUnmeasured() + peak;
+      const rise = medRise != null ? L(` · subida mediana ${f.db(medRise)}`, ` · median rise ${f.db(medRise)}`) : "";
+      return L(`${st.swells} ${st.swells === 1 ? "regulador" : "reguladores"}`, `${st.swells} ${st.swells === 1 ? "swell" : "swells"}`) + rise + peak;
     }
   });
 
@@ -8730,6 +8794,8 @@
         this.viz.draw();
       }
       const c = st.counts;
+      // Processed input: an onset is told from the rise of its level, which automatic gain and noise filters reshape
+      if (st.processed) return { patches: {}, summary: levelUnmeasured() };
       const patches = {};
       // Only the count is measured; balance and comfort stay the learner's ratings
       if (c.balanced > 0) patches.easyOnsets = c.balanced;

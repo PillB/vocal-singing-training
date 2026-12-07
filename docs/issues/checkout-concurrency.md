@@ -83,12 +83,14 @@ CA3 two accounts at once: 2 checkouts on both (positive control)
 Each acceptance line and its test: concurrency CA1, CA2, CA7, CA12; lost
 response retried as the same attempt CA5, CA7, CA11; changed product or
 currency CA6, CA8; independent accounts CA3; duplicate, inverted and late
-events CA12, CA13, CK4; existing subscriber CA9, CA10 and the 409
+events CA12, CA13, CK4; existing subscriber CA9, CA10, CA14 and the 409
 `subscription_open` suite; expiry CA8; crash after provider success CA7,
 CA11; cancellation CA10; abandonment CA8; storage failure CA11. Mutants CA1
 (the reservation becomes an upsert) and CA1b (the lease lapses at once) turn
-CA1 red; CA5 to CA9, CA11, CA13, CA14, the variants CA6b, CA8b, CA9b, and
-CK33 each turn the test of their name red (`qa/mutate.mjs`,
+CA1 red; CA5 to CA9, CA11, CA13, the variants CA6b, CA8b, CA9b, CK12b (the
+sweep), CK26 (no open-subscription check before the hold: a subscriber is
+handed its still-payable checkout again, CA14) and CK33 each turn the test of
+their name red (`qa/mutate.mjs`,
 ledger set).
 
 Trade-off stated: while a checkout can still be paid, another plan or

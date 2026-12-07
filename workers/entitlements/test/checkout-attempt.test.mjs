@@ -23,7 +23,7 @@ import test from "node:test";
 
 import { CHECKOUT_LEASE_SECONDS, CHECKOUT_REF_PATTERN, CHECKOUT_UNBOUND_FLAG, CHECKOUT_UNBOUND_FLAG_SECONDS } from "../src/checkout.js";
 import {
-  DAY, NOW, beforeStatement, completedCheckout, creemFake, deliver, freshEnv, linkedLicences, openCheckout, rows, signIn,
+  DAY, NOW, beforeStatement, completedCheckout, creemFake, deliver, freshEnv, link, linkedLicences, openCheckout, rows, signIn,
   subscriptionObject
 } from "./checkout-attempt-kit.mjs";
 
@@ -344,4 +344,21 @@ test("CA13 a late payment of a checkout the account had moved on from is linked,
   assert.equal((await linkedLicences(env, token, NOW + 90)).length, 2, "money taken is never hidden");
   const reviews = await rows(env, "SELECT ref, kind FROM checkout_reviews");
   assert.deepEqual(reviews, [{ ref: oldRef, kind: "second_subscription" }], "and the operator has it to refund");
+});
+
+test("CA14 an account subscribed another way while its checkout can still be paid is not handed that checkout again", async () => {
+  const env = freshEnv();
+  const creem = creemFake();
+  const token = await signIn(env, creem, "buyer@example.test", NOW);
+  assert.equal((await openCheckout(env, creem, token, MONTHLY, NOW + 5)).status, 200);
+  // Meanwhile the buyer subscribes through a payment link and links it here;
+  // the first checkout is still payable at Creem.
+  assert.equal(await deliver(env, "evt_link", "checkout.completed",
+    completedCheckout({ checkoutId: "ch_link", requestId: null, n: 7, email: "buyer@example.test", now: NOW + 20 }), NOW + 20), 200);
+  assert.equal((await link(env, token, { provider: "creem", sessionId: "ch_link" }, NOW + 25)).status, 200);
+  const press = await openCheckout(env, creem, token, MONTHLY, NOW + 30);
+  // Wrong: 200 {resumed: true} with the first page, which a second payment
+  // turns into a second subscription beside the one just linked.
+  assert.deepEqual([press.status, press.body.reason, press.body.url], [409, "subscription_open", undefined], JSON.stringify(press.body));
+  assert.equal(creem.creates().length, 1);
 });

@@ -422,7 +422,7 @@ may keep an unreachable second page that nobody was ever given.
 
 Shared paths checked: the webhook bind (`bindCheckoutRef`, CK3, CK4, CK12),
 the currency checks (CK40, CK41), the sweep (open attempts and their
-references are kept while payable, CA14), housekeeping, the promise guards,
+references are kept while payable, CK12b), housekeeping, the promise guards,
 and twenty browser specs on the pricing, checkout, portal, console and
 session paths.
 
@@ -471,3 +471,15 @@ and session paths: 482 passed on Chromium. Mutants: 34 worker and 9 page
 mutants for this change, all killed. Not verified here: exact-head hosted CI,
 WebKit and Firefox, the Creem sandbox, and a live deployment; checkout stays
 off until those pass.
+
+Hosted CI on `c82f3c3` (`contracts`, run 47848072864): core 1,703 tests, 0
+fail; the ledger mutant set had one survivor, CK26 (the open-subscription
+check before the hold removed). Root cause: the new check after the hold
+refuses a fresh request the same way, so the old oracle no longer told them
+apart; but the first check also guards the account's still-payable checkout,
+which is handed back (`resumed`) before any hold. A subscriber who linked a
+payment-link purchase meanwhile was handed that payable page again under the
+mutant. New test CA14 asserts 409 `subscription_open` and no page; CK26 now
+names it and is killed. My earlier local subset (CA, BA, CK3, CK4, CK12,
+CK33) missed it; the full ledger set (256 mutants) is now run locally and all
+are killed. The sweep mutant was renamed CK12b, after the test it turns red.

@@ -717,10 +717,24 @@ readers).** Root causes, each now pinned:
 - **Shared paths.** `events.js` (the beacon now also calls
   `recordVoiceLabels`, which never throws: VTY64), `handleForget` (deletes
   the label in the same batch, VTY73), the daily sweep (`voice_labels` is
-  a tenth table; `housekeeping-edges` counts its deletes), `analytics.js`
-  `WIRE_NAMES`, the tracking-plan scan (`finder_label`'s ten props and the
-  two new ways off the device), the atlas (R10's third and fourth
-  diagrams, WA6 and WA11), and the schema (version 8).
+  its fourteenth table once rebased on merge group 3; `housekeeping-edges`
+  counts its deletes), `analytics.js` `WIRE_NAMES`, the tracking-plan scan
+  (`finder_label`'s ten props and the two new ways off the device), the
+  atlas (R10's third and fourth diagrams, WA6 and WA11), and the schema
+  (version 11, one past merge group 3's complaints tables).
+- **Shared-path regression found on the rebase: the sweep's query budget.**
+  Group 3 added tables to the daily sweep, and this round adds
+  `voice_labels`. Each chunk was one query, so fourteen backlogged tables
+  cost 43 of D1's 50 queries an invocation from the cron and 45 from the
+  admin's route: two more tables and the admin's sweep would fail. D1
+  counts a `db.batch()` as one query whatever it holds (Cloudflare D1
+  limits, "Batch limits"), so a table now runs its first chunk alone and,
+  when that one is full, the other two in one batch: 29 and 31, room for
+  nine more tables. The test asserts the exact count and that no batch
+  passes fifty statements; HK29 puts one query a chunk back, HK30 makes a
+  batch end only on an empty chunk, and DA18 and HK15 are re-planted on the
+  new code. HK16 and HK26 named query counts that no longer apply; their
+  names now say what kills them (the rows D1 may write in a day).
 - **Red-team passes.** Malformed labels: a table of each refusal reason
   and its edges. State: a language switch redrew the result and dropped the
   type chosen so far (the select is now kept as it changes: VF63); the line

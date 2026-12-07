@@ -2,7 +2,8 @@
 
 ## 2026-12-07 — The voice-type finder learns from people a teacher placed
 
-Source: branch `vt-calibration` on #68's head (`05a5144`, merge group 2).
+Source: branch `claude/project-thread-nai3o7` on merge group 3's tip (`82d3807`,
+after #68 merged in group 2).
 Request: "use them [the open voice datasets] to have a first autodetection and
 later when users correct or give feedback ... readjust/retrain/improve the
 system automatically in real time", with "antibot techniques like invisible
@@ -13,7 +14,7 @@ What changed: under a result the test has just measured, an adult whose
 voice is not changing and whose statistics leave is asked which type a
 teacher gave them. `finder_label` carries the type, who said it, before or
 after the result, five notes at half a semitone and two durations. The
-worker (`workers/entitlements/src/voice-calibration.js`, schema 8) keeps one
+worker (`workers/entitlements/src/voice-calibration.js`, schema 11) keeps one
 label per browser once it passes the gates of docs/66 §17, and moves each type's anchors by a
 weighted median shrunk toward the literature, never more than three
 semitones. The ingest's POST works them out at most every five minutes; the
@@ -42,7 +43,11 @@ state (a language switch dropped the chosen type; fixed, VF63), accessibility
 (labelled select and group, described error that clears once fixed (VF64),
 focused thanks, a hidden field out of tab order and tree), numerical (stored
 weights, median breakdown, trust bound), integration (route probe, atlas,
-tracking plan, sweep, forget). Not deployed: the live worker drops the label
+tracking plan, sweep, forget). The rebase found a shared-path cost: with
+`voice_labels`, fourteen backlogged tables cost 43 of D1's 50 queries a run
+(45 from the admin's route); a table's later chunks now go in one batch, which
+D1 counts as one query, so 29 and 31 (HK29, HK30; DA18 and HK15 re-planted).
+Not deployed: the live worker drops the label
 and 404s the route until the redeploy, and the page keeps the literature.
 ## 2026-12-07 — Study and consent kit (no product code)
 

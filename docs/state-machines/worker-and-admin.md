@@ -564,7 +564,9 @@ what happened as soon as an hour has passed (SM-ADM-03).
 
 **What it is for.** Once a day at 09:17 UTC (`workers/entitlements/wrangler.toml:137`), or when the owner presses
 "Limpiar ahora" (`workers/entitlements/src/api.js:1240-1251`), the worker deletes what has aged out, table by table, in
-at most three chunks of 5,000 rows each (`workers/entitlements/src/db.js:569-673`).
+at most three chunks of 5,000 rows each (`workers/entitlements/src/db.js:581-727`). A table's first chunk runs alone;
+when it comes back full, the other two go in one batch, which D1 counts as one query against its 50 an invocation
+(`workers/entitlements/src/db.js:673-687`).
 
 ```mermaid
 stateDiagram-v2
@@ -600,9 +602,13 @@ stateDiagram-v2
 
 **Invariants.**
 - Each table is swept on its own, so one failure no longer rolls back the others. Holds
-  (`workers/entitlements/src/db.js:655-673`).
+  (`workers/entitlements/src/db.js:708-727`). A batch is one transaction, so a failed chunk in it undoes the other
+  chunk of that batch, never another table's.
+- A table costs at most two of D1's 50 queries an invocation (`SWEEP_QUERIES_PER_TABLE`). Fourteen backlogged tables
+  cost 29 from the cron and 31 from the admin's route; one query a chunk cost 43 and 45. Holds
+  (`workers/entitlements/test/housekeeping-edges.test.mjs`, mutant HK29).
 - Retention is 180 days for events, exposures, ingest counters, closed reports and the voice-type finder's labels
-  (`workers/entitlements/src/db.js:588-609`; R10). The same rule deletes the front of a running experiment's cohort
+  (`workers/entitlements/src/db.js:607-655`; R10). The same rule deletes the front of a running experiment's cohort
   (SM-WKA-02).
 - A table left unfinished is finished by a later run. Holds, but nobody is told: the cron path drops the report
   (`workers/entitlements/src/index.js:877-882`) and the admin page says only "done" (`js/admin.js:1544-1551`).

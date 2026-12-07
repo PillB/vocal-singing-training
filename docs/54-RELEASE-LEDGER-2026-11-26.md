@@ -35,10 +35,72 @@ and churn with their intervals. Design, routes rejected and trade-offs:
 closed, VG-152 (no admin panel for either) opened.
 
 Verified here: the worker suite, the health-ping suite, lint, and 27 new
-mutants killed (REC1–REC17, RV1–RV8, HP1, HP2). Not verified: any call to the
+mutants killed (REC1–REC17, REV1–REV8, HP1, HP2). Not verified: any call to the
 live provider APIs. Gate before payments open: deploy, run
 `POST /v1/admin/reconcile` once with real keys and read its `errors`
 ([docs/53](53-DEPLOYMENT-OWNERSHIP-AND-RECOVERY.md)).
+
+## 2026-12-07 — The pitch detector on real singing (Vocadito)
+
+Source: main `1421c88`; detector files unchanged. Evidence: a world-class-bar
+audit of the whole product found that no measurement the app shows had ever
+been checked against a real voice. Every detector constant was tuned and
+tested on `tests/helpers/pitch-sim.js`, a synthetic set that now passes at
+100 % and can no longer show a regression or an improvement.
+
+What changed: `qa/eval/` runs the shipped detector, through the engine's own
+gate, on Vocadito (40 recordings, 29 singers, 7 languages, hand-corrected F0;
+CC BY 4.0) with mir_eval's metrics and a bootstrap over recordings, plus a
+live-alignment run, a white/pink noise sweep, textbook YIN, nine paired stage
+ablations, a voicing-threshold sweep and a false-alarm error analysis.
+`qa/eval/baselines.py` scores pYIN and CREPE tiny/full on the same grid and
+checks our metric code against mir_eval (largest difference 0.0 over 40
+recordings). Results and limits: `docs/eval/PITCH-DETECTOR-MODEL-CARD.md`.
+Headline: RPA 97.5 % (96.4-98.3), OA 90.4 %, median error 2.8 cents. pYIN
+is 0.8 points better on RPA (paired interval 0.4 to 1.5) and CREPE full about
+as much; CREPE tiny is level. When right, this detector is finer (2.8 cents
+against 4.1 for pYIN and 4.9-5.5 for CREPE decoded as in the paper). Its OA
+lead at default thresholds is a threshold choice: at each tracker's best
+threshold OA is 92.6 % here, 90.8 % pYIN, 91.7 % CREPE tiny, 92.8-93.0 %
+CREPE full.
+
+Findings handed on, not fixed here: the odd-harmonic octave-down rule costs
+0.4 points of octave-down errors on real singing (paired interval -0.8 to
+-0.1); at 0 dB SNR the detector names a wrong note on 13-16 % of the frames it
+answers instead of abstaining; the frame shown live trails the voice by half
+a frame (RPA 81.9 % live against 97.5 % centred); no data at or above 640 Hz,
+one Spanish recording, no child. The data does not look like the app's
+learners; a consented learner set is the next step.
+
+Routes compared: (1) more synthetic cases: rejected, the set is saturated and
+shares its author's assumptions; (2) commit the dataset: rejected, 58 MB and
+a licence to carry; downloaded with a pinned SHA-256 and Zenodo's MD5
+instead; (3) mir_eval in CI through Python: rejected for the PR gate (a
+Python toolchain per run); the JS metrics are checked against mir_eval once
+per report instead, and the agreement is stored in it. Trade-offs: the PR
+gate downloads 58 MB (cached) and runs about two minutes, only when the
+detector, the engine or the benchmark change; the gate compares point values
+(the run is deterministic), and its tolerances (1 point RPA/RCA/OA, 2 VFA,
+0.5 octave, 2 cents) are judgement, not derived.
+
+Negative controls: `tests/node/pitch-benchmark.test.mjs` (16 tests: a
+hand-worked metric set, the 50-cent edge, the recording-level interval, the
+paired interval, the gate both ways, a 150 ms label shift on synthetic
+singing, an octave-off detector, live against centred frames, WAV decoding,
+the SNR, the false-alarm bins, ablation anchors, and the committed report
+against this card). `node qa/mutate.mjs pitch`: 41 of 41 killed, including
+PE1-PE13 for the benchmark itself. `npm run lint` passes (complexity <= 15).
+Red-team passes: malformed input (non-WAV, missing chunk, stereo 24-bit,
+moved ablation anchor), interruption/state (deterministic seeds, paired
+order check), accessibility (no UI change), numerical (mir_eval oracle,
+frame vs recording bootstrap, strict tolerance; torchcrepe's default
+Viterbi decoder adds up to 20 cents of random dither, which first made CREPE
+look 7.5 cents coarse and this detector finer than it is: CREPE is now also
+decoded as in the paper, without dither, and seeded), integration/CI (workflow
+permissions read-only, no expression in run bodies, checksum before unzip,
+runs only on detector paths). No page, script or stylesheet the site loads
+changed, so no aesthetic pass applies. Remaining gates: the first hosted
+workflow run, and real learner recordings.
 
 ## Feature completion follow-up — 2026-11-27
 
@@ -411,3 +473,736 @@ assertions or call a serial result equivalent to a parallel performance proof.
 All six isolated C14 inputs were independently checked through JSON
 persistence against the real reader and exact retained mutation: correct
 rejects, mutant accepts; hosted integrated browser proof remains required.
+
+## 2026-11-30 — Clase 2: six lessons on one four-step frame
+
+Design record: [docs/65](65-CLASS-2-INTERMEDIATE.md). Six lesson modes (scale
+on M and M to MA, melody memory, your note in the chord, harmony line, I to
+A, twang with Ney and Hey) share `js/modes/class-kit.js`: listen, together,
+on your own, how was it. Only step 3 is measured; the effort answer is asked
+in step 4 and never scored. No copy claims closure, subglottal pressure,
+epilaryngeal narrowing or the soft palate.
+
+Alternatives compared before execution: one generic "lesson" mode driven by
+data (rejected: the six measures differ in kind, pitch intervals against
+spectral balance against formants, and a data-driven mode would hide each
+measure's controls); one mode per exercise with no shared frame (rejected:
+the four steps, Stop, language and bleed rules would drift six ways, which
+is what the review then found); a shared controller with each lesson's pure
+logic exposed for node tests (chosen).
+
+Root causes observed this round, each with a test and a mutant:
+- A cut demo read "done" once its planned end passed, so every lesson could
+  move on over a demo never heard. Six modes had grown six local latches;
+  the kit's `planState` now keeps a cut and the local copies were removed
+  (their mutants survived as equivalent once the kit latched, so the
+  defect is now planted in the kit and killed by each lesson's own test).
+- Stop left Next and Replay live under the review (the lesson stays live
+  to draw it). `selfRatePatch`, which every lesson calls at Stop, now stops
+  the lesson.
+- The app's own tuning readouts kept showing cents and "go up" in the
+  measured step, and through a speaker named the piano as the learner. A
+  panel class hides them in step 3 only.
+- The effort advice is written on a tap outside any recording, so no
+  language switch, live or at Stop, could relabel it.
+- On a phone on its side the strip took three rows and the visualiser's
+  120 px floor letterboxed the lanes; result rows left them about 30 px.
+- Test-harness root causes, not app defects: an orphaned http.server on a
+  reused port served a deleted mutation copy, so every browser mutant
+  "survived" (fresh ports per run); a Playwright click scrolls the page, so
+  desktop screenshots showed the strip under the sticky header while a tap
+  does not; a language test raced the first result repaint (it now waits for
+  the result key).
+
+A fifth red-team round (five lenses over the frame and the six lessons, 19
+findings, 16 confirmed, each fix reviewed by a second agent) found:
+- Twang's vowel check missed a spread /i/ from C4 up: its F1 sits under the
+  1.8·F0 line and is never read. The first fix, an F2-rise line, passed its
+  test only on ideal formant numbers; through the app's own LPC, which reads
+  formants near a harmonic at C4 (a step of about 11 %), twang's /e/ read a
+  bigger F2 rise than the /i/. Root cause of the miss: a test that fed the
+  rule numbers instead of running the reader. The rule is now an F1 line
+  (most of the take's F1 under 1.8·F0 after a neutral over it), and the
+  node test runs `resonanceKit.formants` on synthesised audio.
+- I to A credited an opening read only from the spectral balance while
+  automatic gain evened the level, so an I that only faded could pass. Such a
+  breath is now "not readable", neither credited nor a miss.
+- Chord hold, harmony and I to A recorded mixed-language pairs (a piece in
+  the page's language inside the English half), so a switch after Stop left
+  "notas 1 y 2" in English. Every text is now built whole per language.
+- A cut guide in chord hold's step 2 stalled with no word; the cue and the
+  header now say so, and so do they when the piano never sounded.
+- At 568x320 the strip ran under the two-row Detener rail; it is now capped
+  above the rail (`--coach-max`), scrolls as one, and has no list scrolling
+  inside it.
+
+CI on the pull request then found two things the local runs could not:
+- Root cause, font: the 568x320 twang test measured the title at 65 px here
+  and 33 px in CI. Local `system-ui` is Inter; the Ubuntu runner draws it in
+  DejaVu Sans, which is wider. Reproduced here with a fontconfig file that
+  maps `system-ui` to DejaVu Sans (32 px, a bare "T..."). The strip under
+  640 px wide on its side now leaves the name to the top bar (CB32), and the
+  landscape suites were run in both fonts.
+- Root cause, time: Safari layout shard 1 holds phone-fit's catalogue-wide
+  tests, which open every exercise. It ran 9.9 of its 10-minute guard on
+  main and 47 s in shard 2, so six more lessons took it over (49 of 79 done
+  at the guard). The guard is now 15 minutes, inside the job's 20; the shards
+  stay unbalanced, which is a follow-up.
+
+CI on ba0571e stopped the lessonsui mutation job at its baseline: the I to A
+lesson's "Another pass" button measured 43.999996 px against a strict
+`< 44`. Root cause, measurement: CSS gives it 44 px; the hover lift
+(`.btn:hover`, translateY) left on it by the pointer is read back through a
+float32 transform, the noise `tests/helpers/tap-floor.js` already documents
+(CI red on be702cf). The M scales and I to A specs, and melody memory's
+rate check, now compare against that helper's floor, whose own tests fail a
+real 43 or 43.5 px control.
+
+CI on ba0571e then stopped browser shard 2 at its 35-minute guard, with
+135 tests not run and one failure:
+- Root cause, time: Playwright splits shards by test count, and the
+  audio-timed specs (exercise-viz*, the class lessons, marketing-claims) sit
+  together. Shard 2 of 4 already ran 30 of its 35 minutes on main. From
+  that run's logs, six shards put the heaviest at about 26 minutes of tests
+  and the rest at 8 to 19, so the gate now runs six.
+- Root cause, frame rate: melody memory's early turn timed the singing
+  under the starting note with the engine's `dtMs`, which it caps at 50 ms a
+  frame for the signal features. On a busy runner, or a slow phone, at 5
+  frames a second that is a quarter of the time the note sounds, and a
+  learner who came in early was judged. The lessons now time singing
+  against the reference on the frames' wall time (`frameSec`, at most
+  0.25 s a frame; LK16, LK17), with a test at 5 frames a second (MMB11). The
+  synthetic early singer now comes in on the audio clock, not when a frame
+  notices the starting note. Measuring this found that step 1's "just
+  listen" hint cannot show in practice (docs/65, trade-off 14).
+
+CI on 9143909 failed once in browser shard 1, at
+`tests/checkout-link-owner.spec.js` ("a session refused (401) ... Ana's
+purchase reaches her"): the owner stayed null.
+- Root cause, checkout race: on a load, billing's stored claim (`/v1/claim`)
+  and the account's `/v1/me` run side by side, and only `/v1/me`'s answer
+  looked for a paid licence to link (`adopt()`). A claim that answered second
+  left the purchase off the account until another load. Proven on main with
+  the claim held 0.4 s: 4 runs of 4. CI met it by chance, about one run in
+  eight. Fix: `js/account.js` hears every licence that lands
+  (`watchLandedLicence`, later replaced by #69's `watchLandedLicences`, see
+  below) and links it once the account has answered for the session (B322,
+  B323). When the account's own checkout reference is still
+  pending (VG-83), that reference goes first, so one purchase is one
+  request (B324).
+- Round three, a review of that fix (three reviewers, each finding retried by
+  a skeptic), confirmed two gaps and refuted one:
+  - A pending reference of another purchase of Ana's kept the licence that
+    landed from being linked (B325). The licence is now linked by id once her
+    references have been retried.
+  - A sign-out in another tab did not stop this tab's claim. Its return page
+    kept retrying for about 17 s, stored the buyer's licence, and linked it to
+    whoever this tab followed next; the race fix made that link immediate.
+    `js/billing.js` now hears the stored claim being dropped in another tab
+    and stops its own (B326). A refused session drops nothing, so its claim
+    goes on (VG-88, control, B327).
+
+CI on 58506d4 failed the account mutation set: B129 (the return page's
+"the claim landed, link again now" removed) survived.
+- Root cause: two places now link at once when a claim lands, the return
+  page from the claim's promise and `js/account.js` from the licence landing,
+  and B129 ran against `tests/checkout-bound.spec.js` alone, where the
+  account's path covers it. Removing the return page's ask was tried and
+  failed `tests/checkout-link-retry.spec.js` ("with every write refused"):
+  with storage refused no licence lands for the account to hear, so the
+  return page's ask is the only one at once. Both stay; B129 now runs
+  against that test and B129b against the load path (no return page) in
+  `tests/checkout-link-owner.spec.js`, and each is killed.
+
+PR #69 (deploy safety) reached main first with its own fix for the same
+race: `js/account.js` hears each licence billing stores
+(`watchLandedLicences`, through `VTBilling.onChange`), retries the
+account's pending references, then links the licence by id once, after the
+account has answered. Merging main into this branch kept #69's version, the
+one already on main, and dropped this branch's `watchLandedLicence`: two
+listeners would link one purchase twice. #69's B129 (the same test as here),
+B322, B323 and B324 replace this branch's rows of those numbers, and B129b
+is gone with the code it pointed at. What #69 did not have stays: the
+other-tab sign-out stop in `js/billing.js` (B326, control B327), and the
+round-three tests in `tests/checkout-link-owner.spec.js`, which now run on
+#69's code; B325 (the licence linked by id after the references are
+retried) is re-anchored on #69's line. The test file keeps both branches'
+cases: #69's two (a licence that lands after the account answered; one the
+account already names), this branch's refused-session control and its three
+round-three cases.
+
+A review of 58506d4 (RV58, two reviewers, each finding retried by a
+skeptic) confirmed that the new 5 frames a second test failed on about half
+its runs: half of the level-1 phrases come back to their first note, and
+the rushed singer was then off the starting note for one frame only. The
+singer now holds its second note, so it is off the starting note from 0.3
+to 0.9 s on every phrase (10 of 10 runs). It also confirmed that the scored
+counts are still frame-rate bound (docs/65, trade-off 15).
+  - Refuted: a second link per purchase on the return page. It reproduced
+    only on the first version, and the test that caught it now checks the
+    whole outcome (no link by id), not the last request.
+- Known gaps, not changed here:
+  - A claim that lands before a `/v1/me` that refuses the session (401):
+    `forget()` clears the anonymous licence, and nothing re-claims it. This
+    was already so on main. The fix belongs in `forget()`/`refused()`, which
+    PR #66 rewrites, so it follows that merge.
+  - With PR #66's licence storage listener, each signed-in tab sends its own
+    link for a licence one tab claimed: redundant requests, the worker
+    answers them idempotently.
+
+CI on 2c6ab6e failed browser shard 3 (DejaVu Sans): on a 375x629 phone
+chord hold's lesson strip grew from 127 to 316 px at Empezar and Detener ended
+0.3 px under the page.
+- Root cause: the stage's relief during a take gives way by hiding the cue
+  (`#mode-cue`), and class lessons hide that cue and keep their own strip, so
+  the relief had nothing to give.
+- Fix: `relieveLessonStrip` caps a class lesson's strip by Detener's
+  overhang (never under 96 px) and the strip scrolls inside itself
+  (docs/58). Tests grow the strip by 300 px at Empezar in six lessons, so
+  they fail in any font, with a tall-page control; PH22 to PH25 are killed,
+  and PH5 and PH6 were re-anchored on the new `stopOverhang`.
+- Shared path: `applyStageRelief` and the rail observer's
+  `reliefDueMidTake` run for every pitch exercise; the cue's relief is
+  unchanged and is still tried first.
+
+CI on 016fd1b cancelled the lessonsui mutation job at its 30 minutes (it
+had been cancelled the same way on 2c6ab6e, read then as superseded).
+- Root cause: 118 browser mutants judged by 73 distinct commands; the green
+  baselines alone took 21.6 minutes and 45 mutants were judged. The repo's
+  own rule for a set that outgrows its job (a11y, boot, billing's six) is to
+  split it.
+- Fix: three sets by lesson file (the kit 41, scale with melody memory and
+  chord hold 34, harmony with I to A and twang 43), each estimated at 13 to
+  16 of its 30 minutes from that run's rates. A new test in
+  `tests/node/mutation-matrix.test.mjs` estimates each class-lesson set and
+  fails one over 25 minutes; L74 (the new sets left out of the matrix) and
+  L75 (three lessons back in the kit's set) are killed.
+- Also found while merging main (#69): `tests/checkout-link-retry.spec.js`
+  "signing in with Google links it at once" read `linked` the moment the
+  link arrived, before its answer was signed, and failed 1 run in 5 on a
+  busy machine. It now waits for it (24 of 24 under load). The test is
+  older than this PR; nothing in the app changed.
+
+Shared-path regressions checked: the catalog-wide suites (all flows, exercise
+features, language red-team, phone fit, full journey, usage calendar,
+catalog design and regression, daily loop, skill discovery) and the Clase 2
+month journey, which walks Inicio, Plan, Historial and Tu camino after each
+of the 27 lesson steps and reads a second tab that was never reloaded.
+
+Simulated source drift: each lesson's thresholds were moved by their mutants
+(LK, CS, CR, CB, CJ and the per-lesson rows in docs/65 §10); a drifted
+constant or a dropped guard turns its test red. Five red-team lenses per
+lesson (science and method, state machine, tests and mutants, UX at 360×740,
+740×360 and 1280×800, integration) and four aesthetic passes (phone, phone
+on its side, desktop, both languages) were run by independent reviewers.
+
+Unverified: real microphones, rooms, phones and voices (every threshold was
+checked with synthetic singers and a simulated speaker); WebKit; Bluetooth
+latency beyond the node model. The worker was not changed or redeployed.
+
+## 2026-12-01 — Voice-type finder, voice plans and the exercise review
+
+See [round 66](66-VOICE-TYPE-FINDER.md) for the routes compared, expert
+objections, every rule with its evidence grade, the state machine, the
+exercise review and the trade-offs. A four-minute, five-step mic test gives
+two or three adjacent classical voice types the voice *resembles*, the band
+lit on a keyboard, and a plan of existing exercises fitted to the band, not
+the label. No name under 16, while changing, or on a hoarse day; sex and
+gender are never read; nothing heard is kept. The share card is drawn in the
+page and sent as a file, text or download; nothing is uploaded. All 52
+exercises reviewed: 2 moderate, 22 limited, 28 traditional; 14 claims
+softened (18 English and 14 Spanish lines) and 2 neutralised (gendered
+ranges). Six proposed exercises recorded with what each needs to ship.
+
+Root cause found under load: a fixed 0.12 s phrase gap read a busy page's
+missing frames as a breath and split held notes (2 of 8 loaded runs of the
+under-16 flow read "insufficient"). A frame-less gap up to 0.4 s now
+continues a phrase; heard silence still ends it. Mutants VTY1–24 (Node,
+contracts step, provisional CI rate) and VF1–12 (browser matrix) are
+killed locally. Not deployed: deployment waits for the Cloudflare account
+question. Hosted CI, real phones and a teacher-placed validation remain
+open.
+
+Review round (26 findings) and audit round (2026-12-07): a share-image
+`toBlob` that never answered on a busy page (now encoded at once after
+1.5 s), a double tap that downloaded under the open share sheet, a sync
+handover that erased the results, and the changing voice's plan octave,
+each fixed and pinned. The audit found that an added medium-voice prior
+outweighed thin evidence (a bass sung lower read baritone): the prior is
+now multiplied in, held by a property test over every cue combination. A
+voice near no type now gets no name (`unclear`, best fit under 0.25). The
+result and the share image say accuracy is not measured; docs/66 §15 is the
+validation plan with its targets, §16 the comprehension check. Analytics
+counts `finder_open`, `finder_done` and `finder_share` (with how) and
+nothing about the result. The review's rows carry GRADE-style domains
+(design from the sources, indirectness, bias "not assessed" from
+abstracts).
+
+Second review round (2026-12-07, 22 findings checked by adversarial
+readers): an untrained high voice read "tenor or contralto" (now the best
+other type comes first, and the threshold reads the first name's own fit);
+one note heard an octave away named a far type (now no name when a held note
+or the song is over 3 sigmas from the named type's anchor); a fresh result
+with no name threw while its share image was made; a result from another day
+said "today" in its honest box; a voice plan's per-step events named its
+steps, and its track said the speaking plan ran (both now silent). The two
+moderate rows of the exercise review were read again by two independent
+readers each and are now limited (0 moderate, 24 limited, 28 traditional);
+two more readers then failed their app wording (it read within-group change
+as a win over placebo and carried gains from maximal holds onto the app's
+easy holds), and two fresh readers failed the rewrite (it gave both 2025
+trials a variable only one tested), so both drills and the two goal cards
+were rewritten until fresh readers passed them (seven rounds in all). The
+evidence gate now reads "2025a" as its own paper, a trial of two versions of a
+method never counts as a control for it, and the label before every drill's
+research text says "Why this exercise", not "Why this helps". CI's browser jobs failed because a Node
+test imported another test file, which Playwright refuses; the shared rules
+moved to tests/node/evidence-gate.mjs and a new test refuses such imports.
+Mutants VTY1–50, GS1–28 and, on the final finder code, VF24, VF31,
+VF32 and VF36–46 killed locally (the other VF mutants in the previous round,
+on code not touched since).
+In merge group 2 the finder became R10 of #66's state-machine atlas, its
+storage pattern became one the atlas test can expand, and VF47 now guards
+the cross-tab redraw a kept result needs (docs/66 §13, merge round).
+
+## 2026-12-07 — Pitch detector: noise, octave down and the live lag
+
+Base PR71 `262af63` (Vocadito benchmark; main `1421c88` underneath), branch
+`claude/project-thread-2az50u`, measured detector `b58a072` (blob ids in the
+report's `detector.sources`; later commits change its comments only). Full
+run on all 40 recordings, the [model card](eval/PITCH-DETECTOR-MODEL-CARD.md)
+regenerated from it, mir_eval 0.8.2 agrees with our counting to 0.0.
+
+Observed root causes, each from the benchmark, not a hypothesis:
+(1) at 0 dB SNR broadband noise lowers every NSDF key maximum alike, so
+`APER_CAP` (an absolute bar for fast pitch, from 250 Hz) refused the true
+period while its octave below, under 250 Hz, had no cap and was named: 15.6 %
+(white) and 13.5 % (pink) of answered frames a wrong note; (2) the
+odd-harmonic octave-down rule read period-to-period alternation (jitter,
+shimmer, onset creak) as odd harmonics: 181 sung frames taken down, 6 the
+right way, their subharmonic-to-harmonic ratios 0.10 median against
+0.26-0.31; (3) the reading described the frame's middle, 23 ms before the
+moment shown: live RPA 81.9 % against 97.5 % centred.
+
+Fixes: refuse a pick whose half or third is as periodic (`AMBIG_C` 1.25)
+unless that part is flat over its own multiples (`FLAT_TOL` 0.3, noise adds
+1:1:1 by lag, a moving pitch 1:4:9), then take the part; SHR (Sun 2002)
+>= 0.25 under 320 Hz before the odd-harmonic octave down; read the lag again
+over the newest four periods (direct NSDF, +-8 %, clarity >= 0.7) and report
+its age (`ageSec`, the engine frame's `pitchAgeMs`). Results: clean RPA
+97.5 -> 97.9 %, octave down 0.9 -> 0.5 %, median error 2.8 -> 2.3 c, live RPA
+81.9 -> 90.0 %, reading age 23 -> 9.5 ms median, 0 dB wrong notes 15.6/13.5 ->
+1.3/4.9 % with 0 dB RPA 20.9/35.2 -> 24.0/37.2 %. VR 99.6 -> 99.4 %.
+The pitch game's verdict (mean of the last 200 ms of live readings within
+15 c of the annotated voice's, the window restarting after a frame with no
+reading, a moment with none a miss), asked for by the audit thread, now runs
+with the live condition and is gated (a 1-point drop fails): 66.7 % of
+58162 sung moments on main, 84.9 % (80.4 to 88.6) now. Merged PR71's
+73e2190 (pYIN-seeded labels, the game's verdict as a limit) into the
+regenerated card, its numbers updated to the re-paired results.
+Baselines re-run paired with the new estimates (the trackers' own numbers
+are unchanged): pYIN is now +0.5 RPA (+0.2 to +0.9) over this detector, was
++0.8; CREPE full +0.5 (-0.4 to +1.5); CREPE tiny -0.4 (-1.9 to +0.9). In the
+local venv torchaudio was replaced by a stub: its binary did not match torch
+2.15, torchcrepe imports it only for file loading, and baselines.py reads
+audio with soundfile.
+
+Rejected routes: abstaining alone at 0 dB (wrong notes fell but sung frames
+read right fell too; the flat-over-multiples test gives them back); dropping
+the odd-harmonic rule (it is still needed for a low-cut baritone; with SHR it
+now gains 0.1 RPA, removing SHR costs 0.4); a frame-middle oracle for the new
+reading (it scored a fresher reading as glide error: the benchmark and the
+Node and browser tests now judge each reading at the moment it reports, and a
+separate live condition, which uses no reported age, is gated too); a
+clarity floor of 0.9 on the newest periods (finer under 5 dB noise, 4.0
+against 4.9 c, but live RPA 67.4 against 70.1 %); a CI time gate for CPU
+(needs a timed hosted runner first).
+
+Shared-path regressions checked: core 1699 pass, 0 fail (4 known payment
+TODO); browser pitch-range 17/17 after its oracle was moved to the reading's
+own moment (15 vibrato cases had failed against the window mean, a judging
+change, not a detector one); 158/158 of the other Chromium specs that read
+pitches; `node qa/mutate.mjs pitch` 64/64 killed (PD23 survived once: the
+newest-period reading has its own sub-sample step, so a bass test at a
+half-sample lag now holds the whole frame's). Simulated source drift: the
+piano bench reads playNote's partials from source and a test pins the
+envelope lines it copies; ablation anchors throw when moved.
+
+Negative controls: a whole-frame reading is judged exactly at its
+annotation; the same readings judged at the frame's middle lose over 30
+points on glides; the gate fails on a 5-point live drop, a lost live
+condition, 15.6 % wrong at 0 dB, nothing answered at 0 dB, or 0 dB RPA 19
+points under the baseline; the piano bench must hear the note as loud as the
+voice (scoringPitch on 33-35 % of its frames).
+
+Not shown here, device-bound (docs/eval/PITCH-DEVICE-PLAN.md): the piano's
+level at a real phone's mic, mic-to-screen p50/p95 on a low-end Android and
+an iPhone, and per-frame time on them. Bench only: the trill's own note 20 dB
+under the voice is credited on 0 % of frames (4-5 % without its 250 ms
+blank); 6x-throttled Chromium p95 4.2 ms per frame against an 8.3 ms
+proposed budget (3.2 ms before). Noise remains synthetic; no data at or above
+640 Hz.
+
+Five review lenses: malformed input (no out argument returns the same
+number; silence gives a null age; where four periods do not fit, the whole
+frame's reading and its middle as the age); numerical validity (own-moment judging can only lose on a wrong
+age claim, and live, which ignores it, is gated); interruptions and state
+(the age is reset on every call and only carried on frames with a pitch);
+integration and CI (full run 41 min under contention, workflow limit 45 ->
+60 min); privacy (no recordings committed, the device snippets log level and
+pitch only on the learner's own device). Aesthetic passes: no layout or copy
+change; the trace follows vibrato 13 ms sooner and is slightly more jittery
+in heavy noise, which only a device check can judge by eye.
+
+## 2026-12-07 — VG-110: a purchase claimed while a paid licence is held
+
+Source baseline: main 1421c88 (unchanged since 2026-12-01). Evidence method:
+browser cases in `tests/late-claim-held-licence.spec.js` against a stand-in
+worker at the shipped host (real CSP, tokens signed with a throwaway key),
+run on main first: 20 of the first 24 red, the 4 green being controls
+(malformed held storage, and a record past its claim window left alone).
+
+Diagnosis. `resumePendingClaim` wrote a waiting checkout "superseded" whenever
+any licence verified, so a buyer with no account who held a cancelled or older
+licence never got the new purchase once the webhook missed the return page's
+17 s (always, on Mercado Pago). The mirror was live on main as well: a claim
+that landed on the return page replaced the paid licence held.
+
+Rejected routes. Deleting the shortcut alone (the held licence is lost
+instead). The registry's first rule, keep whichever outlasts (one slot still
+loses one: a cancelled year kept over a renewing month runs out while the
+month is paid). Chosen: keep every claimed paid licence, one in use and the
+others' ids held aside, asked about when the one in use ends. Expert check:
+the shape of StoreKit 2's `currentEntitlements` and of server-side account
+resolution here (`resolveEntitlement` already reports the longest access
+across linked records): an entitlement is the union of purchases, not the
+latest one.
+
+Trade-offs: held ids are bearer keys stored beside the one in use (never
+exported); up to four extra `/v1/license` calls when the licence in use ends;
+a fifth held licence drops the oldest; offline at that moment means no Pro
+until the worker answers for a held one; a waiting Mercado Pago one-off
+checkout beside a held licence spends the claim budget on each visit for its
+7 days, as a pending one always did. Not done: telling a buyer who paid twice
+that they did (VG-112).
+
+Red team, five passes. Malformed input: non-list, non-JSON, wrong-shape,
+repeated and over-long held lists; a claim answer signed by another key no
+longer drops the licence in use (it did on main). Races: a sign-out during
+the claimed licence's signature check stored it on main; a licence another
+tab stored during that check was overwritten on main; both now tested with
+the checks held at a gate. Accessibility: no screen or copy changed; the
+claim toasts and status lines were re-run (claim-final-answer, pricing
+specs). Numerical: ranking with a missing `periodEnd` falls back to `exp`;
+ties go to the newer claim. Integration and privacy: promise-guard registries
+name the new key and reader; the account links held ids when it answers,
+stops holding one once it has linked it, keeps them when it answers
+"nothing" (that ends only the licence in use), and a sign-out forgets them;
+held ids stay out of the progress export.
+
+Results: 26 of 26 cases, 104 of 104 over four repeats; mutants B340 to B361,
+a browser set of their own (`held`, in the CI matrix: in `checkout` they would
+have taken that job from about 18 of its 30 minutes to about 24), all killed
+by `node qa/mutate.mjs held` at 6.6 s each (three first survived because their tests passed for another
+reason: a poll that read the log before the last request, and two account
+cases where the page took the held licence up itself; each test was
+tightened, not the mutant dropped; the one equivalent mutant found, a session
+guard adopt() can never reach, was removed with its dead check); 46 billing
+and account spec files, 694 passed with the 2 reviewed skips (an earlier run
+had one pricing-dialog case fail once under three workers; it passed 10 of 10
+alone and in this run, and involves no licence); `npm run test:core` 1675
+tests, 0 failed, the four known payment TODOs. Unverified: hosted CI on the PR head, a real webhook
+from Creem or Mercado Pago, and physical devices.
+
+Round two, after merging main (#69, which links a paid licence that lands
+after the account has answered). Shared-path regression the merge exposed:
+#69 links the licence in use as it lands, but a late claim that is held aside
+(the licence in use outlasts it) was linked only when the account next
+answered, so a sign-out before the next load forgot it unlinked. Now every
+change the page hears, once the account has answered, sends the ids held aside
+to be linked, each once per page (the pending-link list asks again on its own
+steps). The new cases also found a second gap: `VTLicense.adopt()` (the
+account's own token, or a refreshed one) wrote the licence in use without
+dropping that id from the held list, so a licence the account names stayed
+held aside as well; adopt() now goes through the same `useLicence()` as a
+claim. Rejected: linking from js/license.js when it holds a claim aside (the
+licence module would then need the session; account.js already owns links);
+skipping ids whose link is in flight (`linkCheckout()` already shares one
+request between identical bodies, and a test of that race could only count
+requests that #69's retry also sends, so it would have been brittle).
+Trade-off: an id held aside is sent at most once per page by this path, and
+then rides the pending-link retries; a page that stays open past all of them
+waits for the next load. Simulated drift: a checkout claimed on load while the
+account's answer is held back (the account's answer cannot tidy up what the
+claim did), and an account that names a longer licence of its own while
+linking the purchase. Results: 29 of 29 cases; B362 to B365 added, and B357,
+B360 and B364 first survived (the new adopt() step tidied up B357 and B360
+before their tests looked, and B364 as first written threw inside the change
+listener, which billing swallows, so it changed nothing): each test now looks
+before the account answers or covers an account that names another licence,
+and B364 was rewritten to send; 26 of 26 killed by `node qa/mutate.mjs held`
+at 6.2 s each; node suite 711 passed; the 46 billing and account spec files,
+712 passed with the 2 reviewed skips. Not passed, and not counted: 42 cases of
+skill-discovery-access.spec.js that run under WebKit and Firefox, which this
+container does not have (blocked, so unverified here; CI runs them), and one
+SP13 case in account-pro-states.spec.js that failed once under load and passed
+35 of 35 after. Its root cause is on main, not in this diff (js/app.js is
+untouched): the Pro dialog paints its status line once, and "your trial
+ended" needs the account's sign-in methods, which are asked for only once the
+page is idle. Opened before they answer, the dialog says "Plan gratis" and is
+not repainted when they do: holding /v1/auth/methods back by 2 s fails SP13
+every time. Left for its own change.
+
+Round three, merging #66 (tabs that follow each other: QA-88, XT-1, XT-6,
+RT4-XT-1) for the group 2 merge. Both behaviours kept, one licence module:
+#66's `keep()` stores a checked token and VG-110's `useLicence()` makes it the
+one in use and drops its id from the held list, so `useLicence()` now also
+bumps #66's `checks` and sets `heldToken`, and `keep()` goes through it.
+`clear(options)` is #66's `write(null)` and `drop()` plus VG-110's held list;
+`licenceGone()` drops quietly and tells the listeners once, after any held
+licence is taken up. A claim is placed after both signature checks and one
+sign-out check (RT3-XT-1 and VG-110's own race). Shared-path regressions the
+merge would have made, each now tested and each with a mutant: a sign-out on
+a page without js/license.js (#66 removes the licence key there) left the
+held ids for the next person (B368); a session the worker refused (#66 keeps
+an unlinked purchase in use, RT4-XT-1) wiped the held ids, purchases too
+(B369); a tab taking up a held licence stored it over the licence another tab
+stored meanwhile (B366, XT-6) or after another tab signed out (B367, XT-1).
+Rejected: a storage listener for the held key (held ids are read from storage
+each time, so there is nothing in memory to follow); asking about held ids on
+a reload another tab set off (the check was unreachable, since reload() never
+reaches init() with nothing stored, so it was removed rather than kept as a
+dead branch). Trade-off: a held licence a tab was taking up when another tab
+changed the licence waits for the next re-check. #66's mutants re-anchored on
+the merged code: B202, SY75, SY83, SY86, SY87, SY91, SY102, SY103 and SY104,
+all killed (the syncing set, 117 of 117; B202 by checkout-link-owner, 3
+cases red). Results on the rehearsal: 34 of 34 VG-110 cases, 68 of 68 over two
+repeats; held mutants 30 of 30; #66's admin-follow, checkout-link-owner,
+plan-follow and sync-shared-browser specs 70 of 70 with this spec; node suite
+and lint pass.
+
+## 2026-12-07 — Clase 2 audit round: five asks closed, one declined
+
+An outside audit (docs/65 section 12) asked six things of the lessons. Pablo
+kept one pull request with a review map (ask 6). The five others were built
+each in its own copy and read by an independent skeptic who tried to refute
+them.
+
+Root causes found:
+- The coach's weakest skill averaged every value from 1 to 5 as a rating, so
+  a count (one filler word) could be named the weakest skill, and the
+  learner's own ratings were averaged with the microphone's estimates.
+  `weakestOf` now ranks only 1–5 scales, after 3 takes on 2 local days, and
+  ranks the learner's and the microphone's apart, each named with its source.
+- The formant reader behind I to A and twang had only been checked on
+  synthetic voices. On the Hillenbrand et al. (1995) corpus the I to A fall
+  holds, the 300 Hz gate holds, and the twang F1 line from C4 up stays
+  unverified on real voices (docs/72).
+- Three files escalated hoarseness three ways (three weeks, "a few weeks",
+  "if it persists"). All now read four weeks (AAO-HNS, Stachler et al. 2018),
+  and `tests/node/hoarseness-escalation.test.mjs` reads every file.
+- A pain or hoarse tick in step 4 left the routine's next button live. The
+  routine now stops on a rest card (docs/63).
+- Step 3 had no read-aloud on purpose (a screen reader through the speaker is
+  measured as the voice); a learner on headphones can now switch one on.
+- The lessons sent no event of their own. `lesson_start` and
+  `lesson_complete` now leave with the exercise id only.
+
+Found while joining the four copies (WK11): a second take in the same open
+was saved with the first take's count and effort answer. `clearTakeRatings`
+put the sliders back to 3 but left the number fields and the effort answer,
+and a mode's count only ever rises (`applyMetricPatches` keeps the larger),
+so a silent take 2 of the harmony line was saved with take 1's 6 notes. The
+counts and the answer are now cleared too; the new test in
+`tests/finish-rating.spec.js` models both takes, and WK11 is killed.
+
+Found by my own screenshots of the rest card, since the pain-stop ask's
+skeptic never reported:
+- At 360x740 its kicker and title could sit under the sticky header. Root
+  cause: focus scrolled only to the button, and a few frames after the take
+  stopped the stage grew from 557 to 748 px, so the page's scroll anchoring
+  moved the page 191 px down and carried the card up. The card is now shown
+  whole between the header and the screen's bottom, and the stage is watched
+  while the card is up (`keepRestCardShown`).
+- At 568x320 "I ticked it by mistake" fell under the stage. On a stage that
+  short the card drops its repeat line.
+- Tests: three sizes, each checking that the point on every part of the card
+  hits that part (not the header, not outside the stage). LK70 to LK72 are
+  killed; LK65 to LK69 cover the other ways on the card refuses and its ways
+  out.
+- Also: the strip-relief test's 300 px growth stopped working, because the
+  read-aloud button's float now uses the same `::before` with a stronger
+  selector. Its own premise check turned red, so no relief test passed
+  silently; the growth now wins with `!important`, and PH22 to PH25 are killed
+  again.
+
+Shared paths: `clearTakeRatings` runs on every exercise's second take, not
+only the lessons; the daily card c17 and the rest set's fallback changed
+words; the analytics wire and the worker's allowlist gained two names. The
+suites that read those paths are listed in docs/65 section 0, rows 13 to 16.
+
+Deploy order: the worker before, or with, the site. Until the worker is
+redeployed it drops both events as `unknown_event`, counted in the admin
+page's "dropped" row. This pull request deploys nothing; the worker belongs
+to another thread.
+
+Merged with #68's head (05a5144: main, #66, #71, #77, #78 and the voice
+finder) as group 2 of the tested merge plan. Root causes observed in the
+merge, each with its test: a rating read the live game after #71 kept the
+rated take's (the snapshot now carries `heardMs`; LK32); #68's exercise
+review needed a row per lesson (s29 to s36, `trad`); the voice finder still
+said three weeks of hoarseness (hoarseness-escalation); the contracts step
+went over half its time with `voicetype` and `lessons` together (lessons
+moved to node-mutation, L76). Shared-path regressions checked: the finder's
+analytics names and the lessons' in one wire list; #66's B327 and B202
+anchors; six shards kept with #66's reasons. Simulated source drift: a
+rehearsal on #68's previous head found these four, plus two mutant anchors
+#66 moved (B327, LK32) and an atlas key with no owner (`vt_cls_say_v1`), so
+the fixes were written once and replayed here (docs/65 section 13).
+
+## 2026-12-07 — issue60 (checkout race) and issue61 (portal authorisation)
+
+Branch `claude/project-thread-omb5up`, base `main` `1421c88`. Both payment
+release blockers reproduced red on that base before any fix, with independent
+oracles (what leaves the worker for Creem, and who ends up holding what):
+
+```text
+CA1 two overlapping presses, one account: Creem asked 2 times (main) -> 1 (fix)
+CA2 both checkouts paid: 2 subscriptions linked (main) -> 1 (fix)
+CA3 two accounts at once: 2 checkouts on both (positive control, green on both)
+BA1 another verified account holding a copied licence: portal 200, Creem asked (main) -> 403 payer_unverified, 0 calls (fix)
+BA2 the payer linking afterwards: 409 (main) -> 200, Pro moved back with an audit row (fix)
+```
+
+Root causes. issue60: the checkout handler read "no open subscription" and
+then asked Creem, with nothing held in between, so two requests both passed
+the read; a per-account row taken atomically before the call (`INSERT ...
+ON CONFLICT(account_id) DO NOTHING` on `checkout_attempts`, primary key on
+the account) is the hold. issue61: one table answered two questions, who may
+use Pro (a bearer licence, first come) and who may manage the payer's card
+and invoices; billing authority is now its own table (`license_payers`),
+written only from the provider-signed buyer address (kept as an HMAC,
+`payer_evidence`) matched exactly to the account's own address, and only once
+the account has proved that address (an emailed code, or Google on Gmail).
+
+Routes compared before execution and rejected, with the reason an expert
+would give: a Durable Object lock (a new binding and cost for what D1's single
+writer and a primary key already give); a KV lock (eventually consistent, not
+atomic); a browser-only debounce (another tab or device still races);
+superseding a payable checkout (Creem has no API to expire one, so the first
+page stays payable); trusting the checkout's opener as payer (a forwarded page
+is paid by someone else, whose card the portal would show); folding address
+aliases (dots and `+tags` are not the same mailbox everywhere); a Google
+`email_verified` alone off Gmail (Google says it is not authoritative there);
+an operator setting payers by hand (no proof, and it does not scale).
+
+Trade-offs stated: one payable checkout per account, so a buyer who wants the
+other plan or currency waits until Creem expires the first (VG-143; the owner
+chose this over a second page and a refund on 2026-12-07); a gift keeps Pro with the account whose checkout was paid
+and billing with the payer, who has no Manage button yet (VG-140); a Google
+sign-in off Gmail needs one emailed code before billing (VG-142); aliases and
+other addresses use Creem's own sign-in; the address fingerprint key derives
+from the signing key until `LICENSE_ID_KEY` is set (VG-141); a request that
+dies after taking the hold blocks that account's checkout for at most the
+30-second lease (`checkout_pending`); a retry after a lost answer sends the
+same `request_id` and body, but Creem does not document deduplication, so it
+may keep an unreachable second page that nobody was ever given.
+
+Shared paths checked: the webhook bind (`bindCheckoutRef`, CK3, CK4, CK12),
+the currency checks (CK40, CK41), the sweep (open attempts and their
+references are kept while payable, CK12d), housekeeping, the promise guards,
+and twenty browser specs on the pricing, checkout, portal, console and
+session paths.
+
+Simulated source drift. SQL text of the hold changed: CA10 goes red with its
+own diagnostic ("precondition: the webhook ran in that window") and CA11 red,
+instead of passing without exercising the window. Creem sending the customer
+as a bare id (no buyer address): the payment and Pro are kept, billing goes to
+no one, the portal refuses with no call, and the new `payer_evidence_missing`
+health flag tells the operator (BA15). A page older than the worker meets the
+new 409 reasons as its generic "could not open" toast, never a navigation; a
+page newer than the worker, or an unknown `recovery`, falls back to Creem's
+sign-in wording.
+
+Five red-team passes (attack, defence, retest). Malformed and adversarial
+input: the browser naming a customer, an address or an account is ignored
+(BA10); a bearer naming its own checkout beside another licence borrows no
+proof (BA12). State and race: overlapping presses, a webhook inside the window
+(CA10), an overtaken request's late answer (CA7), duplicate, inverted and late
+events (CA12, CA13, CK4), concurrent claims (BA8). Accessibility and
+occlusion: a refused keyboard press dropped the focus to the page; fixed, the
+button gets it back (B337). Numerical and scientific: the lease (30 s) is over
+three times Creem's 8-second timeout; Google's authority rule taken from
+Google's own documentation, not from `email_verified`. Integration, privacy
+and CI: only a keyed HMAC of the buyer address is stored (the privacy page
+says so, es and en); a portal refusal never calls Creem; the portal told a
+buyer whose own address was unproved that somebody else paid, fixed with
+`recovery: email_code` (BA14, B336, B336b); a pre-existing account-join gap
+found on the way is logged, not widened (VG-144).
+
+Four aesthetic passes on the two longest new messages, screenshots at
+1280x800, 375x667 and 640x400 CSS px (the 1280 layout at 200 % zoom), es and
+en: the toast is 420 px wide on desktop and zoom, 337 px on the phone, at most
+163 px tall, with no horizontal scroll, and the pressed button stays in view.
+Keyboard: Enter on the focused button; focus kept (B337). Reading time: the
+toasts are up to about 225 characters, so they stay 11 s and 12 s, the
+toast's own rate of 1,5 s plus 50 ms a character, which its 8 s default
+would cut. Colour and animation are the existing toast's, unchanged.
+
+Results on the final tree: `npm run lint` passes (no new function over
+complexity 15). `npm run test:core`: 1,703 tests, 1,698 pass, 4 existing
+payment TODOs, 1 fail: the mutant-anchor audit, because the portal refusal
+was split out of `openBillingPortal` under B161's anchor; B161 was re-anchored,
+the audit rerun green and B161 still kills. The worker suite: 980 tests, 976
+pass, 4 TODOs. Twenty browser specs on the pricing, checkout, portal, console
+and session paths: 482 passed on Chromium. Mutants: 34 worker and 9 page
+mutants for this change, all killed. Not verified here: exact-head hosted CI,
+WebKit and Firefox, the Creem sandbox, and a live deployment; checkout stays
+off until those pass.
+
+Hosted CI on `c82f3c3` (`contracts`, run 47848072864): core 1,703 tests, 0
+fail; the ledger mutant set had one survivor, CK26 (the open-subscription
+check before the hold removed). Root cause: the new check after the hold
+refuses a fresh request the same way, so the old oracle no longer told them
+apart; but the first check also guards the account's still-payable checkout,
+which is handed back (`resumed`) before any hold. A subscriber who linked a
+payment-link purchase meanwhile was handed that payable page again under the
+mutant. New test CA14 asserts 409 `subscription_open` and no page; CK26 now
+names it and is killed. My earlier local subset (CA, BA, CK3, CK4, CK12,
+CK33) missed it; the full ledger set (256 mutants) is now run locally and all
+are killed. The sweep mutant was renamed CK12d, after the test it turns red
+(CK12b was taken: the id audit `tests/node/mutant-ids.test.mjs` caught it).
+
+Merged `main` `a0510fe` (#69) into the branch. The only conflicts were asset
+versions, which were taken from this branch and then bumped again from content.
+#69 had taken B322 to B324, which the id audit caught, so this branch's page
+mutants are now B330 to B337 and B336b. On the merged tree: lint passes, the
+worker suite has 982 tests with 978 passing, the ledger set (256 mutants), the
+nine page mutants and #69's B322 to B324 and B161 are all killed, and five
+checkout and portal browser specs pass (59 tests).
+
+Against the worker deployed now (the site deploys on merge, the worker only
+on Pablo's redeploy). Live `/v1/health`, 7 December, 19:00 UTC: Google sign-in
+on, email sign-in off, no Stripe or Mercado Pago, and no Creem checkout fields
+at all (that worker predates main's Creem routes). The page ships
+`apiCheckout: false` with empty Creem links (`js/billing-config.js`), so on
+the live site no press reaches `/v1/me/checkout`, the new 409 answers are
+never shown, and Manage is drawn only for an account holding a Creem licence,
+of which none exists. Nothing on the live page breaks before the redeploy; the
+keyboard-focus fix needs no worker. The privacy page describes a fingerprint
+the redeployed worker keeps; the deployed one has no Creem buyer to keep.
+Found on the way: with email sign-in off, the `email_code` answer would have
+told an unproved buyer to sign in by a code that never comes. The worker now
+answers `creem_own` there (Creem's sign-in with that same address), with its
+own toast (BA16, B338). Trade-off: until email sign-in is configured, only
+Gmail accounts manage billing from the app; everyone else uses Creem's sign-in.
+
+Group 3 start (7 December, the grouped merge Pablo chose): merged group 2's
+tip, #72 `344b655`, into this branch. Conflicts were asset versions (taken
+from #72, then bumped again from content), the ledger, the atlas and the
+gap-registry changelog (both sides kept), and B161 and B162: B161 keeps this
+branch's `portalRefusal` anchor and B162 takes #72's `forget({ refused: true })`.
+On the merged tree: lint passes; `npm run test:core` 2,179 tests, 2,175 pass,
+0 fail, 4 TODO; the worker suite 984 tests, 980 pass; the ledger set (257
+mutants), B161, B162, B330 to B338 and B336b are all killed; eight checkout,
+portal and session specs pass 126 on Chromium.

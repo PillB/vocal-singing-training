@@ -1,8 +1,8 @@
 name: Quality and production regressions
 
 # PR gate: lint + catalog + Node/Worker + mutation check, the browser mutation sets
-# (one job each), then the headless Chromium suite in 4 balanced shards (one generated
-# test per exercise).
+# (one job each), then the headless Chromium suite in 6 shards, split by test count
+# (one generated test per exercise; by time they run about 7 to 26 minutes).
 # Nightly / manual: the headed "watch" sweeps (Playwright project `sweep`)
 # and the live GitHub Pages check. Those take ~40 min, write screenshots and
 # reports, and were never meant to gate a pull request.
@@ -63,7 +63,7 @@ jobs:
       fail-fast: false
       matrix:
         shard: [1, 2]
-    timeout-minutes: 20
+    timeout-minutes: 28
     env:
       CI: '1'
       MIC_HELP: '0'
@@ -76,7 +76,14 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: npx playwright install webkit
       - name: macOS WebKit design selection and device layouts
-        run: npx playwright test --project=webkit-layout --shard=${{ matrix.shard }}/2 --workers=2 --reporter=line --global-timeout=600000
+        # Shards split by test count, not cost: the one with phone-fit.spec.js (22 tests of 30 to 45 s each on
+        # these runners) and session-sets ran 9 to 10.8 min against a 10 min global timeout, and timed out with
+        # tests unrun on main (1421c88) and on PR #66. With #67's two class-strip tests it runs 12.0 to 12.4 min,
+        # and about 2 runs in 13 land on a macOS runner some 1.3x slower (about 16 min), which #66's 15 min
+        # timed out. 20 min covers that; the job's 28 min leaves 8 for setup and still bounds a hang
+        # (tests/node/mutation-matrix.test.mjs holds every global timeout 5 min under its job's limit).
+        # Duration-balanced shards are the durable fix (the nightly's thread).
+        run: npx playwright test --project=webkit-layout --shard=${{ matrix.shard }}/2 --workers=2 --reporter=line --global-timeout=1200000
       - name: Native select regression must be detected on macOS
         if: matrix.shard == 1
         env:
@@ -112,8 +119,10 @@ jobs:
         run: node qa/lint-complexity.mjs --baseline-ref "origin/$BASE_REF"
       # The light Node sets. audio and guards, about 18 of this step's 23 minutes, run in node-mutation below: with
       # them the step took 22.8 of the job's 25 minutes on b9e30d2 and was cancelled at 23.9 on 331e83b (QA-75).
+      # lessons (the class lessons' Node rows) runs there too: with voicetype in this step it took the estimate to
+      # 13.1 of 25 minutes, over the half tests/node/mutation-matrix.test.mjs allows (PR #67 after PR #68).
       - name: Mutation check (the light Node sets, every planted defect must turn a test red)
-        run: node qa/mutate.mjs pitch lint coaching sets ledger mpPaid claims path curriculum
+        run: node qa/mutate.mjs pitch lint coaching sets ledger mpPaid claims path curriculum voicetype
 
   # Isolated Node sets, one job each, after the contracts they mutate are green. They need no
   # browser. tests/node/mutation-matrix.test.mjs holds every Node job's estimate (its mutants at CI's measured
@@ -125,7 +134,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        set: [audio, guards, ops]
+        set: [audio, guards, ops, lessons]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -169,6 +178,10 @@ jobs:
   # mutants (boot) left regress for the same reason: with them it took 28.3 of its 30 minutes (PR #42).
   # Billing left six sets at its section comments (account, checkout, pricing, opening, lapsed, links) once
   # the subscriptions branch took it to 370 mutants: its job was cancelled at 30 minutes with 96 judged (PR #54).
+  # The class lessons' browser rows (lessonsui) run in three for the same reason: 73 baselines took 21.6 of the
+  # 30 minutes and 45 of 118 mutants were judged (PR #67, CI run 47840798938).
+  # The class lessons' analytics events (lessonevents) have a job of their own: lessonsui was cancelled at
+  # 30 minutes on 2c6ab6e with 20 of them spent on its baselines and 55 mutants judged (PR #67).
   mutation:
     needs: contracts
     runs-on: ubuntu-24.04
@@ -176,7 +189,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        set: [stage, a11y, flows, regress, boot, billing, account, checkout, pricing, opening, lapsed, links, scoring, controls, audit, toast, designs, splits, syncing, inject, learner, authwall, promises, promises-time-2, promises-time-3, promises-voice, promises-account-ads, lang, pathui, curriculumui, phones, libro]
+        set: [stage, a11y, flows, regress, boot, billing, account, checkout, held, pricing, opening, lapsed, links, scoring, controls, audit, toast, designs, splits, syncing, inject, learner, authwall, promises, promises-time-2, promises-time-3, promises-voice, promises-account-ads, lang, pathui, curriculumui, voicefinder, phones, lessonsui, lessonsui-2, lessonsui-3, lessonevents, libro]
     env:
       CI: '1'
       MIC_HELP: '0'
@@ -236,7 +249,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        # Six, not four or five: shards split by test count, not cost. Shard 2 of 4 (exercise-viz and the long take
+        # specs) took 29.8 min on main (1421c88) and 35.0 of its 35 min on PR #66 (4a8f0f1), while the others took
+        # 13 to 20 (RT4-CI-1); the class lessons' audio-timed specs then join that group. Timed from the 30 Nov run's
+        # logs, six shards put the heaviest at about 26 minutes of tests, the others 8 to 19.
+        shard: [1, 2, 3, 4, 5, 6]
     env:
       CI: '1'
       MIC_HELP: '0'
@@ -248,8 +265,8 @@ jobs:
           cache: npm
       - run: npm ci --ignore-scripts
       - run: npx playwright install --with-deps chromium
-      - name: Chromium PR gate (shard ${{ matrix.shard }} of 4)
-        run: xvfb-run -a npx playwright test --project=chromium --workers=2 --shard=${{ matrix.shard }}/4 --global-timeout=2100000
+      - name: Chromium PR gate (shard ${{ matrix.shard }} of 6)
+        run: xvfb-run -a npx playwright test --project=chromium --workers=2 --shard=${{ matrix.shard }}/6 --global-timeout=2100000
       - name: Preserve browser failures for forensic review
         if: failure()
         uses: actions/upload-artifact@v4

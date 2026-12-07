@@ -642,7 +642,7 @@ test("a run after days without one deletes no more events than D1's daily write 
 test("a sweep with every table backlogged stays inside D1's 50 queries an invocation, from the cron and from the admin's route", async () => {
   // Cloudflare's D1 limits table, row "Queries per Worker invocation (read
   // subrequest limits)": "1000 (Workers Paid) / 50 (Free)". db.js plans for
-  // it, twelve tables at three statements each (nine until the Libro de
+  // it, thirteen tables at three statements each (ten until the Libro de
   // Reclamaciones' complaints and the reconciliation's two, runs and resolved
   // findings, joined them). The cron adds one query of its own (the schema
   // check); POST /v1/admin/sweep adds three (the session lookup, its
@@ -665,8 +665,8 @@ test("a sweep with every table backlogged stays inside D1's 50 queries an invoca
   // Control: the backlog reached both sweeps: every table went past its first chunk.
   for (const { seen } of [cron, byAdmin]) {
     assert.deepEqual(Object.keys(seen.deletes).sort(), [
-      "checkout_refs", "complaints", "events", "exposures", "ingest_daily", "ledger_kv", "login_codes", "rate_limits",
-      "reconcile_findings", "reconcile_runs", "reports", "sessions"
+      "checkout_attempts", "checkout_refs", "complaints", "events", "exposures", "ingest_daily", "ledger_kv",
+      "login_codes", "rate_limits", "reconcile_findings", "reconcile_runs", "reports", "sessions"
     ]);
     assert.ok(Object.values(seen.deletes).every((n) => n > 1), JSON.stringify(seen.deletes));
   }

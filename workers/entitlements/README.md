@@ -152,9 +152,9 @@ routes above are untouched):
 | POST | `/v1/auth/google` | `{credential}` — a Google ID token, verified against Google's JWKS. |
 | POST | `/v1/auth/logout` | Drops the bearer session. |
 | GET | `/v1/me` | The account, its entitlement, and a fresh license token when entitled. `billingRails` names each rail on which the account has an open subscription that is not waiting for its first charge (`isManagedSubscription` in `src/license.js`): a renewal being retried after the paid period is there, so the page can offer "Manage or cancel"; a one-off payment, a preapproval nobody authorized and a cancelled subscription are not. |
-| POST | `/v1/me/link` | `{provider, sessionId}` — attaches a checkout the visitor paid for anonymously. |
-| POST | `/v1/me/checkout` | `{plan, returnPath}` → `{url}`. Opens a Creem checkout for the signed-in account: a random `request_id` (`vtr_` + 22 base64url characters) is stored in D1 `checkout_refs` for 30 days, and the `checkout.completed` webhook binds the licence to that account (VG-83). `503 checkout_unconfigured` until `CREEM_API_KEY`, the webhook secret and a product id are set. `409 {ok:false, reason:"subscription_open", provider}` while the account already has an open subscription on any rail (`isOpenSubscription` in `src/license.js`, the same test as `billingRails`, plus one whose first charge is on its way), so the worker does not open a second subscription that would charge beside the first. A plan change goes through the provider's own pages. A refunded or charged-back Creem subscription is open until Creem says it is cancelled, in `subscription.canceled` or in the subscription the refund or dispute embeds. Not covered: a static payment link, which never reaches the worker, and two checkouts opened before either is paid. |
-| POST | `/v1/me/billing-portal` | → `{url}`. Creem's customer portal for the account's own Creem customer, where a subscriber manages or cancels (VG-86). `503 portal_unconfigured` without `CREEM_API_KEY`. |
+| POST | `/v1/me/link` | `{provider, sessionId}` or `{licenseId}` — attaches a checkout the visitor paid for anonymously. Holding either is Pro, first come; it is never billing authority (issue61). The account becomes the licence's payer only on proof (`src/payers.js`): the provider-signed buyer address equals the account's, and the account has proved that address (signed in by emailed code, or with Google on Gmail); the proof is recorded as `checkout` when the account also opened that very checkout, else `payer_email`. A payer's link moves Pro off an account that only held a copy, with a `license_link_audit` row, never off the account whose own checkout the payer paid (a gift). `409 already_linked` when another account holds it and this one is not its payer. |
+| POST | `/v1/me/checkout` | `{plan, returnPath}` → `{url}`. Opens a Creem checkout for the signed-in account: a random `request_id` (`vtr_` + 22 base64url characters) is stored in D1 `checkout_refs` for 30 days, and the `checkout.completed` webhook binds the licence to that account (VG-83). `503 checkout_unconfigured` until `CREEM_API_KEY`, the webhook secret and a product id are set. `409 {ok:false, reason:"subscription_open", provider}` while the account already has an open subscription on any rail (`isOpenSubscription` in `src/license.js`, the same test as `billingRails`, plus one whose first charge is on its way), so the worker does not open a second subscription that would charge beside the first. A plan change goes through the provider's own pages. A refunded or charged-back Creem subscription is open until Creem says it is cancelled, in `subscription.canceled` or in the subscription the refund or dispute embeds. One payable checkout per account at a time (issue60, D1 `checkout_attempts`, primary key on the account, taken before any call to Creem): `409 checkout_pending {retryAfter}` while another request of the account is talking to Creem; `200 {resumed: true}` with the same page for the same plan and currency while Creem says it can still be paid; `409 checkout_open {plan, currency, url}` for another plan or currency meanwhile (Creem cannot expire a checkout); `409 checkout_completing {plan}` while Creem says it is paid and the webhook has not bound it (an hour of that raises the `checkout_unbound` health flag). A retry after an unknown outcome sends the same `request_id` and the same body; another purchase or a 4xx gets a new one. Not covered: a static payment link, which never reaches the worker. |
+| POST | `/v1/me/billing-portal` | → `{url}`. Creem's customer portal for the account's own Creem customer, where a subscriber manages or cancels (VG-86). Only for a licence the account is the payer of (`license_payers`, or the provider-signed buyer address matching its proven address, recorded on the way), whether or not it holds that licence's Pro; never for one it only holds: `403 {reason: "payer_unverified", providers, recovery}`, with no call to Creem (issue61). `recovery` is `email_code` when Creem named the account's own address as the buyer but the account has not proved it (a Google sign-in off Gmail: one emailed-code sign-in opens it), `creem_own` for the same case where this worker cannot email a code (Creem's own sign-in with that address), else `creem_login` (Creem's own sign-in, by whoever paid). A `checkout.completed` that names no buyer address (Creem changed the event's shape, or no key to fingerprint it) keeps the payment and Pro, gives billing authority to no one, and raises the `payer_evidence_missing` health flag. The body is ignored: the browser never names a customer or an account. `404 no_portal` with nothing to manage, `503 portal_unconfigured` without `CREEM_API_KEY`. |
 | POST | `/v1/me/trial` | Starts the one free trial. `409 {reason:"trial_used"}` the second time. |
 | POST | `/v1/me/redeem` | `{code}` — redeems a gift code. |
 | GET/PUT/DELETE | `/v1/me/progress` | Saved progress for one profile. `PUT` takes `{profileId, doc, baseRev}` and answers `409` with the server's copy when the revision moved. |
@@ -407,6 +407,51 @@ LICENSE_PRIVATE_KEY_PKCS8_B64`, deploy, then publish the new JWK in
 site has the new JWK, so expect a wave of re-checks (the client just calls
 `/v1/license` again). Rotate immediately if the private key ever leaves the
 secret store.
+
+Set `LICENSE_ID_KEY` before the first rotation. Without it the licence-id key,
+and with it the key of `payer_evidence.email_hmac` (the buyer's address, kept
+only as an HMAC, issue61), is derived from the signing key: a rotation then
+leaves every recorded buyer address unmatchable, so payers who have not yet
+claimed their licence lose the in-app portal (Creem's email sign-in still
+works). Payer rows already written are not affected.
+
+## Billing authority: review and recovery (issue61)
+
+Who may open a subscription's portal is `license_payers`; who has its Pro is
+`license_links`. Before issue61 one link gave both. No deployment had Creem
+products configured, so no link was ever made under the old rule; on a
+deployment that had them, run the review below before turning checkout on.
+
+Review the links (read-only):
+
+```sql
+-- Creem licences held by an account that is not their payer.
+SELECT l.license_id, l.account_id AS holder, p.account_id AS payer, p.proof
+FROM license_links l LEFT JOIN license_payers p ON p.license_id = l.license_id
+WHERE l.provider = 'creem' AND (p.account_id IS NULL OR p.account_id <> l.account_id);
+
+-- Every move the payer's proof made, newest first.
+SELECT license_id, from_account_id, to_account_id, reason, datetime(created_at, 'unixepoch')
+FROM license_link_audit ORDER BY created_at DESC LIMIT 50;
+
+-- Paid checkouts to refund: bound while the account paid for another open subscription.
+SELECT ref, account_id, license_id, other_license_id, datetime(created_at, 'unixepoch')
+FROM checkout_reviews WHERE resolved_at IS NULL;
+```
+
+What to tell a buyer who cannot manage their subscription from the app:
+
+1. Sign in here with the email address you paid with. If you used Google with
+   an address that is not Gmail, sign in once with the emailed code instead:
+   that proves the address, and Manage then opens your portal.
+2. Or open [Creem's sign-in by email](https://creem.io/my-orders/login) with
+   that address; it shows only purchases made with it.
+3. Someone else paid for your Pro (a gift, a company card): only they can
+   manage the billing. You keep Pro.
+
+Nothing here moves a licence by hand: the payer's own proof moves it, with an
+audit row. An operator never sets `license_payers` from an address a person
+writes in; a support request is answered with steps 1 and 2.
 
 ## Access ends at the end of what was paid for
 

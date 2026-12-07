@@ -250,6 +250,9 @@ test.describe("VG-83: a purchase made while signed in reaches the account howeve
     // and nothing asked again; `linked` stayed false.
     await expect.poll(() => state.linked, { timeout: 9000 }).toBe(true);
     expect(state.links.at(-1)).toEqual({ provider: "creem", sessionId: "ch_1" });
+    // One purchase, one reference: the licence the claim brought is not linked a second time by id
+    // (whichever of the two requests the worker heard last).
+    expect(state.links.filter((b) => b.licenseId)).toEqual([]);
     // And at once, not at the next scheduled retry: the claim landing (about
     // 1.5 s in) is the sign the webhook has, and the retry is 4 s after the
     // first try, about 2.5 s after it. The account shows Pro while they look.

@@ -190,7 +190,7 @@ finding) and the same webhook delivered (none). Statistics are checked
 against published values: Wilson 3 of 10 is 0.1078 to 0.6032, 1 of 3 is
 0.0615 to 0.7923; 2 of 5 against 1 of 5 gives z = -0.690, p = 0.490.
 
-Mutants REC1 to REC17 and RV1 to RV8 in the `ledger` set of `qa/mutate.mjs`,
+Mutants REC1 to REC17 and REV1 to REV8 in the `ledger` set of `qa/mutate.mjs`,
 all killed (0.40 s each); HP1 and HP2 in the `lint` set, killed by
 `qa/health-ping.test.mjs`, which runs the probe step against a fake `curl`
 (0.15 s each).

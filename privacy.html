@@ -18,7 +18,7 @@
       content="Privacidad de Estudio Vocal: práctica en el navegador, micrófono local, pagos seguros."
     />
     <title>Privacidad · Estudio Vocal</title>
-    <link rel="stylesheet" href="css/styles.css?v=20261207a" />
+    <link rel="stylesheet" href="css/styles.css?v=20261207f" />
     <style>
       .privacy-wrap {
         max-width: 42rem;
@@ -242,9 +242,15 @@
         Creem esa página de pago y le pasa el correo de tu cuenta, para que el
         recibo, el portal donde cancelas y tu cuenta usen el mismo, junto con una
         referencia al azar que no dice nada de ti; guardamos esa referencia 30
-        días para saber qué cuenta pagó. Si cancelas desde la app, el Worker le
-        pide a Creem el enlace a tu portal, con el identificador de cliente que
-        Creem nos dio al cobrarte. Nadie más recibe nada, salvo el
+        días para saber qué cuenta pagó, y mientras ese pago siga abierto, para
+        no abrirte un segundo cobro. Del correo con el que pagaste guardamos solo
+        una huella hecha con una clave que únicamente tiene el Worker: sirve para
+        compararla con un correo, nunca para leerlo, y la guardamos junto con el
+        registro de tu suscripción. Así, si entras aquí con ese mismo correo,
+        puedes gestionar lo que pagaste, y nadie más puede. Si cancelas desde la
+        app, el Worker le pide a Creem el enlace a tu portal, con el
+        identificador de cliente que Creem nos dio al cobrarte, solo si tu
+        cuenta es la que pagó. Nadie más recibe nada, salvo el
         <strong>INDECOPI</strong> si nos pide una hoja del Libro de
         Reclamaciones, como la ley le permite.
       </p>
@@ -464,17 +470,25 @@
           checkout page and passes it your account's email, so the receipt, the
           portal you cancel from and your account share one address, along with a
           random reference that says nothing about you; we keep that reference
-          for 30 days to know which account paid. If you cancel from the app, the
-          Worker asks Creem for your portal link, with the customer id Creem gave
-          us when it charged you. Once a day the Worker also reads, with its own
-          key, the subscriptions and charges Creem and Mercado Pago hold for us,
-          to check our records against theirs; of each charge, refund or
-          chargeback it keeps the amount, the currency, the date, the provider's
-          id for it and your licence's, never your email, name or card. These
-          are accounting records: they are not deleted automatically, nor when
-          you ask us to delete your account. Nobody else receives anything, except
-          <strong>INDECOPI</strong> (Peru's consumer authority) if it asks us for a
-          sheet of the Libro de Reclamaciones, as the law allows it to. So your
+          for 30 days to know which account paid, and for as long as that
+          checkout can still be paid, so we never open you a second charge. Of
+          the email address you paid with we keep only a fingerprint, made with
+          a key only the Worker holds: it can be compared with an address, never
+          read back as one, and it is kept with your subscription's record. So
+          if you sign in here with that same address, you can manage what you
+          paid for, and nobody else can. If you cancel from the app, the Worker
+          asks Creem for your portal link, with the customer id Creem gave us
+          when it charged you, only when your account is the one that paid.
+          Once a day the Worker also reads, with its own key, the
+          subscriptions and charges Creem and Mercado Pago hold for us, to
+          check our records against theirs; of each charge, refund or
+          chargeback it keeps the amount, the currency, the date, the
+          provider's id for it and your licence's, never your email, name or
+          card. These are accounting records: they are not deleted
+          automatically, nor when you ask us to delete your account.
+          Nobody else receives anything, except <strong>INDECOPI</strong>
+          (Peru's consumer authority) if it asks us for a sheet of the Libro de
+          Reclamaciones, as the law allows it to. So your
           data is processed outside Peru — a cross-border transfer, which Peru's Ley
           29733 asks us to tell you about beforehand.
         </p>

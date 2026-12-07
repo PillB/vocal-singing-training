@@ -109,10 +109,12 @@ function stepScript(name) {
 }
 
 /** Serve main's worker over HTTP (minus `without`), run the workflow's probe step against it, and read its outputs. */
-async function probeStep(without) {
+async function probeStep(without, { health } = {}) {
   const worker = mainWorker({ without });
   const server = createServer(async (req, res) => {
-    const answer = await worker.fetchImpl(`http://w.test${req.url}`, { method: req.method });
+    const answer = health && req.url.startsWith("/v1/health")
+      ? new Response(JSON.stringify(health), { status: 200 })
+      : await worker.fetchImpl(`http://w.test${req.url}`, { method: req.method });
     res.writeHead(answer.status, { "content-type": "application/json" });
     res.end(await answer.text());
   });
@@ -141,4 +143,20 @@ test("the scheduled probe goes red, naming the route, for a worker behind the si
   const current = await probeStep([]);
   assert.equal(current.ok, "true", current.detail);
   assert.match(current.detail, /db and kv both answered, writes: \w+, commit: not stamped\. All \d+ routes the site calls answered/);
+});
+
+// Production's own /v1/health body on 2026-12-01, verbatim: a worker so old it has no `?probe=1`, no sourceSha
+// and no eventsEnabled. The step used to stop at "the body does not say everything is working" and never ask the
+// routes, so the issue said nothing of the 12 the site was missing (found in review by the audit thread).
+const PRODUCTION_HEALTH = { ok: true, stripeConfigured: false, mercadopagoConfigured: false, signingKeyConfigured: true, accountsConfigured: true, authMethods: { email: false, google: true, googleClientId: "636631700114-g30d6j9nu6khf0k0in0ei0jjct4ki6bc.apps.googleusercontent.com", trialDays: 30 }, siteOrigin: "https://pillb.github.io" };
+
+test("a worker too old to probe still has its missing routes named in the alert", async () => {
+  const old = await probeStep(["/v1/events", "/v1/geo", "/v1/reports/mine"], { health: PRODUCTION_HEALTH });
+  assert.equal(old.ok, "false", old.detail);
+  assert.match(old.detail, /does not say everything is working/, "the probe's own finding is still reported");
+  assert.match(old.detail, /\/v1\/events \(404\)[\s\S]*\/v1\/geo \(404\)[\s\S]*\/v1\/reports\/mine \(404\)/, old.detail);
+  // Control: the same old answer with every route present names no route.
+  const routesThere = await probeStep([], { health: PRODUCTION_HEALTH });
+  assert.equal(routesThere.ok, "false");
+  assert.doesNotMatch(routesThere.detail, /\(404\)/, routesThere.detail);
 });

@@ -133,6 +133,9 @@ export const EGRESS = {
   "js/boot-head.js": { "(top) › navigate": [1, "out of a frame another site put the page in"] },
   "js/frame-guard.js": { "(top) › navigate": [1, "out of a frame another site put the page in"] },
   "js/license.js": { "postJson › fetch": [1, "a licence key checked with the worker"] },
+  "js/modes/class-kit.js": {
+    "selfAssessHtml › html:input": [2, "the class lessons' two discomfort boxes, no address"]
+  },
   "js/region-gate.js": {
     "askWorker › fetch": [1, "which country's consent rules apply, asked once"],
     "renderBar › setAttribute:href": [1, "the consent bar's link to the privacy page"]
@@ -151,7 +154,16 @@ export const EGRESS = {
     "runCycle › VTAccount.request": [1, "their progress (days, ratings, minutes) written to their account; takes stay (sync.js header)"],
     "flush › VTAccount.request": [1, "the same, on the way out of the page"]
   },
-  "js/tour.js": { "render › set:href": [1, "a link to the guide"] }
+  "js/tour.js": { "render › set:href": [1, "a link to the guide"] },
+  "js/voice-share.js": {
+    "preview › createElement:img": [1, "the voice-type share image shown on the page, from its blob: address, on the device"],
+    "preview › set:src": [1, "its blob: address"],
+    "viaShare › share": [
+      1,
+      "the voice-type share image (or its sentence), handed to the system share sheet only when the singer presses Share: drawn from names, a note range and a date (js/voice-finder.js shareCard), never frames, a take or the speaking pitch; the singer picks where it goes"
+    ],
+    "download › set:href": [1, "the same image downloaded from its blob: address"]
+  }
 };
 
 /** The files that hear the voice or read a take, and what they use to. */
@@ -239,7 +251,10 @@ export const PRACTICE_ROOTS = [
   "init.refresh",
   "showActiveProfile",
   "showSyncedRecord",
-  "catchUpDay"
+  "catchUpDay",
+  // A class lesson's pain or hoarse box, inside a routine: it stops the take and pauses the routine (the window's
+  // "vt:class-rest", js/modes/class-kit.js restSignal)
+  "onClassRest"
 ];
 
 /**
@@ -369,6 +384,7 @@ export const GUEST_KEYS = {
   achievements: "vt_achievements_v1",
   days: "vt_days_v1",
   loop: "vt_loop_v1",
+  voiceType: "vt_voice_type_v1",
   DB_NAME: "vt_recordings_db",
   DB_STORE: "recordings"
 };
@@ -401,6 +417,7 @@ export const PLAN_USES = {
   "js/account.js": {
     adopt: ["VTLicense:4", "keeps the licence the worker signed for this account"],
     heldPaidLicence: ["VTLicense:2", "the paid licence held here and not yet the account's, by id, so it is linked before the account's own answer replaces or drops it; it only reads"],
+    linkLicencesHeldAside: ["VTLicense:2", "the paid licences kept beside the one in use (VG-110), by id, linked when the account answers, or as one lands after it has (watchLandedLicences), so a sign-out cannot lose them, and no longer held once the account holds them"],
     forgetLicence: ["VTLicense:2", "clears the licence on signing out; on a page without js/license.js (admin.html, guide.html) removes its stored key, so no tab that follows the sign-out takes it up again (QA-88, XT-1)"],
     dropPendingClaim: ["VTBilling:2", "on signing out, and only then, drops the checkout still waiting for its licence, so it is not linked to whoever signs in next: billing's own drop, or, where js/billing.js is not loaded (admin.html), its record by key (QA-91, RT3-XT-2)"],
     watchLandedLicences: ["VTBilling:2", "hears each licence billing stores, once per page, so a purchase that lands after the account answered is linked then and not on the next load; it opens nothing and never waits in front of practice"],
@@ -408,7 +425,7 @@ export const PLAN_USES = {
     getState: ["VTLicense:1", "the account's state: Pro when the account holds a signed licence"],
     init: ["VTLicense:1", "hands the licence its way to refresh itself"],
     followLicence: ["VTLicense:2", "a session another tab stored: hands the licence its way to refresh, as init does, and has it read storage's licence again (QA-76); a purchase claim is billing's to stop, when the record of it goes (QA-94). It runs only on another tab's sign-in or sign-out"],
-    "(top)": ["vt_billing_v1:1 vt_license_v1:1 vt_pro_paid_first_v1:1", "the key of the first paid plan's event, sent once, and the keys of js/license.js and js/billing.js, whose licence and purchase still waiting for its licence are removed on signing out where those scripts are not loaded (QA-88, XT-1; QA-91, RT3-XT-2)"]
+    "(top)": ["vt_billing_v1:1 vt_license_held_v1:1 vt_license_v1:1 vt_pro_paid_first_v1:1", "the key of the first paid plan's event, sent once, and the keys of js/license.js (the licence in use and the ids held beside it) and js/billing.js, whose licence and purchase still waiting for its licence are removed on signing out where those scripts are not loaded (QA-88, XT-1; QA-91, RT3-XT-2)"]
   },
   "js/ads.js": {
     isProUser: ["VTBilling:1 isPro:1", "no ads for Pro"],
@@ -509,7 +526,7 @@ export const PLAN_USES = {
     ]
   },
   "js/license.js": {
-    "(top)": ["VTLicense:2 vt_license_v1:1", "the licence's storage key and its export"]
+    "(top)": ["VTLicense:2 vt_license_held_v1:1 vt_license_v1:1", "the licence's storage keys (the one in use, and the ids held beside it, VG-110) and its export"]
   },
   "js/practice-days.js": {
     isPro: ["VTBilling:2 isPro:2", "Pro's extra rest days for the streak"],
@@ -561,6 +578,7 @@ export const ACCOUNT_USES = {
   "js/account.js": {
     adopt: ["VTLicense:4", "the account itself: keeps the licence the worker signed for it"],
     heldPaidLicence: ["VTLicense:2", "the account itself: the paid licence this browser holds that the account does not name yet (claimed back from a checkout, or bought signed out), linked before the account's answer drops it or its own token replaces it (VG-88); read only while that answer is adopted"],
+    linkLicencesHeldAside: ["VTLicense:2", "the account itself: the paid licences this browser keeps beside the one in use (VG-110), linked to it when its answer is adopted, so a sign-out that forgets them does not lose them"],
     forgetLicence: ["VTLicense:2", "the account itself: signing out clears the licence, by its stored key where js/license.js is not loaded (QA-88, XT-1)"],
     startEmailSignIn: ["startEmailSignIn:1", "the account itself: the emailed code"],
     renderGoogleButton: ["renderGoogleButton:1", "the account itself: Google's button"],
@@ -724,12 +742,20 @@ export const TRACKING_PLAN = {
   comeback: ["daysAway", "restBank"],
   experiment_expose: ["enabled", "experiment", "forced", "variant"],
   experiment_forced_view: ["enabled", "experiment", "variant"],
+  // The voice finder: counts only. Nothing it heard or named, nor which kind of result (docs/66 §12).
+  finder_done: [],
+  finder_open: [],
+  finder_share: ["how"],
   first_track_pick: ["track"],
   first_win: ["exerciseId"],
   first_win_micro: [],
   layout_session: ["n", "src", "ver"],
   layout_switch: ["from", "sec", "to", "via"],
   layout_time: ["sec", "ver"],
+  // The class lessons' frame (js/modes/class-kit.js): which lesson, nothing else. Not from the voice: the id is the
+  // exercise's, passed in by js/app.js at the mount; the worker and the wire keep nothing else (ID_ONLY_EVENTS).
+  lesson_complete: ["exerciseId"],
+  lesson_start: ["exerciseId"],
   loop_cards_open: ["n"],
   loop_goal_set: ["goal"],
   loop_remind_click: [],
@@ -785,9 +811,11 @@ export const TRACK_RELAYS = [
   "js/analytics.js › track (handed on)",
   "js/app.js › trackFunnel",
   "js/daily-loop.js › track",
+  "js/modes/class-kit.js › track",
   "js/session-sets.js › track",
   "js/site-version.js › track",
   "js/tour.js › track",
+  "js/voice-finder.js › track",
   "js/voice-path.js › track"
 ];
 
@@ -1404,11 +1432,19 @@ test("every event carries only the props in the plan, and nothing passes one on 
 test("every event in the plan is one the worker keeps, with props it keeps: the wire filter cannot hide a drift", async () => {
   // js/analytics.js drops on the way out what the worker would drop on arrival, so the worker's count of unknown
   // events can no longer show a client that raises one. This is where that drift shows instead: before it ships.
-  const { EVENT_NAMES, sanitizeProps } = await import("../../workers/entitlements/src/events.js");
+  const { EVENT_NAMES, sanitizeEvent } = await import("../../workers/entitlements/src/events.js");
+  // Asked of the worker's whole rule for that event, not only the generic one: a lesson's start and finish keep
+  // their exercise id and nothing else (ID_ONLY_EVENTS), so a prop the plan gave them would never arrive.
+  const keeps = (name, k) => {
+    const r = sanitizeEvent({ name, cid: "a1b2c3d4e5f60718", props: { [k]: "s29-m-scale" } });
+    return r.ok && Object.hasOwn(r.event.props, k);
+  };
+  assert.ok(keeps("practice_start", "mode") && keeps("lesson_start", "exerciseId"), "control: a kept prop reads as kept");
+  assert.ok(!keeps("lesson_start", "mode") && !keeps("take_shape", "f0"), "control: a prop an event's own rule drops, and an unknown event, read as not kept");
   const missing = [];
   for (const [name, keys] of Object.entries(TRACKING_PLAN)) {
     if (!EVENT_NAMES.has(name)) missing.push(name);
-    for (const k of keys.filter((k) => !k.startsWith("..."))) if (!Object.hasOwn(sanitizeProps({ [k]: "x" }), k)) missing.push(`${name}.${k}`);
+    for (const k of keys.filter((k) => !k.startsWith("..."))) if (!keeps(name, k)) missing.push(`${name}.${k}`);
   }
   assert.deepEqual(missing, [], "an event or a prop the worker drops: add it to workers/entitlements/src/events.js and js/analytics.js's WIRE_NAMES together");
 });

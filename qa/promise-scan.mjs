@@ -110,7 +110,7 @@ export const BILLING_HANDLES = new Set([
  */
 export const BILLING_MARKS = new Set(["[data-plan]", "data-plan", "btn-pro", "plan-trial", "plan-gift", "plan-paid", "plan-ending", "plan-hold", "is-free", "is-pro", "is-trial", "is-gift", "is-ending", "is-hold", "data-moment-id"]);
 /** The plan's own keys in storage, which read it with no call into billing: checked against every key the plan's files keep. */
-export const BILLING_KEYS = new Set(["vt_billing_v1", "vt_billing_trial_started_v1", "vt_billing_intent", "vt_license_v1", "vt_pro_paid_first_v1"]);
+export const BILLING_KEYS = new Set(["vt_billing_v1", "vt_billing_trial_started_v1", "vt_billing_intent", "vt_license_v1", "vt_license_held_v1", "vt_pro_paid_first_v1"]);
 /** The plan's handles that are not names. A dialog of the sale shown by its own id or class is counted too ("#pricing-modal:open"; see dialogShown). */
 export const BILLING_LITERALS = new Set([...BILLING_HANDLES, ...BILLING_MARKS, ...BILLING_KEYS]);
 /** What asks whether the visitor is signed in: the account and its sync, the older sign-in (VTAuth) that app.js also trusts, and the licence, whose claims name the account. */

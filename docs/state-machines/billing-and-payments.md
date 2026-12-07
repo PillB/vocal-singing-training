@@ -97,6 +97,14 @@ stateDiagram-v2
   while it held no licence (QA-91); a Salir in the tab itself clears it to `none`. A token another tab writes is
   followed: `state` reads `checking` while the new token is verified and the old claims still stand, then both swap; a
   removal reads `none` at once (`js/license.js:491-503`; QA-85, QA-88). See SM-BIL-06.
+- One licence is in use (`vt_license_v1`); the ids of the browser's other paid licences are held beside it
+  (`vt_license_held_v1`, newest first, at most four; VG-110, drawn in docs/63's "Licence in use versus licences held
+  aside"). A claim of another paid licence keeps the one that lasts longer in use and holds the other's id; a
+  refresh that finds the licence in use ended (403, 404, 410) goes on with the first held id the worker answers for,
+  and tells the listeners once, so a held licence never reads as free meanwhile. Held ids grant nothing until the
+  worker signs a fresh token for one. A tab promoting a held id stores nothing over another tab that stored or
+  cleared a licence meanwhile, or signed out (which forgets the held ids, on every page; a session the worker refused
+  keeps them, as it keeps an unlinked purchase in use, RT4-XT-1). An id is never both in use and held.
 - The signed `source` (trial, gift, comp, paid) and `accountId` claims (`workers/entitlements/src/api.js:204-206`)
   are dropped by `getStatus()` (`js/license.js:384-398`) and by the licence branch of `getEntitlement()`
   (`js/billing.js:319-336`). See SM-BIL-08.

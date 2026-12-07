@@ -978,6 +978,8 @@ body.home-zero #pro-insights-panel {
   color: var(--text-muted);
   border-top: 1px dashed var(--border);
   padding-top: 0.65rem;
+  /* A long research text is split into short paragraphs by blank lines; one with none is unchanged. */
+  white-space: pre-line;
 }
 
 .research-note::before {
@@ -6281,7 +6283,8 @@ body.loop-on .start-steps {
   margin-left: 0;
   border-radius: var(--radius-sm) 0 0 var(--radius-sm);
 }
-.loop-tiers-seg .loop-tier:last-child {
+.loop-tiers-seg .loop-tier:last-child,
+.loop-tiers-seg .loop-tier:has(+ .loop-tier[hidden]) {
   border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
 }
 .loop-tier-name {
@@ -6314,6 +6317,16 @@ body.loop-on .start-steps {
   }
   .loop-tier-name {
     font-size: 0.8rem;
+  }
+}
+/* Four sizes (Canto's Clase 2): a quarter of a phone is ~80px, so the
+   compact type starts earlier and "✓ Clase 2" stays on one line */
+@media (min-width: 361px) and (max-width: 480px) {
+  .loop-tiers-seg:has(> .loop-tier:nth-child(4):not([hidden])) .loop-tier {
+    padding-inline: 0.15rem;
+  }
+  .loop-tiers-seg:has(> .loop-tier:nth-child(4):not([hidden])) .loop-tier-name {
+    font-size: 0.85rem;
   }
 }
 
@@ -6953,6 +6966,17 @@ body .app-header {
   font-size: 0.95rem;
   color: var(--text-muted);
 }
+/* The rest card (js/app.js showRestStop) shares this frame. Its advice is
+   what to do, so unlike the step-done note it never drops on a short stage */
+.rest-stop .rest-stop-why {
+  font-size: 1rem;
+  font-weight: 500;
+  line-height: 1.4;
+  color: var(--text);
+}
+.rest-stop .step-done-t {
+  color: var(--warn);
+}
 .step-done .step-done-next {
   width: 100%;
   min-height: 52px;
@@ -7023,6 +7047,14 @@ body .app-header {
 }
 @container (max-height: 220px) {
   .step-done-sub {
+    display: none;
+  }
+}
+/* The rest card on a short stage (568x320: 223 px inside the stage's padding; 740x360 has 263): the advice and
+   both ways out stay, the line that repeats "paused" and "not scored" goes, or "Lo marqué sin querer" falls
+   under the stage */
+@container (max-height: 245px) {
+  .rest-stop .step-done-sub {
     display: none;
   }
 }

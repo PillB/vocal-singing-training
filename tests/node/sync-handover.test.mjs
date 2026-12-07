@@ -9,6 +9,7 @@
 // to her; the takes Bruno saved survive a reload before he answers.
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { createWorker, createBrowser, takes } from "./sync-env.mjs";
 
 const plain = (x) => JSON.parse(JSON.stringify(x));
@@ -263,4 +264,55 @@ test("control: answering at once keeps nothing of Ana's and sends Bruno nothing"
   assert.equal((await laptop.win.VTSync.useAccountOnly()).ok, true);
   assert.deepEqual(takes(laptop.win.VTStorage.readSyncBag("default")), []);
   assert.deepEqual(takes((await worker.progress(bruno)).doc), []);
+});
+
+/*
+ * Voice-type results (js/voice-finder.js) are kept on this device only, per
+ * profile, and never synced (docs/66 §8). A handover clears a profile's
+ * practice to put it aside and writes back only what sync carries, so a key
+ * it cleared there was lost for good: Ana's results went when Bruno left
+ * without answering, though Ana never left. Wrong behaviour rejected: the
+ * handover erasing them. Control: deleting the profile still removes them.
+ */
+const STORAGE_SRC = readFileSync(new URL("../../js/storage.js", import.meta.url), "utf8");
+const VOICE = [{ status: "labelled", candidates: ["baritone", "bass"], band: { low: 45, high: 62 }, center: 52, at: 1 }];
+
+async function voiceAfterHandover(sources) {
+  const worker = createWorker();
+  const store = new Map();
+  const laptop = createBrowser(worker, { store, sources });
+  await laptop.signIn("ana@example.test");
+  laptop.take("A-1");
+  laptop.win.VTStorage.setVoiceType(VOICE);
+  assert.equal((await laptop.win.VTSync.syncNow()).ok, true);
+  await laptop.win.VTAccount.signOut();
+  await nextMs();
+  await laptop.signIn("bruno@example.test");
+  await laptop.fire([0]);
+  await nextMs();
+  laptop.take("B-own-1", "ex-2");
+  // Bruno leaves without answering; Ana signs back in.
+  const ana = await signsBackIn(laptop, "ana@example.test");
+  assert.equal(ana.asked, false, "precondition: the laptop is still Ana's");
+  assert.deepEqual(takes(laptop.win.VTStorage.readSyncBag("default")), ["A-1"], "precondition: Bruno's take went aside");
+  return { laptop, voice: plain(laptop.win.VTStorage.getVoiceType()) };
+}
+
+test("a handover keeps the device's voice-type results; deleting the profile still removes them", async () => {
+  const { voice } = await voiceAfterHandover();
+  assert.deepEqual(voice, VOICE, "Ana's results stay on her laptop");
+  // Planted: clearing them with the practice, as this branch first did, loses them.
+  const needle = "LS.days, LS.loop].forEach(";
+  assert.ok(STORAGE_SRC.includes(needle), "source drift: clearProfileData's key list moved; review this test");
+  const planted = await voiceAfterHandover({ "storage.js": STORAGE_SRC.replace(needle, "LS.days, LS.loop, LS.voiceType].forEach(") });
+  assert.deepEqual(planted.voice, [], "control: the planted clear erases them");
+  // Control: deleting a profile removes its results with its practice.
+  const store = new Map();
+  const S = createBrowser(createWorker(), { store }).win.VTStorage;
+  const { id } = S.createProfile("Bea", { maxSlots: 3 });
+  S.setVoiceType(VOICE);
+  const key = `vt_prof_${id}_vt_voice_type_v1`;
+  assert.ok(store.has(key), "precondition: Bea's results are kept under her profile");
+  assert.equal(S.deleteProfile(id).ok, true);
+  assert.equal(store.has(key), false, "the deleted profile's results are gone");
 });

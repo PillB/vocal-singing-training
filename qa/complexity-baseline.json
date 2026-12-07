@@ -27,12 +27,6 @@
     },
     {
       "file": "js/app.js",
-      "sha": "5a0ed532040d91687fe17a831ed7e8318d7b667848187c2c23abeb00632ce394",
-      "complexity": 18,
-      "name": "Async function 'onChallengeNoteLocked'"
-    },
-    {
-      "file": "js/app.js",
       "sha": "bf50749a2909998ed32e92fe49d07586a2ef24aa689ead139d0f184fc5fde8c5",
       "complexity": 45,
       "name": "Async function 'renderAbResults'"
@@ -75,12 +69,6 @@
     },
     {
       "file": "js/app.js",
-      "sha": "363bf07bd72ef112f983071d50a3eeeb310fce6bec5d53ad43eb9c5255dafba2",
-      "complexity": 20,
-      "name": "Function 'recordPracticeIfDue'"
-    },
-    {
-      "file": "js/app.js",
       "sha": "6ffd1890d0e5d94416500a0179e939770ad43e57e62323dcc61ff8c4271f4a8f",
       "complexity": 117,
       "name": "Function 'renderExercise'"
@@ -96,12 +84,6 @@
       "sha": "7e87591028ef2e1e8d5d0f39a6f8e08dbcc0472ae3db4ccd01cdc051605e4034",
       "complexity": 34,
       "name": "Function 'renderStartPanel'"
-    },
-    {
-      "file": "js/app.js",
-      "sha": "9623c1473d78f9486843c309eef081920298b3cf5bff1209558b1236962ce9ba",
-      "complexity": 19,
-      "name": "Function 'stopPitchViz'"
     },
     {
       "file": "js/app.js",
@@ -198,12 +180,6 @@
       "sha": "026b1b7506115dfdb56be5c0e83c2e23d7de5592503d1a8b4d304a9967b024cc",
       "complexity": 16,
       "name": "Method 'exField'"
-    },
-    {
-      "file": "js/metrics.js",
-      "sha": "d82e29109b17a032d95817c9fc44f3480b69ce6684687c3172fbd0eec12af83a",
-      "complexity": 36,
-      "name": "Method 'compute'"
     },
     {
       "file": "js/pitch-game.js",
@@ -1578,12 +1554,6 @@
       "sha": "c5cbc93c7aec15290dff685b9cb2dce90953a4fa56195881a3189626bac9ff4a",
       "complexity": 16,
       "name": "Function 'presetProblems'"
-    },
-    {
-      "file": "workers/entitlements/src/events.js",
-      "sha": "5b59becf4bd89d6d63c1ccacc96a11c940b231d1fd4b197bd78015a2e0e8c8cc",
-      "complexity": 23,
-      "name": "Function 'sanitizeEvent'"
     },
     {
       "file": "workers/entitlements/src/google.js",

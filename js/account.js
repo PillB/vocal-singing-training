@@ -23,6 +23,8 @@
   const LS_KEY = "vt_account_session_v1";
   /** Where js/license.js keeps the licence (its LS_KEY); see forgetLicence(). */
   const LICENCE_KEY = "vt_license_v1";
+  /** js/license.js HELD_KEY: the ids of paid licences kept beside the one in use (VG-110). */
+  const HELD_LICENCE_KEY = "vt_license_held_v1";
   /** Where js/billing.js keeps the purchase (its LS_KEY), and the statuses of one still waiting for its licence; see forgetWaitingPurchase(). */
   const PURCHASE_KEY = "vt_billing_v1";
   const WAITING_PURCHASE = new Set(["pending", "unclaimed"]);
@@ -115,6 +117,8 @@
   const linkAsking = new Set();
   /** The paid licence last seen landing after the account answered; see linkLicenceThatLanded(). */
   let landedSeen = null;
+  /** The licences held aside this page has sent to be linked; see linkLicencesHeldAside(). */
+  const asideSent = new Set();
   let billingWatched = false;
   /**
    * The pending link as last written, for a browser whose storage refuses it
@@ -425,6 +429,7 @@
     snapshot = data;
     writeLastPlan(data && data.entitlement);
     notePaidFirst(data && data.entitlement);
+    linkLicencesHeldAside(data && data.licenseId);
     if (data && data.token && global.VTLicense?.adopt) {
       // The account's own token (a trial, a gift) would replace a paid licence
       // this browser holds that the account does not name yet, bought signed
@@ -433,11 +438,46 @@
       await global.VTLicense.adopt(data.token, data.licenseId);
     } else if (global.VTLicense?.clear && !(await keptByLinking())) {
       // Entitled to nothing right now: drop any token still lying around so the
-      // UI cannot keep showing Pro after a gift was revoked.
-      global.VTLicense.clear();
+      // UI cannot keep showing Pro after a gift was revoked. The ids held aside
+      // grant nothing and are being linked to this account: they stay (VG-110).
+      global.VTLicense.clear({ keepHeld: true });
     }
     emit();
     return data;
+  }
+
+  /**
+   * Link the paid licences this browser keeps beside the one in use (VG-110:
+   * claimed while another licence was held, or replaced by a claim). Signed
+   * in, nothing else asks about them, and a sign-out forgets them with the
+   * rest (js/license.js clear()); linked, the account names them, and holds
+   * them from then on, so the browser stops holding them (and asking again on
+   * every load). Each is sent once per page: linkLicence() keeps the link
+   * pending until the worker answers for it, and the pending links are asked
+   * again on their own steps. Called when the account answers, and when a
+   * licence is held aside after it answered (a late claim the licence in use
+   * outlasts): left for the next load, a sign-out first would forget it.
+   * @param {string|null} accountLicenceId The licence the account's answer already names.
+   * @returns {void}
+   */
+  function linkLicencesHeldAside(accountLicenceId) {
+    // Both callers have a session: adopt() checks it is still the one the
+    // answer was asked with, and watchLandedLicences() checks there is one.
+    let ids = [];
+    try {
+      ids = global.VTLicense?.heldLicenceIds?.() || [];
+    } catch {
+      ids = [];
+    }
+    for (const id of ids) {
+      if (id === accountLicenceId || linkSettled.has(id) || asideSent.has(id)) continue;
+      asideSent.add(id);
+      linkLicence(id)
+        .then((res) => {
+          if (res.ok) global.VTLicense?.forgetHeld?.(id);
+        })
+        .catch(() => {});
+    }
   }
 
   /**
@@ -521,6 +561,7 @@
     billingWatched = true;
     global.VTBilling.onChange(() => {
       linkLicenceThatLanded().catch(() => {});
+      if (snapshot && session?.token) linkLicencesHeldAside(snapshot.licenseId);
     });
   }
 
@@ -556,7 +597,7 @@
     snapshot = null;
     writeSession(null);
     writeLastPlan(null);
-    if (!(how?.refused && storedUnlinkedPurchase())) forgetLicence();
+    if (!(how?.refused && storedUnlinkedPurchase())) forgetLicence({ keepHeld: !!how?.refused });
     emit();
   }
 
@@ -566,15 +607,26 @@
    * clears it, on every page: admin.html and guide.html load this file
    * without js/license.js, and the licence they left behind was taken up
    * again by every tab that followed the sign-out, Pro for whoever used the
-   * browser next (XT-1). The key is js/license.js's LS_KEY.
+   * browser next (XT-1). The key is js/license.js's LS_KEY. The ids held
+   * beside it go with it on a sign-out, on every page alike; a session the
+   * worker refused keeps them (`keepHeld`): like an unlinked purchase in use,
+   * they are purchases no account holds yet, and the next sign-in links them
+   * (VG-110, RT4-XT-1).
+   * @param {{keepHeld?: boolean}} [options]
    */
-  function forgetLicence() {
+  function forgetLicence(options) {
     try {
-      if (global.VTLicense?.clear) global.VTLicense.clear();
-      else localStorage.removeItem(LICENCE_KEY);
+      if (global.VTLicense?.clear) global.VTLicense.clear(options);
+      else forgetStoredLicence(options);
     } catch {
       /* private mode */
     }
+  }
+
+  /** forgetLicence() on a page without js/license.js: its stored keys, by name. */
+  function forgetStoredLicence(options) {
+    localStorage.removeItem(LICENCE_KEY);
+    if (!options?.keepHeld) localStorage.removeItem(HELD_LICENCE_KEY);
   }
 
   /**

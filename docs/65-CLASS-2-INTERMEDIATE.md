@@ -806,3 +806,34 @@ rules). For these lessons:
   it is redeployed. Deploy order: the worker before, or with, the site. This
   pull request deploys nothing; the redeploy belongs to another thread.
 
+
+## 13. Merged with the voice-type finder (#68) and the rating fix (#71)
+
+This branch took #68's head (05a5144), which already held main, #66, #71,
+#77 and #78, in the tested merge order (group 2). What the merge changed
+here, each held by a test:
+
+- **The exercise review has a row for each lesson.** #68's
+  `data/exercise-evidence.v1.json` needs one row per exercise
+  (`tests/node/exercise-evidence.test.mjs`). s29 to s36 are graded `trad`:
+  teaching practice, with no study of the exercise itself, and each note
+  says what the app reads and as what (an acoustic estimate, a spectral
+  balance, a formant reader checked on spoken vowels only, docs/72). s35
+  (twang) is not offered as a fit for a changing voice.
+- **The voice finder's hoarseness lines say what section 4 says.** #68
+  wrote "three weeks"; the guideline is four, sooner with pain, trouble
+  breathing or swallowing, or a voice used for work (Stachler et al. 2018).
+  `tests/node/hoarseness-escalation.test.mjs` reads every copy of the line.
+- **A rating reads the rated take's game.** After #71 (QA-86) a rating made
+  after Stop reads the game as Stop kept it, so the snapshot carries the
+  voice it heard (`heardMs`) and `gameEstimates` takes it. The rating tests
+  now feed the game while the take is live, and the "second of voice" test
+  is three takes, one reading each. LK32 is anchored on the new line.
+- **The lessons' Node mutants run in a job of their own.** With #68's
+  `voicetype` in the contracts step, contracts plus `lessons` was estimated
+  at 13.1 of its 25 minutes, over the half `tests/node/mutation-matrix`
+  allows. `lessons` joins audio, guards and ops in `node-mutation`; L76
+  plants the defect of a matrix that never names it.
+- **Six Chromium shards, not five.** #66 split the long group into five;
+  the lessons' audio-timed specs join that group, so the six-shard split
+  stays, with #66's reasons in the same comment.

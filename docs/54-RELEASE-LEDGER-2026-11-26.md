@@ -878,3 +878,17 @@ Deploy order: the worker before, or with, the site. Until the worker is
 redeployed it drops both events as `unknown_event`, counted in the admin
 page's "dropped" row. This pull request deploys nothing; the worker belongs
 to another thread.
+
+Merged with #68's head (05a5144: main, #66, #71, #77, #78 and the voice
+finder) as group 2 of the tested merge plan. Root causes observed in the
+merge, each with its test: a rating read the live game after #71 kept the
+rated take's (the snapshot now carries `heardMs`; LK32); #68's exercise
+review needed a row per lesson (s29 to s36, `trad`); the voice finder still
+said three weeks of hoarseness (hoarseness-escalation); the contracts step
+went over half its time with `voicetype` and `lessons` together (lessons
+moved to node-mutation, L76). Shared-path regressions checked: the finder's
+analytics names and the lessons' in one wire list; #66's B327 and B202
+anchors; six shards kept with #66's reasons. Simulated source drift: a
+rehearsal on #68's previous head found these four, plus two mutant anchors
+#66 moved (B327, LK32) and an atlas key with no owner (`vt_cls_say_v1`), so
+the fixes were written once and replayed here (docs/65 section 13).

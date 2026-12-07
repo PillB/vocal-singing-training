@@ -1,0 +1,4647 @@
+{
+  "schema": "vt-formant-validation/2",
+  "meta": {
+    "sr": 48000,
+    "frame": 2048,
+    "hopSamples": 800,
+    "framesEachSide": 4,
+    "minReadings": 3,
+    "readerSha": "8c8f99b6564f1faf",
+    "readerSlice": ["/* —— Vowel formants (LPC), approximate —— */", "/* —— Take capture"],
+    "bigdataSha": "cebc484484c100cd",
+    "bootstrap": { "B": 2000, "seed": 1995 },
+    "rules": {
+      "iToACut": 0.32,
+      "f0Max": 300,
+      "f1Harm": 1.8,
+      "f1Under": 0.75,
+      "twangDrop": 0.3,
+      "minRead": 3,
+      "gross": 0.2,
+      "spanish": { "fallELow": 0.285, "fallA": 0.46, "aSpacing": 0.69 }
+    }
+  },
+  "tokens": 1668,
+  "overall": {
+    "f1": {
+      "n": 1668,
+      "readPct": 96,
+      "medHz": 10,
+      "p90Hz": 34,
+      "medPct": 1.8,
+      "p90Pct": 6.3,
+      "grossPct": 0.2,
+      "gross": 3,
+      "read": 1603
+    },
+    "f2": {
+      "n": 1658,
+      "readPct": 96,
+      "medHz": 23,
+      "p90Hz": 99,
+      "medPct": 1.4,
+      "p90Pct": 6.7,
+      "grossPct": 5.5,
+      "gross": 88,
+      "read": 1599
+    },
+    "iy": {
+      "n": 139,
+      "readPct": 79,
+      "medHz": 15,
+      "p90Hz": 58,
+      "medPct": 0.6,
+      "p90Pct": 2.2,
+      "grossPct": 0,
+      "gross": 0,
+      "read": 110
+    }
+  },
+  "byGroup": {
+    "median": [
+      {
+        "key": "men",
+        "f1": {
+          "n": 540,
+          "readPct": 100,
+          "medHz": 10,
+          "p90Hz": 24,
+          "medPct": 1.9,
+          "p90Pct": 5.4,
+          "grossPct": 0,
+          "gross": 0,
+          "read": 540
+        },
+        "f2": {
+          "n": 540,
+          "readPct": 100,
+          "medHz": 23,
+          "p90Hz": 73,
+          "medPct": 1.5,
+          "p90Pct": 5.7,
+          "grossPct": 2.6,
+          "gross": 14,
+          "read": 540
+        }
+      },
+      {
+        "key": "women",
+        "f1": {
+          "n": 576,
+          "readPct": 98,
+          "medHz": 10,
+          "p90Hz": 37,
+          "medPct": 1.8,
+          "p90Pct": 6.6,
+          "grossPct": 0.2,
+          "gross": 1,
+          "read": 567
+        },
+        "f2": {
+          "n": 574,
+          "readPct": 99,
+          "medHz": 23,
+          "p90Hz": 155,
+          "medPct": 1.3,
+          "p90Pct": 11.8,
+          "grossPct": 7.9,
+          "gross": 45,
+          "read": 567
+        }
+      },
+      {
+        "key": "children",
+        "f1": {
+          "n": 552,
+          "readPct": 90,
+          "medHz": 11,
+          "p90Hz": 46,
+          "medPct": 1.7,
+          "p90Pct": 6.6,
+          "grossPct": 0.4,
+          "gross": 2,
+          "read": 496
+        },
+        "f2": {
+          "n": 544,
+          "readPct": 90,
+          "medHz": 23,
+          "p90Hz": 103,
+          "medPct": 1.2,
+          "p90Pct": 5.6,
+          "grossPct": 5.9,
+          "gross": 29,
+          "read": 492
+        }
+      }
+    ],
+    "frame": [
+      {
+        "key": "men",
+        "f1": {
+          "n": 540,
+          "readPct": 100,
+          "medHz": 9,
+          "p90Hz": 22,
+          "medPct": 1.6,
+          "p90Pct": 5.1,
+          "grossPct": 0,
+          "gross": 0,
+          "read": 539
+        },
+        "f2": {
+          "n": 540,
+          "readPct": 100,
+          "medHz": 18,
+          "p90Hz": 62,
+          "medPct": 1.2,
+          "p90Pct": 4.5,
+          "grossPct": 3.3,
+          "gross": 18,
+          "read": 539
+        }
+      },
+      {
+        "key": "women",
+        "f1": {
+          "n": 576,
+          "readPct": 97,
+          "medHz": 9,
+          "p90Hz": 35,
+          "medPct": 1.7,
+          "p90Pct": 6,
+          "grossPct": 0.2,
+          "gross": 1,
+          "read": 556
+        },
+        "f2": {
+          "n": 574,
+          "readPct": 97,
+          "medHz": 17,
+          "p90Hz": 141,
+          "medPct": 1.1,
+          "p90Pct": 8.7,
+          "grossPct": 7.9,
+          "gross": 44,
+          "read": 556
+        }
+      },
+      {
+        "key": "children",
+        "f1": {
+          "n": 552,
+          "readPct": 87,
+          "medHz": 9,
+          "p90Hz": 36,
+          "medPct": 1.4,
+          "p90Pct": 6.1,
+          "grossPct": 0.2,
+          "gross": 1,
+          "read": 480
+        },
+        "f2": {
+          "n": 544,
+          "readPct": 88,
+          "medHz": 18,
+          "p90Hz": 102,
+          "medPct": 1,
+          "p90Pct": 6,
+          "grossPct": 6.9,
+          "gross": 33,
+          "read": 476
+        }
+      }
+    ]
+  },
+  "byBand": {
+    "median": [
+      {
+        "key": "le150",
+        "f1": {
+          "n": 442,
+          "readPct": 100,
+          "medHz": 10,
+          "p90Hz": 24,
+          "medPct": 1.8,
+          "p90Pct": 5.4,
+          "grossPct": 0,
+          "gross": 0,
+          "read": 442
+        },
+        "f2": {
+          "n": 442,
+          "readPct": 100,
+          "medHz": 22,
+          "p90Hz": 69,
+          "medPct": 1.5,
+          "p90Pct": 5.7,
+          "grossPct": 2.5,
+          "gross": 11,
+          "read": 442
+        }
+      },
+      {
+        "key": "150-250",
+        "f1": {
+          "n": 1028,
+          "readPct": 95,
+          "medHz": 11,
+          "p90Hz": 40,
+          "medPct": 1.8,
+          "p90Pct": 6.7,
+          "grossPct": 0.2,
+          "gross": 2,
+          "read": 981
+        },
+        "f2": {
+          "n": 1021,
+          "readPct": 96,
+          "medHz": 23,
+          "p90Hz": 113,
+          "medPct": 1.2,
+          "p90Pct": 7.1,
+          "grossPct": 6.6,
+          "gross": 65,
+          "read": 978
+        }
+      },
+      {
+        "key": "250-300",
+        "f1": {
+          "n": 188,
+          "readPct": 91,
+          "medHz": 10,
+          "p90Hz": 32,
+          "medPct": 1.7,
+          "p90Pct": 5.4,
+          "grossPct": 0.6,
+          "gross": 1,
+          "read": 171
+        },
+        "f2": {
+          "n": 185,
+          "readPct": 92,
+          "medHz": 26,
+          "p90Hz": 120,
+          "medPct": 1.5,
+          "p90Pct": 8.8,
+          "grossPct": 7.1,
+          "gross": 12,
+          "read": 170
+        }
+      },
+      {
+        "key": "gt300",
+        "f1": {
+          "n": 10,
+          "readPct": 90,
+          "medHz": 9,
+          "p90Hz": 14,
+          "medPct": 1.1,
+          "p90Pct": 2,
+          "grossPct": 0,
+          "gross": 0,
+          "read": 9
+        },
+        "f2": {
+          "n": 10,
+          "readPct": 90,
+          "medHz": 13,
+          "p90Hz": 69,
+          "medPct": 1,
+          "p90Pct": 3.7,
+          "grossPct": 0,
+          "gross": 0,
+          "read": 9
+        }
+      }
+    ],
+    "frame": [
+      {
+        "key": "le150",
+        "f1": {
+          "n": 442,
+          "readPct": 100,
+          "medHz": 8,
+          "p90Hz": 22,
+          "medPct": 1.5,
+          "p90Pct": 5.1,
+          "grossPct": 0,
+          "gross": 0,
+          "read": 441
+        },
+        "f2": {
+          "n": 442,
+          "readPct": 100,
+          "medHz": 19,
+          "p90Hz": 61,
+          "medPct": 1.2,
+          "p90Pct": 4.4,
+          "grossPct": 3.6,
+          "gross": 16,
+          "read": 441
+        }
+      },
+      {
+        "key": "150-250",
+        "f1": {
+          "n": 1028,
+          "readPct": 93,
+          "medHz": 9,
+          "p90Hz": 35,
+          "medPct": 1.6,
+          "p90Pct": 6,
+          "grossPct": 0.2,
+          "gross": 2,
+          "read": 961
+        },
+        "f2": {
+          "n": 1021,
+          "readPct": 94,
+          "medHz": 17,
+          "p90Hz": 104,
+          "medPct": 1,
+          "p90Pct": 6.8,
+          "grossPct": 6.9,
+          "gross": 66,
+          "read": 958
+        }
+      },
+      {
+        "key": "250-300",
+        "f1": {
+          "n": 188,
+          "readPct": 88,
+          "medHz": 9,
+          "p90Hz": 31,
+          "medPct": 1.5,
+          "p90Pct": 5.6,
+          "grossPct": 0,
+          "gross": 0,
+          "read": 165
+        },
+        "f2": {
+          "n": 185,
+          "readPct": 89,
+          "medHz": 17,
+          "p90Hz": 133,
+          "medPct": 1,
+          "p90Pct": 7.1,
+          "grossPct": 7.9,
+          "gross": 13,
+          "read": 164
+        }
+      },
+      {
+        "key": "gt300",
+        "f1": {
+          "n": 10,
+          "readPct": 80,
+          "medHz": 6,
+          "p90Hz": 12,
+          "medPct": 0.8,
+          "p90Pct": 1.7,
+          "grossPct": 0,
+          "gross": 0,
+          "read": 8
+        },
+        "f2": {
+          "n": 10,
+          "readPct": 80,
+          "medHz": 18,
+          "p90Hz": 55,
+          "medPct": 1.2,
+          "p90Pct": 2.6,
+          "grossPct": 0,
+          "gross": 0,
+          "read": 8
+        }
+      }
+    ]
+  },
+  "byVowel": [
+    {
+      "key": "iy",
+      "f1": {
+        "n": 139,
+        "readPct": 79,
+        "medHz": 10,
+        "p90Hz": 27,
+        "medPct": 2.4,
+        "p90Pct": 7.9,
+        "grossPct": 0.9,
+        "gross": 1,
+        "read": 110
+      },
+      "f2": {
+        "n": 139,
+        "readPct": 79,
+        "medHz": 15,
+        "p90Hz": 58,
+        "medPct": 0.6,
+        "p90Pct": 2.2,
+        "grossPct": 0,
+        "gross": 0,
+        "read": 110
+      }
+    },
+    {
+      "key": "ih",
+      "f1": {
+        "n": 139,
+        "readPct": 100,
+        "medHz": 11,
+        "p90Hz": 30,
+        "medPct": 2.2,
+        "p90Pct": 6.7,
+        "grossPct": 0,
+        "gross": 0,
+        "read": 139
+      },
+      "f2": {
+        "n": 139,
+        "readPct": 100,
+        "medHz": 23,
+        "p90Hz": 68,
+        "medPct": 1,
+        "p90Pct": 3.1,
+        "grossPct": 0,
+        "gross": 0,
+        "read": 139
+      }
+    },
+    {
+      "key": "ei",
+      "f1": {
+        "n": 139,
+        "readPct": 99,
+        "medHz": 12,
+        "p90Hz": 35,
+        "medPct": 2.1,
+        "p90Pct": 6.5,
+        "grossPct": 0,
+        "gross": 0,
+        "read": 138
+      },
+      "f2": {
+        "n": 139,
+        "readPct": 99,
+        "medHz": 24,
+        "p90Hz": 64,
+        "medPct": 1,
+        "p90Pct": 2.6,
+        "grossPct": 0,
+        "gross": 0,
+        "read": 138
+      }
+    },
+    {
+      "key": "eh",
+      "f1": {
+        "n": 139,
+        "readPct": 100,
+        "medHz": 10,
+        "p90Hz": 25,
+        "medPct": 1.5,
+        "p90Pct": 3.6,
+        "grossPct": 0,
+        "gross": 0,
+        "read": 139
+      },
+      "f2": {
+        "n": 139,
+        "readPct": 100,
+        "medHz": 19,
+        "p90Hz": 70,
+        "medPct": 0.9,
+        "p90Pct": 3.6,
+        "grossPct": 0,
+        "gross": 0,
+        "read": 139
+      }
+    },
+    {
+      "key": "ae",
+      "f1": {
+        "n": 139,
+        "readPct": 100,
+        "medHz": 9,
+        "p90Hz": 31,
+        "medPct": 1.5,
+        "p90Pct": 4.6,
+        "grossPct": 0,
+        "gross": 0,
+        "read": 139
+      },
+      "f2": {
+        "n": 139,
+        "readPct": 100,
+        "medHz": 20,
+        "p90Hz": 52,
+        "medPct": 0.9,
+        "p90Pct": 2.4,
+        "grossPct": 0,
+        "gross": 0,
+        "read": 139
+      }
+    },
+    {
+      "key": "ah",
+      "f1": {
+        "n": 139,
+        "readPct": 92,
+        "medHz": 13,
+        "p90Hz": 81,
+        "medPct": 1.6,
+        "p90Pct": 7.9,
+        "grossPct": 0,
+        "gross": 0,
+        "read": 128
+      },
+      "f2": {
+        "n": 136,
+        "readPct": 93,
+        "medHz": 25,
+        "p90Hz": 1170,
+        "medPct": 1.7,
+        "p90Pct": 76.7,
+        "grossPct": 14.2,
+        "gross": 18,
+        "read": 127
+      }
+    },
+    {
+      "key": "aw",
+      "f1": {
+        "n": 139,
+        "readPct": 94,
+        "medHz": 11,
+        "p90Hz": 58,
+        "medPct": 1.5,
+        "p90Pct": 6.9,
+        "grossPct": 1.5,
+        "gross": 2,
+        "read": 130
+      },
+      "f2": {
+        "n": 136,
+        "readPct": 95,
+        "medHz": 28,
+        "p90Hz": 1601,
+        "medPct": 2.3,
+        "p90Pct": 140.2,
+        "grossPct": 24.8,
+        "gross": 32,
+        "read": 129
+      }
+    },
+    {
+      "key": "oa",
+      "f1": {
+        "n": 139,
+        "readPct": 96,
+        "medHz": 9,
+        "p90Hz": 30,
+        "medPct": 1.7,
+        "p90Pct": 4.9,
+        "grossPct": 0,
+        "gross": 0,
+        "read": 134
+      },
+      "f2": {
+        "n": 137,
+        "readPct": 96,
+        "medHz": 15,
+        "p90Hz": 64,
+        "medPct": 1.5,
+        "p90Pct": 6.7,
+        "grossPct": 6.8,
+        "gross": 9,
+        "read": 132
+      }
+    },
+    {
+      "key": "oo",
+      "f1": {
+        "n": 139,
+        "readPct": 99,
+        "medHz": 10,
+        "p90Hz": 30,
+        "medPct": 2.1,
+        "p90Pct": 6.3,
+        "grossPct": 0,
+        "gross": 0,
+        "read": 138
+      },
+      "f2": {
+        "n": 139,
+        "readPct": 99,
+        "medHz": 31,
+        "p90Hz": 83,
+        "medPct": 2.5,
+        "p90Pct": 6.9,
+        "grossPct": 2.2,
+        "gross": 3,
+        "read": 138
+      }
+    },
+    {
+      "key": "uw",
+      "f1": {
+        "n": 139,
+        "readPct": 97,
+        "medHz": 8,
+        "p90Hz": 21,
+        "medPct": 1.9,
+        "p90Pct": 5.8,
+        "grossPct": 0,
+        "gross": 0,
+        "read": 135
+      },
+      "f2": {
+        "n": 138,
+        "readPct": 98,
+        "medHz": 23,
+        "p90Hz": 106,
+        "medPct": 1.7,
+        "p90Pct": 10,
+        "grossPct": 7.4,
+        "gross": 10,
+        "read": 135
+      }
+    },
+    {
+      "key": "uh",
+      "f1": {
+        "n": 139,
+        "readPct": 96,
+        "medHz": 12,
+        "p90Hz": 39,
+        "medPct": 1.7,
+        "p90Pct": 5.3,
+        "grossPct": 0,
+        "gross": 0,
+        "read": 134
+      },
+      "f2": {
+        "n": 138,
+        "readPct": 97,
+        "medHz": 29,
+        "p90Hz": 203,
+        "medPct": 2.1,
+        "p90Pct": 14.7,
+        "grossPct": 9.7,
+        "gross": 13,
+        "read": 134
+      }
+    },
+    {
+      "key": "er",
+      "f1": {
+        "n": 139,
+        "readPct": 100,
+        "medHz": 10,
+        "p90Hz": 42,
+        "medPct": 2.1,
+        "p90Pct": 8.3,
+        "grossPct": 0,
+        "gross": 0,
+        "read": 139
+      },
+      "f2": {
+        "n": 139,
+        "readPct": 100,
+        "medHz": 28,
+        "p90Hz": 186,
+        "medPct": 1.8,
+        "p90Pct": 12.4,
+        "grossPct": 2.2,
+        "gross": 3,
+        "read": 139
+      }
+    }
+  ],
+  "iyUnread": [
+    { "key": "men", "n": 45, "unread": 0, "over": 0, "both": 0 },
+    { "key": "women", "n": 48, "unread": 0, "over": 2, "both": 0 },
+    { "key": "children", "n": 46, "unread": 29, "over": 31, "both": 29 }
+  ],
+  "spacing": [
+    { "key": "lt0.5", "n": 172, "read": 156, "gross": 48 },
+    { "key": "0.5-0.6", "n": 99, "read": 98, "gross": 9 },
+    { "key": "0.6-0.69", "n": 66, "read": 64, "gross": 3 },
+    { "key": "ge0.69", "n": 69, "read": 68, "gross": 3 }
+  ],
+  "iToA": [
+    {
+      "band": "le150",
+      "side": {
+        "e": {
+          "n": 85,
+          "speakers": 29,
+          "q10": -0.027,
+          "q90": 0.021,
+          "grossPct": 0,
+          "edge": 0.306,
+          "edgeCi": [0.303, 0.35],
+          "wrongPct": 7,
+          "sweep": [
+            { "cut": 0.26, "pass": 87, "ci": [78, 94] },
+            { "cut": 0.28, "pass": 60, "ci": [46, 73] },
+            { "cut": 0.3, "pass": 27, "ci": [14, 40] },
+            { "cut": 0.32, "pass": 5, "ci": [0, 13] },
+            { "cut": 0.34, "pass": 4, "ci": [0, 11] },
+            { "cut": 0.36, "pass": 4, "ci": [0, 11] },
+            { "cut": 0.38, "pass": 1, "ci": [0, 4] }
+          ]
+        },
+        "a": {
+          "n": 58,
+          "speakers": 29,
+          "q10": -0.07,
+          "q90": 0.015,
+          "grossPct": 6.9,
+          "edge": 0.39,
+          "edgeCi": [-0.377, 0.424],
+          "wrongPct": 24,
+          "sweep": [
+            { "cut": 0.26, "pass": 93, "ci": [84, 100] },
+            { "cut": 0.28, "pass": 93, "ci": [84, 100] },
+            { "cut": 0.3, "pass": 93, "ci": [84, 100] },
+            { "cut": 0.32, "pass": 93, "ci": [84, 100] },
+            { "cut": 0.34, "pass": 93, "ci": [84, 100] },
+            { "cut": 0.36, "pass": 93, "ci": [84, 100] },
+            { "cut": 0.38, "pass": 93, "ci": [84, 100] }
+          ]
+        },
+        "aWide": {
+          "n": 10,
+          "speakers": 10,
+          "q10": -0.034,
+          "q90": 0.029,
+          "grossPct": 0,
+          "edge": 0.426,
+          "edgeCi": [0.424, 0.441],
+          "wrongPct": 0,
+          "sweep": [
+            { "cut": 0.26, "pass": 100, "ci": [100, 100] },
+            { "cut": 0.28, "pass": 100, "ci": [100, 100] },
+            { "cut": 0.3, "pass": 100, "ci": [100, 100] },
+            { "cut": 0.32, "pass": 100, "ci": [100, 100] },
+            { "cut": 0.34, "pass": 100, "ci": [100, 100] },
+            { "cut": 0.36, "pass": 100, "ci": [100, 100] },
+            { "cut": 0.38, "pass": 100, "ci": [100, 100] }
+          ]
+        }
+      },
+      "ah": {
+        "n": 29,
+        "groups": [29, 0, 0],
+        "opened": 26,
+        "noOpen": 3,
+        "unread": 0,
+        "unreadI": 0,
+        "hand": 29,
+        "handFall": 0.55
+      },
+      "uh": {
+        "n": 29,
+        "groups": [29, 0, 0],
+        "opened": 28,
+        "noOpen": 1,
+        "unread": 0,
+        "unreadI": 0,
+        "hand": 29,
+        "handFall": 0.69
+      },
+      "ei": {
+        "n": 27,
+        "groups": [27, 0, 0],
+        "opened": 0,
+        "noOpen": 27,
+        "unread": 0,
+        "unreadI": 0,
+        "hand": 0,
+        "handFall": 0.1
+      },
+      "eh": {
+        "n": 29,
+        "groups": [29, 0, 0],
+        "opened": 3,
+        "noOpen": 26,
+        "unread": 0,
+        "unreadI": 0,
+        "hand": 4,
+        "handFall": 0.25
+      },
+      "ae": {
+        "n": 29,
+        "groups": [29, 0, 0],
+        "opened": 1,
+        "noOpen": 28,
+        "unread": 0,
+        "unreadI": 0,
+        "hand": 0,
+        "handFall": 0.18
+      }
+    },
+    {
+      "band": "150-250",
+      "side": {
+        "e": {
+          "n": 199,
+          "speakers": 68,
+          "q10": -0.028,
+          "q90": 0.018,
+          "grossPct": 0,
+          "edge": 0.303,
+          "edgeCi": [0.299, 0.309],
+          "wrongPct": 0,
+          "sweep": [
+            { "cut": 0.26, "pass": 87, "ci": [82, 92] },
+            { "cut": 0.28, "pass": 54, "ci": [48, 61] },
+            { "cut": 0.3, "pass": 13, "ci": [9, 18] },
+            { "cut": 0.32, "pass": 3, "ci": [1, 5] },
+            { "cut": 0.34, "pass": 1, "ci": [0, 2] },
+            { "cut": 0.36, "pass": 1, "ci": [0, 2] },
+            { "cut": 0.38, "pass": 0, "ci": [0, 0] }
+          ]
+        },
+        "a": {
+          "n": 126,
+          "speakers": 66,
+          "q10": -0.656,
+          "q90": 0.015,
+          "grossPct": 18.3,
+          "edge": -0.196,
+          "edgeCi": [-0.278, -0.004],
+          "wrongPct": 99,
+          "sweep": [
+            { "cut": 0.26, "pass": 82, "ci": [74, 89] },
+            { "cut": 0.28, "pass": 82, "ci": [74, 89] },
+            { "cut": 0.3, "pass": 82, "ci": [74, 89] },
+            { "cut": 0.32, "pass": 81, "ci": [73, 89] },
+            { "cut": 0.34, "pass": 80, "ci": [72, 88] },
+            { "cut": 0.36, "pass": 79, "ci": [71, 87] },
+            { "cut": 0.38, "pass": 79, "ci": [70, 86] }
+          ]
+        },
+        "aWide": {
+          "n": 27,
+          "speakers": 24,
+          "q10": -0.03,
+          "q90": 0.021,
+          "grossPct": 3.7,
+          "edge": 0.43,
+          "edgeCi": [-0.02, 0.442],
+          "wrongPct": 7,
+          "sweep": [
+            { "cut": 0.26, "pass": 96, "ci": [88, 100] },
+            { "cut": 0.28, "pass": 96, "ci": [88, 100] },
+            { "cut": 0.3, "pass": 96, "ci": [88, 100] },
+            { "cut": 0.32, "pass": 96, "ci": [88, 100] },
+            { "cut": 0.34, "pass": 96, "ci": [88, 100] },
+            { "cut": 0.36, "pass": 96, "ci": [88, 100] },
+            { "cut": 0.38, "pass": 96, "ci": [88, 100] }
+          ]
+        }
+      },
+      "ah": {
+        "n": 81,
+        "groups": [16, 39, 26],
+        "opened": 48,
+        "noOpen": 14,
+        "unread": 19,
+        "unreadI": 16,
+        "hand": 81,
+        "handFall": 0.61
+      },
+      "uh": {
+        "n": 84,
+        "groups": [16, 40, 28],
+        "opened": 55,
+        "noOpen": 9,
+        "unread": 20,
+        "unreadI": 18,
+        "hand": 84,
+        "handFall": 0.67
+      },
+      "ei": {
+        "n": 84,
+        "groups": [18, 39, 27],
+        "opened": 0,
+        "noOpen": 67,
+        "unread": 17,
+        "unreadI": 17,
+        "hand": 0,
+        "handFall": 0.11
+      },
+      "eh": {
+        "n": 84,
+        "groups": [16, 40, 28],
+        "opened": 16,
+        "noOpen": 50,
+        "unread": 18,
+        "unreadI": 18,
+        "hand": 30,
+        "handFall": 0.29
+      },
+      "ae": {
+        "n": 84,
+        "groups": [16, 40, 28],
+        "opened": 1,
+        "noOpen": 65,
+        "unread": 18,
+        "unreadI": 18,
+        "hand": 3,
+        "handFall": 0.18
+      }
+    },
+    {
+      "band": "250-300",
+      "side": {
+        "e": {
+          "n": 46,
+          "speakers": 16,
+          "q10": -0.035,
+          "q90": 0.016,
+          "grossPct": 0,
+          "edge": 0.301,
+          "edgeCi": [0.288, 0.401],
+          "wrongPct": 30,
+          "sweep": [
+            { "cut": 0.26, "pass": 80, "ci": [67, 93] },
+            { "cut": 0.28, "pass": 43, "ci": [29, 59] },
+            { "cut": 0.3, "pass": 13, "ci": [0, 29] },
+            { "cut": 0.32, "pass": 9, "ci": [0, 23] },
+            { "cut": 0.34, "pass": 7, "ci": [0, 20] },
+            { "cut": 0.36, "pass": 7, "ci": [0, 20] },
+            { "cut": 0.38, "pass": 7, "ci": [0, 20] }
+          ]
+        },
+        "a": {
+          "n": 28,
+          "speakers": 15,
+          "q10": -0.062,
+          "q90": 0.036,
+          "grossPct": 7.1,
+          "edge": 0.398,
+          "edgeCi": [-0.191, 0.416],
+          "wrongPct": 28,
+          "sweep": [
+            { "cut": 0.26, "pass": 93, "ci": [83, 100] },
+            { "cut": 0.28, "pass": 93, "ci": [83, 100] },
+            { "cut": 0.3, "pass": 93, "ci": [83, 100] },
+            { "cut": 0.32, "pass": 93, "ci": [83, 100] },
+            { "cut": 0.34, "pass": 93, "ci": [83, 100] },
+            { "cut": 0.36, "pass": 93, "ci": [83, 100] },
+            { "cut": 0.38, "pass": 93, "ci": [83, 100] }
+          ]
+        },
+        "aWide": {
+          "n": 8,
+          "speakers": 6,
+          "q10": -0.062,
+          "q90": -0.006,
+          "grossPct": 0,
+          "edge": 0.398,
+          "edgeCi": [0.393, 0.427],
+          "wrongPct": 0,
+          "sweep": [
+            { "cut": 0.26, "pass": 100, "ci": [100, 100] },
+            { "cut": 0.28, "pass": 100, "ci": [100, 100] },
+            { "cut": 0.3, "pass": 100, "ci": [100, 100] },
+            { "cut": 0.32, "pass": 100, "ci": [100, 100] },
+            { "cut": 0.34, "pass": 100, "ci": [100, 100] },
+            { "cut": 0.36, "pass": 100, "ci": [100, 100] },
+            { "cut": 0.38, "pass": 100, "ci": [100, 100] }
+          ]
+        }
+      },
+      "ah": {
+        "n": 25,
+        "groups": [0, 8, 17],
+        "opened": 13,
+        "noOpen": 1,
+        "unread": 11,
+        "unreadI": 10,
+        "hand": 25,
+        "handFall": 0.58
+      },
+      "uh": {
+        "n": 23,
+        "groups": [0, 7, 16],
+        "opened": 13,
+        "noOpen": 1,
+        "unread": 9,
+        "unreadI": 9,
+        "hand": 23,
+        "handFall": 0.67
+      },
+      "ei": {
+        "n": 27,
+        "groups": [0, 9, 18],
+        "opened": 0,
+        "noOpen": 16,
+        "unread": 11,
+        "unreadI": 11,
+        "hand": 0,
+        "handFall": 0.13
+      },
+      "eh": {
+        "n": 25,
+        "groups": [0, 8, 17],
+        "opened": 4,
+        "noOpen": 11,
+        "unread": 10,
+        "unreadI": 10,
+        "hand": 9,
+        "handFall": 0.29
+      },
+      "ae": {
+        "n": 25,
+        "groups": [0, 8, 17],
+        "opened": 0,
+        "noOpen": 15,
+        "unread": 10,
+        "unreadI": 10,
+        "hand": 0,
+        "handFall": 0.19
+      }
+    },
+    {
+      "band": "gt300",
+      "side": {
+        "e": {
+          "n": 0,
+          "speakers": 0,
+          "q10": null,
+          "q90": null,
+          "grossPct": null,
+          "edge": null,
+          "edgeCi": null,
+          "wrongPct": null,
+          "sweep": [
+            { "cut": 0.26, "pass": null, "ci": null },
+            { "cut": 0.28, "pass": null, "ci": null },
+            { "cut": 0.3, "pass": null, "ci": null },
+            { "cut": 0.32, "pass": null, "ci": null },
+            { "cut": 0.34, "pass": null, "ci": null },
+            { "cut": 0.36, "pass": null, "ci": null },
+            { "cut": 0.38, "pass": null, "ci": null }
+          ]
+        },
+        "a": {
+          "n": 1,
+          "speakers": 1,
+          "q10": 0.031,
+          "q90": 0.031,
+          "grossPct": 0,
+          "edge": 0.491,
+          "edgeCi": [0.491, 0.491],
+          "wrongPct": 0,
+          "sweep": [
+            { "cut": 0.26, "pass": 100, "ci": [100, 100] },
+            { "cut": 0.28, "pass": 100, "ci": [100, 100] },
+            { "cut": 0.3, "pass": 100, "ci": [100, 100] },
+            { "cut": 0.32, "pass": 100, "ci": [100, 100] },
+            { "cut": 0.34, "pass": 100, "ci": [100, 100] },
+            { "cut": 0.36, "pass": 100, "ci": [100, 100] },
+            { "cut": 0.38, "pass": 100, "ci": [100, 100] }
+          ]
+        },
+        "aWide": {
+          "n": 0,
+          "speakers": 0,
+          "q10": null,
+          "q90": null,
+          "grossPct": null,
+          "edge": null,
+          "edgeCi": null,
+          "wrongPct": null,
+          "sweep": [
+            { "cut": 0.26, "pass": null, "ci": null },
+            { "cut": 0.28, "pass": null, "ci": null },
+            { "cut": 0.3, "pass": null, "ci": null },
+            { "cut": 0.32, "pass": null, "ci": null },
+            { "cut": 0.34, "pass": null, "ci": null },
+            { "cut": 0.36, "pass": null, "ci": null },
+            { "cut": 0.38, "pass": null, "ci": null }
+          ]
+        }
+      },
+      "ah": { "n": 1, "groups": [0, 0, 1], "opened": 0, "noOpen": 0, "unread": 1, "unreadI": 1, "hand": 1, "handFall": 0.69 },
+      "uh": { "n": 2, "groups": [0, 1, 1], "opened": 1, "noOpen": 0, "unread": 1, "unreadI": 1, "hand": 2, "handFall": 0.63 },
+      "ei": { "n": 1, "groups": [0, 0, 1], "opened": 0, "noOpen": 0, "unread": 1, "unreadI": 1, "hand": 0, "handFall": 0.14 },
+      "eh": { "n": 1, "groups": [0, 0, 1], "opened": 0, "noOpen": 0, "unread": 1, "unreadI": 1, "hand": 1, "handFall": 0.4 },
+      "ae": { "n": 1, "groups": [0, 0, 1], "opened": 0, "noOpen": 0, "unread": 1, "unreadI": 1, "hand": 1, "handFall": 0.33 }
+    }
+  ],
+  "twang": [
+    {
+      "band": "le150",
+      "iy": {
+        "n": 27,
+        "groups": [27, 0, 0],
+        "vowel": 8,
+        "unchecked": 0,
+        "hand": 13,
+        "altF1": 21,
+        "altBoth": 21,
+        "handF1Fall": -0.29
+      },
+      "ih": {
+        "n": 34,
+        "groups": [34, 0, 0],
+        "vowel": 0,
+        "unchecked": 0,
+        "hand": 2,
+        "altF1": 1,
+        "altBoth": 1,
+        "handF1Fall": -0.12
+      },
+      "eh": {
+        "n": 36,
+        "groups": [36, 0, 0],
+        "vowel": 2,
+        "unchecked": 0,
+        "hand": 0,
+        "altF1": 2,
+        "altBoth": 5,
+        "handF1Fall": 0.19
+      },
+      "ah": {
+        "n": 36,
+        "groups": [36, 0, 0],
+        "vowel": 34,
+        "unchecked": 0,
+        "hand": 35,
+        "altF1": 34,
+        "altBoth": 34,
+        "handF1Fall": 0.45
+      },
+      "oa": {
+        "n": 36,
+        "groups": [36, 0, 0],
+        "vowel": 32,
+        "unchecked": 0,
+        "hand": 36,
+        "altF1": 32,
+        "altBoth": 32,
+        "handF1Fall": 0.04
+      },
+      "uw": {
+        "n": 27,
+        "groups": [27, 0, 0],
+        "vowel": 27,
+        "unchecked": 0,
+        "hand": 27,
+        "altF1": 27,
+        "altBoth": 27,
+        "handF1Fall": -0.22
+      },
+      "error": {
+        "f1": { "n": 371, "q10": -0.03, "q90": 0.072, "belowDrop": 0, "belowAlt": 0, "readPast": 0, "handPast": 11 },
+        "f2": { "n": 371, "q10": -0.039, "q90": 0.05, "belowDrop": 0, "belowAlt": 0, "readPast": 4, "handPast": 16 }
+      }
+    },
+    {
+      "band": "150-250",
+      "iy": {
+        "n": 84,
+        "groups": [18, 39, 27],
+        "vowel": 27,
+        "unchecked": 17,
+        "hand": 43,
+        "altF1": 42,
+        "altBoth": 42,
+        "handF1Fall": -0.27
+      },
+      "ih": {
+        "n": 79,
+        "groups": [11, 41, 27],
+        "vowel": 2,
+        "unchecked": 1,
+        "hand": 8,
+        "altF1": 13,
+        "altBoth": 13,
+        "handF1Fall": -0.08
+      },
+      "eh": {
+        "n": 87,
+        "groups": [9, 45, 33],
+        "vowel": 1,
+        "unchecked": 1,
+        "hand": 3,
+        "altF1": 1,
+        "altBoth": 28,
+        "handF1Fall": 0.28
+      },
+      "ah": {
+        "n": 86,
+        "groups": [9, 45, 32],
+        "vowel": 60,
+        "unchecked": 10,
+        "hand": 82,
+        "altF1": 60,
+        "altBoth": 61,
+        "handF1Fall": 0.54
+      },
+      "oa": {
+        "n": 82,
+        "groups": [9, 43, 30],
+        "vowel": 73,
+        "unchecked": 5,
+        "hand": 81,
+        "altF1": 73,
+        "altBoth": 73,
+        "handF1Fall": 0.03
+      },
+      "uw": {
+        "n": 75,
+        "groups": [18, 33, 24],
+        "vowel": 66,
+        "unchecked": 2,
+        "hand": 74,
+        "altF1": 66,
+        "altBoth": 66,
+        "handF1Fall": -0.22
+      },
+      "error": {
+        "f1": { "n": 859, "q10": -0.05, "q90": 0.081, "belowDrop": 0, "belowAlt": 0.2, "readPast": 4, "handPast": 25 },
+        "f2": { "n": 861, "q10": -0.028, "q90": 0.08, "belowDrop": 0, "belowAlt": 0, "readPast": 3, "handPast": 64 }
+      }
+    },
+    {
+      "band": "250-300",
+      "iy": {
+        "n": 27,
+        "groups": [0, 9, 18],
+        "vowel": 4,
+        "unchecked": 11,
+        "hand": 13,
+        "altF1": 4,
+        "altBoth": 4,
+        "handF1Fall": -0.13
+      },
+      "ih": {
+        "n": 25,
+        "groups": [0, 7, 18],
+        "vowel": 0,
+        "unchecked": 0,
+        "hand": 1,
+        "altF1": 2,
+        "altBoth": 2,
+        "handF1Fall": -0.05
+      },
+      "eh": {
+        "n": 15,
+        "groups": [0, 3, 12],
+        "vowel": 0,
+        "unchecked": 0,
+        "hand": 0,
+        "altF1": 0,
+        "altBoth": 4,
+        "handF1Fall": 0.29
+      },
+      "ah": {
+        "n": 16,
+        "groups": [0, 3, 13],
+        "vowel": 11,
+        "unchecked": 2,
+        "hand": 14,
+        "altF1": 11,
+        "altBoth": 13,
+        "handF1Fall": 0.55
+      },
+      "oa": {
+        "n": 20,
+        "groups": [0, 5, 15],
+        "vowel": 17,
+        "unchecked": 1,
+        "hand": 19,
+        "altF1": 17,
+        "altBoth": 17,
+        "handF1Fall": 0.05
+      },
+      "uw": {
+        "n": 35,
+        "groups": [0, 15, 20],
+        "vowel": 27,
+        "unchecked": 3,
+        "hand": 33,
+        "altF1": 27,
+        "altBoth": 27,
+        "handF1Fall": -0.05
+      },
+      "error": {
+        "f1": { "n": 204, "q10": -0.049, "q90": 0.058, "belowDrop": 0, "belowAlt": 0, "readPast": 0, "handPast": 2 },
+        "f2": { "n": 207, "q10": -0.022, "q90": 0.091, "belowDrop": 0, "belowAlt": 0, "readPast": 0, "handPast": 16 }
+      }
+    },
+    {
+      "band": "gt300",
+      "iy": {
+        "n": 1,
+        "groups": [0, 0, 1],
+        "vowel": 0,
+        "unchecked": 1,
+        "hand": 0,
+        "altF1": 0,
+        "altBoth": 0,
+        "handF1Fall": -0.25
+      },
+      "ih": {
+        "n": 1,
+        "groups": [0, 0, 1],
+        "vowel": 0,
+        "unchecked": 1,
+        "hand": 0,
+        "altF1": 0,
+        "altBoth": 0,
+        "handF1Fall": -0.06
+      },
+      "eh": {
+        "n": 1,
+        "groups": [0, 0, 1],
+        "vowel": 0,
+        "unchecked": 1,
+        "hand": 0,
+        "altF1": 0,
+        "altBoth": 0,
+        "handF1Fall": 0.32
+      },
+      "ah": {
+        "n": 1,
+        "groups": [0, 0, 1],
+        "vowel": 0,
+        "unchecked": 1,
+        "hand": 0,
+        "altF1": 0,
+        "altBoth": 0,
+        "handF1Fall": 0.34
+      },
+      "oa": {
+        "n": 1,
+        "groups": [0, 0, 1],
+        "vowel": 0,
+        "unchecked": 1,
+        "hand": 0,
+        "altF1": 0,
+        "altBoth": 0,
+        "handF1Fall": 0.02
+      },
+      "uw": {
+        "n": 2,
+        "groups": [0, 0, 2],
+        "vowel": 0,
+        "unchecked": 2,
+        "hand": 0,
+        "altF1": 0,
+        "altBoth": 0,
+        "handF1Fall": 0.01
+      },
+      "error": {
+        "f1": { "n": 0, "q10": null, "q90": null, "belowDrop": null, "belowAlt": null, "readPast": 0, "handPast": 0 },
+        "f2": { "n": 0, "q10": null, "q90": null, "belowDrop": null, "belowAlt": null, "readPast": 0, "handPast": 0 }
+      }
+    }
+  ],
+  "candidate": {
+    "readerSha": "1a001bde2adbec5a",
+    "overall": {
+      "f1": {
+        "n": 1668,
+        "readPct": 99,
+        "medHz": 11,
+        "p90Hz": 34,
+        "medPct": 1.9,
+        "p90Pct": 6.3,
+        "grossPct": 0.2,
+        "gross": 3,
+        "read": 1646
+      },
+      "f2": {
+        "n": 1658,
+        "readPct": 99,
+        "medHz": 25,
+        "p90Hz": 77,
+        "medPct": 1.5,
+        "p90Pct": 5.3,
+        "grossPct": 1,
+        "gross": 17,
+        "read": 1641
+      },
+      "iy": {
+        "n": 139,
+        "readPct": 96,
+        "medHz": 21,
+        "p90Hz": 74,
+        "medPct": 0.8,
+        "p90Pct": 2.6,
+        "grossPct": 0,
+        "gross": 0,
+        "read": 133
+      }
+    },
+    "byVowel": [
+      {
+        "key": "iy",
+        "f1": {
+          "n": 139,
+          "readPct": 96,
+          "medHz": 11,
+          "p90Hz": 30,
+          "medPct": 2.7,
+          "p90Pct": 8.3,
+          "grossPct": 1.5,
+          "gross": 2,
+          "read": 133
+        },
+        "f2": {
+          "n": 139,
+          "readPct": 96,
+          "medHz": 21,
+          "p90Hz": 74,
+          "medPct": 0.8,
+          "p90Pct": 2.6,
+          "grossPct": 0,
+          "gross": 0,
+          "read": 133
+        }
+      },
+      {
+        "key": "ih",
+        "f1": {
+          "n": 139,
+          "readPct": 100,
+          "medHz": 11,
+          "p90Hz": 30,
+          "medPct": 2.1,
+          "p90Pct": 6.7,
+          "grossPct": 0,
+          "gross": 0,
+          "read": 139
+        },
+        "f2": {
+          "n": 139,
+          "readPct": 100,
+          "medHz": 25,
+          "p90Hz": 73,
+          "medPct": 1.1,
+          "p90Pct": 3.4,
+          "grossPct": 0,
+          "gross": 0,
+          "read": 139
+        }
+      },
+      {
+        "key": "ei",
+        "f1": {
+          "n": 139,
+          "readPct": 99,
+          "medHz": 11,
+          "p90Hz": 35,
+          "medPct": 2.2,
+          "p90Pct": 6.5,
+          "grossPct": 0,
+          "gross": 0,
+          "read": 138
+        },
+        "f2": {
+          "n": 139,
+          "readPct": 99,
+          "medHz": 25,
+          "p90Hz": 64,
+          "medPct": 1.1,
+          "p90Pct": 2.6,
+          "grossPct": 0,
+          "gross": 0,
+          "read": 138
+        }
+      },
+      {
+        "key": "eh",
+        "f1": {
+          "n": 139,
+          "readPct": 100,
+          "medHz": 10,
+          "p90Hz": 25,
+          "medPct": 1.4,
+          "p90Pct": 3.9,
+          "grossPct": 0,
+          "gross": 0,
+          "read": 139
+        },
+        "f2": {
+          "n": 139,
+          "readPct": 100,
+          "medHz": 18,
+          "p90Hz": 68,
+          "medPct": 0.9,
+          "p90Pct": 3.6,
+          "grossPct": 0,
+          "gross": 0,
+          "read": 139
+        }
+      },
+      {
+        "key": "ae",
+        "f1": {
+          "n": 139,
+          "readPct": 100,
+          "medHz": 10,
+          "p90Hz": 31,
+          "medPct": 1.6,
+          "p90Pct": 4.6,
+          "grossPct": 0,
+          "gross": 0,
+          "read": 139
+        },
+        "f2": {
+          "n": 139,
+          "readPct": 100,
+          "medHz": 22,
+          "p90Hz": 53,
+          "medPct": 0.9,
+          "p90Pct": 2.5,
+          "grossPct": 0,
+          "gross": 0,
+          "read": 139
+        }
+      },
+      {
+        "key": "ah",
+        "f1": {
+          "n": 139,
+          "readPct": 96,
+          "medHz": 16,
+          "p90Hz": 88,
+          "medPct": 1.8,
+          "p90Pct": 9,
+          "grossPct": 0,
+          "gross": 0,
+          "read": 133
+        },
+        "f2": {
+          "n": 136,
+          "readPct": 97,
+          "medHz": 27,
+          "p90Hz": 86,
+          "medPct": 1.9,
+          "p90Pct": 5.8,
+          "grossPct": 3,
+          "gross": 4,
+          "read": 132
+        }
+      },
+      {
+        "key": "aw",
+        "f1": {
+          "n": 139,
+          "readPct": 97,
+          "medHz": 12,
+          "p90Hz": 59,
+          "medPct": 1.6,
+          "p90Pct": 6.9,
+          "grossPct": 0.7,
+          "gross": 1,
+          "read": 135
+        },
+        "f2": {
+          "n": 136,
+          "readPct": 98,
+          "medHz": 29,
+          "p90Hz": 103,
+          "medPct": 2.6,
+          "p90Pct": 8.9,
+          "grossPct": 6,
+          "gross": 8,
+          "read": 133
+        }
+      },
+      {
+        "key": "oa",
+        "f1": {
+          "n": 139,
+          "readPct": 99,
+          "medHz": 10,
+          "p90Hz": 26,
+          "medPct": 1.9,
+          "p90Pct": 4.7,
+          "grossPct": 0,
+          "gross": 0,
+          "read": 138
+        },
+        "f2": {
+          "n": 137,
+          "readPct": 99,
+          "medHz": 16,
+          "p90Hz": 63,
+          "medPct": 1.5,
+          "p90Pct": 6.4,
+          "grossPct": 1.5,
+          "gross": 2,
+          "read": 136
+        }
+      },
+      {
+        "key": "oo",
+        "f1": {
+          "n": 139,
+          "readPct": 100,
+          "medHz": 12,
+          "p90Hz": 31,
+          "medPct": 2.3,
+          "p90Pct": 6.3,
+          "grossPct": 0,
+          "gross": 0,
+          "read": 139
+        },
+        "f2": {
+          "n": 139,
+          "readPct": 100,
+          "medHz": 32,
+          "p90Hz": 79,
+          "medPct": 2.5,
+          "p90Pct": 6.5,
+          "grossPct": 0,
+          "gross": 0,
+          "read": 139
+        }
+      },
+      {
+        "key": "uw",
+        "f1": {
+          "n": 139,
+          "readPct": 99,
+          "medHz": 9,
+          "p90Hz": 21,
+          "medPct": 1.8,
+          "p90Pct": 5.2,
+          "grossPct": 0,
+          "gross": 0,
+          "read": 137
+        },
+        "f2": {
+          "n": 138,
+          "readPct": 99,
+          "medHz": 23,
+          "p90Hz": 68,
+          "medPct": 1.9,
+          "p90Pct": 6.2,
+          "grossPct": 1.5,
+          "gross": 2,
+          "read": 137
+        }
+      },
+      {
+        "key": "uh",
+        "f1": {
+          "n": 139,
+          "readPct": 99,
+          "medHz": 12,
+          "p90Hz": 36,
+          "medPct": 1.6,
+          "p90Pct": 5.2,
+          "grossPct": 0,
+          "gross": 0,
+          "read": 137
+        },
+        "f2": {
+          "n": 138,
+          "readPct": 99,
+          "medHz": 32,
+          "p90Hz": 88,
+          "medPct": 2.2,
+          "p90Pct": 6.8,
+          "grossPct": 0.7,
+          "gross": 1,
+          "read": 137
+        }
+      },
+      {
+        "key": "er",
+        "f1": {
+          "n": 139,
+          "readPct": 100,
+          "medHz": 10,
+          "p90Hz": 42,
+          "medPct": 2,
+          "p90Pct": 8.4,
+          "grossPct": 0,
+          "gross": 0,
+          "read": 139
+        },
+        "f2": {
+          "n": 139,
+          "readPct": 100,
+          "medHz": 31,
+          "p90Hz": 93,
+          "medPct": 2,
+          "p90Pct": 6.6,
+          "grossPct": 0,
+          "gross": 0,
+          "read": 139
+        }
+      }
+    ],
+    "iyUnread": [
+      { "key": "men", "n": 45, "unread": 0, "over": 0, "both": 0 },
+      { "key": "women", "n": 48, "unread": 0, "over": 2, "both": 0 },
+      { "key": "children", "n": 46, "unread": 6, "over": 31, "both": 6 }
+    ],
+    "spacing": [
+      { "key": "lt0.5", "n": 172, "read": 165, "gross": 10 },
+      { "key": "0.5-0.6", "n": 99, "read": 99, "gross": 3 },
+      { "key": "0.6-0.69", "n": 66, "read": 66, "gross": 0 },
+      { "key": "ge0.69", "n": 69, "read": 68, "gross": 0 }
+    ],
+    "iToA": [
+      {
+        "band": "le150",
+        "side": {
+          "e": {
+            "n": 85,
+            "speakers": 29,
+            "q10": -0.029,
+            "q90": 0.02,
+            "grossPct": 0,
+            "edge": 0.305,
+            "edgeCi": [0.3, 0.311],
+            "wrongPct": 0
+          },
+          "a": {
+            "n": 58,
+            "speakers": 29,
+            "q10": -0.07,
+            "q90": 0.002,
+            "grossPct": 0,
+            "edge": 0.39,
+            "edgeCi": [0.371, 0.412],
+            "wrongPct": 0
+          },
+          "aWide": {
+            "n": 10,
+            "speakers": 10,
+            "q10": -0.045,
+            "q90": 0.023,
+            "grossPct": 0,
+            "edge": 0.415,
+            "edgeCi": [0.415, 0.437],
+            "wrongPct": 0
+          }
+        },
+        "ah": {
+          "n": 29,
+          "groups": [29, 0, 0],
+          "opened": 29,
+          "noOpen": 0,
+          "unread": 0,
+          "unreadI": 0,
+          "hand": 29,
+          "handFall": 0.55
+        },
+        "uh": {
+          "n": 29,
+          "groups": [29, 0, 0],
+          "opened": 29,
+          "noOpen": 0,
+          "unread": 0,
+          "unreadI": 0,
+          "hand": 29,
+          "handFall": 0.69
+        },
+        "ei": {
+          "n": 27,
+          "groups": [27, 0, 0],
+          "opened": 0,
+          "noOpen": 27,
+          "unread": 0,
+          "unreadI": 0,
+          "hand": 0,
+          "handFall": 0.1
+        },
+        "eh": {
+          "n": 29,
+          "groups": [29, 0, 0],
+          "opened": 2,
+          "noOpen": 27,
+          "unread": 0,
+          "unreadI": 0,
+          "hand": 4,
+          "handFall": 0.25
+        },
+        "ae": {
+          "n": 29,
+          "groups": [29, 0, 0],
+          "opened": 0,
+          "noOpen": 29,
+          "unread": 0,
+          "unreadI": 0,
+          "hand": 0,
+          "handFall": 0.18
+        }
+      },
+      {
+        "band": "150-250",
+        "side": {
+          "e": {
+            "n": 251,
+            "speakers": 86,
+            "q10": -0.027,
+            "q90": 0.019,
+            "grossPct": 0,
+            "edge": 0.304,
+            "edgeCi": [0.3, 0.307],
+            "wrongPct": 0
+          },
+          "a": {
+            "n": 163,
+            "speakers": 84,
+            "q10": -0.068,
+            "q90": 0.023,
+            "grossPct": 3.1,
+            "edge": 0.392,
+            "edgeCi": [0.351, 0.402],
+            "wrongPct": 0
+          },
+          "aWide": {
+            "n": 40,
+            "speakers": 36,
+            "q10": -0.035,
+            "q90": 0.04,
+            "grossPct": 0,
+            "edge": 0.425,
+            "edgeCi": [0.408, 0.431],
+            "wrongPct": 0
+          }
+        },
+        "ah": {
+          "n": 81,
+          "groups": [16, 39, 26],
+          "opened": 75,
+          "noOpen": 4,
+          "unread": 2,
+          "unreadI": 0,
+          "hand": 81,
+          "handFall": 0.61
+        },
+        "uh": {
+          "n": 84,
+          "groups": [16, 40, 28],
+          "opened": 83,
+          "noOpen": 1,
+          "unread": 0,
+          "unreadI": 0,
+          "hand": 84,
+          "handFall": 0.67
+        },
+        "ei": {
+          "n": 84,
+          "groups": [18, 39, 27],
+          "opened": 0,
+          "noOpen": 83,
+          "unread": 1,
+          "unreadI": 0,
+          "hand": 0,
+          "handFall": 0.11
+        },
+        "eh": {
+          "n": 84,
+          "groups": [16, 40, 28],
+          "opened": 23,
+          "noOpen": 61,
+          "unread": 0,
+          "unreadI": 0,
+          "hand": 30,
+          "handFall": 0.29
+        },
+        "ae": {
+          "n": 84,
+          "groups": [16, 40, 28],
+          "opened": 4,
+          "noOpen": 80,
+          "unread": 0,
+          "unreadI": 0,
+          "hand": 3,
+          "handFall": 0.18
+        }
+      },
+      {
+        "band": "250-300",
+        "side": {
+          "e": {
+            "n": 62,
+            "speakers": 22,
+            "q10": -0.042,
+            "q90": 0.012,
+            "grossPct": 0,
+            "edge": 0.297,
+            "edgeCi": [0.29, 0.309],
+            "wrongPct": 0
+          },
+          "a": {
+            "n": 38,
+            "speakers": 20,
+            "q10": -0.071,
+            "q90": 0.006,
+            "grossPct": 0,
+            "edge": 0.389,
+            "edgeCi": [0.37, 0.408],
+            "wrongPct": 0
+          },
+          "aWide": {
+            "n": 13,
+            "speakers": 10,
+            "q10": -0.071,
+            "q90": 0.005,
+            "grossPct": 0,
+            "edge": 0.389,
+            "edgeCi": [0.387, 0.422],
+            "wrongPct": 0
+          }
+        },
+        "ah": {
+          "n": 25,
+          "groups": [0, 8, 17],
+          "opened": 19,
+          "noOpen": 0,
+          "unread": 6,
+          "unreadI": 5,
+          "hand": 25,
+          "handFall": 0.58
+        },
+        "uh": {
+          "n": 23,
+          "groups": [0, 7, 16],
+          "opened": 19,
+          "noOpen": 0,
+          "unread": 4,
+          "unreadI": 4,
+          "hand": 23,
+          "handFall": 0.67
+        },
+        "ei": {
+          "n": 27,
+          "groups": [0, 9, 18],
+          "opened": 0,
+          "noOpen": 22,
+          "unread": 5,
+          "unreadI": 5,
+          "hand": 0,
+          "handFall": 0.13
+        },
+        "eh": {
+          "n": 25,
+          "groups": [0, 8, 17],
+          "opened": 6,
+          "noOpen": 14,
+          "unread": 5,
+          "unreadI": 5,
+          "hand": 9,
+          "handFall": 0.29
+        },
+        "ae": {
+          "n": 25,
+          "groups": [0, 8, 17],
+          "opened": 0,
+          "noOpen": 20,
+          "unread": 5,
+          "unreadI": 5,
+          "hand": 0,
+          "handFall": 0.19
+        }
+      },
+      {
+        "band": "gt300",
+        "side": {
+          "e": {
+            "n": 0,
+            "speakers": 0,
+            "q10": null,
+            "q90": null,
+            "grossPct": null,
+            "edge": null,
+            "edgeCi": null,
+            "wrongPct": null
+          },
+          "a": {
+            "n": 1,
+            "speakers": 1,
+            "q10": 0.009,
+            "q90": 0.009,
+            "grossPct": 0,
+            "edge": 0.469,
+            "edgeCi": [0.469, 0.469],
+            "wrongPct": 0
+          },
+          "aWide": {
+            "n": 0,
+            "speakers": 0,
+            "q10": null,
+            "q90": null,
+            "grossPct": null,
+            "edge": null,
+            "edgeCi": null,
+            "wrongPct": null
+          }
+        },
+        "ah": {
+          "n": 1,
+          "groups": [0, 0, 1],
+          "opened": 0,
+          "noOpen": 0,
+          "unread": 1,
+          "unreadI": 1,
+          "hand": 1,
+          "handFall": 0.69
+        },
+        "uh": {
+          "n": 2,
+          "groups": [0, 1, 1],
+          "opened": 1,
+          "noOpen": 0,
+          "unread": 1,
+          "unreadI": 1,
+          "hand": 2,
+          "handFall": 0.63
+        },
+        "ei": {
+          "n": 1,
+          "groups": [0, 0, 1],
+          "opened": 0,
+          "noOpen": 0,
+          "unread": 1,
+          "unreadI": 1,
+          "hand": 0,
+          "handFall": 0.14
+        },
+        "eh": { "n": 1, "groups": [0, 0, 1], "opened": 0, "noOpen": 0, "unread": 1, "unreadI": 1, "hand": 1, "handFall": 0.4 },
+        "ae": {
+          "n": 1,
+          "groups": [0, 0, 1],
+          "opened": 0,
+          "noOpen": 0,
+          "unread": 1,
+          "unreadI": 1,
+          "hand": 1,
+          "handFall": 0.33
+        }
+      }
+    ],
+    "twang": [
+      {
+        "band": "le150",
+        "iy": {
+          "n": 27,
+          "groups": [27, 0, 0],
+          "vowel": 6,
+          "unchecked": 0,
+          "hand": 13,
+          "altF1": 20,
+          "altBoth": 20,
+          "handF1Fall": -0.29
+        },
+        "ih": {
+          "n": 34,
+          "groups": [34, 0, 0],
+          "vowel": 0,
+          "unchecked": 0,
+          "hand": 2,
+          "altF1": 1,
+          "altBoth": 1,
+          "handF1Fall": -0.12
+        },
+        "eh": {
+          "n": 36,
+          "groups": [36, 0, 0],
+          "vowel": 1,
+          "unchecked": 0,
+          "hand": 0,
+          "altF1": 1,
+          "altBoth": 4,
+          "handF1Fall": 0.19
+        },
+        "ah": {
+          "n": 36,
+          "groups": [36, 0, 0],
+          "vowel": 36,
+          "unchecked": 0,
+          "hand": 35,
+          "altF1": 36,
+          "altBoth": 36,
+          "handF1Fall": 0.45
+        },
+        "oa": {
+          "n": 36,
+          "groups": [36, 0, 0],
+          "vowel": 36,
+          "unchecked": 0,
+          "hand": 36,
+          "altF1": 36,
+          "altBoth": 36,
+          "handF1Fall": 0.04
+        },
+        "uw": {
+          "n": 27,
+          "groups": [27, 0, 0],
+          "vowel": 27,
+          "unchecked": 0,
+          "hand": 27,
+          "altF1": 27,
+          "altBoth": 27,
+          "handF1Fall": -0.22
+        },
+        "error": {
+          "f1": { "n": 371, "q10": -0.029, "q90": 0.074, "belowDrop": 0, "belowAlt": 0, "readPast": 0, "handPast": 13 },
+          "f2": { "n": 371, "q10": -0.038, "q90": 0.051, "belowDrop": 0, "belowAlt": 0, "readPast": 4, "handPast": 5 }
+        }
+      },
+      {
+        "band": "150-250",
+        "iy": {
+          "n": 84,
+          "groups": [18, 39, 27],
+          "vowel": 33,
+          "unchecked": 1,
+          "hand": 43,
+          "altF1": 55,
+          "altBoth": 55,
+          "handF1Fall": -0.27
+        },
+        "ih": {
+          "n": 79,
+          "groups": [11, 41, 27],
+          "vowel": 3,
+          "unchecked": 1,
+          "hand": 8,
+          "altF1": 12,
+          "altBoth": 12,
+          "handF1Fall": -0.08
+        },
+        "eh": {
+          "n": 87,
+          "groups": [9, 45, 33],
+          "vowel": 1,
+          "unchecked": 1,
+          "hand": 3,
+          "altF1": 1,
+          "altBoth": 29,
+          "handF1Fall": 0.28
+        },
+        "ah": {
+          "n": 86,
+          "groups": [9, 45, 32],
+          "vowel": 74,
+          "unchecked": 6,
+          "hand": 82,
+          "altF1": 74,
+          "altBoth": 75,
+          "handF1Fall": 0.54
+        },
+        "oa": {
+          "n": 82,
+          "groups": [9, 43, 30],
+          "vowel": 81,
+          "unchecked": 1,
+          "hand": 81,
+          "altF1": 81,
+          "altBoth": 81,
+          "handF1Fall": 0.03
+        },
+        "uw": {
+          "n": 75,
+          "groups": [18, 33, 24],
+          "vowel": 72,
+          "unchecked": 1,
+          "hand": 74,
+          "altF1": 72,
+          "altBoth": 72,
+          "handF1Fall": -0.22
+        },
+        "error": {
+          "f1": { "n": 892, "q10": -0.052, "q90": 0.08, "belowDrop": 0, "belowAlt": 0.3, "readPast": 7, "handPast": 25 },
+          "f2": { "n": 893, "q10": -0.031, "q90": 0.057, "belowDrop": 0, "belowAlt": 0, "readPast": 3, "handPast": 13 }
+        }
+      },
+      {
+        "band": "250-300",
+        "iy": {
+          "n": 27,
+          "groups": [0, 9, 18],
+          "vowel": 7,
+          "unchecked": 5,
+          "hand": 13,
+          "altF1": 7,
+          "altBoth": 7,
+          "handF1Fall": -0.13
+        },
+        "ih": {
+          "n": 25,
+          "groups": [0, 7, 18],
+          "vowel": 0,
+          "unchecked": 0,
+          "hand": 1,
+          "altF1": 2,
+          "altBoth": 2,
+          "handF1Fall": -0.05
+        },
+        "eh": {
+          "n": 15,
+          "groups": [0, 3, 12],
+          "vowel": 0,
+          "unchecked": 0,
+          "hand": 0,
+          "altF1": 0,
+          "altBoth": 4,
+          "handF1Fall": 0.29
+        },
+        "ah": {
+          "n": 16,
+          "groups": [0, 3, 13],
+          "vowel": 13,
+          "unchecked": 1,
+          "hand": 14,
+          "altF1": 13,
+          "altBoth": 15,
+          "handF1Fall": 0.55
+        },
+        "oa": {
+          "n": 20,
+          "groups": [0, 5, 15],
+          "vowel": 18,
+          "unchecked": 1,
+          "hand": 19,
+          "altF1": 18,
+          "altBoth": 18,
+          "handF1Fall": 0.05
+        },
+        "uw": {
+          "n": 35,
+          "groups": [0, 15, 20],
+          "vowel": 30,
+          "unchecked": 2,
+          "hand": 33,
+          "altF1": 30,
+          "altBoth": 31,
+          "handF1Fall": -0.05
+        },
+        "error": {
+          "f1": { "n": 212, "q10": -0.055, "q90": 0.059, "belowDrop": 0, "belowAlt": 0, "readPast": 0, "handPast": 2 },
+          "f2": { "n": 216, "q10": -0.022, "q90": 0.064, "belowDrop": 0, "belowAlt": 0, "readPast": 0, "handPast": 7 }
+        }
+      },
+      {
+        "band": "gt300",
+        "iy": {
+          "n": 1,
+          "groups": [0, 0, 1],
+          "vowel": 0,
+          "unchecked": 1,
+          "hand": 0,
+          "altF1": 0,
+          "altBoth": 0,
+          "handF1Fall": -0.25
+        },
+        "ih": {
+          "n": 1,
+          "groups": [0, 0, 1],
+          "vowel": 0,
+          "unchecked": 1,
+          "hand": 0,
+          "altF1": 0,
+          "altBoth": 0,
+          "handF1Fall": -0.06
+        },
+        "eh": {
+          "n": 1,
+          "groups": [0, 0, 1],
+          "vowel": 0,
+          "unchecked": 1,
+          "hand": 0,
+          "altF1": 0,
+          "altBoth": 0,
+          "handF1Fall": 0.32
+        },
+        "ah": {
+          "n": 1,
+          "groups": [0, 0, 1],
+          "vowel": 0,
+          "unchecked": 1,
+          "hand": 0,
+          "altF1": 0,
+          "altBoth": 0,
+          "handF1Fall": 0.34
+        },
+        "oa": {
+          "n": 1,
+          "groups": [0, 0, 1],
+          "vowel": 0,
+          "unchecked": 1,
+          "hand": 0,
+          "altF1": 0,
+          "altBoth": 0,
+          "handF1Fall": 0.02
+        },
+        "uw": {
+          "n": 2,
+          "groups": [0, 0, 2],
+          "vowel": 0,
+          "unchecked": 2,
+          "hand": 0,
+          "altF1": 0,
+          "altBoth": 0,
+          "handF1Fall": 0.01
+        },
+        "error": {
+          "f1": { "n": 0, "q10": null, "q90": null, "belowDrop": null, "belowAlt": null, "readPast": 0, "handPast": 0 },
+          "f2": { "n": 0, "q10": null, "q90": null, "belowDrop": null, "belowAlt": null, "readPast": 0, "handPast": 0 }
+        }
+      }
+    ]
+  },
+  "altRate": {
+    "sr": 44100,
+    "overall": {
+      "f1": {
+        "n": 1668,
+        "readPct": 96,
+        "medHz": 10,
+        "p90Hz": 34,
+        "medPct": 1.7,
+        "p90Pct": 6.1,
+        "grossPct": 0.4,
+        "gross": 6,
+        "read": 1594
+      },
+      "f2": {
+        "n": 1658,
+        "readPct": 96,
+        "medHz": 23,
+        "p90Hz": 116,
+        "medPct": 1.3,
+        "p90Pct": 7.3,
+        "grossPct": 6.7,
+        "gross": 106,
+        "read": 1590
+      },
+      "iy": {
+        "n": 139,
+        "readPct": 78,
+        "medHz": 17,
+        "p90Hz": 56,
+        "medPct": 0.7,
+        "p90Pct": 2.3,
+        "grossPct": 0,
+        "gross": 0,
+        "read": 108
+      }
+    },
+    "byGroup": [
+      {
+        "key": "men",
+        "f1": {
+          "n": 540,
+          "readPct": 100,
+          "medHz": 9,
+          "p90Hz": 24,
+          "medPct": 1.7,
+          "p90Pct": 5.5,
+          "grossPct": 0.2,
+          "gross": 1,
+          "read": 540
+        },
+        "f2": {
+          "n": 540,
+          "readPct": 100,
+          "medHz": 21,
+          "p90Hz": 70,
+          "medPct": 1.4,
+          "p90Pct": 5,
+          "grossPct": 1.7,
+          "gross": 9,
+          "read": 540
+        }
+      },
+      {
+        "key": "women",
+        "f1": {
+          "n": 576,
+          "readPct": 97,
+          "medHz": 10,
+          "p90Hz": 38,
+          "medPct": 1.7,
+          "p90Pct": 6.7,
+          "grossPct": 0.2,
+          "gross": 1,
+          "read": 561
+        },
+        "f2": {
+          "n": 574,
+          "readPct": 98,
+          "medHz": 24,
+          "p90Hz": 1151,
+          "medPct": 1.3,
+          "p90Pct": 75.9,
+          "grossPct": 11.4,
+          "gross": 64,
+          "read": 561
+        }
+      },
+      {
+        "key": "children",
+        "f1": {
+          "n": 552,
+          "readPct": 89,
+          "medHz": 12,
+          "p90Hz": 38,
+          "medPct": 1.8,
+          "p90Pct": 6.1,
+          "grossPct": 0.8,
+          "gross": 4,
+          "read": 493
+        },
+        "f2": {
+          "n": 544,
+          "readPct": 90,
+          "medHz": 23,
+          "p90Hz": 118,
+          "medPct": 1.2,
+          "p90Pct": 6.3,
+          "grossPct": 6.7,
+          "gross": 33,
+          "read": 489
+        }
+      }
+    ],
+    "iToA": [
+      {
+        "band": "le150",
+        "side": {
+          "e": {
+            "n": 85,
+            "speakers": 29,
+            "q10": -0.034,
+            "q90": 0.021,
+            "grossPct": 0,
+            "edge": 0.306,
+            "edgeCi": [0.299, 0.308],
+            "wrongPct": 0
+          },
+          "a": {
+            "n": 58,
+            "speakers": 29,
+            "q10": -0.071,
+            "q90": 0.011,
+            "grossPct": 3.4,
+            "edge": 0.389,
+            "edgeCi": [0.291, 0.406],
+            "wrongPct": 3
+          },
+          "aWide": {
+            "n": 10,
+            "speakers": 10,
+            "q10": -0.027,
+            "q90": 0.007,
+            "grossPct": 0,
+            "edge": 0.433,
+            "edgeCi": [0.428, 0.446],
+            "wrongPct": 0
+          }
+        },
+        "ah": {
+          "n": 29,
+          "groups": [29, 0, 0],
+          "opened": 27,
+          "noOpen": 2,
+          "unread": 0,
+          "unreadI": 0,
+          "hand": 29,
+          "handFall": 0.55
+        },
+        "uh": {
+          "n": 29,
+          "groups": [29, 0, 0],
+          "opened": 29,
+          "noOpen": 0,
+          "unread": 0,
+          "unreadI": 0,
+          "hand": 29,
+          "handFall": 0.69
+        },
+        "ei": {
+          "n": 27,
+          "groups": [27, 0, 0],
+          "opened": 0,
+          "noOpen": 27,
+          "unread": 0,
+          "unreadI": 0,
+          "hand": 0,
+          "handFall": 0.1
+        },
+        "eh": {
+          "n": 29,
+          "groups": [29, 0, 0],
+          "opened": 2,
+          "noOpen": 27,
+          "unread": 0,
+          "unreadI": 0,
+          "hand": 4,
+          "handFall": 0.25
+        },
+        "ae": {
+          "n": 29,
+          "groups": [29, 0, 0],
+          "opened": 0,
+          "noOpen": 29,
+          "unread": 0,
+          "unreadI": 0,
+          "hand": 0,
+          "handFall": 0.18
+        }
+      },
+      {
+        "band": "150-250",
+        "side": {
+          "e": {
+            "n": 193,
+            "speakers": 66,
+            "q10": -0.025,
+            "q90": 0.025,
+            "grossPct": 0.5,
+            "edge": 0.31,
+            "edgeCi": [0.303, 0.314],
+            "wrongPct": 0
+          },
+          "a": {
+            "n": 120,
+            "speakers": 62,
+            "q10": -0.688,
+            "q90": 0.009,
+            "grossPct": 26.7,
+            "edge": -0.228,
+            "edgeCi": [-0.316, -0.167],
+            "wrongPct": 100
+          },
+          "aWide": {
+            "n": 27,
+            "speakers": 24,
+            "q10": -0.596,
+            "q90": 0.01,
+            "grossPct": 18.5,
+            "edge": -0.136,
+            "edgeCi": [-0.252, 0.42],
+            "wrongPct": 89
+          }
+        },
+        "ah": {
+          "n": 81,
+          "groups": [16, 39, 26],
+          "opened": 39,
+          "noOpen": 19,
+          "unread": 23,
+          "unreadI": 18,
+          "hand": 81,
+          "handFall": 0.61
+        },
+        "uh": {
+          "n": 84,
+          "groups": [16, 40, 28],
+          "opened": 49,
+          "noOpen": 13,
+          "unread": 22,
+          "unreadI": 20,
+          "hand": 84,
+          "handFall": 0.67
+        },
+        "ei": {
+          "n": 84,
+          "groups": [18, 39, 27],
+          "opened": 0,
+          "noOpen": 65,
+          "unread": 19,
+          "unreadI": 19,
+          "hand": 0,
+          "handFall": 0.11
+        },
+        "eh": {
+          "n": 84,
+          "groups": [16, 40, 28],
+          "opened": 15,
+          "noOpen": 49,
+          "unread": 20,
+          "unreadI": 20,
+          "hand": 30,
+          "handFall": 0.29
+        },
+        "ae": {
+          "n": 84,
+          "groups": [16, 40, 28],
+          "opened": 2,
+          "noOpen": 62,
+          "unread": 20,
+          "unreadI": 20,
+          "hand": 3,
+          "handFall": 0.18
+        }
+      },
+      {
+        "band": "250-300",
+        "side": {
+          "e": {
+            "n": 46,
+            "speakers": 16,
+            "q10": -0.028,
+            "q90": 0.02,
+            "grossPct": 0,
+            "edge": 0.305,
+            "edgeCi": [0.292, 0.389],
+            "wrongPct": 25
+          },
+          "a": {
+            "n": 27,
+            "speakers": 15,
+            "q10": -0.09,
+            "q90": 0.032,
+            "grossPct": 7.4,
+            "edge": 0.37,
+            "edgeCi": [-0.269, 0.415],
+            "wrongPct": 32
+          },
+          "aWide": {
+            "n": 8,
+            "speakers": 6,
+            "q10": -0.05,
+            "q90": 0,
+            "grossPct": 0,
+            "edge": 0.41,
+            "edgeCi": [0.389, 0.439],
+            "wrongPct": 0
+          }
+        },
+        "ah": {
+          "n": 25,
+          "groups": [0, 8, 17],
+          "opened": 12,
+          "noOpen": 1,
+          "unread": 12,
+          "unreadI": 10,
+          "hand": 25,
+          "handFall": 0.58
+        },
+        "uh": {
+          "n": 23,
+          "groups": [0, 7, 16],
+          "opened": 13,
+          "noOpen": 1,
+          "unread": 9,
+          "unreadI": 9,
+          "hand": 23,
+          "handFall": 0.67
+        },
+        "ei": {
+          "n": 27,
+          "groups": [0, 9, 18],
+          "opened": 0,
+          "noOpen": 16,
+          "unread": 11,
+          "unreadI": 11,
+          "hand": 0,
+          "handFall": 0.13
+        },
+        "eh": {
+          "n": 25,
+          "groups": [0, 8, 17],
+          "opened": 5,
+          "noOpen": 10,
+          "unread": 10,
+          "unreadI": 10,
+          "hand": 9,
+          "handFall": 0.29
+        },
+        "ae": {
+          "n": 25,
+          "groups": [0, 8, 17],
+          "opened": 0,
+          "noOpen": 15,
+          "unread": 10,
+          "unreadI": 10,
+          "hand": 0,
+          "handFall": 0.19
+        }
+      },
+      {
+        "band": "gt300",
+        "side": {
+          "e": {
+            "n": 0,
+            "speakers": 0,
+            "q10": null,
+            "q90": null,
+            "grossPct": null,
+            "edge": null,
+            "edgeCi": null,
+            "wrongPct": null
+          },
+          "a": {
+            "n": 1,
+            "speakers": 1,
+            "q10": 0.05,
+            "q90": 0.05,
+            "grossPct": 0,
+            "edge": 0.51,
+            "edgeCi": [0.51, 0.51],
+            "wrongPct": 0
+          },
+          "aWide": {
+            "n": 0,
+            "speakers": 0,
+            "q10": null,
+            "q90": null,
+            "grossPct": null,
+            "edge": null,
+            "edgeCi": null,
+            "wrongPct": null
+          }
+        },
+        "ah": {
+          "n": 1,
+          "groups": [0, 0, 1],
+          "opened": 0,
+          "noOpen": 0,
+          "unread": 1,
+          "unreadI": 1,
+          "hand": 1,
+          "handFall": 0.69
+        },
+        "uh": {
+          "n": 2,
+          "groups": [0, 1, 1],
+          "opened": 1,
+          "noOpen": 0,
+          "unread": 1,
+          "unreadI": 1,
+          "hand": 2,
+          "handFall": 0.63
+        },
+        "ei": {
+          "n": 1,
+          "groups": [0, 0, 1],
+          "opened": 0,
+          "noOpen": 0,
+          "unread": 1,
+          "unreadI": 1,
+          "hand": 0,
+          "handFall": 0.14
+        },
+        "eh": { "n": 1, "groups": [0, 0, 1], "opened": 0, "noOpen": 0, "unread": 1, "unreadI": 1, "hand": 1, "handFall": 0.4 },
+        "ae": {
+          "n": 1,
+          "groups": [0, 0, 1],
+          "opened": 0,
+          "noOpen": 0,
+          "unread": 1,
+          "unreadI": 1,
+          "hand": 1,
+          "handFall": 0.33
+        }
+      }
+    ],
+    "candidate": {
+      "overall": {
+        "f1": {
+          "n": 1668,
+          "readPct": 98,
+          "medHz": 10,
+          "p90Hz": 36,
+          "medPct": 1.8,
+          "p90Pct": 6.2,
+          "grossPct": 0.7,
+          "gross": 11,
+          "read": 1640
+        },
+        "f2": {
+          "n": 1658,
+          "readPct": 99,
+          "medHz": 24,
+          "p90Hz": 82,
+          "medPct": 1.4,
+          "p90Pct": 5.9,
+          "grossPct": 2.8,
+          "gross": 45,
+          "read": 1635
+        },
+        "iy": {
+          "n": 139,
+          "readPct": 94,
+          "medHz": 18,
+          "p90Hz": 66,
+          "medPct": 0.7,
+          "p90Pct": 2.4,
+          "grossPct": 0,
+          "gross": 0,
+          "read": 131
+        }
+      },
+      "byGroup": [
+        {
+          "key": "men",
+          "f1": {
+            "n": 540,
+            "readPct": 100,
+            "medHz": 9,
+            "p90Hz": 25,
+            "medPct": 1.8,
+            "p90Pct": 5.4,
+            "grossPct": 0.2,
+            "gross": 1,
+            "read": 540
+          },
+          "f2": {
+            "n": 540,
+            "readPct": 100,
+            "medHz": 23,
+            "p90Hz": 67,
+            "medPct": 1.6,
+            "p90Pct": 4.9,
+            "grossPct": 0.4,
+            "gross": 2,
+            "read": 540
+          }
+        },
+        {
+          "key": "women",
+          "f1": {
+            "n": 576,
+            "readPct": 99,
+            "medHz": 11,
+            "p90Hz": 39,
+            "medPct": 1.9,
+            "p90Pct": 7.1,
+            "grossPct": 0.5,
+            "gross": 3,
+            "read": 572
+          },
+          "f2": {
+            "n": 574,
+            "readPct": 99,
+            "medHz": 24,
+            "p90Hz": 94,
+            "medPct": 1.4,
+            "p90Pct": 6.7,
+            "grossPct": 3.5,
+            "gross": 20,
+            "read": 571
+          }
+        },
+        {
+          "key": "children",
+          "f1": {
+            "n": 552,
+            "readPct": 96,
+            "medHz": 11,
+            "p90Hz": 41,
+            "medPct": 1.9,
+            "p90Pct": 6.7,
+            "grossPct": 1.3,
+            "gross": 7,
+            "read": 528
+          },
+          "f2": {
+            "n": 544,
+            "readPct": 96,
+            "medHz": 25,
+            "p90Hz": 97,
+            "medPct": 1.2,
+            "p90Pct": 6,
+            "grossPct": 4.4,
+            "gross": 23,
+            "read": 524
+          }
+        }
+      ],
+      "iToA": [
+        {
+          "band": "le150",
+          "side": {
+            "e": {
+              "n": 85,
+              "speakers": 29,
+              "q10": -0.036,
+              "q90": 0.017,
+              "grossPct": 0,
+              "edge": 0.302,
+              "edgeCi": [0.297, 0.31],
+              "wrongPct": 0
+            },
+            "a": {
+              "n": 58,
+              "speakers": 29,
+              "q10": -0.078,
+              "q90": 0.009,
+              "grossPct": 1.7,
+              "edge": 0.382,
+              "edgeCi": [0.366, 0.413],
+              "wrongPct": 1
+            },
+            "aWide": {
+              "n": 10,
+              "speakers": 10,
+              "q10": -0.035,
+              "q90": 0.001,
+              "grossPct": 0,
+              "edge": 0.425,
+              "edgeCi": [0.422, 0.44],
+              "wrongPct": 0
+            }
+          },
+          "ah": {
+            "n": 29,
+            "groups": [29, 0, 0],
+            "opened": 28,
+            "noOpen": 1,
+            "unread": 0,
+            "unreadI": 0,
+            "hand": 29,
+            "handFall": 0.55
+          },
+          "uh": {
+            "n": 29,
+            "groups": [29, 0, 0],
+            "opened": 29,
+            "noOpen": 0,
+            "unread": 0,
+            "unreadI": 0,
+            "hand": 29,
+            "handFall": 0.69
+          },
+          "ei": {
+            "n": 27,
+            "groups": [27, 0, 0],
+            "opened": 0,
+            "noOpen": 27,
+            "unread": 0,
+            "unreadI": 0,
+            "hand": 0,
+            "handFall": 0.1
+          },
+          "eh": {
+            "n": 29,
+            "groups": [29, 0, 0],
+            "opened": 2,
+            "noOpen": 27,
+            "unread": 0,
+            "unreadI": 0,
+            "hand": 4,
+            "handFall": 0.25
+          },
+          "ae": {
+            "n": 29,
+            "groups": [29, 0, 0],
+            "opened": 0,
+            "noOpen": 29,
+            "unread": 0,
+            "unreadI": 0,
+            "hand": 0,
+            "handFall": 0.18
+          }
+        },
+        {
+          "band": "150-250",
+          "side": {
+            "e": {
+              "n": 251,
+              "speakers": 86,
+              "q10": -0.025,
+              "q90": 0.024,
+              "grossPct": 0,
+              "edge": 0.309,
+              "edgeCi": [0.303, 0.314],
+              "wrongPct": 0
+            },
+            "a": {
+              "n": 160,
+              "speakers": 84,
+              "q10": -0.114,
+              "q90": 0.017,
+              "grossPct": 9.4,
+              "edge": 0.346,
+              "edgeCi": [-0.068, 0.389],
+              "wrongPct": 35
+            },
+            "aWide": {
+              "n": 40,
+              "speakers": 36,
+              "q10": -0.068,
+              "q90": 0.01,
+              "grossPct": 5,
+              "edge": 0.392,
+              "edgeCi": [-0.138, 0.419],
+              "wrongPct": 8
+            }
+          },
+          "ah": {
+            "n": 81,
+            "groups": [16, 39, 26],
+            "opened": 68,
+            "noOpen": 9,
+            "unread": 4,
+            "unreadI": 0,
+            "hand": 81,
+            "handFall": 0.61
+          },
+          "uh": {
+            "n": 84,
+            "groups": [16, 40, 28],
+            "opened": 78,
+            "noOpen": 5,
+            "unread": 1,
+            "unreadI": 0,
+            "hand": 84,
+            "handFall": 0.67
+          },
+          "ei": {
+            "n": 84,
+            "groups": [18, 39, 27],
+            "opened": 0,
+            "noOpen": 83,
+            "unread": 1,
+            "unreadI": 0,
+            "hand": 0,
+            "handFall": 0.11
+          },
+          "eh": {
+            "n": 84,
+            "groups": [16, 40, 28],
+            "opened": 23,
+            "noOpen": 61,
+            "unread": 0,
+            "unreadI": 0,
+            "hand": 30,
+            "handFall": 0.29
+          },
+          "ae": {
+            "n": 84,
+            "groups": [16, 40, 28],
+            "opened": 2,
+            "noOpen": 82,
+            "unread": 0,
+            "unreadI": 0,
+            "hand": 3,
+            "handFall": 0.18
+          }
+        },
+        {
+          "band": "250-300",
+          "side": {
+            "e": {
+              "n": 53,
+              "speakers": 19,
+              "q10": -0.023,
+              "q90": 0.019,
+              "grossPct": 0,
+              "edge": 0.304,
+              "edgeCi": [0.295, 0.309],
+              "wrongPct": 0
+            },
+            "a": {
+              "n": 30,
+              "speakers": 17,
+              "q10": -0.083,
+              "q90": 0.009,
+              "grossPct": 3.3,
+              "edge": 0.377,
+              "edgeCi": [0.226, 0.414],
+              "wrongPct": 5
+            },
+            "aWide": {
+              "n": 9,
+              "speakers": 7,
+              "q10": -0.047,
+              "q90": 0.008,
+              "grossPct": 0,
+              "edge": 0.413,
+              "edgeCi": [0.408, 0.439],
+              "wrongPct": 0
+            }
+          },
+          "ah": {
+            "n": 25,
+            "groups": [0, 8, 17],
+            "opened": 14,
+            "noOpen": 0,
+            "unread": 11,
+            "unreadI": 8,
+            "hand": 25,
+            "handFall": 0.58
+          },
+          "uh": {
+            "n": 23,
+            "groups": [0, 7, 16],
+            "opened": 15,
+            "noOpen": 1,
+            "unread": 7,
+            "unreadI": 7,
+            "hand": 23,
+            "handFall": 0.67
+          },
+          "ei": {
+            "n": 27,
+            "groups": [0, 9, 18],
+            "opened": 0,
+            "noOpen": 19,
+            "unread": 8,
+            "unreadI": 8,
+            "hand": 0,
+            "handFall": 0.13
+          },
+          "eh": {
+            "n": 25,
+            "groups": [0, 8, 17],
+            "opened": 5,
+            "noOpen": 12,
+            "unread": 8,
+            "unreadI": 8,
+            "hand": 9,
+            "handFall": 0.29
+          },
+          "ae": {
+            "n": 25,
+            "groups": [0, 8, 17],
+            "opened": 0,
+            "noOpen": 17,
+            "unread": 8,
+            "unreadI": 8,
+            "hand": 0,
+            "handFall": 0.19
+          }
+        },
+        {
+          "band": "gt300",
+          "side": {
+            "e": {
+              "n": 3,
+              "speakers": 1,
+              "q10": -0.201,
+              "q90": -0.169,
+              "grossPct": 33.3,
+              "edge": 0.116,
+              "edgeCi": [0.116, 0.116],
+              "wrongPct": 0
+            },
+            "a": {
+              "n": 3,
+              "speakers": 2,
+              "q10": -0.167,
+              "q90": -0.008,
+              "grossPct": 0,
+              "edge": 0.293,
+              "edgeCi": [0.286, 0.485],
+              "wrongPct": 76
+            },
+            "aWide": {
+              "n": 0,
+              "speakers": 0,
+              "q10": null,
+              "q90": null,
+              "grossPct": null,
+              "edge": null,
+              "edgeCi": null,
+              "wrongPct": null
+            }
+          },
+          "ah": {
+            "n": 1,
+            "groups": [0, 0, 1],
+            "opened": 1,
+            "noOpen": 0,
+            "unread": 0,
+            "unreadI": 0,
+            "hand": 1,
+            "handFall": 0.69
+          },
+          "uh": {
+            "n": 2,
+            "groups": [0, 1, 1],
+            "opened": 2,
+            "noOpen": 0,
+            "unread": 0,
+            "unreadI": 0,
+            "hand": 2,
+            "handFall": 0.63
+          },
+          "ei": {
+            "n": 1,
+            "groups": [0, 0, 1],
+            "opened": 0,
+            "noOpen": 1,
+            "unread": 0,
+            "unreadI": 0,
+            "hand": 0,
+            "handFall": 0.14
+          },
+          "eh": {
+            "n": 1,
+            "groups": [0, 0, 1],
+            "opened": 0,
+            "noOpen": 1,
+            "unread": 0,
+            "unreadI": 0,
+            "hand": 1,
+            "handFall": 0.4
+          },
+          "ae": {
+            "n": 1,
+            "groups": [0, 0, 1],
+            "opened": 0,
+            "noOpen": 1,
+            "unread": 0,
+            "unreadI": 0,
+            "hand": 1,
+            "handFall": 0.33
+          }
+        }
+      ]
+    }
+  },
+  "synth": {
+    "model": {
+      "sr": 48000,
+      "sec": 0.4,
+      "jitter": 0.005,
+      "shimmerDb": 0.2,
+      "hnrDb": 25,
+      "open": 0.4,
+      "close": 0.16,
+      "seed": 1995
+    },
+    "steps": [
+      {
+        "step": "own",
+        "tokens": 1617,
+        "overall": {
+          "f1": {
+            "n": 1617,
+            "readPct": 97,
+            "medHz": 16,
+            "p90Hz": 42,
+            "medPct": 2.8,
+            "p90Pct": 6.6,
+            "grossPct": 0,
+            "gross": 0,
+            "read": 1571
+          },
+          "f2": {
+            "n": 1617,
+            "readPct": 97,
+            "medHz": 16,
+            "p90Hz": 45,
+            "medPct": 1,
+            "p90Pct": 3.1,
+            "grossPct": 0.6,
+            "gross": 9,
+            "read": 1571
+          },
+          "iy": {
+            "n": 127,
+            "readPct": 79,
+            "medHz": 11,
+            "p90Hz": 31,
+            "medPct": 0.5,
+            "p90Pct": 1.2,
+            "grossPct": 0,
+            "gross": 0,
+            "read": 100
+          }
+        },
+        "ah": {
+          "n": 136,
+          "readPct": 90,
+          "medHz": 15,
+          "p90Hz": 49,
+          "medPct": 1.1,
+          "p90Pct": 3.3,
+          "grossPct": 0.8,
+          "gross": 1,
+          "read": 123
+        },
+        "groups": {
+          "men": {
+            "tokens": 532,
+            "iToA": {
+              "ah": {
+                "n": 43,
+                "groups": [43, 0, 0],
+                "opened": 43,
+                "noOpen": 0,
+                "unread": 0,
+                "unreadI": 0,
+                "hand": 43,
+                "handFall": 0.55
+              },
+              "eh": {
+                "n": 43,
+                "groups": [43, 0, 0],
+                "opened": 3,
+                "noOpen": 40,
+                "unread": 0,
+                "unreadI": 0,
+                "hand": 4,
+                "handFall": 0.26
+              }
+            },
+            "side": {
+              "e": {
+                "n": 128,
+                "speakers": 43,
+                "q10": -0.01,
+                "q90": 0.011,
+                "grossPct": 0,
+                "edge": 0.296,
+                "edgeCi": [0.293, 0.298],
+                "wrongPct": 0
+              },
+              "a": {
+                "n": 86,
+                "speakers": 43,
+                "q10": -0.016,
+                "q90": 0.016,
+                "grossPct": 0,
+                "edge": 0.444,
+                "edgeCi": [0.44, 0.446],
+                "wrongPct": 0
+              }
+            },
+            "twang": {
+              "iy": {
+                "n": 42,
+                "groups": [42, 0, 0],
+                "vowel": 23,
+                "unchecked": 0,
+                "hand": 26,
+                "altF1": 39,
+                "altBoth": 39,
+                "handF1Fall": -0.33
+              },
+              "eh": {
+                "n": 44,
+                "groups": [44, 0, 0],
+                "vowel": 2,
+                "unchecked": 0,
+                "hand": 0,
+                "altF1": 2,
+                "altBoth": 9,
+                "handF1Fall": 0.2
+              }
+            }
+          },
+          "women": {
+            "tokens": 558,
+            "iToA": {
+              "ah": {
+                "n": 44,
+                "groups": [0, 44, 0],
+                "opened": 38,
+                "noOpen": 1,
+                "unread": 5,
+                "unreadI": 1,
+                "hand": 44,
+                "handFall": 0.57
+              },
+              "eh": {
+                "n": 45,
+                "groups": [0, 45, 0],
+                "opened": 19,
+                "noOpen": 25,
+                "unread": 1,
+                "unreadI": 1,
+                "hand": 20,
+                "handFall": 0.31
+              }
+            },
+            "side": {
+              "e": {
+                "n": 129,
+                "speakers": 44,
+                "q10": -0.022,
+                "q90": 0.015,
+                "grossPct": 0,
+                "edge": 0.3,
+                "edgeCi": [0.294, 0.303],
+                "wrongPct": 0
+              },
+              "a": {
+                "n": 83,
+                "speakers": 44,
+                "q10": -0.029,
+                "q90": 0.035,
+                "grossPct": 2.4,
+                "edge": 0.431,
+                "edgeCi": [0.426, 0.44],
+                "wrongPct": 0
+              }
+            },
+            "twang": {
+              "iy": {
+                "n": 41,
+                "groups": [0, 41, 0],
+                "vowel": 15,
+                "unchecked": 0,
+                "hand": 18,
+                "altF1": 18,
+                "altBoth": 18,
+                "handF1Fall": -0.17
+              },
+              "eh": {
+                "n": 44,
+                "groups": [0, 44, 0],
+                "vowel": 2,
+                "unchecked": 0,
+                "hand": 1,
+                "altF1": 2,
+                "altBoth": 25,
+                "handF1Fall": 0.29
+              }
+            }
+          },
+          "children": {
+            "tokens": 527,
+            "iToA": {
+              "ah": {
+                "n": 38,
+                "groups": [0, 0, 38],
+                "opened": 12,
+                "noOpen": 0,
+                "unread": 26,
+                "unreadI": 25,
+                "hand": 38,
+                "handFall": 0.62
+              },
+              "eh": {
+                "n": 39,
+                "groups": [0, 0, 39],
+                "opened": 2,
+                "noOpen": 11,
+                "unread": 26,
+                "unreadI": 26,
+                "hand": 13,
+                "handFall": 0.29
+              }
+            },
+            "side": {
+              "e": {
+                "n": 39,
+                "speakers": 13,
+                "q10": -0.021,
+                "q90": 0.004,
+                "grossPct": 0,
+                "edge": 0.289,
+                "edgeCi": [0.286, 0.298],
+                "wrongPct": 0
+              },
+              "a": {
+                "n": 25,
+                "speakers": 13,
+                "q10": -0.027,
+                "q90": 0.038,
+                "grossPct": 0,
+                "edge": 0.433,
+                "edgeCi": [0.419, 0.446],
+                "wrongPct": 0
+              }
+            },
+            "twang": {
+              "iy": {
+                "n": 37,
+                "groups": [0, 0, 37],
+                "vowel": 1,
+                "unchecked": 24,
+                "hand": 19,
+                "altF1": 1,
+                "altBoth": 1,
+                "handF1Fall": -0.21
+              },
+              "eh": {
+                "n": 44,
+                "groups": [0, 0, 44],
+                "vowel": 1,
+                "unchecked": 1,
+                "hand": 1,
+                "altF1": 1,
+                "altBoth": 8,
+                "handF1Fall": 0.27
+              }
+            }
+          }
+        }
+      },
+      {
+        "step": 262,
+        "tokens": 1617,
+        "overall": {
+          "f1": {
+            "n": 1617,
+            "readPct": 98,
+            "medHz": 37,
+            "p90Hz": 75,
+            "medPct": 6.2,
+            "p90Pct": 16.9,
+            "grossPct": 2.2,
+            "gross": 34,
+            "read": 1580
+          },
+          "f2": {
+            "n": 1617,
+            "readPct": 98,
+            "medHz": 35,
+            "p90Hz": 74,
+            "medPct": 2,
+            "p90Pct": 5.7,
+            "grossPct": 1.9,
+            "gross": 30,
+            "read": 1580
+          },
+          "iy": {
+            "n": 127,
+            "readPct": 80,
+            "medHz": 34,
+            "p90Hz": 60,
+            "medPct": 1.2,
+            "p90Pct": 2.4,
+            "grossPct": 0,
+            "gross": 0,
+            "read": 101
+          }
+        },
+        "ah": {
+          "n": 136,
+          "readPct": 96,
+          "medHz": 40,
+          "p90Hz": 73,
+          "medPct": 2.5,
+          "p90Pct": 4.8,
+          "grossPct": 3.1,
+          "gross": 4,
+          "read": 131
+        },
+        "groups": {
+          "men": {
+            "tokens": 532,
+            "iToA": {
+              "ah": {
+                "n": 43,
+                "groups": [43, 0, 0],
+                "opened": 43,
+                "noOpen": 0,
+                "unread": 0,
+                "unreadI": 0,
+                "hand": 43,
+                "handFall": 0.55
+              },
+              "eh": {
+                "n": 43,
+                "groups": [43, 0, 0],
+                "opened": 8,
+                "noOpen": 35,
+                "unread": 0,
+                "unreadI": 0,
+                "hand": 4,
+                "handFall": 0.26
+              }
+            },
+            "side": {
+              "e": {
+                "n": 128,
+                "speakers": 43,
+                "q10": -0.031,
+                "q90": 0.048,
+                "grossPct": 0,
+                "edge": 0.333,
+                "edgeCi": [0.321, 0.343],
+                "wrongPct": 98
+              },
+              "a": {
+                "n": 86,
+                "speakers": 43,
+                "q10": -0.019,
+                "q90": 0.084,
+                "grossPct": 0,
+                "edge": 0.441,
+                "edgeCi": [0.435, 0.459],
+                "wrongPct": 0
+              }
+            },
+            "twang": {
+              "iy": {
+                "n": 42,
+                "groups": [42, 0, 0],
+                "vowel": 38,
+                "unchecked": 0,
+                "hand": 27,
+                "altF1": 38,
+                "altBoth": 38,
+                "handF1Fall": -0.33
+              },
+              "eh": {
+                "n": 44,
+                "groups": [44, 0, 0],
+                "vowel": 0,
+                "unchecked": 0,
+                "hand": 0,
+                "altF1": 0,
+                "altBoth": 10,
+                "handF1Fall": 0.2
+              }
+            }
+          },
+          "women": {
+            "tokens": 558,
+            "iToA": {
+              "ah": {
+                "n": 44,
+                "groups": [0, 44, 0],
+                "opened": 38,
+                "noOpen": 4,
+                "unread": 2,
+                "unreadI": 1,
+                "hand": 44,
+                "handFall": 0.57
+              },
+              "eh": {
+                "n": 45,
+                "groups": [0, 45, 0],
+                "opened": 18,
+                "noOpen": 26,
+                "unread": 1,
+                "unreadI": 1,
+                "hand": 20,
+                "handFall": 0.31
+              }
+            },
+            "side": {
+              "e": {
+                "n": 129,
+                "speakers": 44,
+                "q10": -0.03,
+                "q90": 0.022,
+                "grossPct": 0,
+                "edge": 0.307,
+                "edgeCi": [0.299, 0.314],
+                "wrongPct": 0
+              },
+              "a": {
+                "n": 85,
+                "speakers": 44,
+                "q10": -0.038,
+                "q90": 0.056,
+                "grossPct": 8.2,
+                "edge": 0.422,
+                "edgeCi": [-0.215, 0.439],
+                "wrongPct": 27
+              }
+            },
+            "twang": {
+              "iy": {
+                "n": 41,
+                "groups": [0, 41, 0],
+                "vowel": 6,
+                "unchecked": 0,
+                "hand": 30,
+                "altF1": 6,
+                "altBoth": 6,
+                "handF1Fall": -0.17
+              },
+              "eh": {
+                "n": 44,
+                "groups": [0, 44, 0],
+                "vowel": 2,
+                "unchecked": 0,
+                "hand": 1,
+                "altF1": 2,
+                "altBoth": 24,
+                "handF1Fall": 0.29
+              }
+            }
+          },
+          "children": {
+            "tokens": 527,
+            "iToA": {
+              "ah": {
+                "n": 38,
+                "groups": [0, 0, 38],
+                "opened": 14,
+                "noOpen": 0,
+                "unread": 24,
+                "unreadI": 24,
+                "hand": 38,
+                "handFall": 0.62
+              },
+              "eh": {
+                "n": 39,
+                "groups": [0, 0, 39],
+                "opened": 4,
+                "noOpen": 10,
+                "unread": 25,
+                "unreadI": 25,
+                "hand": 13,
+                "handFall": 0.29
+              }
+            },
+            "side": {
+              "e": {
+                "n": 42,
+                "speakers": 14,
+                "q10": -0.034,
+                "q90": 0.012,
+                "grossPct": 0,
+                "edge": 0.297,
+                "edgeCi": [0.29, 0.305],
+                "wrongPct": 0
+              },
+              "a": {
+                "n": 27,
+                "speakers": 14,
+                "q10": -0.03,
+                "q90": 0.052,
+                "grossPct": 0,
+                "edge": 0.43,
+                "edgeCi": [0.417, 0.444],
+                "wrongPct": 0
+              }
+            },
+            "twang": {
+              "iy": {
+                "n": 37,
+                "groups": [0, 0, 37],
+                "vowel": 1,
+                "unchecked": 23,
+                "hand": 21,
+                "altF1": 1,
+                "altBoth": 1,
+                "handF1Fall": -0.21
+              },
+              "eh": {
+                "n": 44,
+                "groups": [0, 0, 44],
+                "vowel": 0,
+                "unchecked": 0,
+                "hand": 1,
+                "altF1": 0,
+                "altBoth": 11,
+                "handF1Fall": 0.27
+              }
+            }
+          }
+        }
+      },
+      {
+        "step": 294,
+        "tokens": 1617,
+        "overall": {
+          "f1": {
+            "n": 1617,
+            "readPct": 96,
+            "medHz": 56,
+            "p90Hz": 95,
+            "medPct": 8.6,
+            "p90Pct": 20.7,
+            "grossPct": 7.3,
+            "gross": 113,
+            "read": 1546
+          },
+          "f2": {
+            "n": 1617,
+            "readPct": 96,
+            "medHz": 40,
+            "p90Hz": 91,
+            "medPct": 2.4,
+            "p90Pct": 7,
+            "grossPct": 4.1,
+            "gross": 63,
+            "read": 1546
+          },
+          "iy": {
+            "n": 127,
+            "readPct": 81,
+            "medHz": 35,
+            "p90Hz": 70,
+            "medPct": 1.3,
+            "p90Pct": 2.8,
+            "grossPct": 0,
+            "gross": 0,
+            "read": 103
+          }
+        },
+        "ah": {
+          "n": 136,
+          "readPct": 79,
+          "medHz": 47,
+          "p90Hz": 310,
+          "medPct": 3.1,
+          "p90Pct": 19.2,
+          "grossPct": 11.2,
+          "gross": 12,
+          "read": 107
+        },
+        "groups": {
+          "men": {
+            "tokens": 532,
+            "iToA": {
+              "ah": {
+                "n": 43,
+                "groups": [43, 0, 0],
+                "opened": 39,
+                "noOpen": 4,
+                "unread": 0,
+                "unreadI": 0,
+                "hand": 43,
+                "handFall": 0.55
+              },
+              "eh": {
+                "n": 43,
+                "groups": [43, 0, 0],
+                "opened": 8,
+                "noOpen": 35,
+                "unread": 0,
+                "unreadI": 0,
+                "hand": 4,
+                "handFall": 0.26
+              }
+            },
+            "side": {
+              "e": {
+                "n": 128,
+                "speakers": 43,
+                "q10": -0.025,
+                "q90": 0.062,
+                "grossPct": 0,
+                "edge": 0.347,
+                "edgeCi": [0.338, 0.354],
+                "wrongPct": 100
+              },
+              "a": {
+                "n": 86,
+                "speakers": 43,
+                "q10": -0.041,
+                "q90": 0.078,
+                "grossPct": 4.7,
+                "edge": 0.419,
+                "edgeCi": [0.394, 0.435],
+                "wrongPct": 1
+              }
+            },
+            "twang": {
+              "iy": {
+                "n": 42,
+                "groups": [42, 0, 0],
+                "vowel": 32,
+                "unchecked": 0,
+                "hand": 3,
+                "altF1": 32,
+                "altBoth": 32,
+                "handF1Fall": -0.33
+              },
+              "eh": {
+                "n": 44,
+                "groups": [44, 0, 0],
+                "vowel": 3,
+                "unchecked": 0,
+                "hand": 0,
+                "altF1": 3,
+                "altBoth": 9,
+                "handF1Fall": 0.2
+              }
+            }
+          },
+          "women": {
+            "tokens": 558,
+            "iToA": {
+              "ah": {
+                "n": 44,
+                "groups": [0, 44, 0],
+                "opened": 29,
+                "noOpen": 5,
+                "unread": 10,
+                "unreadI": 2,
+                "hand": 44,
+                "handFall": 0.57
+              },
+              "eh": {
+                "n": 45,
+                "groups": [0, 45, 0],
+                "opened": 18,
+                "noOpen": 25,
+                "unread": 2,
+                "unreadI": 2,
+                "hand": 20,
+                "handFall": 0.31
+              }
+            },
+            "side": {
+              "e": {
+                "n": 126,
+                "speakers": 43,
+                "q10": -0.032,
+                "q90": 0.031,
+                "grossPct": 0,
+                "edge": 0.316,
+                "edgeCi": [0.308, 0.382],
+                "wrongPct": 12
+              },
+              "a": {
+                "n": 77,
+                "speakers": 43,
+                "q10": -0.507,
+                "q90": 0.115,
+                "grossPct": 13,
+                "edge": -0.047,
+                "edgeCi": [-0.273, 0.422],
+                "wrongPct": 66
+              }
+            },
+            "twang": {
+              "iy": {
+                "n": 41,
+                "groups": [0, 41, 0],
+                "vowel": 20,
+                "unchecked": 1,
+                "hand": 20,
+                "altF1": 20,
+                "altBoth": 20,
+                "handF1Fall": -0.17
+              },
+              "eh": {
+                "n": 44,
+                "groups": [0, 44, 0],
+                "vowel": 3,
+                "unchecked": 0,
+                "hand": 1,
+                "altF1": 3,
+                "altBoth": 30,
+                "handF1Fall": 0.29
+              }
+            }
+          },
+          "children": {
+            "tokens": 527,
+            "iToA": {
+              "ah": {
+                "n": 38,
+                "groups": [0, 0, 38],
+                "opened": 11,
+                "noOpen": 0,
+                "unread": 27,
+                "unreadI": 21,
+                "hand": 38,
+                "handFall": 0.62
+              },
+              "eh": {
+                "n": 39,
+                "groups": [0, 0, 39],
+                "opened": 5,
+                "noOpen": 12,
+                "unread": 22,
+                "unreadI": 22,
+                "hand": 13,
+                "handFall": 0.29
+              }
+            },
+            "side": {
+              "e": {
+                "n": 50,
+                "speakers": 17,
+                "q10": -0.033,
+                "q90": 0.019,
+                "grossPct": 0,
+                "edge": 0.304,
+                "edgeCi": [0.296, 0.317],
+                "wrongPct": 0
+              },
+              "a": {
+                "n": 26,
+                "speakers": 16,
+                "q10": -0.034,
+                "q90": 0.068,
+                "grossPct": 3.8,
+                "edge": 0.426,
+                "edgeCi": [0.415, 0.44],
+                "wrongPct": 0
+              }
+            },
+            "twang": {
+              "iy": {
+                "n": 37,
+                "groups": [0, 0, 37],
+                "vowel": 5,
+                "unchecked": 21,
+                "hand": 29,
+                "altF1": 5,
+                "altBoth": 5,
+                "handF1Fall": -0.21
+              },
+              "eh": {
+                "n": 44,
+                "groups": [0, 0, 44],
+                "vowel": 0,
+                "unchecked": 2,
+                "hand": 1,
+                "altF1": 0,
+                "altBoth": 13,
+                "handF1Fall": 0.27
+              }
+            }
+          }
+        }
+      },
+      {
+        "step": 330,
+        "tokens": 1617,
+        "overall": {
+          "f1": {
+            "n": 1617,
+            "readPct": 97,
+            "medHz": 70,
+            "p90Hz": 119,
+            "medPct": 10.5,
+            "p90Pct": 23.4,
+            "grossPct": 13.7,
+            "gross": 215,
+            "read": 1567
+          },
+          "f2": {
+            "n": 1617,
+            "readPct": 97,
+            "medHz": 49,
+            "p90Hz": 155,
+            "medPct": 2.9,
+            "p90Pct": 9.6,
+            "grossPct": 6.6,
+            "gross": 104,
+            "read": 1567
+          },
+          "iy": {
+            "n": 127,
+            "readPct": 83,
+            "medHz": 42,
+            "p90Hz": 95,
+            "medPct": 1.7,
+            "p90Pct": 3.5,
+            "grossPct": 0,
+            "gross": 0,
+            "read": 105
+          }
+        },
+        "ah": {
+          "n": 136,
+          "readPct": 93,
+          "medHz": 51,
+          "p90Hz": 203,
+          "medPct": 3.6,
+          "p90Pct": 13.6,
+          "grossPct": 8.7,
+          "gross": 11,
+          "read": 126
+        },
+        "groups": {
+          "men": {
+            "tokens": 532,
+            "iToA": {
+              "ah": {
+                "n": 43,
+                "groups": [43, 0, 0],
+                "opened": 43,
+                "noOpen": 0,
+                "unread": 0,
+                "unreadI": 0,
+                "hand": 43,
+                "handFall": 0.55
+              },
+              "eh": {
+                "n": 43,
+                "groups": [43, 0, 0],
+                "opened": 11,
+                "noOpen": 32,
+                "unread": 0,
+                "unreadI": 0,
+                "hand": 4,
+                "handFall": 0.26
+              }
+            },
+            "side": {
+              "e": {
+                "n": 128,
+                "speakers": 43,
+                "q10": -0.056,
+                "q90": 0.056,
+                "grossPct": 1.6,
+                "edge": 0.341,
+                "edgeCi": [0.328, 0.42],
+                "wrongPct": 100
+              },
+              "a": {
+                "n": 86,
+                "speakers": 43,
+                "q10": -0.074,
+                "q90": 0.068,
+                "grossPct": 2.3,
+                "edge": 0.386,
+                "edgeCi": [0.379, 0.406],
+                "wrongPct": 0
+              }
+            },
+            "twang": null
+          },
+          "women": {
+            "tokens": 558,
+            "iToA": {
+              "ah": {
+                "n": 44,
+                "groups": [0, 44, 0],
+                "opened": 36,
+                "noOpen": 6,
+                "unread": 2,
+                "unreadI": 1,
+                "hand": 44,
+                "handFall": 0.57
+              },
+              "eh": {
+                "n": 45,
+                "groups": [0, 45, 0],
+                "opened": 20,
+                "noOpen": 24,
+                "unread": 1,
+                "unreadI": 1,
+                "hand": 20,
+                "handFall": 0.31
+              }
+            },
+            "side": {
+              "e": {
+                "n": 128,
+                "speakers": 44,
+                "q10": -0.039,
+                "q90": 0.056,
+                "grossPct": 1.6,
+                "edge": 0.341,
+                "edgeCi": [0.321, 0.402],
+                "wrongPct": 99
+              },
+              "a": {
+                "n": 86,
+                "speakers": 44,
+                "q10": -0.054,
+                "q90": 0.197,
+                "grossPct": 17.4,
+                "edge": 0.406,
+                "edgeCi": [-0.12, 0.429],
+                "wrongPct": 14
+              }
+            },
+            "twang": null
+          },
+          "children": {
+            "tokens": 527,
+            "iToA": {
+              "ah": {
+                "n": 38,
+                "groups": [0, 0, 38],
+                "opened": 15,
+                "noOpen": 2,
+                "unread": 21,
+                "unreadI": 20,
+                "hand": 38,
+                "handFall": 0.62
+              },
+              "eh": {
+                "n": 39,
+                "groups": [0, 0, 39],
+                "opened": 5,
+                "noOpen": 13,
+                "unread": 21,
+                "unreadI": 21,
+                "hand": 13,
+                "handFall": 0.29
+              }
+            },
+            "side": {
+              "e": {
+                "n": 53,
+                "speakers": 18,
+                "q10": -0.032,
+                "q90": 0.031,
+                "grossPct": 0,
+                "edge": 0.316,
+                "edgeCi": [0.298, 0.342],
+                "wrongPct": 25
+              },
+              "a": {
+                "n": 34,
+                "speakers": 18,
+                "q10": -0.069,
+                "q90": 0.138,
+                "grossPct": 11.8,
+                "edge": 0.391,
+                "edgeCi": [-0.187, 0.426],
+                "wrongPct": 14
+              }
+            },
+            "twang": null
+          }
+        }
+      },
+      {
+        "step": 370,
+        "tokens": 1617,
+        "overall": {
+          "f1": {
+            "n": 1617,
+            "readPct": 95,
+            "medHz": 64,
+            "p90Hz": 132,
+            "medPct": 10.2,
+            "p90Pct": 23.4,
+            "grossPct": 13.2,
+            "gross": 204,
+            "read": 1542
+          },
+          "f2": {
+            "n": 1617,
+            "readPct": 95,
+            "medHz": 60,
+            "p90Hz": 167,
+            "medPct": 3.4,
+            "p90Pct": 11.2,
+            "grossPct": 6.9,
+            "gross": 106,
+            "read": 1542
+          },
+          "iy": {
+            "n": 127,
+            "readPct": 80,
+            "medHz": 57,
+            "p90Hz": 105,
+            "medPct": 2.4,
+            "p90Pct": 3.9,
+            "grossPct": 0,
+            "gross": 0,
+            "read": 101
+          }
+        },
+        "ah": {
+          "n": 136,
+          "readPct": 85,
+          "medHz": 56,
+          "p90Hz": 181,
+          "medPct": 4.1,
+          "p90Pct": 11.2,
+          "grossPct": 5.2,
+          "gross": 6,
+          "read": 115
+        },
+        "groups": {
+          "men": {
+            "tokens": 532,
+            "iToA": {
+              "ah": {
+                "n": 43,
+                "groups": [43, 0, 0],
+                "opened": 43,
+                "noOpen": 0,
+                "unread": 0,
+                "unreadI": 0,
+                "hand": 43,
+                "handFall": 0.55
+              },
+              "eh": {
+                "n": 43,
+                "groups": [43, 0, 0],
+                "opened": 9,
+                "noOpen": 34,
+                "unread": 0,
+                "unreadI": 0,
+                "hand": 4,
+                "handFall": 0.26
+              }
+            },
+            "side": {
+              "e": {
+                "n": 128,
+                "speakers": 43,
+                "q10": -0.059,
+                "q90": 0.05,
+                "grossPct": 0,
+                "edge": 0.335,
+                "edgeCi": [0.327, 0.349],
+                "wrongPct": 100
+              },
+              "a": {
+                "n": 85,
+                "speakers": 43,
+                "q10": -0.076,
+                "q90": 0.044,
+                "grossPct": 1.2,
+                "edge": 0.384,
+                "edgeCi": [0.374, 0.395],
+                "wrongPct": 0
+              }
+            },
+            "twang": null
+          },
+          "women": {
+            "tokens": 558,
+            "iToA": {
+              "ah": {
+                "n": 44,
+                "groups": [0, 44, 0],
+                "opened": 34,
+                "noOpen": 0,
+                "unread": 10,
+                "unreadI": 3,
+                "hand": 44,
+                "handFall": 0.57
+              },
+              "eh": {
+                "n": 45,
+                "groups": [0, 45, 0],
+                "opened": 20,
+                "noOpen": 22,
+                "unread": 3,
+                "unreadI": 3,
+                "hand": 20,
+                "handFall": 0.31
+              }
+            },
+            "side": {
+              "e": {
+                "n": 124,
+                "speakers": 42,
+                "q10": -0.058,
+                "q90": 0.067,
+                "grossPct": 1.6,
+                "edge": 0.352,
+                "edgeCi": [0.324, 0.375],
+                "wrongPct": 100
+              },
+              "a": {
+                "n": 76,
+                "speakers": 42,
+                "q10": -0.077,
+                "q90": 0.115,
+                "grossPct": 1.3,
+                "edge": 0.383,
+                "edgeCi": [0.371, 0.413],
+                "wrongPct": 0
+              }
+            },
+            "twang": null
+          },
+          "children": {
+            "tokens": 527,
+            "iToA": {
+              "ah": {
+                "n": 38,
+                "groups": [0, 0, 38],
+                "opened": 13,
+                "noOpen": 0,
+                "unread": 25,
+                "unreadI": 22,
+                "hand": 38,
+                "handFall": 0.62
+              },
+              "eh": {
+                "n": 39,
+                "groups": [0, 0, 39],
+                "opened": 2,
+                "noOpen": 14,
+                "unread": 23,
+                "unreadI": 23,
+                "hand": 13,
+                "handFall": 0.29
+              }
+            },
+            "side": {
+              "e": {
+                "n": 46,
+                "speakers": 16,
+                "q10": -0.042,
+                "q90": 0.046,
+                "grossPct": 0,
+                "edge": 0.331,
+                "edgeCi": [0.3, 0.344],
+                "wrongPct": 75
+              },
+              "a": {
+                "n": 28,
+                "speakers": 16,
+                "q10": -0.044,
+                "q90": 0.101,
+                "grossPct": 3.6,
+                "edge": 0.416,
+                "edgeCi": [0.402, 0.43],
+                "wrongPct": 0
+              }
+            },
+            "twang": null
+          }
+        }
+      },
+      {
+        "step": 440,
+        "tokens": 1617,
+        "overall": {
+          "f1": {
+            "n": 1617,
+            "readPct": 94,
+            "medHz": 53,
+            "p90Hz": 171,
+            "medPct": 8.7,
+            "p90Pct": 27.8,
+            "grossPct": 21.1,
+            "gross": 320,
+            "read": 1517
+          },
+          "f2": {
+            "n": 1617,
+            "readPct": 94,
+            "medHz": 88,
+            "p90Hz": 289,
+            "medPct": 4.9,
+            "p90Pct": 19.5,
+            "grossPct": 10.2,
+            "gross": 154,
+            "read": 1517
+          },
+          "iy": {
+            "n": 127,
+            "readPct": 68,
+            "medHz": 83,
+            "p90Hz": 163,
+            "medPct": 3.5,
+            "p90Pct": 6.2,
+            "grossPct": 0,
+            "gross": 0,
+            "read": 86
+          }
+        },
+        "ah": {
+          "n": 136,
+          "readPct": 92,
+          "medHz": 95,
+          "p90Hz": 799,
+          "medPct": 6.5,
+          "p90Pct": 53.9,
+          "grossPct": 11.2,
+          "gross": 14,
+          "read": 125
+        },
+        "groups": {
+          "men": {
+            "tokens": 532,
+            "iToA": {
+              "ah": {
+                "n": 43,
+                "groups": [43, 0, 0],
+                "opened": 36,
+                "noOpen": 7,
+                "unread": 0,
+                "unreadI": 0,
+                "hand": 43,
+                "handFall": 0.55
+              },
+              "eh": {
+                "n": 43,
+                "groups": [43, 0, 0],
+                "opened": 8,
+                "noOpen": 35,
+                "unread": 0,
+                "unreadI": 0,
+                "hand": 4,
+                "handFall": 0.26
+              }
+            },
+            "side": {
+              "e": {
+                "n": 128,
+                "speakers": 43,
+                "q10": -0.075,
+                "q90": 0.096,
+                "grossPct": 0,
+                "edge": 0.381,
+                "edgeCi": [0.353, 0.392],
+                "wrongPct": 100
+              },
+              "a": {
+                "n": 84,
+                "speakers": 43,
+                "q10": -0.861,
+                "q90": 0.067,
+                "grossPct": 39.3,
+                "edge": -0.401,
+                "edgeCi": [-0.47, -0.358],
+                "wrongPct": 100
+              }
+            },
+            "twang": null
+          },
+          "women": {
+            "tokens": 558,
+            "iToA": {
+              "ah": {
+                "n": 44,
+                "groups": [0, 44, 0],
+                "opened": 31,
+                "noOpen": 3,
+                "unread": 10,
+                "unreadI": 9,
+                "hand": 44,
+                "handFall": 0.57
+              },
+              "eh": {
+                "n": 45,
+                "groups": [0, 45, 0],
+                "opened": 18,
+                "noOpen": 17,
+                "unread": 10,
+                "unreadI": 10,
+                "hand": 20,
+                "handFall": 0.31
+              }
+            },
+            "side": {
+              "e": {
+                "n": 103,
+                "speakers": 35,
+                "q10": -0.107,
+                "q90": 0.054,
+                "grossPct": 0,
+                "edge": 0.339,
+                "edgeCi": [0.322, 0.359],
+                "wrongPct": 98
+              },
+              "a": {
+                "n": 68,
+                "speakers": 35,
+                "q10": -0.594,
+                "q90": 0.07,
+                "grossPct": 13.2,
+                "edge": -0.134,
+                "edgeCi": [-0.237, 0.327],
+                "wrongPct": 93
+              }
+            },
+            "twang": null
+          },
+          "children": {
+            "tokens": 527,
+            "iToA": {
+              "ah": {
+                "n": 38,
+                "groups": [0, 0, 38],
+                "opened": 7,
+                "noOpen": 0,
+                "unread": 31,
+                "unreadI": 30,
+                "hand": 38,
+                "handFall": 0.62
+              },
+              "eh": {
+                "n": 39,
+                "groups": [0, 0, 39],
+                "opened": 1,
+                "noOpen": 7,
+                "unread": 31,
+                "unreadI": 31,
+                "hand": 13,
+                "handFall": 0.29
+              }
+            },
+            "side": {
+              "e": {
+                "n": 24,
+                "speakers": 8,
+                "q10": -0.122,
+                "q90": 0.012,
+                "grossPct": 0,
+                "edge": 0.297,
+                "edgeCi": [0.261, 0.31],
+                "wrongPct": 0
+              },
+              "a": {
+                "n": 14,
+                "speakers": 8,
+                "q10": -0.524,
+                "q90": 0.034,
+                "grossPct": 14.3,
+                "edge": -0.064,
+                "edgeCi": [-0.281, 0.315],
+                "wrongPct": 98
+              }
+            },
+            "twang": null
+          }
+        }
+      }
+    ]
+  }
+}

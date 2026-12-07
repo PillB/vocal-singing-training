@@ -71,6 +71,7 @@ import {
   functionNodes,
   functionsOf,
   openerHandles,
+  exportsReadingPlan,
   practicePath,
   reachable,
   selectorWords,
@@ -132,6 +133,9 @@ export const EGRESS = {
   "js/boot-head.js": { "(top) › navigate": [1, "out of a frame another site put the page in"] },
   "js/frame-guard.js": { "(top) › navigate": [1, "out of a frame another site put the page in"] },
   "js/license.js": { "postJson › fetch": [1, "a licence key checked with the worker"] },
+  "js/modes/class-kit.js": {
+    "selfAssessHtml › html:input": [2, "the class lessons' two discomfort boxes, no address"]
+  },
   "js/region-gate.js": {
     "askWorker › fetch": [1, "which country's consent rules apply, asked once"],
     "renderBar › setAttribute:href": [1, "the consent bar's link to the privacy page"]
@@ -150,7 +154,16 @@ export const EGRESS = {
     "runCycle › VTAccount.request": [1, "their progress (days, ratings, minutes) written to their account; takes stay (sync.js header)"],
     "flush › VTAccount.request": [1, "the same, on the way out of the page"]
   },
-  "js/tour.js": { "render › set:href": [1, "a link to the guide"] }
+  "js/tour.js": { "render › set:href": [1, "a link to the guide"] },
+  "js/voice-share.js": {
+    "preview › createElement:img": [1, "the voice-type share image shown on the page, from its blob: address, on the device"],
+    "preview › set:src": [1, "its blob: address"],
+    "viaShare › share": [
+      1,
+      "the voice-type share image (or its sentence), handed to the system share sheet only when the singer presses Share: drawn from names, a note range and a date (js/voice-finder.js shareCard), never frames, a take or the speaking pitch; the singer picks where it goes"
+    ],
+    "download › set:href": [1, "the same image downloaded from its blob: address"]
+  }
 };
 
 /** The files that hear the voice or read a take, and what they use to. */
@@ -238,7 +251,10 @@ export const PRACTICE_ROOTS = [
   "init.refresh",
   "showActiveProfile",
   "showSyncedRecord",
-  "catchUpDay"
+  "catchUpDay",
+  // A class lesson's pain or hoarse box, inside a routine: it stops the take and pauses the routine (the window's
+  // "vt:class-rest", js/modes/class-kit.js restSignal)
+  "onClassRest"
 ];
 
 /**
@@ -258,8 +274,12 @@ export const PLAN_READERS = {
   paintValueTag: ["trialDaysLeft:1", "the words and class of the board's tag: trial and its days, gift, ending, Pro, on hold or free; its classes are marks, read by the marks check"],
   headerPlanState: ["VTBilling:1 getEntitlement:1", "the header's plan label, the progress board's tag, and Start's trial funnel (it records trial_first_practice once, and starts nothing)"],
   renderProGoalPicker: ["#sel-week-goal:1 VTBilling:2", "Pro's goal picker, shown locked to a free visitor"],
-  renderRetentionChrome: ["VTBilling:2 isPro:3", "the reminders card: Pro's second reminder"],
-  renderReminderSettings: ["#rem-time-2:1 isPro:2", "the same card's second time field"],
+  renderRetentionChrome: ["allowsSecondTime:1", "the reminders card and its way in: asks whether the plan allows a second time (VTReminders.allowsSecondTime) and hands it to the dialog's settings; it only draws"],
+  renderReminderSettings: ["#rem-time-2:1 isPro:4", "the reminders card's second time field, shown on a plan that allows one, and that answer handed to its note and its paused line"],
+  renderSecondTimeAsk: ["#rem-time-2:1 isPro:2", "the note on the old form's 09:00 under the second time, on a plan that allows one: it describes the field and asks, and starts nothing"],
+  renderSecondTimePaused: ["isPro:2", "the line saying a second time chosen with Pro is paused on a plan without it: it sells nothing and starts nothing"],
+  reminderTimes: ["VTReminders.activeTimes:1", "the reminder's way in names the times that remind, the second only on a plan that allows it (QA-80): words, and nothing else"],
+  renderRemindDue: ["VTReminders.evaluate:1 VTReminders.markNotified:1", "the due card: whether a time that reminds on this plan has passed untold, and the tell recorded; it shows or hides the card (and a browser notice), and starts or stops nothing"],
   showValueMoment: ["VTBilling:1", "the note about the trial after a long hold, a saved or rated take, or opening the history"],
   putAwayValueBanner: ["#btn-profile-add:1 #btn-value-pro:1", "puts that note away, and hands the focus it held to the board's next control (Pro's button among them)"],
   valueMomentFor: ["getEntitlement:1 trialDaysLeft:2", "which note that is"],
@@ -285,7 +305,7 @@ export const SIGN_IN_READERS = {
  * and the same gate in renderProStudio, which is handed the answer, needs no call at all. So a change to one of
  * these, or a new one, fails until somebody reads it, checks it still only draws, and writes its new hash here.
  * The hash is of the code's tree, so a comment or the layout can change freely. The cost is a hash to bump with
- * each change to these 32 functions, renderExercise and the translator among them.
+ * each change to these 34 functions, renderExercise and the translator among them.
  */
 export const REVIEWED = {
   accountDate: ["e115090f7375", "handed the plan's end: words it as a date"],
@@ -311,8 +331,13 @@ export const REVIEWED = {
   renderProSpark: ["b70d065fe419", "handed whether this is Pro: the board's spark bars, dimmed or not"],
   renderProStudio: ["36bc138d2d7e", "handed whether this is Pro: draws the board's Pro panels, and Tu camino's card beside them (free, not handed the answer), and nothing else"],
   renderProGoalPicker: ["2f52608f1197", "Pro's goal picker, shown locked to a free visitor; the temporary numeric option preserves a synced target and never gates practice"],
-  renderReminderSettings: ["25550dc9ef36", "the reminders card's second time field, Pro's, empty unless chosen (QA-80)"],
-  renderRetentionChrome: ["7ad87c5e4427", "the reminders card: Pro's second reminder"],
+  reminderTimes: ["6d281a5d390f", "the times that remind, through VTReminders.activeTimes (the second only on a plan that allows it), as one phrase for the way in; it gates nothing"],
+  renderReminderSettings: ["a612ea0ca1ca", "the reminders card's second time field, Pro's, empty unless chosen (QA-80), written while the dialog is open only when the record says another value (RT3-REM-1) and always while it is closed, so it opens on the record (RV3-REM-2); hands whether this is Pro to the note and the paused line"],
+  renderReminderWayIn: ["b9057b8637f1", "uses reminderTimes' answer as the way in's label text; it shows or hides the classic arm's way in by the loop's arm, not by the plan"],
+  renderRemindDue: ["45f6918594a7", "the due card: VTReminders.evaluate says whether a time that reminds on this plan is owed, markNotified records the tell; the card is shown or hidden, and nothing is started or stopped"],
+  renderRetentionChrome: ["baedbb3d586e", "the reminders card and its way in: asks the plan only to hand it to the dialog's settings, and stops nothing"],
+  renderSecondTimeAsk: ["6361041c2f0b", "handed whether this is Pro: the note on the old form's 09:00 with its two answers, shown or hidden, and the field's description; nothing else"],
+  renderSecondTimePaused: ["17ab9e4b7806", "handed whether this is Pro: the line on a second time paused without it, shown or hidden, and not for a second field equal to the first (VTReminders.secondTime, which reads no plan), and the first field described by it while it shows (UX3-5); it links to no plan"],
   renderValuePulse: ["544c0e133c5e", "the progress board's numbers, Pro panel and tag; on hold keeps the panel locked and the board's Pro button hidden"],
   showValueBanner: ["8a681379dce0", "the trial's days left on the note"],
   showValueMoment: ["fccc67c81e1d", "the note about the trial: shown or put away, nothing else; on hold puts it away, as Pro does"],
@@ -331,6 +356,7 @@ export const SIGN_IN_FILES = {
   "js/auth.js": "the older sign-in itself: the owner's and testers' accounts, never asked of a visitor",
   "js/billing.js": "a purchase tied to an account",
   "js/license.js": "the signed licence, whose claims name the account it was issued to",
+  "js/reminders.js": "whether the plan may still change while a signed-in account's answer is out, for which times a reminder marks told",
   "js/reports.js": "a bug report's own list, for a signed-in reporter",
   "js/sync.js": "the progress sync, which runs only for a signed-in visitor",
   "js/tour.js": "the tour's step that points at the account button, which it does not press",
@@ -358,6 +384,7 @@ export const GUEST_KEYS = {
   achievements: "vt_achievements_v1",
   days: "vt_days_v1",
   loop: "vt_loop_v1",
+  voiceType: "vt_voice_type_v1",
   DB_NAME: "vt_recordings_db",
   DB_STORE: "recordings"
 };
@@ -390,14 +417,15 @@ export const PLAN_USES = {
   "js/account.js": {
     adopt: ["VTLicense:4", "keeps the licence the worker signed for this account"],
     heldPaidLicence: ["VTLicense:2", "the paid licence held here and not yet the account's, by id, so it is linked before the account's own answer replaces or drops it; it only reads"],
-    forget: ["VTLicense:1", "clears the licence on signing out"],
-    dropPendingClaim: ["VTBilling:1", "on signing out, and only then, drops the checkout still waiting for its licence, so it is not linked to whoever signs in next"],
+    linkLicencesHeldAside: ["VTLicense:2", "the paid licences kept beside the one in use (VG-110), by id, linked when the account answers, or as one lands after it has (watchLandedLicences), so a sign-out cannot lose them, and no longer held once the account holds them"],
+    forgetLicence: ["VTLicense:2", "clears the licence on signing out; on a page without js/license.js (admin.html, guide.html) removes its stored key, so no tab that follows the sign-out takes it up again (QA-88, XT-1)"],
+    dropPendingClaim: ["VTBilling:2", "on signing out, and only then, drops the checkout still waiting for its licence, so it is not linked to whoever signs in next: billing's own drop, or, where js/billing.js is not loaded (admin.html), its record by key (QA-91, RT3-XT-2)"],
     watchLandedLicences: ["VTBilling:2", "hears each licence billing stores, once per page, so a purchase that lands after the account answered is linked then and not on the next load; it opens nothing and never waits in front of practice"],
     refresh: ["VTLicense:1", "asks the worker for the account and its licence again"],
     getState: ["VTLicense:1", "the account's state: Pro when the account holds a signed licence"],
     init: ["VTLicense:1", "hands the licence its way to refresh itself"],
-    followStoredSession: ["VTLicense:1", "a session another tab stored: hands the licence its way to refresh, as init does (QA-76)"],
-    "(top)": ["vt_pro_paid_first_v1:1", "the key of the first paid plan's event, sent once"]
+    followLicence: ["VTLicense:2", "a session another tab stored: hands the licence its way to refresh, as init does, and has it read storage's licence again (QA-76); a purchase claim is billing's to stop, when the record of it goes (QA-94). It runs only on another tab's sign-in or sign-out"],
+    "(top)": ["vt_billing_v1:1 vt_license_held_v1:1 vt_license_v1:1 vt_pro_paid_first_v1:1", "the key of the first paid plan's event, sent once, and the keys of js/license.js (the licence in use and the ids held beside it) and js/billing.js, whose licence and purchase still waiting for its licence are removed on signing out where those scripts are not loaded (QA-88, XT-1; QA-91, RT3-XT-2)"]
   },
   "js/ads.js": {
     isProUser: ["VTBilling:1 isPro:1", "no ads for Pro"],
@@ -417,12 +445,17 @@ export const PLAN_USES = {
     renderValuePulse: ["VTBilling:1 getEntitlement:1", "the progress board drawn for the plan: its tag, its Pro panel, and its offer, shown only to a free visitor and never beside the trial note; it only draws"],
     paintValueTag: ["trialDaysLeft:1", "the progress board's tag in the header's words: the trial's days left, and the class for each plan; it only paints the tag"],
     renderProGoalPicker: ["#sel-week-goal:1 VTBilling:2", "Pro's goal picker, shown locked to a free visitor"],
-    renderReminderSettings: ["#rem-time-2:1 isPro:2", "the reminders card's second time field"],
-    renderRetentionChrome: ["VTBilling:2 isPro:3", "the reminders card: Pro's second reminder"],
-    saveTimes: ["#rem-time-2:2 VTBilling:1 isPro:2", "saving the reminders keeps the second time for Pro only"],
+    renderRetentionChrome: ["allowsSecondTime:1", "the reminders card and its way in: whether the plan allows a second time, for the dialog's settings"],
+    renderReminderSettings: ["#rem-time-2:1 isPro:4", "the reminders card's second time field, shown on a plan that allows one, and that answer handed to its note and its paused line"],
+    renderSecondTimeAsk: ["#rem-time-2:1 isPro:2", "the note on the old form's 09:00, on a plan that allows a second time, and the field it describes"],
+    renderSecondTimePaused: ["isPro:2", "the line saying a second time chosen with Pro is paused on a plan without it; no way to the plans"],
+    reminderTimes: ["VTReminders.activeTimes:1", "the way in names the times that remind, the second only on a plan that allows it"],
+    renderRemindDue: ["VTReminders.evaluate:1 VTReminders.markNotified:1", "the due card: whether a time that reminds on this plan is owed, and the tell recorded; it starts nothing"],
+    answerSecondTime: ["#rem-time-2:1 VTReminders.answerSecondTime:1 allowsSecondTime:1", "the note's two answers: the old form's 09:00 kept as the second time on a plan that allows one (VTReminders.answerSecondTime asks the plan again), or let go; focus to the field it was about"],
+    saveTimes: ["#rem-time-2:1 VTReminders.saveTimes:1 allowsSecondTime:2", "saving the reminders: the second field on a plan that allows it, else the stored second time kept, silent, for a return to Pro; VTReminders.saveTimes judges each time's marks by the times that reminded on this plan"],
     bindRetention: ["#rem-time-2:1", "binds the reminders card's second time, Pro's"],
     bindProStudio: ["#btn-profile-add:1 #sel-week-goal:1", "binds Pro's second profile and weekly goal"],
-    "bindRetention #rem-time-2": ["VTBilling:1 openPricing:1", "a free visitor setting a second reminder time is shown the plans"],
+    "bindRetention #rem-time-2": ["allowsSecondTime:1 openPricing:1", "a free visitor setting a second reminder time is shown the plans"],
     "bindProStudio #btn-profile-add": ["VTBilling:1 openPricing:1", "a second singer's profile is Pro's"],
     "bindProStudio #sel-week-goal": ["VTBilling:1 openPricing:1", "the weekly goal picker is Pro's"],
     valueMomentFor: ["getEntitlement:1 trialDaysLeft:2", "which note follows a rated take"],
@@ -448,11 +481,13 @@ export const PLAN_USES = {
     "bindAuth #btn-account-pricing": ["openPricing:1", "the account panel's button to the plans"],
     "bindAuth #admin-force-pro": ["VTBilling:1", "the owner's admin button that turns Pro on"],
     "bindAuth #admin-clear-billing": ["VTBilling:1", "the owner's admin button that clears the plan"],
+    claimStoppedForGood: ["VTBilling:1", "a purchase claim a sign-out stopped: whether its record is still here to be checked again, so the toast says only what will happen (CR-XT1-TOAST); it only reads"],
     recheckPayment: ["VTBilling:2 getEntitlement:1", "'I have paid': asks the worker again for the payment waiting here, and says its answer, in Mercado Pago's own words for a payment pending or declined"],
     startAccountTrial: ["openAccount:1", "the account's trial: someone not signed in is sent to the panel"],
     startLocalTrial: ["VTBilling:3 trialDaysLeft:1", "the browser's own trial, for a deploy with no sign-in"],
     openBillingPortal: ["VTBilling:1 getEntitlement:1", "the pricing dialog's Manage button, and a plan button over an open subscription: the portal of the rail that bills it, or where to find it"],
-    openCreemPortal: ["VTBilling:1 openAccount:1", "a Creem subscriber's portal, asked of the worker after a press to manage it or a refused checkout; a session ended elsewhere is sent to the account"],
+    openCreemPortal: ["VTBilling:1", "a Creem subscriber's portal, asked of the worker after a press to manage it or a refused checkout; what it says when there is none is answerPortalRefusal's"],
+    answerPortalRefusal: ["openAccount:1", "why no portal opened: a session ended elsewhere is sent to the account; an account that holds a subscription somebody else paid for is told only the payer can manage it, one that paid from its own unproved address is told to prove it with an emailed code (issue61), and nothing opens"],
     exportProgress: ["VTBilling:2 openPricing:1", "the progress export is Pro's: a free visitor is shown the plans"],
     bindBillingEvents: ["VTBilling:3", "redraws when the plan changes, and the return from a checkout"],
     bindBilling: ["#btn-export-progress:1 #btn-pricing:1 #btn-value-pro:1 #value-banner-cta:1 VTBilling:1 openPricing:2", "binds the header's Pro button, the progress board's and the trial note's, and the progress export, Pro's"],
@@ -472,6 +507,7 @@ export const PLAN_USES = {
     rememberCheckoutIntent: ["vt_billing_intent:1", "remembers which plan a checkout was started for"],
     claimLicense: ["VTLicense:1", "the plan itself: claims the licence a checkout paid for"],
     forgetPendingClaim: ["VTLicense:1", "the plan itself: on signing out, drops the checkout still waiting for its licence, and stops its claim"],
+    followDroppedClaim: ["VTLicense:1", "the plan itself: another tab's sign-out dropped the checkout still waiting for its licence, so this tab's claim of it stops too; it only listens"],
     returnedPlanAndProvider: ["vt_billing_intent:2", "the plan a returning checkout was for"],
     refreshLicense: ["VTLicense:1", "the plan itself: asks the worker for the licence again"],
     trialStartedAt: ["trialStartedAt:1", "the plan itself: when the trial started"],
@@ -491,7 +527,7 @@ export const PLAN_USES = {
     ]
   },
   "js/license.js": {
-    "(top)": ["VTLicense:2 vt_license_v1:1", "the licence's storage key and its export"]
+    "(top)": ["VTLicense:2 vt_license_held_v1:1 vt_license_v1:1", "the licence's storage keys (the one in use, and the ids held beside it, VG-110) and its export"]
   },
   "js/practice-days.js": {
     isPro: ["VTBilling:2 isPro:2", "Pro's extra rest days for the streak"],
@@ -506,6 +542,13 @@ export const PLAN_USES = {
     bindAccess: ["VTBilling:1", "listens for entitlement changes to redraw skill offer buttons and the true expiry, never starts a trial"]
   },
   "js/reminders.js": {
+    allowsSecondTime: ["VTBilling:1 allowsSecondTime:1 isPro:1", "Pro's second reminder time: told and named only on a plan that allows it (QA-80)"],
+    activeFields: ["allowsSecondTime:1", "the fields that remind: the second only on a plan that allows it, and kept stored either way (the save's marks read them by place)"],
+    activeTimes: ["allowsSecondTime:1", "the times that remind, from those fields: the second only on a plan that allows it"],
+    answerSecondTime: ["allowsSecondTime:1", "the note's answer on the old form's 09:00: kept as the second time only on a plan that allows one"],
+    planSettling: ["VTLicense:1", "whether the plan read now may not be the plan yet (a stored licence still being checked or renewed): only widens which times a tell marks told, so a second time is not told again once the plan comes back (QA-97); it unlocks nothing and stops nothing"],
+    markNotified: ["allowsSecondTime:1", "a tell marks the times owed on the plan, and on a plan with a second time while the plan settles (QA-97); it writes the reminder's record and stops nothing"],
+    "(top)": ["allowsSecondTime:2", "the module's export of that wrapper, for app.js"],
     freezeAllowance: ["isPro:2", "the old name for that rest-day allowance"]
   },
   "js/value-pulse.js": {
@@ -536,7 +579,8 @@ export const ACCOUNT_USES = {
   "js/account.js": {
     adopt: ["VTLicense:4", "the account itself: keeps the licence the worker signed for it"],
     heldPaidLicence: ["VTLicense:2", "the account itself: the paid licence this browser holds that the account does not name yet (claimed back from a checkout, or bought signed out), linked before the account's answer drops it or its own token replaces it (VG-88); read only while that answer is adopted"],
-    forget: ["VTLicense:1", "the account itself: signing out clears the licence"],
+    linkLicencesHeldAside: ["VTLicense:2", "the account itself: the paid licences this browser keeps beside the one in use (VG-110), linked to it when its answer is adopted, so a sign-out that forgets them does not lose them"],
+    forgetLicence: ["VTLicense:2", "the account itself: signing out clears the licence, by its stored key where js/license.js is not loaded (QA-88, XT-1)"],
     startEmailSignIn: ["startEmailSignIn:1", "the account itself: the emailed code"],
     renderGoogleButton: ["renderGoogleButton:1", "the account itself: Google's button"],
     "renderGoogleButton.callback": ["signInWithGoogle:1", "what Google's button does when pressed"],
@@ -545,7 +589,7 @@ export const ACCOUNT_USES = {
     getState: ["VTLicense:1 signedIn:1", "the account itself: its state"],
     getSessionToken: ["getSessionToken:1", "the account itself: its session"],
     init: ["VTLicense:1", "the account itself: hands the licence its way to refresh"],
-    followStoredSession: ["VTLicense:1", "the account itself: follows the session another tab stored, as init reads it (QA-76)"],
+    followLicence: ["VTLicense:2", "the account itself: the licence follows the session another tab stored, as init hands it (QA-76)"],
     "(top)": ["VTAccount:1 getSessionToken:2 renderGoogleButton:2 signInWithGoogle:2 startEmailSignIn:2 vt_account_plan_v1:1 vt_account_session_v1:1 vt_pending_link_v1:1 vt_pending_links_v2:1", "the account's storage keys and its exports, with the checkouts paid while signed in that wait to be tied to the account"]
   },
   "js/admin-layouts.js": {
@@ -553,12 +597,13 @@ export const ACCOUNT_USES = {
     loadGlance: ["VTAccount:3", "the same window's summary"]
   },
   "js/admin.js": {
-    api: ["VTAccount:1", "the owner's admin window: its requests, as the owner"],
-    failureText: ["VTAccount:1", "the same window's error line"],
+    api: ["VTAccount:2 getSessionToken:1", "the owner's admin window: its requests, as the owner, each noting the session it was sent with"],
+    refusedText: ["VTAccount:1 getSessionToken:1", "the same window's error line for a 401: a refusal forgets only the session it was sent with (QA-76), and one sent with the session the window held before it followed another tab is reported as not done, without drawing the window again (QA-88, UX-2)"],
     drawSignIn: ["VTAccount:1 renderGoogleButton:1", "the owner's admin window asks its owner to sign in"],
     boot: ["VTAccount:1 signedIn:2", "the owner's admin window starts: is the owner signed in"],
     "bindSession #admin-signout": ["VTAccount:1", "the admin window's sign-out"],
-    "bindSession #gate-retry": ["VTAccount:1", "the admin window's 'try again' at its sign-in"]
+    "bindSession #gate-retry": ["VTAccount:1", "the admin window's 'try again' at its sign-in"],
+    "(top)": ["VTAccount:1", "the admin window follows a sign-in or sign-out made in another tab, and draws the gate again (QA-76)"]
   },
   "js/app.js": {
     "bindPageLifecycle window": ["VTSync:1", "when the page hides, after the take is kept here, a signed-in visitor's copy is sent; a guest's is nothing"],
@@ -571,7 +616,7 @@ export const ACCOUNT_USES = {
     openSubscriptionRail: ["VTAccount:1", "the rail this account still has a subscription open on, as /v1/me last listed it; it asks nothing, opens nothing, and a guest has none. It words the header, the home card, the pricing dialog and the account panel as on hold, never selling a second, and picks where 'Manage or cancel' goes; on the way to practice it only words the home card and holds back its offer of Pro"],
     creemPortalOffered: ["VTAccount:2 signedIn:1", "whether 'Manage or cancel' can open a Creem portal: somebody signed in, whose customer the worker asks for, and a worker that has not said no; it asks nothing, and only the Manage route, drawn or pressed, and a plan refused for an open subscription read it"],
     catchUpAccount: ["VTAccount:2 VTSync:1 signedIn:1", "the tab shown again, signed in: the account asked again and a sync at most once a minute"],
-    answerCheckout: ["openAccount:1", "a plan's press that needs an account: the pricing dialog closes and the account panel opens, the plan kept so the panel can offer to pay without one where this browser cannot sign in (VG-88); only a plan's press, in the pricing dialog or the panel's offer to pay without an account, is answered here"],
+    answerCheckout: ["VTAccount:1 openAccount:1", "a plan's press that needs an account: the pricing dialog closes and the account panel opens, the plan kept so the panel can offer to pay without one where this browser cannot sign in (VG-88); a checkout paid and not yet confirmed (issue60) asks the account again so Pro shows when it lands; only a plan's press, in the pricing dialog or the panel's offer to pay without an account, is answered here"],
     answerOpenSubscription: ["VTAccount:1", "a plan's press refused because a subscription is already open: sent to manage it, or the account asked again so the plans stop offering a second; only that refusal reaches it"],
     openPricing: ["VTAccount:2", "the pricing dialog asks the account for its sign-in methods as it opens"],
     ask: ["VTAccount:1", "the European prices: the worker's health asked once the page is idle, with no session, for a visitor whose prices wait on it (VG-85); nothing waits on it and a failure is dropped"],
@@ -620,7 +665,8 @@ export const ACCOUNT_USES = {
     watchAccountChanges: ["VTAccount:1 VTSync:2", "redraws the panel, the header and the home card when the account or its record changes"],
     startTrialFromPricing: ["VTAccount:2", "the pricing dialog's trial button: an account's trial, or the browser's own"],
     startAccountTrial: ["VTAccount:1 openAccount:1 signedIn:1", "the account's trial: someone not signed in is sent to the panel"],
-    openCreemPortal: ["#btn-manage-billing:1 VTAccount:3 getSessionToken:2 openAccount:1", "'Manage or cancel' on Creem: the worker asks Creem for this account's own portal, opened only for the session that pressed, and a session gone sends them to the account panel; only that button, a plan drawn to manage an open subscription, or a plan the worker refused for one reaches it"],
+    openCreemPortal: ["#btn-manage-billing:1 VTAccount:3 getSessionToken:2", "'Manage or cancel' on Creem: the worker asks Creem for this account's own portal, opened only for the session that pressed; only that button, a plan drawn to manage an open subscription, or a plan the worker refused for one reaches it"],
+    answerPortalRefusal: ["openAccount:1", "a Manage press with no portal: a session gone sends them to the account panel, the only way on; reached only from openCreemPortal's answer"],
     linkReturnedCheckout: ["VTAccount:1 signedIn:1", "a checkout paid while signed in is tied to the account, only on the way back from a paid checkout; nothing waits on it"],
     paintManageBilling: ["#btn-manage-billing:1", "shows the account panel's 'Manage or cancel' button only to whoever pays on a rail it can manage; it only draws"],
     bindBilling: ["#btn-manage-billing:1 #btn-start-trial:1", "binds the pricing dialog's trial button and the account panel's 'Manage or cancel'"],
@@ -643,11 +689,15 @@ export const ACCOUNT_USES = {
     checkoutRefusal: ["signedIn:1", "why a checkout cannot start: it needs an account"],
     claimLicense: ["VTLicense:1", "the plan itself: claims the licence a checkout paid for"],
     forgetPendingClaim: ["VTLicense:1", "on a sign-out, a checkout still waiting for its licence is dropped and its claim stopped, so the next person to sign in is not given it; only the sign-out calls it"],
+    followDroppedClaim: ["VTLicense:1", "a sign-out in another tab dropped the checkout still waiting for its licence, so this tab stops its claim too and the account it follows next is not given it; only that storage event reaches it"],
     refreshLicense: ["VTLicense:1", "the plan itself: asks the worker for the licence again"],
     "(top)": ["VTLicense:1", "the plan's exports"]
   },
   "js/license.js": {
     "(top)": ["VTLicense:2", "the signed licence itself: its export"]
+  },
+  "js/reminders.js": {
+    planSettling: ["VTAccount:1 VTLicense:1 signedIn:1", "whether the plan may still change: a licence being checked or renewed, or an account signed in that the worker has not answered yet; it only widens which times a tell marks told, so the second time is not told again once the plan is known (QA-97). It asks nothing, opens nothing and never stands in front of practice"]
   },
   "js/reports.js": {
     environment: ["VTAccount:3 signedIn:2", "a bug report says whether its reporter was signed in"],
@@ -660,7 +710,7 @@ export const ACCOUNT_USES = {
     isAvailable: ["VTAccount:1 getSessionToken:1", "the progress sync, which runs only for a signed-in visitor"],
     sessionToken: ["VTAccount:1 getSessionToken:1", "the same: its session"],
     accountId: ["VTAccount:1 getState().account:1", "the same: whose progress it is"],
-    noteOwner: ["VTAccount:1", "the same: which account this browser's practice belongs to"],
+    ownerOnceKnown: ["VTAccount:1", "the same: which account this browser's practice belongs to, once /v1/me says (after a write, or a change made signed in with nobody on record)"],
     ownerStop: ["VTAccount:1", "the same: stops for another account's practice"],
     readAccount: ["VTAccount:1", "the same: the account's copy"],
     runCycle: ["VTAccount:1", "the same: one sync"],
@@ -694,12 +744,20 @@ export const TRACKING_PLAN = {
   comeback: ["daysAway", "restBank"],
   experiment_expose: ["enabled", "experiment", "forced", "variant"],
   experiment_forced_view: ["enabled", "experiment", "variant"],
+  // The voice finder: counts only. Nothing it heard or named, nor which kind of result (docs/66 §12).
+  finder_done: [],
+  finder_open: [],
+  finder_share: ["how"],
   first_track_pick: ["track"],
   first_win: ["exerciseId"],
   first_win_micro: [],
   layout_session: ["n", "src", "ver"],
   layout_switch: ["from", "sec", "to", "via"],
   layout_time: ["sec", "ver"],
+  // The class lessons' frame (js/modes/class-kit.js): which lesson, nothing else. Not from the voice: the id is the
+  // exercise's, passed in by js/app.js at the mount; the worker and the wire keep nothing else (ID_ONLY_EVENTS).
+  lesson_complete: ["exerciseId"],
+  lesson_start: ["exerciseId"],
   loop_cards_open: ["n"],
   loop_goal_set: ["goal"],
   loop_remind_click: [],
@@ -755,9 +813,11 @@ export const TRACK_RELAYS = [
   "js/analytics.js › track (handed on)",
   "js/app.js › trackFunnel",
   "js/daily-loop.js › track",
+  "js/modes/class-kit.js › track",
   "js/session-sets.js › track",
   "js/site-version.js › track",
   "js/tour.js › track",
+  "js/voice-finder.js › track",
   "js/voice-path.js › track"
 ];
 
@@ -1374,11 +1434,19 @@ test("every event carries only the props in the plan, and nothing passes one on 
 test("every event in the plan is one the worker keeps, with props it keeps: the wire filter cannot hide a drift", async () => {
   // js/analytics.js drops on the way out what the worker would drop on arrival, so the worker's count of unknown
   // events can no longer show a client that raises one. This is where that drift shows instead: before it ships.
-  const { EVENT_NAMES, sanitizeProps } = await import("../../workers/entitlements/src/events.js");
+  const { EVENT_NAMES, sanitizeEvent } = await import("../../workers/entitlements/src/events.js");
+  // Asked of the worker's whole rule for that event, not only the generic one: a lesson's start and finish keep
+  // their exercise id and nothing else (ID_ONLY_EVENTS), so a prop the plan gave them would never arrive.
+  const keeps = (name, k) => {
+    const r = sanitizeEvent({ name, cid: "a1b2c3d4e5f60718", props: { [k]: "s29-m-scale" } });
+    return r.ok && Object.hasOwn(r.event.props, k);
+  };
+  assert.ok(keeps("practice_start", "mode") && keeps("lesson_start", "exerciseId"), "control: a kept prop reads as kept");
+  assert.ok(!keeps("lesson_start", "mode") && !keeps("take_shape", "f0"), "control: a prop an event's own rule drops, and an unknown event, read as not kept");
   const missing = [];
   for (const [name, keys] of Object.entries(TRACKING_PLAN)) {
     if (!EVENT_NAMES.has(name)) missing.push(name);
-    for (const k of keys.filter((k) => !k.startsWith("..."))) if (!Object.hasOwn(sanitizeProps({ [k]: "x" }), k)) missing.push(`${name}.${k}`);
+    for (const k of keys.filter((k) => !k.startsWith("..."))) if (!keeps(name, k)) missing.push(`${name}.${k}`);
   }
   assert.deepEqual(missing, [], "an event or a prop the worker drops: add it to workers/entitlements/src/events.js and js/analytics.js's WIRE_NAMES together");
 });
@@ -1492,6 +1560,35 @@ test("control: a sync that reads a take, a helper that sends what a hearer hands
   assert.deepEqual(reach.get("upload"), ["onSave", "later", "upload"]);
   assert.match(Object.keys(sinksIn(app)).find((k) => NETWORK.test(k)), /^upload › fetch$/);
   assert.deepEqual(practicePath(app, ["startPractice"]), { capReached: { uses: "VTBilling:1 isPro:1", via: "startPractice > capReached" } });
+});
+
+// Red team round 2 of PR #66 (TM-3): three of app.js's reads of the plan moved behind a wrapper another module
+// exports, and every count lost them; a Start gated through it passed every guard while one through isPro failed three.
+// Round 3 (RT3-TM-4): only that name was counted, and a cap through activeTimes, which reaches it, passed every
+// guard; the round 2 control called markNotified a call that reads no plan, and it reaches the wrapper too.
+test("control: a cap behind the reminders' wrapper of the plan (VTReminders.allowsSecondTime) is caught, and a call of the module that reads no plan is not", () => {
+  const app = `
+    function startPractice() { if (!VTReminders.allowsSecondTime()) return; go(); }
+    function go() { VTReminders.secondTime(VTReminders.getConfig()); }
+  `;
+  assert.deepEqual(practicePath(app, ["startPractice"]), { startPractice: { uses: "allowsSecondTime:1", via: "startPractice" } });
+});
+
+test("control: a cap through any export of the reminders that reaches its wrapper of the plan is caught, derived from the module", () => {
+  for (const name of ["activeTimes", "isDue", "evaluate", "markNotified", "answerSecondTime", "saveTimes"]) {
+    const app = `function startPractice() { if (window.VTReminders?.${name}?.({ times: ["08:00", "20:00"] })?.length < 2) return; }`;
+    assert.deepEqual(practicePath(app, ["startPractice"]), { startPractice: { uses: `VTReminders.${name}:1`, via: "startPractice" } }, name);
+  }
+  // Derived, not listed: a module's new export that reaches its listed wrapper counts on its own, any number deep.
+  const mod = `(function (global) {
+    function allowsSecondTime() { return !!global.VTBilling?.isPro?.(); }
+    function slots() { return allowsSecondTime() ? 2 : 1; }
+    function capOf() { return slots(); }
+    function plain() { return 1; }
+    global.VTX = { allowsSecondTime, cap: capOf, plain };
+  })(window);`;
+  assert.deepEqual(exportsReadingPlan(mod), ["VTX.cap"]);
+  assert.deepEqual(exportsReadingPlan(mod.replace("allowsSecondTime, cap", "cap")), [], "control: a module that exports no wrapper of the plan lends none");
 });
 
 test("control: a new prop on a known event, a new event and a new relay are each caught", () => {

@@ -578,7 +578,7 @@ export const SWEEP_CHUNK_ROWS = 5000;
  * Statements one table gets per sweep. Three of 5,000 rows is 15,000 a day,
  * above the events table's 10,000-a-day intake cap (events.js
  * EVENTS_DAILY_CAP), so the daily cron keeps up with the busiest table, and
- * eleven tables at three each (33, plus the admin route's three of its own)
+ * twelve tables at three each (36, plus the admin route's three of its own)
  * stay inside the free plan's 50 queries an invocation.
  */
 export const SWEEP_MAX_CHUNKS = 3;
@@ -611,10 +611,18 @@ function sweepTargets(at) {
     // same key, from before the ledger moved, was written earlier with the
     // same TTL, so it has expired too and cannot show through.
     ["ledger_kv", "expires_at IS NOT NULL AND expires_at <= ?1", at],
-    // Checkouts the worker opened (checkout.js): 30 days, bound or not. A
-    // bound one's link lives on in license_links; an unbound one is a
-    // checkout nobody paid for.
-    ["checkout_refs", "created_at < ?1", at - CHECKOUT_REF_TTL_SECONDS],
+    // Checkouts the worker opened (checkout.js): 30 days, bound or not, except
+    // the one an account's attempt still holds open. A bound one's link lives
+    // on in license_links; an unbound one is a checkout nobody paid for.
+    ["checkout_refs",
+      "created_at < ?1 AND ref NOT IN (SELECT ref FROM checkout_attempts WHERE state = 'open')",
+      at - CHECKOUT_REF_TTL_SECONDS],
+    // An account's checkout attempt (issue60), untouched as long as its
+    // reference, unless its checkout is still open: Creem's API has no call
+    // to expire a checkout, so the row that keeps a second payable one from
+    // being opened stays until the account's next press asks Creem what
+    // became of it (one row per account at most).
+    ["checkout_attempts", "state <> 'open' AND updated_at < ?1", at - CHECKOUT_REF_TTL_SECONDS],
     // The reconciliation's own records (reconcile.js): a run's counts after
     // 400 days, a finding 180 days after it was resolved. An open finding is
     // never swept, and neither is `revenue_events`: those are accounting

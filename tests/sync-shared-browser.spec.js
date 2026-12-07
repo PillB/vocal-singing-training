@@ -396,3 +396,60 @@ test.describe("A shared browser: the recordings go with the practice", () => {
     expect(await listed(page)).toEqual(["bruno-voice"]);
   });
 });
+
+// QA-85 stopped "Listo" for an owner question already answered in another window. The fix has a sync half
+// (useAccountOnly and addDeviceToAccount answer `answered`: SY60, SY70, node tests) and a page half, the toast, which
+// had no test (red-team round 2, TM-6; mutant SY85). Two windows of one browser both ask whose the practice is;
+// window C misses the answer given in window A, as a page in the back-forward cache hears nothing, and its own press
+// must say the question was answered elsewhere, not confirm a choice it did not make.
+test.describe("A shared browser: the owner question answered in another window", () => {
+  test.use({ viewport: { width: 1280, height: 800 } });
+
+  test("pressed in a window that missed the answer, the owner question says it was answered elsewhere", async ({ page, context }) => {
+    const worker = createWorker();
+    const bruno = PEOPLE["bruno@example.test"];
+    // A window told to stop hearing other windows' storage writes, as one kept in the back-forward cache. And the
+    // toasts, which the e2e flag keeps quiet, shown: they are what this test reads.
+    await context.addInitScript(() => {
+      try {
+        sessionStorage.setItem("vt_debug", "1");
+      } catch {
+        /* ignore */
+      }
+      window.addEventListener(
+        "storage",
+        (e) => {
+          if (window.__vtDeaf) e.stopImmediatePropagation();
+        },
+        true
+      );
+    });
+    await bootAsAna(page, worker);
+    await saveTake(page, "ana-take-1");
+    expect((await page.evaluate(() => window.VTSync.syncNow())).ok, "control: the laptop's practice is Ana's on record").toBe(true);
+    const winC = await context.newPage();
+    await bootAsAna(winC, worker);
+
+    // Bruno signs in in window A; window C follows.
+    await openPanel(page);
+    await page.click("#btn-logout");
+    await expect(page.locator("#account-logged-out")).toBeVisible({ timeout: 8000 });
+    await signInByCode(page, bruno.email);
+    await page.waitForFunction((id) => window.VTAccount.getState().account?.id === id, bruno.id);
+    await winC.waitForFunction((id) => window.VTAccount.getState().account?.id === id, bruno.id);
+    await openPanel(winC);
+    await expect(winC.locator("#account-other-owner"), "control: window C asks too").toBeVisible();
+    await winC.evaluate(() => {
+      window.__vtDeaf = true;
+    });
+
+    await expect(page.locator("#account-other-owner")).toBeVisible();
+    await page.click("#btn-owner-mine");
+    await expect(page.locator("#toast"), "control: the answer given is confirmed").toHaveText("Listo: ves solo la práctica de tu cuenta.");
+    await expect(page.locator("#account-other-owner")).toBeHidden();
+
+    await expect(winC.locator("#account-other-owner"), "control: window C missed the answer").toBeVisible();
+    await winC.click("#btn-owner-mine");
+    await expect(winC.locator("#toast"), "window C's press changed nothing, and says so").toHaveText("Ya se respondió en otra ventana: esta pregunta no cambió nada.");
+  });
+});

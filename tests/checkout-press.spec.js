@@ -516,3 +516,115 @@ test.describe("with the worker checkout on, a browser that cannot sign in still 
     expect(state.checkouts).toEqual([]);
   });
 });
+
+// issue60 and issue61: what the worker now refuses, and why, said to the
+// person; nothing navigates, nothing signs them out.
+test.describe("one payable checkout per account, and a portal only for the payer", () => {
+  test.use({ locale: "en-US", timezoneId: "America/New_York" });
+
+  test("another tab opening a checkout: told to press again, and the next press goes to the checkout handed back", async ({ page }) => {
+    const state = freshState({ checkoutAnswer: [409, { ok: false, reason: "checkout_pending", retryAfter: 3 }] });
+    const { navigations, cta } = await signedInPricing(page, state);
+    await cta.click();
+    await expect(page.locator("#toast")).toContainText(/already opening, in this tab or another/);
+    await expect(cta).toBeEnabled();
+    expect(navigations).toEqual([]);
+    expect(await sessionNow(page)).toEqual({ signedIn: true, stored: true });
+    // Pressed again: the worker hands back the account's open checkout.
+    state.checkoutAnswer = [200, { ok: true, url: CHECKOUT_PAGE, plan: "pro_monthly", provider: "creem", resumed: true }];
+    await cta.click();
+    await expect.poll(() => navigations).toEqual([CHECKOUT_PAGE]);
+    expect(state.checkouts).toHaveLength(2);
+  });
+
+  test("a refused keyboard press keeps the person on the button they pressed", async ({ page }) => {
+    const state = freshState({ checkoutAnswer: [409, { ok: false, reason: "checkout_pending", retryAfter: 3 }] });
+    const { navigations, cta } = await signedInPricing(page, state);
+    await cta.focus();
+    await page.keyboard.press("Enter");
+    await expect(page.locator("#toast")).toContainText(/already opening/);
+    await expect(cta).toBeEnabled();
+    // Wrong: the press disabled the focused button and the focus fell to the
+    // page, so the next Tab starts again from the top.
+    await expect(cta).toBeFocused();
+    expect(navigations).toEqual([]);
+  });
+
+  test("a checkout for another plan still open: told which, and the page is not sent to it", async ({ page }) => {
+    const state = freshState({
+      checkoutAnswer: [409, { ok: false, reason: "checkout_open", plan: "pro_yearly", currency: "USD", url: "https://checkout.creem.io/ch_other" }]
+    });
+    const { navigations, cta } = await signedInPricing(page, state);
+    await cta.click();
+    // Wrong: a silent nothing, or "couldn't open the checkout", which invites
+    // pressing until a second subscription is opened elsewhere.
+    await expect(page.locator("#toast")).toContainText(/Pro yearly checkout open/);
+    await expect(page.locator("#toast")).not.toContainText(/couldn't open the checkout/);
+    await expect(cta).toBeEnabled();
+    expect(navigations).toEqual([]);
+  });
+
+  test("the same plan open in other money: told it is the currency, not sent round to press the same plan again", async ({ page }) => {
+    const state = freshState({
+      checkoutAnswer: [409, { ok: false, reason: "checkout_open", plan: "pro_monthly", currency: "EUR", url: "https://checkout.creem.io/ch_eur" }]
+    });
+    const { navigations, cta } = await signedInPricing(page, state);
+    await cta.click();
+    // Wrong: "Choose Pro monthly to finish it", which is the press just refused.
+    await expect(page.locator("#toast")).toContainText(/for this plan open in another currency/);
+    await expect(page.locator("#toast")).not.toContainText(/Choose Pro monthly/);
+    expect(navigations).toEqual([]);
+  });
+
+  test("a checkout paid but not yet confirmed: told there is nothing more to pay, and the account is asked again", async ({ page }) => {
+    const state = freshState({ checkoutAnswer: [409, { ok: false, reason: "checkout_completing", plan: "pro_monthly" }] });
+    const { navigations, cta } = await signedInPricing(page, state);
+    const asked = page.waitForRequest((r) => r.url().endsWith("/v1/me") && r.method() === "GET");
+    await cta.click();
+    await expect(page.locator("#toast")).toContainText(/nothing more to pay/);
+    await asked;
+    expect(navigations).toEqual([]);
+  });
+
+  test("Manage on a subscription somebody else paid for: told who can manage it, never sent to a portal, still signed in", async ({ page }) => {
+    const state = freshState({ linked: true, portalAnswer: [403, { ok: false, reason: "payer_unverified", providers: ["creem"], recovery: "creem_login" }] });
+    const { navigations } = await signedInPricing(page, state);
+    await expect.poll(() => licenceNow(page)).toEqual({ pro: true, provider: "creem", accountId: ACCOUNT.id });
+    const manage = page.locator("#btn-manage-billing");
+    await expect(manage).toBeVisible();
+    await manage.click();
+    // Wrong: "We couldn't open your billing portal ... write to us", which
+    // sends them to ask an operator for somebody else's billing.
+    await expect(page.locator("#toast")).toContainText(/paid from another email address, and only the payer can manage it/);
+    await expect(page.locator("#toast")).toContainText(/creem\.io\/my-orders\/login/);
+    await expect(manage).not.toHaveAttribute("aria-busy", "true");
+    expect(await sessionNow(page)).toEqual({ signedIn: true, stored: true });
+    expect(state.portals).toBe(1);
+    expect(navigations).toEqual([]);
+  });
+
+  test("Manage on a subscription paid from this very address, not yet proved: told to sign in by emailed code, not that somebody else paid", async ({ page }) => {
+    const state = freshState({ linked: true, portalAnswer: [403, { ok: false, reason: "payer_unverified", providers: ["creem"], recovery: "email_code" }] });
+    const { navigations } = await signedInPricing(page, state);
+    await expect.poll(() => licenceNow(page)).toEqual({ pro: true, provider: "creem", accountId: ACCOUNT.id });
+    await page.locator("#btn-manage-billing").click();
+    // Wrong: "paid from another email address", which tells a buyer that a
+    // stranger paid for their own purchase.
+    await expect(page.locator("#toast")).toContainText(/sign in with a code emailed to it/);
+    await expect(page.locator("#toast")).not.toContainText(/another email address/);
+    expect(await sessionNow(page)).toEqual({ signedIn: true, stored: true });
+    expect(navigations).toEqual([]);
+  });
+
+  test("Manage on a subscription paid from this very address, where no code can be emailed: sent to Creem's sign-in with it", async ({ page }) => {
+    const state = freshState({ linked: true, portalAnswer: [403, { ok: false, reason: "payer_unverified", providers: ["creem"], recovery: "creem_own" }] });
+    const { navigations } = await signedInPricing(page, state);
+    await expect.poll(() => licenceNow(page)).toEqual({ pro: true, provider: "creem", accountId: ACCOUNT.id });
+    await page.locator("#btn-manage-billing").click();
+    // Wrong: "sign in with a code", where this deployment sends none, or
+    // "paid from another email address", which is not so.
+    await expect(page.locator("#toast")).toContainText(/creem\.io\/my-orders\/login with this same address/);
+    await expect(page.locator("#toast")).not.toContainText(/another email address|code emailed/);
+    expect(navigations).toEqual([]);
+  });
+});

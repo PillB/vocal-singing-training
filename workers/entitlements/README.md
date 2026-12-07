@@ -103,6 +103,10 @@ customer's Pro for good.
   and from the pricing panel's re-check button after that);
 - a Mercado Pago subscription still `authorized` whose period ended when a
   charge's money went back (a refund or a chargeback): it charges again.
+- a Stripe subscription still `active` whose period a refund ended while a
+  later period was on record with no payment for it known yet (a switch to
+  yearly whose invoice is processed after the refund of month one): that
+  period's own payment gives it back (VG-132).
 - a Stripe subscription still `active` whose period is over with a renewal
   that failed and has not been paid since, when only the failed invoice has
   been processed (VG-103: the invoice is not the status) and the
@@ -294,7 +298,7 @@ paid:<licenseId>                      {paidAt?, periodEnd?}                     
 ended:<licenseId>                     {endedAt, periodEnd, periodEndIfPaid?,    the Stripe subscription was deleted
                                        paidAtWhenEnded?}
 reversed:<licenseId>                  {reversedChargeAt, reversedAt,            a charge's money went back (refund, chargeback)
-                                       reversedPaymentId?}
+                                       reversedPaymentId?, reversedPayments?}
 charged:<licenseId>                   chargedAt                                 when the latest charge that went through was made
 refused:<provider>:<eventId>          unix seconds                    30d TTL   when that event was first unprocessable (an MP resource
                                                                                 its API refuses; a Stripe refund of a payment we do
@@ -314,7 +318,10 @@ concurrent writes of the record wins. Every read of a record applies them over
 it. `reversed:` holds the latest refunded or charged-back charge, with the
 payment it named when the provider named one (read back with that name, so
 a refund is judged by which payment went back, not only by when it was
-charged: VG-131), and
+charged: VG-131), and every payment whose money went back, the latest twelve,
+which a write merges with what the key holds when read again just before it,
+so a refund written from an older copy of the record still keeps one already
+in the key; and
 `charged:` the latest charge that went through (and so the interval it bought),
 as the record does. `paid:` holds when the latest confirmed payment was made
 and the period end it named (an invoice's; a checkout names none). A key
@@ -489,8 +496,9 @@ Consequences worth understanding before you ship:
   debit's own `past_due`) is stale, as it was when the invoice said
   "active". A Stripe cancellation is a deletion, which applies whatever the
   clock says. The cost, as on `main`: a subscription snapshot sent before
-  the money and processed after it (a scheduled cancellation set while a
-  SEPA debit was settling) waits for the subscription's next event. A
+  the money and processed after it is refused as stale, so a switch to
+  yearly made while a SEPA debit was settling keeps the month until the
+  switch's own invoice brings the year. A
   Mercado Pago `pending` license's money does not move it, so a
   cancellation sent before a first instalment approved after it still ends
   the subscription in either order; nor does a one-off payment's invoice,
@@ -586,12 +594,13 @@ Consequences worth understanding before you ship:
   delivery order depends on the race too. A subscription cancelled while it
   was past due used to (VG-100): it kept none of the unpaid period only when
   the past due was processed first. Dunning is now a log of dated facts on
-  the record (`dunningFacts`: the latest 12, and three more however old:
-  the latest debt and return to active, which a plan change's later
-  failures hang on, and the first payment for the furthest period any
-  payment named, which a restore names as that period's buyer and which,
-  for a card checkout declined and paid at once, clears the debt in its own
-  second), kept whatever the order. A
+  the record (`dunningFacts`: the latest 12, and older ones a rule reads,
+  however old: the latest debt and return to active, which a plan change's
+  later failures hang on; the payment in that debt's own second, which for
+  a card checkout declined and paid at once makes it no debt; and the first
+  payment for the period the record holds and for the one a payment would
+  give back, which a restore names as that period's buyer), kept whatever
+  the order. A
   debt: a failed Stripe first or renewal invoice; a Stripe subscription `past_due`, `unpaid`,
   `paused` or `incomplete`; the end of the period a Creem expiry reached; a
   Creem `subscription.past_due` or `subscription.unpaid`, or a snapshot
@@ -1214,23 +1223,46 @@ webhook → claim → token flow through the router with a fake `fetch`.
   which errs toward keeping access — the right side to err on for a credit the
   customer did not ask to lose a month for.
 
-  A refund also ends only what its payment bought. The record keeps the end
-  the named payment bought (`periodPaymentEnd`); when the period held runs
-  more than the same week of slack past it, a later event carried it there (a
-  renewal's or a plan change's snapshot, a deletion's), and whether that was
-  paid is for its own payment or dunning to say, not for this refund. The
-  exception is a debt open when the refund was made: then nobody has paid for
-  the rest, so the refund ends access (402, which a retry that is then paid
-  lifts), as before; the switch's own payment, when it comes, gives the period
-  back (`refundLeavesPeriod`). Before
-  (round 6 of the VG-99 follow-up), a refund of month one processed before a
-  switch to yearly's own payment ended the year, and once the deletion was
-  processed too nothing gave it back. For the same reason money that names no
-  payment and lengthens the period by no more than that week paid the same
-  period and leaves the claim in place: a subscription's checkout, counted one
-  plan interval from when its money arrived, used to clear the first invoice's
-  claim, and the arithmetic then counted month one's charge as a year after
-  the switch.
+  A refund also ends only what its payment bought, and leaves the rest only
+  on evidence that somebody paid for it. The record keeps the end the named
+  payment bought (`periodPaymentEnd`); when the period held runs more than
+  the same week of slack past it, a later event carried it there (a
+  renewal's or a plan change's snapshot, a trial that moved the billing
+  date, a deletion's). The refund leaves that period standing only when a
+  payment for a period ending past the refunded one is on record and its own
+  money has not gone back (`refundLeavesPeriod`, `laterPaymentKnown`).
+  Otherwise it ends access at the refund and keeps the period for that later
+  payment to give back (`periodEndIfPaid`): while the subscription is open
+  the answer is 402, not 403 (`awaitsLaterPayment`), so the browser keeps its
+  licence for the payment, which gives the period back when it comes; after
+  a deletion, a payment made before it restores it. Round 6 of the VG-99
+  follow-up left the period standing whenever no debt was open at the
+  refund, and so gave out a period nobody paid for whenever the event that
+  carried it brought neither money nor a debt: a yearly plan whose billing
+  date a trial had moved kept 370 days after its annual payment was refunded,
+  a renewal cancelled in its invoice's draft hour kept month two after month
+  one was refunded, and a switch to yearly whose invoice failed an hour after
+  the refund kept the unpaid year. The cost of asking for evidence: between
+  a refund of month one and the switch's own payment, the customer gets 402
+  rather than Pro, the side Stripe's advice to extend access on
+  `invoice.paid` puts it on. Before round 6, a refund of month one processed
+  before a switch to yearly's own payment ended the year, and once the
+  deletion was processed too nothing gave it back. For the same reason money
+  that names no payment and lengthens the period by no more than that week
+  paid the same period and leaves the claim in place: a subscription's
+  checkout, counted one plan interval from when its money arrived, used to
+  clear the first invoice's claim, and the arithmetic then counted month
+  one's charge as a year after the switch. An invoice whose total is 0 (a
+  trial's: "The customer receives a 0 USD invoice") is no money at all: it
+  neither claims nor clears a period, restores nothing after a deletion and
+  writes no `paid:` key (VG-133). One settled from the customer's credit
+  balance pays 0 but has a total, and is money.
+
+  The record also remembers every payment whose money went back, the latest
+  twelve (`reversedPayments`, in the `reversed:` key too), not only the
+  latest charge's reversal: with a month's own payment refunded and then an
+  older invoice's late payment refunded too, a late `active`, or a payment
+  dated before the deletion, used to give the month back.
 
   The remedy for a current-API renewal is the one that always worked:
   cancel the subscription in Stripe, which ends renewals, and revoke the grant

@@ -738,6 +738,13 @@ function mapInvoice(invoice, env, paid) {
     // whether an earlier payment did.
     paid: paid && !unlisted ? true : undefined,
     paymentId: paid && !unlisted ? paymentIdForInvoice(invoice) : null,
+    // An invoice whose total is nothing (a trial's, which Stripe issues when a
+    // trial moves the billing date: "The customer receives a 0 USD invoice")
+    // bought no period, so it neither names nor clears the payment a refund
+    // is judged by (store.js `notePeriodPayment`). The total, not the amount
+    // paid: one settled from the customer's credit balance has a total and
+    // pays 0, and that is money.
+    chargedNothing: paid && invoice && invoice.total === 0 ? true : undefined,
     // The period money paid for. A failed invoice paid for none.
     periodEnd: paid ? unixOrNull(line && line.period && line.period.end) : undefined,
     // An invoice is about one billing period, not the subscription's current

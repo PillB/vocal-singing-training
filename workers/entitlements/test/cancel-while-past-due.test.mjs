@@ -1311,9 +1311,11 @@ for (const [store, makeEnv] of ENVS) {
     // A, and the reversed: key keeps one reversal, the latest charge. A's
     // refund after B's overwrote it with a payment that bought nothing, so
     // the read gave the month back: 200 with a token to R3 after every cent
-    // went back, written into the record by the next webhook, in the 18
-    // orders where the restore ran (round 4 and main: 403, round 5's
-    // provider order too).
+    // went back, written into the record by the next webhook, in 11 of the
+    // 24 orders (B's refund then A's), on D1 and KV alike: both stores read
+    // through `getEntitlement` (round 4 and main: 403, round 5's provider
+    // order too). Refunds processed before the late events are in
+    // test/refund-evidence.test.mjs.
     const refundB = cyRefund("pi_cy_b", CY_R2);
     const refundA = cyRefund("pi_cy_a", CY_A_PAID);
     for (const order of permutations(Object.keys(CY_GROUPS))) {
@@ -1375,14 +1377,55 @@ test("VG-100, Stripe, KV: with nothing refunded, the same older copy leaves the 
 });
 
 test("VG-131, Stripe, KV: a refund of the older payment alone leaves the month B bought when an older copy of the record is written last", async () => {
-  // The read applies the `reversed:` key to the older copy. Wrong before
-  // (main included): the key's payment was dropped on the way, and A's
-  // charge, two days old on a monthly plan, seemed to cover the month: 403.
+  // The read applies the `reversed:` key to the older copy. Wrong on round 5
+  // for VG-131's reason: the key's payment was dropped on the way, and A's
+  // charge, two days old on a monthly plan, seemed to cover the month: 403 at
+  // the refund. Main and round 4 are red here only because no restore gives
+  // the month back after the deletion at all (403 at the cancellation, with
+  // nothing refunded too); the case with no deletion, below, shows VG-131 on
+  // main.
   assertKeeps(await cycleOlderCopyLast([cyRefund("pi_cy_a", CY_A_PAID)]), CY_R3, "deleted, A paid, A refunded, older copy written last");
 });
 
 test("VG-131 control, Stripe, KV: a refund of B, the month's own payment, ends it when an older copy of the record is written last", async () => {
   assertEndedAt(await cycleOlderCopyLast([cyRefund("pi_cy_b", CY_R2)]), NOW - 3600, "deleted, A paid, B refunded, older copy written last");
+});
+
+/**
+ * The same history with no deletion: A paid late and then refunded, and a
+ * subscription snapshot written last by a worker that read the record before
+ * A's payment. The read applies the `paid:` and `reversed:` keys to that copy.
+ */
+async function openOlderCopyLast(refunds) {
+  const env = createTestEnv();
+  const { bPaid, aDeclined, aPaid } = CY_GROUPS;
+  await deliverAll(env, [...CY_HISTORY, ...bPaid, ...aDeclined]);
+  const beforePayment = new Map(env.ENTITLEMENTS.store);
+  await deliverAll(env, [...aPaid, ...refunds]);
+  await deliverAll(staleEnv(env, beforePayment), [sEvent("evt_cy_snapshot_open", "customer.subscription.updated", CY_R2 + 60, sSub("active", CY_R3))]);
+  return licenseAnswer(env, "stripe", "sub_vg");
+}
+
+test("VG-131, Stripe, KV: with no deletion, a refund of the older payment leaves the month B bought when an older copy of the record is written last", async () => {
+  // Found by the red team of round 6 (#10). Wrong on main, round 4 and round
+  // 5: 402 suspended at the refund, A's recent charge read by arithmetic as
+  // paying for B's month.
+  const o = await openOlderCopyLast([cyRefund("pi_cy_a", CY_A_PAID)]);
+  assert.equal(o.status, 200, describe(o));
+  assert.equal(typeof o.token, "string", "a token");
+  assert.equal(o.record.periodEnd, CY_R3, describe(o));
+});
+
+test("VG-131 control, Stripe, KV: with no deletion and nothing refunded the same older copy keeps the month, and a refund of B ends it", async () => {
+  const kept = await openOlderCopyLast([]);
+  assert.equal(kept.status, 200, describe(kept));
+  assert.equal(kept.record.periodEnd, CY_R3, describe(kept));
+  // Ended at B's refund. 402, not 403: the older copy still holds A's debt
+  // open (VG-121, the KV race), so it reads as a payment due.
+  const ended = await openOlderCopyLast([cyRefund("pi_cy_b", CY_R2)]);
+  assert.equal(ended.token, undefined, `B refunded: ${describe(ended)}`);
+  assert.equal(ended.status, 402, `B refunded: ${describe(ended)}`);
+  assert.ok(ended.record.periodEnd <= NOW - 3600, `B refunded: ${describe(ended)}`);
 });
 
 // A yearly plan with routine updates (found by the red team of round 5):
@@ -1398,7 +1441,8 @@ test("VG-131 control, Stripe, KV: a refund of B, the month's own payment, ends i
 // routine updates the annual payment's fact is gone, and round 5 (like round
 // 4 and main, there at any count) named the proration: Pro after the year's
 // money went back, and a paid year taken away by a refund of the proration.
-// The record's own claim on the period comes first now.
+// The log now also keeps the first payment for the period the record holds
+// however old (`keptFacts`), so the restore still names the annual payment.
 const Y_0 = NOW - 200 * DAY;
 const Y_E = Y_0 + 365 * DAY;
 const Y_U = NOW - 20 * DAY;
@@ -1571,8 +1615,10 @@ for (const [store, makeEnv] of ENVS) {
   }
 
   test(`VG-100, Stripe, ${store}: the same SEPA switch never paid ends at the cancellation in all 6 orders`, async () => {
-    // What the year above is kept for. Wrong on main in 1 of the 6 orders
-    // (the deletion processed before the switch: the unpaid year, VG-100).
+    // What the year above is kept for. Wrong on main in 4 of the 6 orders:
+    // the unpaid year in one (the deletion before the switch, VG-100), the
+    // first month kept past a cancellation with the switch's debt open in
+    // three; round 3 in 2.
     const { switchPaid, ...groups } = G_GROUPS;
     assert.equal(switchPaid.length, 2, "control: the switch's payment is what is left out");
     for (const order of permutations(Object.keys(groups))) {

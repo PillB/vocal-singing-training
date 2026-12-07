@@ -188,7 +188,11 @@ test("a cancellation heard of first does not presume the subscription was never 
 
 // Planted defect: a reversal of the payment that bought the period outranks the
 // slot even when that same payment's reversal already holds it (the last
-// clause of `namesPeriodPayment` dropped).
+// clause of `namesPeriodPayment` dropped). Since round 7 of the VG-99
+// follow-up the record also lists every reversed payment with the earliest
+// time its money went back (`mergeReversedPayments`), so this test stays green
+// with either the list or that clause alone. Mutant WS5 is now killed on
+// Creem in refund-evidence.test.mjs, where license.js reads the slot itself.
 // Goal: of two reversals of the same charge, the earlier moment the money went
 // back is the one the license keeps (`noteReversal`'s date rule), so the
 // license goes on reporting that access ended at the refund, not at a dispute

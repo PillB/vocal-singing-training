@@ -554,6 +554,9 @@ export function isManagedSubscription(entitlement) {
  *     licence id to get Pro back with (red team rt2, truth-1);
  *   - a payment that failed with nothing paid since (a delayed payment method
  *     that did not clear): the subscription's invoice can still be paid;
+ *   - an "active" one whose period a refund ended while a later period, not
+ *     yet known to be paid, was already on record (`awaitsLaterPayment`):
+ *     that period's own payment gives it back;
  *   - a Mercado Pago subscription still authorized, whatever ended its
  *     period: the paid interval running out before the next charge is
  *     processed, a charge turned down, or a charge's money going back (a
@@ -606,7 +609,21 @@ export function isSuspended(entitlement, nowSeconds) {
     return true;
   }
   return entitlement.status === "active"
-    && (chargedAgainByItself(entitlement) || dunningStateAt(entitlement, nowSeconds) === "open");
+    && (chargedAgainByItself(entitlement) || awaitsLaterPayment(entitlement) || dunningStateAt(entitlement, nowSeconds) === "open");
+}
+
+/**
+ * Whether a refund ended a period that ran past what its payment bought, with
+ * the later period's own payment not yet known (store.js `endPeriodAtReversal`
+ * keeps that period as `periodEndIfPaid`): the switch to yearly whose invoice
+ * is processed after the refund of month one, a renewal's. That payment
+ * gives the period back when it comes, so the refusal is 402, not a 403 on
+ * which the browser forgets its licence.
+ * @param {Object} entitlement Stored entitlement record (not deleted).
+ * @returns {boolean}
+ */
+function awaitsLaterPayment(entitlement) {
+  return Number.isFinite(entitlement.periodEndIfPaid) && entitlement.periodEndIfPaid > entitlement.periodEnd;
 }
 
 /**

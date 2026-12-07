@@ -136,3 +136,8 @@ import "./cancel-while-past-due.test.mjs";
 // or an older invoice paid, and a cancelled Mercado Pago preapproval stays
 // cancelled after a late charge, which still buys its month (VG-103).
 import "./money-not-status.test.mjs";
+// A refund or a dispute of the payment that bought a period ends it unless a
+// later payment for the rest is known, and waits at 402 for that payment
+// while the subscription is open; a trial's 0 USD invoice is no money; every
+// payment whose money went back is remembered (VG-132, VG-133, VG-100).
+import "./refund-evidence.test.mjs";

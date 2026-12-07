@@ -470,7 +470,10 @@ export function runParallel(conds, { data, corpusDir, silver, stride, quick, wor
       (list) =>
         new Promise((resolve, reject) => {
           const w = new Worker(fileURLToPath(import.meta.url), { workerData: { data, corpusDir, silver, stride, quick, conds: list } });
-          w.on("message", (m) => out.set(m.id, m.perTrack));
+          w.on("message", (m) => {
+            out.set(m.id, m.perTrack);
+            process.stderr.write(`  ${out.size} of ${conds.length} conditions (${m.id})\n`);
+          });
           w.on("error", reject);
           w.on("exit", (code) => (code ? reject(new Error(`worker exited ${code}`)) : resolve()));
         })

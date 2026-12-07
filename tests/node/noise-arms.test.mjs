@@ -250,7 +250,7 @@ test("each in-process arm has a licence judgement, and fetching checks the pre-r
 
 import { trackerFrames, trackerEntry, trackerInput, TRACKER_LEVEL_DB, onFreshArm } from "../../qa/eval/arms/run-arms.mjs";
 import { activeLevel } from "../../qa/eval/noise-mix.mjs";
-import { pcm16Wav, alignCapture } from "../../qa/eval/arms/chrome-ns.mjs";
+import { pcm16Wav, alignCapture, captureSlips, EARLY_SAMPLES } from "../../qa/eval/arms/chrome-ns.mjs";
 import { secondOpinion, noteCounts, noteMetricsOf } from "../../qa/eval/noise-metrics.mjs";
 
 test("a tracker is read at each annotation's time: its nearest frame, voiced only at its bar", () => {
@@ -332,4 +332,26 @@ test("Chromium's fake microphone gets 16-bit audio scaled only to avoid clipping
   assert.equal(a.lag, 1234);
   assert.equal(a.y.length, x.length);
   assert.ok(Math.abs(a.y[10] - 0.3 * x[10]) < 1e-7);
+  // a capture that started 509 samples into the file (seen in Chromium): a negative lag, its missed head silent
+  const late = alignCapture(x, x.subarray(509), 3000);
+  assert.equal(late.lag, -509);
+  assert.deepEqual([late.y[508], late.y[509], late.y[2000]], [0, x[509], x[2000]]);
+  assert.ok(EARLY_SAMPLES >= 2400, "50 ms early is still found");
+});
+
+test("a capture that drops a 10 ms buffer is caught from the second it slips; a whole one, or one whose noise was removed, is not", () => {
+  const sr = 48000;
+  const r = prngA(5);
+  const voice = Float32Array.from({ length: 8 * sr }, (_, i) => 0.3 * Math.sin((2 * Math.PI * 220 * i) / sr) * (1 + 0.5 * Math.sin((2 * Math.PI * 3 * i) / sr)) + 0.05 * (r() - 0.5));
+  const noise = Float32Array.from({ length: 8 * sr }, () => 0.3 * (r() - 0.5));
+  const x = voice.map((v, i) => v + noise[i]);
+  assert.deepEqual(captureSlips(x, x), [], "the mixture itself");
+  assert.deepEqual(captureSlips(x, voice.map((v) => 0.8 * v)), [], "the voice alone, its noise suppressed, scaled down");
+  const dropped = new Float32Array(x.length);
+  dropped.set(x.subarray(0, 5 * sr));
+  dropped.set(x.subarray(5 * sr + 480), 5 * sr);
+  const slips = captureSlips(x, dropped);
+  assert.ok(slips.length >= 1, "the dropped buffer is seen");
+  assert.ok(slips.every((g) => g.sec >= 4 && g.offset === -480), `every slip is after 4 s and 480 samples early: ${JSON.stringify(slips)}`);
+  assert.deepEqual(captureSlips(x, new Float32Array(x.length)), [], "an empty capture has no block that matches anywhere");
 });

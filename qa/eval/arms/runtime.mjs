@@ -136,8 +136,9 @@ export async function aec3(pkgDir) {
 
 /**
  * The lag (samples, 0 to maxLag) at which `y` best matches `x`: the peak of
- * their cross-correlation (by FFT, over the whole signal), with its value
- * normalised by both energies. An arm's own delay.
+ * their cross-correlation (by FFT, over the whole signal; y may run longer
+ * than x), with its value normalised by the energies of x and of the span of
+ * y it matched. An arm's own delay.
  */
 export function measureDelay(x, y, maxLag) {
   const len = Math.min(x.length, y.length);
@@ -145,7 +146,8 @@ export function measureDelay(x, y, maxLag) {
   while (n < len + maxLag) n <<= 1;
   const [xr, xi, yr, yi] = [new Float64Array(n), new Float64Array(n), new Float64Array(n), new Float64Array(n)];
   xr.set(x.subarray(0, len));
-  yr.set(y.subarray(0, len));
+  // y as far as the longest lag reaches: n >= len + maxLag, so no product wraps around
+  yr.set(y.subarray(0, Math.min(y.length, len + maxLag)));
   fft(xr, xi);
   fft(yr, yi);
   // conj(X)·Y: its inverse at lag L is sum x[i]·y[i + L]
@@ -157,8 +159,8 @@ export function measureDelay(x, y, maxLag) {
   fft(xr, xi, true);
   let best = 0;
   for (let lag = 1; lag <= maxLag; lag++) if (xr[lag] > xr[best]) best = lag;
-  const energy = (a) => a.subarray(0, len).reduce((s, v) => s + v * v, 0);
-  return { lag: best, r: xr[best] / Math.sqrt(energy(x) * energy(y) || 1) };
+  const energy = (a, from) => a.subarray(from, from + len).reduce((s, v) => s + v * v, 0);
+  return { lag: best, r: xr[best] / Math.sqrt(energy(x, 0) * energy(y, best) || 1) };
 }
 
 /** `y` advanced by `lag` samples (its delay compensated), zero-padded at the end. */

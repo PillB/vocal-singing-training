@@ -6,10 +6,18 @@
  * false, autoGainControl: false } and recorded by an AudioWorklet at 48 kHz.
  * Capture is real time, so several browsers run at once.
  *
- * The capture starts at an unknown moment of the file: it is aligned to the
- * mixture by cross-correlation (the lag is kept), then cut to the mixture's
- * length. The same clean files captured with noiseSuppression false give
- * the baseline lag; the difference is the suppressor's own delay.
+ * The capture starts at an unknown moment of the file, a little before or
+ * after its first sample: it is aligned to the mixture by cross-correlation
+ * (the lag is kept; a negative one means the capture missed the file's first
+ * samples), then cut to the mixture's length. The same clean files captured
+ * with noiseSuppression false give the baseline lag; the difference is the
+ * suppressor's own delay.
+ *
+ * Under CPU load Chromium's audio path drops or repeats 10 ms buffers, which
+ * moves every later sample (seen: 480 samples from 14 s on). Such a capture
+ * would be scored at the wrong moments, so each second of it is checked
+ * against the mixture at the global lag and a capture that slips is taken
+ * again (captureSlips, at most CAPTURE_TRIES times).
  */
 import http from "node:http";
 import { createRequire } from "node:module";
@@ -64,12 +72,40 @@ export function pcm16Wav(x, sr) {
   return { bytes: b, gain };
 }
 
-/** The capture aligned to the mixture: the lag of best match within `maxLag`, then the mixture's length from there. */
+/** How far before the file's first sample a capture may have started (the head it missed stays silent). */
+export const EARLY_SAMPLES = 4800;
+
+/**
+ * The capture aligned to the mixture: the lag of best match from
+ * -EARLY_SAMPLES to `maxLag`, then the mixture's length from there.
+ */
 export function alignCapture(x, y, maxLag) {
-  const { lag, r } = measureDelay(x, y, maxLag);
+  const padded = new Float32Array(EARLY_SAMPLES + y.length);
+  padded.set(y, EARLY_SAMPLES);
+  const { lag, r } = measureDelay(x, padded, maxLag + EARLY_SAMPLES);
   const out = new Float32Array(x.length);
-  out.set(y.subarray(lag, lag + x.length));
-  return { y: out, lag, r };
+  out.set(padded.subarray(lag, lag + x.length));
+  return { y: out, lag: lag - EARLY_SAMPLES, r };
+}
+
+/** Takes of one recording before the run gives up on it. */
+export const CAPTURE_TRIES = 5;
+
+/**
+ * The seconds of an aligned capture that sit at another lag than the whole:
+ * each 1 s block of the mixture with sound in it is matched within +-50 ms;
+ * a block that matches (r >= 0.3; one the suppressor emptied does not) more
+ * than 2 samples off is a slip. Returns [{ sec, offset }].
+ */
+export function captureSlips(x, y, { block = 48000, search = 2400, minR = 0.3 } = {}) {
+  const out = [];
+  for (let s = search; s + block + search <= Math.min(x.length, y.length); s += block) {
+    const xb = x.subarray(s, s + block);
+    if (Math.sqrt(xb.reduce((e, v) => e + v * v, 0) / block) < 1e-3) continue;
+    const { lag, r } = measureDelay(xb, y.subarray(s - search, s + block + search), 2 * search);
+    if (r >= minR && Math.abs(lag - search) > 2) out.push({ sec: s / 48000, offset: lag - search });
+  }
+  return out;
 }
 
 /**
@@ -89,7 +125,8 @@ export async function captureAll(files, { ns = true, parallel = 8, maxLagSec = 1
   let next = 0;
   const one = async (f) => {
     const x = readWav(f.wav).x;
-    const browser = await chromium.launch({ args: ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream", `--use-file-for-fake-audio-capture=${f.wav}%noloop`, "--autoplay-policy=no-user-gesture-required"] });
+    // CHROMIUM_PATH: a Chromium other than the one this Playwright downloads (as qa/eval/pitch-cpu.mjs).
+    const browser = await chromium.launch({ ...(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {}), args: ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream", `--use-file-for-fake-audio-capture=${f.wav}%noloop`, "--autoplay-policy=no-user-gesture-required"] });
     try {
       const page = await browser.newPage();
       await page.goto(url);
@@ -99,6 +136,8 @@ export async function captureAll(files, { ns = true, parallel = 8, maxLagSec = 1
       const buf = Buffer.from(got.b64, "base64");
       const y = new Float32Array(buf.buffer, buf.byteOffset, buf.length / 4);
       const a = alignCapture(x, y, Math.round(maxLagSec * 48000));
+      const slips = captureSlips(x, a.y);
+      if (slips.length) throw Object.assign(new Error(`${f.wav}: the capture slipped at ${slips.map((g) => `${g.sec} s by ${g.offset}`).join(", ")}`), { slips });
       writeFileSync(f.out, floatWav(a.y, 48000));
       return { lag: a.lag, r: a.r, settings: got.settings, cpuSec, audioSec: x.length / 48000 };
     } finally {
@@ -108,12 +147,12 @@ export async function captureAll(files, { ns = true, parallel = 8, maxLagSec = 1
   const lanes = Array.from({ length: Math.min(parallel, files.length) }, async () => {
     while (next < files.length) {
       const k = next++;
-      for (let attempt = 0; ; attempt++) {
+      for (let attempt = 1; ; attempt++) {
         try {
-          results[k] = await one(files[k]);
+          results[k] = { ...(await one(files[k])), tries: attempt };
           break;
         } catch (e) {
-          if (attempt >= 2) throw e;
+          if (attempt >= CAPTURE_TRIES) throw new Error(`${e.message} (${attempt} takes; run fewer browsers at once)`);
         }
       }
     }

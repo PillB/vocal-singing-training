@@ -260,11 +260,15 @@ const ARMS_EVAL = [
   ["NA25 a note the tracker cannot read keeps the detector's reading", "qa/eval/noise-metrics.mjs", "    if (a != null && b != null && Math.abs(1200 * (a - b)) < tol) continue;", "    if (a != null && (b == null || Math.abs(1200 * (a - b)) < tol)) continue;", "second opinion"],
   ["NA26 S2's coverage keeps the sign of the not-measured change", "qa/eval/arms/run-arms.mjs", "cleanCoverage: nm ? { point: -nm.point, lo95: -nm.hi95, hi95: -nm.lo95 } : null", "cleanCoverage: nm ? { point: nm.point, lo95: nm.lo95, hi95: nm.hi95 } : null", "tracker's entry"],
   ["NA27 the fake microphone clips instead of scaling", "qa/eval/arms/chrome-ns.mjs", "  const gain = peak > 0.98 ? 0.98 / peak : 1;", "  const gain = 1;", "fake microphone"],
-  ["NA28 the capture is kept from its start, not its lag", "qa/eval/arms/chrome-ns.mjs", "  out.set(y.subarray(lag, lag + x.length));", "  out.set(y.subarray(0, x.length));", "fake microphone"],
+  ["NA28 the capture is kept from its start, not its lag", "qa/eval/arms/chrome-ns.mjs", "  out.set(padded.subarray(lag, lag + x.length));", "  out.set(padded.subarray(EARLY_SAMPLES, EARLY_SAMPLES + x.length));", "fake microphone"],
   ["NA29 a tracker hears the recording at its own level", "qa/eval/arms/run-arms.mjs", "const g = Number.isFinite(db) ? 10 ** ((TRACKER_LEVEL_DB - db) / 20) : 1;", "const g = 1;", "hears every recording"],
   ["NA30 a silent recording becomes NaN for a tracker", "qa/eval/arms/run-arms.mjs", "const g = Number.isFinite(db) ? 10 ** ((TRACKER_LEVEL_DB - db) / 20) : 1;", "const g = 10 ** ((TRACKER_LEVEL_DB - db) / 20);", "hears every recording"],
   ["NA31 a worker keeps one arm for all its recordings", "qa/eval/arms/run-arms.mjs", "  const arm = await build();\n  try {", "  const arm = (onFreshArm.kept ??= await build());\n  try {", "fresh arm"],
-  ["NA32 a failed recording leaks its arm", "qa/eval/arms/run-arms.mjs", "  try {\n    return fn(arm);\n  } finally {\n    arm.destroy?.();\n  }", "  const out = fn(arm);\n  arm.destroy?.();\n  return out;", "fresh arm"]
+  ["NA32 a failed recording leaks its arm", "qa/eval/arms/run-arms.mjs", "  try {\n    return fn(arm);\n  } finally {\n    arm.destroy?.();\n  }", "  const out = fn(arm);\n  arm.destroy?.();\n  return out;", "fresh arm"],
+  ["NA33 a capture that missed the file's head is aligned at no earlier than its start", "qa/eval/arms/chrome-ns.mjs", "export const EARLY_SAMPLES = 4800;", "export const EARLY_SAMPLES = 0;", "fake microphone"],
+  ["NA34 a capture 10 ms off passes the slip check", "qa/eval/arms/chrome-ns.mjs", "if (r >= minR && Math.abs(lag - search) > 2)", "if (r >= minR && Math.abs(lag - search) > 480)", "drops a 10 ms"],
+  ["NA35 a block that matches nothing is called a slip", "qa/eval/arms/chrome-ns.mjs", "if (r >= minR && Math.abs(lag - search) > 2)", "if (Math.abs(lag - search) > 2)", "drops a 10 ms"],
+  ["NA36 the delay search reads y only as far as x is long", "qa/eval/arms/runtime.mjs", "  yr.set(y.subarray(0, Math.min(y.length, len + maxLag)));", "  yr.set(y.subarray(0, len));", "fake microphone"]
 ].map(([name, file, from, to, only]) => ({ name, file, from, to, cmd: node([`--test-name-pattern=${only}`, "tests/node/noise-arms.test.mjs"]) }));
 
 export const MUTANTS = {

@@ -408,14 +408,14 @@ async function runBrowser(jobs, results, wavDir, opts) {
     delayMs: median(lagDiff),
     lagDiffMs: { min: Math.min(...lagDiff), max: Math.max(...lagDiff) },
     realTimeFactor: Math.max(0, sum(cpuOn, "cpuSec") - sum(cpuOff, "cpuSec")) / sum(cpuOn, "audioSec"),
-    alignment: { minR: Math.min(...on.map((x) => x.r)), medianR: median(on.map((x) => x.r)) },
+    alignment: { minR: Math.min(...on.map((x) => x.r)), medianR: median(on.map((x) => x.r)), retakes: [...on, ...off].reduce((n, x) => n + x.tries - 1, 0), captures: on.length + off.length },
     settings: on[0]?.settings
   };
 }
 
 function browserReport(arm, rows, bout, boot, args) {
   const entry = armEntry(arm, rows, { delayMs: bout.delayMs, realTimeFactor: bout.realTimeFactor, licence: LICENCES[arm], boot });
-  return { ...entry, method: { fold: "test", stride: args.stride, runAs: "Chromium's fake capture device, getUserMedia noiseSuppression true (echoCancellation and autoGainControl false), recorded by an AudioWorklet at 48 kHz, aligned by cross-correlation", delayMs: "NS-on capture lag minus NS-off, median over the clean recordings", lagDiffMs: bout.lagDiffMs, realTimeFactor: "Chromium CPU seconds with NS on minus off, over three clean recordings, per second of audio", alignment: bout.alignment, settings: bout.settings } };
+  return { ...entry, method: { fold: "test", stride: args.stride, runAs: "Chromium's fake capture device, getUserMedia noiseSuppression true (echoCancellation and autoGainControl false), recorded by an AudioWorklet at 48 kHz, aligned by cross-correlation; a capture that slips a buffer is taken again", delayMs: "NS-on capture lag minus NS-off, median over the clean recordings", lagDiffMs: bout.lagDiffMs, realTimeFactor: "Chromium CPU seconds with NS on minus off, over three clean recordings, per second of audio", alignment: bout.alignment, settings: bout.settings } };
 }
 
 function transformReport(arm, rows, armJobsOf, results, delays, boot, args) {

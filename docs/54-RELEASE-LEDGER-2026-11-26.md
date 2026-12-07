@@ -11,7 +11,7 @@ labelling guide, subgroup list), the pilot protocol
 `qa/eval/` agreement statistics, randomisation and checkers. Oracles are
 external: Shrout & Fleiss 1979 (ICC(2,1) .29, interval [.019, .76]),
 statsmodels/pingouin/scipy fixtures, Bland & Altman 1986, printed F/t tables.
-Mutation set `study` (ST1-ST36, `qa/eval/mutate-study.mjs`) runs inside
+Mutation set `study` (ST1-ST44, `qa/eval/mutate-study.mjs`) runs inside
 `test:core` on temporary copies. Found and fixed in the harness itself: a
 nested `node --test` inherits `NODE_TEST_CONTEXT` and exits 0, so every
 mutant "survived" until the child's environment dropped it; a self-check

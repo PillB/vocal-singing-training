@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * The study kit's mutation set ("study", ids ST1-ST39). Each mutant plants one
+ * The study kit's mutation set ("study", ids ST1-ST44). Each mutant plants one
  * defect in the kit's code or documents; the test named with it must turn red.
  *
  * Mutants have the shape qa/mutate.mjs uses ({ name, file, from, to, cmd,
@@ -33,6 +33,7 @@ export const STUDY_FILES = [
   "qa/usability",
   "js/pitch-visualizer.js",
   "js/pitch-game.js",
+  "tests/helpers/pitch-sim.js",
   "tests/node/agreement-stats.test.mjs",
   "tests/node/pilot-protocol.test.mjs",
   "tests/node/study-kit.test.mjs",
@@ -109,7 +110,16 @@ const LIST = [
   // randomisation
   ["ST34 blocks are never shuffled (app always first)", "qa/eval/randomise.mjs", "for (let i = size - 1; i > 0; i--) {", "for (let i = 0; i > 0; i--) {", T.random],
   ["ST35 a single block size, so the next arm can be guessed", "qa/eval/randomise.mjs", "const size = next() < 0.5 ? 2 : 4;", "const size = 4;", T.random],
-  ["ST36 the strata share one sequence", "qa/eval/randomise.mjs", "const next = stream(seed, stratum);", 'const next = stream(seed, "accurate");', T.random]
+  ["ST36 the strata share one sequence", "qa/eval/randomise.mjs", "const next = stream(seed, stratum);", 'const next = stream(seed, "accurate");', T.random],
+  // the PESnQ check's pipeline
+  ["ST37 deviations without the app's octave fold", "qa/eval/pesnq-check.mjs", "if (js.length) out[i] = median(js.map((j) => fold(test[i] - ref[j])));", "if (js.length) out[i] = median(js.map((j) => test[i] - ref[j]));", T.pesnq],
+  ["ST38 the MFCC alignment silently proportional", "qa/eval/pesnq-check.mjs", 'const match = mode === "mfcc" ? dtwPath(', 'const match = mode === "none" ? dtwPath(', T.pesnq],
+  ["ST39 inter-judge agreement counts each judge against itself", "qa/eval/pesnq-check.mjs", "for (let b = a + 1; b < k; b++) pairs.push(", "for (let b = a; b < k; b++) pairs.push(", T.pesnq],
+  ["ST40 the upsampler loses its gain", "qa/eval/pesnq-check.mjs", "h[n + M] = L * sinc * w;", "h[n + M] = sinc * w;", T.pesnq],
+  ["ST41 WAV samples read unsigned", "qa/eval/pesnq-check.mjs", "x[i] = buf.readInt16LE(p + 8 + i * 2 * fmt.channels) / 32768;", "x[i] = buf.readUInt16LE(p + 8 + i * 2 * fmt.channels) / 32768;", T.pesnq],
+  ["ST42 the wrong-reference control falls back to the right reference", "qa/eval/pesnq-check.mjs", "if (wrong) arms.wrongRef.push(wrong);", "arms.wrongRef.push(wrong || main);", T.pesnq],
+  ["ST43 the pitch-game tick ignores unvoiced frames' silence", "qa/eval/pesnq-check.mjs", "if (Number.isNaN(d)) g.tick(null, false, hopMs);", "if (Number.isNaN(d)) continue;", T.pesnq],
+  ["ST44 cepstral mean normalisation off", "qa/eval/pesnq-check.mjs", "if (opts.cepstralMeanNormalisation && out.length) {", "if (false) {", T.pesnq]
 ];
 
 export const STUDY_MUTANTS = LIST.map(([name, file, from, to, spec, also]) => ({ name, file, from, to, also, spec, cmd: node(spec) }));

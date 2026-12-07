@@ -248,7 +248,7 @@ test("each in-process arm has a licence judgement, and fetching checks the pre-r
   }
 });
 
-import { trackerFrames, trackerEntry, trackerInput, TRACKER_LEVEL_DB } from "../../qa/eval/arms/run-arms.mjs";
+import { trackerFrames, trackerEntry, trackerInput, TRACKER_LEVEL_DB, onFreshArm } from "../../qa/eval/arms/run-arms.mjs";
 import { activeLevel } from "../../qa/eval/noise-mix.mjs";
 import { pcm16Wav, alignCapture } from "../../qa/eval/arms/chrome-ns.mjs";
 import { secondOpinion, noteCounts, noteMetricsOf } from "../../qa/eval/noise-metrics.mjs";
@@ -259,6 +259,23 @@ test("a tracker is read at each annotation's time: its nearest frame, voiced onl
   const f = trackerFrames(frames, out, 0.5);
   assert.deepEqual(f.map((x) => x.est), [221, null, 330], "0.1 s reads the 0.096 frame, 0.2 s is below the bar, 0.3 s reads 0.304");
   assert.deepEqual(f.map((x) => [x.t, x.ref, x.intf]), [[0.1, 220, null], [0.2, 220, null], [0.3, 0, 330]], "times, labels and the interferer are the detector's");
+});
+
+test("each recording meets a fresh arm, so no result depends on what a worker ran before it", async () => {
+  let built = 0;
+  let freed = 0;
+  const build = async () => {
+    built++;
+    let carried = 0; // an adaptive arm: its output depends on everything it has heard
+    return { process: (x) => x.map((v) => (carried += v)), destroy: () => freed++ };
+  };
+  const x = Float32Array.from([1, 1, 1]);
+  const first = await onFreshArm(build, (arm) => arm.process(x));
+  const second = await onFreshArm(build, (arm) => arm.process(x));
+  assert.deepEqual([...second], [...first], "the second recording reads as the first did");
+  assert.deepEqual([built, freed], [2, 2], "one arm built and freed per recording");
+  await assert.rejects(onFreshArm(build, () => { throw new Error("arm failed"); }), /arm failed/);
+  assert.equal(freed, 3, "freed even when the recording fails");
 });
 
 test("a tracker hears every recording at -26 dBov, so an energy-gated voicing cannot drop a quiet singer", () => {

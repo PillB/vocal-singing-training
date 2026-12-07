@@ -22,7 +22,7 @@ import { shippedDetector, readF0Csv } from "../../qa/eval/pitch-benchmark.mjs";
 import { prng } from "../../qa/eval/pitch-metrics.mjs";
 import { openRemoteZip, tarParser, cropWav, unwrap32, rewrapOffsets, buildCorpus, sha256, fetchTarMembers } from "../../qa/eval/corpus/fetch-corpus.mjs";
 import { reproBreaches, pyinRow } from "../../qa/eval/repro-check.mjs";
-import { cardSection, currentSection, CARD, REPORT as CARD_REPORT, ARMS as ARMS_REGISTRY, FAMILY_NAMES } from "../../qa/eval/noise-card.mjs";
+import { cardSection, currentSection, bandsFile, CARD, BANDS_FILE, REPORT as CARD_REPORT, ARMS as ARMS_REGISTRY, FAMILY_NAMES } from "../../qa/eval/noise-card.mjs";
 import { EventEmitter } from "node:events";
 import { Readable } from "node:stream";
 
@@ -635,6 +635,11 @@ test("the model card's real-noise section is the committed report's, row for row
   }
   assert.ok(report.rows.find((r) => r.id === "clean").test.singers >= 10, "the test fold's singers, not a quick run's two");
   for (const a of registry.arms) assert.match(section, new RegExp(`\\| ${a.name} \\| \\*\\*(go|no-go)\\*\\* \\|`), `${a.name} is judged go or no-go on the card`);
+  assert.deepEqual(report.controls.map((c) => [c.control, c.passed]), [["dec6", true], ["clarity", true], ["bleed", true]], "the committed run saw every planted defect");
+  const bands = JSON.parse(readFileSync(BANDS_FILE, "utf8"));
+  assert.deepEqual(bands, JSON.parse(JSON.stringify(bandsFile(report))), "the bands file is the report's");
+  assert.equal(bands.provisional, true, "marked provisional until a room check");
+  assert.ok(bands.test.amberCi && bands.test.redCi, "the test fold's edges carry their singer intervals");
   const moved = structuredClone(report);
   moved.rows.find((r) => r.id === "babble@0").test.noteAcc45.point -= 0.01;
   assert.notEqual(cardSection(moved, registry), section, "one point moved in the report changes the card: the comparison can fail");

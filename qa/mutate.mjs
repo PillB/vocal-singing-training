@@ -262,7 +262,9 @@ const ARMS_EVAL = [
   ["NA27 the fake microphone clips instead of scaling", "qa/eval/arms/chrome-ns.mjs", "  const gain = peak > 0.98 ? 0.98 / peak : 1;", "  const gain = 1;", "fake microphone"],
   ["NA28 the capture is kept from its start, not its lag", "qa/eval/arms/chrome-ns.mjs", "  out.set(y.subarray(lag, lag + x.length));", "  out.set(y.subarray(0, x.length));", "fake microphone"],
   ["NA29 a tracker hears the recording at its own level", "qa/eval/arms/run-arms.mjs", "const g = Number.isFinite(db) ? 10 ** ((TRACKER_LEVEL_DB - db) / 20) : 1;", "const g = 1;", "hears every recording"],
-  ["NA30 a silent recording becomes NaN for a tracker", "qa/eval/arms/run-arms.mjs", "const g = Number.isFinite(db) ? 10 ** ((TRACKER_LEVEL_DB - db) / 20) : 1;", "const g = 10 ** ((TRACKER_LEVEL_DB - db) / 20);", "hears every recording"]
+  ["NA30 a silent recording becomes NaN for a tracker", "qa/eval/arms/run-arms.mjs", "const g = Number.isFinite(db) ? 10 ** ((TRACKER_LEVEL_DB - db) / 20) : 1;", "const g = 10 ** ((TRACKER_LEVEL_DB - db) / 20);", "hears every recording"],
+  ["NA31 a worker keeps one arm for all its recordings", "qa/eval/arms/run-arms.mjs", "  const arm = await build();\n  try {", "  const arm = (onFreshArm.kept ??= await build());\n  try {", "fresh arm"],
+  ["NA32 a failed recording leaks its arm", "qa/eval/arms/run-arms.mjs", "  try {\n    return fn(arm);\n  } finally {\n    arm.destroy?.();\n  }", "  const out = fn(arm);\n  arm.destroy?.();\n  return out;", "fresh arm"]
 ].map(([name, file, from, to, only]) => ({ name, file, from, to, cmd: node([`--test-name-pattern=${only}`, "tests/node/noise-arms.test.mjs"]) }));
 
 export const MUTANTS = {

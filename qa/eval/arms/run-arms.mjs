@@ -83,38 +83,56 @@ export function armJobs(corpus, { high = false, arms = [...DENOISERS, "aec3"] } 
 
 /* ---------- one job, in a worker ---------- */
 
+/**
+ * `fn` on a newly built arm, which is then freed: each recording is its own
+ * session and starts from the arm's initial state, so no result depends on
+ * which recordings a worker happened to process before it.
+ */
+export async function onFreshArm(build, fn) {
+  const arm = await build();
+  try {
+    return fn(arm);
+  } finally {
+    arm.destroy?.();
+  }
+}
+
+/** One recording of a job: the shipped detector's counts and each in-process arm's, plus what the trackers and the browser need. */
+async function recordingCounts(job, t, set, { corpus, stride, delays, dirs, wavDir, ms }) {
+  const mix = mixFor(job, t, corpus, set);
+  const shipped = liveFrames(mix.x, t.ann, shippedDetector(), { stride, at: mix.at });
+  const counts = { shipped: trackCounts(shipped, t.notesA1) };
+  const wav = job.arms.some((a) => TRACKERS.includes(a)) ? dumpForTrackers(wavDir, job, t, mix.x) : null;
+  const browser = job.arms.some((a) => BROWSER_ARMS.includes(a)) ? dumpForBrowser(wavDir, job, t, mix.x) : null;
+  for (const a of job.arms.filter((x) => BUILDERS[x])) {
+    const out = await onFreshArm(() => BUILDERS[a](dirs), (arm) => through(arm, mix.x, SR, a === "aec3" ? mix.ref || new Float32Array(mix.x.length) : null));
+    ms[a] += out.ms;
+    counts[a] = trackCounts(liveFrames(advance(out.y, delays[a] || 0), t.ann, shippedDetector(), { stride, at: mix.at }), t.notesA1);
+  }
+  return { id: t.id, singer: t.singer, counts, ...(browser ? { browser } : {}), ...(wav ? { wav, frames: shipped.map((f) => [f.t, f.ref, f.est, f.intf]), notes: t.notesA1 } : {}) };
+}
+
 async function workerMain() {
   const { data, corpusDir, trackers, stride, quick, jobs, dirs, delays, wavDir, capDir } = workerData;
   const corpus = corpusDir ? loadCorpus(corpusDir) : {};
   const test = (list) => selectTracks(list, quick).filter((t) => t.fold === "test");
   const tracks = test(loadSinging(data));
   const high = jobs.some((j) => j.set === "high") ? test(loadHigh(corpusDir, trackers)) : [];
-  const names = [...new Set(jobs.flatMap((j) => j.arms))].filter((a) => BUILDERS[a]);
-  const arms = Object.fromEntries(await Promise.all(names.map(async (a) => [a, await BUILDERS[a](dirs)])));
   for (const job of jobs) {
     if (job.kind === "score-browser") {
       parentPort.postMessage({ id: job.id, counts: scoreCaptures(job, job.set === "high" ? high : tracks, capDir, stride) });
       continue;
     }
     if (job.kind === "delay") {
-      parentPort.postMessage({ id: job.id, delays: tracks.map((t) => measureDelay(t.x, through(arms[job.arm], t.x, SR, job.arm === "aec3" ? new Float32Array(t.x.length) : null).y, Math.round(0.2 * SR)).lag) });
+      const lags = [];
+      for (const t of tracks) lags.push(await onFreshArm(() => BUILDERS[job.arm](dirs), (arm) => measureDelay(t.x, through(arm, t.x, SR, job.arm === "aec3" ? new Float32Array(t.x.length) : null).y, Math.round(0.2 * SR)).lag));
+      parentPort.postMessage({ id: job.id, delays: lags });
       continue;
     }
     const set = job.set === "high" ? high : tracks;
     const ms = Object.fromEntries(job.arms.map((a) => [a, 0]));
-    const perTrack = set.map((t) => {
-      const mix = mixFor(job, t, corpus, set);
-      const shipped = liveFrames(mix.x, t.ann, shippedDetector(), { stride, at: mix.at });
-      const counts = { shipped: trackCounts(shipped, t.notesA1) };
-      const wav = job.arms.some((a) => TRACKERS.includes(a)) ? dumpForTrackers(wavDir, job, t, mix.x) : null;
-      const browser = job.arms.some((a) => BROWSER_ARMS.includes(a)) ? dumpForBrowser(wavDir, job, t, mix.x) : null;
-      for (const a of job.arms.filter((x) => BUILDERS[x])) {
-        const out = through(arms[a], mix.x, SR, a === "aec3" ? mix.ref || new Float32Array(mix.x.length) : null);
-        ms[a] += out.ms;
-        counts[a] = trackCounts(liveFrames(advance(out.y, delays[a] || 0), t.ann, shippedDetector(), { stride, at: mix.at }), t.notesA1);
-      }
-      return { id: t.id, singer: t.singer, counts, ...(browser ? { browser } : {}), ...(wav ? { wav, frames: shipped.map((f) => [f.t, f.ref, f.est, f.intf]), notes: t.notesA1 } : {}) };
-    });
+    const perTrack = [];
+    for (const t of set) perTrack.push(await recordingCounts(job, t, set, { corpus, stride, delays, dirs, wavDir, ms }));
     parentPort.postMessage({ id: job.id, perTrack, ms, sec: set.reduce((s, t) => s + t.x.length / SR, 0) });
   }
 }

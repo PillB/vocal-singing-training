@@ -418,8 +418,10 @@ stops holding one once it has linked it, keeps them when it answers
 "nothing" (that ends only the licence in use), and a sign-out forgets them;
 held ids stay out of the progress export.
 
-Results: 26 of 26 cases, 104 of 104 over four repeats; mutants B340 to B361
-all killed (three first survived because their tests passed for another
+Results: 26 of 26 cases, 104 of 104 over four repeats; mutants B340 to B361,
+a browser set of their own (`held`, in the CI matrix: in `checkout` they would
+have taken that job from about 18 of its 30 minutes to about 24), all killed
+by `node qa/mutate.mjs held` at 6.6 s each (three first survived because their tests passed for another
 reason: a poll that read the log before the last request, and two account
 cases where the page took the held licence up itself; each test was
 tightened, not the mutant dropped; the one equivalent mutant found, a session

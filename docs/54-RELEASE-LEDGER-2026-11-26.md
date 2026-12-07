@@ -409,8 +409,8 @@ aliases (dots and `+tags` are not the same mailbox everywhere); a Google
 an operator setting payers by hand (no proof, and it does not scale).
 
 Trade-offs stated: one payable checkout per account, so a buyer who wants the
-other plan or currency waits until Creem expires the first (VG-123; a decision
-is put to the owner); a gift keeps Pro with the account whose checkout was paid
+other plan or currency waits until Creem expires the first (VG-123; the owner
+chose this over a second page and a refund on 2026-12-07); a gift keeps Pro with the account whose checkout was paid
 and billing with the payer, who has no Manage button yet (VG-120); a Google
 sign-in off Gmail needs one emailed code before billing (VG-122); aliases and
 other addresses use Creem's own sign-in; the address fingerprint key derives

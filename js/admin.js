@@ -889,6 +889,13 @@
   const GATES = ["checking", "unconfigured", "unreachable", "signedOut", "notAdmin", "admin"];
   let gate = "checking";
   let adminEmail = "";
+  // Each boot takes a number. The page boots again when it follows another
+  // tab's sign-in or sign-out, and a boot still waiting then (its probe, its
+  // /v1/me) answered for the session that left: drawn last, it showed the last
+  // admin's tools and gift codes under the newcomer's address, or "signed out"
+  // to someone signed in (RT4-XT-2). As lookup() does with lookupSeq, only the
+  // newest boot draws.
+  let bootSeq = 0;
 
   function showGate(name, detail) {
     gate = name;
@@ -981,11 +988,37 @@
     box.hidden = !ok;
   }
 
+  /** Signed out: the sign-in gate, unless the worker does not answer; drawn only by the newest boot. */
+  async function bootSignedOut(A, seq) {
+    // Without this, a worker that is down reads as Google's button being
+    // blocked, and the page points at browser extensions.
+    const methods = await A.ensureMethods();
+    if (seq === bootSeq) showGate(methods && methods.ok ? "signedOut" : "unreachable");
+  }
+
+  /** The account's answer. /v1/me has no timeout of its own; a worker that accepts and never answers would leave this page on "Checking…" for good. */
+  function askAccount(A) {
+    return Promise.race([
+      A.refresh(),
+      new Promise((resolve) => setTimeout(() => resolve({ ok: false, reason: "timeout" }), 10000))
+    ]);
+  }
+
+  /** Draw what an admin route's refusal or failure means; false when it answered. */
+  function probeRefused(probe) {
+    if (probe.status === 403) showGate("notAdmin", adminEmail);
+    else if (probe.status === 401) showGate("signedOut");
+    else if (!probe.ok) showGate("unreachable");
+    else return false;
+    return true;
+  }
+
   /**
    * Decide what this visitor may see. Asks an admin route, because the
    * route's answer is the only one that is always right.
    */
   async function boot() {
+    const seq = ++bootSeq;
     const A = window.VTAccount;
     if (!A || !A.isConfigured()) {
       showGate("unconfigured");
@@ -993,22 +1026,11 @@
     }
     showGate("checking");
     if (!A.getState().signedIn) {
-      // Without this, a worker that is down reads as Google's button being
-      // blocked, and the page points at browser extensions.
-      const methods = await A.ensureMethods();
-      if (!methods || !methods.ok) {
-        showGate("unreachable");
-        return;
-      }
-      showGate("signedOut");
+      await bootSignedOut(A, seq);
       return;
     }
-    // /v1/me has no timeout of its own; a worker that accepts and never
-    // answers would leave this page on "Checking…" for good.
-    const me = await Promise.race([
-      A.refresh(),
-      new Promise((resolve) => setTimeout(() => resolve({ ok: false, reason: "timeout" }), 10000))
-    ]);
+    const me = await askAccount(A);
+    if (seq !== bootSeq) return;
     if (!A.getState().signedIn) {
       // refresh() drops a session the worker no longer knows.
       showGate("signedOut");
@@ -1022,18 +1044,7 @@
     const state = A.getState();
     adminEmail = (state.account && state.account.email) || "";
     const probe = await api("GET", "/v1/admin/gift-codes", null, { timeoutMs: 8000 });
-    if (probe.status === 403) {
-      showGate("notAdmin", adminEmail);
-      return;
-    }
-    if (probe.status === 401) {
-      showGate("signedOut");
-      return;
-    }
-    if (!probe.ok) {
-      showGate("unreachable");
-      return;
-    }
+    if (seq !== bootSeq || probeRefused(probe)) return;
     showGate("admin");
     renderCodes(probe.data && probe.data.giftCodes);
     loadHealth();

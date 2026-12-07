@@ -14,6 +14,11 @@
  * Red-team round 3, review (QA-91, CR-XT3-1). Sync does not run here, so a sign-in made here put nobody's practice on
  * record: a take the app saved as that account, unsent when it signed out here, went into the next account signed in
  * here at the app's next sync of any kind. Mutant SY94 (node tests; also killed by the last test below).
+ *
+ * Red-team round 4 (QA-95, RT4-XT-2). Following another tab's sign-in started a second boot() while the first was
+ * still waiting (its /v1/me, its probe of an admin route, or the sign-in methods), and whichever finished last drew
+ * the gate: the last admin's tools and gift codes under the newcomer's address, or a sign-in gate (or "the server
+ * did not answer") while the newcomer is signed in. Mutants SY107 to SY109.
  */
 const { test, expect } = require("@playwright/test");
 const path = require("path");
@@ -36,7 +41,10 @@ async function localWorker(admins = "ana@example.com") {
   return createLocalWorker({ origin: BASE, admins });
 }
 
-/** Route a page to the worker; `hooks.before(entry)` may return a promise to wait on before the worker answers. */
+/**
+ * Route a page to the worker; `hooks.before(entry)` may return a promise to wait on before the worker answers, and
+ * `hooks.after(entry)` one to wait on after it has answered (`entry.answered`), before the page has the answer.
+ */
 async function wire(page, worker, rec, log, hooks) {
   await patchBillingConfig(page, { verification: { apiBaseUrl: API, publicKeyJwk: worker.publicKeyJwk, required: true } });
   await page.addInitScript(
@@ -96,6 +104,9 @@ async function wire(page, worker, rec, log, hooks) {
       out[key] = value;
     });
     const body = Buffer.from(await response.arrayBuffer());
+    entry.answered = response.status;
+    const late = hooks.after && hooks.after(entry);
+    if (late) await late;
     // Set once the page is about to have the answer, not before: a poll on it waits for the page.
     entry.status = response.status;
     await route.fulfill({ status: response.status, headers: out, body });
@@ -282,4 +293,106 @@ test("a take saved in the app while Ana is signed in on the admin page stays out
   const notes = Object.values(brunoP2.body?.doc?.progress || {}).flatMap((r) => (r.history || []).map((h) => h.notes));
   expect(notes, "Bruno's account holds none of Ana's take").toEqual([]);
   expect(log.filter((e) => e.tab === "app" && e.method === "PUT" && e.token === bruno.token), "nothing was written as Bruno from the app").toEqual([]);
+});
+
+/**
+ * Note, in the page, each answer from the worker whose body the page has read (`window.__read`, "path token"). The
+ * page's own code goes on from that read in the same turn (the next steps are awaits of settled promises), so once
+ * a test sees the note from outside, the page has done whatever it does with that answer.
+ */
+async function noteReads(page) {
+  await page.addInitScript((api) => {
+    window.__read = [];
+    const send = window.fetch;
+    window.fetch = function noted(input, init) {
+      const url = String((input && input.url) || input);
+      return send.apply(this, arguments).then((res) => {
+        if (!url.startsWith(api)) return res;
+        const json = res.json.bind(res);
+        const auth = ((init && init.headers && init.headers.authorization) || "").replace(/^Bearer /, "");
+        res.json = () => json().finally(() => window.__read.push(`${new URL(url).pathname} ${auth}`));
+        return res;
+      });
+    };
+  }, API);
+}
+
+/**
+ * What the admin page's first boot waits on while the page follows Bruno's sign-in, and when its answer is given:
+ * `after` the worker answered (before Ana signed out), or `before` (the worker answers once she has).
+ */
+const FIRST_BOOT_WAITS = {
+  "the probe, answered as Ana": { path: "/v1/admin/gift-codes", as: "ana", when: "after", wrongGate: "admin" },
+  "the probe, refused once Ana signed out": { path: "/v1/admin/gift-codes", as: "ana", when: "before", wrongGate: "signedOut" },
+  "Ana's /v1/me": { path: "/v1/me", as: "ana", when: "before", wrongGate: "unreachable" },
+  "the sign-in methods, opened signed out": { path: "/v1/auth/methods", as: null, when: "before", wrongGate: "signedOut" }
+};
+
+for (const [what, waits] of Object.entries(FIRST_BOOT_WAITS)) {
+  test(`the admin page's first boot, waiting on ${what} while the page follows Bruno's sign-in, draws nothing over his gate (RT4-XT-2)`, async ({ context }) => {
+    // Wrong (1888096): boot() had no sequence number, so the first boot, answered last, drew the gate it would have
+    // drawn for Ana: her tools and gift codes under Bruno's address, the sign-in gate, or "the server did not answer".
+    const worker = await localWorker();
+    const ana = await worker.signIn("ana@example.com", { displayName: "Ana" });
+    expect((await worker.call("POST", "/v1/admin/gift-codes", { token: ana.token, body: { days: 30, maxRedemptions: 1, note: "ana-batch" } })).status, "control: Ana has a gift code").toBe(200);
+    const log = [];
+    const token = waits.as === "ana" ? ana.token : "";
+    const isHeld = (e) => e.tab === "admin" && e.path === waits.path && e.token === token;
+    let release;
+    const held = new Promise((r) => (release = r));
+    let reached;
+    const heldReached = new Promise((r) => (reached = r));
+    let once = false;
+    const hold = (e) => (!once && isHeld(e) ? ((once = true), reached(e), held) : null);
+    const admin = await context.newPage();
+    await noteReads(admin);
+    await wire(admin, worker, waits.as === "ana" ? { token: ana.token, expiresAt: ana.expiresAt } : undefined, log, { name: "admin", [waits.when]: hold });
+    await admin.goto(`${BASE}/admin.html`, { waitUntil: "domcontentloaded" });
+    await heldReached;
+    await expect(admin.locator("body"), "control: the first boot is waiting").toHaveAttribute("data-gate", "checking");
+
+    // In another tab Ana signs out (everywhere), and Bruno, who is not an admin, signs in.
+    const other = await context.newPage();
+    await wire(other, worker, undefined, log, { name: "other" });
+    await other.goto(`${BASE}/admin.html?other`, { waitUntil: "domcontentloaded" });
+    await other.waitForFunction(() => !!window.VTAccount);
+    if (waits.as === "ana") await other.evaluate(() => window.VTAccount.signOut({ everywhere: true }));
+    const bruno = await worker.signIn("bruno@example.com", { displayName: "Bruno" });
+    await other.evaluate((rec) => localStorage.setItem("vt_account_session_v1", JSON.stringify(rec)), { token: bruno.token, expiresAt: bruno.expiresAt });
+    await expect(admin.locator("body"), "control: the admin page follows Bruno, who is not an admin").toHaveAttribute("data-gate", "notAdmin", { timeout: 10000 });
+    await expect(admin.locator("#gate-not-admin-who")).toContainText("bruno@example.com");
+    await admin.evaluate(() => {
+      window.__gates = [];
+    });
+
+    // The first boot's answer reaches the page now.
+    release();
+    const entry = await heldReached;
+    await expect.poll(() => admin.evaluate((key) => window.__read.includes(key), `${waits.path} ${token}`), { message: "control: the page has read the first boot's answer" }).toBe(true);
+    if (waits.path === "/v1/admin/gift-codes") expect(entry.status, "control: answered as the variant says").toBe(waits.when === "after" ? 200 : 401);
+    expect(await admin.evaluate(() => window.__gates), `nothing is drawn over Bruno's gate (wrong: "${waits.wrongGate}")`).toEqual([]);
+    await expect(admin.locator("body")).toHaveAttribute("data-gate", "notAdmin");
+    await expect(admin.locator("#admin-tools"), "Ana's tools stay hidden").toBeHidden();
+    expect(await admin.evaluate(() => document.body.innerText.includes("ana-batch")), "her gift codes are not shown").toBe(false);
+    expect(await admin.evaluate(() => window.VTAccount.getSessionToken()), "Bruno is still signed in").toBe(bruno.token);
+  });
+}
+
+test("control: a boot nothing overtook still draws its gate when its probe comes back late (RT4-XT-2)", async ({ context }) => {
+  const worker = await localWorker();
+  const ana = await worker.signIn("ana@example.com", { displayName: "Ana" });
+  expect((await worker.call("POST", "/v1/admin/gift-codes", { token: ana.token, body: { days: 30, maxRedemptions: 1, note: "ana-batch" } })).status).toBe(200);
+  const log = [];
+  let release;
+  const held = new Promise((r) => (release = r));
+  const admin = await context.newPage();
+  await noteReads(admin);
+  await wire(admin, worker, { token: ana.token, expiresAt: ana.expiresAt }, log, { name: "admin", after: (e) => (e.path === "/v1/admin/gift-codes" ? held : null) });
+  await admin.goto(`${BASE}/admin.html`, { waitUntil: "domcontentloaded" });
+  await expect.poll(() => log.some((e) => e.path === "/v1/admin/gift-codes" && e.answered === 200), { message: "control: the probe was answered and is held" }).toBe(true);
+  await expect(admin.locator("body")).toHaveAttribute("data-gate", "checking");
+  release();
+  await expect(admin.locator("body"), "the only boot draws Ana's tools").toHaveAttribute("data-gate", "admin", { timeout: 10000 });
+  await expect(admin.locator("#gate-admin-who")).toHaveText("ana@example.com");
+  await expect(admin.locator("#admin-tools")).toBeVisible();
 });

@@ -63,6 +63,8 @@
     pendingMicro: false,
     /** The reminder shown today, kept until dismissed (renderRetentionChrome). */
     remindDue: null,
+    /** The reminder dialog's opening, which each of its saves is judged against (VTReminders.beginEdit). */
+    reminderEdit: null,
     /** The guided step on the step-done card was listening when its clock ran out. */
     stepDoneMic: false,
     /**
@@ -2835,7 +2837,12 @@
       hiddenSince: null,
       saved: false,
       entryId: null,
-      creditedSec: 0
+      creditedSec: 0,
+      // Seconds "30 s más" asked the next take to run, until the Start it made goes live or is stopped (a Start
+      // the microphone refused keeps it for Reintentar); and the length this open's clock was asked for when that
+      // take began a new open after a Save, until the clock is the step's again (red team round 2 of QA-86)
+      askedSec: 0,
+      lengthSec: 0
     };
   }
 
@@ -2884,8 +2891,18 @@
    * prompt say "14s of 20:00".
    */
   function stepTargetSec(ex = state.exercise) {
-    if (state.timer?.total > 0) return state.timer.total;
+    const asked = openTimerSec();
+    if (asked > 0) return asked;
     return getExerciseTargetSec(ex);
+  }
+
+  /**
+   * The length this open's clock was asked for: the step's timer, or the 30 s that "30 s más" asked for after a
+   * Save, which start a take of their own (red team round 2 of QA-86). 0 when the exercise has no timer.
+   */
+  function openTimerSec() {
+    if (!(state.timer?.total > 0)) return 0;
+    return state.sessionPractice?.lengthSec || state.timer.total;
   }
 
   /**
@@ -3391,6 +3408,18 @@
     }
     renderExercise();
     renderSkillTeaching();
+    keepOpenLength();
+  }
+
+  /**
+   * renderExercise fills the clock with the step's length. An open of its own length ("30 s más" after a Save, its
+   * Start stopped or refused on its way) is rebuilt only by a language switch (a new open has none): its clock is
+   * that length again, as it read before the switch. Left at the step's 1:30, Empezar ran 1:30 while the card, the
+   * leave question and the practice credit measured it against 0:30: "0:45 de 0:30 ✓" (red team round 4).
+   */
+  function keepOpenLength() {
+    const len = state.sessionPractice?.lengthSec;
+    if (len > 0 && state.timer.total > 0) timeTakeAsAsked(len);
   }
 
   function renderExercise() {
@@ -3766,6 +3795,7 @@
     if (save) save.textContent = tt(save.disabled ? "rate.takeSaved" : "rate.takeSave");
     const discard = $("#btn-discard-rec");
     if (discard) discard.textContent = tt("rate.takeDiscard");
+    paintTakeKeepNote();
   }
 
   /**
@@ -4439,6 +4469,10 @@
       flushPracticeClock();
       if (wasLive) leaveLivePractice();
     }
+    // The rating card describes the take as it now stands: a Start on its way, a take live, a take over. It was
+    // drawn only when a take was reset or rated, so it told a live take, or one whose clock had run out under the
+    // step's "¡Listo!", "Primero pulsa Empezar" (red team round 3 of QA-86).
+    paintRating();
   }
 
   /** The body class for the compact pitch strip, and the manual-sound state a stopped take must not keep. */
@@ -4730,13 +4764,34 @@
     }
   }
 
+  /**
+   * After a Save the next take begins a new open, with the step's clock and an unanswered card.
+   * @returns {boolean} a new open was begun
+   */
   function startNewTakeAfterSave() {
+    const asked = state.sessionPractice.askedSec;
     if (state.sessionPractice.saved) {
       resetSessionPractice();
+      // "Otra vez" is a new take, with the step's whole clock. The timer belonged to the open and ran on from the
+      // saved take, so the new take's card read that take's time, and its time away (red team round 1 of QA-77).
+      resetTimer();
+      // "30 s más" asked for a length of its own, and the reset ran the step's whole 1:30 (red team round 2).
+      if (asked > 0) timeTakeAsAsked(asked);
+      // The saved take's answer goes with it. Both callers draw the card again once their take's state is set
+      // (setPracticeUI), so the order of this paint against the clock no longer decides what the card says.
       resetRating();
       const scored = $("#score-result");
       if (scored) scored.hidden = true;
+      return true;
     }
+    return false;
+  }
+
+  /** The new take runs the length "30 s más" asked for, and its card and leave question measure it against that. */
+  function timeTakeAsAsked(sec) {
+    state.timer.remaining = sec;
+    state.sessionPractice.lengthSec = sec;
+    $("#timer-display").textContent = formatTime(sec);
   }
 
   /**
@@ -4767,6 +4822,48 @@
     });
   }
 
+  /**
+   * Pausing at Start was not enough: the last take's player stays in the open rating card, and ▶, a media key
+   * or the system's Now Playing control played it into the live microphone (red team round 1 of QA-79). While
+   * a take is live or starting, a take player that starts is stopped again and the learner is told why.
+   */
+  function bindTakePlayerGuard() {
+    document.addEventListener(
+      "play",
+      (e) => {
+        const a = e.target;
+        if (!(a instanceof HTMLMediaElement) || !a.classList.contains("audio-player")) return;
+        if (!state.practiceLive && !state.practiceStarting) return;
+        a.pause();
+        toast(tt(stoppedPlayerToast(a)));
+      },
+      true
+    );
+  }
+
+  /**
+   * What a take player stopped mid-take is told, by what is true now (red team round 3 of QA-79). The rating
+   * card's recording is replaced by this take's own when a take that records stops: not yet in Historial, the
+   * way to keep it is its Save, on the same card; already there, Historial is where it can be heard, since the
+   * card will no longer hold it (and its Save is disabled). Anything else can be heard once the take is over. A
+   * Start still opening the microphone is not singing yet. History's players are never told to save to Historial.
+   * @param {HTMLMediaElement} a the player that was stopped
+   * @returns {string} the toast's key
+   */
+  function stoppedPlayerToast(a) {
+    const save = $("#btn-save-rec");
+    const cardTake = !!a.closest("#playback-area") && !!save;
+    if (cardTake && takeUnderWayRecords()) return save.disabled ? "toast.playerInHistory" : "toast.playerReplaced";
+    return state.practiceLive ? "toast.playerMidTake" : "toast.playerStarting";
+  }
+
+  /** The take live or on its way records: the recorder runs, or the Start asked for it and the microphone is opening. */
+  function takeUnderWayRecords() {
+    if (state.practiceLive) return !!state.practice.recording;
+    const ex = state.exercise;
+    return !!ex && startPlan(ex, getProfile(ex)).wantRecord;
+  }
+
   async function startPractice() {
     const ex = state.exercise;
     if (!ex || state.practiceLive || state.practiceStarting) return;
@@ -4782,6 +4879,9 @@
     try {
       if (startsElsewhere(ex, profile)) return;
 
+      // A take started after "Puntuar ahora" answers the leave question as "Seguir practicando" does: the way out
+      // it kept belonged to the take it asked about, and a later rating took it (SM-PRA-06, red team round 4).
+      state.pendingLeave = null;
       startNewTakeAfterSave();
       clearPostSessionAd();
       resumeRoutineOnStart();
@@ -4796,7 +4896,7 @@
       if (!stillThisStart()) return;
 
       mountModeForStart(profile);
-      wireEngineForTake(ex, profile);
+      const take = wireEngineForTake(ex, profile);
       if (profile.showPitch) preparePitchForTake(ex, profile);
 
       // Mic first: getUserMedia dialog often suspends AudioContext if piano
@@ -4809,7 +4909,7 @@
       const soundOk = plan.wantPiano ? await startSoundForTake(ex, profile, stillThisStart) : false;
       if (!stillThisStart()) return abandonReplacedStart(pianoStop);
 
-      goLive(ex, profile, plan, { micOk, soundOk });
+      goLive(ex, profile, plan, { micOk, soundOk }, take);
     } catch (e) {
       console.error(e);
       state.practiceStarting = false;
@@ -4988,18 +5088,20 @@
     // The final MediaRecorder chunk arrives asynchronously after Stop.
     // If the learner has already opened another exercise, never attach the
     // old take to that exercise's player (and release the stale object URL).
+    // The take's open is the one it goes live in, which goLive may begin after this wiring (`take.open`).
     const recordingExerciseId = ex.id;
-    const recordingTake = state.sessionPractice;
+    const take = { open: state.sessionPractice };
     state.practice.onRecordingReady = (result) => {
       if (!result) return;
       if (state.view !== "exercise" ||
           state.exercise?.id !== recordingExerciseId ||
-          state.sessionPractice !== recordingTake) {
+          state.sessionPractice !== take.open) {
         URL.revokeObjectURL(result.url);
         return;
       }
       showPlayback(result);
     };
+    return take;
   }
 
   function paintLevelAndChip(frame, profile) {
@@ -5195,8 +5297,11 @@
     setPracticeUI(false);
   }
 
-  /** The take is live: or, with neither microphone nor sound, it says why not. */
-  function goLive(ex, profile, plan, { micOk, soundOk }) {
+  /**
+   * The take is live: or, with neither microphone nor sound, it says why not.
+   * @param {{ open: object }} take this Start's take, as wireEngineForTake bound its recording
+   */
+  function goLive(ex, profile, plan, { micOk, soundOk }, take) {
     // A time-driven mode (paced breathing, guided release) advances on the
     // clock alone, so a refused mic must not make the exercise unusable.
     if (!micOk && !soundOk && !profile.timeDriven) {
@@ -5206,7 +5311,18 @@
       return;
     }
 
+    // The last take was rated while this Start waited on the microphone. The rating stands for that take, and this
+    // is a take of its own, as after "Otra vez": it went live in the saved open, whose time nothing recorded and
+    // whose leave asked nothing (red team round 2 of QA-86). Any length its Start asked for is kept.
+    const lastTakeKept = startNewTakeAfterSave();
+    state.sessionPractice.askedSec = 0;
+    // Its recording belongs to that open. Bound to the saved one at wiring, it was taken for an older take's and
+    // thrown away, and the card kept the last take's player, "Guardada en historial ✓", as this take's (round 3).
+    take.open = state.sessionPractice;
     setPracticeUI(true);
+    // The card the learner was just answering is this take's now: say where the last take's answer went, so a
+    // tap meant to correct it is not taken for this take's in silence (round 3, UX3-1).
+    if (lastTakeKept) $("#rate-note").textContent = tt("rate.lastKept");
     runLiveTake(ex, profile, plan, { micOk, soundOk });
   }
 
@@ -5428,25 +5544,44 @@
     // (Puntuar ahora, a view switch, leaving) stops too, and asking the mode to
     // end a take a second time measured it again: the rate ladder's minutes ran
     // on to that second call, and the larger number was saved and scored (QA-78).
-    const hadTake = !!(state.practiceLive || state.practiceStarting);
-    // Invalidate any in-flight Start
-    state.practiceGen = (state.practiceGen || 0) + 1;
-    state.practiceStarting = false;
+    const wasLive = !!state.practiceLive;
+    const hadTake = wasLive || !!state.practiceStarting;
+    invalidateStart(hadTake);
     stopModeTicker();
     if (state._pianoKeepAlive) {
       clearInterval(state._pianoKeepAlive);
       state._pianoKeepAlive = null;
     }
+    // A Start still opening the microphone has a fresh mode that heard nothing: it is settled, and its empty
+    // answer does not replace the last take's numbers on the card (red team round 1).
     const modeResult = hadTake ? takeModeResult() : null;
+    const answer = wasLive ? modeResult : null;
     haltTake();
-    if (modeResult?.patches) applyMetricPatches(modeResult.patches);
-    setPracticeUI(false);
-    $("#level-fill").style.width = "0%";
+    if (answer?.patches) applyMetricPatches(answer.patches);
     // This take's own words, kept whether or not the Stop is announced: a timer
     // that ends the take must not leave the previous take's numbers on the card,
-    // and a stop with no take must not take them off it
-    if (hadTake) state.rate.summary = modeResult?.summary || null;
-    if (!silent) announceStop(modeResult);
+    // and a stop with no take must not take them off it. Kept before the card is
+    // drawn for the stopped take (setPracticeUI), which a silent stop does not draw again.
+    if (wasLive) state.rate.summary = answer?.summary || null;
+    setPracticeUI(false);
+    $("#level-fill").style.width = "0%";
+    // The take's pitch game, which its rating reads: a Start resets the game before it knows its take will go
+    // live, so one abandoned on its way scored the last take from a game nobody sang (red team round 2 of QA-86).
+    if (wasLive) state.rate.pitch = state.pitchGame?.snapshot() || null;
+    if (!silent) announceStop(answer);
+  }
+
+  /**
+   * No Start is on its way any more: one in flight is invalidated. The length "30 s más" asked for goes with the
+   * Start that asked: stopped on its way, it ran the next Empezar after a Save for 30 s instead of the step's whole
+   * clock (review of QA-89). A Start the microphone refused ended without a stop, and Reintentar, whose stop finds
+   * no take, still runs what was asked.
+   * @param {boolean} hadTake a take was live or its Start on its way
+   */
+  function invalidateStart(hadTake) {
+    state.practiceGen = (state.practiceGen || 0) + 1;
+    state.practiceStarting = false;
+    if (hadTake) state.sessionPractice.askedSec = 0;
   }
 
   /** The mode's own end of the take: its patches and summary, or null. */
@@ -5556,7 +5691,8 @@
    */
   function shortTakeHint() {
     const s = Math.max(1, Math.ceil(RATED_MIN_TAKE_SEC - getPracticedSec()));
-    if (!state.sessionPractice.everStarted) return tt("rate.practiceFirst", { s });
+    // A Start on its way was pressed: "Primero pulsa Empezar" while Empezar waits on the microphone (round 3)
+    if (!state.sessionPractice.everStarted && !state.practiceStarting) return tt("rate.practiceFirst", { s });
     return tt(s === 1 ? "rate.practiceMore_one" : "rate.practiceMore", { s });
   }
 
@@ -5596,7 +5732,8 @@
    * @returns {{ done: number, total: number }} seconds
    */
   function takeTimes() {
-    const total = state.timer.total > 0 ? state.timer.total : 0;
+    // After a Save, "30 s más" is a take of 30 s, measured from where its clock started (red team round 2).
+    const total = openTimerSec();
     // The timer runs on while the page is hidden; that time was not sung (QA-77).
     const ran = total ? Math.max(0, Math.min(total, total - state.timer.remaining - hiddenSec())) : 0;
     return { done: Math.round(Math.max(ran, getPracticedSec())), total };
@@ -5604,15 +5741,22 @@
 
   /** A new exercise starts with nothing chosen. */
   function resetRating() {
-    state.rate = { feel: null, result: null, end: null, prevScore: null, firstWin: false, scored: null, nextId: null, summary: null };
+    state.rate = { feel: null, result: null, end: null, prevScore: null, firstWin: false, scored: null, nextId: null, summary: null, pitch: null };
     const more = $("#rate-more");
     if (more) more.open = rateQuiet();
     paintRating();
   }
 
-  /** A new take starts: the last take's numbers no longer describe what is on the card. */
+  /**
+   * A new take goes live: the last take's words no longer describe what is on the card. Its numbers go, and so
+   * does the step's "¡Listo! Se acabó el tiempo", which stood above the live take's note while the microphone was
+   * on again (review of QA-92). A Start still waiting leaves both: the card is still that take's (QA-89).
+   */
   function clearTakeSummary() {
-    if (state.rate) state.rate.summary = null;
+    if (state.rate) {
+      state.rate.summary = null;
+      state.rate.end = null;
+    }
     paintTakeSummary(null);
   }
 
@@ -5630,7 +5774,8 @@
     const { done, total } = takeTimes();
     const time = $("#rate-time");
     if (time) {
-      time.hidden = done < 1;
+      // A live take's time is the stage's clock: drawn once here, it stood still while the take ran on.
+      time.hidden = done < 1 || !!state.practiceLive;
       const strong = document.createElement("strong");
       strong.textContent = total
         ? tt("metrics.timeOf", { done: VTMetrics.clock(done), total: VTMetrics.clock(total) }) +
@@ -5646,13 +5791,7 @@
     });
     $$(".rate-btn").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.feel === r.feel)));
     const note = $("#rate-note");
-    if (note) {
-      note.textContent = r.result
-        ? tt("rate.saved", { score: VTMetrics.formatScore(r.result) })
-        : !state.sessionPractice.everStarted || getPracticedSec() < RATED_MIN_TAKE_SEC
-          ? shortTakeHint()
-          : tt("rate.hint");
-    }
+    if (note) note.textContent = rateNote(r);
     const kicker = $("#rate-done");
     if (kicker) {
       kicker.hidden = !r.end;
@@ -5665,6 +5804,38 @@
       skip.hidden = !!state.sessionPractice.saved;
       skip.textContent = tt(state.structured ? "rate.skipNext" : "rate.skip");
     }
+    paintTakeKeepNote();
+  }
+
+  /**
+   * While a take that records is live, or its Start that will record waits on the microphone, the card's recording
+   * not yet in Historial is replaced by that take's when it stops. The way to keep it, its Save, is said on the card
+   * under it, for as long as that is true. Said only in the toast of a player stopped mid-take, it was replaced by
+   * "Sostenido registrado" as soon as the learner stopped singing to read it (red team round 4, UX4-1).
+   */
+  function paintTakeKeepNote() {
+    const line = $("#rate-take-warn");
+    const save = $("#btn-save-rec");
+    if (!line || !save) return;
+    const show = (state.practiceLive || state.practiceStarting) && !save.disabled && takeUnderWayRecords();
+    line.hidden = !show;
+    line.textContent = show ? tt("rate.takeReplaced") : "";
+    if (show) save.setAttribute("aria-describedby", "rate-take-warn");
+    else save.removeAttribute("aria-describedby");
+  }
+
+  /**
+   * What a tap on the card does now. A live take, or a Start waiting on the microphone in an open with nothing
+   * stopped yet, is rated when it ends: a count drawn at its start ran stale as it went on, and "Primero pulsa
+   * Empezar" stood beside Detener (red team round 3 of QA-86). A Start on its way in an open with a stopped take
+   * leaves the card that take's, answerable (QA-89).
+   * @param {object} r state.rate
+   */
+  function rateNote(r) {
+    if (r.result) return tt("rate.saved", { score: VTMetrics.formatScore(r.result) });
+    const sp = state.sessionPractice;
+    if (state.practiceLive || (state.practiceStarting && !sp.everStarted)) return tt("rate.live");
+    return !sp.everStarted || getPracticedSec() < RATED_MIN_TAKE_SEC ? shortTakeHint() : tt("rate.hint");
   }
 
   /**
@@ -5848,6 +6019,7 @@
     area.innerHTML = `
       <p class="rate-take-k" id="rate-take-k">${escapeHtml(tt("rate.take"))}</p>
       <audio class="audio-player" controls aria-labelledby="rate-take-k" src="${result.url}"></audio>
+      <p class="rate-take-warn" id="rate-take-warn" hidden></p>
       <div class="controls-row rate-take-actions">
         <button type="button" class="btn btn-sm btn-success" id="btn-save-rec">${escapeHtml(tt("rate.takeSave"))}</button>
         <button type="button" class="btn btn-sm btn-ghost" id="btn-discard-rec">${escapeHtml(tt("rate.takeDiscard"))}</button>
@@ -5866,6 +6038,7 @@
         });
         save.textContent = tt("rate.takeSaved");
         save.disabled = true;
+        paintTakeKeepNote();
         toast(tt("toast.recordingSaved"));
       } catch (e) {
         console.error(e);
@@ -6232,10 +6405,13 @@
     }
   }
 
-  /** Pitch game → self-scores */
+  /**
+   * Pitch game → self-scores, from the rated take's own game as its Stop kept it: the live game is the next
+   * Start's, reset before it knew its take would go live (red team round 2 of QA-86).
+   */
   function fillPitchGameScores() {
-    if (state.pitchGame && state.exercise?.audio?.pitchViz) {
-      const snap = state.pitchGame.snapshot();
+    const snap = state.rate.pitch;
+    if (snap && state.exercise?.audio?.pitchViz) {
       const accInput = $('#metrics-form [name="accuracy"]');
       const precInput = $('#metrics-form [name="precision"]');
       if (accInput && accInput.type === "range") {
@@ -6398,7 +6574,15 @@
 
     // Honor leave destination stashed when user chose Save on the leave modal
     if (pending && pending.type && pending.type !== "next") {
-      setTimeout(() => navigateDestination(pending), 400);
+      const rated = state.sessionPractice;
+      setTimeout(() => {
+        // The way out belongs to the open just rated. A take started in these 400 ms (Empezar right after the
+        // rating) began an open of its own and answers the leave question as "Seguir practicando" does, as one
+        // started before the rating does (startPractice), whether its Start waits, went live or was refused. The
+        // way out stops nothing: it carried that take behind another page, where it went live and was credited as
+        // a take nobody sang, or took the learner away from the notice of a refused microphone (red team round 4).
+        if (state.sessionPractice === rated) navigateDestination(pending);
+      }, 400);
     }
   }
 
@@ -6416,7 +6600,8 @@
     // before stopPractice means an accidental early tap won't end the take.
     if (!canSaveRatedTake()) return;
     if (state.practiceLive) stopPractice(true);
-    else if (state.pitchRunning) stopPitchViz();
+    // A Start on its way keeps its highway: the rating is the last take's, and this take still goes live.
+    else if (state.pitchRunning && !state.practiceStarting) stopPitchViz();
     flushPracticeClock();
     fillBestHold();
     fillPitchGameScores();
@@ -6571,7 +6756,7 @@
   /* —— Timer —— */
   function startTimer() {
     if (state.timer.running) return;
-    if (state.timer.remaining <= 0) state.timer.remaining = state.timer.total;
+    if (state.timer.remaining <= 0) refillStepClock();
     state.timer.running = true;
     // Wall-clock: remaining anchored to now so interval drift doesn't steal seconds
     state.timer.startedAt = performance.now();
@@ -6693,9 +6878,19 @@
   function stopTimer(keepDisplay) {
     pauseTimer();
     if (!keepDisplay && state.exercise) {
-      state.timer.remaining = state.timer.total;
+      refillStepClock();
       $("#timer-display").textContent = formatTime(state.timer.remaining);
     }
+  }
+
+  /**
+   * The clock is the step's again, its whole length, and so is the open's: the 30 s that "30 s más" asked for
+   * after a Save end with their clock. Kept past it, Empezar ran the step's 1:30 while the card, the leave
+   * question and the practice credit measured that 1:30 against 0:30 (review of QA-89).
+   */
+  function refillStepClock() {
+    state.timer.remaining = state.timer.total;
+    if (state.sessionPractice) state.sessionPractice.lengthSec = 0;
   }
 
   function resetTimer() {
@@ -8003,6 +8198,8 @@
     $("#btn-step-done-more")?.addEventListener("click", () => {
       stepDoneChoice("more");
       hideStepDone();
+      // Kept for the take it asks for, past a rating given before that take goes live (startNewTakeAfterSave)
+      state.sessionPractice.askedSec = STEP_MORE_SEC;
       state.timer.remaining = STEP_MORE_SEC;
       $("#timer-display").textContent = formatTime(STEP_MORE_SEC);
       startPractice();
@@ -8089,6 +8286,7 @@
     bindGuideToggles();
     bindPianoPanel();
     bindTakeTools();
+    bindTakePlayerGuard();
     bindPianoOptions();
     bindReferenceCues();
     bindRating();
@@ -9015,6 +9213,15 @@
     return !!window.VTDays && !!window.VTLoop?.enabled?.();
   }
 
+  /**
+   * What to say after an answer to whose the practice is. Answered already in
+   * another window, this press changed nothing, so it is not confirmed as if it
+   * had: the first answer may have been the other choice.
+   */
+  function ownerDoneKey(res, done) {
+    return res.reason === "answered" ? "auth.ownerAnsweredElsewhere" : done;
+  }
+
   /** The reminder dialog's settings as stored: on or off, the times, and browser notifications. */
   function renderReminderSettings(cfg, isPro) {
     const chk = $("#chk-reminders");
@@ -9024,14 +9231,60 @@
     const wrap2 = $("#rem-time-2-wrap");
     const t2 = $("#rem-time-2");
     if (wrap2) wrap2.hidden = !isPro;
-    // Empty unless chosen: a pre-filled 09:00 was saved as if picked, and spent the day's reminder (QA-80).
-    if (t2) t2.value = cfg.times[1] || "";
+    // Empty unless chosen: a pre-filled 09:00 was saved as if picked, and spent the day's reminder (QA-80). While the
+    // dialog is open, written only when the record says something else: a time field half typed reads "", and ""
+    // written over it clears the parts typed so far, so a second time retyped "08" over 9:00 p.m. saved "" on the way
+    // and the redraw erased the hour under the learner's keys (red team round 3, RT3-REM-1). Closed, nobody types in
+    // it, and it opens on the record: kept, a field left half typed came back with its parts while the record had no
+    // second time, and minutes typed then made a time of them (RV3-REM-2). The first field is never written "".
+    const second = cfg.times[1] || "";
+    const typing = $("#reminder-modal")?.hidden === false;
+    if (t2 && (!typing || t2.value !== second)) t2.value = second;
+    renderSecondTimeAsk(cfg, isPro);
+    renderSecondTimePaused(cfg, isPro);
     const bn = $("#chk-browser-notify");
     if (bn) bn.checked = !!cfg.browserNotify;
     // A browser without notifications (an iPhone outside the home screen) has
     // nothing to tick: the row would only ever answer "permission not granted".
     const notifyRow = bn?.closest(".retain-check");
     if (notifyRow) notifyRow.hidden = !("Notification" in window);
+  }
+
+  /**
+   * The old form's 09:00, kept aside and not told: a note under the second field names it and asks, with its two
+   * answers beside it (red team round 2: it could not be declined, and any other change threw it away). The
+   * field is described by the note while it shows, so a screen reader says it on reaching the empty field; a
+   * live region filled before the dialog opens said nothing. The note ends with its question, and labels the
+   * group of its two answers (index.html), so each answer is heard with it (red team round 3, UX3-4).
+   */
+  function renderSecondTimeAsk(cfg, isPro) {
+    const box = $("#rem-time-2-ask");
+    const note = $("#rem-time-2-note");
+    if (!box || !note) return;
+    const pending = VTReminders.unconfirmedSecondTime(cfg);
+    box.hidden = !(isPro && pending);
+    note.textContent = box.hidden ? "" : tt("retain.time2Unconfirmed", { time: clockTime(pending) });
+    const t2 = $("#rem-time-2");
+    if (box.hidden) t2?.removeAttribute("aria-describedby");
+    else t2?.setAttribute("aria-describedby", "rem-time-2-note");
+  }
+
+  /**
+   * A second time chosen with Pro, on a plan without it: kept and silent, and said so in one line, so it does
+   * not stop without a word (red team round 2). The line sells nothing: the reminder is no way to the plans. The
+   * first field, the one time field shown then, is described by it while it shows, as the note describes the
+   * second: a paragraph no control points to is never reached by Tab (red team round 3, UX3-5).
+   */
+  function renderSecondTimePaused(cfg, isPro) {
+    const line = $("#rem-time-2-paused");
+    if (!line) return;
+    // A second field equal to the first is no time of its own: 6:00 p.m. "paused" while it rings as the first.
+    const kept = VTReminders.secondTime(cfg);
+    line.hidden = isPro || !kept;
+    line.textContent = line.hidden ? "" : tt("retain.time2Paused", { time: clockTime(kept) });
+    const t1 = $("#rem-time-1");
+    if (line.hidden) t1?.removeAttribute("aria-describedby");
+    else t1?.setAttribute("aria-describedby", "rem-time-2-paused");
   }
 
   /**
@@ -9058,9 +9311,12 @@
     }
   }
 
-  /** The reminder's times as one phrase ("6:00 p. m. y 8:00 p. m."): a second time was never named (QA-80). */
-  function reminderTimes(times) {
-    const said = times.filter(Boolean).map(clockTime);
+  /**
+   * The times that remind as one phrase ("8:00 a. m. y 8:00 p. m."): a second time was never named (QA-80). In
+   * the order of the day and each once, and only those that are told: a free learner's stored second time is not.
+   */
+  function reminderTimes(cfg) {
+    const said = VTReminders.activeTimes(cfg).map(clockTime);
     try {
       return new Intl.ListFormat(locale(), { type: "conjunction" }).format(said);
     } catch {
@@ -9071,7 +9327,7 @@
   /** The week card's way in to the reminder says whether one is set. */
   function renderReminderWayIn(cfg, loopOn) {
     const remText =
-      cfg.enabled && cfg.times[0] ? tt("retain.openOn", { time: reminderTimes(cfg.times) }) : tt("retain.open");
+      cfg.enabled && cfg.times[0] ? tt("retain.openOn", { time: reminderTimes(cfg) }) : tt("retain.open");
     const remLabel = $("#btn-reminder-label");
     if (remLabel) remLabel.textContent = remText;
     // The classic arm has no week card: its way in sits in the start panel.
@@ -9152,9 +9408,8 @@
   function renderRetentionChrome() {
     if (!window.VTReminders) return;
     const isEs = isEsLang();
-    const isPro = !!window.VTBilling?.can?.("extra_reminders") || !!window.VTBilling?.isPro?.();
     const cfg = VTReminders.getConfig();
-    renderReminderSettings(cfg, isPro);
+    renderReminderSettings(cfg, VTReminders.allowsSecondTime());
 
     const loopOn = loopArm();
 
@@ -9241,6 +9496,9 @@
     window.VTFocusTrap?.release?.(modal);
     modal.onkeydown = null;
     modal.onclick = null;
+    // The fields as the learner left them settle the old 09:00, not a value typed on the way (RV-REM-1).
+    state.reminderEdit = null;
+    VTReminders.settleSecondTime();
     renderRetentionChrome();
   }
 
@@ -9249,6 +9507,8 @@
     if (!modal || !modal.hidden) return;
     renderRetentionChrome();
     syncReminderActions();
+    // After the redraw, which may tell a time that has passed: the dialog's saves are judged against this.
+    state.reminderEdit = VTReminders.beginEdit();
     modal.hidden = false;
     const on = !!$("#chk-reminders")?.checked;
     window.VTFocusTrap?.activate?.(modal, { initialFocus: $(on ? "#chk-reminders" : "#rem-time-1") });
@@ -9272,23 +9532,41 @@
     };
   }
 
+  /**
+   * The note's answers about the old form's 09:00: keep it as the second reminder, or not. The note that held
+   * focus is hidden, so the field it was about takes it (or the first, on a plan without a second).
+   */
+  function answerSecondTime(keep) {
+    VTReminders.answerSecondTime(keep, new Date(), state.reminderEdit);
+    const second = VTReminders.allowsSecondTime();
+    renderReminderSettings(VTReminders.getConfig(), second);
+    $(second ? "#rem-time-2" : "#rem-time-1")?.focus();
+  }
+
+  /** The note's two buttons. */
+  function bindSecondTimeAsk() {
+    $("#rem-time-2-keep")?.addEventListener("click", () => answerSecondTime(true));
+    $("#rem-time-2-drop")?.addEventListener("click", () => answerSecondTime(false));
+  }
+
   function bindRetention() {
     $("#btn-reminder")?.addEventListener("click", openReminders);
     $("#btn-reminder-classic")?.addEventListener("click", openReminders);
     const saveTimes = () => {
-      const isPro = !!window.VTBilling?.can?.("extra_reminders");
-      const times = [$("#rem-time-1")?.value || "18:00"];
-      if (isPro && $("#rem-time-2")?.value) times.push($("#rem-time-2").value);
-      const before = VTReminders.getConfig();
-      const next = VTReminders.setConfig({
-        enabled: !!$("#chk-reminders")?.checked,
-        times,
-        browserNotify: !!$("#chk-browser-notify")?.checked
-      });
-      // A reminder switched on, or moved, after its time has already passed
-      // today is not owed at once: the first one is tomorrow's.
-      const changed = (next.enabled && !before.enabled) || before.times.join() !== next.times.join();
-      if (changed && VTReminders.isDue(next)) VTReminders.markNotified();
+      // An emptied first field keeps the stored time (the module's rule), never "18:00".
+      const times = [$("#rem-time-1")?.value || ""];
+      // On a plan without a second time the dialog hides its field, and the stored one is kept, silent, for a
+      // return to Pro: building the times from the visible fields alone erased it (red team round 2).
+      const second = VTReminders.allowsSecondTime() ? $("#rem-time-2")?.value : VTReminders.getConfig().times[1];
+      if (second) times.push(second);
+      // The module judges the save against the dialog's opening: a time that reminded then keeps its own marks for
+      // today, a time moved from a told one is not told again, and a time already past is not owed.
+      VTReminders.saveTimes(
+        { enabled: !!$("#chk-reminders")?.checked, times, browserNotify: !!$("#chk-browser-notify")?.checked },
+        new Date(),
+        state.reminderEdit
+      );
+      renderReminderSettings(VTReminders.getConfig(), VTReminders.allowsSecondTime());
     };
     $("#chk-reminders")?.addEventListener("change", async (e) => {
       if (e.target.checked) {
@@ -9310,23 +9588,32 @@
       renderRetentionChrome();
       syncReminderActions();
     });
-    $("#rem-time-1")?.addEventListener("change", saveTimes);
+    // A time field fires `change` at each keystroke that makes a time, and with "" when one is erased: an empty
+    // first field is one being typed, so it is neither saved nor drawn over with the stored time (RV-REM-1).
+    $("#rem-time-1")?.addEventListener("change", (e) => {
+      if (e.target.value) saveTimes();
+    });
+    bindSecondTimeAsk();
     $("#rem-time-2")?.addEventListener("change", () => {
-      if (!window.VTBilling?.can?.("extra_reminders")) {
+      if (!VTReminders.allowsSecondTime()) {
         toast(tt("retain.proTime"));
         openPricing();
         return;
       }
       saveTimes();
     });
+    // The browser's answer decides the box it asked for, unless the learner changed the box again while it waited. Read
+    // back after the prompt, the box was whatever a redraw left (another tab's save, a plan change): unticked by one,
+    // a learner who allowed notices got none (the review of red team round 4, RV4-REM-1).
+    let notifyAsk = 0;
     $("#chk-browser-notify")?.addEventListener("change", async (e) => {
+      const ask = ++notifyAsk;
       if (e.target.checked) {
         const perm = await VTReminders.requestBrowserPermission();
-        if (perm !== "granted") {
-          e.target.checked = false;
-          // No Notification in this browser is not a refusal (the row is hidden then).
-          if (perm !== "unsupported") toast(tt("retain.notifyDenied"));
-        }
+        if (ask !== notifyAsk) return;
+        e.target.checked = perm === "granted";
+        // No Notification in this browser is not a refusal (the row is hidden then).
+        if (perm !== "granted" && perm !== "unsupported") toast(tt("retain.notifyDenied"));
       }
       saveTimes();
     });
@@ -11387,7 +11674,7 @@
       accountError(null);
       try {
         const res = await window.VTSync?.addDeviceToAccount?.();
-        if (res && res.ok) toast(tt("auth.ownerAdded"));
+        if (res && res.ok) toast(tt(ownerDoneKey(res, "auth.ownerAdded")));
         else if (res) accountErrorFor(res.reason);
       } finally {
         btn.disabled = false;
@@ -11400,7 +11687,7 @@
       accountError(null);
       try {
         const res = await window.VTSync?.useAccountOnly?.();
-        if (res && res.ok) toast(tt("auth.ownerMineDone"));
+        if (res && res.ok) toast(tt(ownerDoneKey(res, "auth.ownerMineDone")));
         else if (res) accountErrorFor(res.reason);
       } finally {
         btn.disabled = false;
@@ -11788,6 +12075,7 @@
   function claimToast(res, mp) {
     const reason = res?.reason;
     if (res?.ok) return ["pricing.toast.verifyOk", 3600];
+    if (claimStoppedForGood(res)) return ["pricing.toast.verifyStopped", 12000];
     if (mp && reason === "pending") return ["pricing.toast.verifyPendingMp", 9000];
     if (mp && reason === "declined") return ["pricing.toast.verifyDeclinedMp", 12000];
     if (res?.terminal) {
@@ -11795,6 +12083,19 @@
     }
     if (reason === "suspended") return ["pricing.toast.verifySuspended", 12000];
     return ["pricing.toast.verifyFailed", 12000];
+  }
+
+  /**
+   * Whether a claim was stopped by a sign-out, here or in a tab this one
+   * followed, and the purchase record went with it: no load and no
+   * «Comprobar mi pago» will ask again, so "lo volvemos a comprobar" is not
+   * true (CR-XT1-TOAST). A refused session (401), here or in another tab,
+   * stops no claim and drops no record (VG-88).
+   * @param {{reason?: string}|null} res The claim's answer.
+   * @returns {boolean} Answer.
+   */
+  function claimStoppedForGood(res) {
+    return res?.reason === "cancelled" && !window.VTBilling?.hasPendingClaim?.();
   }
 
   function claimResultToast(res, provider) {
@@ -12004,6 +12305,11 @@
       updateBillingChrome();
       renderValuePulse();
       if ($("#pricing-modal") && !$("#pricing-modal").hidden) renderPricingModal();
+      // The plan decides which times remind, so Inicio's reminder follows it: the way in, the due card, the dialog.
+      // Drawn once under a licence still being renewed, the way in named 6:00 p. m. alone until Inicio was drawn
+      // again, and the card came back for 9:00 p. m. on the next visit; after Salir, a sign-in or a trial started,
+      // it kept the plan it was drawn under (red team round 4, RT4-W-2). Another view draws it as it opens.
+      if (state.view === "home") renderRetentionChrome();
     });
     prefetchRailsForPrices();
     const ret = VTBilling.handleReturnFromCheckout();

@@ -1327,6 +1327,32 @@
   }
 
   /**
+   * Another tab of this browser dropped the checkout waiting for its licence
+   * (a sign-out there, forgetPendingClaim): this tab's claim of it stops too.
+   * Left running (about 17 s on a return page), it stored that buyer's
+   * licence, and the account this tab took up next linked it (round three).
+   * A refused session drops nothing, so its claim goes on (VG-88).
+   * @param {StorageEvent} e The storage event.
+   */
+  function followDroppedClaim(e) {
+    if (e.key !== LS_KEY || e.newValue !== null) return;
+    if (e.storageArea && e.storageArea !== global.localStorage) return;
+    if (!claimWasWaiting(e.oldValue)) return;
+    global.VTLicense?.cancelClaims?.();
+    emit();
+  }
+
+  /** Whether a stored record (as text) was a checkout still waiting for its licence. */
+  function claimWasWaiting(raw) {
+    try {
+      const st = JSON.parse(raw || "null");
+      return !!st && (st.status === "pending" || st.status === "unclaimed");
+    } catch {
+      return false;
+    }
+  }
+
+  /**
    * Pick up a checkout whose license never arrived. The webhook can land after
    * the return page has given up (or while the customer was offline), and the
    * URL parameters are gone by then — so the pending record is what we retry
@@ -1870,6 +1896,7 @@
     /* ignore */
   }
   maybeResumePendingClaim();
+  global.addEventListener?.("storage", followDroppedClaim);
 
   global.VTBilling = {
     cfg,
@@ -1918,7 +1945,8 @@
     refreshLicense: () => global.VTLicense?.refresh?.() || Promise.resolve({ ok: false }),
     DEFAULT_CHECKOUT_HOSTS,
     openCustomerPortal,
-    isPortalUrl
+    isPortalUrl,
+    LS_KEY
   };
   // QA-05: `VTBilling.isPro = () => true` from the console must not unlock Pro
   Object.defineProperty(global, "VTBilling", { value: Object.freeze(global.VTBilling), writable: false, configurable: false, enumerable: true });

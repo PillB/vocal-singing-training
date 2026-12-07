@@ -64,6 +64,26 @@
   let state = "idle";
   let refreshing = false;
   /**
+   * The stored token this tab's state speaks for: the one it checked, is
+   * checking or stored itself; null when it holds none. Another tab writing
+   * the same token again says nothing new (XT-5).
+   */
+  let heldToken = null;
+  /**
+   * Bumped by every check and every change this tab makes or follows, so an
+   * answer for a licence no longer stored is dropped: a signature check
+   * (init) and a refresh asked before storage moved on (XT-6).
+   */
+  let checks = 0;
+  /**
+   * When this tab last asked the worker because its licence was old
+   * (Date.now()), and the least time between two such asks. Every ask ends
+   * in a write the other tabs hear, so an ask that a write can set off loops
+   * between tabs (XT-2: a clock a day ahead found every fresh token old).
+   */
+  let staleAskedAt = -Infinity;
+  const STALE_ASK_GAP_MS = 60000;
+  /**
    * When an account is signed in, its session — not a bare license id — is what
    * a fresh token is fetched with, so a revoked gift or a cancelled plan stops
    * Pro on the next re-check. `js/account.js` installs this.
@@ -313,10 +333,20 @@
   }
 
   async function adopt(token, licenseId) {
-    const claims = await verifyToken(token);
+    return keep(token, licenseId, await verifyToken(token));
+  }
+
+  /**
+   * Store a token the worker answered with, once checked (`claims`, or null
+   * when the check failed), and tell the listeners.
+   * @returns {object|null} The claims kept, or null.
+   */
+  function keep(token, licenseId, claims) {
     if (!claims) {
       state = "invalid";
       verified = null;
+      // What is stored was not replaced: the next reload checks it again.
+      heldToken = null;
       emit();
       return null;
     }
@@ -348,10 +378,15 @@
     return end(a) > end(b);
   }
 
-  /** Make `token` the licence in use (its claims already verified), and stop keeping its id aside. */
+  /**
+   * Make `token` the licence in use (its claims already verified), and stop
+   * keeping its id aside. A check or refresh still out is not for it (XT-6).
+   */
   function useLicence(token, licenseId, claims) {
+    checks += 1;
     verified = claims;
     state = "ok";
+    heldToken = String(token);
     write({ licenseId, token: String(token), storedAt: new Date().toISOString() });
     dropHeld(licenseId);
     emit();
@@ -375,6 +410,14 @@
    */
   async function adoptClaimed(token, licenseId, generation) {
     const claims = await verifyToken(token);
+    const rec = claims ? read() : null;
+    const inUse = rec && rec.token ? await verifyToken(rec.token) : null;
+    // Signed out while this ran, here (js/billing.js forgetPendingClaim) or
+    // in another tab, which dropped the checkout (js/billing.js
+    // followDroppedClaim): the licence is not this browser's to keep any
+    // more. Checked after the signature checks, the last waits, so a sign-out
+    // made during one is not followed by a stored licence (RT3-XT-1).
+    if (claimGeneration !== generation) return { ok: false, reason: "cancelled" };
     if (!claims) {
       // A token that does not verify takes nothing away from a licence that does.
       if (!verified) {
@@ -383,10 +426,6 @@
       }
       return { ok: false, reason: "bad_signature" };
     }
-    const rec = read();
-    const inUse = rec && rec.token ? await verifyToken(rec.token) : null;
-    // Signed out while the signatures were checked: as in claimOutcome().
-    if (claimGeneration !== generation) return { ok: false, reason: "cancelled" };
     // Another tab changed the licence while this one was being checked: what
     // it stored is kept aside rather than ranked on a check that is now stale.
     const now = read();
@@ -452,10 +491,11 @@
    * ask again (pending, or no answer).
    */
   async function claimOutcome(res, generation) {
-    // Signed out while this ran (js/billing.js forgetPendingClaim): the
-    // licence is not this browser's to keep any more.
+    const token = res.ok ? res.data?.token : null;
+    // A licence: checked, then placed beside the one held (adoptClaimed()).
+    if (token) return adoptClaimed(token, res.data.licenseId, generation);
+    // Signed out while this ran: see adoptClaimed().
     if (generation !== claimGeneration) return { ok: false, reason: "cancelled" };
-    if (res.ok && res.data?.token) return adoptClaimed(res.data.token, res.data.licenseId, generation);
     if (res.status === 202 || res.status === 0) return null;
     // Refused: the licence held, if any, is still the one in use.
     state = verified ? "ok" : "none";
@@ -467,7 +507,7 @@
     return { ok: false, reason: res.data?.reason || "error" };
   }
 
-  /** Stop every claim running in this page; see claim(). */
+  /** Stop every claim running in this page: an answer still to come is neither kept nor stored; see claim(). */
   function cancelClaims() {
     claimGeneration += 1;
   }
@@ -502,10 +542,20 @@
   async function refreshStored() {
     const rec = read();
     if (!rec?.licenseId) return (await useHeld()) || { ok: false, reason: "no_license" };
+    const gen = checks;
     const res = await postJson("/v1/license", { licenseId: rec.licenseId });
+    const claims = res.ok && res.data?.token ? await verifyToken(res.data.token) : null;
+    // Asked before storage moved on: another tab cleared or replaced the
+    // licence meanwhile, so this answer is not to be kept, stored or acted
+    // on (XT-6). Checked after the last wait, so nothing slips in after it.
+    if (gen !== checks) return { ok: false, reason: "stale" };
+    return settleRefresh(res, rec, claims);
+  }
+
+  /** What one `/v1/license` answer settles, its token already checked. */
+  function settleRefresh(res, rec, claims) {
     if (res.ok && res.data?.token) {
-      const claims = await adopt(res.data.token, rec.licenseId);
-      return claims ? { ok: true, claims } : { ok: false, reason: "bad_signature" };
+      return keep(res.data.token, rec.licenseId, claims) ? { ok: true, claims } : { ok: false, reason: "bad_signature" };
     }
     if (res.status === 0) {
       // Offline: keep whatever is still within its expiry.
@@ -519,12 +569,12 @@
    * The licence in use was revoked (404/410), or its subscription cancelled
    * or past its period end (403): stop claiming Pro on it now, and go on with
    * a licence held beside it, if the worker still answers for one (VG-110).
+   * The listeners are told once, so a held licence never reads as free meanwhile.
    */
   async function licenceGone(res) {
     const reason = res.status === 403 ? res.data?.reason || "inactive" : "revoked";
     write(null);
-    verified = null;
-    state = "none";
+    drop({ quiet: true });
     const next = await useHeld();
     if (!next) emit();
     return next || { ok: false, reason };
@@ -534,13 +584,17 @@
    * Ask the worker about each held licence id in turn, newest first, and use
    * the first one it gives a token for. An id it will never answer for again
    * is dropped; on any other failure (offline, a 5xx, a token that does not
-   * verify) the rest are kept for the next check.
+   * verify) the rest are kept for the next check. Another tab that stored or
+   * cleared a licence meanwhile, or signed out (which forgets the held ids),
+   * has the last word: nothing is stored over it (XT-6, VG-110).
    * @returns {Promise<{ok: true, claims: object}|null>}
    */
   async function useHeld() {
     for (const { licenseId } of readHeld()) {
+      const gen = checks;
       const res = await postJson("/v1/license", { licenseId });
       const claims = res.ok && res.data?.token ? await verifyToken(res.data.token) : null;
+      if (gen !== checks || !readHeld().some((e) => e.licenseId === licenseId)) return null;
       if (claims) return { ok: true, claims: useLicence(res.data.token, licenseId, claims) };
       if (!LICENSE_GONE_STATUSES.has(res.status)) return null;
       dropHeld(licenseId);
@@ -558,9 +612,20 @@
   function clear(options) {
     write(null);
     if (!(options && options.keepHeld)) writeHeld([]);
+    drop();
+  }
+
+  /**
+   * Nothing stored, so nothing verified: and a check or refresh still out is
+   * not for this. `quiet` leaves telling the listeners to the caller.
+   * @param {{quiet?: boolean}} [options]
+   */
+  function drop(options) {
+    checks += 1;
+    heldToken = null;
     verified = null;
     state = "none";
-    emit();
+    if (!options?.quiet) emit();
   }
 
   /** The held licence ids, for js/account.js to link at sign-in before a sign-out forgets them. */
@@ -609,16 +674,45 @@
     };
   }
 
-  /** Verify what is in storage, then refresh in the background when it is stale. */
-  async function init() {
-    const rec = read();
-    if (!rec?.token) {
-      state = "none";
-      // Nothing in use, but a licence held beside one that ended (an older
-      // page cleared it, or the worker could not be asked then).
-      if (readHeld().length && isConfigured()) refresh().catch(() => {});
-      return getStatus();
+  /**
+   * Follow the licence storage holds now. Another tab signed someone else
+   * in, or adopted or cleared a licence: what this tab verified may be the
+   * last account's (QA-76). Memory only, so it never deletes a licence the
+   * other tab has just stored, and it never asks the worker: the tab that
+   * stored a licence has just had it from the worker, and an ask here ends
+   * in a write the other tabs hear, which loops (XT-2).
+   *   - The token this tab holds: nothing changed, nothing to tell (XT-5).
+   *   - Nothing stored: the claims go now, and the listeners are told.
+   *   - Another token: checked first, then it replaces the claims in one
+   *     change, so a refreshed licence never reads as free meanwhile (XT-5).
+   * @returns {Promise<object>} Status after the check.
+   */
+  function reload() {
+    const token = read()?.token || null;
+    if (token === heldToken) return Promise.resolve(getStatus());
+    if (!token) {
+      drop();
+      return Promise.resolve(getStatus());
     }
+    return init({ ask: false }).catch(() => {
+      verified = null;
+      state = "invalid";
+      return getStatus();
+    });
+  }
+
+  /**
+   * Verify what is in storage, then, when it is old, ask the worker for a
+   * fresh one in the background (not when `options.ask` is false).
+   * @param {{ask?: boolean}} [options] Whether an old licence may be asked about.
+   * @returns {Promise<object>} Status after the check.
+   */
+  async function init(options) {
+    // Every check, even one that finds nothing stored, outdates the ones still out.
+    const gen = ++checks;
+    const rec = read();
+    heldToken = rec?.token || null;
+    if (!heldToken) return noneInUse(options);
     if (!isConfigured()) {
       // No public key to check against — a stored token proves nothing.
       state = "invalid";
@@ -626,19 +720,35 @@
       return getStatus();
     }
     state = "checking";
-    const claims = await verifyToken(rec.token);
-    if (claims) {
-      verified = claims;
-      state = "ok";
-    } else {
-      verified = null;
-      state = "invalid";
-    }
+    const claims = await verifyToken(heldToken);
+    // A later check (storage changed meanwhile) speaks for what is stored now.
+    if (gen !== checks) return getStatus();
+    verified = claims || null;
+    state = claims ? "ok" : "invalid";
     emit();
-    if (!claims || needsRefresh(claims)) {
-      refresh().catch(() => {});
-    }
+    if (options?.ask !== false && (!claims || needsRefresh(claims))) askWhenOld();
     return getStatus();
+  }
+
+  /**
+   * init() with nothing stored. A licence held beside one that ended (an
+   * older page cleared it, or the worker could not be asked then) is asked
+   * about as an old licence is, never on a reload another tab set off (XT-2).
+   */
+  function noneInUse(options) {
+    verified = null;
+    state = "none";
+    if (options?.ask !== false && readHeld().length && isConfigured()) askWhenOld();
+    return getStatus();
+  }
+
+  /** Ask the worker about an old licence, at most once a minute in this tab (XT-2). */
+  function askWhenOld() {
+    const now = Date.now();
+    // Either way round: a clock set back is not a reason to stop asking.
+    if (Math.abs(now - staleAskedAt) < STALE_ASK_GAP_MS) return;
+    staleAskedAt = now;
+    refresh().catch(() => {});
   }
 
   /**
@@ -662,6 +772,7 @@
     clear,
     heldLicenceIds,
     forgetHeld,
+    reload,
     getClaims,
     getStatus,
     hasStoredLicense,
@@ -672,6 +783,16 @@
   };
   // QA-05: `VTLicense.getClaims = () => ({ plan: "pro_yearly" })` must not unlock Pro
   Object.defineProperty(global, "VTLicense", { value: Object.freeze(global.VTLicense), writable: false, configurable: false, enumerable: true });
+
+  // Another tab adopted or cleared the licence: this tab follows what is
+  // stored (reload: only a token it does not hold already, and never asking
+  // the worker about it).
+  if (typeof document !== "undefined") {
+    global.addEventListener?.("storage", (e) => {
+      if (e.storageArea && e.storageArea !== global.localStorage) return;
+      if (e.key === LS_KEY || e.key === null) reload();
+    });
+  }
 
   // Fail closed until the signature check finishes.
   if (read()?.token) state = "checking";

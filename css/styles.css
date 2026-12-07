@@ -2686,6 +2686,15 @@ body.view-exercise .metrics-card-collapsible.collapsed .metrics-sub-compact {
 .rate-take-actions {
   margin-top: 0.5rem;
 }
+/* While a take that records runs, the recording above it is replaced when that take stops: the way to keep it
+   stays beside its Save, in the colour that means "careful" (UX4-1). */
+.rate-take .rate-take-warn {
+  margin: 0.5rem 0 0;
+  padding-left: 0.6rem;
+  border-left: 3px solid var(--warn);
+  font-size: 0.95rem;
+  color: var(--text);
+}
 .rate-more {
   border-top: 1px solid var(--border);
 }
@@ -8128,6 +8137,18 @@ body.loop-on #start-panel .loop-actions {
   border-color: var(--border);
   background: var(--bg-card);
 }
+/* Its height changes under the field being typed in: the note on the old 09:00 hides at the last key of a second
+   time, and the paused line at a first time passing through the paused one. Centred, the whole card moved, and the
+   field with it, 109 px at 375 px wide; anchored to the top, a change below a field moves only what is below it
+   (red team round 4, UX4-3). A card taller than a short window scrolls in the overlay. */
+#reminder-modal.modal-overlay {
+  place-items: start center;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+#reminder-modal .retain-panel {
+  margin-top: min(8vh, 4rem);
+}
 #reminder-modal .retain-title {
   font-size: 1.15rem;
 }
@@ -8176,6 +8197,32 @@ body.loop-on #start-panel .loop-actions {
 }
 #reminder-modal .retain-toggle[hidden] {
   display: none;
+}
+/* The note on the old form's 09:00 and its two answers, under the second time: one block, a question and its
+   answers, set apart from the settings around it (red team round 3, UX3-4). */
+#reminder-modal .retain-ask {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  align-self: stretch;
+  max-width: 100%;
+  margin: 0.2rem 0 0.5rem;
+  padding: 0.65rem 0.75rem;
+  background: var(--bg-soft);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--accent);
+  border-radius: var(--radius-sm);
+}
+#reminder-modal .retain-ask .retain-hint {
+  margin: 0;
+}
+#reminder-modal .retain-ask-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+#reminder-modal .retain-ask-actions .btn {
+  min-height: var(--min-tap);
 }
 /* Historial: the record, then the progress, then profiles, then any offer. */
 #view-history .value-banner {

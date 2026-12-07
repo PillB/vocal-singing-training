@@ -63,6 +63,7 @@ async function call(request, env, deps) {
  */
 function fakeServices(answers) {
   const calls = [];
+  const lookups = [];
   let lastCode = null;
   const fetchImpl = async (url, init) => {
     const u = String(url);
@@ -70,6 +71,13 @@ function fakeServices(answers) {
       const match = /\b(\d{6})\b/.exec(JSON.parse(init.body).text || "");
       lastCode = match && match[1];
       return { ok: true, status: 200, json: async () => ({}) };
+    }
+    if (init.method === "GET") {
+      // What became of the account's open checkout, asked before another is
+      // opened (issue60): still payable unless a test says otherwise.
+      const id = new URL(u).searchParams.get("checkout_id");
+      lookups.push(id);
+      return { ok: true, status: 200, json: async () => ({ id, status: "pending" }) };
     }
     const body = JSON.parse(init.body);
     calls.push({ url: u, headers: init.headers, body });
@@ -84,7 +92,7 @@ function fakeServices(answers) {
       json: async () => answer.body
     };
   };
-  return { fetchImpl, calls, code: () => lastCode };
+  return { fetchImpl, calls, lookups, code: () => lastCode };
 }
 
 /** What Creem answers when a test does not say otherwise. */
@@ -240,7 +248,10 @@ test("CK3 a binding that failed is made by Creem's retry of the same event, whic
   assert.equal((await me(env, token, NOW + 70)).body.entitlement.pro, true, "the duplicate made the link");
 });
 
-test("CK4 binding never moves a licence another account already holds", async () => {
+test("CK4 the account that opened the checkout takes its licence back from an account that linked a copy first, and the move is recorded", async () => {
+  // Until issue61 the first link stood: an account that linked the checkout
+  // by its id (a bearer value any copy of the return address carries) kept
+  // the payer's subscription, and the payer was refused it for good.
   const env = freshEnv();
   const services = fakeServices();
   const owner = await signIn(env, services, "owner@example.test", NOW);
@@ -251,11 +262,21 @@ test("CK4 binding never moves a licence another account already holds", async ()
   // and the other account links the checkout by its id.
   await deliver(env, "evt_1", "checkout.completed", completedCheckout("ch_1", null, NOW + 20), NOW + 20);
   const linked = await call(req("POST", "/v1/me/link", { token: other, body: { provider: "creem", sessionId: "ch_1" } }), env, { now: NOW + 25 });
-  assert.equal(linked.status, 200);
+  assert.equal(linked.status, 200, "precondition: holding the checkout id links it for Pro");
+  assert.equal((await me(env, other, NOW + 26)).body.entitlement.pro, true, "precondition: the copy gave Pro");
   // Then a delivery that does carry the owner's reference.
   await deliver(env, "evt_2", "checkout.completed", completedCheckout("ch_1", ref, NOW + 30), NOW + 30);
-  assert.equal((await me(env, other, NOW + 40)).body.entitlement.pro, true, "the first link stands");
-  assert.equal((await me(env, owner, NOW + 40)).body.token, null, "and is not moved");
+  assert.equal((await me(env, owner, NOW + 40)).body.entitlement.pro, true, "the payer holds it");
+  assert.equal((await me(env, other, NOW + 40)).body.token, null, "the copy does not");
+  const moves = (await env.DB.prepare("SELECT from_account_id, to_account_id, reason FROM license_link_audit").all()).results;
+  const ids = {
+    owner: (await me(env, owner, NOW + 41)).body.account.id,
+    other: (await me(env, other, NOW + 41)).body.account.id
+  };
+  assert.deepEqual(moves, [{ from_account_id: ids.other, to_account_id: ids.owner, reason: "payer_checkout" }]);
+  // And a third delivery moves nothing: the payer is never moved.
+  await deliver(env, "evt_3", "checkout.completed", completedCheckout("ch_1", ref, NOW + 50), NOW + 50);
+  assert.equal((await env.DB.prepare("SELECT COUNT(*) AS n FROM license_link_audit").first()).n, 1);
 });
 
 test("CK5 the route refuses before calling Creem: no session, no key, a plan that is not for sale, another rail", async () => {

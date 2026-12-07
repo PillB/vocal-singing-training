@@ -120,3 +120,11 @@ import "./rt2-creem-reversal.test.mjs";
 // on all three rails on D1 and on KV, and the two clocks the stale check was
 // handed wrong (a refund's; a Mercado Pago charge's last edit). 2026-11-25.
 import "./webhook-order.test.mjs";
+
+// issue60: overlapping checkouts for one account make one payable checkout,
+// forced by parking the first request inside its call to Creem; and the
+// attempt's states (pending, resumed, completing, superseded, crashed).
+import "./checkout-attempt.test.mjs";
+// issue61: holding a licence is Pro access, not the payer's billing portal;
+// the payer's proof takes a copied licence back, with an audit row.
+import "./billing-authority.test.mjs";

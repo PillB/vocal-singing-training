@@ -71,6 +71,7 @@ async function call(request, env, deps) {
 /** Creem's checkout API and the sign-in mail, faked; `calls` is every request that reached Creem. */
 function fakeServices() {
   const calls = [];
+  const lookups = [];
   let lastCode = null;
   const fetchImpl = async (url, init) => {
     const u = String(url);
@@ -79,12 +80,19 @@ function fakeServices() {
       lastCode = match && match[1];
       return { ok: true, status: 200, json: async () => ({}) };
     }
+    if (init.method === "GET") {
+      // The worker asks what became of the account's open checkout before it
+      // opens one for another plan or currency (issue60); each is still payable.
+      const id = new URL(u).searchParams.get("checkout_id");
+      lookups.push(id);
+      return { ok: true, status: 200, json: async () => ({ id, status: "pending" }) };
+    }
     const body = JSON.parse(init.body);
     calls.push({ url: u, body });
     const n = calls.length;
     return { ok: true, status: 200, json: async () => ({ id: `ch_${n}`, checkout_url: `https://checkout.creem.io/ch_${n}`, request_id: body.request_id }) };
   };
-  return { fetchImpl, calls, code: () => lastCode };
+  return { fetchImpl, calls, lookups, code: () => lastCode };
 }
 
 /** An account env with Creem's checkout API and the given products. */

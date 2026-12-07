@@ -24,8 +24,10 @@
  *   row stores Creem's checkout id, and a webhook whose checkout id differs is
  *   not bound. A payment link can carry buyer-written metadata (Creem docs,
  *   Checkout Links), so nothing a buyer can type into a URL is trusted.
- * - Binding never moves a licence that already belongs to another account
- *   (`linkLicense` refuses), so a replayed or duplicated event changes nothing.
+ * - Binding makes the account that opened the checkout the licence's payer
+ *   (payers.js `claimAsPayer`, issue61). It moves the licence off an account
+ *   that only linked a copy of it, with an audit row, and never off another
+ *   payer, so a replayed or duplicated event changes nothing.
  *
  * What it does not defend against, stated rather than hidden: a checkout URL
  * the worker created for account A, forwarded to somebody else who then pays
@@ -41,9 +43,10 @@
 "use strict";
 
 import { deadlineMs } from "./deadline.js";
-import { CHECKOUT_REF_TTL_SECONDS, ensureSchema, hitRateLimit, mintId, nowSec } from "./db.js";
-import { findOpenSubscription, linkLicense, listLinkedLicenses } from "./grants.js";
+import { CHECKOUT_REF_TTL_SECONDS, changedRows, ensureSchema, hitRateLimit, mintId, nowSec } from "./db.js";
+import { findOpenSubscription, listLinkedLicenses } from "./grants.js";
 import { ledgerReader } from "./ledger.js";
+import { claimAsPayer, payerLicences } from "./payers.js";
 import { getEntitlement } from "./store.js";
 
 /** Creem's two API hosts. Test keys only work on the test host, and live keys only on the live one. */
@@ -240,21 +243,24 @@ export function returnUrlFor(env, returnPath, plan) {
 
 /**
  * One JSON call to Creem's API. Never throws: a network failure or a deadline
- * is an answer, so the caller can tell the buyer to try again.
+ * is an answer, so the caller can tell the buyer to try again. A `body` of
+ * null is a GET (a read); anything else is POSTed as JSON.
  * @param {Object} env Worker env bindings.
  * @param {string} path API path, e.g. "/v1/checkouts".
- * @param {Object} body JSON body.
+ * @param {Object|null} body JSON body, or null for a GET.
  * @param {{fetchImpl?: function, timeoutMs?: number}} [options] Injectables.
  * @returns {Promise<{ok: boolean, status: number, body: Object|null, reason?: string}>} Answer.
  */
 export async function callCreem(env, path, body, options) {
   const doFetch = (options && options.fetchImpl) || fetch;
+  const read = body === null;
+  const headers = { "x-api-key": readVar(env, "CREEM_API_KEY"), accept: "application/json" };
   let response;
   try {
     response = await doFetch(`${creemApiBase(env)}${path}`, {
-      method: "POST",
-      headers: { "x-api-key": readVar(env, "CREEM_API_KEY"), "content-type": "application/json", accept: "application/json" },
-      body: JSON.stringify(body),
+      method: read ? "GET" : "POST",
+      headers: read ? headers : { ...headers, "content-type": "application/json" },
+      ...(read ? {} : { body: JSON.stringify(body) }),
       signal: AbortSignal.timeout(deadlineMs(options, CREEM_API_TIMEOUT_MS))
     });
   } catch (error) {
@@ -356,21 +362,291 @@ function checkoutRequest(body, env) {
 }
 
 /**
- * Remember a checkout the worker opened: which account, which plan, and
- * Creem's own id for it, under the reference sent as `request_id`.
- * @param {Object} db D1 binding.
- * @param {{ref: string, accountId: string, plan: string, checkoutId: string}} row Values.
- * @param {number} at Unix seconds.
- * @returns {Promise<void>} Resolves when written.
+ * How long a request holds its account's checkout attempt while it talks to
+ * Creem. Longer than the call's own deadline (CREEM_API_TIMEOUT_MS) and the
+ * D1 writes around it, so a live holder is never taken over; short enough
+ * that a holder that died (the isolate was evicted mid-call) blocks its
+ * account's next press for half a minute at most.
  */
-async function recordCheckoutRef(db, row, at) {
-  await db
+export const CHECKOUT_LEASE_SECONDS = 30;
+
+/** The states of an account's checkout attempt (schema.js `checkout_attempts`). */
+export const ATTEMPT = Object.freeze({ calling: "calling", open: "open", retry: "retry", bound: "bound" });
+
+/**
+ * What Creem says a checkout is (CheckoutEntity `status`: pending,
+ * processing, completed, expired; docs.creem.io, read 1 December 2026), and
+ * what that means for opening another. Any other value is unknown and treated
+ * as not known.
+ */
+const CHECKOUT_STATUSES = new Set(["pending", "processing", "completed", "expired"]);
+
+/** Statuses under which money may be on its way, so no other checkout is opened. */
+const PAYING_STATUSES = new Set(["processing", "completed"]);
+
+/**
+ * The refusal a request gets while another request holds its account's
+ * attempt: 409, and when to ask again.
+ * @param {number} seconds Seconds until the hold ends, at least 1.
+ * @returns {{refuse: {status: number, reason: string, retryAfter: number}}}
+ */
+function pendingRefusal(seconds) {
+  const wait = Number.isFinite(seconds) ? Math.ceil(seconds) : 1;
+  return { refuse: { status: 409, reason: "checkout_pending", retryAfter: Math.min(CHECKOUT_LEASE_SECONDS, Math.max(1, wait)) } };
+}
+
+/**
+ * Whether a stored attempt is for exactly what is asked now: the same plan,
+ * in the same currency, sold as the same product. A request that differs in
+ * any of the three is another purchase, and never reuses the attempt's
+ * reference or checkout (issue60: "changed product/currency cannot reuse it
+ * silently").
+ * @param {Object} row Attempt row.
+ * @param {{plan: string, currency: string, productId: string}} asked Checked request.
+ * @returns {boolean}
+ */
+function sameAttempt(row, asked) {
+  return row.plan === asked.plan && row.currency === asked.currency && row.product_id === asked.productId;
+}
+
+/**
+ * Take the account's attempt when it has none: the primary key on the
+ * account makes this the one atomic reservation, since D1 runs writes one at
+ * a time and the second of two INSERTs finds the first's row.
+ * @param {Object} db D1 binding.
+ * @param {string} accountId Account id.
+ * @param {Object} asked Checked request.
+ * @param {number} at Unix seconds.
+ * @returns {Promise<{ref: string, lease: string}|null>} The hold, or null when the account already has an attempt.
+ */
+async function insertAttempt(db, accountId, asked, at) {
+  const hold = { ref: mintId("vtr", 16), lease: mintId("lease", 16) };
+  const inserted = await db
     .prepare(
-      `INSERT INTO checkout_refs (ref, account_id, plan, provider, checkout_id, created_at)
-       VALUES (?1, ?2, ?3, 'creem', ?4, ?5)`
+      `INSERT INTO checkout_attempts (account_id, ref, plan, currency, product_id, state, lease, lease_until,
+                                      tries, created_at, updated_at)
+       VALUES (?1, ?2, ?3, ?4, ?5, 'calling', ?6, ?7, 1, ?8, ?8)
+       ON CONFLICT(account_id) DO NOTHING`
     )
-    .bind(row.ref, row.accountId, row.plan, row.checkoutId, at)
+    .bind(accountId, hold.ref, asked.plan, asked.currency, asked.productId, hold.lease, at + CHECKOUT_LEASE_SECONDS, at)
     .run();
+  return changedRows(inserted) > 0 ? hold : null;
+}
+
+/**
+ * Take over an attempt nobody is calling Creem for (a lapsed lease, a failed
+ * call, an expired, superseded or finished checkout), as a compare-and-swap
+ * on the state and lease read: of two requests that read the same row, one
+ * wins and the other is told to wait.
+ *
+ * The reference is kept when the same purchase is retried after a call whose
+ * outcome is unknown (a lapsed lease, a timeout, no answer, a 5xx): the retry
+ * is the same attempt, under the same `request_id`. A new reference is minted
+ * for anything else: another plan or currency, a checkout that expired, was
+ * superseded or was paid, or a call Creem refused outright (a 4xx, which a
+ * reused `request_id` might itself cause). A checkout an unanswered call may
+ * have created was never handed to any browser, so nobody can pay it.
+ * @param {Object} db D1 binding.
+ * @param {Object} row Attempt row as read.
+ * @param {Object} asked Checked request.
+ * @param {number} at Unix seconds.
+ * @param {boolean} fresh Whether a new reference is required whatever the row says.
+ * @returns {Promise<Object>} `{hold}` or a pending refusal.
+ */
+async function takeOverAttempt(db, row, asked, at, fresh) {
+  const status = Number(row.last_status) || 0;
+  const unknownOutcome = row.state === ATTEMPT.calling || !(status >= 400 && status < 500);
+  const keep = !fresh && sameAttempt(row, asked) && unknownOutcome;
+  const hold = { ref: keep ? row.ref : mintId("vtr", 16), lease: mintId("lease", 16) };
+  const taken = await db
+    .prepare(
+      `UPDATE checkout_attempts
+       SET ref = ?3, plan = ?4, currency = ?5, product_id = ?6, state = 'calling', lease = ?7, lease_until = ?8,
+           last_status = NULL, checkout_id = NULL, checkout_url = NULL,
+           tries = CASE WHEN ref = ?3 THEN tries + 1 ELSE 1 END,
+           created_at = CASE WHEN ref = ?3 THEN created_at ELSE ?9 END, updated_at = ?9
+       WHERE account_id = ?1 AND ref = ?2 AND state = ?10 AND COALESCE(lease, '') = ?11`
+    )
+    .bind(row.account_id, row.ref, hold.ref, asked.plan, asked.currency, asked.productId, hold.lease,
+      at + CHECKOUT_LEASE_SECONDS, at, row.state, row.lease || "")
+    .run();
+  return changedRows(taken) > 0 ? { hold } : pendingRefusal(1);
+}
+
+/**
+ * What Creem says the attempt's checkout is now: `{known: true, status}` for
+ * one of its documented statuses, `{known: false, answer}` for anything else
+ * (an error, a timeout, an answer that names another checkout or a status it
+ * does not document).
+ * @param {Object} env Worker env bindings.
+ * @param {string} checkoutId Creem's checkout id.
+ * @param {Object} deps Injectables.
+ * @returns {Promise<{known: boolean, status?: string, answer?: Object}>}
+ */
+async function checkoutStatusAtCreem(env, checkoutId, deps) {
+  const answer = await callCreem(env, `/v1/checkouts?checkout_id=${encodeURIComponent(checkoutId)}`, null, deps);
+  const body = answer.ok ? answer.body : null;
+  const status = body && body.id === checkoutId && typeof body.status === "string" ? body.status : "";
+  return CHECKOUT_STATUSES.has(status) ? { known: true, status } : { known: false, answer };
+}
+
+/**
+ * An account's attempt whose checkout is open at Creem: ask Creem what became
+ * of it before anything else is opened (one GET). Paid or being paid: nothing
+ * new is opened. Still payable and the same purchase: the same page is handed
+ * back. Expired: a new attempt. Still payable and another purchase: the new
+ * one supersedes it, since Creem cannot expire a checkout. When Creem cannot
+ * say, the same purchase gets the same page back (no new payable checkout is
+ * made), and another purchase is refused, because the one open might be paid
+ * that moment.
+ * @param {Object} env Worker env bindings.
+ * @param {Object} deps Injectables.
+ * @param {Object} row Attempt row (state open).
+ * @param {Object} asked Checked request.
+ * @param {number} at Unix seconds.
+ * @returns {Promise<Object>} `{hold}`, `{resume}`, `{refuse}` or `{fail}`.
+ */
+async function reconcileOpenAttempt(env, deps, row, asked, at) {
+  const now = await checkoutStatusAtCreem(env, row.checkout_id, deps);
+  if (now.known && PAYING_STATUSES.has(now.status)) {
+    return { refuse: { status: 409, reason: "checkout_completing", plan: row.plan } };
+  }
+  if (now.known && now.status === "expired") {
+    return takeOverAttempt(env.DB, row, asked, at, true);
+  }
+  if (sameAttempt(row, asked)) {
+    return { resume: { url: row.checkout_url, plan: row.plan } };
+  }
+  if (!now.known) {
+    return { fail: now.answer.ok ? { status: now.answer.status, reason: "provider_error", body: null } : now.answer };
+  }
+  return takeOverAttempt(env.DB, row, asked, at, true);
+}
+
+/**
+ * Take the account's checkout attempt for what is asked, or say why not.
+ *
+ * Exactly one request per account talks to Creem at a time (issue60): the
+ * account's row is inserted, or read and moved on by compare-and-swap, before
+ * any call to Creem. Two tabs, two devices or two isolates pressing at once
+ * therefore make one checkout; the other is told to wait (409
+ * `checkout_pending`) and, asked again, is handed the same page.
+ * @param {Object} env Worker env bindings.
+ * @param {Object} deps Injectables.
+ * @param {string} accountId Account id.
+ * @param {Object} asked Checked request.
+ * @param {number} at Unix seconds.
+ * @returns {Promise<Object>} `{hold: {ref, lease}}`, `{resume: {url, plan}}`, `{refuse}` or `{fail}`.
+ */
+async function takeCheckoutAttempt(env, deps, accountId, asked, at) {
+  const hold = await insertAttempt(env.DB, accountId, asked, at);
+  if (hold) {
+    return { hold };
+  }
+  const row = await env.DB.prepare("SELECT * FROM checkout_attempts WHERE account_id = ?1").bind(accountId).first();
+  if (!row) {
+    // Swept or finished between the two statements: asking again inserts.
+    return pendingRefusal(1);
+  }
+  if (row.state === ATTEMPT.calling && Number(row.lease_until) > at) {
+    return pendingRefusal(Number(row.lease_until) - at);
+  }
+  if (row.state === ATTEMPT.open) {
+    return reconcileOpenAttempt(env, deps, row, asked, at);
+  }
+  // A lapsed lease, a failed call, or a checkout that was paid and linked
+  // (the subscription it made is over: the open-subscription check ran first).
+  return takeOverAttempt(env.DB, row, asked, at, row.state === ATTEMPT.bound);
+}
+
+/**
+ * Creem answered with a checkout: record it, and the reference that binds it,
+ * in one batch, but only while this request still holds the attempt. A
+ * request whose lease was taken over while it waited on Creem does not hand
+ * its page to anyone: that checkout is recorded nowhere and nobody can pay it.
+ * @param {Object} db D1 binding.
+ * @param {string} accountId Account id.
+ * @param {{ref: string, lease: string}} hold The hold.
+ * @param {{plan: string, checkoutId: string, url: string}} opened What Creem opened.
+ * @param {number} at Unix seconds.
+ * @returns {Promise<boolean>} Whether it was recorded under this hold.
+ */
+async function recordOpenedAttempt(db, accountId, hold, opened, at) {
+  const [moved] = await db.batch([
+    db
+      .prepare(
+        `UPDATE checkout_attempts
+         SET state = 'open', checkout_id = ?3, checkout_url = ?4, lease = NULL, lease_until = NULL, updated_at = ?5
+         WHERE account_id = ?1 AND ref = ?2 AND state = 'calling' AND lease = ?6`
+      )
+      .bind(accountId, hold.ref, opened.checkoutId, opened.url, at, hold.lease),
+    db
+      .prepare(
+        `INSERT INTO checkout_refs (ref, account_id, plan, provider, checkout_id, created_at)
+         SELECT ?1, ?2, ?3, 'creem', ?4, ?5
+         WHERE EXISTS (SELECT 1 FROM checkout_attempts
+                       WHERE account_id = ?2 AND ref = ?1 AND state = 'open' AND checkout_id = ?4)`
+      )
+      .bind(hold.ref, accountId, opened.plan, opened.checkoutId, at)
+  ]);
+  return changedRows(moved) > 0;
+}
+
+/**
+ * The call to Creem failed: let the attempt go, keeping its reference and the
+ * status Creem answered (0 for none), so the next press retries the same
+ * attempt when the outcome is unknown. Best effort: if D1 refuses this write
+ * too, the lease lapses on its own.
+ * @param {Object} db D1 binding.
+ * @param {string} accountId Account id.
+ * @param {{ref: string, lease: string}} hold The hold.
+ * @param {{status: number}} answer Creem's answer.
+ * @param {number} at Unix seconds.
+ * @returns {Promise<void>}
+ */
+async function releaseFailedAttempt(db, accountId, hold, answer, at) {
+  try {
+    await db
+      .prepare(
+        `UPDATE checkout_attempts SET state = 'retry', lease = NULL, lease_until = NULL, last_status = ?3, updated_at = ?4
+         WHERE account_id = ?1 AND ref = ?2 AND state = 'calling' AND lease = ?5`
+      )
+      .bind(accountId, hold.ref, Number(answer.status) || 0, at, hold.lease)
+      .run();
+  } catch (error) {
+    console.warn("checkout attempt release failed; its lease will lapse", error && error.message);
+  }
+}
+
+/**
+ * Ask Creem for the checkout this request holds the attempt for, and record
+ * it. A refusal or failure is the Response's body and status; otherwise the
+ * page to send the buyer to.
+ * @param {Object} env Worker env bindings.
+ * @param {Object} deps Injectables.
+ * @param {Object} account Signed-in account.
+ * @param {Object} asked Checked request.
+ * @param {{ref: string, lease: string}} hold The hold.
+ * @returns {Promise<{url?: string, refuse?: Object, fail?: Object}>}
+ */
+async function openHeldCheckout(env, deps, account, asked, hold) {
+  const answer = await callCreem(env, "/v1/checkouts", {
+    product_id: asked.productId,
+    request_id: hold.ref,
+    success_url: asked.successUrl,
+    // Prefilled so the receipt, the portal and the account share one address,
+    // and so the payer sees whose checkout this is.
+    customer: { email: account.email }
+  }, deps);
+  const url = answer.ok ? answer.body.checkout_url : null;
+  const checkoutId = answer.ok && typeof answer.body.id === "string" ? answer.body.id : "";
+  if (!answer.ok || !isCreemPageUrl(url) || !checkoutId) {
+    const failed = answer.ok ? { status: answer.status, reason: "provider_error", body: null } : answer;
+    await releaseFailedAttempt(env.DB, account.id, hold, failed, nowSec(deps.now));
+    return { fail: failed, label: answer.ok ? "checkout answer" : "checkout" };
+  }
+  const recorded = await recordOpenedAttempt(env.DB, account.id, hold, { plan: asked.plan, checkoutId, url }, nowSec(deps.now));
+  return recorded ? { url } : pendingRefusal(1);
 }
 
 /**
@@ -396,6 +672,20 @@ async function recordCheckoutRef(db, row, at) {
  * The price of the rule, stated: a subscriber who wants to change plan does it
  * on the provider's own pages (Creem's portal, or the upgrade Creem's API
  * offers the operator), not here.
+ *
+ * Before any call to Creem the request takes its account's one checkout
+ * attempt (`takeCheckoutAttempt`, issue60), so presses that overlap (two tabs,
+ * a double click, two isolates) make one payable checkout, not one each:
+ * - 409 `checkout_pending` {retryAfter}: another request for this account is
+ *   talking to Creem right now; nothing was asked of Creem;
+ * - 200 with `resumed: true`: the account's open checkout for the same plan
+ *   and currency, still payable at Creem, is handed back instead of a second;
+ * - 409 `checkout_completing` {plan}: that checkout is paid or being paid,
+ *   so nothing else is opened and the page waits for the webhook.
+ * Read before the open-subscription check could see a webhook that had not
+ * landed: the attempt row persists until it is superseded, swept or bound,
+ * so the press after a payment finds it (`checkout_completing`, or once
+ * bound, the subscription).
  * @param {Request} request Incoming request.
  * @param {Object} env Worker env bindings.
  * @param {Object} deps `{json, cors, now, fetchImpl, timeoutMs, requireSession, readJsonBody}`.
@@ -418,48 +708,65 @@ export async function handleCreateCheckout(request, env, deps) {
   if (open) {
     return deps.json({ ok: false, reason: "subscription_open", provider: open.provider }, 409, deps.cors);
   }
-  const ref = mintId("vtr", 16);
-  const answer = await callCreem(env, "/v1/checkouts", {
-    product_id: asked.productId,
-    request_id: ref,
-    success_url: asked.successUrl,
-    // Prefilled so the receipt, the portal and the account share one address,
-    // and so the payer sees whose checkout this is.
-    customer: { email: gate.account.email }
-  }, deps);
-  if (!answer.ok) {
-    return providerFailure(deps, answer, "checkout");
-  }
-  const url = answer.body.checkout_url;
-  const checkoutId = typeof answer.body.id === "string" ? answer.body.id : "";
-  if (!isCreemPageUrl(url) || !checkoutId) {
-    return providerFailure(deps, { status: answer.status, reason: "provider_error", body: null }, "checkout answer");
-  }
-  await recordCheckoutRef(env.DB, { ref, accountId: gate.account.id, plan: asked.plan, checkoutId }, nowSec(deps.now));
-  return deps.json({ ok: true, url, plan: asked.plan, provider: "creem" }, 200, deps.cors);
+  const taken = await takeCheckoutAttempt(env, deps, gate.account.id, asked, nowSec(deps.now));
+  const outcome = taken.hold ? await openHeldCheckout(env, deps, gate.account, asked, taken.hold) : taken;
+  return answerCheckout(deps, outcome, asked.plan);
 }
 
 /**
- * The Creem customer behind this account's newest Creem licence, or null.
+ * The Response for what became of a checkout request: the page to go to
+ * (`resumed` when it is the account's checkout already open), a refusal with
+ * its reason, or Creem's failure.
+ * @param {Object} deps `{json, cors}`.
+ * @param {Object} outcome `{url}`, `{resume}`, `{refuse}` or `{fail, label}`.
+ * @param {string} plan The plan asked for.
+ * @returns {Response} Response.
+ */
+function answerCheckout(deps, outcome, plan) {
+  if (outcome.url) {
+    return deps.json({ ok: true, url: outcome.url, plan, provider: "creem" }, 200, deps.cors);
+  }
+  if (outcome.resume) {
+    return deps.json({ ok: true, url: outcome.resume.url, plan: outcome.resume.plan, provider: "creem", resumed: true }, 200, deps.cors);
+  }
+  if (outcome.refuse) {
+    const { status, ...body } = outcome.refuse;
+    return deps.json({ ok: false, ...body }, status, deps.cors);
+  }
+  return providerFailure(deps, outcome.fail, outcome.label || "checkout status");
+}
+
+/**
+ * The Creem customer whose portal this account may open, or null: the
+ * newest Creem licence linked to the account that it also has billing
+ * authority over (payers.js `payerLicences`). A licence the account only
+ * holds (linked by its id or its checkout id, which a copy can do) gives Pro,
+ * never the payer's portal (issue61).
  * @param {Object} env Worker env bindings.
  * @param {string} accountId Account id.
- * @returns {Promise<{customerId: string|null, providers: string[]}>} The customer, and every rail the account pays on.
+ * @returns {Promise<{customerId: string|null, providers: string[], heldOnly: boolean}>} The customer, every rail
+ *   the account pays on, and whether it holds a Creem licence it has no authority over.
  */
 async function creemCustomerFor(env, accountId) {
   const ids = await listLinkedLicenses(env.DB, accountId);
+  const mine = await payerLicences(env.DB, accountId);
   const providers = [];
   let customerId = null;
+  let heldOnly = false;
   for (const licenseId of ids) {
     const record = await getEntitlement(ledgerReader(env), licenseId);
     if (!record || !record.provider) {
       continue;
     }
     providers.push(record.provider);
-    if (!customerId && record.provider === "creem" && typeof record.customerId === "string" && record.customerId) {
+    const creemCustomer = record.provider === "creem" && typeof record.customerId === "string" && record.customerId;
+    if (creemCustomer && !mine.has(licenseId)) {
+      heldOnly = true;
+    } else if (creemCustomer && !customerId) {
       customerId = record.customerId;
     }
   }
-  return { customerId, providers: [...new Set(providers)] };
+  return { customerId, providers: [...new Set(providers)], heldOnly };
 }
 
 /**
@@ -470,6 +777,10 @@ async function creemCustomerFor(env, accountId) {
  * terms promise a management link in the Pro window; this is that link. A
  * subscriber on another rail is told which one (`provider`), because their
  * cancel route is on that rail's own pages and the page says where.
+ *
+ * Only the payer's account gets it (issue61): 403 `payer_unverified`
+ * {recovery: "creem_login"} for an account that holds a Creem licence it has
+ * not proved it paid for, with no call to Creem at all.
  * @param {Request} request Incoming request.
  * @param {Object} env Worker env bindings.
  * @param {Object} deps `{json, cors, now, fetchImpl, timeoutMs, requireSession}`.
@@ -480,7 +791,13 @@ export async function handleBillingPortal(request, env, deps) {
   if (gate.refusal) {
     return gate.refusal;
   }
-  const { customerId, providers } = await creemCustomerFor(env, gate.account.id);
+  const { customerId, providers, heldOnly } = await creemCustomerFor(env, gate.account.id);
+  if (!customerId && heldOnly) {
+    // The account holds somebody's Creem licence without proof it paid for
+    // it. Refused before Creem is asked anything; the payer's own way in is
+    // Creem's sign-in by email.
+    return deps.json({ ok: false, reason: "payer_unverified", providers, recovery: "creem_login" }, 403, deps.cors);
+  }
   if (!customerId) {
     return deps.json({ ok: false, reason: "no_portal", providers }, 404, deps.cors);
   }
@@ -526,12 +843,72 @@ export async function bindCheckoutRef(env, input, at) {
     console.warn("creem checkout reference names another checkout; not bound");
     return { bound: false, reason: "checkout_mismatch" };
   }
-  const linked = await linkLicense(env.DB, row.account_id, input.licenseId, "creem", at);
-  await env.DB
-    .prepare("UPDATE checkout_refs SET license_id = ?2, bound_at = COALESCE(bound_at, ?3) WHERE ref = ?1")
-    .bind(input.ref, input.licenseId, at)
-    .run();
+  await noteSecondSubscription(env, row.account_id, input, at);
+  // The account that opened this very checkout is its payer: the strongest
+  // proof there is, and it moves the licence off any account that merely
+  // linked a copy of it first (payers.js `claimAsPayer`, issue61).
+  const linked = await claimAsPayer(env.DB, { accountId: row.account_id, licenseId: input.licenseId, provider: "creem", proof: "checkout", at });
+  await env.DB.batch([
+    env.DB
+      .prepare("UPDATE checkout_refs SET license_id = ?2, bound_at = COALESCE(bound_at, ?3) WHERE ref = ?1")
+      .bind(input.ref, input.licenseId, at),
+    // The attempt is done: the next press finds the subscription it made.
+    env.DB
+      .prepare(
+        `UPDATE checkout_attempts SET state = 'bound', lease = NULL, lease_until = NULL, updated_at = ?3
+         WHERE account_id = ?1 AND ref = ?2`
+      )
+      .bind(row.account_id, input.ref, at)
+  ]);
   return linked.ok ? { bound: true } : { bound: false, reason: linked.reason };
+}
+
+/**
+ * A checkout of this account was paid while the account already holds another
+ * open subscription. The attempt row keeps two overlapping presses to one
+ * checkout, so this is reachable only when a buyer paid a checkout the
+ * account had moved on from (another plan opened while that one was still
+ * payable, since Creem cannot expire a checkout). The payment is still linked:
+ * hiding a subscription that charges would be worse. It is logged as an
+ * error and kept for the operator to refund (`checkout_reviews`).
+ * @param {Object} env Worker env bindings.
+ * @param {string} accountId Account id.
+ * @param {{ref: string, licenseId: string}} input The binding.
+ * @param {number} at Unix seconds.
+ * @returns {Promise<void>}
+ */
+async function noteSecondSubscription(env, accountId, input, at) {
+  const open = await findOpenSubscription(env.DB, ledgerReader(env), accountId);
+  if (!open || open.licenseId === input.licenseId) {
+    return;
+  }
+  console.error("creem checkout paid while its account holds another open subscription; refund one");
+  await env.DB
+    .prepare(
+      `INSERT INTO checkout_reviews (ref, account_id, license_id, other_license_id, kind, created_at)
+       VALUES (?1, ?2, ?3, ?4, 'second_subscription', ?5) ON CONFLICT(ref) DO NOTHING`
+    )
+    .bind(input.ref, accountId, input.licenseId, open.licenseId || null, at)
+    .run();
+}
+
+/**
+ * What a verified Creem `checkout.completed` says about its buyer: the
+ * checkout's id (which names the licence) and the address the buyer paid
+ * with, as Creem's signed event carries it on the checkout's customer. Null
+ * for any other event, or a checkout with no id.
+ * @param {Object} event Parsed, verified Creem event.
+ * @returns {{checkoutId: string, email: string|null}|null}
+ */
+export function creemCheckoutPayer(event) {
+  if (!event || event.eventType !== "checkout.completed" || !event.object || typeof event.object !== "object") {
+    return null;
+  }
+  const object = event.object;
+  const checkoutId = typeof object.id === "string" && object.id ? object.id : "";
+  const customer = object.customer && typeof object.customer === "object" ? object.customer : null;
+  const email = customer && typeof customer.email === "string" ? customer.email : null;
+  return checkoutId ? { checkoutId, email } : null;
 }
 
 /**

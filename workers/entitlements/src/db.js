@@ -575,7 +575,7 @@ export const SWEEP_CHUNK_ROWS = 5000;
  * Statements one table gets per sweep. Three of 5,000 rows is 15,000 a day,
  * above the events table's 10,000-a-day intake cap (events.js
  * EVENTS_DAILY_CAP), so the daily cron keeps up with the busiest table, and
- * nine tables at three each (27, plus the admin route's three of its own)
+ * ten tables at three each (30, plus the admin route's three of its own)
  * stay inside the free plan's 50 queries an invocation.
  */
 export const SWEEP_MAX_CHUNKS = 3;
@@ -611,7 +611,11 @@ function sweepTargets(at) {
     // Checkouts the worker opened (checkout.js): 30 days, bound or not. A
     // bound one's link lives on in license_links; an unbound one is a
     // checkout nobody paid for.
-    ["checkout_refs", "created_at < ?1", at - CHECKOUT_REF_TTL_SECONDS]
+    ["checkout_refs", "created_at < ?1", at - CHECKOUT_REF_TTL_SECONDS],
+    // An account's checkout attempt (issue60), untouched as long as its
+    // reference: past that, the checkout it names can no longer be bound,
+    // and the open-subscription check covers a subscription it made.
+    ["checkout_attempts", "updated_at < ?1", at - CHECKOUT_REF_TTL_SECONDS]
   ];
 }
 

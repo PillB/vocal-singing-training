@@ -20,7 +20,7 @@
  * the statements themselves (db.js `schemaFingerprint`), so a forgotten bump
  * or two branches choosing the same number cannot skip a table.
  */
-export const SCHEMA_VERSION = 7;
+export const SCHEMA_VERSION = 8;
 
 /**
  * Table and index definitions, in dependency order.
@@ -157,6 +157,87 @@ export const SCHEMA_STATEMENTS = [
      bound_at INTEGER
    )`,
   `CREATE INDEX IF NOT EXISTS idx_checkout_refs_created ON checkout_refs (created_at)`,
+
+  // Version 8 (issue60): the one checkout an account may have in the making.
+  // The primary key is the account, so two requests for one account cannot
+  // both hold an attempt: the second INSERT finds the first's row (D1 runs
+  // writes one at a time) and is answered from it instead of asking Creem
+  // for a second payable checkout. `ref` is the `request_id` every call to
+  // Creem for this attempt carries. `state` is calling (a request holds the
+  // attempt and is talking to Creem, under `lease` until `lease_until`),
+  // open (Creem answered with `checkout_id`), retry (the last call failed or
+  // timed out with nothing in flight; `last_status` is the HTTP status, 0 for
+  // no answer) or bound (the checkout was paid and linked). Every change is a
+  // compare-and-swap on the lease or the state (checkout.js).
+  `CREATE TABLE IF NOT EXISTS checkout_attempts (
+     account_id TEXT PRIMARY KEY,
+     ref TEXT NOT NULL UNIQUE,
+     plan TEXT NOT NULL,
+     currency TEXT NOT NULL,
+     product_id TEXT NOT NULL,
+     state TEXT NOT NULL,
+     lease TEXT,
+     lease_until INTEGER,
+     last_status INTEGER,
+     checkout_id TEXT,
+     checkout_url TEXT,
+     tries INTEGER NOT NULL DEFAULT 1,
+     created_at INTEGER NOT NULL,
+     updated_at INTEGER NOT NULL
+   )`,
+  `CREATE INDEX IF NOT EXISTS idx_checkout_attempts_updated ON checkout_attempts (updated_at)`,
+  // A paid checkout an operator must look at: one bound while its account
+  // already held another open subscription (checkout.js
+  // `noteSecondSubscription`), so one of the two should be refunded.
+  `CREATE TABLE IF NOT EXISTS checkout_reviews (
+     ref TEXT PRIMARY KEY,
+     account_id TEXT NOT NULL,
+     license_id TEXT NOT NULL,
+     other_license_id TEXT,
+     kind TEXT NOT NULL,
+     created_at INTEGER NOT NULL,
+     resolved_at INTEGER
+   )`,
+
+  // Version 8 (issue61): who may manage a paid licence's subscription, which
+  // is not the same as who may use it. `license_links` says whose Pro a
+  // licence is, and a licence id is a bearer secret that can be copied, so
+  // holding one is never proof of having paid. A row here is written only
+  // from proof the payer is this account (grants.js `claimAsPayer`):
+  // `checkout` when the worker opened the checkout for it and the provider's
+  // signed event came back for that very checkout, `payer_email` when the
+  // provider's signed event names the address this account signed in with.
+  // The billing portal reads this table, never `license_links`.
+  `CREATE TABLE IF NOT EXISTS license_payers (
+     license_id TEXT PRIMARY KEY,
+     account_id TEXT NOT NULL,
+     provider TEXT,
+     proof TEXT NOT NULL,
+     created_at INTEGER NOT NULL,
+     updated_at INTEGER NOT NULL
+   )`,
+  `CREATE INDEX IF NOT EXISTS idx_license_payers_account ON license_payers (account_id)`,
+  // What a provider's signed event said about who paid for a licence, kept as
+  // an HMAC of the address (never the address itself) under a key only this
+  // worker holds, so it can be compared with a signed-in account's address
+  // and read back as nothing else.
+  `CREATE TABLE IF NOT EXISTS payer_evidence (
+     license_id TEXT PRIMARY KEY,
+     provider TEXT NOT NULL,
+     email_hmac TEXT NOT NULL,
+     created_at INTEGER NOT NULL
+   )`,
+  // Every time proof of payment moved a licence off another account, so an
+  // operator can see who held it before and why it moved.
+  `CREATE TABLE IF NOT EXISTS license_link_audit (
+     id TEXT PRIMARY KEY,
+     license_id TEXT NOT NULL,
+     from_account_id TEXT,
+     to_account_id TEXT NOT NULL,
+     reason TEXT NOT NULL,
+     created_at INTEGER NOT NULL
+   )`,
+  `CREATE INDEX IF NOT EXISTS idx_license_link_audit_license ON license_link_audit (license_id, created_at)`,
 
   `CREATE TABLE IF NOT EXISTS progress (
      account_id TEXT NOT NULL,

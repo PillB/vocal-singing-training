@@ -19,6 +19,7 @@
  */
 const { test, expect } = require("@playwright/test");
 const { boot, openExercise, startPractice } = require("./helpers/e2e");
+const { toastRoom } = require("./helpers/toast-room");
 
 const VIEWPORTS = [
   { width: 320, height: 640 },
@@ -318,6 +319,7 @@ async function raise(page, text, opts = {}) {
       inRow: t.classList.contains("in-row"),
       cut: t.scrollHeight > t.clientHeight + 1,
       below: Math.round(tr.top - R(".exercise-header-compact").bottom),
+      rowBottom: R(".exercise-header-compact").bottom,
       back: hit(R("#btn-back-home")),
       help: hit(R(".ex-header-actions")),
       inView: tr.left >= 0 && tr.right <= innerWidth,
@@ -341,8 +343,11 @@ for (const lang of ["es", "en"]) {
       expect(long.height, "control: the message really needs more than two lines here").toBeGreaterThan(45);
       expect(long.inRow, "a message that is not the summary does not stand in the row").toBe(false);
       expect(long.cut, "and none of it is cut").toBe(false);
-      expect(long.below, "just under the row").toBeGreaterThanOrEqual(0);
-      expect(long.below).toBeLessThanOrEqual(12);
+      expect(long.below, "under the row").toBeGreaterThanOrEqual(0);
+      // Just under the row, or, where the exercise's first control is there (its Start button at 320 to 390 px), just under that
+      const room = await toastRoom(page, long.rowBottom);
+      expect(room.covers, `the toast ${room.box} covers no control or alert`).toEqual([]);
+      expect(room.box[1] - room.firstClear, `at the first clear place under the row (${room.firstClear}), not further down`).toBeLessThanOrEqual(12);
       expect(long.back || long.help, "covers neither ← Back nor Help").toBe(false);
       expect(long.inView).toBe(true);
       expect(long.titleOpacity, "the title keeps its place when the toast is not in it").toBe("1");

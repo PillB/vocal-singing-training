@@ -117,7 +117,7 @@ export const ACCOUNT_NAMES = new Set(["VTAccount", "VTSync", "VTAuth", "VTLicens
  * turns out to have ended (none in this page, or the worker answers 401).
  */
 export const ACCOUNT_HANDLES = new Set([
-  ...byId("btn-account", "account-email-form", "account-code-form", "account-code-resend", "btn-start-trial", "account-pay-anyway-btn", "btn-manage-billing"),
+  ...byId("btn-account", "account-email-form", "account-code-form", "account-code-resend", "btn-keep-account", "btn-start-trial", "account-pay-anyway-btn", "btn-manage-billing"),
   "header-door"
 ]);
 /** The marks the header's account door carries when someone is signed in, derived and checked as the plan's marks are. */

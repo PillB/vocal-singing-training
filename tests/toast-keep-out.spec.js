@@ -140,3 +140,33 @@ test("1280x800 control: with nothing in its way a toast keeps its place in the e
   expect(last.box[1] + last.box[3]).toBeLessThanOrEqual(Math.ceil(row.y + row.height) + 1);
   expect(last.covered).toEqual([]);
 });
+
+test("1280x800: a control in the row's middle sends even the row's own message under the row", async ({ page }) => {
+  // The row holds no control between ← Back and Help today; this puts one there (a chip, say, that a later change adds
+  // beside the title) to check that the row's placement keeps the rule too, not only the place under it
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await boot(page);
+  await page.locator("#btn-next-step").click();
+  await expect(page.locator("#view-exercise")).toHaveClass(/active/);
+  await page.evaluate(() => {
+    const chip = document.createElement("button");
+    chip.type = "button";
+    chip.id = "row-chip";
+    chip.className = "btn btn-ghost btn-sm";
+    chip.textContent = "Nivel 2";
+    chip.style.cssText = "position:absolute;left:50%;top:50%;transform:translate(-50%,-50%)";
+    const row = document.querySelector(".exercise-header-compact");
+    row.style.position = "relative";
+    row.appendChild(chip);
+    sessionStorage.removeItem("vt_e2e");
+  });
+  await watchToasts(page);
+  await page.evaluate(() => window.VTToast("Guardado", { durationMs: 5000 }));
+  await page.waitForTimeout(300);
+  const hits = await page.evaluate(() => window.__toastHits);
+  const last = hits[hits.length - 1];
+  expect(last.shown, "control: the toast showed").toBe(true);
+  expect(last.covered, `the toast ${last.box} covers ${JSON.stringify(last.covered)}`).toEqual([]);
+  const chip = await page.locator("#row-chip").boundingBox();
+  expect(chip.width, "control: the chip is drawn").toBeGreaterThan(0);
+});

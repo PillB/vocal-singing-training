@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- The app's icon: a microphone (the practice) and a sung phrase on each side (the voice).
+       Source for every PNG in this folder: node qa/build-icons.mjs renders them from this file. -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#161e2a" />
+      <stop offset="1" stop-color="#0c1118" />
+    </linearGradient>
+  </defs>
+  <rect id="ground" width="512" height="512" fill="url(#bg)" />
+  <g id="art" fill="none" stroke-linecap="round">
+    <path d="M126 122 A150 150 0 0 0 126 262" stroke="#e0a86a" stroke-width="16" />
+    <path d="M386 122 A150 150 0 0 1 386 262" stroke="#e0a86a" stroke-width="16" />
+    <rect x="211" y="104" width="90" height="176" rx="45" fill="#6eb4e8" />
+    <path d="M233 152 H279 M233 180 H279 M233 208 H279" stroke="#0c1118" stroke-opacity="0.35" stroke-width="8" />
+    <path d="M171 236 A85 85 0 0 0 341 236" stroke="#6eb4e8" stroke-width="20" />
+    <path d="M256 321 V380 M206 388 H306" stroke="#6eb4e8" stroke-width="20" />
+  </g>
+</svg>

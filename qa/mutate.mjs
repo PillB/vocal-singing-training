@@ -8,7 +8,7 @@
  *
  *   node qa/mutate.mjs            # every Node set (DEFAULT_SETS); CI runs them in the contracts job and node-mutation
  *   node qa/mutate.mjs audio      # one set
- *   node qa/mutate.mjs stage a11y flows regress boot billing account checkout pricing opening lapsed links scoring controls audit toast designs splits syncing inject learner authwall promises promises-time-2 promises-time-3 promises-voice promises-account-ads lang pathui curriculumui phones  # browser sets: need Playwright's Chromium; the same list as CI's mutation matrix (tests/node/mutation-matrix.test.mjs holds the two together)
+ *   node qa/mutate.mjs stage a11y flows regress boot billing account checkout pricing opening lapsed links scoring controls audit toast designs splits syncing inject learner authwall promises promises-time-2 promises-time-3 promises-voice promises-account-ads lang pathui curriculumui phones firstrun  # browser sets: need Playwright's Chromium; the same list as CI's mutation matrix (tests/node/mutation-matrix.test.mjs holds the two together)
  *
  * Exit code 1 when any mutant survives or an anchor no longer matches (so a
  * refactor that moves the code cannot silently retire its mutant).
@@ -1553,6 +1553,45 @@ export const MUTANTS = {
     to,
     cmd: [...PIANO_SPEC.slice(0, 3), spec, "--project=chromium", "--workers=4", "--reporter=dot"]
   })),
+  // Gap 15 and 17 (first run and saved progress, PR "Protect first run and saved progress"): persist() after the first
+  // save, Safari's 7-day notice, the toast's one overlap rule, the exercise heading's focus, the microphone's way back
+  // in, the manifest, and axe. Each mutant names the test written to catch it: a path under tests/node runs alone in
+  // Node, any other is a Chromium spec with an optional title filter. Its own set, so a11y and toast do not grow.
+  firstrun: [
+    ["FR1 the browser is asked to keep storage on page load, before anything is saved", "js/keep-progress.js", "acc.onChange(() => render());\n    render();\n  }", "acc.onChange(() => render());\n    askToKeep();\n    render();\n  }", "tests/storage-persist.spec.js"],
+    ["FR2 two saves in one moment ask twice: the visit's flag is gone", "js/keep-progress.js", "    if (askedThisPage) return \"asked\";\n    askedThisPage = true;\n", "", "tests/storage-persist.spec.js", "PS7"],
+    ["FR3 a request a day after the last one: the week between requests is gone", "js/keep-progress.js", "const ASK_AGAIN_MS = 7 * DAY_MS;", "const ASK_AGAIN_MS = 0;", "tests/storage-persist.spec.js", "PS5"],
+    ["FR4 storage the browser already keeps is asked for again", "js/keep-progress.js", "    if (await isKept()) return \"kept\";\n", "", "tests/storage-persist.spec.js", "PS3"],
+    ["FR5 a visitor who refused is asked again", "js/keep-progress.js", "    if (await refusedBefore()) return \"refused\";\n", "", "tests/storage-persist.spec.js", "PS6"],
+    ["FR6 a kept recording is not a save: no event from saveRecording", "js/storage.js", "          noteSaved(\"recording\");\n", "", "tests/storage-persist.spec.js", "PS4"],
+    ["FR7 a signed-in learner is still warned", "js/keep-progress.js", "if (!platform || signedIn() || within(LATER_KEY, LATER_MS)) return null;", "if (!platform || within(LATER_KEY, LATER_MS)) return null;", "tests/keep-progress-agents.spec.js", "signed in"],
+    ["FR8 every browser but a Mac's Safari is told about Safari's rule", "js/keep-progress.js", "    if (fam === \"safariIos\") return \"ios\";", "    if (fam !== \"safariMac\") return \"ios\";", "tests/keep-progress-agents.spec.js", "no notice"],
+    ["FR9 a Mac is told to use the Home Screen", "js/keep-progress.js", "    if (fam === \"safariMac\") return \"mac\";", "    if (fam === \"safariMac\") return \"ios\";", "tests/keep-progress-agents.spec.js", "Mac"],
+    ["FR10 the Home Screen app is told it may lose its data", "js/mic-help.js", "    if (installed) return isIos(agent, touchPoints) ? \"iosApp\" : \"installed\";\n", "", "tests/keep-progress-agents.spec.js", "Home Screen: no notice"],
+    ["FR11 a first visit with nothing saved is warned", "js/keep-progress.js", "if (!(await hasSaved()) || (await isKept())) return null;", "if (await isKept()) return null;", "tests/keep-progress-agents.spec.js", "nothing saved"],
+    ["FR12 storage the browser keeps is still warned about", "js/keep-progress.js", "if (!(await hasSaved()) || (await isKept())) return null;", "if (!(await hasSaved())) return null;", "tests/keep-progress-agents.spec.js", "already kept"],
+    ["FR13 Not now is forgotten on reload", "js/keep-progress.js", "    writeStamp(LATER_KEY);\n    const box", "    const box", "tests/keep-progress-agents.spec.js", "outlives a reload"],
+    ["FR14 Not now lasts 3 days, not 30", "js/keep-progress.js", "const LATER_MS = 30 * DAY_MS;", "const LATER_MS = 3 * DAY_MS;", "tests/keep-progress-agents.spec.js", "29 days ago"],
+    ["FR15 Not now lasts for ever", "js/keep-progress.js", "const LATER_MS = 30 * DAY_MS;", "const LATER_MS = 3000 * DAY_MS;", "tests/keep-progress-agents.spec.js", "31 days ago"],
+    ["FR16 the steps button never says it opened them", "js/keep-progress.js", "    btn.setAttribute(\"aria-expanded\", String(open));\n", "", "tests/keep-progress-agents.spec.js", "outlives a reload"],
+    ["FR17 under its usual place the toast stays over a control or an alert", "js/app.js", "    placeUnderRow(el, span);\n    keepToastClear(el);\n", "    placeUnderRow(el, span);\n", "tests/toast-keep-out.spec.js"],
+    ["FR18 in the exercise row the toast stands over a control it covers", "js/app.js", "placeInRow(el, span) && !toastCoversAny(el)) return;", "placeInRow(el, span)) return;", "tests/toast-keep-out.spec.js", "row's middle"],
+    ["FR19 the 'allow the microphone' toast is raised while the notice already says it", "js/app.js", "    if (noticeUp && soundOk) return;\n", "", "tests/toast-keep-out.spec.js", "redundant"],
+    ["FR20 an exercise opens with focus left on <body>", "js/app.js", "    setView(\"exercise\");\n    focusExerciseHeading();\n", "    setView(\"exercise\");\n", "tests/first-run-focus.spec.js"],
+    ["FR21 Chrome is told to look for the padlock it replaced in version 117", "js/i18n.js", "\"mic.unblock.chrome\": \"Para activarlo, haz clic en el botón Ver información del sitio,", "\"mic.unblock.chrome\": \"Para activarlo, haz clic en el candado,", "tests/node/mic-unblock.test.mjs"],
+    ["FR22 Firefox is given Chrome's words", "js/mic-help.js", "    if (/\\bFirefox\\//.test(ua)) return /\\bAndroid\\b/.test(ua) ? \"android\" : \"firefox\";\n", "", "tests/node/mic-unblock.test.mjs"],
+    ["FR23 a button with no name on the home view", "index.html", "<div class=\"start-main\">", "<div class=\"start-main\"><button type=\"button\" class=\"btn btn-ghost btn-sm\" id=\"btn-axe-probe\"></button>", "tests/a11y-axe.spec.js", "home, first visit"],
+    ["FR24 the manifest's start_url is '/', the account's root on GitHub Pages", "manifest.webmanifest", "\"start_url\": \"./\",", "\"start_url\": \"/\",", "tests/node/web-manifest.test.mjs"],
+    ["FR25 the page no longer links its manifest", "index.html", "    <link rel=\"manifest\" href=\"manifest.webmanifest\" />\n", "", "tests/web-manifest.spec.js"]
+  ].map(([name, file, from, to, spec, grep]) => ({
+    name,
+    file,
+    from,
+    to,
+    cmd: spec.startsWith("tests/node/")
+      ? node([spec])
+      : [...PIANO_SPEC.slice(0, 3), spec, "--project=chromium", "--workers=4", "--reporter=dot", ...(grep ? ["-g", grep] : [])]
+  })),
   // The two site designs (A · Clásico, B · Enfocado): the control, what it reports, design B's own
   // behaviour, the worker's reading and the admin card. Each mutant names the spec written to catch it;
   // a path under workers/ is a Node test, anything else a browser spec, with an optional title filter.
@@ -1909,7 +1948,7 @@ export const MUTANTS = {
     // MK49 to MK67: the third red team's ways round all four promises (docs/48 section 11): the account MK49 to
     // MK52, the ads MK53 to MK55, the time limit MK56 to MK61 and MK67, the voice MK62 to MK66.
     ["MK49 the day ledger is trimmed to the last thirty days", "js/storage.js", "    getDays() {\n      return read(scopedKey(LS.days), null);\n    },", "    getDays() {\n      const bag = read(scopedKey(LS.days), null);\n      const cutoff = new Date(Date.now() - 30 * 864e5).toLocaleDateString(\"en-CA\");\n      for (const k of Object.keys(bag?.days || {})) if (k < cutoff) delete bag.days[k];\n      return bag;\n    },", "no account needed"],
-    ["MK50 saving one exercise's take writes only that exercise's row", "js/storage.js", "      writeSynced(LS.progress, all);\n      return entry;", "      writeSynced(LS.progress, { [exerciseId]: row });\n      return entry;", "no account needed"],
+    ["MK50 saving one exercise's take writes only that exercise's row", "js/storage.js", "      writeSynced(LS.progress, all);\n      noteSaved(\"take\");", "      writeSynced(LS.progress, { [exerciseId]: row });\n      noteSaved(\"take\");", "no account needed"],
     ["MK51 saved recordings older than thirty days are hidden", "js/storage.js", "    return !!record && recordingProfile(record) === active && !record.asideFor;", "    return !!record && recordingProfile(record) === active && !record.asideFor && Date.now() - (Date.parse(record.createdAt) || 0) < 30 * 864e5;", "no account needed"],
     ["MK52 each page keeps its first copy of the progress, so two tabs write over each other", "js/storage.js", "    getProgress() {\n      return read(scopedKey(LS.progress), {});\n    },", "    getProgress() {\n      const key = scopedKey(LS.progress);\n      if (!(global.__vtProgressMemo ||= new Map()).has(key)) global.__vtProgressMemo.set(key, read(key, {}));\n      return global.__vtProgressMemo.get(key);\n    },", "no account needed"],
     ["MK53 Continuar on Practicar no longer resumes a paused routine", "js/app.js", "      if (s.status === \"paused\") VTSession.resume();\n", "", "no ad during practice"],

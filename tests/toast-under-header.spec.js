@@ -12,9 +12,14 @@
  *
  * Oracle: the rectangles of the page's own header and its navigation, measured, against the toast's. Controls: the
  * navigation really has size and the toast really is shown.
+ *
+ * Since the overlap rule (tests/helpers/toast-room.js): "just under the header" means the first height under it where
+ * the toast covers no alert or control. At 360 px the home view's "Vista de la página" select sits right under the
+ * header, so the toast stands under the select; at 1280 px nothing is there and it stands 5 px under the header.
  */
 const { test, expect } = require("@playwright/test");
 const { boot } = require("./helpers/e2e");
+const { toastRoom } = require("./helpers/toast-room");
 
 for (const lang of ["es", "en"]) {
   for (const vp of [
@@ -52,7 +57,11 @@ for (const lang of ["es", "en"]) {
       expect(m.navW * m.navH, "control: the header's navigation has a size").toBeGreaterThan(0);
       expect(m.overNav, `toast ${m.toast} covers the navigation`).toBe(false);
       expect(m.overHeader, `toast ${m.toast} covers the header ${m.header}`).toBe(false);
-      expect(m.gap, "starts just under the header, not far below it").toBeLessThanOrEqual(16);
+      const room = await toastRoom(page, m.header[3]);
+      expect(room.covers, `toast ${room.box} covers a control or an alert`).toEqual([]);
+      expect(room.firstClear, "control: some place under the header is clear").not.toBeNull();
+      expect(m.gap, "under the header, not on it").toBeGreaterThanOrEqual(0);
+      expect(room.box[1] - room.firstClear, `starts at the first clear place under the header (${room.firstClear}), not far below it`).toBeLessThanOrEqual(16);
     });
   }
 }

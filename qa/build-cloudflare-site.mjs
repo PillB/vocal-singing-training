@@ -9,6 +9,9 @@ const API = "https://vocal-studio-entitlements.vocalstudio-pe.workers.dev";
 const PAGES = ["index.html", "guide.html", "privacy.html", "terms.html", "admin.html", "qa/index.html"];
 const DATA = "data/technical-coaching-protocol.v1.json";
 const CONFIG = "js/billing-config.js";
+// The web app manifest index.html links, and the icons it and the page name (an apple-touch-icon is read from the page)
+const APP_MANIFEST = "manifest.webmanifest";
+const TOUCH_ICON = "icons/apple-touch-icon.png";
 const digest = (text) => createHash("sha256").update(text).digest("hex");
 const NOTICE = `<aside role="note" style="margin:1rem;padding:1rem;border:2px solid currentColor;border-radius:8px">
 <p lang="es"><strong>Vista previa de práctica local.</strong> Esta copia guarda el progreso solo en este navegador. Las cuentas, compras y sincronización existentes siguen en <a href="https://pillb.github.io/vocal-singing-training/">Vocal Studio actual</a>.</p>
@@ -24,6 +27,25 @@ function blob(root, sha, path) {
   const entry = git(root, ["ls-tree", sha, "--", path]);
   if (!entry.startsWith("100644 blob ")) throw new Error(`Static release: missing/non-regular committed file ${path}`);
   return git(root, ["show", `${sha}:${path}`]);
+}
+
+/** A committed binary file, byte for byte (blob() reads text). */
+function blobBytes(root, sha, path) {
+  const entry = git(root, ["ls-tree", sha, "--", path]);
+  if (!entry.startsWith("100644 blob ")) throw new Error(`Static release: missing/non-regular committed file ${path}`);
+  return execFileSync("git", ["show", `${sha}:${path}`], { cwd: root, maxBuffer: 16 * 1024 * 1024 });
+}
+
+/** The manifest and every icon it names, plus the page's touch icon: a preview without them answers the page's links with 404. */
+function appFiles(root, sha) {
+  const text = blob(root, sha, APP_MANIFEST);
+  const icons = (JSON.parse(text).icons || []).map((i) => i.src);
+  const out = new Map([[APP_MANIFEST, text]]);
+  for (const path of new Set([...icons, TOUCH_ICON])) {
+    if (!/^icons\/[\w-]+\.png$/.test(path)) throw new Error(`Static release: forbidden icon path ${path}`);
+    out.set(path, blobBytes(root, sha, path));
+  }
+  return out;
 }
 
 function publicAssets(root, sha) {
@@ -73,6 +95,7 @@ export function buildCloudflareSite(root, sha, output) {
   const stamp = practiceOnly(files, manifest, sha);
   for (const page of PAGES) files.set(page, previewPage(blob(root, sha, page), stamp, page));
   files.set(DATA, blob(root, sha, DATA));
+  for (const [path, content] of appFiles(root, sha)) files.set(path, content);
   files.set("qa/asset-manifest.json", JSON.stringify(manifest, null, 2) + "\n");
   files.set("release.json", JSON.stringify({ sourceSha: sha, mode: "local-practice-preview", accounts: false, payments: false, sync: false, assets: Object.keys(manifest).length }, null, 2) + "\n");
   files.set("robots.txt", "User-agent: *\nDisallow: /\n");

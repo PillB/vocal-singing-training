@@ -8,6 +8,9 @@ import { join } from "node:path";
 import { createHash } from "node:crypto";
 import { buildCloudflareSite } from "../../qa/build-cloudflare-site.mjs";
 
+// A PNG signature and bytes that are not valid UTF-8 (0x89, 0xff, 0xfe): published as they are, or the icon is broken
+const ICON_BYTES = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0xff, 0xfe, 0x00, 0x80]);
+
 function fixture(edit = () => {}) {
   const dir = mkdtempSync(join(tmpdir(), "vocal-static-"));
   const repo = join(dir, "repo"); mkdirSync(repo);
@@ -23,6 +26,10 @@ function fixture(edit = () => {}) {
     put(page, '<!doctype html><html><body><script src="js/billing-config.js?v=original"></script></body></html>');
   }
   put("data/technical-coaching-protocol.v1.json", "{}");
+  // The app's manifest and its icons (bytes that are not UTF-8, so a text read would change them)
+  put("manifest.webmanifest", JSON.stringify({ icons: [{ src: "icons/icon-192.png" }] }));
+  put("icons/icon-192.png", ICON_BYTES);
+  put("icons/apple-touch-icon.png", ICON_BYTES);
   put("workers/private.json", "must not publish tracked server files");
   edit({ put, manifest });
   put("qa/asset-manifest.json", JSON.stringify(manifest));
@@ -58,6 +65,9 @@ test("static package uses committed content, closes accounts, preserves signatur
     assert.match(get("_headers"), /connect-src 'self';/);
     assert.match(get("_headers"), /frame-src 'none';/);
     assert.equal(JSON.parse(get("release.json")).accounts, false);
+    assert.ok(readFileSync(join(f.output, "public", "icons/icon-192.png")).equals(ICON_BYTES), "the manifest's icon, byte for byte");
+    assert.ok(readFileSync(join(f.output, "public", "icons/apple-touch-icon.png")).equals(ICON_BYTES), "the page's touch icon, byte for byte");
+    assert.match(get("manifest.webmanifest"), /icon-192/);
   } finally { rmSync(f.dir, { recursive: true, force: true }); }
 });
 

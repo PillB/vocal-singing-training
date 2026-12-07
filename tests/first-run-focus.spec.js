@@ -26,15 +26,15 @@ const VIEWPORTS = [
 /** What has keyboard focus: its id, tag, and whether it is the open exercise's heading. */
 function focused(page) {
   return page.evaluate(() => {
+    // activeElement is <body> when nothing has focus, never null in a loaded page
     const el = document.activeElement;
-    const ex = window.VTApp?.getState?.()?.exercise;
-    const name = ex && window.VTI18n ? window.VTI18n.exTitle(ex) : ex?.title;
+    const ex = window.VTApp.getState().exercise;
     return {
-      id: el?.id || "",
-      tag: el?.tagName || "",
-      text: (el?.textContent || "").trim(),
-      exerciseName: name || "",
-      view: document.querySelector(".view.active")?.id || ""
+      id: el.id,
+      tag: el.tagName,
+      text: el.textContent.trim(),
+      exerciseName: ex ? window.VTI18n.exTitle(ex) : "",
+      view: document.querySelector(".view.active").id
     };
   });
 }

@@ -330,6 +330,7 @@ export const SIGN_IN_FILES = {
   "js/app.js": "the account panel, the header and the checkout's need of an account",
   "js/auth.js": "the older sign-in itself: the owner's and testers' accounts, never asked of a visitor",
   "js/billing.js": "a purchase tied to an account",
+  "js/keep-progress.js": "the Safari backup notice (gap 15): told only to a visitor who is not signed in, and its account button opens the sign-in when pressed",
   "js/license.js": "the signed licence, whose claims name the account it was issued to",
   "js/reports.js": "a bug report's own list, for a signed-in reporter",
   "js/sync.js": "the progress sync, which runs only for a signed-in visitor",
@@ -373,6 +374,7 @@ export const PLAN_FILES = {
   "js/app.js": "the pricing window, the account panel, the Pro panels and the readers above",
   "js/auth.js": "the QA unlock of a test account",
   "js/billing.js": "the plan itself",
+  "js/keep-progress.js": "the Safari backup notice's account button opens the sign-in (VTApp.openAccount); it reads no plan",
   "js/license.js": "the signed licence itself, the only proof of a paid plan billing trusts",
   "js/practice-days.js": "Pro's extra rest days for the streak",
   "js/reminders.js": "Pro's second reminder",
@@ -488,6 +490,10 @@ export const PLAN_USES = {
       "VTBilling:2 VTLicense:1 getEntitlement:2 isPro:2 trialActive:2 trialDaysLeft:2 trialStartedAt:2 vt_billing_trial_started_v1:1 vt_billing_v1:1",
       "the plan's storage keys and its exports"
     ]
+  },
+  "js/keep-progress.js": {
+    openAccount: ["openAccount:3", "the Safari backup notice's 'Keep it with an account' button: opens the sign-in only when pressed, from home, never on the way to practice"],
+    bind: ["openAccount:1", "binds that button to the function above"]
   },
   "js/license.js": {
     "(top)": ["VTLicense:2 vt_license_v1:1", "the licence's storage key and its export"]
@@ -644,6 +650,13 @@ export const ACCOUNT_USES = {
     forgetPendingClaim: ["VTLicense:1", "on a sign-out, a checkout still waiting for its licence is dropped and its claim stopped, so the next person to sign in is not given it; only the sign-out calls it"],
     refreshLicense: ["VTLicense:1", "the plan itself: asks the worker for the licence again"],
     "(top)": ["VTLicense:1", "the plan's exports"]
+  },
+  "js/keep-progress.js": {
+    signedIn: ["VTAccount:1 signedIn:2", "the Safari backup notice is for a visitor with no account: a signed-in one's history is kept by the account. It only hides a notice on home"],
+    accountsOn: ["VTAccount:1", "the notice offers an account only where this deployment has accounts"],
+    noticeFor: ["signedIn:1", "whether to draw the notice: the reader above, among Safari, 'Not now' and saved practice"],
+    openAccount: ["openAccount:3", "the Safari backup notice's 'Keep it with an account' button: opens the sign-in only when pressed, from home, never on the way to practice"],
+    bind: ["VTAccount:1 btn-keep-account:1 openAccount:1", "binds that button, and draws the notice again when the visitor signs in or out"]
   },
   "js/license.js": {
     "(top)": ["VTLicense:2", "the signed licence itself: its export"]

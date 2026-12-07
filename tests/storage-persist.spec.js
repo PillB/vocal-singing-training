@@ -26,13 +26,15 @@ const BASE = process.env.BASE_URL || "http://127.0.0.1:8765";
 
 /**
  * @param {import('@playwright/test').Page} page
- * @param {{ persisted?: boolean, seedTake?: boolean }} [opts]
+ * @param {{ persisted?: boolean, seedTake?: boolean, askedDaysAgo?: number, refused?: boolean }} [opts]
  */
 async function boot(page, opts = {}) {
   await page.clock.install({ time: new Date("2026-12-07T10:00:00-05:00") });
   await page.addInitScript(
-    ({ persisted, seedTake }) => {
+    ({ persisted, seedTake, askedDaysAgo, refused }) => {
       try {
+        // The last request, as js/keep-progress.js stamps it, measured on the page's clock
+        if (askedDaysAgo != null) localStorage.setItem("vt_persist_asked_v1", String(Date.now() - askedDaysAgo * 864e5));
         localStorage.setItem("vt_tour_v1", "1");
         localStorage.setItem("vt_lang", "es");
         sessionStorage.setItem("vt_e2e", "1");
@@ -71,6 +73,11 @@ async function boot(page, opts = {}) {
           return persisted ? Promise.resolve(true) : realPersisted.call(this);
         };
       }
+      // Firefox remembers "Don't allow" as the persistent-storage permission, denied
+      if (refused && navigator.permissions) {
+        const query = navigator.permissions.query.bind(navigator.permissions);
+        navigator.permissions.query = (d) => (d && d.name === "persistent-storage" ? Promise.resolve({ state: "denied" }) : query(d));
+      }
       // A quiet microphone, as the browser would hand one over
       const AC = window.AudioContext || window.webkitAudioContext;
       const fakeGUM = async () => {
@@ -93,7 +100,7 @@ async function boot(page, opts = {}) {
         if (typeof MediaDevices !== "undefined") MediaDevices.prototype.getUserMedia = fakeGUM;
       }
     },
-    { persisted: !!opts.persisted, seedTake: !!opts.seedTake }
+    { persisted: !!opts.persisted, seedTake: !!opts.seedTake, askedDaysAgo: opts.askedDaysAgo ?? null, refused: !!opts.refused }
   );
   await page.goto(BASE + "/", { waitUntil: "domcontentloaded" });
   await page.waitForFunction(() => !!window.VTApp && !!window.VTStorage);
@@ -118,7 +125,7 @@ async function practiseAndRate(page) {
   await page.clock.runFor(500);
 }
 
-test("SP1 a first visit asks nothing on load, then asks once, right after the first take is stored", async ({ page }) => {
+test("PS1 a first visit asks nothing on load, then asks once, right after the first take is stored", async ({ page }) => {
   await boot(page);
   await page.clock.runFor(5000);
   expect((await spy(page)).calls, "nothing stored yet: no request on load").toEqual([]);
@@ -137,14 +144,14 @@ test("SP1 a first visit asks nothing on load, then asks once, right after the fi
   expect((await spy(page)).calls.length, "one request per visit, not one per save").toBe(1);
 });
 
-test("SP2 a returning learner with saved practice: still no request on load", async ({ page }) => {
+test("PS2 a returning learner with saved practice: still no request on load", async ({ page }) => {
   await boot(page, { seedTake: true });
   expect(await takes(page), "precondition: a take is already stored").toBe(1);
   await page.clock.runFor(8000);
   expect((await spy(page)).calls).toEqual([]);
 });
 
-test("SP3 storage the browser already keeps (persisted() is true) is not asked for again", async ({ page }) => {
+test("PS3 storage the browser already keeps (persisted() is true) is not asked for again", async ({ page }) => {
   await boot(page, { persisted: true });
   await practiseAndRate(page);
   expect(await takes(page)).toBe(1);
@@ -152,7 +159,7 @@ test("SP3 storage the browser already keeps (persisted() is true) is not asked f
   expect((await spy(page)).calls).toEqual([]);
 });
 
-test("SP4 a kept recording is a first save too", async ({ page }) => {
+test("PS4 a kept recording is a first save too", async ({ page }) => {
   await boot(page);
   await page.clock.runFor(2000);
   expect((await spy(page)).calls).toEqual([]);
@@ -162,4 +169,45 @@ test("SP4 a kept recording is a first save too", async ({ page }) => {
   );
   await page.clock.runFor(500);
   await expect.poll(async () => (await spy(page)).calls.length).toBe(1);
+});
+
+for (const [days, asks] of [
+  [6, false],
+  [8, true]
+]) {
+  test(`PS5 the last request was ${days} days ago: ${asks ? "asked again (a week has passed)" : "not asked again within the week"}`, async ({ page }) => {
+    await boot(page, { askedDaysAgo: days });
+    await practiseAndRate(page);
+    expect(await takes(page), "precondition: the take was stored").toBe(1);
+    if (asks) await expect.poll(async () => (await spy(page)).calls.length).toBe(1);
+    else {
+      await page.clock.runFor(1000);
+      expect((await spy(page)).calls).toEqual([]);
+    }
+  });
+}
+
+test("PS6 a visitor who refused (the permission reads denied) is not asked again", async ({ page }) => {
+  await boot(page, { refused: true });
+  await practiseAndRate(page);
+  expect(await takes(page)).toBe(1);
+  expect(await page.evaluate(async () => (await navigator.permissions.query({ name: "persistent-storage" })).state), "control: the page reads denied").toBe("denied");
+  await page.clock.runFor(1000);
+  expect((await spy(page)).calls).toEqual([]);
+});
+
+test("PS7 saves that land in the same moment (two takes, then the recording): still one request", async ({ page }) => {
+  await boot(page);
+  await page.clock.runFor(1000);
+  // Two takes in one task (a guided step and the timer's take can be stored together), then the take's audio: the
+  // first request is still waiting on the browser when the second save arrives, so the week's stamp is not yet written
+  await page.evaluate(() => {
+    window.VTStorage.saveExerciseResult("s4-lip-trills", { score: 6, metrics: {}, notes: "", durationSec: 60 });
+    window.VTStorage.saveExerciseResult("s1-breath-hiss", { score: null, auto: true, metrics: {}, notes: "", durationSec: 30 });
+    return window.VTStorage.saveRecording({ exerciseId: "s4-lip-trills", blob: new Blob([new Uint8Array(64)], { type: "audio/webm" }), label: "t" });
+  });
+  await page.clock.runFor(1000);
+  await expect.poll(async () => (await spy(page)).calls.length, { message: "control: it did ask" }).toBeGreaterThan(0);
+  await page.clock.runFor(1000);
+  expect((await spy(page)).calls.length).toBe(1);
 });

@@ -79,6 +79,18 @@
     }
   }
 
+  /**
+   * Something the learner would not want to lose was just stored: js/keep-progress.js asks the browser to keep
+   * the site's storage on the first one of a visit (navigator.storage.persist()), never on load.
+   */
+  function noteSaved(kind) {
+    try {
+      global.dispatchEvent(new CustomEvent("vt:saved", { detail: { kind } }));
+    } catch {
+      /* no events */
+    }
+  }
+
   function write(key, value) {
     const raw = JSON.stringify(value);
     try {
@@ -386,6 +398,7 @@
       if (entry.score != null) row.lastScore = entry.score;
       if (!row.lastAt || entry.at > row.lastAt) row.lastAt = entry.at;
       writeSynced(LS.progress, all);
+      noteSaved("take");
       return entry;
     },
     getSession() {
@@ -579,10 +592,24 @@
       return new Promise((resolve, reject) => {
         const tx = db.transaction(DB_STORE, "readwrite");
         tx.objectStore(DB_STORE).put(record);
-        tx.oncomplete = () =>
+        tx.oncomplete = () => {
+          noteSaved("recording");
           resolve({ id, createdAt: record.createdAt, size: record.size, exerciseId, label: record.label, profileId: record.profileId });
+        };
         tx.onerror = () => reject(tx.error);
       });
+    },
+
+    /**
+     * Whether the active profile has anything saved: a take in its history, or a kept recording. Read by
+     * js/keep-progress.js (Safari's 7-day notice is for a learner with something to lose), which so never
+     * reads a take itself.
+     * @returns {Promise<boolean>}
+     */
+    async hasSavedPractice() {
+      const rows = Object.values(this.getProgress() || {});
+      if (rows.some((r) => r && Array.isArray(r.history) && r.history.length)) return true;
+      return (await this.listRecordings()).length > 0;
     },
 
     /**

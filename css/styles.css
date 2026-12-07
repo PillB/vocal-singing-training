@@ -8131,6 +8131,47 @@ body.view-exercise .highway-stage {
 .start-remind {
   margin: 0.4rem 0 0;
 }
+/* Safari's 7-day rule (js/keep-progress.js): a plain notice under the start panel, never over it.
+   Warn colour on the edge only; the text stays at body contrast. */
+.keep-progress {
+  display: grid;
+  gap: 0.55rem;
+  margin: 0 0 1.25rem;
+  padding: 0.85rem 1rem 0.95rem;
+  border-radius: var(--radius);
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--warn);
+}
+.keep-progress[hidden] {
+  display: none;
+}
+.keep-progress-title {
+  margin: 0;
+  font-size: 1.05rem;
+  letter-spacing: -0.01em;
+}
+.keep-progress p {
+  margin: 0;
+  max-width: 62ch;
+}
+.keep-progress-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.keep-progress-home {
+  margin: 0;
+  padding-left: 1.3rem;
+  display: grid;
+  gap: 0.3rem;
+  max-width: 62ch;
+}
+.keep-progress-home[hidden],
+.keep-progress [data-keep-on][hidden],
+.keep-progress [data-keep-account][hidden] {
+  display: none;
+}
 body.loop-on #start-panel .loop-remind-btn,
 body.loop-on #start-panel .loop-actions {
   grid-column: 1 / -1;

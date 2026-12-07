@@ -93,7 +93,10 @@ const STATES = {
   },
   "leave dialog (rate before leaving?)": async (page) => {
     await openExercise(page, "s4-lip-trills");
-    await page.evaluate(() => window.VTApp.promptLeaveExercise());
+    // Not awaited: the promise settles only when the learner answers the dialog
+    await page.evaluate(() => {
+      window.VTApp.promptLeaveExercise();
+    });
     await expect(page.locator("#leave-modal")).toBeVisible();
   },
   "site tour": async (page) => {

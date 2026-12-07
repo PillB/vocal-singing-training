@@ -22,51 +22,10 @@
  */
 const { test, expect } = require("@playwright/test");
 
-const BASE = process.env.BASE_URL || "http://127.0.0.1:8765";
+const { boot, saveRecordingAndReturn, notice } = require("./helpers/keep-progress");
 
 /** True for the projects that run WebKit on an iPhone: the ones the rule applies to. */
 const onIphone = (testInfo) => testInfo.project.name === "mobile-safari";
-
-/**
- * @param {import('@playwright/test').Page} page
- * @param {{ lang?: string, signedIn?: boolean, standalone?: boolean, persisted?: boolean }} [opts]
- */
-async function boot(page, opts = {}) {
-  await page.addInitScript(
-    ({ lang, signedIn, standalone, persisted }) => {
-      try {
-        localStorage.setItem("vt_tour_v1", "1");
-        localStorage.setItem("vt_lang", lang);
-        sessionStorage.setItem("vt_e2e", "1");
-        if (signedIn) {
-          localStorage.setItem("vt_account_session_v1", JSON.stringify({ token: "test-session", expiresAt: Math.floor(Date.now() / 1000) + 86400 }));
-        }
-      } catch {
-        /* ignore */
-      }
-      if (standalone) Object.defineProperty(navigator, "standalone", { value: true, configurable: true });
-      if (persisted && window.StorageManager) {
-        window.StorageManager.prototype.persisted = () => Promise.resolve(true);
-      }
-    },
-    { lang: opts.lang || "es", signedIn: !!opts.signedIn, standalone: !!opts.standalone, persisted: !!opts.persisted }
-  );
-  await page.goto(BASE + "/", { waitUntil: "domcontentloaded" });
-  await page.waitForFunction(() => !!window.VTApp && !!window.VTStorage);
-}
-
-/** Keep one recording through the app's own storage, then come back to the site. */
-async function saveRecordingAndReturn(page) {
-  await page.evaluate(() =>
-    window.VTStorage.saveRecording({ exerciseId: "s4-lip-trills", blob: new Blob([new Uint8Array(256)], { type: "audio/mp4" }), label: "take" })
-  );
-  expect(await page.evaluate(async () => (await window.VTStorage.listRecordings()).length), "precondition: a recording is saved").toBe(1);
-  await page.reload({ waitUntil: "domcontentloaded" });
-  await page.waitForFunction(() => !!window.VTApp && !!window.VTStorage);
-  await expect(page.locator("#view-home")).toHaveClass(/active/);
-}
-
-const notice = (page) => page.locator("#keep-progress");
 
 test("KP1 no account and a saved recording: the backup notice shows on an iPhone, and not on desktop Chrome", async ({ page }, testInfo) => {
   await boot(page);
@@ -132,6 +91,9 @@ for (const [name, opts] of [
     await boot(page, opts);
     await saveRecordingAndReturn(page);
     await expect(page.locator("#start-panel")).toBeVisible();
+    if (opts.signedIn) {
+      await expect.poll(() => page.evaluate(() => window.VTAccount.getState().signedIn), { message: "control: the session held" }).toBe(true);
+    }
     // Give the asynchronous checks (the recordings list, persisted()) time to settle before reading "hidden"
     await page.waitForTimeout(600);
     await expect(notice(page)).toBeHidden();

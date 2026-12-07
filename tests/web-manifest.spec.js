@@ -1,31 +1,49 @@
 /**
  * The browser's own reading of the manifest: Chromium parses it (DevTools
- * protocol Page.getAppManifest) and judges whether the page can be installed
- * (Page.getInstallabilityErrors). The oracle is the browser, not a copy of the
- * rules: a manifest that is valid JSON but that Chromium refuses (an icon it
- * cannot fetch, a scope it does not accept) fails here and not in the Node test.
+ * protocol Page.getAppManifest) and lists every property it ignored. The
+ * oracle is the browser, not a copy of the rules: a manifest that is valid JSON
+ * but that Chromium refuses in part (a start_url on another origin, a display
+ * that is not a string, an icon with no valid size) fails here and not in the
+ * Node test.
  *
- * Wrong behaviour rejected (gap 15): main at 1421c88 has no manifest, so the
- * browser reports "no-manifest" and an Android learner cannot install the app.
+ * Not used as an oracle: Page.getInstallabilityErrors. The Chromium this suite
+ * runs reports no error for a page with no manifest at all (privacy.html, tried
+ * 2026-12-07), so an empty list there cannot tell a good manifest from none.
+ *
+ * Wrong behaviour rejected (gap 15): main at 1421c88 has no manifest, so an
+ * Android learner cannot install the app and an iPhone learner's Home Screen
+ * icon opens a browser tab, which shares Safari's 7-day storage rule.
  */
 const { test, expect } = require("@playwright/test");
 const { boot } = require("./helpers/e2e");
 
-test("Chromium reads the manifest with no errors and finds the app installable", async ({ page }) => {
+/** Chromium's reading of the page's manifest: its address, what it ignored, and the scope it settled on. */
+async function chromiumReads(page) {
+  const cdp = await page.context().newCDPSession(page);
+  const m = await cdp.send("Page.getAppManifest");
+  await cdp.detach();
+  return { url: m.url, errors: m.errors.map((e) => e.message), scope: m.parsed?.scope, data: m.data ? JSON.parse(m.data) : null };
+}
+
+test("Chromium reads the manifest and ignores none of it", async ({ page }) => {
   await boot(page);
   await expect(page.locator("#start-panel")).toBeVisible();
-  const cdp = await page.context().newCDPSession(page);
-  const manifest = await cdp.send("Page.getAppManifest");
-  expect(manifest.url, "a manifest is linked").toMatch(/manifest\.webmanifest$/);
-  expect(manifest.errors, "Chromium's parser reports nothing").toEqual([]);
-  const parsed = manifest.parsed || JSON.parse(manifest.data || "{}");
-  expect(parsed.display ?? JSON.parse(manifest.data).display).toBe("standalone");
-  const { installabilityErrors } = await cdp.send("Page.getInstallabilityErrors");
-  expect(installabilityErrors.map((e) => e.errorId), "nothing stops installing").toEqual([]);
-  // Control: the same check on a page with no manifest does report it
-  await page.goto("/privacy.html");
-  const none = await cdp.send("Page.getInstallabilityErrors");
-  expect(none.installabilityErrors.map((e) => e.errorId)).toContain("no-manifest");
+  const read = await chromiumReads(page);
+  expect(read.url, "a manifest is linked").toMatch(/\/manifest\.webmanifest$/);
+  expect(read.errors, "Chromium's parser ignored nothing").toEqual([]);
+  expect(read.scope, "the scope is the app's folder").toBe(new URL("./", page.url()).href);
+  expect(read.data.display).toBe("standalone");
+});
+
+test("control: the same reading does report a manifest Chromium ignores in part", async ({ page }) => {
+  await page.route("**/manifest.webmanifest", (r) =>
+    r.fulfill({ contentType: "application/manifest+json", body: JSON.stringify({ display: 5, start_url: "https://other.example/", icons: [{ src: "x.png", sizes: "big" }] }) })
+  );
+  await boot(page);
+  const read = await chromiumReads(page);
+  expect(read.errors.join(" | ")).toMatch(/start_url/);
+  expect(read.errors.join(" | ")).toMatch(/display/);
+  expect(read.errors.join(" | ")).toMatch(/icon/);
 });
 
 test("every icon the manifest names is served as a PNG", async ({ page, request }) => {

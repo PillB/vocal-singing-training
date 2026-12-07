@@ -188,12 +188,12 @@
    * stage's strip and not over Help. Elsewhere it keeps its place under the header.
    */
   function placeToast(el) {
-    watchToastPlace();
     el.classList.remove("toast-quiet");
+    watchToastPlace();
     const span = toastRowSpan();
     if (span && span.right - span.left >= TOAST_MIN_ROOM && placeInRow(el, span) && !toastCoversAny(el)) return;
     placeUnderRow(el, span);
-    keepToastClear(el, span);
+    keepToastClear(el);
   }
 
   /**
@@ -280,7 +280,7 @@
   }
 
   /** Under its usual place, the toast moves down to the first clear band, or is only read out. */
-  function keepToastClear(el, span) {
+  function keepToastClear(el) {
     const boxes = toastKeepOut(el);
     const box = settledToastBox(el);
     if (!boxes.some((b) => boxesMeet(box, b))) return;
@@ -291,8 +291,8 @@
       el.style.top = `${top}px`;
       return;
     }
-    // Nowhere clear: announced (role="status"), not drawn over what the learner needs
-    if (span) el.style.top = `${Math.round(span.r.bottom + 4)}px`;
+    // Nowhere clear: announced (role="status"), not drawn over what the learner needs. It keeps the place
+    // placeUnderRow just gave it (the loop above writes `top` only where it finds a clear band).
     el.classList.add("toast-quiet");
   }
 
@@ -5358,15 +5358,24 @@
     // and a guided step could never end (VG-40).
     const clockRuns = !!(ex.audio.timer && state.timer.total > 0);
     if (clockRuns) startTimer();
-    if ((needsMic || wantRecord) && !micOk) showMicBlocked(true, { piano: soundOk, clock: clockRuns });
-    else hideMicBlocked();
+    const noticeUp = paintMicNotice(needsMic || wantRecord, micOk, { piano: soundOk, clock: clockRuns });
 
     // Keep piano awake while practicing (tab blur / OS audio policies)
     if (wantPiano && soundOk) keepPianoAwake(ex, profile);
     // The microphone notice already says the piano plays on and how to allow the
     // microphone: the same words as a toast only stood over it (gap 17)
-    if (!micOk && soundOk && !$("#mic-blocked")?.hidden) return;
+    if (noticeUp && soundOk) return;
     toast(liveToast(profile, { micOk, soundOk, wantPiano, wantRecord }));
+  }
+
+  /** The refused-microphone notice for a take that wanted the microphone; true when it is on screen (not put away). */
+  function paintMicNotice(wanted, micOk, why) {
+    if (!wanted || micOk) {
+      hideMicBlocked();
+      return false;
+    }
+    showMicBlocked(true, why);
+    return !$("#mic-blocked")?.hidden;
   }
 
   function keepPianoAwake(ex, profile) {

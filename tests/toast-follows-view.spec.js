@@ -12,11 +12,16 @@
  * the same toast fresh on the new view; nothing is computed by app.js.
  *   V3  default motion.   V4  reduced motion.   V5  every CSS animation and transition off, so `animationend` never fires.
  * Positive control: the unmutated tree passes both. Mutant A18 (delete the observer line) must fail both.
+ *
+ * The message is a short one since the overlap rule (tests/helpers/toast-room.js): the long "session paused" toast
+ * stands under the home view's select (y=121) and under the exercise row (y=122) at every phone width, so its home
+ * and exercise places coincide and the control below could not tell following from staying. A short message stands
+ * under the header on the home view and in the row on the exercise view: two places, and `inRow` differs too.
  */
 const { test, expect } = require("@playwright/test");
 const { boot } = require("./helpers/e2e");
 
-const PAUSED = "Tienes una sesión en pausa — reanuda desde el aviso superior";
+const SAVED = "Progreso guardado";
 
 const where = (page) =>
   page.evaluate(() => {
@@ -35,7 +40,7 @@ async function raisedOnHomeThenOpen(page, width, reduced) {
   if (reduced === "none") await page.addStyleTag({ content: "*,*::before,*::after{animation:none !important;transition:none !important}" });
   await page.evaluate(() => sessionStorage.removeItem("vt_e2e"));
   await page.waitForTimeout(400);
-  await page.evaluate((t) => window.VTToast(t, { durationMs: 20000 }), PAUSED);
+  await page.evaluate((t) => window.VTToast(t, { durationMs: 20000 }), SAVED);
   await page.waitForTimeout(300);
   home.box = (await where(page)).box;
   await page.locator("#exercise-list .card-ex").first().click();
@@ -50,7 +55,7 @@ for (const [name, reduced] of [["V3", false], ["V4 (reduced motion)", true], ["V
     const followed = await where(page);
     expect(followed.shown, "control: the toast is still up").toBe(true);
     // the reference: the very same toast raised afresh on this view
-    await page.evaluate((t) => window.VTToast(t, { durationMs: 20000 }), PAUSED);
+    await page.evaluate((t) => window.VTToast(t, { durationMs: 20000 }), SAVED);
     await page.waitForTimeout(300);
     const fresh = await where(page);
     // control: the new view puts the toast somewhere else than the home view did, or this test could not tell following from staying

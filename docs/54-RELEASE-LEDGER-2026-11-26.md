@@ -397,15 +397,16 @@ before; `micRefusedByHost` is false without `VTHost`; `shareUrl` returns the
 page's own address without `VTHost`. The C17, PX26 and PX41 mutant anchors
 and the EGRESS register follow the export's move into `offerFile`.
 
-Simulated source drift: sixteen drift cases (no CSP meta, missing or
+Simulated source drift: seventeen drift cases (no CSP meta, missing or
 unpaired drop markers, defer, an external script, `</script>`, `<!--`,
 `</style>`, `@import`, an unlisted script, a modulepreload, missing host
-files, two bodies, no footer, two footers, the swapped footer key gone) each
-fail the build for their own named reason. Four of them used to pass on a
+files, two bodies, no footer, two footers, the swapped footer key gone, a
+script held in a `<template>` for a loader, as PR #76's lazy practice
+runtime does) each fail the build for their own named reason. Four of them used to pass on a
 stale fixture manifest instead (the fixture wrote assets before the edit);
 fixed, and the reason is now asserted.
 
-Validation: `artifact` mutants 25/25 killed (4.5 s each locally;
+Validation: `artifact` mutants 26/26 killed (4.5 s each locally;
 SECONDS_PER_MUTANT 5 is provisional until a hosted run is timed);
 `artifactui` 27/27 killed locally with this container's Chromium (CF25 first
 survived as a fixed 32rem width, which the dialog's own max-width clamps; it

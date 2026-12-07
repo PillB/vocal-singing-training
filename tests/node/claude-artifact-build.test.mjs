@@ -231,7 +231,10 @@ test("drift the build cannot carry safely fails before anything is written, each
     }, /data-i18n="footer\.rest" in index\.html's body, found 0/],
     "two footers": [({ files }) => {
       files["index.html"] = INDEX.replace("</footer>\n", "</footer>\n<footer></footer>\n");
-    }, /exactly one <\/footer> in index\.html's body, found 2/]
+    }, /exactly one <\/footer> in index\.html's body, found 2/],
+    "a script a loader fetches later from a <template>": [({ files }) => {
+      files["index.html"] = INDEX.replace("</body>", '<template id="vt-lazy-practice"><script src="js/app.js?v=3"></script></template>\n</body>');
+    }, /a <template> holds js\/app\.js, which a loader would fetch as a file later/]
   };
   for (const [name, [change, reason]] of Object.entries(cases)) {
     const f = fixture(change);

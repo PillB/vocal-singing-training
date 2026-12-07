@@ -278,12 +278,27 @@ export function inlineStyle(text, path) {
 }
 
 /**
+ * A file named inside a <template> is fetched by a loader later, and in
+ * Claude's frame there is no file to fetch: inlined there it would sit inert
+ * in the template. Refused by name, so the page is changed to run it where it
+ * belongs (for a lazily loaded runtime: inline, right after the core that
+ * looks for it). docs/67 says so.
+ */
+function laterLoads(page) {
+  for (const m of maskComments(page).matchAll(/<template\b[^>]*>([\s\S]*?)<\/template\s*>/gi)) {
+    const refs = localRefs(m[1]);
+    if (refs.length) fail(`a <template> holds ${refs.join(", ")}, which a loader would fetch as a file later: Claude's frame has none to fetch (docs/67)`);
+  }
+}
+
+/**
  * Write every local script and stylesheet into the page where the website
  * loads it, so the browser runs them in the same order, and drop the preloads
  * of those files. `read(path)` gives a file's text. Returns the page and the
  * paths inlined, in order; a local file still referenced afterwards fails the build.
  */
 export function inlineAssets(page, read) {
+  laterLoads(page);
   const inlined = [];
   const take = (path) => {
     const text = read(path);

@@ -2608,7 +2608,8 @@ MUTANTS.artifact = [
   ["AR22 a frame guard renamed or gone is published unnoticed", "qa/build-artifact.mjs", "for (const name of required) if (!starts.includes(name)) fail(", "for (const name of required) if (false) fail("],
   ["AR23 a page that grew past its gzip budget is published", "qa/build-artifact.mjs", "  if (gz > LIMITS.gzipBytes) fail(", "  if (false) fail("],
   ["AR24 the weight budget is loosened far above the page, so growth goes unnoticed", "qa/build-artifact.mjs", "gzipBytes: 1_100_000 }", "gzipBytes: 2_000_000 }"],
-  ["AR25 a tree or tag id is recorded as the source commit", "qa/build-artifact.mjs", "  if (commit !== sha) fail(", "  if (!commit) fail("]
+  ["AR25 a tree or tag id is recorded as the source commit", "qa/build-artifact.mjs", "  if (commit !== sha) fail(", "  if (!commit) fail("],
+  ["AR26 a script a loader fetches later from a <template> is inlined inert inside it", "qa/build-artifact.mjs", "    if (refs.length) fail(", "    if (false) fail("]
 ].map(([name, file, from, to, spec, pattern]) => ({ name, file, from, to, cmd: node(spec ? ["--test-name-pattern", pattern, spec] : [ARTIFACT_BUILD]) }));
 MUTANTS.artifactui = [
   ["CF1 a yes/no question in the frame goes to confirm(), which Claude answers no at once", "js/app.js", "    if (host && typeof host.confirm === \"function\") return host.confirm(message);\n", "", "IJA3"],

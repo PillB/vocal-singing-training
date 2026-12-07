@@ -139,6 +139,7 @@ The owner's choice (2026-12-01): hold; see the decision above.
 | The routine's banner, offset by the inset in portrait, covered the Back row | The offset applies only where the banner sticks (short screens) | IJA14b, CF22, CF23 |
 | An inlined `reports.js` has no `?v=`, so a bug report named no build | It reads the host's source commit: `claude-artifact@<12 hex>` | IJA15, CF24 |
 | A tree or tag id passed the 40-hex check and was recorded as the source | `exactCommit`: git must print the same full commit id | build test, AR25 |
+| A script held in a `<template>` for a loader to fetch later would sit inert there: the frame has no file to fetch | Refused by name | drift test, AR26 |
 
 ## Weight
 
@@ -147,8 +148,15 @@ the same 57 scripts, about 1.0 MB gzipped. `LIMITS.gzipBytes` (1,100,000) is a
 ratchet: the build refuses a page over it, a planted 120 KB script turns the
 test red, and once the page is 100 KB under, the test asks for the budget to
 come down. Bundling and a first-load budget for the website are a separate
-thread ("Speed up first load with bundled scripts"); the artifact build
-inlines whatever `index.html` loads, so it picks those bundles up unchanged.
+thread ("Speed up first load with bundled scripts", PR #76); the artifact
+build inlines whatever `index.html` loads, so it picks the bundles up
+unchanged. One part it cannot carry as is: #76 holds the exercise runtime
+(`js/bundles/practice.js`) in `<template id="vt-lazy-practice">` for
+`js/runtime-loader.js` to fetch after the page is ready, and Claude's frame
+has no file to fetch. The build refuses that template by name. The fix, in
+whichever PR lands second: inline `practice.js` right after `core.js` (both
+from the same build, since each stamps `window.VTBuild`), so
+`VTRuntime.ready()` is true and nothing is fetched (docs/64 on #76).
 
 ## Trade-offs and rejected routes
 
@@ -176,7 +184,7 @@ inlines whatever `index.html` loads, so it picks those bundles up unchanged.
 - `tests/claude-artifact.spec.js`: the page in an emulated Claude frame
   (another origin, the sandbox without `allow-modals`, the measured policy,
   a fake `window.claude`), and at phone size with iPhone insets through CDP.
-- Mutation sets: `artifact` (25, Node, contracts job) and `artifactui` (27,
+- Mutation sets: `artifact` (26, Node, contracts job) and `artifactui` (27,
   browser, mutation matrix), all killed locally.
 - An independent review (four areas: build, host, website paths, tests; each
   finding checked by a second reader) confirmed eight findings. Four were

@@ -410,7 +410,9 @@ test.describe("a link kept through a signed-out moment is sent when its account 
       // Wrong (no retryPendingLink() after sign-in): nothing asks until the
       // next load, so the account they just signed into is still free.
       await expect.poll(() => state.links, { timeout: 5000 }).toEqual([{ provider: "creem", sessionId: "ch_kept" }]);
-      expect(state.linked).toBe(true);
+      // The link is logged when it arrives and `linked` turns true once its answer is signed (linkReply), so
+      // it is waited for: read at once, a busy machine found it false 1 run in 5 (PR #67, merging #69).
+      await expect.poll(() => state.linked, { timeout: 5000 }).toBe(true);
       await expect.poll(() => licenceNow(page)).toEqual({ pro: true, provider: "creem", accountId: ACCOUNT.id });
       await expect.poll(() => pendingRecord(page)).toBeNull();
     });

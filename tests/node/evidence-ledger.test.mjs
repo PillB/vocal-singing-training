@@ -20,6 +20,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
+import { cardProblems, cardText, citedInSource, citedInText, claimProblems, looseYears, numbersIn, parityProblems, YEARS } from "./evidence-gate.mjs";
 
 const read = (f) => readFileSync(new URL(`../../${f}`, import.meta.url), "utf8");
 
@@ -44,112 +45,6 @@ const EXERCISES = plain([...win.VT_EXERCISES.vocal, ...win.VT_EXERCISES.singing]
 const ES = plain(win.VT_EXERCISE_LOCALE_ES);
 const LEDGER = JSON.parse(read("qa/evidence-ledger.json"));
 const RECORDS = new Map(LEDGER.sources.map((s) => [s.key, s]));
-
-const YEAR = /\b(?:19|20)\d\d\b/;
-const YEARS = /\b(?:19|20)\d\d\b/g;
-const SURNAME = /\p{Lu}[\p{L}'’-]+/u;
-// A review, or a trial with a comparison group. A dose comparison with no untreated group is neither.
-const CONTROLLED = ["review", "rct", "controlled"];
-// Sentences about all research, which no reading of a few studies can support.
-const ABSOLUTE =
-  /ning[uú]n estudio|nadie ha |sin estudios|no existen? estudios?|no se ha (?:probado|mostrado|medido|demostrado)|no está (?:probado|mostrado|demostrado)|falta medir|\bno stud(?:y|ies)\b|\bnobody has\b|\bno one has\b|\b(?:has|have) not been (?:shown|tested|measured|proven)\b|\bis not (?:shown|proven)\b|\bnot yet (?:measured|tested)\b|\bnever been\b|\bthere is no evidence\b|no hay (?:evidencia|pruebas|estudios)/i;
-
-// A ranking of the evidence, which the record of one study cannot support.
-const RANKING =
-  /(?:mejor|m[aá]s) (?:estudiad|investigad|respaldad|comprobad|documentad)|la mejor evidencia|m[aá]s evidencia|mayor (?:respaldo|evidencia)|\b(?:best|most|better|more)[- ](?:widely[- ])?(?:studied|researched|supported|proven|documented)\b|\b(?:strongest|best|most) (?:evidence|support)\b/i;
-// What no card or drill may say, each as [the pattern, what is wrong with it].
-const BANNED = [
-  [ABSOLUTE, "speaks for all research"],
-  [RANKING, "ranks the evidence"]
-];
-
-/** "Stemple 1994" from "Stemple et al., 1994, 35 women": the first surname and the first year. */
-function keyOf(part) {
-  const year = part.match(YEAR);
-  const name = part.match(SURNAME);
-  return year && name ? `${name[0]} ${year[0]}` : null;
-}
-
-/** The studies a card's source line names. A part with no year ("Class tradition") names none. */
-export function citedInSource(src) {
-  return String(src || "")
-    .split(";")
-    .map((part) => keyOf(part.replace(/\([^()]*\)/g, " ")))
-    .filter(Boolean);
-}
-
-/** The studies a longer text names in brackets: "(Stemple et al., 1994; Bane et al., 2019)". */
-export function citedInText(text) {
-  const out = [];
-  for (const group of String(text || "").match(/\([^()]*\)/g) || []) {
-    if (!YEAR.test(group)) continue;
-    for (const part of group.slice(1, -1).split(";")) {
-      const key = keyOf(part);
-      if (key) out.push(key);
-    }
-  }
-  return out;
-}
-
-/** A year written outside the brackets: a study named where the rules above do not look. */
-export function looseYears(text) {
-  return String(text || "").replace(/\([^()]*\)/g, " ").match(/\b(?:19|20)\d\d\b/g) || [];
-}
-
-/** Every number written in digits, years left out. */
-export function numbersIn(text) {
-  return (String(text || "").match(/\d+(?:[.,]\d+)?/g) || []).filter((n) => !/^(?:19|20)\d\d$/.test(n)).map((n) => Number(n.replace(",", ".")));
-}
-
-/** The numbers one language states and the other does not, as one readable line or none. */
-export function parityProblems(a, b) {
-  const stated = (t) => numbersIn(t).sort((x, y) => x - y).join(" ") || "no number";
-  return stated(a) === stated(b) ? [] : [`states ${stated(a)} in one language and ${stated(b)} in the other`];
-}
-
-/** What a text claims beyond the records of the studies it names, as readable lines. */
-export function claimProblems(text, keys, records) {
-  const out = [];
-  const allowed = new Set();
-  for (const key of keys) {
-    const rec = records.get(key);
-    if (!rec) out.push(`names ${key}, which has no record`);
-    else rec.numbers.forEach((n) => allowed.add(n));
-  }
-  for (const n of numbersIn(text)) if (!allowed.has(n)) out.push(`says ${n}, which is in no record of ${keys.join(", ") || "any study named"}`);
-  for (const [pattern, wrong] of BANNED) {
-    const hit = String(text || "").match(pattern);
-    if (hit) out.push(`${wrong}: "${hit[0].trim()}"`);
-  }
-  out.push(...designProblems(text, keys, records));
-  return out;
-}
-
-/** A design word in the text against the designs of the studies named. */
-function designProblems(text, keys, records) {
-  // A study named twice is one study.
-  const count = (levels) => [...new Set(keys)].filter((k) => levels.includes(records.get(k)?.level)).length;
-  const out = [];
-  if (/aleatorizad|randomi[sz]ed/i.test(text) && count(["rct", "dose-comparison"]) < 1) out.push("says randomised and names no randomised trial");
-  if (/ensayos controlados|controlled trials/i.test(text) && count(["rct", "controlled"]) < 2) out.push("says controlled trials and names fewer than two");
-  else if (/ensayo controlado|controlled trial/i.test(text) && count(["rct", "controlled"]) < 1) out.push("says controlled trial and names none");
-  return out;
-}
-
-/** Everything a card says in one language, with the years of its source line left out. */
-const cardText = (w) => [w.goal, w.why, w.tip, String(w.src || "").replace(/\b(?:19|20)\d\d\b/g, " ")].join(" ");
-
-/** A set's card in one language against the ledger. */
-export function cardProblems(set, lang, records) {
-  const w = set[lang] || {};
-  const keys = citedInSource(w.src);
-  const out = claimProblems(cardText(w), keys, records);
-  const levels = keys.map((k) => records.get(k)?.level).filter(Boolean);
-  if (set.grade === "mod" && !levels.some((l) => CONTROLLED.includes(l))) out.push("graded moderate without a review or a controlled trial");
-  if (set.grade === "trad" && keys.length) out.push("graded tradition and names a study");
-  if (set.grade !== "trad" && !keys.length) out.push("names no study and is not graded tradition");
-  return out.map((p) => `${set.id} ${lang}: ${p}`);
-}
 
 const KEY = /^\p{Lu}[\p{L}'’-]+ (?:19|20)\d\d[ab]?$/u;
 const located = (s) => /^\d{6,9}$/.test(s.pmid || "") || /^10\.\d{4,}\/\S+$/.test(s.doi || "") || /^https:\/\//.test(s.url || "");
@@ -260,12 +155,19 @@ test("control: each rule fails on its own planted defect", () => {
   assert.doesNotMatch(plant((s) => (s.en.why += " Small controlled trials agree."), "s-function"), /controlled trials/);
   const twice = "Small controlled trials (Stemple et al., 1994) agree (Stemple et al., 1994; Bane et al., 2019).";
   assert.match(claimProblems(twice, citedInText(twice), RECORDS).join(" | "), /names fewer than two/, "a study named twice is one study");
+  // a trial of two versions of one method, with no untreated group, is no control for the method
+  const versions = "Small controlled trials (Stemple et al., 1994; Bane et al., 2025b).";
+  assert.match(claimProblems(versions, citedInText(versions), RECORDS).join(" | "), /names fewer than two/, "a comparison of versions is no controlled trial");
   // a dose comparison is not a controlled trial
   const dose = new Map([...RECORDS].filter(([k]) => k === "Bane 2019"));
   assert.match(cardProblems({ id: "x", grade: "mod", en: { src: "Bane et al. 2019", why: "" } }, "en", dose).join(" | "), /graded moderate without/);
   // the drills' texts
   assert.match(claimProblems("In 36 women (Stemple et al., 1994).", citedInText("(Stemple et al., 1994)"), RECORDS).join(" | "), /says 36/);
   assert.deepEqual(plain(citedInText("Fine (Stemple et al., 1994, 35 women; Bane y otros, 2019) and (not a study).")), ["Stemple 1994", "Bane 2019"]);
+  // two papers of one author and year are told apart by a letter, and a letter with no record is caught, not skipped
+  assert.deepEqual(plain(citedInText("(Bane et al., 2025a; Bane y otros, 2025b)")), ["Bane 2025a", "Bane 2025b"]);
+  assert.match(claimProblems("In 23 people (Bane et al., 2025c).", citedInText("(Bane et al., 2025c)"), RECORDS).join(" | "), /names Bane 2025c, which has no record/);
+  assert.deepEqual(claimProblems("In 23 people (Bane et al., 2025b).", citedInText("(Bane et al., 2025b)"), RECORDS), [], "control: the record of 2025b carries its 23");
   assert.deepEqual(plain(citedInSource("Berglin, Pfordresher y Demorest 2022; Kapsner-Smith et al. 2015 (ensayo); Tradición de clase")), ["Berglin 2022", "Kapsner-Smith 2015"]);
   assert.deepEqual(numbersIn("In 2019, 28 women did 2 rounds for 1,5 minutes (1994)."), [28, 2, 1.5]);
   assert.deepEqual(plain(looseYears("Smith showed in 2020 what (Stemple et al., 1994) did not.")), ["2020"]);

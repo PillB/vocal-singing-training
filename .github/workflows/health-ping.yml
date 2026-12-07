@@ -85,6 +85,18 @@ jobs:
             exit 0
           fi
 
+          # A worker months behind main still answers /v1/health. Production did
+          # on 2026-12-01 while the site's statistics, reports and region check
+          # met 404s. So every /v1 route the shipped site calls is asked too,
+          # anonymously and read-only (qa/worker-routes.mjs says why that is safe).
+          # Asked before the probe is judged, so an alert raised for any reason
+          # also names the routes this worker lacks: production was too old to
+          # have the probe at all, and the routes were never asked.
+          routes_ok=true
+          routes=$(node qa/worker-routes.mjs "$BASE" 2>&1) || routes_ok=false
+          missing=""
+          [ "$routes_ok" = true ] || missing=" $routes"
+
           # 503 is the probe refusing on purpose: D1 or KV would not answer, or
           # a webhook has failed to write inside the last hour. Anything else
           # outside 200 is a route or deploy problem.
@@ -94,9 +106,9 @@ jobs:
             # future change could add them, and a pattern that silently stops
             # matching turns the specific message below back into the generic one.
             if jq -e '.probe.writes == "failing"' body.json >/dev/null 2>&1; then
-              emit_detail "A payment webhook could not finish inside the last hour, so a purchase may not have been recorded. This is what a day past KV's free 1,000 writes looks like: reads keep working, writes do not. Check the worker's logs for \"unhandled error\", then docs/43-WHEN-IT-BREAKS.md section 2.1. Body: $body"
+              emit_detail "A payment webhook could not finish inside the last hour, so a purchase may not have been recorded. This is what a day past KV's free 1,000 writes looks like: reads keep working, writes do not. Check the worker's logs for \"unhandled error\", then docs/43-WHEN-IT-BREAKS.md section 2.1. Body: $body$missing"
             else
-              emit_detail "HTTP $code from /v1/health?probe=1. Body: $body"
+              emit_detail "HTTP $code from /v1/health?probe=1. Body: $body$missing"
             fi
             exit 0
           fi
@@ -109,7 +121,7 @@ jobs:
           # purpose, this is the line to relax.
           if ! jq -e '.ok == true and .probe.db == "ok" and .probe.kv == "ok"' body.json >/dev/null 2>&1; then
             emit ok false
-            emit_detail "HTTP 200 but the body does not say everything is working. Body: $body"
+            emit_detail "HTTP 200 but the body does not say everything is working. Body: $body$missing"
             exit 0
           fi
 
@@ -121,11 +133,7 @@ jobs:
           # The main commit the deploy wrapper stamped; "not stamped" for a worker deployed any other way.
           commit=$(jq -r '.sourceSha // "not stamped"' body.json 2>/dev/null || echo "not stamped")
 
-          # A worker months behind main still answers /v1/health. Production did
-          # on 2026-12-01 while the site's statistics, reports and region check
-          # met 404s. So every /v1 route the shipped site calls is asked too,
-          # anonymously and read-only (qa/worker-routes.mjs says why that is safe).
-          if ! routes=$(node qa/worker-routes.mjs "$BASE" 2>&1); then
+          if [ "$routes_ok" != true ]; then
             emit ok false
             emit_detail "/v1/health answered, but the worker is behind the site. $routes"
             exit 0

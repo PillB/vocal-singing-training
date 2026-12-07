@@ -196,16 +196,16 @@
       es: {
         name: "Voz en forma",
         goal: "Un plan de seis semanas que entrena la voz con sonidos suaves.",
-        why: "En estudios pequeños, los Ejercicios de Función Vocal alargaron el tiempo que personas con la voz sana podían sostener un sonido; uno, con 35 mujeres, los comparó con un placebo y con no hacer nada. Esas mejoras fueron en tareas de voz (cuánto se sostiene un sonido, flujo de aire, rango de tono), que no es lo mismo que cómo suena la voz al hablar en el día a día.",
-        tip: "En el estudio que comparó dosis, los ejercicios se hicieron dos veces al día. Todo suave: nunca aguantes un sonido más allá de lo cómodo.",
-        src: "Stemple et al. 1994; Bane et al. 2019; Angadi et al. 2019 (revisión)"
+        why: "En estudios pequeños del equipo que los creó, personas con la voz sana sostuvieron un sonido más tiempo tras los Ejercicios de Función Vocal; en uno, con 35 mujeres, subió en el grupo que los hizo, mientras que en un grupo con placebo y en otro que no hizo nada no se halló un cambio claro, aunque su resumen publicado no informa una comparación directa entre los grupos. Esos estudios sostenían los sonidos largos todo lo posible; este plan para mientras todavía es cómodo, y un ensayo posterior del mismo equipo da indicios de que sostener menos puede dar menos. Las mejoras incluyeron cuánto se sostiene un sonido y el rango de tono, medidos en tareas de voz, que no es lo mismo que cómo suena la voz al hablar en el día a día.",
+        tip: "En el estudio que comparó cuántas repeticiones hacer, los ejercicios se hicieron dos veces al día. Todo suave: nunca aguantes un sonido más allá de lo cómodo.",
+        src: "Stemple et al. 1994; Bane et al. 2019; Bane et al. 2025b; Angadi et al. 2019 (revisión)"
       },
       en: {
         name: "A voice in shape",
         goal: "A six-week plan that trains the voice with soft sounds.",
-        why: "In small trials, the Vocal Function Exercises lengthened how long people with healthy voices could sustain a sound; one, with 35 women, compared them with a placebo and with doing nothing. Those gains were in voice tasks (how long a sound is held, airflow, pitch range), which is not the same as how the voice sounds in everyday speech.",
-        tip: "In the study that compared doses, the exercises were done twice a day. Keep it all soft: never hold a sound longer than is comfortable.",
-        src: "Stemple et al. 1994; Bane et al. 2019; Angadi et al. 2019 (review)"
+        why: "In small studies by the team that created them, people with healthy voices held a sound for longer after the Vocal Function Exercises; in one, with 35 women, it rose in the group that did them, while a placebo group and a group that did nothing showed no clear change, though its published summary reports no direct test between the groups. Those studies held the long sounds as long as people could; this plan stops while it is still easy, and a later trial by the same team hints that shorter holds may give less. The gains included how long a sound is held and pitch range, measured in voice tasks, which is not the same as how the voice sounds in everyday speech.",
+        tip: "In the study that compared how many repeats, the exercises were done twice a day. Keep it all soft: never hold a sound longer than is comfortable.",
+        src: "Stemple et al. 1994; Bane et al. 2019; Bane et al. 2025b; Angadi et al. 2019 (review)"
       }
     },
     {
@@ -302,16 +302,16 @@
       es: {
         name: "Función vocal",
         goal: "Un plan de seis semanas: notas largas y suaves, y la pajita.",
-        why: "En estudios pequeños, los Ejercicios de Función Vocal alargaron el tiempo que personas con la voz sana podían sostener un sonido; en uno, 10 cantantes los hicieron cuatro semanas y otros 10 no. Esas mejoras fueron en el flujo de aire y en cuánto se sostiene un sonido, que no es lo mismo que cantar mejor.",
-        tip: "En el estudio que comparó dosis, los ejercicios se hicieron dos veces al día. Si las notas te quedan incómodas, cambia la octava antes de empezar.",
-        src: "Stemple et al. 1994; Sabol et al. 1995; Bane et al. 2019"
+        why: "En estudios pequeños del equipo que los creó, personas con la voz sana sostuvieron un sonido más tiempo tras los Ejercicios de Función Vocal; en uno, 10 cantantes los hicieron cuatro semanas y otros 10 no, y su resumen solo informa del primer grupo. Esos estudios sostenían las notas largas todo lo posible; este plan para mientras todavía es cómodo, y un ensayo posterior del mismo equipo da indicios de que sostener menos puede dar menos. En los cantantes, las mejoras incluyeron cuánto se sostiene una nota y medidas del aire que los autores interpretan como una voz más eficiente, que no es lo mismo que cantar mejor.",
+        tip: "En el estudio que comparó cuántas repeticiones hacer, los ejercicios se hicieron dos veces al día. Si las notas te quedan incómodas, cambia la octava antes de empezar.",
+        src: "Stemple et al. 1994; Sabol et al. 1995; Bane et al. 2019; Bane et al. 2025b"
       },
       en: {
         name: "Vocal function",
         goal: "A six-week plan: long, soft notes, and the straw.",
-        why: "In small trials, the Vocal Function Exercises lengthened how long people with healthy voices could sustain a sound; in one, 10 singers did them for four weeks and another 10 did not. Those gains were in airflow and in how long a sound is held, which is not the same as singing better.",
-        tip: "In the study that compared doses, the exercises were done twice a day. If the notes sit uncomfortably, move the octave before you start.",
-        src: "Stemple et al. 1994; Sabol et al. 1995; Bane et al. 2019"
+        why: "In small studies by the team that created them, people with healthy voices held a sound for longer after the Vocal Function Exercises; in one, 10 singers did them for four weeks and another 10 did not, and its summary reports only the first group. Those studies held the long notes as long as people could; this plan stops while it is still easy, and a later trial by the same team hints that shorter holds may give less. In the singers, the gains included how long a note is held and airflow measures that the authors read as more efficient voicing, which is not the same as singing better.",
+        tip: "In the study that compared how many repeats, the exercises were done twice a day. If the notes sit uncomfortably, move the octave before you start.",
+        src: "Stemple et al. 1994; Sabol et al. 1995; Bane et al. 2019; Bane et al. 2025b"
       }
     },
     {
@@ -871,6 +871,206 @@
     }
   },
   {
+    "id": "s-skill-closure",
+    "track": "singing",
+    "focus": "coordination",
+    "steps": [
+      [
+        "s29-m-scale",
+        120
+      ],
+      [
+        "s4-lip-trills",
+        120
+      ],
+      [
+        "s30-m-to-ma",
+        120
+      ],
+      [
+        "s3-song-stanzas",
+        90
+      ]
+    ],
+    "grade": "trad",
+    "evidence": [
+      "SOVT25",
+      "SOVT26",
+      "EFFORT17",
+      "NIDCD"
+    ],
+    "kind": "skill",
+    "accessTier": "pro",
+    "es": {
+      "name": "Cierre suave con M",
+      "goal": "Escalas en M y MA cómodas: más zumbido, no más volumen.",
+      "cue": "Escucha la escala en M de la guía y nota el zumbido en los labios.",
+      "check": "Tararea con la guía y luego solo; abre a MA sin que salte la nota.",
+      "transfer": "Canta una frase de una canción con la misma facilidad del hum.",
+      "fallback": "Sin micrófono: tararea muy suave. Para ante dolor o ronquera.",
+      "why": "El hum y el trino son ejercicios tradicionales; en cantantes los estudios son variados y no fijan una dosis.",
+      "tip": "Más suave suele salir más fácil que más fuerte.",
+      "src": "SOVT25, SOVT26, EFFORT17, NIDCD"
+    },
+    "en": {
+      "name": "Easy closure on M",
+      "goal": "Comfortable M and MA scales: more buzz, not more volume.",
+      "cue": "Listen to the guide's M scale and notice the buzz on the lips.",
+      "check": "Hum with the guide, then alone; open to MA without the note jumping.",
+      "transfer": "Sing one line of a song with the same ease as the hum.",
+      "fallback": "No mic: hum very softly. Stop for pain or hoarseness.",
+      "why": "Humming and lip trills are traditional exercises; studies in singers vary and set no dose.",
+      "tip": "Softer usually comes out easier than louder.",
+      "src": "SOVT25, SOVT26, EFFORT17, NIDCD"
+    }
+  },
+  {
+    "id": "s-skill-memory",
+    "track": "singing",
+    "focus": "pitch",
+    "steps": [
+      [
+        "s9-pitch-match",
+        120
+      ],
+      [
+        "s31-melody-memory",
+        180
+      ],
+      [
+        "s3-song-stanzas",
+        90
+      ]
+    ],
+    "grade": "lim",
+    "evidence": [
+      "IMIT19",
+      "LEVITT71",
+      "MOTOR26"
+    ],
+    "kind": "skill",
+    "accessTier": "pro",
+    "es": {
+      "name": "Memoria de oído",
+      "goal": "Oír una frase, guardarla y cantarla de vuelta sin ayuda.",
+      "cue": "Escucha la frase tres veces sin cantar; síguela por dentro.",
+      "check": "Cántala en A, primero con la guía y luego sola; la siguiente se adapta a ti.",
+      "transfer": "Aprende de oído una frase nueva de una canción y cántala sin la grabación.",
+      "fallback": "Si te pierdes, vuelve a escuchar; sin micrófono, cántala y compárala de oído.",
+      "why": "Imitar una altura depende también de imaginarla y recordarla; la dificultad se ajusta para que siga siendo un poco difícil.",
+      "tip": "Piensa en la forma: sube, baja, salta, repite.",
+      "src": "IMIT19, LEVITT71, MOTOR26"
+    },
+    "en": {
+      "name": "Ear memory",
+      "goal": "Hear a phrase, hold it and sing it back with no help.",
+      "cue": "Listen to the phrase three times without singing; follow it inside.",
+      "check": "Sing it on A, first with the guide, then alone; the next one adapts to you.",
+      "transfer": "Learn a new song line by ear and sing it without the recording.",
+      "fallback": "If you get lost, listen again; with no mic, sing it and compare by ear.",
+      "why": "Imitating a pitch also depends on imagining and remembering it; difficulty adapts so it stays a little hard.",
+      "tip": "Think of the shape: up, down, leap, repeat.",
+      "src": "IMIT19, LEVITT71, MOTOR26"
+    }
+  },
+  {
+    "id": "s-skill-harmony",
+    "track": "singing",
+    "focus": "pitch",
+    "steps": [
+      [
+        "s13-arpeggio-match",
+        120
+      ],
+      [
+        "s32-chord-hold",
+        180
+      ],
+      [
+        "s33-harmony-line",
+        180
+      ]
+    ],
+    "grade": "trad",
+    "evidence": [
+      "CHOIR99",
+      "MOTOR26"
+    ],
+    "kind": "skill",
+    "accessTier": "pro",
+    "es": {
+      "name": "Voces en armonía",
+      "goal": "Mantener tu nota y tu línea mientras suenan otras voces.",
+      "cue": "Escucha el acorde formarse voz a voz y localiza tu nota.",
+      "check": "Sostén tu nota mientras entran las demás; luego tu línea bajo la melodía.",
+      "transfer": "Canta tu línea de armonía bajo la melodía de una frase, sin la guía doblándote.",
+      "fallback": "Con altavoz el micrófono oye la guía: usa auriculares o juzga de oído.",
+      "why": "En coro, oírse a uno mismo frente a los demás ayuda a afinar; aquí la app toca las otras voces.",
+      "tip": "Si una voz te arrastra, canta más suave, no más fuerte.",
+      "src": "CHOIR99, MOTOR26"
+    },
+    "en": {
+      "name": "Singing in harmony",
+      "goal": "Keep your note and your line while other voices sound.",
+      "cue": "Listen to the chord build voice by voice and find your note.",
+      "check": "Hold your note as the others enter; then your line under the melody.",
+      "transfer": "Sing your harmony line under a phrase's melody, with no guide doubling you.",
+      "fallback": "On a speaker the mic hears the guide: use headphones or judge by ear.",
+      "why": "In a choir, hearing yourself against the others helps tuning; here the app plays the other voices.",
+      "tip": "If a voice pulls you, sing softer, not louder.",
+      "src": "CHOIR99, MOTOR26"
+    }
+  },
+  {
+    "id": "s-skill-twang",
+    "track": "singing",
+    "focus": "coordination",
+    "steps": [
+      [
+        "s34-i-to-a",
+        120
+      ],
+      [
+        "s35-twang-ney",
+        120
+      ],
+      [
+        "s36-song-line-apply",
+        180
+      ]
+    ],
+    "grade": "lim",
+    "evidence": [
+      "TWANG10",
+      "LOUD04",
+      "EFFORT17"
+    ],
+    "kind": "skill",
+    "accessTier": "pro",
+    "es": {
+      "name": "Proyectar sin empujar",
+      "goal": "Que la voz llegue por color y espacio, no por volumen.",
+      "cue": "Escucha la I abrirse en A y un Ney neutro frente a uno brillante.",
+      "check": "Abre I-A al mismo nivel y canta Ney brillante sin subir el volumen.",
+      "transfer": "Canta una frase de canción con ese color adelante, al mismo nivel que la neutra.",
+      "fallback": "Si sube el esfuerzo o raspa, vuelve al Ney neutro y suave.",
+      "why": "Una voz más fuerte también suena más brillante; por eso se compara al mismo nivel, y el twang descrito en estudios es de pocos cantantes.",
+      "tip": "Más brillo no debería costar más esfuerzo.",
+      "src": "TWANG10, LOUD04, EFFORT17"
+    },
+    "en": {
+      "name": "Carry without pushing",
+      "goal": "Let the voice carry by colour and space, not volume.",
+      "cue": "Listen to I opening into A, and a neutral Ney against a bright one.",
+      "check": "Open I-A at one level and sing a bright Ney without getting louder.",
+      "transfer": "Sing a song line with that forward colour, at the neutral take's level.",
+      "fallback": "If effort rises or it scratches, go back to a soft, neutral Ney.",
+      "why": "A louder voice also sounds brighter, so takes are compared at one level; twang studies describe few singers.",
+      "tip": "More brightness should not cost more effort.",
+      "src": "TWANG10, LOUD04, EFFORT17"
+    }
+  },
+  {
     "id": "v-skill-breath",
     "track": "vocal",
     "focus": "breath",
@@ -1089,7 +1289,7 @@
       "cue": "Observa cansancio, ronquera o dolor antes de empezar.",
       "check": "Solo si es cómodo, prueba la rutina de pausa y sonido suave.",
       "transfer": "Después compara comodidad sin subir el volumen.",
-      "fallback": "Si hay ronquera/dolor, descansa y consulta si persiste.",
+      "fallback": "Con ronquera o dolor, descansa. Si la ronquera dura más de 4 semanas, ve al otorrino; antes, si hay dolor, te cuesta respirar o tragar, o trabajas con la voz.",
       "why": "El cuidado vocal es prioritario; esta rutina no es terapia.",
       "tip": "Descansar no es perder una racha.",
       "src": "NIDCD, ASHA"
@@ -1100,7 +1300,7 @@
       "cue": "Notice fatigue, hoarseness or pain first.",
       "check": "Only if comfortable, try quiet and gentle sound.",
       "transfer": "Compare ease after rest, not loudness.",
-      "fallback": "For pain/hoarseness rest and seek advice if persistent.",
+      "fallback": "For pain or hoarseness, rest. If hoarseness lasts over 4 weeks, see an ENT doctor; sooner with pain, trouble breathing or swallowing, or if you work with your voice.",
       "why": "Vocal-care guidance is not a clinical treatment recipe.",
       "tip": "Rest is not a broken streak.",
       "src": "NIDCD, ASHA"
@@ -1238,6 +1438,12 @@
 
   /* —— The sets —— */
 
+  /** The voice finder's plans (js/voice-type.js): run like any set, listed only by the finder. */
+  function voiceSets() {
+    return Array.isArray(global.VT_VOICE_SETS) ? global.VT_VOICE_SETS : [];
+  }
+
+
   /**
    * A set ready to run and to show, in the page's language. Steps whose
    * exercise this build does not have are left out, as the basics do; a set
@@ -1245,7 +1451,7 @@
    * @returns {{ id, track, grade, order: string[], sec: Object<string,number>, totalSec: number, minutes: number, name, goal, why, tip, src } | null}
    */
   function resolve(id) {
-    const def = [...SETS, ...SKILL_SETS].find((s) => s.id === id);
+    const def = [...SETS, ...SKILL_SETS].find((s) => s.id === id) || voiceSets().find((s) => s.id === id);
     if (!def) return null;
     const order = [];
     const sec = {};
@@ -1364,7 +1570,13 @@
     if (set.kind === "skill" && !skillAccess().allowed) return null;
     closeDialogs();
     if (hooks.getTab?.() !== set.track) hooks.setTab?.(set.track);
-    track("set_start", { set: set.id, track: set.track, steps: set.order.length, sec: set.totalSec });
+    // A voice-type plan's events say "voice-plan" and nothing else: its id,
+    // length, step count or steps practised would each say which plan ran, so
+    // which band the test measured, and the changing voice's plan would say
+    // the singer is under 16 or on hormone treatment. Its track would too: the
+    // speaking plan is offered to every result but a changing voice (docs/66).
+    if (set.kind === "voice") track("set_start", { set: "voice-plan" });
+    else track("set_start", { set: set.id, track: set.track, steps: set.order.length, sec: set.totalSec });
     return (
       hooks.startSet?.({
         order: set.order,
@@ -1658,6 +1870,8 @@
    */
   function noteGoalCompletion(set, n) {
     if (set.kind === "skill") return;
+    // A voice-type plan is a starting point picked from a short mic test, not a goal reached (docs/66).
+    if (set.kind === "voice") return;
     if (global.VTPath) global.VTPath.noteSet(set.id, n, set.order.length);
   }
 
@@ -1666,7 +1880,8 @@
     const set = resolve(session.set);
     if (!set) return false;
     const n = practisedCount(set.order);
-    track("set_complete", { set: set.id, track: set.track, practiced: n, steps: set.order.length });
+    if (set.kind === "voice") track("set_complete", { set: "voice-plan" });
+    else track("set_complete", { set: set.id, track: set.track, practiced: n, steps: set.order.length });
     // Sets keep no record of their own; Tu camino keeps the one that a set was finished.
     // Only established goal routines earn their existing set milestone.
     noteGoalCompletion(set, n);

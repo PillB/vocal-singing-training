@@ -230,7 +230,7 @@ describeLive("Live Pages validation", () => {
       await next.locator("#btn-skill-first").click();
       await expect(next.locator("#sets-sheet")).toBeVisible();
       await expect(next.locator("#skill-access-status")).toContainText(/lanzamiento/);
-      await expect(next.locator("#sets-list .set-card")).toHaveCount(5);
+      await expect(next.locator("#sets-list .set-card")).toHaveCount(9);
       await next.locator("#sets-focus").selectOption("breath");
       await expect(next.locator("#sets-list .set-card")).toHaveCount(1);
       await next.locator("[data-skill-set]").click();

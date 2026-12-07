@@ -158,6 +158,7 @@
         "No hay ninguna cuenta con {email}. Nadie ha entrado con ese correo y nadie le ha dado Pro. Si le das Pro, la cuenta se crea.",
       forbidden: "Tu cuenta ya no es administradora. Recarga la página.",
       sessionGone: "Tu sesión terminó. Vuelve a entrar.",
+      sentBefore: "No se hizo: se envió con la sesión anterior, que ya se cerró. Vuelve a intentarlo.",
       offline: "No se pudo contactar al servidor. Revisa la conexión y vuelve a intentarlo.",
       generic: "Algo falló ({reason}). Vuelve a intentarlo.",
       giveMaybe:
@@ -422,6 +423,7 @@
         "There is no account for {email}. Nobody has signed in with that address and nobody has given it Pro. Giving it Pro creates the account.",
       forbidden: "Your account is no longer an admin. Reload the page.",
       sessionGone: "Your session ended. Sign in again.",
+      sentBefore: "Not done: it was sent with the previous session, which has closed. Try again.",
       offline: "Could not reach the server. Check the connection and try again.",
       generic: "Something failed ({reason}). Try again.",
       giveMaybe:
@@ -812,7 +814,13 @@
     return /^[^\s@]+@[^\s@.]+(\.[^\s@.]+)+$/.test(String(value || "").trim());
   }
 
-  const api = (method, path, body, options) => window.VTAccount.request(method, path, body, options);
+  /** An admin call, carrying which session it was sent as, so a refusal names that one. */
+  const api = (method, path, body, options) => {
+    const sent = (options && options.token) || window.VTAccount.getSessionToken?.() || null;
+    return Promise.resolve(window.VTAccount.request(method, path, body, options)).then((res) =>
+      res && typeof res === "object" ? Object.assign(res, { sent }) : res
+    );
+  };
 
   /**
    * Turn a failed response into one sentence, and handle the two that change
@@ -822,13 +830,31 @@
    */
   function failureText(res) {
     if (!res || res.status === 0) return t("offline");
-    if (res.status === 401) {
-      // Drop the dead session locally too, so the sign-in drawn next is real.
-      window.VTAccount.signOut().finally(() => showGate("signedOut", t("sessionGone")));
-      return t("sessionGone");
-    }
+    if (res.status === 401) return refusedText(res);
     if (res.status === 403) return t("forbidden");
     return t("generic", { reason: (res.data && res.data.reason) || res.status });
+  }
+
+  /**
+   * A 401: only the session the request was sent with is gone. Another tab
+   * may have signed someone in since; signing out here deleted that one and
+   * revoked it on the server (QA-76).
+   * @param {{sent?: string|null}} res The refused response.
+   * @returns {string} Message.
+   */
+  function refusedText(res) {
+    const A = window.VTAccount;
+    const sent = res.sent || null;
+    A.refused?.(sent);
+    const now = A.getSessionToken?.() || null;
+    // Sent as a session this page no longer holds: the page has followed the
+    // one stored now and drawn its gate for it already. Drawing it again
+    // emptied the new admin's forms, and "your session ended" under their
+    // own name said what was not so (UX-2). Only this request is lost.
+    if (sent && now && now !== sent) return t("sentBefore");
+    if (now) boot();
+    else showGate("signedOut", t("sessionGone"));
+    return t("sessionGone");
   }
 
   /**
@@ -863,6 +889,13 @@
   const GATES = ["checking", "unconfigured", "unreachable", "signedOut", "notAdmin", "admin"];
   let gate = "checking";
   let adminEmail = "";
+  // Each boot takes a number. The page boots again when it follows another
+  // tab's sign-in or sign-out, and a boot still waiting then (its probe, its
+  // /v1/me) answered for the session that left: drawn last, it showed the last
+  // admin's tools and gift codes under the newcomer's address, or "signed out"
+  // to someone signed in (RT4-XT-2). As lookup() does with lookupSeq, only the
+  // newest boot draws.
+  let bootSeq = 0;
 
   function showGate(name, detail) {
     gate = name;
@@ -955,11 +988,37 @@
     box.hidden = !ok;
   }
 
+  /** Signed out: the sign-in gate, unless the worker does not answer; drawn only by the newest boot. */
+  async function bootSignedOut(A, seq) {
+    // Without this, a worker that is down reads as Google's button being
+    // blocked, and the page points at browser extensions.
+    const methods = await A.ensureMethods();
+    if (seq === bootSeq) showGate(methods && methods.ok ? "signedOut" : "unreachable");
+  }
+
+  /** The account's answer. /v1/me has no timeout of its own; a worker that accepts and never answers would leave this page on "Checking…" for good. */
+  function askAccount(A) {
+    return Promise.race([
+      A.refresh(),
+      new Promise((resolve) => setTimeout(() => resolve({ ok: false, reason: "timeout" }), 10000))
+    ]);
+  }
+
+  /** Draw what an admin route's refusal or failure means; false when it answered. */
+  function probeRefused(probe) {
+    if (probe.status === 403) showGate("notAdmin", adminEmail);
+    else if (probe.status === 401) showGate("signedOut");
+    else if (!probe.ok) showGate("unreachable");
+    else return false;
+    return true;
+  }
+
   /**
    * Decide what this visitor may see. Asks an admin route, because the
    * route's answer is the only one that is always right.
    */
   async function boot() {
+    const seq = ++bootSeq;
     const A = window.VTAccount;
     if (!A || !A.isConfigured()) {
       showGate("unconfigured");
@@ -967,22 +1026,11 @@
     }
     showGate("checking");
     if (!A.getState().signedIn) {
-      // Without this, a worker that is down reads as Google's button being
-      // blocked, and the page points at browser extensions.
-      const methods = await A.ensureMethods();
-      if (!methods || !methods.ok) {
-        showGate("unreachable");
-        return;
-      }
-      showGate("signedOut");
+      await bootSignedOut(A, seq);
       return;
     }
-    // /v1/me has no timeout of its own; a worker that accepts and never
-    // answers would leave this page on "Checking…" for good.
-    const me = await Promise.race([
-      A.refresh(),
-      new Promise((resolve) => setTimeout(() => resolve({ ok: false, reason: "timeout" }), 10000))
-    ]);
+    const me = await askAccount(A);
+    if (seq !== bootSeq) return;
     if (!A.getState().signedIn) {
       // refresh() drops a session the worker no longer knows.
       showGate("signedOut");
@@ -996,18 +1044,7 @@
     const state = A.getState();
     adminEmail = (state.account && state.account.email) || "";
     const probe = await api("GET", "/v1/admin/gift-codes", null, { timeoutMs: 8000 });
-    if (probe.status === 403) {
-      showGate("notAdmin", adminEmail);
-      return;
-    }
-    if (probe.status === 401) {
-      showGate("signedOut");
-      return;
-    }
-    if (!probe.ok) {
-      showGate("unreachable");
-      return;
-    }
+    if (seq !== bootSeq || probeRefused(probe)) return;
     showGate("admin");
     renderCodes(probe.data && probe.data.giftCodes);
     loadHealth();
@@ -2434,6 +2471,10 @@
 
   applyStaticText();
   bind();
+  // Another tab signed someone in or out: this page asks again as whoever that is.
+  window.VTAccount?.onChange?.((state, how) => {
+    if (how?.followed) boot();
+  });
   boot();
 
   window.VTAdmin = { boot, lookup, loadReports, loadHolders, t };

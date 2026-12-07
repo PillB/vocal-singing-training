@@ -17,7 +17,7 @@ older adults and young adults alike, with every design decision red-teamed
 
 ## 2. What was built
 
-**Areas, counted in days.** The catalogue's 52 exercises fall into twelve
+**Areas, counted in days.** The catalogue's 60 exercises fall into twelve
 areas (five shared, two singing-only, five speaking-only): Calentar y cuidar,
 Aire, Inicio y control, Afinación, Resonancia, Graves medios y agudos,
 Canciones; Dicción y claridad, Volumen, Ritmo y pausas, Expresión,

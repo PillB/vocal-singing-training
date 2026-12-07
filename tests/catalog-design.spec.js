@@ -225,7 +225,7 @@ test.describe("Singing groups named for what they hold", () => {
         "basic"
       ]);
       await page.click('.tier-chip[data-tier="basic"]');
-      await expect(page.locator("#tier-counts")).toContainText(`${N.chips[2]}: 16`);
+      await expect(page.locator("#tier-counts")).toContainText(`${N.chips[2]}: 24`);
 
       await page.click('.tab[data-tab="vocal"]');
       expect(await page.locator(".tier-chip").allTextContents()).toEqual(N.vocal);
@@ -247,7 +247,7 @@ test.describe("Singing groups named for what they hold", () => {
       const count = (t, k) => VT_EXERCISES[t].filter((e) => e.tier === k).length;
       return [count("singing", "basic"), count("singing", "advanced"), count("vocal", "basic"), count("vocal", "advanced")];
     });
-    expect(tiers).toEqual([16, 12, 9, 15]);
+    expect(tiers).toEqual([24, 12, 9, 15]);
   });
 });
 

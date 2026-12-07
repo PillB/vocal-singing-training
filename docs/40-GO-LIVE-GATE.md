@@ -355,8 +355,9 @@ undo is the step itself — treat it as unfinished until the flag is `"false"`.
 **Before this step, close VG-108** (docs/VALUE-GAP-REGISTRY.md): an open tab's
 licence goes stale after its 72-hour token, and a paying subscriber then reads
 "Pago aún sin confirmar" or "Pro en espera" until they reload. Before pasting
-any Creem link for browsers that cannot sign in, close VG-110 as well: a buyer
-with no account who already holds a licence has the new purchase dropped.
+any Creem link for browsers that cannot sign in, check that VG-110's fix is in
+main (fixed 2026-12-07 on `claude/project-thread-p0mcwv`): before it, a buyer
+with no account who already held a licence had the new purchase dropped.
 
 ```js
 // js/billing-config.js

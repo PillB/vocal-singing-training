@@ -46,7 +46,7 @@ window.VT_EXERCISES = {
       title: "Maintain Volume",
       durationMin: 5,
       original: "Count from 1 to 10 keeping the same energy throughout. Until you naturally run out of breath.",
-      research: "Volume signals confidence and authority.",
+      research: "Loudness is one of the cues listeners use to judge how sure a speaker sounds. Aim for a voice that is easy to hear and steady to the end of the phrase: not fading away, not shouting.",
       steps: [
         "Inhale comfortably (not a huge gasp).",
         "Count 1 to 10 at one steady energy and volume — no fade at 8–10, no blast at 1.",
@@ -74,7 +74,7 @@ window.VT_EXERCISES = {
       title: "Lift Soft Palate",
       durationMin: 2,
       original: "1–2 min stick tongue out and count to 60.",
-      research: "Open oral space improves resonance and reduces nasal collapse in speech.",
+      research: "Raising the soft palate closes the way into the nose, so oral vowels sound less nasal, and more space in the mouth changes the colour of the voice. Whether that sounds better depends on your voice and the room: let your recording decide.",
       steps: [
         "Gently stick your tongue out (comfortable stretch, not pain).",
         "Count aloud to 60 with a taller oral space — think gentle yawn or “hot potato.”",
@@ -259,7 +259,7 @@ window.VT_EXERCISES = {
       title: "Improve Fluency (Metaphors)",
       durationMin: 10,
       original: "Improve fluency: Metaphors book.",
-      research: "Metaphorical language increases memorability and fluency under pressure.",
+      research: "Concrete images tend to be remembered better than abstract statements. Practising a few metaphors gives you phrases ready to hand; this app does not claim it makes you more fluent under pressure.",
       steps: [
         "Collect a few strong metaphors.",
         "Pick 5 dry topics; speak 1 minute each with one fresh metaphor.",
@@ -314,7 +314,7 @@ window.VT_EXERCISES = {
       durationMin: 8,
       original: "Strategic silence for processing, authority, and fewer fillers.",
       research:
-        "Pauses give listeners time to process, give you time to think, and replace um/uh with intentional silence — increasing clarity, authority, and credibility.",
+        "Pauses give listeners time to process and you time to think, and a pause can take the place of an um or uh.",
       steps: [
         "Choose a 60–90 second topic you know well.",
         "Speak it once at normal pace (baseline).",
@@ -346,7 +346,7 @@ window.VT_EXERCISES = {
       durationMin: 8,
       original: "When you feel um/ah rising, pause instead.",
       research:
-        "Fillers chip credibility. The fix isn’t faster speech — it’s getting comfortable with silence so the brain chooses pause over clutter.",
+        "Many fillers can make a talk sound less prepared, though an occasional um also tells listeners that something considered is coming. The aim is not zero fillers or faster speech: it is being at ease with a short silence.",
       steps: [
         "Pick a topic and speak for 2 minutes without stopping yourself mid-flow.",
         "Replay or note every um, uh, like, you know, so…",
@@ -409,7 +409,7 @@ window.VT_EXERCISES = {
       durationMin: 6,
       original: "Volume theory: control the full range from intimate to projected without strain.",
       research:
-        "Volume shows confidence and authority when controlled. Laddering builds flexible dynamics for different rooms and moments.",
+        "Speaking at a level the room can hear, without strain, is one of the cues listeners read as confidence. The ladder trains moving between levels, so you can choose one for each room and moment.",
       steps: [
         "Pick one short sentence you use often (8–12 words).",
         "Say it at 5 levels: 1 very soft voice (not a whisper) → 2 soft → 3 conversational → 4 projected → 5 full room (no shouting).",
@@ -471,7 +471,7 @@ window.VT_EXERCISES = {
       durationMin: 8,
       original: "Visual channel of communication: purposeful gestures amplify message.",
       research:
-        "Record-review emphasizes hand gestures and body language as equal to vocal foundations.",
+        "Gestures that match what you say help listeners understand you, and moving your hands may also help you find your words. Keep them in time with the meaning, not constant.",
       steps: [
         "Speak 60s with hands in pockets or clasped (notice deadness).",
         "Re-do with open palms, intentional beats on key words.",
@@ -621,7 +621,7 @@ window.VT_EXERCISES = {
       durationMin: 8,
       original: "Match and gently lead the room’s energy — charisma as calibrated presence.",
       research:
-        "Charisma often looks like calibrated energy: match the listener, then lead slightly. Too flat loses people; too high overwhelms.",
+        "People tend to bring their pace and energy closer to the person they talk to, and listeners often respond well to it. Matching, then leading slightly, is a coaching habit to try, not a proven charisma formula.",
       steps: [
         "Practice three energy levels for the same 30s message: low, medium, high.",
         "Imagine three listeners (tired colleague, excited friend, formal panel).",
@@ -743,7 +743,7 @@ window.VT_EXERCISES = {
       durationMin: 7,
       original: "One long sound, two glides and five notes, all of it soft.",
       research:
-        "The Vocal Function Exercises (Stemple et al., 1994) are a set of voice exercises. In healthy voices they lengthened how long people could sustain a sound: against a placebo in 35 women over four weeks (Stemple et al., 1994), and across three doses in 28 women, with no group that did none (Bane et al., 2019). None of 21 studies in a review reported harm to the voice (Angadi et al., 2019). Those gains were in voice tasks, which is not the same as everyday speaking. Reviews of prevention trials, mostly in teachers, found no reliable evidence that voice training prevents voice problems (Ruotsalainen et al., 2007; Ramos et al., 2025). Hold only “as long as it stays easy”: comfort sets the limit, not the clock.",
+        "The Vocal Function Exercises (Stemple et al., 1994) are a set of voice exercises. Two small studies in healthy voices, both by the team that created them, measured how long people could hold a sound. In 35 women, it rose over four weeks in the group that did the exercises; a placebo group and a group that did nothing showed no clear change, and the published summary reports no direct test between the groups (Stemple et al., 1994). In 28 women repeating each exercise once, twice or four times per session, with no group that did none, it rose on the practised sound itself (Bane et al., 2019).\n\nIn both, the long sound and the five notes were held as long as people could. Here you stop while it is still easy, which neither study tested. Two later small trials by the same team hint that holding to the limit, rather than to each person's starting best (Bane et al., 2025b), and aiming at a time goal set at each person's calculated maximum (Bane et al., 2025a) each add to the gain, though their differences could be chance. The ten-second target this drill shows is an easy reference, not that goal.\n\nNone of 21 studies in a review reported harm to the voice (Angadi et al., 2019). Holding a sound is a voice task, which is not the same as everyday speaking. Reviews of prevention trials, in teachers and others who use their voice at work, found no reliable evidence that voice training prevents voice problems (Ruotsalainen et al., 2007, updated 2010; Ramos et al., 2025). On how long a sound is held, the trials in the older review gave mixed results, and the newer review found no clear difference from teachers who did not train.",
       steps: [
         "Stand or sit tall. Everything here is as soft as you can make it with the voice still clear.",
         "Long sound: a soft, bright “ee” on one comfortable note, for as long as it stays easy. Stop before you squeeze. Twice.",
@@ -752,7 +752,7 @@ window.VT_EXERCISES = {
         "Five notes: the same soft “oh” on five comfortable notes from low to high, each for as long as it stays easy. Then the five again."
       ],
       tips: [
-        "In the study that compared doses, the usual dose was each exercise twice, twice a day, for six weeks. The group that did each only once per session improved too, but not by enough to rule out chance.",
+        "In the study that compared how many repeats, the usual amount was each exercise twice per session, twice a day, for six weeks. The group that did each only once per session improved too, but not by enough to rule out chance.",
         "If the voice breaks in a glide, stay soft and keep going: never push through.",
         "Stop if you feel pain or burning, or end up hoarser than you started."
       ],
@@ -781,7 +781,7 @@ window.VT_EXERCISES = {
       original:
         "Use a gentle vocal fry to feel cord closure, then ease into a clear /A/ with steady air (no force).",
       research:
-        "A soft fry can help you feel efficient cord contact before clear tone; keep air steady so the sound stays free, not breathy or pressed.",
+        "Some teachers use a short, soft fry to find a gentle onset before a clear tone; the support for it is teaching experience, not trials. Keep the fry brief and quiet and the air steady, and stop if your throat tightens.",
       steps: [
         "Inhale gently through the nose (~3 seconds) — enough air, not a huge gasp.",
         "Start a soft vocal fry on /A/ (creaky-door feel) to sense cord closure.",
@@ -822,7 +822,7 @@ window.VT_EXERCISES = {
       research: "Chord-anchored solfège builds pitch center with speech-like ease.",
       steps: [
         "Warm with a few gentle fry→/A/ onsets if helpful.",
-        "Play a progression (mid-lower male range).",
+        "Play a progression in a comfortable middle range (the octave control moves it for your voice).",
         "On each chord, sing /A/ on chord tones with good closure and steady air.",
         "Complete 5 progressions × 5 repetitions.",
         "Enable Sustain on the piano so each chord rings 3–5s while you home in."
@@ -1141,7 +1141,7 @@ window.VT_EXERCISES = {
       original:
         "Low notes with more body: aim the sound at a lower place, with the soft palate open, without pushing the voice down.",
       research:
-        "Low notes benefit from a lower resonance reference and the sensation of weight near the chest. The gain comes from where the sound is aimed, not from pressing it downwards.",
+        "In this class, low notes are found with a lower resonance reference and a feeling of weight near the chest. That buzz is real, but the chest adds little to the sound others hear: use it as a guide, and never press the sound downwards.",
       steps: [
         "Open the pre-yawn space first — the low zone still needs the soft palate.",
         "Speak a low phrase with body, for example 'Buenas noches, mucho gusto', not your everyday voice.",
@@ -1179,7 +1179,7 @@ window.VT_EXERCISES = {
       original:
         "The middle zone is the one closest to everyday speech: repeat 'Hola, hola' on the given notes, natural and relaxed.",
       research:
-        "The middle register sits near the pharynx and near the speaking voice, which is why it is the easiest zone to find and the best reference for how little effort singing should take.",
+        "Middle-voice notes sit close to the pitch you speak at, which is why they are usually the easiest to find and a good reference for how little effort singing should take.",
       steps: [
         "Say 'Hola, ¿qué tal?' the way you would to someone in the room. That is the target colour.",
         "Sing 'Hola, hola' on the middle targets with the same easy production.",
@@ -1217,7 +1217,7 @@ window.VT_EXERCISES = {
       original:
         "Deliberately nasal and bright 'YA, YA, YA' to find the upper mask, the buzz you may feel in the nose, the front of the face, the sinuses and the forehead.",
       research:
-        "An exaggerated nasal sound is the quickest way to locate the upper resonance area. The exaggeration is the finder, not the final tone — once the place is found the sound is balanced back.",
+        "In this class an exaggerated nasal sound is used to find the upper resonance area quickly. The exaggeration is the finder, not the final tone: once the place is found the sound is balanced back. “Mask” and “placement” are sensations, not places the sound goes.",
       steps: [
         "Exaggerate on purpose: 'YA, YA, YA' as nasal and bright as you can make it.",
         "Notice buzzing sensations around the face. Treat them as a cue for tone colour, not where sound literally travels.",
@@ -1410,7 +1410,7 @@ window.VT_EXERCISES = {
       durationMin: 5,
       original: "Lip bubbles balance airflow and fold vibration with less strain.",
       research:
-        "Semi-occluded vocal tract (lip trills) create back pressure that supports efficient phonation — standard modern warm-up.",
+        "Lip trills partly close the mouth, which raises the air pressure above the vocal folds and can let them vibrate with less effort. In adults without voice training, studies of these exercises found less effort to start the voice; they did not include singers. It is a safe, standard warm-up.",
       steps: [
         "Relax lips; blow a steady ‘brrr’ / bubble without voice first.",
         "Add gentle pitch on the bubble — siren up and down in mid-low range.",
@@ -1612,7 +1612,7 @@ window.VT_EXERCISES = {
       research:
         "Pentascale patterns are staple coordination drills for pitch accuracy and legato in mid range.",
       steps: [
-        "Choose starting pitch in mid-low male range (e.g. C3).",
+        "Choose a starting pitch low in your comfortable range (e.g. C3, or C4 one octave up).",
         "Listen to the piano step, then sing 1-2-3-4-5-4-3-2-1 on /A/.",
         "Use arpeggio or sustain modes as needed.",
         "Keep same volume and closure ascending and descending.",
@@ -1702,9 +1702,9 @@ window.VT_EXERCISES = {
       number: 13,
       title: "Arpeggio Pitch Match",
       durationMin: 10,
-      original: "Sing chord tones (1-3-5-8) with piano arpeggios in male mid-low range.",
+      original: "Sing chord tones (1-3-5-8) with piano arpeggios in your comfortable mid-low range.",
       research:
-        "Broken-chord patterns train interval accuracy and ear–voice coordination used in baritone warm-ups.",
+        "Broken-chord patterns train interval accuracy and ear–voice coordination; they are a standard warm-up for every voice type.",
       steps: [
         "Enable Arpeggio + Sustain (or longer chord spacing).",
         "Sing root–third–fifth–octave (as comfortable) on /A/ or solfège.",
@@ -1746,7 +1746,7 @@ window.VT_EXERCISES = {
       durationMin: 7,
       original: "Alternate short articulated notes and connected lines on the same pitches.",
       research:
-        "Contrasting articulation builds fold agility and breath management used across contemporary and classical styles.",
+        "Alternating short and connected notes trains clean onsets and steady air; it is standard practice in classical and contemporary teaching, with little direct study.",
       steps: [
         "On a 3-note pattern, sing staccato (short, easy, not punched).",
         "Same pattern legato (connected, even air).",
@@ -1778,7 +1778,7 @@ window.VT_EXERCISES = {
       durationMin: 7,
       original: "One long note, two glides and five held notes, all of it soft.",
       research:
-        "The Vocal Function Exercises (Stemple et al., 1994) are a set of voice exercises. In healthy voices they lengthened how long people could sustain a sound: against a placebo in 35 women (Stemple et al., 1994), in 10 singers against 10 who did not do them (Sabol et al., 1995), and across three doses, with no group that did none (Bane et al., 2019). None of 21 studies in a review reported harm to the voice (Angadi et al., 2019). Those gains were in voice tasks, which is not the same as singing better, and this app does not promise a wider range. Hold only “as long as it stays easy”: comfort sets the limit, not the clock.",
+        "The Vocal Function Exercises (Stemple et al., 1994) are a set of voice exercises. Three small studies in healthy voices, all by the team that created them, measured how long people could hold a sound. In 35 women, it rose in the group that did the exercises; a placebo group and a group that did nothing showed no clear change, and the published summary reports no direct test between the groups (Stemple et al., 1994). In 20 singing students split into two groups of 10, not said to be at random, it rose in those who did them, and the summary gives no result for the others (Sabol et al., 1995). In women repeating each exercise once, twice or four times per session, with no group that did none, it rose on the practised sound itself (Bane et al., 2019).\n\nIn all three, the long note and the five notes were held as long as people could. Here you stop while it is still easy, which none of them tested. Two later small trials by the same team hint that holding to the limit, rather than to each person's starting best (Bane et al., 2025b), and aiming at a time goal set at each person's calculated maximum (Bane et al., 2025a) each add to the gain, though their differences could be chance. The ten-second target this drill shows is an easy reference, not that goal.\n\nNone of 21 studies in a review reported harm to the voice (Angadi et al., 2019). Holding a note is a voice task, which is not the same as singing better, and this app does not promise a wider range.",
       steps: [
         "Stand tall. Everything here is as soft as you can sing with the tone still clear.",
         "Long note: the piano gives a note; sing a soft, bright “ee” on it for as long as it stays easy. Stop before you squeeze. Twice.",
@@ -1788,7 +1788,7 @@ window.VT_EXERCISES = {
       ],
       tips: [
         "If the notes sit too high or too low, move the octave before you start: the exercise should feel comfortable, not textbook.",
-        "In the study that compared doses, the usual dose was each exercise twice, twice a day, for six weeks. The group that did each only once per session improved too, but not by enough to rule out chance.",
+        "In the study that compared how many repeats, the usual amount was each exercise twice per session, twice a day, for six weeks. The group that did each only once per session improved too, but not by enough to rule out chance.",
         "Stop if you feel pain or burning, or end up hoarser than you started."
       ],
       mistakes: ["Holding on until the throat squeezes", "Loud instead of soft", "Opening the lips wide on “oh”"],
@@ -1799,6 +1799,281 @@ window.VT_EXERCISES = {
       ],
       audio: { timer: true, record: true, piano: true, pitchViz: false, refPitch: "F3" },
       timerDefaultSec: 420
+    },
+    {
+      id: "s29-m-scale",
+      track: "singing",
+      tier: "basic",
+      number: 29,
+      title: "M Scales (Easy Closure)",
+      durationMin: 2,
+      original: "Hum five notes up and down on M, soft and even.",
+      research:
+        "In class, the hum on M is the first scale of the day: lips closed, a buzz at the front of the face, and a voice that closes gently instead of pushing. Going softer, not louder, is the rule. The microphone hears pitch, steadiness and relative level. It cannot see the vocal folds or the airflow, so how the voice closes and how much pressure is behind it stays your teacher's ear and your own sensation, not a number here.",
+      steps: [
+        "Listen: the guide hums the scale 1-2-3-4-5-4-3-2-1 on M. Do not sing yet.",
+        "Together: hum along with the guide, lips closed and teeth apart, as soft as stays clear.",
+        "On your own: the guide gives only the first note; hum the scale and the app follows each note.",
+        "How was it: say how much effort it took, from 0 to 10. Above moderate means softer next time."
+      ],
+      tips: [
+        "Feel the buzz on the lips and nose; if you feel it in the throat, go softer.",
+        "Same loudness on every note: the top of the scale does not need more push.",
+        "Move the octave so the top note stays comfortable."
+      ],
+      mistakes: [
+        "Getting louder as the scale goes up",
+        "Clenching the jaw or pressing the lips hard",
+        "Holding the breath before the first note"
+      ],
+      metrics: [
+        { id: "scaleNotes", label: "Scale notes in tune on your own (heard)", labelEs: "Notas afinadas tú solo (oídas)", type: "number", target: 9, unit: "" },
+        { id: "evenHum", label: "Even, easy hum", labelEs: "Hum parejo y cómodo", type: "scale", min: 1, max: 5 },
+        { id: "effort", label: "Effort you felt, 0–10 (not scored)", labelEs: "Esfuerzo que sentiste, 0–10 (no puntúa)", type: "effort", min: 0, max: 10, selfReport: true }
+      ],
+      audio: { timer: true, record: false, piano: true, pitchViz: true, refPitch: "C3" },
+      timerDefaultSec: 120
+    },
+    {
+      id: "s30-m-to-ma",
+      track: "singing",
+      tier: "basic",
+      number: 30,
+      title: "M to MA Scales",
+      durationMin: 2,
+      original: "Start each note closed on M, then open it to MA without a jolt.",
+      research:
+        "The class moves from the closed hum to an open vowel on the same note: M keeps the gentle closure, A lets the sound out. The skill is opening the mouth without the pitch jumping or the voice getting louder by force. The microphone hears pitch, steadiness and relative level. It cannot see the vocal folds or the airflow, so how the voice closes and how much pressure is behind it stays your teacher's ear and your own sensation, not a number here.",
+      steps: [
+        "Listen: the guide sings each note as mmm-MA. Hear where the mouth opens.",
+        "Together: sing mmm-MA with the guide on every note of the scale.",
+        "On your own: only the first note sounds; open each note from M to MA and the app checks the pitch at the opening.",
+        "How was it: say how much effort it took, from 0 to 10."
+      ],
+      tips: [
+        "Keep the buzz of the M in the A: open the mouth, not the throat.",
+        "The A may come out a little louder on its own; do not add more on purpose.",
+        "If the pitch jumps when you open, slow the opening down."
+      ],
+      mistakes: [
+        "A pitch jump or scoop when the mouth opens",
+        "Shouting the A",
+        "Losing the buzz as soon as the vowel opens"
+      ],
+      metrics: [
+        { id: "smoothOpens", label: "Notes opened to MA without a pitch jump (heard)", labelEs: "Notas abiertas a MA sin salto de afinación (oídas)", type: "number", target: 9, unit: "" },
+        { id: "easyOpen", label: "Opened without forcing", labelEs: "Abriste sin forzar", type: "scale", min: 1, max: 5 },
+        { id: "effort", label: "Effort you felt, 0–10 (not scored)", labelEs: "Esfuerzo que sentiste, 0–10 (no puntúa)", type: "effort", min: 0, max: 10, selfReport: true }
+      ],
+      audio: { timer: true, record: false, piano: true, pitchViz: true, refPitch: "C3" },
+      timerDefaultSec: 120
+    },
+    {
+      id: "s31-melody-memory",
+      track: "singing",
+      tier: "basic",
+      number: 31,
+      title: "Melody Memory",
+      durationMin: 3,
+      original: "Hear a short phrase three times, then sing it back on /A/.",
+      research:
+        "The class trains the ear the way a choir does: listen three times, sing it back on /A/, then make it harder one change at a time: a longer phrase, a wait before singing, faster, wider leaps, and finally no starting note. The app moves you up a level after two phrases sung back right and down one after a miss, so it stays a little hard. It compares the steps between your notes with the phrase, so singing it in another key still counts.",
+      steps: [
+        "Listen: the phrase plays three times. Follow it in your head without singing.",
+        "Together: sing it on /A/ with the guide once.",
+        "On your own: sing it back on /A/ with no help. The app shows which steps of the melody matched.",
+        "How was it: say how much effort it took, from 0 to 10. The next phrase is longer or harder only after two right in a row."
+      ],
+      tips: [
+        "Hum the phrase silently in your head during the wait: that is the memory working.",
+        "The shape matters more than the exact key: up, down, a leap.",
+        "Headphones help: the app can then tell your voice from the guide."
+      ],
+      mistakes: [
+        "Singing during the listening step",
+        "Rushing in before the phrase has finished",
+        "Guessing the rhythm instead of the notes"
+      ],
+      metrics: [
+        { id: "phrasesRight", label: "Phrases sung back right (heard)", labelEs: "Frases cantadas bien de vuelta (oídas)", type: "number", target: 4, unit: "" },
+        { id: "topLevel", label: "Highest level reached (of 6)", labelEs: "Nivel más alto alcanzado (de 6)", type: "number", target: 6, unit: "" },
+        { id: "recallEase", label: "Remembered it without strain", labelEs: "La recordaste sin agobio", type: "scale", min: 1, max: 5 },
+        { id: "effort", label: "Effort you felt, 0–10 (not scored)", labelEs: "Esfuerzo que sentiste, 0–10 (no puntúa)", type: "effort", min: 0, max: 10, selfReport: true }
+      ],
+      audio: { timer: true, record: false, piano: true, pitchViz: true, refPitch: "C3" },
+      timerDefaultSec: 180
+    },
+    {
+      id: "s32-chord-hold",
+      track: "singing",
+      tier: "basic",
+      number: 32,
+      title: "Hold Your Note in the Chord",
+      durationMin: 3,
+      original: "Your note first, then the other voices join; you stay on yours.",
+      research:
+        "In class the chord was built in three groups: one held the root, one the third, one the fifth, entering one after another. The skill is staying on your own note while new notes sound around you, without sliding toward them. Here the app plays the other voices and measures only yours. With the guide coming out of a speaker the microphone also hears it, so use headphones for a fair reading.",
+      steps: [
+        "Listen: your note sounds alone, then the other two voices enter one at a time and the chord rings.",
+        "Together: sing your note with the guide doubling it while the other voices enter.",
+        "On your own: the guide drops your note; hold it while the others enter. The app marks each entry you held through.",
+        "How was it: say how much effort it took, from 0 to 10. Your note changes each round: root, third, fifth."
+      ],
+      tips: [
+        "Listen to the chord, but sing from your own note: think of it as your lane.",
+        "If a new voice pulls you, hear your note in your head before it enters and keep your volume.",
+        "Headphones let the app hear only you."
+      ],
+      mistakes: [
+        "Sliding to the voice that just entered",
+        "Covering the chord by singing louder",
+        "Stopping when the chord changes colour"
+      ],
+      metrics: [
+        { id: "heldEntries", label: "Entries you held your note through (heard)", labelEs: "Entradas en las que mantuviste tu nota (oídas)", type: "number", target: 6, unit: "" },
+        { id: "ownLane", label: "Stayed on your own note", labelEs: "Te quedaste en tu nota", type: "scale", min: 1, max: 5 },
+        { id: "effort", label: "Effort you felt, 0–10 (not scored)", labelEs: "Esfuerzo que sentiste, 0–10 (no puntúa)", type: "effort", min: 0, max: 10, selfReport: true }
+      ],
+      audio: { timer: true, record: false, piano: true, pitchViz: true, refPitch: "C3" },
+      timerDefaultSec: 180
+    },
+    {
+      id: "s33-harmony-line",
+      track: "singing",
+      tier: "basic",
+      number: 33,
+      title: "Harmonise the Phrase",
+      durationMin: 3,
+      original: "The guide sings the melody; you sing the line a third below.",
+      research:
+        "After the held chord, the class sang harmonies over whole phrases: one voice keeps the melody, another moves with it a third above or below. The classic slip is drifting onto the melody. The app sings the melody, gives you your line once, then leaves you on your own and marks each harmony note, and each note where you joined the melody instead.",
+      steps: [
+        "Listen: the melody alone, then the melody with your harmony line.",
+        "Together: sing your line while the guide sings both.",
+        "On your own: the guide sings only the melody; you keep your line. The app marks each note.",
+        "How was it: say how much effort it took, from 0 to 10."
+      ],
+      tips: [
+        "Learn your line alone first: replay the together step until it feels easy.",
+        "A third away sounds sweet; if it sounds like one voice, you joined the melody.",
+        "Headphones help the app tell your line from the melody.",
+        "If the line sits too low for your voice, tap + beside octave: the app checks the line in the octave you choose."
+      ],
+      mistakes: [
+        "Drifting onto the melody",
+        "Singing louder than the melody",
+        "Guessing the line instead of learning it first"
+      ],
+      metrics: [
+        { id: "harmonyNotes", label: "Harmony notes in tune (heard)", labelEs: "Notas de armonía afinadas (oídas)", type: "number", target: 12, unit: "" },
+        { id: "ownLine", label: "Kept your own line", labelEs: "Mantuviste tu línea", type: "scale", min: 1, max: 5 },
+        { id: "effort", label: "Effort you felt, 0–10 (not scored)", labelEs: "Esfuerzo que sentiste, 0–10 (no puntúa)", type: "effort", min: 0, max: 10, selfReport: true }
+      ],
+      audio: { timer: true, record: false, piano: true, pitchViz: true, refPitch: "C3" },
+      timerDefaultSec: 180
+    },
+    {
+      id: "s34-i-to-a",
+      track: "singing",
+      tier: "basic",
+      number: 34,
+      title: "I to A on One Note",
+      durationMin: 2,
+      original: "Open I into A on one note: same space, no extra volume.",
+      research:
+        "The class used I to A to feel the space at the back of the mouth: the I keeps the sound forward and narrow, the A opens it, and the goal is to keep the same place and the same loudness while the vowel changes. An A is naturally a little louder than an I, so the app allows a few decibels before it says you pushed. It can tell how far the vowel opened from the sound itself; it cannot see the soft palate.",
+      steps: [
+        "Listen: the guide sings I and opens it slowly into A on the same note.",
+        "Together: sing I-A with the guide, one breath per note.",
+        "On your own: sing I-A on the note you are given. The app shows the pitch and the level at the opening.",
+        "How was it: say how much effort it took, from 0 to 10."
+      ],
+      tips: [
+        "Think of the A as an I with more room, not a new sound.",
+        "Open the jaw slowly; a fast opening jolts the pitch.",
+        "A small yawn feeling at the back helps the space; do not force it."
+      ],
+      mistakes: [
+        "Getting louder on the A",
+        "The pitch dropping as the mouth opens",
+        "Spreading the lips into a smile on the A"
+      ],
+      metrics: [
+        { id: "cleanOpens", label: "Openings on the note, no pitch jump, no extra volume (heard)", labelEs: "Aperturas en la nota, sin salto ni volumen de más (oídas)", type: "number", target: 6, unit: "" },
+        { id: "sameSpace", label: "Same space from I to A", labelEs: "Mismo espacio de la I a la A", type: "scale", min: 1, max: 5 },
+        { id: "effort", label: "Effort you felt, 0–10 (not scored)", labelEs: "Esfuerzo que sentiste, 0–10 (no puntúa)", type: "effort", min: 0, max: 10, selfReport: true }
+      ],
+      audio: { timer: true, record: false, piano: true, pitchViz: true, refPitch: "C3" },
+      timerDefaultSec: 120
+    },
+    {
+      id: "s35-twang-ney",
+      track: "singing",
+      tier: "basic",
+      number: 35,
+      title: "Twang: Ney and Hey",
+      durationMin: 2,
+      original: "A neutral Ney, then a brighter one at the same level.",
+      research:
+        "Twang is a narrower, brighter colour that makes a voice carry without singing louder. Because a louder voice is also brighter, the app first records your neutral Ney at three levels, then judges a bright Ney against your own neutral at the same level: brighter for the same loudness is twang, brighter only because louder is not. It reads brightness from the sound; it cannot see the throat, so the sensation of a narrow, easy sound is yours to judge.",
+      steps: [
+        "Listen: the guide sings a neutral Ney, then a bright Ney at the same loudness.",
+        "Together: sing neutral Ney three times, soft, normal and a bit stronger, so the app learns your neutral.",
+        "On your own: sing a bright Ney (or Hey) at your normal level. The app compares it with your neutral at the same level.",
+        "How was it: say how much effort it took, from 0 to 10. Brighter should not mean harder."
+      ],
+      tips: [
+        "Think of a cheeky, teasing \"ney\", like a playground taunt, then make it easy.",
+        "Keep the same note and the same vowel for both: otherwise you compare two different things.",
+        "If the meter says louder, sing the bright one softer, not the neutral one louder.",
+        "Keep the microphone at the same distance for the neutral and the bright takes: distance changes the level."
+      ],
+      mistakes: [
+        "Making it brighter by singing louder",
+        "Squeezing the throat for the bright colour",
+        "Changing the note between the neutral and the bright take"
+      ],
+      metrics: [
+        { id: "brightSameLevel", label: "Bright takes at the same level (heard)", labelEs: "Tomas brillantes al mismo nivel (oídas)", type: "number", target: 3, unit: "" },
+        { id: "easyBright", label: "Bright without pushing", labelEs: "Brillo sin empujar", type: "scale", min: 1, max: 5 },
+        { id: "effort", label: "Effort you felt, 0–10 (not scored)", labelEs: "Esfuerzo que sentiste, 0–10 (no puntúa)", type: "effort", min: 0, max: 10, selfReport: true }
+      ],
+      audio: { timer: true, record: false, piano: true, pitchViz: true, refPitch: "C3" },
+      timerDefaultSec: 120
+    },
+    {
+      id: "s36-song-line-apply",
+      track: "singing",
+      tier: "basic",
+      number: 36,
+      title: "Apply It to a Song Line",
+      durationMin: 3,
+      original: "Sing one line plain, then with the forward colour, at one level.",
+      research:
+        "The class closed by taking the work into a song: the same line sung neutral, then with the forward, brighter colour of the twang and the space of the I to A, at the same loudness. A deep, narrative voice carries by colour and clarity, not by force. Record both, listen back level-matched, and keep the one that carries better without costing more.",
+      steps: [
+        "Pick one line of a song you know, low and comfortable.",
+        "Take A: sing it neutral, the way it comes out.",
+        "Take B: same line, same key, same loudness, now with the forward colour from the Ney and the open space from the I to A.",
+        "Listen to both at the same level and keep the one that carries better with less effort."
+      ],
+      tips: [
+        "Narrative voice: speak the words on the notes, calm and close, as if telling a story.",
+        "If take B is louder, the comparison is not fair: sing it again at A's level.",
+        "Same key and tempo in both takes, or you compare two different things."
+      ],
+      mistakes: [
+        "Making take B louder instead of brighter",
+        "Pushing the low notes down for a deeper sound",
+        "Changing the key between takes"
+      ],
+      metrics: [
+        { id: "takes", label: "A/B takes recorded", labelEs: "Tomas A/B grabadas", type: "number", target: 2, unit: "" },
+        { id: "carries", label: "Take B carried better at the same level", labelEs: "La toma B llegó mejor al mismo nivel", type: "scale", min: 1, max: 5 },
+        { id: "effort", label: "Effort you felt, 0–10 (not scored)", labelEs: "Esfuerzo que sentiste, 0–10 (no puntúa)", type: "effort", min: 0, max: 10, selfReport: true }
+      ],
+      audio: { timer: true, record: true, piano: true, pitchViz: false },
+      timerDefaultSec: 180
     }
   ]
 };

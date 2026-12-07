@@ -1,0 +1,1370 @@
+{
+ "version": 1,
+ "reviewed": "2026-11-30",
+ "purpose": "Reference numbers behind js/voice-type.js (docs/66-VOICE-TYPE-FINDER.md). tests/node/voice-type-reference.test.mjs keeps the module's anchors, weights and plan note spans equal to this file and to the practice profiles.",
+ "pitchRef": {
+  "A4": 440,
+  "C4midi": 60,
+  "hz": "440*2^((midi-69)/12)"
+ },
+ "grades": {
+  "E": "experimental / controlled (perceptual or synthesis experiment)",
+  "O": "observational / correlational measurement",
+  "P": "pedagogy text / expert consensus",
+  "D": "derived heuristic in this table (no direct source) - replace by measurement",
+  "U": "unverified: secondary or uncited source, number not checked against primary"
+ },
+ "anchorFormat": [
+  "note",
+  "midi",
+  "hz",
+  "plusMinusSt",
+  "src",
+  "grade"
+ ],
+ "sources": [
+  {
+   "id": "MIL86",
+   "cite": "Miller R. The Structure of Singing. Schirmer 1986, pp.134-135 (via en.wikipedia Passaggio)"
+  },
+  {
+   "id": "MIL93",
+   "cite": "Miller R. Training Tenor Voices. Schirmer 1993, pp.9-13 (via en.wikipedia Passaggio; Martin 2010 DMA, Univ. Alabama)"
+  },
+  {
+   "id": "MIL08",
+   "cite": "Miller R. Securing Baritone, Bass-Baritone, and Bass Voices. OUP 2008, pp.9-10 (via en.wikipedia Passaggio; Martin 2010)"
+  },
+  {
+   "id": "MCK94",
+   "cite": "McKinney JC. The Diagnosis and Correction of Vocal Faults. 1994 (via en.wikipedia Voice type)"
+  },
+  {
+   "id": "BOL94",
+   "cite": "Boldrey R. Guide to Operatic Roles and Arias. 1994 (via en.wikipedia Voice type)"
+  },
+  {
+   "id": "COF60",
+   "cite": "Coffin B. Coloratura, Lyric and Dramatic Soprano. 1960 (via en.wikipedia Voice type)"
+  },
+  {
+   "id": "ECH17",
+   "cite": "Echternach M et al. PLoS One 2017;12(5):e0175865. doi:10.1371/journal.pone.0175865"
+  },
+  {
+   "id": "HRC03",
+   "cite": "Henrich N, Roubeau B, Castellengo M. SMAC 2003, Stockholm, pp.SMAC-1..4"
+  },
+  {
+   "id": "HSW14",
+   "cite": "Henrich Bernardoni N, Smith J, Wolfe J. JASA 2014;135(1):491-501. doi:10.1121/1.4836255"
+  },
+  {
+   "id": "HSW11",
+   "cite": "Henrich N, Smith J, Wolfe J. JASA 2011;129(2):1024-1035. doi:10.1121/1.3518766"
+  },
+  {
+   "id": "LDC12",
+   "cite": "Lamesch S, Doval B, Castellengo M. J Voice 2012;26(5):672.e9-18. doi:10.1016/j.jvoice.2012.01.005"
+  },
+  {
+   "id": "MUL22",
+   "cite": "Mueller M, Wang Z, Caffier F, Caffier PP. Sci Rep 2022. doi:10.1038/s41598-022-22821-w"
+  },
+  {
+   "id": "ROE09",
+   "cite": "Roers F, Muerbe D, Sundberg J. J Voice 2009;23(4):408-413. PMID 18395418"
+  },
+  {
+   "id": "ROE09b",
+   "cite": "Roers F, Muerbe D, Sundberg J. JASA 2009;125(1):503-512. PMID 19173435"
+  },
+  {
+   "id": "CLE77",
+   "cite": "Cleveland TF. JASA 1977;61(6):1622-1629. doi:10.1121/1.381438. PMID 893809"
+  },
+  {
+   "id": "SUNsf",
+   "cite": "Sundberg (singer's formant centre per type) quoted in a secondary Scribd document - primary not checked"
+  },
+  {
+   "id": "DK79",
+   "cite": "Dmitriev L, Kiselev A. Folia Phoniatr 1979;31:238-241 - values via secondary (USC Scribe; Berndtsson & Sundberg 1994)"
+  },
+  {
+   "id": "LAM10",
+   "cite": "Lamarche A, Ternstrom S, Pabon P. J Voice 2010 (female opera soloists VRP; PMID 19837561) - values via voicescience.org, not checked against primary"
+  },
+  {
+   "id": "HOL71",
+   "cite": "Hollien H, Dew D, Philips P. JSHR 1971;14(4):755-760. doi:10.1044/jshr.1404.755 (means via Sydney Voice Lab sheet v4.0 and Chambers 1982 thesis)"
+  },
+  {
+   "id": "MA07",
+   "cite": "Ma E, Robertson J, Radford C, Vagne S, El-Halabi R, Yiu E. Reliability of speaking and maximum voice range measures in screening for dysphonia. J Voice 2007 (HKU repository copy)"
+  },
+  {
+   "id": "LEU22",
+   "cite": "Leung Y, Oates J, Papp V, Chan SP. J Voice 2022;36(3):434.e1-. doi:10.1016/j.jvoice.2020.06.014"
+  },
+  {
+   "id": "AWA93",
+   "cite": "Awan SN. J Voice 1993. PMID 8353617"
+  },
+  {
+   "id": "SUL96",
+   "cite": "Sulter AM. PhD thesis, Rijksuniversiteit Groningen 1996, ch.2 Table 1"
+  },
+  {
+   "id": "NAM08",
+   "cite": "Nam DH, Choi HS. Speech Sciences 2008;15(4):147-157"
+  },
+  {
+   "id": "NAM09",
+   "cite": "Nam DH, Kim WS. Phonetics and Speech Sciences 2009;1(2):163-171"
+  },
+  {
+   "id": "HER17",
+   "cite": "Herbst CT et al. Logoped Phoniatr Vocol 2017. doi:10.3109/14015439.2016.1156737. PMID 27079680"
+  },
+  {
+   "id": "BAR20",
+   "cite": "Bartlett I, Naismith ML. J Singing 2020;76(3):273-282"
+  },
+  {
+   "id": "YOU19",
+   "cite": "Young AD. J Singing 2019;76(2):137-153"
+  },
+  {
+   "id": "WIKI_CT",
+   "cite": "en.wikipedia Voice type, countertenor range ('citation needed')"
+  },
+  {
+   "id": "SUL96b",
+   "cite": "Sulter AM, Schutte HK, Miller DG. Differences in phonetogram features between male and female subjects with and without vocal training. J Voice 1995;9(4):363-377. doi:10.1016/s0892-1997(05)80198-5"
+  },
+  {
+   "id": "PRI18",
+   "cite": "Printz T et al. Reliability of dysphonia severity index and voice range profile measures. J Voice 2018;32(1):32-37. doi:10.1016/j.jvoice.2017.03.019"
+  },
+  {
+   "id": "SVE99",
+   "cite": "Svec JG, Schutte HK, Miller DG. On pitch jumps between chest and falsetto registers in voice. JASA 1999;106(3):1523-1531. doi:10.1121/1.427149"
+  },
+  {
+   "id": "DOS94",
+   "cite": "Doscher B. The Functional Unity of the Singing Voice. 2nd ed. Scarecrow 1994, p.197 (tessitura over range; via Dillon)"
+  },
+  {
+   "id": "AWA25",
+   "cite": "Awan SN et al. J Voice 2025;39(4):1019-1032. doi:10.1016/j.jvoice.2023.01.031 (device effects on spectral measures)"
+  },
+  {
+   "id": "MKN23",
+   "cite": "Marchand Knight J, Sares AG, Deroche MLD. Front Psychol 2023;14:1046672. doi:10.3389/fpsyg.2023.1046672 (visual bias in voice-type judgements)"
+  },
+  {
+   "id": "COO99",
+   "cite": "Cooksey JM. Working with Adolescent Voices. Concordia 1999 (stages, via Fisher 2008)"
+  },
+  {
+   "id": "IRW17",
+   "cite": "Irwig MS, Childs K, Hancock AB. Andrology 2017;5(1):107-112. doi:10.1111/andr.12278"
+  },
+  {
+   "id": "CHE10",
+   "cite": "Chernobel'skii SI. Vestn Otorinolaringol 2010;(6):36-37. PMID 21311458 (speaking F0 of 75 opera singers; wide overlap)"
+  }
+ ],
+ "classifier": {
+  "order": [
+   "bass",
+   "baritone",
+   "tenor",
+   "contralto",
+   "mezzo",
+   "soprano"
+  ],
+  "anchors": {
+   "low": {
+    "midi": [
+     41,
+     45,
+     48,
+     53,
+     55,
+     57
+    ],
+    "what": "lowest note an untrained singer holds steady for 1 s",
+    "src": [
+     "MCK94"
+    ],
+    "grade": "D",
+    "note": "McKinney ranges narrowed for untrained voices; women's floors compressed (untrained women hold G3-A3)"
+   },
+   "center": {
+    "midi": [
+     50,
+     53,
+     56,
+     58,
+     61,
+     64
+    ],
+    "what": "median of a familiar song sung in a self-chosen key",
+    "src": [
+     "SUL96"
+    ],
+    "grade": "D",
+    "note": "Sulter 1996 self-chosen normal pitch: men 172 Hz (about F3, 53), women 261 Hz (C4, 60); spacing between adjacent types derived"
+   },
+   "high": {
+    "midi": [
+     62,
+     65,
+     69,
+     72,
+     76,
+     79
+    ],
+    "what": "highest note an untrained singer holds steady for 1 s",
+    "src": [
+     "MCK94"
+    ],
+    "grade": "D",
+    "note": "weight 0.10: the top is the most training-dependent cue"
+   },
+   "brk": {
+    "midi": [
+     61,
+     64,
+     67,
+     68,
+     64,
+     63
+    ],
+    "what": "M1/M2 shift heard in a siren both ways",
+    "src": [
+     "MIL86",
+     "MIL93",
+     "MIL08"
+    ],
+    "grade": "P",
+    "note": "men: secondo passaggio (lyric bass, lyric baritone, lyric tenor); women: primo passaggio (contralto G#4, mezzo E4, soprano Eb4)"
+   },
+   "speak": {
+    "midi": [
+     44,
+     46,
+     47,
+     54,
+     55,
+     56
+    ],
+    "what": "median speaking pitch",
+    "src": [
+     "LEU22",
+     "HOL71"
+    ],
+    "grade": "O",
+    "note": "population means (men 115 Hz, women 199 Hz) split by type; tie-break only (CHE10: tenor/baritone/bass speaking pitch overlaps widely)"
+   }
+  },
+  "weights": {
+   "low": 0.35,
+   "center": 0.35,
+   "high": 0.1,
+   "brk": 0.15,
+   "speak": 0.05,
+   "bandCenter": 0.2,
+   "grade": "D",
+   "src": [
+    "DOS94",
+    "HRC03"
+   ],
+   "note": "tessitura and comfort over range (Doscher, Ware); register shift weighted down from 0.25 because the M1/M2 transition is largely sex-independent in glides (HRC03) and untrained shifts are noisy on phones"
+  },
+  "sigma": {
+   "low": 3,
+   "center": 3,
+   "high": 4,
+   "brk": 3,
+   "speak": 3,
+   "grade": "D",
+   "note": "about one adjacent-type spacing; retest gain +1.4 ST (PRI18)"
+  },
+  "prior": {
+   "values": [
+    -0.08,
+    0.08,
+    0,
+    -0.08,
+    0.08,
+    0
+   ],
+   "grade": "P",
+   "src": [
+    "MCK94"
+   ],
+   "note": "assume a medium voice until shown otherwise; baritone and mezzo most common. A log factor: each type's fit is multiplied by exp(value), so a voice moved further from a type never gains on it (an added prior took over once every fit was small)"
+  },
+  "rules": {
+   "minBandSt": 6,
+   "fitMin": 0.25,
+   "fitMinNote": "below this best fit no name is given (status unclear). Just above the most the register shift and speech can give on their own, (0.15 + 0.05) / 0.85 = 0.235 with the band's centre: the band must fit a type for a name. Grade D; no labelled data set to tune it on",
+   "thirdNameWithin": 0.05,
+   "agreeSt": 2,
+   "otherDayHours": 18,
+   "registerJumpSt": [
+    2,
+    17
+   ],
+   "octaveArtifactSt": [
+    11,
+    13
+   ],
+   "heldSec": 1,
+   "heldSpreadSt": 1.5,
+   "minConfidence": 0.6,
+   "minHz": 55,
+   "src": [
+    "PRI18",
+    "SVE99"
+   ],
+   "grade": "D"
+  },
+  "notInputs": [
+   "sex",
+   "gender",
+   "height",
+   "weight",
+   "appearance",
+   "spectral brightness (AWA25)",
+   "name"
+  ],
+  "gates": {
+   "under16": "no label (COO99)",
+   "voiceChanging": "no label (COO99, IRW17)",
+   "hoarse": "no result; see a voice professional if hoarseness lasts over 3 weeks (NIDCD)"
+  }
+ },
+ "planSpans": {
+  "what": "MIDI notes each pitched exercise asks for at octave 0; read from js/practice-profiles.js zones/roots and js/practice-modes.js PZ_HUM",
+  "spans": {
+   "s21-chest-resonance": [
+    43,
+    48
+   ],
+   "s22-mid-voice-hola": [
+    48,
+    53
+   ],
+   "s23-mask-ya": [
+    52,
+    59
+   ],
+   "s24-nana-high": [
+    55,
+    60
+   ],
+   "s27-lip-trill-solfege": [
+    48,
+    62
+   ],
+   "s7-humming": [
+    48,
+    55
+   ],
+   "s10-five-note": [
+    48,
+    59
+   ]
+  },
+  "floorSlackSt": 3,
+  "topSlackSt": 2
+ },
+ "types": [
+  {
+   "id": "soprano",
+   "range": {
+    "low": [
+     "C4",
+     60,
+     261.6,
+     2,
+     "MCK94",
+     "P"
+    ],
+    "high": [
+     "C6",
+     84,
+     1046.5,
+     2,
+     "MCK94",
+     "P"
+    ],
+    "extremes": [
+     [
+      "A3",
+      57,
+      220,
+      2,
+      "MCK94",
+      "P"
+     ],
+     [
+      "F6",
+      89,
+      1396.9,
+      2,
+      "COF60",
+      "P"
+     ]
+    ]
+   },
+   "tessitura": {
+    "low": [
+     "Eb4",
+     63,
+     311.1,
+     2,
+     "-",
+     "D"
+    ],
+    "high": [
+     "Ab5",
+     80,
+     830.6,
+     2,
+     "-",
+     "D"
+    ]
+   },
+   "passaggio": {
+    "primo": [
+     "Eb4",
+     63,
+     311.1,
+     2,
+     "MIL86",
+     "P"
+    ],
+    "secondo": [
+     "F#5",
+     78,
+     740,
+     2,
+     "MIL86",
+     "P"
+    ],
+    "variability": "ECH17"
+   },
+   "speakF0": null,
+   "timbre": {
+    "sungFHEhz": [
+     3092,
+     284,
+     "MUL22",
+     "O"
+    ],
+    "sungCentroidHz": [
+     3207,
+     154,
+     "MUL22",
+     "O"
+    ],
+    "vocalFoldMm": [
+     14.9,
+     "ROE09",
+     "O"
+    ]
+   },
+   "subtypes": {
+    "lyricVsDramaticFHEhz": [
+     3169,
+     3028,
+     "MUL22",
+     "O"
+    ]
+   }
+  },
+  {
+   "id": "mezzo",
+   "range": {
+    "low": [
+     "A3",
+     57,
+     220,
+     2,
+     "MCK94",
+     "P"
+    ],
+    "high": [
+     "A5",
+     81,
+     880,
+     2,
+     "MCK94",
+     "P"
+    ],
+    "extremes": [
+     [
+      "F3",
+      53,
+      174.6,
+      2,
+      "MCK94",
+      "P"
+     ],
+     [
+      "C6",
+      84,
+      1046.5,
+      2,
+      "MCK94",
+      "P"
+     ]
+    ]
+   },
+   "tessitura": {
+    "low": [
+     "C4",
+     60,
+     261.6,
+     2,
+     "-",
+     "D"
+    ],
+    "high": [
+     "F#5",
+     78,
+     740,
+     2,
+     "-",
+     "D"
+    ]
+   },
+   "passaggio": {
+    "primo": [
+     "E4",
+     64,
+     329.6,
+     2,
+     "MIL86",
+     "P"
+    ],
+    "secondo": [
+     "E5",
+     76,
+     659.3,
+     2,
+     "MIL86",
+     "P"
+    ]
+   },
+   "speakF0": null,
+   "timbre": {
+    "vocalFoldMm": [
+     16,
+     "ROE09",
+     "O"
+    ],
+    "note": "perceptually separated from soprano by spectral centroid (Erickson 2003, PMID 12825652, E); no Hz values extracted"
+   }
+  },
+  {
+   "id": "contralto",
+   "range": {
+    "low": [
+     "F3",
+     53,
+     174.6,
+     2,
+     "MCK94",
+     "P"
+    ],
+    "high": [
+     "F5",
+     77,
+     698.5,
+     2,
+     "MCK94",
+     "P"
+    ],
+    "extremes": [
+     [
+      "D3",
+      50,
+      146.8,
+      2,
+      "MCK94",
+      "P"
+     ],
+     [
+      "Bb5",
+      82,
+      932.3,
+      2,
+      "MCK94",
+      "P"
+     ]
+    ]
+   },
+   "tessitura": {
+    "low": [
+     "Ab3",
+     56,
+     207.7,
+     2,
+     "-",
+     "D"
+    ],
+    "high": [
+     "E5",
+     76,
+     659.3,
+     2,
+     "-",
+     "D"
+    ]
+   },
+   "passaggio": {
+    "primo": [
+     "Ab4",
+     68,
+     415.3,
+     2,
+     "MIL86",
+     "P"
+    ],
+    "secondo": [
+     "D5",
+     74,
+     587.3,
+     2,
+     "MIL86",
+     "P"
+    ]
+   },
+   "speakF0": null,
+   "timbre": {
+    "vocalFoldMm": [
+     16.6,
+     "ROE09",
+     "O"
+    ],
+    "singerFormantKhz": [
+     3.2,
+     "SUNsf",
+     "U"
+    ]
+   }
+  },
+  {
+   "id": "countertenor",
+   "range": {
+    "low": [
+     "G3",
+     55,
+     196,
+     3,
+     "WIKI_CT",
+     "U"
+    ],
+    "high": [
+     "E5",
+     76,
+     659.3,
+     3,
+     "WIKI_CT",
+     "U"
+    ]
+   },
+   "tessitura": {
+    "low": [
+     "C4",
+     60,
+     261.6,
+     3,
+     "-",
+     "D"
+    ],
+    "high": [
+     "D5",
+     74,
+     587.3,
+     3,
+     "-",
+     "D"
+    ]
+   },
+   "passaggio": {
+    "m1m2OverlapExample": [
+     [
+      "C3",
+      48,
+      130.8
+     ],
+     [
+      "F4",
+      65,
+      349.2
+     ],
+     "LDC12",
+     "O"
+    ],
+    "note": "no Miller value; classify by modal-voice type + strong M2"
+   },
+   "speakF0": null,
+   "timbre": null
+  },
+  {
+   "id": "tenor",
+   "range": {
+    "low": [
+     "C3",
+     48,
+     130.8,
+     2,
+     "MCK94",
+     "P"
+    ],
+    "high": [
+     "C5",
+     72,
+     523.3,
+     2,
+     "MCK94",
+     "P"
+    ],
+    "extremes": [
+     [
+      "Bb2",
+      46,
+      116.5,
+      2,
+      "MCK94",
+      "P"
+     ],
+     [
+      "F5",
+      77,
+      698.5,
+      2,
+      "MCK94",
+      "P"
+     ]
+    ]
+   },
+   "tessitura": {
+    "low": [
+     "Eb3",
+     51,
+     155.6,
+     2,
+     "-",
+     "D"
+    ],
+    "high": [
+     "A4",
+     69,
+     440,
+     2,
+     "-",
+     "D"
+    ]
+   },
+   "passaggio": {
+    "primo": [
+     "D4",
+     62,
+     293.7,
+     1,
+     "MIL93",
+     "P"
+    ],
+    "secondo": [
+     "G4",
+     67,
+     392,
+     1,
+     "MIL93",
+     "P"
+    ],
+    "subtypes": {
+     "tenorino": [
+      [
+       "E4",
+       64
+      ],
+      [
+       "A4",
+       69
+      ],
+      "MIL93",
+      "U"
+     ],
+     "leggero": [
+      [
+       "Eb4",
+       63
+      ],
+      [
+       "Ab4",
+       68
+      ],
+      "MIL93",
+      "U"
+     ],
+     "lirico": [
+      [
+       "D4",
+       62
+      ],
+      [
+       "G4",
+       67
+      ],
+      "MIL93",
+      "P"
+     ],
+     "spinto": [
+      [
+       "C#4",
+       61
+      ],
+      [
+       "F#4",
+       66
+      ],
+      "MIL93",
+      "P"
+     ],
+     "drammatico": [
+      [
+       "C4",
+       60
+      ],
+      [
+       "F4",
+       65
+      ],
+      "MIL93",
+      "P"
+     ],
+     "helden": [
+      [
+       "Bb3-C4",
+       58,
+       60
+      ],
+      [
+       "Eb4-F4",
+       63,
+       65
+      ],
+      "MIL93",
+      "P"
+     ]
+    }
+   },
+   "speakF0": null,
+   "timbre": {
+    "sungFHEhz": [
+     2705,
+     221,
+     "MUL22",
+     "O"
+    ],
+    "sungCentroidHz": [
+     2740,
+     143,
+     "MUL22",
+     "O"
+    ],
+    "vocalFoldMm": [
+     18.4,
+     "ROE09",
+     "O"
+    ],
+    "singerFormantKhz": [
+     2.8,
+     "SUNsf",
+     "U"
+    ],
+    "m1m2UpperBound": [
+     [
+      "F4",
+      65
+     ],
+     [
+      "B4",
+      71
+     ],
+     "HSW14",
+     "O"
+    ]
+   },
+   "subtypes": {
+    "lyricVsDramaticFHEhz": [
+     2760,
+     2648,
+     "MUL22",
+     "O"
+    ]
+   }
+  },
+  {
+   "id": "baritone",
+   "range": {
+    "low": [
+     "A2",
+     45,
+     110,
+     2,
+     "MCK94",
+     "P"
+    ],
+    "high": [
+     "A4",
+     69,
+     440,
+     2,
+     "MCK94",
+     "P"
+    ],
+    "extremes": [
+     [
+      "F2",
+      41,
+      87.3,
+      2,
+      "MCK94",
+      "P"
+     ],
+     [
+      "C5",
+      72,
+      523.3,
+      2,
+      "MCK94",
+      "P"
+     ]
+    ]
+   },
+   "tessitura": {
+    "low": [
+     "C3",
+     48,
+     130.8,
+     2,
+     "-",
+     "D"
+    ],
+    "high": [
+     "F#4",
+     66,
+     370,
+     2,
+     "-",
+     "D"
+    ]
+   },
+   "passaggio": {
+    "primo": [
+     "B3",
+     59,
+     246.9,
+     1,
+     "MIL08",
+     "P"
+    ],
+    "secondo": [
+     "E4",
+     64,
+     329.6,
+     1,
+     "MIL08",
+     "P"
+    ],
+    "subtypes": {
+     "lyric": [
+      [
+       "B3",
+       59
+      ],
+      [
+       "E4",
+       64
+      ],
+      "MIL08",
+      "P"
+     ],
+     "dramatic": [
+      [
+       "Bb3",
+       58
+      ],
+      [
+       "Eb4",
+       63
+      ],
+      "MIL08",
+      "P"
+     ],
+     "baritenor": [
+      [
+       "C4",
+       60
+      ],
+      [
+       "F4",
+       65
+      ],
+      "MIL08",
+      "P"
+     ]
+    }
+   },
+   "speakF0": null,
+   "timbre": {
+    "sungFHEhz": [
+     2454,
+     206,
+     "MUL22",
+     "O"
+    ],
+    "sungCentroidHz": [
+     2532,
+     144,
+     "MUL22",
+     "O"
+    ],
+    "vocalFoldMm": [
+     19.5,
+     "ROE09",
+     "O"
+    ],
+    "singerFormantKhz": [
+     2.7,
+     "SUNsf",
+     "U"
+    ],
+    "m1m2UpperBound": [
+     [
+      "F4",
+      65
+     ],
+     [
+      "G4",
+      67
+     ],
+     "HSW14",
+     "O"
+    ]
+   },
+   "subtypes": {
+    "lyricVsDramaticFHEhz": [
+     2576,
+     2351,
+     "MUL22",
+     "O"
+    ]
+   }
+  },
+  {
+   "id": "bass-baritone",
+   "range": {
+    "low": [
+     "F2",
+     41,
+     87.3,
+     2,
+     "-",
+     "U"
+    ],
+    "high": [
+     "F4",
+     65,
+     349.2,
+     2,
+     "-",
+     "U"
+    ]
+   },
+   "tessitura": {
+    "low": [
+     "Ab2",
+     44,
+     103.8,
+     2,
+     "-",
+     "D"
+    ],
+    "high": [
+     "E4",
+     64,
+     329.6,
+     2,
+     "-",
+     "D"
+    ]
+   },
+   "passaggio": {
+    "primo": [
+     "A3",
+     57,
+     220,
+     1,
+     "MIL08",
+     "P"
+    ],
+    "secondo": [
+     "D4",
+     62,
+     293.7,
+     1,
+     "MIL08",
+     "P"
+    ]
+   },
+   "speakF0": null,
+   "timbre": null
+  },
+  {
+   "id": "bass",
+   "range": {
+    "low": [
+     "E2",
+     40,
+     82.4,
+     2,
+     "BOL94",
+     "P"
+    ],
+    "high": [
+     "E4",
+     64,
+     329.6,
+     2,
+     "BOL94",
+     "P"
+    ],
+    "extremes": [
+     [
+      "C2",
+      36,
+      65.4,
+      2,
+      "BOL94",
+      "P"
+     ],
+     [
+      "G4",
+      67,
+      392,
+      2,
+      "BOL94",
+      "P"
+     ]
+    ]
+   },
+   "tessitura": {
+    "low": [
+     "G2",
+     43,
+     98,
+     2,
+     "-",
+     "D"
+    ],
+    "high": [
+     "Eb4",
+     63,
+     311.1,
+     2,
+     "-",
+     "D"
+    ]
+   },
+   "passaggio": {
+    "primo": [
+     "Ab3",
+     56,
+     207.7,
+     1,
+     "MIL08",
+     "P"
+    ],
+    "secondo": [
+     "Db4",
+     61,
+     277.2,
+     1,
+     "MIL08",
+     "P"
+    ],
+    "subtypes": {
+     "lyricBass": [
+      [
+       "Ab3",
+       56
+      ],
+      [
+       "Db4",
+       61
+      ],
+      "MIL08",
+      "P"
+     ],
+     "bassoProfondo": [
+      [
+       "G3",
+       55
+      ],
+      [
+       "C4",
+       60
+      ],
+      "MIL08",
+      "P"
+     ]
+    }
+   },
+   "speakF0": null,
+   "timbre": {
+    "sungFHEhz": [
+     2384,
+     164,
+     "MUL22",
+     "O"
+    ],
+    "sungCentroidHz": [
+     2480,
+     92,
+     "MUL22",
+     "O"
+    ],
+    "vocalFoldMm": [
+     20.9,
+     "ROE09",
+     "O"
+    ],
+    "singerFormantKhz": [
+     2.2,
+     "SUNsf",
+     "U"
+    ]
+   }
+  }
+ ],
+ "untrainedNorms": {
+  "speakF0": {
+   "M": [
+    "A#2",
+    45.8,
+    115,
+    21,
+    "LEU22",
+    "O"
+   ],
+   "F": [
+    "G3",
+    55.3,
+    199,
+    28,
+    "LEU22",
+    "O"
+   ],
+   "positionInRange": "mean speaking F0 sits 12-16% of the phonational range (in semitones) above its floor (AWA93, O)"
+  },
+  "phonationalRangeMeans": {
+   "M": {
+    "low": [
+     "D#2",
+     39,
+     78
+    ],
+    "high": [
+     "F5",
+     77,
+     698
+    ],
+    "meanSt": 38,
+    "src": "HOL71",
+    "grade": "O",
+    "note": "includes loft/falsetto; sample not purely untrained"
+   },
+   "F": {
+    "low": [
+     "C#3",
+     49,
+     139
+    ],
+    "high": [
+     "C#6",
+     85,
+     1108
+    ],
+    "meanSt": 37,
+    "src": "HOL71",
+    "grade": "O"
+   },
+   "Funtrained": {
+    "low": [
+     "A#2",
+     45.8,
+     115,
+     12
+    ],
+    "high": [
+     "D#6",
+     86.8,
+     1233,
+     221
+    ],
+    "meanSt": [
+     40.9,
+     3.7
+    ],
+    "src": "MA07",
+    "grade": "O"
+   }
+  },
+  "speechRangeProfileFuntrained": {
+   "low": 135,
+   "high": 336,
+   "meanSt": [
+    15.7,
+    2.5
+   ],
+   "src": "MA07",
+   "grade": "O"
+  },
+  "selfChosenPitchHz": {
+   "M": {
+    "low": 124,
+    "normal": 172,
+    "high": 255
+   },
+   "F": {
+    "low": 196,
+    "normal": 261
+   },
+   "src": "SUL96",
+   "grade": "O"
+  },
+  "m1m2TransitionHz": [
+   250,
+   300,
+   "HRC03",
+   "O",
+   "independent of sex and tessitura per authors"
+  ]
+ },
+ "weightsPrior": {
+  "note": "pedagogy ranks tessitura/comfort and transition points above range; range is 'least reliable' (Doscher, Ware via Dillon); speaking F0 did not separate tenor vs baritone (NAM08, NAM09). Default prior favours medium voices (McKinney: assume medium until shown otherwise).",
+  "grade": "P"
+ },
+ "tessituraRule": "DERIVED: low = range.low + 3 st; high = passaggio.secondo + 2 st (grade D; replace by each user's measured comfortable span)"
+}

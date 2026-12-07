@@ -1,21 +1,45 @@
 {
-  "about": "Suites cut into shards by measured time (qa/flake/shards.mjs). args are what the CI job passes Playwright besides the shard; timing/<suite>.json holds each test's p90 seconds, measured by .github/workflows/shard-timing.yml on the job's own runner.",
+  "about": "Suites cut into shards by measured time (qa/flake/shards.mjs). args are what the CI job passes Playwright besides the shard; shards is how many jobs it runs. timing/<suite>.json holds each test's p90 seconds, measured by .github/workflows/shard-timing.yml on the job's own runner: the whole suite `repeat` times, in `measureParts` jobs when one job could not hold it.",
   "suites": {
     "webkit-layout": {
       "os": "macos-15",
       "browser": "webkit",
       "workers": 2,
-      "args": ["--project=webkit-layout"]
+      "shards": 2,
+      "repeat": 3,
+      "args": [
+        "--project=webkit-layout"
+      ]
     },
     "safari-audio": {
       "os": "ubuntu-24.04",
       "browser": "webkit",
       "workers": 2,
       "xvfb": true,
+      "shards": 2,
+      "repeat": 3,
       "args": [
-        "tests/cross-browser-audio.spec.js", "tests/safari-mobile-recovery.spec.js", "tests/exercise-start-visibility.spec.js",
-        "tests/piano-dropped-call.spec.js", "tests/practice-hidden-time.spec.js", "tests/skill-discovery-access.spec.js",
-        "tests/skill-teaching.spec.js", "--project=webkit", "--project=mobile-safari"
+        "tests/cross-browser-audio.spec.js",
+        "tests/safari-mobile-recovery.spec.js",
+        "tests/exercise-start-visibility.spec.js",
+        "tests/piano-dropped-call.spec.js",
+        "tests/practice-hidden-time.spec.js",
+        "tests/skill-discovery-access.spec.js",
+        "tests/skill-teaching.spec.js",
+        "--project=webkit",
+        "--project=mobile-safari"
+      ]
+    },
+    "chromium": {
+      "os": "ubuntu-24.04",
+      "browser": "chromium",
+      "workers": 2,
+      "xvfb": true,
+      "shards": 4,
+      "repeat": 1,
+      "measureParts": 6,
+      "args": [
+        "--project=chromium"
       ]
     }
   }

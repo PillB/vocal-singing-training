@@ -1,17 +1,18 @@
 name: Shard timing
 
-# The macOS WebKit layout shards are cut by measured time, not by count (qa/flake/shards.mjs). This
-# measures each test's p90 duration on the runner the CI job uses, running the whole suite a few
-# times in one job. Commit the artifact as qa/flake/timing/<suite>.json. Run it by hand after a batch
-# of new or slower tests; a push that changes the planner or a suite runs it too (a push's own diff,
-# so later pushes to the same branch do not run it again).
+# The CI shards are cut by measured time, not by count (qa/flake/shards.mjs). This measures each
+# test's p90 duration on the runner its CI job uses: each suite in qa/flake/suites.json is run whole
+# `repeat` times, in parts when one job could not hold it, and the parts' reports are joined per
+# suite. Commit the artifacts as qa/flake/timing/<suite>.json. Run it by hand after a batch of new
+# or slower tests; a push that changes the planner or a suite runs it too (that push's own diff, so
+# later pushes to the same branch do not run it again).
 on:
   workflow_dispatch:
     inputs:
       repeat:
-        description: "Runs of the whole suite (each is one sample per test)"
+        description: "Runs of each suite (empty: the suite's own count)"
         type: string
-        default: "3"
+        default: ""
   push:
     branches-ignore: [main]
     paths:
@@ -40,9 +41,9 @@ jobs:
       - id: plan
         run: node qa/flake/shards.mjs matrix >> "$GITHUB_OUTPUT"
 
-  measure:
+  sample:
     needs: plan
-    name: measure (${{ matrix.suite }})
+    name: sample (${{ matrix.suite }} ${{ matrix.part }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 75
     strategy:
@@ -62,15 +63,45 @@ jobs:
       - name: Install the browser (and its Linux libraries)
         run: |
           if [ "$RUNNER_OS" = "Linux" ]; then npx playwright install --with-deps ${{ matrix.browser }}; else npx playwright install ${{ matrix.browser }}; fi
-      - name: Run ${{ matrix.suite }} ${{ inputs.repeat || '3' }} times
+      - name: Run ${{ matrix.suite }} (part ${{ matrix.part }})
         env:
-          REPEAT: ${{ inputs.repeat || '3' }}
-        run: node qa/flake/shards.mjs sample "${{ matrix.suite }}" "$REPEAT" timing-report.json
-      - name: Per-test p90
-        run: node qa/flake/shards.mjs measure "${{ matrix.suite }}" timing-report.json
-      - name: Check the cut the CI job would use
-        run: node qa/flake/shards.mjs split "${{ matrix.suite }}" 2 shards
+          REPEAT: ${{ inputs.repeat || matrix.repeat }}
+          PART: ${{ matrix.part }}
+        run: node qa/flake/shards.mjs sample "${{ matrix.suite }}" "$REPEAT" report.json "$PART"
+      - name: Name the report after its suite and part
+        id: name
+        env:
+          PART: ${{ matrix.part }}
+        run: echo "name=report-${{ matrix.suite }}-${PART%/*}" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
         with:
-          name: timing-${{ matrix.suite }}
-          path: qa/flake/timing/${{ matrix.suite }}.json
+          name: ${{ steps.name.outputs.name }}
+          path: report.json
+
+  measure:
+    needs: sample
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: report-*
+          path: reports
+      - name: Per-test p90 per suite, and the cut each would get
+        run: |
+          for suite in $(node -p 'Object.keys(require("./qa/flake/suites.json").suites).join(" ")'); do
+            ls reports/report-"$suite"-*/report.json >/dev/null 2>&1 || { echo "::warning::no report for $suite"; continue; }
+            node qa/flake/shards.mjs measure "$suite" reports/report-"$suite"-*/report.json
+            node qa/flake/shards.mjs split "$suite" "$(node -p "require('./qa/flake/suites.json').suites['$suite'].shards")" "shards-$suite"
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: timing
+          path: qa/flake/timing/

@@ -11,7 +11,7 @@
  *   node qa/flake/shards.mjs measure <suite> <report.json>...   # per-test p90 into qa/flake/timing/<suite>.json
  *   node qa/flake/shards.mjs split <suite> <k> <dir>             # the suite's tests now (qa/flake/suites.json),
  *                                                                 # dealt into <dir>/shard-1.txt .. shard-k.txt
- *   node qa/flake/shards.mjs sample <suite> <repeat> <out.json>  # run the suite <repeat> times into one JSON report
+ *   node qa/flake/shards.mjs sample <suite> <repeat> <out.json> [i/n]  # run it (part i of n) <repeat> times into a report
  *   node qa/flake/shards.mjs run <suite>                         # print the suite's playwright arguments
  *   node qa/flake/shards.mjs matrix                              # matrix=<json> for shard-timing.yml
  *
@@ -19,6 +19,7 @@
  * so a batch of new tests is spread rather than dealt as nothing to one shard.
  */
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
@@ -96,14 +97,17 @@ function timingFile(suite) {
   return path.join(here, "timing", `${suite}.json`);
 }
 
+/** The suite's tests now. The report goes to a file: anything a spec prints at load would corrupt stdout. */
 function listTests(args) {
+  const out = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "shards-")), "list.json");
   const ran = spawnSync("npx", ["playwright", "test", "--list", "--reporter=json", ...args], {
     cwd: root,
     encoding: "utf8",
-    maxBuffer: 64 * 1024 * 1024
+    maxBuffer: 64 * 1024 * 1024,
+    env: { ...process.env, PLAYWRIGHT_JSON_OUTPUT_FILE: out }
   });
-  if (ran.status !== 0) throw new Error(`playwright --list failed: ${ran.stderr || ran.stdout}`);
-  return testsOf(JSON.parse(ran.stdout)).map((t) => t.key);
+  if (ran.status !== 0 || !fs.existsSync(out)) throw new Error(`playwright --list failed: ${ran.stderr || ran.stdout}`);
+  return testsOf(JSON.parse(fs.readFileSync(out, "utf8"))).map((t) => t.key);
 }
 
 /**
@@ -129,20 +133,28 @@ export function suiteOf(name, file = path.join(here, "suites.json")) {
 /** The matrix shard-timing.yml runs: one job per suite, on the suite's own runner. */
 export function suiteMatrix(file = path.join(here, "suites.json")) {
   const { suites } = JSON.parse(fs.readFileSync(file, "utf8"));
-  return Object.entries(suites).map(([suite, s]) => ({ suite, os: s.os, browser: s.browser, xvfb: Boolean(s.xvfb) }));
+  return Object.entries(suites).flatMap(([suite, s]) => {
+    const parts = s.measureParts || 1;
+    return Array.from({ length: parts }, (_, i) => ({ suite, os: s.os, browser: s.browser, repeat: s.repeat || 3, part: `${i + 1}/${parts}` }));
+  });
 }
 
-/** Run a whole suite `repeat` times on this machine, as its CI job does, into one JSON report. */
-function sample(name, repeat, out) {
+/**
+ * Run a suite `repeat` times on this machine, as its CI job does, into one JSON report. A suite too long
+ * for one job is measured in parts (`part` = "i/n", Playwright's own --shard): any cut will do here,
+ * since each part's tests are timed whole and the reports are joined before the split.
+ */
+function sample(name, repeat, out, part = "1/1") {
   const suite = suiteOf(name);
-  const pw = ["playwright", "test", ...suite.args, `--workers=${suite.workers}`, "--retries=0", `--repeat-each=${repeat}`, "--reporter=json"];
+  const cut = part === "1/1" ? [] : [`--shard=${part}`];
+  const pw = ["playwright", "test", ...suite.args, ...cut, `--workers=${suite.workers}`, "--retries=0", `--repeat-each=${repeat}`, "--reporter=json"];
   const [cmd, args] = suite.xvfb && process.platform === "linux" ? ["xvfb-run", ["-a", "npx", ...pw]] : ["npx", pw];
   const ran = spawnSync(cmd, args, { cwd: root, stdio: ["ignore", "ignore", "inherit"], env: { ...process.env, PLAYWRIGHT_JSON_OUTPUT_FILE: out } });
   const tests = fs.existsSync(out) ? testsOf(JSON.parse(fs.readFileSync(out, "utf8"))) : [];
   const timed = new Set(tests.filter((t) => t.secs.length).map((t) => t.key)).size;
   // A failing test still has a duration (a timeout weighs its full budget): the timing stands, the
   // quality workflow is where a failure counts. No report, or no timed test, is what fails here.
-  console.log(`${name}: ${timed} of ${new Set(tests.map((t) => t.key)).size} tests timed over ${repeat} runs (playwright exit ${ran.status})`);
+  console.log(`${name} ${part}: ${timed} of ${new Set(tests.map((t) => t.key)).size} tests timed over ${repeat} runs (playwright exit ${ran.status})`);
   return timed ? 0 : 1;
 }
 
@@ -172,14 +184,14 @@ function splitInto(name, k, dir) {
 const commands = {
   measure: (name, files) => measureInto(name, files),
   split: (name, [k, dir]) => splitInto(name, k, dir),
-  sample: (name, [repeat, out]) => sample(name, Number(repeat) || 1, path.resolve(out || "timing-report.json")),
+  sample: (name, [repeat, out, part]) => sample(name, Number(repeat) || 1, path.resolve(out || "timing-report.json"), part),
   run: (name) => (console.log(suiteOf(name).args.join(" ")), 0),
   matrix: () => (console.log(`matrix=${JSON.stringify(suiteMatrix())}`), 0)
 };
 
 function main([cmd, name, ...rest]) {
   if (commands[cmd]) return commands[cmd](name, rest);
-  console.error("usage: shards.mjs measure <suite> <report.json>... | split <suite> <k> <dir> | sample <suite> <repeat> <out.json> | run <suite> | matrix");
+  console.error("usage: shards.mjs measure <suite> <report.json>... | split <suite> <k> <dir> | sample <suite> <repeat> <out.json> [i/n] | run <suite> | matrix");
   return 2;
 }
 

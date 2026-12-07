@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { measure, percentile, selects, split, suiteOf, testKey, testsOf } from "../../qa/flake/shards.mjs";
+import { measure, percentile, selects, split, suiteMatrix, suiteOf, testKey, testsOf } from "../../qa/flake/shards.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const longest = (result) => Math.max(...result.shards.map((s) => s.secs));
@@ -162,8 +162,14 @@ test("every suite names a runner, a browser and spec files that exist", () => {
       assert.ok(fs.existsSync(path.join(root, arg)), `${name}: ${arg} does not exist`);
     }
     assert.ok(suite.args.some((a) => a.startsWith("--project=")), `${name}: no project named`);
+    for (const key of ["workers", "shards", "repeat"]) assert.ok(Number.isInteger(suite[key]) && suite[key] >= 1, `${name}: ${key} must be a whole number >= 1`);
+    assert.ok(suite.measureParts === undefined || (Number.isInteger(suite.measureParts) && suite.measureParts >= 2), `${name}: measureParts, when set, is 2 or more`);
   }
   assert.throws(() => suiteOf("no-such-suite"), /no suite no-such-suite/);
+  // The measuring matrix: one job per part, each part named the way Playwright's --shard reads it.
+  const parts = suiteMatrix().filter((m) => m.suite === "chromium").map((m) => m.part);
+  assert.deepEqual(parts, Array.from({ length: suites.chromium.measureParts }, (_, i) => `${i + 1}/${suites.chromium.measureParts}`));
+  assert.deepEqual(suiteMatrix().filter((m) => m.suite === "webkit-layout").map((m) => [m.os, m.part, m.repeat]), [["macos-15", "1/1", 3]]);
 });
 
 test("a shard file that would make Playwright skip a test, or add one, is reported", () => {

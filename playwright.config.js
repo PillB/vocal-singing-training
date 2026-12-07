@@ -75,6 +75,10 @@ module.exports = {
     {
       name: "chromium",
       use: { browserName: "chromium" },
+      // Specs only. Playwright's default match also takes tests/node/*.test.mjs, and loading a
+      // node:test file runs it: every chromium run and list ran the whole Node suite first (45 s
+      // of a 47 s --list) and printed its TAP into the job's log.
+      testMatch: /\.spec\.js$/,
       testIgnore: SWEEP_SPECS
     },
     {

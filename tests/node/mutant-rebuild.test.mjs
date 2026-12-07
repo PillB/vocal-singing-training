@@ -55,10 +55,20 @@ test("control: a Node mutant is not rebuilt for, so the same command sees the ol
 });
 
 test("a planted defect the build cannot build is reported as UNBUILT, and the tree is put back", () => {
+  // It parses (so the parse check lets it through), and esbuild refuses it: the build stops on a warning.
+  const root = tree();
+  const before = snapshot(root);
+  const m = { name: "t", file: "js/a.js", from: "window.a = 'safe-a';", to: "window.a = { k: 1, k: 2 };", cmd: bundleHas("anything") };
+  assert.equal(tryMutant(m, root), "UNBUILT");
+  assert.deepEqual(snapshot(root), before);
+});
+
+test("a planted defect that no longer parses is SYNTAX before any build, and nothing is written", () => {
   const root = tree();
   const before = snapshot(root);
   const m = { name: "t", file: "js/a.js", from: "window.a = 'safe-a';", to: "window.a = (;", cmd: bundleHas("anything") };
-  assert.equal(tryMutant(m, root), "UNBUILT");
+  assert.equal(tryMutant(m, root), "SYNTAX");
+  assert.throws(() => plantMutant(m, root), /js\/a\.js unparseable/);
   assert.deepEqual(snapshot(root), before);
 });
 

@@ -1040,3 +1040,19 @@ anchors; six shards kept with #66's reasons. Simulated source drift: a
 rehearsal on #68's previous head found these four, plus two mutant anchors
 #66 moved (B327, LK32) and an atlas key with no owner (`vt_cls_say_v1`), so
 the fixes were written once and replayed here (docs/65 section 13).
+
+## 2026-12-07 — Slow phones: twang on wall seconds
+
+Follow-up to the class lessons (docs/65 section 14). Alternatives compared:
+one kit-wide change of every lesson's frame counts at once (rejected: the
+six lessons count different things, notes, openings, locks and formants,
+and the reviews found a different failure in each); one pull request per
+lesson, each after two independent reviews (chosen). Root causes observed
+in twang: a frame counted 0.1 s at most, so at 5 fps a 1.6 s Ney counted
+0.8 s and the neutral was never learned; at sparse rates an unread vowel
+let a spread /i/ count as brighter; one clipped or glitched frame of two
+decided a verdict. Shared paths: the kit's `stepSec`, unchanged, and the
+mutation set `lessonsui-3` (two browser rows more, inside its budget).
+Simulated drift: irregular frame timing, vibrato near the frame rate and
+LPC misses on 25–75 % of frames, each in the node sweeps.
+

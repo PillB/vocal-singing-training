@@ -60,8 +60,23 @@
   /** A centre read from the band's midpoint, when no song was sung, counts for less. */
   const BAND_CENTER_WEIGHT = 0.2;
   const SIGMA = { low: 3, center: 3, high: 4, brk: 3, speak: 3 };
-  /** "Assume medium until shown otherwise" (McKinney 1994): baritone and mezzo are the common voices. */
+  /**
+   * "Assume medium until shown otherwise" (McKinney 1994): baritone and mezzo
+   * are the common voices. A log factor: each fit is multiplied by
+   * exp(PRIOR), so the prior can reorder two types that fit about as well,
+   * but a voice moved further from a type never gains on it (an added prior
+   * would win once every fit is small, and a bass sung lower would read
+   * baritone).
+   */
   const PRIOR = [-0.08, 0.08, 0, -0.08, 0.08, 0];
+  /**
+   * Below this best fit (0–1, before the prior) no type is named ("unclear"):
+   * the page shows the band and its plan. It sits just above the most the
+   * register shift and speech can give on their own, (0.15 + 0.05) / 0.85 =
+   * 0.235 with the band's centre, so a name always needs the band to fit. A
+   * voice reaches it about 5 semitones past a type's cues on every one.
+   */
+  const FIT_MIN = 0.25;
   const INPUTS = ["low", "center", "high", "brk", "speak"];
 
   /** A third name joins when it scores this close to the second. */
@@ -458,14 +473,23 @@
     return key === "center" && inp.centerFromBand ? BAND_CENTER_WEIGHT : WEIGHTS[key];
   }
 
-  /** How well the measured cues match each type, in ORDER, 0–1 plus the prior. */
+  /**
+   * How well the measured cues match each type, in ORDER: `fit` 0–1, and
+   * `score`, the fit with the prior multiplied in.
+   */
   function scoreTypes(inp) {
     const keys = INPUTS.filter((k) => Number.isFinite(inp[k]));
     const total = keys.reduce((n, k) => n + weightOf(k, inp), 0);
     return ORDER.map((id, i) => {
-      const fit = keys.reduce((n, k) => n + weightOf(k, inp) * gauss(inp[k] - ANCHORS[k][i], SIGMA[k]), 0);
-      return { id, score: (total ? fit / total : 0) + PRIOR[i] };
+      const sum = keys.reduce((n, k) => n + weightOf(k, inp) * gauss(inp[k] - ANCHORS[k][i], SIGMA[k]), 0);
+      const fit = total ? sum / total : 0;
+      return { id, fit, score: fit * Math.exp(PRIOR[i]) };
     });
+  }
+
+  /** True when no type fits well enough to be named. */
+  function nearNone(scores) {
+    return Math.max(...scores.map((s) => s.fit)) < FIT_MIN;
   }
 
   /** Neutral words for where the voice sits, from the measured centre (no type, no gender). */
@@ -490,16 +514,18 @@
 
   /**
    * The names to show, first the likeliest: two adjacent types, a third when
-   * it is as close as the second. An untrained contralto reads "mezzo or
-   * contralto": a true contralto is rare and low women's voices are mostly
-   * mezzos (Doscher 1994).
+   * it is as close as the second. An untrained voice never reads contralto
+   * first: a true contralto is rare and low women's voices are mostly mezzos
+   * (Doscher 1994). Contralto steps back to second place behind its better
+   * neighbour, so a voice nearer tenor reads "tenor or contralto" and one
+   * nearer mezzo reads "mezzo or contralto".
    */
   function candidates(scores, trained) {
     let p = argmax(scores);
     let alt = betterNeighbour(scores, p);
     const contralto = ORDER.indexOf("contralto");
     if (p === contralto && !trained) {
-      p = ORDER.indexOf("mezzo");
+      p = alt;
       alt = contralto;
     }
     const out = [p, alt];
@@ -542,6 +568,7 @@
     const base = { band, center, sung, zone: zoneOf(center), shift: m.shift || null, speak: m.speak ? m.speak.p50 : null };
     if (a.age === "u16" || a.changing) return Object.assign({ status: "developing" }, base);
     const scores = scoreTypes(cues(base, m, !sung));
+    if (nearNone(scores)) return Object.assign({ status: "unclear", scores }, base);
     const names = candidates(scores, a.training === "lessons");
     const confidence = confidenceOf(a, m.shift, agreesWith(previous, names[0], band, now));
     return Object.assign({ status: "labelled", candidates: names, confidence, scores }, base);
@@ -594,8 +621,16 @@
     return Object.assign({ kind: "voice", focus: "pitch", track: "singing", grade: "trad" }, def);
   }
 
-  /** The range plans share their sources (docs/66 lists each claim against its study). */
-  const RANGE_SRC = "Miller 1986, 2008; Titze 2006; Brockmann-Bauser et al. 2020; Meerschman et al. 2017; Bozeman 2010";
+  /**
+   * The plans name no study and state no study's numbers: a study named in
+   * the app needs a ledger record and a second reading first (the evidence
+   * gate, docs/54), and docs/66 §6 and §10 list the sources behind each plan.
+   * So every plan is graded tradition and says so.
+   */
+  const RANGE_SRC = {
+    es: "Tradición de la pedagogía vocal clásica. La guía del proyecto cita sus fuentes.",
+    en: "Classical voice-teaching tradition. The project's guide cites its sources."
+  };
 
   /**
    * The plans. `octave` is the whole-octave shift the exercises take (the
@@ -610,16 +645,16 @@
       es: {
         name: "Plan para voces graves",
         goal: "Graves ligeros y sin presión, y un paso suave hacia tu zona media.",
-        why: "Trinos y humming son sonidos con la boca medio cerrada: bajan el esfuerzo de arrancar la voz y, en 25 cantantes, tres minutos de trino ampliaron el rango en la misma sesión (efecto inmediato, no a largo plazo). Los graves se trabajan suaves: empujar la laringe hacia abajo o usar voz rasposa no da graves reales, y entrenar con voz rasposa empeoró los límites de intensidad en un estudio de 18 semanas.",
+        why: "Trinos y humming son sonidos con la boca medio cerrada. En adultos sin formación vocal, los estudios que revisamos midieron menos esfuerzo para arrancar la voz; no incluían cantantes. Los graves se trabajan suaves: los profesores desaconsejan empujar la laringe hacia abajo o usar voz rasposa para buscarlos.",
         tip: "Graves con poca fuerza y más tiempo. Si una nota no sale limpia, sáltala: el grave depende sobre todo de tu anatomía.",
-        src: RANGE_SRC
+        src: RANGE_SRC.es
       },
       en: {
         name: "Plan for low voices",
         goal: "Light, unpressed low notes and an easy step into your middle voice.",
-        why: "Lip trills and humming are half-closed-mouth sounds: they lower the effort of starting the voice, and in 25 singers three minutes of trills widened the range in the same session (an immediate effect, not a long-term one). Low notes are trained softly: pushing the larynx down or using a creaky voice gives no real low notes, and training with creak worsened intensity limits in an 18-week study.",
+        why: "Lip trills and humming are half-closed-mouth sounds. In adults without voice training, the studies we reviewed measured less effort to start the voice; they did not include singers. Low notes are trained softly: teachers advise against pushing the larynx down or using a creaky voice to reach them.",
         tip: "Low notes with little force and more time. If a note will not come out clean, skip it: the low end is mostly anatomy.",
-        src: RANGE_SRC
+        src: RANGE_SRC.en
       }
     }),
     set({
@@ -629,16 +664,16 @@
       es: {
         name: "Plan para voces medio-graves",
         goal: "Une tus graves con tu zona media y prepara el paso hacia arriba sin empujar.",
-        why: "Sirenas y trinos recorren el cambio de registro con poco esfuerzo: los trinos tienen efectos inmediatos medidos; las sirenas y los ejercicios de zona son práctica tradicional de los profesores. A la octava 0 las zonas van de Sol2 a Do4, el centro cómodo de esta voz; Do4 ya es el umbral de su paso.",
+        why: "Sirenas y trinos recorren el cambio de registro con poco esfuerzo; las sirenas y los ejercicios de zona son práctica tradicional de los profesores. A la octava 0 las zonas van de Sol2 a Do4, el centro cómodo de esta voz; Do4 ya es el umbral de su paso.",
         tip: "Por encima de Mi4 no abras ni empujes la vocal: ciérrala un poco hacia «o» o «u».",
-        src: RANGE_SRC
+        src: RANGE_SRC.es
       },
       en: {
         name: "Plan for low-middle voices",
         goal: "Join your low notes to your middle voice and prepare the way up without pushing.",
-        why: "Sirens and lip trills travel through the register shift with little effort: trills have measured immediate effects; sirens and zone work are teachers' tradition. At octave 0 the zones run from G2 to C4, the comfortable centre of this voice; C4 is already the edge of its passage.",
+        why: "Sirens and lip trills travel through the register shift with little effort; sirens and zone work are teachers' tradition. At octave 0 the zones run from G2 to C4, the comfortable centre of this voice; C4 is already the edge of its passage.",
         tip: "Above E4 do not open or push the vowel: close it a little towards \"o\" or \"oo\".",
-        src: RANGE_SRC
+        src: RANGE_SRC.en
       }
     }),
     set({
@@ -650,14 +685,14 @@
         goal: "Afianza tu zona media y sube hacia tu cambio de registro con vocales cerradas.",
         why: "Para esta voz la zona «aguda» del ejercicio NANA (Sol3–Do4) es voz media: sirve para asentar el centro, no para subir. Los reguladores (crecer y decrecer en una nota) son práctica tradicional; lo normal es que el decrecer sea más corto, así que no buscamos simetría.",
         tip: "Al subir, ni grites ni hagas crescendo: cierra la vocal y deja que la voz se aligere.",
-        src: RANGE_SRC
+        src: RANGE_SRC.es
       },
       en: {
         name: "Plan for middle voices",
         goal: "Settle your middle voice and climb towards your register shift on closed vowels.",
         why: "For this voice the \"high\" zone of the NANA exercise (G3–C4) is middle voice: it settles the centre rather than climbing. Swells (growing and fading on one note) are teachers' tradition; the fade is normally shorter, so symmetry is not the goal.",
         tip: "On the way up, neither shout nor crescendo: close the vowel and let the voice lighten.",
-        src: RANGE_SRC
+        src: RANGE_SRC.en
       }
     }),
     set({
@@ -667,16 +702,16 @@
       es: {
         name: "Plan para voces medio-agudas",
         goal: "Suaviza el paso entre tu voz de pecho y tu voz de cabeza, justo donde cambia tu registro.",
-        why: "Una octava más arriba (+1), los ejercicios de zona quedan alrededor de tu primer cambio de registro (Mi4–La♭4 en las tablas de Miller). Esa costura es lo primero que trabaja la pedagogía clásica en estas voces. No son notas agudas para ti: son el puente.",
+        why: "Una octava más arriba (+1), los ejercicios de zona quedan alrededor de tu primer cambio de registro (Mi4–La♭4 en las tablas de la pedagogía clásica). Esa costura es lo primero que trabaja la pedagogía clásica en estas voces. No son notas agudas para ti: son el puente.",
         tip: "No lleves la voz de pecho pesada por encima de Fa4: deja que cambie y aligera.",
-        src: RANGE_SRC
+        src: RANGE_SRC.es
       },
       en: {
         name: "Plan for upper-middle voices",
         goal: "Smooth the step between your chest and head voice, right where your register shifts.",
-        why: "One octave up (+1), the zone exercises sit around your first register shift (E4–A♭4 in Miller's tables). That seam is the first thing classical teaching works on in these voices. These are not high notes for you: they are the bridge.",
+        why: "One octave up (+1), the zone exercises sit around your first register shift (E4–A♭4 in classical teaching's tables). That seam is the first thing classical teaching works on in these voices. These are not high notes for you: they are the bridge.",
         tip: "Do not carry a heavy chest voice above F4: let it change and lighten.",
-        src: RANGE_SRC
+        src: RANGE_SRC.en
       }
     }),
     set({
@@ -686,16 +721,16 @@
       es: {
         name: "Plan para voces agudas",
         goal: "Une tu voz de pecho con la de cabeza en tu cambio de registro y gana control en tu zona media.",
-        why: "A +1 octava estas zonas quedan en tu voz media, cruzando tu primer cambio (Mi♭4 en las tablas de Miller). La app aún mueve los ejercicios solo por octavas, así que tu zona aguda queda para las sirenas, donde subes solo hasta donde estés a gusto.",
+        why: "A +1 octava estas zonas quedan en tu voz media, cruzando tu primer cambio (Mi♭4 en las tablas de la pedagogía clásica). La app aún mueve los ejercicios solo por octavas, así que tu zona aguda queda para las sirenas, donde subes solo hasta donde estés a gusto.",
         tip: "Por encima de Do5 la vocal se abre sola: déjala cambiar en vez de sostener una «i» cerrada.",
-        src: RANGE_SRC
+        src: RANGE_SRC.es
       },
       en: {
         name: "Plan for high voices",
         goal: "Join your chest and head voice at your register shift and gain control in your middle voice.",
-        why: "At +1 octave these zones sit in your middle voice, across your first shift (E♭4 in Miller's tables). The app still moves exercises by whole octaves only, so your high range is left to the sirens, where you go as high as is comfortable.",
+        why: "At +1 octave these zones sit in your middle voice, across your first shift (E♭4 in classical teaching's tables). The app still moves exercises by whole octaves only, so your high range is left to the sirens, where you go as high as is comfortable.",
         tip: "Above C5 the vowel opens by itself: let it change instead of holding a closed \"ee\".",
-        src: RANGE_SRC
+        src: RANGE_SRC.en
       }
     }),
     set({
@@ -705,38 +740,37 @@
       es: {
         name: "Plan para una voz que cambia",
         goal: "Ejercicios cortos en la parte de tu voz que hoy suena continua, sin saltos grandes.",
-        why: "Mientras la voz cambia (adolescencia o tratamiento hormonal) el rango se mueve mes a mes y aparecen huecos: en 18 chicos seguidos un año, la nota más grave bajó y los huecos crecieron. Por eso no le ponemos nombre y practicamos paso a paso, con escalas que aceptan cualquier octava.",
+        why: "Mientras la voz cambia (adolescencia o tratamiento hormonal) el rango se mueve de un mes a otro y pueden aparecer huecos: notas que un día salen y otro no. Por eso no le ponemos nombre y practicamos paso a paso, con escalas que aceptan cualquier octava.",
         tip: "Sesiones cortas y nada de forzar arriba. Repite la prueba en un mes.",
-        src: "Willis y Kenny 2008; Cooksey 1999; Hacki 1999; Irwig et al. 2017"
+        src: "Pedagogía de la voz en cambio. La guía del proyecto cita sus fuentes."
       },
       en: {
         name: "Plan for a changing voice",
         goal: "Short exercises in the part of your voice that sounds continuous today, with no big leaps.",
-        why: "While a voice is changing (puberty or hormone treatment) its range moves month by month and gaps appear: in 18 boys followed for a year, the lowest note fell and the gaps widened. So no name yet, and practice goes step by step, with scales that accept any octave.",
+        why: "While a voice is changing (puberty or hormone treatment) its range moves from one month to the next and gaps can appear: notes that come one day and not the next. So no name yet, and practice goes step by step, with scales that accept any octave.",
         tip: "Short sessions and no forcing at the top. Retake the test in a month.",
-        src: "Willis & Kenny 2008; Cooksey 1999; Hacki 1999; Irwig et al. 2017"
+        src: "Teaching the changing voice. The project's guide cites its sources."
       }
     }),
     set({
       id: "vt-narrative",
       track: "vocal",
       focus: "speech",
-      grade: "lim",
       octave: null,
       steps: [["v21-straw-to-speech", 150], ["v12-melodic-speech", 120], ["v14-pace-variation", 120], ["v10-power-pause", 120], ["v19-authority-close", 120], ["v23-clear-speech", 120]],
       es: {
         name: "Voz narrativa cálida",
         goal: "Una voz hablada cálida y con cuerpo, en tu tono cómodo, sin hundirla.",
-        why: "Lo que hace sonar «profunda» una voz es sobre todo la resonancia, el ritmo y cómo terminan las frases, más que el tono: cuando se contradicen, los oyentes dan más peso a los formantes que al tono (Pisanski y Rendall 2011). La voz rasposa al final de las frases se juzga peor (Anderson et al. 2014), y no hay pruebas de que bajar el tono a propósito ayude.",
+        why: "En la enseñanza de la voz hablada, una voz «profunda» se trabaja con la resonancia, el ritmo y los finales de frase más que bajando el tono. Este plan trabaja eso en tu tono cómodo y nunca te pide bajarlo a propósito.",
         tip: "Habla en tu tono cómodo y termina cada frase con voz, no con carraspeo. Si la garganta molesta, para.",
-        src: "Pisanski y Rendall 2011; Pisanski et al. 2016; Anderson et al. 2014; Apfelbach y Guzmán 2024; Smiljanić y Bradlow 2009"
+        src: "Práctica de la enseñanza de la voz hablada. La guía del proyecto cita los estudios."
       },
       en: {
         name: "Warm narrative voice",
         goal: "A warm, full speaking voice at your comfortable pitch, without pressing it down.",
-        why: "What makes a voice sound \"deep\" is mostly resonance, rhythm and how phrases end, more than pitch: when the two disagree, listeners weigh formants over pitch (Pisanski & Rendall 2011). Creaky phrase endings are judged worse (Anderson et al. 2014), and there is no evidence that pushing your pitch down helps.",
+        why: "In speaking-voice teaching, a \"deep\" voice is worked on through resonance, rhythm and phrase endings more than by lowering pitch. This plan works on those at your comfortable pitch and never asks you to push your pitch down.",
         tip: "Speak at your comfortable pitch and end each phrase voiced, not creaky. If your throat aches, stop.",
-        src: "Pisanski & Rendall 2011; Pisanski et al. 2016; Anderson et al. 2014; Apfelbach & Guzmán 2024; Smiljanić & Bradlow 2009"
+        src: "Speaking-voice teaching practice. The project's guide cites the studies."
       }
     })
   ];
@@ -782,26 +816,45 @@
    * a note.
    */
   function bestRangeSet(band, center, preferred) {
-    const ranked = RANGE_SETS.map((id) => {
-      const span = planSpan(voiceSet(id));
-      const fit = fitOf(span, band);
-      return { id, span, fit, hard: Math.max(0, fit.above - TOP_SLACK), soft: fit.above + fit.below, dist: Math.abs((span[0] + span[1]) / 2 - center) };
-    });
-    ranked.sort((a, b) => a.hard - b.hard || a.soft - b.soft || a.dist - b.dist || (b.id === preferred) - (a.id === preferred));
+    const ranked = RANGE_SETS.map((id) => ({ id, ...placing(planSpan(voiceSet(id)), band, center) }));
+    ranked.sort((a, b) => byPlacing(a, b) || (b.id === preferred) - (a.id === preferred));
     return ranked[0];
+  }
+
+  /** Ranks two placings of a plan: safety (top) first, then least misfit, then nearest centre. */
+  function placing(span, band, center) {
+    const fit = fitOf(span, band);
+    return { span, fit, hard: Math.max(0, fit.above - TOP_SLACK), soft: fit.above + fit.below, dist: Math.abs((span[0] + span[1]) / 2 - center) };
+  }
+
+  function byPlacing(a, b) {
+    return a.hard - b.hard || a.soft - b.soft || a.dist - b.dist;
+  }
+
+  /**
+   * The gentle plan's octave for a changing voice, chosen like a range plan:
+   * the octave whose top stays nearest the comfortable top first, so a voice
+   * mid-change is never sent up an octave past it.
+   */
+  function bestDevelopingOctave(band, center) {
+    const def = voiceSet("vt-developing");
+    const options = [0, 1].map((octave) => ({ octave, ...placing(planSpan({ ...def, octave }), band, center) }));
+    options.sort((a, b) => byPlacing(a, b) || a.octave - b.octave);
+    return options[0];
   }
 
   /**
    * The plan for a result: { id, octave, fits, above, top }. A voice in
-   * development gets the gentle plan at the octave of its band; any other
-   * band gets the range plan that fits it. `fits` is false when no plan sits
-   * wholly inside the band; `above` then says by how many semitones its top
-   * note (`top`) passes the comfortable top, which the page says.
+   * development gets the gentle plan at the octave that fits its band; any
+   * other band gets the range plan that fits it. `fits` is false when no plan
+   * sits wholly inside the band; `above` then says by how many semitones its
+   * top note (`top`) passes the comfortable top, which the page says.
    */
   function planFor(result) {
     if (!result || !result.band || !Number.isFinite(result.band.low)) return { id: "vt-developing", octave: 0, fits: false };
     if (result.status === "developing") {
-      return { id: "vt-developing", octave: result.center >= 57 ? 1 : 0, fits: true };
+      const dev = bestDevelopingOctave(result.band, result.center);
+      return { id: "vt-developing", octave: dev.octave, fits: dev.soft === 0, above: dev.fit.above, top: dev.span[1] };
     }
     const first = Array.isArray(result.candidates) ? result.candidates[0] : null;
     const best = bestRangeSet(result.band, result.center, TYPE_SET[first]);
@@ -810,7 +863,7 @@
 
   /* —— What is kept on the device —— */
 
-  const STATUSES = ["labelled", "manual", "developing", "insufficient"];
+  const STATUSES = ["labelled", "manual", "developing", "unclear", "insufficient"];
 
   function finiteOr(n, fallback) {
     return Number.isFinite(n) ? n : fallback;
@@ -886,6 +939,7 @@
     WEIGHTS,
     SIGMA,
     PRIOR,
+    FIT_MIN,
     PITCH_SPANS,
     VOICE_SETS,
     TYPE_SET,

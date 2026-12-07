@@ -48,7 +48,15 @@ const EVIDENCE = "tests/node/evidence-ledger.test.mjs";
 // The voice-type finder's Node tests: the estimate, its reference data, the plans in the set runner, the exercise review.
 // Its mutants skip the one test that runs audio through the pitch detector (3.5 of a run's 4.5 s): no mutant here
 // touches the detector, and test:core still runs that test on every push.
-const VOICE_TYPE_TESTS = ["tests/node/voice-type.test.mjs", "tests/node/voice-type-reference.test.mjs", "tests/node/voice-type-sets.test.mjs", "tests/node/exercise-evidence.test.mjs"];
+const VOICE_TYPE_TESTS = ["tests/node/voice-type.test.mjs", "tests/node/voice-type-reference.test.mjs", "tests/node/voice-type-sets.test.mjs", "tests/node/exercise-evidence.test.mjs", "tests/node/voice-share.test.mjs"];
+/**
+ * Voice-type mutants in files whose rule another test holds: the sync handover (the real worker over a fake fetch;
+ * only its voice-type case runs) and the tracking plan's scan of every event's props.
+ */
+const VOICE_TYPE_ELSEWHERE = {
+  "js/storage.js": ["--test-name-pattern", "voice-type results", "tests/node/sync-handover.test.mjs"],
+  "js/voice-finder.js": ["--test-name-pattern", "every event carries only the props in the plan", "tests/node/promise-guards.test.mjs"]
+};
 const READINGS = "tests/node/evidence-readings.test.mjs";
 // A D1 batch (one transaction) replaced by the same statements run one by one, for the ledger set.
 const SEQUENTIAL = "(async (list) => { const out = []; for (const s of list) out.push(await s.run()); return out; })([";
@@ -326,12 +334,13 @@ export const MUTANTS = {
     ["VTY7 the jump windows stay at 60 ms on a phone drawing 20-30 frames a second", "js/voice-type.js", "return Math.max(0.06, 2.2 * (median(gaps) || 0));", "return 0.06;"],
     ["VTY8 one name first without a retest on another day", "js/voice-type.js", 'shift.consistent) && agrees ? "medium" : "low";', 'shift.consistent) ? "medium" : "low";'],
     ["VTY9 the speaking pitch outweighs the band", "js/voice-type.js", "brk: 0.15, speak: 0.05 };", "brk: 0.15, speak: 0.5 };"],
-    ["VTY10 the plan follows the first name, not the band", "js/voice-type.js", "ranked.sort((a, b) => a.hard - b.hard ||", "ranked.sort((a, b) => (b.id === preferred) - (a.id === preferred) || a.hard - b.hard ||"],
+    ["VTY10 the plan follows the first name, not the band", "js/voice-type.js", "ranked.sort((a, b) => byPlacing(a, b) || (b.id === preferred) - (a.id === preferred));", "ranked.sort((a, b) => (b.id === preferred) - (a.id === preferred) || byPlacing(a, b));"],
     ["VTY11 a plan may reach past the comfortable top", "js/voice-type.js", "hard: Math.max(0, fit.above - TOP_SLACK),", "hard: 0,"],
     ["VTY12 the keyboard truncates the band (a key under the low note lit)", "js/voice-type.js", "const lo = Math.round(band.low);", "const lo = Math.floor(band.low);"],
     ["VTY13 a shift heard one way is kept as the singer's shift", "js/voice-type.js", "if (r && r.shift && r.shift.consistent && Number.isFinite(r.shift.estimate))", "if (r && r.shift && Number.isFinite(r.shift.estimate))"],
     ["VTY14 the stored result keeps the speaking pitch", "js/voice-type.js", "      sung: raw.sung === true,\n", "      sung: raw.sung === true,\n      speak: raw.speak,\n"],
-    ["VTY15 analytics hears which plan (the band, or under 16)", "js/session-sets.js", 'return set.kind === "voice" ? "voice-plan" : set.id;', "return set.id;"],
+    ["VTY15 analytics hears which plan (the band, or under 16)", "js/session-sets.js", 'if (set.kind === "voice") track("set_start", { set: "voice-plan", track: set.track });', 'if (set.kind === "voice") track("set_start", { set: set.id, track: set.track });'],
+    ["VTY28 analytics hears a voice plan's length and step count, which tell the plans apart", "js/session-sets.js", 'if (set.kind === "voice") track("set_complete", { set: "voice-plan", track: set.track });', 'if (set.kind === "voice") track("set_complete", { set: "voice-plan", track: set.track, practiced: n, steps: set.order.length });'],
     ["VTY16 finishing a voice plan counts as a goal reached", "js/session-sets.js", '    if (set.kind === "voice") return;\n', ""],
     ["VTY17 the voice plans are listed with the goal sets", "js/session-sets.js", "return SETS.filter((s) => s.track === trackId)", "return [...SETS, ...voiceSets()].filter((s) => s.track === trackId)"],
     ["VTY18 the low plan gets the messa di voce the review keeps for middle and high voices", "js/voice-type.js", '["s7-humming", 90], ["s10-five-note", 120]],\n      es: {\n        name: "Plan para voces graves"', '["s7-humming", 90], ["s10-five-note", 120], ["s11-dynamics", 90]],\n      es: {\n        name: "Plan para voces graves"'],
@@ -340,8 +349,30 @@ export const MUTANTS = {
     ["VTY21 a progression step assumes a man's range again", "js/exercises-data.js", "Play a progression in a comfortable middle range (the octave control moves it for your voice).", "Play a progression (mid-lower male range)."],
     ["VTY22 a Spanish step assumes a man's range", "js/exercises-locale-es.js", '"Elige una progresión en el piano de la app.",', '"Elige una progresión en el piano de la app (rango medio masculino).",'],
     ["VTY23 a busy page's missing frames split a held note (the flake under load)", "js/voice-type.js", "return dt <= MAX_GAP || (!heardSilence && dt <= MAX_DROP);", "return dt <= MAX_GAP;"],
-    ["VTY24 a breath heard mid-note is bridged as if the page were busy", "js/voice-type.js", "return dt <= MAX_GAP || (!heardSilence && dt <= MAX_DROP);", "return dt <= MAX_DROP;"]
-  ].map(([name, file, from, to]) => ({ name, file, from, to, cmd: node(["--test-skip-pattern", "^detector:", ...VOICE_TYPE_TESTS]) })),
+    ["VTY24 a breath heard mid-note is bridged as if the page were busy", "js/voice-type.js", "return dt <= MAX_GAP || (!heardSilence && dt <= MAX_DROP);", "return dt <= MAX_DROP;"],
+    ["VTY25 an untrained contralto-first voice reads mezzo first even when tenor is the near second", "js/voice-type.js", "      p = alt;\n      alt = contralto;", "      p = ORDER.indexOf(\"mezzo\");\n      alt = contralto;"],
+    ["VTY26 a changing voice's plan octave follows its middle, not its comfortable top", "js/voice-type.js", "    return options[0];\n", "    return options.find((o) => o.octave === (center >= 57 ? 1 : 0));\n"],
+    ["VTY27 a changing voice's plan never warns that its top passes the band", "js/voice-type.js", "fits: dev.soft === 0, above: dev.fit.above, top: dev.span[1]", "fits: true, above: 0, top: dev.span[1]"],
+    ["VTY29 a sync handover erases the device's voice-type results", "js/storage.js", "LS.days, LS.loop].forEach(", "LS.days, LS.loop, LS.voiceType].forEach("],
+    ["VTY30 the range plans name studies no second reader has read", "js/voice-type.js", 'en: "Classical voice-teaching tradition. The project\'s guide cites its sources."', 'en: "Miller 1986, 2008; Titze 2006; Meerschman et al. 2017"'],
+    ["VTY31 the s4 lip-trill line speaks for singers no study it rests on included", "js/exercises-data.js", "In adults without voice training, studies of these exercises found less effort to start the voice; they did not include singers.", "In singers the measured effects are small and mixed, but"],
+    ["VTY32 a share refused under an open share sheet downloads the image too", "js/voice-share.js", 'if (name === "InvalidStateError") return done("busy");', ""],
+    ["VTY33 Download right after the names toggle sends no image", "js/voice-share.js", "if (!blob && made.want === card && made.pending) return made.pending.then((b) => download(b, card.file));", ""],
+    ["VTY34 an image toBlob never hands back never comes, and Share never comes back", "js/voice-share.js", "global.setTimeout(() => !settled && finish(encodeNow(cv)), ENCODE_WAIT_MS);", ""],
+    ["VTY35 the prior is added to the fit: once every fit is small it decides, and a soprano sung higher reads mezzo first", "js/voice-type.js", "return { id, fit, score: fit * Math.exp(PRIOR[i]) };", "return { id, fit, score: fit + PRIOR[i] };"],
+    ["VTY36 the register shift and speech alone name a type, with the band near none", "js/voice-type.js", "return Math.max(...scores.map((s) => s.fit)) < FIT_MIN;", "return Math.max(...scores.map((s) => s.fit)) < FIT_MIN - 0.05;"],
+    ["VTY37 the threshold reads the prior-scaled score, so a common type is named on less evidence", "js/voice-type.js", "return Math.max(...scores.map((s) => s.fit)) < FIT_MIN;", "return Math.max(...scores.map((s) => s.score)) < FIT_MIN;"],
+    ["VTY38 a voice near no type is named anyway", "js/voice-type.js", "    if (nearNone(scores)) return Object.assign({ status: \"unclear\", scores }, base);\n", ""],
+    ["VTY39 a result with no name is dropped from the kept list", "js/voice-type.js", "const STATUSES = [\"labelled\", \"manual\", \"developing\", \"unclear\", \"insufficient\"];", "const STATUSES = [\"labelled\", \"manual\", \"developing\", \"insufficient\"];"],
+    ["VTY40 analytics hears what the test found (the kind of result and the zone)", "js/voice-finder.js", "    track(\"finder_done\");\n", "    track(\"finder_done\", { status: result.status, zone: result.zone });\n"],
+    ["VTY41 a second Share while the sheet is open reaches it", "js/voice-share.js", "    if (sharing) return Promise.resolve(\"busy\");\n", ""]
+  ].map(([name, file, from, to]) => ({
+    name,
+    file,
+    from,
+    to,
+    cmd: VOICE_TYPE_ELSEWHERE[file] ? node(VOICE_TYPE_ELSEWHERE[file]) : node(["--test-skip-pattern", "^detector:", ...VOICE_TYPE_TESTS])
+  })),
   curriculumui: [
     ["CUR8 pointer reachability forgets to scroll before hit testing", "tests/helpers/mouse-control.js", 'await page.locator(selector).click({ trial: true, timeout: 5000 });', ''],
     ["CUR7 a layout refit jumps back to the exercise title", "js/app.js", 'const top = stageRestTop(stage, vh);', 'document.getElementById("ex-title").scrollIntoView({ block: "start", behavior: "instant" });\n      const top = stageRestTop(stage, vh);'],
@@ -351,17 +382,40 @@ export const MUTANTS = {
   // The voice-type finder's buttons in the browser (tests/voice-finder.spec.js): each defect a learner would meet.
   voicefinder: [
     ["VF1 the dialog opens with focus left behind on the home card", "js/voice-finder.js", '    $("#vtype-title")?.focus();\n  }\n\n  function close() {', "  }\n\n  function close() {", "one card on home"],
-    ["VF2 closing the finder leaves the practice engine on the finder's frame handler", "js/voice-finder.js", "    eng.onFrame = borrowed.onFrame;\n", "", "a baritone"],
+    ["VF2 closing the finder leaves the practice engine on the finder's frame handler", "js/voice-finder.js", "    HANDLERS.forEach((k) => (eng[k] = borrowed.saved[k]));\n", "", "a baritone"],
     ["VF3 a hoarse day opens the microphone anyway", "js/voice-finder.js", '    if (st.answers.hoarse) return show("rest");\n', "", "hoarse day rests"],
     ["VF4 the plan runs at the old octave", "js/voice-finder.js", 'if (plan.octave != null && current !== plan.octave) global.VTApplyOctaveShift?.(plan.octave, { source: "voiceType" });', "", "a soprano on a 390"],
     ["VF5 the speaking plan moves the singer's octave", "js/voice-finder.js", 'id === "vt-narrative" ? { id, octave: null } : st.plan;', 'id === "vt-narrative" ? { id, octave: st.plan.octave } : st.plan;', "speaking plan runs"],
     ["VF6 leaving the page keeps the microphone listening", "js/voice-finder.js", '    doc.addEventListener("visibilitychange", onHidden);\n', "", "leaving the page"],
     ["VF7 a deep link keeps its address after the finder closes", "js/voice-finder.js", 'if (!/^#(tipo-de-voz|voice-type)$/.test(global.location?.hash || "")) return;\n    try {', "return;\n    try {", "deep link"],
-    ["VF8 too little voice is kept as a result", "js/voice-finder.js", '!["labelled", "manual", "developing"].includes(result.status)', '!["labelled", "manual", "developing", "insufficient"].includes(result.status)', "not enough heard"],
+    ["VF8 too little voice is kept as a result", "js/voice-finder.js", '!["labelled", "manual", "developing", "unclear"].includes(result.status)', '!["labelled", "manual", "developing", "unclear", "insufficient"].includes(result.status)', "not enough heard"],
     ["VF9 where files can be shared, the text goes instead of the image", "js/voice-share.js", 'if (file && typeof nav.canShare === "function" && nav.canShare({ files: [file] }))', "if (false)", "Share sends the image alone"],
-    ["VF10 a cancelled share downloads the image anyway", "js/voice-share.js", '(err && err.name === "AbortError" ? "cancelled" : download(blob, card.file))', "download(blob, card.file)", "with no share sheet"],
+    ["VF10 a cancelled share downloads the image anyway", "js/voice-share.js", 'if (name === "AbortError") return done("cancelled");', "", "with no share sheet"],
     ["VF11 the share image leaves the band unlit", "js/voice-share.js", 'litWhite: "#9b8ff5",', 'litWhite: "#e9eef6",', "Share sends the image alone"],
-    ["VF12 the result's 'how we estimate' summary is under the tap floor", "css/voice-finder.css", ".vtype-more summary {\n  display: flex;\n  align-items: center;\n  min-height: var(--min-tap);\n", ".vtype-more summary {\n  display: flex;\n  align-items: center;\n", "320 px phone"]
+    ["VF12 the result's 'how we estimate' summary is under the tap floor", "css/voice-finder.css", ".vtype-more summary {\n  display: flex;\n  align-items: center;\n  min-height: var(--min-tap);\n", ".vtype-more summary {\n  display: flex;\n  align-items: center;\n", "320 px phone"],
+    ["VF13 Start pressed while the mic opens opens it a second time", "js/voice-finder.js", "    if (st.mic === \"starting\") return;\n    st.micNote = \"\";", "    st.micNote = \"\";", "Start pressed again"],
+    ["VF14 a stale mic start reads the newer one as refused", "js/voice-finder.js", "if (gen !== micGen || st.mic !== \"starting\") return;", "if (st.mic !== \"starting\") return;", "Start pressed again"],
+    ["VF15 the finder's notes are logged as practice holds", "js/voice-finder.js", "    eng.onHoldLogged = null;\n", "", "a baritone"],
+    ["VF16 Start and Repeat drop focus to the page", "js/voice-finder.js", "    if (hadFocus) actions.querySelector(\"button\")?.focus();\n", "", "leaving the page while listening"],
+    ["VF17 the step status is a live region that talks over the singer", "js/voice-finder.js", "<p class=\"vtype-status\" id=\"vtype-status\">", "<p class=\"vtype-status\" id=\"vtype-status\" role=\"status\">", "leaving the page while listening"],
+    ["VF18 hiding the page after a finished step keeps the mic", "js/voice-finder.js", "    if (st.phase !== \"listening\" && st.mic === \"off\") return;\n", "    if (st.phase !== \"listening\") return;\n", "after a finished step"],
+    ["VF19 a mic loss throws a finished step away", "js/voice-finder.js", "    if (st.phase === \"done\") return repaintStep();\n    st.phase = \"ready\";\n    st.micNote = tx(\"lost\");", "    st.phase = \"ready\";\n    st.micNote = tx(\"lost\");", "after a finished step"],
+    ["VF20 the mic primer opens under the finder", "js/voice-finder.js", "      if (primer && primer.parentNode === doc.body) doc.body.appendChild(primer);\n", "", "mic primer opens above"],
+    ["VF21 closing a deep-linked finder gives focus to nothing", "js/voice-finder.js", ", fallbackFocus: \"#btn-voice-type\" });", " });", "deep link"],
+    ["VF22 a hand-picked type is shared as measured", "js/voice-finder.js", "    if (r.status === \"manual\") return { kicker: tx(\"cardKickerManual\"), range: \"cardRangeManual\", disclaimer: tx(\"cardDisclaimerManual\") };\n", "", "choosing by hand"],
+    ["VF23 a hand-picked type's range reads as measured today", "js/voice-finder.js", "    if (r.status === \"manual\") return tx(\"factTypical\");\n", "", "choosing by hand"],
+    ["VF24 a result from another day is shared as today's", "js/voice-finder.js", "const past = when.today ? \"\" : \"Past\";", "const past = \"\";", "from another day"],
+    ["VF25 a double tap on Share reaches the share sheet twice", "js/voice-share.js", '    if (sharing) return Promise.resolve("busy");\n', "", "double tap"],
+    ["VF26 Share stays on while the new image is drawn", "js/voice-finder.js", "    shareReady(false);\n", "", "after the names toggle"],
+    ["VF27 a refused copy says sharing failed and shows no text", "js/voice-finder.js", "failed: copyFailed ? \"shareCopyFail\" : \"shareFail\"", "failed: \"shareFail\"", "copy the browser refuses"],
+    ["VF28 home keeps another profile's result", "js/voice-finder.js", "(home.classList.contains(\"active\") ? renderEntry() : close())", "(!home.classList.contains(\"active\") && close())", "another profile"],
+    ["VF29 the last person's answers carry over to the next", "js/voice-finder.js", "    st.answers = { age: null, training: null, changing: false, hoarse: false };\n    modal.hidden = true;", "    modal.hidden = true;", "another profile"],
+    ["VF30 home forgets a result with no name and offers the test as if never taken", "js/voice-finder.js", "    if (r && r.status === \"unclear\") return { title: tx(\"unclearTitle\"), sub: tx(\"entryUnclearSub\", { range }) };\n", "", "near no type"],
+    ["VF31 a result with no name is drawn as a type", "js/voice-finder.js", "    if (r.status === \"unclear\") return `<h3 id=\"vtype-title\" tabindex=\"-1\" class=\"vtype-name\">${esc(tx(\"unclearTitle\"))}</h3>`;\n", "", "near no type"],
+    ["VF32 the result no longer says its accuracy is unmeasured", "js/voice-finder.js", "Aún no hemos medido cuántas veces coincide esta prueba con un profesor de canto. ", "", "a baritone"],
+    ["VF33 a finished test is not counted", "js/voice-finder.js", "    track(\"finder_done\");\n", "", "a baritone"],
+    ["VF34 a cancelled share is counted as a share", "js/voice-finder.js", "        if (SENT.includes(outcome)) track(\"finder_share\", { how });", "        track(\"finder_share\", { how });", "with no share sheet"],
+    ["VF35 the action rows are drawn right to left, against the reading order", "css/voice-finder.css", ".vtype-actions {\n  display: flex;\n  flex-wrap: wrap;", ".vtype-actions {\n  display: flex;\n  flex-direction: row-reverse;\n  flex-wrap: wrap;", "reading order"]
   ].map(([name, file, from, to, grep]) => ({
     name,
     file,

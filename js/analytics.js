@@ -62,7 +62,7 @@
   const WIRE_NAMES = new Set([
     "account_panel_open", "ad_click", "ad_dismiss", "ad_impression", "ad_suppressed_practice", "ad_suppressed_pro",
     "ad_unfilled", "app_open", "audio_compare", "basics_complete", "basics_incomplete", "basics_start", "comeback",
-    "experiment_expose", "experiment_forced_view", "first_track_pick", "first_win", "first_win_micro",
+    "experiment_expose", "experiment_forced_view", "finder_done", "finder_open", "finder_share", "first_track_pick", "first_win", "first_win_micro",
     "layout_session", "layout_switch", "layout_time", "loop_cards_open", "loop_goal_set", "loop_remind_click",
     "loop_tier_pick", "mic_blocked", "mic_primer_accept", "mic_primer_decline", "mic_primer_dismiss",
     "mic_primer_show", "milestone", "path_hide", "path_new", "path_open", "path_share", "practice_day", "practice_recorded", "practice_start", "pro_paid_first",

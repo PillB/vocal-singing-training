@@ -5,13 +5,18 @@
  * - a row's grade, claim, sources and voices are ones the review defines;
  * - a line the review softened is gone from the app in both languages, and the line that replaced it is there;
  * - no exercise assumes a man's or a woman's range (three steps said "male range", one "baritone warm-ups");
- * - each voice plan uses only exercises the review says serve that voice.
+ * - each voice plan uses only exercises the review says serve that voice;
+ * - an exercise whose line the review changed is not marked "ok", and one that lost a man's range is "neutralised";
+ * - the voice plans pass the evidence gate the goal sets pass (tests/node/evidence-ledger.test.mjs): no study named
+ *   before it has a record and a second reading, no study's number, nothing said for all research.
  * Each rule runs on a planted defect too, so a rule that could not see one fails here.
  */
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
+// The gate's own rules, so the plans are held to the goal sets' standard and not a copy of it.
+import { cardProblems, citedInText, looseYears, parityProblems } from "./evidence-ledger.test.mjs";
 
 const read = (f) => readFileSync(new URL(`../../${f}`, import.meta.url), "utf8");
 const plain = (x) => JSON.parse(JSON.stringify(x));
@@ -84,6 +89,27 @@ export function genderedProblems(text, lang) {
   return hit ? [`${lang}: "${hit[0]}"`] : [];
 }
 
+/**
+ * An exercise whose line the review changed (its `was` list) marked "ok", or one that lost a man's or a woman's
+ * range not marked "neutralised". The exercise is the one that now shows the new line.
+ */
+export function changeProblems(was, exercises, rows) {
+  const out = [];
+  for (const w of was) {
+    const owner = exercises.find((e) => words(e).join("\n").includes(w.now));
+    const row = owner && rows.find((r) => r.id === owner.id);
+    if (!row) continue;
+    if (row.claim === "ok") out.push(`${row.id}: its line was changed and its claim says "ok"`);
+    if (GENDERED.en.test(w.en) && row.claim !== "neutralised") out.push(`${row.id}: lost a gendered range and is "${row.claim}", not "neutralised"`);
+  }
+  return out;
+}
+
+/** The voices the review defines that neither a plan nor a proposal serves. */
+export function uncoveredVoices(voices, candidates, plans) {
+  return voices.filter((v) => !candidates.some((c) => c.for.includes(v)) && !plans.some((p) => PLAN_VOICE[p.id] === v));
+}
+
 const PLAN_VOICE = { "vt-low": "low", "vt-midlow": "midLow", "vt-mid": "mid", "vt-midhigh": "midHigh", "vt-high": "high", "vt-developing": "developing", "vt-narrative": "narrative" };
 
 /** A plan step the review does not say serves that plan's voice. */
@@ -151,8 +177,56 @@ test("every exercise the review proposes names who it is for and what it needs b
     assert.ok(c.grade in REVIEW.grades && String(c.needs || "").trim(), c.id);
     assert.ok(!IDS.includes(c.id), `${c.id}: a proposal, not a catalog exercise`);
   }
-  // Every voice the finder can name has at least one proposal or a plan.
-  for (const v of ["low", "midLow", "mid", "midHigh", "high", "developing", "narrative"]) {
-    assert.ok(REVIEW.candidates.some((c) => c.for.includes(v)) || Object.values(PLAN_VOICE).includes(v), v);
-  }
+  // Every voice the review defines has at least one proposal or a shipped plan.
+  const voices = Object.keys(REVIEW.archetypes);
+  assert.ok(voices.length >= 7, "control: the review's voices were read");
+  assert.deepEqual(uncoveredVoices(voices, REVIEW.candidates, PLANS), []);
+  // Planted: with no proposals and the narrative plan gone, the narrative voice is served by nothing.
+  const left = uncoveredVoices(voices, [], PLANS.filter((p) => p.id !== "vt-narrative"));
+  assert.ok(left.includes("narrative"), JSON.stringify(left));
+});
+
+test("an exercise whose line was changed is marked so, and one that lost a man's range is 'neutralised'", () => {
+  assert.deepEqual(changeProblems(REVIEW.was.en, EXERCISES, REVIEW.exercises), []);
+  // Planted: the row this branch first shipped, "ok" for a step that said "mid-lower male range".
+  const rows = plain(REVIEW.exercises);
+  rows.find((r) => r.id === "s2-solfege-chords").claim = "ok";
+  assert.deepEqual(changeProblems(REVIEW.was.en, EXERCISES, rows), [
+    's2-solfege-chords: its line was changed and its claim says "ok"',
+    's2-solfege-chords: lost a gendered range and is "ok", not "neutralised"'
+  ]);
+});
+
+/** A plan's card with its notes and octave settings taken out: "Do4" and "+1" are notes, not a study's numbers. */
+const NOTES = /(?:Do|Re|Mi|Fa|Sol|La|Si|[A-G])[♯♭]?\d\b|\+1\b|\boctav[ae] 0\b/g;
+function planCard(p) {
+  const strip = (w) => Object.fromEntries(Object.entries(w).map(([k, v]) => [k, String(v).replace(NOTES, "·")]));
+  return { id: p.id, grade: p.grade, es: strip(p.es), en: strip(p.en) };
+}
+
+/** What the evidence gate finds on the plans, in both languages, plus a study named in a sentence's brackets. */
+function planGate(plans) {
+  const ledger = new Map(LEDGER.sources.map((s) => [s.key, s]));
+  return plans.flatMap((p) => {
+    const card = planCard(p);
+    const text = (w) => [w.goal, w.why, w.tip].join(" ");
+    const named = ["es", "en"].flatMap((l) => [...citedInText(text(card[l])), ...looseYears(text(card[l]))].map((k) => `${p.id} ${l}: names ${k} in its text`));
+    return [...cardProblems(card, "es", ledger), ...cardProblems(card, "en", ledger), ...named, ...parityProblems(text(card.es), text(card.en)).map((x) => `${p.id}: ${x}`)];
+  });
+}
+
+test("the voice plans pass the goal sets' evidence gate: no study named before it is recorded and read twice", () => {
+  assert.ok(PLANS.length >= 7, "control: the plans were read");
+  assert.deepEqual(planGate(PLANS), []);
+  // Planted: the copy this branch first shipped.
+  const first = plain(PLANS);
+  const low = first.find((p) => p.id === "vt-low");
+  low.en.why = "In 25 singers three minutes of trills widened the range in the same session.";
+  low.en.src = "Miller 1986, 2008; Meerschman et al. 2017";
+  const narrative = first.find((p) => p.id === "vt-narrative");
+  narrative.es.why = "Los oyentes dan más peso a los formantes (Pisanski y Rendall 2011), y no hay pruebas de que bajar el tono ayude.";
+  const found = planGate(first).join(" | ");
+  for (const want of [/vt-low en: says 25/, /vt-low en: graded tradition and names a study/, /vt-low: states/, /vt-narrative es: speaks for all research/, /vt-narrative es: names Pisanski 2011 in its text/]) assert.match(found, want);
+  // Control: a note name is a note, not a number to source.
+  assert.deepEqual(planGate([{ id: "x", grade: "trad", es: { goal: "", why: "De Sol2 a Do4, a +1 octava.", tip: "", src: "Tradición." }, en: { goal: "", why: "From G2 to C4, at +1 octave.", tip: "", src: "Tradition." } }]), []);
 });

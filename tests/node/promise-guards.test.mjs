@@ -703,6 +703,10 @@ export const TRACKING_PLAN = {
   comeback: ["daysAway", "restBank"],
   experiment_expose: ["enabled", "experiment", "forced", "variant"],
   experiment_forced_view: ["enabled", "experiment", "variant"],
+  // The voice finder: counts only. Nothing it heard or named, nor which kind of result (docs/66 §12).
+  finder_done: [],
+  finder_open: [],
+  finder_share: ["how"],
   first_track_pick: ["track"],
   first_win: ["exerciseId"],
   first_win_micro: [],
@@ -767,6 +771,7 @@ export const TRACK_RELAYS = [
   "js/session-sets.js › track",
   "js/site-version.js › track",
   "js/tour.js › track",
+  "js/voice-finder.js › track",
   "js/voice-path.js › track"
 ];
 

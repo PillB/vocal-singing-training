@@ -395,7 +395,7 @@
    "grade": "trad",
    "ledger": [],
    "refs": [],
-   "claim": "ok",
+   "claim": "neutralised",
    "archetypes": [
     "low",
     "midLow",
@@ -404,7 +404,7 @@
     "high",
     "developing"
    ],
-   "note": "Teaching practice."
+   "note": "Teaching practice. A step said 'mid-lower male range'; it now says 'a comfortable middle range (the octave control moves it for your voice)'."
   },
   {
    "id": "s3-song-stanzas",
@@ -893,7 +893,7 @@
    },
    {
     "en": "Semi-occluded vocal tract (lip trills) create back pressure that supports efficient phonation — standard modern warm-up.",
-    "now": "Lip trills partly close the mouth, which raises the air pressure above the vocal folds and can let them vibrate with less effort. In singers the measured effects are small and mixed, but it is a safe, standard warm-up."
+    "now": "Lip trills partly close the mouth, which raises the air pressure above the vocal folds and can let them vibrate with less effort. In adults without voice training, studies of these exercises found less effort to start the voice; they did not include singers. It is a safe, standard warm-up."
    },
    {
     "en": "Broken-chord patterns train interval accuracy and ear–voice coordination used in baritone warm-ups.",
@@ -967,7 +967,7 @@
    },
    {
     "es": "El tracto semi-ocluido (trinos) da contrapresion y favorece fonación eficiente: calentamiento moderno estándar.",
-    "now": "Los trinos cierran a medias la boca: sube la presión del aire sobre las cuerdas vocales y pueden vibrar con menos esfuerzo. En cantantes los efectos medidos son pequeños y variables, pero es un calentamiento seguro y habitual."
+    "now": "Los trinos cierran a medias la boca: sube la presión del aire sobre las cuerdas vocales y pueden vibrar con menos esfuerzo. En adultos sin formación vocal, los estudios de estos ejercicios encontraron menos esfuerzo para arrancar la voz; no incluían cantantes. Es un calentamiento seguro y habitual."
    },
    {
     "es": "Contrastar articulación entrena agilidad y gestión del aire.",

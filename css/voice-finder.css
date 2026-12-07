@@ -504,6 +504,30 @@
   font-weight: 650;
   color: var(--success);
 }
+/* A copy that failed: the sentence, selected, to copy by hand. */
+.vtype-share-text {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  margin: 0.4rem 0 0;
+  padding: 0.55rem 0.65rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: rgba(12, 18, 28, 0.6);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.88rem;
+  line-height: 1.45;
+  resize: vertical;
+}
+.vtype-share-text[hidden] {
+  display: none;
+}
+/* Start while the microphone opens: in place and focusable, but it does nothing. */
+.vtype-card .btn[aria-disabled="true"] {
+  opacity: 0.55;
+  cursor: progress;
+}
 
 /* —— A phone: the dialog is a sheet that rises from the bottom edge —— */
 @media (max-width: 640px) {

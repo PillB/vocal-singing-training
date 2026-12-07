@@ -141,6 +141,11 @@ export const EVENT_NAMES = new Set([
   "comeback",
   "experiment_expose",
   "experiment_forced_view",
+  // Voice finder (js/voice-finder.js), added 2026-12-01. Counts only: no prop
+  // says what the test heard or named. Sent from the same code in every arm.
+  "finder_done",
+  "finder_open",
+  "finder_share",
   "first_track_pick",
   "first_win",
   "first_win_micro",

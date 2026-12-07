@@ -1243,14 +1243,6 @@
     return Array.isArray(global.VT_VOICE_SETS) ? global.VT_VOICE_SETS : [];
   }
 
-  /**
-   * The set as analytics names it. A voice-type plan goes as "voice-plan" only:
-   * its own id says which band the test measured, and "vt-developing" would
-   * say the singer is under 16 or on hormone treatment (docs/66).
-   */
-  function eventSetId(set) {
-    return set.kind === "voice" ? "voice-plan" : set.id;
-  }
 
   /**
    * A set ready to run and to show, in the page's language. Steps whose
@@ -1378,7 +1370,12 @@
     if (set.kind === "skill" && !skillAccess().allowed) return null;
     closeDialogs();
     if (hooks.getTab?.() !== set.track) hooks.setTab?.(set.track);
-    track("set_start", { set: eventSetId(set), track: set.track, steps: set.order.length, sec: set.totalSec });
+    // A voice-type plan's events say "voice-plan" and its track only: its id,
+    // length, step count or steps practised would each say which plan ran, so
+    // which band the test measured, and the changing voice's plan would say
+    // the singer is under 16 or on hormone treatment (docs/66).
+    if (set.kind === "voice") track("set_start", { set: "voice-plan", track: set.track });
+    else track("set_start", { set: set.id, track: set.track, steps: set.order.length, sec: set.totalSec });
     return (
       hooks.startSet?.({
         order: set.order,
@@ -1682,7 +1679,8 @@
     const set = resolve(session.set);
     if (!set) return false;
     const n = practisedCount(set.order);
-    track("set_complete", { set: eventSetId(set), track: set.track, practiced: n, steps: set.order.length });
+    if (set.kind === "voice") track("set_complete", { set: "voice-plan", track: set.track });
+    else track("set_complete", { set: set.id, track: set.track, practiced: n, steps: set.order.length });
     // Sets keep no record of their own; Tu camino keeps the one that a set was finished.
     // Only established goal routines earn their existing set milestone.
     noteGoalCompletion(set, n);

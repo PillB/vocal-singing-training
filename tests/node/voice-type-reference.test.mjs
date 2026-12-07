@@ -40,6 +40,7 @@ function drift(mod, ref) {
   }
   same("prior", mod.PRIOR, c.prior.values);
   same("minBandSt", mod.MIN_BAND_ST, c.rules.minBandSt);
+  same("fitMin", mod.FIT_MIN, c.rules.fitMin);
   same("planSpans", mod.PITCH_SPANS, ref.planSpans.spans);
   return out;
 }
@@ -92,16 +93,19 @@ const midiOf = (name) => {
   return 12 * (Number(m[3]) + 1) + NOTE[m[1]] + (m[2] === "#" ? 1 : m[2] === "b" ? -1 : 0);
 };
 
-function profiles() {
+function profiles(source) {
   const win = {};
   win.window = win;
-  runInNewContext(read("js/practice-profiles.js"), win);
+  runInNewContext(source, win);
   return win.VT_PRACTICE_PROFILES;
 }
 
-/** What each pitched exercise really asks for at octave 0, read from where it is defined. */
-function actualSpans() {
-  const P = profiles();
+const PROFILES_SRC = read("js/practice-profiles.js");
+const MODES_SRC = read("js/practice-modes.js");
+
+/** What each pitched exercise really asks for at octave 0, read from where it is defined (or a planted copy). */
+function actualSpans(profilesSrc = PROFILES_SRC, modesSrc = MODES_SRC) {
+  const P = profiles(profilesSrc);
   const out = {};
   for (const id of ["s21-chest-resonance", "s22-mid-voice-hola", "s23-mask-ya", "s24-nana-high"]) {
     const notes = P[id].zones.flatMap((z) => z.notes).map(midiOf);
@@ -111,17 +115,26 @@ function actualSpans() {
   out["s27-lip-trill-solfege"] = [s27.rootMidi, s27.topRootMidi + 7];
   const s10 = P["s10-five-note"].roots;
   out["s10-five-note"] = [Math.min(...s10), Math.max(...s10) + 7];
-  const hum = /const PZ_HUM = \{[^}]*?notes: \[([\d,\s]+)\]/.exec(read("js/practice-modes.js"));
+  const hum = /const PZ_HUM = \{[^}]*?notes: \[([\d,\s]+)\]/.exec(modesSrc);
   const humNotes = hum[1].split(",").map(Number);
   out["s7-humming"] = [Math.min(...humNotes), Math.max(...humNotes)];
   return out;
 }
 
+/** A source with one exact passage replaced, refusing a passage that moved. */
+function plant(source, from, to) {
+  assert.equal(source.split(from).length, 2, `source drift: "${from}" moved; review this test`);
+  return source.replace(from, to);
+}
+
 test("plan note spans match the exercises' own notes", () => {
-  const actual = actualSpans();
-  assert.deepEqual(T.PITCH_SPANS, actual);
-  // Planted: an exercise that moved its notes up a tone.
-  const moved = JSON.parse(JSON.stringify(actual));
-  moved["s24-nana-high"][1] += 2;
-  assert.notDeepEqual(T.PITCH_SPANS, moved);
+  assert.deepEqual(T.PITCH_SPANS, actualSpans());
+  // Planted in the exercises themselves: the reader must see a zone that moved
+  // its top note up a tone, and a hum pattern that moved, or a plan's top-of-band
+  // check would run on notes the exercise no longer sings.
+  const nana = plant(PROFILES_SRC, 'notes: ["G3", "A3", "B3", "C4", "B3", "A3"]', 'notes: ["G3", "A3", "B3", "D4", "B3", "A3"]');
+  assert.deepEqual(actualSpans(nana)["s24-nana-high"], [55, 62]);
+  assert.notDeepEqual(T.PITCH_SPANS, actualSpans(nana));
+  const hum = plant(MODES_SRC, "notes: [48, 50, 52, 53, 55]", "notes: [48, 50, 52, 53, 57]");
+  assert.deepEqual(actualSpans(PROFILES_SRC, hum)["s7-humming"], [48, 57]);
 });

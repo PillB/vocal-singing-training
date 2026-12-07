@@ -334,16 +334,18 @@
 
     /**
      * Forget one profile's practice on this browser and keep the profile:
-     * the same keys deleteProfile() removes, for any profile, the main one
+     * the practice keys deleteProfile() removes, for any profile, the main one
      * included (its keys are the unscoped ones). Writes nothing a sync would
-     * hear about.
+     * hear about. Voice-type results stay: they are device-only and never
+     * synced, so a sync handover that clears practice to put it aside could
+     * not put them back (docs/66 §8); deleteProfile() still removes them.
      * @param {string} [profileId] Whose record; the active profile when omitted.
      * @returns {{ ok: boolean }} Result.
      */
     clearProfileData(profileId) {
       const id = profileId || this.getActiveProfileId();
       try {
-        [LS.progress, LS.holdLogs, LS.weekPlan, LS.reviews, LS.goals, LS.achievements, LS.days, LS.loop, LS.voiceType].forEach(
+        [LS.progress, LS.holdLogs, LS.weekPlan, LS.reviews, LS.goals, LS.achievements, LS.days, LS.loop].forEach(
           (base) => localStorage.removeItem(scopedKey(base, id))
         );
       } catch {

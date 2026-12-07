@@ -4,7 +4,7 @@
  * The microphone is a synthetic singer (tests/helpers/pitch-sim.js rendering the contours of
  * tests/helpers/voice-type-voices.cjs), played into the app's own practice engine, so every step hears a
  * voice of known pitch through the real detector. What is pinned here, each with the defect it would let
- * through (`node qa/mutate.mjs voicefinder`, VF1–VF12; the estimate's own rules are VTY1–VTY24):
+ * through (`node qa/mutate.mjs voicefinder`, VF1–VF24; the estimate's own rules are VTY1–VTY31):
  *
  * - the way in: one card on home, in both languages; the dialog takes focus and gives it back;
  * - the intro: Start without the two answers says so; a hoarse day rests instead of testing;
@@ -16,7 +16,15 @@
  * - the plan sets the exercises' octave and runs as a set; the speaking plan leaves the octave alone;
  * - sharing: the image is files-only where files can be shared, the text where only text can, a download
  *   otherwise; a cancelled share says nothing; the names can be left off; the lit keys are the band;
- * - a deep link opens the finder; every control is at least 44 px on a 320 px phone.
+ * - a deep link opens the finder and gives focus to the home card on close; every control is at least 44 px
+ *   on a 320 px phone;
+ * - the microphone: Start pressed again while it opens, or a close and reopen meanwhile, never reads as refused;
+ *   the last exercise's hold log is silenced while the finder sings; hiding the page or losing the mic after a
+ *   finished step keeps the step; focus follows Start and Repeat; nothing is announced while the singer sings;
+ *   the mic primer opens above the finder;
+ * - a hand-picked type is shared as the singer's choice, a result from another day with its own date;
+ *   a double tap shares once; Share waits for the new image after the names toggle; a failed copy shows the text;
+ * - another profile's home card and answers never carry over.
  */
 const { test, expect } = require("@playwright/test");
 const fs = require("fs");
@@ -28,12 +36,16 @@ const SIM = fs.readFileSync(path.join(__dirname, "helpers", "pitch-sim.js"), "ut
 const VOICES = fs.readFileSync(path.join(__dirname, "helpers", "voice-type-voices.cjs"), "utf8");
 const STEPS = ["speak", "glide", "low", "high", "song"];
 
-/** A labelled result as js/voice-type.js keeps it: names, band, date; nothing heard. */
-const STORED_BARITONE = { status: "labelled", candidates: ["baritone", "bass"], confidence: "low", band: { low: 45, high: 65 }, center: 52, sung: true, shiftAt: 62.5, zone: "midLow", at: 1 };
+/** A labelled result as js/voice-type.js keeps it: names, band, date; nothing heard. Measured on 1 Oct 2026, at noon UTC. */
+const STORED_AT = Date.UTC(2026, 9, 1, 12);
+const STORED_BARITONE = { status: "labelled", candidates: ["baritone", "bass"], confidence: "low", band: { low: 45, high: 65 }, center: 52, sung: true, shiftAt: 62.5, zone: "midLow", at: STORED_AT };
 
 /**
  * @param {import('@playwright/test').Page} page
- * @param {{ lang?: string, stored?: object[], mic?: "sim"|"denied", share?: "files"|"text"|"none"|"abort", hash?: string }} o
+ * @param {{ lang?: string, stored?: object[], mic?: "sim"|"denied", micDelay?: number, share?: "files"|"text"|"none"|"abort"|"slow",
+ *   clip?: "ok"|"deny", hash?: string }} o
+ *   micDelay: ms before the microphone answers (a permission prompt); share "slow": the sheet stays open 800 ms and a
+ *   second share meanwhile is refused as browsers do (InvalidStateError).
  */
 async function boot(page, o = {}) {
   await page.addInitScript(
@@ -56,13 +68,14 @@ async function boot(page, o = {}) {
   await page.addInitScript({ content: SIM });
   await page.addInitScript({ content: VOICES });
   await page.addInitScript(
-    ({ mic, share }) => {
+    ({ mic, micDelay, share, clip }) => {
       let ac = null;
       let out = null;
       let src = null;
       window.__mics = 0;
       navigator.mediaDevices.getUserMedia = async () => {
         window.__mics += 1;
+        if (micDelay) await new Promise((r) => setTimeout(r, micDelay));
         if (mic === "denied") throw new DOMException("Permission denied", "NotAllowedError");
         ac = ac || new AudioContext();
         if (ac.state !== "running") await ac.resume().catch(() => {});
@@ -85,30 +98,55 @@ async function boot(page, o = {}) {
         return spec.sec;
       };
       window.__shared = [];
+      window.__shareCalls = 0;
       window.__copied = null;
       const nav = navigator;
-      Object.defineProperty(nav, "clipboard", { configurable: true, value: { writeText: async (t) => (window.__copied = t) } });
+      const writeText = async (t) => {
+        if (clip === "deny") throw new DOMException("not allowed", "NotAllowedError");
+        window.__copied = t;
+      };
+      Object.defineProperty(nav, "clipboard", { configurable: true, value: { writeText } });
       if (share === "none") {
         Object.defineProperty(nav, "share", { configurable: true, value: undefined });
         Object.defineProperty(nav, "canShare", { configurable: true, value: undefined });
         return;
       }
-      Object.defineProperty(nav, "canShare", { configurable: true, value: (d) => share === "files" && !!(d && d.files) });
+      Object.defineProperty(nav, "canShare", { configurable: true, value: (d) => (share === "files" || share === "slow") && !!(d && d.files) });
+      let open = false;
       Object.defineProperty(nav, "share", {
         configurable: true,
         value: async (d) => {
+          window.__shareCalls += 1;
           if (share === "abort") throw new DOMException("cancelled", "AbortError");
+          if (open) throw new DOMException("An earlier share has not yet completed.", "InvalidStateError");
+          open = true;
+          if (share === "slow") await new Promise((r) => setTimeout(r, 800));
+          open = false;
           window.__shared.push({ keys: Object.keys(d).sort(), text: d.text || null, files: (d.files || []).map((f) => ({ name: f.name, type: f.type, size: f.size })) });
         }
       });
     },
-    { mic: o.mic || "sim", share: o.share || "files" }
+    { mic: o.mic || "sim", micDelay: o.micDelay || 0, share: o.share || "files", clip: o.clip || "ok" }
   );
   await page.goto(`${BASE}/?e2e${o.hash || ""}`, { waitUntil: "domcontentloaded" });
   await page.waitForFunction(() => !!window.VTVoiceFinder && !!document.querySelector("#btn-voice-type") && !!window.VTApp?.getState?.().practice);
 }
 
 const state = (page) => page.evaluate(() => window.VTVoiceFinder.state());
+
+/** Every analytics event raised from here on, as [name, props], read back by `events(page)`. */
+async function recordEvents(page) {
+  await page.evaluate(() => {
+    const a = window.VTAnalytics;
+    const send = a.track;
+    window.__events = [];
+    a.track = (name, props) => {
+      window.__events.push([name, JSON.parse(JSON.stringify(props || {}))]);
+      return send(name, props);
+    };
+  });
+}
+const events = (page) => page.evaluate(() => window.__events.filter(([n]) => n.startsWith("finder_")));
 
 async function openFinder(page) {
   await page.locator("#btn-voice-type").click();
@@ -154,6 +192,32 @@ async function runSteps(page, singer, quiet = []) {
     await page.locator('#vtype [data-vt="next"]').click();
   }
   await page.waitForFunction(() => window.VTVoiceFinder.state().screen === "result", null, { timeout: 10000 });
+}
+
+/**
+ * Neighbours in reading order (the DOM, as a screen reader goes) whose places on screen go back: the second
+ * above the first, or left of it on the same row. Blocks only (headings, paragraphs, each fact, the keyboard,
+ * buttons, summaries), every <details> open, nothing aria-hidden; the visually hidden live region is heard, not
+ * seen, so it has no place to compare.
+ */
+async function readingOrderFaults(page) {
+  return page.evaluate(() => {
+    const S = "h2,h3,h4,p,figure,.vtype-facts > div,button,summary,.vtype-preview,textarea";
+    document.querySelectorAll("#vtype details").forEach((d) => (d.open = true));
+    const blocks = [...document.querySelectorAll(`#vtype :is(${S})`)].filter(
+      (el) => el.getClientRects().length && !el.closest("[aria-hidden='true'],[hidden],.sr-only") && !el.parentElement.closest(S)
+    );
+    const name = (el) => `${el.tagName.toLowerCase()} "${el.textContent.trim().slice(0, 24)}"`;
+    const out = [];
+    for (let i = 1; i < blocks.length; i += 1) {
+      const a = blocks[i - 1].getBoundingClientRect();
+      const b = blocks[i].getBoundingClientRect();
+      const nextRow = b.top >= a.bottom - 2;
+      const sameRowRight = b.top < a.bottom - 2 && b.bottom > a.top + 2 && b.left >= a.right - 2;
+      if (!nextRow && !sameRowRight) out.push(`${name(blocks[i])} is read after ${name(blocks[i - 1])} but sits before it`);
+    }
+    return { n: blocks.length, out };
+  });
 }
 
 /** Every visible control in the dialog that is smaller than the tap floor. */
@@ -225,7 +289,13 @@ test.describe("through the five steps", () => {
       const e = window.VTApp.getState().practice;
       window.__onFrame = e.onFrame;
       window.__onStatus = e.onStatus;
+      // The last exercise's hold log and recording callbacks, as app.js leaves them after a take.
+      window.__holds = [];
+      window.__takes = 0;
+      window.__onHold = e.onHoldLogged = (sec) => window.__holds.push(sec);
+      window.__onTake = e.onRecordingReady = () => (window.__takes += 1);
     });
+    await recordEvents(page);
     await openFinder(page);
     await answer(page, "25+", "none");
     await page.locator('#vtype [data-vt="begin"]').click();
@@ -235,6 +305,8 @@ test.describe("through the five steps", () => {
     await runSteps(page, "baritone");
     expect(await page.evaluate(() => window.__mics), "the microphone was opened once for all five steps").toBe(1);
     const s = await state(page);
+    // The song and the sentence each held a voice for 2 s or more: none of it is a practice hold or a take.
+    expect(await page.evaluate(() => [window.__holds, window.__takes])).toEqual([[], 0]);
     expect(s.result.status).toBe("labelled");
     expect(s.result.candidates.length).toBeGreaterThanOrEqual(2);
     expect(s.result.candidates).toContain("baritone");
@@ -243,8 +315,13 @@ test.describe("through the five steps", () => {
     expect(Math.round(s.result.band.high)).toBe(65);
     await expect(page.locator("#vtype-title")).toHaveAttribute("data-vt-names", new RegExp("baritone"));
     await expect(page.locator("#vtype .vtype-pill")).toHaveText("Provisional");
+    await expect(page.locator("#vtype .vtype-k").first()).toContainText("Tu voz hoy se parece a");
+    await expect(page.locator("#vtype .vtype-facts")).toContainText("Rango cómodo hoy");
     await expect(page.locator("#vtype .vtype-facts")).toContainText("La2 – Fa4 (20 semitonos)");
     await expect(page.locator("#vtype .vtype-honest")).toContainText("no un diagnóstico");
+    await expect(page.locator("#vtype .vtype-honest")).toContainText("Aún no hemos medido cuántas veces coincide esta prueba con un profesor de canto.");
+    // Analytics heard that the finder was opened and a test finished: no name, band, zone or kind of result.
+    expect(await events(page)).toEqual([["finder_open", {}], ["finder_done", {}]]);
     // The keyboard lights the band and nothing else: A2 (45) to F4 (65), 21 keys.
     expect(await page.locator("#vtype .vtype-keys rect.is-in").evaluateAll((r) => r.map((x) => Number(x.dataset.midi)).sort((a, b) => a - b))).toEqual(
       Array.from({ length: 21 }, (_, i) => 45 + i)
@@ -260,11 +337,17 @@ test.describe("through the five steps", () => {
     await page.locator('#vtype .vtype-actions [data-vt="close"]').click();
     const restored = await page.evaluate(() => {
       const e = window.VTApp.getState().practice;
-      return { frame: e.onFrame === window.__onFrame, status: e.onStatus === window.__onStatus, running: !!e.running };
+      return {
+        frame: e.onFrame === window.__onFrame,
+        status: e.onStatus === window.__onStatus,
+        hold: e.onHoldLogged === window.__onHold,
+        take: e.onRecordingReady === window.__onTake,
+        running: !!e.running
+      };
     });
-    expect(restored).toEqual({ frame: true, status: true, running: false });
+    expect(restored).toEqual({ frame: true, status: true, hold: true, take: true, running: false });
     // Home now says what was found; opening again shows the result, not the test.
-    await expect(page.locator("#btn-voice-type")).toContainText("Tu voz hoy:");
+    await expect(page.locator("#btn-voice-type")).toContainText("Tu voz se parece a barítono");
     await openFinder(page);
     expect((await state(page)).screen).toBe("result");
     await expect(page.locator("#vtype .vtype-facts")).toContainText("Cambio de registro");
@@ -343,6 +426,24 @@ test.describe("other ways through", () => {
     await expect(page.locator("#vtype .vtype-k").first()).toContainText("Elegiste");
     // The plan stays inside the tenor's usual band (C3–A4).
     expect(s.plan.top).toBeLessThanOrEqual(69);
+    // Nothing was sung: the range is the type's usual one, never "comfortable today", here or in what is shared.
+    await expect(page.locator("#vtype .vtype-facts")).toContainText("Rango típico de esta voz");
+    await expect(page.locator("#vtype .vtype-facts")).not.toContainText("Rango cómodo");
+    await expect(page.locator("#vtype .vtype-keys")).toHaveAttribute("aria-label", /^Rango típico de esta voz/);
+    await expect(page.locator("#vtype [data-vt='label']")).toHaveCount(0);
+    await page.locator('#vtype [data-vt="copy"]').click();
+    await expect(page.locator("#vtype-share-status")).toHaveText("Texto copiado.");
+    const text = await page.evaluate(() => window.__copied);
+    expect(text).toMatch(/^Mi tipo de voz: tenor \(rango típico Do3–La4\)\. Lo elegí yo, sin medir\./);
+    expect(text).not.toMatch(/se parece|rango cómodo|diagnóstico/);
+    const card = await page.evaluate(() => {
+      const c = window.VTVoiceFinder.shareCard();
+      return [c.kicker, c.range, c.disclaimer, c.pill];
+    });
+    expect(card).toEqual(["Mi tipo de voz", "Rango típico: Do3–La4", "Sin medir · elegido por mí", ""]);
+    await page.locator('#vtype .vtype-actions [data-vt="close"]').click();
+    await expect(page.locator("#btn-voice-type")).toContainText("Tu tipo de voz: tenor");
+    await expect(page.locator("#btn-voice-type")).toContainText("Elegido a mano");
   });
 
   test("a refused microphone: try again, choose by hand, or close", async ({ page }) => {
@@ -376,17 +477,148 @@ test.describe("other ways through", () => {
     await page.evaluate(() => delete document.visibilityState);
     await page.locator('#vtype [data-vt="skip"]').click();
     await waitPhase(page, "glide", "ready");
-    await page.locator('#vtype [data-vt="listen"]').click();
+    // Start by keyboard: the button it was on is replaced, and focus goes to the one in its place.
+    await page.locator('#vtype [data-vt="listen"]').focus();
+    await page.keyboard.press("Enter");
     await waitPhase(page, "glide", "listening");
     await expect(page.locator('#vtype [data-vt="tap"]')).toBeVisible();
+    await expect(page.locator('#vtype [data-vt="tap"]')).toBeFocused();
+    // Nothing is announced while the singer sings: the status is no live region, and a tap says nothing.
+    await expect(page.locator("#vtype-status")).not.toHaveAttribute("role", /./);
+    await expect(page.locator("#vtype-status")).not.toHaveAttribute("aria-live", /./);
+    await page.keyboard.press("Enter");
+    expect((await state(page)).phase).toBe("listening");
+    await expect(page.locator("#vtype-live")).toHaveText("");
+    // Repeat by keyboard keeps focus in the dialog too, so Escape still closes it.
+    await page.locator('#vtype [data-vt="redo"]').focus();
+    await page.keyboard.press("Enter");
+    await waitPhase(page, "glide", "listening");
+    expect(await page.evaluate(() => !!document.activeElement.closest("#vtype-step-actions"))).toBe(true);
+    await page.keyboard.press("Escape");
+    await expect(page.locator("#vtype")).toBeHidden();
+  });
+
+  test("leaving the page, or losing the mic, after a finished step gives the mic back and keeps the step", async ({ page }) => {
+    await boot(page);
+    await openFinder(page);
+    await answer(page, "25+", "none");
+    await page.locator('#vtype [data-vt="begin"]').click();
+    await waitPhase(page, "speak", "listening");
+    await page.evaluate(() => window.__sing("baritone", "speak"));
+    await waitPhase(page, "speak", "done", 30000);
+    const heard = await page.locator("#vtype-now").textContent();
+    await page.evaluate(() => {
+      Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "hidden" });
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    await expect.poll(() => page.evaluate(() => !!window.VTApp.getState().practice.running)).toBe(false);
+    expect(await state(page)).toMatchObject({ step: "speak", phase: "done", mic: "off" });
+    await expect(page.locator('#vtype [data-vt="next"]')).toBeVisible();
+    await expect(page.locator("#vtype-now")).toHaveText(heard);
+    await page.evaluate(() => delete document.visibilityState);
+    // Next goes on to the next step, whose Start opens the microphone again.
+    await page.locator('#vtype [data-vt="next"]').click();
+    await waitPhase(page, "glide", "ready");
+    await page.locator('#vtype [data-vt="listen"]').click();
+    await waitPhase(page, "glide", "listening");
+    expect(await page.evaluate(() => window.__mics)).toBe(2);
+    await page.locator('#vtype [data-vt="done"]').click();
+    await waitPhase(page, "glide", "done");
+    // The mic cuts out on a finished step: the step stays finished.
+    await page.evaluate(() => window.VTApp.getState().practice.onStatus("mic-ended"));
+    expect(await state(page)).toMatchObject({ step: "glide", phase: "done", mic: "off" });
+    await expect(page.locator('#vtype [data-vt="next"]')).toBeVisible();
+  });
+
+  test("Start pressed again while the mic opens, or a close and reopen meanwhile, never reads as refused", async ({ page }) => {
+    await boot(page, { micDelay: 900 });
+    await openFinder(page);
+    await answer(page, "25+", "none");
+    await page.locator('#vtype [data-vt="begin"]').click();
+    expect((await state(page)).mic).toBe("starting");
+    const start = page.locator('#vtype [data-vt="listen"]');
+    await expect(start).toHaveAttribute("aria-disabled", "true");
+    await start.focus();
+    await page.keyboard.press("Enter");
+    await waitPhase(page, "speak", "listening");
+    expect(await state(page)).toMatchObject({ screen: "step", mic: "on" });
+    expect(await page.evaluate(() => window.__mics), "one microphone, not a second start that cancels the first").toBe(1);
+    await page.keyboard.press("Escape");
+    await expect(page.locator("#vtype")).toBeHidden();
+
+    // Closed while the mic opens, reopened and started again before the first answer comes.
+    await openFinder(page);
+    await answer(page, "25+", "none");
+    await page.locator('#vtype [data-vt="begin"]').click();
+    await page.keyboard.press("Escape");
+    await openFinder(page);
+    await answer(page, "25+", "none");
+    await page.locator('#vtype [data-vt="begin"]').click();
+    await waitPhase(page, "speak", "listening");
+    await page.waitForTimeout(400);
+    expect(await state(page)).toMatchObject({ screen: "step", phase: "listening", mic: "on" });
+    await expect(page.locator("#vtype-title")).not.toHaveText("No podemos usar el micrófono");
+  });
+
+  test("the mic primer opens above the finder, and its Continue starts the test", async ({ page }) => {
+    await boot(page);
+    // The primer was made on an earlier page visit, before the finder's dialog existed.
+    await page.evaluate(() => {
+      window.VTTour.showMicPrimer(() => {});
+      document.querySelector("#mic-primer [data-primer-no]").click();
+      window.VTTour.needsMicPrimer = () => true;
+    });
+    await openFinder(page);
+    await answer(page, "25+", "none");
+    await page.locator('#vtype [data-vt="begin"]').click();
+    const primer = page.locator("#mic-primer");
+    await expect(primer).toBeVisible();
+    const onTop = await page.evaluate(() => {
+      const ok = document.querySelector("#mic-primer [data-primer-ok]");
+      const r = ok.getBoundingClientRect();
+      return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === ok;
+    });
+    expect(onTop, "the primer's button is the element under its own centre").toBe(true);
+    await page.evaluate(() => (window.VTTour.needsMicPrimer = () => false));
+    await page.locator("#mic-primer [data-primer-ok]").click();
+    await waitPhase(page, "speak", "listening");
   });
 
   test("a deep link opens the finder, and closing it clears the address", async ({ page }) => {
     await boot(page, { hash: "#tipo-de-voz" });
     await expect(page.locator("#vtype")).toBeVisible();
-    await page.locator('#vtype [data-vt="close"]').first().click();
+    await page.keyboard.press("Escape");
     await expect(page.locator("#vtype")).toBeHidden();
     expect(await page.evaluate(() => location.hash)).toBe("");
+    // There was no opener: focus goes to the home card, not to nothing.
+    await expect(page.locator("#btn-voice-type")).toBeFocused();
+  });
+
+  test("another profile's home card and answers never carry over", async ({ page }) => {
+    await boot(page, { stored: [STORED_BARITONE] });
+    await expect(page.locator("#btn-voice-type")).toContainText("barítono");
+    await openFinder(page);
+    await page.locator('#vtype [data-vt="retake"]').first().click();
+    await answer(page, "u16", "none");
+    await page.locator('#vtype [data-vt="flag"][data-group="changing"]').click();
+    await page.keyboard.press("Escape");
+    // Somebody else at home switches to their own profile (in Historial) and comes back home.
+    await page.evaluate(() => {
+      window.VTStorage.createProfile("Bea", { maxSlots: 3 });
+      window.VTApp.setView("history");
+      window.VTApp.setView("home");
+    });
+    await expect(page.locator("#btn-voice-type")).toContainText("¿Qué tipo de voz tienes?");
+    await openFinder(page);
+    expect((await state(page)).screen).toBe("intro");
+    expect(await page.locator('#vtype [aria-pressed="true"]').count(), "no answer of the last person is pressed").toBe(0);
+    // Another tab switching back to the first profile redraws this tab's card too.
+    await page.keyboard.press("Escape");
+    await page.evaluate(() => {
+      window.VTStorage.setActiveProfile("default");
+      window.dispatchEvent(new StorageEvent("storage", { key: "vt_profiles_v1" }));
+    });
+    await expect(page.locator("#btn-voice-type")).toContainText("barítono");
   });
 });
 
@@ -403,6 +635,7 @@ test.describe("the result, its plans and sharing", () => {
 
   test("Share sends the image alone where files can be shared; the lit keys are the band", async ({ page }) => {
     await boot(page, { stored: [STORED_BARITONE] });
+    await recordEvents(page);
     await openFinder(page);
     await expect(page.locator("#vtype-preview img")).toHaveCount(1);
     const px = await page.evaluate(async () => {
@@ -429,8 +662,117 @@ test.describe("the result, its plans and sharing", () => {
     const sent = await page.evaluate(() => window.__shared[0]);
     expect(sent.keys).toEqual(["files"]);
     expect(sent.files[0].type).toBe("image/png");
-    expect(sent.files[0].name).toMatch(/^mi-voz-\d{4}-\d{2}-\d{2}\.png$/);
+    expect(sent.files[0].name, "named for the day it was measured, not today").toBe("mi-voz-2026-10-01.png");
     expect(sent.files[0].size).toBeGreaterThan(20000);
+    // Counted as a share and how; opening a kept result is counted as an open, and no test was finished.
+    expect(await events(page)).toEqual([["finder_open", {}], ["finder_share", { how: "share" }]]);
+  });
+
+  test("near no type: no name anywhere, the band, its plan and a range-only card", async ({ page }) => {
+    const unclear = { status: "unclear", band: { low: 36, high: 42 }, center: 39, sung: true, zone: "low", at: STORED_AT };
+    await boot(page, { stored: [unclear] });
+    await expect(page.locator("#btn-voice-type")).toContainText("Ningún tipo encaja claro");
+    await expect(page.locator("#btn-voice-type")).toContainText("Sin tipo claro · Do2–Fa♯2");
+    await openFinder(page);
+    await expect(page.locator("#vtype-title")).toHaveText("Ningún tipo encaja claro");
+    await expect(page.locator("#vtype-title")).not.toHaveAttribute("data-vt-names", /./);
+    await expect(page.locator("#vtype .vtype-pill")).toHaveCount(0);
+    await expect(page.locator("#vtype .vtype-honest")).toContainText("no se parece lo bastante a ninguno de los seis tipos");
+    await expect(page.locator("#vtype .vtype-facts")).toContainText("Do2 – Fa♯2 (6 semitonos)");
+    expect(await page.locator("#vtype .vtype-keys rect.is-in").evaluateAll((r) => r.map((x) => Number(x.dataset.midi)))).toHaveLength(7);
+    await expect(page.locator('#vtype [data-vt="startset"]').first()).toHaveAttribute("data-set-id", "vt-low");
+    await expect(page.locator('#vtype [data-vt="label"]'), "no names to leave off").toHaveCount(0);
+    const card = await page.evaluate(() => {
+      const c = window.VTVoiceFinder.shareCard();
+      return { title: c.title, alt: c.alt, pill: c.pill, text: c.text };
+    });
+    expect(card.title).toBe("Do2–Fa♯2");
+    expect(`${card.alt}${card.pill}`).toBe("");
+    expect(card.text).not.toMatch(/bajo|barítono|tenor|contralto|mezzo|soprano/i);
+    await expect(page.locator("#vtype")).not.toContainText(/Tu voz (hoy )?se parece a/);
+  });
+
+  test("a result from another day is shown, drawn and shared with its own date, never as today's", async ({ page }) => {
+    await boot(page, { stored: [STORED_BARITONE], share: "text" });
+    await openFinder(page);
+    await expect(page.locator("#vtype .vtype-k").first()).toContainText("El 1 oct 2026 tu voz se parecía a");
+    await expect(page.locator("#vtype .vtype-facts")).toContainText("Rango cómodo ese día");
+    const card = await page.evaluate(() => {
+      const c = window.VTVoiceFinder.shareCard();
+      return [c.kicker, c.date, c.file];
+    });
+    expect(card).toEqual(["Mi voz se parecía a", "1 oct 2026", "mi-voz-2026-10-01.png"]);
+    await expect(page.locator("#vtype-preview img")).toHaveCount(1);
+    await page.locator('#vtype [data-vt="share"]').click();
+    await page.waitForFunction(() => window.__shared.length === 1, null, { timeout: 5000 });
+    const text = await page.evaluate(() => window.__shared[0].text);
+    expect(text).toMatch(/^El 1 oct 2026 mi voz se parecía a barítono o bajo/);
+    expect(text).not.toMatch(/\bhoy\b/);
+  });
+
+  test("a double tap on Share shares once and downloads nothing", async ({ page }) => {
+    await boot(page, { stored: [STORED_BARITONE], share: "slow" });
+    let downloads = 0;
+    page.on("download", () => (downloads += 1));
+    await openFinder(page);
+    await expect(page.locator("#vtype-preview img")).toHaveCount(1);
+    const share = page.locator('#vtype [data-vt="share"]');
+    await share.click();
+    await share.click();
+    await page.waitForFunction(() => window.__shared.length === 1, null, { timeout: 5000 });
+    await page.waitForTimeout(300);
+    expect(await page.evaluate(() => window.__shareCalls), "the second tap never reached the share sheet").toBe(1);
+    expect(downloads).toBe(0);
+    await expect(page.locator("#vtype-share-status")).not.toContainText("descargada");
+  });
+
+  test("after the names toggle, Share and Download wait for the new image", async ({ page }) => {
+    await boot(page, { stored: [STORED_BARITONE], share: "files" });
+    await openFinder(page);
+    await expect(page.locator('#vtype [data-vt="share"]')).toBeEnabled({ timeout: 5000 });
+    // A slow phone: each new image takes 700 ms more to come back to the page.
+    await page.evaluate(() => {
+      const S = window.VTVoiceShare;
+      const prepare = S.prepare;
+      S.prepare = (card) => prepare(card).then((b) => new Promise((r) => setTimeout(() => r(b), 700)));
+    });
+    await page.locator('#vtype [data-vt="label"]').click();
+    await expect(page.locator('#vtype [data-vt="share"]')).toBeDisabled();
+    await expect(page.locator('#vtype [data-vt="download"]')).toBeDisabled();
+    await expect(page.locator('#vtype [data-vt="copy"]')).toBeEnabled();
+    await expect(page.locator('#vtype [data-vt="share"]')).toBeEnabled({ timeout: 8000 });
+    await page.locator('#vtype [data-vt="share"]').click();
+    await page.waitForFunction(() => window.__shared.length === 1, null, { timeout: 5000 });
+    expect(await page.evaluate(() => window.__shared[0].keys)).toEqual(["files"]);
+  });
+
+  test("an image the browser's toBlob never hands back is still made and shared", async ({ page }) => {
+    // Chromium encodes toBlob in idle time; a page that is never idle can wait for ever.
+    await page.addInitScript(() => {
+      HTMLCanvasElement.prototype.toBlob = function () {};
+    });
+    await boot(page, { stored: [STORED_BARITONE], share: "files" });
+    await openFinder(page);
+    await expect(page.locator('#vtype [data-vt="share"]')).toBeEnabled({ timeout: 6000 });
+    await expect(page.locator("#vtype-preview img")).toHaveCount(1);
+    await page.locator('#vtype [data-vt="share"]').click();
+    await page.waitForFunction(() => window.__shared.length === 1, null, { timeout: 5000 });
+    const sent = await page.evaluate(() => window.__shared[0]);
+    expect([sent.keys, sent.files[0].type]).toEqual([["files"], "image/png"]);
+    expect(sent.files[0].size).toBeGreaterThan(20000);
+  });
+
+  test("a copy the browser refuses shows the sentence, selected, to copy by hand", async ({ page }) => {
+    await boot(page, { stored: [STORED_BARITONE], clip: "deny" });
+    await openFinder(page);
+    await page.locator('#vtype [data-vt="copy"]').click();
+    await expect(page.locator("#vtype-share-status")).toHaveText("No se pudo copiar. Selecciona el texto y cópialo:");
+    const box = page.locator("#vtype-share-text");
+    await expect(box).toBeVisible();
+    await expect(box).toBeFocused();
+    const [value, selected] = await box.evaluate((b) => [b.value, b.value.slice(b.selectionStart, b.selectionEnd)]);
+    expect(value).toContain("barítono o bajo");
+    expect(selected).toBe(value);
   });
 
   test("where only text can be shared, the text goes; copying gives the same sentence; names can be left off", async ({ page }) => {
@@ -470,12 +812,31 @@ test.describe("the result, its plans and sharing", () => {
 
     const other = await browser.newPage();
     await boot(other, { stored: [STORED_BARITONE], share: "abort" });
+    await recordEvents(other);
     await openFinder(other);
     await expect(other.locator("#vtype-preview img")).toHaveCount(1);
     await other.locator('#vtype [data-vt="share"]').click();
     await other.waitForTimeout(400);
     await expect(other.locator("#vtype-share-status")).toHaveText("");
+    expect(await events(other), "a cancelled share is not counted as one").toEqual([["finder_open", {}]]);
     await other.close();
+  });
+
+  test("reading order: a screen reader meets the result's parts in the order they sit on screen, phone and laptop", async ({ browser }) => {
+    for (const [width, lang] of [[320, "es"], [390, "en"], [1280, "es"]]) {
+      const page = await browser.newPage({ viewport: { width, height: 800 } });
+      await boot(page, { stored: [STORED_BARITONE], lang });
+      await openFinder(page);
+      await expect(page.locator("#vtype-preview img")).toHaveCount(1);
+      const result = await readingOrderFaults(page);
+      expect(result.n, `control: the result's blocks are found at ${width} px`).toBeGreaterThan(20);
+      expect(result.out, `${width} px`).toEqual([]);
+      await page.locator('#vtype [data-vt="retake"]').first().click();
+      const intro = await readingOrderFaults(page);
+      expect(intro.n, "control: the intro's blocks are found").toBeGreaterThan(8);
+      expect(intro.out, `${width} px intro`).toEqual([]);
+      await page.close();
+    }
   });
 
   test("on a 320 px phone every control of the result is at least 44 px and nothing scrolls sideways", async ({ page }) => {

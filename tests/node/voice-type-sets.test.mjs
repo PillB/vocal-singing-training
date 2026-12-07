@@ -6,8 +6,9 @@
  *   or skill sets;
  * - finishing one earns no goal-set milestone in Tu camino (a plan picked from
  *   a four-minute mic test is a starting point, not a goal reached);
- * - analytics hears "voice-plan", never which plan: the id says which band the
- *   test measured, and "vt-developing" would say "under 16 or on hormones".
+ * - analytics hears "voice-plan" and the track, never which plan: the id, the
+ *   length or the step count says which band the test measured, and the
+ *   changing voice's plan would say "under 16 or on hormones".
  * Each rule is also run against the source with that rule taken out.
  */
 import test from "node:test";
@@ -110,7 +111,37 @@ test("analytics hears 'voice-plan', never which plan (the band, or 'under 16 / h
   const sets = q.events.filter(([n]) => /^set_/.test(n)).map(([n, p]) => `${n}:${p.set}`);
   assert.deepEqual(sets, ["set_start:voice-plan", "set_complete:voice-plan", "set_start:s-warmup"]);
   // Planted: sending the plan's own id puts the developing flag in the event log.
-  const leaky = page({ source: cut('set.kind === "voice" ? "voice-plan" : set.id', "set.id") });
+  const leaky = page({ source: cut('track("set_start", { set: "voice-plan", track: set.track });', 'track("set_start", { set: set.id, track: set.track });') });
   leaky.win.VTSets.start("vt-developing");
   assert.ok(JSON.stringify(leaky.events).includes("vt-developing"));
+});
+
+/** Every voice plan of one track, started and finished: the props each event sent. */
+function propsByPlan(q) {
+  const out = {};
+  for (const id of IDS) {
+    q.events.length = 0;
+    q.win.VTSets.start(id);
+    q.win.VTSets.onComplete({ path: "set", set: id });
+    const track = q.win.VTSets.resolve(id).track;
+    out[track] = out[track] || {};
+    out[track][id] = JSON.stringify(q.events.filter(([n]) => /^set_/.test(n)));
+  }
+  return out;
+}
+
+test("analytics sends the same props for every voice plan of a track: no length or step count tells them apart", () => {
+  const byTrack = propsByPlan(page());
+  const singing = Object.values(byTrack.singing);
+  assert.ok(singing.length >= 5, "the five range plans and the changing voice's plan run on singing");
+  assert.equal(new Set(singing).size, 1, JSON.stringify(byTrack.singing));
+  assert.ok(singing[0].includes("set_start") && singing[0].includes("set_complete"));
+  // Planted: the length and step counts back in the props tell the plans apart.
+  const leaky = page({ source: cut('track("set_complete", { set: "voice-plan", track: set.track });', 'track("set_complete", { set: "voice-plan", track: set.track, practiced: n, steps: set.order.length });') });
+  const leaked = propsByPlan(leaky).singing;
+  assert.ok(new Set(Object.values(leaked)).size > 1, "control: the plans differ in length, so the planted props differ");
+  // A goal set keeps its counts.
+  const q = page();
+  q.win.VTSets.start("s-warmup");
+  assert.ok(Number.isFinite(q.events.find(([n]) => n === "set_start")[1].sec));
 });

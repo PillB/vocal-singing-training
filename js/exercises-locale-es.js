@@ -612,7 +612,7 @@
   },
   "s4-lip-trills": {
     "original": "Trinos de labios (SOVT): equilibra aire y vibración con menos esfuerzo.",
-    "research": "Los trinos cierran a medias la boca: sube la presión del aire sobre las cuerdas vocales y pueden vibrar con menos esfuerzo. En cantantes los efectos medidos son pequeños y variables, pero es un calentamiento seguro y habitual.",
+    "research": "Los trinos cierran a medias la boca: sube la presión del aire sobre las cuerdas vocales y pueden vibrar con menos esfuerzo. En adultos sin formación vocal, los estudios de estos ejercicios encontraron menos esfuerzo para arrancar la voz; no incluían cantantes. Es un calentamiento seguro y habitual.",
     "steps": [
       "Relaja los labios; sopla un “brrr”/burbuja sin voz primero.",
       "Añade tono suave al burbujeo — sirena arriba y abajo en zona media-baja.",

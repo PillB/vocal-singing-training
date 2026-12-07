@@ -46,7 +46,7 @@
   };
 
   /** The card last drawn, the one asked for last, and the preview's address. */
-  const made = { card: null, blob: null, want: null, url: "" };
+  const made = { card: null, blob: null, want: null, url: "", pending: null };
 
   /* —— Drawing —— */
 
@@ -150,6 +150,27 @@
   }
 
   /**
+   * How long toBlob may take before the image is encoded at once instead.
+   * Chromium encodes toBlob in the page's idle time, so on a page that is
+   * never idle the image can come seconds late or, in a busy headless run,
+   * not at all; Share waits for it, so it must come.
+   */
+  const ENCODE_WAIT_MS = 1500;
+
+  /** The canvas as a PNG, encoded now (toDataURL), or null. */
+  function encodeNow(cv) {
+    try {
+      const url = cv.toDataURL("image/png");
+      const bin = global.atob(url.slice(url.indexOf(",") + 1));
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i += 1) bytes[i] = bin.charCodeAt(i);
+      return bytes.length ? new global.Blob([bytes], { type: "image/png" }) : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /**
    * Draw the card as a PNG. Resolves null when the browser cannot draw, or
    * when a newer card was asked for meanwhile (the names toggled).
    */
@@ -159,16 +180,22 @@
     cv.width = W;
     cv.height = H;
     const g = cv.getContext && cv.getContext("2d");
-    if (!g || !cv.toBlob) return Promise.resolve(null);
+    if (!g || !cv.toBlob) return (made.pending = Promise.resolve(null));
     draw(g, card);
-    return new Promise((resolve) => {
-      cv.toBlob((blob) => {
+    made.pending = new Promise((resolve) => {
+      let settled = false;
+      const finish = (blob) => {
+        if (settled) return;
+        settled = true;
         if (made.want !== card || !blob) return resolve(null);
         made.card = card;
         made.blob = blob;
         resolve(blob);
-      }, "image/png");
+      };
+      cv.toBlob(finish, "image/png");
+      global.setTimeout(() => !settled && finish(encodeNow(cv)), ENCODE_WAIT_MS);
     });
+    return made.pending;
   }
 
   /** Show the image (long press saves it where downloads do not work). */
@@ -187,16 +214,28 @@
 
   /* —— Sending —— */
 
-  /** "copied", "saved", "shown", "shared", "cancelled" or "failed". */
+  /**
+   * "copied", "saved", "shown", "shared", "cancelled", "busy" or "failed".
+   * A download asked for while this card's image is still being drawn waits
+   * for it (it needs no tap); a share cannot wait, so the page keeps Share
+   * off until the image is ready.
+   */
   function send(how, card) {
     const blob = made.card === card ? made.blob : null;
     if (how === "copy") return copyText(card.text);
-    if (how === "download") return Promise.resolve(download(blob, card.file));
+    if (how === "download") {
+      if (!blob && made.want === card && made.pending) return made.pending.then((b) => download(b, card.file));
+      return Promise.resolve(download(blob, card.file));
+    }
     return shareImage(blob, card);
   }
 
+  /** A share sheet open now: a second share while it is would be refused and fall back to a download. */
+  let sharing = false;
+
   /** Called inside the tap: nothing is awaited before navigator.share. */
   function shareImage(blob, card) {
+    if (sharing) return Promise.resolve("busy");
     const nav = global.navigator;
     const file = blob && typeof global.File === "function" ? new global.File([blob], card.file, { type: "image/png" }) : null;
     if (file && typeof nav.canShare === "function" && nav.canShare({ files: [file] })) return viaShare({ files: [file] }, blob, card);
@@ -204,10 +243,25 @@
     return Promise.resolve(download(blob, card.file));
   }
 
+  /**
+   * Share, falling back to a download only where sharing cannot work. The
+   * user closing the sheet is "cancelled"; a share refused because another is
+   * open (InvalidStateError) is "busy", not a reason to download.
+   */
   function viaShare(data, blob, card) {
+    sharing = true;
+    const done = (outcome) => {
+      sharing = false;
+      return outcome;
+    };
     return global.navigator.share(data).then(
-      () => "shared",
-      (err) => (err && err.name === "AbortError" ? "cancelled" : download(blob, card.file))
+      () => done("shared"),
+      (err) => {
+        const name = err && err.name;
+        if (name === "AbortError") return done("cancelled");
+        if (name === "InvalidStateError") return done("busy");
+        return done(download(blob, card.file));
+      }
     );
   }
 

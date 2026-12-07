@@ -1410,7 +1410,7 @@ window.VT_EXERCISES = {
       durationMin: 5,
       original: "Lip bubbles balance airflow and fold vibration with less strain.",
       research:
-        "Lip trills partly close the mouth, which raises the air pressure above the vocal folds and can let them vibrate with less effort. In singers the measured effects are small and mixed, but it is a safe, standard warm-up.",
+        "Lip trills partly close the mouth, which raises the air pressure above the vocal folds and can let them vibrate with less effort. In adults without voice training, studies of these exercises found less effort to start the voice; they did not include singers. It is a safe, standard warm-up.",
       steps: [
         "Relax lips; blow a steady ‘brrr’ / bubble without voice first.",
         "Add gentle pitch on the bubble — siren up and down in mid-low range.",

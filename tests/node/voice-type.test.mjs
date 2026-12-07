@@ -189,13 +189,15 @@ test("the same voice gets the same answer whatever sex or gender comes with it",
   assert.ok(t.scores.find((s) => s.id === "contralto").score > t.scores.find((s) => s.id === "bass").score);
 });
 
-test("speaking pitch is a tie-break: ±3 ST moves no score by more than 0.03", () => {
+test("speaking pitch is a tie-break: ±3 ST moves no type's fit by more than 0.03", () => {
+  // The fit is the measured evidence; the prior then scales each type's fit by a fixed factor, the same with or
+  // without speech, so the bound is on the fit.
   for (const [id, p] of Object.entries(V.SINGERS)) {
     const m = T.measure(V.protocol(p));
     const base = T.classify(ADULT, m, null, 0).scores;
     for (const d of [-3, 3]) {
       const moved = T.classify(ADULT, Object.assign({}, m, { speak: { p50: m.speak.p50 + d } }), null, 0).scores;
-      moved.forEach((s, i) => assert.ok(Math.abs(s.score - base[i].score) <= 0.03, `${id} ${d}: ${s.id} moved ${s.score - base[i].score}`));
+      moved.forEach((s, i) => assert.ok(Math.abs(s.fit - base[i].fit) <= 0.03, `${id} ${d}: ${s.id} moved ${s.fit - base[i].fit}`));
     }
   }
   // A voice between baritone and tenor, a little nearer baritone: speech must not decide it.
@@ -232,6 +234,95 @@ test("contralto comes first only for a voice with two years of lessons", () => {
   assert.equal(trained.candidates[0], "contralto");
   const untrained = answer(V.SINGERS.contralto, { age: "25+", training: "choir" });
   assert.deepEqual(plain(untrained.candidates.slice(0, 2)), ["mezzo", "contralto"]);
+});
+
+test("contralto steps back behind its better neighbour, never behind a weaker mezzo", () => {
+  // A low voice with no shift heard and a speaking pitch near 104 Hz: tenor is
+  // the near second, mezzo far behind. "Mezzo or contralto" would hide tenor.
+  const r = T.classify({ age: "25+", training: "choir" }, T.measure(V.protocol({ low: 51, high: 64, center: 59, brk: null, speak: 44 })), null, 10 * DAY);
+  const score = (id) => r.scores.find((s) => s.id === id).score;
+  assert.ok(score("contralto") > score("tenor") && score("tenor") > score("mezzo"), "the scores this case is about");
+  assert.deepEqual(plain(r.candidates.slice(0, 2)), ["tenor", "contralto"]);
+  assert.ok(!r.candidates.includes("mezzo"), "mezzo is not adjacent to the shown pair's better side");
+});
+
+/* —— Past the ends, and near no type —— */
+
+const SRC = read("js/voice-type.js");
+const A = T.ANCHORS;
+
+/**
+ * A bass moved lower, or a soprano higher, by d semitones, with the song, the shift and speech each heard or not
+ * (`has`). Each cue moves only where the type holds the end of the ladder: a soprano's shift sits lowest of the
+ * women's (Miller's primo passaggio), so "more soprano" is not a higher shift; it stays put.
+ */
+function pastTheEnd(i, dir, d, has) {
+  const end = (k) => A[k][i] === (dir < 0 ? Math.min(...A[k]) : Math.max(...A[k]));
+  const at = (k) => A[k][i] + (end(k) ? dir * d : 0);
+  return {
+    low: at("low"),
+    high: at("high"),
+    song: has.song ? { p50: at("center") } : null,
+    shift: has.shift ? { consistent: true, estimate: at("brk") } : null,
+    speak: has.speak ? { p50: at("speak") } : null
+  };
+}
+
+/** Every way the outward walk goes wrong: the type next door first, a name from the far side, a name after none. */
+function outwardFaults(mod) {
+  const faults = [];
+  for (const [i, dir, next] of [[0, -1, "baritone"], [5, 1, "mezzo"]]) {
+    for (let mask = 0; mask < 8; mask += 1) {
+      const has = { song: !!(mask & 1), shift: !!(mask & 2), speak: !!(mask & 4) };
+      let unclearAt = null;
+      for (let d = 0; d <= 12; d += 0.25) {
+        const r = mod.classify(ADULT, pastTheEnd(i, dir, d, has), null, 0);
+        const where = `${mod.ORDER[i]} +${d} ST ${JSON.stringify(has)}`;
+        if (r.status === "unclear") unclearAt = unclearAt == null ? d : unclearAt;
+        else if (unclearAt != null) faults.push(`${where}: named ${r.candidates} after no name at +${unclearAt}`);
+        else if (r.candidates[0] !== mod.ORDER[i]) faults.push(`${where}: ${r.candidates[0]} first`);
+        else if (r.candidates.some((c) => c !== mod.ORDER[i] && c !== next)) faults.push(`${where}: ${r.candidates}`);
+      }
+      if (unclearAt == null) faults.push(`${mod.ORDER[i]} ${JSON.stringify(has)}: still named 12 ST past its cues`);
+    }
+  }
+  return faults;
+}
+
+test("a voice past the lowest or highest type keeps that type first until no name is given; never the type next door", () => {
+  assert.deepEqual(outwardFaults(T), []);
+  // Planted: the prior added to the fit, as the module first did. Once every fit is small the prior decides: a
+  // soprano sung higher, with her shift heard, reads mezzo first.
+  const from = "return { id, fit, score: fit * Math.exp(PRIOR[i]) };";
+  assert.equal(SRC.split(from).length, 2, "source drift: the prior moved; review this test");
+  const added = outwardFaults(load(SRC.replace(from, "return { id, fit, score: fit + PRIOR[i] };")));
+  assert.ok(added.some((f) => / mezzo first/.test(f)), `control: an added prior names the type next door first\n${added.slice(0, 3).join("\n")}`);
+});
+
+test("near no type: no name, the band and its plan kept; shift and speech alone never name a type", () => {
+  // Hand-made: a band of C2 to F#2 with a song around D#2, 5 ST and more under every type's cues (likely the
+  // detector an octave low).
+  const r = T.classify(ADULT, { low: 36, high: 42, song: { p50: 39 }, shift: null, speak: null }, null, 0);
+  assert.equal(r.status, "unclear");
+  assert.equal(r.candidates, undefined);
+  assert.deepEqual(plain(r.band), { low: 36, high: 42 });
+  assert.equal(T.planFor(r).id, "vt-low", "the plan still follows the band");
+  const kept = T.pushHistory([], Object.assign({}, r, { at: 1 }))[0];
+  assert.deepEqual([kept.status, plain(kept.candidates), kept.band.low], ["unclear", [], 36], "kept with its band, no name");
+  // A band nowhere near any type, with a baritone's shift and speaking pitch exactly: those two cues carry 0.20
+  // of 0.85, under the threshold, so they cannot name the voice on their own.
+  const alone = { low: 28, high: 36, song: null, shift: { consistent: true, estimate: A.brk[1] }, speak: { p50: A.speak[1] } };
+  assert.equal(T.classify(ADULT, alone, null, 0).status, "unclear");
+  // Control: 4 ST past a bass on every cue is still a bass.
+  const near = T.classify(ADULT, pastTheEnd(0, -1, 4, { song: true, shift: true, speak: true }), null, 0);
+  assert.deepEqual(plain(near.candidates), ["bass", "baritone"]);
+  // Planted: the threshold lower or higher, or no threshold.
+  const from = "const FIT_MIN = 0.25;";
+  assert.equal(SRC.split(from).length, 2, "source drift: the threshold moved; review this test");
+  const at = (v) => load(SRC.replace(from, `const FIT_MIN = ${v};`));
+  assert.equal(at(0.2).classify(ADULT, alone, null, 0).status, "labelled", "control: at 0.2 shift and speech name a baritone");
+  assert.equal(at(0.1).classify(ADULT, { low: 36, high: 42, song: { p50: 39 }, shift: null, speak: null }, null, 0).status, "labelled", "control: at 0.1 the C2 band is named");
+  assert.equal(at(0.45).classify(ADULT, pastTheEnd(0, -1, 4, { song: true, shift: true, speak: true }), null, 0).status, "unclear", "control: at 0.45 a plain low bass loses its name");
 });
 
 test("one name first needs lessons, a shift both ways and an agreeing retest on another day", () => {
@@ -330,8 +421,21 @@ test("a type chosen by hand gets a plan within that type's usual top", () => {
 
 test("a changing voice gets the gentle plan, never a range plan", () => {
   const r = answer(V.SINGERS.soprano, { age: "u16", training: "none" });
-  assert.deepEqual(plain(T.planFor(r)), { id: "vt-developing", octave: 1, fits: true });
+  assert.deepEqual(plain(T.planFor(r)), { id: "vt-developing", octave: 1, fits: true, above: 0, top: 71 });
   assert.equal(T.planFor(answer(V.SINGERS.baritone, { age: "u16", training: "none" })).octave, 0);
+});
+
+test("a changing voice mid-change is not sent an octave past its comfortable top", () => {
+  // D♯3–E4 with its middle at A♯3: the gentle plan reaches B3 at octave 0 and
+  // B4 at octave 1, seven semitones over what this voice held comfortably.
+  const mid = { status: "developing", band: { low: 52, high: 64 }, center: 58 };
+  assert.deepEqual(plain(T.planFor(mid)), { id: "vt-developing", octave: 0, fits: false, above: 0, top: 59 });
+  // Control: a child's band from C4 up takes the octave that sits inside it.
+  const high = { status: "developing", band: { low: 60, high: 74 }, center: 66 };
+  assert.deepEqual(plain(T.planFor(high)), { id: "vt-developing", octave: 1, fits: true, above: 0, top: 71 });
+  // A top that passes the band says by how much, so the page can warn.
+  const tight = { status: "developing", band: { low: 61, high: 69 }, center: 65 };
+  assert.deepEqual(plain(T.planFor(tight)), { id: "vt-developing", octave: 1, fits: false, above: 2, top: 71 });
 });
 
 /* —— Notes, storage —— */

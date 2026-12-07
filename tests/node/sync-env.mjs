@@ -119,11 +119,12 @@ function makeStorage(store, quota, wrote = () => {}) {
 /**
  * One browser tab: its own storage, the three real modules, and a fetch to `worker`.
  * @param {object} worker From createWorker().
- * @param {{store?: Map, quota?: number, extra?: object, days?: boolean, storageEvents?: boolean}} [opts] Shared
+ * @param {{store?: Map, quota?: number, extra?: object, days?: boolean, storageEvents?: boolean, sources?: object}} [opts] Shared
  *   storage (a reload, or a second tab), a quota in characters, more window globals
  *   (VT_WEEK_ELEMENTS), and the real day ledger (js/practice-days.js), which a take
  *   then records on as the app's save does. storageEvents: this tab hears the storage writes of the other
  *   tabs made with it on the same store, as a browser's storage event, and its page events through event().
+ *   sources: a module's text by file name ("storage.js"), for a test that plants a defect in it.
  */
 /** The open tabs that hear each other's storage writes, by the storage they share (opts.storageEvents). */
 const TABS = new WeakMap();
@@ -209,7 +210,7 @@ export function createBrowser(worker, opts = {}) {
     AbortController, Response, Request, Headers, Blob, TextEncoder, URL, Intl,
     console, crypto: webcrypto, CustomEvent: class { constructor(type) { this.type = type; } }
   };
-  for (const [name, src] of Object.entries(SOURCES)) {
+  for (const [name, src] of Object.entries({ ...SOURCES, ...(opts.sources || {}) })) {
     if (name !== "practice-days.js" || opts.days) runInNewContext(src, ctx, { filename: name });
   }
   // The page reads the ledger as it first draws (its backfill runs then, once),

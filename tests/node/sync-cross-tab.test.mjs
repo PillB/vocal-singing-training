@@ -542,8 +542,10 @@ async function until(cond, ms, what) {
 async function shop() {
   const worker = createWorker();
   const lic = await mintLicense({ origin: "https://site.test", provider: "creem" });
-  const shop = { landed: false, served: [] };
+  // `linkDown`: every /v1/me/link meets a worker that does not answer it (503), as a link lost on the way does.
+  const shop = { landed: false, served: [], linkDown: false };
   const serve = async (method, path, o) => {
+    if (path === "/v1/me/link" && shop.linkDown) return { status: 503, data: { ok: false, reason: "unavailable" } };
     if (path !== "/v1/claim") return worker.serve(method, path, o);
     shop.served.push(shop.landed ? 200 : 202);
     return shop.landed
@@ -891,11 +893,17 @@ async function refusedIn(s, t, ask) {
 for (const [where, ask] of [["app", "refresh"], ["admin", "refresh"], ["app", "press"]]) {
   test(`a session refused on the ${where} page (${ask}) after the purchase's claim landed keeps its licence, and the buyer's next sign-in asks to link it (RT4-XT-1)`, async () => {
     const s = await claimWaiting(true, { admin: where === "admin" });
+    // Since PR #69 a licence that lands after the account has answered is linked at once. Here that link does not get
+    // through (the worker does not answer it), as on the return page no link goes at all when the claim lands before
+    // /v1/me answers 401: either way the licence is the purchase's only copy in this browser when the refusal comes.
+    s.linkDown = true;
     assert.equal((await webhookLands(s)).ok, true, "control: the claim landed first");
     assert.equal(licenceIn(s.store), LICENCE_ID, "control: its licence is stored");
+    assert.ok(s.A.log.some((e) => e.path === "/v1/me/link" && e.body?.licenseId === LICENCE_ID), "control: tab A tried to link the licence that landed");
     await refusedIn(s, s.B, ask);
     // Wrong (1888096): forget() removed it, VTLicense.clear() on the app and by key on the admin page.
     assert.equal(licenceIn(s.store), LICENCE_ID, "a refused session keeps the licence no account brought");
+    s.linkDown = false;
     await until(() => s.A.win.VTLicense.getClaims()?.provider === "creem", 2000, "tab A to be Pro on it, signed out");
     // Ana signs in again in the app: her account names no licence, so the one held here is linked to it by id.
     const mark = s.A.log.length;

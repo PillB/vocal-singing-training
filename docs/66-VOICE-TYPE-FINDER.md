@@ -735,6 +735,12 @@ readers).** Root causes, each now pinned:
   batch end only on an empty chunk, and DA18 and HK15 are re-planted on the
   new code. HK16 and HK26 named query counts that no longer apply; their
   names now say what kills them (the rows D1 may write in a day).
+- **Shared-path regression found on the rebase: CI's mutation budget.**
+  With VTY51 to VTY88 and merge group 3's own additions, the contracts
+  job's light Node sets were estimated at 12.7 of its 25 minutes, over the
+  half `tests/node/mutation-matrix.test.mjs` allows. `voicetype` now runs
+  as its own `node-mutation` entry, as `lessons` does (10.8 left in the
+  contracts step); the cost is one more short job, run in parallel.
 - **Red-team passes.** Malformed labels: a table of each refusal reason
   and its edges. State: a language switch redrew the result and dropped the
   type chosen so far (the select is now kept as it changes: VF63); the line

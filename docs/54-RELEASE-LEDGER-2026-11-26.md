@@ -47,6 +47,8 @@ tracking plan, sweep, forget). The rebase found a shared-path cost: with
 `voice_labels`, fourteen backlogged tables cost 43 of D1's 50 queries a run
 (45 from the admin's route); a table's later chunks now go in one batch, which
 D1 counts as one query, so 29 and 31 (HK29, HK30; DA18 and HK15 re-planted).
+CI's contracts step went over half its time with the new mutants; `voicetype`
+now runs as its own `node-mutation` entry.
 Not deployed: the live worker drops the label
 and 404s the route until the redeploy, and the page keeps the literature.
 ## 2026-12-07 — Study and consent kit (no product code)

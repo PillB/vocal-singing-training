@@ -147,8 +147,10 @@ jobs:
       # them the step took 22.8 of the job's 25 minutes on b9e30d2 and was cancelled at 23.9 on 331e83b (QA-75).
       # lessons (the class lessons' Node rows) runs there too: with voicetype in this step it took the estimate to
       # 13.1 of 25 minutes, over the half tests/node/mutation-matrix.test.mjs allows (PR #67 after PR #68).
+      # voicetype runs there as well since the finder's calibration (docs/66 section 17) added VTY51 to VTY88: on
+      # merge group 3 this step was estimated at 12.7 of 25 minutes with it, and 10.8 without.
       - name: Mutation check (the light Node sets, every planted defect must turn a test red)
-        run: node qa/mutate.mjs pitch lint coaching sets ledger mpPaid claims path curriculum voicetype
+        run: node qa/mutate.mjs pitch lint coaching sets ledger mpPaid claims path curriculum
 
   # Isolated Node sets, one job each, after the contracts they mutate are green. They need no
   # browser. tests/node/mutation-matrix.test.mjs holds every Node job's estimate (its mutants at CI's measured
@@ -160,7 +162,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        set: [audio, guards, ops, lessons]
+        set: [audio, guards, ops, lessons, voicetype]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

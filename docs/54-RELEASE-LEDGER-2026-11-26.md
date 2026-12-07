@@ -471,3 +471,31 @@ page is idle. Opened before they answer, the dialog says "Plan gratis" and is
 not repainted when they do: holding /v1/auth/methods back by 2 s fails SP13
 every time. Left for its own change.
 
+Round three, merging #66 (tabs that follow each other: QA-88, XT-1, XT-6,
+RT4-XT-1) for the group 2 merge. Both behaviours kept, one licence module:
+#66's `keep()` stores a checked token and VG-110's `useLicence()` makes it the
+one in use and drops its id from the held list, so `useLicence()` now also
+bumps #66's `checks` and sets `heldToken`, and `keep()` goes through it.
+`clear(options)` is #66's `write(null)` and `drop()` plus VG-110's held list;
+`licenceGone()` drops quietly and tells the listeners once, after any held
+licence is taken up. A claim is placed after both signature checks and one
+sign-out check (RT3-XT-1 and VG-110's own race). Shared-path regressions the
+merge would have made, each now tested and each with a mutant: a sign-out on
+a page without js/license.js (#66 removes the licence key there) left the
+held ids for the next person (B368); a session the worker refused (#66 keeps
+an unlinked purchase in use, RT4-XT-1) wiped the held ids, purchases too
+(B369); a tab taking up a held licence stored it over the licence another tab
+stored meanwhile (B366, XT-6) or after another tab signed out (B367, XT-1).
+Rejected: a storage listener for the held key (held ids are read from storage
+each time, so there is nothing in memory to follow); asking about held ids on
+a reload another tab set off (the check was unreachable, since reload() never
+reaches init() with nothing stored, so it was removed rather than kept as a
+dead branch). Trade-off: a held licence a tab was taking up when another tab
+changed the licence waits for the next re-check. #66's mutants re-anchored on
+the merged code: B202, SY75, SY83, SY86, SY87, SY91, SY102, SY103 and SY104,
+all killed (the syncing set, 117 of 117; B202 by checkout-link-owner, 3
+cases red). Results on the rehearsal: 34 of 34 VG-110 cases, 68 of 68 over two
+repeats; held mutants 30 of 30; #66's admin-follow, checkout-link-owner,
+plan-follow and sync-shared-browser specs 70 of 70 with this spec; node suite
+and lint pass.
+

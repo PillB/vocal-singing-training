@@ -60,7 +60,7 @@
     "sha": "7a22204f54e3c15f"
   },
   "js/account.js": {
-    "v": "20261207e",
+    "v": "20261207f",
     "sha": "8a797ce5f66f49a5"
   },
   "js/admin-layouts.js": {
@@ -156,8 +156,8 @@
     "sha": "0b7e43b3e9128a5d"
   },
   "js/license.js": {
-    "v": "20261207e",
-    "sha": "ef357db45f2a53fd"
+    "v": "20261207f",
+    "sha": "332ff2fa726ca671"
   },
   "js/metrics.js": {
     "v": "20260924c",

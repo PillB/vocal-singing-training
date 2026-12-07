@@ -114,6 +114,8 @@ async function answer(worker, key, request) {
   }
   if (path === "/v1/license") {
     worker.licenseLog.push(body.licenseId);
+    // `licenseGate`, {id: promise}, holds the answer for that id (logged already) until it settles.
+    if (worker.licenseGate?.[body.licenseId]) await worker.licenseGate[body.licenseId];
     return tokenFor(worker, key, body.licenseId);
   }
   return [404, { ok: false, reason: "not_stubbed" }];
@@ -132,7 +134,7 @@ async function tokenFor(worker, key, id) {
  * and, optionally, a checkout still waiting for its licence.
  * @returns {Promise<{worker: object, key: object}>}
  */
-async function open(page, { worker, key, held, pending, query, aside, session, startedDaysAgo = 0, revalidateHours = 24 * 365 }) {
+async function open(page, { worker, key, held, pending, query, aside, session, startedDaysAgo = 0, revalidateHours = 24 * 365, path = "index.html" }) {
   const heldToken = held ? await key.sign(held.claims) : null;
   await page.addInitScript(
     ([licence, record, asideRaw, sess, ageMs]) => {
@@ -166,7 +168,7 @@ async function open(page, { worker, key, held, pending, query, aside, session, s
   await patchBillingConfig(page, {
     verification: { apiBaseUrl: API, publicKeyJwk: key.publicKeyJwk, required: true, revalidateHours }
   });
-  await page.goto(`${BASE}/index.html${query || ""}`, { waitUntil: "domcontentloaded" });
+  await page.goto(`${BASE}/${path}${query || ""}`, { waitUntil: "domcontentloaded" });
 }
 
 /** A checkout the return page left waiting, as a buyer who left and came back has it. */
@@ -711,5 +713,92 @@ test.describe("VG-110 licences held aside, other pages and drift", () => {
     await page.waitForTimeout(1000);
     expect(worker.linkLog).toEqual([]);
     expect(await page.evaluate(() => window.VTLicense.heldLicenceIds())).toEqual([BOUGHT]);
+  });
+});
+
+test.describe("VG-110 with tabs that follow each other (#66: QA-88, XT-1, XT-6, RT4-XT-1)", () => {
+  let key;
+  test.beforeAll(async () => {
+    key = await mintLicense({ origin: BASE });
+  });
+
+  /** What this browser has stored, read from one of its pages. */
+  const stored = (page) =>
+    page.evaluate(() => ({
+      inUse: JSON.parse(localStorage.getItem("vt_license_v1") || "null")?.licenseId || null,
+      held: localStorage.getItem("vt_license_held_v1")
+    }));
+
+  test("signing out on a page without js/license.js forgets the ids held aside too, as the app's own sign-out does", async ({ page }) => {
+    const worker = freshWorker();
+    const held = { id: HELD, claims: paidClaims(HELD, { plan: "pro_monthly", status: "active", days: 30 }) };
+    worker.licences.set(HELD, held.claims);
+    await open(page, { worker, key, held, aside: [{ licenseId: BOUGHT }], session: SESSION, path: "guide.html" });
+    await page.waitForFunction(() => !!window.VTAccount && !window.VTLicense);
+    expect((await stored(page)).held).not.toBeNull();
+    await page.evaluate(() => window.VTAccount.signOut());
+    // The next person on this browser finds neither the licence nor the ids to take it up again by.
+    expect(await stored(page)).toEqual({ inUse: null, held: null });
+  });
+
+  test("a session the worker refused keeps the ids held aside, as it keeps an unlinked purchase: the next sign-in links them", async ({ page }) => {
+    const worker = freshWorker();
+    // Not answerable by id just now, so the page cannot take it up itself.
+    worker.licences.set(BOUGHT, [503, { ok: false, reason: "unavailable" }]);
+    await open(page, { worker, key, aside: [{ licenseId: BOUGHT }], session: "sess-lapsed" });
+    await expect.poll(() => page.evaluate(() => window.VTAccount.getState().signedIn), { timeout: 10000 }).toBe(false);
+    expect(await page.evaluate(() => window.VTLicense.heldLicenceIds())).toEqual([BOUGHT]);
+    // Control: a sign-out the person makes forgets them (see "sign-out then forgets it").
+  });
+
+  test("a tab taking up a held licence stores nothing over the licence another tab stored meanwhile", async ({ context }) => {
+    let release;
+    const worker = freshWorker({ licenseGate: { [BOUGHT]: new Promise((resolve) => (release = resolve)) } });
+    worker.licences.set(BOUGHT, paidClaims(BOUGHT, { plan: "pro_yearly", status: "active", days: 365 }));
+    const other = paidClaims(HELD, { plan: "pro_monthly", status: "active", days: 30 });
+    worker.licences.set(HELD, other);
+    const a = await context.newPage();
+    // Nothing in use and a licence held aside: this tab asks the worker for it on load.
+    await open(a, { worker, key, aside: [{ licenseId: BOUGHT }] });
+    await expect.poll(() => worker.licenseLog.includes(BOUGHT), { timeout: 10000 }).toBe(true);
+    const b = await context.newPage();
+    await open(b, { worker, key });
+    const token = await key.sign(other);
+    await b.evaluate(([t, id]) => window.VTLicense.adopt(t, id), [token, HELD]);
+    await expect.poll(() => a.evaluate(() => window.VTLicense.getStatus().licenseId), { timeout: 5000 }).toBe(HELD);
+    release();
+    await a.waitForTimeout(800);
+    expect((await stored(a)).inUse).toBe(HELD);
+    expect(await a.evaluate(() => window.VTLicense.getStatus().licenseId)).toBe(HELD);
+    expect(await b.evaluate(() => window.VTLicense.getStatus().licenseId)).toBe(HELD);
+  });
+
+  test("a tab taking up a held licence stores nothing once another tab has cleared the licences (a sign-out there)", async ({ context }) => {
+    let release;
+    const worker = freshWorker({ licenseGate: { [BOUGHT]: new Promise((resolve) => (release = resolve)) } });
+    worker.licences.set(BOUGHT, paidClaims(BOUGHT, { plan: "pro_yearly", status: "active", days: 365 }));
+    const a = await context.newPage();
+    await open(a, { worker, key, aside: [{ licenseId: BOUGHT }] });
+    await expect.poll(() => worker.licenseLog.includes(BOUGHT), { timeout: 10000 }).toBe(true);
+    const b = await context.newPage();
+    await open(b, { worker, key });
+    // What a sign-out in that tab does to the licences (js/account.js forgetLicence).
+    await b.evaluate(() => window.VTLicense.clear());
+    release();
+    await a.waitForTimeout(800);
+    expect(await stored(a)).toEqual({ inUse: null, held: null });
+    expect((await granted(a)).pro).toBe(false);
+    expect((await granted(b)).pro).toBe(false);
+  });
+
+  test("control: with no other tab, the held licence answered is taken up", async ({ page }) => {
+    let release;
+    const worker = freshWorker({ licenseGate: { [BOUGHT]: new Promise((resolve) => (release = resolve)) } });
+    worker.licences.set(BOUGHT, paidClaims(BOUGHT, { plan: "pro_yearly", status: "active", days: 365 }));
+    await open(page, { worker, key, aside: [{ licenseId: BOUGHT }] });
+    await expect.poll(() => worker.licenseLog.includes(BOUGHT), { timeout: 10000 }).toBe(true);
+    release();
+    await onLicence(page, BOUGHT);
+    expect((await stored(page)).inUse).toBe(BOUGHT);
   });
 });

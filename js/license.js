@@ -712,7 +712,7 @@
     const gen = ++checks;
     const rec = read();
     heldToken = rec?.token || null;
-    if (!heldToken) return noneInUse(options);
+    if (!heldToken) return noneInUse();
     if (!isConfigured()) {
       // No public key to check against — a stored token proves nothing.
       state = "invalid";
@@ -733,12 +733,13 @@
   /**
    * init() with nothing stored. A licence held beside one that ended (an
    * older page cleared it, or the worker could not be asked then) is asked
-   * about as an old licence is, never on a reload another tab set off (XT-2).
+   * about as an old licence is, at most once a minute (XT-2). reload() never
+   * gets here: it drops the claims itself when nothing is stored.
    */
-  function noneInUse(options) {
+  function noneInUse() {
     verified = null;
     state = "none";
-    if (options?.ask !== false && readHeld().length && isConfigured()) askWhenOld();
+    if (readHeld().length && isConfigured()) askWhenOld();
     return getStatus();
   }
 

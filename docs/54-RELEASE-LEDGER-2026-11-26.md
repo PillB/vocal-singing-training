@@ -422,7 +422,7 @@ may keep an unreachable second page that nobody was ever given.
 
 Shared paths checked: the webhook bind (`bindCheckoutRef`, CK3, CK4, CK12),
 the currency checks (CK40, CK41), the sweep (open attempts and their
-references are kept while payable, CK12b), housekeeping, the promise guards,
+references are kept while payable, CK12d), housekeeping, the promise guards,
 and twenty browser specs on the pricing, checkout, portal, console and
 session paths.
 
@@ -482,4 +482,5 @@ payment-link purchase meanwhile was handed that payable page again under the
 mutant. New test CA14 asserts 409 `subscription_open` and no page; CK26 now
 names it and is killed. My earlier local subset (CA, BA, CK3, CK4, CK12,
 CK33) missed it; the full ledger set (256 mutants) is now run locally and all
-are killed. The sweep mutant was renamed CK12b, after the test it turns red.
+are killed. The sweep mutant was renamed CK12d, after the test it turns red
+(CK12b was taken: the id audit `tests/node/mutant-ids.test.mjs` caught it).

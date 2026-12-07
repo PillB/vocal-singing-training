@@ -889,6 +889,46 @@ test.describe("30 s más after a rating", () => {
   });
 
   /**
+   * Red team round 4 (RT4-TAKE-2): a language switch rebuilds an open nothing has run in yet, as this one is once its
+   * 30 s más Start stopped on its way, and the rebuild filled the clock with the step's 1:30 while the open kept the
+   * 30 s as its length. Empezar ran 1:30, and the card, the leave question and the practice credit measured it
+   * against 0:30: "0:45 de 0:30 ✓" with 0:44 on the clock. A switch changes the words, not the take: the 30 s stay.
+   * `switchLang`: whether the language is switched before Empezar (without it, the control).
+   */
+  async function moreStoppedOnItsWayThenEmpezar(page, switchLang) {
+    await stepDoneWithCardOpen(page);
+    await rateOk(page);
+    await moreWhileTheMicWaits(page);
+    await page.locator("#btn-session-pause").click();
+    await expect.poll(() => page.evaluate(() => window.VTApp.getState().practiceStarting), "control: Pausar stopped the Start").toBe(false);
+    await expect(page.locator("#timer-display"), "control: the 30 s more on the clock").toHaveText("00:30");
+    if (switchLang) {
+      await page.locator("#btn-lang").click();
+      await expect.poll(() => page.evaluate(() => document.documentElement.lang), "control: the page is in English").toMatch(/^en/);
+      await expect(page.locator("#timer-display"), "the switch changes the words, not the clock").toHaveText("00:30");
+    }
+    await page.evaluate(() => window.__restoreMic());
+    await start(page);
+    await thirtySecondsOnTheClock(page);
+    await page.clock.fastForward(20000);
+    await page.locator("#btn-practice-stop").click();
+    await expect.poll(() => live(page)).toBe(false);
+    const left = await page.evaluate(() => window.VTApp.getState().timer.remaining);
+    expect(left, "the clock ran the 30 s: about 10 s left").toBeLessThanOrEqual(11);
+  }
+
+  test("rated, 30 s más stopped on its way, then a language switch: Empezar runs the 30 s, and the card measures them", async ({ page }) => {
+    await moreStoppedOnItsWayThenEmpezar(page, true);
+    // The page's clock runs on while the test reads it, so a second either way
+    await expect(page.locator("#rate-time"), "20 s of the 30 s the clock ran").toHaveText(/^Time: 0:(19|20|21) of 0:30$/);
+  });
+
+  test("control: rated, 30 s más stopped on its way, no switch: Empezar runs the 30 s, and the card measures them", async ({ page }) => {
+    await moreStoppedOnItsWayThenEmpezar(page, false);
+    await expect(page.locator("#rate-time")).toHaveText(/^Tiempo: 0:(19|20|21) de 0:30$/);
+  });
+
+  /**
    * The boundary of that fix: a Start the microphone refused ends on the notice, not by a stop, and Reintentar is
    * the same 30 s más asked again. A rating given meanwhile does not take them away.
    */

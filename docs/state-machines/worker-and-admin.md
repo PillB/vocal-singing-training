@@ -3,26 +3,26 @@
 This part of the app keeps track of who may sign in and how (login codes, sessions, accounts and their identities), the
 practice each account has stored, the anonymous statistics and experiment exposures, the problem reports and how the
 owner triages them, the Pro the owner hands out (grants and gift codes), and whether the worker and its operations are
-healthy. Almost all of it lives in the worker's D1 database (`workers/entitlements/src/schema.js:44-292`), in the tables
+healthy. Almost all of it lives in the worker's D1 database (`workers/entitlements/src/schema.js:44-279`), in the tables
 `accounts`, `identities`, `sessions`, `login_codes`, `progress`, `rate_limits`, `events`, `exposures`, `ingest_daily`,
-`reports`, `grants`, `gift_codes`, `gift_redemptions`, `license_links`, `health_flags` and `schema_meta`. The KV
-namespace `ENTITLEMENTS` holds a health flag under `health:flag:<name>` when D1 refuses it
+`reports`, `grants`, `gift_codes`, `gift_redemptions`, `license_links`, `checkout_refs`, `health_flags` and
+`schema_meta`. The KV namespace `ENTITLEMENTS` holds a health flag under `health:flag:<name>` when D1 refuses it
 (`workers/entitlements/src/db.js:721-772`). The paid records the admin lookup reads come from the payment ledger, D1
 `ledger_kv` first and KV after it (`workers/entitlements/src/ledger.js:183-194`,
 `workers/entitlements/src/grants.js:831-842`); the payment machines themselves are documented with the payment findings,
 not here. The worker isolate's memory holds only caches, among them the schema memo `schemaReady`
 (`workers/entitlements/src/db.js:15`) and the Google key cache (`workers/entitlements/src/google.js:34`). In the
 browser, `admin.html` keeps its gate, its lists and their request numbers in page memory, one copy per tab
-(`js/admin.js:863-865`, `:1782-1788`, `:1974-1980`, `js/admin-layouts.js:161`, `:529`). It reads the session from the
+(`js/admin.js:890-891`, `:1808-1814`, `:2000-2006`, `js/admin-layouts.js:161`, `:529`). It reads the session from the
 localStorage key `vt_account_session_v1` through `js/account.js` (`js/account.js:23`) and the language from `vt_lang`
 (`js/admin.js:668`), both shared by every tab of the browser. The learner's sign-in code step lives only in the DOM
 (`js/app.js:11535-11560`). Nothing in this part uses sessionStorage or IndexedDB; recordings never reach the worker
 (`workers/entitlements/src/progress.js:14-15`). GitHub holds the health alarm's state as repository variables and an
 open issue (`.github/workflows/health-ping.yml:9-13`, `:128-178`). Checked on 2026-11-26 against branch
-`claude/project-thread-0x2uc3`, which is main plus the open PR #59; every line number below is that branch's. The
-storage citations in this paragraph, and the citations QA-98 corrected below, are of commit `7e09247` (2026-12-01). The
-client side of the session and the admin gate is also drawn in [accounts-and-sync.md](accounts-and-sync.md), and issues
-found there are cited by their SM-ACC and SM-SYN numbers.
+`claude/project-thread-0x2uc3`, which is main plus the open PR #59; every line number below is that branch's. Every
+citation in this paragraph is of commit `7e09247` (2026-12-01), checked again on 2026-12-07, and so are the citations
+QA-98 corrected below. The client side of the session and the admin gate is also drawn in
+[accounts-and-sync.md](accounts-and-sync.md), and issues found there are cited by their SM-ACC and SM-SYN numbers.
 
 In the diagrams, blue states are written to storage (D1, KV or localStorage) and white states are held in memory
 only. A note in each diagram says whether its states are kept per request, per tab, per browser, per account or per
@@ -718,7 +718,7 @@ stateDiagram-v2
 - A newer lookup always wins over an older answer (holds: `lookupSeq`, `js/admin.js:1023-1041`).
 - The lookup's entitlement is the same `resolveEntitlement` the learner's `/v1/me` uses, so the two pages agree on Pro
   or not Pro (holds: `workers/entitlements/src/api.js:1200`).
--  The lookup shows what the person holds. Broken for paid records: `paid` is the list already filtered to records that
+- The lookup shows what the person holds. Broken for paid records: `paid` is the list already filtered to records that
   can issue a token (`workers/entitlements/src/grants.js:831-842`), so pending and suspended subscriptions are missing.
   See SM-ADM-04.
 - A gift is made once per press. Not guaranteed: the create route has no idempotency key and the page aborts at 8 s

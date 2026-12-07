@@ -5,11 +5,11 @@ which language, which of the two site designs is on, which view and address are 
 whether a dialog, the tour, the microphone primer or the leave question holds the keyboard, which routine the session
 banner names, and whether statistics and experiments may run at all. Most of it lives in the memory of one tab: the
 app's `state` (`state.view`, `state.structured`, `state.pendingLeave`, `state.leavePromptOpen`, `js/app.js:10`, `:14`,
-`:29`, `:59`), the router's `route` object (`js/app.js:1332-1341`), the banner's `endAsking` (`js/app.js:2115`), the
-focus-trap stack (`js/focus-trap.js:41`), the tour's step list and flags (`js/tour.js:1093-1124`), the Progreso tab and
+`:29`, `:59`), the router's `route` object (`js/app.js:1489-1498`), the banner's `endAsking` (`js/app.js:2272`), the
+focus-trap stack (`js/focus-trap.js:42`), the tour's step list and flags (`js/tour.js:1093-1124`), the Progreso tab and
 catalog folds (`js/site-layout.js:33-34`), the statistics held for an answer (`js/analytics.js:286-299`), and classes on
 `<html>` and `<body>` (`js/boot-head.js:384-385`). The URL hash and `history.state` hold the view for each history entry
-of the tab (`js/app.js:1502-1515`). sessionStorage holds, per tab, `vt_lang_link` (`js/boot-head.js:211`),
+of the tab (`js/app.js:1600-1612`). sessionStorage holds, per tab, `vt_lang_link` (`js/boot-head.js:211`),
 `vt_wb_dismiss` (`js/app.js:9310`, `:9594`) and the upgrade-moment dismissals `vt_value_prompt_<id>`
 (`js/value-pulse.js:511-529`). localStorage, shared by every tab of the browser, holds `vt_lang` and `vt_lang_seen_v1`
 (`js/boot-head.js:148`, `:269`), `vt_site_version_v1` (`js/site-version.js:43`), `vt_ab_v1` (`js/experiments.js:25`),
@@ -21,11 +21,11 @@ not one per practice profile (`js/storage.js:10`, `:391-397`). No machine here w
 itself: statistics leave through the worker's `/v1/events` once they are allowed, a problem report through
 `js/reports.js` (see [worker-and-admin.md](worker-and-admin.md)), and the practice a take records reaches the D1
 `progress` row only through sync ([accounts-and-sync.md](accounts-and-sync.md), S9). Checked on 2026-11-26 against
-branch `claude/project-thread-0x2uc3`, which is main plus the open PR #59; every line number below is that branch's. The
-storage citations in this paragraph, and the citations QA-98 corrected below, are of commit `7e09247` (2026-12-01). The
-branch changed while this was checked (`js/app.js`, `js/i18n.js`, `js/account.js`, `js/license.js`, `js/sync.js`,
-`js/reminders.js` and `js/practice-modes.js` moved between 04:10 and 04:25 UTC), so every citation into those files was
-found again by its code after the last change, not carried over by number.
+branch `claude/project-thread-0x2uc3`, which is main plus the open PR #59; every line number below is that branch's.
+Every citation in this paragraph is of commit `7e09247` (2026-12-01), checked again on 2026-12-07, and so are the
+citations QA-98 corrected below. The branch changed while this was checked (`js/app.js`, `js/i18n.js`, `js/account.js`,
+`js/license.js`, `js/sync.js`, `js/reminders.js` and `js/practice-modes.js` moved between 04:10 and 04:25 UTC), so every
+citation into those files was found again by its code after the last change, not carried over by number.
 
 In the diagrams, blue states are written to storage (localStorage or sessionStorage) and white states are held in
 memory or in the page's DOM only. A note in each diagram says whether its states are kept per tab, per browser or per
@@ -168,10 +168,10 @@ stateDiagram-v2
   (`js/app.js:5316-5321`).
 
 **Talks to, and the copy it can disagree with.** Every renderer through `VTI18n.onChange`, and the consent bar and
-privacy switch through a `MutationObserver` on `html[lang]` (`js/privacy-switch.js:194-201`). It has no `storage`
-listener, so two open tabs keep different languages until a reload or a return from the back-forward cache
-(`js/i18n.js:2490-2494`). An open dialog covers the language button, so no dialog is switched while open, though the
-Pro dialog would redraw if it were (`js/app.js:11396`). A language switch while the microphone prompt is up is
+privacy switch through a `MutationObserver` on `html[lang]` (`js/privacy-switch.js:194-201`). It does not listen for the
+storage event, so two open tabs keep different languages until a reload or a return from the back-forward cache
+(`js/i18n.js:2490-2494`). An open dialog covers the language button, so no dialog is switched while open, though the Pro
+dialog would redraw if it were (`js/app.js:11396`). A language switch while the microphone prompt is up is
 [practice-and-modes.md](practice-and-modes.md) SM-MOD-09.
 
 ## Page versions

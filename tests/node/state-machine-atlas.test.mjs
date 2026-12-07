@@ -3,16 +3,24 @@
 // under files that never touch them, a handler that is an object, a D1 table cited in a file that does not name
 // it, and line numbers off by hundreds. docs/state-machines/inventory.json is the atlas as data: for every state
 // owner (a "### <ID>." section with its diagram) the files it lives in, its storage keys, the events it listens
-// to or sends, the handlers it names and the state ids of its diagram. This test holds the inventory to both sides:
+// to or sends, the handlers it names and the state ids of its diagram. This test holds the inventory to the code:
 //   (a) every vt_* key the client code uses (js/**/*.js and the root *.html pages), whether a literal, a prefix a
 //       key is built from ("vt_x_" + id, `vt_x_${id}`) or a key a regular expression matches, is held by an owner
 //       or listed in keysNotOwned with a reason; a pattern it cannot expand is reported, never skipped;
-//   (b) every key the inventory lists occurs, outside comments, in the file it names;
-//   (c) every event it lists is listened to, dispatched, subscribed to, sent, routed or requested in its file;
+//   (b) every key the inventory lists occurs, outside comments, in the file it names, in the form its area says:
+//       a D1 table in that file's SQL, a memory variable declared, a key or a row's key inside a string;
+//   (c) every event it lists is listened to, dispatched, subscribed to, sent, routed or requested in its file, and
+//       the worker's own router serves every route it lists, with that method (asked through handleRequest);
 //   (d) every handler it lists is defined (not only called) in its file;
 //   (e) every file it names exists;
 //   (f) every owner's heading is in its doc, the state ids of each mermaid block under it (up to the next heading
-//       of the same or a higher level) are the inventory's, and no state diagram lies outside every owner.
+//       of the same or a higher level) are the inventory's, and no state diagram lies outside every owner;
+// and to the docs, so that an entry cannot be dropped from the inventory while the doc still names it:
+//   (g) every "### <ID>." heading is an owner's; every row of a doc's summary table is an owner's, and the files and
+//       storage keys the row names are in that owner's lists; every handler and event a section names in code
+//       format, and the files of that section define or handle, is in that owner's lists;
+//   (h) no owner lists fewer keys, events or handlers than its floor in FLOORS below, so that dropping an entry the
+//       doc does not name takes an edit to this file too.
 // Each check runs once on the repository and once on an altered copy held in memory, which must report exactly
 // the defect planted, so that none of them passes because it cannot fail. Renaming a key, an event, a handler
 // or a state on one side only turns this red; docs/64's "Keeping the atlas true" says how to update both.
@@ -22,10 +30,14 @@ import { existsSync, readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { tokenize } from "espree";
+import { handleRequest } from "../../workers/entitlements/src/index.js";
+import { resetSchemaMemo } from "../../workers/entitlements/src/db.js";
+import { createAccountEnv } from "../../workers/entitlements/test/fixtures.mjs";
 
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 export const INVENTORY = "docs/state-machines/inventory.json";
-export const AREAS = ["localStorage", "sessionStorage", "indexedDB", "memory", "d1", "kv"];
+export const SCHEMA = "workers/entitlements/src/schema.js";
+export const AREAS = ["localStorage", "sessionStorage", "indexedDB", "memory", "d1", "d1Row", "kv"];
 export const KINDS = ["listens", "dispatches", "route", "callback", "beacon", "observer", "trigger"];
 
 /** A reader of repository files by path, cached; null for a file that is not there. */
@@ -100,6 +112,23 @@ export function codeOf(file, text) {
   return isScript(file) ? lex(text).code : text;
 }
 
+const STRINGISH = new Set(["String", "Template"]);
+/** A string token's text without its quotes, or a template part's without its backtick, } or ${. */
+function stringText(token) {
+  return token.type === "String" ? token.value.slice(1, -1) : token.value.replace(/^[`}]/, "").replace(/(?:\$\{|`)$/, "");
+}
+
+/** A word as a whole: not inside a longer identifier (a word ending in ":", "_" or "}" needs no boundary after it). */
+function wordRe(word) {
+  const tail = /[\w$]$/.test(word) ? "(?![\\w$])" : "";
+  return new RegExp(`(?<![\\w$])${escapeRe(word)}${tail}`);
+}
+
+/** Whether a word occurs whole in code. */
+export function wordIn(code, word) {
+  return wordRe(word).test(code);
+}
+
 // ---------------------------------------------------------------------------------------------------------------
 // (a) and (b): storage keys.
 
@@ -136,10 +165,8 @@ export function keysInPattern(pattern) {
 }
 
 function keysInToken(token, next) {
-  if (token.type === "String") return keysInLiteral(token.value.slice(1, -1), next?.value === "+");
-  if (token.type === "Template") {
-    return keysInLiteral(token.value.replace(/^[`}]/, "").replace(/(?:\$\{|`)$/, ""), token.value.endsWith("${"));
-  }
+  if (token.type === "String") return keysInLiteral(stringText(token), next?.value === "+");
+  if (token.type === "Template") return keysInLiteral(stringText(token), token.value.endsWith("${"));
   if (token.type === "RegularExpression") return keysInPattern(token.regex.pattern);
   return [];
 }
@@ -176,40 +203,107 @@ export function unlistedKeys(inventory, read, files) {
   return [...out];
 }
 
-/** Whether a word occurs whole in code (a key ending in ":", "_" or "}" needs no boundary after it). */
-export function wordIn(code, word) {
-  const tail = /[\w$]$/.test(word) ? "(?![\\w$])" : "";
-  return new RegExp(`(?<![\\w$])${escapeRe(word)}${tail}`).test(code);
+const SQL_BEFORE = "\\b(?:FROM|INTO|UPDATE|JOIN|TABLE(?:\\s+IF\\s+(?:NOT\\s+)?EXISTS)?)\\s+";
+/**
+ * A d1 table: named in the file's SQL, or as the table of a sweep target (["table", where, bound]). The keywords
+ * are matched in capitals, as the worker writes its SQL, so that an English string ("read from progress") is not SQL.
+ */
+function tableNamed(tokens, name) {
+  const sql = new RegExp(`${SQL_BEFORE}${escapeRe(name)}(?![\\w$])`);
+  return tokens.some((t, i) => STRINGISH.has(t.type) && (sql.test(t.value) || (stringText(t) === name && tokens[i - 1]?.value === "[")));
 }
 
-/** Whether a key occurs in a file's code: through keysIn for a vt_* key, as a whole word outside comments else. */
-export function keyOccurs(key, file, text) {
+/** A key inside a string or a template's text, as a whole word. */
+function inString(tokens, name) {
+  const re = wordRe(name);
+  return tokens.some((t) => STRINGISH.has(t.type) && re.test(stringText(t)));
+}
+
+const identifierWhere = (tokens, name, where) => tokens.some((t, i) => t.type === "Identifier" && t.value === name && where(i));
+const isMember = (tokens, i) => tokens[i - 1]?.value === ".";
+const isPropertyKey = (tokens, i) => tokens[i + 1]?.value === ":" && ["{", ","].includes(tokens[i - 1]?.value);
+const isDeclared = (tokens, i) => ["let", "const", "var"].includes(tokens[i - 1]?.value);
+const isAssignedProperty = (tokens, i) => isMember(tokens, i) && tokens[i + 1]?.value === "=";
+
+/** A memory variable: declared with let, const or var; "a.b" is a's declaration with b as its property. */
+function declared(tokens, name) {
+  const [base, field] = name.split(".");
+  if (!identifierWhere(tokens, base, (i) => isDeclared(tokens, i))) return false;
+  return !field || identifierWhere(tokens, field, (i) => isPropertyKey(tokens, i) || isAssignedProperty(tokens, i));
+}
+
+/** How each area's key is found in a script's tokens (vt_* keys are read by keysIn whatever their area). */
+export const KEY_FOUND = {
+  localStorage: inString,
+  sessionStorage: inString,
+  indexedDB: (tokens, name) => inString(tokens, name) || identifierWhere(tokens, name, (i) => isMember(tokens, i) || isPropertyKey(tokens, i)),
+  memory: declared,
+  d1: tableNamed,
+  d1Row: inString,
+  kv: (tokens, name) => inString(tokens, name) || identifierWhere(tokens, name, (i) => isMember(tokens, i))
+};
+const KEY_AS = {
+  localStorage: "a key",
+  sessionStorage: "a key",
+  indexedDB: "a string or a property",
+  memory: "a declaration",
+  d1: "a table in its SQL",
+  d1Row: "a string",
+  kv: "a string or a binding"
+};
+
+/** Whether a key occurs in a file's code in its area's form: through keysIn for a vt_* key, by KEY_FOUND else. */
+export function keyOccurs(key, area, file, text) {
   if (key.startsWith("vt_")) return keysIn(file, text).some((k) => k.key === key);
-  return wordIn(codeOf(file, text), key);
+  if (!isScript(file)) return wordIn(text, key);
+  return (KEY_FOUND[area] || inString)(lex(text).tokens, key);
 }
 
 /** (b) The listed keys that do not occur in the file the inventory names for them. */
 export function absentKeys(inventory, read) {
   const out = [];
+  const absent = (k, file) => read(file) !== null && !keyOccurs(k.key, k.area, file, read(file));
   for (const o of inventory.owners) {
     for (const k of o.storageKeys) {
-      const text = read(k.file);
-      if (text !== null && !keyOccurs(k.key, k.file, text)) out.push(`${o.doc} ${o.id}: key "${k.key}" (${k.area}) does not occur in ${k.file}`);
+      if (absent(k, k.file)) out.push(`${o.doc} ${o.id}: key "${k.key}" (${k.area}) does not occur in ${k.file} as ${KEY_AS[k.area]}`);
     }
   }
   for (const k of inventory.keysNotOwned) {
-    for (const file of k.files) {
-      const text = read(file);
-      if (text !== null && !keyOccurs(k.key, file, text)) out.push(`keysNotOwned: key "${k.key}" (${k.area}) does not occur in ${file}`);
-    }
+    for (const file of k.files) if (absent(k, file)) out.push(`keysNotOwned: key "${k.key}" (${k.area}) does not occur in ${file} as ${KEY_AS[k.area]}`);
   }
   return out;
+}
+
+/** The tables the worker's schema creates: what area d1 may name. */
+export function schemaTables(read) {
+  return new Set([...(read(SCHEMA) || "").matchAll(/CREATE TABLE IF NOT EXISTS (\w+)/g)].map((m) => m[1]));
 }
 
 // ---------------------------------------------------------------------------------------------------------------
 // (c) events.
 
-const quoted = (name) => `(["'\`])${escapeRe(name)}\\1`;
+const indexed = new Map();
+const quotedNames = (text) => [...text.matchAll(/(["'`])(.+?)\1/g)].map((m) => m[2]);
+const EACH = /\[([^\]]*)\]\s*\.forEach\s*\(\s*\(?\s*([A-Za-z_$][\w$]*)\s*\)?\s*=>[^;]{0,200}?addEventListener\s*(?:\?\.)?\(\s*\2\s*,/g;
+
+/**
+ * The event names a file's code listens to (addEventListener("name", on<name> = and on<name>:, a list of names each
+ * given to addEventListener in a forEach) and dispatches (new CustomEvent, Event or BroadcastChannel("name")).
+ */
+export function eventIndex(code) {
+  if (!indexed.has(code)) {
+    const names = (re) => [...code.matchAll(re)].map((m) => m.at(-1));
+    const listens = [
+      ...names(/addEventListener\s*(?:\?\.)?\(\s*(["'`])(.+?)\1/g),
+      ...names(/\.on([A-Za-z][\w$]*)\s*=(?!=)/g),
+      ...names(/\bon([A-Za-z][\w$]*)\s*:/g),
+      ...[...code.matchAll(EACH)].flatMap((m) => quotedNames(m[1]))
+    ];
+    const dispatches = names(/\bnew\s+(?:CustomEvent|Event|BroadcastChannel)\s*\(\s*(["'`])(.+?)\1/g);
+    indexed.set(code, { listens: new Set(listens), dispatches: new Set(dispatches) });
+  }
+  return indexed.get(code);
+}
 
 function triggerFound(code, name, file) {
   if (file.endsWith(".yml")) {
@@ -220,30 +314,21 @@ function triggerFound(code, name, file) {
 }
 
 /**
- * "METHOD /path": the path as a whole string (or the end of a template, or before a query), and the method in
- * the file; in the worker, within 400 characters of the path, which is where each router names it.
+ * "METHOD /path": the path as a whole string (or the end of a template, or before a query) in the file, and, in
+ * the client, the method in the file. Whether the worker serves that method on that path is asked of the worker
+ * itself (unservedRoutes), not read from the router's text.
  */
 function routeFound(code, name, file) {
   const [method, route] = name.split(" ");
-  const at = [...code.matchAll(new RegExp(`(?<=["'\`}])${escapeRe(route)}(?=["'\`?])`, "g"))].map((m) => m.index);
-  const said = (from, to) => new RegExp(`\\b${method}\\b`).test(code.slice(Math.max(0, from), to));
-  if (!file.startsWith("workers/")) return at.length > 0 && said(0, code.length);
-  return at.some((i) => said(i - 400, i + 400));
-}
-
-/** addEventListener("name", on<name> = or on<name>:, or a list of names each given to addEventListener in a forEach. */
-function listensFound(code, name) {
-  const direct = new RegExp(`addEventListener\\s*(?:\\?\\.)?\\(\\s*${quoted(name)}|\\.on${escapeRe(name)}\\s*=(?!=)|\\bon${escapeRe(name)}\\s*:`);
-  if (direct.test(code)) return true;
-  const each = /\[([^\]]*)\]\s*\.forEach\s*\(\s*\(?\s*([A-Za-z_$][\w$]*)\s*\)?\s*=>[^;]{0,200}?addEventListener\s*(?:\?\.)?\(\s*\2\s*,/g;
-  return [...code.matchAll(each)].some((m) => new RegExp(quoted(name)).test(m[1]));
+  const named = new RegExp(`(?<=["'\`}])${escapeRe(route)}(?=["'\`?])`).test(code);
+  return named && (file.startsWith("workers/") || new RegExp(`\\b${method}\\b`).test(code));
 }
 
 export const EVENT_FOUND = {
-  listens: listensFound,
-  dispatches: (code, name) => new RegExp(`\\bnew\\s+(?:CustomEvent|Event|BroadcastChannel)\\s*\\(\\s*${quoted(name)}`).test(code),
+  listens: (code, name) => eventIndex(code).listens.has(name),
+  dispatches: (code, name) => eventIndex(code).dispatches.has(name),
   callback: (code, name) => new RegExp(`${name.split(".").map(escapeRe).join("\\s*\\??\\.\\s*")}\\s*(?:\\?\\.)?\\s*\\(`).test(code),
-  beacon: (code, name) => new RegExp(`\\btrack\\s*(?:\\?\\.)?\\(\\s*${quoted(name)}`).test(code),
+  beacon: (code, name) => new RegExp(`\\btrack\\s*(?:\\?\\.)?\\(\\s*(["'\`])${escapeRe(name)}\\1`).test(code),
   observer: (code, name) => new RegExp(`\\bnew\\s+${escapeRe(name)}\\s*\\(`).test(code),
   trigger: triggerFound,
   route: routeFound
@@ -262,6 +347,64 @@ export function missingEvents(inventory, read) {
     }
   }
   return out;
+}
+
+// A method no route takes: a path the router knows refuses it with 405, a path it does not know answers 404.
+export const PROBE_METHOD = "PROBE";
+
+async function routeVerdict(answer, name) {
+  const [method, route] = name.split(" ");
+  const probe = await answer(PROBE_METHOD, route);
+  if (probe.status !== 405) return `does not route ${route} (a ${PROBE_METHOD} is answered ${probe.status} ${probe.reason}, not 405)`;
+  const asked = await answer(method, route);
+  return asked.status === 405 ? `refuses ${name} with 405 ${asked.reason}` : null;
+}
+
+/** (c) The listed routes, the client's and the worker's, that the worker's router does not serve with their method. */
+export async function unservedRoutes(inventory, answer) {
+  const verdicts = new Map();
+  const out = [];
+  for (const o of inventory.owners) {
+    for (const e of o.events.filter((x) => x.kind === "route")) {
+      if (!verdicts.has(e.name)) verdicts.set(e.name, await routeVerdict(answer, e.name));
+      const verdict = verdicts.get(e.name);
+      if (verdict) out.push(`${o.doc} ${o.id}: the worker ${verdict}; ${e.file} names "${e.name}"`);
+    }
+  }
+  return out;
+}
+
+const refuseNetwork = async (url) => {
+  throw new Error(`no network in this test: ${url}`);
+};
+
+/** Runs work with the global fetch refusing every request too, for code that does not take fetchImpl. */
+async function withoutNetwork(work) {
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = refuseNetwork;
+  try {
+    return await work();
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+}
+
+/** The worker's answer to one request, through handleRequest with the test suite's in-memory D1 and KV. */
+export async function workerAnswer(method, route) {
+  resetSchemaMemo();
+  const body = method === "GET" ? undefined : "{}";
+  const request = new Request(`https://entitlements.test${route}`, { method, body, headers: body ? { "content-type": "application/json" } : {} });
+  const response = await handleRequest(request, createAccountEnv(), { now: 1800000000, fetchImpl: refuseNetwork });
+  const reason = (await response.json().catch(() => null))?.reason ?? "";
+  return { status: response.status, reason };
+}
+
+/** A worker held in memory: each path with the methods it takes, answered the way the real router answers. */
+export function fakeRouter(table) {
+  return async (method, route) => {
+    if (!Object.hasOwn(table, route)) return { status: 404, reason: "not_found" };
+    return table[route].includes(method) ? { status: 401, reason: "no_session" } : { status: 405, reason: "method_not_allowed" };
+  };
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -294,13 +437,22 @@ function definitionAt(tokens, i) {
   return (after === "=" || after === ":") && functionAt(tokens, i + 2);
 }
 
+const definitions = new Map();
+/** Every function name a script defines, read once. */
+function definedNames(text) {
+  if (!definitions.has(text)) {
+    const { tokens } = lex(text);
+    definitions.set(text, new Set(tokens.filter((t, i) => t.type === "Identifier" && definitionAt(tokens, i)).map((t) => t.value)));
+  }
+  return definitions.get(text);
+}
+
 /** Whether a file defines a function of that name (a shell script: name() { or function name). */
 export function definesFunction(file, text, name) {
   if (!isScript(file)) {
     return new RegExp(`^[ \\t]*(?:function[ \\t]+)?${escapeRe(name)}[ \\t]*\\(\\)[ \\t]*\\{|^[ \\t]*function[ \\t]+${escapeRe(name)}\\b`, "m").test(text);
   }
-  const { tokens } = lex(text);
-  return tokens.some((t, i) => t.type === "Identifier" && t.value === name && definitionAt(tokens, i));
+  return definedNames(text).has(name);
 }
 
 /** (d) The listed handlers that their file does not define. */
@@ -425,30 +577,204 @@ export function strayDiagrams(inventory, read, docs) {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
+// (g) the docs against the inventory: what a doc names, its owner lists.
+
+const MACHINE_HEADING = /^### [A-Z]+\d+\. /;
+
+/** (g) Every machine heading ("### <ID>. ") of a doc that no owner of that doc holds. */
+export function strayHeadings(inventory, read, docs) {
+  const out = [];
+  for (const doc of docs) {
+    const held = new Set(inventory.owners.filter((o) => o.doc === doc).map((o) => o.heading));
+    const lines = read(doc).split("\n").map((l) => l.trimEnd());
+    for (const line of lines.filter((l) => MACHINE_HEADING.test(l) && !held.has(l))) out.push(`${doc}: "${line}" is a machine's heading in no owner of ${INVENTORY}`);
+  }
+  return out;
+}
+
+const SUMMARY_ROW = /^\| \[([A-Z]+\d+)\. [^\]]*\]\(#[^)]*\) \| (.*?) \| (.*?) \| .* \|$/;
+
+/** A doc's summary-table rows: the machine's id, its Files cell and its "Where its state lives" cell. */
+export function summaryRows(text) {
+  return text.split("\n").map((l) => SUMMARY_ROW.exec(l)).filter(Boolean).map((m) => ({ id: m[1], files: m[2], state: m[3] }));
+}
+
+/** Whether a file a row names is one of the owner's: a path, a glob over paths, or a bare name ("worker `api.js`"). */
+function fileHeld(name, files) {
+  if (name.includes("*")) {
+    const glob = new RegExp(`^${name.split("*").map(escapeRe).join("[^/]*")}$`);
+    return files.some((f) => glob.test(f));
+  }
+  return files.some((f) => f === name || (!name.includes("/") && f.endsWith(`/${name}`)));
+}
+
+/**
+ * The key a token of a row's state cell names, or null for one that is not a key (memory, the DOM, an address):
+ * a vt_* key (`vt_days_v1.rest` is vt_days_v1, `vt_value_prompt_<id>` the prefix), a D1 table, `table.column`'s
+ * column, a row key's prefix (`lic:<id>`, `health:flag:<name>`), or what follows the word IndexedDB.
+ */
+export function rowKey(token, tables, indexedDB) {
+  const bare = token.replace(/<[^>]*>.*$/, "");
+  if (bare.startsWith("vt_")) return bare.split(".")[0];
+  if (indexedDB || tables.has(bare) || bare.endsWith(":")) return bare;
+  const [table, column] = bare.split(".");
+  return column && tables.has(table) ? column : null;
+}
+
+function rowProblems(o, row, tables) {
+  const at = `${o.doc} ${o.id}`;
+  const held = new Set(o.storageKeys.map((k) => k.key));
+  const files = [...row.files.matchAll(/`([^`]+)`/g)].map((m) => m[1]).filter((f) => !fileHeld(f, o.files));
+  const keys = [...row.state.matchAll(/(IndexedDB )?`([^`]+)`/g)].map((m) => rowKey(m[2], tables, Boolean(m[1]))).filter((k) => k && !held.has(k));
+  return [
+    ...files.map((f) => `${at}: the summary table names file ${f}, which is not in the owner's files`),
+    ...[...new Set(keys)].map((k) => `${at}: the summary table names key "${k}", which is not in the owner's storageKeys`)
+  ];
+}
+
+/** (g) Summary rows with no owner or a second row, owners with no row, and files and keys a row names that its owner lacks. */
+export function tableProblems(inventory, read, tables) {
+  const out = [];
+  for (const doc of [...new Set(inventory.owners.map((o) => o.doc))]) {
+    const rows = summaryRows(read(doc) || "");
+    const owners = new Map(inventory.owners.filter((o) => o.doc === doc).map((o) => [o.id, o]));
+    for (const row of rows) {
+      const o = owners.get(row.id);
+      if (!o) out.push(`${doc}: the summary table's row ${row.id} is in no owner of ${INVENTORY}`);
+      else out.push(...rowProblems(o, row, tables));
+    }
+    for (const id of owners.keys()) {
+      const n = rows.filter((r) => r.id === id).length;
+      if (n !== 1) out.push(`${doc} ${id}: has ${n} rows in the summary table, not one`);
+    }
+  }
+  return out;
+}
+
+/** A section's prose: the lines under its heading, fenced blocks (its diagrams) left out. */
+function sectionProse(o, text) {
+  const lines = text.split("\n");
+  const range = sectionRange(lines, o.heading);
+  return range ? lines.slice(range.start + 1, range.end).join("\n").replace(/^```[^\n]*\n[\s\S]*?^```/gm, "") : "";
+}
+
+function namedHandler(o, token, read) {
+  const name = /^([A-Za-z_$][\w$]*)(?:\(.*\))?$/.exec(token)?.[1];
+  if (!name || o.handlers.some((h) => h.name === name)) return [];
+  const file = o.files.find((f) => isScript(f) && read(f) !== null && definesFunction(f, read(f), name));
+  return file ? [`${o.doc} ${o.id}: the section names \`${token}\`, which ${file} defines, and the owner's handlers do not list it`] : [];
+}
+
+function namedEvent(o, token, read) {
+  if (o.events.some((e) => e.name === token)) return [];
+  if (/^(?:GET|POST|PUT|PATCH|DELETE) \/\S+$/.test(token)) return [`${o.doc} ${o.id}: the section names the route ${token}, and the owner's events do not list it`];
+  if (!/^[A-Za-z][\w:.-]*$/.test(token)) return [];
+  const handles = (f) => read(f) !== null && ["listens", "dispatches"].some((kind) => EVENT_FOUND[kind](codeOf(f, read(f)), token));
+  const file = o.files.find(handles);
+  return file ? [`${o.doc} ${o.id}: the section names the event \`${token}\`, which ${file} listens to or dispatches, and the owner's events do not list it`] : [];
+}
+
+/**
+ * (g) What a section names in code format and its own files define or handle, but its owner does not list: a
+ * function one of the owner's files defines (a handler), an event one of them listens to or dispatches, a route.
+ */
+export function unlistedNames(inventory, read) {
+  const out = [];
+  for (const o of inventory.owners) {
+    const prose = sectionProse(o, read(o.doc) || "");
+    for (const token of new Set([...prose.matchAll(/`([^`\n]+)`/g)].map((m) => m[1]))) {
+      out.push(...namedHandler(o, token, read), ...namedEvent(o, token, read));
+    }
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// (h) floors: the least each owner lists, so that dropping an entry no doc names takes an edit here too.
+
+/**
+ * Per doc, each owner's id and the least number of storage keys, events and handlers it lists. Raise a floor when
+ * entries are added (the test says which owners are above theirs). Lower one only in the commit that takes the
+ * key, event or handler out of the code and the doc; a renamed one is renamed in the inventory, not dropped.
+ */
+export const FLOORS = `
+accounts-and-sync: A1 5 4 10, A2 3 3 5, A3 2 3 3, A4 3 1 0, A5 1 4 3, A6 0 1 0, A7 5 5 6, A8 3 1 1, A9 1 4 0, A10 1 0 1, S1 3 4 5, S2 4 0 2, S3 1 2 2, S4 2 2 4, S5 1 2 2, S6 3 0 4, S7 2 2 7, S8 4 0 1, S9 2 3 0, S10 2 2 2, S11 1 1 6, S12 1 1 2
+billing-and-payments: B1 2 6 5, B2 2 1 6, B3 1 0 2, B4 5 6 1, B5 3 0 2, B6 0 4 5, B7 1 3 2, P1 4 3 1, P2 5 0 0, P3 2 5 3, P4 1 0 0, P5 8 2 1, P6 4 6 0, P7 2 1 1, P8 5 1 0, P9 10 1 0
+practice-and-modes: M1 0 0 3, M2 0 0 7, M3 0 1 3, M4 0 3 4, M5 0 0 3, M6 2 2 0, M7 0 0 2, M8 0 5 5, M9 0 1 1, M10 0 0 1, M11 0 0 3, M12 0 1 2, P1 1 5 4, P2 0 2 5, P3 1 1 1, P4 0 4 1, P5 1 3 7, P6 2 3 3, P7 0 0 2, P8 2 4 0, P9 0 3 2, P10 0 5 4, P11 0 6 3, P12 0 2 0, P13 0 0 3
+routines-and-path: P1 2 0 5, P2 1 1 4, P3 2 1 3, P4 1 0 3, P5 2 2 8, P6 3 2 2, P7 0 1 3, P8 4 5 6, P9 2 6 4, P10 0 0 3, R1 1 2 6, R2 4 1 6, R3 2 0 5, R4 2 0 2, R5 4 3 2, R6 2 0 2, R7 1 3 4, R8 6 1 2, R9 0 6 2
+shell: SH1 11 4 4, SH2 3 1 7, SH3 1 9 6, SH4 0 3 1, SH5 0 2 8, SH6 3 2 8, SH7 0 1 3, SH8 1 1 2, SH9 1 6 4, SH10 5 2 3, SH11 3 4 7, SH12 1 0 5, SH13 2 0 2, SH14 3 1 5
+worker-and-admin: AD1 2 8 14, AD2 8 3 13, AD3 2 5 13, AD4 3 4 12, AD5 8 2 10, AD6 3 6 9, AD7 3 0 5, AD8 1 7 7, WA1 4 2 9, WA2 3 4 11, WA3 3 3 10, WA4 4 2 9, WA5 7 0 7, WA6 6 4 16, WA7 2 4 9, WA8 2 4 9, WA9 3 0 4, WA10 4 1 9, WA11 12 2 7
+`;
+
+const stem = (doc) => path.basename(doc, ".md");
+
+/** FLOORS as a map from "doc-stem ID" to [keys, events, handlers]. */
+export function parseFloors(text) {
+  const floors = new Map();
+  for (const line of text.trim().split("\n")) {
+    const [doc, list] = line.split(": ");
+    for (const entry of list.split(", ")) {
+      const [id, ...counts] = entry.split(" ");
+      floors.set(`${doc} ${id}`, counts.map(Number));
+    }
+  }
+  return floors;
+}
+
+const COUNTED = [["storageKeys", "storage keys"], ["events", "events"], ["handlers", "handlers"]];
+
+/** (h) Owners below their floor or with none, and floors that name no owner. */
+export function floorProblems(inventory, floors) {
+  const out = [];
+  for (const o of inventory.owners) {
+    const floor = floors.get(`${stem(o.doc)} ${o.id}`);
+    if (!floor) out.push(`${o.doc} ${o.id}: has no floor in FLOORS`);
+    COUNTED.forEach(([field, what], i) => {
+      if (floor && o[field].length < floor[i]) out.push(`${o.doc} ${o.id}: lists ${o[field].length} ${what}, fewer than its floor of ${floor[i]}; put the entry back (renamed, if it was renamed), or lower the floor in the commit that takes it out of the code and the doc`);
+    });
+  }
+  const owned = new Set(inventory.owners.map((o) => `${stem(o.doc)} ${o.id}`));
+  for (const key of floors.keys()) if (!owned.has(key)) out.push(`FLOORS: ${key} is no owner of ${INVENTORY}`);
+  return out;
+}
+
+/** The owners that list more than their floor: entries added since, which a raised floor would protect too. */
+export function aboveFloors(inventory, floors) {
+  return inventory.owners.filter((o) => COUNTED.some(([field], i) => o[field].length > (floors.get(`${stem(o.doc)} ${o.id}`)?.[i] ?? Infinity))).map((o) => `${stem(o.doc)} ${o.id}`);
+}
+
+// ---------------------------------------------------------------------------------------------------------------
 // The inventory's own shape: hand-edited, so its order and vocabulary are checked too.
 
 export function compareOwners(a, b) {
   return a.doc.localeCompare(b.doc) || a.id.localeCompare(b.id, "en", { numeric: true });
 }
 
-function ownerShape(o, prev, held) {
+function keyShape(at, k, tables) {
+  if (!AREAS.includes(k.area)) return [`${at}: key "${k.key}" has an unknown area "${k.area}"`];
+  if (k.area === "d1" && !tables.has(k.key)) return [`${at}: key "${k.key}" (d1) is no table ${SCHEMA} creates; a key, value or column kept in a table's rows is d1Row`];
+  if (k.area === "d1Row" && tables.has(k.key)) return [`${at}: key "${k.key}" (d1Row) is a table ${SCHEMA} creates; give it area d1`];
+  return [];
+}
+
+function ownerShape(o, prev, held, tables) {
   const at = `${o.doc} ${o.id}`;
   const out = [];
   if (prev && compareOwners(prev, o) >= 0) out.push(`${at}: out of order or listed twice (owners are sorted by doc, then id)`);
   if (!o.heading?.startsWith(`### ${o.id}. `)) out.push(`${at}: heading "${o.heading}" does not name ${o.id}`);
   for (const k of o.storageKeys) {
-    if (!AREAS.includes(k.area)) out.push(`${at}: key "${k.key}" has an unknown area "${k.area}"`);
+    out.push(...keyShape(at, k, tables));
     held.add(k.key);
   }
   for (const e of o.events) if (!KINDS.includes(e.kind)) out.push(`${at}: event "${e.name}" has an unknown kind "${e.kind}"`);
   return out;
 }
 
-/** The inventory's version, order, vocabulary, and keysNotOwned entries that an owner holds or that give no reason. */
-export function shapeProblems(inventory) {
+/** The inventory's version, order, vocabulary, d1 areas, and keysNotOwned entries that an owner holds or that give no reason. */
+export function shapeProblems(inventory, tables) {
   const held = new Set();
   const out = inventory.version === 1 ? [] : [`version is ${inventory.version}; this test reads version 1`];
-  inventory.owners.forEach((o, i) => out.push(...ownerShape(o, inventory.owners[i - 1], held)));
+  inventory.owners.forEach((o, i) => out.push(...ownerShape(o, inventory.owners[i - 1], held, tables)));
   for (const k of inventory.keysNotOwned) {
     if (held.has(k.key)) out.push(`keysNotOwned: key "${k.key}" is held by an owner`);
     if (!k.reason || !k.files?.length) out.push(`keysNotOwned: key "${k.key}" needs its files and a reason`);
@@ -463,6 +789,10 @@ const read = repoReader();
 const inventory = JSON.parse(read(INVENTORY));
 const CLIENT = clientFiles();
 const DOCS = atlasDocs();
+const PARTS = DOCS.filter((d) => d.startsWith("docs/state-machines/"));
+const TABLES = schemaTables(read);
+const SYNC_DOC = "docs/state-machines/accounts-and-sync.md";
+const PATH_DOC = "docs/state-machines/routines-and-path.md";
 
 /** A copy of the inventory with one owner changed. */
 function editOwner(inv, doc, id, change) {
@@ -474,30 +804,38 @@ function alter(file, from, to) {
   assert.equal(text.split(from).length, 2, `control: "${from}" occurs exactly once in ${file}`);
   return { [file]: text.replace(from, to) };
 }
-const SYNC_DOC = "docs/state-machines/accounts-and-sync.md";
+/** An inventory of one owner with the given lists, for a control that asks one question of a made-up file. */
+const oneOwner = (lists) => ({ owners: [{ doc: "d.md", id: "X1", heading: "### X1. Made up", files: [], storageKeys: [], events: [], handlers: [], ...lists }], keysNotOwned: [] });
 
 test("the inventory is read: owners from every atlas document, sorted, each with a heading of its own id", () => {
   assert.ok(inventory.owners.length > 100, `control: the owners are read (${inventory.owners.length})`);
-  assert.deepEqual([...new Set(inventory.owners.map((o) => o.doc))], DOCS.filter((d) => d.includes("/state-machines/") && !d.endsWith("research.md")));
-  assert.deepEqual(shapeProblems(inventory), []);
+  assert.ok(TABLES.has("progress") && TABLES.has("ledger_tx"), `control: the schema's tables are read (${[...TABLES].join(", ")})`);
+  assert.deepEqual([...new Set(inventory.owners.map((o) => o.doc))], PARTS.filter((d) => !d.endsWith("research.md")));
+  assert.deepEqual(shapeProblems(inventory, TABLES), []);
 });
 
-test("control: the shape check reports an owner out of order, an unknown area and a key both owned and not owned", () => {
+test("control: the shape check reports an owner out of order, an unknown area, a d1 key that is no table, a d1Row key that is one, and a key both owned and not owned", () => {
   const [a, b] = inventory.owners;
   const swapped = { ...inventory, owners: [b, a, ...inventory.owners.slice(2)] };
-  assert.deepEqual(shapeProblems(swapped), [`${a.doc} ${a.id}: out of order or listed twice (owners are sorted by doc, then id)`]);
+  assert.deepEqual(shapeProblems(swapped, TABLES), [`${a.doc} ${a.id}: out of order or listed twice (owners are sorted by doc, then id)`]);
   const odd = editOwner(inventory, SYNC_DOC, "S4", (o) => ((o.storageKeys[0].area = "cookie"), o));
-  assert.deepEqual(shapeProblems(odd), [`${SYNC_DOC} S4: key "vt_sync_owner_v1" has an unknown area "cookie"`]);
+  assert.deepEqual(shapeProblems(odd, TABLES), [`${SYNC_DOC} S4: key "vt_sync_owner_v1" has an unknown area "cookie"`]);
+  const billing = "docs/state-machines/billing-and-payments.md";
+  const misfiled = editOwner(inventory, billing, "P2", (o) => ((o.storageKeys.find((k) => k.key === "ledger_tx").area = "d1Row"), o));
+  assert.deepEqual(shapeProblems(misfiled, TABLES), [`${billing} P2: key "ledger_tx" (d1Row) is a table ${SCHEMA} creates; give it area d1`]);
+  const row = editOwner(inventory, billing, "P1", (o) => ((o.storageKeys.find((k) => k.key === "event:").area = "d1"), o));
+  assert.deepEqual(shapeProblems(row, TABLES), [`${billing} P1: key "event:" (d1) is no table ${SCHEMA} creates; a key, value or column kept in a table's rows is d1Row`]);
   const both = { ...inventory, keysNotOwned: [...inventory.keysNotOwned, { key: "vt_sync_owner_v1", area: "localStorage", files: ["js/sync.js"], reason: "x" }] };
-  assert.deepEqual(shapeProblems(both), ['keysNotOwned: key "vt_sync_owner_v1" is held by an owner']);
+  assert.deepEqual(shapeProblems(both, TABLES), ['keysNotOwned: key "vt_sync_owner_v1" is held by an owner']);
 });
 
 test("(a) every vt_* key the client code uses, written out, built from a prefix or matched by a pattern, is in an owner or in keysNotOwned", () => {
+  assert.deepEqual(unlistedKeys(inventory, read, CLIENT), []);
+  // After the check, so that a key renamed in code is reported as unlisted rather than as a reader that read nothing.
   const used = CLIENT.flatMap((f) => keysIn(f, read(f)));
-  assert.ok(used.some((k) => k.key === "vt_account_session_v1" && k.form === "literal"), "control: a literal key is read");
+  assert.ok(used.filter((k) => k.form === "literal").length > 50, "control: the literal keys are read");
   assert.ok(used.some((k) => k.key === "vt_prof_" && k.form === "prefix"), "control: a template's prefix is read (js/storage.js scopedKey)");
   assert.ok(used.some((k) => k.key === "vt_days_v1" && k.form === "pattern"), "control: a key matched by js/boot-head.js's pattern is read");
-  assert.deepEqual(unlistedKeys(inventory, read, CLIENT), []);
 });
 
 test("control (a): a key renamed in code alone, a new prefix, a pattern that cannot be expanded and a key dropped from the inventory are each reported; a key in a comment is not a key", () => {
@@ -532,21 +870,53 @@ test("the key reader: a key, a prefix by + or ${, a pattern expanded group by gr
   assert.deepEqual(keysInPattern("^vt_lang$").map((k) => k.form), ["pattern"]);
 });
 
-test("(b) every key the inventory lists occurs, outside comments, in the file it names", () => {
+test("(b) every key the inventory lists occurs, outside comments, in the file it names, in its area's form", () => {
   assert.deepEqual(absentKeys(inventory, read), []);
 });
 
-test("control (b): a key renamed in code, a key left only in a comment, and a D1 table renamed in one file are each reported", () => {
+// [area, key, code that has it, the same code where the name survives only in a form that is not that key]
+const KEY_CASES = [
+  ["d1", "progress", 'db.prepare("SELECT doc FROM progress WHERE id = ?1"); const url = "/v1/me/progress"; body.progress = 1;', 'db.prepare("SELECT doc FROM progress_rows WHERE id = ?1"); const url = "/v1/me/progress"; body.progress = 1;'],
+  ["d1", "checkout_refs", 'return [["checkout_refs", "created_at < ?1", at]];', 'const scope = "checkout_refs"; // DELETE FROM checkout_refs'],
+  ["d1", "events", 'await db.prepare("DELETE FROM events WHERE cid = ?1").run();', 'throw new Error("could not delete from events"); const scope = "events";'],
+  ["d1Row", "evday", 'peekRateLimit(db, "evday", cap);', '// peekRateLimit(db, "evday", cap)\npeekRateLimit(db, evday, cap);'],
+  ["kv", "ENTITLEMENTS", "await env.ENTITLEMENTS.get(key);", "const ENTITLEMENTS = null;"],
+  ["kv", "health:flag:", "await kv.put(`health:flag:${name}`, at);", "await kv.put(`health:${name}`, at); // health:flag:"],
+  ["memory", "timer", "let timer = null; clearTimeout(timer);", "let retryTimer = null; const o = { timer: retryTimer }; clearTimeout(o.timer);"],
+  ["memory", "state.seq", "const state = { days: 28, seq: 0 }; state.seq += 1;", "const state = { days: 28 }; const seq = 1;"],
+  ["indexedDB", "asideFor", "rec.asideFor = owner;", "const asideFor = owner;"],
+  ["localStorage", "vt_days_v1", 'localStorage.getItem("vt_days_v1");', "localStorage.getItem(vt_days_v1);"]
+];
+
+test("control (b): each area's key is found in code that has it and reported where only its word is left; a key renamed in code and one left only in a comment are reported", () => {
+  for (const [area, key, has, lacks] of KEY_CASES) {
+    const one = oneOwner({ storageKeys: [{ key, area, file: "workers/x.js" }] });
+    assert.deepEqual(absentKeys(one, withFiles(read, { "workers/x.js": has })), [], `${area} ${key} is found in: ${has}`);
+    assert.deepEqual(absentKeys(one, withFiles(read, { "workers/x.js": lacks })), [`d.md X1: key "${key}" (${area}) does not occur in workers/x.js as ${KEY_AS[area]}`], `${area} ${key} is missed in: ${lacks}`);
+  }
   const key = 'const LS_ASIDE = "vt_sync_aside_v1";';
-  const expected = [`${SYNC_DOC} S6: key "vt_sync_aside_v1" (localStorage) does not occur in js/sync.js`];
+  const expected = [`${SYNC_DOC} S6: key "vt_sync_aside_v1" (localStorage) does not occur in js/sync.js as a key`];
   assert.deepEqual(absentKeys(inventory, withFiles(read, alter("js/sync.js", key, 'const LS_ASIDE = "vt_sync_aside_v2";'))), expected);
   assert.deepEqual(absentKeys(inventory, withFiles(read, alter("js/sync.js", key, 'const LS_ASIDE = null; // "vt_sync_aside_v1"'))), expected);
-  const table = withFiles(read, { "workers/entitlements/src/ledger.js": read("workers/entitlements/src/ledger.js").replaceAll("ledger_tx", "ledger_txn") });
-  assert.deepEqual(absentKeys(inventory, table), ['docs/state-machines/billing-and-payments.md P2: key "ledger_tx" (d1) does not occur in workers/entitlements/src/ledger.js']);
+});
+
+test("control (b): the D1 progress table renamed in progress.js's SQL alone is reported for every owner that names it there, though the word progress is still all over the file", () => {
+  const file = "workers/entitlements/src/progress.js";
+  const renamed = read(file).replace(/\b(FROM|INTO|UPDATE) progress\b/g, "$1 progress_rows");
+  assert.notEqual(renamed, read(file), "control: the SQL is altered");
+  assert.ok(wordIn(codeOf(file, renamed), "progress"), "control: progress is still a word in the code, as doc.progress, so a word search would pass");
+  const owners = [[SYNC_DOC, "S9"], ...["P1", "P3", "P6", "R2", "R3", "R4", "R8"].map((id) => [PATH_DOC, id]), ["docs/state-machines/worker-and-admin.md", "WA4"]];
+  assert.deepEqual(absentKeys(inventory, withFiles(read, { [file]: renamed })), owners.map(([doc, id]) => `${doc} ${id}: key "progress" (d1) does not occur in ${file} as a table in its SQL`));
 });
 
 test("(c) every event the inventory lists is listened to, dispatched, subscribed to, sent, routed or requested in its file", () => {
   assert.deepEqual(missingEvents(inventory, read), []);
+});
+
+test("(c) the worker's router serves every route the inventory lists, the client's and its own, with that method", async () => {
+  const routes = new Set(inventory.owners.flatMap((o) => o.events.filter((e) => e.kind === "route").map((e) => e.name)));
+  assert.ok(routes.size > 30, `control: the routes are read (${routes.size})`);
+  assert.deepEqual(await withoutNetwork(() => unservedRoutes(inventory, workerAnswer)), []);
 });
 
 // [kind, name, file, code that has it, the same code without it]
@@ -564,17 +934,31 @@ const EVENT_CASES = [
   ["trigger", "schedule", "x.yml", "on:\n  push:\n  schedule:\n    - cron: '0 6 * * *'\njobs:\n  a:\n", "on:\n  push:\njobs:\n  schedule:\n"],
   ["route", "PUT /v1/me/progress", "js/x.js", 'request("PUT", "/v1/me/progress", body);', 'request("PUT", "/v1/me/progress/all", body);'],
   ["route", "GET /v1/geo", "js/x.js", "fetch(`${base}/v1/geo`, { method: \"GET\" });", "fetch(`${base}/v1/geo`, { method: \"POST\" });"],
-  ["route", "POST /v1/me/trial", "workers/x.js", '["/v1/me/trial", accountRoute("POST", { POST: start })],', '["/v1/me/trial", accountRoute("GET", { GET: start })],']
+  ["route", "POST /v1/me/trial", "workers/x.js", '["/v1/me/trial", accountRoute("POST", { POST: start })],', '["/v1/me/trials", accountRoute("POST", { POST: start })],']
 ];
 
 test("control (c): each kind of event is found in code that has it and reported in the same code without it", () => {
   for (const [kind, name, file, has, lacks] of EVENT_CASES) {
-    const one = { owners: [{ doc: "d.md", id: "X1", events: [{ name, kind, file }] }] };
+    const one = oneOwner({ events: [{ name, kind, file }] });
     assert.deepEqual(missingEvents(one, withFiles(read, { [file]: has })), [], `${kind} ${name} is found in: ${has}`);
     assert.deepEqual(missingEvents(one, withFiles(read, { [file]: lacks })), [`d.md X1: event "${name}" is not ${VERB[kind]} in ${file}`], `${kind} ${name} is missed in: ${lacks}`);
   }
   const gone = withFiles(read, alter("js/sync.js", 'addEventListener?.("online"', 'addEventListener?.("offline"'));
   assert.deepEqual(missingEvents(inventory, gone), [`${SYNC_DOC} S1: event "online" is not listened to in js/sync.js`]);
+});
+
+test("control (c): a route whose neighbour takes the method is reported, and so is a path no router knows, in a worker held in memory and in the real one", async () => {
+  const one = oneOwner({ events: [{ name: "POST /v1/me/trial", kind: "route", file: "workers/x.js" }] });
+  const neighbours = fakeRouter({ "/v1/me/trial": ["GET"], "/v1/me/redeem": ["POST"] });
+  assert.deepEqual(await unservedRoutes(one, neighbours), ['d.md X1: the worker refuses POST /v1/me/trial with 405 method_not_allowed; workers/x.js names "POST /v1/me/trial"']);
+  assert.deepEqual(await unservedRoutes(one, fakeRouter({ "/v1/me/trial": ["POST"] })), [], "control: the route served with its method passes");
+  assert.deepEqual(await unservedRoutes(one, fakeRouter({ "/v1/me/trials": ["POST"] })), [`d.md X1: the worker does not route /v1/me/trial (a ${PROBE_METHOD} is answered 404 not_found, not 405); workers/x.js names "POST /v1/me/trial"`]);
+  const wrong = oneOwner({ events: ["GET /v1/me/trial", "POST /v1/me/trials", "GET /v1/reports"].map((name) => ({ name, kind: "route", file: "workers/x.js" })) });
+  assert.deepEqual(await withoutNetwork(() => unservedRoutes(wrong, workerAnswer)), [
+    'd.md X1: the worker refuses GET /v1/me/trial with 405 method_not_allowed; workers/x.js names "GET /v1/me/trial"',
+    `d.md X1: the worker does not route /v1/me/trials (a ${PROBE_METHOD} is answered 404 not_found, not 405); workers/x.js names "POST /v1/me/trials"`,
+    'd.md X1: the worker refuses GET /v1/reports with 405 method_not_allowed; workers/x.js names "GET /v1/reports"'
+  ]);
 });
 
 test("(d) every handler the inventory lists is defined in its file", () => {
@@ -654,4 +1038,58 @@ test("the state reader: ids after as or beside -->, [*] and notes left out, a co
   assert.deepEqual(stateIds(body), ["A", "B", "Box", "In", "pick"]);
   assert.deepEqual(sectionRange(["# T", "## A", "x", "### B", "y", "## C"], "## A"), { start: 1, end: 5 });
   assert.deepEqual(sectionRange(["## A", "```", "## not a heading", "```", "## B"], "## A"), { start: 0, end: 4 });
+});
+
+test("(g) every machine heading is an owner's, every summary row is an owner's and names only that owner's files and keys, and every handler and event a section names is listed", () => {
+  const rows = PARTS.flatMap((d) => summaryRows(read(d)));
+  assert.equal(rows.length, inventory.owners.length, `control: one summary row is read for each owner (${rows.length})`);
+  assert.ok(rows.some((r) => r.id === "R3" && r.state.includes("`vt_days_v1.rest`")), "control: a row's state cell is read");
+  assert.deepEqual(strayHeadings(inventory, read, PARTS), []);
+  assert.deepEqual(tableProblems(inventory, read, TABLES), []);
+  assert.deepEqual(unlistedNames(inventory, read), []);
+});
+
+test("control (g): a prose-only section, a file and a key dropped from an owner its row names, a row with no owner, and a handler and an event dropped while the section names them are each reported", () => {
+  const section = withFiles(read, alter(SYNC_DOC, "## Issues found\n", "### S13. Outbox\n\nIt keeps `vt_outbox_v1` and flushes it with `flushOutbox()`.\n\n## Issues found\n"));
+  assert.deepEqual(strayHeadings(inventory, section, PARTS), [`${SYNC_DOC}: "### S13. Outbox" is a machine's heading in no owner of ${INVENTORY}`]);
+  const noAdmin = editOwner(inventory, SYNC_DOC, "A1", (o) => ((o.files = o.files.filter((f) => f !== "js/admin.js")), o));
+  assert.deepEqual(tableProblems(noAdmin, read, TABLES), [`${SYNC_DOC} A1: the summary table names file js/admin.js, which is not in the owner's files`]);
+  const noDays = editOwner(inventory, PATH_DOC, "R3", (o) => ((o.storageKeys = o.storageKeys.filter((k) => k.key !== "vt_days_v1")), o));
+  assert.deepEqual(tableProblems(noDays, read, TABLES), [`${PATH_DOC} R3: the summary table names key "vt_days_v1", which is not in the owner's storageKeys`]);
+  const row = "| [S13. Outbox](#s13-outbox) | `js/outbox.js` | `vt_outbox_v1` | What is still to send |\n";
+  const added = withFiles(read, alter(SYNC_DOC, "\n## Account machines\n", `${row}\n## Account machines\n`));
+  assert.deepEqual(tableProblems(inventory, added, TABLES), [`${SYNC_DOC}: the summary table's row S13 is in no owner of ${INVENTORY}`]);
+  const twice = withFiles(read, { [SYNC_DOC]: read(SYNC_DOC).replace(/^(\| \[S6\..*\n)/m, "$1$1") });
+  assert.deepEqual(tableProblems(inventory, twice, TABLES), [`${SYNC_DOC} S6: has 2 rows in the summary table, not one`]);
+  const noFollow = editOwner(inventory, SYNC_DOC, "A1", (o) => ((o.handlers = o.handlers.filter((h) => h.name !== "followStoredSession")), o));
+  assert.deepEqual(unlistedNames(noFollow, read), [`${SYNC_DOC} A1: the section names \`followStoredSession\`, which js/account.js defines, and the owner's handlers do not list it`]);
+  const noStorage = editOwner(inventory, SYNC_DOC, "A1", (o) => ((o.events = o.events.filter((e) => e.name !== "storage")), o));
+  assert.deepEqual(unlistedNames(noStorage, read), [`${SYNC_DOC} A1: the section names the event \`storage\`, which js/account.js listens to or dispatches, and the owner's events do not list it`]);
+  const noMethods = editOwner(inventory, SYNC_DOC, "A4", (o) => ((o.events = o.events.filter((e) => e.name !== "GET /v1/auth/methods")), o));
+  assert.deepEqual(unlistedNames(noMethods, read), [`${SYNC_DOC} A4: the section names the route GET /v1/auth/methods, and the owner's events do not list it`]);
+  const reasonWord = oneOwner({ doc: "d.md", heading: "### X1. Sync", files: ["js/sync.js"] });
+  const prose = withFiles(read, { "d.md": "### X1. Sync\n\n`too_large`, `refused` and `signed_out` arm no retry.\n" });
+  assert.deepEqual(unlistedNames(reasonWord, prose), [], "control: a word js/sync.js does not define as a function (a reason string) is not a handler");
+  const called = withFiles(read, { "d.md": "### X1. Sync\n\n`syncNow()` runs a cycle at once.\n" });
+  assert.deepEqual(unlistedNames(reasonWord, called), ["d.md X1: the section names `syncNow()`, which js/sync.js defines, and the owner's handlers do not list it"]);
+});
+
+test("(h) no owner lists fewer storage keys, events or handlers than its floor", (t) => {
+  const floors = parseFloors(FLOORS);
+  assert.equal(floors.size, inventory.owners.length, `control: a floor is read for each owner (${floors.size})`);
+  assert.deepEqual(floorProblems(inventory, floors), []);
+  const above = aboveFloors(inventory, floors);
+  if (above.length) t.diagnostic(`above their floor, so their newest entries are unprotected until FLOORS is raised: ${above.join(", ")}`);
+});
+
+test("control (h): an event dropped from an owner whose doc does not name it, an owner with no floor and a floor with no owner are each reported", () => {
+  const floors = parseFloors(FLOORS);
+  const noPageshow = editOwner(inventory, SYNC_DOC, "A1", (o) => ((o.events = o.events.filter((e) => e.name !== "pageshow")), o));
+  assert.deepEqual(unlistedNames(noPageshow, read), [], "control: A1's prose does not name pageshow, so only the floor can see it go");
+  const a1 = inventory.owners.find((o) => o.doc === SYNC_DOC && o.id === "A1");
+  assert.deepEqual(floorProblems(noPageshow, floors), [`${SYNC_DOC} A1: lists ${a1.events.length - 1} events, fewer than its floor of ${a1.events.length}; put the entry back (renamed, if it was renamed), or lower the floor in the commit that takes it out of the code and the doc`]);
+  const lost = new Map([...floors].filter(([key]) => key !== "accounts-and-sync S6"));
+  lost.set("accounts-and-sync S13", [1, 0, 0]);
+  assert.deepEqual(floorProblems(inventory, lost), [`${SYNC_DOC} S6: has no floor in FLOORS`, `FLOORS: accounts-and-sync S13 is no owner of ${INVENTORY}`]);
+  assert.deepEqual(aboveFloors(editOwner(inventory, SYNC_DOC, "S6", (o) => ((o.handlers = [...o.handlers, { name: "x", file: "js/sync.js" }]), o)), floors), ["accounts-and-sync S6"]);
 });

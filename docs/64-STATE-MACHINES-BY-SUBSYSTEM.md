@@ -278,18 +278,29 @@ These are the ways the code could drift back into the defects above, and what wo
 section under `docs/state-machines/`, sorted by document and id, with the files it lives in, its storage keys (key,
 area, file), the events it listens to or sends (name, kind, file), the handlers it names (name, file) and the state
 ids of each diagram under its heading. `keysNotOwned` lists the `vt_*` keys of the client that no section owns (the
-test switches `vt_e2e`, `vt_debug` and the other `*_e2e` flags, a dead constant, keys outside the atlas), each with its
-files and the reason. `tests/node/state-machine-atlas.test.mjs` turns red when a `vt_*` key in `js/` or a root page
-is in neither list (a key built from a prefix and a key a regular expression matches included), a listed key, event
-or handler is not in the file named for it, a named file is gone, a heading is not in its document, or a diagram's
-states differ from the inventory's. Each check has a control in the same file that plants the defect in memory, and
-mutants AT1 to AT8 (the `lint` set of `qa/mutate.mjs`) plant it in the repository.
+test switches `vt_e2e`, `vt_debug` and the other `*_e2e` flags, a dead constant, a beacon latch and the skill sets'
+keys), each with its files and the reason.
+
+`tests/node/state-machine-atlas.test.mjs` holds the inventory to the code. It turns red when a `vt_*` key in `js/` or
+a root page is in neither list (a key built from a prefix and a key a regular expression matches included); when a
+listed key is not in its file in the form its area names (a `d1` table in the file's SQL, a `d1Row` key, value or
+column inside a string, a `memory` variable by its declaration, a `kv` key in a string or as `env.NAME`); when a
+listed event, handler or file is not there; when the worker's own router, asked through `handleRequest` with an
+in-memory D1, does not serve a listed route with its method; or when a heading or a diagram's states differ. It also
+holds the inventory to the docs, so that an entry cannot be dropped while a doc still names it: every `### <ID>.`
+heading must be an owner's; every row of a document's summary table must be an owner's, and the files and the
+storage keys the row names (`vt_*` keys, D1 tables and columns, row-key prefixes, IndexedDB names) must be in that
+owner's lists; and every handler and event a section names in code format, which the section's own files define or
+listen to, must be listed. Last, no owner may list fewer keys, events or handlers than its floor in the test's
+`FLOORS`, so dropping an entry no doc names takes an edit to the test too. Each check has a control in the same file
+that plants the defect in memory, and mutants AT1 to AT17 (the `lint` set of `qa/mutate.mjs`) plant it in the
+repository.
 
 When a key, event, handler or state changes, change the inventory in the same commit:
 
 - A storage key: its `storageKeys` entry, or its `keysNotOwned` entry with a reason. A key built from a prefix
   (`"vt_x_" + id`, `` `vt_x_${id}` ``) is listed as the prefix; a pattern that matches keys is written with `(?:a|b)`
-  groups, which the test expands.
+  groups, which the test expands. A key a summary row names goes in that row's owner.
 - An event: its name, file and kind (`listens`: `addEventListener` or `on<name>`; `dispatches`: `new CustomEvent`,
   `Event` or `BroadcastChannel`; `callback`: `VTAccount.onChange(` and the like; `beacon`: `track("name")`;
   `observer`; `trigger`: a workflow's `on:` key or the worker's `scheduled()`; `route`: `METHOD /path` as the client
@@ -297,11 +308,17 @@ When a key, event, handler or state changes, change the inventory in the same co
 - A handler: its name and the file that defines it.
 - A state: the diagram's `states`, every id declared with `as` or standing beside `-->` (a composite that only opens
   with `state X {` is not one). A new diagram under a heading is a new `diagrams` entry; a new section with a state
-  diagram is a new owner.
+  diagram, or a new `### <ID>.` section at all, is a new owner with a row in its document's summary table.
+- A rename is a rename in the inventory, never a drop. Raise an owner's floor in `FLOORS` when it gains entries (the
+  test lists the owners above theirs); lower it only in the commit that takes the entry out of the code and the doc.
+- A section that names, in code format, an event its files handle for something else must not seem to handle it: say
+  "the storage event" in words, as SH2 does.
 
-Line numbers are not checked, only names: a citation such as `js/app.js:9051` goes stale while its name stays true.
-The storage citations in each document's opening paragraph were re-checked against `7e09247` on 2026-12-01
-(QA-98), and so were the citations QA-98 corrected; the others are as of the date each document gives.
+Not checked: line numbers, only names, so a citation such as `js/app.js:9051` goes stale while its name stays true;
+the method of a route the client requests, which is only looked for somewhere in its file (the worker's side is asked
+of the worker); memory names in a summary row; and which entry a floor protects, since it counts entries (a swap of
+one for another passes). The citations in each document's opening paragraph were checked again against `7e09247` on
+2026-12-07 (QA-98), and so were the citations QA-98 corrected; the others are as of the date each document gives.
 
 ## Decisions waiting on the owner
 

@@ -3,19 +3,20 @@
 This part of the app keeps track of one take: whether the microphone is open and whose it is, what the recorder holds,
 how long the learner practised, what the step's timer says, what the mode on screen measured, and what reaches History.
 Almost all of it lives in the memory of one tab: the practice engine (`js/practice-engine.js`), the app's `state` object
-(`js/app.js:7-60`), each mode instance (`js/practice-modes.js:230-300`, `:11674-11687`), the guided scenes
+(`js/app.js:7-79`), each mode instance (`js/practice-modes.js:230-344`, `:11674-11687`), the guided scenes
 (`js/scenes/guided.js`), the range adapter (`js/range-adapter.js`) and the piano with the one AudioContext it shares
 with the microphone analysis (`window.VTSharedAudioCtx`, `js/practice-engine.js:435-447`). sessionStorage holds no
 learner state here, only the test switches `vt_e2e`, `vt_rate_e2e` and `vt_stepdone_e2e` (`rateQuiet` and
 `stepDoneQuiet`, `js/app.js:5703-5709`, `:6748-6754`). localStorage holds, per browser and shared by every practice
 profile, `vt_mic_sens` (`js/app.js:7811`, `:7819`), `vt_mic_primed_v1` (`js/tour.js:31`), `vt_octave_shift` and
-`vt_range_auto` (`js/app.js:293-296`, `:313-320`); and, per profile and synced to the account, `vt_progress_v1`,
+`vt_range_auto` (`js/app.js:292-299`, `:317-318`); and, per profile and synced to the account, `vt_progress_v1`,
 `vt_hold_logs_v1` and `vt_days_v1` (`js/storage.js:9`, `:14`, `:20`). A saved take is a row in the IndexedDB database
 `vt_recordings_db`, store `recordings`, kept on the device and never uploaded (`js/storage.js:27-29`, `:564-586`). No
 machine here writes a D1 table or a KV key itself: the three per-profile keys reach the D1 `progress` row only through
 sync (see [accounts-and-sync.md](accounts-and-sync.md), S9). Checked on 2026-11-26 against branch
-`claude/project-thread-0x2uc3`, which is main plus the open PR #59; every line number below is that branch's. The
-storage citations in this paragraph, and the citations QA-98 corrected below, are of commit `7e09247` (2026-12-01).
+`claude/project-thread-0x2uc3`, which is main plus the open PR #59; every line number below is that branch's. Every
+citation in this paragraph is of commit `7e09247` (2026-12-01), checked again on 2026-12-07, and so are the citations
+QA-98 corrected below.
 
 In the diagrams, blue states are written to storage (localStorage or IndexedDB) and white states are held in memory
 only. A note in each diagram says whether its states are kept per tab, per browser, per profile or per device. Most
@@ -409,10 +410,10 @@ stateDiagram-v2
 **Invariants.**
 - One history entry per open, and each second credited to the day once (`js/app.js:2777`, `:2792-2796`,
   `:6112-6131`). Holds.
--  Credited time is time the learner could have practised. Held since PR #59 for the take's clock: hidden time is
-  flushed out on hide and resumed from the return (`js/app.js:7878-7893`), and the card's time subtracts it (`:5412`).
-  Before it, the clock ran from Start to Stop (SM-PRA-01). The rate ladder's own minutes read the same clock since
-  2026-11-27 (SM-MOD-07).
+- Credited time is time the learner could have practised. Held since PR #59 for the take's clock: hidden time is flushed
+  out on hide and resumed from the return (`js/app.js:7878-7893`), and the card's time subtracts it (`:5412`). Before
+  it, the clock ran from Start to Stop (SM-PRA-01). The rate ladder's own minutes read the same clock since 2026-11-27
+  (SM-MOD-07).
 
 **Talks to, and the copy it can disagree with.** The rating card (`#rate-time` through `takeTimes`), the leave
 question (`js/app.js:2828-2838`), `VTMetrics.compute` for a time metric left blank (`js/metrics.js:61-70`), History,
@@ -739,7 +740,7 @@ stateDiagram-v2
 - Exactly one result per take. Holds since PR #59: `stopPractice` takes the mode's result only when `hadTake`
   (`js/app.js:5243`, `:5252`) and writes the summary only then (`:5260`). Before it, every way out asked again
   (SM-MOD-01).
--  A mode's patches describe the take, not the time the page stayed open. Holds for a second stop since PR #59, and for
+- A mode's patches describe the take, not the time the page stayed open. Holds for a second stop since PR #59, and for
   hidden time inside the take on the rate ladder since 2026-11-27 (SM-MOD-07).
 - After a refused Start, the panel reads in the page's language. Broken: the deferred relabel runs only inside
   `takeModeResult` (`js/app.js:5276-5283`), and the refused branch never calls it (`:5014-5018`). See SM-MOD-09.
@@ -835,7 +836,7 @@ stateDiagram-v2
 ```
 
 **Invariants.**
--  The `duration` patch is the take's length. Broken twice before PR #59 (a second `onStop`, a preview `onStop`); both
+- The `duration` patch is the take's length. Broken twice before PR #59 (a second `onStop`, a preview `onStop`); both
   are closed by the driver's guard (SM-MOD-01). Holds for time spent with the page hidden since 2026-11-27: `onStop`
   reads the app's practice clock, `ctx.practicedSec` (`js/practice-modes.js:620`). See SM-MOD-07.
 - "Siguiente peldaño" acts only during a take. Broken: `_resetLadder` enables it at render (`:467-468`). See SM-MOD-11.
@@ -1371,7 +1372,7 @@ current code.
   SM-PRA-07.
 - **SaveThenLeave under a new take** (P5). `pendingLeave` describes a question that no longer applies
   (`js/app.js:2905`, `:4582-4631`). Not harmless: SM-PRA-06.
--  **HiddenPaused next to a running step timer** (P6, P7). Since PR #59 the take's clock and the step timer disagree on
+- **HiddenPaused next to a running step timer** (P6, P7). Since PR #59 the take's clock and the step timer disagree on
   purpose while the page is hidden, and `takeTimes` reconciles them (`js/app.js:5412`). Harmless by design; the rate
   ladder's minutes, the copy left unreconciled until 2026-11-27, read the take's clock (SM-MOD-07).
 - **Refused, carried to a new stretch** (P12). The wake-lock refusal belongs to an earlier Start (`js/wake-lock.js:58-66`).

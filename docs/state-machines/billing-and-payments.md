@@ -3,24 +3,24 @@
 This part of the app keeps track of what a learner may use (free, a trial, a gift or a paid plan), how a payment made on
 Creem, Mercado Pago or Stripe becomes a signed licence in the browser, and how the worker keeps one record per
 subscription while the providers' webhooks arrive late, twice or out of order. Each tab holds in memory the verified
-licence claims and their state (`js/license.js:46-56`), whether this load has retried a pending claim
-(`js/billing.js:1124`), the rail the Pro dialog sells on (`js/app.js:7911`), the answers of the sign-in and rails probes
-(`js/account.js:76`, `:101`) and the consent verdict (`js/region-gate.js:277-291`). One tab's sessionStorage holds the
+licence claims and their state (`js/license.js:48-50`), whether this load has retried a pending claim
+(`js/billing.js:1867`), the rail the Pro dialog sells on (`js/app.js:8254`), the answers of the sign-in and rails probes
+(`js/account.js:143`, `:168`) and the consent verdict (`js/region-gate.js:277-291`). One tab's sessionStorage holds the
 checkout intent `vt_billing_intent` (`js/billing.js:1233-1234`, `:1459-1462`). The browser profile, shared by every tab,
 holds the localStorage keys `vt_license_v1` (`js/license.js:24`), `vt_billing_v1` and `vt_billing_trial_started_v1`
 (`js/billing.js:24-25`), `vt_account_plan_v1` (`js/account.js:40`) and `vt_eu_consent_v1` (`js/region-gate.js:54`).
 Nothing in this part uses IndexedDB. The worker keeps in D1 the payment ledger `ledger_kv` and its commit table
 `ledger_tx` (`workers/entitlements/src/schema.js:293`, `:305`), which hold the licence records `lic:`, the indexes
 `claim:`, `pay:` and `sub:`, and the webhook markers `event:` and `refused:` (`workers/entitlements/src/store.js:112`,
-`:122-142`, `:103`, `:209`). Beside the ledger it keeps the tables `license_links`, `grants`, `gift_codes` and
-`gift_redemptions`, the column `accounts.trial_used_at`, the throttle buckets in `rate_limits` and the alarm table
-`health_flags` (`schema.js:136`, `:95`, `:112`, `:126`, `:56`, `:171`, `:235`). The KV namespace `ENTITLEMENTS` is read
-only for keys D1 never held, or for everything when no D1 is bound (`workers/entitlements/src/ledger.js:185-194`,
-`:373-374`), and it holds the health flag when D1 refuses it (`workers/entitlements/src/db.js:721-726`, `:763-772`).
-Checked on 2026-11-26 against branch `claude/project-thread-0x2uc3`, which is main (PR #56 merged) plus the open PR #59.
-PR #54 is not on this branch, so the defects it fixes are still in the code quoted here. Every line number is this
-branch's. The storage citations in this paragraph, and the citations QA-98 corrected below, are of commit `7e09247`
-(2026-12-01).
+`:122-142`, `:103`, `:209`). Beside the ledger it keeps the tables `license_links`, `checkout_refs` (the checkouts the
+worker opened), `grants`, `gift_codes` and `gift_redemptions`, the column `accounts.trial_used_at`, the throttle buckets
+in `rate_limits` and the alarm table `health_flags` (`schema.js:136`, `:149`, `:95`, `:112`, `:126`, `:56`, `:171`,
+`:235`). The KV namespace `ENTITLEMENTS` is read only for keys D1 never held, or for everything when no D1 is bound
+(`workers/entitlements/src/ledger.js:185-194`, `:373-374`), and it holds the health flag when D1 refuses it
+(`workers/entitlements/src/db.js:721-726`, `:763-772`). Checked on 2026-11-26 against branch
+`claude/project-thread-0x2uc3`, which is main (PR #56 merged) plus the open PR #59. PR #54 is not on this branch, so the
+defects it fixes are still in the code quoted here. Every line number is this branch's. Every citation in this paragraph
+is of commit `7e09247` (2026-12-01), checked again on 2026-12-07, and so are the citations QA-98 corrected below.
 
 In the diagrams, blue states are written to storage (localStorage, sessionStorage or a D1 table) and white states
 are held in memory only. A note in each diagram says whether its states are kept per tab, per browser, per account
@@ -282,7 +282,7 @@ stateDiagram-v2
 **Invariants.**
 - The return URL proves nothing; only a signed licence grants Pro (`js/billing.js:898-901`).
 - The intent saved at checkout outranks the URL's plan and provider (`js/billing.js:882-896`).
--  A purchase made while signed in ends linked to the account. Holds in the browser since VG-83 (2026-11-21): only a 200
+- A purchase made while signed in ends linked to the account. Holds in the browser since VG-83 (2026-11-21): only a 200
   with `ok` is a link, and the reference is kept in `vt_pending_links_v2` (up to four, a week each, the legacy
   `vt_pending_link_v1` merged in) and sent again until the worker links it or refuses it for good
   (`js/account.js:60-93`, `:934-975`, `:1148-1179`). Mercado Pago's binding at the worker is still open (SM-BIL-01).
@@ -389,10 +389,10 @@ stateDiagram-v2
   }
 ```
 
-The rail lives in module memory per tab and survives closing the dialog (`js/app.js:7911`); the rails answer is
-kept for the page once it lands (`js/account.js:446-466`); the region is guessed again from the time zone and
-language on every render (`js/billing.js:80-111`). The cards are priced for the visitor's region on the region's own
-rail and for "WW" on any other (`js/app.js:9483-9485`).
+The rail lives in module memory per tab and survives closing the dialog (`js/app.js:8254`); the rails answer is kept for
+the page once it lands (`js/account.js:446-466`); the region is guessed again from the time zone and language on every
+render (`js/billing.js:80-111`). The cards are priced for the visitor's region on the region's own rail and for "WW" on
+any other (`js/app.js:9483-9485`).
 
 **Invariants.**
 - Pre-launch exactly when billing health is not ok and the QA unlock is off (`js/app.js:7925-7933`,

@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "about": "The state-machine atlas (docs/64-STATE-MACHINES-BY-SUBSYSTEM.md, docs/state-machines/*.md) as data, held to the code and the docs by tests/node/state-machine-atlas.test.mjs. One owner per '### <ID>.' section, sorted by doc then id. storageKeys: key as the code writes it (a key built from a prefix is listed as the prefix, ending in '_' or ':'), area (localStorage, sessionStorage, indexedDB, memory, d1, kv) and the file it occurs in outside comments. events: name, kind (listens: addEventListener or on<name>; dispatches: new CustomEvent, Event or BroadcastChannel; callback: Object.method( subscription; beacon: track(name); observer: new Name(; trigger: a workflow's on: key or the worker's scheduled(); route: 'METHOD /path' requested by the client or routed by the worker) and file. handlers: functions the section names, with the file that defines them. diagrams: each mermaid block under the heading by index, with its state ids (ids after 'as' or beside '-->'). keysNotOwned: vt_* keys in the client code that no section owns, with the files they occur in and why. When a key, event, handler or state changes in code or in a doc, change it here in the same commit.",
+  "about": "The state-machine atlas (docs/64-STATE-MACHINES-BY-SUBSYSTEM.md, docs/state-machines/*.md) as data, held to the code and the docs by tests/node/state-machine-atlas.test.mjs. One owner per '### <ID>.' section, sorted by doc then id. storageKeys: key as the code writes it (a key built from a prefix is listed as the prefix, ending in '_' or ':'), area and the file it occurs in outside comments. The area says how the test looks for it: localStorage and sessionStorage (a vt_* key as keysIn reads it, another key inside a string), indexedDB (inside a string or as a property), memory (declared with let, const or var; 'a.b' is a's declaration with b as its property), d1 (a table workers/entitlements/src/schema.js creates, named in the file's SQL after FROM, INTO, UPDATE, JOIN or TABLE, or as the table of a sweep target ['table', ...]), d1Row (a key, value or column kept in a table's rows, inside a string) and kv (inside a string, or a binding read as env.NAME). events: name, kind (listens: addEventListener or on<name>; dispatches: new CustomEvent, Event or BroadcastChannel; callback: Object.method( subscription; beacon: track(name); observer: new Name(; trigger: a workflow's on: key or the worker's scheduled(); route: 'METHOD /path' requested by the client or routed by the worker) and file. handlers: functions the section names, with the file that defines them. diagrams: each mermaid block under the heading by index, with its state ids (ids after 'as' or beside '-->'). keysNotOwned: vt_* keys in the client code that no section owns, with the files they occur in and why. When a key, event, handler or state changes in code or in a doc, change it here in the same commit.",
   "owners": [
     {
       "id": "A1",
@@ -435,7 +435,8 @@
         { "name": "change", "kind": "listens", "file": "js/app.js" }
       ],
       "handlers": [
-        { "name": "deleteProfile", "file": "js/storage.js" }
+        { "name": "deleteProfile", "file": "js/storage.js" },
+        { "name": "scopedKey", "file": "js/storage.js" }
       ],
       "diagrams": [
         { "index": 0, "kind": "stateDiagram-v2", "states": ["DefaultOnly", "Several", "Switched"] }
@@ -649,8 +650,8 @@
       "files": ["workers/entitlements/src/index.js", "workers/entitlements/src/store.js", "workers/entitlements/src/ledger.js", "workers/entitlements/src/db.js"],
       "storageKeys": [
         { "key": "ledger_kv", "area": "d1", "file": "workers/entitlements/src/ledger.js" },
-        { "key": "event:", "area": "d1", "file": "workers/entitlements/src/store.js" },
-        { "key": "refused:", "area": "d1", "file": "workers/entitlements/src/store.js" },
+        { "key": "event:", "area": "d1Row", "file": "workers/entitlements/src/store.js" },
+        { "key": "refused:", "area": "d1Row", "file": "workers/entitlements/src/store.js" },
         { "key": "ENTITLEMENTS", "area": "kv", "file": "workers/entitlements/src/ledger.js" }
       ],
       "events": [
@@ -689,7 +690,7 @@
       "heading": "### P3. Licence record",
       "files": ["workers/entitlements/src/store.js", "workers/entitlements/src/license.js", "workers/entitlements/src/index.js", "workers/entitlements/src/stripe.js", "workers/entitlements/src/creem.js", "workers/entitlements/src/mercadopago.js"],
       "storageKeys": [
-        { "key": "lic:", "area": "d1", "file": "workers/entitlements/src/store.js" },
+        { "key": "lic:", "area": "d1Row", "file": "workers/entitlements/src/store.js" },
         { "key": "ledger_kv", "area": "d1", "file": "workers/entitlements/src/ledger.js" }
       ],
       "events": [
@@ -714,7 +715,7 @@
       "heading": "### P4. Stale-event clock",
       "files": ["workers/entitlements/src/store.js", "workers/entitlements/src/stripe.js", "workers/entitlements/src/creem.js", "workers/entitlements/src/mercadopago.js"],
       "storageKeys": [
-        { "key": "lic:", "area": "d1", "file": "workers/entitlements/src/store.js" }
+        { "key": "lic:", "area": "d1Row", "file": "workers/entitlements/src/store.js" }
       ],
       "events": [],
       "handlers": [],
@@ -728,13 +729,14 @@
       "heading": "### P5. Claim and link indexes",
       "files": ["workers/entitlements/src/store.js", "workers/entitlements/src/index.js", "workers/entitlements/src/api.js", "workers/entitlements/src/grants.js", "workers/entitlements/src/limits.js", "workers/entitlements/src/db.js"],
       "storageKeys": [
-        { "key": "claim:", "area": "d1", "file": "workers/entitlements/src/store.js" },
-        { "key": "pay:", "area": "d1", "file": "workers/entitlements/src/store.js" },
-        { "key": "sub:", "area": "d1", "file": "workers/entitlements/src/store.js" },
+        { "key": "claim:", "area": "d1Row", "file": "workers/entitlements/src/store.js" },
+        { "key": "pay:", "area": "d1Row", "file": "workers/entitlements/src/store.js" },
+        { "key": "sub:", "area": "d1Row", "file": "workers/entitlements/src/store.js" },
         { "key": "license_links", "area": "d1", "file": "workers/entitlements/src/grants.js" },
         { "key": "rate_limits", "area": "d1", "file": "workers/entitlements/src/db.js" },
-        { "key": "mpclaim:", "area": "d1", "file": "workers/entitlements/src/api.js" },
-        { "key": "mpclaimn:", "area": "d1", "file": "workers/entitlements/src/api.js" }
+        { "key": "mpclaim:", "area": "d1Row", "file": "workers/entitlements/src/api.js" },
+        { "key": "mpclaimn:", "area": "d1Row", "file": "workers/entitlements/src/api.js" },
+        { "key": "ledger_kv", "area": "d1", "file": "workers/entitlements/src/ledger.js" }
       ],
       "events": [
         { "name": "POST /v1/claim", "kind": "route", "file": "workers/entitlements/src/index.js" },
@@ -754,7 +756,7 @@
       "files": ["workers/entitlements/src/grants.js", "workers/entitlements/src/api.js"],
       "storageKeys": [
         { "key": "grants", "area": "d1", "file": "workers/entitlements/src/grants.js" },
-        { "key": "trial_used_at", "area": "d1", "file": "workers/entitlements/src/grants.js" },
+        { "key": "trial_used_at", "area": "d1Row", "file": "workers/entitlements/src/grants.js" },
         { "key": "gift_codes", "area": "d1", "file": "workers/entitlements/src/grants.js" },
         { "key": "gift_redemptions", "area": "d1", "file": "workers/entitlements/src/grants.js" }
       ],
@@ -797,8 +799,8 @@
       "files": ["workers/entitlements/src/db.js", "workers/entitlements/src/index.js"],
       "storageKeys": [
         { "key": "health_flags", "area": "d1", "file": "workers/entitlements/src/db.js" },
-        { "key": "webhook_failed", "area": "d1", "file": "workers/entitlements/src/db.js" },
-        { "key": "sweep_failed", "area": "d1", "file": "workers/entitlements/src/db.js" },
+        { "key": "webhook_failed", "area": "d1Row", "file": "workers/entitlements/src/db.js" },
+        { "key": "sweep_failed", "area": "d1Row", "file": "workers/entitlements/src/db.js" },
         { "key": "health:flag:", "area": "kv", "file": "workers/entitlements/src/db.js" },
         { "key": "ENTITLEMENTS", "area": "kv", "file": "workers/entitlements/src/index.js" }
       ],
@@ -825,7 +827,7 @@
         { "key": "reports", "area": "d1", "file": "workers/entitlements/src/db.js" },
         { "key": "ledger_kv", "area": "d1", "file": "workers/entitlements/src/db.js" },
         { "key": "checkout_refs", "area": "d1", "file": "workers/entitlements/src/db.js" },
-        { "key": "sweep_failed", "area": "d1", "file": "workers/entitlements/src/db.js" }
+        { "key": "sweep_failed", "area": "d1Row", "file": "workers/entitlements/src/db.js" }
       ],
       "events": [
         { "name": "scheduled", "kind": "trigger", "file": "workers/entitlements/src/index.js" }
@@ -1410,7 +1412,8 @@
         { "name": "noteTake", "file": "js/voice-path.js" },
         { "name": "setHidden", "file": "js/voice-path.js" },
         { "name": "fileSaid", "file": "js/voice-path.js" },
-        { "name": "getStatus", "file": "js/sync.js" }
+        { "name": "getStatus", "file": "js/sync.js" },
+        { "name": "onChange", "file": "js/sync.js" }
       ],
       "diagrams": [
         { "index": 0, "kind": "stateDiagram-v2", "states": ["NotWaiting", "SaidBack", "WaitEnded", "WaitingNow"] }
@@ -1464,7 +1467,8 @@
       "storageKeys": [
         { "key": "vt_recordings_db", "area": "indexedDB", "file": "js/storage.js" },
         { "key": "vt_progress_v1", "area": "localStorage", "file": "js/storage.js" },
-        { "key": "vt_days_v1", "area": "localStorage", "file": "js/storage.js" }
+        { "key": "vt_days_v1", "area": "localStorage", "file": "js/storage.js" },
+        { "key": "vt_reviews_v1", "area": "localStorage", "file": "js/storage.js" }
       ],
       "events": [
         { "name": "storage", "kind": "listens", "file": "js/app.js" },
@@ -1544,7 +1548,9 @@
         { "name": "currentExerciseId", "file": "js/session.js" },
         { "name": "startStructured", "file": "js/app.js" },
         { "name": "recordPracticeIfDue", "file": "js/app.js" },
-        { "name": "onRoutineComplete", "file": "js/daily-loop.js" }
+        { "name": "onRoutineComplete", "file": "js/daily-loop.js" },
+        { "name": "scopedKey", "file": "js/storage.js" },
+        { "name": "clearProfileData", "file": "js/storage.js" }
       ],
       "diagrams": [
         { "index": 0, "kind": "stateDiagram-v2", "states": ["Active", "Asking", "Completed", "NoSession", "Paused"] }
@@ -1690,7 +1696,8 @@
         { "key": "vt_value_prompt_", "area": "sessionStorage", "file": "js/value-pulse.js" },
         { "key": "vt_progress_v1", "area": "localStorage", "file": "js/storage.js" },
         { "key": "vt_days_v1", "area": "localStorage", "file": "js/storage.js" },
-        { "key": "progress", "area": "d1", "file": "workers/entitlements/src/progress.js" }
+        { "key": "progress", "area": "d1", "file": "workers/entitlements/src/progress.js" },
+        { "key": "vt_week_plan_v1", "area": "localStorage", "file": "js/storage.js" }
       ],
       "events": [
         { "name": "click", "kind": "listens", "file": "js/app.js" }
@@ -2150,7 +2157,7 @@
       "files": ["workers/entitlements/src/grants.js", "workers/entitlements/src/api.js"],
       "storageKeys": [
         { "key": "grants", "area": "d1", "file": "workers/entitlements/src/grants.js" },
-        { "key": "trial_used_at", "area": "d1", "file": "workers/entitlements/src/grants.js" }
+        { "key": "trial_used_at", "area": "d1Row", "file": "workers/entitlements/src/grants.js" }
       ],
       "events": [
         { "name": "POST /v1/admin/grants", "kind": "route", "file": "workers/entitlements/src/api.js" },
@@ -2339,9 +2346,9 @@
       "files": ["workers/entitlements/src/accounts.js", "workers/entitlements/src/api.js", "workers/entitlements/src/email.js", "js/app.js"],
       "storageKeys": [
         { "key": "login_codes", "area": "d1", "file": "workers/entitlements/src/accounts.js" },
-        { "key": "login:ip", "area": "d1", "file": "workers/entitlements/src/api.js" },
-        { "key": "login:email", "area": "d1", "file": "workers/entitlements/src/api.js" },
-        { "key": "verify:ip", "area": "d1", "file": "workers/entitlements/src/api.js" }
+        { "key": "login:ip", "area": "d1Row", "file": "workers/entitlements/src/api.js" },
+        { "key": "login:email", "area": "d1Row", "file": "workers/entitlements/src/api.js" },
+        { "key": "verify:ip", "area": "d1Row", "file": "workers/entitlements/src/api.js" }
       ],
       "events": [
         { "name": "POST /v1/auth/email/start", "kind": "route", "file": "workers/entitlements/src/api.js" },
@@ -2433,7 +2440,7 @@
       "files": ["workers/entitlements/src/progress.js", "workers/entitlements/src/api.js", "js/sync.js", "js/storage.js"],
       "storageKeys": [
         { "key": "progress", "area": "d1", "file": "workers/entitlements/src/progress.js" },
-        { "key": "progress:acct", "area": "d1", "file": "workers/entitlements/src/api.js" },
+        { "key": "progress:acct", "area": "d1Row", "file": "workers/entitlements/src/api.js" },
         { "key": "vt_sync_rev_v1", "area": "localStorage", "file": "js/sync.js" },
         { "key": "vt_profiles_v1", "area": "localStorage", "file": "js/storage.js" }
       ],
@@ -2463,12 +2470,12 @@
       "files": ["workers/entitlements/src/db.js", "workers/entitlements/src/api.js", "workers/entitlements/src/events.js", "workers/entitlements/src/reports.js"],
       "storageKeys": [
         { "key": "rate_limits", "area": "d1", "file": "workers/entitlements/src/db.js" },
-        { "key": "login:ip", "area": "d1", "file": "workers/entitlements/src/api.js" },
-        { "key": "login:email", "area": "d1", "file": "workers/entitlements/src/api.js" },
-        { "key": "verify:ip", "area": "d1", "file": "workers/entitlements/src/api.js" },
-        { "key": "progress:acct", "area": "d1", "file": "workers/entitlements/src/api.js" },
-        { "key": "evday", "area": "d1", "file": "workers/entitlements/src/events.js" },
-        { "key": "rep:all", "area": "d1", "file": "workers/entitlements/src/reports.js" }
+        { "key": "login:ip", "area": "d1Row", "file": "workers/entitlements/src/api.js" },
+        { "key": "login:email", "area": "d1Row", "file": "workers/entitlements/src/api.js" },
+        { "key": "verify:ip", "area": "d1Row", "file": "workers/entitlements/src/api.js" },
+        { "key": "progress:acct", "area": "d1Row", "file": "workers/entitlements/src/api.js" },
+        { "key": "evday", "area": "d1Row", "file": "workers/entitlements/src/events.js" },
+        { "key": "rep:all", "area": "d1Row", "file": "workers/entitlements/src/reports.js" }
       ],
       "events": [],
       "handlers": [
@@ -2493,7 +2500,7 @@
         { "key": "events", "area": "d1", "file": "workers/entitlements/src/events.js" },
         { "key": "exposures", "area": "d1", "file": "workers/entitlements/src/events.js" },
         { "key": "ingest_daily", "area": "d1", "file": "workers/entitlements/src/events.js" },
-        { "key": "evday", "area": "d1", "file": "workers/entitlements/src/events.js" },
+        { "key": "evday", "area": "d1Row", "file": "workers/entitlements/src/events.js" },
         { "key": "vt_analytics_optout_v1", "area": "localStorage", "file": "js/analytics.js" },
         { "key": "vt_ab_v1", "area": "localStorage", "file": "js/experiments.js" }
       ],
@@ -2613,9 +2620,9 @@
       "files": ["workers/entitlements/src/db.js", "workers/entitlements/src/index.js"],
       "storageKeys": [
         { "key": "health_flags", "area": "d1", "file": "workers/entitlements/src/db.js" },
-        { "key": "webhook_failed", "area": "d1", "file": "workers/entitlements/src/db.js" },
-        { "key": "sweep_failed", "area": "d1", "file": "workers/entitlements/src/db.js" },
-        { "key": "health:flag:${name}", "area": "kv", "file": "workers/entitlements/src/db.js" }
+        { "key": "webhook_failed", "area": "d1Row", "file": "workers/entitlements/src/db.js" },
+        { "key": "sweep_failed", "area": "d1Row", "file": "workers/entitlements/src/db.js" },
+        { "key": "health:flag:", "area": "kv", "file": "workers/entitlements/src/db.js" }
       ],
       "events": [
         { "name": "GET /v1/health", "kind": "route", "file": "workers/entitlements/src/index.js" }
@@ -2628,7 +2635,8 @@
         { "name": "probeDatabase", "file": "workers/entitlements/src/index.js" },
         { "name": "probeKv", "file": "workers/entitlements/src/index.js" },
         { "name": "runHealthProbe", "file": "workers/entitlements/src/index.js" },
-        { "name": "handleHealth", "file": "workers/entitlements/src/index.js" }
+        { "name": "handleHealth", "file": "workers/entitlements/src/index.js" },
+        { "name": "sweepTargets", "file": "workers/entitlements/src/db.js" }
       ],
       "diagrams": [
         { "index": 0, "kind": "stateDiagram-v2", "states": ["Current", "Never", "Stale"] }
@@ -2650,8 +2658,8 @@
         { "key": "ledger_kv", "area": "d1", "file": "workers/entitlements/src/db.js" },
         { "key": "checkout_refs", "area": "d1", "file": "workers/entitlements/src/db.js" },
         { "key": "health_flags", "area": "d1", "file": "workers/entitlements/src/db.js" },
-        { "key": "sweep_failed", "area": "d1", "file": "workers/entitlements/src/db.js" },
-        { "key": "health:flag:${name}", "area": "kv", "file": "workers/entitlements/src/db.js" }
+        { "key": "sweep_failed", "area": "d1Row", "file": "workers/entitlements/src/db.js" },
+        { "key": "health:flag:", "area": "kv", "file": "workers/entitlements/src/db.js" }
       ],
       "events": [
         { "name": "scheduled", "kind": "trigger", "file": "workers/entitlements/src/index.js" },
@@ -2676,13 +2684,11 @@
     { "key": "vt_e2e", "area": "sessionStorage", "files": ["js/app.js", "js/tour.js", "js/region-gate.js", "js/analytics.js", "js/session-sets.js", "js/daily-loop.js"], "reason": "Test switch set only by the Playwright specs, never by the app: it quiets toasts, cards and tours, and makes the region gate and the analytics queue treat the run as automated (B7's and SH11's 'automated' transitions). It holds no learner state." },
     { "key": "vt_loop_e2e", "area": "sessionStorage", "files": ["js/daily-loop.js"], "reason": "Test switch: under vt_e2e it lets a spec see the loop's completion card (R9 notes it is not opened under vt_e2e). No learner state." },
     { "key": "vt_rate_e2e", "area": "sessionStorage", "files": ["js/app.js"], "reason": "Test switch: under vt_e2e it lets a spec see the rating card (rateQuiet). No learner state." },
-    { "key": "vt_reviews_v1", "area": "localStorage", "files": ["js/storage.js"], "reason": "A per-profile practice key carried in the sync bag (readSyncBag, writeSyncBag) and removed with its profile. No section draws a machine of its own for it." },
     { "key": "vt_sets_e2e", "area": "sessionStorage", "files": ["js/session-sets.js"], "reason": "Test switch: under vt_e2e it lets a spec see the goal sets' dialogs. No learner state." },
     { "key": "vt_skill_discovery_v1", "area": "localStorage", "files": ["js/session-sets.js"], "reason": "The skill sets' visit counter (skillVisit: the first visit, then the return that may celebrate). The skill-set discovery is outside the atlas (docs/57, docs/61), so no section draws it." },
     { "key": "vt_skill_visit_v1", "area": "sessionStorage", "files": ["js/session-sets.js"], "reason": "This tab's answer from skillVisit (first or return), so a reload is not a second visit. Outside the atlas with vt_skill_discovery_v1." },
     { "key": "vt_stepdone_e2e", "area": "sessionStorage", "files": ["js/app.js"], "reason": "Test switch: under vt_e2e it lets a spec see the step-done card (stepDoneQuiet). No learner state." },
     { "key": "vt_streak_freeze_v1", "area": "localStorage", "files": ["js/reminders.js"], "reason": "Dead constant: FREEZE_KEY is declared and never read or written. The old streak freeze it named is R3's rest-day bank, kept in vt_days_v1." },
-    { "key": "vt_trial_first_practice_v1", "area": "localStorage", "files": ["js/app.js"], "reason": "A once-per-browser latch for the trial_first_practice beacon, like A10's vt_pro_paid_first_v1, but no section draws it yet." },
-    { "key": "vt_week_plan_v1", "area": "localStorage", "files": ["js/storage.js"], "reason": "A per-profile practice key carried in the sync bag (readSyncBag, writeSyncBag) and removed with its profile. No section draws a machine of its own for it." }
+    { "key": "vt_trial_first_practice_v1", "area": "localStorage", "files": ["js/app.js"], "reason": "A once-per-browser latch for the trial_first_practice beacon, like A10's vt_pro_paid_first_v1, but no section draws it yet." }
   ]
 }

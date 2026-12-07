@@ -4,10 +4,10 @@ This part of the app keeps track of what a learner practised and when: the guide
 which local calendar days counted as practice, the rest days that bridge a missed day, the daily loop's memory (the
 routine size, the weekly goal, surprises and milestones), the practice reminder, the Tu camino logros and stages with
 which of them were already shown, and the report dialog and scoring that sit beside them. Each tab holds in memory the
-"¿Terminar la rutina?" question (`js/app.js:2115`), the reminder banner (`state.remindDue`, `js/app.js:8735-8743`), the
-rest-day notice already told (`lastRest`, `js/daily-loop.js:288`), Tu camino's watcher, lingering labels and handover
-memory (`js/voice-path.js:581-585`, `:1087-1094`) and the report form (`js/reports.js:455`). sessionStorage, also per
-tab, holds `vt_path_takes_v1` (`js/voice-path.js:537`), `vt_report_draft_v1` (`js/reports.js:35`),
+"¿Terminar la rutina?" question (`js/app.js:2272`), the reminder banner (`state.remindDue`, `js/app.js:65`, `:9351`),
+the rest-day notice already told (`lastRest`, `js/daily-loop.js:288`), Tu camino's watcher, lingering labels and
+handover memory (`js/voice-path.js:581-585`, `:1087-1094`) and the report form (`js/reports.js:455`). sessionStorage,
+also per tab, holds `vt_path_takes_v1` (`js/voice-path.js:537`), `vt_report_draft_v1` (`js/reports.js:35`),
 `vt_value_prompt_<id>` (`js/value-pulse.js:511-513`) and `vt_wb_dismiss` (`js/app.js:9310`, `:9594`). localStorage,
 shared by every tab of the browser, holds `vt_session_v1` (one per browser, `js/storage.js:10`, `:391-397`),
 `vt_reminders_v1` (one per browser, `js/reminders.js:14`), `vt_ab_v1` (experiment arms, `js/experiments.js:25`), and per
@@ -16,8 +16,9 @@ the main one reads `vt_prof_<id>_<key>`, `js/storage.js:127-131`). IndexedDB hol
 (`js/app.js:7249`). The worker keeps, per account, the D1 `progress` row, whose synced bag carries `days`, `loop`,
 `achievements` and `goals` (`js/sync.js:1043-1046`, `workers/entitlements/src/schema.js:161`), and the D1 `reports`
 table (`workers/entitlements/src/schema.js:256`). No KV key is involved in this part. Checked on 2026-11-26 against
-branch `claude/project-thread-0x2uc3`, which is main plus the open PR #59; every line number below is that branch's. The
-storage citations in this paragraph, and the citations QA-98 corrected below, are of commit `7e09247` (2026-12-01).
+branch `claude/project-thread-0x2uc3`, which is main plus the open PR #59; every line number below is that branch's.
+Every citation in this paragraph is of commit `7e09247` (2026-12-01), checked again on 2026-12-07, and so are the
+citations QA-98 corrected below.
 
 In the diagrams, blue states are written to storage (localStorage, sessionStorage or D1) and white states are held
 in memory or derived on each read. A note in each diagram says whether its states are kept per tab, per browser, per
@@ -34,7 +35,7 @@ ledger, a tab's banner against the stored session, two goals that count differen
 | [R5. Home start panel](#r5-home-start-panel) | `js/daily-loop.js`, `js/app.js`, `index.html` | DOM, derived on each redraw | What home's one button offers |
 | [R6. Routine completion verdict](#r6-routine-completion-verdict) | `js/daily-loop.js`, `js/session-sets.js` | none of its own (reads today's row) | Whether a finished routine counts as today's basics |
 | [R7. Practice reminder](#r7-practice-reminder) | `js/reminders.js`, `js/app.js`, `index.html` | `vt_reminders_v1` (per browser), tab memory | Whether to remind now, and whether the banner stays |
-| [R8. Value pulse, the sessions goal and the upgrade prompt](#r8-value-pulse-the-sessions-goal-and-the-upgrade-prompt) | `js/value-pulse.js`, `js/app.js` | derived; `vt_goals_v1`; `vt_value_prompt_<id>` | Historial's numbers, the Pro sessions goal, which upgrade moment to show |
+| [R8. Value pulse, the sessions goal and the upgrade prompt](#r8-value-pulse-the-sessions-goal-and-the-upgrade-prompt) | `js/value-pulse.js`, `js/app.js` | derived; `vt_goals_v1`; `vt_value_prompt_<id>`; reads `vt_week_plan_v1` | Historial's numbers, the Pro sessions goal, which upgrade moment to show |
 | [R9. Loop and set dialogs](#r9-loop-and-set-dialogs) | `js/daily-loop.js`, `js/session-sets.js`, `js/app.js` | DOM, tab memory | Whether a completion card, the cards collection or the sets sheet is open |
 | [P1. Tu camino earned and seen flags](#p1-tu-camino-earned-and-seen-flags) | `js/voice-path.js`, `js/storage.js`, `js/sync.js` | `vt_achievements_v1` per profile, synced as a union | Which logros and stages are earned, and which were shown |
 | [P2. News on one page](#p2-news-on-one-page) | `js/voice-path.js`, `js/app.js` | tab memory and DOM | What the home button and the card call new |
@@ -43,7 +44,7 @@ ledger, a tab's banner against the stored session, two goals that count differen
 | [P5. Handover wait, as Tu camino sees it](#p5-handover-wait-as-tu-camino-sees-it) | `js/voice-path.js`, `js/sync.js` | tab memory, `vt_sync_handover_v1` | Whether Tu camino may write or announce anything |
 | [P6. This tab's takes, for the warm-up logro](#p6-this-tabs-takes-for-the-warm-up-logro) | `js/voice-path.js`, `js/practice-days.js` | `vt_path_takes_v1` (per tab) | Whether a song came after a warm-up in this tab today |
 | [P7. Jump from the home button to the card](#p7-jump-from-the-home-button-to-the-card) | `js/voice-path.js`, `js/app.js` | tab memory | Whether Historial scrolls to the card once drawn |
-| [P8. Historial and the design-b progress tabs](#p8-historial-and-the-design-b-progress-tabs) | `js/app.js`, `js/site-layout.js` | tab memory, DOM | Which progress view is drawn, and when |
+| [P8. Historial and the design-b progress tabs](#p8-historial-and-the-design-b-progress-tabs) | `js/app.js`, `js/site-layout.js` | tab memory, DOM; reads `vt_progress_v1`, `vt_reviews_v1` and `vt_days_v1` per profile and IndexedDB `vt_recordings_db` | Which progress view is drawn, and when |
 | [P9. Report dialog](#p9-report-dialog) | `js/reports.js` | `vt_report_draft_v1` (per tab), D1 `reports` | Which step of a report is on screen, and whether the draft is kept |
 | [P10. Scoring](#p10-scoring) | `js/metrics.js` | none (pure function) | A take's score from its rating |
 
@@ -512,8 +513,9 @@ stateDiagram-v2
 - "Sessions this week" counts history entries by take day since local Monday (`js/value-pulse.js:212-222`), auto
   recorded takes included and capped at 50 takes per exercise (`js/storage.js:385`). It is not the loop's count of
   days (SM-PTH-01).
-- The Plan's week is 7 days from the plan's start, while home's week is Monday to Sunday
-  (`js/value-pulse.js:40-46`, `js/practice-days.js:72-78`).
+- The Plan's week is 7 days from the plan's start, while home's week is Monday to Sunday (`js/value-pulse.js:40-46`,
+  `js/practice-days.js:72-78`). The plan is the profile's `vt_week_plan_v1`, which `compute` reads
+  (`js/value-pulse.js:111`).
 
 **Talks to, and the copy it can disagree with.** Home's value strip, the Pro insights and their coach line ("Foco:
 2/3 sesiones esta semana", `js/value-pulse.js:330-334`), the coach export and the pricing moments. It disagrees
@@ -892,10 +894,10 @@ stateDiagram-v2
 the loop's day range and Tu camino's weeks within goal (SM-PTH-01).
 
 **Talks to, and the copy it can disagree with.** `VTValuePulse.compute`, `VTPath.renderCard`, `VTDays.summary` and
-`VTStorage`. A design-b tab change only sets the attribute and redraws nothing (`js/site-layout.js:56-89`). Storage
-events and sync pulls redraw Historial when it is the open view (`js/app.js:8999-9011`). Going back to Inicio calls
-`renderValuePulse` (`js/app.js:1795-1796`), which draws the hidden Tu camino card again (`js/app.js:8587`), the
-start of SM-PTH-05.
+`VTStorage`, which gives it the profile's `vt_progress_v1` and `vt_reviews_v1` (`js/app.js:7253-7254`). A design-b tab
+change only sets the attribute and redraws nothing (`js/site-layout.js:56-89`). Storage events and sync pulls redraw
+Historial when it is the open view (`js/app.js:8999-9011`). Going back to Inicio calls `renderValuePulse`
+(`js/app.js:1795-1796`), which draws the hidden Tu camino card again (`js/app.js:8587`), the start of SM-PTH-05.
 
 ### P9. Report dialog
 
@@ -1172,5 +1174,5 @@ inventory's scenario must find a labelled row for `breath:5`, and the other trac
   form. Not harmless: SM-PTH-04.
 - **Scale "not rated"** (P10). Unreachable from the form, whose scales always hold a value (`js/metrics.js:71-75`).
   Harmless dead branch.
--  **Historial load error** (P8). Reached only if drawing throws; a failed recordings read is caught and drawn as none
+- **Historial load error** (P8). Reached only if drawing throws; a failed recordings read is caught and drawn as none
   (`js/app.js:7249-7252`, `:7294-7296`). Harmless.

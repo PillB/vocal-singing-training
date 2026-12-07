@@ -2,20 +2,20 @@
 
 This part of the app keeps track of who is signed in, what that account may use, and which practice belongs to which
 account on which device. It keeps that in four layers, and most defects below are two layers disagreeing. Each tab holds
-in memory the session token and the last `/v1/me` answer (`js/account.js:59-116`), the verified licence
-(`js/license.js:46-56`) and the sync scheduler with its list of unsent profiles (`js/sync.js:74-113`). The staff login
+in memory the session token and the last `/v1/me` answer (`js/account.js:104`, `:128`), the verified licence
+(`js/license.js:48-50`) and the sync scheduler with its list of unsent profiles (`js/sync.js:76-115`). The staff login
 lives in sessionStorage as `vt_auth_session_v1` (`js/auth.js:9`), so it is per tab. The browser profile, shared by every
 tab, holds the localStorage keys `vt_account_session_v1`, `vt_account_plan_v1` and `vt_pro_paid_first_v1`
 (`js/account.js:23`, `:40`, `:59`), `vt_license_v1` (`js/license.js:24`), `vt_profiles_v1` and the per-profile practice
 keys (`js/storage.js:8-22`; a profile other than the main one keeps each as `vt_prof_<id>_<key>`, `js/storage.js:130`),
-`vt_sync_rev_v1`, `vt_sync_owner_v1`, `vt_sync_aside_v1` and `vt_sync_handover_v1` (`js/sync.js:18-38`), and the
+`vt_sync_rev_v1`, `vt_sync_owner_v1`, `vt_sync_aside_v1` and `vt_sync_handover_v1` (`js/sync.js:18-40`), and the
 recordings in IndexedDB `vt_recordings_db` with their `asideFor` mark (`js/storage.js:27`, `:678`). The worker keeps,
 per account, the D1 tables `sessions`, `login_codes`, `progress` and `rate_limits`
 (`workers/entitlements/src/schema.js:72`, `:84`, `:161`, `:171`), and reads a paid licence by its id from the KV
 namespace `ENTITLEMENTS` or the D1 ledger (`workers/entitlements/src/index.js:591-605`,
 `workers/entitlements/src/ledger.js:183-186`). Checked on 2026-11-26 against branch `claude/project-thread-0x2uc3`,
-which is main plus the open PR #59; every line number below is that branch's. The storage citations in this paragraph,
-and the citations QA-98 corrected below, are of commit `7e09247` (2026-12-01).
+which is main plus the open PR #59; every line number below is that branch's. Every citation in this paragraph is of
+commit `7e09247` (2026-12-01), checked again on 2026-12-07, and so are the citations QA-98 corrected below.
 
 In the diagrams, blue states are written to storage (localStorage, IndexedDB, D1 or KV) and white states are held
 in memory only. A note in each diagram says whether its states are kept per tab, per browser, per account or per
@@ -98,7 +98,7 @@ stateDiagram-v2
   storage holds the refused token, or holds none while this tab holds it in memory alone (storage full, QA-88), and
   follows storage when another session is stored (`js/account.js:1405-1415`); `forget()` itself still removes whatever
   is stored (`js/account.js:496-503`).
--  Every way out of a session removes the licence it brought, and a sign-out stops what would bring one back. On
+- Every way out of a session removes the licence it brought, and a sign-out stops what would bring one back. On
   `admin.html` and `guide.html`, which load `account.js` without `license.js` (`admin.html:315`, `guide.html:1539`),
   `forget()` removes `vt_license_v1` itself (`forgetLicence`, `js/account.js:516-523`, QA-88), and every tab that
   follows the sign-out drops the licence on the storage event. The tab that signs out drops the purchase still waiting

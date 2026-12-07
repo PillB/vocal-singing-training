@@ -930,24 +930,62 @@
    * @param {HTMLElement} stage #highway-stage.
    */
   function stopUnderPage(stage) {
+    return stopOverhang(stage) > 0;
+  }
+
+  /** Px by which a take's Detener ends under the screen at rest (2 px of margin included); 0 when it is on it. */
+  function stopOverhang(stage) {
     const stop = document.getElementById("btn-practice-stop");
-    if (!stop || stop.hidden) return false;
+    if (!stop || stop.hidden) return 0;
     const b = stop.getBoundingClientRect();
-    if (b.height < 1) return false;
+    if (b.height < 1) return 0;
     const screen = restScreen();
     const restBottom = stageRestTop(stage, screen.vh) + (b.bottom - stage.getBoundingClientRect().top);
-    return restBottom > screen.bottom - 2;
+    return Math.max(0, restBottom - (screen.bottom - 2));
   }
 
   /**
-   * Hide the coach strip's cue when Detener would otherwise be under the page.
+   * Hide the coach strip's cue when Detener would otherwise be under the page;
+   * a class lesson's strip, whose cue is the lesson's live instruction and not
+   * a fixed sentence, scrolls inside the room that leaves Detener on it instead.
    * @param {HTMLElement} stage #highway-stage, just fitted.
-   * @returns {boolean} True when the cue was given up, so the stage must be fitted again.
+   * @returns {boolean} True when something was given up, so the stage must be fitted again.
    */
   function applyStageRelief(stage) {
-    if (!stopUnderPage(stage) || !cueOnStage()) return false;
-    stage.setAttribute("data-relief", "cue");
+    if (!stopUnderPage(stage)) return false;
+    if (cueOnStage()) {
+      stage.setAttribute("data-relief", "cue");
+      return true;
+    }
+    return relieveLessonStrip(stage);
+  }
+
+  /** The least a class lesson's strip keeps when it gives way: its title, step chips and a line of its cue. */
+  const STRIP_RELIEF_MIN = 96;
+
+  /**
+   * A class lesson's strip (css/scenes/class.css, data-relief "strip") given a
+   * height that ends Detener on the page: what it is over by, and no more. Its
+   * steps change the strip's height during the take (step 1's demo line, step
+   * 4's effort chips): at 375x629 in DejaVu Sans chord hold's strip grew from
+   * 127 to 316 px at Empezar and Detener ended 0.3 px under the page (CI,
+   * 2c6ab6e). Under STRIP_RELIEF_MIN the page scrolls instead, as a very small
+   * screen does for its lanes.
+   */
+  function relieveLessonStrip(stage) {
+    const coach = lessonStrip();
+    if (!coach) return false;
+    const cap = Math.floor(coach.getBoundingClientRect().height - stopOverhang(stage) - 1);
+    if (cap < STRIP_RELIEF_MIN) return false;
+    stage.style.setProperty("--coach-relief", `${cap}px`);
+    stage.setAttribute("data-relief", "strip");
     return true;
+  }
+
+  /** The coach strip while it holds a class lesson's panel, else null. */
+  function lessonStrip() {
+    const coach = document.getElementById("stage-coach");
+    return coach && !coach.hidden && coach.querySelector(".cls-panel") ? coach : null;
   }
 
   /** True while the coach strip's cue is on the stage, so there is something to give up. */
@@ -964,7 +1002,7 @@
    */
   function reliefDueMidTake() {
     const stage = document.getElementById("highway-stage");
-    if (!stage || stage.hasAttribute("data-relief") || !cueOnStage()) return false;
+    if (!stage || stage.hasAttribute("data-relief") || !(cueOnStage() || lessonStrip())) return false;
     return stopUnderPage(stage);
   }
 

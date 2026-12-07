@@ -530,6 +530,21 @@ counts are still frame-rate bound (docs/65, trade-off 15).
     link for a licence one tab claimed: redundant requests, the worker
     answers them idempotently.
 
+CI on 2c6ab6e failed browser shard 3 (DejaVu Sans): on a 375x629 phone
+chord hold's lesson strip grew from 127 to 316 px at Empezar and Detener ended
+0.3 px under the page.
+- Root cause: the stage's relief during a take gives way by hiding the cue
+  (`#mode-cue`), and class lessons hide that cue and keep their own strip, so
+  the relief had nothing to give.
+- Fix: `relieveLessonStrip` caps a class lesson's strip by Detener's
+  overhang (never under 96 px) and the strip scrolls inside itself
+  (docs/58). Tests grow the strip by 300 px at Empezar in six lessons, so
+  they fail in any font, with a tall-page control; PH22 to PH25 are killed,
+  and PH5 and PH6 were re-anchored on the new `stopOverhang`.
+- Shared path: `applyStageRelief` and the rail observer's
+  `reliefDueMidTake` run for every pitch exercise; the cue's relief is
+  unchanged and is still tried first.
+
 Shared-path regressions checked: the catalog-wide suites (all flows, exercise
 features, language red-team, phone fit, full journey, usage calendar,
 catalog design and regression, daily loop, skill discovery) and the Clase 2

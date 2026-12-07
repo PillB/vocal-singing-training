@@ -194,6 +194,23 @@ Not predicted, found by the new tests:
   `css/scenes/resonance.css`: the columns are never narrower than their words;
   the opening tests now also fail on any button whose words are wider than it.
 
+Not predicted, found by CI on the Class 2 pull request (commit 2c6ab6e,
+browser shard 3, DejaVu Sans):
+
+- **A class lesson's strip pushed Detener off a 375x629 page.** Chord hold's
+  lesson strip grows from 127 to 316 px at Empezar (the step's instructions and
+  the live cue). Class lessons hide `#mode-cue`, so the cue's relief had nothing
+  to give, and Detener ended 0.3 px under the page. With the local test
+  font it fitted, which is why no local run saw it. Fixed (`relieveLessonStrip`): when
+  Detener is under the page and there is no cue to yield, a class lesson's
+  strip is capped by the overhang (`data-relief="strip"`, `--coach-relief`) and
+  scrolls inside itself, so its words stay reachable. The strip is never capped
+  under 96 px; below that the relief gives up and the page scrolls, as before.
+  The tests grow the strip by 300 px at Empezar instead of relying on a font,
+  so they fail with any font; mutants PH22 to PH25 (the relief removed, the
+  strip not scrollable, the relief applied when Detener fits, a cap that
+  ignores the overhang).
+
 ## Shared-path regression matrix
 
 | Shared path changed | Who else runs through it | Checked by |
@@ -204,6 +221,7 @@ Not predicted, found by the new tests:
 | The rail observer also watches the status corner | Every exercise | `phone-fit` "a longer status word" |
 | The rail observer fits the stage when a take's Detener has gone under the page and the cue has not yielded yet | A take on one of the ten pitch exercises, once per take at most (nothing while `data-relief` is set). A stage with no cue, every picture exercise, is left to the observer as before | `phone-fit` "in the middle of a take"; `redteam-exercise-take`, `mic-hud-layout`, `rail-small-screens` |
 | `stopUnderPage` judges Detener at the stage's rest position and on the unzoomed screen (`restScreen`) | Every take on a pitch exercise: scrolled, pinch-zoomed, with the EEA bar up | `phone-fit` "scrolled a little", "pinch-zooms", and every relief test at scroll 0; mutants PH5, PH6, PH20, PH21 |
+| `applyStageRelief` caps a class lesson's strip when there is no cue to yield (`relieveLessonStrip`) | The six Class 2 lessons that keep a strip in the stage during a take; every other exercise keeps the cue's relief | `phone-fit` "a class lesson's strip that grows" (six lessons) and its tall-page control; the class lesson specs' fit tests; mutants PH22 to PH25 |
 | `stageVisualBottom`, taken out of the fit so the observer reads the same edge | The EEA statistics bar (`--region-consent-h`), the visual viewport's offset | `stage-design`, `viewport-overflow`; mutants anchored on the fit still find their lines |
 | css: the A/B buttons' columns are as wide as their words on a page on its side | The placement A/B exercise only (`.vz-resonance .ab-btns`) | `exercise-viz-resonance`; `phone-fit` "on opening" (words wider than their button) |
 | A fit when the exercise view's animation ends | Every exercise opening | `phone-fit` "resting height"; the specs above, which had been fitting by hand after opening |

@@ -397,3 +397,16 @@
     grid-template-columns: repeat(11, minmax(var(--min-tap), 1fr));
   }
 }
+
+/* —— Design: stage-relief, a class lesson (js/app.js relieveLessonStrip) ——
+   During a take, where the strip would take Detener under the page (it grows
+   at Empezar and with each step), it keeps its words and scrolls inside the
+   height that leaves Detener on the page. Its cue is the lesson's live
+   instruction, so it does not yield the way the exercise's fixed sentence
+   does (css/styles.css, data-relief "cue"). */
+.highway-stage[data-relief~="strip"] .stage-coach:has(.cls-panel) {
+  max-height: var(--coach-relief, none);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  pointer-events: auto;
+}

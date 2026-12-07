@@ -283,3 +283,32 @@ test("a practice take's notes round-trip: raw cents, the octave, time-out and ov
   ]);
   assert.equal(PC.packNotes(Array.from({ length: 80 }, () => notes[0])).length, 64);
 });
+
+test("what the app may say about progress comes from the checks alone: first, wait, repeat, or a result with an arrow only past the bar", () => {
+  const note = (c) => PC.scoreNote({ status: "ok", sung: 60 + c / 100, spread: 4, voicedMs: 800 }, 60);
+  // Ten notes with a small spread: the learner's own noise is under the MDC, so the MDC is the bar
+  const mk = (iso, c) => PC.makeRecord({ trials: [{ kind: "voice", notes: [c - 2, c + 2, c - 1, c + 1, c, c - 2, c + 2, c - 1, c + 1, c].map(note) }], key: { tonic: 56, comfort: 60 }, startedAt: 0, endedAt: 1000, now: new Date(iso) });
+  const day = (iso, n) => new Date(Date.parse(iso) + n * 86400000);
+  assert.equal(PC.advice([], new Date()).kind, "first");
+  const a = mk("2026-12-01T12:00:00Z", 60);
+  let adv = PC.advice([a], day("2026-12-01T12:00:00Z", 5));
+  assert.deepEqual([adv.kind, adv.days, adv.dueIn, adv.arrow], ["wait", 5, 9, null]);
+  adv = PC.advice([a], day("2026-12-01T12:00:00Z", 14));
+  assert.equal(adv.kind, "repeat", "two weeks on, the check is due again");
+  // 60 → 40: 20 c less error, past the 18 c bar
+  const b = mk("2026-12-16T12:00:00Z", 40);
+  adv = PC.advice([a, b], day("2026-12-16T12:00:00Z", 1));
+  assert.deepEqual([adv.kind, adv.arrow, adv.outcome.change.change], ["result", "↑", "better"]);
+  // 60 → 45: 15 c less, inside the bar: a result, but no arrow
+  const c = mk("2026-12-16T12:00:00Z", 45);
+  adv = PC.advice([a, c], day("2026-12-16T12:00:00Z", 1));
+  assert.deepEqual([adv.kind, adv.arrow, adv.outcome.change.change], ["result", null, "same"]);
+  // 40 → 62: worse past the bar
+  const d = mk("2026-12-30T12:00:00Z", 62);
+  adv = PC.advice([a, b, d], day("2026-12-30T12:00:00Z", 2));
+  assert.deepEqual([adv.arrow, adv.outcome.change.change], ["↓", "worse"]);
+  // An invalid check (no outcome) is never the latest: the valid ones before it speak
+  const invalid = Object.assign({}, mk("2027-01-05T12:00:00Z", 10), { summary: Object.assign({}, mk("2027-01-05T12:00:00Z", 10).summary, { valid: false }) });
+  adv = PC.advice([a, b, d, invalid], day("2027-01-05T12:00:00Z", 0));
+  assert.equal(adv.outcome.latest.id, d.id);
+});

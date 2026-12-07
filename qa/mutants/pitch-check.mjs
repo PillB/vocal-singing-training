@@ -70,8 +70,26 @@ export const PITCH_CHECK_MUTANTS = {
       "return (msr - mse) / (msr + (k - 1) * mse);"],
     ["PK15 MDC95 from the SD of the differences without √2 (an MDC of a single session)", "qa/eval/pitch-check-retest.mjs",
       "const sem = sdd / Math.SQRT2;",
-      "const sem = sdd / 2;"]
-  ].map(([name, file, from, to]) => ({ name, file, from, to, cmd: NODE_TEST })),
+      "const sem = sdd / 2;"],
+    ["PK16 a change inside the bar earns an up arrow", PC,
+      'const ARROW = { better: "↑", worse: "↓" };',
+      'const ARROW = { better: "↑", worse: "↓", same: "↑" };'],
+    ["PK17 the check is due again the day after", PC,
+      "const REPEAT_DAYS = 14;",
+      "const REPEAT_DAYS = 1;"]
+  ].map(([name, file, from, to]) => ({ name, file, from, to, cmd: NODE_TEST })).concat(
+    [
+      ["PK18 the Pro tip calls a change inside the bar an improvement", "js/value-pulse.js",
+        'if (ch.change === "better") {',
+        'if (ch.change !== "worse") {'],
+      ["PK19 the Pro tip asks a learner who never sang a pitch exercise for a singing check", "js/value-pulse.js",
+        "if (!PC || typeof PC.advice !== \"function\" || pitchTakes() < 3) return null;",
+        "if (!PC || typeof PC.advice !== \"function\") return null;"],
+      ["PK20 the Pro tip speaks from take scores before the check (the check's line never reached)", "js/value-pulse.js",
+        "    const pitch = checkFocus(isEs);\n    if (pitch) return pitch;\n",
+        ""]
+    ].map(([name, file, from, to]) => ({ name, file, from, to, cmd: node(["tests/node/pitch-check-focus.test.mjs"]) }))
+  ),
 
   pitchcheckui: [
     ["PU1 feedback on: the dialog shows the sung frequency while the check runs", UI,
@@ -110,6 +128,18 @@ export const PITCH_CHECK_MUTANTS = {
     ["PU9 an s9 note whose time ran out is counted as locked", PM,
       "const timedOut = st.timeoutIdx === st.idx;",
       "const timedOut = false;",
+      "tests/pitch-notes.spec.js", "s9 pitch match"],
+    ["PU10 a pitch take's score keeps its own up or down arrow beside the check's", "js/app.js",
+      'const arrow = checkHtml ? "→" : delta > 0.05 ? "↑" : delta < -0.05 ? "↓" : "→";',
+      'const arrow = delta > 0.05 ? "↑" : delta < -0.05 ? "↓" : "→";',
+      "tests/pitch-notes.spec.js", "s10 five-note"],
+    ["PU11 a pitch take's score card says nothing of the check", "js/app.js",
+      "      ${compareHtml}\n      ${checkHtml}\n",
+      "      ${compareHtml}\n",
+      "tests/pitch-notes.spec.js", "s9 pitch match"],
+    ["PU12 the score card's button opens nothing (only buttons there at load were bound)", UI,
+      "      if (b) open(b);",
+      "      if (b && b.id === \"btn-pitch-check-history\") open(b);",
       "tests/pitch-notes.spec.js", "s9 pitch match"]
   ].map(([name, file, from, to, test, grep, also]) => Object.assign({ name, file, from, to, cmd: spec(test, grep) }, also ? { also } : {}))
 };

@@ -5461,11 +5461,12 @@
     if (modeResult?.patches) applyMetricPatches(modeResult.patches);
     setPracticeUI(false);
     $("#level-fill").style.width = "0%";
+    // The take's notes as sung (s9, the scales) join this open's, for History
+    if (hadTake) keepPitchNotes(modeResult);
     // This take's own words, kept whether or not the Stop is announced: a timer
     // that ends the take must not leave the previous take's numbers on the card,
     // and a stop with no take must not take them off it
     if (hadTake) state.rate.summary = modeResult?.summary || null;
-    if (hadTake) keepPitchNotes(modeResult);
     if (!silent) announceStop(modeResult);
   }
 
@@ -6471,6 +6472,16 @@
   }
 
   /**
+   * Under a pitch exercise's score: what the unaided pitch check says about
+   * singing in tune (js/pitch-check-ui.js scoreLine). A take's score is sung
+   * with help on screen, so its arrow does not say that; the check's does.
+   */
+  function pitchCheckLine(ex) {
+    const UI = window.VTPitchCheckUI;
+    return UI && typeof UI.scoreLine === "function" ? UI.scoreLine(getProfile(ex)?.mode) : "";
+  }
+
+  /**
    * The score card under a saved take, written from what the save kept in
    * state.rate. A language switch writes it again (relabelExercise): its words
    * were the save's language, under a screen in the other one.
@@ -6482,12 +6493,14 @@
     const box = $("#score-result");
     if (!box || !result) return;
     box.hidden = false;
+    // A pitch exercise's progress arrow is the pitch check's, on its own line
+    const checkHtml = pitchCheckLine(ex);
     let compareHtml = "";
     if (r.prevScore != null && result.score != null && Number.isFinite(Number(r.prevScore))) {
       const a = Number(r.prevScore);
       const b = Number(result.score);
       const delta = b - a;
-      const arrow = delta > 0.05 ? "↑" : delta < -0.05 ? "↓" : "→";
+      const arrow = checkHtml ? "→" : delta > 0.05 ? "↑" : delta < -0.05 ? "↓" : "→";
       compareHtml = `<p class="score-compare">${tt("retain.compare", {
         prev: a.toFixed(1),
         next: b.toFixed(1),
@@ -6542,6 +6555,7 @@
       <div class="score-big">${VTMetrics.formatScore(result)}</div>
       ${feelHtml}
       ${compareHtml}
+      ${checkHtml}
       ${state.structured ? routineHtml : ""}
       <p>${result.summary}</p>
       <p class="muted" style="font-size:0.85rem;">${result.how}</p>

@@ -305,6 +305,58 @@
     return def.label || String(id);
   }
 
+  /** Saved takes of exercises scored on singing in tune (js/pitch-check.js PITCH_MODES). */
+  function pitchTakes() {
+    const modes = new Set(global.VTPitchCheck?.PITCH_MODES || []);
+    const progress = global.VTStorage?.getProgress?.() || {};
+    let n = 0;
+    Object.values(global.VT_EXERCISES || {}).forEach((list) => {
+      (Array.isArray(list) ? list : []).forEach((ex) => {
+        if (ex && modes.has(ex.practice?.mode)) n += (progress[ex.id]?.history || []).length;
+      });
+    });
+    return n;
+  }
+
+  /**
+   * The Pro tip's pitch line, from the unaided pitch check alone
+   * (VTPitchCheck.advice): the only number in the app that may say someone
+   * sings more, or less, in tune. Null when it has nothing to add: under 3
+   * pitch takes, or a check too recent to repeat with nothing to compare.
+   */
+  function checkFocus(isEs) {
+    const PC = global.VTPitchCheck;
+    if (!PC || typeof PC.advice !== "function" || pitchTakes() < 3) return null;
+    const a = PC.advice();
+    const ch = a.outcome.change;
+    const c = (x) => `${Math.round(x)}¢`;
+    if (a.kind === "first") {
+      return isEs
+        ? "Foco: haz el Chequeo de afinación (Historial, 3 min sin ayudas en pantalla): es tu punto de partida para saber si afinas mejor."
+        : "Focus: take the pitch check (History, 3 min with no help on screen): your starting point to tell whether you sing more in tune.";
+    }
+    if (a.kind === "repeat") {
+      const err = c(a.outcome.latest.summary.meanAbs);
+      return isEs
+        ? `Foco: repite el Chequeo de afinación; el último fue hace ${a.days} días (${err} de error medio).`
+        : `Focus: take the pitch check again; the last one was ${a.days} days ago (${err} mean error).`;
+    }
+    if (a.kind !== "result") return null;
+    if (ch.change === "better") {
+      return isEs
+        ? `Afinación sin ayudas: ${c(ch.from)} → ${c(ch.to)} de error medio, una mejora mayor que el margen de medida (${c(ch.bar)}). Sigue con notas sueltas y escalas.`
+        : `Singing in tune with no help: ${c(ch.from)} → ${c(ch.to)} mean error, better by more than the measurement margin (${c(ch.bar)}). Keep going with single notes and scales.`;
+    }
+    if (ch.change === "worse") {
+      return isEs
+        ? `Afinación sin ayudas: ${c(ch.from)} → ${c(ch.to)} de error medio, más que el margen de medida (${c(ch.bar)}). Un mal día también cuenta: repítelo otro día antes de cambiar nada.`
+        : `Singing in tune with no help: ${c(ch.from)} → ${c(ch.to)} mean error, worse by more than the measurement margin (${c(ch.bar)}). A bad day counts too: take it again another day before changing anything.`;
+    }
+    return isEs
+      ? `Afinación sin ayudas: sin cambio medible (${c(ch.from)} → ${c(ch.to)}, margen ${c(ch.bar)}). Sigue practicando y repítelo dentro de dos semanas.`
+      : `Singing in tune with no help: no measurable change (${c(ch.from)} → ${c(ch.to)}, margin ${c(ch.bar)}). Keep practising and take it again in two weeks.`;
+  }
+
   function coachFocus(stats, isEs) {
     const s = stats || compute();
     if (s.sessions === 0) {
@@ -317,6 +369,9 @@
         ? "Foco: practica 2 días seguidos — la consistencia supera la intensidad."
         : "Focus: practice 2 days in a row — consistency beats intensity.";
     }
+    // Whether you sing more in tune is the pitch check's to say, not a take's score
+    const pitch = checkFocus(isEs);
+    if (pitch) return pitch;
     if (s.bestHoldSec > 0 && s.bestHoldSec < 5) {
       return isEs
         ? "Foco: sostenidos suaves ≥5s (aire libre, sin empujar)."

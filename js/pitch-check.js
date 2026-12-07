@@ -11,8 +11,9 @@
  *
  * - its pitch comes from the central half of its voiced samples (the SSAP's
  *   "inter-quartile range of all extracted samples"), with any sample an
- *   octave away from the note's own median folded back to it (the SSAP's
- *   octave-jump rule, judged against the note itself, never the target).
+ *   octave away from the note's own median folded back to it (the SSAP
+ *   shifts a sample an octave when it jumps over 300 c from the one before;
+ *   both judge octaves against the note itself, never the target).
  *   The SSAP takes the median; this takes the mean of that half once
  *   readings over a semitone from its median are set aside, because the
  *   median of a few vibrato cycles cut mid-cycle sat up to 4.5 cents off on
@@ -21,8 +22,9 @@
  * - its error is the signed difference from the target in cents, folded to
  *   the nearest octave of the target (a man answering a woman's voice an
  *   octave down matched it) with the octave kept beside it;
- * - a note more than 50 cents off is an error (Demorest & Pfordresher 2015,
- *   whose error rate at ±50 c agreed with expert judges at r = .92).
+ * - a note more than 50 cents off is an error (the SSAP's criterion; its
+ *   automated error rates matched hand-coded analyses at r = .92 in ideal
+ *   conditions and .85 in a classroom, Pfordresher & Demorest 2020).
  *
  * The check's outcome is the mean absolute note error and the share of notes
  * within 50 cents. A note with no reading (silence, too short) is "no medido"
@@ -80,8 +82,8 @@
    * its report qa/eval/pitch-check-retest.json: 30 singers in three tiers,
    * pooled MDC95 17.5 c, ICC(2,1) 0.97), rounded up. Provisional: it models
    * the detector and a singer's note-to-note scatter, not a learner's
-   * day-to-day change; the pilot's real retest replaces it (docs/68, the
-   * study kit). tests/node/pitch-check.test.mjs fails if it drops below the
+   * day-to-day change; the pilot's real retest replaces it (docs/69
+   * section 10). tests/node/pitch-check.test.mjs fails if it drops below the
    * report's pooled value.
    */
   const MDC95_CENTS = 18;
@@ -91,6 +93,11 @@
    * 2 to 4 weeks is 6 to 12 months of them.
    */
   const KEEP = 12;
+  /**
+   * Days after a check before the next one is worth taking: sooner, a change
+   * is mostly retest familiarity and day-to-day noise, not learning.
+   */
+  const REPEAT_DAYS = 14;
 
   /* —— Numbers —— */
 
@@ -581,6 +588,37 @@
     };
   }
 
+  /**
+   * The practice modes whose takes are scored on singing in tune (s9, the
+   * scales, hum targets, solfège chords, songs): their score card and the Pro
+   * tip speak of the check.
+   */
+  const PITCH_MODES = ["pitchMatch", "scaleSteps", "humTargets", "pitchChord", "pitchSong"];
+
+  /** The arrow a change past the bar earns; a change inside it earns none. */
+  const ARROW = { better: "↑", worse: "↓" };
+
+  /**
+   * What the app may say about pitch progress, from the checks alone (the
+   * Historial card, the score card of a pitch exercise, the Pro tip):
+   *  "first"  no check with an outcome yet;
+   *  "wait"   one, under REPEAT_DAYS old: nothing to compare yet;
+   *  "repeat" the latest is REPEAT_DAYS or more old;
+   *  "result" two or more, the latest under REPEAT_DAYS old.
+   * `arrow` is "↑" (less error, past the bar) or "↓" (more), else null.
+   * @param {object[]} [records] the profile's checks (default: list())
+   * @param {Date|number} [now]
+   */
+  function advice(records, now) {
+    const o = outcome(records);
+    const t = now instanceof Date ? now.getTime() : Number.isFinite(now) ? now : Date.now();
+    if (!o.latest) return { kind: "first", outcome: o, arrow: null, days: null, dueIn: null };
+    const days = Math.max(0, Math.floor((t - Date.parse(o.latest.at)) / 86400000));
+    const dueIn = Math.max(0, REPEAT_DAYS - days);
+    const kind = dueIn === 0 ? "repeat" : o.change ? "result" : "wait";
+    return { kind, outcome: o, arrow: (o.change && ARROW[o.change.change]) || null, days, dueIn };
+  }
+
   const API = {
     PROTOCOL,
     DEGREES,
@@ -592,6 +630,8 @@
     TIMEOUT_MS,
     MDC95_CENTS,
     KEEP,
+    REPEAT_DAYS,
+    PITCH_MODES,
     hzToMidi,
     midiToHz,
     median,
@@ -612,7 +652,8 @@
     tidy,
     list,
     save,
-    outcome
+    outcome,
+    advice
   };
   root.VTPitchCheck = API;
   if (typeof module !== "undefined" && module.exports) module.exports = API;

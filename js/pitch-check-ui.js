@@ -628,6 +628,52 @@
     return L("→ sin cambio medible", "→ no measurable change");
   }
 
+  /** The modes whose takes are scored on singing in tune: their score card carries the check's line. */
+  const PITCH_MODES = new Set(PC.PITCH_MODES);
+
+  /**
+   * The check's word on progress (VTPitchCheck.advice), in one sentence:
+   * the only place the app says whether someone sings more in tune.
+   * @returns {{ text: string, cta: boolean }}
+   */
+  function progressWords(adv) {
+    const o = adv.outcome;
+    const s = o.latest && o.latest.summary;
+    const days = (n) => L(n === 1 ? "1 día" : `${n} días`, n === 1 ? "1 day" : `${n} days`);
+    if (adv.kind === "first") {
+      return { cta: true, text: L("¿Afinas mejor que antes? Lo dice el Chequeo de afinación: 3 minutos sin ayudas en pantalla.", "Singing more in tune than before? The pitch check tells you: 3 minutes with no help on screen.") };
+    }
+    const err = L(`${fmt(s.meanAbs, 0)}¢ de error medio`, `${fmt(s.meanAbs, 0)}¢ mean error`);
+    if (adv.kind === "repeat") {
+      return { cta: true, text: L(`Tu último Chequeo de afinación fue hace ${days(adv.days)} (${err}): repítelo para ver si cambió.`, `Your last pitch check was ${days(adv.days)} ago (${err}): take it again to see whether it changed.`) };
+    }
+    if (adv.kind === "wait") {
+      return { cta: false, text: L(`Chequeo de afinación: ${err}. Repítelo en ${days(adv.dueIn)} para ver si cambió.`, `Pitch check: ${err}. Take it again in ${days(adv.dueIn)} to see whether it changed.`) };
+    }
+    const ch = o.change;
+    return {
+      cta: false,
+      text: L(
+        `Chequeo de afinación: ${fmt(ch.from, 0)}¢ → ${fmt(ch.to, 0)}¢ de error medio · ${changeWords(ch)} (margen ${fmt(ch.bar, 0)}¢).`,
+        `Pitch check: ${fmt(ch.from, 0)}¢ → ${fmt(ch.to, 0)}¢ mean error · ${changeWords(ch)} (margin ${fmt(ch.bar, 0)}¢).`
+      )
+    };
+  }
+
+  /**
+   * Under the score of a pitch exercise's take: the check's line, with a
+   * button to take it when one is due. "" for any other exercise. A take's
+   * score is sung with help on screen; whether you sing more in tune is the
+   * check's to say.
+   * @param {string} mode the exercise's practice mode
+   */
+  function scoreLine(mode) {
+    if (!PITCH_MODES.has(mode)) return "";
+    const w = progressWords(PC.advice());
+    const cta = w.cta ? `<button type="button" class="btn btn-sm" data-pitch-check-open>${esc(L("Hacer el chequeo", "Take the check"))}</button>` : "";
+    return `<div class="score-check" id="score-check"><p>${esc(w.text)}</p>${cta}</div>`;
+  }
+
   /** Historial's card: the last result, or what the check is for. */
   function paintEntry() {
     const line = el("pc-entry-line");
@@ -648,8 +694,10 @@
     // The interface language changed: the card speaks the new one
     new MutationObserver(paintEntry).observe(document.documentElement, { attributes: true, attributeFilter: ["lang"] });
     el("pc-close")?.addEventListener("click", () => close());
-    document.querySelectorAll("[data-pitch-check-open]").forEach((b) => {
-      b.addEventListener("click", (e) => open(e.currentTarget));
+    // Any button that opens it, those drawn later too (the score card's)
+    document.addEventListener("click", (e) => {
+      const b = e.target && e.target.closest ? e.target.closest("[data-pitch-check-open]") : null;
+      if (b) open(b);
     });
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", bind);
@@ -659,6 +707,7 @@
     open,
     close,
     paintEntry,
+    scoreLine,
     isOpen: () => st.phase !== "closed",
     /** For tests and the synthetic singer: where the run is, never shown to the learner. */
     debug: () => {

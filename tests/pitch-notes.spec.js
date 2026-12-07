@@ -131,11 +131,28 @@ test.describe("Pitch takes keep every note as sung", () => {
     const review = await page.evaluate(() => window.VTApp.getState().modeInstance.state.viz.summary.join(" | "));
     expect(review, "the review counts the notes that ran out of time").toMatch(/no se fij/);
     expectStored(await savedTake(page, "s9-pitch-match"), OFFSETS, { lockedUpTo: 5 });
+    // With no check yet, the score card says what would tell: the check, and a way to take it
+    const line = page.locator("#score-check");
+    await expect(line).toContainText("¿Afinas mejor que antes? Lo dice el Chequeo de afinación");
+    await line.getByRole("button", { name: "Hacer el chequeo" }).click();
+    await expect(page.locator("#pitch-check")).toBeVisible();
+    await expect(page.locator("#pc-start")).toBeFocused();
   });
 
   test("s10 five-note scale: steps 5 to 100 c off are stored within 3 c", async ({ page }) => {
     const offs = OFFSETS.slice(0, 5);
     await boot(page);
+    // A lower score before, and two checks 20 c apart (past the 18 c bar): the
+    // card's progress arrow is the check's, never the take score's
+    await page.evaluate(() => {
+      window.VTStorage.saveExerciseResult("s10-five-note", { metrics: {}, score: 1, notes: "", durationSec: 60 });
+      const PC = window.VTPitchCheck;
+      const note = (c) => PC.scoreNote({ status: "ok", sung: 60 + c / 100, spread: 4, voicedMs: 800 }, 60);
+      const mk = (daysAgo, c) =>
+        PC.makeRecord({ trials: [{ kind: "voice", notes: [c - 2, c + 2, c - 1, c + 1, c, c - 2, c + 2, c - 1, c + 1, c].map(note) }], key: { tonic: 56, comfort: 60 }, startedAt: 0, endedAt: 1000, now: new Date(Date.now() - daysAgo * 86400000) });
+      PC.save(mk(20, 60));
+      PC.save(mk(2, 38));
+    });
     await defineSinger(page, offs);
     await singNotes(page, "s10-five-note", offs.length, 45000);
     const st = await page.evaluate(() => {
@@ -145,5 +162,9 @@ test.describe("Pitch takes keep every note as sung", () => {
     expect(st.timedOut, "45, 60 and 100 c ran out of time").toBeGreaterThanOrEqual(3);
     expect(st.rows).toMatch(/sin fijar en 5 s: \d/);
     expectStored(await savedTake(page, "s10-five-note"), offs, { lockedUpTo: 20 });
+    const compare = page.locator("#score-result .score-compare");
+    await expect(compare, "precondition: the take is compared with the one before").toContainText("1.0");
+    await expect(compare, "a take score, sung with help, carries no up or down arrow").not.toContainText(/[↑↓]/);
+    await expect(page.locator("#score-check")).toContainText("Chequeo de afinación: 60¢ → 38¢ de error medio · ↑ mejoró más que el margen de medida (margen 18¢).");
   });
 });

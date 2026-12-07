@@ -142,3 +142,19 @@
     font-size: 1.35rem;
   }
 }
+
+/* Under a pitch exercise's score: the check's word on singing in tune */
+.score-check {
+  margin: 0.25rem 0 0.6rem;
+  padding: 0.55rem 0.7rem;
+  border-left: 3px solid var(--singing, #7ddeb0);
+  background: rgba(170, 195, 230, 0.06);
+  border-radius: 6px;
+}
+.score-check p {
+  margin: 0 0 0.4rem;
+  line-height: 1.45;
+}
+.score-check p:last-child {
+  margin-bottom: 0;
+}

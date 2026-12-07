@@ -15,8 +15,8 @@ subscription's state would change; a day later it turns the health probe
 append-only `revenue_events` row per charge, refund and chargeback, and
 `GET /v1/admin/revenue` reports money, refund rate, trial-to-paid cohorts
 and churn with their intervals. Design, routes rejected and trade-offs:
-[docs/68](68-PAYMENT-RECONCILIATION-AND-REVENUE.md). VG-124 and VG-125
-closed, VG-126 (no admin panel for either) opened.
+[docs/68](68-PAYMENT-RECONCILIATION-AND-REVENUE.md). VG-150 and VG-151
+closed, VG-152 (no admin panel for either) opened.
 
 Verified here: the worker suite, the health-ping suite, lint, and 27 new
 mutants killed (REC1–REC17, RV1–RV8, HP1, HP2). Not verified: any call to the

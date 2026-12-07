@@ -184,7 +184,6 @@ test("a confirmed reconciliation mismatch names its remedy in the alert, apart f
   assert.doesNotMatch(generic.detail, /admin\/reconcile/);
 });
 
-test("CONTROL: a 200 whose reconciliation is fine passes the probe step", () => {
-  const r = runProbe(200, { ok: true, probe: { db: "ok", kv: "ok", writes: "ok", reconcile: "ok" } });
-  assert.equal(r.ok, "true", r.detail);
-});
+// The green path (a 200) is not run here: since #69 it also asks every route the site calls of a live worker, so
+// tests/node/worker-routes.test.mjs runs it against the real worker, whose probe now carries `reconcile`, and
+// finds it green. The generic-503 control above is what shows `reconcile: "ok"` raises nothing of its own.

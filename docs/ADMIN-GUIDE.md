@@ -655,7 +655,7 @@ then, press it every few weeks.
 A second daily job, at 09:47 UTC (04:47 in Lima), compares what Creem and
 Mercado Pago say about each subscription and payment with what the worker
 recorded, so a payment message that never arrived (a cancellation, a renewal,
-a refund) is noticed. It has no button on this page yet (VG-126). When it
+a refund) is noticed. It has no button on this page yet (VG-152). When it
 finds one still unexplained a day later, the server's health check turns red
 and the alert issue says what to do; the detail is in
 [docs/68](68-PAYMENT-RECONCILIATION-AND-REVENUE.md).

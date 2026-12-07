@@ -1,6 +1,6 @@
 # Payment reconciliation and server-side revenue
 
-VG-124 and VG-125, from the November 2026 quality audit, asks 4 and 5:
+VG-150 and VG-151, from the November 2026 quality audit, asks 4 and 5:
 
 > 4. A daily reconciliation against Creem and Mercado Pago that flags status
 > or periodEnd mismatches. Check: a dropped cancel webhook is flagged.

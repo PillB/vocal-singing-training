@@ -1,6 +1,6 @@
 /**
- * The daily reconciliation against Creem and Mercado Pago (VG-124), and the
- * revenue rows it writes (VG-125, revenue.js).
+ * The daily reconciliation against Creem and Mercado Pago (VG-150), and the
+ * revenue rows it writes (VG-151, revenue.js).
  *
  * Webhooks are notifications, and notifications get lost: a secret rotated
  * between two deliveries, an outage longer than the provider's retries

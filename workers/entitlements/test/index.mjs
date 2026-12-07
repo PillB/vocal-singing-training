@@ -121,10 +121,10 @@ import "./rt2-creem-reversal.test.mjs";
 // handed wrong (a refund's; a Mercado Pago charge's last edit). 2026-11-25.
 import "./webhook-order.test.mjs";
 
-// The daily reconciliation against Creem and Mercado Pago (VG-124): each
+// The daily reconciliation against Creem and Mercado Pago (VG-150): each
 // check both ways, the webhook dropped (a finding) and delivered (none), the
 // alarm, its acknowledgement and resolution; and revenue from the server
-// (VG-125): immutable rows, 440 forged browser events that move nothing, and
+// (VG-151): immutable rows, 440 forged browser events that move nothing, and
 // Wilson intervals checked against published values. docs/68.
 import "./reconcile.test.mjs";
 import "./revenue.test.mjs";

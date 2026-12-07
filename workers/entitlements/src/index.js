@@ -704,7 +704,12 @@ function healthConfiguration(env) {
     eventsEnabled: Boolean(env.DB) && String(env.EVENTS_ENABLED || "").trim().toLowerCase() !== "false",
     reportsEnabled: reportsEnabled(env),
     authMethods: authMethods(env),
-    siteOrigin: env.SITE_ORIGIN || ""
+    siteOrigin: env.SITE_ORIGIN || "",
+    // The main commit this worker was built from, stamped by the deploy wrapper
+    // (workers/entitlements/scripts/deploy-main.mjs). Without it, a worker months
+    // behind main looked the same from outside as a current one. null when it was
+    // deployed some other way, so the answer never claims a commit it cannot name.
+    sourceSha: /^[0-9a-f]{40}$/.test(String(env.SOURCE_SHA || "")) ? env.SOURCE_SHA : null
   };
 }
 

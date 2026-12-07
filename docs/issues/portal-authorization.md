@@ -91,7 +91,7 @@ replaces payer proof with bearer possession and turns BA1 red; the mutants
 BA1, BA3, BA4, BA6, BA7, BA11 to BA15 and their variants BA3b, BA3c, BA4b,
 BA7b, BA7c, BA14b (in `qa/mutate.mjs`) each turn the test of their name red. The page says which way in fits (`recovery`): an emailed code for a buyer
 whose own address is not yet proved, Creem's sign-in for anyone else (browser
-cases B326, B328, B328b).
+cases B334, B336, B336b).
 
 Existing links reviewed: no deployment has Creem products configured
 (`wrangler.toml`), so no link was made under the old rule. The review queries

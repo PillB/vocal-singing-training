@@ -443,20 +443,20 @@ proof (BA12). State and race: overlapping presses, a webhook inside the window
 (CA10), an overtaken request's late answer (CA7), duplicate, inverted and late
 events (CA12, CA13, CK4), concurrent claims (BA8). Accessibility and
 occlusion: a refused keyboard press dropped the focus to the page; fixed, the
-button gets it back (B329). Numerical and scientific: the lease (30 s) is over
+button gets it back (B337). Numerical and scientific: the lease (30 s) is over
 three times Creem's 8-second timeout; Google's authority rule taken from
 Google's own documentation, not from `email_verified`. Integration, privacy
 and CI: only a keyed HMAC of the buyer address is stored (the privacy page
 says so, es and en); a portal refusal never calls Creem; the portal told a
 buyer whose own address was unproved that somebody else paid, fixed with
-`recovery: email_code` (BA14, B328, B328b); a pre-existing account-join gap
+`recovery: email_code` (BA14, B336, B336b); a pre-existing account-join gap
 found on the way is logged, not widened (VG-127).
 
 Four aesthetic passes on the two longest new messages, screenshots at
 1280x800, 375x667 and 640x400 CSS px (the 1280 layout at 200 % zoom), es and
 en: the toast is 420 px wide on desktop and zoom, 337 px on the phone, at most
 163 px tall, with no horizontal scroll, and the pressed button stays in view.
-Keyboard: Enter on the focused button; focus kept (B329). Reading time: the
+Keyboard: Enter on the focused button; focus kept (B337). Reading time: the
 toasts are up to about 225 characters, so they stay 11 s and 12 s, the
 toast's own rate of 1,5 s plus 50 ms a character, which its 8 s default
 would cut. Colour and animation are the existing toast's, unchanged.
@@ -484,3 +484,11 @@ names it and is killed. My earlier local subset (CA, BA, CK3, CK4, CK12,
 CK33) missed it; the full ledger set (256 mutants) is now run locally and all
 are killed. The sweep mutant was renamed CK12d, after the test it turns red
 (CK12b was taken: the id audit `tests/node/mutant-ids.test.mjs` caught it).
+
+Merged `main` `a0510fe` (#69) into the branch. The only conflicts were asset
+versions, which were taken from this branch and then bumped again from content.
+#69 had taken B322 to B324, which the id audit caught, so this branch's page
+mutants are now B330 to B337 and B336b. On the merged tree: lint passes, the
+worker suite has 982 tests with 978 passing, the ledger set (256 mutants), the
+nine page mutants and #69's B322 to B324 and B161 are all killed, and five
+checkout and portal browser specs pass (59 tests).

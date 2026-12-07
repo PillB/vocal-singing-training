@@ -30,7 +30,7 @@ mutant rows that prove those tests can fail.
 | 8 | I to A on one note (s34) | `js/modes/vowel-bridge.js`, `qa/voices/class-vowel-bridge.js` | `tests/node/class-vowel-bridge.test.mjs`, `tests/class-vowel-bridge.spec.js` | `qa/mutants/vowel-bridge.mjs` |
 | 9 | Twang with Ney and Hey (s35) | `js/modes/twang-compare.js`, `qa/voices/class-twang-compare.js` | `tests/node/class-twang-compare.test.mjs`, `tests/class-twang-compare.spec.js` | `qa/mutants/twang-compare.mjs` |
 | 10 | Slow phones: lesson time on the wall clock | `js/modes/class-kit.js` (`frameSec`, `stepSec`, `segmentNotes`) and each lesson's counters | `tests/helpers/frame-rate.js`, the "5 frames a second" tests | LK16 to LK20, MMB11 and each lesson's rows |
-| 11 | Checkout race found by this PR's CI (not class 2) | `js/account.js` (`linkLandedLicence`), `js/billing.js` (`followDroppedClaim`), `js/app.js` (`linkReturnedCheckout`) | `tests/checkout-link-owner.spec.js`, `tests/checkout-bound.spec.js`, `tests/checkout-link-retry.spec.js` | B129, B129b, B322 to B327 |
+| 11 | Checkout race found by this PR's CI (not class 2); `js/account.js`'s fix is #69's, already on main | `js/billing.js` (`followDroppedClaim`), `js/app.js` (`linkReturnedCheckout`) | `tests/checkout-link-owner.spec.js` (round three), `tests/checkout-link-retry.spec.js` | B129, B325 to B327 (B322 to B324 are #69's) |
 | 12 | CI | `.github/workflows/quality.yml` (six browser shards, the `lessons` and `lessonsui` sets), `qa/mutate.mjs` | `tests/node/mutation-matrix.test.mjs` | |
 
 The record of why is this note (sections 1 to 11) and the round-by-round

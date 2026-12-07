@@ -105,6 +105,9 @@
    */
   const linkSettled = new Set();
   const linkAsking = new Set();
+  /** The paid licence last seen landing after the account answered; see linkLicenceThatLanded(). */
+  let landedSeen = null;
+  let billingWatched = false;
   /**
    * The pending link as last written, for a browser whose storage refuses it
    * (quota, blocked site data): the in-page retries read this copy.
@@ -459,42 +462,34 @@
   }
 
   /**
-   * A paid licence that lands after the account has answered: on a load, a
-   * checkout's stored claim and `/v1/me` run side by side, and adopt() only
-   * sees a licence already held when the answer comes. A claim that answered
-   * second left the purchase unlinked until another load. A licence that
-   * lands before the account's first answer waits for it: adopt() links it
-   * then, and a session that answer refuses links nothing (known gap: that
-   * refusal also clears the licence; see docs/54, "checkout race").
+   * A paid licence that lands after the account has answered (a claim that
+   * finishes just after /v1/me) is linked when it lands. adopt() links only
+   * what the browser held when the answer came, so this purchase reached the
+   * account only on the next load: checkout-link-owner's 401 case failed in
+   * CI, and 3 runs in 16 under load, whenever /v1/me answered first. Before
+   * the account answers, adopt() is the one that decides (it knows whether
+   * the account already names the licence), so nothing is sent here then.
    */
-  function linkLandedLicence() {
-    if (!mayLinkLanded()) return;
-    // This account's own checkout references go first (VG-83): the licence
-    // landing means a webhook has, so they are asked now, not at the next
-    // scheduled retry. The return page asks for the same one when its claim
-    // lands (js/app.js linkReturnedCheckout): one request shared, not a
-    // second. A reference of another purchase leaves this licence held, and
-    // it is linked by id after.
-    if (!readPendingLinks().some(ownsPending)) return void linkHeldLicence(snapshot.licenseId);
-    retryPendingLink()
-      .catch(() => null)
-      .then(() => {
-        if (mayLinkLanded()) linkHeldLicence(snapshot.licenseId);
-      });
+  async function linkLicenceThatLanded() {
+    const held = heldPaidLicence();
+    if (!held || held === landedSeen || !snapshot) return;
+    landedSeen = held;
+    // This account's own pending checkout reference most likely names this
+    // very purchase (the return page's): asked again first, and deduplicated
+    // with the return page's own retry, its answer names the licence, and
+    // linkHeldLicence() then has nothing to send. Only a licence no reference
+    // of this account's covers (the 401 case) goes by its id.
+    await retryPendingLink().catch(() => null);
+    if (snapshot) linkHeldLicence(snapshot.licenseId);
   }
 
-  /** Signed in, the account has answered for this session, and a paid licence is held that it does not name. */
-  function mayLinkLanded() {
-    return !!(session?.token && snapshot && heldPaidLicence());
-  }
-
-  /** Hear every licence that lands (admin.html and guide.html load this file without js/license.js). */
-  function watchLandedLicence() {
-    try {
-      global.VTLicense?.onChange?.(linkLandedLicence);
-    } catch {
-      /* ignore */
-    }
+  /** Hear every licence billing stores, once per page, signed in or not yet. */
+  function watchLandedLicences() {
+    if (billingWatched || !global.VTBilling?.onChange) return;
+    billingWatched = true;
+    global.VTBilling.onChange(() => {
+      linkLicenceThatLanded().catch(() => {});
+    });
   }
 
   /**
@@ -1349,6 +1344,7 @@
     afterIdle(() => {
       ensureMethods().catch(() => null);
     });
+    watchLandedLicences();
     if (!session?.token) {
       emit();
       return getState();
@@ -1440,7 +1436,6 @@
   };
 
   if (typeof document !== "undefined") {
-    watchLandedLicence();
     init().catch(() => {
       /* a failed check leaves the visitor signed out, which is the safe side */
     });

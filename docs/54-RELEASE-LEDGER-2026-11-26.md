@@ -483,8 +483,9 @@ purchase reaches her"): the owner stayed null.
   left the purchase off the account until another load. Proven on main with
   the claim held 0.4 s: 4 runs of 4. CI met it by chance, about one run in
   eight. Fix: `js/account.js` hears every licence that lands
-  (`watchLandedLicence`) and links it once the account has answered for the
-  session (B322, B323). When the account's own checkout reference is still
+  (`watchLandedLicence`, later replaced by #69's `watchLandedLicences`, see
+  below) and links it once the account has answered for the session (B322,
+  B323). When the account's own checkout reference is still
   pending (VG-83), that reference goes first, so one purchase is one
   request (B324).
 - Round three, a review of that fix (three reviewers, each finding retried by
@@ -510,6 +511,23 @@ CI on 58506d4 failed the account mutation set: B129 (the return page's
   return page's ask is the only one at once. Both stay; B129 now runs
   against that test and B129b against the load path (no return page) in
   `tests/checkout-link-owner.spec.js`, and each is killed.
+
+PR #69 (deploy safety) reached main first with its own fix for the same
+race: `js/account.js` hears each licence billing stores
+(`watchLandedLicences`, through `VTBilling.onChange`), retries the
+account's pending references, then links the licence by id once, after the
+account has answered. Merging main into this branch kept #69's version, the
+one already on main, and dropped this branch's `watchLandedLicence`: two
+listeners would link one purchase twice. #69's B129 (the same test as here),
+B322, B323 and B324 replace this branch's rows of those numbers, and B129b
+is gone with the code it pointed at. What #69 did not have stays: the
+other-tab sign-out stop in `js/billing.js` (B326, control B327), and the
+round-three tests in `tests/checkout-link-owner.spec.js`, which now run on
+#69's code; B325 (the licence linked by id after the references are
+retried) is re-anchored on #69's line. The test file keeps both branches'
+cases: #69's two (a licence that lands after the account answered; one the
+account already names), this branch's refused-session control and its three
+round-three cases.
 
 A review of 58506d4 (RV58, two reviewers, each finding retried by a
 skeptic) confirmed that the new 5 frames a second test failed on about half

@@ -69,10 +69,11 @@ const FREE = { pro: false, provider: null, accountId: null };
  * is linked to (the first to link it keeps it, as grants.js linkLicense
  * does). `grants`: account id to "trial" or "gift", a token of its own.
  * `meGate`: a promise /v1/me waits on, for an account answer slower than the
- * page. `claimGate`: a promise /v1/claim waits on once the webhook has
- * landed, for a claim that answers after the account. `waiting`: checkout
- * references of other purchases still settling, answered 202 whatever else
- * has landed.
+ * page. `claimGate`: one /v1/claim waits on, for a claim slower than the
+ * account's answer; `claimsHeld` counts the claims that reached it.
+ * `linkGate`: one /v1/me/link waits on, so no link answer stands in for the
+ * account's own. `waiting`: checkout references of other purchases still
+ * settling, answered 202 whatever else has landed.
  */
 function freshWorker(over) {
   return {
@@ -85,6 +86,8 @@ function freshWorker(over) {
     claims: 0,
     meGate: null,
     claimGate: null,
+    claimsHeld: 0,
+    linkGate: null,
     waiting: new Set(),
     ...(over || {})
   };
@@ -176,7 +179,6 @@ async function linkAnswer(worker, license, who, body) {
 async function claimAnswer(worker, license) {
   worker.claims += 1;
   if (!worker.landed) return [202, { ok: false, reason: "pending" }];
-  if (worker.claimGate) await worker.claimGate;
   return [200, { ok: true, token: await license.sign(licenceClaims(null)), licenseId: LIC }];
 }
 
@@ -216,6 +218,11 @@ async function answer(worker, license, request) {
     body = {};
   }
   if (path === "/v1/me" && worker.meGate) await worker.meGate;
+  if (path === "/v1/me/link" && worker.linkGate) await worker.linkGate;
+  if (path === "/v1/claim" && worker.claimGate) {
+    worker.claimsHeld += 1;
+    await worker.claimGate;
+  }
   return openRoute(worker, license, path, body) || sessionRoute(worker, license, request, path, body);
 }
 
@@ -662,11 +669,11 @@ test.describe("round two: the claim already running, and a session the worker re
     expect(await byId(), "nor after it refused the session").toEqual([]);
   });
 
-  test("on that load the claim answers after the account did: the licence it brings is linked to Ana in the same load", async ({ page }) => {
-    // Wrong (before): the stored claim and /v1/me run side by side on a load, and only /v1/me's answer
-    // looked for a licence to link. A claim that answered second (0.4 s was enough, 4 of 4 on main)
-    // left Ana's purchase unlinked, on this browser only, until another load. CI's first run of the
-    // class lessons met it here by chance, one run in eight.
+  test("a licence the claim brings after the account has answered is linked then, not on the next load", async ({ page }) => {
+    // Wrong: only the account's answer linked a held licence, so when /v1/me
+    // answered before the claim did, Ana's purchase sat unlinked in this
+    // browser until she loaded a page again (the case above, about one run in
+    // five under load). Here the claim is held until the account has answered.
     const license = await mintLicense({ origin: BASE });
     let answerMe;
     const worker = freshWorker({ meGate: new Promise((resolve) => (answerMe = resolve)) });
@@ -680,19 +687,49 @@ test.describe("round two: the claim already running, and a session the worker re
     await expect.poll(() => page.evaluate(() => window.VTAccount.getState().signedIn)).toBe(false);
     await open(page, "");
     await signInByCode(page, ANA);
-    // The webhook has landed; this load's claim is held until the account has answered
     let releaseClaim;
     worker.claimGate = new Promise((resolve) => (releaseClaim = resolve));
     worker.landed = true;
-    const asked = worker.claims;
     await open(page, "");
     await accountIs(page, ANA);
-    await expect.poll(() => worker.claims, { message: "precondition: the claim is out, waiting" }).toBeGreaterThan(asked);
-    expect([worker.owner, await licenceNow(page)], "precondition: nothing linked or held before the claim answers").toEqual([null, FREE]);
+    await expect.poll(() => worker.claimsHeld, { timeout: 5000 }).toBeGreaterThan(0);
+    expect(worker.owner, "control: nothing is linked while the claim is still out").toBeNull();
     releaseClaim();
     await expect.poll(() => worker.owner, { timeout: 5000 }).toBe(ANA.id);
     await expect.poll(() => licenceNow(page)).toEqual({ pro: true, provider: "creem", accountId: ANA.id });
-    expect(linksBy(worker, ANA), "one link, by licence id").toEqual([{ licenseId: LIC }]);
+    expect(linksBy(worker, ANA).filter((b) => b.licenseId), "one link, not one per billing change").toHaveLength(1);
+  });
+
+  test("control: a licence that lands before the account has answered waits for that answer, which already names it, so no link goes", async ({ page }) => {
+    // Wrong: linking whatever lands at once, before /v1/me, sent a link for a
+    // licence the account already holds (B147's duplicate), under a session
+    // the worker might be about to refuse.
+    const license = await mintLicense({ origin: BASE });
+    let answerMe;
+    let releaseClaim;
+    const accountAnswer = new Promise((resolve) => (answerMe = resolve));
+    const worker = freshWorker({
+      landed: true,
+      owner: ANA.id,
+      // The return page's pending link would answer for the account too (a link's answer is adopted).
+      meGate: accountAnswer,
+      linkGate: accountAnswer,
+      claimGate: new Promise((resolve) => (releaseClaim = resolve))
+    });
+    await install(page, worker, license, { session: issueSession(worker, ANA) });
+    await open(page, `?billing=success&checkout_id=${CHECKOUT}`);
+    // The account has asked (so it is listening) and has no answer yet; the claim is out.
+    await expect.poll(async () => (await sentTo(page, worker, "/v1/me")).length).toBeGreaterThan(0);
+    await expect.poll(() => worker.claimsHeld).toBeGreaterThan(0);
+    releaseClaim();
+    await expect.poll(() => licenceNow(page)).toEqual({ pro: true, provider: "creem", accountId: null });
+    expect((await sentTo(page, worker, "/v1/me/link")).filter((r) => r.body?.licenseId), "nothing linked before the account answers").toEqual([]);
+    worker.meGate = null;
+    worker.linkGate = null;
+    answerMe();
+    await accountIs(page, ANA);
+    await expect.poll(() => licenceNow(page)).toEqual({ pro: true, provider: "creem", accountId: ANA.id });
+    expect((await sentTo(page, worker, "/v1/me/link")).filter((r) => r.body?.licenseId), "the account names it: no link at all").toEqual([]);
   });
 });
 
@@ -732,7 +769,7 @@ test.describe("round three: a licence that lands, other checkouts of Ana's, and 
     worker.claimGate = new Promise((resolve) => (releaseClaim = resolve));
     await open(page, "");
     await accountIs(page, ANA);
-    await expect.poll(() => worker.claims, { message: "precondition: the stored claim is out, waiting" }).toBeGreaterThan(0);
+    await expect.poll(() => worker.claimsHeld, { message: "precondition: the stored claim is out, waiting" }).toBeGreaterThan(0);
     await expect.poll(() => linksBy(worker, ANA), { message: "precondition: her other checkout was asked about" }).toContainEqual(OTHER_REF);
     expect([worker.owner, await licenceNow(page)], "precondition: nothing linked or held before the claim answers").toEqual([null, FREE]);
     releaseClaim();

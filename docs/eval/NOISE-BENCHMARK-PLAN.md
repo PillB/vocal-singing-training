@@ -1,0 +1,279 @@
+# Noise, rooms and the app's own piano: benchmark plan of record
+
+Status 2026-12-07: **pre-registration**. Written and committed before any
+test-fold number exists, so that the go/no-go rules below cannot be fitted to
+the results. The criteria are also in machine-readable form in
+[`noise-arms.v1.json`](noise-arms.v1.json); a test fails if a verdict there
+disagrees with the report it cites. Results, when they exist, go in the model
+card ([PITCH-DETECTOR-MODEL-CARD.md](PITCH-DETECTOR-MODEL-CARD.md), "Real
+noise, rooms and piano") and in `docs/eval/noise-benchmark.json`.
+
+Builds on #71 (the real-singing benchmark) and #77 (the detector's noise,
+octave-down and lag fixes). Closes the measurement half of critic gap 8 and
+gap 19 (all pitch evidence came from one clean adult dataset whose labels
+pYIN seeded), and gives the DeepMind lens its frozen, singer-split test set.
+
+## 1. What is measured, for whom, and what wrong looks like
+
+**Population.** Mostly untrained Spanish-speaking adults in Lima, singing
+into a phone or laptop microphone at home: a television, family voices, a
+street, a kitchen, a bus, a small reverberant room, sometimes a Bluetooth
+headset, and in accompaniment modes the app's own piano coming out of the
+same phone's speaker.
+
+**Risk.** A learner is told a wrong note is right or a right note is wrong
+(a confident error), or the app goes silent and nothing says why
+(abstention). The first teaches the wrong thing; the second only wastes the
+take. In accompaniment loops the piano itself can earn the credit (the
+audit's probe: 62 % of notes mis-scored at equal level).
+
+**Wrong behaviour the benchmark must be able to see** (each has a planted
+positive control in section 6):
+
+- answering on a babble or a television's voice as if it were the learner;
+- locking onto the app's piano, or a second singer, instead of the learner;
+- a room or a phone's band making the detector name an octave or a wrong note;
+- a denoiser that helps steady noise but bends or fades a held sung vowel.
+
+## 2. Data, licences and folds
+
+| Source | What is used | Licence | Why |
+| --- | --- | --- | --- |
+| Vocadito (Bittner et al. 2021) | all 40 recordings, F0 and both annotators' notes | CC BY 4.0 | the human-labelled singing the benchmark already has |
+| VocalSet (Wilkins et al. 2018) | 9 female singers: arpeggios, scales, long tones (straight and vibrato) | CC BY 4.0 | high voices: Vocadito has no frame at or above 640 Hz |
+| DEMAND (Thiemann et al. 2013) | living room, kitchen, street traffic, bus, channel 1 at 48 kHz | CC BY 4.0 | real recorded ambient noise |
+| FSD50K eval (Fonseca et al. 2022) | household and street events, **only clips licensed CC0 or CC BY** | per clip | dogs, dishes, frying, doors, horns, motorbikes, drills |
+| MUSAN (Snyder et al. 2015) | LibriVox speech (Spanish and English), CC BY music with and without vocals | public domain, CC BY | television and radio stand-ins, babble |
+| BUT ReverbDB (Szöke et al. 2019) | room impulse responses of a hotel room, two offices, a meeting room | CC BY 4.0 | real rooms |
+| the app's own piano | `js/piano.js` playNote, rendered as in `qa/eval/piano-bleed.mjs` | this repository | the interferer the app itself makes |
+
+No share-alike, no-derivatives or non-commercial file is used; the
+non-commercial sets the audit named (WHAM!, ESC-50, lars76's benchmark data)
+are excluded. `qa/eval/corpus/select-corpus.py` holds the rules that chose
+every file (salted-hash order, alternately into the two folds, never by
+ear); `qa/eval/corpus/noise-corpus.v1.json` pins each one by SHA-256.
+
+**Why a manifest and not the audio.** The brief asked to commit a pinned,
+hashed subset of a few hundred MB. This repository is the public GitHub
+Pages site: every committed byte is served, cloned by every contributor and
+kept forever in history (Pages warns at a 1 GB site). An MLOps reviewer would
+reject audio in a web app's git history. What is committed instead is the
+manifest (source URL, archive member, its SHA-256, the crop, the fold, the
+licence and attribution) and `qa/eval/corpus/fetch-corpus.mjs`, which builds
+the same bytes from the original archives: zip members by HTTP byte range
+(DEMAND, FSD50K, VocalSet), the two tar.gz archives streamed once (MUSAN
+11 GB, BUT 9.3 GB), and fails on any hash mismatch. CI caches the built
+subset. *Trade-off:* a cache miss in CI streams about 20 GB; if that proves
+slow or the hosts move, the same subset can be mirrored as a release asset
+with the same hashes (a decision for the owner: it redistributes third-party
+audio under their licences, with the attributions the manifest carries).
+
+**Folds by singer, frozen.** Calibration and test folds are split by
+singer, never by track (`qa/eval/corpus/folds.v1.json`): Vocadito's 29
+singers ordered by their mean pitch and assigned alternately within each
+neighbouring pair by a salted hash, so both folds span low and high voices;
+VocalSet's 9 female singers alternately. Noise is split too: different
+FSD50K and MUSAN files, and different halves of each DEMAND recording, feed
+each fold, so a threshold chosen on calibration noise is tested on unheard
+noise. Anything tuned (arm settings, the provisional room bands) is chosen
+on the calibration fold only; every verdict is read on the test fold. The
+fold file is hashed in a test: a change to it is visible in review.
+
+**Labels pYIN did not seed.** Vocadito's F0 started from pYIN in Tony
+(gap 19). Two things reduce that dependence here: note-level scores against
+Vocadito's two annotators' note pitches (annotator 2 gives a human ceiling
+at 15 and 45 cents), and VocalSet, which has no F0 labels, scored against a
+*silver* reference: frames where CREPE full (Viterbi) and pYIN, run on the
+clean recording, agree within 20 cents, their geometric mean. Neither the
+shipped detector nor any arm under test makes those labels. *Trade-off:*
+agreement keeps the easier frames, so VocalSet rows measure how noise moves
+the detector away from what the clean voice is, not absolute accuracy on
+hard frames.
+
+## 3. Conditions
+
+All levels are set by an **active-level SNR**: ITU-T P.56 method B active
+level of the voice minus that of the interferer (for steady noise the active
+level is its RMS). Grid: −5, 0, 5, 10, 15, 20, 25 and 30 dB.
+
+| Family | Built from | Interferer pitch known? |
+| --- | --- | --- |
+| positive control | white and pink noise, **the Dec 6 definition** (SNR against the RMS of the annotated voiced frames, `addNoise` unchanged) at 20, 10, 0 dB | no |
+| living room, kitchen, traffic, bus | DEMAND | no |
+| household events, street events | FSD50K clips laid end to end with 0.5-3 s gaps | no |
+| television: speech | one MUSAN talker | no |
+| babble | four MUSAN talkers summed (two Spanish, two English) | no |
+| television: music with singing / instrumental | MUSAN music | no |
+| second singer | another Vocadito singer of the same fold | yes (their F0 labels) |
+| piano, single notes | the app's piano note (1.2 s) at each sung note's onset, in unison, an octave below, an octave above and 2 semitones above | yes |
+| piano, loop | the app's piano sustaining every sung note for the whole note, same intervals | yes |
+| rooms | voice convolved with a BUT room response (direct path aligned to zero lag), then living-room noise at 10 dB | no |
+| phone band | (a) 2nd-order high-pass at 150 Hz (a phone's MEMS mic), (b) a Bluetooth headset at 16 kHz (50-7000 Hz), (c) at 8 kHz (300-3400 Hz), each clean and at 10 dB living room | no |
+| high voices | VocalSet, clean and with the living room, babble and piano families | piano only |
+
+Piano levels: −10, −5, 0, 5, 10, 15 and 20 dB voice-to-piano (−10 is the
+piano 10 dB louder than the learner, a phone's speaker at full volume beside
+its mic). The piano is played through the phone-speaker model (250 Hz
+high-pass) as in `piano-bleed.mjs`, and also through a room response.
+
+## 4. Metrics
+
+Kept from #71: RPA, RCA, VR, VFA, OA, wrong-note share of answered frames,
+octave rates, median error, the game's verdict. Added:
+
+- **Note error at the app's 15 and 45 cent tolerances** (the pitch game's
+  "perfect", and the pitch zone's hold band, `js/practice-modes.js` tol 45).
+  A note is an annotator-1 note of 100 ms or more, its first and last 50 ms
+  trimmed. Its estimate is the median of the live readings inside it, its
+  reference the median annotated F0 over the same frames. A note with a
+  reading on under half its frames is *not measured*. Reported: share of
+  notes within 15 c and within 45 c (of all notes, a not-measured note a
+  miss), the not-measured share, and the wrong share among measured notes.
+  Ceiling: annotator 2's note pitch against annotator 1's, same tolerances.
+- **Risk-coverage** (Geifman & El-Yaniv 2017): voiced frames ordered by the
+  engine's own clarity; at each coverage, the share answered wrong (50 c or
+  more). Reported as the curve's area (AURC) and the risk at 50, 80 and
+  95 % coverage. A detector whose confidence means something has a falling
+  curve; a flat one means clarity does not separate right from wrong here.
+- **Lock-to-interferer** (second singer, piano): of the frames the detector
+  answers, the share within 50 c of the interferer's pitch and 50 c or more
+  from the learner's; and, on frames where the learner is silent, the share
+  answered at the interferer's pitch (*silent credit*). Unison piano rows
+  report silent credit only: on sung frames the two cannot be told apart.
+  Also measured *through the mode*: what the trill scale's gate (the
+  shortest bleed guard, `refBlank`) credits, as in `piano-bleed.mjs`.
+- **Intervals**: percentile bootstrap over **singers** (all of a singer's
+  recordings resampled together), 2000 resamples, seed 7; paired for every
+  arm-minus-shipped difference. A recording-level bootstrap (as in #71)
+  treats two takes of one singer as independent and is too narrow.
+
+## 5. Gate integrity
+
+- **The gate file comes from the base branch.** On a pull request the
+  workflow reads `docs/eval/pitch-benchmark-vocadito.json` and
+  `docs/eval/noise-benchmark.json` with `git show origin/<base>:...`, not
+  from the PR's own tree.
+- **A PR that edits both the detector and a gate file fails**
+  (`qa/eval/gate-guard.mjs`). Detector: `js/pitch-visualizer.js`,
+  `js/practice-engine.js`, `js/practice-modes.js`. Gate: the two reports,
+  `docs/eval/noise-arms.v1.json`, `qa/eval/pitch-metrics.mjs` (it holds the
+  tolerances). An intended change lands in two PRs: the detector, gated
+  against the old report; then the re-measured report with its reason.
+  *Limit, stated:* this makes self-re-baselining a visible two-step act; it
+  does not stop an author who edits the workflow itself. That needs a
+  CODEOWNERS rule on `docs/eval/` and `.github/` with required review, which
+  is the repository owner's setting.
+- **Reproducibility.** `qa/eval/requirements-baselines.txt` pins every
+  Python package with hashes; re-running pYIN from it must reproduce the
+  committed pYIN RPA within 0.1 point (`qa/eval/repro-check.mjs`, a manual
+  and weekly job).
+
+## 6. Positive controls (the benchmark must see a planted defect)
+
+Run with the data, nightly; a control that fails to move fails the run.
+
+1. White and pink at the Dec 6 definition reproduce the committed #77 rows
+   (RPA within 0.5 point at 20, 10, 0 dB).
+2. `MIN_CLARITY` 0.55 → 0.3: the babble rows' answered-frame wrong share or
+   VFA moves outside the shipped rows' 95 % intervals.
+3. The trill's bleed guard removed (`refBlank` 0): lock-to-interferer
+   credited through the mode rises above the shipped row's interval.
+
+Offline, in `tests/node/noise-benchmark.test.mjs` (no corpus needed), each
+metric and mixer has a hand-built case and a mutant in `qa/mutate.mjs`.
+
+## 7. Arms and pre-registered go / no-go
+
+Every arm is judged on the **test fold**, paired against the shipped
+detector on the same mixtures, with singer-clustered intervals. A "go"
+means *a browser prototype may be built behind a flag* (noise plan step 13),
+never that the arm scores learners: that waits for the real-room check.
+Until an arm has a "go", `tests/node/noise-arms.test.mjs` fails if its
+package, wasm or model file, or a truthy `noiseSuppression`,
+`autoGainControl`, `echoCancellation` or `voiceIsolation` in the scoring
+path, appears in the shipped app.
+
+| Arm | Kind | Run as |
+| --- | --- | --- |
+| GTCRN (`@sapphi-red/web-noise-suppressor` 0.4.2) | denoiser, 48 kHz | its AudioWorklet in Chromium's OfflineAudioContext |
+| Speex preprocess (same package) | denoiser | same |
+| RNNoise 0.2 (`@jitsi/rnnoise-wasm` 0.2.1) | denoiser, 48 kHz | its wasm, 480-sample frames |
+| webrtcaec3.js 0.3.0 | echo canceller, the piano as reference | its wasm, piano families only |
+| Chrome's noise suppression | denoiser, pitch only | `getUserMedia` with a fake capture file in Chromium, NS on, AEC and AGC off |
+| SwiftF0 0.3.0 | second tracker | its ONNX model |
+| PESTO 2.0.1 | second tracker | its PyTorch checkpoint |
+
+Each denoiser's own delay is measured by cross-correlation on clean input
+and compensated before scoring; the delay itself is a criterion.
+
+**Denoisers and Chrome NS** (pre-processing before the shipped detector):
+
+- D1 *clean, no harm*: note accuracy at 45 c, paired difference, 95 % lower
+  bound ≥ −1.0 point; median error upper bound ≤ +2 c; game verdict lower
+  bound ≥ −2 points.
+- D2 *noise, a real gain*: real-noise families pooled at 0, 5 and 10 dB,
+  note accuracy at 45 c: point ≥ +3 points and the lower bound of a
+  Bonferroni-adjusted interval (99.3 %, seven arms) above 0.
+- D3 *no new confident errors*: wrong share of measured notes, pooled,
+  upper bound ≤ +1 point; and no single family whose lower bound exceeds
+  +2 points.
+- D4 *high voices*: VocalSet note accuracy at 45 c lower bound ≥ −2 points.
+- D5 *cost*: added delay ≤ 40 ms; real-time factor ≤ 0.25 on the CI machine.
+- D6 *licence*: compatible with a public static site (MIT, BSD, Apache; an
+  LGPL component only with its source and a way to replace it shipped).
+
+**Echo canceller** (piano families): E1 lock-to-interferer at 0 dB falls by
+at least half, upper bound below 0; E2 voice not faded: note accuracy at
+45 c with the piano in unison at +10 dB, lower bound ≥ −2 points, and VR on
+notes of 1 s or more, lower bound ≥ −2 points; E3 = D1 on clean; D5, D6.
+
+**Second trackers**, judged two ways; an arm passes if either way passes:
+
+- *Instead of the shipped detector*: T1 clean note accuracy at 45 c lower
+  bound ≥ −1 point; T2 = D2; T3 lock-to-interferer (second singer, piano at
+  0 dB) upper bound ≤ 0; T4 = D4; D5 (its look-ahead counts as delay: over
+  40 ms fails the live use); D6.
+- *As a second opinion after each note* (score the note only when both
+  agree within 45 c, else "no medido"): S1 wrong share of measured notes at
+  0-10 dB pooled, upper bound < 0; S2 clean coverage loss, lower bound
+  ≥ −3 points; D6. Delay does not count here (after the note).
+
+The thresholds (1, 2, 3 points, 40 ms) are judgement, stated: an expert
+might set them elsewhere, but not after seeing the results.
+
+## 8. Provisional bands for a later room check
+
+From the calibration fold, pooled real families, the active SNR at which
+note accuracy at 45 c falls 5 points under clean (**amber** below it) and
+the one where it falls 20 points or the wrong share of measured notes passes
+5 % (**red** below it: "no medido"). Reported again on the test fold with
+intervals, in `docs/eval/noise-bands.v1.json`, marked provisional: they come
+from mixtures, not rooms, and wait for Pablo's phones and 3-5 consented Lima
+homes under the study kit's bystander rule.
+
+## 9. Routes compared, and what an expert would reject
+
+- *Synthetic noise only (as #71).* Rejected: white and pink are stationary
+  and unpitched; the failures learners meet (a voice, a piano) are pitched.
+- *lars76's pitch-benchmark data.* Its method is right (background × room ×
+  mic) but its data is CC BY-NC-SA: excluded from CI, its method used.
+- *Committing the audio.* Rejected above (public Pages repository).
+- *Recording-level intervals.* Rejected: Vocadito has 29 singers in 40
+  recordings; singer clusters are the unit.
+- *Tuning on the whole set.* Rejected: #71 and #77 tuned and measured on
+  the same 40 recordings; this adds a frozen singer-split test fold.
+- *Running the arms in Python re-implementations.* Rejected where the
+  browser code exists: GTCRN, Speex and RNNoise run as their shipped wasm,
+  Chrome NS as Chrome itself, so the verdict is about what would ship.
+- *SNR against voiced frames for real noise.* Kept only for the positive
+  control (comparability with #77); P.56 active level is the standard for
+  speech-like signals and does not reward a noise clip's silent stretches.
+
+## 10. What this cannot show
+
+Mixtures are not rooms: no Lombard effect (people sing louder in noise), no
+phone's own processing, no real speaker-to-mic path for the piano. Vocadito
+and VocalSet are not Lima learners. No child voice. VocalSet's silver labels
+favour easy frames. Note scores measure whether the detector follows the
+voice, not whether a learner hears the verdict as fair. These wait for the
+device lab, the consented homes and the study kit's pilot.

@@ -1,0 +1,313 @@
+{
+ "version": 1,
+ "preRegistered": "2026-12-07",
+ "plan": "docs/eval/NOISE-BENCHMARK-PLAN.md",
+ "about": "Each arm passes when every criterion of any one of its 'use' lists holds on the test fold of docs/eval/noise-benchmark.json. 'metric' is a path under the report's arms.<id> (a paired arm-minus-shipped difference unless it is a cost or licence fact); 'bound' is the point, the 95 % singer-clustered interval's lower or upper end, or the Bonferroni-adjusted (99.3 %) lower end. Shares are fractions, cents are cents.",
+ "criteria": {
+  "D1": [
+   {
+    "metric": "clean.noteAcc45",
+    "bound": "lo95",
+    "op": ">=",
+    "value": -0.01
+   },
+   {
+    "metric": "clean.medianAbsCents",
+    "bound": "hi95",
+    "op": "<=",
+    "value": 2
+   },
+   {
+    "metric": "clean.verdict",
+    "bound": "lo95",
+    "op": ">=",
+    "value": -0.02
+   }
+  ],
+  "D2": [
+   {
+    "metric": "noise.noteAcc45",
+    "bound": "point",
+    "op": ">=",
+    "value": 0.03
+   },
+   {
+    "metric": "noise.noteAcc45",
+    "bound": "lo99",
+    "op": ">",
+    "value": 0
+   }
+  ],
+  "D3": [
+   {
+    "metric": "noise.noteWrong",
+    "bound": "hi95",
+    "op": "<=",
+    "value": 0.01
+   },
+   {
+    "metric": "noise.worstFamilyNoteWrong",
+    "bound": "lo95",
+    "op": "<=",
+    "value": 0.02
+   }
+  ],
+  "D4": [
+   {
+    "metric": "high.noteAcc45",
+    "bound": "lo95",
+    "op": ">=",
+    "value": -0.02
+   }
+  ],
+  "D5": [
+   {
+    "metric": "cost.delayMs",
+    "bound": "point",
+    "op": "<=",
+    "value": 40
+   },
+   {
+    "metric": "cost.realTimeFactor",
+    "bound": "point",
+    "op": "<=",
+    "value": 0.25
+   }
+  ],
+  "D6": [
+   {
+    "metric": "licence.ok",
+    "bound": "point",
+    "op": "==",
+    "value": true
+   }
+  ],
+  "E1": [
+   {
+    "metric": "piano0.lockRel",
+    "bound": "point",
+    "op": "<=",
+    "value": -0.5
+   },
+   {
+    "metric": "piano0.lock",
+    "bound": "hi95",
+    "op": "<",
+    "value": 0
+   }
+  ],
+  "E2": [
+   {
+    "metric": "pianoUnison10.noteAcc45",
+    "bound": "lo95",
+    "op": ">=",
+    "value": -0.02
+   },
+   {
+    "metric": "pianoUnison10.longNoteVR",
+    "bound": "lo95",
+    "op": ">=",
+    "value": -0.02
+   }
+  ],
+  "T1": [
+   {
+    "metric": "clean.noteAcc45",
+    "bound": "lo95",
+    "op": ">=",
+    "value": -0.01
+   }
+  ],
+  "T3": [
+   {
+    "metric": "interferer0.lock",
+    "bound": "hi95",
+    "op": "<=",
+    "value": 0
+   }
+  ],
+  "S1": [
+   {
+    "metric": "secondOpinion.noiseNoteWrong",
+    "bound": "hi95",
+    "op": "<",
+    "value": 0
+   }
+  ],
+  "S2": [
+   {
+    "metric": "secondOpinion.cleanCoverage",
+    "bound": "lo95",
+    "op": ">=",
+    "value": -0.03
+   }
+  ]
+ },
+ "arms": [
+  {
+   "id": "gtcrn",
+   "name": "GTCRN",
+   "kind": "denoiser",
+   "package": "@sapphi-red/web-noise-suppressor@0.4.2",
+   "integrity": "sha512-1JXsxjW3nJpLo4Kndk2IupmSlEFNOC2qvUPKt/U4F65UFoERoBAMJF3RKinmTC2jyCfeHQWkVBO3VZDTfPWDPg==",
+   "licence": "MIT",
+   "markers": [
+    "web-noise-suppressor",
+    "gtcrn",
+    "GtcrnWorkletNode"
+   ],
+   "use": [
+    [
+     "D1",
+     "D2",
+     "D3",
+     "D4",
+     "D5",
+     "D6"
+    ]
+   ],
+   "verdict": "pending"
+  },
+  {
+   "id": "speex",
+   "name": "Speex preprocess",
+   "kind": "denoiser",
+   "package": "@sapphi-red/web-noise-suppressor@0.4.2",
+   "integrity": "sha512-1JXsxjW3nJpLo4Kndk2IupmSlEFNOC2qvUPKt/U4F65UFoERoBAMJF3RKinmTC2jyCfeHQWkVBO3VZDTfPWDPg==",
+   "licence": "MIT (package), BSD-3-Clause (speexdsp)",
+   "markers": [
+    "web-noise-suppressor",
+    "speex",
+    "SpeexWorkletNode"
+   ],
+   "use": [
+    [
+     "D1",
+     "D2",
+     "D3",
+     "D4",
+     "D5",
+     "D6"
+    ]
+   ],
+   "verdict": "pending"
+  },
+  {
+   "id": "rnnoise",
+   "name": "RNNoise 0.2",
+   "kind": "denoiser",
+   "package": "@jitsi/rnnoise-wasm@0.2.1",
+   "integrity": "sha512-iEj77www43pS2Yq+cfLZb+hFuI7L5ccisBzzPMcOjjLsG4/LAlkD1CY58/8gc84nHdLBGmD/OPIWGnvYnXvB0A==",
+   "licence": "Apache-2.0 (package), BSD-3-Clause (rnnoise)",
+   "markers": [
+    "rnnoise"
+   ],
+   "use": [
+    [
+     "D1",
+     "D2",
+     "D3",
+     "D4",
+     "D5",
+     "D6"
+    ]
+   ],
+   "verdict": "pending"
+  },
+  {
+   "id": "aec3",
+   "name": "webrtcaec3.js, the piano as reference",
+   "kind": "echo canceller",
+   "package": "@ennuicastr/webrtcaec3.js@0.3.0",
+   "integrity": "sha512-ZfijX3Pzqr2zY2nTBE+APGB4X8q3up5vqQgmuolCvC2WTYYWvivf3GGVFZnTr6n/kZa9w3Y5P4ugwcrOmsqXZQ==",
+   "licence": "BSD-3-Clause",
+   "markers": [
+    "webrtcaec3",
+    "WebRtcAec3"
+   ],
+   "use": [
+    [
+     "E1",
+     "E2",
+     "D1",
+     "D5",
+     "D6"
+    ]
+   ],
+   "verdict": "pending"
+  },
+  {
+   "id": "chrome-ns",
+   "name": "Chrome's noise suppression (pitch only)",
+   "kind": "browser processing",
+   "package": "Chromium (Playwright build), getUserMedia noiseSuppression: true",
+   "licence": "browser feature",
+   "markers": [],
+   "use": [
+    [
+     "D1",
+     "D2",
+     "D3",
+     "D4",
+     "D5",
+     "D6"
+    ]
+   ],
+   "verdict": "pending"
+  },
+  {
+   "id": "swiftf0",
+   "name": "SwiftF0",
+   "kind": "second tracker",
+   "package": "swift-f0==0.3.0 (PyPI)",
+   "licence": "MIT",
+   "markers": [
+    "swift-f0",
+    "swiftf0",
+    "swift_f0"
+   ],
+   "use": [
+    [
+     "T1",
+     "D2",
+     "T3",
+     "D4",
+     "D5",
+     "D6"
+    ],
+    [
+     "S1",
+     "S2",
+     "D6"
+    ]
+   ],
+   "verdict": "pending"
+  },
+  {
+   "id": "pesto",
+   "name": "PESTO",
+   "kind": "second tracker",
+   "package": "pesto-pitch==2.0.1 (PyPI)",
+   "licence": "LGPL-3.0 (to be checked, with the checkpoint's own terms)",
+   "markers": [
+    "pesto"
+   ],
+   "use": [
+    [
+     "T1",
+     "D2",
+     "T3",
+     "D4",
+     "D5",
+     "D6"
+    ],
+    [
+     "S1",
+     "S2",
+     "D6"
+    ]
+   ],
+   "verdict": "pending"
+  }
+ ]
+}

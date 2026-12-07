@@ -1,0 +1,353 @@
+#!/usr/bin/env node
+/**
+ * Build the noise benchmark's pinned corpus subset from the original
+ * archives, without downloading them whole where the format allows it.
+ *
+ * The subset (qa/eval/corpus/noise-corpus.v1.json) is a few hundred MB taken
+ * from about 25 GB of public archives: DEMAND (Zenodo, zip), FSD50K (Zenodo,
+ * split zip), VocalSet (Zenodo, zip), MUSAN (OpenSLR, tar.gz) and the BUT
+ * Speech@FIT Reverb Database (tar.gz). A zip member is read with HTTP byte
+ * ranges (the central directory, then that member alone); a tar.gz has no
+ * index, so it is streamed once and only the members asked for are kept.
+ * Every member is checked against the SHA-256 pinned in the manifest; a
+ * mismatch stops the build (the archive changed under its pinned name).
+ *
+ *   node qa/eval/corpus/fetch-corpus.mjs --out <dir> [--manifest <file>] [--only <source,...>]
+ *   node qa/eval/corpus/fetch-corpus.mjs --out <dir> --pin      # record hashes of what was fetched
+ *
+ * Downloads go through curl (it honours the environment's proxy and CA
+ * settings, which Node's fetch does not).
+ */
+import { readFileSync, writeFileSync, existsSync, mkdirSync } from "node:fs";
+import { execFileSync, spawn } from "node:child_process";
+import { createHash } from "node:crypto";
+import zlib from "node:zlib";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+export const DEFAULT_MANIFEST = path.join(HERE, "noise-corpus.v1.json");
+
+export const sha256 = (buf) => createHash("sha256").update(buf).digest("hex");
+
+/* ---------- HTTP through curl ---------- */
+
+function curl(args, encoding = "buffer") {
+  return execFileSync("curl", ["-fsSL", "--retry", "4", "--retry-delay", "5", ...args], { encoding, maxBuffer: 1 << 30 });
+}
+
+/** Bytes [start, end] (inclusive) of `url`. */
+export function httpRange(url, start, end) {
+  const b = curl(["-r", `${start}-${end}`, url]);
+  if (b.length !== end - start + 1) throw new Error(`${url}: asked for ${end - start + 1} bytes at ${start}, got ${b.length} (does the host honour ranges?)`);
+  return b;
+}
+
+/** The size of `url` in bytes (the final response's Content-Length after redirects). */
+export function httpSize(url) {
+  const head = curl(["-I", url], "utf8");
+  const lens = [...head.matchAll(/^content-length:\s*(\d+)/gim)].map((m) => Number(m[1]));
+  if (!lens.length) throw new Error(`${url}: no Content-Length`);
+  return lens.at(-1);
+}
+
+/* ---------- zip over byte ranges (single or split volumes) ---------- */
+
+/**
+ * A reader over one logical zip made of `volumes` ({ url, size }), the last
+ * holding the central directory (a split zip: .z01, .z02, ..., .zip).
+ * `read(disk, offset, length)` may cross into the next volume.
+ */
+export function volumeReader(volumes, rangeFn = httpRange) {
+  return function read(disk, offset, length) {
+    const parts = [];
+    let [d, off, left] = [disk, offset, length];
+    while (left > 0) {
+      if (d >= volumes.length) throw new Error("zip: read past the last volume");
+      const take = Math.min(left, volumes[d].size - off);
+      if (take > 0) parts.push(rangeFn(volumes[d].url, off, off + take - 1));
+      left -= Math.max(0, take);
+      [d, off] = [d + 1, 0];
+    }
+    return Buffer.concat(parts);
+  };
+}
+
+const EOCD = 0x06054b50;
+const EOCD64 = 0x06064b50;
+const EOCD64_LOC = 0x07064b50;
+const CDH = 0x02014b50;
+const LFH = 0x04034b50;
+
+/** The central directory's position: { disk, offset, size, entries } (ZIP64 aware). */
+export function findCentralDirectory(tail, tailStart, read, lastDisk) {
+  const at = tail.lastIndexOf(Buffer.from([0x50, 0x4b, 0x05, 0x06]));
+  if (at < 0 || tail.readUInt32LE(at) !== EOCD) throw new Error("zip: no end-of-central-directory record");
+  let cd = { disk: tail.readUInt16LE(at + 6), entries: tail.readUInt16LE(at + 10), size: tail.readUInt32LE(at + 12), offset: tail.readUInt32LE(at + 16) };
+  const loc = at - 20;
+  if (loc >= 0 && tail.readUInt32LE(loc) === EOCD64_LOC) {
+    const recDisk = tail.readUInt32LE(loc + 4);
+    const recOff = Number(tail.readBigUInt64LE(loc + 8));
+    const rec = recDisk === lastDisk && recOff >= tailStart ? tail.subarray(recOff - tailStart) : read(recDisk, recOff, 56);
+    if (rec.readUInt32LE(0) !== EOCD64) throw new Error("zip: bad ZIP64 end record");
+    cd = { disk: rec.readUInt32LE(20), entries: Number(rec.readBigUInt64LE(32)), size: Number(rec.readBigUInt64LE(40)), offset: Number(rec.readBigUInt64LE(48)) };
+  }
+  return cd;
+}
+
+/** ZIP64 extra field values for the fields stored as 0xFFFFFFFF / 0xFFFF. */
+function zip64Extra(extra, e) {
+  for (let p = 0; p + 4 <= extra.length; ) {
+    const id = extra.readUInt16LE(p);
+    const len = extra.readUInt16LE(p + 2);
+    if (id === 1) {
+      let q = p + 4;
+      for (const k of ["usize", "csize", "offset"]) {
+        if (e[k] === 0xffffffff) [e[k], q] = [Number(extra.readBigUInt64LE(q)), q + 8];
+      }
+      if (e.disk === 0xffff) e.disk = extra.readUInt32LE(q);
+    }
+    p += 4 + len;
+  }
+  return e;
+}
+
+/** Central directory entries: { name, method, crc, csize, usize, disk, offset }. */
+export function parseCentralDirectory(buf) {
+  const out = [];
+  for (let p = 0; p + 46 <= buf.length && buf.readUInt32LE(p) === CDH; ) {
+    const [nameLen, extraLen, commentLen] = [buf.readUInt16LE(p + 28), buf.readUInt16LE(p + 30), buf.readUInt16LE(p + 32)];
+    const e = {
+      name: buf.toString("utf8", p + 46, p + 46 + nameLen),
+      method: buf.readUInt16LE(p + 10),
+      crc: buf.readUInt32LE(p + 16),
+      csize: buf.readUInt32LE(p + 20),
+      usize: buf.readUInt32LE(p + 24),
+      disk: buf.readUInt16LE(p + 34),
+      offset: buf.readUInt32LE(p + 42)
+    };
+    out.push(zip64Extra(buf.subarray(p + 46 + nameLen, p + 46 + nameLen + extraLen), e));
+    p += 46 + nameLen + extraLen + commentLen;
+  }
+  return out;
+}
+
+/**
+ * A zip over 4 GB written without ZIP64 records (macOS's Archive Utility
+ * does this) stores offsets modulo 2^32. The central directory sits just
+ * before the end record, so its true offset is the stored one plus the
+ * multiple of 2^32 that puts it there.
+ */
+export function unwrap32(offset, size, fileSize, isAt) {
+  for (let k = Math.floor((fileSize - size) / 2 ** 32); k >= 0; k--) {
+    const o = offset + k * 2 ** 32;
+    if (o + size <= fileSize && isAt(o)) return o;
+  }
+  return offset;
+}
+
+/** Members' offsets in such a zip: in central-directory order they only grow, so a drop is a 2^32 wrap. */
+export function rewrapOffsets(entries) {
+  let [wraps, prev] = [0, -1];
+  for (const e of entries) {
+    if (e.offset + wraps * 2 ** 32 < prev) wraps++;
+    e.offset += wraps * 2 ** 32;
+    prev = e.offset;
+  }
+  return entries;
+}
+
+/** The index of a remote zip: its entries by name, and a reader for its members. */
+export function openRemoteZip(volumes, rangeFn = httpRange) {
+  const read = volumeReader(volumes, rangeFn);
+  const last = volumes.length - 1;
+  const tailLen = Math.min(volumes[last].size, 1 << 17);
+  const tailStart = volumes[last].size - tailLen;
+  const tail = rangeFn(volumes[last].url, tailStart, volumes[last].size - 1);
+  const cd = findCentralDirectory(tail, tailStart, read, last);
+  if (volumes.length === 1) cd.offset = unwrap32(cd.offset, cd.size, volumes[0].size, (o) => read(0, o, 4).readUInt32LE(0) === CDH);
+  const entries = parseCentralDirectory(read(cd.disk, cd.offset, cd.size));
+  if (volumes.length === 1 && volumes[0].size > 0xffffffff) rewrapOffsets(entries);
+  if (entries.length !== cd.entries) throw new Error(`zip: central directory lists ${cd.entries} entries, parsed ${entries.length}`);
+  const byName = new Map(entries.map((e) => [e.name, e]));
+  return { entries, byName, member: (name) => readMember(read, byName.get(name), name) };
+}
+
+function readMember(read, e, name) {
+  if (!e) throw new Error(`zip: no member ${name}`);
+  const lfh = read(e.disk, e.offset, 30);
+  if (lfh.readUInt32LE(0) !== LFH) throw new Error(`zip: bad local header for ${name}`);
+  const skip = 30 + lfh.readUInt16LE(26) + lfh.readUInt16LE(28);
+  const data = read(e.disk, e.offset + skip, e.csize);
+  const out = e.method === 0 ? data : e.method === 8 ? zlib.inflateRawSync(data) : null;
+  if (!out) throw new Error(`zip: ${name} uses compression method ${e.method}`);
+  if (out.length !== e.usize || zlib.crc32(out) !== e.crc) throw new Error(`zip: ${name} failed its CRC or size check`);
+  return out;
+}
+
+/* ---------- tar.gz, streamed once ---------- */
+
+/** Parse a tar header block: name (with ustar prefix), size, type. */
+export function tarHeader(h) {
+  const str = (a, b) => h.toString("utf8", a, b).replace(/\0.*$/s, "");
+  const size = parseInt(str(124, 136).trim() || "0", 8);
+  const prefix = h.toString("ascii", 257, 262) === "ustar" ? str(345, 500) : "";
+  return { name: prefix ? `${prefix}/${str(0, 100)}` : str(0, 100), size, type: String.fromCharCode(h[156] || 48) };
+}
+
+/**
+ * A streaming tar parser: feed() it bytes, and it calls onEntry(name, size)
+ * -> keep?, then onData(name, Buffer) for each kept member. GNU long names
+ * ("L") and pax path records ("x") are honoured.
+ */
+export function tarParser(onEntry, onData) {
+  let buf = Buffer.alloc(0);
+  let cur = null;
+  let longName = null;
+  const pad = (n) => Math.ceil(n / 512) * 512;
+  return function feed(chunk) {
+    buf = buf.length ? Buffer.concat([buf, chunk]) : chunk;
+    for (;;) {
+      if (!cur) {
+        if (buf.length < 512) return;
+        const h = buf.subarray(0, 512);
+        buf = buf.subarray(512);
+        if (h.every((b) => b === 0)) continue;
+        const t = tarHeader(h);
+        const name = longName || t.name;
+        longName = null;
+        cur = { ...t, name, left: pad(t.size), parts: [], meta: t.type === "L" || t.type === "x" };
+        cur.keep = cur.meta || ((t.type === "0" || t.type === "\0") && onEntry(name, t.size));
+      }
+      const take = Math.min(cur.left, buf.length);
+      if (cur.keep) cur.parts.push(buf.subarray(0, take));
+      buf = buf.subarray(take);
+      cur.left -= take;
+      if (cur.left > 0) return;
+      const body = cur.keep ? Buffer.concat(cur.parts).subarray(0, cur.size) : null;
+      if (cur.type === "L") longName = body.toString("utf8").replace(/\0.*$/s, "");
+      else if (cur.type === "x") longName = /(?:^|\n)\d+ path=([^\n]*)\n/.exec(body.toString("utf8"))?.[1] || null;
+      else if (cur.keep) onData(cur.name, body);
+      cur = null;
+    }
+  };
+}
+
+/** Stream `url` (tar.gz) and return the members `want(name)` accepts, as a Map name -> Buffer. */
+export function fetchTarMembers(url, want) {
+  return new Promise((resolve, reject) => {
+    const got = new Map();
+    const feed = tarParser((name) => want(name), (name, body) => got.set(name, body));
+    const child = spawn("curl", ["-fsSL", "--retry", "4", url], { stdio: ["ignore", "pipe", "inherit"] });
+    const gunzip = zlib.createGunzip();
+    child.stdout.pipe(gunzip);
+    gunzip.on("data", feed);
+    gunzip.on("error", reject);
+    gunzip.on("end", () => resolve(got));
+    child.on("exit", (code) => code && reject(new Error(`curl exited ${code} on ${url}`)));
+  });
+}
+
+/* ---------- WAV crop ---------- */
+
+/** `seconds` of a PCM WAV from `start`, as a new WAV (the stored clip; MUSAN's long files are cut to it). */
+export function cropWav(buf, start, seconds) {
+  if (buf.toString("ascii", 0, 4) !== "RIFF" || buf.toString("ascii", 8, 12) !== "WAVE") throw new Error("crop: not a WAV file");
+  let fmt = null;
+  for (let p = 12; p + 8 <= buf.length; ) {
+    const [id, size] = [buf.toString("ascii", p, p + 4), buf.readUInt32LE(p + 4)];
+    if (id === "fmt ") fmt = buf.subarray(p, p + 8 + size);
+    if (id === "data") {
+      const [sr, align] = [fmt.readUInt32LE(12), fmt.readUInt16LE(20)];
+      const from = Math.min(size, Math.round(start * sr) * align);
+      const data = buf.subarray(p + 8 + from, p + 8 + Math.min(size, from + Math.round(seconds * sr) * align));
+      const head = Buffer.alloc(12);
+      head.write("RIFF", 0);
+      head.writeUInt32LE(4 + fmt.length + 8 + data.length, 4);
+      head.write("WAVE", 8);
+      const dh = Buffer.alloc(8);
+      dh.write("data", 0);
+      dh.writeUInt32LE(data.length, 4);
+      return Buffer.concat([head, fmt, dh, data]);
+    }
+    p += 8 + size + (size & 1);
+  }
+  throw new Error("crop: no data chunk");
+}
+
+/* ---------- the manifest ---------- */
+
+function volumesOf(src) {
+  return (src.volumes || [{ url: src.url, size: src.size }]).map((v) => ({ url: v.url, size: v.size || httpSize(v.url) }));
+}
+
+/** The members of `source` the clips need, fetched: Map member -> Buffer. */
+async function fetchSource(src, members) {
+  if (src.kind === "zip") {
+    const zip = openRemoteZip(volumesOf(src));
+    return new Map(members.map((m) => [m, zip.member(m)]));
+  }
+  if (src.kind === "tar.gz") {
+    const want = new Set(members);
+    return fetchTarMembers(src.url, (n) => want.has(n));
+  }
+  if (src.kind === "file") return new Map(members.map((m) => [m, curl([src.url])]));
+  throw new Error(`unknown source kind ${src.kind}`);
+}
+
+/** The file a clip's member is stored as under the output folder. */
+export const outPath = (dir, clip) => path.join(dir, clip.source, clip.member.replace(/[^\w.-]+/g, "_"));
+
+export async function buildCorpus({ out, manifest = DEFAULT_MANIFEST, only = null, pin = false }) {
+  const man = JSON.parse(readFileSync(manifest, "utf8"));
+  const bad = [];
+  for (const [id, src] of Object.entries(man.sources)) {
+    if (only && !only.includes(id)) continue;
+    const clips = man.clips.filter((c) => c.source === id);
+    const missing = clips.filter((c) => !(existsSync(outPath(out, c)) && sha256(readFileSync(outPath(out, c))) === c.sha256));
+    if (!missing.length) continue;
+    console.log(`${id}: fetching ${missing.length} of ${clips.length} members (${src.kind})`);
+    const got = await fetchSource(src, [...new Set(missing.map((c) => c.member))]);
+    for (const c of missing) {
+      const body = got.get(c.member);
+      if (!body) {
+        bad.push(`${c.source}:${c.member} not in the archive`);
+        continue;
+      }
+      const stored = c.crop ? cropWav(body, c.crop.start, c.crop.sec) : body;
+      const [mh, h] = [sha256(body), sha256(stored)];
+      if (pin) Object.assign(c, { memberSha256: mh, sha256: h });
+      else if (mh !== c.memberSha256 || h !== c.sha256) {
+        bad.push(`${c.source}:${c.member} has SHA-256 ${mh} (stored ${h}), pinned ${c.memberSha256} (${c.sha256})`);
+        continue;
+      }
+      mkdirSync(path.dirname(outPath(out, c)), { recursive: true });
+      writeFileSync(outPath(out, c), stored);
+    }
+  }
+  if (pin) writeFileSync(manifest, JSON.stringify(man, null, 1) + "\n");
+  return bad;
+}
+
+function parseArgs(argv) {
+  const a = { pin: false };
+  for (let i = 0; i < argv.length; i++) {
+    if (argv[i] === "--pin") a.pin = true;
+    else if (argv[i].startsWith("--")) a[argv[i].slice(2)] = argv[++i];
+  }
+  if (a.only) a.only = a.only.split(",");
+  return a;
+}
+
+async function main() {
+  const args = parseArgs(process.argv.slice(2));
+  if (!args.out) {
+    console.error("fetch-corpus: --out <dir> is required");
+    process.exit(2);
+  }
+  const bad = await buildCorpus(args);
+  for (const b of bad) console.error(`CORPUS: ${b}`);
+  process.exit(bad.length ? 1 : 0);
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();

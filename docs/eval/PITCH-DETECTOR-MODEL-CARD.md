@@ -95,7 +95,10 @@ voicing threshold (CREPE 0.21, pYIN its own HMM).
 
 - **Pitch:** pYIN is 0.8 points better on RPA (0.4 to 1.5) and CREPE full
   about as much, though its intervals touch zero. CREPE tiny is level. On
-  real singing the shipped detector is good, not the best.
+  real singing the shipped detector is good, not the best. pYIN plays at
+  home here: Vocadito's F0 was made in Tony, which starts from pYIN's
+  estimate, and one annotator corrected it (Bittner et al. 2021, section
+  2.2.1). Part of pYIN's lead may be that head start.
 - **Precision when right:** this detector's median error is 2.8 cents,
   against 4.1 for pYIN and 4.9 to 5.5 for CREPE decoded as in the paper.
   torchcrepe's default Viterbi decoder returns a 20-cent bin plus up to
@@ -233,6 +236,13 @@ rate is 4.6 %.
   device and its automatic gain.
 - **Latency** on a phone (microphone to screen) is not measured here; only
   the algorithmic half-frame and Node CPU time are.
+- **Not the app's own verdicts.** mir_eval counts a frame right within 50
+  cents. The pitch game averages about 200 ms and calls 15 cents or less
+  "perfect" (`js/pitch-game.js`), from frames that end at the moment.
+  Verdicts at that width and alignment are not benchmarked here; the
+  live-alignment result above says they will be harder.
+- **One annotator, labels seeded by pYIN** (see Against other trackers).
+  There is no second F0 annotation to give a human ceiling.
 - **No learned model.** pYIN and CREPE full are about 1 point better on
   pitch; this detector is finer when right and cheaper. Whether a small
   learned model in the browser (CREPE tiny, or a newer one) would pay for

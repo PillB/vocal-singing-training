@@ -241,6 +241,58 @@ export function bySinger(perTrack) {
   return [...m].map(([singer, list]) => ({ singer, counts: addTrackCounts(list) }));
 }
 
+/** The values of one cents array over all units, sorted once, each with its unit. */
+function mergedCents(list, get) {
+  const pairs = [];
+  list.forEach((k, i) => {
+    for (const v of get(k) || []) pairs.push([v, i]);
+  });
+  pairs.sort((a, b) => a[0] - b[0]);
+  return { v: Float64Array.from(pairs, (p) => p[0]), unit: Int32Array.from(pairs, (p) => p[1]) };
+}
+
+/**
+ * quantile() of the sorted union of each unit's values repeated m[unit]
+ * times, by one walk over the values merged once: no copy, no sort.
+ */
+export function weightedQuantile({ v, unit }, m, q) {
+  let total = 0;
+  for (let j = 0; j < v.length; j++) total += m[unit[j]];
+  if (!total) return null;
+  const pos = (total - 1) * q;
+  const [lo, hi] = [Math.floor(pos), Math.ceil(pos)];
+  let cum = 0;
+  let a = null;
+  for (let j = 0; j < v.length; j++) {
+    cum += m[unit[j]];
+    if (a === null && cum > lo) a = v[j];
+    if (cum > hi) return a + (v[j] - a) * (pos - lo);
+  }
+  return null;
+}
+
+/**
+ * allMetricsOf(addTrackCounts(units drawn by `idx`)) for many draws of the
+ * same units: the counts are summed without their cents arrays, and the two
+ * medians are read from arrays merged once (weightedQuantile), which gives
+ * the same numbers without sorting hundreds of thousands of values per draw.
+ * `medians: false` leaves both medians null (for callers that read ratios only).
+ */
+export function pooler(list, { medians = true } = {}) {
+  const frame = mergedCents(medians ? list : [], (k) => k.frame.absCents);
+  const notes = mergedCents(medians ? list : [], (k) => k.notes?.absCents);
+  const bare = list.map((k) => ({ ...k, frame: { ...k.frame, absCents: [] }, ...(k.notes ? { notes: { ...k.notes, absCents: [] } } : {}) }));
+  return (idx) => {
+    const m = new Int32Array(list.length);
+    for (const i of idx) m[i]++;
+    const k = addTrackCounts(idx.map((i) => bare[i]));
+    const out = allMetricsOf(k);
+    out.medianAbsCents = weightedQuantile(frame, m, 0.5);
+    if (k.notes) out.noteMedianCents = weightedQuantile(notes, m, 0.5);
+    return out;
+  };
+}
+
 /**
  * Percentile bootstrap over singers of every metric in allMetricsOf, or of
  * the paired difference `alt - base` when `alt` is given (same singers, same
@@ -250,10 +302,12 @@ export function bySinger(perTrack) {
  */
 export function singerBootstrap(base, alt = null, { reps = 2000, seed = 7 } = {}) {
   if (alt && alt.length !== base.length) throw new Error("paired bootstrap needs the same singers in both conditions");
+  const pb = pooler(base.map((u) => u.counts));
+  const pa = alt ? pooler(alt.map((u) => u.counts)) : null;
   const stat = (idx) => {
-    const b = allMetricsOf(addTrackCounts(idx.map((i) => base[i].counts)));
+    const b = pb(idx);
     if (!alt) return b;
-    const a = allMetricsOf(addTrackCounts(idx.map((i) => alt[i].counts)));
+    const a = pa(idx);
     return Object.fromEntries(Object.keys(b).map((key) => [key, a[key] == null || b[key] == null ? null : a[key] - b[key]]));
   };
   const all = base.map((_, i) => i);

@@ -16,10 +16,10 @@ import path from "node:path";
 import zlib from "node:zlib";
 import { createRequire } from "node:module";
 import { activeLevel, rmsDb, mixAtSnr, resample, convolve, phoneBand, bedSlice, eventTrack, alignRir } from "../../qa/eval/noise-mix.mjs";
-import { noteCounts, noteMetricsOf, annotatorAgreement, riskCounts, riskCoverage, lockCounts, lockMetricsOf, trackCounts, bySinger, singerBootstrap, parseNotes, modeOnlyCounts, addTrackCounts, allMetricsOf, silverLabels, silverNotes } from "../../qa/eval/noise-metrics.mjs";
+import { noteCounts, noteMetricsOf, annotatorAgreement, riskCounts, riskCoverage, lockCounts, lockMetricsOf, trackCounts, bySinger, singerBootstrap, parseNotes, modeOnlyCounts, addTrackCounts, allMetricsOf, silverLabels, silverNotes, pooler, weightedQuantile } from "../../qa/eval/noise-metrics.mjs";
 import { pianoTrack, liveFrames, movedBeyond, decSixBreaches, modeLockCounts, SR, loadFolds, controlVerdicts, noiseGateBreaches, conditions, loadHigh, CLARITY_EDIT, BLEED_EDIT, edgeSnr, bandEdges, REAL_FAMILIES, reportJson } from "../../qa/eval/noise-benchmark.mjs";
 import { shippedDetector, readF0Csv } from "../../qa/eval/pitch-benchmark.mjs";
-import { prng } from "../../qa/eval/pitch-metrics.mjs";
+import { prng, quantile } from "../../qa/eval/pitch-metrics.mjs";
 import { openRemoteZip, tarParser, cropWav, unwrap32, rewrapOffsets, buildCorpus, sha256, fetchTarMembers } from "../../qa/eval/corpus/fetch-corpus.mjs";
 import { reproBreaches, pyinRow } from "../../qa/eval/repro-check.mjs";
 import { cardSection, currentSection, bandsFile, CARD, BANDS_FILE, REPORT as CARD_REPORT, ARMS as ARMS_REGISTRY, FAMILY_NAMES } from "../../qa/eval/noise-card.mjs";
@@ -198,6 +198,31 @@ test("a paired difference of a condition with itself is exactly zero; one every 
   const d = singerBootstrap(base, worse, { reps: 300, seed: 1 });
   assert.ok(d.RPA.hi < 0, `every singer lost 10 frames: the paired interval [${d.RPA.lo}, ${d.RPA.hi}] excludes zero`);
   assert.ok(d.RPA.lo99 < d.RPA.lo, `the Bonferroni-adjusted bound ${d.RPA.lo99} is wider than the 95 % one ${d.RPA.lo}`);
+});
+
+test("a resample's metrics pooled from counts merged once are the ones pooling every take again gives, ties and repeats included", () => {
+  const r = prng(17);
+  // five singers, each with notes and frames whose cents repeat (ties across singers) and some wrong or silent
+  const take = (n, off) => Array.from({ length: n }, (_, i) => fr(i / 100, 220, r() < 0.1 ? null : 220 * 2 ** ((Math.round(r() * 40) - 20 + off) / 1200)));
+  const units = [30, 45, 24, 60, 25].map((n, i) => trackCounts(take(n, i % 2 ? 3 : 0), [{ start: 0, dur: n / 200, f0: 220 }, { start: n / 200, dur: n / 200, f0: 220 }]));
+  const pool = pooler(units);
+  for (const idx of [[0, 1, 2, 3, 4], [3, 3, 3, 0, 1], [2, 2, 2, 2, 2], [4, 0, 4, 1, 4]]) {
+    const slow = allMetricsOf(addTrackCounts(idx.map((i) => units[i])));
+    assert.ok(slow.medianAbsCents > 0 && slow.noteMedianCents > 0, "both medians are measured, so both walks are checked");
+    assert.deepEqual(pool(idx), slow, `draw ${idx}`);
+  }
+  const lean = pooler(units, { medians: false })([3, 3, 1, 0, 2]);
+  const slow = allMetricsOf(addTrackCounts([3, 3, 1, 0, 2].map((i) => units[i])));
+  assert.deepEqual([lean.noteAcc45, lean.noteWrong, lean.RPA, lean.medianAbsCents], [slow.noteAcc45, slow.noteWrong, slow.RPA, null], "ratios kept, medians skipped");
+});
+
+test("a weighted quantile is the quantile of the values repeated by their weights", () => {
+  const merged = { v: Float64Array.from([1, 2, 2, 5, 9]), unit: Int32Array.from([0, 1, 0, 2, 1]) };
+  const expand = (m) => [1, 2, 2, 5, 9].flatMap((v, j) => Array(m[merged.unit[j]]).fill(v)).sort((a, b) => a - b);
+  for (const m of [[1, 1, 1], [3, 0, 1], [0, 2, 5], [0, 0, 1]]) {
+    for (const q of [0, 0.25, 0.5, 0.9, 1]) assert.equal(weightedQuantile(merged, Int32Array.from(m), q), quantile(expand(m), q), `weights ${m}, q ${q}`);
+  }
+  assert.equal(weightedQuantile(merged, Int32Array.from([0, 0, 0]), 0.5), null, "no value drawn");
 });
 
 /* ---------- folds ---------- */

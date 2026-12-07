@@ -228,7 +228,10 @@ const NOISE_EVAL = [
   ["NB59 a card cell drops its singer interval", "qa/eval/noise-card.mjs", "const cell = (m) => (m && m.point != null ? `${pct(m.point)}${span(m)}` : \"-\");", "const cell = (m) => (m && m.point != null ? pct(m.point) : \"-\");", "real-noise section"],
   ["NB60 the card's arms keep the registry's word instead of the report's", "qa/eval/noise-card.mjs", "    const { verdict, failed } = armVerdict(a, registry, report);", "    const { verdict, failed } = { verdict: a.verdict, failed: [] };", "real-noise section"],
   ["NB61 rooms are named by their response file, so positions of one room share a row", "qa/eval/noise-benchmark.mjs", "const id = `room-${r.clip.member.replace(/^\\.\\//, \"\").replace(/\\.wav$/, \"\").replace(/\\//g, \"-\")}`;", "const id = `room-${r.clip.room}-${path.basename(r.clip.member, \".wav\")}`;", "each room response"],
-  ["NB62 a committed report keeps every digit", "qa/eval/noise-benchmark.mjs", "Number(v.toPrecision(6))", "v", "six significant digits"]
+  ["NB62 a committed report keeps every digit", "qa/eval/noise-benchmark.mjs", "Number(v.toPrecision(6))", "v", "six significant digits"],
+  ["NB63 a weighted quantile counts each value once, whatever its weight", "qa/eval/noise-metrics.mjs", "    cum += m[unit[j]];", "    cum += m[unit[j]] ? 1 : 0;", "weighted quantile"],
+  ["NB64 a weighted quantile does not interpolate between ranks", "qa/eval/noise-metrics.mjs", "    if (cum > hi) return a + (v[j] - a) * (pos - lo);", "    if (cum > hi) return a;", "weighted quantile"],
+  ["NB65 a resample that draws a singer twice counts their cents once", "qa/eval/noise-metrics.mjs", "    for (const i of idx) m[i]++;", "    for (const i of idx) m[i] = 1;", "merged once"]
 ].map(([name, file, from, to, only]) => ({ name, file, from, to, cmd: node([`--test-name-pattern=${only}`, "tests/node/noise-benchmark.test.mjs"]) }));
 
 // The arms' verdicts and the gate's integrity (qa/eval/noise-arms.mjs, qa/eval/gate-guard.mjs): an arm without a go must

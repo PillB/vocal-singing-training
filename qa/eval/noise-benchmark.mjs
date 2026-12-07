@@ -23,7 +23,7 @@ import { Worker, isMainThread, parentPort, workerData } from "node:worker_thread
 import { readWav, readF0Csv, loadVocadito, shippedDetector, frameSize, refAt, addNoise, framesFor } from "./pitch-benchmark.mjs";
 import { countFrames, metricsOf, prng, quantile } from "./pitch-metrics.mjs";
 import { resample, convolve, alignRir, bedSlice, eventTrack, babble, mixAtSnr, phoneBand, activeLevel } from "./noise-mix.mjs";
-import { parseNotes, trackCounts, bySinger, singerBootstrap, annotatorAgreement, riskCoverage, addTrackCounts, modeOnlyCounts, silverLabels, silverNotes, allMetricsOf } from "./noise-metrics.mjs";
+import { parseNotes, trackCounts, bySinger, singerBootstrap, annotatorAgreement, riskCoverage, addTrackCounts, modeOnlyCounts, silverLabels, silverNotes, allMetricsOf, pooler } from "./noise-metrics.mjs";
 import { pianoNote, speaker, loadApp } from "./piano-bleed.mjs";
 import { outPath } from "./corpus/fetch-corpus.mjs";
 
@@ -589,10 +589,14 @@ export function foldBands(results, conds, fold, { reps = 2000, seed = 7 } = {}) 
   const clean = singersOf(rowsOf("clean"));
   const perSnr = snrs.map((snr) => singersOf(real.filter((c) => c.snrDb === snr).flatMap((c) => rowsOf(c.id))));
   const names = clean.map((c) => c.singer);
-  const edgesFor = (pick) => {
-    const m = (list) => allMetricsOf(addTrackCounts(pick.map((name) => list.find((x) => x.singer === name)?.counts).filter(Boolean)));
-    return bandEdges(perSnr.map((list, i) => ({ snr: snrs[i], ...m(list) })), m(clean).noteAcc45);
+  // each list pooled once; a draw of singers then sums counts (the edges read ratios only)
+  const units = (list) => {
+    const pool = pooler(list.map((x) => x.counts), { medians: false });
+    const at = new Map(list.map((x, i) => [x.singer, i]));
+    return (pick) => pool(pick.map((name) => at.get(name)).filter((i) => i != null));
   };
+  const [cleanOf, snrOf] = [units(clean), perSnr.map(units)];
+  const edgesFor = (pick) => bandEdges(snrOf.map((of, i) => ({ snr: snrs[i], ...of(pick) })), cleanOf(pick).noteAcc45);
   const point = edgesFor(names);
   const pooled = perSnr.map((list, i) => ({ snr: snrs[i], ...pick2(allMetricsOf(addTrackCounts(list.map((x) => x.counts)))) }));
   if (fold !== "test") return { fold, singers: names.length, ...point, pooled };

@@ -13,8 +13,8 @@
  *    week of the last, so a Firefox visitor who closed the prompt is not asked
  *    on every visit.
  *
- * 2. Tell a Safari learner (iPhone, iPad or Mac) with saved practice, no
- *    account, and storage the browser does not keep, about the seven-day rule
+ * 2. Tell a Safari learner (iPhone, iPad or Mac) with saved practice and no
+ *    account about the seven-day rule
  *    (WebKit, "Full Third-Party Cookie Blocking and More", 2020; "Updates to
  *    Storage Policy", 2023), and offer what keeps it: an account (history, days
  *    and plan; recordings stay on the device) or the Home Screen / Dock web
@@ -103,8 +103,6 @@
     if (await refusedBefore()) return "refused";
     writeStamp(ASKED_KEY);
     const granted = await settle(() => s.persist(), false);
-    // Kept now: the notice below has nothing left to warn about
-    if (granted) render();
     return granted ? "granted" : "not-granted";
   }
 
@@ -133,11 +131,16 @@
     return st && typeof st.hasSavedPractice === "function" ? settle(() => st.hasSavedPractice(), false) : Promise.resolve(false);
   }
 
-  /** Whether the notice is for this learner now: Safari, not signed in, not snoozed, not kept, something saved. */
+  /**
+   * Whether the notice is for this learner now: Safari, not signed in, not snoozed, something saved. Storage the
+   * browser keeps (persisted() true) does not hide it: WebKit documents persistent mode against eviction under
+   * storage pressure ("Updates to Storage Policy", 2023), not against the seven-day rule, so a kept Safari tab is
+   * warned too. Safari grants it mostly to Home Screen apps, which get no notice anyway.
+   */
   async function noticeFor() {
     const platform = safariPlatform();
     if (!platform || signedIn() || within(LATER_KEY, LATER_MS)) return null;
-    if (!(await hasSaved()) || (await isKept())) return null;
+    if (!(await hasSaved())) return null;
     return platform;
   }
 
@@ -194,8 +197,7 @@
       askToKeep();
       render();
     });
-    const acc = global.VTAccount;
-    if (acc && typeof acc.onChange === "function") acc.onChange(() => render());
+    global.VTAccount?.onChange?.(() => render());
     render();
   }
 

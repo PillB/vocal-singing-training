@@ -92,7 +92,6 @@ for (const [name, agent] of Object.entries(AGENTS)) {
 for (const [name, opts] of [
   ["signed in to an account", { signedIn: true }],
   ["opened from the Home Screen", { standalone: true }],
-  ["storage already kept", { persisted: true }],
   ["'Not now' pressed 29 days ago", { laterAt: Date.now() - 29 * 864e5 }]
 ]) {
   test(`Safari on an iPhone, ${name}: no notice`, async ({ browser }) => {
@@ -111,6 +110,18 @@ for (const [name, opts] of [
     }
   });
 }
+
+test("Safari on an iPhone, storage already kept: still warned (persistent mode is not documented against the 7-day rule)", async ({ browser }) => {
+  const { context, page } = await pageAs(browser, IPHONE);
+  try {
+    await boot(page, { persisted: true });
+    await saveRecordingAndReturn(page);
+    expect(await page.evaluate(() => navigator.storage.persisted()), "control: the page reads its storage as kept").toBe(true);
+    await expect(notice(page)).toBeVisible();
+  } finally {
+    await context.close();
+  }
+});
 
 test("Safari on an iPhone, 'Not now' pressed 31 days ago: the notice is back", async ({ browser }) => {
   const { context, page } = await pageAs(browser, IPHONE);

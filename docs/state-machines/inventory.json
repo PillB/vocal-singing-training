@@ -1,0 +1,2740 @@
+{
+  "version": 1,
+  "about": "The state-machine atlas (docs/64-STATE-MACHINES-BY-SUBSYSTEM.md, docs/state-machines/*.md) as data, held to the code and the docs by tests/node/state-machine-atlas.test.mjs. One owner per '### <ID>.' section, sorted by doc then id. storageKeys: key as the code writes it (a key built from a prefix is listed as the prefix, ending in '_' or ':'), area and the file it occurs in outside comments. The area says how the test looks for it: localStorage and sessionStorage (a vt_* key as keysIn reads it, another key inside a string), indexedDB (inside a string or as a property), memory (declared with let, const or var; 'a.b' is a's declaration with b as its property), d1 (a table workers/entitlements/src/schema.js creates, named in the file's SQL after FROM, INTO, UPDATE, JOIN or TABLE, or as the table of a sweep target ['table', ...]), d1Row (a key, value or column kept in a table's rows, inside a string) and kv (inside a string, or a binding read as env.NAME). events: name, kind (listens: addEventListener or on<name>; dispatches: new CustomEvent, Event or BroadcastChannel; callback: Object.method( subscription; beacon: track(name); observer: new Name(; trigger: a workflow's on: key or the worker's scheduled(); route: 'METHOD /path' requested by the client or routed by the worker) and file. handlers: functions the section names, with the file that defines them. diagrams: each mermaid block under the heading by index, with its state ids (ids after 'as' or beside '-->'). keysNotOwned: vt_* keys in the client code that no section owns, with the files they occur in and why. When a key, event, handler or state changes in code or in a doc, change it here in the same commit.",
+  "owners": [
+    {
+      "id": "A1",
+      "doc": "docs/state-machines/accounts-and-sync.md",
+      "heading": "### A1. Account session",
+      "files": ["js/account.js", "js/app.js", "js/admin.js", "workers/entitlements/src/accounts.js"],
+      "storageKeys": [
+        { "key": "vt_account_session_v1", "area": "localStorage", "file": "js/account.js" },
+        { "key": "vt_license_v1", "area": "localStorage", "file": "js/account.js" },
+        { "key": "vt_billing_v1", "area": "localStorage", "file": "js/account.js" },
+        { "key": "sessions", "area": "d1", "file": "workers/entitlements/src/accounts.js" },
+        { "key": "session", "area": "memory", "file": "js/account.js" }
+      ],
+      "events": [
+        { "name": "storage", "kind": "listens", "file": "js/account.js" },
+        { "name": "pageshow", "kind": "listens", "file": "js/account.js" },
+        { "name": "storage", "kind": "listens", "file": "js/billing.js" },
+        { "name": "GET /v1/me", "kind": "route", "file": "js/account.js" }
+      ],
+      "handlers": [
+        { "name": "followStoredSession", "file": "js/account.js" },
+        { "name": "init", "file": "js/account.js" },
+        { "name": "refresh", "file": "js/account.js" },
+        { "name": "refused", "file": "js/account.js" },
+        { "name": "forget", "file": "js/account.js" },
+        { "name": "forgetLicence", "file": "js/account.js" },
+        { "name": "forgetWaitingPurchase", "file": "js/account.js" },
+        { "name": "readSession", "file": "js/account.js" },
+        { "name": "onChange", "file": "js/account.js" },
+        { "name": "followDroppedClaim", "file": "js/billing.js" },
+        { "name": "storedUnlinkedPurchase", "file": "js/account.js" },
+        { "name": "linkHeldLicence", "file": "js/account.js" }
+      ],
+      "diagrams": [
+        { "index": 0, "kind": "stateDiagram-v2", "states": ["Dead", "Known", "SignedOut", "Unconfigured", "Unverified"] }
+      ]
+    },
+    {
+      "id": "A2",
+      "doc": "docs/state-machines/accounts-and-sync.md",
+      "heading": "### A2. Snapshot and the `/v1/me` refresh",
+      "files": ["js/account.js"],
+      "storageKeys": [
+        { "key": "snapshot", "area": "memory", "file": "js/account.js" },
+        { "key": "refreshing", "area": "memory", "file": "js/account.js" },
+        { "key": "refreshingFor", "area": "memory", "file": "js/account.js" }
+      ],
+      "events": [
+        { "name": "storage", "kind": "listens", "file": "js/account.js" },
+        { "name": "pageshow", "kind": "listens", "file": "js/account.js" },
+        { "name": "GET /v1/me", "kind": "route", "file": "js/account.js" }
+      ],
+      "handlers": [
+        { "name": "refresh", "file": "js/account.js" },
+        { "name": "adopt", "file": "js/account.js" },
+        { "name": "forget", "file": "js/account.js" },
+        { "name": "emit", "file": "js/account.js" },
+        { "name": "adopt", "file": "js/license.js" }
+      ],
+      "diagrams": [
+        { "index": 0, "kind": "stateDiagram-v2", "states": ["Adopting", "Empty", "InFlight", "Known"] }
+      ]
+    },
+    {
+      "id": "A3",
+      "doc": "docs/state-machines/accounts-and-sync.md",
+      "heading": "### A3. Remembered plan label",
+      "files": ["js/account.js", "js/app.js"],
+      "storageKeys": [
+        { "key": "vt_account_plan_v1", "area": "localStorage", "file": "js/account.js" },
+        { "key": "lastPlan", "area": "memory", "file": "js/account.js" }
+      ],
+      "events": [
+        { "name": "storage", "kind": "listens", "file": "js/account.js" },
+        { "name": "pageshow", "kind": "listens", "file": "js/account.js" },
+        { "name": "GET /v1/me", "kind": "route", "file": "js/account.js" }
+      ],
+      "handlers": [
+        { "name": "getState", "file": "js/account.js" },
+        { "name": "adopt", "file": "js/account.js" },
+        { "name": "forget", "file": "js/account.js" },
+        { "name": "heldAccountPlan", "file": "js/app.js" },
+        { "name": "storageHoldsMine", "file": "js/account.js" },
+        { "name": "writeLastPlan", "file": "js/account.js" },
+        { "name": "followStoredPlan", "file": "js/account.js" }
+      ],
+      "diagrams": [
+        { "index": 0, "kind": "stateDiagram-v2", "states": ["Held", "None", "Orphaned", "Unread"] }
+      ]
+    },
+    {
+      "id": "A4",
+      "doc": "docs/state-machines/accounts-and-sync.md",
+      "heading": "### A4. Sign-in methods and Google script",
+      "files": ["js/account.js", "js/app.js"],
+      "storageKeys": [
+        { "key": "methods", "area": "memory", "file": "js/account.js" },
+        { "key": "methodsGen", "area": "memory", "file": "js/account.js" },
+        { "key": "googleReady", "area": "memory", "file": "js/account.js" }
+      ],
+      "events": [
+        { "name": "GET /v1/auth/methods", "kind": "route", "file": "js/account.js" }
+      ],
+      "handlers": [],
+      "diagrams": [
+        { "index": 0, "kind": "stateDiagram-v2", "states": ["Answered", "Asking", "Blocked", "Loading", "Ready", "ScriptUnknown", "Unasked", "Unreachable"] }
+      ]
+    },
+    {
+      "id": "A5",
+      "doc": "docs/state-machines/accounts-and-sync.md",
+      "heading": "### A5. Email code sign-in",
+      "files": ["js/app.js", "js/account.js", "workers/entitlements/src/api.js", "workers/entitlements/src/accounts.js"],
+      "storageKeys": [
+        { "key": "login_codes", "area": "d1", "file": "workers/entitlements/src/accounts.js" }
+      ],
+      "events": [
+        { "name": "submit", "kind": "listens", "file": "js/app.js" },
+        { "name": "click", "kind": "listens", "file": "js/app.js" },
+        { "name": "POST /v1/auth/email/start", "kind": "route", "file": "workers/entitlements/src/api.js" },
+        { "name": "POST /v1/auth/email/verify", "kind": "route", "file": "workers/entitlements/src/api.js" }
+      ],
+      "handlers": [
+        { "name": "paintSignInControls", "file": "js/app.js" },
+        { "name": "startEmailSignIn", "file": "js/account.js" },
+        { "name": "verifyEmailCode", "file": "js/account.js" }
+      ],
+      "diagrams": [
+        { "index": 0, "kind": "stateDiagram-v2", "states": ["BothSteps", "Burned", "CodeBurned", "CodeStep", "CodeWrong", "Consumed", "EmailStep", "Expired", "Live", "Resending", "Sending", "SignedIn", "Verifying"] }
+      ]
+    },
+    {
+      "id": "A6",
+      "doc": "docs/state-machines/accounts-and-sync.md",
+      "heading": "### A6. Google sign-in button",
+      "files": ["js/account.js", "js/app.js", "js/admin.js"],
+      "storageKeys": [],
+      "events": [
+        { "name": "POST /v1/auth/google", "kind": "route", "file": "js/account.js" }
+      ],
+      "handlers": [],
+      "diagrams": [
+        { "index": 0, "kind": "stateDiagram-v2", "states": ["ButtonDrawn", "Exchanging", "Failed", "NotConfigured", "NotMounted", "Probing", "ScriptBlocked", "SignedIn", "Unreachable"] }
+      ]
+    },
+    {
+      "id": "A7",
+      "doc": "docs/state-machines/accounts-and-sync.md",
+      "heading": "### A7. Signed licence",
+      "files": ["js/license.js", "js/account.js", "js/billing.js", "workers/entitlements/src/index.js", "workers/entitlements/src/ledger.js"],
+      "storageKeys": [
+        { "key": "vt_license_v1", "area": "localStorage", "file": "js/license.js" },
+        { "key": "ENTITLEMENTS", "area": "kv", "file": "workers/entitlements/src/index.js" },
+        { "key": "ledger_kv", "area": "d1", "file": "workers/entitlements/src/ledger.js" },
+        { "key": "state", "area": "memory", "file": "js/license.js" },
+        { "key": "verified", "area": "memory", "file": "js/license.js" }
+      ],
+      "events": [
+        { "name": "storage", "kind": "listens", "file": "js/license.js" },
+        { "name": "pageshow", "kind": "listens", "file": "js/account.js" },
+        { "name": "POST /v1/license", "kind": "route", "file": "workers/entitlements/src/index.js" },
+        { "name": "POST /v1/claim", "kind": "route", "file": "workers/entitlements/src/index.js" },
+        { "name": "GET /v1/me", "kind": "route", "file": "js/account.js" }
+      ],
+      "handlers": [
+        { "name": "getClaims", "file": "js/license.js" },
+        { "name": "clear", "file": "js/license.js" },
+        { "name": "adopt", "file": "js/license.js" },
+        { "name": "setRefresher", "file": "js/license.js" },
+        { "name": "claim", "file": "js/license.js" },
+        { "name": "getEntitlement", "file": "js/billing.js" }
+      ],
+      "diagrams": [
+        { "index": 0, "kind": "stateDiagram-v2", "states": ["LicChecking", "LicIdle", "LicInvalid", "LicNone", "LicOk"] }
+      ]
+    },
+    {
+      "id": "A8",
+      "doc": "docs/state-machines/accounts-and-sync.md",
+      "heading": "### A8. Staff session",
+      "files": ["js/auth.js", "js/app.js"],
+      "storageKeys": [
+        { "key": "vt_auth_session_v1", "area": "sessionStorage", "file": "js/auth.js" },
+        { "key": "failCount", "area": "memory", "file": "js/auth.js" },
+        { "key": "lockedUntil", "area": "memory", "file": "js/auth.js" }
+      ],
+      "events": [
+        { "name": "submit", "kind": "listens", "file": "js/app.js" }
+      ],
+      "handlers": [
+        { "name": "login", "file": "js/auth.js" }
+      ],
+      "diagrams": [
+        { "index": 0, "kind": "stateDiagram-v2", "states": ["Admin", "Locked", "SignedOut", "Tester"] }
+      ]
+    },
+    {
+      "id": "A9",
+      "doc": "docs/state-machines/accounts-and-sync.md",
+      "heading": "### A9. Admin page gate",
+      "files": ["js/admin.js", "admin.html", "js/account.js"],
+      "storageKeys": [
+        { "key": "gate", "area": "memory", "file": "js/admin.js" }
+      ],
+      "events": [
+        { "name": "storage", "kind": "listens", "file": "js/account.js" },
+        { "name": "click", "kind": "listens", "file": "js/admin.js" },
+        { "name": "GET /v1/admin/gift-codes", "kind": "route", "file": "js/admin.js" },
+        { "name": "GET /v1/me", "kind": "route", "file": "js/account.js" }
+      ],
+      "handlers": [],
+      "diagrams": [
+        { "index": 0, "kind": "stateDiagram-v2", "states": ["admin", "checking", "notAdmin", "signedOut", "unconfigured", "unreachable"] }
+      ]
+    },
+    {
+      "id": "A10",
+      "doc": "docs/state-machines/accounts-and-sync.md",
+      "heading": "### A10. First-payment latch",
+      "files": ["js/account.js"],
+      "storageKeys": [
+        { "key": "vt_pro_paid_first_v1", "area": "localStorage", "file": "js/account.js" }
+      ],
+      "events": [],
+      "handlers": [
+        { "name": "track", "file": "js/analytics.js" }
+      ],
+      "diagrams": [
+        { "index": 0, "kind": "stateDiagram-v2", "states": ["Sent", "Unsent"] }
+      ]
+    },
+    {
+      "id": "S1",
+      "doc": "docs/state-machines/accounts-and-sync.md",
+      "heading": "### S1. Sync scheduler",
+      "files": ["js/sync.js", "js/app.js"],
+      "storageKeys": [
+        { "key": "timer", "area": "memory", "file": "js/sync.js" },
+        { "key": "running", "area": "memory", "file": "js/sync.js" },
+        { "key": "lastError", "area": "memory", "file": "js/sync.js" }
+      ],
+      "events": [
+        { "name": "online", "kind": "listens", "file": "js/sync.js" },
+        { "name": "visibilitychange", "kind": "listens", "file": "js/app.js" },
+        { "name": "GET /v1/me/progress", "kind": "route", "file": "js/sync.js" },
+        { "name": "PUT /v1/me/progress", "kind": "route", "file": "js/sync.js" }
+      ],
+      "handlers": [
+        { "name": "syncNow", "file": "js/sync.js" },
+        { "name": "onChange", "file": "js/sync.js" },
+        { "name": "request", "file": "js/account.js" },
+        { "name": "readSyncBag", "file": "js/storage.js" },
+        { "name": "writeSyncBag", "file": "js/storage.js" }
+      ],
+      "diagrams": [
+        { "index": 0, "kind": "stateDiagram-v2", "states": ["Debouncing", "Idle", "Immediate", "Merging", "OwnerCheck", "Reading", "RetryWaiting", "Running", "SettledFailed", "SettledOk", "Writing"] }
+      ]
+    },
+    {
+      "id": "S2",
+      "doc": "docs/state-machines/accounts-and-sync.md",
+      "heading": "### S2. Unsent profiles",
+      "files": ["js/sync.js", "js/storage.js"],
+      "storageKeys": [
+        { "key": "changedAt", "area": "memory", "file": "js/sync.js" },
+        { "key": "pushedAt", "area": "memory", "file": "js/sync.js" },
+        { "key": "version", "area": "memory", "file": "js/sync.js" },
+        { "key": "refusals", "area": "memory", "file": "js/sync.js" }
+      ],
+      "events": [],
+      "handlers": [
+        { "name": "getStatus", "file": "js/sync.js" },
+        { "name": "pullOverwrite", "file": "js/sync.js" }
+      ],
+      "diagrams": [
+        { "index": 0, "kind": "stateDiagram-v2", "states": ["Clean", "Dirty", "Forgotten", "InFlight", "Refused"] }
+      ]
+    },
+    {
+      "id": "S3",
+      "doc": "docs/state-machines/accounts-and-sync.md",
+      "heading": "### S3. Closing-write base",
+      "files": ["js/sync.js", "js/app.js"],
+      "storageKeys": [
+        { "key": "confirmed", "area": "memory", "file": "js/sync.js" }
+      ],
+      "events": [
+        { "name": "pagehide", "kind": "listens", "file": "js/app.js" },
+        { "name": "PUT /v1/me/progress", "kind": "route", "file": "js/sync.js" }
+      ],
+      "handlers": [
+        { "name": "ownerState", "file": "js/sync.js" },
+        { "name": "pullOverwrite", "file": "js/sync.js" }
+      ],
+      "diagrams": [
+        { "index": 0, "kind": "stateDiagram-v2", "states": ["Armed", "None", "Rearmed", "Sent"] }
+      ]
+    },
+    {
+      "id": "S4",
+      "doc": "docs/state-machines/accounts-and-sync.md",
+      "heading": "### S4. Browser ownership",
+      "files": ["js/sync.js"],
+      "storageKeys": [
+        { "key": "vt_sync_owner_v1", "area": "localStorage", "file": "js/sync.js" },
+        { "key": "ownerKept", "area": "memory", "file": "js/sync.js" }
+      ],
+      "events": [
+        { "name": "storage", "kind": "listens", "file": "js/sync.js" },
+        { "name": "pageshow", "kind": "listens", "file": "js/sync.js" }
+      ],
+      "handlers": [
+        { "name": "ownIfNobodys", "file": "js/sync.js" },
+        { "name": "noteChange", "file": "js/sync.js" },
+        { "name": "accountId", "file": "js/sync.js" },
+        { "name": "getStatus", "file": "js/sync.js" }
+      ],
+      "diagrams": [
+        { "index": 0, "kind": "stateDiagram-v2", "states": ["Mine", "NoOwner", "Other", "Unknown"] }
+      ]
+    },
+    {
+      "id": "S5",
+      "doc": "docs/state-machines/accounts-and-sync.md",
+      "heading": "### S5. Handover record",
+      "files": ["js/sync.js"],
+      "storageKeys": [
+        { "key": "vt_sync_handover_v1", "area": "localStorage", "file": "js/sync.js" }
+      ],
+      "events": [
+        { "name": "storage", "kind": "listens", "file": "js/sync.js" },
+        { "name": "pageshow", "kind": "listens", "file": "js/sync.js" }
+      ],
+      "handlers": [
+        { "name": "setAsideLeaver", "file": "js/sync.js" },
+        { "name": "ownerFlags", "file": "js/sync.js" }
+      ],
+      "diagrams": [
+        { "index": 0, "kind": "stateDiagram-v2", "states": ["Inert", "None", "Recorded"] }
+      ]
+    },
+    {
+      "id": "S6",
+      "doc": "docs/state-machines/accounts-and-sync.md",
+      "heading": "### S6. Put-aside store",
+      "files": ["js/sync.js", "js/storage.js"],
+      "storageKeys": [
+        { "key": "vt_sync_aside_v1", "area": "localStorage", "file": "js/sync.js" },
+        { "key": "vt_recordings_db", "area": "indexedDB", "file": "js/storage.js" },
+        { "key": "asideFor", "area": "indexedDB", "file": "js/storage.js" }
+      ],
+      "events": [],
+      "handlers": [
+        { "name": "restoreAside", "file": "js/sync.js" },
+        { "name": "giveRecordingsBack", "file": "js/sync.js" },
+        { "name": "clearProfileData", "file": "js/storage.js" },
+        { "name": "writeSyncBag", "file": "js/storage.js" }
+      ],
+      "diagrams": [
+        { "index": 0, "kind": "stateDiagram-v2", "states": ["Empty", "HasEntry", "Restored"] }
+      ]
+    },
+    {
+      "id": "S7",
+      "doc": "docs/state-machines/accounts-and-sync.md",
+      "heading": "### S7. Sync's view of the session",
+      "files": ["js/sync.js", "js/account.js"],
+      "storageKeys": [
+        { "key": "seenToken", "area": "memory", "file": "js/sync.js" },
+        { "key": "fetchingFor", "area": "memory", "file": "js/sync.js" }
+      ],
+      "events": [
+        { "name": "storage", "kind": "listens", "file": "js/account.js" },
+        { "name": "pageshow", "kind": "listens", "file": "js/account.js" }
+      ],
+      "handlers": [
+        { "name": "sessionToken", "file": "js/sync.js" },
+        { "name": "accountId", "file": "js/sync.js" },
+        { "name": "forgetAccount", "file": "js/sync.js" },
+        { "name": "noteHandover", "file": "js/sync.js" },
+        { "name": "forgetMemory", "file": "js/sync.js" },
+        { "name": "ownIfNobodys", "file": "js/sync.js" },
+        { "name": "refresh", "file": "js/account.js" }
+      ],
+      "diagrams": [
+        { "index": 0, "kind": "stateDiagram-v2", "states": ["AccountUnknown", "Fetching", "Known", "SignedOut", "Zombie"] }
+      ]
+    },
+    {
+      "id": "S8",
+      "doc": "docs/state-machines/accounts-and-sync.md",
+      "heading": "### S8. Panel sync line",
+      "files": ["js/app.js", "js/sync.js"],
+      "storageKeys": [
+        { "key": "vt_sync_rev_v1", "area": "localStorage", "file": "js/sync.js" },
+        { "key": "vt_sync_owner_v1", "area": "localStorage", "file": "js/sync.js" },
+        { "key": "lastError", "area": "memory", "file": "js/sync.js" },
+        { "key": "lastSyncedAt", "area": "memory", "file": "js/sync.js" }
+      ],
+      "events": [],
+      "handlers": [
+        { "name": "getStatus", "file": "js/sync.js" }
+      ],
+      "diagrams": [
+        { "index": 0, "kind": "stateDiagram-v2", "states": ["Error", "Fetching", "Hidden", "Never", "Pending", "RefusedLimit", "RefusedOther", "Saved", "Syncing", "pick"] }
+      ]
+    },
+    {
+      "id": "S9",
+      "doc": "docs/state-machines/accounts-and-sync.md",
+      "heading": "### S9. Server progress row",
+      "files": ["workers/entitlements/src/progress.js", "workers/entitlements/src/api.js"],
+      "storageKeys": [
+        { "key": "progress", "area": "d1", "file": "workers/entitlements/src/progress.js" },
+        { "key": "rate_limits", "area": "d1", "file": "workers/entitlements/src/db.js" }
+      ],
+      "events": [
+        { "name": "GET /v1/me/progress", "kind": "route", "file": "workers/entitlements/src/api.js" },
+        { "name": "PUT /v1/me/progress", "kind": "route", "file": "workers/entitlements/src/api.js" },
+        { "name": "DELETE /v1/me/progress", "kind": "route", "file": "workers/entitlements/src/api.js" }
+      ],
+      "handlers": [],
+      "diagrams": [
+        { "index": 0, "kind": "stateDiagram-v2", "states": ["Absent", "Stored"] }
+      ]
+    },
+    {
+      "id": "S10",
+      "doc": "docs/state-machines/accounts-and-sync.md",
+      "heading": "### S10. Profile list and active profile",
+      "files": ["js/storage.js", "js/app.js"],
+      "storageKeys": [
+        { "key": "vt_profiles_v1", "area": "localStorage", "file": "js/storage.js" },
+        { "key": "vt_prof_", "area": "localStorage", "file": "js/storage.js" }
+      ],
+      "events": [
+        { "name": "storage", "kind": "listens", "file": "js/app.js" },
+        { "name": "change", "kind": "listens", "file": "js/app.js" }
+      ],
+      "handlers": [
+        { "name": "deleteProfile", "file": "js/storage.js" },
+        { "name": "scopedKey", "file": "js/storage.js" }
+      ],
+      "diagrams": [
+        { "index": 0, "kind": "stateDiagram-v2", "states": ["DefaultOnly", "Several", "Switched"] }
+      ]
+    },
+    {
+      "id": "S11",
+      "doc": "docs/state-machines/accounts-and-sync.md",
+      "heading": "### S11. Storage with a memory fallback",
+      "files": ["js/storage.js"],
+      "storageKeys": [
+        { "key": "unsaved", "area": "memory", "file": "js/storage.js" }
+      ],
+      "events": [
+        { "name": "vt:storage-unsaved", "kind": "dispatches", "file": "js/storage.js" }
+      ],
+      "handlers": [
+        { "name": "read", "file": "js/storage.js" },
+        { "name": "remove", "file": "js/storage.js" },
+        { "name": "clearProfileData", "file": "js/storage.js" },
+        { "name": "putAside", "file": "js/sync.js" },
+        { "name": "setAsideLeaver", "file": "js/sync.js" },
+        { "name": "bringAccountDown", "file": "js/sync.js" }
+      ],
+      "diagrams": [
+        { "index": 0, "kind": "stateDiagram-v2", "states": ["MemoryOnly", "Persisted"] }
+      ]
+    },
+    {
+      "id": "S12",
+      "doc": "docs/state-machines/accounts-and-sync.md",
+      "heading": "### S12. Day ledger merge",
+      "files": ["js/practice-days.js", "js/sync.js", "js/storage.js"],
+      "storageKeys": [
+        { "key": "vt_days_v1", "area": "localStorage", "file": "js/storage.js" }
+      ],
+      "events": [
+        { "name": "vt:practice-recorded", "kind": "dispatches", "file": "js/practice-days.js" }
+      ],
+      "handlers": [
+        { "name": "record", "file": "js/practice-days.js" },
+        { "name": "merge", "file": "js/practice-days.js" }
+      ],
+      "diagrams": [
+        { "index": 0, "kind": "stateDiagram-v2", "states": ["Merged", "Row"] }
+      ]
+    },
+    {
+      "id": "B1",
+      "doc": "docs/state-machines/billing-and-payments.md",
+      "heading": "### B1. Licence verifier",
+      "files": ["js/license.js", "js/account.js", "js/billing.js"],
+      "storageKeys": [
+        { "key": "vt_license_v1", "area": "localStorage", "file": "js/license.js" },
+        { "key": "vt_license_v1", "area": "localStorage", "file": "js/account.js" }
+      ],
+      "events": [
+        { "name": "storage", "kind": "listens", "file": "js/license.js" },
+        { "name": "storage", "kind": "listens", "file": "js/account.js" },
+        { "name": "pageshow", "kind": "listens", "file": "js/account.js" },
+        { "name": "POST /v1/claim", "kind": "route", "file": "js/license.js" },
+        { "name": "POST /v1/license", "kind": "route", "file": "js/license.js" },
+        { "name": "GET /v1/me", "kind": "route", "file": "js/account.js" }
+      ],
+      "handlers": [
+        { "name": "claim", "file": "js/license.js" },
+        { "name": "refresh", "file": "js/license.js" },
+        { "name": "getClaims", "file": "js/license.js" },
+        { "name": "getStatus", "file": "js/license.js" },
+        { "name": "getEntitlement", "file": "js/billing.js" }
+      ],
+      "diagrams": [
+        { "index": 0, "kind": "stateDiagram-v2", "states": ["LChecking", "LIdle", "LInvalid", "LNone", "LOk"] }
+      ]
+    },
+    {
+      "id": "B2",
+      "doc": "docs/state-machines/billing-and-payments.md",
+      "heading": "### B2. Checkout record",
+      "files": ["js/billing.js", "js/app.js", "js/account.js"],
+      "storageKeys": [
+        { "key": "vt_billing_v1", "area": "localStorage", "file": "js/billing.js" },
+        { "key": "vt_billing_v1", "area": "localStorage", "file": "js/account.js" }
+      ],
+      "events": [
+        { "name": "storage", "kind": "listens", "file": "js/billing.js" }
+      ],
+      "handlers": [
+        { "name": "getEntitlement", "file": "js/billing.js" },
+        { "name": "forgetPendingClaim", "file": "js/billing.js" },
+        { "name": "followDroppedClaim", "file": "js/billing.js" },
+        { "name": "clearEntitlement", "file": "js/billing.js" },
+        { "name": "forgetWaitingPurchase", "file": "js/account.js" },
+        { "name": "claim", "file": "js/license.js" }
+      ],
+      "diagrams": [
+        { "index": 0, "kind": "stateDiagram-v2", "states": ["RAbsent", "ROverride", "RPending", "RReceipt", "RSoft", "RSuperseded", "RUnclaimed"] }
+      ]
+    },
+    {
+      "id": "B3",
+      "doc": "docs/state-machines/billing-and-payments.md",
+      "heading": "### B3. Browser trial clock",
+      "files": ["js/billing.js", "js/app.js"],
+      "storageKeys": [
+        { "key": "vt_billing_trial_started_v1", "area": "localStorage", "file": "js/billing.js" }
+      ],
+      "events": [],
+      "handlers": [
+        { "name": "trialRequiresOptIn", "file": "js/billing.js" },
+        { "name": "headerPlanState", "file": "js/app.js" }
+      ],
+      "diagrams": [
+        { "index": 0, "kind": "stateDiagram-v2", "states": ["TEnded", "TFuture", "TRunning", "TUnstarted"] }
+      ]
+    },
+    {
+      "id": "B4",
+      "doc": "docs/state-machines/billing-and-payments.md",
+      "heading": "### B4. Checkout round trip",
+      "files": ["js/billing.js", "js/app.js", "js/account.js", "js/license.js"],
+      "storageKeys": [
+        { "key": "vt_billing_intent", "area": "sessionStorage", "file": "js/billing.js" },
+        { "key": "vt_billing_v1", "area": "localStorage", "file": "js/billing.js" },
+        { "key": "vt_license_v1", "area": "localStorage", "file": "js/license.js" },
+        { "key": "vt_pending_links_v2", "area": "localStorage", "file": "js/account.js" },
+        { "key": "vt_pending_link_v1", "area": "localStorage", "file": "js/account.js" }
+      ],
+      "events": [
+        { "name": "storage", "kind": "listens", "file": "js/billing.js" },
+        { "name": "pageshow", "kind": "listens", "file": "js/billing.js" },
+        { "name": "pagehide", "kind": "listens", "file": "js/billing.js" },
+        { "name": "POST /v1/claim", "kind": "route", "file": "js/license.js" },
+        { "name": "POST /v1/me/link", "kind": "route", "file": "js/account.js" },
+        { "name": "GET /v1/health", "kind": "route", "file": "js/account.js" }
+      ],
+      "handlers": [
+        { "name": "claimToast", "file": "js/app.js" }
+      ],
+      "diagrams": [
+        { "index": 0, "kind": "stateDiagram-v2", "states": ["CAway", "CCancel", "CDialog", "CGaveUp", "CLicensed", "CLinkAsk", "CLinkDrop", "CLinked", "CNoId", "CPoll", "CRedirect", "CRefused", "CStopped", "CSuper", "CTerminal", "ReturnPage"] }
+      ]
+    },
+    {
+      "id": "B5",
+      "doc": "docs/state-machines/billing-and-payments.md",
+      "heading": "### B5. Plan view",
+      "files": ["js/app.js", "js/account.js", "js/billing.js"],
+      "storageKeys": [
+        { "key": "vt_account_plan_v1", "area": "localStorage", "file": "js/account.js" },
+        { "key": "vt_billing_v1", "area": "localStorage", "file": "js/billing.js" },
+        { "key": "vt_billing_trial_started_v1", "area": "localStorage", "file": "js/billing.js" }
+      ],
+      "events": [],
+      "handlers": [
+        { "name": "getEntitlement", "file": "js/billing.js" },
+        { "name": "getState", "file": "js/account.js" }
+      ],
+      "diagrams": [
+        { "index": 0, "kind": "stateDiagram-v2", "states": ["LEnded", "LFree", "LUnverified", "LVerifying", "VCanceled", "VFree", "VGift", "VPaidAccount", "VPaidBrowser", "VTrialAccount", "VTrialLocal", "pick"] }
+      ]
+    },
+    {
+      "id": "B6",
+      "doc": "docs/state-machines/billing-and-payments.md",
+      "heading": "### B6. Pro dialog, rail and price",
+      "files": ["js/app.js", "js/billing.js", "js/billing-config.js", "js/account.js"],
+      "storageKeys": [],
+      "events": [
+        { "name": "click", "kind": "listens", "file": "js/app.js" },
+        { "name": "keydown", "kind": "listens", "file": "js/app.js" },
+        { "name": "GET /v1/health", "kind": "route", "file": "js/account.js" },
+        { "name": "GET /v1/auth/methods", "kind": "route", "file": "js/account.js" }
+      ],
+      "handlers": [
+        { "name": "startCheckout", "file": "js/billing.js" },
+        { "name": "formatPrice", "file": "js/billing.js" },
+        { "name": "ensureRails", "file": "js/account.js" },
+        { "name": "ensureMethods", "file": "js/account.js" },
+        { "name": "startTrial", "file": "js/account.js" }
+      ],
+      "diagrams": [
+        { "index": 0, "kind": "stateDiagram-v2", "states": ["DChosen", "DClosed", "DFirst", "DLive", "DOwn", "DPre", "DRailsFailed", "DRailsKnown", "DRailsUnknown", "Open"] }
+      ]
+    },
+    {
+      "id": "B7",
+      "doc": "docs/state-machines/billing-and-payments.md",
+      "heading": "### B7. Region consent gate",
+      "files": ["js/region-gate.js"],
+      "storageKeys": [
+        { "key": "vt_eu_consent_v1", "area": "localStorage", "file": "js/region-gate.js" }
+      ],
+      "events": [
+        { "name": "GET /v1/geo", "kind": "route", "file": "js/region-gate.js" },
+        { "name": "click", "kind": "listens", "file": "js/region-gate.js" },
+        { "name": "DOMContentLoaded", "kind": "listens", "file": "js/region-gate.js" }
+      ],
+      "handlers": [
+        { "name": "blockedReason", "file": "js/region-gate.js" },
+        { "name": "consent", "file": "js/region-gate.js" }
+      ],
+      "diagrams": [
+        { "index": 0, "kind": "stateDiagram-v2", "states": ["GAsk", "GNo", "GNonEu", "GPending", "GYes"] }
+      ]
+    },
+    {
+      "id": "P1",
+      "doc": "docs/state-machines/billing-and-payments.md",
+      "heading": "### P1. Webhook inbox",
+      "files": ["workers/entitlements/src/index.js", "workers/entitlements/src/store.js", "workers/entitlements/src/ledger.js", "workers/entitlements/src/db.js"],
+      "storageKeys": [
+        { "key": "ledger_kv", "area": "d1", "file": "workers/entitlements/src/ledger.js" },
+        { "key": "event:", "area": "d1Row", "file": "workers/entitlements/src/store.js" },
+        { "key": "refused:", "area": "d1Row", "file": "workers/entitlements/src/store.js" },
+        { "key": "ENTITLEMENTS", "area": "kv", "file": "workers/entitlements/src/ledger.js" }
+      ],
+      "events": [
+        { "name": "POST /v1/webhooks/stripe", "kind": "route", "file": "workers/entitlements/src/index.js" },
+        { "name": "POST /v1/webhooks/creem", "kind": "route", "file": "workers/entitlements/src/index.js" },
+        { "name": "POST /v1/webhooks/mercadopago", "kind": "route", "file": "workers/entitlements/src/index.js" }
+      ],
+      "handlers": [
+        { "name": "runLedgerTransaction", "file": "workers/entitlements/src/ledger.js" }
+      ],
+      "diagrams": [
+        { "index": 0, "kind": "stateDiagram-v2", "states": ["WAcked", "WApplied", "WDuplicate", "WExpired", "WRefused", "WRejected", "WRolledBack", "WTx", "WUnseen"] }
+      ]
+    },
+    {
+      "id": "P2",
+      "doc": "docs/state-machines/billing-and-payments.md",
+      "heading": "### P2. Ledger transaction",
+      "files": ["workers/entitlements/src/ledger.js", "workers/entitlements/src/schema.js"],
+      "storageKeys": [
+        { "key": "ledger_kv", "area": "d1", "file": "workers/entitlements/src/ledger.js" },
+        { "key": "ledger_tx", "area": "d1", "file": "workers/entitlements/src/ledger.js" },
+        { "key": "ledger_kv", "area": "d1", "file": "workers/entitlements/src/schema.js" },
+        { "key": "ledger_tx", "area": "d1", "file": "workers/entitlements/src/schema.js" },
+        { "key": "ENTITLEMENTS", "area": "kv", "file": "workers/entitlements/src/ledger.js" }
+      ],
+      "events": [],
+      "handlers": [],
+      "diagrams": [
+        { "index": 0, "kind": "stateDiagram-v2", "states": ["XBackoff", "XBuffered", "XCommitted", "XConflicted", "XExhausted", "XReading", "XThrew", "XValidating"] }
+      ]
+    },
+    {
+      "id": "P3",
+      "doc": "docs/state-machines/billing-and-payments.md",
+      "heading": "### P3. Licence record",
+      "files": ["workers/entitlements/src/store.js", "workers/entitlements/src/license.js", "workers/entitlements/src/index.js", "workers/entitlements/src/stripe.js", "workers/entitlements/src/creem.js", "workers/entitlements/src/mercadopago.js"],
+      "storageKeys": [
+        { "key": "lic:", "area": "d1Row", "file": "workers/entitlements/src/store.js" },
+        { "key": "ledger_kv", "area": "d1", "file": "workers/entitlements/src/ledger.js" }
+      ],
+      "events": [
+        { "name": "POST /v1/claim", "kind": "route", "file": "workers/entitlements/src/index.js" },
+        { "name": "POST /v1/license", "kind": "route", "file": "workers/entitlements/src/index.js" },
+        { "name": "POST /v1/webhooks/stripe", "kind": "route", "file": "workers/entitlements/src/index.js" },
+        { "name": "POST /v1/webhooks/creem", "kind": "route", "file": "workers/entitlements/src/index.js" },
+        { "name": "POST /v1/webhooks/mercadopago", "kind": "route", "file": "workers/entitlements/src/index.js" }
+      ],
+      "handlers": [
+        { "name": "isAwaitingPayment", "file": "workers/entitlements/src/license.js" },
+        { "name": "isTokenIssuable", "file": "workers/entitlements/src/license.js" },
+        { "name": "isSuspended", "file": "workers/entitlements/src/license.js" }
+      ],
+      "diagrams": [
+        { "index": 0, "kind": "stateDiagram-v2", "states": ["EAbsent", "EActive", "ECanceled", "EEnded", "EFailed", "ENoPeriod", "EOver", "EPastDue", "EPending", "EReversed", "ESuspended"] }
+      ]
+    },
+    {
+      "id": "P4",
+      "doc": "docs/state-machines/billing-and-payments.md",
+      "heading": "### P4. Stale-event clock",
+      "files": ["workers/entitlements/src/store.js", "workers/entitlements/src/stripe.js", "workers/entitlements/src/creem.js", "workers/entitlements/src/mercadopago.js"],
+      "storageKeys": [
+        { "key": "lic:", "area": "d1Row", "file": "workers/entitlements/src/store.js" }
+      ],
+      "events": [],
+      "handlers": [],
+      "diagrams": [
+        { "index": 0, "kind": "stateDiagram-v2", "states": ["KClock", "KNone"] }
+      ]
+    },
+    {
+      "id": "P5",
+      "doc": "docs/state-machines/billing-and-payments.md",
+      "heading": "### P5. Claim and link indexes",
+      "files": ["workers/entitlements/src/store.js", "workers/entitlements/src/index.js", "workers/entitlements/src/api.js", "workers/entitlements/src/grants.js", "workers/entitlements/src/limits.js", "workers/entitlements/src/db.js"],
+      "storageKeys": [
+        { "key": "claim:", "area": "d1Row", "file": "workers/entitlements/src/store.js" },
+        { "key": "pay:", "area": "d1Row", "file": "workers/entitlements/src/store.js" },
+        { "key": "sub:", "area": "d1Row", "file": "workers/entitlements/src/store.js" },
+        { "key": "license_links", "area": "d1", "file": "workers/entitlements/src/grants.js" },
+        { "key": "rate_limits", "area": "d1", "file": "workers/entitlements/src/db.js" },
+        { "key": "mpclaim:", "area": "d1Row", "file": "workers/entitlements/src/api.js" },
+        { "key": "mpclaimn:", "area": "d1Row", "file": "workers/entitlements/src/api.js" },
+        { "key": "ledger_kv", "area": "d1", "file": "workers/entitlements/src/ledger.js" }
+      ],
+      "events": [
+        { "name": "POST /v1/claim", "kind": "route", "file": "workers/entitlements/src/index.js" },
+        { "name": "POST /v1/me/link", "kind": "route", "file": "workers/entitlements/src/api.js" }
+      ],
+      "handlers": [
+        { "name": "linkReturnedCheckout", "file": "js/app.js" }
+      ],
+      "diagrams": [
+        { "index": 0, "kind": "stateDiagram-v2", "states": ["IExpired", "IIndexed", "INone", "IThrottled", "KElsewhere", "KHere", "KUnlinked"] }
+      ]
+    },
+    {
+      "id": "P6",
+      "doc": "docs/state-machines/billing-and-payments.md",
+      "heading": "### P6. Grants",
+      "files": ["workers/entitlements/src/grants.js", "workers/entitlements/src/api.js"],
+      "storageKeys": [
+        { "key": "grants", "area": "d1", "file": "workers/entitlements/src/grants.js" },
+        { "key": "trial_used_at", "area": "d1Row", "file": "workers/entitlements/src/grants.js" },
+        { "key": "gift_codes", "area": "d1", "file": "workers/entitlements/src/grants.js" },
+        { "key": "gift_redemptions", "area": "d1", "file": "workers/entitlements/src/grants.js" }
+      ],
+      "events": [
+        { "name": "POST /v1/me/trial", "kind": "route", "file": "workers/entitlements/src/api.js" },
+        { "name": "POST /v1/me/redeem", "kind": "route", "file": "workers/entitlements/src/api.js" },
+        { "name": "POST /v1/admin/grants", "kind": "route", "file": "workers/entitlements/src/api.js" },
+        { "name": "POST /v1/admin/grants/revoke", "kind": "route", "file": "workers/entitlements/src/api.js" },
+        { "name": "POST /v1/admin/gift-codes", "kind": "route", "file": "workers/entitlements/src/api.js" },
+        { "name": "POST /v1/admin/gift-codes/revoke", "kind": "route", "file": "workers/entitlements/src/api.js" }
+      ],
+      "handlers": [],
+      "diagrams": [
+        { "index": 0, "kind": "stateDiagram-v2", "states": ["CExhausted", "CExpired", "CLive", "CRevoked", "GActive", "GExpired", "GRevoked", "GScheduled", "TrUnused", "TrUsed"] }
+      ]
+    },
+    {
+      "id": "P7",
+      "doc": "docs/state-machines/billing-and-payments.md",
+      "heading": "### P7. Account resolution",
+      "files": ["workers/entitlements/src/grants.js", "workers/entitlements/src/api.js", "workers/entitlements/src/license.js"],
+      "storageKeys": [
+        { "key": "grants", "area": "d1", "file": "workers/entitlements/src/grants.js" },
+        { "key": "license_links", "area": "d1", "file": "workers/entitlements/src/grants.js" }
+      ],
+      "events": [
+        { "name": "GET /v1/me", "kind": "route", "file": "workers/entitlements/src/api.js" }
+      ],
+      "handlers": [
+        { "name": "adopt", "file": "js/account.js" }
+      ],
+      "diagrams": [
+        { "index": 0, "kind": "stateDiagram-v2", "states": ["AFree", "AGrant", "APaid", "resolve"] }
+      ]
+    },
+    {
+      "id": "P8",
+      "doc": "docs/state-machines/billing-and-payments.md",
+      "heading": "### P8. Health flag",
+      "files": ["workers/entitlements/src/db.js", "workers/entitlements/src/index.js"],
+      "storageKeys": [
+        { "key": "health_flags", "area": "d1", "file": "workers/entitlements/src/db.js" },
+        { "key": "webhook_failed", "area": "d1Row", "file": "workers/entitlements/src/db.js" },
+        { "key": "sweep_failed", "area": "d1Row", "file": "workers/entitlements/src/db.js" },
+        { "key": "health:flag:", "area": "kv", "file": "workers/entitlements/src/db.js" },
+        { "key": "ENTITLEMENTS", "area": "kv", "file": "workers/entitlements/src/index.js" }
+      ],
+      "events": [
+        { "name": "GET /v1/health", "kind": "route", "file": "workers/entitlements/src/index.js" }
+      ],
+      "handlers": [],
+      "diagrams": [
+        { "index": 0, "kind": "stateDiagram-v2", "states": ["HDbError", "HFailing", "HKvError", "HOk", "HSweep", "HUnknown"] }
+      ]
+    },
+    {
+      "id": "P9",
+      "doc": "docs/state-machines/billing-and-payments.md",
+      "heading": "### P9. Daily sweep",
+      "files": ["workers/entitlements/src/index.js", "workers/entitlements/src/db.js"],
+      "storageKeys": [
+        { "key": "login_codes", "area": "d1", "file": "workers/entitlements/src/db.js" },
+        { "key": "sessions", "area": "d1", "file": "workers/entitlements/src/db.js" },
+        { "key": "rate_limits", "area": "d1", "file": "workers/entitlements/src/db.js" },
+        { "key": "events", "area": "d1", "file": "workers/entitlements/src/db.js" },
+        { "key": "exposures", "area": "d1", "file": "workers/entitlements/src/db.js" },
+        { "key": "ingest_daily", "area": "d1", "file": "workers/entitlements/src/db.js" },
+        { "key": "reports", "area": "d1", "file": "workers/entitlements/src/db.js" },
+        { "key": "ledger_kv", "area": "d1", "file": "workers/entitlements/src/db.js" },
+        { "key": "checkout_refs", "area": "d1", "file": "workers/entitlements/src/db.js" },
+        { "key": "sweep_failed", "area": "d1Row", "file": "workers/entitlements/src/db.js" }
+      ],
+      "events": [
+        { "name": "scheduled", "kind": "trigger", "file": "workers/entitlements/src/index.js" }
+      ],
+      "handlers": [],
+      "diagrams": [
+        { "index": 0, "kind": "stateDiagram-v2", "states": ["SDone", "SFailed", "SIdle", "SSweeping", "SUnfinished"] }
+      ]
+    },
+    {
+      "id": "M1",
+      "doc": "docs/state-machines/practice-and-modes.md",
+      "heading": "### M1. A mode under the take",
+      "files": ["js/app.js", "js/practice-modes.js"],
+      "storageKeys": [],
+      "events": [],
+      "handlers": [
+        { "name": "stopPractice", "file": "js/app.js" },
+        { "name": "takeModeResult", "file": "js/app.js" },
+        { "name": "applyMetricPatches", "file": "js/app.js" }
+      ],
+      "diagrams": [
+        { "index": 0, "kind": "stateDiagram-v2", "states": ["Abandoned", "Live", "NoMode", "Preview", "Refused", "Review", "Starting"] }
+      ]
+    },
+    {
+      "id": "M2",
+      "doc": "docs/state-machines/practice-and-modes.md",
+      "heading": "### M2. Mode instance",
+      "files": ["js/practice-modes.js"],
+      "storageKeys": [],
+      "events": [],
+      "handlers": [
+        { "name": "baseMode", "file": "js/practice-modes.js" },
+        { "name": "get", "file": "js/practice-modes.js" },
+        { "name": "mount", "file": "js/practice-modes.js" },
+        { "name": "onStart", "file": "js/practice-modes.js" },
+        { "name": "onFrame", "file": "js/practice-modes.js" },
+        { "name": "onStop", "file": "js/practice-modes.js" },
+        { "name": "unmount", "file": "js/practice-modes.js" }
+      ],
+      "diagrams": [
+        { "index": 0, "kind": "stateDiagram-v2", "states": ["Framing", "Mounted", "Reviewed", "Started", "Template", "Unmounted"] }
+      ]
+    },
+    {
+      "id": "M3",
+      "doc": "docs/state-machines/practice-and-modes.md",
+      "heading": "### M3. Rate ladder",
+      "files": ["js/practice-modes.js"],
+      "storageKeys": [],
+      "events": [
+        { "name": "click", "kind": "listens", "file": "js/practice-modes.js" }
+      ],
+      "handlers": [
+        { "name": "_resetLadder", "file": "js/practice-modes.js" },
+        { "name": "onStart", "file": "js/practice-modes.js" },
+        { "name": "onStop", "file": "js/practice-modes.js" }
+      ],
+      "diagrams": [
+        { "index": 0, "kind": "stateDiagram-v2", "states": ["FreeMix", "Preview", "R0", "R1", "R2", "R3", "Review", "Rungs"] }
+      ]
+    },
+    {
+      "id": "M4",
+      "doc": "docs/state-machines/practice-and-modes.md",
+      "heading": "### M4. Guided drill and listen-back",
+      "files": ["js/scenes/guided.js", "js/practice-modes.js"],
+      "storageKeys": [],
+      "events": [
+        { "name": "timeupdate", "kind": "listens", "file": "js/scenes/guided.js" },
+        { "name": "ended", "kind": "listens", "file": "js/scenes/guided.js" },
+        { "name": "click", "kind": "listens", "file": "js/scenes/guided.js" }
+      ],
+      "handlers": [
+        { "name": "start", "file": "js/scenes/guided.js" },
+        { "name": "stop", "file": "js/scenes/guided.js" },
+        { "name": "_attach", "file": "js/scenes/guided.js" },
+        { "name": "destroy", "file": "js/scenes/guided.js" }
+      ],
+      "diagrams": [
+        { "index": 0, "kind": "stateDiagram-v2", "states": ["AttachedPaused", "Attaching", "Destroyed", "Done", "Idle", "LiveStep", "NoTake", "Playing", "Review"] }
+      ]
+    },
+    {
+      "id": "M5",
+      "doc": "docs/state-machines/practice-and-modes.md",
+      "heading": "### M5. Take ribbon clock",
+      "files": ["js/scenes/guided.js"],
+      "storageKeys": [],
+      "events": [],
+      "handlers": [
+        { "name": "start", "file": "js/scenes/guided.js" },
+        { "name": "frame", "file": "js/scenes/guided.js" },
+        { "name": "stop", "file": "js/scenes/guided.js" }
+      ],
+      "diagrams": [
+        { "index": 0, "kind": "stateDiagram-v2", "states": ["Idle", "Recording", "Review"] }
+      ]
+    },
+    {
+      "id": "M6",
+      "doc": "docs/state-machines/practice-and-modes.md",
+      "heading": "### M6. Range adapter and octave shift",
+      "files": ["js/range-adapter.js", "js/app.js"],
+      "storageKeys": [
+        { "key": "vt_octave_shift", "area": "localStorage", "file": "js/app.js" },
+        { "key": "vt_range_auto", "area": "localStorage", "file": "js/app.js" }
+      ],
+      "events": [
+        { "name": "change", "kind": "listens", "file": "js/app.js" },
+        { "name": "click", "kind": "listens", "file": "js/app.js" }
+      ],
+      "handlers": [],
+      "diagrams": [
+        { "index": 0, "kind": "stateDiagram-v2", "states": ["AutoOff", "Cooling", "Pending", "Shift", "Watching"] }
+      ]
+    },
+    {
+      "id": "M7",
+      "doc": "docs/state-machines/practice-and-modes.md",
+      "heading": "### M7. Pitch challenge and listen gate",
+      "files": ["js/pitch-game.js", "js/practice-modes.js", "js/pitch-visualizer.js", "js/app.js"],
+      "storageKeys": [],
+      "events": [],
+      "handlers": [
+        { "name": "playRefPitch", "file": "js/piano.js" },
+        { "name": "isSounding", "file": "js/piano.js" }
+      ],
+      "diagrams": [
+        { "index": 0, "kind": "stateDiagram-v2", "states": ["Listen", "Locked", "NoChallenge", "Review", "RoundDone", "Sing"] }
+      ]
+    },
+    {
+      "id": "M8",
+      "doc": "docs/state-machines/practice-and-modes.md",
+      "heading": "### M8. Piano",
+      "files": ["js/piano.js", "js/app.js"],
+      "storageKeys": [],
+      "events": [
+        { "name": "statechange", "kind": "listens", "file": "js/piano.js" },
+        { "name": "visibilitychange", "kind": "listens", "file": "js/piano.js" },
+        { "name": "pageshow", "kind": "listens", "file": "js/piano.js" },
+        { "name": "focus", "kind": "listens", "file": "js/piano.js" },
+        { "name": "pointerdown", "kind": "listens", "file": "js/piano.js" }
+      ],
+      "handlers": [
+        { "name": "ensure", "file": "js/piano.js" },
+        { "name": "playRefPitch", "file": "js/piano.js" },
+        { "name": "playProgression", "file": "js/piano.js" },
+        { "name": "stopAll", "file": "js/piano.js" },
+        { "name": "isSounding", "file": "js/piano.js" }
+      ],
+      "diagrams": [
+        { "index": 0, "kind": "stateDiagram-v2", "states": ["Closed", "Loop", "NoContext", "Pass", "RefNote", "Silent", "Suspended"] }
+      ]
+    },
+    {
+      "id": "M9",
+      "doc": "docs/state-machines/practice-and-modes.md",
+      "heading": "### M9. Placement A/B takes",
+      "files": ["js/practice-modes.js"],
+      "storageKeys": [],
+      "events": [
+        { "name": "click", "kind": "listens", "file": "js/practice-modes.js" }
+      ],
+      "handlers": [
+        { "name": "onStop", "file": "js/practice-modes.js" }
+      ],
+      "diagrams": [
+        { "index": 0, "kind": "stateDiagram-v2", "states": ["ARecording", "AWaiting", "BRecording", "BWaiting", "Listen", "Playing", "Review"] }
+      ]
+    },
+    {
+      "id": "M10",
+      "doc": "docs/state-machines/practice-and-modes.md",
+      "heading": "### M10. Breath pacer and mode ticker",
+      "files": ["js/practice-modes.js", "js/app.js"],
+      "storageKeys": [],
+      "events": [],
+      "handlers": [
+        { "name": "onStop", "file": "js/practice-modes.js" }
+      ],
+      "diagrams": [
+        { "index": 0, "kind": "stateDiagram-v2", "states": ["Exhale", "Hold", "Inhale", "Review"] }
+      ]
+    },
+    {
+      "id": "M11",
+      "doc": "docs/state-machines/practice-and-modes.md",
+      "heading": "### M11. Canvas surface",
+      "files": ["js/exercise-viz.js"],
+      "storageKeys": [],
+      "events": [],
+      "handlers": [
+        { "name": "draw", "file": "js/exercise-viz.js" },
+        { "name": "caption", "file": "js/exercise-viz.js" },
+        { "name": "destroy", "file": "js/exercise-viz.js" }
+      ],
+      "diagrams": [
+        { "index": 0, "kind": "stateDiagram-v2", "states": ["Alive", "CaptionPending", "Destroyed", "DrawQueued"] }
+      ]
+    },
+    {
+      "id": "M12",
+      "doc": "docs/state-machines/practice-and-modes.md",
+      "heading": "### M12. Piano play-mode boxes",
+      "files": ["js/app.js"],
+      "storageKeys": [],
+      "events": [
+        { "name": "change", "kind": "listens", "file": "js/app.js" }
+      ],
+      "handlers": [
+        { "name": "soundPlan", "file": "js/app.js" },
+        { "name": "playProgression", "file": "js/piano.js" }
+      ],
+      "diagrams": [
+        { "index": 0, "kind": "stateDiagram-v2", "states": ["Arpeggio", "BothTicked", "Chords", "OneNote"] }
+      ]
+    },
+    {
+      "id": "P1",
+      "doc": "docs/state-machines/practice-and-modes.md",
+      "heading": "### P1. Microphone session",
+      "files": ["js/practice-engine.js", "js/app.js"],
+      "storageKeys": [
+        { "key": "vt_mic_sens", "area": "localStorage", "file": "js/app.js" }
+      ],
+      "events": [
+        { "name": "ended", "kind": "listens", "file": "js/practice-engine.js" },
+        { "name": "mute", "kind": "listens", "file": "js/practice-engine.js" },
+        { "name": "unmute", "kind": "listens", "file": "js/practice-engine.js" },
+        { "name": "statechange", "kind": "listens", "file": "js/practice-engine.js" },
+        { "name": "stop", "kind": "listens", "file": "js/practice-engine.js" }
+      ],
+      "handlers": [
+        { "name": "start", "file": "js/practice-engine.js" },
+        { "name": "stop", "file": "js/practice-engine.js" },
+        { "name": "stillOwned", "file": "js/practice-engine.js" },
+        { "name": "_releaseStale", "file": "js/practice-engine.js" }
+      ],
+      "diagrams": [
+        { "index": 0, "kind": "stateDiagram-v2", "states": ["Analysing", "AwaitingMic", "BuildingGraph", "ClockFailed", "DeadInput", "Failed", "Flushing", "HiddenTab", "Idle", "Live", "Paused", "Suspect"] }
+      ]
+    },
+    {
+      "id": "P2",
+      "doc": "docs/state-machines/practice-and-modes.md",
+      "heading": "### P2. Take recording",
+      "files": ["js/practice-engine.js", "js/app.js", "js/scenes/guided.js"],
+      "storageKeys": [],
+      "events": [
+        { "name": "dataavailable", "kind": "listens", "file": "js/practice-engine.js" },
+        { "name": "stop", "kind": "listens", "file": "js/practice-engine.js" }
+      ],
+      "handlers": [
+        { "name": "start", "file": "js/practice-engine.js" },
+        { "name": "stop", "file": "js/practice-engine.js" },
+        { "name": "wireEngineForTake", "file": "js/app.js" },
+        { "name": "goLive", "file": "js/app.js" },
+        { "name": "currentTakeUrl", "file": "js/scenes/guided.js" }
+      ],
+      "diagrams": [
+        { "index": 0, "kind": "stateDiagram-v2", "states": ["Delivered", "Dropped", "Empty", "Flushing", "None", "Recording", "Stranded"] }
+      ]
+    },
+    {
+      "id": "P3",
+      "doc": "docs/state-machines/practice-and-modes.md",
+      "heading": "### P3. Auto-hold detector",
+      "files": ["js/practice-engine.js", "js/app.js", "js/storage.js"],
+      "storageKeys": [
+        { "key": "vt_hold_logs_v1", "area": "localStorage", "file": "js/storage.js" }
+      ],
+      "events": [
+        { "name": "statechange", "kind": "listens", "file": "js/practice-engine.js" }
+      ],
+      "handlers": [
+        { "name": "renderHoldHistory", "file": "js/app.js" }
+      ],
+      "diagrams": [
+        { "index": 0, "kind": "stateDiagram-v2", "states": ["Discarded", "Grace", "Holding", "Kept", "Logged", "NoHold", "Outer", "Solid"] }
+      ]
+    },
+    {
+      "id": "P4",
+      "doc": "docs/state-machines/practice-and-modes.md",
+      "heading": "### P4. Space sound assist",
+      "files": ["js/practice-engine.js", "js/app.js"],
+      "storageKeys": [],
+      "events": [
+        { "name": "keydown", "kind": "listens", "file": "js/app.js" },
+        { "name": "keyup", "kind": "listens", "file": "js/app.js" },
+        { "name": "blur", "kind": "listens", "file": "js/app.js" },
+        { "name": "visibilitychange", "kind": "listens", "file": "js/app.js" }
+      ],
+      "handlers": [
+        { "name": "stop", "file": "js/practice-engine.js" }
+      ],
+      "diagrams": [
+        { "index": 0, "kind": "stateDiagram-v2", "states": ["Grace", "KeyDown", "Off"] }
+      ]
+    },
+    {
+      "id": "P5",
+      "doc": "docs/state-machines/practice-and-modes.md",
+      "heading": "### P5. Take lifecycle on the page",
+      "files": ["js/app.js", "js/tour.js", "js/audio-recovery.js"],
+      "storageKeys": [
+        { "key": "vt_mic_primed_v1", "area": "localStorage", "file": "js/tour.js" }
+      ],
+      "events": [
+        { "name": "click", "kind": "listens", "file": "js/app.js" },
+        { "name": "popstate", "kind": "listens", "file": "js/app.js" },
+        { "name": "keydown", "kind": "listens", "file": "js/tour.js" }
+      ],
+      "handlers": [
+        { "name": "goLive", "file": "js/app.js" },
+        { "name": "setPracticeUI", "file": "js/app.js" },
+        { "name": "rateNote", "file": "js/app.js" },
+        { "name": "clearTakeSummary", "file": "js/app.js" },
+        { "name": "invalidateStart", "file": "js/app.js" },
+        { "name": "saveExerciseResult", "file": "js/storage.js" },
+        { "name": "record", "file": "js/practice-days.js" },
+        { "name": "startPractice", "file": "js/app.js" },
+        { "name": "followRatedTake", "file": "js/app.js" }
+      ],
+      "diagrams": [
+        { "index": 0, "kind": "stateDiagram-v2", "states": ["ClockEnded", "Interrupted", "LeavePrompt", "Live", "LiveNoMic", "MicFailed", "Primer", "Rated", "Ready", "SaveLeave", "Starting", "Stopped"] }
+      ]
+    },
+    {
+      "id": "P6",
+      "doc": "docs/state-machines/practice-and-modes.md",
+      "heading": "### P6. Take clock and automatic record",
+      "files": ["js/app.js", "js/practice-days.js", "js/storage.js"],
+      "storageKeys": [
+        { "key": "vt_progress_v1", "area": "localStorage", "file": "js/storage.js" },
+        { "key": "vt_days_v1", "area": "localStorage", "file": "js/storage.js" }
+      ],
+      "events": [
+        { "name": "visibilitychange", "kind": "listens", "file": "js/app.js" },
+        { "name": "pagehide", "kind": "listens", "file": "js/app.js" },
+        { "name": "vt:practice-recorded", "kind": "dispatches", "file": "js/practice-days.js" }
+      ],
+      "handlers": [
+        { "name": "practiceCreditSec", "file": "js/app.js" },
+        { "name": "recordPracticeIfDue", "file": "js/app.js" },
+        { "name": "takeTimes", "file": "js/app.js" }
+      ],
+      "diagrams": [
+        { "index": 0, "kind": "stateDiagram-v2", "states": ["Counting", "HiddenPaused", "NotStarted", "Paused", "Saved"] }
+      ]
+    },
+    {
+      "id": "P7",
+      "doc": "docs/state-machines/practice-and-modes.md",
+      "heading": "### P7. Step timer",
+      "files": ["js/app.js"],
+      "storageKeys": [],
+      "events": [],
+      "handlers": [
+        { "name": "refillStepClock", "file": "js/app.js" },
+        { "name": "takeTimes", "file": "js/app.js" },
+        { "name": "renderExercise", "file": "js/app.js" },
+        { "name": "renderExerciseAfresh", "file": "js/app.js" },
+        { "name": "keepOpenLength", "file": "js/app.js" }
+      ],
+      "diagrams": [
+        { "index": 0, "kind": "stateDiagram-v2", "states": ["Done", "Full", "Paused", "Running"] }
+      ]
+    },
+    {
+      "id": "P8",
+      "doc": "docs/state-machines/practice-and-modes.md",
+      "heading": "### P8. Take player and saved recordings",
+      "files": ["js/app.js", "js/storage.js"],
+      "storageKeys": [
+        { "key": "vt_recordings_db", "area": "indexedDB", "file": "js/storage.js" },
+        { "key": "recordings", "area": "indexedDB", "file": "js/storage.js" }
+      ],
+      "events": [
+        { "name": "click", "kind": "listens", "file": "js/app.js" },
+        { "name": "play", "kind": "listens", "file": "js/app.js" },
+        { "name": "complete", "kind": "listens", "file": "js/storage.js" },
+        { "name": "error", "kind": "listens", "file": "js/storage.js" }
+      ],
+      "handlers": [
+        { "name": "paintTakeKeepNote", "file": "js/app.js" }
+      ],
+      "diagrams": [
+        { "index": 0, "kind": "stateDiagram-v2", "states": ["Discarded", "None", "Saved", "Saving", "Shown"] }
+      ]
+    },
+    {
+      "id": "P9",
+      "doc": "docs/state-machines/practice-and-modes.md",
+      "heading": "### P9. Legacy recorder",
+      "files": ["js/recorder.js", "js/app.js", "index.html"],
+      "storageKeys": [],
+      "events": [
+        { "name": "dataavailable", "kind": "listens", "file": "js/recorder.js" },
+        { "name": "stop", "kind": "listens", "file": "js/recorder.js" },
+        { "name": "click", "kind": "listens", "file": "js/app.js" }
+      ],
+      "handlers": [
+        { "name": "clear", "file": "js/recorder.js" },
+        { "name": "stop", "file": "js/recorder.js" }
+      ],
+      "diagrams": [
+        { "index": 0, "kind": "stateDiagram-v2", "states": ["Cleared", "Idle", "Recording", "Starting", "Stopped", "Stopping"] }
+      ]
+    },
+    {
+      "id": "P10",
+      "doc": "docs/state-machines/practice-and-modes.md",
+      "heading": "### P10. Audio interruption recovery",
+      "files": ["js/audio-recovery.js", "js/piano.js"],
+      "storageKeys": [],
+      "events": [
+        { "name": "visibilitychange", "kind": "listens", "file": "js/audio-recovery.js" },
+        { "name": "pageshow", "kind": "listens", "file": "js/audio-recovery.js" },
+        { "name": "statechange", "kind": "listens", "file": "js/audio-recovery.js" },
+        { "name": "click", "kind": "listens", "file": "js/audio-recovery.js" },
+        { "name": "statechange", "kind": "listens", "file": "js/piano.js" }
+      ],
+      "handlers": [
+        { "name": "onStatus", "file": "js/audio-recovery.js" },
+        { "name": "onStateChange", "file": "js/audio-recovery.js" },
+        { "name": "stopPractice", "file": "js/app.js" },
+        { "name": "showMicBlocked", "file": "js/app.js" }
+      ],
+      "diagrams": [
+        { "index": 0, "kind": "stateDiagram-v2", "states": ["Blocked", "Fresh", "Session", "SoundOk", "Suspect"] }
+      ]
+    },
+    {
+      "id": "P11",
+      "doc": "docs/state-machines/practice-and-modes.md",
+      "heading": "### P11. Shared audio context",
+      "files": ["js/piano.js", "js/practice-engine.js"],
+      "storageKeys": [],
+      "events": [
+        { "name": "statechange", "kind": "listens", "file": "js/piano.js" },
+        { "name": "visibilitychange", "kind": "listens", "file": "js/piano.js" },
+        { "name": "pageshow", "kind": "listens", "file": "js/piano.js" },
+        { "name": "focus", "kind": "listens", "file": "js/piano.js" },
+        { "name": "pointerdown", "kind": "listens", "file": "js/piano.js" },
+        { "name": "statechange", "kind": "listens", "file": "js/practice-engine.js" }
+      ],
+      "handlers": [
+        { "name": "ensure", "file": "js/piano.js" },
+        { "name": "unlock", "file": "js/piano.js" },
+        { "name": "resume", "file": "js/piano.js" }
+      ],
+      "diagrams": [
+        { "index": 0, "kind": "stateDiagram-v2", "states": ["Closed", "Frozen", "Interrupted", "None", "Running", "Suspended"] }
+      ]
+    },
+    {
+      "id": "P12",
+      "doc": "docs/state-machines/practice-and-modes.md",
+      "heading": "### P12. Screen wake lock",
+      "files": ["js/wake-lock.js"],
+      "storageKeys": [],
+      "events": [
+        { "name": "visibilitychange", "kind": "listens", "file": "js/wake-lock.js" },
+        { "name": "release", "kind": "listens", "file": "js/wake-lock.js" }
+      ],
+      "handlers": [],
+      "diagrams": [
+        { "index": 0, "kind": "stateDiagram-v2", "states": ["Asking", "Held", "None", "Refused"] }
+      ]
+    },
+    {
+      "id": "P13",
+      "doc": "docs/state-machines/practice-and-modes.md",
+      "heading": "### P13. Pitch picture run",
+      "files": ["js/pitch-visualizer.js", "js/app.js"],
+      "storageKeys": [],
+      "events": [],
+      "handlers": [
+        { "name": "haltTake", "file": "js/app.js" },
+        { "name": "scoringPitch", "file": "js/practice-engine.js" },
+        { "name": "start", "file": "js/pitch-visualizer.js" }
+      ],
+      "diagrams": [
+        { "index": 0, "kind": "stateDiagram-v2", "states": ["External", "Idle", "Standalone", "Stopped"] }
+      ]
+    },
+    {
+      "id": "P1",
+      "doc": "docs/state-machines/routines-and-path.md",
+      "heading": "### P1. Tu camino earned and seen flags",
+      "files": ["js/voice-path.js", "js/storage.js", "js/sync.js"],
+      "storageKeys": [
+        { "key": "vt_achievements_v1", "area": "localStorage", "file": "js/storage.js" },
+        { "key": "progress", "area": "d1", "file": "workers/entitlements/src/progress.js" }
+      ],
+      "events": [],
+      "handlers": [
+        { "name": "unseen", "file": "js/voice-path.js" },
+        { "name": "markSeen", "file": "js/voice-path.js" },
+        { "name": "readFlags", "file": "js/voice-path.js" },
+        { "name": "evaluate", "file": "js/voice-path.js" },
+        { "name": "clearProfileData", "file": "js/storage.js" }
+      ],
+      "diagrams": [
+        { "index": 0, "kind": "stateDiagram-v2", "states": ["Init", "LegacyPending", "LegacySeen", "LogroAbsent", "LogroSeen", "LogroUnseen", "StageAbsent", "StageSeen", "StageUnseen", "Uninit"] }
+      ]
+    },
+    {
+      "id": "P2",
+      "doc": "docs/state-machines/routines-and-path.md",
+      "heading": "### P2. News on one page",
+      "files": ["js/voice-path.js", "js/app.js"],
+      "storageKeys": [
+        { "key": "vt_achievements_v1", "area": "localStorage", "file": "js/storage.js" }
+      ],
+      "events": [
+        { "name": "storage", "kind": "listens", "file": "js/app.js" }
+      ],
+      "handlers": [
+        { "name": "evaluate", "file": "js/voice-path.js" },
+        { "name": "markSeen", "file": "js/voice-path.js" },
+        { "name": "renderHistory", "file": "js/app.js" },
+        { "name": "renderValuePulse", "file": "js/app.js" }
+      ],
+      "diagrams": [
+        { "index": 0, "kind": "stateDiagram-v2", "states": ["Armed", "NewsWaiting", "NoNews", "OnScreen", "Stuck"] }
+      ]
+    },
+    {
+      "id": "P3",
+      "doc": "docs/state-machines/routines-and-path.md",
+      "heading": "### P3. Hide switch",
+      "files": ["js/voice-path.js", "js/daily-loop.js", "js/storage.js"],
+      "storageKeys": [
+        { "key": "vt_loop_v1", "area": "localStorage", "file": "js/storage.js" },
+        { "key": "progress", "area": "d1", "file": "workers/entitlements/src/progress.js" }
+      ],
+      "events": [
+        { "name": "path_hide", "kind": "beacon", "file": "js/voice-path.js" }
+      ],
+      "handlers": [
+        { "name": "setHidden", "file": "js/voice-path.js" },
+        { "name": "setPathOff", "file": "js/daily-loop.js" },
+        { "name": "merge", "file": "js/daily-loop.js" }
+      ],
+      "diagrams": [
+        { "index": 0, "kind": "stateDiagram-v2", "states": ["PathHidden", "Shown", "Withheld"] }
+      ]
+    },
+    {
+      "id": "P4",
+      "doc": "docs/state-machines/routines-and-path.md",
+      "heading": "### P4. Experiment arm and exposure",
+      "files": ["js/voice-path.js", "js/experiments.js"],
+      "storageKeys": [
+        { "key": "vt_ab_v1", "area": "localStorage", "file": "js/experiments.js" }
+      ],
+      "events": [],
+      "handlers": [
+        { "name": "evaluate", "file": "js/voice-path.js" },
+        { "name": "variant", "file": "js/experiments.js" },
+        { "name": "exposeOnce", "file": "js/experiments.js" }
+      ],
+      "diagrams": [
+        { "index": 0, "kind": "stateDiagram-v2", "states": ["Exposed", "NoneArm", "NotExposed", "Served"] }
+      ]
+    },
+    {
+      "id": "P5",
+      "doc": "docs/state-machines/routines-and-path.md",
+      "heading": "### P5. Handover wait, as Tu camino sees it",
+      "files": ["js/voice-path.js", "js/sync.js"],
+      "storageKeys": [
+        { "key": "vt_sync_handover_v1", "area": "localStorage", "file": "js/sync.js" },
+        { "key": "vt_sync_owner_v1", "area": "localStorage", "file": "js/sync.js" }
+      ],
+      "events": [
+        { "name": "VTSync.onChange", "kind": "callback", "file": "js/voice-path.js" },
+        { "name": "VTAccount.onChange", "kind": "callback", "file": "js/voice-path.js" }
+      ],
+      "handlers": [
+        { "name": "evaluate", "file": "js/voice-path.js" },
+        { "name": "markSeen", "file": "js/voice-path.js" },
+        { "name": "noteSet", "file": "js/voice-path.js" },
+        { "name": "noteTake", "file": "js/voice-path.js" },
+        { "name": "setHidden", "file": "js/voice-path.js" },
+        { "name": "fileSaid", "file": "js/voice-path.js" },
+        { "name": "getStatus", "file": "js/sync.js" },
+        { "name": "onChange", "file": "js/sync.js" }
+      ],
+      "diagrams": [
+        { "index": 0, "kind": "stateDiagram-v2", "states": ["NotWaiting", "SaidBack", "WaitEnded", "WaitingNow"] }
+      ]
+    },
+    {
+      "id": "P6",
+      "doc": "docs/state-machines/routines-and-path.md",
+      "heading": "### P6. This tab's takes, for the warm-up logro",
+      "files": ["js/voice-path.js", "js/practice-days.js", "js/storage.js"],
+      "storageKeys": [
+        { "key": "vt_path_takes_v1", "area": "sessionStorage", "file": "js/voice-path.js" },
+        { "key": "vt_achievements_v1", "area": "localStorage", "file": "js/storage.js" },
+        { "key": "progress", "area": "d1", "file": "workers/entitlements/src/progress.js" }
+      ],
+      "events": [
+        { "name": "vt:practice-recorded", "kind": "listens", "file": "js/voice-path.js" },
+        { "name": "vt:practice-recorded", "kind": "dispatches", "file": "js/practice-days.js" }
+      ],
+      "handlers": [
+        { "name": "noteTake", "file": "js/voice-path.js" },
+        { "name": "getSessionToken", "file": "js/account.js" }
+      ],
+      "diagrams": [
+        { "index": 0, "kind": "stateDiagram-v2", "states": ["Evidence", "NoWarmUp", "TakesEmpty", "WarmUp"] }
+      ]
+    },
+    {
+      "id": "P7",
+      "doc": "docs/state-machines/routines-and-path.md",
+      "heading": "### P7. Jump from the home button to the card",
+      "files": ["js/voice-path.js", "js/app.js"],
+      "storageKeys": [],
+      "events": [
+        { "name": "click", "kind": "listens", "file": "js/voice-path.js" }
+      ],
+      "handlers": [
+        { "name": "historyDrawn", "file": "js/voice-path.js" },
+        { "name": "renderHistory", "file": "js/app.js" },
+        { "name": "openProgress", "file": "js/site-layout.js" }
+      ],
+      "diagrams": [
+        { "index": 0, "kind": "stateDiagram-v2", "states": ["Consumed", "Expired", "JumpIdle", "Wanted"] }
+      ]
+    },
+    {
+      "id": "P8",
+      "doc": "docs/state-machines/routines-and-path.md",
+      "heading": "### P8. Historial and the design-b progress tabs",
+      "files": ["js/app.js", "js/site-layout.js"],
+      "storageKeys": [
+        { "key": "vt_recordings_db", "area": "indexedDB", "file": "js/storage.js" },
+        { "key": "vt_progress_v1", "area": "localStorage", "file": "js/storage.js" },
+        { "key": "vt_days_v1", "area": "localStorage", "file": "js/storage.js" },
+        { "key": "vt_reviews_v1", "area": "localStorage", "file": "js/storage.js" }
+      ],
+      "events": [
+        { "name": "storage", "kind": "listens", "file": "js/app.js" },
+        { "name": "VTSync.onDataChange", "kind": "callback", "file": "js/app.js" },
+        { "name": "click", "kind": "listens", "file": "js/site-layout.js" },
+        { "name": "touchstart", "kind": "listens", "file": "js/site-layout.js" },
+        { "name": "touchend", "kind": "listens", "file": "js/site-layout.js" }
+      ],
+      "handlers": [
+        { "name": "renderHistory", "file": "js/app.js" },
+        { "name": "renderValuePulse", "file": "js/app.js" },
+        { "name": "compute", "file": "js/value-pulse.js" },
+        { "name": "renderCard", "file": "js/voice-path.js" },
+        { "name": "summary", "file": "js/practice-days.js" },
+        { "name": "openProgress", "file": "js/site-layout.js" }
+      ],
+      "diagrams": [
+        { "index": 0, "kind": "stateDiagram-v2", "states": ["HistDrawn", "HistError", "HistLoading", "HomeView", "TabHistory", "TabProfiles", "TabStats"] }
+      ]
+    },
+    {
+      "id": "P9",
+      "doc": "docs/state-machines/routines-and-path.md",
+      "heading": "### P9. Report dialog",
+      "files": ["js/reports.js", "workers/entitlements/src/reports.js"],
+      "storageKeys": [
+        { "key": "vt_report_draft_v1", "area": "sessionStorage", "file": "js/reports.js" },
+        { "key": "reports", "area": "d1", "file": "workers/entitlements/src/reports.js" }
+      ],
+      "events": [
+        { "name": "click", "kind": "listens", "file": "js/reports.js" },
+        { "name": "input", "kind": "listens", "file": "js/reports.js" },
+        { "name": "submit", "kind": "listens", "file": "js/reports.js" },
+        { "name": "keydown", "kind": "listens", "file": "js/reports.js" },
+        { "name": "POST /v1/reports", "kind": "route", "file": "workers/entitlements/src/reports.js" },
+        { "name": "GET /v1/reports/mine", "kind": "route", "file": "workers/entitlements/src/reports.js" }
+      ],
+      "handlers": [
+        { "name": "open", "file": "js/reports.js" },
+        { "name": "close", "file": "js/reports.js" },
+        { "name": "send", "file": "js/reports.js" },
+        { "name": "request", "file": "js/account.js" }
+      ],
+      "diagrams": [
+        { "index": 0, "kind": "stateDiagram-v2", "states": ["RepClosed", "RepDraft", "RepFailure", "RepForm", "RepSending", "RepThanks"] }
+      ]
+    },
+    {
+      "id": "P10",
+      "doc": "docs/state-machines/routines-and-path.md",
+      "heading": "### P10. Scoring",
+      "files": ["js/metrics.js"],
+      "storageKeys": [],
+      "events": [],
+      "handlers": [
+        { "name": "compute", "file": "js/metrics.js" },
+        { "name": "rateTake", "file": "js/app.js" },
+        { "name": "relabelExercise", "file": "js/app.js" }
+      ],
+      "diagrams": [
+        { "index": 0, "kind": "stateDiagram-v2", "states": ["NotRated", "ScoreOut", "Scored", "Skipped", "ValuesIn"] }
+      ]
+    },
+    {
+      "id": "R1",
+      "doc": "docs/state-machines/routines-and-path.md",
+      "heading": "### R1. Guided routine session",
+      "files": ["js/session.js", "js/app.js", "js/daily-loop.js", "js/session-sets.js", "js/storage.js"],
+      "storageKeys": [
+        { "key": "vt_session_v1", "area": "localStorage", "file": "js/storage.js" }
+      ],
+      "events": [
+        { "name": "click", "kind": "listens", "file": "js/app.js" },
+        { "name": "keydown", "kind": "listens", "file": "js/app.js" }
+      ],
+      "handlers": [
+        { "name": "currentExerciseId", "file": "js/session.js" },
+        { "name": "startStructured", "file": "js/app.js" },
+        { "name": "recordPracticeIfDue", "file": "js/app.js" },
+        { "name": "onRoutineComplete", "file": "js/daily-loop.js" },
+        { "name": "scopedKey", "file": "js/storage.js" },
+        { "name": "clearProfileData", "file": "js/storage.js" }
+      ],
+      "diagrams": [
+        { "index": 0, "kind": "stateDiagram-v2", "states": ["Active", "Asking", "Completed", "NoSession", "Paused"] }
+      ]
+    },
+    {
+      "id": "R2",
+      "doc": "docs/state-machines/routines-and-path.md",
+      "heading": "### R2. Day ledger rows",
+      "files": ["js/practice-days.js", "js/app.js", "js/sync.js", "js/storage.js"],
+      "storageKeys": [
+        { "key": "vt_days_v1", "area": "localStorage", "file": "js/storage.js" },
+        { "key": "vt_progress_v1", "area": "localStorage", "file": "js/storage.js" },
+        { "key": "vt_hold_logs_v1", "area": "localStorage", "file": "js/storage.js" },
+        { "key": "progress", "area": "d1", "file": "workers/entitlements/src/progress.js" }
+      ],
+      "events": [
+        { "name": "vt:practice-recorded", "kind": "dispatches", "file": "js/practice-days.js" }
+      ],
+      "handlers": [
+        { "name": "read", "file": "js/practice-days.js" },
+        { "name": "summary", "file": "js/practice-days.js" },
+        { "name": "span", "file": "js/practice-days.js" },
+        { "name": "countDays", "file": "js/practice-days.js" },
+        { "name": "record", "file": "js/practice-days.js" },
+        { "name": "merge", "file": "js/practice-days.js" }
+      ],
+      "diagrams": [
+        { "index": 0, "kind": "stateDiagram-v2", "states": ["Basics", "Before", "Counted", "DayDone", "Future", "Missed", "NoRow", "Rest", "Today"] }
+      ]
+    },
+    {
+      "id": "R3",
+      "doc": "docs/state-machines/routines-and-path.md",
+      "heading": "### R3. Rest-day bank",
+      "files": ["js/practice-days.js", "js/reminders.js", "js/daily-loop.js", "js/storage.js"],
+      "storageKeys": [
+        { "key": "vt_days_v1", "area": "localStorage", "file": "js/storage.js" },
+        { "key": "progress", "area": "d1", "file": "workers/entitlements/src/progress.js" }
+      ],
+      "events": [],
+      "handlers": [
+        { "name": "read", "file": "js/practice-days.js" },
+        { "name": "earnRest", "file": "js/practice-days.js" },
+        { "name": "normalize", "file": "js/practice-days.js" },
+        { "name": "ackRest", "file": "js/practice-days.js" },
+        { "name": "merge", "file": "js/practice-days.js" }
+      ],
+      "diagrams": [
+        { "index": 0, "kind": "stateDiagram-v2", "states": ["Empty", "Full", "Partial", "Pending", "Quiet", "Told"] }
+      ]
+    },
+    {
+      "id": "R4",
+      "doc": "docs/state-machines/routines-and-path.md",
+      "heading": "### R4. Daily loop memory",
+      "files": ["js/daily-loop.js", "js/sync.js", "js/storage.js"],
+      "storageKeys": [
+        { "key": "vt_loop_v1", "area": "localStorage", "file": "js/storage.js" },
+        { "key": "progress", "area": "d1", "file": "workers/entitlements/src/progress.js" }
+      ],
+      "events": [],
+      "handlers": [
+        { "name": "readLoop", "file": "js/daily-loop.js" },
+        { "name": "merge", "file": "js/daily-loop.js" }
+      ],
+      "diagrams": [
+        { "index": 0, "kind": "stateDiagram-v2", "states": ["Drawn", "GoalChosen", "GoalUnset", "LoopAbsent", "LoopStored", "TierNone", "TierPicked", "Waiting"] }
+      ]
+    },
+    {
+      "id": "R5",
+      "doc": "docs/state-machines/routines-and-path.md",
+      "heading": "### R5. Home start panel",
+      "files": ["js/daily-loop.js", "js/app.js", "index.html"],
+      "storageKeys": [
+        { "key": "vt_days_v1", "area": "localStorage", "file": "js/storage.js" },
+        { "key": "vt_loop_v1", "area": "localStorage", "file": "js/storage.js" },
+        { "key": "vt_session_v1", "area": "localStorage", "file": "js/storage.js" },
+        { "key": "vt_ab_v1", "area": "localStorage", "file": "js/experiments.js" }
+      ],
+      "events": [
+        { "name": "storage", "kind": "listens", "file": "js/app.js" },
+        { "name": "visibilitychange", "kind": "listens", "file": "js/app.js" },
+        { "name": "VTSync.onDataChange", "kind": "callback", "file": "js/app.js" }
+      ],
+      "handlers": [
+        { "name": "guidedOpen", "file": "js/daily-loop.js" },
+        { "name": "summary", "file": "js/practice-days.js" }
+      ],
+      "diagrams": [
+        { "index": 0, "kind": "stateDiagram-v2", "states": ["Back", "Classic", "First", "Go", "Guided", "LoopPanel", "PanelDone", "Sang"] }
+      ]
+    },
+    {
+      "id": "R6",
+      "doc": "docs/state-machines/routines-and-path.md",
+      "heading": "### R6. Routine completion verdict",
+      "files": ["js/daily-loop.js", "js/session-sets.js"],
+      "storageKeys": [
+        { "key": "vt_days_v1", "area": "localStorage", "file": "js/storage.js" },
+        { "key": "vt_loop_v1", "area": "localStorage", "file": "js/storage.js" }
+      ],
+      "events": [],
+      "handlers": [
+        { "name": "onRoutineComplete", "file": "js/daily-loop.js" },
+        { "name": "markBasics", "file": "js/practice-days.js" }
+      ],
+      "diagrams": [
+        { "index": 0, "kind": "stateDiagram-v2", "states": ["CountedAgain", "CountedFirst", "Finished", "NotCounted", "Plain", "SetCard"] }
+      ]
+    },
+    {
+      "id": "R7",
+      "doc": "docs/state-machines/routines-and-path.md",
+      "heading": "### R7. Practice reminder",
+      "files": ["js/reminders.js", "js/app.js", "index.html"],
+      "storageKeys": [
+        { "key": "vt_reminders_v1", "area": "localStorage", "file": "js/reminders.js" }
+      ],
+      "events": [
+        { "name": "visibilitychange", "kind": "listens", "file": "js/app.js" },
+        { "name": "storage", "kind": "listens", "file": "js/app.js" },
+        { "name": "click", "kind": "listens", "file": "js/app.js" }
+      ],
+      "handlers": [
+        { "name": "markNotified", "file": "js/reminders.js" },
+        { "name": "isDue", "file": "js/reminders.js" },
+        { "name": "practicedToday", "file": "js/reminders.js" },
+        { "name": "summary", "file": "js/practice-days.js" },
+        { "name": "noteEntries", "file": "js/reminders.js" },
+        { "name": "switchOnLate", "file": "js/reminders.js" },
+        { "name": "seenSkips", "file": "js/reminders.js" }
+      ],
+      "diagrams": [
+        { "index": 0, "kind": "stateDiagram-v2", "states": ["BannerHidden", "BannerShown", "Due", "Off", "Owed0", "StoredOn", "Told"] }
+      ]
+    },
+    {
+      "id": "R8",
+      "doc": "docs/state-machines/routines-and-path.md",
+      "heading": "### R8. Value pulse, the sessions goal and the upgrade prompt",
+      "files": ["js/value-pulse.js", "js/app.js", "js/storage.js"],
+      "storageKeys": [
+        { "key": "vt_goals_v1", "area": "localStorage", "file": "js/storage.js" },
+        { "key": "vt_value_prompt_", "area": "sessionStorage", "file": "js/value-pulse.js" },
+        { "key": "vt_progress_v1", "area": "localStorage", "file": "js/storage.js" },
+        { "key": "vt_days_v1", "area": "localStorage", "file": "js/storage.js" },
+        { "key": "progress", "area": "d1", "file": "workers/entitlements/src/progress.js" },
+        { "key": "vt_week_plan_v1", "area": "localStorage", "file": "js/storage.js" }
+      ],
+      "events": [
+        { "name": "click", "kind": "listens", "file": "js/app.js" }
+      ],
+      "handlers": [
+        { "name": "compute", "file": "js/value-pulse.js" },
+        { "name": "dismiss", "file": "js/value-pulse.js" }
+      ],
+      "diagrams": [
+        { "index": 0, "kind": "stateDiagram-v2", "states": ["GoalMet", "GoalUnder", "PromptCand", "PromptDismissed", "PromptNone"] }
+      ]
+    },
+    {
+      "id": "R9",
+      "doc": "docs/state-machines/routines-and-path.md",
+      "heading": "### R9. Loop and set dialogs",
+      "files": ["js/daily-loop.js", "js/session-sets.js", "js/app.js"],
+      "storageKeys": [],
+      "events": [
+        { "name": "popstate", "kind": "listens", "file": "js/app.js" },
+        { "name": "keydown", "kind": "listens", "file": "js/daily-loop.js" },
+        { "name": "click", "kind": "listens", "file": "js/daily-loop.js" },
+        { "name": "keydown", "kind": "listens", "file": "js/session-sets.js" },
+        { "name": "click", "kind": "listens", "file": "js/session-sets.js" },
+        { "name": "pointerup", "kind": "listens", "file": "js/session-sets.js" }
+      ],
+      "handlers": [
+        { "name": "closeDialogs", "file": "js/daily-loop.js" },
+        { "name": "closeDialogs", "file": "js/session-sets.js" }
+      ],
+      "diagrams": [
+        { "index": 0, "kind": "stateDiagram-v2", "states": ["DialogClosed", "DialogOpen"] }
+      ]
+    },
+    {
+      "id": "SH1",
+      "doc": "docs/state-machines/shell.md",
+      "heading": "### SH1. Boot hold and first paint",
+      "files": ["js/boot-head.js", "js/frame-guard.js", "js/i18n-early.js", "js/boot-ready.js", "js/i18n.js"],
+      "storageKeys": [
+        { "key": "vt_lang_seen_v1", "area": "localStorage", "file": "js/boot-head.js" },
+        { "key": "vt_lang", "area": "localStorage", "file": "js/boot-head.js" },
+        { "key": "vt_lang_link", "area": "sessionStorage", "file": "js/boot-head.js" },
+        { "key": "vt_days_v1", "area": "localStorage", "file": "js/boot-head.js" },
+        { "key": "vt_progress_v1", "area": "localStorage", "file": "js/boot-head.js" },
+        { "key": "vt_settings_v1", "area": "localStorage", "file": "js/boot-head.js" },
+        { "key": "vt_profiles_v1", "area": "localStorage", "file": "js/boot-head.js" },
+        { "key": "vt_tour_v1", "area": "localStorage", "file": "js/boot-head.js" },
+        { "key": "vt_mic_sens", "area": "localStorage", "file": "js/boot-head.js" },
+        { "key": "vt_probe", "area": "localStorage", "file": "js/boot-head.js" },
+        { "key": "vt_probe", "area": "sessionStorage", "file": "js/boot-head.js" }
+      ],
+      "events": [
+        { "name": "load", "kind": "listens", "file": "js/boot-head.js" },
+        { "name": "error", "kind": "listens", "file": "js/boot-head.js" },
+        { "name": "DOMContentLoaded", "kind": "listens", "file": "js/boot-ready.js" },
+        { "name": "load", "kind": "listens", "file": "js/boot-ready.js" }
+      ],
+      "handlers": [
+        { "name": "letGo", "file": "js/boot-head.js" },
+        { "name": "resolve", "file": "js/boot-head.js" },
+        { "name": "init", "file": "js/i18n.js" },
+        { "name": "startLang", "file": "js/i18n.js" }
+      ],
+      "diagrams": [
+        { "index": 0, "kind": "stateDiagram-v2", "states": ["Framed", "Held", "HeldEn", "LetGo", "NoHold", "Ready", "Seen", "Translated", "Unseen"] }
+      ]
+    },
+    {
+      "id": "SH2",
+      "doc": "docs/state-machines/shell.md",
+      "heading": "### SH2. Interface language",
+      "files": ["js/boot-head.js", "js/i18n.js", "js/app.js"],
+      "storageKeys": [
+        { "key": "vt_lang", "area": "localStorage", "file": "js/boot-head.js" },
+        { "key": "vt_lang", "area": "localStorage", "file": "js/i18n.js" },
+        { "key": "vt_lang_link", "area": "sessionStorage", "file": "js/boot-head.js" }
+      ],
+      "events": [
+        { "name": "pageshow", "kind": "listens", "file": "js/i18n.js" }
+      ],
+      "handlers": [
+        { "name": "setLang", "file": "js/i18n.js" },
+        { "name": "showLang", "file": "js/i18n.js" },
+        { "name": "applyDom", "file": "js/i18n.js" },
+        { "name": "resolve", "file": "js/boot-head.js" },
+        { "name": "switchExerciseLanguage", "file": "js/app.js" },
+        { "name": "takeModeResult", "file": "js/app.js" },
+        { "name": "onChange", "file": "js/app.js" }
+      ],
+      "diagrams": [
+        { "index": 0, "kind": "stateDiagram-v2", "states": ["Chosen", "En", "Es", "Guess", "Linked"] }
+      ]
+    },
+    {
+      "id": "SH3",
+      "doc": "docs/state-machines/shell.md",
+      "heading": "### SH3. Site design and its visit clock",
+      "files": ["js/site-version.js", "js/experiments.js"],
+      "storageKeys": [
+        { "key": "vt_site_version_v1", "area": "localStorage", "file": "js/site-version.js" }
+      ],
+      "events": [
+        { "name": "vt:site-version", "kind": "dispatches", "file": "js/site-version.js" },
+        { "name": "storage", "kind": "listens", "file": "js/site-version.js" },
+        { "name": "visibilitychange", "kind": "listens", "file": "js/site-version.js" },
+        { "name": "pagehide", "kind": "listens", "file": "js/site-version.js" },
+        { "name": "pageshow", "kind": "listens", "file": "js/site-version.js" },
+        { "name": "pointerdown", "kind": "listens", "file": "js/site-version.js" },
+        { "name": "keydown", "kind": "listens", "file": "js/site-version.js" },
+        { "name": "touchstart", "kind": "listens", "file": "js/site-version.js" },
+        { "name": "scroll", "kind": "listens", "file": "js/site-version.js" }
+      ],
+      "handlers": [
+        { "name": "settleDefault", "file": "js/site-version.js" },
+        { "name": "rememberDefault", "file": "js/site-version.js" },
+        { "name": "mayCount", "file": "js/site-version.js" },
+        { "name": "touchVisit", "file": "js/site-version.js" },
+        { "name": "forgetCounts", "file": "js/site-version.js" },
+        { "name": "exposeOnce", "file": "js/experiments.js" }
+      ],
+      "diagrams": [
+        { "index": 0, "kind": "stateDiagram-v2", "states": ["Chosen", "DefA", "DefArm", "Idle", "Preview", "Timing"] }
+      ]
+    },
+    {
+      "id": "SH4",
+      "doc": "docs/state-machines/shell.md",
+      "heading": "### SH4. Progreso tabs and catalog folds",
+      "files": ["js/site-layout.js"],
+      "storageKeys": [],
+      "events": [
+        { "name": "vt:site-version", "kind": "listens", "file": "js/site-layout.js" },
+        { "name": "touchstart", "kind": "listens", "file": "js/site-layout.js" },
+        { "name": "touchend", "kind": "listens", "file": "js/site-layout.js" }
+      ],
+      "handlers": [
+        { "name": "openProgress", "file": "js/site-layout.js" }
+      ],
+      "diagrams": [
+        { "index": 0, "kind": "stateDiagram-v2", "states": ["HistTab", "Off", "PlanTab", "ProfTab", "Progreso", "StatsTab"] }
+      ]
+    },
+    {
+      "id": "SH5",
+      "doc": "docs/state-machines/shell.md",
+      "heading": "### SH5. Views and addresses",
+      "files": ["js/app.js"],
+      "storageKeys": [],
+      "events": [
+        { "name": "popstate", "kind": "listens", "file": "js/app.js" },
+        { "name": "pagehide", "kind": "listens", "file": "js/app.js" }
+      ],
+      "handlers": [
+        { "name": "onRoute", "file": "js/app.js" },
+        { "name": "settleOwnBack", "file": "js/app.js" },
+        { "name": "tourShow", "file": "js/app.js" },
+        { "name": "leaveExercise", "file": "js/app.js" },
+        { "name": "forceOpenExercise", "file": "js/app.js" },
+        { "name": "closeOverPageForRoute", "file": "js/app.js" },
+        { "name": "renderHistory", "file": "js/app.js" },
+        { "name": "renderPlan", "file": "js/app.js" }
+      ],
+      "diagrams": [
+        { "index": 0, "kind": "stateDiagram-v2", "states": ["Exercise", "History", "Home", "Pages", "PendingBack", "Plan", "TourStop"] }
+      ]
+    },
+    {
+      "id": "SH6",
+      "doc": "docs/state-machines/shell.md",
+      "heading": "### SH6. Exercise player, shell side",
+      "files": ["js/app.js", "js/tour.js", "js/storage.js"],
+      "storageKeys": [
+        { "key": "vt_progress_v1", "area": "localStorage", "file": "js/storage.js" },
+        { "key": "vt_days_v1", "area": "localStorage", "file": "js/storage.js" },
+        { "key": "vt_mic_primed_v1", "area": "localStorage", "file": "js/tour.js" }
+      ],
+      "events": [
+        { "name": "visibilitychange", "kind": "listens", "file": "js/app.js" },
+        { "name": "pagehide", "kind": "listens", "file": "js/app.js" }
+      ],
+      "handlers": [
+        { "name": "recordPracticeIfDue", "file": "js/app.js" },
+        { "name": "completeExercise", "file": "js/app.js" },
+        { "name": "leaveExercise", "file": "js/app.js" },
+        { "name": "forceOpenExercise", "file": "js/app.js" },
+        { "name": "advanceStructured", "file": "js/app.js" },
+        { "name": "endStructured", "file": "js/app.js" },
+        { "name": "stopPractice", "file": "js/app.js" },
+        { "name": "pauseTakePlayers", "file": "js/app.js" }
+      ],
+      "diagrams": [
+        { "index": 0, "kind": "stateDiagram-v2", "states": ["Blocked", "Ended", "Live", "Opened", "Primer", "Rated", "Starting", "StepDone", "Stopped"] }
+      ]
+    },
+    {
+      "id": "SH7",
+      "doc": "docs/state-machines/shell.md",
+      "heading": "### SH7. Leave question",
+      "files": ["js/app.js"],
+      "storageKeys": [],
+      "events": [
+        { "name": "popstate", "kind": "listens", "file": "js/app.js" }
+      ],
+      "handlers": [
+        { "name": "shouldPromptOnLeave", "file": "js/app.js" },
+        { "name": "promptLeaveExercise", "file": "js/app.js" },
+        { "name": "leaveExercise", "file": "js/app.js" },
+        { "name": "startPractice", "file": "js/app.js" },
+        { "name": "followRatedTake", "file": "js/app.js" }
+      ],
+      "diagrams": [
+        { "index": 0, "kind": "stateDiagram-v2", "states": ["Asking", "Closed", "SaveChosen"] }
+      ]
+    },
+    {
+      "id": "SH8",
+      "doc": "docs/state-machines/shell.md",
+      "heading": "### SH8. Guided session banner",
+      "files": ["js/app.js", "js/session.js", "js/storage.js"],
+      "storageKeys": [
+        { "key": "vt_session_v1", "area": "localStorage", "file": "js/storage.js" }
+      ],
+      "events": [
+        { "name": "storage", "kind": "listens", "file": "js/app.js" }
+      ],
+      "handlers": [
+        { "name": "advanceStructured", "file": "js/app.js" },
+        { "name": "start", "file": "js/session.js" }
+      ],
+      "diagrams": [
+        { "index": 0, "kind": "stateDiagram-v2", "states": ["Active", "Completed", "EndAsking", "None", "Paused", "Stale"] }
+      ]
+    },
+    {
+      "id": "SH9",
+      "doc": "docs/state-machines/shell.md",
+      "heading": "### SH9. Dialog stack",
+      "files": ["js/focus-trap.js", "js/app.js", "js/tour.js", "js/reports.js"],
+      "storageKeys": [
+        { "key": "vt_report_draft_v1", "area": "sessionStorage", "file": "js/reports.js" }
+      ],
+      "events": [
+        { "name": "keydown", "kind": "listens", "file": "js/focus-trap.js" },
+        { "name": "focusin", "kind": "listens", "file": "js/focus-trap.js" },
+        { "name": "keydown", "kind": "listens", "file": "js/app.js" },
+        { "name": "popstate", "kind": "listens", "file": "js/app.js" },
+        { "name": "keydown", "kind": "listens", "file": "js/tour.js" },
+        { "name": "keydown", "kind": "listens", "file": "js/reports.js" }
+      ],
+      "handlers": [
+        { "name": "onKeydown", "file": "js/focus-trap.js" },
+        { "name": "onFocusIn", "file": "js/focus-trap.js" },
+        { "name": "restore", "file": "js/focus-trap.js" },
+        { "name": "release", "file": "js/focus-trap.js" }
+      ],
+      "diagrams": [
+        { "index": 0, "kind": "stateDiagram-v2", "states": ["NoDialog", "One", "Stacked", "StaleTrap", "TourOver"] }
+      ]
+    },
+    {
+      "id": "SH10",
+      "doc": "docs/state-machines/shell.md",
+      "heading": "### SH10. Site tour, help packs and mic primer",
+      "files": ["js/tour.js", "js/app.js"],
+      "storageKeys": [
+        { "key": "vt_tour_v1", "area": "localStorage", "file": "js/tour.js" },
+        { "key": "vt_tour_auto_v1", "area": "localStorage", "file": "js/tour.js" },
+        { "key": "vt_ui_tour_seen_v1", "area": "localStorage", "file": "js/tour.js" },
+        { "key": "vt_ui_tour_off_v1", "area": "localStorage", "file": "js/tour.js" },
+        { "key": "vt_mic_primed_v1", "area": "localStorage", "file": "js/tour.js" }
+      ],
+      "events": [
+        { "name": "keydown", "kind": "listens", "file": "js/tour.js" },
+        { "name": "popstate", "kind": "listens", "file": "js/app.js" }
+      ],
+      "handlers": [
+        { "name": "somethingIsAsking", "file": "js/tour.js" },
+        { "name": "end", "file": "js/tour.js" },
+        { "name": "tourShow", "file": "js/app.js" }
+      ],
+      "diagrams": [
+        { "index": 0, "kind": "stateDiagram-v2", "states": ["Dismissed", "Finished", "Idle", "NotDone", "Pack", "Primer", "SiteTour"] }
+      ]
+    },
+    {
+      "id": "SH11",
+      "doc": "docs/state-machines/shell.md",
+      "heading": "### SH11. Ask-first consent and the statistics queue",
+      "files": ["js/region-gate.js", "js/analytics.js", "js/privacy-switch.js"],
+      "storageKeys": [
+        { "key": "vt_eu_consent_v1", "area": "localStorage", "file": "js/region-gate.js" },
+        { "key": "vt_analytics_optout_v1", "area": "localStorage", "file": "js/analytics.js" },
+        { "key": "vt_analytics_v1", "area": "localStorage", "file": "js/analytics.js" }
+      ],
+      "events": [
+        { "name": "DOMContentLoaded", "kind": "listens", "file": "js/region-gate.js" },
+        { "name": "pagehide", "kind": "listens", "file": "js/analytics.js" },
+        { "name": "visibilitychange", "kind": "listens", "file": "js/analytics.js" },
+        { "name": "GET /v1/geo", "kind": "route", "file": "js/region-gate.js" }
+      ],
+      "handlers": [
+        { "name": "blockedReason", "file": "js/region-gate.js" },
+        { "name": "setConsent", "file": "js/region-gate.js" },
+        { "name": "notify", "file": "js/region-gate.js" },
+        { "name": "consent", "file": "js/region-gate.js" },
+        { "name": "onChange", "file": "js/region-gate.js" },
+        { "name": "inert", "file": "js/region-gate.js" },
+        { "name": "track", "file": "js/analytics.js" }
+      ],
+      "diagrams": [
+        { "index": 0, "kind": "stateDiagram-v2", "states": ["Denied", "Granted", "Never", "NonEu", "OptedOut", "Pending", "Unanswered"] }
+      ]
+    },
+    {
+      "id": "SH12",
+      "doc": "docs/state-machines/shell.md",
+      "heading": "### SH12. Experiment assignment and exposure",
+      "files": ["js/experiments.js", "js/experiments-config.js"],
+      "storageKeys": [
+        { "key": "vt_ab_v1", "area": "localStorage", "file": "js/experiments.js" }
+      ],
+      "events": [],
+      "handlers": [
+        { "name": "exposeOnce", "file": "js/experiments.js" },
+        { "name": "exposeServerArm", "file": "js/experiments.js" },
+        { "name": "assignment", "file": "js/experiments.js" },
+        { "name": "clientId", "file": "js/experiments.js" },
+        { "name": "inert", "file": "js/experiments.js" }
+      ],
+      "diagrams": [
+        { "index": 0, "kind": "stateDiagram-v2", "states": ["Assigned", "Disabled", "Exposed", "Forced", "Inert", "Server"] }
+      ]
+    },
+    {
+      "id": "SH13",
+      "doc": "docs/state-machines/shell.md",
+      "heading": "### SH13. Ad slots",
+      "files": ["js/ads.js", "js/ads-config.js", "js/app.js"],
+      "storageKeys": [
+        { "key": "vt_ads_last_home_v1", "area": "localStorage", "file": "js/ads.js" },
+        { "key": "vt_ads_last_post_v1", "area": "localStorage", "file": "js/ads.js" }
+      ],
+      "events": [],
+      "handlers": [
+        { "name": "slotBlocked", "file": "js/ads.js" },
+        { "name": "shouldShowAds", "file": "js/ads.js" }
+      ],
+      "diagrams": [
+        { "index": 0, "kind": "stateDiagram-v2", "states": ["Gate", "Off", "Shown", "Suppressed", "Throttled"] }
+      ]
+    },
+    {
+      "id": "SH14",
+      "doc": "docs/state-machines/shell.md",
+      "heading": "### SH14. Home and Historial banners",
+      "files": ["js/app.js", "js/value-pulse.js", "js/reminders.js"],
+      "storageKeys": [
+        { "key": "vt_reminders_v1", "area": "localStorage", "file": "js/reminders.js" },
+        { "key": "vt_wb_dismiss", "area": "sessionStorage", "file": "js/app.js" },
+        { "key": "vt_value_prompt_", "area": "sessionStorage", "file": "js/value-pulse.js" }
+      ],
+      "events": [
+        { "name": "visibilitychange", "kind": "listens", "file": "js/app.js" }
+      ],
+      "handlers": [
+        { "name": "showValueMoment", "file": "js/app.js" },
+        { "name": "renderRemindDue", "file": "js/app.js" },
+        { "name": "renderWelcomeBack", "file": "js/app.js" },
+        { "name": "valueMomentPaused", "file": "js/app.js" },
+        { "name": "markNotified", "file": "js/reminders.js" }
+      ],
+      "diagrams": [
+        { "index": 0, "kind": "stateDiagram-v2", "states": ["RHidden", "RShown", "VDismissed", "VHidden", "VShown", "WDismissed", "WHidden", "WShown"] }
+      ]
+    },
+    {
+      "id": "SH15",
+      "doc": "docs/state-machines/shell.md",
+      "heading": "### SH15. Kept storage and the Safari backup notice",
+      "files": ["js/keep-progress.js", "js/storage.js"],
+      "storageKeys": [
+        { "key": "vt_persist_asked_v1", "area": "localStorage", "file": "js/keep-progress.js" },
+        { "key": "vt_keep_notice_later_v1", "area": "localStorage", "file": "js/keep-progress.js" },
+        { "key": "askedThisPage", "area": "memory", "file": "js/keep-progress.js" }
+      ],
+      "events": [
+        { "name": "vt:saved", "kind": "dispatches", "file": "js/storage.js" },
+        { "name": "vt:saved", "kind": "listens", "file": "js/keep-progress.js" },
+        { "name": "VTAccount.onChange", "kind": "callback", "file": "js/keep-progress.js" }
+      ],
+      "handlers": [
+        { "name": "noteSaved", "file": "js/storage.js" },
+        { "name": "hasSavedPractice", "file": "js/storage.js" },
+        { "name": "askToKeep", "file": "js/keep-progress.js" },
+        { "name": "noticeFor", "file": "js/keep-progress.js" },
+        { "name": "render", "file": "js/keep-progress.js" },
+        { "name": "later", "file": "js/keep-progress.js" },
+        { "name": "toggleSteps", "file": "js/keep-progress.js" }
+      ],
+      "diagrams": [
+        { "index": 0, "kind": "stateDiagram-v2", "states": ["KAsked", "KBest", "KKept", "KStamped", "NHidden", "NLater", "NShown", "NSteps"] }
+      ]
+    },
+    {
+      "id": "AD1",
+      "doc": "docs/state-machines/worker-and-admin.md",
+      "heading": "### AD1. Admin page gate",
+      "files": ["js/admin.js", "admin.html", "js/account.js"],
+      "storageKeys": [
+        { "key": "vt_account_session_v1", "area": "localStorage", "file": "js/account.js" },
+        { "key": "gate", "area": "memory", "file": "js/admin.js" }
+      ],
+      "events": [
+        { "name": "storage", "kind": "listens", "file": "js/account.js" },
+        { "name": "pageshow", "kind": "listens", "file": "js/account.js" },
+        { "name": "VTAccount.onChange", "kind": "callback", "file": "js/admin.js" },
+        { "name": "GET /v1/auth/methods", "kind": "route", "file": "js/account.js" },
+        { "name": "GET /v1/me", "kind": "route", "file": "js/account.js" },
+        { "name": "GET /v1/admin/gift-codes", "kind": "route", "file": "js/admin.js" },
+        { "name": "POST /v1/auth/google", "kind": "route", "file": "js/account.js" },
+        { "name": "POST /v1/auth/logout", "kind": "route", "file": "js/account.js" }
+      ],
+      "handlers": [
+        { "name": "boot", "file": "js/admin.js" },
+        { "name": "showGate", "file": "js/admin.js" },
+        { "name": "clearWork", "file": "js/admin.js" },
+        { "name": "drawSignIn", "file": "js/admin.js" },
+        { "name": "api", "file": "js/admin.js" },
+        { "name": "failureText", "file": "js/admin.js" },
+        { "name": "refusedText", "file": "js/admin.js" },
+        { "name": "bindSession", "file": "js/admin.js" },
+        { "name": "followStoredSession", "file": "js/account.js" },
+        { "name": "refused", "file": "js/account.js" },
+        { "name": "refresh", "file": "js/account.js" },
+        { "name": "signOut", "file": "js/account.js" },
+        { "name": "ensureMethods", "file": "js/account.js" },
+        { "name": "renderGoogleButton", "file": "js/account.js" }
+      ],
+      "diagrams": [
+        { "index": 0, "kind": "stateDiagram-v2", "states": ["admin", "checking", "notAdmin", "signedOut", "unconfigured", "unreachable"] }
+      ]
+    },
+    {
+      "id": "AD2",
+      "doc": "docs/state-machines/worker-and-admin.md",
+      "heading": "### AD2. Lookup, give Pro and revoke",
+      "files": ["js/admin.js", "workers/entitlements/src/api.js", "workers/entitlements/src/grants.js", "workers/entitlements/src/ledger.js"],
+      "storageKeys": [
+        { "key": "lookupSeq", "area": "memory", "file": "js/admin.js" },
+        { "key": "lastLookup", "area": "memory", "file": "js/admin.js" },
+        { "key": "grants", "area": "d1", "file": "workers/entitlements/src/grants.js" },
+        { "key": "accounts", "area": "d1", "file": "workers/entitlements/src/grants.js" },
+        { "key": "license_links", "area": "d1", "file": "workers/entitlements/src/grants.js" },
+        { "key": "sessions", "area": "d1", "file": "workers/entitlements/src/api.js" },
+        { "key": "identities", "area": "d1", "file": "workers/entitlements/src/api.js" },
+        { "key": "ledger_kv", "area": "d1", "file": "workers/entitlements/src/ledger.js" }
+      ],
+      "events": [
+        { "name": "GET /v1/admin/account", "kind": "route", "file": "workers/entitlements/src/api.js" },
+        { "name": "POST /v1/admin/grants", "kind": "route", "file": "workers/entitlements/src/api.js" },
+        { "name": "POST /v1/admin/grants/revoke", "kind": "route", "file": "workers/entitlements/src/api.js" }
+      ],
+      "handlers": [
+        { "name": "lookup", "file": "js/admin.js" },
+        { "name": "renderAccount", "file": "js/admin.js" },
+        { "name": "revokeGrant", "file": "js/admin.js" },
+        { "name": "give", "file": "js/admin.js" },
+        { "name": "showGiven", "file": "js/admin.js" },
+        { "name": "handleAdminLookupAccount", "file": "workers/entitlements/src/api.js" },
+        { "name": "signInSummary", "file": "workers/entitlements/src/api.js" },
+        { "name": "handleAdminCreateGrant", "file": "workers/entitlements/src/api.js" },
+        { "name": "handleAdminRevokeGrant", "file": "workers/entitlements/src/api.js" },
+        { "name": "resolveEntitlement", "file": "workers/entitlements/src/grants.js" },
+        { "name": "readLinkedRecords", "file": "workers/entitlements/src/grants.js" },
+        { "name": "createGrant", "file": "workers/entitlements/src/grants.js" },
+        { "name": "revokeGrant", "file": "workers/entitlements/src/grants.js" }
+      ],
+      "diagrams": [
+        { "index": 0, "kind": "stateDiagram-v2", "states": ["GBusy", "GGiven", "GIdle", "GMaybe", "GRefused", "Give", "LEmpty", "LError", "LInvalid", "LLoading", "LNotFound", "LNotice", "LRevoking", "LShown", "Lookup"] }
+      ]
+    },
+    {
+      "id": "AD3",
+      "doc": "docs/state-machines/worker-and-admin.md",
+      "heading": "### AD3. Grant",
+      "files": ["workers/entitlements/src/grants.js", "workers/entitlements/src/api.js"],
+      "storageKeys": [
+        { "key": "grants", "area": "d1", "file": "workers/entitlements/src/grants.js" },
+        { "key": "trial_used_at", "area": "d1Row", "file": "workers/entitlements/src/grants.js" }
+      ],
+      "events": [
+        { "name": "POST /v1/admin/grants", "kind": "route", "file": "workers/entitlements/src/api.js" },
+        { "name": "POST /v1/admin/grants/revoke", "kind": "route", "file": "workers/entitlements/src/api.js" },
+        { "name": "POST /v1/me/trial", "kind": "route", "file": "workers/entitlements/src/api.js" },
+        { "name": "POST /v1/me/redeem", "kind": "route", "file": "workers/entitlements/src/api.js" },
+        { "name": "GET /v1/me", "kind": "route", "file": "workers/entitlements/src/api.js" }
+      ],
+      "handlers": [
+        { "name": "createGrant", "file": "workers/entitlements/src/grants.js" },
+        { "name": "revokeGrant", "file": "workers/entitlements/src/grants.js" },
+        { "name": "startTrial", "file": "workers/entitlements/src/grants.js" },
+        { "name": "redeemGiftCode", "file": "workers/entitlements/src/grants.js" },
+        { "name": "grantIsActive", "file": "workers/entitlements/src/grants.js" },
+        { "name": "toPublicGrant", "file": "workers/entitlements/src/grants.js" },
+        { "name": "listAllGrants", "file": "workers/entitlements/src/grants.js" },
+        { "name": "countGrants", "file": "workers/entitlements/src/grants.js" },
+        { "name": "resolveEntitlement", "file": "workers/entitlements/src/grants.js" },
+        { "name": "handleAdminCreateGrant", "file": "workers/entitlements/src/api.js" },
+        { "name": "handleAdminRevokeGrant", "file": "workers/entitlements/src/api.js" },
+        { "name": "handleStartTrial", "file": "workers/entitlements/src/api.js" },
+        { "name": "handleRedeem", "file": "workers/entitlements/src/api.js" }
+      ],
+      "diagrams": [
+        { "index": 0, "kind": "stateDiagram-v2", "states": ["Active", "Expired", "Revoked", "Scheduled"] }
+      ]
+    },
+    {
+      "id": "AD4",
+      "doc": "docs/state-machines/worker-and-admin.md",
+      "heading": "### AD4. Gift code",
+      "files": ["workers/entitlements/src/grants.js", "workers/entitlements/src/api.js", "js/admin.js"],
+      "storageKeys": [
+        { "key": "gift_codes", "area": "d1", "file": "workers/entitlements/src/grants.js" },
+        { "key": "gift_redemptions", "area": "d1", "file": "workers/entitlements/src/grants.js" },
+        { "key": "gift_codes", "area": "d1", "file": "workers/entitlements/src/api.js" }
+      ],
+      "events": [
+        { "name": "POST /v1/admin/gift-codes", "kind": "route", "file": "workers/entitlements/src/api.js" },
+        { "name": "GET /v1/admin/gift-codes", "kind": "route", "file": "workers/entitlements/src/api.js" },
+        { "name": "POST /v1/admin/gift-codes/revoke", "kind": "route", "file": "workers/entitlements/src/api.js" },
+        { "name": "POST /v1/me/redeem", "kind": "route", "file": "workers/entitlements/src/api.js" }
+      ],
+      "handlers": [
+        { "name": "createGiftCode", "file": "workers/entitlements/src/grants.js" },
+        { "name": "revokeGiftCode", "file": "workers/entitlements/src/grants.js" },
+        { "name": "redeemGiftCode", "file": "workers/entitlements/src/grants.js" },
+        { "name": "handleAdminCreateGiftCode", "file": "workers/entitlements/src/api.js" },
+        { "name": "handleAdminListGiftCodes", "file": "workers/entitlements/src/api.js" },
+        { "name": "handleAdminRevokeGiftCode", "file": "workers/entitlements/src/api.js" },
+        { "name": "handleRedeem", "file": "workers/entitlements/src/api.js" },
+        { "name": "createCode", "file": "js/admin.js" },
+        { "name": "revokeCode", "file": "js/admin.js" },
+        { "name": "reloadCodes", "file": "js/admin.js" },
+        { "name": "renderCodes", "file": "js/admin.js" },
+        { "name": "codeState", "file": "js/admin.js" }
+      ],
+      "diagrams": [
+        { "index": 0, "kind": "stateDiagram-v2", "states": ["Active", "Expired", "Revoked", "UsedUp"] }
+      ]
+    },
+    {
+      "id": "AD5",
+      "doc": "docs/state-machines/worker-and-admin.md",
+      "heading": "### AD5. Holders and reports lists",
+      "files": ["js/admin.js"],
+      "storageKeys": [
+        { "key": "grantSeq", "area": "memory", "file": "js/admin.js" },
+        { "key": "grantRows", "area": "memory", "file": "js/admin.js" },
+        { "key": "grantMore", "area": "memory", "file": "js/admin.js" },
+        { "key": "grantCounts", "area": "memory", "file": "js/admin.js" },
+        { "key": "reportSeq", "area": "memory", "file": "js/admin.js" },
+        { "key": "reportRows", "area": "memory", "file": "js/admin.js" },
+        { "key": "reportMore", "area": "memory", "file": "js/admin.js" },
+        { "key": "reportCounts", "area": "memory", "file": "js/admin.js" }
+      ],
+      "events": [
+        { "name": "GET /v1/admin/grants", "kind": "route", "file": "js/admin.js" },
+        { "name": "GET /v1/admin/reports", "kind": "route", "file": "js/admin.js" }
+      ],
+      "handlers": [
+        { "name": "loadHolders", "file": "js/admin.js" },
+        { "name": "renderHolders", "file": "js/admin.js" },
+        { "name": "markHolderFilters", "file": "js/admin.js" },
+        { "name": "revokeHolder", "file": "js/admin.js" },
+        { "name": "bindHolders", "file": "js/admin.js" },
+        { "name": "loadReports", "file": "js/admin.js" },
+        { "name": "renderReports", "file": "js/admin.js" },
+        { "name": "markReportFilters", "file": "js/admin.js" },
+        { "name": "bindReports", "file": "js/admin.js" },
+        { "name": "clearWork", "file": "js/admin.js" }
+      ],
+      "diagrams": [
+        { "index": 0, "kind": "stateDiagram-v2", "states": ["Append", "OldWorker", "Replace", "Shown", "Stale", "Unloaded"] }
+      ]
+    },
+    {
+      "id": "AD6",
+      "doc": "docs/state-machines/worker-and-admin.md",
+      "heading": "### AD6. Statistics, designs and glance",
+      "files": ["js/admin.js", "js/admin-layouts.js"],
+      "storageKeys": [
+        { "key": "statsSeq", "area": "memory", "file": "js/admin.js" },
+        { "key": "statsData", "area": "memory", "file": "js/admin.js" },
+        { "key": "state.seq", "area": "memory", "file": "js/admin-layouts.js" }
+      ],
+      "events": [
+        { "name": "GET /v1/admin/funnel", "kind": "route", "file": "js/admin.js" },
+        { "name": "GET /v1/admin/experiments", "kind": "route", "file": "js/admin.js" },
+        { "name": "GET /v1/health", "kind": "route", "file": "js/admin.js" },
+        { "name": "GET /v1/admin/layouts", "kind": "route", "file": "js/admin-layouts.js" },
+        { "name": "GET /v1/health", "kind": "route", "file": "js/admin-layouts.js" },
+        { "name": "MutationObserver", "kind": "observer", "file": "js/admin-layouts.js" }
+      ],
+      "handlers": [
+        { "name": "loadStats", "file": "js/admin.js" },
+        { "name": "renderStats", "file": "js/admin.js" },
+        { "name": "markStatsWindow", "file": "js/admin.js" },
+        { "name": "clearWork", "file": "js/admin.js" },
+        { "name": "load", "file": "js/admin-layouts.js" },
+        { "name": "render", "file": "js/admin-layouts.js" },
+        { "name": "loadGlance", "file": "js/admin-layouts.js" },
+        { "name": "renderGlance", "file": "js/admin-layouts.js" },
+        { "name": "clear", "file": "js/admin-layouts.js" }
+      ],
+      "diagrams": [
+        { "index": 0, "kind": "stateDiagram-v2", "states": ["Error", "Loading", "Never", "Off", "Shown"] }
+      ]
+    },
+    {
+      "id": "AD7",
+      "doc": "docs/state-machines/worker-and-admin.md",
+      "heading": "### AD7. Admin page language",
+      "files": ["js/admin.js", "js/admin-layouts.js"],
+      "storageKeys": [
+        { "key": "vt_lang", "area": "localStorage", "file": "js/admin.js" },
+        { "key": "vt_lang", "area": "localStorage", "file": "js/admin-layouts.js" },
+        { "key": "lang", "area": "memory", "file": "js/admin.js" }
+      ],
+      "events": [],
+      "handlers": [
+        { "name": "bindLanguage", "file": "js/admin.js" },
+        { "name": "applyStaticText", "file": "js/admin.js" },
+        { "name": "lang", "file": "js/admin-layouts.js" },
+        { "name": "applyText", "file": "js/admin-layouts.js" },
+        { "name": "bind", "file": "js/admin-layouts.js" }
+      ],
+      "diagrams": [
+        { "index": 0, "kind": "stateDiagram-v2", "states": ["En", "Es", "Split"] }
+      ]
+    },
+    {
+      "id": "AD8",
+      "doc": "docs/state-machines/worker-and-admin.md",
+      "heading": "### AD8. Operations",
+      "files": ["workers/entitlements/src/index.js", "workers/entitlements/scripts/redeploy.sh", ".github/workflows/health-ping.yml", ".github/workflows/quality.yml"],
+      "storageKeys": [
+        { "key": "health_flags", "area": "d1", "file": "workers/entitlements/src/db.js" }
+      ],
+      "events": [
+        { "name": "GET /v1/health", "kind": "route", "file": "workers/entitlements/src/index.js" },
+        { "name": "schedule", "kind": "trigger", "file": ".github/workflows/health-ping.yml" },
+        { "name": "workflow_dispatch", "kind": "trigger", "file": ".github/workflows/health-ping.yml" },
+        { "name": "push", "kind": "trigger", "file": ".github/workflows/quality.yml" },
+        { "name": "pull_request", "kind": "trigger", "file": ".github/workflows/quality.yml" },
+        { "name": "schedule", "kind": "trigger", "file": ".github/workflows/quality.yml" },
+        { "name": "workflow_dispatch", "kind": "trigger", "file": ".github/workflows/quality.yml" }
+      ],
+      "handlers": [
+        { "name": "handleHealth", "file": "workers/entitlements/src/index.js" },
+        { "name": "runHealthProbe", "file": "workers/entitlements/src/index.js" },
+        { "name": "probeDatabase", "file": "workers/entitlements/src/index.js" },
+        { "name": "probeKv", "file": "workers/entitlements/src/index.js" },
+        { "name": "healthConfiguration", "file": "workers/entitlements/src/index.js" },
+        { "name": "health", "file": "workers/entitlements/scripts/redeploy.sh" },
+        { "name": "wait_for", "file": "workers/entitlements/scripts/redeploy.sh" }
+      ],
+      "diagrams": [
+        { "index": 0, "kind": "stateDiagram-v2", "states": ["Alarm", "CI", "Cancelled", "Checked", "ConfigOnly", "Died", "Disarmed", "Done", "Failing", "Failure", "Health", "Healthy", "NoBase", "Preflight", "Probe503", "ProbeOk", "Queued", "Recovered", "Redeploy", "Running", "Stage1", "Stage1Ok", "Stage2", "Success"] }
+      ]
+    },
+    {
+      "id": "WA1",
+      "doc": "docs/state-machines/worker-and-admin.md",
+      "heading": "### WA1. Login code",
+      "files": ["workers/entitlements/src/accounts.js", "workers/entitlements/src/api.js", "workers/entitlements/src/email.js", "js/app.js"],
+      "storageKeys": [
+        { "key": "login_codes", "area": "d1", "file": "workers/entitlements/src/accounts.js" },
+        { "key": "login:ip", "area": "d1Row", "file": "workers/entitlements/src/api.js" },
+        { "key": "login:email", "area": "d1Row", "file": "workers/entitlements/src/api.js" },
+        { "key": "verify:ip", "area": "d1Row", "file": "workers/entitlements/src/api.js" }
+      ],
+      "events": [
+        { "name": "POST /v1/auth/email/start", "kind": "route", "file": "workers/entitlements/src/api.js" },
+        { "name": "POST /v1/auth/email/verify", "kind": "route", "file": "workers/entitlements/src/api.js" }
+      ],
+      "handlers": [
+        { "name": "issueLoginCode", "file": "workers/entitlements/src/accounts.js" },
+        { "name": "checkLoginCode", "file": "workers/entitlements/src/accounts.js" },
+        { "name": "startSessionWithCode", "file": "workers/entitlements/src/accounts.js" },
+        { "name": "consumeLoginCode", "file": "workers/entitlements/src/accounts.js" },
+        { "name": "handleEmailStart", "file": "workers/entitlements/src/api.js" },
+        { "name": "handleEmailVerify", "file": "workers/entitlements/src/api.js" },
+        { "name": "sendLoginCode", "file": "workers/entitlements/src/email.js" },
+        { "name": "showCodeStep", "file": "js/app.js" },
+        { "name": "showEmailStep", "file": "js/app.js" }
+      ],
+      "diagrams": [
+        { "index": 0, "kind": "stateDiagram-v2", "states": ["Burned", "Consumed", "Exhausted", "Guessed", "Lapsed", "Live", "Marked", "Spent", "Superseded", "Undelivered"] }
+      ]
+    },
+    {
+      "id": "WA2",
+      "doc": "docs/state-machines/worker-and-admin.md",
+      "heading": "### WA2. Session",
+      "files": ["workers/entitlements/src/accounts.js", "workers/entitlements/src/api.js", "js/account.js"],
+      "storageKeys": [
+        { "key": "sessions", "area": "d1", "file": "workers/entitlements/src/accounts.js" },
+        { "key": "accounts", "area": "d1", "file": "workers/entitlements/src/accounts.js" },
+        { "key": "vt_account_session_v1", "area": "localStorage", "file": "js/account.js" }
+      ],
+      "events": [
+        { "name": "POST /v1/auth/email/verify", "kind": "route", "file": "workers/entitlements/src/api.js" },
+        { "name": "POST /v1/auth/google", "kind": "route", "file": "workers/entitlements/src/api.js" },
+        { "name": "POST /v1/auth/logout", "kind": "route", "file": "workers/entitlements/src/api.js" },
+        { "name": "GET /v1/me", "kind": "route", "file": "workers/entitlements/src/api.js" }
+      ],
+      "handlers": [
+        { "name": "startSessionWithCode", "file": "workers/entitlements/src/accounts.js" },
+        { "name": "createSession", "file": "workers/entitlements/src/accounts.js" },
+        { "name": "resolveSession", "file": "workers/entitlements/src/accounts.js" },
+        { "name": "revokeSession", "file": "workers/entitlements/src/accounts.js" },
+        { "name": "revokeAllSessions", "file": "workers/entitlements/src/accounts.js" },
+        { "name": "isDisabled", "file": "workers/entitlements/src/accounts.js" },
+        { "name": "requireSession", "file": "workers/entitlements/src/api.js" },
+        { "name": "handleLogout", "file": "workers/entitlements/src/api.js" },
+        { "name": "refresh", "file": "js/account.js" },
+        { "name": "refused", "file": "js/account.js" },
+        { "name": "signOut", "file": "js/account.js" }
+      ],
+      "diagrams": [
+        { "index": 0, "kind": "stateDiagram-v2", "states": ["Active", "Disabled", "Due", "Expired", "NoAccount", "Revoked"] }
+      ]
+    },
+    {
+      "id": "WA3",
+      "doc": "docs/state-machines/worker-and-admin.md",
+      "heading": "### WA3. Account and identities",
+      "files": ["workers/entitlements/src/accounts.js", "workers/entitlements/src/api.js"],
+      "storageKeys": [
+        { "key": "accounts", "area": "d1", "file": "workers/entitlements/src/accounts.js" },
+        { "key": "identities", "area": "d1", "file": "workers/entitlements/src/accounts.js" },
+        { "key": "identities", "area": "d1", "file": "workers/entitlements/src/api.js" }
+      ],
+      "events": [
+        { "name": "POST /v1/auth/email/verify", "kind": "route", "file": "workers/entitlements/src/api.js" },
+        { "name": "POST /v1/auth/google", "kind": "route", "file": "workers/entitlements/src/api.js" },
+        { "name": "POST /v1/admin/grants", "kind": "route", "file": "workers/entitlements/src/api.js" }
+      ],
+      "handlers": [
+        { "name": "ensureAccount", "file": "workers/entitlements/src/accounts.js" },
+        { "name": "getAccountByIdentity", "file": "workers/entitlements/src/accounts.js" },
+        { "name": "identitySubjects", "file": "workers/entitlements/src/accounts.js" },
+        { "name": "recordIdentity", "file": "workers/entitlements/src/accounts.js" },
+        { "name": "isAdmin", "file": "workers/entitlements/src/accounts.js" },
+        { "name": "googleAccount", "file": "workers/entitlements/src/api.js" },
+        { "name": "handleGoogleSignIn", "file": "workers/entitlements/src/api.js" },
+        { "name": "handleEmailVerify", "file": "workers/entitlements/src/api.js" },
+        { "name": "handleAdminCreateGrant", "file": "workers/entitlements/src/api.js" },
+        { "name": "publicAccountFor", "file": "workers/entitlements/src/api.js" }
+      ],
+      "diagrams": [
+        { "index": 0, "kind": "stateDiagram-v2", "states": ["Absent", "Both", "EmailOnly", "GoogleOnly", "NoIdentity", "TwoGoogle"] }
+      ]
+    },
+    {
+      "id": "WA4",
+      "doc": "docs/state-machines/worker-and-admin.md",
+      "heading": "### WA4. Stored progress row",
+      "files": ["workers/entitlements/src/progress.js", "workers/entitlements/src/api.js", "js/sync.js", "js/storage.js"],
+      "storageKeys": [
+        { "key": "progress", "area": "d1", "file": "workers/entitlements/src/progress.js" },
+        { "key": "progress:acct", "area": "d1Row", "file": "workers/entitlements/src/api.js" },
+        { "key": "vt_sync_rev_v1", "area": "localStorage", "file": "js/sync.js" },
+        { "key": "vt_profiles_v1", "area": "localStorage", "file": "js/storage.js" }
+      ],
+      "events": [
+        { "name": "PUT /v1/me/progress", "kind": "route", "file": "workers/entitlements/src/api.js" },
+        { "name": "DELETE /v1/me/progress", "kind": "route", "file": "workers/entitlements/src/api.js" }
+      ],
+      "handlers": [
+        { "name": "putProgress", "file": "workers/entitlements/src/progress.js" },
+        { "name": "insertFirstProgress", "file": "workers/entitlements/src/progress.js" },
+        { "name": "updateProgress", "file": "workers/entitlements/src/progress.js" },
+        { "name": "deleteProgress", "file": "workers/entitlements/src/progress.js" },
+        { "name": "listProgress", "file": "workers/entitlements/src/progress.js" },
+        { "name": "handlePutProgress", "file": "workers/entitlements/src/api.js" },
+        { "name": "handleDeleteProgress", "file": "workers/entitlements/src/api.js" },
+        { "name": "mergeBag", "file": "js/sync.js" },
+        { "name": "createProfile", "file": "js/storage.js" }
+      ],
+      "diagrams": [
+        { "index": 0, "kind": "stateDiagram-v2", "states": ["Absent", "Stored"] }
+      ]
+    },
+    {
+      "id": "WA5",
+      "doc": "docs/state-machines/worker-and-admin.md",
+      "heading": "### WA5. Rate-limit bucket",
+      "files": ["workers/entitlements/src/db.js", "workers/entitlements/src/api.js", "workers/entitlements/src/events.js", "workers/entitlements/src/reports.js"],
+      "storageKeys": [
+        { "key": "rate_limits", "area": "d1", "file": "workers/entitlements/src/db.js" },
+        { "key": "login:ip", "area": "d1Row", "file": "workers/entitlements/src/api.js" },
+        { "key": "login:email", "area": "d1Row", "file": "workers/entitlements/src/api.js" },
+        { "key": "verify:ip", "area": "d1Row", "file": "workers/entitlements/src/api.js" },
+        { "key": "progress:acct", "area": "d1Row", "file": "workers/entitlements/src/api.js" },
+        { "key": "evday", "area": "d1Row", "file": "workers/entitlements/src/events.js" },
+        { "key": "rep:all", "area": "d1Row", "file": "workers/entitlements/src/reports.js" }
+      ],
+      "events": [],
+      "handlers": [
+        { "name": "peekRateLimit", "file": "workers/entitlements/src/db.js" },
+        { "name": "hitRateLimit", "file": "workers/entitlements/src/db.js" },
+        { "name": "reserveRateLimits", "file": "workers/entitlements/src/db.js" },
+        { "name": "releaseRateLimits", "file": "workers/entitlements/src/db.js" },
+        { "name": "sweepExpired", "file": "workers/entitlements/src/db.js" },
+        { "name": "handleEmailStart", "file": "workers/entitlements/src/api.js" },
+        { "name": "spendReportLimits", "file": "workers/entitlements/src/reports.js" }
+      ],
+      "diagrams": [
+        { "index": 0, "kind": "stateDiagram-v2", "states": ["Full", "Open", "Stale"] }
+      ]
+    },
+    {
+      "id": "WA6",
+      "doc": "docs/state-machines/worker-and-admin.md",
+      "heading": "### WA6. Event ingest and forget",
+      "files": ["workers/entitlements/src/events.js", "js/analytics.js", "js/privacy-switch.js", "js/experiments.js"],
+      "storageKeys": [
+        { "key": "events", "area": "d1", "file": "workers/entitlements/src/events.js" },
+        { "key": "exposures", "area": "d1", "file": "workers/entitlements/src/events.js" },
+        { "key": "ingest_daily", "area": "d1", "file": "workers/entitlements/src/events.js" },
+        { "key": "evday", "area": "d1Row", "file": "workers/entitlements/src/events.js" },
+        { "key": "vt_analytics_optout_v1", "area": "localStorage", "file": "js/analytics.js" },
+        { "key": "vt_ab_v1", "area": "localStorage", "file": "js/experiments.js" }
+      ],
+      "events": [
+        { "name": "POST /v1/events", "kind": "route", "file": "workers/entitlements/src/events.js" },
+        { "name": "POST /v1/events/forget", "kind": "route", "file": "workers/entitlements/src/events.js" },
+        { "name": "pagehide", "kind": "listens", "file": "js/analytics.js" },
+        { "name": "visibilitychange", "kind": "listens", "file": "js/analytics.js" }
+      ],
+      "handlers": [
+        { "name": "handleIngest", "file": "workers/entitlements/src/events.js" },
+        { "name": "refuseBeforeReading", "file": "workers/entitlements/src/events.js" },
+        { "name": "readIngestBatch", "file": "workers/entitlements/src/events.js" },
+        { "name": "sanitizeBatch", "file": "workers/entitlements/src/events.js" },
+        { "name": "shedPastDailyCap", "file": "workers/entitlements/src/events.js" },
+        { "name": "gateCleanBatch", "file": "workers/entitlements/src/events.js" },
+        { "name": "newExposures", "file": "workers/entitlements/src/events.js" },
+        { "name": "admitExposures", "file": "workers/entitlements/src/events.js" },
+        { "name": "storeBatch", "file": "workers/entitlements/src/events.js" },
+        { "name": "countIngest", "file": "workers/entitlements/src/events.js" },
+        { "name": "handleForget", "file": "workers/entitlements/src/events.js" },
+        { "name": "flush", "file": "js/analytics.js" },
+        { "name": "bindFlushOnHide", "file": "js/analytics.js" },
+        { "name": "forget", "file": "js/analytics.js" },
+        { "name": "forgetSent", "file": "js/privacy-switch.js" },
+        { "name": "reset", "file": "js/experiments.js" }
+      ],
+      "diagrams": [
+        { "index": 0, "kind": "stateDiagram-v2", "states": ["Admitted", "BadBody", "Clean", "Counted", "Early", "HasRows", "Limited", "NoRows", "Request", "Rows", "Shed", "StoredBatch"] }
+      ]
+    },
+    {
+      "id": "WA7",
+      "doc": "docs/state-machines/worker-and-admin.md",
+      "heading": "### WA7. Exposure and readout horizon",
+      "files": ["workers/entitlements/src/events.js", "workers/entitlements/src/db.js"],
+      "storageKeys": [
+        { "key": "exposures", "area": "d1", "file": "workers/entitlements/src/events.js" },
+        { "key": "exposures", "area": "d1", "file": "workers/entitlements/src/db.js" }
+      ],
+      "events": [
+        { "name": "POST /v1/events", "kind": "route", "file": "workers/entitlements/src/events.js" },
+        { "name": "POST /v1/events/forget", "kind": "route", "file": "workers/entitlements/src/events.js" },
+        { "name": "GET /v1/admin/experiments", "kind": "route", "file": "workers/entitlements/src/events.js" },
+        { "name": "GET /v1/admin/experiments/results", "kind": "route", "file": "workers/entitlements/src/events.js" }
+      ],
+      "handlers": [
+        { "name": "sanitizeEvent", "file": "workers/entitlements/src/events.js" },
+        { "name": "storeBatch", "file": "workers/entitlements/src/events.js" },
+        { "name": "handleForget", "file": "workers/entitlements/src/events.js" },
+        { "name": "exposureCounts", "file": "workers/entitlements/src/events.js" },
+        { "name": "computeHorizon", "file": "workers/entitlements/src/events.js" },
+        { "name": "computeMetric", "file": "workers/entitlements/src/events.js" },
+        { "name": "handleExperimentResults", "file": "workers/entitlements/src/events.js" },
+        { "name": "sweepExpired", "file": "workers/entitlements/src/db.js" },
+        { "name": "sweepTargets", "file": "workers/entitlements/src/db.js" }
+      ],
+      "diagrams": [
+        { "index": 0, "kind": "stateDiagram-v2", "states": ["Assigned", "Complete", "ExAbsent", "Exposure", "NoExp", "Reached", "Readout", "Swept", "TooEarly"] }
+      ]
+    },
+    {
+      "id": "WA8",
+      "doc": "docs/state-machines/worker-and-admin.md",
+      "heading": "### WA8. Problem report and triage",
+      "files": ["workers/entitlements/src/reports.js", "js/admin.js"],
+      "storageKeys": [
+        { "key": "reports", "area": "d1", "file": "workers/entitlements/src/reports.js" },
+        { "key": "reportRows", "area": "memory", "file": "js/admin.js" }
+      ],
+      "events": [
+        { "name": "POST /v1/reports", "kind": "route", "file": "workers/entitlements/src/reports.js" },
+        { "name": "GET /v1/reports/mine", "kind": "route", "file": "workers/entitlements/src/reports.js" },
+        { "name": "GET /v1/admin/reports", "kind": "route", "file": "workers/entitlements/src/reports.js" },
+        { "name": "POST /v1/admin/reports/update", "kind": "route", "file": "workers/entitlements/src/reports.js" }
+      ],
+      "handlers": [
+        { "name": "handleSubmitReport", "file": "workers/entitlements/src/reports.js" },
+        { "name": "spendReportLimits", "file": "workers/entitlements/src/reports.js" },
+        { "name": "insertReport", "file": "workers/entitlements/src/reports.js" },
+        { "name": "updateReport", "file": "workers/entitlements/src/reports.js" },
+        { "name": "nextReportState", "file": "workers/entitlements/src/reports.js" },
+        { "name": "handleAdminUpdateReport", "file": "workers/entitlements/src/reports.js" },
+        { "name": "toPublicReport", "file": "workers/entitlements/src/reports.js" },
+        { "name": "reportCard", "file": "js/admin.js" },
+        { "name": "saveReport", "file": "js/admin.js" }
+      ],
+      "diagrams": [
+        { "index": 0, "kind": "stateDiagram-v2", "states": ["Closed", "Duplicate", "Fixed", "New", "Noted", "Open", "Triaged", "Wontfix"] }
+      ]
+    },
+    {
+      "id": "WA9",
+      "doc": "docs/state-machines/worker-and-admin.md",
+      "heading": "### WA9. Schema bootstrap",
+      "files": ["workers/entitlements/src/db.js", "workers/entitlements/src/schema.js"],
+      "storageKeys": [
+        { "key": "schema_meta", "area": "d1", "file": "workers/entitlements/src/db.js" },
+        { "key": "schema_meta", "area": "d1", "file": "workers/entitlements/src/schema.js" },
+        { "key": "schemaReady", "area": "memory", "file": "workers/entitlements/src/db.js" }
+      ],
+      "events": [],
+      "handlers": [
+        { "name": "ensureSchema", "file": "workers/entitlements/src/db.js" },
+        { "name": "schemaIsCurrent", "file": "workers/entitlements/src/db.js" },
+        { "name": "schemaFingerprint", "file": "workers/entitlements/src/db.js" },
+        { "name": "resetSchemaMemo", "file": "workers/entitlements/src/db.js" }
+      ],
+      "diagrams": [
+        { "index": 0, "kind": "stateDiagram-v2", "states": ["Cold", "Creating", "Current", "Ready"] }
+      ]
+    },
+    {
+      "id": "WA10",
+      "doc": "docs/state-machines/worker-and-admin.md",
+      "heading": "### WA10. Health flags",
+      "files": ["workers/entitlements/src/db.js", "workers/entitlements/src/index.js"],
+      "storageKeys": [
+        { "key": "health_flags", "area": "d1", "file": "workers/entitlements/src/db.js" },
+        { "key": "webhook_failed", "area": "d1Row", "file": "workers/entitlements/src/db.js" },
+        { "key": "sweep_failed", "area": "d1Row", "file": "workers/entitlements/src/db.js" },
+        { "key": "health:flag:", "area": "kv", "file": "workers/entitlements/src/db.js" }
+      ],
+      "events": [
+        { "name": "GET /v1/health", "kind": "route", "file": "workers/entitlements/src/index.js" }
+      ],
+      "handlers": [
+        { "name": "noteHealthFlag", "file": "workers/entitlements/src/db.js" },
+        { "name": "healthFlagKey", "file": "workers/entitlements/src/db.js" },
+        { "name": "readHealthFlag", "file": "workers/entitlements/src/db.js" },
+        { "name": "recordingFailure", "file": "workers/entitlements/src/index.js" },
+        { "name": "probeDatabase", "file": "workers/entitlements/src/index.js" },
+        { "name": "probeKv", "file": "workers/entitlements/src/index.js" },
+        { "name": "runHealthProbe", "file": "workers/entitlements/src/index.js" },
+        { "name": "handleHealth", "file": "workers/entitlements/src/index.js" },
+        { "name": "sweepTargets", "file": "workers/entitlements/src/db.js" }
+      ],
+      "diagrams": [
+        { "index": 0, "kind": "stateDiagram-v2", "states": ["Current", "Never", "Stale"] }
+      ]
+    },
+    {
+      "id": "WA11",
+      "doc": "docs/state-machines/worker-and-admin.md",
+      "heading": "### WA11. Daily sweep",
+      "files": ["workers/entitlements/src/index.js", "workers/entitlements/src/db.js", "workers/entitlements/wrangler.toml", "workers/entitlements/src/api.js", "js/admin.js"],
+      "storageKeys": [
+        { "key": "login_codes", "area": "d1", "file": "workers/entitlements/src/db.js" },
+        { "key": "sessions", "area": "d1", "file": "workers/entitlements/src/db.js" },
+        { "key": "rate_limits", "area": "d1", "file": "workers/entitlements/src/db.js" },
+        { "key": "events", "area": "d1", "file": "workers/entitlements/src/db.js" },
+        { "key": "exposures", "area": "d1", "file": "workers/entitlements/src/db.js" },
+        { "key": "ingest_daily", "area": "d1", "file": "workers/entitlements/src/db.js" },
+        { "key": "reports", "area": "d1", "file": "workers/entitlements/src/db.js" },
+        { "key": "ledger_kv", "area": "d1", "file": "workers/entitlements/src/db.js" },
+        { "key": "checkout_refs", "area": "d1", "file": "workers/entitlements/src/db.js" },
+        { "key": "health_flags", "area": "d1", "file": "workers/entitlements/src/db.js" },
+        { "key": "sweep_failed", "area": "d1Row", "file": "workers/entitlements/src/db.js" },
+        { "key": "health:flag:", "area": "kv", "file": "workers/entitlements/src/db.js" }
+      ],
+      "events": [
+        { "name": "scheduled", "kind": "trigger", "file": "workers/entitlements/src/index.js" },
+        { "name": "POST /v1/admin/sweep", "kind": "route", "file": "workers/entitlements/src/api.js" }
+      ],
+      "handlers": [
+        { "name": "scheduled", "file": "workers/entitlements/src/index.js" },
+        { "name": "sweepExpired", "file": "workers/entitlements/src/db.js" },
+        { "name": "sweepTargets", "file": "workers/entitlements/src/db.js" },
+        { "name": "sweepTable", "file": "workers/entitlements/src/db.js" },
+        { "name": "noteHealthFlag", "file": "workers/entitlements/src/db.js" },
+        { "name": "handleAdminSweep", "file": "workers/entitlements/src/api.js" },
+        { "name": "sweep", "file": "js/admin.js" }
+      ],
+      "diagrams": [
+        { "index": 0, "kind": "stateDiagram-v2", "states": ["Done", "Failed", "Idle", "RunFailed", "RunOk", "Sweeping", "Table", "Unfinished"] }
+      ]
+    }
+  ],
+  "keysNotOwned": [
+    { "key": "vt_debug", "area": "sessionStorage", "files": ["js/app.js"], "reason": "Test switch: under vt_e2e it brings the quieted toasts and error logs back for a developer. No learner state." },
+    { "key": "vt_e2e", "area": "sessionStorage", "files": ["js/app.js", "js/tour.js", "js/region-gate.js", "js/analytics.js", "js/session-sets.js", "js/daily-loop.js"], "reason": "Test switch set only by the Playwright specs, never by the app: it quiets toasts, cards and tours, and makes the region gate and the analytics queue treat the run as automated (B7's and SH11's 'automated' transitions). It holds no learner state." },
+    { "key": "vt_loop_e2e", "area": "sessionStorage", "files": ["js/daily-loop.js"], "reason": "Test switch: under vt_e2e it lets a spec see the loop's completion card (R9 notes it is not opened under vt_e2e). No learner state." },
+    { "key": "vt_rate_e2e", "area": "sessionStorage", "files": ["js/app.js"], "reason": "Test switch: under vt_e2e it lets a spec see the rating card (rateQuiet). No learner state." },
+    { "key": "vt_sets_e2e", "area": "sessionStorage", "files": ["js/session-sets.js"], "reason": "Test switch: under vt_e2e it lets a spec see the goal sets' dialogs. No learner state." },
+    { "key": "vt_skill_discovery_v1", "area": "localStorage", "files": ["js/session-sets.js"], "reason": "The skill sets' visit counter (skillVisit: the first visit, then the return that may celebrate). The skill-set discovery is outside the atlas (docs/57, docs/61), so no section draws it." },
+    { "key": "vt_skill_visit_v1", "area": "sessionStorage", "files": ["js/session-sets.js"], "reason": "This tab's answer from skillVisit (first or return), so a reload is not a second visit. Outside the atlas with vt_skill_discovery_v1." },
+    { "key": "vt_stepdone_e2e", "area": "sessionStorage", "files": ["js/app.js"], "reason": "Test switch: under vt_e2e it lets a spec see the step-done card (stepDoneQuiet). No learner state." },
+    { "key": "vt_streak_freeze_v1", "area": "localStorage", "files": ["js/reminders.js"], "reason": "Dead constant: FREEZE_KEY is declared and never read or written. The old streak freeze it named is R3's rest-day bank, kept in vt_days_v1." },
+    { "key": "vt_trial_first_practice_v1", "area": "localStorage", "files": ["js/app.js"], "reason": "A once-per-browser latch for the trial_first_practice beacon, like A10's vt_pro_paid_first_v1, but no section draws it yet." }
+  ]
+}

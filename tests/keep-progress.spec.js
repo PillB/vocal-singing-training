@@ -84,8 +84,7 @@ test("KP3 English says the same rule in English", async ({ page }, testInfo) => 
 
 for (const [name, opts] of [
   ["signed in to an account", { signedIn: true }],
-  ["opened from the Home Screen", { standalone: true }],
-  ["storage already persistent", { persisted: true }]
+  ["opened from the Home Screen", { standalone: true }]
 ]) {
   test(`KP4 ${name}: no notice, even on an iPhone with a saved recording`, async ({ page }) => {
     await boot(page, opts);
@@ -99,6 +98,20 @@ for (const [name, opts] of [
     await expect(notice(page)).toBeHidden();
   });
 }
+
+// WebKit documents persistent mode against eviction under storage pressure, not against the seven-day rule
+// ("Updates to Storage Policy", 2023), so storage the browser keeps must not silence the warning on Safari.
+test("KP7 storage already persistent: Safari is still warned, other browsers still are not", async ({ page }, testInfo) => {
+  await boot(page, { persisted: true });
+  await saveRecordingAndReturn(page);
+  expect(await page.evaluate(() => navigator.storage.persisted()), "control: the page reads its storage as kept").toBe(true);
+  if (onIphone(testInfo)) await expect(notice(page)).toBeVisible();
+  else {
+    await expect(page.locator("#start-panel")).toBeVisible();
+    await page.waitForTimeout(600);
+    await expect(notice(page)).toBeHidden();
+  }
+});
 
 test("KP5 nothing saved yet: no notice on a first visit", async ({ page }) => {
   await boot(page);

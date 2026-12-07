@@ -1,4 +1,4 @@
-# 66 — Score integrity: the numbers a learner sees
+# 73 — Score integrity: the numbers a learner sees
 
 Gap 6 of the 7 Dec 2026 review: "a measured score is overwritten, untouched
 sliders save as 6.0/10, the arrow moves on a 0.05 change". This round makes

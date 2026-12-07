@@ -379,7 +379,7 @@ upgrade moments. Exercises: every one with a 1–5 slider (52; 47 rated only by
 the learner), s9 and s3 (pitch game), s1 (hold), s11 (swell), v7/v11
 (filler counts). Source: main `1421c88`; red tests first in `243b424`, fix in
 the commit after it on `claude/project-thread-xeaew4`. Detail, routes,
-evidence and trade-offs: [docs/66](66-SCORE-INTEGRITY.md).
+evidence and trade-offs: [docs/73](73-SCORE-INTEGRITY.md).
 
 Actual vs expected on main: s9's measured accuracy 5 was replaced at the save
 by the game's 4; every s3 take saved accuracy 2 (its song mode turns the game
@@ -403,7 +403,7 @@ yet: a 1.0 floor, under Farrar et al. 2001's 2 points, PMID 11690728); weakest
 skill from any take (rejected: Speyer et al. 2010, PMID 19111437, one day's
 trials are less reliable than two or three days').
 
-Trade-offs, all in docs/66: a tap weighs one row (s4 "Normal" 7.0 → 8.0);
+Trade-offs, all in docs/73: a tap weighs one row (s4 "Normal" 7.0 → 8.0);
 old takes keep their scores but stop feeding the weakest-skill tip; the arrow
 still compares takes rated differently; the 1.0 floor and the 2 s game floor
 are conventions; a retired metric id is never weakest; the mode overwrites a
@@ -426,7 +426,7 @@ payment TODOs; 45 affected browser specs (every spec reading the form, the
 score card, holds, value pulse, plus target-size, focus-not-obscured and
 phone-fit) 833 of 833 pass. Hosted CI is not yet run on the rebased head.
 
-Red team (five lenses, docs/66): malformed stored sources and feel keys;
+Red team (five lenses, docs/73): malformed stored sources and feel keys;
 re-rate and refused-tap interruptions; an unrated slider showed a thumb at 3
 (attack) → bare track, accent-pixel test and SCB11 (defense) → green with the
 mutant killed (retest); float and sample-size errors; no new data leaves the

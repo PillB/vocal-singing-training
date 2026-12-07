@@ -1,6 +1,6 @@
 /**
  * Mutants for the numbers a learner sees after a take (gap 6 of the Dec 7
- * review, docs/SCORE-INTEGRITY.md). Each row puts back one defect main had, or
+ * review, docs/73-SCORE-INTEGRITY.md). Each row puts back one defect main had, or
  * one plausible way to lose the fix; qa/mutate.mjs runs the named test against
  * it and the set fails if the test stays green.
  *

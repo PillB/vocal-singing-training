@@ -474,16 +474,16 @@
     html.lang = "es";
     if (titleEl) titleEl.textContent = titleEl.getAttribute("data-es");
   };
-  // A script that fails to load (its own element's error: the request
-  // index.html makes ahead for each script fails first, while the strings may
-  // still come, and let go then the Spanish page showed under lang="en";
-  // review of PR #42, rt3) or that throws (the window's). While the page is
-  // still being read the strings may yet come in a script after the one that
-  // failed (js/billing-config.js runs before the core bundle that holds them):
-  // let go once the parser has run or failed every script.
-  var failed = function (e) {
-    var target = e && e.target;
-    if (target && target !== window && target.nodeName !== "SCRIPT") return;
+  // A load that fails (a script, or the request index.html makes ahead for
+  // one) or a script that throws. While the page is still being read the
+  // strings may yet come in a script after the one that failed
+  // (js/billing-config.js runs before the core bundle that holds them): let go
+  // once the parser has run or failed every script. By then js/i18n-early.js
+  // has ended the hold if the strings came, and letGo does nothing. A failed
+  // request made ahead once let go at once and the Spanish page showed under
+  // lang="en" (review of PR #42, rt3); an element check kept those out until
+  // the parser wait made it redundant (mutant D72, retired 2026-12-07).
+  var failed = function () {
     if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", letGo);
     else letGo();
   };

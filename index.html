@@ -45,8 +45,8 @@
     <link rel="alternate" hreflang="es" href="https://pillb.github.io/vocal-singing-training/?lang=es" />
     <link rel="alternate" hreflang="en" href="https://pillb.github.io/vocal-singing-training/?lang=en" />
     <link rel="alternate" hreflang="x-default" href="https://pillb.github.io/vocal-singing-training/" />
-    <!-- The page's 13 stylesheets, minified into one by qa/build-bundles.mjs
-         (qa/bundles.json): 63 KB of gzip became 29 KB, in one request. -->
+    <!-- The page's 15 stylesheets, minified into one by qa/build-bundles.mjs
+         (qa/bundles.json): 74 KB of gzip became 32 KB, in one request. -->
     <link rel="stylesheet" href="css/bundles/app.css?v=65a9736429339404" />
     <!-- Asked for here, before the first script that stops the parser
          (js/boot-head.js): Chromium's preload scanner does not look past the
@@ -61,11 +61,11 @@
          asked, and boot-head.js after the bundle would wait for all of it.
          Same address as each script tag, ?v= included, or the browser fetches
          it twice (tests/node/boot-preload.test.mjs). -->
-    <link rel="preload" href="js/boot-head.js?v=20261207b" as="script" />
+    <link rel="preload" href="js/boot-head.js?v=20261207c" as="script" />
     <link rel="preload" href="js/site-version.js?v=20261113a" as="script" />
     <link rel="preload" href="js/billing-config.js?v=20261130a" as="script" />
     <link rel="preload" href="js/bundles/core.js?v=ba92a994f34b7b2d" as="script" />
-    <script src="js/boot-head.js?v=20261207b"></script>
+    <script src="js/boot-head.js?v=20261207c"></script>
     <!-- In <head> and not deferred: it paints the visitor's design of the site
          before the first frame. A file, because the policy above allows no
          inline script but the one flag. -->
@@ -1370,7 +1370,7 @@
     </div>
 
     <!-- The app's scripts, as built by qa/build-bundles.mjs from qa/bundles.json
-         (npm run assets:bump): one bundle where 55 separate scripts used to
+         (npm run assets:bump): one bundle where 44 separate scripts used to
          run, in the same order and in the same place, so every script still
          runs while the page is "loading" and before DOMContentLoaded, as it
          always has. <head> asks for both files early (the preloads after the

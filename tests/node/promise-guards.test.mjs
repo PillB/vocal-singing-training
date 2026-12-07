@@ -393,6 +393,7 @@ export const PLAN_USES = {
     linkLicencesHeldAside: ["VTLicense:2", "the paid licences kept beside the one in use (VG-110), by id, linked when the account answers so a sign-out cannot lose them, and no longer held once the account holds them"],
     forget: ["VTLicense:1", "clears the licence on signing out"],
     dropPendingClaim: ["VTBilling:1", "on signing out, and only then, drops the checkout still waiting for its licence, so it is not linked to whoever signs in next"],
+    watchLandedLicences: ["VTBilling:2", "hears each licence billing stores, once per page, so a purchase that lands after the account answered is linked then and not on the next load; it opens nothing and never waits in front of practice"],
     refresh: ["VTLicense:1", "asks the worker for the account and its licence again"],
     getState: ["VTLicense:1", "the account's state: Pro when the account holds a signed licence"],
     init: ["VTLicense:1", "hands the licence its way to refresh itself"],

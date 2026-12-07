@@ -47,7 +47,7 @@
     <link rel="alternate" hreflang="x-default" href="https://pillb.github.io/vocal-singing-training/" />
     <!-- The page's 13 stylesheets, minified into one by qa/build-bundles.mjs
          (qa/bundles.json): 63 KB of gzip became 29 KB, in one request. -->
-    <link rel="stylesheet" href="css/bundles/app.css?v=4e6d4ead143e927f" />
+    <link rel="stylesheet" href="css/bundles/app.css?v=65a9736429339404" />
     <!-- Asked for here, before the first script that stops the parser
          (js/boot-head.js): Chromium's preload scanner does not look past the
          page's CSP <meta>, so whatever comes after that script was not even
@@ -61,11 +61,11 @@
          asked, and boot-head.js after the bundle would wait for all of it.
          Same address as each script tag, ?v= included, or the browser fetches
          it twice (tests/node/boot-preload.test.mjs). -->
-    <link rel="preload" href="js/boot-head.js?v=20261207a" as="script" />
+    <link rel="preload" href="js/boot-head.js?v=20261207b" as="script" />
     <link rel="preload" href="js/site-version.js?v=20261113a" as="script" />
     <link rel="preload" href="js/billing-config.js?v=20261130a" as="script" />
-    <link rel="preload" href="js/bundles/core.js?v=70559f8bd8f8eabd" as="script" />
-    <script src="js/boot-head.js?v=20261207a"></script>
+    <link rel="preload" href="js/bundles/core.js?v=ba92a994f34b7b2d" as="script" />
+    <script src="js/boot-head.js?v=20261207b"></script>
     <!-- In <head> and not deferred: it paints the visitor's design of the site
          before the first frame. A file, because the policy above allows no
          inline script but the one flag. -->
@@ -231,6 +231,7 @@
                 <button type="button" class="loop-tier" data-tier="min" aria-pressed="true"></button>
                 <button type="button" class="loop-tier" data-tier="ess" aria-pressed="false"></button>
                 <button type="button" class="loop-tier" data-tier="class" aria-pressed="false"></button>
+                <button type="button" class="loop-tier" data-tier="class2" aria-pressed="false" hidden></button>
               </div>
             </div>
 
@@ -927,6 +928,21 @@
              text on a page that does not load js/i18n.js. -->
         <button type="button" class="vt-report-open" data-vt-report="bug" data-i18n="footer.report">Reportar un problema</button>
       </p>
+      <!-- The virtual Libro de Reclamaciones (DS 011-2011-PCM art. 4-A, Anexo
+           III): a provider that sells online keeps the book on its website,
+           reachable without signing in or buying anything. Its own line with
+           the book drawn beside it, so it is found at a glance and not lost in
+           the small print above. The name stays in Spanish in both languages:
+           it is the book's legal name. docs/70-LIBRO-DE-RECLAMACIONES.md. -->
+      <p class="footer-libro">
+        <a href="libro-de-reclamaciones.html" id="footer-libro-link">
+          <svg class="footer-libro-icon" viewBox="0 0 48 36" width="28" height="21" aria-hidden="true" focusable="false">
+            <path d="M24 7c-5-4-13-5-21-4v28c8-1 16 0 21 4 5-4 13-5 21-4V3c-8-1-16 0-21 4z" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round" />
+            <path d="M24 7v28" stroke="currentColor" stroke-width="3" />
+          </svg>
+          <span data-i18n="footer.libro">Libro de Reclamaciones</span>
+        </a>
+      </p>
       <!-- Whether this browser sends anonymous statistics, and the way to stop.
            Here as well as in the guide because saying no has to be as easy as
            saying yes: js/privacy-switch.js fills it in, in the page's language,
@@ -975,6 +991,18 @@
             <span data-i18n="retain.time2">2ª hora (Pro)</span>
             <input type="time" id="rem-time-2" />
           </label>
+          <!-- The old form's 09:00, kept aside and not told, with its two answers (js/app.js renderSecondTimeAsk).
+               Not a live region: it is filled before the dialog opens, and describes #rem-time-2 instead. The note
+               asks the question its two buttons answer, so it names their group. -->
+          <div class="retain-ask" id="rem-time-2-ask" role="group" aria-labelledby="rem-time-2-note" hidden>
+            <p class="muted retain-hint" id="rem-time-2-note"></p>
+            <div class="retain-ask-actions">
+              <button type="button" class="btn btn-sm btn-ghost" id="rem-time-2-keep" data-i18n="retain.time2Keep">Avísame también a esa hora</button>
+              <button type="button" class="btn btn-sm btn-ghost" id="rem-time-2-drop" data-i18n="retain.time2Drop">No, gracias</button>
+            </div>
+          </div>
+          <!-- A second time chosen with Pro, on a plan without it: kept and silent (renderSecondTimePaused). -->
+          <p class="muted retain-hint" id="rem-time-2-paused" hidden></p>
           <label class="retain-check muted">
             <input type="checkbox" id="chk-browser-notify" />
             <span data-i18n="retain.browserNotify">Aviso en este dispositivo</span>
@@ -1331,6 +1359,12 @@
                which rail it was, and a guess here would be the very thing
                this element exists to stop. -->
           <p class="muted pricing-note" id="pricing-cancel-note" hidden></p>
+          <!-- The Libro de Reclamaciones where the buying happens, as well as in
+               the footer: a buyer who wants to complain should not have to
+               close the window to find it (DS 011-2011-PCM art. 4-A). -->
+          <p class="muted pricing-note pricing-libro">
+            <a href="libro-de-reclamaciones.html" data-i18n="footer.libro">Libro de Reclamaciones</a>
+          </p>
         </div>
       </div>
     </div>
@@ -1349,10 +1383,10 @@
          absent gate as permission. -->
     <script>window.VT_REGION_REQUIRED = true;</script>
     <script src="js/billing-config.js?v=20261130a"></script>
-    <script src="js/bundles/core.js?v=70559f8bd8f8eabd"></script>
+    <script src="js/bundles/core.js?v=ba92a994f34b7b2d"></script>
     <!-- The exercise runtime (the modes, their scenes and the pitch
          visualizer): never run by the parser. js/runtime-loader.js fetches it
          once the app is ready, or as soon as an exercise is opened. -->
-    <template id="vt-lazy-practice"><script src="js/bundles/practice.js?v=df51ff4dc1fd8934"></script></template>
+    <template id="vt-lazy-practice"><script src="js/bundles/practice.js?v=188c7160a85846c3"></script></template>
   </body>
 </html>

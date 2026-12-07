@@ -1,0 +1,128 @@
+/* Admin page: the Libro de Reclamaciones window (js/admin-complaints.js).
+   Overdue reads as an alarm at a glance; everything else stays quiet. Same
+   floors as the rest of the admin page: 44px tap targets, nothing under 12px. */
+
+.lib-item {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 0.75rem 0.9rem;
+  margin: 0.6rem 0;
+  background: var(--bg-soft);
+}
+.lib-item[data-overdue="true"] {
+  border-color: var(--danger);
+  border-width: 2px;
+}
+.lib-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.75rem;
+  margin: 0 0 0.25rem !important;
+}
+.lib-number {
+  font-variant-numeric: tabular-nums;
+  font-family: var(--mono);
+}
+.lib-kind,
+.lib-name {
+  font-weight: 500;
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+.lib-dates {
+  font-size: 0.92rem;
+}
+.lib-overdue {
+  color: var(--danger);
+  letter-spacing: 0.02em;
+}
+.lib-soon {
+  color: var(--warn);
+  font-weight: 600;
+}
+.lib-flag {
+  color: var(--warn);
+  font-weight: 600;
+}
+.lib-flag .btn {
+  margin-left: 0.35rem;
+}
+.lib-details summary,
+.lib-answer-form summary {
+  display: flex;
+  align-items: center;
+  min-height: var(--min-tap);
+  cursor: pointer;
+  color: var(--accent);
+  font-weight: 600;
+}
+.lib-copy {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-family: var(--mono);
+  font-size: 0.82rem;
+  line-height: 1.5;
+  color: var(--text);
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 0.75rem 0.9rem;
+  margin: 0.35rem 0;
+  max-height: 28rem;
+  overflow: auto;
+}
+.lib-answered {
+  font-weight: 600;
+  color: var(--text);
+}
+.lib-answer-form label {
+  display: block;
+  font-weight: 600;
+  margin: 0.4rem 0 0.25rem;
+}
+.lib-answer-form textarea {
+  width: 100%;
+  box-sizing: border-box;
+  font: inherit;
+  color: var(--text);
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 0.6rem 0.7rem;
+  resize: vertical;
+}
+.lib-channels {
+  display: grid;
+  gap: 0.1rem;
+  margin: 0.35rem 0;
+}
+.lib-answer-form .lib-radio {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: var(--min-tap);
+  font-weight: 500;
+  margin: 0;
+}
+.lib-radio input {
+  width: 1.2rem;
+  height: 1.2rem;
+  accent-color: var(--accent);
+}
+.lib-date label {
+  display: inline;
+}
+.lib-date input {
+  min-height: var(--min-tap);
+  font: inherit;
+  color: var(--text);
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 0 0.5rem;
+}
+#complaints-counts {
+  font-weight: 600;
+  color: var(--text);
+}

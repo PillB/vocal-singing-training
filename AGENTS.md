@@ -149,7 +149,7 @@ default, alternative controls, boundary values, interruptions, responsive /
 keyboard, and return/reset/replay. Capture a left-to-right Z reading-order
 inventory of visible and folded content plus bounding boxes, stacking context,
 hit-test element, clipping/overlap, focus path, state transitions and timed
-animation frames. All 52 current exercises must appear in the coverage matrix;
+animation frames. All 60 current exercises must appear in the coverage matrix;
 avoid claiming 36-exercise reports cover later additions.
 
 ## Automated gates
@@ -292,7 +292,8 @@ ends (QA-28); `VTStorage.createProfile` defaults to the Pro cap (QA-30).
   browser set, `pathui`, in the matrix.
 - `npx playwright test --project=chromium` — the **PR gate**: headless,
   deterministic, one generated test per exercise where a suite walks the
-  catalog, so shards balance and a failure names the exercise. No retries
+  catalog, so shards balance by test count (not by time: the audio-timed
+  specs make some shards much longer) and a failure names the exercise. No retries
   (a retry hides flakiness); traces are kept on failure.
   **A skipped test fails the run** (QA-57): Playwright reports a skip as a
   success, so `qa/no-skips-reporter.cjs` (registered in `playwright.config.js`)
@@ -319,7 +320,7 @@ ends (QA-28); `VTStorage.createProfile` defaults to the Pro cap (QA-30).
   spec that forces `headless: false` is not in the sweep list.
 - `npm run test:live` — the deployed GitHub Pages site (nightly).
 
-CI (`.github/workflows/quality.yml`) runs contracts → browser contracts → 4
+CI (`.github/workflows/quality.yml`) runs contracts → browser contracts → 6
 gate shards on every PR, and the sweeps + live check nightly. A blocked or
 un-run test is **unverified**, not passed.
 

@@ -1,4 +1,8 @@
 {
+  "css/admin-complaints.css": {
+    "v": "20261207a",
+    "sha": "a2857ab3ce6c8124"
+  },
   "css/admin-layouts.css": {
     "v": "20261111a",
     "sha": "18027e516f4057ab"
@@ -8,48 +12,56 @@
     "sha": "0e117cfde7d7f1dd"
   },
   "css/bundles/app.css": {
-    "v": "4e6d4ead143e927f",
-    "sha": "4e6d4ead143e927f"
+    "v": "65a9736429339404",
+    "sha": "65a9736429339404"
+  },
+  "css/libro.css": {
+    "v": "20261207a",
+    "sha": "32cff3a362d11f2a"
   },
   "css/site-version.css": {
     "v": "20261123a",
     "sha": "6d2cd87298d15518"
   },
   "css/styles.css": {
-    "v": "20261130a",
-    "sha": "2d2481ef2a0dff40"
+    "v": "20261207f",
+    "sha": "0a5dad60cea0a576"
   },
   "js/account.js": {
-    "v": "20261201b",
-    "sha": "55e020b3149d63bd"
+    "v": "20261207g",
+    "sha": "f51544ec85a66991"
+  },
+  "js/admin-complaints.js": {
+    "v": "20261207d",
+    "sha": "67d16603ca8dfdac"
   },
   "js/admin-layouts.js": {
     "v": "20261111a",
     "sha": "d1a309907c0e8b86"
   },
   "js/admin.js": {
-    "v": "20261118b",
-    "sha": "63623aaff918b896"
+    "v": "20261207a",
+    "sha": "a87d062314282885"
   },
   "js/analytics.js": {
-    "v": "20261125b",
-    "sha": "6ddbb40663db0968"
+    "v": "20261207b",
+    "sha": "ac0701164cc308c6"
   },
   "js/billing-config.js": {
     "v": "20261130a",
     "sha": "a599e7f325bb60d6"
   },
   "js/boot-head.js": {
-    "v": "20261207a",
+    "v": "20261207b",
     "sha": "ea4d5127a40fe967"
   },
   "js/bundles/core.js": {
-    "v": "70559f8bd8f8eabd",
-    "sha": "70559f8bd8f8eabd"
+    "v": "ba92a994f34b7b2d",
+    "sha": "ba92a994f34b7b2d"
   },
   "js/bundles/practice.js": {
-    "v": "df51ff4dc1fd8934",
-    "sha": "df51ff4dc1fd8934"
+    "v": "188c7160a85846c3",
+    "sha": "188c7160a85846c3"
   },
   "js/experiments-config.js": {
     "v": "20261121a",
@@ -66,6 +78,10 @@
   "js/frame-guard.js": {
     "v": "20261118a",
     "sha": "24b048d7e4683c91"
+  },
+  "js/libro.js": {
+    "v": "20261207c",
+    "sha": "e197bbd4604186a0"
   },
   "js/privacy-switch.js": {
     "v": "20261111a",

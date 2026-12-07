@@ -2,7 +2,7 @@
   "$comment": [
     "What qa/build-bundles.mjs builds (npm run assets:bump). Members run in the order listed, the order index.html used to load them as separate scripts.",
     "Not here, and loaded by index.html as files of their own: js/boot-head.js and js/site-version.js (blocking in <head>, they shape the first paint) and js/billing-config.js (the one file a deployment rewrites: qa/build-cloudflare-site.mjs closes the account backend in it).",
-    "app (stylesheets): the page's 13 stylesheets, minified into one, in the order index.html linked them. core: in the page, run at the end of <body> where the separate scripts ran. practice: the exercise runtime, fetched once the app is ready or when an exercise opens (js/runtime-loader.js); nothing in core reads it at load."
+    "app (stylesheets): the page's 15 stylesheets, minified into one, in the order index.html linked them. core: in the page, run at the end of <body> where the separate scripts ran. practice: the exercise runtime, fetched once the app is ready or when an exercise opens (js/runtime-loader.js); nothing in core reads it at load."
   ],
   "page": "index.html",
   "bundles": [
@@ -15,6 +15,7 @@
         "css/exercise-viz.css",
         "css/session-sets.css",
         "css/voice-path.css",
+        "css/voice-finder.css",
         "css/scenes/speech.css",
         "css/scenes/speech-shape.css",
         "css/scenes/volume.css",
@@ -23,6 +24,7 @@
         "css/scenes/pitch.css",
         "css/scenes/dynamics.css",
         "css/scenes/resonance.css",
+        "css/scenes/class.css",
         "css/site-version.css"
       ]
     },
@@ -70,6 +72,9 @@
         "js/app.js",
         "js/audio-recovery.js",
         "js/wake-lock.js",
+        "js/voice-type.js",
+        "js/voice-share.js",
+        "js/voice-finder.js",
         "js/boot-ready.js"
       ]
     },
@@ -90,7 +95,14 @@
         "js/scenes/pitch.js",
         "js/scenes/dynamics.js",
         "js/scenes/resonance.js",
-        "js/practice-modes.js"
+        "js/practice-modes.js",
+        "js/modes/class-kit.js",
+        "js/modes/class-scale.js",
+        "js/modes/melody-memory.js",
+        "js/modes/chord-hold.js",
+        "js/modes/harmony-line.js",
+        "js/modes/vowel-bridge.js",
+        "js/modes/twang-compare.js"
       ]
     }
   ]

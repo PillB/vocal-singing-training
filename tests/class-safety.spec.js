@@ -372,7 +372,9 @@ test.describe("class lessons: step 3 read aloud for a listener on headphones", (
         const hit = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
         const panel = document.querySelector("#mode-hud .cls-panel").getBoundingClientRect();
         const lanes = Math.round(document.querySelector("#highway-stage canvas").getBoundingClientRect().height);
-        return { shown: !!o.offsetParent, w: Math.round(b.width), h: Math.round(b.height), hit: !!hit && o.contains(hit), inside: b.right <= panel.right + 1 && b.left >= panel.left - 1, lanes, word: o.querySelector(".cls-say-word").getBoundingClientRect().width > 2 };
+        // Upright, its place is the panel's top corner, beside the title (css/scenes/class.css), whatever the font
+        const corner = Math.abs(b.top - panel.top) <= 2 && Math.abs(b.right - panel.right) <= 2;
+        return { shown: !!o.offsetParent, w: Math.round(b.width), h: Math.round(b.height), hit: !!hit && o.contains(hit), inside: b.right <= panel.right + 1 && b.left >= panel.left - 1, lanes, word: o.querySelector(".cls-say-word").getBoundingClientRect().width > 2, corner };
       });
     // The same panel without the choice: what the lanes had before it
     const lanesWithout = async () => {
@@ -392,6 +394,11 @@ test.describe("class lessons: step 3 read aloud for a listener on headphones", (
       // Before Empezar, at every size: offered, whole and tappable
       const idle = await measure();
       expect(idle.shown && idle.w >= 44 && idle.h >= 44 && idle.hit && idle.inside, `${at}, before Empezar: ${JSON.stringify(idle)}`).toBe(true);
+      // Upright (not a phone on its side), it sits in the panel's top corner, not in the buttons' row. The lanes alone
+      // cannot tell: where the font wraps Replay and Next onto two rows (DejaVu Sans in CI), the choice fits beside
+      // Next and takes no row, but with a narrower font it takes one of its own (LK64)
+      const upright = !(height <= 500 && width >= 560);
+      if (upright) expect(idle.corner, `${at}, before Empezar: in the panel's top corner`).toBe(true);
       await startPractice(page);
       await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
       await page.waitForTimeout(300);
@@ -406,6 +413,7 @@ test.describe("class lessons: step 3 read aloud for a listener on headphones", (
         expect(on.hit, `${at}: nothing painted over it`).toBe(true);
         expect(on.inside, `${at}: inside the panel`).toBe(true);
         expect(on.word, `${at}: its word shows only where there is room`).toBe(width >= 900);
+        if (upright) expect(on.corner, `${at}: in the panel's top corner during the take`).toBe(true);
       }
       expect(without - on.lanes, `${at}: the lanes lose nothing to it`).toBeLessThanOrEqual(2);
       await stopPractice(page);

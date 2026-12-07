@@ -377,6 +377,28 @@ test.describe("QA-86 a rating while the next Start waits", () => {
       return { accuracy: h.metrics.accuracy, by: h.ratedBy?.accuracy };
     }, id);
 
+  /**
+   * Take 1 measured by the pitch match itself: the accuracy and spread three locked notes would add at its Stop
+   * (practice-modes.js pitchMatch), as the test microphone sings nothing. singWell feeds the game only, which never
+   * rates the pitch match (LK31), so with it a kept measure and a wiped one would both read the form's 3.
+   */
+  const measureThreeNotes = () => {
+    const mode = VTApp.getState().modeInstance;
+    const own = mode.onStop.bind(mode);
+    mode.onStop = (ctx) => {
+      const r = own(ctx) || {};
+      return { ...r, patches: { ...(r.patches || {}), accuracy: 4, precision: 5 } };
+    };
+  };
+
+  /** The saved pitch match's accuracy and spread, and who gave each. */
+  const ownMeasure = (page) =>
+    page.evaluate(() => {
+      const h = VTStorage.getProgress()["s9-pitch-match"].history[0];
+      return { accuracy: h.metrics.accuracy, precision: h.metrics.precision, by: h.ratedBy };
+    });
+  const MEASURED = { accuracy: "4", precision: "5", by: { accuracy: "mode", precision: "mode" } };
+
   test("the Start that goes live after the rating is a take of its own: the day and Historial keep its minute", async ({ page }) => {
     await takeOneThenHeldStart(page, "s4-lip-trills");
     await page.locator('.rate-btn[data-feel="ok"]').click();
@@ -475,6 +497,27 @@ test.describe("QA-86 a rating while the next Start waits", () => {
     await page.evaluate(() => window.__releaseMic());
     await expect.poll(() => page.evaluate(() => VTApp.getState().practiceLive)).toBe(true);
     expect(await page.evaluate(() => !!VTApp.getState().pitchViz?.running), "the new take draws its pitch").toBe(true);
+  });
+
+  test("a pitch match rated while the next Start waits keeps the measure of its own notes", async ({ page }) => {
+    await takeOneThenHeldStart(page, "s9-pitch-match", measureThreeNotes);
+    await expect(page.locator("#m-accuracy"), "the card still holds take 1's measure while the next Start waits").toHaveValue("4");
+    await page.locator('.rate-btn[data-feel="ok"]').click();
+    await expect(page.locator("#rate-note"), "control: take 1 was saved").toContainText("Guardado");
+    // Wrong: 3 and 3 from the tap, take 1's measure wiped by the Start that was waiting
+    expect(await ownMeasure(page), "take 1's own 4 and 5, rated by the mode").toEqual(MEASURED);
+  });
+
+  test("a pitch match Start left through Puntuar ahora leaves the measure of the last take's notes for its rating", async ({ page }) => {
+    await takeOneThenHeldStart(page, "s9-pitch-match", measureThreeNotes);
+    await page.locator('[data-view="home"]').first().click();
+    await expect(page.locator("#leave-modal")).toBeVisible();
+    await page.locator("#leave-save").click();
+    await expect(page.locator("#view-exercise")).toHaveClass(/active/);
+    expect(await takeState(page), "control: the Start was abandoned").toEqual({ live: false, starting: false });
+    await page.locator('.rate-btn[data-feel="ok"]').click();
+    await expect(page.locator("#rate-note"), "control: take 1 was saved").toContainText("Guardado");
+    expect(await ownMeasure(page), "take 1's own 4 and 5, rated by the mode").toEqual(MEASURED);
   });
 
   test("a pitch Start left on its way through Puntuar ahora leaves the last take's numbers for its rating", async ({ page }) => {

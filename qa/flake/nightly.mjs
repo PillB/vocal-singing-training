@@ -9,14 +9,18 @@
  * Needs GH_TOKEN and GITHUB_REPOSITORY. A night is a run of quality.yml raised by its schedule. It is
  * green only when its first attempt passed: a re-run that passes marks a flake, so it does not close
  * the issue. Cancelled, timed-out and failed-to-start nights are red: a night that did not finish
- * checked nothing.
+ * checked nothing. One exception: an attempt whose only red jobs no runner ever took
+ * (qa/flake/unstarted.mjs re-runs those) is not judged; the attempt after it is, as if it were the first.
  */
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { formatRate } from "./wilson.mjs";
+import { RED, github } from "./actions.mjs";
+import { MAX_ATTEMPTS, attemptJobs, infraOnly } from "./unstarted.mjs";
 
-export const RED = new Set(["failure", "cancelled", "timed_out", "startup_failure"]);
+export { RED, github };
+
 export const ISSUE_LABEL = "nightly-red";
 export const REPORT_LABEL = "flake-report";
 const WORKFLOW = "quality.yml";
@@ -63,15 +67,28 @@ export function failuresIn(log) {
  * What one finished run of quality.yml does to the issue.
  * @param {{event: string, conclusion: string, run_attempt: number}} run
  * @param {object|null} open The open nightly-red issue, if any.
+ * @param {{unstarted?: boolean, earlierUnstarted?: boolean}} [why] This attempt's red jobs all never
+ *   started; every earlier attempt was red only that way.
  * @returns {{kind: "none"|"open"|"comment"|"close", why: string}}
  */
-export function decide(run, open) {
+export function decide(run, open, { unstarted = false, earlierUnstarted = false } = {}) {
   if (run.event !== "schedule") return { kind: "none", why: `a ${run.event} run is not a night` };
-  if (RED.has(run.conclusion)) return { kind: open ? "comment" : "open", why: `the night ended ${run.conclusion}` };
+  if (RED.has(run.conclusion) && unstarted && run.run_attempt < MAX_ATTEMPTS) {
+    return { kind: "none", why: `no runner took some of its jobs: re-run, and the next attempt is judged` };
+  }
+  if (RED.has(run.conclusion)) return { kind: open ? "comment" : "open", why: `the night ended ${run.conclusion}${unstarted ? ", no runner having taken some of its jobs in any attempt" : ""}` };
   if (run.conclusion !== "success") return { kind: "none", why: `the night ended ${run.conclusion}, neither green nor red` };
   if (!open) return { kind: "none", why: "green, and no issue is open" };
-  if (run.run_attempt > 1) return { kind: "comment", why: `attempt ${run.run_attempt} passed after a red first attempt: a flake, not a green night` };
+  if (run.run_attempt > 1 && !earlierUnstarted) return { kind: "comment", why: `attempt ${run.run_attempt} passed after a red first attempt: a flake, not a green night` };
   return { kind: "close", why: "a green night" };
+}
+
+/** Whether every attempt before this one was red only through jobs no runner took. */
+export async function earlierAllUnstarted(gh, run) {
+  for (let attempt = 1; attempt < run.run_attempt; attempt++) {
+    if (!infraOnly(await attemptJobs(gh, run.id, attempt))) return false;
+  }
+  return true;
 }
 
 const short = (sha) => sha.slice(0, 7);
@@ -98,12 +115,15 @@ export function issueBody(run, jobs) {
   ].join("\n");
 }
 
+/** Green: the first attempt passed, or the first that any runner took all of (`earlierUnstarted`). */
+const greenNight = (n) => n.run.conclusion === "success" && (n.run.run_attempt === 1 || n.earlierUnstarted === true);
+
 /**
  * The weekly report's numbers from a window of nights.
  * @param {Array<{run: object, jobs: Array<{name: string, conclusion: string, failures?: string[]}>}>} nights
  */
 export function flakeStats(nights) {
-  const green = nights.filter((n) => n.run.conclusion === "success" && n.run.run_attempt === 1).length;
+  const green = nights.filter(greenNight).length;
   const jobs = new Map();
   const tests = new Map();
   for (const { run, jobs: list } of nights) {
@@ -126,10 +146,11 @@ export function flakeStats(nights) {
 
 function greenBySha(nights) {
   const by = new Map();
-  for (const { run } of nights) {
+  for (const night of nights) {
+    const { run } = night;
     const s = by.get(run.head_sha) || { green: 0, nights: 0 };
     s.nights += 1;
-    if (run.conclusion === "success" && run.run_attempt === 1) s.green += 1;
+    if (greenNight(night)) s.green += 1;
     by.set(run.head_sha, s);
   }
   return by;
@@ -179,19 +200,6 @@ export function reportText(nights, until) {
   ].join("\n");
 }
 
-export function github(token, repo, base = process.env.GITHUB_API_URL || "https://api.github.com") {
-  const call = async (method, p, body) => {
-    const response = await fetch(`${base}/${p.replace("{repo}", repo)}`, {
-      method,
-      headers: { authorization: `Bearer ${token}`, accept: "application/vnd.github+json", "x-github-api-version": "2022-11-28" },
-      body: body && JSON.stringify(body),
-      signal: AbortSignal.timeout(60000)
-    });
-    if (!response.ok) throw new Error(`nightly: HTTP ${response.status} for ${method} ${p}`);
-    return p.endsWith("/logs") ? response.text() : response.json();
-  };
-  return { get: (p) => call("GET", p), post: (p, b) => call("POST", p, b), patch: (p, b) => call("PATCH", p, b) };
-}
 
 async function jobsWithFailures(gh, runId) {
   const { jobs } = await gh.get(`repos/{repo}/actions/runs/${runId}/jobs?per_page=100`);
@@ -211,7 +219,9 @@ async function openIssue(gh, label) {
 export async function issueCommand(gh, runId) {
   const run = await gh.get(`repos/{repo}/actions/runs/${runId}`);
   const open = await openIssue(gh, ISSUE_LABEL);
-  const action = decide(run, open);
+  const unstarted = RED.has(run.conclusion) && infraOnly(await attemptJobs(gh, runId, run.run_attempt));
+  const earlierUnstarted = run.conclusion === "success" && run.run_attempt > 1 && (await earlierAllUnstarted(gh, run));
+  const action = decide(run, open, { unstarted, earlierUnstarted });
   console.log(`run ${runId}: ${action.kind} (${action.why})`);
   if (action.kind === "none") return action;
   const jobs = await jobsWithFailures(gh, runId);
@@ -230,7 +240,10 @@ export async function issueCommand(gh, runId) {
 export async function reportCommand(gh, count, today = new Date().toISOString().slice(0, 10)) {
   const { workflow_runs: runs } = await gh.get(`repos/{repo}/actions/workflows/${WORKFLOW}/runs?event=schedule&branch=main&status=completed&per_page=${count}`);
   const nights = [];
-  for (const run of runs.slice(0, count)) nights.push({ run, jobs: await jobsWithFailures(gh, run.id) });
+  for (const run of runs.slice(0, count)) {
+    const earlierUnstarted = run.conclusion === "success" && run.run_attempt > 1 && (await earlierAllUnstarted(gh, run));
+    nights.push({ run, jobs: await jobsWithFailures(gh, run.id), earlierUnstarted });
+  }
   const text = reportText(nights, today);
   if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, text + "\n");
   const open = await openIssue(gh, REPORT_LABEL);

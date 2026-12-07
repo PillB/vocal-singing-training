@@ -172,6 +172,36 @@ and matched index.html and all 77 assets; 1421c88's deployment reads as replaced
   the full 45-job matrix. quality.yml's next change runs contracts and integration-focus on drafts
   and the rest when a PR is marked ready.
 
+### 10. macOS jobs no runner took
+
+Raised by the audit thread on 2026-12-07: GitHub's macOS arm64 pool was short of runners. Of the
+safari-layout jobs of the last 100 quality.yml runs (all events and attempts, 196 jobs), 119 should
+have run (the rest were cancelled by a newer push or by hand before a runner took them). 11 of those
+119 never got a runner (9.2 %, Wilson 95 % 5.2 to 15.8 %): conclusion cancelled, no runner, no step,
+and the annotation "The job was not acquired by Runner of type hosted even after multiple attempts".
+Ten of the eleven fell on 2026-12-07 between 14:05 and 16:39 UTC, the other on the night of
+2026-11-30 (46492016361, shard 2): an incident, not a steady rate. One re-run inside the incident
+(47844934301, attempt 2) was not taken either.
+
+- Chosen: `unstarted-rerun.yml` (qa/flake/unstarted.mjs) re-runs a run's failed jobs when every red
+  job of it (the gate aside) is one no runner took: at once the first time, after 10 minutes the
+  second, never a third. A job that ran is never re-run; nor is one a newer push or a person
+  cancelled (their annotations differ: "Canceling since a higher priority waiting request ...", "The
+  run was canceled by @..."). The nightly issue waits for that re-run and judges the next attempt as
+  if it were the first; the weekly rate counts such a night green. After three attempts with no runner
+  the night is red, named as such.
+- Not verified against GitHub: whether "re-run failed jobs" includes cancelled jobs (the docs say
+  "failed jobs"). The script checks the new attempt holds each such job and fails, naming them, if
+  not. The first real occurrence after the merge answers it.
+- Rejected for now: moving safari-layout to `macos-15-intel`. Its pool was not short in this incident
+  by the reports, but Intel macOS ends with the macOS 15 image in fall 2027 (GitHub changelog
+  2025-09-19), the layout tests would move off the Apple silicon the learners' Macs have, and its
+  speed against the shard limit is unmeasured. A measured run on it (shard-timing with an Intel
+  suite) is the next step if the arm64 pool stays short.
+- Tests: tests/node/flake-unstarted.test.mjs (GitHub's annotation texts, the four ways a job ends with
+  no runner, the attempt bound and wait, a re-run that leaves the jobs out, a re-run started by
+  someone else, the nightly issue end to end). Mutants UR1-UR10 (ops set), each killed.
+
 ## Trade-offs recorded
 
 - The admin reproduction holds one request up to 1.5 s, every run: the test is 1.5 s slower and in

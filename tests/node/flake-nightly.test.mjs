@@ -102,6 +102,8 @@ function fakeGitHub(runs, jobsByRun, logs, notes = {}) {
       const q = json(p);
       let m;
       if ((m = q.match(/^repos\/actions\/runs\/(\d+)$/))) return runs.find((r) => String(r.id) === m[1]);
+      // One attempt's jobs: "<run>#<attempt>" when a test gives them, else the run's
+      if ((m = q.match(/^repos\/actions\/runs\/(\d+)\/attempts\/(\d+)\/jobs/))) return { jobs: structuredClone(jobsByRun[`${m[1]}#${m[2]}`] || jobsByRun[m[1]] || []) };
       if ((m = q.match(/^repos\/actions\/runs\/(\d+)\/jobs/))) return { jobs: structuredClone(jobsByRun[m[1]] || []) };
       if ((m = q.match(/^repos\/actions\/jobs\/(\d+)\/logs$/))) return logs[m[1]] ?? "";
       if ((m = q.match(/^repos\/check-runs\/(\d+)\/annotations/))) return (notes[m[1]] || []).map((message) => ({ annotation_level: "failure", message }));

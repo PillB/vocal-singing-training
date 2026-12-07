@@ -157,6 +157,9 @@ export const SCHEMA_STATEMENTS = [
      bound_at INTEGER
    )`,
   `CREATE INDEX IF NOT EXISTS idx_checkout_refs_created ON checkout_refs (created_at)`,
+  // Version 8 (issue61): whether the account holding a licence opened its
+  // checkout (payers.js `claimAsPayer`).
+  `CREATE INDEX IF NOT EXISTS idx_checkout_refs_license ON checkout_refs (license_id)`,
 
   // Version 8 (issue60): the one checkout an account may have in the making.
   // The primary key is the account, so two requests for one account cannot
@@ -167,14 +170,17 @@ export const SCHEMA_STATEMENTS = [
   // attempt and is talking to Creem, under `lease` until `lease_until`),
   // open (Creem answered with `checkout_id`), retry (the last call failed or
   // timed out with nothing in flight; `last_status` is the HTTP status, 0 for
-  // no answer) or bound (the checkout was paid and linked). Every change is a
-  // compare-and-swap on the lease or the state (checkout.js).
+  // no answer) or bound (the checkout was paid and linked). `request_body` is
+  // the exact body sent under `ref`: a retry reuses the reference only with
+  // the very same body. Every change is a compare-and-swap on the lease or
+  // the state (checkout.js).
   `CREATE TABLE IF NOT EXISTS checkout_attempts (
      account_id TEXT PRIMARY KEY,
      ref TEXT NOT NULL UNIQUE,
      plan TEXT NOT NULL,
      currency TEXT NOT NULL,
      product_id TEXT NOT NULL,
+     request_body TEXT NOT NULL,
      state TEXT NOT NULL,
      lease TEXT,
      lease_until INTEGER,
@@ -187,7 +193,7 @@ export const SCHEMA_STATEMENTS = [
    )`,
   `CREATE INDEX IF NOT EXISTS idx_checkout_attempts_updated ON checkout_attempts (updated_at)`,
   // A paid checkout an operator must look at: one bound while its account
-  // already held another open subscription (checkout.js
+  // already paid for another open subscription (checkout.js
   // `noteSecondSubscription`), so one of the two should be refunded.
   `CREATE TABLE IF NOT EXISTS checkout_reviews (
      ref TEXT PRIMARY KEY,
@@ -203,10 +209,11 @@ export const SCHEMA_STATEMENTS = [
   // is not the same as who may use it. `license_links` says whose Pro a
   // licence is, and a licence id is a bearer secret that can be copied, so
   // holding one is never proof of having paid. A row here is written only
-  // from proof the payer is this account (grants.js `claimAsPayer`):
-  // `checkout` when the worker opened the checkout for it and the provider's
-  // signed event came back for that very checkout, `payer_email` when the
-  // provider's signed event names the address this account signed in with.
+  // from proof the payer is this account (payers.js `claimAsPayer`): the
+  // provider's signed event names this account's address as the buyer's, and
+  // the account has proved it holds that mailbox (payers.js `addressProven`).
+  // `proof` is `checkout` when the account also opened that very checkout,
+  // else `payer_email`.
   // The billing portal reads this table, never `license_links`.
   `CREATE TABLE IF NOT EXISTS license_payers (
      license_id TEXT PRIMARY KEY,
@@ -227,6 +234,7 @@ export const SCHEMA_STATEMENTS = [
      email_hmac TEXT NOT NULL,
      created_at INTEGER NOT NULL
    )`,
+  `CREATE INDEX IF NOT EXISTS idx_payer_evidence_email ON payer_evidence (email_hmac)`,
   // Every time proof of payment moved a licence off another account, so an
   // operator can see who held it before and why it moved.
   `CREATE TABLE IF NOT EXISTS license_link_audit (

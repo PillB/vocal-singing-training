@@ -371,3 +371,103 @@ assertions or call a serial result equivalent to a parallel performance proof.
 All six isolated C14 inputs were independently checked through JSON
 persistence against the real reader and exact retained mutation: correct
 rejects, mutant accepts; hosted integrated browser proof remains required.
+
+## 2026-12-07 — issue60 (checkout race) and issue61 (portal authorisation)
+
+Branch `claude/project-thread-omb5up`, base `main` `1421c88`. Both payment
+release blockers reproduced red on that base before any fix, with independent
+oracles (what leaves the worker for Creem, and who ends up holding what):
+
+```text
+CA1 two overlapping presses, one account: Creem asked 2 times (main) -> 1 (fix)
+CA2 both checkouts paid: 2 subscriptions linked (main) -> 1 (fix)
+CA3 two accounts at once: 2 checkouts on both (positive control, green on both)
+BA1 another verified account holding a copied licence: portal 200, Creem asked (main) -> 403 payer_unverified, 0 calls (fix)
+BA2 the payer linking afterwards: 409 (main) -> 200, Pro moved back with an audit row (fix)
+```
+
+Root causes. issue60: the checkout handler read "no open subscription" and
+then asked Creem, with nothing held in between, so two requests both passed
+the read; a per-account row taken atomically before the call (`INSERT ...
+ON CONFLICT(account_id) DO NOTHING` on `checkout_attempts`, primary key on
+the account) is the hold. issue61: one table answered two questions, who may
+use Pro (a bearer licence, first come) and who may manage the payer's card
+and invoices; billing authority is now its own table (`license_payers`),
+written only from the provider-signed buyer address (kept as an HMAC,
+`payer_evidence`) matched exactly to the account's own address, and only once
+the account has proved that address (an emailed code, or Google on Gmail).
+
+Routes compared before execution and rejected, with the reason an expert
+would give: a Durable Object lock (a new binding and cost for what D1's single
+writer and a primary key already give); a KV lock (eventually consistent, not
+atomic); a browser-only debounce (another tab or device still races);
+superseding a payable checkout (Creem has no API to expire one, so the first
+page stays payable); trusting the checkout's opener as payer (a forwarded page
+is paid by someone else, whose card the portal would show); folding address
+aliases (dots and `+tags` are not the same mailbox everywhere); a Google
+`email_verified` alone off Gmail (Google says it is not authoritative there);
+an operator setting payers by hand (no proof, and it does not scale).
+
+Trade-offs stated: one payable checkout per account, so a buyer who wants the
+other plan or currency waits until Creem expires the first (VG-123; a decision
+is put to the owner); a gift keeps Pro with the account whose checkout was paid
+and billing with the payer, who has no Manage button yet (VG-120); a Google
+sign-in off Gmail needs one emailed code before billing (VG-122); aliases and
+other addresses use Creem's own sign-in; the address fingerprint key derives
+from the signing key until `LICENSE_ID_KEY` is set (VG-121); a request that
+dies after taking the hold blocks that account's checkout for at most the
+30-second lease (`checkout_pending`); a retry after a lost answer sends the
+same `request_id` and body, but Creem does not document deduplication, so it
+may keep an unreachable second page that nobody was ever given.
+
+Shared paths checked: the webhook bind (`bindCheckoutRef`, CK3, CK4, CK12),
+the currency checks (CK40, CK41), the sweep (open attempts and their
+references are kept while payable, CA14), housekeeping, the promise guards,
+and twenty browser specs on the pricing, checkout, portal, console and
+session paths.
+
+Simulated source drift. SQL text of the hold changed: CA10 goes red with its
+own diagnostic ("precondition: the webhook ran in that window") and CA11 red,
+instead of passing without exercising the window. Creem sending the customer
+as a bare id (no buyer address): the payment and Pro are kept, billing goes to
+no one, the portal refuses with no call, and the new `payer_evidence_missing`
+health flag tells the operator (BA15). A page older than the worker meets the
+new 409 reasons as its generic "could not open" toast, never a navigation; a
+page newer than the worker, or an unknown `recovery`, falls back to Creem's
+sign-in wording.
+
+Five red-team passes (attack, defence, retest). Malformed and adversarial
+input: the browser naming a customer, an address or an account is ignored
+(BA10); a bearer naming its own checkout beside another licence borrows no
+proof (BA12). State and race: overlapping presses, a webhook inside the window
+(CA10), an overtaken request's late answer (CA7), duplicate, inverted and late
+events (CA12, CA13, CK4), concurrent claims (BA8). Accessibility and
+occlusion: a refused keyboard press dropped the focus to the page; fixed, the
+button gets it back (B329). Numerical and scientific: the lease (30 s) is over
+three times Creem's 8-second timeout; Google's authority rule taken from
+Google's own documentation, not from `email_verified`. Integration, privacy
+and CI: only a keyed HMAC of the buyer address is stored (the privacy page
+says so, es and en); a portal refusal never calls Creem; the portal told a
+buyer whose own address was unproved that somebody else paid, fixed with
+`recovery: email_code` (BA14, B328, B328b); a pre-existing account-join gap
+found on the way is logged, not widened (VG-127).
+
+Four aesthetic passes on the two longest new messages, screenshots at
+1280x800, 375x667 and 640x400 CSS px (the 1280 layout at 200 % zoom), es and
+en: the toast is 420 px wide on desktop and zoom, 337 px on the phone, at most
+163 px tall, with no horizontal scroll, and the pressed button stays in view.
+Keyboard: Enter on the focused button; focus kept (B329). Reading time: the
+toasts are up to about 225 characters, so they stay 11 s and 12 s, the
+toast's own rate of 1,5 s plus 50 ms a character, which its 8 s default
+would cut. Colour and animation are the existing toast's, unchanged.
+
+Results on the final tree: `npm run lint` passes (no new function over
+complexity 15). `npm run test:core`: 1,703 tests, 1,698 pass, 4 existing
+payment TODOs, 1 fail: the mutant-anchor audit, because the portal refusal
+was split out of `openBillingPortal` under B161's anchor; B161 was re-anchored,
+the audit rerun green and B161 still kills. The worker suite: 980 tests, 976
+pass, 4 TODOs. Twenty browser specs on the pricing, checkout, portal, console
+and session paths: 482 passed on Chromium. Mutants: 34 worker and 9 page
+mutants for this change, all killed. Not verified here: exact-head hosted CI,
+WebKit and Firefox, the Creem sandbox, and a live deployment; checkout stays
+off until those pass.

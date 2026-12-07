@@ -1,5 +1,8 @@
 # PR54: bearer license linking grants another payer's billing portal
 
+Status: fixed on branch `claude/project-thread-omb5up` (billing authority
+kept in `license_payers`, apart from Pro access), pending review and merge.
+
 Priority: high; payment-release blocker. Independently reproduced on
 `b791748`; latest saved head `48fb14bed099e3f4139c892ebb31b66a0f58fd9e`
 has identical checkout/accounts source. PR:
@@ -61,3 +64,42 @@ the local association must itself be trustworthy.
   regression and a mutation that replaces payer proof with bearer possession.
 - Review existing link data and publish recovery guidance before activation.
   This is a billing authorization gate, not merely optional defense in depth.
+
+## Fix (2026-12-07)
+
+Billing authority is `license_payers`, written only from proof
+(`workers/entitlements/src/payers.js`): the provider-signed buyer address,
+kept as an HMAC, equals the account's address, and the account has proved
+that address (emailed code, or Google on Gmail). Opening the checkout is not
+proof on its own: an account made by Google on a non-Gmail address gets Pro
+from its own paid checkout and the billing only after one emailed code (BA14).
+Holding a licence is Pro, never the portal. Red on `1421c88`, green on
+the fix:
+
+```text
+BA1 different verified account, copied licence: portal 200 + Creem asked (main) -> 403 payer_unverified, 0 calls (fix)
+BA2 the payer linking later: 409 (main) -> 200, licence moved back with an audit row (fix)
+```
+
+Each acceptance line and its test: copied, shared or stolen bearer BA1, BA5,
+BA8, BA10; payer manages their own BA2, BA4, BA11; browser cannot choose
+BA10, BA12; gift BA3, BA4; anonymous purchase BA4; already linked BA5;
+alias and address changes BA6, BA7, BA14; concurrent claims BA8; revoked
+session BA9; no provider call on refusal BA1, BA3, BA7, BA9, BA10, BA12, BA14,
+BA15; a provider event with no buyer address (source drift) BA15. Mutant BA1b
+replaces payer proof with bearer possession and turns BA1 red; the mutants
+BA1, BA3, BA4, BA6, BA7, BA11 to BA15 and their variants BA3b, BA3c, BA4b,
+BA7b, BA7c, BA14b (in `qa/mutate.mjs`) each turn the test of their name red. The page says which way in fits (`recovery`): an emailed code for a buyer
+whose own address is not yet proved, Creem's sign-in for anyone else (browser
+cases B326, B328, B328b).
+
+Existing links reviewed: no deployment has Creem products configured
+(`wrangler.toml`), so no link was made under the old rule. The review queries
+and the recovery guidance for buyers are in
+`workers/entitlements/README.md`, "Billing authority: review and recovery".
+
+Costs stated: a buyer who paid with an address they do not sign in with here,
+or who signs in only with Google on a non-Gmail address, opens the portal
+through Creem's email sign-in (or one emailed-code sign-in here) instead of
+the app; a payer who gave Pro away keeps billing authority, and the account
+they gave it to cannot manage it.

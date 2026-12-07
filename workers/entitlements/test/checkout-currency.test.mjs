@@ -82,7 +82,7 @@ function fakeServices() {
     }
     if (init.method === "GET") {
       // The worker asks what became of the account's open checkout before it
-      // opens one for another plan or currency (issue60); each is still payable.
+      // opens one for another plan or currency (issue60): still payable.
       const id = new URL(u).searchParams.get("checkout_id");
       lookups.push(id);
       return { ok: true, status: 200, json: async () => ({ id, status: "pending" }) };
@@ -154,7 +154,6 @@ function me(env, token, now) {
 test("CK40 a euro checkout opens the euro product; a dollar one, or one that names no currency, the dollar product", async () => {
   const env = freshEnv();
   const services = fakeServices();
-  const token = await signIn(env, services, "buyer@example.test", NOW);
   const cases = [
     [{ plan: "pro_monthly", currency: "EUR" }, "prod_monthly_eur"],
     [{ plan: "pro_yearly", currency: "EUR" }, "prod_yearly_eur"],
@@ -164,6 +163,9 @@ test("CK40 a euro checkout opens the euro product; a dollar one, or one that nam
     [{ plan: "pro_monthly" }, "prod_monthly_usd"]
   ];
   for (const [i, [body, product]] of cases.entries()) {
+    // One buyer each: an account has one payable checkout at a time (issue60),
+    // so a second plan from the same account waits for the first to expire.
+    const token = await signIn(env, services, `buyer${i}@example.test`, NOW + i);
     const opened = await openCheckout(env, services, token, body, NOW + 10 + i);
     assert.equal(opened.status, 200, `${JSON.stringify(body)}: ${JSON.stringify(opened.body)}`);
     assert.equal(services.calls.at(-1).body.product_id, product, JSON.stringify(body));
@@ -183,7 +185,9 @@ test("CK41 a euro checkout for a plan with no euro product is refused with 409, 
   // Controls: the same plan in dollars, and the other plan in euros, open.
   assert.equal((await openCheckout(env, services, token, { plan: "pro_yearly", currency: "USD" }, NOW + 6)).status, 200);
   assert.equal(services.calls.at(-1).body.product_id, "prod_yearly_usd");
-  assert.equal((await openCheckout(env, services, token, { plan: "pro_monthly", currency: "EUR" }, NOW + 7)).status, 200);
+  // Another buyer: this one now has a payable dollar checkout open (issue60).
+  const second = await signIn(env, services, "second@example.test", NOW + 1);
+  assert.equal((await openCheckout(env, services, second, { plan: "pro_monthly", currency: "EUR" }, NOW + 7)).status, 200);
   assert.equal(services.calls.at(-1).body.product_id, "prod_monthly_eur");
 });
 

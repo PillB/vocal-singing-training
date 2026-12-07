@@ -9883,6 +9883,10 @@
   function setPlanButtonBusy(btn, busy) {
     if (busy) {
       btn.dataset.label = btn.textContent;
+      // Disabling the focused button drops the focus to the page itself, so a
+      // keyboard press that is refused (checkout_pending, checkout_open...)
+      // would leave the person at the top of the page: given back below.
+      btn.dataset.refocus = document.activeElement === btn ? "1" : "";
       btn.textContent = tt("pricing.opening");
       btn.disabled = true;
       btn.setAttribute("aria-busy", "true");
@@ -9891,16 +9895,24 @@
     if (btn.dataset.label) btn.textContent = btn.dataset.label;
     btn.disabled = false;
     btn.removeAttribute("aria-busy");
+    // Only when nothing else took it meanwhile (the sign-in panel, a dialog).
+    const lost = !document.activeElement || document.activeElement === document.body;
+    if (btn.dataset.refocus === "1" && lost && btn.isConnected) btn.focus();
+    delete btn.dataset.refocus;
   }
 
   /**
    * What a press of a plan's button tells the person, by the outcome
    * startCheckout gave. A mode not listed here says nothing on purpose:
    * "signed_out" (the session ended while the worker answered) is answered by
-   * the account panel, not by a toast. "rate_limited" and "subscription_open"
-   * have answers of their own in answerCheckout.
+   * the account panel, not by a toast. "rate_limited", "subscription_open",
+   * "checkout_open" and "checkout_completing" have answers of their own in
+   * answerCheckout.
    */
   const CHECKOUT_TOASTS = {
+    // Another tab or device of this account is opening a checkout this
+    // moment (issue60); pressed again, this one gets the same checkout.
+    checkout_pending: ["pricing.toast.checkoutPending", 8000],
     provider_unavailable: ["pricing.toast.railUnavailable", 6000],
     verification_unavailable: ["pricing.toast.verifyUnavailable", 5200],
     unconfigured: ["pricing.toast.unconfigured", 3200],
@@ -9939,11 +9951,39 @@
       toast(rateLimitedText(res.retryAfter), { durationMs: 5200 });
       return;
     }
+    if (res.mode === "checkout_open") {
+      // Up to ~225 characters: 12 s keeps toast()'s own reading rate
+      // (1,5 s + 50 ms a character), which its 8 s default would cut.
+      toast(tt(checkoutOpenKey(res)), { durationMs: 12000 });
+      return;
+    }
+    if (res.mode === "checkout_completing") {
+      // Paid, the webhook not here yet: nothing more to pay, and the account
+      // is asked again so Pro shows as soon as it lands.
+      toast(tt("pricing.toast.checkoutCompleting"), { durationMs: 8000 });
+      window.VTAccount?.refresh?.();
+      return;
+    }
     // provider_unavailable: the worker said it cannot honour this rail, so the
     // press stops here rather than sending them to pay for something we could
     // not then switch on. A redirect navigates away and says nothing.
     const said = CHECKOUT_TOASTS[res.mode];
     if (said) toast(tt(said[0]), { durationMs: said[1] });
+  }
+
+  /**
+   * What to say when a checkout for another purchase can still be paid, and
+   * Creem cannot close it, so a second is not opened (issue60). Another plan:
+   * pressing that plan goes back to it. The same plan in other money (the
+   * card now shows another currency): pressing it again would only be refused
+   * again, so they are told it is the money, not sent round in a loop, and
+   * never sent to pay in a currency the card does not show (VG-85).
+   * @param {{plan: string, openPlan?: string}} res The refused outcome.
+   * @returns {string} i18n key.
+   */
+  function checkoutOpenKey(res) {
+    if (res.openPlan && res.openPlan === res.plan) return "pricing.toast.checkoutOpenCurrency";
+    return res.openPlan === "pro_yearly" ? "pricing.toast.checkoutOpenYearly" : "pricing.toast.checkoutOpenMonthly";
   }
 
   /**
@@ -11944,20 +11984,40 @@
           window.location.assign(target.url);
           return;
         }
-        if (res?.reason === "no_session") {
-          // The session ended elsewhere and the account layer has forgotten
-          // it: the way on is signing in again, as for a Subscribe press.
-          closePricing();
-          openAccount();
-          toast(tt("pricing.portalNeedsAccount"), { durationMs: 4600 });
-          return;
-        }
-        toast(tt("pricing.toast.portalFailed"), { durationMs: 6000 });
+        answerPortalRefusal(res?.reason, res?.recovery);
       })
       .catch(() => {
         btn?.removeAttribute("aria-busy");
         toast(tt("pricing.toast.portalFailed"), { durationMs: 6000 });
       });
+  }
+
+  /**
+   * Say why the worker opened no portal, by its reason.
+   * @param {string} [reason] The worker's reason.
+   * @param {string} [recovery] For `payer_unverified`: `email_code` or `creem_login`.
+   */
+  function answerPortalRefusal(reason, recovery) {
+    if (reason === "no_session") {
+      // The session ended elsewhere and the account layer has forgotten
+      // it: the way on is signing in again, as for a Subscribe press.
+      closePricing();
+      openAccount();
+      toast(tt("pricing.portalNeedsAccount"), { durationMs: 4600 });
+      return;
+    }
+    if (reason === "payer_unverified") {
+      // This account holds the subscription without proof it paid for it
+      // (issue61). Either it was paid from its own address, which a Google
+      // sign-in off Gmail does not prove (one emailed code does), or from
+      // another (a gift, a shared licence), whose card and invoices are the
+      // payer's. Said, never navigated.
+      const key = recovery === "email_code" ? "pricing.toast.payerUnproven" : "pricing.toast.payerUnverified";
+      // Up to ~180 characters: toast()'s reading rate asks for 10,5 s.
+      toast(tt(key), { durationMs: 11000 });
+      return;
+    }
+    toast(tt("pricing.toast.portalFailed"), { durationMs: 6000 });
   }
 
   /** The progress pack (JSON) and the coach summary (text), named for the learner's own day. */

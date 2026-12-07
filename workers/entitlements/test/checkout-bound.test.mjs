@@ -254,7 +254,7 @@ test("CK4 the account that opened the checkout takes its licence back from an ac
   // the payer's subscription, and the payer was refused it for good.
   const env = freshEnv();
   const services = fakeServices();
-  const owner = await signIn(env, services, "owner@example.test", NOW);
+  const owner = await signIn(env, services, "buyer@example.test", NOW);
   const other = await signIn(env, services, "other@example.test", NOW + 2);
   await openCheckout(env, services, owner, { plan: "pro_monthly" }, NOW + 5);
   const ref = services.calls[0].body.request_id;
@@ -425,11 +425,24 @@ test("CK12 references are swept 30 days after the checkout opened; the link they
   // Rows one well inside and one well outside passed with any TTL from 11 to
   // 31 days.
   const at = NOW + 60 * DAY;
-  await openCheckout(env, services, other, { plan: "pro_monthly" }, at - 30 * DAY + 1);
-  await openCheckout(env, services, other, { plan: "pro_yearly" }, at - 30 * DAY - 1);
+  const near = await signIn(env, services, "near@example.test", at - 31 * DAY);
+  const far = await signIn(env, services, "far@example.test", at - 31 * DAY);
+  assert.equal((await openCheckout(env, services, near, { plan: "pro_monthly" }, at - 30 * DAY + 1)).status, 200);
+  assert.equal((await openCheckout(env, services, far, { plan: "pro_yearly" }, at - 30 * DAY - 1)).status, 200);
+  const createdAt = async () => (await env.DB.prepare("SELECT created_at FROM checkout_refs ORDER BY created_at").all())
+    .results.map((r) => Number(r.created_at));
+  // While an account's attempt still holds its checkout open, the reference
+  // stays whatever its age (issue60): Creem cannot be told to expire it, and
+  // the attempt row is what keeps a second payable one from being opened.
+  await sweepExpired(env.DB, at);
+  assert.deepEqual(await createdAt(), [NOW + 20 * DAY, at - 30 * DAY - 1, at - 30 * DAY + 1], "open checkouts are kept");
+  // And so is the attempt itself, so the old checkout still blocks a second.
+  const second = await openCheckout(env, services, far, { plan: "pro_monthly" }, at + 1);
+  assert.deepEqual([second.status, second.body.reason], [409, "checkout_open"], JSON.stringify(second.body));
+  // Once no attempt holds them open (paid, failed, or moved on), age decides.
+  await env.DB.prepare("UPDATE checkout_attempts SET state = 'retry'").run();
   const edge = await sweepExpired(env.DB, at);
-  const kept = await env.DB.prepare("SELECT created_at FROM checkout_refs").all();
-  assert.deepEqual(kept.results.map((r) => Number(r.created_at)), [at - 30 * DAY + 1], JSON.stringify(edge.deleted));
+  assert.deepEqual(await createdAt(), [at - 30 * DAY + 1], JSON.stringify(edge.deleted));
 });
 
 /** A subscription event as Creem sends it, for the renewal that follows a checkout. */

@@ -69,7 +69,7 @@ import {
 import { reportsEnabled, routeReportsApi } from "./reports.js";
 import { mapStripeEvent, verifyStripeSignature } from "./stripe.js";
 import { CREEM_SIGNATURE_HEADER, creemCheckoutBinding, mapCreemEvent, verifyCreemSignature } from "./creem.js";
-import { recordPayerEvidence } from "./payers.js";
+import { PAYER_EVIDENCE_FLAG, recordPayerEvidence } from "./payers.js";
 import { bindCheckoutRef, creemCheckoutConfigured, creemCheckoutPayer, creemEurCheckoutConfigured, creemKeyMode, creemPortalConfigured, routeCheckoutApi } from "./checkout.js";
 import { CLAIMABLE_PROVIDERS, MAX_BODY_BYTES, MAX_SESSION_ID_LENGTH } from "./limits.js";
 import { confirmAndMapNotification, resolveNotificationTarget, verifyMercadoPagoSignature } from "./mercadopago.js";
@@ -395,10 +395,11 @@ async function handleCreemWebhook(request, env, options) {
 
 /**
  * Keep the buyer's evidence for the licence a Creem checkout bought, and link
- * it to the account that opened the checkout (checkout.js). Runs after the ledger has committed, for a fresh delivery
- * and for a duplicate alike: the duplicate is how a link that failed is
- * retried, because the event marker committed with the licence and Creem
- * would otherwise never be heard from again for this checkout. A failure here
+ * it to the account that opened the checkout (checkout.js). Runs after the
+ * ledger has committed, for a fresh delivery and for a duplicate alike: the
+ * duplicate is how a link that failed is retried, because the event marker
+ * committed with the licence and Creem would otherwise never be heard from
+ * again for this checkout. A failure here
  * throws, so Creem retries and the alarm row is written; the licence itself
  * is already recorded, and the page's own link is the second way in.
  * @param {Object} env Worker env bindings.
@@ -418,7 +419,10 @@ async function bindCreemCheckout(env, event, outcome, options) {
   await ensureSchema(env.DB);
   // Who paid, as Creem's signed event says, for any checkout: the one way a
   // buyer who paid without an account later proves it (payers.js, issue61).
-  await recordPayerEvidence(env, { licenseId, provider: "creem", email: paid.email }, at);
+  if (licenseId && !(await recordPayerEvidence(env, { licenseId, provider: "creem", email: paid.email }, at))) {
+    console.warn("creem checkout.completed named no buyer address; its billing stays with Creem's own sign-in");
+    await noteHealthFlag(env.DB, PAYER_EVIDENCE_FLAG, `creem checkout ${paid.checkoutId} named no buyer address`, at, env.ENTITLEMENTS);
+  }
   const binding = creemCheckoutBinding(event);
   if (!binding) {
     return;

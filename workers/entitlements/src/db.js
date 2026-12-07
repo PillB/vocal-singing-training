@@ -608,14 +608,18 @@ function sweepTargets(at) {
     // same key, from before the ledger moved, was written earlier with the
     // same TTL, so it has expired too and cannot show through.
     ["ledger_kv", "expires_at IS NOT NULL AND expires_at <= ?1", at],
-    // Checkouts the worker opened (checkout.js): 30 days, bound or not. A
-    // bound one's link lives on in license_links; an unbound one is a
-    // checkout nobody paid for.
-    ["checkout_refs", "created_at < ?1", at - CHECKOUT_REF_TTL_SECONDS],
+    // Checkouts the worker opened (checkout.js): 30 days, bound or not, except
+    // the one an account's attempt still holds open. A bound one's link lives
+    // on in license_links; an unbound one is a checkout nobody paid for.
+    ["checkout_refs",
+      "created_at < ?1 AND ref NOT IN (SELECT ref FROM checkout_attempts WHERE state = 'open')",
+      at - CHECKOUT_REF_TTL_SECONDS],
     // An account's checkout attempt (issue60), untouched as long as its
-    // reference: past that, the checkout it names can no longer be bound,
-    // and the open-subscription check covers a subscription it made.
-    ["checkout_attempts", "updated_at < ?1", at - CHECKOUT_REF_TTL_SECONDS]
+    // reference, unless its checkout is still open: Creem's API has no call
+    // to expire a checkout, so the row that keeps a second payable one from
+    // being opened stays until the account's next press asks Creem what
+    // became of it (one row per account at most).
+    ["checkout_attempts", "state <> 'open' AND updated_at < ?1", at - CHECKOUT_REF_TTL_SECONDS]
   ];
 }
 

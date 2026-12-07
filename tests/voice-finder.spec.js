@@ -225,7 +225,7 @@ async function smallControls(page) {
   const floor = tapFloorLimit(44);
   return page.evaluate((min) => {
     const out = [];
-    document.querySelectorAll("#vtype button, #vtype summary").forEach((el) => {
+    document.querySelectorAll("#vtype button, #vtype summary, #vtype select").forEach((el) => {
       const r = el.getBoundingClientRect();
       if (r.width && r.height < min) out.push(`${el.textContent.trim().slice(0, 30)}: ${r.height.toFixed(1)}px`);
     });
@@ -959,7 +959,7 @@ test.describe("the result, its plans and sharing", () => {
 });
 
 /*
- * Has a teacher placed your voice? (docs/66 §16). Under a result this dialog just measured, an adult may send the
+ * Has a teacher placed your voice? (docs/66 §17). Under a result this dialog just measured, an adult may send the
  * type a teacher gave them with the take's notes; the worker checks and weighs it and serves the anchors back.
  * Each test names the wrong behaviour it would let through (`node qa/mutate.mjs voicefinder`, VF48–VF59).
  */
@@ -971,8 +971,9 @@ test.describe("the teacher question and the served anchors", () => {
   const TEACH = "#vtype .vtype-teach";
 
   /** A take with only the two held notes sung, the quickest that measures a band. */
-  async function quickTake(page, singer, age = "25+", training = "none") {
+  async function quickTake(page, singer, age = "25+", training = "none", changing = false) {
     await answer(page, age, training);
+    if (changing) await page.locator('#vtype [data-vt="flag"][data-group="changing"]').click();
     await page.locator('#vtype [data-vt="begin"]').click();
     await runSteps(page, singer, ["speak", "glide", "song"]);
   }
@@ -988,8 +989,11 @@ test.describe("the teacher question and the served anchors", () => {
     await page.locator('#vtype [data-vt="begin"]').click();
     await runSteps(page, "baritone");
     const s = await state(page);
+    // The break the result names, as the result screen states it (a siren heard under load may name none: then none goes).
+    const brk = await page.evaluate((r) => window.VTVoiceType.shiftNote(r), s.result);
     await expect(page.locator(TEACH)).toBeVisible();
     await expect(page.locator(TEACH)).toContainText("Si un profesor o director de coro te dijo tu tipo de voz");
+    expect(await smallControls(page), "every control of the question, the type list too, is at least 44 px").toEqual([]);
     // The hidden field: out of the tab order and the accessibility tree, and off screen.
     await expect(page.locator("#vtype-hp")).toHaveAttribute("tabindex", "-1");
     await expect(page.locator("#vtype .vtype-hp")).toHaveAttribute("aria-hidden", "true");
@@ -999,11 +1003,19 @@ test.describe("the teacher question and the served anchors", () => {
     await expect(page.locator("#vtype-teach-need")).toBeVisible();
     await expect(page.locator("#vtype-teach-type")).toBeFocused();
     await page.locator("#vtype-teach-type").selectOption("baritone");
+    // A language switch redraws the result: the type chosen so far stays chosen.
+    await page.evaluate(() => window.VTI18n.setLang("en"));
+    await expect(page.locator(TEACH)).toContainText("If a teacher or choir director told you your voice type");
+    await expect(page.locator("#vtype-teach-type")).toHaveValue("baritone");
+    await page.evaluate(() => window.VTI18n.setLang("es"));
+    await expect(page.locator("#vtype-teach-type")).toHaveValue("baritone");
     await page.locator('#vtype [data-vt="teach"]').click();
     await expect(page.locator('#vtype [data-vt="teachsrc"]').first()).toBeFocused();
     expect(await labels(page), "nothing goes until both are chosen").toEqual([]);
+    await expect(page.locator("#vtype-teach-need"), "only the type is chosen: the line still says what is missing").toBeVisible();
     await page.locator('#vtype [data-vt="teachsrc"][data-value="teacher"]').click();
     await expect(page.locator('#vtype [data-vt="teachsrc"][data-value="teacher"]')).toHaveAttribute("aria-pressed", "true");
+    await expect(page.locator("#vtype-teach-need"), "both chosen: nothing is missing any more").toBeHidden();
     await page.locator('#vtype [data-vt="teach"]').click();
     const sent = await labels(page);
     expect(sent.length).toBe(1);
@@ -1016,7 +1028,7 @@ test.describe("the teacher question and the served anchors", () => {
       high: half(s.result.band.high),
       center: half(s.result.center),
       speak: half(s.result.speak),
-      brk: half(s.result.shift.estimate)
+      brk: Number.isFinite(brk) ? half(brk) : undefined
     });
     expect(rest.low).toBe(45);
     expect(rest.high).toBe(65);
@@ -1042,6 +1054,8 @@ test.describe("the teacher question and the served anchors", () => {
     await recordEvents(page);
     await statsOn(page);
     await openFinder(page);
+    // An adult who said so: only the hand pick itself stands between this result and the question.
+    await answer(page, "25+", "none");
     await page.locator('#vtype [data-vt="manual"]').click();
     await page.locator('#vtype [data-vt="pick"][data-type="tenor"]').click();
     await expect(page.locator("#vtype .vtype-name")).toBeVisible();
@@ -1084,18 +1098,19 @@ test.describe("the teacher question and the served anchors", () => {
     expect((await events(page)).map(([n]) => n), "control: the take itself was counted").toContain("finder_done");
   });
 
-  for (const [why, age, stats] of [
-    ["under 16", "u16", true],
-    ["an age not given", "none", true],
-    ["statistics that do not leave (no consent, the switch off, or a privacy signal)", "25+", false]
+  for (const [why, age, stats, changing] of [
+    ["under 16", "u16", true, false],
+    ["an age not given", "none", true, false],
+    ["a voice still changing (an adult on hormone treatment)", "25+", true, true],
+    ["statistics that do not leave (no consent, the switch off, or a privacy signal)", "25+", false, false]
   ]) {
     test(`never asked: ${why}`, async ({ page }) => {
-      // Wrong behaviours: a child's or an unknown age's take sent; a Send that sends nothing pretending to.
+      // Wrong behaviours: a child's, an unknown age's or a changing voice's take sent; a Send that sends nothing pretending to.
       await boot(page);
       await recordEvents(page);
       if (stats) await statsOn(page);
       await openFinder(page);
-      await quickTake(page, "baritone", age);
+      await quickTake(page, "baritone", age, "none", changing);
       const s = await state(page);
       expect(["labelled", "unclear", "developing"], "control: a band was measured").toContain(s.result.status);
       await expect(page.locator("#vtype .vtype-share")).toBeVisible();

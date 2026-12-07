@@ -621,7 +621,7 @@ test("plans are published for the set runner", () => {
 
 /* —— Through the real detector —— */
 
-/* —— The anchors the worker serves (docs/66 §16) —— */
+/* —— The anchors the worker serves (docs/66 §17) —— */
 
 /** The literature's anchors with some moved, as the worker would serve them. */
 function served(change, version = 1) {

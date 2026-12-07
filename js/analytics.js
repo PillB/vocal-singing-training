@@ -58,7 +58,7 @@
    * it adds is that nothing else can leave with an event at all, not a take, not a pitch contour, not free
    * text a later change might put in props. One event carries notes a take measured: finder_label, five
    * notes to half a semitone with a voice type, sent only when the person presses Send under a result
-   * (js/voice-finder.js sendTeach, docs/66 §16). The log kept on the device is not filtered.
+   * (js/voice-finder.js sendTeach, docs/66 §17). The log kept on the device is not filtered.
    * tests/node/analytics-wire.test.mjs holds these rules to the worker's, case by case.
    */
   const WIRE_NAMES = new Set([

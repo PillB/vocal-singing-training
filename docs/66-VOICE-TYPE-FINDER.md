@@ -208,6 +208,19 @@ picked from a four-minute mic test is a starting point, not a goal reached.
   says `voice-plan` instead of the step. The tracking-plan scan
   (`tests/node/promise-guards.test.mjs`) reads every call's props; a result
   in any of them turns it red (VTY15, VTY28, VTY40, VTY48, VF44, VF45).
+- **The teacher question** (§17) is the one exception, and only when the
+  person presses Send under a result the test has just measured:
+  `finder_label` carries the type they name, who gave it (`teacher` or
+  `self`), whether they named it before seeing the result, the take's five
+  notes (lowest, highest, song centre when a song was sung, speaking pitch,
+  register shift) rounded to half a semitone, and two durations (Start to
+  Send, question to Send). It goes through the same consent, switch and
+  privacy signal as every other count, never under 16, never for someone
+  who gave no age or whose voice is changing, and never from a browser
+  nobody sits at. The worker keeps one label per browser id for 180 days;
+  forget deletes it. No audio, no result screen, no names. The page asks
+  the worker for its anchors with a GET that carries no id, cookie or
+  query (VF48 to VF62).
 - **The share card** is a PNG drawn in the page (1080×1350): brand, names
   (or none), the band on a keyboard, date, disclaimer, link. It is sent as
   a file where files can be shared, as text where only text can, and
@@ -666,6 +679,70 @@ readers).** Root causes, each now pinned:
   kept and the client never retries. Finder use is not counted until the
   redeploy; nothing else changes.
 
+### Calibration round (learning from people a teacher placed, 2026-12-07)
+
+- **Root cause of the first design's cost.** The first draft worked the
+  anchors out on the public GET by reading `events`. Any visitor could
+  then make the database read every label, as often as they liked. The
+  labels now live in their own table, the anchors in one row, and the GET
+  reads that row (VTY65; the test counts statements and checks the query
+  plan for a scan).
+- **Shared-path regression caught by another guard: the GET wrote.** The
+  second draft still worked the anchors out on the GET when they were due,
+  and stored them. `tests/node/worker-routes.test.mjs` holds every route
+  the site calls to writing nothing for an anonymous GET, because the
+  scheduled probe asks each one and must not spend the write budget; it
+  went red. The working-out moved to the ingest's POST
+  (`refreshCalibration`), with a once-a-minute look from label-less
+  batches so the last label of a quiet spell is not stranded. VTY87 plants
+  the GET-side write again; VTY84 to VTY86 and VTY88 the new path's
+  defects.
+- **Root cause of three survivors (VF49, VF50, VF54).** Each took away one
+  of two guards that back each other up: a hand pick is both not fresh and
+  not a measured status; a changing voice is both `developing` and under
+  16 or flagged; a reopened result is both not fresh and without the
+  answers `close()` forgets. Each single mutant is equivalent. They are now
+  paired (`also` edits), and VF62 adds the adult whose voice is changing,
+  with its own test. Mutation testing's literature treats such survivors
+  as a sign of redundant code; here the redundancy is kept on purpose,
+  because the guards protect children's data, and the pairs prove the tests
+  see the defect once both are gone.
+- **Root cause of a flaky test.** Under four workers the synthetic siren's
+  shift was sometimes not heard both ways, so the result named no break,
+  and the test's expected value read `shift.estimate` directly
+  (`Math.round(null)` is 0). It now takes the break the result states
+  (`shiftNote`) and expects none when there is none. Three repeats at four
+  workers were run to find it; the clean control is run twice after the
+  mutants.
+- **Shared paths.** `events.js` (the beacon now also calls
+  `recordVoiceLabels`, which never throws: VTY64), `handleForget` (deletes
+  the label in the same batch, VTY73), the daily sweep (`voice_labels` is
+  a tenth table; `housekeeping-edges` counts its deletes), `analytics.js`
+  `WIRE_NAMES`, the tracking-plan scan (`finder_label`'s ten props and the
+  two new ways off the device), the atlas (R10's third and fourth
+  diagrams, WA6 and WA11), and the schema (version 8).
+- **Red-team passes.** Malformed labels: a table of each refusal reason
+  and its edges. State: a language switch redrew the result and dropped the
+  type chosen so far (the select is now kept as it changes: VF63); the line
+  saying what was missing stayed after both answers were chosen (it now
+  goes: VF64). Accessibility: a labelled select and group, the error tied
+  to both by `aria-describedby`, the thanks focused and a status, the
+  hidden field out of the tab order and the accessibility tree, every
+  control at least 44 px, the select included. Numerical: stored weights,
+  the median's breakdown, the trust bound. Integration: the route probe,
+  the atlas, the tracking plan, the sweep and forget.
+- **Aesthetic passes.** The question at 320, 390 and 1280 px, unanswered,
+  with its error, with focus on a choice, and thanked: nothing scrolls
+  sideways, it reads after the share box and before "more", and its box
+  matches the plan and share boxes. "Es mi propia idea" read oddly; it is
+  "Lo decidí yo", the privacy page's own words. The app has one (dark)
+  theme, so no light-theme pass applies.
+- **Simulated source drift.** The worker's literature anchors, order and
+  trust region are copies of the client's; the calibration test fails when
+  either side changes alone. A client older than the worker ignores the
+  route; a worker older than the client 404s it and the page keeps the
+  literature (tested). A body of another version is refused (VTY80).
+
 ## 14. Open gates
 
 - **Accuracy is not measured.** §15 is the plan, with its targets; until it
@@ -688,6 +765,17 @@ readers).** Root causes, each now pinned:
 - Not deployed: deployment waits for the Cloudflare account question. The
   worker must be deployed before the client for the three finder events
   to be counted.
+- **The learned anchors (§17) wait for the same redeploy.** Until then the
+  live worker drops `finder_label` as an unknown event, answers the
+  calibration route with 404, and every page scores with the literature's
+  anchors; `qa/worker-routes.mjs` lists the route as missing.
+- **Who answers the teacher question is not a random sample** (§17,
+  objection 4): the anchors describe the people who answer. Nothing yet
+  measures how they differ from those who do not.
+- **A patient attacker with many address blocks** can still move an
+  anchor, up to the three-semitone trust region (§17, objection 2).
+  Nothing alerts on it yet; a daily look at `label_*` in the ingest tally
+  is the manual check.
 
 ## 15. Validation plan (written before any data)
 
@@ -722,7 +810,12 @@ placing the same voice, and for whom does it do worse?
   language, device and training. A subgroup with 20 or more people whose
   lower bound falls under 60% is named on the result page until fixed.
 - **No tuning on the test set.** The weights are not refitted on these
-  voices. If refitting is wanted, a 50/50 split is fixed before the data
+  voices. The learned anchors (§17) are frozen for the study: the served
+  body at its start (its `computedAt`) is saved with the protocol and is
+  the one the study scores with, and the participants are not shown the
+  teacher question, so that their teachers' types (the reference) never
+  feed the index test. The study build needs a switch that loads that
+  saved body; it is not built yet. If refitting is wanted, a 50/50 split is fixed before the data
   arrive: refit on one half, report on the other.
 - **Reported as** the confusion matrix as a heat map, a forest plot of
   coverage by subgroup with its intervals, and measured against judged
@@ -748,3 +841,161 @@ This section is the pre-registration; the git history dates it.
   estimate whose accuracy is not measured; at least four name their range
   or plan in (1) or (4); none thinks the type is fixed or medical. Every
   miss is a copy change and a new check.
+
+## 17. Learning from people a teacher placed
+
+**What it does.** Under a result the test has just measured, an adult
+whose voice is not changing, and whose statistics leave the device, is
+asked: "If a teacher or choir director told you your voice type, which is
+it?" They choose a type and who said it (a teacher or choir director, or
+themselves) and press Send. The label goes with the take's notes to the
+worker. The worker keeps it only if it passes every gate below, and from
+the labels it keeps it moves the finder's anchors (the lowest note,
+highest note, song centre, speaking pitch and register shift it expects of
+each type) toward what the finder measures in people who know their type.
+Every page asks the worker once for the current anchors and scores with
+them, or with the literature's when the worker cannot say. A new label can
+reach the anchors in about twelve minutes. Nothing here tunes a person's
+own result: it tunes the scale every result is read against.
+
+**Why anchors, and not a model.** The finder scores five cues against six
+anchors each. With few labels a robust location per cue and type is the
+estimator with the least variance that can still be read and argued with;
+refitting cue weights, or a classifier, needs many labels per type and a
+held-out set (§15). Anchors also keep the literature's meaning: a moved
+anchor says "people placed as baritones sing their lowest note half a
+semitone higher here than the books say", which a teacher can check.
+
+### Gates, in the order a label meets them
+
+| Gate | What it stops | Planted defect |
+| --- | --- | --- |
+| Only after a take the dialog measured, 16 or over, voice not changing, statistics leaving (client) | Children's data; labels with no take; a Send that sends nothing | VF49, VF50, VF51, VF52, VF54, VF62 |
+| A hidden field and two timers (client; ingest re-checks the timers) | A script that fills every field; a Send faster than a person reads (under 15 s from Start, 1.5 s from the question) | VF48, VTY69, VTY70 |
+| The ingest's own gates (origin, automation flag, per-address and per-browser caps) | The bulk of automated traffic | events.js tests |
+| A `finder_done` from the same browser in the six hours before | A label posted straight to the API with no take | VTY58, VTY59, VTY60 |
+| Each note between E1 and C7, a band 6 to 36 semitones wide, the shift inside the band | Values no voice has | VTY71, VTY72 |
+| The lowest note, song centre and highest note within three of the finder's sigmas (9, 9 and 12 semitones) of the named type's literature anchors | A bass who says soprano; the gate never follows the moved anchors, so it cannot be walked | VTY51, VTY52 |
+| Twenty labels a day per address block (an IPv4 address or an IPv6 /56) | One network making up browser ids | VTY61 |
+| One label per browser id, the latest; a refused label deletes the earlier | One browser voting many times; a label kept after its maker changed their mind | VTY62, VTY63 |
+| Weight: teacher 1, self 0.5; named before the result 1, after 0.5 | Self-placement and anchoring on the result counting as a teacher's word | VTY57, VF53 |
+| A weighted median per cue and type, shrunk toward the literature by 25 labels' worth of weight, at least 3 labels to move, at most 3 semitones from the literature | Fewer than half the weight moving an anchor; a few labels replacing the literature; any number of agreeing labels carrying an anchor further | VTY53 to VTY56 |
+| The page takes served anchors only with version 1, six finite values per cue, each within 3 semitones of the literature | A wrong, old or tampered answer | VTY76 to VTY83, VF58 to VF61 |
+
+### What the best expert would object to, and the answer
+
+1. **"Self-reported voice types are unreliable."** They are, which is why
+   no single label counts: a teacher's word weighs twice a self-placement,
+   and the anchors move by a weighted median, which half the weight must
+   agree on, shrunk toward the literature. This follows the treatment of
+   noisy annotators since Dawid and Skene (1979), and confident learning's
+   rule of dropping labels the measurement contradicts (Northcutt, Jiang
+   and Chuang, 2021): the plausibility gate drops a label whose take the
+   named type rules out. Ibrahim and others (2024) review these annotator
+   models; all of them assume most labellers mean well, so labels that are
+   wrong on purpose need a bound of their own, which the trust region is.
+2. **"Anyone can poison it."** Without an authority that vouches for each
+   person, Sybil identities cannot be prevented, only bounded (Douceur,
+   2002). The bounds: a measured take per label, one label per browser,
+   twenty a day per address block, and a coordinate-wise median, whose
+   breakdown point is one half (Yin and others, 2018). Past all of them,
+   an attacker with many address blocks and patience can still move an
+   anchor, but by at most three semitones, about one of the finder's
+   sigmas; a type two steps away cannot be reached. The honeypot only
+   stops scripts that fill every field (the Drupal Honeypot module's hidden
+   field and time limit); a direct API poster skips it and meets the
+   server gates instead.
+3. **"The result will anchor the answer, and the anchors will chase their
+   own output."** People who have seen a result drift toward it (Tversky
+   and Kahneman, 1974), and a model whose output shapes its training data
+   can settle on its own errors (performative prediction: Perdomo, Zrnic,
+   Mendler-Dünner and Hardt, 2020). A type named before the result (picked
+   by hand, then tested) weighs twice one named after it, and only if it
+   was not changed on the result screen. The gates and the trust region
+   are measured from the literature, which never moves, so no sequence of
+   labels can walk them.
+4. **"Who answers is not who sings."** People with teachers are trained
+   singers, and people surprised by a result answer more. The anchors
+   describe the people who answer, and shrinkage keeps them near the
+   literature until many have. Not solved: an open gate (§14).
+5. **"Real time is reckless; review a batch first."** Pablo chose real
+   time (2026-12-07). What makes that safe enough is that the worst a
+   batch could do is bounded before it arrives: three semitones, with the
+   page refusing anything past it. The cost is that a wrong move shows
+   within minutes and is undone only by better labels or a redeploy.
+6. **"Notes are personal data."** Five notes at half a semitone and two
+   durations, under a random browser id, with no audio, no account and no
+   result screen, sent only on Send, under the same consent and opt-out as
+   every count, never for children. Forget deletes it, the sweep deletes it
+   after 180 days, and the privacy page names it.
+7. **"Why not learn from everyone's take, not only the labelled ones?"**
+   Unlabelled takes say where voices are, not which type they are; using
+   them would fit the anchors to the finder's own guesses (objection 3).
+
+### What the open datasets can and cannot say
+
+VocalSet (Wilkins, Seetharaman, Wahl and Pardo, ISMIR 2018; CC BY 4.0) has
+20 professional singers, each with a type in their readme. Replayed through
+the finder's own detector and estimate (`qa/eval/voice-type-replay.mjs`,
+which reads 381 pinned files out of the 6 GB archive by range requests):
+
+| Measure | Result |
+| --- | --- |
+| Singers with a finder type (the countertenor has none) | 19 |
+| The readme's type among the finder's names | 17 of 19 |
+| The readme's type first | 11 of 19 |
+| Speaking pitch alone gives the readme's type | 13 of 19: 9 of 9 women, 4 of 10 men |
+| Missed | both basses (male4, male8): named baritone and tenor |
+
+The pitches VocalSet's singers sing are fixed by its written exercises, so
+the lowest and highest notes and the song centre reflect the sheet, not
+the voice: every man's lowest note sits near C3 because the sheet's does,
+which is why both basses are missed. Only speech is the singer's own. The
+replay separates women from men and checks that the pipeline runs end to
+end on real voices; it cannot test placement within a sex, and it sets no
+anchor. The live labels are what can.
+
+### Cost
+
+The public GET reads one row and writes nothing; an instance holds the
+answer a minute and the CDN five. The anchors are worked out on the
+ingest's POST, which writes anyway: at most every five minutes once a label
+has arrived, or daily, from at most the newest 5,000 labels of the last 180
+days (an index on `at`). A batch that carried a label looks whether they are
+due; any other batch looks at most once a minute per instance, one row read,
+so a quiet spell's last label is worked in by the next visitor's statistics
+rather than waiting for the next label. A label costs one read (the take),
+the address block's counter (the worker's usual rate-limit row, one or two
+statements) and one write; a batch adds one more, the change mark. No
+request reads every label (VTY65, VTY84 to VTY88).
+
+### Trade-offs
+
+- **Near real time, not instant.** About twelve minutes from a label to a
+  page, so that the labels are read at most once per five minutes, not per
+  visit, and the public GET never writes.
+- **Bounded, not unbounded, learning.** A population whose true anchors
+  sit more than three semitones from the literature is learned only up to
+  three; widening that bound should need a person to look first.
+- **The honeypot is a speed bump.** It stops form-filling scripts; the
+  server's gates carry the weight.
+- **Labels from shared devices.** One label per browser id means a family
+  device holds the latest person's label only.
+
+### Sources
+
+Dawid A. P., Skene A. M. (1979), Maximum likelihood estimation of observer
+error-rates using the EM algorithm, *Applied Statistics* 28(1). Douceur J.
+R. (2002), The Sybil attack, IPTPS. Efron B., Morris C. (1975), Data
+analysis using Stein's estimator and its generalizations, *JASA* 70. Ibrahim
+S., Traganitis P. A., Fu X., Giannakis G. B. (2024), Learning from
+crowdsourced noisy labels: a signal processing perspective, arXiv
+2407.06902. Northcutt C., Jiang L., Chuang I. (2021), Confident learning:
+estimating uncertainty in dataset labels, *JAIR* 70. Perdomo J., Zrnic T.,
+Mendler-Dünner C., Hardt M. (2020), Performative prediction, ICML. Tversky
+A., Kahneman D. (1974), Judgment under uncertainty: heuristics and biases,
+*Science* 185. Wilkins J., Seetharaman P., Wahl A., Pardo B. (2018),
+VocalSet: a singing voice dataset, ISMIR. Yin D., Chen Y., Ramchandran K.,
+Bartlett P. (2018), Byzantine-robust distributed learning: towards optimal
+statistical rates, ICML. Drupal Honeypot module (hidden field and time
+limit), drupal.org/project/honeypot.

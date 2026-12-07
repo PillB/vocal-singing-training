@@ -1,5 +1,49 @@
 # Release ledger — 2026-11-26
 
+## 2026-12-07 — The voice-type finder learns from people a teacher placed
+
+Source: branch `vt-calibration` on #68's head (`05a5144`, merge group 2).
+Request: "use them [the open voice datasets] to have a first autodetection and
+later when users correct or give feedback ... readjust/retrain/improve the
+system automatically in real time", with "antibot techniques like invisible
+fields" and "sanity checks before including a correction"; Pablo chose
+"Everyone, retune in real time".
+
+What changed: under a result the test has just measured, an adult whose
+voice is not changing and whose statistics leave is asked which type a
+teacher gave them. `finder_label` carries the type, who said it, before or
+after the result, five notes at half a semitone and two durations. The
+worker (`workers/entitlements/src/voice-calibration.js`, schema 8) keeps one
+label per browser once it passes the gates of docs/66 §17, and moves each type's anchors by a
+weighted median shrunk toward the literature, never more than three
+semitones. The ingest's POST works them out at most every five minutes; the
+public `GET /v1/voice-type/calibration` reads one row and writes nothing; the
+page takes served anchors only inside the same three semitones. VocalSet
+(CC BY 4.0) replays through the real detector by range requests on the 6 GB
+archive: 17 of 19 typed singers listed, 11 first, both basses missed because
+the sheet's lowest male note is about C3. Long form: docs/66 §17.
+
+Routes compared: (1) batch retraining with human review: rejected by the
+request; its safety is kept by bounding any batch in advance; (2) a model
+over cue weights: rejected until labels per type allow a held-out set; (3)
+working the anchors out on the public GET: built, then refused by the route
+probe's no-write rule and moved to the ingest. Trade-offs: about twelve
+minutes from a label to a page; a population more than three semitones from
+the literature is learned only up to three; the honeypot stops only
+form-filling scripts; a family device holds only its latest person's label.
+
+Negative controls: worker 22 tests and VTY51 to VTY88 (all killed; VTY84 to
+VTY88 cover the POST-side working-out); page 11 tests in the teacher block,
+VF48 to VF64 (all killed; VF49, VF50, VF54 and VF62 pair guards that back
+each other up, each single one being equivalent); client calibrate VTY76 to
+VTY83; `tests/node/voice-label-privacy.test.mjs` fails a sent field the
+privacy page does not name. Red-team: malformed labels (table of reasons),
+state (a language switch dropped the chosen type; fixed, VF63), accessibility
+(labelled select and group, described error that clears once fixed (VF64),
+focused thanks, a hidden field out of tab order and tree), numerical (stored
+weights, median breakdown, trust bound), integration (route probe, atlas,
+tracking plan, sweep, forget). Not deployed: the live worker drops the label
+and 404s the route until the redeploy, and the page keeps the literature.
 ## 2026-12-07 — Study and consent kit (no product code)
 
 Source: main `1421c88`. Gap: no learner, teacher or phone has measured the app

@@ -29,6 +29,7 @@ import {
   PLAUSIBLE_ST,
   PRIOR_ANCHORS,
   RECOMPUTE_SECONDS,
+  REFRESH_LOOK_SECONDS,
   resetCalibrationMemo,
   TAKE_WINDOW_S,
   TRUST_ST,
@@ -96,6 +97,10 @@ async function post(env, events, when, ip) {
 
 /** One browser finishing a take and saying its type in the same batch, as the page sends them. */
 const takeAndLabel = (env, i, props, when, ip) => post(env, [ev("finder_done", cid(i)), ev("finder_label", cid(i), props)], when, ip);
+
+let visitor = 5000;
+/** Another visitor's statistics with no label in them: the batch that works in a quiet spell's last label. */
+const settle = (env, when) => post(env, [ev("app_open", cid((visitor += 1)))], when);
 
 async function getCalibration(env, when, forget = true) {
   if (forget) resetCalibrationMemo();
@@ -289,7 +294,7 @@ test("a stored label weighs who said it times when: a teacher before the result 
   assert.deepEqual(kept.map((r) => r.weight), said.map(([, , w]) => w));
 });
 
-test("thirty teachers' tenors move the tenor anchors, and nothing else, once the route works them out", async () => {
+test("thirty teachers' tenors move the tenor anchors, and nothing else, once the ingest works them out", async () => {
   // Wrong behaviour: labels stored and never read, read but not served, or
   // spilling into another type's anchors. Thirty labels of weight 1:
   // low (25 x 48 + 30 x 46) / 55 = 46.909 -> 46.91
@@ -297,7 +302,8 @@ test("thirty teachers' tenors move the tenor anchors, and nothing else, once the
   // centre (25 x 56 + 30 x 55) / 55 = 55.4545 -> 55.45
   const env = freshEnv();
   for (let i = 0; i < 30; i += 1) await takeAndLabel(env, i, TENOR, NOW);
-  const body = await getCalibration(env, NOW + 1);
+  await settle(env, NOW + RECOMPUTE_SECONDS);
+  const body = await getCalibration(env, NOW + RECOMPUTE_SECONDS + 1);
   assert.equal(body.labels, 30);
   assert.equal(body.anchors.low[2], 46.91);
   assert.equal(body.anchors.high[2], 67.91);
@@ -375,7 +381,8 @@ test("forgetting a browser removes its label, and the anchors no longer count it
   // keeps moving the anchors for 180 days.
   const env = freshEnv();
   for (let i = 0; i < 30; i += 1) await takeAndLabel(env, i, TENOR, NOW);
-  assert.equal((await getCalibration(env, NOW + 1)).labels, 30);
+  await settle(env, NOW + RECOMPUTE_SECONDS);
+  assert.equal((await getCalibration(env, NOW + RECOMPUTE_SECONDS)).labels, 30);
   const res = await call(
     new Request(`${BASE}/v1/events/forget`, {
       method: "POST",
@@ -383,11 +390,12 @@ test("forgetting a browser removes its label, and the anchors no longer count it
       body: JSON.stringify({ cid: cid(0) })
     }),
     env,
-    { now: NOW + 2 }
+    { now: NOW + RECOMPUTE_SECONDS + 1 }
   );
   assert.equal(res.status, 200, JSON.stringify(res.body));
   assert.equal((await rows(env, "SELECT cid FROM voice_labels WHERE cid = ?1", cid(0))).length, 0);
-  assert.equal((await getCalibration(env, NOW + 1 + RECOMPUTE_SECONDS)).labels, 29);
+  await settle(env, NOW + 2 * RECOMPUTE_SECONDS);
+  assert.equal((await getCalibration(env, NOW + 2 * RECOMPUTE_SECONDS)).labels, 29);
 });
 
 test("labels older than the events' 180 days are swept with them", async () => {
@@ -422,15 +430,22 @@ test("the route answers GET only, and the literature when there is no database",
   assert.equal(res.headers.get("cache-control"), "public, max-age=300");
 });
 
-test("a new label shows within five minutes, not on every request", async () => {
-  // Wrong behaviour, either way: every request reading every label (a bill
-  // that grows with use), or labels that never show until the daily run.
+test("a new label shows within five minutes, worked out on a POST, never by the public GET", async () => {
+  // Wrong behaviours: every batch reading every label (a bill that grows with
+  // use); labels that wait for the daily run, or for the next label; the
+  // public GET writing, so that an anonymous request spends the write budget.
   const env = freshEnv();
   assert.equal((await getCalibration(env, NOW)).labels, 0);
-  for (let i = 0; i < 30; i += 1) await takeAndLabel(env, i, TENOR, NOW + 10);
-  assert.equal((await getCalibration(env, NOW + 20)).labels, 0, "worked out at NOW; next due at NOW + 300");
-  const later = await getCalibration(env, NOW + RECOMPUTE_SECONDS);
-  assert.equal(later.labels, 30);
+  assert.deepEqual(await rows(env, "SELECT id FROM voice_calibration"), [], "the GET answered the literature and wrote nothing");
+  await takeAndLabel(env, 0, TENOR, NOW + 10);
+  assert.equal((await getCalibration(env, NOW + 11)).labels, 1, "nothing was worked out yet, so the first label's own batch does it");
+  for (let i = 1; i < 30; i += 1) await takeAndLabel(env, i, TENOR, NOW + 20);
+  assert.equal((await getCalibration(env, NOW + 21)).labels, 1, "worked out at NOW + 10; next due at NOW + 310");
+  await settle(env, NOW + 250);
+  assert.equal((await getCalibration(env, NOW + 251)).labels, 1, "a visitor's batch looked, and it was not due yet");
+  await settle(env, NOW + 250 + REFRESH_LOOK_SECONDS);
+  const later = await getCalibration(env, NOW + 251 + REFRESH_LOOK_SECONDS);
+  assert.equal(later.labels, 30, "the quiet spell's last labels, worked in by a batch with none");
   assert.equal(later.anchors.low[2], 46.91);
   // Nothing new arrived: the stored answer stands for a day.
   assert.equal(needsRecompute({ computed_at: NOW, changed_at: NOW - 5, body: "{}" }, NOW + 3600), false);
@@ -461,6 +476,7 @@ test("no request makes the database scan a table, and a served answer reads one 
     return prepare(sql);
   };
   for (let i = 0; i < 4; i += 1) await takeAndLabel(env, i, TENOR, NOW);
+  await settle(env, NOW + RECOMPUTE_SECONDS);
   await getCalibration(env, NOW + 1);
   assert.deepEqual(scans, []);
   statements = 0;
@@ -472,4 +488,14 @@ test("no request makes the database scan a table, and a served answer reads one 
   statements = 0;
   await getCalibration(env, NOW + 2 + MEMO_SECONDS, false);
   assert.equal(statements, 1, "but not past it: a label from another instance would never reach this one");
+  // A batch with no label looks at the stored row at most once a minute per instance.
+  const looks = [];
+  env.DB.prepare = (sql) => {
+    if (/voice_calibration|voice_labels/.test(sql)) looks.push(sql.replace(/\s+/g, " ").slice(0, 40));
+    return prepare(sql);
+  };
+  await settle(env, NOW + 3 * RECOMPUTE_SECONDS);
+  assert.equal(looks.length, 1, `the first batch in a minute reads the row once: ${looks.join(" | ")}`);
+  await settle(env, NOW + 3 * RECOMPUTE_SECONDS + REFRESH_LOOK_SECONDS - 1);
+  assert.equal(looks.length, 1, "the next inside the minute does not touch it");
 });

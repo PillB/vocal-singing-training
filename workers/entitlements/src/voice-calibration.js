@@ -9,14 +9,14 @@
  * module moves them toward what the finder's own users measure, from one
  * event the page sends when somebody says what type they are:
  *
- *   finder_label {type, src, when, low, high, center, speak, brk, sung, ms, pick}
+ *   finder_label {type, src, when, low, high, center, speak, brk, ms, pick}
  *     type   the type they say they are (one of ORDER)
  *     src    "teacher" (a teacher or choir director told them) or "self"
  *     when   "before": they said it before the test measured them (they
  *            picked "I already know my type", then took the test);
  *            "after": said on the result screen, having seen the result
  *     low..brk  what the test measured, as MIDI notes rounded to 0.5
- *     sung   seconds of voiced singing the take held
+ *            (center only when a song was sung: a band's midpoint is not one)
  *     ms     milliseconds from opening the test to sending; pick: from
  *            opening the question to answering it
  *
@@ -36,10 +36,11 @@
  *    weight, and never more than TRUST_ST semitones from it.
  *
  * Accepted labels live in voice_labels, one row per browser, and the anchors
- * they give in one voice_calibration row, worked out again at most every
- * RECOMPUTE_SECONDS once a label has arrived. The public route reads that row
- * and nothing else, so no request can make the database read every label.
- * docs/66 §16 gives the sources and the trade-offs.
+ * they give in one voice_calibration row, worked out again by the ingest path
+ * at most every RECOMPUTE_SECONDS once a label has arrived. The public route
+ * reads that row and nothing else and writes nothing, so no request can make
+ * the database read every label, and no anonymous GET spends a write.
+ * docs/66 §17 gives the sources and the trade-offs.
  */
 
 import { ensureSchema, hitRateLimit } from "./db.js";
@@ -106,6 +107,8 @@ export const RECOMPUTE_SECONDS = 300;
 export const RECOMPUTE_MAX_AGE = 86400;
 /** One worker instance answers from memory for this long. */
 export const MEMO_SECONDS = 60;
+/** A batch with no label looks whether the anchors are due at most this often, per instance. */
+export const REFRESH_LOOK_SECONDS = 60;
 
 /** The event this module reads. events.js adds it to the allowlist. */
 export const VOICE_LABEL_EVENT = "finder_label";
@@ -334,32 +337,64 @@ async function recompute(db, now) {
   return body;
 }
 
-let memo = null;
-
-/** Forget the remembered answer (tests). */
-export function resetCalibrationMemo() {
-  memo = null;
+function storedRow(db) {
+  return db.prepare("SELECT computed_at, changed_at, body FROM voice_calibration WHERE id = 1").first();
 }
 
-/** The current calibration: from memory, else the stored row, else worked out from the labels. */
+let memo = null;
+let refreshLookedAt = -Infinity;
+
+/** Forget the remembered answer and when this instance last looked (tests). */
+export function resetCalibrationMemo() {
+  memo = null;
+  refreshLookedAt = -Infinity;
+}
+
+/**
+ * Work the anchors out again when they are due (needsRecompute), from the
+ * ingest path: a POST that writes anyway, so the public GET never has to and
+ * no anonymous request spends the write budget (tests/node/worker-routes.test.mjs).
+ * A batch that carried a label always looks; any other batch looks at most
+ * once a REFRESH_LOOK_SECONDS per instance, so the last label of a quiet spell
+ * is worked in by the next visitor's statistics, not left for the next label.
+ * Never throws: the batch is already kept.
+ * @returns {Promise<boolean>} Whether the anchors were worked out again.
+ */
+export async function refreshCalibration(db, now, carriedLabel) {
+  if (!db || (!carriedLabel && now - refreshLookedAt < REFRESH_LOOK_SECONDS)) return false;
+  refreshLookedAt = now;
+  try {
+    if (!needsRecompute(await storedRow(db), now)) return false;
+    memo = { at: now, body: await recompute(db, now) };
+    return true;
+  } catch (error) {
+    console.error("voice calibration", error && error.message);
+    return false;
+  }
+}
+
+/**
+ * The current calibration: from memory, else the stored row, else the
+ * literature (nothing worked out yet, or no database). Reads only.
+ */
 export async function currentCalibration(env, now) {
   if (memo && now - memo.at < MEMO_SECONDS) return memo.body;
-  let body;
-  if (!env.DB) {
-    body = calibrationBody([], now);
-  } else {
+  let body = null;
+  if (env.DB) {
     await ensureSchema(env.DB);
-    const row = await env.DB.prepare("SELECT computed_at, changed_at, body FROM voice_calibration WHERE id = 1").first();
-    body = needsRecompute(row, now) ? await recompute(env.DB, now) : parseJson(row.body);
+    const row = await storedRow(env.DB);
+    body = row && parseJson(row.body);
   }
+  body = body || calibrationBody([], now);
   memo = { at: now, body };
   return body;
 }
 
 /**
  * GET /v1/voice-type/calibration: the anchors the finder should score with
- * now. Open and read-only to the caller; a worker with no database answers
- * the literature.
+ * now. Open, and reads one row at most: the ingest path works the anchors out
+ * (refreshCalibration). Before it first has, or with no database, the
+ * literature.
  */
 export async function handleVoiceCalibration(request, env, deps, now) {
   const { json, cors } = deps;

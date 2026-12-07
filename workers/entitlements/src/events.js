@@ -43,7 +43,14 @@
 import { addressBlock, callerIp, ensureSchema, hitRateLimit, hmacSha256Hex, nowSec, peekRateLimit } from "./db.js";
 import { compareMeans, compareRates, homogeneity, meanFromSums, sampleRatioMismatch, wilson } from "./stats.js";
 import { handleLayouts, LAYOUT_EVENTS } from "./layouts.js";
-import { forgetLabel, handleVoiceCalibration, markChanged, recordVoiceLabels, VOICE_CALIBRATION_EVENTS } from "./voice-calibration.js";
+import {
+  forgetLabel,
+  handleVoiceCalibration,
+  markChanged,
+  recordVoiceLabels,
+  refreshCalibration,
+  VOICE_CALIBRATION_EVENTS
+} from "./voice-calibration.js";
 
 const DAY = 86400;
 
@@ -214,7 +221,7 @@ export const EVENT_NAMES = new Set([
   // whatever the design, so none of them is an arm event.
   ...LAYOUT_EVENTS,
   // What somebody says their voice type is, with what the finder's test
-  // measured (src/voice-calibration.js, docs/66 §16). Unlike the finder events
+  // measured (src/voice-calibration.js, docs/66 §17). Unlike the finder events
   // above it carries the take's notes, so the privacy page names it.
   ...VOICE_CALIBRATION_EVENTS,
   // The two the trial-length test is read on, added 2026-11-03. Both fire from
@@ -984,7 +991,10 @@ export async function handleIngest(request, env, deps) {
   const fresh = await admitExposures(env, clean, ipKey, at, counts);
   await storeBatch(env, clean, fresh, at);
   // After the batch is stored, so a take sent with its label counts as before it.
-  Object.assign(counts, await recordVoiceLabels(env.DB, clean, at, () => addressBlockKey(env, request, at, "vlabel")));
+  const labelled = await recordVoiceLabels(env.DB, clean, at, () => addressBlockKey(env, request, at, "vlabel"));
+  Object.assign(counts, labelled);
+  // The anchors are worked out here, on a POST, so the public GET only reads.
+  await refreshCalibration(env.DB, at, Object.keys(labelled).length > 0);
   counts.accepted = clean.length;
   counts.exposure_new = fresh.length;
   counts.exposure_recovered = fresh.filter((x) => x.via === "app_open").length;
@@ -1978,14 +1988,14 @@ export async function routeEventsApi(request, env, url, path, deps) {
     }
     return path === "/v1/events" ? handleIngest(request, env, deps) : handleForget(request, env, deps);
   }
-  if (
-    path !== "/v1/admin/experiments" &&
-    path !== "/v1/admin/experiments/results" &&
-    path !== "/v1/admin/funnel" &&
-    path !== "/v1/admin/layouts"
-  ) {
-    return null;
-  }
+  return EVENTS_ADMIN_PATHS.has(path) ? routeEventsAdmin(request, env, url, path, deps) : null;
+}
+
+/** The owner's reads of the statistics: GET only, behind the admin check. */
+const EVENTS_ADMIN_PATHS = new Set(["/v1/admin/experiments", "/v1/admin/experiments/results", "/v1/admin/funnel", "/v1/admin/layouts"]);
+
+async function routeEventsAdmin(request, env, url, path, deps) {
+  const { json, cors } = deps;
   if (request.method !== "GET") {
     return json({ ok: false, reason: "method_not_allowed" }, 405, { ...cors, allow: "GET" });
   }

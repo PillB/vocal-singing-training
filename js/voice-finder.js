@@ -202,7 +202,7 @@
       teachChoose: "Elige…",
       teachWho: "¿Quién lo dijo?",
       teachTeacher: "Un profesor o director de coro",
-      teachSelf: "Es mi propia idea",
+      teachSelf: "Lo decidí yo",
       teachSend: "Enviar",
       teachNeed: "Elige el tipo y quién lo dijo.",
       teachThanks: "Gracias. Cuenta junto con muchas otras respuestas; ninguna sola cambia la prueba."
@@ -465,7 +465,7 @@
    * of result it was (a changing voice's says "under 16 or on hormones").
    * One event does carry what a take measured, and only when the person
    * presses Send on it: finder_label, the type a teacher gave them with the
-   * take's five notes (sendTeach, docs/66 §16).
+   * take's five notes (sendTeach, docs/66 §17).
    * tests/node/promise-guards.test.mjs TRACKING_PLAN holds it.
    */
   function track(name, props) {
@@ -539,7 +539,7 @@
       <span class="vtype-entry-go" aria-hidden="true">→</span>`;
   }
 
-  /* —— The anchors the worker has learned (docs/66 §16) —— */
+  /* —— The anchors the worker has learned (docs/66 §17) —— */
 
   const CALIBRATION_TIMEOUT_MS = 4000;
   let calibrationAsked = false;
@@ -603,6 +603,12 @@
       <p class="sr-only" id="vtype-live" aria-live="polite"></p></div>`;
     doc.body.appendChild(modal);
     modal.addEventListener("click", onClick);
+    // The teacher question's type, kept as it is chosen, so a redraw (a language switch) does not drop it.
+    modal.addEventListener("change", (e) => {
+      if (e.target.id !== "vtype-teach-type" || !st.teach) return;
+      st.teach.type = e.target.value;
+      teachSettled();
+    });
     modal.addEventListener("keydown", (e) => {
       if (e.key === "Escape") {
         e.preventDefault();
@@ -965,7 +971,7 @@
       <button type="button" class="btn btn-ghost" data-vt="close">${esc(tx("close"))}</button></div>`;
   }
 
-  /* —— Has a teacher placed your voice? (docs/66 §16) —— */
+  /* —— Has a teacher placed your voice? (docs/66 §17) —— */
 
   /** Results with a measured band to set the type against; a changing voice, a hand pick or too little heard never ask. */
   const TEACHABLE = ["labelled", "unclear"];
@@ -1008,6 +1014,15 @@
   function pickTeachSource(btn) {
     st.teach.who = btn.dataset.value;
     doc.querySelectorAll('#vtype [data-vt="teachsrc"]').forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.value === st.teach.who)));
+    teachSettled();
+  }
+
+  /** Once both answers are chosen, the line that said what was missing goes (it is no longer true). */
+  function teachSettled() {
+    const t = st.teach;
+    if (!t.error || !VT().ORDER.includes(t.type) || !t.who) return;
+    t.error = false;
+    $("#vtype-teach-need")?.setAttribute("hidden", "");
   }
 
   /**

@@ -6,7 +6,8 @@ owner triages them, the Pro the owner hands out (grants and gift codes), and whe
 healthy. Almost all of it lives in the worker's D1 database (`workers/entitlements/src/schema.js:44-279`), in the tables
 `accounts`, `identities`, `sessions`, `login_codes`, `progress`, `rate_limits`, `events`, `exposures`, `ingest_daily`,
 `reports`, `grants`, `gift_codes`, `gift_redemptions`, `license_links`, `checkout_refs`, `health_flags` and
-`schema_meta`. The KV namespace `ENTITLEMENTS` holds a health flag under `health:flag:<name>` when D1 refuses it
+`schema_meta`; the voice-type finder's `voice_labels` and `voice_calibration` are drawn with the finder, in
+[routines-and-path.md](routines-and-path.md#r10-voice-type-finder-and-its-kept-results). The KV namespace `ENTITLEMENTS` holds a health flag under `health:flag:<name>` when D1 refuses it
 (`workers/entitlements/src/db.js:721-772`). The paid records the admin lookup reads come from the payment ledger, D1
 `ledger_kv` first and KV after it (`workers/entitlements/src/ledger.js:183-194`,
 `workers/entitlements/src/grants.js:831-842`); the payment machines themselves are documented with the payment findings,
@@ -376,7 +377,9 @@ stateDiagram-v2
 
 **Talks to, and the copy it can disagree with.** `js/analytics.js`, which flushes every 4 s and on `pagehide`
 (`js/analytics.js:41`, `:272`, `:346`), and the privacy switch, which sends forget and then resets the browser id
-(`js/privacy-switch.js:146-151`). The rows a late batch leaves disagree with the browser's belief that it was
+(`js/privacy-switch.js:146-151`). A stored batch's `finder_label` also goes to `recordVoiceLabels`, which keeps at
+most one label per browser id in `voice_labels`, and forget deletes that label in the same batch as the events
+(R10 in [routines-and-path.md](routines-and-path.md#r10-voice-type-finder-and-its-kept-results)). The rows a late batch leaves disagree with the browser's belief that it was
 forgotten, and nobody holds the old id any more.
 
 ### WA7. Exposure and readout horizon
@@ -598,8 +601,8 @@ stateDiagram-v2
 **Invariants.**
 - Each table is swept on its own, so one failure no longer rolls back the others. Holds
   (`workers/entitlements/src/db.js:655-673`).
-- Retention is 180 days for events, exposures, ingest counters and closed reports
-  (`workers/entitlements/src/db.js:588-609`). The same rule deletes the front of a running experiment's cohort
+- Retention is 180 days for events, exposures, ingest counters, closed reports and the voice-type finder's labels
+  (`workers/entitlements/src/db.js:588-609`; R10). The same rule deletes the front of a running experiment's cohort
   (SM-WKA-02).
 - A table left unfinished is finished by a later run. Holds, but nobody is told: the cron path drops the report
   (`workers/entitlements/src/index.js:877-882`) and the admin page says only "done" (`js/admin.js:1544-1551`).

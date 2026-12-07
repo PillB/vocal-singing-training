@@ -91,7 +91,7 @@
   /**
    * The anchors the scores read: ANCHORS, the literature's, until calibrate()
    * takes the ones the worker has learned from people who know their type
-   * (workers/entitlements/src/voice-calibration.js, docs/66 §16). ANCHORS
+   * (workers/entitlements/src/voice-calibration.js, docs/66 §17). ANCHORS
    * itself never changes: the hand-picked types' usual ranges, the plans and
    * the trust region below are all measured from it.
    */

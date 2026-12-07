@@ -19,11 +19,74 @@
     return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`;
   }
 
+  function isTimeMetric(m) {
+    return !!m && m.type === "number" && m.unit === "min";
+  }
+
+  /** Practice time, scored from the clock when the field was left blank. */
+  function scoreTime(m, val, opts) {
+    const typed = val == null || Number.isNaN(val) ? null : val * 60;
+    const sec = typed > 0 ? typed : opts.timeSec > 0 ? opts.timeSec : typed;
+    const goal = opts.targetSec > 0 ? opts.targetSec : (m.target != null ? Number(m.target) : 1) * 60;
+    if (sec == null) return { skipped: true };
+    return {
+      points: clamp((sec / goal) * 5, 0, 5),
+      mMax: 5,
+      detail: tt("metrics.timeOf", { done: clock(sec), total: clock(goal) }) + (sec >= goal - 1 ? " ✓" : "")
+    };
+  }
+
+  function scoreScale(m, val) {
+    const mMax = m.max || 5;
+    const v = val == null ? 0 : clamp(val, m.min || 1, mMax);
+    return { points: v, mMax, detail: val == null ? tt("metrics.notRated") : `${v} / ${mMax}` };
+  }
+
+  function scoreNumber(m, val) {
+    const target = m.target != null ? Number(m.target) : 1;
+    // A count left blank was not counted, so it is not scored as a
+    // zero: one tap on "Fácil" used to come out 5/10.
+    if (val == null || Number.isNaN(val)) return { skipped: true };
+    const unit = m.unit ? " " + m.unit : "";
+    // e.g. filler count: lower is better
+    if (target <= 0) return { points: clamp(5 - Math.min(5, val / 2), 0, 5), mMax: 5, detail: tt("metrics.lowerBetter", { val: `${val}${unit}` }) };
+    // already scale-like if mis-typed
+    if (m.id === "breathiness") return { points: clamp(val, 0, 5), mMax: 5, detail: `${val}` };
+    const ratio = clamp(val / target, 0, 1.2);
+    return { points: clamp(ratio * 5, 0, 5), mMax: 5, detail: tt("metrics.vsTarget", { val: `${val}${unit}`, target: `${target}${unit}` }) };
+  }
+
+  /**
+   * An answer only the learner can give (effort felt, 0–10). It is kept with
+   * the take and shown, but it never adds to or takes from the score: a high
+   * effort is a reason to rest, not a bad mark, and a low one is not a prize.
+   */
+  function scoreSelfReport(m, val) {
+    const answered = val != null && !Number.isNaN(val);
+    const detail = answered
+      ? tt("metrics.selfReport", { val: `${clamp(val, m.min || 0, m.max || 10)}/${m.max || 10}` })
+      : tt("metrics.selfReportBlank");
+    return { skipped: true, detail };
+  }
+
+  function scoreMetric(m, val, opts) {
+    if (m.selfReport) return scoreSelfReport(m, val);
+    if (isTimeMetric(m)) return scoreTime(m, val, opts);
+    if (m.type === "scale") return scoreScale(m, val);
+    if (m.type === "number") return scoreNumber(m, val);
+    return { points: 0, mMax: 5, detail: "" };
+  }
+
+  function summaryFor(pct) {
+    if (pct >= 85) return tt("metrics.sum.strong");
+    if (pct >= 65) return tt("metrics.sum.solid");
+    if (pct >= 40) return tt("metrics.sum.start");
+    return tt("metrics.sum.low");
+  }
+
   const Metrics = {
     /** Practice time in minutes (duration, minutes with the straw): scored from the clock. */
-    isTimeMetric(m) {
-      return !!m && m.type === "number" && m.unit === "min";
-    },
+    isTimeMetric,
 
     /**
      * @param {Array} metricDefs from exercise
@@ -53,74 +116,27 @@
       for (const m of metricDefs) {
         const raw = values[m.id];
         const val = raw === "" || raw == null ? null : Number(raw);
-        let points = 0;
-        let mMax = 5;
-        let detail = "";
-        let skipped = false;
-
-        if (Metrics.isTimeMetric(m)) {
-          const typed = val == null || Number.isNaN(val) ? null : val * 60;
-          const sec = typed > 0 ? typed : opts.timeSec > 0 ? opts.timeSec : typed;
-          const goal = opts.targetSec > 0 ? opts.targetSec : (m.target != null ? Number(m.target) : 1) * 60;
-          if (sec == null) {
-            skipped = true;
-          } else {
-            points = clamp((sec / goal) * 5, 0, 5);
-            detail = tt("metrics.timeOf", { done: clock(sec), total: clock(goal) }) + (sec >= goal - 1 ? " ✓" : "");
-          }
-        } else if (m.type === "scale") {
-          mMax = m.max || 5;
-          const v = val == null ? 0 : clamp(val, m.min || 1, mMax);
-          points = v;
-          detail = val == null ? tt("metrics.notRated") : `${v} / ${mMax}`;
-        } else if (m.type === "number") {
-          mMax = 5;
-          const target = m.target != null ? Number(m.target) : 1;
-          if (val == null || Number.isNaN(val)) {
-            // A count left blank was not counted, so it is not scored as a
-            // zero: one tap on "Fácil" used to come out 5/10.
-            skipped = true;
-          } else if (target <= 0) {
-            // e.g. filler count: lower is better
-            points = clamp(5 - Math.min(5, val / 2), 0, 5);
-            detail = tt("metrics.lowerBetter", { val: `${val}${m.unit ? " " + m.unit : ""}` });
-          } else if (m.id === "breathiness") {
-            // already scale-like if mis-typed
-            points = clamp(val, 0, 5);
-            detail = `${val}`;
-          } else {
-            const ratio = clamp(val / target, 0, 1.2);
-            points = clamp(ratio * 5, 0, 5);
-            const unit = m.unit ? " " + m.unit : "";
-            detail = tt("metrics.vsTarget", { val: `${val}${unit}`, target: `${target}${unit}` });
-          }
+        const r = scoreMetric(m, val, opts);
+        if (r.skipped) {
+          r.points = 0;
+          r.mMax = 0;
+          r.detail = r.detail || tt("metrics.notCounted");
         }
-
-        if (skipped) {
-          points = 0;
-          mMax = 0;
-          detail = tt("metrics.notCounted");
-        }
-        total += points;
-        max += mMax;
+        total += r.points;
+        max += r.mMax;
         breakdown.push({
           id: m.id,
           label: m.label,
-          points: Math.round(points * 10) / 10,
-          max: mMax,
-          detail,
-          skipped
+          points: Math.round(r.points * 10) / 10,
+          max: r.mMax,
+          detail: r.detail,
+          skipped: !!r.skipped,
+          ...(m.selfReport ? { selfReport: true } : {})
         });
       }
 
       const pct = max > 0 ? Math.round((total / max) * 100) : 0;
       const score = Math.round((total / (max || 1)) * 100) / 10; // 0–10 style
-
-      let summary;
-      if (pct >= 85) summary = tt("metrics.sum.strong");
-      else if (pct >= 65) summary = tt("metrics.sum.solid");
-      else if (pct >= 40) summary = tt("metrics.sum.start");
-      else summary = tt("metrics.sum.low");
 
       return {
         score: clamp(score, 0, 10),
@@ -128,7 +144,7 @@
         max: max > 0 ? 10 : 0,
         pct,
         breakdown,
-        summary,
+        summary: summaryFor(pct),
         how: tt("metrics.how")
       };
     },

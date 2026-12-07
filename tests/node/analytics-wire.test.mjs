@@ -13,7 +13,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
 import { parse } from "espree";
-import { EVENT_NAMES, sanitizeProps } from "../../workers/entitlements/src/events.js";
+import { EVENT_NAMES, ID_ONLY_EVENTS, sanitizeEvent, sanitizeProps } from "../../workers/entitlements/src/events.js";
 
 /**
  * The names in js/analytics.js's WIRE_NAMES, read from the source rather than asked of the filter, and every other
@@ -237,4 +237,78 @@ test("events held for a visitor's answer to the consent bar leave filtered too, 
     [["practice_recorded", { exerciseId: "v10-power-pause", f0: "220.5.221.0.223.4" }]],
     "control: the yes sends what was held; the unknown event stays behind, and the take's base64 is not an id"
   );
+});
+
+/** What the worker keeps of an event's props, through its own sanitizeEvent: the per-event rules included. */
+const keptBy = (name, props) => sanitizeEvent({ name, cid: "a1b2c3d4e5f60718", props }).event.props;
+/** The props the browser lets leave, as plain data of this realm (the page runs in a vm context of its own). */
+const wireOf = (A, name, props) => JSON.parse(JSON.stringify(A.wireEvent(name, props).props));
+
+test("a class lesson's start and finish leave with the exercise id and nothing else: no take, no score, no effort, no text", () => {
+  // The lesson frame (js/modes/class-kit.js) raises these from code that reads the microphone's frames and the
+  // learner's effort answer. The generic rules keep a number and a short dotted list, so for these two events the
+  // rule is the id's own shape, here and at the worker alike.
+  const { A, sent } = loadAnalytics();
+  const take = "UklGRi4AAABXQVZF".repeat(4);
+  const raised = { exerciseId: "s29-m-scale", effort: 7, score: 88, pain: true, take, note: "me dolió", f0: "220.5.221.0.223.4", mode: "classScale" };
+  for (const name of ["lesson_start", "lesson_complete"]) {
+    assert.deepEqual(wireOf(A, name, raised), { exerciseId: "s29-m-scale" }, name);
+    assert.deepEqual(keptBy(name, raised), { exerciseId: "s29-m-scale" }, `${name}: the worker keeps the same`);
+  }
+  // An id slot holding anything but an exercise id is emptied, not passed on: a score, a contour, text, an object,
+  // and an id-shaped string past the 64 characters every prop is capped at
+  const notIds = [7, "7", "220.5.221.0.223.4", "with space", "S29-M-SCALE", "s29_m_scale", "s29-m-scale ", "UklGRi4A+/=", { id: "s29-m-scale" }, ["s29-m-scale"], null, true, `s${"9".repeat(70)}-x`];
+  for (const bad of notIds) {
+    assert.deepEqual(wireOf(A, "lesson_complete", { exerciseId: bad }), {}, JSON.stringify(bad));
+    assert.deepEqual(keptBy("lesson_complete", { exerciseId: bad }), {}, `the worker: ${JSON.stringify(bad)}`);
+  }
+  // Control: the same props on an ordinary event keep the effort, the score, the contour and even a 64-character
+  // piece of the take, so it is the per-event rule that cut them above, not the generic one
+  assert.deepEqual(wireOf(A, "practice_start", raised), { exerciseId: "s29-m-scale", effort: 7, score: 88, pain: true, take, f0: "220.5.221.0.223.4", mode: "classScale" });
+  // On the wire, through track(): the id leaves; the device's own log keeps what was raised, as it always has
+  A.track("lesson_complete", raised);
+  A.flush();
+  const events = sent.flatMap((b) => JSON.parse(b).events);
+  assert.deepEqual(events.map((e) => [e.name, e.props]), [["lesson_complete", { exerciseId: "s29-m-scale" }]]);
+  const wire = sent.join("");
+  assert.ok(!wire.includes("effort") && !wire.includes(take.slice(0, 16)) && !wire.includes("220.5"), wire);
+  assert.equal(A.summary().recent.at(-1).props.effort, 7);
+});
+
+test("for every event the worker knows, the props that leave are the ones it keeps, its per-event rules included", () => {
+  // The case-by-case test above compares the wire with the generic rules only; this one asks the worker's own
+  // sanitizeEvent, so an id-only rule on one side and not the other (or a different id shape) turns it red.
+  const { A } = loadAnalytics();
+  const r = rng(20261201);
+  const names = [...EVENT_NAMES].sort();
+  const lessons = [...ID_ONLY_EVENTS.keys()];
+  assert.deepEqual(lessons.slice().sort(), ["lesson_complete", "lesson_start"], "control: the worker's id-only events");
+  let ids = 0;
+  for (let i = 0; i < 4000; i++) {
+    // Every other case is a lesson event, so the id-only rule is tried as often as all the others together
+    const name = i % 2 ? lessons[(i >> 1) % lessons.length] : names[Math.floor(r() * names.length)];
+    let props = randomProps(r);
+    if (i % 6 === 1) props = { ...(props && typeof props === "object" && !Array.isArray(props) ? props : {}), exerciseId: r() < 0.5 ? "s29-m-scale" : "v10-power-pause" };
+    const arrived = props && typeof props === "object" ? JSON.parse(JSON.stringify(props)) : props;
+    const wire = wireOf(A, name, props);
+    assert.deepEqual(wire, keptBy(name, arrived), `case ${i} ${name}: ${JSON.stringify(arrived)}`);
+    if (lessons.includes(name) && wire.exerciseId) ids += 1;
+  }
+  assert.ok(ids > 500, `control: the generated lesson events reach a kept id (${ids})`);
+});
+
+test("every exercise id in the catalog passes the lesson events' id rule, on the wire and at the worker", () => {
+  // Source drift: an exercise added with an id of another shape (an underscore, a capital) would lose its id on
+  // both sides without a sound. This is where it shows instead, before it ships.
+  const ctx = {};
+  ctx.window = ctx;
+  vm.createContext(ctx);
+  vm.runInContext(readFileSync("js/exercises-data.js", "utf8"), ctx);
+  const ids = [...ctx.VT_EXERCISES.vocal, ...ctx.VT_EXERCISES.singing].map((e) => e.id);
+  assert.ok(ids.length >= 60 && ids.includes("s29-m-scale") && ids.includes("s35-twang-ney"), `control: the catalog is read (${ids.length})`);
+  const { A } = loadAnalytics();
+  const lost = ids.filter((id) => wireOf(A, "lesson_start", { exerciseId: id }).exerciseId !== id || keptBy("lesson_start", { exerciseId: id }).exerciseId !== id);
+  assert.deepEqual(lost, [], "an exercise id the lesson events would drop: change EXERCISE_ID_RE (worker) and WIRE_EXERCISE_ID (js/analytics.js) together");
+  // Control: the rule is not "anything": a drifted id is caught
+  assert.deepEqual(wireOf(A, "lesson_start", { exerciseId: "s37_new_lesson" }), {});
 });

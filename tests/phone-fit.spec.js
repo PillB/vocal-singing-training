@@ -207,6 +207,41 @@ function railGainsARowAtEmpezar(page) {
   });
 }
 
+/** A class lesson's strip 300 px taller during a take, above its words (see the strip test below). */
+/**
+ * Whether a learner can bring the lesson strip's cue into view: the wheel over the strip, 40 px at a time,
+ * the way a thumb would. A script's scrollTop would also move a strip that cannot scroll (overflow: hidden),
+ * so the wheel is the test. The strip goes back to its top.
+ */
+async function wheelToCue(page) {
+  const coach = page.locator("#stage-coach");
+  const b = await coach.boundingBox();
+  await page.mouse.move(b.x + b.width / 2, b.y + Math.min(b.height / 2, 40));
+  const look = () =>
+    page.evaluate(() => {
+      const c = document.getElementById("stage-coach");
+      const cb = c.getBoundingClientRect();
+      const qb = c.querySelector(".cls-cue").getBoundingClientRect();
+      return { scrolls: c.scrollHeight > c.clientHeight + 1, cueInView: qb.height > 0 && qb.top >= cb.top - 1 && qb.bottom <= cb.bottom + 1 };
+    });
+  let r = await look();
+  for (let k = 0; k < 16 && !r.cueInView; k++) {
+    await page.mouse.wheel(0, 40);
+    await settle(page);
+    r = await look();
+  }
+  await coach.evaluate((c) => {
+    c.scrollTop = 0;
+  });
+  return r;
+}
+function stripGrowsAtEmpezar(page) {
+  // The panel's ::before is the app's too: the float that keeps the words from under the read-aloud choice
+  // (class.css), whose selector outranks this one. Without !important the 300 px never came and the strip never grew.
+  const grow = 'content: "" !important; display: block !important; float: none !important; width: auto !important; height: 300px !important;';
+  return page.addStyleTag({ content: `body.practice-live .stage-coach .cls-panel::before { ${grow} }` });
+}
+
 test.describe("stage-relief: Detener stays on the page during a take", () => {
   test.use({ hasTouch: true });
 
@@ -382,6 +417,50 @@ test.describe("stage-relief: Detener stays on the page during a take", () => {
     expect(before.button.bottom, "the premise: Empezar ends under this page").toBeGreaterThan(before.vh);
     expect(before.relief).toBe("");
     expect(before.cue.h, "the cue is shown").toBeGreaterThanOrEqual(12);
+  });
+
+  // Wrong behaviour: a class lesson's strip (its cue is the lesson's live instruction, so it has no
+  // fixed sentence to give up) grows at Empezar and takes Detener under the page: in chord hold, in
+  // Spanish, at 375x629 in DejaVu Sans it grew from 127 to 316 px and Detener ended 0.3 px under it
+  // (CI, 2c6ab6e). How much a strip grows depends on the font, so the strip is given 300 px more
+  // during the take (stripGrowsAtEmpezar), above its words: whatever the font, Detener would end
+  // under a 375x629 page.
+  test("a class lesson's strip that grows at Empezar scrolls inside it: Detener is on the page and the strip's cue can be scrolled to", async ({ browser, page: first }) => {
+    test.setTimeout(240000);
+    await ready(first, "es");
+    const lessons = ["s29-m-scale", "s31-melody-memory", "s32-chord-hold", "s33-harmony-line", "s34-i-to-a", "s35-twang-ney"];
+    for (const id of lessons) {
+      const page = await freshPage(browser, { width: 375, height: 629 });
+      await ready(page, "es");
+      await stripGrowsAtEmpezar(page);
+      await open(page, id);
+      await startTake(page);
+      // The strip fills in at Empezar and the rail observer answers it on the next frame or two.
+      await expect.poll(async () => (await facts(page)).relief, { message: `${id}: the strip gave way`, timeout: 4000 }).toBe("strip");
+      await settle(page);
+      const during = await facts(page);
+      const s = await wheelToCue(page);
+      expect(during.relief, `${id}: the strip still gives way`).toBe("strip");
+      expect(during.scrollY, `${id}: the page did not scroll`).toBe(0);
+      expect(reachable(during), `${id}: Detener ${Math.round(during.button?.top)}..${Math.round(during.button?.bottom)} on a ${during.vh} px page`).toBe(true);
+      expect(during.button.bottom, `${id}: Detener ends on the page`).toBeLessThanOrEqual(during.vh - 2);
+      expect(s.scrolls, `${id}: the strip that gave way scrolls`).toBe(true);
+      expect(s.cueInView, `${id}: scrolled down, its cue is in view`).toBe(true);
+      await page.context().close();
+    }
+  });
+
+  // Control: on a tall page nothing gives way, the strip is whole and does not scroll.
+  test("a class lesson's strip on a tall page (390x844) keeps its height during a take", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await ready(page, "es");
+    await open(page, "s32-chord-hold");
+    await startTake(page);
+    const during = await facts(page);
+    expect(during.relief).toBe("");
+    expect(reachable(during)).toBe(true);
+    const scrolls = await page.evaluate(() => { const c = document.getElementById("stage-coach"); return c.scrollHeight > c.clientHeight + 1; });
+    expect(scrolls).toBe(false);
   });
 
   for (const run of [

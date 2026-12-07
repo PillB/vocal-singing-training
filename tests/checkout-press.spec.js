@@ -615,4 +615,16 @@ test.describe("one payable checkout per account, and a portal only for the payer
     expect(await sessionNow(page)).toEqual({ signedIn: true, stored: true });
     expect(navigations).toEqual([]);
   });
+
+  test("Manage on a subscription paid from this very address, where no code can be emailed: sent to Creem's sign-in with it", async ({ page }) => {
+    const state = freshState({ linked: true, portalAnswer: [403, { ok: false, reason: "payer_unverified", providers: ["creem"], recovery: "creem_own" }] });
+    const { navigations } = await signedInPricing(page, state);
+    await expect.poll(() => licenceNow(page)).toEqual({ pro: true, provider: "creem", accountId: ACCOUNT.id });
+    await page.locator("#btn-manage-billing").click();
+    // Wrong: "sign in with a code", where this deployment sends none, or
+    // "paid from another email address", which is not so.
+    await expect(page.locator("#toast")).toContainText(/creem\.io\/my-orders\/login with this same address/);
+    await expect(page.locator("#toast")).not.toContainText(/another email address|code emailed/);
+    expect(navigations).toEqual([]);
+  });
 });

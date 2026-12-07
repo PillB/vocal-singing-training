@@ -11992,6 +11992,12 @@
       });
   }
 
+  /** A refused payer's way in (worker `portalRecovery`), by the toast that says it. */
+  const PAYER_RECOVERY_TOASTS = {
+    email_code: "pricing.toast.payerUnproven",
+    creem_own: "pricing.toast.payerUnprovenCreem"
+  };
+
   /**
    * Say why the worker opened no portal, by its reason.
    * @param {string} [reason] The worker's reason.
@@ -12012,7 +12018,7 @@
       // sign-in off Gmail does not prove (one emailed code does), or from
       // another (a gift, a shared licence), whose card and invoices are the
       // payer's. Said, never navigated.
-      const key = recovery === "email_code" ? "pricing.toast.payerUnproven" : "pricing.toast.payerUnverified";
+      const key = PAYER_RECOVERY_TOASTS[recovery] || "pricing.toast.payerUnverified";
       // Up to ~180 characters: toast()'s reading rate asks for 10,5 s.
       toast(tt(key), { durationMs: 11000 });
       return;

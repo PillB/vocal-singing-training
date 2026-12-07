@@ -1248,6 +1248,9 @@
     return portalRefusal(res);
   }
 
+  /** The ways in a portal refusal can name (worker checkout.js `portalRecovery`). */
+  const PORTAL_RECOVERIES = ["email_code", "creem_own", "creem_login"];
+
   /**
    * Why the worker opened no portal, as openBillingPortal answers it.
    * @param {{status: number, data?: object}} res The worker's answer.
@@ -1260,8 +1263,9 @@
       reason: res.data?.reason || (res.status === 0 ? "offline" : "error"),
       providers: Array.isArray(res.data?.providers) ? res.data.providers : [],
       // How a refused payer gets in (issue61): their own address proved by
-      // an emailed code, or the payer's own sign-in at Creem.
-      recovery: res.data?.recovery === "email_code" ? "email_code" : "creem_login"
+      // an emailed code, Creem's sign-in with their own address, or the
+      // payer's own sign-in at Creem; anything else reads as the last.
+      recovery: PORTAL_RECOVERIES.includes(res.data?.recovery) ? res.data.recovery : "creem_login"
     };
   }
 

@@ -492,3 +492,19 @@ mutants are now B330 to B337 and B336b. On the merged tree: lint passes, the
 worker suite has 982 tests with 978 passing, the ledger set (256 mutants), the
 nine page mutants and #69's B322 to B324 and B161 are all killed, and five
 checkout and portal browser specs pass (59 tests).
+
+Against the worker deployed now (the site deploys on merge, the worker only
+on Pablo's redeploy). Live `/v1/health`, 7 December, 19:00 UTC: Google sign-in
+on, email sign-in off, no Stripe or Mercado Pago, and no Creem checkout fields
+at all (that worker predates main's Creem routes). The page ships
+`apiCheckout: false` with empty Creem links (`js/billing-config.js`), so on
+the live site no press reaches `/v1/me/checkout`, the new 409 answers are
+never shown, and Manage is drawn only for an account holding a Creem licence,
+of which none exists. Nothing on the live page breaks before the redeploy; the
+keyboard-focus fix needs no worker. The privacy page describes a fingerprint
+the redeployed worker keeps; the deployed one has no Creem buyer to keep.
+Found on the way: with email sign-in off, the `email_code` answer would have
+told an unproved buyer to sign in by a code that never comes. The worker now
+answers `creem_own` there (Creem's sign-in with that same address), with its
+own toast (BA16, B338). Trade-off: until email sign-in is configured, only
+Gmail accounts manage billing from the app; everyone else uses Creem's sign-in.

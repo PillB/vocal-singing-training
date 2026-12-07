@@ -284,7 +284,8 @@ Google on `@gmail.com` (Google's own authority rule; a Workspace `hd` is not
 kept). Exact match of the normalised address only: no dot or `+tag` folding.
 A refusal (403 `payer_unverified`) makes no call to Creem; its `recovery` is
 `email_code` when the buyer address is the account's own but unproved (BA14),
-else `creem_login`. An event naming no buyer address fails closed and raises
+`creem_own` for that case where no code can be emailed (BA16), else
+`creem_login`. An event naming no buyer address fails closed and raises
 the `payer_evidence_missing` health flag (BA15). The browser never names a customer, an address or an account (BA10).
 
 

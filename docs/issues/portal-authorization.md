@@ -88,10 +88,12 @@ alias and address changes BA6, BA7, BA14; concurrent claims BA8; revoked
 session BA9; no provider call on refusal BA1, BA3, BA7, BA9, BA10, BA12, BA14,
 BA15; a provider event with no buyer address (source drift) BA15. Mutant BA1b
 replaces payer proof with bearer possession and turns BA1 red; the mutants
-BA1, BA3, BA4, BA6, BA7, BA11 to BA15 and their variants BA3b, BA3c, BA4b,
-BA7b, BA7c, BA14b (in `qa/mutate.mjs`) each turn the test of their name red. The page says which way in fits (`recovery`): an emailed code for a buyer
-whose own address is not yet proved, Creem's sign-in for anyone else (browser
-cases B334, B336, B336b).
+BA1, BA3, BA4, BA6, BA7, BA11 to BA16 and their variants BA3b, BA3c, BA4b,
+BA7b, BA7c, BA14b (in `qa/mutate.mjs`) each turn the test of their name red.
+The page says which way in fits (`recovery`): an emailed code for a buyer
+whose own address is not yet proved; Creem's sign-in with that address where
+this worker cannot email a code (BA16); Creem's sign-in for anyone else
+(browser mutants B334, B336, B336b, B338).
 
 Existing links reviewed: no deployment has Creem products configured
 (`wrangler.toml`), so no link was made under the old rule. The review queries

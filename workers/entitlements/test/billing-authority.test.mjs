@@ -305,3 +305,14 @@ test("BA15 drift: Creem's event names no buyer address (the customer sent as a b
   assert.equal(creem.portals().length, 0);
   assert.deepEqual((await rows(env, "SELECT name FROM health_flags")).map((r) => r.name), ["payer_evidence_missing"]);
 });
+
+test("BA16 where this worker cannot email a sign-in code, an unproved buyer is sent to Creem's own sign-in with that address, not to a code that never comes", async () => {
+  const env = freshEnv({ RESEND_API_KEY: "" });
+  const creem = creemFake();
+  assert.equal((await call(req("GET", "/v1/auth/methods"), env, { now: NOW })).body.email, false, "precondition: email sign-in is off");
+  const google = await googleSignIn(env, "sub-work", "singer@company.example", NOW);
+  await paidCheckout(env, creem, google, "singer@company.example", NOW + 5);
+  const refused = await portal(env, creem, google, NOW + 40);
+  assert.deepEqual([refused.status, refused.body.reason, refused.body.recovery], [403, "payer_unverified", "creem_own"]);
+  assert.equal(creem.portals().length, 0);
+});

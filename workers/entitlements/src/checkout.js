@@ -48,6 +48,7 @@ import { findOpenSubscription, linkLicense, listLinkedLicenses } from "./grants.
 import { ledgerReader } from "./ledger.js";
 import { isOpenSubscription } from "./license.js";
 import { addressProven, claimAsPayer, evidenceNames, payerLicences, payerLicencesNow } from "./payers.js";
+import { emailConfigured } from "./email.js";
 import { getEntitlement } from "./store.js";
 
 /** Creem's two API hosts. Test keys only work on the test host, and live keys only on the live one. */
@@ -827,11 +828,13 @@ async function creemCustomerFor(env, account, at) {
 }
 
 /**
- * How a refused account gets to its billing: `email_code` when the buyer
- * address Creem named for a licence it holds is its own but not yet proved
- * (a Google sign-in on a non-Gmail address; one emailed code proves it), else
- * `creem_login` (the payer used another address and is someone else, or the
- * same person under another address: Creem's own sign-in by email).
+ * How a refused account gets to its billing. When the buyer address Creem
+ * named for a licence it holds is its own but not yet proved (a Google
+ * sign-in on a non-Gmail address): `email_code` where this worker can email a
+ * sign-in code (one proves it), else `creem_own` (Creem's own sign-in with
+ * that same address; telling them to sign in by code here would send them to
+ * a sign-in that does not exist). Otherwise `creem_login`: the payer used
+ * another address, someone else's or their own other one.
  * @param {Object} env Worker env bindings (DB).
  * @param {Object} account Account row.
  * @param {string[]} heldOnly Creem licences it holds without billing authority.
@@ -840,7 +843,7 @@ async function creemCustomerFor(env, account, at) {
 async function portalRecovery(env, account, heldOnly) {
   for (const licenseId of heldOnly) {
     if (await evidenceNames(env, account, licenseId)) {
-      return "email_code";
+      return emailConfigured(env) ? "email_code" : "creem_own";
     }
   }
   return "creem_login";

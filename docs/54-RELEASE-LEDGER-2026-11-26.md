@@ -409,12 +409,12 @@ aliases (dots and `+tags` are not the same mailbox everywhere); a Google
 an operator setting payers by hand (no proof, and it does not scale).
 
 Trade-offs stated: one payable checkout per account, so a buyer who wants the
-other plan or currency waits until Creem expires the first (VG-123; the owner
+other plan or currency waits until Creem expires the first (VG-143; the owner
 chose this over a second page and a refund on 2026-12-07); a gift keeps Pro with the account whose checkout was paid
-and billing with the payer, who has no Manage button yet (VG-120); a Google
-sign-in off Gmail needs one emailed code before billing (VG-122); aliases and
+and billing with the payer, who has no Manage button yet (VG-140); a Google
+sign-in off Gmail needs one emailed code before billing (VG-142); aliases and
 other addresses use Creem's own sign-in; the address fingerprint key derives
-from the signing key until `LICENSE_ID_KEY` is set (VG-121); a request that
+from the signing key until `LICENSE_ID_KEY` is set (VG-141); a request that
 dies after taking the hold blocks that account's checkout for at most the
 30-second lease (`checkout_pending`); a retry after a lost answer sends the
 same `request_id` and body, but Creem does not document deduplication, so it
@@ -450,7 +450,7 @@ and CI: only a keyed HMAC of the buyer address is stored (the privacy page
 says so, es and en); a portal refusal never calls Creem; the portal told a
 buyer whose own address was unproved that somebody else paid, fixed with
 `recovery: email_code` (BA14, B336, B336b); a pre-existing account-join gap
-found on the way is logged, not widened (VG-127).
+found on the way is logged, not widened (VG-144).
 
 Four aesthetic passes on the two longest new messages, screenshots at
 1280x800, 375x667 and 640x400 CSS px (the 1280 layout at 200 % zoom), es and

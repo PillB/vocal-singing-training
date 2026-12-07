@@ -30,3 +30,6 @@ pw.local.tmp.js
 
 # Python bytecode (qa/design-test imports a shared module)
 __pycache__/
+
+# Arm packages for the noise benchmark (qa/eval/arms/fetch-arms.mjs)
+.arms/

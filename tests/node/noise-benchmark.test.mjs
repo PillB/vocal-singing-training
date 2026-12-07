@@ -16,11 +16,14 @@ import path from "node:path";
 import zlib from "node:zlib";
 import { createRequire } from "node:module";
 import { activeLevel, rmsDb, mixAtSnr, resample, convolve, phoneBand, bedSlice, eventTrack, alignRir } from "../../qa/eval/noise-mix.mjs";
-import { noteCounts, noteMetricsOf, annotatorAgreement, riskCounts, riskCoverage, lockCounts, lockMetricsOf, trackCounts, bySinger, singerBootstrap, parseNotes } from "../../qa/eval/noise-metrics.mjs";
-import { pianoTrack, liveFrames, movedBeyond, decSixBreaches, modeLockCounts, SR, loadFolds } from "../../qa/eval/noise-benchmark.mjs";
+import { noteCounts, noteMetricsOf, annotatorAgreement, riskCounts, riskCoverage, lockCounts, lockMetricsOf, trackCounts, bySinger, singerBootstrap, parseNotes, modeOnlyCounts, addTrackCounts, allMetricsOf, silverLabels, silverNotes } from "../../qa/eval/noise-metrics.mjs";
+import { pianoTrack, liveFrames, movedBeyond, decSixBreaches, modeLockCounts, SR, loadFolds, controlVerdicts, noiseGateBreaches, conditions, loadHigh, CLARITY_EDIT, BLEED_EDIT, edgeSnr, bandEdges } from "../../qa/eval/noise-benchmark.mjs";
 import { shippedDetector, readF0Csv } from "../../qa/eval/pitch-benchmark.mjs";
 import { prng } from "../../qa/eval/pitch-metrics.mjs";
-import { openRemoteZip, tarParser, cropWav, unwrap32, rewrapOffsets, buildCorpus, sha256 } from "../../qa/eval/corpus/fetch-corpus.mjs";
+import { openRemoteZip, tarParser, cropWav, unwrap32, rewrapOffsets, buildCorpus, sha256, fetchTarMembers } from "../../qa/eval/corpus/fetch-corpus.mjs";
+import { reproBreaches, pyinRow } from "../../qa/eval/repro-check.mjs";
+import { EventEmitter } from "node:events";
+import { Readable } from "node:stream";
 
 const require = createRequire(import.meta.url);
 const Sim = require("../helpers/pitch-sim.js");
@@ -262,7 +265,7 @@ test("the bleed guard through the mode: the trill credits a learner 2 semitones 
   const track = { notesA1: notes, ann };
   const x = pianoTrack(notes, Math.round(5.5 * SR), { mode: "single", interval: 0 }).x.map((v) => v * 3);
   const shipped = modeLockCounts(x, track, { interval: 0 });
-  const noBlank = modeLockCounts(x, track, { interval: 0, edits: [["js/practice-modes.js", "this.state.refBlank = this.profile.refBlankMs == null ? 250 : this.profile.refBlankMs;", "this.state.refBlank = 0;"]] });
+  const noBlank = modeLockCounts(x, track, { interval: 0, edits: [BLEED_EDIT] });
   assert.ok(shipped.frames > 100);
   assert.ok(noBlank.credited > shipped.credited, `credited ${shipped.credited} with the blank, ${noBlank.credited} without`);
 });
@@ -371,6 +374,66 @@ test("tar: members are kept by name, long names honoured, others skipped", () =>
   assert.deepEqual([...got], [[long, "12345"], ["b.wav", "WAVE"]]);
 });
 
+test("a tar.gz stream cut by the network resumes from the byte it stopped at, and fails after its retries", async () => {
+  const block = (name, size) => {
+    const h = Buffer.alloc(512);
+    h.write(name, 0);
+    h.write(size.toString(8).padStart(11, "0"), 124);
+    h.write("0", 156);
+    return h;
+  };
+  const rnd = prng(3);
+  const body = Buffer.from(Array.from({ length: 300000 }, () => Math.floor(rnd() * 256))); // incompressible, so the gzip is 300 kB too
+  const tar = Buffer.concat([block("big.wav", body.length), body, Buffer.alloc((512 - (body.length % 512)) % 512), block("small.wav", 4), Buffer.from("WAVE"), Buffer.alloc(508 + 1024)]);
+  const gz = zlib.gzipSync(tar);
+  const asked = [];
+  // a server that cuts every connection after 40 kB, as a proxy does
+  const cutting = (url, offset) => {
+    asked.push(offset);
+    const child = new EventEmitter();
+    const end = Math.min(gz.length, offset + 40000);
+    child.stdout = Readable.from([gz.subarray(offset, end)]);
+    child.stdout.on("end", () => setImmediate(() => child.emit("close", end < gz.length ? 56 : 0)));
+    return child;
+  };
+  const got = await fetchTarMembers("https://example.invalid/x.tar.gz", () => true, { retries: 50, spawnCurl: cutting });
+  assert.ok(got.get("big.wav").equals(body), "the member is whole across the cuts");
+  assert.equal(got.get("small.wav").toString(), "WAVE");
+  assert.ok(asked.length > 2, "it was cut and resumed");
+  assert.deepEqual(asked, asked.map((_, i) => Math.min(i * 40000, gz.length)), "each resume asks from the byte the last one stopped at");
+  await assert.rejects(fetchTarMembers("https://example.invalid/x.tar.gz", () => true, { retries: 1, spawnCurl: cutting }), /after 1 resumes/);
+});
+
+test("a corpus built from an archive already unpacked is checked against the same pins", async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "local-"));
+  try {
+    const body = Buffer.from("RIFF a room response");
+    require("node:fs").mkdirSync(path.join(dir, "unpacked", "room"), { recursive: true });
+    writeFileSync(path.join(dir, "unpacked", "room", "ir.wav"), body);
+    const clip = { source: "rooms", member: "./room/ir.wav", family: "room", fold: "cal", memberSha256: sha256(body), sha256: sha256(body) };
+    const man = path.join(dir, "m.json");
+    writeFileSync(man, JSON.stringify({ sources: { rooms: { kind: "tar.gz", url: "https://example.invalid/never.tar.gz" } }, clips: [clip] }));
+    assert.deepEqual(await buildCorpus({ out: path.join(dir, "out"), manifest: man, local: { rooms: path.join(dir, "unpacked") } }), []);
+    writeFileSync(path.join(dir, "unpacked", "room", "ir.wav"), "RIFF another response");
+    const bad = await buildCorpus({ out: path.join(dir, "out2"), manifest: man, local: { rooms: path.join(dir, "unpacked") } });
+    assert.equal(bad.length, 1, "a local file that is not the pinned one is refused");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("the reproduction check: pYIN within a tenth of a point passes, beyond it or missing fails", () => {
+  const r = (RPA, VR = 0.99, OA = 0.88) => ({ tracker: "pYIN (librosa)", answered: { RPA: { point: RPA }, VR: { point: VR }, OA: { point: OA } } });
+  assert.deepEqual(reproBreaches(r(0.9839), r(0.98392)), []);
+  assert.deepEqual(reproBreaches(r(0.9849), r(0.9839)), [], "exactly 0.1 point is within");
+  assert.equal(reproBreaches(r(0.9851), r(0.9839)).length, 1);
+  assert.equal(reproBreaches(r(0.9839, 0.97), r(0.9839)).length, 1, "voicing drift is caught too");
+  assert.equal(reproBreaches(null, r(0.98)).length, 1);
+  assert.equal(pyinRow([{ tracker: "CREPE tiny" }, r(0.5)]).answered.RPA.point, 0.5);
+  const committed = pyinRow(JSON.parse(read("docs/eval/pitch-benchmark-vocadito.json")).baselines);
+  assert.ok(committed && Math.abs(committed.answered.RPA.point - 0.98392) < 1e-5, "the committed pYIN row the weekly job compares with");
+});
+
 test("a cropped WAV keeps its format and holds exactly the asked seconds", () => {
   const sr = 16000;
   const pcm = Buffer.alloc(sr * 2 * 3);
@@ -411,6 +474,132 @@ test("the corpus build fails on a member whose hash is not the pinned one, and w
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("the planted defects are the shipped lines: each control edit's anchor is in the file it patches", () => {
+  assert.ok(read("js/pitch-visualizer.js").includes(CLARITY_EDIT[0]), "MIN_CLARITY anchor");
+  assert.ok(read(BLEED_EDIT[0]).includes(BLEED_EDIT[1]), "refBlank anchor");
+  assert.notEqual(CLARITY_EDIT[0], CLARITY_EDIT[1]);
+  assert.notEqual(BLEED_EDIT[1], BLEED_EDIT[2]);
+});
+
+test("the mode's credit adds over recordings as counts, not as an average of rates", () => {
+  const k = addTrackCounts([modeOnlyCounts({ frames: 90, credited: 9 }), modeOnlyCounts({ frames: 10, credited: 10 })]);
+  assert.equal(allMetricsOf(k).modeLock, 0.19, "19 of 100 frames; the mean of 10 % and 100 % would be 55 %");
+  assert.equal(allMetricsOf(addTrackCounts([trackCounts([])])).modeLock, undefined, "no mode measured, no mode metric");
+});
+
+const row = (id, test, extra = {}) => ({ id, test, cal: test, ...extra });
+const iv = (point, lo, hi) => ({ point, lo, hi });
+
+test("control verdicts: each passes only when its planted row leaves the shipped interval, and control 1 only when the Dec 6 rows match", () => {
+  const pitch = { noise: ["white", "pink"].flatMap((kind) => [20, 10, 0].map((snrDb) => ({ kind, snrDb, RPA: 0.5 }))) };
+  const decSix = pitch.noise.map((r) => ({ ...r }));
+  const shippedBabble = [0, 5, 10].map((snr) => row(`babble@${snr}`, { gross: iv(0.1, 0.08, 0.12), VFA: iv(0.2, 0.18, 0.22) }));
+  const moved = [0, 5, 10].map((snr) => row(`control-clarity:babble@${snr}`, { gross: iv(0.2, 0.18, 0.22), VFA: iv(0.2, 0, 1) }, { control: "clarity" }));
+  const mode = [row("mode:piano-single+2@-10", { modeLock: iv(0.05, 0.02, 0.08) }), row("control-bleed:piano-single+2@-10", { modeLock: iv(0.3, 0.2, 0.4) }, { control: "bleed" })];
+  const ok = controlVerdicts([...shippedBabble, ...moved, ...mode], decSix, pitch);
+  assert.deepEqual(ok.map((c) => [c.control, c.passed]), [["dec6", true], ["clarity", true], ["bleed", true]]);
+  // one babble row that did not move fails control 2: every row must move
+  const still = moved.map((r, i) => (i === 2 ? row(r.id, { gross: iv(0.11, 0, 1), VFA: iv(0.21, 0, 1) }, { control: "clarity" }) : r));
+  assert.equal(controlVerdicts([...shippedBabble, ...still, ...mode], decSix, pitch).find((c) => c.control === "clarity").passed, false);
+  // a bleed row inside the shipped interval fails control 3
+  const flat = [mode[0], row(mode[1].id, { modeLock: iv(0.07, 0, 1) }, { control: "bleed" })];
+  assert.equal(controlVerdicts([...shippedBabble, ...moved, ...flat], decSix, pitch).find((c) => c.control === "bleed").passed, false);
+  // ... and on either fold: moving on the calibration fold alone is not enough
+  const calOnly = [mode[0], { ...mode[1], test: { modeLock: iv(0.07, 0, 1) } }];
+  assert.equal(controlVerdicts([...shippedBabble, ...moved, ...calOnly], decSix, pitch).find((c) => c.control === "bleed").passed, false);
+  // a Dec 6 row 1 point off fails control 1
+  const off = decSix.map((r, i) => (i === 4 ? { ...r, RPA: 0.51 } : r));
+  assert.equal(controlVerdicts([], off, pitch)[0].passed, false);
+  // a run without the planted rows reports no verdict for them, rather than a pass
+  assert.deepEqual(controlVerdicts(shippedBabble, null, pitch), []);
+});
+
+test("the full run plants the controls; a quick run does not", () => {
+  const full = conditions({}, { quick: false });
+  assert.deepEqual(full.filter((c) => c.control === "clarity").map((c) => c.snrDb), [0, 5, 10]);
+  assert.ok(full.filter((c) => c.control === "clarity").every((c) => c.edits[0] === CLARITY_EDIT));
+  assert.deepEqual(full.filter((c) => c.kind === "mode").map((c) => [c.id, !!c.appEdits]), [["mode:piano-single+2@-10", false], ["control-bleed:piano-single+2@-10", true], ["mode:piano-single+2@0", false], ["control-bleed:piano-single+2@0", true]]);
+  assert.equal(conditions({}, { quick: true }).filter((c) => c.control || c.kind).length, 0);
+  assert.equal(full.filter((c) => c.set === "high").length, 0, "no high-voice rows without VocalSet");
+  const high = conditions({}, { high: true }).filter((c) => c.set === "high").map((c) => c.id);
+  assert.deepEqual(high, ["high:clean", "high:piano-single+0@0", "high:piano-single+0@10", "high:piano-single-12@0", "high:piano-single-12@10", "high:piano-loop+0@0", "high:piano-loop+0@10"], "without the noise corpus, the piano rows only");
+});
+
+test("the nightly gate: a shipped row 1 point worse than committed fails, a control row or a better row does not", () => {
+  const committed = { rows: [row("babble@0", { noteAcc45: iv(0.8), RPA: iv(0.7), noteWrong: iv(0.05), lock: iv(0.01) })] };
+  const same = { rows: [row("babble@0", { noteAcc45: iv(0.795), RPA: iv(0.75), noteWrong: iv(0.05), lock: iv(0.0) })] };
+  assert.deepEqual(noiseGateBreaches(same, committed), []);
+  const worse = { rows: [row("babble@0", { noteAcc45: iv(0.78), RPA: iv(0.7), noteWrong: iv(0.07), lock: iv(0.01) })] };
+  assert.equal(noiseGateBreaches(worse, committed).length, 4, "note accuracy and wrong notes, on both folds");
+  const control = { rows: [row("babble@0", { noteAcc45: iv(0.5) }, { control: "clarity" })] };
+  assert.deepEqual(noiseGateBreaches(control, committed), [], "a planted row is meant to be worse");
+});
+
+test("silver labels: agreement within 20 cents gives the geometric mean, silence where both are unvoiced, nothing where they dispute", () => {
+  const f = silverLabels({ crepeHz: [440, 440, 440, 440, 300], crepePeriodicity: [0.9, 0.9, 0.1, 0.1, 0.9], pyinHz: [445, 470, 0, 440, 300 * 2 ** (21 / 1200)] });
+  assert.ok(Math.abs(f[0] - Math.sqrt(440 * 445)) < 1e-9, "19.6 c apart: labelled");
+  assert.equal(f[1], null, "114 c apart: disputed");
+  assert.equal(f[2], 0, "both unvoiced: silence");
+  assert.equal(f[3], null, "only pYIN voiced: disputed");
+  assert.equal(f[4], null, "21 c apart: disputed");
+});
+
+test("silver notes: a vibrato note stays one note, a step of a semitone starts another, short runs and gaps end them", () => {
+  const hop = 0.01;
+  // a wide operatic vibrato: ±100 c at 6.5 Hz
+  const vib = (hz, sec, depth = 100) => Array.from({ length: Math.round(sec / hop) }, (_, i) => hz * 2 ** ((depth * Math.sin(2 * Math.PI * 6.5 * i * hop)) / 1200));
+  const f0 = [...vib(440, 1.0), ...vib(466.16, 1.0), null, null, null, null, null, null, ...vib(523.25, 0.1), 0, 0, ...vib(392, 0.6, 0)];
+  const notes = silverNotes(f0, hop);
+  assert.equal(notes.length, 3, JSON.stringify(notes.map((n) => [n.start, n.dur, Math.round(n.f0)])));
+  assert.ok(Math.abs(1200 * Math.log2(notes[0].f0 / 440)) < 10 && notes[0].dur > 0.8, "vibrato of ±100 c is one note");
+  assert.ok(Math.abs(1200 * Math.log2(notes[1].f0 / 466.16)) < 10, "a semitone up is the next note");
+  assert.ok(Math.abs(notes[2].f0 - 392) < 0.5 && Math.abs(notes[2].start - 2.18) < 0.015, "the 0.1 s note is too short to count");
+});
+
+test("high voices load only their undisputed frames, by singer fold, with silver notes", () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "high-"));
+  try {
+    const member = "data_by_singer/female6/long_tones/straight/f6_long_straight_a.wav";
+    const wav = Buffer.alloc(44 + 4410 * 2);
+    wav.write("RIFF", 0); wav.writeUInt32LE(36 + 8820, 4); wav.write("WAVEfmt ", 8); wav.writeUInt32LE(16, 16); wav.writeUInt16LE(1, 20); wav.writeUInt16LE(1, 22);
+    wav.writeUInt32LE(44100, 24); wav.writeUInt32LE(88200, 28); wav.writeUInt16LE(2, 32); wav.writeUInt16LE(16, 34); wav.write("data", 36); wav.writeUInt32LE(8820, 40);
+    const out = path.join(dir, "vocalset", member.replace(/[^\w.-]+/g, "_"));
+    rmSync(path.dirname(out), { recursive: true, force: true });
+    require("node:fs").mkdirSync(path.dirname(out), { recursive: true });
+    writeFileSync(out, wav);
+    const n = 40;
+    const trackers = { hopSec: 0.01, clips: [{ member, singer: "female6", crepeHz: Array(n).fill(880), crepePeriodicity: Array.from({ length: n }, (_, i) => (i < 30 ? 0.9 : 0.05)), pyinHz: Array.from({ length: n }, (_, i) => (i < 20 ? 880 : i < 30 ? 600 : 0)) }] };
+    writeFileSync(path.join(dir, "t.json"), JSON.stringify(trackers));
+    const [t] = loadHigh(dir, path.join(dir, "t.json"));
+    assert.equal(t.fold, "test", "female6 is in the frozen test fold");
+    assert.equal(t.ann.length, 30, "20 agreed + 10 silent; the 10 disputed frames are not scored");
+    assert.ok(t.ann.every((a) => a.f0 === 0 || Math.abs(a.f0 - 880) < 1e-9));
+    assert.deepEqual(t.ann.slice(19, 21).map((a) => a.t), [0.19, 0.3], "the disputed stretch is skipped, not labelled silent");
+    assert.equal(t.notesA1.length, 1);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("band edges: the SNR where note accuracy falls 5 points under clean (amber) and 20 points or wrong notes pass 5 % (red)", () => {
+  const bySnr = [
+    { snr: -5, noteAcc45: 0.3, noteWrong: 0.3 },
+    { snr: 0, noteAcc45: 0.6, noteWrong: 0.06 },
+    { snr: 5, noteAcc45: 0.85, noteWrong: 0.03 },
+    { snr: 10, noteAcc45: 0.91, noteWrong: 0.01 },
+    { snr: 15, noteAcc45: 0.97, noteWrong: 0 }
+  ];
+  const e = bandEdges(bySnr, 0.98);
+  assert.equal(e.amber, 11.7, "0.91 at 10 dB and 0.97 at 15 dB: 0.93 is reached at 11.7 dB");
+  assert.equal(e.red, 3.6, "0.78 is reached at 3.6 dB, above where wrong notes pass 5 % (1.7 dB)");
+  assert.equal(e.redBy, "note accuracy");
+  const wrongFirst = bandEdges(bySnr.map((r) => (r.snr === 5 ? { ...r, noteWrong: 0.08 } : r)), 0.98);
+  assert.equal(wrongFirst.redBy, "wrong notes", "red comes from whichever rule trips at the higher SNR");
+  assert.equal(wrongFirst.red, 7.1, "8 % at 5 dB, 1 % at 10 dB: 5 % at 7.1 dB");
+  assert.deepEqual(edgeSnr([{ snr: 0, v: 0.99 }, { snr: 10, v: 0.99 }], (v) => v >= 0.9), { below: 0 }, "never falls on the grid: below its lowest level");
+  assert.equal(edgeSnr([{ snr: 0, v: 0.5 }, { snr: 10, v: 0.6 }], (v) => v >= 0.9), null, "fails even at the top");
 });
 
 test("Vocadito note files parse to onset, pitch and duration", () => {

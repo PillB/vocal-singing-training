@@ -9,6 +9,7 @@
  * and the interferer's F0 at that moment (0 or absent when it has none).
  */
 import { quantile, prng, countFrames, addCounts, metricsOf } from "./pitch-metrics.mjs";
+import { verdictCounts } from "./pitch-benchmark.mjs";
 
 /** The app's two judging widths: the pitch game's "perfect" (js/pitch-game.js) and the pitch zone's hold band (js/practice-modes.js). */
 export const NOTE_TOLS = [15, 45];
@@ -41,18 +42,42 @@ function noteFrames(frames, note) {
   return frames.filter((f) => f.t >= a && f.t <= b && f.ref > 0);
 }
 
+/** A note's reading (log2 Hz, the median of its answered frames), or null when under half its frames are answered. */
+function noteReading(inside) {
+  const got = inside.filter((f) => f.est != null && f.est > 0);
+  return inside.length >= 2 && got.length >= NOTE_MIN_ANSWERED * inside.length ? quantile(got.map((f) => Math.log2(f.est)).sort((x, y) => x - y), 0.5) : null;
+}
+
+/**
+ * The detector's frames with a second tracker as a check after each note
+ * (plan section 7, "as a second opinion"): a note keeps its readings only
+ * when both read it and agree within 45 cents; otherwise its frames are
+ * left unanswered, so the note is "not measured". `second` holds the other
+ * tracker's frames at the same times.
+ */
+export function secondOpinion(frames, second, notes, tol = NOTE_TOLS[1]) {
+  const out = frames.map((f) => ({ ...f }));
+  for (const n of notes.filter((m) => m.dur >= NOTE_MIN_SEC)) {
+    const a = noteReading(noteFrames(frames, n));
+    const b = noteReading(noteFrames(second, n));
+    if (a != null && b != null && Math.abs(1200 * (a - b)) < tol) continue;
+    for (const f of noteFrames(out, n)) f.est = null;
+  }
+  return out;
+}
+
 /** One note into the counts: measured or not, and its error against the annotated F0 over the same frames. */
 function addNote(k, inside, long) {
   if (inside.length < 2) return;
   k.notes++;
   const got = inside.filter((f) => f.est != null && f.est > 0);
   if (long) [k.longFrames, k.longAnswered] = [k.longFrames + inside.length, k.longAnswered + got.length];
-  if (got.length < NOTE_MIN_ANSWERED * inside.length) {
+  const est = noteReading(inside);
+  if (est == null) {
     k.notMeasured++;
     return;
   }
   k.measured++;
-  const est = quantile(got.map((f) => Math.log2(f.est)).sort((x, y) => x - y), 0.5);
   const ref = quantile(inside.map((f) => Math.log2(f.ref)).sort((x, y) => x - y), 0.5);
   const err = Math.abs(1200 * (est - ref));
   k.absCents.push(err);
@@ -181,19 +206,32 @@ export const lockMetricsOf = (k) => ({ lock: ratio(k.lock, k.answered), silentLo
 
 /** All counts for one recording's frames (and its notes, when given). */
 export function trackCounts(frames, notes = null) {
-  return { frame: countFrames(frames), notes: notes ? noteCounts(frames, notes) : null, risk: riskCounts(frames), lock: lockCounts(frames) };
+  return { frame: countFrames(frames), notes: notes ? noteCounts(frames, notes) : null, risk: riskCounts(frames), lock: lockCounts(frames), verdict: verdictCounts(frames) };
 }
 
 /** Sum of trackCounts objects. */
 export function addTrackCounts(list) {
   const notes = list.filter((k) => k.notes);
-  return { frame: addCounts(list.map((k) => k.frame)), notes: notes.length ? addNoteCounts(notes.map((k) => k.notes)) : null, risk: addRiskCounts(list.map((k) => k.risk)), lock: addLockCounts(list.map((k) => k.lock)) };
+  const mode = list.filter((k) => k.mode);
+  return {
+    frame: addCounts(list.map((k) => k.frame)),
+    notes: notes.length ? addNoteCounts(notes.map((k) => k.notes)) : null,
+    risk: addRiskCounts(list.map((k) => k.risk)),
+    lock: addLockCounts(list.map((k) => k.lock)),
+    verdict: list.reduce((v, k) => ({ n: v.n + (k.verdict?.n || 0), agree: v.agree + (k.verdict?.agree || 0) }), { n: 0, agree: 0 }),
+    ...(mode.length ? { mode: mode.reduce((s, k) => ({ frames: s.frames + k.mode.frames, credited: s.credited + k.mode.credited }), { frames: 0, credited: 0 }) } : {})
+  };
+}
+
+/** A recording's counts when only a practice mode's credit was measured (no frames scored). */
+export function modeOnlyCounts(mode) {
+  return { ...trackCounts([]), mode: { frames: mode.frames, credited: mode.credited } };
 }
 
 /** The flat metrics of summed counts: frame, note, lock and the risk-coverage area. */
 export function allMetricsOf(k) {
   const f = metricsOf(k.frame);
-  return { RPA: f.RPA, VR: f.VR, VFA: f.VFA, OA: f.OA, gross: f.gross, octaveDown: f.octaveDown, medianAbsCents: f.medianAbsCents, ...(k.notes ? noteMetricsOf(k.notes) : {}), ...lockMetricsOf(k.lock), aurc: riskCoverage(k.risk).aurc };
+  return { RPA: f.RPA, VR: f.VR, VFA: f.VFA, OA: f.OA, gross: f.gross, octaveDown: f.octaveDown, medianAbsCents: f.medianAbsCents, ...(k.notes ? noteMetricsOf(k.notes) : {}), ...lockMetricsOf(k.lock), aurc: riskCoverage(k.risk).aurc, verdict: k.verdict ? ratio(k.verdict.agree, k.verdict.n) : null, ...(k.mode ? { modeLock: ratio(k.mode.credited, k.mode.frames) } : {}) };
 }
 
 /** Per-recording counts grouped into per-singer sums: [{ singer, counts }]. */
@@ -231,4 +269,80 @@ export function singerBootstrap(base, alt = null, { reps = 2000, seed = 7 } = {}
     const d = draws[k].sort((x, y) => x - y);
     return [k, { point: point[k], lo: q(d, 0.025), hi: q(d, 0.975), lo99: q(d, 0.05 / 7 / 2), hi99: q(d, 1 - 0.05 / 7 / 2) }];
   }));
+}
+
+/* ---------- silver labels for recordings without F0 labels (VocalSet) ---------- */
+
+/** Agreement bar between the two trackers, and CREPE's voicing bar (qa/eval/baselines.py's default). */
+export const SILVER_AGREE_CENTS = 20;
+export const SILVER_CREPE_VOICED = 0.21;
+
+/**
+ * Silver F0 per frame from two independent trackers on the clean recording
+ * (plan section 2): both voiced and within 20 cents, their geometric mean;
+ * both unvoiced, 0 (silence the detector should not answer); otherwise null
+ * (disputed: not scored). `pyinHz` is 0 where pYIN calls the frame unvoiced.
+ */
+export function silverLabels({ crepeHz, crepePeriodicity, pyinHz }) {
+  const n = Math.min(crepeHz.length, crepePeriodicity.length, pyinHz.length);
+  const out = new Array(n);
+  for (let i = 0; i < n; i++) {
+    const cv = crepePeriodicity[i] >= SILVER_CREPE_VOICED && crepeHz[i] > 0;
+    const pv = pyinHz[i] > 0;
+    if (!cv && !pv) out[i] = 0;
+    else if (cv && pv && Math.abs(cents(crepeHz[i], pyinHz[i])) <= SILVER_AGREE_CENTS) out[i] = Math.sqrt(crepeHz[i] * pyinHz[i]);
+    else out[i] = null;
+  }
+  return out;
+}
+
+/** Silver-note rules: averaged over 200 ms (one vibrato cycle at 5 Hz), split beyond 60 c, at least 0.15 s, gaps over 50 ms end a note. */
+export const SILVER_NOTE = { smoothSec: 0.2, splitCents: 60, minSec: 0.15, gapSec: 0.05 };
+
+/**
+ * Each labelled voiced frame's pitch in cents, averaged over ±smoothSec/2 of
+ * its neighbours in the same unbroken voiced stretch (null elsewhere): the
+ * average never reaches across a silence or a disputed frame into another note.
+ */
+function smoothedCents(f0, hop, smoothSec) {
+  const c = f0.map((f) => (f > 0 ? 1200 * Math.log2(f / 440) : null));
+  const half = Math.round(smoothSec / hop / 2);
+  return c.map((v, i) => {
+    if (v == null) return null;
+    let [s, k] = [v, 1];
+    for (let j = i - 1; j >= Math.max(0, i - half) && c[j] != null; j--) [s, k] = [s + c[j], k + 1];
+    for (let j = i + 1; j <= Math.min(c.length - 1, i + half) && c[j] != null; j++) [s, k] = [s + c[j], k + 1];
+    return s / k;
+  });
+}
+
+/**
+ * Silver notes from silver F0 on a grid of `hop` seconds: runs of labelled
+ * voiced frames whose smoothed pitch stays within splitCents of the run's
+ * median, at least minSec long; pitch = the median of the run's labels.
+ */
+export function silverNotes(f0, hop, rules = SILVER_NOTE) {
+  const sm = smoothedCents(f0, hop, rules.smoothSec);
+  const notes = [];
+  let run = [];
+  let gap = 0;
+  const close = () => {
+    const dur = run.length ? (run[run.length - 1] - run[0] + 1) * hop : 0;
+    if (dur >= rules.minSec - 1e-9) {
+      const hz = run.map((i) => f0[i]).sort((a, b) => a - b);
+      notes.push({ start: run[0] * hop, dur, f0: quantile(hz, 0.5) });
+    }
+    run = [];
+  };
+  for (let i = 0; i < f0.length; i++) {
+    if (sm[i] == null) {
+      if (++gap * hop > rules.gapSec + 1e-9) close();
+      continue;
+    }
+    gap = 0;
+    if (run.length && Math.abs(sm[i] - quantile(run.map((j) => sm[j]).sort((a, b) => a - b), 0.5)) > rules.splitCents) close();
+    run.push(i);
+  }
+  close();
+  return notes;
 }

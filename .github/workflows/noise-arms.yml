@@ -1,0 +1,56 @@
+# The noise benchmark's arms (docs/eval/noise-arms.v1.json): GTCRN, Speex,
+# RNNoise 0.2, AEC3 with the piano as reference, SwiftF0, PESTO and
+# Chrome's own noise suppression, each paired against the shipped detector
+# on the test fold and judged by the pre-registered criteria. On demand
+# only: Chrome NS captures in real time (about an hour on four cores).
+# A verdict changes only by committing the new report and registry together,
+# in a PR that does not touch the detector (qa/eval/gate-guard.mjs).
+name: Noise arms
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  arms:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: npm ci --ignore-scripts
+      - run: npx playwright install --with-deps chromium
+      - uses: ./.github/actions/vocadito
+      - name: Cache the noise corpus
+        uses: actions/cache@v4
+        with:
+          path: noise-corpus
+          key: noise-corpus-${{ hashFiles('qa/eval/corpus/noise-corpus.v1.json') }}
+      - name: Build or check the noise corpus
+        run: node qa/eval/corpus/fetch-corpus.mjs --out noise-corpus
+      - name: The arms' packages, checked against their pre-registered integrity
+        run: node qa/eval/arms/fetch-arms.mjs --out .arms
+      - name: The worklet host matches Chromium sample for sample
+        run: node qa/eval/arms/worklet-parity.mjs --data "$RUNNER_TEMP/vocadito" --arms-dir .arms
+      - name: The second trackers' pinned environment
+        run: |
+          python -m venv .venv-arms
+          .venv-arms/bin/pip install --require-hashes --no-deps --extra-index-url https://download.pytorch.org/whl/cpu -r qa/eval/requirements-arms.txt
+      - name: Every arm on the test fold
+        run: |
+          cp docs/eval/noise-benchmark.json noise-benchmark.json
+          node qa/eval/arms/run-arms.mjs --data "$RUNNER_TEMP/vocadito" --corpus noise-corpus --arms-dir .arms --report noise-benchmark.json --python .venv-arms/bin/python
+      - name: Keep the report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: noise-arms
+          path: noise-benchmark.json
+          if-no-files-found: ignore

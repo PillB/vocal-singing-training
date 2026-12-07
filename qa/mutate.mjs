@@ -198,7 +198,32 @@ const NOISE_EVAL = [
   ["NB29 a crop starts at the file's start", "qa/eval/corpus/fetch-corpus.mjs", "const from = Math.min(size, Math.round(start * sr) * align);", "const from = 0;", "cropped WAV"],
   ["NB30 a singer moved into both folds", "qa/eval/corpus/folds.v1.json", '   "S21",', '   "S3",', "folds split singers"],
   ["NB31 the 8 kHz headset link is the 16 kHz one", "qa/eval/noise-mix.mjs", 'const [rate, lo, hi] = kind === "bt16k" ? [16000, 50, 7000] : [8000, 300, 3400];', "const [rate, lo, hi] = [16000, 50, 7000];", "phone bands"],
-  ["NB32 events laid with no gaps", "qa/eval/noise-mix.mjs", "    at += c.length + Math.floor((gapSec[0] + rnd() * (gapSec[1] - gapSec[0])) * sr);", "    at += c.length;", "noise beds and events"]
+  ["NB32 events laid with no gaps", "qa/eval/noise-mix.mjs", "    at += c.length + Math.floor((gapSec[0] + rnd() * (gapSec[1] - gapSec[0])) * sr);", "    at += c.length;", "noise beds and events"],
+  ["NB33 silver labels accept trackers 200 c apart", "qa/eval/noise-metrics.mjs", "export const SILVER_AGREE_CENTS = 20;", "export const SILVER_AGREE_CENTS = 200;", "silver labels"],
+  ["NB34 a disputed frame is labelled silent", "qa/eval/noise-metrics.mjs", "    else out[i] = null;\n", "    else out[i] = 0;\n", "silver labels"],
+  ["NB35 only CREPE's voicing decides silence", "qa/eval/noise-metrics.mjs", "    if (!cv && !pv) out[i] = 0;", "    if (!cv) out[i] = 0;", "silver labels"],
+  ["NB36 silver smoothing reaches across a gap into the last note", "qa/eval/noise-metrics.mjs", "    for (let j = i - 1; j >= Math.max(0, i - half) && c[j] != null; j--)", "    for (let j = i - 1; j >= Math.max(0, i - half); j--) if (c[j] != null)", "silver notes"],
+  ["NB37 vibrato splits a note (split at 20 c)", "qa/eval/noise-metrics.mjs", "splitCents: 60,", "splitCents: 20,", "silver notes"],
+  ["NB38 a 0.1 s run counts as a note", "qa/eval/noise-metrics.mjs", "minSec: 0.15,", "minSec: 0.05,", "silver notes"],
+  ["NB39 disputed high-voice frames are scored as silence", "qa/eval/noise-benchmark.mjs", "    f0.forEach((f, i) => f != null && ann.push({ t: i * raw.hopSec, f0: f }));", "    f0.forEach((f, i) => ann.push({ t: i * raw.hopSec, f0: f ?? 0 }));", "high voices load"],
+  ["NB40 one moved babble row passes control 2", "qa/eval/noise-benchmark.mjs", "passed: clarity.every((c) => c.moved.length > 0)", "passed: clarity.some((c) => c.moved.length > 0)", "control verdicts"],
+  ["NB41 control 3 passes on either fold", "qa/eval/noise-benchmark.mjs", "passed: bleed.every((b) => b.moved.length > 0)", "passed: bleed.some((b) => b.moved.length > 0)", "control verdicts"],
+  ["NB42 control 1 always passes", "qa/eval/noise-benchmark.mjs", '    out.push({ control: "dec6", passed: !b.length,', '    out.push({ control: "dec6", passed: true,', "control verdicts"],
+  ["NB43 a run without planted rows reports the controls as passed", "qa/eval/noise-benchmark.mjs", '  if (rows.some((r) => r.control === "clarity")) out.push', "  out.push", "control verdicts"],
+  ["NB44 the clarity control is not planted", "qa/eval/noise-benchmark.mjs", "snrDb, edits: [CLARITY_EDIT], control", "snrDb, edits: [], control", "full run plants"],
+  ["NB45 the controls run in a quick run too", "qa/eval/noise-benchmark.mjs", "function controlConditions({ quick }) {\n  if (quick) return [];", "function controlConditions({ quick }) {\n  if (quick && false) return [];", "full run plants"],
+  ["NB46 the nightly gate judges planted rows", "qa/eval/noise-benchmark.mjs", "  for (const r of report.rows.filter((x) => !x.control)) {", "  for (const r of report.rows) {", "nightly gate"],
+  ["NB47 the nightly gate reads a rise in wrong notes as better", "qa/eval/noise-benchmark.mjs", 'noteWrong: "up"', 'noteWrong: "down"', "nightly gate"],
+  ["NB48 the mode's credit is a mean of recordings' rates", "qa/eval/noise-metrics.mjs", "modeLock: ratio(k.mode.credited, k.mode.frames)", "modeLock: k.mode.credited / k.mode.frames / 2 + 0.05", "mode's credit"],
+  ["NB49 a cut stream restarts from byte 0", "qa/eval/corpus/fetch-corpus.mjs", "      const child = spawnCurl(url, offset);", "      const child = spawnCurl(url, (offset = 0));", "resumes"],
+  ["NB50 a cut stream ends the archive early", "qa/eval/corpus/fetch-corpus.mjs", "        if (!code) return gunzip.end();", "        return gunzip.end();", "resumes"],
+  ["NB51 an unpacked archive is ignored", "qa/eval/corpus/fetch-corpus.mjs", "  if (localDir) return new Map(", "  if (false) return new Map(", "unpacked"],
+  ["NB52 the reproduction check allows a full point", "qa/eval/repro-check.mjs", "export const REPRO_TOL = 0.001;", "export const REPRO_TOL = 0.01;", "reproduction check"],
+  ["NB53 the reproduction check ignores voicing", "qa/eval/repro-check.mjs", 'export const REPRO_METRICS = ["RPA", "VR", "OA"];', 'export const REPRO_METRICS = ["RPA"];', "reproduction check"],
+  ["NB54 the bleed control edits a line that is not shipped", "qa/eval/noise-benchmark.mjs", '"this.state.refBlank = this.profile.refBlankMs == null ? 250 : this.profile.refBlankMs;", "this.state.refBlank = 0;"]', '"this.state.refBlank = this.profile.refBlankMs == null ? 300 : this.profile.refBlankMs;", "this.state.refBlank = 0;"]', "planted defects"],
+  ["NB55 amber at 10 points under clean", "qa/eval/noise-benchmark.mjs", "amberDrop: 0.05,", "amberDrop: 0.1,", "band edges"],
+  ["NB56 red ignores wrong notes", "qa/eval/noise-benchmark.mjs", "  return { amber, red: num(redAcc) >= num(redWrong) ? redAcc : redWrong,", "  return { amber, red: redAcc,", "band edges"],
+  ["NB57 band edges snap to the grid", "qa/eval/noise-benchmark.mjs", "    return Math.round(b * 10) / 10;", "    return hi.snr;", "band edges"]
 ].map(([name, file, from, to, only]) => ({ name, file, from, to, cmd: node([`--test-name-pattern=${only}`, "tests/node/noise-benchmark.test.mjs"]) }));
 
 // The arms' verdicts and the gate's integrity (qa/eval/noise-arms.mjs, qa/eval/gate-guard.mjs): an arm without a go must
@@ -212,7 +237,26 @@ const ARMS_EVAL = [
   ["NA6 the gate's tolerances are not part of the gate", "qa/eval/gate-guard.mjs", '"docs/eval/noise-arms.v1.json", "qa/eval/pitch-metrics.mjs",', '"docs/eval/noise-arms.v1.json",', "refuses a change"],
   ["NA7 the guard reads changes since the base's tip, not the merge base (the base's own re-measure counts)", "qa/eval/gate-guard.mjs", "`${base}...HEAD`", "`${base}..HEAD`", "merge base"],
   ["NA8 the engine asks the browser for noise suppression", "js/practice-engine.js", "            echoCancellation: false,\n            noiseSuppression: false,\n            autoGainControl: false\n          }\n        },", "            echoCancellation: false,\n            noiseSuppression: true,\n            autoGainControl: false\n          }\n        },", "shipped app"],
-  ["NA9 an arm with no go is bundled into the engine", "js/practice-engine.js", "    async _acquireMic() {", "    /* import { RnnoiseWorkletNode } from \"@sapphi-red/web-noise-suppressor\" */\n    async _acquireMic() {", "shipped app"]
+  ["NA9 an arm with no go is bundled into the engine", "js/practice-engine.js", "    async _acquireMic() {", "    /* import { RnnoiseWorkletNode } from \"@sapphi-red/web-noise-suppressor\" */\n    async _acquireMic() {", "shipped app"],
+  ["NA10 the delay is the correlation's least, not its peak", "qa/eval/arms/runtime.mjs", "if (xr[lag] > xr[best]) best = lag;", "if (xr[lag] < xr[best]) best = lag;", "an arm's delay"],
+  ["NA11 the delay search wraps past its bound", "qa/eval/arms/runtime.mjs", "  while (n < len + maxLag) n <<= 1;", "  while (n < len) n <<= 1;", "an arm's delay"],
+  ["NA12 a compensated output is shifted the wrong way", "qa/eval/arms/runtime.mjs", "  out.set(y.subarray(lag));", "  out.set(y.subarray(0, y.length - lag), lag);", "an arm's delay"],
+  ["NA13 the arm runs at 44.1 kHz", "qa/eval/arms/runtime.mjs", "export const ARM_SR = 48000;", "export const ARM_SR = 44100;", "through an arm"],
+  ["NA14 the echo canceller's reference is dropped", "qa/eval/arms/runtime.mjs", "  const y48 = r48 ? arm.process(x48, r48) : arm.process(x48);", "  const y48 = arm.process(x48, new Float32Array(x48.length));", "through an arm"],
+  ["NA15 the worklet is fed before its wasm starts", "qa/eval/arms/runtime.mjs", "  for (let i = 0; i < 400 && !proc.processor; i++)", "  for (let i = 0; i < 0 && !proc.processor; i++)", "published worklet"],
+  ["NA16 the last partial quantum is dropped", "qa/eval/arms/runtime.mjs", "        y.set(outq.subarray(0, Math.min(QUANTUM, x.length - i)), i);", "        if (i + QUANTUM <= x.length) y.set(outq, i);", "published worklet"],
+  ["NA17 the denoisers skip the 5 dB rows", "qa/eval/arms/run-arms.mjs", "export const ARM_SNRS = [0, 5, 10];", "export const ARM_SNRS = [0, 10];", "arms' jobs"],
+  ["NA18 the echo canceller is judged on loud piano only in unison", "qa/eval/arms/run-arms.mjs", "      jobs.push({ id: `${family}@0`, family, snrDb: 0, groups: [\"piano0\"], arms: echo });", "      if (iv === 0) jobs.push({ id: `${family}@0`, family, snrDb: 0, groups: [\"piano0\"], arms: echo });", "arms' jobs"],
+  ["NA19 recordings are resampled, not singers", "qa/eval/arms/run-arms.mjs", "  const base = bySinger(rows.map((r) => ({ singer: r.singer, counts: r.counts.shipped })));\n  const alt = bySinger(rows.map((r) => ({ singer: r.singer, counts: r.counts[arm] })));", "  const base = bySinger(rows.map((r, i) => ({ singer: i, counts: r.counts.shipped })));\n  const alt = bySinger(rows.map((r, i) => ({ singer: i, counts: r.counts[arm] })));", "an arm's entry"],
+  ["NA20 the worst family is the one with the highest point", "qa/eval/arms/run-arms.mjs", "  const worst = byFamily.sort((a, b) => b.lo95 - a.lo95)[0] || null;", "  const worst = byFamily.sort((a, b) => a.lo95 - b.lo95)[0] || null;", "an arm's entry"],
+  ["NA21 an unchecked package is accepted", "qa/eval/arms/fetch-arms.mjs", "    if (got !== integrity) throw", "    if (false) throw", "pre-registered integrity"],
+  ["NA22 a tracker is read at its next frame, not its nearest", "qa/eval/arms/run-arms.mjs", "    while (j + 1 < out.t.length && Math.abs(out.t[j + 1] - t) <= Math.abs(out.t[j] - t)) j++;", "    while (j + 1 < out.t.length && out.t[j] < t) j++;", "read at each annotation"],
+  ["NA23 a tracker's voicing bar is ignored", "qa/eval/arms/run-arms.mjs", "    const ok = out.t.length && out.conf[j] >= bar && out.hz[j] > 0;", "    const ok = out.t.length && out.hz[j] > 0;", "read at each annotation"],
+  ["NA24 the second opinion only checks that the tracker answered", "qa/eval/noise-metrics.mjs", "    if (a != null && b != null && Math.abs(1200 * (a - b)) < tol) continue;", "    if (a != null && b != null) continue;", "second opinion"],
+  ["NA25 a note the tracker cannot read keeps the detector's reading", "qa/eval/noise-metrics.mjs", "    if (a != null && b != null && Math.abs(1200 * (a - b)) < tol) continue;", "    if (a != null && (b == null || Math.abs(1200 * (a - b)) < tol)) continue;", "second opinion"],
+  ["NA26 S2's coverage keeps the sign of the not-measured change", "qa/eval/arms/run-arms.mjs", "cleanCoverage: nm ? { point: -nm.point, lo95: -nm.hi95, hi95: -nm.lo95 } : null", "cleanCoverage: nm ? { point: nm.point, lo95: nm.lo95, hi95: nm.hi95 } : null", "tracker's entry"],
+  ["NA27 the fake microphone clips instead of scaling", "qa/eval/arms/chrome-ns.mjs", "  const gain = peak > 0.98 ? 0.98 / peak : 1;", "  const gain = 1;", "fake microphone"],
+  ["NA28 the capture is kept from its start, not its lag", "qa/eval/arms/chrome-ns.mjs", "  out.set(y.subarray(lag, lag + x.length));", "  out.set(y.subarray(0, x.length));", "fake microphone"]
 ].map(([name, file, from, to, only]) => ({ name, file, from, to, cmd: node([`--test-name-pattern=${only}`, "tests/node/noise-arms.test.mjs"]) }));
 
 export const MUTANTS = {

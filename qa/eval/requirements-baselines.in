@@ -1,0 +1,5 @@
+numpy
+scipy
+soundfile
+librosa
+mir_eval==0.8.2

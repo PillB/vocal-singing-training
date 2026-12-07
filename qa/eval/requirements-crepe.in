@@ -1,0 +1,3 @@
+-r requirements-baselines.in
+torch
+torchcrepe==0.0.24

@@ -14,11 +14,13 @@
  *
  *   node qa/eval/corpus/fetch-corpus.mjs --out <dir> [--manifest <file>] [--only <source,...>]
  *   node qa/eval/corpus/fetch-corpus.mjs --out <dir> --pin      # record hashes of what was fetched
+ *   node qa/eval/corpus/fetch-corpus.mjs --out <dir> --local but-reverbdb=<unpacked dir>   # an archive you already have
  *
  * Downloads go through curl (it honours the environment's proxy and CA
  * settings, which Node's fetch does not).
  */
-import { readFileSync, writeFileSync, existsSync, mkdirSync } from "node:fs";
+import { readFileSync, writeFileSync, existsSync, mkdirSync, rmSync, statSync, mkdtempSync } from "node:fs";
+import os from "node:os";
 import { execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import zlib from "node:zlib";
@@ -242,18 +244,104 @@ export function tarParser(onEntry, onData) {
 }
 
 /** Stream `url` (tar.gz) and return the members `want(name)` accepts, as a Map name -> Buffer. */
-export function fetchTarMembers(url, want) {
+export function fetchTarMembers(url, want, { retries = 8, spawnCurl = defaultCurl } = {}) {
   return new Promise((resolve, reject) => {
     const got = new Map();
     const feed = tarParser((name) => want(name), (name, body) => got.set(name, body));
-    const child = spawn("curl", ["-fsSL", "--retry", "4", url], { stdio: ["ignore", "pipe", "inherit"] });
     const gunzip = zlib.createGunzip();
-    child.stdout.pipe(gunzip);
     gunzip.on("data", feed);
     gunzip.on("error", reject);
     gunzip.on("end", () => resolve(got));
-    child.on("exit", (code) => code && reject(new Error(`curl exited ${code} on ${url}`)));
+    // A 10 GB stream through a proxy gets cut. The decompressor keeps its
+    // state, so a cut is resumed with a byte range from where it stopped.
+    let offset = 0;
+    let left = retries;
+    const start = () => {
+      const child = spawnCurl(url, offset);
+      child.stdout.on("data", (d) => {
+        offset += d.length;
+        if (!gunzip.write(d)) {
+          child.stdout.pause();
+          gunzip.once("drain", () => child.stdout.resume());
+        }
+      });
+      child.on("close", (code) => {
+        if (!code) return gunzip.end();
+        if (left-- <= 0) return reject(new Error(`curl exited ${code} on ${url} at byte ${offset}, after ${retries} resumes`));
+        console.error(`  ${url}: cut at byte ${offset} (curl ${code}); resuming`);
+        setTimeout(start, 2000);
+      });
+    };
+    start();
   });
+}
+
+/* ---------- a large tar.gz in parallel ranged chunks ---------- */
+
+/** Bytes per second of a short ranged read of `url` (0 when it fails): to pick the fastest mirror. */
+export function probeSpeed(url, sec = 6) {
+  try {
+    const out = execFileSync("curl", ["-sS", "--max-time", String(sec), "-r", "0-67108863", "-o", "/dev/null", "-w", "%{http_code} %{speed_download}", url], { encoding: "utf8" });
+    const [code, speed] = out.trim().split(" ");
+    return code === "206" || code === "200" ? Number(speed) : 0;
+  } catch (e) {
+    const m = /^(\d+) ([\d.]+)$/.exec(String(e.stdout || "").trim()); // --max-time ends a healthy read too
+    return m && (m[1] === "206" || m[1] === "200") ? Number(m[2]) : 0;
+  }
+}
+
+/** The byte ranges [a, b] (inclusive) that cover `size` in `chunk`-byte pieces. */
+export function chunkRanges(size, chunk) {
+  const out = [];
+  for (let a = 0; a < size; a += chunk) out.push([a, Math.min(size, a + chunk) - 1]);
+  return out;
+}
+
+/**
+ * A tar.gz's wanted members, downloaded as `parallel` ranged chunks at a
+ * time into `tmp` and fed to one decompressor in order; each chunk is
+ * checked for length, retried on its own, and deleted once read. Disk
+ * use stays near parallel x chunk; the speed is that of `parallel`
+ * connections, not one.
+ */
+export async function fetchTarChunked(url, size, want, { chunk = 128 << 20, parallel = 6, tmp, retries = 6, download = downloadRange } = {}) {
+  const got = new Map();
+  const feed = tarParser((name) => want(name), (name, body) => got.set(name, body));
+  const gunzip = zlib.createGunzip();
+  gunzip.on("data", feed);
+  const done = new Promise((resolve, reject) => {
+    gunzip.on("end", resolve);
+    gunzip.on("error", reject);
+  });
+  const ranges = chunkRanges(size, chunk);
+  const files = ranges.map((_, k) => path.join(tmp, `chunk-${k}`));
+  const pending = new Map();
+  const start = (k) => k < ranges.length && !pending.has(k) && pending.set(k, download(url, ranges[k], files[k], retries));
+  for (let k = 0; k < parallel; k++) start(k);
+  for (let k = 0; k < ranges.length; k++) {
+    await pending.get(k);
+    start(k + parallel);
+    const body = readFileSync(files[k]);
+    rmSync(files[k], { force: true });
+    if (!gunzip.write(body)) await new Promise((r) => gunzip.once("drain", r));
+  }
+  gunzip.end();
+  await done;
+  return got;
+}
+
+/** One range of `url` into `file`, retried until it has exactly the range's length. */
+async function downloadRange(url, [a, b], file, retries) {
+  for (let left = retries; ; left--) {
+    const code = await new Promise((resolve) => spawn("curl", ["-fsSL", "--retry", "4", "-r", `${a}-${b}`, "-o", file, url], { stdio: "ignore" }).on("close", resolve));
+    if (!code && existsSync(file) && statSync(file).size === b - a + 1) return;
+    if (left <= 0) throw new Error(`${url}: bytes ${a}-${b} failed after ${retries} tries (curl ${code})`);
+  }
+}
+
+/** curl from byte `offset` of `url` to stdout. */
+function defaultCurl(url, offset) {
+  return spawn("curl", ["-fsSL", "--retry", "4", ...(offset ? ["-r", `${offset}-`] : []), url], { stdio: ["ignore", "pipe", "inherit"] });
 }
 
 /* ---------- WAV crop ---------- */
@@ -290,14 +378,28 @@ function volumesOf(src) {
 }
 
 /** The members of `source` the clips need, fetched: Map member -> Buffer. */
-async function fetchSource(src, members) {
+/**
+ * A source's members as bytes: from `localDir` (an archive you already
+ * unpacked, read member by member under its archive path) when given, else
+ * from the archive by ranges or one stream. Hashes are checked either way.
+ */
+async function fetchSource(src, members, localDir = null) {
+  if (localDir) return new Map(members.map((m) => [m, existsSync(path.join(localDir, m)) ? readFileSync(path.join(localDir, m)) : null]));
   if (src.kind === "zip") {
     const zip = openRemoteZip(volumesOf(src));
     return new Map(members.map((m) => [m, zip.member(m)]));
   }
   if (src.kind === "tar.gz") {
     const want = new Set(members);
-    return fetchTarMembers(src.url, (n) => want.has(n));
+    const urls = [src.url, ...(src.mirrors || [])];
+    const url = urls.length > 1 ? urls.map((u) => [u, probeSpeed(u)]).sort((x, y) => y[1] - x[1])[0][0] : src.url;
+    if (!src.size) return fetchTarMembers(url, (n) => want.has(n));
+    const tmp = mkdtempSync(path.join(os.tmpdir(), "tar-chunks-"));
+    try {
+      return await fetchTarChunked(url, src.size, (n) => want.has(n), { tmp });
+    } finally {
+      rmSync(tmp, { recursive: true, force: true });
+    }
   }
   if (src.kind === "file") return new Map(members.map((m) => [m, curl([src.url])]));
   throw new Error(`unknown source kind ${src.kind}`);
@@ -306,7 +408,19 @@ async function fetchSource(src, members) {
 /** The file a clip's member is stored as under the output folder. */
 export const outPath = (dir, clip) => path.join(dir, clip.source, clip.member.replace(/[^\w.-]+/g, "_"));
 
-export async function buildCorpus({ out, manifest = DEFAULT_MANIFEST, only = null, pin = false }) {
+/** Check (or, with `pin`, record) one clip's hashes and write it; the reason when it cannot be stored. */
+function storeClip(c, body, out, pin) {
+  if (!body) return `${c.source}:${c.member} not in the archive`;
+  const stored = c.crop ? cropWav(body, c.crop.start, c.crop.sec) : body;
+  const [mh, h] = [sha256(body), sha256(stored)];
+  if (pin) Object.assign(c, { memberSha256: mh, sha256: h });
+  else if (mh !== c.memberSha256 || h !== c.sha256) return `${c.source}:${c.member} has SHA-256 ${mh} (stored ${h}), pinned ${c.memberSha256} (${c.sha256})`;
+  mkdirSync(path.dirname(outPath(out, c)), { recursive: true });
+  writeFileSync(outPath(out, c), stored);
+  return null;
+}
+
+export async function buildCorpus({ out, manifest = DEFAULT_MANIFEST, only = null, pin = false, local = {} }) {
   const man = JSON.parse(readFileSync(manifest, "utf8"));
   const bad = [];
   for (const [id, src] of Object.entries(man.sources)) {
@@ -315,22 +429,10 @@ export async function buildCorpus({ out, manifest = DEFAULT_MANIFEST, only = nul
     const missing = clips.filter((c) => !(existsSync(outPath(out, c)) && sha256(readFileSync(outPath(out, c))) === c.sha256));
     if (!missing.length) continue;
     console.log(`${id}: fetching ${missing.length} of ${clips.length} members (${src.kind})`);
-    const got = await fetchSource(src, [...new Set(missing.map((c) => c.member))]);
+    const got = await fetchSource(src, [...new Set(missing.map((c) => c.member))], local[id]);
     for (const c of missing) {
-      const body = got.get(c.member);
-      if (!body) {
-        bad.push(`${c.source}:${c.member} not in the archive`);
-        continue;
-      }
-      const stored = c.crop ? cropWav(body, c.crop.start, c.crop.sec) : body;
-      const [mh, h] = [sha256(body), sha256(stored)];
-      if (pin) Object.assign(c, { memberSha256: mh, sha256: h });
-      else if (mh !== c.memberSha256 || h !== c.sha256) {
-        bad.push(`${c.source}:${c.member} has SHA-256 ${mh} (stored ${h}), pinned ${c.memberSha256} (${c.sha256})`);
-        continue;
-      }
-      mkdirSync(path.dirname(outPath(out, c)), { recursive: true });
-      writeFileSync(outPath(out, c), stored);
+      const why = storeClip(c, got.get(c.member), out, pin);
+      if (why) bad.push(why);
     }
   }
   if (pin) writeFileSync(manifest, JSON.stringify(man, null, 1) + "\n");
@@ -338,10 +440,13 @@ export async function buildCorpus({ out, manifest = DEFAULT_MANIFEST, only = nul
 }
 
 function parseArgs(argv) {
-  const a = { pin: false };
+  const a = { pin: false, local: {} };
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === "--pin") a.pin = true;
-    else if (argv[i].startsWith("--")) a[argv[i].slice(2)] = argv[++i];
+    else if (argv[i] === "--local") {
+      const [id, dir] = argv[++i].split("=");
+      a.local[id] = dir;
+    } else if (argv[i].startsWith("--")) a[argv[i].slice(2)] = argv[++i];
   }
   if (a.only) a.only = a.only.split(",");
   return a;

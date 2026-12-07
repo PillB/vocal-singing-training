@@ -10,8 +10,10 @@
  *        [--gate docs/eval/noise-benchmark.json] [--quick] [--workers 4] [--stride 2]
  *
  * --quick: every family at 0 and 10 dB only, two singers per fold (a smoke
- * run). The full run also runs the positive controls (MIN_CLARITY 0.3 on
- * babble; the trill's bleed guard removed) and fails when one does not move.
+ * run). The full run also runs the three positive controls (plan section 6:
+ * the Dec 6 white and pink rows; MIN_CLARITY 0.3 on babble; the trill's bleed
+ * guard removed) and exits 1 when one does not move; --gate exits 1 when a
+ * row is worse than the committed report's beyond GATE_TOL.
  */
 import { readFileSync, writeFileSync, existsSync } from "node:fs";
 import path from "node:path";
@@ -19,9 +21,9 @@ import os from "node:os";
 import { fileURLToPath } from "node:url";
 import { Worker, isMainThread, parentPort, workerData } from "node:worker_threads";
 import { readWav, readF0Csv, loadVocadito, shippedDetector, frameSize, refAt, addNoise, framesFor } from "./pitch-benchmark.mjs";
-import { countFrames, metricsOf } from "./pitch-metrics.mjs";
+import { countFrames, metricsOf, prng, quantile } from "./pitch-metrics.mjs";
 import { resample, convolve, alignRir, bedSlice, eventTrack, babble, mixAtSnr, phoneBand, activeLevel } from "./noise-mix.mjs";
-import { parseNotes, trackCounts, bySinger, singerBootstrap, annotatorAgreement, riskCoverage, addTrackCounts } from "./noise-metrics.mjs";
+import { parseNotes, trackCounts, bySinger, singerBootstrap, annotatorAgreement, riskCoverage, addTrackCounts, modeOnlyCounts, silverLabels, silverNotes, allMetricsOf } from "./noise-metrics.mjs";
 import { pianoNote, speaker, loadApp } from "./piano-bleed.mjs";
 import { outPath } from "./corpus/fetch-corpus.mjs";
 
@@ -34,6 +36,16 @@ export const PIANO_GRID = [-10, -5, 0, 5, 10, 15, 20];
 export const PIANO_INTERVALS = [0, -12, 12, 2];
 export const REAL_FAMILIES = ["demand-living", "demand-kitchen", "demand-traffic", "demand-bus", "fsd-home-events", "fsd-street-events", "tv-speech", "babble", "music-vocal", "music-instrumental"];
 const FOLD_KEY = { calibration: "cal", test: "test" };
+/** VocalSet's high voices: clean, two noise families and the piano (plan section 3). */
+/** The two trackers' raw outputs on VocalSet, from which its silver labels are made. */
+export const VOCALSET_TRACKERS = path.join(HERE, "corpus", "vocalset-trackers.v1.json");
+export const HIGH_FAMILIES = [["demand-living", [0, 10, 20]], ["babble", [0, 10, 20]], ["piano-single+0", [0, 10]], ["piano-single-12", [0, 10]], ["piano-loop+0", [0, 10]]];
+/** Planted defects (plan section 6). Each is the shipped line and what replaces it. */
+export const CLARITY_EDIT = ["const MIN_CLARITY = 0.55;", "const MIN_CLARITY = 0.3;"];
+export const BLEED_EDIT = ["js/practice-modes.js", "this.state.refBlank = this.profile.refBlankMs == null ? 250 : this.profile.refBlankMs;", "this.state.refBlank = 0;"];
+/** The babble rows control 2 must move, and the piano levels control 3 runs at. */
+export const CLARITY_CONTROL_SNRS = [0, 5, 10];
+export const BLEED_CONTROL = { family: "piano-single+2", interval: 2, snrs: [-10, 0] };
 
 /* ---------- data ---------- */
 
@@ -55,6 +67,28 @@ export function loadSinging(dir, folds = loadFolds()) {
   });
 }
 
+/**
+ * VocalSet's high voices against silver labels made from the two trackers'
+ * outputs (qa/eval/corpus/vocalset-trackers.v1.json; noise-metrics
+ * silverLabels and silverNotes): `ann` holds only the frames that are not
+ * disputed, so a disputed frame is never scored; notes are silver notes.
+ */
+export function loadHigh(corpusDir, trackersFile, folds = loadFolds()) {
+  const raw = JSON.parse(readFileSync(trackersFile, "utf8"));
+  const foldOf = (s) => (folds.vocalset.calibration.includes(s) ? "cal" : folds.vocalset.test.includes(s) ? "test" : null);
+  const out = [];
+  for (const c of raw.clips) {
+    const file = outPath(corpusDir, { source: "vocalset", member: c.member });
+    if (!existsSync(file)) continue;
+    const w = readWav(file);
+    const f0 = silverLabels(c);
+    const ann = [];
+    f0.forEach((f, i) => f != null && ann.push({ t: i * raw.hopSec, f0: f }));
+    out.push({ id: `vocalset:${path.basename(c.member, ".wav")}`, singer: c.singer, fold: foldOf(c.singer), set: "high", x: w.sr === SR ? w.x : resample(w.x, w.sr, SR), ann, notesA1: silverNotes(f0, raw.hopSec), notesA2: [] });
+  }
+  return out;
+}
+
 /** A clip's audio at SR, cut to its `use` window when it has one (DEMAND's two folds share one file). */
 function clipAudio(dir, c) {
   const w = readWav(outPath(dir, c));
@@ -67,6 +101,10 @@ export function loadCorpus(dir, manifest = JSON.parse(readFileSync(path.join(HER
   const out = {};
   for (const c of manifest.clips) {
     if (!existsSync(outPath(dir, c))) continue;
+    if (c.family === "vocalset-high") {
+      out.vocalsetHigh = true; // singing to score (loadHigh), not an interferer
+      continue;
+    }
     const fam = (out[c.family] ||= { cal: [], test: [] });
     const x = c.family === "room" ? alignRir(clipAudio(dir, c)) : clipAudio(dir, c);
     fam[c.fold].push({ clip: c, x });
@@ -109,7 +147,7 @@ export function pianoTrack(notes, n, { mode, interval }) {
     spans.push({ a: note.start, b: note.start + dur, hz: midis.map(hzOf) });
   }
   const at = (t) => spans.find((s) => t >= s.a && t < s.b)?.hz ?? null;
-  return { x: speaker(x, SR), at };
+  return { x: speaker(x, SR), raw: x, at };
 }
 
 /** Another singer of the same fold, looped to length, and their annotated pitch at a time. */
@@ -168,7 +206,7 @@ export function liveFrames(x, ann, det, { stride = 2, at = null } = {}) {
   return out;
 }
 
-/** The recording as the microphone hears it under a condition: { x, at }. */
+/** The recording as the microphone hears it under a condition: { x, at, ref } (ref: what the app played, for an echo canceller). */
 export function mixFor(cond, track, corpus, pool) {
   let voice = track.x;
   if (cond.room) voice = convolve(voice, cond.room);
@@ -176,25 +214,29 @@ export function mixFor(cond, track, corpus, pool) {
   if (cond.family && cond.family !== "clean") {
     const intf = interferer(cond.family, track, corpus, pool);
     const ix = cond.room && cond.family.startsWith("piano-") ? convolve(intf.x, cond.room) : intf.x;
-    mix = { x: mixAtSnr(voice, ix, SR, cond.snrDb).y, at: intf.at };
+    mix = { x: mixAtSnr(voice, ix, SR, cond.snrDb).y, at: intf.at, ref: intf.raw || null };
   }
   if (cond.band) mix.x = phoneBand(mix.x, SR, cond.band);
   return mix;
 }
 
-/** Per-recording counts for one condition over `tracks`. */
-export function runCondition(cond, tracks, corpus, { stride = 2, detector = shippedDetector(cond.edits || []), pool = tracks } = {}) {
+/**
+ * Per-recording counts for one condition over `tracks`. A "mode" condition
+ * scores the trill's credit through the mixture (modeLockCounts) instead of
+ * the detector's frames.
+ */
+export function runCondition(cond, tracks, corpus, { stride = 2, detector = cond.kind === "mode" ? null : shippedDetector(cond.edits || []), pool = tracks } = {}) {
   return tracks.map((t) => {
     const roomed = cond.roomOf ? { ...cond, room: cond.roomOf(t) } : cond;
     const mix = mixFor(roomed, t, corpus, pool.filter((o) => o.fold === t.fold));
-    const frames = liveFrames(mix.x, t.ann, detector, { stride, at: mix.at });
-    return { id: t.id, singer: t.singer, fold: t.fold, counts: trackCounts(frames, t.notesA1) };
+    const counts = cond.kind === "mode" ? modeOnlyCounts(modeLockCounts(mix.x, t, { interval: cond.interval, edits: cond.appEdits || [], stride })) : trackCounts(liveFrames(mix.x, t.ann, detector, { stride, at: mix.at }), t.notesA1);
+    return { id: t.id, singer: t.singer, fold: t.fold, counts };
   });
 }
 
 /** Rows for one condition: per fold, the singer-clustered metrics. */
 export function summarise(cond, perTrack, boot) {
-  const row = { id: cond.id, family: cond.family || "clean", snrDb: cond.snrDb ?? null };
+  const row = { id: cond.id, family: cond.family || "clean", snrDb: cond.snrDb ?? null, ...(cond.set ? { set: cond.set } : {}), ...(cond.control ? { control: cond.control } : {}) };
   for (const fold of ["cal", "test"]) {
     const s = bySinger(perTrack.filter((p) => p.fold === fold));
     if (s.length) row[fold] = { singers: s.length, ...singerBootstrap(s, null, boot) };
@@ -217,28 +259,57 @@ function roomConditions(corpus) {
 }
 
 /** Every condition of a run (`quick`: 0 and 10 dB only). */
-export function conditions(corpus, { quick = false } = {}) {
+export function conditions(corpus, { quick = false, high = !!corpus.vocalsetHigh } = {}) {
   const grid = quick ? [0, 10] : SNR_GRID;
   const pgrid = quick ? [0, 10] : PIANO_GRID;
-  const out = [{ id: "clean", family: "clean" }];
-  for (const family of [...REAL_FAMILIES, "second-singer"]) {
-    if (family !== "second-singer" && !hasFamily(corpus, family)) continue;
-    for (const snrDb of grid) out.push({ id: `${family}@${snrDb}`, family, snrDb });
+  return [{ id: "clean", family: "clean" }].concat(familyConditions(corpus, grid), pianoConditions(pgrid), bandConditions(corpus), roomConditions(corpus), high ? highConditions(corpus, { quick }) : [], controlConditions({ quick }));
+}
+
+/** Every real-noise family present in the corpus, and the second singer, over the SNR grid. */
+function familyConditions(corpus, grid) {
+  const fams = [...REAL_FAMILIES.filter((f) => hasFamily(corpus, f)), "second-singer"];
+  return fams.flatMap((family) => grid.map((snrDb) => ({ id: `${family}@${snrDb}`, family, snrDb })));
+}
+
+/** The piano: single notes and the loop at each interval, the chord loop in unison, over the piano grid. */
+function pianoConditions(pgrid) {
+  const fams = ["single", "loop"].flatMap((mode) => PIANO_INTERVALS.map((iv) => `piano-${mode}${fmtIv(iv)}`)).concat(["piano-chord+0"]);
+  return fams.flatMap((family) => pgrid.map((snrDb) => ({ id: `${family}@${snrDb}`, family, snrDb })));
+}
+
+/** Each phone band clean, and at 10 dB living room when the corpus has it. */
+function bandConditions(corpus) {
+  return ["mems", "bt16k", "bt8k"].flatMap((band) => [{ id: `band-${band}`, family: "clean", band }].concat(hasFamily(corpus, "demand-living") ? [{ id: `band-${band}+living10`, family: "demand-living", snrDb: 10, band }] : []));
+}
+
+/** VocalSet's high voices (set "high"): clean, then HIGH_FAMILIES at their levels. */
+function highConditions(corpus, { quick }) {
+  const out = [{ id: "high:clean", family: "clean", set: "high" }];
+  for (const [family, snrs] of HIGH_FAMILIES) {
+    if (!family.startsWith("piano-") && !hasFamily(corpus, family)) continue;
+    for (const snrDb of quick ? snrs.slice(0, 1) : snrs) out.push({ id: `high:${family}@${snrDb}`, family, snrDb, set: "high" });
   }
-  for (const mode of ["single", "loop"]) {
-    for (const iv of PIANO_INTERVALS) for (const snrDb of pgrid) out.push({ id: `piano-${mode}${fmtIv(iv)}@${snrDb}`, family: `piano-${mode}${fmtIv(iv)}`, snrDb });
+  return out;
+}
+
+/**
+ * The positive controls' planted rows (plan section 6) and the trill's
+ * shipped rows they are compared with. Control 1 (the Dec 6 rows) is its
+ * own job. Not in a quick run.
+ */
+function controlConditions({ quick }) {
+  if (quick) return [];
+  const out = CLARITY_CONTROL_SNRS.map((snrDb) => ({ id: `control-clarity:babble@${snrDb}`, family: "babble", snrDb, edits: [CLARITY_EDIT], control: "clarity" }));
+  for (const snrDb of BLEED_CONTROL.snrs) {
+    const base = { family: BLEED_CONTROL.family, snrDb, kind: "mode", interval: BLEED_CONTROL.interval };
+    out.push({ ...base, id: `mode:${BLEED_CONTROL.family}@${snrDb}` }, { ...base, id: `control-bleed:${BLEED_CONTROL.family}@${snrDb}`, appEdits: [BLEED_EDIT], control: "bleed" });
   }
-  for (const snrDb of pgrid) out.push({ id: `piano-chord+0@${snrDb}`, family: "piano-chord+0", snrDb });
-  for (const band of ["mems", "bt16k", "bt8k"]) {
-    out.push({ id: `band-${band}`, family: "clean", band });
-    if (hasFamily(corpus, "demand-living")) out.push({ id: `band-${band}+living10`, family: "demand-living", snrDb: 10, band });
-  }
-  return out.concat(roomConditions(corpus));
+  return out;
 }
 
 const fmtIv = (iv) => (iv >= 0 ? `+${iv}` : `${iv}`);
 
-function hasFamily(corpus, family) {
+export function hasFamily(corpus, family) {
   if (family === "tv-speech" || family === "babble") return !!corpus.speech?.cal?.length && !!corpus.speech?.test?.length;
   return !!corpus[family]?.cal?.length && !!corpus[family]?.test?.length;
 }
@@ -348,20 +419,25 @@ function aimTrill(mode, app, midi) {
 /* ---------- workers ---------- */
 
 function workerMain() {
-  const { data, corpusDir, stride, quick, conds } = workerData;
+  const { data, corpusDir, silver, stride, quick, conds } = workerData;
   const tracks = selectTracks(loadSinging(data), quick);
   const corpus = corpusDir ? loadCorpus(corpusDir) : {};
+  const high = silver && corpus.vocalsetHigh && conds.some((c) => c.set === "high") ? selectTracks(loadHigh(corpusDir, silver), quick) : [];
   const roomById = new Map(conditions(corpus).filter((c) => c.room).map((c) => [c.id, c.room]));
   for (const c of conds) {
+    if (c.kind === "decsix") {
+      parentPort.postMessage({ id: c.id, perTrack: decSixRows(tracks) });
+      continue;
+    }
     const cond = c.roomId ? { ...c, room: roomById.get(c.roomId) } : c;
-    const use = cond.onlyFold ? tracks.filter((t) => t.fold === cond.onlyFold) : tracks;
-    const perTrack = runCondition(cond, use, corpus, { stride, pool: tracks });
-    parentPort.postMessage({ id: c.id, perTrack });
+    const set = cond.set === "high" ? high : tracks;
+    const use = cond.onlyFold ? set.filter((t) => t.fold === cond.onlyFold) : set;
+    parentPort.postMessage({ id: c.id, perTrack: runCondition(cond, use, corpus, { stride, pool: set }) });
   }
 }
 
 /** --quick: two singers per fold. */
-function selectTracks(tracks, quick) {
+export function selectTracks(tracks, quick) {
   if (!quick) return tracks.filter((t) => t.fold);
   const keep = new Set();
   for (const fold of ["cal", "test"]) [...new Set(tracks.filter((t) => t.fold === fold).map((t) => t.singer))].slice(0, 2).forEach((s) => keep.add(s));
@@ -369,15 +445,21 @@ function selectTracks(tracks, quick) {
 }
 
 /** Run `conds` over `workers` threads; resolves to Map id -> perTrack. */
-export function runParallel(conds, { data, corpusDir, stride, quick, workers }) {
+export function runParallel(conds, { data, corpusDir, silver, stride, quick, workers }) {
   const lists = Array.from({ length: workers }, () => []);
-  conds.forEach((c, i) => lists[i % workers].push({ ...c, room: undefined, roomOf: undefined, roomId: c.room ? c.id.replace(/\+living10$/, "") : undefined }));
+  // the slow jobs first, so the last worker to finish is not the one handed them at the end
+  const load = lists.map(() => 0);
+  for (const c of [...conds].sort((a, b) => cost(b) - cost(a))) {
+    const i = load.indexOf(Math.min(...load));
+    load[i] += cost(c);
+    lists[i].push({ ...c, room: undefined, roomOf: undefined, roomId: c.room ? c.id.replace(/\+living10$/, "") : undefined });
+  }
   const out = new Map();
   return Promise.all(
     lists.filter((l) => l.length).map(
       (list) =>
         new Promise((resolve, reject) => {
-          const w = new Worker(fileURLToPath(import.meta.url), { workerData: { data, corpusDir, stride, quick, conds: list } });
+          const w = new Worker(fileURLToPath(import.meta.url), { workerData: { data, corpusDir, silver, stride, quick, conds: list } });
           w.on("message", (m) => out.set(m.id, m.perTrack));
           w.on("error", reject);
           w.on("exit", (code) => (code ? reject(new Error(`worker exited ${code}`)) : resolve()));
@@ -386,7 +468,132 @@ export function runParallel(conds, { data, corpusDir, stride, quick, workers }) 
   ).then(() => out);
 }
 
+/** Rough relative cost of a job, to spread the work over the workers. */
+const cost = (c) => (c.kind === "decsix" ? 12 : c.kind === "mode" ? 3 : c.room ? 2 : 1);
+
 if (!isMainThread && workerData?.conds) workerMain();
+
+/* ---------- verdicts on a run ---------- */
+
+/**
+ * The three positive controls' verdicts (plan section 6, with the levels
+ * fixed in its amendment before any full run). `decSix`: control 1's rows;
+ * `pitchReport`: the committed pitch report they must reproduce.
+ */
+export function controlVerdicts(rows, decSix, pitchReport) {
+  const byId = new Map(rows.map((r) => [r.id, r]));
+  const out = [];
+  if (decSix) {
+    const b = decSixBreaches(decSix, pitchReport);
+    out.push({ control: "dec6", passed: !b.length, detail: b.length ? b.join("; ") : "white and pink at 20, 10 and 0 dB within 0.5 point of the committed RPA" });
+  }
+  const clarity = CLARITY_CONTROL_SNRS.map((snr) => {
+    const [shipped, planted] = [byId.get(`babble@${snr}`), byId.get(`control-clarity:babble@${snr}`)];
+    return { snr, moved: shipped?.test && planted?.test ? movedBeyond(shipped.test, planted.test, { gross: "up", VFA: "up" }) : [] };
+  });
+  if (rows.some((r) => r.control === "clarity")) out.push({ control: "clarity", passed: clarity.every((c) => c.moved.length > 0), detail: clarity.map((c) => `babble ${c.snr} dB: ${c.moved.length ? c.moved.join(", ") + " moved" : "nothing moved"}`).join("; ") });
+  const bleed = ["cal", "test"].map((fold) => {
+    const snr = BLEED_CONTROL.snrs[0];
+    const [shipped, planted] = [byId.get(`mode:${BLEED_CONTROL.family}@${snr}`), byId.get(`control-bleed:${BLEED_CONTROL.family}@${snr}`)];
+    return { fold, moved: shipped?.[fold] && planted?.[fold] ? movedBeyond(shipped[fold], planted[fold], { modeLock: "up" }) : [] };
+  });
+  if (rows.some((r) => r.control === "bleed")) out.push({ control: "bleed", passed: bleed.every((b) => b.moved.length > 0), detail: bleed.map((b) => `${b.fold}: ${b.moved.length ? "mode credit to the piano rose beyond the shipped interval" : "did not move"}`).join("; ") });
+  return out;
+}
+
+/** How far a nightly row may fall from the committed one before the gate fails (1 point). */
+export const GATE_TOL = 0.01;
+const GATE_KEYS = { noteAcc45: "down", RPA: "down", noteWrong: "up", lock: "up", modeLock: "up" };
+
+/** One line per shipped row that is worse than the committed report's by more than `tol`. */
+export function noiseGateBreaches(report, committed, tol = GATE_TOL) {
+  const old = new Map((committed.rows || []).map((r) => [r.id, r]));
+  const out = [];
+  for (const r of report.rows.filter((x) => !x.control)) {
+    const c = old.get(r.id);
+    if (!c) continue;
+    for (const fold of ["cal", "test"]) {
+      for (const [k, worse] of Object.entries(GATE_KEYS)) {
+        const [a, b] = [r[fold]?.[k]?.point, c[fold]?.[k]?.point];
+        if (a == null || b == null) continue;
+        const d = worse === "down" ? b - a : a - b;
+        if (d > tol) out.push(`${r.id} ${fold} ${k}: ${(a * 100).toFixed(1)} % against ${(b * 100).toFixed(1)} % committed`);
+      }
+    }
+  }
+  return out;
+}
+
+/* ---------- provisional bands (plan section 8) ---------- */
+
+/** Note accuracy may fall this far under clean before amber, and this far (or wrong notes pass RED_WRONG) before red. */
+export const BAND_RULES = { amberDrop: 0.05, redDrop: 0.2, redWrong: 0.05 };
+
+/**
+ * The lowest SNR at which `ok(v)` still holds coming down from the top of
+ * the grid, interpolated linearly between grid points; `below` when it
+ * holds at every level, null when it fails at the top. pts: [{ snr, v }].
+ */
+export function edgeSnr(pts, ok) {
+  const s = [...pts].filter((p) => p.v != null).sort((a, b) => b.snr - a.snr);
+  if (!s.length || !ok(s[0].v)) return null;
+  for (let i = 1; i < s.length; i++) {
+    if (ok(s[i].v)) continue;
+    const [hi, lo] = [s[i - 1], s[i]];
+    let [a, b] = [lo.snr, hi.snr];
+    for (let k = 0; k < 40; k++) {
+      const m = (a + b) / 2;
+      const v = lo.v + ((hi.v - lo.v) * (m - lo.snr)) / (hi.snr - lo.snr);
+      if (ok(v)) b = m;
+      else a = m;
+    }
+    return Math.round(b * 10) / 10;
+  }
+  return { below: s[s.length - 1].snr };
+}
+
+/** Amber and red edges from pooled note accuracy and wrong share per SNR, against clean note accuracy. */
+export function bandEdges(bySnr, cleanAcc, rules = BAND_RULES) {
+  const acc = bySnr.map((r) => ({ snr: r.snr, v: r.noteAcc45 }));
+  const wrong = bySnr.map((r) => ({ snr: r.snr, v: r.noteWrong }));
+  const amber = edgeSnr(acc, (v) => v >= cleanAcc - rules.amberDrop);
+  const redAcc = edgeSnr(acc, (v) => v >= cleanAcc - rules.redDrop);
+  const redWrong = edgeSnr(wrong, (v) => v <= rules.redWrong);
+  const num = (e) => (e == null ? Infinity : typeof e === "number" ? e : e.below);
+  return { amber, red: num(redAcc) >= num(redWrong) ? redAcc : redWrong, redBy: num(redAcc) >= num(redWrong) ? "note accuracy" : "wrong notes" };
+}
+
+/**
+ * The bands on one fold: the real families pooled at each SNR (all
+ * recordings of the fold), edges at the point, and on the test fold a
+ * singer-resampled interval of each edge.
+ */
+export function foldBands(results, conds, fold, { reps = 2000, seed = 7 } = {}) {
+  const rowsOf = (id) => (results.get(id) || []).filter((p) => p.fold === fold);
+  const real = conds.filter((c) => REAL_FAMILIES.includes(c.family) && !c.edits && !c.band && !c.room && !c.set);
+  const snrs = [...new Set(real.map((c) => c.snrDb))].sort((a, b) => a - b);
+  const singersOf = (list) => bySinger(list);
+  const clean = singersOf(rowsOf("clean"));
+  const perSnr = snrs.map((snr) => singersOf(real.filter((c) => c.snrDb === snr).flatMap((c) => rowsOf(c.id))));
+  const names = clean.map((c) => c.singer);
+  const edgesFor = (pick) => {
+    const m = (list) => allMetricsOf(addTrackCounts(pick.map((name) => list.find((x) => x.singer === name)?.counts).filter(Boolean)));
+    return bandEdges(perSnr.map((list, i) => ({ snr: snrs[i], ...m(list) })), m(clean).noteAcc45);
+  };
+  const point = edgesFor(names);
+  const pooled = perSnr.map((list, i) => ({ snr: snrs[i], ...pick2(allMetricsOf(addTrackCounts(list.map((x) => x.counts)))) }));
+  if (fold !== "test") return { fold, singers: names.length, ...point, pooled };
+  const rnd = prng(seed);
+  const draws = { amber: [], red: [] };
+  for (let r = 0; r < reps; r++) {
+    const e = edgesFor(names.map(() => names[Math.floor(rnd() * names.length)]));
+    for (const k of ["amber", "red"]) draws[k].push(e[k] == null ? Infinity : typeof e[k] === "number" ? e[k] : e[k].below);
+  }
+  const ci = (d) => (d.sort((a, b) => a - b), [quantile(d, 0.025), quantile(d, 0.975)]);
+  return { fold, singers: names.length, ...point, amberCi: ci(draws.amber), redCi: ci(draws.red), pooled };
+}
+
+const pick2 = (m) => ({ noteAcc45: m.noteAcc45, noteWrong: m.noteWrong, notMeasured: m.notMeasured });
 
 /* ---------- the run ---------- */
 
@@ -410,16 +617,24 @@ function humanCeiling(tracks) {
 export async function runNoiseBenchmark(args) {
   const tracks = selectTracks(loadSinging(args.data), args.quick);
   const corpus = args.corpus ? loadCorpus(args.corpus) : {};
-  const conds = conditions(corpus, { quick: args.quick });
+  const silver = args.silver || (existsSync(VOCALSET_TRACKERS) ? VOCALSET_TRACKERS : null);
+  const high = !!(silver && corpus.vocalsetHigh);
+  const conds = conditions(corpus, { quick: args.quick, high });
+  const jobs = args.quick ? conds : conds.concat([{ id: "control-decsix", kind: "decsix" }]);
   const t0 = performance.now();
-  const results = await runParallel(conds, { data: args.data, corpusDir: args.corpus, stride: args.stride, quick: args.quick, workers: args.workers });
+  const results = await runParallel(jobs, { data: args.data, corpusDir: args.corpus, silver, stride: args.stride, quick: args.quick, workers: args.workers });
   const boot = { reps: args.quick ? 200 : 2000, seed: 7 };
   const rows = conds.map((c) => ({ ...summarise(c, results.get(c.id), boot), ...(c.roomKind ? { roomKind: c.roomKind } : {}), ...(c.band ? { band: c.band } : {}) }));
+  const decSix = results.get("control-decsix") || null;
+  const pitchReport = JSON.parse(readFileSync(args["pitch-report"] || path.join(ROOT, "docs/eval/pitch-benchmark-vocadito.json"), "utf8"));
   return {
-    dataset: { singing: "Vocadito (CC BY 4.0)", corpus: "qa/eval/corpus/noise-corpus.v1.json", folds: "qa/eval/corpus/folds.v1.json", tracks: tracks.length },
+    dataset: { singing: "Vocadito (CC BY 4.0)", high: high ? "VocalSet female singers, silver labels (CC BY 4.0)" : null, corpus: "qa/eval/corpus/noise-corpus.v1.json", folds: "qa/eval/corpus/folds.v1.json", tracks: tracks.length },
     method: { alignment: "live: each frame ends at its annotation", stride: args.stride, snr: "ITU-T P.56 active level of the voice minus the interferer's", bootstrap: `percentile over singers, ${boot.reps} resamples, seed 7` },
     humanCeiling: { cal: humanCeiling(tracks.filter((t) => t.fold === "cal")), test: humanCeiling(tracks.filter((t) => t.fold === "test")) },
     minutes: Math.round((performance.now() - t0) / 600) / 100,
+    controls: controlVerdicts(rows, decSix, pitchReport),
+    decSix,
+    bands: { provisional: true, rules: BAND_RULES, calibration: foldBands(results, conds, "cal", boot), test: foldBands(results, conds, "test", boot) },
     rows
   };
 }
@@ -432,10 +647,21 @@ async function main() {
   }
   const report = await runNoiseBenchmark(args);
   if (args.out) writeFileSync(args.out, JSON.stringify(report, null, 1) + "\n");
+  let failed = false;
+  for (const c of report.controls) {
+    console.log(`control ${c.control}: ${c.passed ? "moved" : "DID NOT MOVE"} (${c.detail})`);
+    failed ||= !c.passed;
+  }
+  if (args.gate) {
+    const breaches = noiseGateBreaches(report, JSON.parse(readFileSync(args.gate, "utf8")));
+    for (const b of breaches) console.error(`NOISE GATE: ${b}`);
+    failed ||= breaches.length > 0;
+  }
   for (const r of report.rows.filter((x) => x.snrDb === 0 || x.snrDb === 10 || x.family === "clean").slice(0, 40)) {
     const t = r.test;
     if (t) console.log(`${r.id.padEnd(34)} note45 ${pct(t.noteAcc45)}  RPA ${pct(t.RPA)}  wrong ${pct(t.gross)}  lock ${pct(t.lock)}`);
   }
+  process.exit(failed ? 1 : 0);
 }
 
 const pct = (v) => (v && v.point != null ? `${(v.point * 100).toFixed(1)}%` : "  -  ");

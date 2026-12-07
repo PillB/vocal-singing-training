@@ -277,3 +277,90 @@ and VocalSet are not Lima learners. No child voice. VocalSet's silver labels
 favour easy frames. Note scores measure whether the detector follows the
 voice, not whether a learner hears the verdict as fair. These wait for the
 device lab, the consented homes and the study kit's pilot.
+
+## 11. Amendment, 2026-12-07, before any full run
+
+Written after the Dec 6 control was reproduced (control 1 below) and before
+any family, high-voice or arm result was seen. Each line fixes a detail
+the sections above left open; none loosens a criterion.
+
+- **Silver labels are made in JavaScript, from the trackers' raw outputs.**
+  `qa/eval/corpus/vocalset-trackers.py` runs CREPE full (Viterbi) and pYIN
+  once on the clean VocalSet clips (10 ms grid) and the outputs are
+  committed (`qa/eval/corpus/vocalset-trackers.v1.json`, under 1 MB);
+  `noise-metrics.mjs` `silverLabels` and `silverNotes` make the labels,
+  unit-tested and mutated like every other metric. A frame is labelled when
+  both trackers are voiced (CREPE periodicity 0.21 or more, as
+  `baselines.py`) and agree within 20 cents, or both are unvoiced (label 0);
+  a disputed frame is not scored at all.
+- **Silver notes:** runs of labelled voiced frames whose pitch, averaged
+  over 200 ms (one vibrato cycle at 5 Hz, so vibrato does not split a note),
+  stays within 60 cents of the run's median; at least 0.15 s; a gap over
+  50 ms ends a note; the note's pitch is the median of its labels.
+- **High-voice conditions:** VocalSet clean; living room and babble at 0, 10
+  and 20 dB; piano single notes in unison and an octave below, and the
+  unison loop, at 0 and 10 dB. `high.noteAcc45` in D4 is the clean row.
+- **Control 1** passed before this amendment: the six white and pink rows
+  reproduce #77's committed RPA to five decimals (212 s, one core).
+- **Control 2** is judged on the test fold at babble 0, 5 and 10 dB: every
+  one of the three rows must move (gross or VFA above the shipped row's
+  95 % interval).
+- **Control 3** is judged at the loudest piano (−10 dB voice-to-piano), the
+  piano 2 semitones above the learner (so any credit is the piano's), on
+  each fold; also run, and reported, at 0 dB.
+- **Nightly gate:** a shipped row falls more than 1 point from the
+  committed report's (note accuracy at 45 c or RPA down; wrong notes,
+  lock-to-interferer or the mode's credit to the piano up) on either fold.
+- **Run cost.** Live frames at every second annotation (stride 2) for all
+  conditions, as #77's noise rows; 2000 singer-bootstrap resamples.
+
+## 12. Amendment, 2026-12-07: how the arms run
+
+Written after a two-singer smoke run of the denoisers and AEC3, used only
+to check that the code ran, and before any arm was run on the test fold.
+
+- **Worklets in Node, checked against Chromium.** GTCRN and Speex run as the
+  package's own AudioWorklet processor files, imported in Node with the
+  three names an AudioWorkletGlobalScope gives them and fed 128-sample
+  quanta (`qa/eval/arms/runtime.mjs`). On six seconds of a Vocadito
+  recording with noise, the output is identical, sample for sample, to the
+  same processor in Chromium's OfflineAudioContext
+  (`qa/eval/arms/worklet-parity.mjs`: largest difference 0 for both). This
+  replaces the planned OfflineAudioContext runs: same bytes, faster and
+  reproducible. RNNoise 0.2 is Jitsi's synchronous build (its README: the
+  sync build is RNNoise 0.2), AEC3 is webrtcaec3.js; both are wasm in Node.
+  Packages are fetched with `npm pack` and refused unless their sha512
+  matches the registry's.
+- **Rate and delay.** Every transform runs at 48 kHz (GTCRN takes 16 or
+  48 kHz only). Its delay is the cross-correlation lag between the clean
+  recording and its output, the median over the test fold's clean
+  recordings, compensated by that one constant for every mixture.
+- **Jobs.** Denoisers and Chrome NS: clean, each real family at 0, 5 and
+  10 dB (pooled for D2 and D3, per family for D3's worst family), VocalSet
+  clean (D4). AEC3: clean (E3), every piano family (single and loop, four
+  intervals) at 0 dB (E1, `piano0`), the unison single note and loop at
+  +10 dB (E2, `pianoUnison10`); its reference is the piano as the app
+  plays it, before the phone speaker.
+- **Second trackers.** Each runs on the 16 kHz mixture; its estimate at an
+  annotation is its frame nearest that time, voiced at confidence 0.5
+  (SwiftF0's documented bar; PESTO documents none). Look-ahead, the
+  delay for the live use, is measured (the least future audio after which
+  a frame's estimate no longer changes: SwiftF0 120 ms, PESTO 10 ms) and
+  the larger of that and the documented one is used (SwiftF0's stream
+  finalises a frame after 176 ms). T3's `interferer0` pools the second
+  singer and every piano family at 0 dB. Second opinion: a note keeps the
+  detector's readings only when the tracker also reads it and the two
+  agree within 45 cents, otherwise it is "not measured"; S2's clean
+  coverage is minus the change in the not-measured share.
+- **Chrome NS** is captured in Chromium (Playwright's build): the mixture
+  as the fake capture device (16-bit, 48 kHz, scaled down only if it would
+  clip, and scaled back after), getUserMedia with noiseSuppression true and
+  echoCancellation and autoGainControl false, recorded by an AudioWorklet,
+  aligned to the mixture by cross-correlation. Its delay is the NS-on lag
+  minus the NS-off lag over the clean recordings; its real-time factor is
+  Chromium's CPU time with NS on minus off over three clean recordings.
+- **PESTO's licence (D6).** The code and its bundled MIR-1K checkpoint are
+  LGPL-3.0: compatible with a public static site only if its source ships
+  with it and it stays a separately loaded module a user can replace; MIR-1K's
+  own terms must be read before any weights ship. Recorded as `ok`, with
+  these conditions on the card; a "go" for PESTO would carry them.

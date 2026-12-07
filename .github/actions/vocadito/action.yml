@@ -1,0 +1,26 @@
+# Vocadito (Bittner et al. 2021, CC BY 4.0; zenodo 5578807), downloaded once,
+# checked against Zenodo's own MD5 and the SHA-256 pinned here, cached, and
+# unpacked to $RUNNER_TEMP/vocadito. Used by the pitch and noise benchmarks.
+name: Vocadito
+description: Download, check and unpack the Vocadito singing dataset
+runs:
+  using: composite
+  steps:
+    - name: Cache Vocadito
+      id: cache
+      uses: actions/cache@v4
+      with:
+        path: vocadito.zip
+        key: vocadito-e0d6b99d3f9c594afe5ae5c4d7bdacebe569e53b809e90b89d1c771c4f9990e3
+    - name: Download Vocadito
+      if: steps.cache.outputs.cache-hit != 'true'
+      shell: bash
+      run: curl -fsSL --retry 4 --retry-delay 10 -o vocadito.zip "https://zenodo.org/api/records/5578807/files/vocadito.zip/content"
+    - name: Check and unpack Vocadito
+      shell: bash
+      run: |
+        echo "dea40fd18f14d899643c4ba221b33a46  vocadito.zip" | md5sum -c -
+        echo "e0d6b99d3f9c594afe5ae5c4d7bdacebe569e53b809e90b89d1c771c4f9990e3  vocadito.zip" | sha256sum -c -
+        mkdir -p "$RUNNER_TEMP/vocadito"
+        unzip -q -o vocadito.zip -d "$RUNNER_TEMP/vocadito"
+        rm -rf "$RUNNER_TEMP/vocadito/__MACOSX"

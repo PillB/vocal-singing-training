@@ -13,19 +13,33 @@
 #
 # The data is not in the repository: it is downloaded from Zenodo, checked
 # against Zenodo's own MD5 and the SHA-256 pinned here, and cached.
+#
+# Gate integrity (docs/eval/NOISE-BENCHMARK-PLAN.md section 5): on a pull
+# request the gate is the base branch's committed report, not the PR's own
+# copy, and qa/eval/gate-guard.mjs (also read from the base branch) fails a
+# PR that edits both the detector and the numbers it is judged by.
+#
+# Nightly, the noise benchmark (qa/eval/noise-benchmark.mjs): real noise,
+# rooms, phone bands, a second singer and the app's piano on singer-split
+# folds, with its positive controls; a control that does not move fails the
+# run. Its corpus is built from the pinned, hashed manifest
+# (qa/eval/corpus/noise-corpus.v1.json) and cached by the manifest's hash.
 name: Pitch benchmark
 
 on:
   workflow_dispatch:
   schedule:
     - cron: "41 6 * * *"
+    - cron: "17 5 * * 1"
   pull_request:
     paths:
       - js/pitch-visualizer.js
       - js/practice-engine.js
+      - js/practice-modes.js
       - qa/eval/**
-      - docs/eval/pitch-benchmark-vocadito.json
+      - docs/eval/**
       - .github/workflows/pitch-benchmark.yml
+      - .github/actions/vocadito/**
 
 permissions:
   contents: read
@@ -34,13 +48,33 @@ concurrency:
   group: pitch-benchmark-${{ github.ref }}
   cancel-in-progress: true
 
-env:
-  VOCADITO_URL: https://zenodo.org/api/records/5578807/files/vocadito.zip/content
-  VOCADITO_MD5: dea40fd18f14d899643c4ba221b33a46
-  VOCADITO_SHA256: e0d6b99d3f9c594afe5ae5c4d7bdacebe569e53b809e90b89d1c771c4f9990e3
-
 jobs:
+  gate-guard:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Refuse a PR that edits the detector and its gate together
+        env:
+          BASE: ${{ github.base_ref }}
+        run: |
+          # The guard as the base branch has it: a PR cannot loosen its own guard
+          if git cat-file -e "origin/$BASE:qa/eval/gate-guard.mjs" 2>/dev/null; then
+            git show "origin/$BASE:qa/eval/gate-guard.mjs" > "$RUNNER_TEMP/gate-guard.mjs"
+          else
+            echo "::notice::the base branch has no gate guard yet; using this PR's"
+            cp qa/eval/gate-guard.mjs "$RUNNER_TEMP/gate-guard.mjs"
+          fi
+          node "$RUNNER_TEMP/gate-guard.mjs" --base "origin/$BASE"
+
   benchmark:
+    if: github.event.schedule != '17 5 * * 1'
     runs-on: ubuntu-latest
     # The full run took 41 minutes on a shared 4-core container (2026-12-07,
     # with the live condition at every annotation and three more ablations)
@@ -50,25 +84,22 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
-      - name: Cache Vocadito
-        id: cache
-        uses: actions/cache@v4
-        with:
-          path: vocadito.zip
-          key: vocadito-e0d6b99d3f9c594afe5ae5c4d7bdacebe569e53b809e90b89d1c771c4f9990e3
-      - name: Download Vocadito
-        if: steps.cache.outputs.cache-hit != 'true'
-        run: curl -fsSL --retry 4 --retry-delay 10 -o vocadito.zip "$VOCADITO_URL"
-      - name: Check and unpack Vocadito
-        run: |
-          echo "$VOCADITO_MD5  vocadito.zip" | md5sum -c -
-          echo "$VOCADITO_SHA256  vocadito.zip" | sha256sum -c -
-          mkdir -p "$RUNNER_TEMP/vocadito"
-          unzip -q vocadito.zip -d "$RUNNER_TEMP/vocadito"
-          rm -rf "$RUNNER_TEMP/vocadito/__MACOSX"
-      - name: Headline, gated against the committed report
+      - uses: ./.github/actions/vocadito
+      - name: Read the gate from the base branch
         if: github.event_name == 'pull_request'
-        run: node qa/eval/pitch-benchmark.mjs --data "$RUNNER_TEMP/vocadito" --headline-only --out pitch-benchmark.json --gate docs/eval/pitch-benchmark-vocadito.json
+        env:
+          BASE: ${{ github.base_ref }}
+        run: |
+          git fetch --no-tags --depth=1 origin "$BASE"
+          if git cat-file -e FETCH_HEAD:docs/eval/pitch-benchmark-vocadito.json 2>/dev/null; then
+            git show FETCH_HEAD:docs/eval/pitch-benchmark-vocadito.json > "$RUNNER_TEMP/gate.json"
+          else
+            echo "::notice::the base branch has no committed report yet; gating against this PR's"
+            cp docs/eval/pitch-benchmark-vocadito.json "$RUNNER_TEMP/gate.json"
+          fi
+      - name: Headline, gated against the base branch's report
+        if: github.event_name == 'pull_request'
+        run: node qa/eval/pitch-benchmark.mjs --data "$RUNNER_TEMP/vocadito" --headline-only --out pitch-benchmark.json --gate "$RUNNER_TEMP/gate.json"
       - name: Full run, gated against the committed report
         if: github.event_name != 'pull_request'
         run: node qa/eval/pitch-benchmark.mjs --data "$RUNNER_TEMP/vocadito" --out pitch-benchmark.json --gate docs/eval/pitch-benchmark-vocadito.json
@@ -79,3 +110,57 @@ jobs:
           name: pitch-benchmark
           path: pitch-benchmark.json
           if-no-files-found: ignore
+
+  noise:
+    # Nightly and on demand: the noise benchmark on both folds with its three
+    # positive controls (a control that does not move fails), gated against
+    # the committed report. The corpus is cached by the manifest's hash; a
+    # cache miss rebuilds it from the original archives (about 20 GB read,
+    # a few hundred MB kept), every member checked against its pinned SHA-256.
+    if: github.event_name != 'pull_request' && github.event.schedule != '17 5 * * 1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: ./.github/actions/vocadito
+      - name: Cache the noise corpus
+        uses: actions/cache@v4
+        with:
+          path: noise-corpus
+          key: noise-corpus-${{ hashFiles('qa/eval/corpus/noise-corpus.v1.json') }}
+      - name: Build or check the noise corpus
+        run: node qa/eval/corpus/fetch-corpus.mjs --out noise-corpus
+      - name: Noise benchmark, controls and gate
+        run: node qa/eval/noise-benchmark.mjs --data "$RUNNER_TEMP/vocadito" --corpus noise-corpus --out noise-benchmark.json --gate docs/eval/noise-benchmark.json
+      - name: Keep the report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: noise-benchmark
+          path: noise-benchmark.json
+          if-no-files-found: ignore
+
+  reproduce:
+    # Weekly (Mondays) and on demand: pYIN from the hashed Python pins must
+    # reproduce the committed pYIN row within 0.1 point (qa/eval/repro-check.mjs).
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'schedule' && github.event.schedule == '17 5 * * 1')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: ./.github/actions/vocadito
+      - name: Pinned Python environment
+        run: |
+          python -m venv .venv
+          .venv/bin/pip install --require-hashes --no-deps -r qa/eval/requirements-baselines.txt
+      - name: pYIN reproduces the committed row
+        run: node qa/eval/repro-check.mjs --data "$RUNNER_TEMP/vocadito" --python .venv/bin/python

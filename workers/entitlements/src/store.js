@@ -381,14 +381,20 @@ function applyChargedKey(record, chargedAt) {
 }
 
 /**
- * Apply the money given back that the `reversed:` key holds, when it holds any.
+ * Apply the money given back that the `reversed:` key holds, when it holds
+ * any, with the payment it names: the key stores it as `reversedPaymentId`
+ * and `noteReversal` reads an update's `paymentId`. Passed as it is, the name
+ * was dropped, and a record written over by an older copy judged the refund
+ * by the arithmetic alone: a refund of an older payment made late, whose
+ * charge seemed to cover the period, ended a month another payment bought
+ * (VG-131).
  * @param {Object} record Record being read.
  * @param {Object|null} reversal Reversal from `readReversal`.
  * @returns {void}
  */
 function applyReversalKey(record, reversal) {
   if (reversal) {
-    noteReversal(record, reversal, reversal.reversedAt);
+    noteReversal(record, { ...reversal, paymentId: reversal.reversedPaymentId }, reversal.reversedAt);
     endReversedPeriod(record);
   }
 }
@@ -860,7 +866,9 @@ function isKnownPlanSource(planSource) {
  * answer the question outright and nothing has to be computed. That is the
  * whole of it for a refund or a dispute on either rail that names a payment
  * intent: the same id means the money for *this* period went back, and a
- * different id means an earlier month's did and this period stands.
+ * different id means an earlier month's did and this period stands. The same
+ * id ends only what that payment bought: a period that a later event carried
+ * more than a week past it, with nothing owed, stands (`refundLeavesPeriod`).
  *
  * The arithmetic below is the fallback, for a reversal or a record that names
  * no payment — a Mercado Pago charge, a dispute on a license that only ever
@@ -897,15 +905,63 @@ function endReversedPeriod(record) {
   const reversedId = typeof record.reversedPaymentId === "string" ? record.reversedPaymentId : "";
   const periodId = typeof record.periodPaymentId === "string" ? record.periodPaymentId : "";
   if (reversedId && periodId) {
-    if (reversedId === periodId) {
-      capPeriodEnd(record, record.reversedAt);
+    if (reversedId === periodId && !refundLeavesPeriod(record)) {
+      endPeriodAtReversal(record);
     }
     return;
   }
   const paidThrough = periodEndForPlan(record.plan, record.reversedChargeAt);
   if (paidThrough === null || !Number.isFinite(record.periodEnd)
     || record.periodEnd <= paidThrough + REVERSAL_SLACK_SECONDS) {
-    capPeriodEnd(record, record.reversedAt);
+    endPeriodAtReversal(record);
+  }
+}
+
+/**
+ * Whether the period held runs more than the refund's week of slack past the
+ * end the named payment bought (`periodPaymentEnd`).
+ * @param {Object} record Record being built or read.
+ * @returns {boolean}
+ */
+function periodRunsPastPayment(record) {
+  return Number.isFinite(record.periodPaymentEnd) && record.periodEnd > record.periodPaymentEnd + REVERSAL_SLACK_SECONDS;
+}
+
+/**
+ * Whether a refund of the payment the record names for its period leaves
+ * that period standing: it runs past what the payment bought
+ * (`periodRunsPastPayment`), because a later event carried it there (a
+ * renewal's or a plan change's snapshot, a deletion's), and nothing was owed
+ * when the money went back, so the rest was paid for or is still being paid
+ * for, which is that payment's question, not this refund's. A refund of month
+ * one processed before a switch to yearly's own payment ended the year, and
+ * once the deletion was processed too nothing gave it back. With a debt open
+ * at the refund (the switch's invoice failed and left the subscription past
+ * due) nobody paid for the rest, so the period ends as before, and the
+ * switch's payment, when it comes, gives it back (a deletion keeps its period
+ * for it, `endPeriodAtCancellation`).
+ * @param {Object} record Record being built or read.
+ * @returns {boolean}
+ */
+function refundLeavesPeriod(record) {
+  return periodRunsPastPayment(record) && dunningStateAt(record, record.reversedAt) !== "open";
+}
+
+/**
+ * End the period when the money that bought it went back. On a deleted
+ * subscription, no payment already known may give that period back again:
+ * the deletion counts as knowing every payment made so far
+ * (`paidAtWhenEnded`), as a late cut does (`endPeriodAtCancellation`).
+ * Without it, every read restored the refunded month from the `paid:` key
+ * of an older payment that cleared the debt, once a second refund had
+ * replaced the reversal the read path sees (`applyReversalKey`).
+ * @param {Object} record Record being built or read.
+ * @returns {void}
+ */
+function endPeriodAtReversal(record) {
+  capPeriodEnd(record, record.reversedAt);
+  if (Number.isFinite(record.endedAt) && Number.isFinite(record.paidAt) && !(record.paidAtWhenEnded >= record.paidAt)) {
+    record.paidAtWhenEnded = record.paidAt;
   }
 }
 
@@ -928,7 +984,13 @@ function endReversedPeriod(record) {
  *     a period month two bought made the refund of month one end a month two
  *     that had been paid for (QA round 7), in the one direction that costs a
  *     customer access they own. Cleared, the arithmetic below answers, and it
- *     answers that case right.
+ *     answers that case right. Money that lengthens it by no more than the
+ *     refund's week of slack paid the same period (a subscription's checkout,
+ *     the first invoice's own money, counted one plan interval from when it
+ *     arrived): the claim stands, with the end that payment bought. Cleared
+ *     there, a refund of month one after a switch to yearly fell to the
+ *     arithmetic, which counted the charge as a year and ended the year the
+ *     switch's own payment bought (round 6 of the VG-99 follow-up).
  *   - a paid invoice for the very period the record ALREADY holds names that
  *     period's money even though it lengthens nothing, because a subscription
  *     event can announce the new period end before the invoice behind it
@@ -967,6 +1029,9 @@ function notePeriodPayment(record, update, before) {
   if (paymentId) {
     record.periodPaymentId = paymentId;
     record.periodPaymentEnd = record.periodEnd;
+    return;
+  }
+  if (Number.isFinite(record.periodPaymentEnd) && !periodRunsPastPayment(record)) {
     return;
   }
   delete record.periodPaymentId;
@@ -1068,7 +1133,9 @@ function ownPeriodRestored(record, payment) {
  * The id of the payment that bought a period ending at `end`: of this payment
  * and those in the record's log (`noteDunning`), the first that named that
  * period end, as the first payment for a period keeps it (`claimsPeriod`);
- * null when none did or it had no id.
+ * null when none did or it had no id. The log keeps only its latest facts,
+ * but also the first to pay for the furthest period (`keptFacts`), which is
+ * the deletion's own period's buyer however many facts came after it.
  * @param {Object} record Record.
  * @param {{occurredAt: number, periodEnd?: number, paymentId?: string}} payment The payment being processed.
  * @param {number} end Unix seconds.
@@ -1304,12 +1371,15 @@ function applyUpdate(record, update, existing, now) {
   if (!ended) {
     noteCharge(record, update);
   }
-  const stale = ended || (!update.terminal && (held || isStaleUpdate(record, update)));
+  const stale = ended || (!update.terminal && (held || failureSettledByMoney(record, update) || isStaleUpdate(record, update)));
+  // Whether money lifted a hold onto a later period than it paid for (a
+  // renewal's state the failed payment held back): it did not buy that period.
+  let liftedPastPaid = false;
   if (!stale) {
-    applyCurrentState(record, update, existing, now, waiting);
+    liftedPastPaid = applyCurrentState(record, update, existing, now, waiting);
   } else if (!ended) {
     applyStaleUpdate(record, update, now);
-    liftHoldByOlderMoney(record, update, waiting);
+    liftedPastPaid = liftHoldByOlderMoney(record, update, waiting);
   }
   const capped = capLateDunning(record, update);
   // A Stripe subscription deleted while no payment had been seen (or while in
@@ -1332,8 +1402,13 @@ function applyUpdate(record, update, existing, now) {
   }
   // Which payment bought the period now held, judged against what the period
   // was before this update. Before the reversal below, which reads it. A
-  // restore has already named it (`restoreDeletedPeriod`).
-  if (!restored) {
+  // restore has already named it (`restoreDeletedPeriod`). Money that lifted
+  // a hold onto a later period names no payment for it: its refund must not
+  // end a renewal it did not pay for, and the renewal's own payment, when it
+  // comes, claims it (`notePeriodPayment`'s equal-end rule).
+  if (liftedPastPaid) {
+    notePeriodBoughtBy(record, null);
+  } else if (!restored) {
     notePeriodPayment(record, update, periodEndBefore);
   }
   // After everything else, so neither a late refund nor a later update (a
@@ -1450,19 +1525,46 @@ function noteDunningFact(record, at, kind, detail) {
 }
 
 /**
- * The latest `DUNNING_FACTS_KEPT` facts, and the latest debt (`owed`) and
- * return to active older than those: every later failure of a plan change's
- * invoice counts only while that debt stands with no return to active after
- * it (license.js `owingAt`), so ten retries trimming it away gave back the
- * unpaid period. At most two more facts.
+ * The latest `DUNNING_FACTS_KEPT` facts, and three older than those if
+ * trimmed:
+ *   - the latest debt (`owed`) and return to active: every later failure of
+ *     a plan change's invoice counts only while that debt stands with no
+ *     return to active after it (license.js `owingAt`), so ten retries
+ *     trimming it away gave back the unpaid period;
+ *   - the first payment for the furthest period any payment named, which a
+ *     restore names as that period's buyer (`paymentNaming`): a renewal's
+ *     payment dated before ten routine updates was trimmed as soon as it was
+ *     heard, so the restore named no one and a refund of an older month
+ *     ended the renewal's paid month. In a card checkout declined and paid
+ *     at once, it is also the payment in the debt's own second that makes
+ *     it no debt: trimmed, eleven silent failures of a plan change turned a
+ *     paid first period into an open debt, and the cancellation took the
+ *     paid year. (A fourth pin for that payment alone was tried; no history
+ *     the tests or the sweeps hold told it apart from this one, so it went.)
  * @param {Array} facts Time-ordered facts.
  * @returns {Array}
  */
 function keptFacts(facts) {
   const kept = facts.slice(-DUNNING_FACTS_KEPT);
-  const anchors = PINNED_FACT_KINDS.map((kind) => facts.filter((fact) => fact[1] === kind).pop())
-    .filter((fact) => fact && !kept.includes(fact));
+  const pinned = PINNED_FACT_KINDS.map((kind) => facts.filter((fact) => fact[1] === kind).pop());
+  const anchors = [...pinned, furthestPeriodBuyer(facts)].filter((fact, i, all) => fact && !kept.includes(fact) && all.indexOf(fact) === i);
   return anchors.length ? [...anchors, ...kept].sort((a, b) => a[0] - b[0]) : kept;
+}
+
+/**
+ * The first payment fact that named the furthest period end, as the first
+ * payment for a period keeps it (`claimsPeriod`), or undefined.
+ * @param {Array} facts Time-ordered facts.
+ * @returns {Array|undefined}
+ */
+function furthestPeriodBuyer(facts) {
+  let buyer;
+  for (const fact of facts) {
+    if (fact[1] === "paid" && Number.isFinite(fact[2]) && !(buyer && buyer[2] >= fact[2])) {
+      buyer = fact;
+    }
+  }
+  return buyer;
 }
 
 /** Facts whose latest is kept however old (`keptFacts`). */
@@ -1570,8 +1672,9 @@ function restoreRecoveredPeriod(record, update, now) {
  * shortens the period kept: that is the deletion's own, and a later payment
  * may restore all of it. (Since a payment that clears every debt restores
  * the whole period, one gives back part of it only when the deletion ended
- * a subscription with no debt known, `record.paid === false`, so no test
- * reaches this guard on its own; it says what the rule is.)
+ * a subscription with no debt known, `record.paid === false`: a SEPA
+ * checkout whose debit is still on its way, its first invoice paid after
+ * the deletion, and a switch whose invoice failed and was then paid.)
  * @param {Object} record Record being built.
  * @param {number} cancelAt Unix seconds.
  * @param {boolean} deletion Whether the cancellation is a deletion.
@@ -1612,7 +1715,7 @@ function heldByFailedPayment(record, update) {
  * @param {Object|null} existing The record as read, or null for a new license.
  * @param {number} now Unix seconds.
  * @param {"failed"|"pending"|null} waiting Whether, and why, the license was still waiting for its first money (`waitsForFirstMoney`).
- * @returns {void}
+ * @returns {boolean} Whether money lifted the license onto a later period than it paid for (`applyImpliedStatus`).
  */
 function applyCurrentState(record, update, existing, now, waiting) {
   const before = existing ? record.status : null;
@@ -1625,7 +1728,7 @@ function applyCurrentState(record, update, existing, now, waiting) {
   // "pending" after the money is a dispute (Mercado Pago's `in_mediation`),
   // which withholds Pro (VG-119).
   applyIfPresent(record, "status", update.status === "pending" && record.paid === true && record.subscriptionId ? undefined : update.status);
-  applyImpliedStatus(record, update, waiting);
+  const liftedPastPaid = applyImpliedStatus(record, update, waiting);
   applyIfPresent(record, "cancelScheduled", update.cancelScheduled);
   applyIfPresent(record, "planSource", update.planSource);
   applyPeriodEnd(record, update, planBefore);
@@ -1645,12 +1748,13 @@ function applyCurrentState(record, update, existing, now, waiting) {
   // Money is judged by the clock but never moves it (VG-103): a charge says
   // nothing newer about the subscription's state than the subscription's own
   // last event did, and moved, it refused that state's redelivery as stale.
-  // The one exception is money that settles a first payment that failed,
-  // up to the end of the period it paid for (`applyImpliedStatus`).
+  // The one exception is money that settles a license waiting for its first
+  // payment, up to the end of the period it paid for (`applyImpliedStatus`).
   if (Number.isFinite(update.occurredAt) && update.moneyOnly !== true) {
     record.occurredAt = Math.floor(update.occurredAt);
   }
   record.updatedAt = now;
+  return liftedPastPaid;
 }
 
 /**
@@ -1696,11 +1800,11 @@ function waitsForFirstMoney(record) {
  * @param {Object} record Record being built.
  * @param {Object} update Entitlement update descriptor.
  * @param {"failed"|"pending"|null} waiting Whether, and why, the license was waiting for its first money before this update.
- * @returns {void}
+ * @returns {boolean} Whether the money lifted the license onto a period ending after the one it paid for.
  */
 function applyImpliedStatus(record, update, waiting) {
   if (update.status !== undefined || !update.impliedStatus || update.paid !== true || !waiting) {
-    return;
+    return false;
   }
   const paidThrough = Number.isFinite(update.periodEnd) ? Math.floor(update.periodEnd) : null;
   const held = heldStateToApply(record, update.occurredAt, paidThrough);
@@ -1716,19 +1820,54 @@ function applyImpliedStatus(record, update, waiting) {
     record.status = update.impliedStatus;
   }
   delete record.heldState;
-  if (waiting === "failed") {
+  if (waiting === "failed" || settlesStripeSubscription(record, update)) {
     // Settled by its first money, the license is as new as that money, up
     // to the end of the period it paid for, and as every state a failed
     // payment held back (`noteHeld`): a status sent before them and
     // processed after (an `unpaid` from before the payment, a snapshot older
-    // than a held renewal) is stale, as it was when the invoice said
-    // "active" and moved the clock. A state from after the period the money
-    // paid for is about a later invoice, and still applies. Only a failed
-    // debit: a "pending" license's money stays money-only, so a Mercado Pago
-    // cancellation sent before a first instalment approved after it, and
-    // processed after that charge, still ends the subscription (VG-103).
+    // than a held renewal, the failed debit's own `past_due`) is stale, as
+    // it was when the invoice said "active" and moved the clock. A state
+    // from after the period the money paid for is about a later invoice, and
+    // still applies.
     record.occurredAt = latestTime(record.occurredAt, earliestTime(update.occurredAt, paidThrough), record.heldAt);
   }
+  return Boolean(held) && Number.isFinite(held.periodEnd) && !(held.periodEnd <= paidThrough);
+}
+
+/**
+ * Whether money settling a "pending" license moves its clock: a Stripe
+ * subscription's invoice does, as a failed debit's money does, so the first
+ * debit's own `past_due` or failure notice, sent before the payment and
+ * processed after it, does not undo it. A Stripe cancellation is a deletion,
+ * which applies whatever the clock says, so none is lost by it. Not a
+ * Mercado Pago charge: a cancellation there is an ordinary status, and one
+ * sent before a first instalment approved after it, processed after that
+ * charge, must still end the subscription (VG-103). Not a one-off payment's
+ * invoice either: its checkout is its own, older state, and refused as stale
+ * it would leave the license answering 403 while its money is on its way.
+ * @param {Object} record Record being built.
+ * @param {Object} update Entitlement update descriptor (paid money).
+ * @returns {boolean}
+ */
+function settlesStripeSubscription(record, update) {
+  return record.provider === "stripe" && typeof update.subscriptionId === "string" && update.subscriptionId !== "";
+}
+
+/**
+ * Whether an update is a first payment's failure dated no later than money
+ * already confirmed: the money settled it, so it says nothing new. Only
+ * Stripe's `checkout.session.async_payment_failed` carries `paymentFailed`.
+ * A SEPA first debit that failed and was then paid by card, with that
+ * notice (status "canceled") processed after the payment, would otherwise
+ * cancel a paying subscriber. In the same second, money is the stronger
+ * fact: an invoice once paid cannot fail again, so its failure came first.
+ * `paidAt` is set by money only (`notePayment`).
+ * @param {Object} record Record being built (after `notePayment`).
+ * @param {Object} update Entitlement update descriptor.
+ * @returns {boolean}
+ */
+function failureSettledByMoney(record, update) {
+  return update.paymentFailed === true && Number.isFinite(update.occurredAt) && record.paidAt >= Math.floor(update.occurredAt);
 }
 
 /**
@@ -1796,21 +1935,23 @@ function noteHeld(record, update, held) {
  * @param {Object} record Record being built, not deleted.
  * @param {Object} update Entitlement update descriptor, refused as out of date.
  * @param {"failed"|"pending"|null} waiting Whether, and why, the license was waiting for its first money before this update.
- * @returns {void}
+ * @returns {boolean} Whether the held state applied is about a period ending after the one the money paid for.
  */
 function liftHoldByOlderMoney(record, update, waiting) {
   if (waiting !== "failed" || update.paid !== true || !record.heldState) {
-    return;
+    return false;
   }
   const held = record.heldState;
-  if (record.heldAt > record.occurredAt) {
-    record.status = held.status;
-    if (Number.isFinite(held.periodEnd)) {
-      record.periodEnd = held.periodEnd;
-    }
-    record.occurredAt = record.heldAt;
-  }
   delete record.heldState;
+  if (!(record.heldAt > record.occurredAt)) {
+    return false;
+  }
+  record.status = held.status;
+  if (Number.isFinite(held.periodEnd)) {
+    record.periodEnd = held.periodEnd;
+  }
+  record.occurredAt = record.heldAt;
+  return Number.isFinite(held.periodEnd) && !(Math.floor(update.periodEnd) >= held.periodEnd);
 }
 
 /** The earliest of some Unix times, whole seconds, ignoring any that is not a number; undefined when none is. */
@@ -2036,14 +2177,20 @@ async function putOneWayFacts(kv, licenseId, record, update, { stale, ended, res
       await kv.put(chargedKey(licenseId), String(record.chargedAt));
     }
   }
-  if (Number.isFinite(update.reversedChargeAt) || update.reverseLatestCharge === true) {
+  if (isReversal(update)) {
     await kv.put(reversedKey(licenseId), JSON.stringify(reversalMarker(record)));
   }
   // Every change to a deletion's period: the deletion itself, a period given
-  // back, and dunning that ended it late (VG-100).
-  if ((update.terminal && !stale) || restored || capped) {
+  // back, dunning that ended it late (VG-100), and money going back, which
+  // may end a period a payment gave back (`endPeriodAtReversal`).
+  if ((update.terminal && !stale) || restored || capped || (ended && isReversal(update))) {
     await kv.put(endedKey(licenseId), JSON.stringify(endedMarker(record)));
   }
+}
+
+/** Whether an update gives money back: a refund or dispute naming its charge, or one of the latest charge. */
+function isReversal(update) {
+  return Number.isFinite(update.reversedChargeAt) || update.reverseLatestCharge === true;
 }
 
 /**

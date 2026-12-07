@@ -840,9 +840,20 @@ here, each held by a test:
   game never writes over it (LK31). Merged, the two rules met and the cases
   read the form's 3. They now read the game's estimate on the song stanzas,
   where the game is the microphone's estimator, with who gave it ("game");
-  LF37 to LF39 are killed again. Trade-off: no exercise now takes the game's
-  run on a precision slider (only the pitch match has one), so that branch
-  of `fillPitchGameScores` waits for an exercise that needs it.
+  LF37 to LF39 are killed again. The pitch match keeps two cases of its own:
+  take 1's measure (4 and 5, fed at its Stop as the test microphone sings
+  nothing) is saved by a rating given while the next Start waits, and by one
+  after "Puntuar ahora", rated by the mode. A control showed the game-only
+  input never feeds that measure, so a kept and a wiped one both read the
+  tap's 3; LK73 plants a Start that wipes the unrated take's sliders and is
+  killed. Trade-off: no exercise now takes the game's run on a precision
+  slider (only the pitch match has one), so that branch of
+  `fillPitchGameScores` waits for an exercise that needs it.
+- **LK64 survived in CI's fonts.** Where DejaVu Sans wraps Replay and Next
+  onto two rows, a headphones choice moved out of the panel's corner fits
+  beside Next and costs the lanes nothing, so the lanes check passed. Upright,
+  the test now also asks for the corner itself; LK64 is killed in DejaVu Sans
+  and in the default fonts.
 - **Six Chromium shards, not five.** #66 split the long group into five;
   the lessons' audio-timed specs join that group, so the six-shard split
   stays, with #66's reasons in the same comment.

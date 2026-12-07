@@ -30,3 +30,6 @@ pw.local.tmp.js
 
 # Python bytecode (qa/design-test imports a shared module)
 __pycache__/
+
+# Claude artifact bundles (qa/build-artifact.mjs) are built from a commit, never committed
+dist/

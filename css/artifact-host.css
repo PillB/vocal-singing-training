@@ -1,0 +1,163 @@
+/*
+ * Only the copy of the app published as a Claude artifact loads this file
+ * (qa/build-artifact.mjs puts it after the app's own stylesheets, so a rule
+ * here wins a tie). The website never loads it. docs/67-CLAUDE-ARTIFACT-APP.md
+ * says why each rule exists; tests/node/claude-artifact-build.test.mjs fails
+ * when a selector here stops naming something in index.html.
+ */
+
+/* Claude's skeleton pins color-scheme: light on :root, and a color-scheme
+   <meta> outside <head> does nothing: the app is dark, so its native controls
+   (time inputs, selects, scrollbars) must be dark too. */
+:root {
+  color-scheme: dark;
+}
+
+/* In Claude's phone apps the page runs under the status bar and above the
+   home indicator: the skeleton pads :root by the safe-area insets, the sticky
+   header keeps below the bar, and a band in the page's colour covers what
+   scrolls up under it. Every row that sticks below the header (measured as
+   --header-h without the inset) moves down by the same inset, and the
+   exercise stage, whose controls sit at its foot, stops above the home
+   indicator. The insets are 0 on a desktop and in a browser, where none of
+   this moves anything. tests/claude-artifact.spec.js measures it under
+   emulated phone insets. */
+.app-header {
+  top: env(safe-area-inset-top, 0px);
+}
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0 0 auto;
+  height: env(safe-area-inset-top, 0px);
+  z-index: 45;
+  background: var(--bg);
+  pointer-events: none;
+}
+html.vt-host-artifact .exercise-header-compact {
+  top: calc(var(--header-h, 74px) + env(safe-area-inset-top, 0px));
+}
+html.vt-host-artifact .highway-stage {
+  top: calc(var(--header-h, 74px) + var(--ex-chrome-h, 2.75rem) + env(safe-area-inset-top, 0px));
+  max-height: calc(var(--stage-avail) - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+}
+html.vt-host-artifact .progress-tabs {
+  top: calc(var(--header-h, 60px) + 6px + env(safe-area-inset-top, 0px));
+}
+/* The routine's banner sticks only on a short screen (styles.css); anywhere
+   else it is a relative box, and an offset would draw it over the Back row. */
+@media (max-height: 500px) {
+  html.vt-host-artifact body.view-exercise .session-banner.visible {
+    top: env(safe-area-inset-top, 0px);
+  }
+}
+html.vt-host-artifact:has(body.view-exercise) {
+  scroll-padding-top: calc(var(--header-h, 58px) + var(--ex-chrome-h, 0px) + 0.5rem + env(safe-area-inset-top, 0px));
+}
+
+/* Accounts cannot work in this copy (no backend; Claude's frame reaches no
+   other site): the door to them would open a panel that can do nothing. The
+   local Pro trial does work here, so "Probar Pro" stays. */
+#btn-account {
+  display: none !important;
+}
+
+/* A calendar file (.ics) is not a type Claude's save dialog accepts
+   (downloads: rejected_extension), and a page in Claude's frame cannot ask
+   for the browser's notification permission: neither is offered. The daily
+   reminder inside the app keeps working. */
+#btn-ics-daily,
+#btn-ics-weekly,
+#reminder-modal .retain-hint,
+#chk-browser-notify {
+  display: none !important;
+}
+#reminder-modal .retain-check:has(#chk-browser-notify) {
+  display: none !important;
+}
+
+/* What this copy cannot do, before first use: a modal sheet over the page
+   (js/artifact-host.js opens it). It fits a 390 x 844 phone whole; on a
+   shorter screen it scrolls inside itself, clear of the status bar and the
+   home indicator. Written dialog#… so it wins over the shared dialog rule
+   below. */
+dialog#vt-host-notice {
+  width: min(32rem, calc(100% - 2rem));
+  max-height: calc(100dvh - 2rem - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+#vt-host-notice h2 {
+  margin: 0 0 0.5rem;
+  font-size: 1.15rem;
+  line-height: 1.3;
+}
+#vt-host-notice p {
+  margin: 0 0 0.4rem;
+  color: var(--text-muted);
+}
+.vt-host-limits {
+  margin: 0 0 1rem;
+  padding-left: 1.15rem;
+  font-size: 0.92rem;
+  line-height: 1.45;
+}
+.vt-host-limits li + li {
+  margin-top: 0.4rem;
+}
+#vt-host-notice a.btn {
+  text-decoration: none;
+}
+.vt-host-footer {
+  margin-top: 0.5rem;
+}
+@media (max-width: 480px) {
+  /* A thumb's width: one button to a row */
+  #vt-host-notice .vt-host-dialog-actions > .btn {
+    flex: 1 1 100%;
+  }
+}
+
+/* The page's own yes/no and text questions: Claude's frame shows no
+   confirm() or prompt(). */
+dialog.vt-host-dialog,
+#vt-host-notice {
+  width: min(420px, calc(100% - 2rem));
+  margin: auto;
+  padding: 1.25rem 1.35rem 1.15rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-card);
+  color: var(--text);
+  box-shadow: var(--shadow);
+}
+dialog.vt-host-dialog::backdrop,
+#vt-host-notice::backdrop {
+  background: rgba(6, 10, 16, 0.72);
+}
+dialog.vt-host-dialog p {
+  margin: 0 0 0.9rem;
+  line-height: 1.5;
+}
+dialog.vt-host-dialog input {
+  width: 100%;
+  min-height: var(--min-tap);
+  margin: 0 0 0.9rem;
+  padding: 0.5rem 0.7rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-soft);
+}
+.vt-host-dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  dialog.vt-host-dialog,
+  #vt-host-notice {
+    transition: none;
+  }
+}

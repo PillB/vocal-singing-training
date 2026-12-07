@@ -991,8 +991,17 @@
     const t = trackId === "vocal" ? "vocal" : "singing";
     const pick = (pair, k) => fill(pair[t][k === 1 ? 0 : 1], { n: k });
     const week = n ? `${pick(C.shareWeek, n)}${fill(C.shareGoal, { lo: g[0], hi: g[1] })} ` : "";
-    const url = global.location ? `${global.location.origin}${global.location.pathname}` : "";
-    return `${week}${pick(C.shareTotal, total)} ${fill(C.shareTail, { url })}`;
+    return `${week}${pick(C.shareTotal, total)} ${fill(C.shareTail, { url: shareUrl() })}`;
+  }
+
+  /**
+   * The address a shared sentence passes on. Inside a Claude artifact the
+   * page's own address is Claude's frame, which nobody else can open: the
+   * website's is the one to pass on.
+   */
+  function shareUrl() {
+    if (global.VTHost?.site) return global.VTHost.site;
+    return global.location ? `${global.location.origin}${global.location.pathname}` : "";
   }
 
   /* —— Rendering —— */

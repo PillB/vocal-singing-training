@@ -72,8 +72,11 @@ test("every mutation set runs in CI: the Node sets in contracts and node-mutatio
 // and so turned the thirteenth red without a measurement behind it.
 // mpPaid (PR #54's Mercado Pago set) is timed on that branch's two contracts runs of 2026-11-26 (22d949e,
 // job 139595001563, 0.93 s; 41d11d6, job 139642247558, 0.87 s).
+// artifact (the Claude artifact build, docs/67): 1.44 s on PR #70's contracts run of 2026-12-01 (974bf86, job
+// 142344440010, 22 mutants). The weight-ratchet and exact-commit tests came after it and made each run about a
+// quarter slower locally (3.6 to 4.5 s), so 1.8 s, rounded up to 2.
 // Any other set with no rate fails the budget below until one CI run of it is timed.
-export const SECONDS_PER_MUTANT = { audio: 5.6, pitch: 1.2, lint: 2.2, coaching: 0.2, sets: 0.2, ledger: 0.6, mpPaid: 1, claims: 0.2, path: 0.6, curriculum: 0.2, guards: 4.8, ops: 0.5 };
+export const SECONDS_PER_MUTANT = { audio: 5.6, pitch: 1.2, lint: 2.2, coaching: 0.2, sets: 0.2, ledger: 0.6, mpPaid: 1, claims: 0.2, path: 0.6, curriculum: 0.2, guards: 4.8, ops: 0.5, artifact: 2 };
 
 /** A run's expected minutes from its mutants and the measured rates, and the sets it runs that have no rate. */
 export function estimate(sets, counts, rates) {

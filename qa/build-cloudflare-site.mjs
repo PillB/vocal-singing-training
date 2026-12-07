@@ -20,13 +20,13 @@ function git(root, args) {
 }
 
 /** Git mode checking also rejects committed symlinks; untracked files cannot enter. */
-function blob(root, sha, path) {
+export function blob(root, sha, path) {
   const entry = git(root, ["ls-tree", sha, "--", path]);
   if (!entry.startsWith("100644 blob ")) throw new Error(`Static release: missing/non-regular committed file ${path}`);
   return git(root, ["show", `${sha}:${path}`]);
 }
 
-function publicAssets(root, sha) {
+export function publicAssets(root, sha) {
   const manifest = JSON.parse(blob(root, sha, "qa/asset-manifest.json"));
   const files = new Map();
   for (const [path, info] of Object.entries(manifest)) {
@@ -40,7 +40,7 @@ function publicAssets(root, sha) {
   return { files, manifest };
 }
 
-function practiceOnly(files, manifest, sha) {
+export function practiceOnly(files, manifest, sha) {
   const source = files.get(CONFIG);
   const needle = `apiBaseUrl: "${API}"`;
   if (typeof source !== "string" || source.split(needle).length !== 2) throw new Error("Static release: review changed backend configuration before publishing preview");

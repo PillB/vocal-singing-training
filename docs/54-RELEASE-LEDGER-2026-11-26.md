@@ -371,3 +371,87 @@ assertions or call a serial result equivalent to a parallel performance proof.
 All six isolated C14 inputs were independently checked through JSON
 persistence against the real reader and exact retained mutation: correct
 rejects, mutant accepts; hosted integrated browser proof remains required.
+
+## 2026-12-01 — Vocal Studio as a Claude artifact and installed app
+
+See [round67](67-CLAUDE-ARTIFACT-APP.md) for sources, the per-surface matrix,
+the build and host changes and the gates. Source baseline main1421c88. The
+website is unchanged in behaviour: the artifact is a second build of one
+commit (one inlined page, account backend closed), and the host files never
+load on the website (tested). Owner's rule (2026-11-30): every limit of the
+Claude copy is shown to the learner before use; that list is a modal sheet
+until "Continuar en Claude", reopened from the footer. Owner's choice
+(2026-12-01): hold. No app copy is published until Claude allows the
+microphone; the build, host and tests merge so that publishing then is one
+command (docs/67, "Decision: not published yet").
+
+Observed root causes: Claude's skeleton drops `<html>`/`<body>` attributes
+and pins a light color scheme; `confirm()`/`prompt()` answer at once; the
+frame refuses the microphone without a prompt (headless Chromium reports
+NotFoundError there, so the copy reads the frame's permissions policy, not
+the error name); links would navigate the frame; only a plain `#name`
+reaches the page; downloads are inert; the boot's busy marker never reached
+a body that already existed. Shared-path changes on the website: `askConfirm`/
+`askText`/`offerFile` fall back to the same `confirm`/`prompt`/download as
+before; `micRefusedByHost` is false without `VTHost`; `shareUrl` returns the
+page's own address without `VTHost`. The C17, PX26 and PX41 mutant anchors
+and the EGRESS register follow the export's move into `offerFile`.
+
+Simulated source drift: seventeen drift cases (no CSP meta, missing or
+unpaired drop markers, defer, an external script, `</script>`, `<!--`,
+`</style>`, `@import`, an unlisted script, a modulepreload, missing host
+files, two bodies, no footer, two footers, the swapped footer key gone, a
+script held in a `<template>` for a loader, as PR #76's lazy practice
+runtime does) each fail the build for their own named reason. Four of them used to pass on a
+stale fixture manifest instead (the fixture wrote assets before the edit);
+fixed, and the reason is now asserted.
+
+Validation: `artifact` mutants 26/26 killed (4.5 s each locally; 1.44 s
+each on the hosted contracts run of 974bf86, so SECONDS_PER_MUTANT is 2);
+`artifactui` 27/27 killed locally with this container's Chromium (CF25 first
+survived as a fixed 32rem width, which the dialog's own max-width clamps; it
+is now a desktop min-width, a real overflow at 390 px). CF2 first survived
+because IJA4 called `VTHost.prompt` directly; it now renames a profile
+through the app's own button. Emulated-frame spec 23/23. CI on 974bf86 was
+green in every job, `artifactui` included. WebKit and real devices are not
+verified here; the Fit Check probe still has no runs. Core 1688 tests, 1684
+pass, 0 fail, 4 known payment TODOs. Reports, admin and frame specs 102/102.
+The website's own browser specs for the shared paths at 974bf86 (billing,
+export, local day, history and plan, voice path, rating, accounts and
+profiles, frame guard, boot, plan design, Safari recovery): 286 of 287 at six
+workers; the one failure ("a save that waits for the owner's answer", which
+reaches none of the changed code) passed alone and 92 of 92 at six workers
+with each test run twice. Kept as a load flake, not fixed or retried in CI.
+
+Weight: the page is 1,054,890 bytes gzipped at 809520f; `LIMITS.gzipBytes`
+(1,100,000) is a ratchet (a planted 120 KB script fails it; 100 KB of slack
+asks for it to come down). AR23 and AR24 are killed. The website's own
+bundling and first-load budget are a separate thread.
+
+Independent review (four areas, each finding verified by a second reader):
+eight confirmed, one rejected. Defects fixed: Enter in the in-page name box
+pressed Cancel, the form's first submit button (IJA4, CF21); the routine
+banner in portrait was offset by the status-bar inset over the Back row
+(IJA14b, CF22, CF23); an inlined reports.js had no `?v=`, so a report named
+no build, and now names `claude-artifact@<commit>` (IJA15, CF24; the
+website's stamp is unchanged); a tree or tag id passed the 40-hex check and
+was recorded as the source (`exactCommit`, AR25). Tests that could not fail:
+IJA13 measured a 980 px frame (the emulated viewer had no viewport tag;
+CF25), IJA12 passed on the static home even if start-up threw (CF26), the
+app's export never went through Claude's save in a test (IJA10b, CF27), and
+the IJA1 mutants' filter ran eight other tests. Rejected: a script outside
+`<head>`/`<body>` would be dropped; no committed index.html has one and the
+HEAD build test would catch it. Flake root cause: IJA14 read the distance to
+scroll once while the app was still scrolling the exercise and the stage was
+growing, under `scroll-behavior: smooth`; it now scrolls by what each row
+still lacks until both are stuck (12/12 on repeat).
+
+Five red-team lenses: a learner who never reads the list (Escape keeps it
+coming back; the exercise's own microphone message repeats the key limit);
+a page that drifts (each refusal named); a link or hash crafted to leave the
+frame (only `#ex-<id>` is translated; other links open the website in a new
+tab); privacy (no request leaves the frame, IJA2; nothing new is sent); a
+viewer without Claude's capabilities (IJA9). Four aesthetic passes: desktop
+1280x800 and phone 390x844 and 390x664 screenshots of the sheet; the footer
+at 390; the sheet's buttons one to a row under 480 px; no sideways scroll
+(IJA13). These are emulated, not human or device sign-off.

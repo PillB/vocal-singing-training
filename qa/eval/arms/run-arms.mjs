@@ -26,7 +26,7 @@ import { Worker, isMainThread, parentPort, workerData } from "node:worker_thread
 import { loadSinging, loadHigh, loadCorpus, mixFor, liveFrames, selectTracks, hasFamily, REAL_FAMILIES, PIANO_INTERVALS, SR, VOCALSET_TRACKERS } from "../noise-benchmark.mjs";
 import { shippedDetector, readWav } from "../pitch-benchmark.mjs";
 import { trackCounts, bySinger, singerBootstrap, addTrackCounts, allMetricsOf, secondOpinion } from "../noise-metrics.mjs";
-import { resample } from "../noise-mix.mjs";
+import { resample, activeLevel } from "../noise-mix.mjs";
 import { armVerdict } from "../noise-arms.mjs";
 import { workletProcessor, rnnoise, aec3, measureDelay, advance, through, floatWav } from "./runtime.mjs";
 import { pcm16Wav, captureAll } from "./chrome-ns.mjs";
@@ -119,12 +119,29 @@ async function workerMain() {
   }
 }
 
-/** A mixture as the trackers read it: 16 kHz float WAV, in one of four folders (one tracker process each). */
+/** The active level (P.56) a tracker's input is scaled to. */
+export const TRACKER_LEVEL_DB = -26;
+
+/**
+ * A mixture as a tracker reads it: 16 kHz, scaled to an active level of
+ * -26 dBov. PESTO's voicing is a classifier on the input's energy, so its
+ * 0.5 bar is a level gate: at Vocadito's own levels it drops most notes of
+ * its quieter singers (amendment 13). A live use would need a gain stage
+ * to deliver this level; both trackers get it, the detector does not.
+ */
+export function trackerInput(x, sr = SR) {
+  const y = resample(x, sr, 16000);
+  const { db } = activeLevel(y, 16000);
+  const g = Number.isFinite(db) ? 10 ** ((TRACKER_LEVEL_DB - db) / 20) : 1;
+  return y.map((v) => v * g);
+}
+
+/** A mixture as the trackers read it: a float WAV of trackerInput, in one of four folders (one tracker process each). */
 function dumpForTrackers(dir, job, t, x) {
   const name = `${job.id}__${t.id}`.replace(/[^\w.@+-]+/g, "_") + ".wav";
   const part = path.join(dir, `part${[...name].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % 4}`);
   mkdirSync(part, { recursive: true });
-  writeFileSync(path.join(part, name), floatWav(resample(x, SR, 16000), 16000));
+  writeFileSync(path.join(part, name), floatWav(trackerInput(x), 16000));
   return name;
 }
 
@@ -393,7 +410,7 @@ function trackerReport(arm, rows, tout, boot, args) {
   const measured = tout.lookaheadMs[arm];
   const delayMs = measured == null ? null : Math.max(measured, DOCUMENTED_LOOKAHEAD_MS[arm]);
   const entry = trackerEntry(arm, rows, { delayMs, realTimeFactor: tout.seconds[arm] / tout.audioSeconds, licence: LICENCES[arm], boot });
-  return { ...entry, method: { fold: "test", stride: args.stride, voicedAt: TRACKER_VOICED[arm], lookaheadMeasuredMs: measured, lookaheadDocumentedMs: DOCUMENTED_LOOKAHEAD_MS[arm], runAs: "its Python package at 16 kHz, each frame read at the annotation's time (its look-ahead is the delay)" } };
+  return { ...entry, method: { fold: "test", stride: args.stride, voicedAt: TRACKER_VOICED[arm], inputLevelDb: TRACKER_LEVEL_DB, lookaheadMeasuredMs: measured, lookaheadDocumentedMs: DOCUMENTED_LOOKAHEAD_MS[arm], runAs: "its Python package at 16 kHz, each frame read at the annotation's time (its look-ahead is the delay)" } };
 }
 
 if (isMainThread && process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();

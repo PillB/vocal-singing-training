@@ -364,3 +364,24 @@ to check that the code ran, and before any arm was run on the test fold.
   with it and it stays a separately loaded module a user can replace; MIR-1K's
   own terms must be read before any weights ship. Recorded as `ok`, with
   these conditions on the card; a "go" for PESTO would carry them.
+
+## 13. Amendment, 2026-12-07: the trackers' input level, before the full arms run
+
+A quick run (two test singers, not reported) found PESTO naming the right
+note on 99 % of the annotated frames of a quiet recording (vocadito 3,
+RMS about -38 dBFS) yet voicing only 4 % of them at the 0.5 bar. Its
+confidence is not a voicing probability: `pesto/model.py` computes it with
+a classifier on the input's energy, so the bar is a level gate. Scaled up
+12 dB, the same recording's median confidence went from 0.19 to 1.0.
+SwiftF0's confidence did not move with level.
+
+Judging PESTO at Vocadito's raw levels would reject it for the recording
+level of its singers, not for its pitch. An expert would either calibrate
+the bar per level or fix the level; the second is the one a live app can
+do. So both trackers now hear every mixture scaled to an active level of
+-26 dBov (P.56 over the whole mixture; `trackerInput` in
+`qa/eval/arms/run-arms.mjs`). The detector keeps hearing the raw level, as
+it does in the app. The trade-off, stated on the card: a live use of PESTO
+needs a gain stage in front of it that holds this level, which the arms
+do not model, and the whole-mixture level uses audio a live gain stage
+would not yet have. The criteria, the bar and the folds are unchanged.

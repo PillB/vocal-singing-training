@@ -17,11 +17,12 @@ import zlib from "node:zlib";
 import { createRequire } from "node:module";
 import { activeLevel, rmsDb, mixAtSnr, resample, convolve, phoneBand, bedSlice, eventTrack, alignRir } from "../../qa/eval/noise-mix.mjs";
 import { noteCounts, noteMetricsOf, annotatorAgreement, riskCounts, riskCoverage, lockCounts, lockMetricsOf, trackCounts, bySinger, singerBootstrap, parseNotes, modeOnlyCounts, addTrackCounts, allMetricsOf, silverLabels, silverNotes } from "../../qa/eval/noise-metrics.mjs";
-import { pianoTrack, liveFrames, movedBeyond, decSixBreaches, modeLockCounts, SR, loadFolds, controlVerdicts, noiseGateBreaches, conditions, loadHigh, CLARITY_EDIT, BLEED_EDIT, edgeSnr, bandEdges } from "../../qa/eval/noise-benchmark.mjs";
+import { pianoTrack, liveFrames, movedBeyond, decSixBreaches, modeLockCounts, SR, loadFolds, controlVerdicts, noiseGateBreaches, conditions, loadHigh, CLARITY_EDIT, BLEED_EDIT, edgeSnr, bandEdges, REAL_FAMILIES } from "../../qa/eval/noise-benchmark.mjs";
 import { shippedDetector, readF0Csv } from "../../qa/eval/pitch-benchmark.mjs";
 import { prng } from "../../qa/eval/pitch-metrics.mjs";
 import { openRemoteZip, tarParser, cropWav, unwrap32, rewrapOffsets, buildCorpus, sha256, fetchTarMembers } from "../../qa/eval/corpus/fetch-corpus.mjs";
 import { reproBreaches, pyinRow } from "../../qa/eval/repro-check.mjs";
+import { cardSection, currentSection, CARD, REPORT as CARD_REPORT, ARMS as ARMS_REGISTRY, FAMILY_NAMES } from "../../qa/eval/noise-card.mjs";
 import { EventEmitter } from "node:events";
 import { Readable } from "node:stream";
 
@@ -527,6 +528,16 @@ test("the full run plants the controls; a quick run does not", () => {
   assert.deepEqual(high, ["high:clean", "high:piano-single+0@0", "high:piano-single+0@10", "high:piano-single-12@0", "high:piano-single-12@10", "high:piano-loop+0@0", "high:piano-loop+0@10"], "without the noise corpus, the piano rows only");
 });
 
+test("each room response is its own row, though BUT names every response file alike", () => {
+  const ir = (spk, fold) => ({ clip: { room: "VUT_FIT_L207", roomKind: "small office", rt60s: 1.3, micDistanceM: 1.1, member: `./VUT_FIT_L207/MicID01/${spk}/01/RIR/IR_sweep_15s_45Hzto22kHz_FS16kHz.v00.wav`, fold }, x: new Float32Array([1]) });
+  const corpus = { room: { cal: [ir("SpkID03_20171229_S", "cal"), ir("SpkID02_20171229_T", "cal")], test: [ir("SpkID02_20171227_S", "test")] } };
+  const rooms = conditions(corpus, { quick: false }).filter((c) => c.room);
+  assert.equal(rooms.length, 6, "three responses, each clean and with the living room at 10 dB");
+  assert.equal(new Set(rooms.map((c) => c.id)).size, 6, "no two rows share an id, so no row pools two positions");
+  assert.deepEqual(rooms.map((c) => c.onlyFold), ["cal", "cal", "cal", "cal", "test", "test"]);
+  assert.deepEqual([rooms[0].rt60s, rooms[0].micDistanceM], [1.3, 1.1], "the card can say which room and how far");
+});
+
 test("the nightly gate: a shipped row 1 point worse than committed fails, a control row or a better row does not", () => {
   const committed = { rows: [row("babble@0", { noteAcc45: iv(0.8), RPA: iv(0.7), noteWrong: iv(0.05), lock: iv(0.01) })] };
   const same = { rows: [row("babble@0", { noteAcc45: iv(0.795), RPA: iv(0.75), noteWrong: iv(0.05), lock: iv(0.0) })] };
@@ -605,4 +616,26 @@ test("band edges: the SNR where note accuracy falls 5 points under clean (amber)
 test("Vocadito note files parse to onset, pitch and duration", () => {
   assert.deepEqual(parseNotes("0.452789116,104.585,0.081269841\n\n1.3,120.5,0.2\n"), [{ start: 0.452789116, f0: 104.585, dur: 0.081269841 }, { start: 1.3, f0: 120.5, dur: 0.2 }]);
   assert.ok(readF0Csv);
+});
+
+
+test("the model card's real-noise section is the committed report's, row for row, with singer intervals and every arm judged", () => {
+  const report = JSON.parse(readFileSync(CARD_REPORT, "utf8"));
+  const registry = JSON.parse(readFileSync(ARMS_REGISTRY, "utf8"));
+  const card = readFileSync(CARD, "utf8");
+  const section = currentSection(card);
+  assert.ok(section, "the card has the section's markers");
+  assert.equal(section, cardSection(report, registry), "run `node qa/eval/noise-card.mjs --write` after a new report");
+  for (const fam of REAL_FAMILIES) {
+    for (const snr of [0, 10, 20]) {
+      const line = section.split("\n").find((l) => l.startsWith(`| ${FAMILY_NAMES[fam]} | ${snr} dB |`));
+      assert.ok(line, `${fam} at ${snr} dB has a row`);
+      assert.match(line.split(" | ")[2], /^\d+\.\d % \(\d+\.\d to \d+\.\d\)$/, `${fam} at ${snr} dB: notes within 45 c with its singer interval`);
+    }
+  }
+  assert.ok(report.rows.find((r) => r.id === "clean").test.singers >= 10, "the test fold's singers, not a quick run's two");
+  for (const a of registry.arms) assert.match(section, new RegExp(`\\| ${a.name} \\| \\*\\*(go|no-go)\\*\\* \\|`), `${a.name} is judged go or no-go on the card`);
+  const moved = structuredClone(report);
+  moved.rows.find((r) => r.id === "babble@0").test.noteAcc45.point -= 0.01;
+  assert.notEqual(cardSection(moved, registry), section, "one point moved in the report changes the card: the comparison can fail");
 });

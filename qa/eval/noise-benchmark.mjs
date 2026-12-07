@@ -91,9 +91,17 @@ export function loadHigh(corpusDir, trackersFile, folds = loadFolds()) {
 
 /** A clip's audio at SR, cut to its `use` window when it has one (DEMAND's two folds share one file). */
 function clipAudio(dir, c) {
+  // Resampling the corpus takes about a minute; each clip's result is kept beside it, keyed by its hash and window
+  const cache = `${outPath(dir, c)}.${c.sha256.slice(0, 12)}.${c.use ? `${c.use.start}-${c.use.sec}` : "all"}.${SR}.f32`;
+  if (existsSync(cache)) {
+    const b = readFileSync(cache);
+    return new Float32Array(b.buffer, b.byteOffset, b.length / 4).slice();
+  }
   const w = readWav(outPath(dir, c));
   const x = c.use ? w.x.subarray(Math.round(c.use.start * w.sr), Math.round((c.use.start + c.use.sec) * w.sr)) : w.x;
-  return w.sr === SR ? Float32Array.from(x) : resample(x, w.sr, SR);
+  const y = w.sr === SR ? Float32Array.from(x) : resample(x, w.sr, SR);
+  writeFileSync(cache, Buffer.from(y.buffer, y.byteOffset, y.length * 4));
+  return y;
 }
 
 /** The built corpus, by family and fold: { [family]: { cal: [{ clip, x }], test: [...] } }. */
@@ -250,9 +258,11 @@ function roomConditions(corpus) {
   const out = [];
   for (const fold of ["cal", "test"]) {
     for (const r of corpus.room?.[fold] || []) {
-      const id = `room-${r.clip.room}-${path.basename(r.clip.member, ".wav")}`;
-      out.push({ id, family: "clean", room: r.x, onlyFold: fold, roomKind: r.clip.roomKind });
-      out.push({ id: `${id}+living10`, family: "demand-living", snrDb: 10, room: r.x, onlyFold: fold, roomKind: r.clip.roomKind });
+      // The whole member path: BUT names every response file alike, so its folders tell positions apart.
+      const id = `room-${r.clip.member.replace(/^\.\//, "").replace(/\.wav$/, "").replace(/\//g, "-")}`;
+      const about = { roomKind: r.clip.roomKind, rt60s: r.clip.rt60s, micDistanceM: r.clip.micDistanceM };
+      out.push({ id, family: "clean", room: r.x, onlyFold: fold, ...about });
+      out.push({ id: `${id}+living10`, family: "demand-living", snrDb: 10, room: r.x, onlyFold: fold, ...about });
     }
   }
   return out;
@@ -624,7 +634,7 @@ export async function runNoiseBenchmark(args) {
   const t0 = performance.now();
   const results = await runParallel(jobs, { data: args.data, corpusDir: args.corpus, silver, stride: args.stride, quick: args.quick, workers: args.workers });
   const boot = { reps: args.quick ? 200 : 2000, seed: 7 };
-  const rows = conds.map((c) => ({ ...summarise(c, results.get(c.id), boot), ...(c.roomKind ? { roomKind: c.roomKind } : {}), ...(c.band ? { band: c.band } : {}) }));
+  const rows = conds.map((c) => ({ ...summarise(c, results.get(c.id), boot), ...(c.roomKind ? { roomKind: c.roomKind, rt60s: c.rt60s, micDistanceM: c.micDistanceM } : {}), ...(c.band ? { band: c.band } : {}) }));
   const decSix = results.get("control-decsix") || null;
   const pitchReport = JSON.parse(readFileSync(args["pitch-report"] || path.join(ROOT, "docs/eval/pitch-benchmark-vocadito.json"), "utf8"));
   return {

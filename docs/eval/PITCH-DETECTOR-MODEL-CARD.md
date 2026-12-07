@@ -234,6 +234,21 @@ holds that line: a wrong note on more than 10 % of the frames answered at
 committed report fails the run (`NOISE_WRONG_MAX`, `NOISE_RPA_DROP`), so
 that saying nothing everywhere cannot pass it.
 
+### Real noise, rooms and the app's piano (provisional)
+
+Real recordings of homes, streets, a bus, television stand-ins, a second
+singer and the app's own piano, mixed under the singing at an active-level
+signal-to-noise ratio (ITU-T P.56, both sides), as the plan pre-registered
+([NOISE-BENCHMARK-PLAN.md](NOISE-BENCHMARK-PLAN.md)). The bands at the end
+are provisional: they come from mixtures, not from learners' rooms, and the
+app does not show them yet. Every number below is written by
+`node qa/eval/noise-card.mjs --write` from
+[noise-benchmark.json](noise-benchmark.json); a test fails when the two
+disagree.
+
+<!-- noise-card:start (written by qa/eval/noise-card.mjs from docs/eval/noise-benchmark.json) -->
+<!-- noise-card:end -->
+
 ### Ablations
 
 Paired difference against the shipped detector, in percentage points (cents
@@ -323,9 +338,13 @@ either side of it.)
   learners are mostly untrained Spanish speakers on phones. Andrew Ng's rule
   applies: the dev set must look like deployment. A consented set of learner
   recordings with corrected F0 is the next step.
-- **Noise is synthetic** (white and pink). Real rooms (fans, traffic,
-  television, reverberation) and phone automatic gain control are untested
-  here.
+- **Real noise is mixed, not recorded in a room.** The real-noise section
+  adds recorded homes, streets, television stand-ins, a second singer, the
+  app's piano, eight measured rooms and three phone bands, but each is
+  mixed under a clean studio voice: no learner sang in those rooms, the
+  rooms are reverberant halls and offices (RT60 1.0-1.65 s), and phone
+  automatic gain control is untested. Its bands are provisional until a
+  room check.
 - **Level:** the engine's gain at the default sensitivity is applied to
   recordings at their own level; the app's real input level depends on the
   device and its automatic gain.

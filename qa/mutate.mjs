@@ -223,7 +223,11 @@ const NOISE_EVAL = [
   ["NB54 the bleed control edits a line that is not shipped", "qa/eval/noise-benchmark.mjs", '"this.state.refBlank = this.profile.refBlankMs == null ? 250 : this.profile.refBlankMs;", "this.state.refBlank = 0;"]', '"this.state.refBlank = this.profile.refBlankMs == null ? 300 : this.profile.refBlankMs;", "this.state.refBlank = 0;"]', "planted defects"],
   ["NB55 amber at 10 points under clean", "qa/eval/noise-benchmark.mjs", "amberDrop: 0.05,", "amberDrop: 0.1,", "band edges"],
   ["NB56 red ignores wrong notes", "qa/eval/noise-benchmark.mjs", "  return { amber, red: num(redAcc) >= num(redWrong) ? redAcc : redWrong,", "  return { amber, red: redAcc,", "band edges"],
-  ["NB57 band edges snap to the grid", "qa/eval/noise-benchmark.mjs", "    return Math.round(b * 10) / 10;", "    return hi.snr;", "band edges"]
+  ["NB57 band edges snap to the grid", "qa/eval/noise-benchmark.mjs", "    return Math.round(b * 10) / 10;", "    return hi.snr;", "band edges"],
+  ["NB58 the card's family rows skip 10 dB", "qa/eval/noise-card.mjs", "export function familyTable(report, snrs = [0, 10, 20]) {", "export function familyTable(report, snrs = [0, 20]) {", "real-noise section"],
+  ["NB59 a card cell drops its singer interval", "qa/eval/noise-card.mjs", "const cell = (m) => (m && m.point != null ? `${pct(m.point)}${span(m)}` : \"-\");", "const cell = (m) => (m && m.point != null ? pct(m.point) : \"-\");", "real-noise section"],
+  ["NB60 the card's arms keep the registry's word instead of the report's", "qa/eval/noise-card.mjs", "    const { verdict, failed } = armVerdict(a, registry, report);", "    const { verdict, failed } = { verdict: a.verdict, failed: [] };", "real-noise section"],
+  ["NB61 rooms are named by their response file, so positions of one room share a row", "qa/eval/noise-benchmark.mjs", "const id = `room-${r.clip.member.replace(/^\\.\\//, \"\").replace(/\\.wav$/, \"\").replace(/\\//g, \"-\")}`;", "const id = `room-${r.clip.room}-${path.basename(r.clip.member, \".wav\")}`;", "each room response"]
 ].map(([name, file, from, to, only]) => ({ name, file, from, to, cmd: node([`--test-name-pattern=${only}`, "tests/node/noise-benchmark.test.mjs"]) }));
 
 // The arms' verdicts and the gate's integrity (qa/eval/noise-arms.mjs, qa/eval/gate-guard.mjs): an arm without a go must
@@ -256,7 +260,9 @@ const ARMS_EVAL = [
   ["NA25 a note the tracker cannot read keeps the detector's reading", "qa/eval/noise-metrics.mjs", "    if (a != null && b != null && Math.abs(1200 * (a - b)) < tol) continue;", "    if (a != null && (b == null || Math.abs(1200 * (a - b)) < tol)) continue;", "second opinion"],
   ["NA26 S2's coverage keeps the sign of the not-measured change", "qa/eval/arms/run-arms.mjs", "cleanCoverage: nm ? { point: -nm.point, lo95: -nm.hi95, hi95: -nm.lo95 } : null", "cleanCoverage: nm ? { point: nm.point, lo95: nm.lo95, hi95: nm.hi95 } : null", "tracker's entry"],
   ["NA27 the fake microphone clips instead of scaling", "qa/eval/arms/chrome-ns.mjs", "  const gain = peak > 0.98 ? 0.98 / peak : 1;", "  const gain = 1;", "fake microphone"],
-  ["NA28 the capture is kept from its start, not its lag", "qa/eval/arms/chrome-ns.mjs", "  out.set(y.subarray(lag, lag + x.length));", "  out.set(y.subarray(0, x.length));", "fake microphone"]
+  ["NA28 the capture is kept from its start, not its lag", "qa/eval/arms/chrome-ns.mjs", "  out.set(y.subarray(lag, lag + x.length));", "  out.set(y.subarray(0, x.length));", "fake microphone"],
+  ["NA29 a tracker hears the recording at its own level", "qa/eval/arms/run-arms.mjs", "const g = Number.isFinite(db) ? 10 ** ((TRACKER_LEVEL_DB - db) / 20) : 1;", "const g = 1;", "hears every recording"],
+  ["NA30 a silent recording becomes NaN for a tracker", "qa/eval/arms/run-arms.mjs", "const g = Number.isFinite(db) ? 10 ** ((TRACKER_LEVEL_DB - db) / 20) : 1;", "const g = 10 ** ((TRACKER_LEVEL_DB - db) / 20);", "hears every recording"]
 ].map(([name, file, from, to, only]) => ({ name, file, from, to, cmd: node([`--test-name-pattern=${only}`, "tests/node/noise-arms.test.mjs"]) }));
 
 export const MUTANTS = {

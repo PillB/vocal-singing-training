@@ -248,7 +248,8 @@ test("each in-process arm has a licence judgement, and fetching checks the pre-r
   }
 });
 
-import { trackerFrames, trackerEntry } from "../../qa/eval/arms/run-arms.mjs";
+import { trackerFrames, trackerEntry, trackerInput, TRACKER_LEVEL_DB } from "../../qa/eval/arms/run-arms.mjs";
+import { activeLevel } from "../../qa/eval/noise-mix.mjs";
 import { pcm16Wav, alignCapture } from "../../qa/eval/arms/chrome-ns.mjs";
 import { secondOpinion, noteCounts, noteMetricsOf } from "../../qa/eval/noise-metrics.mjs";
 
@@ -258,6 +259,17 @@ test("a tracker is read at each annotation's time: its nearest frame, voiced onl
   const f = trackerFrames(frames, out, 0.5);
   assert.deepEqual(f.map((x) => x.est), [221, null, 330], "0.1 s reads the 0.096 frame, 0.2 s is below the bar, 0.3 s reads 0.304");
   assert.deepEqual(f.map((x) => [x.t, x.ref, x.intf]), [[0.1, 220, null], [0.2, 220, null], [0.3, 0, 330]], "times, labels and the interferer are the detector's");
+});
+
+test("a tracker hears every recording at -26 dBov, so an energy-gated voicing cannot drop a quiet singer", () => {
+  const sr = 44100;
+  const tone = (amp) => Float32Array.from({ length: sr }, (_, i) => (i < sr / 2 ? amp * Math.sin((2 * Math.PI * 220 * i) / sr) : 0));
+  const quiet = trackerInput(tone(0.01), sr);
+  const loud = trackerInput(tone(0.5), sr);
+  assert.equal(quiet.length, 16000, "resampled to 16 kHz");
+  for (const y of [quiet, loud]) assert.ok(Math.abs(activeLevel(y, 16000).db - TRACKER_LEVEL_DB) < 0.5, `active level ${activeLevel(y, 16000).db.toFixed(2)} dB is -26`);
+  assert.ok(Math.abs(Math.max(...quiet) / Math.max(...loud) - 1) < 0.01, "34 dB apart in, the same out");
+  assert.deepEqual([...trackerInput(new Float32Array(sr), sr)].slice(0, 3), [0, 0, 0], "silence stays silence, not NaN");
 });
 
 test("second opinion: a note keeps the detector's reading only when the tracker reads it within 45 cents", () => {

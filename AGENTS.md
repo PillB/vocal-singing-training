@@ -232,7 +232,7 @@ drops one script routes its bundle with `tests/helpers/bundles.js`
 (`js/bundles/practice.js`) arrives after the app is ready: a test that reads
 its globals (`VTPracticeModes`, `VTViz`, ...) before opening an exercise
 waits for it with `runtimeReady(page)` from the same helper. See
-[docs/64](./docs/64-FIRST-LOAD-BUNDLES.md) for the first-load budget.
+[docs/71](./docs/71-FIRST-LOAD-BUNDLES.md) for the first-load budget.
 
 Every page carries the same Content Security Policy meta. An inline
 `<script>` needs its sha256 in `script-src` (`tests/node/csp.test.mjs` says

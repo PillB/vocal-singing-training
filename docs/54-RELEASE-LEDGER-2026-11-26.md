@@ -374,7 +374,7 @@ rejects, mutant accepts; hosted integrated browser proof remains required.
 
 ## 2026-12-07 — First load: bundles, a lazy exercise runtime, a CI budget
 
-See [docs/64](64-FIRST-LOAD-BUNDLES.md) for the measurements, the design and
+See [docs/71](71-FIRST-LOAD-BUNDLES.md) for the measurements, the design and
 every trade-off. Base main 1421c88.
 
 Observed root cause: index.html ran 57 parser-blocking scripts, each a

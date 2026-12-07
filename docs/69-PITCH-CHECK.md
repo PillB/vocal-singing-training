@@ -64,16 +64,64 @@ every animation frame of a run).
   in the record. The SSAP corrects octave jumps between adjacent samples with a
   300 c smoothness tolerance; both are target-blind.
 - **Abstention.** Under 250 ms voiced is "no medido" (`short`), silence is
-  "no medido" (`silence`), a pattern note with no segment is `missing`. None of
-  them is a hit or a miss. A check with under 60 % of its notes measured has
+  "no medido" (`silence`), a pattern note with no segment is `missing`, and a
+  note read fewer than 11 times a second is `few` (a slow device, below).
+  None of them is a hit or a miss. A check with under 60 % of its notes measured has
   **no outcome** ("no hay resultado"), never a number built on a few notes.
 - **The app's own sound** is never the learner's note: frames while the piano
   or voice model sounds are excluded, and the answer window opens only after
   the stimulus's tail (browser test with the speaker routed into the synthetic
   microphone at full level and a silent learner: 0 notes measured; mutant PU2).
-- **Patterns** are split at pitch steps (60 c held 4 frames) inside voiced
-  runs; with no clear steps, by time, and that note carries flag 4 ("split by
-  time"). Three notes sung for four leave the fourth `missing`, never shifted.
+- **Patterns** are split at pitch steps inside voiced runs: the line sits over
+  60 c from the current note, on one pitch, for 67 ms (four frames at 60 fps)
+  and two readings in a row. A piece too short to be measured (under 250 ms)
+  inside one voiced line is a glide, joined to the note it leads into: a
+  beginner's scoop belongs to its note, and the trim of the note's first
+  quarter sets it aside. With no clear steps a pattern is split by time, and
+  that note carries flag 4 ("split by time"). Three notes sung for four leave
+  the fourth `missing`, never shifted.
+- **Scoops** (red-team finding). Before glides were joined, a 100 ms scoop
+  from 1.5 semitones under each note became a note of its own and pushed the
+  real ones onto the wrong targets: 3 of 48 pattern notes unmeasured and one
+  stored 273 c off where 0–60 c was sung. Synthetic sweep after the fix (12
+  patterns × apart/legato × 2 seeds, 0.6 s notes):
+
+  | Scoop | Measured | Worst error | Hit/miss at 50 c changed |
+  |---|---|---|---|
+  | 150 ms from −200, −100 or +150 c | 96/96 each | 3–4 c | 0 |
+  | 200 ms from −200 c | 96/96 | 9 c | 13 (notes sung 45 c off read past 50) |
+  | 250 ms from −200 c | 96/96 | 113 c | 33 |
+
+  Up to 150 ms a scoop changes nothing. At 200 ms its tail reaches the
+  central half and pulls the note toward where it started, a few cents, which
+  is what was sung there. At 250 ms (two semitones, 40 % of the note) a glide
+  long enough to be measured can still be taken for a note: a known limit,
+  which the pilot's recordings will size.
+- **Slow devices.** The app reads the pitch once per drawn frame, so how many
+  readings a note gets depends on the device. Each reading counts the wall
+  time since the one before (capped at 200 ms, a stall), not the engine's
+  frame time, which stops at 50 ms and made a slow phone's 0.5 s note read as
+  0.25 s, "too short". A note read fewer than 11 times a second is `few`:
+  readings that sparse land near one phase of a 5–7 Hz vibrato. Synthetic
+  sweep (±30 c vibrato at 4.5, 5.5, 6.5 and 7 Hz, 192 pattern notes and 24
+  single notes per rate, the app's detector):
+
+  | Frames a second | Pattern notes, worst / mean error | Single notes, worst / mean |
+  |---|---|---|
+  | 57 | 6.3 / 2.4 c | 1.6 / 0.6 c |
+  | 19 | 7.0 / 2.5 c | 2.2 / 0.9 c |
+  | 14 | 8.0 / 3.0 c | 1.7 / 0.5 c |
+  | 11.5 | 7.7 / 2.4 c | 2.5 / 1.0 c |
+  | 9.6 | 23.9 / 3.5 c without the rule; `few` with it | 3.6 / 1.8 c; `few` |
+  | 8.2 | 24.8 / 6.6 c without the rule; `few` with it | 6.4 / 2.2 c; `few` |
+
+  At 11.5 frames a second or more the check measures as well as at 57; below
+  it a note is "no medido", never a number up to 25 c off. The record keeps
+  the device's mean frame time (`env.frameMs`) and the share of the check
+  spent in frames under 11 a second (`env.slowShare`), so the pilot can set
+  checks from struggling devices apart. A check left without an
+  outcome by slow readings says so ("Cierra otras apps y pestañas"), not "find
+  a quieter room".
 - **Error criterion:** a note within ±50 c is correct (the SSAP's; its
   automated error rates matched hand-coded analyses at r(27) = .92 in ideal
   conditions and r(68) = .85 in a classroom, Pfordresher & Demorest 2020).
@@ -88,7 +136,7 @@ every animation frame of a run).
   poor 120 ± 60), each run twice through the app's own detector:
   pooled SD of differences 8.9 c, SEM 6.3 c, **MDC95 = 1.96·√2·SEM = 17.5 c**,
   ICC(2,1) = 0.973 (Weir 2005; Shrout & Fleiss 1979, whose worked example the
-  test reproduces at .29). By tier: 5.5 / 16.8 / 25.9 c. Rounded up to 18.
+  test reproduces at .29). By tier: 5.4 / 16.8 / 26.0 c. Rounded up to 18.
 - **A change counts** only when it is larger than both the MDC95 and this
   learner's own noise, 1.96 standard errors of the difference of the two means
   from each check's note-to-note spread. Anything smaller reads "sin cambio
@@ -99,7 +147,8 @@ every animation frame of a run).
 ## 5. Records and sync
 
 - Stored per profile (`vt_pitch_checks_v1`, synced as `pitchChecks`): protocol,
-  key, duration, environment (processed input, sample rate), the summary, and
+  key, duration, environment (processed input, sample rate, the mean frame
+  time `frameMs`, the share in slow frames `slowShare`), the summary, and
   **every note** packed as `[target, raw cents, absolute cents, voiced ms,
   spread, flags, reason]` (about 2 KB a check; `trialsOf` reads them back and a
   test proves `summarize(trialsOf(record))` equals the stored summary).
@@ -124,6 +173,9 @@ every animation frame of a run).
   for the "roots" metric only when every note locked, as before.
 - These are still practice numbers, measured with feedback on screen. They are
   never the learning outcome.
+- **Limitation:** notes are kept when the take ends through Stop (the path that
+  saves the take). A learner who leaves the page mid-take keeps neither the
+  take nor its notes, as before.
 
 ## 7. Where the number is used
 
@@ -151,8 +203,11 @@ every animation frame of a run).
 5. **Abstention over imputation.** Fewer numbers for quiet or noisy learners;
    in exchange, no number built on silence. The 60 % rule can leave a learner
    with "no hay resultado"; the screen says why and how to retry.
-6. **Processed input (AGC, noise suppression) is recorded, not refused.** The
-   detector reads pitch, which processing changes little; loudness is not used.
+6. **Processed input (AGC, noise suppression) is recorded, not refused.**
+   Gain control does not move F0, and loudness is not used. Noise suppression
+   can cut a held note (a steady tone looks like noise to it), which shows as
+   unmeasured notes rather than wrong cents; the record keeps the flag so the
+   pilot can compare processed and unprocessed checks. Not yet measured.
 7. **Practice notes flagged, not cleaned, for speaker bleed.** Dropping every
    frame while the piano rings would drop most scale notes; the flag lets a
    later analysis exclude them.
@@ -165,22 +220,42 @@ every animation frame of a run).
 10. **Retest familiarity.** Taking the same 16 items again can raise scores
     without learning. The 14-day rule and the MDC reduce it; only the pilot's
     control group can size it.
+11. **Slow devices abstain.** An audio engineer would read the pitch on the
+    audio thread (an AudioWorklet), at a fixed rate whatever the screen does.
+    The app's detector runs once per drawn frame, and moving it is a change to
+    every mode. Until then a device under 11 readings a second gets "no
+    medido": fewer numbers on old phones, never a biased one.
 
 ## 9. Tests and mutants
 
-- `tests/node/pitch-check.test.mjs` (15): synthetic singers (man and woman, ±25 c
+- `tests/node/pitch-check.test.mjs` (19): synthetic singers (man and woman, ±25 c
   vibrato, three seeds) at 5, 20, 45, 60, 100, −45 and −100 c stored within
   3 c; target blindness; octave-down answers; patterns within 4 c apart and 5 c
   legato; three notes for four; monotone answers; abstention; outcome;
   MDC/own-noise bar; ICC and MDC formulas; key; plan; records (baseline kept);
-  packed records round-trip to the same outcome in < 2.6 KB; practice rows.
-- `tests/pitch-check.spec.js` (5): no feedback on any frame (and the stored
-  notes within 3 c); a silent learner with the speaker in the microphone
-  stores no note; closing keeps nothing; a refused microphone; Historial.
+  packed records round-trip to the same outcome in < 2.6 KB; practice rows;
+  the device read at 11.5–19 frames a second measures the same notes, at 8–10
+  every note is `few`; a stray octave reading between notes starts no note;
+  a scoop of 100–150 ms into each note stays with it (within 5 c);
+  what the app may say about progress (first, wait, repeat, result).
+- `tests/node/pitch-check-focus.test.mjs` (3): the Pro tip speaks from the
+  check alone (no arrow inside the bar, no singing check for a learner with no
+  pitch exercise).
+- `tests/pitch-check.spec.js` (7): no feedback on any frame (and the stored
+  notes within 3 c); a device at 14 frames a second stores every note within
+  5 c; one at 7 frames a second stores no number, says why and records
+  `slowShare` ≥ 0.9; a silent
+  learner with the speaker in the microphone stores no note; closing keeps
+  nothing; a refused microphone; Historial.
 - `tests/pitch-notes.spec.js` (2): s9 and s10 with a singer 5–100 c off store
   every note within 3 c, time-outs flagged, locked notes not.
-- `qa/mutants/pitch-check.mjs`: sets `pitchcheck` (15 Node mutants, PK1–PK15)
-  and `pitchcheckui` (9 browser mutants, PU1–PU9); every one killed locally.
+- `qa/mutants/pitch-check.mjs`: sets `pitchcheck` (25 Node mutants, PK1–PK25)
+  and `pitchcheckui` (15 browser mutants, PU1–PU15); every one killed locally.
+- **Load precondition.** The two tests with a cents bound on a full-speed
+  device first check `env.slowShare` ≤ 0.05. Eight browsers on four cores
+  spent 9–64 % of a check in frames under 11 a second; there the tests stop
+  with "precondition … unverified, not a pass" instead of a wrong cause. Two
+  browsers (CI's `--workers=2`) spent 0–1 %.
 
 ## 10. The pilot (the only evidence of validity)
 
@@ -210,3 +285,25 @@ Pablo's pilot with 20–30 beginners:
   a malformed check (dropped by `normalizeCheck`/`isRecord`), more than 12
   checks from two devices (baseline kept), a page without
   `js/pitch-check.js` (practice modes store no notes and keep working).
+- **Root cause (a check test failing under load, "note 2 measured (short,
+  238 ms voiced)"):** the check summed the engine's frame time, which stops
+  at 50 ms a frame, and confirmed a pitch step by frame count. Eight parallel
+  browsers drew about 10 frames a second, so a 520 ms note summed to under
+  250 ms. First hypothesis (raise the core's cap from 100 to 200 ms) did not
+  reach it: the cap that mattered was the engine's, upstream in the frame.
+  Fixed by the wall time the engine already gives (`wallDtMs`, as
+  voice-features.js and guided.js use), a step confirmed in time, a stray
+  reading kept out of the next note, and the 11-readings-a-second floor. The
+  practice notes (`pzNoteFeed`) take the same wall time.
+- **Shared-path regressions checked:** the warm-up's comfortable pitch and the
+  practice notes go through the same `measureNote`, so a slow device now gets
+  no comfortable pitch (the key falls back to the previous check's or C3) and
+  practice notes with no number (`few`), both by design.
+- **Root cause (scoops):** segments were cut wherever the pitch stepped, and a
+  glide onto a note is a step; nothing told a glide from a note but length,
+  and the 100 ms floor let a 100–250 ms scoop stand as a note. Found by the
+  red-team pass on beginners' singing (a scoop is among the commonest onset
+  errors of untrained singers), not by any earlier test: every synthetic
+  singer started each note on pitch. Fixed by `joinGlides`; test and mutant
+  PK25. The synthetic retest moved by 0.1 c in two tiers (pooled MDC95 17.5 c
+  and ICC .973 unchanged).

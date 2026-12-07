@@ -76,7 +76,22 @@ export const PITCH_CHECK_MUTANTS = {
       'const ARROW = { better: "↑", worse: "↓", same: "↑" };'],
     ["PK17 the check is due again the day after", PC,
       "const REPEAT_DAYS = 14;",
-      "const REPEAT_DAYS = 1;"]
+      "const REPEAT_DAYS = 1;"],
+    ["PK21 a slow phone's frame counts 50 ms at most (the engine's capped dtMs): its notes are short and its reading rate looks high", PC,
+      "Math.min(dt, MAX_FRAME_MS) : FRAME_MS;",
+      "Math.min(dt, 50) : FRAME_MS;"],
+    ["PK22 a note read under 11 times a second is measured (a vibrato read at one phase, up to 24 c off)", PC,
+      "if (voiced.length * 1000 < MIN_READINGS_PER_SEC * voicedMs) return",
+      "if (voiced.length < 0) return"],
+    ["PK23 a stray reading away from the note starts the next note with the samples after it", PC,
+      "      if (away.length && Math.abs(m - hzToMidi(away[0].hz)) * 100 > 60) cur.push(...away.splice(0));\n",
+      ""],
+    ["PK24 a step is confirmed by four frames, not by time: at 11 frames a second a legato note is mostly lost to the one before", PC,
+      "if (away.length >= 2 && durMs(away) >= STEP_MS) {",
+      "if (away.length >= 4) {"],
+    ["PK25 a scoop into a note is a note of its own (a 100 ms glide pushes the pattern onto the wrong targets, up to 270 c off)", PC,
+      ".flatMap((run) => joinGlides(splitAtSteps(run)))",
+      ".flatMap((run) => splitAtSteps(run))"]
   ].map(([name, file, from, to]) => ({ name, file, from, to, cmd: NODE_TEST })).concat(
     [
       ["PK18 the Pro tip calls a change inside the bar an improvement", "js/value-pulse.js",
@@ -97,8 +112,8 @@ export const PITCH_CHECK_MUTANTS = {
       "    if (s.hz) {\n      if (el(\"pc-heard\")) el(\"pc-heard\").textContent = Math.round(s.hz) + \" Hz\";\n      run.voicedMs += s.dt;",
       "tests/pitch-check.spec.js", "shows no pitch"],
     ["PU2 the app's own sound is the learner's note: the answer opens with the stimulus and its frames count", UI,
-      "return { hz: heard && !ours ? frame.rawFreq : null, dt: Number(frame.dtMs) || 16 };",
-      "return { hz: heard ? frame.rawFreq : null, dt: Number(frame.dtMs) || 16 };",
+      "return { hz: heard && !ours ? frame.rawFreq : null, dt: Number(frame.wallDtMs) || Number(frame.dtMs) || 16 };",
+      "return { hz: heard ? frame.rawFreq : null, dt: Number(frame.wallDtMs) || Number(frame.dtMs) || 16 };",
       "tests/pitch-check.spec.js", "silent learner",
       [{ file: UI, from: "    run.answerAt = end + GAP_MS;", to: "    run.answerAt = performance.now();" }]],
     ["PU3 a check closed before the end keeps what it had", UI,
@@ -140,6 +155,18 @@ export const PITCH_CHECK_MUTANTS = {
     ["PU12 the score card's button opens nothing (only buttons there at load were bound)", UI,
       "      if (b) open(b);",
       "      if (b && b.id === \"btn-pitch-check-history\") open(b);",
-      "tests/pitch-notes.spec.js", "s9 pitch match"]
+      "tests/pitch-notes.spec.js", "s9 pitch match"],
+    ["PU13 the check counts the engine's frame time (capped at 50 ms): on a slow device a sung note reads as too short", UI,
+      "dt: Number(frame.wallDtMs) || Number(frame.dtMs) || 16 };",
+      "dt: Number(frame.dtMs) || 16 };",
+      "tests/pitch-check.spec.js", "7 frames a second"],
+    ["PU14 a check a slow device could not measure tells the learner to find a quieter room", UI,
+      "      cause === \"slow\"\n        ? L(",
+      "      cause === \"never\"\n        ? L(",
+      "tests/pitch-check.spec.js", "7 frames a second"],
+    ["PU15 the record does not say the device read too slowly (a slow device's check looks like any other)", UI,
+      "    if (s.dt > 1000 / PC.MIN_READINGS_PER_SEC) run.slowTime += s.dt;\n",
+      "",
+      "tests/pitch-check.spec.js", "7 frames a second"]
   ].map(([name, file, from, to, test, grep, also]) => Object.assign({ name, file, from, to, cmd: spec(test, grep) }, also ? { also } : {}))
 };

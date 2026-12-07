@@ -514,9 +514,22 @@ test.describe("Análisis Pro and the coach summary", () => {
       "s9-pitch-match": takesRow(4, 5, ago(2), { prefix: "b", metrics: { pitchComfort: 2, accuracy: 3 } }),
       "v1-diction": takesRow(3, 6, ago(3), { prefix: "c" })
     };
+    // A pitch check two days old: the coach's pitch line has nothing new to say
+    // until the next one is due (js/value-pulse.js checkFocus), so the focus
+    // below is the weakest metric's, whose names this test is about
+    const check = {
+      v: 1,
+      protocol: "chequeo-ssap-1",
+      id: "pc-seed",
+      at: ago(2),
+      feedback: false,
+      trials: [{ kind: "voice", notes: [[55, 20, 20, 900, 5, 0]] }],
+      summary: { valid: true, total: 10, measured: 10, meanAbs: 20, sdAbs: 3, pctWithin: 100, meanSigned: 20, tolCents: 50, blocks: {} }
+    };
     return {
       vt_billing_trial_started_v1: trialSince(2),
       vt_progress_v1: progress,
+      vt_pitch_checks_v1: [check],
       vt_settings_v1: { lastTab: "singing" },
       vt_week_plan_v1: {
         weekNumber: 1,

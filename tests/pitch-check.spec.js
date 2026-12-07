@@ -93,6 +93,28 @@ function feedbackWatch() {
   requestAnimationFrame(frame);
 }
 
+/**
+ * A slow device: every animation frame `ms` apart (the app reads the pitch
+ * once a frame). Set before boot, so the engine's loop runs at this rate.
+ */
+async function slowFrames(page, ms) {
+  await page.addInitScript((gap) => {
+    window.requestAnimationFrame = (cb) => setTimeout(() => cb(performance.now()), gap);
+    window.cancelAnimationFrame = (id) => clearTimeout(id);
+  }, ms);
+}
+
+/**
+ * Precondition, not the defect: the bounds below are for a device that read
+ * the pitch 11 or more times a second nearly all the check (docs/69 section
+ * 3). A machine too loaded for that (eight browsers on four cores spent 19-64 %
+ * of the check in slower frames, two spent 0-1 %) leaves the test unverified,
+ * and says so; the slowed-device tests cover slow devices on purpose.
+ */
+function expectSteadyFrames(rec) {
+  expect(rec.env.slowShare, `precondition: ${Math.round(rec.env.slowShare * 100)} % of the check in frames under 11 a second (machine under load): unverified, not a pass`).toBeLessThanOrEqual(0.05);
+}
+
 async function boot(page, hash = "") {
   await page.addInitScript(() => {
     try {
@@ -155,13 +177,14 @@ test.describe("pitch check", () => {
     expect(list.length).toBe(1);
     const rec = list[0];
     expect(rec.feedback).toBe(false);
+    expectSteadyFrames(rec);
     const sung = await page.evaluate(() => window.__pcSing.log);
     const notes = rec.notes;
     const truth = sung.flatMap((s) => s.offs.slice(0, s.targets.length));
     expect(notes.length).toBe(6);
     expect(truth).toEqual([5, 20, 45, 60, 100, -100]);
     notes.forEach((n, i) => {
-      expect(n.status, `note ${i} measured`).toBe("ok");
+      expect(n.status, `note ${i} measured (${n.reason || ""}, ${n.voicedMs} ms voiced${n.seg ? ", split by " + n.seg : ""})`).toBe("ok");
       expect(Math.abs(n.cents - truth[i]), `note ${i}: stored ${n.cents} c, sung ${truth[i]} c`).toBeLessThanOrEqual(3);
       expect(n.abs).toBeCloseTo(Math.abs(n.cents), 5);
       expect(n.raw - 1200 * n.octave).toBeCloseTo(n.cents, 5);
@@ -169,6 +192,42 @@ test.describe("pitch check", () => {
     // The result names the outcome only after the run
     await expect(page.locator("#pc-body")).toContainText("error medio");
     await expect(page.locator("#pc-body")).toContainText("50¢");
+  });
+
+  test("a slow device drawing 14 frames a second still measures every note to within 5 cents", async ({ page }) => {
+    await slowFrames(page, 70);
+    await boot(page);
+    await page.evaluate(() => {
+      window.__pcSing.offsets = { 0: [5], 1: [45], 2: [30, -45, 60, -20] };
+    });
+    expect(await runCheck(page, SHORT)).toBe("done");
+    const [rec] = await stored(page);
+    expect(rec.env.frameMs, "the record keeps how often the device read the pitch").toBeGreaterThanOrEqual(60);
+    expect(rec.env.frameMs).toBeLessThanOrEqual(90);
+    expectSteadyFrames(rec);
+    const truth = [5, 45, 30, -45, 60, -20];
+    rec.notes.forEach((n, i) => {
+      expect(n.status, `note ${i} measured (${n.reason || ""}, ${n.voicedMs} ms voiced)`).toBe("ok");
+      expect(Math.abs(n.cents - truth[i]), `note ${i}: stored ${n.cents} c, sung ${truth[i]} c`).toBeLessThanOrEqual(5);
+    });
+  });
+
+  test("a device drawing 7 frames a second gets 'no medido' and why, never a number read at one phase of the vibrato", async ({ page }) => {
+    await slowFrames(page, 140);
+    await boot(page);
+    expect(await runCheck(page, SHORT)).toBe("done");
+    const [rec] = await stored(page);
+    expect(rec.env.frameMs).toBeGreaterThanOrEqual(120);
+    expect(rec.env.slowShare, "the record says the device read too slowly nearly all the check").toBeGreaterThanOrEqual(0.9);
+    // Precondition: the learner sang every note long enough; what was missing was readings
+    rec.notes.forEach((n, i) => {
+      expect(n.status, `note ${i}`).toBe("none");
+      expect(n.reason, `note ${i}: ${n.voicedMs} ms voiced`).toBe("few");
+      expect(n.raw).toBeNull();
+    });
+    expect(rec.summary.valid).toBe(false);
+    await expect(page.locator("#pc-body")).toContainText("muy pocas veces por segundo");
+    await expect(page.locator("#pc-body")).not.toContainText("lugar más tranquilo");
   });
 
   test("a silent learner stores no note, even with the app's own piano and voice in the microphone", async ({ page }) => {

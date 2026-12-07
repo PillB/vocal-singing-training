@@ -36,7 +36,8 @@ const midiToHz = (m) => 440 * Math.pow(2, (m - 69) / 12);
  * samples the detector read: [{ hz: number|null, dt: ms }].
  * opts: noteSec (0.55, or 1.4 for one note), gapSec (0.08 between notes;
  * 0 is legato), leadSec (silence before, 0.25), tailSec (after, 0.4),
- * vibCents (±, 15), vowel ("u"), seed.
+ * vibCents (±, 15), vibHz (5.5), scoopSec and scoopCents (a glide onto
+ * each note from scoopCents away, -150), vowel ("u"), seed.
  */
 function makeSinger({ root, voice = "male", sr = 44100, eng = null } = {}) {
   const engine = eng || detector(root);
@@ -49,7 +50,11 @@ function makeSinger({ root, voice = "male", sr = 44100, eng = null } = {}) {
     targets.forEach((m, i) => {
       if (opts.skip && opts.skip.includes(i)) return;
       const f = midiToHz(m + (offsets[i] || 0) / 100);
-      segs.push([t, t + noteSec, f]);
+      // A scoop: the note starts scoopCents away and glides onto its pitch in scoopSec
+      if (opts.scoopSec) {
+        segs.push([t, t + opts.scoopSec, f * Math.pow(2, (opts.scoopCents || -150) / 1200), f]);
+        segs.push([t + opts.scoopSec, t + noteSec, f]);
+      } else segs.push([t, t + noteSec, f]);
       t += noteSec + gapSec;
     });
     const sec = t + (opts.tailSec != null ? opts.tailSec : 0.4);
@@ -61,6 +66,7 @@ function makeSinger({ root, voice = "male", sr = 44100, eng = null } = {}) {
         path: segs,
         sec,
         vibCents: opts.vibCents != null ? opts.vibCents : 15,
+        vibHz: opts.vibHz || 5.5,
         seed: opts.seed || 1,
         f0: midiToHz(targets[0])
       },

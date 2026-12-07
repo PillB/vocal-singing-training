@@ -172,12 +172,12 @@
     "sha": "5943698142fb8630"
   },
   "js/pitch-check-ui.js": {
-    "v": "20261207a",
-    "sha": "1696d965410861c1"
+    "v": "20261207c",
+    "sha": "a2c37e651e758780"
   },
   "js/pitch-check.js": {
-    "v": "20261207a",
-    "sha": "36e5f7b5e2f3f4cd"
+    "v": "20261207c",
+    "sha": "9d89fa47e055fd5f"
   },
   "js/pitch-game.js": {
     "v": "20261207a",
@@ -196,8 +196,8 @@
     "sha": "1155596a5c7cd831"
   },
   "js/practice-modes.js": {
-    "v": "20261207a",
-    "sha": "7f2d71806f81d2b7"
+    "v": "20261207b",
+    "sha": "0e3efe3f034c8fa2"
   },
   "js/practice-profiles.js": {
     "v": "20261125a",

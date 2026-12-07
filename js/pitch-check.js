@@ -67,6 +67,19 @@
   const MIN_VOICED_MS = 250;
   /** Frames are about 1/60 s apart in the browser; a sample without its own dt counts this long. */
   const FRAME_MS = 1000 / 60;
+  /** The longest a sample may count (ms): longer is a stall, not singing. */
+  const MAX_FRAME_MS = 200;
+  /** How long the line must sit past 60 c to be a new note of a pattern (ms): four frames at 60 fps. */
+  const STEP_MS = 4 * FRAME_MS;
+  /**
+   * The fewest pitch readings a second a note is measured from. The app reads
+   * the pitch once per drawn frame; a phone drawing fewer frames reads a
+   * 5-7 Hz vibrato at nearly one phase, and the mean lands off: at 8-10
+   * frames a second up to 14-25 c off on ±30 c vibrato, at 11 or more no
+   * worse than at 60 (synthetic sweep, docs/69 section 11). Below it the
+   * note is "no medido" (reason "few"), not a number.
+   */
+  const MIN_READINGS_PER_SEC = 11;
   /** Fewer than this share of notes measured: the check has no outcome. */
   const MIN_MEASURED_SHARE = 0.6;
   /** Each answer's time-out (ms after the answer window opens). */
@@ -132,10 +145,15 @@
 
   /* —— One note, measured without its target —— */
 
-  /** A sample's length in ms: its own dt, capped, or one frame. */
+  /**
+   * A sample's duration in ms: its wall time since the sample before, so a
+   * slow phone drawing 10 frames a second still counts a 0.5 s note as
+   * 0.5 s (a frame's time capped at 50 ms counted it as 0.25 s, "too
+   * short"). Over MAX_FRAME_MS is a stall, not singing.
+   */
   function dtOf(s) {
     const dt = Number(s && s.dt);
-    return Number.isFinite(dt) && dt > 0 ? Math.min(dt, 100) : FRAME_MS;
+    return Number.isFinite(dt) && dt > 0 ? Math.min(dt, MAX_FRAME_MS) : FRAME_MS;
   }
 
   /** The voiced samples of a note, in time order: those with a pitch. */
@@ -146,7 +164,7 @@
   /**
    * The pitch a note was sung at, from its samples alone: { status: "ok",
    * sung (MIDI, fractional), spread (cents, the central half's IQR),
-   * voicedMs, n } or { status: "none", reason: "silence" | "short", voicedMs }.
+   * voicedMs, n } or { status: "none", reason: "silence" | "short" | "few", voicedMs }.
    * @param {{hz: number|null, dt?: number}[]} samples In time order.
    */
   function measureNote(samples) {
@@ -154,6 +172,7 @@
     const voicedMs = voiced.reduce((t, s) => t + dtOf(s), 0);
     if (!voiced.length) return { status: "none", reason: "silence", voicedMs: 0 };
     if (voicedMs < MIN_VOICED_MS) return { status: "none", reason: "short", voicedMs: Math.round(voicedMs) };
+    if (voiced.length * 1000 < MIN_READINGS_PER_SEC * voicedMs) return { status: "none", reason: "few", voicedMs: Math.round(voicedMs) };
     const ms = voiced.map((s) => hzToMidi(s.hz));
     // The SSAP's octave-jump rule, against the note's own median (the majority octave)
     const anchor = median(ms);
@@ -295,9 +314,14 @@
   }
 
   /**
-   * A voiced run split where the pitch steps: a new note starts where four
-   * frames in a row sit more than 60 cents from the current note's median.
-   * Judged against the sung line only.
+   * A voiced run split where the pitch steps: a new note starts where the
+   * line sits more than 60 cents from the current note's median, on one
+   * pitch (each sample within 60 c of the first away), for STEP_MS (four
+   * frames at 60 fps) and at least two samples in a row. In time rather
+   * than frames, so a phone at 10 fps splits the same notes; on one pitch,
+   * so a single stray reading at a slow frame rate (an octave slip between
+   * notes) does not start a note with the next one. Judged against the sung
+   * line only.
    */
   function splitAtSteps(run) {
     const out = [];
@@ -306,12 +330,14 @@
     for (const s of run) {
       const m = hzToMidi(s.hz);
       const mid = cur.length ? median(cur.map((x) => hzToMidi(x.hz))) : m;
-      if (Math.abs(m - mid) * 100 > 60) away.push(s);
-      else {
-        cur.push(...away.splice(0));
-        cur.push(s);
+      if (Math.abs(m - mid) * 100 <= 60) {
+        cur.push(...away.splice(0), s);
+        continue;
       }
-      if (away.length >= 4) {
+      // Away, but not with the samples away before it: those were strays
+      if (away.length && Math.abs(m - hzToMidi(away[0].hz)) * 100 > 60) cur.push(...away.splice(0));
+      away.push(s);
+      if (away.length >= 2 && durMs(away) >= STEP_MS) {
         out.push(cur);
         cur = away.splice(0);
       }
@@ -323,6 +349,29 @@
 
   function durMs(seg) {
     return seg.reduce((t, s) => t + dtOf(s), 0);
+  }
+
+  /**
+   * One voiced run's segments with each one too short to be measured (under
+   * MIN_VOICED_MS) joined to the segment after it, or the last to the one
+   * before: a beginner's scoop up to a note (100-250 ms gliding from 1-2
+   * semitones under) belongs to that note, where measureNote's trim sets it
+   * aside, not to a note of its own that pushes the real notes onto the
+   * wrong targets.
+   */
+  function joinGlides(segs) {
+    const out = [];
+    let carry = [];
+    for (const seg of segs) {
+      carry = carry.concat(seg);
+      if (durMs(seg) >= MIN_VOICED_MS) {
+        out.push(carry);
+        carry = [];
+      }
+    }
+    if (carry.length && out.length) out[out.length - 1] = out[out.length - 1].concat(carry);
+    else if (carry.length) out.push(carry);
+    return out;
   }
 
   /** Merge the two neighbours that sit closest in pitch, until `n` remain. */
@@ -367,7 +416,8 @@
   /**
    * One answer's samples cut into `n` notes, in order, from the sung line
    * alone: voiced runs (a "du" between notes leaves a gap), each split where
-   * the pitch steps, segments shorter than 100 ms dropped; then the closest
+   * the pitch steps, a glide too short to be a note joined to the note it
+   * leads into, segments shorter than 100 ms dropped; then the closest
    * neighbours merged while there are too many, or a segment long enough for
    * two notes halved in time while there are too few ("time": a legato line
    * on one pitch is still measured, not left out). A note still without a
@@ -375,7 +425,7 @@
    */
   function segmentNotes(samples, n) {
     const found = runsOf(samples, 60)
-      .flatMap(splitAtSteps)
+      .flatMap((run) => joinGlides(splitAtSteps(run)))
       .filter((seg) => durMs(seg) >= 100);
     if (found.length >= n) return { segs: mergeClosest(found, n), how: "steps" };
     const segs = splitLongest(found, n);
@@ -626,6 +676,7 @@
     PRACTICE_PATTERN,
     TOL_CENTS,
     MIN_VOICED_MS,
+    MIN_READINGS_PER_SEC,
     MIN_MEASURED_SHARE,
     TIMEOUT_MS,
     MDC95_CENTS,

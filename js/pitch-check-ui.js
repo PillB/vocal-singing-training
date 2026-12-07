@@ -192,7 +192,10 @@
       from: 0,
       answerAt: 0,
       processed: false,
-      sampleRate: null
+      sampleRate: null,
+      frames: 0,
+      frameTime: 0,
+      slowTime: 0
     };
   }
 
@@ -200,12 +203,17 @@
     const heard = frame.sounding !== false && Number.isFinite(frame.rawFreq) && frame.rawFreq > 0;
     // Nothing the app itself is playing may count as the learner's note
     const ours = !!(global.VTPiano && global.VTPiano.isSounding && global.VTPiano.isSounding(0.05));
-    return { hz: heard && !ours ? frame.rawFreq : null, dt: Number(frame.dtMs) || 16 };
+    // Wall time since the frame before (the engine's dtMs stops at 50 ms): a slow phone's frames still add up to the note's length
+    return { hz: heard && !ours ? frame.rawFreq : null, dt: Number(frame.wallDtMs) || Number(frame.dtMs) || 16 };
   }
 
   function collect(run, frame) {
     const s = sampleOf(frame);
     run.samples.push(s);
+    // How often this device read the pitch: kept with the record (a slow one reads too few times for a note)
+    run.frames += 1;
+    run.frameTime += s.dt;
+    if (s.dt > 1000 / PC.MIN_READINGS_PER_SEC) run.slowTime += s.dt;
     if (s.hz) {
       run.voicedMs += s.dt;
       run.quietMs = 0;
@@ -294,6 +302,17 @@
     run.answerAt = end + GAP_MS;
   }
 
+  /**
+   * How this device read the pitch during the check, kept with the record:
+   * the mean frame time (ms) and the share of the time spent in frames
+   * slower than 11 a second, too slow for a note (a check on a loaded or old
+   * device can be told apart later, and the pilot can leave it out).
+   */
+  function readRate(run) {
+    if (!run.frames || !run.frameTime) return { frameMs: null, slowShare: null };
+    return { frameMs: Math.round(run.frameTime / run.frames), slowShare: Math.round((100 * run.slowTime) / run.frameTime) / 100 };
+  }
+
   function finish(run) {
     st.phase = "done";
     stopMic();
@@ -302,7 +321,7 @@
       key: run.key,
       startedAt: run.startedAt,
       endedAt: performance.now(),
-      env: { processedInput: !!run.processed, sampleRate: run.sampleRate || null, partial: !!st.options.only }
+      env: { processedInput: !!run.processed, sampleRate: run.sampleRate || null, partial: !!st.options.only, ...readRate(run) }
     });
     const saved = PC.save(record);
     paintResult(record, saved);
@@ -482,17 +501,46 @@
          <ul class="pc-blocks">${blockRows(s)}</ul>
          <p>${esc(leanLine(s))}</p>
          <p class="pc-change">${esc(changeLine(rec))}</p>`
-      : `<p class="pc-lead">${esc(L(`No pudimos medir suficientes notas (${s.measured} de ${s.total}), así que no hay resultado esta vez. Prueba en un lugar más tranquilo, más cerca del micrófono.`, `We could not measure enough notes (${s.measured} of ${s.total}), so there is no result this time. Try a quieter place, closer to the microphone.`))}</p>`;
+      : `<p class="pc-lead">${esc(noOutcomeText(s, missCause(rec)))}</p>`;
     const notMeasured = s.total - s.measured;
     setScreen(
       `<h4 class="pc-step" tabindex="-1">${esc(L("Resultado", "Result"))}</h4>
       ${head}
-      ${s.valid && notMeasured ? `<p class="muted">${esc(L(`${notMeasured} notas sin medir (silencio o muy cortas): no cuentan.`, `${notMeasured} notes not measured (silence or too short): they do not count.`))}</p>` : ""}
+      ${s.valid && notMeasured ? `<p class="muted">${esc(missedText(notMeasured, missCause(rec)))}</p>` : ""}
       <p class="muted">${esc(saved ? L("Guardado en este navegador. Medida aproximada con el micrófono, no un diagnóstico.", "Saved in this browser. An approximate measure from the microphone, not a diagnosis.") : L("No se pudo guardar en este navegador.", "It could not be saved in this browser."))}</p>
       <div class="modal-actions"><button type="button" class="btn btn-primary" id="pc-done">${esc(L("Cerrar", "Close"))}</button></div>`,
       ".pc-step"
     );
     el("pc-done")?.addEventListener("click", () => close());
+  }
+
+  /**
+   * Why a check's scored notes went unmeasured: "slow" when at least half
+   * were read under 11 times a second (the device, not the voice: closing
+   * other apps helps, a quieter room does not), else "sound".
+   */
+  function missCause(rec) {
+    const missed = PC.trialsOf(rec)
+      .filter((t) => !t.practice)
+      .flatMap((t) => t.notes)
+      .filter((n) => n.status !== "ok");
+    const few = missed.filter((n) => n.reason === "few").length;
+    return missed.length && few * 2 >= missed.length ? "slow" : "sound";
+  }
+
+  function noOutcomeText(s, cause) {
+    const count = L(`No pudimos medir suficientes notas (${s.measured} de ${s.total}), así que no hay resultado esta vez.`, `We could not measure enough notes (${s.measured} of ${s.total}), so there is no result this time.`);
+    const tip =
+      cause === "slow"
+        ? L("Este dispositivo leyó tu voz muy pocas veces por segundo para medirla bien. Cierra otras apps y pestañas y vuelve a intentarlo.", "This device read your voice too few times a second to measure it well. Close other apps and tabs and try again.")
+        : L("Prueba en un lugar más tranquilo, más cerca del micrófono.", "Try a quieter place, closer to the microphone.");
+    return `${count} ${tip}`;
+  }
+
+  function missedText(n, cause) {
+    return cause === "slow"
+      ? L(`${n} notas sin medir (el dispositivo leyó tu voz muy pocas veces): no cuentan.`, `${n} notes not measured (the device read your voice too few times): they do not count.`)
+      : L(`${n} notas sin medir (silencio o muy cortas): no cuentan.`, `${n} notes not measured (silence or too short): they do not count.`);
   }
 
   function paintError(why) {

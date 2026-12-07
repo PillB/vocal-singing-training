@@ -4734,7 +4734,8 @@
   function pzNoteFeed(note, frame, now) {
     const hz = frame && frame.rawFreq;
     if (!note || !(hz > 0) || frame.sounding === false) return;
-    const dt = Math.min(100, Math.max(0, Number(frame.dtMs) || 16));
+    // Wall time (the engine's dtMs stops at 50 ms): a slow phone's frames still add up to the note's length
+    const dt = Math.min(200, Math.max(0, Number(frame.wallDtMs) || Number(frame.dtMs) || 16));
     if (note.since == null) note.since = now;
     if (note.samples.length < PZ_NOTE_FRAMES) note.samples.push({ hz, dt });
     const P = global.VTPiano;

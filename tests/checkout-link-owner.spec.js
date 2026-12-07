@@ -72,7 +72,8 @@ const FREE = { pro: false, provider: null, accountId: null };
  * page. `claimGate`: one /v1/claim waits on, for a claim slower than the
  * account's answer; `claimsHeld` counts the claims that reached it.
  * `linkGate`: one /v1/me/link waits on, so no link answer stands in for the
- * account's own.
+ * account's own. `waiting`: checkout references of other purchases still
+ * settling, answered 202 whatever else has landed.
  */
 function freshWorker(over) {
   return {
@@ -89,6 +90,7 @@ function freshWorker(over) {
     claimGate: null,
     claimsHeld: 0,
     linkGate: null,
+    waiting: new Set(),
     ...(over || {})
   };
 }
@@ -163,10 +165,11 @@ async function verifyAnswer(worker, license, body) {
  * purchase is now this account's.
  */
 async function linkAnswer(worker, license, who, body) {
-  const known = body.licenseId === LIC || (body.provider === "creem" && body.sessionId === CHECKOUT);
+  const settling = !!body.sessionId && worker.waiting.has(body.sessionId);
+  const known = settling || body.licenseId === LIC || (body.provider === "creem" && body.sessionId === CHECKOUT);
   let status = 200;
   if (!known) status = 404;
-  else if (body.sessionId && !worker.landed) status = 202;
+  else if (body.sessionId && (settling || !worker.landed)) status = 202;
   else if (worker.owner && worker.owner !== who) status = 409;
   else worker.owner = who;
   worker.links.push({ who, body, status });
@@ -250,7 +253,7 @@ function health() {
  * once per tab, and notes every request to the worker as it leaves, so a
  * request the page sent is in `window.__vtSent` the moment the call that
  * sent it returns.
- * @param {{api: string, session: string|null, stored: string|null, pending: object|null, lic: string}} seed What to seed.
+ * @param {{api: string, session: string|null, stored: string|null, pending: object|null, claim: object|null, lic: string}} seed What to seed.
  */
 function seedAndWatch(seed) {
   const put = (key, value) => localStorage.setItem(key, JSON.stringify(value));
@@ -263,6 +266,7 @@ function seedAndWatch(seed) {
       if (seed.session) put("vt_account_session_v1", { token: seed.session, expiresAt: 4102444800 });
       if (seed.stored) put("vt_license_v1", { licenseId: seed.lic, token: seed.stored, storedAt: new Date().toISOString() });
       if (seed.pending) put("vt_pending_link_v1", seed.pending);
+      if (seed.claim) put("vt_billing_v1", seed.claim);
     }
   } catch {
     /* ignore */
@@ -283,11 +287,12 @@ function seedAndWatch(seed) {
 
 /**
  * Stand the worker in, and optionally leave a session (issued by the
- * stand-in), a licence token and a pending link in storage.
+ * stand-in), a licence token, a pending link and a checkout waiting to be
+ * claimed (as the return page writes it) in storage.
  * @param {import('@playwright/test').Page} page Page.
  * @param {object} worker From `freshWorker`.
  * @param {object} license From `mintLicense`.
- * @param {{session?: string, stored?: string, pending?: object}} [opts] Extras.
+ * @param {{session?: string, stored?: string, pending?: object, claim?: object}} [opts] Extras.
  */
 async function install(page, worker, license, opts) {
   const o = opts || {};
@@ -301,7 +306,7 @@ async function install(page, worker, license, opts) {
     const [status, body] = await answer(worker, license, route.request());
     return route.fulfill({ status, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify(body) });
   });
-  await page.addInitScript(seedAndWatch, { api: API, session: o.session || null, stored: o.stored || null, pending: o.pending || null, lic: LIC });
+  await page.addInitScript(seedAndWatch, { api: API, session: o.session || null, stored: o.stored || null, pending: o.pending || null, claim: o.claim || null, lic: LIC });
 }
 
 /** Load a page of the site and wait for the account layer. */
@@ -649,6 +654,28 @@ test.describe("round two: the claim already running, and a session the worker re
     await expect.poll(() => licenceNow(page)).toEqual({ pro: true, provider: "creem", accountId: ANA.id });
   });
 
+  test("control: a licence that lands before the account has answered is not linked under a session not yet heard from (it may be refused)", async ({ page }) => {
+    // Wrong: the licence the return page's claim brings is linked by id at once, under a session the
+    // account has not answered for. That one is refused (401), and the link it leaves names only it.
+    const license = await mintLicense({ origin: BASE });
+    let answerMe;
+    const worker = freshWorker({ landed: true, meGate: new Promise((resolve) => (answerMe = resolve)) });
+    const lapsed = issueSession(worker, ANA);
+    worker.live.delete(lapsed);
+    await install(page, worker, license, { session: lapsed });
+    await open(page, `?billing=success&checkout_id=${CHECKOUT}`);
+    // Precondition: the claim has brought the licence while /v1/me waits
+    await expect.poll(() => licenceNow(page)).toEqual({ pro: true, provider: "creem", accountId: null });
+    expect(await page.evaluate(() => window.VTAccount.getState().account), "precondition: the account has not answered").toBeFalsy();
+    await page.waitForTimeout(300);
+    const byId = async () => (await sentTo(page, worker, "/v1/me/link")).filter((r) => r.body && r.body.licenseId);
+    expect(await byId(), "no link by licence id before the account answers").toEqual([]);
+    worker.meGate = null;
+    answerMe();
+    await expect.poll(() => page.evaluate(() => window.VTAccount.getState().signedIn)).toBe(false);
+    expect(await byId(), "nor after it refused the session").toEqual([]);
+  });
+
   test("a licence the claim brings after the account has answered is linked then, not on the next load", async ({ page }) => {
     // Wrong: only the account's answer linked a held licence, so when /v1/me
     // answered before the claim did, Ana's purchase sat unlinked in this
@@ -710,6 +737,118 @@ test.describe("round two: the claim already running, and a session the worker re
     await accountIs(page, ANA);
     await expect.poll(() => licenceNow(page)).toEqual({ pro: true, provider: "creem", accountId: ANA.id });
     expect((await sentTo(page, worker, "/v1/me/link")).filter((r) => r.body?.licenseId), "the account names it: no link at all").toEqual([]);
+  });
+});
+
+/** A checkout waiting for its licence, as the return page stores it (js/billing.js startReturnClaim). */
+function waitingClaim() {
+  return {
+    status: "pending",
+    plan: "pro_monthly",
+    provider: "creem",
+    region: "US",
+    source: "checkout_return",
+    activatedAt: new Date().toISOString(),
+    expiresAt: null,
+    sessionId: CHECKOUT,
+    verified: false
+  };
+}
+
+// Round three: the review of the race fix above (three reviewers, each finding retried by a skeptic).
+test.describe("round three: a licence that lands, other checkouts of Ana's, and the other tabs", () => {
+  test.use({ locale: "en-US", timezoneId: "America/New_York" });
+  const OTHER = "ch_owner_other";
+  const OTHER_REF = { provider: "creem", sessionId: OTHER };
+
+  test("a checkout of Ana's own still settling does not hold back the licence that lands: it is linked to her in the same load", async ({ page }) => {
+    // Wrong (the race fix's second version): with any reference of hers pending, the licence that landed
+    // only had that reference retried (202 again) and was never linked itself, so this purchase stayed
+    // off her account until another load, the very gap the race fix closes.
+    const license = await mintLicense({ origin: BASE });
+    const worker = freshWorker({ landed: true, waiting: new Set([OTHER]) });
+    await install(page, worker, license, {
+      session: issueSession(worker, ANA),
+      pending: { ...OTHER_REF, at: Date.now(), acct: ANA.id },
+      claim: waitingClaim()
+    });
+    let releaseClaim;
+    worker.claimGate = new Promise((resolve) => (releaseClaim = resolve));
+    await open(page, "");
+    await accountIs(page, ANA);
+    await expect.poll(() => worker.claimsHeld, { message: "precondition: the stored claim is out, waiting" }).toBeGreaterThan(0);
+    await expect.poll(() => linksBy(worker, ANA), { message: "precondition: her other checkout was asked about" }).toContainEqual(OTHER_REF);
+    expect([worker.owner, await licenceNow(page)], "precondition: nothing linked or held before the claim answers").toEqual([null, FREE]);
+    releaseClaim();
+    await expect.poll(() => worker.owner, { timeout: 5000 }).toBe(ANA.id);
+    await expect.poll(() => licenceNow(page)).toEqual({ pro: true, provider: "creem", accountId: ANA.id });
+    expect(linksBy(worker, ANA).filter((b) => b.licenseId), "one link by licence id").toEqual([{ licenseId: LIC }]);
+    // Her other checkout is still settling, and still kept for her.
+    await expect.poll(() => pendingNow(page)).toMatchObject({ ...OTHER_REF, acct: ANA.id });
+  });
+
+  test("Ana signs out in another tab while this tab's claim still retries: Bruno, signed in there next, is not given her purchase, and she is when she signs in again", async ({ page }) => {
+    // Wrong (before): a sign-out stopped the claim only in the tab that signed out. This tab's return page
+    // kept retrying (about 17 s), stored Ana's licence once the webhook landed, and linked it at once to
+    // Bruno, whom this tab had followed; Ana's own link was then refused as already linked (409).
+    test.setTimeout(90000);
+    const license = await mintLicense({ origin: BASE });
+    const worker = freshWorker();
+    const tabA = page;
+    const tabB = await page.context().newPage();
+    await install(tabA, worker, license, { session: issueSession(worker, ANA) });
+    await install(tabB, worker, license, {});
+    const returnedAt = Date.now();
+    await open(tabA, `?billing=success&checkout_id=${CHECKOUT}`);
+    await accountIs(tabA, ANA);
+    await expect.poll(() => worker.claims, { timeout: 5000 }).toBeGreaterThan(0);
+    await expect.poll(() => pendingNow(tabA), { timeout: 8000 }).toMatchObject({ ...CHECKOUT_REF, acct: ANA.id });
+    await open(tabB, "");
+    await accountIs(tabB, ANA);
+    await signOutByPanel(tabB);
+    await signInByCode(tabB, BRUNO);
+    await accountIs(tabA, BRUNO);
+    worker.landed = true;
+    // Until the return page's last try (1.5 + 3 + 5 + 8 s after it began) has been and gone.
+    await tabA.waitForTimeout(Math.max(0, returnedAt + 20000 - Date.now()));
+    expect(linksBy(worker, BRUNO), "nothing of Ana's is linked under Bruno's session").toEqual([]);
+    expect(worker.owner).toBeNull();
+    expect(await licenceNow(tabA), "and the tab Bruno is in holds no licence of hers").toEqual(FREE);
+
+    // Bruno leaves; Ana signs in again later: her own link brings her purchase to her.
+    await signOutByPanel(tabB);
+    await signInByCode(tabB, ANA);
+    await expect.poll(() => worker.owner, { timeout: 8000 }).toBe(ANA.id);
+    expect(linksBy(worker, ANA).at(-1)).toEqual(CHECKOUT_REF);
+    await open(tabB, "");
+    await expect.poll(() => licenceNow(tabB)).toEqual({ pro: true, provider: "creem", accountId: ANA.id });
+  });
+
+  test("control: a session the worker refused, heard in another tab first, drops no claim: this tab's goes on and keeps Ana's licence", async ({ page }) => {
+    // Wrong (the other way to stop the claim, at every sign-out this tab follows): a refused session is not
+    // a sign-out (VG-88). The buyer is still at the screen, and the claim is what brings their purchase.
+    test.setTimeout(60000);
+    const license = await mintLicense({ origin: BASE });
+    const worker = freshWorker();
+    const tabA = page;
+    const tabB = await page.context().newPage();
+    const session = issueSession(worker, ANA);
+    // Tab B was open before the checkout, so it has no claim of its own to pick up.
+    await install(tabB, worker, license, { session });
+    await install(tabA, worker, license, {});
+    await open(tabB, "");
+    await accountIs(tabB, ANA);
+    await open(tabA, `?billing=success&checkout_id=${CHECKOUT}`);
+    await accountIs(tabA, ANA);
+    await expect.poll(() => worker.claims, { timeout: 5000 }).toBeGreaterThan(0);
+    // Signed out everywhere from another device; tab B asks first and is refused.
+    worker.live.delete(session);
+    await tabB.evaluate(() => window.VTAccount.refresh());
+    await expect.poll(() => tabA.evaluate(() => window.VTAccount.getState().signedIn)).toBe(false);
+    expect(await claimWaiting(tabA), "precondition: the claim is still waiting").toBe(true);
+    worker.landed = true;
+    await expect.poll(() => licenceNow(tabA), { timeout: 20000 }).toEqual({ pro: true, provider: "creem", accountId: null });
+    expect(worker.links.filter((l) => l.status === 200), "linked to nobody: no account is signed in").toEqual([]);
   });
 });
 

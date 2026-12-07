@@ -72,8 +72,11 @@ test("every mutation set runs in CI: the Node sets in contracts and node-mutatio
 // and so turned the thirteenth red without a measurement behind it.
 // mpPaid (PR #54's Mercado Pago set) is timed on that branch's two contracts runs of 2026-11-26 (22d949e,
 // job 139595001563, 0.93 s; 41d11d6, job 139642247558, 0.87 s).
+// voicetype (the voice-type finder, docs/66) is timed on this branch's contracts run of 2026-12-07 (c2ddcb5,
+// job 146693422693): 41 mutants at 1.23 s, VTY41's 30-second wait for a share that never comes included, rounded
+// up. It replaced a provisional 1 s (this container's 0.48 s, doubled) that the hosted run beat.
 // Any other set with no rate fails the budget below until one CI run of it is timed.
-export const SECONDS_PER_MUTANT = { audio: 5.6, pitch: 1.2, lint: 2.2, coaching: 0.2, sets: 0.2, ledger: 0.6, mpPaid: 1, claims: 0.2, path: 0.6, curriculum: 0.2, guards: 4.8, ops: 0.5 };
+export const SECONDS_PER_MUTANT = { audio: 5.6, pitch: 1.2, lint: 2.2, coaching: 0.2, sets: 0.2, ledger: 0.6, mpPaid: 1, claims: 0.2, path: 0.6, curriculum: 0.2, voicetype: 1.3, guards: 4.8, ops: 0.5, lessons: 1 };
 
 /** A run's expected minutes from its mutants and the measured rates, and the sets it runs that have no rate. */
 export function estimate(sets, counts, rates) {
@@ -105,6 +108,32 @@ test("the budget reads the old shape as the one that ran out, and a set with no 
   assert.deepEqual(nodeRuns(split, []), [{ job: "node-mutation", sets: ["x"], limit: 20 }, { job: "node-mutation", sets: ["y"], limit: 20 }], "a matrix job is one run per entry");
   assert.deepEqual(estimate(["x"], { x: 3 }, {}), { minutes: 0, unmeasured: ["x"] });
   assert.equal(estimate(["x", "y"], { x: 60, y: 30 }, { x: 2, y: 4 }).minutes, 4, "control: two sets add up");
+});
+
+// The class lessons' browser sets, timed on the run in which they outgrew one job (PR #67, 016fd1b, CI run
+// 47840798938, job 146710412782): 73 green baselines in 21.6 minutes (17.8 s each: one per distinct command, a
+// spec or one -g of it), then 45 mutants in 7.8 minutes (10.4 s each), rounded up.
+export const LESSON_UI_SECONDS = { baseline: 18, mutant: 10.5 };
+
+/** A browser set's expected minutes: each distinct command's green baseline first, then each mutant. */
+export function browserMinutes(rows, rates) {
+  const commands = new Set(rows.map((r) => JSON.stringify(r.cmd))).size;
+  return (commands * rates.baseline + rows.length * rates.mutant) / 60;
+}
+
+test("each class-lesson browser set is estimated at 25 or fewer of its job's 30 minutes, so a growing one turns red here before CI cancels it", () => {
+  // 25: the job's checkout, install and Chromium take about a minute, and the rest is margin for a slower runner.
+  const sets = Object.keys(MUTANTS).filter((s) => /^lessonsui/.test(s));
+  assert.ok(sets.length >= 3, `control: the lesson sets are read (${sets.join(", ")})`);
+  const limit = Number(jobText(workflow, "mutation").match(/\n\s+timeout-minutes: (\d+)/)?.[1] || 0);
+  assert.equal(limit, 30, "control: the mutation job's limit is read");
+  for (const s of sets) {
+    const minutes = browserMinutes(MUTANTS[s], LESSON_UI_SECONDS);
+    assert.ok(minutes <= limit - 5, `${s} is estimated at ${minutes.toFixed(1)} of its ${limit} minutes: split it by lesson file, as lessonsui was`);
+  }
+  // Control: the one set they were is over the limit by this estimate, as CI found (45 of 118 judged).
+  assert.ok(browserMinutes(sets.flatMap((s) => MUTANTS[s]), LESSON_UI_SECONDS) > limit, "control: all the lesson rows in one set do not fit");
+  assert.equal(browserMinutes([{ cmd: ["a"] }, { cmd: ["a"] }, { cmd: ["b"] }], { baseline: 60, mutant: 30 }), 3.5, "control: one baseline per distinct command");
 });
 
 /** The browser sets the harness's own usage line names, the command a developer copies to check a change locally. */

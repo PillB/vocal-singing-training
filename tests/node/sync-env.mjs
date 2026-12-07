@@ -124,7 +124,7 @@ function makeStorage(store, quota, wrote = () => {}) {
 /**
  * One browser tab: its own storage, the three real modules, and a fetch to `worker`.
  * @param {object} worker From createWorker().
- * @param {{store?: Map, quota?: number, extra?: object, days?: boolean, storageEvents?: boolean, licence?: object, billing?: boolean}} [opts] Shared
+ * @param {{store?: Map, quota?: number, extra?: object, days?: boolean, storageEvents?: boolean, licence?: object, billing?: boolean, sources?: object}} [opts] Shared
  *   storage (a reload, or a second tab), a quota in characters, more window globals
  *   (VT_WEEK_ELEMENTS), and the real day ledger (js/practice-days.js), which a take
  *   then records on as the app's save does. storageEvents: this tab hears the storage writes of the other
@@ -133,6 +133,7 @@ function makeStorage(store, quota, wrote = () => {}) {
  *   licences against this public key (JWK); without it the tab is a page with no licence script (admin.html).
  *   billing: the real js/billing.js too, after js/license.js as index.html loads it (needs licence), on a page
  *   with no checkout to come back from.
+ *   sources: a module's text by file name ("storage.js"), for a test that plants a defect in it.
  */
 /**
  * What js/billing.js reads of the page: the app's address with no checkout to come back from, an es-US browser, and
@@ -146,6 +147,12 @@ function page() {
     history: { replaceState() {} },
     sessionStorage: makeStorage(tab)
   };
+}
+
+/** Whether a tab made with these options runs this module: the day ledger, licence and billing modules are opt-in. */
+function loads(name, opts) {
+  const optional = { "practice-days.js": opts.days, "license.js": opts.licence, "billing.js": opts.billing };
+  return !(name in optional) || !!optional[name];
 }
 
 /** The open tabs that hear each other's storage writes, by the storage they share (opts.storageEvents). */
@@ -237,9 +244,8 @@ export function createBrowser(worker, opts = {}) {
     AbortController, Response, Request, Headers, Blob, TextEncoder, TextDecoder, atob, URL, Intl,
     console, crypto: webcrypto, CustomEvent: class { constructor(type) { this.type = type; } }
   };
-  for (const [name, src] of Object.entries(SOURCES)) {
-    const optional = { "practice-days.js": opts.days, "license.js": opts.licence, "billing.js": opts.billing };
-    if (!(name in optional) || optional[name]) runInNewContext(src, ctx, { filename: name });
+  for (const [name, src] of Object.entries({ ...SOURCES, ...(opts.sources || {}) })) {
+    if (loads(name, opts)) runInNewContext(src, ctx, { filename: name });
   }
   // The page reads the ledger as it first draws (its backfill runs then, once),
   // before any take is recorded on it.

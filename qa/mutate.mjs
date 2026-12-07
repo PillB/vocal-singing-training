@@ -8,7 +8,7 @@
  *
  *   node qa/mutate.mjs            # every Node set (DEFAULT_SETS); CI runs them in the contracts job and node-mutation
  *   node qa/mutate.mjs audio      # one set
- *   node qa/mutate.mjs stage a11y flows regress boot billing account checkout held pricing opening lapsed links scoring controls audit toast designs splits syncing inject learner authwall promises promises-time-2 promises-time-3 promises-voice promises-account-ads lang pathui curriculumui phones  # browser sets: need Playwright's Chromium; the same list as CI's mutation matrix (tests/node/mutation-matrix.test.mjs holds the two together)
+ *   node qa/mutate.mjs stage a11y flows regress boot billing account checkout held pricing opening lapsed links scoring controls audit toast designs splits syncing inject learner authwall promises promises-time-2 promises-time-3 promises-voice promises-account-ads lang pathui curriculumui voicefinder phones lessonsui lessonsui-2 lessonsui-3 lessonevents  # browser sets: need Playwright's Chromium; the same list as CI's mutation matrix (tests/node/mutation-matrix.test.mjs holds the two together)
  *
  * Exit code 1 when any mutant survives, an anchor no longer matches (so a
  * refactor that moves the code cannot silently retire its mutant), or the
@@ -24,6 +24,18 @@ import { parse } from "espree";
 // all of them: a hard-coded four missed #26's terms.html and qa/index.html, and a defect on four of six pages dies
 // to the "pages agree" test instead of proving that csp-pins can see it on its own.
 import { PAGES } from "./asset-versions.mjs";
+// The class-2 lessons (js/modes/) keep their mutants beside each other, one file per mode.
+import * as LESSON_0 from "./mutants/class-kit.mjs";
+import * as LESSON_1 from "./mutants/class-scale.mjs";
+import * as LESSON_2 from "./mutants/melody-memory.mjs";
+import * as LESSON_3 from "./mutants/chord-hold.mjs";
+import * as LESSON_4 from "./mutants/harmony-line.mjs";
+import * as LESSON_5 from "./mutants/vowel-bridge.mjs";
+import * as LESSON_6 from "./mutants/twang-compare.mjs";
+// The lessons' own analytics events (lesson_start, lesson_complete): Node rows in lessons, browser rows a set of their own
+import * as LESSON_EVENTS from "./mutants/lesson-events.mjs";
+// The formant reader's validation on real voices (docs/72), which re-derives I to A's and twang's thresholds.
+import * as LESSON_7 from "./mutants/formant-validation.mjs";
 
 const AUDIO_TESTS = [
   "tests/node/audio-contract.test.mjs",
@@ -49,6 +61,18 @@ const LINT_TESTS = ["qa/lint-gate.test.mjs", "tests/node/asset-versions.test.mjs
 // contracts job out of time. Each test gets 30 s, ten times the slowest unmutated one.
 const node = (tests) => [process.execPath, "--test", "--test-timeout=30000", ...tests];
 const EVIDENCE = "tests/node/evidence-ledger.test.mjs";
+// The voice-type finder's Node tests: the estimate, its reference data, the plans in the set runner, the exercise review.
+// Its mutants skip the one test that runs audio through the pitch detector (3.5 of a run's 4.5 s): no mutant here
+// touches the detector, and test:core still runs that test on every push.
+const VOICE_TYPE_TESTS = ["tests/node/voice-type.test.mjs", "tests/node/voice-type-reference.test.mjs", "tests/node/voice-type-sets.test.mjs", "tests/node/exercise-evidence.test.mjs", "tests/node/voice-share.test.mjs"];
+/**
+ * Voice-type mutants in files whose rule another test holds: the sync handover (the real worker over a fake fetch;
+ * only its voice-type case runs) and the tracking plan's scan of every event's props.
+ */
+const VOICE_TYPE_ELSEWHERE = {
+  "js/storage.js": ["--test-name-pattern", "voice-type results", "tests/node/sync-handover.test.mjs"],
+  "js/voice-finder.js": ["--test-name-pattern", "every event carries only the props in the plan", "tests/node/promise-guards.test.mjs"]
+};
 const READINGS = "tests/node/evidence-readings.test.mjs";
 // A D1 batch (one transaction) replaced by the same statements run one by one, for the ledger set.
 const SEQUENTIAL = "(async (list) => { const out = []; for (const s of list) out.push(await s.run()); return out; })([";
@@ -137,6 +161,37 @@ function billingRows(rows) {
   }));
 }
 
+// The pitch benchmark's own machinery (qa/eval/pitch-metrics.mjs, qa/eval/pitch-benchmark.mjs): the numbers it reports on
+// real singing (docs/eval/PITCH-DETECTOR-MODEL-CARD.md) are only as good as the counting, the interval and the gate.
+const PITCH_EVAL = [
+  ["PE1 RPA over the answered frames only (a detector that skips hard frames looks better)", "qa/eval/pitch-metrics.mjs", "RPA: ratio(k.pitchOk, k.refV),", "RPA: ratio(k.pitchOk, k.bothV),", "hand-worked"],
+  ["PE2 chroma forgives no octave (RCA reads as RPA)", "qa/eval/pitch-metrics.mjs", "chromaOk: Math.abs(chromaCents(c)) < tol", "chromaOk: Math.abs(c) < tol", "hand-worked"],
+  ["PE3 a false alarm counts as a correct unvoiced frame in OA", "qa/eval/pitch-metrics.mjs", "OA: ratio(k.estUonU + k.pitchOk, k.n),", "OA: ratio(k.refU + k.pitchOk, k.n),", "hand-worked"],
+  ["PE4 the tolerance 50 -> 70 cents", "qa/eval/pitch-metrics.mjs", "export const CENT_TOL = 50;", "export const CENT_TOL = 70;", "hand-worked|the edge"],
+  ["PE5 the bootstrap never resamples (an interval of zero width)", "qa/eval/pitch-metrics.mjs", "const sample = perTrack.map(() => perTrack[Math.floor(rnd() * perTrack.length)]);", "const sample = perTrack;", "resamples recordings|reproducible"],
+  ["PE6 the gate reads every metric as lower-is-better (an RPA drop passes)", "qa/eval/pitch-metrics.mjs", 'const worse = dir === "up" ? b - c : c - b;', "const worse = c - b;", "the gate fails"],
+  ["PE7 the gate passes a metric that vanished", "qa/eval/pitch-metrics.mjs", "if (b == null || c == null) {", "if (false) {", "the gate fails"],
+  ["PE8 the frame ends at the label instead of centring on it", "qa/eval/pitch-benchmark.mjs", '+ (align === "center" ? N / 2 : 0);', "+ 0;", "aligned live"],
+  ["PE9 the SNR is measured against the whole recording, silences included", "qa/eval/pitch-benchmark.mjs", "  const sig = voicedRms(x, ann, sr);", "  const sig = rms(x);", "SNR asked for"],
+  ["PE10 an ablation whose anchor moved runs the unablated detector", "qa/eval/pitch-benchmark.mjs", "if (out.split(from).length !== 2) throw", "if (false) throw", "missing anchor"],
+  ["PE11 a stereo file is read from its left channel alone", "qa/eval/pitch-benchmark.mjs", "for (let c = 0; c < fmt.ch; c++) s += get", "for (let c = 0; c < 1; c++) s += get", "WAV decoding"],
+  ["PE12 the ablation's two conditions are resampled apart (an unpaired interval on a paired change)", "qa/eval/pitch-metrics.mjs", "metricsOf(addCounts(idx.map((i) => alt[i]))));", "metricsOf(addCounts(idx.map(() => alt[Math.floor(rnd() * alt.length)]))));", "paired interval"],
+  ["PE13 a false alarm's distance counts only the singing before it", "qa/eval/pitch-metrics.mjs", "    out[i] = Math.min(out[i], next - frames[i].t);", "", "binned"],
+  ["PE14 a reading of the newest periods judged at the frame's middle (the live gain scored as glide error)", "qa/eval/pitch-benchmark.mjs", '    const ref = align === "center" ? refAtOwnTime(ann, k, est, detect, N / 2 / sr) : ann[k].f0;', "    const ref = ann[k].f0;", "newest periods is judged"],
+  ["PE15 the age read the wrong way (judged as far before the middle as it is after)", "qa/eval/pitch-benchmark.mjs", "refAt(ann, ann[k].t + half - age);", "refAt(ann, ann[k].t - half + age);", "newest periods is judged"],
+  ["PE16 the reference between annotations is the earlier one, never interpolated", "qa/eval/pitch-benchmark.mjs", "  if (a > 0 && b > 0) return Math.exp(Math.log(a) * (1 - w) + Math.log(b) * w);\n", "  if (a > 0 && b > 0) return a;\n", "between annotations"],
+  ["PE17 across a voicing edge the voiced side always wins (a pitch made up in the silence)", "qa/eval/pitch-benchmark.mjs", "  return w < 0.5 ? a : b;", "  return a || b;", "between annotations"],
+  ["PE18 the gate does not read the live condition", "qa/eval/pitch-benchmark.mjs", "  if (bl) breaches.push(", "  if (false) breaches.push(", "gate holds the live"],
+  ["PE19 no 0 dB wrong-note ceiling", "qa/eval/pitch-benchmark.mjs", "    if (!(typeof n.gross === \"number\" && n.gross <= NOISE_WRONG_MAX)) out.push(", "    if (false) out.push(", "gate holds the live"],
+  ["PE20 nothing answered at 0 dB counts as no wrong note", "qa/eval/pitch-benchmark.mjs", 'if (!(typeof n.gross === "number" && n.gross <= NOISE_WRONG_MAX))', "if (!(n.gross <= NOISE_WRONG_MAX))", "gate holds the live"],
+  ["PE21 under the ceiling by answering nothing passes (no 0 dB RPA floor)", "qa/eval/pitch-benchmark.mjs", "    if (b && !(n.RPA >= b.RPA - NOISE_RPA_DROP)) out.push(", "    if (false) out.push(", "gate holds the live"],
+  ["PE22 the game's window does not start again after a frame with no reading", "qa/eval/pitch-benchmark.mjs", "j > k - span && frames[j].est != null; j--, m++) d += Math.log2(frames[j].est / frames[j].ref);", "j > k - span; j--) if (frames[j].est != null) { m++; d += Math.log2(frames[j].est / frames[j].ref); }", "game's verdict: the mean"],
+  ["PE23 the verdict's perfect widened to 25 cents", "qa/eval/pitch-benchmark.mjs", "export const VERDICT_CENTS = 15;", "export const VERDICT_CENTS = 25;", "game's verdict: the mean"],
+  ["PE24 a moment is judged over a window with silence in it", "qa/eval/pitch-benchmark.mjs", "    if (!sungThrough(frames, k - span + 1, k)) continue;", "    if (!(frames[k].ref > 0)) continue;", "game's verdict: the mean"],
+  ["PE25 the gate does not read the game's verdict", "qa/eval/pitch-benchmark.mjs", ", ...verdictBreaches(base, report));", ");", "gate holds the game's verdict"],
+  ["PE26 a run that lost the verdict passes the gate", "qa/eval/pitch-benchmark.mjs", "if (!b || (c && c.point >= b.point - VERDICT_DROP)) return [];", "if (!b || !c || c.point >= b.point - VERDICT_DROP) return [];", "gate holds the game's verdict"]
+].map(([name, file, from, to, only]) => ({ name, file, from, to, cmd: node([`--test-name-pattern=${only}`, "tests/node/pitch-benchmark.test.mjs"]) }));
+
 export const MUTANTS = {
   coaching: [
     ["VC1 the breath mode silently adds 2s when hold is omitted", "js/practice-modes.js", "this.state.holdSec = p.hold != null ? p.hold : 0;", "this.state.holdSec = p.hold != null ? p.hold : 2;"],
@@ -164,15 +219,18 @@ export const MUTANTS = {
     ["GS14 a card gives a trial another size", "js/session-sets.js", "En un ensayo con 114 adultos sanos", "En un ensayo con 141 adultos sanos", EVIDENCE],
     ["GS15 a card names a paper nobody read (the year of another)", "js/session-sets.js", 'src: "Peng et al. 2026, ensayo aleatorizado"', 'src: "Peng et al. 2024, ensayo aleatorizado"', EVIDENCE],
     ["GS16 a card speaks for all research", "js/session-sets.js", "Esos estudios no midieron cuánto se aprende practicándolo en casa.", "Ningún estudio ha medido cuánto se aprende practicándolo en casa.", EVIDENCE],
-    ["GS17 a dose comparison is counted among controlled trials", "js/session-sets.js", "En estudios pequeños, los Ejercicios de Función Vocal alargaron el tiempo que personas con la voz sana podían sostener un sonido; uno, con 35 mujeres", "En ensayos controlados pequeños, los Ejercicios de Función Vocal alargaron el tiempo que personas con la voz sana podían sostener un sonido; uno, con 35 mujeres", EVIDENCE],
+    ["GS17 a dose comparison is counted among controlled trials", "js/session-sets.js", "En estudios pequeños del equipo que los creó, personas con la voz sana sostuvieron un sonido más tiempo tras los Ejercicios de Función Vocal; en uno, con 35 mujeres", "En ensayos controlados pequeños del equipo que los creó, personas con la voz sana sostuvieron un sonido más tiempo tras los Ejercicios de Función Vocal; en uno, con 35 mujeres", EVIDENCE],
     ["GS18 a self-report study is graded moderate", "js/session-sets.js", 'id: "s-cooldown",\n      focus: "recovery",\n      track: "singing",\n      grade: "lim",', 'id: "s-cooldown",\n      focus: "recovery",\n      track: "singing",\n      grade: "mod",', EVIDENCE],
     ["GS19 a drill's text gives the review another count", "js/exercises-data.js", "A review of 53 studies of adults", "A review of 63 studies of adults", EVIDENCE],
-    ["GS20 the Spanish text of a drill drops a study the English names", "js/exercises-locale-es.js", "(Ruotsalainen y otros, 2007; Ramos y otros, 2025)", "(Ruotsalainen y otros, 2007)", EVIDENCE],
+    ["GS20 the Spanish text of a drill drops a study the English names", "js/exercises-locale-es.js", "(Ruotsalainen y otros, 2007, actualizada en 2010; Ramos y otros, 2025)", "(Ruotsalainen y otros, 2007, actualizada en 2010)", EVIDENCE],
     ["GS21 a record loses where it was read", "qa/evidence-ledger.json", '"pmid": "42156834",\n      "doi": "10.1038/s41598-026-53079-1",', '"pmid": "",\n      "doi": "",', EVIDENCE],
     ["GS22 a universal claim returns to a drill (no study shows)", "js/exercises-data.js", "it did not test whether a cool-down prevents voice problems.", "no study shows that a cool-down prevents voice problems.", EVIDENCE],
     ["GS23 a card ranks the evidence (the best studied)", "js/session-sets.js", "The straw belongs to a family of exercises with a review of 53 studies behind it;", "The straw is the best studied item here, with a review of 53 studies behind it;", EVIDENCE],
     ["GS24 a number stays in one language only", "js/session-sets.js", "After warming up, the 12 female singers in one study noticed", "After warming up, the female singers in one study noticed", EVIDENCE],
-    ["GS25 a card's wording changes after its second reading", "js/session-sets.js", "quienes escuchaban notaron la diferencia solo en algunas.", "quienes escuchaban notaron la diferencia en todas.", READINGS]
+    ["GS25 a card's wording changes after its second reading", "js/session-sets.js", "quienes escuchaban notaron la diferencia solo en algunas.", "quienes escuchaban notaron la diferencia en todas.", READINGS],
+    ["GS26 a drill names a paper by a year letter the ledger has no record of, and the gate skips it", "js/exercises-data.js", "rather than to each person's starting best (Bane et al., 2025b), and aiming at a time goal set at each person's calculated maximum (Bane et al., 2025a) each add to the gain, though their differences could be chance. The ten-second target this drill shows is an easy reference, not that goal.\\n\\nNone of 21 studies in a review reported harm to the voice (Angadi et al., 2019). Holding a sound", "rather than to each person's starting best (Bane et al., 2025c), and aiming at a time goal set at each person's calculated maximum (Bane et al., 2025a) each add to the gain, though their differences could be chance. The ten-second target this drill shows is an easy reference, not that goal.\\n\\nNone of 21 studies in a review reported harm to the voice (Angadi et al., 2019). Holding a sound", EVIDENCE],
+    ["GS27 a test file imports the gate's rules from another test file, which stops Playwright collecting any test", "tests/node/exercise-evidence.test.mjs", 'import { cardProblems, citedInText, looseYears, parityProblems } from "./evidence-gate.mjs";', 'import { cardProblems, citedInText, looseYears, parityProblems } from "./evidence-gate.mjs";\nimport "./evidence-ledger.test.mjs";', "tests/node/test-imports.test.mjs"],
+    ["GS28 the label before a drill's research text says it helps, over text that says the evidence is weak", "js/i18n.js", '"ex.research": "Why this exercise · ",', '"ex.research": "Why this helps · ",', "tests/node/exercise-evidence.test.mjs"],
   ].map(([name, file, from, to, test = "tests/node/session-sets.test.mjs"]) => ({ name, file, from, to, cmd: node([test]) })),
   // Tu camino (js/voice-path.js, docs/48): the rules that keep a game layer on the side of the habit.
   // Node only, so it runs with the default sets in the contracts job.
@@ -314,7 +372,9 @@ export const MUTANTS = {
     ["OP15 the route check counts a 404 as an answer", "qa/worker-routes.mjs", "if (status === 404 || typeof status === \"string\")", "if (typeof status === \"string\")", "tests/node/worker-routes.test.mjs", "reported by that route"],
     ["OP16 a route after a template's base is not read, so /v1/geo is never probed", "qa/worker-routes.mjs", "matchAll(/[\"'`}](\\/v1", "matchAll(/[\"'`](\\/v1", "tests/node/worker-routes.test.mjs", "template after its base"],
     ["OP17 a route named in a comment counts as a call", "qa/worker-routes.mjs", "matchAll(/[\"'`}](\\/v1", "matchAll(/[\"'`} ](\\/v1", "tests/node/worker-routes.test.mjs", "not from a comment"],
-    ["OP18 the scheduled probe stays green for a worker behind the site", ".github/workflows/health-ping.yml", "if ! routes=$(node qa/worker-routes.mjs \"$BASE\" 2>&1); then", "if ! routes=$(node qa/worker-routes.mjs \"$BASE\" 2>&1 || true); then", "tests/node/worker-routes.test.mjs", "scheduled probe goes red"],
+    ["OP18 the scheduled probe stays green for a worker behind the site", ".github/workflows/health-ping.yml", "routes=$(node qa/worker-routes.mjs \"$BASE\" 2>&1) || routes_ok=false", "routes=$(node qa/worker-routes.mjs \"$BASE\" 2>&1) || true", "tests/node/worker-routes.test.mjs", "scheduled probe goes red"],
+    // Production on 2026-12-01 had no probe object, so the run stopped there and the alert named no missing route.
+    ["OP23 a worker too old to probe gets an alert that names none of the routes it lacks", ".github/workflows/health-ping.yml", "does not say everything is working. Body: $body$missing\"", "does not say everything is working. Body: $body\"", "tests/node/worker-routes.test.mjs", "too old to probe"],
     // Which main commit is live could not be told from outside: the drift above went unseen for weeks.
     ["OP19 the deploy does not stamp the commit it deploys", "workers/entitlements/scripts/deploy-main.mjs", "  config.vars = { ...config.vars, SOURCE_SHA: sha };\n", "", "tests/node/deploy-main.test.mjs", "exact-main integration"],
     ["OP20 a live Worker naming another commit passes the deploy", "workers/entitlements/scripts/deploy-main.mjs", "|| health.sourceSha !== sha)", ")", "tests/node/deploy-main.test.mjs", "unverified source-stale"],
@@ -327,12 +387,128 @@ export const MUTANTS = {
     ["CUR3 song transfer ends on a speech-only delayed review", "js/session-sets.js", '["s3-song-stanzas", 180]', '["v7-record-review", 180]'],
     ["CUR4 edited song text becomes executable markup", "js/song-library.js", 'esc(song[l].task)', 'song[l].task']
   ].map(([name, file, from, to]) => ({ name, file, from, to, cmd: node(["tests/node/curriculum.test.mjs"]) })),
+  // The voice-type finder (docs/66-VOICE-TYPE-FINDER.md): its estimate, what it keeps, how its plans run, and the
+  // exercise review the plans are drawn from.
+  voicetype: [
+    ["VTY1 an untrained low voice is named contralto first", "js/voice-type.js", "if (p === contralto && !trained) p = ", "if (p === contralto && false) p = "],
+    ["VTY2 a hoarse day still gets a voice type", "js/voice-type.js", '    if (a.hoarse) return { status: "rest" };\n', ""],
+    ["VTY3 a voice that is changing is given a type", "js/voice-type.js", 'if (a.age === "u16" || a.changing)', 'if (a.age === "u16")'],
+    ["VTY4 a shift heard only on the way up counts as heard both ways", "js/voice-type.js", 'const down = median(events.filter((e) => e.dir === "down").map((e) => e.m1));', "const down = median(events.map((e) => e.m1));"],
+    ["VTY5 a way down above the way up passes as hysteresis", "js/voice-type.js", "down != null && down <= up + 1 && up - down <= 6", "down != null && up - down <= 6"],
+    ["VTY6 the detector's octave slip is read as a register shift", "js/voice-type.js", "return size >= 2 && size <= 17 && Math.abs(size - 12) > 1;", "return size >= 2 && size <= 17;"],
+    ["VTY7 the jump windows stay at 60 ms on a phone drawing 20-30 frames a second", "js/voice-type.js", "return Math.max(0.06, 2.2 * (median(gaps) || 0));", "return 0.06;"],
+    ["VTY8 one name first without a retest on another day", "js/voice-type.js", 'shift.consistent) && agrees ? "medium" : "low";', 'shift.consistent) ? "medium" : "low";'],
+    ["VTY9 the speaking pitch outweighs the band", "js/voice-type.js", "brk: 0.15, speak: 0.05 };", "brk: 0.15, speak: 0.5 };"],
+    ["VTY10 the plan follows the first name, not the band", "js/voice-type.js", "ranked.sort((a, b) => byPlacing(a, b) || (b.id === preferred) - (a.id === preferred));", "ranked.sort((a, b) => (b.id === preferred) - (a.id === preferred) || byPlacing(a, b));"],
+    ["VTY11 a plan may reach past the comfortable top", "js/voice-type.js", "hard: Math.max(0, fit.above - TOP_SLACK),", "hard: 0,"],
+    ["VTY12 the keyboard truncates the band (a key under the low note lit)", "js/voice-type.js", "const lo = Math.round(band.low);", "const lo = Math.floor(band.low);"],
+    ["VTY13 a shift heard one way is kept as the singer's shift", "js/voice-type.js", "if (r && r.shift && r.shift.consistent && Number.isFinite(r.shift.estimate))", "if (r && r.shift && Number.isFinite(r.shift.estimate))"],
+    ["VTY14 the stored result keeps the speaking pitch", "js/voice-type.js", "      sung: raw.sung === true,\n", "      sung: raw.sung === true,\n      speak: raw.speak,\n"],
+    ["VTY15 analytics hears which plan (the band, or under 16)", "js/session-sets.js", 'if (set.kind === "voice") track("set_start", { set: "voice-plan" });', 'if (set.kind === "voice") track("set_start", { set: set.id });'],
+    ["VTY49 the speaking Vocal Function Exercises are graded moderate again, over two second readings that said limited", "data/exercise-evidence.v1.json", '"id": "v24-vocal-function",\n   "aim": "Vocal Function Exercises for the speaking voice.",\n   "grade": "lim",', '"id": "v24-vocal-function",\n   "aim": "Vocal Function Exercises for the speaking voice.",\n   "grade": "mod",'],
+    ["VTY50 the speaking Vocal Function Exercises' line drops that the studies' holds went as long as people could and this app's stop while easy", "js/exercises-data.js", "In both, the long sound and the five notes were held as long as people could. Here you stop while it is still easy, which neither study tested. ", ""],
+    ["VTY48 analytics hears a voice plan's track, which says the speaking plan ran, so not a changing voice", "js/session-sets.js", 'if (set.kind === "voice") track("set_start", { set: "voice-plan" });', 'if (set.kind === "voice") track("set_start", { set: "voice-plan", track: set.track });'],
+    ["VTY28 analytics hears a voice plan's length and step count, which tell the plans apart", "js/session-sets.js", 'if (set.kind === "voice") track("set_complete", { set: "voice-plan" });', 'if (set.kind === "voice") track("set_complete", { set: "voice-plan", practiced: n, steps: set.order.length });'],
+    ["VTY16 finishing a voice plan counts as a goal reached", "js/session-sets.js", '    if (set.kind === "voice") return;\n', ""],
+    ["VTY17 the voice plans are listed with the goal sets", "js/session-sets.js", "return SETS.filter((s) => s.track === trackId)", "return [...SETS, ...voiceSets()].filter((s) => s.track === trackId)"],
+    ["VTY18 the low plan gets the messa di voce the review keeps for middle and high voices", "js/voice-type.js", '["s7-humming", 90], ["s10-five-note", 120]],\n      es: {\n        name: "Plan para voces graves"', '["s7-humming", 90], ["s10-five-note", 120], ["s11-dynamics", 90]],\n      es: {\n        name: "Plan para voces graves"'],
+    ["VTY19 the softened volume line is back in English", "js/exercises-data.js", "Loudness is one of the cues listeners use to judge how sure a speaker sounds.", "Volume signals confidence and authority."],
+    ["VTY20 the softened volume line is back in Spanish", "js/exercises-locale-es.js", "El volumen es una de las señales con que quien escucha juzga cuán segura suena una persona.", "Un volumen estable transmite confianza y autoridad."],
+    ["VTY21 a progression step assumes a man's range again", "js/exercises-data.js", "Play a progression in a comfortable middle range (the octave control moves it for your voice).", "Play a progression (mid-lower male range)."],
+    ["VTY22 a Spanish step assumes a man's range", "js/exercises-locale-es.js", '"Elige una progresión en el piano de la app.",', '"Elige una progresión en el piano de la app (rango medio masculino).",'],
+    ["VTY23 a busy page's missing frames split a held note (the flake under load)", "js/voice-type.js", "return dt <= MAX_GAP || (!heardSilence && dt <= MAX_DROP);", "return dt <= MAX_GAP;"],
+    ["VTY24 a breath heard mid-note is bridged as if the page were busy", "js/voice-type.js", "return dt <= MAX_GAP || (!heardSilence && dt <= MAX_DROP);", "return dt <= MAX_DROP;"],
+    ["VTY25 an untrained voice that fits contralto best reads contralto's better neighbour first, not the best other type (a high voice reads tenor)", "js/voice-type.js", "p = argmax(scores.map((s, i) => (i === contralto ? { score: -Infinity } : s)));", "p = betterNeighbour(scores, p);"],
+    ["VTY26 a changing voice's plan octave follows its middle, not its comfortable top", "js/voice-type.js", "    return options[0];\n", "    return options.find((o) => o.octave === (center >= 57 ? 1 : 0));\n"],
+    ["VTY27 a changing voice's plan never warns that its top passes the band", "js/voice-type.js", "fits: dev.soft === 0, above: dev.fit.above, top: dev.span[1]", "fits: true, above: 0, top: dev.span[1]"],
+    ["VTY29 a sync handover erases the device's voice-type results", "js/storage.js", "LS.days, LS.loop].forEach(", "LS.days, LS.loop, LS.voiceType].forEach("],
+    ["VTY30 the range plans name studies no second reader has read", "js/voice-type.js", 'en: "Classical voice-teaching tradition, not a study."', 'en: "Miller 1986, 2008; Titze 2006; Meerschman et al. 2017"'],
+    ["VTY31 the s4 lip-trill line speaks for singers no study it rests on included", "js/exercises-data.js", "In adults without voice training, studies of these exercises found less effort to start the voice; they did not include singers.", "In singers the measured effects are small and mixed, but"],
+    ["VTY32 a share refused under an open share sheet downloads the image too", "js/voice-share.js", 'if (name === "InvalidStateError") return done("busy");', ""],
+    ["VTY33 Download right after the names toggle sends no image", "js/voice-share.js", "if (!blob && made.want === card && made.pending) return made.pending.then((b) => download(b, card.file));", ""],
+    ["VTY34 an image toBlob never hands back never comes, and Share never comes back", "js/voice-share.js", "global.setTimeout(() => !settled && finish(encodeNow(cv)), ENCODE_WAIT_MS);", ""],
+    ["VTY35 the prior is added to the fit: with fits near 0.3 it overturns a lead of a third", "js/voice-type.js", "return { id, fit, score: fit * Math.exp(PRIOR[i]) };", "return { id, fit, score: fit + PRIOR[i] };"],
+    ["VTY36 a type is named on a fit under the threshold (0.2)", "js/voice-type.js", "if (scores[i].fit < FIT_MIN) return false;", "if (scores[i].fit < FIT_MIN - 0.05) return false;"],
+    ["VTY37 the threshold reads the prior-scaled score, so a common type is named on less evidence", "js/voice-type.js", "if (scores[i].fit < FIT_MIN) return false;", "if (scores[i].score < FIT_MIN) return false;"],
+    ["VTY38 a voice near no type is named anyway", "js/voice-type.js", "    if (!nameable(scores, names[0], inp)) return Object.assign({ status: \"unclear\", scores }, base);\n", ""],
+    ["VTY39 a result with no name is dropped from the kept list", "js/voice-type.js", "const STATUSES = [\"labelled\", \"manual\", \"developing\", \"unclear\", \"insufficient\"];", "const STATUSES = [\"labelled\", \"manual\", \"developing\", \"insufficient\"];"],
+    ["VTY40 analytics hears what the test found (the kind of result and the zone)", "js/voice-finder.js", "    track(\"finder_done\");\n", "    track(\"finder_done\", { status: result.status, zone: result.zone });\n"],
+    ["VTY41 a second Share while the sheet is open reaches it", "js/voice-share.js", "    if (sharing) return Promise.resolve(\"busy\");\n", ""],
+    ["VTY42 one note heard an octave away still names a type: the held notes and the song need not agree", "js/voice-type.js", "    return [\"low\", \"high\", \"center\"].every(", "    return true || [\"low\", \"high\", \"center\"].every("],
+    ["VTY43 the threshold reads the best fit of any type, so an untrained voice is named a type that fits under it", "js/voice-type.js", "if (scores[i].fit < FIT_MIN) return false;", "if (Math.max(...scores.map((s) => s.fit)) < FIT_MIN) return false;"],
+    ["VTY44 the agreement rule allows 4 sigmas (12 ST off the low note and the song)", "js/voice-type.js", "const AGREE_SIGMA = 3;", "const AGREE_SIGMA = 4;"],
+    ["VTY45 the lowest note is left out of the agreement rule", "js/voice-type.js", "    return [\"low\", \"high\", \"center\"].every(", "    return [\"high\", \"center\"].every("],
+    ["VTY46 the top note is left out of the agreement rule", "js/voice-type.js", "    return [\"low\", \"high\", \"center\"].every(", "    return [\"low\", \"center\"].every("],
+    ["VTY47 the song is left out of the agreement rule", "js/voice-type.js", "    return [\"low\", \"high\", \"center\"].every(", "    return [\"low\", \"high\"].every("]
+  ].map(([name, file, from, to]) => ({
+    name,
+    file,
+    from,
+    to,
+    cmd: VOICE_TYPE_ELSEWHERE[file] ? node(VOICE_TYPE_ELSEWHERE[file]) : node(["--test-skip-pattern", "^detector:", ...VOICE_TYPE_TESTS])
+  })),
   curriculumui: [
     ["CUR8 pointer reachability forgets to scroll before hit testing", "tests/helpers/mouse-control.js", 'await page.locator(selector).click({ trial: true, timeout: 5000 });', ''],
     ["CUR7 a layout refit jumps back to the exercise title", "js/app.js", 'const top = stageRestTop(stage, vh);', 'document.getElementById("ex-title").scrollIntoView({ block: "start", behavior: "instant" });\n      const top = stageRestTop(stage, vh);'],
     ["CUR5 score library is not integrated into the exercise", "js/app.js", 'if (globalThis.VTSongLibrary) row.insertAdjacentHTML("beforeend", globalThis.VTSongLibrary.html(VTI18n.lang));', ''],
     ["CUR6 skill selection never redraws cards", "js/session-sets.js", 'picker.onchange = paint;', 'picker.onchange = null;']
   ].map(([name, file, from, to]) => ({ name, file, from, to, cmd: [...PIANO_SPEC.slice(0, 3), name.startsWith("CUR8") ? "tests/sweep-reachability.spec.js" : name.startsWith("CUR7") ? "tests/redteam-exercise-language.spec.js" : name.startsWith("CUR5") ? "tests/song-library.spec.js" : "tests/session-sets.spec.js", "--project=chromium", "--workers=1", "--reporter=dot", "-g", name.startsWith("CUR8") ? "real pointer reaches" : name.startsWith("CUR7") ? "stage refit respects" : name.startsWith("CUR5") ? "song library en at 360" : "skill picker filters"] })),
+  // The voice-type finder's buttons in the browser (tests/voice-finder.spec.js): each defect a learner would meet.
+  voicefinder: [
+    ["VF1 the dialog opens with focus left behind on the home card", "js/voice-finder.js", '    $("#vtype-title")?.focus();\n  }\n\n  function close() {', "  }\n\n  function close() {", "one card on home"],
+    ["VF2 closing the finder leaves the practice engine on the finder's frame handler", "js/voice-finder.js", "    HANDLERS.forEach((k) => (eng[k] = borrowed.saved[k]));\n", "", "a baritone"],
+    ["VF3 a hoarse day opens the microphone anyway", "js/voice-finder.js", '    if (st.answers.hoarse) return show("rest");\n', "", "hoarse day rests"],
+    ["VF4 the plan runs at the old octave", "js/voice-finder.js", 'if (plan.octave != null && current !== plan.octave) global.VTApplyOctaveShift?.(plan.octave, { source: "voiceType" });', "", "a soprano on a 390"],
+    ["VF5 the speaking plan moves the singer's octave", "js/voice-finder.js", 'id === "vt-narrative" ? { id, octave: null } : st.plan;', 'id === "vt-narrative" ? { id, octave: st.plan.octave } : st.plan;', "speaking plan runs"],
+    ["VF6 leaving the page keeps the microphone listening", "js/voice-finder.js", '    doc.addEventListener("visibilitychange", onHidden);\n', "", "leaving the page"],
+    ["VF7 a deep link keeps its address after the finder closes", "js/voice-finder.js", 'if (!/^#(tipo-de-voz|voice-type)$/.test(global.location?.hash || "")) return;\n    try {', "return;\n    try {", "deep link"],
+    ["VF8 too little voice is kept as a result", "js/voice-finder.js", '!["labelled", "manual", "developing", "unclear"].includes(result.status)', '!["labelled", "manual", "developing", "unclear", "insufficient"].includes(result.status)', "not enough heard"],
+    ["VF9 where files can be shared, the text goes instead of the image", "js/voice-share.js", 'if (file && typeof nav.canShare === "function" && nav.canShare({ files: [file] }))', "if (false)", "Share sends the image alone"],
+    ["VF10 a cancelled share downloads the image anyway", "js/voice-share.js", 'if (name === "AbortError") return done("cancelled");', "", "with no share sheet"],
+    ["VF11 the share image leaves the band unlit", "js/voice-share.js", 'litWhite: "#9b8ff5",', 'litWhite: "#e9eef6",', "Share sends the image alone"],
+    ["VF12 the result's 'how we estimate' summary is under the tap floor", "css/voice-finder.css", ".vtype-more summary {\n  display: flex;\n  align-items: center;\n  min-height: var(--min-tap);\n", ".vtype-more summary {\n  display: flex;\n  align-items: center;\n", "320 px phone"],
+    ["VF13 Start pressed while the mic opens opens it a second time", "js/voice-finder.js", "    if (st.mic === \"starting\") return;\n    st.micNote = \"\";", "    st.micNote = \"\";", "Start pressed again"],
+    ["VF14 a stale mic start reads the newer one as refused", "js/voice-finder.js", "if (gen !== micGen || st.mic !== \"starting\") return;", "if (st.mic !== \"starting\") return;", "Start pressed again"],
+    ["VF15 the finder's notes are logged as practice holds", "js/voice-finder.js", "    eng.onHoldLogged = null;\n", "", "a baritone"],
+    ["VF16 Start and Repeat drop focus to the page", "js/voice-finder.js", "    if (hadFocus) actions.querySelector(\"button\")?.focus();\n", "", "leaving the page while listening"],
+    ["VF17 the step status is a live region that talks over the singer", "js/voice-finder.js", "<p class=\"vtype-status\" id=\"vtype-status\">", "<p class=\"vtype-status\" id=\"vtype-status\" role=\"status\">", "leaving the page while listening"],
+    ["VF18 hiding the page after a finished step keeps the mic", "js/voice-finder.js", "    if (st.phase !== \"listening\" && st.mic === \"off\") return;\n", "    if (st.phase !== \"listening\") return;\n", "after a finished step"],
+    ["VF19 a mic loss throws a finished step away", "js/voice-finder.js", "    if (st.phase === \"done\") return repaintStep();\n    st.phase = \"ready\";\n    st.micNote = tx(\"lost\");", "    st.phase = \"ready\";\n    st.micNote = tx(\"lost\");", "after a finished step"],
+    ["VF20 the mic primer opens under the finder", "js/voice-finder.js", "      if (primer && primer.parentNode === doc.body) doc.body.appendChild(primer);\n", "", "mic primer opens above"],
+    ["VF21 closing a deep-linked finder gives focus to nothing", "js/voice-finder.js", ", fallbackFocus: \"#btn-voice-type\" });", " });", "deep link"],
+    ["VF22 a hand-picked type is shared as measured", "js/voice-finder.js", "    if (r.status === \"manual\") return { kicker: tx(\"cardKickerManual\"), range: \"cardRangeManual\", disclaimer: tx(\"cardDisclaimerManual\") };\n", "", "choosing by hand"],
+    ["VF23 a hand-picked type's range reads as measured today", "js/voice-finder.js", "    if (r.status === \"manual\") return tx(\"factTypical\");\n", "", "choosing by hand"],
+    ["VF24 a result from another day is shared as today's", "js/voice-finder.js", "    const past = when.today ? \"\" : \"Past\";\n    return { kicker:", "    const past = \"\";\n    return { kicker:", "from another day"],
+    ["VF25 a double tap on Share reaches the share sheet twice", "js/voice-share.js", '    if (sharing) return Promise.resolve("busy");\n', "", "double tap"],
+    ["VF26 Share stays on while the new image is drawn", "js/voice-finder.js", "    shareReady(false);\n", "", "after the names toggle"],
+    ["VF27 a refused copy says sharing failed and shows no text", "js/voice-finder.js", "failed: copyFailed ? \"shareCopyFail\" : \"shareFail\"", "failed: \"shareFail\"", "copy the browser refuses"],
+    ["VF28 home keeps another profile's result", "js/voice-finder.js", "(home.classList.contains(\"active\") ? renderEntry() : close())", "(!home.classList.contains(\"active\") && close())", "another profile"],
+    ["VF29 the last person's answers carry over to the next", "js/voice-finder.js", "    st.answers = { age: null, training: null, changing: false, hoarse: false };\n    modal.hidden = true;", "    modal.hidden = true;", "another profile"],
+    ["VF30 home forgets a result with no name and offers the test as if never taken", "js/voice-finder.js", "    if (r && r.status === \"unclear\") return { title: tx(\"unclearTitle\"), sub: tx(\"entryUnclearSub\", { range }) };\n", "", "near no type"],
+    ["VF31 a result with no name is drawn as a type", "js/voice-finder.js", "    if (r.status === \"unclear\") return `${dayKicker(r)}<h3 id=\"vtype-title\" tabindex=\"-1\" class=\"vtype-name\">${esc(tx(\"unclearTitle\"))}</h3>`;\n", "", "near no type"],
+    ["VF32 the result no longer says its accuracy is unmeasured", "js/voice-finder.js", "honest: \"<strong>Estimación orientativa, no un diagnóstico.</strong> Aún no hemos medido cuántas veces coincide esta prueba con un profesor de canto. ", "honest: \"<strong>Estimación orientativa, no un diagnóstico.</strong> ", "a baritone"],
+    ["VF33 a finished test is not counted", "js/voice-finder.js", "    track(\"finder_done\");\n", "", "a baritone"],
+    ["VF34 a cancelled share is counted as a share", "js/voice-finder.js", "        if (SENT.includes(outcome)) track(\"finder_share\", { how });", "        track(\"finder_share\", { how });", "with no share sheet"],
+    ["VF35 the action rows are drawn right to left, against the reading order", "css/voice-finder.css", ".vtype-actions {\n  display: flex;\n  flex-wrap: wrap;", ".vtype-actions {\n  display: flex;\n  flex-direction: row-reverse;\n  flex-wrap: wrap;", "reading order"],
+    ["VF36 a finished test under 16 is not counted, so the count of finished tests says who is under 16", "js/voice-finder.js", "    track(\"finder_done\");\n", "    if (result.status !== \"developing\") track(\"finder_done\");\n", "under 16"],
+    ["VF37 a share says which kind of result was shared", "js/voice-finder.js", "if (SENT.includes(outcome)) track(\"finder_share\", { how });", "if (SENT.includes(outcome)) track(\"finder_share\", { how: st.result.status === \"labelled\" ? how : `${how}-${st.result.status}` });", "fresh test near no type"],
+    ["VF38 a fresh result with no name throws while its share image is made", "js/voice-finder.js", "const words = (names || []).map(", "const words = names.map(", "fresh test near no type"],
+    ["VF39 a result from another day says 'today' in its honest box", "js/voice-finder.js", "    const past = when.today ? \"\" : \"Past\";\n    const vars = { low: note(r.band.low)", "    const past = \"\";\n    const vars = { low: note(r.band.low)", "from another day"],
+    ["VF40 a result with no name from another day does not say which day", "js/voice-finder.js", "    return when.today ? \"\" : `<p class=\"vtype-k\">${esc(tx(\"dayPast\", { date: dateText(when.at) }))}</p>`;", "    return \"\";", "near no type: no name"],
+    ["VF41 one name first still says the names cannot be told apart", "js/voice-finder.js", "const split = r.confidence === \"medium\" ? tx(\"splitMedium\", { first }) : tx(\"splitLow\");", "const split = tx(\"splitLow\");", "one name first"],
+    ["VF42 a range-only image says it carries the names", "js/voice-finder.js", "tx(r.status === \"labelled\" ? \"shareLeadLabel\" : r.status === \"manual\" ? \"shareLead\" : \"shareLeadRange\")", "tx(\"shareLead\")", "near no type: no name"],
+    ["VF43 the shared sentence drops that accuracy is unmeasured", "js/voice-finder.js", "no un diagnóstico; aún no se ha medido cuántas veces coincide con un profesor de canto. ¿Y la tuya? {url}\",\n      shareTextRange", "no un diagnóstico. ¿Y la tuya? {url}\",\n      shareTextRange", "where only text can be shared"],
+    ["VF44 a voice plan's step is counted with its exercise, which says which plan ran", "js/app.js", "      if (!inVoicePlan()) {\n        window.VTAnalytics?.track?.(\"practice_start\", {", "      if (true) {\n        window.VTAnalytics?.track?.(\"practice_start\", {", "voice plan's steps"],
+    ["VF45 no step is ever seen as a voice plan's", "js/app.js", "    return !!id && window.VTSets?.resolve?.(id)?.kind === \"voice\";", "    return false;", "voice plan's steps"],
+    ["VF46 a plan more than an octave over the band says only 'skip it', never that the mic may have heard an octave low", "js/voice-finder.js", "tx(plan.above >= 12 ? \"planAboveOctave\" : \"planAbove\", ", "tx(\"planAbove\", ", "near no type: no name"],
+    ["VF47 a result another tab keeps leaves this tab's home card as it was", "js/voice-finder.js", "/vt_(?:voice_type|profiles)_v1/.test(e.key)", "/vt_(?:profiles)_v1/.test(e.key)", "another profile"]
+  ].map(([name, file, from, to, grep]) => ({
+    name,
+    file,
+    from,
+    to,
+    cmd: [...PIANO_SPEC.slice(0, 3), "tests/voice-finder.spec.js", "--project=chromium", "--workers=2", "--reporter=dot", "-g", grep]
+  })),
   audio: [
     ["M6 +150c (adjacent semitone) accepted as in tune", "js/practice-modes.js", "const hi = this.profile.centsHi == null ? 50 : this.profile.centsHi;", "const hi = this.profile.centsHi == null ? 150 : this.profile.centsHi;"],
     ["M7 -140c accepted as in tune", "js/practice-modes.js", "const lo = this.profile.centsLo == null ? -40 : this.profile.centsLo;", "const lo = this.profile.centsLo == null ? -140 : this.profile.centsLo;"],
@@ -384,7 +560,7 @@ export const MUTANTS = {
     ["M47 octave -2 shows ghost lanes at 16-31 Hz and squashes the highway", "js/pitch-visualizer.js", "global.VTProgressionRange(prog, laneFreqs(global.VT_NOTE_FREQ));", "global.VTProgressionRange(prog, global.VT_NOTE_FREQ);"],
     ["M48 octave -2 shows chord lanes at 16-31 Hz", "js/pitch-visualizer.js", "    const kept = chord.notes.filter((n) => !(map[n] < LANE_FLOOR_HZ));", "    const kept = chord.notes;"],
     // Guided steps on wall time (PR #24's "guided phases use real elapsed time")
-    ["M56 the engine's frame carries no wall time", "js/practice-engine.js", "      if (frame) frame.wallDtMs = Math.max(0, now - (since || now));\n", ""],
+    ["M56 the engine's frame carries no wall time", "js/practice-engine.js", "        frame.wallDtMs = Math.max(0, now - (since || now));\n", ""],
     ["M57 the engine keeps its relay as the app's onFrame", "js/practice-engine.js", "      if (engine.onFrame === relay) engine.onFrame = deliver;", "      if (false) engine.onFrame = deliver;"],
     ["M58 the engine puts back an onFrame the frame replaced", "js/practice-engine.js", "      if (engine.onFrame === relay) engine.onFrame = deliver;", "      engine.onFrame = deliver;"],
     ["M59 guided steps paced on the capped dtMs again", "js/scenes/guided.js", "    const ms = frame ? (frame.wallDtMs != null ? frame.wallDtMs : frame.dtMs) : 0;", "    const ms = frame ? frame.dtMs : 0;"],
@@ -473,13 +649,24 @@ export const MUTANTS = {
     ["PD20 the hum rule only under 40 Hz, not 80 Hz", "js/pitch-visualizer.js", "const LOW_HZ = 80;", "const LOW_HZ = 40;", "sine 12 dB under him"],
     ["PD21 no fractional lag at the top of the band (a bright tone at 1175-1480 Hz an octave low)", "js/pitch-visualizer.js", "const REFINE_MINLAGS = 4;", "const REFINE_MINLAGS = 0;", "whistle over the top"],
     ["PD22 the silence gate removed (a hum under -40 dBFS scored as a note)", "js/pitch-visualizer.js", "    if (Math.sqrt(energy / N) < 0.01) return null; // silence\n", "", "below the level gate"],
-    ["PD23 the lag rounded to the sample (up to 7 cents off at 300-380 Hz)", "js/pitch-visualizer.js", "const sh = den < 0 ? Math.max(-0.5, Math.min(0.5, (0.5 * (a - c)) / den)) : 0;", "const sh = 0;", "within 3 cents"],
+    ["PD23 the whole frame's lag rounded to the sample (a bass past the newest-period reading 1.4 cents off)", "js/pitch-visualizer.js", "const sh = den < 0 ? Math.max(-0.5, Math.min(0.5, (0.5 * (a - c)) / den)) : 0;", "const sh = 0;", "half-way between samples"],
     ["PD24 a voice over a hum is named at the hum", "js/pitch-visualizer.js", "      if (!alt) return null;\n      freq = fr.sr / alt.lag;", "      if (!alt) return null;", "three or four times the mains"],
     ["PD25 a hum alone is named as a note", "js/pitch-visualizer.js", "      if (!alt) return null;", "      if (!alt) return freq;", "give no pitch|mains hum is not named"],
     ["PD26 the band floor 50 -> 40 Hz (a rumble named as a note)", "js/pitch-visualizer.js", "const PITCH_LO_HZ = 50;", "const PITCH_LO_HZ = 40;", "uncertain pitch is withheld"],
     ["PD27 the band top 1500 -> 1000 Hz (a soprano's C6 an octave low)", "js/pitch-visualizer.js", "const PITCH_HI_HZ = 1500;", "const PITCH_HI_HZ = 1000;", "C5 to C6"],
-    ["PD28 the engine drops every pitch over 1000 Hz", "js/practice-engine.js", "  const PITCH_MAX = 1600;", "  const PITCH_MAX = 1000;", "C5 to C6"]
-  ].map(([name, file, from, to, only]) => ({ name, file, from, to, cmd: node([`--test-name-pattern=${only}`, ...PITCH_TESTS]) })),
+    ["PD28 the engine drops every pitch over 1000 Hz", "js/practice-engine.js", "  const PITCH_MAX = 1600;", "  const PITCH_MAX = 1000;", "C5 to C6"],
+    // Noise, alternating cycles and the newest periods (docs/eval/PITCH-DETECTOR-MODEL-CARD.md, December 2026)
+    ["PD29 no noise rule: a pick whose part is as periodic as it is kept (pink noise at 0 dB names an octave down)", "js/pitch-visualizer.js", "const AMBIG_C = 1.25;", "const AMBIG_C = -1;", "pink noise as loud"],
+    ["PD30 a refused part is never taken, even flat over its multiples (the voice under noise says nothing)", "js/pitch-visualizer.js", "const FLAT_TOL = 0.3;", "const FLAT_TOL = -1;", "pink noise as loud"],
+    ["PD31 the odd-harmonic octave down with no subharmonic check (alternating cycles read an octave low)", "js/pitch-visualizer.js", "const SHR_MIN = 0.25;", "const SHR_MIN = 0;", "alternate by"],
+    ["PD32 the subharmonic check doubled (a low-cut baritone with vibrato an octave up)", "js/pitch-visualizer.js", "const SHR_MIN = 0.25;", "const SHR_MIN = 0.5;", "cuts his fundamental"],
+    ["PD33 no reading over the newest periods (the pitch shown is the frame's middle, 21 ms old)", "js/pitch-visualizer.js", "const TAIL_PERIODS = 4;", "const TAIL_PERIODS = 1e9;", "at the moment shown"],
+    ["PD34 the age always the frame's middle (a fresh reading judged 21 ms back)", "js/pitch-visualizer.js", "if (out) out.ageSec = (keep ? t.W : fr.N) / 2 / fr.sr;", "if (out) out.ageSec = fr.N / 2 / fr.sr;", "at the moment shown"],
+    ["PD35 the newest periods' lag rounded to the sample (up to 7 cents off at 300-380 Hz)", "js/pitch-visualizer.js", "const sh = den < 0 ? Math.max(-0.5, Math.min(0.5, (0.5 * (n[top - 1] - n[top + 1])) / den)) : 0;", "const sh = 0;", "within 3 cents"],
+    ["PD36 the newest periods read however unclear (a noisy few periods name the wrong note under pink noise)", "js/pitch-visualizer.js", "const TAIL_MIN_N = 0.7;", "const TAIL_MIN_N = 0;", "pink noise as loud"],
+    ["PD37 the trill hears its own reference note (no blank: the piano's attack at -20 dB credited)", "js/practice-modes.js", "this.state.refBlank = this.profile.refBlankMs == null ? 250 : this.profile.refBlankMs;", "this.state.refBlank = 0;", "20 dB under the learner", ["tests/node/piano-bleed.test.mjs"]],
+    ["PD38 the engine drops the reading's age", "js/practice-engine.js", "this._latestPitchAgeMs = meta.ageSec != null ? meta.ageSec * 1000 : null;", "this._latestPitchAgeMs = null;", "how far back", ["tests/node/engine-scoring.test.mjs"]]
+  ].map(([name, file, from, to, only, files = PITCH_TESTS]) => ({ name, file, from, to, cmd: node([`--test-name-pattern=${only}`, ...files]) })).concat(PITCH_EVAL),
   lint: [
     ["L1 folders skipped by name again", "qa/lint-complexity.mjs", "if (!EXCLUDED_PATHS.has(name)) visit(name);", "if (!EXCLUDED_PATHS.has(name) && !/^(?:fixtures|geometry)$/.test(item.name)) visit(name);"],
     ["L2 .cjs not scanned", "qa/lint-complexity.mjs", "export const SCANNED = /\\.(?:js|mjs|cjs)$/;", "export const SCANNED = /\\.(?:js|mjs)$/;"],
@@ -547,11 +734,15 @@ export const MUTANTS = {
     ["L61 a mutation job uploads its traces only when it is green", ".github/workflows/quality.yml", "      - name: Preserve a red set's traces\n        if: failure()\n", "      - name: Preserve a red set's traces\n", ["tests/node/mutation-matrix.test.mjs"]],
     ["L62 every mutation job uploads under one name: the second red set's traces are refused", ".github/workflows/quality.yml", "          name: mutation-failures-${{ matrix.set }}\n", "          name: mutation-failures\n", ["tests/node/mutation-matrix.test.mjs"]],
     ["L71 the six sets split off billing, and VG-110's held set beside them, are left out of the mutation matrix, so their mutants never run (PR #54)", ".github/workflows/quality.yml", "billing, account, checkout, held, pricing, opening, lapsed, links,", "billing,", ["tests/node/mutation-matrix.test.mjs"]],
+    // The class lessons' browser rows outlived one 30-minute job (PR #67, CI run 47840798938) and run in three.
+    ["L74 the class lessons' second and third browser sets are left out of the mutation matrix, so 77 of their mutants never run (PR #67)", ".github/workflows/quality.yml", "lessonsui, lessonsui-2, lessonsui-3,", "lessonsui,", ["tests/node/mutation-matrix.test.mjs"]],
+    ["L75 three lessons' browser rows go back into the kit's set, the shape that ran out of its 30 minutes (PR #67)", "qa/mutate.mjs", "MUTANTS.lessonsui = lessonBrowserRows([LESSON\u005F0]);", "MUTANTS.lessonsui = lessonBrowserRows([LESSON\u005F0, LESSON\u005F4, LESSON\u005F5, LESSON\u005F6]);", ["tests/node/mutation-matrix.test.mjs"]],
     ["L63 the harness's usage line drops the time limit's middle third, so the documented command skips its 15 mutants", "qa/mutate.mjs", "authwall promises promises\u002Dtime-2 promises-time-3", "authwall promises promises-time-3", ["tests/node/mutation-matrix.test.mjs"]],
-    ["L64 audio and guards go back into the contracts step, the shape that ran out of its 25 minutes on 331e83b (QA-75)", ".github/workflows/quality.yml", "        run: node qa/mutate.mjs pitch lint coaching sets ledger mpPaid claims path curriculum\n\n  # Isolated Node sets, one job each, after the contracts they mutate are green. They need no\n  # browser. tests/node/mutation-matrix.test.mjs holds every Node job's estimate (its mutants at CI's measured\n  # seconds per mutant) under half its limit, so a set that grows past it turns that test red before CI cancels it.\n  node-mutation:\n    needs: contracts\n    runs-on: ubuntu-24.04\n    timeout-minutes: 25\n    strategy:\n      fail-fast: false\n      matrix:\n        set: [audio, guards, ops]", "        run: node qa/mutate.mjs\n\n  # Isolated Node sets, one job each, after the contracts they mutate are green. They need no\n  # browser. tests/node/mutation-matrix.test.mjs holds every Node job's estimate (its mutants at CI's measured\n  # seconds per mutant) under half its limit, so a set that grows past it turns that test red before CI cancels it.\n  node-mutation:\n    needs: contracts\n    runs-on: ubuntu-24.04\n    timeout-minutes: 25\n    strategy:\n      fail-fast: false\n      matrix:\n        set: []", ["tests/node/mutation-matrix.test.mjs"]],
-    ["L65 guards leaves the contracts step for a job whose matrix never names it: its mutants run nowhere", ".github/workflows/quality.yml", "        set: [audio, guards, ops]", "        set: [audio]", ["tests/node/mutation-matrix.test.mjs"]],
+    ["L64 audio and guards go back into the contracts step, the shape that ran out of its 25 minutes on 331e83b (QA-75)", ".github/workflows/quality.yml", "        run: node qa/mutate.mjs pitch lint coaching sets ledger mpPaid claims path curriculum voicetype\n\n  # Isolated Node sets, one job each, after the contracts they mutate are green. They need no\n  # browser. tests/node/mutation-matrix.test.mjs holds every Node job's estimate (its mutants at CI's measured\n  # seconds per mutant) under half its limit, so a set that grows past it turns that test red before CI cancels it.\n  node-mutation:\n    needs: contracts\n    runs-on: ubuntu-24.04\n    timeout-minutes: 25\n    strategy:\n      fail-fast: false\n      matrix:\n        set: [audio, guards, ops, lessons]", "        run: node qa/mutate.mjs\n\n  # Isolated Node sets, one job each, after the contracts they mutate are green. They need no\n  # browser. tests/node/mutation-matrix.test.mjs holds every Node job's estimate (its mutants at CI's measured\n  # seconds per mutant) under half its limit, so a set that grows past it turns that test red before CI cancels it.\n  node-mutation:\n    needs: contracts\n    runs-on: ubuntu-24.04\n    timeout-minutes: 25\n    strategy:\n      fail-fast: false\n      matrix:\n        set: []", ["tests/node/mutation-matrix.test.mjs"]],
+    ["L65 guards leaves the contracts step for a job whose matrix never names it: its mutants run nowhere", ".github/workflows/quality.yml", "        set: [audio, guards, ops, lessons]", "        set: [audio, lessons]", ["tests/node/mutation-matrix.test.mjs"]],
     ["L66 the Node sets' own job has no time limit, so a hung mutant holds its runner six hours", ".github/workflows/quality.yml", "  node-mutation:\n    needs: contracts\n    runs-on: ubuntu-24.04\n    timeout-minutes: 25\n", "  node-mutation:\n    needs: contracts\n    runs-on: ubuntu-24.04\n", ["tests/node/mutation-matrix.test.mjs"]],
-    ["L67 ops is omitted when the deployment branch meets the explicit CI matrix", ".github/workflows/quality.yml", "        set: [audio, guards, ops]", "        set: [audio, guards]", ["tests/node/mutation-matrix.test.mjs"]],
+    ["L67 ops is omitted when the deployment branch meets the explicit CI matrix", ".github/workflows/quality.yml", "        set: [audio, guards, ops, lessons]", "        set: [audio, guards, lessons]", ["tests/node/mutation-matrix.test.mjs"]],
+    ["L76 the class lessons' Node rows leave the contracts step for a job whose matrix never names them: they run nowhere (PR #67)", ".github/workflows/quality.yml", "        set: [audio, guards, ops, lessons]", "        set: [audio, guards, ops]", ["tests/node/mutation-matrix.test.mjs"]],
     ["L68 the contracts step leaves out mpPaid, so PR #54's Mercado Pago mutants run nowhere once the Node sets are named one by one (QA-75)", ".github/workflows/quality.yml", "sets ledger mpPaid claims path", "sets ledger claims path", ["tests/node/mutation-matrix.test.mjs"]],
     // The anchor check (tests/node/mutant-anchors.test.mjs) reads qa/mutate.mjs's own rule; its anchor is
     // written with an escape so this row does not count as a second occurrence of the line it edits.
@@ -888,7 +1079,7 @@ export const MUTANTS = {
         ["VD6 the longest sound is rounded up to more than was held", "js/practice-modes.js", "patches[p.longestMetric] = Math.floor(st.longest);", "patches[p.longestMetric] = Math.round(st.longest);", "what the microphone counts"],
         ["VD7 quiet minutes are counted while the learner talks", "js/practice-modes.js", "if (phase.rest && !heard && st.mic) st.quietSec += tick;", "if (phase.rest && st.mic) st.quietSec += tick;", "the piano's own note"],
         ["VD8 Stop rates the learner's ease for them", "js/practice-modes.js", "      const patches = {};\n      // Only what was heard is written", "      const patches = { easeAfter: 5, comfortAfter: 5, clarityBack: 5, easyVoice: 5 };\n      // Only what was heard is written", "Stop never fills a self-rating"],
-        ["VD9 the note drill plays the piano on Start, over its silent first step", "js/app.js", 'const OWN_REFERENCE_MODES = ["openSpace", "voiceDrill"];', 'const OWN_REFERENCE_MODES = ["openSpace"];', "s28 is silent on Start"],
+        ["VD9 the note drill plays the piano on Start, over its silent first step", "js/app.js", 'const OWN_REFERENCE_MODES = ["openSpace", "voiceDrill", "classScale",', 'const OWN_REFERENCE_MODES = ["openSpace", "classScale",', "s28 is silent on Start"],
         ["VD10 a take that was skipped is shown as still to come", "js/scenes/voice-drill.js", 'return key === "a" && asked === "b" ? "none" : "later";', 'return "later";', "the pictures' own rules"],
         ["VD11 a spoken step shows hold bars", "js/practice-modes.js", "    if (ph && ph.speech) return { draw: A.speak, aspect: DRILL_ASPECT.speak, plain: true };\n", "", "what the microphone counts|the five exercises"],
         ["VD12 a drill's steps run past its timer", "js/practice-profiles.js", "          sec: 230,", "          sec: 330,", "steps add up to the timer"],
@@ -1376,7 +1567,11 @@ export const MUTANTS = {
     ["B318 the status line reads a record given up on at 7 days, which the worker never refused, as a final answer (F14)", "js/billing.js", "    const reason = st && st.status === \"unclaimed\" ? st.claimReason : null;\n    return TERMINAL_CLAIM_REASONS.has(reason) ? reason : null;", "    const reason = st && st.status === \"unclaimed\" ? st.claimReason || \"inactive\" : null;\n    return TERMINAL_CLAIM_REASONS.has(reason) ? reason : null;", ["tests/claim-final-answer.spec.js", "-g", "given up on at 7 days"]],
     ["B319 the progress export writes the whole entitlement, checkout id and raw record included (F8)", "js/billing.js", "      entitlement: exportedEntitlement(getEntitlement()),", "      entitlement: getEntitlement(),", ["tests/export-no-checkout-id.spec.js", "-g", "after a Creem purchase"]],
     ["B320 a claimed receipt keeps the checkout id that claims and links the subscription (F8)", "js/billing.js", "            sessionId: null,\n            verified: true", "            sessionId: sessionId ? String(sessionId).slice(0, 128) : null,\n            verified: true", ["tests/export-no-checkout-id.spec.js", "-g", "after a Creem purchase"]],
-    ["B321 the export drops the plan with the id, so the file no longer says what the learner is on (F8)", "js/billing.js", "    for (const field of EXPORTED_ENTITLEMENT_FIELDS) out[field] = ent?.[field] ?? null;\n", "", ["tests/export-no-checkout-id.spec.js", "-g", "after a Creem purchase"]]
+    ["B321 the export drops the plan with the id, so the file no longer says what the learner is on (F8)", "js/billing.js", "    for (const field of EXPORTED_ENTITLEMENT_FIELDS) out[field] = ent?.[field] ?? null;\n", "", ["tests/export-no-checkout-id.spec.js", "-g", "after a Creem purchase"]],
+    // Round three of PR #67's review of the race fix, kept on #69's version of it (the same fix, merged first)
+    ["B325 a reference of another purchase still settling keeps the licence that lands from being linked in that load", "js/account.js", "    if (snapshot) linkHeldLicence(snapshot.licenseId);\n", "", ["tests/checkout-link-owner.spec.js", "-g", "round three"]],
+    ["B326 a sign-out in another tab leaves this tab's claim running, and the licence it brings goes to whoever this tab follows next", "js/billing.js", "  global.addEventListener?.(\"storage\", followDroppedClaim);\n", "", ["tests/checkout-link-owner.spec.js", "-g", "round three"]],
+    ["B327 every sign-out this tab follows stops its claim, a refused session's too (VG-88: the buyer is still there)", "js/account.js", "      if (e.key === LS_KEY || e.key === null) followStoredSession();\n", "      if (e.key === LS_KEY || e.key === null) {\n        global.VTLicense?.cancelClaims?.();\n        followStoredSession();\n      }\n", ["tests/checkout-link-owner.spec.js", "-g", "round three"]]
   ]),
   // VG-110 (tests/late-claim-held-licence.spec.js): a purchase claimed while a paid licence is held keeps both.
   // Its own set, as the six billing sets left billing: in checkout they would have taken that job from about 18
@@ -2220,7 +2415,7 @@ export const MUTANTS = {
     ["MK82 past an hour today, the exercise's mode is handed a copy of each frame with its sound gate shut and no raw pitch: level and pitch still read", "js/app.js", "        state.modeInstance?.onFrame?.(frame);\n", "        state.modeInstance?.onFrame?.((VTStorage.getDays()?.days?.[VTDays.dayKey()]?.sec || 0) > 3600 ? { ...frame, sounding: false, rawFreq: null } : frame);\n", "no time limit"],
     ["MK83 past an hour today, the reference loop stays flagged on but its next pass is cancelled: silent after the first", "js/app.js", "    await playSelectedProgression(true, current);\n    return !!(VTPiano.loopActive", "    await playSelectedProgression(true, current);\n    if ((VTStorage.getDays()?.days?.[VTDays.dayKey()]?.sec || 0) > 3600) clearTimeout(VTPiano.loopTimer);\n    return !!(VTPiano.loopActive", "no time limit"],
     ["MK84 past an hour today, the pitch highway is stopped as the take starts: it is still called, and draws nothing", "js/app.js", "    state.pitchViz.startExternal();\n    state.pitchRunning = true;\n", "    state.pitchViz.startExternal();\n    if ((VTStorage.getDays()?.days?.[VTDays.dayKey()]?.sec || 0) > 3600) state.pitchViz.stop();\n    state.pitchRunning = true;\n", "no time limit"],
-    ["MK85 past an hour today, the start panel offers Esencial when the class chip is picked: the class cannot be started", "js/daily-loop.js", "    if (!sum.todayDone && sum.comeback && !pickedToday()) return \"min\";\n    return preferredTier();\n", "    if (!sum.todayDone && sum.comeback && !pickedToday()) return \"min\";\n    if (preferredTier() === \"class\" && (global.VTStorage?.getDays?.()?.days?.[global.VTDays?.dayKey?.()]?.sec || 0) > 3600) return \"ess\";\n    return preferredTier();\n", "no time limit"],
+    ["MK85 past an hour today, the start panel offers Esencial when the class chip is picked: the class cannot be started", "js/daily-loop.js", "    if (!sum.todayDone && sum.comeback && !pickedToday()) return \"min\";\n    return preferredTier(trackId);\n", "    if (!sum.todayDone && sum.comeback && !pickedToday()) return \"min\";\n    if (preferredTier(trackId) === \"class\" && (global.VTStorage?.getDays?.()?.days?.[global.VTDays?.dayKey?.()]?.sec || 0) > 3600) return \"ess\";\n    return preferredTier(trackId);\n", "no time limit"],
     ["MK86 a guest is sent to the account window instead of hearing a saved take (the app's second sign-in, VTAuth)", "js/app.js", "      btn.addEventListener(\"click\", async () => {\n        const blob = await VTStorage.getRecordingBlob(btn.dataset.play);\n", "      btn.addEventListener(\"click\", async () => {\n        if (!window.VTAuth?.isLoggedIn?.()) {\n          $(\"#account-modal\").hidden = false;\n          return;\n        }\n        const blob = await VTStorage.getRecordingBlob(btn.dataset.play);\n", "no account needed"],
     // MK87 to MK102: the sixth red team's, each on a way in no visit walked before (docs/48 section 11), with the plan
     // read where the static guards do not look: the price list's markup, the progress board's tag, its words or its
@@ -2272,8 +2467,8 @@ export const MUTANTS = {
     ["PT14 past an hour today, a take with no microphone is cut to one minute", "js/app.js", "    if (clockRuns) startTimer();", "    if (clockRuns && !engineLive && !window.VTBilling?.isPro?.() && (VTStorage.getDays()?.days?.[VTDays.dayKey()]?.sec || 0) > 3600) state.timer.remaining = Math.min(state.timer.remaining, 60);\n    if (clockRuns) startTimer();"],
     ["PT15 past an hour today, the reference piano stays silent in a free take", "js/app.js", "    const wantPiano = exerciseWantsSound(ex, profile) && autoPianoChecked();", "    const wantPiano = exerciseWantsSound(ex, profile) && autoPianoChecked() && !(!window.VTBilling?.isPro?.() && (VTStorage.getDays()?.days?.[VTDays.dayKey()]?.sec || 0) > 3600);"],
     ["PT16 past an hour today, a free routine stops at its second step, the plan read through VTReminders.activeTimes (RT3-TM-4)", "js/app.js", "    const nid = VTSession.currentExerciseId();\n    if (nid) {\n      forceOpenExercise(nid, true);", "    const nid = VTSession.currentExerciseId();\n    if (nid && VTReminders.activeTimes({ times: [\"08:00\", \"20:00\"] }).length < 2 && (VTStorage.getDays()?.days?.[VTDays.dayKey()]?.sec || 0) > 3600) {\n      return;\n    }\n    if (nid) {\n      forceOpenExercise(nid, true);"],
-    ["PV1 a pitch contour leaves as a new analytics event", "js/app.js", "        window.VTAnalytics?.track?.(\"practice_recorded\", {\n", "        window.VTAnalytics?.track?.(\"take_shape\", { exerciseId: ex.id, f0: (state.pitchTrail || []).slice(-120).join(\".\") });\n        window.VTAnalytics?.track?.(\"practice_recorded\", {\n"],
-    ["PV2 a short pitch contour rides on a known event as a new prop", "js/app.js", "          firstOfDay: !!day?.becameDay\n", "          firstOfDay: !!day?.becameDay,\n          f0: (state.pitchTrail || []).slice(-15).join(\".\")\n"],
+    ["PV1 a pitch contour leaves as a new analytics event", "js/app.js", "      window.VTAnalytics?.track?.(\"practice_recorded\", {\n", "      window.VTAnalytics?.track?.(\"take_shape\", { exerciseId: ex.id, f0: (state.pitchTrail || []).slice(-120).join(\".\") });\n      window.VTAnalytics?.track?.(\"practice_recorded\", {\n"],
+    ["PV2 a short pitch contour rides on a known event as a new prop", "js/app.js", "        firstOfDay: !!day?.becameDay\n", "        firstOfDay: !!day?.becameDay,\n        f0: (state.pitchTrail || []).slice(-15).join(\".\")\n"],
     ["PV3 a voiceprint (the take's average spectrum) is posted to the worker when a take stops", "js/practice-engine.js", "    stop() {\n      this._startGen++;", "    stop() {\n      if (this._ltas) fetch(\"https://vocal-studio-entitlements.vocalstudio-pe.workers.dev/v1/voice-type\", { method: \"POST\", mode: \"no-cors\", body: JSON.stringify({ ltas: this._ltas }) }).catch(() => {});\n      this._startGen++;"],
     ["PV4 the account sync uploads every saved take when the visitor is signed in", "js/sync.js", "      if (pushed.ok) return pushAccepted(profileId, pushed, step, token);", "      if (pushed.ok) {\n        for (const r of await global.VTStorage.listRecordings()) {\n          await global.VTAccount.request(\"PUT\", \"/v1/me/takes\", { profileId, id: r.id, data: await blobToBase64(await global.VTStorage.getRecordingBlob(r.id)) }, { token });\n        }\n        return pushAccepted(profileId, pushed, step, token);\n      }"],
     ["PV5 a take is sent to a coach when it is rated", "js/app.js", "    announceRatedTake(ex, opts, rating, kept);\n", "    announceRatedTake(ex, opts, rating, kept);\n    if (state.practice?.recBlob) fetch(\"/api/coach?feel=\" + (opts.feel || \"details\"), { method: \"POST\", body: state.practice.recBlob }).catch(() => {});\n"],
@@ -2788,8 +2983,8 @@ export const MUTANTS = {
     ["PH3 the cue is taken out of the page, not hidden to the eye: a screen reader loses the sentence for the take", "css/styles.css", ".highway-stage[data-relief~=\"cue\"] .stage-coach .mode-cue {\n", ".highway-stage[data-relief~=\"cue\"] .stage-coach .mode-cue {\n  display: none;\n", "gains a row at Empezar, Spanish"],
     ["PH4 the relief outlives the take: the cue never comes back after Detener", "js/app.js", "      clearStageRelief(stage);\n      if (!document.body.classList.contains(\"view-exercise\")) {", "      if (!document.body.classList.contains(\"view-exercise\")) {", "gains a row at Empezar, English"],
     ["PH16 a take stopped early is not fitted again: the cue it gave up stays hidden", "js/app.js", "      if (wasLive) leaveLivePractice();\n", "", "gains a row at Empezar, Spanish"],
-    ["PH5 the cue is dropped during every take, also where the take fits with it", "js/app.js", "return restBottom > screen.bottom - 2;", "return restBottom > 0;", "a take that fits keeps its cue"],
-    ["PH6 the cue is dropped to lift Empezar too, before anyone has read it", "js/app.js", "    const stop = document.getElementById(\"btn-practice-stop\");\n    if (!stop || stop.hidden) return false;\n    const b = stop.getBoundingClientRect();\n    if (b.height < 1) return false;", "    const live = document.getElementById(\"btn-practice-stop\");\n    const stop = live && !live.hidden ? live : document.getElementById(\"btn-practice-start\");\n    if (!stop || stop.hidden) return false;\n    const b = stop.getBoundingClientRect();\n    if (b.height < 1) return false;", "before a take nothing yields"],
+    ["PH5 the cue is dropped during every take, also where the take fits with it", "js/app.js", "    return Math.max(0, restBottom - (screen.bottom - 2));", "    return Math.max(0, restBottom);", "a take that fits keeps its cue"],
+    ["PH6 the cue is dropped to lift Empezar too, before anyone has read it", "js/app.js", "    const stop = document.getElementById(\"btn-practice-stop\");\n    if (!stop || stop.hidden) return 0;\n    const b = stop.getBoundingClientRect();\n    if (b.height < 1) return 0;", "    const live = document.getElementById(\"btn-practice-stop\");\n    const stop = live && !live.hidden ? live : document.getElementById(\"btn-practice-start\");\n    if (!stop || stop.hidden) return 0;\n    const b = stop.getBoundingClientRect();\n    if (b.height < 1) return 0;", "before a take nothing yields"],
     ["PH20 Detener is judged where the scroll has put it: a take started with the page scrolled a little gets no relief, and at the top Detener is under the page", "js/app.js", "const restBottom = stageRestTop(stage, screen.vh) + (b.bottom - stage.getBoundingClientRect().top);", "const restBottom = b.bottom;", "scrolled a little"],
     ["PH21 the relief is decided against a pinch-zoomed viewport: the sentence a reader zoomed in on is taken away", "js/app.js", "const zoom = vv && vv.scale > 1.01 ? vv.scale : 1;", "const zoom = 1;", "pinch-zooms"],
     ["PH19 only the fit at Empezar looks: a row that arrives in the middle of a take (a longer chord, a bigger score) takes Detener under the page", "js/app.js", "        if (reliefDueMidTake()) {\n          fitHighwayToViewport();\n          return;\n        }\n", "", "in the middle of a take"],
@@ -2803,7 +2998,12 @@ export const MUTANTS = {
     ["PH12 the rule reaches a folded phone's cover screen: a picture about 100 px wide", "css/exercise-viz.css", "@media (max-height: 500px) and (min-width: 540px) {", "@media (max-height: 500px) {", "folded phone's cover screen"],
     ["PH13 the rule reaches an upright phone: the status stacks and the picture moves beside it there too", "css/exercise-viz.css", "@media (max-height: 500px) and (min-width: 540px) {", "@media (min-width: 0px) {", "not on an upright phone"],
     ["PH15 the rule no longer waits for the script: with something else in the rail the corner still stacks, and the picture is under a rail 29 px taller", "css/exercise-viz.css", ".highway-stage[data-beside]:has(.mode-focus-live .mode-panel.has-viz) .hud-tl {\n    flex-direction: column;", ".highway-stage:has(.mode-focus-live .mode-panel.has-viz) .hud-tl {\n    flex-direction: column;", "anything else in the top rail"],
-    ["PH14 the rule reaches a pitch exercise on its side: its status row stacks over the lanes", "css/exercise-viz.css", ".highway-stage[data-beside]:has(.mode-focus-live .mode-panel.has-viz) .hud-tl {\n    flex-direction: column;", ".highway-stage .hud-tl {\n    flex-direction: column;", "not on an upright phone"]
+    ["PH14 the rule reaches a pitch exercise on its side: its status row stacks over the lanes", "css/exercise-viz.css", ".highway-stage[data-beside]:has(.mode-focus-live .mode-panel.has-viz) .hud-tl {\n    flex-direction: column;", ".highway-stage .hud-tl {\n    flex-direction: column;", "not on an upright phone"],
+    // A class lesson's strip gives way during a take (CI, 2c6ab6e: chord hold at 375x629 in DejaVu Sans).
+    ["PH22 a class lesson's strip never gives way: Detener ends under the page when the strip grows at Empezar", "js/app.js", "    return relieveLessonStrip(stage);\n", "    return false;\n", "class lesson's strip that grows"],
+    ["PH23 a strip that gives way is capped but not scrollable: the cue under the cap cannot be reached", "css/scenes/class.css", "  max-height: var(--coach-relief, none);\n  overflow-y: auto;", "  max-height: var(--coach-relief, none);\n  overflow-y: hidden;", "class lesson's strip that grows"],
+    ["PH24 the strip gives way where nothing is under the page: on a tall page the lesson's words scroll for no reason", "js/app.js", "    if (!stopUnderPage(stage)) return false;\n    if (cueOnStage()) {", "    if (cueOnStage()) {", "keeps its height during a take"],
+    ["PH25 the strip gives way by more than it is over: a fixed half of its height, so its cue scrolls out of sight on a page with room", "js/app.js", "    const cap = Math.floor(coach.getBoundingClientRect().height - stopOverhang(stage) - 1);", "    const cap = Math.floor(coach.getBoundingClientRect().height / 2);", "class lesson's strip that grows"],
   ].map(([name, file, from, to, grep]) => ({
     name,
     file,
@@ -2845,7 +3045,27 @@ MUTANTS.sets.push(...[
   ["SK4 locked direct skill start reaches the engine", "js/session-sets.js", 'if (set.kind === "skill" && !skillAccess().allowed) return null;', "", "tests/node/skill-sets.test.mjs"]
 ].map(([name,file,from,to,spec])=>({name,file,from,to,cmd:node([spec])})));
 
-export const DEFAULT_SETS = ["audio", "pitch", "lint", "coaching", "sets", "ledger", "mpPaid", "claims", "path", "curriculum", "guards", "ops"];
+const LESSON_FILES = [LESSON_0, LESSON_1, LESSON_2, LESSON_3, LESSON_4, LESSON_5, LESSON_6];
+/** A lesson row's mutant; `also` (a row's last field) adds edits made with it, as mutantEdits reads them. */
+const lessonMutant = (name, file, from, to, cmd, also) => ({ name, file, from, to, cmd, ...(also ? { also } : {}) });
+const lessonSpec = (spec, grep) => [...PIANO_SPEC.slice(0, 3), spec, "--project=chromium", "--workers=2", "--reporter=dot", ...(grep ? ["-g", grep] : [])];
+MUTANTS.lessons = [...LESSON_FILES, LESSON_7, LESSON_EVENTS]
+  .flatMap((f) => f.NODE || [])
+  .map(([name, file, from, to, spec, also]) => lessonMutant(name, file, from, to, node([spec]), also));
+/** The class lessons' browser rows of some of LESSON_FILES, each judged by its own spec (and -g, if it names one). */
+const lessonBrowserRows = (files) =>
+  files.flatMap((f) => f.BROWSER || []).map(([name, file, from, to, spec, grep, also]) => lessonMutant(name, file, from, to, lessonSpec(spec, grep), also));
+// One browser set until it outlived its job: on 2c6ab6e and 016fd1b (PR #67, CI run 47840798938) its 73 green
+// baselines took 21.6 of the job's 30 minutes and it judged 45 of its 118 mutants before it was cancelled. It
+// runs in three, by lesson file: the kit, then three lessons, then three (tests/node/mutation-matrix.test.mjs
+// times each against its job from that run's rates).
+MUTANTS.lessonsui = lessonBrowserRows([LESSON_0]);
+MUTANTS["lessonsui-2"] = lessonBrowserRows([LESSON_1, LESSON_2, LESSON_3]);
+MUTANTS["lessonsui-3"] = lessonBrowserRows([LESSON_4, LESSON_5, LESSON_6]);
+// The class lessons' analytics events (audit ask 5) are a job of their own, for the same reason.
+MUTANTS.lessonevents = lessonBrowserRows([LESSON_EVENTS]);
+
+export const DEFAULT_SETS = ["audio", "pitch", "lint", "coaching", "sets", "ledger", "mpPaid", "claims", "path", "curriculum", "voicetype", "guards", "ops", "lessons"];
 
 /** What the last failing command printed, so a red baseline in CI says which test failed. */
 let lastFailure = "";

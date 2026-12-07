@@ -509,9 +509,13 @@ test.describe("Análisis Pro and the coach summary", () => {
   function analysisSeed() {
     // Three days in a row, so the coach has moved past "practise two days running".
     const ago = (days) => new Date(Date.now() - days * 86400000).toISOString();
+    // The pitch takes over two days, as the weakest-skill tip asks before it names one: the learner's own
+    // pitch comfort, and an accuracy the pitch match measured (ranked apart, js/value-pulse.js weakestOf)
+    const pitch = takesRow(4, 5, ago(2), { prefix: "b", metrics: { pitchComfort: 2, accuracy: 3 }, ratedBy: { pitchComfort: "self", accuracy: "mode" } });
+    pitch.history.forEach((h, i) => (h.at = ago(2 + (i % 2))));
     const progress = {
       "s4-lip-trills": takesRow(5, 7, ago(1), { prefix: "a" }),
-      "s9-pitch-match": takesRow(4, 5, ago(2), { prefix: "b", metrics: { pitchComfort: 2, accuracy: 3 } }),
+      "s9-pitch-match": pitch,
       "v1-diction": takesRow(3, 6, ago(3), { prefix: "c" })
     };
     return {
@@ -545,6 +549,8 @@ test.describe("Análisis Pro and the coach summary", () => {
     expect(text).not.toContain("Pitch accuracy");
     expect(text).toContain("«Comodidad de tono»");
     expect(text).not.toMatch(/«[a-z]+[A-Z][A-Za-z]*»/);
+    // Where the rating came from, and how much it rests on (audit of PR #67, ask 1)
+    expect(text).toContain("«Comodidad de tono» (~2.0/5, tu autoevaluación, 4 tomas en 2 días)");
   });
 
   test("English: scale out of 10, the same names the page shows", async ({ page }) => {
@@ -555,6 +561,27 @@ test.describe("Análisis Pro and the coach summary", () => {
     expect(text).toContain("focus “Pitch accuracy”");
     expect(text).toContain("“Pitch comfort”");
     expect(text).not.toMatch(/“[a-z]+[A-Z][A-Za-z]*”/);
+    expect(text).toContain("“Pitch comfort” (~2.0/5, self-rated, 4 takes over 2 days)");
+  });
+
+  test("the tip names the lowest self-rating and the lowest mic estimate apart, and the export carries both", async ({ page }) => {
+    const seed = analysisSeed();
+    await boot(page, { seed, hash: "#historial", lang: "en" });
+    await expect(page.locator("#value-insights")).toBeVisible();
+    // Each measure's lowest, with its source; the estimate named without the "(self)" its first label ends in
+    // (s3's "Note accuracy (self)"). Wrong (before): one of them, ranked on one axis against the other
+    expect(await shown(page)).toContain(
+      "your lowest recent metric by each measure: “Pitch comfort” (~2.0/5, self-rated, 4 takes over 2 days) and “Note accuracy” (~3.0/5, mic estimate, 4 takes over 2 days)"
+    );
+    const exported = await page.evaluate(() => {
+      const s = window.VTValuePulse.compute();
+      return { self: s.weakestSelf, mic: s.weakestMic, es: window.VTValuePulse.coachFocus(s, true) };
+    });
+    expect(exported.self).toEqual({ metric: "pitchComfort", avg: 2, takes: 4, days: 2, by: ["self"] });
+    expect(exported.mic).toEqual({ metric: "accuracy", avg: 3, takes: 4, days: 2, by: ["mode"] });
+    // (On this English page the names come in English: js/app.js metricLabel follows the page's language)
+    expect(exported.es).toContain(" (~3.0/5, estimación del micrófono, 4 tomas en 2 días)");
+    expect(exported.es).not.toContain("(self)");
   });
 
   test("a first session is singular in both languages, in the exported summary too", async ({ page }) => {
@@ -801,9 +828,11 @@ test.describe("A recording is named in the language of the page", () => {
     // Saved by an older version: the English catalogue title and the browser's date.
     const id = await saveTake(page, { label: "Lip Trills (SOVT Warm-up) · 28/10/2026, 6:59:31 a. m." });
     await openHistory(page);
+    // null while Historial re-reads the recordings: a language switch redraws it, "loading" first (renderHistory)
     const row = () =>
       page.evaluate((id) => {
         const it = document.querySelector(`#history-list .history-item[data-id="${id}"]`);
+        if (!it) return null;
         const ex = window.VT_EXERCISES.singing.find((e) => e.id === "s4-lip-trills");
         return {
           heading: it.querySelector("strong").textContent,
@@ -819,9 +848,14 @@ test.describe("A recording is named in the language of the page", () => {
     expect(es.meta.match(/\d{1,2}\/\d{1,2}\/\d{4}/g) || []).toHaveLength(1);
     expect(es.meta).toMatch(/\d+ KB/);
     await page.click("#btn-lang");
-    await expect.poll(async () => (await row()).lang).toBe("en");
-    const en = await row();
-    expect(en.heading).toBe(en.name);
+    // Read once the redraw is done: the row there, in English, headed with the exercise's English name
+    let en = null;
+    await expect
+      .poll(async () => {
+        en = await row();
+        return en ? { lang: en.lang, named: en.heading === en.name } : null;
+      })
+      .toEqual({ lang: "en", named: true });
     expect(en.name).not.toBe(es.name);
     expect(en.meta.match(/\d{1,2}\/\d{1,2}\/\d{4}/g) || []).toHaveLength(1);
   });

@@ -40,6 +40,7 @@ enum values. File names are relative to the repository root.
 | Exercise/take: `js/app.js` | selected → starting → live → stopped → reflection → saved/discarded/next; generation token | Late permission and old callbacks must not revive a superseded exercise. Practice-hidden-time/learner-flow suites. |
 | Foreground clock: `js/app.js` | idle/running/hidden-paused/resumed/committed | Hidden wall time cannot become practice time. Permission resolved while hidden starts neither live nor hidden credit. LF19–22 tests. |
 | Mode runner: `js/practice-modes.js` | reset → calibration/listen → mode-specific phases/attempts → stop; runner index/remaining | Timer completion, a successful drill and retained vocal skill are different outcomes. Mode, DSP and scientific-claim tests. |
+| Class lesson frame: `js/modes/class-kit.js` + six lesson modes | idle → live step 0 listen → 1 together → 2 on your own (measured, `cls-measured`) → 3 how was it; demo plan none/playing/done/cut (cut is sticky); stopped (Next/Replay gone, effort chips locked) | A cut demo is never "heard"; only step 2 scores; the effort answer is never scored; a click after Stop moves nothing; a mid-take language switch relabels from recorded pairs. Diagram and invariants in [docs/65 §2](65-CLASS-2-INTERMEDIATE.md); CB1–CB23 and the per-lesson rows. |
 | Vocal measurement: `js/voice-features.js`, `metrics.js`, `range-adapter.js` | insufficient/abstain, voiced/unvoiced, calibrated/adapting, valid/invalid metric input | Noise, range adaptation and a heuristic score are not anatomical diagnosis or mastery. DSP fixtures and promise guards. |
 | Microphone/engine: `js/practice-engine.js` | idle → requesting → running; muted/ended/interrupted/retry/stopped; stream ownership | Denied, late, busy or stale permission cannot leak a stream or credit stale analyser frames. Audio recovery and cross-browser suites. |
 | Output/piano: `js/piano.js`, `audio-recovery.js` | no context/suspended/running/interrupted/closed; output unlocked/blocked; scheduled/cancelled | A running input analyser does not prove audible speaker output. Tap unlock and cancellation tests; physical routing remains a gate. |
@@ -50,7 +51,9 @@ enum values. File names are relative to the repository root.
 | Daily loop: `js/daily-loop.js` | first/return/gap, selected minimum/essential/class, in progress/done; surprise eligible/spent | Completion metadata cannot fabricate a performed take or a mastery assessment. Loop/evidence-ledger tests. |
 | Weekly plan: `js/app.js`, `storage.js` | idle + focus → active → review → next week/continue; date-based review availability | A plan state is a single cursor, not a union of independent completed rows. Sync plan conflict tests and usage-calendar flow. |
 | Long-term path: `js/voice-path.js`, `value-pulse.js` | stages/check-ins/achievements derived from recorded practice and explicit flags | Ten targeted sets cannot mint ten mastered skills. Path/curriculum/achievement mutation suites. |
+| Voice-type finder: `js/voice-finder.js`, `voice-type.js` | closed → intro → rest/manual/step(ready ↔ listening → done, ×5) → denied/result(labelled/manual/developing/unclear/insufficient) → plan/share/retake/close; kept results `vt_voice_type_v1` (five, sanitized) | Borrows the practice engine and must give back its handlers and stream on every exit. A hidden page pauses, never keeps listening. A result is not a diagnosis, never names a type under 16 or while changing, and a finished voice plan is no goal milestone. No type is named when the first name fits under 0.25 or a held note or the song points to another voice (`unclear`). Analytics hears `voice-plan` and three counts (`finder_open`, `finder_done`, `finder_share` with how), never the result; a voice plan's steps send nothing. docs/66 §9; VTY1–50, VF1–45. |
 | History/review: `js/app.js`, `storage.js` | loading/loaded/empty/error; take automatic/rated/rerated; delayed review due/done | Rating edits retain take identity/day, rather than duplicating sessions. Async IndexedDB render must not show a different profile. History/storage tests. |
+| Rating source: `js/app.js` (`data-rated-by` on the rating form's 1–5 sliders), `storage.js` (`take.ratedBy`), `pitch-visualizer.js` (`voicedMs`), `value-pulse.js` (`weakestOf`) | per slider and take: none (the form's 3) → `mode` / `game` / `picture` (an estimate, only from ≥ 1 s of voice heard, never over a mode's own measure) or `tap` (a one-tap answer, only on a slider nobody else rated) → `self` (the learner's trusted input, which no estimate or tap writes over); a new take in the same open → none on every slider; per take: `ratedBy` = { id: source } at save, absent = saved before the field | A take-1 estimate saved as take 2's, an estimate from under 1 s, a tap or an untouched 3 called the learner's rating, or an estimate written over the learner's own correction is invalid. The coach ranks only `self` (weakestSelf) and the estimators (weakestMic, each estimator its own group) apart, never ranks one against the other, leaves out `tap`, untouched and pre-field takes, names nothing before 3 ratings on 2 days or on a tie between two skills, and reads only catalogue 1–5 scales. LK21–LK34, WK1–WK10 (`tests/node/class-kit.test.mjs`, `tests/finish-rating.spec.js` "where a 1–5 rating came from"). |
 | Storage: `js/storage.js` | valid/default/malformed; persistent/memory-only; IndexedDB opening/ready/failure | Quota refusal preserves a page-local copy and announces unsaved state. It does not imply durable or cross-tab persistence. Storage failure tests. |
 | Practice profiles: `js/practice-profiles.js`, `storage.js` | default/created/active/deleted; free/Pro capacity | Profile switch changes all scoped ledgers and cancels in-flight work. Account/profile suites. |
 | Local test identity: `js/auth.js` | signed out/authenticating/local role; soft expiry/attempt lock | Static tester credentials/role are not server account or payment authority. Auth/security tests. |
@@ -121,6 +124,23 @@ stateDiagram-v2
   Completed --> Absent: clear
   Completed --> Active: start new routine
 ```
+
+A routine also pauses itself when a Class 2 lesson's step 4 is answered with
+pain or hoarseness (PR #67, audit ask 3). The kit says so on the window
+(`vt:class-rest`, `restSignal`), and `js/app.js` `onClassRest` stops the take
+and the piano, pauses the cursor (`VTSession.pause()`, so a reload stays on the
+same step, paused), keeps `state.restStop` in memory and shows a rest card with
+the reason and the lesson's advice. While `state.restStop` holds, every way on
+is refused: the routine's next button is hidden, `advanceStructured`, Start
+and the one-tap rating answer with the card (the rating with a toast: the take
+that hurt is not scored). Ways out: "Terminar la rutina por hoy" (ends it, no
+finishing card), "Lo marqué sin querer: seguir" or the header's Reanudar
+(resume), or leaving the view (the card is cleared, the routine stays paused).
+Outside a routine nothing listens, and the lesson's own advice line says to
+stop. Invalid: a routine step after the tick with the cursor active, a scored
+take from the step that hurt, a stop that outlives leaving (every later Start
+refused), a card whose title slides under the header as the stage settles.
+Evidence: `tests/class-safety.spec.js`, LK55 to LK59 and LK65 to LK72.
 
 Cursor invariant: integer `0 <= index <= order.length`; nonempty string IDs;
 `status === completed` iff `index === order.length`. Corrupt persisted sessions

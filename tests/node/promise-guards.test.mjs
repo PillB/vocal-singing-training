@@ -133,6 +133,9 @@ export const EGRESS = {
   "js/boot-head.js": { "(top) › navigate": [1, "out of a frame another site put the page in"] },
   "js/frame-guard.js": { "(top) › navigate": [1, "out of a frame another site put the page in"] },
   "js/license.js": { "postJson › fetch": [1, "a licence key checked with the worker"] },
+  "js/modes/class-kit.js": {
+    "selfAssessHtml › html:input": [2, "the class lessons' two discomfort boxes, no address"]
+  },
   "js/region-gate.js": {
     "askWorker › fetch": [1, "which country's consent rules apply, asked once"],
     "renderBar › setAttribute:href": [1, "the consent bar's link to the privacy page"]
@@ -151,7 +154,16 @@ export const EGRESS = {
     "runCycle › VTAccount.request": [1, "their progress (days, ratings, minutes) written to their account; takes stay (sync.js header)"],
     "flush › VTAccount.request": [1, "the same, on the way out of the page"]
   },
-  "js/tour.js": { "render › set:href": [1, "a link to the guide"] }
+  "js/tour.js": { "render › set:href": [1, "a link to the guide"] },
+  "js/voice-share.js": {
+    "preview › createElement:img": [1, "the voice-type share image shown on the page, from its blob: address, on the device"],
+    "preview › set:src": [1, "its blob: address"],
+    "viaShare › share": [
+      1,
+      "the voice-type share image (or its sentence), handed to the system share sheet only when the singer presses Share: drawn from names, a note range and a date (js/voice-finder.js shareCard), never frames, a take or the speaking pitch; the singer picks where it goes"
+    ],
+    "download › set:href": [1, "the same image downloaded from its blob: address"]
+  }
 };
 
 /** The files that hear the voice or read a take, and what they use to. */
@@ -239,7 +251,10 @@ export const PRACTICE_ROOTS = [
   "init.refresh",
   "showActiveProfile",
   "showSyncedRecord",
-  "catchUpDay"
+  "catchUpDay",
+  // A class lesson's pain or hoarse box, inside a routine: it stops the take and pauses the routine (the window's
+  // "vt:class-rest", js/modes/class-kit.js restSignal)
+  "onClassRest"
 ];
 
 /**
@@ -369,6 +384,7 @@ export const GUEST_KEYS = {
   achievements: "vt_achievements_v1",
   days: "vt_days_v1",
   loop: "vt_loop_v1",
+  voiceType: "vt_voice_type_v1",
   DB_NAME: "vt_recordings_db",
   DB_STORE: "recordings"
 };
@@ -726,12 +742,20 @@ export const TRACKING_PLAN = {
   comeback: ["daysAway", "restBank"],
   experiment_expose: ["enabled", "experiment", "forced", "variant"],
   experiment_forced_view: ["enabled", "experiment", "variant"],
+  // The voice finder: counts only. Nothing it heard or named, nor which kind of result (docs/66 §12).
+  finder_done: [],
+  finder_open: [],
+  finder_share: ["how"],
   first_track_pick: ["track"],
   first_win: ["exerciseId"],
   first_win_micro: [],
   layout_session: ["n", "src", "ver"],
   layout_switch: ["from", "sec", "to", "via"],
   layout_time: ["sec", "ver"],
+  // The class lessons' frame (js/modes/class-kit.js): which lesson, nothing else. Not from the voice: the id is the
+  // exercise's, passed in by js/app.js at the mount; the worker and the wire keep nothing else (ID_ONLY_EVENTS).
+  lesson_complete: ["exerciseId"],
+  lesson_start: ["exerciseId"],
   loop_cards_open: ["n"],
   loop_goal_set: ["goal"],
   loop_remind_click: [],
@@ -787,9 +811,11 @@ export const TRACK_RELAYS = [
   "js/analytics.js › track (handed on)",
   "js/app.js › trackFunnel",
   "js/daily-loop.js › track",
+  "js/modes/class-kit.js › track",
   "js/session-sets.js › track",
   "js/site-version.js › track",
   "js/tour.js › track",
+  "js/voice-finder.js › track",
   "js/voice-path.js › track"
 ];
 
@@ -1406,11 +1432,19 @@ test("every event carries only the props in the plan, and nothing passes one on 
 test("every event in the plan is one the worker keeps, with props it keeps: the wire filter cannot hide a drift", async () => {
   // js/analytics.js drops on the way out what the worker would drop on arrival, so the worker's count of unknown
   // events can no longer show a client that raises one. This is where that drift shows instead: before it ships.
-  const { EVENT_NAMES, sanitizeProps } = await import("../../workers/entitlements/src/events.js");
+  const { EVENT_NAMES, sanitizeEvent } = await import("../../workers/entitlements/src/events.js");
+  // Asked of the worker's whole rule for that event, not only the generic one: a lesson's start and finish keep
+  // their exercise id and nothing else (ID_ONLY_EVENTS), so a prop the plan gave them would never arrive.
+  const keeps = (name, k) => {
+    const r = sanitizeEvent({ name, cid: "a1b2c3d4e5f60718", props: { [k]: "s29-m-scale" } });
+    return r.ok && Object.hasOwn(r.event.props, k);
+  };
+  assert.ok(keeps("practice_start", "mode") && keeps("lesson_start", "exerciseId"), "control: a kept prop reads as kept");
+  assert.ok(!keeps("lesson_start", "mode") && !keeps("take_shape", "f0"), "control: a prop an event's own rule drops, and an unknown event, read as not kept");
   const missing = [];
   for (const [name, keys] of Object.entries(TRACKING_PLAN)) {
     if (!EVENT_NAMES.has(name)) missing.push(name);
-    for (const k of keys.filter((k) => !k.startsWith("..."))) if (!Object.hasOwn(sanitizeProps({ [k]: "x" }), k)) missing.push(`${name}.${k}`);
+    for (const k of keys.filter((k) => !k.startsWith("..."))) if (!keeps(name, k)) missing.push(`${name}.${k}`);
   }
   assert.deepEqual(missing, [], "an event or a prop the worker drops: add it to workers/entitlements/src/events.js and js/analytics.js's WIRE_NAMES together");
 });

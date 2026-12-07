@@ -62,8 +62,9 @@ async function detectorPage(page) {
 
 /**
  * Each case's steady frames through the engine: { label, frames, within
- * (share of frames within 50 cents of the truth), up (share an octave
- * above), none (share with no pitch), median (Hz), h2 (H2 − H1 in dB) }.
+ * (share of frames within 50 cents of the truth: the voice over the samples
+ * each reading describes, its newest periods), up (share an octave above),
+ * none (share with no pitch), median (Hz), h2 (H2 − H1 in dB) }.
  */
 async function measure(page, cases) {
   return page.evaluate((cases) => {
@@ -79,6 +80,22 @@ async function measure(page, cases) {
         im -= v * Math.sin((2 * Math.PI * f * i) / sr);
       }
       return 20 * Math.log10(Math.hypot(re, im) + 1e-12);
+    }
+    // The voice over the samples a reading describes: the newest 2 x pitchAgeMs
+    // of the frame (the detector reads its pitch again over the newest
+    // periods), or the whole frame's mean with no age
+    function truthOf(sig, f, ageMs, sr) {
+      if (ageMs == null) return f.truth;
+      const from = Math.max(0, f.end - Math.round((2 * ageMs * sr) / 1000));
+      let v = 0;
+      let lg = 0;
+      for (let i = from; i < f.end; i++) {
+        if (sig.f0[i] > 0 && sig.env[i] > 0.1) {
+          v++;
+          lg += Math.log(sig.f0[i]);
+        }
+      }
+      return v ? Math.exp(lg / v) : f.truth;
     }
     return cases.map((c) => {
       const sr = c.sr;
@@ -96,7 +113,11 @@ async function measure(page, cases) {
         }
       };
       let got = null;
-      eng.onFrame = (f) => (got = f.rawFreq);
+      let age = null;
+      eng.onFrame = (f) => {
+        got = f.rawFreq;
+        age = f.pitchAgeMs;
+      };
       const steady = c.spec.kind === "noise";
       const rows = [];
       for (const f of frames) {
@@ -104,7 +125,7 @@ async function measure(page, cases) {
         got = null;
         eng._loop();
         if (eng.raf) cancelAnimationFrame(eng.raf);
-        if (steady || f.voiced >= 0.95) rows.push({ truth: f.truth, est: got });
+        if (steady || f.voiced >= 0.95) rows.push({ truth: truthOf(sig, f, age, sr), est: got });
       }
       eng.running = false;
       const n = rows.length;

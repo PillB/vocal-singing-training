@@ -1751,6 +1751,48 @@
       ]
     },
     {
+      "id": "R10",
+      "doc": "docs/state-machines/routines-and-path.md",
+      "heading": "### R10. Voice-type finder and its kept results",
+      "files": ["js/voice-finder.js", "js/voice-type.js", "js/storage.js"],
+      "storageKeys": [
+        { "key": "vt_voice_type_v1", "area": "localStorage", "file": "js/storage.js" },
+        { "key": "vt_voice_type_v1", "area": "localStorage", "file": "js/voice-finder.js" },
+        { "key": "st.screen", "area": "memory", "file": "js/voice-finder.js" },
+        { "key": "st.answers", "area": "memory", "file": "js/voice-finder.js" }
+      ],
+      "events": [
+        { "name": "storage", "kind": "listens", "file": "js/voice-finder.js" },
+        { "name": "visibilitychange", "kind": "listens", "file": "js/voice-finder.js" },
+        { "name": "click", "kind": "listens", "file": "js/voice-finder.js" },
+        { "name": "keydown", "kind": "listens", "file": "js/voice-finder.js" },
+        { "name": "MutationObserver", "kind": "observer", "file": "js/voice-finder.js" },
+        { "name": "finder_open", "kind": "beacon", "file": "js/voice-finder.js" },
+        { "name": "finder_done", "kind": "beacon", "file": "js/voice-finder.js" },
+        { "name": "finder_share", "kind": "beacon", "file": "js/voice-finder.js" }
+      ],
+      "handlers": [
+        { "name": "open", "file": "js/voice-finder.js" },
+        { "name": "close", "file": "js/voice-finder.js" },
+        { "name": "renderEntry", "file": "js/voice-finder.js" },
+        { "name": "keep", "file": "js/voice-finder.js" },
+        { "name": "finish", "file": "js/voice-finder.js" },
+        { "name": "retake", "file": "js/voice-finder.js" },
+        { "name": "startPlan", "file": "js/voice-finder.js" },
+        { "name": "onHidden", "file": "js/voice-finder.js" },
+        { "name": "classify", "file": "js/voice-type.js" },
+        { "name": "agreesWith", "file": "js/voice-type.js" },
+        { "name": "pushHistory", "file": "js/voice-type.js" },
+        { "name": "sanitize", "file": "js/voice-type.js" },
+        { "name": "deleteProfile", "file": "js/storage.js" },
+        { "name": "clearProfileData", "file": "js/storage.js" }
+      ],
+      "diagrams": [
+        { "index": 0, "kind": "stateDiagram-v2", "states": ["FinderClosed", "FinderDenied", "FinderIntro", "FinderManual", "FinderRest", "FinderResult", "FinderStep", "StepDone", "StepListening", "StepReady"] },
+        { "index": 1, "kind": "stateDiagram-v2", "states": ["KeptNone", "KeptSome"] }
+      ]
+    },
+    {
       "id": "SH1",
       "doc": "docs/state-machines/shell.md",
       "heading": "### SH1. Boot hold and first paint",
@@ -2700,6 +2742,7 @@
     }
   ],
   "keysNotOwned": [
+    { "key": "vt_cls_say_v1", "area": "localStorage", "files": ["js/modes/class-kit.js"], "reason": "The class lessons' read-aloud choice for step 3, for a learner on headphones, kept for the device (docs/65 section 12, ask 4). A setting, not a machine's state: the lesson's four steps are drawn in docs/65 and docs/63, outside the atlas's sections." },
     { "key": "vt_debug", "area": "sessionStorage", "files": ["js/app.js"], "reason": "Test switch: under vt_e2e it brings the quieted toasts and error logs back for a developer. No learner state." },
     { "key": "vt_e2e", "area": "sessionStorage", "files": ["js/app.js", "js/tour.js", "js/region-gate.js", "js/analytics.js", "js/session-sets.js", "js/daily-loop.js"], "reason": "Test switch set only by the Playwright specs, never by the app: it quiets toasts, cards and tours, and makes the region gate and the analytics queue treat the run as automated (B7's and SH11's 'automated' transitions). It holds no learner state." },
     { "key": "vt_loop_e2e", "area": "sessionStorage", "files": ["js/daily-loop.js"], "reason": "Test switch: under vt_e2e it lets a spec see the loop's completion card (R9 notes it is not opened under vt_e2e). No learner state." },

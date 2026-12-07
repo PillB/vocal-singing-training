@@ -341,6 +341,7 @@ export const SIGN_IN_FILES = {
   "js/auth.js": "the older sign-in itself: the owner's and testers' accounts, never asked of a visitor",
   "js/billing.js": "a purchase tied to an account",
   "js/license.js": "the signed licence, whose claims name the account it was issued to",
+  "js/reminders.js": "whether the plan may still change while a signed-in account's answer is out, for which times a reminder marks told",
   "js/reports.js": "a bug report's own list, for a signed-in reporter",
   "js/sync.js": "the progress sync, which runs only for a signed-in visitor",
   "js/tour.js": "the tour's step that points at the account button, which it does not press",
@@ -526,6 +527,8 @@ export const PLAN_USES = {
     activeFields: ["allowsSecondTime:1", "the fields that remind: the second only on a plan that allows it, and kept stored either way (the save's marks read them by place)"],
     activeTimes: ["allowsSecondTime:1", "the times that remind, from those fields: the second only on a plan that allows it"],
     answerSecondTime: ["allowsSecondTime:1", "the note's answer on the old form's 09:00: kept as the second time only on a plan that allows one"],
+    planSettling: ["VTLicense:1", "whether the plan read now may not be the plan yet (a stored licence still being checked or renewed): only widens which times a tell marks told, so a second time is not told again once the plan comes back (QA-97); it unlocks nothing and stops nothing"],
+    markNotified: ["allowsSecondTime:1", "a tell marks the times owed on the plan, and on a plan with a second time while the plan settles (QA-97); it writes the reminder's record and stops nothing"],
     "(top)": ["allowsSecondTime:2", "the module's export of that wrapper, for app.js"],
     freezeAllowance: ["isPro:2", "the old name for that rest-day allowance"]
   },
@@ -671,6 +674,9 @@ export const ACCOUNT_USES = {
   },
   "js/license.js": {
     "(top)": ["VTLicense:2", "the signed licence itself: its export"]
+  },
+  "js/reminders.js": {
+    planSettling: ["VTAccount:1 VTLicense:1 signedIn:1", "whether the plan may still change: a licence being checked or renewed, or an account signed in that the worker has not answered yet; it only widens which times a tell marks told, so the second time is not told again once the plan is known (QA-97). It asks nothing, opens nothing and never stands in front of practice"]
   },
   "js/reports.js": {
     environment: ["VTAccount:3 signedIn:2", "a bug report says whether its reporter was signed in"],

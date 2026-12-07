@@ -389,3 +389,239 @@ test("RV3-REM-1: with a second time, either arrangement of the same two times le
   // Control: on a plan without a second time only the first field reminds, and the comparison sees it.
   assert.ok(apartFree > 100, `control: without a second time the arrangements differ in ${apartFree} of ${tried} cases`);
 });
+
+// ---------------------------------------------------------------- red team round 4 (QA-97)
+// RT4-REM-1: a time new to the reminders was "set after it passed" when the clock of whatever save came later said
+// so: a time set before it passed was silenced by the notice box ticked after it. It is judged at the moment it
+// entered the fields. RT4-REM-2: a "not owed" mark another tab stored (the reminder switched on there after its time)
+// was dropped by this dialog's next save, and the time told at once. RT4-W-2: a tell while the plan was still settling
+// covered only the plan read then, and the second time was told again once the plan came back.
+
+/** One save of an open dialog: its fields, on or off, the browser notice, at `now`. */
+const save = (R, e, now, times, enabled = true, browserNotify = false) => R.saveTimes({ enabled, times, browserNotify }, now, e);
+
+test("RT4-REM-1: a time set before it passed stays owed through any later save of the same opening", () => {
+  // The reminder on at 20:00; at 17:58 the learner types 6:00 p.m. and, at 18:00:30, ticks the browser notice.
+  for (const [typed, owed] of [[at(17, 58), true], [at(18, 0), false]]) {
+    const { R, raw } = load(record(["20:00"], [], { lastNotifiedDay: null }));
+    const e = R.beginEdit();
+    save(R, e, typed, ["18:00"]);
+    save(R, e, new Date(2026, 9, 28, 18, 0, 30), ["18:00"], true, true);
+    R.settleSecondTime();
+    const where = `typed at ${typed.getHours()}:${typed.getMinutes()}`;
+    assert.equal(R.isDue(R.getConfig(), at(18, 5)), owed, `${where}: ${owed ? "owed: set before it passed" : "control: set after it passed, not owed (home-03)"}`);
+    assert.deepEqual(raw().skipMins, owed ? [] : [1080], where);
+  }
+  // Off and on in one opening, after 18:00: as if it had stayed on.
+  const offOn = load(record(["20:00"], [], { lastNotifiedDay: null }));
+  const e1 = offOn.R.beginEdit();
+  save(offOn.R, e1, at(17, 58), ["18:00"]);
+  save(offOn.R, e1, at(18, 1), ["18:00"], false);
+  save(offOn.R, e1, at(18, 2), ["18:00"], true);
+  assert.equal(offOn.R.isDue(offOn.R.getConfig(), at(18, 5)), true, "off and on after 18:00 leaves the 18:00 set at 17:58 owed");
+  // Pro: the first time set ahead, the second typed after the first passed.
+  const pro = load(record(["20:00"], [], { lastNotifiedDay: null }));
+  const e2 = pro.R.beginEdit();
+  save(pro.R, e2, at(17, 58), ["18:00"]);
+  save(pro.R, e2, at(18, 1), ["18:00", "21:00"]);
+  assert.equal(pro.R.isDue(pro.R.getConfig(), at(18, 5)), true, "the second time typed later does not silence the first");
+  // "Avísame también a esa hora" at 08:58, the notice ticked at 09:00:30.
+  const ask = load(record(["18:00"], [], { lastNotifiedDay: null, pending2: "09:00" }));
+  const e3 = ask.R.beginEdit();
+  ask.R.answerSecondTime(true, at(8, 58), e3);
+  save(ask.R, e3, new Date(2026, 9, 28, 9, 0, 30), ["18:00", "09:00"], true, true);
+  assert.deepEqual(ask.raw().times, ["18:00", "09:00"], "control: kept as the second reminder");
+  assert.equal(ask.R.isDue(ask.R.getConfig(), at(9, 5)), true, "the 09:00 kept before it passed is owed");
+});
+
+test("RT4-REM-1: a time leaves the fields and comes back after it passed: set again then, not owed", () => {
+  const { R } = load(record(["20:00"], [], { lastNotifiedDay: null }));
+  const e = R.beginEdit();
+  save(R, e, at(17, 58), ["18:00"]);
+  save(R, e, at(17, 59), ["18:30"]);
+  save(R, e, at(18, 5), ["18:00"]);
+  assert.equal(R.isDue(R.getConfig(), at(18, 6)), false, "chosen again at 18:05, after it passed");
+  assert.equal(R.isDue(R.getConfig(), at(18, 35)), false, "control: 18:30 left the fields, nothing else is owed");
+});
+
+test("RT4-REM-1: switched on before a time passed, a later save leaves it owed; switched on after it, not owed", () => {
+  for (const [on, owed] of [[at(17, 59), true], [at(18, 1), false]]) {
+    const { R } = load(record(["18:00"], [], { enabled: false, lastNotifiedDay: null }));
+    const e = R.beginEdit();
+    save(R, e, on, ["18:00"], true);
+    save(R, e, at(18, 2), ["18:00"], true, true);
+    assert.equal(R.isDue(R.getConfig(), at(18, 5)), owed, `switched on at ${on.getHours()}:${on.getMinutes()}`);
+  }
+  // Switched on at 17:59, off at 18:01 and on again at 18:02, in one opening: as if it had stayed on.
+  const { R } = load(record(["18:00"], [], { enabled: false, lastNotifiedDay: null }));
+  const e = R.beginEdit();
+  save(R, e, at(17, 59), ["18:00"], true);
+  save(R, e, at(18, 1), ["18:00"], false);
+  save(R, e, at(18, 2), ["18:00"], true);
+  assert.equal(R.isDue(R.getConfig(), at(18, 5)), true);
+});
+
+test("RT4-REM-1: a dialog left open across midnight does not set the new day's time late", () => {
+  // 20:00 told on the 28th; at 23:50 the learner types 00:30 for tonight, and ticks the notice at 00:40 on the 29th.
+  for (const [typed, owed] of [[at(23, 50), true], [at(0, 35, 29), false]]) {
+    const { R, raw } = load(record(["20:00"], [1200]));
+    const e = R.beginEdit();
+    save(R, e, typed, ["00:30"]);
+    if (typed.getDate() === 28) assert.deepEqual(raw().movedMins, [30], "control: 00:30 took the move of the told 20:00 on the 28th");
+    save(R, e, at(0, 40, 29), ["00:30"], true, true);
+    assert.equal(raw().lastNotifiedDay, "2026-10-29");
+    assert.equal(R.isDue(R.getConfig(), at(0, 45, 29)), owed, owed ? "set on the 28th, owed on the 29th" : "control: typed on the 29th after it passed");
+  }
+});
+
+/** A case of the fuzz with its moments: each key some minutes after the last, all on the 28th. */
+function timedCase(rand) {
+  const c = randomCase(rand);
+  let t = Math.floor(rand() * 20 * 60);
+  const moments = c.steps.map(() => {
+    t = Math.min(t + Math.floor(rand() * 120), 23 * 60 + 58);
+    return at(Math.floor(t / 60), t % 60);
+  });
+  const later = Math.min(t + 1 + Math.floor(rand() * 180), 23 * 60 + 59);
+  return { ...c, moments, later: at(Math.floor(later / 60), later % 60) };
+}
+
+/** The dialog with its keys at their moments; returns its edit for a save after them. */
+function runTimed(R, steps, moments) {
+  const e = R.beginEdit();
+  const c0 = R.getConfig();
+  const dom = { t1: c0.times[0], t2: c0.times[1] || "", on: c0.enabled };
+  steps.forEach(([field, value], i) => {
+    dom[field] = value;
+    if (field === "t1" && !value) return;
+    save(R, e, moments[i], [dom.t1 || "", ...(dom.t2 ? [dom.t2] : [])], dom.on);
+    const c = R.getConfig();
+    if (c.times[0]) dom.t1 = c.times[0];
+    dom.t2 = c.times[1] || "";
+  });
+  return { e, dom };
+}
+
+const marksOf = (raw) => JSON.stringify([raw.lastNotifiedDay, raw.toldMins, raw.movedMins, raw.skipMins]);
+
+test("RT4-REM-1: with the clock running between keys, a later save that changes no field changes no mark", () => {
+  const rand = rng(20261201);
+  const cases = Array.from({ length: 400 }, () => timedCase(rand));
+  /** The marks after the keys, and after the browser notice ticked `later` in the same opening; `atLater` judges that save as before this fix. */
+  const marksBeforeAfter = ({ base, steps, moments, later }, atLater = false) => {
+    const { R, raw } = load(base);
+    const { e, dom } = runTimed(R, steps, moments);
+    const before = marksOf(raw());
+    if (atLater) e.since.forEach((_, m) => e.since.set(m, later));
+    save(R, e, later, [dom.t1, ...(dom.t2 ? [dom.t2] : [])], dom.on, true);
+    return [before, marksOf(raw())];
+  };
+  for (const c of cases) {
+    const [before, after] = marksBeforeAfter(c);
+    const where = JSON.stringify({ base: c.base, steps: c.steps, moments: c.moments.map((d) => d.toTimeString().slice(0, 5)), later: c.later.toTimeString().slice(0, 5) });
+    assert.equal(after, before, where);
+  }
+  // Control: the same save judged at its own clock, as before this fix (every entry moment taken as the later one).
+  const apart = cases.filter((c) => new Set(marksBeforeAfter(c, true)).size > 1).length;
+  assert.ok(apart > 10, `control: judged at the later save's clock, ${apart} of 400 cases change their marks`);
+});
+
+test("RT4-REM-2: a dialog left open keeps the not-owed mark another tab wrote when it switched the reminder on late", () => {
+  for (const twoTabs of [true, false]) {
+    const store = new Map([[KEY, JSON.stringify(record(["18:00"], [], { lastNotifiedDay: null }))]]);
+    const a = tab(store);
+    const b = tab(store);
+    // Tab A's dialog opens at 17:00, the reminder on; tab B (or A itself, closed and opened again) does the rest.
+    const ea = twoTabs ? a.R.beginEdit() : null;
+    const other = twoTabs ? b : a;
+    const eb = other.R.beginEdit();
+    save(other.R, eb, at(17, 30), ["18:00"], false);
+    const eb2 = other.R.beginEdit();
+    save(other.R, eb2, at(19), ["18:00"], true);
+    assert.deepEqual(a.raw().skipMins, [1080], "control: switched on at 19:00, the 18:00 is not owed");
+    save(a.R, ea || a.R.beginEdit(), at(19, 5), ["18:00"], true, true);
+    assert.deepEqual(a.raw().skipMins, [1080], twoTabs ? "kept by tab A's save" : "control: one tab");
+    assert.equal(a.R.isDue(a.R.getConfig(), at(19, 6)), false, twoTabs ? "two tabs: not told" : "control: one tab, not told");
+  }
+  // Control: the mark goes with its time. Tab A moves the 18:00 to 21:00: owed at 21:05 (RT3-REM-4).
+  const store = new Map([[KEY, JSON.stringify(record(["18:00"], [], { lastNotifiedDay: null }))]]);
+  const a = tab(store);
+  const b = tab(store);
+  const ea = a.R.beginEdit();
+  save(b.R, b.R.beginEdit(), at(17, 30), ["18:00"], false);
+  save(b.R, b.R.beginEdit(), at(19), ["18:00"], true);
+  save(a.R, ea, at(19, 5), ["21:00"], true);
+  assert.deepEqual(a.raw().skipMins, [], "the mark of a time taken out goes with it");
+  assert.equal(a.R.isDue(a.R.getConfig(), at(21, 5)), true, "control: the 21:00 is owed");
+});
+
+test("RT4-REM-2: a save with the reminder off writes no not-owed mark, so the stored marks kept cannot make two paths differ", () => {
+  // Off as the dialog opens at 19:30: switched on (18:00 had passed, not owed), then off again. The stored mark of the
+  // save that switched it on is not kept by the one that switched it off: the record is the one of the reminder left off.
+  const rec = record(["18:00"], [], { enabled: false });
+  const path = load(rec);
+  const e = path.R.beginEdit();
+  save(path.R, e, at(19, 30), ["18:00"], true);
+  assert.deepEqual(path.raw().skipMins, [1080], "control: switched on after 18:00, not owed");
+  save(path.R, e, at(19, 30), ["18:00"], false);
+  const once = load(rec);
+  save(once.R, once.R.beginEdit(), at(19, 30), ["18:00"], false);
+  assert.deepEqual(path.raw(), once.raw(), "on and off again ends as left off");
+});
+
+test("RT4-REM-1: a time another tab set before it passed is not set late by this dialog's later save", () => {
+  const store = new Map([[KEY, JSON.stringify(record(["20:00"], [], { lastNotifiedDay: null }))]]);
+  const a = tab(store);
+  const b = tab(store);
+  const ea = a.R.beginEdit();
+  save(b.R, b.R.beginEdit(), at(17), ["20:00", "18:30"]);
+  // Tab A, redrawn with tab B's 18:30, ticks the notice at 18:40.
+  save(a.R, ea, at(18, 40), ["20:00", "18:30"], true, true);
+  assert.equal(a.R.isDue(a.R.getConfig(), at(18, 45)), true, "set at 17:00 in tab B, owed");
+  // Control: tab B set it at 18:35, after it passed: not owed, by tab B's mark.
+  const store2 = new Map([[KEY, JSON.stringify(record(["20:00"], [], { lastNotifiedDay: null }))]]);
+  const a2 = tab(store2);
+  const b2 = tab(store2);
+  const ea2 = a2.R.beginEdit();
+  save(b2.R, b2.R.beginEdit(), at(18, 35), ["20:00", "18:30"]);
+  save(a2.R, ea2, at(18, 40), ["20:00", "18:30"], true, true);
+  assert.equal(a2.R.isDue(a2.R.getConfig(), at(18, 45)), false, "control: set after it passed in tab B, not owed");
+});
+
+/** The real module on a plan read as free, whose licence or account is still settling (`settling`) or settled. */
+function settlingTab(store, settling) {
+  const lic = settling === "licence" ? { state: "invalid", hasToken: true, pro: false } : { state: "none", hasToken: false, pro: false };
+  const plan = { pro: false };
+  const win = {
+    VTBilling: { can: (f) => plan.pro && f === "extra_reminders", isPro: () => plan.pro },
+    VTLicense: { getStatus: () => lic },
+    VTAccount: { getState: () => ({ signedIn: settling === "account", account: null }) }
+  };
+  win.window = win;
+  const localStorage = { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)) };
+  runInNewContext(SRC, { window: win, localStorage, console }, { filename: "reminders.js" });
+  return { R: win.VTReminders, raw: () => JSON.parse(store.get(KEY)), plan };
+}
+
+test("RT4-W-2: a tell while the plan is still settling covers the times owed on either plan, and tells only the plan's", () => {
+  for (const settling of ["licence", "account"]) {
+    const store = new Map([[KEY, JSON.stringify(record(["18:00", "21:00"], [], { lastNotifiedDay: null }))]]);
+    const { R, raw, plan } = settlingTab(store, settling);
+    assert.equal(R.isDue(R.getConfig(), at(21, 5)), true, `control: the 18:00 is owed on either plan (${settling})`);
+    R.markNotified(at(21, 5));
+    assert.deepEqual(raw().toldMins, [1080, 1260], `one tell for the evening (${settling})`);
+    plan.pro = true;
+    assert.equal(R.isDue(R.getConfig(), at(21, 6)), false, `the plan back, 9:00 p.m. is not told again (${settling})`);
+  }
+  // Control: a plan settled free tells the first time only, and the paused second is told if Pro comes back.
+  const store = new Map([[KEY, JSON.stringify(record(["18:00", "21:00"], [], { lastNotifiedDay: null }))]]);
+  const { R, raw, plan } = settlingTab(store, null);
+  R.markNotified(at(21, 5));
+  assert.deepEqual(raw().toldMins, [1080], "control: settled free, the paused 21:00 is not marked");
+  plan.pro = true;
+  assert.equal(R.isDue(R.getConfig(), at(21, 30)), true, "control: Pro back after it passed, the 21:00 is told once (QA-90)");
+  // A time owed only on Pro is not told while the plan settles: [22:00, 21:00] at 21:05.
+  const late = new Map([[KEY, JSON.stringify(record(["22:00", "21:00"], [], { lastNotifiedDay: null }))]]);
+  const s = settlingTab(late, "licence");
+  assert.equal(s.R.isDue(s.R.getConfig(), at(21, 5)), false, "the paused-on-free 21:00 waits for the plan");
+});

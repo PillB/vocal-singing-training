@@ -12257,6 +12257,11 @@
       updateBillingChrome();
       renderValuePulse();
       if ($("#pricing-modal") && !$("#pricing-modal").hidden) renderPricingModal();
+      // The plan decides which times remind, so Inicio's reminder follows it: the way in, the due card, the dialog.
+      // Drawn once under a licence still being renewed, the way in named 6:00 p. m. alone until Inicio was drawn
+      // again, and the card came back for 9:00 p. m. on the next visit; after Salir, a sign-in or a trial started,
+      // it kept the plan it was drawn under (red team round 4, RT4-W-2). Another view draws it as it opens.
+      if (state.view === "home") renderRetentionChrome();
     });
     prefetchRailsForPrices();
     const ret = VTBilling.handleReturnFromCheckout();

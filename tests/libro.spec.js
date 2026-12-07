@@ -208,7 +208,10 @@ test.describe("Libro de Reclamaciones: the consumer", () => {
 
   for (const [label, answer, reason] of [
     ["switched off", () => ({ status: 503, contentType: "application/json", body: '{"ok":false,"reason":"complaints_disabled"}' }), "no está recibiendo hojas"],
-    ["unreachable", "down", "No pudimos conectar con el servidor"]
+    ["unreachable", "down", "No pudimos conectar con el servidor"],
+    // The site goes live on merge and the worker only on its own deploy: until
+    // then a worker without the route answers 404, which is the book being off.
+    ["older than the page", () => ({ status: 404, contentType: "application/json", body: '{"ok":false,"reason":"not_found"}' }), "no está recibiendo hojas"]
   ]) {
     test(`LRP5 a worker that is ${label} loses nothing: the whole Hoja stays on screen, never shown as filed`, async ({ page }) => {
       const { worker } = await startWorker();

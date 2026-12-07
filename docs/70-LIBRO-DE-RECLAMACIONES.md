@@ -96,7 +96,7 @@ Each is a place an expert would push back; the reason it stands is given.
                 ▲                     │                │
                 └──── 400 fields ─────┘                └── (admin) open ──answer(email|other, date)──▶ answered
                                       │                      │  overdue when today > due date (Lima)
-                                      └── 503/429/offline ──▶ kept on screen (not filed), retry ──▶ review
+                                      └── 503/404/429/offline ──▶ kept on screen (not filed), retry ──▶ review
 answered or open ── 2 y + 1 d + 90 d after the later of filing and answer ──▶ deleted (counter kept)
 ```
 
@@ -116,7 +116,7 @@ a draft shown as filed (LRP5).
 - `tests/node/libro-config.test.mjs`: page and worker state one provider; no
   sale while it is pending; the footer and Pro-window links; the legends.
 - Mutants: 23 in the `ledger` set (LR*, judged by `complaints.test.mjs`) and
-  16 in the `libro` set (LRP*, LC*), plus UL61 in `lang`. Every one killed on
+  17 in the `libro` set (LRP*, LC*), plus UL61 in `lang`. Every one killed on
   2026-12-07.
 
 ## 6. Go-live checklist (what only the owner can do)
@@ -135,7 +135,16 @@ a draft shown as filed (LRP5).
 3. **The email provider** (go-live gate step 7): the copy by email is what
    the regulation asks for. Without it the page tells each consumer the copy
    was not emailed and to print or save it.
-4. **Redeploy the worker** (schema version 8 creates the tables).
+4. **Redeploy the worker** (schema version 8 creates the tables). The site
+   goes live when this branch merges; the worker changes only when it is
+   redeployed. In between, the old worker answers `POST /v1/complaints` with
+   404, and the page treats that as the book being off: it says so, keeps the
+   whole Hoja on screen to print, save, copy or download, offers the
+   complaints address when it is filled in, and says INDECOPI can be reached
+   at any time (LRP5, the 404 case, verified against main's worker). Nothing
+   is shown as filed. The route check in `health-ping.yml` names
+   `/v1/complaints` and the three `/v1/admin/complaints` routes as missing
+   until the redeploy, which is the reminder to do it.
    `/v1/health` then reports `complaintsEnabled: true` and
    `complaintsEmailCopy: true`.
 5. File one Hoja yourself, check the copy arrives, answer it from the admin

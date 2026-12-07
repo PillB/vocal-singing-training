@@ -385,6 +385,35 @@
     return "low";
   }
 
+  /*
+   * Step 3 read aloud, only for a listener who said they wear headphones. A
+   * polite live region queues or cuts what it is given faster than it can be
+   * spoken (MDN, ARIA live regions), and conversational speech runs at
+   * 120–180 words a minute (Bragg et al., CHI 2018, who also measured blind
+   * listeners at about 330): at 150 a minute a cue's own words set the gap,
+   * and never less than SAY_MIN_MS, so a learner who is singing hears one
+   * short sentence every few seconds, not a commentary.
+   */
+  const SAY_MIN_MS = 5000;
+  const SAY_MS_PER_WORD = 400;
+
+  /** Milliseconds a step-3 cue is given before the next may be announced. */
+  function sayGapMs(text) {
+    const words = String(text || "").trim().split(/\s+/).filter(Boolean).length;
+    return Math.max(SAY_MIN_MS, words * SAY_MS_PER_WORD);
+  }
+
+  /**
+   * Whether step 3's cue `text` is announced at `nowMs`: it is not empty, it
+   * is not what was announced last (`said`: { text, at } or null), and that
+   * one has had its time. A cue that changes inside the gap waits, and the
+   * one standing when the gap ends is announced.
+   */
+  function sayNow(said, text, nowMs) {
+    if (!text || (said && said.text === text)) return false;
+    return !said || nowMs - said.at >= sayGapMs(said.text);
+  }
+
   const Scoring = Object.freeze({
     FORMANTS,
     clamp,
@@ -404,6 +433,9 @@
     transitionFacts,
     vowelProgress,
     effortAdvice,
+    sayGapMs,
+    sayNow,
+    SAY_MIN_MS,
     frameSec,
     stepSec,
     FRAME_MAX_SEC
@@ -445,14 +477,32 @@
           `<li class="cls-stage" data-cls-stage="${i}"${i === 0 ? ' aria-current="step"' : ""}><span class="cls-num" aria-hidden="true">${i + 1}</span><span>${n}</span></li>`
       )
       .join("");
+    // data-cls-say: step 3's cue for a listener on headphones (sayCue). In
+    // the markup from the start, empty: a live region added or filled in the
+    // same moment is not reliably announced (MDN, ARIA live regions).
     return `
       <ol class="cls-stages" aria-label="${L("Pasos de la lección", "Lesson steps")}">${pills}</ol>
       <p class="mode-meta cls-who" data-cls-who>${stageWho()[0]}</p>
       <p class="mode-meta cls-cue" data-cls-cue aria-live="polite"></p>
+      <p class="cls-say" data-cls-say aria-live="polite" aria-atomic="true"></p>
       <div class="cls-row">
         <button type="button" class="btn btn-sm cls-btn" data-cls-replay>${L("▶ Escuchar otra vez", "▶ Listen again")}</button>
         <button type="button" class="btn btn-sm cls-btn" data-cls-next>${L("Siguiente paso →", "Next step →")}</button>
+        ${sayOptHtml()}
       </div>`;
+  }
+
+  /**
+   * The opt-in: "read step 3 aloud, I am wearing headphones". Its name starts
+   * with the words it shows (WCAG 2.5.3); the title says why it asks.
+   */
+  function sayOptHtml() {
+    const name = L("Leer paso 3 en voz alta (llevo auriculares)", "Read step 3 aloud (I'm wearing headphones)");
+    const why = L(
+      "Solo con auriculares: por el altavoz, el micrófono oiría al lector de pantalla como si fuera tu voz.",
+      "Headphones only: through the speaker, the microphone would hear the screen reader as your voice."
+    );
+    return `<button type="button" class="btn btn-sm cls-btn cls-say-opt" data-cls-say-opt aria-pressed="false" aria-label="${name}" title="${why}"><span aria-hidden="true">🎧</span><span class="cls-say-word">${L("Leer paso 3", "Read step 3")}</span></button>`;
   }
 
   /** Mark step `i` as the current one and say who does what in it. */
@@ -476,6 +526,7 @@
   function setCue(mode, text) {
     const el = mode.hud && mode.hud.querySelector("[data-cls-cue]");
     if (el && el.textContent !== text) el.textContent = text;
+    sayCue(mode);
   }
 
   /** Anchors of the 0–10 effort answer (adapted Borg CR10). */
@@ -502,9 +553,11 @@
         "Para por hoy. El dolor no es parte del ejercicio; si sigue, consulta a un profesional de la voz.",
         "Stop for today. Pain is not part of the exercise; if it continues, see a voice professional."
       ),
+      // Four weeks, or sooner with a warning sign: the AAO-HNS guideline on
+      // hoarseness (Stachler et al. 2018), as the catalog and the guide say
       hoarse: L(
-        "Descansa la voz hoy. Si la ronquera dura más de tres semanas, consulta a un médico.",
-        "Rest your voice today. If hoarseness lasts more than three weeks, see a doctor."
+        "Descansa la voz hoy. Si la ronquera dura más de cuatro semanas, consulta a un otorrino; antes, si hay dolor, te cuesta respirar o tragar, o trabajas con la voz.",
+        "Rest your voice today. If hoarseness lasts more than four weeks, see an ear, nose and throat doctor; sooner if there is pain, trouble breathing or swallowing, or you work with your voice."
       ),
       high: L(
         "Mucho esfuerzo: baja el volumen, vuelve al hum o al trino, o descansa. La presencia no viene de empujar.",
@@ -565,13 +618,82 @@
       if (!b || box.disabled) return;
       st.selfRate.effort = Number(b.dataset.clsEffort);
       paint();
+      // The tap finishes the lesson now, not at Stop: one who answers and leaves did finish
+      if (!st.stopped) reportComplete(mode, st.selfRate.effort);
     });
     box.addEventListener("change", (e) => {
       const c = e.target.closest("[data-cls-flag]");
       if (!c || box.disabled) return;
       st.selfRate.flags[c.dataset.clsFlag] = !!c.checked;
       paint();
+      restSignal(st.selfRate);
     });
+  }
+
+  /**
+   * Pain or hoarseness ticked: said to the app ("vt:class-rest" on the
+   * window), which stops a routine here instead of opening its next
+   * exercise (js/app.js onClassRest). Outside a routine nothing listens and
+   * the advice line alone says to stop.
+   */
+  function restSignal(r) {
+    const flag = effortAdvice(null, r && r.flags);
+    if (flag !== "pain" && flag !== "hoarse") return;
+    try {
+      global.dispatchEvent(new CustomEvent("vt:class-rest", { detail: { flag } }));
+    } catch {
+      /* no CustomEvent: the advice line still says to stop */
+    }
+  }
+
+  /* —— The lesson's own two events (js/analytics.js) —— */
+
+  /**
+   * The exercise this panel is for (js/app.js passes it to the mount), or
+   * null: a panel mounted without one sends nothing rather than a guess.
+   */
+  function lessonId(mode) {
+    return typeof mode.exerciseId === "string" && mode.exerciseId ? mode.exerciseId : null;
+  }
+
+  /** Hand an event to js/analytics.js, which decides whether anything is kept or sent (consent, opt-out, GPC). */
+  function track(name, props) {
+    try {
+      global.VTAnalytics?.track?.(name, props || {});
+    } catch {
+      /* analytics must never break a lesson */
+    }
+  }
+
+  /**
+   * lesson_complete, once per take, at the first moment both hold: the take
+   * reached step 4 (how was it?) while live, and the effort question has an
+   * answer. That answer is what the event waits for, wherever it is given: a
+   * chip during the take (sent at the tap, not held for Stop), or the rating
+   * form when the take is saved after Stop (formRated). The pain and hoarse
+   * boxes are optional and never finish a lesson. Step 4 reached by Next
+   * counts as reached by a result: the event says the lesson was finished
+   * and self-rated, never how it was sung. The mark is on the take's own
+   * state, which the next take's mount replaces. Only the id goes: the
+   * answer, the boxes and every measured fact stay on the device (docs/65).
+   */
+  function reportComplete(mode, effort) {
+    const st = mode.state;
+    const id = lessonId(mode);
+    if (st.lessonDone || !st.clsRated || !finite(effort) || !id) return;
+    st.lessonDone = true;
+    track("lesson_complete", { exerciseId: id });
+  }
+
+  /**
+   * The rating form's effort answer when js/app.js saves the take
+   * (completeExercise): the step-4 answer carried there by selfRatePatch, or
+   * one first given there after Stop. Only the panel of the exercise being
+   * saved counts; a mode that never ran the kit's steps has no step 4.
+   */
+  function formRated(mode, exerciseId, effort) {
+    if (!mode || !mode.state || !exerciseId || lessonId(mode) !== exerciseId) return;
+    reportComplete(mode, effort);
   }
 
   /** The patch Stop writes for the self-rating: only what the learner answered. */
@@ -803,6 +925,10 @@
     // the take's own first demo (the idle panel is unmounted at Start)
     const rep = mode.$("[data-cls-replay]");
     if (rep) rep.hidden = !st.live || !!st.stopped || !(step && step.replay);
+    // The read-aloud choice is made before step 3 and can be undone in it;
+    // the rating step and the review have no use for it
+    const say = mode.$("[data-cls-say-opt]");
+    if (say) say.hidden = !!st.stopped || (!!st.live && st.stage >= 3);
   }
 
   /**
@@ -822,6 +948,67 @@
     // the cue is written but not announced; it is still in the page to read
     const cue = mode.hud.querySelector("[data-cls-cue]");
     if (cue) cue.setAttribute("aria-live", measured ? "off" : "polite");
+    if (!measured) quietSay(mode);
+  }
+
+  /** The read-aloud choice, kept per device (a missing or refused store reads as no). */
+  const SAY_KEY = "vt_cls_say_v1";
+  function sayStored() {
+    try {
+      return global.localStorage.getItem(SAY_KEY) === "1";
+    } catch {
+      return false;
+    }
+  }
+  function storeSay(on) {
+    try {
+      if (on) global.localStorage.setItem(SAY_KEY, "1");
+      else global.localStorage.removeItem(SAY_KEY);
+    } catch {
+      /* the choice holds for this panel only */
+    }
+  }
+
+  /**
+   * Step 3's cue, announced in its own polite region, only for a listener
+   * who said they wear headphones, and not when the step-1 probe heard the
+   * speaker in the microphone (headphones off, or a Bluetooth link that
+   * dropped back to the speaker): there the reader's voice would be measured
+   * as the learner's. Throttled by sayNow; a frame calls it too, so a cue
+   * that changed inside the gap is announced when the gap ends.
+   */
+  function sayCue(mode) {
+    const st = mode.state;
+    // Only while markMeasured has the panel in step 3 (its own test, so the two cannot disagree)
+    if (!st || !st.sayOn || !mode.hud || !mode.hud.classList.contains("cls-measured") || bleedHeard(st)) return;
+    const box = mode.hud.querySelector("[data-cls-say]");
+    if (!box) return;
+    const cue = mode.hud.querySelector("[data-cls-cue]");
+    const text = cue ? cue.textContent.trim() : "";
+    const now = performance.now();
+    if (!sayNow(st.said, text, now)) return;
+    // The first one names the step: the step pills change without a word
+    box.textContent = st.said ? text : `${L("Paso 3", "Step 3")}. ${text}`;
+    st.said = { text, at: now };
+  }
+
+  /** Leave the read-aloud region empty and forget what it said (a new step 3 starts afresh). */
+  function quietSay(mode) {
+    const st = mode.state;
+    if (st) st.said = null;
+    const box = mode.hud && mode.hud.querySelector("[data-cls-say]");
+    if (box && box.textContent) box.textContent = "";
+  }
+
+  /** The toggle's tap: kept for the device, shown pressed, and step 3 read (or silenced) from now. */
+  function setSay(mode, on) {
+    const st = mode.state;
+    st.sayOn = !!on;
+    storeSay(st.sayOn);
+    const b = mode.$("[data-cls-say-opt]");
+    if (b) b.setAttribute("aria-pressed", String(st.sayOn));
+    if (st.sayOn) sayCue(mode);
+    else quietSay(mode);
   }
 
   function pageEs() {
@@ -849,8 +1036,11 @@
     const cur = steps[st.stage];
     if (cur && cur.leave) inStep(mode, () => cur.leave.call(mode));
     st.stage = clamp(i, 0, 3);
+    // Step 4 reached in the live take, what lesson_complete waits for (a mode's late move after Stop is not)
+    if (st.stage === 3 && st.live && !st.stopped) st.clsRated = true;
     st.stageAt = performance.now();
     st.playGen = (st.playGen || 0) + 1;
+    quietSay(mode);
     setStage(mode, st.stage, "");
     markMeasured(mode);
     const nx = steps[st.stage];
@@ -871,10 +1061,15 @@
     st.stage = 0;
     st.live = false;
     st.clsEs = pageEs();
+    st.sayOn = sayStored();
     const api = {
       start() {
         if (st.live || st.stopped) return;
         st.live = true;
+        // lesson_start: the take's first microphone frame, Idle → Listen in
+        // docs/65 (not Start, which may still wait on the permission prompt)
+        const id = lessonId(mode);
+        if (id) track("lesson_start", { exerciseId: id });
         goStage(mode, steps, 0);
       },
       go(i) {
@@ -891,12 +1086,20 @@
         watchLang(mode);
         const s = steps[st.stage];
         if (s && s.frame && inStep(mode, () => s.frame.call(mode, frame, nowMs)) === "next") goStage(mode, steps, st.stage + 1);
+        sayCue(mode);
       }
     };
     if (mode.hud) {
       // The panel takes part in the stage's coach strip (css/scenes/class.css)
       mode.hud.classList.add("cls-panel");
+      const opt = mode.$("[data-cls-say-opt]");
+      if (opt) opt.setAttribute("aria-pressed", String(st.sayOn));
       mode.hud.addEventListener("click", (e) => {
+        // The read-aloud choice is a setting: it works before Start too
+        if (e.target.closest("[data-cls-say-opt]")) {
+          if (!st.stopped) setSay(mode, !st.sayOn);
+          return;
+        }
         // Only a live take moves the steps or plays a demo: not before Start, not after Stop
         if (st.stopped || !st.live) return;
         if (e.target.closest("[data-cls-next]")) {
@@ -924,6 +1127,7 @@
     selfAssessHtml,
     bindSelfAssess,
     selfRatePatch,
+    formRated,
     effortAnchor,
     adviceText,
     unlockInTap,

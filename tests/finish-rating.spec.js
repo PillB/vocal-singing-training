@@ -734,3 +734,297 @@ test.describe("Rating: one tap after a take", () => {
     await expect(page.locator("#btn-complete")).toBeVisible();
   });
 });
+
+// Audit of PR #67, ask 1: the coach's weakest-skill tip ranks the learner's own ratings and the microphone's
+// estimates apart and leaves out what rates no skill (js/value-pulse.js), which it can only do if each take keeps
+// who gave each 1–5 rating (js/app.js takeRatedBy: self, tap, mode, game, picture; a slider left at 3 has none).
+test.describe("Rating: where a 1–5 rating came from", () => {
+  /** The newest saved take of `id`: how many there are, its values and who gave each rating. */
+  const newest = (page, id) =>
+    page.evaluate((x) => {
+      const h = window.VTStorage.getProgress()?.[x]?.history || [];
+      return { takes: h.length, metrics: h[0]?.metrics || null, ratedBy: h[0]?.ratedBy };
+    }, id);
+
+  /** `ms` of voiced pitch `cents` off the target fed to the pitch game alone, as the picture feeds it (≤100 ms a frame). */
+  const feedGame = (page, ms, cents) =>
+    page.evaluate(
+      ({ ms, cents }) => {
+        const g = window.VTApp.getState().pitchGame;
+        for (let t = 0; t < ms; t += 100) g.tick(cents, true, 100);
+        return g.totalMs;
+      },
+      { ms, cents }
+    );
+
+  /**
+   * `ms` of voice on the picture's own target, in 50 ms frames, fed to the pitch picture alone while a take runs:
+   * the engine reports that pitch (practice.scoringPitch) and the game is unhooked meanwhile.
+   */
+  const feedPicture = (page, ms) =>
+    page.evaluate((ms) => {
+      const st = window.VTApp.getState();
+      const v = st.pitchViz;
+      const game = v.game;
+      const own = Object.prototype.hasOwnProperty.call(st.practice, "scoringPitch");
+      const was = st.practice.scoringPitch;
+      v.game = null;
+      st.practice.scoringPitch = () => v.targetFreq;
+      for (let t = 0; t < ms; t += 50) {
+        v.lastIngestAt = performance.now() - 50;
+        v.pushFrame(v.targetFreq, v.targetFreq);
+      }
+      if (own) st.practice.scoringPitch = was;
+      else delete st.practice.scoringPitch;
+      v.game = game;
+      return v.getSnapshotMetrics().voicedMs;
+    }, ms);
+
+  /** Sing 20 s of the open exercise into the silent test mic: the take is long enough to rate. */
+  async function take20(page) {
+    await start(page);
+    await page.clock.fastForward(20000);
+    await page.clock.runFor(500);
+  }
+
+  /** Open `id` and sing a first take of 20 s. */
+  async function silentTake(page, id) {
+    await boot(page);
+    await openSingle(page, id);
+    await take20(page);
+  }
+
+  /** The mode's own Stop result with `patches` added: what a sung take would measure, as the test mic sings nothing. */
+  const patchStop = (page, patches) =>
+    page.evaluate((extra) => {
+      const mode = window.VTApp.getState().modeInstance;
+      if (!mode || typeof mode.onStop !== "function") return false;
+      const own = mode.onStop.bind(mode);
+      mode.onStop = (ctx) => {
+        const r = own(ctx) || {};
+        return { ...r, patches: { ...(r.patches || {}), ...extra } };
+      };
+      return true;
+    }, patches);
+
+  async function openDetails(page) {
+    if (!(await page.locator("#rate-more").evaluate((d) => d.open))) await page.locator("#rate-more > summary").click();
+  }
+
+  test("a rating the mode measured is kept as the mode's, a one-tap answer as a tap, and the learner's own keys make it theirs", async ({ page }) => {
+    // Dynamic swells: pitch steadiness (the mode measures it) and dynamic control (the learner's)
+    await silentTake(page, "s11-dynamics");
+    // practice-modes.js: pitchStable from the cents at each swell's peak
+    expect(await patchStop(page, { pitchStable: 2 }), "the exercise's mode is live").toBe(true);
+    await page.locator("#btn-practice-stop").click();
+    await expect(page.locator("#m-pitchStable")).toHaveValue("2");
+    await page.locator('.rate-btn[data-feel="ok"]').click();
+    await expect(page.locator("#score-result")).toBeVisible();
+    let take = await newest(page, "s11-dynamics");
+    expect(take.takes).toBe(1);
+    // The one tap answered dynamic control; steadiness stayed the mode's
+    expect(take.metrics).toMatchObject({ pitchStable: "2", dynamicControl: "3" });
+    // Wrong (before): no source at all; the tap's 3 then read as the learner's rating of dynamic control
+    expect(take.ratedBy).toEqual({ pitchStable: "mode", dynamicControl: "tap" });
+
+    // The learner disagrees and moves the slider with the keyboard: now it is their rating
+    await openDetails(page);
+    await page.locator("#m-pitchStable").focus();
+    await page.keyboard.press("ArrowRight");
+    await expect(page.locator("#m-pitchStable")).toHaveValue("3");
+    await page.locator("#btn-complete").click();
+    await page.clock.runFor(300);
+    take = await newest(page, "s11-dynamics");
+    // Rated again in place: one take, its steadiness the learner's 3
+    expect(take.takes).toBe(1);
+    expect(take.metrics).toMatchObject({ pitchStable: "3", dynamicControl: "3" });
+    expect(take.ratedBy).toEqual({ pitchStable: "self", dynamicControl: "tap" });
+  });
+
+  test("a pitch match keeps its own measure at save: the game's hit rate never writes over it", async ({ page }) => {
+    await silentTake(page, "s9-pitch-match");
+    // The accuracy and spread a take of three locked notes would add (practice-modes.js pitchMatch)
+    await patchStop(page, { accuracy: 4, precision: 5 });
+    await page.locator("#btn-practice-stop").click();
+    await expect(page.locator("#m-accuracy")).toHaveValue("4");
+    // The game heard a second and a half, all of it 300 cents off: its own reading would be 2 and 2
+    expect(await feedGame(page, 1500, 300)).toBe(1500);
+    await page.locator('.rate-btn[data-feel="hard"]').click();
+    await expect(page.locator("#score-result")).toBeVisible();
+    const take = await newest(page, "s9-pitch-match");
+    expect(take.takes).toBe(1);
+    // Wrong (before): { accuracy: "2", precision: "2" }, the mode's measure replaced by the game's at every save
+    expect(take.metrics).toMatchObject({ accuracy: "4", precision: "5" });
+    expect(take.ratedBy).toEqual({ accuracy: "mode", precision: "mode" });
+  });
+
+  test("the pitch game's reading is an estimate only from a second of voice heard", async ({ page }) => {
+    await silentTake(page, "s3-song-stanzas");
+    await page.locator("#btn-practice-stop").click();
+    // Precondition: the silent mic gave the game and the picture nothing
+    expect(await page.evaluate(() => [window.VTApp.getState().pitchGame.totalMs, window.VTApp.getState().pitchViz.getSnapshotMetrics().voicedMs])).toEqual([0, 0]);
+    // The picture still running at the tap (as when Stop did not reach it): save reads its idle 0 cents
+    await page.evaluate(() => (window.VTApp.getState().pitchRunning = true));
+    await page.locator('.rate-btn[data-feel="hard"]').click();
+    await expect(page.locator("#score-result")).toBeVisible();
+    let take = await newest(page, "s3-song-stanzas");
+    // Wrong (before): accuracy "2" from the game, or "5" from the picture's idle 0 cents, saved as an estimate
+    expect(take.metrics).toMatchObject({ accuracy: "2", closure: "2" });
+    expect(take.ratedBy).toEqual({ accuracy: "tap", closure: "tap", phraseBreath: "tap" });
+
+    // Half a second of voice, in tune, is still too little to estimate from
+    expect(await feedGame(page, 500, 0)).toBe(500);
+    await page.locator('.rate-btn[data-feel="hard"]').click();
+    await page.clock.runFor(300);
+    take = await newest(page, "s3-song-stanzas");
+    expect(take.metrics).toMatchObject({ accuracy: "2" });
+    expect(take.ratedBy.accuracy).toBe("tap");
+
+    // Control: a second and a half in tune is an estimate, 5 of 5, and it is saved as the game's
+    expect(await feedGame(page, 1000, 0)).toBe(1500);
+    await page.locator('.rate-btn[data-feel="hard"]').click();
+    await page.clock.runFor(300);
+    take = await newest(page, "s3-song-stanzas");
+    expect(take.takes).toBe(1);
+    expect(take.metrics).toMatchObject({ accuracy: "5", closure: "2" });
+    expect(take.ratedBy).toEqual({ accuracy: "game", closure: "tap", phraseBreath: "tap" });
+  });
+
+  test("the pitch picture's reading needs the same second of voice, and a one-tap answer leaves an estimate alone", async ({ page }) => {
+    // The picture's reading reaches the sliders when a save finds it still running (stopPitchViz): a real Stop
+    // stops it without one (haltTake), so each take here leaves it running at the tap, as the tests above do
+    const keepPictureRunning = () => page.evaluate(() => (window.VTApp.getState().pitchRunning = true));
+    await boot(page);
+    await openSingle(page, "s3-song-stanzas");
+    await start(page);
+    // Half a second of voice heard by the picture alone: one voiced frame's spread used to read 5 of 5
+    expect(await feedPicture(page, 500)).toBe(500);
+    await page.clock.fastForward(20000);
+    await page.clock.runFor(500);
+    await page.locator("#btn-practice-stop").click();
+    await keepPictureRunning();
+    await page.locator('.rate-btn[data-feel="hard"]').click();
+    await expect(page.locator("#score-result")).toBeVisible();
+    let take = await newest(page, "s3-song-stanzas");
+    // Wrong: { accuracy: "picture" }, an estimate from half a second
+    expect(take.metrics).toMatchObject({ accuracy: "2", closure: "2" });
+    expect(take.ratedBy).toEqual({ accuracy: "tap", closure: "tap", phraseBreath: "tap" });
+
+    // Control, a second take: a second and a half on the picture is an estimate
+    await start(page);
+    expect(await feedPicture(page, 1500)).toBe(1500);
+    await page.clock.fastForward(20000);
+    await page.clock.runFor(500);
+    await page.locator("#btn-practice-stop").click();
+    await keepPictureRunning();
+    await page.locator('.rate-btn[data-feel="ok"]').click();
+    await page.clock.runFor(300);
+    take = await newest(page, "s3-song-stanzas");
+    expect(take.takes).toBe(2);
+    expect(take.ratedBy).toEqual({ accuracy: "picture", closure: "tap", phraseBreath: "tap" });
+    const estimate = take.metrics.accuracy;
+    expect(await page.locator("#m-accuracy").inputValue()).toBe(estimate);
+    // "Me costó" now: the tap answers what nobody measured, and the picture's estimate of accuracy stands
+    await page.locator('.rate-btn[data-feel="hard"]').click();
+    await page.clock.runFor(300);
+    take = await newest(page, "s3-song-stanzas");
+    expect(take.takes).toBe(2);
+    // Wrong: { accuracy: "2" } rated by the tap, the whole take's feel written over a measure of one skill
+    expect(take.metrics).toMatchObject({ accuracy: estimate, closure: "2" });
+    expect(take.ratedBy).toEqual({ accuracy: "picture", closure: "tap", phraseBreath: "tap" });
+  });
+
+  test("a second take in the same open starts unrated: the first take's estimate is never saved as the second's", async ({ page }) => {
+    // One tap: s11's mode measured steadiness at 2 in take 1
+    await silentTake(page, "s11-dynamics");
+    await patchStop(page, { pitchStable: 2 });
+    await page.locator("#btn-practice-stop").click();
+    await page.locator('.rate-btn[data-feel="ok"]').click();
+    await expect(page.locator("#score-result")).toBeVisible();
+    expect((await newest(page, "s11-dynamics")).ratedBy).toEqual({ pitchStable: "mode", dynamicControl: "tap" });
+    // Take 2, silent: the mode measures nothing
+    await take20(page);
+    await page.locator("#btn-practice-stop").click();
+    await page.locator('.rate-btn[data-feel="easy"]').click();
+    await page.clock.runFor(300);
+    let take = await newest(page, "s11-dynamics");
+    expect(take.takes).toBe(2);
+    // Wrong (review): { pitchStable: "2" } saved again as the mode's, a third "take" of a measure made once
+    expect(take.metrics).toMatchObject({ pitchStable: "5", dynamicControl: "5" });
+    expect(take.ratedBy).toEqual({ pitchStable: "tap", dynamicControl: "tap" });
+
+    // Through "Más detalles": s3's game heard take 1, 300 cents off
+    await openSingle(page, "s3-song-stanzas");
+    await take20(page);
+    await page.locator("#btn-practice-stop").click();
+    expect(await feedGame(page, 1500, 300)).toBe(1500);
+    await openDetails(page);
+    await page.locator("#btn-complete").click();
+    await page.clock.runFor(300);
+    take = await newest(page, "s3-song-stanzas");
+    expect(take.metrics).toMatchObject({ accuracy: "2", closure: "3" });
+    // The sliders left at 3 are listed as rated by no one
+    expect(take.ratedBy).toEqual({ accuracy: "game" });
+    // Take 2, silent, saved with the sliders untouched
+    await take20(page);
+    await page.locator("#btn-practice-stop").click();
+    await openDetails(page);
+    await page.locator("#btn-complete").click();
+    await page.clock.runFor(300);
+    take = await newest(page, "s3-song-stanzas");
+    expect(take.takes).toBe(2);
+    // Wrong (review): { accuracy: "2", ratedBy: { accuracy: "game" } } from a take the game never heard
+    expect(take.metrics).toMatchObject({ accuracy: "3", closure: "3" });
+    expect(take.ratedBy).toEqual({});
+  });
+
+  test("a second take in the same open starts with no count and no effort answer: a silent take 2 never carries take 1's", async ({ page }) => {
+    // Harmony line: take 1 heard 6 notes in tune and the learner felt effort 7
+    await silentTake(page, "s33-harmony-line");
+    await patchStop(page, { harmonyNotes: 6, effort: 7 });
+    await page.locator("#btn-practice-stop").click();
+    await openDetails(page);
+    await page.locator("#btn-complete").click();
+    await page.clock.runFor(300);
+    let take = await newest(page, "s33-harmony-line");
+    // Control: take 1's count and answer are saved
+    expect(take.metrics).toMatchObject({ harmonyNotes: "6", effort: "7" });
+    // Take 2, silent: the lesson hears no note, and nobody answers the effort question
+    await take20(page);
+    await page.locator("#btn-practice-stop").click();
+    await openDetails(page);
+    await page.locator("#btn-complete").click();
+    await page.clock.runFor(300);
+    take = await newest(page, "s33-harmony-line");
+    expect(take.takes).toBe(2);
+    // Wrong (the audit's coach review): { harmonyNotes: "6", effort: "7" } again, a count the mode only ever raises
+    expect(take.metrics.harmonyNotes ?? "", "no notes heard in take 2").toBe("");
+    expect(take.metrics.effort ?? "", "take 2's effort is unanswered").toBe("");
+  });
+
+  test("the learner's own correction of an estimate stands at save, and through a one-tap answer", async ({ page }) => {
+    await silentTake(page, "s3-song-stanzas");
+    await page.locator("#btn-practice-stop").click();
+    // The game heard a second and a half, 300 cents off: its reading would be 2
+    expect(await feedGame(page, 1500, 300)).toBe(1500);
+    await openDetails(page);
+    await page.locator("#m-accuracy").focus();
+    await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("ArrowRight");
+    await expect(page.locator("#m-accuracy")).toHaveValue("5");
+    await page.locator("#btn-complete").click();
+    await page.clock.runFor(300);
+    let take = await newest(page, "s3-song-stanzas");
+    // Wrong (review, before this change too): { accuracy: "2" }, the game writing last at save
+    expect(take.metrics).toMatchObject({ accuracy: "5" });
+    expect(take.ratedBy).toEqual({ accuracy: "self" });
+    await expect(page.locator("#m-accuracy")).toHaveValue("5");
+    // A one-tap answer after it answers the rest and leaves the learner's own rating
+    await page.locator('.rate-btn[data-feel="hard"]').click();
+    await page.clock.runFor(300);
+    take = await newest(page, "s3-song-stanzas");
+    expect(take.takes).toBe(1);
+    expect(take.metrics).toMatchObject({ accuracy: "5", closure: "2" });
+    expect(take.ratedBy).toEqual({ accuracy: "self", closure: "tap", phraseBreath: "tap" });
+  });
+});

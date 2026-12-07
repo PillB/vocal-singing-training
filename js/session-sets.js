@@ -1289,7 +1289,7 @@
       "cue": "Observa cansancio, ronquera o dolor antes de empezar.",
       "check": "Solo si es cómodo, prueba la rutina de pausa y sonido suave.",
       "transfer": "Después compara comodidad sin subir el volumen.",
-      "fallback": "Si hay ronquera/dolor, descansa y consulta si persiste.",
+      "fallback": "Con ronquera o dolor, descansa. Si la ronquera dura más de 4 semanas, ve al otorrino; antes, si hay dolor, te cuesta respirar o tragar, o trabajas con la voz.",
       "why": "El cuidado vocal es prioritario; esta rutina no es terapia.",
       "tip": "Descansar no es perder una racha.",
       "src": "NIDCD, ASHA"
@@ -1300,7 +1300,7 @@
       "cue": "Notice fatigue, hoarseness or pain first.",
       "check": "Only if comfortable, try quiet and gentle sound.",
       "transfer": "Compare ease after rest, not loudness.",
-      "fallback": "For pain/hoarseness rest and seek advice if persistent.",
+      "fallback": "For pain or hoarseness, rest. If hoarseness lasts over 4 weeks, see an ENT doctor; sooner with pain, trouble breathing or swallowing, or if you work with your voice.",
       "why": "Vocal-care guidance is not a clinical treatment recipe.",
       "tip": "Rest is not a broken streak.",
       "src": "NIDCD, ASHA"

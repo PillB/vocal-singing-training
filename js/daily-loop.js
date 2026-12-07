@@ -303,8 +303,8 @@
     },
     {
       id: "c17",
-      es: ["La voz avisa", "Carraspear seguido, ronquera o dolor son señales para bajar la carga. Si duele, para. Si la ronquera no se va en unas semanas, consulta a un otorrino."],
-      en: ["Your voice tells you", "Frequent throat clearing, hoarseness or pain are signs to ease off. If it hurts, stop. If hoarseness has not gone in a few weeks, see an ear, nose and throat doctor."],
+      es: ["La voz avisa", "Carraspear seguido, ronquera o dolor son señales para bajar la carga. Si duele, para. Si la ronquera dura más de cuatro semanas, consulta a un otorrino; antes, si te cuesta respirar o tragar, o si trabajas con la voz."],
+      en: ["Your voice tells you", "Frequent throat clearing, hoarseness or pain are signs to ease off. If it hurts, stop. If hoarseness lasts more than four weeks, see an ear, nose and throat doctor; sooner if breathing or swallowing is hard, or if you work with your voice."],
       src: { es: "Guía clínica sobre ronquera, AAO-HNS 2018", en: "Clinical guideline on hoarseness, AAO-HNS 2018" }
     },
     {

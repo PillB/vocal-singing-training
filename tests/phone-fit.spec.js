@@ -236,7 +236,10 @@ async function wheelToCue(page) {
   return r;
 }
 function stripGrowsAtEmpezar(page) {
-  return page.addStyleTag({ content: 'body.practice-live .stage-coach .cls-panel::before { content: ""; display: block; height: 300px; }' });
+  // The panel's ::before is the app's too: the float that keeps the words from under the read-aloud choice
+  // (class.css), whose selector outranks this one. Without !important the 300 px never came and the strip never grew.
+  const grow = 'content: "" !important; display: block !important; float: none !important; width: auto !important; height: 300px !important;';
+  return page.addStyleTag({ content: `body.practice-live .stage-coach .cls-panel::before { ${grow} }` });
 }
 
 test.describe("stage-relief: Detener stays on the page during a take", () => {

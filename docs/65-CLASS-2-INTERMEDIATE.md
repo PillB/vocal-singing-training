@@ -31,9 +31,13 @@ mutant rows that prove those tests can fail.
 | 9 | Twang with Ney and Hey (s35) | `js/modes/twang-compare.js`, `qa/voices/class-twang-compare.js` | `tests/node/class-twang-compare.test.mjs`, `tests/class-twang-compare.spec.js` | `qa/mutants/twang-compare.mjs` |
 | 10 | Slow phones: lesson time on the wall clock | `js/modes/class-kit.js` (`frameSec`, `stepSec`, `segmentNotes`) and each lesson's counters | `tests/helpers/frame-rate.js`, the "5 frames a second" tests | LK16 to LK20, MMB11 and each lesson's rows |
 | 11 | Checkout race found by this PR's CI (not class 2); `js/account.js`'s fix is #69's, already on main | `js/billing.js` (`followDroppedClaim`), `js/app.js` (`linkReturnedCheckout`) | `tests/checkout-link-owner.spec.js` (round three), `tests/checkout-link-retry.spec.js` | B129, B325 to B327 (B322 to B324 are #69's) |
-| 12 | CI | `.github/workflows/quality.yml` (six browser shards, the `lessons` set and the three `lessonsui` sets), `qa/mutate.mjs` | `tests/node/mutation-matrix.test.mjs` | |
+| 12 | CI | `.github/workflows/quality.yml` (six browser shards, the `lessons` set and the three `lessonsui` sets, `lessonevents`), `qa/mutate.mjs` | `tests/node/mutation-matrix.test.mjs` | |
+| 13 | Audit ask 1: the weakest skill, by who rated it | `js/value-pulse.js` (`weakestOf`), `js/app.js` (`ratedBy`, `clearTakeRatings`), `js/storage.js`, `js/pitch-visualizer.js` | `tests/node/class-kit.test.mjs`, `tests/finish-rating.spec.js`, `tests/redteam-history-plan.spec.js` | LK13, LK21 to LK34, WK1 to WK11 |
+| 14 | Audit ask 2: the formant reader on real voices | `qa/formant-validation.mjs`, `data/formant-validation-h95.v1.json`, [66-FORMANT-VALIDATION.md](66-FORMANT-VALIDATION.md) | `tests/node/formant-validation.test.mjs` | FV1 to FV28 |
+| 15 | Audit asks 3 and 4: four weeks, the rest stop, step 3 read aloud on headphones | `js/modes/class-kit.js` (`effortAdvice`, `restSignal`, the read-aloud), `js/app.js` (`onClassRest`), `js/daily-loop.js`, `js/session-sets.js`, `js/i18n.js`, `css/scenes/class.css` | `tests/class-safety.spec.js`, `tests/node/hoarseness-escalation.test.mjs`, `tests/node/class-say.test.mjs` | LK50 to LK72 |
+| 16 | Audit ask 5: lesson_start and lesson_complete | `js/modes/class-kit.js` (`reportComplete`, `formRated`), `js/analytics.js`, `workers/entitlements/src/events.js` | `tests/class-lesson-events.spec.js`, `tests/node/lesson-events.test.mjs`, `tests/node/analytics-wire.test.mjs`, `workers/entitlements/test/events.test.mjs` | `qa/mutants/lesson-events.mjs` (LE) |
 
-The record of why is this note (sections 1 to 11) and the round-by-round
+The record of why is this note (sections 1 to 12) and the round-by-round
 root causes are in [54-RELEASE-LEDGER-2026-11-26.md](54-RELEASE-LEDGER-2026-11-26.md).
 
 ## 1. The class, module by module
@@ -243,8 +247,14 @@ It does not measure physiology. The copy and the code follow these limits:
   answer as its detail ("Tu respuesta: 7/10 · no puntúa"); value-pulse never
   names it the weakest skill (LK12, LK13).
 - Advice, all design choices except the NIDCD text: pain → stop for today;
-  hoarse → rest, see a doctor after three weeks; 7 or more → softer, back to
+  hoarse → rest, and see an ear, nose and throat doctor if it lasts four
+  weeks, sooner with pain, trouble breathing or swallowing, or a voice used
+  for work (AAO-HNS guideline, Stachler et al. 2018, PMID 29494321: the
+  same four weeks as the catalog, held across every file by
+  `tests/node/hoarseness-escalation.test.mjs`); 7 or more → softer, back to
   the hum or the trill, or rest; 4–6 → the next pass with less force.
+- Inside a routine, pain or hoarse stops it: no next exercise, a rest card
+  that says why, and nothing scored for that take (section 12).
 - Basis: an anchored Borg CR10 detected change after therapy in 36 patients
   (van Leer & van Mersbergen 2017); it is not validated in healthy singers, so
   the rating is a self-report, not a health measure. Perceived effort lags
@@ -688,3 +698,111 @@ runs. Thresholds marked *heuristic* have no published figure behind them.
     hold's coverage, I to A's breath length and twang's take length. A
     review (RV58) measured that at 5 to 8 frames a second a correct singer
     there can read as not heard, short or a miss.
+
+## 12. The audit round: five asks, each with the check that closes it
+
+An outside audit asked what a world-class lab would want from these lessons
+(Pablo, 2026-12-01). Five asks were built, each in its own copy, and each was
+read by an independent skeptic who tried to refute it; findings were fixed
+and, where serious, read again. Ask 6 (split the pull request) was declined:
+one pull request with the review map above.
+
+### Ask 1: the coach's weakest skill counts only ratings, and says whose
+
+- Before, `weakestOf` averaged every value from 1 to 5 as a rating, so a
+  count (one filler word, a harmony note count) could be named the weakest
+  skill. Now only a metric the catalogue defines as a 1–5 scale counts, and
+  only after 3 takes on 2 local days.
+- Every saved take records who set each slider (`ratedBy`): `self` (the
+  learner's hand or keys), `tap` (a one-tap answer), or the estimator
+  (`mode`, `game`, `picture`). A slider left at 3 is not listed. One-tap
+  answers rate the whole take, not a skill, so they never rank.
+- The learner's own ratings and the microphone's estimates are ranked apart
+  (`weakestSelf`, `weakestMic`) and never averaged together: self-rated and
+  measured pitch accuracy agree poorly in singers (Pfordresher & Brown 2007).
+  The tip names each with its source ("self-rated", "mic estimate"); a skill
+  lowest on both is named once with both readings.
+- A second take in the same open starts unrated: every slider back to 3,
+  every count and the effort answer cleared (`clearTakeRatings`). A silent
+  take 2 had been saved with take 1's estimate, and with take 1's count,
+  since a mode's count only ever rises (WK6, WK11).
+- The pitch game and the pitch picture estimate only from 1 s of voice
+  heard (`MIN_VOICED_MS`).
+- Trade-offs: a tip can name two skills (up to six lines on a 360 px phone);
+  a tie between two skills names nothing; takes saved before `ratedBy` are
+  ignored, so a long-time learner sees no weakest-skill tip until three new
+  rated takes on two days; the game's floor of 2 makes a game-estimated skill
+  a little less likely to be named than a mode-measured one.
+
+### Ask 2: the formant reader, validated on real voices
+
+The full method, data, tables and limits are in
+[66-FORMANT-VALIDATION.md](66-FORMANT-VALIDATION.md); the tool is
+`qa/formant-validation.mjs` (run by hand on the downloaded Hillenbrand et al.
+1995 corpus; only aggregate numbers are committed, and a node test holds the
+document to them and the summary to the reader's source and the lessons'
+rules). For these lessons:
+
+- I to A's F2 fall of ln 0.32 is kept. The E side's edge measures 0.306,
+  0.303 and 0.301 by F0 band (up to 150, 150 to 250, 250 to 300 Hz); at
+  250 to 300 Hz it cannot be determined (16 speakers). At 150 to 250 Hz no
+  cut passes 90 % of a Spanish A, because 18 % of those pairs read F3 as F2:
+  a true opening can be missed there, never a false one credited.
+- The 300 Hz gate is kept. Above it the lesson reads the breath from the
+  spectral balance, which does not reliably tell an E from an A; the card
+  will say so on that breath (a change to `js/modes/vowel-bridge.js` that
+  follows the slow-phone work on that file).
+- Twang: a measurement error never moved F1 or F2 by ln 0.3 or more on its
+  own (1434 of 1439 pairs). The F1 line under 1.8·F0 from C4 up is
+  unverified on real voices: on synthetic women's voices at C4 the reader
+  catches 15 % of /i/ takes against 73 % with true formants.
+- Not done: real sung voices from 250 to 440 Hz, Spanish voices, and the
+  balance measured on any corpus. American English vowels stand in for
+  Spanish ones.
+
+### Asks 3 and 4: four weeks, a routine that stops, and step 3 on headphones
+
+- Every hoarseness escalation in the app reads four weeks, sooner with pain,
+  trouble breathing or swallowing, or a working voice (section 4). Three
+  places said otherwise: this kit's advice (three weeks), the daily card c17
+  ("a few weeks") and the rest set's fallback ("if it persists").
+- The routine stop (docs/63, "Guided routine versus actual take"): a pain or
+  hoarse tick in step 4 pauses the routine on a rest card, refuses every way
+  on, and scores nothing. A mis-tap costs one tap ("Lo marqué sin querer:
+  seguir"), not the day's routine; a day that hurt gets no finishing card.
+  A single exercise outside a routine shows only the lesson's advice line.
+- Step 3 read aloud: step 3 has no live region because a screen reader
+  through the speaker would be measured as the voice. A learner who wears
+  headphones can switch on "🎧 Leer paso 3" (remembered per device,
+  `vt_cls_say_v1`): step 3's cue then goes to its own polite, atomic region,
+  at most once every max(5 s, the cue's words at 150 words a minute, the
+  middle of conversational speech; Bragg et al. 2018), only when it changes.
+  It stays silent in steps 1, 2 and 4, and whenever the step-1 probe heard the
+  speaker in the microphone. Off, nothing changes.
+- Trade-offs: the toggle is an icon on phones (its name and title carry the
+  words); at 568×320 it gives way during a take (the choice is made before
+  Empezar); a learner who later sings through the speaker with it on is
+  caught only by the step-1 probe. On a stage under 245 px inside its padding
+  (568×320) the rest card drops the line that repeats "paused" and "not
+  scored", so both ways out stay above the fold; the advice stays.
+
+### Ask 5: lesson_start and lesson_complete
+
+- `lesson_start` is sent at Idle → Listen, the take's first microphone frame,
+  never at Start (a refused prompt is no lesson begun). `lesson_complete` is
+  sent once per take, when the take reached step 4 while live and the effort
+  question has an answer: at the chip's tap, or when the take is saved with
+  the answer given only in the rating form. The pain and hoarse boxes never
+  finish a lesson.
+- Only the exercise id leaves: the browser (`WIRE_ID_ONLY`) and the worker
+  (`ID_ONLY_EVENTS`) both cut each event to it, and consent gating is the
+  app's own (`VTAnalytics.track`).
+- `lesson_complete` means "reached step 4 and answered effort", not "sang
+  it well": step 4 reached by Next counts, so completion rates are a lower
+  bound on self-rated finishes, not a success measure. A form-only answer
+  counts only when the take is saved (15 s of practice).
+- The worker's allowlist gains both names, but the deployed worker drops
+  them as `unknown_event` (counted in the admin page's "dropped" row) until
+  it is redeployed. Deploy order: the worker before, or with, the site. This
+  pull request deploys nothing; the redeploy belongs to another thread.
+

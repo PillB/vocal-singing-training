@@ -603,7 +603,8 @@ test.describe("twang lesson (s35)", () => {
       const f = await rowFit(page);
       const at = `${vp.width}x${vp.height}: ${JSON.stringify(f)}`;
       expect(f.scrollW, at).toBeLessThanOrEqual(f.w);
-      expect(f.kitN, at).toBe(2);
+      // From 640 px the read-aloud choice (the headphones button) joins Replay and Next; at 568 it waits for the take to stop
+      expect(f.kitN, at).toBe(vp.width < 640 ? 2 : 3);
       expect(f.kitTall, `a button of the kit's row wrapped, ${at}`).toBeLessThanOrEqual(48);
       expect(f.kitLines, `the kit's buttons took two lines, ${at}`).toBeLessThanOrEqual(2);
       // Whatever the font, the 568 px row shows no cut-off title: the steps and the buttons leave it
@@ -685,7 +686,8 @@ test.describe("twang lesson (s35)", () => {
       return { scrollW: document.documentElement.scrollWidth, w: innerWidth, n: btns.length, hit, out: btns.some((b) => b.right > pr.right + 1 || b.left < pr.left - 1), tall: Math.max(...btns.map((b) => b.height)), lanes: c ? Math.round(c.getBoundingClientRect().height) : 0 };
     });
     expect(fit.scrollW).toBeLessThanOrEqual(fit.w);
-    expect(fit.n).toBe(3);
+    // The kit's two, its read-aloud choice (headphones) and the lesson's own
+    expect(fit.n).toBe(4);
     expect(fit.hit, "two buttons overlap").toBe(false);
     expect(fit.out, "a button leaves the panel").toBe(false);
     expect(fit.tall, "a button wrapped onto two lines").toBeLessThanOrEqual(48);

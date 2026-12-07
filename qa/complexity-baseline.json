@@ -27,12 +27,6 @@
     },
     {
       "file": "js/app.js",
-      "sha": "5a0ed532040d91687fe17a831ed7e8318d7b667848187c2c23abeb00632ce394",
-      "complexity": 18,
-      "name": "Async function 'onChallengeNoteLocked'"
-    },
-    {
-      "file": "js/app.js",
       "sha": "bf50749a2909998ed32e92fe49d07586a2ef24aa689ead139d0f184fc5fde8c5",
       "complexity": 45,
       "name": "Async function 'renderAbResults'"
@@ -96,12 +90,6 @@
       "sha": "7e87591028ef2e1e8d5d0f39a6f8e08dbcc0472ae3db4ccd01cdc051605e4034",
       "complexity": 34,
       "name": "Function 'renderStartPanel'"
-    },
-    {
-      "file": "js/app.js",
-      "sha": "9623c1473d78f9486843c309eef081920298b3cf5bff1209558b1236962ce9ba",
-      "complexity": 19,
-      "name": "Function 'stopPitchViz'"
     },
     {
       "file": "js/app.js",
@@ -1578,12 +1566,6 @@
       "sha": "c5cbc93c7aec15290dff685b9cb2dce90953a4fa56195881a3189626bac9ff4a",
       "complexity": 16,
       "name": "Function 'presetProblems'"
-    },
-    {
-      "file": "workers/entitlements/src/events.js",
-      "sha": "5b59becf4bd89d6d63c1ccacc96a11c940b231d1fd4b197bd78015a2e0e8c8cc",
-      "complexity": 23,
-      "name": "Function 'sanitizeEvent'"
     },
     {
       "file": "workers/entitlements/src/google.js",

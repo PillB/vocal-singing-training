@@ -52,6 +52,7 @@ enum values. File names are relative to the repository root.
 | Weekly plan: `js/app.js`, `storage.js` | idle + focus → active → review → next week/continue; date-based review availability | A plan state is a single cursor, not a union of independent completed rows. Sync plan conflict tests and usage-calendar flow. |
 | Long-term path: `js/voice-path.js`, `value-pulse.js` | stages/check-ins/achievements derived from recorded practice and explicit flags | Ten targeted sets cannot mint ten mastered skills. Path/curriculum/achievement mutation suites. |
 | History/review: `js/app.js`, `storage.js` | loading/loaded/empty/error; take automatic/rated/rerated; delayed review due/done | Rating edits retain take identity/day, rather than duplicating sessions. Async IndexedDB render must not show a different profile. History/storage tests. |
+| Rating source: `js/app.js` (`data-rated-by` on the rating form's 1–5 sliders), `storage.js` (`take.ratedBy`), `pitch-visualizer.js` (`voicedMs`), `value-pulse.js` (`weakestOf`) | per slider and take: none (the form's 3) → `mode` / `game` / `picture` (an estimate, only from ≥ 1 s of voice heard, never over a mode's own measure) or `tap` (a one-tap answer, only on a slider nobody else rated) → `self` (the learner's trusted input, which no estimate or tap writes over); a new take in the same open → none on every slider; per take: `ratedBy` = { id: source } at save, absent = saved before the field | A take-1 estimate saved as take 2's, an estimate from under 1 s, a tap or an untouched 3 called the learner's rating, or an estimate written over the learner's own correction is invalid. The coach ranks only `self` (weakestSelf) and the estimators (weakestMic, each estimator its own group) apart, never ranks one against the other, leaves out `tap`, untouched and pre-field takes, names nothing before 3 ratings on 2 days or on a tie between two skills, and reads only catalogue 1–5 scales. LK21–LK34, WK1–WK10 (`tests/node/class-kit.test.mjs`, `tests/finish-rating.spec.js` "where a 1–5 rating came from"). |
 | Storage: `js/storage.js` | valid/default/malformed; persistent/memory-only; IndexedDB opening/ready/failure | Quota refusal preserves a page-local copy and announces unsaved state. It does not imply durable or cross-tab persistence. Storage failure tests. |
 | Practice profiles: `js/practice-profiles.js`, `storage.js` | default/created/active/deleted; free/Pro capacity | Profile switch changes all scoped ledgers and cancels in-flight work. Account/profile suites. |
 | Local test identity: `js/auth.js` | signed out/authenticating/local role; soft expiry/attempt lock | Static tester credentials/role are not server account or payment authority. Auth/security tests. |
@@ -122,6 +123,23 @@ stateDiagram-v2
   Completed --> Absent: clear
   Completed --> Active: start new routine
 ```
+
+A routine also pauses itself when a Class 2 lesson's step 4 is answered with
+pain or hoarseness (PR #67, audit ask 3). The kit says so on the window
+(`vt:class-rest`, `restSignal`), and `js/app.js` `onClassRest` stops the take
+and the piano, pauses the cursor (`VTSession.pause()`, so a reload stays on the
+same step, paused), keeps `state.restStop` in memory and shows a rest card with
+the reason and the lesson's advice. While `state.restStop` holds, every way on
+is refused: the routine's next button is hidden, `advanceStructured`, Start
+and the one-tap rating answer with the card (the rating with a toast: the take
+that hurt is not scored). Ways out: "Terminar la rutina por hoy" (ends it, no
+finishing card), "Lo marqué sin querer: seguir" or the header's Reanudar
+(resume), or leaving the view (the card is cleared, the routine stays paused).
+Outside a routine nothing listens, and the lesson's own advice line says to
+stop. Invalid: a routine step after the tick with the cursor active, a scored
+take from the step that hurt, a stop that outlives leaving (every later Start
+refused), a card whose title slides under the header as the stage settles.
+Evidence: `tests/class-safety.spec.js`, LK55 to LK59 and LK65 to LK72.
 
 Cursor invariant: integer `0 <= index <= order.length`; nonempty string IDs;
 `status === completed` iff `index === order.length`. Corrupt persisted sessions

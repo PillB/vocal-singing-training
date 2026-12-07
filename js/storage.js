@@ -169,6 +169,16 @@
     );
   }
 
+  /** Who gave each rating, as a take keeps it: string ids to the sources js/value-pulse.js knows, nothing else. */
+  const RATED_BY = ["self", "tap", "mode", "game", "picture"];
+  function ratedByOf(by) {
+    const out = {};
+    Object.keys(by).forEach((id) => {
+      if (RATED_BY.includes(by[id])) out[id] = by[id];
+    });
+    return out;
+  }
+
   /**
    * One take as Storage.saveExerciseResult() keeps it: a new one, or `prev`
    * rated again, which keeps its id, its time and its day.
@@ -185,6 +195,11 @@
     };
     if (prev) entry.updatedAt = now;
     if (result.auto) entry.auto = true;
+    // A rated take says who gave each 1–5 rating (js/app.js takeRatedBy): the
+    // learner, a one-tap answer or one of the microphone's estimators. A
+    // slider left at the form's 3 is not listed; a take without the field was
+    // saved before it was kept, and the coach does not rank it.
+    if (result.ratedBy && typeof result.ratedBy === "object") entry.ratedBy = ratedByOf(result.ratedBy);
     return entry;
   }
 

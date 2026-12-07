@@ -232,8 +232,11 @@
       state: {},
       profile: null,
       hud: null,
-      mount(container, profile) {
+      mount(container, profile, exerciseId) {
         this._destroyViz();
+        // Which exercise the panel is for, as js/app.js names it: the class
+        // lessons' start and finish events carry it (js/modes/class-kit.js)
+        this.exerciseId = typeof exerciseId === "string" ? exerciseId : null;
         this._rawProfile = profile;
         this._lpairs = new Map();
         profilePairs(this._lpairs, profile);

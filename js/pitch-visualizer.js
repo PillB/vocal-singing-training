@@ -860,6 +860,8 @@
       this.history = []; // {t, targetMidi, voiceMidi, cents}
       this.maxPoints = 240;
       this.devWindow = []; // recent cents deviations for MA band
+      // Voiced time this run, so a reading is kept only from enough voice (js/app.js fillVizRatings)
+      this.voicedMs = 0;
       this.maCents = 0;
       this.maAbs = 0;
       this.precisionCents = 40; // rolling std-ish spread
@@ -1227,6 +1229,7 @@
       this.queueProgress = 0;
       this.history = [];
       this.devWindow = [];
+      this.voicedMs = 0;
       this.targetFreq = 130.81;
       this.targetName = "";
       this.maCents = 0;
@@ -1270,6 +1273,7 @@
       this.running = true;
       this.history = [];
       this.devWindow = [];
+      this.voicedMs = 0;
       this.lastIngestAt = performance.now();
       this._frozenAt = null;
       this._pageStart = null;
@@ -1286,7 +1290,10 @@
       const now = performance.now();
       const dt = Math.min(50, now - (this.lastIngestAt || now));
       this.lastIngestAt = now;
-      this._ingest(this._scoreableExternalPitch(voiceFreq), dt);
+      const f = this._scoreableExternalPitch(voiceFreq);
+      // The voice the reading rests on (the reading itself is _ingest's: the last 48 voiced frames)
+      if (f) this._countVoiced(dt);
+      this._ingest(f, dt);
       this._draw();
     }
 
@@ -1328,6 +1335,7 @@
       this.running = true;
       this.history = [];
       this.devWindow = [];
+      this.voicedMs = 0;
       this._loop();
     }
 
@@ -1355,6 +1363,11 @@
       // The clock stops with the take: a review drawn later stays where it was
       this._frozenAt = performance.now();
       this._drawIdle();
+    }
+
+    /** One voiced frame's time added to this run's voice (at most 100 ms a frame, as the game counts it). */
+    _countVoiced(dtMs) {
+      this.voicedMs += Math.max(0, Math.min(100, Number(dtMs) || 0));
     }
 
     _ingest(f, dtMs = 16) {
@@ -2266,7 +2279,9 @@
       return {
         accuracyCents: Math.round(this.accuracyCents),
         precisionCents: Math.round(this.precisionCents),
-        maAbs: Math.round(this.maAbs)
+        maAbs: Math.round(this.maAbs),
+        // How much voice the reading rests on, this run
+        voicedMs: Math.round(this.voicedMs || 0)
       };
     }
   }

@@ -6955,6 +6955,17 @@ body .app-header {
   font-size: 0.95rem;
   color: var(--text-muted);
 }
+/* The rest card (js/app.js showRestStop) shares this frame. Its advice is
+   what to do, so unlike the step-done note it never drops on a short stage */
+.rest-stop .rest-stop-why {
+  font-size: 1rem;
+  font-weight: 500;
+  line-height: 1.4;
+  color: var(--text);
+}
+.rest-stop .step-done-t {
+  color: var(--warn);
+}
 .step-done .step-done-next {
   width: 100%;
   min-height: 52px;
@@ -7025,6 +7036,14 @@ body .app-header {
 }
 @container (max-height: 220px) {
   .step-done-sub {
+    display: none;
+  }
+}
+/* The rest card on a short stage (568x320: 223 px inside the stage's padding; 740x360 has 263): the advice and
+   both ways out stay, the line that repeats "paused" and "not scored" goes, or "Lo marqué sin querer" falls
+   under the stage */
+@container (max-height: 245px) {
+  .rest-stop .step-done-sub {
     display: none;
   }
 }

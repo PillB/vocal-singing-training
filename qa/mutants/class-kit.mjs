@@ -11,6 +11,9 @@ const GATE = "tests/node/catalog-modes-gate.test.mjs";
 const SPEC = "tests/class-lessons.spec.js";
 const ROUTE = "tests/daily-loop.spec.js";
 const JOURNEY = "tests/class2-journey.spec.js";
+const SAFE = "tests/class-safety.spec.js";
+const HOARSE = "tests/node/hoarseness-escalation.test.mjs";
+const SAY = "tests/node/class-say.test.mjs";
 
 export const NODE = [
   ["LK1 a melody is matched by absolute pitch, so the right tune in another key fails", "js/modes/class-kit.js", "    const tI = intervals(target || []);\n    const sI = intervals(sung || []);", "    const tI = (target || []).slice(1);\n    const sI = (sung || []).slice(1);", KIT],
@@ -25,8 +28,13 @@ export const NODE = [
   ["LK10 pain does not win over a low effort", "js/modes/class-kit.js", '    if (f.pain) return "pain";\n', "", KIT],
   ["LK11 the vowel scale is linear in Hz, not logarithmic", "js/modes/class-kit.js", "    return clamp(Math.log(f2i / f2) / Math.log(f2i / f2a), 0, 1);", "    return clamp((f2i - f2) / (f2i - f2a), 0, 1);", KIT],
   ["LK12 the effort answer is scored like any metric", "js/metrics.js", "    if (m.selfReport) return scoreSelfReport(m, val);\n", "", KIT],
-  ["LK13 effort is read as a 1–5 skill and named the weakest", "js/value-pulse.js", " || metricDef(k).selfReport) return;", ") return;", KIT],
+  ["LK13 a self-report on a 1–5 scale is read as a skill and named the weakest", "js/value-pulse.js", '    if (!def || def.type !== "scale" || def.selfReport) return false;', '    if (!def || def.type !== "scale") return false;', KIT],
   ["LK14 the catalog gate stops checking that a profile's mode is registered", "qa/check-catalog.mjs", "    else if (!ids.includes(mode)) fail(`${e.id}: practice mode ${mode} is not registered`);\n", "", GATE],
+  ["LK50 the lesson's hoarse advice goes back to three weeks (AAO-HNS: four, sooner with a warning sign)", "js/modes/class-kit.js", "Si la ronquera dura más de cuatro semanas, consulta a un otorrino; antes, si hay dolor", "Si la ronquera dura más de tres semanas, consulta a un otorrino; antes, si hay dolor", HOARSE],
+  ["LK51 the daily card goes back to 'a few weeks'", "js/daily-loop.js", "If hoarseness lasts more than four weeks, see an ear, nose and throat doctor; sooner if breathing", "If hoarseness has not gone in a few weeks, see an ear, nose and throat doctor; sooner if breathing", HOARSE],
+  ["LK52 the rest set names four weeks with no earlier route for pain, breathing or a working voice", "js/session-sets.js", "Si la ronquera dura más de 4 semanas, ve al otorrino; antes, si hay dolor, te cuesta respirar o tragar, o trabajas con la voz.", "Si la ronquera dura más de 4 semanas, ve al otorrino.", HOARSE],
+  ["LK53 step 3's read-aloud speaks every change of the cue (no gap)", "js/modes/class-kit.js", "    return !said || nowMs - said.at >= sayGapMs(said.text);", "    return true;", SAY],
+  ["LK54 a long step-3 cue is cut by the next one at 5 s (the gap ignores its words)", "js/modes/class-kit.js", "    return Math.max(SAY_MIN_MS, words * SAY_MS_PER_WORD);", "    return SAY_MIN_MS + 0 * words * SAY_MS_PER_WORD;", SAY],
   ["CS1 an evidence code is accepted with no source row behind it", "docs/57-SKILL-FOCUSED-SETS.md", "| TWANG10 | https://pubmed.ncbi.nlm.nih.gov/20083379/ |", "| TWANG10 | (pending) |", "tests/node/skill-evidence-docs.test.mjs"],
   ["CS2 a lesson card cites fewer codes than its set carries", "js/session-sets.js", '"src": "TWANG10, LOUD04, EFFORT17"\n    }\n  },\n  {\n    "id": "v-skill-breath",', '"src": "TWANG10, EFFORT17"\n    }\n  },\n  {\n    "id": "v-skill-breath",', "tests/node/skill-evidence-docs.test.mjs"],
   ["LK15 the catalog gate accepts applyProfiles' invented fallback profile", "qa/check-catalog.mjs", "    if (!mode) fail(`${e.id}: no practice profile of its own in js/practice-profiles.js`);\n    else if", "    if (false) fail(\"\");\n    else if", GATE],
@@ -36,7 +44,21 @@ export const NODE = [
   ["LK17 the frame after a hidden tab counts all the seconds it was away", "js/modes/class-kit.js", "Math.min(ms / 1000, FRAME_MAX_SEC)", "ms / 1000", KIT],
   ["LK18 the note smoothing counts samples, not seconds: at 5 frames a second five samples span a second and merge a phrase's notes", "js/modes/class-kit.js", "        if (finite(samples[j].midi) && Math.abs(samples[j].t - s.t) <= span) win.push(samples[j].midi);", "        if (finite(samples[j].midi)) win.push(samples[j].midi);", KIT],
   ["LK19 a sample on a lesson's own clock stands for at most 0.1 s, so at 5 frames a second a second sung counts as half", "js/modes/class-kit.js", "    return clamp(t - prev, 0, FRAME_MAX_SEC);", "    return clamp(t - prev, 0, 0.1);", KIT],
-  ["LK20 the step after a stall or a hidden tab counts all the seconds it was away", "js/modes/class-kit.js", "    return clamp(t - prev, 0, FRAME_MAX_SEC);", "    return Math.max(0, t - prev);", KIT]
+  ["LK20 the step after a stall or a hidden tab counts all the seconds it was away", "js/modes/class-kit.js", "    return clamp(t - prev, 0, FRAME_MAX_SEC);", "    return Math.max(0, t - prev);", KIT],
+  // Audit of PR #67, ask 1: the Pro coach's weakest skill (js/value-pulse.js weakestOf)
+  ["LK21 any value from 1 to 5 is read as a rating, so one filler or one harmony note is the weakest skill", "js/value-pulse.js", '    if (!def || def.type !== "scale" || def.selfReport) return false;', "    if (!def || def.selfReport) return false;", KIT],
+  ["LK22 three takes on one day name a weakest skill", "js/value-pulse.js", "      if (g.n < WEAKEST_MIN_TAKES || g.days.size < WEAKEST_MIN_DAYS) return;", "      if (g.n < WEAKEST_MIN_TAKES) return;", KIT],
+  ["LK23 two takes name a weakest skill", "js/value-pulse.js", "      if (g.n < WEAKEST_MIN_TAKES || g.days.size < WEAKEST_MIN_DAYS) return;", "      if (g.days.size < WEAKEST_MIN_DAYS) return;", KIT],
+  ["LK24 the learner's ratings and the mic's estimates are ranked on one axis, so the learner's lowest goes unsaid", "js/value-pulse.js", '      weakestSelf: lowestOf(all.filter((g) => g.family === "self")),', "      weakestSelf: lowestOf(all),", KIT],
+  ["LK25 a take saved before the source was kept is ranked as the learner's own rating", "js/value-pulse.js", '    if (!by || typeof by !== "object" || Array.isArray(by)) return null;', '    if (!by || typeof by !== "object" || Array.isArray(by)) return "self";', KIT],
+  ["LK26 a scale out of 10 is read as a 1–5 rating", "js/value-pulse.js", "    return Number(def.min ?? 1) === 1 && Number(def.max ?? 5) === 5;", "    return true;", KIT],
+  ["LK27 a tie between two skills at the lowest names whichever was read first", "js/value-pulse.js", "    if (!low.length || low.some((g) => g.id !== low[0].id)) return null;", "    if (!low.length) return null;", KIT],
+  // Review of ask 1 (coach). WK is the coach ask's overflow prefix: LK21–LK34 were used up; the lead may renumber.
+  ["WK1 two estimators that agree on one skill are read as a tie, and nothing is named", "js/value-pulse.js", "    if (!low.length || low.some((g) => g.id !== low[0].id)) return null;", "    if (!low.length || low.length > 1) return null;", KIT],
+  ["WK2 the pitch game's share in the band and the pitch match's cents are averaged as one estimate", "js/value-pulse.js", "      const key = `${id} ${by}`;", "      const key = `${id} ${family}`;", KIT],
+  ["WK3 a slider left at the form's 3 is ranked as the learner's own rating", "js/value-pulse.js", '    return Object.prototype.hasOwnProperty.call(by, id) && typeof by[id] === "string" ? by[id] : null;', '    return Object.prototype.hasOwnProperty.call(by, id) && typeof by[id] === "string" ? by[id] : "self";', KIT],
+  ["WK4 a one-tap answer is ranked as the learner's rating of each skill", "js/value-pulse.js", '    if (by === "self") return "self";', '    if (by === "self" || by === "tap") return "self";', KIT],
+  ["WK5 the tip names a mic estimate with the \"(self)\" its first label ends in", "js/value-pulse.js", '    return String(name).replace(/\\s*\\((?:self|autoevaluación)\\)\\s*$/i, "");', "    return String(name);", KIT]
 ];
 
 export const BROWSER = [
@@ -80,5 +102,38 @@ export const BROWSER = [
   ["CB29 on its side every row of a lesson goes into the title row's last cell, on top of the kit's buttons", "css/scenes/class.css", "  .stage-coach .cls-panel > .cls-row:has(> [data-cls-next]) {", "  .stage-coach .cls-panel > .cls-row {", SPEC, "sits under the title row"],
   ["CB22 a language switch reaches the lesson's steps only at Stop", "js/modes/class-kit.js", "        watchLang(mode);\n", "", SPEC, "switched in step 4"],
   ["CB23 the effort advice is not recorded, so it stays in the old language even after Stop", "js/modes/class-kit.js", '    ["pain", "hoarse", "high", "mid", "low"].forEach(adviceText);\n', "", SPEC, "switched in step 4"],
+  // Audit of PR #67, ask 1: a take keeps who gave each 1–5 rating (ids from the coach ask's LK21–LK34 range and
+  // its WK overflow, so the parallel asks' CB rows cannot collide with them)
+  ["LK28 a rating the mode measured is saved as rated by no one", "js/app.js", '        if (setMicRating(input, v, "mode")) input.dataset.measured = "1";', '        input.value = String(v);\n        input.dataset.measured = "1";\n        input.dispatchEvent(new Event("input"));', "tests/finish-rating.spec.js", "where a 1–5 rating came from"],
+  ["LK29 a slider the learner moved with their own keys is still saved as the microphone's estimate", "js/app.js", '        if (e.isTrusted) r.dataset.ratedBy = "self";\n', "", "tests/finish-rating.spec.js", "where a 1–5 rating came from"],
+  ["LK30 the saved take drops who gave each rating", "js/storage.js", '    if (result.ratedBy && typeof result.ratedBy === "object") entry.ratedBy = ratedByOf(result.ratedBy);\n', "", "tests/finish-rating.spec.js", "where a 1–5 rating came from"],
+  ["LK31 the pitch game's and the picture's estimates write over the pitch match's own measure at save", "js/app.js", "    return !!getProfile(state.exercise)?.ownsMetrics;", "    return false;", "tests/finish-rating.spec.js", "where a 1–5 rating came from"],
+  ["LK32 a silent take saves the pitch game's 2 of 5 as an estimate", "js/app.js", "    return game.totalMs >= MIN_VOICED_MS;", "    return true;", "tests/finish-rating.spec.js", "where a 1–5 rating came from"],
+  ["LK33 a one-tap answer writes the whole take's feel over the microphone's estimate of one skill", "js/app.js", '      if (input.dataset.measured === "1" || !answeredByTap(input)) return;', '      if (input.dataset.measured === "1") return;', "tests/finish-rating.spec.js", "where a 1–5 rating came from"],
+  ["LK34 the picture's reading from half a second of voice is saved as an estimate", "js/app.js", "    if (!(snap.voicedMs >= MIN_VOICED_MS) || modeMeasuresPitch()) return;", "    if (modeMeasuresPitch()) return;", "tests/finish-rating.spec.js", "where a 1–5 rating came from"],
+  ["WK6 a second take in the same open is saved with the first take's estimate", "js/app.js", "      if (scored) scored.hidden = true;\n      clearTakeRatings();\n", "      if (scored) scored.hidden = true;\n", "tests/finish-rating.spec.js", "where a 1–5 rating came from"],
+  ["WK7 the pitch game's estimate at save writes over the learner's own correction", "js/app.js", '    if (input.dataset.ratedBy === "self") return false;\n', "", "tests/finish-rating.spec.js", "where a 1–5 rating came from"],
+  ["WK8 a one-tap answer is saved as the learner's own rating of each skill", "js/app.js", '      input.dataset.ratedBy = "tap";', '      input.dataset.ratedBy = "self";', "tests/finish-rating.spec.js", "where a 1–5 rating came from"],
+  ["WK9 the picture counts frames with no voice as voice heard", "js/pitch-visualizer.js", "      if (f) this._countVoiced(dt);", "      this._countVoiced(dt);", "tests/finish-rating.spec.js", "where a 1–5 rating came from"],
+  ["WK10 the picture's voice heard carries over from the take before", "js/pitch-visualizer.js", "      this.devWindow = [];\n      this.voicedMs = 0;\n      this.lastIngestAt = performance.now();", "      this.devWindow = [];\n      this.lastIngestAt = performance.now();", "tests/finish-rating.spec.js", "where a 1–5 rating came from"],
+  ["WK11 a second take in the same open is saved with the first take's count and effort answer", "js/app.js", "      el.value = el.tagName === \"SELECT\" ? \"\" : el.defaultValue;\n", "", "tests/finish-rating.spec.js", "starts with no count"],
+  ["LK55 the app does not hear a lesson's pain or hoarse box, so the routine goes on", "js/app.js", '    window.addEventListener("vt:class-rest", onClassRest);\n', "", SAFE, "pain ticked at the second lesson"],
+  ["LK56 the kit does not say when pain or hoarseness is ticked", "js/modes/class-kit.js", "      restSignal(st.selfRate);\n", "", SAFE, "pain ticked at the second lesson"],
+  ["LK57 the routine's own way on still moves past a step that hurt", "js/app.js", "    // Pain or hoarseness was reported on this step: no way on opens the next exercise (onClassRest)\n    if (state.restStop) return showRestStop();\n", "", SAFE, "pain ticked at the second lesson"],
+  ["LK58 a one-tap rating scores the take that hurt", "js/app.js", "    if (state.restStop) {\n      toast(tt(\"rest.noScore\"));\n      return showRestStop();\n    }\n", "", SAFE, "pain ticked at the second lesson"],
+  ["LK59 the routine is not paused in storage, so a reload carries it on", "js/app.js", "    hideStepDone();\n    VTSession.pause();\n", "    hideStepDone();\n", SAFE, "pain ticked at the second lesson"],
+  ["LK60 step 3 is read aloud without the headphones choice", "js/modes/class-kit.js", "    if (!st || !st.sayOn || !mode.hud ||", "    if (!st || !mode.hud ||", SAFE, "without the headphones choice"],
+  ["LK61 the read-aloud region reads every step, not only step 3", "js/modes/class-kit.js", ' || !mode.hud.classList.contains("cls-measured") || bleedHeard(st)) return;', " || bleedHeard(st)) return;", SAFE, "only step 3 is read"],
+  ["LK62 step 3 is read aloud through a speaker the step-1 probe heard in the microphone", "js/modes/class-kit.js", ' || !mode.hud.classList.contains("cls-measured") || bleedHeard(st)) return;', ' || !mode.hud.classList.contains("cls-measured")) return;', SAFE, "probe heard"],
+  ["LK63 the headphones choice is not kept for the device", "js/modes/class-kit.js", '      if (on) global.localStorage.setItem(SAY_KEY, "1");', "      if (on) void SAY_KEY;", SAFE, "the choice is kept"],
+  ["LK64 the headphones choice takes a row of its own in the strip, under Replay and Next", "css/scenes/class.css", "  .stage-coach .cls-panel .cls-say-opt {\n    position: absolute;\n    top: 0;\n    right: 0;\n  }", "  .stage-coach .cls-panel .cls-say-opt {\n    position: static;\n  }", SAFE, "keeps the lanes"],
+  ["LK65 Start on the step that hurt begins a take and resumes the routine", "js/app.js", "    // A Start would resume the paused routine on a voice that hurts (resumeRoutineOnStart)\n    if (state.restStop) return showRestStop();\n", "", SAFE, "pain ticked at the second lesson"],
+  ["LK66 the routine's 'Siguiente ejercicio' stays offered under the rest card", "js/app.js", " || doneShowing || !!state.restStop || (", " || doneShowing || (", SAFE, "pain ticked at the second lesson"],
+  ["LK67 'ticked by mistake' takes the card down but leaves the routine paused", "js/app.js", "    clearRestStop();\n    VTSession.resume();\n    updateSessionBanner();\n", "    clearRestStop();\n    updateSessionBanner();\n", SAFE, "ticked by mistake"],
+  ["LK68 'End for today' takes the card down and leaves the routine paused behind it", "js/app.js", "    clearRestStop();\n    endStructured(\"rest.ended\");\n", "    clearRestStop();\n", SAFE, "ticked by mistake"],
+  ["LK69 a rest stop outlives leaving the view, so every Start on that step is refused for good", "js/app.js", "      hideStepDone();\n      clearRestStop();\n    }\n", "      hideStepDone();\n    }\n", SAFE, "the way back is theirs", [{"file": "js/app.js", "from": "    hideStepDone();\n    clearRestStop();\n    setExerciseEnded(false);\n", "to": "    hideStepDone();\n    setExerciseEnded(false);\n"}]],
+  ["LK70 the rest card is only focused: on a page a take left scrolled, its title and advice sit under the header", "js/app.js", "    restStageWatch.observe(stage);\n", "", SAFE, "whole on screen"],
+  ["LK72 the rest card is shown once, and the stage that grows after the take carries it under the header", "js/app.js", "    restStageWatch.observe(stage);\n", "    revealRestCard(card);\n", SAFE, "whole on screen"],
+  ["LK71 the rest card keeps every line on a short stage, so 'ticked by mistake' falls under the stage at 568x320", "css/styles.css", "@container (max-height: 245px) {\n  .rest-stop .step-done-sub {\n    display: none;\n  }\n}\n", "", SAFE, "whole on screen"],
   ["CR6 on Voz the row ends on a square corner", "css/styles.css", ".loop-tiers-seg .loop-tier:last-child,\n.loop-tiers-seg .loop-tier:has(+ .loop-tier[hidden]) {", ".loop-tiers-seg .loop-tier:last-child {", ROUTE, "Clase 2 route"]
 ];

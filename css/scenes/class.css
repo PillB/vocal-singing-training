@@ -79,6 +79,27 @@
 .mode-panel .cls-btn[hidden] {
   display: none;
 }
+/* Step 3 read aloud (js/modes/class-kit.js sayCue): heard, not seen; the
+   cue above it is the line a sighted learner reads */
+.mode-panel .cls-say {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+/* The read-aloud choice, on: more than colour (a ring, as the current step) */
+.mode-panel .cls-say-opt {
+  gap: 0.35rem;
+}
+.mode-panel .cls-say-opt[aria-pressed="true"] {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
 
 /* The measured facts of a step, one short row each */
 .mode-panel .cls-facts {
@@ -395,6 +416,74 @@
 @media (max-height: 500px) and (min-width: 640px) {
   .stage-coach .cls-effort-grid {
     grid-template-columns: repeat(11, minmax(var(--min-tap), 1fr));
+  }
+}
+
+/* —— The read-aloud toggle in the strip (js/modes/class-kit.js sayOptHtml) ——
+   A setting for steps 1 to 3, not a step's action: in a row of its own it
+   took 51px of the lanes at 360x740 (208 → 157) and 14 of 62 at 568x320.
+   On a phone it shows its icon (its name and title say the rest). Upright, it
+   sits in the panel's top corner, beside the title and the steps, over a
+   float that keeps their words from running under it. On its side, where
+   the title, steps and buttons share one row, it joins the buttons. */
+.stage-coach .mode-panel.cls-panel {
+  position: relative;
+}
+.stage-coach .cls-panel .cls-say-opt {
+  justify-content: center;
+  margin: 0;
+  padding: 0;
+  width: var(--min-tap);
+}
+.stage-coach .cls-say-word {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+@media not all and (max-height: 500px) and (min-width: 560px) {
+  .stage-coach .cls-panel:has(> .cls-row > .cls-say-opt:not([hidden]))::before {
+    content: "";
+    float: right;
+    width: calc(var(--min-tap) + 0.4rem);
+    height: var(--min-tap);
+  }
+  .stage-coach .cls-panel .cls-say-opt {
+    position: absolute;
+    top: 0;
+    right: 0;
+  }
+}
+/* Wide screens have the room: the choice names itself ("🎧 Leer paso 3"),
+   over a float wide enough for its longest word */
+@media (min-width: 900px) and (min-height: 501px) {
+  .stage-coach .cls-panel:has(> .cls-row > .cls-say-opt:not([hidden]))::before {
+    width: 10.5rem;
+  }
+  .stage-coach .cls-panel .cls-say-opt {
+    width: auto;
+    padding: 0 0.75rem;
+  }
+  .stage-coach .cls-say-word {
+    position: static;
+    width: auto;
+    height: auto;
+    margin: 0;
+    overflow: visible;
+    clip-path: none;
+  }
+}
+/* 568x320 during a take: the steps (177px), "▶ Escuchar otra vez" (151)
+   and "Siguiente paso →" (132) fill the 492px row, so a third button
+   wrapped under them and the strip took 14 of the lanes' 62px. There the
+   choice is made before Empezar, beside the steps (it is kept for the
+   device); during the take Detener is the way out of it. */
+@media (min-width: 560px) and (max-width: 639.98px) and (max-height: 500px) {
+  .stage-coach .cls-row:has(> [data-cls-next]:not([hidden])) > .cls-say-opt {
+    display: none;
   }
 }
 

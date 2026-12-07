@@ -573,8 +573,8 @@ had been cancelled the same way on 2c6ab6e, read then as superseded).
   chord hold 34, harmony with I to A and twang 43), each estimated at 13 to
   16 of its 30 minutes from that run's rates. A new test in
   `tests/node/mutation-matrix.test.mjs` estimates each class-lesson set and
-  fails one over 25 minutes; L72 (the new sets left out of the matrix) and
-  L73 (three lessons back in the kit's set) are killed.
+  fails one over 25 minutes; L74 (the new sets left out of the matrix) and
+  L75 (three lessons back in the kit's set) are killed.
 - Also found while merging main (#69): `tests/checkout-link-retry.spec.js`
   "signing in with Google links it at once" read `linked` the moment the
   link arrived, before its answer was signed, and failed 1 run in 5 on a
@@ -597,3 +597,68 @@ on its side, desktop, both languages) were run by independent reviewers.
 Unverified: real microphones, rooms, phones and voices (every threshold was
 checked with synthetic singers and a simulated speaker); WebKit; Bluetooth
 latency beyond the node model. The worker was not changed or redeployed.
+
+## 2026-12-07 — Clase 2 audit round: five asks closed, one declined
+
+An outside audit (docs/65 section 12) asked six things of the lessons. Pablo
+kept one pull request with a review map (ask 6). The five others were built
+each in its own copy and read by an independent skeptic who tried to refute
+them.
+
+Root causes found:
+- The coach's weakest skill averaged every value from 1 to 5 as a rating, so
+  a count (one filler word) could be named the weakest skill, and the
+  learner's own ratings were averaged with the microphone's estimates.
+  `weakestOf` now ranks only 1–5 scales, after 3 takes on 2 local days, and
+  ranks the learner's and the microphone's apart, each named with its source.
+- The formant reader behind I to A and twang had only been checked on
+  synthetic voices. On the Hillenbrand et al. (1995) corpus the I to A fall
+  holds, the 300 Hz gate holds, and the twang F1 line from C4 up stays
+  unverified on real voices (docs/66).
+- Three files escalated hoarseness three ways (three weeks, "a few weeks",
+  "if it persists"). All now read four weeks (AAO-HNS, Stachler et al. 2018),
+  and `tests/node/hoarseness-escalation.test.mjs` reads every file.
+- A pain or hoarse tick in step 4 left the routine's next button live. The
+  routine now stops on a rest card (docs/63).
+- Step 3 had no read-aloud on purpose (a screen reader through the speaker is
+  measured as the voice); a learner on headphones can now switch one on.
+- The lessons sent no event of their own. `lesson_start` and
+  `lesson_complete` now leave with the exercise id only.
+
+Found while joining the four copies (WK11): a second take in the same open
+was saved with the first take's count and effort answer. `clearTakeRatings`
+put the sliders back to 3 but left the number fields and the effort answer,
+and a mode's count only ever rises (`applyMetricPatches` keeps the larger),
+so a silent take 2 of the harmony line was saved with take 1's 6 notes. The
+counts and the answer are now cleared too; the new test in
+`tests/finish-rating.spec.js` models both takes, and WK11 is killed.
+
+Found by my own screenshots of the rest card, since the pain-stop ask's
+skeptic never reported:
+- At 360x740 its kicker and title could sit under the sticky header. Root
+  cause: focus scrolled only to the button, and a few frames after the take
+  stopped the stage grew from 557 to 748 px, so the page's scroll anchoring
+  moved the page 191 px down and carried the card up. The card is now shown
+  whole between the header and the screen's bottom, and the stage is watched
+  while the card is up (`keepRestCardShown`).
+- At 568x320 "I ticked it by mistake" fell under the stage. On a stage that
+  short the card drops its repeat line.
+- Tests: three sizes, each checking that the point on every part of the card
+  hits that part (not the header, not outside the stage). LK70 to LK72 are
+  killed; LK65 to LK69 cover the other ways on the card refuses and its ways
+  out.
+- Also: the strip-relief test's 300 px growth stopped working, because the
+  read-aloud button's float now uses the same `::before` with a stronger
+  selector. Its own premise check turned red, so no relief test passed
+  silently; the growth now wins with `!important`, and PH22 to PH25 are killed
+  again.
+
+Shared paths: `clearTakeRatings` runs on every exercise's second take, not
+only the lessons; the daily card c17 and the rest set's fallback changed
+words; the analytics wire and the worker's allowlist gained two names. The
+suites that read those paths are listed in docs/65 section 0, rows 13 to 16.
+
+Deploy order: the worker before, or with, the site. Until the worker is
+redeployed it drops both events as `unknown_event`, counted in the admin
+page's "dropped" row. This pull request deploys nothing; the worker belongs
+to another thread.

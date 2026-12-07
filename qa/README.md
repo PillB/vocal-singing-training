@@ -94,6 +94,7 @@ in this container, or whatever `npx playwright install chromium` gave you.
 | `generate-test-accounts.mjs` | Regenerates the internal test accounts. Writes the plaintext to `docs/INTERNAL-TEST-ACCOUNTS.md`, which is gitignored and must stay so. |
 | `analyze_geometry.py` | Rectangle maths over a geometry capture: overlaps, overflow, z-order conflicts. |
 | `analyze_viewports.py` | The same checks over a multi-viewport capture. |
+| `formant-validation.mjs` | How far is the app's formant reader from formants experts measured on real voices, and what can I to A (s34) and twang (s35) decide with it? Needs the Hillenbrand et al. (1995) corpus downloaded by hand (`--data <folder>`; without it the script says it was skipped). `--candidate` measures a patched reader too, `--alt-sr 44100` a second device rate, `--synth` labelled synthetic voices up to 440 Hz. No site, no browser. Writes `data/formant-validation-h95.v1.json`, which `tests/node/formant-validation.test.mjs` holds to the report, to the reader's own source and to the lessons' rules; the report is `docs/66-FORMANT-VALIDATION.md`. |
 
 ### `qa/admin/` — practising the admin side without touching anyone real
 

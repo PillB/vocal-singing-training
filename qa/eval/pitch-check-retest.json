@@ -6,8 +6,8 @@
     "accurate": {
       "n": 10,
       "sdDiff": 2.8,
-      "sem": 1.9,
-      "mdc95": 5.4,
+      "sem": 2,
+      "mdc95": 5.5,
       "meanDiff": -0.1,
       "meanAbs": 17.2
     },
@@ -25,16 +25,16 @@
       "sem": 9.4,
       "mdc95": 26,
       "meanDiff": -1.2,
-      "meanAbs": 103.7
+      "meanAbs": 103.6
     }
   },
   "pooled": {
     "n": 30,
-    "sdDiff": 8.9,
+    "sdDiff": 9,
     "sem": 6.3,
-    "mdc95": 17.5,
+    "mdc95": 17.6,
     "meanDiff": -1,
     "icc21": 0.973
   },
-  "seconds": 82
+  "seconds": 89
 }

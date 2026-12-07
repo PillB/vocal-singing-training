@@ -12,8 +12,8 @@
     "sha": "d06ed34b0b874af2"
   },
   "css/pitch-check.css": {
-    "v": "20261207a",
-    "sha": "8f5a6cbacabecb7c"
+    "v": "20261207c",
+    "sha": "15055ae0edb3344b"
   },
   "css/scenes/breath.css": {
     "v": "20261002a",
@@ -172,12 +172,12 @@
     "sha": "5943698142fb8630"
   },
   "js/pitch-check-ui.js": {
-    "v": "20261207c",
-    "sha": "a2c37e651e758780"
+    "v": "20261207d",
+    "sha": "3cd9a12cb0aaf1ee"
   },
   "js/pitch-check.js": {
-    "v": "20261207c",
-    "sha": "9d89fa47e055fd5f"
+    "v": "20261207d",
+    "sha": "b342c6bc26258f56"
   },
   "js/pitch-game.js": {
     "v": "20261207a",

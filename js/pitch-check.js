@@ -69,8 +69,14 @@
   const FRAME_MS = 1000 / 60;
   /** The longest a sample may count (ms): longer is a stall, not singing. */
   const MAX_FRAME_MS = 200;
-  /** How long the line must sit past 60 c to be a new note of a pattern (ms): four frames at 60 fps. */
-  const STEP_MS = 4 * FRAME_MS;
+  /**
+   * Half the window (ms) the pitch line is smoothed over before steps are
+   * looked for: 180 ms, about one cycle of a 5-7 Hz vibrato, so a ±100 c
+   * vibrato reads as one held pitch while a note held 250 ms still steps.
+   */
+  const SMOOTH_MS = 90;
+  /** A reading this far (semitones) from the central half's median is a stray: past a ±100 c vibrato's peaks. */
+  const STRAY_SEMIS = 1.5;
   /**
    * The fewest pitch readings a second a note is measured from. The app reads
    * the pitch once per drawn frame; a phone drawing fewer frames reads a
@@ -93,7 +99,7 @@
    * The smallest change in mean absolute error that is more than measurement
    * noise, at 95 %, from the synthetic test-retest run (qa/eval/pitch-check-retest.mjs,
    * its report qa/eval/pitch-check-retest.json: 30 singers in three tiers,
-   * pooled MDC95 17.5 c, ICC(2,1) 0.97), rounded up. Provisional: it models
+   * pooled MDC95 17.6 c, ICC(2,1) 0.97), rounded up. Provisional: it models
    * the detector and a singer's note-to-note scatter, not a learner's
    * day-to-day change; the pilot's real retest replaces it (docs/69
    * section 10). tests/node/pitch-check.test.mjs fails if it drops below the
@@ -184,11 +190,12 @@
     const sorted = core.slice().sort((a, b) => a - b);
     const q = (p) => sorted[Math.min(sorted.length - 1, Math.floor(p * sorted.length))];
     // The pitch centre: the mean of the central half once stray readings (over
-    // a semitone from its median) are set aside. A vibrato's pitch is heard
+    // STRAY_SEMIS from its median) are set aside; a semitone cut the peaks of a
+    // ±100 c vibrato on one side and left single notes 17-19 c off. A vibrato's pitch is heard
     // near the mean of its F0 (Shonle & Horan 1980); the median of a few
     // vibrato cycles cut mid-cycle sits up to a fifth of its depth off.
     const mid = median(core);
-    const kept = core.filter((m) => Math.abs(m - mid) <= 1);
+    const kept = core.filter((m) => Math.abs(m - mid) <= STRAY_SEMIS);
     return {
       status: "ok",
       sung: mean(kept),
@@ -314,35 +321,45 @@
   }
 
   /**
-   * A voiced run split where the pitch steps: a new note starts where the
-   * line sits more than 60 cents from the current note's median, on one
-   * pitch (each sample within 60 c of the first away), for STEP_MS (four
-   * frames at 60 fps) and at least two samples in a row. In time rather
-   * than frames, so a phone at 10 fps splits the same notes; on one pitch,
-   * so a single stray reading at a slow frame rate (an octave slip between
-   * notes) does not start a note with the next one. Judged against the sung
-   * line only.
+   * Each reading of a voiced run as the median pitch (MIDI) of the run's
+   * readings within SMOOTH_MS of it in time: a vibrato and a stray reading
+   * flatten out, a held step stays. Used to find steps only; a note's pitch
+   * is measured from its raw readings.
+   */
+  function smoothLine(run) {
+    const at = [];
+    let t = 0;
+    for (const s of run) {
+      at.push(t + dtOf(s) / 2);
+      t += dtOf(s);
+    }
+    const m = run.map((s) => hzToMidi(s.hz));
+    return m.map((_, i) => median(m.filter((__, j) => Math.abs(at[j] - at[i]) <= SMOOTH_MS)));
+  }
+
+  /**
+   * A voiced run split where the pitch steps: a new note starts at the first
+   * reading whose smoothed pitch sits more than 60 cents from the current
+   * note's (its smoothed readings' median). Smoothed, so a ±80-100 c vibrato
+   * is not a step and a stray reading (an octave slip between notes) starts
+   * nothing; the 180 ms window is also what a step must last, in time, so a
+   * phone at 11 frames a second splits the same notes. Judged against the
+   * sung line only.
    */
   function splitAtSteps(run) {
+    const line = smoothLine(run);
     const out = [];
     let cur = [];
-    let away = [];
-    for (const s of run) {
-      const m = hzToMidi(s.hz);
-      const mid = cur.length ? median(cur.map((x) => hzToMidi(x.hz))) : m;
-      if (Math.abs(m - mid) * 100 <= 60) {
-        cur.push(...away.splice(0), s);
-        continue;
-      }
-      // Away, but not with the samples away before it: those were strays
-      if (away.length && Math.abs(m - hzToMidi(away[0].hz)) * 100 > 60) cur.push(...away.splice(0));
-      away.push(s);
-      if (away.length >= 2 && durMs(away) >= STEP_MS) {
+    let curLine = [];
+    run.forEach((s, i) => {
+      if (cur.length && Math.abs(line[i] - median(curLine)) * 100 > 60) {
         out.push(cur);
-        cur = away.splice(0);
+        cur = [];
+        curLine = [];
       }
-    }
-    cur.push(...away);
+      cur.push(s);
+      curLine.push(line[i]);
+    });
     if (cur.length) out.push(cur);
     return out;
   }
@@ -374,22 +391,34 @@
     return out;
   }
 
-  /** Merge the two neighbours that sit closest in pitch, until `n` remain. */
+  /** Merge the two neighbours that sit closest (`apart`), until `n` remain. */
   function mergeClosest(segs, n) {
     const out = segs.slice();
     while (out.length > n) {
       let best = 0;
       let bestD = Infinity;
       for (let i = 0; i + 1 < out.length; i++) {
-        const d = Math.abs(median(out[i].map((s) => hzToMidi(s.hz))) - median(out[i + 1].map((s) => hzToMidi(s.hz))));
+        const d = apart(out[i], out[i + 1]);
         if (d < bestD) {
           bestD = d;
           best = i;
         }
       }
-      out.splice(best, 2, out[best].concat(out[best + 1]));
+      out.splice(best, 2, Object.assign(out[best].concat(out[best + 1]), { run: out[best].run }));
     }
     return out;
+  }
+
+  /**
+   * How far apart two neighbouring pieces are, in semitones. Within one
+   * voiced line: the jump where they meet, so a glide too long to be joined
+   * (250 ms or more) still merges with the note it meets rather than a
+   * neighbour sung at its pitch. Across a silence: their medians' distance.
+   */
+  function apart(a, b) {
+    const mid = (seg) => median(seg.map((s) => hzToMidi(s.hz)));
+    if (a.run !== b.run) return Math.abs(mid(a) - mid(b));
+    return Math.abs(mid(a.slice(-3)) - mid(b.slice(0, 3)));
   }
 
   /**
@@ -424,9 +453,11 @@
    * segment is "missing". Returns { segs, how: "steps" | "time" }.
    */
   function segmentNotes(samples, n) {
-    const found = runsOf(samples, 60)
-      .flatMap((run) => joinGlides(splitAtSteps(run)))
-      .filter((seg) => durMs(seg) >= 100);
+    const found = runsOf(samples, 60).flatMap((run, r) =>
+      joinGlides(splitAtSteps(run))
+        .filter((seg) => durMs(seg) >= 100)
+        .map((seg) => Object.assign(seg, { run: r }))
+    );
     if (found.length >= n) return { segs: mergeClosest(found, n), how: "steps" };
     const segs = splitLongest(found, n);
     return { segs, how: segs.length > found.length ? "time" : "steps" };

@@ -51,7 +51,9 @@ every animation frame of a run).
   against targets 50, 51 and 44; mutant PK1 adds a ±40 c gate and turns it
   red, PK2 pulls readings toward the target and turns it red.)
 - **Central half.** The pitch of a note comes from the central half of its
-  voiced samples in time order, as the SSAP does.
+  voiced samples in time order, as the SSAP does. Readings over 1.5 semitones
+  from the central half's median are strays and set aside; a semitone cut the
+  peaks of a ±100 c vibrato on one side and left single notes 17–19 c off.
 - **Mean, not median.** The SSAP takes the median. On synthetic voices with
   ±25 c vibrato the median of 1–2 cycles cut mid-cycle sat up to 4.5 c off; the
   mean of the central half, once readings over a semitone from its median are
@@ -72,14 +74,35 @@ every animation frame of a run).
   or voice model sounds are excluded, and the answer window opens only after
   the stimulus's tail (browser test with the speaker routed into the synthetic
   microphone at full level and a silent learner: 0 notes measured; mutant PU2).
-- **Patterns** are split at pitch steps inside voiced runs: the line sits over
-  60 c from the current note, on one pitch, for 67 ms (four frames at 60 fps)
-  and two readings in a row. A piece too short to be measured (under 250 ms)
-  inside one voiced line is a glide, joined to the note it leads into: a
-  beginner's scoop belongs to its note, and the trim of the note's first
-  quarter sets it aside. With no clear steps a pattern is split by time, and
-  that note carries flag 4 ("split by time"). Three notes sung for four leave
-  the fourth `missing`, never shifted.
+- **Patterns** are split at pitch steps inside voiced runs, found on the
+  line smoothed by a running median over 180 ms (about one cycle of a 5–7 Hz
+  vibrato): a new note starts at the first reading whose smoothed pitch sits
+  over 60 c from the current note's. The window is also what a step must
+  last, in time, whatever the frame rate. The note's pitch is still measured
+  from its raw readings. A piece too short to
+  be measured (under 250 ms) inside one voiced line is a glide, joined to the
+  note it leads into: a beginner's scoop belongs to its note, and the trim of
+  the note's first quarter sets it aside. With too many pieces, neighbours
+  merge by the jump where they meet within one line (a long glide meets its
+  note) and by their medians across a silence. With no clear steps a pattern
+  is split by time, and that note carries flag 4 ("split by time"). Three
+  notes sung for four leave the fourth `missing`, never shifted.
+- **Wide vibrato** (red-team finding). On the raw line a trained singer's
+  ±80–100 c vibrato read as steps: 2–4 of 48 pattern notes unmeasured and
+  others stored 416–607 c off; with the simpler splitter below, an amateur's
+  ±50 c did (up to 478 c). On the smoothed line (synthetic woman, 12
+  patterns × apart/legato):
+
+  | Vibrato | Pattern notes | Worst error | Single notes, error |
+  |---|---|---|---|
+  | ±50 c, 5 / 6.5 Hz | 48/48 each | 10 / 5 c | ≤ 1.6 c |
+  | ±80 c, 5 / 6.5 Hz | 48/48 each | 17 / 11 c | ≤ 3.5 c |
+  | ±100 c, 5 / 6.5 Hz | 48/48 each | 21 / 16 c | ≤ 5.2 c |
+
+  What remains on patterns is the mean of 1.5 vibrato cycles in a 0.6 s
+  note's central half: a short note with a wide vibrato has no sharper pitch
+  to give. Professional opera singers average about ±71 c (Prame 1997);
+  beginners, the check's audience, far less.
 - **Scoops** (red-team finding). Before glides were joined, a 100 ms scoop
   from 1.5 semitones under each note became a note of its own and pushed the
   real ones onto the wrong targets: 3 of 48 pattern notes unmeasured and one
@@ -89,14 +112,15 @@ every animation frame of a run).
   | Scoop | Measured | Worst error | Hit/miss at 50 c changed |
   |---|---|---|---|
   | 150 ms from −200, −100 or +150 c | 96/96 each | 3–4 c | 0 |
-  | 200 ms from −200 c | 96/96 | 9 c | 13 (notes sung 45 c off read past 50) |
-  | 250 ms from −200 c | 96/96 | 113 c | 33 |
+  | 200 ms from −200 c | 96/96 | 12 c | 13 (notes sung 45 c off read past 50) |
+  | 250 ms from −200 or +150 c | 96/96 each | 22 c | up to 34 |
 
-  Up to 150 ms a scoop changes nothing. At 200 ms its tail reaches the
-  central half and pulls the note toward where it started, a few cents, which
-  is what was sung there. At 250 ms (two semitones, 40 % of the note) a glide
-  long enough to be measured can still be taken for a note: a known limit,
-  which the pilot's recordings will size.
+  Up to 150 ms a scoop changes nothing. From 200 ms its tail reaches the
+  central half and pulls the note toward where it started, which is what was
+  sung there. Known limit: a glide of 250–300 ms onto two neighbours sung
+  near one pitch can still take a neighbour's target (7 of 384 notes in an
+  adversarial sweep of such cases); the pilot's recordings will show how
+  often real learners do that.
 - **Slow devices.** The app reads the pitch once per drawn frame, so how many
   readings a note gets depends on the device. Each reading counts the wall
   time since the one before (capped at 200 ms, a stall), not the engine's
@@ -134,9 +158,9 @@ every animation frame of a run).
 - **MDC95 = 18 c** (provisional). From `qa/eval/pitch-check-retest.mjs`: 30
   synthetic singers in three tiers (accurate 20 ± 10 c, moderate 50 ± 25,
   poor 120 ± 60), each run twice through the app's own detector:
-  pooled SD of differences 8.9 c, SEM 6.3 c, **MDC95 = 1.96·√2·SEM = 17.5 c**,
+  pooled SD of differences 9.0 c, SEM 6.3 c, **MDC95 = 1.96·√2·SEM = 17.6 c**,
   ICC(2,1) = 0.973 (Weir 2005; Shrout & Fleiss 1979, whose worked example the
-  test reproduces at .29). By tier: 5.4 / 16.8 / 26.0 c. Rounded up to 18.
+  test reproduces at .29). By tier: 5.5 / 16.8 / 26.0 c. Rounded up to 18.
 - **A change counts** only when it is larger than both the MDC95 and this
   learner's own noise, 1.96 standard errors of the difference of the two means
   from each check's note-to-note spread. Anything smaller reads "sin cambio
@@ -228,16 +252,20 @@ every animation frame of a run).
 
 ## 9. Tests and mutants
 
-- `tests/node/pitch-check.test.mjs` (19): synthetic singers (man and woman, ±25 c
+- `tests/node/pitch-check.test.mjs` (16): synthetic singers (man and woman, ±25 c
   vibrato, three seeds) at 5, 20, 45, 60, 100, −45 and −100 c stored within
   3 c; target blindness; octave-down answers; patterns within 4 c apart and 5 c
   legato; three notes for four; monotone answers; abstention; outcome;
   MDC/own-noise bar; ICC and MDC formulas; key; plan; records (baseline kept);
   packed records round-trip to the same outcome in < 2.6 KB; practice rows;
-  the device read at 11.5–19 frames a second measures the same notes, at 8–10
-  every note is `few`; a stray octave reading between notes starts no note;
-  a scoop of 100–150 ms into each note stays with it (within 5 c);
   what the app may say about progress (first, wait, repeat, result).
+- `tests/node/pitch-check-robust.test.mjs` (5): the device read at 11.5–19
+  frames a second measures the same notes, at 8–10 every note is `few`; a
+  stray octave reading between notes starts no note; a scoop of 100–150 ms
+  into each note stays with it (within 5 c), one of 250 ms keeps its target
+  (within 25 c); a ±50–100 c vibrato is one note (patterns within 25 c,
+  single notes within 6 c). Its own file so the mutants it alone catches
+  (PK21, 22, 25, 26, 27, 29) run 23 s each and the rest 5 s.
 - `tests/node/pitch-check-focus.test.mjs` (3): the Pro tip speaks from the
   check alone (no arrow inside the bar, no singing check for a learner with no
   pitch exercise).
@@ -249,7 +277,7 @@ every animation frame of a run).
   nothing; a refused microphone; Historial.
 - `tests/pitch-notes.spec.js` (2): s9 and s10 with a singer 5–100 c off store
   every note within 3 c, time-outs flagged, locked notes not.
-- `qa/mutants/pitch-check.mjs`: sets `pitchcheck` (25 Node mutants, PK1–PK25)
+- `qa/mutants/pitch-check.mjs`: sets `pitchcheck` (26 Node mutants, PK1–PK29 without PK23, PK24 and PK28)
   and `pitchcheckui` (15 browser mutants, PU1–PU15); every one killed locally.
 - **Load precondition.** The two tests with a cents bound on a full-speed
   device first check `env.slowShare` ≤ 0.05. Eight browsers on four cores
@@ -305,5 +333,32 @@ Pablo's pilot with 20–30 beginners:
   red-team pass on beginners' singing (a scoop is among the commonest onset
   errors of untrained singers), not by any earlier test: every synthetic
   singer started each note on pitch. Fixed by `joinGlides`; test and mutant
-  PK25. The synthetic retest moved by 0.1 c in two tiers (pooled MDC95 17.5 c
-  and ICC .973 unchanged).
+  PK25.
+- **Root cause (wide vibrato):** steps were looked for on the raw pitch line,
+  where a ±80–100 c vibrato crosses 60 c from the note's median for longer
+  than a step needs, most of all early in a note while its median is still
+  moving. Fixed by finding steps on a 180 ms running median (PK26), the stray
+  width at 1.5 semitones (PK27), and merging by the jump where two pieces
+  meet within one line (PK29, a 250 ms scoop).
+- **Rules removed because no test could tell them apart:** once the line was
+  smoothed, three earlier rules changed no result in any sweep (frame rates,
+  scoops, vibrato, an adversarial set of 384 notes): a guard that kept a
+  stray reading out of the next note (the running median already drops it),
+  a step confirmed over 67 ms and two readings (the 180 ms window already
+  is that time), and a half-semitone weight on silences when merging (7
+  against 9 misassigned notes of 384, no case a test could hold). The
+  splitter is now one comparison per reading. Mutants PK23, PK24 and PK28
+  retired with them.
+- **Red-team passes (this round):** (1) beginners' singing: scoops, fixed;
+  (2) trained singing: ±50–100 c vibrato, fixed; (3) devices: slow and
+  loaded frame rates, fixed, with the record keeping `frameMs` and
+  `slowShare`; (4) honesty of the screen: a slow device was told to find a
+  quieter room, now told why; (5) data: the new `env` fields and reason
+  `few` pass `normalizeCheck` and older readers unchanged (an unknown reason
+  string reads as not measured), about 30 bytes a check.
+- **Aesthetic passes (this round):** desktop 1280 px, phone 375 px, 320 px
+  reflow (400 % zoom) with the keyboard, English. One fix: on a phone the
+  per-block rows broke unevenly ("Con piano" alone on two lines); each row
+  is now two columns and its value breaks only between "45¢ · 100 %" and
+  "a menos de 50¢". No horizontal scroll at 320 px; the dialog scrolls
+  inside its card.

@@ -469,8 +469,11 @@
       .map(([k, name]) => {
         const b = s.blocks[k];
         if (!b || !b.total) return "";
-        const v = b.measured ? L(`${fmt(b.meanAbs, 0)}¢ · ${b.pctWithin} % a menos de 50¢`, `${fmt(b.meanAbs, 0)}¢ · ${b.pctWithin}% within 50¢`) : L("sin medir", "not measured");
-        return `<li><span>${esc(name)}</span> <strong>${esc(v)}</strong></li>`;
+        // Two unbreakable halves: on a phone the value wraps between them, never inside "a menos de 50¢"
+        const v = b.measured
+          ? [`${fmt(b.meanAbs, 0)}¢ · ${b.pctWithin} %`, L("a menos de 50¢", "within 50¢")]
+          : [L("sin medir", "not measured")];
+        return `<li><span>${esc(name)}</span> <strong>${v.map((t) => `<span class="pc-nowrap">${esc(t)}</span>`).join(" ")}</strong></li>`;
       })
       .join("");
   }

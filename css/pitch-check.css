@@ -114,13 +114,22 @@
   display: grid;
   gap: 0.3rem;
 }
+/* Two columns on every width: a long value wraps inside its own cell, so
+   the three rows keep one layout on a phone (with flex-wrap only "Con piano"
+   broke onto two lines). */
 .pc-blocks li {
-  display: flex;
-  justify-content: space-between;
+  display: grid;
+  grid-template-columns: minmax(5.5rem, max-content) 1fr;
+  align-items: baseline;
   gap: 0.75rem;
-  flex-wrap: wrap;
   padding: 0.35rem 0;
   border-bottom: 1px solid var(--border);
+}
+.pc-blocks li strong {
+  text-align: right;
+}
+.pc-nowrap {
+  white-space: nowrap;
 }
 .pc-change {
   font-weight: 600;

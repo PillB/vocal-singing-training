@@ -4,9 +4,10 @@
  * pzNote*). qa/mutate.mjs runs them as two sets:
  *
  *   pitchcheck    Node: tests/node/pitch-check.test.mjs (measurement, outcome,
- *                 MDC, records). In DEFAULT_SETS.
+ *                 MDC, records) and tests/node/pitch-check-robust.test.mjs
+ *                 (slow phones, scoops, vibrato). In DEFAULT_SETS.
  *   pitchcheckui  Chromium: tests/pitch-check.spec.js (no feedback while it
- *                 runs, the app's own sound, a closed check) and
+ *                 runs, the app's own sound, a closed check, a slow device) and
  *                 tests/pitch-notes.spec.js (s9 and the scale steps store
  *                 every note within 3 c). A job of the mutation matrix.
  *
@@ -23,6 +24,9 @@ const PC = "js/pitch-check.js";
 const UI = "js/pitch-check-ui.js";
 const PM = "js/practice-modes.js";
 const NODE_TEST = node(["tests/node/pitch-check.test.mjs"]);
+// The robustness sweeps (slow phones, scoops, vibrato): their own file, so a mutant runs only the tests that can catch it
+const ROBUST_TEST = node(["tests/node/pitch-check-robust.test.mjs"]);
+const ROBUST = new Set(["PK21", "PK22", "PK25", "PK26", "PK27", "PK29"]);
 
 export const PITCH_CHECK_MUTANTS = {
   pitchcheck: [
@@ -83,16 +87,19 @@ export const PITCH_CHECK_MUTANTS = {
     ["PK22 a note read under 11 times a second is measured (a vibrato read at one phase, up to 24 c off)", PC,
       "if (voiced.length * 1000 < MIN_READINGS_PER_SEC * voicedMs) return",
       "if (voiced.length < 0) return"],
-    ["PK23 a stray reading away from the note starts the next note with the samples after it", PC,
-      "      if (away.length && Math.abs(m - hzToMidi(away[0].hz)) * 100 > 60) cur.push(...away.splice(0));\n",
-      ""],
-    ["PK24 a step is confirmed by four frames, not by time: at 11 frames a second a legato note is mostly lost to the one before", PC,
-      "if (away.length >= 2 && durMs(away) >= STEP_MS) {",
-      "if (away.length >= 4) {"],
     ["PK25 a scoop into a note is a note of its own (a 100 ms glide pushes the pattern onto the wrong targets, up to 270 c off)", PC,
-      ".flatMap((run) => joinGlides(splitAtSteps(run)))",
-      ".flatMap((run) => splitAtSteps(run))"]
-  ].map(([name, file, from, to]) => ({ name, file, from, to, cmd: NODE_TEST })).concat(
+      "      joinGlides(splitAtSteps(run))\n",
+      "      splitAtSteps(run)\n"],
+    ["PK26 steps are looked for on the raw line: a ±50 c vibrato splits a note and the pattern lands up to 480 c off", PC,
+      "    const line = smoothLine(run);\n",
+      "    const line = run.map((s) => hzToMidi(s.hz));\n"],
+    ["PK27 readings over a semitone from the note's median are strays: a ±100 c vibrato loses its peaks on one side (17-19 c off)", PC,
+      "const STRAY_SEMIS = 1.5;",
+      "const STRAY_SEMIS = 1;"],
+    ["PK29 pieces within one line merge by their medians, not where they meet: a long scoop is kept as a note", PC,
+      "return Math.abs(mid(a.slice(-3)) - mid(b.slice(0, 3)));",
+      "return Math.abs(mid(a) - mid(b));"]
+  ].map(([name, file, from, to]) => ({ name, file, from, to, cmd: ROBUST.has(name.split(" ")[0]) ? ROBUST_TEST : NODE_TEST })).concat(
     [
       ["PK18 the Pro tip calls a change inside the bar an improvement", "js/value-pulse.js",
         'if (ch.change === "better") {',

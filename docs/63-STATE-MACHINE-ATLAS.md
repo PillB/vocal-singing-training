@@ -253,8 +253,11 @@ stateDiagram-v2
 
 Independent axes: which licence is in use; which ids are held; whether the
 licence in use verified; whether an account session exists (held ids are
-linked to the account when it answers). Invalid combinations the tests reject:
-an id both in use and held; an account token held aside; Pro granted from a
+linked to the account when it answers, and an id held aside after it answered
+is linked as it lands, once per page). Invalid combinations the tests reject:
+an id both in use and held (a claim and the account's own token alike); an
+account token held aside; a held id sent to be linked before the account has
+answered; Pro granted from a
 held id with no fresh signed answer; held ids surviving a sign-out; the
 claimed licence stored after a sign-out that happened during its signature
 check; a licence another tab stored during that check overwritten.

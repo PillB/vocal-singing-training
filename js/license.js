@@ -320,15 +320,8 @@
       emit();
       return null;
     }
-    verified = claims;
-    state = "ok";
-    write({
-      licenseId: licenseId || claims.sub || null,
-      token: String(token),
-      storedAt: new Date().toISOString()
-    });
-    emit();
-    return claims;
+    // An id the account names now is the account's to hold: in use, and no longer held aside (VG-110).
+    return useLicence(token, licenseId || claims.sub || null, claims);
   }
 
   /** The payload of a stored token, read without trusting it, or null. */

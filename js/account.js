@@ -107,6 +107,8 @@
   const linkAsking = new Set();
   /** The paid licence last seen landing after the account answered; see linkLicenceThatLanded(). */
   let landedSeen = null;
+  /** The licences held aside this page has sent to be linked; see linkLicencesHeldAside(). */
+  const asideSent = new Set();
   let billingWatched = false;
   /**
    * The pending link as last written, for a browser whose storage refuses it
@@ -416,14 +418,17 @@
    * in, nothing else asks about them, and a sign-out forgets them with the
    * rest (js/license.js clear()); linked, the account names them, and holds
    * them from then on, so the browser stops holding them (and asking again on
-   * every load). Each link is kept pending until the worker answers for it,
-   * as linkLicence() does.
+   * every load). Each is sent once per page: linkLicence() keeps the link
+   * pending until the worker answers for it, and the pending links are asked
+   * again on their own steps. Called when the account answers, and when a
+   * licence is held aside after it answered (a late claim the licence in use
+   * outlasts): left for the next load, a sign-out first would forget it.
    * @param {string|null} accountLicenceId The licence the account's answer already names.
    * @returns {void}
    */
   function linkLicencesHeldAside(accountLicenceId) {
-    // adopt() is only reached with a session (every caller checks it is still
-    // the one the answer was asked with), so there is always one to link with.
+    // Both callers have a session: adopt() checks it is still the one the
+    // answer was asked with, and watchLandedLicences() checks there is one.
     let ids = [];
     try {
       ids = global.VTLicense?.heldLicenceIds?.() || [];
@@ -431,7 +436,8 @@
       ids = [];
     }
     for (const id of ids) {
-      if (id === accountLicenceId || linkSettled.has(id) || linkAsking.has(id)) continue;
+      if (id === accountLicenceId || linkSettled.has(id) || asideSent.has(id)) continue;
+      asideSent.add(id);
       linkLicence(id)
         .then((res) => {
           if (res.ok) global.VTLicense?.forgetHeld?.(id);
@@ -521,6 +527,7 @@
     billingWatched = true;
     global.VTBilling.onChange(() => {
       linkLicenceThatLanded().catch(() => {});
+      if (snapshot && session?.token) linkLicencesHeldAside(snapshot.licenseId);
     });
   }
 

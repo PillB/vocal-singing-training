@@ -432,3 +432,42 @@ alone and in this run, and involves no licence); `npm run test:core` 1675
 tests, 0 failed, the four known payment TODOs. Unverified: hosted CI on the PR head, a real webhook
 from Creem or Mercado Pago, and physical devices.
 
+Round two, after merging main (#69, which links a paid licence that lands
+after the account has answered). Shared-path regression the merge exposed:
+#69 links the licence in use as it lands, but a late claim that is held aside
+(the licence in use outlasts it) was linked only when the account next
+answered, so a sign-out before the next load forgot it unlinked. Now every
+change the page hears, once the account has answered, sends the ids held aside
+to be linked, each once per page (the pending-link list asks again on its own
+steps). The new cases also found a second gap: `VTLicense.adopt()` (the
+account's own token, or a refreshed one) wrote the licence in use without
+dropping that id from the held list, so a licence the account names stayed
+held aside as well; adopt() now goes through the same `useLicence()` as a
+claim. Rejected: linking from js/license.js when it holds a claim aside (the
+licence module would then need the session; account.js already owns links);
+skipping ids whose link is in flight (`linkCheckout()` already shares one
+request between identical bodies, and a test of that race could only count
+requests that #69's retry also sends, so it would have been brittle).
+Trade-off: an id held aside is sent at most once per page by this path, and
+then rides the pending-link retries; a page that stays open past all of them
+waits for the next load. Simulated drift: a checkout claimed on load while the
+account's answer is held back (the account's answer cannot tidy up what the
+claim did), and an account that names a longer licence of its own while
+linking the purchase. Results: 29 of 29 cases; B362 to B365 added, and B357,
+B360 and B364 first survived (the new adopt() step tidied up B357 and B360
+before their tests looked, and B364 as first written threw inside the change
+listener, which billing swallows, so it changed nothing): each test now looks
+before the account answers or covers an account that names another licence,
+and B364 was rewritten to send; 26 of 26 killed by `node qa/mutate.mjs held`
+at 6.2 s each; node suite 711 passed; the 46 billing and account spec files,
+712 passed with the 2 reviewed skips. Not passed, and not counted: 42 cases of
+skill-discovery-access.spec.js that run under WebKit and Firefox, which this
+container does not have (blocked, so unverified here; CI runs them), and one
+SP13 case in account-pro-states.spec.js that failed once under load and passed
+35 of 35 after. Its root cause is on main, not in this diff (js/app.js is
+untouched): the Pro dialog paints its status line once, and "your trial
+ended" needs the account's sign-in methods, which are asked for only once the
+page is idle. Opened before they answer, the dialog says "Plan gratis" and is
+not repainted when they do: holding /v1/auth/methods back by 2 s fails SP13
+every time. Left for its own change.
+

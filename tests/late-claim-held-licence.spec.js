@@ -101,6 +101,8 @@ async function answer(worker, key, request) {
   }
   if (path === "/v1/events") return [200, { ok: true }];
   if (path === "/v1/health") return [200, health()];
+  // `meGate`, a promise, holds the account's answer until it settles, so a case can act before the account has answered.
+  if (path === "/v1/me" && worker.meGate) await worker.meGate;
   const signedIn = accountAnswer(worker, path, request, body);
   if (signedIn) return signedIn;
   if (path === "/v1/auth/methods") return [200, { ok: true, email: false, google: false, googleClientId: null, trialDays: 7 }];
@@ -584,6 +586,58 @@ test.describe("VG-110 licences held aside, other pages and drift", () => {
     expect((await granted(page)).pro).toBe(false);
   });
 
+  test("signed in, a purchase claimed after the account answered and held aside is linked then, before a sign-out can forget it", async ({ page }) => {
+    const worker = freshWorker();
+    // A paid-up year in use, bought signed out; the month bought later lands only after the account has answered.
+    const held = { id: HELD, claims: paidClaims(HELD, { plan: "pro_yearly", status: "active", days: 300 }) };
+    worker.licences.set(HELD, held.claims);
+    worker.licences.set(BOUGHT, paidClaims(BOUGHT, { plan: "pro_monthly", status: "active", days: 30 }));
+    await open(page, { worker, key, held, pending: waiting("unclaimed"), session: SESSION });
+    // The account has answered: it named neither licence, and the one in use is being linked by its own rule.
+    await expect.poll(() => worker.linkLog.some((b) => b.licenseId === HELD && b.authed), { timeout: 10000 }).toBe(true);
+    expect(worker.linkLog.some((b) => b.licenseId === BOUGHT)).toBe(false);
+
+    worker.checkouts.set(CHECKOUT, BOUGHT);
+    const out = await page.evaluate(() => window.VTBilling.resumePendingClaim({ force: true }));
+    expect(out && out.ok).toBe(true);
+    // The year outlasts the month: the year stays in use and the month is held beside it.
+    await onLicence(page, HELD);
+    expect(await page.evaluate(() => window.VTLicense.heldLicenceIds())).toEqual([BOUGHT]);
+    // Linked as it lands, not on the next load: a sign-out before then would forget it.
+    await expect.poll(() => worker.linkLog.filter((b) => b.licenseId === BOUGHT && b.authed).length, { timeout: 5000 }).toBe(1);
+    // Once per page: the link is kept pending by the account (202 here), so the next change the page hears does not send it again.
+    await recheck(page);
+    await page.waitForTimeout(500);
+    expect(worker.linkLog.filter((b) => b.licenseId === BOUGHT).length).toBe(1);
+    await page.evaluate(() => window.VTAccount.signOut());
+    expect(await page.evaluate(() => window.VTLicense.heldLicenceIds())).toEqual([]);
+    expect(worker.linkLog.filter((b) => b.licenseId === BOUGHT).length).toBe(1);
+  });
+
+  test("signed in, a held licence the account already names is taken from the account and never sent to be linked", async ({ page }) => {
+    let release;
+    const worker = freshWorker({ meGate: new Promise((resolve) => (release = resolve)) });
+    // Not answerable by its id just now: only the account's answer can move it.
+    worker.licences.set(BOUGHT, [503, { ok: false, reason: "unavailable" }]);
+    const linked = { ...paidClaims(BOUGHT, { plan: "pro_yearly", status: "active", days: 365 }), accountId: ACCOUNT.id, source: "paid" };
+    worker.me = { ...meBody(), entitlement: { pro: true, plan: "pro_yearly", status: "active", source: "paid", provider: "creem", periodEnd: linked.periodEnd }, licenseId: BOUGHT, token: await key.sign(linked) };
+    const held = { id: HELD, claims: paidClaims(HELD, { plan: "pro_monthly", status: "active", days: 30 }) };
+    worker.licences.set(HELD, held.claims);
+    // The page hears a change before the account has answered: a waiting checkout claimed on load (the licence in use, again).
+    worker.checkouts.set(CHECKOUT, HELD);
+    await open(page, { worker, key, held, pending: waiting(), aside: [{ licenseId: BOUGHT }], session: SESSION });
+    await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("vt_billing_v1")).status), { timeout: 10000 }).toBe("active");
+    await page.waitForTimeout(300);
+    release();
+    await onLicence(page, BOUGHT);
+    await expect.poll(() => page.evaluate(() => window.VTLicense.heldLicenceIds()), { timeout: 5000 }).toEqual([]);
+    await recheck(page);
+    await page.waitForTimeout(500);
+    // The licence in use is linked before the account's token replaces it (VG-83); the one the account names never is.
+    expect(worker.linkLog.some((b) => b.licenseId === HELD)).toBe(true);
+    expect(worker.linkLog.filter((b) => b.licenseId === BOUGHT)).toEqual([]);
+  });
+
   test("signed in, a held licence the account has linked is no longer held, so the next load does not link it again", async ({ page }) => {
     const worker = freshWorker({ linkMade: true });
     // The worker cannot answer for it by its id just now, so the page cannot take it up itself: only the link moves it.
@@ -595,6 +649,22 @@ test.describe("VG-110 licences held aside, other pages and drift", () => {
     worker.meBeforeLink = meBody();
     await open(page, { worker, key, aside: [{ licenseId: BOUGHT }], session: SESSION });
     await expect.poll(() => worker.linkLog.filter((b) => b.licenseId === BOUGHT).length, { timeout: 10000 }).toBe(1);
+    await expect.poll(() => page.evaluate(() => window.VTLicense.heldLicenceIds()), { timeout: 10000 }).toEqual([]);
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await page.evaluate(() => window.VTAccount.refresh());
+    expect(worker.linkLog.filter((b) => b.licenseId === BOUGHT).length).toBe(1);
+  });
+
+  test("signed in, a held licence linked to an account that names another licence of its own is no longer held either", async ({ page }) => {
+    const worker = freshWorker({ linkMade: true });
+    worker.licences.set(BOUGHT, [503, { ok: false, reason: "unavailable" }]);
+    // The account answers with its own longer licence, before and after the link: the link is made, and the account holds the purchase.
+    const ACCOUNT_LIC = "AccountAccountAccountAccountAccountAccoun03";
+    const own = { ...paidClaims(ACCOUNT_LIC, { plan: "pro_yearly", status: "active", days: 365 }), accountId: ACCOUNT.id, source: "paid" };
+    worker.me = { ...meBody(), entitlement: { pro: true, plan: "pro_yearly", status: "active", source: "paid", provider: "creem", periodEnd: own.periodEnd }, licenseId: ACCOUNT_LIC, token: await key.sign(own) };
+    await open(page, { worker, key, aside: [{ licenseId: BOUGHT }], session: SESSION });
+    await onLicence(page, ACCOUNT_LIC);
+    await expect.poll(() => worker.linkLog.filter((b) => b.licenseId === BOUGHT && b.authed).length, { timeout: 10000 }).toBe(1);
     await expect.poll(() => page.evaluate(() => window.VTLicense.heldLicenceIds()), { timeout: 10000 }).toEqual([]);
     await page.reload({ waitUntil: "domcontentloaded" });
     await page.evaluate(() => window.VTAccount.refresh());
@@ -619,9 +689,16 @@ test.describe("VG-110 licences held aside, other pages and drift", () => {
     worker.me = { ...meBody(), entitlement: { pro: true, plan: "pro_monthly", status: "active", source: "paid", provider: "creem", periodEnd: accountClaims.periodEnd }, licenseId: ACCOUNT_LIC, token: await key.sign(accountClaims) };
     worker.licences.set(BOUGHT, paidClaims(BOUGHT, { plan: "pro_yearly", status: "active", days: 365 }));
     worker.checkouts.set(CHECKOUT, BOUGHT);
+    // The account answers only after the claim is placed, so its answer cannot tidy up what the claim did.
+    let release;
+    worker.meGate = new Promise((resolve) => (release = resolve));
     await open(page, { worker, key, held: { id: ACCOUNT_LIC, claims: accountClaims }, pending: waiting("pending", "pro_yearly"), session: SESSION });
     await expect.poll(() => worker.claimLog.includes(CHECKOUT), { timeout: 10000 }).toBe(true);
     await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("vt_billing_v1")).status), { timeout: 10000 }).toBe("active");
+    await onLicence(page, BOUGHT);
+    expect(await page.evaluate(() => window.VTLicense.heldLicenceIds())).toEqual([]);
+    release();
+    await expect.poll(() => worker.linkLog.some((b) => b.licenseId === BOUGHT && b.authed), { timeout: 10000 }).toBe(true);
     expect(await page.evaluate(() => window.VTLicense.heldLicenceIds())).toEqual([]);
   });
 

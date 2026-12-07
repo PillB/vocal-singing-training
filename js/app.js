@@ -135,9 +135,10 @@
     }
     el.textContent = text;
     el.classList.toggle("toast-kept", !!opts.kept);
-    placeToast(el);
+    // Shown before it is placed, so it is measured where it will stand (.toast.show sets its top)
     el.classList.add("show");
     clearTimeout(toast._t);
+    placeToast(el);
     // Long enough to read: ~20 characters a second after the first glance
     const readMs = Math.min(8000, Math.max(2800, 1500 + text.length * 50));
     toast._t = setTimeout(hideToast, opts.durationMs || readMs);
@@ -188,9 +189,111 @@
    */
   function placeToast(el) {
     watchToastPlace();
+    el.classList.remove("toast-quiet");
     const span = toastRowSpan();
-    if (span && span.right - span.left >= TOAST_MIN_ROOM && placeInRow(el, span)) return;
+    if (span && span.right - span.left >= TOAST_MIN_ROOM && placeInRow(el, span) && !toastCoversAny(el)) return;
     placeUnderRow(el, span);
+    keepToastClear(el, span);
+  }
+
+  /**
+   * The one overlap rule (gap 17): a toast never stands over a visible
+   * role="alert" region or a control the learner can focus. On a first run with the
+   * microphone refused, "Piano en marcha · permite el micrófono" stood over the
+   * microphone notice's first lines and its ✕, and a long message over its
+   * Retry and Skip. A control that has keyboard focus is a control, so the rule
+   * also keeps focus in sight (WCAG 2.4.11). Where the usual place is taken the toast moves down to the
+   * first band that is clear; where none is (a screen full of controls) it is
+   * not drawn at all and is only read out, since role="status" still announces
+   * it. Its pointer-events: none was never enough: a tap went through, but
+   * what the learner had to read and press was hidden.
+   */
+  const TOAST_KEEP_OUT =
+    '[role="alert"], a[href], button, input:not([type="hidden"]), select, textarea, summary, audio[controls], video[controls], [tabindex]:not([tabindex="-1"]), [contenteditable="true"]';
+  /** Sampling step (px) for what is on top: smaller than the smallest target the page has (24 px). */
+  const TOAST_PROBE_STEP = 8;
+
+  /** The toast's box once its entrance has ended: its transform is a translation, and it ends known. */
+  function settledToastBox(el) {
+    const r = el.getBoundingClientRect();
+    const t = getComputedStyle(el).transform;
+    const m = t && t !== "none" ? new DOMMatrixReadOnly(t) : new DOMMatrixReadOnly();
+    const w = el.offsetWidth;
+    const h = el.offsetHeight;
+    const inRow = el.classList.contains("in-row");
+    const left = r.left - m.e - (inRow ? 0 : w / 2);
+    const top = r.top - m.f - (inRow ? h / 2 : 0);
+    return { left, top, right: left + w, bottom: top + h };
+  }
+
+  /** The part of `el` that is on top, sampled every few px (elementFromPoint looks through the toast), or null. */
+  function visiblePart(el) {
+    const r = el.getBoundingClientRect();
+    const x0 = Math.max(0, r.left + 1);
+    const x1 = Math.min(innerWidth, r.right - 1);
+    const y0 = Math.max(0, r.top + 1);
+    const y1 = Math.min(innerHeight, r.bottom - 1);
+    if (x1 <= x0 || y1 <= y0) return null;
+    let box = null;
+    for (let y = y0; y <= y1; y += Math.min(TOAST_PROBE_STEP, y1 - y0 || 1)) {
+      for (let x = x0; x <= x1; x += Math.min(TOAST_PROBE_STEP, x1 - x0 || 1)) {
+        const hit = document.elementFromPoint(x, y);
+        if (!hit || (hit !== el && !el.contains(hit))) continue;
+        box = box
+          ? { left: Math.min(box.left, x), top: Math.min(box.top, y), right: Math.max(box.right, x), bottom: Math.max(box.bottom, y) }
+          : { left: x, top: y, right: x, bottom: y };
+      }
+    }
+    // A sample marks a point; the part it stands for reaches a step further, up to the element's own edge
+    const reach = TOAST_PROBE_STEP;
+    return (
+      box && {
+        left: Math.max(r.left, box.left - reach),
+        top: Math.max(r.top, box.top - reach),
+        right: Math.min(r.right, box.right + reach),
+        bottom: Math.min(r.bottom, box.bottom + reach)
+      }
+    );
+  }
+
+  /**
+   * Where a toast may not stand: what is on top of every alert and control.
+   * A heading given focus when its screen opens (#ex-title, tabindex -1) is not
+   * a control: a short message may take its place in the row for its few
+   * seconds, as before, and a screen reader has already read the heading.
+   */
+  function toastKeepOut(el) {
+    const boxes = [];
+    for (const k of document.querySelectorAll(TOAST_KEEP_OUT)) {
+      if (el.contains(k) || k.disabled) continue;
+      const box = visiblePart(k);
+      if (box) boxes.push(box);
+    }
+    return boxes;
+  }
+
+  const boxesMeet = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+
+  function toastCoversAny(el, boxes = toastKeepOut(el)) {
+    const box = settledToastBox(el);
+    return boxes.some((b) => boxesMeet(box, b));
+  }
+
+  /** Under its usual place, the toast moves down to the first clear band, or is only read out. */
+  function keepToastClear(el, span) {
+    const boxes = toastKeepOut(el);
+    const box = settledToastBox(el);
+    if (!boxes.some((b) => boxesMeet(box, b))) return;
+    const h = box.bottom - box.top;
+    for (let top = Math.ceil(box.top); top + h <= innerHeight - 4; top += 4) {
+      const at = { left: box.left, right: box.right, top, bottom: top + h };
+      if (boxes.some((b) => boxesMeet(at, b))) continue;
+      el.style.top = `${top}px`;
+      return;
+    }
+    // Nowhere clear: announced (role="status"), not drawn over what the learner needs
+    if (span) el.style.top = `${Math.round(span.r.bottom + 4)}px`;
+    el.classList.add("toast-quiet");
   }
 
   /** Just under the row (or under the header when no row is on screen): the whole message, wrapped as long as it needs. */
@@ -232,6 +335,17 @@
       if (el && el.classList.contains("show")) placeToast(el);
     };
     window.addEventListener("resize", again);
+    // Keyboard focus moving under it, and the page scrolling under it: placed again once the scroll rests
+    document.addEventListener("focusin", again);
+    let rest = 0;
+    window.addEventListener(
+      "scroll",
+      () => {
+        clearTimeout(rest);
+        rest = setTimeout(again, 150);
+      },
+      { passive: true }
+    );
     window.addEventListener("orientationchange", () => setTimeout(again, 150));
     // A view's entrance animation moves the row a few px after the toast was placed
     document.addEventListener("animationend", again, true);
@@ -3158,6 +3272,7 @@
     resetSessionPractice();
     renderExerciseAfresh();
     setView("exercise");
+    focusExerciseHeading();
     // Instant jump to top so game stage is the first viewport (no smooth lag).
     // "instant", not (0, 0): html has scroll-behavior: smooth, so that glided
     // for a third of a second from wherever the list was scrolled.
@@ -3172,6 +3287,25 @@
       const profile = getProfile(ex);
       if (window.VTTour?.maybeExerciseTour) VTTour.maybeExerciseTour(profile);
     }, 80);
+  }
+
+  /**
+   * An exercise is a new screen, so keyboard focus moves to its name (#ex-title,
+   * tabindex -1). The control that opened it ("Empezar", a catalog card, a
+   * routine's "Siguiente") is in the view that was just hidden, and a hidden
+   * element loses focus to <body>: a screen reader then said nothing about the
+   * new screen and the next Tab started again at the top of the header (gap 17).
+   * A dialog that is open keeps the focus it has; the exercise tour, which opens
+   * after this, takes it as a dialog does.
+   */
+  function focusExerciseHeading() {
+    const heading = $("#ex-title");
+    if (!heading || document.querySelector('[aria-modal="true"]:not([hidden])')) return;
+    try {
+      heading.focus({ preventScroll: true });
+    } catch {
+      /* an element that cannot take focus leaves it where it was */
+    }
   }
 
   /**
@@ -5229,6 +5363,9 @@
 
     // Keep piano awake while practicing (tab blur / OS audio policies)
     if (wantPiano && soundOk) keepPianoAwake(ex, profile);
+    // The microphone notice already says the piano plays on and how to allow the
+    // microphone: the same words as a toast only stood over it (gap 17)
+    if (!micOk && soundOk && !$("#mic-blocked")?.hidden) return;
     toast(liveToast(profile, { micOk, soundOk, wantPiano, wantRecord }));
   }
 
@@ -12200,7 +12337,12 @@
   function paintMicBlockedText() {
     const textEl = $("#mic-blocked-text");
     const said = state.micBlockedText;
-    if (textEl && said) textEl.textContent = tt(said.key, { runs: tt(said.runs) });
+    if (textEl && said) textEl.textContent = tt(said.key, { runs: tt(said.runs), how: tt(micUnblockKey()) });
+  }
+
+  /** This browser's words for allowing the microphone again (js/mic-help.js; the general ones without it). */
+  function micUnblockKey() {
+    return `mic.unblock.${window.VTMicHelp?.current?.() || "generic"}`;
   }
 
   function relabelMicBlocked() {

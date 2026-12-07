@@ -4550,6 +4550,11 @@ body.account-open {
 .toast.in-row.show {
   transform: translate(0, -50%);
 }
+/* Nowhere on screen clear of the alerts and controls (js placeToast): the
+   message is read out (role="status") but not drawn over them. */
+.toast.show.toast-quiet {
+  opacity: 0;
+}
 .exercise-header-compact .ex-title-row {
   transition: opacity 0.2s ease;
 }
@@ -6106,6 +6111,13 @@ body.home-zero:not(.loop-on) #start-panel .start-sub {
     font-weight: 700;
     letter-spacing: 0.06em;
     text-transform: uppercase;
+  }
+  /* The open menu stands over the page's design select, all but a few px at its
+     rounded corner: a sliver anyone could tap by mistake, too small to be a
+     target (WCAG 2.5.8; axe target-size, tests/a11y-axe.spec.js). While the
+     menu is open the select steps out of the way; its label stays. */
+  body:has(.app-header .header-utils.is-open) #site-version {
+    visibility: hidden;
   }
 }
 @media (max-width: 360px) {
@@ -8082,10 +8094,12 @@ body.view-exercise .highway-stage {
 #catalog-panel {
   scroll-margin-top: calc(var(--header-h, 64px) + 8px);
 }
-#catalog-heading:focus {
+#catalog-heading:focus,
+#ex-title:focus {
   outline: none;
 }
-#catalog-heading:focus-visible {
+#catalog-heading:focus-visible,
+#ex-title:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 3px;
   border-radius: 4px;

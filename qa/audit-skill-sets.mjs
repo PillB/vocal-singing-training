@@ -1,7 +1,7 @@
 /** Falsifiable skill-route contract; checks implementation integrity, NOT singing efficacy. */
 const GRADES=new Set(["lim","trad"]);
 const FOCI=new Set(["breath","pitch","coordination","song","speech","recovery"]);
-const SOURCES=new Set(["RMT26","SOVT25","SOVT26","MAP26","ASHA","MOTOR26","NIDCD","GAME24"]);
+const SOURCES=new Set(["RMT26","SOVT25","SOVT26","MAP26","ASHA","MOTOR26","NIDCD","GAME24","EFFORT17","IMIT19","LEVITT71","CHOIR99","TWANG10","LOUD04"]);
 const PROMISES=/(?:guaranteed? improvement|diagnos(?:e|is)|cures?|previene lesiones|garantiza|te cura)/i;
 
 function shapeProblems(set,seen) {

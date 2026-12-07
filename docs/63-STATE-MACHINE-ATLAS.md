@@ -40,6 +40,7 @@ enum values. File names are relative to the repository root.
 | Exercise/take: `js/app.js` | selected → starting → live → stopped → reflection → saved/discarded/next; generation token | Late permission and old callbacks must not revive a superseded exercise. Practice-hidden-time/learner-flow suites. |
 | Foreground clock: `js/app.js` | idle/running/hidden-paused/resumed/committed | Hidden wall time cannot become practice time. Permission resolved while hidden starts neither live nor hidden credit. LF19–22 tests. |
 | Mode runner: `js/practice-modes.js` | reset → calibration/listen → mode-specific phases/attempts → stop; runner index/remaining | Timer completion, a successful drill and retained vocal skill are different outcomes. Mode, DSP and scientific-claim tests. |
+| Class lesson frame: `js/modes/class-kit.js` + six lesson modes | idle → live step 0 listen → 1 together → 2 on your own (measured, `cls-measured`) → 3 how was it; demo plan none/playing/done/cut (cut is sticky); stopped (Next/Replay gone, effort chips locked) | A cut demo is never "heard"; only step 2 scores; the effort answer is never scored; a click after Stop moves nothing; a mid-take language switch relabels from recorded pairs. Diagram and invariants in [docs/65 §2](65-CLASS-2-INTERMEDIATE.md); CB1–CB23 and the per-lesson rows. |
 | Vocal measurement: `js/voice-features.js`, `metrics.js`, `range-adapter.js` | insufficient/abstain, voiced/unvoiced, calibrated/adapting, valid/invalid metric input | Noise, range adaptation and a heuristic score are not anatomical diagnosis or mastery. DSP fixtures and promise guards. |
 | Microphone/engine: `js/practice-engine.js` | idle → requesting → running; muted/ended/interrupted/retry/stopped; stream ownership | Denied, late, busy or stale permission cannot leak a stream or credit stale analyser frames. Audio recovery and cross-browser suites. |
 | Output/piano: `js/piano.js`, `audio-recovery.js` | no context/suspended/running/interrupted/closed; output unlocked/blocked; scheduled/cancelled | A running input analyser does not prove audible speaker output. Tap unlock and cancellation tests; physical routing remains a gate. |
@@ -50,14 +51,16 @@ enum values. File names are relative to the repository root.
 | Daily loop: `js/daily-loop.js` | first/return/gap, selected minimum/essential/class, in progress/done; surprise eligible/spent | Completion metadata cannot fabricate a performed take or a mastery assessment. Loop/evidence-ledger tests. |
 | Weekly plan: `js/app.js`, `storage.js` | idle + focus → active → review → next week/continue; date-based review availability | A plan state is a single cursor, not a union of independent completed rows. Sync plan conflict tests and usage-calendar flow. |
 | Long-term path: `js/voice-path.js`, `value-pulse.js` | stages/check-ins/achievements derived from recorded practice and explicit flags | Ten targeted sets cannot mint ten mastered skills. Path/curriculum/achievement mutation suites. |
+| Voice-type finder: `js/voice-finder.js`, `voice-type.js` | closed → intro → rest/manual/step(ready ↔ listening → done, ×5) → denied/result(labelled/manual/developing/unclear/insufficient) → plan/share/retake/close; kept results `vt_voice_type_v1` (five, sanitized) | Borrows the practice engine and must give back its handlers and stream on every exit. A hidden page pauses, never keeps listening. A result is not a diagnosis, never names a type under 16 or while changing, and a finished voice plan is no goal milestone. No type is named when the first name fits under 0.25 or a held note or the song points to another voice (`unclear`). Analytics hears `voice-plan` and three counts (`finder_open`, `finder_done`, `finder_share` with how), never the result; a voice plan's steps send nothing. docs/66 §9; VTY1–50, VF1–45. |
 | History/review: `js/app.js`, `storage.js` | loading/loaded/empty/error; take automatic/rated/rerated; delayed review due/done | Rating edits retain take identity/day, rather than duplicating sessions. Async IndexedDB render must not show a different profile. History/storage tests. |
+| Rating source: `js/app.js` (`data-rated-by` on the rating form's 1–5 sliders), `storage.js` (`take.ratedBy`), `pitch-visualizer.js` (`voicedMs`), `value-pulse.js` (`weakestOf`) | per slider and take: none (the form's 3) → `mode` / `game` / `picture` (an estimate, only from ≥ 1 s of voice heard, never over a mode's own measure) or `tap` (a one-tap answer, only on a slider nobody else rated) → `self` (the learner's trusted input, which no estimate or tap writes over); a new take in the same open → none on every slider; per take: `ratedBy` = { id: source } at save, absent = saved before the field | A take-1 estimate saved as take 2's, an estimate from under 1 s, a tap or an untouched 3 called the learner's rating, or an estimate written over the learner's own correction is invalid. The coach ranks only `self` (weakestSelf) and the estimators (weakestMic, each estimator its own group) apart, never ranks one against the other, leaves out `tap`, untouched and pre-field takes, names nothing before 3 ratings on 2 days or on a tie between two skills, and reads only catalogue 1–5 scales. LK21–LK34, WK1–WK10 (`tests/node/class-kit.test.mjs`, `tests/finish-rating.spec.js` "where a 1–5 rating came from"). |
 | Storage: `js/storage.js` | valid/default/malformed; persistent/memory-only; IndexedDB opening/ready/failure | Quota refusal preserves a page-local copy and announces unsaved state. It does not imply durable or cross-tab persistence. Storage failure tests. |
 | Practice profiles: `js/practice-profiles.js`, `storage.js` | default/created/active/deleted; free/Pro capacity | Profile switch changes all scoped ledgers and cancels in-flight work. Account/profile suites. |
 | Local test identity: `js/auth.js` | signed out/authenticating/local role; soft expiry/attempt lock | Static tester credentials/role are not server account or payment authority. Auth/security tests. |
 | Account identity: `js/account.js` | anonymous/method-probe/email-code-or-Google/sign-in/refresh/signed-out; probe generation | Stale auth-method responses cannot replace a newer answer; unsigned display snapshot is not access authority. Account/pro-state suites. |
 | Sync owner: `js/sync.js` | mine/other/unknown; handover waiting/accepted/refused; account epoch | A sign-out/sign-in changes authority even if profile ID matches. Never overwrite another owner's practice. Sync ownership tests. |
 | Sync transport: `js/sync.js`, Worker `progress.js` | dirty/pulling/merging/pushing/settled/conflict/offline/rejected | Merge a take created during an awaited pull. Server update uses revision CAS; 409 triggers bounded merge/retry. SY62 and concurrency suites. |
-| Entitlement: `js/license.js`, `billing.js` | free/local trial/verified subscription/verified grant; signature valid/expired/revoked; launch preview/future gate | Signed `source:trial` uses a paid-shaped plan ID. It must still say trial. Trial end and token verification expiry are separate dates. SK2/SK9 and signed-browser test. |
+| Entitlement: `js/license.js`, `billing.js` | free/local trial/verified subscription/verified grant; signature valid/expired/revoked; launch preview/future gate; licence in use (`vt_license_v1`) beside held licence ids (`vt_license_held_v1`, VG-110) | Signed `source:trial` uses a paid-shaped plan ID. It must still say trial. Trial end and token verification expiry are separate dates. A held id grants nothing until the worker signs a fresh token for it; an account's token is never held aside. SK2/SK9, signed-browser test, `tests/late-claim-held-licence.spec.js`. |
 | Billing UI: `js/app.js`, `billing.js` | offer/trial opt-in/checkout pending/claim pending/active/error; current rail vs grant kind | No automatic opt-in, fake countdown, restarted expiry or claim that a preview is paid. Billing/account/prelaunch suites. |
 | Worker authentication: `accounts.js`, `google.js`, `api.js` | code requested/used/expired, session valid/revoked/expired, Google token verified/rejected, admin authorized/refused | Google client ID or local role does not identify Worker owner or authorize server administration. Worker account tests. |
 | Grants: Worker `grants.js` | trial/gift/admin grant scheduled/active/expired/revoked; gift code usable/exhausted/revoked | Longest effective access and actual charging rail can differ. Signed payload carries grant source independently. Grants/account tests. |
@@ -121,6 +124,23 @@ stateDiagram-v2
   Completed --> Absent: clear
   Completed --> Active: start new routine
 ```
+
+A routine also pauses itself when a Class 2 lesson's step 4 is answered with
+pain or hoarseness (PR #67, audit ask 3). The kit says so on the window
+(`vt:class-rest`, `restSignal`), and `js/app.js` `onClassRest` stops the take
+and the piano, pauses the cursor (`VTSession.pause()`, so a reload stays on the
+same step, paused), keeps `state.restStop` in memory and shows a rest card with
+the reason and the lesson's advice. While `state.restStop` holds, every way on
+is refused: the routine's next button is hidden, `advanceStructured`, Start
+and the one-tap rating answer with the card (the rating with a toast: the take
+that hurt is not scored). Ways out: "Terminar la rutina por hoy" (ends it, no
+finishing card), "Lo marqué sin querer: seguir" or the header's Reanudar
+(resume), or leaving the view (the card is cleared, the routine stays paused).
+Outside a routine nothing listens, and the lesson's own advice line says to
+stop. Invalid: a routine step after the tick with the cursor active, a scored
+take from the step that hurt, a stop that outlives leaving (every later Start
+refused), a card whose title slides under the header as the stage settles.
+Evidence: `tests/class-safety.spec.js`, LK55 to LK59 and LK65 to LK72.
 
 Cursor invariant: integer `0 <= index <= order.length`; nonempty string IDs;
 `status === completed` iff `index === order.length`. Corrupt persisted sessions
@@ -230,6 +250,41 @@ sequenceDiagram
 The server already implements optimistic locking in `progress.js`; replacing
 it with read-then-unconditional-write would reintroduce lost updates. A local
 clock is not a safe substitute for the server revision or account epoch.
+
+## Licence in use versus licences held aside (VG-110)
+
+A browser can hold more than one paid licence: a buyer with no account buys
+again while a cancelled or older licence is still running. One licence is in
+use (`vt_license_v1`, the only one `getClaims()` reads); the ids of the others
+are held aside (`vt_license_held_v1`, newest first, at most four).
+
+```mermaid
+stateDiagram-v2
+  [*] --> None
+  None --> InUse: claim lands / held id answered by the worker
+  InUse --> InUse: claim of the same licence (fresh token)
+  InUse --> InUseAndHeld: claim of another paid licence (the one that lasts longer is used)
+  InUseAndHeld --> InUseAndHeld: re-check answered 200
+  InUseAndHeld --> InUse: in-use licence ended (403/404/410), held one answered; or held id answered 403/404/410 and dropped
+  InUse --> None: in-use licence ended, nothing held that the worker answers for
+  InUseAndHeld --> None: sign-out or reset (clear())
+  InUse --> None: sign-out or reset (clear())
+```
+
+Independent axes: which licence is in use; which ids are held; whether the
+licence in use verified; whether an account session exists (held ids are
+linked to the account when it answers, and an id held aside after it answered
+is linked as it lands, once per page). Invalid combinations the tests reject:
+an id both in use and held (a claim and the account's own token alike); an
+account token held aside; a held id sent to be linked before the account has
+answered; Pro granted from a
+held id with no fresh signed answer; held ids surviving a sign-out; the
+claimed licence stored after a sign-out that happened during its signature
+check; a licence another tab stored during that check overwritten.
+Ranking is by what the tokens are signed to say: a renewing licence (`active`)
+before one that only runs to its date, then the later `periodEnd`. A
+checkout record an older page left `superseded` is `pending` again within the
+7-day claim window and left as it is after it.
 
 ## Trial end versus verification end
 

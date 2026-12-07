@@ -17,19 +17,22 @@ import { existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import {
   APP_NAME,
   FOOTER_MARKUP,
   HOST_TEXT,
+  LIMITS,
   LIMIT_KEYS,
   CAPABILITIES,
   HOST_FILES,
   SITE,
   artifactPage,
   buildClaudeArtifact,
+  exactCommit,
   bundlePage,
   checkLimits,
+  gzipBytes,
   dropMarked,
   inlineAssets,
   localRefs,
@@ -252,6 +255,19 @@ test("an inexact commit or an existing output directory is refused, and the dire
   const f = fixture();
   try {
     assert.throws(() => buildClaudeArtifact(f.repo, "HEAD", f.output), /exact 40-character/);
+    // Forty hex characters that git would also read, but that name no commit: the record would point nowhere
+    const git = (...args) => execFileSync("git", args, { cwd: f.repo, encoding: "utf8" }).trim();
+    git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.com", "tag", "-a", "v1", "-m", "release");
+    const tree = git("rev-parse", `${f.sha}^{tree}`);
+    const tag = git("rev-parse", "v1");
+    assert.equal(git("rev-parse", "v1^{commit}"), f.sha, "control: the tag object peels to the commit, so only an exact check refuses it");
+    for (const id of [tree, tag, "f".repeat(40), f.sha.toUpperCase()]) {
+      assert.match(id, /^[a-fA-F0-9]{40}$/);
+      assert.throws(() => buildClaudeArtifact(f.repo, id, f.output), /exact 40-character source commit/, `${id} is not the commit`);
+    }
+    assert.equal(existsSync(f.output), false, "nothing is written for a refused id");
+    // Control: the commit itself passes the same check
+    assert.doesNotThrow(() => exactCommit(f.repo, f.sha));
     mkdirSync(f.output, { recursive: true });
     writeFileSync(join(f.output, "keep.txt"), "operator data");
     assert.throws(() => buildClaudeArtifact(f.repo, f.sha, f.output), /EEXIST/);
@@ -320,6 +336,19 @@ test("the real HEAD commit builds: every script the website loads is inlined onc
   assert.doesNotMatch(scripts["js/boot-head.js"], /function framed\(/, "the frame guard is gone from the artifact");
   assert.match(read("js/boot-head.js"), /function framed\(/, "and stays on the website");
   assert.doesNotMatch(scripts["js/billing-config.js"], new RegExp(API.replace(/\./g, "\\.")), "the backend is closed");
+});
+
+test("the page's weight is a ratchet: today's page fits, a planted extra script is refused, and a page well under asks for a lower budget", () => {
+  const { page } = bundlePage(fileURLToPath(ROOT), head);
+  const gz = gzipBytes(page);
+  assert.ok(gz <= LIMITS.gzipBytes, `${gz} bytes gzipped fits ${LIMITS.gzipBytes}`);
+  // Ratchet: once the page is 100 KB under, the budget comes down to it
+  assert.ok(LIMITS.gzipBytes - gz <= 100_000, `the page is ${gz} bytes gzipped: lower LIMITS.gzipBytes to at most ${gz + 50_000}`);
+  // A script the size of a small library (120 KB that gzip cannot shrink) is refused
+  const planted = page + `<script>window.extra = "${randomBytes(90_000).toString("base64")}";</script>`;
+  assert.ok(gzipBytes(planted) > LIMITS.gzipBytes, "control: the planted script is over the budget");
+  assert.throws(() => checkLimits(planted), /over its budget/);
+  assert.doesNotThrow(() => checkLimits(page));
 });
 
 test("the website never loads the host files, and the host stylesheet only names what the page has", () => {

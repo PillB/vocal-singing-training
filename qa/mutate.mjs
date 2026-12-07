@@ -2605,7 +2605,10 @@ MUTANTS.artifact = [
   ["AR19 a stylesheet holding </style> is inlined and ends its element early", "qa/build-artifact.mjs", "if (/<\\/style/i.test(text)) fail(", "if (false) fail("],
   ["AR20 a stylesheet that imports another is inlined without it", "qa/build-artifact.mjs", "if (/@import\\b/i.test(text)) fail(", "if (false) fail("],
   ["AR21 unpaired drop markers drop from the first marker to the end of the file", "qa/build-artifact.mjs", "if (starts.join() !== ends.join()) fail(", "if (false) fail("],
-  ["AR22 a frame guard renamed or gone is published unnoticed", "qa/build-artifact.mjs", "for (const name of required) if (!starts.includes(name)) fail(", "for (const name of required) if (false) fail("]
+  ["AR22 a frame guard renamed or gone is published unnoticed", "qa/build-artifact.mjs", "for (const name of required) if (!starts.includes(name)) fail(", "for (const name of required) if (false) fail("],
+  ["AR23 a page that grew past its gzip budget is published", "qa/build-artifact.mjs", "  if (gz > LIMITS.gzipBytes) fail(", "  if (false) fail("],
+  ["AR24 the weight budget is loosened far above the page, so growth goes unnoticed", "qa/build-artifact.mjs", "gzipBytes: 1_100_000 }", "gzipBytes: 2_000_000 }"],
+  ["AR25 a tree or tag id is recorded as the source commit", "qa/build-artifact.mjs", "  if (commit !== sha) fail(", "  if (!commit) fail("]
 ].map(([name, file, from, to, spec, pattern]) => ({ name, file, from, to, cmd: node(spec ? ["--test-name-pattern", pattern, spec] : [ARTIFACT_BUILD]) }));
 MUTANTS.artifactui = [
   ["CF1 a yes/no question in the frame goes to confirm(), which Claude answers no at once", "js/app.js", "    if (host && typeof host.confirm === \"function\") return host.confirm(message);\n", "", "IJA3"],
@@ -2622,12 +2625,19 @@ MUTANTS.artifactui = [
   ["CF12 the app's tour may open over the list", "js/artifact-host.js", "    if (mine) doc.body.classList.add(\"modal-open\");", "    void mine;", "IJA7"],
   ["CF13 the install button shows where Claude cannot install", "js/artifact-host.js", "        btn.hidden = state !== \"available\";", "        btn.hidden = false;", "IJA8"],
   ["CF14 two saves ask Claude at once, and the second is refused", "js/artifact-host.js", "    var next = saving.then(run, run);", "    var next = run();", "IJA10 saving goes"],
-  ["CF15 the attributes the skeleton drops are not put back", "js/artifact-host.js", "  restoreAttrs(doc.documentElement, shell.html);\n", "", "IJA1"],
-  ["CF16 the app's native controls are light on its dark page", "css/artifact-host.css", ":root {\n  color-scheme: dark;\n}", ":root {\n  color-scheme: light;\n}", "IJA1"],
-  ["CF17 the English title replaces the app's name", "js/artifact-host.js", "    keepName(typeof shell.app === \"string\" && shell.app ? shell.app : doc.title);\n", "", "IJA1"],
+  ["CF15 the attributes the skeleton drops are not put back", "js/artifact-host.js", "  restoreAttrs(doc.documentElement, shell.html);\n", "", "IJA1 "],
+  ["CF16 the app's native controls are light on its dark page", "css/artifact-host.css", ":root {\n  color-scheme: dark;\n}", ":root {\n  color-scheme: light;\n}", "IJA1 "],
+  ["CF17 the English title replaces the app's name", "js/artifact-host.js", "    keepName(typeof shell.app === \"string\" && shell.app ? shell.app : doc.title);\n", "", "IJA1 "],
   ["CF18 an exercise linked as #ex-<id> opens home", "js/artifact-host.js", "  routeFromLink();\n", "", "IJA11b"],
-  ["CF19 inside Claude's skeleton the page is never marked busy while it starts", "js/boot-head.js", "  if (document.body) {\n    document.body.setAttribute(\"aria-busy\", \"true\");\n  } else {\n    new MutationObserver", "  {\n    new MutationObserver", "IJA1"],
-  ["CF20 the back row sticks under the phone's status bar", "css/artifact-host.css", "html.vt-host-artifact .exercise-header-compact {\n  top: calc(var(--header-h, 74px) + env(safe-area-inset-top, 0px));\n}\n", "", "IJA14"]
+  ["CF19 inside Claude's skeleton the page is never marked busy while it starts", "js/boot-head.js", "  if (document.body) {\n    document.body.setAttribute(\"aria-busy\", \"true\");\n  } else {\n    new MutationObserver", "  {\n    new MutationObserver", "IJA1 "],
+  ["CF20 the back row sticks under the phone's status bar", "css/artifact-host.css", "html.vt-host-artifact .exercise-header-compact {\n  top: calc(var(--header-h, 74px) + env(safe-area-inset-top, 0px));\n}\n", "", "IJA14 "],
+  ["CF21 Enter in the name box presses Cancel, and the typed name is thrown away", "js/artifact-host.js", "    cancel.type = \"button\";\n", "", "IJA4"],
+  ["CF22 the routine's banner is pushed down by the inset in portrait, over the Back row", "css/artifact-host.css", "@media (max-height: 500px) {\n  html.vt-host-artifact body.view-exercise .session-banner.visible {", "@media all {\n  html.vt-host-artifact body.view-exercise .session-banner.visible {", "IJA14b"],
+  ["CF23 the routine's banner sticks under the status bar in landscape", "css/artifact-host.css", "  html.vt-host-artifact body.view-exercise .session-banner.visible {\n    top: env(safe-area-inset-top, 0px);", "  html.vt-host-artifact body.view-exercise .session-banner.visible {\n    top: 0px;", "IJA14b"],
+  ["CF24 a report from the Claude copy names no build", "js/reports.js", "return host && /^[a-f0-9]{40}$/.test(host.source) ?", "return false ?", "IJA15"],
+  ["CF25 the list of limits keeps a desktop minimum width, wider than a phone", "css/artifact-host.css", "  width: min(32rem, calc(100% - 2rem));", "  width: min(32rem, calc(100% - 2rem));\n  min-width: 32rem;", "IJA13"],
+  ["CF26 storage that throws gets no store in the page, and the app stops at start", "js/boot-head.js", "      Object.defineProperty(window, name, { value: memoryStore(), configurable: true });", "      void memoryStore;", "IJA12"],
+  ["CF27 the app's export clicks an inert download link in Claude's frame and says it exported", "js/app.js", "    if (host && typeof host.save === \"function\") return (await host.save(name, blob)) === \"saved\";\n", "", "IJA10b"]
 ].map(([name, file, from, to, grep]) => ({
   name,
   file,

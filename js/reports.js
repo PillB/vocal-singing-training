@@ -278,7 +278,9 @@
   /**
    * The build stamp of the running site, read from this file's own `?v=`.
    * It is the one version string the browser already has, and it is exactly
-   * what we need to know which deploy a report came from.
+   * what we need to know which deploy a report came from. The copy published
+   * as a Claude artifact has this file written into the page, with no `?v=`:
+   * its host names the commit it was built from (docs/67).
    * @returns {string} Stamp, or "".
    */
   function buildStamp() {
@@ -286,7 +288,9 @@
       const own = document.currentScript || document.querySelector('script[src*="reports.js"]');
       const src = own && own.getAttribute("src");
       const match = src && /[?&]v=([^&]+)/.exec(src);
-      return match ? decodeURIComponent(match[1]).slice(0, 40) : "";
+      if (match) return decodeURIComponent(match[1]).slice(0, 40);
+      const host = global.VTHost;
+      return host && /^[a-f0-9]{40}$/.test(host.source) ? `claude-artifact@${host.source.slice(0, 12)}` : "";
     } catch {
       return "";
     }

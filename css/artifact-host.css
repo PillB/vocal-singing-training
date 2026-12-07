@@ -44,8 +44,12 @@ html.vt-host-artifact .highway-stage {
 html.vt-host-artifact .progress-tabs {
   top: calc(var(--header-h, 60px) + 6px + env(safe-area-inset-top, 0px));
 }
-html.vt-host-artifact body.view-exercise .session-banner.visible {
-  top: env(safe-area-inset-top, 0px);
+/* The routine's banner sticks only on a short screen (styles.css); anywhere
+   else it is a relative box, and an offset would draw it over the Back row. */
+@media (max-height: 500px) {
+  html.vt-host-artifact body.view-exercise .session-banner.visible {
+    top: env(safe-area-inset-top, 0px);
+  }
 }
 html.vt-host-artifact:has(body.view-exercise) {
   scroll-padding-top: calc(var(--header-h, 58px) + var(--ex-chrome-h, 0px) + 0.5rem + env(safe-area-inset-top, 0px));

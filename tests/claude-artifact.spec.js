@@ -53,19 +53,24 @@ const SANDBOX = "allow-scripts allow-same-origin allow-forms allow-popups allow-
 
 /** The artifact's page, built from the working tree the same way the release is built from a commit. */
 let artifactHtml = "";
+/** The commit this test build says it came from. */
+const SOURCE = "5eed".repeat(10);
 test.beforeAll(async () => {
   const build = await import(pathToFileURL(path.join(ROOT, "qa/build-artifact.mjs")).href);
   const site = await import(pathToFileURL(path.join(ROOT, "qa/build-cloudflare-site.mjs")).href);
   const read = (p) => fs.readFileSync(path.join(ROOT, p), "utf8");
   const manifest = JSON.parse(read("qa/asset-manifest.json"));
   const assets = new Map(Object.keys(manifest).map((p) => [p, read(p)]));
-  const sha = "0".repeat(40);
-  site.practiceOnly(assets, manifest, sha);
-  artifactHtml = build.assemblePage({ index: read("index.html"), asset: (p) => assets.get(p), host: read, sha }).page;
+  site.practiceOnly(assets, manifest, SOURCE);
+  artifactHtml = build.assemblePage({ index: read("index.html"), asset: (p) => assets.get(p), host: read, sha: SOURCE }).page;
 });
 
-/** Claude's viewer: the artifact in a sandboxed frame that is given no microphone (`allow` adds features, as a future capability would). */
-const viewer = (src, allow = "") => `<!doctype html><title>Claude</title>
+/**
+ * Claude's viewer: the artifact in a sandboxed frame that is given no microphone (`allow` adds features, as a
+ * future capability would). Laid out at the device's width as claude.ai is: without the viewport tag a phone
+ * lays the viewer out 980 px wide, and the frame inside it with it.
+ */
+const viewer = (src, allow = "") => `<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><title>Claude</title>
 <style>html,body{margin:0;height:100%;background:#262624}iframe{display:block;border:0;width:100%;height:100%}</style>
 <iframe id="artifact" title="Vocal Studio" src="${src}" sandbox="${SANDBOX}" allow="clipboard-write${allow ? "; " + allow : ""}"></iframe>`;
 
@@ -118,11 +123,14 @@ async function serve(page, cfg = {}) {
       if (!sessionStorage.getItem("seeded")) {
         sessionStorage.setItem("seeded", "1");
         sessionStorage.setItem("vt_e2e", "1");
+        // The app keeps its toasts quiet under test unless asked to show them
+        if (c.toasts) sessionStorage.setItem("vt_debug", "1");
         localStorage.setItem("vt_tour_v1", "1");
         localStorage.setItem("vt_lang", c.lang || "es");
         // The list of what this copy cannot do was accepted, unless the test is about the first open
         if (!c.firstOpen) localStorage.setItem("vt_artifact_notice_v2", "1");
-        for (const [k, v] of Object.entries(c.seed || {})) localStorage.setItem(k, JSON.stringify(v));
+        for (const [k, v] of Object.entries({ ...c.seed })) localStorage.setItem(k, JSON.stringify(v));
+        for (const [k, v] of Object.entries({ ...c.raw })) localStorage.setItem(k, v);
       }
     } catch {
       /* storage refused: the test that wants that says so */
@@ -185,6 +193,9 @@ async function serve(page, cfg = {}) {
 /** Open the viewer and wait for the app inside its frame to start. */
 async function open(page, src = "/", cfg = {}) {
   const seen = await serve(page, cfg);
+  // Uncaught errors in the frame: an app whose start-up threw still shows its static home
+  seen.errors = [];
+  page.on("pageerror", (e) => seen.errors.push(String(e)));
   await page.goto(`${VIEWER}/?src=${encodeURIComponent(src)}`);
   const frame = page.frameLocator("#artifact");
   const handle = () => page.frames().find((f) => f.url().startsWith(FRAME));
@@ -309,7 +320,7 @@ test.describe("Claude artifact: the app in Claude's frame", () => {
     expect(browserDialogs).toBe(0);
   });
 
-  test("IJA4 a name asked in the page: a new profile takes what was typed, and Cancel adds nothing", async ({ page }) => {
+  test("IJA4 a name asked in the page: the profile takes what was typed, by OK or Enter, and Cancel or Escape changes nothing", async ({ page }) => {
     const { frame, f } = await open(page);
     const dialog = frame.locator("dialog.vt-host-dialog");
     const name = () => f.evaluate(() => window.VTStorage.getActiveProfile().name);
@@ -331,6 +342,19 @@ test.describe("Claude artifact: the app in Claude's frame", () => {
     await dialog.locator('button[value="cancel"]').click();
     await expect(dialog).toHaveCount(0);
     expect(await name()).toBe("Coro");
+    // Enter in the box answers OK, as it does in the browser's own prompt (the form's first submit button
+    // is the one Enter presses, so Cancel must not be one)
+    await frame.locator("#btn-profile-rename").click();
+    await dialog.locator("input").fill("Coro alto");
+    await dialog.locator("input").press("Enter");
+    await expect(dialog).toHaveCount(0);
+    await expect.poll(name).toBe("Coro alto");
+    // Escape still answers Cancel
+    await frame.locator("#btn-profile-rename").click();
+    await dialog.locator("input").fill("Nada");
+    await dialog.locator("input").press("Escape");
+    await expect(dialog).toHaveCount(0);
+    expect(await name()).toBe("Coro alto");
     // Two questions at once are asked one after the other, never stacked
     const both = f.evaluate(() => Promise.all([window.VTHost.confirm("uno"), window.VTHost.confirm("dos")]));
     await expect(dialog).toHaveCount(1);
@@ -339,6 +363,19 @@ test.describe("Claude artifact: the app in Claude's frame", () => {
     await expect(dialog.locator("p")).toHaveText("dos");
     await dialog.locator('button[value="cancel"]').click();
     expect(await both).toEqual([true, false]);
+  });
+
+  test("IJA15 a problem reported from this copy says which build and which copy it came from", async ({ page }) => {
+    const { frame, f } = await open(page);
+    // Control: the file is written into the page, so the website's stamp (its own ?v=) is not there to read
+    expect(await f.evaluate(() => [...document.scripts].some((s) => /reports\.js/.test(s.getAttribute("src") || "")))).toBe(false);
+    await frame.locator('.app-footer [data-vt-report]').click();
+    await frame.locator("#vt-report-summary").fill("algo falla");
+    await frame.locator("#vt-report-form button[type=submit]").click();
+    // No backend in this copy: the report becomes text to paste in an issue, and that text names the build
+    const text = await frame.locator("#vt-report-overlay textarea").inputValue();
+    expect(text).toContain("algo falla");
+    expect(text).toContain(`claude-artifact@${SOURCE.slice(0, 12)}`);
   });
 
   test("IJA5 the microphone is refused without a prompt: the exercise says Claude refuses it, offers no Retry, and links the same exercise on the website", async ({ page }) => {
@@ -536,6 +573,27 @@ test.describe("Claude artifact: the app in Claude's frame", () => {
     expect(await f.evaluate(() => window.__claude)).toMatchObject({ saves: ["a.json", "b.txt", "c.json"], maxActive: 1 });
   });
 
+  test("IJA10b the app's export saves its two files through Claude, one prompt at a time; a declined save stops it and says so", async ({ page }) => {
+    const exportNow = (f) => f.evaluate(() => document.getElementById("btn-export-progress").click());
+    // A running trial is Pro, which the export needs
+    const { frame, f } = await open(page, "/", { downloads: "saved", toasts: true, raw: { vt_billing_trial_started_v1: new Date().toISOString() } });
+    expect(await f.evaluate(() => window.VTBilling.can("export_progress"))).toBe(true);
+    await exportNow(f);
+    await expect.poll(() => f.evaluate(() => window.__claude.saves.length)).toBe(2);
+    const calls = await f.evaluate(() => window.__claude);
+    expect(calls.saves[0]).toMatch(/^vocal-studio-progress-\d{4}-\d{2}-\d{2}\.json$/);
+    expect(calls.saves[1]).toMatch(/^vocal-studio-coach-summary-\d{4}-\d{2}-\d{2}\.txt$/);
+    expect(calls.maxActive).toBe(1);
+    await expect(frame.locator(".toast.show")).toContainText(await f.evaluate(() => window.VTI18n.t("pricing.toast.exported")));
+    // Declined: one question, no summary after it, and the learner is told nothing was saved
+    const declined = await open(page, "/", { downloads: "declined", toasts: true, raw: { vt_billing_trial_started_v1: new Date().toISOString() } });
+    const notSaved = await declined.f.evaluate(() => window.VTI18n.t("pricing.toast.exportNotSaved"));
+    expect(notSaved).toBeTruthy();
+    await exportNow(declined.f);
+    await expect(declined.frame.locator(".toast.show")).toContainText(notSaved);
+    expect(await declined.f.evaluate(() => window.__claude.saves.length)).toBe(1);
+  });
+
   for (const code of ["declined", "rejected_extension"]) {
     test(`IJA10 a save Claude answers ${code} reports ${code}`, async ({ page }) => {
       const { f } = await open(page, "/", { downloads: code });
@@ -554,11 +612,21 @@ test.describe("Claude artifact: the app in Claude's frame", () => {
     expect(await f.evaluate(() => [window.VTApp.getState().exercise?.id, location.hash])).toEqual(["s4-lip-trills", "#ejercicio/s4-lip-trills"]);
     const other = await open(page, "/#ex-no-such-exercise");
     await expect(other.frame.locator("#view-home")).toHaveClass(/active/);
+    expect(other.seen.errors, "home because the name was refused, not because the app stopped").toEqual([]);
   });
 
   test("IJA12 storage that throws (a blocked or private view) still starts the app", async ({ page }) => {
-    const { frame, f } = await open(page, "/", { storageThrows: true });
+    const { frame, f, seen } = await open(page, "/", { storageThrows: true });
     await expect(frame.locator("#view-home")).toBeVisible();
+    // Control: the browser's storage threw, so the page runs on the in-page store js/boot-head.js swapped in
+    expect(await f.evaluate(() => localStorage instanceof Storage)).toBe(false);
+    // Nothing could be kept, so the list of limits is shown again, and Continue still closes it
+    await frame.locator("#vt-host-notice-close").click();
+    await expect(frame.locator("#vt-host-notice")).toBeHidden();
+    // Started, not only painted: home is in the markup already, so a button only the started app wires must work
+    await frame.locator("#btn-plan").click();
+    await expect(frame.locator("#view-plan")).toHaveClass(/active/);
+    expect(seen.errors).toEqual([]);
     expect(await f.evaluate(() => window.__csp)).toEqual([]);
   });
 });
@@ -595,13 +663,22 @@ test.describe("Claude artifact: on a phone", () => {
     await expect(page.locator("#view-exercise")).toHaveClass(/active/);
     // Scrolled just far enough that the back row and the stage have both stuck (further down, the stage's
     // container ends and it scrolls away under them, as on the website)
-    const y = await page.evaluate(() => {
-      window.scrollTo(0, 0);
-      const past = (q) => document.querySelector(q).getBoundingClientRect().top - parseFloat(getComputedStyle(document.querySelector(q)).top);
-      return Math.ceil(Math.max(past(".exercise-header-compact"), past(".highway-stage"))) + 2;
-    });
-    await page.evaluate((v) => window.scrollTo(0, v), y);
-    await page.waitForFunction((v) => Math.round(scrollY) === v, y);
+    // Read once, the distance to scroll came out short whenever the page was still settling: the app scrolls
+    // an opened exercise itself and the stage grows as it fits, and the <html> scrolls smoothly, so a scrollTo
+    // was still under way when the next line measured (IJA14 failed so at four workers). So: scroll down by
+    // what each row still lacks, instantly, until a reading finds both stuck with nothing left to scroll.
+    await expect
+      .poll(() =>
+        page.evaluate(() => {
+          const lack = [".exercise-header-compact", ".highway-stage"].map((q) => {
+            const el = document.querySelector(q);
+            return Math.round(el.getBoundingClientRect().top - parseFloat(getComputedStyle(el).top));
+          });
+          if (Math.max(...lack) > 0) window.scrollBy({ top: Math.max(...lack) + 1, behavior: "instant" });
+          return lack;
+        })
+      )
+      .toEqual([0, 0]);
     const header = await box(".app-header");
     const back = await box(".exercise-header-compact");
     const stage = await box(".highway-stage");
@@ -614,9 +691,44 @@ test.describe("Claude artifact: on a phone", () => {
     expect((await box("#btn-practice-start")).bottom).toBeLessThanOrEqual(844 - 34);
   });
 
+  test("IJA14b a routine's banner: in place over the Back row in portrait, and below the status bar where it sticks in landscape", async ({ page }) => {
+    await serve(page);
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets: { top: 47, bottom: 34, left: 0, right: 0 } });
+    await page.goto(`${FRAME}/`);
+    await page.waitForFunction(() => !!window.VTApp && !!window.VTHost);
+    await page.evaluate(() => window.VTApp.startStructured("basic"));
+    await expect(page.locator("#view-exercise")).toHaveClass(/active/);
+    await expect(page.locator("#session-banner")).toHaveClass(/visible/);
+    const banner = () =>
+      page.evaluate(() => {
+        const rect = (q) => document.querySelector(q).getBoundingClientRect();
+        const strip = rect("#session-banner");
+        const back = rect(".exercise-header-compact");
+        const end = rect("#btn-session-end");
+        const hit = document.elementFromPoint(end.left + end.width / 2, end.top + end.height / 2);
+        return { top: Math.round(end.top), clear: strip.bottom <= back.top + 1, tappable: !!hit?.closest("#btn-session-end") };
+      });
+    // Portrait: the banner is a box in the page's flow; an offset by the inset drew it under the sticky Back row
+    await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
+    const portrait = await banner();
+    expect(portrait.clear, "the banner ends above the Back row").toBe(true);
+    expect(portrait.tappable, "Terminar is the element under its own centre").toBe(true);
+    // Landscape on an Android phone (status bar on top): the banner sticks, and stays below the bar
+    await page.setViewportSize({ width: 915, height: 412 });
+    await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets: { top: 24, bottom: 0, left: 0, right: 0 } });
+    await page.evaluate(() => window.scrollTo({ top: 600, behavior: "instant" }));
+    await expect.poll(async () => (await banner()).top).toBeGreaterThanOrEqual(24);
+    // Control: it is stuck (the page scrolled under it), not resting lower in the page
+    expect((await banner()).top).toBeLessThan(24 + 48);
+    expect(await page.evaluate(() => getComputedStyle(document.querySelector("#session-banner")).position)).toBe("sticky");
+  });
+
   test("IJA13 phone width: the first open's sheet fits whole, nothing scrolls sideways, and the footer's way back to it fits", async ({ page }) => {
     const { frame, f } = await open(page, "/", { firstOpen: true });
     await expect(frame.locator("#vt-host-notice")).toBeVisible();
+    // Control: the frame is the phone's size, not a 980 px desktop layout scaled down
+    expect(await f.evaluate(() => [innerWidth, innerHeight])).toEqual([390, 844]);
     const fit = await f.evaluate(() => {
       const d = document.querySelector("#vt-host-notice");
       const r = d.getBoundingClientRect();

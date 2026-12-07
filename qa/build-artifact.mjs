@@ -36,7 +36,9 @@
  * - Links to the website's other pages (the guide, privacy, terms, admin)
  *   open the website in a new tab: those pages describe the website.
  */
+import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
+import { gzipSync } from "node:zlib";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -58,7 +60,20 @@ export const HOST_FILES = ["js/artifact-host.js", "css/artifact-host.css"];
  */
 export const CAPABILITIES = { desktop: {}, downloads: true };
 /** Claude's publish limits (Artifact tool, contract 0.2.99). */
-export const LIMITS = { pageBytes: 16 * 1024 * 1024, titleScanBytes: 8 * 1024 };
+export const LIMITS = { pageBytes: 16 * 1024 * 1024, titleScanBytes: 8 * 1024, gzipBytes: 1_100_000 };
+
+/**
+ * The page's weight over the wire, gzip level 9: what a learner downloads
+ * before anything starts. LIMITS.gzipBytes is a ratchet, set at 1,054,890
+ * bytes (809520f, 2026-12-01) plus about 4%: a page that grows past it is
+ * refused, and tests/node/claude-artifact-build.test.mjs asks for it to be
+ * lowered once the page is 100 KB under it. Raising it is a decision, made in
+ * the same commit as the growth and said why. The website's own first-load
+ * budget is the bundling thread's (57 scripts, about 1.0 MB gzipped today).
+ */
+export function gzipBytes(page) {
+  return gzipSync(page, { level: 9 }).length;
+}
 
 const fail = (message) => {
   throw new Error(`Artifact build: ${message}`);
@@ -324,6 +339,8 @@ export function artifactPage(html, { site = SITE, sha = "" } = {}) {
 /** What the publish would refuse, checked before anything is written: the size, the title's place, and a name the installed app can open under. */
 export function checkLimits(page) {
   if (Buffer.byteLength(page) > LIMITS.pageBytes) fail("the page is over 16 MB");
+  const gz = gzipBytes(page);
+  if (gz > LIMITS.gzipBytes) fail(`the page is ${gz} bytes gzipped, over its budget of ${LIMITS.gzipBytes} (LIMITS.gzipBytes)`);
   const head = page.slice(0, LIMITS.titleScanBytes);
   const title = head.match(/<title\b[^>]*>([\s\S]*?)<\/title>/i);
   if (!title) fail("the <title> is not in the page's first 8 KB");
@@ -349,8 +366,25 @@ export function assemblePage({ index, asset, host, site = SITE, sha = "" }) {
   return { page, inlined: inlined.map((path) => ({ path, bytes: Buffer.byteLength(read(path)) })) };
 }
 
+/**
+ * A commit's full id exactly as given. A ref, a short id, a tree or a tag that
+ * git would also read is refused, so the record names the commit itself (the
+ * Cloudflare build's check lets a tag through). git prints a commit's full
+ * lowercase id, and only that id is equal to what it prints.
+ */
+export function exactCommit(root, sha) {
+  let commit = "";
+  try {
+    commit = execFileSync("git", ["rev-parse", "--verify", "--quiet", `${sha}^{commit}`], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+  } catch {
+    commit = "";
+  }
+  if (commit !== sha) fail(`require an exact 40-character source commit (${JSON.stringify(sha)} is not one)`);
+}
+
 /** The page built from one exact commit, with the backend closed as the static preview closes it. */
 export function bundlePage(root, sha, { site = SITE } = {}) {
+  exactCommit(root, sha);
   const { files: assets, manifest } = publicAssets(root, sha);
   practiceOnly(assets, manifest, sha);
   return assemblePage({ index: blob(root, sha, "index.html"), asset: (path) => assets.get(path), host: (path) => blob(root, sha, path), site, sha });
@@ -358,7 +392,6 @@ export function bundlePage(root, sha, { site = SITE } = {}) {
 
 /** Write the page and its release record; an existing output directory is refused, never overwritten. */
 export function buildClaudeArtifact(root, sha, output, options = {}) {
-  if (!/^[a-f0-9]{40}$/.test(sha)) fail("require an exact 40-character source commit");
   const { page, inlined } = bundlePage(root, sha, options);
   const record = {
     sourceSha: sha,

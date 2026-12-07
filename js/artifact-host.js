@@ -107,7 +107,14 @@
     }
     var row = doc.createElement("div");
     row.className = "vt-host-dialog-actions";
-    row.appendChild(button(t("dialog.cancel", "Cancelar"), "cancel", false));
+    // Enter in the text box presses the form's first submit button: OK must be
+    // the only one, or a typed answer is thrown away as a Cancel.
+    var cancel = button(t("dialog.cancel", "Cancelar"), "cancel", false);
+    cancel.type = "button";
+    cancel.addEventListener("click", function () {
+      dlg.close("cancel");
+    });
+    row.appendChild(cancel);
     row.appendChild(button(t("dialog.ok", "Aceptar"), "ok", true));
     form.appendChild(row);
     dlg.appendChild(form);

@@ -12,7 +12,19 @@ and stylesheet it loads into one self-contained page, adds
 loads; a test fails if it ever does), and closes the account backend the way
 the Cloudflare preview does (`practiceOnly`).
 
-## Publish
+## Decision: not published yet
+
+The owner chose on 2026-12-01 to publish no app copy until Claude allows the
+microphone, which is the app's core. The build, the host and their tests are
+merged so that publishing then is one command; nothing on the website changes.
+A private test build of 809520f
+(`claude.ai/artifact/EHsebKJCeU2BM3JyJm2dxw`, visible to its owner only) was
+published before that choice, to read back Claude's real skeleton. When
+Claude offers a microphone capability, add it to `CAPABILITIES`, drop the
+first line of the list (`host.limitMic`) and the host's microphone copy, and
+run the device gates below.
+
+## Publish (when the decision changes)
 
 ```sh
 npm run artifact:build -- "$(git rev-parse HEAD)" dist/claude-artifact
@@ -103,9 +115,7 @@ the guide, privacy and terms pages open on the website in a new tab; no usage
 statistics leave this copy (the privacy switch says so: "no envía
 estadísticas"); the footer says progress is kept "solo en esta copia".
 
-Decision pending with the owner (2026-11-30): ship to desktop and phones with
-the list first (recommended, built), desktop only, or hold until Claude
-allows the microphone.
+The owner's choice (2026-12-01): hold; see the decision above.
 
 ## What the build and the host change, and why
 
@@ -121,10 +131,24 @@ allows the microphone.
 | A plain `#name` is all that reaches the page | `#ex-<id>` opens that exercise | IJA11b, CF18 |
 | The title names the installed app | `Vocal Studio`, ASCII, first in the page, kept across language switches | IJA1, AR6, AR7, CF17 |
 | `color-scheme: light` pinned by the skeleton | `:root { color-scheme: dark }` | IJA1, CF16 |
-| Downloads are inert | Claude's `downloads.save`, one prompt at a time | IJA10, CF14 |
+| Downloads are inert | Claude's `downloads.save`, one prompt at a time; the app's export goes through it | IJA10, IJA10b, CF14, CF27 |
 | Phone status bar and home indicator | Inset-aware sticky rows and stage | IJA14, CF20 |
 | The page started busy only on the website | `aria-busy` set on the body Claude's skeleton already has | IJA1, CF19 |
 | A shared sentence would carry Claude's frame address | The website's address | voice-path test, AR18 |
+| Enter in the in-page name box pressed Cancel (the form's first submit button) | Cancel is a plain button; OK is the only submit | IJA4, CF21 |
+| The routine's banner, offset by the inset in portrait, covered the Back row | The offset applies only where the banner sticks (short screens) | IJA14b, CF22, CF23 |
+| An inlined `reports.js` has no `?v=`, so a bug report named no build | It reads the host's source commit: `claude-artifact@<12 hex>` | IJA15, CF24 |
+| A tree or tag id passed the 40-hex check and was recorded as the source | `exactCommit`: git must print the same full commit id | build test, AR25 |
+
+## Weight
+
+The page is 1,054,890 bytes gzipped (level 9) at 809520f; the website loads
+the same 57 scripts, about 1.0 MB gzipped. `LIMITS.gzipBytes` (1,100,000) is a
+ratchet: the build refuses a page over it, a planted 120 KB script turns the
+test red, and once the page is 100 KB under, the test asks for the budget to
+come down. Bundling and a first-load budget for the website are a separate
+thread ("Speed up first load with bundled scripts"); the artifact build
+inlines whatever `index.html` loads, so it picks those bundles up unchanged.
 
 ## Trade-offs and rejected routes
 
@@ -152,8 +176,22 @@ allows the microphone.
 - `tests/claude-artifact.spec.js`: the page in an emulated Claude frame
   (another origin, the sandbox without `allow-modals`, the measured policy,
   a fake `window.claude`), and at phone size with iPhone insets through CDP.
-- Mutation sets: `artifact` (22, Node, contracts job) and `artifactui` (20,
+- Mutation sets: `artifact` (25, Node, contracts job) and `artifactui` (27,
   browser, mutation matrix), all killed locally.
+- An independent review (four areas: build, host, website paths, tests; each
+  finding checked by a second reader) confirmed eight findings. Four were
+  defects, fixed in the rows above. Four were tests that could not fail:
+  IJA13 measured a 980 px frame (the emulated viewer had no viewport tag),
+  IJA12 passed on the static home even if the app's start threw, nothing ran
+  the app's own export through Claude's save, and the IJA1 mutants' filter
+  also ran eight other tests. Each now has a control and a mutant (CF25,
+  CF26, CF27). One finding was judged not real: a script outside
+  `<head>`/`<body>`, which no committed `index.html` has and the build test
+  on HEAD would catch.
+- IJA14 failed once at four workers: the app scrolls an opened exercise
+  itself, the stage grows as it fits, and `<html>` scrolls smoothly, so a
+  distance read once came out short. It now scrolls by what each row still
+  lacks until a reading finds both stuck (12 of 12 on repeat).
 
 What emulation cannot show: Claude's real frame on the desktop app, iOS and
 Android, and WebKit (only Chromium runs here). The probe artifact

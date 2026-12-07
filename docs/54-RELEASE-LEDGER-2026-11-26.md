@@ -371,3 +371,69 @@ assertions or call a serial result equivalent to a parallel performance proof.
 All six isolated C14 inputs were independently checked through JSON
 persistence against the real reader and exact retained mutation: correct
 rejects, mutant accepts; hosted integrated browser proof remains required.
+
+## 2026-12-07 — Score integrity: the numbers a learner sees (gap 6)
+
+Screen: score card, details form ("Más detalles"), History, coach focus and
+upgrade moments. Exercises: every one with a 1–5 slider (52; 47 rated only by
+the learner), s9 and s3 (pitch game), s1 (hold), s11 (swell), v7/v11
+(filler counts). Source: main `1421c88`; red tests first in `243b424`, fix in
+the commit after it on `claude/project-thread-xeaew4`. Detail, routes,
+evidence and trade-offs: [docs/66](66-SCORE-INTEGRITY.md).
+
+Actual vs expected on main: s9's measured accuracy 5 was replaced at the save
+by the game's 4; every s3 take saved accuracy 2 (its song mode turns the game
+off, and 0 ms heard read as 0 % in tune); one "Fácil" wrote 5 into every
+slider the learner left alone; an untouched form saved 6.0 / 10; 6.9 → 7.0
+drew ↑; a filler count of 1 was "your weakest skill" at 1 / 5, from two takes
+on one day; s1 saved and logged the engine's 12 s of fry and bridged gaps
+where the mode measured 2.9 s of clear /A/; an 8 s hold earned "Nuevo
+récord" and under 5 s set the focus "sostenidos ≥5s"; one swell peak rated
+pitch stability 5 / 5. Root cause shared by all: a value's origin was not
+kept, so a default, a copy of a tap, a game that heard nothing and a
+measurement looked the same. Shared paths: `applyMetricPatches`,
+`fillPitchGameScores`, `rateFeel`, `collectMetrics`, `VTMetrics.compute`,
+`storage.takeEntry`, `value-pulse` weakest/focus/moments, `sync.daysOf`.
+
+Routes: ratings with a source and a visible "not rated" state (chosen);
+keep the default 3 as an answer (rejected: a slider's start draws answers to
+itself, Liu & Conrad doi:10.1177/0894439319879132); rescore old takes
+(rejected: no provenance, AGENTS.md); an MDC-based arrow (no test-retest data
+yet: a 1.0 floor, under Farrar et al. 2001's 2 points, PMID 11690728); weakest
+skill from any take (rejected: Speyer et al. 2010, PMID 19111437, one day's
+trials are less reliable than two or three days').
+
+Trade-offs, all in docs/66: a tap weighs one row (s4 "Normal" 7.0 → 8.0);
+old takes keep their scores but stop feeding the weakest-skill tip; the arrow
+still compares takes rated differently; the 1.0 floor and the 2 s game floor
+are conventions; a retired metric id is never weakest; the mode overwrites a
+slider at Stop; s1 logs one hold per take; `hold_5`/`hold_10` and s1's "+1–2
+seconds" copy left for the curriculum owner.
+
+Negative controls and mutants: `tests/node/score-integrity.test.mjs` (10),
+`tests/node/score-integrity-sync.test.mjs` (2), `tests/score-integrity.spec.js`
+(12), each with the wrong behaviour and a valid neighbour. Mutants in
+`qa/mutants/score-integrity.mjs`: SCN1–17 ride `coaching` (22 of 22 killed,
+0.17 s each), SCB1–11 ride `scoring` (13 of 13 killed, 11.6 s each; SCB11
+judged alone). Survivors found and fixed on the way: the 7.1 − 6.1 "float
+trap" fixture was exact in IEEE 754 (8.2 − 7.2 is the real trap); row
+sources were untested in text; a keydown handler was dead code (removed).
+First ids SI/SB collided with other sets; renamed.
+
+Runs (local, Chromium from Playwright's pinned build, 2026-12-07): `npm run
+lint` green; `npm run test:core` 1687 tests, 1683 pass, 0 fail, 4 existing
+payment TODOs; 45 affected browser specs (every spec reading the form, the
+score card, holds, value pulse, plus target-size, focus-not-obscured and
+phone-fit) 833 of 833 pass. Hosted CI is not yet run on the rebased head.
+
+Red team (five lenses, docs/66): malformed stored sources and feel keys;
+re-rate and refused-tap interruptions; an unrated slider showed a thumb at 3
+(attack) → bare track, accent-pixel test and SCB11 (defense) → green with the
+mutant killed (retest); float and sample-size errors; no new data leaves the
+device. Aesthetic (four passes): 1280, 360, 640 at 2× and es/en; no overflow;
+forced colours fall back to the system slider. Chromium only, not a human,
+Safari or device sign-off.
+
+Remaining gates: rebase after #66 (its `state.rate.pitch` replaces the live
+game read; the stand-in test already sets it), #67 (`weakestOf` and the
+self-report effort answer) and #76 (rebuild bundles), then hosted CI.

@@ -256,6 +256,8 @@
         perfects: Math.round(this.perfects),
         goods: Math.round(this.goods),
         accuracyPct: this.accuracyPct(),
+        // How much singing the accuracy is over: 0 is "heard nothing", not 0 % (gap 6)
+        scoredMs: this.totalMs,
         lockProgress: this.lockProgress,
         quality: this.lastQuality,
         flash,

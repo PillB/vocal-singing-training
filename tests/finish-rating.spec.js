@@ -118,7 +118,8 @@ const records = (page, id) =>
         takes: hist.length,
         score: hist[0]?.score ?? null,
         auto: !!hist[0]?.auto,
-        metrics: hist[0]?.metrics || null
+        metrics: hist[0]?.metrics || null,
+        feel: hist[0]?.feel || null
       };
     },
     { id, today: TODAY }
@@ -215,13 +216,15 @@ test.describe("Rating: one tap after a take", () => {
     await page.locator('.rate-btn[data-feel="ok"]').click();
     await expect(page.locator('.rate-btn[data-feel="ok"]')).toHaveAttribute("aria-pressed", "true");
     await expect(page.locator("#score-result")).toBeVisible();
-    await expect(page.locator("#score-result .score-big")).toHaveText("7.0 / 10");
+    // The minutes 5/5 and the tap's 3/5, each once: 8.0. The tap no longer
+    // answers the three sliders too (gap 6: 5+3+3+3 of 20 read 7.0).
+    await expect(page.locator("#score-result .score-big")).toHaveText("8.0 / 10");
     await expect(page.locator("#score-result")).toContainText("Cómo te fue: Normal");
     // Minutes are full marks for a full 1:30 step, not 2/5 against 5 minutes.
     const minutes = page.locator("#score-result .breakdown li").first();
     await expect(minutes).toContainText("1:30 de 1:30 ✓");
     await expect(minutes.locator("strong")).toHaveText("5/5");
-    await expect(page.locator("#rate-note")).toContainText("Guardado: 7.0 / 10");
+    await expect(page.locator("#rate-note")).toContainText("Guardado: 8.0 / 10");
     await expect(page.locator("#btn-rate-skip")).toBeHidden();
     await expect(page.locator("#ps-routine-next")).toBeVisible();
     // The way on follows the score, not the breakdown, and is brought on
@@ -248,11 +251,12 @@ test.describe("Rating: one tap after a take", () => {
     // One take, rated in place; the day counted once.
     let after = await records(page, "s4-lip-trills");
     expect(after.takes).toBe(1);
-    expect(after.score).toBe(7);
+    expect(after.score).toBe(8);
     expect(after.auto).toBe(false);
     expect(after.day.n).toBe(n0);
     // Stored values keep their shape: plain numbers as strings, English ids.
-    expect(after.metrics).toEqual({ duration: "2", ease: "3", steadiness: "3", transfer: "3" });
+    // The sliders nobody moved stay unrated (""), not the tap's 3 (gap 6).
+    expect(after.metrics).toEqual({ duration: "2", ease: "", steadiness: "", transfer: "" });
 
     // A mis-tap is changed in place.
     await page.locator('.rate-btn[data-feel="easy"]').click();
@@ -328,7 +332,8 @@ test.describe("Rating: one tap after a take", () => {
     await page.keyboard.press("Tab");
     await page.keyboard.press("Enter");
     await expect(page.locator('.rate-btn[data-feel="ok"]')).toHaveAttribute("aria-pressed", "true");
-    await expect(page.locator("#score-result .score-big")).toHaveText("7.0 / 10");
+    // The minutes 5/5 and "Normal" 3/5 (gap 6: the tap no longer answers the sliders)
+    await expect(page.locator("#score-result .score-big")).toHaveText("8.0 / 10");
     const after = await records(page, "s4-lip-trills");
     expect(after.takes).toBe(1);
     expect(after.day.n).toBe(n0);
@@ -406,7 +411,9 @@ test.describe("Rating: one tap after a take", () => {
     const r = await records(page, "s4-lip-trills");
     expect(r.takes).toBe(1);
     expect(r.day.n).toBe(1);
-    expect(r.metrics).toMatchObject({ ease: "2", steadiness: "2", transfer: "2" });
+    // "Me costó" is kept as the take's answer, not copied into each slider as 2 (gap 6)
+    expect(r.metrics).toMatchObject({ ease: "", steadiness: "", transfer: "" });
+    expect(r.feel).toBe("hard");
   });
 
   test("the header's tour on an exercise leaves it the way Back does, asking first", async ({ page }) => {

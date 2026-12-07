@@ -5,7 +5,9 @@
  * Wrong behaviours these reject, each seen on main (1421c88):
  *  - s9: the mode measured accuracy 5, and the save wrote the pitch game's own
  *    reading over it (4 here; 2 when the game had heard nothing);
- *  - s3: a take the game heard nothing in saved accuracy 2 of 5;
+ *  - s3: a take the game heard nothing in saved accuracy 2 of 5, and s3's song
+ *    mode turns the game off, so that was every s3 take, sung or silent;
+ *  - the game's reading replaced an accuracy the learner had answered;
  *  - one tap on "Fácil" copied 5 into every self-rating the learner never moved;
  *  - "Guardar con estos detalles" on an untouched form saved each slider's
  *    starting 3, so v5 read 6.0 / 10 for a take nobody rated;
@@ -91,6 +93,30 @@ const form = (page) =>
     )
   );
 
+/**
+ * Pixels of the accent colour (#6eb4e8, a slider's thumb) in a screenshot of `locator`: an unrated slider has none,
+ * a rated one shows its thumb. Read back through a canvas, as no PNG decoder ships with the tests.
+ */
+async function accentPixels(page, locator) {
+  const png = (await locator.screenshot()).toString("base64");
+  return page.evaluate(async (b64) => {
+    const img = new Image();
+    img.src = `data:image/png;base64,${b64}`;
+    await img.decode();
+    const c = document.createElement("canvas");
+    c.width = img.width;
+    c.height = img.height;
+    const g = c.getContext("2d");
+    g.drawImage(img, 0, 0);
+    const px = g.getImageData(0, 0, c.width, c.height).data;
+    let n = 0;
+    for (let i = 0; i < px.length; i += 4) {
+      if (Math.abs(px[i] - 110) < 30 && Math.abs(px[i + 1] - 180) < 30 && Math.abs(px[i + 2] - 232) < 30) n++;
+    }
+    return n;
+  }, png);
+}
+
 test.describe("score integrity", () => {
   test.describe.configure({ timeout: 90_000 });
 
@@ -109,6 +135,8 @@ test.describe("score integrity", () => {
       return String(p >= 80 ? 5 : p >= 60 ? 4 : p >= 40 ? 3 : 2);
     });
     expect(game, "precondition: the game's own reading is another number").not.toBe(measured);
+    // A click that leaves the measured value where it was is not the learner's own rating of it
+    await page.locator("#m-accuracy").dispatchEvent("click");
     await page.locator('.rate-btn[data-feel="easy"]').click();
     await expect(page.locator("#score-result")).toBeVisible();
     const s = await saved(page, "s9-pitch-match");
@@ -140,6 +168,64 @@ test.describe("score integrity", () => {
     expect(s.take.sources?.accuracy).toBeUndefined();
     // Control: the tap is kept, as itself
     expect(s.take.feel).toBe("easy");
+  });
+
+  test("s3: a sung take leaves accuracy to the learner (its song mode runs no pitch game)", async ({ page }) => {
+    await boot(page);
+    await open(page, "s3-song-stanzas");
+    await sing(page, "songPhrases", 16500);
+    // Precondition: s3's song mode turns the game off, so it heard nothing however well the take went
+    expect(await page.evaluate(() => window.VTApp.getState().pitchGame?.snapshot().scoredMs ?? 0)).toBe(0);
+    await page.locator("#rate-more").evaluate((el) => (el.open = true));
+    await page.locator("#btn-complete").click();
+    await expect(page.locator("#score-result")).toBeVisible();
+    let s = await saved(page, "s3-song-stanzas");
+    // Wrong (main): every s3 take saved accuracy 2 of 5, sung or not, and s3 read as the weakest skill
+    expect(s.take.metrics.accuracy).toBe("");
+    expect(s.take.sources?.accuracy).toBeUndefined();
+    // Control: the learner's own answer is saved, as theirs
+    await page.locator("#m-accuracy").focus();
+    await page.keyboard.press("Home");
+    await expect(page.locator('.scale-val[data-for="accuracy"]')).toHaveText("1");
+    await page.locator("#btn-complete").click();
+    s = await saved(page, "s3-song-stanzas");
+    expect(s.takes, "the same take, rated again").toBe(1);
+    expect(s.take.metrics.accuracy).toBe("1");
+    expect(s.take.sources.accuracy).toBe("self");
+  });
+
+  // No shipped exercise runs the game into a slider its mode does not measure today (s3's song mode turns it off,
+  // s9's mode measures its own), so the game here is a stand-in that heard 5 s of singing, 90 % in tune.
+  test("the game's reading fills a slider left alone, never the learner's own answer", async ({ page }) => {
+    await boot(page, { clock: true });
+    await open(page, "s3-song-stanzas");
+    await start(page);
+    await page.clock.fastForward(17000);
+    await page.locator("#btn-practice-stop").click();
+    await expect.poll(() => live(page)).toBe(false);
+    await page.evaluate(() => {
+      const snap = { scoredMs: 5000, accuracyPct: 90, maxCombo: 50 };
+      const st = window.VTApp.getState();
+      st.pitchGame = { snapshot: () => snap, accuracyPct: () => snap.accuracyPct };
+      // Where the rating reads the stopped take's game once #66 lands
+      st.rate.pitch = snap;
+    });
+    await page.locator("#rate-more").evaluate((el) => (el.open = true));
+    // Control: left alone, the save takes the game's reading, as measured
+    await page.locator("#btn-complete").click();
+    await expect(page.locator("#score-result")).toBeVisible();
+    let s = await saved(page, "s3-song-stanzas");
+    expect(s.take.metrics.accuracy).toBe("5");
+    expect(s.take.sources.accuracy).toBe("measured");
+    // The learner answers 1, a number the game never writes
+    await page.locator("#m-accuracy").focus();
+    await page.keyboard.press("Home");
+    await page.locator("#btn-complete").click();
+    s = await saved(page, "s3-song-stanzas");
+    expect(s.takes).toBe(1);
+    // Wrong: the save writes the game's 5 over the learner's 1
+    expect(s.take.metrics.accuracy).toBe("1");
+    expect(s.take.sources.accuracy).toBe("self");
   });
 
   test("one tap does not answer the sliders: v5 Fácil keeps them unrated and counts the tap once", async ({ page }) => {
@@ -183,6 +269,8 @@ test.describe("score integrity", () => {
     const before = await form(page);
     expect(before.personaReady.shown).toBe("—");
     await expect(page.locator("#m-personaReady")).toHaveAttribute("aria-valuetext", "Sin calificar");
+    // ...and shows no thumb: one waiting in the middle reads as a 3 nobody gave
+    expect(await accentPixels(page, page.locator("#m-personaReady")), "an unrated slider shows no thumb").toBe(0);
     await page.locator("#btn-complete").click();
     await expect(page.locator("#score-result")).toBeVisible();
     // Wrong (main): "6.0 / 10" from three untouched 3s
@@ -200,11 +288,17 @@ test.describe("score integrity", () => {
     await page.keyboard.press("ArrowRight");
     await page.keyboard.press("ArrowLeft");
     await expect(page.locator('.scale-val[data-for="storyStructure"]')).toHaveText("3");
+    // Control: an answered slider shows its thumb (the detector sees one)
+    expect(await accentPixels(page, page.locator("#m-storyStructure")), "an answered slider shows its thumb").toBeGreaterThan(40);
+    // ...and so is a click on the middle of a track, which leaves it at 3 and fires no input event
+    await page.locator("#m-confidence").click();
+    expect(await page.locator("#m-confidence").inputValue(), "precondition: the click left the value at 3").toBe("3");
+    await expect(page.locator('.scale-val[data-for="confidence"]')).toHaveText("3");
     await page.locator("#btn-complete").click();
     const rated = await saved(page, "v5-neutral-ears");
     expect(rated.takes).toBe(1);
-    expect(rated.take.metrics.storyStructure).toBe("3");
-    expect(rated.take.sources).toEqual({ storyStructure: "self" });
+    expect(rated.take.metrics).toEqual({ personaReady: "", storyStructure: "3", confidence: "3" });
+    expect(rated.take.sources).toEqual({ storyStructure: "self", confidence: "self" });
     expect(rated.take.score).toBe(6);
   });
 

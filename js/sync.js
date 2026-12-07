@@ -795,7 +795,7 @@
         const day = days[key] || (days[key] = { sec: 0, n: 0, ex: [] });
         day.sec += Math.max(0, Number(h.durationSec) || 0);
         day.n += 1;
-        if (h.score !== null && h.score !== undefined) day.saved = true;
+        if ((h.score !== null && h.score !== undefined) || h.rated) day.saved = true;
         if (!day.ex.includes(ex)) day.ex.push(ex);
       }
     }

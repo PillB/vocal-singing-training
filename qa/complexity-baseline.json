@@ -27,12 +27,6 @@
     },
     {
       "file": "js/app.js",
-      "sha": "5a0ed532040d91687fe17a831ed7e8318d7b667848187c2c23abeb00632ce394",
-      "complexity": 18,
-      "name": "Async function 'onChallengeNoteLocked'"
-    },
-    {
-      "file": "js/app.js",
       "sha": "bf50749a2909998ed32e92fe49d07586a2ef24aa689ead139d0f184fc5fde8c5",
       "complexity": 45,
       "name": "Async function 'renderAbResults'"
@@ -60,12 +54,6 @@
       "sha": "884d50512b7850b177eff8f8300d4344243fe43b22c2380820d4cbd7df161b98",
       "complexity": 17,
       "name": "Function 'exerciseSummary'"
-    },
-    {
-      "file": "js/app.js",
-      "sha": "fd51c793293c338bb53e96ab8f2169b8e6816ecae60c3c6c7b93893afa17ebaa",
-      "complexity": 28,
-      "name": "Function 'paintScore'"
     },
     {
       "file": "js/app.js",
@@ -204,12 +192,6 @@
       "sha": "14b996c539fe19739f3e460e5be53f82e54d819e2dd0e4887b7c41bac17ce9b6",
       "complexity": 19,
       "name": "Async function 'refresh'"
-    },
-    {
-      "file": "js/metrics.js",
-      "sha": "d82e29109b17a032d95817c9fc44f3480b69ce6684687c3172fbd0eec12af83a",
-      "complexity": 36,
-      "name": "Method 'compute'"
     },
     {
       "file": "js/pitch-game.js",
@@ -545,12 +527,6 @@
       "file": "js/practice-modes.js",
       "sha": "100c9198aa3ad4101b40ac512044c87c59824cd18f191c1fe0e2e6e07e70a58d",
       "complexity": 18,
-      "name": "Method 'onStop'"
-    },
-    {
-      "file": "js/practice-modes.js",
-      "sha": "32f3706646855fce2af256da006a8aa9a2a94d67aacba24817b0c1248860775b",
-      "complexity": 17,
       "name": "Method 'onStop'"
     },
     {
@@ -1278,12 +1254,6 @@
       "sha": "c3fe8848271351da6b199063bc2d581d8d0d0abb093ed481634fb9fafcc51b60",
       "complexity": 16,
       "name": "Function 'packSteps'"
-    },
-    {
-      "file": "js/value-pulse.js",
-      "sha": "f722f11ddcc8a59d6c1d9eeb96db9ac1b7e2bf7a6643381b8964279aa21fb2fa",
-      "complexity": 16,
-      "name": "Function 'suggestUpgradeMoment'"
     },
     {
       "file": "js/voice-features.js",

@@ -185,7 +185,37 @@
     };
     if (prev) entry.updatedAt = now;
     if (result.auto) entry.auto = true;
-    return entry;
+    return Object.assign(entry, ratingFields(result, entry.score));
+  }
+
+  /**
+   * What a rated take keeps about its rating (gap 6): the one-tap answer, where
+   * each value came from ("measured", "self", and "tap" for the answer itself),
+   * and `rated` for a take the learner rated with nothing scored ("—"), which
+   * is not an automatic credit, the other take with no score (sync's day
+   * rebuild reads it).
+   */
+  function ratingFields(result, score) {
+    const out = {};
+    if (!result.auto && score === null && result.rated) out.rated = true;
+    if (ONE_TAP.includes(result.feel)) out.feel = result.feel;
+    const sources = cleanSources(result.sources);
+    if (sources) out.sources = sources;
+    return out;
+  }
+
+  /** The one-tap answers a take can keep. */
+  const ONE_TAP = ["easy", "ok", "hard"];
+  const SOURCE_KINDS = ["measured", "self", "tap"];
+
+  /** A take's sources as plain id → kind pairs, or null when none is usable. */
+  function cleanSources(raw) {
+    if (!raw || typeof raw !== "object") return null;
+    const out = {};
+    Object.keys(raw).forEach((k) => {
+      if (k !== "__proto__" && SOURCE_KINDS.includes(raw[k])) out[k] = raw[k];
+    });
+    return Object.keys(out).length ? out : null;
   }
 
   const Storage = {
@@ -384,6 +414,8 @@
       }
       row.history = row.history.slice(0, 50);
       if (entry.score != null) row.lastScore = entry.score;
+      // A take re-rated to "not scored" is not the last score any more
+      else if (prev && row.lastScore === prev.score) row.lastScore = row.history.find((h) => h && h.score != null)?.score ?? null;
       if (!row.lastAt || entry.at > row.lastAt) row.lastAt = entry.at;
       writeSynced(LS.progress, all);
       return entry;

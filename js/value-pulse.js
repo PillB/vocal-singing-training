@@ -105,6 +105,65 @@
     };
   }
 
+  /** Where a stored value came from that makes it a rating of that skill: measured, or the learner's own. */
+  const RATED_SOURCES = ["measured", "self"];
+
+  /** At least this many ratings, on at least this many days, before a skill is called the weakest. */
+  const WEAKEST_MIN_TAKES = 3;
+  const WEAKEST_MIN_DAYS = 2;
+
+  /**
+   * A 1–5 rating the take kept of skill `k`, or null. Only a catalogue scale
+   * metric is a skill rating (a count of filler words is not: 1 is good news),
+   * and only a value whose source says it was measured or the learner's own:
+   * a take saved before sources were kept cannot tell a rating from the
+   * slider's untouched 3 or a copy of one tap.
+   */
+  function skillRating(h, k, def) {
+    if (def.type !== "scale" || def.selfReport) return null;
+    if (!RATED_SOURCES.includes(h.sources?.[k])) return null;
+    const v = Number(h.metrics[k]);
+    return Number.isFinite(v) && v >= 1 && v <= 5 && String(h.metrics[k]).trim() !== "" ? v : null;
+  }
+
+  /**
+   * The lowest-averaging skill over each exercise's last eight takes, for the
+   * weakest-skill tip; none until a skill has WEAKEST_MIN_TAKES ratings on
+   * WEAKEST_MIN_DAYS days. One day is that day's voice and room, not a skill:
+   * for maximum phonation time, the mean of five trials on one day had a
+   * reliability of 0.84, and spread over three days 0.94 (Speyer et al. 2010,
+   * PMID 19111437).
+   */
+  function weakestOf(progress) {
+    const acc = {};
+    const defs = new Map();
+    const defOf = (k) => (defs.has(k) ? defs.get(k) : defs.set(k, metricDef(k)).get(k));
+    Object.keys(progress).forEach((exId) => {
+      (progress[exId]?.history || []).slice(0, 8).forEach((h) => {
+        if (!h || !h.metrics) return;
+        Object.keys(h.metrics).forEach((k) => {
+          const v = skillRating(h, k, defOf(k));
+          if (v == null) return;
+          const a = acc[k] || (acc[k] = { sum: 0, n: 0, days: new Set() });
+          a.sum += v;
+          a.n += 1;
+          a.days.add(takeDay(h));
+        });
+      });
+    });
+    let weakestMetric = null;
+    let weakestAvg = 6;
+    Object.keys(acc).forEach((k) => {
+      const a = acc[k];
+      if (a.n < WEAKEST_MIN_TAKES || a.days.size < WEAKEST_MIN_DAYS) return;
+      if (a.sum / a.n < weakestAvg) {
+        weakestAvg = a.sum / a.n;
+        weakestMetric = k;
+      }
+    });
+    return { weakestMetric, weakestAvg };
+  }
+
   function compute() {
     const progress = global.VTStorage?.getProgress?.() || {};
     const holds = global.VTStorage?.getHoldLogs?.() || [];
@@ -177,29 +236,8 @@
     const minutes = Math.round(totalSec / 60);
     const avgScore = lastScoreN ? lastScoreSum / lastScoreN : null;
 
-    // Metric averages from recent history (for weakest-skill tip)
-    const metricSums = {};
-    const metricNs = {};
-    Object.keys(progress).forEach((exId) => {
-      (progress[exId].history || []).slice(0, 8).forEach((h) => {
-        const m = h.metrics || {};
-        Object.keys(m).forEach((k) => {
-          const v = Number(m[k]);
-          if (!Number.isFinite(v) || v < 1 || v > 5) return;
-          metricSums[k] = (metricSums[k] || 0) + v;
-          metricNs[k] = (metricNs[k] || 0) + 1;
-        });
-      });
-    });
-    let weakestMetric = null;
-    let weakestAvg = 6;
-    Object.keys(metricNs).forEach((k) => {
-      const avg = metricSums[k] / metricNs[k];
-      if (avg < weakestAvg) {
-        weakestAvg = avg;
-        weakestMetric = k;
-      }
-    });
+    // The weakest skill, from enough of its own ratings (weakestOf)
+    const { weakestMetric, weakestAvg } = weakestOf(progress);
 
     // 28-day sparkline buckets (sessions per day)
     const spark = sparkline(progress);
@@ -288,7 +326,8 @@
         if (def) return def;
       }
     }
-    // Not in the catalogue any more: "pitchComfort" reads "Pitch comfort".
+    // Not in the catalogue any more: "retiredSkill" reads "Retired skill" (and,
+    // with no type, is never named the weakest: weakestOf).
     const words = String(id).replace(/([a-z0-9])([A-Z])/g, "$1 $2").toLowerCase();
     return { id, label: words.charAt(0).toUpperCase() + words.slice(1) };
   }
@@ -317,11 +356,10 @@
         ? "Foco: practica 2 días seguidos — la consistencia supera la intensidad."
         : "Focus: practice 2 days in a row — consistency beats intensity.";
     }
-    if (s.bestHoldSec > 0 && s.bestHoldSec < 5) {
-      return isEs
-        ? "Foco: sostenidos suaves ≥5s (aire libre, sin empujar)."
-        : "Focus: easy holds ≥5s (free air, no push).";
-    }
+    // No focus on seconds held (gap 6): the engine's holds count fry and gaps
+    // it bridged, and a longer hold is not a better voice. A goal of seconds
+    // invites pushing on to the end of the breath, the max-duration chase the
+    // breath exercises already refuse (tests/node/technical-coaching.test.mjs).
     if (s.weakestMetric) {
       return isEs
         ? `Foco: tu métrica más baja reciente es «${metricName(s.weakestMetric)}» (~${s.weakestAvg.toFixed(1)}/5). Repite ese ejercicio con calma.`
@@ -496,9 +534,7 @@
     if (s.sessions >= 3 && s.sessions < 20) {
       return { id: "sessions_3", priority: 5, sessions: s.sessions };
     }
-    if (s.bestHoldSec >= 8) {
-      return { id: "hold_pr", priority: 4, bestHoldSec: s.bestHoldSec };
-    }
+    // No "new record" moment for seconds held: see coachFocus.
     if (s.checkIns >= 2) {
       return { id: "plan_active", priority: 3 };
     }

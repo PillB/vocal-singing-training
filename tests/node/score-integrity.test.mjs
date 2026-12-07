@@ -78,6 +78,14 @@ test("each row says where its number came from: measured, one tap or the learner
   });
   const src = Object.fromEntries(r.breakdown.map((b) => [b.id, b.source || null]));
   assert.deepEqual(src, { matches: "measured", accuracy: "measured", precision: "self", feel: "tap" });
+  // The learner reads it on the row (keys read as themselves here: no i18n is loaded)
+  const detail = Object.fromEntries(r.breakdown.map((b) => [b.id, b.detail]));
+  assert.equal(detail.accuracy, "5 / 5 · metrics.src.measured");
+  assert.equal(detail.precision, "4 / 5 · metrics.src.self");
+  assert.match(detail.feel, / · metrics\.src\.tap$/);
+  // Control: a value with no known source says nothing about one
+  const bare = w.VTMetrics.compute(defs, { accuracy: "5" }, { sources: { accuracy: "guess" } });
+  assert.equal(bare.breakdown.find((b) => b.id === "accuracy").detail, "5 / 5");
 });
 
 test("the progress arrow moves only for a change of 1.0 or more (until a measured MDC exists)", () => {
@@ -91,9 +99,11 @@ test("the progress arrow moves only for a change of 1.0 or more (until a measure
   // Controls: a whole point either way is a change...
   assert.equal(change(6.0, 7.0), "up");
   assert.equal(change(7.0, 6.0), "down");
-  // ...also where the subtraction in floating point lands just under 1 (7.1 - 6.1 = 0.99999...)
-  assert.equal(change(6.1, 7.1), "up");
-  assert.equal(change(7.1, 6.1), "down");
+  // ...also where the subtraction in floating point lands just under 1 (8.2 - 7.2 = 0.9999999999999991)
+  assert.ok(8.2 - 7.2 < 1, "control: the trap is real in this engine");
+  assert.equal(change(7.2, 8.2), "up");
+  assert.equal(change(8.2, 7.2), "down");
+  assert.equal(change(0.4, 1.4), "up");
   // Nothing to compare with is no arrow
   assert.equal(change(null, 7), null);
   assert.equal(change(7, null), null);
@@ -177,6 +187,9 @@ test("weakest skill reads only ratings that say where they came from", () => {
   // Control: measured values count like the learner's own
   const measured = { "v5-neutral-ears": { completedCount: 3, history: days.map((d) => take(d, { personaReady: "2" }, "measured")) } };
   assert.equal(pulse({ ...measured, ...rated }).compute().weakestMetric, "personaReady");
+  // An id the catalogue no longer has is no known 1–5 skill, however it was saved
+  const retired = { "v5-neutral-ears": { completedCount: 3, history: days.map((d) => take(d, { retiredSkill: "1" })) } };
+  assert.equal(pulse({ ...retired, ...rated }).compute().weakestMetric, "clarityPen");
 });
 
 test("no hold-seconds rewards: no 'new record' moment and no 'holds ≥5 s' focus", () => {
@@ -221,4 +234,52 @@ test("pitch stability under a swell needs 3 measured peaks, not 1 or 2", () => {
   assert.equal(swellStop([4, -6, 30]).pitchStable, 5);
   // ...and the count of swells is written whatever the peaks
   assert.equal(swellStop([4]).swells, 1);
+});
+
+/** The shipped js/storage.js over a localStorage that is a Map. */
+function storage() {
+  const data = new Map();
+  const window = {
+    localStorage: { getItem: (k) => (data.has(k) ? data.get(k) : null), setItem: (k, v) => data.set(k, String(v)), removeItem: (k) => data.delete(k) },
+    addEventListener() {},
+    dispatchEvent() {},
+    document: { documentElement: { dataset: {} } }
+  };
+  const ctx = { window, localStorage: window.localStorage, crypto: { randomUUID: () => `id${++seq}` }, console, Math, Number, String, Object, Array, JSON, Date };
+  ctx.self = window;
+  runInNewContext(read("js/storage.js"), ctx);
+  return window.VTStorage;
+}
+
+test("a saved take keeps where its numbers came from, and an unscored re-rate takes back the last score", () => {
+  const S = storage();
+  const first = S.saveExerciseResult("v4-articulation-pen", {
+    metrics: { clarityPen: "3", clarityAfter: "4" },
+    score: 7,
+    feel: "ok",
+    // As a synced or hand-edited store could hold them: an own "__proto__" key and a kind no one writes
+    sources: JSON.parse('{"clarityPen":"self","clarityAfter":"measured","feel":"tap","__proto__":"self","junk":"guess"}')
+  });
+  // Wrong (main): the take kept no feel and no sources, so a tap's copy read as a rating
+  assert.equal(first.feel, "ok");
+  assert.deepEqual(JSON.parse(JSON.stringify(first.sources)), { clarityPen: "self", clarityAfter: "measured", feel: "tap" });
+  assert.equal(S.getProgress()["v4-articulation-pen"].lastScore, 7);
+  // The same take rated again with its numbers cleared: "not rated", and 7 is no longer its last score
+  const again = S.saveExerciseResult("v4-articulation-pen", { replaceId: first.id, metrics: { clarityPen: "", clarityAfter: "" }, score: null, rated: true });
+  assert.equal(again.id, first.id);
+  assert.equal(again.score, null);
+  assert.equal(again.rated, true);
+  assert.equal(again.feel, undefined);
+  const row = S.getProgress()["v4-articulation-pen"];
+  assert.equal(row.completedCount, 1);
+  // Wrong: lastScore stays 7 and the next take's arrow compares with a score that is gone
+  assert.equal(row.lastScore, null);
+  // Control: an older scored take is the last score left
+  const S2 = storage();
+  S2.saveExerciseResult("v4-articulation-pen", { metrics: { clarityPen: "2" }, score: 5 });
+  const t2 = S2.saveExerciseResult("v4-articulation-pen", { metrics: { clarityPen: "3" }, score: 6 });
+  S2.saveExerciseResult("v4-articulation-pen", { replaceId: t2.id, metrics: { clarityPen: "" }, score: null, rated: true });
+  assert.equal(S2.getProgress()["v4-articulation-pen"].lastScore, 5);
+  // An automatic credit is not a rated take
+  assert.equal(S2.saveExerciseResult("v4-articulation-pen", { auto: true, score: null, rated: true }).rated, undefined);
 });

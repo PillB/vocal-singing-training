@@ -511,7 +511,21 @@ test.describe("Análisis Pro and the coach summary", () => {
     const ago = (days) => new Date(Date.now() - days * 86400000).toISOString();
     const progress = {
       "s4-lip-trills": takesRow(5, 7, ago(1), { prefix: "a" }),
-      "s9-pitch-match": takesRow(4, 5, ago(2), { prefix: "b", metrics: { pitchComfort: 2, accuracy: 3 } }),
+      // Pitch comfort rated low on two days (gap 6: the weakest skill needs 3 takes on 2 days, and ratings that
+      // say where they came from). retiredSkill is in no exercise any more: it cannot be told from a count, so
+      // even at 1 it is never named the weakest.
+      "s9-pitch-match": {
+        ...takesRow(4, 5, ago(2), { prefix: "b" }),
+        history: [ago(2), ago(2), ago(3), ago(3)].map((at, i) => ({
+          id: `b-${i}`,
+          at,
+          metrics: { retiredSkill: 1, pitchComfort: 2, accuracy: 3 },
+          sources: { retiredSkill: "self", pitchComfort: "self", accuracy: "measured" },
+          score: 5,
+          notes: "",
+          durationSec: 90
+        }))
+      },
       "v1-diction": takesRow(3, 6, ago(3), { prefix: "c" })
     };
     return {
@@ -544,6 +558,7 @@ test.describe("Análisis Pro and the coach summary", () => {
     expect(text).toContain("foco «Afinación»");
     expect(text).not.toContain("Pitch accuracy");
     expect(text).toContain("«Comodidad de tono»");
+    expect(text).not.toMatch(/retired/i);
     expect(text).not.toMatch(/«[a-z]+[A-Z][A-Za-z]*»/);
   });
 
@@ -554,6 +569,7 @@ test.describe("Análisis Pro and the coach summary", () => {
     expect(text).toMatch(/Recent avg score: \d+\.\d\/10\./);
     expect(text).toContain("focus “Pitch accuracy”");
     expect(text).toContain("“Pitch comfort”");
+    expect(text).not.toMatch(/retired/i);
     expect(text).not.toMatch(/“[a-z]+[A-Z][A-Za-z]*”/);
   });
 

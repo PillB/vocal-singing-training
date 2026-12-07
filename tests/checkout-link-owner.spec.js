@@ -781,8 +781,11 @@ test.describe("round three: a claim running in another tab, and Salir on a page 
     const res = await a.evaluate(() => window.__claim);
     expect(res.ok).toBe(true);
     expect(await keptNow(a)).toEqual({ licence: true, purchase: "active" });
-    expect(await licenceNow(a)).toEqual({ pro: true, provider: "creem", accountId: null });
-    await expect.poll(() => licenceNow(b), { message: "tab B takes it up from storage" }).toEqual({ pro: true, provider: "creem", accountId: null });
+    // Since PR #69 a licence that lands after the account has answered is linked to that account at once, and the
+    // licence the link brings back names it.
+    await expect.poll(() => worker.owner, { message: "the purchase is Ana's on the worker" }).toBe(ANA.id);
+    await expect.poll(() => licenceNow(a)).toEqual({ pro: true, provider: "creem", accountId: ANA.id });
+    await expect.poll(() => licenceNow(b), { message: "tab B takes it up from storage" }).toEqual({ pro: true, provider: "creem", accountId: ANA.id });
   });
 
   for (const salir of [true, false]) {

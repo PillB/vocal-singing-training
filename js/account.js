@@ -237,6 +237,16 @@
   }
 
   /**
+   * Whether storage holds the session this tab holds (none counts, signed
+   * out): only then are the records kept beside it, the remembered plan, this
+   * tab's to write and to follow. Read from storage, not `sessionStored`: a
+   * tab that has not heard another tab's sign-in yet still thinks it is.
+   */
+  function storageHoldsMine() {
+    return (readSession()?.token || null) === (session?.token || null);
+  }
+
+  /**
    * The remembered kind of access, or null. A record whose period has already
    * ended is dropped: a stale "gifted month" label outliving the gift is the
    * mistake this whole record exists to prevent, in the other direction.
@@ -260,11 +270,7 @@
 
   function writeLastPlan(ent) {
     lastPlan = null;
-    try {
-      if (!ent || ent.pro !== true) {
-        localStorage.removeItem(LS_PLAN_KEY);
-        return;
-      }
+    if (ent && ent.pro === true) {
       // Only the four fields the wording needs. No email, no ids, no token.
       lastPlan = {
         pro: true,
@@ -273,7 +279,16 @@
         source: ent.source || null,
         periodEnd: Number.isFinite(ent.periodEnd) ? ent.periodEnd : null
       };
-      localStorage.setItem(LS_PLAN_KEY, JSON.stringify(lastPlan));
+    }
+    // The stored record is the stored session's, and that session's open tabs
+    // follow it (followStoredPlan). A tab whose own session storage could not
+    // keep (storage full) keeps its plan in memory: its answer, written or
+    // removed there (a removal needs no room), was read in the other account's
+    // tabs as theirs (RT4-W-1).
+    if (!storageHoldsMine()) return;
+    try {
+      if (lastPlan) localStorage.setItem(LS_PLAN_KEY, JSON.stringify(lastPlan));
+      else localStorage.removeItem(LS_PLAN_KEY);
     } catch {
       /* private mode: the label just falls back to the licence's own reading */
     }
@@ -314,6 +329,8 @@
    * Tell the listeners. `how.followed` marks a session this tab took up from
    * storage after another tab signed in or out: the shared records (whose the
    * practice is, the handover) are that tab's to write, not this one's.
+   * `how.followedPlan` marks the plan another tab stored for this session:
+   * that tab had it from the worker, and syncs on it.
    */
   function emit(how) {
     const state = getState();
@@ -495,13 +512,17 @@
    * A checkout still waiting to be claimed goes too: claimed after sign-out,
    * it would be linked to whoever signs in next on this browser. A pending
    * link stays, but names its account, and only that account retries it.
+   * `refused`: the worker refused the session (401), which is not a
+   * sign-out (VG-88), so a paid licence no account brought stays; see
+   * storedUnlinkedPurchase().
+   * @param {{refused?: boolean}} [how] Why the session goes.
    */
-  function forget() {
+  function forget(how) {
     session = null;
     snapshot = null;
     writeSession(null);
     writeLastPlan(null);
-    forgetLicence();
+    if (!(how?.refused && storedUnlinkedPurchase())) forgetLicence();
     emit();
   }
 
@@ -519,6 +540,32 @@
       else localStorage.removeItem(LICENCE_KEY);
     } catch {
       /* private mode */
+    }
+  }
+
+  /**
+   * Whether the stored licence is a paid one that no account brought: a
+   * token minted for an account carries `accountId`, and one claimed from a
+   * checkout not bound to an account (a pasted payment link, or bought
+   * signed out) does not. A refused session keeps it: once its claim has
+   * landed it is the only copy of the purchase in this browser (billing has
+   * dropped the checkout id, and a link written before the account answered
+   * names only the session that lapsed), and the buyer's next sign-in links
+   * it by id (adopt, VG-83). Dropped, the purchase reached no account
+   * (RT4-XT-1). Read from what is stored, on every page alike: admin.html
+   * and guide.html have no js/license.js, and on the app the signature check
+   * may not have ended yet. Not verified, and need not be: it only decides
+   * whether to leave the licence where it is, and js/license.js verifies it
+   * before it grants anything, so a forged one kept grants nothing.
+   * @returns {boolean}
+   */
+  function storedUnlinkedPurchase() {
+    try {
+      const part = String(JSON.parse(localStorage.getItem(LICENCE_KEY) || "null")?.token || "").split(".")[1];
+      const claims = part ? JSON.parse(atob(part.replace(/-/g, "+").replace(/_/g, "/"))) : null;
+      return !!claims && !claims.accountId && PAID_RAILS.has(claims.provider);
+    } catch {
+      return false;
     }
   }
 
@@ -1230,7 +1277,7 @@
    * reload, whatever words the worker gave for it.
    */
   function lostSession() {
-    forget();
+    forget({ refused: true });
     return { ok: false, status: 401, reason: "no_session" };
   }
 
@@ -1422,6 +1469,37 @@
     if (token) refresh().catch(() => {});
   }
 
+  /** The account's entitlement once its remembered plan is gone: nothing held, the panel's "Plan gratis". */
+  const NO_PLAN = { pro: false, plan: null, status: "free", source: null, periodEnd: null };
+
+  /**
+   * Follow the plan another tab of this browser stored for this session
+   * (adopt() writes it on every answer from the worker): a trial started
+   * there, a gift redeemed, a purchase linked, a trial or a gift that ended.
+   * This tab follows the licence those bring (QA-85), and its panel read the
+   * answer it had before: the header said Pro while the panel said "Plan
+   * gratis" and offered the used trial again, and after the trial ended the
+   * panel still named it (RT4-W-1). Memory only, and the worker is not asked:
+   * the tab that stored it has just had it from the worker, and an ask here
+   * ends in a write the other tabs hear, which loops (XT-2). Not while
+   * storage holds another session than this tab's (this tab's could not be
+   * stored): that plan is the other session's. The change is told as
+   * followed, so no listener takes it for an answer this tab had: sync.js
+   * ran a round of its own on it, at the moment the storing tab ran its
+   * own, and the two collided (RV4-XT-1).
+   */
+  function followStoredPlan() {
+    if (!session?.token || !storageHoldsMine()) return;
+    lastPlan = readLastPlan();
+    if (snapshot) snapshot = { ...snapshot, entitlement: lastPlan || NO_PLAN, account: accountAfterPlan(snapshot.account, lastPlan) };
+    emit({ followedPlan: true });
+  }
+
+  /** A trial on record is this account's one trial used: from here no surface offers it again. */
+  function accountAfterPlan(account, plan) {
+    return account && plan?.source === "trial" ? { ...account, trialUsed: true } : account;
+  }
+
   /**
    * The worker refused `token`: signed out elsewhere, or expired. Only that
    * token is gone; another tab may have stored a newer one since, which is not
@@ -1435,7 +1513,7 @@
     // memory alone (storage was full when it signed in): it is this tab's,
     // and it is gone. Following storage there kept a dead session signed in
     // with nothing stored to follow (XT-3).
-    if (stored === token || (!stored && session?.token === token)) forget();
+    if (stored === token || (!stored && session?.token === token)) forget({ refused: true });
     // Another tab has stored another session since: follow it.
     else if (stored) followStoredSession();
   }
@@ -1444,6 +1522,7 @@
     global.addEventListener?.("storage", (e) => {
       if (e.storageArea && e.storageArea !== global.localStorage) return;
       if (e.key === LS_KEY || e.key === null) followStoredSession();
+      else if (e.key === LS_PLAN_KEY) followStoredPlan();
     });
     // A page brought back from the back-forward cache missed every event while it was stored.
     global.addEventListener?.("pageshow", (e) => {

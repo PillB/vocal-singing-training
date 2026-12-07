@@ -10,12 +10,16 @@
  *   node qa/mutate.mjs audio      # one set
  *   node qa/mutate.mjs stage a11y flows regress boot billing account checkout pricing opening lapsed links scoring controls audit toast designs splits syncing inject learner authwall promises promises-time-2 promises-time-3 promises-voice promises-account-ads lang pathui curriculumui phones  # browser sets: need Playwright's Chromium; the same list as CI's mutation matrix (tests/node/mutation-matrix.test.mjs holds the two together)
  *
- * Exit code 1 when any mutant survives or an anchor no longer matches (so a
- * refactor that moves the code cannot silently retire its mutant).
+ * Exit code 1 when any mutant survives, an anchor no longer matches (so a
+ * refactor that moves the code cannot silently retire its mutant), or the
+ * mutated code no longer parses (a test that cannot load the file fails
+ * whatever it checks, so that "kill" proves nothing).
  */
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { Script } from "node:vm";
+import { parse } from "espree";
 // The pages the gates themselves check (every .html the site serves), so a defect made "on every page" is made on
 // all of them: a hard-coded four missed #26's terms.html and qa/index.html, and a defect on four of six pages dies
 // to the "pages agree" test instead of proving that csp-pins can see it on its own.
@@ -561,6 +565,9 @@ export const MUTANTS = {
     ["AT15 A1's pageshow listener is dropped from the inventory; A1's prose does not name it, so only its floor sees it go", "docs/state-machines/inventory.json", "{ \"name\": \"storage\", \"kind\": \"listens\", \"file\": \"js/account.js\" },\n        { \"name\": \"pageshow\", \"kind\": \"listens\", \"file\": \"js/account.js\" },\n        { \"name\": \"storage\", \"kind\": \"listens\", \"file\": \"js/billing.js\" },", "{ \"name\": \"storage\", \"kind\": \"listens\", \"file\": \"js/account.js\" },\n        { \"name\": \"storage\", \"kind\": \"listens\", \"file\": \"js/billing.js\" },", ["tests/node/state-machine-atlas.test.mjs"]],
     ["AT16 vt_days_v1 is dropped from R3 while other owners still hold it and R3's summary row names it", "docs/state-machines/inventory.json", "\"heading\": \"### R3. Rest-day bank\",\n      \"files\": [\"js/practice-days.js\", \"js/reminders.js\", \"js/daily-loop.js\", \"js/storage.js\"],\n      \"storageKeys\": [\n        { \"key\": \"vt_days_v1\", \"area\": \"localStorage\", \"file\": \"js/storage.js\" },\n", "\"heading\": \"### R3. Rest-day bank\",\n      \"files\": [\"js/practice-days.js\", \"js/reminders.js\", \"js/daily-loop.js\", \"js/storage.js\"],\n      \"storageKeys\": [\n", ["tests/node/state-machine-atlas.test.mjs"]],
     ["AT17 a summary row S13 naming js/outbox.js and vt_outbox_v1 is added to the doc with no owner", "docs/state-machines/accounts-and-sync.md", "\n## Account machines\n", "| [S13. Outbox](#s13-outbox) | `js/outbox.js` | `vt_outbox_v1` | What is still to send |\n\n## Account machines\n", ["tests/node/state-machine-atlas.test.mjs"]],
+    // The parse check (RV4-XT-2) is anchored the same way: an escape keeps each row from repeating the line it edits.
+    ["L72 the parse check lets a mutant whose code no longer parses through, so its KILLED (a file no test can load) proves nothing (RV4-XT-2)", "qa/mutate.mjs", "    if (grammar \u0026\u0026 !parsesAs(src, grammar)) broken.push(path.relative(root, file));", "    if (false) broken.push(path.relative(root, file));", ["tests/node/mutant-anchors.test.mjs"]],
+    ["L73 the runner runs a mutant whose code no longer parses and calls it KILLED, as SY55 was for a round (RV4-XT-2)", "qa/mutate.mjs", "  if (unparsed(mutated, root).length) return \u0022SYNTAX\u0022;\n", "", ["tests/node/mutant-anchors.test.mjs"]],
     ["L7 empty wait-may-fail reason accepted", "qa/lint-playwright-waits.mjs", "/wait-may-fail:\\s*\\S/", "/wait-may-fail:/"]
   // A mutant that edits a hashed asset (js/css) turns "every versioned asset matches its recorded content" red whatever
   // else is wrong, so it names the one test it is meant to be judged by (red-team: L25 and L26 were killed by the manifest).
@@ -1310,7 +1317,7 @@ export const MUTANTS = {
     ["B159 a 503 (the worker failing for a moment) is taken for a final answer and the reference forgotten", "js/account.js", "const LINK_FINAL_STATUSES = new Set([400, 404, 409]);", "const LINK_FINAL_STATUSES = new Set([400, 404, 409, 503]);", ["tests/checkout-link-retry.spec.js"]],
     ["B160 a 401 'revoked' or 'expired' on a Subscribe press is a failed checkout, and the dead session stays", "js/account.js", "    if (res.status === 401) return lostSession();\n    return refusalOf(res);", "    return refusalOf(res);", ["tests/checkout-press.spec.js"]],
     ["B161 a 401 on a Manage press leaves the dead session signed in", "js/account.js", "    if (res.status === 401) return lostSession();\n    return {\n      ok: false,", "    return {\n      ok: false,", ["tests/checkout-press.spec.js"]],
-    ["B162 a 401 on a press asks them to sign in but keeps the dead session, so the panel still says signed in", "js/account.js", "  function lostSession() {\n    forget();\n", "  function lostSession() {\n", ["tests/checkout-press.spec.js"]],
+    ["B162 a 401 on a press asks them to sign in but keeps the dead session, so the panel still says signed in", "js/account.js", "  function lostSession() {\n    forget({ refused: true });\n", "  function lostSession() {\n", ["tests/checkout-press.spec.js"]],
     ["B163 any checkout the worker fails to open (a 502) signs the buyer out", "js/account.js", "    if (res.status === 401) return lostSession();\n    return refusalOf(res);", "    if (res.status >= 400) return lostSession();\n    return refusalOf(res);", ["tests/checkout-press.spec.js"]],
     ["B164 every press opens its own worker checkout and a redraw of the Pro dialog never hears one is out (the pre-fix code)", "js/billing.js", "    return workerOpening && openingSession === sessionNow() ? workerOpening : null;", "    return null;", ["tests/checkout-press.spec.js"]],
     ["B165 a second caller while a worker checkout opens asks the worker for another one (the workerOpening guard removed)", "js/billing.js", "    if (!checkoutOpening()) beginOpening(planId, rail);", "    beginOpening(planId, rail);", ["tests/checkout-press.spec.js"]],
@@ -1899,9 +1906,9 @@ export const MUTANTS = {
     ["SY52 a record nobody waits on is never cleared once the owner is known", "js/sync.js", "      if (readHandover()?.owner === who.me) writeHandover(null);\n", "", "sync-handover"],
     ["SY53 the owner signing out puts her own practice aside for a newcomer who left unseen", "js/sync.js", "    if (leaving && !handoverIsFor(h, leaving)) return;\n", "", "sync-handover"],
     ["SY54 sync does not say whose session is leaving", "js/sync.js", "        forgetAccount(seenToken);\n        followedQuiet = null;", "        forgetAccount(null);\n        followedQuiet = null;", "sync-handover"],
-    ["SY55 a tab does not follow a sign-in or sign-out made in another tab of the browser (QA-76)", "js/account.js", "      if (e.key === LS_KEY || e.key === null) followStoredSession();", "      void e;", "sync-cross-tab"],
+    ["SY55 a tab does not follow a sign-in or sign-out made in another tab of the browser (QA-76)", "js/account.js", "      if (e.key === LS_KEY || e.key === null) followStoredSession();", "      if (e.key === LS_KEY || e.key === null) void e;", "sync-cross-tab"],
     ["SY56 the closing write goes out without asking whose the practice is (QA-76)", "js/sync.js", "    if (ownerState().state !== \"mine\") return;\n", "", "sync-cross-tab"],
-    ["SY57 a stale tab's refused session deletes the session another tab has just stored (QA-76)", "js/account.js", "    if (stored === token || (!stored && session?.token === token)) forget();\n    // Another tab has stored another session since: follow it.\n    else if (stored) followStoredSession();", "    forget();", "sync-cross-tab"],
+    ["SY57 a stale tab's refused session deletes the session another tab has just stored (QA-76)", "js/account.js", "    if (stored === token || (!stored && session?.token === token)) forget({ refused: true });\n    // Another tab has stored another session since: follow it.\n    else if (stored) followStoredSession();", "    forget({ refused: true });", "sync-cross-tab"],
     ["SY58 a page back from the back-forward cache keeps the session it had before it was stored (QA-76)", "js/account.js", "      if (e.persisted) followStoredSession();", "      void e;", "sync-cross-tab"],
     ["SY59 a tab that follows another's sign-in keeps naming the account it held until the worker answers (QA-76)", "js/account.js", "    session = token ? stored : null;\n    sessionStored = !!token;\n    snapshot = null;\n", "    session = token ? stored : null;\n    sessionStored = !!token;\n", "sync-cross-tab"],
     ["SY60 'use only my account' pressed again in a second window pulls the account's copy over the take made since (QA-76)", "js/sync.js", "    // and lose what was practised since (QA-76).\n    if (ownerState().state !== \"other\") {\n      emit();\n      return { ok: true, reason: \"answered\" };\n    }\n", "    // and lose what was practised since (QA-76).\n", "sync-cross-tab"],
@@ -1920,7 +1927,7 @@ export const MUTANTS = {
     ["SY73 a 401 on the admin page signs out, and revokes, whichever session it holds by then (QA-76, round 1)", "js/admin.js", "    A.refused?.(sent);\n    const now = A.getSessionToken?.() || null;\n", "    A.signOut().finally(() => showGate(\"signedOut\", t(\"sessionGone\")));\n    const now = null;\n", "admin-follow.spec.js"],
     ["SY74 a tab that follows another account's sign-in keeps what it knew of the last one: its closing write sends Ana's copy into Bruno's account (QA-88, TM-1)", "js/sync.js", "        if (token !== seenToken) forgetMemory();\n", "", "sync-cross-tab"],
     ["SY75 signing out on a page without js/license.js leaves the licence stored, for every tab that follows to take up again (QA-88, XT-1)", "js/account.js", "      else localStorage.removeItem(LICENCE_KEY);\n", "", "sync-cross-tab"],
-    ["SY76 a refused session kept in this tab's memory alone (storage full) stays signed in with nothing stored to follow (QA-88, XT-3)", "js/account.js", "    if (stored === token || (!stored && session?.token === token)) forget();", "    if (stored === token) forget();", "sync-cross-tab"],
+    ["SY76 a refused session kept in this tab's memory alone (storage full) stays signed in with nothing stored to follow (QA-88, XT-3)", "js/account.js", "    if (stored === token || (!stored && session?.token === token)) forget({ refused: true });", "    if (stored === token) forget({ refused: true });", "sync-cross-tab"],
     ["SY77 a tab that follows a sign-in never sends what it saved while signed out: a second profile's take never reaches the account (QA-88, XT-4)", "js/sync.js", "        if (token && fromSignedOut && hasUnpushed()) schedule();\n", "", "sync-cross-tab"],
     ["SY78 the same licence written again by another tab is checked again and told to the listeners (QA-88, XT-5, TM-5)", "js/license.js", "    if (token === heldToken) return Promise.resolve(getStatus());\n", "", "license-follow"],
     ["SY79 a licence another tab cleared is dropped without telling billing or the header (QA-88, TM-5)", "js/license.js", "    if (!token) {\n      drop();\n", "    if (!token) {\n      checks += 1;\n      heldToken = null;\n      verified = null;\n      state = \"none\";\n", "license-follow"],
@@ -1946,6 +1953,22 @@ export const MUTANTS = {
     ["SY99 a claim a sign-out stopped is told the payment is checked again on every open and with «Comprobar mi pago», after the purchase record went with the sign-out (QA-91, CR-XT1-TOAST)", "js/app.js", "    if (claimStoppedForGood(res)) return [\"pricing.toast.verifyStopped\", 12000];\n", "", "checkout-link-owner.spec.js", "CR-XT1-TOAST"],
     ["SY100 a tab stops its purchase claim whenever the session it held leaves, a refused one too: the buyer the worker signed out does not get the purchase (QA-91 as first merged; QA-94, VG-88)", "js/account.js", "    // Memory only: the tab that signed in or out has written what is stored.\n", "    if (session?.token) global.VTLicense?.cancelClaims?.();\n    // Memory only: the tab that signed in or out has written what is stored.\n", "sync-cross-tab"],
     ["SY101 a return page that follows a refused session stops its claim, and the purchase that lands is not kept (QA-94, VG-88)", "js/account.js", "    // Memory only: the tab that signed in or out has written what is stored.\n", "    if (session?.token) global.VTLicense?.cancelClaims?.();\n    // Memory only: the tab that signed in or out has written what is stored.\n", "checkout-link-owner.spec.js", "refused session"],
+    ["SY102 a session the worker refused (401) deletes the paid licence no account brought, the only copy of a purchase whose claim landed first: the buyer's next sign-in has nothing to link (QA-95, RT4-XT-1)", "js/account.js", "    if (!(how?.refused && storedUnlinkedPurchase())) forgetLicence();\n", "    forgetLicence();\n", "sync-cross-tab"],
+    ["SY103 a return page whose claim landed before the 401, or the guide meeting the refusal after it, deletes the purchase's licence, and Ana's account never gets it (QA-95, RT4-XT-1)", "js/account.js", "    if (!(how?.refused && storedUnlinkedPurchase())) forgetLicence();\n", "    forgetLicence();\n", "checkout-link-owner.spec.js", "RT4-XT-1"],
+    ["SY104 a sign-out keeps a paid licence no account brought, as a refusal does: the next person on the browser is Pro on it (QA-95, XT-1)", "js/account.js", "    if (!(how?.refused && storedUnlinkedPurchase())) forgetLicence();\n", "    if (!storedUnlinkedPurchase()) forgetLicence();\n", "sync-cross-tab"],
+    ["SY105 a refused session keeps a licence minted for the account too, which the account's own answer may end (QA-95, RT4-XT-1)", "js/account.js", "      return !!claims && !claims.accountId && PAID_RAILS.has(claims.provider);", "      return !!claims && PAID_RAILS.has(claims.provider);", "sync-cross-tab"],
+    ["SY106 a 401 on a press (Gestionar, Suscribirme) deletes the paid licence no account brought, as a sign-out does (QA-95, RT4-XT-1)", "js/account.js", "  function lostSession() {\n    forget({ refused: true });\n", "  function lostSession() {\n    forget();\n", "sync-cross-tab"],
+    ["SY107 the admin page's first boot, its probe answered after the page followed another sign-in, draws the last admin's tools and gift codes, or the sign-in gate, over the newcomer's (QA-95, RT4-XT-2)", "js/admin.js", "    if (seq !== bootSeq || probeRefused(probe)) return;", "    if (probeRefused(probe)) return;", "admin-follow.spec.js", "RT4-XT-2"],
+    ["SY108 the admin page's first boot, its /v1/me answered after the page followed another sign-in, says the server did not answer over the newcomer's gate (QA-95, RT4-XT-2)", "js/admin.js", "    const me = await askAccount(A);\n    if (seq !== bootSeq) return;\n", "    const me = await askAccount(A);\n", "admin-follow.spec.js", "RT4-XT-2"],
+    ["SY109 the admin page opened signed out, its sign-in methods answered after it followed a sign-in, draws the sign-in gate over the newcomer's (QA-95, RT4-XT-2)", "js/admin.js", "    if (seq === bootSeq) showGate(", "    if (seq === seq) showGate(", "admin-follow.spec.js", "RT4-XT-2"],
+    ["SY110 a tab whose own session storage could not keep (storage full) writes or removes the plan stored for the session storage holds: that account's open tabs read Bruno's answer as theirs (QA-95, RT4-W-1)", "js/account.js", "    if (!storageHoldsMine()) return;\n", "", "sync-cross-tab"],
+    ["SY111 tab B's header, plan line and trial offer disagree with tab A's after a trial starts or ends there (QA-95, RT4-W-1)", "js/account.js", "      else if (e.key === LS_PLAN_KEY) followStoredPlan();\n", "", "plan-follow.spec.js"],
+    ["SY112 a tab whose own session storage could not keep takes the plan stored for the session storage holds: Bruno's panel shows Ana's trial (QA-95, RT4-W-1)", "js/account.js", "    if (!session?.token || !storageHoldsMine()) return;\n", "    if (!session?.token) return;\n", "sync-cross-tab"],
+    ["SY113 a trial followed from another tab leaves this tab's account with its trial unused, for the panel to offer once the trial ends (QA-95, RT4-W-1)", "js/account.js", "    return account && plan?.source === \"trial\" ? { ...account, trialUsed: true } : account;", "    return account;", "sync-cross-tab"],
+    ["SY114 the plan another tab removed (a trial that ended) leaves this tab's account on the plan it held (QA-95, RT4-W-1)", "js/account.js", "entitlement: lastPlan || NO_PLAN", "entitlement: lastPlan || snapshot.entitlement", "sync-cross-tab"],
+    ["SY115 a tab that hears another tab's plan asks the worker again, so each answer is written again and heard by the other tabs (XT-2's loop; QA-95, RT4-W-1)", "js/account.js", "    emit({ followedPlan: true });\n  }\n\n  /** A trial on record", "    emit({ followedPlan: true });\n    refresh().catch(() => {});\n  }\n\n  /** A trial on record", "sync-cross-tab"],
+    ["SY116 a tab that follows another tab's plan runs a sync round of its own at the moment the storing tab runs its own: they collide (409) and write the same revision twice (QA-95, RV4-XT-1)", "js/sync.js", "      if (!how?.followedPlan) fn(state, how);\n", "      fn(state, how);\n", "sync-cross-tab"],
+    ["SY117 the plan another tab stored is told to the listeners as an answer this tab had, and sync runs a round on it (QA-95, RV4-XT-1)", "js/account.js", "    emit({ followedPlan: true });\n", "    emit();\n", "sync-cross-tab"],
   ].map(([name, file, from, to, test, grep]) => ({
     name,
     file,
@@ -2779,20 +2802,59 @@ export function mutatedTexts(m, root = process.cwd()) {
   return mutated;
 }
 
+/** Whether `src` parses as `grammar`: a classic script (the pages' js/*.js, a .cjs) or an ES module. Compiled, never run. */
+function parsesAs(src, grammar) {
+  try {
+    if (grammar === "script") new Script(src);
+    else parse(src, { ecmaVersion: "latest", sourceType: "module" });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** The JS files of `mutated` (path to text) that parsed before the mutant and do not after, relative to `root`. */
+function unparsed(mutated, root) {
+  const broken = [];
+  for (const [file, src] of mutated) {
+    if (!/\.[cm]?js$/.test(file)) continue;
+    const before = readFileSync(file, "utf8");
+    const grammar = ["script", "module"].find((g) => parsesAs(before, g));
+    if (grammar && !parsesAs(src, grammar)) broken.push(path.relative(root, file));
+  }
+  return broken;
+}
+
+/**
+ * The files a mutant leaves unparseable that parsed before. A test that loads
+ * such a file fails whatever its behaviour, so the mutant's KILLED says
+ * nothing: SY55 went on "killed" for a syntax error after an edit next to its
+ * anchor left it an `else` with no `if` (RV4-XT-2). tryMutant refuses such a
+ * mutant as SYNTAX; tests/node/mutant-anchors.test.mjs reads every mutant
+ * through this, in the contracts job.
+ * @returns {string[]} Empty when the mutant's anchors are lost (that is ANCHOR's) or every file parses as it did.
+ */
+export function brokenSyntax(m, root = process.cwd()) {
+  const mutated = mutatedTexts(m, root);
+  return mutated ? unparsed(mutated, root) : [];
+}
+
 /**
  * A mutant changes one file, or the same text in every file of a list (a defect
  * made on all four pages at once, which a "the pages agree" check cannot see).
  * `also` adds further edits made together with it: a defect that only shows
  * when two layers of one defence are both gone (an end-to-end test behind a
  * sink escape and a normalisation upstream of it). Every anchor must occur
- * exactly once in the text it is applied to, or the result is ANCHOR.
- * @returns {"KILLED"|"SURVIVED"|"ANCHOR"}
+ * exactly once in the text it is applied to, or the result is ANCHOR; and
+ * the code it leaves must parse as it did, or the result is SYNTAX.
+ * @returns {"KILLED"|"SURVIVED"|"ANCHOR"|"SYNTAX"}
  */
 export function tryMutant(m, root = process.cwd()) {
   const edits = mutantEdits(m, root);
   const originals = new Map(edits.map((e) => [e.file, readFileSync(e.file, "utf8")]));
   const mutated = mutatedTexts(m, root);
   if (!mutated) return "ANCHOR";
+  if (unparsed(mutated, root).length) return "SYNTAX";
   mutated.forEach((src, f) => writeFileSync(f, src));
   try {
     return runTests(m.cmd, root) ? "SURVIVED" : "KILLED";
@@ -2822,7 +2884,7 @@ function main(sets) {
     const each = (performance.now() - began) / 1000 / MUTANTS[set].length;
     console.log(`TIME     [${set}] ${MUTANTS[set].length} mutants, ${each.toFixed(2)} s each`);
   }
-  console.log(bad ? `FAIL: ${bad} mutant(s) survived or lost their anchor.` : "PASS: every mutant was killed.");
+  console.log(bad ? `FAIL: ${bad} mutant(s) survived, lost their anchor or no longer parse.` : "PASS: every mutant was killed.");
   process.exitCode = bad ? 1 : 0;
 }
 

@@ -1846,7 +1846,13 @@
 
   if (typeof document !== "undefined" && global.VTAccount?.onChange) {
     seenToken = sessionToken();
-    global.VTAccount.onChange((state, how) => {
+    // The plan another tab stored for this session (a trial, a gift, a
+    // purchase linked, one ended) is that tab's to sync: it had it from the
+    // worker. A round here too collided with its own (RV4-XT-1).
+    const exceptFollowedPlan = (fn) => (state, how) => {
+      if (!how?.followedPlan) fn(state, how);
+    };
+    global.VTAccount.onChange(exceptFollowedPlan((state, how) => {
       const token = state.signedIn ? sessionToken() : null;
       // Taken up from another tab's sign-in or sign-out: that tab noted the
       // handover, set aside whoever left and syncs. This one forgets what it
@@ -1891,7 +1897,7 @@
       } else if (token && !timer && token !== followedQuiet) {
         schedule();
       }
-    });
+    }));
     // The account may have answered while this file was still downloading
     // (its check starts as account.js runs): that sign-in was announced
     // before anyone here listened, and the sync it asks for never ran.

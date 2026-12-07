@@ -2,8 +2,9 @@ name: Flake repeat
 
 # A test that went red on main's nightly at a SHA where it had also passed is a flake. Each one is
 # listed in qa/flake/targets.json and run here many times (--repeat-each), on the runner the nightly
-# used, with a trace kept for every failing repeat. A PR that fixes one runs this by touching that
-# file (or this workflow); anyone can run it by hand on any branch.
+# used, with a trace kept for every failing repeat. A branch push that changes that file (or this
+# workflow) runs it: the push's own diff, so later pushes to the branch do not queue it again, which
+# a pull_request paths filter (the whole PR's diff) would. Anyone can run it by hand on any branch.
 on:
   workflow_dispatch:
     inputs:
@@ -15,7 +16,8 @@ on:
         description: "Runs of each test (empty: the target's own count)"
         type: string
         default: ""
-  pull_request:
+  push:
+    branches-ignore: [main]
     paths:
       - qa/flake/targets.json
       - .github/workflows/flake-repeat.yml

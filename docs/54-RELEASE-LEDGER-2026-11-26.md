@@ -406,8 +406,8 @@ runtime does) each fail the build for their own named reason. Four of them used 
 stale fixture manifest instead (the fixture wrote assets before the edit);
 fixed, and the reason is now asserted.
 
-Validation: `artifact` mutants 26/26 killed (4.5 s each locally;
-SECONDS_PER_MUTANT 5 is provisional until a hosted run is timed);
+Validation: `artifact` mutants 26/26 killed (4.5 s each locally; 1.44 s
+each on the hosted contracts run of 974bf86, so SECONDS_PER_MUTANT is 2);
 `artifactui` 27/27 killed locally with this container's Chromium (CF25 first
 survived as a fixed 32rem width, which the dialog's own max-width clamps; it
 is now a desktop min-width, a real overflow at 390 px). CF2 first survived

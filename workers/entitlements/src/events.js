@@ -141,9 +141,22 @@ export const EVENT_NAMES = new Set([
   "comeback",
   "experiment_expose",
   "experiment_forced_view",
+  // Voice finder (js/voice-finder.js), added 2026-12-01. Counts only: no prop
+  // says what the test heard or named. Sent from the same code in every arm.
+  "finder_done",
+  "finder_open",
+  "finder_share",
   "first_track_pick",
   "first_win",
   "first_win_micro",
+  // The class-2 lesson frame (js/modes/class-kit.js), added 2026-12-07: a
+  // lesson's take went live (its first microphone frame), and its learner
+  // answered step 4's effort question after the measured step. Sent from the
+  // same code wherever the lessons run, so neither is an arm event. Their
+  // props are fixed, not only filtered: the exercise id and nothing else
+  // (ID_ONLY_EVENTS below). A worker deployed before this drops both.
+  "lesson_complete",
+  "lesson_start",
   "loop_cards_open",
   "loop_goal_set",
   "loop_remind_click",
@@ -456,6 +469,42 @@ const BOT_UA_RE = /bot|crawl|spider|slurp|headless|playwright|puppeteer|phantomj
 const REASSERT_RE = /^x_([a-z0-9_]{3,30})$/;
 
 /**
+ * Events whose props are fixed by name, not only filtered: each keeps the one
+ * key named here, and only when its value is an exercise id. The class
+ * lessons' start and finish are raised by code that reads the microphone's
+ * frames and the learner's effort answer (js/modes/class-kit.js); a number,
+ * a dotted contour or a word put in their props by a later change passes the
+ * generic rules below (a short dotted list is "id-like"), so for these the
+ * id's own shape is the rule. js/analytics.js applies the same before an
+ * event leaves (WIRE_ID_ONLY), and tests/node/analytics-wire.test.mjs holds
+ * the two to each other.
+ */
+export const ID_ONLY_EVENTS = new Map([
+  ["lesson_complete", "exerciseId"],
+  ["lesson_start", "exerciseId"]
+]);
+
+/** An exercise id as js/exercises-data.js writes every one: "s29-m-scale", "v10-power-pause". */
+export const EXERCISE_ID_RE = /^[a-z]+[0-9]+(?:-[a-z0-9]+)+$/;
+
+/**
+ * An id-only event's props, cut to its one key when that holds an exercise
+ * id (else none); any other event's props as they came. sanitizeProps then
+ * applies the generic rules, the 64-character cap among them.
+ * @param {string} name Event name.
+ * @param {unknown} raw Props from the client.
+ * @returns {unknown} Props for sanitizeProps.
+ */
+export function idOnlyProps(name, raw) {
+  const key = ID_ONLY_EVENTS.get(name);
+  if (!key) {
+    return raw;
+  }
+  const value = raw && typeof raw === "object" && !Array.isArray(raw) ? raw[key] : undefined;
+  return typeof value === "string" && EXERCISE_ID_RE.test(value) ? { [key]: value } : {};
+}
+
+/**
  * Keep only flat, short, id-like properties.
  * @param {unknown} raw Props from the client.
  * @returns {Object} Clean props.
@@ -533,39 +582,76 @@ export function sanitizeEvent(raw, registry) {
   if (!CID_RE.test(cid)) {
     return { ok: false, reason: "bad_cid" };
   }
-  const day = typeof raw.day === "string" && DAY_RE.test(raw.day) ? raw.day : null;
-  const tzNum = Number(raw.tz);
-  const tz = Number.isInteger(tzNum) && tzNum >= -840 && tzNum <= 840 ? tzNum : null;
-  const props = sanitizeProps(raw.props);
-  const event = { name, cid, day, tz, props, exposures: [], unregistered: 0 };
+  const props = sanitizeProps(idOnlyProps(name, raw.props));
+  const event = { name, cid, day: eventDay(raw.day), tz: eventTz(raw.tz), props, exposures: [], unregistered: 0 };
 
   if (name === "experiment_expose") {
-    const experiment = typeof props.experiment === "string" ? props.experiment : "";
-    const variant = typeof props.variant === "string" ? props.variant : "";
-    // A forced `?ab_` view is somebody looking on purpose, and a switched-off
-    // experiment splits nobody: neither is an exposure. The site does not send
-    // either as one; this is the belt to that brace.
-    if (KEY_RE.test(experiment) && VARIANT_RE.test(variant) && props.forced !== true && props.enabled === true) {
-      if (isRegisteredArm(presets, experiment, variant)) {
-        event.exposures.push({ experiment, variant, via: "expose" });
-      } else {
-        event.unregistered += 1;
-      }
-    }
+    addExposeExposure(event, props, presets);
   } else if (name === "app_open") {
-    Object.keys(props).forEach((key) => {
-      const match = REASSERT_RE.exec(key);
-      if (!match) {
-        return;
-      }
-      if (isRegisteredArm(presets, match[1], props[key])) {
-        event.exposures.push({ experiment: match[1], variant: props[key], via: "app_open" });
-      } else {
-        event.unregistered += 1;
-      }
-    });
+    addReassertedExposures(event, props, presets);
   }
   return { ok: true, event };
+}
+
+/**
+ * The visitor's local day as sent, or null when it is not a YYYY-MM-DD.
+ * @param {unknown} day Day from the client.
+ * @returns {string|null} Day.
+ */
+function eventDay(day) {
+  return typeof day === "string" && DAY_RE.test(day) ? day : null;
+}
+
+/**
+ * The timezone offset in minutes as sent, or null outside ±14 hours.
+ * @param {unknown} tz Offset from the client.
+ * @returns {number|null} Offset.
+ */
+function eventTz(tz) {
+  const tzNum = Number(tz);
+  return Number.isInteger(tzNum) && tzNum >= -840 && tzNum <= 840 ? tzNum : null;
+}
+
+/**
+ * The exposure an `experiment_expose` carries, counted when its experiment and arm are registered.
+ * @param {Object} event Clean event, whose exposures and unregistered count grow.
+ * @param {Object} props Its clean props.
+ * @param {Object} presets Registry.
+ */
+function addExposeExposure(event, props, presets) {
+  const experiment = typeof props.experiment === "string" ? props.experiment : "";
+  const variant = typeof props.variant === "string" ? props.variant : "";
+  // A forced `?ab_` view is somebody looking on purpose, and a switched-off
+  // experiment splits nobody: neither is an exposure. The site does not send
+  // either as one; this is the belt to that brace.
+  if (!(KEY_RE.test(experiment) && VARIANT_RE.test(variant) && props.forced !== true && props.enabled === true)) {
+    return;
+  }
+  if (isRegisteredArm(presets, experiment, variant)) {
+    event.exposures.push({ experiment, variant, via: "expose" });
+  } else {
+    event.unregistered += 1;
+  }
+}
+
+/**
+ * The arms an `app_open` re-asserts (`x_<key>: <arm>`), each counted when it is registered.
+ * @param {Object} event Clean event, whose exposures and unregistered count grow.
+ * @param {Object} props Its clean props.
+ * @param {Object} presets Registry.
+ */
+function addReassertedExposures(event, props, presets) {
+  Object.keys(props).forEach((key) => {
+    const match = REASSERT_RE.exec(key);
+    if (!match) {
+      return;
+    }
+    if (isRegisteredArm(presets, match[1], props[key])) {
+      event.exposures.push({ experiment: match[1], variant: props[key], via: "app_open" });
+    } else {
+      event.unregistered += 1;
+    }
+  });
 }
 
 /**

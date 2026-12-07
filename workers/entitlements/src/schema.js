@@ -20,7 +20,7 @@
  * the statements themselves (db.js `schemaFingerprint`), so a forgotten bump
  * or two branches choosing the same number cannot skip a table.
  */
-export const SCHEMA_VERSION = 7;
+export const SCHEMA_VERSION = 10;
 
 /**
  * Table and index definitions, in dependency order.
@@ -157,6 +157,95 @@ export const SCHEMA_STATEMENTS = [
      bound_at INTEGER
    )`,
   `CREATE INDEX IF NOT EXISTS idx_checkout_refs_created ON checkout_refs (created_at)`,
+  // Version 8 (issue61): whether the account holding a licence opened its
+  // checkout (payers.js `claimAsPayer`).
+  `CREATE INDEX IF NOT EXISTS idx_checkout_refs_license ON checkout_refs (license_id)`,
+
+  // Version 8 (issue60): the one checkout an account may have in the making.
+  // The primary key is the account, so two requests for one account cannot
+  // both hold an attempt: the second INSERT finds the first's row (D1 runs
+  // writes one at a time) and is answered from it instead of asking Creem
+  // for a second payable checkout. `ref` is the `request_id` every call to
+  // Creem for this attempt carries. `state` is calling (a request holds the
+  // attempt and is talking to Creem, under `lease` until `lease_until`),
+  // open (Creem answered with `checkout_id`), retry (the last call failed or
+  // timed out with nothing in flight; `last_status` is the HTTP status, 0 for
+  // no answer) or bound (the checkout was paid and linked). `request_body` is
+  // the exact body sent under `ref`: a retry reuses the reference only with
+  // the very same body. Every change is a compare-and-swap on the lease or
+  // the state (checkout.js).
+  `CREATE TABLE IF NOT EXISTS checkout_attempts (
+     account_id TEXT PRIMARY KEY,
+     ref TEXT NOT NULL UNIQUE,
+     plan TEXT NOT NULL,
+     currency TEXT NOT NULL,
+     product_id TEXT NOT NULL,
+     request_body TEXT NOT NULL,
+     state TEXT NOT NULL,
+     lease TEXT,
+     lease_until INTEGER,
+     last_status INTEGER,
+     checkout_id TEXT,
+     checkout_url TEXT,
+     tries INTEGER NOT NULL DEFAULT 1,
+     created_at INTEGER NOT NULL,
+     updated_at INTEGER NOT NULL
+   )`,
+  `CREATE INDEX IF NOT EXISTS idx_checkout_attempts_updated ON checkout_attempts (updated_at)`,
+  // A paid checkout an operator must look at: one bound while its account
+  // already paid for another open subscription (checkout.js
+  // `noteSecondSubscription`), so one of the two should be refunded.
+  `CREATE TABLE IF NOT EXISTS checkout_reviews (
+     ref TEXT PRIMARY KEY,
+     account_id TEXT NOT NULL,
+     license_id TEXT NOT NULL,
+     other_license_id TEXT,
+     kind TEXT NOT NULL,
+     created_at INTEGER NOT NULL,
+     resolved_at INTEGER
+   )`,
+
+  // Version 8 (issue61): who may manage a paid licence's subscription, which
+  // is not the same as who may use it. `license_links` says whose Pro a
+  // licence is, and a licence id is a bearer secret that can be copied, so
+  // holding one is never proof of having paid. A row here is written only
+  // from proof the payer is this account (payers.js `claimAsPayer`): the
+  // provider's signed event names this account's address as the buyer's, and
+  // the account has proved it holds that mailbox (payers.js `addressProven`).
+  // `proof` is `checkout` when the account also opened that very checkout,
+  // else `payer_email`.
+  // The billing portal reads this table, never `license_links`.
+  `CREATE TABLE IF NOT EXISTS license_payers (
+     license_id TEXT PRIMARY KEY,
+     account_id TEXT NOT NULL,
+     provider TEXT,
+     proof TEXT NOT NULL,
+     created_at INTEGER NOT NULL,
+     updated_at INTEGER NOT NULL
+   )`,
+  `CREATE INDEX IF NOT EXISTS idx_license_payers_account ON license_payers (account_id)`,
+  // What a provider's signed event said about who paid for a licence, kept as
+  // an HMAC of the address (never the address itself) under a key only this
+  // worker holds, so it can be compared with a signed-in account's address
+  // and read back as nothing else.
+  `CREATE TABLE IF NOT EXISTS payer_evidence (
+     license_id TEXT PRIMARY KEY,
+     provider TEXT NOT NULL,
+     email_hmac TEXT NOT NULL,
+     created_at INTEGER NOT NULL
+   )`,
+  `CREATE INDEX IF NOT EXISTS idx_payer_evidence_email ON payer_evidence (email_hmac)`,
+  // Every time proof of payment moved a licence off another account, so an
+  // operator can see who held it before and why it moved.
+  `CREATE TABLE IF NOT EXISTS license_link_audit (
+     id TEXT PRIMARY KEY,
+     license_id TEXT NOT NULL,
+     from_account_id TEXT,
+     to_account_id TEXT NOT NULL,
+     reason TEXT NOT NULL,
+     created_at INTEGER NOT NULL
+   )`,
+  `CREATE INDEX IF NOT EXISTS idx_license_link_audit_license ON license_link_audit (license_id, created_at)`,
 
   `CREATE TABLE IF NOT EXISTS progress (
      account_id TEXT NOT NULL,
@@ -305,5 +394,128 @@ export const SCHEMA_STATEMENTS = [
   `CREATE TABLE IF NOT EXISTS ledger_tx (
      tx_id TEXT PRIMARY KEY,
      created_at INTEGER NOT NULL
-   )`
+   )`,
+
+  // Version 8: revenue from the server, and the daily reconciliation that
+  // writes it (revenue.js, reconcile.js, docs/68).
+  //
+  // `revenue_events` is append-only: one row per charge, refund or
+  // chargeback, keyed by the provider's own id for that money, so reading
+  // the same transaction twice writes it once. Amounts are integers in the
+  // currency's minor unit and signed (a refund is negative); currencies are
+  // never added together. Two triggers refuse UPDATE and DELETE; they are
+  // created by revenue.js `ensureRevenueGuards`, not here, so a refusal of
+  // CREATE TRIGGER cannot fail this batch. Never swept: they are the
+  // accounting records, and the privacy page says so; they hold no email,
+  // name or card, only the licence id.
+  `CREATE TABLE IF NOT EXISTS revenue_events (
+     id TEXT PRIMARY KEY,
+     provider TEXT NOT NULL,
+     kind TEXT NOT NULL,
+     provider_ref TEXT NOT NULL,
+     license_id TEXT,
+     subscription_id TEXT,
+     plan TEXT,
+     currency TEXT NOT NULL,
+     amount_minor INTEGER NOT NULL,
+     tax_minor INTEGER,
+     occurred_at INTEGER NOT NULL,
+     dated_by TEXT NOT NULL,
+     period_end INTEGER,
+     mode TEXT NOT NULL,
+     recorded_at INTEGER NOT NULL
+   )`,
+  `CREATE INDEX IF NOT EXISTS idx_revenue_occurred ON revenue_events (mode, occurred_at)`,
+  `CREATE INDEX IF NOT EXISTS idx_revenue_ref ON revenue_events (provider, provider_ref)`,
+  // One row per reconciliation run: when, what started it (cron or admin), what it covered
+  // (`stats`, JSON counts only) and what failed (`errors`, JSON reason codes
+  // only, never a response body). Swept after 400 days.
+  `CREATE TABLE IF NOT EXISTS reconcile_runs (
+     id TEXT PRIMARY KEY,
+     started_by TEXT NOT NULL,
+     started_at INTEGER NOT NULL,
+     finished_at INTEGER,
+     status TEXT NOT NULL,
+     stats TEXT NOT NULL DEFAULT '{}',
+     errors TEXT NOT NULL DEFAULT '[]'
+   )`,
+  `CREATE INDEX IF NOT EXISTS idx_reconcile_runs_started ON reconcile_runs (started_at)`,
+  `CREATE INDEX IF NOT EXISTS idx_reconcile_runs_finished ON reconcile_runs (finished_at)`,
+  // A difference between what a provider says and what this worker would
+  // hand the customer, one row per (provider, check, subject). Open while it
+  // is seen; resolved by the first run that covers the subject and finds it
+  // agreeing; resolved rows swept after 180 days. `detail` is JSON of the
+  // projections compared, never a provider body. An admin can acknowledge an
+  // open one (`acknowledged_at`), which takes it out of the health alarm
+  // until it resolves and comes back.
+  `CREATE TABLE IF NOT EXISTS reconcile_findings (
+     id TEXT PRIMARY KEY,
+     provider TEXT NOT NULL,
+     check_name TEXT NOT NULL,
+     subject TEXT NOT NULL,
+     license_id TEXT,
+     severity TEXT NOT NULL,
+     detail TEXT NOT NULL DEFAULT '{}',
+     first_seen_at INTEGER NOT NULL,
+     last_seen_at INTEGER NOT NULL,
+     seen_count INTEGER NOT NULL DEFAULT 1,
+     resolved_at INTEGER,
+     acknowledged_at INTEGER,
+     acknowledged_by TEXT
+   )`,
+  // The health probe counts open, unacknowledged findings older than a day
+  // once a minute: by this index it reads only those, never the table.
+  `CREATE INDEX IF NOT EXISTS idx_reconcile_findings_open ON reconcile_findings (resolved_at, acknowledged_at, first_seen_at)`,
+  // Where an incremental read got to (Mercado Pago's payments by last update).
+  `CREATE TABLE IF NOT EXISTS reconcile_state (
+     key TEXT PRIMARY KEY,
+     value TEXT NOT NULL,
+     updated_at INTEGER NOT NULL
+   )`,
+  // Version 10: the Libro de Reclamaciones (complaints.js, complaints-api.js).
+  //
+  // One counter row per Lima year: a Hoja's number is `seq` padded to nine
+  // digits and the year, and the counter is bumped in the same batch as the
+  // row is inserted, so numbers are never shared and never skipped.
+  //
+  // What the consumer typed (name, document, address, phone, email, the
+  // parent's details, the detail and the request) is in `sealed`, AES-GCM
+  // under the COMPLAINTS_KEY secret and bound to the row's id; the answer is
+  // in `answer_sealed`, bound to `<id>:answer`. Everything else is what the
+  // admin list and the retention sweep need without opening a row: numbers,
+  // dates, the two boxes, and the provider as stated on the Hoja (public
+  // business data). No IP address, ever. `content_hash` is the fingerprint
+  // printed on the consumer's copy. Kept two years from the later of filing
+  // and answer, plus 90 days (db.js sweepTargets).
+  `CREATE TABLE IF NOT EXISTS complaint_counters (
+     year INTEGER PRIMARY KEY,
+     last INTEGER NOT NULL
+   )`,
+  `CREATE TABLE IF NOT EXISTS complaints (
+     id TEXT PRIMARY KEY,
+     year INTEGER NOT NULL,
+     seq INTEGER NOT NULL,
+     created_at INTEGER NOT NULL,
+     filed_local TEXT NOT NULL,
+     due_date TEXT NOT NULL,
+     kind TEXT,
+     item_type TEXT NOT NULL,
+     minor INTEGER NOT NULL DEFAULT 0,
+     answer_by TEXT NOT NULL,
+     locale TEXT,
+     provider TEXT NOT NULL DEFAULT '{}',
+     sealed TEXT NOT NULL,
+     content_hash TEXT NOT NULL,
+     copy_status TEXT NOT NULL DEFAULT 'pending',
+     copy_sent_at INTEGER,
+     status TEXT NOT NULL DEFAULT 'open',
+     answer_sealed TEXT,
+     answer_channel TEXT,
+     communicated_on TEXT,
+     answered_at INTEGER,
+     answered_by TEXT,
+     UNIQUE (year, seq)
+   )`,
+  `CREATE INDEX IF NOT EXISTS idx_complaints_status ON complaints (status, created_at)`,
+  `CREATE INDEX IF NOT EXISTS idx_complaints_created ON complaints (created_at)`
 ];

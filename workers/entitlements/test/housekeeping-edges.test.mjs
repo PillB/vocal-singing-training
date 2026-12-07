@@ -489,23 +489,30 @@ test("a report closed months after it arrived is kept 180 days from closing, and
 
 // ------------------------------------------------------------ the schema
 
-test("older code rebuilding its tables leaves a newer two-digit schema version alone", async () => {
-  // The version row is TEXT. Compared as text, '10' sorts before '6', so code
-  // at version 6 that reran its batch (its own record missing, as during a
-  // rollout) wrote 6 over 10: the downgrade the guard exists to stop, told to
-  // whoever reads the database. Code at 10 meeting a stored '9' would never
-  // have raised it either.
-  assert.ok(SCHEMA_VERSION < 10, "precondition: the stored number below must be newer than this code's; raise it");
-  const env = fresh();
-  await ensureSchema(env.DB);
-  const own = schemaFingerprint(SCHEMA_STATEMENTS);
-  await env.DB.prepare("UPDATE schema_meta SET value = '10' WHERE key = 'version'").run();
-  await env.DB.prepare("DELETE FROM schema_meta WHERE key = ?1").bind(own).run();
-  resetSchemaMemo();
-  await ensureSchema(env.DB);
-  // Control: this code's record is back, so the batch that carries the guarded write ran.
-  assert.equal(await count(env.DB, "SELECT COUNT(*) FROM schema_meta WHERE key = ?1", own), 1);
-  assert.equal((await env.DB.prepare("SELECT value FROM schema_meta WHERE key = 'version'").first()).value, "10");
+test("the schema version is compared as a number: newer code raises a shorter older one, older code leaves a newer one alone", async () => {
+  // The version row is TEXT. Compared as text, '10' sorts before '9': code at
+  // 10 meeting a stored '9' never raised it, and code at 6 that reran its
+  // batch (its own record missing, as during a rollout) wrote 6 over 10, the
+  // downgrade the guard exists to stop, told to whoever reads the database.
+  // From version 10 on there is an older number with fewer digits that sorts
+  // after this one as text ('9', then '99'), which is what tells a numeric
+  // comparison from a text one (HK5); a newer one must stay (DA22).
+  assert.ok(SCHEMA_VERSION >= 10, "precondition: an older number with fewer digits exists only from version 10 on");
+  const older = "9".repeat(String(SCHEMA_VERSION).length - 1);
+  const newer = String(SCHEMA_VERSION + 1);
+  assert.ok(older > String(SCHEMA_VERSION) && Number(older) < SCHEMA_VERSION, "control: as text the older number sorts after this one");
+  for (const [stored, kept] of [[older, String(SCHEMA_VERSION)], [newer, newer]]) {
+    const env = fresh();
+    await ensureSchema(env.DB);
+    const own = schemaFingerprint(SCHEMA_STATEMENTS);
+    await env.DB.prepare("UPDATE schema_meta SET value = ?1 WHERE key = 'version'").bind(stored).run();
+    await env.DB.prepare("DELETE FROM schema_meta WHERE key = ?1").bind(own).run();
+    resetSchemaMemo();
+    await ensureSchema(env.DB);
+    // Control: this code's record is back, so the batch that carries the guarded write ran.
+    assert.equal(await count(env.DB, "SELECT COUNT(*) FROM schema_meta WHERE key = ?1", own), 1);
+    assert.equal((await env.DB.prepare("SELECT value FROM schema_meta WHERE key = 'version'").first()).value, kept, `stored ${stored}`);
+  }
 });
 
 test("a warm isolate checks the schema on its first request only", async () => {
@@ -635,11 +642,13 @@ test("a run after days without one deletes no more events than D1's daily write 
 test("a sweep with every table backlogged stays inside D1's 50 queries an invocation, from the cron and from the admin's route", async () => {
   // Cloudflare's D1 limits table, row "Queries per Worker invocation (read
   // subrequest limits)": "1000 (Workers Paid) / 50 (Free)". db.js plans for
-  // it, nine tables at three statements each. The cron adds one query of its
-  // own (the schema check); POST /v1/admin/sweep adds three (the session
-  // lookup, its last_seen write, the schema check). At seven chunks a table
-  // the cron asked for 57; D1 refuses everything past the fiftieth, so
-  // ledger_kv, the last table, was never swept and the sweep_failed flag
+  // it, thirteen tables at three statements each (ten until the Libro de
+  // Reclamaciones' complaints and the reconciliation's two, runs and resolved
+  // findings, joined them). The cron adds one query of its own (the schema
+  // check); POST /v1/admin/sweep adds three (the session lookup, its
+  // last_seen write, the schema check). At seven chunks a table the cron
+  // asked for 57; D1 refuses everything past the fiftieth, so ledger_kv was
+  // never swept and the sweep_failed flag
   // could only reach KV. At six the cron fit (49) but the admin's sweep, at
   // 51, had its last table refused.
   const env = fresh();
@@ -656,7 +665,8 @@ test("a sweep with every table backlogged stays inside D1's 50 queries an invoca
   // Control: the backlog reached both sweeps: every table went past its first chunk.
   for (const { seen } of [cron, byAdmin]) {
     assert.deepEqual(Object.keys(seen.deletes).sort(), [
-      "checkout_refs", "events", "exposures", "ingest_daily", "ledger_kv", "login_codes", "rate_limits", "reports", "sessions"
+      "checkout_attempts", "checkout_refs", "complaints", "events", "exposures", "ingest_daily", "ledger_kv",
+      "login_codes", "rate_limits", "reconcile_findings", "reconcile_runs", "reports", "sessions"
     ]);
     assert.ok(Object.values(seen.deletes).every((n) => n > 1), JSON.stringify(seen.deletes));
   }

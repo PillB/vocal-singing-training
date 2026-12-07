@@ -57,6 +57,7 @@ import {
 } from "./grants.js";
 import { googleConfigured, verifyGoogleIdToken } from "./google.js";
 import { buildTokenPayload, isLicenseIdShape, signPayload } from "./license.js";
+import { claimAsPayer, payerProofFor } from "./payers.js";
 import { CLAIMABLE_PROVIDERS, MP_CLAIM_DEPLOYMENT_LIMIT, MP_CLAIM_IP_LIMIT } from "./limits.js";
 import { addressBlockKey, ipKeyConfigured } from "./events.js";
 import { deleteProgress, getProgress, listProgress, putProgress } from "./progress.js";
@@ -677,6 +678,11 @@ async function paymentNumber(env, request, provider, sessionId, at) {
  * license id the browser already holds from an anonymous purchase, so somebody
  * who paid before signing up keeps what they bought.
  *
+ * Either one is a bearer secret, so it links the licence for Pro access and
+ * nothing more. The billing portal needs proof of payment on top
+ * (payers.js `payerProofFor`): the account's own worker-opened checkout, or
+ * the provider's signed event naming this account's address as the buyer's.
+ *
  * @param {Request} request Incoming request.
  * @param {Object} env Worker env bindings.
  * @param {Object} deps Injectables.
@@ -723,7 +729,14 @@ export async function handleLink(request, env, deps) {
   if (!record) {
     return json({ ok: false, reason: "not_found" }, 404, cors);
   }
-  const linked = await linkLicense(env.DB, auth.account.id, licenseId, record.provider, at);
+  // Holding the licence (its id, or the checkout id that names it) links it
+  // for Pro, first come; proof of having paid for it makes this account its
+  // payer, which also takes it back from an account that only held a copy
+  // (payers.js, issue61).
+  const proof = await payerProofFor(env, auth.account, licenseId, parsed.body);
+  const linked = proof
+    ? await claimAsPayer(env.DB, { accountId: auth.account.id, licenseId, provider: record.provider, proof, at })
+    : await linkLicense(env.DB, auth.account.id, licenseId, record.provider, at);
   if (!linked.ok) {
     return json({ ok: false, reason: linked.reason }, 409, cors);
   }

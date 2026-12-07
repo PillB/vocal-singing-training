@@ -15,6 +15,7 @@
 const path = require("path");
 const { pathToFileURL } = require("url");
 const { test, expect } = require("@playwright/test");
+const { after, routeMembers } = require("./helpers/bundles");
 // These tests stand in for the worker's event and geo routes at a fake host
 // (https://events.test and friends), which the page's Content Security
 // Policy rightly refuses. The policy is tested in tests/csp.spec.js and
@@ -98,11 +99,9 @@ async function open(browser, opts) {
   });
   if (opts.slowAnalyticsMs) {
     // js/analytics.js arriving after the worker's answer (a slow network, a
-    // cold cache) is the order the bar must survive.
-    await page.route(/\/js\/analytics\.js/, async (route) => {
-      await new Promise((r) => setTimeout(r, opts.slowAnalyticsMs));
-      await route.continue();
-    });
+    // cold cache) is the order the bar must survive. It runs inside the core
+    // bundle: held there, with the members after it, as a slow script was.
+    await routeMembers(page, { "js/analytics.js": { hold: after(opts.slowAnalyticsMs) } });
   }
   await page.goto(BASE + "/", { waitUntil: "domcontentloaded" });
   await page.waitForFunction(() => !!window.VTAnalytics && !!window.VTRegion);
@@ -231,9 +230,10 @@ test.describe("EU rules only in the EU", () => {
   });
 
   test("a gate that fails to load keeps nothing and sends nothing", async ({ browser }) => {
-    // js/region-gate.js 404ing, blocked by an extension, or failing to parse must
-    // not read as permission. Both pages declare VT_REGION_REQUIRED, so its
-    // absence stops everything instead.
+    // js/region-gate.js not running (dropped from the core bundle here: a member
+    // that throws as it loads, or a build that lost it; on guide.html, a 404 or
+    // an extension's block) must not read as permission. Both pages declare
+    // VT_REGION_REQUIRED, so its absence stops everything instead.
     const ctx = await browser.newContext({ timezoneId: "Europe/Madrid", locale: "es-ES" });
     const page = await ctx.newPage();
     const batches = [];
@@ -245,7 +245,7 @@ test.describe("EU rules only in the EU", () => {
       }
       await route.fulfill({ status: 200, contentType: "application/json", body: '{"ok":true}' });
     });
-    await page.route("**/js/region-gate.js*", (route) => route.fulfill({ status: 404, body: "" }));
+    await routeMembers(page, { "js/region-gate.js": "drop" });
     await page.addInitScript((ep) => {
       window.VT_ANALYTICS_ENDPOINT = ep;
       Object.defineProperty(Navigator.prototype, "webdriver", { get: () => false, configurable: true });

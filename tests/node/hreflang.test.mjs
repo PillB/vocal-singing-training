@@ -219,7 +219,7 @@ test("an address naming another language, or none, decides nothing", () => {
 });
 
 test("the bilingual pages carry no hreflang: their halves share one URL", () => {
-  for (const page of ["guide.html", "privacy.html", "terms.html", "admin.html"]) {
+  for (const page of ["guide.html", "privacy.html", "terms.html", "libro-de-reclamaciones.html", "admin.html"]) {
     assert.deepEqual(alternates(read(page)), [], page);
   }
 });
@@ -320,7 +320,7 @@ test("each half of a bilingual page leads back to the app in its own language", 
   // A reader of the English half of the guide, opened beside an exercise in a tab of its own (which keeps nothing of
   // the first tab's), went back to the app in their browser's language
   const alts = alternates(read("index.html"));
-  for (const page of ["guide.html", "privacy.html", "terms.html"]) {
+  for (const page of ["guide.html", "privacy.html", "terms.html", "libro-de-reclamaciones.html"]) {
     assert.deepEqual(backProblems(backLinks(read(page)), page, alts), [], page);
   }
 });

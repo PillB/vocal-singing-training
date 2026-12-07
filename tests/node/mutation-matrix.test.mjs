@@ -107,6 +107,32 @@ test("the budget reads the old shape as the one that ran out, and a set with no 
   assert.equal(estimate(["x", "y"], { x: 60, y: 30 }, { x: 2, y: 4 }).minutes, 4, "control: two sets add up");
 });
 
+// The class lessons' browser sets, timed on the run in which they outgrew one job (PR #67, 016fd1b, CI run
+// 47840798938, job 146710412782): 73 green baselines in 21.6 minutes (17.8 s each: one per distinct command, a
+// spec or one -g of it), then 45 mutants in 7.8 minutes (10.4 s each), rounded up.
+export const LESSON_UI_SECONDS = { baseline: 18, mutant: 10.5 };
+
+/** A browser set's expected minutes: each distinct command's green baseline first, then each mutant. */
+export function browserMinutes(rows, rates) {
+  const commands = new Set(rows.map((r) => JSON.stringify(r.cmd))).size;
+  return (commands * rates.baseline + rows.length * rates.mutant) / 60;
+}
+
+test("each class-lesson browser set is estimated at 25 or fewer of its job's 30 minutes, so a growing one turns red here before CI cancels it", () => {
+  // 25: the job's checkout, install and Chromium take about a minute, and the rest is margin for a slower runner.
+  const sets = Object.keys(MUTANTS).filter((s) => /^lessonsui/.test(s));
+  assert.ok(sets.length >= 3, `control: the lesson sets are read (${sets.join(", ")})`);
+  const limit = Number(jobText(workflow, "mutation").match(/\n\s+timeout-minutes: (\d+)/)?.[1] || 0);
+  assert.equal(limit, 30, "control: the mutation job's limit is read");
+  for (const s of sets) {
+    const minutes = browserMinutes(MUTANTS[s], LESSON_UI_SECONDS);
+    assert.ok(minutes <= limit - 5, `${s} is estimated at ${minutes.toFixed(1)} of its ${limit} minutes: split it by lesson file, as lessonsui was`);
+  }
+  // Control: the one set they were is over the limit by this estimate, as CI found (45 of 118 judged).
+  assert.ok(browserMinutes(sets.flatMap((s) => MUTANTS[s]), LESSON_UI_SECONDS) > limit, "control: all the lesson rows in one set do not fit");
+  assert.equal(browserMinutes([{ cmd: ["a"] }, { cmd: ["a"] }, { cmd: ["b"] }], { baseline: 60, mutant: 30 }), 3.5, "control: one baseline per distinct command");
+});
+
 /** The browser sets the harness's own usage line names, the command a developer copies to check a change locally. */
 export function usageSets(source) {
   const line = source.split("\n").find((l) => /^\s*\*\s+node qa\/mutate\.mjs \S.*# browser sets/.test(l)) || "";

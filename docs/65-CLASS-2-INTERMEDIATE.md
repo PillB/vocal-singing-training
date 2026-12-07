@@ -31,7 +31,7 @@ mutant rows that prove those tests can fail.
 | 9 | Twang with Ney and Hey (s35) | `js/modes/twang-compare.js`, `qa/voices/class-twang-compare.js` | `tests/node/class-twang-compare.test.mjs`, `tests/class-twang-compare.spec.js` | `qa/mutants/twang-compare.mjs` |
 | 10 | Slow phones: lesson time on the wall clock | `js/modes/class-kit.js` (`frameSec`, `stepSec`, `segmentNotes`) and each lesson's counters | `tests/helpers/frame-rate.js`, the "5 frames a second" tests | LK16 to LK20, MMB11 and each lesson's rows |
 | 11 | Checkout race found by this PR's CI (not class 2); `js/account.js`'s fix is #69's, already on main | `js/billing.js` (`followDroppedClaim`), `js/app.js` (`linkReturnedCheckout`) | `tests/checkout-link-owner.spec.js` (round three), `tests/checkout-link-retry.spec.js` | B129, B325 to B327 (B322 to B324 are #69's) |
-| 12 | CI | `.github/workflows/quality.yml` (six browser shards, the `lessons` and `lessonsui` sets), `qa/mutate.mjs` | `tests/node/mutation-matrix.test.mjs` | |
+| 12 | CI | `.github/workflows/quality.yml` (six browser shards, the `lessons` set and the three `lessonsui` sets), `qa/mutate.mjs` | `tests/node/mutation-matrix.test.mjs` | |
 
 The record of why is this note (sections 1 to 11) and the round-by-round
 root causes are in [54-RELEASE-LEDGER-2026-11-26.md](54-RELEASE-LEDGER-2026-11-26.md).
@@ -593,8 +593,11 @@ runs. Thresholds marked *heuristic* have no published figure behind them.
   (`practiceCreditSec`), so a 40 s take of the trills' 3-minute step is
   correctly not counted.
 - Mutants in `qa/mutants/*.mjs`, sets `lessons` (node, in the contracts job)
-  and `lessonsui` (browser, in the mutation matrix). Kit and route rows:
-  LK1–LK17, CS1–CS2, CR1 (node); CB1–CB32, CR2–CR8, CJ1–CJ2 (browser).
+  and `lessonsui`, `lessonsui-2`, `lessonsui-3` (browser, in the mutation
+  matrix: the kit's rows, then scale, melody memory and chord hold, then
+  harmony, I to A and twang; one set outlived its 30-minute job, and
+  `tests/node/mutation-matrix.test.mjs` times each from that run). Kit and
+  route rows: LK1–LK20, CS1–CS2, CR1 (node); CB1–CB32, CR2–CR8, CJ1–CJ2 (browser).
   Lessons: CSC1–CSC13 and CSCB1–CSCB7 (no CSCB6); MM1–MM20 and MMB1–MMB11;
   CH1–CH15 and CHB1–CHB17; HL1–HL28 and HLB1–HLB11; VB1–VB19 and
   VBB1–VBB15; TW1–TW29 and TWB1–TWB17. Each was run and turned its test red.

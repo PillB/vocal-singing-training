@@ -563,6 +563,24 @@ chord hold's lesson strip grew from 127 to 316 px at Empezar and Detener ended
   `reliefDueMidTake` run for every pitch exercise; the cue's relief is
   unchanged and is still tried first.
 
+CI on 016fd1b cancelled the lessonsui mutation job at its 30 minutes (it
+had been cancelled the same way on 2c6ab6e, read then as superseded).
+- Root cause: 118 browser mutants judged by 73 distinct commands; the green
+  baselines alone took 21.6 minutes and 45 mutants were judged. The repo's
+  own rule for a set that outgrows its job (a11y, boot, billing's six) is to
+  split it.
+- Fix: three sets by lesson file (the kit 41, scale with melody memory and
+  chord hold 34, harmony with I to A and twang 43), each estimated at 13 to
+  16 of its 30 minutes from that run's rates. A new test in
+  `tests/node/mutation-matrix.test.mjs` estimates each class-lesson set and
+  fails one over 25 minutes; L72 (the new sets left out of the matrix) and
+  L73 (three lessons back in the kit's set) are killed.
+- Also found while merging main (#69): `tests/checkout-link-retry.spec.js`
+  "signing in with Google links it at once" read `linked` the moment the
+  link arrived, before its answer was signed, and failed 1 run in 5 on a
+  busy machine. It now waits for it (24 of 24 under load). The test is
+  older than this PR; nothing in the app changed.
+
 Shared-path regressions checked: the catalog-wide suites (all flows, exercise
 features, language red-team, phone fit, full journey, usage calendar,
 catalog design and regression, daily loop, skill discovery) and the Clase 2

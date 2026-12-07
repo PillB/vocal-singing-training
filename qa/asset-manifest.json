@@ -52,8 +52,8 @@
     "sha": "6d2cd87298d15518"
   },
   "css/styles.css": {
-    "v": "20261207a",
-    "sha": "d610fbddc9502b5b"
+    "v": "20261207c",
+    "sha": "b5c5e29eb4e99f46"
   },
   "css/voice-finder.css": {
     "v": "20261207a",
@@ -64,16 +64,16 @@
     "sha": "7a22204f54e3c15f"
   },
   "js/account.js": {
-    "v": "20261201b",
-    "sha": "55e020b3149d63bd"
+    "v": "20261207e",
+    "sha": "4a34c065c9ed910f"
   },
   "js/admin-layouts.js": {
     "v": "20261111a",
     "sha": "d1a309907c0e8b86"
   },
   "js/admin.js": {
-    "v": "20261118b",
-    "sha": "63623aaff918b896"
+    "v": "20261207b",
+    "sha": "a87d062314282885"
   },
   "js/ads-config.js": {
     "v": "20261113a",
@@ -88,8 +88,8 @@
     "sha": "84e60f0b724076ec"
   },
   "js/app.js": {
-    "v": "20261207a",
-    "sha": "c7f13bcea860d490"
+    "v": "20261207d",
+    "sha": "09a7ca1fd0330ceb"
   },
   "js/audio-recovery.js": {
     "v": "20261103c",
@@ -108,8 +108,8 @@
     "sha": "a599e7f325bb60d6"
   },
   "js/billing.js": {
-    "v": "20261130a",
-    "sha": "dab6dfc65b32d692"
+    "v": "20261201a",
+    "sha": "eb80b17989bc7c99"
   },
   "js/boot-head.js": {
     "v": "20261121d",
@@ -156,12 +156,12 @@
     "sha": "c71728a23a6aaa7d"
   },
   "js/i18n.js": {
-    "v": "20261207a",
-    "sha": "a7a1491897bbf23c"
+    "v": "20261207b",
+    "sha": "adebca2447f3c50a"
   },
   "js/license.js": {
-    "v": "20261130a",
-    "sha": "a6f52d0d72f2877b"
+    "v": "20261201a",
+    "sha": "fd00899f2a0544b7"
   },
   "js/metrics.js": {
     "v": "20260924c",
@@ -176,16 +176,16 @@
     "sha": "6c28a1d0204d4cc1"
   },
   "js/pitch-visualizer.js": {
-    "v": "20261112c",
-    "sha": "3d44891a2efe3be0"
+    "v": "20261207b",
+    "sha": "68f942f7da357c3c"
   },
   "js/practice-days.js": {
     "v": "20261121b",
     "sha": "00e6e119cc432141"
   },
   "js/practice-engine.js": {
-    "v": "20261113a",
-    "sha": "1155596a5c7cd831"
+    "v": "20261207a",
+    "sha": "ee98f4827306ef04"
   },
   "js/practice-modes.js": {
     "v": "20261127a",
@@ -212,8 +212,8 @@
     "sha": "0f564ccb9e300624"
   },
   "js/reminders.js": {
-    "v": "20261126a",
-    "sha": "4cba0702ead791e9"
+    "v": "20261207d",
+    "sha": "b4556d2aa6cb4a88"
   },
   "js/reports.js": {
     "v": "20261113d",
@@ -280,8 +280,8 @@
     "sha": "b670b0d747f15b15"
   },
   "js/sync.js": {
-    "v": "20261127a",
-    "sha": "58c3d5739449f77e"
+    "v": "20261207a",
+    "sha": "1f7806e72400abe0"
   },
   "js/tour.js": {
     "v": "20261125a",

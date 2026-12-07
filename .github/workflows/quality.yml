@@ -1,7 +1,7 @@
 name: Quality and production regressions
 
 # PR gate: lint + catalog + Node/Worker + mutation check, the browser mutation sets
-# (one job each), then the headless Chromium suite in 4 balanced shards (one generated
+# (one job each), then the headless Chromium suite in 5 shards (one generated
 # test per exercise).
 # Nightly / manual: the headed "watch" sweeps (Playwright project `sweep`)
 # and the live GitHub Pages check. Those take ~40 min, write screenshots and
@@ -76,7 +76,10 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: npx playwright install webkit
       - name: macOS WebKit design selection and device layouts
-        run: npx playwright test --project=webkit-layout --shard=${{ matrix.shard }}/2 --workers=2 --reporter=line --global-timeout=600000
+        # Shards split by test count, not cost: the one with phone-fit.spec.js (22 tests of 30 to 45 s each on
+        # these runners) ran 9 to 10.8 min against a 10 min global timeout, and timed out with tests unrun on
+        # main (1421c88) and on PR #66. 15 min gives it half again, and the job's 20 min still bounds a hang.
+        run: npx playwright test --project=webkit-layout --shard=${{ matrix.shard }}/2 --workers=2 --reporter=line --global-timeout=900000
       - name: Native select regression must be detected on macOS
         if: matrix.shard == 1
         env:
@@ -236,7 +239,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        # Five, not four: shards split by test count, not cost, and shard 2 of 4 (exercise-viz and the long take
+        # specs) took 29.8 min on main (1421c88) and 35.0 of its 35 min on PR #66 (4a8f0f1), while the others took
+        # 13 to 20 (RT4-CI-1).
+        shard: [1, 2, 3, 4, 5]
     env:
       CI: '1'
       MIC_HELP: '0'
@@ -248,8 +254,8 @@ jobs:
           cache: npm
       - run: npm ci --ignore-scripts
       - run: npx playwright install --with-deps chromium
-      - name: Chromium PR gate (shard ${{ matrix.shard }} of 4)
-        run: xvfb-run -a npx playwright test --project=chromium --workers=2 --shard=${{ matrix.shard }}/4 --global-timeout=2100000
+      - name: Chromium PR gate (shard ${{ matrix.shard }} of 5)
+        run: xvfb-run -a npx playwright test --project=chromium --workers=2 --shard=${{ matrix.shard }}/5 --global-timeout=2100000
       - name: Preserve browser failures for forensic review
         if: failure()
         uses: actions/upload-artifact@v4

@@ -1,5 +1,67 @@
 # Release ledger — 2026-11-26
 
+## 2026-12-07 — The pitch detector on real singing (Vocadito)
+
+Source: main `1421c88`; detector files unchanged. Evidence: a world-class-bar
+audit of the whole product found that no measurement the app shows had ever
+been checked against a real voice. Every detector constant was tuned and
+tested on `tests/helpers/pitch-sim.js`, a synthetic set that now passes at
+100 % and can no longer show a regression or an improvement.
+
+What changed: `qa/eval/` runs the shipped detector, through the engine's own
+gate, on Vocadito (40 recordings, 29 singers, 7 languages, hand-corrected F0;
+CC BY 4.0) with mir_eval's metrics and a bootstrap over recordings, plus a
+live-alignment run, a white/pink noise sweep, textbook YIN, nine paired stage
+ablations, a voicing-threshold sweep and a false-alarm error analysis.
+`qa/eval/baselines.py` scores pYIN and CREPE tiny/full on the same grid and
+checks our metric code against mir_eval (largest difference 0.0 over 40
+recordings). Results and limits: `docs/eval/PITCH-DETECTOR-MODEL-CARD.md`.
+Headline: RPA 97.5 % (96.4-98.3), OA 90.4 %, median error 2.8 cents. pYIN
+is 0.8 points better on RPA (paired interval 0.4 to 1.5) and CREPE full about
+as much; CREPE tiny is level. When right, this detector is finer (2.8 cents
+against 4.1 for pYIN and 4.9-5.5 for CREPE decoded as in the paper). Its OA
+lead at default thresholds is a threshold choice: at each tracker's best
+threshold OA is 92.6 % here, 90.8 % pYIN, 91.7 % CREPE tiny, 92.8-93.0 %
+CREPE full.
+
+Findings handed on, not fixed here: the odd-harmonic octave-down rule costs
+0.4 points of octave-down errors on real singing (paired interval -0.8 to
+-0.1); at 0 dB SNR the detector names a wrong note on 13-16 % of the frames it
+answers instead of abstaining; the frame shown live trails the voice by half
+a frame (RPA 81.9 % live against 97.5 % centred); no data at or above 640 Hz,
+one Spanish recording, no child. The data does not look like the app's
+learners; a consented learner set is the next step.
+
+Routes compared: (1) more synthetic cases: rejected, the set is saturated and
+shares its author's assumptions; (2) commit the dataset: rejected, 58 MB and
+a licence to carry; downloaded with a pinned SHA-256 and Zenodo's MD5
+instead; (3) mir_eval in CI through Python: rejected for the PR gate (a
+Python toolchain per run); the JS metrics are checked against mir_eval once
+per report instead, and the agreement is stored in it. Trade-offs: the PR
+gate downloads 58 MB (cached) and runs about two minutes, only when the
+detector, the engine or the benchmark change; the gate compares point values
+(the run is deterministic), and its tolerances (1 point RPA/RCA/OA, 2 VFA,
+0.5 octave, 2 cents) are judgement, not derived.
+
+Negative controls: `tests/node/pitch-benchmark.test.mjs` (16 tests: a
+hand-worked metric set, the 50-cent edge, the recording-level interval, the
+paired interval, the gate both ways, a 150 ms label shift on synthetic
+singing, an octave-off detector, live against centred frames, WAV decoding,
+the SNR, the false-alarm bins, ablation anchors, and the committed report
+against this card). `node qa/mutate.mjs pitch`: 41 of 41 killed, including
+PE1-PE13 for the benchmark itself. `npm run lint` passes (complexity <= 15).
+Red-team passes: malformed input (non-WAV, missing chunk, stereo 24-bit,
+moved ablation anchor), interruption/state (deterministic seeds, paired
+order check), accessibility (no UI change), numerical (mir_eval oracle,
+frame vs recording bootstrap, strict tolerance; torchcrepe's default
+Viterbi decoder adds up to 20 cents of random dither, which first made CREPE
+look 7.5 cents coarse and this detector finer than it is: CREPE is now also
+decoded as in the paper, without dither, and seeded), integration/CI (workflow
+permissions read-only, no expression in run bodies, checksum before unzip,
+runs only on detector paths). No page, script or stylesheet the site loads
+changed, so no aesthetic pass applies. Remaining gates: the first hosted
+workflow run, and real learner recordings.
+
 ## Feature completion follow-up — 2026-11-27
 
 The subsequent [recent-PR red-team round](60-FEATURE-COMPLETION-2026-11-27.md)
@@ -434,3 +496,91 @@ Mutants VTY1–50, GS1–28 and, on the final finder code, VF24, VF31,
 VF32 and VF36–46 killed locally (the other VF mutants in the previous round,
 on code not touched since).
 
+## 2026-12-07 — Pitch detector: noise, octave down and the live lag
+
+Base PR71 `262af63` (Vocadito benchmark; main `1421c88` underneath), branch
+`claude/project-thread-2az50u`, measured detector `b58a072` (blob ids in the
+report's `detector.sources`; later commits change its comments only). Full
+run on all 40 recordings, the [model card](eval/PITCH-DETECTOR-MODEL-CARD.md)
+regenerated from it, mir_eval 0.8.2 agrees with our counting to 0.0.
+
+Observed root causes, each from the benchmark, not a hypothesis:
+(1) at 0 dB SNR broadband noise lowers every NSDF key maximum alike, so
+`APER_CAP` (an absolute bar for fast pitch, from 250 Hz) refused the true
+period while its octave below, under 250 Hz, had no cap and was named: 15.6 %
+(white) and 13.5 % (pink) of answered frames a wrong note; (2) the
+odd-harmonic octave-down rule read period-to-period alternation (jitter,
+shimmer, onset creak) as odd harmonics: 181 sung frames taken down, 6 the
+right way, their subharmonic-to-harmonic ratios 0.10 median against
+0.26-0.31; (3) the reading described the frame's middle, 23 ms before the
+moment shown: live RPA 81.9 % against 97.5 % centred.
+
+Fixes: refuse a pick whose half or third is as periodic (`AMBIG_C` 1.25)
+unless that part is flat over its own multiples (`FLAT_TOL` 0.3, noise adds
+1:1:1 by lag, a moving pitch 1:4:9), then take the part; SHR (Sun 2002)
+>= 0.25 under 320 Hz before the odd-harmonic octave down; read the lag again
+over the newest four periods (direct NSDF, +-8 %, clarity >= 0.7) and report
+its age (`ageSec`, the engine frame's `pitchAgeMs`). Results: clean RPA
+97.5 -> 97.9 %, octave down 0.9 -> 0.5 %, median error 2.8 -> 2.3 c, live RPA
+81.9 -> 90.0 %, reading age 23 -> 9.5 ms median, 0 dB wrong notes 15.6/13.5 ->
+1.3/4.9 % with 0 dB RPA 20.9/35.2 -> 24.0/37.2 %. VR 99.6 -> 99.4 %.
+The pitch game's verdict (mean of the last 200 ms of live readings within
+15 c of the annotated voice's, the window restarting after a frame with no
+reading, a moment with none a miss), asked for by the audit thread, now runs
+with the live condition and is gated (a 1-point drop fails): 66.7 % of
+58162 sung moments on main, 84.9 % (80.4 to 88.6) now. Merged PR71's
+73e2190 (pYIN-seeded labels, the game's verdict as a limit) into the
+regenerated card, its numbers updated to the re-paired results.
+Baselines re-run paired with the new estimates (the trackers' own numbers
+are unchanged): pYIN is now +0.5 RPA (+0.2 to +0.9) over this detector, was
++0.8; CREPE full +0.5 (-0.4 to +1.5); CREPE tiny -0.4 (-1.9 to +0.9). In the
+local venv torchaudio was replaced by a stub: its binary did not match torch
+2.15, torchcrepe imports it only for file loading, and baselines.py reads
+audio with soundfile.
+
+Rejected routes: abstaining alone at 0 dB (wrong notes fell but sung frames
+read right fell too; the flat-over-multiples test gives them back); dropping
+the odd-harmonic rule (it is still needed for a low-cut baritone; with SHR it
+now gains 0.1 RPA, removing SHR costs 0.4); a frame-middle oracle for the new
+reading (it scored a fresher reading as glide error: the benchmark and the
+Node and browser tests now judge each reading at the moment it reports, and a
+separate live condition, which uses no reported age, is gated too); a
+clarity floor of 0.9 on the newest periods (finer under 5 dB noise, 4.0
+against 4.9 c, but live RPA 67.4 against 70.1 %); a CI time gate for CPU
+(needs a timed hosted runner first).
+
+Shared-path regressions checked: core 1699 pass, 0 fail (4 known payment
+TODO); browser pitch-range 17/17 after its oracle was moved to the reading's
+own moment (15 vibrato cases had failed against the window mean, a judging
+change, not a detector one); 158/158 of the other Chromium specs that read
+pitches; `node qa/mutate.mjs pitch` 64/64 killed (PD23 survived once: the
+newest-period reading has its own sub-sample step, so a bass test at a
+half-sample lag now holds the whole frame's). Simulated source drift: the
+piano bench reads playNote's partials from source and a test pins the
+envelope lines it copies; ablation anchors throw when moved.
+
+Negative controls: a whole-frame reading is judged exactly at its
+annotation; the same readings judged at the frame's middle lose over 30
+points on glides; the gate fails on a 5-point live drop, a lost live
+condition, 15.6 % wrong at 0 dB, nothing answered at 0 dB, or 0 dB RPA 19
+points under the baseline; the piano bench must hear the note as loud as the
+voice (scoringPitch on 33-35 % of its frames).
+
+Not shown here, device-bound (docs/eval/PITCH-DEVICE-PLAN.md): the piano's
+level at a real phone's mic, mic-to-screen p50/p95 on a low-end Android and
+an iPhone, and per-frame time on them. Bench only: the trill's own note 20 dB
+under the voice is credited on 0 % of frames (4-5 % without its 250 ms
+blank); 6x-throttled Chromium p95 4.2 ms per frame against an 8.3 ms
+proposed budget (3.2 ms before). Noise remains synthetic; no data at or above
+640 Hz.
+
+Five review lenses: malformed input (no out argument returns the same
+number; silence gives a null age; where four periods do not fit, the whole
+frame's reading and its middle as the age); numerical validity (own-moment judging can only lose on a wrong
+age claim, and live, which ignores it, is gated); interruptions and state
+(the age is reset on every call and only carried on frames with a pitch);
+integration and CI (full run 41 min under contention, workflow limit 45 ->
+60 min); privacy (no recordings committed, the device snippets log level and
+pitch only on the learner's own device). Aesthetic passes: no layout or copy
+change; the trace follows vibrato 13 ms sooner and is slightly more jittery
+in heavy noise, which only a device check can judge by eye.

@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { decide, failureOf, failureOfAnnotation, failuresIn, flakeStats, issueCommand, ISSUE_LABEL, reportCommand, reportText, sameShaPassed } from "../../qa/flake/nightly.mjs";
+import { decide, failureOf, failureOfAnnotation, failuresIn, flakeStats, issueBody, issueCommand, ISSUE_LABEL, reportCommand, reportText, sameShaPassed } from "../../qa/flake/nightly.mjs";
 import { formatRate } from "../../qa/flake/wilson.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
@@ -213,6 +213,19 @@ test("the weekly report: green nights by first attempt, Wilson intervals, and wh
   assert.match(world.issues[0].body, /2026-12-14/);
 });
 
+test("a night with hundreds of failures still fits an issue: 8 named per job, then a count", () => {
+  const many = Array.from({ length: 300 }, (_, i) => `[chromium] › tests/x.spec.js › case ${i} ${"x".repeat(200)}`);
+  const text = issueBody(run({}), [{ name: "browser (2)", conclusion: "failure", html_url: "https://j/1", failures: many }]);
+  assert.ok(text.length < 65536 / 10, `${text.length} characters`);
+  assert.match(text, /case 7 x+; and 292 more \|$/m);
+  assert.doesNotMatch(text, /case 8 /);
+  assert.match(issueBody(run({}), [{ name: "safari-layout (2)", conclusion: "cancelled", html_url: "https://j/2" }]), /\| cancelled \| nothing named in its log or annotations \|/);
+  const nights = [{ run: run({}), jobs: [{ name: "browser (2)", conclusion: "failure", failures: many }] }];
+  const report = reportText(nights, "2026-12-07");
+  assert.ok(report.length < 65536, `${report.length} characters`);
+  assert.match(report, /\| and 260 more failures, each red on fewer nights \|/);
+});
+
 function escape(text) {
   return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
@@ -220,7 +233,7 @@ function escape(text) {
 test("the workflows: the issue follows every nightly of quality.yml; the report runs weekly; each can write issues and nothing else", () => {
   const read = (f) => fs.readFileSync(path.join(root, ".github/workflows", f), "utf8");
   const issue = read("nightly-issue.yml");
-  assert.match(issue, /workflow_run:\n    workflows: \["Quality and production regressions"\]\n    types: \[completed\]/);
+  assert.match(issue, /workflow_run:\n    workflows: \["Quality and production regressions"\]\n    types: \[completed\]\n    branches: \[main\]/, "a PR's run does not even start it");
   const quality = read("quality.yml");
   assert.match(quality, /^name: Quality and production regressions$/m, "the name the issue workflow listens for");
   assert.match(issue, /if: github\.event\.workflow_run\.event == 'schedule'/);

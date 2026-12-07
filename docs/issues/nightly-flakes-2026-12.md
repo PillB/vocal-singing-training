@@ -68,9 +68,62 @@ every record the old page had, so a loss in carrying fails as the harness's and 
 fails as the app's (the nightly read "recordings: 0" with no way to tell). Planted control: emptying
 the carried records turns that check red by name. CI runs pending.
 
-### 5. Shard time
+### 5. Shard time: shards cut by count, not by time
 
-Pending: per-spec p90 duration from the last nights' logs, then shards cut by time.
+Job wall time over the last 14 completed quality runs (median / p90 / max, minutes):
+
+| Job | Median | p90 | Max |
+| --- | --- | --- | --- |
+| safari-layout (1) | 9 | 10 | 11 |
+| safari-layout (2) | 3 | 4 | 5 |
+| browser (1) | 12 | 14 | 15 |
+| browser (2) | 34 | 35 | 35 |
+| browser (3) | 19 | 22 | 25 |
+| browser (4) | 14 | 17 | 17 |
+| safari-audio | 7 | 9 | 11 |
+
+Playwright's `--shard` cuts by count, so one shard holds the slow specs: WebKit layout shard 1 hit
+its 600 s budget on 3 of 6 nights while shard 2 took a minute or so, and Chromium shard 2 is the PR
+gate's long pole at 34 minutes. `qa/flake/shards.mjs` deals tests longest first to the lightest
+shard by measured p90 (LPT: within 4/3 - 1/(3k) of the best possible cut; tested against a brute-
+force optimum on 300 random suites and Graham's tight instance) into `--test-list` files, and checks
+that Playwright picks exactly each file's tests (a title that changes between listing and running
+would otherwise drop a test from every shard). `.github/workflows/shard-timing.yml` measures the
+p90s on each suite's own runner; quality.yml switches to the cut with its next change (it waits for
+the website PRs that edit that file).
+
+### 6. 2026-12-02 safari-audio: 23.5 of its 25 minutes installing Linux packages
+
+Job log of run 46794680326: `npx playwright install --with-deps webkit` ran from 02:30:28 to
+02:53:53 (apt mirror), the first test started at 02:54:05, and the job's 25-minute limit cancelled
+it at 02:55:20 with 44 tests passed. Its usual length is 7 minutes. The job limit's annotation, not
+the log, names the cause, so the nightly issue reads annotations too. Not fixed in this round:
+the robust fix is the Playwright container image for the browser jobs (no apt at run time), which
+changes every browser job; one night of 14 lost to it.
+
+### 7. The Chromium gate ran the whole Node suite before every run and list
+
+Playwright's default `testMatch` takes `tests/node/*.test.mjs`, and loading a `node:test` file runs
+it: `playwright test --list --project=chromium` took 45.7 s, 45 of them the Node suite, whose TAP
+filled each browser job's log. The project now collects `*.spec.js` only: 1.6 s, the same 2,443
+tests (compared key by key). Mutant PJ1.
+
+### 8. The deployed-site check never ran after a deploy
+
+`live-pages.yml` listened for `workflow_run` of "pages build and deployment", a dynamic workflow
+that never raises it: all 30 of its runs were manual. `deployed-after-push.yml` now runs on each
+push to main, waits for that commit's `github-pages` deployment (deployments API), then for the CDN
+to serve the release, and calls live-pages.yml. Checked against the real API: a0510fe waited 1 s
+and matched index.html and all 77 assets; 1421c88's deployment reads as replaced.
+
+### 9. Observed, not changed
+
+- Scheduled runs start hours late under load: cron 06:17 UTC, nights started between 02:23 (a
+  day late) and 15:38. A push to main shares the nightly's concurrency group and would cancel it;
+  quality.yml's next change gives each event its own group.
+- On 2026-12-07 the Actions queue held 15 PR runs, the oldest 2.5 hours old: every draft PR runs
+  the full 45-job matrix. quality.yml's next change runs contracts and integration-focus on drafts
+  and the rest when a PR is marked ready.
 
 ## Trade-offs recorded
 
@@ -80,6 +133,19 @@ Pending: per-spec p90 duration from the last nights' logs, then shards cut by ti
   navigation (about 50 ms) per restart.
 - Flake targets run 50 times by default: 0 of 50 bounds the failure rate below 7.1 % (Wilson 95 %),
   not at zero. 30 of 30 bounds it below 11.4 %.
+- Shard timing is a committed file, refreshed by hand (shard-timing.yml), not read from last
+  night's artifacts: reviewable and deterministic, but it ages. A test it has not measured weighs
+  the median, so new tests are spread, never dealt as weightless to one shard. Chromium is measured
+  once (6 parts), the WebKit suites three times.
+- Node is pinned to 24.22.3 (`.nvmrc`, `engines`), the version the red nights ran (setup-node's
+  cache), not 24.23.0 (2026-11-30, not a security release). A bump is now a reviewed change.
+- The deploy check waits up to 30 minutes for the deployment and 10 for the CDN (GitHub: "up to
+  10 minutes"), then fails. A deployment a later push replaced ends neutral, with a notice: that
+  push's own run checks the site.
+- A nightly whose re-run passes stays red in the issue: the first attempt decides. A night that was
+  cancelled or timed out is red: it checked nothing.
+- Drafts get contracts and integration-focus only (after quality.yml's change): faster queue for
+  everyone, at the cost of finding a browser failure only once the PR is marked ready.
 
 ## Rejected routes
 
@@ -88,3 +154,9 @@ Pending: per-spec p90 duration from the last nights' logs, then shards cut by ti
 - Raising the banner test's expectations to "covers at most one control": would accept a learner-
   visible overlap the product promises not to make when the page rests where Start puts it.
 - Reduced motion for the WebKit layout project: it would change what every layout spec tests.
+- A ruleset naming every job: a job a condition skips would leave a PR waiting forever, and each
+  new job would need a ruleset edit. One aggregating `quality-gate` job, red on a required job that
+  did not succeed, instead.
+- `live-pages.yml` asking for `deployments: read` itself: quality.yml calls it with `contents: read`,
+  and a called workflow cannot hold more than its caller.
+- Closing the nightly issue on any green run: a re-run that passes is the flake the issue tracks.

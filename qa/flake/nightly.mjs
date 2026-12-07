@@ -75,6 +75,8 @@ export function decide(run, open) {
 }
 
 const short = (sha) => sha.slice(0, 7);
+/** At most `max` items, then how many more: an issue body holds 65,536 characters. */
+export const capped = (items, max) => (items.length > max ? [...items.slice(0, max), `and ${items.length - max} more`] : items);
 const day = (iso) => iso.slice(0, 10);
 const cell = (text) => String(text).replace(/\|/g, "\\|").replace(/\n/g, " ");
 
@@ -83,7 +85,7 @@ export function nightText(run, jobs) {
   const head = `[Run ${run.id}](${run.html_url}) on \`${short(run.head_sha)}\`, ${day(run.created_at)}, attempt ${run.run_attempt}: **${run.conclusion}**.`;
   const red = jobs.filter((j) => RED.has(j.conclusion));
   if (!red.length) return head;
-  const rows = red.map((j) => `| [${cell(j.name)}](${j.html_url}) | ${j.conclusion} | ${cell((j.failures || []).join("; ") || "no test named in its log")} |`);
+  const rows = red.map((j) => `| [${cell(j.name)}](${j.html_url}) | ${j.conclusion} | ${cell(capped(j.failures || [], 8).join("; ") || "nothing named in its log or annotations")} |`);
   return [head, "", "| Job | Ended | What failed |", "|---|---|---|", ...rows].join("\n");
 }
 
@@ -148,7 +150,8 @@ export function sameShaPassed(test, nights) {
 export function reportText(nights, until) {
   const s = flakeStats(nights);
   const jobRows = [...s.jobs].filter(([, j]) => j.red.size).sort(([, a], [, b]) => b.red.size - a.red.size);
-  const testRows = [...s.tests].sort(([, a], [, b]) => b.red.size - a.red.size);
+  const allTests = [...s.tests].sort(([, a], [, b]) => b.red.size - a.red.size);
+  const testRows = allTests.slice(0, 40);
   const shaRows = [...s.greenShas].sort(([, a], [, b]) => b.nights - a.nights);
   return [
     `## Flake report: ${s.nights} nights to ${until}`,
@@ -170,6 +173,7 @@ export function reportText(nights, until) {
     "| Failure | Job | Red nights of the nights its job ran | Passed on the same SHA another night |",
     "|---|---|---|---|",
     ...(testRows.length ? testRows.map(([name, t]) => `| ${cell(name)} | ${cell(t.job)} | ${formatRate(t.red.size, s.jobs.get(t.job).ran.size)} | ${sameShaPassed(t, nights) ? "yes: a flake" : "no"} |`) : ["| none | | | |"]),
+    ...(allTests.length > testRows.length ? [`| and ${allTests.length - testRows.length} more failures, each red on fewer nights | | | |`] : []),
     "",
     "Made by `.github/workflows/flake-report.yml` from the nightly runs and the logs of their red jobs (qa/flake/nightly.mjs)."
   ].join("\n");

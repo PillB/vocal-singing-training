@@ -9,6 +9,7 @@ on:
   workflow_run:
     workflows: ["Quality and production regressions"]
     types: [completed]
+    branches: [main]
   workflow_dispatch:
     inputs:
       run_id:

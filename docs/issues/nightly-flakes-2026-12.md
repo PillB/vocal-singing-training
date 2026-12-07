@@ -121,6 +121,21 @@ would otherwise drop a test from every shard). `.github/workflows/shard-timing.y
 p90s on each suite's own runner; quality.yml switches to the cut with its next change (it waits for
 the website PRs that edit that file).
 
+Measured by shard-timing.yml (run 47881770451, on 2d47056; `qa/flake/timing/*.json`): Chromium
+2,429 tests once in six parts, webkit-layout 157 and safari-audio 148 three times each, each on its
+own runner. The 19 tests not measured are the skipped live-site and secrets-file cases and the five
+click-helper tests added since; they weigh the median. Minutes of test time per shard, before the
+two workers share them (the count cut is the list cut in equal runs of tests, as `--shard` does):
+
+| Suite | Count cut | Cut by measured p90 |
+| --- | --- | --- |
+| Chromium, 4 shards | 19.9 / 65.8 / 39.1 / 28.7 | 38.4 each |
+| webkit-layout, 2 shards | 13.6 / 4.7 | 9.2 / 9.1 |
+
+The count cut reproduces what the jobs show (browser (2) the long pole at 34 minutes, safari-layout
+(1) three times shard 2); cut by time the PR gate's longest Chromium shard should fall to about 19
+minutes. To be read on the first runs after quality.yml switches.
+
 ### 6. 2026-12-02 safari-audio: 23.5 of its 25 minutes installing Linux packages
 
 Job log of run 46794680326: `npx playwright install --with-deps webkit` ran from 02:30:28 to

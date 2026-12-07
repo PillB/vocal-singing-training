@@ -19,7 +19,7 @@ import { createAccountEnv } from "../../workers/entitlements/test/fixtures.mjs";
 export const API = "https://entitlements.test";
 const ORIGIN = "https://site.test";
 const SOURCES = Object.fromEntries(
-  ["storage.js", "practice-days.js", "account.js", "sync.js"].map((f) => [f, readFileSync(new URL(`../../js/${f}`, import.meta.url), "utf8")])
+  ["storage.js", "practice-days.js", "license.js", "billing.js", "account.js", "sync.js"].map((f) => [f, readFileSync(new URL(`../../js/${f}`, import.meta.url), "utf8")])
 );
 
 /** One account worker (one database), shared by every browser built on it. */
@@ -91,7 +91,11 @@ export function createWorker() {
   return { env, mail, serve, signIn, progress, writeProgress, storeOldCopy };
 }
 
-/** A localStorage over a Map; `quota` (characters) makes a write past it throw as a full origin does. */
+/**
+ * A localStorage over a Map; `quota` (characters) makes a write past it throw as a full origin does. `wrote` is told
+ * of each change with the key, the value before and the value after (null when there is none), as a storage event
+ * carries them.
+ */
 function makeStorage(store, quota, wrote = () => {}) {
   const used = (skip) => [...store].reduce((n, [k, v]) => n + (k === skip ? 0 : k.length + v.length), 0);
   return {
@@ -104,10 +108,11 @@ function makeStorage(store, quota, wrote = () => {}) {
       }
       const was = store.has(k) ? store.get(k) : null;
       store.set(k, String(v));
-      if (was !== String(v)) wrote(k);
+      if (was !== String(v)) wrote(k, was, String(v));
     },
     removeItem: (k) => {
-      if (store.delete(k)) wrote(k);
+      const was = store.has(k) ? store.get(k) : null;
+      if (store.delete(k)) wrote(k, was, null);
     },
     key: (i) => [...store.keys()][i] ?? null,
     get length() {
@@ -119,12 +124,30 @@ function makeStorage(store, quota, wrote = () => {}) {
 /**
  * One browser tab: its own storage, the three real modules, and a fetch to `worker`.
  * @param {object} worker From createWorker().
- * @param {{store?: Map, quota?: number, extra?: object, days?: boolean, storageEvents?: boolean}} [opts] Shared
+ * @param {{store?: Map, quota?: number, extra?: object, days?: boolean, storageEvents?: boolean, licence?: object, billing?: boolean}} [opts] Shared
  *   storage (a reload, or a second tab), a quota in characters, more window globals
  *   (VT_WEEK_ELEMENTS), and the real day ledger (js/practice-days.js), which a take
  *   then records on as the app's save does. storageEvents: this tab hears the storage writes of the other
  *   tabs made with it on the same store, as a browser's storage event, and its page events through event().
+ *   licence: the real js/license.js too, loaded before js/account.js as index.html loads it, checking
+ *   licences against this public key (JWK); without it the tab is a page with no licence script (admin.html).
+ *   billing: the real js/billing.js too, after js/license.js as index.html loads it (needs licence), on a page
+ *   with no checkout to come back from.
  */
+/**
+ * What js/billing.js reads of the page: the app's address with no checkout to come back from, an es-US browser, and
+ * this tab's own sessionStorage.
+ */
+function page() {
+  const tab = new Map();
+  return {
+    location: { href: `${ORIGIN}/`, origin: ORIGIN, pathname: "/", search: "", hash: "" },
+    navigator: { language: "es-US", languages: ["es-US"] },
+    history: { replaceState() {} },
+    sessionStorage: makeStorage(tab)
+  };
+}
+
 /** The open tabs that hear each other's storage writes, by the storage they share (opts.storageEvents). */
 const TABS = new WeakMap();
 
@@ -133,9 +156,10 @@ export function createBrowser(worker, opts = {}) {
   // A browser tells every other tab of the origin, never the writer, in a task of its own; a tab created
   // without storageEvents (most of these tests: a reload, or a tab that never hears) neither hears nor tells.
   const heard = new Map();
-  const hear = (key) => (heard.get("storage") || []).forEach((fn) => fn({ type: "storage", key }));
-  const tell = (key) => {
-    for (const other of TABS.get(store) || []) if (other !== hear) setImmediate(() => other(key));
+  const hear = (key, oldValue = null, newValue = null) =>
+    (heard.get("storage") || []).forEach((fn) => fn({ type: "storage", key, oldValue, newValue }));
+  const tell = (key, oldValue, newValue) => {
+    for (const other of TABS.get(store) || []) if (other !== hear) setImmediate(() => other(key, oldValue, newValue));
   };
   const localStorage = makeStorage(store, opts.quota, opts.storageEvents ? tell : undefined);
   if (opts.storageEvents) {
@@ -191,11 +215,14 @@ export function createBrowser(worker, opts = {}) {
   };
   const clearTimeout = (id) => timers.delete(id);
   const win = {
-    VT_BILLING_CONFIG: { verification: { apiBaseUrl: API } },
+    VT_BILLING_CONFIG: { verification: { apiBaseUrl: API, ...(opts.licence ? { publicKeyJwk: opts.licence } : {}) } },
+    // js/license.js checks signatures with the page's own SubtleCrypto.
+    crypto: webcrypto,
     addEventListener: opts.storageEvents
       ? (type, fn) => heard.set(type, [...(heard.get(type) || []), fn])
       : () => {},
     dispatchEvent: () => true,
+    ...(opts.billing ? page() : {}),
     ...(opts.extra || {})
   };
   /** Deliver a page event (pageshow, pagehide) to what the modules listen with; only a tab with storageEvents listens. */
@@ -205,12 +232,14 @@ export function createBrowser(worker, opts = {}) {
   win.window = win;
   const document = { documentElement: { dataset: {} } };
   const ctx = {
+    ...(opts.billing ? { location: win.location, navigator: win.navigator, history: win.history, sessionStorage: win.sessionStorage } : {}),
     window: win, document, localStorage, fetch, setTimeout, clearTimeout,
-    AbortController, Response, Request, Headers, Blob, TextEncoder, URL, Intl,
+    AbortController, Response, Request, Headers, Blob, TextEncoder, TextDecoder, atob, URL, Intl,
     console, crypto: webcrypto, CustomEvent: class { constructor(type) { this.type = type; } }
   };
   for (const [name, src] of Object.entries(SOURCES)) {
-    if (name !== "practice-days.js" || opts.days) runInNewContext(src, ctx, { filename: name });
+    const optional = { "practice-days.js": opts.days, "license.js": opts.licence, "billing.js": opts.billing };
+    if (!(name in optional) || optional[name]) runInNewContext(src, ctx, { filename: name });
   }
   // The page reads the ledger as it first draws (its backfill runs then, once),
   // before any take is recorded on it.

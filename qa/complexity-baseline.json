@@ -242,12 +242,6 @@
       "name": "Method 'setTargetFromChord'"
     },
     {
-      "file": "js/practice-days.js",
-      "sha": "d776a5833e56243d6cb3c4178554348622a1fb8184217fed20180bc2a88b2490",
-      "complexity": 20,
-      "name": "Arrow function"
-    },
-    {
       "file": "js/practice-engine.js",
       "sha": "d01d1e14381838fa02a7bfe2e8e5969764c675bff9ec130cf61bfba98133a3c8",
       "complexity": 17,

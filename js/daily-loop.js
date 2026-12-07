@@ -408,8 +408,13 @@
     };
   }
 
+  /** A stored loop: a plain object (an array is typeof "object" too, and keeps nothing written on it). */
+  function isLoop(x) {
+    return !!x && typeof x === "object" && !Array.isArray(x);
+  }
+
   function normalize(x) {
-    const L = x && typeof x === "object" ? x : emptyLoop();
+    const L = isLoop(x) ? x : emptyLoop();
     if (!L.seed) L.seed = emptyLoop().seed;
     if (!TIERS.includes(L.tier)) L.tier = null;
     if (!GOALS.includes(L.goal)) L.goal = DEFAULT_GOAL;
@@ -432,8 +437,15 @@
     } catch {
       raw = null;
     }
-    const L = normalize(raw);
-    if (!raw) writeLoop(L);
+    // The loop is kept the first time it is read, as before QA-99: with
+    // nothing stored, or something that is not a loop (an array, a number),
+    // the loop drawn now is written, and so is a stored loop with no seed (a
+    // merge of two that had none) once it has one, so the day's roll does not
+    // change from one read to the next (QA-99 round 2, L6; round 3, F6).
+    // Decided before normalize, which gives `raw` its seed in place.
+    const keep = !isLoop(raw) || !raw.seed;
+    const L = normalize(isLoop(raw) ? raw : null);
+    if (keep) writeLoop(L);
     return L;
   }
 
@@ -451,54 +463,92 @@
     return Number.isFinite(t) ? t : 0;
   }
 
-  /**
-   * Which side's goal a merge keeps: the latest choice. Goals saved before they
-   * carried the time cannot say when, and back then every device pushed its
-   * own, the default included, so between two of those a goal other than the
-   * default is the one somebody picked. Otherwise `B`, the account's copy.
+  /** Compare two keys element by element: numbers and texts, each in its own order. */
+  function compareKeys(x, y) {
+    for (let i = 0; i < x.length; i += 1) {
+      if (x[i] !== y[i]) return x[i] < y[i] ? -1 : 1;
+    }
+    return 0;
+  }
+
+  /** The side whose key is larger; equal keys mean equal values, so either. */
+  function larger(A, B, key) {
+    return compareKeys(key(A), key(B)) >= 0 ? A : B;
+  }
+
+  /*
+   * Which side a setting follows in a merge (QA-99). The latest choice first.
+   * Then, for a tie (the same moment, or neither side saying when), an order
+   * of the values themselves, never "the account's copy" or "this device's":
+   * the same two copies then give the same setting whichever device merges
+   * them and whichever came first, also when a copy put aside on a shared
+   * browser is merged back. Each key ends with the time as written, so two
+   * keys are equal only when the values the merge copies are.
+   *
+   * Size: a size picked beats none (a size nobody picked, or one this build
+   * does not know, is null, so the one that was picked shows through); then
+   * the later choice; then the longer routine.
+   * Goal: the later choice; goals saved before they carried the time cannot
+   * say when, and back then every device pushed its own, the default
+   * included, so a goal other than the default is the one somebody picked;
+   * between two picked goals, the higher range.
+   * Hiding Tu camino: the later choice; with no time on either side, shown.
    */
-  function goalSide(A, B) {
-    const a = chosenAt(A.goalAt);
-    const b = chosenAt(B.goalAt);
-    if (a || b) return a > b ? A : B;
-    return B.goal === DEFAULT_GOAL && A.goal !== DEFAULT_GOAL ? A : B;
+  const tierKey = (L) => [L.tier ? 1 : 0, chosenAt(L.tierAt), TIERS.indexOf(L.tier), String(L.tierAt || "")];
+  const goalKey = (L) => [chosenAt(L.goalAt), L.goal !== DEFAULT_GOAL ? 1 : 0, GOALS.indexOf(L.goal), String(L.goalAt || "")];
+  const pathKey = (L) => [chosenAt(L.pathOffAt), L.pathOff ? 0 : 1, String(L.pathOffAt || "")];
+
+  /**
+   * The seed both devices keep: the smaller of the two the copies carry. Each
+   * device keeping its own (as the merge did) never settled, and rolled the
+   * day's surprise differently on each device. Two copies with no seed merge
+   * to none, not to a random one (QA-99 round 2, L6): the device that reads
+   * it draws one and keeps it (readLoop), and the next merge takes it.
+   */
+  function sharedSeed(a, b) {
+    return [a.seed, b.seed].filter(Boolean).map(String).sort()[0] || null;
+  }
+
+  /** One surprise per day: of two drawn on one day on two devices, the one whose text sorts first. */
+  function surprisesOf(A, B) {
+    const byDay = new Map();
+    [...A.surprises, ...B.surprises].forEach((s) => {
+      if (!s || typeof s.day !== "string" || !s.day) return;
+      const had = byDay.get(s.day);
+      if (!had || JSON.stringify(s) < JSON.stringify(had)) byDay.set(s.day, s);
+    });
+    return [...byDay.values()].sort((x, y) => (x.day < y.day ? -1 : 1)).slice(-60);
   }
 
   /**
    * Merge two devices' loop state. Everything earned is a union — a card or a
-   * milestone is never lost to a sync. The size and the goal follow the latest
-   * choice on any device (`b` is the account's copy, which decides when
-   * neither side says when it chose): the default a new device writes on its
-   * first visit is not a choice, and used to replace the learner's own. A size
-   * nobody picked is null, so the one that was picked always shows through.
+   * milestone is never lost to a sync. The size, the goal and the hide switch
+   * follow the latest choice on any device, and a tie goes by the order above
+   * (tierKey, goalKey, pathKey): the default a new device writes on its first
+   * visit is not a choice, and used to replace the learner's own.
    */
   function merge(a, b) {
     if (!b) return a;
     if (!a) return b;
     const A = normalize(JSON.parse(JSON.stringify(a)));
     const B = normalize(JSON.parse(JSON.stringify(b)));
-    const tierFrom = chosenAt(A.tierAt) > chosenAt(B.tierAt) ? A : B;
-    const goalFrom = goalSide(A, B);
-    // Hiding Tu camino follows the latest choice; with no time on either side it stays shown.
-    const pathFrom = chosenAt(A.pathOffAt) > chosenAt(B.pathOffAt) ? A : B;
+    const tierFrom = larger(A, B, tierKey);
+    const goalFrom = larger(A, B, goalKey);
+    const pathFrom = larger(A, B, pathKey);
     const cards = { ...B.cards };
     Object.keys(A.cards).forEach((id) => {
       if (!cards[id] || A.cards[id] < cards[id]) cards[id] = A.cards[id];
     });
-    const byDay = new Map();
-    [...B.surprises, ...A.surprises].forEach((s) => {
-      if (s && s.day && !byDay.has(s.day)) byDay.set(s.day, s);
-    });
     return {
       v: 1,
-      seed: A.seed,
-      tier: tierFrom.tier || A.tier || B.tier,
+      seed: sharedSeed(a, b),
+      tier: tierFrom.tier,
       tierAt: tierFrom.tierAt || null,
       goal: goalFrom.goal,
       goalAt: goalFrom.goalAt || null,
       ms: [...new Set([...A.ms, ...B.ms])].sort((x, y) => x - y),
       cards,
-      surprises: [...byDay.values()].sort((x, y) => (x.day < y.day ? -1 : 1)).slice(-60),
+      surprises: surprisesOf(A, B),
       since: Math.min(A.since, B.since),
       comebacks: [...new Set([...A.comebacks, ...B.comebacks])].sort().slice(-120),
       completions: Math.max(A.completions, B.completions),

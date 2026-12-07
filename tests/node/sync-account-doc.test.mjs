@@ -197,3 +197,24 @@ test("the exported merges take a list stored as an object or a number without th
   const merged = plain(mergeProgress({ ex: { ...row(1), history: {} } }, { ex: row(1, "kept") }));
   assert.deepEqual(merged.ex.history.map((h) => h.notes), ["kept"]);
 });
+
+// QA-99 round 3, F10. Wrong behaviour rejected: "use my saved progress" (pullOverwrite) installed the account's day
+// ledger as pulled, so junk day keys, junk in the spent list and an older build's unstamped rows reached this
+// browser's ledger, which every other path reads through VTDays.clean. Control: the real days and the bank arrive.
+test("F10: the account's day ledger is read through VTDays.clean when it is installed as pulled", async () => {
+  const worker = createWorker();
+  const other = await worker.signIn("one@example.test");
+  const device = createBrowser(worker, { days: true, extra: { VT_WEEK_ELEMENTS: ELEMENTS } });
+  await device.signIn("one@example.test");
+  await device.settle();
+  // Stored after the device's first sync, as a broken writer or an older build leaves it.
+  const days = { "2026-09-01": { sec: 90, n: 1, ex: ["ex-1"] }, "2026-09-02": { sec: 90, n: 1, ex: ["ex-1"] }, zzz: { sec: 90, n: 1 }, "2026-02-31": { sec: 90, n: 1 } };
+  const ledger = { v: 1, days, rest: { bank: 1, earnedAt: 0, used: ["2026-09-0x", 42, "2026-08-01"] }, backfilled: true };
+  await worker.storeOldCopy(other.accountId, { v: 1, profileId: "default", progress: {}, days: ledger });
+  const res = await device.win.VTSync.pullOverwrite();
+  assert.equal(plain(res).ok, true, JSON.stringify(res));
+  const local = plain(device.win.VTStorage.getDays());
+  assert.deepEqual(Object.keys(local.days).sort(), ["2026-09-01", "2026-09-02"], "only real days");
+  assert.deepEqual([local.rest.used, local.rest.bank], [[], 1], "no junk spent, the account's bank kept");
+  assert.deepEqual([local.stamped, Object.values(local.days).map((r) => r.pro)], [true, [false, false]], "the older rows stamped with the plan that gives their bank back");
+});

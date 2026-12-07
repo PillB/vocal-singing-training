@@ -199,7 +199,7 @@ export const MUTANTS = {
     ["VP20 a caption promises prevention", "js/voice-path.js", "que proteja de lesiones no está probado", "y así previene lesiones"],
     ["VP21 a row's order is read as a timeline again (backfill and sync do not keep one)", "js/voice-path.js", 'test: (c) => !!c.flags[evidenceKey("warmfirst")] },', 'test: (c) => !!c.flags[evidenceKey("warmfirst")] || rowsOf(c.lg).some((r) => { const ex = exOf(r); const s = ex.indexOf(SONG_EX); return s > 0 && ex.slice(0, s).some((id) => WARM_AREAS.includes(AREA_OF.get(id))); }) },'],
     ["VP22 three of the same weekday make a fixed day", "js/voice-path.js", " && set.has(add(k, -21))", ""],
-    ["VP23 the hide switch syncs as whichever device merges last", "js/daily-loop.js", "const pathFrom = chosenAt(A.pathOffAt) > chosenAt(B.pathOffAt) ? A : B;", "const pathFrom = A;"],
+    ["VP23 the hide switch syncs as whichever device merges last", "js/daily-loop.js", "const pathFrom = larger(A, B, pathKey);", "const pathFrom = A;"],
     ["VP24 shown again, what the hidden weeks earned is announced as news", "js/voice-path.js", "    if (!off) fileWhileHidden();\n", ""],
     ["VP25 hidden, the completion card files nothing", "js/voice-path.js", '    if (!visible()) {\n      fileWhileHidden();\n      return "";\n    }', '    if (!visible()) return "";'],
     ["VP26 hidden, the home button files nothing", "js/voice-path.js", "    if (on) fileWhileHidden();\n", ""],
@@ -1871,7 +1871,7 @@ export const MUTANTS = {
     // A month of use, every surface after every step (tests/usage-calendar.spec.js): each says what was done.
     ["LF16 a second tab keeps the record it loaded: Inicio there still reads yesterday", "js/app.js", "      redrawTimer = setTimeout(() => showSyncedRecord(), 120);\n", "", "first visit, then seven days", "tests/usage-calendar.spec.js"],
     ["LF17 the week's takes are the last seven days, not Monday's week: a new week starts with last week's", "js/value-pulse.js", "    const day = (now.getDay() + 6) % 7; // Mon=0\n", "    const day = 6;\n", "first visit, then seven days", "tests/usage-calendar.spec.js"],
-    ["LF18 a rest day reads as a day practised on Inicio's week", "js/practice-days.js", '      if (bag.rest.used.includes(key)) return "rest";', '      if (bag.rest.used.includes(key)) return "done";', "first visit, then seven days", "tests/usage-calendar.spec.js"],
+    ["LF18 a rest day reads as a day practised on Inicio's week", "js/practice-days.js", '      if (spentSet(bag).has(key)) return "rest";', '      if (spentSet(bag).has(key)) return "done";', "first visit, then seven days", "tests/usage-calendar.spec.js"],
     ["LF19 late microphone permission starts hidden practice credit", "js/app.js", "state.sessionPractice.liveSince == null && !document.hidden", "state.sessionPractice.liveSince == null", "permission granted after hiding", "tests/practice-hidden-time.spec.js"],
     ["LF20 rate ladder scores wall time including time hidden", "js/practice-modes.js", "const sec = Number.isFinite(ctx?.practicedSec) ? Math.max(0, ctx.practicedSec) : 0;", "const sec = (performance.now() - (st.wallStart || st.startedAt)) / 1000;", "rate ladder's minutes exclude hidden", "tests/practice-hidden-time.spec.js"],
     ["LF27 zoomed skill sheet ignores its available grid height", "css/session-sets.css", "max-height: min(calc(100dvh - 2rem), 100%);", "max-height: calc(100dvh - 2rem);", "200% CSS layout scale", "tests/skill-discovery-access.spec.js"],
@@ -1937,8 +1937,8 @@ export const MUTANTS = {
     ["SY32 leaving without answering leaves the leaver's takes as the last owner's, for her next sync to send", "js/sync.js", "    setAsideLeaver(leaving);\n    writeHandover(null);", "    writeHandover(null);", "sync-handover"],
     ["SY33 what the newcomer keeps is overwritten by the account's copy instead of merged into it", "js/sync.js", "      note(await syncNow(id));", "      note(await pullOverwrite(id, token, true));", "sync-handover"],
     ["SY34 the last owner's row keeps the count of the newcomer's takes", "js/sync.js", "      const count = Math.max(early.length, row.completedCount - late.length);", "      const count = Math.max(early.length, row.completedCount);", "sync-handover"],
-    ["SY35 the newcomer's part has no day ledger: the day they practised is not counted", "js/sync.js", "    after.days = daysOf(after);", "    after.days = null;", "sync-handover"],
-    ["SY36 the last owner's day ledger keeps the newcomer's time", "js/sync.js", "      days: lessDays(b.days, after.days)", "      days: b.days", "sync-handover"],
+    ["SY35 the newcomer's part has no day ledger: the day they practised is not counted", "js/sync.js", "    after.days = withRest(planned(theirs, b.days));", "    after.days = null;", "sync-handover"],
+    ["SY36 the last owner's day ledger keeps the newcomer's time", "js/sync.js", "      days: withRest(lessDays(b.days, theirs, daysOf({ progress: progress.before })))", "      days: withRest(b.days)", "sync-handover"],
     ["SY37 the leaver's part is taken from a browser that is already theirs", "js/sync.js", "    if (!h || !h.me || readOwner() !== h.owner) return;", "    if (!h || !h.me) return;", "sync-handover"],
     ["SY38 an owner signing in again on her own browser is a handover: signing out puts her practice aside", "js/sync.js", "    writeHandover(owner && owner !== me ? { owner, me, since: new Date().toISOString(), tok } : null);", "    writeHandover(owner ? { owner, me, since: new Date().toISOString(), tok } : null);", "sync-handover"],
     ["SY39 a recording set aside is still listed and played (RES-7)", "js/storage.js", "    return !!record && recordingProfile(record) === active && !record.asideFor;", "    return !!record && recordingProfile(record) === active;", "sync-shared-browser.spec.js", "recordings go with"],
@@ -2020,15 +2020,69 @@ export const MUTANTS = {
     ["SY115 a tab that hears another tab's plan asks the worker again, so each answer is written again and heard by the other tabs (XT-2's loop; QA-95, RT4-W-1)", "js/account.js", "    emit({ followedPlan: true });\n  }\n\n  /** A trial on record", "    emit({ followedPlan: true });\n    refresh().catch(() => {});\n  }\n\n  /** A trial on record", "sync-cross-tab"],
     ["SY116 a tab that follows another tab's plan runs a sync round of its own at the moment the storing tab runs its own: they collide (409) and write the same revision twice (QA-95, RV4-XT-1)", "js/sync.js", "      if (!how?.followedPlan) fn(state, how);\n", "      fn(state, how);\n", "sync-cross-tab"],
     ["SY117 the plan another tab stored is told to the listeners as an answer this tab had, and sync runs a round on it (QA-95, RV4-XT-1)", "js/account.js", "    emit({ followedPlan: true });\n", "    emit();\n", "sync-cross-tab"],
+    // QA-99 (2026-12-07): the merges are joins. Each mutant puts back one way a merge picked a side or an order; the
+    // property test (tests/node/sync-join-laws.test.mjs) kills it, run only on the merge it edits.
+    ["SY118 a day finished as two routine sizes on two devices keeps the size of whichever copy is local: the phone says Clase, the laptop Mínimo, for ever (QA-99)", "js/practice-days.js", "const from = compareKeys(key(x), key(y)) >= 0 ? x : y;", "const from = text(x.len) ? x : y;", "sync-join-laws", "VTDays\\.merge"],
+    ["SY119 the rest bank is taken whole from the side that has done more: a Pro and a free copy of the same days merge to 3 or 2 by argument order, and two devices that each spent a rest day keep one nobody earned (QA-99)", "js/practice-days.js", "rest: replayRest(days, [...A.used, ...B.used], dayKey()),", "rest: (() => { const ra = rowOf(rowOf(a || b).rest); const rb = rowOf(rowOf(b || a).rest); const done = (r) => (Number(r.earnedAt) || 0) + (Array.isArray(r.used) ? r.used.length : 0); const lead = done(ra) >= done(rb) ? ra : rb; return { bank: Math.max(0, Number(lead.bank) || 0), earnedAt: Math.max(Number(ra.earnedAt) || 0, Number(rb.earnedAt) || 0), used: [...new Set([...A.used, ...B.used])].sort() }; })(),", "sync-join-laws", "VTDays\\.merge"],
+    ["SY120 a log entry is known by JSON.stringify: the same held note written with its keys in another order is kept twice (QA-99)", "js/sync.js", "const key = canonical(entry);", "const key = JSON.stringify(entry);", "sync-join-laws", "mergeLog"],
+    ["SY121 entries of one moment keep the order they came in: the list, and which one the cap keeps, depend on which side is local (QA-99)", "js/sync.js", "return ty - tx || (kx < ky ? -1 : kx > ky ? 1 : 0);", "return ty - tx;", "sync-join-laws", "mergeLog"],
+    ["SY122 a day with more than 24 exercises over two devices keeps the first 24 in the order they came in: which are kept depends on which device merged (QA-99)", "js/practice-days.js", "return [...new Set(ids)].sort().slice(0, EX_PER_DAY);", "return [...new Set(ids)].slice(0, EX_PER_DAY);", "sync-join-laws", "VTDays\\.merge"],
+    ["SY123 each device keeps its own daily seed through every merge: the day's surprise rolls differently on each (QA-99)", "js/daily-loop.js", "seed: sharedSeed(a, b),", "seed: A.seed,", "sync-join-laws", "VTLoop\\.merge|mergeBag"],
+    ["SY124 two sizes chosen at the same moment go to whichever copy is the account's: the size flips with the order of the merge (QA-99)", "js/daily-loop.js", "const tierFrom = larger(A, B, tierKey);", "const tierFrom = chosenAt(A.tierAt) > chosenAt(B.tierAt) ? A : B;", "sync-join-laws", "VTLoop\\.merge|mergeBag"],
+    ["SY125 a merge lists only the last 120 rest days spent: the replay gives the older ones back on the next merge (QA-99)", "js/practice-days.js", "used: [...new Set(used)].sort() };", "used: [...new Set(used)].sort().slice(-120) };", "sync-join-laws", "VTDays\\.merge"],
+    ["SY126 a device lists only its last 120 rest days spent, as before QA-99: a merge replays without the older ones and gives them back (QA-99)", "js/practice-days.js", "    bag.rest.bank -= gap.length;\n    // Every spent day is kept", "    bag.rest.bank -= gap.length;\n    bag.rest.used = bag.rest.used.slice(-120);\n    // Every spent day is kept", "sync-join-laws", "VTDays\\.merge"],
+    ["SY127 the replay charges every covered day, practised or not: a day the laptop covered while the phone sang it, or a take rated after midnight, costs a rest day the device keeps (QA-99 round 2, M1)", "js/practice-days.js", "      if (!practised.has(k)) {\n        bank -= 1;\n        return;\n      }\n      total += 1;\n", "      if (spent.has(k)) bank -= 1;\n      if (!practised.has(k)) return;\n      total += 1;\n", "sync-join-laws", "VTDays M1"],
+    ["SY128 the replay banks a rest day of a row an older build wrote under Pro's 3 on every device: a free device merges to a rest day its plan does not give (QA-99)", "js/practice-days.js", "const fallback = restCap();", "const fallback = REST_CAP_PRO;", "sync-join-laws", "VTDays\\.merge"],
+    ["SY129 two devices that each spent a rest day the other did not know of merge to a bank below 0, which the calendar would show as a debt (QA-99)", "js/practice-days.js", "return { bank: Math.max(0, bank), earnedAt", "return { bank, earnedAt", "sync-join-laws", "VTDays\\.merge"],
+    ["SY130 of two surprises drawn on one day on two devices, the merge keeps the one of the copy it reads first: each device keeps its own, and the day's surprise differs between them (QA-99)", "js/daily-loop.js", "if (!had || JSON.stringify(s) < JSON.stringify(had)) byDay.set(s.day, s);", "if (!had) byDay.set(s.day, s);", "sync-join-laws", "VTLoop\\.merge|mergeBag"],
+    ["SY131 two goals chosen at the same moment, or two saved before goals carried the time, go to whichever copy is the account's (QA-99)", "js/daily-loop.js", "const goalFrom = larger(A, B, goalKey);", "const goalFrom = chosenAt(A.goalAt) > chosenAt(B.goalAt) ? A : B;", "sync-join-laws", "VTLoop\\.merge|mergeBag"],
+    ["SY132 the replay banks every rest day under the cap of the device merging, not the plan the day was practised on: a lapsed Pro learner's first sync on free takes the rest day earned since (QA-99 round 2, H1)", "js/practice-days.js", "if (bank < capOn(days[k], fallback)) bank += 1;", "if (bank < fallback) bank += 1;", "sync-join-laws", "VTDays H1"],
+    ["SY133 a rest day spent that the bank could not pay is owed until it is paid: two devices that each spent their only rest day offline lose the next one the learner earns (QA-99 round 2)", "js/practice-days.js", "      if (bank < 0) bank = 0;\n    });", "    });", "sync-join-laws", "VTDays\\.merge"],
+    ["SY134 a merge keeps a day under any key: a junk key in the account's copy is a practice day, and earns rest (QA-99 round 2, M2)", "js/practice-days.js", "      if (!isDayKey(k)) return;\n      days[k] = rowOf(src[k]);", "      if (typeof k !== \"string\") return;\n      days[k] = rowOf(src[k]);", "sync-join-laws", "VTDays M2"],
+    ["SY135 a merge keeps any entry of the spent list: junk in the account's copy is kept, and grows with every sync (QA-99 round 2, M2)", "js/practice-days.js", ".filter((k) => isDayKey(k) && first && k >= first);", ".filter((k) => typeof k === \"string\" && first && k >= first);", "sync-join-laws", "VTDays M2"],
+    ["SY136 a merge keeps a spent day from before the copy's first practice day: a day nobody could have missed costs a rest day (QA-99 round 2, M2)", "js/practice-days.js", ".filter((k) => isDayKey(k) && first && k >= first);", ".filter((k) => isDayKey(k));", "sync-join-laws", "VTDays M2"],
+    ["SY137 a ledger backfilled on Pro leaves its days without a plan: a merge on Pro credits them under Pro's cap, one rest day more than the device showed (QA-99 round 2, L1)", "js/practice-days.js", "if (counts(row) && typeof row.pro !== \"boolean\") row.pro = false;", "if (counts(row) && typeof row.pro !== \"boolean\") delete row.pro;", "sync-join-laws", "VTDays L1"],
+    ["SY138 a day practised does not record the plan it was practised on: a merge banks its rest day under the cap of the device merging (QA-99 round 2, H1)", "js/practice-days.js", "    bag.days[k].pro = isPro();\n", "    delete bag.days[k].pro;\n", "sync-join-laws", "VTDays H1"],
+    ["SY139 a take rated after midnight on a day a rest day covered keeps the device charged: the device shows a rest day fewer than the next merge (QA-99 round 2, M1)", "js/practice-days.js", "    if (spentSet(bag).has(k)) giveBack(bag, k);\n", "    if (spentSet(bag).has(k)) return;\n", "sync-join-laws", "VTDays M1"],
+    ["SY140 the owner's part of a handover keeps a day only the newcomer sang, with no time and no takes: its rating and finished routine make a practice day the owner never had (QA-99 round 2, L4)", "js/sync.js", "    if (!n && !sec) return null;\n", "", "sync-join-laws", "splitBag L4"],
+    ["SY141 the owner's part of a handover keeps the newcomer's rating on a day both sang (QA-99 round 2, L4)", "js/sync.js", "    if (gone.saved && !own.saved) delete left.saved;\n", "", "sync-join-laws", "splitBag L4"],
+    ["SY142 the owner's part of a handover keeps the newcomer's exercises on a day both sang (QA-99 round 2, L4)", "js/sync.js", "ex: list(row.ex).filter((id) => !gone.ex.includes(id) || own.ex.includes(id)) };", "ex: list(row.ex) };", "sync-join-laws", "splitBag L4"],
+    ["SY143 two loops with no seed merge to a seed drawn at random: each device, and each merge, rolls the day's surprise differently (QA-99 round 2, L6)", "js/daily-loop.js", "return [a.seed, b.seed].filter(Boolean).map(String).sort()[0] || null;", "return [a.seed, b.seed].filter(Boolean).map(String).sort()[0] || emptyLoop().seed;", "sync-join-laws", "VTLoop L6"],
+    ["SY144 a stored loop with no seed is given one on every read and never keeps it: the day's roll changes from one read to the next (QA-99 round 2, L6)", "js/daily-loop.js", "    if (keep) writeLoop(L);\n", "", "sync-join-laws", "VTLoop L6"],
+    ["SY145 a day keeps only 24 exercises, as before QA-99 round 2: two devices that sang more on one day lose some, and the device stops adding its own (L5)", "js/practice-days.js", "const EX_PER_DAY = 256;", "const EX_PER_DAY = 24;", "sync-join-laws", "VTDays L5"],
+    ["SY146 a bag read from the account keeps its day ledger as it came: a handover keeps junk spent days and day keys in the owner's ledger (QA-99 round 2, M2)", "js/sync.js", "days: global.VTDays?.clean ? global.VTDays.clean(b.days) : obj(b.days),", "days: obj(b.days),", "sync-join-laws", "VTDays M2|older build's ledger banks the newcomer's"],
+    ["SY147 an older build's ledger is not stamped on its first read: its rows keep no plan, and the next sync banks them on the plan of the device syncing (QA-99 round 3)", "js/practice-days.js", "    changed = stampLegacy(bag) || changed;\n", "", "sync-join-laws", "F1 \\(b2\\)|rated late after the upgrade"],
+    ["SY148 a merge does not stamp a copy an older build wrote: its rows are banked on the plan of the device merging, a lapsed Pro learner's three rest days come down to two (QA-99 round 3)", "js/practice-days.js", "    if (!bag.stamped) stampCopy(days, used, rowOf(bag.rest).bank);\n", "", "sync-join-laws", "F1 \\(b2\\)|merge \\(a\\)"],
+    ["SY149 an older build's rows are stamped free whatever bank they hold: a lapsed Pro learner's third rest day goes at the first sync (QA-99 round 3)", "js/practice-days.js", "const pro = oldBank(events, days, false) !== target && oldBank(events, days, true) === target;", "const pro = false;", "sync-join-laws", "F1 \\(b2\\)"],
+    ["SY150 an older build's rows that neither plan gives back are stamped Pro, not free: a free learner's ledger gains Pro's third rest day (QA-99 round 3)", "js/practice-days.js", "const pro = oldBank(events, days, false) !== target && oldBank(events, days, true) === target;", "const pro = oldBank(events, days, false) !== target;", "sync-join-laws", "L2"],
+    ["SY151 read() counts every practised day toward a rest day, the replay only those up to tomorrow: a device with a day set ahead writes on every sync (QA-99 round 3)", "js/practice-days.js", "    const total = restDays(bag.days, today).length;\n    let changed = false;", "    const total = Object.keys(bag.days).filter((k) => counts(bag.days[k])).length;\n    let changed = false;", "sync-join-laws", "F2 \\(a"],
+    ["SY152 the replay counts only days up to today: another device's day dated tomorrow, in a time zone ahead, earns nothing (MA2) (QA-99 round 3)", "js/practice-days.js", "    const last = addDays(today, 1);\n    return Object.keys(days)", "    const last = today;\n    return Object.keys(days)", "sync-join-laws", "dated tomorrow"],
+    ["SY153 a take rated late on a covered day adds one rest day back instead of working the bank out again: the bank passes the free cap (MA3) (QA-99 round 3)", "js/practice-days.js", "  function giveBack(bag, k) {\n    replayOwn(bag);", "  function giveBack(bag, k) {\n    bag.rest.bank += 1;", "sync-join-laws", "nine days late"],
+    ["SY154 the parts of a handover keep the shared browser's rest record: the owner keeps a rest day the newcomer's day earned (QA-99 round 3)", "js/sync.js", "      days: withRest(lessDays(b.days, theirs, daysOf({ progress: progress.before })))", "      days: lessDays(b.days, theirs, daysOf({ progress: progress.before }))", "sync-join-laws", "F4 \\(e1\\)"],
+    ["SY155 nothing is written on the first read of the loop, as in QA-99 round 2: with nothing stored the day's roll changes on every read (the converse of the round-3 red team's MA5) (QA-99 round 3)", "js/daily-loop.js", "const keep = !isLoop(raw) || !raw.seed;", "const keep = isLoop(raw) && !raw.seed;", "sync-join-laws", "F6 \\(d1\\)"],
+    ["SY156 a stored loop that is an array is read as a loop: it is written on every read, and the day's roll changes each time (QA-99 round 3)", "js/daily-loop.js", "    return !!x && typeof x === \"object\" && !Array.isArray(x);", "    return !!x && typeof x === \"object\";", "sync-join-laws", "F6 \\(d1\\)"],
+    ["SY157 a day before 2000 is no day: a phone that woke up in 1970 loses that session's practice at the first sync (QA-99 round 3)", "js/practice-days.js", "return year >= 1900 && !!days", "return year >= 2000 && !!days", "sync-join-laws", "F7 \\(g1\\)"],
+    ["SY158 a day before 2000 counts toward a rest day: a phone that woke up in 1970 earns one for a day outside any run (QA-99 round 3)", "js/practice-days.js", "const REST_FROM = \"2000-01-01\";", "const REST_FROM = \"1900-01-01\";", "sync-join-laws", "F7 \\(g1\\)"],
+    ["SY159 a take recorded while Pro on a day that read free leaves the day free: its rest day is not banked, here or in a merge (QA-99 round 3)", "js/practice-days.js", "    else if (before && isPro() && row.pro !== true) raisePlan(bag, k);\n", "", "sync-join-laws", "F9"],
+    ["SY160 a day raised to Pro keeps the bank it had: the device shows a rest day fewer than the next merge (QA-99 round 3)", "js/practice-days.js", "    bag.days[k].pro = true;\n    replayOwn(bag);", "    bag.days[k].pro = true;", "sync-join-laws", "F9"],
+    ["SY161 a device works its bank out on today's clock after the clock went back: a rest day spent on a day now after tomorrow comes back, and a sync takes it away (QA-99 round 3)", "js/practice-days.js", "replayRest(own.days, own.used, dayKey(), EVERY_DAY)", "replayRest(own.days, own.used, dayKey())", "sync-join-laws", "clock set back"],
+    ["SY162 a day recorded behind one already counted keeps the bank as it was: the device and the next merge disagree on which day was the sixth (QA-99 round 3)", "js/practice-days.js", "    else if (countedAfter(bag, k)) replayOwn(bag);\n", "", "sync-join-laws", "rated two weeks late"],
+    ["SY163 \"use my saved progress\" installs the account's day ledger as pulled: junk keys, junk spent days and unstamped rows reach this browser (QA-99 round 3)", "js/sync.js", "    const pulled = global.VTDays?.clean ? { ...doc, days: global.VTDays.clean(doc.days) } : doc;", "    const pulled = doc;", "sync-account-doc", "F10"],
+    ["SY164 a device works its bank out on the latest day its ledger holds: a day recorded while the clock ran ahead earns on the device before it is tomorrow, and the next sync takes the rest day away (QA-99 round 3)", "js/practice-days.js", "replayRest(own.days, own.used, dayKey(), EVERY_DAY)", "replayRest(own.days, own.used, Object.keys(own.days).concat(own.used).reduce((a, k) => (k > a ? k : a), dayKey()), EVERY_DAY)", "sync-join-laws", "clock ran ahead for one take"],
   ].map(([name, file, from, to, test, grep]) => ({
     name,
     file,
     from,
     to,
-    // A panel line is judged in the browser by the spec written for it; everything else by its node test.
+    // A panel line is judged in the browser by the spec written for it; everything else by its node test. `grep`
+    // picks the tests to run, by title: of a spec with -g, of a node test with --test-name-pattern.
     cmd: test.endsWith(".spec.js")
       ? [...PIANO_SPEC.slice(0, 3), `tests/${test}`, "--project=chromium", "--workers=2", "--reporter=dot", ...(grep ? ["-g", grep] : [])]
-      : node([`tests/node/${test}.test.mjs`])
+      : node([...(grep ? [`--test-name-pattern=${grep}`] : []), `tests/node/${test}.test.mjs`]),
+    // The join laws draw 2,000 triples a law under a mutant, 10,000 in the suite: since QA-99 round 3 the day laws
+    // alone take about 60 s at 10,000 (storage copied as localStorage does, older-build ledgers, the clock moved),
+    // past the 30 s a node test file gets here; every mutant the laws kill fails one by its 863rd triple.
+    ...(test === "sync-join-laws" ? { env: { JOIN_LAWS_RUNS: "2000" } } : {})
   })),
   // VG-84 (2026-11-21, review round 2026-11-22): Mercado Pago entitles for money that arrived, not for an
   // authorised mandate; a turned-down instalment ends Pro at the end of the period paid for and answers 402 so a
@@ -2815,9 +2869,9 @@ export const DEFAULT_SETS = ["audio", "pitch", "lint", "coaching", "sets", "ledg
 /** What the last failing command printed, so a red baseline in CI says which test failed. */
 let lastFailure = "";
 
-function runTests([cmd, ...args], root) {
+function runTests([cmd, ...args], root, env) {
   try {
-    execFileSync(cmd, args, { cwd: root, stdio: "pipe", timeout: 300000, maxBuffer: 64 * 1024 * 1024 });
+    execFileSync(cmd, args, { cwd: root, stdio: "pipe", timeout: 300000, maxBuffer: 64 * 1024 * 1024, env: env ? { ...process.env, ...env } : process.env });
     return true;
   } catch (e) {
     // The web server logs every request, and its lines come after the reporter's: without this filter the
@@ -2908,7 +2962,7 @@ export function tryMutant(m, root = process.cwd()) {
   if (unparsed(mutated, root).length) return "SYNTAX";
   mutated.forEach((src, f) => writeFileSync(f, src));
   try {
-    return runTests(m.cmd, root) ? "SURVIVED" : "KILLED";
+    return runTests(m.cmd, root, m.env) ? "SURVIVED" : "KILLED";
   } finally {
     originals.forEach((src, f) => writeFileSync(f, src));
   }
@@ -2918,8 +2972,8 @@ function main(sets) {
   let bad = 0;
   for (const set of sets) {
     // A suite that is already red "kills" every mutant: check it green first.
-    const cmds = [...new Set(MUTANTS[set].map((m) => JSON.stringify(m.cmd)))];
-    if (!cmds.every((c) => runTests(JSON.parse(c), process.cwd()))) {
+    const cmds = [...new Set(MUTANTS[set].map((m) => JSON.stringify([m.cmd, m.env || null])))];
+    if (!cmds.every((c) => runTests(JSON.parse(c)[0], process.cwd(), JSON.parse(c)[1]))) {
       console.log(`RED      [${set}] the unmutated tests already fail; no mutant can be judged`);
       console.log(`--- last lines of the failing run (web-server request lines left out) ---\n${lastFailure}\n--- end ---`);
       bad++;

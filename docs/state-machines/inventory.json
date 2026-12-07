@@ -484,7 +484,9 @@
       ],
       "handlers": [
         { "name": "record", "file": "js/practice-days.js" },
-        { "name": "merge", "file": "js/practice-days.js" }
+        { "name": "merge", "file": "js/practice-days.js" },
+        { "name": "ledgerOf", "file": "js/practice-days.js" },
+        { "name": "read", "file": "js/practice-days.js" }
       ],
       "diagrams": [
         { "index": 0, "kind": "stateDiagram-v2", "states": ["Merged", "Row"] }
@@ -1610,7 +1612,13 @@
         { "name": "earnRest", "file": "js/practice-days.js" },
         { "name": "normalize", "file": "js/practice-days.js" },
         { "name": "ackRest", "file": "js/practice-days.js" },
-        { "name": "merge", "file": "js/practice-days.js" }
+        { "name": "merge", "file": "js/practice-days.js" },
+        { "name": "giveBack", "file": "js/practice-days.js" },
+        { "name": "ledgerOf", "file": "js/practice-days.js" },
+        { "name": "replayOwn", "file": "js/practice-days.js" },
+        { "name": "raisePlan", "file": "js/practice-days.js" },
+        { "name": "legacyStamps", "file": "js/practice-days.js" },
+        { "name": "restDays", "file": "js/practice-days.js" }
       ],
       "diagrams": [
         { "index": 0, "kind": "stateDiagram-v2", "states": ["Empty", "Full", "Partial", "Pending", "Quiet", "Told"] }

@@ -114,7 +114,7 @@ stateDiagram-v2
   (`js/account.js:221-224`). See SM-ACC-01.
 
 **Talks to, and the copy it can disagree with.** It hands its licence token to VTLicense, tells sync through
-`onChange` (`js/sync.js:1786-1803`), and serves the account panel, the admin gate and the report dialog. It can
+`onChange` (`js/sync.js:1844-1861`), and serves the account panel, the admin gate and the report dialog. It can
 disagree with the D1 `sessions` row (the Dead state, SM-ACC-03 and SM-SYN-08) and, for the instant between a write
 and its storage event, with another tab's memory.
 
@@ -192,7 +192,7 @@ removes it only while storage holds its own session, and follows it only then (`
 `js/account.js:248-250`; `writeLastPlan`, `:274-298`; `followStoredPlan`, `:1526-1531`, QA-95). A followed record
 replaces the tab's `/v1/me` entitlement and, for a trial, marks the trial used, in memory, with no request to the worker
 and no sync round of its own: the change is told as `followedPlan`, which `sync.js` leaves to the tab that stored it
-(`exceptFollowedPlan`, `js/sync.js:1852-1855`, RV4-XT-1).
+(`exceptFollowedPlan`, `js/sync.js:1911-1914`, RV4-XT-1).
 
 **Talks to, and the copy it can disagree with.** The header plan chip, and the account panel's plan line and trial
 button through the entitlement it replaces. The Orphaned state disagrees with the session (none) after the local 90-day
@@ -478,7 +478,7 @@ being recorded, not on sending it (`js/account.js:236-241`).
 ### S1. Sync scheduler
 
 **What it is for.** It collapses a burst of writes into one read-merge-write cycle per profile, retries a failed one
-with back-off, and runs one cycle at a time in a tab (`js/sync.js:1221-1397`).
+with back-off, and runs one cycle at a time in a tab (`js/sync.js:1276-1452`).
 
 ```mermaid
 stateDiagram-v2
@@ -511,12 +511,12 @@ stateDiagram-v2
 ```
 
 **Invariants.**
-- At most one cycle in flight per tab (`js/sync.js:1281-1298`). Across tabs only the worker's compare-and-swap on
+- At most one cycle in flight per tab (`js/sync.js:1336-1353`). Across tabs only the worker's compare-and-swap on
   `rev` keeps writes apart (`workers/entitlements/src/progress.js:284-285`).
 - A cycle reads and writes as the token it started with and stops when that session moves (holds:
-  `js/sync.js:1226`, `:1238`).
-- A cycle that reads successfully always writes, even when nothing changed (`js/sync.js:1230-1239`). See SM-SYN-10.
-- `too_large`, `refused`, `signed_out` and `other_owner` arm no retry (`js/sync.js:55`, `:1329`).
+  `js/sync.js:1281`, `:1293`).
+- A cycle that reads successfully always writes, even when nothing changed (`js/sync.js:1285-1294`). See SM-SYN-10.
+- `too_large`, `refused`, `signed_out` and `other_owner` arm no retry (`js/sync.js:55`, `:1384`).
 
 **Talks to, and the copy it can disagree with.** `VTAccount.request` for `GET` and `PUT /v1/me/progress`,
 `VTStorage.readSyncBag` and `writeSyncBag`, and the panel through `onChange`. Two tabs each debounce their own
@@ -547,7 +547,7 @@ stateDiagram-v2
 ```
 
 **Invariants.** `getStatus().pending` is true exactly when this tab's memory holds a Dirty profile
-(`js/sync.js:1500-1507`). It is not durable: there is no outbox (SM-SYN-06).
+(`js/sync.js:1555-1562`). It is not durable: there is no outbox (SM-SYN-06).
 
 **Talks to, and the copy it can disagree with.** The panel's "Tu práctica más reciente aún no está en tu cuenta".
 Tab A cannot see tab B's Dirty profiles, so one tab can say saved while the other says pending for the same
@@ -556,7 +556,7 @@ profile. A reload loses the set.
 ### S3. Closing-write base
 
 **What it is for.** A closing page has no time to read first, so it writes on top of the revision and copy this page
-last confirmed (`js/sync.js:102-106`, `:1417-1460`).
+last confirmed (`js/sync.js:102-106`, `:1472-1515`).
 
 ```mermaid
 stateDiagram-v2
@@ -580,8 +580,8 @@ stateDiagram-v2
 
 **Invariants.** The base holds only the revision and copy of the account signed in on this page
 (`js/sync.js:102-106`). Broken by a keepalive answer that lands after a sign-out and a sign-in
-(`js/sync.js:1450-1457`). See SM-SYN-03. Since PR #59 the closing write runs only when `ownerState()` is mine
-(`js/sync.js:1432`).
+(`js/sync.js:1505-1512`). See SM-SYN-03. Since PR #59 the closing write runs only when `ownerState()` is mine
+(`js/sync.js:1487`).
 
 **Talks to, and the copy it can disagree with.** `PUT /v1/me/progress` with `keepalive`. The base disagrees with
 the D1 `progress` row of whichever account is signed in when the page closes, and since revisions are small
@@ -591,7 +591,7 @@ per-row counters the worker cannot tell two accounts' rev 3 apart.
 
 **What it is for.** A browser is often shared. The owner record says which account last synced this browser's
 practice or, while none has, which account the first change made here while signed in was made as (`ownIfNobodys`,
-`js/sync.js:1090-1112`, QA-91), so the next account is asked before it is handed that practice (`js/sync.js:18-25`,
+`js/sync.js:1145-1167`, QA-91), so the next account is asked before it is handed that practice (`js/sync.js:18-25`,
 `:439-457`).
 
 ```mermaid
@@ -615,15 +615,15 @@ stateDiagram-v2
 ```
 
 **Invariants.**
-- Nothing of another account's is merged or sent until somebody chooses (`js/sync.js:1200-1226`, and since PR #59
-  the closing write, `js/sync.js:1471`). Practice made as an account is on record as that account's from the change
+- Nothing of another account's is merged or sent until somebody chooses (`js/sync.js:1255-1281`, and since PR #59
+  the closing write, `js/sync.js:1526`). Practice made as an account is on record as that account's from the change
   (`noteChange`, `js/sync.js:121-126`, QA-91), so no sync of another account takes it unasked. Still broken for a
   change made before `/v1/me` answered, in a session that left before it did, or offline all page long: that change is
   nobody's, and the next account's sync takes it.
 - The record is read fresh on every check, but interpreted against each tab's own `accountId()`
   (`js/sync.js:291-297`), so two tabs with different sessions read one record two ways.
 - An owner change with no practice in the bags is silent and leaves the last owner's recordings listed
-  (`js/sync.js:445`, `:1179-1181`). See SM-SYN-04.
+  (`js/sync.js:445`, `:1234-1236`). See SM-SYN-04.
 
 **Talks to, and the copy it can disagree with.** `getStatus().otherOwner` and the owner question in the panel
 (`js/app.js:10169`), and Tu camino's waiting flag. `ownerKept` holds the owner in page memory when storage refuses
@@ -633,7 +633,7 @@ it (`js/sync.js:308-322`), a copy that dies on reload.
 
 **What it is for.** When another account signs in, the record notes from when the practice here is the newcomer's,
 so a newcomer who leaves without answering keeps what they did (RES-2, `js/sync.js:31-38`, `:369-379`,
-`:1660-1689`).
+`:1718-1747`).
 
 ```mermaid
 stateDiagram-v2
@@ -658,10 +658,10 @@ stateDiagram-v2
 ```
 
 **Invariants.**
-- Read only while its `owner` is still the owner on record (`js/sync.js:1670`).
-- Written by the tab that saw the sign-in, for that sign-in (`tok`, `js/sync.js:357-388`). Holds since QA-85: a tab that
-  follows the sign-in neither clears it nor writes it again (`js/sync.js:1861-1880`). On PR #59 it did both, the second
-  time with `me: null` (SM-SYN-01).
+- Read only while its `owner` is still the owner on record (`js/sync.js:1728`).
+- Written by the tab that saw the sign-in, for that sign-in (`tok`, `js/sync.js:357-388`). Holds since QA-85: a tab
+  that follows the sign-in neither clears it nor writes it again (`js/sync.js:1920-1939`). On PR #59 it did both, the
+  second time with `me: null` (SM-SYN-01).
 - A sign-in on `admin.html` is not recorded, because that page has no `sync.js` (`js/sync.js:359-364`).
 
 **Talks to, and the copy it can disagree with.** `ownerFlags().waiting`, which keeps Tu camino from writing
@@ -672,7 +672,7 @@ it.
 
 **What it is for.** "Usar solo la de mi cuenta" and a leaving newcomer move practice aside on this browser, under the
 account it belongs to, and it comes back when that account signs in here again (`js/sync.js:25-30`, `:480-504`,
-`:1584-1689`).
+`:1639-1747`).
 
 ```mermaid
 stateDiagram-v2
@@ -691,7 +691,7 @@ stateDiagram-v2
   class HasEntry,Restored stored
 ```
 
-**Invariants.** Nothing is cleared unless the copy put aside was stored first (`js/sync.js:1626`). Restoring is a
+**Invariants.** Nothing is cleared unless the copy put aside was stored first (`js/sync.js:1684`). Restoring is a
 union merge, so two tabs restoring at once is harmless (`js/sync.js:493`). An entry never expires.
 
 **Talks to, and the copy it can disagree with.** `VTStorage.clearProfileData` and `writeSyncBag`, and the
@@ -703,7 +703,7 @@ recordings' `asideFor` mark (`js/storage.js:675-706`). A recording can be aside 
 
 **What it is for.** Sync must tell a sign-in or sign-out from any other account change, because a sign-in triggers
 the handover note and an immediate read, and a sign-out triggers setting the leaver's part aside
-(`js/sync.js:1784-1803`).
+(`js/sync.js:1842-1861`).
 
 ```mermaid
 stateDiagram-v2
@@ -731,10 +731,10 @@ stateDiagram-v2
 **Invariants.** One session per browser. Since PR #59 each tab's token follows storage (`js/account.js:1411-1427`), so
 this holds again for tabs of one browser, and a followed change touches only the following tab's memory (SM-SYN-01,
 fixed in QA-85). The one write a following tab starts on its own is a single sync of what it holds unsent, after the
-quiet period and behind the owner question (QA-88, `js/sync.js:1861-1880`). A change made there as the last account is
+quiet period and behind the owner question (QA-88, `js/sync.js:1920-1939`). A change made there as the last account is
 on record as that account's from the moment it was made (QA-91, `ownIfNobodys`; S4 names the exception), so that sync,
 and every later one (the tab shown again, a new take), asks whose it is before any of it goes. A 401 from
-`/v1/me/progress` still does not end the session (`js/sync.js:1121`, `:1180`, `:1425`). See SM-SYN-08.
+`/v1/me/progress` still does not end the session (`js/sync.js:1176`, `:1235`, `:1480`). See SM-SYN-08.
 
 **Talks to, and the copy it can disagree with.** `sessionToken()` and `accountId()`, Tu camino, the panel. The
 Zombie state disagrees with the D1 `sessions` row.
@@ -742,7 +742,7 @@ Zombie state disagrees with the D1 `sessions` row.
 ### S8. Panel sync line
 
 **What it is for.** The account panel's one line about saving, picked from `getStatus()` (`js/app.js:9815-9835`,
-`js/sync.js:1475-1497`). The first match wins, in the order shown.
+`js/sync.js:1530-1552`). The first match wins, in the order shown.
 
 ```mermaid
 stateDiagram-v2
@@ -764,7 +764,7 @@ stateDiagram-v2
 ```
 
 **Invariants.** "Saved" after a reload rests on `vt_sync_rev_v1`, counted only when the owner on file is this
-account (`js/sync.js:1478-1484`), and on this tab's empty unsent list. The "Error" wording promises a retry for every
+account (`js/sync.js:1533-1539`), and on this tab's empty unsent list. The "Error" wording promises a retry for every
 `lastError` except `refused` (`js/app.js:9821-9827`).
 
 **Talks to, and the copy it can disagree with.** `#account-sync`, the owner question and "Sincronizar ahora". Two
@@ -864,7 +864,7 @@ copy disagrees with localStorage after a clear.
 ### S12. Day ledger merge
 
 **What it is for.** Each profile's day ledger counts seconds and takes per day, and sync merges two devices' ledgers
-inside the bag (`js/practice-days.js:455-486`, `js/sync.js:1036`).
+inside the bag (`js/practice-days.js:867-908`, `js/sync.js:1091`).
 
 ```mermaid
 stateDiagram-v2
@@ -885,8 +885,18 @@ stateDiagram-v2
 ```
 
 **Invariants.** Merging is safe to repeat (a max), which matters because each cycle merges a bag that already holds
-the server's copy (`js/practice-days.js:466-467`). It is only exact when one device adds to a given day between
-pulls. See SM-SYN-12.
+the server's copy (`js/practice-days.js:564-575`). It is only exact when one device adds to a given day between
+pulls. See SM-SYN-12. Since QA-99 the merge is a join: the same in either order, in any grouping and when repeated,
+so every device settles on one ledger. A day keeps its exercise ids in id order (up to 256 since round 2, 24 before),
+the longer routine of a day wins, and the rest bank is replayed from the days practised and spent rather than taken
+from one side (`js/practice-days.js:838-884`). Since round 2 each counted row records the plan it was practised on,
+so a rest day is banked under that plan's cap on every device; a spent day another copy shows practised is not
+charged; and every copy is read through `ledgerOf`, which drops a junk day key or spent day, so an account copy
+cannot spend or grow the bank. Since round 3 an older build's rows are stamped once with the plan that gives their
+copy's bank back, `read()` and the replay count the same days, so a sync leaves nothing to write, and a pulled copy
+is cleaned too. `tests/node/sync-join-laws.test.mjs` checks the laws, no lost take, no minted rest and the same
+view as one device over 10,000 generated triples each, for ledgers of this build and of 91333a0's frozen
+`js/practice-days.js`, with clocks set back, ahead and flown west.
 
 **Talks to, and the copy it can disagree with.** Weekly minutes, the streak and the rest bank. The day row disagrees
 with the unioned takes of that day, which keep everything (Historial shows more than the loop card).
@@ -913,22 +923,22 @@ corrected a scenario or a severity, the correction is used here.
 | SM-ACC-12 | low | With email sign-in on, a double press sends two codes and the first one is refused; the sixth request in an hour says "sent" and sends nothing. | `js/app.js:10510-10545`, `workers/entitlements/src/api.js:353-358` | Open (latent: email sign-in is off) | Verified (reproduced) |
 | SM-ACC-13 | low | With email sign-in on, reopening the panel during the code step shows both forms, and a second "Enviar código" retires the code in the inbox. | `js/app.js:10057`, `:10479-10497` | Open (latent: email sign-in is off) | Verified (reproduced) |
 | SM-ACC-14 | medium | A purchase claim running in one tab outlived Salir pressed in another: when the webhook landed it stored the paid licence on the signed-out browser, every tab was Pro, and the next person's sign-in asked the worker to link the purchase to their account. Salir on the admin page left the purchase still waiting for its licence, and the app's next load claimed it signed out and was Pro. | `js/account.js:1390-1398` (a followed sign-out stopped no claim), `js/license.js:347-356` (the sign-out was checked before the signature check), `js/account.js:534-541` (nothing dropped where `billing.js` is not loaded) | Fixed in the follow-up to PR #59 (red team round 3, QA-91; RT3-XT-1, RT3-XT-2): a tab stops its claims when another tab's sign-out drops the purchase still waiting for its licence (`js/billing.js` `followDroppedClaim`, QA-94, which replaced QA-91's stop on every followed move away from the session, a refused one's too), a claim checks the sign-out after the signature check, and the admin page's sign-out drops a purchase still waiting for its licence (`forgetWaitingPurchase`) | Verified (reproduced); tests/node/sync-cross-tab.test.mjs, tests/node/license-follow.test.mjs, tests/checkout-link-owner.spec.js, red on the old code; mutants SY89 to SY93, SY96, SY97 |
-| SM-SYN-01 | medium | Bruno signs in beside a second open tab, practises without answering whose the practice is, and signs out: his take is not kept for him and reaches Ana's account when she signs in next. | `js/sync.js:1789-1793` (followed change runs the browser-wide steps), `:1516`, `:374-379`, `:1670` | Fixed in the follow-up to PR #59 (red team round 1): a tab that follows a sign-in changes only its own memory (`js/sync.js`, the `how.followed` branch) | Verified (tests/node/sync-cross-tab.test.mjs, red on the old code; mutant SY63) |
-| SM-SYN-02 | medium | Two tabs held two accounts over one shared record, and each account's practice was written into the other's. | `js/account.js:794` (read once, before PR #59), `js/sync.js:1417-1460` (closing write had no owner check), `:1184` | Fixed in PR #59 (QA-76) at `js/account.js:837-870` and `js/sync.js:1432` | Verified (reproduced) |
-| SM-SYN-03 | medium | A closing write answered late, after a sign-out and a new sign-in, arms the new account's closing write with the last account's revision and copy, which can overwrite it. | `js/sync.js:1449-1457` | Open (narrowed by PR #59, `js/sync.js:1432`) | Verified (reproduced) |
-| SM-SYN-04 | medium | When the owner changes silently because the bags hold no practice, the previous account's saved recordings stay listed and playable for the newcomer. | `js/sync.js:426-428`, `:445`, `:1179-1181` | Open | Verified (reproduced) |
-| SM-SYN-05 | medium | "Usar solo la de mi cuenta" pressed again in a second window pulled the account copy over every profile and erased a take just saved. | `js/sync.js:1650`, `:1744-1747`, `:1549-1550` | Fixed in PR #59 (QA-76) at `js/sync.js:1705-1708` and `:1813-1815`; the in-flight pull race is Open | Verified (reproduced) |
-| SM-SYN-06 | medium | A take saved in a non-active profile shortly before closing is never sent after a reload, and the panel says "Progreso guardado en tu cuenta". | `js/sync.js:99-101`, `:1381` | Open | Verified (reproduced) |
+| SM-SYN-01 | medium | Bruno signs in beside a second open tab, practises without answering whose the practice is, and signs out: his take is not kept for him and reaches Ana's account when she signs in next. | `js/sync.js:1847-1851` (followed change runs the browser-wide steps), `:1571`, `:374-379`, `:1728` | Fixed in the follow-up to PR #59 (red team round 1): a tab that follows a sign-in changes only its own memory (`js/sync.js`, the `how.followed` branch) | Verified (tests/node/sync-cross-tab.test.mjs, red on the old code; mutant SY63) |
+| SM-SYN-02 | medium | Two tabs held two accounts over one shared record, and each account's practice was written into the other's. | `js/account.js:794` (read once, before PR #59), `js/sync.js:1472-1515` (closing write had no owner check), `:1239` | Fixed in PR #59 (QA-76) at `js/account.js:837-870` and `js/sync.js:1487` | Verified (reproduced) |
+| SM-SYN-03 | medium | A closing write answered late, after a sign-out and a new sign-in, arms the new account's closing write with the last account's revision and copy, which can overwrite it. | `js/sync.js:1504-1512` | Open (narrowed by PR #59, `js/sync.js:1487`) | Verified (reproduced) |
+| SM-SYN-04 | medium | When the owner changes silently because the bags hold no practice, the previous account's saved recordings stay listed and playable for the newcomer. | `js/sync.js:426-428`, `:445`, `:1234-1236` | Open | Verified (reproduced) |
+| SM-SYN-05 | medium | "Usar solo la de mi cuenta" pressed again in a second window pulled the account copy over every profile and erased a take just saved. | `js/sync.js:1708`, `:1802-1805`, `:1604-1605` | Fixed in PR #59 (QA-76) at `js/sync.js:1763-1766` and `:1871-1873`; the in-flight pull race is Open | Verified (reproduced) |
+| SM-SYN-06 | medium | A take saved in a non-active profile shortly before closing is never sent after a reload, and the panel says "Progreso guardado en tu cuenta". | `js/sync.js:99-101`, `:1436` | Open | Verified (reproduced) |
 | SM-SYN-07 | medium | A profile made on a second device, or recreated after site data was cleared, is refused for good with "tu cuenta ya tiene sus 3 perfiles", and old profile copies cannot be brought back. | `workers/entitlements/src/progress.js:241`, `js/storage.js:254-259` | Open | Verified (reproduced) |
-| SM-SYN-08 | medium | After a session ends on the server, the tab stays signed in and its syncs fail silently; the panel says the latest practice is not in the account yet, for ever. | `js/sync.js:1082`, `:1141`, `:1386` | Partly fixed in PR #59 (a sign-out in another tab is followed); a session ended on the server is Open | Verified (reproduced) |
-| SM-SYN-09 | medium | A profile too large for the account says "Lo intentaremos de nuevo", but no retry can succeed and the account copy stays frozen. | `js/app.js:9827`, `js/sync.js:55`, `:1143-1147` | Open | Verified (reproduced) |
-| SM-SYN-10 | medium | Every load, sign-in and tab shown again writes a new revision even when nothing changed, which makes another device's closing write fail with 409. | `js/sync.js:1230-1239`, `js/daily-loop.js:494`, `js/practice-days.js:464` | Open | Verified (reproduced) |
+| SM-SYN-08 | medium | After a session ends on the server, the tab stays signed in and its syncs fail silently; the panel says the latest practice is not in the account yet, for ever. | `js/sync.js:1137`, `:1196`, `:1441` | Partly fixed in PR #59 (a sign-out in another tab is followed); a session ended on the server is Open | Verified (reproduced) |
+| SM-SYN-09 | medium | A profile too large for the account says "Lo intentaremos de nuevo", but no retry can succeed and the account copy stays frozen. | `js/app.js:9827`, `js/sync.js:55`, `:1198-1202` | Open | Verified (reproduced) |
+| SM-SYN-10 | medium | Every load, sign-in and tab shown again writes a new revision even when nothing changed, which makes another device's closing write fail with 409. | `js/sync.js:1285-1294`, `js/daily-loop.js:501`, `js/practice-days.js:504` | Open | Verified (reproduced) |
 | SM-SYN-11 | low | A profile switched in another tab takes this tab's next take, day credit and recording. | `js/storage.js:139`, `:571` | Open | Verified (reproduced) |
-| SM-SYN-12 | low | The same day practised on two devices without a pull in between loses the smaller device's minutes and takes from the day's count. | `js/practice-days.js:466-467` | Open | Verified (reproduced) |
+| SM-SYN-12 | low | The same day practised on two devices without a pull in between loses the smaller device's minutes and takes from the day's count. | `js/practice-days.js:506-507` | Open | Verified (reproduced) |
 | SM-SYN-13 | low | With a full quota that recovers mid-page, data the quota refused survives "Usar solo la de mi cuenta" and is pushed into the next account. | `js/storage.js:342-344` | Open | Verified (reproduced) |
-| SM-SYN-14 | low | A tab left open across a deploy drops a newer build's new section from the account copy and stamps it `v: 1`. | `js/sync.js:1017-1039`, `:1025` | Open | Verified (reproduced) |
-| SM-SYN-15 | low | Dead code and a compare-and-swap that would report a lost write as saved on a D1 shim without `meta`. | `workers/entitlements/src/progress.js:289`, `js/sync.js:1570`, `:1715` | Open | Verified (reproduced); the claim that the `deleted` results are unreachable was refuted |
-| SM-SYN-16 | low | A take saved as Ana and left unsent when she signed out before her first sync (on the admin page, which runs no sync, within the quiet period, or offline) was nobody's, so the next account's first sync of any kind (its sign-in followed, the tab shown again, a new take) sent it into that account as its own. | `js/sync.js:1069-1074` (the owner went on record only when a sync succeeded), `:1861-1880` | Fixed in the follow-up to PR #59 (red team round 3 and its review, QA-91; RT3-XT-3, CR-XT3-1): a change made signed in puts its account on record as the owner while nobody is (`ownIfNobodys`), so every sync asks whose the practice is first. Open only for a change made before `/v1/me` answered, in a session that left before it did, or offline all page long | Verified (reproduced); tests/node/sync-cross-tab.test.mjs, tests/admin-follow.spec.js, red on the old code; mutants SY94, SY95, SY98 |
+| SM-SYN-14 | low | A tab left open across a deploy drops a newer build's new section from the account copy and stamps it `v: 1`. | `js/sync.js:1072-1094`, `:1080` | Open | Verified (reproduced) |
+| SM-SYN-15 | low | Dead code and a compare-and-swap that would report a lost write as saved on a D1 shim without `meta`. | `workers/entitlements/src/progress.js:289`, `js/sync.js:1625`, `:1773` | Open | Verified (reproduced); the claim that the `deleted` results are unreachable was refuted |
+| SM-SYN-16 | low | A take saved as Ana and left unsent when she signed out before her first sync (on the admin page, which runs no sync, within the quiet period, or offline) was nobody's, so the next account's first sync of any kind (its sign-in followed, the tab shown again, a new take) sent it into that account as its own. | `js/sync.js:1124-1129` (the owner went on record only when a sync succeeded), `:1920-1939` | Fixed in the follow-up to PR #59 (red team round 3 and its review, QA-91; RT3-XT-3, CR-XT3-1): a change made signed in puts its account on record as the owner while nobody is (`ownIfNobodys`), so every sync asks whose the practice is first. Open only for a change made before `/v1/me` answered, in a session that left before it did, or offline all page long | Verified (reproduced); tests/node/sync-cross-tab.test.mjs, tests/admin-follow.spec.js, red on the old code; mutants SY94, SY95, SY98 |
 
 **SM-ACC-01. Leaving a session leaves its licence behind.** Sign in on `index.html` with a trial or paid Pro. Then keep
 using the site past the session's fixed 90-day end. (Before QA-88 two more ways led here: pressing Salir on
@@ -1033,16 +1043,16 @@ Spanish and English.
 **SM-SYN-01. A tab that follows another tab's sign-in rewrites the handover with no newcomer.** Found on PR #59's code
 while checking statuses for this document. (1) Ana is signed in and synced in tab B, with tab A open beside it.
 (2) Bruno signs in in tab A, whose sync notes the handover `{owner: Ana, me: Bruno, since, tok}`
-(`js/sync.js:374-379`, `:1792-1793`). (3) Tab B hears the storage event and follows with no account known yet
+(`js/sync.js:374-379`, `:1850-1851`). (3) Tab B hears the storage event and follows with no account known yet
 (`js/account.js:847-857`). Its sync listener sees a new token, runs `forgetAccount`, which deletes the handover
-whatever it holds (`js/sync.js:1516`), then `noteHandover`, which writes it again with `me: null`
+whatever it holds (`js/sync.js:1571`), then `noteHandover`, which writes it again with `me: null`
 (`js/sync.js:376-378`). (4) Bruno practises without answering whose the practice is, and signs out.
-`setAsideLeaver` returns at once because the record has no `me` (`js/sync.js:1670`), so nothing goes aside for him.
+`setAsideLeaver` returns at once because the record has no `me` (`js/sync.js:1728`), so nothing goes aside for him.
 (5) When Ana next signs in on this browser, her first cycle finds herself the owner and sends Bruno's take to her
 account. Reproduced on the branch with `tests/node/sync-env.mjs`, two tabs with storage events: Ana's account ended
 as [A-1, B-laptop-1]. A tab that comes back from the back-forward cache after Bruno's sign-in gave the same result.
 The control, with tab B closed and never returning, kept B-laptop-1 aside for Bruno and left Ana's account at
-[A-1]. Before PR #59 the same leak needed the stale tab to run a sync cycle as Ana (`js/sync.js:1184`, the
+[A-1]. Before PR #59 the same leak needed the stale tab to run a sync cycle as Ana (`js/sync.js:1239`, the
 verifier's shorter path for SM-SYN-02); now any second open tab causes it. Suggested fix, from the verifier's
 SM-SYN-02 and SM-SYN-08 notes: when the change was followed from another tab, sync resets only its own memory
 (`confirmed`, `lastError`, refusals, the timer, `seenToken`) and leaves the owner, handover and aside records to the
@@ -1056,10 +1066,10 @@ that a change was followed rather than made here, one more field in `getState()`
 and signed out; Ana signs in in tab B and syncs A-1; Bruno signs in in tab A and keeps only his account's copy. Tab B
 still held Ana's session in memory (`js/account.js:59`, read once in `init()` at `:794`), so Ana's next take went
 into the bag the browser now kept for Bruno, and closing tab B sent it with Ana's base to her account, because the
-closing write never asked whose the practice was (`js/sync.js:1417-1460`). The verifier found a shorter path with no
-closing: tab B's ordinary cycle saw the owner Ana as itself, cleared Bruno's handover (`js/sync.js:1184`) and pushed
+closing write never asked whose the practice was (`js/sync.js:1472-1515`). The verifier found a shorter path with no
+closing: tab B's ordinary cycle saw the owner Ana as itself, cleared Bruno's handover (`js/sync.js:1239`) and pushed
 Bruno's take to Ana's account. Fixed in PR #59 (QA-76): every tab follows the stored session
-(`js/account.js:837-870`), and the closing write runs only when `ownerState()` is mine (`js/sync.js:1432`), covered
+(`js/account.js:837-870`), and the closing write runs only when `ownerState()` is mine (`js/sync.js:1487`), covered
 by `tests/node/sync-cross-tab.test.mjs`. The follow brings SM-SYN-01. Trade-off (QA-76 row,
 `docs/41-FORENSIC-AUDIT-2026-11-02.md:328`): a take in progress in the other tab is saved under whoever is signed in
 now, as the header then says.
@@ -1067,15 +1077,15 @@ now, as the header then says.
 **SM-SYN-03. A late answer to a closing write arms the next account's closing write.** Ana's laptop page goes into
 the back-forward cache, and `pagehide` sends her keepalive PUT, which the worker accepts as her rev 3; its answer is
 slow. The page comes back, Ana presses Salir, and Bruno signs in in the same tab, so `forgetAccount` clears the base
-(`js/sync.js:1517`). Ana's answer then lands, and the handler sets the base to her rev 3 and her copy with no session
-check (`js/sync.js:1450-1457`). Bruno saves a take and closes the page: the closing write goes as Bruno with
+(`js/sync.js:1572`). Ana's answer then lands, and the handler sets the base to her rev 3 and her copy with no session
+check (`js/sync.js:1505-1512`). Bruno saves a take and closes the page: the closing write goes as Bruno with
 `baseRev` 3, and if his row is also at rev 3 the compare-and-swap passes
-(`workers/entitlements/src/progress.js:284-285`). PR #59's owner check (`js/sync.js:1432`) stops this while Bruno has
+(`workers/entitlements/src/progress.js:284-285`). PR #59's owner check (`js/sync.js:1487`) stops this while Bruno has
 not answered the owner question: re-run on the branch with the verifier's script, no closing write went out as
 Bruno. It does not stop it when Bruno answers "Usar solo la de mi cuenta" while Ana's answer is still out: re-run on
 the branch, Bruno's account ended as [A-1, A-2, B-laptop-1, B-own-1, B-own-2]. Suggested fix (verifier): take
 `sessionToken()` before the keepalive request, pass it as `token`, and return from the answer handler when
-`sessionMoved(token)`, as `runCycle` and `pullOverwrite` already do (`js/sync.js:1238`, `:1544`). Trade-off: none of
+`sessionMoved(token)`, as `runCycle` and `pullOverwrite` already do (`js/sync.js:1293`, `:1599`). Trade-off: none of
 note; a kept page whose account changed reads afresh on its next cycle.
 
 **SM-SYN-04. After a silent owner change, the last owner's recordings stay listed.** The verifier's corrected path:
@@ -1083,7 +1093,7 @@ X signs in on a fresh browser and syncs, so the owner is X. X runs a speaking dr
 to earn no credit and with no hold readout, presses "Guardar grabación" and nothing else, and signs out. Y signs in.
 `ownerState()` sees owner X and no practice in the bags, because `deviceHasPractice()` reads localStorage only
 (`js/sync.js:426-428`, `:445`), so it answers mine and `ownerStop` writes owner Y without asking
-(`js/sync.js:1179-1181`). X's clip has no `asideFor`, so Y can list, play and delete it. If Y practises later and X
+(`js/sync.js:1234-1236`). X's clip has no `asideFor`, so Y can list, play and delete it. If Y practises later and X
 comes back and answers "Usar solo la de mi cuenta", X's own clip is set aside for Y. Suggested fix (verifier): in
 `ownerStop`, when the owner on file changes, set the last owner's recordings aside and leave an empty aside entry
 for that owner, so `restoreAside` gives them back (it returns early with no entry, `js/sync.js:483`). Trade-off: one
@@ -1093,12 +1103,12 @@ synchronous and would ask Y the owner question over a single clip.
 **SM-SYN-05. "Usar solo la de mi cuenta" pressed twice erased a take.** Before PR #59: Bruno has the account panel
 open in two visible windows, both showing the owner question. He answers in window A and saves B-new, whose 8 s
 timer is pending. Window C was never repainted, and he presses the same answer there. `setAsideOwners` returns `{}`
-because the owner is already Bruno (`js/sync.js:1650`), so `bringAccountDown` pulls the account copy over every
-profile (`js/sync.js:1744-1747`) and B-new is gone before window A's timer sends it. Fixed in PR #59 (QA-76):
-`useAccountOnly` returns `reason: "answered"` when the question no longer stands (`js/sync.js:1705-1708`), and sync
-emits when another window writes the owner or handover key (`js/sync.js:1813-1815`), which repaints the panel
+because the owner is already Bruno (`js/sync.js:1708`), so `bringAccountDown` pulls the account copy over every
+profile (`js/sync.js:1802-1805`) and B-new is gone before window A's timer sends it. Fixed in PR #59 (QA-76):
+`useAccountOnly` returns `reason: "answered"` when the question no longer stands (`js/sync.js:1763-1766`), and sync
+emits when another window writes the owner or handover key (`js/sync.js:1871-1873`), which repaints the panel
 (`js/app.js:10947`). Still open: `pullOverwrite` replaces the bag and marks it pushed at the current version
-without looking at writes made while its GET was out (`js/sync.js:1549-1550`), so a take saved during the first
+without looking at writes made while its GET was out (`js/sync.js:1604-1605`), so a take saved during the first
 answer's pull, by an automatic save on hide or by another tab, is lost. The button also still shows
 "auth.ownerMineDone" for an answer that was already given (`js/app.js:10586`). Suggested fix for the rest
 (verifier): note the version and the bag before the GET, and if the bag changed, merge what was recorded since into
@@ -1107,8 +1117,8 @@ recorded after the press.
 
 **SM-SYN-06. Unsent changes in a non-active profile are forgotten on reload.** Signed in, create Luis, save take
 Luis-1, switch to the main profile and close the tab within 8 s. The closing write skips Luis because this page has
-no confirmed base for it (`js/sync.js:1435-1436`). On the next visit the list of unsent profiles is empty
-(`js/sync.js:99-101`), a round visits only the active profile and that list (`js/sync.js:1381`), and the panel says
+no confirmed base for it (`js/sync.js:1490-1491`). On the next visit the list of unsent profiles is empty
+(`js/sync.js:99-101`), a round visits only the active profile and that list (`js/sync.js:1436`), and the panel says
 "Progreso guardado en tu cuenta". Luis-1 reaches the account only when Luis is active during a later round, and is
 lost if site data is cleared first. The verifier found four more ways in: an offline close, practice in other
 profiles while signed out, a closing write refused with 409 or over 60 KB, and `restoreAside` merging into a
@@ -1132,19 +1142,19 @@ synced document, because `mergeBag` would drop it.
 
 **SM-SYN-08. A session ended on the server leaves the tab syncing to nowhere.** Ana is signed in on her laptop and
 her session ends on the server (signed out everywhere by the operator, the 90 days end, or the account is disabled).
-She saves a take. `GET /v1/me/progress` answers 401, `pullStop` turns it into `signed_out` (`js/sync.js:1082`),
-the round returns without setting `lastError` (`js/sync.js:1386`), and `signed_out` is never retried
+She saves a take. `GET /v1/me/progress` answers 401, `pullStop` turns it into `signed_out` (`js/sync.js:1137`),
+the round returns without setting `lastError` (`js/sync.js:1441`), and `signed_out` is never retried
 (`js/sync.js:55`). The panel says "Tu práctica más reciente aún no está en tu cuenta." beside a Salir button until a
 reload, and "Sincronizar ahora" says "Algo falló". Nothing is lost: the practice stays here as Ana's. PR #59 fixes the
 case where the sign-out happened in another tab of this browser, and with it the verifier's worse variant in which
-the stale tab cleared Bea's handover in `ownerStop` (`js/sync.js:1184`). Suggested fix for the rest (verifier): after
+the stale tab cleared Bea's handover in `ownerStop` (`js/sync.js:1239`). Suggested fix for the rest (verifier): after
 a 401 on a cycle's GET or PUT, while the session has not moved, call `VTAccount.refresh()`, which forgets on a
 confirmed 401. Trade-off: one more `/v1/me` after a 401, in exchange for not trusting a single 401.
 
 **SM-SYN-09. A profile too large for the account promises a retry that cannot succeed.** A profile's bag passes
 524,288 bytes (`MAX_DOC_BYTES`, `workers/entitlements/src/progress.js:28`), for example ten exercises at 50 takes
-each with a paragraph of notes. The PUT gets 413 and `lastError` becomes `too_large` (`js/sync.js:1143-1147`), which
-is rightly not retried (`js/sync.js:55`, `:1329`), but the panel special-cases only `refused` and says "No se pudo
+each with a paragraph of notes. The PUT gets 413 and `lastError` becomes `too_large` (`js/sync.js:1198-1202`), which
+is rightly not retried (`js/sync.js:55`, `:1384`), but the panel special-cases only `refused` and says "No se pudo
 guardar. Lo intentaremos de nuevo." (`js/app.js:9827`). Every later take sends the whole bag again and gets 413 again,
 the account copy stays frozen, and a second device never sees the practice. Suggested fix (verifier): a panel line of
 its own for `too_large` that promises no retry; bounds on what grows without limit (a `maxlength` on notes); a check
@@ -1153,10 +1163,12 @@ limit; and a count of 413s for the owner. Trade-off: a trimmed account copy hold
 new device gets the newest takes only.
 
 **SM-SYN-10. Every sync writes a new revision even when nothing changed.** Signed in with nothing new, every page load
-(`js/sync.js:1807`), every sign-in, and every tab shown again at most once a minute (`js/app.js:9056-9058`) runs a
-cycle, and a cycle always writes after it reads (`js/sync.js:1230-1239`), so `rev` goes up each time. Across two
-devices the merge never settles: each daily loop keeps its own seed (`js/daily-loop.js:494`) and a day row lists the
-local exercises first (`js/practice-days.js:464`), so even a same-record check would still write. The phone's closing
+(`js/sync.js:1865`), every sign-in, and every tab shown again at most once a minute (`js/app.js:9056-9058`) runs a
+cycle, and a cycle always writes after it reads (`js/sync.js:1285-1294`), so `rev` goes up each time. Across two
+devices the merge did not settle: each daily loop kept its own seed and a day row listed the local exercises first,
+so even a same-record check would still write. Since QA-99 (2026-12-07) both settle: the loop keeps the smaller seed
+(`js/daily-loop.js:508-510`) and a row keeps its ids in id order (`js/practice-days.js:611-614`); the cycle still
+writes every time, so the 409 below stands. The phone's closing
 write, built on its last confirmed revision, then gets 409 because the laptop was merely looked at, and the phone's
 last take waits for its next visit. Each no-op write costs about seven D1 statements that `docs/43-WHEN-IT-BREAKS.md`
 section 3.1 does not count. Suggested fix (verifier): skip the PUT when the merged record, ignoring the loop seed,
@@ -1173,12 +1185,12 @@ no longer moves the row's `updated_at`, which the account's profile list is orde
   one browser (`js/account.js:1411-1427`, `:1448-1455`), except for the moment between a write and its storage event
   and for a page in the back-forward cache before `pageshow`. Harmless now: since QA-85 a tab that follows changes only
   its own memory, so the side effect it left in sync (SM-SYN-01) is gone.
-- **Handover with no `me`** (S5). Gone since QA-85. A following tab wrote it and nothing completed it, because the only
-  writer of `me` runs on a sign-in seen in the acting tab (SM-SYN-01). A following tab now writes no handover
-  (`js/sync.js:1861-1880`), and the tab that signs in writes it with the account known: `adopt` sets the account before
+- **Handover with no `me`** (S5). Gone since QA-85. A following tab wrote it and nothing completed it, because the
+  only writer of `me` runs on a sign-in seen in the acting tab (SM-SYN-01). A following tab now writes no handover
+  (`js/sync.js:1920-1939`), and the tab that signs in writes it with the account known: `adopt` sets the account before
   it tells sync (`js/account.js:404-421`, `js/sync.js:383-388`).
 - **Handover kept while the owner is the newcomer** (S5 Inert). Never read, because reads require its owner to be the
-  owner on record (`js/sync.js:1670`), and cleared at the next sign-in or sign-out. Harmless.
+  owner on record (`js/sync.js:1728`), and cleared at the next sign-in or sign-out. Harmless.
 - **Licence `idle`** (A7). Never observable after the script runs, because the last lines move it to `checking` or
   start `init()` (`js/license.js:459-462`). Harmless.
 - **Licence `invalid` set by `getClaims()`** (A7). Reached with no emit (`js/license.js:365-374`), so the header, the
@@ -1201,7 +1213,7 @@ no longer moves the row's `updated_at`, which the account's profile list is orde
   one, and since QA-95 a boot still waiting when the page follows draws nothing over the newer boot's gate (`bootSeq`).
 - **Staff lock** (A8 Locked). Forgotten on reload (`js/auth.js:12-13`), and the hashes ship to every browser.
   Cosmetic, internal only.
-- **`lastError` of `other_owner`** (S1). Never assigned, so the clears at `js/sync.js:1570` and `:1715` can never
+- **`lastError` of `other_owner`** (S1). Never assigned, so the clears at `js/sync.js:1625` and `:1773` can never
   fire. Harmless dead code (SM-SYN-15).
 - **The `deleted` results** (S1, S2). Not dead, as the inventory thought: `deleted()` tests whether the profile is
   still listed (`js/sync.js:144-147`), which also happens when `vt_profiles_v1` is reset under a running sync. Keep

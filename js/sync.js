@@ -741,7 +741,9 @@
       holdLogs: list(b.holdLogs).map(normalizeHold).filter(Boolean),
       goals: normalizeGoals(b.goals),
       achievements: normalizeFlags(b.achievements),
-      days: obj(b.days),
+      // The day ledger in the shapes its merge reads: day keys that are days,
+      // rest days spent that could have been (QA-99 round 2, M2).
+      days: global.VTDays?.clean ? global.VTDays.clean(b.days) : obj(b.days),
       loop: obj(b.loop)
     };
   }
@@ -792,8 +794,9 @@
    * The day ledger of a part split off at a handover, rebuilt from its takes
    * as the app records them (js/practice-days.js record()): one count and the
    * take's time on the day it was sung. A held note is part of its take and
-   * adds nothing of its own. No rest bank: the ledger's merge gives the
-   * starting one, and takes the account's when it has one.
+   * adds nothing of its own. No rest record: the ledger's merge works the
+   * bank out from the days practised and spent, its own and the account's
+   * (VTDays.merge, QA-99).
    */
   function daysOf(part) {
     const days = {};
@@ -812,18 +815,37 @@
   }
 
   /**
-   * The day ledger with a split-off part's days taken out of it: its time and
-   * its count, and a day left with neither (and no routine) dropped.
+   * What stays the owner's of a day the split-off part also sang on: the
+   * time and count left, the exercises and the rating the owner's own takes
+   * show (`mine`, the owner's part rebuilt by daysOf), or that the split-off
+   * part did not bring. A day the owner sang nothing on is dropped whole: its
+   * rating, finished routine and exercises were the other person's, and kept
+   * they made a practice day, and a rest day, the owner never earned (QA-99
+   * round 2, L4).
    */
-  function lessDays(days, minus) {
+  function ownersDay(row, gone, mine) {
+    const sec = Math.max(0, (Number(row.sec) || 0) - gone.sec);
+    const n = Math.max(0, (Number(row.n) || 0) - gone.n);
+    if (!n && !sec) return null;
+    const own = obj(mine) || { ex: [], saved: false };
+    const left = { ...row, sec, n, ex: list(row.ex).filter((id) => !gone.ex.includes(id) || own.ex.includes(id)) };
+    if (gone.saved && !own.saved) delete left.saved;
+    return left;
+  }
+
+  /**
+   * The day ledger with a split-off part's days taken out of it, day by day
+   * (ownersDay). `mine` is the owner's part's own days (daysOf).
+   */
+  function lessDays(days, minus, mine) {
     const all = obj(days);
     if (!all || !minus || !obj(all.days)) return days;
     const out = { ...all, days: { ...all.days } };
     for (const [key, m] of Object.entries(minus.days)) {
       const row = obj(out.days[key]);
       if (!row) continue;
-      const left = { ...row, sec: Math.max(0, (Number(row.sec) || 0) - m.sec), n: Math.max(0, (Number(row.n) || 0) - m.n) };
-      if (left.n > 0 || left.sec > 0 || Number(left.basics) > 0) out.days[key] = left;
+      const left = ownersDay(row, m, obj(obj(mine)?.days)?.[key]);
+      if (left) out.days[key] = left;
       else delete out.days[key];
     }
     return out;
@@ -853,16 +875,41 @@
       holdLogs: b.holdLogs.filter(late),
       goals
     };
-    after.days = daysOf(after);
+    const theirs = daysOf(after);
+    after.days = withRest(planned(theirs, b.days));
     const before = {
       ...b,
       progress: progress.before,
       reviews: b.reviews.filter((e) => !late(e)),
       holdLogs: b.holdLogs.filter((e) => !late(e)),
       goals: goals ? null : b.goals,
-      days: lessDays(b.days, after.days)
+      days: withRest(lessDays(b.days, theirs, daysOf({ progress: progress.before })))
     };
     return { before, after };
+  }
+
+  /**
+   * A part's days with the plan each was practised on, as the shared ledger
+   * recorded it: daysOf rebuilds the rows from takes, which carry no plan.
+   */
+  function planned(part, shared) {
+    if (!part) return part;
+    const rows = obj(obj(shared)?.days) || {};
+    for (const [key, row] of Object.entries(part.days)) {
+      const from = obj(rows[key]);
+      if (from && typeof from.pro === "boolean") row.pro = from.pro;
+    }
+    return part;
+  }
+
+  /**
+   * A part of a handover's ledger with its own rest record: the bank its own
+   * days earned and its own spent days cost (VTDays.merge with nothing), not
+   * the shared browser's bank and count, which the other part's days helped
+   * earn (QA-99 round 3, F4).
+   */
+  function withRest(days) {
+    return days && global.VTDays?.merge ? global.VTDays.merge(days, null) : days;
   }
 
   /**
@@ -965,6 +1012,15 @@
   }
 
   /**
+   * Newest first; entries of the same moment in the order of their canonical
+   * text, so the list, and which entries the cap keeps, are the same whichever
+   * side an entry came from (QA-99). Each item is [canonical text, entry, ms].
+   */
+  function newestFirst([kx, , tx], [ky, , ty]) {
+    return ty - tx || (kx < ky ? -1 : kx > ky ? 1 : 0);
+  }
+
+  /**
    * Union two append-only lists that carry an `at` timestamp.
    * @param {Array} local This browser's list.
    * @param {Array} remote The account's list.
@@ -972,18 +1028,17 @@
    * @returns {Array} Merged list, newest first.
    */
   function mergeLog(local, remote, cap) {
-    const seen = new Set();
-    const out = [];
+    const byKey = new Map();
     for (const entry of [...list(local), ...list(remote)]) {
       if (!entry) continue;
       // `at` plus the payload is a good enough identity for a log line: two
-      // real entries that share both are indistinguishable anyway.
-      const key = JSON.stringify(entry);
-      if (seen.has(key)) continue;
-      seen.add(key);
-      out.push(entry);
+      // real entries that share both are indistinguishable anyway. Read as
+      // canonical text, not JSON.stringify: the same entry written with its
+      // keys in another order (another build, another device) is one entry.
+      const key = canonical(entry);
+      if (!byKey.has(key)) byKey.set(key, [key, entry, ms(entry.at)]);
     }
-    return out.sort((x, y) => ms(y.at) - ms(x.at)).slice(0, cap);
+    return [...byKey.values()].sort(newestFirst).slice(0, cap).map(([, entry]) => entry);
   }
 
   /**
@@ -1605,7 +1660,10 @@
   function installPulledBag(profileId, doc, before) {
     const current = global.VTStorage.readSyncBag(profileId);
     const changed = before !== null && JSON.stringify(current) !== before;
-    global.VTStorage.writeSyncBag(changed ? mergeBag(current, doc) : doc, profileId);
+    // The account's copy comes from outside: its day ledger is read through
+    // VTDays.clean as a merge reads it (QA-99 round 3, F10).
+    const pulled = global.VTDays?.clean ? { ...doc, days: global.VTDays.clean(doc.days) } : doc;
+    global.VTStorage.writeSyncBag(changed ? mergeBag(current, doc) : pulled, profileId);
     if (changed) {
       noteChange(profileId);
       schedule();
@@ -1829,7 +1887,8 @@
     mergeBag,
     mergeProgress,
     mergeWeekPlan,
-    mergeLog
+    mergeLog,
+    splitBag
   };
 
   // Anything a sync carries was just written: a take, a day's practice, the

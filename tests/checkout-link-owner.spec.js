@@ -84,6 +84,8 @@ function freshWorker(over) {
     links: [],
     claims: 0,
     meGate: null,
+    // A path whose next request is refused (401), as the worker answers a session ended elsewhere.
+    refuseNext: null,
     claimGate: null,
     claimsHeld: 0,
     linkGate: null,
@@ -198,10 +200,15 @@ async function sessionRoute(worker, license, request, path, body) {
     worker.live.delete(token);
     return [200, { ok: true }];
   }
-  if (!who) return [401, { ok: false, reason: "no_session" }];
+  if (!who || worker.refuseNext === path) {
+    worker.refuseNext = null;
+    return [401, { ok: false, reason: "no_session" }];
+  }
   if (path === "/v1/me") return [200, await meBody(worker, license, who)];
   if (path === "/v1/me/link") return linkAnswer(worker, license, who, body);
   if (path === "/v1/me/progress") return [200, { ok: true, profiles: [], rev: 0, doc: null, updatedAt: 1 }];
+  // Nobody in these stories is an admin: the admin page shows its "not an admin" gate, with its Salir.
+  if (path.startsWith("/v1/admin/")) return [403, { ok: false, reason: "forbidden" }];
   return [404, { ok: false, reason: "not_found" }];
 }
 
@@ -703,5 +710,287 @@ test.describe("round two: the claim already running, and a session the worker re
     await accountIs(page, ANA);
     await expect.poll(() => licenceNow(page)).toEqual({ pro: true, provider: "creem", accountId: ANA.id });
     expect((await sentTo(page, worker, "/v1/me/link")).filter((r) => r.body?.licenseId), "the account names it: no link at all").toEqual([]);
+  });
+});
+
+/**
+ * What this browser keeps of the purchase: whether a licence is stored, and the status of billing's purchase record
+ * (null when there is none).
+ */
+function keptNow(page) {
+  return page.evaluate(() => ({
+    licence: !!localStorage.getItem("vt_license_v1"),
+    purchase: JSON.parse(localStorage.getItem("vt_billing_v1") || "null")?.status || null
+  }));
+}
+
+/**
+ * Two tabs of the app with Ana signed in. Tab A holds a checkout waiting for its licence, as the return page leaves it,
+ * and claims it as a load does (`window.__claim`, the claim's own promise); the webhook is late, so the claim is told
+ * to ask again.
+ */
+async function claimingInTabA(context, worker, license) {
+  const session = issueSession(worker, ANA);
+  const tabs = [];
+  for (let i = 0; i < 2; i += 1) {
+    const page = await context.newPage();
+    await install(page, worker, license, { session });
+    await open(page, "");
+    await accountIs(page, ANA);
+    tabs.push(page);
+  }
+  await tabs[0].evaluate((sessionId) => {
+    const at = new Date().toISOString();
+    localStorage.setItem("vt_billing_v1", JSON.stringify({ status: "pending", plan: "pro_monthly", provider: "creem", source: "checkout_return", activatedAt: at, expiresAt: null, sessionId, verified: false }));
+    window.__claim = window.VTBilling.resumePendingClaim();
+  }, CHECKOUT);
+  await expect.poll(() => worker.claims, { timeout: 5000, message: "control: tab A's claim is waiting for the webhook" }).toBe(1);
+  return tabs;
+}
+
+test.describe("round three: a claim running in another tab, and Salir on a page without billing", () => {
+  test.use({ locale: "en-US", timezoneId: "America/New_York" });
+
+  test("Salir in another tab stops this tab's claim: the licence is neither stored on the signed-out browser nor linked to whoever signs in next (RT3-XT-1)", async ({ context }) => {
+    // Wrong (round two): only the tab that signed out stopped its claims. Tab A followed the sign-out in memory,
+    // its claim stored the licence when the webhook landed, both tabs were Pro signed out, and the next person's
+    // sign-in asked the worker to link Ana's purchase to their account.
+    const license = await mintLicense({ origin: BASE });
+    const worker = freshWorker();
+    const [a, b] = await claimingInTabA(context, worker, license);
+    await signOutByPanel(b);
+    await expect.poll(() => a.evaluate(() => window.VTAccount.getState().signedIn), { message: "control: tab A followed the sign-out" }).toBe(false);
+    worker.landed = true;
+    const res = await a.evaluate(() => window.__claim);
+    expect(worker.claims, "control: tab A asked again after the webhook landed, and was answered with the licence").toBe(2);
+    expect(res.ok, "the claim reports no licence").toBe(false);
+    expect(await keptNow(a), "nothing of Ana's purchase is kept on the signed-out browser").toEqual({ licence: false, purchase: null });
+    expect(await licenceNow(a)).toEqual(FREE);
+    expect(await licenceNow(b)).toEqual(FREE);
+    await signInByCode(b, BRUNO);
+    await b.evaluate(() => window.VTAccount.refresh());
+    expect(linksBy(worker, BRUNO), "nothing of Ana's is linked under Bruno's session").toEqual([]);
+    expect(worker.owner).toBeNull();
+  });
+
+  test("control: a claim answered while Ana is still signed in stores her licence, in both tabs", async ({ context }) => {
+    const license = await mintLicense({ origin: BASE });
+    const worker = freshWorker();
+    const [a, b] = await claimingInTabA(context, worker, license);
+    worker.landed = true;
+    const res = await a.evaluate(() => window.__claim);
+    expect(res.ok).toBe(true);
+    expect(await keptNow(a)).toEqual({ licence: true, purchase: "active" });
+    // Since PR #69 a licence that lands after the account has answered is linked to that account at once, and the
+    // licence the link brings back names it.
+    await expect.poll(() => worker.owner, { message: "the purchase is Ana's on the worker" }).toBe(ANA.id);
+    await expect.poll(() => licenceNow(a)).toEqual({ pro: true, provider: "creem", accountId: ANA.id });
+    await expect.poll(() => licenceNow(b), { message: "tab B takes it up from storage" }).toEqual({ pro: true, provider: "creem", accountId: ANA.id });
+  });
+
+  for (const salir of [true, false]) {
+    test(
+      salir
+        ? "Salir on the admin page drops the checkout still waiting for its licence: the app's next load, signed out, neither claims it nor is Pro (RT3-XT-2)"
+        : "control: leaving the admin page without Salir, the app's next load claims the checkout still waiting",
+      async ({ page }) => {
+        // Wrong (round two): admin.html loads no js/billing.js, so its sign-out left the record, and the app's next
+        // load claimed Ana's licence signed out, for whoever used the browser next.
+        const license = await mintLicense({ origin: BASE });
+        const worker = freshWorker();
+        await install(page, worker, license, { session: issueSession(worker, ANA) });
+        await open(page, `?billing=success&checkout_id=${CHECKOUT}`);
+        await accountIs(page, ANA);
+        await expect.poll(() => worker.claims, { timeout: 5000 }).toBeGreaterThan(0);
+        expect(await claimWaiting(page), "control: the checkout waits for its licence").toBe(true);
+        await page.goto(`${BASE}/admin.html`, { waitUntil: "domcontentloaded" });
+        await expect(page.locator("body")).toHaveAttribute("data-gate", "notAdmin", { timeout: 10000 });
+        if (salir) {
+          await page.locator("#admin-signout").click();
+          await expect(page.locator("body")).toHaveAttribute("data-gate", "signedOut");
+        }
+        worker.landed = true;
+        await open(page, "");
+        if (salir) {
+          expect(await sentTo(page, worker, "/v1/claim"), "the next load claims nothing").toEqual([]);
+          expect(await keptNow(page)).toEqual({ licence: false, purchase: null });
+          expect(await licenceNow(page)).toEqual(FREE);
+        } else {
+          expect(await sentTo(page, worker, "/v1/claim"), "the next load claims it").toHaveLength(1);
+          // Ana is still signed in here, so her account links it too.
+          await expect.poll(() => licenceNow(page), { timeout: 8000 }).toMatchObject({ pro: true, provider: "creem" });
+        }
+      }
+    );
+  }
+});
+
+/** What the return page says once a claim stopped by a sign-out comes back (pricing.toast.verifyStopped, en). */
+const STOPPED =
+  "You were signed out, so this browser stopped waiting for your payment to be confirmed. Sign in again with the account you paid with. If you were charged and Pro doesn’t switch on, contact support with your receipt.";
+/** What it says of a claim that will be asked again (pricing.toast.verifyFailed, en). */
+const ASKED_AGAIN =
+  "The provider hasn’t confirmed the payment yet. We check again each time you open the app, for up to 7 days after the payment, and when you tap “Check my payment”. If you were charged and Pro doesn’t switch on, contact support with your receipt.";
+const VERIFIED = "Payment verified — Pro is active in this browser.";
+
+/** Show this tab's toasts (the e2e flag hides them) and note each one as it is written, so none replaced is missed. */
+async function noteToasts(page) {
+  await page.addInitScript(() => {
+    sessionStorage.setItem("vt_debug", "1");
+    window.__toasts = [];
+    document.addEventListener("DOMContentLoaded", () => {
+      const el = document.getElementById("toast");
+      const note = () => el.textContent && window.__toasts.push(el.textContent);
+      if (el) new MutationObserver(note).observe(el, { childList: true, characterData: true, subtree: true });
+    });
+  });
+}
+
+/** The toasts tab `page` has shown, in order. */
+function toastsOf(page) {
+  return page.evaluate(() => window.__toasts.slice());
+}
+
+/**
+ * Two tabs of the app with Ana signed in. Tab B is open first; tab A is the return page from Creem's checkout, come
+ * back before the webhook: its claim is told to ask again (202) and keeps asking, as the page does. Tab B, loaded
+ * before there was a purchase to claim, claims nothing.
+ */
+async function returnPageWaiting(context, worker, license) {
+  const session = issueSession(worker, ANA);
+  const b = await context.newPage();
+  await install(b, worker, license, { session });
+  await open(b, "");
+  await accountIs(b, ANA);
+  const a = await context.newPage();
+  await install(a, worker, license, { session });
+  await noteToasts(a);
+  await open(a, `?billing=success&checkout_id=${CHECKOUT}`);
+  await accountIs(a, ANA);
+  expect(await sentTo(b, worker, "/v1/claim"), "control: tab B claims nothing").toEqual([]);
+  await expect.poll(() => worker.claims, { timeout: 5000, message: "control: the return page's claim waits for the webhook" }).toBeGreaterThan(0);
+  expect(await claimWaiting(a), "control: the checkout waits for its licence").toBe(true);
+  return { a, b };
+}
+
+test.describe("round three, review: what the return page says of a claim a sign-out stopped", () => {
+  test.use({ locale: "en-US", timezoneId: "America/New_York" });
+
+  for (const where of ["in another tab", "here"]) {
+    test(`Salir ${where} while the return page's claim waits: it says the browser stopped waiting, and promises no check it will not make (CR-XT1-TOAST)`, async ({ context }) => {
+      // Wrong (QA-91 as first written): the stopped claim fell through to "We check again each time you open the
+      // app … and when you tap “Check my payment”", while the sign-out had dropped the purchase record, so no load
+      // checked again and the button was gone. Before QA-91, in another tab, it said "Payment verified".
+      const license = await mintLicense({ origin: BASE });
+      const worker = freshWorker();
+      const { a, b } = await returnPageWaiting(context, worker, license);
+      await signOutByPanel(where === "here" ? a : b);
+      await expect.poll(() => a.evaluate(() => window.VTAccount.getState().signedIn), { message: "control: the return page is signed out" }).toBe(false);
+      worker.landed = true;
+      await expect.poll(() => toastsOf(a), { timeout: 15000, message: "the return page says the browser stopped waiting" }).toContain(STOPPED);
+      const said = await toastsOf(a);
+      expect(said, "nothing promises a check that will not come").not.toContain(ASKED_AGAIN);
+      expect(said, "nor says Pro is on").not.toContain(VERIFIED);
+      expect(await claimWaiting(a), "control: nothing is left here to check again").toBe(false);
+      expect(await licenceNow(a)).toEqual(FREE);
+    });
+  }
+
+  test("control: a refused session heard in another tab first stops no claim: the return page's goes on and the purchase lands here (VG-88, QA-94)", async ({ context }) => {
+    // Wrong (QA-91 as first merged): every sign-out this tab followed stopped its claim, a refused session's too, so
+    // the buyer, still at the screen (VG-88), was told the payment would be checked again, and saw Pro only after
+    // another load. Only the purchase record going, which a sign-out drops and a refusal keeps, stops it (QA-94).
+    const license = await mintLicense({ origin: BASE });
+    const worker = freshWorker();
+    const { a, b } = await returnPageWaiting(context, worker, license);
+    // The worker refuses Ana's session (ended elsewhere, or expired) when tab B next asks with it; tab A follows.
+    worker.refuseNext = "/v1/me";
+    await b.evaluate(() => window.VTAccount.refresh());
+    await expect.poll(() => a.evaluate(() => window.VTAccount.getState().signedIn), { message: "control: tab A followed the refusal" }).toBe(false);
+    expect(await claimWaiting(a), "control: the refusal dropped no purchase record").toBe(true);
+    worker.landed = true;
+    await expect.poll(() => toastsOf(a), { timeout: 15000, message: "the return page says Pro is on" }).toContain(VERIFIED);
+    expect(await toastsOf(a)).not.toContain(STOPPED);
+    expect(await keptNow(a), "the licence is kept, and billing records the purchase").toEqual({ licence: true, purchase: "active" });
+    await expect.poll(() => licenceNow(a)).toMatchObject({ pro: true, provider: "creem" });
+  });
+});
+
+/**
+ * Back from a checkout no account was bound to, with a session the worker has since refused (ended elsewhere,
+ * expired, disabled) still in the browser: the return page's claim is answered with the licence before the
+ * account's own answer, the 401, comes (`meGate` holds it). `back` is the return page.
+ */
+async function claimLandsBeforeRefusal(back, license) {
+  let answerMe;
+  const worker = freshWorker({ landed: true, meGate: new Promise((resolve) => (answerMe = resolve)) });
+  const lapsed = issueSession(worker, ANA);
+  worker.live.delete(lapsed);
+  await install(back, worker, license, { session: lapsed });
+  await open(back, `?billing=success&checkout_id=${CHECKOUT}`);
+  await expect.poll(() => licenceNow(back), { timeout: 8000, message: "control: the claim landed before the account answered" }).toEqual({ pro: true, provider: "creem", accountId: null });
+  expect(await keptNow(back), "control: billing recorded the purchase").toEqual({ licence: true, purchase: "active" });
+  return { worker, lapsed, refuse: () => ((worker.meGate = null), answerMe()) };
+}
+
+/** Ana signs in again in a load of the app, and the purchase held in this browser goes to her account by its id. */
+async function anaLinksItOnSignIn(page, worker) {
+  await signInByCode(page, ANA);
+  await expect.poll(() => worker.owner, { timeout: 10000, message: "Ana's purchase reaches her account" }).toBe(ANA.id);
+  expect(linksBy(worker, ANA), "linked by the licence's id, under her new session").toContainEqual({ licenseId: LIC });
+  expect(linksBy(worker, BRUNO)).toEqual([]);
+  await expect.poll(() => licenceNow(page)).toEqual({ pro: true, provider: "creem", accountId: ANA.id });
+}
+
+test.describe("round four: a refused session keeps the purchase no account brought (RT4-XT-1)", () => {
+  test.use({ locale: "es-US", timezoneId: "America/Lima" });
+
+  test("the claim lands before the worker refuses the session: the licence stays, and Ana's next sign-in links it", async ({ page }) => {
+    // Wrong (1888096, and main): forget() cleared every licence on the 401. Billing had already dropped the checkout
+    // id and the pending link names only the lapsed session, so after "Pago verificado" Pro went and nothing could
+    // bring the purchase back. The other order (the 401 first) kept it: one purchase, two outcomes.
+    const license = await mintLicense({ origin: BASE });
+    const { worker, refuse } = await claimLandsBeforeRefusal(page, license);
+    refuse();
+    await expect.poll(() => page.evaluate(() => window.VTAccount.getState().signedIn), { message: "control: the refused session is forgotten" }).toBe(false);
+    expect(await keptNow(page), "a refused session is not a sign-out: the licence stays").toEqual({ licence: true, purchase: "active" });
+    expect(await licenceNow(page)).toEqual({ pro: true, provider: "creem", accountId: null });
+    // Ana comes back later.
+    await open(page, "");
+    await expect.poll(() => licenceNow(page), { message: "Pro on her purchase, signed out" }).toEqual({ pro: true, provider: "creem", accountId: null });
+    await anaLinksItOnSignIn(page, worker);
+  });
+
+  test("the return page closed before the account answered, and guide.html meets the refusal: the licence stays, and Ana's next sign-in links it", async ({ context }) => {
+    // Wrong (1888096, a regression of QA-88): guide.html and admin.html load no js/license.js, and forget() removed
+    // vt_license_v1 by key on the refusal too.
+    const license = await mintLicense({ origin: BASE });
+    const back = await context.newPage();
+    const { worker, lapsed, refuse } = await claimLandsBeforeRefusal(back, license);
+    await back.close();
+    refuse();
+    const guide = await context.newPage();
+    await install(guide, worker, license, { session: lapsed });
+    await guide.goto(`${BASE}/guide.html`, { waitUntil: "domcontentloaded" });
+    await guide.waitForFunction(() => !!window.VTAccount, null, { timeout: 10000 });
+    expect(await guide.evaluate(() => typeof window.VTLicense), "control: no licence script on the guide").toBe("undefined");
+    await expect.poll(() => guide.evaluate(() => !!localStorage.getItem("vt_account_session_v1")), { timeout: 10000, message: "control: the guide met the refusal" }).toBe(false);
+    expect(await keptNow(guide), "the licence stays").toEqual({ licence: true, purchase: "active" });
+    await guide.close();
+    const app = await context.newPage();
+    await install(app, worker, license);
+    await open(app, "");
+    await expect.poll(() => licenceNow(app), { message: "the app's next load is Pro on her purchase, signed out" }).toEqual({ pro: true, provider: "creem", accountId: null });
+    await anaLinksItOnSignIn(app, worker);
+  });
+
+  test("control: Salir after the claim landed drops the licence, so the next person is not Pro on it (XT-1, QA-88)", async ({ page }) => {
+    const license = await mintLicense({ origin: BASE });
+    const { worker, lapsed, refuse } = await claimLandsBeforeRefusal(page, license);
+    worker.live.add(lapsed); // the session stands: this is a sign-out, not a refusal
+    await page.evaluate(() => window.VTAccount.signOut());
+    refuse(); // the account's answer, for a session no longer here, is dropped
+    expect(await keptNow(page), "a sign-out leaves no licence behind").toEqual({ licence: false, purchase: "active" });
+    expect(await licenceNow(page), "and the page is not Pro").toEqual(FREE);
   });
 });

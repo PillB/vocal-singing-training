@@ -22,6 +22,7 @@
 import { parse } from "espree";
 import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 
 /** Constructors that open a channel. */
 const CHANNELS = new Set([
@@ -81,8 +82,12 @@ export const VOICE_SOURCES = new Set([
 ]);
 /** The takes' own store, opened by its name rather than through js/storage.js. */
 const VOICE_LITERALS = new Set(["vt_recordings_db", "recordings"]);
-/** What reads the plan or opens the sale: the signed licence (VTLicense) is the only proof of a paid plan billing trusts. */
-export const BILLING_NAMES = new Set(["VTBilling", "VTLicense", "openPricing", "openAccount", "isPro", "trialActive", "trialStartedAt", "trialDaysLeft", "getEntitlement"]);
+/**
+ * What reads the plan or opens the sale: the signed licence (VTLicense) is the only proof of a paid plan billing
+ * trusts. A wrapper another module exports to read the plan is one too: VTReminders.allowsSecondTime hid three of
+ * app.js's reads of it from every count (red team round 2 of PR #66, TM-3).
+ */
+export const BILLING_NAMES = new Set(["VTBilling", "VTLicense", "openPricing", "openAccount", "isPro", "trialActive", "trialStartedAt", "trialDaysLeft", "getEntitlement", "allowsSecondTime"]);
 /** An element's id as a selector and as getElementById's argument: "#btn-pricing" and "btn-pricing". */
 const byId = (...ids) => ids.flatMap((id) => [id, "#" + id]);
 /**
@@ -588,7 +593,66 @@ function dialogShown(node, elementOf, kind) {
 }
 
 /** What a node uses that reads the plan or opens the sale. */
-const billingUsed = (node, parent, elementOf) => nameUsed(node, parent, BILLING_NAMES, BILLING_LITERALS, selectorWords) || planMark(node) || dialogShown(node, elementOf, "billing");
+const billingUsed = (node, parent, elementOf) =>
+  nameUsed(node, parent, BILLING_NAMES, BILLING_LITERALS, selectorWords) || wrapperUsed(node) || planMark(node) || dialogShown(node, elementOf, "billing");
+
+/** The shipped scripts the plan's wrappers are derived from: this repository's, wherever it is run from. */
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+/** The objects a script hangs its module on: `global.VTReminders = { ... }`. */
+const MODULE_HOSTS = new Set(["global", "globalThis", "window", "self"]);
+let wrappers = null;
+
+/**
+ * The functions a module exports that read the plan through one of the plan's names it exports, as other files
+ * call them ("VTReminders.activeTimes"): an export whose function reaches, in its own file, an export listed in
+ * BILLING_NAMES (VTReminders.allowsSecondTime), any number deep. A wrapper another module exports hid three of
+ * app.js's reads of the plan from every count (red team round 2, TM-3), and the name added then was the only one
+ * counted: activeTimes, isDue, evaluate and markNotified all reach it, and a cap through them passed every guard
+ * (red team round 3, RT3-TM-4). Derived from the scripts, so a new wrapper of a wrapper counts on its own. An
+ * export that reaches the plan by other means (the rest days' cap behind VTDays.summary, the skill sets' access)
+ * is not counted: deriving from every plan read marks some sixty functions of six modules, through the rest-day
+ * cap or a step that opens the plans, and is left to a review of its own.
+ */
+function planWrappers() {
+  if (wrappers) return wrappers;
+  wrappers = new Set();
+  for (const source of Object.values(shippedScripts(ROOT))) exportsReadingPlan(source).forEach((w) => wrappers.add(w));
+  return wrappers;
+}
+
+/** A script's modules, `global.X = { a, b: f, c() {} }`, each as its name and its exports' keys and functions. */
+function modulesOf(source) {
+  const out = [];
+  walk(source, (node) => {
+    const l = node.type === "AssignmentExpression" && node.left.type === "MemberExpression" ? node.left : null;
+    if (!l || node.right.type !== "ObjectExpression" || !MODULE_HOSTS.has(nameOf(l.object))) return;
+    const keys = node.right.properties.filter((p) => p.type === "Property" && nameOf(p.key));
+    out.push([propName(l), keys.map((p) => [nameOf(p.key), p.value.type === "Identifier" ? p.value.name : nameOf(p.key)])]);
+  });
+  return out;
+}
+
+/** The exports of a script that reach one of its own exports BILLING_NAMES lists, as "X.a". */
+export function exportsReadingPlan(source) {
+  const fns = functionsFresh(source);
+  const out = [];
+  for (const [mod, exported] of modulesOf(source)) {
+    if (BILLING_NAMES.has(mod)) continue;
+    const named = new Set(exported.filter(([key, fn]) => BILLING_NAMES.has(key) && fns[fn]).map(([, fn]) => fn));
+    for (const [key, fn] of exported) {
+      if (!named.size || BILLING_NAMES.has(key) || !fns[fn]) continue;
+      if ([...reachable(fns, [fn]).keys()].some((n) => named.has(n))) out.push(`${mod}.${key}`);
+    }
+  }
+  return out;
+}
+
+/** `VTReminders.activeTimes` (also through `window.` or `?.`) where it names a module's export that reads the plan. */
+function wrapperUsed(node) {
+  if (node.type !== "MemberExpression" || node.computed) return "";
+  const name = `${objName(node)}.${propName(node)}`;
+  return planWrappers().has(name) ? name : "";
+}
 /** What a node uses that hears the voice or reads a take. */
 const voiceUsed = (node, parent) => nameUsed(node, parent, VOICE_SOURCES, VOICE_LITERALS);
 /** What a node uses that asks whether the visitor is signed in, or opens the sign-in. */

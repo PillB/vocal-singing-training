@@ -451,7 +451,8 @@ export const MUTANTS = {
     ["VF43 the shared sentence drops that accuracy is unmeasured", "js/voice-finder.js", "no un diagnóstico; aún no se ha medido cuántas veces coincide con un profesor de canto. ¿Y la tuya? {url}\",\n      shareTextRange", "no un diagnóstico. ¿Y la tuya? {url}\",\n      shareTextRange", "where only text can be shared"],
     ["VF44 a voice plan's step is counted with its exercise, which says which plan ran", "js/app.js", "      if (!inVoicePlan()) {\n        window.VTAnalytics?.track?.(\"practice_start\", {", "      if (true) {\n        window.VTAnalytics?.track?.(\"practice_start\", {", "voice plan's steps"],
     ["VF45 no step is ever seen as a voice plan's", "js/app.js", "    return !!id && window.VTSets?.resolve?.(id)?.kind === \"voice\";", "    return false;", "voice plan's steps"],
-    ["VF46 a plan more than an octave over the band says only 'skip it', never that the mic may have heard an octave low", "js/voice-finder.js", "tx(plan.above >= 12 ? \"planAboveOctave\" : \"planAbove\", ", "tx(\"planAbove\", ", "near no type: no name"]
+    ["VF46 a plan more than an octave over the band says only 'skip it', never that the mic may have heard an octave low", "js/voice-finder.js", "tx(plan.above >= 12 ? \"planAboveOctave\" : \"planAbove\", ", "tx(\"planAbove\", ", "near no type: no name"],
+    ["VF47 a result another tab keeps leaves this tab's home card as it was", "js/voice-finder.js", "/vt_(?:voice_type|profiles)_v1/.test(e.key)", "/vt_(?:profiles)_v1/.test(e.key)", "another profile"]
   ].map(([name, file, from, to, grep]) => ({
     name,
     file,

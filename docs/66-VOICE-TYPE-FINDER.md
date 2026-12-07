@@ -405,8 +405,8 @@ paper, and a letter the ledger has no record of is refused, not skipped
   medium result, a voice plan's silent steps against a goal set's counted
   ones, the analytics props in every flow, the share image's pixels and the
   reading order at 320, 390 and 1280 px.
-- Mutants: `voicetype` (50: VTY1–VTY50, Node), `voicefinder` (46:
-  VF1–VF46, browser) and `sets` (GS1–GS28, Node; GS17, GS20 and
+- Mutants: `voicetype` (50: VTY1–VTY50, Node), `voicefinder` (47:
+  VF1–VF47, browser) and `sets` (GS1–GS28, Node; GS17, GS20 and
   GS26–GS28 cover this round's evidence wording, import rule and label),
   each killed locally. In this round VTY1–VTY50 ran after the last
   edit; VF24, VF31, VF32 and VF36–VF46 ran on the final finder code; the

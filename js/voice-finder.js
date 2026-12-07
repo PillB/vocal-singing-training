@@ -1429,7 +1429,7 @@
     }
     // Another tab kept a result or switched profile.
     global.addEventListener?.("storage", (e) => {
-      if (!e.key || /vt_voice_type_v1|vt_profiles_v1/.test(e.key)) renderEntry();
+      if (!e.key || /vt_(?:voice_type|profiles)_v1/.test(e.key)) renderEntry();
     });
     if (/^#(tipo-de-voz|voice-type)$/.test(global.location?.hash || "")) setTimeout(() => open(null), 0);
   }

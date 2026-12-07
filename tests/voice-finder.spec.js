@@ -631,6 +631,12 @@ test.describe("other ways through", () => {
       window.dispatchEvent(new StorageEvent("storage", { key: "vt_profiles_v1" }));
     });
     await expect(page.locator("#btn-voice-type")).toContainText("barítono");
+    // Another tab keeping a new result redraws it as well: the card has no other way to hear of it.
+    await page.evaluate((r) => {
+      localStorage.setItem("vt_voice_type_v1", JSON.stringify([r]));
+      window.dispatchEvent(new StorageEvent("storage", { key: "vt_voice_type_v1" }));
+    }, { ...STORED_BARITONE, candidates: ["tenor", "baritone"], band: { low: 48, high: 69 }, center: 57 });
+    await expect(page.locator("#btn-voice-type")).toContainText("tenor");
   });
 });
 

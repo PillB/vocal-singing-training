@@ -63,7 +63,7 @@ jobs:
       fail-fast: false
       matrix:
         shard: [1, 2]
-    timeout-minutes: 20
+    timeout-minutes: 28
     env:
       CI: '1'
       MIC_HELP: '0'
@@ -77,9 +77,13 @@ jobs:
       - run: npx playwright install webkit
       - name: macOS WebKit design selection and device layouts
         # Shards split by test count, not cost: the one with phone-fit.spec.js (22 tests of 30 to 45 s each on
-        # these runners) ran 9 to 10.8 min against a 10 min global timeout, and timed out with tests unrun on
-        # main (1421c88) and on PR #66. 15 min gives it half again, and the job's 20 min still bounds a hang.
-        run: npx playwright test --project=webkit-layout --shard=${{ matrix.shard }}/2 --workers=2 --reporter=line --global-timeout=900000
+        # these runners) and session-sets ran 9 to 10.8 min against a 10 min global timeout, and timed out with
+        # tests unrun on main (1421c88) and on PR #66. With #67's two class-strip tests it runs 12.0 to 12.4 min,
+        # and about 2 runs in 13 land on a macOS runner some 1.3x slower (about 16 min), which #66's 15 min
+        # timed out. 20 min covers that; the job's 28 min leaves 8 for setup and still bounds a hang
+        # (tests/node/mutation-matrix.test.mjs holds every global timeout 5 min under its job's limit).
+        # Duration-balanced shards are the durable fix (the nightly's thread).
+        run: npx playwright test --project=webkit-layout --shard=${{ matrix.shard }}/2 --workers=2 --reporter=line --global-timeout=1200000
       - name: Native select regression must be detected on macOS
         if: matrix.shard == 1
         env:

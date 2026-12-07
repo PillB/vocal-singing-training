@@ -204,3 +204,40 @@ test("a macOS-only mutation cannot silently lose its runner or invocation", () =
   assert.deepEqual(dedicatedSets(workflow.replace("runs-on: macos-latest", "runs-on: ubuntu-latest")), []);
   assert.deepEqual(dedicatedSets(workflow.replace("run: bash qa/check-safari-selector.sh", "run: true")), []);
 });
+
+/** Minutes a job needs before its first Playwright run starts: checkout, npm ci, a browser install. */
+export const SETUP_MINUTES = 5;
+
+/**
+ * Every Playwright `--global-timeout` in the workflow, with its job's `timeout-minutes`. A run whose global
+ * timeout outlasts its job is killed by the runner first, and then Playwright never writes which tests were
+ * left unrun or their traces: the red job says only "cancelled".
+ */
+export function globalTimeouts(yaml) {
+  const names = [...yaml.matchAll(/^ {2}([A-Za-z0-9_-]+):\n/gm)].map((m) => m[1]);
+  return names.flatMap((job) => {
+    const text = jobText(yaml, job);
+    const limit = Number(text.match(/\n {4}timeout-minutes: (\d+)/)?.[1] || 0);
+    return [...text.matchAll(/--global-timeout[= ](\d+)/g)].map((m) => ({ job, limit, minutes: Number(m[1]) / 60000 }));
+  });
+}
+
+/** The runs whose global timeout leaves their job less than SETUP_MINUTES, or that have no job limit at all. */
+export function outlastedRuns(runs) {
+  return runs.filter((r) => !(r.limit > 0) || r.minutes > r.limit - SETUP_MINUTES).map((r) => `${r.job}: ${r.minutes} min of ${r.limit || "no"} min`);
+}
+
+test("every Playwright global timeout ends at least 5 minutes before its job's limit, so Playwright, not the runner, stops a slow run", () => {
+  const runs = globalTimeouts(workflow);
+  assert.ok(runs.some((r) => r.job === "safari-layout") && runs.some((r) => r.job === "browser"), `control: the runs are read (${runs.map((r) => r.job).join(", ")})`);
+  assert.deepEqual(outlastedRuns(runs), []);
+});
+
+test("the timeout check reads a run that outlasts its job, one with too little setup time, and one with no limit", () => {
+  const job = (limit, ms) => `\n  slow:\n${limit ? `    timeout-minutes: ${limit}\n` : ""}    steps:\n      - run: npx playwright test --global-timeout=${ms}\n  next:\n    steps: []\n`;
+  assert.deepEqual(outlastedRuns(globalTimeouts(job(20, 1500000))), ["slow: 25 min of 20 min"]);
+  assert.deepEqual(outlastedRuns(globalTimeouts(job(28, 1500000))), ["slow: 25 min of 28 min"]);
+  assert.deepEqual(outlastedRuns(globalTimeouts(job(0, 600000))), ["slow: 10 min of no min"]);
+  assert.deepEqual(outlastedRuns(globalTimeouts(job(28, 1200000))), [], "control: 20 min of 28 leaves 8 for setup");
+  assert.deepEqual(globalTimeouts(job(28, 1200000) + "  other:\n    timeout-minutes: 9\n").map((r) => r.limit), [28], "another job's limit is not this one's");
+});

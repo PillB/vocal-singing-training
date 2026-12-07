@@ -98,7 +98,7 @@
  * the payment the key already held. The mutation check then found one gap
  * this round did not open: on Creem a chargeback of month one processed after
  * month two's payment reads as the end of month two (VG-134, pre-existing on
- * main, pinned below as `todo`).
+ * main; pinned as `todo` in round 7, fixed in round 8).
  *
  * Controls: the renewal paid before the cancellation keeps month two
  * whatever happens to month one; the switch paid after the refund keeps the
@@ -114,9 +114,39 @@
  * round 4) or by U's alone on KV (VG-131); the month a switch back to
  * monthly paid for, lost to month one's refund; and a paid month two with a
  * trial's free days after it, ended by month one's refund. The dispute alone
- * is red there too, as 403 where 402 is expected: access ends on those trees
- * as well, but they have no wait for a later payment (`awaitsLaterPayment`
- * is new here).
+ * is red there too: with the price table set, 403 where 402 is expected
+ * (access ends on those trees as well, but they have no wait for a later
+ * payment, `awaitsLaterPayment` being new here); without it, 200 with a
+ * token, the same wrong answer as round 6.
+ *
+ * Round 8, after round 7's red team (each finding checked by a second reader
+ * trying to refute it), appended at the end of this file:
+ *   - a payment made before the period's own buyer is no evidence for the
+ *     rest of the period (`laterPaymentKnown`, `firstPaidBy`): after a yearly
+ *     plan switched to monthly, the month's own refund kept Pro to its end
+ *     with a token on round 7, in every order (VG-132);
+ *   - a 0 total is the seller's own price, not a payment of nothing, when the
+ *     invoice is the period's renewal or a discount made the zero (stripe.js
+ *     `boughtNothing`): a coupon month, a comp or a retention year after an
+ *     earlier refund waited at 402 for a charge Stripe never makes (VG-133);
+ *   - on Creem the time the period's own buyer's money went back decides
+ *     "ended by money going back" (license.js `periodMoneyBackAt`), not the
+ *     one-reversal slot: one chargeback of month one after month two ran out
+ *     answered 403 on main and rounds 6 and 7, with no resend (VG-134);
+ *   - a refund with no payment named for the period counts the charge on
+ *     what its own invoice bought, never less than a month
+ *     (`reversedPaymentReach`), not on the plan held now: a switch to yearly
+ *     settled from credit in the first week of month one lost the year to
+ *     month one's refund, on main in every order (VG-135).
+ * Each is red on round 7 (6e12f31); the controls (a monthly-only history,
+ * a gift given as a customer balance credit, month two's invoice unpaid,
+ * month two's own payment charged back, month two's payment never heard)
+ * are green there and here. On older trees some of them are red, each a
+ * wrong answer that tree already gave: on round 6 the monthly-only
+ * cancellation in the draft hour and month two's payment never heard keep
+ * Pro at 200 (its no-debt rule, #0 and #13 above); on main and rounds 4 and
+ * 5 the same cases without the price table give 200, and with it month two's
+ * payment never heard gives 403, not 402 (no wait on those trees).
  *
  * Oracle: POST /v1/license through the real router, on D1 and KV with the
  * price table set and on D1 without it. Every expected value is written by
@@ -428,10 +458,10 @@ for (const [store, makeEnv] of ENVS) {
   for (const [how, reversal] of REVERSALS) {
     test(`VG-132, Stripe, ${store}: the billing date moved by a trial, then the annual payment ${how}: 402 in all 6 orders`, async () => {
       // pi_y bought Y0..YE and went back; the trial is free. Wrong on round 6
-      // in all 6 (200 with a token to NE, 370 days); on main in 4 of the 6
-      // (#2: the 0 USD invoice cleared pi_y's claim), and 403 in the other
-      // two. 402, not 403: the subscription is open, and Stripe charges at
-      // the trial's end.
+      // in all 6 (200 with a token to NE, 370 days); on main and round 5 in 5
+      // of the 6 (200 to NE: #2, the 0 USD invoice cleared pi_y's claim), and
+      // 403 in the provider's order. 402, not 403: the subscription is open,
+      // and Stripe charges at the trial's end.
       const groups = { trial: [TRIAL], zero: [ZERO_INVOICE], reversal: [reversal("evt_re_y_back", YEAR_BACK, "pi_y", Y0)] };
       for (const order of orders(groups)) {
         assertAwaitsPayment(await run(makeEnv, [...YEARLY, ...order.events]), YEAR_BACK, order.label);
@@ -454,9 +484,10 @@ for (const [store, makeEnv] of ENVS) {
 
   test(`VG-132, Stripe, ${store}: the 0 USD invoice alone, with no trial snapshot heard, does not clear the annual payment's claim: 402 in both orders`, async () => {
     // #2 on its own. Without the snapshot, the invoice is what moves the
-    // period to NE. Wrong on main and round 5 when it came first: the money
-    // with no id cleared pi_y's claim, and the refund, judged by arithmetic
-    // (a year from the charge, plus a week), ended nothing: 200 to NE.
+    // period to NE. Wrong on main and round 5 in both orders, and on rounds
+    // 4 and 6: the money with no id cleared pi_y's claim, and the refund,
+    // judged by arithmetic (a year from the charge, plus a week), ended
+    // nothing: 200 to NE.
     const groups = { zero: [ZERO_INVOICE], refund: [refund("evt_re_y_back", YEAR_BACK, "pi_y", Y0)] };
     for (const order of orders(groups)) {
       assertAwaitsPayment(await run(makeEnv, [...YEARLY, ...order.events]), YEAR_BACK, order.label);
@@ -716,7 +747,8 @@ const N_LATE = {
 
 for (const [store, makeEnv] of ENVS) {
   test(`VG-132, Stripe, ${store}: month one refunded while the switch was past due, the switch then paid and cancelled, keeps the year in all 120 orders`, async () => {
-    // Wrong on round 6 (and main, in more orders) when the switch's payment
+    // Wrong on round 6 in 16 of these 120 orders, and on main in 15 (in the
+    // red team's 720-order sweep, 96 and 174), when the switch's payment
     // came after its `active` and the deletion: the refund's cut stood, the
     // deletion kept no period for a payment, and the payment found nothing to
     // give back: 403 for good, a paid year taken away.
@@ -1313,11 +1345,13 @@ test("VG-100 control, Stripe, KV: the same renewal snapshot's older copy written
 // ============================================ Creem: month one refunded, then charged back once month two ran out (WS5)
 
 // The record keeps one reversal (`reversedChargeAt`, `reversedAt`,
-// `reversedPaymentId`); on Creem, license.js `chargedAgainByItself` reads its
-// time: a subscription that still reads "active" whose period ended no later
-// than that reversal was "ended by money going back" (403, the browser forgets
-// its licence), any other whose period is over is waiting for its renewal
-// (402). Creem names a refund's and a dispute's transaction but not when it
+// `reversedPaymentId`) and the list of every payment whose money went back
+// (`reversedPayments`); on Creem, license.js `chargedAgainByItself` reads the
+// time the period's own payment's money went back (`periodMoneyBackAt`; the
+// slot's time until round 8): a subscription that still reads "active" whose
+// period ended no later than that was "ended by money going back" (403, the
+// browser forgets its licence), any other whose period is over is waiting for
+// its renewal (402). Creem names a refund's and a dispute's transaction but not when it
 // was charged, so both reverse the latest charge the license counted
 // (creem.js `mapReversal`, `reverseLatestCharge`) and carry the same charge
 // time: of two reversals of one payment the slot keeps the earlier one
@@ -1347,8 +1381,9 @@ test("VG-100 control, Stripe, KV: the same renewal snapshot's older copy written
 // still there, so the answer is the one a renewal falling due gets: 402, with
 // Pro ending at WS5_E2, whether month two's payment came on time or by hand.
 //
-// Wrong (the slot keeping whichever reversal of the period's buyer was
-// processed last, as without that clause): the chargeback, processed while
+// Wrong on round 7 with mutant WS5 (the slot keeping whichever reversal of
+// the period's buyer was processed last, as without that clause), when
+// license.js read the slot: the chargeback, processed while
 // month one was still the payment the record knew for its period, takes the
 // slot with its own time, after WS5_E2, and the resend that gives month two
 // back reads as a month ended by the chargeback: 403 on D1 and KV, and the
@@ -1376,14 +1411,14 @@ const ws5Paid = (tran, chargedAt, start, end) => ({
   current_period_start_date: ws5Iso(start), current_period_end_date: ws5Iso(end), canceled_at: null,
   created_at: ws5Iso(WS5_B), updated_at: ws5Iso(chargedAt)
 });
-/** Money going back on month one's transaction, the subscription still active. */
-const ws5MoneyBack = (object, id, status, at) => ({
+/** Money going back on a transaction (month one's unless named), the subscription still active. */
+const ws5MoneyBack = (object, id, status, at, tran = "tran_ws5_1") => ({
   id, object, mode: "prod", ...(object === "refund"
     ? { status: "succeeded", refund_amount: 1000, refund_currency: "USD", reason: "requested_by_customer" }
     : { amount: 1000, currency: "USD" }),
-  transaction: { id: "tran_ws5_1", object: "transaction", amount: 1000, amount_paid: 1000, status, subscription: WS5_SUB },
+  transaction: { id: tran, object: "transaction", amount: 1000, amount_paid: 1000, status, subscription: WS5_SUB },
   subscription: { id: WS5_SUB, object: "subscription", status: "active" }, checkout: { id: "ch_ws5" },
-  order: { id: "ord_ws5", transaction: "tran_ws5_1" }, customer: { id: WS5_CUSTOMER.id }, created_at: at * 1000
+  order: { id: "ord_ws5", transaction: tran }, customer: { id: WS5_CUSTOMER.id }, created_at: at * 1000
 });
 const WS5_MONTH_ONE = [
   ws5Event("cevt_ws5_co", "checkout.completed", WS5_B, {
@@ -1444,19 +1479,514 @@ for (const [store, makeEnv] of ENVS) {
 
 // The third delivery order of the same facts: month two's payment resent by
 // hand after the refund but before the chargeback. Same money, same answer
-// (402 ending at WS5_E2), but main, round 6 and round 7 answer 403: the
-// chargeback, processed once month two's charge is counted, reverses "the
+// (402 ending at WS5_E2). Main, round 6 and round 7 answered 403 (VG-134):
+// the chargeback, processed once month two's charge is counted, reverses "the
 // latest charge" (creem.js `reverseLatestCharge`), so it takes the slot with
 // month two's charge time though it names month one, and license.js
-// `chargedAgainByItself` reads the slot's time without asking which payment it
-// names. Pinned as a todo so a fix is seen and the gap is not taken for green.
+// `chargedAgainByItself` read the slot's time without asking which payment
+// it names. It now reads the time the period's own buyer's money went back
+// (`periodMoneyBackAt`: the record's `reversedPayments`, or the slot when it
+// names the buyer), and none here: month two's money is still there.
 const WS5_MONTH_TWO_RESENT_BETWEEN = { ...WS5_MONTH_TWO_PAID, id: "cevt_ws5_paid2_resent_between", created_at: (WS5_E2 + H) * 1000 };
 for (const [store, makeEnv] of ENVS) {
-  test(`VG-134, Creem, ${store}: month two's payment resent between the refund and the chargeback of month one: 402 ending at month two's end, as in the other orders`, { todo: "VG-134 a Creem dispute of an older payment, processed after a later payment, takes the one-reversal slot with the latest charge's time, and chargedAgainByItself reads that time (pre-existing on main)" }, async () => {
+  test(`VG-134, Creem, ${store}: month two's payment resent between the refund and the chargeback of month one: 402 ending at month two's end, as in the other orders`, async () => {
     const env = makeEnv();
     await ws5DeliverAll(env, [...WS5_MONTH_ONE, WS5_REFUND, WS5_MONTH_TWO_RESENT_BETWEEN, WS5_CHARGEBACK]);
     const o = await ws5Answer(env);
     assertAwaitsPayment(o, WS5_E2, "month two's payment resent between the refund and the chargeback");
     assert.equal(o.answeredEnd, WS5_E2, "the answer ends Pro at month two's end");
+  });
+}
+
+// The round-7 red team showed VG-134 needs no resend and no refund: with
+// month two's payment heard on time, one chargeback of month one filed two
+// hours after month two ran out answered 403 on main, round 6 and round 7.
+// Creem retries a renewal ("Creem will automatically retry the payment",
+// `subscription.past_due`; "Payment retries can happen at this stage",
+// `subscription.expired`), so between the period's end and that notice the
+// subscription reads active and the answer is the renewal's: 402. Control:
+// month two's own payment charged back at the same moment is money for that
+// period going back, and 403 is right. Both stores, with no price table and
+// with one (Creem reads its plan from the product either way).
+const WS5_ONLY_MONTH_ONE_BACK = ws5Event("cevt_ws5_dispute1_alone", "dispute.created", WS5_CHARGED_BACK, ws5MoneyBack("dispute", "dsp_ws5_1", "chargeback", WS5_CHARGED_BACK));
+const WS5_MONTH_TWO_BACK = ws5Event("cevt_ws5_dispute2", "dispute.created", WS5_CHARGED_BACK, ws5MoneyBack("dispute", "dsp_ws5_2", "chargeback", WS5_CHARGED_BACK, "tran_ws5_2"));
+for (const [store, makeEnv] of ENVS) {
+  test(`VG-134, Creem, ${store}: month two paid on time ran out 12 h ago, then month one alone charged back: 402 ending at month two's end, not 403`, async () => {
+    const env = makeEnv();
+    await ws5DeliverAll(env, [...WS5_MONTH_ONE, WS5_MONTH_TWO_PAID]);
+    assertAwaitsPayment(await ws5Answer(env), WS5_E2, "before the chargeback, the renewal falling due");
+    await ws5DeliverAll(env, [WS5_ONLY_MONTH_ONE_BACK]);
+    const o = await ws5Answer(env);
+    assertAwaitsPayment(o, WS5_E2, "month one charged back");
+    assert.equal(o.record.periodEnd, WS5_E2, "month two ran to its end");
+  });
+
+  test(`VG-134 control, Creem, ${store}: month two paid on time ran out 12 h ago, then month two's own payment charged back: 403`, async () => {
+    const env = makeEnv();
+    await ws5DeliverAll(env, [...WS5_MONTH_ONE, WS5_MONTH_TWO_PAID, WS5_MONTH_TWO_BACK]);
+    assertEnded(await ws5Answer(env), WS5_CHARGED_BACK, "month two charged back");
+  });
+}
+
+// A record that names no payment for its period (its payments carried no
+// transaction id, as a record written before the worker kept them reads)
+// has only the reversal it holds: month one refunded three days in ends the
+// period at the refund, and with nothing else heard the answer is 403, as
+// with the ids (the VG-100 control above). Read as no reversal at all, it
+// would wait at 402 for a renewal of a month whose money went back.
+const NT_E1 = NOW + 10 * DAY;
+const NT_B = NT_E1 - 31 * DAY;
+const NT_REFUNDED = NT_B + 3 * DAY;
+/** The same notices with no transaction named anywhere. */
+const ntNoTransaction = (object) => {
+  const { last_transaction_id: _id, last_transaction: _tran, ...rest } = object;
+  return rest;
+};
+const NT_HISTORY = [
+  ws5Event("cevt_nt_co", "checkout.completed", NT_B, {
+    ...WS5_MONTH_ONE[0].object,
+    order: { object: "order", id: "ord_ws5", amount: 1000, currency: "USD", amount_paid: 1000, status: "paid", type: "recurring", mode: "prod", created_at: ws5Iso(NT_B - 5), updated_at: ws5Iso(NT_B - 5) },
+    subscription: { ...WS5_MONTH_ONE[0].object.subscription, current_period_start_date: ws5Iso(NT_B), current_period_end_date: ws5Iso(NT_E1) }
+  }),
+  ws5Event("cevt_nt_paid1", "subscription.paid", NT_B, ntNoTransaction(ws5Paid("tran_ws5_1", NT_B, NT_B, NT_E1)))
+];
+for (const [store, makeEnv] of ENVS) {
+  test(`VG-134 control, Creem, ${store}: payments that name no transaction, month one refunded three days in: 403, ended at the refund`, async () => {
+    const env = makeEnv();
+    await ws5DeliverAll(env, [...NT_HISTORY, ws5Event("cevt_nt_refund1", "refund.created", NT_REFUNDED, ws5MoneyBack("refund", "ref_nt_1", "refunded", NT_REFUNDED))]);
+    const o = await ws5Answer(env);
+    assert.equal(o.record.periodPaymentId, undefined, "precondition: no payment named for the period");
+    assertEnded(o, NT_REFUNDED, "month one refunded");
+  });
+}
+
+// Two chargebacks the same day, month one's at CB_T1 and month two's six
+// hours later, both inside month two, delivered within Creem's retries in
+// either order. Month two's money went back at CB_T2, so Pro ends there and
+// the subscription is over by money: 403 whichever is processed first. Main,
+// round 6 and round 7 answered 403 in one order and 402 in the other (month
+// one's dispute, processed second, took the slot with an earlier time).
+const CB_E2 = NOW + 10 * DAY;
+const CB_E1 = CB_E2 - 31 * DAY;
+const CB_B = CB_E1 - 31 * DAY;
+const CB_T1 = CB_E1 + 18 * DAY;
+const CB_T2 = CB_T1 + 6 * H;
+const CB_HISTORY = [
+  ws5Event("cevt_cb_co", "checkout.completed", CB_B, {
+    ...WS5_MONTH_ONE[0].object,
+    order: { ...WS5_MONTH_ONE[0].object.order, created_at: ws5Iso(CB_B - 5), updated_at: ws5Iso(CB_B - 5) },
+    subscription: { ...WS5_MONTH_ONE[0].object.subscription, current_period_start_date: ws5Iso(CB_B), current_period_end_date: ws5Iso(CB_E1) }
+  }),
+  ws5Event("cevt_cb_paid1", "subscription.paid", CB_B, ws5Paid("tran_ws5_1", CB_B, CB_B, CB_E1)),
+  ws5Event("cevt_cb_paid2", "subscription.paid", CB_E1, ws5Paid("tran_ws5_2", CB_E1, CB_E1, CB_E2))
+];
+const CB_BACK = {
+  one: ws5Event("cevt_cb_dispute1", "dispute.created", CB_T1, ws5MoneyBack("dispute", "dsp_cb_1", "chargeback", CB_T1)),
+  two: ws5Event("cevt_cb_dispute2", "dispute.created", CB_T2, ws5MoneyBack("dispute", "dsp_cb_2", "chargeback", CB_T2, "tran_ws5_2"))
+};
+for (const [store, makeEnv] of ENVS) {
+  test(`VG-134, Creem, ${store}: month one and month two charged back the same day: 403, Pro ending at month two's chargeback, whichever is processed first`, async () => {
+    for (const order of [["one", "two"], ["two", "one"]]) {
+      const env = makeEnv();
+      await ws5DeliverAll(env, [...CB_HISTORY, ...order.map((k) => CB_BACK[k])]);
+      const o = await ws5Answer(env);
+      assertEnded(o, CB_T2, order.join(" > "));
+      assert.equal(o.record.periodEnd, CB_T2, `${order.join(" > ")}: month two ended at its own chargeback`);
+    }
+  });
+}
+
+// ============================================ round 8: a payment made before the period's own buyer is no evidence (VG-132)
+
+// The round-7 red team's history: a yearly plan (pi_sf_y, SF_Y0..SF_YE)
+// switched to monthly at SF_S2, prorations off, month one charged by card
+// (pi_sf_m1, SF_S2..SF_M1). The renewal at SF_M1 rolls the period to SF_M2;
+// its invoice fails and the subscription goes past due, or the subscription
+// is cancelled in the renewal's draft hour. Month one's payment is then
+// refunded. The year's payment is still in the log, naming SF_YE, eleven
+// months past the refunded month. It is no money for month two: the switch
+// replaced the year it bought, and Stripe's period is the month. Stripe
+// documents both sides: "Changing a subscription's billing interval [...]
+// resets the billing cycle anchor", and with `proration_behavior=none` "the
+// customer is billed the full amount for the new price" and nothing is given
+// back for the old one (docs.stripe.com/billing/subscriptions/
+// change-price, prorations). So the month's own refund ends the period, as
+// it does with no yearly history (the controls): 402 while the renewal is
+// failing, 403 once cancelled.
+//
+// Wrong on round 7 (6e12f31) after the yearly plan, in every order on every
+// store: 200 with a token to SF_M2 (`laterPaymentKnown` counted the year's
+// fact). The controls are green there.
+const SF_Y0 = NOW - 90 * DAY;
+const SF_YE = SF_Y0 + 365 * DAY;
+const SF_S2 = SF_Y0 + 40 * DAY;
+const SF_M1 = SF_S2 + 30 * DAY;
+const SF_M2 = SF_M1 + 30 * DAY;
+const SF_REFUNDED = SF_M1 + 2 * H;
+const SF_HISTORIES = [
+  ["after a yearly plan switched to monthly", [
+    created("evt_re_sf_created", SF_Y0, PY, SF_Y0, SF_YE),
+    paid("evt_re_sf_paid_y", SF_Y0, "in_sf_y", "pi_sf_y", SF_Y0, SF_YE, "subscription_create", PY),
+    updated("evt_re_sf_active_y", SF_Y0, PY, "active", SF_Y0, SF_YE),
+    checkout(SF_Y0 + 1),
+    updated("evt_re_sf_monthly", SF_S2, PM, "active", SF_S2, SF_M1),
+    paid("evt_re_sf_paid_m1", SF_S2, "in_sf_m1", "pi_sf_m1", SF_S2, SF_M1, "subscription_update", PM)
+  ]],
+  ["control, monthly only", [
+    created("evt_re_sf_created", SF_S2, PM, SF_S2, SF_M1),
+    paid("evt_re_sf_paid_m1", SF_S2, "in_sf_m1", "pi_sf_m1", SF_S2, SF_M1, "subscription_create", PM),
+    updated("evt_re_sf_active_m", SF_S2, PM, "active", SF_S2, SF_M1),
+    checkout(SF_S2 + 1)
+  ]]
+];
+const SF_RENEWAL = updated("evt_re_sf_renew", SF_M1, PM, "active", SF_M1, SF_M2);
+const SF_FAILING = {
+  renewal: [SF_RENEWAL],
+  failed: [failed("evt_re_sf_failed2", SF_M1 + H, "in_sf_m2", SF_M1, SF_M2, "subscription_cycle", PM)],
+  pastDue: [updated("evt_re_sf_past_due", SF_M1 + H, PM, "past_due", SF_M1, SF_M2)]
+};
+
+for (const [store, makeEnv] of ENVS) {
+  for (const [history, prefix] of SF_HISTORIES) {
+    const control = history.startsWith("control") ? " control" : "";
+    test(`VG-132${control}, Stripe, ${store}, ${history}: the month's own payment refunded while its renewal fails: 402, no token, in all 24 orders`, async () => {
+      for (const order of orders({ ...SF_FAILING, refund: [refund("evt_re_sf_back_m1", SF_REFUNDED, "pi_sf_m1", SF_S2)] })) {
+        assertAwaitsPayment(await run(makeEnv, [...prefix, ...order.events]), SF_REFUNDED, order.label);
+      }
+    });
+    for (const [how, reversal] of REVERSALS) {
+      test(`VG-132${control}, Stripe, ${store}, ${history}: cancelled in the renewal's draft hour, the month's own payment ${how}: 403 in all 6 orders`, async () => {
+        const groups = {
+          renewal: [SF_RENEWAL],
+          deleted: [deleted("evt_re_sf_deleted", SF_M1 + 1800, PM, SF_M1, SF_M2)],
+          reversal: [reversal("evt_re_sf_back_m1", SF_REFUNDED, "pi_sf_m1", SF_S2)]
+        };
+        for (const order of orders(groups)) {
+          const o = await run(makeEnv, [...prefix, ...order.events]);
+          assertEnded(o, SF_REFUNDED, order.label);
+          assert.equal(o.record.status, "canceled", order.label);
+        }
+      });
+    }
+  }
+}
+
+// The same yearly history, its first charge declined and paid in the same
+// second (a card checkout retried at once), and twelve routine updates of
+// month one (a new card, metadata). The log keeps its latest twelve facts and
+// a few anchors; one anchor is the payment in the latest debt's own second
+// (`owingAt`), here the year's. Without the month's own first fact pinned as
+// well (`keptFacts`'s `buyerId`), the routine updates trim it, nothing then
+// says which payment came first, and the year's fact reads as money for
+// month two: 200 to SF_M2 after the month's money went back. Control: the
+// same with the monthly-only history.
+const SF_DECLINED_AT_ONCE = failed("evt_re_sf_declined_y", SF_Y0, "in_sf_y", SF_Y0, SF_YE, "subscription_create", PY);
+const SF_ROUTINE = Array.from({ length: 12 }, (_, k) => updated(`evt_re_sf_routine${k}`, SF_S2 + (k + 1) * DAY, PM, "active", SF_S2, SF_M1, { metadata: { k: String(k) } }));
+for (const [store, makeEnv] of ENVS) {
+  for (const [history, prefix] of [
+    ["after a yearly plan whose first charge was declined and paid at once", [SF_DECLINED_AT_ONCE, ...SF_HISTORIES[0][1]]],
+    ["control, monthly only", SF_HISTORIES[1][1]]
+  ]) {
+    const control = history.startsWith("control") ? " control" : "";
+    test(`VG-132${control}, Stripe, ${store}, ${history}, with twelve routine updates of month one: cancelled in the renewal's draft hour, the month's own payment refunded: 403 in all 6 orders`, async () => {
+      const groups = {
+        renewal: [SF_RENEWAL],
+        deleted: [deleted("evt_re_sf_deleted", SF_M1 + 1800, PM, SF_M1, SF_M2)],
+        refund: [refund("evt_re_sf_back_m1", SF_REFUNDED, "pi_sf_m1", SF_S2)]
+      };
+      for (const order of orders(groups)) {
+        const o = await run(makeEnv, [...prefix, ...SF_ROUTINE, ...order.events]);
+        assertEnded(o, SF_REFUNDED, order.label);
+        assert.equal(o.record.status, "canceled", order.label);
+      }
+    });
+  }
+}
+
+// ============================================ round 8: a later payment processed after the refund gives the whole cut period back (VG-132)
+
+// The WO109 history above, seventeen days earlier, so now is two days past
+// month two's end and eighteen days into the trial's free days; only month
+// one is refunded. Month two's payment (pi_wo2) is money for a period past
+// what month one bought, made after it, and still there, so the refund leaves
+// the period whole, free days included, as in the provider's order. Processed
+// after the refund, pi_wo2 gave back only the month it named itself, and the
+// free days were lost: 403 inside them in the 6 orders where it came last
+// (round 7; round 6 kept them in all 24, main in 21). Stripe sends a failed
+// delivery again "for up to three days", so that order needs a resend by
+// hand, more than five days late. The payment now gives back the period the
+// refund cut (`restoreCutForLaterPayment`). Control: with pi_wo2 never heard,
+// nothing paid for anything after month one, and the refund waits at 402.
+const WS_SHIFT = 17 * DAY;
+const WS_T0 = WO_T0 - WS_SHIFT;
+const WS_R = WO_R - WS_SHIFT;
+const WS_R2 = WO_R2 - WS_SHIFT;
+const WS_ANCHOR = WO_ANCHOR - WS_SHIFT;
+const WS_NE = WO_NE - WS_SHIFT;
+const WS_BACK1 = WO_BACK1 - WS_SHIFT;
+const WS_MONTHLY = [
+  created("evt_re_wo_created", WS_T0, PM, WS_T0, WS_R),
+  paid("evt_re_wo_paid1", WS_T0, "in_wo1", "pi_wo1", WS_T0, WS_R, "subscription_create", PM),
+  updated("evt_re_wo_active", WS_T0, PM, "active", WS_T0, WS_R),
+  checkout(WS_T0 + 1),
+  updated("evt_re_wo_renew", WS_R, PM, "active", WS_R, WS_R2)
+];
+const WS_GROUPS = {
+  trial: [updated("evt_re_wo_trial", WS_ANCHOR, PM, "trialing", WS_ANCHOR, WS_NE, { trial_start: WS_ANCHOR, trial_end: WS_NE })],
+  zero: [paid("evt_re_wo_zero", WS_ANCHOR, "in_wo_zero", "none", WS_ANCHOR, WS_NE, "subscription_update", PM, { total: 0, amount_due: 0, amount_paid: 0 })],
+  back1: [refund("evt_re_wo_back1", WS_BACK1, "pi_wo1", WS_T0)]
+};
+
+for (const [store, makeEnv] of ENVS) {
+  test(`VG-132, Stripe, ${store}: inside a trial's free days after a paid month two, month one alone refunded: Pro to the trial's end in all 24 orders`, async () => {
+    assert.ok(WS_R2 < NOW && NOW < WS_NE, "precondition: now is past month two and inside the free days");
+    const groups = { ...WS_GROUPS, renewalPaid: [paid("evt_re_wo_paid2", WS_R + H, "in_wo2", "pi_wo2", WS_R, WS_R2, "subscription_cycle", PM)] };
+    for (const order of orders(groups)) {
+      assertKeeps(await run(makeEnv, [...WS_MONTHLY, ...order.events]), WS_NE, order.label);
+    }
+  });
+
+  test(`VG-132 control, Stripe, ${store}: the same with month two's payment never heard: 402 from the refund in all 6 orders`, async () => {
+    for (const order of orders(WS_GROUPS)) {
+      assertAwaitsPayment(await run(makeEnv, [...WS_MONTHLY, ...order.events]), WS_BACK1, order.label);
+    }
+  });
+
+  test(`VG-132, Stripe, ${store}: the same with month two's payment never heard and a proration of month one paid on day 5, heard in any order: 402 from the refund in all 24 orders`, async () => {
+    // The proration paid for the rest of month one, not for anything past
+    // it: heard before the refund it claims nothing (the period's first
+    // payment keeps it), and heard after, it gives back nothing the refund
+    // cut. Taken as the payment for the period whatever it bought, it would
+    // give back the trial's days with month two unpaid.
+    const prorated = paid("evt_re_ws_prorated", WS_T0 + 5 * DAY, "in_ws_pr", "pi_ws_pr", WS_T0 + 5 * DAY, WS_R, "subscription_update", PM, { total: 500 });
+    for (const order of orders({ ...WS_GROUPS, prorated: [prorated] })) {
+      assertAwaitsPayment(await run(makeEnv, [...WS_MONTHLY, ...order.events]), WS_BACK1, order.label);
+    }
+  });
+}
+
+// ============================================ round 8: a period the seller priced at 0 is the seller's grant (VG-133)
+
+// Round 7 read every paid invoice whose `total` is 0 as a payment of nothing
+// (`chargedNothing`), as a trial's is. A renewal the seller prices at 0 is
+// another thing: Stripe's own example coupon is `id=free-period,
+// percent_off=100`, applied "once, for a set number of months, or
+// indefinitely" (docs.stripe.com/billing/subscriptions/coupons); "you can
+// attempt to deflect the cancellation by offering a retention coupon"
+// (docs.stripe.com/billing/subscriptions/cancel); a negative invoice item is
+// listed next to a negative customer balance under "Alternative discount
+// methods". Stripe settles such an invoice: "An invoice can transition to
+// `paid` without an associated PaymentIntent succeeding if: It relates to a
+// trial or free subscription" (docs.stripe.com/invoicing/overview). No
+// charge for that period can ever come, so a 402 waiting for one waits for
+// good (round 7 answered 402 for the whole discounted run, and forever with a
+// forever coupon). The rule now (stripe.js `boughtNothing`): a 0 total bought
+// nothing only when it is not a renewal's own invoice and no discount made
+// the zero; a trial's 0 USD invoice (VG-133, above) is still no money. The
+// trade-off, stated: a refund of month one no longer takes a month the
+// seller gave by coupon, exactly as it did not take one given as a customer
+// balance credit (the parity cases).
+//
+// Wrong on round 7 (6e12f31) in every order on every store: 402 suspended,
+// the period cut at the refund and the free period held for a payment.
+// Round 6 answered 200 in all of them; main in most orders, and 403 in the
+// provider's order of the once coupon with the price table set.
+const Z_T0 = NOW - 35 * DAY;
+const Z_R = Z_T0 + 30 * DAY;
+const Z_R2 = Z_R + 30 * DAY;
+const Z_MONTHLY = [
+  created("evt_re_z_created", Z_T0, PM, Z_T0, Z_R),
+  paid("evt_re_z_paid1", Z_T0, "in_z1", "pi_z1", Z_T0, Z_R, "subscription_create", PM),
+  updated("evt_re_z_active", Z_T0, PM, "active", Z_T0, Z_R),
+  checkout(Z_T0 + 1)
+];
+/** A renewal invoice a 100%-off coupon brought to 0: paid, no payment intent, the discount on it. */
+const zCoupon = (amount) => ({ subtotal: amount, total: 0, total_excluding_tax: 0, amount_due: 0, amount_paid: 0, amount_remaining: 0, discounts: ["di_free"], total_discount_amounts: [{ amount, discount: "di_free" }] });
+/** The same gift as a customer balance credit: the invoice has a total, nothing is charged. */
+const zCredit = (amount) => ({ subtotal: amount, total: amount, total_excluding_tax: amount, amount_due: 0, amount_paid: 0, amount_remaining: 0, starting_balance: -amount, ending_balance: 0 });
+/** A renewal a negative invoice item zeroed: total 0, no discount. */
+const Z_NEGATIVE_ITEM = {
+  subtotal: 0, total: 0, amount_due: 0, amount_paid: 0, amount_remaining: 0,
+  lines: { data: [
+    { period: { start: Z_R, end: Z_R2 }, price: { id: PM.id }, amount: 1990 },
+    { period: { start: Z_R - 5 * DAY, end: Z_R - 5 * DAY }, amount: -1990, type: "invoiceitem" }
+  ] }
+};
+const Z_FREE_RENEWAL = updated("evt_re_z_renew", Z_R, PM, "active", Z_R, Z_R2, { discount: { coupon: { id: "free-period", percent_off: 100, duration: "once" } } });
+const Z_GIFTS = [
+  ["a 100% coupon", zCoupon(1990)],
+  ["a negative invoice item", Z_NEGATIVE_ITEM],
+  ["a customer balance credit (parity)", zCredit(1990)]
+];
+
+for (const [store, makeEnv] of ENVS) {
+  for (const [gift, extra] of Z_GIFTS) {
+    for (const [when, refundedAt] of [["on day 10", Z_T0 + 10 * DAY], ["six hours into month two", Z_R + 6 * H]]) {
+      test(`VG-133, Stripe, ${store}: month two given by ${gift}, month one refunded ${when}: Pro to month two's end in all 6 orders`, async () => {
+        const groups = {
+          renewal: [Z_FREE_RENEWAL],
+          free: [paid("evt_re_z_paid2", Z_R + H, "in_z2", "none", Z_R, Z_R2, "subscription_cycle", PM, extra)],
+          refund: [refund("evt_re_z_back1", refundedAt, "pi_z1", Z_T0)]
+        };
+        for (const order of orders(groups)) {
+          assertKeeps(await run(makeEnv, [...Z_MONTHLY, ...order.events]), Z_R2, order.label);
+        }
+      });
+    }
+  }
+
+  test(`VG-133 control, Stripe, ${store}: month two's invoice never paid, month one refunded six hours into it: 402 in all 6 orders`, async () => {
+    // The same history with nothing given for month two: the wait for its
+    // payment is the right answer, and the gift above is what lifts it.
+    const groups = {
+      renewal: [updated("evt_re_z_renew", Z_R, PM, "active", Z_R, Z_R2)],
+      failed: [failed("evt_re_z_failed2", Z_R + H, "in_z2", Z_R, Z_R2, "subscription_cycle", PM)],
+      refund: [refund("evt_re_z_back1", Z_R + 6 * H, "pi_z1", Z_T0)]
+    };
+    for (const order of orders(groups)) {
+      assertAwaitsPayment(await run(makeEnv, [...Z_MONTHLY, ...order.events]), Z_R + 6 * H, order.label);
+    }
+  });
+}
+
+// Comped: month one refunded on day 3, then the seller attaches a forever
+// 100% coupon; three renewals are invoiced and paid at 0. Round 7 held the
+// customer at 402 for good, the held period moving to each new month's end.
+// Control: the coupon ends and month four is paid by card.
+const ZC_T0 = NOW - 91 * DAY;
+const ZC_ENDS = [1, 2, 3, 4].map((n) => ZC_T0 + n * 30 * DAY);
+const ZC_COMP = { discount: { coupon: { id: "comp", percent_off: 100, duration: "forever" } } };
+const ZC_START = [
+  created("evt_re_zc_created", ZC_T0, PM, ZC_T0, ZC_ENDS[0]),
+  paid("evt_re_zc_paid1", ZC_T0, "in_zc1", "pi_zc1", ZC_T0, ZC_ENDS[0], "subscription_create", PM),
+  updated("evt_re_zc_active", ZC_T0, PM, "active", ZC_T0, ZC_ENDS[0]),
+  checkout(ZC_T0 + 1),
+  refund("evt_re_zc_back1", ZC_T0 + 3 * DAY, "pi_zc1", ZC_T0),
+  updated("evt_re_zc_comp", ZC_T0 + 3 * DAY + 60, PM, "active", ZC_T0, ZC_ENDS[0], ZC_COMP)
+];
+const zcMonth = (n, paidBy) => [
+  updated(`evt_re_zc_renew${n}`, ZC_ENDS[n - 2], PM, "active", ZC_ENDS[n - 2], ZC_ENDS[n - 1], paidBy === "none" ? ZC_COMP : {}),
+  paid(`evt_re_zc_paid${n}`, ZC_ENDS[n - 2] + H, `in_zc${n}`, paidBy, ZC_ENDS[n - 2], ZC_ENDS[n - 1], "subscription_cycle", PM, paidBy === "none" ? zCoupon(1990) : {})
+];
+for (const [store, makeEnv] of ENVS) {
+  for (const [label, month4] of [["month four free too", "none"], ["control, month four paid by card", "pi_zc4"]]) {
+    test(`VG-133, Stripe, ${store}: refunded, then comped by a forever 100% coupon, ${label}: Pro in month four, in the provider's order`, async () => {
+      const o = await run(makeEnv, [...ZC_START, ...zcMonth(2, "none"), ...zcMonth(3, "none"), ...zcMonth(4, month4)]);
+      assertKeeps(o, ZC_ENDS[3], label);
+    });
+  }
+}
+
+// Yearly: year one paid by pi_zy1; year two free by a once-only retention
+// coupon; year one refunded 25 days into year two. Pro to year two's end.
+const ZY_T0 = NOW - 395 * DAY;
+const ZY_E1 = ZY_T0 + 365 * DAY;
+const ZY_E2 = ZY_E1 + 365 * DAY;
+const ZY_YEARLY = [
+  created("evt_re_zy_created", ZY_T0, PY, ZY_T0, ZY_E1),
+  paid("evt_re_zy_paid1", ZY_T0, "in_zy1", "pi_zy1", ZY_T0, ZY_E1, "subscription_create", PY),
+  updated("evt_re_zy_active", ZY_T0, PY, "active", ZY_T0, ZY_E1),
+  checkout(ZY_T0 + 1)
+];
+for (const [store, makeEnv] of ENVS) {
+  test(`VG-133, Stripe, ${store}: year two free by a retention coupon, year one refunded 25 days into it: Pro to year two's end in all 6 orders`, async () => {
+    const groups = {
+      renewal: [updated("evt_re_zy_renew", ZY_E1, PY, "active", ZY_E1, ZY_E2, { discount: { coupon: { id: "retain", percent_off: 100, duration: "once" } } })],
+      free: [paid("evt_re_zy_paid2", ZY_E1 + H, "in_zy2", "none", ZY_E1, ZY_E2, "subscription_cycle", PY, zCoupon(19900))],
+      refund: [refund("evt_re_zy_back1", ZY_E1 + 25 * DAY, "pi_zy1", ZY_T0)]
+    };
+    for (const order of orders(groups)) {
+      assertKeeps(await run(makeEnv, [...ZY_YEARLY, ...order.events]), ZY_E2, order.label);
+    }
+  });
+}
+
+// Not a renewal: a switch to yearly the seller gives free with a 100% coupon
+// (prorations off, so the invoice's one line is the year), then month one
+// refunded. The coupon made the zero, so the year is the seller's grant, as
+// the same switch settled from a customer balance credit is (parity, and
+// the WO113 tests above). A trial's 0 USD invoice for the same kind of
+// change has no discount and stays no money (VG-133 above).
+const ZS_SWITCH = Z_T0 + 10 * DAY;
+const ZS_YEAR_END = ZS_SWITCH + 365 * DAY;
+const ZS_REFUNDED = ZS_SWITCH + 2 * H;
+for (const [store, makeEnv] of ENVS) {
+  for (const [gift, extra] of [["a 100% coupon", zCoupon(19900)], ["a customer balance credit (parity)", zCredit(19900)]]) {
+    test(`VG-133, Stripe, ${store}: a switch to yearly given by ${gift}, month one refunded two hours later: Pro to the year's end in all 6 orders`, async () => {
+      const groups = {
+        switched: [updated("evt_re_zs_up", ZS_SWITCH, PY, "active", ZS_SWITCH, ZS_YEAR_END)],
+        free: [paid("evt_re_zs_paid", ZS_SWITCH, "in_zs", "none", ZS_SWITCH, ZS_YEAR_END, "subscription_update", PY, extra)],
+        refund: [refund("evt_re_zs_back1", ZS_REFUNDED, "pi_z1", Z_T0)]
+      };
+      for (const order of orders(groups)) {
+        assertKeeps(await run(makeEnv, [...Z_MONTHLY, ...order.events]), ZS_YEAR_END, order.label);
+      }
+    });
+  }
+}
+
+// ============================================ round 8: a refund with no payment named counts the charge on its own invoice (VG-135)
+
+// The credit-settled switch above (WO113), made five days into month one
+// instead of ten. The switch's invoice is money that names no payment, so it
+// lengthens the period by a year and clears month one's claim
+// (`notePeriodPayment`); month one's refund then has no payment named for
+// the period to compare with, and falls to the arithmetic in
+// `reversalEndingPeriod`. Round 7 (and main) counted month one's charge on
+// the plan held now, a year: a year from T0 plus the week of slack reaches
+// the year the switch began on day 5 (it does not on day 10), so the refund
+// of month one ended the year the credit paid for. It is counted now on
+// what the payment's own invoice bought (its fact in the log, `firstPaidBy`):
+// month one, and never less than a month, so a proration line shorter than
+// that is still judged by the interval and its week of slack (refunds.test.mjs
+// "with no payment to compare"). With no fact of its own (a log trimmed past
+// it, or a provider whose payments name no period) the plan held now decides,
+// as before.
+//
+// Wrong on round 7 (6e12f31) with the round-7 red team's counts: 403 or 402
+// in five of the six orders, and 18 of the 24 with the cancellation; main:
+// 403 in every order of both; round 6: 403 in three of six and 8 of 24.
+const CB5_SWITCH = T0 + 5 * DAY;
+const CB5_YEAR_END = CB5_SWITCH + 365 * DAY;
+const CB5_REFUNDED = CB5_SWITCH + 2 * H;
+const CB5_UNUSED_MONTH = -Math.round((1990 * (R - CB5_SWITCH)) / (R - T0));
+const CB5_TOTAL = CBV_YEAR_PRICE + CB5_UNUSED_MONTH;
+const CB5_SWITCHED = updated("evt_re_cb5_up", CB5_SWITCH, PY, "active", CB5_SWITCH, CB5_YEAR_END);
+const CB5_PAID_FROM_CREDIT = paid("evt_re_cb5_up_paid", CB5_SWITCH, "in_cb5_up", "none", CB5_SWITCH, CB5_YEAR_END, "subscription_update", PY, {
+  lines: { data: [
+    { period: { start: CB5_SWITCH, end: R }, price: { id: PM.id }, proration: true, amount: CB5_UNUSED_MONTH },
+    { period: { start: CB5_SWITCH, end: CB5_YEAR_END }, price: { id: PY.id }, amount: CBV_YEAR_PRICE }
+  ] },
+  subtotal: CB5_TOTAL, total: CB5_TOTAL, amount_due: 0, amount_paid: 0, amount_remaining: 0,
+  starting_balance: CBV_CREDIT, ending_balance: CBV_CREDIT + CB5_TOTAL
+});
+const CB5_REFUND = refund("evt_re_cb5_back1", CB5_REFUNDED, "pi_1", T0);
+
+for (const [store, makeEnv] of ENVS) {
+  test(`VG-135, Stripe, ${store}: a switch to yearly on day 5 settled from the credit balance, then month one refunded, keeps the year in all 6 orders`, async () => {
+    assert.ok(CB5_TOTAL > 0 && CBV_CREDIT + CB5_TOTAL <= 0, "precondition: the invoice has a total and the credit covers all of it");
+    assert.ok(CB5_YEAR_END <= CBV_ARITHMETIC_REACH, "precondition: a year counted from month one's charge reaches the switch's year");
+    for (const order of orders({ switched: [CB5_SWITCHED], paidFromCredit: [CB5_PAID_FROM_CREDIT], refund: [CB5_REFUND] })) {
+      assertKeeps(await run(makeEnv, [...MONTHLY, ...order.events]), CB5_YEAR_END, order.label);
+    }
+  });
+
+  test(`VG-135, Stripe, ${store}: the same switch on day 5, month one refunded before its credit-settled invoice is heard: 402 in either order, then the invoice gives the year`, async () => {
+    for (const order of orders({ switched: [CB5_SWITCHED], refund: [CB5_REFUND] })) {
+      const env = makeEnv();
+      await deliverAll(env, [...MONTHLY, ...order.events]);
+      assertAwaitsPayment(await licenseAnswer(env), CB5_REFUNDED, `${order.label}, before the invoice`);
+      await deliverAll(env, [CB5_PAID_FROM_CREDIT]);
+      assertKeeps(await licenseAnswer(env), CB5_YEAR_END, `${order.label}, then the credit-settled invoice`);
+    }
+  });
+
+  test(`VG-135, Stripe, ${store}: the same switch on day 5, month one refunded, then cancelled an hour later: the paid year kept in all 24 orders`, async () => {
+    const groups = { switched: [CB5_SWITCHED], paidFromCredit: [CB5_PAID_FROM_CREDIT], refund: [CB5_REFUND], deleted: [deleted("evt_re_cb5_deleted", CB5_SWITCH + 3 * H, PY, CB5_SWITCH, CB5_YEAR_END)] };
+    for (const order of orders(groups)) {
+      const o = await run(makeEnv, [...MONTHLY, ...order.events]);
+      assertKeeps(o, CB5_YEAR_END, order.label);
+      assert.equal(o.record.status, "canceled", order.label);
+    }
   });
 }

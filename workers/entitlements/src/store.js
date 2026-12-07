@@ -993,9 +993,34 @@ function reversalEndingPeriod(record) {
   if (reversedId && periodId) {
     return null;
   }
-  const paidThrough = periodEndForPlan(record.plan, record.reversedChargeAt);
+  const paidThrough = reversedPaymentReach(record, reversedId);
   return paidThrough === null || !Number.isFinite(record.periodEnd)
     || record.periodEnd <= paidThrough + REVERSAL_SLACK_SECONDS ? record.reversedAt : null;
+}
+
+/**
+ * Where the money a reversal names reached, for a period that names no
+ * payment of its own: the period end the payment's own fact in the log names
+ * (`firstPaidBy`), never less than a month from its charge, so a proration
+ * line naming a few days is still judged by the interval and its week of
+ * slack; with no fact of its own (a log trimmed past it, a provider whose
+ * payments name no period), a charge on the plan held now. Round 7 and main
+ * counted every such charge on the plan held now: a switch to yearly settled
+ * from the credit balance in the first week of a card-paid month cleared
+ * month one's claim, and month one's refund, counted as a year from its
+ * charge, ended the year the credit had paid for (VG-135).
+ * @param {Object} record Record being built or read.
+ * @param {string} reversedId The reversed payment's id, or "" for none.
+ * @returns {number|null}
+ */
+function reversedPaymentReach(record, reversedId) {
+  const facts = Array.isArray(record.dunningFacts) ? record.dunningFacts.filter(Array.isArray) : [];
+  const own = firstPaidBy(facts, reversedId);
+  if (!own || !Number.isFinite(own[2])) {
+    return periodEndForPlan(record.plan, record.reversedChargeAt);
+  }
+  const month = periodEndForPlan("pro_monthly", record.reversedChargeAt);
+  return month === null ? own[2] : Math.max(own[2], month);
 }
 
 /**
@@ -1028,18 +1053,41 @@ function refundLeavesPeriod(record) {
 }
 
 /**
- * Whether the log holds a payment for a period ending more than the refund's
- * week of slack past what the named payment bought, whose own money has not
- * gone back. A payment of nothing (a trial's 0 USD invoice) names no period
- * in the log (`paidFactDetail`), so it is none.
+ * Whether the log holds a later payment for a period ending more than the
+ * refund's week of slack past what the named payment bought, whose own money
+ * has not gone back. Later: made no earlier than the named payment's own
+ * first fact (`firstPaidBy`, which the log keeps). An earlier one paid for
+ * something the named payment replaced: a yearly plan switched to monthly
+ * left its year's payment in the log, and that read as money for every
+ * later month, so a month refunded after the switch kept Pro to its end
+ * (round 7's red team). A payment of nothing (a trial's 0 USD invoice) names
+ * no period in the log (`paidFactDetail`), so it is none.
  * @param {Object} record Record being built or read.
  * @returns {boolean}
  */
 function laterPaymentKnown(record) {
-  const facts = Array.isArray(record.dunningFacts) ? record.dunningFacts : [];
-  return facts.some((fact) => Array.isArray(fact) && fact[1] === "paid" && Number.isFinite(fact[2])
-    && fact[2] > record.periodPaymentEnd + REVERSAL_SLACK_SECONDS
-    && !(typeof fact[3] === "string" && paymentReversedAt(record, fact[3]) !== null));
+  const facts = Array.isArray(record.dunningFacts) ? record.dunningFacts.filter(Array.isArray) : [];
+  const own = firstPaidBy(facts, record.periodPaymentId);
+  return facts.some((fact) => fact[1] === "paid" && isLaterPayment(record, own, fact[0], fact[2], fact[3]));
+}
+
+/**
+ * Whether a payment made at `at` for a period ending at `end` is a later
+ * payment for the rest of the period the record holds (`laterPaymentKnown`):
+ * its period ends more than the refund's week of slack past what the named
+ * payment bought, it was made no earlier than that payment's own first fact
+ * (`own`), and its own money has not gone back.
+ * @param {Object} record Record being built or read.
+ * @param {Array|undefined} own The named payment's first fact (`firstPaidBy`).
+ * @param {unknown} at Unix seconds the payment was made.
+ * @param {unknown} end Period end it paid for.
+ * @param {unknown} paymentId Its id, if any.
+ * @returns {boolean}
+ */
+function isLaterPayment(record, own, at, end, paymentId) {
+  return Number.isFinite(end) && end > record.periodPaymentEnd + REVERSAL_SLACK_SECONDS
+    && !(own && at < own[0])
+    && !(typeof paymentId === "string" && paymentReversedAt(record, paymentId) !== null);
 }
 
 /**
@@ -1067,6 +1115,31 @@ function endPeriodAtReversal(record, at) {
   capPeriodEnd(record, at);
   if (Number.isFinite(record.endedAt) && Number.isFinite(record.paidAt) && !(record.paidAtWhenEnded >= record.paidAt)) {
     record.paidAtWhenEnded = record.paidAt;
+  }
+}
+
+/**
+ * Give back the period a refund cut, on a subscription still open, once the
+ * refund would leave it (`refundLeavesPeriod`, read with the period it cut):
+ * a payment processed after the refund is the evidence `laterPaymentKnown`
+ * reads, and processed before it, it left the period whole. Before this, a
+ * payment processed after the refund gave back only the period it named
+ * itself, so with a trial's free days after a paid month two, month one
+ * refunded and month two's payment processed last, the free days were lost:
+ * 403 inside them in 6 of 24 orders, where round 6 kept them in all 24
+ * (round 7's red team). Judged before the payment claims the period
+ * (`notePeriodPayment`), against the payment whose money went back.
+ * @param {Object} record Record being built.
+ * @returns {void}
+ */
+function restoreCutForLaterPayment(record) {
+  if (Number.isFinite(record.endedAt) || !(record.periodEndIfPaid > record.periodEnd)) {
+    return;
+  }
+  const cut = record.periodEnd;
+  record.periodEnd = record.periodEndIfPaid;
+  if (!refundLeavesPeriod(record)) {
+    record.periodEnd = cut;
   }
 }
 
@@ -1529,6 +1602,7 @@ function applyUpdate(record, update, existing, now) {
   if (liftedPastPaid) {
     notePeriodBoughtBy(record, null);
   } else if (!restored) {
+    restoreCutForLaterPayment(record);
     notePeriodPayment(record, update, periodEndBefore);
   }
   // After everything else, so neither a late refund nor a later update (a
@@ -1643,7 +1717,7 @@ function noteDunningFact(record, at, kind, detail) {
   } else if (Number.isFinite(fact[2]) && !(facts[same][2] >= fact[2])) {
     facts[same] = fact;
   }
-  record.dunningFacts = keptFacts(facts, [record.periodEnd, record.periodEndIfPaid]);
+  record.dunningFacts = keptFacts(facts, [record.periodEnd, record.periodEndIfPaid], record.periodPaymentId);
 }
 
 /**
@@ -1665,21 +1739,37 @@ function noteDunningFact(record, at, kind, detail) {
  *     month ended the renewal's paid month. Round 6 kept the first payment
  *     for the furthest period ever named instead, which is another payment
  *     once an earlier one named a further end (a yearly switch refunded and
- *     switched back).
+ *     switched back);
+ *   - the first fact of the payment the record names for its period
+ *     (`buyerId`), which a later payment must follow to count as money for
+ *     the rest of that period when the buyer's money goes back
+ *     (`laterPaymentKnown`).
  * @param {Array} facts Time-ordered facts.
  * @param {Array<unknown>} ends Period ends the record holds.
+ * @param {unknown} [buyerId] The payment the record names for its period.
  * @returns {Array}
  */
-function keptFacts(facts, ends) {
+function keptFacts(facts, ends, buyerId) {
   const kept = facts.slice(-DUNNING_FACTS_KEPT);
   const owed = facts.filter((fact) => fact[1] === "owed").pop();
   const anchors = [
     owed,
     facts.filter((fact) => fact[1] === "active").pop(),
     owed && facts.find((fact) => fact[1] === "paid" && fact[0] === owed[0]),
-    ...ends.map((end) => firstPaidNaming(facts, end))
+    ...ends.map((end) => firstPaidNaming(facts, end)),
+    firstPaidBy(facts, buyerId)
   ].filter((fact, i, all) => fact && !kept.includes(fact) && all.indexOf(fact) === i);
   return anchors.length ? [...anchors, ...kept].sort((a, b) => a[0] - b[0]) : kept;
+}
+
+/**
+ * The first payment fact in time order made by `paymentId`, or undefined.
+ * @param {Array} facts Time-ordered facts.
+ * @param {unknown} paymentId A payment id, or anything else for none.
+ * @returns {Array|undefined}
+ */
+function firstPaidBy(facts, paymentId) {
+  return typeof paymentId === "string" && paymentId ? facts.find((fact) => fact[1] === "paid" && fact[3] === paymentId) : undefined;
 }
 
 /**

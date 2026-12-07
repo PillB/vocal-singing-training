@@ -1109,6 +1109,63 @@ for (const [store, makeEnv] of ENVS) {
   }
 }
 
+// The same card checkout, declined and paid at once, a month earlier: it has
+// renewed and month two is paid, and then the plan change fails 11 or 12
+// times with no event and the customer cancels. Paid up, the subscriber
+// keeps month two. Found by round 8's mutation run: with the payment that
+// bought the period now kept for its own sake (`firstPaidBy`), the payment in
+// the debt's own second was kept only for the checkout's month; once the
+// renewal's payment became the period's, it rolled out of the log, the
+// checkout's debt stood again until some event said active after it, and
+// while the renewal's `customer.subscription.updated` was still on its way
+// every failure read as a debt and the cancellation took the paid month two
+// (403). Stripe "doesn't guarantee delivery of events in the order in which
+// they're generated", so that event can come last.
+const RC_T0 = NOW - 40 * DAY;
+const RC_R = RC_T0 + 30 * DAY;
+const RC_E2 = RC_R + 30 * DAY;
+const RC_U = RC_R + 2 * DAY;
+function renewedCardCheckout(n) {
+  const month = { price: { id: "price_m", recurring: { interval: "month", interval_count: 1 } } };
+  const sub = (status, end, extra) => ({ id: "sub_vg", object: "subscription", customer: "cus_vg", status, collection_method: "charge_automatically", items: { data: [{ id: "si_vg", price: month.price, current_period_end: end }] }, ...(extra || {}) });
+  const at = RC_U + 600 * n + 60;
+  return {
+    paid: [
+      sEvent("evt_rc_created", "customer.subscription.created", RC_T0, sub("incomplete", RC_R)),
+      sEvent("evt_rc_paid", "invoice.paid", RC_T0, ccInvoice("in_rc0", "pi_rc0", RC_T0, RC_R, "subscription_create", "price_m")),
+      sEvent("evt_rc_active", "customer.subscription.updated", RC_T0, sub("active", RC_R)),
+      sEvent("evt_rc_cs", "checkout.session.completed", RC_T0 + 1, { id: "cs_rc", object: "checkout.session", mode: "subscription", status: "complete", customer: "cus_vg", subscription: "sub_vg", payment_status: "paid" })
+    ],
+    groups: {
+      renewalPaid: [sEvent("evt_rc_renewal_paid", "invoice.paid", RC_R, ccInvoice("in_rc1", "pi_rc1", RC_R, RC_E2, "subscription_cycle", "price_m"))],
+      renewalActive: [sEvent("evt_rc_renewal_active", "customer.subscription.updated", RC_R, sub("active", RC_E2))],
+      failures: Array.from({ length: n }, (_, k) => sEvent(`evt_rc_up_failed_${k}`, "invoice.payment_failed", RC_U + 600 * k, ccInvoice("in_rc_up", null, RC_U, RC_U + 365 * DAY, "subscription_update", "price_y"))),
+      deleted: [sEvent("evt_rc_deleted", "customer.subscription.deleted", at, sub("canceled", RC_E2, { canceled_at: at, ended_at: at, cancellation_details: { reason: "cancellation_requested" } }))]
+    }
+  };
+}
+
+for (const [store, makeEnv] of ENVS) {
+  test(`VG-100, Stripe, ${store}: the same card checkout renewed and month two paid, then the plan change failing 11 and 12 times with no event, keeps month two at every step of all 24 orders`, async () => {
+    for (const n of [11, 12]) {
+      const run = renewedCardCheckout(n);
+      for (const order of permutations(Object.keys(run.groups))) {
+        const env = makeEnv();
+        await deliverAll(env, run.paid);
+        for (const [i, name] of order.entries()) {
+          await deliverAll(env, run.groups[name]);
+          const seen = order.slice(0, i + 1);
+          if (seen.includes("deleted") && seen.includes("renewalPaid")) {
+            // Wrong with the payment in the debt's own second not kept: 403
+            // until the renewal's own event is processed.
+            assertKeeps(await licenseAnswer(env, "stripe", "sub_vg"), RC_E2, `${n} failures, ${order.join(" > ")}, after ${name}`);
+          }
+        }
+      }
+    }
+  });
+}
+
 // The same monthly card checkout (pi_cc0) switched to yearly, and the
 // switch's invoice paid (pi_cc_up), at once or by hand after it failed with
 // a pending update or past due; the merchant then refunds month one in full, and the

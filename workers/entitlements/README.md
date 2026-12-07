@@ -123,14 +123,21 @@ customer's Pro for good.
   in the retry period carries the same `active` snapshot. It used to answer
   403 there, and a browser without an account that asked in that window
   forgot the licence it gets Pro back with when the retry goes through
-  (found reviewing the merge, 2026-11-23).
+  (found reviewing the merge, 2026-11-23). A refund or a chargeback makes it
+  403 only when the money that went back is the period's own payment's
+  (`periodMoneyBackAt`, from the record's `reversedPayments`): Creem names a
+  reversal's transaction but not when it was charged, so one of an older
+  month takes the record's one-reversal slot with the latest charge's time,
+  and read from the slot a chargeback of month one after month two ran out
+  answered 403 (VG-134).
 
 403 for everything else that is refused: a deleted Stripe subscription, a
 cancelled Creem one or one set to cancel (`scheduled_cancel`, or an `active`
 snapshot carrying `canceled_at`: no payment undoes it), a Creem period a
-refund or a chargeback ended, a paused or cancelled Mercado Pago one, a
-one-off payment that failed, was never paid or was refunded, a setup session,
-and a Stripe period that ran out while the subscription still reads `active`.
+refund or a chargeback of its own payment ended, a paused or cancelled
+Mercado Pago one, a one-off payment that failed, was never paid or was
+refunded, a setup session, and a Stripe period that ran out while the
+subscription still reads `active`.
 
 **What a suspended customer keeps.** No new token is issued, but the site's
 client keeps the token it already holds until that token expires: at most
@@ -1230,8 +1237,13 @@ webhook → claim → token flow through the router with a fake `fetch`.
   the same week of slack past it, a later event carried it there (a
   renewal's or a plan change's snapshot, a trial that moved the billing
   date, a deletion's). The refund leaves that period standing only when a
-  payment for a period ending past the refunded one is on record and its own
-  money has not gone back (`refundLeavesPeriod`, `laterPaymentKnown`).
+  payment for a period ending past the refunded one is on record, made no
+  earlier than the refunded payment's own first record in the log, and its
+  own money has not gone back (`refundLeavesPeriod`, `laterPaymentKnown`).
+  An earlier one paid for something the refunded payment replaced: a yearly
+  plan switched to monthly leaves its year's payment in the log, and round 7
+  read it as money for every later month, so the month's own refund kept Pro
+  to its end.
   Otherwise it ends access at the refund and keeps the period for that later
   payment to give back (`periodEndIfPaid`): while the subscription is open
   the answer is 402, not 403 (`awaitsLaterPayment`), so the browser keeps its
@@ -1253,11 +1265,22 @@ webhook → claim → token flow through the router with a fake `fetch`.
   paid the same period and leaves the claim in place: a subscription's
   checkout, counted one plan interval from when its money arrived, used to
   clear the first invoice's claim, and the arithmetic then counted month
-  one's charge as a year after the switch. An invoice whose total is 0 (a
-  trial's: "The customer receives a 0 USD invoice") is no money at all: it
-  neither claims nor clears a period, restores nothing after a deletion and
-  writes no `paid:` key (VG-133). One settled from the customer's credit
-  balance pays 0 but has a total, and is money.
+  one's charge as a year after the switch. A refund that finds no payment
+  named for the period (money that named none cleared the claim) counts the
+  refunded charge on what its own invoice bought, never less than a month,
+  rather than on the plan held now (`reversedPaymentReach`): a switch to
+  yearly settled from the credit balance in the first week of a card-paid
+  month used to lose the year to month one's refund (VG-135). An invoice
+  whose total is 0 (a trial's: "The customer receives a 0 USD invoice") is
+  no money at all: it neither claims nor clears a period, restores nothing
+  after a deletion and writes no `paid:` key (VG-133). One settled from the
+  customer's credit balance pays 0 but has a total, and is money. So is a 0
+  the seller priced (`boughtNothing`): a renewal's own invoice at 0 (a 100%
+  coupon, a comp, a retention offer, a negative invoice item) or any invoice
+  a discount brought to 0 is the seller's grant for its period, which Stripe
+  settles as paid and never charges for, so a refund of an earlier month
+  leaves it, as it leaves a month given as a credit. Round 7 read those as
+  nothing and held the customer at 402 for a charge that never comes.
 
   The record also remembers every payment whose money went back, the latest
   twelve (`reversedPayments`, in the `reversed:` key too), not only the

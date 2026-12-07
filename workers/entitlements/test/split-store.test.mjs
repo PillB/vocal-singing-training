@@ -191,8 +191,11 @@ test("a cancellation heard of first does not presume the subscription was never 
 // clause of `namesPeriodPayment` dropped). Since round 7 of the VG-99
 // follow-up the record also lists every reversed payment with the earliest
 // time its money went back (`mergeReversedPayments`), so this test stays green
-// with either the list or that clause alone. Mutant WS5 is now killed on
-// Creem in refund-evidence.test.mjs, where license.js reads the slot itself.
+// with either the list or that clause alone. Mutant WS5 is killed in
+// refund-evidence.test.mjs by month one refunded, then disputed, then the
+// renewal rolling the period (402 ending at the refund); since round 8 the
+// Creem test of round 7 no longer reaches it, license.js reading the time the
+// period's own buyer's money went back from the list.
 // Goal: of two reversals of the same charge, the earlier moment the money went
 // back is the one the license keeps (`noteReversal`'s date rule), so the
 // license goes on reporting that access ended at the refund, not at a dispute

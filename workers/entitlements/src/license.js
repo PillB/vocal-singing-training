@@ -639,8 +639,33 @@ function chargedAgainByItself(entitlement) {
   if (entitlement.provider === "mercadopago") {
     return true;
   }
-  const endedByReversal = Number.isFinite(entitlement.reversedAt) && entitlement.periodEnd <= entitlement.reversedAt;
+  const at = periodMoneyBackAt(entitlement);
+  const endedByReversal = Number.isFinite(at) && entitlement.periodEnd <= at;
   return entitlement.provider === "creem" && entitlement.cancelScheduled !== true && !endedByReversal;
+}
+
+/**
+ * When the money of the payment that bought the period went back, as the
+ * record knows it: from its list of reversed payments (store.js
+ * `mergeReversedPayments`), or from the reversal it holds when that names
+ * the same payment. A record that names no payment for its period has only
+ * the reversal it holds. A chargeback of an older Creem month takes that
+ * slot with the latest charge's time (creem.js `reverseLatestCharge`), and
+ * read alone it ended a month another payment bought: 403, which a browser
+ * reads as a lost licence, while month three's charge was still due (VG-134).
+ * @param {Object} entitlement Stored entitlement record.
+ * @returns {number|null|undefined} Unix seconds, or none.
+ */
+function periodMoneyBackAt(entitlement) {
+  const buyer = entitlement.periodPaymentId;
+  if (typeof buyer !== "string" || !buyer) {
+    return entitlement.reversedAt;
+  }
+  const listed = entitlement.reversedPayments && typeof entitlement.reversedPayments === "object" ? entitlement.reversedPayments[buyer] : undefined;
+  if (Number.isFinite(listed)) {
+    return listed;
+  }
+  return entitlement.reversedPaymentId === buyer ? entitlement.reversedAt : null;
 }
 
 /**

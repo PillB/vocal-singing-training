@@ -699,6 +699,29 @@ function periodLineOf(invoice) {
 }
 
 /**
+ * Whether a paid invoice bought nothing: a trial's, which Stripe issues when a
+ * trial moves the billing date ("The customer receives a 0 USD invoice").
+ * Its total is 0 and nothing priced it there. The total, not the amount paid:
+ * one settled from the customer's credit balance has a total and pays 0, and
+ * that is money. A total of 0 is still the seller's own price for the period
+ * when the invoice is the period's renewal (`subscription_cycle`) or a
+ * discount brought it there (a 100% coupon, a retention offer, a comp):
+ * Stripe settles it as paid ("It relates to a trial or free subscription"),
+ * no charge for that period will ever come, and read as nothing it left a
+ * refund of an earlier month waiting at 402 for that charge, for as long as
+ * the coupon ran (round 7's red team).
+ * @param {Object|null} invoice Stripe invoice.
+ * @returns {boolean}
+ */
+function boughtNothing(invoice) {
+  if (!invoice || invoice.total !== 0 || invoice.billing_reason === "subscription_cycle") {
+    return false;
+  }
+  const discounts = Array.isArray(invoice.total_discount_amounts) ? invoice.total_discount_amounts : [];
+  return !discounts.some((discount) => discount && discount.amount > 0);
+}
+
+/**
  * Map an invoice.paid / invoice.payment_failed event to an entitlement update.
  * @param {Object} invoice Stripe invoice.
  * @param {Object} env Worker env bindings.
@@ -738,13 +761,10 @@ function mapInvoice(invoice, env, paid) {
     // whether an earlier payment did.
     paid: paid && !unlisted ? true : undefined,
     paymentId: paid && !unlisted ? paymentIdForInvoice(invoice) : null,
-    // An invoice whose total is nothing (a trial's, which Stripe issues when a
-    // trial moves the billing date: "The customer receives a 0 USD invoice")
-    // bought no period, so it neither names nor clears the payment a refund
-    // is judged by (store.js `notePeriodPayment`). The total, not the amount
-    // paid: one settled from the customer's credit balance has a total and
-    // pays 0, and that is money.
-    chargedNothing: paid && invoice && invoice.total === 0 ? true : undefined,
+    // A trial's 0 USD invoice bought no period (`boughtNothing`), so it
+    // neither names nor clears the payment a refund is judged by (store.js
+    // `notePeriodPayment`).
+    chargedNothing: paid && boughtNothing(invoice) ? true : undefined,
     // The period money paid for. A failed invoice paid for none.
     periodEnd: paid ? unixOrNull(line && line.period && line.period.end) : undefined,
     // An invoice is about one billing period, not the subscription's current

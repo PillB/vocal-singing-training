@@ -941,6 +941,27 @@ repeats; held mutants 30 of 30; #66's admin-follow, checkout-link-owner,
 plan-follow and sync-shared-browser specs 70 of 70 with this spec; node suite
 and lint pass.
 
+Round four, from the group 2 tip's full CI: mutant B200 (the pricing set)
+survived. Root cause: since round one a claim answered with a licence goes to
+`adoptClaimed()`, which checks the sign-out itself after the signature checks
+(B358), so the check B200 removes in `claimOutcome()` now guards only an
+answer without a licence. Its test, from QA-91, watched only a licence that
+lands after the sign-out, which the newer check stops. The line is not dead:
+without it a claim answered 202 after a sign-out went on asking the worker
+about the buyer's checkout for about 17 s and ended by showing the purchase as
+still being checked. Two cases added to tests/checkout-link-owner.spec.js: the
+claim held at the worker while Ana signs out asks nothing more once its 202
+comes (red on B200: 2 asks, not 1), and a control that, with nobody signing
+out, the same wait sees the claim ask again, so the first case cannot pass on
+a claim that never retries. B200 renamed for what it now guards. Process miss
+recorded: the local runs before the push covered the held and syncing sets
+but not pricing, the other set that mutates js/license.js, and no earlier CI
+run on the branch had finished it. Rejected: deleting the line as redundant
+(the retry loop and the "checking" state above), and a cancellation check
+before every ask (one more ask about a dropped checkout after a sign-out made
+during the wait carries no session and changes nothing; left as is to keep
+the group 2 change small).
+
 ## 2026-12-07 — Clase 2 audit round: five asks closed, one declined
 
 An outside audit (docs/65 section 12) asked six things of the lessons. Pablo

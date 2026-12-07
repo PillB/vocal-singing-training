@@ -36,9 +36,17 @@ moderator they do not know would be better, and is worth it in wave 1.
 - Before starting: check the site has never been opened on this phone (or
   clear its data with the participant's permission), and that volume is at
   half or less.
-- **Consent first, never rushed.** Print the form at 14 pt or larger (two of
-  the five are 55 or over), offer to read it aloud, and offer to leave it
-  with them to sign another day. Boxes 1 and 7 are the ones wave 0 needs.
+- **Consent.** Pablo approved the form on 7 December 2026 and it stays
+  **inactive while testing**: nobody is asked to sign it yet. The switch is
+  `consent.status` in the block at the end. While it is off, ask aloud
+  "¿Está de acuerdo en participar? Anoto lo que pase, sin su nombre", write
+  `verbalOk: true` on the sheet, and keep no list that links a code to a
+  name or contact, so the sheets stay anonymous. Never record audio or the
+  screen in this mode.
+- **Once the switch is on, consent first, never rushed.** Print the form at
+  14 pt or larger (two of the five are 55 or over), offer to read it aloud,
+  and offer to leave it with them to sign another day. Boxes 1 and 7 are the
+  ones wave 0 needs.
 
 ## Script (read aloud; Spanish)
 
@@ -120,12 +128,13 @@ fix gets re-tested and the pilot keeps watching.
 
 ```json wave0-protocol
 {
-  "version": "1.0.0",
+  "version": "1.1.0",
   "registered": "2026-12-07",
   "participants": 5,
   "minAge55Plus": 2,
   "tasks": ["T1", "T2", "T3", "T4"],
   "outcomes": ["completed", "completed-with-help", "failed", "not-attempted"],
-  "consentBoxes": [1, 7]
+  "consentBoxes": [1, 7],
+  "consent": { "status": "inactive", "since": "2026-12-07", "why": "form approved by Pablo; not used while testing" }
 }
 ```

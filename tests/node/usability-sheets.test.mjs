@@ -13,9 +13,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { checkSheet, findSheets, waveSummary, WAVE0, CONSENT_VERSION } from "../../qa/eval/usability-sheets.mjs";
+import { checkSheet, findSheets, waveSummary, WAVE0, CONSENT_VERSION, CONSENT_STATUS } from "../../qa/eval/usability-sheets.mjs";
 
 const template = readFileSync(new URL("../../docs/study/wave0-session-sheet.md", import.meta.url), "utf8");
+const consentFormEs = readFileSync(new URL("../../docs/study/consent-form.es.md", import.meta.url), "utf8");
 
 function filled(over = {}) {
   const s = {
@@ -53,8 +54,27 @@ test("a filled, consented, coded sheet passes", () => {
 });
 
 test("the blank template is refused as unfilled", () => {
-  assert.match(errs(template), /template text left/);
-  assert.match(errs(template), /consent is not signed/);
+  assert.match(errs(template, { ...opts, consentStatus: "inactive" }), /template text left/);
+  assert.match(errs(template, { ...opts, consentStatus: "inactive" }), /ask aloud/);
+  assert.match(errs(template, { ...opts, consentStatus: "active" }), /consent form is active/);
+});
+
+test("while the consent form is switched off for testing, a spoken OK is enough; never after it is switched on", () => {
+  const testing = (verbalOk) => filled({ consent: { status: "inactive-testing", verbalOk } });
+  assert.deepEqual(checkSheet(testing(true), { ...opts, consentStatus: "inactive" }), []);
+  assert.match(errs(testing(false), { ...opts, consentStatus: "inactive" }), /ask aloud/);
+  assert.match(errs(filled({ consent: { status: "inactive-testing" } }), { ...opts, consentStatus: "inactive" }), /ask aloud/);
+  // Once the switch is on, the testing exception is refused even with a spoken OK
+  assert.match(errs(testing(true), { ...opts, consentStatus: "active" }), /consent form is active/);
+  // A signed form is always fine, and an unsigned one never is, whatever the switch says
+  assert.deepEqual(checkSheet(filled(), { ...opts, consentStatus: "inactive" }), []);
+  assert.match(errs(filled({ consent: { form: `docs/study/consent-form.es.md@${CONSENT_VERSION}`, boxes: [1, 7], signed: false } }), { ...opts, consentStatus: "inactive" }), /not signed/);
+});
+
+test("the protocol's consent switch and the form's status line say the same thing", () => {
+  assert.ok(["active", "inactive"].includes(CONSENT_STATUS), CONSENT_STATUS);
+  const formSaysInactive = /\*\*Estado:[^*]*\binactivo\b/i.test(consentFormEs);
+  assert.equal(formSaysInactive, CONSENT_STATUS === "inactive", `protocol says ${CONSENT_STATUS}, the form ${formSaysInactive ? "says inactive" : "does not"}`);
 });
 
 test("consent must be signed, for boxes 1 and 7, on the current form", () => {

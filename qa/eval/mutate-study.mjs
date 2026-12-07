@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * The study kit's mutation set ("study", ids ST1-ST53). Each mutant plants one
+ * The study kit's mutation set ("study", ids ST1-ST56). Each mutant plants one
  * defect in the kit's code or documents; the test named with it must turn red.
  *
  * Mutants have the shape qa/mutate.mjs uses ({ name, file, from, to, cmd,
@@ -129,7 +129,11 @@ const LIST = [
   ["ST50 the result file hides that the key check came after the run", "qa/eval/results/pesnq-check.json", '"addedAfterRun": true', '"addedAfterRun": false', T.pesnq],
   ["ST51 the pilot's app-vs-teacher comparison switched back to the absolute share", "docs/study/labelling-guide.md", "uses the **key-removed in-zone\nshare**", "uses the **absolute in-zone\nshare**", T.pesnq],
   ["ST52 result-file paths keep the singers' codes", "qa/eval/pesnq-check.mjs", "(code) => names[code] ?? code)", "(code) => code)", T.pesnq],
-  ["ST53 the consent form drops the read-aloud and take-home offer", "docs/study/consent-form.es.md", "Si prefiere, se lo leemos en voz alta, y puede\nllevárselo a casa y firmarlo otro día. ", "", T.kit]
+  ["ST53 the consent form drops the read-aloud and take-home offer", "docs/study/consent-form.es.md", "Si prefiere, se lo leemos en voz alta, y puede\nllevárselo a casa y firmarlo otro día. ", "", T.kit],
+  // the consent switch (Pablo, 7 Dec 2026: the form is approved but inactive while testing)
+  ["ST54 a testing session without a spoken OK passes", "qa/eval/usability-sheets.mjs", '  if (c.verbalOk !== true) fail("ask aloud whether they agree to take part, and note it (verbalOk: true)");\n', "", T.sheets],
+  ["ST55 the testing exception still passes after the form is switched on", "qa/eval/usability-sheets.mjs", 'if (status !== "inactive") fail("the consent form is active', 'if (false) fail("the consent form is active', T.sheets],
+  ["ST56 the protocol switches consent on while the form still says inactive", "docs/study/wave0-usability-protocol.md", '"consent": { "status": "inactive",', '"consent": { "status": "active",', T.sheets]
 ];
 
 export const STUDY_MUTANTS = LIST.map(([name, file, from, to, spec, also]) => ({ name, file, from, to, also, spec, cmd: node(spec) }));

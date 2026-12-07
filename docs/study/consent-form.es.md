@@ -1,6 +1,6 @@
 # Consentimiento informado: estudios de Vocal Studio
 
-**Versión: 1.0.0** · 7 de diciembre de 2026 · **Borrador: un abogado o abogada debe revisarlo una vez antes del primer participante.**
+**Versión: 1.0.0** · 7 de diciembre de 2026 · **Estado: aprobado por el responsable el 7 de diciembre de 2026, e inactivo mientras dure la fase de pruebas: todavía no se pide firmarlo.**
 
 > Antes de imprimir: reemplace cada `[[…]]`. La lista está al final. Esta
 > versión en español es la que se firma; la traducción al inglés

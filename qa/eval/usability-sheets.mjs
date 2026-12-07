@@ -4,7 +4,10 @@
  * they land in the public repository under qa/usability/<YYYY-MM-DD>/P0n.md.
  *
  * A sheet fails when: its session block is missing or still holds template
- * text; consent is not signed for boxes 1 and 7 of the current consent form;
+ * text; consent is not signed for boxes 1 and 7 of the current consent form
+ * (or, while the protocol's consent switch is "inactive" for testing, the
+ * sheet notes no spoken OK, or claims the testing exception after the switch
+ * is turned on);
  * the code is not the file's name or the date not the folder's; the session
  * is dated before the protocol was registered (the protocol must come first)
  * or in the future; a field is off the subgroup list's levels; an outcome,
@@ -26,6 +29,8 @@ const read = (f) => readFileSync(path.join(ROOT, f), "utf8");
 
 export const WAVE0 = extractBlock(read("docs/study/wave0-usability-protocol.md"), "wave0-protocol").value;
 export const CONSENT_VERSION = read("docs/study/consent-form.es.md").match(/Versi[oó]n:?\**\s*([0-9]+\.[0-9]+\.[0-9]+)/i)[1];
+/** The protocol's consent switch: "active" needs the signed form; "inactive" (testing) accepts a spoken OK. Missing means active. */
+export const CONSENT_STATUS = WAVE0.consent?.status ?? "active";
 
 const levels = (id) => SUBGROUP_LIST.dimensions.find((d) => d.id === id).levels;
 
@@ -39,8 +44,15 @@ export const PII = [
 
 const TEMPLATE = /YYYY-MM-DD|completed \| |18-24 \| |female \| |entry \| |chrome-android \| /;
 
-function checkConsent(s, fail) {
+/** A testing session while the form is switched off: only allowed then, and only with a spoken OK. */
+function checkTestingConsent(c, fail, status) {
+  if (status !== "inactive") fail("the consent form is active: this session needs it signed (boxes 1 and 7)");
+  if (c.verbalOk !== true) fail("ask aloud whether they agree to take part, and note it (verbalOk: true)");
+}
+
+function checkConsent(s, fail, status) {
   const c = s.consent || {};
+  if (c.status === "inactive-testing") return checkTestingConsent(c, fail, status);
   if (c.signed !== true) fail("consent is not signed");
   if (!Array.isArray(c.boxes) || !WAVE0.consentBoxes.every((b) => c.boxes.includes(b))) fail(`consent boxes ${WAVE0.consentBoxes.join(" and ")} are needed`);
   if (c.form !== `docs/study/consent-form.es.md@${CONSENT_VERSION}`) fail(`consent form must be docs/study/consent-form.es.md@${CONSENT_VERSION}`);
@@ -76,7 +88,7 @@ function scanText(text, fail) {
 }
 
 /** Every problem with one sheet's text, as strings. */
-export function checkSheet(text, { code, fileDate, today = new Date().toISOString().slice(0, 10) } = {}) {
+export function checkSheet(text, { code, fileDate, today = new Date().toISOString().slice(0, 10), consentStatus = CONSENT_STATUS } = {}) {
   const out = [];
   const fail = (m) => {
     out.push(m);
@@ -87,7 +99,7 @@ export function checkSheet(text, { code, fileDate, today = new Date().toISOStrin
   const s = b.value;
   if (!/^P\d{2}$/.test(s.participant || "") || (code && s.participant !== code)) fail(`participant "${s.participant}" must be the code in the file name`);
   checkDates(s, fileDate, today, fail);
-  checkConsent(s, fail);
+  checkConsent(s, fail, consentStatus);
   checkPeople(s, fail);
   for (const id of WAVE0.tasks) checkTask(id, s.tasks?.[id], fail);
   for (const p of s.problems || []) if (![1, 2, 3, 4].includes(p.severity)) fail(`problem "${p.what}" needs a severity of 1 to 4`);
@@ -107,7 +119,7 @@ export function findSheets(root = ROOT) {
   return out;
 }
 
-/** The wave's proof of done: 5 valid consented sheets, at least 2 aged 55 or over. */
+/** The wave's proof of done: 5 valid sheets (consented, or a spoken OK while the form is off), at least 2 aged 55 or over. */
 export function waveSummary(sheets) {
   const ok = sheets.filter((s) => !checkSheet(s.text, s).length).map((s) => extractBlock(s.text, "session").value);
   const people = new Set(ok.map((s) => s.participant));

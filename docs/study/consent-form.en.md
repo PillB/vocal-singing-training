@@ -1,6 +1,6 @@
 # Informed consent: Vocal Studio studies (reference translation)
 
-**Version: 1.0.0** · 7 December 2026 · **Draft: counsel reviews it once before the first participant.**
+**Version: 1.0.0** · 7 December 2026 · **Status: approved by the controller on 7 December 2026, and inactive while testing: nobody is asked to sign it yet.**
 
 > Reference translation for reviewers. Participants sign the Spanish version,
 > [consent-form.es.md](consent-form.es.md); where the two differ, the Spanish

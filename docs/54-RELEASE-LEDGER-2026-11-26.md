@@ -19,7 +19,11 @@ run: the singers sang unaccompanied in their own key (16 of 20 more than a
 semitone from the reference), which an absolute target scores as wrong. Post
 hoc only, with each singer's key removed: r = 0.86 (0.67 to 0.94), a
 hypothesis for the pilot's labelled clips, not a result.
-Mutation set `study` (ST1-ST53, `qa/eval/mutate-study.mjs`) runs inside
+Consent: Pablo approved the form on 7 Dec and asked to leave it inactive while
+testing; one switch (`consent.status` in the wave 0 protocol) now governs it,
+wave 0 sheets take a spoken OK and stay anonymous until it is on, and a test
+keeps the switch and the form's status line in step.
+Mutation set `study` (ST1-ST56, `qa/eval/mutate-study.mjs`) runs inside
 `test:core` on temporary copies. Found and fixed in the harness itself: a
 nested `node --test` inherits `NODE_TEST_CONTEXT` and exits 0, so every
 mutant "survived" until the child's environment dropped it; a self-check

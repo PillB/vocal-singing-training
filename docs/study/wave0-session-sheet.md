@@ -8,12 +8,19 @@ checks every sheet in `qa/usability/`. Protocol:
 
 Print this page for the session; transcribe it afterwards.
 
+**Consent field.** While the consent form is inactive (testing, the switch in
+the [protocol](wave0-usability-protocol.md)), write
+`{ "status": "inactive-testing", "verbalOk": true }` after asking aloud. Once
+the form is active, write
+`{ "form": "docs/study/consent-form.es.md@1.0.0", "boxes": [1, 7], "signed": true }`
+for a signed form.
+
 ```json session
 {
   "participant": "P01",
   "date": "YYYY-MM-DD",
-  "protocol": "docs/study/wave0-usability-protocol.md@1.0.0",
-  "consent": { "form": "docs/study/consent-form.es.md@1.0.0", "boxes": [1, 7], "signed": false },
+  "protocol": "docs/study/wave0-usability-protocol.md@1.1.0",
+  "consent": { "status": "inactive-testing", "verbalOk": false },
   "ageBand": "18-24 | 25-39 | 40-54 | 55+",
   "sex": "female | male | other-or-undisclosed",
   "phone": { "tier": "entry | mid | high", "os": "Android 14 | iOS 18.1 ...", "browser": "chrome-android | samsung-internet | safari-ios | firefox | other", "browserVersion": "" },

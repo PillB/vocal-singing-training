@@ -21,7 +21,7 @@ commits prove it. People still have to do the parts no agent can.
 | Every report | [Subgroup list](subgroups.md), [data](../../data/study/report-subgroups.v1.json) | `qa/eval/subgroups.mjs`, `tests/node/subgroups.test.mjs` |
 | Pablo, trial integrity | Allocation sequence with commit-reveal | `qa/eval/randomise.mjs`, `tests/node/randomise.test.mjs` |
 | Anyone | [First outside check of a scorer: PESnQ](pesnq-check.md) | `qa/eval/pesnq-check.mjs`, `tests/node/pesnq-check.test.mjs` |
-| Reviewers | [Red-team and legibility record, round 1](red-team-2026-12-07.md) | `qa/eval/mutate-study.mjs` (ST1-ST53) |
+| Reviewers | [Red-team and legibility record, round 1](red-team-2026-12-07.md) | `qa/eval/mutate-study.mjs` (ST1-ST56) |
 
 Every checker has negative controls (a planted engagement primary, a missing
 power calculation, a sheet with a phone number, a clip count posing as
@@ -45,10 +45,13 @@ named as the comparison now, before any clip exists
 
 ## Order of work
 
-1. **Counsel** reads the consent form and the datasheet once (marked
-   *pending* in the protocol). Their brief: the 13 sections, Part C at home,
-   the optional transfer abroad, and whether the database must be registered
-   before wave 0 (it collects no recordings).
+1. **The consent form is approved and switched off while testing** (Pablo,
+   7 December 2026). Wave 0 runs on a spoken OK and anonymous sheets, with no
+   audio or screen recorded. The switch, `consent.status` in the
+   [wave 0 protocol](wave0-usability-protocol.md)'s block, must be turned on,
+   and the form's status line changed to match, before anyone is recorded and
+   before the pilot. Counsel's read of the form and the datasheet (marked
+   *pending* in docs/69) is still recommended before that.
 2. **Wave 0** (Pablo, about 4 hours): 5 sessions, sheets committed to
    `qa/usability/<date>/`. The pilot waits on its decision rule.
 3. **Pilot prerequisites:** the unaided pitch check (thread 7) merged; the

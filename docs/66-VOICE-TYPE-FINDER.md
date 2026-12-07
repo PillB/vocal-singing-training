@@ -251,7 +251,9 @@ The result is one of `labelled`, `manual`, `developing`, `unclear` or
 `insufficient`.
 The dialog owns no global state other than `vt_voice_type_v1`. It borrows
 the practice engine and gives it back on every exit (Close, Escape, page
-hidden, mic lost, Start my plan). Atlas row: docs/63.
+hidden, mic lost, Start my plan). Atlas: docs/63's row, and R10 in
+docs/state-machines/routines-and-path.md, which
+`tests/node/state-machine-atlas.test.mjs` holds to the code.
 
 ## 10. The exercise review
 
@@ -633,6 +635,36 @@ readers).** Root causes, each now pinned:
 - **Source drift caught:** `tests/node/mutant-anchors.test.mjs` found six
   mutants (VF24, VF31, PV1, PV2, VTY15, VTY28) whose text the edits had
   moved, before any mutant run.
+
+### Merge round (merge group 2, 2026-12-07)
+
+- **Shared path: the state-machine atlas (#66).** Its test holds every
+  `vt_*` key in client code to an owner. `vt_voice_type_v1` had none, and
+  the storage listener's pattern `/vt_voice_type_v1|vt_profiles_v1/` was
+  one it cannot expand. The finder now owns R10 in
+  `docs/state-machines/routines-and-path.md` (the dialog and the kept
+  results, two diagrams, its inventory entry and floor), not a
+  keysNotOwned line: the results carry a cross-day rule and a cross-tab
+  listener, which is what the atlas exists to show. The pattern is
+  `/vt_(?:voice_type|profiles)_v1/`. A first rewrite as
+  `(?:vt_voice_type_v1|vt_profiles_v1)` was still refused: the reader
+  starts matching at `vt_`.
+- **Root cause of a gap the rewrite exposed:** only the profile half of
+  that listener had a test. Dropping the result half left every test
+  green. The finder spec now keeps a result as another tab would and
+  expects the card to name it; VF47 drops that half and turns it red.
+- **Shared path: the sync test helper.** #66 added licence and billing
+  modules to `tests/node/sync-env.mjs` and this branch added planted
+  sources. Joined, `createBrowser` would have reached complexity 16; the
+  choice of modules is `loads(name, opts)`.
+- **Shared path: asset stamps.** Both branches stamped `styles.css` and
+  `app.js` 20261207b for different content. `--bump` run before the merge
+  commit cannot see the other side's manifests and chose 20261207b again;
+  run after it, it chose free stamps.
+- **The worker this merges against.** The live worker predates the three
+  finder events and drops each as unknown_event; the rest of a batch is
+  kept and the client never retries. Finder use is not counted until the
+  redeploy; nothing else changes.
 
 ## 14. Open gates
 

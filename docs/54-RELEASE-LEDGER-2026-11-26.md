@@ -495,6 +495,9 @@ moved to tests/node/evidence-gate.mjs and a new test refuses such imports.
 Mutants VTY1–50, GS1–28 and, on the final finder code, VF24, VF31,
 VF32 and VF36–46 killed locally (the other VF mutants in the previous round,
 on code not touched since).
+In merge group 2 the finder became R10 of #66's state-machine atlas, its
+storage pattern became one the atlas test can expand, and VF47 now guards
+the cross-tab redraw a kept result needs (docs/66 §13, merge round).
 
 ## 2026-12-07 — Pitch detector: noise, octave down and the live lag
 

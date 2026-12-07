@@ -13,6 +13,9 @@
  *  - its "how many subscribers each price needs" table (section 6), which is
  *    what a planted price must move break-even to;
  *  - the gap register's re-run with free invoicing (17);
+ *  - the owner's September money workbook, sheet "Price equilibrium" (private,
+ *    not in this repository): total kept a month at ten prices and four betas,
+ *    copied by hand from its cells, which the price scan must reproduce;
  *  - hand arithmetic, written out beside each value, for what the report never
  *    priced (Option B, the cohort, the ceilings).
  * The prices are read from js/billing-config.js as shipped, so the planted
@@ -21,7 +24,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { billingPrices, breakEven, DOC, docBlock, modelErrors, renderMarkdown, runModel } from "../../qa/launch/money-model.mjs";
+import { billingPrices, breakEven, DOC, docBlock, modelErrors, renderMarkdown, runModel, totalKept } from "../../qa/launch/money-model.mjs";
 
 const read = (rel) => readFileSync(new URL(`../../${rel}`, import.meta.url), "utf8");
 const CONFIG = read("js/billing-config.js");
@@ -94,7 +97,33 @@ test("the cohort, by hand: 12.67 teacher hours, S/ 101.33 of teacher and S/ 99.9
   close(c.teacher, 101.33, "teacher per learner");
   close(c.kept, 99.99, "kept per learner");
   close(c.ceilings.thirtyDay, 50, "cohort 30-day ceiling", 0.01);
-  assert.ok(c.ceilings.thirtyDay > 6 * runModel().B.ceilings.peruMonthly.thirtyDay, "the point of the cohort: it can pay several times more to win a customer than a founding subscription");
+  const r = runModel();
+  assert.equal(r.foundingOption, "A", "the founding price is Option A since the owner's decision of 2026-12-07");
+  assert.ok(c.ceilings.thirtyDay > 6 * r.A.ceilings.peruMonthly.thirtyDay, "the point of the cohort: it can pay several times more to win a customer than a founding subscription");
+});
+
+test("the price scan reproduces the September workbook's Price equilibrium cells, and its best price walks down as beta rises", () => {
+  const r = runModel();
+  const cell = (price, beta) => r.scan.rows.find((x) => x.price === price).total[r.betas.indexOf(beta)];
+  // Hand-copied from the workbook (Price equilibrium, rows 6 to 15, columns E, G, I, K).
+  for (const [price, beta, want] of [[9.9, 0.8, 987.621], [14.9, 2, 1668.857], [16.9, 1.6, 1580.331], [19.9, 1.2, 1516.990], [22.9, 0.8, 1548.404], [27.9, 2, 424.695], [30.9, 2, 0], [34.9, 1.6, 0]]) {
+    close(cell(price, beta), want, `S/ ${price} at beta ${beta}`, 0.01);
+  }
+  assert.deepEqual(r.scan.best, [22.9, 19.9, 16.9, 14.9], "the workbook's 'Best price' row");
+});
+
+test("S/ 14.90 beats S/ 19.90 only above beta 1.46 (straight line) or elasticity 1.08 (curve), and only if over 26.8% of its buyers are new", () => {
+  const r = runModel();
+  // Line: (15.1699 / 11.1071 - 1) x 19.9 / 5 = 0.36578 x 3.98 = 1.4558. Curve: ln(15.1699 / 11.1071) / ln(19.9 / 14.9) = 0.31175 / 0.28937 = 1.0773.
+  close(r.breakEvenBeta, 1.4558, "beta threshold", 0.001);
+  close(r.breakEvenElasticity, 1.0773, "elasticity threshold", 0.001);
+  close(r.stepDownShare, 0.2678, "share of S/ 14.90 buyers who must be new", 0.0001);
+  // Control: the threshold is where the scan's own totals cross, not a number that merely looks right.
+  for (const [beta, cheaperWins] of [[r.breakEvenBeta - 0.01, false], [r.breakEvenBeta + 0.01, true]]) {
+    assert.equal(totalKept(14.9, 19.9, beta, MODEL) > totalKept(19.9, 19.9, beta, MODEL), cheaperWins, `beta ${beta.toFixed(3)}`);
+  }
+  // Control: with no demand curve, at the threshold share the two prices keep the same money: 100 buyers at S/ 19.90, 100 / (1 - share) at S/ 14.90.
+  close((100 / (1 - r.stepDownShare)) * 11.1071086, 100 * 15.1698968, "equal money at the step-down share", 0.01);
 });
 
 test("the cost sheet: three scenarios, every line sourced, totals rising from lean to full", () => {

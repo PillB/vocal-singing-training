@@ -8,8 +8,8 @@
  *   node qa/launch/money-model.mjs --write    # refresh the tables in docs/launch/04-MONEY-AND-COSTS.md
  *
  * Option A's prices are read from js/billing-config.js by running it the way the
- * page does, and Option B, the founding offer, the cohort and the choir licence
- * from data/launch/offer.v1.json; every other input is in
+ * page does, and Option B (the step-down price), which option the founding
+ * offer sells, the cohort and the choir licence from data/launch/offer.v1.json; every other input is in
  * data/launch/money-model.v1.json with its source. Nothing here copies a price,
  * so a price changed in the config moves every number below it
  * (tests/node/money-model.test.mjs plants one).
@@ -199,6 +199,65 @@ export function modelErrors(model) {
   return out;
 }
 
+/**
+ * Buyers left at a Peru monthly price, out of `index` at the reference price,
+ * when demand is a straight line: a 1% rise above the reference loses `beta`%
+ * of the buyers, never fewer than none. This is the September money workbook's
+ * own demand curve (sheet "Price equilibrium"), so the scan can be checked
+ * against its cells.
+ */
+export function buyersLeft(price, reference, beta, index) {
+  return Math.max(0, index * (1 - (beta * (price - reference)) / reference));
+}
+
+/**
+ * Total kept a month at a price, for `index` buyers at the reference price.
+ * Fixed costs do not move with price, so the price with the largest total is
+ * the most profitable one.
+ */
+export function totalKept(price, reference, beta, model) {
+  return keptPen(price, model).kept * buyersLeft(price, reference, beta, model.scan.indexBuyers);
+}
+
+/**
+ * The beta above which the lower of two prices earns more, on the straight
+ * line. Below it the higher price wins: it loses fewer buyers than it gains
+ * in margin, because the fixed sol and the IGV take a larger share of a
+ * cheaper charge.
+ */
+export function breakEvenBeta(high, low, model) {
+  return (keptPen(high, model).kept / keptPen(low, model).kept - 1) * (high / (high - low));
+}
+
+/**
+ * The same threshold when demand is a curve with constant elasticity,
+ * (price / reference)^-elasticity, instead of a line. A cut gains more buyers
+ * on the curve, so the threshold is lower: the robustness check on the
+ * workbook's choice of a line.
+ */
+export function breakEvenElasticity(high, low, model) {
+  return Math.log(keptPen(high, model).kept / keptPen(low, model).kept) / Math.log(high / low);
+}
+
+/**
+ * The share of buyers at the lower price who would not buy at the higher one,
+ * above which the lower price earns more. It needs no demand curve: at the
+ * lower price everyone who said yes at the higher one still buys, plus the
+ * extra buyers, each keeping less. The outreach's step-down question measures
+ * exactly this share (data/launch/outreach-bar.v1.json, priceCheck).
+ */
+export function stepDownShare(high, low, model) {
+  return 1 - keptPen(low, model).kept / keptPen(high, model).kept;
+}
+
+/** Total kept at each candidate price and each beta, the reference price included, with the best price per beta. */
+export function priceScan(model, reference) {
+  const prices = [...new Set([...model.scan.pen, reference])].sort((a, b) => a - b);
+  const rows = prices.map((p) => ({ price: p, kept: keptPen(p, model).kept, total: model.scan.betas.map((b) => totalKept(p, reference, b, model)) }));
+  const best = model.scan.betas.map((_, j) => rows.reduce((a, r) => (r.total[j] > a.total[j] ? r : a)).price);
+  return { rows, best };
+}
+
 /** Every price the model needs: Option A from the config text, the rest from the offer file. */
 export function optionPrices(configSrc, offer) {
   return { A: billingPrices(configSrc), B: { ...offer.optionB } };
@@ -237,22 +296,31 @@ export function runModel(over = {}) {
   const cohort = cohortPerLearner(offer.cohort, model);
   const licence = choirLicence(offer.choirLicence, model);
   const costs = costSheet(model);
+  const founding = offer.founding.priceFrom === "B" ? B : A;
   return {
     fx: model.fx.penPerUsd,
     fixedMonthly: fixedMonthly(model),
     A,
     B,
+    foundingOption: offer.founding.priceFrom,
     bNeedsMoreSubscribers: A.kept.blended / B.kept.blended - 1,
+    scan: priceScan(model, A.prices.monthlyPen),
+    betas: model.scan.betas,
+    indexBuyers: model.scan.indexBuyers,
+    breakEvenBeta: breakEvenBeta(A.prices.monthlyPen, B.prices.monthlyPen, model),
+    breakEvenElasticity: breakEvenElasticity(A.prices.monthlyPen, B.prices.monthlyPen, model),
+    stepDownShare: stepDownShare(A.prices.monthlyPen, B.prices.monthlyPen, model),
     cohort: { ...cohort, ceilings: acquisitionCeilings(cohort.kept, cohort.kept, model) },
     licence: { ...licence, ceilings: acquisitionCeilings(licence.kept, licence.kept, model) },
     costs,
-    payback: payback(costs, B.kept.blended, cohort.kept * offer.cohort.learnersPerCohort, model.paybackSubscribers.values)
+    payback: payback(costs, founding.kept.blended, cohort.kept * offer.cohort.learnersPerCohort, model.paybackSubscribers.values)
   };
 }
 
 const sol = (n) => (Number.isFinite(n) ? `S/ ${n.toFixed(2)}` : "n/a");
 const pct = (n) => `${(n * 100).toFixed(0)}%`;
 const amount = (n) => (Number.isInteger(n) ? String(n) : n.toFixed(2));
+const whole = (n) => Math.round(n).toLocaleString("en-US");
 
 /** The option table: one row per option. */
 function optionRows(r) {
@@ -266,13 +334,20 @@ function optionRows(r) {
 /** The ceilings table: what one customer may cost to win, per offer. */
 function ceilingRows(r) {
   const row = (name, c) => `| ${name} | ${sol(c.thirtyDay)} | ${sol(c.thirtyDay1x)} | ${sol(c.lifetime)} |`;
+  const tag = (k) => (r.foundingOption === k ? " (founding)" : "");
   return [
-    row("Option A, Peru monthly", r.A.ceilings.peruMonthly),
-    row("Option B, Peru monthly (founding)", r.B.ceilings.peruMonthly),
-    row("Option B, Peru yearly (founding)", r.B.ceilings.peruYearly),
+    row(`Option A, Peru monthly${tag("A")}`, r.A.ceilings.peruMonthly),
+    row(`Option A, Peru yearly${tag("A")}`, r.A.ceilings.peruYearly),
+    row(`Option B, Peru monthly${tag("B")}`, r.B.ceilings.peruMonthly),
     row("4-week cohort, per learner", r.cohort.ceilings),
     row("Choir licence, per choir", r.licence.ceilings)
   ];
+}
+
+/** The price scan as rows: total kept a month at each price and beta, the best price in each column in bold. */
+function scanRows(r) {
+  const cell = (s, j) => (s.price === r.scan.best[j] ? `**${whole(s.total[j])}**` : whole(s.total[j]));
+  return r.scan.rows.map((s) => `| S/ ${amount(s.price)} | ${sol(s.kept)} | ${s.total.map((_, j) => cell(s, j)).join(" | ")} |`);
 }
 
 /** The cost sheet as rows: each line, then the totals. */
@@ -304,6 +379,14 @@ export function renderMarkdown(r) {
     ...optionRows(r),
     "",
     `Option B keeps ${pct(1 - 1 / (1 + r.bNeedsMoreSubscribers))} less per subscriber, so it needs ${pct(r.bNeedsMoreSubscribers)} more paying subscribers to earn what Option A earns.`,
+    "",
+    `Total kept a month at each Peru monthly price, with ${r.indexBuyers} buyers at S/ ${amount(r.A.prices.monthlyPen)} and demand a straight line: a 1% rise in price loses beta% of the buyers. Fixed costs do not move with price, so the bold entry in each column is the most profitable price:`,
+    "",
+    `| Peru monthly price | Kept | ${r.betas.map((b) => `beta ${b}`).join(" | ")} |`,
+    `|---|---|${r.betas.map(() => "---").join("|")}|`,
+    ...scanRows(r),
+    "",
+    `S/ ${amount(r.B.prices.monthlyPen)} earns more than S/ ${amount(r.A.prices.monthlyPen)} only when beta is above ${r.breakEvenBeta.toFixed(2)} on the line, or above ${r.breakEvenElasticity.toFixed(2)} if demand is a constant-elasticity curve instead. Without any curve: S/ ${amount(r.B.prices.monthlyPen)} earns more only if over ${pct(r.stepDownShare)} of its buyers would not have paid S/ ${amount(r.A.prices.monthlyPen)}.`,
     "",
     "| What one customer may cost to win | 30 days, pays for 2 | 30 days, pays for 1 | Lifetime ÷ 3 |",
     "|---|---|---|---|",

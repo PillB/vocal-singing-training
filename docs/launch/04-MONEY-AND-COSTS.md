@@ -4,9 +4,10 @@
 `qa/launch/money-model.mjs` from three files and nothing else:
 
 - **Option A's prices** from `js/billing-config.js`, run the way the page runs
-  it. Change a price there and every row below moves.
-- **Option B, the founding offer, the cohort and the choir licence** from
-  `data/launch/offer.v1.json`.
+  it. Change a price there and every row below moves. Since Pablo's decision
+  of 7 December 2026 these are also the founding price.
+- **Option B (the step-down price the outreach asks about), the founding
+  offer, the cohort and the choir licence** from `data/launch/offer.v1.json`.
 - **Everything else** (exchange rate, fees, IGV, mix, churn, fixed costs, the
   cost sheet) from `data/launch/money-model.v1.json`, each with its source.
   "Assumption" in a source means nobody has checked it; replace it with the
@@ -39,11 +40,28 @@ Exchange rate S/ 3.378 per US$. Fixed cost once registered: S/ 339.83 a month.
 
 Option B keeps 33% less per subscriber, so it needs 50% more paying subscribers to earn what Option A earns.
 
+Total kept a month at each Peru monthly price, with 100 buyers at S/ 19.90 and demand a straight line: a 1% rise in price loses beta% of the buyers. Fixed costs do not move with price, so the bold entry in each column is the most profitable price:
+
+| Peru monthly price | Kept | beta 0.8 | beta 1.2 | beta 1.6 | beta 2 |
+|---|---|---|---|---|---|
+| S/ 9.90 | S/ 7.04 | 988 | 1,129 | 1,271 | 1,412 |
+| S/ 12.90 | S/ 9.48 | 1,215 | 1,348 | 1,482 | 1,615 |
+| S/ 14.90 | S/ 11.11 | 1,334 | 1,446 | 1,557 | **1,669** |
+| S/ 16.90 | S/ 12.73 | 1,427 | 1,504 | **1,580** | 1,657 |
+| S/ 19.90 | S/ 15.17 | 1,517 | **1,517** | 1,517 | 1,517 |
+| S/ 22.90 | S/ 17.61 | **1,548** | 1,442 | 1,336 | 1,230 |
+| S/ 24.90 | S/ 19.23 | 1,537 | 1,343 | 1,150 | 957 |
+| S/ 27.90 | S/ 21.67 | 1,470 | 1,122 | 773 | 425 |
+| S/ 30.90 | S/ 24.11 | 1,345 | 812 | 279 | 0 |
+| S/ 34.90 | S/ 27.36 | 1,086 | 261 | 0 | 0 |
+
+S/ 14.90 earns more than S/ 19.90 only when beta is above 1.46 on the line, or above 1.08 if demand is a constant-elasticity curve instead. Without any curve: S/ 14.90 earns more only if over 27% of its buyers would not have paid S/ 19.90.
+
 | What one customer may cost to win | 30 days, pays for 2 | 30 days, pays for 1 | Lifetime ÷ 3 |
 |---|---|---|---|
-| Option A, Peru monthly | S/ 7.58 | S/ 15.17 | S/ 63.21 |
-| Option B, Peru monthly (founding) | S/ 5.55 | S/ 11.11 | S/ 46.28 |
-| Option B, Peru yearly (founding) | S/ 36.02 | S/ 72.05 | S/ 33.36 |
+| Option A, Peru monthly (founding) | S/ 7.58 | S/ 15.17 | S/ 63.21 |
+| Option A, Peru yearly (founding) | S/ 48.21 | S/ 96.43 | S/ 44.64 |
+| Option B, Peru monthly | S/ 5.55 | S/ 11.11 | S/ 46.28 |
 | 4-week cohort, per learner | S/ 50.00 | S/ 99.99 | S/ 33.33 |
 | Choir licence, per choir | S/ 239.20 | S/ 478.41 | S/ 159.47 |
 
@@ -66,12 +84,27 @@ Cohort: 12.7 teacher hours per cohort, S/ 101.33 of teacher per learner, S/ 99.9
 | Counsel (the brief in docs/launch/05) | oneOff | S/ 0.00 | S/ 1500.00 | S/ 3000.00 |
 | **One-off total** | | **S/ 0.00** | **S/ 12577.16** | **S/ 33695.20** |
 | **Monthly total** | | **S/ 0.00** | **S/ 269.83** | **S/ 339.83** |
-| Paid back at 50 founding subscribers | | nothing to repay | 48 months | 173 months |
-| Paid back at 100 founding subscribers | | nothing to repay | 16 months | 47 months |
+| Paid back at 50 founding subscribers | | nothing to repay | 24 months | 74 months |
+| Paid back at 100 founding subscribers | | nothing to repay | 10 months | 27 months |
 | …or by full cohorts of the 4-week offer | | 0 | 13 | 34 |
 <!-- money-model:end -->
 
 ## How to read them
+
+**Which price earns most.** The scan is the September workbook's own
+"Price equilibrium" sheet, recomputed: the same ten prices, the same four
+betas, the same straight-line demand indexed to 100 buyers at today's price,
+and the test checks eight of its cells. Nobody knows beta for this product, so
+the answer is a band, as the workbook said in September: the best price walks
+from S/ 22.90 at beta 0.8 down to S/ 14.90 at beta 2.0, and S/ 19.90 is best at
+1.2. What moves the decision is the threshold: **S/ 14.90 earns more only if a
+1% price rise loses more than 1.46% of buyers** (1.08 if demand is a curve
+instead of a line). Adapty's 2026 report finds Education has the flattest price
+curve of any app category, which puts this product below the threshold, not
+above it. The last line needs no demand curve at all, and it is what the
+outreach measures: S/ 14.90 earns more only if more than 27% of the people who
+would buy at S/ 14.90 would not buy at S/ 19.90 (`lower_price_share` in
+`data/launch/outreach-bar.v1.json`).
 
 **Break-even.** Fixed cost once registered (contador S/ 250, invoicing
 S/ 70, Cloudflare US$ 5, domain) over what one subscriber leaves a month. The
@@ -93,8 +126,8 @@ worst case the September report tabled.
   docs/35-PRICING.md cites. Neither is measured: no subscriber exists.
 
 What the ceilings say, plainly: **a founding monthly subscriber can pay for
-about S/ 5.55 of acquisition in its first month.** No paid channel buys a
-paying customer for that. Paid acquisition only becomes possible through the
+about S/ 7.58 of acquisition in its first month** (S/ 5.55 at S/ 14.90). No
+paid channel buys a paying customer for that. Paid acquisition only becomes possible through the
 yearly plan (paid up front) or the cohort (S/ 50 to S/ 100 per learner).
 That is the case for a higher-priced offer: not that it earns more, but that
 it can pay for the next customer.
@@ -113,8 +146,9 @@ it can pay for the next customer.
 
 **The payback rows are the uncomfortable finding.** At the founding price the
 base scenario's one-off costs (S/ 12,577, three fifths of it the review and the
-penetration test) take about four years to repay at 50 subscribers and 16
-months at 100. Thirteen full cohorts would pay for them instead. So the order
+penetration test) take about two years to repay at 50 subscribers and 10
+months at 100 (four years and 16 months at S/ 14.90). Thirteen full cohorts
+would pay for them instead. So the order
 that does not lose money is: outreach in the lean scenario, then the cohort
 (which needs a teacher, not a payment rail on the app's own code), then the
 review and the test, then the rail.
@@ -145,3 +179,5 @@ review and the test, then the rail.
 | Refurbished iPhone 11, S/ 969 lowest, S/ 1,109 to 1,227 typical | [falabella.com.pe](https://www.falabella.com.pe/falabella-pe/shop/iphone-11-reacondicionado) |
 | "A pentest for a simple web app on a single server costs around $5,000" (updated 12 Nov 2026) | [getastra.com](https://www.getastra.com/blog/penetration-testing/cost/) |
 | Mercado Pago, the contador, invoicing, the domain, the 60/30 mix, 8% churn | `VOCAL-STUDIO-SETUP-AND-MONEY.md` (project files), 22 Sep 2026, re-read 3 Nov 2026 |
+| The price scan's prices, betas and straight-line demand | The September money workbook (project files, private), sheet "Price equilibrium" |
+| "Education has the flattest pricing curve of any category" | [Adapty, State of in-app subscriptions 2026](https://adapty.io/state-of-in-app-subscriptions/) (12 Mar 2026) |

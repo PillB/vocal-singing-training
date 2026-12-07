@@ -2603,7 +2603,15 @@ MUTANTS.claims.push(...[
   ["OF14 the outreach report uses a 95% interval at each of two looks", "qa/launch/outreach-report.mjs", "const interval = wilson(k, look, metric.z);", "const interval = wilson(k, look);", OUTREACH],
   ["OF15 the outreach log accepts phone numbers and emails", "qa/launch/outreach-report.mjs", "if (personal.length) out.push(", "if (false) out.push(", OUTREACH],
   ["OF16 the outreach report runs with no bar at all", "qa/launch/outreach-report.mjs", '  if (!bar) return ["no pre-committed bar: commit data/launch/outreach-bar.v1.json before the first message"];\n', "  if (!bar) return [];\n", OUTREACH],
-  ["OF17 the outreach log takes 2026-02-30 as a date (Date.parse rolls it into March)", "qa/launch/outreach-report.mjs", " && new Date(`${v}T00:00:00Z`).toISOString().slice(0, 10) === v;", ";", OUTREACH]
+  ["OF17 the outreach log takes 2026-02-30 as a date (Date.parse rolls it into March)", "qa/launch/outreach-report.mjs", " && new Date(`${v}T00:00:00Z`).toISOString().slice(0, 10) === v;", ";", OUTREACH],
+  ["OF18 the founding offer is priced from Option B while the messages and docs/41 say S/ 19.90", "data/launch/offer.v1.json", '"priceFrom": "A",', '"priceFrom": "B",', OFFER],
+  ["OF19 the step-down question stops saying it is not an offer, so S/ 14.90 reads as a price on sale", "docs/launch/02-OUTREACH-ES.md", "solo para decidir el precio (no es una oferta):", "solo para decidir el precio:", OFFER],
+  ["OF20 the price scan lets demand go below zero buyers", "qa/launch/money-model.mjs", "return Math.max(0, index * (1 - (beta * (price - reference)) / reference));", "return index * (1 - (beta * (price - reference)) / reference);", MONEY],
+  ["OF21 the beta threshold scales by the lower price instead of the higher", "qa/launch/money-model.mjs", "* (high / (high - low));", "* (low / (high - low));", MONEY],
+  ["OF22 the step-down share is inverted (kept ratio instead of one minus it)", "qa/launch/money-model.mjs", "return 1 - keptPen(low, model).kept / keptPen(high, model).kept;", "return keptPen(low, model).kept / keptPen(high, model).kept;", OUTREACH],
+  ["OF23 the log takes a yes at S/ 14.90 from someone who said yes at S/ 19.90", "qa/launch/outreach-report.mjs", "if (row.yes_at_price_on && row.yes_at_lower_on) out.push(", "if (false) out.push(", OUTREACH],
+  ["OF24 docs/41's newest row records another option than the offer file", "docs/41-PRO-VS-FREE.md", "| 2026-12-07 | A (prices only", "| 2026-12-07 | B (prices only", OFFER],
+  ["OF25 the price check's bar is loosened so S/ 14.90 wins on a few yeses", "data/launch/outreach-bar.v1.json", '"bar": 0.2678,', '"bar": 0.1,', OUTREACH]
 ].map(([name, file, from, to, spec]) => ({ name, file, from, to, cmd: node([spec]) })));
 
 export const DEFAULT_SETS = ["audio", "pitch", "lint", "coaching", "sets", "ledger", "mpPaid", "claims", "path", "curriculum", "guards", "ops"];

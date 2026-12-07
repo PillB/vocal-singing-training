@@ -202,5 +202,27 @@
       100
     ],
     "source": "illustration: how long the one-off costs take to recover at 50 and 100 paying subscribers on the founding price"
+  },
+  "scan": {
+    "pen": [
+      9.9,
+      12.9,
+      14.9,
+      16.9,
+      19.9,
+      22.9,
+      24.9,
+      27.9,
+      30.9,
+      34.9
+    ],
+    "betas": [
+      0.8,
+      1.2,
+      1.6,
+      2
+    ],
+    "indexBuyers": 100,
+    "source": "The owner's September money workbook (private, not in this repository), sheet 'Price equilibrium': the same prices, the same four betas and the same straight-line demand indexed to 100 buyers at the current price, so tests/node/money-model.test.mjs checks this scan against the workbook's cells. No elasticity has been measured for this product. Adapty 2026 reports Education has the flattest price curve of any category (charging more barely moves lifetime value), which puts it near the middle of this range, not at its top."
   }
 }

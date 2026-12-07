@@ -62,32 +62,39 @@ eso es una venta que exige comprobante y, por tanto, RUC?
 
 ### 3. El precio de fundador
 
-**Hechos.** Las primeras 100 personas pagarían S/ 14.90 al mes, y el mensaje
-dice que ese precio «no te sube mientras mantengas tu suscripción». Los
-términos dicen hoy que la suscripción se renueva «al precio vigente».
+**Hechos.** Las primeras 100 personas pagarían S/ 19.90 al mes o S/ 119.90 al
+año (el precio de lista de hoy), y el mensaje dice que ese precio «no te sube
+mientras mantengas tu suscripción; si algún día baja, pagas el más bajo». Los
+términos dicen hoy que la suscripción se renueva «al precio vigente». A
+quien dice que no o tal vez se le pregunta una vez, diciendo que no es una
+oferta, si S/ 14.90 cambiaría su respuesta: es para decidir el precio.
 
 **Pregunta.** ¿Basta con añadir esta cláusula a los términos, en los dos
 idiomas? ¿Qué pasa si sube un impuesto (por ejemplo, el IGV), o si el servicio
-cierra?
+cierra? ¿La pregunta por S/ 14.90 crea alguna obligación de vender a ese
+precio a quien dijo que sí?
 
 **Borrador.**
 
 > **Precio de fundador.** Si te suscribiste con precio de fundador, ese
 > precio no sube mientras tu suscripción siga activa sin interrupción: se
 > renueva al mismo monto aunque el precio para personas nuevas sea mayor. Si
-> cancelas y vuelves a suscribirte más tarde, pagas el precio vigente en ese
-> momento.
+> el precio para personas nuevas baja por debajo del tuyo, desde tu siguiente
+> renovación pagas el más bajo. Si cancelas y vuelves a suscribirte más tarde,
+> pagas el precio vigente en ese momento.
 >
 > **Founding price.** If you subscribed at a founding price, that price does
 > not rise while your subscription stays active without a break: it renews at
-> the same amount even if the price for new members is higher. If you cancel
-> and subscribe again later, you pay the price in force then.
+> the same amount even if the price for new members is higher. If the price
+> for new members falls below yours, you pay the lower one from your next
+> renewal. If you cancel and subscribe again later, you pay the price in force
+> then.
 
 ### 4. Escasez y precio de referencia
 
 **Hechos.** La oferta dice «las primeras 100 personas». Nunca se ha cobrado
-ningún precio, así que los mensajes no dicen «antes S/ 19.90» ni «25% de
-descuento».
+ningún precio, así que los mensajes no dicen «antes S/ 29.90» ni «25% de
+descuento», y el precio de fundador es el mismo de lista.
 
 **Pregunta.** ¿Es correcto no mencionar un precio anterior que nunca se
 cobró? ¿Qué hace falta para que «las primeras 100» no sea publicidad engañosa

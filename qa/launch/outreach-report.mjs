@@ -22,8 +22,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { wilson } from "../../workers/entitlements/src/stats.js";
 
-export const COLUMNS = ["contact_id", "segment", "channel", "sent_on", "delivered", "replied_on", "yes_at_price_on", "paid_on", "declined_on", "cohort_interest", "objection", "songs"];
-const DATE_COLUMNS = ["sent_on", "replied_on", "yes_at_price_on", "paid_on", "declined_on"];
+export const COLUMNS = ["contact_id", "segment", "channel", "sent_on", "delivered", "replied_on", "yes_at_price_on", "yes_at_lower_on", "paid_on", "declined_on", "cohort_interest", "objection", "songs"];
+const DATE_COLUMNS = ["sent_on", "replied_on", "yes_at_price_on", "yes_at_lower_on", "paid_on", "declined_on"];
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 const PERSONAL = [/[^\s@]+@[^\s@]+\.[^\s@]+/, /\+?\d[\d\s().-]{7,}\d/];
 
@@ -68,6 +68,18 @@ export function parseLog(text) {
 /** A real calendar day as YYYY-MM-DD: Date.parse alone takes 2026-02-30 and rolls it into March. */
 const isDate = (v) => ISO_DATE.test(v) && !Number.isNaN(Date.parse(`${v}T00:00:00Z`)) && new Date(`${v}T00:00:00Z`).toISOString().slice(0, 10) === v;
 
+/**
+ * Answers one person cannot give together. The lower price is asked only of
+ * someone who did not say yes at the founding price, and a yes at either price
+ * is not a decline.
+ */
+function conflictErrors(row) {
+  const out = [];
+  if (row.yes_at_price_on && row.yes_at_lower_on) out.push("yes_at_lower_on is for people who did not say yes at the founding price: a yes at the founding price is never asked the lower one");
+  if ((row.yes_at_price_on || row.yes_at_lower_on) && row.declined_on) out.push("a contact cannot both say yes and decline: keep the later answer");
+  return out;
+}
+
 /** Problems with one row's dates: format, and the funnel's order (sent, replied, yes, paid). */
 function dateErrors(row) {
   const out = [];
@@ -75,13 +87,12 @@ function dateErrors(row) {
     if (row[c] && !isDate(row[c])) out.push(`${c} "${row[c]}" is not a YYYY-MM-DD date`);
   }
   if (!row.sent_on) out.push("sent_on is empty: a row is a message that was sent");
-  const order = [["sent_on", "replied_on"], ["replied_on", "yes_at_price_on"], ["yes_at_price_on", "paid_on"], ["sent_on", "declined_on"]];
+  const order = [["sent_on", "replied_on"], ["replied_on", "yes_at_price_on"], ["replied_on", "yes_at_lower_on"], ["yes_at_price_on", "paid_on"], ["sent_on", "declined_on"]];
   for (const [a, b] of order) {
     if (row[b] && !row[a]) out.push(`${b} is set but ${a} is not`);
     else if (row[a] && row[b] && row[b] < row[a]) out.push(`${b} (${row[b]}) is before ${a} (${row[a]})`);
   }
-  if (row.yes_at_price_on && row.declined_on) out.push("a contact cannot both say yes and decline: keep the later answer");
-  return out;
+  return [...out, ...conflictErrors(row)];
 }
 
 /** Problems with one row's fixed-vocabulary cells and any cell that looks like a real person's details. */
@@ -115,12 +126,18 @@ export function validateRows(rows, bar) {
   return out;
 }
 
-/** Problems with any metric's shape: which segments it counts, and columns that exist. */
+/**
+ * Problems with any metric's shape: which segments it counts, and columns that
+ * exist. The denominator is "delivered", one column, or a list of columns (a
+ * row counts when any of them is set).
+ */
 function shapeErrors(m) {
   const out = [];
   if (!Array.isArray(m.segments) || !m.segments.length) out.push(`${m.id}: segments must list the segments it counts`);
   if (!COLUMNS.includes(m.numerator)) out.push(`${m.id}: numerator "${m.numerator}" is not a column of the log`);
-  if (m.denominator !== "delivered" && !COLUMNS.includes(m.denominator)) out.push(`${m.id}: denominator "${m.denominator}" is not "delivered" or a column of the log`);
+  const den = m.denominator === "delivered" ? [] : [].concat(m.denominator);
+  for (const c of den) if (!COLUMNS.includes(c)) out.push(`${m.id}: denominator "${c}" is not "delivered" or a column of the log`);
+  if (den.length && !den.includes(m.numerator)) out.push(`${m.id}: the numerator ${m.numerator} must be one of the denominator's columns, or the share can pass 100%`);
   return out;
 }
 
@@ -169,7 +186,8 @@ export function precommitErrors(bar, rows, barCommitDates) {
 /** The rows a metric counts, in the order they were sent (then by id, so ties are stable). */
 function metricRows(rows, metric) {
   const inSegment = rows.filter((r) => metric.segments.includes(r.segment));
-  const base = metric.denominator === "delivered" ? inSegment.filter((r) => r.delivered === "yes") : inSegment.filter((r) => r[metric.denominator]);
+  const den = [].concat(metric.denominator);
+  const base = metric.denominator === "delivered" ? inSegment.filter((r) => r.delivered === "yes") : inSegment.filter((r) => den.some((c) => r[c]));
   return base.slice().sort((a, b) => (a.sent_on === b.sent_on ? a.contact_id.localeCompare(b.contact_id) : a.sent_on < b.sent_on ? -1 : 1));
 }
 
@@ -197,7 +215,9 @@ export function summarize(rows, bar) {
     const sorted = metricRows(rows, m);
     const k = sorted.filter((r) => r[m.numerator]).length;
     const running = wilson(k, sorted.length, m.z || 1.959964);
-    return { id: m.id, k, n: sorted.length, running, ...(m.decides ? { verdict: decide(sorted, m) } : {}) };
+    if (!m.decides) return { id: m.id, k, n: sorted.length, running };
+    const verdict = decide(sorted, m);
+    return { id: m.id, k, n: sorted.length, running, verdict: { ...verdict, means: meaning(verdict.decision, m) } };
   });
 }
 
@@ -235,13 +255,19 @@ export function report(csv, bar, barCommitDates) {
 
 const share = (x) => (x === null || x === undefined ? "n/a" : `${(x * 100).toFixed(1)}%`);
 
+/** What a decision means for this metric, in the bar's own words. */
+export function meaning(decision, metric) {
+  const text = { go: metric.go, stop: metric.stop, rework: metric.atLastLook }[decision];
+  return text ? `: ${text}` : "";
+}
+
 /** The report as markdown. */
 export function renderReport(r) {
   if (!r.ok) return ["Not reported. Fix these first:", ...r.errors.map((e) => `- ${e}`)].join("\n");
   const lines = [r.precommitVerified ? "Bar checked against git: committed before the first message and unchanged since." : "Bar date checked; its git history could not be read, so 'unchanged since' is unverified."];
   for (const m of r.metrics) {
     lines.push(`- ${m.id}: ${m.k} of ${m.n} (${share(m.running.rate)}, interval ${share(m.running.lo)} to ${share(m.running.hi)})`);
-    if (m.verdict) lines.push(`  decision: **${m.verdict.decision}**${m.verdict.look ? ` at the look of ${m.verdict.look} (${m.verdict.k} of ${m.verdict.look}, ${share(m.verdict.interval.lo)} to ${share(m.verdict.interval.hi)})` : ""}`);
+    if (m.verdict) lines.push(`  decision: **${m.verdict.decision}**${m.verdict.look ? ` at the look of ${m.verdict.look} (${m.verdict.k} of ${m.verdict.look}, ${share(m.verdict.interval.lo)} to ${share(m.verdict.interval.hi)})` : ""}${m.verdict.means}`);
   }
   lines.push(`- songs named: ${r.songs.slice(0, 10).map(([s, n]) => `${s} (${n})`).join(", ") || "none yet"}`);
   lines.push(`- objections: ${r.objections.map(([s, n]) => `${s} ${n}`).join(", ") || "none yet"}`);

@@ -9,8 +9,10 @@ del primer mensaje.
 
 Los bloques de texto de este archivo los revisa
 `tests/node/offer-consistency.test.mjs`: solo pueden nombrar la garantía de
-14 días de los términos y los precios de `data/launch/offer.v1.json`, tienen
-que preguntar por canciones y no pueden prometer un precio «de por vida», un
+14 días de los términos y los precios de `js/billing-config.js` (el precio
+de fundador, decidido el 7 de diciembre) y de `data/launch/offer.v1.json`,
+tienen que preguntar por canciones, solo pueden nombrar S/ 14.90 en una
+pregunta que diga que no es una oferta, y no pueden prometer un precio «de por vida», un
 precio «antes» que nunca se cobró, un coach con IA ni un resultado. Si
 cambias un mensaje, corre `node --test tests/node/offer-consistency.test.mjs`.
 
@@ -39,8 +41,8 @@ cambias un mensaje, corre `node --test tests/node/offer-consistency.test.mjs`.
 
 | Segmento | Quiénes | Cuántos (meta) | Mensajes |
 |---|---|---|---|
-| A | Amigos y familia que cantan o quieren cantar | unos 60 | 1, luego 2 y 5 a quien responde |
-| B | Integrantes de coros y cantantes aficionados | unos 40 | 3, luego 2 y 5 |
+| A | Amigos y familia que cantan o quieren cantar | unos 60 | 1, luego 2 (y 2b si dice que no o tal vez) y 5 a quien responde |
+| B | Integrantes de coros y cantantes aficionados | unos 40 | 3, luego 2 (y 2b) y 5 |
 | C | Directores de coro y profesores de canto | unos 15 | 4, luego 6 o 7 |
 
 La meta se juzga sobre los segmentos A y B (los primeros 100 mensajes
@@ -64,9 +66,19 @@ Si quieres probarla: {enlace}
 ```text
 ¡Gracias! Anoto «{canción}». Estoy juntando las canciones que más me piden para decidir qué preparar primero.
 
-Una cosa más. Practicar es gratis y sin límite de minutos; Pro suma extras: un gráfico de tus últimos 28 días, un resumen escrito para tu profe y metas por semana. Cuando abra los pagos, las primeras 100 personas tendrán precio de fundador para Pro: S/ 14.90 al mes, y ese precio no te sube mientras mantengas tu suscripción. Si pagas y no te convence, me escribes dentro de los 14 días y te devuelvo todo, sin preguntas.
+Una cosa más. Practicar es gratis y sin límite de minutos; Pro suma extras: un gráfico de tus últimos 28 días, un resumen escrito para tu profe y metas por semana. Cuando abra los pagos, las primeras 100 personas tendrán precio de fundador para Pro: S/ 19.90 al mes (o S/ 119.90 al año), y ese precio no te sube mientras mantengas tu suscripción; si algún día baja, pagas el más bajo. Si pagas y no te convence, me escribes dentro de los 14 días y te devuelvo todo, sin preguntas.
 
 Hoy no se cobra nada. ¿Te guardo un lugar de fundador? Con un sí o un no me basta.
+```
+
+### 2b. A quien dijo que no o tal vez al 2 (A y B): la pregunta del precio
+
+Una sola vez, y solo si respondió que no o tal vez; a quien dijo que sí no se
+le pregunta. Es una pregunta para decidir el precio, no una rebaja: si la
+persona dice que sí, se anota en `yes_at_lower_on` y no se le promete nada.
+
+```text
+Gracias por decírmelo, me ayuda mucho. Una pregunta honesta, solo para decidir el precio (no es una oferta): si Pro costara S/ 14.90 al mes, ¿cambiaría tu respuesta? Con un sí o un no me basta.
 ```
 
 ### 3. Coros y cantantes (B): primer mensaje
@@ -144,12 +156,14 @@ vergüenza de que te escuchen. Anota cada una en la columna `objection`.
 | Enviaste el mensaje 1, 3 o 4 | `sent_on` (fecha), `delivered` = yes (no si rebotó o el número no existe) |
 | Respondió algo | `replied_on` |
 | Nombró canciones | `songs`, separadas por `;` |
-| Dijo que sí al lugar de fundador a S/ 14.90 | `yes_at_price_on` |
-| Dijo que no, o pidió no recibir más | `declined_on` y, si dio una razón, `objection` |
+| Dijo que sí al lugar de fundador a S/ 19.90 | `yes_at_price_on` |
+| Dijo que no o tal vez al 2, y que sí a S/ 14.90 en el 2b | `yes_at_lower_on` (y `objection` = price) |
+| Dijo que no también a S/ 14.90, o pidió no recibir más | `declined_on` y, si dio una razón, `objection` |
 | Respondió al reto de 4 semanas | `cohort_interest` = yes, no o maybe |
 | Pagó (cuando haya pagos) | `paid_on` |
 
-Un «tal vez» al lugar de fundador no es un sí: déjalo sin `yes_at_price_on`.
+Un «tal vez» al lugar de fundador no es un sí: déjalo sin `yes_at_price_on` y
+hazle la pregunta 2b. Un «tal vez» a S/ 14.90 tampoco es un sí.
 Un sí entusiasta de alguien que no canta cuenta igual: la meta es baja
 precisamente porque un sí sin dinero vale poco.
 
@@ -173,8 +187,12 @@ experiencia (docs/48, sección 10).
 - **«De por vida» o «para siempre».** Los términos no lo prometen, y el 22 de
   noviembre se decidió no prometer el futuro en la copia (docs/41 y docs/48).
   Di «mientras mantengas tu suscripción».
-- **«Antes S/ 19.90» o «25% de descuento».** Nunca se ha cobrado ningún
+- **«Antes S/ 29.90» o «25% de descuento».** Nunca se ha cobrado ningún
   precio, así que no hay un «antes» (pregunta 4 para el abogado).
+- **S/ 14.90 como oferta.** Solo como la pregunta 2b, que dice «no es una
+  oferta». Si la meta del precio
+  ([03-TRACKING-SHEET.md](03-TRACKING-SHEET.md)) dice que S/ 14.90 gana, el
+  precio de fundador cambia para todos, y nadie paga más que otro.
 - **«Coach con IA».** La app no tiene uno.
 - **«Aprende a cantar en 4 semanas» o «pierde el miedo».** No hay evidencia
   de que la app lo logre (docs/48, sección 5).

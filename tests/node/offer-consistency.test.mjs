@@ -24,10 +24,15 @@
  *  - every refund length (terms es/en, twice each) and the offer's guarantee
  *    are one number;
  *  - the outreach messages promise only that guarantee, only the offer's
- *    prices, ask about songs, and never promise a price "for life", a
- *    reference price never charged, an AI coach, or a result;
+ *    prices (the founding price read from js/billing-config.js when the
+ *    founding offer is Option A, as recorded on 2026-12-07), ask about songs,
+ *    name the lower step-down price only in a question that says it is not
+ *    an offer, and never promise a price "for life", a reference price never
+ *    charged, an AI coach, or a result;
  *  - the founding offer cannot be marked on sale while the terms still say a
- *    renewal is charged at the price then in force.
+ *    renewal is charged at the price then in force;
+ *  - the decision the offer file records is the newest dated row of docs/41's
+ *    decision record, with the same option and the founding prices.
  * A reading that finds nothing fails: a reworded heading must update this
  * test, never switch it off.
  */
@@ -36,6 +41,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
 import { DEFAULT_TRIAL_DAYS, TRIAL_ARMS } from "../../workers/entitlements/src/grants.js";
+import { billingPrices } from "../../qa/launch/money-model.mjs";
 
 const read = (rel) => readFileSync(new URL(`../../${rel}`, import.meta.url), "utf8");
 
@@ -93,9 +99,28 @@ function oneValue(label, tagged) {
   return [`${label} disagree: ${tagged.map((t) => `${t.what} says ${t.n}`).join("; ")}`];
 }
 
-/** The message blocks of the outreach file: each ```text fence is one message as it is sent. */
+/**
+ * The message blocks of the outreach file: each ```text fence is one message
+ * as it is sent, labelled with the number of the heading above it ("2b"), so
+ * a problem names the message Pablo sees.
+ */
 export function messageBlocks(md) {
-  return [...md.matchAll(/```text\n([\s\S]*?)```/g)].map((m) => m[1]);
+  return [...md.matchAll(/```text\n([\s\S]*?)```/g)].map((m, i) => {
+    const heading = [...md.slice(0, m.index).matchAll(/^###\s+(\S+?)\.?\s/gm)].at(-1);
+    return { label: heading ? heading[1] : `block ${i + 1}`, text: m[1] };
+  });
+}
+
+/**
+ * The prices the messages may name. The founding price is Option A's, read
+ * from the config the page runs, or Option B's from the offer file; the
+ * step-down price is Option B's monthly, asked about only when the founding
+ * price is A.
+ */
+export function offerPrices(offer, configSrc) {
+  const founding = offer.founding.priceFrom === "A" ? billingPrices(configSrc) : offer.optionB;
+  const stepDown = offer.founding.priceFrom === "A" ? offer.optionB.monthlyPen : null;
+  return { founding, stepDown };
 }
 
 /** Promises a message may not make, with the reason a reviewer gets. */
@@ -112,31 +137,44 @@ export const FORBIDDEN = [
  * of a trial must name the trial length. Other day counts (Pro's 28-day chart)
  * are not promises about the offer.
  */
-function dayProblems(block, i, refundDays, trialDays) {
+function dayProblems(block, label, refundDays, trialDays) {
   const out = [];
   for (const sentence of block.split(/(?<=[.!?])\s+|\n+/)) {
     const days = [...sentence.matchAll(/(\d+)\s+días/g)].map((m) => Number(m[1]));
     const want = /devuel|devoluci|reembols|garant/i.test(sentence) ? refundDays : /prueba/i.test(sentence) ? trialDays : null;
-    for (const d of days) if (want !== null && d !== want) out.push(`message ${i + 1} names ${d} días where the offer's window is ${want}: "${sentence.trim()}"`);
+    for (const d of days) if (want !== null && d !== want) out.push(`message ${label} names ${d} días where the offer's window is ${want}: "${sentence.trim()}"`);
   }
   return out;
 }
 
-/** Problems in the outreach messages against the offer, the terms' refund window and the trial length. */
-export function outreachProblems(md, offer, refundDays, trialDays) {
+/** Problems in one message's amounts: only allowed prices, and the step-down price only as a question that is not an offer. */
+function priceProblems(b, allowed, stepDown) {
+  const out = [];
+  for (const m of b.text.matchAll(/S\/\s?(\d+(?:\.\d+)?)/g)) if (!allowed.has(Number(m[1]))) out.push(`message ${b.label} names S/ ${m[1]}, which is not a price in data/launch/offer.v1.json or js/billing-config.js`);
+  const stepDownNamed = stepDown !== null && b.text.includes(`S/ ${stepDown.toFixed(2)}`);
+  if (stepDownNamed && !/no es una oferta/i.test(b.text)) out.push(`message ${b.label} names the step-down price S/ ${stepDown.toFixed(2)} without saying "no es una oferta": it is a question to decide the price, never a price on offer`);
+  return out;
+}
+
+/**
+ * Problems in the outreach messages against the offer, the terms' refund
+ * window and the trial length.
+ * @param {{founding: {monthlyPen: number, yearlyPen: number}, stepDown: number|null}} prices From offerPrices.
+ */
+export function outreachProblems(md, offer, refundDays, trialDays, prices) {
   const blocks = messageBlocks(md);
   if (!blocks.length) return ["the outreach file has no ```text message blocks to check"];
-  // Every amount a message may name: the founding prices, the cohort, the licence, and the teacher's hourly rate.
-  const prices = new Set([offer.optionB.monthlyPen, offer.optionB.yearlyPen, offer.cohort.pricePen, offer.choirLicence.pricePenPerYear, offer.cohort.teacherRatePenPerHour]);
+  // Every amount a message may name: the founding prices, the step-down question, the cohort, the licence, and the teacher's hourly rate.
+  const allowed = new Set([prices.founding.monthlyPen, prices.founding.yearlyPen, prices.stepDown, offer.cohort.pricePen, offer.choirLicence.pricePenPerYear, offer.cohort.teacherRatePenPerHour].filter((n) => n !== null));
   const out = [];
-  blocks.forEach((b, i) => {
-    out.push(...dayProblems(b, i, refundDays, trialDays));
-    for (const m of b.matchAll(/S\/\s?(\d+(?:\.\d+)?)/g)) if (!prices.has(Number(m[1]))) out.push(`message ${i + 1} names S/ ${m[1]}, which is not a price in data/launch/offer.v1.json`);
-    for (const [re, why] of FORBIDDEN) if (re.test(b)) out.push(`message ${i + 1}: ${why}`);
-  });
-  const all = blocks.join("\n");
-  const founding = offer.optionB.monthlyPen.toFixed(2);
+  for (const b of blocks) {
+    out.push(...dayProblems(b.text, b.label, refundDays, trialDays), ...priceProblems(b, allowed, prices.stepDown));
+    for (const [re, why] of FORBIDDEN) if (re.test(b.text)) out.push(`message ${b.label}: ${why}`);
+  }
+  const all = blocks.map((b) => b.text).join("\n");
+  const founding = prices.founding.monthlyPen.toFixed(2);
   if (!all.includes(`S/ ${founding}`)) out.push(`no message states the founding price S/ ${founding}`);
+  if (prices.stepDown !== null && !all.includes(`S/ ${prices.stepDown.toFixed(2)}`)) out.push(`no message asks about the step-down price S/ ${prices.stepDown.toFixed(2)}, so the outreach cannot validate the founding price (lower_price_share in data/launch/outreach-bar.v1.json)`);
   if (!new RegExp(`${refundDays}\\s+días`).test(all)) out.push(`no message states the ${refundDays}-day refund guarantee`);
   if (!/canci[oó]n/i.test(all)) out.push("no message asks which songs people want to sing");
   return out;
@@ -149,6 +187,31 @@ export function foundingProblems(offer, termsHtml) {
   const out = [];
   if (!/precio de fundador/i.test(t.es)) out.push("the founding offer is on sale but the Spanish terms have no 'precio de fundador' clause (they renew 'al precio vigente')");
   if (!/founding price/i.test(t.en)) out.push("the founding offer is on sale but the English terms have no 'founding price' clause (they renew 'at the price then in force')");
+  return out;
+}
+
+/** The rows of docs/41's decision record table, oldest first. */
+export function decisionRows(md) {
+  const at = md.indexOf("## Decision record");
+  if (at < 0) return null;
+  const rows = md.slice(at).split("\n").filter((l) => /^\|\s*\d{4}-\d{2}-\d{2}\s*\|/.test(l));
+  return rows.map((l) => {
+    const [date, option, monthly, yearly] = l.split("|").slice(1).map((c) => c.trim());
+    return { date, option, monthly, yearly };
+  });
+}
+
+/** Problems when the offer file's recorded decision is not docs/41's newest row, or names other prices. */
+export function decisionProblems(offer, docs41, prices) {
+  if (offer.decision?.status !== "recorded") return [];
+  const rows = decisionRows(docs41);
+  if (!rows) return ["docs/41 has no 'Decision record' section"];
+  const last = rows.at(-1);
+  if (!last) return [`data/launch/offer.v1.json records option ${offer.decision.chosen} on ${offer.decision.recordedOn}, but docs/41's decision record has no dated row`];
+  const out = [];
+  if (last.date !== offer.decision.recordedOn || !last.option.startsWith(offer.decision.chosen)) out.push(`docs/41's newest decision is ${last.option} on ${last.date}, but data/launch/offer.v1.json records ${offer.decision.chosen} on ${offer.decision.recordedOn}`);
+  if (!last.monthly.includes(`S/ ${prices.founding.monthlyPen.toFixed(2)}`)) out.push(`docs/41's newest decision names ${last.monthly}, not the founding price S/ ${prices.founding.monthlyPen.toFixed(2)}`);
+  if (!last.yearly.includes(`S/ ${prices.founding.yearlyPen.toFixed(2)}`)) out.push(`docs/41's newest decision names ${last.yearly}, not the founding yearly price S/ ${prices.founding.yearlyPen.toFixed(2)}`);
   return out;
 }
 
@@ -175,7 +238,9 @@ export function offerProblems(f) {
   }
   const refund = [...pages.refund, { n: f.offer.founding.guaranteeDays, what: "data/launch/offer.v1.json founding.guaranteeDays" }];
   problems.push(...oneValue("refund windows", refund));
-  problems.push(...outreachProblems(f.outreachMd, f.offer, pages.refund[0]?.n, pages.trial[0]?.n));
+  const prices = offerPrices(f.offer, f.configSrc);
+  problems.push(...outreachProblems(f.outreachMd, f.offer, pages.refund[0]?.n, pages.trial[0]?.n, prices));
+  problems.push(...decisionProblems(f.offer, f.docs41, prices));
   problems.push(...foundingProblems(f.offer, f.termsHtml));
   return problems;
 }
@@ -190,7 +255,8 @@ function shipped() {
     wranglerToml: read("workers/entitlements/wrangler.toml"),
     trialArms: TRIAL_ARMS,
     offer: JSON.parse(read("data/launch/offer.v1.json")),
-    outreachMd: read("docs/launch/02-OUTREACH-ES.md")
+    outreachMd: read("docs/launch/02-OUTREACH-ES.md"),
+    docs41: read("docs/41-PRO-VS-FREE.md")
   };
 }
 
@@ -242,12 +308,13 @@ test("control: one language's refund window, or the offer's guarantee, drifting 
 
 test("control: a message that promises a longer guarantee, another price, a price for life or a discount is caught", () => {
   const f = shipped();
-  const first = messageBlocks(f.outreachMd).find((b) => b.includes("14 días"));
+  const first = messageBlocks(f.outreachMd).find((b) => b.text.includes("14 días")).text;
   assert.ok(first, "precondition: some message states the 14-day guarantee");
   const cases = [
-    [first.replace("14 días", "30 días"), /names 30 días where the offer's window is 14/],
+    [first.replace("14 días", "30 días"), /message 2 names 30 días where the offer's window is 14/],
     [`${first}\nY antes, una prueba de 30 días de Pro.`, /names 30 días where the offer's window is 7/],
-    [first.replace("S/ 14.90", "S/ 9.90"), /names S\/ 9.90, which is not a price/],
+    [first.replace("S/ 19.90", "S/ 9.90"), /message 2 names S\/ 9.90, which is not a price/],
+    [`${first}\nComo fundador te lo dejo en S/ 14.90.`, /message 2 names the step-down price S\/ 14.90 without saying "no es una oferta"/],
     [`${first}\nEse precio es tuyo de por vida.`, /no 'for life'/],
     [`${first}\nAntes S/ 19.90, hoy S/ 14.90.`, /no reference price/],
     [`${first}\nTu coach con IA te corrige.`, /no AI coach/],
@@ -258,10 +325,38 @@ test("control: a message that promises a longer guarantee, another price, a pric
   }
 });
 
-test("control: messages that drop the offer or the songs question are caught", () => {
+test("control: messages that drop the offer, the price question or the songs question are caught", () => {
+  const f = shipped();
   const md = "```text\nHola, ¿cómo estás?\n```\n";
-  const p = outreachProblems(md, shipped().offer, 14, 7);
-  assert.deepEqual(p, ["no message states the founding price S/ 14.90", "no message states the 14-day refund guarantee", "no message asks which songs people want to sing"]);
+  const p = outreachProblems(md, f.offer, 14, 7, offerPrices(f.offer, f.configSrc));
+  assert.deepEqual(p, [
+    "no message states the founding price S/ 19.90",
+    "no message asks about the step-down price S/ 14.90, so the outreach cannot validate the founding price (lower_price_share in data/launch/outreach-bar.v1.json)",
+    "no message states the 14-day refund guarantee",
+    "no message asks which songs people want to sing"
+  ]);
+});
+
+test("the founding price follows the recorded option: Option A's from the config, so a config price change reaches the messages", () => {
+  const f = shipped();
+  assert.equal(f.offer.founding.priceFrom, "A", "Pablo's decision of 2026-12-07 (docs/41 decision record)");
+  assert.deepEqual(offerPrices(f.offer, f.configSrc), { founding: { monthlyPen: 19.9, monthlyUsd: 7.99, yearlyPen: 119.9, yearlyUsd: 49 }, stepDown: 14.9 });
+  // Control: a price change in the config the page runs leaves the messages stating an old price, and that is caught.
+  const config = swap(f.configSrc, "pricePen: 19.9,", "pricePen: 24.9,");
+  assert.match(offerProblems({ ...f, configSrc: config }).join("\n"), /message 2 names S\/ 19.90, which is not a price.*\n?[\s\S]*no message states the founding price S\/ 24.90/);
+  // Control: recording Option B instead makes the messages' S/ 19.90 a price nobody offers.
+  const offer = structuredClone(f.offer);
+  offer.founding.priceFrom = "B";
+  assert.match(offerProblems({ ...f, offer }).join("\n"), /message 2 names S\/ 19.90, which is not a price/);
+});
+
+test("control: the recorded decision without its dated row in docs/41, or with another option or price there, is caught", () => {
+  const f = shipped();
+  const row = f.docs41.split("\n").find((l) => l.startsWith("| 2026-12-07 |"));
+  assert.ok(row, "precondition: Pablo's row of 2026-12-07 is in docs/41");
+  assert.deepEqual(offerProblems({ ...f, docs41: swap(f.docs41, `${row}\n`, "") }), ["data/launch/offer.v1.json records option A on 2026-12-07, but docs/41's decision record has no dated row"]);
+  assert.deepEqual(offerProblems({ ...f, docs41: swap(f.docs41, "| 2026-12-07 | A (", "| 2026-12-07 | B (") }), ["docs/41's newest decision is B (prices only; take history not built) on 2026-12-07, but data/launch/offer.v1.json records A on 2026-12-07"]);
+  assert.match(offerProblems({ ...f, docs41: swap(f.docs41, "| S/ 19.90 · US$ 7.99 |", "| S/ 14.90 · US$ 4.99 |") }).join("\n"), /names S\/ 14.90 · US\$ 4.99, not the founding price S\/ 19.90/);
 });
 
 test("control: the founding offer cannot go on sale before the terms say its price does not rise", () => {

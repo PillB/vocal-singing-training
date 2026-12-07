@@ -1,1 +1,1 @@
-contact_id,segment,channel,sent_on,delivered,replied_on,yes_at_price_on,paid_on,declined_on,cohort_interest,objection,songs
+contact_id,segment,channel,sent_on,delivered,replied_on,yes_at_price_on,yes_at_lower_on,paid_on,declined_on,cohort_interest,objection,songs

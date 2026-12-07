@@ -423,3 +423,54 @@ browser suites (nothing a page loads changed). Remaining gates: Pablo's dated
 row in docs/41, the outreach itself, counsel's answers, and phase 2 (erasure,
 records of processing, event allowlist, age 14, incident runbook) after PRs
 #72 to #75.
+
+### 2026-12-07, addendum — the founding price decided and given a validation bar
+
+Source: the same branch, after Pablo answered the price card in words ("use a
+price that is profitable", then "research and validate"). Screen: none. Evidence
+date and method: read on 7 Dec 2026 from the September money workbook (project
+files, private), docs/35, docs/48 and `qa/customer-research/`, plus Adapty's
+and RevenueCat's 2026 reports, Spotify Peru and El Peruano (sources in
+docs/launch/01).
+
+| Item | Actual before | Expected | Root cause | Shared paths |
+|---|---|---|---|---|
+| Founding price | Option B (S/ 14.90) recommended by docs/41's one-month rule | Option A's config prices, recorded in docs/41 and `offer.v1.json`; the messages, the bar and the counsel clause follow the config | The rule measured a feature deadline, not profit | billing-config prices, outreach copy |
+| Price scan | A constant-elasticity scan that the workbook never used | The workbook's own straight-line demand, eight of its cells checked | Built before reading the workbook | money model |
+| Validating the price | Nothing could move the founding price | `lower_price_share`: S/ 14.90 only if over 26.78% of yeses come only at S/ 14.90, recomputed from the config | No step-down measure | outreach bar, log, report |
+| Decision record | Header with no row | Pablo's dated row, tied by a test to the offer file | Decision pending | docs/41 |
+
+Rejected routes: keeping the constant-elasticity scan (it disagreed with the
+workbook Pablo already reads, 1.08 against 1.46; both thresholds are now
+printed, the line first); a step-down bar on elasticity (it needs a demand
+shape; the share of new buyers needs none); asking S/ 14.90 of everyone (it
+would teach people who said yes that a lower price exists, and it is an
+offer in all but name); a symmetric price-check rule (lowering is cheap and
+raising breaks the founding promise, so ties keep S/ 19.90).
+
+Trade-offs: the check is read on stated intent at 10 and 20 yeses, so it
+catches only a large miss; hearing S/ 19.90 first inflates yeses at S/ 14.90,
+which biases toward the cut that the rule already resists; docs/41's critique
+of Pro as a convenience bundle is unanswered, and a failed first bar may mean
+the bundle rather than the price; the Peru-only figure (26.78%) ignores the
+yearly plan, which moves it to about 26.5%. RevenueCat's price-tier conversion
+compares different apps and is cited as context, not as this product's
+elasticity.
+
+Negative controls and mutants: 10 new or rewritten Node tests (workbook
+cells, both thresholds where the scan's totals cross, the bar recomputed from
+the config with a planted S/ 24.90, price-check looks at 10 and 20 with
+Python-computed boundaries, the impossible answers, the founding price
+following the recorded option, the step-down question saying it is not an
+offer, docs/41's row against the offer file); OF18 to OF25 added, 47 of 47
+killed (0.13 s each). Red-team passes: method (yearly mix, monotone demand,
+anchoring), law and ethics (the step-down question is not an offer; the
+lower-price promise added to counsel's draft clause), market (Adapty's
+Latin-America overcharging warning stated), numbers (every figure regenerated
+from the script), privacy (the new column holds a date only). Aesthetic
+passes: the memo read top to bottom for the decision first, the Spanish
+message read aloud for length, tables checked at narrow width, «» quotes.
+
+Run: `npm run lint` pass; `npm run test:core` 1,713 tests, 1,709 pass, 0 fail,
+4 known payment TODOs; `node qa/mutate.mjs claims` 47 of 47 killed. Not run:
+browser suites (nothing a page loads changed).

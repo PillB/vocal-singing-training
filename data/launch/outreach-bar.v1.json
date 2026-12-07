@@ -2,34 +2,81 @@
   "version": 1,
   "committedAt": "2026-12-07",
   "about": "The bar the warm outreach is judged against, committed before the first message is sent. qa/launch/outreach-report.mjs refuses a log whose first message predates committedAt, or whose bar file changed in git after that first message. To change the bar, change it before sending, or finish this round and commit a new bar for the next one.",
-  "offer": "data/launch/offer.v1.json founding offer: S/ 14.90 a month, fixed while subscribed, 14-day refund guarantee, nothing charged today.",
+  "offer": "data/launch/offer.v1.json founding offer: S/ 19.90 a month or S/ 119.90 a year (js/billing-config.js), fixed while subscribed, 14-day refund guarantee, nothing charged today. People who answer no or maybe are asked once whether S/ 14.90 a month would change their answer, as a question, never as an offer.",
   "segments": {
     "A": "friends and family who sing or want to",
     "B": "choir members and amateur singers",
     "C": "choir directors and voice teachers (asked for an opinion, a recommendation or the choir licence, not counted in yes_at_price)"
   },
-  "channels": ["whatsapp", "instagram", "email", "in_person", "other"],
-  "objections": ["price", "time", "doubt_works", "shy", "no_need", "privacy", "other"],
+  "channels": [
+    "whatsapp",
+    "instagram",
+    "email",
+    "in_person",
+    "other"
+  ],
+  "objections": [
+    "price",
+    "time",
+    "doubt_works",
+    "shy",
+    "no_need",
+    "privacy",
+    "other"
+  ],
   "metrics": [
     {
       "id": "yes_at_price",
       "numerator": "yes_at_price_on",
       "denominator": "delivered",
-      "segments": ["A", "B"],
+      "segments": [
+        "A",
+        "B"
+      ],
       "decides": true,
       "bar": 0.05,
-      "looks": [100, 200],
+      "looks": [
+        100,
+        200
+      ],
       "z": 2.2414,
       "go": "lower bound >= bar: open one payment rail and start the RUC steps",
       "stop": "upper bound < bar: the offer does not sell even to people who know you; rework it before building anything else",
       "atLastLook": "anything not go at the last look is rework: change the price, the promise or the audience, and commit a new bar before the next round",
-      "why": "A 'yes, keep me a founding place at S/ 14.90' from a friend is cheap talk, so the bar is low and the next bar (paid of yes) is the real test. 5% is more than twice the 2.1% freemium paid conversion the 22 Sep 2026 model assumes for strangers, so a warm list that cannot clear it falsifies that model. Two planned looks, each a two-sided 97.5% Wilson interval (Bonferroni over the looks), so deciding at 100 and again at 200 keeps the false-go rate near 5%. Decisions use only the first 100 or 200 delivered messages in the order sent, so sending a few more does not move a decision between looks."
+      "why": "A 'yes, keep me a founding place at S/ 19.90' from a friend is cheap talk, so the bar is low and the next bar (paid of yes) is the real test. 5% is more than twice the 2.1% freemium paid conversion the September money model assumes for strangers at the same S/ 19.90, so a warm list that cannot clear it falsifies that model. Two planned looks, each a two-sided 97.5% Wilson interval (Bonferroni over the looks), so deciding at 100 and again at 200 keeps the false-go rate near 5%. Decisions use only the first 100 or 200 delivered messages in the order sent, so sending a few more does not move a decision between looks."
+    },
+    {
+      "id": "lower_price_share",
+      "numerator": "yes_at_lower_on",
+      "denominator": [
+        "yes_at_price_on",
+        "yes_at_lower_on"
+      ],
+      "segments": [
+        "A",
+        "B"
+      ],
+      "decides": true,
+      "bar": 0.2678,
+      "looks": [
+        10,
+        20
+      ],
+      "z": 2.2414,
+      "go": "lower bound >= bar: S/ 14.90 earns more than S/ 19.90 even after every founding member pays less; move the founding price to Option B before a payment rail opens, and commit a new bar",
+      "stop": "upper bound < bar: S/ 19.90 earns more; keep it",
+      "atLastLook": "not distinguishable at the last look: keep S/ 19.90, which needs fewer subscribers, and is easy to lower later and hard to raise",
+      "why": "Of everyone who said yes at either price, the share who said yes only at S/ 14.90. At S/ 14.90 everyone who said yes at S/ 19.90 still buys, plus these extra buyers, and each keeps S/ 11.11 instead of S/ 15.17 (qa/launch/money-model.mjs, stepDownShare). So S/ 14.90 earns more only if this share is above 1 - 11.11/15.17 = 26.78%; tests/node/outreach-tracker.test.mjs recomputes the bar from js/billing-config.js. It needs no guess about demand's shape. The burden of proof is on lowering: a cut can come any day and founding members get it automatically, while a rise breaks a promise. Looks at 10 and 20 yes answers, two-sided 97.5% Wilson as above. Both answers are stated intent, so the share is a hint about the cut, not a forecast; the paid-of-yes bar is the real test."
     },
     {
       "id": "replied",
       "numerator": "replied_on",
       "denominator": "delivered",
-      "segments": ["A", "B", "C"],
+      "segments": [
+        "A",
+        "B",
+        "C"
+      ],
       "decides": false,
       "why": "Reported with its interval to judge the message, not the offer."
     }

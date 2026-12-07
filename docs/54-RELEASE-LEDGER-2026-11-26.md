@@ -415,3 +415,31 @@ that opened them; Spanish step 3 names "la práctica" instead of an ambiguous "�
 header's ♪ mark (one identity on the Home Screen and in the page) with a soft shadow for the note's edge on the light
 blue; the toast's moved place on the home view was checked at 360 px (under the select, over the start panel's
 kicker text, which is not a control).
+
+Shared-path regressions found by the existing suites, and fixed in this round:
+
+- Desktop WebKit lost the second ▶ Start after Stop (tests/safari-mobile-recovery.spec.js "says nothing on the next
+  take": 3 runs in 4 on this branch, 0 in 5 on main). Root cause: the toast was placed again on every `focusin`, so
+  the mouse press on Start re-placed it between press and release and WebKit dropped the click. Now only keyboard
+  focus (`:focus-visible`) on an element under the toast re-places it. New tests: a mouse press leaves the toast where
+  it is; keyboard focus on a control drawn under it moves it. FR18b and FR18c.
+- Placement cost: sampling every control on the page took 23 ms a placement on the home view at 1280 px (208
+  controls); sampling only the toast's column down to the window's bottom takes 11 ms there and 3.5 ms in an exercise.
+- The older toast specs pinned "within 12 px under the row", which the rule now breaks where the exercise's Start
+  button or the home view's select stands there; they now ask for the first clear place under the row
+  (tests/helpers/toast-room.js), and V3–V5 use a short message, since the long one's home and exercise places
+  coincided at every phone width and their control could no longer tell following from staying.
+- Toast mutant TB2 (a toast that leaves the row keeps the row's `top`) survived once the rule existed: at 360 and 390
+  px the stale top covered the home view's select and was moved to the reference's place. tests/toast-leaves-row.spec.js
+  now also runs at 1280 px, where nothing stands under the header in the toast's column; TB1 and TB2 are killed.
+  Re-run sets: a11y 33 of 33, toast 12 of 12 (with TB2), firstrun 28 of 28 killed.
+- Two existing mutant anchors moved with the code (MK50 in promises-account-ads, PG4 in guards), and A14's was kept
+  by ordering placeToast's first lines; every anchor resolves (tests/node/mutant-anchors.test.mjs).
+
+Runs on this branch before the rebase: core 1,683 tests (4 known payment TODOs); full Chromium 2,525 passed, 14
+skipped by design, 2 failed: the sound-paused banner at 320×568 (fails on main too) and PS5, edited while the run
+was going, which passes on its own. WebKit and iPhone WebKit list (the safari-audio job, now with
+tests/keep-progress.spec.js): 155 of 156; the one failure, the iPhone landscape recovery control, passed 16 of 16
+when repeated on this branch and on main, so it is recorded as load, not as fixed. Source drift to simulate at the
+rebase: #76 loads scripts from bundles, so js/mic-help.js and js/keep-progress.js must join qa/bundles.json or they
+never run; #66 edits docs/63 and the toast specs.

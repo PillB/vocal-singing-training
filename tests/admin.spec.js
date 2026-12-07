@@ -46,12 +46,23 @@ async function startWorker(options) {
   return { worker, adminToken: admin.token, admin };
 }
 
+/** A promise and the function that settles it. */
+class Deferred {
+  constructor() {
+    this.promise = new Promise((resolve) => {
+      this.resolve = resolve;
+    });
+  }
+}
+
 /**
  * Point a page at the local worker and hold a session in its storage.
  * @param {import('@playwright/test').Page} page Page.
  * @param {Object} worker Local worker.
  * @param {{token?: string, expiresAt?: number}|null} session Session to hold, or null.
- * @param {{lang?: string, log?: Array}} [options] Language and a request log.
+ * @param {{lang?: string, log?: Array, hold?: Function, answered?: Function}} [options] Language, a request log,
+ *   and a slow network: `hold(method, path)` may return a promise the request waits on before it reaches the
+ *   worker; `answered(method, path)` is told once the page has the answer.
  */
 async function wire(page, worker, session, options) {
   const opts = options || {};
@@ -84,7 +95,11 @@ async function wire(page, worker, session, options) {
     const headers = { ...request.headers() };
     if (!headers.origin) headers.origin = BASE;
     const method = request.method();
-    if (opts.log) opts.log.push({ method, path: new URL(request.url()).pathname });
+    const path = new URL(request.url()).pathname;
+    if (opts.log) opts.log.push({ method, path });
+    // A request a test holds back reaches the worker only once the test lets it go (a slow network)
+    const held = opts.hold ? opts.hold(method, path) : null;
+    if (held) await held;
     const response = await worker.fetch(
       new Request(request.url(), {
         method,
@@ -97,6 +112,7 @@ async function wire(page, worker, session, options) {
       out[key] = value;
     });
     await route.fulfill({ status: response.status, headers: out, body: Buffer.from(await response.arrayBuffer()) });
+    if (opts.answered) opts.answered(method, path);
   });
 }
 
@@ -557,17 +573,43 @@ test.describe("Admin page", () => {
     const ana = await worker.signIn("ana.tester@example.com");
     await worker.call("POST", "/v1/me/redeem", { token: ana.token, body: { code } });
 
+    // The worst order the nightly met on main (run 46492016361, 1 of 2 rows expected): the page's own
+    // reading of the list after the cancel reached the worker after another admin had made a code, and
+    // landed before the count below was read. Here that reading is held until another admin has made a
+    // code (or 1.5 s pass), and the count is read only once a held reading has landed.
+    const elsewhere = new Deferred();
+    const landed = new Deferred();
+    let cancelled = false;
+    let holding = false;
+    const hold = (method, path) => {
+      if (method === "POST" && path === "/v1/admin/gift-codes/revoke") cancelled = true;
+      if (!cancelled || holding || method !== "GET" || path !== "/v1/admin/gift-codes") return null;
+      holding = true;
+      return Promise.race([elsewhere.promise, new Promise((done) => setTimeout(done, 1500))]);
+    };
+    const answered = (method, path) => {
+      if (holding && method === "GET" && path === "/v1/admin/gift-codes") landed.resolve();
+    };
     const adminCtx = await browser.newContext();
-    const page = await openAdmin(adminCtx, worker, admin);
+    const page = await openAdmin(adminCtx, worker, admin, { hold, answered });
     page.once("dialog", (dialog) => dialog.accept());
-    await page.locator("[data-testid=codes-table] tbody tr").first().getByRole("button", { name: "Anular" }).click();
+    const row = page.locator("[data-testid=codes-table] tbody tr").first();
+    await row.getByRole("button", { name: "Anular" }).click();
     await expect(page.locator("#code-result")).toContainText("anulado");
+    // "Anulado" is said before the list is read again: the row turns to cancelled when that reading
+    // lands, and only then has the page stopped reading the list on its own.
+    await expect(row, "the list read again after the cancel shows the code cancelled").toHaveAttribute("data-status", "revoked");
 
     const me = await worker.call("GET", "/v1/me", { token: ana.token });
     expect(me.body.entitlement.pro).toBe(true);
 
     // A code made elsewhere (another admin) shows up on Refresh list.
     await worker.call("POST", "/v1/admin/gift-codes", { token: adminToken, body: { days: 7 } });
+    elsewhere.resolve();
+    if (holding) {
+      await landed.promise;
+      await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+    }
     await expect(page.locator("[data-testid=codes-table] tbody tr")).toHaveCount(1);
     await page.click("#codes-refresh");
     await expect(page.locator("[data-testid=codes-table] tbody tr")).toHaveCount(2);

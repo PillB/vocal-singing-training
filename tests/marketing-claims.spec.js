@@ -1318,12 +1318,48 @@ const keptBy = (page) =>
     };
   });
 
-/** A restart: what the browser keeps on disk, without the session's cookies and storage, opened `days` after NOW. */
+/** How many records each IndexedDB store holds, as "db/store": n, read in the page given (no app code runs). */
+const storeCounts = (page) =>
+  page.evaluate(async () => {
+    const out = {};
+    for (const { name } of await indexedDB.databases()) {
+      const db = await new Promise((done, fail) => {
+        const open = indexedDB.open(name);
+        open.onsuccess = () => done(open.result);
+        open.onerror = () => fail(open.error);
+      });
+      for (const store of db.objectStoreNames) {
+        out[`${name}/${store}`] = await new Promise((done) => {
+          const count = db.transaction(store).objectStore(store).count();
+          count.onsuccess = () => done(count.result);
+        });
+      }
+      db.close();
+    }
+    return out;
+  });
+
+/**
+ * A restart: what the browser keeps on disk, without the session's cookies and storage, opened `days` after NOW.
+ * The carrying is checked before the app runs, against what was read off the old page: a recording lost on the
+ * way is the harness's loss (Playwright's storageState), not the app's, and fails here by that name rather than
+ * as "0 recordings" further on (nightly 47056339379 read "recordings": 0 with no way to tell the two apart).
+ */
 async function restart(browser, from, days) {
+  const before = await storeCounts(from);
   const kept = await from.context().storageState({ indexedDB: true });
   kept.cookies = kept.cookies.filter((c) => c.expires > 0);
+  const carried = Object.fromEntries(
+    kept.origins.flatMap((o) => (o.indexedDB || []).flatMap((db) => db.stores.map((st) => [`${db.name}/${st.name}`, st.records.length])))
+  );
+  expect(carried, "the restart's saved state holds every IndexedDB record the old page had").toEqual(before);
   const context = await browser.newContext({ storageState: kept, timezoneId: "America/Lima", locale: "es-PE" });
   const page = await context.newPage();
+  // A blank page of the same origin, where no app code runs, to read what the browser restored
+  await page.route(`${BASE}/__restart-check`, (route) => route.fulfill({ contentType: "text/html", body: "<!doctype html><title>check</title>" }));
+  await page.goto(`${BASE}/__restart-check`);
+  expect(await storeCounts(page), "the restarted browser has every IndexedDB record the old page had, before the app runs").toEqual(before);
+  await page.unroute(`${BASE}/__restart-check`);
   await boot(page, { now: new Date(new Date(NOW).getTime() + days * DAY_MS).toISOString() });
   return { context, page };
 }

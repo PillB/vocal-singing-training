@@ -728,11 +728,17 @@
     return { ...e, at: when(e.at) };
   }
 
-  /** Both devices' checks, one per id, newest first, at most 24 (js/pitch-check.js KEEP). */
+  /**
+   * Both devices' checks, one per id, newest first. Each device keeps 12
+   * (js/pitch-check.js KEEP, which trims to its newest and its baseline);
+   * the union is trimmed the same way when the page has that file, else to 24.
+   */
   function mergeChecks(local, remote) {
     const byId = new Map();
     for (const c of [...list(local), ...list(remote)]) if (c && !byId.has(c.id)) byId.set(c.id, c);
-    return [...byId.values()].sort((x, y) => ms(y.at) - ms(x.at)).slice(0, 24);
+    const all = [...byId.values()].sort((x, y) => ms(y.at) - ms(x.at));
+    const PC = global.VTPitchCheck;
+    return PC && typeof PC.tidy === "function" ? PC.tidy(all) : all.slice(0, 24);
   }
 
   /**

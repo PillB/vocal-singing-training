@@ -54,7 +54,9 @@
       // updates one take instead of adding a second (see recordPracticeIfDue).
       entryId: null,
       // Seconds of this open already credited to today's practice-day row.
-      creditedSec: 0
+      creditedSec: 0,
+      // Every note this open's takes sang, as History keeps them (js/pitch-check.js packNotes)
+      pitchNotes: []
     },
     leavePromptOpen: false,
     /** 5-minute micro-session mode (retention research) */
@@ -2837,8 +2839,20 @@
       hiddenSince: null,
       saved: false,
       entryId: null,
-      creditedSec: 0
+      creditedSec: 0,
+      pitchNotes: []
     };
+  }
+
+  /**
+   * A take's notes as sung (s9, the scales, hum targets), added to this
+   * open's: the open is one History entry, so its takes' notes go together.
+   */
+  function keepPitchNotes(modeResult) {
+    const rows = modeResult?.pitchNotes;
+    const sp = state.sessionPractice;
+    if (!Array.isArray(rows) || !rows.length || !sp) return;
+    sp.pitchNotes = (sp.pitchNotes || []).concat(rows).slice(0, 256);
   }
 
   /** Seconds a live take of this open spent hidden, the span still open included. */
@@ -2940,7 +2954,8 @@
         score: null,
         notes: "",
         durationSec: sec,
-        auto: true
+        auto: true,
+        pitchNotes: sp.pitchNotes
       });
     } catch (e) {
       console.warn("[VT] practice record", e);
@@ -5450,6 +5465,7 @@
     // that ends the take must not leave the previous take's numbers on the card,
     // and a stop with no take must not take them off it
     if (hadTake) state.rate.summary = modeResult?.summary || null;
+    if (hadTake) keepPitchNotes(modeResult);
     if (!silent) announceStop(modeResult);
   }
 
@@ -6308,7 +6324,8 @@
       metrics: values,
       score: result.score,
       notes,
-      durationSec: elapsed
+      durationSec: elapsed,
+      pitchNotes: sp.pitchNotes
     });
     const elapsedSec = Math.max(0, Math.round(Number(elapsed) || 0));
     const dayRec = window.VTDays?.record?.({

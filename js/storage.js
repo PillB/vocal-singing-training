@@ -188,7 +188,22 @@
     };
     if (prev) entry.updatedAt = now;
     if (result.auto) entry.auto = true;
+    const pitch = pitchOf(result.pitchNotes) || (prev && prev.pitch);
+    if (pitch) entry.pitch = pitch;
     return entry;
+  }
+
+  /** History keeps the notes of this many of an exercise's newest takes (about 1 KB each). */
+  const PITCH_TAKES = 10;
+
+  /**
+   * A pitch take's notes as sung, kept with the take: n notes in all, the
+   * first 64 of them as [target MIDI, raw cents | null, flags]
+   * (js/pitch-check.js packNotes, unpackNotes), or null when none.
+   */
+  function pitchOf(rows) {
+    if (!Array.isArray(rows) || !rows.length) return null;
+    return { v: 1, n: rows.length, notes: rows.slice(0, 64) };
   }
 
   const Storage = {
@@ -387,6 +402,10 @@
         row.completedCount += 1;
       }
       row.history = row.history.slice(0, 50);
+      // Older takes keep their score and minutes; their notes go, so a profile stays small to sync
+      row.history.slice(PITCH_TAKES).forEach((h) => {
+        if (h && h.pitch) delete h.pitch;
+      });
       if (entry.score != null) row.lastScore = entry.score;
       if (!row.lastAt || entry.at > row.lastAt) row.lastAt = entry.at;
       writeSynced(LS.progress, all);

@@ -1424,7 +1424,8 @@
     const at = drawNowDot(ctx, g, m.trace.pts, { ring: listening ? 0 : m.lock });
     if (!m.review && m.phase === "sing") drawDirection(ctx, g, at, m.dir);
     const total = m.slots.length;
-    const done = m.slots.filter((s) => s.state === "done").length;
+    // A note whose 5 s ran out moved on but was not locked
+    const done = m.slots.filter((s) => s.state === "done" && !(s.res && s.res.timedOut)).length;
     const n = m.noteLabel;
     let left;
     let leftColor = C.text;
@@ -1438,9 +1439,9 @@
     header(ctx, geo, left, right, { leftColor });
     if (listening && !m.review) earCue(ctx, g, m);
     const items = m.slots.map((s) => ({
-      label: s.state === "done" && s.res ? `${s.label} ${s.res.octave ? "8va" : fmtCents(s.res.cents)}` : s.label,
+      label: s.state === "done" && s.res ? `${s.label} ${s.res.octave ? "8va" : s.res.cents != null ? fmtCents(s.res.cents) : "—"}` : s.label,
       short: s.label,
-      done: s.state === "done"
+      done: s.state === "done" && !(s.res && s.res.timedOut)
     }));
     if (!m.review) stepRow(ctx, geo, chipsY, items, m.idx, listening ? null : m.lock);
     else if (!plan || plan.mode === "side") stepRow(ctx, geo, chipsY, items, -1, null);

@@ -85,8 +85,12 @@
    * report's pooled value.
    */
   const MDC95_CENTS = 18;
-  /** How many checks a profile keeps. */
-  const KEEP = 24;
+  /**
+   * How many checks a profile keeps: the newest, and always its first check
+   * with an outcome (the baseline any change is told against). A check every
+   * 2 to 4 weeks is 6 to 12 months of them.
+   */
+  const KEEP = 12;
 
   /* —— Numbers —— */
 
@@ -227,6 +231,39 @@
         const cents = round(raw - 1200 * octave, 1);
         return Object.assign(base, { status: "ok", raw, cents, abs: Math.abs(cents), octave });
       });
+  }
+
+  /**
+   * A check's note as its record keeps it, in one short row (a profile syncs
+   * under 512 KB, and the write as a page closes under 60 KB, js/sync.js):
+   * [target MIDI, raw signed cents | null, absolute cents | null, voiced ms,
+   * spread cents | null, flags, reason when not measured], flags 1 = its time
+   * ran out, 4 = a pattern split by time (no clear steps). About 2 KB a check.
+   */
+  function packCheckNote(n) {
+    const ok = !!n && n.status === "ok" && Number.isFinite(n.raw);
+    const flags = (n && n.timedOut ? 1 : 0) | (n && n.seg === "time" ? 4 : 0);
+    const row = [n ? n.target : null, ok ? n.raw : null, ok ? n.abs : null, Math.round((n && n.voicedMs) || 0), ok && Number.isFinite(n.spread) ? n.spread : null, flags];
+    if (!ok) row.push((n && n.reason) || "silence");
+    return row;
+  }
+
+  /** A packed check note read back: the fields scoreNote gives, but `sung`. */
+  function unpackCheckNote(row) {
+    const r = Array.isArray(row) ? row : [];
+    const f = Number(r[5]) || 0;
+    const base = { target: r[0], timedOut: !!(f & 1), voicedMs: Number(r[3]) || 0 };
+    if (f & 4) base.seg = "time";
+    if (!Number.isFinite(r[1])) return Object.assign(base, { status: "none", reason: r[6] || "silence", raw: null, cents: null, abs: null, octave: null });
+    const octave = Math.round(r[1] / 1200) || 0;
+    return Object.assign(base, { status: "ok", raw: r[1], cents: round(r[1] - 1200 * octave, 1), abs: r[2], octave, spread: Number.isFinite(r[4]) ? r[4] : null });
+  }
+
+  /** A record's trials with their notes read back (scoreTrial's shape). */
+  function trialsOf(record) {
+    return (record && Array.isArray(record.trials) ? record.trials : []).map((t) =>
+      Object.assign({}, t, { notes: (Array.isArray(t.notes) ? t.notes : []).map(unpackCheckNote) })
+    );
   }
 
   /* —— Four notes in one answer —— */
@@ -480,9 +517,17 @@
       durationSec: Math.max(0, Math.round(((run.endedAt || 0) - (run.startedAt || 0)) / 1000)),
       key: run.key || null,
       env: run.env || {},
-      trials: run.trials || [],
+      // Every note kept, packed (packCheckNote): trialsOf reads them back
+      trials: (run.trials || []).map(storedTrial),
       summary: summarize(run.trials || [])
     };
+  }
+
+  function storedTrial(t) {
+    const out = { kind: t.kind, notes: (t.notes || []).map(packCheckNote) };
+    if (t.practice) out.practice = true;
+    if (t.timedOut) out.timedOut = true;
+    return out;
   }
 
   /** A stored record read back: kept only if it has an id, a time and its trials as a list. */
@@ -493,10 +538,14 @@
   /** The records, newest first, without any that are malformed, and at most KEEP. */
   function tidy(list) {
     const seen = new Set();
-    return (Array.isArray(list) ? list : [])
+    const all = (Array.isArray(list) ? list : [])
       .filter((r) => isRecord(r) && !seen.has(r.id) && seen.add(r.id))
-      .sort((x, y) => Date.parse(y.at) - Date.parse(x.at))
-      .slice(0, KEEP);
+      .sort((x, y) => Date.parse(y.at) - Date.parse(x.at));
+    if (all.length <= KEEP) return all;
+    // The baseline stays: the oldest check with an outcome
+    const base = all.filter((r) => r.summary && r.summary.valid).pop();
+    const kept = all.slice(0, KEEP);
+    return base && !kept.includes(base) ? kept.slice(0, KEEP - 1).concat(base) : kept;
   }
 
   /** The stored checks of the active profile, newest first (VTStorage keeps them per profile). */
@@ -550,6 +599,9 @@
     scoreNote,
     packNotes,
     unpackNotes,
+    packCheckNote,
+    unpackCheckNote,
+    trialsOf,
     segmentNotes,
     chooseKey,
     planTrials,

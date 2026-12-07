@@ -228,6 +228,58 @@ test("records: malformed ones dropped, newest first, at most KEEP; the outcome n
   assert.equal(o.change.change, "better");
   assert.equal(a.feedback, false);
   assert.equal(a.protocol, PC.PROTOCOL);
-  const many = Array.from({ length: PC.KEEP + 5 }, (_, i) => mk(String((i % 28) + 1).padStart(2, "0"), 20));
-  assert.equal(PC.tidy(many).length, PC.KEEP);
+  const many = Array.from({ length: PC.KEEP + 5 }, (_, i) => mk(String(i + 1).padStart(2, "0"), 20));
+  const kept = PC.tidy(many);
+  assert.equal(kept.length, PC.KEEP);
+  // The newest, and the first check with an outcome: the baseline is never trimmed away
+  assert.equal(kept[0].id, many[many.length - 1].id);
+  assert.equal(kept[kept.length - 1].id, many[0].id, "the baseline stays when the list is trimmed");
+  assert.equal(PC.outcome(kept).baseline.id, many[0].id);
+  // Control: with no valid check to keep, the oldest go
+  const invalid = many.map((r) => Object.assign({}, r, { summary: Object.assign({}, r.summary, { valid: false }) }));
+  assert.equal(PC.tidy(invalid).slice(-1)[0].id, many[5].id);
+});
+
+test("a stored check keeps every note's raw and absolute cents in about 2 KB, and reads back to the same outcome", () => {
+  // A full check: 17 trials, 38 notes, some off by an octave, some not measured, one timed out
+  const plan = PC.planTrials(48);
+  const offs = [7, -23.4, 61, 100, -100, 1188, -45, 0, 12, 33];
+  let k = 0;
+  const trials = plan.map((t) =>
+    Object.assign({}, t, {
+      notes: t.targets.map((m) => {
+        k += 1;
+        if (k % 9 === 0) return PC.scoreNote({ status: "none", reason: "short", voicedMs: 120 }, m, { timedOut: k === 18 });
+        const off = offs[k % offs.length];
+        return PC.scoreNote({ status: "ok", sung: m + off / 100, spread: 9.5, voicedMs: 900 + k }, m, { seg: k > 30 ? "time" : "steps" });
+      })
+    })
+  );
+  const rec = PC.makeRecord({ trials, key: { tonic: 48, comfort: 52, from: "comfort" }, startedAt: 0, endedAt: 180000, now: new Date("2026-12-07T12:00:00Z") });
+  const bytes = Buffer.byteLength(JSON.stringify(rec));
+  assert.ok(bytes < 2600, `a check is ${bytes} bytes: twelve must fit a page's closing write (60 KB) beside the rest`);
+  const back = PC.trialsOf(rec);
+  const flat = (ts) => ts.flatMap((t) => t.notes);
+  flat(trials).forEach((n, i) => {
+    const b = flat(back)[i];
+    for (const f of ["target", "status", "raw", "cents", "abs", "octave", "timedOut", "voicedMs"]) assert.deepEqual(b[f], n[f], `note ${i} ${f}`);
+    if (n.status !== "ok") assert.equal(b.reason, n.reason);
+    else assert.equal(b.spread, n.spread);
+  });
+  assert.ok(flat(back).some((n) => n.octave === 1 && n.cents === -12 && n.raw === 1188), "an octave above is kept with its raw cents");
+  assert.deepEqual(PC.summarize(back), rec.summary, "the stored notes give the stored outcome");
+  assert.deepEqual(back.map((t) => !!t.practice), plan.map((t) => !!t.practice));
+});
+
+test("a practice take's notes round-trip: raw cents, the octave, time-out and overlap flags", () => {
+  const n = (raw, extra) => PC.scoreNote({ status: "ok", sung: 50 + raw / 100, spread: 5, voicedMs: 900 }, 50, extra);
+  const notes = [n(62), n(-100, { timedOut: true }), n(-1195, { overlapMs: 300 }), PC.scoreNote({ status: "none", reason: "silence", voicedMs: 0 }, 50, { timedOut: true })];
+  const back = PC.unpackNotes(PC.packNotes(notes));
+  assert.deepEqual(back.map((b) => [b.raw, b.cents, b.octave, b.timedOut, b.overlap, b.status]), [
+    [62, 62, 0, false, false, "ok"],
+    [-100, -100, 0, true, false, "ok"],
+    [-1195, 5, -1, false, true, "ok"],
+    [null, null, null, true, false, "none"]
+  ]);
+  assert.equal(PC.packNotes(Array.from({ length: 80 }, () => notes[0])).length, 64);
 });

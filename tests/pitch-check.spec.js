@@ -127,8 +127,9 @@ async function runCheck(page, only, { maxMs = 90000 } = {}) {
   throw new Error("the check did not finish");
 }
 
+/** The profile's stored checks, each with its notes read back from the packed rows it keeps (VTPitchCheck.trialsOf). */
 async function stored(page) {
-  return page.evaluate(() => window.VTPitchCheck.list());
+  return page.evaluate(() => window.VTPitchCheck.list().map((r) => Object.assign({}, r, { notes: window.VTPitchCheck.trialsOf(r).flatMap((t) => t.notes) })));
 }
 
 // One voice note, one piano note and the first scored pattern: every kind of trial, in about 25 s
@@ -155,11 +156,10 @@ test.describe("pitch check", () => {
     const rec = list[0];
     expect(rec.feedback).toBe(false);
     const sung = await page.evaluate(() => window.__pcSing.log);
-    const notes = rec.trials.flatMap((t) => t.notes);
+    const notes = rec.notes;
     const truth = sung.flatMap((s) => s.offs.slice(0, s.targets.length));
     expect(notes.length).toBe(6);
     expect(truth).toEqual([5, 20, 45, 60, 100, -100]);
-    if (process.env.PC_DEBUG) console.log(JSON.stringify({ watch, key: rec.key, dur: rec.durationSec, notes: notes.map((n) => [n.target, n.cents, n.raw, n.octave, n.voicedMs, n.timedOut, n.seg]) }));
     notes.forEach((n, i) => {
       expect(n.status, `note ${i} measured`).toBe("ok");
       expect(Math.abs(n.cents - truth[i]), `note ${i}: stored ${n.cents} c, sung ${truth[i]} c`).toBeLessThanOrEqual(3);
@@ -206,7 +206,7 @@ test.describe("pitch check", () => {
     expect(phase).toBe("done");
     expect(heardBleed, "precondition: the app's sound played into the microphone").toBe(true);
     const rec = (await stored(page))[0];
-    const notes = rec.trials.flatMap((t) => t.notes);
+    const notes = rec.notes;
     expect(notes.length).toBe(6);
     expect(notes.filter((n) => n.status === "ok"), "notes measured from a silent learner").toEqual([]);
     notes.forEach((n) => expect(n.cents).toBeNull());

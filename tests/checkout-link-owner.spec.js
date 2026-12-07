@@ -81,6 +81,7 @@ function freshWorker(over) {
     links: [],
     claims: 0,
     meGate: null,
+    claimGate: null,
     ...(over || {})
   };
 }
@@ -209,6 +210,7 @@ async function answer(worker, license, request) {
     body = {};
   }
   if (path === "/v1/me" && worker.meGate) await worker.meGate;
+  if (path === "/v1/claim" && worker.claimGate) await worker.claimGate;
   return openRoute(worker, license, path, body) || sessionRoute(worker, license, request, path, body);
 }
 
@@ -630,4 +632,43 @@ test.describe("round two: the claim already running, and a session the worker re
     await expect.poll(() => worker.owner, { timeout: 10000 }).toBe(ANA.id);
     await expect.poll(() => licenceNow(page)).toEqual({ pro: true, provider: "creem", accountId: ANA.id });
   });
+
+  // The same return, each order of the two answers forced. Wrong: the held licence was linked only while the
+  // account's answer was being adopted, so a claim answered after it stored a licence nobody linked, and Ana's
+  // purchase reached her account only on a later load (seen once the app's scripts came in one bundle and the
+  // two requests left together, in either order).
+  for (const first of ["account", "claim"]) {
+    test(`signed in again, with the ${first}'s answer first, the licence the claim brings is linked to her account`, async ({ page }) => {
+      const license = await mintLicense({ origin: BASE });
+      let answerMe;
+      const worker = freshWorker({ meGate: new Promise((resolve) => (answerMe = resolve)) });
+      const lapsed = issueSession(worker, ANA);
+      worker.live.delete(lapsed);
+      await install(page, worker, license, { session: lapsed });
+      await open(page, `?billing=success&checkout_id=${CHECKOUT}`);
+      await expect.poll(() => claimWaiting(page)).toBe(true);
+      worker.meGate = null;
+      answerMe();
+      await expect.poll(() => page.evaluate(() => window.VTAccount.getState().signedIn)).toBe(false);
+      await open(page, "");
+      await signInByCode(page, ANA);
+      worker.landed = true;
+      let release;
+      const gate = new Promise((resolve) => (release = resolve));
+      if (first === "account") worker.claimGate = gate;
+      else worker.meGate = gate;
+      await open(page, "");
+      if (first === "account") {
+        await accountIs(page, ANA);
+        expect(await licenceNow(page), "control: the claim has not answered yet").toEqual(FREE);
+      } else {
+        await expect.poll(() => licenceNow(page), { message: "control: the claim answered while the account had not" }).toEqual({ pro: true, provider: "creem", accountId: null });
+      }
+      worker.claimGate = null;
+      worker.meGate = null;
+      release();
+      await expect.poll(() => worker.owner, { timeout: 10000 }).toBe(ANA.id);
+      await expect.poll(() => licenceNow(page)).toEqual({ pro: true, provider: "creem", accountId: ANA.id });
+    });
+  }
 });

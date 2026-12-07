@@ -451,6 +451,21 @@
     return res.ok || !LINK_FINAL_STATUSES.has(res.status);
   }
 
+  /**
+   * A paid licence that arrives after the account's answer has been adopted: a
+   * checkout claimed on this load (js/billing.js resumePendingClaim) whose
+   * answer came after /v1/me's. adopt() links only what is held while it runs,
+   * so without this the licence stayed this browser's alone until the next
+   * load, and the two answers come in either order. A checkout this account
+   * still has pending links the same purchase by its reference (the return
+   * page asks again the moment the claim lands): that one goes, not a second.
+   */
+  function linkClaimedLicence() {
+    if (!snapshot || !snapshot.account || !session?.token) return;
+    if (readPendingLinks().some(ownsPending)) return;
+    linkHeldLicence(snapshot.licenseId);
+  }
+
   /** Link the held paid licence before the account's own token replaces it; see adopt(). */
   function linkHeldLicence(accountLicenceId) {
     const held = heldPaidLicence();
@@ -1295,6 +1310,11 @@
    */
   async function init() {
     session = readSession();
+    try {
+      global.VTLicense?.onChange?.(linkClaimedLicence);
+    } catch {
+      /* ignore */
+    }
     if (!isConfigured()) {
       emit();
       return getState();

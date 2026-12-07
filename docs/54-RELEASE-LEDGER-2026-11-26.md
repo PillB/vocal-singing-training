@@ -401,6 +401,21 @@ would have run the new runtime against the old app (every script bundle
 now records its build; the runtime runs only on its own, and asks for a
 reload otherwise).
 
+A latent race the new timing exposed: the final full run failed
+checkout-link-owner's "a session refused (401) ..." case (2 of 9 repeats
+here, 0 of 9 on main). Traces showed /v1/me and /v1/claim leaving together
+on the next load; when the claim answered second, the paid licence it
+stored was never linked, because the held licence was linked only while
+the account's answer was being adopted. A real network delivers the two in
+either order, so this was a product bug, not a test's. js/account.js now
+links a licence claimed after the account has answered
+(linkClaimedLicence on VTLicense.onChange), unless the account's own
+checkout link is pending, which links the same purchase by its reference.
+Both orders are forced in tests (claim and /v1/me gates), with the
+claim-first order as the control; mutants B322 (no link) and B323 (a second
+link ahead of the reference) are killed, 555 account, checkout and trust
+browser tests pass, and the 401 case passed 24 of 24 repeats.
+
 Simulated source drift: a member edited without a rebuild fails
 `npm run lint` (`qa/build-bundles.mjs --check`) by name, on a tree of its
 own in tests/node/build-bundles.test.mjs; a browser mutant on a member is
@@ -408,8 +423,8 @@ judged on a bundle rebuilt from it and the tree is rebuilt after
 (qa/mutate.mjs needsRebuild, tests/node/mutant-rebuild.test.mjs).
 
 Mutants (all killed): BB1-BB12, RL1-RL7, PB1-PB4, PS1-PS2, BH1-BH5,
-MR1-MR2 (lint set) and D89-D99 (boot set), with D34, D55, D56, D79-D82
-re-anchored on the bundled page. Full Chromium suite before the last fixes: 2,406 passed, 25 failed. Twenty-four were tests that read the exercise runtime before it arrived, a deep link under a held clock, and the egress control's choice of file; fixed, their 13 files rerun: 251 of 253 pass, and runtime-gate 6 of 6. Of the two left, the toast placement case passes alone (its file was edited mid-run), and the sound-paused banner at 320x568 fails the same way on main 1421c88 in this container (pre-existing, environment-dependent geometry; not touched here). s14 staccato failed once under full-suite load and passed on rerun.
+MR1-MR2 (lint set), D89-D99 (boot set) and B322-B323 (checkout set), with D34, D55, D56, D79-D82
+re-anchored on the bundled page. Full Chromium suite before the last fixes: 2,406 passed, 25 failed. Twenty-four were tests that read the exercise runtime before it arrived, a deep link under a held clock, and the egress control's choice of file; fixed, their 13 files rerun: 251 of 253 pass, and runtime-gate 6 of 6. Of the two left, the toast placement case passes alone (its file was edited mid-run), and the sound-paused banner at 320x568 fails the same way on main 1421c88 in this container (pre-existing, environment-dependent geometry; not touched here). s14 staccato failed once under full-suite load and passed on rerun. The full run on the pushed head (9056f4d): 2,431 passed, 2 failed, the banner case above and the race below.
 
 Red-team passes: (1) failure paths: a member that throws, a bundle that
 fails, a runtime that fails, is slow, or is of another build; (2) ordering:

@@ -6,7 +6,7 @@ import { resolve, join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const API = "https://vocal-studio-entitlements.vocalstudio-pe.workers.dev";
-const PAGES = ["index.html", "guide.html", "privacy.html", "terms.html", "admin.html", "qa/index.html"];
+const PAGES = ["index.html", "guide.html", "privacy.html", "terms.html", "libro-de-reclamaciones.html", "admin.html", "qa/index.html"];
 const DATA = "data/technical-coaching-protocol.v1.json";
 const CONFIG = "js/billing-config.js";
 const digest = (text) => createHash("sha256").update(text).digest("hex");

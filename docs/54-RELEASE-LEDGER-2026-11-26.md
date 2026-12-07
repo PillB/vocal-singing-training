@@ -1,5 +1,21 @@
 # Release ledger — 2026-11-26
 
+## Libro de Reclamaciones — 2026-12-07
+
+Branch `claude/project-thread-xiyh5p` adds the virtual complaints book Peru
+requires of a provider that sells online ([docs/64](64-LIBRO-DE-RECLAMACIONES.md)).
+It is built and off: filing needs the provider's details, the
+`COMPLAINTS_KEY` secret and an email provider, which only the owner can give.
+
+| Target / oracle | Observed result and evidence |
+| --- | --- |
+| Worker contract | `complaints.test.mjs` LR1–LR23 green on a real SQLite through the router; whole worker and Node suites green (`npm run test:core`). |
+| Mutation | 23 worker mutants (ledger set, under 0.7 s each) and 16 page/admin mutants (`libro` set) killed, plus UL61 in `lang`. The first print mutant survived because the form is already hidden on the result step (an equivalent mutant); it was replaced by one the print test can see. |
+| Browser | `tests/libro.spec.js` LRP1–LRP10 green against the worker's own `handleRequest`; the specs touched by the footer, Pro window, privacy, terms, guide and admin changes rerun. |
+| Observed root causes found while building | An emailed answer sealed after sending could reach the consumer and never be recorded (fixed, LR22); a second answer by email was sent before being refused (fixed, LR16); the English form left half a sentence in Spanish (fixed, LRP7); the document line printed "Pasaporte / CE"; the form could mail any stranger's inbox a copy of every Hoja filed with it (capped at three a day, LR23). |
+| Shared-path regressions | The privacy page's "named above/below" pointer check read only the first link to the recipient list; it now checks every one, and the new paragraph is held to it. The "English" link lookup on side pages was made exact. |
+| Simulated source drift | The page's provider block against the worker's vars, and the page's legends against the worker's (`libro-config.test.mjs`, LC2, LC3). |
+
 ## Feature completion follow-up — 2026-11-27
 
 The subsequent [recent-PR red-team round](60-FEATURE-COMPLETION-2026-11-27.md)

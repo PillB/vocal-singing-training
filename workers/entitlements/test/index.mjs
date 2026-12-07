@@ -37,6 +37,7 @@ import "./events.test.mjs";
 // config.test.mjs (from #26) caught that on the merge.
 import "./layouts.test.mjs";
 import "./reports.test.mjs";
+import "./complaints.test.mjs";
 import "./scrub-killers.test.mjs";
 import "./refunds.test.mjs";
 import "./price-table.test.mjs";

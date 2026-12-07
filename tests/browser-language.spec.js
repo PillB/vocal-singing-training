@@ -444,15 +444,16 @@ test.describe("the footer's language links", () => {
     });
   }
 
-  // privacy.html and terms.html hold both languages. Wrong: the English reader sent to the Spanish half of the terms
+  // privacy.html, terms.html and the Libro de Reclamaciones hold both languages. Wrong: the English reader sent to
+  // the Spanish half of the terms, or of the complaints book
   test("the privacy and terms links open the half in the language on screen", async ({ browser }) => {
     const { ctx, page } = await visitor(browser, { locale: "en-US" });
     await load(page);
-    const hrefs = () => ["privacy", "terms"].map((p) => document.querySelector(`footer a[href^="${p}.html"]`).getAttribute("href"));
-    expect(await page.evaluate(hrefs)).toEqual(["privacy.html#en", "terms.html#en"]);
+    const hrefs = () => ["privacy", "terms", "libro-de-reclamaciones"].map((p) => document.querySelector(`footer a[href^="${p}.html"]`).getAttribute("href"));
+    expect(await page.evaluate(hrefs)).toEqual(["privacy.html#en", "terms.html#en", "libro-de-reclamaciones.html#en"]);
     await pressLanguage(page);
     await expect(page.locator("#btn-history")).toHaveText("Historial");
-    expect(await page.evaluate(hrefs)).toEqual(["privacy.html", "terms.html"]);
+    expect(await page.evaluate(hrefs)).toEqual(["privacy.html", "terms.html", "libro-de-reclamaciones.html"]);
     await ctx.close();
   });
 });

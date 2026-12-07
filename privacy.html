@@ -18,7 +18,7 @@
       content="Privacidad de Estudio Vocal: práctica en el navegador, micrófono local, pagos seguros."
     />
     <title>Privacidad · Estudio Vocal</title>
-    <link rel="stylesheet" href="css/styles.css?v=20261130a" />
+    <link rel="stylesheet" href="css/styles.css?v=20261207a" />
     <style>
       .privacy-wrap {
         max-width: 42rem;
@@ -104,7 +104,7 @@
     <main class="privacy-wrap">
       <p class="lang-switch muted"><a href="#en">English</a> · <strong>Español</strong></p>
       <h1>Tu privacidad, en claro</h1>
-      <p><strong>Actualizado:</strong> 23 nov 2026</p>
+      <p><strong>Actualizado:</strong> 7 dic 2026</p>
 
       <h2>Qué es esta app</h2>
       <p>
@@ -226,7 +226,8 @@
       <p>
         El sitio se sirve desde <strong>GitHub Pages</strong> (GitHub, Estados
         Unidos): pedir la página le muestra tu dirección IP, como a cualquier
-        servidor web. Las cuentas, los planes y las estadísticas anónimas las
+        servidor web. Las cuentas, los planes, las estadísticas anónimas y las
+        hojas del <a href="#libro">Libro de Reclamaciones</a> las
         recibe y las guarda un Worker de <strong>Cloudflare</strong> (Estados
         Unidos), en su base de datos D1 y en su almacén KV. Si entras con
         <strong>Google</strong>, Google te identifica ante nosotros. Si contratas
@@ -243,7 +244,9 @@
         referencia al azar que no dice nada de ti; guardamos esa referencia 30
         días para saber qué cuenta pagó. Si cancelas desde la app, el Worker le
         pide a Creem el enlace a tu portal, con el identificador de cliente que
-        Creem nos dio al cobrarte. Nadie más recibe nada.
+        Creem nos dio al cobrarte. Nadie más recibe nada, salvo el
+        <strong>INDECOPI</strong> si nos pide una hoja del Libro de
+        Reclamaciones, como la ley le permite.
       </p>
       <p>
         Es decir: tus datos se procesan fuera del Perú. Es un flujo
@@ -314,6 +317,41 @@
         por el repositorio de abajo con su número (<code>VS-…</code>).
       </p>
 
+      <h2 id="libro">Si registras un reclamo o una queja</h2>
+      <p>
+        El <a href="libro-de-reclamaciones.html">Libro de Reclamaciones</a> guarda
+        lo que escribes en la hoja: tu <strong>nombre</strong>, tu
+        <strong>documento de identidad</strong>, tu <strong>domicilio</strong>, tu
+        <strong>teléfono</strong> y tu <strong>correo</strong> si los das, los
+        datos de tu padre, madre o apoderado si eres menor de edad, lo que
+        contrataste, el detalle y tu pedido, y después nuestra respuesta. Lo
+        guardamos porque la ley nos obliga a tener el libro, a responderte en
+        15 días hábiles y a conservar cada hoja al menos dos años (Código de
+        Protección y Defensa del Consumidor, art. 150, y Decreto Supremo
+        011-2011-PCM): no hace falta tu consentimiento para eso, pero sí que
+        sepas qué se guarda.
+      </p>
+      <p>
+        Todo lo que escribes se guarda <strong>cifrado</strong> con una clave
+        que solo nuestro servidor tiene, así que ni una copia de la base de datos
+        lo deja leer. Sin cifrar quedan solo el número de la hoja, las fechas, si
+        es reclamo o queja, si es un producto o un servicio, si eres menor de
+        edad, si pediste la respuesta por correo o por carta y el idioma de la
+        página, que hacen falta para listar las hojas y contar los plazos. No guardamos tu dirección
+        IP: para limitar cuántas hojas se pueden enviar por hora se convierte en
+        un código que cambia cada día y se borra en dos días. Si das un correo,
+        te enviamos la copia de la hoja por el servicio de correo nombrado arriba, en
+        <a href="#quien-recibe">«Quién más los recibe»</a>; mientras allí no se
+        nombre ninguno, no se envía, y la página te lo dice al registrarla.
+      </p>
+      <p>
+        La lee solo quien responde los reclamos. Se borra dos años y tres meses
+        después de nuestra respuesta (o de que la registraste, si aún no hubo
+        respuesta). Puedes pedirnos ver o corregir tus datos; no podemos
+        borrar una hoja antes de ese plazo, porque la ley nos obliga a
+        conservarla.
+      </p>
+
       <h2>Términos</h2>
       <p>
         Lo que se cobra, la prueba de 7 días, los regalos, cómo se cancela y cómo
@@ -332,7 +370,7 @@
 
       <section lang="en" aria-labelledby="en">
         <h2 id="en" class="part-title">Privacy (English)</h2>
-        <p><strong>Updated:</strong> 2026-11-23</p>
+        <p><strong>Updated:</strong> 2026-12-07</p>
         <p>
           Vocal Studio is a browser practice tool. From the first visit it sends the
           anonymous usage statistics described below to our server, so we can tell
@@ -401,7 +439,8 @@
           Who else receives any of it, and where it is: the site is served from
           <strong>GitHub Pages</strong> (GitHub, United States), which sees your IP
           address when you ask for the page, as any web server does. Accounts,
-          plans and the anonymous statistics are received and stored by a
+          plans, the anonymous statistics and the sheets of the
+          <a href="#libro-en">Libro de Reclamaciones</a> are received and stored by a
           <strong>Cloudflare</strong> Worker (United States), in its D1 database and
           KV store. Signing in with <strong>Google</strong> identifies you to us
           through Google. When you pay for Pro, the charge is made, on its own
@@ -418,7 +457,9 @@
           random reference that says nothing about you; we keep that reference
           for 30 days to know which account paid. If you cancel from the app, the
           Worker asks Creem for your portal link, with the customer id Creem gave
-          us when it charged you. Nobody else receives anything. So your
+          us when it charged you. Nobody else receives anything, except
+          <strong>INDECOPI</strong> (Peru's consumer authority) if it asks us for a
+          sheet of the Libro de Reclamaciones, as the law allows it to. So your
           data is processed outside Peru — a cross-border transfer, which Peru's Ley
           29733 asks us to tell you about beforehand.
         </p>
@@ -450,6 +491,36 @@
           is open, because losing it would mean losing the bug. To have one deleted
           sooner, write to us through the repository with its number
           (<code>VS-…</code>).
+        </p>
+
+        <p id="libro-en">
+          If you file a claim or a complaint: the
+          <a href="libro-de-reclamaciones.html#en">Libro de Reclamaciones</a>
+          (complaints book) keeps what you write on the sheet: your
+          <strong>name</strong>, your <strong>identity document</strong>, your
+          <strong>address</strong>, your <strong>phone</strong> and
+          <strong>email</strong> if you give them, your parent's or guardian's
+          details if you are a minor, what you bought, the detail and your request,
+          and later our answer. We keep it because the law requires us to have the
+          book, to answer within 15 business days and to keep each sheet for at
+          least two years (Peru's Consumer Protection Code, art. 150, and Supreme
+          Decree 011-2011-PCM): that needs no consent from you, but you should know
+          what is kept. Everything you write is stored
+          <strong>encrypted</strong> under a key only our server holds, so not even
+          a copy of the database can read it. Only the sheet's number, the dates,
+          whether it is a claim or a complaint, a product or a service, whether
+          you are a minor, whether you asked for the answer by email or by letter,
+          and the page's language stay unencrypted, because the sheets are listed
+          and the deadlines counted from them. Your IP address is not stored: to limit how many sheets can be sent
+          per hour it is turned into a code that changes every day and is deleted
+          within two days. If you give an email address, we send the copy of the
+          sheet through the email service named above in
+          <a href="#who-receives">"Who else receives any of it"</a>; while none is
+          named there, it is not sent, and the page tells you so when you file.
+          Only whoever answers complaints reads it. It is deleted two years and
+          three months after our answer (or after you filed it, if there is no
+          answer yet). You can ask to see or correct your data; we cannot delete a
+          sheet before then, because the law requires us to keep it.
         </p>
 
         <p>

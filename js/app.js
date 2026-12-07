@@ -2180,11 +2180,11 @@
       const anchor = a.getAttribute("data-guide-anchor");
       a.href = anchor ? window.VTTour?.guideHref?.(anchor) || `guide.html#${anchor}` : clean;
     });
-    // privacy.html and terms.html hold both languages in one file as well: an
-    // English reader opens the English half, and switching back takes the
-    // anchor off again.
+    // privacy.html, terms.html and the Libro de Reclamaciones hold both
+    // languages in one file as well: an English reader opens the English half,
+    // and switching back takes the anchor off again.
     const english = window.VTI18n?.lang === "en";
-    for (const page of ["privacy.html", "terms.html"]) {
+    for (const page of ["privacy.html", "terms.html", "libro-de-reclamaciones.html"]) {
       $$(`a[href^="${page}"]`).forEach((a) => a.setAttribute("href", english ? `${page}#en` : page));
     }
     // The footer's two language links: the one for the language on screen is

@@ -20,7 +20,7 @@
  * the statements themselves (db.js `schemaFingerprint`), so a forgotten bump
  * or two branches choosing the same number cannot skip a table.
  */
-export const SCHEMA_VERSION = 7;
+export const SCHEMA_VERSION = 8;
 
 /**
  * Table and index definitions, in dependency order.
@@ -305,5 +305,52 @@ export const SCHEMA_STATEMENTS = [
   `CREATE TABLE IF NOT EXISTS ledger_tx (
      tx_id TEXT PRIMARY KEY,
      created_at INTEGER NOT NULL
-   )`
+   )`,
+
+  // Version 8: the Libro de Reclamaciones (complaints.js, complaints-api.js).
+  //
+  // One counter row per Lima year: a Hoja's number is `seq` padded to nine
+  // digits and the year, and the counter is bumped in the same batch as the
+  // row is inserted, so numbers are never shared and never skipped.
+  //
+  // What the consumer typed (name, document, address, phone, email, the
+  // parent's details, the detail and the request) is in `sealed`, AES-GCM
+  // under the COMPLAINTS_KEY secret and bound to the row's id; the answer is
+  // in `answer_sealed`, bound to `<id>:answer`. Everything else is what the
+  // admin list and the retention sweep need without opening a row: numbers,
+  // dates, the two boxes, and the provider as stated on the Hoja (public
+  // business data). No IP address, ever. `content_hash` is the fingerprint
+  // printed on the consumer's copy. Kept two years from the later of filing
+  // and answer, plus 90 days (db.js sweepTargets).
+  `CREATE TABLE IF NOT EXISTS complaint_counters (
+     year INTEGER PRIMARY KEY,
+     last INTEGER NOT NULL
+   )`,
+  `CREATE TABLE IF NOT EXISTS complaints (
+     id TEXT PRIMARY KEY,
+     year INTEGER NOT NULL,
+     seq INTEGER NOT NULL,
+     created_at INTEGER NOT NULL,
+     filed_local TEXT NOT NULL,
+     due_date TEXT NOT NULL,
+     kind TEXT,
+     item_type TEXT NOT NULL,
+     minor INTEGER NOT NULL DEFAULT 0,
+     answer_by TEXT NOT NULL,
+     locale TEXT,
+     provider TEXT NOT NULL DEFAULT '{}',
+     sealed TEXT NOT NULL,
+     content_hash TEXT NOT NULL,
+     copy_status TEXT NOT NULL DEFAULT 'pending',
+     copy_sent_at INTEGER,
+     status TEXT NOT NULL DEFAULT 'open',
+     answer_sealed TEXT,
+     answer_channel TEXT,
+     communicated_on TEXT,
+     answered_at INTEGER,
+     answered_by TEXT,
+     UNIQUE (year, seq)
+   )`,
+  `CREATE INDEX IF NOT EXISTS idx_complaints_status ON complaints (status, created_at)`,
+  `CREATE INDEX IF NOT EXISTS idx_complaints_created ON complaints (created_at)`
 ];

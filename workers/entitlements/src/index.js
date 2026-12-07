@@ -17,6 +17,10 @@
  * POST /v1/reports from the site and GET /v1/reports/mine for the person who
  * sent them, GET /v1/admin/reports and POST /v1/admin/reports/update for us.
  *
+ * The Libro de Reclamaciones too (see complaints-api.js): POST /v1/complaints
+ * from the site, with no sign-in, and GET /v1/admin/complaints plus POST
+ * /v1/admin/complaints/answer and /copy for us.
+ *
  * GET /v1/geo answers where the edge thinks a request came from, so the page can
  * tell whether it is in a country that requires asking before anything is kept.
  * It reads nothing and stores nothing, and only browsers that already look
@@ -67,6 +71,8 @@ import {
   licenseIdSecret
 } from "./license.js";
 import { reportsEnabled, routeReportsApi } from "./reports.js";
+import { complaintsEnabled, routeComplaintsApi } from "./complaints-api.js";
+import { emailConfigured } from "./email.js";
 import { mapStripeEvent, verifyStripeSignature } from "./stripe.js";
 import { CREEM_SIGNATURE_HEADER, creemCheckoutBinding, mapCreemEvent, verifyCreemSignature } from "./creem.js";
 import { bindCheckoutRef, creemCheckoutConfigured, creemEurCheckoutConfigured, creemKeyMode, creemPortalConfigured, routeCheckoutApi } from "./checkout.js";
@@ -680,6 +686,12 @@ function healthConfiguration(env) {
     accountsConfigured: Boolean(env.DB),
     eventsEnabled: Boolean(env.DB) && String(env.EVENTS_ENABLED || "").trim().toLowerCase() !== "false",
     reportsEnabled: reportsEnabled(env),
+    // The Libro de Reclamaciones files Hojas (database, sealing key, switch),
+    // and can email each consumer their copy at once, which the regulation
+    // requires (DS 011-2011-PCM art. 4-B). Either false before a paid launch
+    // is a release blocker (docs/64-LIBRO-DE-RECLAMACIONES.md).
+    complaintsEnabled: complaintsEnabled(env),
+    complaintsEmailCopy: emailConfigured(env),
     authMethods: authMethods(env),
     siteOrigin: env.SITE_ORIGIN || ""
   };
@@ -837,55 +849,42 @@ function routeOwnPaths(request, env, url, path, cors, options) {
   return null;
 }
 
-/** The events, reports and account routers, tried in that order; the first answer wins, null if none claims the path. */
+/**
+ * The events, reports, complaints and checkout routers, then the account
+ * router, tried in that order; the first answer wins, null if none claims the
+ * path. Each of the first four runs before the account router because it
+ * claims every /v1/admin/ and /v1/me path and would answer theirs with a 404.
+ */
 async function routeSubRouters(request, env, url, path, cors, options) {
-  // Before the account router: it claims every /v1/admin/ path and would
-  // answer the experiment routes with a 404.
-  const eventsResponse = await routeEventsApi(request, env, url, path, {
-    json,
-    cors,
-    now: options && options.now,
-    presets: options && options.presets,
-    requireAdmin
-  });
-  if (eventsResponse) {
-    return eventsResponse;
+  const o = options || {};
+  const base = { json, cors, now: o.now };
+  const routers = [
+    () => routeEventsApi(request, env, url, path, { ...base, presets: o.presets, requireAdmin }),
+    () => routeReportsApi(request, env, url, path, { ...base, requireAdmin, requireSession, readJsonBody }),
+    () =>
+      routeComplaintsApi(request, env, url, path, {
+        ...base,
+        fetchImpl: o.fetchImpl,
+        timeoutMs: o.timeoutMs,
+        requireAdmin,
+        readJsonBody
+      }),
+    () =>
+      routeCheckoutApi(request, env, path, {
+        ...base,
+        fetchImpl: o.fetchImpl,
+        timeoutMs: o.timeoutMs,
+        requireSession,
+        readJsonBody
+      })
+  ];
+  for (const route of routers) {
+    const response = await route();
+    if (response) {
+      return response;
+    }
   }
-
-  // Before the account router too, for the same reason: `/v1/admin/reports`
-  // is inside the prefix it claims.
-  const reportsResponse = await routeReportsApi(request, env, url, path, {
-    json,
-    cors,
-    now: options && options.now,
-    requireAdmin,
-    requireSession,
-    readJsonBody
-  });
-  if (reportsResponse) {
-    return reportsResponse;
-  }
-
-  // Before the account router as well: it claims every /v1/me path.
-  const checkoutResponse = routeCheckoutApi(request, env, path, {
-    json,
-    cors,
-    now: options && options.now,
-    fetchImpl: options && options.fetchImpl,
-    timeoutMs: options && options.timeoutMs,
-    requireSession,
-    readJsonBody
-  });
-  if (checkoutResponse) {
-    return checkoutResponse;
-  }
-
-  return routeAccountApi(request, env, url, path, {
-    json,
-    cors,
-    now: options && options.now,
-    fetchImpl: options && options.fetchImpl
-  });
+  return routeAccountApi(request, env, url, path, { ...base, fetchImpl: o.fetchImpl });
 }
 
 /**

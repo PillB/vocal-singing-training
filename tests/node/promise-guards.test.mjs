@@ -87,6 +87,14 @@ export const EGRESS = {
     "loadGoogleScript › createElement:script": [1, "Google's sign-in button, loaded when the account panel asks for it"],
     "loadGoogleScript › set:src": [1, "the same script's fixed address"]
   },
+  "js/admin-complaints.js": {
+    "load › VTAccount.request": [1, "the admin window's page of the Libro de Reclamaciones (GET), for the owner's account only"],
+    "press › VTAccount.request": [1, "the owner's answer to a Hoja, sent to the worker that records it, admin only"],
+    "resend › VTAccount.request": [1, "asks the worker to email a Hoja's copy to its consumer again, admin only"],
+    "exportAll › VTAccount.request": [1, "every page of the book (GET), for the owner's backup outside Cloudflare, admin only"],
+    "exportAll › set:href": [1, "that backup, downloaded from a blob: address on the device"],
+    "downloadLink a › set:href": [1, "one Hoja as text, downloaded from a blob: address on the device"]
+  },
   "js/admin-layouts.js": {
     "load › VTAccount.request": [1, "the admin window's layout counts (GET)"],
     "loadGlance › VTAccount.request": [2, "the admin window's health and layout glance (GET)"]
@@ -131,6 +139,13 @@ export const EGRESS = {
   },
   "js/boot-head.js": { "(top) › navigate": [1, "out of a frame another site put the page in"] },
   "js/frame-guard.js": { "(top) › navigate": [1, "out of a frame another site put the page in"] },
+  "js/libro.js": {
+    "post › fetch": [1, "the Hoja de Reclamación the consumer chose to file, to the worker's /v1/complaints; their own words, never a take"],
+    "applyEnglish › set:href": [1, "the privacy page's English section on complaints, a fixed address"],
+    "showErrors › set:href": [1, "the error summary's links to the fields on this page (#id)"],
+    "failed › set:href": [1, "a mailto: to the provider's complaints address the page states, when the worker could not take the Hoja: the consumer's own mail app sends it, if they choose"],
+    "setCopy › set:href": [1, "the consumer's copy of the Hoja, downloaded from a blob: address on the device"]
+  },
   "js/license.js": { "postJson › fetch": [1, "a licence key checked with the worker"] },
   "js/region-gate.js": {
     "askWorker › fetch": [1, "which country's consent rules apply, asked once"],
@@ -325,6 +340,7 @@ export const REVIEWED = {
 /** The files that use the account module or ask whether the visitor is signed in, and why. */
 export const SIGN_IN_FILES = {
   "js/account.js": "the account itself",
+  "js/admin-complaints.js": "the owner's admin window, its Libro de Reclamaciones",
   "js/admin-layouts.js": "the owner's admin window, its layout counts",
   "js/admin.js": "the owner's admin window",
   "js/app.js": "the account panel, the header and the checkout's need of an account",
@@ -546,6 +562,12 @@ export const ACCOUNT_USES = {
     init: ["VTLicense:1", "the account itself: hands the licence its way to refresh"],
     followStoredSession: ["VTLicense:1", "the account itself: follows the session another tab stored, as init reads it (QA-76)"],
     "(top)": ["VTAccount:1 getSessionToken:2 renderGoogleButton:2 signInWithGoogle:2 startEmailSignIn:2 vt_account_plan_v1:1 vt_account_session_v1:1 vt_pending_link_v1:1 vt_pending_links_v2:1", "the account's storage keys and its exports, with the checkouts paid while signed in that wait to be tied to the account"]
+  },
+  "js/admin-complaints.js": {
+    load: ["VTAccount:2", "the owner's admin window: a page of the Libro de Reclamaciones, asked as the owner"],
+    press: ["VTAccount:1", "the same window: the owner records an answer to a Hoja"],
+    resend: ["VTAccount:1", "the same window: the owner sends a Hoja's copy again"],
+    exportAll: ["VTAccount:1", "the same window: the owner's backup of the whole book"]
   },
   "js/admin-layouts.js": {
     load: ["VTAccount:2", "the owner's admin window: the layout counts, asked as the owner"],

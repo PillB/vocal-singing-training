@@ -8,7 +8,7 @@
  *
  *   node qa/mutate.mjs            # every Node set (DEFAULT_SETS); CI runs them in the contracts job and node-mutation
  *   node qa/mutate.mjs audio      # one set
- *   node qa/mutate.mjs stage a11y flows regress boot billing account checkout pricing opening lapsed links scoring controls audit toast designs splits syncing inject learner authwall promises promises-time-2 promises-time-3 promises-voice promises-account-ads lang pathui curriculumui phones  # browser sets: need Playwright's Chromium; the same list as CI's mutation matrix (tests/node/mutation-matrix.test.mjs holds the two together)
+ *   node qa/mutate.mjs stage a11y flows regress boot billing account checkout pricing opening lapsed links scoring controls audit toast designs splits syncing inject learner authwall promises promises-time-2 promises-time-3 promises-voice promises-account-ads lang pathui curriculumui phones libro  # browser sets: need Playwright's Chromium; the same list as CI's mutation matrix (tests/node/mutation-matrix.test.mjs holds the two together)
  *
  * Exit code 1 when any mutant survives or an anchor no longer matches (so a
  * refactor that moves the code cannot silently retire its mutant).
@@ -2360,6 +2360,31 @@ export const MUTANTS = {
     ["WO15 the race runner ignores which writer it was told reads first, so every case runs one way round", "test/webhook-order.test.mjs", "  start(first);\n  await gate.reached(first);", "  first = \"older\";\n  start(first);\n  await gate.reached(first);", "webhook-order"],
     ["WO16 the race gate holds puts alone, so a writer's delete of a license key is read by the other first", "test/webhook-order.test.mjs", 'for (const method of ["put", "delete"])', 'for (const method of ["put"])', "webhook-order"],
     ["WO17 the race gate forgets one of the license's keys (charged:), so a writer's write of it goes unheld", "test/webhook-order.test.mjs", '"reversed:", "charged:"];', '"reversed:"];', "webhook-order"],
+    // The Libro de Reclamaciones (docs/64-LIBRO-DE-RECLAMACIONES.md): each puts back a way the provider ends up
+    // liable, judged by the test in test/complaints.test.mjs that carries its id.
+    ["LR1 a Hoja's number is padded to eight digits, not the nine Anexo I prints", "src/complaints-api.js", "padStart(9, \"0\")", "padStart(8, \"0\")", "complaints"],
+    ["LR2 the Hoja is dated in UTC: a complaint filed on 31 December in Lima lands in the next year's book", "src/complaints-time.js", "const d = new Date((Math.floor(at) + LIMA_OFFSET_SECONDS) * 1000);", "const d = new Date(Math.floor(at) * 1000);", "complaints"],
+    ["LR3 the deadline is counted as 16 business days, one past the legal 15", "src/complaints-time.js", "export const ANSWER_BUSINESS_DAYS = 15;", "export const ANSWER_BUSINESS_DAYS = 16;", "complaints"],
+    ["LR4 a phone number is demanded, which the law does not require: a consumer without one is turned away", "src/complaints.js", "  if (!detail) {\n    problems.push(\"missing_detail\");\n  }\n", "  if (!detail) {\n    problems.push(\"missing_detail\");\n  }\n  if (!consumer.phone) {\n    problems.push(\"missing_phone\");\n  }\n", "complaints"],
+    ["LR4b address AND email demanded where the law asks for one or the other", "src/complaints.js", "  } else if (!consumer.address && !consumer.email) {", "  } else if (!consumer.address || !consumer.email) {", "complaints"],
+    ["LR7 the counter and the row are written one after the other, not as one batch: a failed insert leaves a hole", "src/complaints-api.js", "  await db.batch([\n    db\n      .prepare(\n        `INSERT INTO complaint_counters", "  await (async (list) => { for (const st of list) await st.run(); })([\n    db\n      .prepare(\n        `INSERT INTO complaint_counters", "complaints"],
+    ["LR8 the Hoja is stored in the clear: a database export shows names, documents and addresses", "src/complaints-api.js", "const sealed = await sealText(keys, JSON.stringify(record.hoja), record.id);", "const sealed = JSON.stringify(record.hoja);", "complaints"],
+    ["LR9 a stored Hoja that no longer matches its fingerprint is shown as sound", "src/complaints-api.js", "  if (hoja && (await hojaFingerprint(record)) !== row.content_hash) {", "  if (false) {", "complaints"],
+    ["LR10 without the sealing key the book still says it is on", "src/complaints-api.js", "  return Boolean(env && env.DB) &&\n    sealing &&\n", "  return Boolean(env && env.DB) &&\n", "complaints"],
+    ["LR11 the copy is recorded as sent without sending it", "src/complaints-api.js", "  const copyStatus = await filingCopy(env, record, deps, at);", "  const copyStatus = \"sent\";", "complaints"],
+    ["LR12 a copy the email provider refused is reported as sent", "src/complaints-api.js", "  return sent.ok ? \"sent\" : \"failed\";", "  return \"sent\";", "complaints"],
+    ["LR13 the filing log carries the consumer's email address", "src/complaints-api.js", "  console.log(\"complaint filed\", record.number, copyStatus);", "  console.log(\"complaint filed\", record.number, copyStatus, record.hoja.consumer.email);", "complaints"],
+    ["LR14 another site's page can file Hojas in our book", "src/complaints-api.js", "  if (allowed && request.headers.get(\"Origin\") !== allowed) {\n    return { status: 403, reason: \"origin_not_allowed\" };", "  if (false) {\n    return { status: 403, reason: \"origin_not_allowed\" };", "complaints"],
+    ["LR15 a Hoja is shown overdue on its due date, a day early", "src/complaints-api.js", "    overdue: open && today > record.dueDate,", "    overdue: open && today >= record.dueDate,", "complaints"],
+    ["LR15b the overdue count includes Hojas due today", "src/complaints-api.js", "SUM(CASE WHEN status = 'open' AND due_date < ?1 THEN 1 ELSE 0 END) AS overdue", "SUM(CASE WHEN status = 'open' AND due_date <= ?1 THEN 1 ELSE 0 END) AS overdue", "complaints"],
+    ["LR16 an answered Hoja takes a second answer by email: the consumer gets two, the book keeps one", "src/complaints-api.js", "  if (row.status !== \"open\") {\n    return { ok: false, status: 409, reason: \"already_answered\" };\n  }\n", "", "complaints"],
+    ["LR17 an answer may be dated before the Hoja was filed", "src/complaints-api.js", "  const ok = Number.isFinite(isoDateMs(given)) && given >= String(row.filed_local).slice(0, 10) && given <= today;", "  const ok = Number.isFinite(isoDateMs(given)) && given <= today;", "complaints"],
+    ["LR18 Hojas are deleted after one year, not the two the regulation requires", "src/db.js", "export const COMPLAINT_RETENTION_SECONDS = (2 * 365 + 1 + 90) * 86400;", "export const COMPLAINT_RETENTION_SECONDS = (365 + 90) * 86400;", "complaints"],
+    ["LR18b retention counts from filing even when the answer came later", "src/db.js", "[\"complaints\", \"COALESCE(answered_at, created_at) < ?1\", at - COMPLAINT_RETENTION_SECONDS]", "[\"complaints\", \"created_at < ?1\", at - COMPLAINT_RETENTION_SECONDS]", "complaints"],
+    ["LR20 the provider's identity on the Hoja is taken from the request", "src/complaints-api.js", "    provider: providerIdentity(env),\n    hoja: parsed.hoja", "    provider: { ...providerIdentity(env), name: \"Otra Empresa SAC\" },\n    hoja: parsed.hoja", "complaints"],
+    ["LR21 the RUC check digit is not checked", "src/complaints.js", "  return check === Number(text[10]);", "  return check >= 0;", "complaints"],
+    ["LR23 a stranger's inbox can be mailed a copy of every Hoja anyone files with it", "src/complaints-api.js", "  if (to && emailConfigured(env)) {\n    const key = (await hmacSha256Hex(", "  if (false) {\n    const key = (await hmacSha256Hex(", "complaints"],
+    ["LR22 the answer is emailed with no current key to seal it under: sent, and never recorded", "src/complaints-api.js", "  if (!keys.current) {\n    return json({ ok: false, reason: \"complaints_disabled\" }, 503, cors);\n  }\n  const { record } = await openRow(keys, row);", "  const { record } = await openRow(keys, row);", "complaints"],
   ].map(([name, file, from, to, test]) => ({
     name,
     file: `workers/entitlements/${file}`,
@@ -2480,7 +2505,7 @@ export const MUTANTS = {
     ["UL35 every click on a footer language link taken over: \"open in a new tab\" switches this one", "js/app.js", "    if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return false;\n", "", "new tab opens"],
     ["UL36 a footer language link written ?lang=en: from index.html it leads to an address no hreflang names", "index.html", "href=\"./?lang=en\" hreflang=\"en\"", "href=\"?lang=en\" hreflang=\"en\"", "tests/node/hreflang.test.mjs"],
     ["UL37 the footer's language on screen not marked", "js/app.js", "a.setAttribute(\"aria-current\", \"true\");", "a.removeAttribute(\"aria-current\");", "the one on screen marked|switches like the button"],
-    ["UL38 the terms link left on the Spanish half for an English reader", "js/app.js", "    for (const page of [\"privacy.html\", \"terms.html\"]) {", "    for (const page of [\"privacy.html\"]) {", "privacy and terms links"],
+    ["UL38 the terms link left on the Spanish half for an English reader", "js/app.js", "    for (const page of [\"privacy.html\", \"terms.html\", \"libro-de-reclamaciones.html\"]) {", "    for (const page of [\"privacy.html\", \"libro-de-reclamaciones.html\"]) {", "privacy and terms links"],
     ["UL39 i18n.js cannot open without js/boot-head.js: a stored English choice lost with it", "js/i18n.js", "        if (global.VTLangPref && typeof global.VTLangPref.resolve === \"function\") return global.VTLangPref.resolve();\n        return localStorage.getItem(\"vt_lang\");", "        return global.VTLangPref.resolve();", "without js/boot-head.js"],
     ["UL40 the hold before the first paint reads only the browser: a Spanish browser at ?lang=en paints Spanish, then swaps it", "js/boot-head.js", "  if (langPref.resolve() !== \"en\") return;", "  if (fromBrowser(browserTags()) !== \"en\") return;", "es-PE at "],
     ["UL41 Cmd-click (a Mac's new tab) on a footer language link taken over: it switches this page", "js/app.js", "    if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return false;", "    if (e.button !== 0 || e.ctrlKey || e.shiftKey || e.altKey) return false;", "left to the browser"],
@@ -2502,6 +2527,7 @@ export const MUTANTS = {
     ["UL57 the English title left over the Spanish page when the strings cannot start", "js/i18n-early.js", "    if (title) title.textContent = title.getAttribute(\"data-es\");\n", "", "strings cannot start"],
     ["UL58 the Spanish hreflang link commented out: Google is told of no Spanish address", "index.html", "    <link rel=\"alternate\" hreflang=\"es\" href=\"https://pillb.github.io/vocal-singing-training/?lang=es\" />", "    <!-- <link rel=\"alternate\" hreflang=\"es\" href=\"https://pillb.github.io/vocal-singing-training/?lang=es\" /> -->", "tests/node/hreflang.test.mjs"],
     ["UL59 the privacy page's English half stops saying the tab remembers a linked language", "privacy.html", "this tab remembers", "this tab keeps", "tests/node/language-disclosure.test.mjs"],
+    ["UL61 the Libro de Reclamaciones link left on the Spanish half for an English reader", "js/app.js", "    for (const page of [\"privacy.html\", \"terms.html\", \"libro-de-reclamaciones.html\"]) {", "    for (const page of [\"privacy.html\", \"terms.html\"]) {", "privacy and terms links"],
     ["UL60 js/boot-head.js keeps the browser's languages, which the privacy page says it never does", "js/boot-head.js", "  var SEEN_KEY = \"vt_lang_seen_v1\";\n", "  var SEEN_KEY = \"vt_lang_seen_v1\";\n  try {\n    localStorage.setItem(\"vt_langs_v1\", browserTags().join(\",\"));\n  } catch (e) {\n    /* */\n  }\n", "tests/node/language-disclosure.test.mjs"]
   ].map(([name, file, from, to, grep, also]) => ({
     name,
@@ -2544,6 +2570,35 @@ export const MUTANTS = {
     from,
     to,
     cmd: [...PIANO_SPEC.slice(0, 3), "tests/phone-fit.spec.js", "--project=chromium", "--workers=2", "--reporter=dot", "-g", grep]
+  })),
+  // The Libro de Reclamaciones' page and the owner's window (docs/64-LIBRO-DE-RECLAMACIONES.md). Each puts back a way
+  // the provider ends up liable, judged by the test in tests/libro.spec.js that carries its id, or by the static
+  // checks in tests/node/libro-config.test.mjs. CI runs this set as its own job.
+  libro: [
+    ["LRP1 the footer's book shrinks to a line of small print, under the tap floor", "css/styles.css", "  gap: 0.5rem;\n  min-height: var(--min-tap);\n  padding: 0 0.2rem;\n  color: var(--text);\n  font-weight: 600;\n  font-size: 0.9rem;", "  gap: 0.5rem;\n  padding: 0 0.2rem;\n  color: var(--text);\n  font-weight: 600;\n  font-size: 0.9rem;", "tests/libro.spec.js", "LRP1 "],
+    ["LRP2 the page demands a phone number, which the law does not: a consumer without one cannot file", "js/libro.js", "    if (!data.detail) out.push([\"missing_detail\", \"libro-detail\"]);", "    if (!data.detail) out.push([\"missing_detail\", \"libro-detail\"]);\n    if (!c.phone) out.push([\"missing_contact\", \"libro-phone\"]);", "tests/libro.spec.js", "LRP2 "],
+    ["LRP2b a warning blocks: a Hoja with no request or no kind cannot go on to be sent", "js/libro.js", "    if (list.length) return;", "    if (list.length || warnings(data).length) return;", "tests/libro.spec.js", "LRP2 "],
+    ["LRP3 the page says the copy was emailed whenever an address was given, whatever the worker said", "js/libro.js", "    if (email) copyLine = c.emailed === true ? t(\"okEmailed\", { email }) : t(\"okNotEmailed\");", "    if (email) copyLine = t(\"okEmailed\", { email });", "tests/libro.spec.js", "LRP3 |LRP4 "],
+    ["LRP3b the draft is kept in the browser's storage, where the next person at a shared computer finds it", "js/libro.js", "    state.data = data;\n", "    state.data = data;\n    try {\n      global.localStorage.setItem(\"vt_libro_draft\", JSON.stringify(data));\n    } catch {\n      /* */\n    }\n", "tests/libro.spec.js", "LRP3 "],
+    ["LRP5 a Hoja the worker did not take leaves the screen empty: what the consumer typed is lost", "js/libro.js", "    setCopy(draftText(state.data), \"hoja-de-reclamacion-borrador.txt\");", "    setCopy(\"\", \"hoja-de-reclamacion-borrador.txt\");", "tests/libro.spec.js", "LRP5 "],
+    ["LRP6 a field the worker refused is shown as a failure to file, and the form is not brought back", "js/libro.js", "    } else if (res.status === 400 && res.body && Array.isArray(res.body.fields) && res.body.fields.length) {", "    } else if (false) {", "tests/libro.spec.js", "LRP6 "],
+    ["LRP7 the English form keeps the Spanish placeholder", "js/libro.js", "    doc.querySelectorAll(\"[data-en-placeholder]\").forEach((node) => node.setAttribute(\"placeholder\", node.getAttribute(\"data-en-placeholder\")));\n", "", "tests/libro.spec.js", "LRP7 "],
+    ["LRP7b the English form offers a Pasaporte", "libro-de-reclamaciones.html", "<option value=\"PAS\" data-en=\"Passport\">", "<option value=\"PAS\">", "tests/libro.spec.js", "LRP7 "],
+    ["LRP8 printing the Hoja prints the provider block above it, a page the consumer did not ask for", "css/libro.css", "  .libro-provider,\n  .libro-kinds,", "  .libro-kinds,", "tests/libro.spec.js", "LRP8 "],
+    ["LRP9 one press records an answer that can never be changed", "js/admin-complaints.js", "    if (!form.armed) {", "    if (false) {", "tests/libro.spec.js", "LRP9 "],
+    ["LRP9b an overdue Hoja looks like any other in the owner's list", "js/admin-complaints.js", "      \"data-overdue\": row.overdue ? \"true\" : null,", "      \"data-overdue\": null,", "tests/libro.spec.js", "LRP9 "],
+    ["LRP10 a stranger's text is parsed as markup in the owner's admin window", "js/admin-complaints.js", "      if (key === \"text\") node.textContent = String(value);", "      if (key === \"text\") node.innerHTML = String(value);", "tests/libro.spec.js", "LRP10 "],
+    ["LC1 the home page loses the book's line in its footer", "index.html", "      <p class=\"footer-libro\">\n        <a href=\"libro-de-reclamaciones.html\" id=\"footer-libro-link\">", "      <p>\n        <a href=\"libro-de-reclamaciones.html\" id=\"footer-libro-link\">", "tests/node/libro-config.test.mjs", ""],
+    ["LC2 the page states a provider the worker's Hojas do not", "libro-de-reclamaciones.html", "<dd data-provider=\"name\">[dato pendiente]</dd>", "<dd data-provider=\"name\">Estudio Vocal</dd>", "tests/node/libro-config.test.mjs", ""],
+    ["LC3 the page's deadline legend drifts from the Hoja's", "libro-de-reclamaciones.html", "en un plazo no mayor a quince (15) días hábiles, el cual es improrrogable.</p>", "en un plazo de quince (15) días hábiles.</p>", "tests/node/libro-config.test.mjs", ""]
+  ].map(([name, file, from, to, spec, grep]) => ({
+    name,
+    file,
+    from,
+    to,
+    cmd: spec.startsWith("tests/node/")
+      ? node([spec])
+      : [...PIANO_SPEC.slice(0, 3), spec, "--project=chromium", "--workers=2", "--reporter=dot", "-g", grep]
   }))
 };
 

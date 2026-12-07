@@ -175,6 +175,15 @@ Anonymous usage events and A/B results (`src/events.js`; also need `DB`):
 | GET | `/v1/admin/experiments` | Every registered experiment with exposures per arm and the sample-ratio check, plus `ingest`: the last 7 days of ingest counters and when the last event arrived. |
 | GET | `/v1/admin/experiments/results?experiment=KEY` | The preset primary metric and guardrails per arm, the sample-ratio check, the instrumentation check (`eventMix`), where the test stands against its plan (`horizon`), and a one-word `readMe`. `event`/`kind`/`from`/`to` ask for one exploratory metric instead; `control` and `weights` override the registry's. `404` for a key not in the registry. |
 
+The Libro de Reclamaciones (`src/complaints-api.js`, docs/64):
+
+| Method | Path | Purpose |
+|--------|------|---------|
+| POST | `/v1/complaints` | A Hoja de Reclamación, with no sign-in. `200 {ok, complaint: {id, number, filedAt, filedLocal, dueDate, kind, copyStatus, emailed, fingerprint, provider, text}}`; `400 {reason, fields}` lists every missing legal-minimum field at once; `403` from any origin but `SITE_ORIGIN`; `429 rate_limited` or `too_busy`; `503 complaints_disabled` without `COMPLAINTS_KEY`. What the consumer typed is sealed (`src/complaints-crypto.js`); the copy is emailed at once and `copyStatus` says whether it went. |
+| GET | `/v1/admin/complaints?status=open\|answered\|all` | The book, newest first, opened, with `daysLeft`, `overdue`, `integrity` and counts. `before`/`beforeId` page it. |
+| POST | `/v1/admin/complaints/answer` | `{id, answer, channel: "email"\|"other", communicatedOn?}`: records the answer once (`409` for a second). With `email` the worker sends it first and records nothing if it did not go; nothing is sent unless it can be sealed. |
+| POST | `/v1/admin/complaints/copy` | Sends a Hoja's copy to its consumer again and records how it went. |
+
 Admin routes require a session whose email is in `ADMIN_EMAILS`; that list is
 read per request, so removing an address revokes it on the next deploy.
 
@@ -257,6 +266,10 @@ Public, committed in `wrangler.toml`:
 | `EMAIL_PROVIDER` | `resend`, `brevo` or `mailersend`. Empty disables email sign-in rather than dropping codes silently. |
 | `EMAIL_FROM` / `EMAIL_FROM_NAME` | Sender of the code emails. Must be a verified sender at the provider. |
 | `EVENTS_ENABLED` | `"false"` stops recording anonymous events at once (nothing is stored, not even counters). Deletions still work. |
+| `LIBRO_PROVIDER_NAME` / `LIBRO_PROVIDER_RUC` / `LIBRO_PROVIDER_ADDRESS` | The provider as every Hoja de Reclamación states it: full name (a natural person's own name for a RUC 10), RUC, and the establishment's address. Public business data, so `[vars]`. Must equal the provider block of `libro-de-reclamaciones.html` (`tests/node/libro-config.test.mjs`). Empty prints `[dato pendiente]` on the Hoja, never anything invented; the go-live test fails while they are empty and anything is on sale. |
+| `COMPLAINTS_ENABLED` | The Libro de Reclamaciones (`POST /v1/complaints`). On when absent, as long as `COMPLAINTS_KEY` is set; `"false"` closes it, and the page then shows the consumer their whole Hoja to keep and where else to send it. Closing it after the first sale leaves the provider without a working book, which is an infraction. |
+| `LIBRO_PROVIDER_SITE` | The virtual establishment every Hoja names: the shop's own address (`https://pillb.github.io/vocal-singing-training/`), as the page states it. Falls back to `SITE_ORIGIN`. |
+| `LIBRO_NOTIFY_EMAILS` | Optional. Comma-separated addresses told "Hoja N° … arrived, due on …" (number, kind and date only, nothing the consumer typed). Falls back to `ADMIN_EMAILS`. Needs the email provider. |
 | `REPORTS_ENABLED` | Problem reports and ideas from the site. Unlike `EVENTS_ENABLED` this defaults **on** when absent. `"false"` closes the route; the form then shows the reporter their own text to copy, so nothing they typed is lost. |
 | `EVENTS_DAILY_CAP` | Optional. Events stored per deployment per rolling day; `10000` when absent. It exists so analytics cannot spend D1's free 100,000 rows a day and take sign-in, saved progress and the trial down with it: one stored event is three rows now and three more when the 180-day sweep deletes it, so the default leaves about 40,000 rows a day for the account layer. Past it the route answers `202 {accepted: 0, reason: "daily_capped"}` and writes nothing but the counter. On the $5 Workers Paid plan D1 has no daily limit (50 million rows written a month are included, then $1.00 a million), so raise it there. |
 
@@ -273,6 +286,8 @@ Secrets — **never** in this repo, only `wrangler secret put`:
 | `LICENSE_ID_KEY` | Optional. The key a new license id is derived under, so two webhooks for one new customer agree on one license. Without it a key derived from `LICENSE_PRIVATE_KEY_PKCS8_B64` is used; with neither, a new license gets a random id. Set it to keep derivation stable across a signing-key rotation. Any long random string. |
 | `ADMIN_EMAILS` | Comma-separated emails allowed to gift and revoke months, read A/B results and read problem reports. Not cryptographic, and the worker reads it from `env` either way — but **this repository is public**, so a value in `wrangler.toml` publishes the address in git history for ever. `secret put` it. |
 | `RESEND_API_KEY` / `BREVO_API_KEY` / `MAILERSEND_API_KEY` | Only the one named by `EMAIL_PROVIDER`. |
+| `COMPLAINTS_KEY` | 32 random bytes in base64 (`openssl rand -base64 32`). Seals what a consumer types into a Hoja (AES-256-GCM, bound to the row) so a D1 export or a dashboard query shows ciphertext. **Without it the Libro refuses to store anything.** Keep a copy in your password manager: losing it loses every Hoja sealed under it, and keeping them two years is a legal duty. |
+| `COMPLAINTS_KEY_PREVIOUS` | Optional. The key before a rotation, so Hojas sealed under it still open. Rotate by moving the current key here and putting a new one in `COMPLAINTS_KEY`. |
 | `EVENTS_IP_KEY` | Optional. The key the rate-limit buckets are an HMAC under. Without it a key derived from `LICENSE_PRIVATE_KEY_PKCS8_B64` is used; with neither, `/v1/events` answers `503`. Any long random string. |
 
 KV: one namespace bound as `ENTITLEMENTS`.

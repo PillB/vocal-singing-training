@@ -20,9 +20,10 @@
     <!-- First, before anything paints: in another page's frame this page hides
          itself (clickjacking; GitHub Pages cannot send frame-ancestors). -->
     <script src="js/frame-guard.js?v=20261118a"></script>
-    <link rel="stylesheet" href="css/styles.css?v=20261130a" />
+    <link rel="stylesheet" href="css/styles.css?v=20261207a" />
     <link rel="stylesheet" href="css/admin.css?v=20261118b" />
     <link rel="stylesheet" href="css/admin-layouts.css?v=20261111a" />
+    <link rel="stylesheet" href="css/admin-complaints.css?v=20261207a" />
   </head>
   <body class="admin-page">
     <header class="app-header">
@@ -89,6 +90,7 @@
           <a href="#codes" data-t="navCodes">Códigos</a>
           <a href="#holders" data-t="navHolders">Quién tiene Pro</a>
           <a href="#reports" data-t="navReports">Reportes</a>
+          <a href="#complaints" data-ct="navComplaints">Reclamaciones</a>
           <a href="#stats" data-t="navStats">Estadísticas</a>
           <a href="#layouts" data-lt="navLayouts">Diseños</a>
           <a href="#maintenance" data-t="navMaintenance">Mantenimiento</a>
@@ -255,6 +257,32 @@
           </div>
         </section>
 
+        <!-- The Libro de Reclamaciones (js/admin-complaints.js, GET
+             /v1/admin/complaints). Loaded on boot with the reports: a Hoja has
+             a legal deadline, and one past it is an infringement every day. -->
+        <section class="admin-card" id="complaints" aria-labelledby="complaints-title">
+          <h2 id="complaints-title" data-ct="title">Libro de Reclamaciones</h2>
+          <p class="muted" data-ct="lead">
+            Cada hoja se responde en un plazo no mayor de 15 días hábiles, que no se prorroga.
+          </p>
+          <p class="admin-message" id="complaints-alert" data-tone="error" role="alert" hidden></p>
+          <div class="admin-row admin-reports-controls">
+            <div class="admin-chips" role="group" aria-label="Estado" data-ct-aria="filter">
+              <button type="button" class="btn btn-sm" data-cstatus="open" aria-pressed="true" data-ct="fOpen">Sin responder</button>
+              <button type="button" class="btn btn-sm" data-cstatus="answered" aria-pressed="false" data-ct="fAnswered">Respondidas</button>
+              <button type="button" class="btn btn-sm" data-cstatus="all" aria-pressed="false" data-ct="fAll">Todas</button>
+            </div>
+            <button type="button" class="btn btn-ghost btn-sm" id="complaints-refresh" data-ct="refresh">Actualizar</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="complaints-export" data-ct="exportAll">Exportar todo (JSON)</button>
+          </div>
+          <p class="admin-message" id="complaints-export-note" aria-live="polite" hidden></p>
+          <p class="admin-small" id="complaints-counts" aria-live="polite" hidden></p>
+          <div id="complaints-list" class="admin-result"></div>
+          <div class="controls-row">
+            <button type="button" class="btn btn-sm" id="complaints-more" hidden data-ct="more">Ver más antiguas</button>
+          </div>
+        </section>
+
         <!-- 6. The account funnel and how statistics are arriving. Read only
              when asked, and from a page that sends none itself. -->
         <section class="admin-card" id="stats" aria-labelledby="stats-title">
@@ -315,5 +343,6 @@
     <script src="js/account.js?v=20261130a"></script>
     <script src="js/admin.js?v=20261118b"></script>
     <script src="js/admin-layouts.js?v=20261111a"></script>
+    <script src="js/admin-complaints.js?v=20261207c"></script>
   </body>
 </html>

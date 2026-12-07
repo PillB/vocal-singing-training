@@ -164,6 +164,10 @@ test("health reports booleans and the site origin, never key material", async ()
     // Reports need it too, and for the same reason: a payments-only deployment
     // has nowhere to put one, so the page offers the copy-it-yourself way out.
     reportsEnabled: false,
+    // The Libro de Reclamaciones needs D1 and its sealing key, and its copy
+    // needs an email provider: none of the three is here.
+    complaintsEnabled: false,
+    complaintsEmailCopy: false,
     authMethods: { email: false, google: false, googleClientId: null, trialDays: 7 },
     siteOrigin: TEST_ORIGIN
   });

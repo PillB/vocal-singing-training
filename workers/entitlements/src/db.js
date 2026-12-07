@@ -33,6 +33,12 @@ export const CHECKOUT_REF_TTL_SECONDS = 30 * 86400;
 export const CLOSED_REPORT_RETENTION_SECONDS = 180 * 86400;
 
 /**
+ * How long a Hoja de Reclamación is kept after the later of filing and
+ * answer: two years (DS 011-2011-PCM art. 12) and ninety days. See sweepTargets.
+ */
+export const COMPLAINT_RETENTION_SECONDS = (2 * 365 + 1 + 90) * 86400;
+
+/**
  * Current time in unix seconds.
  * @param {number} [nowSeconds] Injected clock, for tests.
  * @returns {number} Unix seconds.
@@ -575,7 +581,7 @@ export const SWEEP_CHUNK_ROWS = 5000;
  * Statements one table gets per sweep. Three of 5,000 rows is 15,000 a day,
  * above the events table's 10,000-a-day intake cap (events.js
  * EVENTS_DAILY_CAP), so the daily cron keeps up with the busiest table, and
- * nine tables at three each (27, plus the admin route's three of its own)
+ * ten tables at three each (30, plus the admin route's three of its own)
  * stay inside the free plan's 50 queries an invocation.
  */
 export const SWEEP_MAX_CHUNKS = 3;
@@ -611,7 +617,14 @@ function sweepTargets(at) {
     // Checkouts the worker opened (checkout.js): 30 days, bound or not. A
     // bound one's link lives on in license_links; an unbound one is a
     // checkout nobody paid for.
-    ["checkout_refs", "created_at < ?1", at - CHECKOUT_REF_TTL_SECONDS]
+    ["checkout_refs", "created_at < ?1", at - CHECKOUT_REF_TTL_SECONDS],
+    // Hojas de Reclamación: kept at least two years from filing (DS
+    // 011-2011-PCM art. 12), counted here from the LATER of filing and answer,
+    // plus 90 days, so the proof of a timely answer outlives the two years in
+    // which that answer can be questioned. Then deleted: personal data kept
+    // past its purpose is a breach of its own (Ley 29733 art. 8). The year
+    // counters are never swept: a number must not be issued twice.
+    ["complaints", "COALESCE(answered_at, created_at) < ?1", at - COMPLAINT_RETENTION_SECONDS]
   ];
 }
 

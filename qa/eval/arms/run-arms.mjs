@@ -196,7 +196,10 @@ function runJobs(jobs, opts) {
       (list) =>
         new Promise((resolve, reject) => {
           const w = new Worker(fileURLToPath(import.meta.url), { workerData: { ...opts, jobs: list } });
-          w.on("message", (m) => out.set(m.id, m));
+          w.on("message", (m) => {
+            out.set(m.id, m);
+            process.stderr.write(`  ${out.size} of ${jobs.length} jobs (${m.id})\n`);
+          });
           w.on("error", reject);
           w.on("exit", (code) => (code ? reject(new Error(`worker exited ${code}`)) : resolve()));
         })

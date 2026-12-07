@@ -12,7 +12,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { armVerdict } from "./noise-arms.mjs";
+import { armVerdict, criterionHolds } from "./noise-arms.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 export const CARD = path.join(ROOT, "docs/eval/PITCH-DETECTOR-MODEL-CARD.md");
@@ -131,6 +131,15 @@ export function controlsTable(report) {
   return ["| Planted defect | seen? | detail |", "| --- | --- | --- |", ...report.controls.map((c) => `| ${CONTROLS[c.control] || c.control} | ${c.passed ? "yes" : "NO"} | ${c.detail} |`)];
 }
 
+/** What each use of an arm is, named by its first criterion's letter (docs/eval/noise-arms.v1.json). */
+const USES = { D: "in front of the detector", E: "as the echo canceller", T: "instead of the detector, live", S: "as a second opinion after each note" };
+
+/** The uses whose every criterion holds, in words. */
+function passingUses(arm, registry, report) {
+  const r = report.arms?.[arm.id];
+  return arm.use.filter((ids) => ids.every((id) => registry.criteria[id].every((c) => criterionHolds(r, c)))).map((ids) => USES[ids[0][0]]);
+}
+
 /** The arms: verdict, and the paired differences their criteria read. */
 export function armsTable(report, registry) {
   const out = ["| Arm | verdict | clean notes, 45 c | noisy notes (0-10 dB), 45 c | wrong notes, noisy | high voices | delay | criteria not met |", "| --- | --- | --- | --- | --- | --- | --- | --- |"];
@@ -142,9 +151,18 @@ export function armsTable(report, registry) {
       continue;
     }
     const delay = r.cost?.delayMs?.point;
-    out.push(`| ${a.name} | **${verdict}** | ${dcell(r.clean?.noteAcc45)} | ${dcell(r.noise?.noteAcc45)} | ${dcell(r.noise?.noteWrong)} | ${dcell(r.high?.noteAcc45)} | ${delay == null ? "-" : `${delay.toFixed(0)} ms`} | ${failed.join("; ") || "none"} |`);
+    out.push(`| ${a.name} | **${verdict}** | ${dcell(r.clean?.noteAcc45)} | ${dcell(r.noise?.noteAcc45)} | ${dcell(r.noise?.noteWrong)} | ${dcell(r.high?.noteAcc45)} | ${delay == null ? "-" : `${delay.toFixed(0)} ms`} | ${verdict === "go" ? `none (passes ${passingUses(a, registry, report).join(" and ")})` : failed.join("; ")} |`);
   }
-  return out;
+  const notes = registry.arms.filter((a) => a.kind === "second tracker" && report.arms?.[a.id]?.secondOpinion).map((a) => {
+    const so = report.arms[a.id].secondOpinion;
+    return `${a.name} as a second opinion: wrong share of measured notes in noise ${dcell(so.noiseNoteWrong)} points; clean notes still measured ${dcell(so.cleanCoverage)}.`;
+  });
+  return [
+    ...out,
+    "",
+    "Points are the arm minus the shipped detector, in percentage points. A tracker's columns are its use instead of the detector, read at each moment from frames centred there; its delay is its look-ahead, which the live use must wait for (40 ms bar).",
+    ...(notes.length ? ["", ...notes] : [])
+  ];
 }
 
 /**
@@ -174,7 +192,7 @@ export function cardSection(report, registry) {
   return [
     MARK[0],
     "",
-    `Test fold: ${report.rows.find((r) => r.id === "clean").test.singers} Vocadito singers the method never saw while it was set up (qa/eval/corpus/folds.v1.json), live alignment, every second annotation. SNR is the voice's active level over the interferer's (ITU-T P.56). A note is judged by the median of its readings against the median of its annotated pitch; with under half its frames read, it is not measured. "Reading the interferer": answered frames on the other voice's or the piano's pitch and not the singer's. Intervals: 95 %, singers resampled.`,
+    `Test fold: ${report.rows.find((r) => r.id === "clean").test.singers} Vocadito singers the method never saw while it was set up (qa/eval/corpus/folds.v1.json), live alignment, every second annotation. SNR is the voice's active level over the interferer's (ITU-T P.56). A note is judged by the median of its readings against the median of its annotated pitch; with under half its frames read, it is not measured. "Reading the interferer": answered frames on the other voice's or the piano's pitch and not the singer's. Intervals: 95 %, singers resampled. For scale: Vocadito's second annotator's notes agree with the first's within 45 c on ${pct(report.humanCeiling.test.within45)} of the test fold's notes; the detector is judged against the first annotator's F0, which started from pYIN, so its clean score is not a claim to beat people.`,
     "",
     ...familyTable(report),
     "",

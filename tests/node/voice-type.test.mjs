@@ -621,6 +621,68 @@ test("plans are published for the set runner", () => {
 
 /* —— Through the real detector —— */
 
+/* —— The anchors the worker serves (docs/66 §16) —— */
+
+/** The literature's anchors with some moved, as the worker would serve them. */
+function served(change, version = 1) {
+  const anchors = plain(T.ANCHORS);
+  change(anchors);
+  return { ok: true, version, anchors };
+}
+
+test("the scores read the served anchors, and a hand-picked type keeps the literature's usual range", () => {
+  // Wrong behaviour: a served calibration taken and never read (scoreTypes on ANCHORS), or read by the hand-picked
+  // types too, whose "typical range" is the literature's. Tenor moved to low 46, centre 55, high 67: a voice on
+  // exactly those notes fits tenor perfectly, gauss(0) = 1 on every cue.
+  const M = load();
+  const inp = { low: 46, high: 67, center: 55, centerFromBand: false, brk: null, speak: null };
+  assert.ok(M.scoreTypes(inp)[2].fit < 0.9, "control: against the literature the fit is short of 1");
+  assert.equal(M.calibrate(served((a) => ((a.low[2] = 46), (a.center[2] = 55), (a.high[2] = 67)))), true);
+  assert.equal(M.scoreTypes(inp)[2].fit, 1);
+  assert.deepEqual(plain(M.anchors().low), [41, 45, 46, 53, 55, 57]);
+  assert.deepEqual(plain(M.ANCHORS.low), [41, 45, 48, 53, 55, 57], "the literature's own stay as they are");
+  assert.deepEqual(plain(M.manual("tenor").band), { low: 48, high: 69 });
+});
+
+test("the agreement rule reads the served anchors too: a low note 9.5 semitones under the literature's bass is named once bass moves down 3", () => {
+  // Wrong behaviour: the fit on the served anchors and the agreement rule on the literature's, so the two disagree.
+  // Low 31.5 is 9.5 under bass's 41 (past 3 sigmas of 3) and 6.5 under a served 38.
+  const m = { low: 31.5, high: 62, song: { p50: 50 }, shift: null, speak: null };
+  const M = load();
+  assert.equal(M.classify(ADULT, m, null, 0).status, "unclear", "control: the literature names nothing");
+  M.calibrate(served((a) => (a.low[0] = 38)));
+  const r = M.classify(ADULT, m, null, 0);
+  assert.equal(r.status, "labelled");
+  assert.equal(r.candidates[0], "bass");
+});
+
+test("a served set with any anchor past three semitones, or of another shape, is refused whole and the literature's come back", () => {
+  // Wrong behaviour: a worker answer that is wrong, tampered with or from a later version moves the finder past
+  // the trust region the worker promises, or a refused one leaves the last calibration standing.
+  const M = load();
+  assert.equal(M.CALIBRATION_TRUST_ST, 3);
+  assert.equal(M.calibrate(served((a) => (a.low[2] = 45))), true, "control: three semitones is taken");
+  assert.equal(M.anchors().low[2], 45);
+  assert.equal(M.calibrate(served((a) => (a.low[2] = 44.5))), false, "three and a half is not");
+  assert.deepEqual(plain(M.anchors()), plain(M.ANCHORS), "and the literature's are back, not the last taken");
+  const bad = [
+    null,
+    {},
+    { version: 1 },
+    served(() => {}, 2),
+    served((a) => delete a.speak),
+    served((a) => a.brk.pop()),
+    served((a) => (a.high[5] = "79")),
+    served((a) => (a.center[0] = null)),
+    served((a) => (a.low[1] = Number.NaN))
+  ];
+  for (const body of bad) {
+    M.calibrate(served((a) => (a.low[2] = 45)));
+    assert.equal(M.calibrate(body), false, JSON.stringify(body));
+    assert.deepEqual(plain(M.anchors()), plain(M.ANCHORS), JSON.stringify(body));
+  }
+});
+
 test("detector: a baritone and a soprano sung as audio reach the same answers", () => {
   const Sim = require("../helpers/pitch-sim.js");
   let clock = 0;

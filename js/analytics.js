@@ -56,13 +56,15 @@
    * EVENT_NAMES and sanitizeProps): a name it knows, and at most WIRE_MAX_PROPS flat, short, id-like props.
    * The worker drops everything else on arrival, so dropping it here loses nothing the funnel can read; what
    * it adds is that nothing else can leave with an event at all, not a take, not a pitch contour, not free
-   * text a later change might put in props. The log kept on the device is not filtered.
+   * text a later change might put in props. One event carries notes a take measured: finder_label, five
+   * notes to half a semitone with a voice type, sent only when the person presses Send under a result
+   * (js/voice-finder.js sendTeach, docs/66 §16). The log kept on the device is not filtered.
    * tests/node/analytics-wire.test.mjs holds these rules to the worker's, case by case.
    */
   const WIRE_NAMES = new Set([
     "account_panel_open", "ad_click", "ad_dismiss", "ad_impression", "ad_suppressed_practice", "ad_suppressed_pro",
     "ad_unfilled", "app_open", "audio_compare", "basics_complete", "basics_incomplete", "basics_start", "comeback",
-    "experiment_expose", "experiment_forced_view", "finder_done", "finder_open", "finder_share", "first_track_pick", "first_win", "first_win_micro",
+    "experiment_expose", "experiment_forced_view", "finder_done", "finder_label", "finder_open", "finder_share", "first_track_pick", "first_win", "first_win_micro",
     "layout_session", "layout_switch", "layout_time", "lesson_complete", "lesson_start", "loop_cards_open",
     "loop_goal_set", "loop_remind_click",
     "loop_tier_pick", "mic_blocked", "mic_primer_accept", "mic_primer_decline", "mic_primer_dismiss",

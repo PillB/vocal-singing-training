@@ -183,7 +183,7 @@
       retake: "Repetir la prueba",
       how: "¿Cómo lo calculamos?",
       whyPlan: "¿Por qué estos ejercicios?",
-      howBody: "Pesa sobre todo dónde cantas con comodidad: tu nota grave y aguda sostenidas y dónde se mueve tu canción. El cambio de registro cuenta solo si lo oímos al subir y al bajar. Tu voz hablada solo desempata. No usamos el «brillo» del sonido, porque cada teléfono lo cambia. Si lo que oímos no se parece lo bastante a ningún tipo, o sus partes apuntan a voces distintas, no damos nombre. Aún no hemos medido cuántas veces coincide con un profesor de canto.",
+      howBody: "Pesa sobre todo dónde cantas con comodidad: tu nota grave y aguda sostenidas y dónde se mueve tu canción. El cambio de registro cuenta solo si lo oímos al subir y al bajar. Tu voz hablada solo desempata. No usamos el «brillo» del sonido, porque cada teléfono lo cambia. Si lo que oímos no se parece lo bastante a ningún tipo, o sus partes apuntan a voces distintas, no damos nombre. Dónde se sitúa cada tipo parte de la literatura y puede ajustarse, como mucho tres semitonos, con lo que nos cuentan personas a quienes un profesor clasificó. Aún no hemos medido cuántas veces coincide con un profesor de canto.",
       ctTitle: "¿Y el contratenor?",
       ctBody: "El contratenor canta sobre todo con una técnica de falsete entrenada; no es un tipo que se pueda deducir de unos minutos de micrófono. Si cantas así, elígelo con tu profesor.",
       manualTitle: "Elige tu tipo de voz",
@@ -194,7 +194,18 @@
       busyBody: "El micrófono está ocupado por un ejercicio. Termínalo y vuelve a intentarlo.",
       tryAgain: "Intentar de nuevo",
       pickByHand: "Elegir mi tipo a mano",
-      lost: "Se cortó el micrófono. Toca Empezar para seguir."
+      lost: "Se cortó el micrófono. Toca Empezar para seguir.",
+      teachK: "¿Ya te clasificó un profesor?",
+      teachLead: "Si un profesor o director de coro te dijo tu tipo de voz, dinos cuál. Así la prueba aprende a leer voces como la tuya. Enviamos el tipo y las notas que midió esta prueba, nunca tu voz.",
+      teachLeadBefore: "Antes de la prueba elegiste {name}. Si es lo que te dijo un profesor o director de coro, envíalo: así la prueba aprende a leer voces como la tuya. Enviamos el tipo y las notas que midió esta prueba, nunca tu voz.",
+      teachType: "Tipo de voz",
+      teachChoose: "Elige…",
+      teachWho: "¿Quién lo dijo?",
+      teachTeacher: "Un profesor o director de coro",
+      teachSelf: "Es mi propia idea",
+      teachSend: "Enviar",
+      teachNeed: "Elige el tipo y quién lo dijo.",
+      teachThanks: "Gracias. Cuenta junto con muchas otras respuestas; ninguna sola cambia la prueba."
     },
     en: {
       entryTitle: "What's your voice type?",
@@ -350,7 +361,7 @@
       retake: "Retake the test",
       how: "How do we work it out?",
       whyPlan: "Why these exercises?",
-      howBody: "What weighs most is where you sing comfortably: your held low and high notes and where your song moves. The register shift counts only if heard going up and coming down. Your speaking voice only breaks ties. We don't use the sound's \"brightness\", because every phone changes it. If what we heard isn't close enough to any type, or its parts point to different voices, we give no name. How often it agrees with a voice teacher has not been measured yet.",
+      howBody: "What weighs most is where you sing comfortably: your held low and high notes and where your song moves. The register shift counts only if heard going up and coming down. Your speaking voice only breaks ties. We don't use the sound's \"brightness\", because every phone changes it. If what we heard isn't close enough to any type, or its parts point to different voices, we give no name. Where each type sits starts from the literature and may be adjusted, by three semitones at most, from what people a teacher has placed tell us. How often it agrees with a voice teacher has not been measured yet.",
       ctTitle: "What about countertenor?",
       ctBody: "A countertenor sings mostly in a trained falsetto; it isn't a type a few minutes of mic can infer. If you sing that way, choose it with your teacher.",
       manualTitle: "Choose your voice type",
@@ -361,7 +372,18 @@
       busyBody: "The microphone is busy with an exercise. Finish it and try again.",
       tryAgain: "Try again",
       pickByHand: "Choose my type by hand",
-      lost: "The microphone cut out. Tap Start to go on."
+      lost: "The microphone cut out. Tap Start to go on.",
+      teachK: "Has a teacher placed your voice?",
+      teachLead: "If a teacher or choir director told you your voice type, tell us which. It helps the test read voices like yours. We send the type and the notes this test measured, never your voice.",
+      teachLeadBefore: "Before the test you picked {name}. If that's what a teacher or choir director told you, send it: it helps the test read voices like yours. We send the type and the notes this test measured, never your voice.",
+      teachType: "Voice type",
+      teachChoose: "Choose…",
+      teachWho: "Who said so?",
+      teachTeacher: "A teacher or choir director",
+      teachSelf: "My own guess",
+      teachSend: "Send",
+      teachNeed: "Choose the type and who said so.",
+      teachThanks: "Thanks. It counts together with many other answers; no single one changes the test."
     }
   };
 
@@ -397,6 +419,13 @@
     result: null,
     plan: null,
     showLabel: true,
+    // The result on screen was measured in this dialog just now (not a kept one, not a hand pick).
+    fresh: false,
+    // When Start began this take, and the type picked by hand before it, if any (the label's "before").
+    testAt: 0,
+    knownBefore: null,
+    // The "has a teacher placed your voice?" question under a fresh result.
+    teach: null,
     opener: null,
     saved: null,
     timer: 0,
@@ -431,10 +460,13 @@
   }
 
   /**
-   * Counts only: the finder was opened, a test was finished, a result was
-   * shared and how. No event says what the test heard or named, nor which
-   * kind of result it was (a changing voice's says "under 16 or on
-   * hormones"); tests/node/promise-guards.test.mjs TRACKING_PLAN holds it.
+   * Counts: the finder was opened, a test was finished, a result was shared
+   * and how. None of these says what the test heard or named, nor which kind
+   * of result it was (a changing voice's says "under 16 or on hormones").
+   * One event does carry what a take measured, and only when the person
+   * presses Send on it: finder_label, the type a teacher gave them with the
+   * take's five notes (sendTeach, docs/66 §16).
+   * tests/node/promise-guards.test.mjs TRACKING_PLAN holds it.
    */
   function track(name, props) {
     try {
@@ -507,6 +539,51 @@
       <span class="vtype-entry-go" aria-hidden="true">→</span>`;
   }
 
+  /* —— The anchors the worker has learned (docs/66 §16) —— */
+
+  const CALIBRATION_TIMEOUT_MS = 4000;
+  let calibrationAsked = false;
+
+  /** The worker's address, as js/region-gate.js finds it; "" when there is none. */
+  function workerBase() {
+    let base = String(global.VT_ANALYTICS_ENDPOINT || "").trim().replace(/\/v1\/events\/?$/, "");
+    const cfg = global.VT_BILLING_CONFIG;
+    if (!base) base = String((cfg && cfg.verification && cfg.verification.apiBaseUrl) || "").trim();
+    base = base.replace(/\/+$/, "");
+    return /^https:\/\//.test(base) ? base : "";
+  }
+
+  /** A browser nobody sits at asks nothing (as js/region-gate.js), unless a spec opts in. */
+  function quietAutomation() {
+    try {
+      if (sessionStorage.getItem("vt_calib_e2e") === "1") return false;
+      return !!global.navigator?.webdriver || sessionStorage.getItem("vt_e2e") === "1";
+    } catch {
+      return !!global.navigator?.webdriver;
+    }
+  }
+
+  /**
+   * Once a page, ask the worker for the anchors it has learned from people a
+   * teacher placed. A GET with no id, no cookie and nothing of the voice. The
+   * literature's anchors stay when it cannot say: no worker, a worker not yet
+   * redeployed (404), a slow network, or an answer js/voice-type.js refuses.
+   */
+  function loadCalibration() {
+    if (calibrationAsked) return;
+    calibrationAsked = true;
+    const base = workerBase();
+    if (!base || quietAutomation() || typeof global.fetch !== "function") return;
+    const ctl = typeof AbortController === "function" ? new AbortController() : null;
+    const timer = ctl ? setTimeout(() => ctl.abort(), CALIBRATION_TIMEOUT_MS) : 0;
+    global
+      .fetch(`${base}/v1/voice-type/calibration`, { method: "GET", credentials: "omit", signal: ctl ? ctl.signal : undefined })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((body) => body && VT().calibrate(body))
+      .catch(() => {})
+      .finally(() => clearTimeout(timer));
+  }
+
   /* —— The dialog —— */
 
   function dialog() {
@@ -539,8 +616,10 @@
     if (!VT()) return;
     const modal = dialog();
     track("finder_open");
+    loadCalibration();
     st.opener = opener || doc.activeElement;
     st.asked = false;
+    st.fresh = false;
     st.saved = lastResult();
     if (st.saved && st.screen === "closed") {
       st.result = st.saved;
@@ -879,11 +958,98 @@
         <div class="vtype-actions"><button type="button" class="btn btn-primary" data-vt="retake">${esc(tx("retake"))}</button>
         <button type="button" class="btn btn-ghost" data-vt="manual">${esc(tx("pickByHand"))}</button></div>`;
     }
-    return `${resultHead(r)}${keyboardSvg(r)}${factsHtml(r)}${honestHtml(r)}${planHtml(r)}${shareHtml(r)}
+    return `${resultHead(r)}${keyboardSvg(r)}${factsHtml(r)}${honestHtml(r)}${planHtml(r)}${shareHtml(r)}${teachHtml(r)}
       <details class="vtype-more"><summary>${esc(tx("how"))}</summary><p>${esc(tx("howBody"))}</p></details>
       <details class="vtype-more"><summary>${esc(tx("ctTitle"))}</summary><p>${esc(tx("ctBody"))}</p></details>
       <div class="vtype-actions"><button type="button" class="btn btn-ghost" data-vt="retake">${esc(tx("retake"))}</button>
       <button type="button" class="btn btn-ghost" data-vt="close">${esc(tx("close"))}</button></div>`;
+  }
+
+  /* —— Has a teacher placed your voice? (docs/66 §16) —— */
+
+  /** Results with a measured band to set the type against; a changing voice, a hand pick or too little heard never ask. */
+  const TEACHABLE = ["labelled", "unclear"];
+  /** Ages that may answer: under 16 never, and nor does anyone who would rather not say. */
+  const TEACH_AGES = ["16-24", "25+"];
+
+  /** Whether the question shows: a result this dialog just measured, an adult whose voice is not changing, statistics that leave. */
+  function canTeach(r) {
+    if (!st.fresh || !st.teach || !TEACHABLE.includes(r.status)) return false;
+    if (!TEACH_AGES.includes(st.answers.age) || st.answers.changing) return false;
+    return !!global.VTAnalytics?.remoteState?.()?.sending;
+  }
+
+  function teachHtml(r) {
+    if (!canTeach(r)) return "";
+    const t = st.teach;
+    const head = `<p class="vtype-k" id="vtype-teach-k">${esc(tx("teachK"))}</p>`;
+    if (t.sent) return `<section class="vtype-teach" aria-labelledby="vtype-teach-k">${head}<p class="vtype-note" id="vtype-teach-done" tabindex="-1" role="status">${esc(tx("teachThanks"))}</p></section>`;
+    const words = VT().NAMES[lang()];
+    const options = VT().ORDER.map((id) => `<option value="${id}"${t.type === id ? " selected" : ""}>${esc(words[id])}</option>`).join("");
+    const lead = t.known ? tx("teachLeadBefore", { name: words[t.known].toLowerCase() }) : tx("teachLead");
+    const who = (v, label) => `<button type="button" class="vtype-choice" data-vt="teachsrc" data-value="${v}" aria-pressed="${t.who === v}">${esc(label)}</button>`;
+    // The hidden field: off screen, out of the tab order and of the accessibility tree, so only a
+    // script that fills every input it finds ever fills it (sendTeach).
+    return `<section class="vtype-teach" aria-labelledby="vtype-teach-k">${head}<p class="vtype-note">${esc(lead)}</p>
+      <label class="vtype-teach-type" for="vtype-teach-type">${esc(tx("teachType"))}</label>
+      <select class="vtype-select" id="vtype-teach-type" aria-describedby="vtype-teach-need"><option value="">${esc(tx("teachChoose"))}</option>${options}</select>
+      <div class="vtype-q" role="group" aria-labelledby="vtype-teach-who"><p class="vtype-q-k" id="vtype-teach-who">${esc(tx("teachWho"))}</p>
+        <div class="vtype-choices">${who("teacher", tx("teachTeacher"))}${who("self", tx("teachSelf"))}</div></div>
+      <div class="vtype-hp" aria-hidden="true"><label>Website <input type="text" id="vtype-hp" name="website" tabindex="-1" autocomplete="off"></label></div>
+      <p class="vtype-error" id="vtype-teach-need" ${t.error ? "" : "hidden"}>${esc(tx("teachNeed"))}</p>
+      <div class="vtype-actions"><button type="button" class="btn btn-ghost" data-vt="teach" aria-describedby="vtype-teach-need">${esc(tx("teachSend"))}</button></div></section>`;
+  }
+
+  /** A note to half a semitone: the worker needs no more, and the take is not sent finer than that. */
+  function halfNote(v) {
+    return Number.isFinite(v) ? Math.round(v * 2) / 2 : undefined;
+  }
+
+  function pickTeachSource(btn) {
+    st.teach.who = btn.dataset.value;
+    doc.querySelectorAll('#vtype [data-vt="teachsrc"]').forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.value === st.teach.who)));
+  }
+
+  /**
+   * Send the type, who gave it and what this take measured, once, when the
+   * person presses Send. "before" when it is the type they picked by hand
+   * before the test, unchanged; "after" otherwise, since they had seen the
+   * result. The worker weighs and checks each (src/voice-calibration.js).
+   */
+  function sendTeach() {
+    const t = st.teach;
+    const r = st.result;
+    if (!t || t.sent || !r) return;
+    t.type = $("#vtype-teach-type")?.value || "";
+    if (!VT().ORDER.includes(t.type) || !t.who) return teachMissing();
+    t.sent = true;
+    const now = Date.now();
+    // A filled hidden field is a script filling the form: it is thanked like anyone, and nothing is sent.
+    if (!$("#vtype-hp")?.value) {
+      track("finder_label", {
+        type: t.type,
+        src: t.who,
+        when: t.known && t.type === t.known ? "before" : "after",
+        low: halfNote(r.band.low),
+        high: halfNote(r.band.high),
+        center: r.sung ? halfNote(r.center) : undefined,
+        speak: halfNote(r.speak),
+        brk: halfNote(VT().shiftNote(r)),
+        ms: now - st.testAt,
+        pick: now - t.shown
+      });
+    }
+    const section = $("#vtype .vtype-teach");
+    if (section) section.outerHTML = teachHtml(r);
+    $("#vtype-teach-done")?.focus();
+  }
+
+  /** Say what is missing and put focus on it. */
+  function teachMissing() {
+    st.teach.error = true;
+    $("#vtype-teach-need")?.removeAttribute("hidden");
+    const target = st.teach.type ? $('#vtype [data-vt="teachsrc"]') : $("#vtype-teach-type");
+    target?.focus();
   }
 
   const SCREENS = { intro: introScreen, rest: restScreen, step: stepScreen, manual: manualScreen, denied: deniedScreen, result: resultScreen };
@@ -907,7 +1073,7 @@
       releaseMic();
       show("manual");
     },
-    pick: (btn) => finishWith(VT().manual(btn.dataset.type)),
+    pick: (btn) => finishWith(VT().manual(btn.dataset.type), false),
     listen: () => listen(),
     done: () => endStep(),
     redo: () => redo(),
@@ -925,6 +1091,8 @@
       btn.setAttribute("aria-pressed", String(st.showLabel));
       prepareShare();
     },
+    teachsrc: (btn) => pickTeachSource(btn),
+    teach: () => sendTeach(),
     share: () => doShare("share"),
     download: () => doShare("download"),
     copy: () => doShare("copy")
@@ -953,6 +1121,9 @@
       return;
     }
     if (st.answers.hoarse) return show("rest");
+    st.testAt = Date.now();
+    const prev = lastResult();
+    st.knownBefore = prev && prev.status === "manual" ? prev.candidates[0] : null;
     st.step = 0;
     st.phase = "ready";
     st.frames = {};
@@ -1252,12 +1423,15 @@
     const result = T.classify(st.answers, m, lastLabelled(), Date.now());
     st.frames = {};
     track("finder_done");
-    finishWith(result);
+    finishWith(result, true);
   }
 
-  function finishWith(result) {
+  /** Show a result: `fresh` when this dialog just measured it, which is the only kind the teacher question follows. */
+  function finishWith(result, fresh) {
     if (!result) return;
     st.result = result;
+    st.fresh = !!fresh;
+    st.teach = fresh ? { known: st.knownBefore, type: st.knownBefore, who: null, shown: Date.now(), sent: false, error: false } : null;
     st.plan = VT().planFor(result);
     keep(result);
     show("result");
@@ -1267,6 +1441,8 @@
     stopListening();
     releaseMic();
     st.result = null;
+    st.fresh = false;
+    st.teach = null;
     st.step = 0;
     st.phase = "ready";
     show("intro");

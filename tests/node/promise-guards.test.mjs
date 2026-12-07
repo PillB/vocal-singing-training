@@ -174,6 +174,10 @@ export const EGRESS = {
     "flush › VTAccount.request": [1, "the same, on the way out of the page"]
   },
   "js/tour.js": { "render › set:href": [1, "a link to the guide"] },
+  "js/voice-finder.js": {
+    "loadCalibration › fetch": [1, "the voice-type finder's anchors, asked once a page when it opens: a GET with no id, no cookie and nothing of the voice (docs/66 §16)"],
+    "teachHtml › html:input": [1, "the hidden field under the teacher question that only a form-filling script fills: in no form, so nothing submits it, and its value is read only to send nothing (sendTeach)"]
+  },
   "js/voice-share.js": {
     "preview › createElement:img": [1, "the voice-type share image shown on the page, from its blob: address, on the device"],
     "preview › set:src": [1, "its blob: address"],
@@ -772,6 +776,10 @@ export const TRACKING_PLAN = {
   experiment_forced_view: ["enabled", "experiment", "variant"],
   // The voice finder: counts only. Nothing it heard or named, nor which kind of result (docs/66 §12).
   finder_done: [],
+  // The one finder event that carries what a take measured, sent only when the person presses Send under a fresh
+  // result: the type a teacher (or they) gave, who gave it, before or after seeing the result, five notes to half a
+  // semitone, and two durations (js/voice-finder.js sendTeach). The worker checks and weighs it (docs/66 §16).
+  finder_label: ["brk", "center", "high", "low", "ms", "pick", "speak", "src", "type", "when"],
   finder_open: [],
   finder_share: ["how"],
   first_track_pick: ["track"],

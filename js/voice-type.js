@@ -88,6 +88,47 @@
   const AGREE_SIGMA = 3;
   const INPUTS = ["low", "center", "high", "brk", "speak"];
 
+  /**
+   * The anchors the scores read: ANCHORS, the literature's, until calibrate()
+   * takes the ones the worker has learned from people who know their type
+   * (workers/entitlements/src/voice-calibration.js, docs/66 §16). ANCHORS
+   * itself never changes: the hand-picked types' usual ranges, the plans and
+   * the trust region below are all measured from it.
+   */
+  let active = ANCHORS;
+  /**
+   * How far a served anchor may sit from the literature's, in semitones: the
+   * worker's own trust region (TRUST_ST there; the drift test keeps the two
+   * equal). A served set with any anchor past it is refused whole.
+   */
+  const CALIBRATION_TRUST_ST = 3;
+
+  /** The served anchors if every one is a number within the trust region of the literature's; null otherwise. */
+  function calibrationOf(served) {
+    const a = served && served.version === 1 ? served.anchors : null;
+    if (!a || typeof a !== "object") return null;
+    const out = {};
+    for (const k of INPUTS) {
+      const row = a[k];
+      if (!Array.isArray(row) || row.length !== ORDER.length) return null;
+      if (!row.every((v, i) => Number.isFinite(v) && Math.abs(v - ANCHORS[k][i]) <= CALIBRATION_TRUST_ST)) return null;
+      out[k] = row.slice();
+    }
+    return Object.freeze(out);
+  }
+
+  /** Score with the served anchors from now on; anything else puts the literature's back. True when taken. */
+  function calibrate(served) {
+    const next = calibrationOf(served);
+    active = next || ANCHORS;
+    return !!next;
+  }
+
+  /** The anchors the scores read now. */
+  function anchors() {
+    return active;
+  }
+
   /** A third name joins when it scores this close to the second. */
   const THIRD_WITHIN = 0.05;
   /** Two takes "agree" within this many semitones (Printz et al. 2018 retest gain +1.4 ST). */
@@ -490,7 +531,7 @@
     const keys = INPUTS.filter((k) => Number.isFinite(inp[k]));
     const total = keys.reduce((n, k) => n + weightOf(k, inp), 0);
     return ORDER.map((id, i) => {
-      const sum = keys.reduce((n, k) => n + weightOf(k, inp) * gauss(inp[k] - ANCHORS[k][i], SIGMA[k]), 0);
+      const sum = keys.reduce((n, k) => n + weightOf(k, inp) * gauss(inp[k] - active[k][i], SIGMA[k]), 0);
       const fit = total ? sum / total : 0;
       return { id, fit, score: fit * Math.exp(PRIOR[i]) };
     });
@@ -500,7 +541,7 @@
   function nameable(scores, first, inp) {
     const i = ORDER.indexOf(first);
     if (scores[i].fit < FIT_MIN) return false;
-    return ["low", "high", "center"].every((k) => Math.abs(inp[k] - ANCHORS[k][i]) <= AGREE_SIGMA * SIGMA[k]);
+    return ["low", "high", "center"].every((k) => Math.abs(inp[k] - active[k][i]) <= AGREE_SIGMA * SIGMA[k]);
   }
 
   /** Neutral words for where the voice sits, from the measured centre (no type, no gender). */
@@ -946,6 +987,9 @@
     ORDER,
     NAMES,
     ANCHORS,
+    CALIBRATION_TRUST_ST,
+    calibrate,
+    anchors,
     WEIGHTS,
     SIGMA,
     PRIOR,

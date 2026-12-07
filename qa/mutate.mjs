@@ -75,6 +75,9 @@ const VOICE_TYPE_TESTS = ["tests/node/voice-type.test.mjs", "tests/node/voice-ty
  */
 const VOICE_TYPE_ELSEWHERE = {
   "js/storage.js": ["--test-name-pattern", "voice-type results", "tests/node/sync-handover.test.mjs"],
+  // The live calibration's worker half (docs/66 §16): its gates, its robust aggregation and its route.
+  "workers/entitlements/src/voice-calibration.js": ["workers/entitlements/test/voice-calibration.test.mjs"],
+  "workers/entitlements/src/events.js": ["workers/entitlements/test/voice-calibration.test.mjs"],
   "js/voice-finder.js": ["--test-name-pattern", "every event carries only the props in the plan", "tests/node/promise-guards.test.mjs"]
 };
 const READINGS = "tests/node/evidence-readings.test.mjs";
@@ -443,7 +446,40 @@ export const MUTANTS = {
     ["VTY44 the agreement rule allows 4 sigmas (12 ST off the low note and the song)", "js/voice-type.js", "const AGREE_SIGMA = 3;", "const AGREE_SIGMA = 4;"],
     ["VTY45 the lowest note is left out of the agreement rule", "js/voice-type.js", "    return [\"low\", \"high\", \"center\"].every(", "    return [\"high\", \"center\"].every("],
     ["VTY46 the top note is left out of the agreement rule", "js/voice-type.js", "    return [\"low\", \"high\", \"center\"].every(", "    return [\"low\", \"center\"].every("],
-    ["VTY47 the song is left out of the agreement rule", "js/voice-type.js", "    return [\"low\", \"high\", \"center\"].every(", "    return [\"low\", \"high\"].every("]
+    ["VTY47 the song is left out of the agreement rule", "js/voice-type.js", "    return [\"low\", \"high\", \"center\"].every(", "    return [\"low\", \"high\"].every("],
+    ["VTY51 a bass who says soprano moves the soprano anchors: the range gate is gone", "workers/entitlements/src/voice-calibration.js", "if (finite(p[k]) && Math.abs(p[k] - anchors[k][i]) > PLAUSIBLE_ST[k])", "if (false && finite(p[k]) && Math.abs(p[k] - anchors[k][i]) > PLAUSIBLE_ST[k])"],
+    ["VTY52 the range gate allows four of the finder's sigmas, wider than the finder itself names a type", "workers/entitlements/src/voice-calibration.js", "export const PLAUSIBLE_ST = { low: 9, center: 9, high: 12 };", "export const PLAUSIBLE_ST = { low: 12, center: 12, high: 16 };"],
+    ["VTY53 no trust region: ten thousand agreeing labels carry an anchor anywhere the gate allows", "workers/entitlements/src/voice-calibration.js", "const bounded = Math.max(prior - TRUST_ST, Math.min(prior + TRUST_ST, shrunk));", "const bounded = shrunk;"],
+    ["VTY54 the labels' mean, not their median: just under half the weight drags an anchor", "workers/entitlements/src/voice-calibration.js", "  const m = weightedMedian(pairs);\n  if (m === null || support", "  const m = support ? pairs.reduce((n, [v, w]) => n + v * w, 0) / support : null;\n  if (m === null || support"],
+    ["VTY55 no shrinkage: the labels replace the literature outright", "workers/entitlements/src/voice-calibration.js", "const shrunk = (N0 * prior + support * m) / (N0 + support);", "const shrunk = m;"],
+    ["VTY56 one label moves an anchor", "workers/entitlements/src/voice-calibration.js", "if (m === null || support < MIN_SUPPORT) return prior;", "if (m === null) return prior;"],
+    ["VTY57 a guess after seeing the result weighs as much as a teacher's word before it", "workers/entitlements/src/voice-calibration.js", "return SOURCE_WEIGHT[props.src] * WHEN_WEIGHT[props.when];", "return 1;"],
+    ["VTY58 a label with no measured take counts", "workers/entitlements/src/voice-calibration.js", "  if (!hadTake(await lastTake(db, cid, at), at)) return [\"no_take\"];\n", ""],
+    ["VTY59 a take from any time before counts", "workers/entitlements/src/voice-calibration.js", "return finite(takeAt) && takeAt <= at && at - takeAt <= TAKE_WINDOW_S;", "return finite(takeAt) && takeAt <= at;"],
+    ["VTY60 a take after the label counts as before it", "workers/entitlements/src/voice-calibration.js", "return finite(takeAt) && takeAt <= at && at - takeAt <= TAKE_WINDOW_S;", "return finite(takeAt) && at - takeAt <= TAKE_WINDOW_S;"],
+    ["VTY61 one network adds as many labels as it makes up browser ids", "workers/entitlements/src/voice-calibration.js", "return gate.ok ? [] : [\"block_cap\"];", "return [];"],
+    ["VTY62 a refused label leaves the browser's earlier one counting", "workers/entitlements/src/voice-calibration.js", "statements.push(problems.length ? forgetLabel(db, cid) : keepLabel(db, cid, props, at));", "if (!problems.length) statements.push(keepLabel(db, cid, props, at));"],
+    ["VTY63 a browser's first label stands, not its latest", "workers/entitlements/src/voice-calibration.js", "ON CONFLICT(cid) DO UPDATE SET at = ?2, type = ?3, weight = ?4, cues = ?5", "ON CONFLICT(cid) DO NOTHING"],
+    ["VTY64 a failure on the label path refuses the whole beacon", "workers/entitlements/src/voice-calibration.js", "    tally.label_error = 1;\n", "    throw error;\n"],
+    ["VTY65 every request reads every label", "workers/entitlements/src/voice-calibration.js", "  if (!row || !parseJson(row.body)) return true;\n", "  return true;\n"],
+    ["VTY66 a new label waits for the daily run", "workers/entitlements/src/voice-calibration.js", "return row.changed_at >= row.computed_at && now - row.computed_at >= RECOMPUTE_SECONDS;", "return false;"],
+    ["VTY67 a label that lands in the same second as the read is lost until the next one", "workers/entitlements/src/voice-calibration.js", "return row.changed_at >= row.computed_at && now", "return row.changed_at > row.computed_at && now"],
+    ["VTY68 an instance answers from memory for ever", "workers/entitlements/src/voice-calibration.js", "if (memo && now - memo.at < MEMO_SECONDS) return memo.body;", "if (memo) return memo.body;"],
+    ["VTY69 an answer sent seconds after opening the test counts", "workers/entitlements/src/voice-calibration.js", "  if (!finite(p.ms) || p.ms < MIN_TEST_MS) out.push(\"too_fast\");\n", ""],
+    ["VTY70 a type picked faster than a person reads counts", "workers/entitlements/src/voice-calibration.js", "  if (!finite(p.pick) || p.pick < MIN_PICK_MS) out.push(\"too_fast_pick\");\n", ""],
+    ["VTY71 a band of any width counts", "workers/entitlements/src/voice-calibration.js", "  if (!within(p.high - p.low, BAND_MIN_ST, BAND_MAX_ST)) out.push(\"band_width\");\n", ""],
+    ["VTY72 a register shift an octave past the top counts", "workers/entitlements/src/voice-calibration.js", "!within(p.brk, p.low - 3, p.high + 7)", "!within(p.brk, p.low - 3, p.high + 19)"],
+    ["VTY73 forgetting a browser leaves its label moving the anchors", "workers/entitlements/src/events.js", "    forgetLabel(env.DB, cid),\n", ""],
+    ["VTY74 forgetting a browser removes its label but the served anchors keep counting it", "workers/entitlements/src/events.js", "    forgetLabel(env.DB, cid),\n    markChanged(env.DB, at)\n", "    forgetLabel(env.DB, cid)\n"],
+    ["VTY75 the worker drops finder_label as an unknown event", "workers/entitlements/src/events.js", "  ...VOICE_CALIBRATION_EVENTS,\n", ""],
+    ["VTY76 the scores read the literature's anchors, not the served ones", "js/voice-type.js", "gauss(inp[k] - active[k][i], SIGMA[k])", "gauss(inp[k] - ANCHORS[k][i], SIGMA[k])"],
+    ["VTY77 the agreement rule reads the literature's anchors while the fit reads the served ones", "js/voice-type.js", "Math.abs(inp[k] - active[k][i]) <= AGREE_SIGMA", "Math.abs(inp[k] - ANCHORS[k][i]) <= AGREE_SIGMA"],
+    ["VTY78 a served anchor past the trust region is taken", "js/voice-type.js", "Math.abs(v - ANCHORS[k][i]) <= CALIBRATION_TRUST_ST", "Math.abs(v - ANCHORS[k][i]) <= CALIBRATION_TRUST_ST + 1"],
+    ["VTY79 a refused served set leaves the last calibration standing", "js/voice-type.js", "    active = next || ANCHORS;", "    active = next || active;"],
+    ["VTY80 a served set of another version is taken", "js/voice-type.js", "const a = served && served.version === 1 ? served.anchors : null;", "const a = served ? served.anchors : null;"],
+    ["VTY81 a served row of the wrong length is taken", "js/voice-type.js", "if (!Array.isArray(row) || row.length !== ORDER.length) return null;", "if (!Array.isArray(row)) return null;"],
+    ["VTY82 a hand-picked type's usual range follows the served anchors", "js/voice-type.js", "const band = { low: ANCHORS.low[i], high: ANCHORS.high[i] };", "const band = { low: active.low[i], high: active.high[i] };"],
+    ["VTY83 a served anchor that is not a number is taken", "js/voice-type.js", "row.every((v, i) => Number.isFinite(v) && Math.abs(", "row.every((v, i) => Math.abs("]
   ].map(([name, file, from, to]) => ({
     name,
     file,
@@ -505,7 +541,21 @@ export const MUTANTS = {
     ["VF44 a voice plan's step is counted with its exercise, which says which plan ran", "js/app.js", "      if (!inVoicePlan()) {\n        window.VTAnalytics?.track?.(\"practice_start\", {", "      if (true) {\n        window.VTAnalytics?.track?.(\"practice_start\", {", "voice plan's steps"],
     ["VF45 no step is ever seen as a voice plan's", "js/app.js", "    return !!id && window.VTSets?.resolve?.(id)?.kind === \"voice\";", "    return false;", "voice plan's steps"],
     ["VF46 a plan more than an octave over the band says only 'skip it', never that the mic may have heard an octave low", "js/voice-finder.js", "tx(plan.above >= 12 ? \"planAboveOctave\" : \"planAbove\", ", "tx(\"planAbove\", ", "near no type: no name"],
-    ["VF47 a result another tab keeps leaves this tab's home card as it was", "js/voice-finder.js", "/vt_(?:voice_type|profiles)_v1/.test(e.key)", "/vt_(?:profiles)_v1/.test(e.key)", "another profile"]
+    ["VF47 a result another tab keeps leaves this tab's home card as it was", "js/voice-finder.js", "/vt_(?:voice_type|profiles)_v1/.test(e.key)", "/vt_(?:profiles)_v1/.test(e.key)", "another profile"],
+    ["VF48 a script that fills every field, the hidden one too, sends its label", "js/voice-finder.js", "    if (!$(\"#vtype-hp\")?.value) {\n      track(\"finder_label\", {", "    if (true) {\n      track(\"finder_label\", {", "hidden field is thanked"],
+    ["VF49 a type picked by hand, with nothing measured, asks the teacher question", "js/voice-finder.js", "    pick: (btn) => finishWith(VT().manual(btn.dataset.type), false),", "    pick: (btn) => finishWith(VT().manual(btn.dataset.type), true),", "picked by hand before the take"],
+    ["VF50 a changing voice (under 16) is asked its type", "js/voice-finder.js", "const TEACHABLE = [\"labelled\", \"unclear\"];", "const TEACHABLE = [\"labelled\", \"unclear\", \"developing\"];", "never asked: under 16"],
+    ["VF51 someone who gave no age is asked, so an under-16 who would rather not say is too", "js/voice-finder.js", "const TEACH_AGES = [\"16-24\", \"25+\"];", "const TEACH_AGES = [\"16-24\", \"25+\", \"none\"];", "never asked: an age not given"],
+    ["VF52 the question shows where statistics do not leave: a Send that sends nothing", "js/voice-finder.js", "    return !!global.VTAnalytics?.remoteState?.()?.sending;\n  }\n\n  function teachHtml", "    return true;\n  }\n\n  function teachHtml", "never asked: statistics"],
+    ["VF53 a type changed on the result screen counts as said before seeing it", "js/voice-finder.js", "when: t.known && t.type === t.known ? \"before\" : \"after\",", "when: t.known ? \"before\" : \"after\",", "picked by hand before the take"],
+    ["VF54 a kept result reopened asks again, with no take behind it", "js/voice-finder.js", "    st.asked = false;\n    st.fresh = false;", "    st.asked = false;", "a kept result never asks"],
+    ["VF55 the label goes without who gave the type", "js/voice-finder.js", "if (!VT().ORDER.includes(t.type) || !t.who) return teachMissing();", "if (!VT().ORDER.includes(t.type)) return teachMissing();", "a kept result never asks"],
+    ["VF56 a band's midpoint is sent as a song's centre", "js/voice-finder.js", "center: r.sung ? halfNote(r.center) : undefined,", "center: halfNote(r.center),", "picked by hand before the take"],
+    ["VF57 the take's notes are sent finer than half a semitone", "js/voice-finder.js", "return Number.isFinite(v) ? Math.round(v * 2) / 2 : undefined;", "return Number.isFinite(v) ? v : undefined;", "a kept result never asks"],
+    ["VF58 the served anchors are fetched and never used", "js/voice-finder.js", ".then((body) => body && VT().calibrate(body))", ".then(() => null)", "asks the worker once a page"],
+    ["VF59 the worker is asked on every open", "js/voice-finder.js", "    if (calibrationAsked) return;\n", "", "asks the worker once a page"],
+    ["VF60 a browser nobody sits at asks the worker", "js/voice-finder.js", "if (!base || quietAutomation() || typeof global.fetch !== \"function\") return;", "if (!base || typeof global.fetch !== \"function\") return;", "nobody sits at"],
+    ["VF61 a 404's body is read as anchors", "js/voice-finder.js", ".then((res) => (res.ok ? res.json() : null))", ".then((res) => res.json())", "not yet redeployed"]
   ].map(([name, file, from, to, grep]) => ({
     name,
     file,

@@ -584,7 +584,7 @@ export const SWEEP_CHUNK_ROWS = 5000;
  * Statements one table gets per sweep. Three of 5,000 rows is 15,000 a day,
  * above the events table's 10,000-a-day intake cap (events.js
  * EVENTS_DAILY_CAP), so the daily cron keeps up with the busiest table, and
- * thirteen tables at three each (39, plus the admin route's three of its own)
+ * fourteen tables at three each (42, plus the admin route's three of its own)
  * stay inside the free plan's 50 queries an invocation.
  */
 export const SWEEP_MAX_CHUNKS = 3;
@@ -606,6 +606,8 @@ function sweepTargets(at) {
     // the privacy page says 180 days, and an exposure holds the browser id.
     ["events", "received_at < ?1", at - EVENT_RETENTION_SECONDS],
     ["exposures", "first_at < ?1", at - EVENT_RETENTION_SECONDS],
+    // A voice-type label holds the browser id and what its test measured.
+    ["voice_labels", "at < ?1", at - EVENT_RETENTION_SECONDS],
     ["ingest_daily", "day < ?1", new Date((at - EVENT_RETENTION_SECONDS) * 1000).toISOString().slice(0, 10)],
     // Closed reports only, by `updated_at`: the clock starts when we finished
     // with it, not when it arrived, so a bug that took four months to fix is

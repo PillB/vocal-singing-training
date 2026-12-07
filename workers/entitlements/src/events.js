@@ -43,6 +43,7 @@
 import { addressBlock, callerIp, ensureSchema, hitRateLimit, hmacSha256Hex, nowSec, peekRateLimit } from "./db.js";
 import { compareMeans, compareRates, homogeneity, meanFromSums, sampleRatioMismatch, wilson } from "./stats.js";
 import { handleLayouts, LAYOUT_EVENTS } from "./layouts.js";
+import { forgetLabel, handleVoiceCalibration, markChanged, recordVoiceLabels, VOICE_CALIBRATION_EVENTS } from "./voice-calibration.js";
 
 const DAY = 86400;
 
@@ -212,6 +213,10 @@ export const EVENT_NAMES = new Set([
   // used (src/layouts.js). Sent by js/site-version.js through the same code
   // whatever the design, so none of them is an arm event.
   ...LAYOUT_EVENTS,
+  // What somebody says their voice type is, with what the finder's test
+  // measured (src/voice-calibration.js, docs/66 §16). Unlike the finder events
+  // above it carries the take's notes, so the privacy page names it.
+  ...VOICE_CALIBRATION_EVENTS,
   // The two the trial-length test is read on, added 2026-11-03. Both fire from
   // the same code in every arm.
   //
@@ -978,6 +983,8 @@ export async function handleIngest(request, env, deps) {
   }
   const fresh = await admitExposures(env, clean, ipKey, at, counts);
   await storeBatch(env, clean, fresh, at);
+  // After the batch is stored, so a take sent with its label counts as before it.
+  Object.assign(counts, await recordVoiceLabels(env.DB, clean, at, () => addressBlockKey(env, request, at, "vlabel")));
   counts.accepted = clean.length;
   counts.exposure_new = fresh.length;
   counts.exposure_recovered = fresh.filter((x) => x.via === "app_open").length;
@@ -1201,7 +1208,9 @@ export async function handleForget(request, env, deps) {
   const [events, exposures] = await env.DB.batch([
     env.DB.prepare("DELETE FROM events WHERE cid = ?1").bind(cid),
     env.DB.prepare("DELETE FROM exposures WHERE cid = ?1").bind(cid),
-    env.DB.prepare("DELETE FROM rate_limits WHERE bucket = ?1").bind(`evc:${cid}`)
+    env.DB.prepare("DELETE FROM rate_limits WHERE bucket = ?1").bind(`evc:${cid}`),
+    forgetLabel(env.DB, cid),
+    markChanged(env.DB, at)
   ]);
   await countIngest(env.DB, at, { forget: 1 });
   const changes = (r) => Number(r && r.meta && r.meta.changes) || 0;
@@ -1960,6 +1969,9 @@ export async function handleExperimentResults(env, url, deps) {
  */
 export async function routeEventsApi(request, env, url, path, deps) {
   const { json, cors } = deps;
+  if (path === "/v1/voice-type/calibration") {
+    return handleVoiceCalibration(request, env, deps, nowSec(deps.now));
+  }
   if (path === "/v1/events" || path === "/v1/events/forget") {
     if (request.method !== "POST") {
       return json({ ok: false, reason: "method_not_allowed" }, 405, { ...cors, allow: "POST" });

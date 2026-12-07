@@ -82,7 +82,7 @@
    * the pitch once per drawn frame; a phone drawing fewer frames reads a
    * 5-7 Hz vibrato at nearly one phase, and the mean lands off: at 8-10
    * frames a second up to 14-25 c off on ±30 c vibrato, at 11 or more no
-   * worse than at 60 (synthetic sweep, docs/69 section 11). Below it the
+   * worse than at 60 (synthetic sweep, docs/74 section 3). Below it the
    * note is "no medido" (reason "few"), not a number.
    */
   const MIN_READINGS_PER_SEC = 11;
@@ -101,7 +101,7 @@
    * its report qa/eval/pitch-check-retest.json: 30 singers in three tiers,
    * pooled MDC95 17.6 c, ICC(2,1) 0.97), rounded up. Provisional: it models
    * the detector and a singer's note-to-note scatter, not a learner's
-   * day-to-day change; the pilot's real retest replaces it (docs/69
+   * day-to-day change; the pilot's real retest replaces it (docs/74
    * section 10). tests/node/pitch-check.test.mjs fails if it drops below the
    * report's pooled value.
    */

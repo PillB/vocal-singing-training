@@ -106,7 +106,7 @@ async function slowFrames(page, ms) {
 
 /**
  * Precondition, not the defect: the bounds below are for a device that read
- * the pitch 11 or more times a second nearly all the check (docs/69 section
+ * the pitch 11 or more times a second nearly all the check (docs/74 section
  * 3). A machine too loaded for that (eight browsers on four cores spent 19-64 %
  * of the check in slower frames, two spent 0-1 %) leaves the test unverified,
  * and says so; the slowed-device tests cover slow devices on purpose.

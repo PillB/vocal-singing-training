@@ -4,7 +4,7 @@
  * scoop into each note, a vibrato from an amateur's ±50 c to an opera
  * singer's ±100 c, a stray octave reading between notes. Kept apart from
  * tests/node/pitch-check.test.mjs so each mutant of qa/mutants/pitch-check.mjs
- * runs only the file that can catch it (docs/69 section 9).
+ * runs only the file that can catch it (docs/74 section 9).
  *
  * Singers are synthetic voices read by the app's own detector
  * (tests/helpers/pitch-check-sim.js), as in pitch-check.test.mjs.

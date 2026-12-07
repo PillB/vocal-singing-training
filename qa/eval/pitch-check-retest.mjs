@@ -17,7 +17,7 @@
  *
  * What it does not model, and why the number is provisional: a learner's
  * day-to-day change (fatigue, warm-up, the room, the phone), learning from
- * the first check, and real voices. The pilot with real learners (docs/69 section 10)
+ * the first check, and real voices. The pilot with real learners (docs/74 section 10)
  * measures those; until then MDC95_CENTS in js/pitch-check.js must be at
  * least this run's pooled MDC95 (tests/node/pitch-check.test.mjs holds that).
  *

@@ -4,7 +4,7 @@
 
 Branch `claude/project-thread-ujyu0f` (thread 7 of the 2026-12-07 plan), from
 main `1421c88`, merged with `a0510fe`. Design record:
-[docs/69](69-PITCH-CHECK.md). Not deployed; the PR waits for the merges its
+[docs/74](74-PITCH-CHECK.md). Not deployed; the PR waits for the merges its
 brief names (four or fewer open PRs, after #76's bundles).
 
 | Field | Entry |
@@ -18,8 +18,8 @@ brief names (four or fewer open PRs, after #76's bundles).
 | Failed hypotheses | Median of the central half (the SSAP's): up to 4.5 c vibrato bias on synthetic voices; replaced by the trimmed mean (1.7 c). Time split of patterns for three notes sung as four: shifted notes; now only segments long enough for two notes split. A check test failed under load ("short, 238 ms voiced"); raising the core's per-sample cap (100 → 200 ms) did not reach it, because the engine's `dtMs` already stops at 50 ms; the wall time (`wallDtMs`) did. Red-team: a 100 ms scoop into each note became a note of its own (one note stored 273 c off); glides under 250 ms now join the note they lead into. A ±50–100 c vibrato split notes on the raw line (up to 607 c off); steps are now found on a 180 ms running median, and three rules that changed no result were removed. |
 | Tests | tests/node/pitch-check.test.mjs (16), tests/node/pitch-check-robust.test.mjs (5: slow phones, scoops, vibrato), tests/node/pitch-check-focus.test.mjs (3), tests/pitch-check.spec.js (7, two with the device slowed to 14 and 7 frames a second), tests/pitch-notes.spec.js (2): Chromium 1243 headless (Playwright 1.61.1), Node 22. |
 | Negative controls | 26 Node mutants (PK1–PK29; PK23, PK24 and PK28 retired with the rules they guarded) and 15 browser mutants (PU1–PU15) in `qa/mutants/pitch-check.mjs`, all killed locally; sets `pitchcheck` (node-mutation job) and `pitchcheckui` (mutation matrix). |
-| Trade-offs | docs/69 section 8: shortened SSAP, synthetic voice model, synthetic (provisional) MDC95 18 c, mean instead of median, abstention over imputation, processed input recorded not refused, bleed flagged not cleaned, 5 s time-out, retest familiarity, slow devices (under 11 readings a second) abstain. |
-| Remaining gate | Validity and the real MDC need Pablo's pilot (docs/69 section 10). Real microphones, phones and rooms untested; the CI rate for `pitchcheck` is a local estimate until its first job is timed. |
+| Trade-offs | docs/74 section 8: shortened SSAP, synthetic voice model, synthetic (provisional) MDC95 18 c, mean instead of median, abstention over imputation, processed input recorded not refused, bleed flagged not cleaned, 5 s time-out, retest familiarity, slow devices (under 11 readings a second) abstain. |
+| Remaining gate | Validity and the real MDC need Pablo's pilot (docs/74 section 10). Real microphones, phones and rooms untested; the CI rate for `pitchcheck` is a local estimate until its first job is timed. |
 
 ## Feature completion follow-up — 2026-11-27
 

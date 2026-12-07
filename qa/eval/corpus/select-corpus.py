@@ -10,7 +10,7 @@ first ones taken, alternately into the calibration and the test fold.
 
     python3 -I qa/eval/corpus/select-corpus.py --fsd <FSD50K metadata+ground_truth dir>
         --musan <dir with MUSAN ANNOTATIONS/LICENSE> --vocalset-list <members.json>
-        --but-list <members.txt> --out qa/eval/corpus/noise-corpus.v1.json
+        --but-dir <extracted BUT metadata> --out qa/eval/corpus/noise-corpus.v1.json
 """
 import argparse, csv, hashlib, json, os, re
 
@@ -104,26 +104,45 @@ def demand_clips():
     return out
 
 
-def but_clips(members):
-    rooms = {"VUT_FIT_R112": "hotel room", "VUT_FIT_L207": "small office", "VUT_FIT_C236": "meeting room", "VUT_FIT_Q301": "large office"}
+def but_meta(path):
+    m = {}
+    for line in open(path, encoding="utf-8", errors="replace"):
+        parts = line.strip().split("\t")
+        if len(parts) == 2:
+            m[parts[0]] = parts[1]
+    return m
+
+
+def but_clips(root):
+    """RIRs of four rooms with the microphone 0.5-1.5 m from the loudspeaker (as measured from the RIR): a phone or laptop near the singer."""
+    rooms = {"Hotel_SkalskyDvur_Room112": "hotel room", "VUT_FIT_L207": "small office", "VUT_FIT_C236": "meeting room", "VUT_FIT_Q301": "large office"}
     out = []
     for room, kind in rooms.items():
-        rirs = sorted(m for m in members if f"/{room}/" in m and "/RIR/" in m and m.endswith(".wav"))
-        for m, fold in alternate(rirs, 3):
-            out.append({"source": "but-reverbdb", "member": m, "family": "room", "room": room, "roomKind": kind, "fold": fold, "license": "CC BY 4.0", "attribution": f"BUT Speech@FIT Reverb Database {room} (Szöke et al. 2019)"})
+        ok = []
+        for dirpath, _, files in os.walk(os.path.join(root, room)):
+            if "mic_meta.txt" not in files or not os.path.isdir(os.path.join(dirpath, "RIR")):
+                continue
+            meta = but_meta(os.path.join(dirpath, "mic_meta.txt"))
+            dist = float(meta.get("$EnvMic1RelDistanceRIRMeasured", "nan"))
+            rir = [f for f in os.listdir(os.path.join(dirpath, "RIR")) if f.endswith(".wav")]
+            if rir and 0.5 <= dist <= 1.5:
+                rel = os.path.relpath(os.path.join(dirpath, "RIR", sorted(rir)[0]), root)
+                ok.append(("./" + rel, dist, float(meta.get("$EnvMic1RelRT60", "nan"))))
+        for (m, dist, rt60), fold in alternate(ok, 3, key=lambda x: x[0]):
+            out.append({"source": "but-reverbdb", "member": m, "family": "room", "room": room, "roomKind": kind, "micDistanceM": round(dist, 2), "rt60s": round(rt60, 2), "fold": fold, "license": "CC BY 4.0", "attribution": f"BUT Speech@FIT Reverb Database, {room} (Szöke, Skácel, Mošner, Paliesek & Černocký 2019)"})
     return out
 
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--fsd"); ap.add_argument("--musan"); ap.add_argument("--vocalset-list"); ap.add_argument("--but-list"); ap.add_argument("--out", required=True)
+    ap.add_argument("--fsd"); ap.add_argument("--musan"); ap.add_argument("--vocalset-list"); ap.add_argument("--but-dir"); ap.add_argument("--out", required=True)
     a = ap.parse_args()
     man = json.load(open(a.out)) if os.path.exists(a.out) else {"version": 1}
     clips = demand_clips()
     if a.fsd: clips += fsd_clips(a.fsd)
     if a.musan: clips += musan_clips(a.musan)
     if a.vocalset_list: clips += vocalset_clips([e[0] for e in json.load(open(a.vocalset_list))["entries"]])
-    if a.but_list: clips += but_clips(open(a.but_list).read().split("\n"))
+    if a.but_dir: clips += but_clips(a.but_dir)
     old = {(c["source"], c["member"], c.get("use", {}).get("start")): c for c in man.get("clips", [])}
     for c in clips:
         prev = old.get((c["source"], c["member"], c.get("use", {}).get("start")))

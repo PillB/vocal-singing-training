@@ -205,29 +205,37 @@ export function tarParser(onEntry, onData) {
   let cur = null;
   let longName = null;
   const pad = (n) => Math.ceil(n / 512) * 512;
+  /** The entry a header block opens (null for an end-of-archive zero block). */
+  const open = (h) => {
+    if (h.every((b) => b === 0)) return null;
+    const t = tarHeader(h);
+    const name = longName || t.name;
+    longName = null;
+    const meta = t.type === "L" || t.type === "x";
+    return { ...t, name, left: pad(t.size), parts: [], keep: meta || ((t.type === "0" || t.type === "\0") && onEntry(name, t.size)) };
+  };
+  /** A finished entry: a long name for the next one, or a member handed on. */
+  const close = (e) => {
+    const body = e.keep ? Buffer.concat(e.parts).subarray(0, e.size) : null;
+    if (e.type === "L") longName = body.toString("utf8").replace(/\0.*$/s, "");
+    else if (e.type === "x") longName = /(?:^|\n)\d+ path=([^\n]*)\n/.exec(body.toString("utf8"))?.[1] || null;
+    else if (e.keep) onData(e.name, body);
+  };
   return function feed(chunk) {
     buf = buf.length ? Buffer.concat([buf, chunk]) : chunk;
     for (;;) {
       if (!cur) {
         if (buf.length < 512) return;
-        const h = buf.subarray(0, 512);
+        cur = open(buf.subarray(0, 512));
         buf = buf.subarray(512);
-        if (h.every((b) => b === 0)) continue;
-        const t = tarHeader(h);
-        const name = longName || t.name;
-        longName = null;
-        cur = { ...t, name, left: pad(t.size), parts: [], meta: t.type === "L" || t.type === "x" };
-        cur.keep = cur.meta || ((t.type === "0" || t.type === "\0") && onEntry(name, t.size));
+        if (!cur) continue;
       }
       const take = Math.min(cur.left, buf.length);
       if (cur.keep) cur.parts.push(buf.subarray(0, take));
       buf = buf.subarray(take);
       cur.left -= take;
       if (cur.left > 0) return;
-      const body = cur.keep ? Buffer.concat(cur.parts).subarray(0, cur.size) : null;
-      if (cur.type === "L") longName = body.toString("utf8").replace(/\0.*$/s, "");
-      else if (cur.type === "x") longName = /(?:^|\n)\d+ path=([^\n]*)\n/.exec(body.toString("utf8"))?.[1] || null;
-      else if (cur.keep) onData(cur.name, body);
+      close(cur);
       cur = null;
     }
   };

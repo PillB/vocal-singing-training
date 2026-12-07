@@ -164,6 +164,57 @@ const PITCH_EVAL = [
   ["PE26 a run that lost the verdict passes the gate", "qa/eval/pitch-benchmark.mjs", "if (!b || (c && c.point >= b.point - VERDICT_DROP)) return [];", "if (!b || !c || c.point >= b.point - VERDICT_DROP) return [];", "gate holds the game's verdict"]
 ].map(([name, file, from, to, only]) => ({ name, file, from, to, cmd: node([`--test-name-pattern=${only}`, "tests/node/pitch-benchmark.test.mjs"]) }));
 
+// The noise benchmark's machinery (qa/eval/noise-mix.mjs, noise-metrics.mjs, noise-benchmark.mjs, corpus/fetch-corpus.mjs;
+// docs/eval/NOISE-BENCHMARK-PLAN.md): each planted defect must turn tests/node/noise-benchmark.test.mjs red.
+const NOISE_EVAL = [
+  ["NB1 the active level is the whole file's RMS (a noise clip's silences lower its level)", "qa/eval/noise-mix.mjs", "  const a = activityCounts(x, sr);\n", "  return { db: rmsDb(x), activity: 1 };\n", "active level of a steady tone"],
+  ["NB2 no P.56 hangover", "qa/eval/noise-mix.mjs", "const I = Math.ceil(P56.H * sr);", "const I = 0;", "active level of a steady tone"],
+  ["NB3 P.56 margin 15.9 -> 0 dB", "qa/eval/noise-mix.mjs", "export const P56 = { T: 0.03, H: 0.2, M: 15.9 };", "export const P56 = { T: 0.03, H: 0.2, M: 0 };", "active level of a steady tone|active-level SNR"],
+  ["NB4 the interferer scaled the wrong way (SNR read as noise over voice)", "qa/eval/noise-mix.mjs", "10 ** ((v - snrDb - n) / 20)", "10 ** ((v + snrDb - n) / 20)", "active-level SNR"],
+  ["NB5 resampling down without an anti-alias cut", "qa/eval/noise-mix.mjs", "const fc = 0.95 * Math.min(1, ratio);", "const fc = 0.95;", "resampling keeps"],
+  ["NB6 FFT convolution drops each block's tail", "qa/eval/noise-mix.mjs", "for (let k = 0; k < n && s + k < y.length; k++) y[s + k] += br[k];", "for (let k = 0; k < step && s + k < y.length; k++) y[s + k] += br[k];", "FFT convolution"],
+  ["NB7 a fold's noise slice reaches into the other fold's half", "qa/eval/noise-mix.mjs", "y[i] = bed[from + ((off + i) % len)];", "y[i] = bed[(off + i) % bed.length];", "noise beds and events"],
+  ["NB8 a note is judged over its onset and release (no trim)", "qa/eval/noise-metrics.mjs", "const [a, b] = [note.start + NOTE_TRIM_SEC, note.start + note.dur - NOTE_TRIM_SEC];", "const [a, b] = [note.start, note.start + note.dur];", "median reading"],
+  ["NB9 a note with any reading is measured", "qa/eval/noise-metrics.mjs", "export const NOTE_MIN_ANSWERED = 0.5;", "export const NOTE_MIN_ANSWERED = 0;", "median reading"],
+  ["NB10 a not-measured note counts as a wrong note", "qa/eval/noise-metrics.mjs", "noteWrong: ratio(k.wrong45, k.measured),", "noteWrong: ratio(k.wrong45 + k.notMeasured, k.notes),", "median reading"],
+  ["NB11 the game's perfect widened to 25 cents", "qa/eval/noise-metrics.mjs", "export const NOTE_TOLS = [15, 45];", "export const NOTE_TOLS = [25, 45];", "median reading"],
+  ["NB12 note accuracy over measured notes only (abstaining looks accurate)", "qa/eval/noise-metrics.mjs", "noteAcc45: ratio(k.within45, k.notes),", "noteAcc45: ratio(k.within45, k.measured),", "median reading"],
+  ["NB13 the human ceiling pairs notes that barely overlap", "qa/eval/noise-metrics.mjs", "if (!best || bestOv < 0.5 * n.dur) continue;", "if (!best) continue;", "human ceiling"],
+  ["NB14 risk-coverage ignores the clarity", "qa/eval/noise-metrics.mjs", "if (ok && (f.clar ?? 1) >= b.bar)", "if (ok)", "risk against coverage"],
+  ["NB15 a unison reading counts as locked onto the piano", "qa/eval/noise-metrics.mjs", "if (onIntf && !onVoice) k.lock++;", "if (onIntf) k.lock++;", "lock onto an interferer"],
+  ["NB16 intervals resample recordings, not singers", "qa/eval/noise-metrics.mjs", "for (const p of perTrack) m.set(p.singer, (m.get(p.singer) || []).concat([p.counts]));", "for (const p of perTrack) m.set(p.id, (m.get(p.id) || []).concat([p.counts]));", "resample singers"],
+  ["NB17 a paired difference resampled unpaired", "qa/eval/noise-metrics.mjs", "const a = allMetricsOf(addTrackCounts(idx.map((i) => alt[i].counts)));", "const a = allMetricsOf(addTrackCounts(idx.map(() => alt[Math.floor(Math.random() * alt.length)].counts)));", "paired difference"],
+  ["NB18 no Bonferroni adjustment on the benefit bound", "qa/eval/noise-metrics.mjs", "lo99: q(d, 0.05 / 7 / 2)", "lo99: q(d, 0.025)", "paired difference"],
+  ["NB19 the Dec 6 control passes any RPA", "qa/eval/noise-benchmark.mjs", "else if (Math.abs(r.RPA - b.RPA) > tol) out.push(", "else if (false) out.push(", "planted change moves"],
+  ["NB20 a planted change that made a row better counts as moved", "qa/eval/noise-benchmark.mjs", '(worse === "up" && p > s.hi) || (worse === "down" && p < s.lo)', "p > s.hi || p < s.lo", "planted change moves"],
+  ["NB21 the bleed control plants nothing", "qa/eval/noise-benchmark.mjs", "  const app = loadApp({ edits });", "  const app = loadApp({});", "bleed guard through the mode"],
+  ["NB22 frames lose the interferer's pitch", "qa/eval/noise-benchmark.mjs", "intf: at ? at(ann[k].t) : null", "intf: null", "live frames carry"],
+  ["NB23 the piano ignores its interval", "qa/eval/noise-benchmark.mjs", "    const root = midiOf(note.f0) + interval;", "    const root = midiOf(note.f0);", "piano track sounds"],
+  ["NB24 a zip member's CRC is not checked", "qa/eval/corpus/fetch-corpus.mjs", "if (out.length !== e.usize || zlib.crc32(out) !== e.crc)", "if (out.length !== e.usize)", "byte ranges"],
+  ["NB25 a read stops at the end of a split volume", "qa/eval/corpus/fetch-corpus.mjs", "      left -= Math.max(0, take);", "      left = 0;", "byte ranges"],
+  ["NB26 offsets of a zip over 4 GB left wrapped", "qa/eval/corpus/fetch-corpus.mjs", "if (e.offset + wraps * 2 ** 32 < prev) wraps++;", "if (false) wraps++;", "over 4 GB"],
+  ["NB27 tar long names ignored", "qa/eval/corpus/fetch-corpus.mjs", 'if (e.type === "L") longName =', 'if (false) longName =', "tar: members"],
+  ["NB28 a member's hash is not checked against the pin", "qa/eval/corpus/fetch-corpus.mjs", "else if (mh !== c.memberSha256 || h !== c.sha256) {", "else if (false) {", "hash is not the pinned"],
+  ["NB29 a crop starts at the file's start", "qa/eval/corpus/fetch-corpus.mjs", "const from = Math.min(size, Math.round(start * sr) * align);", "const from = 0;", "cropped WAV"],
+  ["NB30 a singer moved into both folds", "qa/eval/corpus/folds.v1.json", '   "S21",', '   "S3",', "folds split singers"],
+  ["NB31 the 8 kHz headset link is the 16 kHz one", "qa/eval/noise-mix.mjs", 'const [rate, lo, hi] = kind === "bt16k" ? [16000, 50, 7000] : [8000, 300, 3400];', "const [rate, lo, hi] = [16000, 50, 7000];", "phone bands"],
+  ["NB32 events laid with no gaps", "qa/eval/noise-mix.mjs", "    at += c.length + Math.floor((gapSec[0] + rnd() * (gapSec[1] - gapSec[0])) * sr);", "    at += c.length;", "noise beds and events"]
+].map(([name, file, from, to, only]) => ({ name, file, from, to, cmd: node([`--test-name-pattern=${only}`, "tests/node/noise-benchmark.test.mjs"]) }));
+
+// The arms' verdicts and the gate's integrity (qa/eval/noise-arms.mjs, qa/eval/gate-guard.mjs): an arm without a go must
+// not reach the app, a verdict must follow the report, and the detector and its gate may not change together.
+const ARMS_EVAL = [
+  ["NA1 the shipped-app scan skips js/", "qa/eval/noise-arms.mjs", '  for (const d of ["js", "css", "workers"]) walk(path.join(root, d));', '  for (const d of ["css", "workers"]) walk(path.join(root, d));', "shipped app"],
+  ["NA2 any capture constraint value counts as off", "qa/eval/noise-arms.mjs", "    if (!/^(false|\\{(ideal|exact):false\\})$/.test(v)) out.push(", "    if (false) out.push(", "shipped app"],
+  ["NA3 a missing number passes its criterion", "qa/eval/noise-arms.mjs", "  return v != null && !(typeof v === \"number\" && Number.isNaN(v)) && OPS[c.op](v, c.value);", "  return v == null || OPS[c.op](v, c.value);", "a verdict: go only"],
+  ["NA4 one criterion of a use is enough for a go", "qa/eval/noise-arms.mjs", "  const ok = failedByUse.some((f) => !f.length);", "  const ok = failedByUse.some((f, i) => f.length < arm.use[i].length);", "a verdict: go only"],
+  ["NA5 the guard refuses a detector-only change", "qa/eval/gate-guard.mjs", "  if (!det.length || !gate.length) return [];", "  if (!det.length && !gate.length) return [];", "refuses a change"],
+  ["NA6 the gate's tolerances are not part of the gate", "qa/eval/gate-guard.mjs", '"docs/eval/noise-arms.v1.json", "qa/eval/pitch-metrics.mjs",', '"docs/eval/noise-arms.v1.json",', "refuses a change"],
+  ["NA7 the guard reads changes since the base's tip, not the merge base (the base's own re-measure counts)", "qa/eval/gate-guard.mjs", "`${base}...HEAD`", "`${base}..HEAD`", "merge base"],
+  ["NA8 the engine asks the browser for noise suppression", "js/practice-engine.js", "            echoCancellation: false,\n            noiseSuppression: false,\n            autoGainControl: false\n          }\n        },", "            echoCancellation: false,\n            noiseSuppression: true,\n            autoGainControl: false\n          }\n        },", "shipped app"],
+  ["NA9 an arm with no go is bundled into the engine", "js/practice-engine.js", "    async _acquireMic() {", "    /* import { RnnoiseWorkletNode } from \"@sapphi-red/web-noise-suppressor\" */\n    async _acquireMic() {", "shipped app"]
+].map(([name, file, from, to, only]) => ({ name, file, from, to, cmd: node([`--test-name-pattern=${only}`, "tests/node/noise-arms.test.mjs"]) }));
+
 export const MUTANTS = {
   coaching: [
     ["VC1 the breath mode silently adds 2s when hold is omitted", "js/practice-modes.js", "this.state.holdSec = p.hold != null ? p.hold : 0;", "this.state.holdSec = p.hold != null ? p.hold : 2;"],
@@ -504,7 +555,7 @@ export const MUTANTS = {
     ["PD36 the newest periods read however unclear (a noisy few periods name the wrong note under pink noise)", "js/pitch-visualizer.js", "const TAIL_MIN_N = 0.7;", "const TAIL_MIN_N = 0;", "pink noise as loud"],
     ["PD37 the trill hears its own reference note (no blank: the piano's attack at -20 dB credited)", "js/practice-modes.js", "this.state.refBlank = this.profile.refBlankMs == null ? 250 : this.profile.refBlankMs;", "this.state.refBlank = 0;", "20 dB under the learner", ["tests/node/piano-bleed.test.mjs"]],
     ["PD38 the engine drops the reading's age", "js/practice-engine.js", "this._latestPitchAgeMs = meta.ageSec != null ? meta.ageSec * 1000 : null;", "this._latestPitchAgeMs = null;", "how far back", ["tests/node/engine-scoring.test.mjs"]]
-  ].map(([name, file, from, to, only, files = PITCH_TESTS]) => ({ name, file, from, to, cmd: node([`--test-name-pattern=${only}`, ...files]) })).concat(PITCH_EVAL),
+  ].map(([name, file, from, to, only, files = PITCH_TESTS]) => ({ name, file, from, to, cmd: node([`--test-name-pattern=${only}`, ...files]) })).concat(PITCH_EVAL, NOISE_EVAL, ARMS_EVAL),
   lint: [
     ["L1 folders skipped by name again", "qa/lint-complexity.mjs", "if (!EXCLUDED_PATHS.has(name)) visit(name);", "if (!EXCLUDED_PATHS.has(name) && !/^(?:fixtures|geometry)$/.test(item.name)) visit(name);"],
     ["L2 .cjs not scanned", "qa/lint-complexity.mjs", "export const SCANNED = /\\.(?:js|mjs|cjs)$/;", "export const SCANNED = /\\.(?:js|mjs)$/;"],

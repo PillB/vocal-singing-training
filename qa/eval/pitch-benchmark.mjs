@@ -130,14 +130,18 @@ export function shippedDetector(edits = []) {
   const eng = new win.VTPracticeEngine();
   const gain = eng._gainFromSens(eng.sensitivity);
   const scratch = new Map();
+  let last = null;
   const det = (frame, sr) => {
     let buf = scratch.get(frame.length);
     if (!buf) scratch.set(frame.length, (buf = new Float32Array(frame.length)));
     for (let i = 0; i < frame.length; i++) buf[i] = frame[i] * gain;
+    last = buf;
     eng._detectPitch(buf, sr);
     return eng._latestRawPitch;
   };
   det.ageSec = () => (eng._latestPitchAgeMs != null ? eng._latestPitchAgeMs / 1000 : null);
+  // The engine's own confidence for the last frame (js/practice-engine.js _clarity): how periodic it is, 0-1
+  det.clarity = (sr) => (last && win.VTPitchUtils.clarity ? win.VTPitchUtils.clarity(last, sr) : null);
   return det;
 }
 

@@ -8,7 +8,7 @@
  *
  *   node qa/mutate.mjs            # every Node set (DEFAULT_SETS); CI runs them in the contracts job and node-mutation
  *   node qa/mutate.mjs audio      # one set
- *   node qa/mutate.mjs stage a11y flows regress boot billing account checkout pricing opening lapsed links scoring controls audit toast designs splits syncing inject learner authwall promises promises-time-2 promises-time-3 promises-voice promises-account-ads lang pathui curriculumui phones  # browser sets: need Playwright's Chromium; the same list as CI's mutation matrix (tests/node/mutation-matrix.test.mjs holds the two together)
+ *   node qa/mutate.mjs stage a11y flows regress boot billing account checkout pricing opening lapsed links scoring controls audit toast designs splits syncing inject learner authwall promises promises-time-2 promises-time-3 promises-voice promises-account-ads lang pathui curriculumui phones pitchcheckui  # browser sets: need Playwright's Chromium; the same list as CI's mutation matrix (tests/node/mutation-matrix.test.mjs holds the two together)
  *
  * Exit code 1 when any mutant survives or an anchor no longer matches (so a
  * refactor that moves the code cannot silently retire its mutant).
@@ -20,6 +20,8 @@ import path from "node:path";
 // all of them: a hard-coded four missed #26's terms.html and qa/index.html, and a defect on four of six pages dies
 // to the "pages agree" test instead of proving that csp-pins can see it on its own.
 import { PAGES } from "./asset-versions.mjs";
+// The pitch check's own sets, kept in a file of their own (qa/mutants/pitch-check.mjs)
+import { PITCH_CHECK_MUTANTS } from "./mutants/pitch-check.mjs";
 
 const AUDIO_TESTS = [
   "tests/node/audio-contract.test.mjs",
@@ -134,6 +136,7 @@ function billingRows(rows) {
 }
 
 export const MUTANTS = {
+  ...PITCH_CHECK_MUTANTS,
   coaching: [
     ["VC1 the breath mode silently adds 2s when hold is omitted", "js/practice-modes.js", "this.state.holdSec = p.hold != null ? p.hold : 0;", "this.state.holdSec = p.hold != null ? p.hold : 2;"],
     ["VC2 the exercise prescribes a 2s breath hold", "js/practice-profiles.js", "pattern: { in: 4, hold: 0, out: 6 },", "pattern: { in: 4, hold: 2, out: 6 },"],
@@ -2579,7 +2582,7 @@ MUTANTS.sets.push(...[
   ["SK4 locked direct skill start reaches the engine", "js/session-sets.js", 'if (set.kind === "skill" && !skillAccess().allowed) return null;', "", "tests/node/skill-sets.test.mjs"]
 ].map(([name,file,from,to,spec])=>({name,file,from,to,cmd:node([spec])})));
 
-export const DEFAULT_SETS = ["audio", "pitch", "lint", "coaching", "sets", "ledger", "mpPaid", "claims", "path", "curriculum", "guards", "ops"];
+export const DEFAULT_SETS = ["audio", "pitch", "lint", "coaching", "sets", "ledger", "mpPaid", "claims", "path", "curriculum", "guards", "ops", "pitchcheck"];
 
 /** What the last failing command printed, so a red baseline in CI says which test failed. */
 let lastFailure = "";

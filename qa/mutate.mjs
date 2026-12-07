@@ -148,7 +148,15 @@ const PITCH_EVAL = [
   ["PE10 an ablation whose anchor moved runs the unablated detector", "qa/eval/pitch-benchmark.mjs", "if (out.split(from).length !== 2) throw", "if (false) throw", "missing anchor"],
   ["PE11 a stereo file is read from its left channel alone", "qa/eval/pitch-benchmark.mjs", "for (let c = 0; c < fmt.ch; c++) s += get", "for (let c = 0; c < 1; c++) s += get", "WAV decoding"],
   ["PE12 the ablation's two conditions are resampled apart (an unpaired interval on a paired change)", "qa/eval/pitch-metrics.mjs", "metricsOf(addCounts(idx.map((i) => alt[i]))));", "metricsOf(addCounts(idx.map(() => alt[Math.floor(rnd() * alt.length)]))));", "paired interval"],
-  ["PE13 a false alarm's distance counts only the singing before it", "qa/eval/pitch-metrics.mjs", "    out[i] = Math.min(out[i], next - frames[i].t);", "", "binned"]
+  ["PE13 a false alarm's distance counts only the singing before it", "qa/eval/pitch-metrics.mjs", "    out[i] = Math.min(out[i], next - frames[i].t);", "", "binned"],
+  ["PE14 a reading of the newest periods judged at the frame's middle (the live gain scored as glide error)", "qa/eval/pitch-benchmark.mjs", '    const ref = align === "center" ? refAtOwnTime(ann, k, est, detect, N / 2 / sr) : ann[k].f0;', "    const ref = ann[k].f0;", "newest periods is judged"],
+  ["PE15 the age read the wrong way (judged as far before the middle as it is after)", "qa/eval/pitch-benchmark.mjs", "refAt(ann, ann[k].t + half - age);", "refAt(ann, ann[k].t - half + age);", "newest periods is judged"],
+  ["PE16 the reference between annotations is the earlier one, never interpolated", "qa/eval/pitch-benchmark.mjs", "  if (a > 0 && b > 0) return Math.exp(Math.log(a) * (1 - w) + Math.log(b) * w);\n", "  if (a > 0 && b > 0) return a;\n", "between annotations"],
+  ["PE17 across a voicing edge the voiced side always wins (a pitch made up in the silence)", "qa/eval/pitch-benchmark.mjs", "  return w < 0.5 ? a : b;", "  return a || b;", "between annotations"],
+  ["PE18 the gate does not read the live condition", "qa/eval/pitch-benchmark.mjs", "  if (bl) breaches.push(", "  if (false) breaches.push(", "gate holds the live"],
+  ["PE19 no 0 dB wrong-note ceiling", "qa/eval/pitch-benchmark.mjs", "    if (!(typeof n.gross === \"number\" && n.gross <= NOISE_WRONG_MAX)) out.push(", "    if (false) out.push(", "gate holds the live"],
+  ["PE20 nothing answered at 0 dB counts as no wrong note", "qa/eval/pitch-benchmark.mjs", 'if (!(typeof n.gross === "number" && n.gross <= NOISE_WRONG_MAX))', "if (!(n.gross <= NOISE_WRONG_MAX))", "gate holds the live"],
+  ["PE21 under the ceiling by answering nothing passes (no 0 dB RPA floor)", "qa/eval/pitch-benchmark.mjs", "    if (b && !(n.RPA >= b.RPA - NOISE_RPA_DROP)) out.push(", "    if (false) out.push(", "gate holds the live"]
 ].map(([name, file, from, to, only]) => ({ name, file, from, to, cmd: node([`--test-name-pattern=${only}`, "tests/node/pitch-benchmark.test.mjs"]) }));
 
 export const MUTANTS = {
@@ -385,7 +393,7 @@ export const MUTANTS = {
     ["M47 octave -2 shows ghost lanes at 16-31 Hz and squashes the highway", "js/pitch-visualizer.js", "global.VTProgressionRange(prog, laneFreqs(global.VT_NOTE_FREQ));", "global.VTProgressionRange(prog, global.VT_NOTE_FREQ);"],
     ["M48 octave -2 shows chord lanes at 16-31 Hz", "js/pitch-visualizer.js", "    const kept = chord.notes.filter((n) => !(map[n] < LANE_FLOOR_HZ));", "    const kept = chord.notes;"],
     // Guided steps on wall time (PR #24's "guided phases use real elapsed time")
-    ["M56 the engine's frame carries no wall time", "js/practice-engine.js", "      if (frame) frame.wallDtMs = Math.max(0, now - (since || now));\n", ""],
+    ["M56 the engine's frame carries no wall time", "js/practice-engine.js", "        frame.wallDtMs = Math.max(0, now - (since || now));\n", ""],
     ["M57 the engine keeps its relay as the app's onFrame", "js/practice-engine.js", "      if (engine.onFrame === relay) engine.onFrame = deliver;", "      if (false) engine.onFrame = deliver;"],
     ["M58 the engine puts back an onFrame the frame replaced", "js/practice-engine.js", "      if (engine.onFrame === relay) engine.onFrame = deliver;", "      engine.onFrame = deliver;"],
     ["M59 guided steps paced on the capped dtMs again", "js/scenes/guided.js", "    const ms = frame ? (frame.wallDtMs != null ? frame.wallDtMs : frame.dtMs) : 0;", "    const ms = frame ? frame.dtMs : 0;"],
@@ -474,13 +482,24 @@ export const MUTANTS = {
     ["PD20 the hum rule only under 40 Hz, not 80 Hz", "js/pitch-visualizer.js", "const LOW_HZ = 80;", "const LOW_HZ = 40;", "sine 12 dB under him"],
     ["PD21 no fractional lag at the top of the band (a bright tone at 1175-1480 Hz an octave low)", "js/pitch-visualizer.js", "const REFINE_MINLAGS = 4;", "const REFINE_MINLAGS = 0;", "whistle over the top"],
     ["PD22 the silence gate removed (a hum under -40 dBFS scored as a note)", "js/pitch-visualizer.js", "    if (Math.sqrt(energy / N) < 0.01) return null; // silence\n", "", "below the level gate"],
-    ["PD23 the lag rounded to the sample (up to 7 cents off at 300-380 Hz)", "js/pitch-visualizer.js", "const sh = den < 0 ? Math.max(-0.5, Math.min(0.5, (0.5 * (a - c)) / den)) : 0;", "const sh = 0;", "within 3 cents"],
+    ["PD23 the whole frame's lag rounded to the sample (a bass past the newest-period reading 1.4 cents off)", "js/pitch-visualizer.js", "const sh = den < 0 ? Math.max(-0.5, Math.min(0.5, (0.5 * (a - c)) / den)) : 0;", "const sh = 0;", "half-way between samples"],
     ["PD24 a voice over a hum is named at the hum", "js/pitch-visualizer.js", "      if (!alt) return null;\n      freq = fr.sr / alt.lag;", "      if (!alt) return null;", "three or four times the mains"],
     ["PD25 a hum alone is named as a note", "js/pitch-visualizer.js", "      if (!alt) return null;", "      if (!alt) return freq;", "give no pitch|mains hum is not named"],
     ["PD26 the band floor 50 -> 40 Hz (a rumble named as a note)", "js/pitch-visualizer.js", "const PITCH_LO_HZ = 50;", "const PITCH_LO_HZ = 40;", "uncertain pitch is withheld"],
     ["PD27 the band top 1500 -> 1000 Hz (a soprano's C6 an octave low)", "js/pitch-visualizer.js", "const PITCH_HI_HZ = 1500;", "const PITCH_HI_HZ = 1000;", "C5 to C6"],
-    ["PD28 the engine drops every pitch over 1000 Hz", "js/practice-engine.js", "  const PITCH_MAX = 1600;", "  const PITCH_MAX = 1000;", "C5 to C6"]
-  ].map(([name, file, from, to, only]) => ({ name, file, from, to, cmd: node([`--test-name-pattern=${only}`, ...PITCH_TESTS]) })).concat(PITCH_EVAL),
+    ["PD28 the engine drops every pitch over 1000 Hz", "js/practice-engine.js", "  const PITCH_MAX = 1600;", "  const PITCH_MAX = 1000;", "C5 to C6"],
+    // Noise, alternating cycles and the newest periods (docs/eval/PITCH-DETECTOR-MODEL-CARD.md, December 2026)
+    ["PD29 no noise rule: a pick whose part is as periodic as it is kept (pink noise at 0 dB names an octave down)", "js/pitch-visualizer.js", "const AMBIG_C = 1.25;", "const AMBIG_C = -1;", "pink noise as loud"],
+    ["PD30 a refused part is never taken, even flat over its multiples (the voice under noise says nothing)", "js/pitch-visualizer.js", "const FLAT_TOL = 0.3;", "const FLAT_TOL = -1;", "pink noise as loud"],
+    ["PD31 the odd-harmonic octave down with no subharmonic check (alternating cycles read an octave low)", "js/pitch-visualizer.js", "const SHR_MIN = 0.25;", "const SHR_MIN = 0;", "alternate by"],
+    ["PD32 the subharmonic check doubled (a low-cut baritone with vibrato an octave up)", "js/pitch-visualizer.js", "const SHR_MIN = 0.25;", "const SHR_MIN = 0.5;", "cuts his fundamental"],
+    ["PD33 no reading over the newest periods (the pitch shown is the frame's middle, 21 ms old)", "js/pitch-visualizer.js", "const TAIL_PERIODS = 4;", "const TAIL_PERIODS = 1e9;", "at the moment shown"],
+    ["PD34 the age always the frame's middle (a fresh reading judged 21 ms back)", "js/pitch-visualizer.js", "if (out) out.ageSec = (keep ? t.W : fr.N) / 2 / fr.sr;", "if (out) out.ageSec = fr.N / 2 / fr.sr;", "at the moment shown"],
+    ["PD35 the newest periods' lag rounded to the sample (up to 7 cents off at 300-380 Hz)", "js/pitch-visualizer.js", "const sh = den < 0 ? Math.max(-0.5, Math.min(0.5, (0.5 * (n[top - 1] - n[top + 1])) / den)) : 0;", "const sh = 0;", "within 3 cents"],
+    ["PD36 the newest periods read however unclear (a noisy few periods name the wrong note under pink noise)", "js/pitch-visualizer.js", "const TAIL_MIN_N = 0.7;", "const TAIL_MIN_N = 0;", "pink noise as loud"],
+    ["PD37 the trill hears its own reference note (no blank: the piano's attack at -20 dB credited)", "js/practice-modes.js", "this.state.refBlank = this.profile.refBlankMs == null ? 250 : this.profile.refBlankMs;", "this.state.refBlank = 0;", "20 dB under the learner", ["tests/node/piano-bleed.test.mjs"]],
+    ["PD38 the engine drops the reading's age", "js/practice-engine.js", "this._latestPitchAgeMs = meta.ageSec != null ? meta.ageSec * 1000 : null;", "this._latestPitchAgeMs = null;", "how far back", ["tests/node/engine-scoring.test.mjs"]]
+  ].map(([name, file, from, to, only, files = PITCH_TESTS]) => ({ name, file, from, to, cmd: node([`--test-name-pattern=${only}`, ...files]) })).concat(PITCH_EVAL),
   lint: [
     ["L1 folders skipped by name again", "qa/lint-complexity.mjs", "if (!EXCLUDED_PATHS.has(name)) visit(name);", "if (!EXCLUDED_PATHS.has(name) && !/^(?:fixtures|geometry)$/.test(item.name)) visit(name);"],
     ["L2 .cjs not scanned", "qa/lint-complexity.mjs", "export const SCANNED = /\\.(?:js|mjs|cjs)$/;", "export const SCANNED = /\\.(?:js|mjs)$/;"],

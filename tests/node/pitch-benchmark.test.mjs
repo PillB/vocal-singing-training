@@ -17,7 +17,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { createRequire } from "node:module";
 import { countFrames, metricsOf, chromaCents, bootstrapCI, gateBreaches, addCounts, pairedDeltaCI, falseAlarmsByDistance, distanceToVoiced } from "../../qa/eval/pitch-metrics.mjs";
-import { readWav, readF0Csv, framesFor, runBenchmark, shippedDetector, patchSource, ABLATIONS, addNoise, voicedRms } from "../../qa/eval/pitch-benchmark.mjs";
+import { readWav, readF0Csv, framesFor, runBenchmark, shippedDetector, patchSource, ABLATIONS, addNoise, voicedRms, refAt, checkGate, noiseBreaches, NOISE_WRONG_MAX, NOISE_RPA_DROP } from "../../qa/eval/pitch-benchmark.mjs";
 
 const require = createRequire(import.meta.url);
 const Sim = require("../helpers/pitch-sim.js");
@@ -310,4 +310,68 @@ test("the committed report and the model card agree with each other", () => {
     const d = b.minusShipped?.RPA;
     assert.ok(d && d.lo <= d.delta && d.delta <= d.hi, `${b.tracker} has a paired difference against the shipped detector`);
   }
+});
+
+test("the reference at a moment between annotations: log-frequency between two voiced ones, the nearer one across a voicing edge", () => {
+  const ann = [{ t: 0, f0: 200 }, { t: 0.01, f0: 400 }, { t: 0.02, f0: 0 }, { t: 0.03, f0: 300 }];
+  assert.equal(refAt(ann, 0), 200);
+  assert.equal(refAt(ann, 0.01), 400, "on an annotation, that annotation");
+  // Halfway in log frequency between 200 and 400 Hz is 282.8 Hz (600 cents above 200), not 300
+  assert.ok(Math.abs(refAt(ann, 0.005) - 200 * Math.SQRT2) < 1e-6, `${refAt(ann, 0.005)}`);
+  assert.equal(refAt(ann, 0.014), 400, "nearer the voiced side of an edge: voiced");
+  assert.equal(refAt(ann, 0.016), 0, "nearer the unvoiced side: unvoiced, never a pitch made up between");
+  assert.equal(refAt(ann, 0.024), 0);
+  assert.equal(refAt(ann, 0.027), 300);
+  assert.equal(refAt(ann, -1), 200, "before the grid: the first annotation");
+  assert.equal(refAt(ann, 9), 300, "after it: the last");
+});
+
+test("a centred reading of the newest periods is judged at the moment it describes; a whole-frame reading exactly at the annotation", () => {
+  // Octave glides in 0.25 s (4800 cents a second): the newest periods are some
+  // 18 ms after the frame's middle, 90 cents of glide
+  const sig = Sim.render({ kind: "path", voice: "female", vowel: "a", sec: 2.2, levelDb: -24, path: [[0.1, 0.35, 300, 600], [0.35, 0.6, 600, 300], [0.6, 0.85, 300, 600], [0.85, 1.1, 600, 300], [1.1, 1.35, 300, 600], [1.35, 1.6, 600, 300], [1.6, 1.85, 300, 600], [1.85, 2.1, 600, 300]] }, SR);
+  const ann = readF0Csv(writeTmp(annotate(sig)));
+  const det = shippedDetector();
+  const own = framesFor(sig.x, SR, ann, det);
+  const blind = (fr, sr) => det(fr, sr); // the same readings with no age: judged at the frame's middle
+  const atMiddle = framesFor(sig.x, SR, ann, blind);
+  const a = metricsOf(countFrames(own));
+  const b = metricsOf(countFrames(atMiddle));
+  assert.ok(a.RPA > 0.9, `judged at its own moment RPA ${a.RPA}`);
+  assert.ok(a.RPA - b.RPA > 0.3, `judged at the frame's middle the same readings lose ${a.RPA} -> ${b.RPA}`);
+  // A reading of the whole frame (four periods do not fit: the newest-period reading turned off) keeps the annotation exactly
+  const whole = shippedDetector([["const TAIL_PERIODS = 4;", "const TAIL_PERIODS = 1e9;"]]);
+  const w = framesFor(sig.x, SR, ann, whole);
+  assert.ok(w.every((f, k) => f.ref === ann[k].f0), "a whole-frame reading is judged at its annotation, unchanged from before");
+  assert.ok(w.some((f) => f.est != null) && own.some((f, k) => f.est != null && f.ref !== ann[k].f0), "control: both detectors answered, and the newest-period one was judged elsewhere");
+});
+
+test("the gate holds the live reading and the 0 dB wrong-note ceiling as well as the headline", () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "gate-"));
+  const pt = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, { point: v, lo: v, hi: v }]));
+  const h = { RPA: 0.97, RCA: 0.98, OA: 0.9, VFA: 0.2, octaveUp: 0.001, octaveDown: 0.005, medianAbsCents: 2.5 };
+  const live = { ...h, RPA: 0.9, OA: 0.85 };
+  // The committed baseline from before the live field: its live condition is a conditions row
+  const file = path.join(dir, "base.json");
+  const baseNoise = [{ kind: "white", snrDb: 0, gross: 0.013, RPA: 0.24 }, { kind: "pink", snrDb: 0, gross: 0.049, RPA: 0.372 }];
+  writeFileSync(file, JSON.stringify({ headline: pt(h), conditions: [{ condition: "shipped, live alignment (frame ends at the annotation)", ...pt(live) }], noise: baseNoise }));
+  const run = (o) => ({ headline: pt(h), live: { condition: "x", ...pt(live) }, conditions: [], noise: [], ...o });
+  const quiet = console.error;
+  console.error = () => {};
+  try {
+    assert.equal(checkGate(file, run({})), true, "control: the same numbers pass");
+    assert.equal(checkGate(file, run({ live: { ...pt({ ...live, RPA: 0.85 }) } })), false, "a 5-point drop in live RPA fails");
+    assert.equal(checkGate(file, run({ live: undefined })), false, "a run that lost its live condition fails");
+    const noise = (gross, rpa = 0.25) => [{ kind: "white", snrDb: 0, gross, RPA: rpa }, { kind: "pink", snrDb: 0, gross: 0.04, RPA: 0.37 }, { kind: "pink", snrDb: 10, gross: 0.5, RPA: 0.1 }];
+    assert.equal(checkGate(file, run({ noise: noise(0.05) })), true, "under the ceiling at 0 dB passes (10 dB rows are not held to it)");
+    assert.equal(checkGate(file, run({ noise: noise(0.156) })), false, "15.6 % wrong at 0 dB fails");
+    assert.equal(checkGate(file, run({ noise: noise(0.05, 0.225) })), true, "1.5 points under the baseline's 0 dB RPA is within the allowance");
+    assert.equal(checkGate(file, run({ noise: noise(0, 0.05) })), false, "no wrong notes by answering almost nothing: RPA 19 points under the baseline fails");
+  } finally {
+    console.error = quiet;
+    rmSync(dir, { recursive: true, force: true });
+  }
+  assert.equal(NOISE_WRONG_MAX, 0.1);
+  assert.equal(noiseBreaches({ noise: [{ kind: "white", snrDb: 0, gross: null, RPA: 0 }] }).length, 1, "a 0 dB row with no answer to judge is a breach, not a pass");
+  assert.equal(NOISE_RPA_DROP, 0.02);
 });

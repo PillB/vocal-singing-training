@@ -119,6 +119,8 @@ export function patchSource(src, edits = []) {
  * it, at the default sensitivity's microphone gain. Returns
  * (frame, sampleRate) => Hz or null: VTPitchUtils.detectPitch through the
  * engine's own band gate (PITCH_MIN–PITCH_MAX, read back as _latestRawPitch).
+ * Its `ageSec()` says how long before the frame's end the moment of the last
+ * reading is (the engine's _latestPitchAgeMs; null when it gives none).
  */
 export function shippedDetector(edits = []) {
   const win = { addEventListener() {}, removeEventListener() {} };
@@ -128,13 +130,15 @@ export function shippedDetector(edits = []) {
   const eng = new win.VTPracticeEngine();
   const gain = eng._gainFromSens(eng.sensitivity);
   const scratch = new Map();
-  return (frame, sr) => {
+  const det = (frame, sr) => {
     let buf = scratch.get(frame.length);
     if (!buf) scratch.set(frame.length, (buf = new Float32Array(frame.length)));
     for (let i = 0; i < frame.length; i++) buf[i] = frame[i] * gain;
     eng._detectPitch(buf, sr);
     return eng._latestRawPitch;
   };
+  det.ageSec = () => (eng._latestPitchAgeMs != null ? eng._latestPitchAgeMs / 1000 : null);
+  return det;
 }
 
 /** The engine's frame length (js/practice-engine.js frameSize). */
@@ -252,9 +256,13 @@ export function voicedRms(x, ann, sr) {
 
 /**
  * The detector's reading at each annotation time. `align` "center": the frame
- * is centred on the annotation (the estimator's accuracy, as mir_eval scores
- * an offline tracker); "live": the frame ends at it (what the screen shows
- * at that moment, half a frame late). Samples outside the recording are zeros.
+ * is centred on the annotation, and each reading is judged against the
+ * reference at the moment it describes (the estimator's accuracy, as mir_eval
+ * scores an offline tracker at each estimate's own time stamp): the
+ * annotation itself for a reading of the whole frame, later for one read over
+ * the frame's newest periods (refAtOwnTime). "live": the frame ends at the
+ * annotation and is judged against it (what the screen shows at that moment,
+ * however old the reading). Samples outside the recording are zeros.
  */
 export function framesFor(x, sr, ann, detect, { align = "center", stride = 1 } = {}) {
   const N = frameSize(sr);
@@ -263,9 +271,41 @@ export function framesFor(x, sr, ann, detect, { align = "center", stride = 1 } =
   for (let k = 0; k < ann.length; k += stride) {
     const end = Math.round(ann[k].t * sr) + (align === "center" ? N / 2 : 0);
     fillFrame(frame, x, end - N);
-    out.push({ t: ann[k].t, ref: ann[k].f0, est: detect(frame, sr) });
+    const est = detect(frame, sr);
+    const ref = align === "center" ? refAtOwnTime(ann, k, est, detect, N / 2 / sr) : ann[k].f0;
+    out.push({ t: ann[k].t, ref, est });
   }
   return out;
+}
+
+/**
+ * The reference for a centred reading: at the annotation when the reading
+ * describes the frame's middle (half a frame before its end, or no age
+ * given), else `half − ageSec` after it.
+ */
+function refAtOwnTime(ann, k, est, detect, half) {
+  const age = est != null && detect.ageSec ? detect.ageSec() : null;
+  return age == null || Math.abs(half - age) < 1e-9 ? ann[k].f0 : refAt(ann, ann[k].t + half - age);
+}
+
+/**
+ * The annotated F0 at time t on an evenly spaced grid: interpolated in log
+ * frequency between the two annotations around it when both are voiced, else
+ * the nearer one's (0 when that one is unvoiced), as mir_eval resamples a
+ * series to another time base. Outside the grid, the end annotation.
+ */
+export function refAt(ann, t) {
+  const hop = ann.length > 1 ? ann[1].t - ann[0].t : 1;
+  const raw = Math.min(ann.length - 1, Math.max(0, (t - ann[0].t) / hop));
+  const pos = Math.abs(raw - Math.round(raw)) < 1e-6 ? Math.round(raw) : raw; // on an annotation, rounding aside
+  const k0 = Math.floor(pos);
+  const k1 = Math.min(ann.length - 1, k0 + 1);
+  const w = pos - k0;
+  const a = ann[k0].f0;
+  const b = ann[k1].f0;
+  if (w < 1e-9) return a;
+  if (a > 0 && b > 0) return Math.exp(Math.log(a) * (1 - w) + Math.log(b) * w);
+  return w < 0.5 ? a : b;
 }
 
 function fillFrame(frame, x, from) {
@@ -335,6 +375,9 @@ export const ABLATIONS = [
   ["no fast-pitch guards (HI_MIN_BEST, APER_CAP)", [["const HI_MIN_BEST = 0.7;", "const HI_MIN_BEST = 0;"], ["const APER_CAP = 0.25;", "const APER_CAP = 1;"]]],
   ["no mains-hum rule", [["const MAINS_TOL = 0.01;", "const MAINS_TOL = 0;"]]],
   ["no sub-sample lag (rounded to the sample)", [["const sh = den < 0 ? Math.max(-0.5, Math.min(0.5, (0.5 * (a - c)) / den)) : 0;", "const sh = 0;"]]],
+  ["no noise rule (a refused part of the pick as periodic as it)", [["const AMBIG_C = 1.25;", "const AMBIG_C = -1;"]]],
+  ["no subharmonic-to-harmonic check on an octave down under 320 Hz", [["const SHR_MIN = 0.25;", "const SHR_MIN = 0;"]]],
+  ["no second reading over the newest periods (the whole frame's)", [["const TAIL_PERIODS = 4;", "const TAIL_PERIODS = 1e9;"]]],
   ["MPM K 0.9 -> 0.8", [["const MPM_K = 0.9;", "const MPM_K = 0.8;"]]],
   ["MPM K 0.9 -> 0.95", [["const MPM_K = 0.9;", "const MPM_K = 0.95;"]]]
 ];
@@ -342,6 +385,7 @@ export const ABLATIONS = [
 export const CLARITY_SWEEP = [0.35, 0.45, 0.55, 0.65, 0.75, 0.85];
 
 const BOOT = { reps: 2000, seed: 7 };
+const LIVE_CONDITION = "shipped, live alignment (frame ends at the annotation)";
 
 function headline(r) {
   return Object.fromEntries(Object.entries(r.ci).map(([k, v]) => [k, v.point]));
@@ -356,8 +400,6 @@ const round = (x, d) => (x == null ? null : Math.round(x * 10 ** d) / 10 ** d);
 function runExtras(tracks, report, args) {
   const shipped = shippedDetector();
   const stride = args.extraStride;
-  const live = runCondition(tracks, shipped, { align: "live", stride, boot: BOOT });
-  report.conditions.push(summary("shipped, live alignment (frame ends at the annotation)", live));
   for (const kind of ["white", "pink"]) {
     for (const snrDb of [20, 10, 0]) {
       const r = runCondition(tracks, shipped, { noise: { kind, snrDb }, stride, boot: BOOT });
@@ -418,6 +460,10 @@ export function runBenchmark(args) {
     ablations: [],
     claritySweep: []
   };
+  // What the screen shows at each moment: gated with the headline
+  const live = runCondition(tracks, shippedDetector(), { align: "live", stride: args.stride, boot: BOOT });
+  report.live = summary(LIVE_CONDITION, live);
+  report.conditions.push(report.live);
   if (!args.quick && !args.headlineOnly) runExtras(tracks, report, args);
   return { report, frames: main.frames };
 }
@@ -442,12 +488,53 @@ function printHeadline(r) {
   console.log(`Vocadito, ${r.dataset.tracks} recordings, ${r.headline.RPA ? "" : "no "}shipped detector at ${r.sha.slice(0, 7)}`);
   for (const k of ["RPA", "RCA", "OA", "VR", "VFA", "octaveUp", "octaveDown"]) console.log(`  ${k.padEnd(11)} ${pct(h[k])}`);
   console.log(`  median |cents| (within 50) ${h.medianAbsCents.point.toFixed(1)} [${h.medianAbsCents.lo.toFixed(1)}, ${h.medianAbsCents.hi.toFixed(1)}]`);
+  if (r.live) console.log(`  live RPA    ${pct(r.live.RPA)} (frame ending at the moment shown), median |cents| ${r.live.medianAbsCents.point.toFixed(1)}`);
+  for (const n of r.noise.filter((x) => x.snrDb === 0)) console.log(`  ${n.kind} 0 dB: wrong note on ${fmtPct(n.gross)} of answered frames, RPA ${fmtPct(n.RPA)}`);
 }
+
+/** The live condition of a report: its own field, or (in a report from before it had one) the conditions row. */
+export function liveOf(report) {
+  return report.live || (report.conditions || []).find((c) => c.condition === LIVE_CONDITION) || null;
+}
+
+/**
+ * At 0 dB SNR a frame the detector answers names a wrong note (50 cents or
+ * more off) on at most this share of them, under white and pink noise: past
+ * it, saying nothing is the better answer (docs/eval/PITCH-DETECTOR-MODEL-CARD.md).
+ */
+export const NOISE_WRONG_MAX = 0.1;
+
+/**
+ * Under the ceiling by answering less is no gain: at 0 dB, RPA (frames named
+ * right out of all voiced ones) may fall at most this far under the committed
+ * baseline's same row, so that saying nothing everywhere cannot pass.
+ */
+export const NOISE_RPA_DROP = 0.02;
+
+/**
+ * Breaches at 0 dB among a full run's noise rows (none in a headline-only
+ * run): a wrong-note share over NOISE_WRONG_MAX, or nothing answered to judge;
+ * and, given the baseline report, RPA more than NOISE_RPA_DROP under its row.
+ */
+export function noiseBreaches(report, base = null) {
+  const out = [];
+  for (const n of (report.noise || []).filter((x) => x.snrDb === 0)) {
+    if (!(typeof n.gross === "number" && n.gross <= NOISE_WRONG_MAX)) out.push(`${n.kind} noise at 0 dB: a wrong note on ${fmtPct(n.gross)} of answered frames, allowed ${fmtPct(NOISE_WRONG_MAX)}`);
+    const b = ((base && base.noise) || []).find((x) => x.kind === n.kind && x.snrDb === 0);
+    if (b && !(n.RPA >= b.RPA - NOISE_RPA_DROP)) out.push(`${n.kind} noise at 0 dB: RPA ${fmtPct(n.RPA)} against ${fmtPct(b.RPA)} in the baseline, allowed ${fmtPct(NOISE_RPA_DROP)} less`);
+  }
+  return out;
+}
+
+const fmtPct = (x) => (x == null ? "nothing" : `${(x * 100).toFixed(1)} %`);
 
 export function checkGate(baselineFile, report) {
   const base = JSON.parse(readFileSync(baselineFile, "utf8"));
-  const point = (r) => Object.fromEntries(Object.entries(r.headline).filter(([, v]) => v && typeof v === "object").map(([k, v]) => [k, v.point]));
-  const breaches = gateBreaches(point(base), point(report));
+  const point = (h) => Object.fromEntries(Object.entries(h).filter(([, v]) => v && typeof v === "object").map(([k, v]) => [k, v.point]));
+  const breaches = gateBreaches(point(base.headline), point(report.headline));
+  const [bl, cl] = [liveOf(base), liveOf(report)];
+  if (bl) breaches.push(...(cl ? gateBreaches(point(bl), point(cl)).map((b) => `live ${b}`) : ["live: the run has no live condition"]));
+  breaches.push(...noiseBreaches(report, base));
   for (const b of breaches) console.error(`GATE: ${b}`);
   if (!breaches.length) console.log("GATE: no headline metric is worse than the committed baseline beyond its tolerance");
   return breaches.length === 0;

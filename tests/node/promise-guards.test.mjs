@@ -396,9 +396,10 @@ export const PLAN_USES = {
     heldPaidLicence: ["VTLicense:2", "the paid licence held here and not yet the account's, by id, so it is linked before the account's own answer replaces or drops it; it only reads"],
     forget: ["VTLicense:1", "clears the licence on signing out"],
     dropPendingClaim: ["VTBilling:1", "on signing out, and only then, drops the checkout still waiting for its licence, so it is not linked to whoever signs in next"],
+    watchLandedLicences: ["VTBilling:2", "hears each licence billing stores, once per page, so a purchase that lands after the account answered is linked then and not on the next load; it opens nothing and never waits in front of practice"],
     refresh: ["VTLicense:1", "asks the worker for the account and its licence again"],
     getState: ["VTLicense:1", "the account's state: Pro when the account holds a signed licence"],
-    init: ["VTLicense:2", "hands the licence its way to refresh itself, and listens for a licence claimed after the account answered, to link it (linkClaimedLicence)"],
+    init: ["VTLicense:1", "hands the licence its way to refresh itself"],
     followStoredSession: ["VTLicense:1", "a session another tab stored: hands the licence its way to refresh, as init does (QA-76)"],
     "(top)": ["vt_pro_paid_first_v1:1", "the key of the first paid plan's event, sent once"]
   },
@@ -547,7 +548,7 @@ export const ACCOUNT_USES = {
     refresh: ["VTLicense:1", "the account itself: asks the worker for the account and its licence again"],
     getState: ["VTLicense:1 signedIn:1", "the account itself: its state"],
     getSessionToken: ["getSessionToken:1", "the account itself: its session"],
-    init: ["VTLicense:2", "the account itself: hands the licence its way to refresh, and listens for a licence claimed after the account answered, to link it"],
+    init: ["VTLicense:1", "the account itself: hands the licence its way to refresh"],
     followStoredSession: ["VTLicense:1", "the account itself: follows the session another tab stored, as init reads it (QA-76)"],
     "(top)": ["VTAccount:1 getSessionToken:2 renderGoogleButton:2 signInWithGoogle:2 startEmailSignIn:2 vt_account_plan_v1:1 vt_account_session_v1:1 vt_pending_link_v1:1 vt_pending_links_v2:1", "the account's storage keys and its exports, with the checkouts paid while signed in that wait to be tied to the account"]
   },

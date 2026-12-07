@@ -65,6 +65,8 @@ const TAKE_SPEC = [...PIANO_SPEC.slice(0, -1), "short of 15 seconds"];
 const SHORT_SPEC = [...PIANO_SPEC.slice(0, 3), "tests/stage-design.spec.js", "--project=chromium", "--workers=1", "--reporter=dot", "-g", "short laptop window"];
 // The nightly fullscreen sweep's mouse (tests/helpers/fullscreen-clicks.js), held by a spec that runs on every PR.
 const HARNESS_SPEC = [...PIANO_SPEC.slice(0, 3), "tests/fullscreen-click-harness.spec.js", "--project=chromium", "--workers=2", "--reporter=dot"];
+// The click helper the flaky specs use (tests/helpers/e2e.js clickAtRest), judged by its own spec on a page built to show the glide.
+const CLICK_SPEC = [...PIANO_SPEC.slice(0, 3), "tests/click-at-rest.spec.js", "--project=chromium", "--workers=2", "--reporter=dot"];
 const START_POINT_SPEC = [...PIANO_SPEC.slice(0, 3), "tests/sweep-start-point.spec.js", "--project=chromium", "--workers=2", "--reporter=dot"];
 // QA-66. The tap-floor allowance for float32 geometry (tests/helpers/tap-floor.js), judged by its own spec.
 const TAP_SPEC = [...PIANO_SPEC.slice(0, 3), "tests/tap-floor.spec.js", "--project=chromium", "--workers=2", "--reporter=dot"];
@@ -692,6 +694,12 @@ export const MUTANTS = {
     ["S16 the click harness never scrolls to a control under the window's edge", "tests/helpers/fullscreen-clicks.js", "    await page.locator(sel).scrollIntoViewIfNeeded().catch(() => {});\n", "", HARNESS_SPEC],
     ["S17 the click harness takes anything at a control's centre for the control, so a covered button passes", "tests/helpers/fullscreen-clicks.js", "const ok = !!(top && (top === el || el.contains(top)));", "const ok = !!top;", HARNESS_SPEC],
     ["S18 the click harness scrolls to a control with no box, and waits there until the test's timeout", "tests/helpers/fullscreen-clicks.js", "  if (!hit.ok && hit.reason !== \"zero\" && hit.reason !== \"missing\") {", "  if (!hit.ok) {", HARNESS_SPEC],
+    ["CA1 the click helper leaves the page's smooth scrolling on for Playwright's own scroll, so a covered control's retry presses mid-glide", "tests/helpers/e2e.js", "    root.style.setProperty(\"scroll-behavior\", \"auto\", \"important\");\n", "", CLICK_SPEC],
+    ["CA2 the click helper scrolls a control on screen while it is still settling, for where it passed rather than where it rests", "tests/helpers/e2e.js", "  await holdsStill(locator);\n  await locator.evaluate((el) => el.scrollIntoView", "  await locator.evaluate((el) => el.scrollIntoView", CLICK_SPEC],
+    ["CA3 the click helper gives smooth scrolling back only after the click, so the page's own reply to the press jumps", "tests/helpers/e2e.js", "    addEventListener(\"pointerdown\", restore, true);\n", "", CLICK_SPEC],
+    ["CA4 a click that throws leaves the page without smooth scrolling", "tests/helpers/e2e.js", "    await locator.page().evaluate(() => window.__vtClickAtRestDone?.()).catch(() => {});\n", "", CLICK_SPEC],
+    ["CA5 the click helper centres the control, scrolling further than a learner would", "tests/helpers/e2e.js", "block: \"nearest\", inline: \"nearest\", behavior: \"instant\"", "block: \"center\", inline: \"nearest\", behavior: \"instant\"", CLICK_SPEC],
+    ["CA6 the click helper's own scroll glides, and Playwright presses before it ends", "tests/helpers/e2e.js", "block: \"nearest\", inline: \"nearest\", behavior: \"instant\"", "block: \"nearest\", inline: \"nearest\"", CLICK_SPEC],
     ["S19 the sweep re-clicks the metrics toggle the open card hides, so the card stays open", "tests/helpers/fullscreen-clicks.js", "      if (wasOpen && id === \"btn-toggle-metrics\") card.classList.add(\"collapsed\");\n", "", HARNESS_SPEC],
     // The mouse sweep's Start, pressed at its centre under the sticky Back button in a 560 px window.
     ["S20 the mouse sweep takes whatever is at Start's centre for Start, and presses the Back button over it", "tests/helpers/ui-forensics.js", "mine: !!top && (top === el || el.contains(top))", "mine: !!top", START_POINT_SPEC],

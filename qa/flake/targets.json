@@ -47,24 +47,12 @@
       "workers": 2
     },
     {
-      "id": "probe-sound-banner",
-      "nightly": "temporary probe for sound-banner-320",
-      "config": "qa/flake/probe.config.js",
-      "spec": "tests/flake-probes/banner.probe.js",
-      "grep": "probe:",
-      "title": "probe: where Start leaves the page at 320×568",
-      "project": "chromium",
-      "os": "ubuntu-24.04",
-      "repeat": 40,
-      "workers": 2
-    },
-    {
       "id": "probe-sets-picker",
-      "nightly": "temporary probe for sets-picker-webkit",
+      "nightly": "temporary probe for sets-picker-webkit: who slides the page after the press, Playwright's scroll or the page (locator.click, clickAtRest, a bare mouse press)",
       "config": "qa/flake/probe.config.js",
       "spec": "tests/flake-probes/sets-picker.probe.js",
       "grep": "probe:",
-      "title": "probe: reopen the goal picker after Escape",
+      "title": "probe: reopen the goal picker after Escape (locator.click)",
       "project": "webkit-layout",
       "os": "macos-15",
       "repeat": 20,

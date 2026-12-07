@@ -5,7 +5,7 @@
  * Physical iPhone route-switch and acoustic audibility remain manual gates.
  */
 const { test, expect } = require("@playwright/test");
-const { boot, openExercise, centerHitsSelf } = require("./helpers/e2e");
+const { boot, openExercise, centerHitsSelf, clickAtRest } = require("./helpers/e2e");
 
 async function startWithMic(page, exerciseId = "s2-solfege-chords") {
   const browserErrors = [];
@@ -45,7 +45,10 @@ async function startWithMic(page, exerciseId = "s2-solfege-chords") {
     }
     document.querySelector("#chk-auto-piano").checked = true;
   });
-  await page.locator("#btn-practice-start").click();
+  // Pressed as a learner presses it: Start scrolled on screen, the page still. Playwright's own click
+  // left the page after Start at 27, 226 or 425 px from run to run (its retries align the button to
+  // the end, the centre or the start), and at 425 at 320×568 no band of the stage fits the banner.
+  await clickAtRest(page.locator("#btn-practice-start"));
   await expect.poll(() => page.evaluate(() => window.VTApp.getState().practiceLive), {
     timeout: 25000
   }).toBe(true);

@@ -99,7 +99,8 @@ module.exports = {
     {
       name: "webkit-layout",
       use: { browserName: "webkit" },
-      testMatch: /(site-version|site-version-devices|touch-hover|session-sets|song-library|phone-fit)\.spec\.js/
+      // click-at-rest: the click helper's premise (Playwright's own click glides) checked where it failed, macOS WebKit
+      testMatch: /(site-version|site-version-devices|touch-hover|session-sets|song-library|phone-fit|click-at-rest)\.spec\.js/
     },
     {
       name: "mobile-chrome",

@@ -41,24 +41,53 @@ without a Refresh: 2 rows. Product behaviour is right; the test's premise was wr
 - New mutant SP17 (splits): the cancel no longer reads the list again. The old test let it survive;
   the new one kills it.
 
-### 2. session-sets.spec.js:183 (macOS WebKit) — the click landed where the button had been
+### 2 and 3. One cause: Playwright's scroll before a click glides, and its retries pick where
 
-The trace of night 47357818592: the click went to (542, 451), the button's centre at scroll 0; the
-page's scroll was 0 at that input and 91 px just after (91 = the button's centre moved to the
-window's centre). The click hit what had scrolled under that point, so the picker stayed closed.
-Playwright scrolls an element into view before it clicks; WebKit centres it, and the page's
-`html { scroll-behavior: smooth }` (css/styles.css) animates that scroll, so the point the click
-is sent to is read before the scroll has moved the button. Linux WebKit (WPE) did not miss in 48
-runs here, with or without a forced scroll; macOS runs it on its scrolling thread. To be confirmed
-on macOS by `probe-sets-picker` (pending).
+Playwright 1.61's click (`_performPointerAction`, node_modules/playwright-core/lib/coreBundle.js)
+waits for the element to hold still, scrolls it into view, reads the point to press and sends the
+press, with no wait for the scroll to end. When the element was still moving, each retry scrolls
+it with `element.scrollIntoView` aligned in turn to the window's end, centre and start (retry n
+takes `[if needed, end, centre, start][n % 4]`). The page's `html { scroll-behavior: smooth }`
+(css/styles.css) turns both scrolls into a glide of some 400 ms. So the press goes to a page that
+is still moving, and how far it moves depends on how many retries the element's settling cost.
 
-### 3. safari-mobile-recovery.spec.js:905 — where the page rests after Start
+**session-sets.spec.js:183 (macOS WebKit).** The trace of night 47357818592: the click went to
+(542, 451), the button's centre at scroll 0; the page's scroll was 0 at that input and 91 px just
+after (91 = the button's centre moved to the window's centre), so mouseup and click fell on what
+had slid under the pointer and the picker stayed closed. `probe-sets-picker` on macos-15 (flake
+repeat run 47877597258): in 7 of 20 runs the page slid 0 → 91 starting 3 ms after the press; in one
+it was already sliding (24 px) when the press landed on `start-alt`, which Playwright's hit-target
+check caught and pressed again. Linux WebKit (WPE) never missed in 48 runs here. Whether the 91 px
+slide of a button already on screen is Playwright's scroll or the page's own: the probe now presses
+three ways (Playwright's click, `clickAtRest`, a bare mouse press with no scroll) on macOS.
 
-The trace: the page scrolled 2 → 12 → 33 → 425 px after Start (its end), so the stage's top rails
-were under the sticky header and the visible stage, 266 px, held four rows of controls with no gap
-the 56 px banner fits. `placeSound` then took its documented fallback, the place that covers the
-fewest controls (the piano toggle, never Stop). Here the page rests at 27 px every time (48 runs,
-CPU throttled 1×, 4× and 8×). Who scrolls it on the CI runner: `probe-sound-banner` (pending).
+**safari-mobile-recovery.spec.js:905 (320×568).** Start's lower edge is 28 px below the fold, and
+Start moves for some 150 ms after the exercise opens ("element is not stable" four times in
+Playwright's log). The three places the page rested after Start on CI are those three alignments,
+measured here: Start aligned to the end 27 px, to the centre 226 px, to the start 425 px (the page's
+end; `probe-sound-banner`, 40 runs: 226 in 32, 27 in 8). At 425 the stage's top rails were under the
+sticky header and the visible stage, 266 px, held four rows of controls with no gap the 56 px banner
+fits; `placeSound` took its documented fallback, the place that covers the fewest controls (the
+piano toggle, never Stop). Here, with smooth scrolling, the press found the page at 0 and the page
+glided on to 226 or 418 after it.
+
+- Fix: `clickAtRest` (tests/helpers/e2e.js) presses the way a learner taps. It waits for the control
+  to hold still (read from Node, so a spec that holds the page's clock with `page.clock` still
+  works), scrolls it on screen the least amount at once (scroll-padding keeps it clear of the
+  sticky header), then clicks with the page's smooth scrolling off until the press, so any scroll
+  Playwright still adds is a jump. From the press on the page scrolls smoothly again, so what it does
+  in reply is what a learner sees. Used by both specs' clicks (Start in `startWithMic`; "Otras formas"
+  and "Rutinas por objetivo" in session-sets). With it, Start leaves the page at 42 px, 3 runs of 3.
+- Test: tests/click-at-rest.spec.js, on a page built to show the fault (smooth scrolling, a 320×568
+  window, a button that settles 160 px up over 600 ms with its lower edge below the fold). Its
+  control is the defect: Playwright's own click presses at 0 and the page glides on to 20, 8 runs of
+  8 (Chromium) and 3 of 3 (Linux WebKit). With the helper: one jump to 20, the press at 20, nothing
+  after it. Runs on Chromium (PR gate) and in the webkit-layout project, so on macOS too.
+- Mutants CA1–CA6 (stage set: no instant scroll for Playwright, no wait before the scroll, smooth
+  scrolling back only after the click, none back when the click throws, a centred scroll, a gliding
+  scroll): each killed, 4 runs of 4.
+- Regressions checked: session-sets 71 of 71 (Chromium and WebKit), safari-mobile-recovery 148 of
+  148 (Chromium, Pixel 7, WebKit, iPhone 14), here.
 
 ### 4. marketing-claims.spec.js:1331 — a recording missing after a "restart a month on"
 
@@ -144,11 +173,23 @@ and matched index.html and all 77 assets; 1421c88's deployment reads as replaced
   push's own run checks the site.
 - A nightly whose re-run passes stays red in the issue: the first attempt decides. A night that was
   cancelled or timed out is red: it checked nothing.
+- `clickAtRest` is used where a click flaked, not for every click: any other click on a control
+  partly off screen, on this page's smooth scrolling, can still press mid-glide. Each use costs
+  some 100 ms (three still reads 20 ms apart, and two round trips), and Playwright's pre-click scroll
+  in those specs is a jump where it was a glide (the page's own scrolls are unchanged).
+- At 320×568, a learner who scrolls to the very end of an exercise before Start gets the
+  sound-paused banner over the piano toggle (`placeSound`'s documented fallback, never Stop). The
+  tests now press Start where a learner reaching it would; that end-of-page case is a product
+  question for the banner's placement, not changed here.
 - Drafts get contracts and integration-focus only (after quality.yml's change): faster queue for
   everyone, at the cost of finding a browser failure only once the PR is marked ready.
 
 ## Rejected routes
 
+- `html { scroll-behavior: auto }` for every spec: twelve specs wait for the page's glides on purpose
+  (focus-not-obscured measures a control mid-glide under the header), so it would change what they
+  test. `force: true` clicks: they skip the checks that a control is enabled, still and uncovered.
+  A fixed wait before each click: as slow as the slowest night, and still a guess.
 - Retries (`retries: 1`): hides exactly these races and doubles the cost of a timeout
   (playwright.config.js already explains why it is 0).
 - Raising the banner test's expectations to "covers at most one control": would accept a learner-
@@ -160,3 +201,25 @@ and matched index.html and all 77 assets; 1421c88's deployment reads as replaced
 - `live-pages.yml` asking for `deployments: read` itself: quality.yml calls it with `contents: read`,
   and a called workflow cannot hold more than its caller.
 - Closing the nightly issue on any green run: a re-run that passes is the flake the issue tracks.
+
+## Round log: the click helper (2026-12-07)
+
+- Root cause observed: section 2 and 3 above (Playwright's source, its retry log, the three
+  alignments measured against the three CI rest points).
+- Shared paths: `startWithMic` is used by every test of safari-mobile-recovery.spec.js and
+  `openSheet` by most of session-sets.spec.js; both files whole, on every project that runs them
+  here, are green (counts above). `clickAtRest` leaves no style on `<html>`, also when the click
+  throws (CA4).
+- Source drift, simulated: if Playwright waits for its own scroll, or stops aligning on retries, the
+  helper spec's control turns red and says the helper can go. If css/styles.css drops smooth
+  scrolling, the helper spec keeps its own and the specs lose nothing. A spec that holds the page's
+  clock (session-sets) is still served, because the stillness is read from Node.
+- Red team, five passes: a locator matching two elements (fails as `click` does, strict mode); a
+  control in a scrolled container (`scrollIntoView` moves each ancestor, at once; no container here
+  declares smooth scrolling); a click that navigates (the restore's own failure is caught); a
+  control that never holds still (fails in 5 s naming where it was, where `click` would wait out the
+  test); the app writing `--header-h` on `<html>` meanwhile (the helper touches `scroll-behavior`
+  only).
+- Aesthetic passes, four: names say what a learner does (`clickAtRest`, `holdsStill`); each comment
+  says why, with the night it comes from; the spec reads as fault, then fix, then what stays the
+  same; the ledger keeps one section for the one cause instead of two half-answers.

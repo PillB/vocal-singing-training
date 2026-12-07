@@ -11,11 +11,23 @@ labelling guide, subgroup list), the pilot protocol
 `qa/eval/` agreement statistics, randomisation and checkers. Oracles are
 external: Shrout & Fleiss 1979 (ICC(2,1) .29, interval [.019, .76]),
 statsmodels/pingouin/scipy fixtures, Bland & Altman 1986, printed F/t tables.
-Mutation set `study` (ST1-ST44, `qa/eval/mutate-study.mjs`) runs inside
+First outside check of a scorer ([PESnQ](study/pesnq-check.md), pre-registered
+before the run): the app's in-zone share against 5 judges' mean overall rating
+is r = -0.01 (95 % CI -0.45 to 0.43) while the judges agree at mean pairwise
+r = 0.82, the paper's figure: below one judge. Root cause, found after the
+run: the singers sang unaccompanied in their own key (16 of 20 more than a
+semitone from the reference), which an absolute target scores as wrong. Post
+hoc only, with each singer's key removed: r = 0.86 (0.67 to 0.94), a
+hypothesis for the pilot's labelled clips, not a result.
+Mutation set `study` (ST1-ST53, `qa/eval/mutate-study.mjs`) runs inside
 `test:core` on temporary copies. Found and fixed in the harness itself: a
 nested `node --test` inherits `NODE_TEST_CONTEXT` and exits 0, so every
 mutant "survived" until the child's environment dropped it; a self-check
-test now plants a red child run. Trade-offs and remaining human gates
+test now plants a red child run. Red-team record (five passes, four legibility passes, root causes, drift):
+[docs/study/red-team-2026-12-07.md](study/red-team-2026-12-07.md). Found and
+fixed there: singer codes leaking through the result file's paths, unsupported
+"Singaporean"/"studio" wording, no read-aloud or take-home offer on the consent
+form, *tú* in the wave 0 script. Trade-offs and remaining human gates
 (counsel, Pablo's sessions, teachers, the pitch check of thread 7) are in
 [docs/study/README.md](study/README.md). Shared paths touched: this ledger only.
 

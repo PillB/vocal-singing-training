@@ -8,9 +8,10 @@
 > (`tests/node/study-kit.test.mjs` checks the numbers that matter).
 
 You are invited to take part in a study of Vocal Studio, a web app for
-practising singing. Read this calmly and ask anything before signing. Taking
-part is voluntary. You can leave at any time, without giving a reason and
-without losing anything.
+practising singing. Read this calmly and ask anything before signing. If you
+prefer, we will read it aloud to you, and you can take it home and sign it
+another day. Taking part is voluntary. You can leave at any time, without
+giving a reason and without losing anything.
 
 ## 1. Who is responsible for your data (art. 6.1.1)
 

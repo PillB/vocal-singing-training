@@ -110,6 +110,13 @@ test("written consent for sensitive data (art. 8), the 48-hour breach notice (ar
   assert.match(es, /no se graba audio ni la pantalla/i, "Part A records nothing");
 });
 
+test("nobody signs unread or rushed: both versions offer reading aloud and time to take it home", () => {
+  const flat = (t) => t.replace(/\s+/g, " ");
+  assert.match(flat(es), /se lo leemos en voz alta, y puede llevárselo a casa y firmarlo otro día/);
+  assert.match(flat(en), /we will read it aloud to you, and you can take it home and sign it another day/);
+  assert.match(flat(read("docs/study/wave0-usability-protocol.md")), /Print the form at 14 pt or larger/);
+});
+
 test("every placeholder in the form has a line in the fill-in table", () => {
   assert.deepEqual(unlistedPlaceholders(es), []);
   assert.deepEqual(unlistedPlaceholders(es.replace("[[N]] meses", "[[NUEVO MARCADOR]] meses")), ["NUEVO MARCADOR"]);

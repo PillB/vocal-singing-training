@@ -28,6 +28,7 @@ import {
   dtw,
   segmentScore,
   singerArms,
+  keyNormalise,
   pool,
   gameScore,
   parseJudges,
@@ -35,6 +36,7 @@ import {
   judgeAgreement,
   against
 } from "../../qa/eval/pesnq-check.mjs";
+import * as pesnq from "../../qa/eval/pesnq-check.mjs";
 import { pearson } from "../../qa/eval/agreement-stats.mjs";
 
 const require = createRequire(import.meta.url);
@@ -208,6 +210,45 @@ test("the wrong-reference control uses the next segment's reference, never the r
   const one = singerArms([[0, tracks(sing(MELODY, { seed: 5 }))]], { 0: refs[0] }, app);
   assert.equal(one.wrongRef.segments, 0);
   assert.equal(one.wrongRef.inZone, null);
+  // The exploratory key check has the same control: removing the key does not rescue the wrong melody
+  assert.ok(arms.keyNormalised.inZone > 0.85, `key-normalised, right reference ${arms.keyNormalised.inZone}`);
+  assert.ok(arms.keyNormalisedWrongRef.inZone < 0.3, `key-normalised, wrong reference ${arms.keyNormalisedWrongRef.inZone}`);
+});
+
+test("exploratory key check: a singer in tune in another key gets credit; wrong intervals still do not", () => {
+  const ref = tracks(sing(MELODY));
+  // Unaccompanied, 3 semitones low throughout: every interval right
+  const low = singerArms([[0, tracks(sing(MELODY, { cents: -300, seed: 5 }))]], { 0: ref }, app);
+  assert.ok(low.mfcc.inZone < 0.1, `absolute score of a transposed singer ${low.mfcc.inZone}`);
+  assert.ok(low.keyNormalised.inZone > 0.85, `after removing the key ${low.keyNormalised.inZone}`);
+  assert.ok(Math.abs(low.keyOffsetCents + 300) < 25, `key offset ${low.keyOffsetCents}`);
+  // Notes alternately 60 c flat and sharp: the key is right, the intervals are not, and nothing rescues them
+  const wobbly = MELODY.map((f, i) => f * 2 ** ((i % 2 ? 60 : -60) / 1200));
+  const bad = singerArms([[0, tracks(sing(wobbly, { seed: 5 }))]], { 0: ref }, app);
+  assert.ok(bad.keyNormalised.inZone < 0.3, `wrong intervals after removing the key ${bad.keyNormalised.inZone}`);
+});
+
+test("the key is a circular mean: -590 and +590 cents are one key (600), not 0", () => {
+  const k = keyNormalise([Float64Array.from([-590, 590, NaN, -590, 590])]);
+  assert.ok(Math.abs(Math.abs(k.offset) - 600) < 1e-9, `offset ${k.offset}`);
+  assert.ok(k.tracks[0].every((v, i) => (i === 2 ? Number.isNaN(v) : Math.abs(Math.abs(v) - 10) < 1e-9)), String([...k.tracks[0]]));
+  assert.equal(keyNormalise([Float64Array.from([NaN])]).offset, 0);
+  // Off the circle's axes, both terms count: a steady 200 c flat is 200 c flat
+  assert.ok(Math.abs(keyNormalise([Float64Array.from([-200, -200])]).offset + 200) < 1e-9);
+  // Two frames just under +600 and one just above -600: the key is near +600 (a linear mean says 197)
+  const lopsided = keyNormalise([Float64Array.from([590, 590]), Float64Array.from([-590])]).offset;
+  assert.ok(lopsided > 590 && lopsided < 600, `offset ${lopsided}`);
+});
+
+test("targetless: the share of the singer's voiced frames that met no voiced target", () => {
+  const p = pool([
+    { inZoneMs: 0, perfectMs: 0, totalMs: 100, voicedFrames: 45, testVoicedFrames: 50, frames: 120 },
+    { inZoneMs: 0, perfectMs: 0, totalMs: 100, voicedFrames: 45, testVoicedFrames: 50, frames: 80 }
+  ]);
+  assert.ok(Math.abs(p.targetless - 0.1) < 1e-12, String(p.targetless));
+  assert.ok(Math.abs(p.voicing - 0.45) < 1e-12, String(p.voicing));
+  const t = tracks(sing(MELODY));
+  assert.ok(pool([segmentScore(t, t, "mfcc", app.PitchGame)]).targetless < 0.05);
 });
 
 test("unvoiced frames are silence to the app's game: a gap resets its 200 ms centring", () => {
@@ -253,6 +294,15 @@ test("correlations use only singers present in both lists", () => {
   assert.ok(Math.abs(c.pearson.value - pearson([1, 2, 3, 4], [2, 4, 5, 9]).value) < 1e-12);
 });
 
+test("the result file names singers by pseudonym, in paths too", () => {
+  const names = pesnq.pseudonyms(["KENN", "ADIZ"]);
+  assert.deepEqual(names, { ADIZ: "S01", KENN: "S02", MCUR: "REF" });
+  assert.equal(pesnq.pseudonymisePath("WavfileDataset/Edelweiss/ADIZ/ADIZ_3.wav", names), "WavfileDataset/Edelweiss/S01/S01_3.wav");
+  assert.equal(pesnq.pseudonymisePath("WavfileDataset/IHaveADream/MCUR/MCUR_0.wav", names), "WavfileDataset/IHaveADream/REF/REF_0.wav");
+  // Other path parts are not codes and stay as they are
+  assert.equal(pesnq.pseudonymisePath("groundtruthfiles/GT_Edelweiss_pitch.txt", names), "groundtruthfiles/GT_Edelweiss_pitch.txt");
+});
+
 const resultsUrl = new URL("../../qa/eval/results/pesnq-check.json", import.meta.url);
 const doc = readFileSync(new URL("../../docs/study/pesnq-check.md", import.meta.url), "utf8");
 
@@ -264,9 +314,7 @@ test("the reported result is the frozen plan's, and the document reports what th
   }
   const r = JSON.parse(readFileSync(resultsUrl, "utf8"));
   assert.deepEqual(r.plan, JSON.parse(JSON.stringify(PLAN)), "PLAN changed after the run: re-run, or list the change under Deviations");
-  for (const c of [r.primary, r.secondary.vsPitchRating, r.secondary.proportional, r.controls.wrongReference]) {
-    const fz = pearson([0, 1, 2, 3], [0, 1, 2, 3]);
-    assert.ok(fz);
+  for (const c of [r.primary, r.secondary.vsPitchRating, r.secondary.proportional, r.controls.wrongReference, r.exploratory.keyNormalised]) {
     const se = 1 / Math.sqrt(c.n - 3);
     const z = Math.atanh(c.r);
     assert.ok(Math.abs(Math.tanh(z - 1.959964 * se) - c.rLower) < 0.002 && Math.abs(Math.tanh(z + 1.959964 * se) - c.rUpper) < 0.002, `interval of r = ${c.r}`);
@@ -275,7 +323,41 @@ test("the reported result is the frozen plan's, and the document reports what th
   assert.deepEqual(r.subgroupCheck, []);
   assert.ok(r.controls.referenceSelf.every((v) => v > 0.95), "positive control");
   const fmt = (v) => v.toFixed(2);
-  assert.ok(doc.includes(`r = ${fmt(r.primary.r)} (95 % CI ${fmt(r.primary.rLower)} to ${fmt(r.primary.rUpper)})`), "the document's primary r is the run's");
-  assert.ok(doc.includes(`mean pairwise r = ${fmt(r.judges.meanPairwiseR)}`), "the document's inter-judge r is the run's");
+  const flat = doc.replace(/\s+/g, " "); // line wrapping is not content
+  assert.ok(flat.includes(`r = ${fmt(r.primary.r)} (95 % CI ${fmt(r.primary.rLower)} to ${fmt(r.primary.rUpper)})`), "the document's primary r is the run's");
+  assert.ok(flat.includes(`mean pairwise r = ${fmt(r.judges.meanPairwiseR)}`), "the document's inter-judge r is the run's");
   assert.ok(!/## Results\n\n\*Not yet run\.\*/.test(doc));
+  // The verdict follows the pre-registered rule on the primary, never the post hoc analysis
+  const loo = r.judges.meanLeaveOneOutR;
+  const verdict = Math.abs(r.controls.wrongReference.r - r.primary.r) < 0.1 ? "uninformative" : r.primary.rUpper >= loo ? "comparable to one judge" : "below one judge";
+  assert.ok(flat.includes(`**Verdict (pre-registered rule): ${verdict}.**`), `the document's verdict must be "${verdict}"`);
+  // Anything added after the run is labelled so, in its own section and under Deviations
+  assert.equal(r.exploratory.addedAfterRun, true);
+  const k = r.exploratory.keyNormalised;
+  const explored = flat.indexOf("### Exploratory, post hoc");
+  assert.ok(explored > flat.indexOf("**Verdict"), "the post hoc section comes after the verdict");
+  assert.ok(flat.indexOf(`r = ${fmt(k.r)} (95 % CI ${fmt(k.rLower)} to ${fmt(k.rUpper)})`) > explored, "the post hoc r is reported only inside its section");
+  assert.match(flat.slice(flat.indexOf("## Deviations")), /post hoc/i);
+  // Every audio path is pseudonymised; the codes appear nowhere in the file
+  const audio = Object.keys(r.inputs).filter((p) => p.startsWith("WavfileDataset/"));
+  assert.equal(audio.length, 132);
+  for (const p of audio) assert.match(p, /^WavfileDataset\/\w+\/(S\d\d|REF)\/(S\d\d|REF)_\d+\.wav$/);
+  // The diagnosis in the text is the file's numbers
+  const rows = Object.values(r.perSinger);
+  const offKey = rows.filter((v) => Math.abs(v.keyOffsetCents) > 100).length;
+  assert.ok(flat.includes(`${offKey} of the 20 sang more than a semitone away`), `${offKey} of the 20 off key`);
+  const tl = rows.map((v) => v.targetless);
+  assert.ok(flat.includes(`only ${Math.round(Math.min(...tl) * 100)} % to ${Math.round(Math.max(...tl) * 100)} % of a singer's voiced frames met no voiced target`), "targetless range");
+  const z = rows.map((v) => v.inZone).sort((a, b) => a - b);
+  assert.ok(flat.includes(`the median singer's in-zone share is ${((z[9] + z[10]) / 2).toFixed(2)}`), "median in-zone share");
+});
+
+test("the pilot's scorer comparison is fixed to the key-removed share, by a function that exists", () => {
+  const guide = readFileSync(new URL("../../docs/study/labelling-guide.md", import.meta.url), "utf8").replace(/\s+/g, " ");
+  // Unaccompanied pilot songs: an absolute target would repeat PESnQ's failure, so switching back is an outcome switch
+  assert.ok(guide.includes("the comparison here uses the **key-removed in-zone share**"), "the guide's primary app score");
+  const named = guide.match(/`(\w+)` in `qa\/eval\/pesnq-check\.mjs`/);
+  assert.ok(named, "the guide names the function that removes the key");
+  assert.equal(typeof pesnq[named[1]], "function", `${named[1]} is not exported by the check`);
+  assert.equal(pesnq[named[1]], keyNormalise);
 });

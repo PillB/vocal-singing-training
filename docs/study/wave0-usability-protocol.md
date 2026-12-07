@@ -36,16 +36,22 @@ moderator they do not know would be better, and is worth it in wave 1.
 - Before starting: check the site has never been opened on this phone (or
   clear its data with the participant's permission), and that volume is at
   half or less.
+- **Consent first, never rushed.** Print the form at 14 pt or larger (two of
+  the five are 55 or over), offer to read it aloud, and offer to leave it
+  with them to sign another day. Boxes 1 and 7 are the ones wave 0 needs.
 
 ## Script (read aloud; Spanish)
 
 > "Gracias por ayudar. Vamos a probar una aplicación para practicar canto. No
-> evaluamos tu voz ni a ti: evaluamos la aplicación. Si algo no se entiende, es
-> un problema de la aplicación, y eso es justo lo que quiero encontrar. No te
-> voy a ayudar mientras lo intentas, porque necesito ver dónde se traba
-> cualquiera. Piensa en voz alta: di lo que ves, lo que esperas y lo que te
-> confunde. Puedes parar cuando quieras. Si cantar te molesta la garganta,
-> paramos."
+> evaluamos su voz ni a usted: evaluamos la aplicación. Si algo no se
+> entiende, es un problema de la aplicación, y eso es justo lo que quiero
+> encontrar. No le voy a ayudar mientras lo intenta, porque necesito ver
+> dónde se traba cualquiera. Piense en voz alta: diga lo que ve, lo que espera
+> y lo que le confunde. Puede parar cuando quiera. Si cantar le molesta la
+> garganta, paramos."
+
+The script and cards use *usted*, as the consent form does (two of the five
+are 55 or over). The app itself says *tú*; that is not under test here.
 
 ## Tasks
 
@@ -54,10 +60,10 @@ read; stop it when the participant says they are done or gives up.
 
 | # | Task card (Spanish) | Done when | Assist after |
 | --- | --- | --- | --- |
-| T1 | "Abre la aplicación y graba tu primera toma cantando una nota. Para cuando veas cómo te fue." | The app shows feedback on a sung note | 4 minutes stuck |
-| T2 | *Before the card:* block the microphone for this site in the browser's settings, with the participant's permission. Card: "Intenta grabar otra toma." | A take records again, with the mic allowed | 3 minutes stuck |
-| T3 | "Graba una toma muy corta: canta un segundo y detente. Luego dime con tus palabras si esa toma contó, y por qué." | The participant's reason matches the reason the app gives | 2 minutes |
-| T4 | "Busca cuántos días gratis tiene la prueba Pro y qué pasa cuando terminan." | The participant states the days and what happens after | 3 minutes |
+| T1 | "Abra la aplicación y grabe su primera toma cantando una nota. Pare cuando vea cómo le fue." | The app shows feedback on a sung note | 4 minutes stuck |
+| T2 | *Before the card:* block the microphone for this site in the browser's settings, with the participant's permission. Card: "Intente grabar otra toma." | A take records again, with the mic allowed | 3 minutes stuck |
+| T3 | "Grabe una toma muy corta: cante un segundo y deténgase. Luego dígame con sus palabras si esa toma contó, y por qué." | The participant's reason matches the reason the app gives | 2 minutes |
+| T4 | "Busque cuántos días gratis tiene la prueba Pro y qué pasa cuando terminan." | The participant states the days and what happens after | 3 minutes |
 
 The answers for T3 and T4 are **what the app and terms.html say on the
 session day**, read by the moderator just before the session and written on
@@ -68,7 +74,7 @@ After T2, unblock the microphone again (or clear the setting) before the
 participant leaves.
 
 **Assist rule.** When the "assist after" time passes, or the participant asks
-twice, give the smallest hint ("¿Qué ves en la parte de arriba de la
+twice, give the smallest hint ("¿Qué ve en la parte de arriba de la
 pantalla?"), note it, and score the task "completed with help".
 
 ## What to record per task (on the sheet)

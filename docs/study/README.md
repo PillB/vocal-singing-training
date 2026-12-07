@@ -21,12 +21,27 @@ commits prove it. People still have to do the parts no agent can.
 | Every report | [Subgroup list](subgroups.md), [data](../../data/study/report-subgroups.v1.json) | `qa/eval/subgroups.mjs`, `tests/node/subgroups.test.mjs` |
 | Pablo, trial integrity | Allocation sequence with commit-reveal | `qa/eval/randomise.mjs`, `tests/node/randomise.test.mjs` |
 | Anyone | [First outside check of a scorer: PESnQ](pesnq-check.md) | `qa/eval/pesnq-check.mjs`, `tests/node/pesnq-check.test.mjs` |
+| Reviewers | [Red-team and legibility record, round 1](red-team-2026-12-07.md) | `qa/eval/mutate-study.mjs` (ST1-ST53) |
 
 Every checker has negative controls (a planted engagement primary, a missing
 power calculation, a sheet with a phone number, a clip count posing as
 people, an MSE/MSW swap in ICC(2,1), …), and `qa/eval/mutate-study.mjs` plants
 each defect in the code and requires the tests to turn red
 (`tests/node/study-kit-mutants.test.mjs` runs that set in CI).
+
+## First result: the app's score against expert judges
+
+On the public PESnQ data, the app's pitch score did not rank 20 singers the
+way 5 expert judges did: r = -0.01 (95 % CI -0.45 to 0.43), while the judges
+agreed with each other at r = 0.82. By the rule fixed before the run, that is
+**below one judge**. The cause: the singers sang unaccompanied, each in their
+own key, and the app's absolute target counts a whole phrase sung in tune in
+another key as wrong. With each singer's key removed (post hoc, so a
+hypothesis only) the same game reached r = 0.86 (0.67 to 0.94). The pilot's
+unaccompanied songs will test that hypothesis, with the key-removed score
+named as the comparison now, before any clip exists
+([labelling guide](labelling-guide.md)). Details:
+[pesnq-check.md](pesnq-check.md).
 
 ## Order of work
 

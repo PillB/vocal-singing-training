@@ -33,7 +33,7 @@ test("the harness sees a red child run as red (a nested node --test must not rep
 });
 
 test("every planted defect turns its test red", { timeout: 300000 }, async () => {
-  assert.ok(STUDY_MUTANTS.length >= 36);
+  assert.ok(STUDY_MUTANTS.length >= 53);
   const ids = STUDY_MUTANTS.map((m) => m.name.split(" ")[0]);
   assert.equal(new Set(ids).size, ids.length, "mutant ids are unique");
   const results = await judgeAll();

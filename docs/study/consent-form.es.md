@@ -8,8 +8,9 @@
 
 Le invitamos a participar en un estudio sobre Vocal Studio, una aplicación
 web para practicar canto. Lea este documento con calma y pregunte todo lo
-que quiera antes de firmar. Participar es voluntario. Puede retirarse en
-cualquier momento, sin dar razones y sin perder nada.
+que quiera antes de firmar. Si prefiere, se lo leemos en voz alta, y puede
+llevárselo a casa y firmarlo otro día. Participar es voluntario. Puede
+retirarse en cualquier momento, sin dar razones y sin perder nada.
 
 ## 1. Quién es responsable de sus datos (art. 6.1.1)
 

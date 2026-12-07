@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * The study kit's mutation set ("study", ids ST1-ST44). Each mutant plants one
+ * The study kit's mutation set ("study", ids ST1-ST53). Each mutant plants one
  * defect in the kit's code or documents; the test named with it must turn red.
  *
  * Mutants have the shape qa/mutate.mjs uses ({ name, file, from, to, cmd,
@@ -119,7 +119,17 @@ const LIST = [
   ["ST41 WAV samples read unsigned", "qa/eval/pesnq-check.mjs", "x[i] = buf.readInt16LE(p + 8 + i * 2 * fmt.channels) / 32768;", "x[i] = buf.readUInt16LE(p + 8 + i * 2 * fmt.channels) / 32768;", T.pesnq],
   ["ST42 the wrong-reference control falls back to the right reference", "qa/eval/pesnq-check.mjs", "if (wrong) arms.wrongRef.push(wrong);", "arms.wrongRef.push(wrong || main);", T.pesnq],
   ["ST43 the pitch-game tick ignores unvoiced frames' silence", "qa/eval/pesnq-check.mjs", "if (Number.isNaN(d)) g.tick(null, false, hopMs);", "if (Number.isNaN(d)) continue;", T.pesnq],
-  ["ST44 cepstral mean normalisation off", "qa/eval/pesnq-check.mjs", "if (opts.cepstralMeanNormalisation && out.length) {", "if (false) {", T.pesnq]
+  ["ST44 cepstral mean normalisation off", "qa/eval/pesnq-check.mjs", "if (opts.cepstralMeanNormalisation && out.length) {", "if (false) {", T.pesnq],
+  // the PESnQ write-up and its post hoc key check
+  ["ST45 the key's sine term on a 2400-cent circle", "qa/eval/pesnq-check.mjs", "sin += Math.sin((2 * Math.PI * v) / 1200);", "sin += Math.sin((2 * Math.PI * v) / 2400);", T.pesnq],
+  ["ST46 the key found but never removed", "qa/eval/pesnq-check.mjs", "d.map((v) => (Number.isNaN(v) ? v : fold(v - offset)))", "d.map((v) => (Number.isNaN(v) ? v : fold(v)))", T.pesnq],
+  ["ST47 targetless counted against all frames, not the singer's voiced ones", "qa/eval/pesnq-check.mjs", 'targetless: sung ? 1 - t("voicedFrames") / sung : null,', 'targetless: sung ? 1 - t("voicedFrames") / t("frames") : null,', T.pesnq],
+  ["ST48 the write-up claims the verdict its numbers do not reach", "docs/study/pesnq-check.md", "**Verdict (pre-registered rule): below one judge.**", "**Verdict (pre-registered rule): comparable to one judge.**", T.pesnq],
+  ["ST49 the post hoc wrong-reference control uses the right reference", "qa/eval/pesnq-check.mjs", "if (wrongDevs) kept.wrong.push([wrongDevs, t]);", "kept.wrong.push([devs, t]);", T.pesnq],
+  ["ST50 the result file hides that the key check came after the run", "qa/eval/results/pesnq-check.json", '"addedAfterRun": true', '"addedAfterRun": false', T.pesnq],
+  ["ST51 the pilot's app-vs-teacher comparison switched back to the absolute share", "docs/study/labelling-guide.md", "uses the **key-removed in-zone\nshare**", "uses the **absolute in-zone\nshare**", T.pesnq],
+  ["ST52 result-file paths keep the singers' codes", "qa/eval/pesnq-check.mjs", "(code) => names[code] ?? code)", "(code) => code)", T.pesnq],
+  ["ST53 the consent form drops the read-aloud and take-home offer", "docs/study/consent-form.es.md", "Si prefiere, se lo leemos en voz alta, y puede\nllevárselo a casa y firmarlo otro día. ", "", T.kit]
 ];
 
 export const STUDY_MUTANTS = LIST.map(([name, file, from, to, spec, also]) => ({ name, file, from, to, also, spec, cmd: node(spec) }));

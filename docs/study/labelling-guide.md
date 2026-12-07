@@ -63,6 +63,21 @@ node qa/eval/agreement-stats.mjs ratings-pitch.csv
 | Note verdicts, app vs teacher | Unweighted kappa on the 5 verdict classes | Reported, with the confusion table | — |
 | Usable yes/no | Unweighted kappa | κ ≥ 0.60 | Tighten the definitions |
 
+**Which app score is set against the teachers, fixed before any clip exists.**
+The pilot songs are sung unaccompanied, so each participant picks their own
+key, and [the PESnQ check](pesnq-check.md) showed that the app's absolute
+in-zone share then scores singers in tune in another key as wrong (r = -0.01
+with expert judges), while the teachers' rubric already says that starting in
+another key is not an error. So the comparison here uses the **key-removed in-zone
+share**: the participant's key (the circular mean of their deviations,
+`keyNormalise` in `qa/eval/pesnq-check.mjs`) is removed, then the app's own
+game scores the take against one teacher's reference recording of the song,
+aligned as in that check. The absolute share is reported beside it. Rule, as
+for PESnQ: the app is "comparable to one teacher" if the 95 % interval of
+Spearman ρ (app, teachers' mean pitch rating) reaches ρ between the two
+teachers; "below one teacher" if its upper bound does not. This is the
+confirmatory test of a finding that was post hoc on PESnQ (r = 0.86 there).
+
 Kappa thresholds are conventions (Landis & Koch 1977 called 0.61 to 0.80
 "substantial"), not laws; they are fixed here, before any rating, so they
 cannot be moved to fit a result. Kappa also depends on how spread the

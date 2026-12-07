@@ -368,16 +368,44 @@ export function gameScore(devs, PitchGame, hopMs = (PLAN.hop / PLAN.sampleRate) 
   return { inZoneMs: g.inZoneMs, perfectMs: g.perfects * (1000 / 60), totalMs: g.totalMs, voicedFrames: voiced, frames: devs.length };
 }
 
-/** Sum segment scores into one singer score (time-weighted shares). */
+/**
+ * Sum segment scores into one singer score (time-weighted shares).
+ * targetless: the share of the singer's voiced frames that the alignment
+ * matched to no voiced reference frame (the game hears them as silence).
+ */
 export function pool(scores) {
-  const t = (k) => scores.reduce((s, x) => s + x[k], 0);
+  const t = (k) => scores.reduce((s, x) => s + (x[k] ?? 0), 0);
   const total = t("totalMs");
+  const sung = t("testVoicedFrames");
   return {
     inZone: total ? t("inZoneMs") / total : null,
     perfect: total ? t("perfectMs") / total : null,
     voicing: t("frames") ? t("voicedFrames") / t("frames") : null,
+    targetless: sung ? 1 - t("voicedFrames") / sung : null,
     segments: scores.length
   };
+}
+
+/**
+ * EXPLORATORY, added after the pre-registered run (docs/study/pesnq-check.md,
+ * Deviations): the singer's key, the circular mean of all their matched
+ * deviations (cents on a 1200-cent circle, so -590 and +590 average to 600,
+ * not 0), removed from every frame before the game. PESnQ singers sang
+ * unaccompanied and chose their own key, which the judges do not penalise
+ * (Gupta et al. 2018 subtract the median pitch for this reason).
+ */
+export function keyNormalise(devTracks) {
+  let sin = 0;
+  let cos = 0;
+  for (const d of devTracks) {
+    for (const v of d) {
+      if (Number.isNaN(v)) continue;
+      sin += Math.sin((2 * Math.PI * v) / 1200);
+      cos += Math.cos((2 * Math.PI * v) / 1200);
+    }
+  }
+  const offset = sin || cos ? (Math.atan2(sin, cos) * 1200) / (2 * Math.PI) : 0;
+  return { offset, tracks: devTracks.map((d) => d.map((v) => (Number.isNaN(v) ? v : fold(v - offset)))) };
 }
 
 // ---------------------------------------------------------------- judges
@@ -448,30 +476,62 @@ function trackOf(file, app, hashes, dir) {
   return { pitch: pitchTrack(x48, app.detectPitch), mfcc: mfccTrack(x48) };
 }
 
+/** One segment's deviation track under one alignment, or null when either side has too little voice. */
+export function segmentDevs(test, ref, mode) {
+  if (!ref || voicedIndex(test.pitch).length < PLAN.minVoicedFrames || voicedIndex(ref.pitch).length < PLAN.minVoicedFrames) return null;
+  return deviations(test.pitch, ref.pitch, mode, PLAN.band, { test: test.mfcc, ref: ref.mfcc });
+}
+
+/** The game's score of a deviation track, with how many frames the singer voiced. */
+function scored(devs, test, PitchGame) {
+  return { ...gameScore(devs, PitchGame), testVoicedFrames: voicedIndex(test.pitch).length };
+}
+
 /** One segment's score under one alignment, or null when either side has too little voice. */
 export function segmentScore(test, ref, mode, PitchGame) {
-  if (!ref || voicedIndex(test.pitch).length < PLAN.minVoicedFrames || voicedIndex(ref.pitch).length < PLAN.minVoicedFrames) return null;
-  return gameScore(deviations(test.pitch, ref.pitch, mode, PLAN.band, { test: test.mfcc, ref: ref.mfcc }), PitchGame);
+  const devs = segmentDevs(test, ref, mode);
+  return devs && scored(devs, test, PitchGame);
 }
 
 /** A singer's segments ([k, tracks]) scored under every alignment and the wrong-reference control. */
 export function singerArms(segs, refs, app) {
   const K = Object.keys(refs).length;
   const arms = { mfcc: [], pitch: [], proportional: [], wrongRef: [], skipped: 0 };
+  const kept = { right: [], wrong: [] };
   for (const [k, t] of segs) {
-    const main = segmentScore(t, refs[k], "mfcc", app.PitchGame);
-    if (!main) {
+    const devs = segmentDevs(t, refs[k], "mfcc");
+    if (!devs) {
       arms.skipped++;
       continue;
     }
+    const main = scored(devs, t, app.PitchGame);
+    kept.right.push([devs, t]);
     arms.mfcc.push(main);
     arms.pitch.push(segmentScore(t, refs[k], "pitch", app.PitchGame));
     arms.proportional.push(segmentScore(t, refs[k], "proportional", app.PitchGame));
     // The control never falls back to the right reference: a missing wrong one is left out
-    const wrong = K > 1 ? segmentScore(t, refs[(k + 1) % K], "mfcc", app.PitchGame) : null;
+    const wrongDevs = K > 1 ? segmentDevs(t, refs[(k + 1) % K], "mfcc") : null;
+    const wrong = wrongDevs && scored(wrongDevs, t, app.PitchGame);
     if (wrong) arms.wrongRef.push(wrong);
+    if (wrongDevs) kept.wrong.push([wrongDevs, t]);
   }
-  return { mfcc: pool(arms.mfcc), pitch: pool(arms.pitch), proportional: pool(arms.proportional), wrongRef: pool(arms.wrongRef), skipped: arms.skipped };
+  const key = keyArm(kept.right, app.PitchGame);
+  return {
+    mfcc: pool(arms.mfcc),
+    pitch: pool(arms.pitch),
+    proportional: pool(arms.proportional),
+    wrongRef: pool(arms.wrongRef),
+    keyNormalised: key.pooled,
+    keyNormalisedWrongRef: keyArm(kept.wrong, app.PitchGame).pooled,
+    keyOffsetCents: key.offset,
+    skipped: arms.skipped
+  };
+}
+
+/** EXPLORATORY: segments ([devs, test]) re-scored after removing the singer's key. */
+function keyArm(kept, PitchGame) {
+  const key = keyNormalise(kept.map(([d]) => d));
+  return { offset: key.offset, pooled: pool(key.tracks.map((d, i) => scored(d, kept[i][1], PitchGame))) };
 }
 
 function scoreSong(dir, song, app, hashes) {
@@ -489,9 +549,21 @@ function scoreSong(dir, song, app, hashes) {
 const r3 = (v) => (v == null ? null : Math.round(v * 1000) / 1000);
 const corr = (c) => ({ n: c.n, r: r3(c.pearson.value), rLower: r3(c.pearson.lower), rUpper: r3(c.pearson.upper), rho: r3(c.spearman.value), rhoLower: r3(c.spearman.lower), rhoUpper: r3(c.spearman.upper) });
 
-/** Pseudonyms S01-S20 in sorted order of the dataset's codes, so this file spreads no initials. */
-function pseudonyms(codes) {
-  return Object.fromEntries([...codes].sort().map((c, i) => [c, `S${String(i + 1).padStart(2, "0")}`]));
+/**
+ * Pseudonyms S01-S20 in sorted order of the dataset's singer codes (the
+ * reference singer is REF), so the result file does not repeat the codes.
+ * Pseudonymous, not anonymous: the dataset is public and the order is known.
+ */
+export function pseudonyms(codes) {
+  return { ...Object.fromEntries([...codes].sort().map((c, i) => [c, `S${String(i + 1).padStart(2, "0")}`])), [SOURCE.reference]: "REF" };
+}
+
+/** A dataset path with every singer code in it (a folder, or a file name's prefix) replaced by its pseudonym. */
+export function pseudonymisePath(p, names) {
+  return p
+    .split("/")
+    .map((seg) => seg.replace(/^([A-Z]{4})(?=_|$)/, (code) => names[code] ?? code))
+    .join("/");
 }
 
 const PESNQ_SUBGROUPS = {
@@ -499,11 +571,29 @@ const PESNQ_SUBGROUPS = {
   dimensions: {
     sex: { notRecorded: "the PESnQ release does not record singers' sex" },
     ageBand: { notRecorded: "the PESnQ release does not record age" },
-    phoneTier: { notRecorded: "studio recordings at 16 kHz, no phone" },
+    phoneTier: { notRecorded: "16 kHz recordings; the release does not say what device made them" },
     browserFamily: { notRecorded: "offline run in Node, no browser" },
-    snrClass: { notRecorded: "clean recordings; no noise measurement in the release" }
+    snrClass: { notRecorded: "the release has no noise or SNR measurement" }
   }
 };
+
+/** One singer's line in the result file. */
+function singerRow(v) {
+  return {
+    inZone: r3(v.mfcc.inZone),
+    inZonePitchDtw: r3(v.pitch.inZone),
+    inZoneProportional: r3(v.proportional.inZone),
+    inZoneWrongRef: r3(v.wrongRef.inZone),
+    perfect: r3(v.mfcc.perfect),
+    voicing: r3(v.mfcc.voicing),
+    targetless: r3(v.mfcc.targetless),
+    keyOffsetCents: Math.round(v.keyOffsetCents),
+    inZoneKeyNormalised: r3(v.keyNormalised.inZone),
+    inZoneKeyNormalisedWrongRef: r3(v.keyNormalisedWrongRef.inZone),
+    segments: v.mfcc.segments,
+    skipped: v.skipped
+  };
+}
 
 function summarise(songs, judges, pitchMeans) {
   const singers = Object.assign({}, ...songs.map((s) => s.singers));
@@ -526,6 +616,14 @@ function summarise(songs, judges, pitchMeans) {
       voicingRate: corr(against(pick("mfcc", "voicing"), judgeMean)),
       referenceSelf: songs.map((s) => r3(s.referenceSelf.inZone))
     },
+    exploratory: {
+      addedAfterRun: true,
+      note: "post hoc, not pre-registered: each singer's own key (circular mean of their deviations) removed before the game; hypothesis-generating only, this data cannot confirm it",
+      keyNormalised: corr(against(pick("keyNormalised", "inZone"), judgeMean)),
+      keyNormalisedVsPitchRating: corr(against(pick("keyNormalised", "inZone"), pitchMeans)),
+      keyNormalisedWrongReference: corr(against(pick("keyNormalisedWrongRef", "inZone"), judgeMean)),
+      absKeyOffset: corr(against(Object.fromEntries(Object.entries(singers).map(([s, v]) => [s, Math.abs(v.keyOffsetCents)])), judgeMean))
+    },
     judges: {
       n: agreement.pairs,
       paperMeanPairwiseR: SOURCE.paperInterJudgeR,
@@ -537,11 +635,17 @@ function summarise(songs, judges, pitchMeans) {
     perSinger: Object.fromEntries(
       Object.entries(singers)
         .sort()
-        .map(([s, v]) => [names[s], { inZone: r3(v.mfcc.inZone), inZonePitchDtw: r3(v.pitch.inZone), inZoneProportional: r3(v.proportional.inZone), inZoneWrongRef: r3(v.wrongRef.inZone), perfect: r3(v.mfcc.perfect), voicing: r3(v.mfcc.voicing), targetless: r3(v.mfcc.targetless), segments: v.mfcc.segments, skipped: v.skipped }])
+        .map(([s, v]) => [names[s], singerRow(v)])
     ),
     subgroups: PESNQ_SUBGROUPS,
     subgroupCheck: checkSubgroupReport(PESNQ_SUBGROUPS)
   };
+}
+
+/** The hash of every file read, keyed by its path with the singer codes pseudonymised. */
+function pseudonymousInputs(hashes, songs) {
+  const names = pseudonyms(songs.flatMap((s) => Object.keys(s.singers)));
+  return Object.fromEntries(Object.entries(hashes).map(([p, h]) => [pseudonymisePath(p, names), h]).sort());
 }
 
 function main() {
@@ -559,10 +663,12 @@ function main() {
   }
   const songs = SOURCE.songs.map((s) => scoreSong(dir, s, app, hashes));
   const appCommit = execFileSync("git", ["-C", ROOT, "rev-parse", "HEAD"], { encoding: "utf8" }).trim();
-  const result = { plan: PLAN, source: { repo: SOURCE.repo, commit: SOURCE.commit }, appCommit, ranAt: new Date().toISOString(), ...summarise(songs, judges, pitchMeans), inputs: Object.fromEntries(Object.entries(hashes).sort()) };
+  // appCommit pins the app's code; the script's own hash pins this file, which may be ahead of that commit
+  const script = { path: "qa/eval/pesnq-check.mjs", sha256: sha(readFileSync(fileURLToPath(import.meta.url))) };
+  const result = { plan: PLAN, source: { repo: SOURCE.repo, commit: SOURCE.commit }, appCommit, script, ranAt: new Date().toISOString(), ...summarise(songs, judges, pitchMeans), inputs: pseudonymousInputs(hashes, songs) };
   mkdirSync(path.join(ROOT, "qa/eval/results"), { recursive: true });
   writeFileSync(path.join(ROOT, "qa/eval/results/pesnq-check.json"), JSON.stringify(result, null, 2) + "\n");
-  console.log(JSON.stringify({ primary: result.primary, appVsEachJudgeMeanR: result.appVsEachJudgeMeanR, secondary: result.secondary, controls: result.controls, judges: result.judges }, null, 2));
+  console.log(JSON.stringify({ primary: result.primary, appVsEachJudgeMeanR: result.appVsEachJudgeMeanR, secondary: result.secondary, controls: result.controls, exploratory: result.exploratory, judges: result.judges }, null, 2));
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();

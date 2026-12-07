@@ -87,8 +87,8 @@ the 95 % interval of r(app, judges' mean) reaches the mean leave-one-judge-out
 r; "below one judge" if its upper bound does not; the check is
 "uninformative" if the wrong-reference control's r is within 0.1 of the
 primary's. No result here validates the app for Peruvian beginners on phones:
-these are 20 Singaporean singers of mixed skill in English, studio-recorded,
-against one professional.
+these are 20 singers of mixed skill from a Singapore university lab's
+dataset, singing in English, against one professional.
 
 **Subgroups.** Reported per [the subgroup list](subgroups.md); PESnQ records
 none of the five dimensions, and the result says so for each.
@@ -99,8 +99,109 @@ record.
 
 ## Results
 
-*Not yet run.*
+Run on 7 December 2026, `node qa/eval/pesnq-check.mjs`; the full output,
+with the hash of every file read, is
+[`qa/eval/results/pesnq-check.json`](../../qa/eval/results/pesnq-check.json).
+All 120 segments were scored (none skipped). Singers appear there as S01 to
+S20, not by the dataset's initials.
+
+**Verdict (pre-registered rule): below one judge.**
+
+| | r (95 % CI) | rho (95 % CI) |
+|---|---|---|
+| **Primary**: app in-zone share vs judges' mean overall rating, n = 20 | **-0.01** (-0.45 to 0.43) | -0.30 (-0.66 to 0.17) |
+| Human benchmark: each judge vs the mean of the other four | 0.88 (mean of 5) | |
+| Human benchmark: judges pairwise (the paper's 0.82) | 0.82 (range 0.68 to 0.94) | |
+| Secondary 1: vs the judges' mean pitch rating | -0.09 (-0.52 to 0.36) | -0.37 (-0.71 to 0.10) |
+| Secondary 2: pitch-contour DTW (optimistic bracket) | -0.01 (-0.45 to 0.43) | 0.12 (-0.35 to 0.53) |
+| Secondary 3: time-proportional map (pessimistic bracket) | -0.03 (-0.46 to 0.42) | -0.26 (-0.64 to 0.21) |
+| Secondary 4: "perfect" (15 c) share | -0.03 (-0.47 to 0.42) | -0.37 (-0.71 to 0.10) |
+| Control: wrong reference | -0.32 (-0.67 to 0.14) | -0.36 (-0.70 to 0.11) |
+| Control: voicing rate alone | 0.58 (0.19 to 0.81) | 0.76 (0.42 to 0.91) |
+| Control: reference against itself (in-zone share) | 1.00 and 1.00 | |
+
+In words: the app's score, r = -0.01 (95 % CI -0.45 to 0.43), does not track
+the judges at all, while the judges agree with each other (mean pairwise r =
+0.82, exactly the paper's figure, so the ratings were read correctly; ICC(2,1)
+0.75, 0.56 to 0.88). The interval's upper bound, 0.43, is far below the 0.88
+a single judge reaches against the others, so by the rule fixed in advance the
+app is **below one judge**. The check is not "uninformative": the
+wrong-reference control (-0.32) is 0.31 away from the primary. Every bracket
+and the stricter "perfect" share agree. Against each judge separately, the
+app's r averages -0.01.
+
+**What went wrong, found after the run.** Not the pipeline: the reference
+scores 100 % against itself, and only 1 % to 5 % of a singer's voiced frames
+met no voiced target. The cause is the key. PESnQ singers sang without
+accompaniment, so each chose their own key, and 16 of the 20 sang more than a
+semitone away from the reference's (median 219 cents; one about 6 semitones).
+Their intervals can be right while every note is "wrong" in absolute terms,
+and the app's game, which compares each note with an absolute target, gives
+them nearly nothing: the median singer's in-zone share is 0.05. Nothing
+suggests the judges penalised the key: their rating does not follow how far
+a singer's key is from the reference's (r = 0.11, -0.35 to 0.53, below). Gupta et al. (2018)
+say so directly: absolute pitch distance "will penalise key transposition,
+although key transposition is allowed in case of singing without background
+accompaniments", which is why their own features subtract the median pitch.
+The pre-registration missed this.
+
+What this does and does not say about the app. In the app the piano plays
+the targets, so an absolute target is the right construct there, and this
+check could not test that case. What it does show: a learner who sings a phrase in tune but in a
+different key (common in beginners who lose the reference note) would get
+the same near-zero score, with no hint that the problem is the starting note
+and not the intervals.
+
+### Exploratory, post hoc (not part of the verdict)
+
+Added after the results above were seen, so it generates a hypothesis and
+proves nothing: the same data cannot confirm it. Each singer's key, the
+circular mean of all their matched deviations (on a 1,200-cent circle), was
+removed from every frame before the app's game, as Gupta et al. remove the
+median.
+
+| Post hoc | r (95 % CI) | rho (95 % CI) |
+|---|---|---|
+| Key removed: vs judges' mean overall rating | 0.86 (0.67 to 0.94) | 0.83 (0.56 to 0.94) |
+| Key removed: vs judges' mean pitch rating | 0.90 (0.76 to 0.96) | 0.85 (0.61 to 0.95) |
+| Key removed, wrong reference (control) | 0.36 (-0.10 to 0.69) | 0.25 (-0.23 to 0.63) |
+| Distance of the singer's key from the reference's | 0.11 (-0.35 to 0.53) | 0.02 (-0.43 to 0.46) |
+
+With the key removed, the app's game gives r = 0.86 (95 % CI 0.67 to 0.94)
+with the judges, an interval that reaches the 0.88 of a single judge. The
+wrong-reference control stays low, so the score still needs the right
+melody. It correlates 0.69 with the voicing rate; holding the voicing rate
+constant leaves a partial r of about 0.77 (from the rounded values above),
+so most of it is not just "kept singing". Reasons not to act on 0.86 alone:
+the key correction was chosen after seeing the data; n = 20; one song pair,
+unaccompanied takes from one lab's dataset, not beginners on phones in Peru; and
+removing the key also forgives a learner who ignores the note the app plays,
+which a teacher would correct. The test of this hypothesis is new data with
+a fixed rule: the pilot's labelled clips (docs/study/labelling-guide.md),
+scored both ways, with the key-removed version named as primary before any
+rating is seen.
+
+**Subgroups.** Not recorded for any of the five dimensions (sex, age band,
+phone tier, browser family, SNR class): PESnQ records none of them, and the
+result file says so for each (`subgroups`, checked by
+`qa/eval/subgroups.mjs`).
 
 ## Deviations
 
-None yet.
+1. **Post hoc key analysis added** (the section above, and the
+   `exploratory` block and the `keyOffsetCents`, `inZoneKeyNormalised`,
+   `inZoneKeyNormalisedWrongRef` fields of the result file), after the
+   primary was seen to be null, to find out why. It does not change the
+   verdict, which stays on the frozen primary.
+2. **`targetless` filled in.** The pre-registered result file had a
+   `targetless` field that the first run left empty (a reporting bug: the
+   pooled score did not count the singer's voiced frames). It now holds the
+   share of voiced frames with no voiced target. No pre-registered number
+   changed: the re-run reproduced every one to the third decimal.
+3. **A wording error corrected.** The pre-registration called the singers
+   "Singaporean"; the papers do not say where the singers come from, only
+   that the authors are at the National University of Singapore, and not
+   what device or room was used. The caveat, and the result file's notes on
+   why phone tier and SNR class are not recorded, no longer say otherwise.
+
+The frozen `PLAN` (version 1.0.0) is unchanged; the test fails if it changes.

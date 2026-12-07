@@ -1261,6 +1261,20 @@ back clean; tests/node/mutant-rebuild.test.mjs holds it with the control
 that a member written alone leaves the bundle unchanged, and MR3 (lint set)
 is killed. The WebKit run itself is CI's: this container has no WebKit.
 
+Group 3 of the merge train (#75's 26ed0f6 merged in, which holds main with
+#66 and every code PR through #75): the scripts and stylesheets those PRs
+added to index.html became bundle members (`js/voice-type.js`,
+`js/voice-share.js` and `js/voice-finder.js` in core, before boot-ready as
+they ran; the seven `js/modes/*` lessons in the lazy runtime after
+practice-modes; `css/voice-finder.css` and `css/scenes/class.css` in the
+stylesheet bundle), and the bundles were rebuilt once. The same gate then
+read 3.60 s (3.51-3.69) and 349.4 KB, over the 3.5 s asked: 48.5 KB more to
+run before ready, about 7 ms per KB. The finder alone moved off the first
+load measured 3.45 s, too thin, and its button is in the hero. Pablo chose
+to land the group with the time budget at 3.7 s and win the 0.1 s back
+next (docs/71 "The budget"); tests/node/perf-budget.test.mjs holds the new
+number with a control at the budget.
+
 Simulated source drift: a member edited without a rebuild fails
 `npm run lint` (`qa/build-bundles.mjs --check`) by name, on a tree of its
 own in tests/node/build-bundles.test.mjs; a browser mutant on a member is

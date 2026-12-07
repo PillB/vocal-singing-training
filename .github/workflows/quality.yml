@@ -58,7 +58,7 @@ jobs:
           name: integration-focus-failures
           path: test-results/
 
-  # The first load on Lighthouse's slow 4G with a 4x slower CPU (qa/perf-budget.mjs): the app ready within 3.5 s
+  # The first load on Lighthouse's slow 4G with a 4x slower CPU (qa/perf-budget.mjs): the app ready within 3.7 s
   # (the median of five cold loads, after a warm-up) and at most 600 KB of gzip JavaScript asked for before then.
   # The report is kept whatever the result (each run's times, the scripts it counted, the machine's unthrottled CPU
   # index), so a red run can be read, not only re-run.
@@ -73,7 +73,7 @@ jobs:
           cache: npm
       - run: npm ci --ignore-scripts
       - run: npx playwright install --with-deps chromium
-      - name: First-load budget (ready within 3.5 s on slow 4G with a 4x slower CPU, at most 600 KB of first-load JS)
+      - name: First-load budget (ready within 3.7 s on slow 4G with a 4x slower CPU, at most 600 KB of first-load JS)
         run: npm run perf:budget
       - name: Keep the measurements
         if: always()

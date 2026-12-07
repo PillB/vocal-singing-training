@@ -23,7 +23,8 @@ test("the line is Lighthouse's slow 4G as DevTools applies it, with a 4x slower 
   const lighthouse = { requestLatencyMs: 150 * 3.75, downloadThroughputKbps: 1.6 * 1024 * 0.9, uploadThroughputKbps: 750 * 0.9, cpuSlowdownMultiplier: 4 };
   assert.deepEqual(Object.keys(THROTTLE).sort(), Object.keys(lighthouse).sort());
   for (const [k, v] of Object.entries(lighthouse)) assert.ok(Math.abs(THROTTLE[k] - v) < 1e-9, `${k}: ${THROTTLE[k]} against Lighthouse's ${v}`);
-  assert.deepEqual({ ...BUDGET }, { readyMs: 3500, firstLoadJsBytes: 600 * 1024 });
+  // 3.5 s was the task's; 3.7 s is Pablo's choice of 2026-12-07 when group 3's features landed (qa/perf-budget.mjs BUDGET).
+  assert.deepEqual({ ...BUDGET }, { readyMs: 3700, firstLoadJsBytes: 600 * 1024 });
   // DevTools takes bytes per second; Lighthouse floors kbps * 1024 / 8
   assert.deepEqual(cdpConditions(), { offline: false, latency: 562.5, downloadThroughput: 188743, uploadThroughput: 86400 });
 });
@@ -54,7 +55,8 @@ test("the gate: the median within the time, every run within the bytes, every ru
   const run = (readyMs, over = {}) => ({ readyMs, drawnAtReady: 60, firstLoadJsBytes: 300 * 1024, ...over });
   assert.deepEqual(budgetProblems([3200, 3300, 3250, 3400, 3100].map((t) => run(t))), [], "control: within budget");
   assert.deepEqual(budgetProblems([3200, 3300, 9000, 3400, 3100].map((t) => run(t))), [], "one slow run of five does not fail it");
-  assert.deepEqual(budgetProblems([3200, 3600, 3700, 3800, 3100].map((t) => run(t))), ["ready took 3600 ms (median of 5); the budget is 3500 ms"]);
+  assert.deepEqual(budgetProblems([3200, 3600, 3700, 3500, 3100].map((t) => run(t))), [], "control: a median at the budget passes");
+  assert.deepEqual(budgetProblems([3200, 3800, 3900, 4000, 3100].map((t) => run(t))), ["ready took 3800 ms (median of 5); the budget is 3700 ms"]);
   assert.deepEqual(budgetProblems([run(3200), run(3300, { firstLoadJsBytes: 601 * 1024 }), run(3250)]), ["run 2 downloaded 601.0 KB of JavaScript before ready; the budget is 600.0 KB"]);
   assert.deepEqual(budgetProblems([run(3200), run(NaN, { error: "timeout" }), run(3250)]), ["run 2 never reached ready (timeout)"]);
   assert.deepEqual(budgetProblems([run(3050, { drawnAtReady: 0 }), run(3200), run(3250)]), ["run 1 was marked ready before the app had drawn the catalog: the time measures nothing"]);
@@ -94,7 +96,7 @@ test("the job summary: the verdict, the median and the largest run against the b
   const report = (runs) => ({ throttle: THROTTLE, budget: BUDGET, cpuIndex: 24000, medianReadyMs: median(runs.map((r) => r.readyMs)), runs, problems: budgetProblems(runs) });
   const pass = summaryMarkdown(report([run(3200), run(3300, { firstLoadJsBytes: 310 * 1024 }), run(3250)]));
   assert.match(pass, /^### First load on slow 4G with a 4x slower CPU: PASS$/m);
-  assert.match(pass, /^\| app ready \(median of 3\) \| 3250 ms \| 3500 ms \|$/m);
+  assert.match(pass, /^\| app ready \(median of 3\) \| 3250 ms \| 3700 ms \|$/m);
   assert.match(pass, /^\| first-load JavaScript, gzip \(largest run\) \| 310\.0 KB \| 600\.0 KB \|$/m);
   assert.equal(pass.match(/^\| [123] \|/gm).length, 3, "a row for every run");
   assert.doesNotMatch(pass, /^- /m, "control: no problem listed when there is none");
@@ -103,7 +105,7 @@ test("the job summary: the verdict, the median and the largest run against the b
   assert.match(lost, /^\| 2 \| - \| - \| 1700 ms \| - \| never ready: timeout \|$/m);
   assert.match(lost, /^\| app ready \(median of 3\) \| 3800 ms \|/m, "the median of the runs that finished, said so");
   assert.match(lost, /^- run 2 never reached ready \(timeout\)$/m);
-  const slow = summaryMarkdown(report([run(3600), run(3700), run(3100)]));
+  const slow = summaryMarkdown(report([run(3800), run(3900), run(3100)]));
   assert.match(slow, /: FAIL$/m);
-  assert.match(slow, /^- ready took 3600 ms \(median of 3\); the budget is 3500 ms$/m);
+  assert.match(slow, /^- ready took 3800 ms \(median of 3\); the budget is 3700 ms$/m);
 });

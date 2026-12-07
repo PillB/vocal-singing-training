@@ -390,6 +390,7 @@ export const PLAN_USES = {
   "js/account.js": {
     adopt: ["VTLicense:4", "keeps the licence the worker signed for this account"],
     heldPaidLicence: ["VTLicense:2", "the paid licence held here and not yet the account's, by id, so it is linked before the account's own answer replaces or drops it; it only reads"],
+    linkLicencesHeldAside: ["VTLicense:2", "the paid licences kept beside the one in use (VG-110), by id, linked when the account answers so a sign-out cannot lose them, and no longer held once the account holds them"],
     forget: ["VTLicense:1", "clears the licence on signing out"],
     dropPendingClaim: ["VTBilling:1", "on signing out, and only then, drops the checkout still waiting for its licence, so it is not linked to whoever signs in next"],
     refresh: ["VTLicense:1", "asks the worker for the account and its licence again"],
@@ -490,7 +491,7 @@ export const PLAN_USES = {
     ]
   },
   "js/license.js": {
-    "(top)": ["VTLicense:2 vt_license_v1:1", "the licence's storage key and its export"]
+    "(top)": ["VTLicense:2 vt_license_held_v1:1 vt_license_v1:1", "the licence's storage keys (the one in use, and the ids held beside it, VG-110) and its export"]
   },
   "js/practice-days.js": {
     isPro: ["VTBilling:2 isPro:2", "Pro's extra rest days for the streak"],
@@ -535,6 +536,7 @@ export const ACCOUNT_USES = {
   "js/account.js": {
     adopt: ["VTLicense:4", "the account itself: keeps the licence the worker signed for it"],
     heldPaidLicence: ["VTLicense:2", "the account itself: the paid licence this browser holds that the account does not name yet (claimed back from a checkout, or bought signed out), linked before the account's answer drops it or its own token replaces it (VG-88); read only while that answer is adopted"],
+    linkLicencesHeldAside: ["VTLicense:2", "the account itself: the paid licences this browser keeps beside the one in use (VG-110), linked to it when its answer is adopted, so a sign-out that forgets them does not lose them"],
     forget: ["VTLicense:1", "the account itself: signing out clears the licence"],
     startEmailSignIn: ["startEmailSignIn:1", "the account itself: the emailed code"],
     renderGoogleButton: ["renderGoogleButton:1", "the account itself: Google's button"],

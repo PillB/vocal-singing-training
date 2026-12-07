@@ -371,3 +371,62 @@ assertions or call a serial result equivalent to a parallel performance proof.
 All six isolated C14 inputs were independently checked through JSON
 persistence against the real reader and exact retained mutation: correct
 rejects, mutant accepts; hosted integrated browser proof remains required.
+
+## 2026-12-07 — VG-110: a purchase claimed while a paid licence is held
+
+Source baseline: main 1421c88 (unchanged since 2026-12-01). Evidence method:
+browser cases in `tests/late-claim-held-licence.spec.js` against a stand-in
+worker at the shipped host (real CSP, tokens signed with a throwaway key),
+run on main first: 20 of the first 24 red, the 4 green being controls
+(malformed held storage, and a record past its claim window left alone).
+
+Diagnosis. `resumePendingClaim` wrote a waiting checkout "superseded" whenever
+any licence verified, so a buyer with no account who held a cancelled or older
+licence never got the new purchase once the webhook missed the return page's
+17 s (always, on Mercado Pago). The mirror was live on main as well: a claim
+that landed on the return page replaced the paid licence held.
+
+Rejected routes. Deleting the shortcut alone (the held licence is lost
+instead). The registry's first rule, keep whichever outlasts (one slot still
+loses one: a cancelled year kept over a renewing month runs out while the
+month is paid). Chosen: keep every claimed paid licence, one in use and the
+others' ids held aside, asked about when the one in use ends. Expert check:
+the shape of StoreKit 2's `currentEntitlements` and of server-side account
+resolution here (`resolveEntitlement` already reports the longest access
+across linked records): an entitlement is the union of purchases, not the
+latest one.
+
+Trade-offs: held ids are bearer keys stored beside the one in use (never
+exported); up to four extra `/v1/license` calls when the licence in use ends;
+a fifth held licence drops the oldest; offline at that moment means no Pro
+until the worker answers for a held one; a waiting Mercado Pago one-off
+checkout beside a held licence spends the claim budget on each visit for its
+7 days, as a pending one always did. Not done: telling a buyer who paid twice
+that they did (VG-112).
+
+Red team, five passes. Malformed input: non-list, non-JSON, wrong-shape,
+repeated and over-long held lists; a claim answer signed by another key no
+longer drops the licence in use (it did on main). Races: a sign-out during
+the claimed licence's signature check stored it on main; a licence another
+tab stored during that check was overwritten on main; both now tested with
+the checks held at a gate. Accessibility: no screen or copy changed; the
+claim toasts and status lines were re-run (claim-final-answer, pricing
+specs). Numerical: ranking with a missing `periodEnd` falls back to `exp`;
+ties go to the newer claim. Integration and privacy: promise-guard registries
+name the new key and reader; the account links held ids when it answers,
+stops holding one once it has linked it, keeps them when it answers
+"nothing" (that ends only the licence in use), and a sign-out forgets them;
+held ids stay out of the progress export.
+
+Results: 26 of 26 cases, 104 of 104 over four repeats; mutants B340 to B361
+all killed (three first survived because their tests passed for another
+reason: a poll that read the log before the last request, and two account
+cases where the page took the held licence up itself; each test was
+tightened, not the mutant dropped; the one equivalent mutant found, a session
+guard adopt() can never reach, was removed with its dead check); 46 billing
+and account spec files, 694 passed with the 2 reviewed skips (an earlier run
+had one pricing-dialog case fail once under three workers; it passed 10 of 10
+alone and in this run, and involves no licence); `npm run test:core` 1675
+tests, 0 failed, the four known payment TODOs. Unverified: hosted CI on the PR head, a real webhook
+from Creem or Mercado Pago, and physical devices.
+

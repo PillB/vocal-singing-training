@@ -57,7 +57,7 @@ enum values. File names are relative to the repository root.
 | Account identity: `js/account.js` | anonymous/method-probe/email-code-or-Google/sign-in/refresh/signed-out; probe generation | Stale auth-method responses cannot replace a newer answer; unsigned display snapshot is not access authority. Account/pro-state suites. |
 | Sync owner: `js/sync.js` | mine/other/unknown; handover waiting/accepted/refused; account epoch | A sign-out/sign-in changes authority even if profile ID matches. Never overwrite another owner's practice. Sync ownership tests. |
 | Sync transport: `js/sync.js`, Worker `progress.js` | dirty/pulling/merging/pushing/settled/conflict/offline/rejected | Merge a take created during an awaited pull. Server update uses revision CAS; 409 triggers bounded merge/retry. SY62 and concurrency suites. |
-| Entitlement: `js/license.js`, `billing.js` | free/local trial/verified subscription/verified grant; signature valid/expired/revoked; launch preview/future gate | Signed `source:trial` uses a paid-shaped plan ID. It must still say trial. Trial end and token verification expiry are separate dates. SK2/SK9 and signed-browser test. |
+| Entitlement: `js/license.js`, `billing.js` | free/local trial/verified subscription/verified grant; signature valid/expired/revoked; launch preview/future gate; licence in use (`vt_license_v1`) beside held licence ids (`vt_license_held_v1`, VG-110) | Signed `source:trial` uses a paid-shaped plan ID. It must still say trial. Trial end and token verification expiry are separate dates. A held id grants nothing until the worker signs a fresh token for it; an account's token is never held aside. SK2/SK9, signed-browser test, `tests/late-claim-held-licence.spec.js`. |
 | Billing UI: `js/app.js`, `billing.js` | offer/trial opt-in/checkout pending/claim pending/active/error; current rail vs grant kind | No automatic opt-in, fake countdown, restarted expiry or claim that a preview is paid. Billing/account/prelaunch suites. |
 | Worker authentication: `accounts.js`, `google.js`, `api.js` | code requested/used/expired, session valid/revoked/expired, Google token verified/rejected, admin authorized/refused | Google client ID or local role does not identify Worker owner or authorize server administration. Worker account tests. |
 | Grants: Worker `grants.js` | trial/gift/admin grant scheduled/active/expired/revoked; gift code usable/exhausted/revoked | Longest effective access and actual charging rail can differ. Signed payload carries grant source independently. Grants/account tests. |
@@ -230,6 +230,38 @@ sequenceDiagram
 The server already implements optimistic locking in `progress.js`; replacing
 it with read-then-unconditional-write would reintroduce lost updates. A local
 clock is not a safe substitute for the server revision or account epoch.
+
+## Licence in use versus licences held aside (VG-110)
+
+A browser can hold more than one paid licence: a buyer with no account buys
+again while a cancelled or older licence is still running. One licence is in
+use (`vt_license_v1`, the only one `getClaims()` reads); the ids of the others
+are held aside (`vt_license_held_v1`, newest first, at most four).
+
+```mermaid
+stateDiagram-v2
+  [*] --> None
+  None --> InUse: claim lands / held id answered by the worker
+  InUse --> InUse: claim of the same licence (fresh token)
+  InUse --> InUseAndHeld: claim of another paid licence (the one that lasts longer is used)
+  InUseAndHeld --> InUseAndHeld: re-check answered 200
+  InUseAndHeld --> InUse: in-use licence ended (403/404/410), held one answered; or held id answered 403/404/410 and dropped
+  InUse --> None: in-use licence ended, nothing held that the worker answers for
+  InUseAndHeld --> None: sign-out or reset (clear())
+  InUse --> None: sign-out or reset (clear())
+```
+
+Independent axes: which licence is in use; which ids are held; whether the
+licence in use verified; whether an account session exists (held ids are
+linked to the account when it answers). Invalid combinations the tests reject:
+an id both in use and held; an account token held aside; Pro granted from a
+held id with no fresh signed answer; held ids surviving a sign-out; the
+claimed licence stored after a sign-out that happened during its signature
+check; a licence another tab stored during that check overwritten.
+Ranking is by what the tokens are signed to say: a renewing licence (`active`)
+before one that only runs to its date, then the later `periodEnd`. A
+checkout record an older page left `superseded` is `pending` again within the
+7-day claim window and left as it is after it.
 
 ## Trial end versus verification end
 

@@ -390,6 +390,7 @@
     snapshot = data;
     writeLastPlan(data && data.entitlement);
     notePaidFirst(data && data.entitlement);
+    linkLicencesHeldAside(data && data.licenseId);
     if (data && data.token && global.VTLicense?.adopt) {
       // The account's own token (a trial, a gift) would replace a paid licence
       // this browser holds that the account does not name yet, bought signed
@@ -398,11 +399,42 @@
       await global.VTLicense.adopt(data.token, data.licenseId);
     } else if (global.VTLicense?.clear && !(await keptByLinking())) {
       // Entitled to nothing right now: drop any token still lying around so the
-      // UI cannot keep showing Pro after a gift was revoked.
-      global.VTLicense.clear();
+      // UI cannot keep showing Pro after a gift was revoked. The ids held aside
+      // grant nothing and are being linked to this account: they stay (VG-110).
+      global.VTLicense.clear({ keepHeld: true });
     }
     emit();
     return data;
+  }
+
+  /**
+   * Link the paid licences this browser keeps beside the one in use (VG-110:
+   * claimed while another licence was held, or replaced by a claim). Signed
+   * in, nothing else asks about them, and a sign-out forgets them with the
+   * rest (js/license.js clear()); linked, the account names them, and holds
+   * them from then on, so the browser stops holding them (and asking again on
+   * every load). Each link is kept pending until the worker answers for it,
+   * as linkLicence() does.
+   * @param {string|null} accountLicenceId The licence the account's answer already names.
+   * @returns {void}
+   */
+  function linkLicencesHeldAside(accountLicenceId) {
+    // adopt() is only reached with a session (every caller checks it is still
+    // the one the answer was asked with), so there is always one to link with.
+    let ids = [];
+    try {
+      ids = global.VTLicense?.heldLicenceIds?.() || [];
+    } catch {
+      ids = [];
+    }
+    for (const id of ids) {
+      if (id === accountLicenceId || linkSettled.has(id) || linkAsking.has(id)) continue;
+      linkLicence(id)
+        .then((res) => {
+          if (res.ok) global.VTLicense?.forgetHeld?.(id);
+        })
+        .catch(() => {});
+    }
   }
 
   /**

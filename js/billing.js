@@ -1319,6 +1319,13 @@
     emit();
   }
 
+  /** A checkout record still worth asking about: waiting, or given up on when the buyer asks (`force`). */
+  function claimableRecord(st, force) {
+    if (!st || !st.sessionId || !st.provider) return false;
+    if (st.status === "pending" || st.status === "superseded") return true;
+    return force && st.status === "unclaimed";
+  }
+
   /**
    * Pick up a checkout whose license never arrived. The webhook can land after
    * the return page has given up (or while the customer was offline), and the
@@ -1329,22 +1336,27 @@
   function resumePendingClaim(options) {
     const force = !!(options && options.force);
     const st = read();
-    const claimable = st && (st.status === "pending" || (force && st.status === "unclaimed"));
-    if (!claimable || !st.sessionId || !st.provider) return null;
+    // "superseded" is what this page wrote, until VG-110, for a checkout
+    // still waiting while some licence was held, and never asked about it
+    // again. A licence held says nothing about this purchase: it may be an
+    // older one, a cancelled one, or the account's trial. So the checkout is
+    // always asked about, and VTLicense.claim keeps both licences; a record
+    // left "superseded" by an older page is asked about like a pending one.
+    if (!claimableRecord(st, force)) return null;
     if (!verificationRequired() || !verificationConfigured()) return null;
-    if (licenseClaims()) {
-      // A license already landed; the pending record is stale bookkeeping.
-      write({ ...st, status: "superseded" });
-      return null;
-    }
     const startedAt = Date.parse(st.activatedAt || "");
     if (!force && Number.isFinite(startedAt) && nowMs() - startedAt > PENDING_CLAIM_MAX_AGE_MS) {
       // Stop retrying forever; the UI drops to "not confirmed" and the customer
-      // can contact support with their receipt.
+      // can contact support with their receipt. A record an older page left
+      // "superseded" is past asking about the same way, and is left as it is.
+      if (st.status === "superseded") return null;
       write({ ...st, status: "unclaimed" });
       emit();
       return null;
     }
+    // Waiting again, so a final answer, a sign-out and the Pro dialog treat
+    // it as they treat any checkout waiting for its licence.
+    if (st.status === "superseded") write({ ...st, status: "pending" });
     return claimLicense({ plan: st.plan, provider: st.provider, sessionId: st.sessionId });
   }
 

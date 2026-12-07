@@ -66,16 +66,17 @@ test("every mutation set runs in CI: the Node sets in contracts and node-mutatio
 
 // Seconds per mutant in CI's contracts job, the slower of its two runs on 2026-11-25/26 (b9e30d2, job 139557670886,
 // and 331e83b, job 139594679565), rounded up: each KILLED line's time less the one before it, so a set's first
-// mutant carries its start. ops uses a provisional 60-second allowance per mutant, not a measured rate:
-// the twelve ops checks get their own 25-minute job (12 of 12.5 budget minutes), pending a hosted timing sample.
-// Replace that allowance with the slower hosted rate once captured; do not describe it as observed performance.
+// mutant carries its start. ops is timed on its own node-mutation job: 0.48 s on main's push run of 2026-11-30
+// (1421c88, job 141966723254) and 0.35 s on the 2026-11-29 nightly (c204d42, job 141397761903), the slower
+// rounded up. It replaced a provisional 60-second allowance that held twelve mutants at 12 of 12.5 budget minutes
+// and so turned the thirteenth red without a measurement behind it.
 // mpPaid (PR #54's Mercado Pago set) is timed on that branch's two contracts runs of 2026-11-26 (22d949e,
 // job 139595001563, 0.93 s; 41d11d6, job 139642247558, 0.87 s).
-// voicetype (the voice-type finder, docs/66) is provisional, not observed in CI: 0.48 s a mutant on this branch's
-// container on 2026-12-01, where pitch ran at 0.66 s against CI's 1.2, so doubled and rounded up. Replace it with the
-// first hosted contracts run's rate.
+// voicetype (the voice-type finder, docs/66) is timed on this branch's contracts run of 2026-12-07 (c2ddcb5,
+// job 146693422693): 41 mutants at 1.23 s, VTY41's 30-second wait for a share that never comes included, rounded
+// up. It replaced a provisional 1 s (this container's 0.48 s, doubled) that the hosted run beat.
 // Any other set with no rate fails the budget below until one CI run of it is timed.
-export const SECONDS_PER_MUTANT = { audio: 5.6, pitch: 1.2, lint: 2.2, coaching: 0.2, sets: 0.2, ledger: 0.6, mpPaid: 1, claims: 0.2, path: 0.6, curriculum: 0.2, voicetype: 1, guards: 4.8, ops: 60 };
+export const SECONDS_PER_MUTANT = { audio: 5.6, pitch: 1.2, lint: 2.2, coaching: 0.2, sets: 0.2, ledger: 0.6, mpPaid: 1, claims: 0.2, path: 0.6, curriculum: 0.2, voicetype: 1.3, guards: 4.8, ops: 0.5 };
 
 /** A run's expected minutes from its mutants and the measured rates, and the sets it runs that have no rate. */
 export function estimate(sets, counts, rates) {

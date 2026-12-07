@@ -649,9 +649,10 @@ readers).** Root causes, each now pinned:
 - Real phones not run in this round (Playwright Chromium with a synthetic
   singer through the real detector). The detector's own benchmark has no
   data above 640 Hz and no untrained voices.
-- The `voicetype` mutant rate in CI is provisional
-  (`tests/node/mutation-matrix.test.mjs`). Replace it with the first hosted
-  run.
+- The `voicetype` mutant rate in CI comes from one hosted contracts run
+  (1.23 s a mutant on 2026-12-07, set at 1.3 in
+  `tests/node/mutation-matrix.test.mjs`). Other sets take the slower of two
+  runs; a second run should confirm it.
 - Not deployed: deployment waits for the Cloudflare account question. The
   worker must be deployed before the client for the three finder events
   to be counted.

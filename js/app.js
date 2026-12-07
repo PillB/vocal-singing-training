@@ -1742,6 +1742,8 @@
     window.VTTour?.closeMicPrimer?.();
     closeReminders();
     window.VTLoop?.closeDialogs?.();
+    // A check left by Back keeps nothing (js/pitch-check-ui.js)
+    window.VTPitchCheckUI?.close?.();
   }
 
   /** Forward into the exercise you just left: same way back as before. */
@@ -4338,11 +4340,13 @@
     }
   }
 
-  async function onChallengeNoteLocked(prevNote, nextNote) {
+  async function onChallengeNoteLocked(prevNote, nextNote, info) {
+    // A note whose time ran out was not locked: the toast only names the next one
+    const timedOut = !!info?.timedOut;
     toast(
       nextNote
-        ? tt("toast.lockedNext", { prev: prevNote, next: nextNote })
-        : tt("toast.lockedDone", { prev: prevNote })
+        ? tt(timedOut ? "toast.timedNext" : "toast.lockedNext", { prev: prevNote, next: nextNote })
+        : tt(timedOut ? "toast.timedDone" : "toast.lockedDone", { prev: prevNote })
     );
     // Only retarget — highway range already locked to full challenge pool
     const nextS = effectiveNoteName(nextNote);
@@ -8689,6 +8693,8 @@
   }
 
   function renderValuePulse() {
+    // Historial's pitch-check card reads the same profile's records
+    window.VTPitchCheckUI?.paintEntry?.();
     const pulse = window.VTValuePulse?.compute?.() || {
       sessions: 0,
       minutes: 0,

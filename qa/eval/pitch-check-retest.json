@@ -1,0 +1,40 @@
+{
+  "protocol": "chequeo-ssap-1",
+  "seed": 20261207,
+  "perTier": 10,
+  "tiers": {
+    "accurate": {
+      "n": 10,
+      "sdDiff": 2.8,
+      "sem": 2,
+      "mdc95": 5.5,
+      "meanDiff": -0.1,
+      "meanAbs": 17.2
+    },
+    "moderate": {
+      "n": 10,
+      "sdDiff": 8.6,
+      "sem": 6.1,
+      "mdc95": 16.8,
+      "meanDiff": -1.6,
+      "meanAbs": 42.7
+    },
+    "poor": {
+      "n": 10,
+      "sdDiff": 13.2,
+      "sem": 9.4,
+      "mdc95": 25.9,
+      "meanDiff": -1.2,
+      "meanAbs": 103.6
+    }
+  },
+  "pooled": {
+    "n": 30,
+    "sdDiff": 8.9,
+    "sem": 6.3,
+    "mdc95": 17.5,
+    "meanDiff": -1,
+    "icc21": 0.973
+  },
+  "seconds": 86
+}

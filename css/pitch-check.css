@@ -1,0 +1,144 @@
+/* Chequeo de afinación (js/pitch-check-ui.js). Nothing here draws pitch:
+   the run shows the step, listen or sing, the time left and whether the
+   microphone hears a sound. */
+.pc-overlay {
+  z-index: 110;
+  overscroll-behavior: contain;
+}
+.pc-card {
+  width: min(520px, 100%);
+  max-height: min(calc(100dvh - 2rem), 100%);
+  overflow-y: auto;
+}
+.pc-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+.pc-top h3 {
+  margin: 0 0 0.5rem;
+}
+.pc-close {
+  flex: none;
+  min-width: var(--min-tap);
+  min-height: var(--min-tap);
+  padding: 0;
+  justify-content: center;
+}
+.pc-lead {
+  margin: 0 0 0.75rem;
+  line-height: 1.5;
+}
+.pc-list {
+  margin: 0 0 0.9rem;
+  padding-left: 1.2rem;
+  line-height: 1.5;
+}
+.pc-list li + li {
+  margin-top: 0.35rem;
+}
+.pc-step {
+  margin: 0.25rem 0 0.35rem;
+  font-size: 1.05rem;
+}
+.pc-step:focus {
+  outline: none;
+}
+.pc-step:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+.pc-phase {
+  margin: 0.5rem 0 0.75rem;
+  font-size: 1.6rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+.pc-phase[data-phase="answer"] {
+  color: var(--singing);
+}
+.pc-remain-track {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--bg-soft);
+  overflow: hidden;
+  margin: 0 0 0.75rem;
+}
+.pc-remain {
+  height: 100%;
+  background: var(--singing);
+  transform-origin: left center;
+  transform: scaleX(0);
+}
+.pc-heard {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin: 0 0 0.6rem;
+  color: var(--text-muted);
+  font-size: 0.95rem;
+}
+.pc-heard::before {
+  content: "";
+  width: 0.75rem;
+  height: 0.75rem;
+  border-radius: 50%;
+  background: var(--bg-soft);
+  border: 1px solid var(--border);
+}
+.pc-heard[data-on="1"] {
+  color: var(--text);
+}
+.pc-heard[data-on="1"]::before {
+  background: var(--success);
+  border-color: var(--success);
+}
+.pc-progress {
+  margin: 0 0 0.75rem;
+  font-size: 0.9rem;
+}
+.pc-score {
+  margin: 0.25rem 0 0.4rem;
+  font-size: 1.05rem;
+}
+.pc-score strong {
+  font-size: 2rem;
+  letter-spacing: -0.02em;
+  margin-right: 0.25rem;
+}
+.pc-blocks {
+  list-style: none;
+  margin: 0 0 0.75rem;
+  padding: 0;
+  display: grid;
+  gap: 0.3rem;
+}
+.pc-blocks li {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  padding: 0.35rem 0;
+  border-bottom: 1px solid var(--border);
+}
+.pc-change {
+  font-weight: 600;
+}
+.pc-note {
+  margin: 0 0 0.75rem;
+}
+.pc-entry-title {
+  margin: 0 0 0.35rem;
+}
+.pc-entry-line {
+  margin: 0 0 0.65rem;
+}
+@media (max-width: 420px) {
+  .pc-overlay {
+    padding: 0.5rem;
+  }
+  .pc-phase {
+    font-size: 1.35rem;
+  }
+}

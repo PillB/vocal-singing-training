@@ -50,6 +50,7 @@
     <link rel="stylesheet" href="css/exercise-viz.css?v=20261126a" />
     <link rel="stylesheet" href="css/session-sets.css?v=20261128b" />
     <link rel="stylesheet" href="css/voice-path.css?v=20261121f" />
+    <link rel="stylesheet" href="css/pitch-check.css?v=20261207a" />
     <link rel="stylesheet" href="css/scenes/speech.css?v=20261002a" />
     <link rel="stylesheet" href="css/scenes/speech-shape.css?v=20261002a" />
     <link rel="stylesheet" href="css/scenes/volume.css?v=20261002a" />
@@ -241,6 +242,8 @@
                 <!-- Goal sets (js/session-sets.js): short routines for one purpose each. -->
                 <button type="button" class="btn btn-ghost btn-sm" id="btn-sets" aria-haspopup="dialog" data-i18n="sets.open">Rutinas por objetivo</button>
                 <button type="button" class="btn btn-ghost btn-sm" id="btn-skill-sets" hidden aria-haspopup="dialog" data-i18n="sets.skillOpen">Entrenar una habilidad</button>
+                <!-- The unaided pitch check (js/pitch-check-ui.js): 3 minutes, no help on screen. -->
+                <button type="button" class="btn btn-ghost btn-sm" id="btn-pitch-check" aria-haspopup="dialog" data-pitch-check-open data-i18n="pc.open">Chequeo de afinación</button>
                 <button type="button" class="btn btn-ghost btn-sm" id="btn-structured" data-i18n="home.structured">
                   Iniciar sesión guiada
                 </button>
@@ -812,6 +815,14 @@
           <div class="path-body" id="path-body"></div>
         </section>
 
+        <!-- The unaided pitch check (js/pitch-check-ui.js): the one number that
+             measures singing without help. Its line is written by that file. -->
+        <section class="card pc-entry" id="pc-entry" aria-labelledby="pc-entry-title">
+          <h3 class="pc-entry-title" id="pc-entry-title" data-i18n="pc.title">Chequeo de afinación</h3>
+          <p class="muted pc-entry-line" id="pc-entry-line"></p>
+          <button type="button" class="btn btn-sm" id="btn-pitch-check-history" aria-haspopup="dialog" data-pitch-check-open data-i18n="pc.cta">Hacer el chequeo</button>
+        </section>
+
         <!-- Your progress: what practice added up to, then the one Pro offer.
              Lives in Historial (the record); Practicar keeps the daily task. -->
         <div class="value-pulse card" id="value-pulse" aria-live="polite">
@@ -1105,6 +1116,18 @@
         </div>
         <select id="sets-focus" class="input site-version-select" aria-label="Habilidad que quieres practicar"></select>
         <ul class="sets-list" id="sets-list"></ul>
+      </div>
+    </div>
+
+    <!-- Chequeo de afinación (js/pitch-check-ui.js): the unaided pitch check.
+         Nothing in it shows pitch while the check runs. -->
+    <div id="pitch-check" class="modal-overlay pc-overlay" hidden role="dialog" aria-modal="true" aria-labelledby="pc-title">
+      <div class="modal-card pc-card">
+        <div class="pc-top">
+          <h3 id="pc-title" data-i18n="pc.title">Chequeo de afinación</h3>
+          <button type="button" class="btn btn-ghost pc-close" id="pc-close" aria-label="Cerrar" data-i18n-aria="pc.close"><span aria-hidden="true">✕</span></button>
+        </div>
+        <div class="pc-body" id="pc-body"></div>
       </div>
     </div>
 
@@ -1448,6 +1471,8 @@
     <script src="js/session.js?v=20261128a"></script>
     <script src="js/session-sets.js?v=20261128c"></script>
     <script src="js/voice-path.js?v=20261125a"></script>
+    <script src="js/pitch-check.js?v=20261207a"></script>
+    <script src="js/pitch-check-ui.js?v=20261207a"></script>
     <script src="js/daily-loop.js?v=20261123a"></script>
     <script src="js/site-layout.js?v=20261111a"></script>
     <script src="js/tour.js?v=20261125a"></script>

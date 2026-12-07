@@ -18,7 +18,10 @@
     // Daily loop: the local-day practice ledger (js/practice-days.js) and the
     // loop's own memory — surprises found, milestones marked (js/daily-loop.js).
     days: "vt_days_v1",
-    loop: "vt_loop_v1"
+    loop: "vt_loop_v1",
+    // The unaided pitch check's own records (js/pitch-check.js): the one
+    // learning outcome, kept apart from the practice takes.
+    pitchChecks: "vt_pitch_checks_v1"
   };
 
   const MAX_PROFILES_FREE = 1;
@@ -295,6 +298,7 @@
         remove(`vt_prof_${id}_${LS.achievements}`);
         remove(`vt_prof_${id}_${LS.days}`);
         remove(`vt_prof_${id}_${LS.loop}`);
+        remove(`vt_prof_${id}_${LS.pitchChecks}`);
       } catch {
         /* ignore */
       }
@@ -339,7 +343,7 @@
     clearProfileData(profileId) {
       const id = profileId || this.getActiveProfileId();
       try {
-        [LS.progress, LS.holdLogs, LS.weekPlan, LS.reviews, LS.goals, LS.achievements, LS.days, LS.loop].forEach(
+        [LS.progress, LS.holdLogs, LS.weekPlan, LS.reviews, LS.goals, LS.achievements, LS.days, LS.loop, LS.pitchChecks].forEach(
           (base) => localStorage.removeItem(scopedKey(base, id))
         );
       } catch {
@@ -452,6 +456,15 @@
       writeSynced(LS.days, bag);
     },
 
+    /** The pitch check's records, newest first; shape owned by js/pitch-check.js. */
+    getPitchChecks() {
+      const list = read(scopedKey(LS.pitchChecks), []);
+      return Array.isArray(list) ? list : [];
+    },
+    setPitchChecks(list) {
+      writeSynced(LS.pitchChecks, Array.isArray(list) ? list : []);
+    },
+
     /** Daily-loop memory; shape owned by js/daily-loop.js. */
     getLoop() {
       return read(scopedKey(LS.loop), null);
@@ -506,7 +519,8 @@
         goals: read(key(LS.goals), null),
         achievements: read(key(LS.achievements), {}),
         days: read(key(LS.days), null),
-        loop: read(key(LS.loop), null)
+        loop: read(key(LS.loop), null),
+        pitchChecks: read(key(LS.pitchChecks), [])
       };
     },
 
@@ -537,6 +551,7 @@
       }
       if (bag.days && typeof bag.days === "object") write(key(LS.days), bag.days);
       if (bag.loop && typeof bag.loop === "object") write(key(LS.loop), bag.loop);
+      if (Array.isArray(bag.pitchChecks)) write(key(LS.pitchChecks), bag.pitchChecks.slice(0, 24));
       return { ok: true };
     },
 

@@ -1,0 +1,276 @@
+/**
+ * The unaided pitch check (js/pitch-check.js, js/pitch-check-ui.js), end to
+ * end with a synthetic singer in place of the microphone (qa/synthetic-voice.js).
+ *
+ * The singer listens to the check the way a learner does: it waits for the
+ * answer window, then sings each target a chosen number of cents off. What
+ * it sings is never what the test reads back: the stored cents come from the
+ * app's detector on the singer's audio.
+ *
+ * Correct: nothing on screen shows pitch, cents, a direction or a note name
+ * while the check runs; each note is stored with raw signed and absolute
+ * cents within 3 cents of what was sung, at 5 to 100 cents off; a silent
+ * learner stores no note, even with the app's own sound in the microphone;
+ * a check closed before the end stores nothing.
+ * Wrong (each turns a test red): a live readout during the run (mutant
+ * "feedback on"), a gate that only hears notes near the target (45-100 c
+ * stored as nothing, as s9 and the scales did), the piano counted as the
+ * learner's note, a partial check kept.
+ */
+const { test, expect } = require("@playwright/test");
+const { useVoice } = require("./helpers/voice");
+
+const BASE = process.env.BASE_URL || "http://127.0.0.1:8765";
+
+/**
+ * The synthetic singer for the check: sings `offsets[trialIndex][noteIndex]`
+ * cents off each target once the check opens its answer window, and a
+ * comfortable 147 Hz "uu" in the warm-up. `window.__pcSing.offsets` may be
+ * changed by the test; `window.__pcSing.silent` keeps it quiet.
+ */
+function checkSinger() {
+  const S = (window.__pcSing = { offsets: {}, silent: false, done: new Set(), log: [] });
+  const tick = () => {
+    const V = window.__VTVoice;
+    const UI = window.VTPitchCheckUI;
+    if (!V || !UI || !V.h.nodes()) return;
+    const d = UI.debug();
+    const h = V.h;
+    if (S.silent) return;
+    if (d.phase === "warm" && !S.done.has("warm")) {
+      S.done.add("warm");
+      h.vibrato(10);
+      h.setPitch(147, 0.01);
+      h.voiceOn(0.3, 0.05);
+      h.at(2200, () => h.voiceOff(0.05));
+    }
+    if (d.phase !== "answer" || S.done.has(d.idx)) return;
+    S.done.add(d.idx);
+    const offs = S.offsets[d.idx] || S.offsets.all || [0, 0, 0, 0];
+    const one = d.targets.length === 1;
+    const noteMs = one ? 1500 : 520;
+    const gapMs = 120;
+    d.targets.forEach((m, i) => {
+      const hz = 440 * Math.pow(2, (m - 69 + (offs[i] || 0) / 100) / 12);
+      h.at(150 + i * (noteMs + gapMs), () => {
+        h.setPitch(hz, 0.01);
+        h.voiceOn(0.3, 0.02);
+      });
+      h.at(150 + i * (noteMs + gapMs) + noteMs, () => h.voiceOff(0.02));
+    });
+    S.log.push({ idx: d.idx, targets: d.targets, offs });
+  };
+  setInterval(tick, 25);
+}
+
+/** Every text a learner could read anywhere on the page, recorded on each frame while the check runs. */
+function feedbackWatch() {
+  const W = (window.__pcWatch = { hits: [], phases: new Set(), frames: 0 });
+  // A pitch, a direction or a note name: none may show while the check runs
+  const BAD = /([+\-−±]?\d+(?:[.,]\d+)?\s*(?:¢|cents?\b))|\b(?:alto|bajo|sube|baja|grave|agudo|afinad[oa]|desafinad[oa]|sharp|flat|higher|lower|in tune|out of tune)\b|[↑↓]|\b(?:Do|Re|Mi|Fa|Sol|La|Si)[♯#b]?\d\b|\b[A-G][#♯b]?\d\b|\d+\s*Hz\b/i;
+  const RUNNING = new Set(["warm", "listen", "answer", "between", "block", "starting"]);
+  /** The text of every visible leaf in the dialog: the page under its backdrop cannot be read. */
+  const readable = (box) =>
+    [...box.querySelectorAll("*")]
+      .filter((e) => e.childElementCount === 0 && (!e.checkVisibility || e.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })))
+      .map((e) => (e.textContent || "").trim() + (e.getAttribute("aria-label") ? ` ${e.getAttribute("aria-label")}` : ""))
+      .filter(Boolean);
+  const frame = () => {
+    const UI = window.VTPitchCheckUI;
+    const phase = UI && UI.debug().phase;
+    const box = document.getElementById("pitch-check");
+    if (phase && RUNNING.has(phase) && box && !box.hidden) {
+      W.phases.add(phase);
+      W.frames += 1;
+      readable(box).forEach((t) => {
+        if (BAD.test(t)) W.hits.push({ phase, text: t });
+      });
+      // A canvas or an svg inside the dialog would be a picture of the pitch
+      if (box.querySelector("canvas, svg")) W.hits.push({ phase, text: "<canvas/svg>" });
+    }
+    requestAnimationFrame(frame);
+  };
+  requestAnimationFrame(frame);
+}
+
+async function boot(page, hash = "") {
+  await page.addInitScript(() => {
+    try {
+      localStorage.setItem("vt_tour_v1", "1");
+      localStorage.setItem("vt_lang", "es");
+      sessionStorage.setItem("vt_e2e", "1");
+      localStorage.setItem("vt_octave_shift", "0");
+    } catch {
+      /* ignore */
+    }
+  });
+  await useVoice(page);
+  await page.addInitScript(checkSinger);
+  await page.addInitScript(feedbackWatch);
+  await page.goto(BASE + "/?e2e" + hash, { waitUntil: "domcontentloaded" });
+  await page.waitForFunction(() => !!window.VTPitchCheckUI && !!window.VTApp?.openExercise);
+}
+
+/** Open the check on `only` (trial indexes of planTrials), press Start, and press Continuar at each block until the result. */
+async function runCheck(page, only, { maxMs = 90000 } = {}) {
+  const opened = await page.evaluate((o) => window.VTPitchCheckUI.open(document.getElementById("btn-pitch-check-history"), o ? { only: o } : undefined), only);
+  expect(opened, "the check opened").toBe(true);
+  await expect(page.locator("#pitch-check")).toBeVisible();
+  await page.locator("#pc-start").click();
+  const until = Date.now() + maxMs;
+  while (Date.now() < until) {
+    const phase = await page.evaluate(() => window.VTPitchCheckUI.debug().phase);
+    if (phase === "done" || phase === "error") return phase;
+    if (phase === "block") await page.locator("#pc-go").click();
+    await page.waitForTimeout(150);
+  }
+  throw new Error("the check did not finish");
+}
+
+async function stored(page) {
+  return page.evaluate(() => window.VTPitchCheck.list());
+}
+
+// One voice note, one piano note and the first scored pattern: every kind of trial, in about 25 s
+const SHORT = [0, 5, 11];
+
+test.describe("pitch check", () => {
+  test.describe.configure({ timeout: 120000 });
+
+  test("shows no pitch, cents, direction or note name while it runs, and stores each note within 3 cents of what was sung", async ({ page }) => {
+    await boot(page);
+    await page.evaluate(() => {
+      window.__pcSing.offsets = { 0: [5], 1: [20], 2: [45, 60, 100, -100] };
+    });
+    const phase = await runCheck(page, SHORT);
+    expect(phase).toBe("done");
+    const watch = await page.evaluate(() => ({ hits: window.__pcWatch.hits.slice(0, 10), phases: [...window.__pcWatch.phases], frames: window.__pcWatch.frames }));
+    // Precondition: the run went through every phase that could have shown feedback
+    expect(watch.phases).toEqual(expect.arrayContaining(["warm", "listen", "answer", "block"]));
+    expect(watch.frames, "frames read while the check ran").toBeGreaterThan(300);
+    expect(watch.hits, "text a learner could read as feedback").toEqual([]);
+
+    const list = await stored(page);
+    expect(list.length).toBe(1);
+    const rec = list[0];
+    expect(rec.feedback).toBe(false);
+    const sung = await page.evaluate(() => window.__pcSing.log);
+    const notes = rec.trials.flatMap((t) => t.notes);
+    const truth = sung.flatMap((s) => s.offs.slice(0, s.targets.length));
+    expect(notes.length).toBe(6);
+    expect(truth).toEqual([5, 20, 45, 60, 100, -100]);
+    if (process.env.PC_DEBUG) console.log(JSON.stringify({ watch, key: rec.key, dur: rec.durationSec, notes: notes.map((n) => [n.target, n.cents, n.raw, n.octave, n.voicedMs, n.timedOut, n.seg]) }));
+    notes.forEach((n, i) => {
+      expect(n.status, `note ${i} measured`).toBe("ok");
+      expect(Math.abs(n.cents - truth[i]), `note ${i}: stored ${n.cents} c, sung ${truth[i]} c`).toBeLessThanOrEqual(3);
+      expect(n.abs).toBeCloseTo(Math.abs(n.cents), 5);
+      expect(n.raw - 1200 * n.octave).toBeCloseTo(n.cents, 5);
+    });
+    // The result names the outcome only after the run
+    await expect(page.locator("#pc-body")).toContainText("error medio");
+    await expect(page.locator("#pc-body")).toContainText("50¢");
+  });
+
+  test("a silent learner stores no note, even with the app's own piano and voice in the microphone", async ({ page }) => {
+    await boot(page);
+    await page.evaluate(() => {
+      window.__pcSing.silent = true;
+      // The speaker's sound reaches the microphone at full level (no earphones)
+      const P = window.VTPiano;
+      const route = () => {
+        const nodes = window.__VTVoice.h.nodes();
+        if (P.master && nodes) P.master.connect(nodes.dest);
+        else setTimeout(route, 50);
+      };
+      window.__routeBleed = route;
+    });
+    const opened = await page.evaluate(() => window.VTPitchCheckUI.open(null, { only: [0, 5, 11] }));
+    expect(opened).toBe(true);
+    await page.locator("#pc-start").click();
+    await page.evaluate(() => window.__routeBleed());
+    const until = Date.now() + 90000;
+    let phase = "";
+    let heardBleed = false;
+    while (Date.now() < until) {
+      const d = await page.evaluate(() => {
+        const UI = window.VTPitchCheckUI.debug();
+        const pv = window.VTPiano;
+        return { phase: UI.phase, sounding: !!pv.isSounding?.(0) };
+      });
+      phase = d.phase;
+      heardBleed = heardBleed || d.sounding;
+      if (phase === "done" || phase === "error") break;
+      if (phase === "block") await page.locator("#pc-go").click();
+      await page.waitForTimeout(150);
+    }
+    expect(phase).toBe("done");
+    expect(heardBleed, "precondition: the app's sound played into the microphone").toBe(true);
+    const rec = (await stored(page))[0];
+    const notes = rec.trials.flatMap((t) => t.notes);
+    expect(notes.length).toBe(6);
+    expect(notes.filter((n) => n.status === "ok"), "notes measured from a silent learner").toEqual([]);
+    notes.forEach((n) => expect(n.cents).toBeNull());
+    expect(rec.summary.valid).toBe(false);
+    expect(rec.summary.meanAbs).toBeNull();
+    await expect(page.locator("#pc-body")).toContainText("no hay resultado");
+  });
+
+  test("closing the check before the end keeps nothing, and the page gets the keyboard back", async ({ page }) => {
+    await boot(page, "#historial");
+    const opener = page.locator("#btn-pitch-check-history");
+    await page.evaluate(() => window.VTPitchCheckUI.open(document.getElementById("btn-pitch-check-history"), { only: [0, 1, 2] }));
+    await page.locator("#pc-start").click();
+    await expect.poll(() => page.evaluate(() => window.VTPitchCheckUI.debug().phase), { timeout: 15000 }).toBe("block");
+    await page.locator("#pc-go").click();
+    // Precondition: one trial was sung and scored before the learner leaves
+    await expect.poll(() => page.evaluate(() => window.VTPitchCheckUI.debug().idx), { timeout: 20000 }).toBeGreaterThanOrEqual(1);
+    await page.keyboard.press("Escape");
+    await expect(page.locator("#pitch-check")).toBeHidden();
+    expect(await stored(page)).toEqual([]);
+    expect(await page.evaluate(() => window.VTPitchCheckUI.debug().phase)).toBe("closed");
+    // Focus is not left on the body behind a closed dialog
+    const active = await page.evaluate(() => document.activeElement && document.activeElement.id);
+    if (await opener.isVisible()) expect(active).toBe("btn-pitch-check-history");
+  });
+
+  test("a refused microphone says so in the dialog and saves nothing", async ({ page }) => {
+    await page.addInitScript(() => {
+      localStorage.setItem("vt_tour_v1", "1");
+      localStorage.setItem("vt_lang", "es");
+      sessionStorage.setItem("vt_e2e", "1");
+      navigator.mediaDevices.getUserMedia = () => Promise.reject(Object.assign(new Error("denied"), { name: "NotAllowedError" }));
+    });
+    await page.goto(BASE + "/?e2e", { waitUntil: "domcontentloaded" });
+    await page.waitForFunction(() => !!window.VTPitchCheckUI);
+    await page.evaluate(() => window.VTPitchCheckUI.open(null));
+    await page.locator("#pc-start").click();
+    await expect(page.locator("#pc-body [role=alert]")).toContainText("micrófono");
+    expect(await page.evaluate(() => window.VTPitchCheckUI.debug().phase)).toBe("error");
+    expect(await stored(page)).toEqual([]);
+  });
+
+  test("Historial's card opens the check and, after one, names its result", async ({ page }) => {
+    await page.addInitScript(() => {
+      localStorage.setItem("vt_tour_v1", "1");
+      localStorage.setItem("vt_lang", "es");
+      sessionStorage.setItem("vt_e2e", "1");
+    });
+    await page.goto(BASE + "/?e2e#historial", { waitUntil: "domcontentloaded" });
+    await page.waitForFunction(() => !!window.VTPitchCheckUI);
+    await expect(page.locator("#pc-entry-line")).toContainText("3 minutos");
+    await page.locator("#btn-pitch-check-history").click();
+    await expect(page.locator("#pitch-check")).toBeVisible();
+    await expect(page.locator("#pc-start")).toBeFocused();
+    await page.locator("#pc-later").click();
+    await expect(page.locator("#pitch-check")).toBeHidden();
+    // A stored check: the card names it
+    await page.evaluate(() => {
+      const PC = window.VTPitchCheck;
+      const notes = (cents) => cents.map((c) => PC.scoreNote({ status: "ok", sung: 60 + c / 100, spread: 5, voicedMs: 900 }, 60));
+      const trials = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((i) => ({ kind: i < 5 ? "voice" : "piano", notes: notes([i % 2 ? 30 : -30]) }));
+      PC.save(PC.makeRecord({ trials, key: { tonic: 56, comfort: 60, from: "comfort" }, startedAt: 0, endedAt: 120000 }));
+      window.VTPitchCheckUI.paintEntry();
+    });
+    await expect(page.locator("#pc-entry-line")).toContainText("30¢ de error medio");
+  });
+});

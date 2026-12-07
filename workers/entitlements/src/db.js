@@ -32,6 +32,9 @@ export const CHECKOUT_REF_TTL_SECONDS = 30 * 86400;
  */
 export const CLOSED_REPORT_RETENTION_SECONDS = 180 * 86400;
 
+/** How long a reconciliation run's row is kept: past a year, so a year can be compared with the last. */
+export const RECONCILE_RUN_RETENTION_SECONDS = 400 * 86400;
+
 /**
  * How long a Hoja de Reclamación is kept after the later of filing and
  * answer: two years (DS 011-2011-PCM art. 12) and ninety days. See sweepTargets.
@@ -581,7 +584,7 @@ export const SWEEP_CHUNK_ROWS = 5000;
  * Statements one table gets per sweep. Three of 5,000 rows is 15,000 a day,
  * above the events table's 10,000-a-day intake cap (events.js
  * EVENTS_DAILY_CAP), so the daily cron keeps up with the busiest table, and
- * ten tables at three each (30, plus the admin route's three of its own)
+ * twelve tables at three each (36, plus the admin route's three of its own)
  * stay inside the free plan's 50 queries an invocation.
  */
 export const SWEEP_MAX_CHUNKS = 3;
@@ -624,7 +627,13 @@ function sweepTargets(at) {
     // which that answer can be questioned. Then deleted: personal data kept
     // past its purpose is a breach of its own (Ley 29733 art. 8). The year
     // counters are never swept: a number must not be issued twice.
-    ["complaints", "COALESCE(answered_at, created_at) < ?1", at - COMPLAINT_RETENTION_SECONDS]
+    ["complaints", "COALESCE(answered_at, created_at) < ?1", at - COMPLAINT_RETENTION_SECONDS],
+    // The reconciliation's own records (reconcile.js): a run's counts after
+    // 400 days, a finding 180 days after it was resolved. An open finding is
+    // never swept, and neither is `revenue_events`: those are accounting
+    // records, append-only by trigger (revenue.js).
+    ["reconcile_runs", "started_at < ?1", at - RECONCILE_RUN_RETENTION_SECONDS],
+    ["reconcile_findings", "resolved_at IS NOT NULL AND resolved_at < ?1", at - EVENT_RETENTION_SECONDS]
   ];
 }
 

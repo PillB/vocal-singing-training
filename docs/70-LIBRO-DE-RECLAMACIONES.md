@@ -135,7 +135,7 @@ a draft shown as filed (LRP5).
 3. **The email provider** (go-live gate step 7): the copy by email is what
    the regulation asks for. Without it the page tells each consumer the copy
    was not emailed and to print or save it.
-4. **Redeploy the worker** (schema version 8 creates the tables). The site
+4. **Redeploy the worker** (schema version 10 creates the tables). The site
    goes live when this branch merges; the worker changes only when it is
    redeployed. In between, the old worker answers `POST /v1/complaints` with
    404, and the page treats that as the book being off: it says so, keeps the

@@ -73,6 +73,8 @@ import {
 import { reportsEnabled, routeReportsApi } from "./reports.js";
 import { complaintsEnabled, routeComplaintsApi } from "./complaints-api.js";
 import { emailConfigured } from "./email.js";
+import { reconcileHealth, RECONCILE_CRON, runReconciliation } from "./reconcile.js";
+import { routeMoneyApi } from "./revenue-report.js";
 import { mapStripeEvent, verifyStripeSignature } from "./stripe.js";
 import { CREEM_SIGNATURE_HEADER, creemCheckoutBinding, mapCreemEvent, verifyCreemSignature } from "./creem.js";
 import { bindCheckoutRef, creemCheckoutConfigured, creemEurCheckoutConfigured, creemKeyMode, creemPortalConfigured, routeCheckoutApi } from "./checkout.js";
@@ -649,11 +651,32 @@ async function probeKv(env, checks, deps) {
   }
 }
 
+/**
+ * The daily reconciliation's state (reconcile.js `reconcileHealth`), in
+ * `checks.reconcile`: one more D1 statement, read only once `SELECT 1` has
+ * answered. A table that is not there yet is a deployment that has not run
+ * it, "unknown", not a broken one.
+ */
+async function probeReconcile(env, deps, checks) {
+  if (checks.db !== "ok") {
+    return;
+  }
+  try {
+    checks.reconcile = (await reconcileHealth(env, clockSeconds(deps))).state;
+  } catch {
+    checks.reconcile = "unknown";
+  }
+}
+
+/** Reconciliation states that turn the probe red: a confirmed mismatch, a job that stopped, a job that failed. */
+const RECONCILE_RED = new Set(["mismatch", "stale", "failing"]);
+
 /** What `?probe=1` reports: one read of each bound binding, "skipped" for one that is not bound. */
 async function runHealthProbe(env, deps) {
-  const checks = { db: "skipped", kv: "skipped", writes: "unknown" };
+  const checks = { db: "skipped", kv: "skipped", writes: "unknown", reconcile: "skipped" };
   if (env.DB) {
     await probeDatabase(env, deps, checks);
+    await probeReconcile(env, deps, checks);
   }
   if (env.ENTITLEMENTS) {
     await probeKv(env, checks, deps);
@@ -757,8 +780,11 @@ async function handleHealth(env, cors, url, deps) {
   // its table says `unknown` rather than condemning anything.
   const probe = url && url.searchParams.get("probe") === "1";
   const checks = probe ? await runHealthProbe(env, deps) : undefined;
+  // The reconciliation (reconcile.js) adds one statement and one way to be
+  // red: a difference with a provider that outlasted the providers' own
+  // retries, a daily job that stopped running, or one whose last run failed.
   const working =
-    !probe || (checks.db !== "error" && checks.kv !== "error" && checks.writes !== "failing");
+    !probe || (checks.db !== "error" && checks.kv !== "error" && checks.writes !== "failing" && !RECONCILE_RED.has(checks.reconcile));
   return json(
     {
       ok: working,
@@ -855,10 +881,11 @@ function routeOwnPaths(request, env, url, path, cors, options) {
 }
 
 /**
- * The events, reports, complaints and checkout routers, then the account
- * router, tried in that order; the first answer wins, null if none claims the
- * path. Each of the first four runs before the account router because it
- * claims every /v1/admin/ and /v1/me path and would answer theirs with a 404.
+ * The events, reports, complaints, checkout and revenue routers, then the
+ * account router, tried in that order; the first answer wins, null if none
+ * claims the path. Each of the first five runs before the account router
+ * because it claims every /v1/admin/ and /v1/me path and would answer theirs
+ * with a 404.
  */
 async function routeSubRouters(request, env, url, path, cors, options) {
   const o = options || {};
@@ -880,6 +907,14 @@ async function routeSubRouters(request, env, url, path, cors, options) {
         fetchImpl: o.fetchImpl,
         timeoutMs: o.timeoutMs,
         requireSession,
+        readJsonBody
+      }),
+    () =>
+      routeMoneyApi(request, env, url, path, {
+        ...base,
+        fetchImpl: o.fetchImpl,
+        timeoutMs: o.timeoutMs,
+        requireAdmin,
         readJsonBody
       })
   ];
@@ -931,16 +966,27 @@ export async function handleRequest(request, env, options) {
 
 export default {
   /**
-   * Daily housekeeping (the cron in wrangler.toml): expired sign-in codes and
-   * sessions, stale rate-limit buckets, and usage events, exposures and ingest
-   * counters past retention. The privacy page promises the 180 days, so this
-   * runs on its own rather than waiting for an admin to press sweep.
+   * Daily housekeeping (the first cron in wrangler.toml): expired sign-in
+   * codes and sessions, stale rate-limit buckets, and usage events, exposures
+   * and ingest counters past retention. The privacy page promises the 180
+   * days, so this runs on its own rather than waiting for an admin to press
+   * sweep. The second cron is the reconciliation with the payment providers.
    * @param {Object} event Scheduled event.
    * @param {Object} env Worker env bindings.
    * @returns {Promise<void>} Resolves when done.
    */
   async scheduled(event, env) {
     if (!env.DB) {
+      return;
+    }
+    // Two crons, one invocation each, so each has the invocation's own
+    // subrequest and query limits: the reconciliation's cron reads the
+    // providers (reconcile.js), any other sweeps.
+    if (event && event.cron === RECONCILE_CRON) {
+      const outcome = await runReconciliation(env, { trigger: "cron" });
+      if (outcome.ok && outcome.status === "failed") {
+        throw new Error("reconciliation failed");
+      }
       return;
     }
     await ensureSchema(env.DB);

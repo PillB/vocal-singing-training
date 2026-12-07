@@ -10,11 +10,35 @@ It is built and off: filing needs the provider's details, the
 | Target / oracle | Observed result and evidence |
 | --- | --- |
 | Worker contract | `complaints.test.mjs` LR1–LR23 green on a real SQLite through the router; whole worker and Node suites green (`npm run test:core`). |
-| Mutation | 23 worker mutants (ledger set, under 0.7 s each) and 16 page/admin mutants (`libro` set) killed, plus UL61 in `lang`. The first print mutant survived because the form is already hidden on the result step (an equivalent mutant); it was replaced by one the print test can see. |
+| Mutation | 23 worker mutants (ledger set, under 0.7 s each) and 17 page/admin mutants (`libro` set) killed, plus UL61 in `lang`. The first print mutant survived because the form is already hidden on the result step (an equivalent mutant); it was replaced by one the print test can see. |
 | Browser | `tests/libro.spec.js` LRP1–LRP10 green against the worker's own `handleRequest`; the specs touched by the footer, Pro window, privacy, terms, guide and admin changes rerun. |
 | Observed root causes found while building | An emailed answer sealed after sending could reach the consumer and never be recorded (fixed, LR22); a second answer by email was sent before being refused (fixed, LR16); the English form left half a sentence in Spanish (fixed, LRP7); the document line printed "Pasaporte / CE"; the form could mail any stranger's inbox a copy of every Hoja filed with it (capped at three a day, LR23). |
 | Shared-path regressions | The privacy page's "named above/below" pointer check read only the first link to the recipient list; it now checks every one, and the new paragraph is held to it. The "English" link lookup on side pages was made exact. |
 | Simulated source drift | The page's provider block against the worker's vars, and the page's legends against the worker's (`libro-config.test.mjs`, LC2, LC3). |
+
+## 2026-12-07 — Payment reconciliation and revenue from the server
+
+Source: main `1421c88`. Evidence: the November quality audit's asks 4 and 5.
+Nothing pulled from Creem or Mercado Pago, so a dropped webhook was invisible
+by construction, and the only revenue signal was the browser's own
+`pro_paid_first` event.
+
+What changed: a second cron (09:47 UTC) reads both providers' subscriptions
+and transactions, replays them through the webhook's own mapping on an
+in-memory copy, and writes a finding where the customer's answer or the
+subscription's state would change; a day later it turns the health probe
+503 and the health-ping issue names the remedy. The same read writes one
+append-only `revenue_events` row per charge, refund and chargeback, and
+`GET /v1/admin/revenue` reports money, refund rate, trial-to-paid cohorts
+and churn with their intervals. Design, routes rejected and trade-offs:
+[docs/68](68-PAYMENT-RECONCILIATION-AND-REVENUE.md). VG-150 and VG-151
+closed, VG-152 (no admin panel for either) opened.
+
+Verified here: the worker suite, the health-ping suite, lint, and 27 new
+mutants killed (REC1–REC17, RV1–RV8, HP1, HP2). Not verified: any call to the
+live provider APIs. Gate before payments open: deploy, run
+`POST /v1/admin/reconcile` once with real keys and read its `errors`
+([docs/53](53-DEPLOYMENT-OWNERSHIP-AND-RECOVERY.md)).
 
 ## Feature completion follow-up — 2026-11-27
 

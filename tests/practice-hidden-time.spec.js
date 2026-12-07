@@ -361,16 +361,20 @@ test.describe("QA-86 a rating while the next Start waits", () => {
     expect(await takeState(page), "control: the Start waits on the microphone").toEqual({ live: false, starting: true });
   }
 
-  /** Take 1 sang well: 90 % of it in tune, a 45-note run. */
+  /** Take 1 sang well: 90 % of it in the band, a 45-note run. */
   const singWell = () => {
     Object.assign(VTApp.getState().pitchGame, { totalMs: 50000, inZoneMs: 45000, maxCombo: 45 });
   };
 
-  /** What the saved take's pitch fields hold. */
+  /**
+   * The saved take's accuracy and who gave it. The song stanzas, not the pitch match: the pitch match measures its
+   * own locked notes and the game never writes over them (tests/finish-rating.spec.js, LK31), so the game's
+   * estimate, the number QA-86 is about, is read where the game is the microphone's estimator.
+   */
   const pitchFields = (page, id) =>
     page.evaluate((x) => {
-      const m = VTStorage.getProgress()[x].history[0].metrics;
-      return { accuracy: m.accuracy, precision: m.precision };
+      const h = VTStorage.getProgress()[x].history[0];
+      return { accuracy: h.metrics.accuracy, by: h.ratedBy?.accuracy };
     }, id);
 
   test("the Start that goes live after the rating is a take of its own: the day and Historial keep its minute", async ({ page }) => {
@@ -463,18 +467,18 @@ test.describe("QA-86 a rating while the next Start waits", () => {
   });
 
   test("a pitch take rated while the next Start waits keeps its own numbers, and the next take's highway runs", async ({ page }) => {
-    await takeOneThenHeldStart(page, "s9-pitch-match", singWell);
+    await takeOneThenHeldStart(page, "s3-song-stanzas", singWell);
     expect(await page.evaluate(() => VTApp.getState().pitchGame.snapshot().accuracyPct), "control: the Start reset the game").toBe(0);
     await page.locator('.rate-btn[data-feel="ok"]').click();
     await expect(page.locator("#rate-note"), "control: take 1 was saved").toContainText("Guardado");
-    expect(await pitchFields(page, "s9-pitch-match"), "take 1's 90 % and 45-note run, not an empty game's").toEqual({ accuracy: "5", precision: "5" });
+    expect(await pitchFields(page, "s3-song-stanzas"), "take 1's 90 % in the band, not an empty game's").toEqual({ accuracy: "5", by: "game" });
     await page.evaluate(() => window.__releaseMic());
     await expect.poll(() => page.evaluate(() => VTApp.getState().practiceLive)).toBe(true);
     expect(await page.evaluate(() => !!VTApp.getState().pitchViz?.running), "the new take draws its pitch").toBe(true);
   });
 
   test("a pitch Start left on its way through Puntuar ahora leaves the last take's numbers for its rating", async ({ page }) => {
-    await takeOneThenHeldStart(page, "s9-pitch-match", singWell);
+    await takeOneThenHeldStart(page, "s3-song-stanzas", singWell);
     await page.locator('[data-view="home"]').first().click();
     await expect(page.locator("#leave-modal")).toBeVisible();
     await page.locator("#leave-save").click();
@@ -482,7 +486,7 @@ test.describe("QA-86 a rating while the next Start waits", () => {
     expect(await takeState(page), "control: the Start was abandoned").toEqual({ live: false, starting: false });
     await page.locator('.rate-btn[data-feel="ok"]').click();
     await expect(page.locator("#rate-note"), "control: take 1 was saved").toContainText("Guardado");
-    expect(await pitchFields(page, "s9-pitch-match"), "take 1's 90 % and 45-note run, not an empty game's").toEqual({ accuracy: "5", precision: "5" });
+    expect(await pitchFields(page, "s3-song-stanzas"), "take 1's 90 % in the band, not an empty game's").toEqual({ accuracy: "5", by: "game" });
   });
 });
 

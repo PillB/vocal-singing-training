@@ -1,6 +1,6 @@
 # Pitch detector: model card and real-singing benchmark
 
-Status 2026-12-01: measured on main `1421c88` (detector source unchanged
+Status 2026-12-06: measured on main `1421c88` (detector source unchanged
 since). Format after Mitchell et al., "Model Cards for Model Reporting"
 (FAT* 2019). The numbers below are generated from
 [`pitch-benchmark-vocadito.json`](pitch-benchmark-vocadito.json); the test
@@ -50,8 +50,11 @@ anatomy.
 - **Independent oracle:** mir_eval 0.8.2 recomputed VR, VFA, RPA, RCA and OA
   for all 40 recordings from the detector's own estimates: largest
   difference from our metric code 0.0 (`oracle` in the report).
-- **Baselines:** pYIN (Mauch & Dixon 2014, librosa), CREPE tiny and full
-  (Kim et al. 2018, torchcrepe, voiced at periodicity 0.21) and textbook YIN
+- **Baselines:** pYIN (Mauch & Dixon 2014, librosa, its own HMM voicing),
+  CREPE tiny and full (Kim et al. 2018, torchcrepe, voiced at torchcrepe's
+  suggested 0.21) decoded as in the paper (weighted average of the bins
+  around the peak), CREPE full also with torchcrepe's default Viterbi
+  decoder, and textbook YIN
   (de Cheveigné & Kawahara 2002), on the same recordings and annotation grid
   (`qa/eval/baselines.py`).
 
@@ -74,7 +77,44 @@ CPU: 0.22 ms a frame in Node 22 on an x86 CI-class core (one frame every
 
 ### Against other trackers
 
-<!-- BASELINES -->
+Same 40 recordings and annotation grid. RPA counts the frames each tracker
+calls voiced, as for this detector; the third column is RPA when a learned
+tracker must guess on every sung frame. "Minus this app" columns are paired
+differences in percentage points (cents for the error) with 95 % intervals
+from the paired bootstrap over recordings. Each tracker at its default
+voicing threshold (CREPE 0.21, pYIN its own HMM).
+
+| Tracker | RPA | RPA, a guess on every sung frame | OA | OA at its best threshold | VFA | median error | RPA minus this app | OA minus this app | median error minus this app |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| **This app (shipped)** | 97.5 % (96.4 % to 98.3 %) | no guess | 90.4 % | 92.6 % at 0.75 | 23.6 % | 2.8 c |  |  |  |
+| pYIN (librosa) | 98.4 % (97.7 % to 98.9 %) | 98.5 % | 88.0 % | 90.8 % at 0.1 | 32.2 % | 4.1 c | +0.8 (+0.4 to +1.5) | -2.4 (-3.8 to -1.0) | +1.3 (+1.2 to +1.4) |
+| CREPE tiny (weighted average, as in the paper) | 97.5 % (96.2 % to 98.5 %) | 97.5 % | 79.1 % | 91.7 % at 0.6 | 56.5 % | 5.5 c | -0.1 (-1.6 to +1.4) | -11.2 (-13.2 to -9.1) | +2.8 (+2.5 to +3.0) |
+| CREPE full (weighted average, as in the paper) | 98.4 % (97.7 % to 98.9 %) | 98.4 % | 82.9 % | 92.8 % at 0.7 | 47.3 % | 4.9 c | +0.8 (-0.2 to +2.1) | -7.5 (-9.2 to -5.7) | +2.2 (+1.9 to +2.4) |
+| CREPE full (Viterbi, torchcrepe default) | 98.5 % (98.0 % to 98.9 %) | 98.7 % | 87.2 % | 93.0 % at 0.7 | 34.8 % | 7.5 c | +0.9 (-0.0 to +2.1) | -3.2 (-4.7 to -1.5) | +4.8 (+4.5 to +5.0) |
+| Textbook YIN (threshold 0.1) | 90.6 % (88.3 % to 92.5 %) | no guess | 88.2 % |  | 16.4 % | 7.3 c |  |  |  |
+
+- **Pitch:** pYIN is 0.8 points better on RPA (0.4 to 1.5) and CREPE full
+  about as much, though its intervals touch zero. CREPE tiny is level. On
+  real singing the shipped detector is good, not the best.
+- **Precision when right:** this detector's median error is 2.8 cents,
+  against 4.1 for pYIN and 4.9 to 5.5 for CREPE decoded as in the paper.
+  torchcrepe's default Viterbi decoder returns a 20-cent bin plus up to
+  20 cents of random dither, so its 7.5 cents is a floor set by the
+  decoder, not by the network. Both decoders are shown so that the
+  default's dither does not make this detector look finer than it is.
+- **Silence (OA, VFA):** at the default thresholds this detector leads on OA
+  by 2.4 points over pYIN and 3 to 11 over CREPE, because CREPE calls much
+  of the silence voiced. That lead is a threshold choice, not a better
+  detector. At each tracker's best threshold on this data, OA is 92.6 %
+  here (MIN_CLARITY 0.75, every second frame), 90.8 % for pYIN, 91.7 % for
+  CREPE tiny and 92.8 % to 93.0 % for CREPE full. Picking a threshold on
+  the test set flatters every tracker the same way.
+- **Cost:** wall time for all 40 recordings on a shared 4-core container
+  with two baseline runs at once, so read the ratios, not the seconds:
+  pYIN 108 s (hop 256 samples), CREPE tiny 163 s and CREPE full 2040 s
+  (Viterbi 2215 s) at a 10 ms hop, this detector about 31 s at the
+  annotations' 5.8 ms. CREPE full is 89 MB of weights; it does not fit a
+  live loop on a low-end phone.
 
 ### Live alignment
 
@@ -193,12 +233,11 @@ rate is 4.6 %.
   device and its automatic gain.
 - **Latency** on a phone (microphone to screen) is not measured here; only
   the algorithmic half-frame and Node CPU time are.
-- **No learned model.** CREPE full is about 1 point better on RPA, at 7.5
-  cents median error against 2.8, and calls far more silence voiced. On this
-  shared 4-core container it took 1272 s for the 817 s of audio at a 10 ms
-  hop (CREPE tiny 114 s, pYIN 64 s, this detector 31 s at 5.8 ms). Whether a
-  small learned model in the browser would pay for itself on learners'
-  phones is open; the benchmark makes that comparison repeatable.
+- **No learned model.** pYIN and CREPE full are about 1 point better on
+  pitch; this detector is finer when right and cheaper. Whether a small
+  learned model in the browser (CREPE tiny, or a newer one) would pay for
+  itself on learners' phones, especially in noise, is open; the benchmark
+  makes that comparison repeatable.
 
 ## Reproduce and gate
 
@@ -206,7 +245,7 @@ rate is 4.6 %.
 # data (58 MB) and its checks: see .github/workflows/pitch-benchmark.yml
 node qa/eval/pitch-benchmark.mjs --data <vocadito> --out report.json --dump est.json
 python3 -I qa/eval/baselines.py --data <vocadito> --est est.json --report report.json --trackers "" --out oracle.json
-python3 -I qa/eval/baselines.py --data <vocadito> --trackers pyin,crepe-tiny,crepe-full --paired-with est.json --out baselines.json
+python3 -I qa/eval/baselines.py --data <vocadito> --trackers pyin,crepe-tiny,crepe-full,crepe-full-viterbi --paired-with est.json --out baselines.json
 ```
 
 A pull request that touches the detector, the engine or the benchmark runs

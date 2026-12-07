@@ -1,6 +1,6 @@
 # Release ledger — 2026-11-26
 
-## 2026-12-01 — The pitch detector on real singing (Vocadito)
+## 2026-12-07 — The pitch detector on real singing (Vocadito)
 
 Source: main `1421c88`; detector files unchanged. Evidence: a world-class-bar
 audit of the whole product found that no measurement the app shows had ever
@@ -16,8 +16,13 @@ ablations, a voicing-threshold sweep and a false-alarm error analysis.
 `qa/eval/baselines.py` scores pYIN and CREPE tiny/full on the same grid and
 checks our metric code against mir_eval (largest difference 0.0 over 40
 recordings). Results and limits: `docs/eval/PITCH-DETECTOR-MODEL-CARD.md`.
-Headline: RPA 97.5 % (96.4-98.3), level with pYIN 98.4 % and CREPE full
-98.5 %, at 2.8 cents median error against 4.1 and 7.5; OA 90.4 %.
+Headline: RPA 97.5 % (96.4-98.3), OA 90.4 %, median error 2.8 cents. pYIN
+is 0.8 points better on RPA (paired interval 0.4 to 1.5) and CREPE full about
+as much; CREPE tiny is level. When right, this detector is finer (2.8 cents
+against 4.1 for pYIN and 4.9-5.5 for CREPE decoded as in the paper). Its OA
+lead at default thresholds is a threshold choice: at each tracker's best
+threshold OA is 92.6 % here, 90.8 % pYIN, 91.7 % CREPE tiny, 92.8-93.0 %
+CREPE full.
 
 Findings handed on, not fixed here: the odd-harmonic octave-down rule costs
 0.4 points of octave-down errors on real singing (paired interval -0.8 to
@@ -48,7 +53,10 @@ PE1-PE13 for the benchmark itself. `npm run lint` passes (complexity <= 15).
 Red-team passes: malformed input (non-WAV, missing chunk, stereo 24-bit,
 moved ablation anchor), interruption/state (deterministic seeds, paired
 order check), accessibility (no UI change), numerical (mir_eval oracle,
-frame vs recording bootstrap, strict tolerance), integration/CI (workflow
+frame vs recording bootstrap, strict tolerance; torchcrepe's default
+Viterbi decoder adds up to 20 cents of random dither, which first made CREPE
+look 7.5 cents coarse and this detector finer than it is: CREPE is now also
+decoded as in the paper, without dither, and seeded), integration/CI (workflow
 permissions read-only, no expression in run bodies, checksum before unzip,
 runs only on detector paths). No page, script or stylesheet the site loads
 changed, so no aesthetic pass applies. Remaining gates: the first hosted

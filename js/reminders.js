@@ -218,10 +218,10 @@
     return now.getHours() * 60 + now.getMinutes();
   }
 
-  /** The minutes of the times that remind and have passed today. */
-  function passedMins(cfg, now) {
+  /** The minutes of the times that remind and have passed today; `extra` as activeTimes takes it (the plan's, if left out). */
+  function passedMins(cfg, now, extra) {
     const nowMin = nowMinutes(now);
-    return activeTimes(cfg).map(timeToMinutes).filter((m) => m <= nowMin);
+    return activeTimes(cfg, extra).map(timeToMinutes).filter((m) => m <= nowMin);
   }
 
   /** The minutes told today: the stored set belongs to the day it was written. */
@@ -238,9 +238,9 @@
   }
 
   /** The minutes that remind, have passed today, and are owed: in none of today's sets. */
-  function dueMins(cfg, now) {
+  function dueMins(cfg, now, extra) {
     const k = dayMarks(cfg, now);
-    return passedMins(cfg, now).filter((m) => !k.told.has(m) && !k.moved.has(m) && !k.skip.has(m));
+    return passedMins(cfg, now, extra).filter((m) => !k.told.has(m) && !k.moved.has(m) && !k.skip.has(m));
   }
 
   /**
@@ -296,12 +296,89 @@
     return { ...c, lastNotifiedDay: dayKey(now), toldMins: sorted(k.told), movedMins: sorted(k.moved), skipMins: sorted(k.skip) };
   }
 
-  /** A reminder was given, for every time owed so far today. The one writer of `toldMins`. */
+  /**
+   * Whether the plan may still turn out to allow a second time: a licence stored but not verified yet (its signature
+   * being checked, or an old or lapsed token being renewed), or an account signed in that the worker has not answered
+   * yet. Wrong either way, nothing is unlocked by this: it only says the plan read now may not be the plan.
+   */
+  function planSettling() {
+    try {
+      const lic = global.VTLicense?.getStatus?.();
+      const acct = global.VTAccount?.getState?.();
+      return !!(lic?.state === "checking" || (lic?.hasToken && !lic.pro) || (acct?.signedIn && !acct.account));
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * A reminder was given, for every time owed so far today. The one writer of `toldMins`. While the plan is still
+   * settling it covers the times owed on either plan: a Pro learner back after the 72-hour licence lapsed was told at
+   * 18:00 alone while the renewal was out, and again for 21:00 a moment later, once it came back (red team round 4,
+   * RT4-W-2). Only the times owed on the plan read now are told (isDue), so a paused time is never told by this.
+   */
   function markNotified(now = new Date()) {
     const c = getConfig();
     const k = dayMarks(c, now);
-    dueMins(c, now).forEach((m) => k.told.add(m));
+    dueMins(c, now, allowsSecondTime() || planSettling()).forEach((m) => k.told.add(m));
     write(LS_KEY, withMarks(c, k, now));
+  }
+
+  /**
+   * Whether a time became a reminder only after it had passed: `at`, the moment it did, is today and at or after
+   * the time. A time set on another day (a dialog left open across midnight) was set before any of today's passed.
+   */
+  function setLate(at, m, now) {
+    return !!at && dayKey(at) === dayKey(now) && nowMinutes(at) >= m;
+  }
+
+  /**
+   * The moment each time new to the reminders entered the fields of this opening, kept in the edit (beginEdit). It
+   * is not the moment of whatever save comes later: judged at each save, a time set at 17:58 for 18:00 was "set
+   * after it passed" by the notice box ticked at 18:00:30, and never reminded that day (red team round 4,
+   * RT4-REM-1). A time leaves the map when it leaves the fields, so a time typed again later is set again then. One
+   * that another tab put in the record before this save first saw it is not set late by this tab's clock: its mark,
+   * if any, is the stored one (see carryMarks).
+   */
+  function noteEntries(edit, stored, fields, fresh, now) {
+    const since = edit?.since || new Map();
+    const inFields = fields.map(timeToMinutes);
+    since.forEach((_, m) => inFields.includes(m) || since.delete(m));
+    const record = activeTimes(stored).map(timeToMinutes);
+    fresh.filter((m) => !since.has(m)).forEach((m) => since.set(m, record.includes(m) ? null : now));
+    return since;
+  }
+
+  /**
+   * Which passed times are not owed because the reminder was switched on after them: those up to the moment this
+   * opening switched it on (`edit.onAt`). A save switches it on when it finds the stored record off and leaves it on;
+   * a later save of the opening switches nothing (RT4-REM-1). A record found on was switched on before, here, as the
+   * dialog opened, or in another tab, whose save wrote its own marks (seenSkips): judged against the opening, a
+   * reminder switched on in another tab at 17:00 for 18:00 was switched on again by this dialog's save at 19:00, and
+   * 18:00 never came; one switched off there at 17:30 and on here at 19:00 was taken as on all along, and 18:00 told
+   * at once (the review of red team round 4, RV4-REM-2). Off and on in one opening is as if it had stayed on: switched
+   * on again while the record is still off as this opening left it (`edit.offHere`), the moment stays.
+   */
+  function switchOnLate(edit, stored, enabled, now) {
+    if (!edit) return () => !!enabled && !stored.enabled;
+    const resumed = !stored.enabled && edit.offHere;
+    if (enabled && !stored.enabled && !resumed) edit.onAt = now;
+    edit.offHere = !enabled && (!!stored.enabled || resumed);
+    return (m) => setLate(edit.onAt, m, now);
+  }
+
+  /**
+   * Today's "not owed" marks as this opening has seen them stored, whichever tab wrote them. The record keeps a mark
+   * only for a time in the fields, and only while the reminder is on, so in one opening a time taken out and put back,
+   * or the reminder switched off and on, dropped the mark another tab wrote when it switched the reminder on after
+   * that time, and the time was told at once (RV4-REM-2). A mark is for a time already passed: it holds for the day.
+   */
+  function seenSkips(edit, held, now) {
+    if (!edit) return held.skip;
+    const day = dayKey(now);
+    if (edit.seen?.day !== day) edit.seen = { day, mins: new Set() };
+    held.skip.forEach((m) => edit.seen.mins.add(m));
+    return edit.seen.mins;
   }
 
   /**
@@ -314,24 +391,32 @@
    * again (red team round 1), also after a second move in another opening. Which field holds which time decides
    * nothing: paired by the field's place, the same two times reminded twice or three times that day as the learner
    * had arranged them (the review of red team round 3, RV3-REM-1). A new time already past takes a move first, as
-   * it is not owed anyway: a later new time is silenced only when a told time is left for it, one for one. Else, a new
-   * time that has already passed is not owed today, nor is any time when the reminder is switched on after it: the
-   * first is tomorrow's. A time only "not owed" is no tell: moved on to a later time, it is owed (RT3-REM-4).
-   * `told` is today's tells as stored now, from any tab, so a time told while the dialog is open stays told; no
-   * save writes one, so another tab's save is never heard as a tell (RT3-REM-5).
+   * it is not owed anyway: a later new time is silenced only when a told time is left for it, one for one. Else, a
+   * time is not owed today when it became a reminder after it had passed: a new time set then (noteEntries), or any
+   * time when the reminder was switched on after it (switchOnLate), the first being tomorrow's. Judged at the moment
+   * it happened, not at this save (RT4-REM-1). A time only "not owed" is no tell: moved on to a later time, it is
+   * owed (RT3-REM-4). `held` is today's marks as `stored` now, from any tab: a time told while the dialog is open stays
+   * told, and no save writes a tell, so another tab's save is never heard as one (RT3-REM-5). A time in the fields
+   * keeps the "not owed" mark this opening has seen stored for it (seenSkips), as another tab that switched the
+   * reminder on after it wrote it: rebuilt from this opening alone, it was dropped, and the time told at once
+   * (RT4-REM-2). Marks of times not owed are written only while the reminder is on, and only for times in the fields.
    */
-  function carryMarks(before, fields, now, switchedOn, told) {
+  function carryMarks(before, fields, now, edit, stored, enabled) {
     const was = dayMarks(before, now);
+    const held = dayMarks(stored, now);
     const nowMin = nowMinutes(now);
     const opened = activeTimes(before).map(timeToMinutes);
     const kept = activeTimes({ times: fields }).map(timeToMinutes);
-    const left = opened.filter((m) => !kept.includes(m) && (told.has(m) || was.moved.has(m))).length;
+    const left = opened.filter((m) => !kept.includes(m) && (held.told.has(m) || was.moved.has(m))).length;
     const fresh = kept.filter((m) => !opened.includes(m));
-    const k = { told, moved: new Set(fresh.slice(0, left)), skip: new Set() };
+    const since = noteEntries(edit, stored, fields, fresh, now);
+    const seen = seenSkips(edit, held, now);
+    const switchedLate = switchOnLate(edit, stored, enabled, now);
+    const late = (m) => seen.has(m) || switchedLate(m) || (opened.includes(m) ? was.skip.has(m) : setLate(since.get(m), m, now));
+    const k = { told: held.told, moved: new Set(fresh.slice(0, left)), skip: new Set() };
     for (const m of kept) {
-      const own = opened.includes(m);
-      if (own && was.moved.has(m)) k.moved.add(m);
-      else if (!k.moved.has(m) && m <= nowMin && (!own || switchedOn || was.skip.has(m))) k.skip.add(m);
+      if (opened.includes(m) && was.moved.has(m)) k.moved.add(m);
+      else if (enabled && !k.moved.has(m) && m <= nowMin && late(m)) k.skip.add(m);
     }
     return k;
   }
@@ -342,9 +427,12 @@
    * each, so judged against the last save the told status followed the in-between values: 21:00 retyped as 22:00
    * at 19:00 passes through 13:00, which had passed and was marked told, and 22:00 took that over; a field
    * emptied on the way dropped its own. Against the opening record, any path to the same fields ends the same.
+   * `since` and `onAt` keep when its new times were set and when it switched the reminder on (RT4-REM-1); `offHere`,
+   * whether the reminder is off as this opening switched it off, and `seen`, today's stored "not owed" marks it has
+   * seen (RV4-REM-2).
    */
   function beginEdit() {
-    return { base: getConfig() };
+    return { base: getConfig(), since: new Map(), onAt: null, offHere: false, seen: null };
   }
 
   /**
@@ -382,7 +470,7 @@
     const before = edit ? edit.base : stored;
     const fields = fieldsOf(times, stored);
     const next = { ...stored, enabled: !!enabled, times: fields, browserNotify: !!browserNotify };
-    const marks = carryMarks(before, fields, now, next.enabled && !before.enabled, dayMarks(stored, now).told);
+    const marks = carryMarks(before, fields, now, edit, stored, next.enabled);
     write(LS_KEY, withMarks(next, marks, now));
     return edit ? getConfig() : settleSecondTime();
   }

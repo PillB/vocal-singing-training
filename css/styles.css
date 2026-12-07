@@ -8137,6 +8137,18 @@ body.loop-on #start-panel .loop-actions {
   border-color: var(--border);
   background: var(--bg-card);
 }
+/* Its height changes under the field being typed in: the note on the old 09:00 hides at the last key of a second
+   time, and the paused line at a first time passing through the paused one. Centred, the whole card moved, and the
+   field with it, 109 px at 375 px wide; anchored to the top, a change below a field moves only what is below it
+   (red team round 4, UX4-3). A card taller than a short window scrolls in the overlay. */
+#reminder-modal.modal-overlay {
+  place-items: start center;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+#reminder-modal .retain-panel {
+  margin-top: min(8vh, 4rem);
+}
 #reminder-modal .retain-title {
   font-size: 1.15rem;
 }

@@ -952,6 +952,251 @@ test.describe("Home and retention: red-team fixes", () => {
     });
   });
 
+  test.describe("QA-97", () => {
+    const notifs = (p) => p.evaluate(() => window.__notifs.length);
+    /** A second tab of the same browser, never seeded again: a granted notice that counts, toasts silent. */
+    async function secondTab(page) {
+      const b = await page.context().newPage();
+      await b.addInitScript(() => {
+        sessionStorage.setItem("vt_e2e", "1");
+        window.__notifs = [];
+        const N = function (title) {
+          window.__notifs.push(String(title));
+          return {};
+        };
+        Object.defineProperty(N, "permission", { get: () => "granted" });
+        N.requestPermission = async () => "granted";
+        window.Notification = N;
+      });
+      await b.setViewportSize(LAPTOP);
+      await b.goto(BASE + "/", { waitUntil: "domcontentloaded" });
+      await b.waitForFunction(() => !!window.VTApp && !!window.VTLoop && !!window.VTDays);
+      await b.clock.runFor(800);
+      return b;
+    }
+    /** The browser notice ticked in an open dialog, once its save is stored. */
+    async function tickNotice(page) {
+      await page.click("#chk-browser-notify");
+      await expect.poll(async () => (await stored(page)).browserNotify).toBe(true);
+    }
+
+    // RT4-REM-1: a time new to the reminders was "set after it passed" by the clock of whatever save came later. The
+    // 6:00 p.m. typed at 5:58 p.m. was silenced by the notice box ticked at 6:00:30 p.m. (Chrome's permission prompt
+    // answered late), and never reminded that day. It is judged when it was typed.
+    for (const [typedAt, owed] of [
+      ["2026-10-28T17:58:00-05:00", true],
+      ["2026-10-28T18:00:30-05:00", false]
+    ]) {
+      test(`QA-97 a time typed ${owed ? "before" : "after"} it passed, then the notice ticked after it: ${owed ? "told at the close" : "not owed (home-03)"}`, async ({ page }) => {
+        await page.setViewportSize(LAPTOP);
+        await boot(page, { now: "2026-10-28T17:58:00-05:00", days: ledger([-3, -2, -1]), reminders: TWO(["20:00"]), notif: true });
+        await page.click("#btn-reminder");
+        await page.clock.setSystemTime(new Date(typedAt));
+        expect((await typeIn(page, "#rem-time-1", ["06", "00", "p"])).at(-1)).toBe("18:00");
+        await page.clock.setSystemTime(new Date("2026-10-28T18:00:30-05:00"));
+        await tickNotice(page);
+        await page.keyboard.press("Escape");
+        await expect(page.locator("#reminder-modal")).toBeHidden();
+        await expect(page.locator("#btn-reminder-label"), "control: the close redrew home").toHaveText(/6:00/);
+        expect(await due(page), owed ? "the due card at the close" : "control: no due card").toBe(owed);
+        expect(await notifs(page), owed ? "one notice" : "control: no notice").toBe(owed ? 1 : 0);
+      });
+    }
+
+    // RT4-REM-2: tab A's dialog, open since 5:00 p.m., rebuilt "not owed" from its own opening, where the reminder was
+    // on: tab B had switched it off before 6:00 p.m. and on after it, and A's next save dropped that mark. B then told
+    // the 6:00 p.m. at once, a reminder switched on after its time.
+    test("QA-97 another tab switched the reminder on after its time: a save in a dialog left open does not make it owed", async ({ page }) => {
+      await page.setViewportSize(LAPTOP);
+      await boot(page, { now: "2026-10-28T17:00:00-05:00", days: ledger([-3, -2, -1]), reminders: TWO(["18:00"]), notif: true });
+      await page.click("#btn-reminder");
+      const b = await secondTab(page);
+      await page.clock.setSystemTime(new Date("2026-10-28T17:30:00-05:00"));
+      await b.click("#btn-reminder");
+      await b.click("#chk-reminders");
+      await b.click("#reminder-cancel");
+      await page.clock.runFor(300);
+      await expect(page.locator("#chk-reminders"), "control: tab A drew the reminder off").not.toBeChecked();
+      await page.clock.setSystemTime(new Date("2026-10-28T19:00:00-05:00"));
+      await b.click("#btn-reminder");
+      await b.click("#reminder-done"); // "Activar recordatorio"
+      await page.clock.runFor(300);
+      await expect(page.locator("#chk-reminders"), "control: tab A drew it on again").toBeChecked();
+      expect((await stored(page)).skipMins, "control: switched on after 6:00 p.m., not owed").toEqual([1080]);
+      await page.clock.setSystemTime(new Date("2026-10-28T19:05:00-05:00"));
+      await tickNotice(page);
+      await page.keyboard.press("Escape");
+      await page.clock.runFor(300);
+      await expect(b.locator("#chk-browser-notify"), "control: tab B drew tab A's save").toBeChecked();
+      expect((await stored(page)).skipMins, "the mark is kept").toEqual([1080]);
+      expect([await due(page), await due(b)], "no due card in either tab").toEqual([false, false]);
+      expect([await notifs(page), await notifs(b)], "no notice in either tab").toEqual([0, 0]);
+      await b.close();
+    });
+
+    test("QA-97 control: the same steps in one tab tell nothing", async ({ page }) => {
+      await page.setViewportSize(LAPTOP);
+      await boot(page, { now: "2026-10-28T17:30:00-05:00", days: ledger([-3, -2, -1]), reminders: TWO(["18:00"]), notif: true });
+      await page.click("#btn-reminder");
+      await page.click("#chk-reminders");
+      await page.click("#reminder-cancel");
+      await page.clock.setSystemTime(new Date("2026-10-28T19:00:00-05:00"));
+      await page.click("#btn-reminder");
+      await page.click("#reminder-done");
+      await page.clock.setSystemTime(new Date("2026-10-28T19:05:00-05:00"));
+      await page.click("#btn-reminder");
+      await tickNotice(page);
+      await page.keyboard.press("Escape");
+      await expect(page.locator("#reminder-modal")).toBeHidden();
+      expect((await stored(page)).skipMins).toEqual([1080]);
+      expect(await due(page)).toBe(false);
+      expect(await notifs(page)).toBe(0);
+    });
+
+    // RT4-W-2: the way in was drawn under the plan of the moment and nothing drew it again when the plan changed: a
+    // trial started here (or Salir, or a licence renewed) left "Recordatorio: 6:00 p. m." over two reminders.
+    test("QA-97 a trial started on Inicio: the way in names both times at once", async ({ page }) => {
+      await page.setViewportSize(LAPTOP);
+      await boot(page, { now: "2026-10-28T10:00:00-05:00", days: ledger([-3, -2, -1]), reminders: TWO(["18:00", "21:00"]) });
+      const label = page.locator("#btn-reminder-label");
+      await expect(label, "control: on the free plan the paused 9:00 p.m. is not named").toHaveText(/6:00/);
+      await expect(label).not.toHaveText(/9:00/);
+      expect(await page.evaluate(() => VTBilling.startTrial().ok), "control: the trial started").toBe(true);
+      await expect(label, "both times named, without leaving Inicio").toHaveText(/6:00.*9:00/);
+    });
+
+    // UX4-3: the dialog was centred, so a block appearing or hiding below the field being typed in moved the whole
+    // card, and the field with it: 109 px at 375 px wide when the note on the old 09:00 hid at the last key of a second
+    // time, 23 px down and back as the first time passed through the paused one.
+    /** The top of `watch` after each key typed into `id`, and whether `block` showed after each. */
+    async function topsWhileTyping(page, id, keys, watch, block) {
+      await page.locator(id).focus();
+      const read = () => page.evaluate(([w, b]) => ({ top: Math.round(document.querySelector(w).getBoundingClientRect().top), shown: !document.querySelector(b).hidden }), [watch, block]);
+      const seen = [await read()];
+      for (const k of keys) {
+        await page.keyboard.type(k);
+        seen.push(await read());
+      }
+      return seen;
+    }
+    for (const [name, size] of [
+      ["375x812", { width: 375, height: 812 }],
+      ["1280x720", { width: 1280, height: 720 }]
+    ]) {
+      test(`QA-97 the second time typed while the note on the old 09:00 shows: the field does not move (${name})`, async ({ page }) => {
+        await page.setViewportSize(size);
+        await enableQaPro(page);
+        await boot(page, { now: "2026-10-28T10:00:00-05:00", days: ledger([-3, -2, -1]), reminders: REMINDER_ON(["18:00", "09:00"]) });
+        await asPro(page);
+        await page.click("#btn-reminder");
+        const seen = await topsWhileTyping(page, "#rem-time-2", ["0", "8", "3", "0", "p"], "#rem-time-2", "#rem-time-2-ask");
+        expect(seen[0].shown && !seen.at(-1).shown, "control: the note showed, and hid at the last key").toBe(true);
+        expect((await stored(page)).times, "control: the time typed is kept").toEqual(["18:00", "20:30"]);
+        expect(seen.map((s) => s.top), "the field stays where it was").toEqual(seen.map(() => seen[0].top));
+        const card = await page.locator("#retain-panel").boundingBox();
+        expect(card.y, "the card starts on screen").toBeGreaterThanOrEqual(0);
+        expect(Math.abs(card.x + card.width / 2 - size.width / 2), "and stays centred across").toBeLessThanOrEqual(1);
+      });
+
+      test(`QA-97 the first time typed through the paused second time: the field does not move (${name})`, async ({ page }) => {
+        await page.setViewportSize(size);
+        await boot(page, { now: "2026-10-28T10:00:00-05:00", days: ledger([-3, -2, -1]), reminders: TWO(["18:00", "20:00"]) });
+        await page.click("#btn-reminder");
+        const seen = await topsWhileTyping(page, "#rem-time-1", ["0", "8", "3", "0"], "#rem-time-1", "#rem-time-2-paused");
+        expect(seen.map((s) => s.shown), "control: the paused line hid at 8:00 p.m. and came back at 8:03 p.m.").toEqual([true, true, false, true, true]);
+        expect(seen.map((s) => s.top), "the field stays where it was").toEqual(seen.map(() => seen[0].top));
+      });
+    }
+
+    // Found with UX4-3: centred in an overlay that did not scroll, a card taller than the window was cut at both
+    // ends, and "Listo" could not be reached at 375x560 while the note on the old 09:00 showed.
+    test("QA-97 on a short phone window the whole dialog is reachable, the note on the old 09:00 showing", async ({ page }) => {
+      await page.setViewportSize({ width: 375, height: 560 });
+      await enableQaPro(page);
+      await boot(page, { now: "2026-10-28T10:00:00-05:00", days: ledger([-3, -2, -1]), reminders: REMINDER_ON(["18:00", "09:00"]) });
+      await asPro(page);
+      await page.click("#btn-reminder");
+      await expect(page.locator("#rem-time-2-ask"), "control: the note shows").toBeVisible();
+      const top = await page.locator("#retain-panel").boundingBox();
+      expect(top.y, "the card's top is on screen").toBeGreaterThanOrEqual(0);
+      await page.locator("#reminder-done").scrollIntoViewIfNeeded();
+      await expect(page.locator("#reminder-done")).toBeInViewport();
+      await page.locator("#reminder-done").click();
+      await expect(page.locator("#reminder-modal")).toBeHidden();
+    });
+
+    /** The browser's prompt for notices, open until the test answers it in the page: `window.__answer("granted")`. */
+    const ASKS = () => {
+      let perm = "default";
+      const N = function (title) {
+        window.__notifs.push(String(title));
+        return {};
+      };
+      Object.defineProperty(N, "permission", { get: () => perm });
+      N.requestPermission = () =>
+        new Promise((resolve) => {
+          window.__answer = (a) => {
+            perm = a;
+            resolve(a);
+          };
+        });
+      window.Notification = N;
+    };
+    /** The notice box ticked in tab A's open dialog, with the browser's prompt up. */
+    async function tickWhileAsked(page) {
+      await page.addInitScript(ASKS);
+      await page.setViewportSize(LAPTOP);
+      await boot(page, { now: "2026-10-28T10:00:00-05:00", days: ledger([-3, -2, -1]), reminders: TWO(["18:00"]) });
+      await page.click("#btn-reminder");
+      await page.click("#chk-browser-notify");
+      await page.waitForFunction(() => typeof window.__answer === "function");
+    }
+    /** Run the page's clock until `fn` holds in it: the other tab's redraw waits on a timer of the page's clock. */
+    const until = (page, fn, message) =>
+      expect
+        .poll(
+          async () => {
+            await page.clock.runFor(150);
+            return page.evaluate(fn);
+          },
+          { message }
+        )
+        .toBe(true);
+
+    // RV4-REM-1 (the review of red team round 4): the notice box was read back after the browser's prompt, and a
+    // redraw while the prompt was up (another tab's save, or the plan changing) had unticked it. The learner allowed
+    // notices, the box showed unticked and none came. The answer decides the box.
+    for (const answer of ["granted", "denied"]) {
+      test(`QA-97 the notice ticked, another tab saves while the browser asks, then ${answer === "granted" ? "allowed: it is on" : "refused (control): it is off"}`, async ({ page }) => {
+        await tickWhileAsked(page);
+        const b = await secondTab(page);
+        await b.click("#btn-reminder");
+        await change(b, "#rem-time-1", "19:00");
+        await until(page, () => document.getElementById("rem-time-1").value === "19:00", "control: tab A drew tab B's save, the prompt still up");
+        await page.evaluate((a) => window.__answer(a), answer);
+        const on = answer === "granted";
+        await expect.poll(async () => (await stored(page)).browserNotify, on ? "saved on" : "control: saved off").toBe(on);
+        await expect(page.locator("#chk-browser-notify"), on ? "the box shows it on" : "control: the box shows it off").toBeChecked({ checked: on });
+        expect((await stored(page)).times, "control: tab B's time is kept").toEqual(["19:00"]);
+        await b.close();
+      });
+    }
+
+    // The answer decides the box only for the change that asked: unticked again while the prompt is up, the untick stands.
+    test("QA-97 the notice ticked, unticked while the browser asks, then allowed: the untick stands", async ({ page }) => {
+      await tickWhileAsked(page);
+      await page.click("#chk-browser-notify");
+      await expect(page.locator("#chk-browser-notify"), "control: unticked while the prompt is up").not.toBeChecked();
+      await page.evaluate(() => window.__answer("granted"));
+      await expect.poll(() => page.evaluate(() => Notification.permission), "control: the browser allowed notices").toBe("granted");
+      await page.keyboard.press("Escape");
+      await expect(page.locator("#reminder-modal")).toBeHidden();
+      expect((await stored(page)).browserNotify, "the learner's untick is saved").toBe(false);
+      await page.click("#btn-reminder");
+      await expect(page.locator("#chk-browser-notify"), "opened again, the box is unticked").not.toBeChecked();
+    });
+  });
+
   // ---------------------------------------------------------------- home-01
   test("home-01 the due-reminder text follows the language when it is switched", async ({ page }) => {
     const ES = /^(Unos minutos de voz|Hoy también cuenta|Tu estudio está listo)/;

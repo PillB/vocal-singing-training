@@ -84,8 +84,8 @@
     "sha": "6ddbb40663db0968"
   },
   "js/app.js": {
-    "v": "20261207b",
-    "sha": "00e3a3c146d89453"
+    "v": "20261207c",
+    "sha": "3f5672595818ae27"
   },
   "js/audio-recovery.js": {
     "v": "20261103c",
@@ -152,12 +152,12 @@
     "sha": "c71728a23a6aaa7d"
   },
   "js/i18n.js": {
-    "v": "20261207a",
-    "sha": "0c1689497a8d1f3b"
+    "v": "20261207b",
+    "sha": "6baeb68afc623020"
   },
   "js/keep-progress.js": {
-    "v": "20261207b",
-    "sha": "9f80fc23378b990b"
+    "v": "20261207c",
+    "sha": "8d43fcffd6377c20"
   },
   "js/license.js": {
     "v": "20261130a",

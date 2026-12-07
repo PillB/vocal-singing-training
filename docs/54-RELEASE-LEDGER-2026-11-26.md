@@ -371,3 +371,47 @@ assertions or call a serial result equivalent to a parallel performance proof.
 All six isolated C14 inputs were independently checked through JSON
 persistence against the real reader and exact retained mutation: correct
 rejects, mutant accepts; hosted integrated browser proof remains required.
+
+## Protect first run and saved progress — 2026-12-07 (gaps 15 and 17)
+
+Brief: thread 6 of the 2026-12-07 quality audit plan. Branch `claude/project-thread-c0wh8q`; lands after #66 and
+#76 (bundles), rebased and with the bundles rebuilt.
+
+| ID / screen | Actual vs expected; observed root cause | Fix / falsifiable evidence / shared path |
+| --- | --- | --- |
+| FR-01 · any save | No `navigator.storage.persist()` anywhere in `js/` (main and every open PR head): practice stayed "best effort", evictable under storage pressure and by Safari's 7-day rule. | `js/storage.js` sends `vt:saved` after a take or a recording is stored; `js/keep-progress.js` asks once per visit, never on load, not while `persisted()` is true, not after a denied permission, not within 7 days of the last request (a future-dated stamp counts as none). PS1–PS7 (spy on `StorageManager.prototype.persist` that records how many takes were stored at each call); FR1–FR6, FR3b. |
+| FR-02 · home, Safari | An iPhone learner with no account lost every take after 7 days of Safari use without a visit, unwarned. | `#keep-progress`: Safari on iPhone, iPad (also with a Mac agent and touch) and Mac only; not signed in, something saved, storage not kept; account button (history, days, plan; recordings stay on the device), Home Screen or Dock steps (the app starts empty), "Not now" for 30 days. KP1–KP6 in iPhone WebKit and Chromium; a 15-test agent matrix in Chromium; FR7–FR16. |
+| FR-03 · install | No web app manifest: nothing to install on Android, and a Home Screen icon on an iPhone opened a Safari tab. | `manifest.webmanifest` (`id`/`start_url`/`scope` `./`, standalone, 192/512/maskable), `apple-touch-icon` 180 RGB, `apple-mobile-web-app-title`; icons rendered from `icons/icon.svg` by `qa/build-icons.mjs` (the header's ♪ brand mark). Node test reads the PNGs' real sizes and the maskable safe zone; Chromium's own manifest parser must ignore nothing (control: a broken manifest is reported). The Cloudflare preview build now ships the manifest and icons byte for byte. FR24–FR25. |
+| FR-04 · toasts | A toast stood over the microphone notice (67–75 % of its area) and over its ✕, Retry and Skip; at 360 px over the home view's page-view select. | One rule in `placeToast`: never over a visible `role=alert` or a focusable control (sampled with `elementFromPoint`, so hidden parts do not count); under its usual place it moves to the first clear band, else stays announced (`role=status`) but undrawn. The redundant "allow the microphone" toast is not raised while the notice says it. `tests/helpers/toast-room.js` is an independent oracle used by five older toast specs, which now read "just under, or just under the first control there". FR17–FR19; A14, A18, A20, A28 still killed. |
+| FR-05 · exercise open | Enter on Empezar opened the exercise and left focus on `<body>` (WCAG 2.4.3). | `#ex-title` takes focus (tabindex −1, ring only on `:focus-visible`), unless a modal is open. FR20. |
+| FR-06 · microphone refused | The notice sent everyone to "the padlock", which Chrome replaced in 117 and Safari on iPhone never had. | `js/mic-help.js` names 12 browser families; the words name the control by place and label. Node fixture over real agents (fails on "candado"/"padlock"), browser copy spec; guide.html lists each browser. FR21–FR22. |
+| FR-07 · axe | No automated WCAG 2.2 A/AA scan. Found and fixed on main: the Help button's name did not contain its visible label (2.5.3), and the page-view select under the open phone menu was a 24 px target overlapped by the menu (2.5.8). | `tests/a11y-axe.spec.js` (axe-core 4.14.1): 13 states × 2 viewports × 2 languages, plus the phone "Más" menu; runs in the Chromium gate. FR23 (a nameless button) turns it red. |
+
+Alternatives and trade-offs, stated:
+
+- Persist on load (simplest) was rejected: web.dev asks for it when the user has saved something, and Firefox shows a
+  prompt that would come before the visitor knows the site. A 7-day gap between requests spares a Firefox visitor
+  who closed the prompt; in Chrome, which decides silently, it can delay a grant that later engagement would earn.
+- The notice is for Safari only. WebKit documents the 7-day rule for Safari; Chrome and Firefox on iOS and in-app
+  browsers may or may not apply it, and their menus differ, so they get no notice rather than wrong steps.
+- Export is not offered in the notice: it is Pro-only and its JSON cannot be loaded back, so it is a record, not a
+  backup. Recordings are not kept by an account (sync excludes them); the notice says so.
+- When no band is clear the toast is announced but not drawn (quiet), rather than drawn over a control. A sighted
+  learner may miss a message in that rare case; the alternative hides what they are about to press.
+- Device labels for Safari's Page Menu, iOS 26's ··· menu and Firefox's crossed-out microphone come from vendor
+  documentation, not from a physical device in this round.
+- `short_name` "Voz y canto" (11 characters) is a new short label; the full name stays "Entrenamiento vocal y de canto".
+
+Five red-team passes: (1) malformed stamps (text, future dates) → `within()` treats a future stamp as none, PS5 −365
+days; (2) races: two saves in one task, account changes during the asynchronous checks → one request (PS7, FR2), only
+the latest render writes; (3) accessibility: the notice's steps button reports `aria-expanded`, "Not now" hands focus
+to the start heading, axe passes the notice state, the toast's quiet fallback stays `role=status`; (4) platforms:
+iPadOS with a Mac agent, Playwright's WebKit with no `StorageManager`, permissions that throw → all settle;
+(5) integration and privacy: the notice reads no take itself (`VTStorage.hasSavedPractice`), sends nothing off the
+device, and is written down in the promise guards (account and plan registries, voice files).
+
+Four aesthetic passes: the notice's account note moved above its buttons so the steps open right under the button
+that opened them; Spanish step 3 names "la práctica" instead of an ambiguous "Ábrela"; the app icon became the
+header's ♪ mark (one identity on the Home Screen and in the page) with a soft shadow for the note's edge on the light
+blue; the toast's moved place on the home view was checked at 360 px (under the select, over the start panel's
+kicker text, which is not a control).

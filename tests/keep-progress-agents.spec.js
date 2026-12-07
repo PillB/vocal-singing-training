@@ -182,3 +182,19 @@ test("Safari on an iPhone, in English: the same rule and steps in English", asyn
     await context.close();
   }
 });
+
+test("Safari on an iPhone: switching the language while the notice is up says it in the new language", async ({ browser }) => {
+  const { context, page } = await pageAs(browser, IPHONE);
+  try {
+    await boot(page);
+    await saveRecordingAndReturn(page);
+    await expect(notice(page)).toContainText("7 días");
+    // At a phone's width the language button sits in the header's "Más" menu: pressed as the menu would
+    await page.evaluate(() => document.getElementById("btn-lang").click());
+    await expect(notice(page)).toContainText("7 days");
+    await expect(page.locator("#btn-keep-home")).toHaveAccessibleName("Add to Home Screen");
+    await expect(notice(page)).not.toContainText("Safari puede");
+  } finally {
+    await context.close();
+  }
+});

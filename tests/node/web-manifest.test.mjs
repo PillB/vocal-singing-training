@@ -124,27 +124,33 @@ test("every icon exists, is a PNG, and is the size it says", () => {
   }
 });
 
-test("the maskable icon keeps its drawing inside the safe zone; its corners are plain background", () => {
+test("the maskable icon keeps its drawing inside the safe zone, and fills its square", () => {
+  // The drawing is the white note of icons/icon.svg; the ground is the brand's gradient, which never comes near white
+  // (its lightest stop is #6eb4e8). So "a pixel of the drawing" is a near-white one, wherever the gradient stands.
   const icon = manifest.icons.find((i) => i.purpose === "maskable");
   const { width, height, px } = pngPixels(read(icon.src));
   const at = (x, y) => [...px.subarray((y * width + x) * 4, (y * width + x) * 4 + 4)];
-  const bg = at(0, 0);
-  // The safe zone is the centred circle of radius 40% (W3C Manifest, "icon masks"): outside it, only background
+  const drawn = (p) => p[0] > 225 && p[1] > 225 && p[2] > 225;
+  // The safe zone is the centred circle of radius 40% (W3C Manifest, "icon masks"): outside it, none of the drawing
   const cx = width / 2;
   const cy = height / 2;
   let outside = 0;
-  for (let y = 0; y < height; y += 4) {
-    for (let x = 0; x < width; x += 4) {
-      if (Math.hypot(x - cx, y - cy) <= 0.4 * width) continue;
+  let inside = 0;
+  let transparent = 0;
+  for (let y = 0; y < height; y += 2) {
+    for (let x = 0; x < width; x += 2) {
       const p = at(x, y);
-      if (p.some((v, k) => Math.abs(v - bg[k]) > 24)) outside++;
+      if (p[3] !== 255) transparent++;
+      if (!drawn(p)) continue;
+      if (Math.hypot(x - cx, y - cy) <= 0.4 * width) inside++;
+      else outside++;
     }
   }
   assert.equal(outside, 0, `${outside} sampled pixels of the drawing are where a mask may cut`);
-  assert.equal(bg[3], 255, "opaque: a maskable icon fills its square");
-  // Control: the drawing is there (a plain square would pass the test above)
-  const centre = at(Math.round(cx), Math.round(cy * 0.9));
-  assert.ok(centre.some((v, k) => Math.abs(v - bg[k]) > 24), "the centre is not background");
+  assert.equal(transparent, 0, "opaque: a maskable icon fills its square");
+  // Control: the drawing is there (a plain square would pass the test above), and the corners are ground, not drawing
+  assert.ok(inside > 500, `the note is drawn (${inside} sampled pixels)`);
+  assert.ok(![at(0, 0), at(width - 1, 0), at(0, height - 1), at(width - 1, height - 1)].some(drawn), "the corners are the ground");
 });
 
 test("an iPhone gets its own Home Screen icon and title, which Safari reads from the page, not the manifest", () => {

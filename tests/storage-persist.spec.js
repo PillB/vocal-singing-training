@@ -173,9 +173,11 @@ test("PS4 a kept recording is a first save too", async ({ page }) => {
 
 for (const [days, asks] of [
   [6, false],
-  [8, true]
+  [8, true],
+  // A stamp from the future (the device's clock was a year ahead when it was written): not a request made "now"
+  [-365, true]
 ]) {
-  test(`PS5 the last request was ${days} days ago: ${asks ? "asked again (a week has passed)" : "not asked again within the week"}`, async ({ page }) => {
+  test(`PS5 the last request was ${days} days ago: ${asks ? "asked again (not within the past week)" : "not asked again within the week"}`, async ({ page }) => {
     await boot(page, { askedDaysAgo: days });
     await practiseAndRate(page);
     expect(await takes(page), "precondition: the take was stored").toBe(1);

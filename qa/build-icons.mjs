@@ -24,7 +24,8 @@ const svg = readFileSync(new URL("icons/icon.svg", ROOT), "utf8");
 function variant({ round = 0, scale = 1 }) {
   let out = svg;
   if (round) out = out.replace('<rect id="ground" width="512" height="512"', `<rect id="ground" width="512" height="512" rx="${512 * round}"`);
-  if (scale !== 1) out = out.replace('<g id="art"', `<g id="art" transform="translate(256 256) scale(${scale}) translate(-256 -256)"`);
+  // The drawing keeps its own transform (its centring) inside the scale
+  if (scale !== 1) out = out.replace('<g id="art"', `<g transform="translate(256 256) scale(${scale}) translate(-256 -256)"><g id="art"`).replace("</g>\n</svg>", "</g></g>\n</svg>");
   return out;
 }
 
@@ -67,7 +68,7 @@ async function render(page, icon) {
   return page.evaluate(
     async ({ source, size }) => {
       const img = new Image();
-      img.src = "data:image/svg+xml;base64," + btoa(source);
+      img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(source);
       await img.decode();
       const canvas = document.createElement("canvas");
       canvas.width = size;

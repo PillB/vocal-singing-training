@@ -103,7 +103,9 @@ test("busy, denied, missing, and delayed microphones show distinct guidance befo
   expect(await page.evaluate(() => window.__captureAttempts)).toBe(1);
   await page.evaluate(() => { window.__captureFailure = "NotAllowedError"; });
   await page.locator("#btn-mic-retry").click();
-  await expect(page.locator("#mic-blocked-text")).toContainText("address bar");
+  // Refused: how to allow it, in this browser's own words (js/mic-help.js: Safari on a Mac has no padlock or site
+  // button in its address bar, so "address bar" is not in every browser's sentence)
+  await expect(page.locator("#mic-blocked-text")).toContainText("To allow it");
   expect(await page.evaluate(() => window.__captureAttempts)).toBe(2);
   await page.evaluate(() => { window.__captureFailure = "NotFoundError"; });
   await page.locator("#btn-mic-retry").click();

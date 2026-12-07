@@ -170,3 +170,61 @@ test("1280x800: a control in the row's middle sends even the row's own message u
   const chip = await page.locator("#row-chip").boundingBox();
   expect(chip.width, "control: the chip is drawn").toBeGreaterThan(0);
 });
+
+test("1280x800: keyboard focus on a control drawn under the toast after it stood moves the toast off it (WCAG 2.4.11)", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await boot(page);
+  await page.locator("#btn-next-step").click();
+  await expect(page.locator("#view-exercise")).toHaveClass(/active/);
+  await page.evaluate(() => sessionStorage.removeItem("vt_e2e"));
+  await watchToasts(page);
+  await page.evaluate(() => window.VTToast("Guardado", { durationMs: 20000 }));
+  await page.waitForTimeout(300);
+  // A control appears where the toast already stands (as a menu or a chip would), after the toast was placed
+  await page.evaluate(() => {
+    const r = document.getElementById("toast").getBoundingClientRect();
+    const b = document.createElement("button");
+    b.type = "button";
+    b.id = "late-control";
+    b.textContent = "Nuevo";
+    b.style.cssText = `position:fixed;left:${r.left + 4}px;top:${r.top + 2}px;width:${Math.max(40, r.width - 8)}px;height:${Math.max(24, r.height - 4)}px;z-index:5`;
+    document.body.appendChild(b);
+  });
+  const before = await page.evaluate(() => window.__toastHits.length);
+  // From the keyboard: its ring shows (:focus-visible), which is when the person needs to see it
+  await page.keyboard.press("Shift");
+  await page.locator("#late-control").focus();
+  expect(await page.locator("#late-control").evaluate((b) => b.matches(":focus-visible")), "control: focus came as keyboard focus").toBe(true);
+  await page.waitForTimeout(300);
+  const hits = await page.evaluate(() => window.__toastHits);
+  expect(hits.length, "the toast was placed again").toBeGreaterThan(before);
+  const last = hits[hits.length - 1];
+  expect(last.covered, `the toast ${last.box} still covers ${JSON.stringify(last.covered)}`).toEqual([]);
+});
+
+test("1280x800: a mouse press on a control leaves the toast where it stands", async ({ page }) => {
+  // Re-placed on every focus, the toast moved between the press on ▶ Start and its release in WebKit, and the click
+  // never reached Start (tests/safari-mobile-recovery.spec.js "says nothing on the next take", 3 runs in 4)
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await boot(page);
+  await page.locator("#btn-next-step").click();
+  await expect(page.locator("#view-exercise")).toHaveClass(/active/);
+  await page.evaluate(() => {
+    sessionStorage.removeItem("vt_e2e");
+    const b = document.createElement("button");
+    b.type = "button";
+    b.id = "plain-control";
+    b.textContent = "Nada";
+    b.style.cssText = "position:fixed;left:8px;bottom:8px;z-index:5";
+    document.body.appendChild(b);
+  });
+  await watchToasts(page);
+  await page.evaluate(() => window.VTToast("Guardado", { durationMs: 20000 }));
+  await page.waitForTimeout(300);
+  const before = await page.evaluate(() => window.__toastHits.length);
+  expect(before, "control: the toast was placed").toBeGreaterThan(0);
+  await page.locator("#plain-control").click();
+  await expect(page.locator("#plain-control"), "control: the press gave it focus").toBeFocused();
+  await page.waitForTimeout(300);
+  expect(await page.evaluate(() => window.__toastHits.length), "no placement between press and release").toBe(before);
+});

@@ -1196,7 +1196,7 @@
       "keep.steps.ios1": "Toca Compartir. En iOS 26 está en el menú ···, a la derecha de la dirección.",
       "keep.steps.ios2": "Elige «Agregar a inicio» y toca Agregar.",
       "keep.steps.mac1": "En la barra de menús, elige Archivo → Añadir al Dock.",
-      "keep.steps.open": "Ábrela siempre desde ese icono: así no se borra a los 7 días.",
+      "keep.steps.open": "Abre la práctica siempre desde ese icono: así no se borra a los 7 días.",
       "keep.steps.empty": "Empieza vacía: entra allí con tu cuenta para traer tu historial.",
       "mic.blocked.retry": "Reintentar",
       "mic.blocked.interrupted": "iPhone o Safari interrumpió el micrófono (por bloqueo, otra app o cambio de audio). Toca Reintentar para volver a escucharte.",

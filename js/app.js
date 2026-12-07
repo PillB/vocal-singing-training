@@ -227,8 +227,7 @@
   }
 
   /** The part of `el` that is on top, sampled every few px (elementFromPoint looks through the toast), or null. */
-  function visiblePart(el) {
-    const r = el.getBoundingClientRect();
+  function visiblePart(el, r = el.getBoundingClientRect()) {
     const x0 = Math.max(0, r.left + 1);
     const x1 = Math.min(innerWidth, r.right - 1);
     const y0 = Math.max(0, r.top + 1);
@@ -261,28 +260,48 @@
    * A heading given focus when its screen opens (#ex-title, tabindex -1) is not
    * a control: a short message may take its place in the row for its few
    * seconds, as before, and a screen reader has already read the heading.
+   *
+   * Only what could meet the toast where it stands or lower is sampled: the
+   * column under its box, down to the window's bottom. Sampling every control
+   * of the page took 23 ms a placement on the home view at 1280 px (a page of
+   * 208 controls), and a toast is placed again on every animationend.
    */
-  function toastKeepOut(el) {
+  function toastKeepOut(el, box) {
     const boxes = [];
     for (const k of document.querySelectorAll(TOAST_KEEP_OUT)) {
       if (el.contains(k) || k.disabled) continue;
-      const box = visiblePart(k);
-      if (box) boxes.push(box);
+      const r = k.getBoundingClientRect();
+      if (r.right <= box.left || r.left >= box.right || r.bottom <= box.top || r.top >= innerHeight) continue;
+      const part = visiblePart(k, r);
+      if (part) boxes.push(part);
     }
     return boxes;
   }
 
   const boxesMeet = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
 
-  function toastCoversAny(el, boxes = toastKeepOut(el)) {
+  /** Focus from the keyboard (its ring shows) on an element the toast stands over. */
+  function focusUnderToast(el, target) {
+    if (!(target instanceof Element) || el.contains(target)) return false;
+    let keyboard = false;
+    try {
+      keyboard = target.matches(":focus-visible");
+    } catch {
+      /* a browser without :focus-visible: every focus counts */
+      keyboard = true;
+    }
+    return keyboard && boxesMeet(settledToastBox(el), target.getBoundingClientRect());
+  }
+
+  function toastCoversAny(el) {
     const box = settledToastBox(el);
-    return boxes.some((b) => boxesMeet(box, b));
+    return toastKeepOut(el, box).some((b) => boxesMeet(box, b));
   }
 
   /** Under its usual place, the toast moves down to the first clear band, or is only read out. */
   function keepToastClear(el) {
-    const boxes = toastKeepOut(el);
     const box = settledToastBox(el);
+    const boxes = toastKeepOut(el, box);
     if (!boxes.some((b) => boxesMeet(box, b))) return;
     const h = box.bottom - box.top;
     for (let top = Math.ceil(box.top); top + h <= innerHeight - 4; top += 4) {
@@ -335,8 +354,14 @@
       if (el && el.classList.contains("show")) placeToast(el);
     };
     window.addEventListener("resize", again);
-    // Keyboard focus moving under it, and the page scrolling under it: placed again once the scroll rests
-    document.addEventListener("focusin", again);
+    // Keyboard focus landing on a control under it (one drawn after it was placed: WCAG 2.4.11). Only then: placed
+    // again on every focus, a mouse press on Start moved the toast between press and release in WebKit, and the
+    // click never reached Start (tests/safari-mobile-recovery.spec.js "says nothing on the next take", 3 runs in 4).
+    document.addEventListener("focusin", (e) => {
+      const el = $("#toast");
+      if (el && el.classList.contains("show") && focusUnderToast(el, e.target)) placeToast(el);
+    });
+    // The page scrolling under it: placed again once the scroll rests
     let rest = 0;
     window.addEventListener(
       "scroll",

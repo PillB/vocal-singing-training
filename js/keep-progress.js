@@ -70,7 +70,11 @@
     }
   }
 
-  const within = (key, ms) => Date.now() - readStamp(key) < ms;
+  /** A stamp less than `ms` old. One from the future (a clock set wrong, then put right) counts as none, not as for ever. */
+  function within(key, ms) {
+    const age = Date.now() - readStamp(key);
+    return age >= 0 && age < ms;
+  }
 
   /** True when the browser already keeps this site's storage (persistent mode). */
   function isKept() {

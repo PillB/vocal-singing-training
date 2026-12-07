@@ -413,6 +413,19 @@ also saw it in CI on main. This branch's own fix was dropped in the merge
 of main in favour of that one; the 401 case and #69's tests pass on the
 merged tree.
 
+A shared-path regression CI found after the merge: the macOS WebKit job's
+"native select regression must be detected" step (qa/check-safari-selector.sh)
+plants SL1 in css/site-version.css and expects the device test to fail. That
+stylesheet is now a member of css/bundles/app.css, so the planted rule never
+reached the page: all 79 layout tests passed, SL1 "survived" and the job
+read red for a defect it never saw. The check now plants through
+qa/mutate.mjs plantMutant (the edit, then the bundles rebuilt, as tryMutant
+does for a browser mutant) and builds them back when it puts the source
+back. Locally the planted rule is in the rebuilt bundle and the tree comes
+back clean; tests/node/mutant-rebuild.test.mjs holds it with the control
+that a member written alone leaves the bundle unchanged, and MR3 (lint set)
+is killed. The WebKit run itself is CI's: this container has no WebKit.
+
 Simulated source drift: a member edited without a rebuild fails
 `npm run lint` (`qa/build-bundles.mjs --check`) by name, on a tree of its
 own in tests/node/build-bundles.test.mjs; a browser mutant on a member is
@@ -420,7 +433,7 @@ judged on a bundle rebuilt from it and the tree is rebuilt after
 (qa/mutate.mjs needsRebuild, tests/node/mutant-rebuild.test.mjs).
 
 Mutants (all killed): BB1-BB12, RL1-RL7, PB1-PB4, PS1-PS2, BH1-BH5,
-MR1-MR2 (lint set) and D89-D99 (boot set), with D34, D55, D56, D79-D82
+MR1-MR3 (lint set) and D89-D99 (boot set), with D34, D55, D56, D79-D82
 re-anchored on the bundled page. Full Chromium suite before the last fixes: 2,406 passed, 25 failed. Twenty-four were tests that read the exercise runtime before it arrived, a deep link under a held clock, and the egress control's choice of file; fixed, their 13 files rerun: 251 of 253 pass, and runtime-gate 6 of 6. Of the two left, the toast placement case passes alone (its file was edited mid-run), and the sound-paused banner at 320x568 fails the same way on main 1421c88 in this container (pre-existing, environment-dependent geometry; not touched here). s14 staccato failed once under full-suite load and passed on rerun. The full run on 9056f4d: 2,431 passed, 2 failed, the banner case above and the claim race below.
 
 Red-team passes: (1) failure paths: a member that throws, a bundle that

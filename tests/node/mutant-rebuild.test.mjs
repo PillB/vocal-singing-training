@@ -5,7 +5,10 @@
 //   - the bundles not rebuilt after the defect is planted (the command sees the old bundle);
 //   - the bundles left built from the defect after the run (the next mutant, and the tree, run a mutated page);
 //   - a defect the build cannot build judged as killed or survived instead of reported;
-//   - Node mutants rebuilt for nothing (their tests read the sources; hundreds of them run per CI job).
+//   - Node mutants rebuilt for nothing (their tests read the sources; hundreds of them run per CI job);
+//   - a mutant planted for a check that runs its own command (qa/check-safari-selector.sh, SL1 on a stylesheet in
+//     css/bundles/app.css) written to its member alone: the page never shows it, SL1 "survives", and CI reads red for a
+//     defect it never saw (PR #76's first safari-layout run).
 // The command here is a tiny Node script that exits 0 only when the built bundle holds the planted text, so SURVIVED
 // proves the rebuild happened before it ran. It names "playwright" as an argument: that is what marks a browser run.
 import test from "node:test";
@@ -14,7 +17,7 @@ import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeF
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
-import { needsRebuild, tryMutant } from "../../qa/mutate.mjs";
+import { MUTANTS, needsRebuild, plantMutant, tryMutant } from "../../qa/mutate.mjs";
 
 const REPO = path.resolve(path.dirname(new URL(import.meta.url).pathname), "../..");
 
@@ -64,4 +67,34 @@ test("a mutant on a file in no bundle, or on the page, is not rebuilt for", () =
   assert.equal(needsRebuild({ file: "index.html", from: "x", to: "y", cmd: bundleHas("x") }, root), false);
   assert.equal(needsRebuild({ file: "js/other.js", from: "x", to: "y", cmd: bundleHas("x") }, root), false);
   assert.equal(needsRebuild({ file: "index.html", from: "x", to: "y", also: [{ file: "js/a.js", from: "a", to: "b" }], cmd: bundleHas("x") }, root), true, "an also edit on a member counts");
+});
+
+test("a mutant planted for a check of its own reaches the bundle the page runs", () => {
+  const root = tree();
+  const m = { name: "t", file: "js/a.js", from: "safe-a", to: "bad-a", cmd: bundleHas("bad-a") };
+  assert.equal(plantMutant(m, root), true);
+  assert.match(readFileSync(path.join(root, "js/a.js"), "utf8"), /bad-a/);
+  assert.match(readFileSync(path.join(root, "js/bundles/core.js"), "utf8"), /bad-a/, "the bundle was built from the planted member");
+});
+
+test("control: the same edit written to the member alone leaves the bundle as it was, so the test above can fail", () => {
+  const root = tree();
+  const bundle = readFileSync(path.join(root, "js/bundles/core.js"), "utf8");
+  writeFileSync(path.join(root, "js/a.js"), "window.a = 'bad-a';\n");
+  assert.equal(readFileSync(path.join(root, "js/bundles/core.js"), "utf8"), bundle);
+  assert.doesNotMatch(bundle, /bad-a/);
+});
+
+test("a mutant whose anchor is lost plants nothing", () => {
+  const root = tree();
+  const before = snapshot(root);
+  assert.equal(plantMutant({ name: "t", file: "js/a.js", from: "not-there", to: "bad-a", cmd: bundleHas("bad-a") }, root), false);
+  assert.deepEqual(snapshot(root), before);
+});
+
+test("the Safari selector mutant plants its defect in a member of the stylesheet bundle, so its check must rebuild", () => {
+  const sl1 = MUTANTS["safari-layout"][0];
+  assert.equal(sl1.file, "css/site-version.css");
+  assert.equal(needsRebuild(sl1, REPO), true, "SL1 is judged in a browser on a member of css/bundles/app.css");
+  assert.match(readFileSync(path.join(REPO, "qa/check-safari-selector.sh"), "utf8"), /plantMutant\(MUTANTS\['safari-layout'\]\[0\]\)/, "the check plants SL1 through plantMutant");
 });

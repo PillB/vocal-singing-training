@@ -594,6 +594,7 @@ export const MUTANTS = {
     ["BH5 a routed runtime loses the close of its build's block: it no longer parses, and the test runs no runtime", "tests/helpers/bundles.js", "tail + (last ? end : \"\") + ask", "tail + ask", ["tests/node/bundle-helper.test.mjs"]],
     ["MR1 a browser mutant on a bundle's member is judged on the bundle built before it: it survives unseen", "qa/mutate.mjs", "    if (rebuild && !buildBundles(root)) return \"UNBUILT\";\n", "", ["tests/node/mutant-rebuild.test.mjs"]],
     ["MR2 the bundles are left built from the last mutant: the tree, and the next set, run a mutated page", "qa/mutate.mjs", "    originals.forEach((src, f) => writeFileSync(f, src));\n    if (rebuild && !buildBundles(root)) throw", "    originals.forEach((src, f) => writeFileSync(f, src));\n    if (false) throw", ["tests/node/mutant-rebuild.test.mjs"]],
+    ["MR3 a mutant planted for a check of its own (SL1) is not built into the page: it survives unseen, and the check reads red for a defect it never saw", "qa/mutate.mjs", "  mutated.forEach((src, f) => writeFileSync(f, src));\n  if (needsRebuild(m, root) && !buildBundles(root)) throw", "  mutated.forEach((src, f) => writeFileSync(f, src));\n  if (false) throw", ["tests/node/mutant-rebuild.test.mjs"]],
   ].map(([name, file, from, to, only]) => ({ name, file, from, to, cmd: node(only || LINT_TESTS) })),
   // What a pitch frame may score (PR #25's grace-held label, the s9 challenge).
   scoring: [
@@ -2727,6 +2728,20 @@ export function needsRebuild(m, root = process.cwd()) {
   const cfg = JSON.parse(readFileSync(path.join(root, "qa/bundles.json"), "utf8"));
   const members = new Set(cfg.bundles.flatMap((b) => b.members).concat("qa/bundles.json"));
   return mutantEdits(m, root).some((e) => members.has(path.relative(root, e.file).split(path.sep).join("/")));
+}
+
+/**
+ * Plant a mutant for a check that runs and judges its own command (qa/check-safari-selector.sh, which reads a JSON
+ * report tryMutant does not keep): its edits written, then the bundles rebuilt from them when a browser judges it on a
+ * bundle's member, as tryMutant does. The caller puts the sources back and builds the bundles again. False when an
+ * anchor is lost (nothing written); throws when the planted defect does not build.
+ */
+export function plantMutant(m, root = process.cwd()) {
+  const mutated = mutatedTexts(m, root);
+  if (!mutated) return false;
+  mutated.forEach((src, f) => writeFileSync(f, src));
+  if (needsRebuild(m, root) && !buildBundles(root)) throw new Error(`the bundles did not build with ${m.name} planted:\n${lastFailure}`);
+  return true;
 }
 
 /** Build the bundles from the sources as they stand; false (and the reason in lastFailure) when they do not build. */

@@ -1,7 +1,9 @@
 # First load: bundled scripts, a lazy exercise runtime and a CI budget
 
 2026-12-07. Branch `claude/project-thread-llgtnk`. The asset manifest this
-round writes is the one PR #70 (`qa/build-artifact.mjs`) reads.
+round writes is the one PR #70 (`qa/build-artifact.mjs`) would read; #70 is
+shelved for now, and if it returns it inlines the lazy runtime after
+`core.js` itself (its build refuses a script held in a `<template>`).
 
 ## The problem, measured
 
@@ -161,7 +163,9 @@ Not measured, rejected on their face:
 - `tests/node/perf-budget.test.mjs`: the line's constants, the median, what
   counts as first-load JavaScript, the gate's verdicts, the job summary, the
   server.
-- Mutants in `qa/mutate.mjs` (sets `lint` and `boot`): BB1-BB10, RL1-RL5,
-  PB1-PB4, PS1-PS2, BH1-BH4, MR1-MR2, D89-D99. A browser mutant that edits a
-  bundle member rebuilds the bundles before its tests and after (`needsRebuild`).
+- Mutants in `qa/mutate.mjs` (sets `lint` and `boot`): BB1-BB12, RL1-RL7,
+  PB1-PB4, PS1-PS2, BH1-BH5, MR1-MR3, D89-D99. A browser mutant that edits a
+  bundle member rebuilds the bundles before its tests and after (`needsRebuild`),
+  and so does the macOS WebKit check that runs SL1 on its own
+  (`qa/check-safari-selector.sh`, through `plantMutant`).
 - CI: the `perf-budget` job in `.github/workflows/quality.yml`.

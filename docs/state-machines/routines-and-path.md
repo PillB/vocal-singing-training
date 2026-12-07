@@ -2,22 +2,22 @@
 
 This part of the app keeps track of what a learner practised and when: the guided routine they are walking through,
 which local calendar days counted as practice, the rest days that bridge a missed day, the daily loop's memory (the
-routine size, the weekly goal, surprises and milestones), the practice reminder, the Tu camino logros and stages
-with which of them were already shown, and the report dialog and scoring that sit beside them. Each tab holds in
-memory the "¿Terminar la rutina?" question (`js/app.js:2115`), the reminder banner (`state.remindDue`,
-`js/app.js:8735-8743`), the rest-day notice already told (`lastRest`, `js/daily-loop.js:288`), Tu camino's watcher,
-lingering labels and handover memory (`js/voice-path.js:581-585`, `:1087-1094`) and the report form
-(`js/reports.js:455`). sessionStorage, also per tab, holds `vt_path_takes_v1` (`js/voice-path.js:537`),
-`vt_report_draft_v1` (`js/reports.js:35`), `vt_value_prompt_<id>` (`js/value-pulse.js:511-513`) and `vt_wb_dismiss`
-(`js/app.js:8694`). localStorage, shared by every tab of the browser, holds `vt_session_v1` (one per browser,
-`js/storage.js:10`, `:391-397`), `vt_reminders_v1` (one per browser, `js/reminders.js:14`), `vt_ab_v1` (experiment
-arms, `js/experiments.js:25`), and per profile `vt_days_v1`, `vt_loop_v1`, `vt_achievements_v1` and `vt_goals_v1`
-(`js/storage.js:8-22`; a profile other than the main one reads `vt_prof_<id>_<key>`, `js/storage.js:127-131`).
-IndexedDB holds the recordings Historial lists (`js/app.js:6909`). The worker keeps, per account, the D1 `progress`
-row, whose synced bag carries `days`, `loop`, `achievements` and `goals` (`js/sync.js:1028-1038`,
-`workers/entitlements/src/schema.js:144`), and the D1 `reports` table (`workers/entitlements/src/schema.js:239`). No
-KV key is involved in this part. Checked on 2026-11-26 against branch `claude/project-thread-0x2uc3`, which is main
-plus the open PR #59; every line number below is that branch's.
+routine size, the weekly goal, surprises and milestones), the practice reminder, the Tu camino logros and stages with
+which of them were already shown, and the report dialog and scoring that sit beside them. Each tab holds in memory the
+"¿Terminar la rutina?" question (`js/app.js:2115`), the reminder banner (`state.remindDue`, `js/app.js:8735-8743`), the
+rest-day notice already told (`lastRest`, `js/daily-loop.js:288`), Tu camino's watcher, lingering labels and handover
+memory (`js/voice-path.js:581-585`, `:1087-1094`) and the report form (`js/reports.js:455`). sessionStorage, also per
+tab, holds `vt_path_takes_v1` (`js/voice-path.js:537`), `vt_report_draft_v1` (`js/reports.js:35`),
+`vt_value_prompt_<id>` (`js/value-pulse.js:511-513`) and `vt_wb_dismiss` (`js/app.js:9310`, `:9594`). localStorage,
+shared by every tab of the browser, holds `vt_session_v1` (one per browser, `js/storage.js:10`, `:391-397`),
+`vt_reminders_v1` (one per browser, `js/reminders.js:14`), `vt_ab_v1` (experiment arms, `js/experiments.js:25`), and per
+profile `vt_days_v1`, `vt_loop_v1`, `vt_achievements_v1` and `vt_goals_v1` (`js/storage.js:8-22`; a profile other than
+the main one reads `vt_prof_<id>_<key>`, `js/storage.js:127-131`). IndexedDB holds the recordings Historial lists
+(`js/app.js:7249`). The worker keeps, per account, the D1 `progress` row, whose synced bag carries `days`, `loop`,
+`achievements` and `goals` (`js/sync.js:1043-1046`, `workers/entitlements/src/schema.js:161`), and the D1 `reports`
+table (`workers/entitlements/src/schema.js:256`). No KV key is involved in this part. Checked on 2026-11-26 against
+branch `claude/project-thread-0x2uc3`, which is main plus the open PR #59; every line number below is that branch's. The
+storage citations in this paragraph, and the citations QA-98 corrected below, are of commit `7e09247` (2026-12-01).
 
 In the diagrams, blue states are written to storage (localStorage, sessionStorage or D1) and white states are held
 in memory or derived on each read. A note in each diagram says whether its states are kept per tab, per browser, per
@@ -851,8 +851,8 @@ stateDiagram-v2
 (`js/app.js:6949`).
 
 **Talks to, and the copy it can disagree with.** `renderHistory` and `VTSiteLayout.openProgress`
-(`js/app.js:8531-8541`). A slow IndexedDB read of the recordings (`js/app.js:6909`) can outlast the 4 seconds, and
-then the card is drawn without the jump. Per page only.
+(`js/app.js:8531-8541`). A slow IndexedDB read of the recordings (`js/app.js:7249`) can outlast the 4 seconds, and then
+the card is drawn without the jump. Per page only.
 
 ### P8. Historial and the design-b progress tabs
 
@@ -1172,5 +1172,5 @@ inventory's scenario must find a labelled row for `breath:5`, and the other trac
   form. Not harmless: SM-PTH-04.
 - **Scale "not rated"** (P10). Unreachable from the form, whose scales always hold a value (`js/metrics.js:71-75`).
   Harmless dead branch.
-- **Historial load error** (P8). Reached only if drawing throws; a failed recordings read is caught and drawn as none
-  (`js/app.js:6909-6912`, `:6953-6956`). Harmless.
+-  **Historial load error** (P8). Reached only if drawing throws; a failed recordings read is caught and drawn as none
+  (`js/app.js:7249-7252`, `:7294-7296`). Harmless.

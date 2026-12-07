@@ -1,27 +1,28 @@
 # Worker accounts, events and the admin page
 
-This part of the app keeps track of who may sign in and how (login codes, sessions, accounts and their
-identities), the practice each account has stored, the anonymous statistics and experiment exposures, the problem
-reports and how the owner triages them, the Pro the owner hands out (grants and gift codes), and whether the worker
-and its operations are healthy. Almost all of it lives in the worker's D1 database (`workers/entitlements/src/schema.js:44-292`),
-in the tables `accounts`, `identities`, `sessions`, `login_codes`, `progress`, `rate_limits`, `events`, `exposures`,
-`ingest_daily`, `reports`, `grants`, `gift_codes`, `gift_redemptions`, `license_links`, `health_flags` and
-`schema_meta`. The KV namespace `ENTITLEMENTS` holds a health flag under `health:flag:<name>` when D1 refuses it
-(`workers/entitlements/src/db.js:723-765`). The paid records the admin lookup reads come from the payment ledger,
-D1 `ledger_kv` first and KV after it (`workers/entitlements/src/ledger.js:183-194`,
-`workers/entitlements/src/grants.js:840-845`); the payment machines themselves are documented with the payment
-findings, not here. The worker isolate's memory holds only caches, among them the schema
-memo `schemaReady` (`workers/entitlements/src/db.js:15`) and the Google key cache
-(`workers/entitlements/src/google.js:34`). In the browser, `admin.html` keeps its gate, its lists and their request
-numbers in page memory, one copy per tab (`js/admin.js:863-865`, `:1782-1788`, `:1974-1980`,
-`js/admin-layouts.js:161`, `:529`). It reads the session from the localStorage key `vt_account_session_v1` through
-`js/account.js` (`js/account.js:23`) and the language from `vt_lang` (`js/admin.js:666`), both shared by every tab of
-the browser. The learner's sign-in code step lives only in the DOM (`js/app.js:10485`). Nothing in this part uses
-sessionStorage or IndexedDB; recordings never reach the worker (`workers/entitlements/src/progress.js:14-15`). GitHub
-holds the health alarm's state as repository variables and an open issue (`.github/workflows/health-ping.yml:9-13`,
-`:128-178`). Checked on 2026-11-26 against branch `claude/project-thread-0x2uc3`, which is main plus the open PR #59;
-every line number below is that branch's. The client side of the session and the admin gate is also drawn in
-[accounts-and-sync.md](accounts-and-sync.md), and issues found there are cited by their SM-ACC and SM-SYN numbers.
+This part of the app keeps track of who may sign in and how (login codes, sessions, accounts and their identities), the
+practice each account has stored, the anonymous statistics and experiment exposures, the problem reports and how the
+owner triages them, the Pro the owner hands out (grants and gift codes), and whether the worker and its operations are
+healthy. Almost all of it lives in the worker's D1 database (`workers/entitlements/src/schema.js:44-292`), in the tables
+`accounts`, `identities`, `sessions`, `login_codes`, `progress`, `rate_limits`, `events`, `exposures`, `ingest_daily`,
+`reports`, `grants`, `gift_codes`, `gift_redemptions`, `license_links`, `health_flags` and `schema_meta`. The KV
+namespace `ENTITLEMENTS` holds a health flag under `health:flag:<name>` when D1 refuses it
+(`workers/entitlements/src/db.js:721-772`). The paid records the admin lookup reads come from the payment ledger, D1
+`ledger_kv` first and KV after it (`workers/entitlements/src/ledger.js:183-194`,
+`workers/entitlements/src/grants.js:831-842`); the payment machines themselves are documented with the payment findings,
+not here. The worker isolate's memory holds only caches, among them the schema memo `schemaReady`
+(`workers/entitlements/src/db.js:15`) and the Google key cache (`workers/entitlements/src/google.js:34`). In the
+browser, `admin.html` keeps its gate, its lists and their request numbers in page memory, one copy per tab
+(`js/admin.js:863-865`, `:1782-1788`, `:1974-1980`, `js/admin-layouts.js:161`, `:529`). It reads the session from the
+localStorage key `vt_account_session_v1` through `js/account.js` (`js/account.js:23`) and the language from `vt_lang`
+(`js/admin.js:668`), both shared by every tab of the browser. The learner's sign-in code step lives only in the DOM
+(`js/app.js:11535-11560`). Nothing in this part uses sessionStorage or IndexedDB; recordings never reach the worker
+(`workers/entitlements/src/progress.js:14-15`). GitHub holds the health alarm's state as repository variables and an
+open issue (`.github/workflows/health-ping.yml:9-13`, `:128-178`). Checked on 2026-11-26 against branch
+`claude/project-thread-0x2uc3`, which is main plus the open PR #59; every line number below is that branch's. The
+storage citations in this paragraph, and the citations QA-98 corrected below, are of commit `7e09247` (2026-12-01). The
+client side of the session and the admin gate is also drawn in [accounts-and-sync.md](accounts-and-sync.md), and issues
+found there are cited by their SM-ACC and SM-SYN numbers.
 
 In the diagrams, blue states are written to storage (D1, KV or localStorage) and white states are held in memory
 only. A note in each diagram says whether its states are kept per request, per tab, per browser, per account or per
@@ -53,13 +54,13 @@ deployment.
 
 ### WA1. Login code
 
-**What it is for.** An emailed six-digit code proves the person holds the address. Asking for a code retires every
-live code for the address and stores a new one in one batch (`workers/entitlements/src/accounts.js:388-411`), then
-sends it (`workers/entitlements/src/api.js:360-366`). A right code is spent in the same batch that opens the session
+**What it is for.** An emailed six-digit code proves the person holds the address. Asking for a code retires every live
+code for the address and stores a new one in one batch (`workers/entitlements/src/accounts.js:388-411`), then sends it
+(`workers/entitlements/src/api.js:360-366`). A right code is spent in the same batch that opens the session
 (`workers/entitlements/src/accounts.js:290-305`); each code allows five wrong guesses
 (`workers/entitlements/src/accounts.js:27`, `:493-525`). Email sign-in is off in the shipped configuration
-(`EMAIL_PROVIDER = ""`, `workers/entitlements/wrangler.toml:91`), so every defect here is latent until go-live gate
-step 7 turns it on.
+(`EMAIL_PROVIDER = ""`, `workers/entitlements/wrangler.toml:96`), so every defect here is latent until go-live gate step
+7 turns it on.
 
 ```mermaid
 stateDiagram-v2
@@ -120,9 +121,9 @@ stateDiagram-v2
 
 **Talks to, and the copy it can disagree with.** The email provider (`workers/entitlements/src/email.js:177-203`), the
 session (WA2), the rate-limit buckets `login:ip`, `login:email` and `verify:ip` (WA5), and the code step in the
-learner's panel (`js/app.js:10523-10541`). It disagrees with the person's inbox: two tabs or two devices asking for a
-code leave only the last issued one working, the mails can arrive in any order, and a reload drops the code step
-from the DOM, so the person asks again and retires the code they hold.
+learner's panel (`showCodeStep`, `showEmailStep`, `js/app.js:11535-11560`). It disagrees with the person's inbox: two
+tabs or two devices asking for a code leave only the last issued one working, the mails can arrive in any order, and a
+reload drops the code step from the DOM, so the person asks again and retires the code they hold.
 
 ### WA2. Session
 
@@ -558,9 +559,9 @@ what happened as soon as an hour has passed (SM-ADM-03).
 
 ### WA11. Daily sweep
 
-**What it is for.** Once a day at 09:17 UTC (`workers/entitlements/wrangler.toml:129`), or when the owner presses
-"Limpiar ahora" (`workers/entitlements/src/api.js:1240-1251`), the worker deletes what has aged out, table by table,
-in at most three chunks of 5,000 rows each (`workers/entitlements/src/db.js:569-673`).
+**What it is for.** Once a day at 09:17 UTC (`workers/entitlements/wrangler.toml:137`), or when the owner presses
+"Limpiar ahora" (`workers/entitlements/src/api.js:1240-1251`), the worker deletes what has aged out, table by table, in
+at most three chunks of 5,000 rows each (`workers/entitlements/src/db.js:569-673`).
 
 ```mermaid
 stateDiagram-v2
@@ -717,9 +718,9 @@ stateDiagram-v2
 - A newer lookup always wins over an older answer (holds: `lookupSeq`, `js/admin.js:1023-1041`).
 - The lookup's entitlement is the same `resolveEntitlement` the learner's `/v1/me` uses, so the two pages agree on Pro
   or not Pro (holds: `workers/entitlements/src/api.js:1200`).
-- The lookup shows what the person holds. Broken for paid records: `paid` is the list already filtered to records
-  that can issue a token (`workers/entitlements/src/grants.js:840-845`), so pending and suspended subscriptions are
-  missing. See SM-ADM-04.
+-  The lookup shows what the person holds. Broken for paid records: `paid` is the list already filtered to records that
+  can issue a token (`workers/entitlements/src/grants.js:831-842`), so pending and suspended subscriptions are missing.
+  See SM-ADM-04.
 - A gift is made once per press. Not guaranteed: the create route has no idempotency key and the page aborts at 8 s
   (`js/admin.js:1322`, `workers/entitlements/src/grants.js:317-321`). See SM-ADM-11.
 
@@ -1038,7 +1039,7 @@ The report-triage lost update was found by both inventories and is listed once, 
 | SM-ADM-01 | medium | A second admin tab, saving from a card drawn earlier, erases the first tab's triage note and reopens a fixed report, with no error. | `workers/entitlements/src/reports.js:666-672`, `:679-680`, `js/admin.js:2128-2137`, `:2234-2238` | Open | Not yet verified |
 | SM-ADM-02 | medium | During an outage of purchase writes, the admin page, the glance strip, ADMIN-GUIDE 8.1 and `redeploy.sh` all tell the owner the server is fine. | `js/admin.js:1509`, `js/admin-layouts.js:558`, `workers/entitlements/scripts/redeploy.sh:116-120`, `docs/ADMIN-GUIDE.md:607-640` | Open | Not yet verified |
 | SM-ADM-03 | medium | Once armed, the health alarm will usually miss a burst of failed purchase writes: the flag stays red for an hour and GitHub runs the ping about every seven hours. | `workers/entitlements/src/db.js:675-685`, `.github/workflows/health-ping.yml:29`, `docs/43-WHEN-IT-BREAKS.md:408` | Open | Not yet verified |
-| SM-ADM-04 | medium | A buyer whose payment is pending or suspended looks, on the admin lookup, like someone who never paid, so the owner's natural move (gifting days) hides the payment problem. | `workers/entitlements/src/grants.js:840-845`, `workers/entitlements/src/api.js:1214` | Open | Not yet verified |
+| SM-ADM-04 | medium | A buyer whose payment is pending or suspended looks, on the admin lookup, like someone who never paid, so the owner's natural move (gifting days) hides the payment problem. | `workers/entitlements/src/grants.js:831-842`, `workers/entitlements/src/api.js:1214` | Open | Not yet verified |
 | SM-ADM-05 | medium | With only the Creem rail configured, the admin page says payments are off, and `redeploy.sh` never mentions Creem. | `js/admin.js:1521`, `workers/entitlements/scripts/redeploy.sh:140-141` | Open | Not yet verified |
 | SM-ADM-06 | medium | A push to main cancels the running nightly (sweeps and the wide mutation run), and a late nightly can cancel the CI of a just-merged commit that Pages has already deployed. | `.github/workflows/quality.yml:26-28` | Open | Not yet verified |
 | SM-ADM-07 | low | After a sign-out in another tab, or Back from the studio after Salir there, the admin page keeps the tools and the last lookups and reports on screen until a click fails. If someone else signed in there meanwhile, the clicks go out with their session under the old admin's address. | `js/admin.js:867-896` (no listener), `:893`, `admin.html:315-317` | Fixed in the follow-up to PR #59: the admin page draws its gate again when a session is followed, and a 401 forgets only the session it was sent with (`js/admin.js`) | Verified (tests/admin-follow.spec.js, red on the old code; mutants SY72, SY73, SY84) |
@@ -1175,17 +1176,17 @@ admin control to clear it, and a check inside the worker cannot report a worker 
 stays for that case.
 
 **SM-ADM-04. The admin lookup hides the paid records that need support.** (1) A buyer's licence is linked to their
-account, and its record is `pending` (payment settling, the VG-83 situation) or `suspended` (Stripe unpaid or
-paused). (2) The owner looks the buyer up. `resolveEntitlement` keeps only records for which `isTokenIssuable` is
-true (`workers/entitlements/src/grants.js:840-845`), and the lookup returns that filtered list as `paid`
+account, and its record is `pending` (payment settling, the VG-83 situation) or `suspended` (Stripe unpaid or paused).
+(2) The owner looks the buyer up. `resolveEntitlement` keeps only records for which `isTokenIssuable` is true
+(`workers/entitlements/src/grants.js:831-842`), and the lookup returns that filtered list as `paid`
 (`workers/entitlements/src/api.js:1214`). (3) The page says "Sin Pro ahora mismo" with no paid block; the page's labels
-for `pending` and `paused` can never show (`js/admin.js:795-798`). The inventory reproduced active and past-due
-records listed and pending and suspended ones missing. One function answers two questions, "what entitles now",
-which needs the filter, and "what does this person hold", which must not have it. Suggested fix: return every linked
-record in the lookup as `linked`, with status, paid, payment failed, period end and whether it entitles, drawn as its
-own block; keep `paid` for the entitlement; add a `suspended` label and the provider name `creem`
-(`js/admin.js:795-802`). Trade-off: none in cost, because the records are already read; the page shows more payment
-detail, which the owner can already read through the export in ADMIN-GUIDE 8.14.
+for `pending` and `paused` can never show (`js/admin.js:795-798`). The inventory reproduced active and past-due records
+listed and pending and suspended ones missing. One function answers two questions, "what entitles now", which needs the
+filter, and "what does this person hold", which must not have it. Suggested fix: return every linked record in the
+lookup as `linked`, with status, paid, payment failed, period end and whether it entitles, drawn as its own block; keep
+`paid` for the entitlement; add a `suspended` label and the provider name `creem` (`js/admin.js:795-802`). Trade-off:
+none in cost, because the records are already read; the page shows more payment detail, which the owner can already read
+through the export in ADMIN-GUIDE 8.14.
 
 **SM-ADM-05. Neither readout shows the Creem rail.** (1) A deployment has `CREEM_WEBHOOK_SECRET` and no Stripe or
 Mercado Pago secrets, the configuration the go-live gate aims at for international sales. (2) `/v1/health` answers

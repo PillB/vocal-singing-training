@@ -18,7 +18,7 @@ machine, disagree.
 
 | File | What it covers |
 | --- | --- |
-| [accounts-and-sync.md](state-machines/accounts-and-sync.md) | Sign-in, the session token, the licence refresh, progress sync, the owner question, the outbox of unsent changes |
+| [accounts-and-sync.md](state-machines/accounts-and-sync.md) | Sign-in, the session token, the licence refresh, progress sync, the owner question, the profiles with unsent changes (there is no outbox, SM-SYN-06) |
 | [billing-and-payments.md](state-machines/billing-and-payments.md) | Plans, trials and gates in the browser; subscriptions, webhooks and the ledger in the worker |
 | [worker-and-admin.md](state-machines/worker-and-admin.md) | Sign-in codes, sessions, events and reports in the worker; the owner's admin page |
 | [practice-and-modes.md](state-machines/practice-and-modes.md) | A take from Start to its rating card, the microphone and recorder, the exercise modes and scenes |
@@ -271,6 +271,37 @@ These are the ways the code could drift back into the defects above, and what wo
 - A new export that reads the plan through another export of its module: `qa/promise-scan.mjs` derives these wrappers
   (`exportsReadingPlan`), so a gate through `VTReminders.activeTimes` is caught (LF79, LF80, PT16). A wrapper across
   modules is not derived: a new one is written into `BILLING_NAMES` by hand, with a guards mutant.
+
+## Keeping the atlas true
+
+[`state-machines/inventory.json`](state-machines/inventory.json) is this atlas as data: one owner for each `### <ID>.`
+section under `docs/state-machines/`, sorted by document and id, with the files it lives in, its storage keys (key,
+area, file), the events it listens to or sends (name, kind, file), the handlers it names (name, file) and the state
+ids of each diagram under its heading. `keysNotOwned` lists the `vt_*` keys of the client that no section owns (the
+test switches `vt_e2e`, `vt_debug` and the other `*_e2e` flags, a dead constant, keys outside the atlas), each with its
+files and the reason. `tests/node/state-machine-atlas.test.mjs` turns red when a `vt_*` key in `js/` or a root page
+is in neither list (a key built from a prefix and a key a regular expression matches included), a listed key, event
+or handler is not in the file named for it, a named file is gone, a heading is not in its document, or a diagram's
+states differ from the inventory's. Each check has a control in the same file that plants the defect in memory, and
+mutants AT1 to AT8 (the `lint` set of `qa/mutate.mjs`) plant it in the repository.
+
+When a key, event, handler or state changes, change the inventory in the same commit:
+
+- A storage key: its `storageKeys` entry, or its `keysNotOwned` entry with a reason. A key built from a prefix
+  (`"vt_x_" + id`, `` `vt_x_${id}` ``) is listed as the prefix; a pattern that matches keys is written with `(?:a|b)`
+  groups, which the test expands.
+- An event: its name, file and kind (`listens`: `addEventListener` or `on<name>`; `dispatches`: `new CustomEvent`,
+  `Event` or `BroadcastChannel`; `callback`: `VTAccount.onChange(` and the like; `beacon`: `track("name")`;
+  `observer`; `trigger`: a workflow's `on:` key or the worker's `scheduled()`; `route`: `METHOD /path` as the client
+  requests it or the worker routes it).
+- A handler: its name and the file that defines it.
+- A state: the diagram's `states`, every id declared with `as` or standing beside `-->` (a composite that only opens
+  with `state X {` is not one). A new diagram under a heading is a new `diagrams` entry; a new section with a state
+  diagram is a new owner.
+
+Line numbers are not checked, only names: a citation such as `js/app.js:9051` goes stale while its name stays true.
+The storage citations in each document's opening paragraph were re-checked against `7e09247` on 2026-12-01
+(QA-98), and so were the citations QA-98 corrected; the others are as of the date each document gives.
 
 ## Decisions waiting on the owner
 

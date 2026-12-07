@@ -1,25 +1,26 @@
 # Plans, licences and payments
 
-This part of the app keeps track of what a learner may use (free, a trial, a gift or a paid plan), how a payment
-made on Creem, Mercado Pago or Stripe becomes a signed licence in the browser, and how the worker keeps one record
-per subscription while the providers' webhooks arrive late, twice or out of order. Each tab holds in memory the
-verified licence claims and their state (`js/license.js:46-56`), whether this load has retried a pending claim
-(`js/billing.js:1124`), the rail the Pro dialog sells on (`js/app.js:7911`), the answers of the sign-in and rails
-probes (`js/account.js:76`, `:101`) and the consent verdict (`js/region-gate.js:277-291`). One tab's sessionStorage
-holds the checkout intent `vt_billing_intent` (`js/billing.js:712-725`). The browser profile, shared by every tab,
+This part of the app keeps track of what a learner may use (free, a trial, a gift or a paid plan), how a payment made on
+Creem, Mercado Pago or Stripe becomes a signed licence in the browser, and how the worker keeps one record per
+subscription while the providers' webhooks arrive late, twice or out of order. Each tab holds in memory the verified
+licence claims and their state (`js/license.js:46-56`), whether this load has retried a pending claim
+(`js/billing.js:1124`), the rail the Pro dialog sells on (`js/app.js:7911`), the answers of the sign-in and rails probes
+(`js/account.js:76`, `:101`) and the consent verdict (`js/region-gate.js:277-291`). One tab's sessionStorage holds the
+checkout intent `vt_billing_intent` (`js/billing.js:1233-1234`, `:1459-1462`). The browser profile, shared by every tab,
 holds the localStorage keys `vt_license_v1` (`js/license.js:24`), `vt_billing_v1` and `vt_billing_trial_started_v1`
-(`js/billing.js:24-25`), `vt_account_plan_v1` (`js/account.js:35`) and `vt_eu_consent_v1`
-(`js/region-gate.js:54`). Nothing in this part uses IndexedDB. The worker keeps in D1 the payment ledger `ledger_kv`
-and its commit table `ledger_tx` (`workers/entitlements/src/schema.js:276`, `:288`), which hold the licence records
-`lic:`, the indexes `claim:`, `pay:` and `sub:`, and the webhook markers `event:` and `refused:`
-(`workers/entitlements/src/store.js:71-74`, `:188-250`, `:552-557`). Beside the ledger it keeps the tables
-`license_links`, `grants`, `gift_codes` and `gift_redemptions`, the column `accounts.trial_used_at`, the throttle
-buckets in `rate_limits` and the alarm table `health_flags` (`schema.js:136`, `:95`, `:112`, `:126`, `:56`, `:154`,
-`:218`). The KV namespace `ENTITLEMENTS` is read only for keys D1 never held, or for everything when no D1 is bound
-(`workers/entitlements/src/ledger.js:185-194`, `:373-374`), and it holds the health flag when D1 refuses it
-(`workers/entitlements/src/db.js:706-718`). Checked on 2026-11-26 against branch `claude/project-thread-0x2uc3`,
-which is main (PR #56 merged) plus the open PR #59. PR #54 is not on this branch, so the defects it fixes are still
-in the code quoted here. Every line number is this branch's.
+(`js/billing.js:24-25`), `vt_account_plan_v1` (`js/account.js:40`) and `vt_eu_consent_v1` (`js/region-gate.js:54`).
+Nothing in this part uses IndexedDB. The worker keeps in D1 the payment ledger `ledger_kv` and its commit table
+`ledger_tx` (`workers/entitlements/src/schema.js:293`, `:305`), which hold the licence records `lic:`, the indexes
+`claim:`, `pay:` and `sub:`, and the webhook markers `event:` and `refused:` (`workers/entitlements/src/store.js:112`,
+`:122-142`, `:103`, `:209`). Beside the ledger it keeps the tables `license_links`, `grants`, `gift_codes` and
+`gift_redemptions`, the column `accounts.trial_used_at`, the throttle buckets in `rate_limits` and the alarm table
+`health_flags` (`schema.js:136`, `:95`, `:112`, `:126`, `:56`, `:171`, `:235`). The KV namespace `ENTITLEMENTS` is read
+only for keys D1 never held, or for everything when no D1 is bound (`workers/entitlements/src/ledger.js:185-194`,
+`:373-374`), and it holds the health flag when D1 refuses it (`workers/entitlements/src/db.js:721-726`, `:763-772`).
+Checked on 2026-11-26 against branch `claude/project-thread-0x2uc3`, which is main (PR #56 merged) plus the open PR #59.
+PR #54 is not on this branch, so the defects it fixes are still in the code quoted here. Every line number is this
+branch's. The storage citations in this paragraph, and the citations QA-98 corrected below, are of commit `7e09247`
+(2026-12-01).
 
 In the diagrams, blue states are written to storage (localStorage, sessionStorage or a D1 table) and white states
 are held in memory only. A note in each diagram says whether its states are kept per tab, per browser, per account
@@ -31,7 +32,7 @@ or per licence. "F1" to "F17" are the payment findings in the order of
 | [B1. Licence verifier](#b1-licence-verifier) | `js/license.js`, `js/account.js`, `js/billing.js` | tab memory; the token in `vt_license_v1` | Whether a signed licence unlocks Pro in this tab |
 | [B2. Checkout record](#b2-checkout-record) | `js/billing.js`, `js/app.js` | `vt_billing_v1` | Whether a checkout is still owed a claim, and what the dialog says when no licence verifies |
 | [B3. Browser trial clock](#b3-browser-trial-clock) | `js/billing.js`, `js/app.js` | `vt_billing_trial_started_v1` | Whether the browser-local trial is running |
-| [B4. Checkout round trip](#b4-checkout-round-trip) | `js/billing.js`, `js/app.js`, `js/account.js` | `vt_billing_intent` (sessionStorage), the return URL, `vt_billing_v1`, `vt_license_v1` | How a press on a plan card ends: refused, licensed, or still waiting |
+| [B4. Checkout round trip](#b4-checkout-round-trip) | `js/billing.js`, `js/app.js`, `js/account.js`, `js/license.js` | `vt_billing_intent` (sessionStorage), the return URL, `vt_billing_v1`, `vt_license_v1`, `vt_pending_links_v2` | How a press on a plan card ends: refused, licensed, or still waiting |
 | [B5. Plan view](#b5-plan-view) | `js/app.js`, `js/account.js`, `js/billing.js` | derived from tab memory and `vt_account_plan_v1` | What the header, home tag, Pro dialog and plan cards call the plan held |
 | [B6. Pro dialog, rail and price](#b6-pro-dialog-rail-and-price) | `js/app.js`, `js/billing.js`, `js/billing-config.js`, `js/account.js` | DOM and tab memory | Which rail sells, and which price and currency the cards show |
 | [B7. Region consent gate](#b7-region-consent-gate) | `js/region-gate.js` | `vt_eu_consent_v1`, page memory | Whether statistics may leave the browser |
@@ -262,27 +263,29 @@ stateDiagram-v2
     CPoll --> CPoll : a refusal here or followed, record kept, claim goes on
     CStopped --> [*] : record gone with the sign-out, toast says this browser stopped waiting
     --
-    state "link asked once" as CLinkAsk
+    state "link pending, kept per browser" as CLinkAsk
     state "linked to the account" as CLinked
     state "link dropped" as CLinkDrop
     [*] --> CLinkAsk
-    CLinkAsk --> CLinked : link 200
-    CLinkAsk --> CLinkDrop : 202 taken as success
-    CLinkAsk --> CLinkDrop : 401, 429 or offline
+    CLinkAsk --> CLinked : link 200 with the account
+    CLinkAsk --> CLinkAsk : 202, 401, 429, 5xx or offline, tried again at 4, 12, 30 and 90 s, on each load and sign-in
+    CLinkAsk --> CLinkDrop : 400, 404 or 409, or a week old
   }
   note right of CRedirect
     The intent is per tab (sessionStorage).
-    Pending and unclaimed are per browser.
+    Pending, unclaimed and the pending link are per browser.
   end note
   classDef stored fill:#dbe8ff,stroke:#2f5fa8,color:#111
-  class CRedirect,CLicensed,CGaveUp,CTerminal,CSuper,CLinked stored
+  class CRedirect,CLicensed,CGaveUp,CTerminal,CSuper,CLinkAsk,CLinked stored
 ```
 
 **Invariants.**
 - The return URL proves nothing; only a signed licence grants Pro (`js/billing.js:898-901`).
 - The intent saved at checkout outranks the URL's plan and provider (`js/billing.js:882-896`).
-- A purchase made while signed in ends linked to the account. Broken: the link is asked once and a 202 is taken as
-  success (SM-BIL-01, VG-83).
+-  A purchase made while signed in ends linked to the account. Holds in the browser since VG-83 (2026-11-21): only a 200
+  with `ok` is a link, and the reference is kept in `vt_pending_links_v2` (up to four, a week each, the legacy
+  `vt_pending_link_v1` merged in) and sent again until the worker links it or refuses it for good
+  (`js/account.js:60-93`, `:934-975`, `:1148-1179`). Mercado Pago's binding at the worker is still open (SM-BIL-01).
 
 **Talks to, and the copy it can disagree with.** Creem, Mercado Pago and Stripe, `POST /v1/claim`,
 `POST /v1/me/link`, and `GET /v1/health` for the rails. The intent is per tab, so a provider that returns in a new
@@ -859,7 +862,7 @@ call "Ya pagué" reads "Comprobar mi pago" (`index.html:1349`, `js/i18n.js:264`)
 
 | ID | Severity | What goes wrong | Root cause (file:line) | Status | Verified |
 | --- | --- | --- | --- | --- | --- |
-| SM-BIL-01 (F1, as corrected) | high | A signed-in buyer whose webhook arrives after the return page's one link call has the licence they held cleared on that page, and ends Free while being charged; the subscription is never tied to the account. | `js/account.js:712-715` (a 202 adopted as a `/v1/me` answer), `:321`, `:336-340`, `js/app.js:11106-11118` (one call), `workers/entitlements/src/api.js:713-716` | Open (registered as VG-83, P0, blocks gate step 5) | Verified (reproduced), in the F1 verdict |
+| SM-BIL-01 (F1, as corrected) | high | A signed-in buyer whose webhook arrives after the return page's one link call has the licence they held cleared on that page, and ends Free while being charged; the subscription is never tied to the account. | `js/account.js:712-715` (a 202 adopted as a `/v1/me` answer), `:321`, `:336-340`, `js/app.js:11106-11118` (one call), `workers/entitlements/src/api.js:713-716` | Fixed 2026-11-21 (VG-83) for Creem at the worker and on every rail in the browser (a 202 is not a link; the reference is kept in `vt_pending_links_v2` and retried); Mercado Pago's binding at the worker still open | Verified (reproduced), in the F1 verdict |
 | SM-BIL-02 (F8) | medium | The exported progress file holds the checkout id; whoever gets the file can claim the paid licence and, if the payer is not linked yet, link it to their own account. | `js/billing.js:1106`, `:334-335`, `:758`; `workers/entitlements/src/index.js:515-542` | Being fixed on PR #54 | Verified (reproduced) |
 | SM-BIL-03 (F9) | medium | A monthly subscriber is offered "Suscribirse" on the yearly card (and the reverse), which starts a second subscription that renews beside the first. | `js/app.js:9401-9402`, `js/billing.js:671-709` | Open (follow-up; latent until checkout links are pasted) | Verified (reproduced) |
 | SM-BIL-04 (F7) | medium | On the Mercado Pago rail outside Peru the cards show "$7.99" while the Mercado Pago Perú plan charges S/ 19.90; with only Mercado Pago live, every visitor outside Peru is put on it. | `js/app.js:9483-9485`, `:9494-9498`, `js/billing-config.js:250-268` | Fixed in PR #54 (open); the residual is an open follow-up | Verified (reproduced) |

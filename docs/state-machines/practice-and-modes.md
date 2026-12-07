@@ -1,20 +1,21 @@
 # A take, its audio, and the exercise modes
 
-This part of the app keeps track of one take: whether the microphone is open and whose it is, what the recorder
-holds, how long the learner practised, what the step's timer says, what the mode on screen measured, and what reaches
-History. Almost all of it lives in the memory of one tab: the practice engine (`js/practice-engine.js`), the app's
-`state` object (`js/app.js:7-60`), each mode instance (`js/practice-modes.js:230-300`, `:11674-11687`), the guided
-scenes (`js/scenes/guided.js`), the range adapter (`js/range-adapter.js`) and the piano with the one AudioContext it
-shares with the microphone analysis (`window.VTSharedAudioCtx`, `js/practice-engine.js:435-447`). sessionStorage
-holds no learner state here, only the test switches `vt_e2e`, `vt_rate_e2e` and `vt_stepdone_e2e`
-(`js/app.js:5396`, `:6420`). localStorage holds, per browser and shared by every practice profile, `vt_mic_sens`
-(`js/app.js:7471`, `:7479`), `vt_mic_primed_v1` (`js/tour.js:31`), `vt_octave_shift` and `vt_range_auto`
-(`js/app.js:293-296`, `:313-320`); and, per profile and synced to the account, `vt_progress_v1`, `vt_hold_logs_v1`
-and `vt_days_v1` (`js/storage.js:9`, `:14`, `:20`). A saved take is a row in the IndexedDB database
-`vt_recordings_db`, store `recordings`, kept on the device and never uploaded (`js/storage.js:27-29`, `:564-586`).
-No machine here writes a D1 table or a KV key itself: the three per-profile keys reach the D1 `progress` row only
-through sync (see [accounts-and-sync.md](accounts-and-sync.md), S9). Checked on 2026-11-26 against branch
-`claude/project-thread-0x2uc3`, which is main plus the open PR #59; every line number below is that branch's.
+This part of the app keeps track of one take: whether the microphone is open and whose it is, what the recorder holds,
+how long the learner practised, what the step's timer says, what the mode on screen measured, and what reaches History.
+Almost all of it lives in the memory of one tab: the practice engine (`js/practice-engine.js`), the app's `state` object
+(`js/app.js:7-60`), each mode instance (`js/practice-modes.js:230-300`, `:11674-11687`), the guided scenes
+(`js/scenes/guided.js`), the range adapter (`js/range-adapter.js`) and the piano with the one AudioContext it shares
+with the microphone analysis (`window.VTSharedAudioCtx`, `js/practice-engine.js:435-447`). sessionStorage holds no
+learner state here, only the test switches `vt_e2e`, `vt_rate_e2e` and `vt_stepdone_e2e` (`rateQuiet` and
+`stepDoneQuiet`, `js/app.js:5703-5709`, `:6748-6754`). localStorage holds, per browser and shared by every practice
+profile, `vt_mic_sens` (`js/app.js:7811`, `:7819`), `vt_mic_primed_v1` (`js/tour.js:31`), `vt_octave_shift` and
+`vt_range_auto` (`js/app.js:293-296`, `:313-320`); and, per profile and synced to the account, `vt_progress_v1`,
+`vt_hold_logs_v1` and `vt_days_v1` (`js/storage.js:9`, `:14`, `:20`). A saved take is a row in the IndexedDB database
+`vt_recordings_db`, store `recordings`, kept on the device and never uploaded (`js/storage.js:27-29`, `:564-586`). No
+machine here writes a D1 table or a KV key itself: the three per-profile keys reach the D1 `progress` row only through
+sync (see [accounts-and-sync.md](accounts-and-sync.md), S9). Checked on 2026-11-26 against branch
+`claude/project-thread-0x2uc3`, which is main plus the open PR #59; every line number below is that branch's. The
+storage citations in this paragraph, and the citations QA-98 corrected below, are of commit `7e09247` (2026-12-01).
 
 In the diagrams, blue states are written to storage (localStorage or IndexedDB) and white states are held in memory
 only. A note in each diagram says whether its states are kept per tab, per browser, per profile or per device. Most
@@ -23,7 +24,7 @@ step's timer, a mode's own clock and the app's.
 
 | Machine | Files | Where its state lives | What it decides |
 | --- | --- | --- | --- |
-| [P1. Microphone session](#p1-microphone-session) | `js/practice-engine.js` | tab memory, `window.VTSharedAudioCtx`, `vt_mic_sens` | Whether the take is listening, and to which stream |
+| [P1. Microphone session](#p1-microphone-session) | `js/practice-engine.js`, `js/app.js` | tab memory, `window.VTSharedAudioCtx`, `vt_mic_sens` | Whether the take is listening, and to which stream |
 | [P2. Take recording](#p2-take-recording) | `js/practice-engine.js`, `js/app.js`, `js/scenes/guided.js` | tab memory (`recChunks`, `recBlob`, `recUrl`) | Whether a take has a recording, and which take it belongs to |
 | [P3. Auto-hold detector](#p3-auto-hold-detector) | `js/practice-engine.js`, `js/app.js`, `js/storage.js` | tab memory (`engine.holds`), `vt_hold_logs_v1` per profile | When a held note starts and ends, and whether it is kept |
 | [P4. Space sound assist](#p4-space-sound-assist) | `js/practice-engine.js`, `js/app.js` | tab memory | Whether a held Space key counts as sound |
@@ -88,7 +89,7 @@ stateDiagram-v2
   AwaitingMic --> BuildingGraph : stream for this start
   AwaitingMic --> Failed : refused, busy or timed out
   AwaitingMic --> Idle : stop or newer start, stream released
-  BuildingGraph --> Idle : stop or newer start, releaseStale
+  BuildingGraph --> Idle : stop or newer start, _releaseStale
   BuildingGraph --> Failed : resume timeout or track ended
   BuildingGraph --> Live : graph built, running true
   Live --> Idle : stop, no recorder
@@ -119,15 +120,15 @@ stateDiagram-v2
   clock stalls or the page was hidden (`js/practice-engine.js:541`, `:733`, `:844`, `:1140`). Holds.
 - The engine never closes the shared context (`js/practice-engine.js:780-783`). Holds.
 
-**Talks to, and the copy it can disagree with.** It sends frames, logged holds and the finished recording to the
-app (`js/app.js:4769-4815`), its status words to audio recovery (`js/audio-recovery.js:148-164`), and borrows the
-piano's context (`js/practice-engine.js:435-447`). Its state is per tab and in memory; only the sensitivity
-persists, as `vt_mic_sens`, per browser, read once at load (`js/app.js:7479`) with no storage listener, so two tabs
-can run at two sensitivities. The page's `state.practiceLive` (`js/app.js:4259`) is a second copy of "the take is
-listening", and it says live while the engine runs over a dead input (SM-PRA-02). Each tab opens its own capture; on
-iOS a second tab's capture mutes the first, which reports `mic-muted` after 1.2 s and is stopped
-(`js/practice-engine.js:500-508`). There is no `pageshow` handler for a live take, so a page restored from the
-back-forward cache recovers only if the browser sends `ended` or `mute`; the inventory could not verify that.
+**Talks to, and the copy it can disagree with.** It sends frames, logged holds and the finished recording to the app
+(`js/app.js:4769-4815`), its status words to audio recovery (`js/audio-recovery.js:148-164`), and borrows the piano's
+context (`js/practice-engine.js:435-447`). Its state is per tab and in memory; only the sensitivity persists, as
+`vt_mic_sens`, per browser, read once at load (`js/app.js:7819`) with no storage listener, so two tabs can run at two
+sensitivities. The page's `state.practiceLive` (`js/app.js:4259`) is a second copy of "the take is listening", and it
+says live while the engine runs over a dead input (SM-PRA-02). Each tab opens its own capture; on iOS a second tab's
+capture mutes the first, which reports `mic-muted` after 1.2 s and is stopped (`js/practice-engine.js:500-508`). There
+is no `pageshow` handler for a live take, so a page restored from the back-forward cache recovers only if the browser
+sends `ended` or `mute`; the inventory could not verify that.
 
 ### P2. Take recording
 
@@ -408,10 +409,10 @@ stateDiagram-v2
 **Invariants.**
 - One history entry per open, and each second credited to the day once (`js/app.js:2777`, `:2792-2796`,
   `:6112-6131`). Holds.
-- Credited time is time the learner could have practised. Held since PR #59 for the take's clock: hidden time is
-  flushed out on hide and resumed from the return (`js/app.js:7878-7893`), and the card's time subtracts it
-  (`:5412`). Before it, the clock ran from Start to Stop (SM-PRA-01). Still broken for one mode's own minutes: the rate
-  ladder (SM-MOD-07).
+-  Credited time is time the learner could have practised. Held since PR #59 for the take's clock: hidden time is
+  flushed out on hide and resumed from the return (`js/app.js:7878-7893`), and the card's time subtracts it (`:5412`).
+  Before it, the clock ran from Start to Stop (SM-PRA-01). The rate ladder's own minutes read the same clock since
+  2026-11-27 (SM-MOD-07).
 
 **Talks to, and the copy it can disagree with.** The rating card (`#rate-time` through `takeTimes`), the leave
 question (`js/app.js:2828-2838`), `VTMetrics.compute` for a time metric left blank (`js/metrics.js:61-70`), History,
@@ -608,7 +609,7 @@ stateDiagram-v2
   Running --> Suspended : OS, hidden iOS tab or permission sheet
   Running --> Interrupted : call or other app on iOS
   Running --> Frozen : clock stops while state says running
-  Frozen --> Closed : Start tap with needsFreshContext
+  Frozen --> Closed : Start tap with _needsFreshContext, rebuildStalledContext
   Closed --> Running : fresh context in the same tap
   note right of Running
     Per tab, window.VTSharedAudioCtx and VTPiano.ctx.
@@ -738,8 +739,8 @@ stateDiagram-v2
 - Exactly one result per take. Holds since PR #59: `stopPractice` takes the mode's result only when `hadTake`
   (`js/app.js:5243`, `:5252`) and writes the summary only then (`:5260`). Before it, every way out asked again
   (SM-MOD-01).
-- A mode's patches describe the take, not the time the page stayed open. Holds for a second stop since PR #59;
-  broken for hidden time inside the take on the rate ladder (SM-MOD-07).
+-  A mode's patches describe the take, not the time the page stayed open. Holds for a second stop since PR #59, and for
+  hidden time inside the take on the rate ladder since 2026-11-27 (SM-MOD-07).
 - After a refused Start, the panel reads in the page's language. Broken: the deferred relabel runs only inside
   `takeModeResult` (`js/app.js:5276-5283`), and the refused branch never calls it (`:5014-5018`). See SM-MOD-09.
 - Only one instance owns the highway overlay at a time. Holds: every Start gets a fresh object
@@ -818,7 +819,7 @@ stateDiagram-v2
     R2 --> R3 : time up or Next rung
   }
   state "FreeMix, ladder done" as FreeMix
-  state "Review, minutes measured now" as Review
+  state "Review, minutes from the practice clock" as Review
   [*] --> Preview
   Preview --> Preview : Next rung with no take
   Preview --> Rungs : onStart, wallStart set
@@ -829,14 +830,14 @@ stateDiagram-v2
   Review --> Review : onStop again, measured again
   note right of Review
     Instance memory.
-    The minutes are now minus wallStart, hidden time included.
+    The minutes are ctx.practicedSec, hidden time left out.
   end note
 ```
 
 **Invariants.**
-- The `duration` patch is the take's length. Broken twice before PR #59 (a second `onStop`, a preview `onStop`);
-  both are closed by the driver's guard (SM-MOD-01). Still broken for time spent with the page hidden, because the
-  minutes are wall time from `wallStart` (`js/practice-modes.js:620`). See SM-MOD-07.
+-  The `duration` patch is the take's length. Broken twice before PR #59 (a second `onStop`, a preview `onStop`); both
+  are closed by the driver's guard (SM-MOD-01). Holds for time spent with the page hidden since 2026-11-27: `onStop`
+  reads the app's practice clock, `ctx.practicedSec` (`js/practice-modes.js:620`). See SM-MOD-07.
 - "Siguiente peldaño" acts only during a take. Broken: `_resetLadder` enables it at render (`:467-468`). See SM-MOD-11.
 
 **Talks to, and the copy it can disagree with.** `VTFeatures.Vad`, `VTViz.speechTiming.RateTrack` and the toasts.
@@ -1230,19 +1231,19 @@ or PR #59's tests reproduced a defect, the Verified column says so, but that is 
 | SM-MOD-13 | low | Leaving a recorded guided drill before its recording arrives leaves up to 30 retry timers and one stray Audio element. | `js/scenes/guided.js:2187-2190`, `:2222-2238` | Open | Not yet verified |
 | SM-MOD-14 | low | `createPhaseRunner` has no caller; a mode that reused it would lose its first phase to the time spent before Start. | `js/practice-modes.js:146-181` | Open | Not yet verified |
 
-**SM-PRA-01. Hidden time was credited as practice.** Before PR #59: open `s4-lip-trills` (5 minutes), press
-Empezar, sing for 60 s, switch to another app for 30 minutes, come back. Nothing paused `sessionPractice.liveSince`.
-The hide handler recorded the 60 s, and on return the wall-clock step timer had run out, so `tickTimer`
-(`js/app.js:6394-6411`) recorded `getPracticedSec()`, 1,860 s: the History entry got 1,860 s, the day ledger 1,800 s
-more, the time metric full marks, and the card read "31:00 de 5:00 ✓". The engine already refused to credit time it
-could not hear (`js/practice-engine.js:1135-1140`); the take's clock had the opposite policy. Fix applied (QA-77): on
-hide the clock is flushed and paused (`pausePracticeClock`, `js/app.js:7878-7883`), on show it resumes from the
-return (`resumePracticeClock`, `:7886-7893`), and `takeTimes` subtracts the hidden span from the timer's run
-(`:5412`, `hiddenSec` at `:2688-2692`). The route a game would take, pausing the whole take while hidden, was
-rejected because browsers that keep capturing in the background would then hold the microphone open with nobody
-there. Trade-off: a learner who comes back after the step's time finds the take ended and credited with the time they
-were there, and a desktop learner singing along to a backing track in another tab is now credited nothing for that
-time. One mode still measures its minutes on the wall clock (SM-MOD-07).
+**SM-PRA-01. Hidden time was credited as practice.** Before PR #59: open `s4-lip-trills` (5 minutes), press Empezar,
+sing for 60 s, switch to another app for 30 minutes, come back. Nothing paused `sessionPractice.liveSince`. The hide
+handler recorded the 60 s, and on return the wall-clock step timer had run out, so `tickTimer` (`js/app.js:6394-6411`)
+recorded `getPracticedSec()`, 1,860 s: the History entry got 1,860 s, the day ledger 1,800 s more, the time metric full
+marks, and the card read "31:00 de 5:00 ✓". The engine already refused to credit time it could not hear
+(`js/practice-engine.js:1135-1140`); the take's clock had the opposite policy. Fix applied (QA-77): on hide the clock is
+flushed and paused (`pausePracticeClock`, `js/app.js:7878-7883`), on show it resumes from the return
+(`resumePracticeClock`, `:7886-7893`), and `takeTimes` subtracts the hidden span from the timer's run (`:5412`,
+`hiddenSec` at `:2688-2692`). The route a game would take, pausing the whole take while hidden, was rejected because
+browsers that keep capturing in the background would then hold the microphone open with nobody there. Trade-off: a
+learner who comes back after the step's time finds the take ended and credited with the time they were there, and a
+desktop learner singing along to a backing track in another tab is now credited nothing for that time. The rate ladder
+measured its minutes on the wall clock until 2026-11-27 (SM-MOD-07).
 
 **SM-PRA-02. A recorder that stops by itself kills the take's microphone.** Open an exercise with Grabarme ticked, or
 one that records by itself, and press Empezar. Mid-take the recorder fails; the MediaStream Recording specification
@@ -1332,16 +1333,17 @@ drill's `Run` does for its steps (`js/scenes/guided.js:167-170`), build each cha
 the ribbon's length, which is true of the file (it holds that stretch as room sound) but makes the five-minute mark
 easier to reach; the per-minute marks alone fix the chapters without changing how the length is judged.
 
-**SM-MOD-07. The rate ladder still counts hidden time as minutes read.** Open v1 diction (a 5-minute step), press
-Empezar, read for one minute, answer a message in another app for two minutes, come back and press Detener. The take's
-clock now leaves the two hidden minutes out (QA-77), so the card's time line reads "1:00 de 5:00". The mode's own
-result is measured when asked, from `performance.now() - wallStart` (`js/practice-modes.js:620`), so it patches
+**SM-MOD-07. The rate ladder counted hidden time as minutes read (fixed on main 2026-11-27: `onStop` reads
+`ctx.practicedSec`, `js/practice-modes.js:620`; what follows is the defect as found).** Open v1 diction (a 5-minute
+step), press Empezar, read for one minute, answer a message in another app for two minutes, come back and press Detener.
+The take's clock now leaves the two hidden minutes out (QA-77), so the card's time line reads "1:00 de 5:00". The mode's
+own result is measured when asked, from `performance.now() - wallStart` (`js/practice-modes.js:620`), so it patches
 `duration: 3`; `applyMetricPatches` writes 3 into "Minutos practicados" (`js/app.js:556-557`), and on Save a typed
-minute wins over the clock (`js/metrics.js:62-63`), so the score line reads "3:00 de 5:00" under a card that said
-1:00, and the stored metric says 3 minutes where the entry's `durationSec` says 60. Reproduced for this document by
-running the real `js/practice-modes.js` in Node with a fake clock: one visible minute of frames followed by four hidden
-minutes gives `{"duration":5}`. Suggested fix: measure the minutes from the frames, as `sovtFlow` does with its flow
-seconds (`js/practice-modes.js:6528`), using the uncapped `wallDtMs` capped at 1 s a frame as the guided `Run` does
+minute wins over the clock (`js/metrics.js:62-63`), so the score line reads "3:00 de 5:00" under a card that said 1:00,
+and the stored metric says 3 minutes where the entry's `durationSec` says 60. Reproduced for this document by running
+the real `js/practice-modes.js` in Node with a fake clock: one visible minute of frames followed by four hidden minutes
+gives `{"duration":5}`. Suggested fix: measure the minutes from the frames, as `sovtFlow` does with its flow seconds
+(`js/practice-modes.js:6528`), using the uncapped `wallDtMs` capped at 1 s a frame as the guided `Run` does
 (`js/scenes/guided.js:97-100`); or pass the app's practised seconds to `onStop`. Trade-off: frame time alone
 under-counts on a phone that drops frames unless it uses `wallDtMs`; passing the app's clock keeps one source of truth
 but couples every mode to the page. Test: one visible minute and two hidden minutes give a `duration` of 1, red on the
@@ -1369,9 +1371,9 @@ current code.
   SM-PRA-07.
 - **SaveThenLeave under a new take** (P5). `pendingLeave` describes a question that no longer applies
   (`js/app.js:2905`, `:4582-4631`). Not harmless: SM-PRA-06.
-- **HiddenPaused next to a running step timer** (P6, P7). Since PR #59 the take's clock and the step timer disagree on
+-  **HiddenPaused next to a running step timer** (P6, P7). Since PR #59 the take's clock and the step timer disagree on
   purpose while the page is hidden, and `takeTimes` reconciles them (`js/app.js:5412`). Harmless by design; the rate
-  ladder's minutes are the copy that was not reconciled (SM-MOD-07).
+  ladder's minutes, the copy left unreconciled until 2026-11-27, read the take's clock (SM-MOD-07).
 - **Refused, carried to a new stretch** (P12). The wake-lock refusal belongs to an earlier Start (`js/wake-lock.js:58-66`).
   Low harm: SM-PRA-10.
 - **RunningButFrozen** (P11). The context says running while its clock stands still. It contradicts itself by nature

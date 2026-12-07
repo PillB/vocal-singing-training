@@ -1,30 +1,31 @@
 # The app shell, views, dialogs and page versions
 
-This part of the app keeps track of everything the page does around an exercise: when the first paint may happen
-and in which language, which of the two site designs is on, which view and address are open and what Back and
-Forward do, whether a dialog, the tour, the microphone primer or the leave question holds the keyboard, which routine
-the session banner names, and whether statistics and experiments may run at all. Most of it lives in the memory of
-one tab: the app's `state` (`state.view`, `state.structured`, `state.pendingLeave`, `state.leavePromptOpen`,
-`js/app.js:10`, `:14`, `:29`, `:59`), the router's `route` object (`js/app.js:1332-1341`), the banner's `endAsking`
-(`js/app.js:2115`), the focus-trap stack (`js/focus-trap.js:41`), the tour's step list and flags
-(`js/tour.js:1093-1124`), the Progreso tab and catalog folds (`js/site-layout.js:33-34`), the statistics held for an
-answer (`js/analytics.js:286-299`), and classes on `<html>` and `<body>` (`js/boot-head.js:384-385`). The URL hash and
-`history.state` hold the view for each history entry of the tab (`js/app.js:1502-1515`). sessionStorage holds, per
-tab, `vt_lang_link` (`js/boot-head.js:211`), `vt_wb_dismiss` (`js/app.js:9006`) and the upgrade-moment dismissals
-`vt_value_prompt_<id>` (`js/value-pulse.js:511-529`). localStorage, shared by every tab of the browser, holds `vt_lang`
-and `vt_lang_seen_v1` (`js/boot-head.js:148`, `:269`), `vt_site_version_v1` (`js/site-version.js:43`), `vt_ab_v1`
-(`js/experiments.js:25`), `vt_eu_consent_v1` (`js/region-gate.js:54`), `vt_analytics_v1` and `vt_analytics_optout_v1`
-(`js/analytics.js:35-36`), the tour keys `vt_tour_v1`, `vt_tour_auto_v1`, `vt_ui_tour_seen_v1`, `vt_ui_tour_off_v1`
-and `vt_mic_primed_v1` (`js/tour.js:29-34`), the ad throttles `vt_ads_last_home_v1` and `vt_ads_last_post_v1`
-(`js/ads.js:9-10`), `vt_reminders_v1` (`js/reminders.js:14`) and the guided session `vt_session_v1`, which is one key
-for the whole browser, not one per practice profile (`js/storage.js:10`, `:391-397`). No machine here writes
-IndexedDB, a D1 table or a KV key itself: statistics leave through the worker's `/v1/events` once they are allowed,
-a problem report through `js/reports.js` (see [worker-and-admin.md](worker-and-admin.md)), and the practice a take
-records reaches the D1 `progress` row only through sync ([accounts-and-sync.md](accounts-and-sync.md), S9). Checked
-on 2026-11-26 against branch `claude/project-thread-0x2uc3`, which is main plus the open PR #59; every line number
-below is that branch's. The branch changed while this was checked (`js/app.js`, `js/i18n.js`, `js/account.js`,
-`js/license.js`, `js/sync.js`, `js/reminders.js` and `js/practice-modes.js` moved between 04:10 and 04:25 UTC), so
-every citation into those files was found again by its code after the last change, not carried over by number.
+This part of the app keeps track of everything the page does around an exercise: when the first paint may happen and in
+which language, which of the two site designs is on, which view and address are open and what Back and Forward do,
+whether a dialog, the tour, the microphone primer or the leave question holds the keyboard, which routine the session
+banner names, and whether statistics and experiments may run at all. Most of it lives in the memory of one tab: the
+app's `state` (`state.view`, `state.structured`, `state.pendingLeave`, `state.leavePromptOpen`, `js/app.js:10`, `:14`,
+`:29`, `:59`), the router's `route` object (`js/app.js:1332-1341`), the banner's `endAsking` (`js/app.js:2115`), the
+focus-trap stack (`js/focus-trap.js:41`), the tour's step list and flags (`js/tour.js:1093-1124`), the Progreso tab and
+catalog folds (`js/site-layout.js:33-34`), the statistics held for an answer (`js/analytics.js:286-299`), and classes on
+`<html>` and `<body>` (`js/boot-head.js:384-385`). The URL hash and `history.state` hold the view for each history entry
+of the tab (`js/app.js:1502-1515`). sessionStorage holds, per tab, `vt_lang_link` (`js/boot-head.js:211`),
+`vt_wb_dismiss` (`js/app.js:9310`, `:9594`) and the upgrade-moment dismissals `vt_value_prompt_<id>`
+(`js/value-pulse.js:511-529`). localStorage, shared by every tab of the browser, holds `vt_lang` and `vt_lang_seen_v1`
+(`js/boot-head.js:148`, `:269`), `vt_site_version_v1` (`js/site-version.js:43`), `vt_ab_v1` (`js/experiments.js:25`),
+`vt_eu_consent_v1` (`js/region-gate.js:54`), `vt_analytics_v1` and `vt_analytics_optout_v1` (`js/analytics.js:35-36`),
+the tour keys `vt_tour_v1`, `vt_tour_auto_v1`, `vt_ui_tour_seen_v1`, `vt_ui_tour_off_v1` and `vt_mic_primed_v1`
+(`js/tour.js:29-34`), the ad throttles `vt_ads_last_home_v1` and `vt_ads_last_post_v1` (`js/ads.js:9-10`),
+`vt_reminders_v1` (`js/reminders.js:14`) and the guided session `vt_session_v1`, which is one key for the whole browser,
+not one per practice profile (`js/storage.js:10`, `:391-397`). No machine here writes IndexedDB, a D1 table or a KV key
+itself: statistics leave through the worker's `/v1/events` once they are allowed, a problem report through
+`js/reports.js` (see [worker-and-admin.md](worker-and-admin.md)), and the practice a take records reaches the D1
+`progress` row only through sync ([accounts-and-sync.md](accounts-and-sync.md), S9). Checked on 2026-11-26 against
+branch `claude/project-thread-0x2uc3`, which is main plus the open PR #59; every line number below is that branch's. The
+storage citations in this paragraph, and the citations QA-98 corrected below, are of commit `7e09247` (2026-12-01). The
+branch changed while this was checked (`js/app.js`, `js/i18n.js`, `js/account.js`, `js/license.js`, `js/sync.js`,
+`js/reminders.js` and `js/practice-modes.js` moved between 04:10 and 04:25 UTC), so every citation into those files was
+found again by its code after the last change, not carried over by number.
 
 In the diagrams, blue states are written to storage (localStorage or sessionStorage) and white states are held in
 memory or in the page's DOM only. A note in each diagram says whether its states are kept per tab, per browser or per
@@ -38,9 +39,9 @@ storage, the sign-in flag and the sync status, the address and the dialog left o
 | [SH3. Site design and its visit clock](#sh3-site-design-and-its-visit-clock) | `js/site-version.js`, `js/experiments.js` | `vt_site_version_v1`, `?version=`, `html[data-site-version]`, tab memory | Which design (a or b) is painted, and how its use is timed |
 | [SH4. Progreso tabs and catalog folds](#sh4-progreso-tabs-and-catalog-folds) | `js/site-layout.js` | tab memory, `#view-history[data-progress-tab]` | Which Progreso tab design b shows, and which catalog groups are folded |
 | [SH5. Views and addresses](#sh5-views-and-addresses) | `js/app.js` | `state.view`, `route`, URL hash, `history.state` | Which view is on screen, and what Back and Forward do |
-| [SH6. Exercise player, shell side](#sh6-exercise-player-shell-side) | `js/app.js`, `js/tour.js` | tab memory, `vt_progress_v1`, `vt_days_v1` | Whether a take is starting, live, stopped or rated |
+| [SH6. Exercise player, shell side](#sh6-exercise-player-shell-side) | `js/app.js`, `js/tour.js`, `js/storage.js` | tab memory, `vt_progress_v1` and `vt_days_v1` (through `js/storage.js`), `vt_mic_primed_v1` | Whether a take is starting, live, stopped or rated |
 | [SH7. Leave question](#sh7-leave-question) | `js/app.js` | tab memory, `#leave-modal` | Whether leaving an exercise asks first, and where it goes after |
-| [SH8. Guided session banner](#sh8-guided-session-banner) | `js/app.js`, `js/session.js` | `vt_session_v1` per browser, `endAsking` | Which routine and step the banner names, and what Siguiente opens |
+| [SH8. Guided session banner](#sh8-guided-session-banner) | `js/app.js`, `js/session.js`, `js/storage.js` | `vt_session_v1` per browser (through `js/storage.js`), `endAsking` | Which routine and step the banner names, and what Siguiente opens |
 | [SH9. Dialog stack](#sh9-dialog-stack) | `js/focus-trap.js`, `js/app.js`, `js/tour.js`, `js/reports.js` | tab memory, `[hidden]` on each dialog, body classes | Which dialog holds the keyboard, and where focus goes when it closes |
 | [SH10. Site tour, help packs and mic primer](#sh10-site-tour-help-packs-and-mic-primer) | `js/tour.js`, `js/app.js` | the five tour keys, tab memory | Whether the tour or an exercise's help is running, and whether it opens by itself |
 | [SH11. Ask-first consent and the statistics queue](#sh11-ask-first-consent-and-the-statistics-queue) | `js/region-gate.js`, `js/analytics.js`, `js/privacy-switch.js` | `vt_eu_consent_v1`, `vt_analytics_optout_v1`, tab memory | Whether statistics may be kept and sent, and what happens to those held |
@@ -812,8 +813,8 @@ stateDiagram-v2
 
 **Talks to, and the copy it can disagree with.** Billing, the day ledger, the Pro dialog (the banner's CTA). The
 reminder's "told" mark is shared by every tab, so the first tab to draw Practicar shows the banner and the others stay
-quiet. The dismissals are per tab (`js/value-pulse.js:515-529`, `js/app.js:9006`), so a dismissed upgrade moment can
-come back in a new tab.
+quiet. The dismissals are per tab (`js/value-pulse.js:515-529`, `js/app.js:9310`, `:9594`), so a dismissed upgrade
+moment can come back in a new tab.
 
 ## Issues found
 

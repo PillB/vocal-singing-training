@@ -1,19 +1,21 @@
 # Accounts, sessions and progress sync
 
-This part of the app keeps track of who is signed in, what that account may use, and which practice belongs to
-which account on which device. It keeps that in four layers, and most defects below are two layers disagreeing.
-Each tab holds in memory the session token and the last `/v1/me` answer (`js/account.js:59-116`), the verified
-licence (`js/license.js:46-56`) and the sync scheduler with its list of unsent profiles (`js/sync.js:74-113`). The
-staff login lives in sessionStorage as `vt_auth_session_v1` (`js/auth.js:9`), so it is per tab. The browser
-profile, shared by every tab, holds the localStorage keys `vt_account_session_v1`, `vt_account_plan_v1` and
-`vt_pro_paid_first_v1` (`js/account.js:23`, `:35`, `:54`), `vt_license_v1` (`js/license.js:24`), `vt_profiles_v1` and
-the per-profile practice keys (`js/storage.js:8-15`), `vt_sync_rev_v1`, `vt_sync_owner_v1`, `vt_sync_aside_v1` and
-`vt_sync_handover_v1` (`js/sync.js:18-38`), and the recordings in IndexedDB `vt_recordings_db` with their `asideFor`
-mark (`js/storage.js:27`, `:678`). The worker keeps, per account, the D1 tables `sessions`, `login_codes`,
-`progress` and `rate_limits` (`workers/entitlements/src/schema.js:72`, `:84`, `:144`, `:154`), and reads a paid
-licence by its id from the KV namespace `ENTITLEMENTS` or the D1 ledger (`workers/entitlements/src/index.js:551-566`,
+This part of the app keeps track of who is signed in, what that account may use, and which practice belongs to which
+account on which device. It keeps that in four layers, and most defects below are two layers disagreeing. Each tab holds
+in memory the session token and the last `/v1/me` answer (`js/account.js:59-116`), the verified licence
+(`js/license.js:46-56`) and the sync scheduler with its list of unsent profiles (`js/sync.js:74-113`). The staff login
+lives in sessionStorage as `vt_auth_session_v1` (`js/auth.js:9`), so it is per tab. The browser profile, shared by every
+tab, holds the localStorage keys `vt_account_session_v1`, `vt_account_plan_v1` and `vt_pro_paid_first_v1`
+(`js/account.js:23`, `:40`, `:59`), `vt_license_v1` (`js/license.js:24`), `vt_profiles_v1` and the per-profile practice
+keys (`js/storage.js:8-22`; a profile other than the main one keeps each as `vt_prof_<id>_<key>`, `js/storage.js:130`),
+`vt_sync_rev_v1`, `vt_sync_owner_v1`, `vt_sync_aside_v1` and `vt_sync_handover_v1` (`js/sync.js:18-38`), and the
+recordings in IndexedDB `vt_recordings_db` with their `asideFor` mark (`js/storage.js:27`, `:678`). The worker keeps,
+per account, the D1 tables `sessions`, `login_codes`, `progress` and `rate_limits`
+(`workers/entitlements/src/schema.js:72`, `:84`, `:161`, `:171`), and reads a paid licence by its id from the KV
+namespace `ENTITLEMENTS` or the D1 ledger (`workers/entitlements/src/index.js:591-605`,
 `workers/entitlements/src/ledger.js:183-186`). Checked on 2026-11-26 against branch `claude/project-thread-0x2uc3`,
-which is main plus the open PR #59; every line number below is that branch's.
+which is main plus the open PR #59; every line number below is that branch's. The storage citations in this paragraph,
+and the citations QA-98 corrected below, are of commit `7e09247` (2026-12-01).
 
 In the diagrams, blue states are written to storage (localStorage, IndexedDB, D1 or KV) and white states are held
 in memory only. A note in each diagram says whether its states are kept per tab, per browser, per account or per
@@ -42,7 +44,7 @@ device.
 | [S9. Server progress row](#s9-server-progress-row) | worker `progress.js`, `api.js` | D1 `progress` | Which write wins for one profile of one account |
 | [S10. Profile list and active profile](#s10-profile-list-and-active-profile) | `js/storage.js`, `js/app.js` | `vt_profiles_v1` | Which profile a write goes to |
 | [S11. Storage with a memory fallback](#s11-storage-with-a-memory-fallback) | `js/storage.js` | page memory (`unsaved`) | What a read returns when storage refused a write |
-| [S12. Day ledger merge](#s12-day-ledger-merge) | `js/practice-days.js`, `js/sync.js` | `vt_days_v1` per profile, inside the bag | How two devices' minutes for one day combine |
+| [S12. Day ledger merge](#s12-day-ledger-merge) | `js/practice-days.js`, `js/sync.js`, `js/storage.js` | `vt_days_v1` per profile (its key is defined in `js/storage.js`), inside the bag | How two devices' minutes for one day combine |
 
 ## Account machines
 
@@ -96,16 +98,16 @@ stateDiagram-v2
   storage holds the refused token, or holds none while this tab holds it in memory alone (storage full, QA-88), and
   follows storage when another session is stored (`js/account.js:1405-1415`); `forget()` itself still removes whatever
   is stored (`js/account.js:496-503`).
-- Every way out of a session removes the licence it brought, and a sign-out stops what would bring one back. On
+-  Every way out of a session removes the licence it brought, and a sign-out stops what would bring one back. On
   `admin.html` and `guide.html`, which load `account.js` without `license.js` (`admin.html:315`, `guide.html:1539`),
   `forget()` removes `vt_license_v1` itself (`forgetLicence`, `js/account.js:516-523`, QA-88), and every tab that
   follows the sign-out drops the licence on the storage event. The tab that signs out drops the purchase still waiting
-  for its licence, by key on a page without `billing.js` (`forgetWaitingPurchase`, `js/account.js:534-554`, QA-91), and
-  stops its own purchase claims; every other tab stops its own when it hears that record go (`followDroppedClaim`,
-  `js/billing.js:1330-1336`, QA-94; QA-91 stopped them on any followed move away from the session, a refusal's too).
-  A refused session (401) drops no record, so no tab stops its claim, by design, and the purchase still reaches its
-  buyer (VG-88). Broken on the local 90-day expiry, whose branch in
-  `readSession()` bypasses `forget()` (`js/account.js:218-221`). See SM-ACC-01.
+  for its licence, by key (`vt_billing_v1`) on a page without `billing.js` (`forgetWaitingPurchase`,
+  `js/account.js:534-554`, QA-91), and stops its own purchase claims; every other tab stops its own when it hears that
+  record go (`followDroppedClaim`, `js/billing.js:1330-1336`, QA-94; QA-91 stopped them on any followed move away from
+  the session, a refusal's too). A refused session (401) drops no record, so no tab stops its claim, by design, and the
+  purchase still reaches its buyer (VG-88). Broken on the local 90-day expiry, whose branch in `readSession()` bypasses
+  `forget()` (`js/account.js:218-221`). See SM-ACC-01.
 
 **Talks to, and the copy it can disagree with.** It hands its licence token to VTLicense, tells sync through
 `onChange` (`js/sync.js:1786-1803`), and serves the account panel, the admin gate and the report dialog. It can
@@ -781,13 +783,15 @@ stateDiagram-v2
   opposite reading from `changedRows` that the insert uses (`:246`). See SM-SYN-15.
 - The cap counts every profile id ever stored, including ones no browser lists (`:241`). See SM-SYN-07.
 
-**Talks to, and the copy it can disagree with.** Every device's sync, and `rate_limits` (600 writes an hour per
-account, `workers/entitlements/src/api.js:77`). The row disagrees with each browser's profile list, which is never synced.
+**Talks to, and the copy it can disagree with.** Every device's sync, and `rate_limits` (600 writes an hour per account,
+the limit at `workers/entitlements/src/api.js:76`; the table is read and written by `workers/entitlements/src/db.js`).
+The row disagrees with each browser's profile list, which is never synced.
 
 ### S10. Profile list and active profile
 
-**What it is for.** Pro allows several profiles on one browser, for example for someone else at home. Every write
-goes to the active one (`js/storage.js:138-148`, `:223-264`).
+**What it is for.** Pro allows several profiles on one browser, for example for someone else at home. Every write goes
+to the active one (`js/storage.js:138-148`, `:223-264`): a profile other than the main one keeps each per-profile key as
+`vt_prof_<id>_<key>` (`scopedKey`, `js/storage.js:127-131`).
 
 ```mermaid
 stateDiagram-v2

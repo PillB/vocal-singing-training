@@ -2,17 +2,6 @@
   "about": "Tests that failed on main's nightly at a SHA where they also passed (a flake), each run many times on CI by .github/workflows/flake-repeat.yml. Each names the full title of its test (`title`, checked against the spec by tests/node/flake-tools.test.mjs) and a `grep` taken from it. A fix is shown by a run of this file on the PR: every repeat green. Remove a target only once it has a fix and a green run of at least 30 recorded in docs/issues/nightly-flakes-2026-12.md.",
   "targets": [
     {
-      "id": "sound-banner-320",
-      "nightly": "46492016361 mutation (controls) baseline, 2026-11-30, 1421c88",
-      "spec": "tests/safari-mobile-recovery.spec.js",
-      "grep": "sound-paused banner covers no control at 320",
-      "title": "the sound-paused banner covers no control at 320×568",
-      "project": "chromium",
-      "os": "ubuntu-24.04",
-      "repeat": 50,
-      "workers": 2
-    },
-    {
       "id": "guest-data-a-month-on",
       "nightly": "47056339379 browser (2), 2026-12-03, 1421c88",
       "spec": "tests/marketing-claims.spec.js",
@@ -23,40 +12,6 @@
       "repeat": 50,
       "workers": 4,
       "timeoutMinutes": 50
-    },
-    {
-      "id": "sets-picker-webkit",
-      "nightly": "47357818592 safari-layout (1), 2026-12-04, 1421c88",
-      "spec": "tests/session-sets.spec.js",
-      "grep": "Escape closes it and gives the focus back",
-      "title": "Escape closes it and gives the focus back; so does a press outside the card",
-      "project": "webkit-layout",
-      "os": "macos-15",
-      "repeat": 50,
-      "workers": 2
-    },
-    {
-      "id": "probe-sets-picker",
-      "nightly": "temporary probe for sets-picker-webkit: who slides the page after the press, Playwright's scroll or the page (locator.click, clickAtRest, a bare mouse press)",
-      "config": "qa/flake/probe.config.js",
-      "spec": "tests/flake-probes/sets-picker.probe.js",
-      "grep": "probe:",
-      "title": "probe: reopen the goal picker after Escape (locator.click)",
-      "project": "webkit-layout",
-      "os": "macos-15",
-      "repeat": 20,
-      "workers": 2
-    },
-    {
-      "id": "skill-stop-webkit",
-      "nightly": "not a nightly: red once on PR #77's old head (safari-audio, WebKit), the Stop click; asked for by the PR review thread",
-      "spec": "tests/skill-teaching.spec.js",
-      "grep": "a running set retains its actual Observe, Try and Transfer instructions",
-      "title": "a running set retains its actual Observe, Try and Transfer instructions and safety fallback (en)",
-      "project": "webkit",
-      "os": "ubuntu-24.04",
-      "repeat": 20,
-      "workers": 2
     }
   ]
 }

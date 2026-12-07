@@ -55,12 +55,14 @@ is still moving, and how far it moves depends on how many retries the element's 
 **session-sets.spec.js:183 (macOS WebKit).** The trace of night 47357818592: the click went to
 (542, 451), the button's centre at scroll 0; the page's scroll was 0 at that input and 91 px just
 after (91 = the button's centre moved to the window's centre), so mouseup and click fell on what
-had slid under the pointer and the picker stayed closed. `probe-sets-picker` on macos-15 (flake
+had slid under the pointer and the picker stayed closed. A probe on macos-15 (flake
 repeat run 47877597258): in 7 of 20 runs the page slid 0 → 91 starting 3 ms after the press; in one
 it was already sliding (24 px) when the press landed on `start-alt`, which Playwright's hit-target
-check caught and pressed again. Linux WebKit (WPE) never missed in 48 runs here. Whether the 91 px
-slide of a button already on screen is Playwright's scroll or the page's own: the probe now presses
-three ways (Playwright's click, `clickAtRest`, a bare mouse press with no scroll) on macOS.
+check caught and pressed again. Linux WebKit (WPE) never missed in 48 runs here. Whose slide it is,
+on macos-15 (flake repeat run 47907418806, 20 presses each way): after Playwright's own click the page
+slid in 5 of 20 (3 to 91 px, 2 to 429 px); after `clickAtRest`, 0 of 20; after a bare mouse press at
+the button's centre, with no scroll of Playwright's at all, 0 of 20. The slide is Playwright's scroll,
+not the page's.
 
 **safari-mobile-recovery.spec.js:905 (320×568).** Start's lower edge is 28 px below the fold, and
 Start moves for some 150 ms after the exercise opens ("element is not stable" four times in
@@ -89,6 +91,9 @@ glided on to 226 or 418 after it.
   scroll): each killed, 4 runs of 4.
 - Regressions checked: session-sets 71 of 71 (Chromium and WebKit), safari-mobile-recovery 148 of
   148 (Chromium, Pixel 7, WebKit, iPhone 14), here.
+- On CI with the fix (flake repeat run 47907418806, bc21514): the banner case 50 of 50 (ubuntu-24.04),
+  the picker case 50 of 50 (macos-15), each a failure rate below 7.1 % (Wilson 95 %). Both targets and
+  both probes removed.
 
 ### 4. marketing-claims.spec.js:1331 — a recording missing after a "restart a month on"
 
@@ -165,6 +170,9 @@ and matched index.html and all 77 assets; 1421c88's deployment reads as replaced
 
 ### 9. Observed, not changed
 
+- skill-teaching.spec.js's Stop click (red once on WebKit, PR #77's old head, safari-audio): 40 of 40
+  green on the safari-audio runner (run 47907418806, both languages; failure rate below 8.8 %, Wilson
+  95 %). Not reproduced; target removed. If it comes back, `clickAtRest` is the first thing to try.
 - Scheduled runs start hours late under load: cron 06:17 UTC, nights started between 02:23 (a
   day late) and 15:38. A push to main shares the nightly's concurrency group and would cancel it;
   quality.yml's next change gives each event its own group.
@@ -190,9 +198,10 @@ Ten of the eleven fell on 2026-12-07 between 14:05 and 16:39 UTC, the other on t
   run was canceled by @..."). The nightly issue waits for that re-run and judges the next attempt as
   if it were the first; the weekly rate counts such a night green. After three attempts with no runner
   the night is red, named as such.
-- Not verified against GitHub: whether "re-run failed jobs" includes cancelled jobs (the docs say
-  "failed jobs"). The script checks the new attempt holds each such job and fails, naming them, if
-  not. The first real occurrence after the merge answers it.
+- "Re-run failed jobs" does take cancelled jobs, though GitHub's docs say "failed jobs": main's run
+  47869072058 ended with one job no runner took (safari-layout (2), cancelled); its re-run (attempt 2)
+  queued exactly that job and carried the other 47 over. The script still checks the new attempt
+  holds each such job and fails naming them if not.
 - Rejected for now: moving safari-layout to `macos-15-intel`. Its pool was not short in this incident
   by the reports, but Intel macOS ends with the macOS 15 image in fall 2027 (GitHub changelog
   2025-09-19), the layout tests would move off the Apple silicon the learners' Macs have, and its

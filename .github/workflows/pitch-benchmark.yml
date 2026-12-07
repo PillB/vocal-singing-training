@@ -3,12 +3,13 @@
 # labels. docs/eval/PITCH-DETECTOR-MODEL-CARD.md has the method and numbers.
 #
 # On a pull request that touches the detector, the engine or the benchmark:
-# the headline condition on all 40 recordings, gated against the committed
-# report (docs/eval/pitch-benchmark-vocadito.json). A drop beyond tolerance
+# the headline and live conditions on all 40 recordings, gated against the
+# committed report (docs/eval/pitch-benchmark-vocadito.json). A drop beyond tolerance
 # (qa/eval/pitch-metrics.mjs DEFAULT_GATE) fails the check: re-measure on
 # purpose and commit the new report with the reason, never loosen the gate to
-# pass. Nightly and on demand: the full run (noise sweep, YIN baseline,
-# ablations, voicing sweep) uploaded as an artifact.
+# pass. Nightly and on demand: the full run (noise sweep with its 0 dB
+# wrong-note ceiling, YIN baseline, ablations, voicing sweep) uploaded as an
+# artifact.
 #
 # The data is not in the repository: it is downloaded from Zenodo, checked
 # against Zenodo's own MD5 and the SHA-256 pinned here, and cached.
@@ -41,7 +42,9 @@ env:
 jobs:
   benchmark:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    # The full run took 41 minutes on a shared 4-core container (2026-12-07,
+    # with the live condition at every annotation and three more ablations)
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

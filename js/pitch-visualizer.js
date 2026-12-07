@@ -269,8 +269,9 @@
    * the same at every lag, 1 : 1 : 1; a moving pitch adds with the lag,
    * 1 : 4 : 9) and the key is the period, as MPM would have it; otherwise the
    * frame reads nothing. At 0 dB the wrong notes fell to 1.3 % (white) and
-   * 4.6 % (pink) of the frames answered, with 3 and 2 points more of the
-   * sung frames read right; clean RPA moved by 0.02 points.
+   * 4.9 % (pink) of the frames answered, with 3 and 2 points more of the
+   * sung frames read right; on clean singing it changes RPA by under 0.05
+   * points and removes 0.2 points of false alarms.
    */
   const AMBIG_C = 1.25;
   const FLAT_TOL = 0.3;
@@ -301,9 +302,13 @@
    * that window's own NSDF peaks at TAIL_MIN_N or more; else the whole
    * frame's reading stands. Four periods: the reading describes 6–18 ms ago
    * (median 9.5) instead of 23, 90 % of sung frames are within 50 cents at
-   * the moment shown, and accuracy at the moment it describes is unchanged
-   * (median error 2.3 cents against 2.8). Fewer periods were fresher still
-   * but less precise; under 4 a period it is the whole frame anyway (a bass).
+   * the moment shown (82 % without it), and accuracy at the moment it
+   * describes holds (median error 2.3 cents against 2.8). Fewer periods were
+   * fresher still but less precise. Where four periods do not fit in the
+   * frame (a bass under about 94 Hz) the whole frame's reading stands. A
+   * stricter TAIL_MIN_N (0.9) is finer under noise (4.0 cents against 4.9 at
+   * 5 dB) but leaves more frames on the whole frame's older reading (live
+   * 67 % against 70 % at 5 dB).
    */
   const TAIL_PERIODS = 4;
   const TAIL_MIN = 384;

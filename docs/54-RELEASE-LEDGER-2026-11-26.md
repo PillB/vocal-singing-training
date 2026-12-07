@@ -433,3 +433,85 @@ assertions or call a serial result equivalent to a parallel performance proof.
 All six isolated C14 inputs were independently checked through JSON
 persistence against the real reader and exact retained mutation: correct
 rejects, mutant accepts; hosted integrated browser proof remains required.
+
+## 2026-12-07 — Pitch detector: noise, octave down and the live lag
+
+Base PR71 `262af63` (Vocadito benchmark; main `1421c88` underneath), branch
+`claude/project-thread-2az50u`, measured detector `b58a072` (blob ids in the
+report's `detector.sources`; later commits change its comments only). Full
+run on all 40 recordings, the [model card](eval/PITCH-DETECTOR-MODEL-CARD.md)
+regenerated from it, mir_eval 0.8.2 agrees with our counting to 0.0.
+
+Observed root causes, each from the benchmark, not a hypothesis:
+(1) at 0 dB SNR broadband noise lowers every NSDF key maximum alike, so
+`APER_CAP` (an absolute bar for fast pitch, from 250 Hz) refused the true
+period while its octave below, under 250 Hz, had no cap and was named: 15.6 %
+(white) and 13.5 % (pink) of answered frames a wrong note; (2) the
+odd-harmonic octave-down rule read period-to-period alternation (jitter,
+shimmer, onset creak) as odd harmonics: 181 sung frames taken down, 6 the
+right way, their subharmonic-to-harmonic ratios 0.10 median against
+0.26-0.31; (3) the reading described the frame's middle, 23 ms before the
+moment shown: live RPA 81.9 % against 97.5 % centred.
+
+Fixes: refuse a pick whose half or third is as periodic (`AMBIG_C` 1.25)
+unless that part is flat over its own multiples (`FLAT_TOL` 0.3, noise adds
+1:1:1 by lag, a moving pitch 1:4:9), then take the part; SHR (Sun 2002)
+>= 0.25 under 320 Hz before the odd-harmonic octave down; read the lag again
+over the newest four periods (direct NSDF, +-8 %, clarity >= 0.7) and report
+its age (`ageSec`, the engine frame's `pitchAgeMs`). Results: clean RPA
+97.5 -> 97.9 %, octave down 0.9 -> 0.5 %, median error 2.8 -> 2.3 c, live RPA
+81.9 -> 90.0 %, reading age 23 -> 9.5 ms median, 0 dB wrong notes 15.6/13.5 ->
+1.3/4.9 % with 0 dB RPA 20.9/35.2 -> 24.0/37.2 %. VR 99.6 -> 99.4 %.
+Baselines re-run paired with the new estimates (the trackers' own numbers
+are unchanged): pYIN is now +0.5 RPA (+0.2 to +0.9) over this detector, was
++0.8; CREPE full +0.5 (-0.4 to +1.5); CREPE tiny -0.4 (-1.9 to +0.9). In the
+local venv torchaudio was replaced by a stub: its binary did not match torch
+2.15, torchcrepe imports it only for file loading, and baselines.py reads
+audio with soundfile.
+
+Rejected routes: abstaining alone at 0 dB (wrong notes fell but sung frames
+read right fell too; the flat-over-multiples test gives them back); dropping
+the odd-harmonic rule (it is still needed for a low-cut baritone; with SHR it
+now gains 0.1 RPA, removing SHR costs 0.4); a frame-middle oracle for the new
+reading (it scored a fresher reading as glide error: the benchmark and the
+Node and browser tests now judge each reading at the moment it reports, and a
+separate live condition, which uses no reported age, is gated too); a
+clarity floor of 0.9 on the newest periods (finer under 5 dB noise, 4.0
+against 4.9 c, but live RPA 67.4 against 70.1 %); a CI time gate for CPU
+(needs a timed hosted runner first).
+
+Shared-path regressions checked: core 1699 pass, 0 fail (4 known payment
+TODO); browser pitch-range 17/17 after its oracle was moved to the reading's
+own moment (15 vibrato cases had failed against the window mean, a judging
+change, not a detector one); 158/158 of the other Chromium specs that read
+pitches; `node qa/mutate.mjs pitch` 59/59 killed (PD23 survived once: the
+newest-period reading has its own sub-sample step, so a bass test at a
+half-sample lag now holds the whole frame's). Simulated source drift: the
+piano bench reads playNote's partials from source and a test pins the
+envelope lines it copies; ablation anchors throw when moved.
+
+Negative controls: a whole-frame reading is judged exactly at its
+annotation; the same readings judged at the frame's middle lose over 30
+points on glides; the gate fails on a 5-point live drop, a lost live
+condition, 15.6 % wrong at 0 dB, nothing answered at 0 dB, or 0 dB RPA 19
+points under the baseline; the piano bench must hear the note as loud as the
+voice (scoringPitch on 33-35 % of its frames).
+
+Not shown here, device-bound (docs/eval/PITCH-DEVICE-PLAN.md): the piano's
+level at a real phone's mic, mic-to-screen p50/p95 on a low-end Android and
+an iPhone, and per-frame time on them. Bench only: the trill's own note 20 dB
+under the voice is credited on 0 % of frames (4-5 % without its 250 ms
+blank); 6x-throttled Chromium p95 4.2 ms per frame against an 8.3 ms
+proposed budget (3.2 ms before). Noise remains synthetic; no data at or above
+640 Hz.
+
+Five review lenses: malformed input (no out argument returns the same
+number; silence gives a null age; where four periods do not fit, the whole
+frame's reading and its middle as the age); numerical validity (own-moment judging can only lose on a wrong
+age claim, and live, which ignores it, is gated); interruptions and state
+(the age is reset on every call and only carried on frames with a pitch);
+integration and CI (full run 41 min under contention, workflow limit 45 ->
+60 min); privacy (no recordings committed, the device snippets log level and
+pitch only on the learner's own device). Aesthetic passes: no layout or copy
+change; the trace follows vibrato 13 ms sooner and is slightly more jittery
+in heavy noise, which only a device check can judge by eye.

@@ -441,13 +441,27 @@ function gitSha() {
   }
 }
 
+/**
+ * The measured source by content: each file's git blob id and whether it
+ * differs from HEAD (a run on uncommitted changes says so, instead of
+ * naming a commit that did not hold them).
+ */
+function sourceIds(files = ["js/pitch-visualizer.js", "js/practice-engine.js"]) {
+  const git = (args) => execFileSync("git", args, { cwd: ROOT, encoding: "utf8" }).trim();
+  try {
+    return Object.fromEntries(files.map((f) => [f, { blob: git(["hash-object", f]), changedFromHead: git(["status", "--porcelain", "--", f]) !== "" }]));
+  } catch {
+    return null;
+  }
+}
+
 export function runBenchmark(args) {
   const tracks = loadTracks(args.data, args.quick);
   const main = runCondition(tracks, shippedDetector(), { stride: args.stride, boot: BOOT, keepFrames: true });
   const report = {
     dataset: { name: "Vocadito", version: "zenodo 5578807", license: "CC BY 4.0", tracks: tracks.length, seconds: round(tracks.reduce((s, t) => s + t.audio.x.length / t.audio.sr, 0), 1) },
-    detector: { source: "js/pitch-visualizer.js detectPitch via js/practice-engine.js _detectPitch", frame: frameSize(tracks[0].audio.sr), sampleRate: tracks[0].audio.sr, gain: "default sensitivity 7" },
-    method: { alignment: "frame centred on each annotation", stride: args.stride, extraStride: args.extraStride, bootstrap: "percentile, 2000 resamples of recordings, seed 7", centTolerance: 50 },
+    detector: { source: "js/pitch-visualizer.js detectPitch via js/practice-engine.js _detectPitch", frame: frameSize(tracks[0].audio.sr), sampleRate: tracks[0].audio.sr, gain: "default sensitivity 7", sources: sourceIds() },
+    method: { alignment: "frame centred on each annotation, each reading judged at the moment it describes (its ageSec); live: the frame ends at the annotation", stride: args.stride, extraStride: args.extraStride, bootstrap: "percentile, 2000 resamples of recordings, seed 7", centTolerance: 50 },
     sha: gitSha(),
     headline: summary("shipped detector (centred)", main),
     conditions: [],

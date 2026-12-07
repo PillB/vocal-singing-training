@@ -60,8 +60,8 @@
     "sha": "7a22204f54e3c15f"
   },
   "js/account.js": {
-    "v": "20261207b",
-    "sha": "f5b88a62bd2ca0ba"
+    "v": "20261207c",
+    "sha": "6d1067e7067a8cdd"
   },
   "js/admin-layouts.js": {
     "v": "20261111a",
@@ -276,8 +276,8 @@
     "sha": "b4d0d814c3138e46"
   },
   "js/sync.js": {
-    "v": "20261130f",
-    "sha": "ecdbd5cc2b9aa25b"
+    "v": "20261207b",
+    "sha": "1f7806e72400abe0"
   },
   "js/tour.js": {
     "v": "20261125a",

@@ -10,12 +10,16 @@
  *   node qa/mutate.mjs audio      # one set
  *   node qa/mutate.mjs stage a11y flows regress boot billing account checkout pricing opening lapsed links scoring controls audit toast designs splits syncing inject learner authwall promises promises-time-2 promises-time-3 promises-voice promises-account-ads lang pathui curriculumui phones  # browser sets: need Playwright's Chromium; the same list as CI's mutation matrix (tests/node/mutation-matrix.test.mjs holds the two together)
  *
- * Exit code 1 when any mutant survives or an anchor no longer matches (so a
- * refactor that moves the code cannot silently retire its mutant).
+ * Exit code 1 when any mutant survives, an anchor no longer matches (so a
+ * refactor that moves the code cannot silently retire its mutant), or the
+ * mutated code no longer parses (a test that cannot load the file fails
+ * whatever it checks, so that "kill" proves nothing).
  */
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { Script } from "node:vm";
+import { parse } from "espree";
 // The pages the gates themselves check (every .html the site serves), so a defect made "on every page" is made on
 // all of them: a hard-coded four missed #26's terms.html and qa/index.html, and a defect on four of six pages dies
 // to the "pages agree" test instead of proving that csp-pins can see it on its own.
@@ -540,6 +544,9 @@ export const MUTANTS = {
     // written with an escape so this row does not count as a second occurrence of the line it edits.
     ["L69 the anchor check lets an anchor found twice through, so a mutant may land on the wrong copy of its text (PR #54)", "qa/mutate.mjs", "    if (src.split(e.from).length !\u003d= 2) return null;", "    if (src.split(e.from).length < 2) return null;", ["tests/node/mutant-anchors.test.mjs"]],
     ["L70 the anchor check lets a lost anchor through, so a stale mutant is found only half an hour into its set's job (PR #54)", "qa/mutate.mjs", "    if (src.split(e.from).length !\u003d= 2) return null;", "    if (src.split(e.from).length > 2) return null;", ["tests/node/mutant-anchors.test.mjs"]],
+    // The parse check (RV4-XT-2) is anchored the same way: an escape keeps each row from repeating the line it edits.
+    ["L72 the parse check lets a mutant whose code no longer parses through, so its KILLED (a file no test can load) proves nothing (RV4-XT-2)", "qa/mutate.mjs", "    if (grammar \u0026\u0026 !parsesAs(src, grammar)) broken.push(path.relative(root, file));", "    if (false) broken.push(path.relative(root, file));", ["tests/node/mutant-anchors.test.mjs"]],
+    ["L73 the runner runs a mutant whose code no longer parses and calls it KILLED, as SY55 was for a round (RV4-XT-2)", "qa/mutate.mjs", "  if (unparsed(mutated, root).length) return \u0022SYNTAX\u0022;\n", "", ["tests/node/mutant-anchors.test.mjs"]],
     ["L7 empty wait-may-fail reason accepted", "qa/lint-playwright-waits.mjs", "/wait-may-fail:\\s*\\S/", "/wait-may-fail:/"]
   // A mutant that edits a hashed asset (js/css) turns "every versioned asset matches its recorded content" red whatever
   // else is wrong, so it names the one test it is meant to be judged by (red-team: L25 and L26 were killed by the manifest).
@@ -1878,7 +1885,7 @@ export const MUTANTS = {
     ["SY52 a record nobody waits on is never cleared once the owner is known", "js/sync.js", "      if (readHandover()?.owner === who.me) writeHandover(null);\n", "", "sync-handover"],
     ["SY53 the owner signing out puts her own practice aside for a newcomer who left unseen", "js/sync.js", "    if (leaving && !handoverIsFor(h, leaving)) return;\n", "", "sync-handover"],
     ["SY54 sync does not say whose session is leaving", "js/sync.js", "        forgetAccount(seenToken);\n        followedQuiet = null;", "        forgetAccount(null);\n        followedQuiet = null;", "sync-handover"],
-    ["SY55 a tab does not follow a sign-in or sign-out made in another tab of the browser (QA-76)", "js/account.js", "      if (e.key === LS_KEY || e.key === null) followStoredSession();", "      void e;", "sync-cross-tab"],
+    ["SY55 a tab does not follow a sign-in or sign-out made in another tab of the browser (QA-76)", "js/account.js", "      if (e.key === LS_KEY || e.key === null) followStoredSession();", "      if (e.key === LS_KEY || e.key === null) void e;", "sync-cross-tab"],
     ["SY56 the closing write goes out without asking whose the practice is (QA-76)", "js/sync.js", "    if (ownerState().state !== \"mine\") return;\n", "", "sync-cross-tab"],
     ["SY57 a stale tab's refused session deletes the session another tab has just stored (QA-76)", "js/account.js", "    if (stored === token || (!stored && session?.token === token)) forget({ refused: true });\n    // Another tab has stored another session since: follow it.\n    else if (stored) followStoredSession();", "    forget({ refused: true });", "sync-cross-tab"],
     ["SY58 a page back from the back-forward cache keeps the session it had before it was stored (QA-76)", "js/account.js", "      if (e.persisted) followStoredSession();", "      void e;", "sync-cross-tab"],
@@ -1938,7 +1945,9 @@ export const MUTANTS = {
     ["SY112 a tab whose own session storage could not keep takes the plan stored for the session storage holds: Bruno's panel shows Ana's trial (QA-95, RT4-W-1)", "js/account.js", "    if (!session?.token || !storageHoldsMine()) return;\n", "    if (!session?.token) return;\n", "sync-cross-tab"],
     ["SY113 a trial followed from another tab leaves this tab's account with its trial unused, for the panel to offer once the trial ends (QA-95, RT4-W-1)", "js/account.js", "    return account && plan?.source === \"trial\" ? { ...account, trialUsed: true } : account;", "    return account;", "sync-cross-tab"],
     ["SY114 the plan another tab removed (a trial that ended) leaves this tab's account on the plan it held (QA-95, RT4-W-1)", "js/account.js", "entitlement: lastPlan || NO_PLAN", "entitlement: lastPlan || snapshot.entitlement", "sync-cross-tab"],
-    ["SY115 a tab that hears another tab's plan asks the worker again, so each answer is written again and heard by the other tabs (XT-2's loop; QA-95, RT4-W-1)", "js/account.js", "    emit();\n  }\n\n  /** A trial on record", "    emit();\n    refresh().catch(() => {});\n  }\n\n  /** A trial on record", "sync-cross-tab"],
+    ["SY115 a tab that hears another tab's plan asks the worker again, so each answer is written again and heard by the other tabs (XT-2's loop; QA-95, RT4-W-1)", "js/account.js", "    emit({ followedPlan: true });\n  }\n\n  /** A trial on record", "    emit({ followedPlan: true });\n    refresh().catch(() => {});\n  }\n\n  /** A trial on record", "sync-cross-tab"],
+    ["SY116 a tab that follows another tab's plan runs a sync round of its own at the moment the storing tab runs its own: they collide (409) and write the same revision twice (QA-95, RV4-XT-1)", "js/sync.js", "      if (!how?.followedPlan) fn(state, how);\n", "      fn(state, how);\n", "sync-cross-tab"],
+    ["SY117 the plan another tab stored is told to the listeners as an answer this tab had, and sync runs a round on it (QA-95, RV4-XT-1)", "js/account.js", "    emit({ followedPlan: true });\n", "    emit();\n", "sync-cross-tab"],
   ].map(([name, file, from, to, test, grep]) => ({
     name,
     file,
@@ -2772,20 +2781,59 @@ export function mutatedTexts(m, root = process.cwd()) {
   return mutated;
 }
 
+/** Whether `src` parses as `grammar`: a classic script (the pages' js/*.js, a .cjs) or an ES module. Compiled, never run. */
+function parsesAs(src, grammar) {
+  try {
+    if (grammar === "script") new Script(src);
+    else parse(src, { ecmaVersion: "latest", sourceType: "module" });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** The JS files of `mutated` (path to text) that parsed before the mutant and do not after, relative to `root`. */
+function unparsed(mutated, root) {
+  const broken = [];
+  for (const [file, src] of mutated) {
+    if (!/\.[cm]?js$/.test(file)) continue;
+    const before = readFileSync(file, "utf8");
+    const grammar = ["script", "module"].find((g) => parsesAs(before, g));
+    if (grammar && !parsesAs(src, grammar)) broken.push(path.relative(root, file));
+  }
+  return broken;
+}
+
+/**
+ * The files a mutant leaves unparseable that parsed before. A test that loads
+ * such a file fails whatever its behaviour, so the mutant's KILLED says
+ * nothing: SY55 went on "killed" for a syntax error after an edit next to its
+ * anchor left it an `else` with no `if` (RV4-XT-2). tryMutant refuses such a
+ * mutant as SYNTAX; tests/node/mutant-anchors.test.mjs reads every mutant
+ * through this, in the contracts job.
+ * @returns {string[]} Empty when the mutant's anchors are lost (that is ANCHOR's) or every file parses as it did.
+ */
+export function brokenSyntax(m, root = process.cwd()) {
+  const mutated = mutatedTexts(m, root);
+  return mutated ? unparsed(mutated, root) : [];
+}
+
 /**
  * A mutant changes one file, or the same text in every file of a list (a defect
  * made on all four pages at once, which a "the pages agree" check cannot see).
  * `also` adds further edits made together with it: a defect that only shows
  * when two layers of one defence are both gone (an end-to-end test behind a
  * sink escape and a normalisation upstream of it). Every anchor must occur
- * exactly once in the text it is applied to, or the result is ANCHOR.
- * @returns {"KILLED"|"SURVIVED"|"ANCHOR"}
+ * exactly once in the text it is applied to, or the result is ANCHOR; and
+ * the code it leaves must parse as it did, or the result is SYNTAX.
+ * @returns {"KILLED"|"SURVIVED"|"ANCHOR"|"SYNTAX"}
  */
 export function tryMutant(m, root = process.cwd()) {
   const edits = mutantEdits(m, root);
   const originals = new Map(edits.map((e) => [e.file, readFileSync(e.file, "utf8")]));
   const mutated = mutatedTexts(m, root);
   if (!mutated) return "ANCHOR";
+  if (unparsed(mutated, root).length) return "SYNTAX";
   mutated.forEach((src, f) => writeFileSync(f, src));
   try {
     return runTests(m.cmd, root) ? "SURVIVED" : "KILLED";
@@ -2815,7 +2863,7 @@ function main(sets) {
     const each = (performance.now() - began) / 1000 / MUTANTS[set].length;
     console.log(`TIME     [${set}] ${MUTANTS[set].length} mutants, ${each.toFixed(2)} s each`);
   }
-  console.log(bad ? `FAIL: ${bad} mutant(s) survived or lost their anchor.` : "PASS: every mutant was killed.");
+  console.log(bad ? `FAIL: ${bad} mutant(s) survived, lost their anchor or no longer parse.` : "PASS: every mutant was killed.");
   process.exitCode = bad ? 1 : 0;
 }
 

@@ -329,6 +329,8 @@
    * Tell the listeners. `how.followed` marks a session this tab took up from
    * storage after another tab signed in or out: the shared records (whose the
    * practice is, the handover) are that tab's to write, not this one's.
+   * `how.followedPlan` marks the plan another tab stored for this session:
+   * that tab had it from the worker, and syncs on it.
    */
   function emit(how) {
     const state = getState();
@@ -1481,13 +1483,16 @@
    * the tab that stored it has just had it from the worker, and an ask here
    * ends in a write the other tabs hear, which loops (XT-2). Not while
    * storage holds another session than this tab's (this tab's could not be
-   * stored): that plan is the other session's.
+   * stored): that plan is the other session's. The change is told as
+   * followed, so no listener takes it for an answer this tab had: sync.js
+   * ran a round of its own on it, at the moment the storing tab ran its
+   * own, and the two collided (RV4-XT-1).
    */
   function followStoredPlan() {
     if (!session?.token || !storageHoldsMine()) return;
     lastPlan = readLastPlan();
     if (snapshot) snapshot = { ...snapshot, entitlement: lastPlan || NO_PLAN, account: accountAfterPlan(snapshot.account, lastPlan) };
-    emit();
+    emit({ followedPlan: true });
   }
 
   /** A trial on record is this account's one trial used: from here no surface offers it again. */

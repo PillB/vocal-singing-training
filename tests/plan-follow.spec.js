@@ -5,11 +5,12 @@
  * with a header that called it "Pro · activo" (a payment) over a panel that said "Plan gratis" and offered the trial
  * again (the worker refuses it: 409); and after the trial ended, tab B's header said "Ver Pro" over a panel that
  * still said "Prueba Pro · termina el …". Right: tab B's header, plan line and trial offer say what tab A's say,
- * without a reload, and tab B asks the worker nothing for it (an ask from a storage listener loops, XT-2).
+ * without a reload, and tab B does not ask for the account again (`/v1/me`: an ask from a storage listener loops,
+ * XT-2). That it runs no sync round of its own on it either (RV4-XT-1) is a node test's, whose timers run on demand.
  *
  * The real worker router answers (qa/admin/local-worker.mjs), with its own signing key, so the licence check that
  * grants Pro is the real one. Mutant SY111 (qa/mutate.mjs, syncing set); the node tests of the same follow, in
- * tests/node/sync-cross-tab.test.mjs, have SY110 and SY112 to SY115.
+ * tests/node/sync-cross-tab.test.mjs, have SY110 and SY112 to SY116.
  */
 const { test, expect } = require("@playwright/test");
 const path = require("path");
@@ -102,7 +103,7 @@ test("a trial started in tab A: tab B's header, plan line and trial offer say wh
   // said "Plan gratis" and offered "Empezar 7 días gratis".
   await expect.poll(() => surfaces(b), { message: "tab B says what tab A says", timeout: 10000 }).toEqual(shownInA);
   expect(await b.evaluate(() => window.VTBilling.isPro()), "control: tab B is Pro on the trial's licence").toBe(true);
-  expect(askedMe(log, mark, "B"), "tab B asked the worker nothing (XT-2)").toBe(0);
+  expect(askedMe(log, mark, "B"), "tab B did not ask for the account again (XT-2)").toBe(0);
 });
 
 test("the trial ended, and tab A loaded again: tab B's open panel no longer names the trial (RT4-W-1)", async ({ context }) => {
@@ -129,5 +130,5 @@ test("the trial ended, and tab A loaded again: tab B's open panel no longer name
   // "Prueba Pro · termina el …".
   await expect.poll(() => surfaces(b), { message: "tab B says what tab A says", timeout: 10000 }).toEqual(shownInA);
   expect(await b.evaluate(() => window.VTBilling.isPro()), "control: tab B is not Pro").toBe(false);
-  expect(askedMe(log, mark, "B"), "tab B asked the worker nothing (XT-2)").toBe(0);
+  expect(askedMe(log, mark, "B"), "tab B did not ask for the account again (XT-2)").toBe(0);
 });

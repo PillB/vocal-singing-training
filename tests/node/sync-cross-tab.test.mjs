@@ -938,7 +938,7 @@ for (const where of ["app", "admin"]) {
  * own answer (its entitlement, whether its trial is used) was followed only when the session changed. A trial
  * started in tab A made tab B Pro under a panel that still read Ana's answer from before: "Plan gratis", and the
  * used trial offered again; after the trial ended, tab B's panel still named it. Tab B now follows the plan tab A
- * stores (vt_account_plan_v1), in memory, asking the worker nothing.
+ * stores (vt_account_plan_v1), in memory, without asking for the account again.
  */
 
 /** The fields of an entitlement the panel and the header read. */
@@ -974,7 +974,7 @@ test("a trial started in another tab is the plan this tab's account reads, and i
   assert.deepEqual(planOf(b.entitlement), planOf(a.entitlement), "tab B's account reads the plan tab A's does");
   assert.deepEqual(planOf(b.lastPlan), planOf(a.entitlement), "and remembers it as the header's reading");
   assert.equal(b.account.trialUsed, true, "the trial is used: no surface of tab B offers it again");
-  assert.equal(askedSince(B, mark, "/v1/me"), 0, "followed in memory: tab B asked the worker nothing (XT-2)");
+  assert.equal(askedSince(B, mark, "/v1/me"), 0, "followed in memory: tab B did not ask for the account again (XT-2)");
 });
 
 test("the trial ending, heard from the tab that asked the worker: this tab's account reads free, the trial still used (RT4-W-1)", async () => {
@@ -999,7 +999,7 @@ test("the trial ending, heard from the tab that asked the worker: this tab's acc
   assert.deepEqual(planOf(b.entitlement), { pro: false, plan: null, status: "free", source: null, periodEnd: null }, "tab B's account reads nothing held");
   assert.equal(b.lastPlan, null, "nor remembers the trial for the header");
   assert.equal(b.account.trialUsed, true, "control: and its trial stays used");
-  assert.equal(askedSince(B, mark, "/v1/me"), 0, "asking the worker nothing");
+  assert.equal(askedSince(B, mark, "/v1/me"), 0, "without asking for the account again");
 });
 
 test("control: a plan stored for the session storage holds is not this tab's when its own session could not be stored (RT4-W-1)", async () => {
@@ -1051,4 +1051,64 @@ test("a tab whose own session storage could not keep leaves the plan stored for 
   assert.equal(JSON.parse(store.get("vt_account_plan_v1") || "null")?.source, "trial", "the plan stored stays Ana's");
   const a = A.win.VTAccount.getState();
   assert.deepEqual([a.entitlement?.source, a.lastPlan?.source], ["trial", "trial"], "and Ana's tab still reads her trial");
+});
+
+/*
+ * Review of round 4 (QA-95, RV4-XT-1). The plan tab B follows reached sync.js as a bare account change, which it reads as
+ * an answer this tab had from the worker: tab B ran a sync round of its own at the moment tab A, which started the
+ * trial, ran its own, and the two collided (a 409, retried) and wrote the same revision twice, the collision a
+ * followed session already keeps out of the other tabs. A followed plan is marked, and sync leaves it to tab A.
+ */
+
+/** The sync requests tab `t` sent since `mark` (an index in its log). */
+const syncsSince = (t, mark) => t.log.slice(mark).filter((e) => e.path.includes("/progress")).length;
+
+/** Run the tabs' sync timers (one asked for now, and the quiet period) until none is pending. */
+async function syncsRun(tabs) {
+  const pending = () => tabs.some((t) => [...t.timers.values()].some((x) => x.ms === 0 || x.ms === 8000));
+  for (let round = 0; pending(); round += 1) {
+    if (round > 10) throw new Error("the tabs' sync timers do not run out: a sync that keeps asking for another");
+    for (const t of tabs) await t.fire([0, 8000]);
+  }
+}
+
+/** Ana signed in in tab A, and tab B opened after, signed in as she is (a page loaded with her session), both synced. */
+async function anaInTwoTabs() {
+  const worker = createWorker();
+  const store = new Map();
+  const A = createBrowser(worker, { store, storageEvents: true });
+  await A.signIn("ana@example.test");
+  await A.settle();
+  const B = createBrowser(worker, { store, storageEvents: true });
+  await B.settle();
+  await syncsRun([A, B]);
+  assert.ok(syncsSince(B, 0) > 0, "control: tab B, loaded with Ana's session, synced as a page loaded now does");
+  return { A, B };
+}
+
+test("a plan followed from another tab sets off no sync round in this tab: the tab that had it from the worker syncs (QA-95, RV4-XT-1)", async () => {
+  const { A, B } = await anaInTwoTabs();
+  const marks = [A.log.length, B.log.length];
+  assert.equal((await A.win.VTAccount.startTrial()).ok, true, "control: Ana starts her trial in tab A");
+  await A.settle();
+  await B.settle();
+  await syncsRun([A, B]);
+  assert.equal(B.win.VTAccount.getState().entitlement?.source, "trial", "control: tab B followed the trial tab A stored");
+  assert.ok(syncsSince(A, marks[0]) > 0, "control: tab A, whose answer it was, syncs");
+  // Wrong (97bcc53): tab B ran a GET and a PUT of its own at the same moment as tab A's.
+  assert.equal(syncsSince(B, marks[1]), 0, "tab B sends no sync of its own");
+  assert.deepEqual([A, B].map((t) => t.win.VTSync.getStatus().lastError || null), [null, null], "and neither tab reports a failed save");
+});
+
+test("control: an answer tab B has from the worker itself still sets off its own sync round (QA-95, RV4-XT-1)", async () => {
+  const { A, B } = await anaInTwoTabs();
+  assert.equal((await A.win.VTAccount.startTrial()).ok, true, "control: Ana starts her trial in tab A");
+  await A.settle();
+  await B.settle();
+  await syncsRun([A, B]);
+  const mark = B.log.length;
+  assert.equal((await B.win.VTAccount.refresh()).ok, true, "tab B asks the worker itself (the panel opened, a reload)");
+  await B.settle();
+  await syncsRun([A, B]);
+  assert.ok(syncsSince(B, mark) > 0, "an answer of tab B's own is followed by a sync round of its own");
 });

@@ -626,6 +626,48 @@ test.describe("round two: the claim already running, and a session the worker re
     expect(await licenceNow(page), "and Bruno's browser holds no licence of hers").toEqual(FREE);
   });
 
+  test("a claim waiting on the worker's answer when Ana signs out asks about her checkout no more", async ({ page }) => {
+    // Wrong: the sign-out was checked only on an answer that brought a
+    // licence. A "still settling" (202) answer to a claim sent before she
+    // signed out sent the loop round again, so the page went on asking the
+    // worker about Ana's checkout (about 17 s), and at the end showed a
+    // purchase still being checked to whoever was there.
+    const license = await mintLicense({ origin: BASE });
+    let answerClaim;
+    const worker = freshWorker({ claimGate: new Promise((resolve) => (answerClaim = resolve)) });
+    await install(page, worker, license, { session: issueSession(worker, ANA) });
+    await open(page, `?billing=success&checkout_id=${CHECKOUT}`);
+    await accountIs(page, ANA);
+    await expect.poll(() => worker.claimsHeld, { timeout: 5000 }).toBeGreaterThan(0);
+    await signOutByPanel(page);
+    expect(await claimWaiting(page), "precondition: the stored claim went at sign-out").toBe(false);
+    const asked = worker.claimsHeld;
+    worker.claimGate = null;
+    answerClaim();
+    await expect.poll(() => worker.claims, { message: "precondition: the claim she signed out during has had its 202" }).toBe(asked);
+    // Longer than the first retry (1.5 s), with room for a loaded runner; the control below sees that retry.
+    await page.waitForTimeout(3500);
+    expect(worker.claims, "nothing more is asked about Ana's checkout").toBe(asked);
+  });
+
+  test("control: with nobody signing out, a claim answered 202 asks again within that wait", async ({ page }) => {
+    // Wrong: a claim that never asks again would pass the case above without
+    // checking the sign-out at all. Same steps, without the sign-out.
+    const license = await mintLicense({ origin: BASE });
+    let answerClaim;
+    const worker = freshWorker({ claimGate: new Promise((resolve) => (answerClaim = resolve)) });
+    await install(page, worker, license, { session: issueSession(worker, ANA) });
+    await open(page, `?billing=success&checkout_id=${CHECKOUT}`);
+    await accountIs(page, ANA);
+    await expect.poll(() => worker.claimsHeld, { timeout: 5000 }).toBeGreaterThan(0);
+    const asked = worker.claimsHeld;
+    worker.claimGate = null;
+    answerClaim();
+    await expect.poll(() => worker.claims).toBe(asked);
+    await page.waitForTimeout(3500);
+    expect(worker.claims, "the claim asked again: the wait above is long enough to see it").toBeGreaterThan(asked);
+  });
+
   test("a session refused (401) after the return wrote its records keeps the claim, so Ana's purchase reaches her when she signs in again", async ({ page }) => {
     // Wrong (round one's fix): every forgotten session dropped the claim, a
     // 401 included. The pending link, written before the account answered,

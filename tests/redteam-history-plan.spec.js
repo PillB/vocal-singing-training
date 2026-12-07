@@ -828,9 +828,11 @@ test.describe("A recording is named in the language of the page", () => {
     // Saved by an older version: the English catalogue title and the browser's date.
     const id = await saveTake(page, { label: "Lip Trills (SOVT Warm-up) · 28/10/2026, 6:59:31 a. m." });
     await openHistory(page);
+    // null while Historial re-reads the recordings: a language switch redraws it, "loading" first (renderHistory)
     const row = () =>
       page.evaluate((id) => {
         const it = document.querySelector(`#history-list .history-item[data-id="${id}"]`);
+        if (!it) return null;
         const ex = window.VT_EXERCISES.singing.find((e) => e.id === "s4-lip-trills");
         return {
           heading: it.querySelector("strong").textContent,
@@ -846,9 +848,14 @@ test.describe("A recording is named in the language of the page", () => {
     expect(es.meta.match(/\d{1,2}\/\d{1,2}\/\d{4}/g) || []).toHaveLength(1);
     expect(es.meta).toMatch(/\d+ KB/);
     await page.click("#btn-lang");
-    await expect.poll(async () => (await row()).lang).toBe("en");
-    const en = await row();
-    expect(en.heading).toBe(en.name);
+    // Read once the redraw is done: the row there, in English, headed with the exercise's English name
+    let en = null;
+    await expect
+      .poll(async () => {
+        en = await row();
+        return en ? { lang: en.lang, named: en.heading === en.name } : null;
+      })
+      .toEqual({ lang: "en", named: true });
     expect(en.name).not.toBe(es.name);
     expect(en.meta.match(/\d{1,2}\/\d{1,2}\/\d{4}/g) || []).toHaveLength(1);
   });

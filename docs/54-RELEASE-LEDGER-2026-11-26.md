@@ -34,7 +34,7 @@ form-filling scripts; a family device holds only its latest person's label.
 
 Negative controls: worker 22 tests and VTY51 to VTY88 (all killed; VTY84 to
 VTY88 cover the POST-side working-out); page 11 tests in the teacher block,
-VF48 to VF64 (all killed; VF49, VF50, VF54 and VF62 pair guards that back
+VF48 to VF65 (all killed; VF49, VF50, VF54 and VF62 pair guards that back
 each other up, each single one being equivalent); client calibrate VTY76 to
 VTY83; `tests/node/voice-label-privacy.test.mjs` fails a sent field the
 privacy page does not name. Red-team: malformed labels (table of reasons),

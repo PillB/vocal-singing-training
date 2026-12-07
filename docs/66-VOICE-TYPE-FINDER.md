@@ -728,7 +728,8 @@ readers).** Root causes, each now pinned:
   goes: VF64). Accessibility: a labelled select and group, the error tied
   to both by `aria-describedby`, the thanks focused and a status, the
   hidden field out of the tab order and the accessibility tree, every
-  control at least 44 px, the select included. Numerical: stored weights,
+  control at least 44 px, the type list included (37 px without its
+  floor: VF65). Numerical: stored weights,
   the median's breakdown, the trust bound. Integration: the route probe,
   the atlas, the tracking plan, the sweep and forget.
 - **Aesthetic passes.** The question at 320, 390 and 1280 px, unanswered,

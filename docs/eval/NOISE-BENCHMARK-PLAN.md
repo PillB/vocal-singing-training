@@ -409,9 +409,14 @@ verdict. Readings judged at the wrong moments, not the suppressor, made the
 loss.
 
 So a capture is now aligned from 100 ms before the file's start, each
-second of it is matched against the mixture at the one lag, and a capture
-that slips by more than 2 samples anywhere is taken again (at most five
-takes; the report counts retakes). The suppression-off captures of the
+second of it is matched against the mixture, and a capture in which two
+seconds in a row sit at the same offset of 0.5 ms or more (a slip moves
+every later sample alike) is taken again (at most five takes; the report
+counts retakes). A single second a pitch period off is not a slip: with
+suppression on, sustained singing moved single seconds by a period while
+the next second matched at the right lag, and the first version of the
+check, which refused any second off by more than 2 samples, refused every
+take of a clean recording for that. The suppression-off captures of the
 clean recordings must then match their files (the report's `offMinR`),
 which is what lets the shipped detector on the mixture stand for the
 capture path without suppression. The full run captures on an otherwise

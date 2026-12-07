@@ -354,4 +354,9 @@ test("a capture that drops a 10 ms buffer is caught from the second it slips; a 
   assert.ok(slips.length >= 1, "the dropped buffer is seen");
   assert.ok(slips.every((g) => g.sec >= 4 && g.offset === -480), `every slip is after 4 s and 480 samples early: ${JSON.stringify(slips)}`);
   assert.deepEqual(captureSlips(x, new Float32Array(x.length)), [], "an empty capture has no block that matches anywhere");
+  // a suppressor's phase changes move single blocks to a neighbouring pitch period, never two in a row by the same amount
+  const scattered = Float32Array.from(x);
+  for (const [sec, by] of [[1, 240], [3, 237], [4, 120], [5, -300]]) scattered.set(x.subarray(sec * sr + 2400 + by, (sec + 1) * sr + 2400 + by), sec * sr + 2400);
+  const seen = captureSlips(x, scattered);
+  assert.deepEqual(seen, [], `single blocks off by different amounts are not a slip: ${JSON.stringify(seen)}`);
 });

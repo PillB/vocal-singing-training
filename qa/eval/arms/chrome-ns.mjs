@@ -91,21 +91,30 @@ export function alignCapture(x, y, maxLag) {
 /** Takes of one recording before the run gives up on it. */
 export const CAPTURE_TRIES = 5;
 
+/** A slip moves the capture by whole 10 ms buffers; less than this (0.5 ms) is the suppressor's own phase, not a slip. */
+export const SLIP_MIN_SAMPLES = 24;
+
 /**
- * The seconds of an aligned capture that sit at another lag than the whole:
- * each 1 s block of the mixture with sound in it is matched within +-50 ms;
- * a block that matches (r >= 0.3; one the suppressor emptied does not) more
- * than 2 samples off is a slip. Returns [{ sec, offset }].
+ * The seconds of an aligned capture that sit at another lag than the whole.
+ * Each 1 s block of the mixture with sound in it is matched within +-50 ms
+ * (blocks that match at r < 0.3, such as noise the suppressor removed, are
+ * left out). A dropped or repeated buffer moves every later sample by the
+ * same amount, so a slip is two matched blocks in a row at the same offset
+ * (within 2 samples) of 0.5 ms or more. A single block a pitch period off is
+ * not one: on sustained singing a suppressor's phase changes can move a
+ * block's best match to a neighbouring period, and the next block does not
+ * follow it. Returns [{ sec, offset }] for the blocks of each slip.
  */
-export function captureSlips(x, y, { block = 48000, search = 2400, minR = 0.3 } = {}) {
-  const out = [];
+export function captureSlips(x, y, { block = 48000, search = 2400, minR = 0.3, tol = 2 } = {}) {
+  const matched = [];
   for (let s = search; s + block + search <= Math.min(x.length, y.length); s += block) {
     const xb = x.subarray(s, s + block);
     if (Math.sqrt(xb.reduce((e, v) => e + v * v, 0) / block) < 1e-3) continue;
     const { lag, r } = measureDelay(xb, y.subarray(s - search, s + block + search), 2 * search);
-    if (r >= minR && Math.abs(lag - search) > 2) out.push({ sec: s / 48000, offset: lag - search });
+    if (r >= minR) matched.push({ sec: s / 48000, offset: lag - search });
   }
-  return out;
+  const slipped = (a, b) => Math.abs(a.offset) >= SLIP_MIN_SAMPLES && Math.abs(a.offset - b.offset) <= tol;
+  return matched.filter((m, i) => (i > 0 && slipped(m, matched[i - 1])) || (i + 1 < matched.length && slipped(m, matched[i + 1])));
 }
 
 /**

@@ -270,8 +270,9 @@ const ARMS_EVAL = [
   ["NA31 a worker keeps one arm for all its recordings", "qa/eval/arms/run-arms.mjs", "  const arm = await build();\n  try {", "  const arm = (onFreshArm.kept ??= await build());\n  try {", "fresh arm"],
   ["NA32 a failed recording leaks its arm", "qa/eval/arms/run-arms.mjs", "  try {\n    return fn(arm);\n  } finally {\n    arm.destroy?.();\n  }", "  const out = fn(arm);\n  arm.destroy?.();\n  return out;", "fresh arm"],
   ["NA33 a capture that missed the file's head is aligned at no earlier than its start", "qa/eval/arms/chrome-ns.mjs", "export const EARLY_SAMPLES = 4800;", "export const EARLY_SAMPLES = 0;", "fake microphone"],
-  ["NA34 a capture 10 ms off passes the slip check", "qa/eval/arms/chrome-ns.mjs", "if (r >= minR && Math.abs(lag - search) > 2)", "if (r >= minR && Math.abs(lag - search) > 480)", "drops a 10 ms"],
-  ["NA35 a block that matches nothing is called a slip", "qa/eval/arms/chrome-ns.mjs", "if (r >= minR && Math.abs(lag - search) > 2)", "if (Math.abs(lag - search) > 2)", "drops a 10 ms"],
+  ["NA34 a capture 10 ms off passes the slip check", "qa/eval/arms/chrome-ns.mjs", "export const SLIP_MIN_SAMPLES = 24;", "export const SLIP_MIN_SAMPLES = 481;", "drops a 10 ms"],
+  ["NA35 a block that matches nothing is called a slip", "qa/eval/arms/chrome-ns.mjs", "    if (r >= minR) matched.push({ sec: s / 48000, offset: lag - search });", "    matched.push({ sec: s / 48000, offset: lag - search });", "drops a 10 ms"],
+  ["NA37 one block a pitch period off is called a slip", "qa/eval/arms/chrome-ns.mjs", "  return matched.filter((m, i) => (i > 0 && slipped(m, matched[i - 1])) || (i + 1 < matched.length && slipped(m, matched[i + 1])));", "  return matched.filter((m) => Math.abs(m.offset) > tol);", "drops a 10 ms"],
   ["NA36 the delay search reads y only as far as x is long", "qa/eval/arms/runtime.mjs", "  yr.set(y.subarray(0, Math.min(y.length, len + maxLag)));", "  yr.set(y.subarray(0, len));", "fake microphone"]
 ].map(([name, file, from, to, only]) => ({ name, file, from, to, cmd: node([`--test-name-pattern=${only}`, "tests/node/noise-arms.test.mjs"]) }));
 

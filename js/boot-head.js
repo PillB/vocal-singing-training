@@ -477,11 +477,15 @@
   // A script that fails to load (its own element's error: the request
   // index.html makes ahead for each script fails first, while the strings may
   // still come, and let go then the Spanish page showed under lang="en";
-  // review of PR #42, rt3) or that throws (the window's)
+  // review of PR #42, rt3) or that throws (the window's). While the page is
+  // still being read the strings may yet come in a script after the one that
+  // failed (js/billing-config.js runs before the core bundle that holds them):
+  // let go once the parser has run or failed every script.
   var failed = function (e) {
     var target = e && e.target;
     if (target && target !== window && target.nodeName !== "SCRIPT") return;
-    letGo();
+    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", letGo);
+    else letGo();
   };
   window.addEventListener("error", failed, true);
   setTimeout(letGo, 8000);

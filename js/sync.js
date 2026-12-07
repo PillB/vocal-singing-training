@@ -17,9 +17,11 @@
 
   const LS_REV = "vt_sync_rev_v1";
   /**
-   * Which account this browser's practice was last synced with. A browser is
-   * often shared, so the next account to sign in here must not be handed the
-   * last one's practice, nor push it to itself, without being asked.
+   * Which account this browser's practice was last synced with, or, while
+   * none has synced it, the account the first change made signed in here was
+   * made as (ownIfNobodys). A browser is often shared, so the next account to
+   * sign in here must not be handed the last one's practice, nor push it to
+   * itself, without being asked.
    */
   const LS_OWNER = "vt_sync_owner_v1";
   /**
@@ -114,6 +116,13 @@
 
   function unpushed(profileId) {
     return (changedAt.get(profileId) || 0) > (pushedAt.get(profileId) || 0);
+  }
+
+  /** A profile's synced data changed here: it is to be pushed, and is the account's signed in, if nobody's yet (see ownIfNobodys). */
+  function noteChange(profileId) {
+    version += 1;
+    changedAt.set(profileId, version);
+    ownIfNobodys(sessionToken());
   }
 
   /**
@@ -429,10 +438,11 @@
 
   /**
    * Whose this browser's practice is, as far as a sync may act on it.
-   *   mine     the signed-in account synced it last; or nobody has (practice
-   *            from before any sign-in, which merges on the first sign-in as
-   *            it always has); or there is no practice here at all.
-   *   other    another account synced it last and it holds practice. Nothing
+   *   mine     the signed-in account is on record (it synced it last, or
+   *            made the first change here while signed in); or nobody is
+   *            (practice from before any sign-in, which merges on the first
+   *            sign-in as it always has); or there is no practice here at all.
+   *   other    another account is on record and it holds practice. Nothing
    *            is merged or sent until the person signed in chooses.
    *   unknown  an owner is on file and the account has not said who it is.
    * @returns {{state: "mine"|"other"|"unknown", owner: string|null, me: string|null}} Answer.
@@ -492,8 +502,7 @@
       }
       const merged = mergeBag(global.VTStorage.readSyncBag(profileId), bag);
       global.VTStorage.writeSyncBag(merged, profileId);
-      version += 1;
-      changedAt.set(profileId, version);
+      noteChange(profileId);
       dataChanged(profileId);
       restored = true;
     }
@@ -1060,16 +1069,46 @@
   function noteOwner(token) {
     if (sessionMoved(token)) return;
     const me = accountId();
-    if (me) {
-      writeOwner(me);
-      return;
-    }
+    if (me) writeOwner(me);
+    else ownerOnceKnown(token);
+  }
+
+  /**
+   * Ask /v1/me who `token` is, and record that account as the owner if
+   * nobody is on record by the answer and `token` is still the session here.
+   * @param {string} token The session whose account it is.
+   */
+  function ownerOnceKnown(token) {
     Promise.resolve(global.VTAccount?.refresh?.())
       .then(() => {
         const id = accountId();
         if (id && !readOwner() && !sessionMoved(token)) writeOwner(id);
       })
       .catch(() => {});
+  }
+
+  /**
+   * A change made as an account, on a browser whose practice nobody is on
+   * record for, is that account's: it is recorded as the owner now, as its
+   * first sync would have done. A sign-out before that sync (made on
+   * admin.html, which runs none; inside the quiet period; while offline) left
+   * the change nobody's, and the next account's first sync of any kind (its
+   * sign-in followed, the tab shown again, a new take) sent it into that
+   * account as its own (RT3-XT-3). With the owner on record, that sync asks
+   * whose it is first (ownerStop), and "Usar solo la de mi cuenta" keeps it
+   * here for its account. An owner already on record is never replaced: a
+   * change made while the owner question waits is the newcomer's through the
+   * handover, not by rewriting whose the rest is. Still open: a change made
+   * before /v1/me has answered, in a session that leaves before it does (or
+   * offline all page long), stays nobody's, and the next account's sync takes
+   * it with the rest.
+   * @param {string|null} token The session the change was made under.
+   */
+  function ownIfNobodys(token) {
+    if (!token || readOwner()) return;
+    const me = accountId();
+    if (me) writeOwner(me);
+    else ownerOnceKnown(token);
   }
 
   /**
@@ -1514,6 +1553,11 @@
   function forgetAccount(leaving) {
     setAsideLeaver(leaving);
     writeHandover(null);
+    forgetMemory();
+  }
+
+  /** This page's memory of the account that was signed in, and nothing shared. */
+  function forgetMemory() {
     confirmed.clear();
     // "Guardado en tu cuenta" was about the account that just left.
     lastError = null;
@@ -1563,8 +1607,7 @@
     const changed = before !== null && JSON.stringify(current) !== before;
     global.VTStorage.writeSyncBag(changed ? mergeBag(current, doc) : doc, profileId);
     if (changed) {
-      version += 1;
-      changedAt.set(profileId, version);
+      noteChange(profileId);
       schedule();
     } else {
       pushedAt.set(profileId, version);
@@ -1579,6 +1622,11 @@
   async function addDeviceToAccount() {
     const me = accountId();
     if (!isAvailable() || !me) return { ok: false, reason: "signed_out" };
+    // Asked once, as useAccountOnly is: answered in another window, this press changes nothing.
+    if (ownerState().state !== "other") {
+      emit();
+      return { ok: true, reason: "answered" };
+    }
     const token = sessionToken();
     writeOwner(me);
     if (lastError === "other_owner") lastError = null;
@@ -1645,8 +1693,7 @@
         return;
       }
       global.VTStorage.writeSyncBag(kept[id], id);
-      version += 1;
-      changedAt.set(id, version);
+      noteChange(id);
     });
     return kept;
   }
@@ -1788,19 +1835,55 @@
   // Anything a sync carries was just written: a take, a day's practice, the
   // plan, a goal. Asking here, once, means no screen has to remember to.
   global.VTStorage?.onSyncedChange?.((profileId) => {
-    version += 1;
-    changedAt.set(profileId, version);
+    noteChange(profileId);
     schedule();
     // An open panel stops saying "saved" the moment there is something new.
     emit();
   });
 
+  /** A session this tab took up from another tab, which syncs it: no cycle here until something changes here. */
+  let followedQuiet = null;
+
   if (typeof document !== "undefined" && global.VTAccount?.onChange) {
     seenToken = sessionToken();
-    global.VTAccount.onChange((state) => {
+    // The plan another tab stored for this session (a trial, a gift, a
+    // purchase linked, one ended) is that tab's to sync: it had it from the
+    // worker. A round here too collided with its own (RV4-XT-1).
+    const exceptFollowedPlan = (fn) => (state, how) => {
+      if (!how?.followedPlan) fn(state, how);
+    };
+    global.VTAccount.onChange(exceptFollowedPlan((state, how) => {
       const token = state.signedIn ? sessionToken() : null;
-      // Signed out, or somebody else signed in.
-      if (token !== seenToken) forgetAccount(seenToken);
+      // Taken up from another tab's sign-in or sign-out: that tab noted the
+      // handover, set aside whoever left and syncs. This one forgets what it
+      // knew and goes on as a page loaded now would; rewriting the shared
+      // records here sent a newcomer's takes to the last owner (QA-76).
+      if (how?.followed) {
+        if (token !== seenToken) forgetMemory();
+        // What was saved here while nobody was signed in is this tab's to
+        // send: the tab that signed in sends its own changes and the active
+        // profile, not another profile this one practised in, and this tab's
+        // panel said "not in your account yet" for good (XT-4). Once, after
+        // the quiet period, so the signing tab's first read goes first; and
+        // only from signed out. A change made here as the last account is not
+        // the newcomer's: its account went on record as the owner when it was
+        // made (ownIfNobodys, which says what is still open), so ownerStop
+        // asks whose it is before any of it goes (RT3-XT-3).
+        const fromSignedOut = !seenToken;
+        seenToken = token;
+        // Nor does it sync on the account's answer that follows: the tab that
+        // signed in does, and every open tab syncing at once collided (409s,
+        // "not saved") and wrote the same revision once per tab.
+        followedQuiet = token;
+        if (token && fromSignedOut && hasUnpushed()) schedule();
+        emit();
+        return;
+      }
+      // Signed out, or somebody else signed in, here.
+      if (token !== seenToken) {
+        forgetAccount(seenToken);
+        followedQuiet = null;
+      }
       const arrived = !!token && token !== seenToken;
       seenToken = token;
       if (arrived) {
@@ -1811,10 +1894,10 @@
         fetchingFor = token;
         schedule(0);
         emit();
-      } else if (token && !timer) {
+      } else if (token && !timer && token !== followedQuiet) {
         schedule();
       }
-    });
+    }));
     // The account may have answered while this file was still downloading
     // (its check starts as account.js runs): that sign-in was announced
     // before anyone here listened, and the sync it asks for never ran.
@@ -1826,6 +1909,10 @@
     // Whose the practice is, answered in another window: this one stops asking (QA-76).
     global.addEventListener?.("storage", (e) => {
       if (e.key === LS_OWNER || e.key === LS_HANDOVER || e.key === null) emit();
+    });
+    // A page kept in the back-forward cache heard none of that while it was away.
+    global.addEventListener?.("pageshow", (e) => {
+      if (e.persisted) emit();
     });
   }
 })(window);

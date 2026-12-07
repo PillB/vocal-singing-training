@@ -95,6 +95,7 @@ Vanilla HTML / CSS / JS — no build step. Web Audio API (piano), MediaRecorder 
 - [**When it breaks**: what you can see, what it costs, and what to switch on](docs/43-WHEN-IT-BREAKS.md)
 - [Peru operator runbook: trámites, accounts and keys, in order](docs/34-PERU-OPERATOR-RUNBOOK.md)
 - [Admin guide](docs/ADMIN-GUIDE.md)
+- [Payment reconciliation and revenue from the server: the daily check against Creem and Mercado Pago, `GET /v1/admin/revenue`, and their trade-offs](docs/68-PAYMENT-RECONCILIATION-AND-REVENUE.md)
 - [Value gap registry: what is open, and why each open thing was left](docs/VALUE-GAP-REGISTRY.md)
 - [Goal sets and guided voice drills: what was built, the evidence, the trade-offs and what is not yet verified](docs/47-SESSION-SETS.md)
 - [Customer research and messaging: who would use and pay for this, the synthetic concept test and its red team, the copy that changed and how to check it with real people](docs/48-CUSTOMER-RESEARCH-AND-MESSAGING.md)

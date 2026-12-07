@@ -101,9 +101,12 @@ Python 3.11+ parses TOML; Node 22+, git, tar and pinned Wrangler 4.144.0 are nee
 2. Populate `.deployment-local/cloudflare.json` from the private inventory.
 3. Run `./wrangler.sh --plan`: freshly fetched SHA, identity/account, actual
    account subdomain, namespace/database membership, signing-secret presence, matching JWKS,
-   single 100% rollback version and Worker build must all pass.
+   single 100% rollback version, Worker build and a D1 Time Travel bookmark
+   must all pass.
 4. Run `./wrangler.sh --deploy`. It repeats preflight, checks main did not move,
-   deploys with anonymous events off, then requires real D1/KV read probes and
+   records the D1 bookmark as its last read before the first write,
+   deploys with anonymous events off and the commit stamped as `SOURCE_SHA`,
+   then requires `/v1/health` to name that commit, real D1/KV read probes and
    unchanged signing identity. Failure stops with a private rollback receipt;
    it does not blindly repeat a write or automatically undo database changes.
 5. Validate authenticated admin/progress/trial flows and physical-device audio
@@ -126,11 +129,40 @@ rollback, use the receipt's account ID and previous version with
 `CLOUDFLARE_ACCOUNT_ID=<account> npx wrangler@4.144.0 rollback <version> --name vocal-studio-entitlements`
 from the repository root. A rollback does not restore D1/KV state.
 
+For the data, the receipt's `d1Bookmark` is the database as it was just
+before the first write. D1 Time Travel keeps restore points for 30 days on
+Workers Paid and 7 on Free. `npx wrangler@4.144.0 d1 time-travel restore
+vocal-studio-accounts --bookmark=<d1Bookmark>` (with the same account ID)
+puts every table back to that moment. That includes discarding sign-ins,
+trials, progress and reports written since, so it is a last resort for a
+deploy that damaged data, not an undo for a code fault; prefer the version
+rollback and a forward fix. KV has no point-in-time restore, and the schema
+only ever adds tables and indexes, so an older Worker keeps working on newer
+data. The wrapper refuses to write when D1 reports no bookmark.
+
 After Pages deploys, `Deployed Pages verification` checks the deployed index
 and every stamped asset against the checked-out release, then runs live
 Playwright. It can also be dispatched manually after a known successful Pages
 deployment. Stale HTML, same-version changed assets and HTTP404 controls fail;
 there is no automatic retry that could conceal an incorrect deployment.
+
+### After a deploy that carries the payment reconciliation (docs/68)
+
+The worker has two crons from this release: the sweep at 09:17 UTC and the
+reconciliation against Creem and Mercado Pago at 09:47 UTC. The
+reconciliation reads with the same `CREEM_API_KEY` and `MP_ACCESS_TOKEN` the
+checkout uses, and is skipped (`probe.reconcile: "skipped"`) where neither is
+set. Its endpoints and response shapes were read in the providers' API
+references and faked in the tests, never called live, so on the first deploy
+with either key set: sign in as an admin, call `POST /v1/admin/reconcile`,
+and read `status`, `stats` and `errors`. `provider_bad_json`, an empty list
+where subscriptions exist, or a wall of `unknown_at_provider` findings means
+a shape differs from the reference; acknowledge nothing until that is
+understood. The health probe turns 503 on a confirmed mismatch, a run that
+could read nothing, or no run for 50 hours, and the health-ping issue names
+which. On the Workers Free plan a cron has 10 ms of CPU, enough for a few
+dozen subscriptions; past that the run is cut off and the probe goes
+`stale`, which is the signal to move to the Paid plan.
 
 ## Retrospective: why ownership and release status were lost
 

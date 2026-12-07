@@ -30,3 +30,6 @@ pw.local.tmp.js
 
 # Python bytecode (qa/design-test imports a shared module)
 __pycache__/
+
+# The warm-outreach log holds real people: keep it out of git (docs/launch/03-TRACKING-SHEET.md).
+data/launch/*.private.csv

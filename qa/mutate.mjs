@@ -1265,7 +1265,10 @@ export const MUTANTS = {
     ["B126 nobody is told before paying that Creem sells the subscription", "js/app.js", "    paintMorNote(prelaunch);\n", "", ["tests/checkout-bound.spec.js"]],
     ["B127 a Creem subscriber has no button to cancel from (VG-86)", "js/app.js", "if (rail === \"creem\") return creemPortalOffered() ? \"creem\" : null;", "if (rail === \"creem\") return null;", ["tests/checkout-bound.spec.js"]],
     ["B128 a refused checkout says nothing", "js/app.js", "    if (res.mode === \"rate_limited\") {", "    if (false) {", ["tests/checkout-bound.spec.js", "-g", "a refusal or a failure keeps the page"]],
-    ["B129 the claim landing does not link at once: the account waits for the next scheduled retry", "js/app.js", "      if (res?.ok) acct.retryPendingLink?.()?.then(settled).catch(() => {});\n", "", ["tests/checkout-bound.spec.js"]],
+    // With working storage, account.js's listener (B322) links the landing claim too, so checkout-bound no longer
+    // tells this line's absence (survived in CI, job 142358907517). Where storage refuses the licence, the listener has
+    // no licence to see and this line is the only one that links at once: that case judges it.
+    ["B129 the claim landing does not link at once: the account waits for the next scheduled retry", "js/app.js", "      if (res?.ok) acct.retryPendingLink?.()?.then(settled).catch(() => {});\n", "", ["tests/checkout-link-retry.spec.js", "-g", "the claim landing links the reference at once"]],
     ["B130 the return page and the load's retry each send the same link", "js/account.js", "    if (!linksInFlight.has(key)) {", "    if (true) {", ["tests/checkout-bound.spec.js"]],
     ["B131 the terms promise a management link that never appears, again (VG-86)", "terms.html", "el botón\n          «Gestionar o cancelar suscripción» de la ventana de Pro abre tu portal", "el enlace\n          de gestión que aparecerá en la ventana de Pro abre tu portal", ["tests/terms-page.spec.js"]],
     ["B132 pre-launch, 'no card, nothing charged' stays at the foot below every plan", "js/app.js", "      placePayNote(payNote, prelaunch);\n", "", ["tests/pricing-prelaunch.spec.js"]],

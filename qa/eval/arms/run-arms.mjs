@@ -23,7 +23,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { Worker, isMainThread, parentPort, workerData } from "node:worker_threads";
-import { loadSinging, loadHigh, loadCorpus, mixFor, liveFrames, selectTracks, hasFamily, REAL_FAMILIES, PIANO_INTERVALS, SR, VOCALSET_TRACKERS } from "../noise-benchmark.mjs";
+import { loadSinging, loadHigh, loadCorpus, mixFor, liveFrames, selectTracks, hasFamily, REAL_FAMILIES, PIANO_INTERVALS, SR, VOCALSET_TRACKERS, reportJson } from "../noise-benchmark.mjs";
 import { shippedDetector, readWav } from "../pitch-benchmark.mjs";
 import { trackCounts, bySinger, singerBootstrap, addTrackCounts, allMetricsOf, secondOpinion } from "../noise-metrics.mjs";
 import { resample, activeLevel } from "../noise-mix.mjs";
@@ -358,7 +358,7 @@ async function main() {
     console.log(`${arm}: ${v.verdict}${v.failed.length ? ` (${v.failed.join("; ")})` : ""}`);
   }
   report.armsMinutes = Math.round((performance.now() - t0) / 600) / 100;
-  writeFileSync(args.out || args.report, JSON.stringify(report, null, 1) + "\n");
+  writeFileSync(args.out || args.report, reportJson(report));
 }
 
 const median = (a) => [...a].sort((x, y) => x - y)[Math.floor(a.length / 2)];

@@ -17,7 +17,7 @@ import zlib from "node:zlib";
 import { createRequire } from "node:module";
 import { activeLevel, rmsDb, mixAtSnr, resample, convolve, phoneBand, bedSlice, eventTrack, alignRir } from "../../qa/eval/noise-mix.mjs";
 import { noteCounts, noteMetricsOf, annotatorAgreement, riskCounts, riskCoverage, lockCounts, lockMetricsOf, trackCounts, bySinger, singerBootstrap, parseNotes, modeOnlyCounts, addTrackCounts, allMetricsOf, silverLabels, silverNotes } from "../../qa/eval/noise-metrics.mjs";
-import { pianoTrack, liveFrames, movedBeyond, decSixBreaches, modeLockCounts, SR, loadFolds, controlVerdicts, noiseGateBreaches, conditions, loadHigh, CLARITY_EDIT, BLEED_EDIT, edgeSnr, bandEdges, REAL_FAMILIES } from "../../qa/eval/noise-benchmark.mjs";
+import { pianoTrack, liveFrames, movedBeyond, decSixBreaches, modeLockCounts, SR, loadFolds, controlVerdicts, noiseGateBreaches, conditions, loadHigh, CLARITY_EDIT, BLEED_EDIT, edgeSnr, bandEdges, REAL_FAMILIES, reportJson } from "../../qa/eval/noise-benchmark.mjs";
 import { shippedDetector, readF0Csv } from "../../qa/eval/pitch-benchmark.mjs";
 import { prng } from "../../qa/eval/pitch-metrics.mjs";
 import { openRemoteZip, tarParser, cropWav, unwrap32, rewrapOffsets, buildCorpus, sha256, fetchTarMembers } from "../../qa/eval/corpus/fetch-corpus.mjs";
@@ -526,6 +526,11 @@ test("the full run plants the controls; a quick run does not", () => {
   assert.equal(full.filter((c) => c.set === "high").length, 0, "no high-voice rows without VocalSet");
   const high = conditions({}, { high: true }).filter((c) => c.set === "high").map((c) => c.id);
   assert.deepEqual(high, ["high:clean", "high:piano-single+0@0", "high:piano-single+0@10", "high:piano-single-12@0", "high:piano-single-12@10", "high:piano-loop+0@0", "high:piano-loop+0@10"], "without the noise corpus, the piano rows only");
+});
+
+test("a committed report keeps six significant digits, whole numbers and nulls as they are", () => {
+  const back = JSON.parse(reportJson({ rows: [{ point: 0.123456789, lo95: -0.0000123456789, singers: 14, snrDb: -5, hi: null, ci: [2.5, Infinity] }] }));
+  assert.deepEqual(back.rows[0], { point: 0.123457, lo95: -0.0000123457, singers: 14, snrDb: -5, hi: null, ci: [2.5, null] });
 });
 
 test("each room response is its own row, though BUT names every response file alike", () => {

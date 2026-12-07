@@ -227,7 +227,8 @@ const NOISE_EVAL = [
   ["NB58 the card's family rows skip 10 dB", "qa/eval/noise-card.mjs", "export function familyTable(report, snrs = [0, 10, 20]) {", "export function familyTable(report, snrs = [0, 20]) {", "real-noise section"],
   ["NB59 a card cell drops its singer interval", "qa/eval/noise-card.mjs", "const cell = (m) => (m && m.point != null ? `${pct(m.point)}${span(m)}` : \"-\");", "const cell = (m) => (m && m.point != null ? pct(m.point) : \"-\");", "real-noise section"],
   ["NB60 the card's arms keep the registry's word instead of the report's", "qa/eval/noise-card.mjs", "    const { verdict, failed } = armVerdict(a, registry, report);", "    const { verdict, failed } = { verdict: a.verdict, failed: [] };", "real-noise section"],
-  ["NB61 rooms are named by their response file, so positions of one room share a row", "qa/eval/noise-benchmark.mjs", "const id = `room-${r.clip.member.replace(/^\\.\\//, \"\").replace(/\\.wav$/, \"\").replace(/\\//g, \"-\")}`;", "const id = `room-${r.clip.room}-${path.basename(r.clip.member, \".wav\")}`;", "each room response"]
+  ["NB61 rooms are named by their response file, so positions of one room share a row", "qa/eval/noise-benchmark.mjs", "const id = `room-${r.clip.member.replace(/^\\.\\//, \"\").replace(/\\.wav$/, \"\").replace(/\\//g, \"-\")}`;", "const id = `room-${r.clip.room}-${path.basename(r.clip.member, \".wav\")}`;", "each room response"],
+  ["NB62 a committed report keeps every digit", "qa/eval/noise-benchmark.mjs", "Number(v.toPrecision(6))", "v", "six significant digits"]
 ].map(([name, file, from, to, only]) => ({ name, file, from, to, cmd: node([`--test-name-pattern=${only}`, "tests/node/noise-benchmark.test.mjs"]) }));
 
 // The arms' verdicts and the gate's integrity (qa/eval/noise-arms.mjs, qa/eval/gate-guard.mjs): an arm without a go must

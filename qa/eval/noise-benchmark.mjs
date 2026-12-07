@@ -610,6 +610,11 @@ const pick2 = (m) => ({ noteAcc45: m.noteAcc45, noteWrong: m.noteWrong, notMeasu
 
 /* ---------- the run ---------- */
 
+/** A report as committed: fractions to six significant digits (a millionth of a point is noise), one space of indent. */
+export function reportJson(report) {
+  return JSON.stringify(report, (k, v) => (typeof v === "number" && Number.isFinite(v) && !Number.isInteger(v) ? Number(v.toPrecision(6)) : v), 1) + "\n";
+}
+
 function parseArgs(argv) {
   const a = { stride: 2, workers: Math.max(1, Math.min(4, os.cpus().length)), quick: false };
   for (let i = 0; i < argv.length; i++) {
@@ -659,7 +664,7 @@ async function main() {
     process.exit(2);
   }
   const report = await runNoiseBenchmark(args);
-  if (args.out) writeFileSync(args.out, JSON.stringify(report, null, 1) + "\n");
+  if (args.out) writeFileSync(args.out, reportJson(report));
   let failed = false;
   for (const c of report.controls) {
     console.log(`control ${c.control}: ${c.passed ? "moved" : "DID NOT MOVE"} (${c.detail})`);

@@ -183,7 +183,7 @@ sequenceDiagram
 ```
 
 The take clock pauses while the page is hidden and the step timer does not, so the microphone still closes when the
-step ends (QA-77). The day ledger counts a day once it holds a take or 60 seconds (`js/practice-days.js:134`). The
+step ends (QA-77). The day ledger counts a day once it holds a take or 60 seconds (`js/practice-days.js:133`). The
 worker's write is a compare-and-swap on `rev` (`workers/entitlements/src/progress.js:280`), so two devices
 practising the same evening cannot erase each other.
 

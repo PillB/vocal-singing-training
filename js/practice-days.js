@@ -88,8 +88,7 @@
       v: 1,
       days: {},
       rest: { bank: STARTING_REST, earnedAt: 0, used: [] },
-      backfilled: false,
-      stamped: true
+      backfilled: false
     };
   }
 
@@ -162,35 +161,35 @@
       if (h?.at) touch(h.at, { sec: Math.max(0, Number(h.seconds) || 0), n: 1 });
     });
     // Rest days earned by the past are credited, so a long-time user does not
-    // start the new system with less slack than a newcomer. They are credited
-    // under the free cap whatever the plan, and the days say so: a merge works
-    // the bank out from them under that cap too, and gives no more than this
-    // device showed (QA-99 round 2, L1).
-    const total = restDays(bag.days, dayKey()).length;
+    // start the new system with less slack than a newcomer: the read works
+    // the bank out from the days (settle). They are credited under the free
+    // cap whatever the plan, and the days say so: a merge works the bank out
+    // from them under that cap too, and gives no more than this device showed
+    // (QA-99 round 2, L1).
     Object.values(bag.days).forEach((row) => {
       if (counts(row) && typeof row.pro !== "boolean") row.pro = false;
     });
-    const earned = Math.floor(total / DAYS_PER_REST);
-    bag.rest.bank = Math.min(REST_CAP_FREE, bag.rest.bank + earned);
-    bag.rest.earnedAt = earned * DAYS_PER_REST;
     bag.backfilled = true;
     return true;
   }
 
   /**
-   * Bank a rest day for every six practice days since the last one was earned.
-   * Idempotent: `earnedAt` remembers where the count had reached. It counts
-   * the days a merge's replay counts (restDays), so a read after a merge earns
-   * nothing the merge did not (QA-99 round 3, F2).
+   * The rest record worked out from the days, as every merge works it out
+   * (replayRest), on this device's clock: one rest day to start, one earned
+   * per six practice days in day order, one spent per covered day. Rest is
+   * not counted up as takes come in, so the order they came in (a take
+   * rated days later, a clock set back or ahead, a flight west) changes
+   * nothing: the device shows the bank the next sync shows on the same
+   * clock (QA-99 round 4, D2). The count reached is the one an older build
+   * keeps (earnedFor), so an older tab of this browser finds nothing to earn
+   * again. True when the bank changed.
    */
-  function earnRest(bag, today = dayKey()) {
-    const total = restDays(bag.days, today).length;
-    let changed = false;
-    while (total - bag.rest.earnedAt >= DAYS_PER_REST) {
-      bag.rest.earnedAt += DAYS_PER_REST;
-      if (bag.rest.bank < restCap()) bag.rest.bank += 1;
-      changed = true;
-    }
+  function settle(bag, today) {
+    const own = ledgerOf(bag, today);
+    const bank = replayRest(own.days, own.used, today);
+    const changed = bank !== bag.rest.bank;
+    bag.rest.bank = bank;
+    bag.rest.earnedAt = earnedFor(bag.days);
     return changed;
   }
 
@@ -275,16 +274,22 @@
   }
 
   /**
-   * Read the ledger, doing the once-per-read housekeeping (backfill, earning,
-   * spending rest) and saving only if something changed.
+   * Read the ledger, doing the once-per-read housekeeping (backfill, plans for
+   * rows written without one, the bank, spending rest) and saving only if
+   * the days, the bank or the rest days spent changed: never for the count
+   * an older build keeps alone, so a tab of each build does not write the
+   * other's answer back for ever (QA-99 round 4, A4).
    */
   function read(opts = {}) {
     const bag = readRaw();
     const today = opts.today || dayKey();
     let changed = backfill(bag);
-    changed = stampLegacy(bag) || changed;
-    changed = earnRest(bag, today) || changed;
-    changed = applyRest(bag, today) || changed;
+    changed = stampLegacy(bag, today) || changed;
+    changed = settle(bag, today) || changed;
+    if (applyRest(bag, today)) {
+      settle(bag, today);
+      changed = true;
+    }
     if (changed) write(bag);
     return bag;
   }
@@ -314,8 +319,13 @@
     addTake(row, rec);
     const became = !before && counts(row);
     if (became) startCounting(bag, k);
-    else if (before && isPro() && row.pro !== true) raisePlan(bag, k);
-    earnRest(bag, today);
+    // A record made while Pro on a day that counted as free (the licence still
+    // being checked, or offline for more than 72 hours, when the first take of
+    // the day read free): the day says Pro from now on, so a rest day it earns
+    // is banked under Pro's cap here as in every merge (QA-99 round 3, F9).
+    // Free to Pro is the order every merge keeps (planOf).
+    else if (before && isPro()) row.pro = true;
+    settle(bag, today);
     write(bag);
     announce(rec, k);
     return { day: k, becameDay: k === today && became, row };
@@ -337,60 +347,13 @@
   /**
    * A day that has just begun to count: it keeps the plan it was practised
    * on, for the rest day it may earn (replayRest banks it under that plan's
-   * cap), and a rest day that covered it comes back (giveBack). A day that
-   * begins to count behind one already counted (a take rated days later, a
-   * clock set back) changes which day was the sixth, so the bank is worked
-   * out again as a merge works it out (QA-99 round 3).
+   * cap). A rest day that covered it comes back as the bank is worked out
+   * again (settle: a covered day practised after all is not charged, QA-99
+   * round 2, M1); the day stays listed as spent, since that list only
+   * grows, and a notice of the rest day not yet told no longer names it.
    */
   function startCounting(bag, k) {
     bag.days[k].pro = isPro();
-    if (spentSet(bag).has(k)) giveBack(bag, k);
-    else if (countedAfter(bag, k)) replayOwn(bag);
-  }
-
-  /** Whether a day after `k` already counts toward rest days. */
-  function countedAfter(bag, k) {
-    return Object.keys(bag.days).some((d) => d > k && counts(bag.days[d]));
-  }
-
-  /**
-   * A record made while Pro on a day that counted as free (the licence still
-   * being checked, or offline for more than 72 hours, when the first take of
-   * the day read free): the day says Pro from now on, and the bank is worked
-   * out again, so a rest day it earns is banked under Pro's cap on this device
-   * as in the next merge (QA-99 round 3, F9). Free to Pro is the order every
-   * merge keeps (planOf).
-   */
-  function raisePlan(bag, k) {
-    bag.days[k].pro = true;
-    replayOwn(bag);
-  }
-
-  /**
-   * The bank and the count it reached, as a merge of this ledger works them
-   * out (replayRest), but for the clock: every rest day this device spent is
-   * charged, also one on a day now after tomorrow (the clock set back after
-   * it was spent), and a day earns only up to tomorrow, as in the merge (a
-   * day recorded while the clock ran ahead earns once it is tomorrow). So the
-   * device shows the bank the next merge works out once its clock is right
-   * (QA-99 round 3).
-   */
-  function replayOwn(bag) {
-    const own = ledgerOf(bag);
-    const rest = replayRest(own.days, own.used, dayKey(), EVERY_DAY);
-    bag.rest.bank = rest.bank;
-    bag.rest.earnedAt = rest.earnedAt;
-  }
-
-  /**
-   * A day a rest day covered turned out practised: a take sung that day and
-   * rated after midnight (QA-99 round 2, M1). The rest day is given back as a
-   * merge works it out (replayRest), so this device and the next sync agree;
-   * the day stays listed as spent, since that list only grows. A notice of the
-   * rest day not yet told no longer names the day.
-   */
-  function giveBack(bag, k) {
-    replayOwn(bag);
     const notice = bag.restJustUsed;
     if (!notice || !Array.isArray(notice.days)) return;
     notice.days = notice.days.filter((d) => d !== k);
@@ -627,8 +590,6 @@
    * none (QA-99 round 3, F7).
    */
   const REST_FROM = "2000-01-01";
-  /** Later than any day key: every rest day a ledger lists. */
-  const EVERY_DAY = "9999-12-31";
   /**
    * A day key as dayKey writes it: `YYYY-MM-DD`, a date that exists, from the
    * year 1900 on (a reset clock in any time zone included). Worked out without
@@ -648,14 +609,15 @@
   /**
    * The days that count toward rest days, in day order: practised, from
    * REST_FROM on, and not after tomorrow (a clock set ahead; a day's grace
-   * covers another device's time zone). earnRest, backfill and the merge's
-   * replay all count with this, so a read after a merge never earns a rest
-   * day the merge did not, and writes nothing (QA-99 round 3, F2).
+   * covers another device's time zone). A read and every merge replay the
+   * days with this (replayRest), so a read after a merge never earns a rest
+   * day the merge did not, and writes nothing (QA-99 round 3, F2). `days` as
+   * ledgerOf reads them: every key a day key.
    */
   function restDays(days, today) {
     const last = addDays(today, 1);
     return Object.keys(days)
-      .filter((k) => k >= REST_FROM && k <= last && isDayKey(k) && counts(days[k]))
+      .filter((k) => k >= REST_FROM && k <= last && counts(days[k]))
       .sort();
   }
 
@@ -694,9 +656,10 @@
    * miss). Anything else is dropped, so a broken or hostile list neither
    * spends the bank nor grows with every sync. A day after tomorrow is kept
    * but not counted (replayRest): only a past day is covered, and a device
-   * whose clock is behind must not drop what another device spent.
+   * whose clock is behind must not drop what another device spent. Counted
+   * rows that carry no plan are given one (stampCopy), on the clock `today`.
    */
-  function ledgerOf(value) {
+  function ledgerOf(value, today = dayKey()) {
     const bag = rowOf(value);
     const src = rowOf(bag.days);
     const days = {};
@@ -708,24 +671,28 @@
     });
     const listed = rowOf(bag.rest).used;
     const used = (Array.isArray(listed) ? listed : []).filter((k) => isDayKey(k) && first && k >= first);
-    if (!bag.stamped) stampCopy(days, used, rowOf(bag.rest).bank);
+    stampCopy(days, used, rowOf(bag.rest).bank, today);
     return { days, used, backfilled: !!bag.backfilled };
   }
 
   /*
-   * Rows an older build wrote carry no plan (QA-99 round 3, F1). Each copy's
-   * rows are given one once, the plan that gives back the bank that copy
-   * holds under the rule it was kept by (oldBank): free for all of them,
-   * else Pro for all, else free. One of the two gives it back whenever that
-   * rule kept the copy: on the same spends two plans' banks never differ by
-   * more than one, and the learner's bank meets the free one on a free day
-   * that earned at 2 (nothing banked) and the Pro one on a Pro day that
-   * earned at 2 (banked as the third), so the plan of the last such day ends
-   * on it. A copy that rule did not keep (a take rated days later on that
-   * build) gets free when neither does. A copy holds `stamped` once that is
-   * done: the device stamps its own ledger on its first read (stampLegacy),
-   * and a merge stamps a copy that is not, both sides alike (stampCopy), so
-   * the same rows give the same bank on every device, whatever its plan.
+   * Counted rows with no plan (QA-99 rounds 3 and 4): an older build
+   * (91333a0) writes none, and its merge, run by a tab or a device still on
+   * it, strips every row's plan from a copy this build kept. All such rows of
+   * a copy are given one plan, the one that gives back the bank the copy
+   * holds under either rule it may have been kept by: this build's
+   * (replayRest, for a copy this build kept and an older merge stripped, a
+   * rest day given back included) or the older build's (oldBank, for a copy
+   * that build kept: every spent day cost one). Free when free gives it back.
+   * Pro when the bank is 3, which only Pro holds, or when only Pro gives it
+   * back and the device reading it is Pro. Otherwise free: Pro wins every
+   * merge after (planOf), so a free learner's rows stamped Pro on a
+   * coincidence (an older merge took one side's bank whole, which Pro's rule
+   * may happen to give back) would bank Pro's third rest day for ever. The
+   * cost, stated in docs/41 QA-99: a lapsed Pro learner whose copy holds 2
+   * or fewer, which only Pro gives back, is read free on a free device and
+   * shows one rest day fewer. The plan of each day is lost with the strip:
+   * a copy whose days were sung on both plans is given one for all of them.
    */
 
   /**
@@ -765,41 +732,58 @@
     return Math.max(0, bank);
   }
 
-  /** The plan of each counted row with none, keyed by day, that gives back `bank` (see above). */
-  function legacyStamps(days, used, bank) {
-    const legacy = Object.keys(days).filter((k) => isDayKey(k) && counts(days[k]) && typeof days[k].pro !== "boolean");
-    if (!legacy.length) return {};
+  /** The counted rows that carry no plan. */
+  function bareRows(days) {
+    return Object.keys(days).filter((k) => counts(days[k]) && typeof days[k].pro !== "boolean");
+  }
+
+  /** The days with the rows `keys` given the plan `pro`, as new rows. */
+  function withPlan(days, keys, pro) {
+    const out = { ...days };
+    keys.forEach((k) => {
+      out[k] = { ...days[k], pro };
+    });
+    return out;
+  }
+
+  /**
+   * The one plan for a copy's rows that carry none, `bare` (see above): true
+   * for Pro. A copy with no bank to go by gives no evidence: free, which a Pro
+   * day another copy holds outranks in every merge (planOf).
+   */
+  function legacyPlan(days, bare, used, bank, today) {
+    if (typeof bank !== "number" || !Number.isFinite(bank)) return false;
+    const target = Math.max(0, Math.floor(bank));
+    if (target === REST_CAP_PRO) return true;
     const events = oldEvents(days, used);
-    const target = Math.max(0, Math.floor(Number(bank)) || 0);
-    const pro = oldBank(events, days, false) !== target && oldBank(events, days, true) === target;
-    return Object.fromEntries(legacy.map((k) => [k, pro]));
+    const gives = (pro) => oldBank(events, days, pro) === target || replayRest(withPlan(days, bare, pro), used, today) === target;
+    return !gives(false) && isPro() && gives(true);
   }
 
-  /** A copy's rows with no plan given one, as new rows (the copy is not changed); a copy with no bank keeps none. */
-  function stampCopy(days, used, bank) {
-    if (typeof bank !== "number" || !Number.isFinite(bank)) return;
-    const stamps = legacyStamps(days, used, bank);
-    Object.keys(stamps).forEach((k) => {
-      days[k] = { ...days[k], pro: stamps[k] };
-    });
+  /** A copy's rows with no plan given one, as new rows: the copy itself is not changed. */
+  function stampCopy(days, used, bank, today) {
+    const bare = bareRows(days);
+    if (bare.length) Object.assign(days, withPlan(days, bare, legacyPlan(days, bare, used, bank, today)));
   }
 
-  /** This device's own ledger stamped once, on the first read of a build that records plans (see above). */
-  function stampLegacy(bag) {
-    if (bag.stamped) return false;
-    const stamps = legacyStamps(bag.days, bag.rest.used, bag.rest.bank);
-    Object.keys(stamps).forEach((k) => {
-      bag.days[k].pro = stamps[k];
+  /**
+   * This device's rows with no plan given one, as a merge gives them
+   * (ledgerOf), on every read that finds any: rows an older tab of this
+   * browser wrote, or a copy its merge stripped. True when there were any.
+   */
+  function stampLegacy(bag, today) {
+    const bare = bareRows(bag.days).filter(isDayKey);
+    if (!bare.length) return false;
+    const own = ledgerOf(bag, today);
+    bare.forEach((k) => {
+      bag.days[k].pro = own.days[k].pro;
     });
-    bag.stamped = true;
     return true;
   }
 
-  /** The cap a rest day earned on this row is banked under: the row's plan, or this device's for an older row. */
-  function capOn(row, fallback) {
-    if (row.pro === true) return REST_CAP_PRO;
-    if (row.pro === false) return REST_CAP_FREE;
-    return fallback;
+  /** The cap a rest day earned on this row is banked under: its plan's (every counted row is given one: ledgerOf). */
+  function capOn(row) {
+    return row.pro === true ? REST_CAP_PRO : REST_CAP_FREE;
   }
 
   /**
@@ -808,7 +792,8 @@
    * and the days a rest day covered. It replays them in day order with the
    * rule `record` and `read` apply as they happen: one rest day to start with,
    * one earned per six practice days while the bank is below the cap of the
-   * plan that day was practised on (an older row: this device's), one spent
+   * plan that day was practised on (an older row: the one it is given,
+   * legacyPlan), one spent
    * per covered day. So a merge gives the same bank on every device, for any
    * order and any number of merges. Round 2 of QA-99 settled three rules:
    * - A covered day the merged days show practised is not charged (a take
@@ -832,29 +817,37 @@
    * - Pro's rest days stay earned after Pro lapses, as on the device.
    * A day after tomorrow neither earns nor spends: no device records one, so
    * only a broken copy (or a clock set ahead) has it; a day's grace covers
-   * another device's time zone. A device replaying its own ledger charges
-   * every rest day it spent (`spentTo`, replayOwn).
+   * another device's time zone. Every read of the device works its own bank
+   * out with this too (settle), on its own clock.
    */
-  function replayRest(days, used, today, spentTo = addDays(today, 1)) {
+  function replayRest(days, used, today) {
     const practised = new Set(restDays(days, today));
-    const spent = new Set(used.filter((k) => k <= spentTo));
-    const fallback = restCap();
+    const last = addDays(today, 1);
+    const spent = new Set(used.filter((k) => k <= last));
     let bank = STARTING_REST;
     let total = 0;
-    let earnedAt = 0;
     [...new Set([...spent, ...practised])].sort().forEach((k) => {
       if (!practised.has(k)) {
         bank -= 1;
         return;
       }
       total += 1;
-      if (total - earnedAt >= DAYS_PER_REST) {
-        earnedAt += DAYS_PER_REST;
-        if (bank < capOn(days[k], fallback)) bank += 1;
-      }
+      if (total % DAYS_PER_REST === 0 && bank < capOn(days[k])) bank += 1;
       if (bank < 0) bank = 0;
     });
-    return { bank: Math.max(0, bank), earnedAt, used: [...new Set(used)].sort() };
+    return Math.max(0, bank);
+  }
+
+  /**
+   * How far an older build's count of rest days reached on these days: six
+   * for every six practised days of any date (91333a0's earnRest counts them
+   * all). This build works the bank out from the days and reads no count; it
+   * writes this one so that a tab or a device still on the older build finds
+   * nothing to earn again from what this build wrote, and writes nothing back
+   * (QA-99 round 4, A4: the two tabs wrote each other's count for ever).
+   */
+  function earnedFor(days) {
+    return DAYS_PER_REST * Math.floor(Object.values(days).filter(counts).length / DAYS_PER_REST);
   }
 
   /**
@@ -874,12 +867,12 @@
     new Set([...Object.keys(A.days), ...Object.keys(B.days)]).forEach((k) => {
       days[k] = mergeRow(rowOf(A.days[k]), rowOf(B.days[k]));
     });
+    const used = [...new Set([...A.used, ...B.used])].sort();
     return {
       v: 1,
       days,
-      rest: replayRest(days, [...A.used, ...B.used], dayKey()),
-      backfilled: A.backfilled || B.backfilled,
-      stamped: true
+      rest: { bank: replayRest(days, used, dayKey()), earnedAt: earnedFor(days), used },
+      backfilled: A.backfilled || B.backfilled
     };
   }
 
@@ -900,11 +893,45 @@
       v: 1,
       days,
       rest: { bank: Math.max(0, Math.floor(Number(rest.bank)) || 0), earnedAt: Math.max(0, Math.floor(Number(rest.earnedAt)) || 0), used: own.used.slice() },
-      backfilled: own.backfilled,
-      stamped: true
+      backfilled: own.backfilled
     };
     if (value.restJustUsed && typeof value.restJustUsed === "object") out.restJustUsed = value.restJustUsed;
     return out;
+  }
+
+  /**
+   * A shared browser's ledger split at a handover (js/sync.js splitBag): the
+   * owner's part (`before`, the days the owner sang) and the newcomer's
+   * (`after`), each with the rest days its own person spent, since the shared
+   * browser covered both people's gaps from one bank (QA-99 round 4, C1). A
+   * spent day goes with the first day practised on or after it: the read that
+   * covered it ran on that day's first take or on an opening before it; the
+   * owner's when the owner sang that day (their takes came first), else the
+   * newcomer's. With no day practised after it, the owner's before the day of
+   * the split (`since`), the newcomer's from it. Each part's bank is what its
+   * own days and spent days give (merge with nothing). A newcomer told a day
+   * was covered keeps it covered, also when the shared bank paid for it with
+   * the owner's rest days: the bank owes it only until their next practice
+   * day (replayRest), as for any device (F3, generous by choice).
+   */
+  function split(shared, before, after, since) {
+    const all = ledgerOf(shared);
+    const sung = Object.keys(all.days).filter((k) => counts(all.days[k])).sort();
+    const owner = ledgerOf(before).days;
+    const spent = { before: [], after: [] };
+    all.used.forEach((k) => {
+      const next = sung.find((d) => d >= k);
+      const owners = next ? counts(owner[next]) : k < since;
+      spent[owners ? "before" : "after"].push(k);
+    });
+    return { before: part(before, spent.before), after: part(after, spent.after) };
+  }
+
+  /** A part of a handover with its own rest record: its days, the rest days `used` its person spent, the bank they leave. */
+  function part(value, used) {
+    if (!value) return value;
+    const bag = rowOf(value);
+    return merge({ ...bag, rest: { ...rowOf(bag.rest), used } }, null);
   }
 
   global.VTDays = {
@@ -927,6 +954,7 @@
     pendingMilestone,
     nextMilestone,
     merge,
-    clean
+    clean,
+    split
   };
 })(window);

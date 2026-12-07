@@ -863,7 +863,7 @@ sync line says "No se guardó: tu cuenta ya tiene sus 3 perfiles." (`js/app.js:9
 says "Tu progreso se guarda en tu cuenta y te sigue en cualquier dispositivo." (`js/i18n.js:77`). Practicar's step 3
 says "Tu progreso se guarda en tu cuenta." and Historial's lede says her practice days "se guardan en tu cuenta"
 (`js/i18n.js:438`, `:876`). The same three lines show while the owner question or a handover holds her practice back
-(`otherOwner`, `handoverWaiting`, `js/sync.js:1547-1548`), and for a staff login that has no account at all, because
+(`otherOwner`, `handoverWaiting`, `js/sync.js:1551-1552`), and for a staff login that has no account at all, because
 `refreshAccountUI` counts the staff session as signed in (`js/app.js:9971`). The ledes are already redrawn on every
 sync change (`js/app.js:11002`); only their input is wrong: `paintAccountLedes(signedIn)` reads nothing else
 (`js/app.js:10007-10037`). Suggested fix: pick the three ledes from `VTSync.getStatus()`. Say "saved to your account"

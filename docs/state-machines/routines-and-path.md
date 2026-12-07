@@ -14,7 +14,7 @@ shared by every tab of the browser, holds `vt_session_v1` (one per browser, `js/
 profile `vt_days_v1`, `vt_loop_v1`, `vt_achievements_v1` and `vt_goals_v1` (`js/storage.js:8-22`; a profile other than
 the main one reads `vt_prof_<id>_<key>`, `js/storage.js:127-131`). IndexedDB holds the recordings Historial lists
 (`js/app.js:7249`). The worker keeps, per account, the D1 `progress` row, whose synced bag carries `days`, `loop`,
-`achievements` and `goals` (`js/sync.js:1098-1101`, `workers/entitlements/src/schema.js:161`), and the D1 `reports`
+`achievements` and `goals` (`js/sync.js:1102-1105`, `workers/entitlements/src/schema.js:161`), and the D1 `reports`
 table (`workers/entitlements/src/schema.js:256`). No KV key is involved in this part. Checked on 2026-11-26 against
 branch `claude/project-thread-0x2uc3`, which is main plus the open PR #59; every line number below is that branch's.
 Every citation in this paragraph is of commit `7e09247` (2026-12-01), checked again on 2026-12-07, and so are the
@@ -122,8 +122,8 @@ sesión en pausa" (`js/app.js:11400-11403`).
 **What it is for.** One row per local calendar day on which anything was practised, kept apart from the progress
 history so a streak is not capped at 50 takes and turns over at local midnight, not UTC
 (`js/practice-days.js:1-19`, `:49-53`). A day counts once it holds a take, 60 seconds or a rated save
-(`js/practice-days.js:133-135`). What each day was (done, rest, missed, before, today, future) is derived on every
-read and never stored (`js/practice-days.js:233-241`).
+(`js/practice-days.js:132-134`). What each day was (done, rest, missed, before, today, future) is derived on every
+read and never stored (`js/practice-days.js:232-240`).
 
 ```mermaid
 stateDiagram-v2
@@ -159,32 +159,32 @@ stateDiagram-v2
 
 **Invariants.**
 - A day key is the local day when the practice was recorded; a rated take keeps the day it was sung
-  (`js/app.js:6121-6129`, `js/practice-days.js:293-295`).
+  (`js/app.js:6121-6129`, `js/practice-days.js:298-300`).
 - Rows only grow on one device. A merge takes the maximum, every exercise id up to 256 in id order (24 before QA-99
   round 2), the longer routine of the day and the plan the day was practised on, Pro if either copy says so
-  (`js/practice-days.js:594-687`, QA-99). The handover split can move days out: a day the owner sang nothing on goes
+  (`js/practice-days.js:557-649`, QA-99). The handover split can move days out: a day the owner sang nothing on goes
   whole, and on a day both sang the owner keeps their own exercises and not the newcomer's rating
-  (`js/sync.js:826-852`, `:885`, QA-99 round 2).
+  (`js/sync.js:826-852`, `:886`, QA-99 round 2).
 - `read()` is not a pure read. It backfills, earns and spends rest days, and writes a synced change
-  (`js/practice-days.js:281-290`), and every home, Historial, reminder and value-pulse render calls it through
-  `summary`, `span` or `countDays` (`js/practice-days.js:455`, `:517`, `:529`).
+  (`js/practice-days.js:283-295`), and every home, Historial, reminder and value-pulse render calls it through
+  `summary`, `span` or `countDays` (`js/practice-days.js:418`, `:480`, `:492`).
 - Since PR #59 (QA-77) a take's seconds exclude time with the page hidden (`js/app.js:7860-7883`), so a row no longer
   counts half an hour in another app as practice.
 
 **Talks to, and the copy it can disagree with.** It feeds home's aside and panel, the Historial calendar, the
 heatmap, the Plan week, the reminders and the goal sets' "Hecho hoy". Two tabs of one browser add up, because
-`record()` reads storage again first (`js/practice-days.js:308-309`). Two devices disagree until a pull, and the merge
+`record()` reads storage again first (`js/practice-days.js:313-314`). Two devices disagree until a pull, and the merge
 keeps the larger figure rather than the sum (SM-SYN-12 in [accounts-and-sync.md](accounts-and-sync.md)). Before this
-page load's first pull, which is scheduled 8 seconds after load (`js/sync.js:44`, `:1865`), the browser's copy lacks
+page load's first pull, which is scheduled 8 seconds after load (`js/sync.js:44`, `:1869`), the browser's copy lacks
 the other devices' days, and the render-time reads act on it (SM-RTN-01, SM-RTN-05). A row recorded in a time zone
-ahead of the current one reads as "future" while it already counts in `practiceDays` (`js/practice-days.js:239-240`,
-`:458`).
+ahead of the current one reads as "future" while it already counts in `practiceDays` (`js/practice-days.js:238-239`,
+`:421`).
 
 ### R3. Rest-day bank
 
 **What it is for.** A rest day is earned by practising (one per six counted days, up to 2, or 3 with Pro) and spent
-on a day that was really missed, so the streak survives a bad day (`js/practice-days.js:23-28`, `:171-180`,
-`:258-275`). The notice that one was spent is said once, on home or in a toast.
+on a day that was really missed, so the streak survives a bad day (`js/practice-days.js:23-28`, `:170-176`,
+`:257-274`). The notice that one was spent is said once, on home or in a toast.
 
 ```mermaid
 stateDiagram-v2
@@ -225,55 +225,71 @@ The bank and its notice are per profile and per browser in `vt_days_v1`, synced 
 - A rest day is spent only on a day that was really missed. Broken before the first pull, when the browser's copy
   lacks a day practised on another device (SM-RTN-01). Since QA-99 round 2 the rest day comes back: a merge does not
   charge a spent day any copy shows practised (the day stays in the spent list, which only grows), and a take rated
-  after midnight on a covered day gives it back on the device at once (`giveBack`, `js/practice-days.js:392-398`).
-- A gap is covered whole or not at all (the comment at `js/practice-days.js:251-257`). Broken across successive
-  reads: each opening spends the gap so far (`js/practice-days.js:263-266`). See SM-RTN-06.
+  after midnight on a covered day gives it back on the device at once (since round 4 every record and read works
+  the bank out from the days as a merge does, `settle`, `js/practice-days.js:187-194`).
+- A gap is covered whole or not at all (the comment at `js/practice-days.js:250-256`). Broken across successive
+  reads: each opening spends the gap so far (`js/practice-days.js:262-265`). See SM-RTN-06.
 - A sync never mints a rest day (holds since QA-99 in any order: the merge works the bank out from the union of
   days practised and rest days spent, replaying the earning rule under the plan each day was practised on,
-  `js/practice-days.js:838-884`; `tests/node/sync-join-laws.test.mjs` checks it against the rules written out in
+  `js/practice-days.js:823-877`; `tests/node/sync-join-laws.test.mjs` checks it against the rules written out in
   the test over 10,000 generated triples, and checks that a device's ledger merged with itself, or with an earlier
   copy of itself, shows what the device shows). Since round 2 it gives back a rest day spent on a day another copy
   shows practised, and forgives a spend two offline devices made past the bank once the next practice day has
   passed, rather than take the next rest day the learner earns. Round 3 states what that forgiving gives (F3, kept
   by choice): never a rest day no device paid for and never a bank past the cap, but it can show more rest days than
   one device singing the same days would have, up to a whole bank per device for two devices offline, and one for a
-  device that recorded a later day before an earlier one (a clock set back, a flight west). A device that records
-  such a day works its bank out as a merge would (`replayOwn`, `js/practice-days.js:378-383`), but for the clock: it
-  charges every rest day it spent, one on a day now after tomorrow too (the clock set back after it was spent), and
-  counts a day only up to tomorrow, as the merge does (a day sung while the clock ran ahead earns once it is
-  tomorrow). That can take a rest day back on the device: a take rated two weeks late on a day before every other
-  makes an earlier day the twelfth, which earned nothing at the cap before a later day spent one, so the device
-  shows the 1 every merge shows where it showed 2 (pinned in the test). Left as it is (round 2's window): a day sung
-  while the clock ran ahead earns on the device at once and in a merge only once it is tomorrow, so a sync in
-  between shows one rest day fewer (free, days 0 to 4 and day 7 sung ahead: 2 on the device, 1 after a sync on day
-  5, 2 again on day 6; pinned).
-- The bank is not trimmed when Pro lapses: `normalize` keeps 3 (`js/practice-days.js:102`), and `earnRest` only stops
-  adding (`js/practice-days.js:191`). Since QA-99 round 2 a merge keeps them too: a day that counts records the plan
-  it was practised on (`pro`, `js/practice-days.js:345-349`), and the replay banks its rest day under that plan's
-  cap; a record made while Pro on a day that read free raises it to Pro and works the bank out again (`raisePlan`,
-  round 3, F9). A ledger backfilled from saved takes marks its rows free, as the device credited them. Since round 3
-  a row an older build wrote is stamped once with the plan that gives back the bank its copy holds under the rule
-  that build kept it by: free for all, else Pro for all, else free (`legacyStamps`, `js/practice-days.js:769-776`);
-  the device stamps its own ledger on its first read, a merge stamps any copy not yet stamped on both sides, so a
-  lapsed Pro learner's three rest days and a free learner's two survive the first sync on either plan. Only a row in
-  a copy with no bank to go by still takes the cap of the device merging.
+  device that recorded a later day before an earlier one (a clock set back, a flight west). Since round 4 the bank
+  is no count the device keeps: every read and record works it out from the days as a merge does, on the device's
+  own clock (`settle`, `js/practice-days.js:187-194`, `read`, `:283-295`), so the device shows what the next sync
+  shows on the same clock, also after a take sung with the clock set back four days or more (D2: round 3 kept the
+  bank of the wrong clock, one above the sync). The cost, stated in docs/41 QA-99: while the clock is set back, a
+  rest day spent on a day now after tomorrow shows uncharged, as the merge on that clock shows it, until the clock
+  is right; while it runs ahead, a day sung ahead earns on that clock and the rest day goes once the clock is right,
+  until the day is tomorrow. Working the bank out again can take a rest day back on the device: a take rated two
+  weeks late on a day before every other makes an earlier day the twelfth, which earned nothing at the cap before a
+  later day spent one, so the device shows the 1 every merge shows where it showed 2 (pinned in the test). Round
+  2's window, as round 4 leaves it: a day sung while the clock ran ahead earns while the clock reads it, then, once
+  the clock is right, on the device and in a merge alike only once it is tomorrow (free, days 0 to 4 and day 7 sung
+  ahead: 2 on the clock run ahead, 1 on the device and after a sync on day 5, 2 again in a sync on day 6, where the
+  device's read spends it on day 5; pinned).
+- The bank is not trimmed when Pro lapses: `normalize` keeps 3 (`js/practice-days.js:101`), and the replay only stops
+  adding at the cap of each day's plan (`js/practice-days.js:835`). Since QA-99 round 2 a merge keeps them too: a
+  day that counts records the plan it was practised on (`pro`, `js/practice-days.js:355-356`), and the replay banks
+  its rest day under that plan's cap; a record made while Pro on a day that read free raises it to Pro (round 3,
+  F9). A ledger backfilled from saved takes marks its rows free, as the device credited them. Since round 4 a
+  counted row with no plan, in any copy and on every read, is given the one plan for all such rows of its copy that
+  gives back the bank the copy holds, under this build's rule (`replayRest`) or the older build's: free when free
+  does, Pro when the bank is 3 or when only Pro does and the device is Pro, else free (`legacyPlan`,
+  `js/practice-days.js:754-761`; `stampCopy` in every `ledgerOf`, `stampLegacy` on every read that finds such a
+  row). No mark says it was done: a tab or a device still on 91333a0 strips every plan at its sync and writes rows
+  with none, and round 3's `stamped` mark left those rows bare (QA-99 round 4, A1 to A3). So a lapsed Pro learner's
+  three rest days and a free learner's two survive the first sync on either plan, and no row of a free learner is
+  read Pro unless its bank is 3. The cost, stated in docs/41 QA-99: the plan of each day is lost with the strip (a
+  ledger sung on both plans comes back on one), and a lapsed Pro learner whose copy holds 2 or fewer, which only Pro
+  gives back, is read free on a free device, one rest day fewer. A copy with no bank to go by is read free.
 
-**Talks to, and the copy it can disagree with.** The streak and best run (`js/practice-days.js:440-450`, `:462-476`), home's
+**Talks to, and the copy it can disagree with.** The streak and best run (`js/practice-days.js:403-413`, `:425-439`), home's
 streak and rest lines (`js/daily-loop.js:957-964`, `:1060-1065`), Historial's ☾ marks, the classic arm's toast
-(`js/app.js:8638-8655`), the value pulse's `restBank`, and Pro's `extra_freezes` (`js/practice-days.js:120-130`). The
+(`js/app.js:8638-8655`), the value pulse's `restBank`, and Pro's `extra_freezes` (`js/practice-days.js:119-129`). The
 first tab to draw the retention chrome acknowledges the notice (`js/reminders.js:264-271`), so other tabs never say
-it, and a merge drops `restJustUsed` altogether (`js/practice-days.js:877-883`). Since QA-99 a merge derives the bank:
+it, and a merge drops `restJustUsed` altogether (`js/practice-days.js:871-876`). Since QA-99 a merge derives the bank:
 it replays the days practised and the days spent, both of which only grow, so two devices' copies reconcile to one
 bank whichever device merges them. A device no longer cuts its spent list to the last 120
-(`js/practice-days.js:267-273`): the replay would give a dropped day back. Round 2 adds one optional field, `pro` on
-a day row, and reads every copy through `ledgerOf` (`js/practice-days.js:699-713`): a day key must be a real
+(`js/practice-days.js:266-272`): the replay would give a dropped day back. Round 2 adds one optional field, `pro` on
+a day row, and reads every copy through `ledgerOf` (`js/practice-days.js:662-677`): a day key must be a real
 `YYYY-MM-DD` date, from 1900 on since round 3 (a phone that woke up in 1970 keeps that day's practice, F7), a spent
 day too and not before that copy's first practice day, and only a day from 2000 up to tomorrow earns or costs a rest
-day (`restDays`, `js/practice-days.js:655-660`, which `earnRest` and the replay share since round 3, F2, so a sync
-leaves `read()` nothing to write). The account's copy is cleaned the same way before any merge or handover
-(`VTDays.clean`, read by `js/sync.js` `normalizeBag`) and, since round 3, when "use my saved progress" installs it
-(`installPulledBag`, `js/sync.js:1660-1666`, F10). Each part of a handover carries its own rest record, the one its
-own days earn (`withRest`, `js/sync.js:911-913`, F4).
+day (`restDays`, `js/practice-days.js:617-622`, which every read and the replay count with since round 3, F2, so a
+sync leaves `read()` nothing to write). Since round 4 a read writes only when the days, the bank or the spent days
+change, and the count an older build keeps (`earnedAt`) is written as that build counts it, six for every six
+practised days of any date (`earnedFor`, `js/practice-days.js:849-851`), so a tab of each build stops after one write
+each (A4: they wrote each other's count back for ever). The account's copy is cleaned the same way before any merge
+or handover (`VTDays.clean`, read by `js/sync.js` `normalizeBag`) and, since round 3, when "use my saved progress"
+installs it (`installPulledBag`, `js/sync.js:1664-1670`, F10). Each part of a handover carries its own rest record,
+the one its own days earn (`splitDays`, `js/sync.js:914-917`, F4); since round 4 each rest day the shared browser
+spent goes to the person who practised the first day on or after it, the owner if they sang that day, and with no
+such day to the owner before the handover's day and to the newcomer from it (`split`,
+`js/practice-days.js:917-928`, C1, C2), so the owner's part shows what the owner alone shows.
 
 ### R4. Daily loop memory
 
@@ -430,7 +446,7 @@ stateDiagram-v2
 - Steps practised earlier today and skipped in the routine still count (by design, `js/daily-loop.js:947`).
 
 **Talks to, and the copy it can disagree with.** It writes `basics` through `markBasics`
-(`js/practice-days.js:419-429`), the size and completion count to `vt_loop_v1` (`js/daily-loop.js:956-963`), draws a
+(`js/practice-days.js:382-392`), the size and completion count to `vt_loop_v1` (`js/daily-loop.js:956-963`), draws a
 surprise on the first finish (`js/daily-loop.js:966`), and tells Tu camino of a finished set
 (`js/session-sets.js:1012`). Two tabs on the same last step both run it (R1).
 
@@ -616,7 +632,7 @@ card's "Recordármelo". Nothing is stored, so there is no other copy.
 **What it is for.** Tu camino shows areas counted in days with stages at 1, 5, 15, 40 and 100 days, and logros
 earned by practice (`js/voice-path.js:41-76`, `:274-297`). Each logro and stage has two true flags, earned and seen,
 in `vt_achievements_v1`, so sync's union of true flags keeps both (`js/voice-path.js:97-105`,
-`js/sync.js:714-718`, `:1090`). The first run on a browser files everything already earned as seen
+`js/sync.js:714-718`, `:1094`). The first run on a browser files everything already earned as seen
 (`js/voice-path.js:438-442`).
 
 ```mermaid
@@ -669,7 +685,7 @@ facts kept the same way, in every experiment arm (`js/voice-path.js:514-522`, `:
 
 **Invariants.**
 - Monotonic: nothing earned is removed except by `clearProfileData` (`js/storage.js:337-347`) or a handover split,
-  which keeps the flags with the earlier owner's part (`js/sync.js:855-880`).
+  which keeps the flags with the earlier owner's part (`js/sync.js:855-881`).
 - Seen implies earned: `unseen()` requires the earned key (`js/voice-path.js:475-484`) and `markSeen` receives ids
   from it.
 - While a handover question waits, Tu camino writes nothing. Broken by the migration write inside every
@@ -881,7 +897,7 @@ stateDiagram-v2
 (`js/voice-path.js:569-578`, `:640-642`).
 
 **Talks to, and the copy it can disagree with.** `VTDays` (the `vt:practice-recorded` event,
-`js/practice-days.js:406-413`), `VTAccount.getSessionToken` and the active profile. Two tabs never combine
+`js/practice-days.js:369-376`), `VTAccount.getSessionToken` and the active profile. Two tabs never combine
 (accepted), and a duplicated tab copies the list (accepted). A page restored from the back-forward cache keeps its
 own memory and ignores takes other pages of the tab recorded meanwhile (`js/voice-path.js:533-536`, `:551`).
 
@@ -1044,12 +1060,12 @@ verifier has confirmed it.
 
 | ID | Severity | What goes wrong | Root cause (file:line) | Status | Verified |
 | --- | --- | --- | --- | --- | --- |
-| SM-RTN-01 | medium | A learner who practises on two devices opens the second one the morning after practising on the first: the app spends a rest day on a day they practised, says so, and the sync copies the emptied bank to every device. | `js/practice-days.js:258-275`, `:281-290` (spent inside `read()`), `:682-703` (since QA-99 round 2 the merge does not charge a spent day another copy shows practised), `js/sync.js:44`, `:1807` (first pull 8 s after load) | Partly fixed by QA-99 round 2 (the bank comes back at the first pull; the notice before it stays) | Bank verified: `tests/node/sync-join-laws.test.mjs` "VTDays M1: a day the laptop covered..." (red on b947c3e, green after); the notice not yet verified |
+| SM-RTN-01 | medium | A learner who practises on two devices opens the second one the morning after practising on the first: the app spends a rest day on a day they practised, says so, and the sync copies the emptied bank to every device. | `js/practice-days.js:257-274`, `:283-295` (spent inside `read()`), `:644-666` (since QA-99 round 2 the merge does not charge a spent day another copy shows practised), `js/sync.js:44`, `:1811` (first pull 8 s after load) | Partly fixed by QA-99 round 2 (the bank comes back at the first pull; the notice before it stays) | Bank verified: `tests/node/sync-join-laws.test.mjs` "VTDays M1: a day the laptop covered..." (red on b947c3e, green after); the notice not yet verified |
 | SM-RTN-02 | medium | A Pro learner's second reminder time was never told, and a Pro learner who set only 18:00 was reminded at a pre-filled 09:00 instead. The calendar file still carries only the first time. | On main: `js/reminders.js:122` (one flag a day) and `index.html:1027` (09:00 pre-filled). On the branch: `js/app.js:8929-8936` (calendar file) | Fixed in PR #59 (QA-80) and its follow-up: the second time is told only on a plan that allows it and once chosen in this dialog (`VTReminders.activeTimes`); the calendar file half is Open | Verified (tests/redteam-home-retention.spec.js, QA-80 cases; mutants LF12 to LF15, LF33 to LF36) |
 | SM-RTN-03 | low | On a browser with two profiles, the second profile's home resumes the first one's half-done routine, and its steps and basics are credited to the second learner. | `js/storage.js:391-397` (bare key at `:392`), `js/daily-loop.js:1101-1107` | Open | Not yet verified (repro run again on the branch: reproduced) |
 | SM-RTN-04 | low | A routine sung across midnight, or finished on a later day, reads "Rutina recorrida. Para que cuente…" although every step was sung, and no day gets its basics. | `js/daily-loop.js:946-948`, `js/app.js:2796` | Open | Not yet verified (repro run again on the branch: reproduced) |
-| SM-RTN-05 | low | The browser notification "Unos minutos de voz te esperan" fires on opening the laptop for a day already practised on the phone. | `js/reminders.js:82-83`, `:220-229`, `js/app.js:11174`, `:8970-8978`, `js/sync.js:1865` | Open | Not yet verified (repro run again on the branch: reproduced) |
-| SM-RTN-06 | low | A learner who opens the app on the days they miss loses rest days on a gap that outgrows the bank, while one who stays away keeps them; the stated rule is the opposite. | `js/practice-days.js:263-266` | Open (the policy is the owner's to choose) | Not yet verified (repro run again on the branch: reproduced) |
+| SM-RTN-05 | low | The browser notification "Unos minutos de voz te esperan" fires on opening the laptop for a day already practised on the phone. | `js/reminders.js:82-83`, `:220-229`, `js/app.js:11174`, `:8970-8978`, `js/sync.js:1869` | Open | Not yet verified (repro run again on the branch: reproduced) |
+| SM-RTN-06 | low | A learner who opens the app on the days they miss loses rest days on a gap that outgrows the bank, while one who stays away keeps them; the stated rule is the opposite. | `js/practice-days.js:262-265` | Open (the policy is the owner's to choose) | Not yet verified (repro run again on the branch: reproduced) |
 | SM-RTN-07 | low | A routine left open on an earlier day keeps home's one button and hides today's sizes, so a comeback is offered last week's half routine instead of the Mínimo. | `js/daily-loop.js:1101-1107`, `:1353-1356` | Open | Not yet verified |
 | SM-RTN-08 | low | Starting a goal set, the reminder's Mínimo or the guided session throws away a half-done routine without asking. | `js/session.js:54`, `js/app.js:7284-7286`, `js/daily-loop.js:1344` | Open | Not yet verified |
 | SM-RTN-09 | low | After Terminar in one tab, the other tab's banner still says "Ejercicio 2 de 7", its Siguiente does nothing, and Pausar says "Sesión en pausa" for a routine that is gone. | `js/app.js:8999-9011` (no banner redraw), `:7338-7339`, `:7317-7325` | Open | Not yet verified (read from the code by the inventory, not run) |
@@ -1067,14 +1083,14 @@ verifier has confirmed it.
 **SM-RTN-01. A rest day is spent on a day practised on the other device.** The learner is signed in on a laptop and
 a phone. On Sunday 22 November they practise on the laptop, which syncs. On Monday they practise on the phone only,
 which syncs. On Tuesday at 08:00 they open the laptop. Home draws at once, and its `VTDays.summary()` calls `read()`,
-whose `applyRest` (`js/practice-days.js:258-275`) finds Monday missing from the laptop's copy and spends the only
+whose `applyRest` (`js/practice-days.js:257-274`) finds Monday missing from the laptop's copy and spends the only
 rest day on it: `rest {bank: 0, used: ["2026-11-23"]}` and a `restJustUsed` notice, written as a synced change. Home
 says "Usamos un día de descanso y tu racha sigue en 1" (`js/daily-loop.js:1110-1115`), or the classic arm toasts
-"quedan 0", and analytics records `rest_used`. The first pull runs 8 seconds after load (`js/sync.js:44`, `:1865`)
+"quedan 0", and analytics records `rest_used`. The first pull runs 8 seconds after load (`js/sync.js:44`, `:1869`)
 and brings Monday, but Monday is in the laptop's spent list. Before QA-99 round 2 the merge charged every spent day
 (and before QA-99 it kept the side that had "done more", which was the laptop too), so bank 0 went up to the account
 and down to the phone. Since round 2 the merge charges only a spent day no copy shows practised
-(`js/practice-days.js:838-858`): Monday stays in the spent list, and the bank is 1 again on every device after the
+(`js/practice-days.js:823-839`): Monday stays in the spent list, and the bank is 1 again on every device after the
 first pull, the bank of one device that did all of it. What stays open is the telling: for the 8 seconds before the
 pull home says a rest day was used, analytics records `rest_used`, and the tab's `lastRest` keeps the rest line on
 home for the rest of the day (`js/daily-loop.js:1111`). The inventory's script, run on b947c3e, shows the phone's
@@ -1112,7 +1128,7 @@ because `compute` counts every history entry since local Monday (`js/value-pulse
 `vt_goals_v1.weeklySessionsTarget`, 3 by default (`js/value-pulse.js:91-95`, `:250`, `js/app.js:8459-8467`). On the
 same screen Tu camino says "Semanas cumpliendo tu meta: 0 · Tu mejor semana: 1 día" (`js/voice-path.js:760`) and home
 says "Esta semana: 1 de 3–5 días" (`js/i18n.js:1047`), because the loop counts distinct practice days
-(`js/practice-days.js:498`) against `vt_loop_v1.goal` (`js/daily-loop.js:1009-1013`, `js/voice-path.js:191-195`,
+(`js/practice-days.js:461`) against `vt_loop_v1.goal` (`js/daily-loop.js:1009-1013`, `js/voice-path.js:191-195`,
 `:733-740`). On day 3 of the month simulation, Inicio said "Esta semana: 2 de 3–5 días" while Historial said "Sesiones
 esta semana: 4 · meta 3": one said the week's goal was not met, the other that it was. The Pro coach line repeats the
 takes goal ("Foco: 2/3 sesiones esta semana", `js/value-pulse.js:330-334`). Free learners see the picker disabled at 3
@@ -1202,13 +1218,13 @@ inventory's scenario must find a labelled row for `breath:5`, and the other trac
 - **Rest spent on a practised day** (R3 against R2). After SM-RTN-01's pull, a day is both practised and in
   `rest.used`, and the tab's `lastRest` keeps saying a rest day covered it (`js/daily-loop.js:1111`). Not harmless.
   Since QA-99 round 2 the bank no longer pays for it (the replay skips a spent day that counts); the line remains.
-- **Rest notice dropped by a merge** (R3 Pending). `merge` returns no `restJustUsed` (`js/practice-days.js:877-883`),
+- **Rest notice dropped by a merge** (R3 Pending). `merge` returns no `restJustUsed` (`js/practice-days.js:871-876`),
   so a notice not yet told when a pull is written is lost and the spend goes unsaid; other tabs never tell it
   either. Low harm.
-- **Bank above the cap** (R3). After Pro lapses a bank of 3 stays over a cap of 2 (`js/practice-days.js:102`,
-  `:128-130`). Contradicts the cap shown; harmless, the learner keeps what they earned.
+- **Bank above the cap** (R3). After Pro lapses a bank of 3 stays over a cap of 2 (`js/practice-days.js:101`,
+  `:127-129`). Contradicts the cap shown; harmless, the learner keeps what they earned.
 - **Future day** (R2). A row dated after today reads "future" while it counts in `practiceDays`
-  (`js/practice-days.js:239-240`, `:458`). Rare (time zones), harmless.
+  (`js/practice-days.js:238-239`, `:421`). Rare (time zones), harmless.
 - **Told flag in one tab, banner in another** (R7). The browser's flag says told while a tab opened later shows no
   banner. Harmless by design: one reminder per time.
 - **Second time after a Pro lapse** (R7). Hidden field, silent, not named, kept through saves and said to be paused in

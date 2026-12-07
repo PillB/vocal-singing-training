@@ -998,7 +998,7 @@ half is fixed (QA-85, QA-88) as the verifier suggested: `storage` re-reads `vt_l
 call and handles removal; the same token is left alone, an old token is asked about at most once a minute per tab, and a
 late refresh answer is dropped. The plan half is fixed (QA-95): `storage` on `vt_account_plan_v1` replaces the tab's
 entitlement and remembered plan with what is stored, or nothing held when it is gone, and marks a trial used, in memory
-with no request and no sync round of its own (`followStoredPlan`, `js/account.js:1526-1531`; `js/sync.js:1911-1914`); a
+with no request and no sync round of its own (`followStoredPlan`, `js/account.js:1526-1531`; `js/sync.js:1915-1918`); a
 tab writes the record only while storage holds its own session. Still open: `pageshow` with `persisted` re-reads the
 licence and the plan only when the session moved, and `billingRails` and `grants` stay at the tab's own last answer.
 Suggested fix (verifier): in `js/license.js`, re-read `vt_license_v1` on `storage` and on `pageshow` with `persisted`,

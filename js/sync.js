@@ -875,15 +875,16 @@
       holdLogs: b.holdLogs.filter(late),
       goals
     };
-    const theirs = daysOf(after);
-    after.days = withRest(planned(theirs, b.days));
+    const theirs = planned(daysOf(after), b.days);
+    const days = splitDays(b.days, lessDays(b.days, theirs, daysOf({ progress: progress.before })), theirs, since);
+    after.days = days.after;
     const before = {
       ...b,
       progress: progress.before,
       reviews: b.reviews.filter((e) => !late(e)),
       holdLogs: b.holdLogs.filter((e) => !late(e)),
       goals: goals ? null : b.goals,
-      days: withRest(lessDays(b.days, theirs, daysOf({ progress: progress.before })))
+      days: days.before
     };
     return { before, after };
   }
@@ -903,13 +904,16 @@
   }
 
   /**
-   * A part of a handover's ledger with its own rest record: the bank its own
-   * days earned and its own spent days cost (VTDays.merge with nothing), not
-   * the shared browser's bank and count, which the other part's days helped
-   * earn (QA-99 round 3, F4).
+   * The two parts of a handover's ledger, each with its own rest record: the
+   * bank its own days earned and the rest days its own person spent
+   * (VTDays.split), not the shared browser's bank and spent days, which the
+   * other person's days helped earn and spend (QA-99 round 3, F4; round 4,
+   * C1). The parts' banks are worked out alone, so the two need not add up
+   * to the shared one.
    */
-  function withRest(days) {
-    return days && global.VTDays?.merge ? global.VTDays.merge(days, null) : days;
+  function splitDays(shared, owners, theirs, since) {
+    const split = global.VTDays?.split;
+    return split ? split(shared, owners, theirs, dayOf(since)) : { before: owners, after: theirs };
   }
 
   /**

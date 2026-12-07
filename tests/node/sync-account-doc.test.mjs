@@ -216,5 +216,6 @@ test("F10: the account's day ledger is read through VTDays.clean when it is inst
   const local = plain(device.win.VTStorage.getDays());
   assert.deepEqual(Object.keys(local.days).sort(), ["2026-09-01", "2026-09-02"], "only real days");
   assert.deepEqual([local.rest.used, local.rest.bank], [[], 1], "no junk spent, the account's bank kept");
-  assert.deepEqual([local.stamped, Object.values(local.days).map((r) => r.pro)], [true, [false, false]], "the older rows stamped with the plan that gives their bank back");
+  // Every read gives rows with no plan the one that gives their bank back (QA-99 round 4: no flag says it was done).
+  assert.deepEqual(Object.values(local.days).map((r) => r.pro), [false, false], "the older rows stamped with the plan that gives their bank back");
 });

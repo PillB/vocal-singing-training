@@ -165,7 +165,9 @@ test("health reports booleans and the site origin, never key material", async ()
     // has nowhere to put one, so the page offers the copy-it-yourself way out.
     reportsEnabled: false,
     authMethods: { email: false, google: false, googleClientId: null, trialDays: 7 },
-    siteOrigin: TEST_ORIGIN
+    siteOrigin: TEST_ORIGIN,
+    // No deploy stamped a commit here, and the answer does not invent one.
+    sourceSha: null
   });
   const text = JSON.stringify(body);
   assert.equal(text.includes(env.LICENSE_PRIVATE_KEY_PKCS8_B64), false);
@@ -186,6 +188,16 @@ test("health reports booleans and the site origin, never key material", async ()
   assert.equal(unconfiguredBody.stripeConfigured, false);
   assert.equal(unconfiguredBody.mercadopagoConfigured, false);
   assert.equal(unconfiguredBody.creemConfigured, false);
+});
+
+test("health names the commit the deploy stamped, and only a whole commit id", async () => {
+  const sha = "1421c884a6f0f7a1c0d6e5b4a3f2e1d0c9b8a7f6";
+  const stamped = await (await handleRequest(new Request(`${BASE}/v1/health`), createTestEnv({ SOURCE_SHA: sha }))).json();
+  assert.equal(stamped.sourceSha, sha);
+  for (const odd of ["1421c88", "<script>alert(1)</script>", sha.toUpperCase(), `${sha}\n`]) {
+    const body = await (await handleRequest(new Request(`${BASE}/v1/health`), createTestEnv({ SOURCE_SHA: odd }))).json();
+    assert.equal(body.sourceSha, null, JSON.stringify(odd));
+  }
 });
 
 test("unknown routes 404 and wrong methods 405", async () => {

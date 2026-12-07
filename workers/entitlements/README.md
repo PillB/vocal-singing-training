@@ -269,6 +269,7 @@ Public, committed in `wrangler.toml`:
 | `EMAIL_FROM` / `EMAIL_FROM_NAME` | Sender of the code emails. Must be a verified sender at the provider. |
 | `EVENTS_ENABLED` | `"false"` stops recording anonymous events at once (nothing is stored, not even counters). Deletions still work. |
 | `REPORTS_ENABLED` | Problem reports and ideas from the site. Unlike `EVENTS_ENABLED` this defaults **on** when absent. `"false"` closes the route; the form then shows the reporter their own text to copy, so nothing they typed is lost. |
+| `SOURCE_SHA` | Set by the deploy wrapper (`./wrangler.sh`), never by hand: the main commit this worker was built from, reported as `sourceSha` by `/v1/health` (`null` for a worker deployed any other way, or a value that is not a whole commit id). |
 | `EVENTS_DAILY_CAP` | Optional. Events stored per deployment per rolling day; `10000` when absent. It exists so analytics cannot spend D1's free 100,000 rows a day and take sign-in, saved progress and the trial down with it: one stored event is three rows now and three more when the 180-day sweep deletes it, so the default leaves about 40,000 rows a day for the account layer. Past it the route answers `202 {accepted: 0, reason: "daily_capped"}` and writes nothing but the counter. On the $5 Workers Paid plan D1 has no daily limit (50 million rows written a month are included, then $1.00 a million), so raise it there. |
 
 Secrets — **never** in this repo, only `wrangler secret put`:

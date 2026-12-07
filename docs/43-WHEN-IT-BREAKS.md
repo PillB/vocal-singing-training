@@ -446,6 +446,18 @@ wrong webhook secret or a provider that changed its payload: those answer 400,
 look like a rejected request, and section 2.3 onwards is not visible from
 outside.
 
+**Since 2026-12-01 it also catches a worker that is behind the site.** On that
+day production answered `/v1/health` 200 while 12 of the 31 routes the site
+calls answered 404, statistics, "my reports", the region check and in-app
+checkout among them. Nothing had been deployed since those routes were added
+to main. After the probe passes, the workflow runs `qa/worker-routes.mjs`,
+which reads every `/v1` route from the shipped scripts and asks each one with
+an anonymous GET. On main's worker that request is 401, 405 or a read, and
+never a write (`tests/node/worker-routes.test.mjs` counts the writes). A 404
+means the route is missing and opens the issue, naming the route. The issue
+also names the commit the worker reports (`sourceSha`, stamped by the deploy
+wrapper), or "not stamped" for a worker deployed any other way.
+
 **That last addition is a correction, and it is the most important one on this
 page.** This paragraph used to say the pinger catches "KV refusing". What it
 caught was KV *reads* refusing. KV meters reads and writes separately — 1,000

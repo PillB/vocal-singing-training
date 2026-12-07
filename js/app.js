@@ -3408,6 +3408,18 @@
     }
     renderExercise();
     renderSkillTeaching();
+    keepOpenLength();
+  }
+
+  /**
+   * renderExercise fills the clock with the step's length. An open of its own length ("30 s más" after a Save, its
+   * Start stopped or refused on its way) is rebuilt only by a language switch (a new open has none): its clock is
+   * that length again, as it read before the switch. Left at the step's 1:30, Empezar ran 1:30 while the card, the
+   * leave question and the practice credit measured it against 0:30: "0:45 de 0:30 ✓" (red team round 4).
+   */
+  function keepOpenLength() {
+    const len = state.sessionPractice?.lengthSec;
+    if (len > 0 && state.timer.total > 0) timeTakeAsAsked(len);
   }
 
   function renderExercise() {
@@ -3783,6 +3795,7 @@
     if (save) save.textContent = tt(save.disabled ? "rate.takeSaved" : "rate.takeSave");
     const discard = $("#btn-discard-rec");
     if (discard) discard.textContent = tt("rate.takeDiscard");
+    paintTakeKeepNote();
   }
 
   /**
@@ -4866,6 +4879,9 @@
     try {
       if (startsElsewhere(ex, profile)) return;
 
+      // A take started after "Puntuar ahora" answers the leave question as "Seguir practicando" does: the way out
+      // it kept belonged to the take it asked about, and a later rating took it (SM-PRA-06, red team round 4).
+      state.pendingLeave = null;
       startNewTakeAfterSave();
       clearPostSessionAd();
       resumeRoutineOnStart();
@@ -5788,6 +5804,24 @@
       skip.hidden = !!state.sessionPractice.saved;
       skip.textContent = tt(state.structured ? "rate.skipNext" : "rate.skip");
     }
+    paintTakeKeepNote();
+  }
+
+  /**
+   * While a take that records is live, or its Start that will record waits on the microphone, the card's recording
+   * not yet in Historial is replaced by that take's when it stops. The way to keep it, its Save, is said on the card
+   * under it, for as long as that is true. Said only in the toast of a player stopped mid-take, it was replaced by
+   * "Sostenido registrado" as soon as the learner stopped singing to read it (red team round 4, UX4-1).
+   */
+  function paintTakeKeepNote() {
+    const line = $("#rate-take-warn");
+    const save = $("#btn-save-rec");
+    if (!line || !save) return;
+    const show = (state.practiceLive || state.practiceStarting) && !save.disabled && takeUnderWayRecords();
+    line.hidden = !show;
+    line.textContent = show ? tt("rate.takeReplaced") : "";
+    if (show) save.setAttribute("aria-describedby", "rate-take-warn");
+    else save.removeAttribute("aria-describedby");
   }
 
   /**
@@ -5985,6 +6019,7 @@
     area.innerHTML = `
       <p class="rate-take-k" id="rate-take-k">${escapeHtml(tt("rate.take"))}</p>
       <audio class="audio-player" controls aria-labelledby="rate-take-k" src="${result.url}"></audio>
+      <p class="rate-take-warn" id="rate-take-warn" hidden></p>
       <div class="controls-row rate-take-actions">
         <button type="button" class="btn btn-sm btn-success" id="btn-save-rec">${escapeHtml(tt("rate.takeSave"))}</button>
         <button type="button" class="btn btn-sm btn-ghost" id="btn-discard-rec">${escapeHtml(tt("rate.takeDiscard"))}</button>
@@ -6003,6 +6038,7 @@
         });
         save.textContent = tt("rate.takeSaved");
         save.disabled = true;
+        paintTakeKeepNote();
         toast(tt("toast.recordingSaved"));
       } catch (e) {
         console.error(e);
@@ -6538,7 +6574,15 @@
 
     // Honor leave destination stashed when user chose Save on the leave modal
     if (pending && pending.type && pending.type !== "next") {
-      setTimeout(() => navigateDestination(pending), 400);
+      const rated = state.sessionPractice;
+      setTimeout(() => {
+        // The way out belongs to the open just rated. A take started in these 400 ms (Empezar right after the
+        // rating) began an open of its own and answers the leave question as "Seguir practicando" does, as one
+        // started before the rating does (startPractice), whether its Start waits, went live or was refused. The
+        // way out stops nothing: it carried that take behind another page, where it went live and was credited as
+        // a take nobody sang, or took the learner away from the notice of a refused microphone (red team round 4).
+        if (state.sessionPractice === rated) navigateDestination(pending);
+      }, 400);
     }
   }
 

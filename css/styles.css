@@ -2686,6 +2686,15 @@ body.view-exercise .metrics-card-collapsible.collapsed .metrics-sub-compact {
 .rate-take-actions {
   margin-top: 0.5rem;
 }
+/* While a take that records runs, the recording above it is replaced when that take stops: the way to keep it
+   stays beside its Save, in the colour that means "careful" (UX4-1). */
+.rate-take .rate-take-warn {
+  margin: 0.5rem 0 0;
+  padding-left: 0.6rem;
+  border-left: 3px solid var(--warn);
+  font-size: 0.95rem;
+  color: var(--text);
+}
 .rate-more {
   border-top: 1px solid var(--border);
 }

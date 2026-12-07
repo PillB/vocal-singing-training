@@ -75,12 +75,6 @@
     },
     {
       "file": "js/app.js",
-      "sha": "363bf07bd72ef112f983071d50a3eeeb310fce6bec5d53ad43eb9c5255dafba2",
-      "complexity": 20,
-      "name": "Function 'recordPracticeIfDue'"
-    },
-    {
-      "file": "js/app.js",
       "sha": "6ffd1890d0e5d94416500a0179e939770ad43e57e62323dcc61ff8c4271f4a8f",
       "complexity": 117,
       "name": "Function 'renderExercise'"

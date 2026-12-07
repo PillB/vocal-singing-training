@@ -110,9 +110,12 @@
       manualKicker: "Elegiste",
       manualNote: "Sin medir: tu plan usa el rango típico de esta voz. Haz la prueba cuando quieras para ajustarlo.",
       devTitle: "Voz en desarrollo",
-      devBody: "Tu voz está en desarrollo: todavía no tiene sentido ponerle nombre. Hoy cantas con comodidad entre {low} y {high}; practicaremos ahí. Repite la prueba en un mes.",
+      devBody: "Tu voz está en desarrollo: todavía no tiene sentido ponerle nombre. Hoy cantas con comodidad entre {low} y {high}; tu plan se elige a partir de ese rango. Repite la prueba en un mes.",
+      devBodyPast: "Tu voz estaba en desarrollo: todavía no tenía sentido ponerle nombre. El {date} cantabas con comodidad entre {low} y {high}; tu plan se elige a partir de ese rango. Repite la prueba en un mes.",
       unclearTitle: "Ningún tipo encaja claro",
-      unclearBody: "Hoy cantas con comodidad entre {low} y {high}, pero ese rango no se parece lo bastante a ninguno de los seis tipos clásicos que conoce esta prueba. Pasa con voces muy graves o muy agudas, y cuando el micrófono oye mal una nota (a veces una octava de más o de menos). Por eso no damos nombre: practicarás en tu rango medido. Repite la prueba otro día, en un sitio tranquilo.",
+      unclearBody: "Hoy cantas con comodidad entre {low} y {high}, pero lo que oímos en conjunto (tus notas sostenidas, tu canción, tu cambio de registro y tu voz al hablar) no se parece lo bastante a ninguno de los seis tipos clásicos que conoce esta prueba, o sus partes apuntan a voces distintas. Pasa con voces muy graves o muy agudas, y cuando el micrófono oye mal una nota (a veces una octava de más o de menos). Por eso no damos nombre. Tu plan se elige a partir de tu rango. Repite la prueba otro día, en un sitio tranquilo; para un nombre fiable, un profesor de canto puede oírte en persona.",
+      unclearBodyPast: "El {date} cantabas con comodidad entre {low} y {high}, pero lo que oímos en conjunto (tus notas sostenidas, tu canción, tu cambio de registro y tu voz al hablar) no se parecía lo bastante a ninguno de los seis tipos clásicos que conoce esta prueba, o sus partes apuntaban a voces distintas. Pasa con voces muy graves o muy agudas, y cuando el micrófono oye mal una nota (a veces una octava de más o de menos). Por eso no damos nombre. Tu plan se elige a partir de tu rango. Repite la prueba otro día, en un sitio tranquilo; para un nombre fiable, un profesor de canto puede oírte en persona.",
+      dayPast: "Prueba del {date}",
       insTitle: "Necesitamos oír un poco más",
       insBody: "Para estimar tu voz necesitamos una nota grave y una aguda sostenidas un segundo, con al menos media octava entre ellas. Repite la prueba en un sitio tranquilo, más cerca del micrófono.",
       factRange: "Rango cómodo hoy",
@@ -128,19 +131,27 @@
       around: "alrededor de {note}",
       factZone: "Zona de tu voz",
       zone: { low: "grave", midLow: "media-grave", mid: "media", midHigh: "media-aguda", high: "aguda" },
-      honest: "<strong>Estimación orientativa, no un diagnóstico.</strong> Aún no hemos medido cuántas veces coincide esta prueba con un profesor de canto. Hoy tu voz se mueve con más comodidad entre <strong>{low} y {high}</strong>{shift}. Ese patrón se parece al de las voces que en canto clásico se llaman <strong>{names}</strong>. Con un micrófono de teléfono y unos minutos no podemos distinguir entre ellas: un profesor suele necesitar meses de clases, con la voz ya coordinada. El rango y el cambio de registro varían con la práctica, la edad, el cansancio, la hora del día y los cambios hormonales. Los ejercicios se ajustan a tu rango medido, no a la etiqueta. Repite la prueba en 4 a 8 semanas.",
+      honest: "<strong>Estimación orientativa, no un diagnóstico.</strong> Aún no hemos medido cuántas veces coincide esta prueba con un profesor de canto. Hoy tu voz se mueve con más comodidad entre <strong>{low} y {high}</strong>{shift}. Ese patrón se parece al de las voces que en canto clásico se llaman <strong>{names}</strong>. {split}",
+      honestPast: "<strong>Estimación orientativa, no un diagnóstico.</strong> Aún no hemos medido cuántas veces coincide esta prueba con un profesor de canto. El {date} tu voz se movía con más comodidad entre <strong>{low} y {high}</strong>{shift}. Ese patrón se parecía al de las voces que en canto clásico se llaman <strong>{names}</strong>. {split}",
+      honestAfter: "El rango y el cambio de registro varían con la práctica, la edad, el cansancio, la hora del día y los cambios hormonales. Si las notas que te mostramos están una octava por encima o por debajo de lo que cantaste, el micrófono se equivocó: repite la prueba. Los ejercicios se eligen a partir de tu rango medido, no de la etiqueta. Repite la prueba en 4 a 8 semanas.",
       honestShift: ", y su cambio de registro aparece cerca de <strong>{note}</strong>",
+      honestShiftPast: ", y su cambio de registro aparecía cerca de <strong>{note}</strong>",
+      splitLow: "Con un micrófono de teléfono y unos minutos no podemos distinguir entre ellas: un profesor suele necesitar meses de clases, con la voz ya coordinada.",
+      splitMedium: "Ponemos {first} delante porque tienes clases, oímos tu cambio de registro al subir y al bajar, y una prueba de otro día dio lo mismo. Aun así, un micrófono de teléfono no sustituye a un profesor, que suele necesitar meses de clases para decidirlo.",
       care: "Si cantar te duele o la ronquera dura más de tres semanas, consulta a un otorrino, foniatra o logopeda.",
       planK: "Tu plan",
       planMeta: "{min} min · {n} ejercicios",
       octaveUp: "Los ejercicios irán una octava más arriba (+1). Puedes cambiarlo en cada ejercicio.",
       octaveSame: "Los ejercicios quedan en su octava (0).",
       planAbove: "La nota más aguda del plan ({note}) queda {n} semitono(s) por encima de lo que sostuviste con comodidad: si te cuesta, sáltala.",
+      planAboveOctave: "La nota más aguda del plan ({note}) queda {n} semitonos por encima de lo que sostuviste: más de una octava. Si el micrófono te oyó una octava más grave, repite la prueba; si no, salta las notas que te cuesten.",
       planStart: "Empezar mi plan",
       speechPlanK: "Para tu voz hablada",
       speechPlanStart: "Probar «{name}»",
       shareK: "Comparte tu resultado",
       shareLead: "La imagen se crea en tu dispositivo. Lleva tu rango y los nombres, nunca tu voz.",
+      shareLeadLabel: "La imagen se crea en tu dispositivo. Lleva tu rango y, si quieres, los nombres; nunca tu voz.",
+      shareLeadRange: "La imagen se crea en tu dispositivo. Lleva tu rango, nunca tu voz.",
       shareLabel: "Incluir los nombres de voz en la imagen",
       shareImage: "Compartir imagen",
       shareDownload: "Descargar imagen",
@@ -150,8 +161,8 @@
       shareShown: "Mantén pulsada la imagen para guardarla.",
       shareFail: "Este navegador no pudo crear la imagen. Usa «Copiar texto».",
       shareCopyFail: "No se pudo copiar. Selecciona el texto y cópialo:",
-      shareText: "Mi voz hoy se parece a {names} (rango cómodo {range}). Estimación orientativa, no un diagnóstico. ¿Y la tuya? {url}",
-      shareTextPast: "El {date} mi voz se parecía a {names} (rango cómodo {range}). Estimación orientativa, no un diagnóstico. ¿Y la tuya? {url}",
+      shareText: "Mi voz hoy se parece a {names} (rango cómodo {range}). Estimación orientativa, no un diagnóstico; aún no se ha medido cuántas veces coincide con un profesor de canto. ¿Y la tuya? {url}",
+      shareTextPast: "El {date} mi voz se parecía a {names} (rango cómodo {range}). Estimación orientativa, no un diagnóstico; aún no se ha medido cuántas veces coincide con un profesor de canto. ¿Y la tuya? {url}",
       shareTextRange: "Mi rango cómodo hoy: {range}. ¿Y el tuyo? {url}",
       shareTextRangePast: "Mi rango cómodo el {date}: {range}. ¿Y el tuyo? {url}",
       shareTextManual: "Mi tipo de voz: {names} (rango típico {range}). Lo elegí yo, sin medir. ¿Y la tuya? {url}",
@@ -172,7 +183,7 @@
       retake: "Repetir la prueba",
       how: "¿Cómo lo calculamos?",
       whyPlan: "¿Por qué estos ejercicios?",
-      howBody: "Pesa sobre todo dónde cantas con comodidad: tu nota grave y aguda sostenidas y dónde se mueve tu canción. El cambio de registro cuenta solo si lo oímos al subir y al bajar. Tu voz hablada solo desempata. No usamos el «brillo» del sonido, porque cada teléfono lo cambia. Si tu rango no se parece lo bastante a ningún tipo, no damos nombre. Aún no hemos medido cuántas veces acierta: la guía del proyecto tiene las cifras, sus fuentes y el plan para medirlo.",
+      howBody: "Pesa sobre todo dónde cantas con comodidad: tu nota grave y aguda sostenidas y dónde se mueve tu canción. El cambio de registro cuenta solo si lo oímos al subir y al bajar. Tu voz hablada solo desempata. No usamos el «brillo» del sonido, porque cada teléfono lo cambia. Si lo que oímos no se parece lo bastante a ningún tipo, o sus partes apuntan a voces distintas, no damos nombre. Aún no hemos medido cuántas veces coincide con un profesor de canto.",
       ctTitle: "¿Y el contratenor?",
       ctBody: "El contratenor canta sobre todo con una técnica de falsete entrenada; no es un tipo que se pueda deducir de unos minutos de micrófono. Si cantas así, elígelo con tu profesor.",
       manualTitle: "Elige tu tipo de voz",
@@ -266,9 +277,12 @@
       manualKicker: "You chose",
       manualNote: "Not measured: your plan uses this voice's typical range. Take the test any time to fit it to you.",
       devTitle: "Voice still developing",
-      devBody: "Your voice is still developing: it's too early to name it. Today you sing comfortably between {low} and {high}; we'll practise there. Retake the test in a month.",
+      devBody: "Your voice is still developing: it's too early to name it. Today you sing comfortably between {low} and {high}; your plan is chosen from that range. Retake the test in a month.",
+      devBodyPast: "Your voice was still developing: it was too early to name it. On {date} you sang comfortably between {low} and {high}; your plan is chosen from that range. Retake the test in a month.",
       unclearTitle: "No type fits clearly",
-      unclearBody: "Today you sing comfortably between {low} and {high}, but that range isn't close enough to any of the six classical types this test knows. That happens with very low or very high voices, and when the mic mishears a note (sometimes by an octave). So we give no name: you'll practise in your measured range. Retake the test on another day, somewhere quiet.",
+      unclearBody: "Today you sing comfortably between {low} and {high}, but what we heard as a whole (your held notes, your song, your register shift and your speaking voice) isn't close enough to any of the six classical types this test knows, or its parts point to different voices. That happens with very low or very high voices, and when the mic mishears a note (sometimes by an octave). So we give no name. Your plan is chosen from your range. Retake the test on another day, somewhere quiet; for a name you can rely on, a voice teacher can hear you in person.",
+      unclearBodyPast: "On {date} you sang comfortably between {low} and {high}, but what we heard as a whole (your held notes, your song, your register shift and your speaking voice) wasn't close enough to any of the six classical types this test knows, or its parts pointed to different voices. That happens with very low or very high voices, and when the mic mishears a note (sometimes by an octave). So we give no name. Your plan is chosen from your range. Retake the test on another day, somewhere quiet; for a name you can rely on, a voice teacher can hear you in person.",
+      dayPast: "Test from {date}",
       insTitle: "We need to hear a little more",
       insBody: "To estimate your voice we need a low and a high note each held for a second, at least half an octave apart. Retake the test somewhere quiet, closer to the mic.",
       factRange: "Comfortable range today",
@@ -284,19 +298,27 @@
       around: "around {note}",
       factZone: "Where your voice sits",
       zone: { low: "low", midLow: "low-middle", mid: "middle", midHigh: "upper-middle", high: "high" },
-      honest: "<strong>Provisional estimate, not a diagnosis.</strong> How often this test agrees with a voice teacher has not been measured yet. Today your voice moves most comfortably between <strong>{low} and {high}</strong>{shift}. That pattern resembles voices classical teachers call <strong>{names}</strong>. A phone mic and a few minutes can't tell those apart; a teacher usually needs months of lessons with a coordinated voice. Range and register shift vary with practice, age, fatigue, time of day and hormonal changes. Your exercises follow your measured range, not the label. Retake the test in 4 to 8 weeks.",
+      honest: "<strong>Provisional estimate, not a diagnosis.</strong> How often this test agrees with a voice teacher has not been measured yet. Today your voice moves most comfortably between <strong>{low} and {high}</strong>{shift}. That pattern resembles voices classical teachers call <strong>{names}</strong>. {split}",
+      honestPast: "<strong>Provisional estimate, not a diagnosis.</strong> How often this test agrees with a voice teacher has not been measured yet. On {date} your voice moved most comfortably between <strong>{low} and {high}</strong>{shift}. That pattern resembled voices classical teachers call <strong>{names}</strong>. {split}",
+      honestAfter: "Range and register shift vary with practice, age, fatigue, time of day and hormonal changes. If the notes shown are an octave above or below what you sang, the mic got the octave wrong: retake the test. Your exercises are chosen from your measured range, not the label. Retake the test in 4 to 8 weeks.",
       honestShift: ", and its register shift shows up near <strong>{note}</strong>",
+      honestShiftPast: ", and its register shift showed up near <strong>{note}</strong>",
+      splitLow: "A phone mic and a few minutes can't tell those apart; a teacher usually needs months of lessons with a coordinated voice.",
+      splitMedium: "We put {first} first because you take lessons, your register shift was heard going up and coming down, and a test on another day gave the same. Still, a phone mic is no substitute for a teacher, who usually needs months of lessons to decide.",
       care: "If singing hurts or hoarseness lasts more than three weeks, see an ENT doctor or a speech-language therapist.",
       planK: "Your plan",
       planMeta: "{min} min · {n} exercises",
       octaveUp: "Exercises will sit one octave higher (+1). You can change it in each exercise.",
       octaveSame: "Exercises stay in their octave (0).",
       planAbove: "The plan's top note ({note}) is {n} semitone(s) above what you held comfortably: if it's hard, skip it.",
+      planAboveOctave: "The plan's top note ({note}) is {n} semitones above what you held: more than an octave. If the mic heard you an octave low, retake the test; if not, skip any note that is a strain.",
       planStart: "Start my plan",
       speechPlanK: "For your speaking voice",
       speechPlanStart: "Try \"{name}\"",
       shareK: "Share your result",
       shareLead: "The image is made on your device. It carries your range and the names, never your voice.",
+      shareLeadLabel: "The image is made on your device. It carries your range and, if you choose, the names; never your voice.",
+      shareLeadRange: "The image is made on your device. It carries your range, never your voice.",
       shareLabel: "Include the voice names in the image",
       shareImage: "Share image",
       shareDownload: "Download image",
@@ -306,8 +328,8 @@
       shareShown: "Press and hold the image to save it.",
       shareFail: "This browser couldn't make the image. Use \"Copy text\".",
       shareCopyFail: "Couldn't copy. Select the text and copy it:",
-      shareText: "My voice today resembles {names} (comfortable range {range}). A provisional estimate, not a diagnosis. What about yours? {url}",
-      shareTextPast: "On {date} my voice resembled {names} (comfortable range {range}). A provisional estimate, not a diagnosis. What about yours? {url}",
+      shareText: "My voice today resembles {names} (comfortable range {range}). A provisional estimate, not a diagnosis; how often it agrees with a voice teacher hasn't been measured yet. What about yours? {url}",
+      shareTextPast: "On {date} my voice resembled {names} (comfortable range {range}). A provisional estimate, not a diagnosis; how often it agrees with a voice teacher hasn't been measured yet. What about yours? {url}",
       shareTextRange: "My comfortable range today: {range}. What's yours? {url}",
       shareTextRangePast: "My comfortable range on {date}: {range}. What's yours? {url}",
       shareTextManual: "My voice type: {names} (usual range {range}). My own choice, not measured. What's yours? {url}",
@@ -328,7 +350,7 @@
       retake: "Retake the test",
       how: "How do we work it out?",
       whyPlan: "Why these exercises?",
-      howBody: "What weighs most is where you sing comfortably: your held low and high notes and where your song moves. The register shift counts only if heard going up and coming down. Your speaking voice only breaks ties. We don't use the sound's \"brightness\", because every phone changes it. If your range isn't close enough to any type, we give no name. How often it is right has not been measured yet: the project's guide has the numbers, their sources and the plan to measure it.",
+      howBody: "What weighs most is where you sing comfortably: your held low and high notes and where your song moves. The register shift counts only if heard going up and coming down. Your speaking voice only breaks ties. We don't use the sound's \"brightness\", because every phone changes it. If what we heard isn't close enough to any type, or its parts point to different voices, we give no name. How often it agrees with a voice teacher has not been measured yet.",
       ctTitle: "What about countertenor?",
       ctBody: "A countertenor sings mostly in a trained falsetto; it isn't a type a few minutes of mic can infer. If you sing that way, choose it with your teacher.",
       manualTitle: "Choose your voice type",
@@ -424,9 +446,9 @@
     return VT().noteName(midi, lang());
   }
 
-  /** "barítono o tenor" in a sentence; "Barítono o tenor" as a title. */
+  /** "barítono o tenor" in a sentence; "Barítono o tenor" as a title; "" for a result with no names. */
   function namesText(names, title) {
-    const words = names.map((n) => VT().NAMES[lang()][n]);
+    const words = (names || []).map((n) => VT().NAMES[lang()][n]);
     const low = words.map((w, i) => (i === 0 && title ? w : w.toLowerCase()));
     if (low.length < 3) return low.join(` ${tx("or")} `);
     return `${low.slice(0, -1).join(", ")} ${tx("or")} ${low[low.length - 1]}`;
@@ -570,9 +592,9 @@
     body.innerHTML = (SCREENS[screen] || SCREENS.intro)();
     $(".vtype-close", modal).setAttribute("aria-label", tx("close"));
     paintDots();
-    if (screen === "result") prepareShare();
     const title = $("#vtype-title");
     if (title && !modal.hidden) title.focus({ preventScroll: false });
+    if (screen === "result") prepareShare();
   }
 
   function paintDots() {
@@ -735,9 +757,15 @@
     return when.today ? tx("resultKicker") : tx("resultKickerPast", { date: dateText(when.at) });
   }
 
+  /** A result with no name, from another day, says which day above its title. */
+  function dayKicker(r) {
+    const when = measuredOn(r);
+    return when.today ? "" : `<p class="vtype-k">${esc(tx("dayPast", { date: dateText(when.at) }))}</p>`;
+  }
+
   function resultHead(r) {
-    if (r.status === "developing") return `<h3 id="vtype-title" tabindex="-1" class="vtype-name">${esc(tx("devTitle"))}</h3>`;
-    if (r.status === "unclear") return `<h3 id="vtype-title" tabindex="-1" class="vtype-name">${esc(tx("unclearTitle"))}</h3>`;
+    if (r.status === "developing") return `${dayKicker(r)}<h3 id="vtype-title" tabindex="-1" class="vtype-name">${esc(tx("devTitle"))}</h3>`;
+    if (r.status === "unclear") return `${dayKicker(r)}<h3 id="vtype-title" tabindex="-1" class="vtype-name">${esc(tx("unclearTitle"))}</h3>`;
     if (r.status === "insufficient") return `<h3 id="vtype-title" tabindex="-1">${esc(tx("insTitle"))}</h3>`;
     const kicker = resultKicker(r);
     const words = VT().NAMES[lang()];
@@ -785,14 +813,32 @@
       <div class="vtype-keys-labels" aria-hidden="true">${labels.join("")}</div></figure>`;
   }
 
+  /**
+   * The honest box, in the tense of the day it was measured. "Can't tell those apart" is the low-confidence
+   * sentence; a medium result says why one name comes first instead.
+   */
   function honestHtml(r) {
-    if (r.status === "developing") return `<p class="vtype-honest">${esc(tx("devBody", { low: note(r.band.low), high: note(r.band.high) }))}</p>`;
-    if (r.status === "unclear") return `<p class="vtype-honest">${esc(tx("unclearBody", { low: note(r.band.low), high: note(r.band.high) }))}</p><p class="vtype-note">${esc(tx("care"))}</p>`;
     if (r.status === "manual") return `<p class="vtype-honest">${esc(tx("manualNote"))}</p>`;
+    const when = measuredOn(r);
+    const past = when.today ? "" : "Past";
+    const vars = { low: note(r.band.low), high: note(r.band.high), date: dateText(when.at) };
+    if (r.status === "developing") return `<p class="vtype-honest">${esc(tx("devBody" + past, vars))}</p>`;
+    if (r.status === "unclear") return `<p class="vtype-honest">${esc(tx("unclearBody" + past, vars))}</p><p class="vtype-note">${esc(tx("care"))}</p>`;
     const at = VT().shiftNote(r);
-    const shift = at != null ? fill(COPY[lang()].honestShift, { note: esc(note(at)) }) : "";
-    const body = fill(COPY[lang()].honest, { low: esc(note(r.band.low)), high: esc(note(r.band.high)), shift, names: esc(namesText(r.candidates, false)) });
-    return `<p class="vtype-honest">${body}</p><p class="vtype-note">${esc(tx("care"))}</p>`;
+    const words = COPY[lang()];
+    const shift = at != null ? fill(words["honestShift" + past], { note: esc(note(at)) }) : "";
+    const first = VT().NAMES[lang()][r.candidates[0]].toLowerCase();
+    const split = r.confidence === "medium" ? tx("splitMedium", { first }) : tx("splitLow");
+    const body = fill(words["honest" + past], {
+      low: esc(vars.low),
+      high: esc(vars.high),
+      date: esc(vars.date),
+      shift,
+      names: esc(namesText(r.candidates, false)),
+      split: esc(split)
+    });
+    // Two paragraphs: what was heard and what it resembles, then what moves it and what to do.
+    return `<div class="vtype-honest"><p>${body}</p><p>${esc(tx("honestAfter"))}</p></div><p class="vtype-note">${esc(tx("care"))}</p>`;
   }
 
   function planHtml(r) {
@@ -800,7 +846,7 @@
     const set = plan && global.VTSets?.resolve?.(plan.id);
     if (!set) return "";
     const octave = plan.octave === 1 ? tx("octaveUp") : tx("octaveSame");
-    const above = plan.above > 0 ? `<p class="vtype-note">${esc(tx("planAbove", { note: note(plan.top), n: plan.above }))}</p>` : "";
+    const above = plan.above > 0 ? `<p class="vtype-note">${esc(tx(plan.above >= 12 ? "planAboveOctave" : "planAbove", { note: note(plan.top), n: plan.above }))}</p>` : "";
     const speech = global.VTSets.resolve("vt-narrative");
     const speechBox = speech && r.status !== "developing"
       ? `<div class="vtype-plan vtype-plan-speech"><p class="vtype-k">${esc(tx("speechPlanK"))}</p><p>${esc(speech.goal)}</p>
@@ -817,7 +863,7 @@
     if (r.status === "insufficient") return "";
     const labelToggle = r.status !== "labelled" ? "" : `<button type="button" class="vtype-toggle" data-vt="label" aria-pressed="${st.showLabel}"><span class="vtype-box" aria-hidden="true"></span>${esc(tx("shareLabel"))}</button>`;
     return `<section class="vtype-share" aria-labelledby="vtype-share-k"><p class="vtype-k" id="vtype-share-k">${esc(tx("shareK"))}</p>
-      <p class="vtype-note">${esc(tx("shareLead"))}</p>${labelToggle}
+      <p class="vtype-note">${esc(tx(r.status === "labelled" ? "shareLeadLabel" : r.status === "manual" ? "shareLead" : "shareLeadRange"))}</p>${labelToggle}
       <div class="vtype-preview" id="vtype-preview"></div>
       <div class="vtype-actions"><button type="button" class="btn btn-ghost" data-vt="share">${esc(tx("shareImage"))}</button>
       <button type="button" class="btn btn-ghost" data-vt="download">${esc(tx("shareDownload"))}</button>
@@ -1298,8 +1344,10 @@
     doc.querySelectorAll("#vtype [data-vt='share'], #vtype [data-vt='download']").forEach((b) => (b.disabled = !on));
   }
 
+  /** The card for the result on screen, drawn; the last result's card is dropped first, so it is never sent. */
   function prepareShare() {
     const S = global.VTVoiceShare;
+    st.share = null;
     if (!S || !st.result || st.result.status === "insufficient") return;
     const card = shareCard();
     st.share = card;

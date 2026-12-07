@@ -70,13 +70,22 @@
    */
   const PRIOR = [-0.08, 0.08, 0, -0.08, 0.08, 0];
   /**
-   * Below this best fit (0–1, before the prior) no type is named ("unclear"):
-   * the page shows the band and its plan. It sits just above the most the
-   * register shift and speech can give on their own, (0.15 + 0.05) / 0.85 =
-   * 0.235 with the band's centre, so a name always needs the band to fit. A
-   * voice reaches it about 5 semitones past a type's cues on every one.
+   * A type is named first only when its own fit (0–1, before the prior)
+   * reaches this; otherwise the result is "unclear": the band and its plan,
+   * no name. With no song, the register shift and speech can give at most
+   * (0.15 + 0.05) / 0.85 = 0.235 on their own, so they never name a voice.
+   * A song alone can give 0.35: AGREE_SIGMA keeps it from naming a band that
+   * fits nothing. A voice reaches 0.25 about 5 semitones past a type's cues
+   * on every one.
    */
   const FIT_MIN = 0.25;
+  /**
+   * Nor is a type named when a held note or the song sits more than this many
+   * sigmas (9 semitones for the low note and the song, 12 for the high) from
+   * its anchor: the cues then point to different voices, as when one note is
+   * heard an octave away, and a weighted mean would hide it.
+   */
+  const AGREE_SIGMA = 3;
   const INPUTS = ["low", "center", "high", "brk", "speak"];
 
   /** A third name joins when it scores this close to the second. */
@@ -487,9 +496,11 @@
     });
   }
 
-  /** True when no type fits well enough to be named. */
-  function nearNone(scores) {
-    return Math.max(...scores.map((s) => s.fit)) < FIT_MIN;
+  /** Whether the type to be named first fits, and no held note or the song points to another voice. */
+  function nameable(scores, first, inp) {
+    const i = ORDER.indexOf(first);
+    if (scores[i].fit < FIT_MIN) return false;
+    return ["low", "high", "center"].every((k) => Math.abs(inp[k] - ANCHORS[k][i]) <= AGREE_SIGMA * SIGMA[k]);
   }
 
   /** Neutral words for where the voice sits, from the measured centre (no type, no gender). */
@@ -516,18 +527,16 @@
    * The names to show, first the likeliest: two adjacent types, a third when
    * it is as close as the second. An untrained voice never reads contralto
    * first: a true contralto is rare and low women's voices are mostly mezzos
-   * (Doscher 1994). Contralto steps back to second place behind its better
-   * neighbour, so a voice nearer tenor reads "tenor or contralto" and one
-   * nearer mezzo reads "mezzo or contralto".
+   * (Doscher 1994). The best of the other types comes first instead, and
+   * contralto follows when it is that type's neighbour: a voice nearer tenor
+   * reads "tenor or contralto", one nearer mezzo "mezzo or contralto", and a
+   * high voice whose best other type is soprano "soprano or mezzo".
    */
   function candidates(scores, trained) {
-    let p = argmax(scores);
-    let alt = betterNeighbour(scores, p);
     const contralto = ORDER.indexOf("contralto");
-    if (p === contralto && !trained) {
-      p = alt;
-      alt = contralto;
-    }
+    let p = argmax(scores);
+    if (p === contralto && !trained) p = argmax(scores.map((s, i) => (i === contralto ? { score: -Infinity } : s)));
+    const alt = betterNeighbour(scores, p);
     const out = [p, alt];
     const other = alt < p ? p + 1 : p - 1;
     if (other >= 0 && other < scores.length && scores[other].score >= scores[alt].score - THIRD_WITHIN) out.push(other);
@@ -567,9 +576,10 @@
     const center = sung ? song : (band.low + band.high) / 2;
     const base = { band, center, sung, zone: zoneOf(center), shift: m.shift || null, speak: m.speak ? m.speak.p50 : null };
     if (a.age === "u16" || a.changing) return Object.assign({ status: "developing" }, base);
-    const scores = scoreTypes(cues(base, m, !sung));
-    if (nearNone(scores)) return Object.assign({ status: "unclear", scores }, base);
+    const inp = cues(base, m, !sung);
+    const scores = scoreTypes(inp);
     const names = candidates(scores, a.training === "lessons");
+    if (!nameable(scores, names[0], inp)) return Object.assign({ status: "unclear", scores }, base);
     const confidence = confidenceOf(a, m.shift, agreesWith(previous, names[0], band, now));
     return Object.assign({ status: "labelled", candidates: names, confidence, scores }, base);
   }
@@ -628,8 +638,8 @@
    * So every plan is graded tradition and says so.
    */
   const RANGE_SRC = {
-    es: "Tradición de la pedagogía vocal clásica. La guía del proyecto cita sus fuentes.",
-    en: "Classical voice-teaching tradition. The project's guide cites its sources."
+    es: "Tradición de la pedagogía vocal clásica, no un estudio.",
+    en: "Classical voice-teaching tradition, not a study."
   };
 
   /**
@@ -742,14 +752,14 @@
         goal: "Ejercicios cortos en la parte de tu voz que hoy suena continua, sin saltos grandes.",
         why: "Mientras la voz cambia (adolescencia o tratamiento hormonal) el rango se mueve de un mes a otro y pueden aparecer huecos: notas que un día salen y otro no. Por eso no le ponemos nombre y practicamos paso a paso, con escalas que aceptan cualquier octava.",
         tip: "Sesiones cortas y nada de forzar arriba. Repite la prueba en un mes.",
-        src: "Pedagogía de la voz en cambio. La guía del proyecto cita sus fuentes."
+        src: "Pedagogía de la voz en cambio, no un estudio."
       },
       en: {
         name: "Plan for a changing voice",
         goal: "Short exercises in the part of your voice that sounds continuous today, with no big leaps.",
         why: "While a voice is changing (puberty or hormone treatment) its range moves from one month to the next and gaps can appear: notes that come one day and not the next. So no name yet, and practice goes step by step, with scales that accept any octave.",
         tip: "Short sessions and no forcing at the top. Retake the test in a month.",
-        src: "Teaching the changing voice. The project's guide cites its sources."
+        src: "Teaching the changing voice, not a study."
       }
     }),
     set({
@@ -763,14 +773,14 @@
         goal: "Una voz hablada cálida y con cuerpo, en tu tono cómodo, sin hundirla.",
         why: "En la enseñanza de la voz hablada, una voz «profunda» se trabaja con la resonancia, el ritmo y los finales de frase más que bajando el tono. Este plan trabaja eso en tu tono cómodo y nunca te pide bajarlo a propósito.",
         tip: "Habla en tu tono cómodo y termina cada frase con voz, no con carraspeo. Si la garganta molesta, para.",
-        src: "Práctica de la enseñanza de la voz hablada. La guía del proyecto cita los estudios."
+        src: "Práctica de la enseñanza de la voz hablada, no un estudio."
       },
       en: {
         name: "Warm narrative voice",
         goal: "A warm, full speaking voice at your comfortable pitch, without pressing it down.",
         why: "In speaking-voice teaching, a \"deep\" voice is worked on through resonance, rhythm and phrase endings more than by lowering pitch. This plan works on those at your comfortable pitch and never asks you to push your pitch down.",
         tip: "Speak at your comfortable pitch and end each phrase voiced, not creaky. If your throat aches, stop.",
-        src: "Speaking-voice teaching practice. The project's guide cites the studies."
+        src: "Speaking-voice teaching practice, not a study."
       }
     })
   ];
@@ -940,6 +950,7 @@
     SIGMA,
     PRIOR,
     FIT_MIN,
+    AGREE_SIGMA,
     PITCH_SPANS,
     VOICE_SETS,
     TYPE_SET,

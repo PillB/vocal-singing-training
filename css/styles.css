@@ -978,6 +978,8 @@ body.home-zero #pro-insights-panel {
   color: var(--text-muted);
   border-top: 1px dashed var(--border);
   padding-top: 0.65rem;
+  /* A long research text is split into short paragraphs by blank lines; one with none is unchanged. */
+  white-space: pre-line;
 }
 
 .research-note::before {

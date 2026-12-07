@@ -395,3 +395,42 @@ killed locally. Not deployed: deployment waits for the Cloudflare account
 question. Hosted CI, real phones and a teacher-placed validation remain
 open.
 
+Review round (26 findings) and audit round (2026-12-07): a share-image
+`toBlob` that never answered on a busy page (now encoded at once after
+1.5 s), a double tap that downloaded under the open share sheet, a sync
+handover that erased the results, and the changing voice's plan octave,
+each fixed and pinned. The audit found that an added medium-voice prior
+outweighed thin evidence (a bass sung lower read baritone): the prior is
+now multiplied in, held by a property test over every cue combination. A
+voice near no type now gets no name (`unclear`, best fit under 0.25). The
+result and the share image say accuracy is not measured; docs/66 §15 is the
+validation plan with its targets, §16 the comprehension check. Analytics
+counts `finder_open`, `finder_done` and `finder_share` (with how) and
+nothing about the result. The review's rows carry GRADE-style domains
+(design from the sources, indirectness, bias "not assessed" from
+abstracts).
+
+Second review round (2026-12-07, 22 findings checked by adversarial
+readers): an untrained high voice read "tenor or contralto" (now the best
+other type comes first, and the threshold reads the first name's own fit);
+one note heard an octave away named a far type (now no name when a held note
+or the song is over 3 sigmas from the named type's anchor); a fresh result
+with no name threw while its share image was made; a result from another day
+said "today" in its honest box; a voice plan's per-step events named its
+steps, and its track said the speaking plan ran (both now silent). The two
+moderate rows of the exercise review were read again by two independent
+readers each and are now limited (0 moderate, 24 limited, 28 traditional);
+two more readers then failed their app wording (it read within-group change
+as a win over placebo and carried gains from maximal holds onto the app's
+easy holds), and two fresh readers failed the rewrite (it gave both 2025
+trials a variable only one tested), so both drills and the two goal cards
+were rewritten until fresh readers passed them (seven rounds in all). The
+evidence gate now reads "2025a" as its own paper, a trial of two versions of a
+method never counts as a control for it, and the label before every drill's
+research text says "Why this exercise", not "Why this helps". CI's browser jobs failed because a Node
+test imported another test file, which Playwright refuses; the shared rules
+moved to tests/node/evidence-gate.mjs and a new test refuses such imports.
+Mutants VTY1–50, GS1–28 and, on the final finder code, VF24, VF31,
+VF32 and VF36–46 killed locally (the other VF mutants in the previous round,
+on code not touched since).
+

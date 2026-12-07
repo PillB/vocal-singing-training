@@ -7,6 +7,13 @@
   "lim": "few or small studies, or mixed results, or evidence about a related task",
   "trad": "taught by tradition or a teacher's method; no good study either way"
  },
+ "domains": {
+  "design": "the study designs among the row's sources, as the ledger (qa/evidence-ledger.json levels) and the refs below name them; a book or a theory is no study",
+  "indirectness": "direct: the population and outcome the exercise is used for; some: a related population or outcome, or the feature it practises without practising it; serious: a different task or outcome; n/a: no study",
+  "bias": "risk of bias, judged only from full texts: low, some or high; 'not assessed' while any study behind the row was read as an abstract only; n/a: no study",
+  "rules": "mod needs a comparison trial or a review and indirectness no worse than some, and a second reading that agrees; lim needs at least one study; trad has no study, or only studies of another task (serious)",
+  "second": "an independent second reading of a row's sources, recorded with its grade, what it read and when; a row is never graded above it, and moderate needs one"
+ },
  "claims": {
   "ok": "the app's wording already matches the evidence",
   "softened": "the wording claimed more than the evidence; rewritten in both languages",
@@ -29,6 +36,15 @@
    "id": "v1-diction",
    "aim": "Clearer consonants and vowels by over-articulating, then speaking normally.",
    "grade": "lim",
+   "domains": {
+    "design": [
+     "experiment",
+     "review"
+    ],
+    "indirectness": "some",
+    "why": "lab listening studies of clear speech (listeners with hearing loss, nonsense sentences); a daily drill's carry-over to everyday talk was not studied",
+    "bias": "not assessed"
+   },
    "ledger": [
     "Picheny 1985",
     "Smiljanić 2009"
@@ -44,6 +60,15 @@
    "id": "v2-volume",
    "aim": "Even loudness to the end of a phrase.",
    "grade": "lim",
+   "domains": {
+    "design": [
+     "correlational",
+     "experiment"
+    ],
+    "indirectness": "some",
+    "why": "studies of how listeners hear a speaker's loudness, not of practising even loudness",
+    "bias": "not assessed"
+   },
    "ledger": [],
    "refs": [
     "KIM91",
@@ -59,6 +84,11 @@
    "id": "v3-soft-palate",
    "aim": "Less nasality on oral vowels; feel the soft palate rise.",
    "grade": "trad",
+   "domains": {
+    "design": [],
+    "indirectness": "n/a",
+    "bias": "n/a"
+   },
    "ledger": [],
    "refs": [],
    "claim": "softened",
@@ -71,6 +101,11 @@
    "id": "v4-articulation-pen",
    "aim": "Notice tongue and lip movements by contrast.",
    "grade": "trad",
+   "domains": {
+    "design": [],
+    "indirectness": "n/a",
+    "bias": "n/a"
+   },
    "ledger": [],
    "refs": [],
    "claim": "ok",
@@ -83,6 +118,11 @@
    "id": "v5-neutral-ears",
    "aim": "Hear yourself as a listener would; vary persona.",
    "grade": "trad",
+   "domains": {
+    "design": [],
+    "indirectness": "n/a",
+    "bias": "n/a"
+   },
    "ledger": [],
    "refs": [],
    "claim": "ok",
@@ -95,6 +135,11 @@
    "id": "v6-connect",
    "aim": "Curiosity about the listener before performance.",
    "grade": "trad",
+   "domains": {
+    "design": [],
+    "indirectness": "n/a",
+    "bias": "n/a"
+   },
    "ledger": [],
    "refs": [],
    "claim": "ok",
@@ -107,6 +152,15 @@
    "id": "v7-record-review",
    "aim": "Count fillers and habits on a recording.",
    "grade": "lim",
+   "domains": {
+    "design": [
+     "review",
+     "single-case"
+    ],
+    "indirectness": "some",
+    "why": "awareness training in small single-case studies of students; counting fillers is its first step, not the whole programme",
+    "bias": "not assessed"
+   },
    "ledger": [
     "Luiselli 2022",
     "Spieler 2017"
@@ -122,6 +176,14 @@
    "id": "v8-fluency-metaphors",
    "aim": "Have concrete images ready.",
    "grade": "lim",
+   "domains": {
+    "design": [
+     "review"
+    ],
+    "indirectness": "serious",
+    "why": "memory for concrete words, not fluency in speech",
+    "bias": "not assessed"
+   },
    "ledger": [],
    "refs": [
     "PAI91"
@@ -136,6 +198,14 @@
    "id": "v9-12-week",
    "aim": "One focus per week for 12 weeks.",
    "grade": "trad",
+   "domains": {
+    "design": [
+     "observational"
+    ],
+    "indirectness": "serious",
+    "why": "a framework from expert musicians' practice histories, not a trial of any weekly plan",
+    "bias": "not assessed"
+   },
    "ledger": [],
    "refs": [
     "ERI93"
@@ -150,6 +220,14 @@
    "id": "v10-power-pause",
    "aim": "Replace fillers with a silent pause.",
    "grade": "lim",
+   "domains": {
+    "design": [
+     "single-case"
+    ],
+    "indirectness": "some",
+    "why": "instructed pauses in single-case studies of a few students",
+    "bias": "not assessed"
+   },
    "ledger": [
     "Pawlik 2020",
     "Perrin 2021"
@@ -166,6 +244,16 @@
    "id": "v11-kill-fillers",
    "aim": "Fewer fillers through awareness and pausing.",
    "grade": "lim",
+   "domains": {
+    "design": [
+     "experiment",
+     "review",
+     "single-case"
+    ],
+    "indirectness": "some",
+    "why": "habit reversal in small single-case studies; one listener experiment shows some fillers help",
+    "bias": "not assessed"
+   },
    "ledger": [
     "Luiselli 2022",
     "Mancuso 2016"
@@ -183,6 +271,15 @@
    "id": "v12-melodic-speech",
    "aim": "Pitch variety in speech.",
    "grade": "lim",
+   "domains": {
+    "design": [
+     "controlled",
+     "correlational"
+    ],
+    "indirectness": "some",
+    "why": "ratings of political speeches and feedback for second-language presenters, not a drill in one's own language",
+    "bias": "not assessed"
+   },
    "ledger": [
     "Rosenberg 2005",
     "Hincks 2009"
@@ -199,6 +296,15 @@
    "id": "v13-volume-ladder",
    "aim": "Move between loudness levels on purpose.",
    "grade": "lim",
+   "domains": {
+    "design": [
+     "correlational",
+     "experiment"
+    ],
+    "indirectness": "some",
+    "why": "as v2-volume: how listeners hear loudness, not practising it",
+    "bias": "not assessed"
+   },
    "ledger": [],
    "refs": [
     "KIM91",
@@ -214,6 +320,14 @@
    "id": "v14-pace-variation",
    "aim": "Slow down on key ideas; vary rate.",
    "grade": "trad",
+   "domains": {
+    "design": [
+     "experiment"
+    ],
+    "indirectness": "serious",
+    "why": "slower speech as part of clear speech; varying the rate on purpose was not studied",
+    "bias": "not assessed"
+   },
    "ledger": [
     "Picheny 1986"
    ],
@@ -229,6 +343,14 @@
    "id": "v15-gestures",
    "aim": "Gestures in time with meaning.",
    "grade": "lim",
+   "domains": {
+    "design": [
+     "review"
+    ],
+    "indirectness": "some",
+    "why": "gestures help listeners understand (meta-analysis); a gesture drill for speakers was not studied",
+    "bias": "not assessed"
+   },
    "ledger": [],
    "refs": [
     "HOS11",
@@ -244,6 +366,11 @@
    "id": "v16-facial-expression",
    "aim": "Face and voice telling the same story.",
    "grade": "trad",
+   "domains": {
+    "design": [],
+    "indirectness": "n/a",
+    "bias": "n/a"
+   },
    "ledger": [],
    "refs": [],
    "claim": "ok",
@@ -256,6 +383,11 @@
    "id": "v17-strategic-concision",
    "aim": "Pause, refine, then answer.",
    "grade": "trad",
+   "domains": {
+    "design": [],
+    "indirectness": "n/a",
+    "bias": "n/a"
+   },
    "ledger": [],
    "refs": [],
    "claim": "ok",
@@ -268,6 +400,11 @@
    "id": "v18-story-peak",
    "aim": "Short setup, vivid turn, clear point.",
    "grade": "trad",
+   "domains": {
+    "design": [],
+    "indirectness": "n/a",
+    "bias": "n/a"
+   },
    "ledger": [],
    "refs": [],
    "claim": "ok",
@@ -280,6 +417,14 @@
    "id": "v19-authority-close",
    "aim": "Land the last word with a falling ending.",
    "grade": "lim",
+   "domains": {
+    "design": [
+     "experiment"
+    ],
+    "indirectness": "some",
+    "why": "listeners hear falling endings as confident; practising them was not studied",
+    "bias": "not assessed"
+   },
    "ledger": [],
    "refs": [
     "VJ24"
@@ -295,6 +440,14 @@
    "id": "v20-energy-match",
    "aim": "Match the listener's energy, then lead slightly.",
    "grade": "lim",
+   "domains": {
+    "design": [
+     "review"
+    ],
+    "indirectness": "serious",
+    "why": "accommodation research describes how people converge; leading a listener by matching first was not studied",
+    "bias": "not assessed"
+   },
    "ledger": [],
    "refs": [
     "GIL07"
@@ -309,6 +462,15 @@
    "id": "v21-straw-to-speech",
    "aim": "Straw phonation, then the same sentence aloud.",
    "grade": "lim",
+   "domains": {
+    "design": [
+     "rct",
+     "review"
+    ],
+    "indirectness": "some",
+    "why": "straw phonation in untrained adults and in adults with hoarseness, measured in the lab",
+    "bias": "not assessed"
+   },
    "ledger": [
     "Apfelbach 2024",
     "Kapsner-Smith 2015"
@@ -325,6 +487,15 @@
    "id": "v22-voice-recovery",
    "aim": "Quiet, then straw, after heavy voice use.",
    "grade": "lim",
+   "domains": {
+    "design": [
+     "observational",
+     "rct"
+    ],
+    "indirectness": "direct",
+    "why": "healthy adults after vocal loading, rest then straw as here; measured once, straight after",
+    "bias": "not assessed"
+   },
    "ledger": [
     "Peng 2026",
     "Hunter 2009"
@@ -340,6 +511,15 @@
    "id": "v23-clear-speech",
    "aim": "Clear speech for listeners who hear poorly.",
    "grade": "lim",
+   "domains": {
+    "design": [
+     "experiment",
+     "review"
+    ],
+    "indirectness": "some",
+    "why": "the listener benefit in lab studies; a drill's carry-over was not measured",
+    "bias": "not assessed"
+   },
    "ledger": [
     "Picheny 1985",
     "Picheny 1986",
@@ -356,26 +536,53 @@
   {
    "id": "v24-vocal-function",
    "aim": "Vocal Function Exercises for the speaking voice.",
-   "grade": "mod",
+   "grade": "lim",
+   "domains": {
+    "design": [
+     "dose-comparison",
+     "rct",
+     "review",
+     "version-comparison"
+    ],
+    "indirectness": "some",
+    "why": "healthy young women and teachers, lab measures (how long a sound lasts, airflow), not the everyday speaking voice",
+    "bias": "not assessed"
+   },
+   "second": {
+    "grade": "lim",
+    "indirectness": "some to serious",
+    "bias": "high",
+    "read": "full text of Bane 2019 and of the 2010 Cochrane update; abstracts of Stemple 1994, Angadi 2019 and Ramos 2025",
+    "why": "one small placebo-controlled trial (35 women, by the method's developer, never repeated with a placebo arm) and a dose study with no untreated arm, both on how long a sound lasts; no study measured the speaking voice the exercise is for",
+    "date": "2026-12-07",
+    "by": "two independent second readings, each by a separate agent; not a human expert"
+   },
    "ledger": [
     "Stemple 1994",
     "Bane 2019",
+    "Bane 2025a",
+    "Bane 2025b",
     "Angadi 2019",
     "Ruotsalainen 2007",
     "Ramos 2025"
    ],
    "refs": [],
-   "claim": "ok",
+   "claim": "softened",
    "archetypes": [
     "speech",
     "narrative"
    ],
-   "note": "Graded moderate: a placebo-controlled trial, a dose comparison and a review in healthy voices, for voice tasks; reviews found no reliable evidence that voice training prevents voice problems."
+   "note": "Graded limited after two independent second readings (it was moderate): one small placebo-controlled trial and a dose study without an untreated arm, on a stand-in outcome; reviews found no reliable evidence that voice training prevents voice problems. Two further readers then checked the wording against the abstracts and the Bane 2019 full text and failed it: it read within-group changes as wins over placebo, called repeats 'doses', and carried gains from holds as long as people could onto this app's holds that stop while easy. The line now says what each study measured, that all are by the method's own team, that only the long sound and the five notes were held to the limit and this app's holds stop while easy, which no cited study tested, and that two 2025 trials by that team hint that holding to the limit and aiming at a time goal each add to the gain, with differences that could be chance. A second pair of readers caught that the first rewrite gave both 2025 trials a finding only one tested, and read a placebo group's 'no significant change' as no change; both are fixed."
   },
   {
    "id": "s1-vocal-fry",
    "aim": "A gentle onset found from a brief soft fry.",
    "grade": "trad",
+   "domains": {
+    "design": [],
+    "indirectness": "n/a",
+    "bias": "n/a"
+   },
    "ledger": [],
    "refs": [],
    "claim": "softened",
@@ -393,6 +600,11 @@
    "id": "s2-solfege-chords",
    "aim": "Pitch centre against chords, on /a/ or solfège.",
    "grade": "trad",
+   "domains": {
+    "design": [],
+    "indirectness": "n/a",
+    "bias": "n/a"
+   },
    "ledger": [],
    "refs": [],
    "claim": "neutralised",
@@ -410,6 +622,11 @@
    "id": "s3-song-stanzas",
    "aim": "Transfer to the singer's own songs.",
    "grade": "trad",
+   "domains": {
+    "design": [],
+    "indirectness": "n/a",
+    "bias": "n/a"
+   },
    "ledger": [],
    "refs": [],
    "claim": "ok",
@@ -427,6 +644,14 @@
    "id": "s15-sh-air-ladder",
    "aim": "Even airflow on a voiceless SH.",
    "grade": "lim",
+   "domains": {
+    "design": [
+     "review"
+    ],
+    "indirectness": "some",
+    "why": "a review of breathing and respiratory training, whose benefit depended on the person's needs, not this drill",
+    "bias": "not assessed"
+   },
    "ledger": [],
    "refs": [
     "BRE19"
@@ -446,6 +671,11 @@
    "id": "s16-major-scale-coord",
    "aim": "Air, onset and pitch together on a slow scale.",
    "grade": "trad",
+   "domains": {
+    "design": [],
+    "indirectness": "n/a",
+    "bias": "n/a"
+   },
    "ledger": [],
    "refs": [],
    "claim": "ok",
@@ -462,6 +692,11 @@
    "id": "s17-jaw-neck-release",
    "aim": "Notice and release jaw and neck tension first.",
    "grade": "trad",
+   "domains": {
+    "design": [],
+    "indirectness": "n/a",
+    "bias": "n/a"
+   },
    "ledger": [],
    "refs": [],
    "claim": "ok",
@@ -479,6 +714,14 @@
    "id": "s18-costal-breath",
    "aim": "Optional breath pacing cue.",
    "grade": "lim",
+   "domains": {
+    "design": [
+     "review"
+    ],
+    "indirectness": "some",
+    "why": "as s15-sh-air-ladder",
+    "bias": "not assessed"
+   },
    "ledger": [],
    "refs": [
     "BRE19"
@@ -498,6 +741,11 @@
    "id": "s19-soft-palate-surprise",
    "aim": "Explore soft-palate position and tone colour.",
    "grade": "trad",
+   "domains": {
+    "design": [],
+    "indirectness": "n/a",
+    "bias": "n/a"
+   },
    "ledger": [],
    "refs": [],
    "claim": "ok",
@@ -514,6 +762,11 @@
    "id": "s20-five-vowels",
    "aim": "Each vowel finds its own opening.",
    "grade": "trad",
+   "domains": {
+    "design": [],
+    "indirectness": "n/a",
+    "bias": "n/a"
+   },
    "ledger": [],
    "refs": [],
    "claim": "ok",
@@ -530,6 +783,11 @@
    "id": "s21-chest-resonance",
    "aim": "Low notes without pressing down (class method).",
    "grade": "trad",
+   "domains": {
+    "design": [],
+    "indirectness": "n/a",
+    "bias": "n/a"
+   },
    "ledger": [],
    "refs": [
     "SUN87"
@@ -545,6 +803,11 @@
    "id": "s22-mid-voice-hola",
    "aim": "Middle voice near speaking pitch (class method).",
    "grade": "trad",
+   "domains": {
+    "design": [],
+    "indirectness": "n/a",
+    "bias": "n/a"
+   },
    "ledger": [],
    "refs": [],
    "claim": "softened",
@@ -559,6 +822,11 @@
    "id": "s23-mask-ya",
    "aim": "Find bright upper resonance with an exaggerated nasal YA (class method).",
    "grade": "trad",
+   "domains": {
+    "design": [],
+    "indirectness": "n/a",
+    "bias": "n/a"
+   },
    "ledger": [],
    "refs": [],
    "claim": "softened",
@@ -574,6 +842,11 @@
    "id": "s24-nana-high",
    "aim": "High notes built at minimum pressure on NANA (class method).",
    "grade": "trad",
+   "domains": {
+    "design": [],
+    "indirectness": "n/a",
+    "bias": "n/a"
+   },
    "ledger": [],
    "refs": [],
    "claim": "ok",
@@ -589,6 +862,11 @@
    "id": "s25-zone-tour",
    "aim": "Switch between low, middle and high inside music.",
    "grade": "trad",
+   "domains": {
+    "design": [],
+    "indirectness": "n/a",
+    "bias": "n/a"
+   },
    "ledger": [],
    "refs": [],
    "claim": "ok",
@@ -605,6 +883,11 @@
    "id": "s26-placement-compare",
    "aim": "Choose a placement by ear from two takes.",
    "grade": "trad",
+   "domains": {
+    "design": [],
+    "indirectness": "n/a",
+    "bias": "n/a"
+   },
    "ledger": [],
    "refs": [],
    "claim": "ok",
@@ -621,6 +904,14 @@
    "id": "s27-lip-trill-solfege",
    "aim": "Scale on a lip trill, then on /a/.",
    "grade": "lim",
+   "domains": {
+    "design": [
+     "review"
+    ],
+    "indirectness": "some",
+    "why": "semi-occluded phonation in untrained adults, lab measures, not scales for singers",
+    "bias": "not assessed"
+   },
    "ledger": [
     "Apfelbach 2024"
    ],
@@ -636,6 +927,15 @@
    "id": "s4-lip-trills",
    "aim": "Lip-trill warm-up.",
    "grade": "lim",
+   "domains": {
+    "design": [
+     "rct",
+     "review"
+    ],
+    "indirectness": "some",
+    "why": "untrained adults and speech-therapy students, lab measures; no singers",
+    "bias": "not assessed"
+   },
    "ledger": [
     "Apfelbach 2024",
     "Meerschman 2017"
@@ -658,6 +958,11 @@
    "id": "s5-sirens",
    "aim": "Glide through the register shift without a jump.",
    "grade": "trad",
+   "domains": {
+    "design": [],
+    "indirectness": "n/a",
+    "bias": "n/a"
+   },
    "ledger": [],
    "refs": [
     "MIL86"
@@ -676,6 +981,15 @@
    "id": "s6-straw",
    "aim": "Straw phonation.",
    "grade": "lim",
+   "domains": {
+    "design": [
+     "rct",
+     "review"
+    ],
+    "indirectness": "some",
+    "why": "untrained adults and speech-therapy students, lab measures; no singers",
+    "bias": "not assessed"
+   },
    "ledger": [
     "Apfelbach 2024",
     "Meerschman 2017"
@@ -696,6 +1010,14 @@
    "id": "s7-humming",
    "aim": "Humming resonance.",
    "grade": "lim",
+   "domains": {
+    "design": [
+     "rct"
+    ],
+    "indirectness": "some",
+    "why": "resonant voice training in speech-therapy students, which showed no difference from none",
+    "bias": "not assessed"
+   },
    "ledger": [
     "Meerschman 2017"
    ],
@@ -715,6 +1037,14 @@
    "id": "s8-breath-support",
    "aim": "S then /a/ coordination.",
    "grade": "lim",
+   "domains": {
+    "design": [
+     "review"
+    ],
+    "indirectness": "some",
+    "why": "as s15-sh-air-ladder",
+    "bias": "not assessed"
+   },
    "ledger": [],
    "refs": [
     "BRE19"
@@ -734,6 +1064,14 @@
    "id": "s9-pitch-match",
    "aim": "Match one note.",
    "grade": "lim",
+   "domains": {
+    "design": [
+     "rct"
+    ],
+    "indirectness": "direct",
+    "why": "adults who sing out of tune and non-music students, matching pitch with and without visual feedback; mixed results",
+    "bias": "not assessed"
+   },
    "ledger": [
     "Berglin 2022",
     "Paney 2021"
@@ -754,6 +1092,11 @@
    "id": "s10-five-note",
    "aim": "Five-note scale on /a/.",
    "grade": "trad",
+   "domains": {
+    "design": [],
+    "indirectness": "n/a",
+    "bias": "n/a"
+   },
    "ledger": [],
    "refs": [],
    "claim": "neutralised",
@@ -771,6 +1114,11 @@
    "id": "s11-dynamics",
    "aim": "Swell and fade on one note (messa di voce).",
    "grade": "trad",
+   "domains": {
+    "design": [],
+    "indirectness": "n/a",
+    "bias": "n/a"
+   },
    "ledger": [],
    "refs": [],
    "claim": "ok",
@@ -785,6 +1133,11 @@
    "id": "s12-easy-onset",
    "aim": "Easy onset.",
    "grade": "trad",
+   "domains": {
+    "design": [],
+    "indirectness": "n/a",
+    "bias": "n/a"
+   },
    "ledger": [],
    "refs": [],
    "claim": "ok",
@@ -802,6 +1155,11 @@
    "id": "s13-arpeggio-match",
    "aim": "Arpeggio pitch match.",
    "grade": "trad",
+   "domains": {
+    "design": [],
+    "indirectness": "n/a",
+    "bias": "n/a"
+   },
    "ledger": [],
    "refs": [],
    "claim": "neutralised",
@@ -819,6 +1177,11 @@
    "id": "s14-staccato-legato",
    "aim": "Short and connected notes.",
    "grade": "trad",
+   "domains": {
+    "design": [],
+    "indirectness": "n/a",
+    "bias": "n/a"
+   },
    "ledger": [],
    "refs": [],
    "claim": "softened",
@@ -834,15 +1197,38 @@
   {
    "id": "s28-vocal-function",
    "aim": "Vocal Function Exercises on notes.",
-   "grade": "mod",
+   "grade": "lim",
+   "domains": {
+    "design": [
+     "controlled",
+     "dose-comparison",
+     "rct",
+     "review",
+     "version-comparison"
+    ],
+    "indirectness": "some",
+    "why": "healthy women and graduate voice majors, lab measures (how long a note lasts, airflow), not singing in songs",
+    "bias": "not assessed"
+   },
+   "second": {
+    "grade": "lim",
+    "indirectness": "some",
+    "bias": "some",
+    "read": "full text of Bane 2019; abstracts of Stemple 1994, Sabol 1995 and Angadi 2019",
+    "why": "few small trials by the method's developers, mostly in young women, on how long a note lasts in the exercise itself; effects on singing were not shown",
+    "date": "2026-12-07",
+    "by": "two independent second readings, each by a separate agent; not a human expert"
+   },
    "ledger": [
     "Stemple 1994",
     "Sabol 1995",
     "Bane 2019",
+    "Bane 2025a",
+    "Bane 2025b",
     "Angadi 2019"
    ],
    "refs": [],
-   "claim": "ok",
+   "claim": "softened",
    "archetypes": [
     "low",
     "midLow",
@@ -850,7 +1236,7 @@
     "midHigh",
     "high"
    ],
-   "note": "Already worded against its records."
+   "note": "Graded limited after two independent second readings (it was moderate): few small trials on how long a note lasts, not on singing. Two further readers then checked the wording against the abstracts and the Bane 2019 full text and failed it: it read within-group changes as wins over placebo, called repeats 'doses', and carried gains from holds as long as people could onto this app's holds that stop while easy. The line now says what each study measured, that all are by the method's own team, that only the long sound and the five notes were held to the limit and this app's holds stop while easy, which no cited study tested, and that two 2025 trials by that team hint that holding to the limit and aiming at a time goal each add to the gain, with differences that could be chance. A second pair of readers caught that the first rewrite gave both 2025 trials a finding only one tested, and read a placebo group's 'no significant change' as no change; both are fixed."
   }
  ],
  "was": {
@@ -926,6 +1312,18 @@
    {
     "en": "Sing chord tones (1-3-5-8) with piano arpeggios in male mid-low range.",
     "now": "Sing chord tones (1-3-5-8) with piano arpeggios in your comfortable mid-low range."
+   },
+   {
+    "en": "In healthy voices they lengthened how long people could sustain a sound: against a placebo in 35 women over four weeks",
+    "now": "Two small studies in healthy voices, both by the team that created them, measured how long people could hold a sound."
+   },
+   {
+    "en": "In healthy voices they lengthened how long people could sustain a sound: against a placebo in 35 women (Stemple et al., 1994), in 10 singers",
+    "now": "Three small studies in healthy voices, all by the team that created them, measured how long people could hold a sound."
+   },
+   {
+    "en": "Hold only “as long as it stays easy”: comfort sets the limit, not the clock.",
+    "now": "Here you stop while it is still easy, which neither study tested"
    }
   ],
   "es": [
@@ -984,6 +1382,18 @@
    {
     "es": "Un sonido nasal exagerado es la forma más rápida de localizar la zona de resonancia superior. La exageración es el buscador, no el sonido final: una vez encontrado el lugar, el color se equilibra.",
     "now": "En esta clase se usa un sonido nasal exagerado para encontrar rápido la zona de resonancia superior. La exageración es el buscador, no el sonido final: una vez encontrado el lugar, el color se equilibra. «Máscara» y «colocación» son sensaciones, no lugares a los que vaya el sonido."
+   },
+   {
+    "es": "En voces sanas alargaron el tiempo de sostener un sonido: frente a un placebo en 35 mujeres, en cuatro semanas",
+    "now": "Dos estudios pequeños en voces sanas, ambos del equipo que los creó, midieron cuánto tiempo se podía sostener un sonido."
+   },
+   {
+    "es": "En voces sanas alargaron el tiempo de sostener un sonido: frente a un placebo en 35 mujeres (Stemple y otros, 1994), en 10 cantantes",
+    "now": "Tres estudios pequeños en voces sanas, todos del equipo que los creó, midieron cuánto tiempo se podía sostener un sonido."
+   },
+   {
+    "es": "Sostén solo “mientras siga siendo cómodo”: el límite lo pone la comodidad, no el reloj.",
+    "now": "Aquí paras mientras todavía es cómodo, algo que ninguno de los dos probó"
    }
   ]
  },
@@ -991,114 +1401,133 @@
   {
    "id": "KIM91",
    "cite": "Kimble CE, Seidel SD. Vocal signs of confidence. J Nonverbal Behav 1991;15(2):99-105.",
+   "level": "correlational",
    "url": "https://scilit.com/publications/1225a884ceb0ef6cb8922513b688b69b",
    "what": "Answers people were more confident in were spoken louder and faster."
   },
   {
    "id": "JIA17",
    "cite": "Jiang X, Pell MD. The sound of confidence and doubt. Speech Commun 2017;88:106-126.",
+   "level": "experiment",
    "url": "https://dblp.uni-trier.de/rec/journals/speech/JiangP17.html",
    "what": "Listeners use loudness, pitch and rate cues to judge speaker confidence."
   },
   {
    "id": "VJ24",
    "cite": "Vaughan-Johnston TI et al. Falling vocal intonation signals speaker confidence and conditionally boosts persuasion. 2024.",
+   "level": "experiment",
    "url": "https://orca.cardiff.ac.uk/169463/",
    "what": "Falling final intonation was heard as more confident."
   },
   {
    "id": "PAI91",
    "cite": "Paivio A. Dual coding theory: retrospect and current status. Can J Psychol 1991;45(3):255-287.",
+   "level": "review",
    "url": "https://www.proquest.com/docview/614321319",
    "what": "Concrete material is remembered better than abstract (concreteness effect)."
   },
   {
    "id": "FOX01",
    "cite": "Fox Tree JE. Listeners' uses of um and uh in speech comprehension. Mem Cognit 2001;29(2):320-326.",
+   "level": "experiment",
    "url": "https://www.scilit.net/publications/a41160b8085202fadf80a4461357c5e8",
    "what": "Um helped listeners recognise the following word."
   },
   {
    "id": "HOS11",
    "cite": "Hostetter AB. When do gestures communicate? A meta-analysis. Psychol Bull 2011;137(2):297-315.",
+   "level": "review",
    "url": "https://bvbvf1.bib-bvb.de/vufind/PrimoRecord/cdi_proquest_miscellaneous_906330129",
    "what": "Gestures aid comprehension, a moderate overall effect, larger for spatial and motor content."
   },
   {
    "id": "KRA98",
    "cite": "Krauss RM. Why do we gesture when we speak? Curr Dir Psychol Sci 1998;7(2):54-60.",
+   "level": "theory",
    "url": "https://www.psychologicalscience.org/journals/current-directions/1467-8721.ep13175642/",
    "what": "Gesture may help speakers retrieve words."
   },
   {
    "id": "GIL07",
    "cite": "Giles H, Ogay T. Communication Accommodation Theory. In: Whaley BB, Samter W, eds. Explaining Communication. Erlbaum 2007:293-310.",
+   "level": "review",
    "url": "https://scholars.uky.edu/en/publications/communication-accommodation-theory/",
    "what": "Speakers converge towards their listeners; convergence is often received well."
   },
   {
    "id": "ERI93",
    "cite": "Ericsson KA, Krampe RT, Tesch-Römer C. The role of deliberate practice in the acquisition of expert performance. Psychol Rev 1993;100(3):363-406.",
+   "level": "observational",
    "url": "https://doi.org/10.1037/0033-295X.100.3.363",
    "what": "Focused, effortful practice with feedback; a framework, not a trial of any plan."
   },
   {
    "id": "SUN87",
    "cite": "Sundberg J. The Science of the Singing Voice. Northern Illinois University Press 1987.",
+   "level": "book",
    "url": null,
    "what": "Chest-wall vibration is felt but contributes little to the radiated sound."
   },
   {
    "id": "TIT06",
    "cite": "Titze IR. Voice training and therapy with a semi-occluded vocal tract: rationale and scientific underpinnings. J Speech Lang Hear Res 2006;49(2):448-459.",
+   "level": "theory",
    "url": "https://pubs.asha.org/doi/10.1044/1092-4388(2006/035)",
    "what": "Semi-occlusion raises supraglottal pressure and eases phonation (rationale and modelling)."
   },
   {
    "id": "BRE19",
    "cite": "Respiratory training review, PubMed 30819608 (see docs/45 BREATH19).",
+   "level": "review",
    "url": "https://pubmed.ncbi.nlm.nih.gov/30819608/",
    "what": "Benefit of breathing exercises depends on the person's needs."
   },
   {
    "id": "MIL86",
    "cite": "Miller R. The Structure of Singing. Schirmer 1986.",
+   "level": "book",
    "url": null,
    "what": "Register transitions (passaggi) and the exercises that blend them, sirens and descending patterns among them."
   },
   {
    "id": "MIL93",
    "cite": "Miller R. Training Tenor Voices. Schirmer 1993.",
+   "level": "book",
    "url": null,
    "what": "Descending patterns from above the secondo passaggio for men's voices."
   },
   {
    "id": "DOS94",
    "cite": "Doscher BM. The Functional Unity of the Singing Voice. 2nd ed. Scarecrow 1994.",
+   "level": "book",
    "url": null,
    "what": "Register blending and octave slides; tessitura before range."
   },
   {
    "id": "COO99",
    "cite": "Cooksey JM. Working with Adolescent Voices. Concordia 1999.",
+   "level": "book",
    "url": null,
    "what": "Changing voices: sing in the comfortable band of each stage."
   },
   {
    "id": "VER98",
    "cite": "Verdolini K et al. Lessac-Madsen Resonant Voice Therapy (resonant voice).",
+   "level": "book",
    "url": "https://pubmed.ncbi.nlm.nih.gov/?term=Lessac-Madsen+resonant+voice+therapy",
    "what": "Hum, 'mm-hmm', chant, then speech with forward vibration; clinical programme."
   },
   {
    "id": "GS16",
    "cite": "Gartner-Schmidt J et al. Conversation Training Therapy. 2016.",
+   "level": "theory",
    "url": "https://pubmed.ncbi.nlm.nih.gov/?term=conversation+training+therapy+Gartner-Schmidt",
    "what": "Clear, resonant speech practised in conversation from the first session; clinical pre-post data."
   },
   {
    "id": "SOVT26",
    "cite": "Four-week RCT of straw versus tube-in-water in 45 amateur choir singers (PubMed 41896048; docs/45).",
+   "level": "rct",
    "url": "https://pubmed.ncbi.nlm.nih.gov/41896048/",
    "what": "Some measures favoured the tube in water; mostly women; short."
   }

@@ -443,6 +443,12 @@
   font-size: 0.9rem;
   line-height: 1.55;
 }
+.vtype-honest > p {
+  margin: 0;
+}
+.vtype-honest > p + p {
+  margin-top: 0.55rem;
+}
 .vtype-plan,
 .vtype-share {
   margin-top: 1rem;

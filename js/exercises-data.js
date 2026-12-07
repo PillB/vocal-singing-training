@@ -743,7 +743,7 @@ window.VT_EXERCISES = {
       durationMin: 7,
       original: "One long sound, two glides and five notes, all of it soft.",
       research:
-        "The Vocal Function Exercises (Stemple et al., 1994) are a set of voice exercises. In healthy voices they lengthened how long people could sustain a sound: against a placebo in 35 women over four weeks (Stemple et al., 1994), and across three doses in 28 women, with no group that did none (Bane et al., 2019). None of 21 studies in a review reported harm to the voice (Angadi et al., 2019). Those gains were in voice tasks, which is not the same as everyday speaking. Reviews of prevention trials, mostly in teachers, found no reliable evidence that voice training prevents voice problems (Ruotsalainen et al., 2007; Ramos et al., 2025). Hold only “as long as it stays easy”: comfort sets the limit, not the clock.",
+        "The Vocal Function Exercises (Stemple et al., 1994) are a set of voice exercises. Two small studies in healthy voices, both by the team that created them, measured how long people could hold a sound. In 35 women, it rose over four weeks in the group that did the exercises; a placebo group and a group that did nothing showed no clear change, and the published summary reports no direct test between the groups (Stemple et al., 1994). In 28 women repeating each exercise once, twice or four times per session, with no group that did none, it rose on the practised sound itself (Bane et al., 2019).\n\nIn both, the long sound and the five notes were held as long as people could. Here you stop while it is still easy, which neither study tested. Two later small trials by the same team hint that holding to the limit, rather than to each person's starting best (Bane et al., 2025b), and aiming at a time goal set at each person's calculated maximum (Bane et al., 2025a) each add to the gain, though their differences could be chance. The ten-second target this drill shows is an easy reference, not that goal.\n\nNone of 21 studies in a review reported harm to the voice (Angadi et al., 2019). Holding a sound is a voice task, which is not the same as everyday speaking. Reviews of prevention trials, in teachers and others who use their voice at work, found no reliable evidence that voice training prevents voice problems (Ruotsalainen et al., 2007, updated 2010; Ramos et al., 2025). On how long a sound is held, the trials in the older review gave mixed results, and the newer review found no clear difference from teachers who did not train.",
       steps: [
         "Stand or sit tall. Everything here is as soft as you can make it with the voice still clear.",
         "Long sound: a soft, bright “ee” on one comfortable note, for as long as it stays easy. Stop before you squeeze. Twice.",
@@ -752,7 +752,7 @@ window.VT_EXERCISES = {
         "Five notes: the same soft “oh” on five comfortable notes from low to high, each for as long as it stays easy. Then the five again."
       ],
       tips: [
-        "In the study that compared doses, the usual dose was each exercise twice, twice a day, for six weeks. The group that did each only once per session improved too, but not by enough to rule out chance.",
+        "In the study that compared how many repeats, the usual amount was each exercise twice per session, twice a day, for six weeks. The group that did each only once per session improved too, but not by enough to rule out chance.",
         "If the voice breaks in a glide, stay soft and keep going: never push through.",
         "Stop if you feel pain or burning, or end up hoarser than you started."
       ],
@@ -1778,7 +1778,7 @@ window.VT_EXERCISES = {
       durationMin: 7,
       original: "One long note, two glides and five held notes, all of it soft.",
       research:
-        "The Vocal Function Exercises (Stemple et al., 1994) are a set of voice exercises. In healthy voices they lengthened how long people could sustain a sound: against a placebo in 35 women (Stemple et al., 1994), in 10 singers against 10 who did not do them (Sabol et al., 1995), and across three doses, with no group that did none (Bane et al., 2019). None of 21 studies in a review reported harm to the voice (Angadi et al., 2019). Those gains were in voice tasks, which is not the same as singing better, and this app does not promise a wider range. Hold only “as long as it stays easy”: comfort sets the limit, not the clock.",
+        "The Vocal Function Exercises (Stemple et al., 1994) are a set of voice exercises. Three small studies in healthy voices, all by the team that created them, measured how long people could hold a sound. In 35 women, it rose in the group that did the exercises; a placebo group and a group that did nothing showed no clear change, and the published summary reports no direct test between the groups (Stemple et al., 1994). In 20 singing students split into two groups of 10, not said to be at random, it rose in those who did them, and the summary gives no result for the others (Sabol et al., 1995). In women repeating each exercise once, twice or four times per session, with no group that did none, it rose on the practised sound itself (Bane et al., 2019).\n\nIn all three, the long note and the five notes were held as long as people could. Here you stop while it is still easy, which none of them tested. Two later small trials by the same team hint that holding to the limit, rather than to each person's starting best (Bane et al., 2025b), and aiming at a time goal set at each person's calculated maximum (Bane et al., 2025a) each add to the gain, though their differences could be chance. The ten-second target this drill shows is an easy reference, not that goal.\n\nNone of 21 studies in a review reported harm to the voice (Angadi et al., 2019). Holding a note is a voice task, which is not the same as singing better, and this app does not promise a wider range.",
       steps: [
         "Stand tall. Everything here is as soft as you can sing with the tone still clear.",
         "Long note: the piano gives a note; sing a soft, bright “ee” on it for as long as it stays easy. Stop before you squeeze. Twice.",
@@ -1788,7 +1788,7 @@ window.VT_EXERCISES = {
       ],
       tips: [
         "If the notes sit too high or too low, move the octave before you start: the exercise should feel comfortable, not textbook.",
-        "In the study that compared doses, the usual dose was each exercise twice, twice a day, for six weeks. The group that did each only once per session improved too, but not by enough to rule out chance.",
+        "In the study that compared how many repeats, the usual amount was each exercise twice per session, twice a day, for six weeks. The group that did each only once per session improved too, but not by enough to rule out chance.",
         "Stop if you feel pain or burning, or end up hoarser than you started."
       ],
       mistakes: ["Holding on until the throat squeezes", "Loud instead of soft", "Opening the lips wide on “oh”"],

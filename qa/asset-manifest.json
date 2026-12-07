@@ -52,12 +52,12 @@
     "sha": "6d2cd87298d15518"
   },
   "css/styles.css": {
-    "v": "20261130a",
-    "sha": "2d2481ef2a0dff40"
+    "v": "20261207a",
+    "sha": "d610fbddc9502b5b"
   },
   "css/voice-finder.css": {
-    "v": "20261201b",
-    "sha": "5794bade9f1876c3"
+    "v": "20261207a",
+    "sha": "44da20c60fe2cf58"
   },
   "css/voice-path.css": {
     "v": "20261121f",
@@ -88,8 +88,8 @@
     "sha": "84e60f0b724076ec"
   },
   "js/app.js": {
-    "v": "20261130a",
-    "sha": "c441e33eb31d4419"
+    "v": "20261207a",
+    "sha": "c7f13bcea860d490"
   },
   "js/audio-recovery.js": {
     "v": "20261103c",
@@ -128,12 +128,12 @@
     "sha": "414c0bf8b52829e1"
   },
   "js/exercises-data.js": {
-    "v": "20261201b",
-    "sha": "6e69e8640ec218bb"
+    "v": "20261207f",
+    "sha": "7f2931ab53024097"
   },
   "js/exercises-locale-es.js": {
-    "v": "20261201b",
-    "sha": "f7aafdb67c84e934"
+    "v": "20261207f",
+    "sha": "ec90e17eec0759a7"
   },
   "js/experiments-config.js": {
     "v": "20261121a",
@@ -156,8 +156,8 @@
     "sha": "c71728a23a6aaa7d"
   },
   "js/i18n.js": {
-    "v": "20261130a",
-    "sha": "fd4aa000a9344b72"
+    "v": "20261207a",
+    "sha": "a7a1491897bbf23c"
   },
   "js/license.js": {
     "v": "20261130a",
@@ -256,8 +256,8 @@
     "sha": "ebfbe0581056b2fa"
   },
   "js/session-sets.js": {
-    "v": "20261201d",
-    "sha": "ba30acfb5308020f"
+    "v": "20261207d",
+    "sha": "7d99a9b1384de86e"
   },
   "js/session.js": {
     "v": "20261128a",
@@ -296,8 +296,8 @@
     "sha": "fdb6b849b629fe36"
   },
   "js/voice-finder.js": {
-    "v": "20261201f",
-    "sha": "e4040209061e9822"
+    "v": "20261207b",
+    "sha": "cef536b9aa07e758"
   },
   "js/voice-path.js": {
     "v": "20261125a",
@@ -308,8 +308,8 @@
     "sha": "4e2d8228d0fba3cb"
   },
   "js/voice-type.js": {
-    "v": "20261201e",
-    "sha": "fc8b294058a3f338"
+    "v": "20261207a",
+    "sha": "deafd6b6746f0149"
   },
   "js/wake-lock.js": {
     "v": "20261112b",

@@ -380,12 +380,14 @@ test.describe("through the five steps", () => {
 
   test("not enough heard ends 'we need to hear more', never a name", async ({ page }) => {
     await boot(page);
+    await recordEvents(page);
     await openFinder(page);
     await answer(page, "25+", "none");
     await page.locator('#vtype [data-vt="begin"]').click();
     await runSteps(page, "tenor", STEPS);
     const s = await state(page);
     expect(s.result.status).toBe("insufficient");
+    expect(await events(page)).toEqual([["finder_open", {}], ["finder_done", {}]]);
     await expect(page.locator("#vtype-title")).toHaveText("Necesitamos oír un poco más");
     await expect(page.locator("#vtype .vtype-share")).toHaveCount(0);
     expect(await page.evaluate(() => localStorage.getItem("vt_voice_type_v1")), "nothing is kept").toBeNull();
@@ -394,7 +396,10 @@ test.describe("through the five steps", () => {
   });
 
   test("under 16: a developing voice with its band and plan, never a name", async ({ page }) => {
+    const errors = [];
+    page.on("pageerror", (e) => errors.push(e.message));
     await boot(page);
+    await recordEvents(page);
     await openFinder(page);
     await answer(page, "u16", "none");
     await page.locator('#vtype [data-vt="begin"]').click();
@@ -404,8 +409,15 @@ test.describe("through the five steps", () => {
     expect(s.result.candidates || []).toEqual([]);
     expect(s.plan.id).toBe("vt-developing");
     await expect(page.locator("#vtype-title")).toHaveText("Voz en desarrollo");
+    await expect(page.locator("#vtype-title")).toBeFocused();
+    await expect(page.locator("#vtype .vtype-honest")).toContainText("Hoy cantas con comodidad");
+    await expect(page.locator("#vtype .vtype-honest")).toContainText("tu plan se elige a partir de ese rango");
     await expect(page.locator("#vtype [data-vt='label']")).toHaveCount(0);
     await expect(page.locator("#vtype .vtype-plan-speech")).toHaveCount(0);
+    await expect(page.locator("#vtype-preview img")).toHaveCount(1);
+    // Counted like any finished test: no kind of result.
+    expect(await events(page)).toEqual([["finder_open", {}], ["finder_done", {}]]);
+    expect(errors).toEqual([]);
   });
 });
 
@@ -633,6 +645,36 @@ test.describe("the result, its plans and sharing", () => {
     expect(await page.evaluate(() => window.VTStorage.getSession().set)).toBe("vt-narrative");
   });
 
+  test("a voice plan's steps send no per-step events, so nothing says which plan ran; a goal set's steps do", async ({ page }) => {
+    await boot(page, { stored: [STORED_BARITONE] });
+    await recordEvents(page);
+    const all = () => page.evaluate(() => window.__events);
+    const press = () => page.evaluate(() => document.querySelector("#btn-practice-start")?.click());
+    const steps = (id) => page.evaluate((x) => window.VTSets.resolve(x).order, id);
+    // The changing voice's plan, the one whose steps would say "under 16 or on hormones": two steps started.
+    await page.evaluate(() => window.VTSets.start("vt-developing"));
+    await page.waitForFunction(() => window.VTStorage.getSession()?.set === "vt-developing");
+    for (let i = 0; i < 2; i += 1) {
+      await press();
+      await page.waitForTimeout(1200);
+      await page.evaluate(() => window.VTApp.advanceStructured("next"));
+      await page.waitForTimeout(300);
+    }
+    const plan = await steps("vt-developing");
+    const heard = await all();
+    expect(heard.filter(([n]) => /^set_/.test(n))).toEqual([["set_start", { set: "voice-plan" }]]);
+    const named = heard.filter(([, p]) => plan.includes(p.exerciseId) || p.set === "vt-developing");
+    expect(named, "no event names the plan or one of its steps").toEqual([]);
+    expect(heard.map(([n]) => n).filter((n) => /^(practice_|step_done_|session_save)/.test(n))).toEqual([]);
+    // Control: a goal set's first step, started the same way, is counted with its exercise.
+    await page.evaluate(() => (window.__events.length = 0));
+    await page.evaluate(() => window.VTSets.start("s-warmup"));
+    await page.waitForFunction(() => window.VTStorage.getSession()?.set === "s-warmup");
+    await press();
+    const first = (await steps("s-warmup"))[0];
+    await page.waitForFunction((id) => window.__events.some(([n, p]) => n === "practice_start" && p.exerciseId === id), first, { timeout: 5000 });
+  });
+
   test("Share sends the image alone where files can be shared; the lit keys are the band", async ({ page }) => {
     await boot(page, { stored: [STORED_BARITONE] });
     await recordEvents(page);
@@ -677,10 +719,17 @@ test.describe("the result, its plans and sharing", () => {
     await expect(page.locator("#vtype-title")).toHaveText("Ningún tipo encaja claro");
     await expect(page.locator("#vtype-title")).not.toHaveAttribute("data-vt-names", /./);
     await expect(page.locator("#vtype .vtype-pill")).toHaveCount(0);
-    await expect(page.locator("#vtype .vtype-honest")).toContainText("no se parece lo bastante a ninguno de los seis tipos");
+    await expect(page.locator("#vtype .vtype-k").first()).toHaveText("Prueba del 1 oct 2026");
+    await expect(page.locator("#vtype .vtype-honest")).toContainText("El 1 oct 2026 cantabas con comodidad entre Do2 y Fa♯2");
+    await expect(page.locator("#vtype .vtype-honest")).toContainText("no se parecía lo bastante a ninguno de los seis tipos");
+    await expect(page.locator("#vtype .vtype-honest")).not.toContainText(/\bHoy\b/);
+    await expect(page.locator("#vtype .vtype-share .vtype-note")).toHaveText("La imagen se crea en tu dispositivo. Lleva tu rango, nunca tu voz.");
     await expect(page.locator("#vtype .vtype-facts")).toContainText("Do2 – Fa♯2 (6 semitonos)");
     expect(await page.locator("#vtype .vtype-keys rect.is-in").evaluateAll((r) => r.map((x) => Number(x.dataset.midi)))).toHaveLength(7);
     await expect(page.locator('#vtype [data-vt="startset"]').first()).toHaveAttribute("data-set-id", "vt-low");
+    // The low plan tops out at B3, 17 ST over F#2: more than an octave says the mic may have heard it an octave low.
+    await expect(page.locator("#vtype section.vtype-plan")).toContainText("queda 17 semitonos por encima de lo que sostuviste: más de una octava");
+    await expect(page.locator("#vtype section.vtype-plan")).toContainText("repite la prueba");
     await expect(page.locator('#vtype [data-vt="label"]'), "no names to leave off").toHaveCount(0);
     const card = await page.evaluate(() => {
       const c = window.VTVoiceFinder.shareCard();
@@ -690,6 +739,34 @@ test.describe("the result, its plans and sharing", () => {
     expect(`${card.alt}${card.pill}`).toBe("");
     expect(card.text).not.toMatch(/bajo|barítono|tenor|contralto|mezzo|soprano/i);
     await expect(page.locator("#vtype")).not.toContainText(/Tu voz (hoy )?se parece a/);
+  });
+
+  test("a fresh test near no type, after a kept result: no error, the title focused, a range-only image and text", async ({ page }) => {
+    const errors = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    await boot(page, { stored: [STORED_BARITONE], share: "text" });
+    await recordEvents(page);
+    // What the five steps measure is replaced by a C2 to F#2 band with a song around D#2: the classifier is the real one.
+    await page.evaluate(() => {
+      window.VTVoiceType.measure = () => ({ low: 36, high: 42, song: { p50: 39 }, shift: null, speak: null });
+    });
+    await openFinder(page);
+    await page.locator('#vtype [data-vt="retake"]').first().click();
+    await answer(page, "25+", "none");
+    await page.locator('#vtype [data-vt="begin"]').click();
+    await runSteps(page, "tenor", STEPS);
+    expect((await state(page)).result.status).toBe("unclear");
+    await expect(page.locator("#vtype-title")).toHaveText("Ningún tipo encaja claro");
+    await expect(page.locator("#vtype-title")).toBeFocused();
+    await expect(page.locator("#vtype .vtype-honest")).toContainText("Hoy cantas con comodidad entre Do2 y Fa♯2");
+    await expect(page.locator("#vtype-preview img")).toHaveCount(1);
+    await page.locator('#vtype [data-vt="copy"]').click();
+    await expect(page.locator("#vtype-share-status")).toHaveText("Texto copiado.");
+    const copied = await page.evaluate(() => window.__copied);
+    expect(copied).toMatch(/^Mi rango cómodo hoy: Do2–Fa♯2\./);
+    expect(copied).not.toMatch(/bajo|barítono|tenor|contralto|mezzo|soprano/i);
+    expect(await events(page)).toEqual([["finder_open", {}], ["finder_done", {}], ["finder_share", { how: "copy" }]]);
+    expect(errors).toEqual([]);
   });
 
   test("a result from another day is shown, drawn and shared with its own date, never as today's", async ({ page }) => {
@@ -708,6 +785,29 @@ test.describe("the result, its plans and sharing", () => {
     const text = await page.evaluate(() => window.__shared[0].text);
     expect(text).toMatch(/^El 1 oct 2026 mi voz se parecía a barítono o bajo/);
     expect(text).not.toMatch(/\bhoy\b/);
+    await expect(page.locator("#vtype .vtype-honest")).toContainText("El 1 oct 2026 tu voz se movía con más comodidad entre La2 y Fa4");
+    await expect(page.locator("#vtype .vtype-honest")).toContainText("Ese patrón se parecía al de las voces");
+    await expect(page.locator("#vtype .vtype-honest")).not.toContainText(/\bHoy\b/);
+  });
+
+  test("one name first (medium) says why it comes first, never that the names cannot be told apart", async ({ page }) => {
+    const medium = Object.assign({}, STORED_BARITONE, { confidence: "medium", at: Date.now() });
+    await boot(page, { stored: [medium] });
+    await openFinder(page);
+    await expect(page.locator("#vtype .vtype-name-alt")).toContainText("también cerca de bajo");
+    await expect(page.locator("#vtype .vtype-honest")).toContainText("Ponemos barítono delante porque tienes clases");
+    await expect(page.locator("#vtype .vtype-honest")).not.toContainText("no podemos distinguir entre ellas");
+    await expect(page.locator("#vtype .vtype-honest")).toContainText("Hoy tu voz se mueve");
+    await expect(page.locator("#vtype .vtype-share .vtype-note")).toContainText("si quieres, los nombres");
+    // Control: the same result at low confidence says the names cannot be told apart.
+    await page.evaluate(() => {
+      const list = JSON.parse(localStorage.getItem("vt_voice_type_v1"));
+      list[0].confidence = "low";
+      localStorage.setItem("vt_voice_type_v1", JSON.stringify(list));
+    });
+    await page.locator('#vtype .vtype-actions [data-vt="close"]').click();
+    await openFinder(page);
+    await expect(page.locator("#vtype .vtype-honest")).toContainText("no podemos distinguir entre ellas");
   });
 
   test("a double tap on Share shares once and downloads nothing", async ({ page }) => {
@@ -784,7 +884,7 @@ test.describe("the result, its plans and sharing", () => {
     const sent = await page.evaluate(() => window.__shared[0]);
     expect(sent.keys).toEqual(["text"]);
     expect(sent.text).toContain("barítono o bajo");
-    expect(sent.text).toContain("no un diagnóstico");
+    expect(sent.text).toContain("no un diagnóstico; aún no se ha medido cuántas veces coincide con un profesor de canto");
     expect(sent.text).toMatch(/#tipo-de-voz$/);
     await page.locator('#vtype [data-vt="copy"]').click();
     await expect(page.locator("#vtype-share-status")).toHaveText("Texto copiado.");

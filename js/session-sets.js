@@ -196,16 +196,16 @@
       es: {
         name: "Voz en forma",
         goal: "Un plan de seis semanas que entrena la voz con sonidos suaves.",
-        why: "En estudios pequeños, los Ejercicios de Función Vocal alargaron el tiempo que personas con la voz sana podían sostener un sonido; uno, con 35 mujeres, los comparó con un placebo y con no hacer nada. Esas mejoras fueron en tareas de voz (cuánto se sostiene un sonido, flujo de aire, rango de tono), que no es lo mismo que cómo suena la voz al hablar en el día a día.",
-        tip: "En el estudio que comparó dosis, los ejercicios se hicieron dos veces al día. Todo suave: nunca aguantes un sonido más allá de lo cómodo.",
-        src: "Stemple et al. 1994; Bane et al. 2019; Angadi et al. 2019 (revisión)"
+        why: "En estudios pequeños del equipo que los creó, personas con la voz sana sostuvieron un sonido más tiempo tras los Ejercicios de Función Vocal; en uno, con 35 mujeres, subió en el grupo que los hizo, mientras que en un grupo con placebo y en otro que no hizo nada no se halló un cambio claro, aunque su resumen publicado no informa una comparación directa entre los grupos. Esos estudios sostenían los sonidos largos todo lo posible; este plan para mientras todavía es cómodo, y un ensayo posterior del mismo equipo da indicios de que sostener menos puede dar menos. Las mejoras incluyeron cuánto se sostiene un sonido y el rango de tono, medidos en tareas de voz, que no es lo mismo que cómo suena la voz al hablar en el día a día.",
+        tip: "En el estudio que comparó cuántas repeticiones hacer, los ejercicios se hicieron dos veces al día. Todo suave: nunca aguantes un sonido más allá de lo cómodo.",
+        src: "Stemple et al. 1994; Bane et al. 2019; Bane et al. 2025b; Angadi et al. 2019 (revisión)"
       },
       en: {
         name: "A voice in shape",
         goal: "A six-week plan that trains the voice with soft sounds.",
-        why: "In small trials, the Vocal Function Exercises lengthened how long people with healthy voices could sustain a sound; one, with 35 women, compared them with a placebo and with doing nothing. Those gains were in voice tasks (how long a sound is held, airflow, pitch range), which is not the same as how the voice sounds in everyday speech.",
-        tip: "In the study that compared doses, the exercises were done twice a day. Keep it all soft: never hold a sound longer than is comfortable.",
-        src: "Stemple et al. 1994; Bane et al. 2019; Angadi et al. 2019 (review)"
+        why: "In small studies by the team that created them, people with healthy voices held a sound for longer after the Vocal Function Exercises; in one, with 35 women, it rose in the group that did them, while a placebo group and a group that did nothing showed no clear change, though its published summary reports no direct test between the groups. Those studies held the long sounds as long as people could; this plan stops while it is still easy, and a later trial by the same team hints that shorter holds may give less. The gains included how long a sound is held and pitch range, measured in voice tasks, which is not the same as how the voice sounds in everyday speech.",
+        tip: "In the study that compared how many repeats, the exercises were done twice a day. Keep it all soft: never hold a sound longer than is comfortable.",
+        src: "Stemple et al. 1994; Bane et al. 2019; Bane et al. 2025b; Angadi et al. 2019 (review)"
       }
     },
     {
@@ -302,16 +302,16 @@
       es: {
         name: "Función vocal",
         goal: "Un plan de seis semanas: notas largas y suaves, y la pajita.",
-        why: "En estudios pequeños, los Ejercicios de Función Vocal alargaron el tiempo que personas con la voz sana podían sostener un sonido; en uno, 10 cantantes los hicieron cuatro semanas y otros 10 no. Esas mejoras fueron en el flujo de aire y en cuánto se sostiene un sonido, que no es lo mismo que cantar mejor.",
-        tip: "En el estudio que comparó dosis, los ejercicios se hicieron dos veces al día. Si las notas te quedan incómodas, cambia la octava antes de empezar.",
-        src: "Stemple et al. 1994; Sabol et al. 1995; Bane et al. 2019"
+        why: "En estudios pequeños del equipo que los creó, personas con la voz sana sostuvieron un sonido más tiempo tras los Ejercicios de Función Vocal; en uno, 10 cantantes los hicieron cuatro semanas y otros 10 no, y su resumen solo informa del primer grupo. Esos estudios sostenían las notas largas todo lo posible; este plan para mientras todavía es cómodo, y un ensayo posterior del mismo equipo da indicios de que sostener menos puede dar menos. En los cantantes, las mejoras incluyeron cuánto se sostiene una nota y medidas del aire que los autores interpretan como una voz más eficiente, que no es lo mismo que cantar mejor.",
+        tip: "En el estudio que comparó cuántas repeticiones hacer, los ejercicios se hicieron dos veces al día. Si las notas te quedan incómodas, cambia la octava antes de empezar.",
+        src: "Stemple et al. 1994; Sabol et al. 1995; Bane et al. 2019; Bane et al. 2025b"
       },
       en: {
         name: "Vocal function",
         goal: "A six-week plan: long, soft notes, and the straw.",
-        why: "In small trials, the Vocal Function Exercises lengthened how long people with healthy voices could sustain a sound; in one, 10 singers did them for four weeks and another 10 did not. Those gains were in airflow and in how long a sound is held, which is not the same as singing better.",
-        tip: "In the study that compared doses, the exercises were done twice a day. If the notes sit uncomfortably, move the octave before you start.",
-        src: "Stemple et al. 1994; Sabol et al. 1995; Bane et al. 2019"
+        why: "In small studies by the team that created them, people with healthy voices held a sound for longer after the Vocal Function Exercises; in one, 10 singers did them for four weeks and another 10 did not, and its summary reports only the first group. Those studies held the long notes as long as people could; this plan stops while it is still easy, and a later trial by the same team hints that shorter holds may give less. In the singers, the gains included how long a note is held and airflow measures that the authors read as more efficient voicing, which is not the same as singing better.",
+        tip: "In the study that compared how many repeats, the exercises were done twice a day. If the notes sit uncomfortably, move the octave before you start.",
+        src: "Stemple et al. 1994; Sabol et al. 1995; Bane et al. 2019; Bane et al. 2025b"
       }
     },
     {
@@ -1370,11 +1370,12 @@
     if (set.kind === "skill" && !skillAccess().allowed) return null;
     closeDialogs();
     if (hooks.getTab?.() !== set.track) hooks.setTab?.(set.track);
-    // A voice-type plan's events say "voice-plan" and its track only: its id,
+    // A voice-type plan's events say "voice-plan" and nothing else: its id,
     // length, step count or steps practised would each say which plan ran, so
     // which band the test measured, and the changing voice's plan would say
-    // the singer is under 16 or on hormone treatment (docs/66).
-    if (set.kind === "voice") track("set_start", { set: "voice-plan", track: set.track });
+    // the singer is under 16 or on hormone treatment. Its track would too: the
+    // speaking plan is offered to every result but a changing voice (docs/66).
+    if (set.kind === "voice") track("set_start", { set: "voice-plan" });
     else track("set_start", { set: set.id, track: set.track, steps: set.order.length, sec: set.totalSec });
     return (
       hooks.startSet?.({
@@ -1679,7 +1680,7 @@
     const set = resolve(session.set);
     if (!set) return false;
     const n = practisedCount(set.order);
-    if (set.kind === "voice") track("set_complete", { set: "voice-plan", track: set.track });
+    if (set.kind === "voice") track("set_complete", { set: "voice-plan" });
     else track("set_complete", { set: set.id, track: set.track, practiced: n, steps: set.order.length });
     // Sets keep no record of their own; Tu camino keeps the one that a set was finished.
     // Only established goal routines earn their existing set milestone.

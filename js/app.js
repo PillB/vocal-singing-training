@@ -2930,9 +2930,27 @@
     const sec = Math.round(getPracticedSec());
     if (sec < practiceCreditSec(ex)) return null;
     if (sp.entryId && sec <= (sp.creditedSec || 0)) return null;
-    let entry = null;
+    const entry = savePracticeEntry(ex, sp, sec);
+    if (!entry) return null;
+    const inserted = !sp.entryId;
+    const delta = Math.max(0, sec - (sp.creditedSec || 0));
+    sp.entryId = entry.id;
+    sp.creditedSec = sec;
+    notePractice(ex, source, sec, delta, inserted);
+    return entry;
+  }
+
+  /** The practised seconds told to the day, the analytics (a new entry only) and the daily loop. */
+  function notePractice(ex, source, sec, delta, inserted) {
+    const day = window.VTDays?.record?.({ exerciseId: ex.id, sec: delta, bump: inserted, source });
+    if (inserted) trackPracticeRecorded(ex, source, sec, day);
+    window.VTLoop?.onPractice?.({ exerciseId: ex.id, source, day, structured: !!state.structured });
+  }
+
+  /** The automatic practice entry for this take, new or grown; null when storage refuses it. */
+  function savePracticeEntry(ex, sp, sec) {
     try {
-      entry = VTStorage.saveExerciseResult(ex.id, {
+      return VTStorage.saveExerciseResult(ex.id, {
         replaceId: sp.entryId,
         metrics: {},
         score: null,
@@ -2944,27 +2962,23 @@
       console.warn("[VT] practice record", e);
       return null;
     }
-    const inserted = !sp.entryId;
-    const delta = Math.max(0, sec - (sp.creditedSec || 0));
-    sp.entryId = entry.id;
-    sp.creditedSec = sec;
-    const day = window.VTDays?.record?.({ exerciseId: ex.id, sec: delta, bump: inserted, source });
-    if (inserted) {
-      try {
-        window.VTAnalytics?.track?.("practice_recorded", {
-          exerciseId: ex.id,
-          source,
-          durationSec: sec,
-          structured: !!state.structured,
-          micro: !!state.microSession,
-          firstOfDay: !!day?.becameDay
-        });
-      } catch {
-        /* ignore */
-      }
+  }
+
+  /** A practised step, counted once; never a voice-type plan's step (inVoicePlan). */
+  function trackPracticeRecorded(ex, source, sec, day) {
+    if (inVoicePlan()) return;
+    try {
+      window.VTAnalytics?.track?.("practice_recorded", {
+        exerciseId: ex.id,
+        source,
+        durationSec: sec,
+        structured: !!state.structured,
+        micro: !!state.microSession,
+        firstOfDay: !!day?.becameDay
+      });
+    } catch {
+      /* ignore */
     }
-    window.VTLoop?.onPractice?.({ exerciseId: ex.id, source, day, structured: !!state.structured });
-    return entry;
   }
 
   /**
@@ -4857,14 +4871,28 @@
     return true;
   }
 
+  /**
+   * True while a step of a voice-type plan is open (docs/66 §8). The plan's steps, their timers and their number
+   * would each say which plan ran, so which band the test measured, and the changing voice's plan that the singer
+   * is under 16 or on hormone treatment: its per-step events are not sent, and a once-only event (the first win, a
+   * blocked microphone) says "voice-plan" instead of the step.
+   */
+  function inVoicePlan() {
+    if (!state.structured) return false;
+    const id = VTSession.get()?.set;
+    return !!id && window.VTSets?.resolve?.(id)?.kind === "voice";
+  }
+
   /** The practice_start event, and the trial's first practice once per browser. */
   function trackPracticeStart(ex, profile) {
     try {
-      window.VTAnalytics?.track?.("practice_start", {
-        exerciseId: ex.id,
-        mode: profile.mode,
-        micro: !!state.microSession
-      });
+      if (!inVoicePlan()) {
+        window.VTAnalytics?.track?.("practice_start", {
+          exerciseId: ex.id,
+          mode: profile.mode,
+          micro: !!state.microSession
+        });
+      }
       trackTrialFirstPractice();
     } catch {
       /* ignore */
@@ -5385,7 +5413,7 @@
     };
     box.hidden = false;
     try {
-      window.VTAnalytics?.track?.("mic_blocked", { exerciseId: state.exercise?.id, canRun: !!canRun });
+      window.VTAnalytics?.track?.("mic_blocked", { exerciseId: inVoicePlan() ? "voice-plan" : state.exercise?.id, canRun: !!canRun });
     } catch {
       /* ignore */
     }
@@ -6335,8 +6363,20 @@
       structured: !!state.structured
     });
     // One take is one save: a changed answer re-rates it without counting it again.
+    if (!wasSaved) trackRatedTake(ex, opts, result, elapsed, isFirstWin);
+    renderValuePulse();
+    // Success → soft moment (first_win prioritized via sessions===1). Never in
+    // the middle of a guided routine: the reward there is the next step.
+    if (!state.structured && !wasSaved) {
+      setTimeout(() => showValueMoment(isFirstWin ? "first_save" : undefined), 600);
+    }
+  }
+
+  /** A first save of a take, and the first win; a voice-type plan's step is not named (inVoicePlan). */
+  function trackRatedTake(ex, opts, result, elapsed, isFirstWin) {
+    const plan = inVoicePlan();
     try {
-      if (!wasSaved) {
+      if (!plan) {
         window.VTAnalytics?.track?.("session_save", {
           exerciseId: ex.id,
           score: result.score,
@@ -6344,16 +6384,10 @@
           firstWin: isFirstWin,
           feel: opts.feel || "details"
         });
-        if (isFirstWin) window.VTAnalytics?.track?.("first_win", { exerciseId: ex.id });
       }
+      if (isFirstWin) window.VTAnalytics?.track?.("first_win", { exerciseId: plan ? "voice-plan" : ex.id });
     } catch {
       /* ignore */
-    }
-    renderValuePulse();
-    // Success → soft moment (first_win prioritized via sessions===1). Never in
-    // the middle of a guided routine: the reward there is the next step.
-    if (!state.structured && !wasSaved) {
-      setTimeout(() => showValueMoment(isFirstWin ? "first_save" : undefined), 600);
     }
   }
 
@@ -6656,7 +6690,7 @@
     const a = document.activeElement;
     if (!(a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))) $("#btn-step-done-next")?.focus();
     try {
-      window.VTAnalytics?.track?.("step_done_shown", { exerciseId: state.exercise?.id, mic: !!micWasOn });
+      if (!inVoicePlan()) window.VTAnalytics?.track?.("step_done_shown", { exerciseId: state.exercise?.id, mic: !!micWasOn });
     } catch {
       /* ignore */
     }
@@ -6675,7 +6709,7 @@
 
   function stepDoneChoice(choice) {
     try {
-      window.VTAnalytics?.track?.("step_done_choice", { exerciseId: state.exercise?.id, choice });
+      if (!inVoicePlan()) window.VTAnalytics?.track?.("step_done_choice", { exerciseId: state.exercise?.id, choice });
     } catch {
       /* ignore */
     }

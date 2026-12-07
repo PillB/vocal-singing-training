@@ -291,15 +291,56 @@ function outwardFaults(mod) {
 
 test("a voice past the lowest or highest type keeps that type first until no name is given; never the type next door", () => {
   assert.deepEqual(outwardFaults(T), []);
-  // Planted: the prior added to the fit, as the module first did. Once every fit is small the prior decides: a
-  // soprano sung higher, with her shift heard, reads mezzo first.
-  const from = "return { id, fit, score: fit * Math.exp(PRIOR[i]) };";
-  assert.equal(SRC.split(from).length, 2, "source drift: the prior moved; review this test");
-  const added = outwardFaults(load(SRC.replace(from, "return { id, fit, score: fit + PRIOR[i] };")));
-  assert.ok(added.some((f) => / mezzo first/.test(f)), `control: an added prior names the type next door first\n${added.slice(0, 3).join("\n")}`);
+  // Planted: every voice named. Far enough out the register shift is the only cue left that fits; a soprano's sits
+  // a semitone under a mezzo's, and the mezzo's prior outweighs one semitone, so she reads mezzo first. Giving no
+  // name there is what keeps the prior a tie-break at the ends.
+  const from = "  function nameable(scores, first, inp) {\n";
+  assert.equal(SRC.split(from).length, 2, "source drift: the abstention moved; review this test");
+  const always = outwardFaults(load(SRC.replace(from, `${from}    return true;\n`)));
+  assert.ok(always.some((f) => /still named 12 ST past/.test(f)), "control: with no abstention a voice is named 12 ST past its cues");
+  assert.ok(always.some((f) => /^soprano .*: mezzo first$/.test(f)), `control: with no abstention a soprano with her shift reads mezzo first\n${always.slice(0, 3).join("\n")}`);
 });
 
-test("near no type: no name, the band and its plan kept; shift and speech alone never name a type", () => {
+/** Inputs where the type named first keeps under 85% of the best fit: what a prior worth more than a tie-break does. */
+function priorFaults(mod) {
+  const faults = [];
+  const lessons = { age: "25+", training: "lessons" }; // keeps the contralto rule out of it
+  const sh = (e) => e && { consistent: true, estimate: e };
+  for (let low = 34; low <= 64; low += 3) {
+    for (let high = low + 8; high <= 84; high += 3) {
+      for (const song of [null, 44, 50, 56, 62, 68]) {
+        for (const shift of [null, 60, 64, 68]) {
+          for (const speak of [null, 44, 50, 56]) {
+            const m = { low, high, song: song && { p50: song }, shift: sh(shift), speak: speak && { p50: speak } };
+            const r = mod.classify(lessons, m, null, 0);
+            if (r.status !== "labelled") continue;
+            const best = Math.max(...r.scores.map((s) => s.fit));
+            const first = r.scores.find((s) => s.id === r.candidates[0]).fit;
+            if (first < 0.85 * best) faults.push(`${JSON.stringify(m)}: ${r.candidates[0]} first at ${first.toFixed(3)}, best fit ${best.toFixed(3)}`);
+          }
+        }
+      }
+    }
+  }
+  return faults;
+}
+
+test("the prior only breaks near ties: the type named first keeps at least 85% of the best fit", () => {
+  // Hand bound: the widest prior gap between two types is 0.16 (bass −0.08, baritone +0.08), e^−0.16 = 0.852.
+  assert.deepEqual(priorFaults(T), []);
+  // Planted: the prior added to the fit, as the module first did. With fits near 0.3 an added 0.16 outweighs a
+  // lead of a third: a bass's low cues read baritone first.
+  const from = "return { id, fit, score: fit * Math.exp(PRIOR[i]) };";
+  assert.equal(SRC.split(from).length, 2, "source drift: the prior moved; review this test");
+  const added = priorFaults(load(SRC.replace(from, "return { id, fit, score: fit + PRIOR[i] };")));
+  assert.ok(added.some((f) => /baritone first/.test(f)), `control: an added prior overturns the evidence\n${added.slice(0, 2).join("\n")}`);
+  // Planted: the same prior three times as strong.
+  const prior = "const PRIOR = [-0.08, 0.08, 0, -0.08, 0.08, 0];";
+  assert.equal(SRC.split(prior).length, 2, "source drift: the prior's values moved; review this test");
+  assert.notDeepEqual(priorFaults(load(SRC.replace(prior, "const PRIOR = [-0.24, 0.24, 0, -0.24, 0.24, 0];"))), [], "control: a stronger prior is caught");
+});
+
+test("near no type: no name, the band and its plan kept", () => {
   // Hand-made: a band of C2 to F#2 with a song around D#2, 5 ST and more under every type's cues (likely the
   // detector an octave low).
   const r = T.classify(ADULT, { low: 36, high: 42, song: { p50: 39 }, shift: null, speak: null }, null, 0);
@@ -309,20 +350,104 @@ test("near no type: no name, the band and its plan kept; shift and speech alone 
   assert.equal(T.planFor(r).id, "vt-low", "the plan still follows the band");
   const kept = T.pushHistory([], Object.assign({}, r, { at: 1 }))[0];
   assert.deepEqual([kept.status, plain(kept.candidates), kept.band.low], ["unclear", [], 36], "kept with its band, no name");
-  // A band nowhere near any type, with a baritone's shift and speaking pitch exactly: those two cues carry 0.20
-  // of 0.85, under the threshold, so they cannot name the voice on their own.
-  const alone = { low: 28, high: 36, song: null, shift: { consistent: true, estimate: A.brk[1] }, speak: { p50: A.speak[1] } };
-  assert.equal(T.classify(ADULT, alone, null, 0).status, "unclear");
-  // Control: 4 ST past a bass on every cue is still a bass.
-  const near = T.classify(ADULT, pastTheEnd(0, -1, 4, { song: true, shift: true, speak: true }), null, 0);
-  assert.deepEqual(plain(near.candidates), ["bass", "baritone"]);
-  // Planted: the threshold lower or higher, or no threshold.
+  // Planted: the abstention line gone.
+  const line = '    if (!nameable(scores, names[0], inp)) return Object.assign({ status: "unclear", scores }, base);\n';
+  assert.equal(SRC.split(line).length, 2, "source drift: the abstention line moved; review this test");
+  assert.equal(load(SRC.replace(line, "")).classify(ADULT, { low: 36, high: 42, song: { p50: 39 }, shift: null, speak: null }, null, 0).status, "labelled", "control: with no abstention the C2 band is named");
+});
+
+const ALL_CUES = { song: true, shift: true, speak: true };
+
+test("a name needs its type to fit: a bass 5 ST past every cue is named, 5.3 ST past is not", () => {
+  // By hand: with every cue d ST past a bass's, fit = 0.9·e^(−d²/18) + 0.1·e^(−d²/32) (the top note's sigma is 4):
+  // 0.270 at 5 ST, 0.231 at 5.3, either side of the 0.25 threshold.
+  const at = (mod, d) => mod.classify(ADULT, pastTheEnd(0, -1, d, ALL_CUES), null, 0);
+  assert.deepEqual(plain(at(T, 5).candidates), ["bass", "baritone"]);
+  assert.equal(at(T, 5.3).status, "unclear");
+  // Planted: the threshold at 0.2 or 0.3, and read on the prior-scaled score (a bass's 0.270 × e^−0.08 = 0.249).
   const from = "const FIT_MIN = 0.25;";
   assert.equal(SRC.split(from).length, 2, "source drift: the threshold moved; review this test");
-  const at = (v) => load(SRC.replace(from, `const FIT_MIN = ${v};`));
-  assert.equal(at(0.2).classify(ADULT, alone, null, 0).status, "labelled", "control: at 0.2 shift and speech name a baritone");
-  assert.equal(at(0.1).classify(ADULT, { low: 36, high: 42, song: { p50: 39 }, shift: null, speak: null }, null, 0).status, "labelled", "control: at 0.1 the C2 band is named");
-  assert.equal(at(0.45).classify(ADULT, pastTheEnd(0, -1, 4, { song: true, shift: true, speak: true }), null, 0).status, "unclear", "control: at 0.45 a plain low bass loses its name");
+  assert.equal(at(load(SRC.replace(from, "const FIT_MIN = 0.2;")), 5.3).status, "labelled", "control: at 0.2 a bass 5.3 ST out is named");
+  assert.equal(at(load(SRC.replace(from, "const FIT_MIN = 0.3;")), 5).status, "unclear", "control: at 0.3 a bass 5 ST out loses its name");
+  const fit = "if (scores[i].fit < FIT_MIN) return false;";
+  assert.equal(SRC.split(fit).length, 2, "source drift: the fit check moved; review this test");
+  assert.equal(at(load(SRC.replace(fit, "if (scores[i].score < FIT_MIN) return false;")), 5).status, "unclear", "control: the score, not the fit, drops the bass");
+});
+
+test("a name needs the type named first to fit, not another type: an untrained voice that fits contralto best", () => {
+  // A narrow high band (E4 to A#4) with a shift at A#4 and a speaking pitch near 185 Hz: contralto fits best, and an
+  // untrained voice is never named contralto first. The next best, soprano, fits under the threshold: no name.
+  const m = { low: 64, high: 70, song: null, shift: { consistent: true, estimate: 70 }, speak: { p50: 54 } };
+  const fits = Object.fromEntries(T.classify(ADULT, m, null, 0).scores.map((s) => [s.id, s.fit]));
+  assert.ok(fits.contralto >= T.FIT_MIN && fits.soprano < T.FIT_MIN, "the fits this case is about");
+  assert.equal(T.classify(ADULT, m, null, 0).status, "unclear");
+  // Planted: the threshold read on the best fit of any type.
+  const fit = "if (scores[i].fit < FIT_MIN) return false;";
+  const best = load(SRC.replace(fit, "if (Math.max(...scores.map((s) => s.fit)) < FIT_MIN) return false;"));
+  assert.equal(best.classify(ADULT, m, null, 0).candidates?.[0], "soprano", "control: the best fit names a soprano who fits under the threshold");
+});
+
+test("shift and speech alone never name a type: two rules each refuse it", () => {
+  // A band nowhere near any type (17 and 29 ST under a baritone's held notes) with a baritone's shift and speaking
+  // pitch exactly. Those two cues carry 0.20 of 0.85, under the threshold; and the held notes point elsewhere.
+  const alone = { low: 28, high: 36, song: null, shift: { consistent: true, estimate: A.brk[1] }, speak: { p50: A.speak[1] } };
+  assert.equal(T.classify(ADULT, alone, null, 0).status, "unclear");
+  const agree = "const AGREE_SIGMA = 3;";
+  assert.equal(SRC.split(agree).length, 2, "source drift: the agreement rule moved; review this test");
+  const loose = SRC.replace(agree, "const AGREE_SIGMA = 99;");
+  assert.equal(load(loose).classify(ADULT, alone, null, 0).status, "unclear", "the threshold alone refuses it");
+  // Control: with both rules loosened the two cues name a baritone, so the case is not empty.
+  const named = load(loose.replace("const FIT_MIN = 0.25;", "const FIT_MIN = 0.2;")).classify(ADULT, alone, null, 0);
+  assert.equal(named.candidates?.[0], "baritone", "control: with both rules loosened shift and speech name a baritone");
+});
+
+test("no name when a held note or the song points to another voice, as when one note is heard an octave away", () => {
+  const sh = (e) => ({ consistent: true, estimate: e });
+  const cases = {
+    // A soprano's lowest note heard an octave low (A2 for A3), with her shift and speech: averaged, baritone fits
+    // best, but her top note is 14 ST over a baritone's.
+    soprano: { low: 45, high: A.high[5], song: null, shift: sh(A.brk[5]), speak: { p50: A.speak[5] } },
+    // A band of C2 to F#2 with a song around F3: the song alone fits a baritone; the top note is 23 ST under.
+    lowBand: { low: 36, high: 42, song: { p50: 53 }, shift: null, speak: null },
+    // A tenor in every cue but the lowest note, heard an octave low.
+    tenorLow: { low: A.low[2] - 12, high: A.high[2], song: { p50: A.center[2] }, shift: sh(A.brk[2]), speak: { p50: A.speak[2] } },
+    // A tenor in every cue but the song, heard an octave high.
+    tenorSong: { low: A.low[2], high: A.high[2], song: { p50: A.center[2] + 12 }, shift: sh(A.brk[2]), speak: { p50: A.speak[2] } }
+  };
+  const named = (mod) => Object.entries(cases).filter(([, m]) => mod.classify(ADULT, m, null, 0).status !== "unclear").map(([k]) => k);
+  assert.deepEqual(named(T), []);
+  // Controls: the soprano with her low note heard right is a soprano; a baritone whose top is an octave over the
+  // anchor (falsetto can reach it) keeps the name: the top note is allowed 12 ST.
+  assert.equal(T.classify(ADULT, Object.assign({}, cases.soprano, { low: A.low[5] }), null, 0).candidates[0], "soprano");
+  const falsetto = { low: A.low[1], high: A.high[1] + 12, song: { p50: A.center[1] }, shift: sh(A.brk[1]), speak: { p50: A.speak[1] } };
+  assert.equal(T.classify(ADULT, falsetto, null, 0).candidates?.[0], "baritone", "a falsetto top keeps the name");
+  // Planted: no agreement rule, 4 sigmas instead of 3, and each held note or the song left out of it.
+  const agree = "const AGREE_SIGMA = 3;";
+  const keys = '["low", "high", "center"].every(';
+  assert.equal(SRC.split(keys).length, 2, "source drift: the agreement rule moved; review this test");
+  assert.deepEqual(named(load(SRC.replace(agree, "const AGREE_SIGMA = 99;"))), Object.keys(cases), "control: with no agreement rule every case is named");
+  assert.deepEqual(named(load(SRC.replace(agree, "const AGREE_SIGMA = 4;"))), ["soprano", "tenorLow", "tenorSong"], "control: at 4 sigmas");
+  assert.deepEqual(named(load(SRC.replace(keys, '["high", "center"].every('))), ["tenorLow"], "control: the low note left out");
+  assert.deepEqual(named(load(SRC.replace(keys, '["low", "center"].every('))), ["soprano", "lowBand"], "control: the top note left out");
+  assert.deepEqual(named(load(SRC.replace(keys, '["low", "high"].every('))), ["tenorSong"], "control: the song left out");
+});
+
+test("an untrained high voice that fits contralto best reads a woman's type first, never tenor", () => {
+  // Hand-made: a band of E4 to C5, a song around G#4, a shift at G#4 and a speaking pitch near 196 Hz.
+  const m = { low: 64, high: 72, song: { p50: 68 }, shift: { consistent: true, estimate: 68 }, speak: { p50: 55 } };
+  const r = T.classify(ADULT, m, null, 0);
+  assert.equal(r.scores.reduce((a, b) => (b.fit > a.fit ? b : a)).id, "contralto", "the fits this case is about");
+  assert.deepEqual(plain(r.candidates), ["soprano", "mezzo"]);
+  // Planted: contralto steps back behind its better neighbour, as the module first did. Tenor beats mezzo by 0.003
+  // and comes first; its fit is under the threshold and its low note 16 ST over a tenor's, so no name. With the
+  // module's first abstention (only the best fit of any type checked), that reads "tenor or contralto": what shipped.
+  const from = "p = argmax(scores.map((s, i) => (i === contralto ? { score: -Infinity } : s)));";
+  assert.equal(SRC.split(from).length, 2, "source drift: the contralto rule moved; review this test");
+  const neighbour = SRC.replace(from, "p = betterNeighbour(scores, p);");
+  assert.equal(load(neighbour).classify(ADULT, m, null, 0).status, "unclear", "control: the old rule names tenor, which does not fit");
+  const fit = "if (scores[i].fit < FIT_MIN) return false;";
+  const shipped = load(neighbour.replace(fit, "return Math.max(...scores.map((s) => s.fit)) >= FIT_MIN;"));
+  assert.deepEqual(plain(shipped.classify(ADULT, m, null, 0).candidates), ["tenor", "contralto"], "control: the shipped rules read tenor or contralto");
 });
 
 test("one name first needs lessons, a shift both ways and an agreeing retest on another day", () => {

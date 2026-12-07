@@ -7,7 +7,9 @@
  * - no exercise assumes a man's or a woman's range (three steps said "male range", one "baritone warm-ups");
  * - each voice plan uses only exercises the review says serve that voice;
  * - an exercise whose line the review changed is not marked "ok", and one that lost a man's range is "neutralised";
- * - the voice plans pass the evidence gate the goal sets pass (tests/node/evidence-ledger.test.mjs): no study named
+ * - each grade stands on its domains: the study designs are its sources' own, risk of bias is judged only from
+ *   full texts, and a grade its designs or indirectness cannot carry is caught;
+ * - the voice plans pass the evidence gate the goal sets pass (tests/node/evidence-gate.mjs): no study named
  *   before it has a record and a second reading, no study's number, nothing said for all research.
  * Each rule runs on a planted defect too, so a rule that could not see one fails here.
  */
@@ -16,7 +18,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 // The gate's own rules, so the plans are held to the goal sets' standard and not a copy of it.
-import { cardProblems, citedInText, looseYears, parityProblems } from "./evidence-ledger.test.mjs";
+import { cardProblems, citedInText, looseYears, parityProblems } from "./evidence-gate.mjs";
 
 const read = (f) => readFileSync(new URL(`../../${f}`, import.meta.url), "utf8");
 const plain = (x) => JSON.parse(JSON.stringify(x));
@@ -110,6 +112,66 @@ export function uncoveredVoices(voices, candidates, plans) {
   return voices.filter((v) => !candidates.some((c) => c.for.includes(v)) && !plans.some((p) => PLAN_VOICE[p.id] === v));
 }
 
+/** A book or a theory is no study; a comparison trial or a review can carry "moderate". */
+const NO_STUDY = new Set(["book", "theory"]);
+const COMPARISON = new Set(["rct", "dose-comparison", "version-comparison", "controlled", "crossover", "review"]);
+
+/** The studies behind a row, from the ledger and the review's refs: each one's design and whether it was read in full. */
+function studiesOf(row, ledger, refs) {
+  const bySource = new Map(ledger.sources.map((s) => [s.key, s]));
+  const byRef = new Map(refs.map((r) => [r.id, r]));
+  // The refs were located and their abstracts read (review.located): none counts as read in full.
+  const all = [
+    ...row.ledger.map((k) => ({ level: bySource.get(k)?.level, full: /full text/.test(bySource.get(k)?.checked || "") })),
+    ...row.refs.map((k) => ({ level: byRef.get(k)?.level, full: false }))
+  ];
+  return all.filter((s) => !NO_STUDY.has(s.level));
+}
+
+function judgedProblems(id, d, studies) {
+  if (!studies.length) return d.bias === "n/a" && d.indirectness === "n/a" ? [] : [`${id}: no study behind it, so bias and indirectness are n/a`];
+  const out = [];
+  if (!["direct", "some", "serious"].includes(d.indirectness) || !String(d.why || "").trim()) out.push(`${id}: indirectness needs direct, some or serious, and why`);
+  const allFull = studies.every((s) => s.full);
+  if (!allFull && d.bias !== "not assessed") out.push(`${id}: bias "${d.bias}" judged while a study was read as an abstract only`);
+  if (allFull && !["low", "some", "high"].includes(d.bias)) out.push(`${id}: every study was read in full, so its bias is judged`);
+  return out;
+}
+
+/** The grades from weakest to strongest. */
+const RANK = ["trad", "lim", "mod"];
+
+/** A second reading: its grade, what it read, when and by whom; a row is never graded above it, and moderate needs one. */
+function secondProblems(r) {
+  const s = r.second;
+  if (!s) return r.grade === "mod" ? [`${r.id}: moderate without a second reading`] : [];
+  const out = [];
+  if (!RANK.includes(s.grade) || !/^\d{4}-\d{2}-\d{2}$/.test(s.date || "") || !String(s.read || "").trim() || !String(s.by || "").trim()) out.push(`${r.id}: a second reading needs its grade, what it read, a date and who read it`);
+  if (RANK.indexOf(r.grade) > RANK.indexOf(s.grade)) out.push(`${r.id}: graded ${r.grade}, above its second reading (${s.grade})`);
+  return out;
+}
+
+function gradeProblems(r, d, design) {
+  const comparison = design.some((x) => COMPARISON.has(x));
+  const second = secondProblems(r);
+  if (second.length) return second;
+  if (r.grade === "mod" && (!comparison || !["direct", "some"].includes(d.indirectness))) return [`${r.id}: moderate needs a comparison trial or a review, and indirectness no worse than some`];
+  if (r.grade === "lim" && !design.length) return [`${r.id}: limited needs at least one study`];
+  if (r.grade === "trad" && design.length && d.indirectness !== "serious") return [`${r.id}: traditional while a study of this task exists: grade it limited`];
+  return [];
+}
+
+/** What a row's domains get wrong: designs that are not its sources', bias judged from abstracts, a grade they cannot carry. */
+export function domainProblems(rows, review, ledger) {
+  return rows.flatMap((r) => {
+    const d = r.domains || {};
+    const studies = studiesOf(r, ledger, review.refs);
+    const design = [...new Set(studies.map((s) => s.level))].sort();
+    const out = JSON.stringify(d.design) === JSON.stringify(design) ? [] : [`${r.id}: design ${JSON.stringify(d.design)}, its sources say ${JSON.stringify(design)}`];
+    return [...out, ...judgedProblems(r.id, d, studies), ...gradeProblems(r, d, design)];
+  });
+}
+
 const PLAN_VOICE = { "vt-low": "low", "vt-midlow": "midLow", "vt-mid": "mid", "vt-midhigh": "midHigh", "vt-high": "high", "vt-developing": "developing", "vt-narrative": "narrative" };
 
 /** A plan step the review does not say serves that plan's voice. */
@@ -158,6 +220,44 @@ test("no exercise assumes a man's or a woman's range, in either language", () =>
   assert.match(genderedProblems("used in baritone warm-ups", "en").join(), /baritone warm-ups/);
   assert.match(genderedProblems("Elige una nota en el rango medio masculino.", "es").join(), /rango medio masculino/);
   assert.deepEqual(genderedProblems("Choose a note low in your comfortable range.", "en"), [], "a neutral range is fine");
+});
+
+test("each grade stands on its domains: the designs are its sources' own, bias is judged only from full texts", () => {
+  assert.deepEqual(domainProblems(REVIEW.exercises, REVIEW, LEDGER), []);
+  const studied = REVIEW.exercises.filter((r) => r.domains.design.length);
+  assert.ok(studied.length >= 20, `control: the rows with studies were read (${studied.length})`);
+  assert.ok(REVIEW.refs.every((r) => r.level), "every reference names its design (or book, theory)");
+  // Planted: a design its sources lack, bias judged from abstracts, moderate on another task, limited on a book,
+  // traditional though a study of the task exists, indirectness with no reason.
+  const rows = plain(REVIEW.exercises);
+  const at = (id) => rows.find((r) => r.id === id);
+  at("v1-diction").domains.design = ["rct"];
+  at("s4-lip-trills").domains.bias = "low";
+  const lone = rows.find((r) => r.grade === "lim" && !r.second && r.domains.design.some((x) => COMPARISON.has(x)) && r.domains.indirectness === "some");
+  Object.assign(lone, { grade: "mod", second: { grade: "mod", read: "full texts", date: "2026-12-07", by: "a second reader" } });
+  lone.domains.indirectness = "serious";
+  at("s5-sirens").grade = "lim";
+  at("v14-pace-variation").domains.indirectness = "some";
+  at("v24-vocal-function").domains.why = "";
+  const p = domainProblems(rows, REVIEW, LEDGER).join("\n");
+  for (const want of [/v1-diction: design \["rct"\]/, /s4-lip-trills: bias "low"/, new RegExp(`${lone.id}: moderate needs`), /s5-sirens: limited needs/, /v14-pace-variation: traditional while/, /v24-vocal-function: indirectness needs/]) assert.match(p, want);
+});
+
+test("no row is graded above its second reading, and moderate needs one: the two moderate rows were read again", () => {
+  const second = REVIEW.exercises.filter((r) => r.second);
+  assert.deepEqual(second.map((r) => [r.id, r.grade, r.second.grade]), [["v24-vocal-function", "lim", "lim"], ["s28-vocal-function", "lim", "lim"]]);
+  assert.deepEqual(REVIEW.exercises.filter((r) => r.grade === "mod").map((r) => r.id), [], "both were moderate; both second readings said limited");
+  // Planted: each back at moderate over its second reading; a moderate row with no second reading; a reading
+  // with no date.
+  const rows = plain(REVIEW.exercises);
+  const at = (id) => rows.find((r) => r.id === id);
+  at("v24-vocal-function").grade = "mod";
+  at("s28-vocal-function").grade = "mod";
+  at("s28-vocal-function").second.date = "";
+  const lone = rows.find((r) => r.grade === "lim" && !r.second && r.domains.design.some((x) => COMPARISON.has(x)) && r.domains.indirectness === "some");
+  lone.grade = "mod";
+  const p = domainProblems(rows, REVIEW, LEDGER).join("\n");
+  for (const want of [/v24-vocal-function: graded mod, above its second reading \(lim\)/, /s28-vocal-function: a second reading needs its grade, what it read, a date/, /s28-vocal-function: graded mod, above/, new RegExp(`${lone.id}: moderate without a second reading`)]) assert.match(p, want);
 });
 
 test("each voice plan uses only exercises the review says serve that voice", () => {
@@ -229,4 +329,20 @@ test("the voice plans pass the goal sets' evidence gate: no study named before i
   for (const want of [/vt-low en: says 25/, /vt-low en: graded tradition and names a study/, /vt-low: states/, /vt-narrative es: speaks for all research/, /vt-narrative es: names Pisanski 2011 in its text/]) assert.match(found, want);
   // Control: a note name is a note, not a number to source.
   assert.deepEqual(planGate([{ id: "x", grade: "trad", es: { goal: "", why: "De Sol2 a Do4, a +1 octava.", tip: "", src: "Tradición." }, en: { goal: "", why: "From G2 to C4, at +1 octave.", tip: "", src: "Tradition." } }]), []);
+});
+
+/** The label the app puts before every drill's research text, in each language, as js/i18n.js gives it. */
+export function researchLabels(src) {
+  return [...String(src).matchAll(/"ex\.research":\s*"([^"]*)"/g)].map((m) => m[1]);
+}
+// A label that says the drill works. The text under it may say that the evidence is weak or about another
+// protocol (the Vocal Function texts do), and a reader takes the label first.
+const CLAIMS_EFFECT = /\b(?:helps?|works?|improves?|ayuda|funciona|mejora)\b/i;
+
+test("the label before each drill's research text promises no effect", () => {
+  const labels = researchLabels(read("js/i18n.js"));
+  assert.equal(labels.length, 2, `control: both languages' labels were found (${labels.join(" | ")})`);
+  assert.deepEqual(labels.filter((l) => CLAIMS_EFFECT.test(l)), []);
+  // control: the labels these replaced, which a seventh reading of the Vocal Function texts failed
+  assert.deepEqual(["Why this helps · ", "Por qué ayuda · ", "Why this exercise · "].map((l) => CLAIMS_EFFECT.test(l)), [true, true, false]);
 });

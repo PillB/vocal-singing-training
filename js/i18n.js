@@ -799,7 +799,7 @@
       "ex.tips": "Consejos",
       "ex.avoid": "Evitar",
       "ex.original": "En pocas palabras",
-      "ex.research": "Por qué ayuda · ",
+      "ex.research": "Por qué este ejercicio · ",
       "practice.title": "Práctica",
       "practice.hint":
         "Un botón inicia escucha, afinación, sostenidos, temporizador y piano cuando corresponde.",
@@ -2025,7 +2025,7 @@
       "ex.tips": "Tips",
       "ex.avoid": "Avoid",
       "ex.original": "In short",
-      "ex.research": "Why this helps · ",
+      "ex.research": "Why this exercise · ",
       "practice.title": "Practice",
       "practice.hint":
         "One button starts listening, pitch feedback, hold auto-log, timer, and piano when needed.",

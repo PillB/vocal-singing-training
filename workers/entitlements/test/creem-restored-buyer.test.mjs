@@ -2,6 +2,8 @@
 // `notePaymentAfterCut`): round 8's restoreCutForLaterPayment gives back a cut period on a payment that paid less of it,
 // and notePeriodPayment then names that payment as the buyer of the whole period, so the real
 // buyer's own payment (processed later) never claims it and its refund ends nothing.
+// Round 8: the first three cases wrong in 4, 10 and 10 of 120 orders per store (Pro with a token).
+// Round 7: all right. `main`: wrong in 3, 45 and 45 of 120, also Pro with a token; the control holds on every tree.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { NOW, DAY, H, ENVS, cev, paidObj, snapObj, backObj, checkoutObj, deliverAll, licenseAnswer, orders, summarize } from "./creem-history-kit.mjs";

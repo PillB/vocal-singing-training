@@ -25,6 +25,12 @@
  * then names pi_2 the buyer of NE with `periodPaymentEnd` = NE, not R2. Its
  * own refund then sees no period running past what it bought, ends the
  * period with no `periodEndIfPaid`, and the answer is 403, not 402.
+ *
+ * The controls hold on rounds 8 and 9. On round 7, month one alone refunded
+ * keeps Pro only to month two's end in some orders, 20 days short of the
+ * trial's end, on every store. On `main` the provider's order answers 403 on
+ * every store, as `main` has no wait for a later payment, and month one alone
+ * refunded answers 403 with the price table set (D1 and KV; it holds without).
  */
 import test from "node:test";
 import assert from "node:assert/strict";

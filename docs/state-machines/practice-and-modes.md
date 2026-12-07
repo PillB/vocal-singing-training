@@ -323,8 +323,8 @@ stateDiagram-v2
   LeavePrompt --> Stopped : stay, take was stopped
   LeavePrompt --> SaveLeave : Puntuar ahora
   LeavePrompt --> Ready : Salir sin puntuar, practice kept
-  SaveLeave --> Ready : rated save, leaves after 400 ms
-  SaveLeave --> Starting : Start again, pendingLeave kept
+  SaveLeave --> Ready : rated save, leaves after 400 ms unless a take started meanwhile
+  SaveLeave --> Starting : Start again, the way out dropped as Seguir practicando drops it
   note right of LiveNoMic
     Memory and DOM only, per tab.
     LiveWithoutMic ends as Live does.
@@ -352,9 +352,12 @@ stateDiagram-v2
 - The length "30 s más" asked for lives as long as the Start that asked: stopped on its way (Pausar, Detener, a
   leave, Puntuar ahora, the browser cutting the microphone), it is dropped (`invalidateStart`, `js/app.js:5519-5523`);
   refused by the microphone, the Start ends on the notice without a stop and Reintentar runs it. Holds since QA-89.
-- `pendingLeave` describes the take the leave question was asked about. Broken: it is cleared only by a rated save,
-  "Salir sin puntuar" and opening another exercise (`js/app.js:6240-6241`, `:5579-5581`, `:2996`), not by a new
-  Start (`:4582-4631`). See SM-PRA-06.
+- `pendingLeave` describes the take the leave question was asked about. Holds since QA-96: a Start clears it
+  (`startPractice`, `js/app.js:4884`), as a rated save, "Salir sin puntuar" and opening another exercise do
+  (`js/app.js:6614-6615`, `:5939-5941`, `:3168`), and a way out a rating already took is not taken over a take started
+  in its 400 ms (`followRatedTake`, `js/app.js:6555-6587`). Before, a later, unrelated rating navigated away
+  (SM-PRA-06), and a Start that waited through the rating went live behind Inicio in a new open and was credited to the
+  day and Historial (RT4-TAKE-1).
 - The page is ready only when the engine is idle. Broken if anything throws after the microphone opened: the catch
   resets the page and leaves the engine running (`js/app.js:4625-4630`). See SM-PRA-11.
 
@@ -455,11 +458,14 @@ stateDiagram-v2
 - A step ends when its time is up even if the learner was away. Holds by choice (QA-77's trade-off): the microphone
   then closes instead of staying open with nobody there. It is why a guided step can end with its guide part-way
   (SM-MOD-06).
-- The card's "de X" is the step's total, except in an open begun by "30 s más" after a rating, where it is those
-  30 s ("0:30 de 0:30 ✓") until their clock runs out and Empezar fills the step's total again: every refill of the
-  clock to the step's total ends the open's own length (`refillStepClock`, `js/app.js:6784-6787`). Without a rating,
-  "30 s más" is 30 more seconds of the same take, measured against the step's total ("2:00 de 1:30 ✓"). Holds since
-  QA-89.
+- The card's "de X" is the step's total, except in an open begun by "30 s más" after a rating, where it is those 30 s
+  ("0:30 de 0:30 ✓") until their clock runs out and Empezar fills the step's total again: every refill of the clock to
+  the step's total ends the open's own length (`refillStepClock`, `js/app.js:6891-6894`), and the one other writer of a
+  whole clock, a language switch's rebuild (`renderExercise`), puts the open's own length back on its clock
+  (`keepOpenLength`, `js/app.js:3420-3423`, called by `renderExerciseAfresh`): the 30 s that read before the switch read
+  after it. Without a rating, "30 s más" is 30 more seconds of the same take, measured against the step's total ("2:00
+  de 1:30 ✓"). Holds since QA-89; the switch since QA-96 (before it, "0:45 de 0:30 ✓" with 0:44 on the clock,
+  RT4-TAKE-2).
 
 **Talks to, and the copy it can disagree with.** The take clock (P6) and `takeTimes`, which now subtracts the hidden
 span from the timer's run (`js/app.js:5412`). The scene clocks of the guided drills and the breath pacer (M4, M10)
@@ -481,7 +487,7 @@ stateDiagram-v2
   state "Discarded, area emptied" as Discarded
   [*] --> None
   None --> Shown : recording ready for the open its take went live in
-  Shown --> Shown : next recording replaces it
+  Shown --> Shown : next recording replaces it, said under it while a take that records is under way
   Shown --> Saving : Guardar toma
   Saving --> Saving : second tap, second row
   Saving --> Saved : transaction complete
@@ -503,6 +509,11 @@ stateDiagram-v2
   (`js/app.js:5669-5679`), and every call draws a new id (`js/storage.js:566`). See SM-PRA-05.
 - A recording arriving opens the rating card (`js/app.js:5690`), which is right after a Stop and wrong mid-take
   (SM-PRA-02).
+- While a take that records is live, or its Start that will record waits on the microphone, a recording on the card not
+  yet in Historial says under it that the take will replace it and names its Save, which it describes
+  (`paintTakeKeepNote`, `js/app.js:5816-5825`). It goes when the recording is saved, the take stops or the Start ends.
+  Holds since QA-96 (before, only the toast of a player stopped mid-take said it, and a hold's toast replaced it,
+  UX4-1).
 
 **Talks to, and the copy it can disagree with.** Historial's recordings list (`js/storage.js:594-624`) and the guided
 scene's Save, which clicks `#btn-save-rec`. A row with no `profileId`, written before profiles, is read as the main
@@ -1211,14 +1222,14 @@ or PR #59's tests reproduced a defect, the Verified column says so, but that is 
 | SM-PRA-03 | medium | After Stop on a recorded take, if the browser never sends the recorder's stop event, the microphone light stays on and the take never appears. | `js/practice-engine.js:751-759`, `:785-788` (release waits on one event, no timeout) | Open | Not yet verified (the inventory reproduced the mechanism; the browser fault is from field reports) |
 | SM-PRA-04 | low | A double tap on Detener starts a new take at once, wipes the summary just shown, and can drop the first take's recording. | `js/app.js:4297-4305` (Start shown at once in the same slot, `index.html:521-522`), `js/practice-engine.js:714` | Open | Not yet verified (the inventory reproduced the engine side) |
 | SM-PRA-05 | low | A double tap on "Guardar toma" saves the same recording twice in Historial. | `js/app.js:5669-5679`, `js/storage.js:566` | Open | Not yet verified |
-| SM-PRA-06 | low | After "Puntuar ahora" on the leave question, a learner who starts another take instead is sent home after a later, unrelated save. | `js/app.js:2905`, `:4582-4631` (Start keeps `pendingLeave`), `:6211-6213` | Open | Not yet verified |
+| SM-PRA-06 | low | After "Puntuar ahora" on the leave question, a learner who starts another take instead is sent home after a later, unrelated save. | `js/app.js:2905`, `:4582-4631` (Start keeps `pendingLeave`), `:6211-6213` | Fixed in PR #66 (QA-96): a Start drops the way out, and one a rating took is not taken over a take started in its 400 ms | Verified (tests/practice-hidden-time.spec.js, "QA-96 a take started after Puntuar ahora keeps the learner on its page"; mutants LF85 to LF87, LF86b) |
 | SM-PRA-07 | low | The hold pills of a hold exercise show the last take's engine holds, including speech phrases the app chose not to keep, from another exercise or profile. | `js/app.js:6563-6564`, `js/practice-engine.js:654` | Open | Not yet verified (the inventory reproduced the engine side) |
 | SM-PRA-08 | low | The start toast says "grabando" when no recorder started, and after Stop no take appears and nothing says why. | `js/app.js:5070-5072`, `js/practice-engine.js:555-564` | Open | Not yet verified |
 | SM-PRA-09 | low | Descartar empties the card, but the engine keeps the take's blob and URL until the next recorded take. | `js/app.js:5686-5689` | Open | Not yet verified |
 | SM-PRA-10 | low | Stop and Start again while the browser is still answering the wake-lock request leaves the new take without a wake lock, so the screen may lock. | `js/wake-lock.js:58-66`, `:84-91` | Open | Not yet verified |
 | SM-PRA-11 | low | An error thrown after the microphone opened resets the page to "ready" but leaves the microphone open and analysing. | `js/app.js:4625-4630` | Open (no throwing path known today) | Not yet verified |
 | SM-MOD-01 | medium | On the rate ladder, reading the review after Detener and then leaving through "Puntuar ahora" saved and scored 7 minutes for a 3-minute take; a way out with no take also wiped the take's summary. | `js/practice-modes.js:620` (minutes measured when asked), `stopPractice` with no live guard | Fixed in PR #59 (QA-78); the ladder now reads the practice clock, so a second ask answers the same, and a Start that never went live leaves the card alone | Verified (tests/practice-hidden-time.spec.js, QA-78 cases; mutants LF9, LF10, LF32) |
-| SM-MOD-02 | medium | A take left playing in the rating card played on through the next take: the microphone heard it as the learner, logged its holds, and recorded it again. | `js/practice-engine.js:376` (no echo cancellation), Start never paused the take player | Fixed in PR #59 (QA-79) and its follow-up: a take player started during a live or starting take is paused again, with a toast whose words follow what is true then (`bindTakePlayerGuard`, `stoppedPlayerToast`, QA-92) | Verified (tests/practice-hidden-time.spec.js, QA-79 and QA-92 cases; mutants LF11, LF31, LF42, LF44, LF66, LF66b to LF66f) |
+| SM-MOD-02 | medium | A take left playing in the rating card played on through the next take: the microphone heard it as the learner, logged its holds, and recorded it again. | `js/practice-engine.js:376` (no echo cancellation), Start never paused the take player | Fixed in PR #59 (QA-79) and its follow-up: a take player started during a live or starting take is paused again, with a toast whose words follow what is true then (`bindTakePlayerGuard`, `stoppedPlayerToast`, QA-92); while a take that records is under way the card's unsaved recording says under it how to keep it (`paintTakeKeepNote`, QA-96) | Verified (tests/practice-hidden-time.spec.js, QA-79 and QA-92 cases; mutants LF11, LF31, LF42, LF44, LF66, LF66b to LF66f, LF89 to LF92) |
 | SM-MOD-03 | medium | On s9 pitch match, staying silent while the 4 s reference rings can lock the note and earn the accuracy score: the speakers sing it. | `js/practice-modes.js:6033`, `:6200-6206`, `js/app.js:4184-4185`, `js/piano.js:357-365` | Open | Not yet verified |
 | SM-MOD-04 | medium | On v7 record and review, after a tab switch or on a slow phone, "Minuto 1" plays the wrong part of the recording and the take's length reads short. | `js/scenes/guided.js:2876-2879`, `:2917` | Open | Not yet verified (the inventory reproduced it with the real `guided.js`) |
 | SM-MOD-05 | low | With auto range on, an in-tune singer's normal reaction to a leap of five semitones or more makes the app move the material an octave and remember it. | `js/range-adapter.js:146-148`, `:170`, `:238-253` | Open | Not yet verified (the inventory simulated it with the real file) |
@@ -1370,8 +1381,8 @@ current code.
 - **The engine's hold list after the take** (P3). `engine.holds` outlives the take, the exercise and the profile
   (`js/practice-engine.js:654`) and is preferred over the stored log (`js/app.js:6563-6564`). Not harmless:
   SM-PRA-07.
-- **SaveThenLeave under a new take** (P5). `pendingLeave` describes a question that no longer applies
-  (`js/app.js:2905`, `:4582-4631`). Not harmless: SM-PRA-06.
+- **SaveThenLeave under a new take** (P5). Gone since QA-96: a Start drops the way out, and a rating's way out is not
+  taken over a take started in its 400 ms.
 - **HiddenPaused next to a running step timer** (P6, P7). Since PR #59 the take's clock and the step timer disagree on
   purpose while the page is hidden, and `takeTimes` reconciles them (`js/app.js:5412`). Harmless by design; the rate
   ladder's minutes, the copy left unreconciled until 2026-11-27, read the take's clock (SM-MOD-07).

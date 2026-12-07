@@ -347,10 +347,11 @@ stateDiagram-v2
   keeps its label until the next billing or account emit, or until the dialog opens (`js/app.js:11084-11088`,
   `:10937-10946`).
 
-**Talks to, and the copy it can disagree with.** `VTBilling.getEntitlement()`, `VTAccount.getState()` and the
-remembered plan `vt_account_plan_v1`, which is dropped at its own `periodEnd` (`js/account.js:176-190`). It
-disagrees with the account panel as above, with the signed claims it ignores (SM-BIL-08), and with another tab's
-writes, which it never hears (`js/app.js:9031`).
+**Talks to, and the copy it can disagree with.** `VTBilling.getEntitlement()`, `VTAccount.getState()` and the remembered
+plan `vt_account_plan_v1`, which is dropped at its own `periodEnd` (`js/account.js:258-272`). It disagrees with the
+account panel as above, with the signed claims it ignores (SM-BIL-08), and with another tab's writes until it hears
+them: the licence (QA-85) and the remembered plan (QA-95) are followed on the storage event, a browser trial is not
+([shell.md](shell.md) SM-SHL-04).
 
 ### B6. Pro dialog, rail and price
 
@@ -867,13 +868,14 @@ call "Ya pagué" reads "Comprobar mi pago" (`index.html:1349`, `js/i18n.js:264`)
 | SM-BIL-03 (F9) | medium | A monthly subscriber is offered "Suscribirse" on the yearly card (and the reverse), which starts a second subscription that renews beside the first. | `js/app.js:9401-9402`, `js/billing.js:671-709` | Open (follow-up; latent until checkout links are pasted) | Verified (reproduced) |
 | SM-BIL-04 (F7) | medium | On the Mercado Pago rail outside Peru the cards show "$7.99" while the Mercado Pago Perú plan charges S/ 19.90; with only Mercado Pago live, every visitor outside Peru is put on it. | `js/app.js:9483-9485`, `:9494-9498`, `js/billing-config.js:250-268` | Fixed in PR #54 (open); the residual is an open follow-up | Verified (reproduced) |
 | SM-BIL-05 (F6) | medium | The dialog says "Tu región: México · MXN" over "$7.99" in US dollars, and the same for GB, CA, BR, AR, CL, CO, AU, PH and IN; a "$" next to a peso code reads as pesos. | `js/app.js:9272`, `js/billing.js:981-992` | Open (follow-up, the label residual after PR #54) | Verified (reproduced) |
-| SM-BIL-06 (F4) | medium | A tab opened before the purchase never sees it: it moves from "Confirmando tu pago…" to "Pago aún sin confirmar" and keeps offering "Suscribirse". The same happens today for a trial or gift taken in another tab. | `js/license.js:46` (no listener), `js/app.js:9031`, `:9051`, `js/billing.js:316-318` | Licence half partly fixed in the follow-up to PR #59: a licence another tab stores is taken up at once (`js/license.js`, storage listener); the open checkout dialog's own wait is not re-tested. Sign-out half Fixed in PR #59 (QA-76) | Verified for the licence (tests/node/license-follow.test.mjs; mutants SY67 to SY69 and SY78 to SY83) |
+| SM-BIL-06 (F4) | medium | A tab opened before the purchase never sees it: it moves from "Confirmando tu pago…" to "Pago aún sin confirmar" and keeps offering "Suscribirse". Before QA-95 the same happened for a trial or gift taken in another tab. | `js/license.js:46` (no listener), `js/app.js:9031`, `:9051`, `js/billing.js:316-318` | Licence half partly fixed in the follow-up to PR #59: a licence another tab stores is taken up at once (`js/license.js`, storage listener); the open checkout dialog's own wait is not re-tested. Sign-out half Fixed in PR #59 (QA-76). Plan half fixed in PR #66 (QA-95): another tab's `vt_account_plan_v1` is followed for this tab's session | Verified for the licence (tests/node/license-follow.test.mjs; mutants SY67 to SY69 and SY78 to SY83) and for the plan (tests/plan-follow.spec.js, tests/node/sync-cross-tab.test.mjs; mutants SY110 to SY115) |
 | SM-BIL-07 (F3) | medium | Once a licence bought in this browser is gone (an open tab past 72 hours, a refund, a lapsed plan), the dialog says "Pago aún sin confirmar", then "Tu prueba terminó" to someone who never trialled, while the account panel says something else. | `js/billing.js:747-760`, `:388-409`, `js/app.js:9444-9453` | Open (pre-existing, to fix before any payment rail opens) | Verified (reproduced) |
 | SM-BIL-08 (F5) | medium | Signed out with a licence still stored, an account trial, a gift or a cancelled plan reads "Pro · activo · se renueva el …", and the monthly card reads "Plan actual". | `js/app.js:8004`, `js/billing.js:319-336` | Open (follow-up) | Verified (reproduced) |
 | SM-BIL-09 (F13) | medium | On a deploy with accounts, a trial press before the sign-in probe answers (or with the worker unreachable) starts the browser trial; after signing in the header says "Prueba" and the panel "Plan gratis", and a second trial is granted later. | `js/app.js:10978-10988`, `:8166-8169`, `:8018-8021` | Open (follow-up) | Verified (reproduced); severity raised from low |
 | SM-BIL-10 (F14) | low | A refused claim is announced as "Seguimos reintentando" though nothing retries, and an unclaimed record keeps "Pago aún sin confirmar" and "Comprobar mi pago" for ever, a press that can never succeed. | `js/app.js:11126`, `:10956`, `:10961`, `js/billing.js:762-767`, `:796-801` | Being fixed on PR #54 | Verified (reproduced) |
 | SM-BIL-11 | low | Asked to sign in before paying, the learner signs in and is not brought back to the plan they pressed; they must reopen Pro and press it again. | `js/app.js:9309-9314`, `js/billing.js:684-687` | Open | Not yet verified |
 | SM-BIL-12 (F1, as reported) | low | A pending purchase is marked "superseded" without a claim whenever any licence (a trial, a gift, an older plan) verifies. | `js/billing.js:790-793` | Open (follow-up) | Refuted: not a defect of its own; the outcome is the same without it, and the loss comes from SM-BIL-01 (VG-83) |
+| SM-BIL-13 (RT4-MRG-1) | low | A follower tab of the app sends a second link for a purchase another tab's claim stored. Since main's PR #69 a paid licence that lands after the account answered is linked at once, on every billing change; a tab that follows the stored licence (QA-85) hears that change too, and sends its own `/v1/me/link` for that licence while the claiming tab sends one: two requests for one purchase, and the worker answers the second `already_linked_here`. Nothing is lost or linked to another account. | `js/account.js:505-516` (`linkLicenceThatLanded`), `:519-525` (`watchLandedLicences`, every billing change), `:490-494` (`linkHeldLicence`; `linkAsking` dedupes within one tab only), `workers/entitlements/src/grants.js:800` | Open (low; left open at the merge of main into PR #66, QA-95) | Not yet verified |
 | SM-PAY-01 (F2) | high | A Creem subscriber whose card is retried after a failed renewal is charged every month and has no Pro on any device: the daily expiry notice ends the licence for good. | `workers/entitlements/src/creem.js:454`, `:466-468`, `store.js:1178-1187`, `:1285-1289` | Fixed in PR #54 (open) | Verified (reproduced) |
 | SM-PAY-02 (F11) | medium | An operator who resends a lost Creem event from the dashboard, as docs/43 says to, can suspend a paying, resumed subscriber until the next renewal. | `workers/entitlements/src/creem.js:642`, `store.js:1019-1031` | Open (follow-up) | Verified (reproduced) |
 | SM-PAY-03 (F12) | medium | A resent Creem `checkout.completed` dates the charge at the resend: it gives unpaid access, or makes a later refund of month one end month two. | `workers/entitlements/src/creem.js:663-667`, `store.js:1341-1343`, `:1359-1362` | Open (follow-up) | Verified (reproduced) |
@@ -983,19 +985,24 @@ cost some conversion until local prices exist.
    (`js/license.js:257-274`, `js/billing.js:748-760`).
 3. Tab B hears nothing. `js/license.js` has no listener, `RECORD_KEY` skips these keys (`js/app.js:9031`), and the
    catch-up asks `/v1/me` only when no account is known (`js/app.js:9051`).
-4. B's dialog reads "Confirmando tu pago…" while A waits, then "Pago aún sin confirmar"; its header says "Probar
-   Pro" and its monthly card "Suscribirse", which starts a second subscription once links are live. A page restored
-   from the back-forward cache behaves the same. Today the same happens for a trial started or a gift redeemed in
-   tab A: B keeps offering the trial, and its press answers "Ya usaste tu prueba gratis".
+4. B's dialog reads "Confirmando tu pago…" while A waits, then "Pago aún sin confirmar"; its header says "Probar Pro"
+   and its monthly card "Suscribirse", which starts a second subscription once links are live. A page restored from the
+   back-forward cache behaves the same. Before QA-95 the same happened for a trial started or a gift redeemed in tab A:
+   B kept offering the trial, and its press answered "Ya usaste tu prueba gratis"; with the licence followed (QA-85) and
+   the plan not, B's header called the trial "Pro · activo" over a panel that said "Plan gratis".
 
 Status: the sign-out half is fixed: tab B follows a sign-out in A in memory (QA-76, QA-85), and its `license.js` drops
 the claims when `vt_license_v1` is removed. Since QA-88 that holds for a sign-out on `admin.html` or `guide.html` too,
-whose `forget()` removes the key itself. The licence half is fixed (QA-85, QA-88) as the verifier suggested: `storage`
-re-reads `vt_license_v1`, verifies with no network call and handles removal; the same token is left alone, an old token
-is asked about at most once a minute per tab, and a late refresh answer is dropped. Still open: `pageshow` with
-`persisted` re-reads the licence only when the session moved, and `vt_account_plan_v1` is not followed. Suggested fix
-(verifier): in `js/license.js`, re-read `vt_license_v1` on `storage` and on `pageshow` with `persisted`, verify only,
-with no network call, and handle removal; in `js/account.js`, drop `lastPlan` on a storage event for
+whose `forget()` removes the key itself; a refused session leaves a paid licence no account brought (QA-95). The licence
+half is fixed (QA-85, QA-88) as the verifier suggested: `storage` re-reads `vt_license_v1`, verifies with no network
+call and handles removal; the same token is left alone, an old token is asked about at most once a minute per tab, and a
+late refresh answer is dropped. The plan half is fixed (QA-95): `storage` on `vt_account_plan_v1` replaces the tab's
+entitlement and remembered plan with what is stored, or nothing held when it is gone, and marks a trial used, in memory
+with no request and no sync round of its own (`followStoredPlan`, `js/account.js:1526-1531`; `js/sync.js:1852-1855`); a
+tab writes the record only while storage holds its own session. Still open: `pageshow` with `persisted` re-reads the
+licence and the plan only when the session moved, and `billingRails` and `grants` stay at the tab's own last answer.
+Suggested fix (verifier): in `js/license.js`, re-read `vt_license_v1` on `storage` and on `pageshow` with `persisted`,
+verify only, with no network call, and handle removal; in `js/account.js`, drop `lastPlan` on a storage event for
 `vt_account_plan_v1`. Do not call a refresh from these events: two tabs would answer each other's writes (389 `/v1/me`
 calls in the verifier's run with a skewed clock). Trade-off: every write costs one signature check in each other tab,
 and a revocation still reaches the tabs only when one of them asks the worker.

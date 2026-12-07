@@ -30,7 +30,9 @@
         { "name": "forgetWaitingPurchase", "file": "js/account.js" },
         { "name": "readSession", "file": "js/account.js" },
         { "name": "onChange", "file": "js/account.js" },
-        { "name": "followDroppedClaim", "file": "js/billing.js" }
+        { "name": "followDroppedClaim", "file": "js/billing.js" },
+        { "name": "storedUnlinkedPurchase", "file": "js/account.js" },
+        { "name": "linkHeldLicence", "file": "js/account.js" }
       ],
       "diagrams": [
         { "index": 0, "kind": "stateDiagram-v2", "states": ["Dead", "Known", "SignedOut", "Unconfigured", "Unverified"] }
@@ -79,7 +81,11 @@
       "handlers": [
         { "name": "getState", "file": "js/account.js" },
         { "name": "adopt", "file": "js/account.js" },
-        { "name": "forget", "file": "js/account.js" }
+        { "name": "forget", "file": "js/account.js" },
+        { "name": "heldAccountPlan", "file": "js/app.js" },
+        { "name": "storageHoldsMine", "file": "js/account.js" },
+        { "name": "writeLastPlan", "file": "js/account.js" },
+        { "name": "followStoredPlan", "file": "js/account.js" }
       ],
       "diagrams": [
         { "index": 0, "kind": "stateDiagram-v2", "states": ["Held", "None", "Orphaned", "Unread"] }
@@ -1151,7 +1157,9 @@
         { "name": "clearTakeSummary", "file": "js/app.js" },
         { "name": "invalidateStart", "file": "js/app.js" },
         { "name": "saveExerciseResult", "file": "js/storage.js" },
-        { "name": "record", "file": "js/practice-days.js" }
+        { "name": "record", "file": "js/practice-days.js" },
+        { "name": "startPractice", "file": "js/app.js" },
+        { "name": "followRatedTake", "file": "js/app.js" }
       ],
       "diagrams": [
         { "index": 0, "kind": "stateDiagram-v2", "states": ["ClockEnded", "Interrupted", "LeavePrompt", "Live", "LiveNoMic", "MicFailed", "Primer", "Rated", "Ready", "SaveLeave", "Starting", "Stopped"] }
@@ -1189,7 +1197,10 @@
       "events": [],
       "handlers": [
         { "name": "refillStepClock", "file": "js/app.js" },
-        { "name": "takeTimes", "file": "js/app.js" }
+        { "name": "takeTimes", "file": "js/app.js" },
+        { "name": "renderExercise", "file": "js/app.js" },
+        { "name": "renderExerciseAfresh", "file": "js/app.js" },
+        { "name": "keepOpenLength", "file": "js/app.js" }
       ],
       "diagrams": [
         { "index": 0, "kind": "stateDiagram-v2", "states": ["Done", "Full", "Paused", "Running"] }
@@ -1210,7 +1221,9 @@
         { "name": "complete", "kind": "listens", "file": "js/storage.js" },
         { "name": "error", "kind": "listens", "file": "js/storage.js" }
       ],
-      "handlers": [],
+      "handlers": [
+        { "name": "paintTakeKeepNote", "file": "js/app.js" }
+      ],
       "diagrams": [
         { "index": 0, "kind": "stateDiagram-v2", "states": ["Discarded", "None", "Saved", "Saving", "Shown"] }
       ]
@@ -1680,7 +1693,10 @@
         { "name": "markNotified", "file": "js/reminders.js" },
         { "name": "isDue", "file": "js/reminders.js" },
         { "name": "practicedToday", "file": "js/reminders.js" },
-        { "name": "summary", "file": "js/practice-days.js" }
+        { "name": "summary", "file": "js/practice-days.js" },
+        { "name": "noteEntries", "file": "js/reminders.js" },
+        { "name": "switchOnLate", "file": "js/reminders.js" },
+        { "name": "seenSkips", "file": "js/reminders.js" }
       ],
       "diagrams": [
         { "index": 0, "kind": "stateDiagram-v2", "states": ["BannerHidden", "BannerShown", "Due", "Off", "Owed0", "StoredOn", "Told"] }
@@ -1905,7 +1921,9 @@
       "handlers": [
         { "name": "shouldPromptOnLeave", "file": "js/app.js" },
         { "name": "promptLeaveExercise", "file": "js/app.js" },
-        { "name": "leaveExercise", "file": "js/app.js" }
+        { "name": "leaveExercise", "file": "js/app.js" },
+        { "name": "startPractice", "file": "js/app.js" },
+        { "name": "followRatedTake", "file": "js/app.js" }
       ],
       "diagrams": [
         { "index": 0, "kind": "stateDiagram-v2", "states": ["Asking", "Closed", "SaveChosen"] }

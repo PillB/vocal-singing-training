@@ -430,7 +430,8 @@ stateDiagram-v2
   Asking --> SaveChosen : Puntuar ahora
   Asking --> Closed : Salir sin puntuar, practice kept
   Asking --> Closed : Seguir practicando, Escape, Back
-  SaveChosen --> Closed : rating saved, goes there in 400 ms
+  SaveChosen --> Closed : rating saved, goes there in 400 ms unless a take started meanwhile
+  SaveChosen --> Closed : Empezar, as Seguir practicando
   SaveChosen --> Closed : another exercise opened
   note right of SaveChosen
     Memory only, per tab. A reload drops the question,
@@ -443,9 +444,11 @@ stateDiagram-v2
   (`js/app.js:2895`), and Back or Forward answers it "Seguir practicando" and puts the address back
   (`js/app.js:1568-1577`, `:1637-1640`).
 - "Salir sin puntuar" still records the practice (`js/app.js:2915`).
-- The destination kept by "Puntuar ahora" belongs to that rating. Broken: `state.pendingLeave` survives a new
-  Empezar (`js/app.js:2910`, `:4613-4662`), so a later, unrelated rating navigates away; this is
-  [practice-and-modes.md](practice-and-modes.md) SM-PRA-06.
+- The destination kept by "Puntuar ahora" belongs to that rating. Holds since QA-96: Empezar drops it (`startPractice`,
+  `js/app.js:4884`), and one a rating took is not taken over a take started in its 400 ms (`followRatedTake`,
+  `js/app.js:6555-6587`); before, a later, unrelated rating navigated away
+  ([practice-and-modes.md](practice-and-modes.md) SM-PRA-06), and a Start waiting through the rating went live behind
+  Inicio (RT4-TAKE-1).
 
 **Talks to, and the copy it can disagree with.** The router (SH5), the take (SH6), and the tour, whose header button
 waits for the answer before it starts (`js/tour.js:1126-1139`). Memory only, so nothing can disagree with storage.
@@ -554,6 +557,12 @@ stateDiagram-v2
   SM-SHL-05.
 - Redrawing a dialog keeps the keyboard where it was. Broken in the Pro dialog, which rebuilds its rail buttons and
   plan cards (`js/app.js:9561-9582`, `:9354`). See SM-SHL-09.
+- A dialog whose content changes height under the field being typed in is anchored to the top, so only what is below the
+  field moves, and its overlay scrolls when the card is taller than the window: the reminder dialog
+  (`css/styles.css:8140-8151`, QA-97). The other dialogs are centred.
+- A box whose change waits on the browser's answer (the reminder's notice box and the permission prompt for notices) is
+  saved as the answer leaves it: a redraw while the prompt is up (another tab's save, the plan changing) does not
+  decide, and a change the learner makes to the box meanwhile wins over the answer (`js/app.js:9605-9619`, QA-97).
 
 **Talks to, and the copy it can disagree with.** The router closes the Pro, account, primer, reminder and daily-loop
 dialogs on Back or Forward (`js/app.js:1580-1590`), and the goal sets close theirs when Practicar loses `.active`
@@ -782,7 +791,7 @@ stateDiagram-v2
     state "Not due" as RHidden
     state "Due banner on Practicar" as RShown
     [*] --> RHidden
-    RHidden --> RShown : Practicar drawn after a time, not practised
+    RHidden --> RShown : drawn after a time, not practised, or the plan changed while it shows
     RShown --> RHidden : practised today, or dismissed
   }
   state WelcomeBack {
@@ -806,15 +815,16 @@ stateDiagram-v2
 - One Pro offer at a time on the value card: a shown banner hides the card's own CTA (`js/app.js:9255-9256`). Holds.
 - The upgrade moment waits while a tour or an automated run is on screen (`valueMomentPaused`,
   `js/app.js:9215-9223`), and is not offered to paid Pro except the trial's end (`js/app.js:9280`). Holds.
-- A due reminder stays until dismissed or until practice makes it moot (`js/app.js:8798-8804`). Holds. Each of several
-  times is told once, fixed in PR #59 (QA-80, QA-90, QA-93: today's told times by minute, kept apart from times moved
-  from a told one and from times not owed, `js/reminders.js:234-256`, `:300-305`); that defect was
-  [routines-and-path.md](routines-and-path.md) SM-RTN-02.
+- A due reminder stays until dismissed or until practice makes it moot (`js/app.js:9398-9403`). Holds. Each of several
+  times is told once, fixed in PR #59 (QA-80, QA-90, QA-93, QA-97: today's told times by minute, kept apart from times
+  moved from a told one and from times not owed, and a tell while the plan settles covering either plan,
+  `js/reminders.js:222-256`, `:304-325`); that defect was [routines-and-path.md](routines-and-path.md) SM-RTN-02.
 
-**Talks to, and the copy it can disagree with.** Billing, the day ledger, the Pro dialog (the banner's CTA). The
-reminder's "told" mark is shared by every tab, so the first tab to draw Practicar shows the banner and the others stay
-quiet. The dismissals are per tab (`js/value-pulse.js:515-529`, `js/app.js:9310`, `:9594`), so a dismissed upgrade
-moment can come back in a new tab.
+**Talks to, and the copy it can disagree with.** Billing (a change of plan redraws the due card and the way in while
+Inicio shows, `js/app.js:12308-12312`), the day ledger, the Pro dialog (the banner's CTA). The reminder's "told" mark is
+shared by every tab, so the first tab to draw Practicar shows the banner and the others stay quiet. The dismissals are
+per tab (`js/value-pulse.js:515-529`, `js/app.js:9354`, `:9642`), so a dismissed upgrade moment can come back in a new
+tab.
 
 ## Issues found
 
@@ -928,9 +938,7 @@ at the cost of one more load of control.
 - **Completed routine kept in storage** (SH8). A finished session stays stored with `status: "completed"` until the
   next start (`js/session.js:86-89`); the banner hides it and Reanudar says it is done (`js/app.js:7348-7351`).
   Harmless.
-- **Destination kept after a new take** (SH7 SaveChosen). `state.pendingLeave` survives a new Empezar
-  (`js/app.js:2910`, `:4613-4662`), so it names a way out the learner no longer wants. Not harmless, low:
-  [practice-and-modes.md](practice-and-modes.md) SM-PRA-06.
+- **Destination kept after a new take** (SH7 SaveChosen). Gone since QA-96: Empezar drops it.
 - **Own Back that never lands** (SH5 PendingBack). Cleared after 1.5 s if no `popstate` arrives
   (`js/app.js:1488-1490`). A safety net; harmless.
 - **Tour closed unrecorded** (SH10). Back or Forward ends the tour with nothing written (`js/app.js:1645`,

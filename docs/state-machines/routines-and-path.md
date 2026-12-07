@@ -390,11 +390,14 @@ surprise on the first finish (`js/daily-loop.js:916`), and tells Tu camino of a 
 
 ### R7. Practice reminder
 
-**What it is for.** An opt-in reminder at one time (two with Pro), shown as a banner while the site is open and,
-when allowed, as a browser notification (`js/reminders.js:47-66`, `:200-235`). Since PR #59 (QA-80, QA-90, QA-93) each
+**What it is for.** An opt-in reminder at one time (two with Pro), shown as a banner while the site is open and, when
+allowed, as a browser notification (`js/reminders.js:47-66`, `:510-545`). Since PR #59 (QA-80, QA-90, QA-93, QA-97) each
 time is told once: `markNotified` adds every passed time still owed to today's `toldMins` (for `lastNotifiedDay`,
-`js/reminders.js:300-305`). `isDue` is true when a passed time is in none of today's three sets, `toldMins`,
-`movedMins` and `skipMins` (`js/reminders.js:234-256`).
+`js/reminders.js:320-325`). While the plan is still settling (the licence being checked, a stored token not valid yet,
+or a signed-in account the worker has not answered, `js/reminders.js:304-312`) it covers the times owed on either plan,
+so one tell covers the evening's two times when Pro comes back a moment later. `isDue` is true when a passed time the
+plan of the moment allows is in none of today's three sets, `toldMins`, `movedMins` and `skipMins`
+(`js/reminders.js:222-256`).
 
 ```mermaid
 stateDiagram-v2
@@ -405,7 +408,7 @@ stateDiagram-v2
     state "Some times told, moved or not owed today: toldMins, movedMins, skipMins" as Told
     [*] --> Owed0
     Owed0 --> Due : a time passes, seen at a render
-    Due --> Told : banner or notification marks it
+    Due --> Told : banner or notification marks it, on either plan while the plan settles
     Told --> Due : a time not in the set passes
     Told --> Told : the dialog's fields changed, judged by minute against its opening, a told time taken out moves to a new time
     Told --> Owed0 : local midnight
@@ -432,20 +435,30 @@ stateDiagram-v2
   class Owed0,Due,Told stored
 ```
 
-Switching the reminder on after a time has passed today marks every passed time not owed (`skipMins`), and so does
-putting in a time new to the reminders that has already passed. The first reminder is the next one. A time that reminded
-as the dialog opened keeps its own marks, in whichever field it ends. Each time told today (or moved to from a told one)
-that the learner takes out moves to one time new to the reminders, the earliest in the day first, whatever field holds
-either. That time is a moved tell (`movedMins`), not told again that day, after any number of moves. A new time already
-past takes a move first, so one tell silences one time and no more. A "not owed" mark is no tell, so a time set up late
-and then moved to a later time reminds. A time told while the dialog is open stays told, and no save writes a tell, so
-another tab's save is never read as one (`js/reminders.js:307-337`). Every save of the dialog is judged against the
-record as the dialog opened (`js/reminders.js:339-388`, `js/app.js:9448-9471`, `:9511-9526`): a time field saves at each
-key, and the values typed on the way decide nothing. The fields are kept as set, two equal ones as two. An emptied first
-field is not saved (`js/reminders.js:356-359`, `js/app.js:9549-9551`). While the dialog is open, the redraw writes the
-second field only when the record holds another value, so a time half typed, which reads "", keeps its parts. While it
-is closed the redraw writes the record, so the dialog opens on it and a field left half typed opens empty
-(`js/app.js:9190-9198`).
+A time that becomes a reminder after it has passed today is not owed (`skipMins`): a time new to the reminders put in
+after its minute, or every passed time when the reminder is switched on after it. The first reminder is the next one.
+Both are judged at the moment it happened, kept in the edit: when the time first entered the fields (`noteEntries`), and
+the save of this opening that found the stored reminder off and left it on (`switchOnLate`), never at a later save
+(`js/reminders.js:327-382`). A time set at 5:58 p.m. for 6:00 p.m. stays owed when the notice box is ticked at 6:00:30
+p.m., and off and on again in one opening is as if it had stayed on. A reminder found on was switched on before:
+switched on in another tab at 5:00 p.m., the 6:00 p.m. stays owed when this dialog saves at 7:00 p.m.; switched off
+there and on here after a time, it is switched on here. A time that leaves the fields and is typed again is set again
+then, and a time set on another day (a dialog left open past midnight) is not set late today. A time another tab put in
+the record first is taken with that tab's mark. An open dialog keeps the not-owed marks it has seen stored for the rest
+of its day (`seenSkips`), whichever tab wrote them, so a reminder another tab switched on after its time is not made
+owed by this dialog's save, an untick and a tick here, or the time taken out and put back. Not-owed marks are written
+only while the reminder is on, and only for times in the fields. A time that reminded as the dialog opened keeps its own
+marks, in whichever field it ends. Each time told today (or moved to from a told one) that the learner takes out moves
+to one time new to the reminders, the earliest in the day first, whatever field holds either. That time is a moved tell
+(`movedMins`), not told again that day, after any number of moves. A new time already past takes a move first, so one
+tell silences one time and no more. A "not owed" mark is no tell, so a time set up late and then moved to a later time
+reminds. A time told while the dialog is open stays told, and no save writes a tell, so another tab's save is never read
+as one (`js/reminders.js:384-422`). Every save of the dialog is judged against the record as the dialog opened
+(`js/reminders.js:424-476`, `js/app.js:9492-9515`, `:9555-9570`): a time field saves at each key, and the values typed
+on the way decide nothing. The fields are kept as set, two equal ones as two. An emptied first field is not saved
+(`js/reminders.js:444-447`, `js/app.js:9593-9595`). While the dialog is open, the redraw writes the second field only
+when the record holds another value, so a time half typed, which reads "", keeps its parts. While it is closed the
+redraw writes the record, so the dialog opens on it and a field left half typed opens empty (`js/app.js:9234-9242`).
 
 **Invariants.**
 - Each configured time is told at most once a day. Since PR #59 this holds for two times; before it, one flag for the
@@ -463,12 +476,13 @@ is closed the redraw writes the record, so the dialog opens on it and a field le
 
 **Talks to, and the copy it can disagree with.** `VTDays.summary` for "practised today" and days away
 (`js/reminders.js:82-104`), the loop's Mínimo for the minutes (`js/reminders.js:150-162`), the Notification API, the
-calendar file and the way in on the week card (`js/app.js:8668-8679`, which names every time since PR #59). The stored
-"told" flag is shared by the browser's tabs while the banner lives in the tab that marked it, so a tab opened later
-the same day shows none. Each device keeps its own configuration and judges "practised today" on its own copy of the
-days. Every profile shares one configuration, while `practicedToday` reads the active profile. The calendar file is
-built from the first time only (`js/app.js:8929-8936`, `js/reminders.js:305-308`) and fires whether or not the
-learner practised.
+calendar file and the way in on the week card (`js/app.js:9318-9338`, which names every time since PR #59), drawn again
+with the due card when the plan changes while Inicio shows (`js/app.js:12308-12312`, QA-97). The licence and the
+account, read to know whether the plan is still settling (`js/reminders.js:304-312`). The stored "told" flag is shared
+by the browser's tabs while the banner lives in the tab that marked it, so a tab opened later the same day shows none.
+Each device keeps its own configuration and judges "practised today" on its own copy of the days. Every profile shares
+one configuration, while `practicedToday` reads the active profile. The calendar file is built from the first time only
+(`js/app.js:9620-9627`, `js/reminders.js:617`) and fires whether or not the learner practised.
 
 ### R8. Value pulse, the sessions goal and the upgrade prompt
 
@@ -1030,16 +1044,17 @@ reminder dialog, set 18:00 and switched it on. The second field was pre-filled w
 field, so the configuration became `["18:00", "09:00"]`. `isDue` was true once any time had passed and the day was not
 marked, so the first visit after 09:00 showed the banner, marked the day, and 18:00 never came. A learner who
 deliberately chose 08:00 and 20:00 got only the first. Fix applied in PR #59 (QA-80), and its told times reworked in
-QA-90 and QA-93: `markNotified` adds the times it told to today's `toldMins` (`js/reminders.js:300-305`). `isDue` is
-true when a passed time is in none of today's three sets: told, moved from a told time, not owed
-(`js/reminders.js:234-256`). A record from before the set is read into it (its threshold, or its day mark alone), and so
-is a round-2 `toldMins`, so nobody is told twice on the day it ships (`js/reminders.js:97-107`, `:116-121`). The second
-field is empty unless chosen (`index.html:1027`, `js/app.js:8624`), and the way in names every time
-(`js/app.js:8658-8679`). Run again on this branch, 08:00 and 20:00 both come due once. Trade-off of the fix: a learner
-told at 08:00 who has not practised is told again at 20:00, which is what two times ask for. One half remains: the
-calendar file is still built from the first time only (`js/app.js:8929-8936`, `js/reminders.js:305-308`); writing one
-event per time would close it. After Pro lapses the stored second time is silent and not named, kept through any save of
-the dialog, which says it is paused, and it reminds again with Pro (QA-87, QA-90).
+QA-90, QA-93 and QA-97: `markNotified` adds the times it told to today's `toldMins`, and while the plan is still
+settling the times owed on either plan (`js/reminders.js:304-325`). `isDue` is true when a passed time is in none of
+today's three sets: told, moved from a told time, not owed (`js/reminders.js:222-256`). A record from before the set is
+read into it (its threshold, or its day mark alone), and so is a round-2 `toldMins`, so nobody is told twice on the day
+it ships (`js/reminders.js:97-107`, `:116-121`). The second field is empty unless chosen (`index.html:1037`,
+`js/app.js:9240-9242`), and the way in names every time (`js/app.js:9318-9338`). Run again on this branch, 08:00 and
+20:00 both come due once. Trade-off of the fix: a learner told at 08:00 who has not practised is told again at 20:00,
+which is what two times ask for. One half remains: the calendar file is still built from the first time only
+(`js/app.js:9620-9627`, `js/reminders.js:617`); writing one event per time would close it. After Pro lapses the stored
+second time is silent and not named, kept through any save of the dialog, which says it is paused, and it reminds again
+with Pro (QA-87, QA-90).
 
 **SM-PTH-01. Two weekly goals disagree on the same week.** On Monday a learner sings one Mínimo of three steps, which
 records three automatic takes. Historial's "Tu progreso" says "Sesiones esta semana: 3 · meta 3" with the met styling,
@@ -1146,7 +1161,14 @@ inventory's scenario must find a labelled row for `breath:5`, and the other trac
 - **Told flag in one tab, banner in another** (R7). The browser's flag says told while a tab opened later shows no
   banner. Harmless by design: one reminder per time.
 - **Second time after a Pro lapse** (R7). Hidden field, silent, not named, kept through saves and said to be paused in
-  the dialog; it reminds again with Pro (QA-90). If it has passed when Pro returns that day, it is told once that day.
+  the dialog; it reminds again with Pro (QA-90). If it has passed when Pro returns that day, it is told once that day. A
+  licence still being renewed, or an account the worker has not answered yet, is no lapse: a reminder given in that
+  window also marks the second time told, and Inicio is drawn again when the plan comes back, so a Pro learner back
+  after the 72-hour licence ran out is told once for the evening (QA-97). If the plan then settles free, that second
+  time is not told that day even if Pro returns.
+- **A dialog left open while the clock passes a time** (R7). A time set before its minute stays owed through any later
+  save of that opening; one set, or switched on, after it is not owed. The moment is the time's entry into the fields,
+  not the save (QA-97).
 - **A record from before `toldMins`, or from before its three sets** (R7). Its `lastNotifiedSlot` is read as every
   time up to it told, and a day mark with no slot as the whole day (`js/reminders.js:97-107`). A `toldMins` written
   before QA-93, which held "not owed" marks too, is read as told, so a time switched on late and moved that same day

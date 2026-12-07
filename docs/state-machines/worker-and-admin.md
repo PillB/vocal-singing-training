@@ -646,11 +646,12 @@ stateDiagram-v2
 
 **Invariants.**
 - Exactly one gate block is visible, and the tools are visible only in `admin` (holds: `js/admin.js:867-896`).
-- Leaving `admin` through `showGate` always clears what was drawn (holds: `js/admin.js:886`, `:903-933`). Since QA-85 a
+- Leaving `admin` through `showGate` always clears what was drawn (holds: `js/admin.js:919`, `:936-966`). Since QA-85 a
   session that changes outside this tab is followed: `account.js` reads storage again on the `storage` event and on a
-  return from the back-forward cache, and `admin.js` runs `boot()` again on a followed change (`js/admin.js:2464-2466`),
-  which draws the gate for the session held now. `admin-layouts.js` has no listener, and `sync.js` is not loaded here
-  (`admin.html:314-317`, P48-24). See SM-ADM-07.
+  return from the back-forward cache, and `admin.js` runs `boot()` again on a followed change (`js/admin.js:2475-2477`),
+  which draws the gate for the session held now; only the newest boot draws, so one still waiting on its `/v1/me`, its
+  probe or the sign-in methods when the page follows draws nothing (QA-95, `bootSeq`, `js/admin.js:1020-1056`).
+  `admin-layouts.js` has no listener, and `sync.js` is not loaded here (`admin.html:314-317`, P48-24). See SM-ADM-07.
 - A 401 ends only the session it was answered for. Holds: `api()` notes the token each request was sent with
   (`js/admin.js:817-823`), and `refusedText` passes it to `VTAccount.refused` (`:845-858`). When the page holds another
   session by then, the page says "No se hizo: se envió con la sesión anterior, que ya se cerró. Vuelve a intentarlo."
@@ -1256,7 +1257,8 @@ Actions minutes, and a push run that a newer push supersedes runs to the end.
 - **Table unfinished** (WA11). Reported to nobody on either path (`workers/entitlements/src/index.js:877-882`,
   `js/admin.js:1544-1551`). Harmless while a later run finishes it; not harmless if a table stays behind every night.
 - **Admin tools after a sign-out elsewhere** (AD1 `admin`). Gone since QA-85: the gate is drawn again when `account.js`
-  follows the sign-out, which clears the last lookups (SM-ADM-07).
+  follows the sign-out, which clears the last lookups (SM-ADM-07), and since QA-95 a boot still waiting when the page
+  follows draws nothing over the newer boot's gate (`bootSeq`).
 - **Grant `scheduled`** (AD3). Every writer starts a grant now (`workers/entitlements/src/grants.js:331`, `:561-571`,
   `:708-718`), yet a label, a revoke rule, a count bucket and a list filter exist for it
   (`js/admin.js:807`, `:1219`, `workers/entitlements/src/grants.js:456-458`, `:502`). Unreachable; harmless dead code.

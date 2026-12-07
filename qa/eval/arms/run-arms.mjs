@@ -408,7 +408,7 @@ async function runBrowser(jobs, results, wavDir, opts) {
     delayMs: median(lagDiff),
     lagDiffMs: { min: Math.min(...lagDiff), max: Math.max(...lagDiff) },
     realTimeFactor: Math.max(0, sum(cpuOn, "cpuSec") - sum(cpuOff, "cpuSec")) / sum(cpuOn, "audioSec"),
-    alignment: { minR: Math.min(...on.map((x) => x.r)), medianR: median(on.map((x) => x.r)), retakes: [...on, ...off].reduce((n, x) => n + x.tries - 1, 0), captures: on.length + off.length },
+    alignment: { minR: Math.min(...on.map((x) => x.r)), medianR: median(on.map((x) => x.r)), offMinR: Math.min(...off.map((x) => x.r)), retakes: [...on, ...off].reduce((n, x) => n + x.tries - 1, 0), captures: on.length + off.length },
     settings: on[0]?.settings
   };
 }

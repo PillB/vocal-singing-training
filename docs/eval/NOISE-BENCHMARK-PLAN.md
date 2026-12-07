@@ -385,3 +385,26 @@ it does in the app. The trade-off, stated on the card: a live use of PESTO
 needs a gain stage in front of it that holds this level, which the arms
 do not model, and the whole-mixture level uses audio a live gain stage
 would not yet have. The criteria, the bar and the folds are unchanged.
+
+## 14. Amendment, 2026-12-07: Chrome NS captures that slip, before the full arms run
+
+A quick Chrome NS run (two test singers, not reported) lost 7.5 points of
+the game's verdict on clean singing, where noise suppression has nothing to
+remove. Captured again with suppression off, two of four clean recordings
+did not match their own file (r 0.53 and 0.15) yet scored a better verdict
+than the file itself, which no copy of a file can do. Matched second by
+second, one had dropped a 10 ms buffer at 14 s (every later sample 480
+early) and the other had started 16 ms into the file, before the lag search,
+which only looked forward, could see it. Both happened while the machine's
+four cores were busy; the other two matched at r 1.000 with the file's own
+verdict. Readings judged at the wrong moments, not the suppressor, made the
+loss.
+
+So a capture is now aligned from 100 ms before the file's start, each
+second of it is matched against the mixture at the one lag, and a capture
+that slips by more than 2 samples anywhere is taken again (at most five
+takes; the report counts retakes). The suppression-off captures of the
+clean recordings must then match their files (the report's `offMinR`),
+which is what lets the shipped detector on the mixture stand for the
+capture path without suppression. The full run captures on an otherwise
+idle machine. The criteria are unchanged.

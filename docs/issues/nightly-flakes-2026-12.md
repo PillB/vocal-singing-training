@@ -37,7 +37,8 @@ without a Refresh: 2 rows. Product behaviour is right; the test's premise was wr
   before another admin makes a code.
 - Reproduction (in the test, every run): the reading after the cancel is held until another admin
   has made a code (or 1.5 s pass). Old sequence: 10 of 10 red, "Expected: 1, Received: 2", the
-  nightly's own error. Fixed: 10 of 10 green here.
+  nightly's own error. Fixed: 10 of 10 green here, and 50 of 50 on ubuntu-24.04 (flake repeat run
+  47877597258, 7b2d997): a failure rate below 7.1 % (Wilson 95 %). Target removed.
 - New mutant SP17 (splits): the cancel no longer reads the list again. The old test let it survive;
   the new one kills it.
 
@@ -95,7 +96,9 @@ glided on to 226 or 418 after it.
 true })`. It now checks, before the app runs, that the saved state and the restarted browser hold
 every record the old page had, so a loss in carrying fails as the harness's and a loss in the app
 fails as the app's (the nightly read "recordings: 0" with no way to tell). Planted control: emptying
-the carried records turns that check red by name. CI runs pending.
+the carried records turns that check red by name. 50 of 50 green on ubuntu-24.04 (run 47877597258):
+it does not fail alone, so the cause is in the load of a full shard, not found yet. The target stays
+until the check names a carrying loss or the app's, on a red night.
 
 ### 5. Shard time: shards cut by count, not by time
 

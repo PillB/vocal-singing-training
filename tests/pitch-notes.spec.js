@@ -94,12 +94,12 @@ async function singNotes(page, id, n, maxMs) {
   await page.locator("#btn-practice-stop").click();
 }
 
-/** The take as History keeps it, after a one-tap rating. */
-async function savedTake(page, id) {
+/** The take as History keeps it, after a one-tap rating; `takes` is how many takes the exercise then has. */
+async function savedTake(page, id, takes = 1) {
   const rate = page.locator('.rate-btn[data-feel="ok"]');
-  if (await rate.isVisible().catch(() => false)) await rate.click();
-  else await page.evaluate(() => window.VTApp.getState().sessionPractice && document.querySelector('.rate-btn[data-feel="ok"]')?.click());
-  await page.waitForFunction((x) => !!window.VTStorage.getProgress()?.[x]?.history?.[0]?.pitch, id, { timeout: 5000 }).catch(() => {});
+  await expect(rate, "precondition: the card asks how the take went").toBeVisible();
+  await rate.click();
+  await page.waitForFunction(([x, n]) => (window.VTStorage.getProgress()?.[x]?.history || []).length >= n, [id, takes], { timeout: 5000 });
   return page.evaluate((x) => {
     const h = window.VTStorage.getProgress()?.[x]?.history?.[0] || null;
     return h && { pitch: h.pitch || null, notes: window.VTPitchCheck.unpackNotes(h.pitch ? h.pitch.notes : []) };
@@ -161,7 +161,7 @@ test.describe("Pitch takes keep every note as sung", () => {
     });
     expect(st.timedOut, "45, 60 and 100 c ran out of time").toBeGreaterThanOrEqual(3);
     expect(st.rows).toMatch(/sin fijar en 5 s: \d/);
-    expectStored(await savedTake(page, "s10-five-note"), offs, { lockedUpTo: 20 });
+    expectStored(await savedTake(page, "s10-five-note", 2), offs, { lockedUpTo: 20 });
     const compare = page.locator("#score-result .score-compare");
     await expect(compare, "precondition: the take is compared with the one before").toContainText("1.0");
     await expect(compare, "a take score, sung with help, carries no up or down arrow").not.toContainText(/[↑↓]/);

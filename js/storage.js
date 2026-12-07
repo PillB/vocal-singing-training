@@ -206,6 +206,28 @@
     return { v: 1, n: rows.length, notes: rows.slice(0, 64) };
   }
 
+  /**
+   * What a synced bag writes, in this order: its field, its key and, for a
+   * list, how many entries it keeps (an object field has no limit).
+   */
+  const SYNC_FIELDS = [
+    ["progress", LS.progress],
+    ["weekPlan", LS.weekPlan],
+    ["reviews", LS.reviews, 40],
+    ["holdLogs", LS.holdLogs, 100],
+    ["goals", LS.goals],
+    ["achievements", LS.achievements],
+    ["days", LS.days],
+    ["loop", LS.loop],
+    ["pitchChecks", LS.pitchChecks, 24]
+  ];
+
+  /** A bag field as it is written: a list cut to `max`, an object as it is, anything else undefined (not written). */
+  function syncValue(v, max) {
+    if (max) return Array.isArray(v) ? v.slice(0, max) : undefined;
+    return v && typeof v === "object" ? v : undefined;
+  }
+
   const Storage = {
     MAX_PROFILES_FREE,
     MAX_PROFILES_PRO,
@@ -556,21 +578,10 @@
     writeSyncBag(bag, profileId) {
       if (!bag || typeof bag !== "object") return { ok: false };
       const key = (base) => scopedKey(base, profileId || this.getActiveProfileId());
-      if (bag.progress && typeof bag.progress === "object") {
-        write(key(LS.progress), bag.progress);
-      }
-      if (bag.weekPlan && typeof bag.weekPlan === "object") {
-        write(key(LS.weekPlan), bag.weekPlan);
-      }
-      if (Array.isArray(bag.reviews)) write(key(LS.reviews), bag.reviews.slice(0, 40));
-      if (Array.isArray(bag.holdLogs)) write(key(LS.holdLogs), bag.holdLogs.slice(0, 100));
-      if (bag.goals && typeof bag.goals === "object") write(key(LS.goals), bag.goals);
-      if (bag.achievements && typeof bag.achievements === "object") {
-        write(key(LS.achievements), bag.achievements);
-      }
-      if (bag.days && typeof bag.days === "object") write(key(LS.days), bag.days);
-      if (bag.loop && typeof bag.loop === "object") write(key(LS.loop), bag.loop);
-      if (Array.isArray(bag.pitchChecks)) write(key(LS.pitchChecks), bag.pitchChecks.slice(0, 24));
+      SYNC_FIELDS.forEach(([field, base, max]) => {
+        const v = syncValue(bag[field], max);
+        if (v !== undefined) write(key(base), v);
+      });
       return { ok: true };
     },
 

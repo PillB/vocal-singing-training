@@ -1422,30 +1422,44 @@
     const g = reviewGeo(geo, plan);
     drawTrace(ctx, g, m.trace.pts, { alpha: listening ? 0.4 : 1 });
     const at = drawNowDot(ctx, g, m.trace.pts, { ring: listening ? 0 : m.lock });
-    if (!m.review && m.phase === "sing") drawDirection(ctx, g, at, m.dir);
-    const total = m.slots.length;
-    // A note whose 5 s ran out moved on but was not locked
-    const done = m.slots.filter((s) => s.state === "done" && !(s.res && s.res.timedOut)).length;
-    const n = m.noteLabel;
-    let left;
-    let leftColor = C.text;
-    if (m.review) left = [L(`Fijaste ${done} de ${total}`, `You locked ${done} of ${total}`)];
-    else if (m.phase === "done") {
-      left = [L("✓ Ronda completa", "✓ Round complete")];
-      leftColor = C.done;
-    } else if (listening) left = [L(`Escucha ${n}… luego canta`, `Listen to ${n}… then sing`), L(`Escucha ${n}…`, `Listen: ${n}…`)];
-    else left = [L(`Canta ${n} y sostenlo`, `Sing ${n} and hold it`), L(`Canta ${n}`, `Sing ${n}`)];
-    const right = m.review ? [] : [L(`fijadas ${done}/${total}`, `locked ${done}/${total}`), `${done}/${total}`];
-    header(ctx, geo, left, right, { leftColor });
-    if (listening && !m.review) earCue(ctx, g, m);
-    const items = m.slots.map((s) => ({
-      label: s.state === "done" && s.res ? `${s.label} ${s.res.octave ? "8va" : s.res.cents != null ? fmtCents(s.res.cents) : "—"}` : s.label,
-      short: s.label,
-      done: s.state === "done" && !(s.res && s.res.timedOut)
-    }));
+    const words = matchWords(m);
+    header(ctx, geo, words.left, words.right, { leftColor: words.leftColor });
+    matchCues(ctx, g, at, m);
+    const items = m.slots.map((s) => ({ label: slotText(s), short: s.label, done: landed(s) }));
     if (!m.review) stepRow(ctx, geo, chipsY, items, m.idx, listening ? null : m.lock);
     else if (!plan || plan.mode === "side") stepRow(ctx, geo, chipsY, items, -1, null);
     drawReview(ctx, plan);
+  }
+
+  /** An s9 slot the learner locked: a note whose 5 s ran out moved on, but was not locked. */
+  function landed(s) {
+    return s.state === "done" && !(s.res && s.res.timedOut);
+  }
+
+  /** An s9 chip's words: the note, and once it is over its offset ("8va", the cents, or "—" with no reading). */
+  function slotText(s) {
+    if (s.state !== "done" || !s.res) return s.label;
+    const r = s.res;
+    return `${s.label} ${r.octave ? "8va" : r.cents != null ? fmtCents(r.cents) : "—"}`;
+  }
+
+  /** While it runs: "sube/baja" once you sing outside the band, the sound waves while the reference rings. */
+  function matchCues(ctx, g, at, m) {
+    if (m.review) return;
+    if (m.phase === "sing") drawDirection(ctx, g, at, m.dir);
+    if (m.phase === "listen") earCue(ctx, g, m);
+  }
+
+  /** s9's header: what to do now (or the round's count after Stop) and the locked count. */
+  function matchWords(m) {
+    const total = m.slots.length;
+    const done = m.slots.filter(landed).length;
+    const n = m.noteLabel;
+    const right = m.review ? [] : [L(`fijadas ${done}/${total}`, `locked ${done}/${total}`), `${done}/${total}`];
+    if (m.review) return { left: [L(`Fijaste ${done} de ${total}`, `You locked ${done} of ${total}`)], right, leftColor: C.text };
+    if (m.phase === "done") return { left: [L("✓ Ronda completa", "✓ Round complete")], right, leftColor: C.done };
+    if (m.phase === "listen") return { left: [L(`Escucha ${n}… luego canta`, `Listen to ${n}… then sing`), L(`Escucha ${n}…`, `Listen: ${n}…`)], right, leftColor: C.text };
+    return { left: [L(`Canta ${n} y sostenlo`, `Sing ${n} and hold it`), L(`Canta ${n}`, `Sing ${n}`)], right, leftColor: C.text };
   }
 
   /** While the reference rings: sound waves by the target lane and a countdown ring. */

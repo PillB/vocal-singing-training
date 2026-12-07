@@ -1,5 +1,26 @@
 # Release ledger — 2026-11-26
 
+## Unaided pitch check and uncensored pitch notes — 2026-12-07
+
+Branch `claude/project-thread-ujyu0f` (thread 7 of the 2026-12-07 plan), from
+main `1421c88`, merged with `a0510fe`. Design record:
+[docs/69](69-PITCH-CHECK.md). Not deployed; the PR waits for the merges its
+brief names (four or fewer open PRs, after #76's bundles).
+
+| Field | Entry |
+| --- | --- |
+| Screen / mode | Historial card and dialog "Chequeo de afinación" (new); s9 pitchMatch, s10/s16 scaleSteps, s7 humTargets; score card of pitch exercises; Pro tip. |
+| Evidence | s9/s10 with a synthetic singer 45–100 c off: on main no note locked, the take stored no pitch number and s9 waited on note 3 for ever (browser test red on main for that reason, mutant PU4). |
+| Impact | The app could not show that anyone sings more in tune (critic gap 9); the learners most off pitch were invisible in their own data. |
+| Root cause | The only stored pitch number was the gate's in-band median, which exists only for notes that lock inside ±35–40 c; every learning claim came from take scores sung with feedback on screen. Shared path: every mode on `NoteGate` + "advance on lock". |
+| Fix | A 3-minute SSAP-style check with no feedback (5 voice-model + 5 piano single pitches, 6 four-note patterns), target-blind per-note measurement, abstention, MDC-gated comparison, packed records (about 2 KB, 12 + baseline). s9/scales: a 5 s time-out from the first sung frame and every note stored as raw cents. The check alone drives the pitch score card's arrow and the Pro tip. |
+| Rejected routes | (a) Widen the gates to ±100 c: still a gate, still the target as a prior, and practice locks would mean nothing. (b) Score learning from take scores with a threshold: those takes are sung with help on screen. (c) Store traces: 40× the size for no outcome gain. |
+| Failed hypotheses | Median of the central half (the SSAP's): up to 4.5 c vibrato bias on synthetic voices; replaced by the trimmed mean (1.7 c). Time split of patterns for three notes sung as four: shifted notes; now only segments long enough for two notes split. |
+| Tests | tests/node/pitch-check.test.mjs (16), tests/node/pitch-check-focus.test.mjs (3), tests/pitch-check.spec.js (5), tests/pitch-notes.spec.js (2): Chromium 1243 headless (Playwright 1.61.1), Node 22. |
+| Negative controls | 20 Node mutants (PK1–PK20) and 12 browser mutants (PU1–PU12) in `qa/mutants/pitch-check.mjs`, all killed locally; sets `pitchcheck` (node-mutation job) and `pitchcheckui` (mutation matrix). |
+| Trade-offs | docs/69 section 8: shortened SSAP, synthetic voice model, synthetic (provisional) MDC95 18 c, mean instead of median, abstention over imputation, bleed flagged not cleaned, 5 s time-out, 14-day repeat, retest familiarity. |
+| Remaining gate | Validity and the real MDC need Pablo's pilot (docs/69 section 10). Real microphones, phones and rooms untested; the CI rate for `pitchcheck` is a local estimate until its first job is timed. |
+
 ## Feature completion follow-up — 2026-11-27
 
 The subsequent [recent-PR red-team round](60-FEATURE-COMPLETION-2026-11-27.md)

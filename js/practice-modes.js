@@ -4932,14 +4932,7 @@
       const kit = st.kit;
       const now = performance.now();
       const pv = pzHighway();
-      // The learner's octave moved (auto range or the ± buttons): same step, new pitch
-      const sh = kit.octaveShift();
-      if (sh !== st.shift) {
-        st.shift = sh;
-        if (pv && pv.setDisplay) pv.setDisplay(pzStones.display(st));
-        pzStones.step(mode, false);
-        st.ownSoundUntil = now + 4000;
-      }
+      pzStones.reshift(mode, now);
       pzOwnSound(st, () => pzPlay(st.wantMidi, st.cfg.refSec));
       const rel = st.level ? st.level.feed(frame) : null;
       const f = frame.rawFreq;
@@ -4952,13 +4945,28 @@
       if (pv && pv.setQueueProgress) pv.setQueueProgress(st.gate.frac);
       st.viz.frac = st.gate.frac;
       st.viz.dir = st.gate.direction();
-      if (st.cfg.kind === "hum" && rel != null && rel > 6 && st.gate.cents != null) st.softUntil = now + 1800;
+      pzStones.softCue(st, rel, now);
       if (locked || pzNoteDue(st.cur, now)) pzStones.advance(mode, seq, now, !locked);
       pzStones.words(mode, now);
       if (now - st.lastPanel > 150) {
         st.lastPanel = now;
         pzStones.panel(mode);
       }
+    },
+    /** The learner's octave moved (auto range or the ± buttons): same step, new pitch. */
+    reshift(mode, now) {
+      const st = mode.state;
+      const sh = st.kit.octaveShift();
+      if (sh === st.shift) return;
+      st.shift = sh;
+      const pv = pzHighway();
+      if (pv && pv.setDisplay) pv.setDisplay(pzStones.display(st));
+      pzStones.step(mode, false);
+      st.ownSoundUntil = now + 4000;
+    },
+    /** Humming louder than 6 dB over your own median: "más suave" for a while. */
+    softCue(st, rel, now) {
+      if (st.cfg.kind === "hum" && rel != null && rel > 6 && st.gate.cents != null) st.softUntil = now + 1800;
     },
     /** Step i is done: locked inside the band, or its 5 s ran out. Either way the note is kept as sung. */
     advance(mode, seq, now, timedOut) {
@@ -6289,22 +6297,42 @@
     onFrame(frame) {
       const st = this.state;
       if (!st.viz || !st.kit) return;
-      const kit = st.kit;
       const now = performance.now();
       const pv = pzHighway();
       const game = pv && pv.game;
-      const rel = st.level ? st.level.feed(frame) : null;
-      const f = frame.rawFreq;
-      st.trace.push(now, f && frame.sounding !== false ? kit.hzToMidi(f) : null, rel, 0);
+      const rel = this._trace(frame, now);
       if (!game || !game.challengeNotes || !game.challengeNotes.length) {
-        // Challenge turned off: free matching against the reference lane
-        if (pv && pv.display && pv.display.gameHold) pv.setDisplay({ gameHold: false });
-        st.viz.phase = "sing";
-        st.viz.noteLabel = pv && pv.targetFreq ? kit.noteName(kit.hzToMidi(pv.targetFreq)) : "—";
-        st.viz.lock = game ? game.lockProgress || 0 : 0;
+        this._free(pv, game);
         return;
       }
-      // A new round (the app's, or "Another round")
+      this._follow(game, now);
+      // Locked by the game (800 ms inside ±35¢), or its time ran out: the note's result
+      while (game.challengeIndex > st.idx && st.idx < st.notes.length) this._done(now);
+      if (st.idx >= st.notes.length) this._roundOver(pv);
+      else if (st.viz.phase === "listen") this._listen(pv, now);
+      else this._sing(game, frame, rel, now);
+      this._panel(pv, game, now);
+    },
+    /** The line of your voice, and your level against your own median. */
+    _trace(frame, now) {
+      const st = this.state;
+      const rel = st.level ? st.level.feed(frame) : null;
+      const f = frame.rawFreq;
+      st.trace.push(now, f && frame.sounding !== false ? st.kit.hzToMidi(f) : null, rel, 0);
+      return rel;
+    },
+    /** Challenge turned off: free matching against the reference lane. */
+    _free(pv, game) {
+      const st = this.state;
+      if (pv && pv.display && pv.display.gameHold) pv.setDisplay({ gameHold: false });
+      st.viz.phase = "sing";
+      st.viz.noteLabel = pv && pv.targetFreq ? st.kit.noteName(st.kit.hzToMidi(pv.targetFreq)) : "—";
+      st.viz.lock = game ? game.lockProgress || 0 : 0;
+    },
+    /** A new round (the app's, or "Another round"), or a new octave: the slots and the aim follow. */
+    _follow(game, now) {
+      const st = this.state;
+      const kit = st.kit;
       if (game.challengeNotes !== st.notes) {
         st.notes = game.challengeNotes;
         st.idx = game.challengeIndex;
@@ -6317,49 +6345,51 @@
         st.viz.slots.forEach((s, i) => (s.label = kit.noteName(this._midi(i))));
         if (st.idx < st.notes.length) this._aim(now);
       }
-      // Locked by the game (800 ms inside ±35¢), or its time ran out: the note's result
-      while (game.challengeIndex > st.idx && st.idx < st.notes.length) this._done(now);
-      if (st.idx >= st.notes.length) {
-        if (st.viz.phase !== "done") {
-          st.viz.phase = "done";
-          if (pv && pv.setNoteQueue) pv.setNoteQueue(null);
-          const b = this.$("[data-again]");
-          if (b) b.hidden = false;
-        }
-      } else if (st.viz.phase === "listen") {
-        st.viz.listenFrac = (now - st.listenFrom) / PZ_LISTEN_MS;
-        if (now - st.listenFrom >= PZ_LISTEN_MS) {
-          st.viz.phase = "sing";
-          st.singFrom = now;
-          if (pv && pv.setDisplay) pv.setDisplay({ gameHold: false });
-        }
-      } else {
-        st.gate.feed(frame, rel);
-        pzNoteFeed(st.cur, frame, now);
-        st.viz.dir = st.gate.direction();
-        const m = this._midi(st.idx);
-        pzTarget(m, frame);
-        // 5 s of singing without a lock: on to the next note, this one kept as sung
-        if (pzNoteDue(st.cur, now) && typeof game.timeOutChallengeNote === "function") {
-          st.timeoutIdx = st.idx;
-          game.timeOutChallengeNote();
-        }
+    },
+    _roundOver(pv) {
+      const st = this.state;
+      if (st.viz.phase === "done") return;
+      st.viz.phase = "done";
+      if (pv && pv.setNoteQueue) pv.setNoteQueue(null);
+      const b = this.$("[data-again]");
+      if (b) b.hidden = false;
+    },
+    /** The reference rings: after PZ_LISTEN_MS, sing. */
+    _listen(pv, now) {
+      const st = this.state;
+      st.viz.listenFrac = (now - st.listenFrom) / PZ_LISTEN_MS;
+      if (now - st.listenFrom < PZ_LISTEN_MS) return;
+      st.viz.phase = "sing";
+      st.singFrom = now;
+      if (pv && pv.setDisplay) pv.setDisplay({ gameHold: false });
+    },
+    /** Singing: the gate, the note as sung, the aim; 5 s without a lock moves on, the note kept as sung. */
+    _sing(game, frame, rel, now) {
+      const st = this.state;
+      st.gate.feed(frame, rel);
+      pzNoteFeed(st.cur, frame, now);
+      st.viz.dir = st.gate.direction();
+      pzTarget(this._midi(st.idx), frame);
+      if (pzNoteDue(st.cur, now) && typeof game.timeOutChallengeNote === "function") {
+        st.timeoutIdx = st.idx;
+        game.timeOutChallengeNote();
       }
+    },
+    /** The lock ring and the "n / 8" count: throttled, but a new lock shows at once (the canvas already counts it). */
+    _panel(pv, game, now) {
+      const st = this.state;
       st.viz.lock = game.lockProgress || 0;
       if (pv && pv.setQueueProgress) pv.setQueueProgress(st.viz.phase === "sing" ? st.viz.lock : 0);
-      // Throttled, but a new lock shows at once (the canvas already counts it)
-      if (now - st.lastPanel > 150 || st.panelIdx !== st.idx) {
-        st.lastPanel = now;
-        st.panelIdx = st.idx;
-        const s = this.$("[data-s]");
-        const t = `${Math.min(st.idx, st.notes.length)} / ${st.notes.length}`;
-        if (s && s.textContent !== t) s.textContent = t;
-      }
+      if (now - st.lastPanel <= 150 && st.panelIdx === st.idx) return;
+      st.lastPanel = now;
+      st.panelIdx = st.idx;
+      const el = this.$("[data-s]");
+      const t = `${Math.min(st.idx, st.notes.length)} / ${st.notes.length}`;
+      if (el && el.textContent !== t) el.textContent = t;
     },
     onStop() {
       const st = this.state;
       if (!st.viz || !st.kit) return { patches: {}, summary: "" };
-      const kit = st.kit;
       const pv = pzHighway();
       if (pv && pv.setNoteQueue) pv.setNoteQueue(null);
       const res = st.results;
@@ -6367,39 +6397,41 @@
       // (a learner 60 c off was "no note locked yet"); stability and settle
       // time from the locked notes' holds, as before
       const sung = pzSungStats(st.sung);
-      const medAbs = sung.medAbs;
       const sds = res.map((r) => r.sd).filter(Number.isFinite);
       const sd = sds.length ? Math.round(pzMedian(sds)) : null;
-      const rows = [];
-      if (sung.n) {
-        rows.push(L(`Afinación: a ${medAbs}¢ del centro, en mediana de ${sung.n} notas (aprox.)`, `Accuracy: ${medAbs}¢ from the centre, median of ${sung.n} notes (approx.)`));
-        rows.push(
-          Math.abs(sung.signed) >= 8
-            ? L(`Tiendes a quedar ${sung.signed > 0 ? "alto" : "bajo"} (${kit.fmtCents(sung.signed)})`, `You lean ${sung.signed > 0 ? "sharp" : "flat"} (${kit.fmtCents(sung.signed)})`)
-            : L("Sin tendencia alta ni baja", "No sharp or flat lean")
-        );
-        if (st.timedOut) rows.push(L(`${pzPl(st.timedOut, "nota no se fijó", "notas no se fijaron")} en 5 s: cuentan como las cantaste`, `${pzPl(st.timedOut, "note", "notes")} did not lock in 5 s: counted as you sang them`));
-        if (sd != null) rows.push(L(`Estabilidad: ±${sd}¢ mientras sostienes`, `Stability: ±${sd}¢ while you hold`));
-        const settle = pzMedian(res.map((r) => r.settleMs).filter(Number.isFinite));
-        if (settle != null) rows.push(L(`Llegas a la nota en ~${pzSec(settle / 1000)} tras escuchar`, `You reach the note in ~${pzSec(settle / 1000)} after listening`));
-      } else {
-        rows.push(L("Ninguna nota fijada todavía: escucha la nota entera y luego cántala suave", "No note locked yet: hear the whole note, then sing it softly"));
-      }
-      st.viz.summary = rows;
+      st.viz.summary = this._review(sung, sd);
       st.viz.review = true;
       const patches = {};
       if (st.locks > 0) patches.matches = st.locks;
-      if (sung.n >= 3) patches.accuracy = pzScale(medAbs, [8, 15, 25]);
+      if (sung.n >= 3) patches.accuracy = pzScale(sung.medAbs, [8, 15, 25]);
       if (res.length >= 3 && sd != null) patches.precision = pzScale(sd, [8, 14, 22]);
+      return { patches, summary: this._summary(sung.medAbs, sd), pitchNotes: pzPackNotes(st.sung) };
+    },
+    /** The review after Stop: offset and lean over every note sung, notes that did not lock, stability, settle time. */
+    _review(sung, sd) {
+      const st = this.state;
+      const kit = st.kit;
+      if (!sung.n) return [L("Ninguna nota fijada todavía: escucha la nota entera y luego cántala suave", "No note locked yet: hear the whole note, then sing it softly")];
+      const up = sung.signed > 0;
+      const rows = [
+        L(`Afinación: a ${sung.medAbs}¢ del centro, en mediana de ${sung.n} notas (aprox.)`, `Accuracy: ${sung.medAbs}¢ from the centre, median of ${sung.n} notes (approx.)`),
+        Math.abs(sung.signed) >= 8
+          ? L(`Tiendes a quedar ${up ? "alto" : "bajo"} (${kit.fmtCents(sung.signed)})`, `You lean ${up ? "sharp" : "flat"} (${kit.fmtCents(sung.signed)})`)
+          : L("Sin tendencia alta ni baja", "No sharp or flat lean")
+      ];
+      if (st.timedOut) rows.push(L(`${pzPl(st.timedOut, "nota no se fijó", "notas no se fijaron")} en 5 s: cuentan como las cantaste`, `${pzPl(st.timedOut, "note", "notes")} did not lock in 5 s: counted as you sang them`));
+      if (sd != null) rows.push(L(`Estabilidad: ±${sd}¢ mientras sostienes`, `Stability: ±${sd}¢ while you hold`));
+      const settle = pzMedian(st.results.map((r) => r.settleMs).filter(Number.isFinite));
+      if (settle != null) rows.push(L(`Llegas a la nota en ~${pzSec(settle / 1000)} tras escuchar`, `You reach the note in ~${pzSec(settle / 1000)} after listening`));
+      return rows;
+    },
+    /** The one-line summary under the time. */
+    _summary(medAbs, sd) {
+      const st = this.state;
       const miss = st.timedOut ? L(` · ${st.timedOut} sin fijar`, ` · ${st.timedOut} not locked`) : "";
-      return {
-        patches,
-        summary: L(
-          `${st.locks} notas fijadas${miss}${medAbs != null ? ` · a ${medAbs}¢ del centro` : ""}${sd != null ? ` · ±${sd}¢` : ""} (aprox.)`,
-          `${st.locks} notes locked${miss}${medAbs != null ? ` · ${medAbs}¢ from centre` : ""}${sd != null ? ` · ±${sd}¢` : ""} (approx.)`
-        ),
-        pitchNotes: pzPackNotes(st.sung)
-      };
+      const off = medAbs != null ? L(` · a ${medAbs}¢ del centro`, ` · ${medAbs}¢ from centre`) : "";
+      const spread = sd != null ? ` · ±${sd}¢` : "";
+      return L(`${st.locks} notas fijadas${miss}${off}${spread} (aprox.)`, `${st.locks} notes locked${miss}${off}${spread} (approx.)`);
     }
   });
 

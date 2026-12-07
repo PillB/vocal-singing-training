@@ -27,12 +27,6 @@
     },
     {
       "file": "js/app.js",
-      "sha": "5a0ed532040d91687fe17a831ed7e8318d7b667848187c2c23abeb00632ce394",
-      "complexity": 18,
-      "name": "Async function 'onChallengeNoteLocked'"
-    },
-    {
-      "file": "js/app.js",
       "sha": "bf50749a2909998ed32e92fe49d07586a2ef24aa689ead139d0f184fc5fde8c5",
       "complexity": 45,
       "name": "Async function 'renderAbResults'"
@@ -63,21 +57,9 @@
     },
     {
       "file": "js/app.js",
-      "sha": "fd51c793293c338bb53e96ab8f2169b8e6816ecae60c3c6c7b93893afa17ebaa",
-      "complexity": 28,
-      "name": "Function 'paintScore'"
-    },
-    {
-      "file": "js/app.js",
       "sha": "b72a035149d92f5f369249304286355cbb27ebb1ef94d62787d1e100e471926d",
       "complexity": 18,
       "name": "Function 'progressionKeysFor'"
-    },
-    {
-      "file": "js/app.js",
-      "sha": "363bf07bd72ef112f983071d50a3eeeb310fce6bec5d53ad43eb9c5255dafba2",
-      "complexity": 20,
-      "name": "Function 'recordPracticeIfDue'"
     },
     {
       "file": "js/app.js",
@@ -417,12 +399,6 @@
     },
     {
       "file": "js/practice-modes.js",
-      "sha": "771c65b66e4c43a3b1d8c0105591160f1ff01e4071e0d260f35c7d4a0759a43b",
-      "complexity": 24,
-      "name": "Method 'frame'"
-    },
-    {
-      "file": "js/practice-modes.js",
       "sha": "a58f4dba052bdd60fa2c5a4318a966164483e92a56f213bbb4c42a90a390c5a2",
       "complexity": 35,
       "name": "Method 'frame'"
@@ -531,12 +507,6 @@
     },
     {
       "file": "js/practice-modes.js",
-      "sha": "f9a75d66f97f5a85f09306491221f5156a6b4c2fc513e94f035123c014400d95",
-      "complexity": 45,
-      "name": "Method 'onFrame'"
-    },
-    {
-      "file": "js/practice-modes.js",
       "sha": "042339a91c04597308f5eaf4340422134a188492668d8d05d9b229cba4298584",
       "complexity": 36,
       "name": "Method 'onStop'"
@@ -573,12 +543,6 @@
     },
     {
       "file": "js/practice-modes.js",
-      "sha": "efd30a6a710a16e82c8cb11a4e56fedec344062553bc68cf37d4a21348c09530",
-      "complexity": 20,
-      "name": "Method 'onStop'"
-    },
-    {
-      "file": "js/practice-modes.js",
       "sha": "669f2541d88be13f9bd3dfcca6db60cd8d4afcaed5a7df24fce0b837f2708cb6",
       "complexity": 22,
       "name": "Method 'picture'"
@@ -593,12 +557,6 @@
       "file": "js/practice-modes.js",
       "sha": "83890f975e5ba80e176d39ba092c47d4e519441ab46f67ca6cbf2d48d5155a94",
       "complexity": 17,
-      "name": "Method 'stop'"
-    },
-    {
-      "file": "js/practice-modes.js",
-      "sha": "aa6ef5a127017bb57ade8b39d479dc1a9140d9176e17f965fac2088d2ab4f3d6",
-      "complexity": 26,
       "name": "Method 'stop'"
     },
     {
@@ -888,12 +846,6 @@
       "sha": "4d45f03fee905312734c61e8f2836a9595a23041b676a08f0cd49ea38edeaec5",
       "complexity": 26,
       "name": "Function 'pitchHold'"
-    },
-    {
-      "file": "js/scenes/pitch.js",
-      "sha": "a35e0c08958a6658a14d1651011de28f172bdf7376f0f404958c20876c8bfd52",
-      "complexity": 20,
-      "name": "Function 'pitchMatch'"
     },
     {
       "file": "js/scenes/pitch.js",
@@ -1260,12 +1212,6 @@
       "sha": "7e27c2c8470a789cdbd8c613d55ded51387e391c3ae912fbfb4c09643101f81a",
       "complexity": 26,
       "name": "Method 'feed'"
-    },
-    {
-      "file": "js/storage.js",
-      "sha": "d5206da3097bcf5553b5ded129b37b267d7745e14f52d4163cfead1ab1fdb429",
-      "complexity": 17,
-      "name": "Method 'writeSyncBag'"
     },
     {
       "file": "js/tour.js",

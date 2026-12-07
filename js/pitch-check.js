@@ -247,12 +247,12 @@
    * spread cents | null, flags, reason when not measured], flags 1 = its time
    * ran out, 4 = a pattern split by time (no clear steps). About 2 KB a check.
    */
-  function packCheckNote(n) {
-    const ok = !!n && n.status === "ok" && Number.isFinite(n.raw);
-    const flags = (n && n.timedOut ? 1 : 0) | (n && n.seg === "time" ? 4 : 0);
-    const row = [n ? n.target : null, ok ? n.raw : null, ok ? n.abs : null, Math.round((n && n.voicedMs) || 0), ok && Number.isFinite(n.spread) ? n.spread : null, flags];
-    if (!ok) row.push((n && n.reason) || "silence");
-    return row;
+  function packCheckNote(note) {
+    const n = note || {};
+    const flags = (n.timedOut ? 1 : 0) | (n.seg === "time" ? 4 : 0);
+    const voiced = Math.round(n.voicedMs || 0);
+    if (n.status !== "ok" || !Number.isFinite(n.raw)) return [n.target, null, null, voiced, null, flags, n.reason || "silence"];
+    return [n.target, n.raw, n.abs, voiced, Number.isFinite(n.spread) ? n.spread : null, flags];
   }
 
   /** A packed check note read back: the fields scoreNote gives, but `sung`. */

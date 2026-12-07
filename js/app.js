@@ -2939,13 +2939,38 @@
    * @param {string} source what ended or interrupted the run, for analytics
    * @returns {object|null} the history entry, or null when nothing was due
    */
-  function recordPracticeIfDue(source) {
-    const ex = state.exercise;
-    const sp = state.sessionPractice;
+  /** Seconds of this open to record now, or null when nothing new is due. */
+  function practiceDueSec(ex, sp) {
     if (!ex || !sp || sp.saved || !sp.everStarted) return null;
     const sec = Math.round(getPracticedSec());
     if (sec < practiceCreditSec(ex)) return null;
     if (sp.entryId && sec <= (sp.creditedSec || 0)) return null;
+    return sec;
+  }
+
+  /** The first record of a take (`inserted`), for analytics: counts and flags only, no audio, no notes. */
+  function trackPracticeRecorded(ex, source, sec, day, inserted) {
+    if (inserted) {
+      try {
+        window.VTAnalytics?.track?.("practice_recorded", {
+          exerciseId: ex.id,
+          source,
+          durationSec: sec,
+          structured: !!state.structured,
+          micro: !!state.microSession,
+          firstOfDay: !!day?.becameDay
+        });
+      } catch {
+        /* ignore */
+      }
+    }
+  }
+
+  function recordPracticeIfDue(source) {
+    const ex = state.exercise;
+    const sp = state.sessionPractice;
+    const sec = practiceDueSec(ex, sp);
+    if (sec == null) return null;
     let entry = null;
     try {
       entry = VTStorage.saveExerciseResult(ex.id, {
@@ -2966,20 +2991,7 @@
     sp.entryId = entry.id;
     sp.creditedSec = sec;
     const day = window.VTDays?.record?.({ exerciseId: ex.id, sec: delta, bump: inserted, source });
-    if (inserted) {
-      try {
-        window.VTAnalytics?.track?.("practice_recorded", {
-          exerciseId: ex.id,
-          source,
-          durationSec: sec,
-          structured: !!state.structured,
-          micro: !!state.microSession,
-          firstOfDay: !!day?.becameDay
-        });
-      } catch {
-        /* ignore */
-      }
-    }
+    trackPracticeRecorded(ex, source, sec, day, inserted);
     window.VTLoop?.onPractice?.({ exerciseId: ex.id, source, day, structured: !!state.structured });
     return entry;
   }
@@ -4355,14 +4367,24 @@
     }
   }
 
-  async function onChallengeNoteLocked(prevNote, nextNote, info) {
+  /** The toast for a challenge note that is over: locked, or (info.timedOut) its time ran out. */
+  function challengeToast(prevNote, nextNote, info) {
     // A note whose time ran out was not locked: the toast only names the next one
-    const timedOut = !!info?.timedOut;
-    toast(
-      nextNote
-        ? tt(timedOut ? "toast.timedNext" : "toast.lockedNext", { prev: prevNote, next: nextNote })
-        : tt(timedOut ? "toast.timedDone" : "toast.lockedDone", { prev: prevNote })
-    );
+    const key = info && info.timedOut ? (nextNote ? "toast.timedNext" : "toast.timedDone") : nextNote ? "toast.lockedNext" : "toast.lockedDone";
+    toast(tt(key, { prev: prevNote, next: nextNote }));
+  }
+
+  /** The accuracy slider from the game's time in tune, unless the mode measures it itself. */
+  function fillChallengeAccuracy() {
+    const accInput = $('#metrics-form [name="accuracy"]');
+    if (!accInput || accInput.type !== "range" || !state.pitchGame || getProfile(state.exercise)?.ownsMetrics) return;
+    const pct = state.pitchGame.accuracyPct();
+    accInput.value = pct >= 80 ? 5 : pct >= 60 ? 4 : pct >= 40 ? 3 : 2;
+    accInput.dispatchEvent(new Event("input"));
+  }
+
+  async function onChallengeNoteLocked(prevNote, nextNote, info) {
+    challengeToast(prevNote, nextNote, info);
     // Only retarget — highway range already locked to full challenge pool
     const nextS = effectiveNoteName(nextNote);
     if (nextS && VT_NOTE_FREQ[nextS]) {
@@ -4376,12 +4398,7 @@
       }
     }
     // fill accuracy metric from game
-    const accInput = $('#metrics-form [name="accuracy"]');
-    if (accInput && accInput.type === "range" && state.pitchGame && !getProfile(state.exercise)?.ownsMetrics) {
-      const pct = state.pitchGame.accuracyPct();
-      accInput.value = pct >= 80 ? 5 : pct >= 60 ? 4 : pct >= 40 ? 3 : 2;
-      accInput.dispatchEvent(new Event("input"));
-    }
+    fillChallengeAccuracy();
   }
 
   /** Human label for practice mode ids (toasts / chips — never show camelCase). */
@@ -6495,57 +6512,11 @@
     box.hidden = false;
     // A pitch exercise's progress arrow is the pitch check's, on its own line
     const checkHtml = pitchCheckLine(ex);
-    let compareHtml = "";
-    if (r.prevScore != null && result.score != null && Number.isFinite(Number(r.prevScore))) {
-      const a = Number(r.prevScore);
-      const b = Number(result.score);
-      const delta = b - a;
-      const arrow = checkHtml ? "→" : delta > 0.05 ? "↑" : delta < -0.05 ? "↓" : "→";
-      compareHtml = `<p class="score-compare">${tt("retain.compare", {
-        prev: a.toFixed(1),
-        next: b.toFixed(1),
-        arrow
-      })}</p>`;
-    }
+    const compareHtml = scoreCompareHtml(r, result, !!checkHtml);
     const nextEx = r.nextId ? findExercise(r.nextId) : null;
     const nextName = nextEx ? (window.VTI18n ? VTI18n.exTitle(nextEx) : nextEx.title) : "";
-    const routineHtml = state.structured
-      ? `<div class="first-win-card" id="post-session-next">
-          ${nextEx ? "" : `<h4>${escapeHtml(tt("loop.routineLastTitle"))}</h4>`}
-          <div class="first-win-actions">
-            <button type="button" class="btn btn-primary" id="ps-routine-next">${escapeHtml(
-              nextEx ? tt("stepDone.next", { name: nextName }) : tt("loop.routineFinish")
-            )}</button>
-          </div>
-        </div>`
-      : "";
-    const firstWinHtml = state.structured
-      ? routineHtml
-      : r.firstWin
-      ? `<div class="first-win-card" id="first-win-card">
-          <h4>${tt("retain.firstWinTitle")}</h4>
-          <p>${tt("retain.firstWinBody")}</p>
-          <div class="first-win-actions">
-            <button type="button" class="btn btn-primary btn-sm" id="fw-micro">${tt("retain.firstWinMicro")}</button>
-            <button type="button" class="btn btn-sm" id="fw-remind">${tt("retain.firstWinRemind")}</button>
-            <button type="button" class="btn btn-sm" id="fw-same">${tt("retain.firstWinSame")}</button>
-            ${
-              nextEx
-                ? `<button type="button" class="btn btn-ghost btn-sm" id="fw-next">${tt("retain.firstWinNext")}: ${nextName}</button>`
-                : ""
-            }
-          </div>
-        </div>`
-      : nextEx
-        ? `<div class="first-win-card" id="post-session-next">
-            <h4>${tt("home.nextStepLabel")}</h4>
-            <p class="muted">${tt("home.nextStepWhy")}</p>
-            <div class="first-win-actions">
-              <button type="button" class="btn btn-primary btn-sm" id="ps-next">${tt("home.nextStepCta")}: ${nextName}</button>
-              <button type="button" class="btn btn-sm" id="ps-same">${tt("retain.firstWinSame")}</button>
-            </div>
-          </div>`
-        : "";
+    const routineHtml = state.structured ? routineNextHtml(nextEx, nextName) : "";
+    const firstWinHtml = state.structured ? routineHtml : afterTakeHtml(r, nextEx, nextName);
     const feelHtml = FEEL[r.feel]
       ? `<p class="score-feel">${escapeHtml(tt("rate.feel", { feel: tt(`rate.${r.feel}`) }))}</p>`
       : "";
@@ -6573,7 +6544,70 @@
       <div class="encourage">${tt("toast.sessionEncourage")}</div>
       ${state.structured ? "" : firstWinHtml}
     `;
+    wireScoreActions(ex, nextEx);
+  }
 
+  /**
+   * "Progreso: 6.9 ↑ 7.0" against the take before. A pitch exercise's take
+   * gets no up or down arrow (`pitchCheck`): its score is sung with help on
+   * screen, and the arrow about singing in tune is the pitch check's.
+   */
+  function scoreCompareHtml(r, result, pitchCheck) {
+    if (r.prevScore == null || result.score == null || !Number.isFinite(Number(r.prevScore))) return "";
+    const a = Number(r.prevScore);
+    const b = Number(result.score);
+    const delta = b - a;
+    const arrow = pitchCheck ? "→" : delta > 0.05 ? "↑" : delta < -0.05 ? "↓" : "→";
+    return `<p class="score-compare">${tt("retain.compare", {
+      prev: a.toFixed(1),
+      next: b.toFixed(1),
+      arrow
+    })}</p>`;
+  }
+
+  /** In a routine: the way on to its next step, or its finish. */
+  function routineNextHtml(nextEx, nextName) {
+    return `<div class="first-win-card" id="post-session-next">
+          ${nextEx ? "" : `<h4>${escapeHtml(tt("loop.routineLastTitle"))}</h4>`}
+          <div class="first-win-actions">
+            <button type="button" class="btn btn-primary" id="ps-routine-next">${escapeHtml(
+              nextEx ? tt("stepDone.next", { name: nextName }) : tt("loop.routineFinish")
+            )}</button>
+          </div>
+        </div>`;
+  }
+
+  /** Outside a routine: the first-win card after the first rated take, else the next step, else nothing. */
+  function afterTakeHtml(r, nextEx, nextName) {
+    return r.firstWin
+      ? `<div class="first-win-card" id="first-win-card">
+          <h4>${tt("retain.firstWinTitle")}</h4>
+          <p>${tt("retain.firstWinBody")}</p>
+          <div class="first-win-actions">
+            <button type="button" class="btn btn-primary btn-sm" id="fw-micro">${tt("retain.firstWinMicro")}</button>
+            <button type="button" class="btn btn-sm" id="fw-remind">${tt("retain.firstWinRemind")}</button>
+            <button type="button" class="btn btn-sm" id="fw-same">${tt("retain.firstWinSame")}</button>
+            ${
+              nextEx
+                ? `<button type="button" class="btn btn-ghost btn-sm" id="fw-next">${tt("retain.firstWinNext")}: ${nextName}</button>`
+                : ""
+            }
+          </div>
+        </div>`
+      : nextEx
+        ? `<div class="first-win-card" id="post-session-next">
+            <h4>${tt("home.nextStepLabel")}</h4>
+            <p class="muted">${tt("home.nextStepWhy")}</p>
+            <div class="first-win-actions">
+              <button type="button" class="btn btn-primary btn-sm" id="ps-next">${tt("home.nextStepCta")}: ${nextName}</button>
+              <button type="button" class="btn btn-sm" id="ps-same">${tt("retain.firstWinSame")}</button>
+            </div>
+          </div>`
+        : "";
+  }
+
+  /** The score card's buttons: first win, next step, the routine's way on. */
+  function wireScoreActions(ex, nextEx) {
     // Wire first-win / next-step CTAs (habit loop — kind only)
     $("#fw-micro")?.addEventListener("click", () => {
       try {
@@ -8723,9 +8757,14 @@
     }
   }
 
+  /** Historial's pitch-check card: it reads the same profile's records (js/pitch-check-ui.js). */
+  function paintPitchCheckEntry() {
+    const UI = window.VTPitchCheckUI;
+    if (UI && typeof UI.paintEntry === "function") UI.paintEntry();
+  }
+
   function renderValuePulse() {
-    // Historial's pitch-check card reads the same profile's records
-    window.VTPitchCheckUI?.paintEntry?.();
+    paintPitchCheckEntry();
     const pulse = window.VTValuePulse?.compute?.() || {
       sessions: 0,
       minutes: 0,

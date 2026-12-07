@@ -413,11 +413,16 @@
    * plan, a goal, a review. A first visit writes an empty day ledger, which
    * is nobody's practice.
    */
+  /** Whether any of a bag's lists (reviews, hold logs, pitch checks) holds an entry. */
+  function bagHasLists(bag) {
+    return ["reviews", "holdLogs", "pitchChecks"].some((k) => Array.isArray(bag[k]) && bag[k].length > 0);
+  }
+
   function bagHasPractice(bag) {
     if (!bag) return false;
     const rows = Object.values(bag.progress || {});
     if (rows.some((r) => r && ((r.history || []).length || Number(r.completedCount) > 0))) return true;
-    if ((bag.reviews || []).length || (bag.holdLogs || []).length || (bag.pitchChecks || []).length) return true;
+    if (bagHasLists(bag)) return true;
     if (bag.weekPlan || bag.goals || bag.loop) return true;
     if (bag.achievements && Object.values(bag.achievements).some(Boolean)) return true;
     return !!(bag.days && bag.days.days && Object.keys(bag.days.days).length);

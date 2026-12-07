@@ -1933,7 +1933,8 @@
     refreshLicense: () => global.VTLicense?.refresh?.() || Promise.resolve({ ok: false }),
     DEFAULT_CHECKOUT_HOSTS,
     openCustomerPortal,
-    isPortalUrl
+    isPortalUrl,
+    LS_KEY
   };
   // QA-05: `VTBilling.isPro = () => true` from the console must not unlock Pro
   Object.defineProperty(global, "VTBilling", { value: Object.freeze(global.VTBilling), writable: false, configurable: false, enumerable: true });

@@ -18,7 +18,10 @@
     // Daily loop: the local-day practice ledger (js/practice-days.js) and the
     // loop's own memory — surprises found, milestones marked (js/daily-loop.js).
     days: "vt_days_v1",
-    loop: "vt_loop_v1"
+    loop: "vt_loop_v1",
+    // "Descubre tu voz" (js/voice-finder.js): the last five provisional
+    // results, kept on this device only, never synced.
+    voiceType: "vt_voice_type_v1"
   };
 
   const MAX_PROFILES_FREE = 1;
@@ -310,6 +313,7 @@
         remove(`vt_prof_${id}_${LS.achievements}`);
         remove(`vt_prof_${id}_${LS.days}`);
         remove(`vt_prof_${id}_${LS.loop}`);
+        remove(`vt_prof_${id}_${LS.voiceType}`);
       } catch {
         /* ignore */
       }
@@ -345,9 +349,11 @@
 
     /**
      * Forget one profile's practice on this browser and keep the profile:
-     * the same keys deleteProfile() removes, for any profile, the main one
+     * the practice keys deleteProfile() removes, for any profile, the main one
      * included (its keys are the unscoped ones). Writes nothing a sync would
-     * hear about.
+     * hear about. Voice-type results stay: they are device-only and never
+     * synced, so a sync handover that clears practice to put it aside could
+     * not put them back (docs/66 §8); deleteProfile() still removes them.
      * @param {string} [profileId] Whose record; the active profile when omitted.
      * @returns {{ ok: boolean }} Result.
      */
@@ -473,6 +479,18 @@
     },
     setLoop(bag) {
       writeSynced(LS.loop, bag);
+    },
+
+    /**
+     * The voice finder's results, newest first; shape owned by
+     * js/voice-type.js (sanitize, pushHistory). Local only: a voice estimate
+     * is not practice a sync should carry to another device.
+     */
+    getVoiceType() {
+      return read(scopedKey(LS.voiceType), []);
+    },
+    setVoiceType(list) {
+      write(scopedKey(LS.voiceType), Array.isArray(list) ? list.slice(0, 5) : []);
     },
 
     getAchievementFlags() {

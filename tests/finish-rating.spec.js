@@ -334,6 +334,19 @@ test.describe("Rating: one tap after a take", () => {
     expect(after.day.n).toBe(n0);
   });
 
+  // Review of QA-92 (RV-TAKE-2): the card, drawn again when a take goes live, kept the step's "¡Listo! Se acabó el
+  // tiempo y el micrófono se apagó" above the live take's note, with Detener on screen and the microphone on again.
+  test("Otra vez after the clock ran out, unrated: the live take's card drops the step's ¡Listo!", async ({ page }) => {
+    await boot(page);
+    await openSingle(page, "s4-lip-trills");
+    await runOut(page);
+    await expect(page.locator("#rate-done"), "control: the card says the time ran out").toHaveText("¡Listo! Se acabó el tiempo y el micrófono se apagó.");
+    await expect(page.locator("#btn-practice-start")).toHaveText("↻ Otra vez");
+    await start(page);
+    await expect(page.locator("#rate-done")).toBeHidden();
+    await expect(page.locator("#rate-note")).toHaveText("Cuando termines, toca cómo te fue.");
+  });
+
   test("Salir sin puntuar outside a routine goes home and counts the practice once", async ({ page }) => {
     await boot(page);
     await openSingle(page, "s4-lip-trills");
@@ -746,7 +759,10 @@ test.describe("Rating: where a 1–5 rating came from", () => {
       return { takes: h.length, metrics: h[0]?.metrics || null, ratedBy: h[0]?.ratedBy };
     }, id);
 
-  /** `ms` of voiced pitch `cents` off the target fed to the pitch game alone, as the picture feeds it (≤100 ms a frame). */
+  /**
+   * `ms` of voiced pitch `cents` off the target fed to the pitch game alone, as the picture feeds it (≤100 ms a frame).
+   * Fed while the take is live: a rating reads the take's game as its Stop kept it (state.rate.pitch, QA-86).
+   */
   const feedGame = (page, ms, cents) =>
     page.evaluate(
       ({ ms, cents }) => {
@@ -845,10 +861,10 @@ test.describe("Rating: where a 1–5 rating came from", () => {
     await silentTake(page, "s9-pitch-match");
     // The accuracy and spread a take of three locked notes would add (practice-modes.js pitchMatch)
     await patchStop(page, { accuracy: 4, precision: 5 });
-    await page.locator("#btn-practice-stop").click();
-    await expect(page.locator("#m-accuracy")).toHaveValue("4");
     // The game heard a second and a half, all of it 300 cents off: its own reading would be 2 and 2
     expect(await feedGame(page, 1500, 300)).toBe(1500);
+    await page.locator("#btn-practice-stop").click();
+    await expect(page.locator("#m-accuracy")).toHaveValue("4");
     await page.locator('.rate-btn[data-feel="hard"]').click();
     await expect(page.locator("#score-result")).toBeVisible();
     const take = await newest(page, "s9-pitch-match");
@@ -872,20 +888,25 @@ test.describe("Rating: where a 1–5 rating came from", () => {
     expect(take.metrics).toMatchObject({ accuracy: "2", closure: "2" });
     expect(take.ratedBy).toEqual({ accuracy: "tap", closure: "tap", phraseBreath: "tap" });
 
-    // Half a second of voice, in tune, is still too little to estimate from
+    // Take 2: half a second of voice, in tune, is still too little to estimate from
+    await take20(page);
     expect(await feedGame(page, 500, 0)).toBe(500);
+    await page.locator("#btn-practice-stop").click();
     await page.locator('.rate-btn[data-feel="hard"]').click();
     await page.clock.runFor(300);
     take = await newest(page, "s3-song-stanzas");
+    expect(take.takes).toBe(2);
     expect(take.metrics).toMatchObject({ accuracy: "2" });
     expect(take.ratedBy.accuracy).toBe("tap");
 
-    // Control: a second and a half in tune is an estimate, 5 of 5, and it is saved as the game's
-    expect(await feedGame(page, 1000, 0)).toBe(1500);
+    // Control, take 3: a second and a half in tune is an estimate, 5 of 5, and it is saved as the game's
+    await take20(page);
+    expect(await feedGame(page, 1500, 0)).toBe(1500);
+    await page.locator("#btn-practice-stop").click();
     await page.locator('.rate-btn[data-feel="hard"]').click();
     await page.clock.runFor(300);
     take = await newest(page, "s3-song-stanzas");
-    expect(take.takes).toBe(1);
+    expect(take.takes).toBe(3);
     expect(take.metrics).toMatchObject({ accuracy: "5", closure: "2" });
     expect(take.ratedBy).toEqual({ accuracy: "game", closure: "tap", phraseBreath: "tap" });
   });
@@ -956,8 +977,8 @@ test.describe("Rating: where a 1–5 rating came from", () => {
     // Through "Más detalles": s3's game heard take 1, 300 cents off
     await openSingle(page, "s3-song-stanzas");
     await take20(page);
-    await page.locator("#btn-practice-stop").click();
     expect(await feedGame(page, 1500, 300)).toBe(1500);
+    await page.locator("#btn-practice-stop").click();
     await openDetails(page);
     await page.locator("#btn-complete").click();
     await page.clock.runFor(300);
@@ -1004,9 +1025,9 @@ test.describe("Rating: where a 1–5 rating came from", () => {
 
   test("the learner's own correction of an estimate stands at save, and through a one-tap answer", async ({ page }) => {
     await silentTake(page, "s3-song-stanzas");
-    await page.locator("#btn-practice-stop").click();
     // The game heard a second and a half, 300 cents off: its reading would be 2
     expect(await feedGame(page, 1500, 300)).toBe(1500);
+    await page.locator("#btn-practice-stop").click();
     await openDetails(page);
     await page.locator("#m-accuracy").focus();
     await page.keyboard.press("ArrowRight");
@@ -1026,5 +1047,246 @@ test.describe("Rating: where a 1–5 rating came from", () => {
     expect(take.takes).toBe(1);
     expect(take.metrics).toMatchObject({ accuracy: "5", closure: "2" });
     expect(take.ratedBy).toEqual({ accuracy: "self", closure: "tap", phraseBreath: "tap" });
+  });
+});
+
+/**
+ * Red team round 2 of QA-86: after a Save, Empezar starts a new take on the step's whole clock, and "30 s más" on
+ * the step's done card went through the same Empezar. Rated from the card while the done card was still up, the
+ * step's 30 s ran 1:30. Without a rating the button keeps its old meaning: 30 more seconds of the same take.
+ */
+test.describe("30 s más after a rating", () => {
+  /** Mínimo's first step (1:30): 20 s and Detener, which opens the card; then Empezar until the step runs out. */
+  async function stepDoneWithCardOpen(page) {
+    await boot(page);
+    await page.locator("#btn-next-step").click();
+    await page.clock.runFor(400);
+    await start(page);
+    await page.clock.fastForward(20000);
+    await page.locator("#btn-practice-stop").click();
+    await expect.poll(() => live(page)).toBe(false);
+    await expect(page.locator("#rate-q"), "control: Detener opened the rating card").toBeVisible();
+    await start(page);
+    await runClockOut(page);
+    await expect(page.locator("#step-done"), "control: the step ran out").toBeVisible();
+  }
+
+  /** Run the live take's clock to 00:00, jumping over most of it. */
+  async function runClockOut(page) {
+    const left = await page.evaluate(() => window.VTApp.getState().timer.remaining);
+    await page.clock.fastForward(Math.max(0, left - 5) * 1000);
+    await page.clock.runFor(5600);
+    await expect.poll(() => live(page)).toBe(false);
+  }
+
+  /** The take now live has 30 s on its clock, not the step's 1:30. */
+  async function thirtySecondsOnTheClock(page) {
+    const left = await page.evaluate(() => window.VTApp.getState().timer.remaining);
+    expect(left, "the clock runs the 30 s asked for").toBeLessThanOrEqual(30);
+    expect(left).toBeGreaterThan(27);
+    await expect(page.locator("#timer-display")).toHaveText(/^00:(30|29|28)$/);
+  }
+
+  test("rated at the step's end, 30 s más runs 30 s, and the card measures those 30 s", async ({ page }) => {
+    await stepDoneWithCardOpen(page);
+    await page.locator('.rate-btn[data-feel="ok"]').click();
+    await expect(page.locator("#rate-note"), "control: the step was saved").toContainText("Guardado");
+    await expect(page.locator("#step-done"), "control: its done card is still up").toBeVisible();
+    await page.locator("#btn-step-done-more").click();
+    await expect.poll(() => live(page)).toBe(true);
+    await thirtySecondsOnTheClock(page);
+    await runClockOut(page);
+    await expect(page.locator("#step-done"), "control: the 30 s ran out").toBeVisible();
+    // Red team round 3 (UX3-2): under "¡Listo!" the card said "Primero pulsa Empezar y practica 15 s más", with no
+    // time, until Calificar drew it, though one tap on it saves the 30 s just sung. It is drawn when the take stops.
+    await expect(page.locator("#rate-time"), "30 s of the 30 s asked for, not 1:30 of 1:30").toHaveText("Tiempo: 0:30 de 0:30 ✓");
+    await expect(page.locator("#rate-note")).toHaveText("Un toque guarda la toma.");
+    await expect(page.locator("#rate-sum"), "and the take's own words, which a silent stop kept").toBeVisible();
+    await page.locator("#btn-step-done-rate").click();
+    await expect(page.locator("#rate-time"), "Calificar draws the same").toHaveText("Tiempo: 0:30 de 0:30 ✓");
+  });
+
+  /**
+   * Red team round 3 (RT3-TM-3): the order that keeps the old clock off the new take's card (QA-89) had no test.
+   * The card is read while the 30 s más Start waits on the microphone and while its take runs: no time, and no
+   * "Primero pulsa Empezar" for a Start already pressed (UX3-1). A tap in the wait asks for the take's 15 s.
+   */
+  test("rated, then 30 s más waits on the microphone: the card is the new take's through the wait and the take", async ({ page }) => {
+    await stepDoneWithCardOpen(page);
+    await rateOk(page);
+    await moreWhileTheMicWaits(page);
+    await expect(page.locator("#rate-time"), "not the saved take's time against the new clock").toBeHidden();
+    await expect(page.locator("#rate-note")).toHaveText("Cuando termines, toca cómo te fue.");
+    await page.locator('.rate-btn[data-feel="ok"]').click();
+    await expect(page.locator("#rate-note"), "the new take's 15 s, not Empezar again").toHaveText("Practica 15 s más para guardar esta toma.");
+    await page.evaluate(() => window.__releaseMic());
+    await expect.poll(() => live(page)).toBe(true);
+    await thirtySecondsOnTheClock(page);
+    await expect(page.locator("#rate-time")).toBeHidden();
+    await expect(page.locator("#rate-note")).toHaveText("Cuando termines, toca cómo te fue.");
+  });
+
+  /**
+   * The microphone answers only when the test says so (`__releaseMic`), or refuses (`deny`). `__restoreMic` puts
+   * back the one that answers at once.
+   */
+  async function holdMic(page, { deny = false } = {}) {
+    await page.evaluate((refuse) => {
+      const md = navigator.mediaDevices;
+      const orig = md.getUserMedia.bind(md);
+      window.__restoreMic = () => {
+        md.getUserMedia = orig;
+        MediaDevices.prototype.getUserMedia = orig;
+      };
+      const held = (c) => new Promise((r) => (window.__releaseMic = () => r(orig(c))));
+      const refused = () => Promise.reject(Object.assign(new Error("denied"), { name: "NotAllowedError" }));
+      md.getUserMedia = refuse ? refused : held;
+      MediaDevices.prototype.getUserMedia = md.getUserMedia;
+    }, deny);
+  }
+
+  /** Press 30 s más with the microphone held: its Start waits. */
+  async function moreWhileTheMicWaits(page) {
+    await holdMic(page);
+    await page.locator("#btn-step-done-more").click();
+    await expect.poll(() => page.evaluate(() => typeof window.__releaseMic)).toBe("function");
+    expect(await page.evaluate(() => window.VTApp.getState().practiceStarting), "control: the Start waits").toBe(true);
+  }
+
+  /** Rate the last take Normal from the card under the step. */
+  async function rateOk(page) {
+    await page.locator('.rate-btn[data-feel="ok"]').click();
+    await expect(page.locator("#rate-note"), "control: the step was saved").toContainText("Guardado");
+  }
+
+  test("rated while 30 s más waits on the microphone, the take still runs 30 s", async ({ page }) => {
+    await stepDoneWithCardOpen(page);
+    await moreWhileTheMicWaits(page);
+    await rateOk(page);
+    await page.evaluate(() => window.__releaseMic());
+    await expect.poll(() => live(page)).toBe(true);
+    await thirtySecondsOnTheClock(page);
+  });
+
+  /**
+   * Review of QA-89 (TR-1): the 30 s were kept on the open until a take went live. A 30 s más Start stopped on its
+   * way left them there, and the next Empezar after a Save, a take of its own, ran 30 s measured against 0:30.
+   */
+  test("30 s más stopped while the microphone opens: after a rating, Empezar runs the step's whole 1:30", async ({ page }) => {
+    await stepDoneWithCardOpen(page);
+    await moreWhileTheMicWaits(page);
+    await page.locator("#btn-session-pause").click();
+    await expect.poll(() => page.evaluate(() => window.VTApp.getState().practiceStarting), "control: Pausar stopped the Start").toBe(false);
+    await rateOk(page);
+    await page.evaluate(() => window.__restoreMic());
+    await start(page);
+    const left = await page.evaluate(() => window.VTApp.getState().timer.remaining);
+    expect(left, "the step's whole clock, not the 30 s of a Start that never went live").toBeGreaterThan(85);
+    await expect(page.locator("#timer-display")).toHaveText(/^01:(30|29|28)$/);
+    await page.clock.fastForward(10000);
+    await page.locator("#btn-practice-stop").click();
+    await expect.poll(() => live(page)).toBe(false);
+    // The page's clock runs on while the test reads it, so a second either way
+    await expect(page.locator("#rate-time"), "10 s of the step's 1:30, not of 0:30").toHaveText(/^Tiempo: 0:1[01] de 1:30$/);
+  });
+
+  /**
+   * Red team round 4 (RT4-TAKE-2): a language switch rebuilds an open nothing has run in yet, as this one is once its
+   * 30 s más Start stopped on its way, and the rebuild filled the clock with the step's 1:30 while the open kept the
+   * 30 s as its length. Empezar ran 1:30, and the card, the leave question and the practice credit measured it
+   * against 0:30: "0:45 de 0:30 ✓" with 0:44 on the clock. A switch changes the words, not the take: the 30 s stay.
+   * `switchLang`: whether the language is switched before Empezar (without it, the control).
+   */
+  async function moreStoppedOnItsWayThenEmpezar(page, switchLang) {
+    await stepDoneWithCardOpen(page);
+    await rateOk(page);
+    await moreWhileTheMicWaits(page);
+    await page.locator("#btn-session-pause").click();
+    await expect.poll(() => page.evaluate(() => window.VTApp.getState().practiceStarting), "control: Pausar stopped the Start").toBe(false);
+    await expect(page.locator("#timer-display"), "control: the 30 s more on the clock").toHaveText("00:30");
+    if (switchLang) {
+      await page.locator("#btn-lang").click();
+      await expect.poll(() => page.evaluate(() => document.documentElement.lang), "control: the page is in English").toMatch(/^en/);
+      await expect(page.locator("#timer-display"), "the switch changes the words, not the clock").toHaveText("00:30");
+    }
+    await page.evaluate(() => window.__restoreMic());
+    await start(page);
+    await thirtySecondsOnTheClock(page);
+    await page.clock.fastForward(20000);
+    await page.locator("#btn-practice-stop").click();
+    await expect.poll(() => live(page)).toBe(false);
+    const left = await page.evaluate(() => window.VTApp.getState().timer.remaining);
+    expect(left, "the clock ran the 30 s: about 10 s left").toBeLessThanOrEqual(11);
+  }
+
+  test("rated, 30 s más stopped on its way, then a language switch: Empezar runs the 30 s, and the card measures them", async ({ page }) => {
+    await moreStoppedOnItsWayThenEmpezar(page, true);
+    // The page's clock runs on while the test reads it, so a second either way
+    await expect(page.locator("#rate-time"), "20 s of the 30 s the clock ran").toHaveText(/^Time: 0:(19|20|21) of 0:30$/);
+  });
+
+  test("control: rated, 30 s más stopped on its way, no switch: Empezar runs the 30 s, and the card measures them", async ({ page }) => {
+    await moreStoppedOnItsWayThenEmpezar(page, false);
+    await expect(page.locator("#rate-time")).toHaveText(/^Tiempo: 0:(19|20|21) de 0:30$/);
+  });
+
+  /**
+   * The boundary of that fix: a Start the microphone refused ends on the notice, not by a stop, and Reintentar is
+   * the same 30 s más asked again. A rating given meanwhile does not take them away.
+   */
+  test("control: 30 s más the microphone refused runs 30 s on Reintentar, after a rating", async ({ page }) => {
+    await stepDoneWithCardOpen(page);
+    // "Piano automático" off (it sits in the stage's piano options, out of view on this step): nothing plays
+    // without the microphone, so the refused Start stops on the notice instead of going on with the piano
+    await page.evaluate(() => {
+      const auto = document.querySelector("#chk-auto-piano");
+      auto.checked = false;
+      auto.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    await holdMic(page, { deny: true });
+    await page.locator("#btn-step-done-more").click();
+    await expect(page.locator("#btn-mic-retry"), "control: the microphone was refused").toBeVisible();
+    expect(await page.evaluate(() => window.VTApp.getState().practiceStarting), "control: the Start is over").toBe(false);
+    await rateOk(page);
+    await page.evaluate(() => window.__restoreMic());
+    await page.locator("#btn-mic-retry").click();
+    await expect.poll(() => live(page)).toBe(true);
+    await thirtySecondsOnTheClock(page);
+  });
+
+  /**
+   * Review of QA-89 (TR-2): the 30 s were the open's length after the 30 s take had run out. Empezar at 00:00 fills
+   * the step's clock again, as everywhere else, and the card, the leave question and the practice credit still
+   * measured that 1:30 against 0:30: "1:15 de 0:30 ✓" with 0:45 left on the clock.
+   */
+  test("30 s más after a rating, run out, then Empezar: the card measures the 1:30 the clock runs", async ({ page }) => {
+    await stepDoneWithCardOpen(page);
+    await rateOk(page);
+    await page.locator("#btn-step-done-more").click();
+    await expect.poll(() => live(page)).toBe(true);
+    await thirtySecondsOnTheClock(page);
+    await runClockOut(page);
+    await expect(page.locator("#step-done"), "control: the 30 s ran out").toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.locator("#step-done")).toBeHidden();
+    await start(page);
+    await expect(page.locator("#timer-display"), "control: Empezar at 00:00 fills the step's clock").toHaveText(/^01:(30|29|28)$/);
+    await page.clock.fastForward(45000);
+    await page.locator("#btn-practice-stop").click();
+    await expect.poll(() => live(page)).toBe(false);
+    // 30 s, then 45 s of the step's clock (a second either way: the page's clock runs on while the test reads it),
+    // against the 1:30 that ran
+    await expect(page.locator("#rate-time")).toHaveText(/^Tiempo: 1:1[56] de 1:30$/);
+  });
+
+  test("control: not rated, 30 s más is 30 more seconds of the same take", async ({ page }) => {
+    await stepDoneWithCardOpen(page);
+    await page.locator("#btn-step-done-more").click();
+    await expect.poll(() => live(page)).toBe(true);
+    await thirtySecondsOnTheClock(page);
+    await runClockOut(page);
+    await page.locator("#btn-step-done-rate").click();
+    // 20 s, the step's other 1:10, then 30 s: the time sung after 00:00 is held, against the step's length.
+    await expect(page.locator("#rate-time")).toHaveText("Tiempo: 2:00 de 1:30 ✓");
   });
 });

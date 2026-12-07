@@ -50,6 +50,7 @@
     <link rel="stylesheet" href="css/exercise-viz.css?v=20261126a" />
     <link rel="stylesheet" href="css/session-sets.css?v=20261128b" />
     <link rel="stylesheet" href="css/voice-path.css?v=20261121f" />
+    <link rel="stylesheet" href="css/voice-finder.css?v=20261207a" />
     <link rel="stylesheet" href="css/scenes/speech.css?v=20261002a" />
     <link rel="stylesheet" href="css/scenes/speech-shape.css?v=20261002a" />
     <link rel="stylesheet" href="css/scenes/volume.css?v=20261002a" />
@@ -352,16 +353,16 @@
         <link rel="preload" href="js/experiments.js?v=20261112a" as="script" />
         <link rel="preload" href="js/privacy-switch.js?v=20261111a" as="script" />
         <link rel="preload" href="js/reports.js?v=20261113d" as="script" />
-        <link rel="preload" href="js/reminders.js?v=20261126a" as="script" />
+        <link rel="preload" href="js/reminders.js?v=20261207d" as="script" />
         <link rel="preload" href="js/auth-users.generated.js?v=20261006a" as="script" />
         <link rel="preload" href="js/auth.js?v=20261006a" as="script" />
-        <link rel="preload" href="js/account.js?v=20261201b" as="script" />
-        <link rel="preload" href="js/sync.js?v=20261127a" as="script" />
+        <link rel="preload" href="js/account.js?v=20261207e" as="script" />
+        <link rel="preload" href="js/sync.js?v=20261207a" as="script" />
         <link rel="preload" href="js/piano.js?v=20261123a" as="script" />
         <link rel="preload" href="js/range-adapter.js?v=20261006a" as="script" />
         <link rel="preload" href="js/pitch-visualizer.js?v=20261207a" as="script" />
         <link rel="preload" href="js/pitch-game.js?v=20261002a" as="script" />
-        <link rel="preload" href="js/practice-engine.js?v=20261113a" as="script" />
+        <link rel="preload" href="js/practice-engine.js?v=20261207a" as="script" />
         <link rel="preload" href="js/voice-features.js?v=20261112c" as="script" />
         <link rel="preload" href="js/exercise-viz.js?v=20261112b" as="script" />
         <link rel="preload" href="js/scenes/speech.js?v=20261005g" as="script" />
@@ -393,6 +394,9 @@
         <link rel="preload" href="js/app.js?v=20261207e" as="script" />
         <link rel="preload" href="js/audio-recovery.js?v=20261103c" as="script" />
         <link rel="preload" href="js/wake-lock.js?v=20261112b" as="script" />
+        <link rel="preload" href="js/voice-type.js?v=20261207a" as="script" />
+        <link rel="preload" href="js/voice-share.js?v=20261201c" as="script" />
+        <link rel="preload" href="js/voice-finder.js?v=20261207c" as="script" />
         <link rel="preload" href="js/boot-ready.js?v=20261117c" as="script" />
 
         <!-- Catalog: primary IA (track switch + filters + list) — high contrast, above dense studio chrome when collapsed -->
@@ -1045,6 +1049,18 @@
             <span data-i18n="retain.time2">2ª hora (Pro)</span>
             <input type="time" id="rem-time-2" />
           </label>
+          <!-- The old form's 09:00, kept aside and not told, with its two answers (js/app.js renderSecondTimeAsk).
+               Not a live region: it is filled before the dialog opens, and describes #rem-time-2 instead. The note
+               asks the question its two buttons answer, so it names their group. -->
+          <div class="retain-ask" id="rem-time-2-ask" role="group" aria-labelledby="rem-time-2-note" hidden>
+            <p class="muted retain-hint" id="rem-time-2-note"></p>
+            <div class="retain-ask-actions">
+              <button type="button" class="btn btn-sm btn-ghost" id="rem-time-2-keep" data-i18n="retain.time2Keep">Avísame también a esa hora</button>
+              <button type="button" class="btn btn-sm btn-ghost" id="rem-time-2-drop" data-i18n="retain.time2Drop">No, gracias</button>
+            </div>
+          </div>
+          <!-- A second time chosen with Pro, on a plan without it: kept and silent (renderSecondTimePaused). -->
+          <p class="muted retain-hint" id="rem-time-2-paused" hidden></p>
           <label class="retain-check muted">
             <input type="checkbox" id="chk-browser-notify" />
             <span data-i18n="retain.browserNotify">Aviso en este dispositivo</span>
@@ -1430,16 +1446,16 @@
     <script src="js/experiments.js?v=20261112a"></script>
     <script src="js/privacy-switch.js?v=20261111a"></script>
     <script src="js/reports.js?v=20261113d"></script>
-    <script src="js/reminders.js?v=20261126a"></script>
+    <script src="js/reminders.js?v=20261207d"></script>
     <script src="js/auth-users.generated.js?v=20261006a"></script>
     <script src="js/auth.js?v=20261006a"></script>
-    <script src="js/account.js?v=20261201b"></script>
-    <script src="js/sync.js?v=20261127a"></script>
+    <script src="js/account.js?v=20261207e"></script>
+    <script src="js/sync.js?v=20261207a"></script>
     <script src="js/piano.js?v=20261123a"></script>
     <script src="js/range-adapter.js?v=20261006a"></script>
     <script src="js/pitch-visualizer.js?v=20261207a"></script>
     <script src="js/pitch-game.js?v=20261002a"></script>
-    <script src="js/practice-engine.js?v=20261113a"></script>
+    <script src="js/practice-engine.js?v=20261207a"></script>
     <script src="js/voice-features.js?v=20261112c"></script>
     <script src="js/exercise-viz.js?v=20261112b"></script>
     <script src="js/scenes/speech.js?v=20261005g"></script>
@@ -1471,6 +1487,9 @@
     <script src="js/app.js?v=20261207e"></script>
     <script src="js/audio-recovery.js?v=20261103c"></script>
     <script src="js/wake-lock.js?v=20261112b"></script>
+    <script src="js/voice-type.js?v=20261207a"></script>
+    <script src="js/voice-share.js?v=20261201c"></script>
+    <script src="js/voice-finder.js?v=20261207c"></script>
     <script src="js/boot-ready.js?v=20261117c"></script>
   </body>
 </html>

@@ -72,8 +72,11 @@ test("every mutation set runs in CI: the Node sets in contracts and node-mutatio
 // and so turned the thirteenth red without a measurement behind it.
 // mpPaid (PR #54's Mercado Pago set) is timed on that branch's two contracts runs of 2026-11-26 (22d949e,
 // job 139595001563, 0.93 s; 41d11d6, job 139642247558, 0.87 s).
+// voicetype (the voice-type finder, docs/66) is timed on this branch's contracts run of 2026-12-07 (c2ddcb5,
+// job 146693422693): 41 mutants at 1.23 s, VTY41's 30-second wait for a share that never comes included, rounded
+// up. It replaced a provisional 1 s (this container's 0.48 s, doubled) that the hosted run beat.
 // Any other set with no rate fails the budget below until one CI run of it is timed.
-export const SECONDS_PER_MUTANT = { audio: 5.6, pitch: 1.2, lint: 2.2, coaching: 0.2, sets: 0.2, ledger: 0.6, mpPaid: 1, claims: 0.2, path: 0.6, curriculum: 0.2, guards: 4.8, ops: 0.5, lessons: 1 };
+export const SECONDS_PER_MUTANT = { audio: 5.6, pitch: 1.2, lint: 2.2, coaching: 0.2, sets: 0.2, ledger: 0.6, mpPaid: 1, claims: 0.2, path: 0.6, curriculum: 0.2, voicetype: 1.3, guards: 4.8, ops: 0.5, lessons: 1 };
 
 /** A run's expected minutes from its mutants and the measured rates, and the sets it runs that have no rate. */
 export function estimate(sets, counts, rates) {

@@ -64,16 +64,16 @@
     "sha": "7a22204f54e3c15f"
   },
   "js/account.js": {
-    "v": "20261201b",
-    "sha": "55e020b3149d63bd"
+    "v": "20261207e",
+    "sha": "4a34c065c9ed910f"
   },
   "js/admin-layouts.js": {
     "v": "20261111a",
     "sha": "d1a309907c0e8b86"
   },
   "js/admin.js": {
-    "v": "20261118b",
-    "sha": "63623aaff918b896"
+    "v": "20261207b",
+    "sha": "a87d062314282885"
   },
   "js/ads-config.js": {
     "v": "20261113a",
@@ -160,8 +160,8 @@
     "sha": "25a71bd0583fa00f"
   },
   "js/license.js": {
-    "v": "20261130a",
-    "sha": "a6f52d0d72f2877b"
+    "v": "20261201a",
+    "sha": "fd00899f2a0544b7"
   },
   "js/metrics.js": {
     "v": "20261130a",
@@ -212,8 +212,8 @@
     "sha": "00e6e119cc432141"
   },
   "js/practice-engine.js": {
-    "v": "20261113a",
-    "sha": "1155596a5c7cd831"
+    "v": "20261207a",
+    "sha": "ee98f4827306ef04"
   },
   "js/practice-modes.js": {
     "v": "20261207a",
@@ -240,8 +240,8 @@
     "sha": "0f564ccb9e300624"
   },
   "js/reminders.js": {
-    "v": "20261126a",
-    "sha": "4cba0702ead791e9"
+    "v": "20261207d",
+    "sha": "b4556d2aa6cb4a88"
   },
   "js/reports.js": {
     "v": "20261113d",
@@ -308,8 +308,8 @@
     "sha": "ac1392bcc1540d8d"
   },
   "js/sync.js": {
-    "v": "20261127a",
-    "sha": "58c3d5739449f77e"
+    "v": "20261207a",
+    "sha": "1f7806e72400abe0"
   },
   "js/tour.js": {
     "v": "20261125a",
@@ -323,9 +323,21 @@
     "v": "20261112c",
     "sha": "fdb6b849b629fe36"
   },
+  "js/voice-finder.js": {
+    "v": "20261207c",
+    "sha": "5ff050d57e83115c"
+  },
   "js/voice-path.js": {
     "v": "20261130b",
     "sha": "1717822672e8600e"
+  },
+  "js/voice-share.js": {
+    "v": "20261201c",
+    "sha": "4e2d8228d0fba3cb"
+  },
+  "js/voice-type.js": {
+    "v": "20261207a",
+    "sha": "deafd6b6746f0149"
   },
   "js/wake-lock.js": {
     "v": "20261112b",

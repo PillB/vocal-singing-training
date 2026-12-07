@@ -30,7 +30,7 @@
   },
   "v2-volume": {
     "original": "Cuenta del 1 al 10 con la misma energía. Hasta que se acabe el aire de forma natural.",
-    "research": "Un volumen estable transmite confianza y autoridad.",
+    "research": "El volumen es una de las señales con que quien escucha juzga cuán segura suena una persona. Busca una voz que se oiga con facilidad y se mantenga hasta el final de la frase: sin apagarse y sin gritar.",
     "steps": [
       "Inhala con comodidad (sin un gran jadeo).",
       "Cuenta del 1 al 10 con la misma energía y volumen — sin apagarte en 8–10 ni explotar en el 1.",
@@ -50,7 +50,7 @@
   },
   "v3-soft-palate": {
     "original": "1–2 min: saca la lengua y cuenta hasta 60.",
-    "research": "Más espacio oral mejora la resonancia y reduce el colapso nasal al hablar.",
+    "research": "Al elevar el velo del paladar se cierra el paso hacia la nariz y las vocales orales suenan menos nasales; más espacio en la boca cambia el color de la voz. Si suena mejor depende de tu voz y del lugar: que decida tu grabación.",
     "steps": [
       "Saca la lengua con suavidad (estiramiento cómodo, sin dolor).",
       "Cuenta en voz alta hasta 60 con espacio alto en la boca — piensa un bostezo suave o “papa caliente”.",
@@ -151,7 +151,7 @@
   },
   "v8-fluency-metaphors": {
     "original": "Mejora la fluidez: libro de metáforas.",
-    "research": "El lenguaje metafórico aumenta la memoria y la fluidez bajo presión.",
+    "research": "Las imágenes concretas suelen recordarse mejor que las ideas abstractas. Practicar algunas metáforas te deja frases a mano; esta app no promete que te dé más fluidez bajo presión.",
     "steps": [
       "Reúne algunas metáforas potentes.",
       "Elige 5 temas secos; habla 1 minuto cada uno con una metáfora fresca.",
@@ -189,7 +189,7 @@
   },
   "v10-power-pause": {
     "original": "Silencio estratégico: procesar, autoridad y menos rellenos.",
-    "research": "Las pausas dan tiempo al oyente y a ti; reemplazan “eh/um” por silencio intencional y suben claridad y credibilidad.",
+    "research": "Las pausas dan tiempo al oyente para procesar y a ti para pensar, y una pausa puede ocupar el lugar de un “eh” o un “um”.",
     "steps": [
       "Elige un tema de 60–90 s que conozcas bien.",
       "Dilo una vez a ritmo normal (base).",
@@ -211,7 +211,7 @@
   },
   "v11-kill-fillers": {
     "original": "Cuando sientas que sube el “eh/ah”, pausa en su lugar.",
-    "research": "Los rellenos restan credibilidad. La solución no es hablar más rápido: es tolerar el silencio.",
+    "research": "Muchos rellenos pueden dar una impresión de menos preparación, aunque un “eh” ocasional también avisa al oyente de que viene algo pensado. La meta no es cero rellenos ni hablar más rápido: es estar a gusto con un silencio breve.",
     "steps": [
       "Elige un tema y habla 2 minutos sin cortarte a mitad.",
       "Repasa o anota cada eh, este, ah, o sea, digamos, entonces…",
@@ -253,7 +253,7 @@
   },
   "v13-volume-ladder": {
     "original": "Controla el rango de volumen: de íntimo a proyectado, sin esfuerzo.",
-    "research": "El volumen con control transmite confianza; el grito tenso no.",
+    "research": "Hablar a un volumen que la sala oiga, sin esfuerzo, es una de las señales de seguridad que percibe quien escucha; el grito tenso no lo es. La escalera entrena pasar de un nivel a otro para elegir el de cada sala y momento.",
     "steps": [
       "Elige una frase corta que uses a menudo (8–12 palabras).",
       "Dila en 5 niveles: 1 voz muy suave (no susurro) → 2 suave → 3 conversación → 4 proyectada → 5 sala llena (sin gritar).",
@@ -295,7 +295,7 @@
   },
   "v15-gestures": {
     "original": "Gestos de manos y cuerpo que apoyan el mensaje (no lo distraen).",
-    "research": "Gestos alineados con el significado aumentan claridad y credibilidad.",
+    "research": "Los gestos que acompañan lo que dices ayudan a entenderte, y mover las manos también puede ayudarte a encontrar las palabras. Que vayan con el sentido, no todo el rato.",
     "steps": [
       "Habla 60 s con las manos quietas (base).",
       "Repite con 3 gestos anclados: tamaño, dirección, conteo (uno, dos, tres).",
@@ -395,7 +395,7 @@
   },
   "v20-energy-match": {
     "original": "Iguala y guía la energía de la sala o de la cámara.",
-    "research": "Emparejar energía genera rapport; luego puedes elevar o calmar con intención.",
+    "research": "Las personas tienden a acercar su ritmo y su energía a los de quien les habla, y suele recibirse bien. Igualar y luego guiar un poco es un hábito de coaching para probar, no una fórmula probada de carisma.",
     "steps": [
       "Elige tres “salas” imaginarias: 1:1 calmado, equipo animado, presentación formal.",
       "Di el mismo mensaje de 30 s adaptando volumen, ritmo y gestos a cada sala.",
@@ -478,7 +478,7 @@
   },
   "v24-vocal-function": {
     "original": "Un sonido largo, dos deslizamientos y cinco notas, todo suave.",
-    "research": "Los Ejercicios de Función Vocal (Stemple y otros, 1994) son un conjunto de ejercicios de voz. En voces sanas alargaron el tiempo de sostener un sonido: frente a un placebo en 35 mujeres, en cuatro semanas (Stemple y otros, 1994), y entre tres dosis en 28 mujeres, sin un grupo que no los hiciera (Bane y otros, 2019). Ninguno de 21 estudios de una revisión reportó efectos adversos en la voz (Angadi y otros, 2019). Esas mejoras fueron en tareas de voz, que no es lo mismo que el habla diaria. Las revisiones de ensayos de prevención, la mayoría con docentes, no encontraron evidencia confiable de que entrenar la voz prevenga problemas de voz (Ruotsalainen y otros, 2007; Ramos y otros, 2025). Sostén solo “mientras siga siendo cómodo”: el límite lo pone la comodidad, no el reloj.",
+    "research": "Los Ejercicios de Función Vocal (Stemple y otros, 1994) son un conjunto de ejercicios de voz. Dos estudios pequeños en voces sanas, ambos del equipo que los creó, midieron cuánto tiempo se podía sostener un sonido. En 35 mujeres, ese tiempo subió en cuatro semanas en el grupo que hizo los ejercicios; en un grupo con placebo y en otro que no hizo nada no se halló un cambio claro, y el resumen publicado no informa una comparación directa entre los grupos (Stemple y otros, 1994). En 28 mujeres que repetían cada ejercicio una, dos o cuatro veces por sesión, sin un grupo que no los hiciera, subió en el propio sonido practicado (Bane y otros, 2019).\n\nEn ambos, el sonido largo y las cinco notas se sostenían todo lo posible. Aquí paras mientras todavía es cómodo, algo que ninguno de los dos probó. Dos ensayos pequeños posteriores del mismo equipo dan indicios de que sostener hasta el límite, y no solo hasta la mejor marca inicial de cada persona (Bane y otros, 2025b), y apuntar a un tiempo objetivo fijado en el máximo calculado de cada persona (Bane y otros, 2025a) suman cada uno a la mejora, aunque sus diferencias podrían deberse al azar. La meta de diez segundos que muestra este ejercicio es una referencia cómoda, no ese objetivo.\n\nNinguno de 21 estudios de una revisión reportó efectos adversos en la voz (Angadi y otros, 2019). Sostener un sonido es una tarea de voz, que no es lo mismo que el habla diaria. Las revisiones de ensayos de prevención, con docentes y otras personas que usan la voz en el trabajo, no encontraron evidencia confiable de que entrenar la voz prevenga problemas de voz (Ruotsalainen y otros, 2007, actualizada en 2010; Ramos y otros, 2025). En cuánto se sostiene un sonido, los ensayos de la revisión más antigua dieron resultados mixtos, y la más reciente no halló una diferencia clara frente a docentes que no entrenaron.",
     "steps": [
       "De pie o en una silla, con la espalda larga. Aquí todo va lo más suave que puedas con la voz todavía clara.",
       "Sonido largo: una “i” suave y brillante en una nota cómoda, mientras siga siendo cómodo. Para antes de apretar. Dos veces.",
@@ -487,7 +487,7 @@
       "Cinco notas: la misma “o” suave en cinco notas cómodas de grave a aguda, cada una mientras siga siendo cómodo. Luego las cinco otra vez."
     ],
     "tips": [
-      "En el estudio que comparó dosis, la dosis habitual fue cada ejercicio dos veces, dos veces al día, durante seis semanas. El grupo que hizo cada uno una sola vez por sesión también mejoró, pero no lo bastante para descartar el azar.",
+      "En el estudio que comparó cuántas repeticiones hacer, lo habitual fue cada ejercicio dos veces por sesión, dos veces al día, durante seis semanas. El grupo que hizo cada uno una sola vez por sesión también mejoró, pero no lo bastante para descartar el azar.",
       "Si la voz se quiebra en un deslizamiento, sigue suave: nunca empujes para pasar.",
       "Para si sientes dolor o ardor, o si terminas con más ronquera que al empezar."
     ],
@@ -499,7 +499,7 @@
   },
   "s1-vocal-fry": {
     "original": "De un fry suave a una /A/ clara: siente el cierre y canta sin forzar.",
-    "research": "Un fry suave ayuda a sentir el contacto de las cuerdas; luego pasas a tono libre con aire parejo, sin apretar ni soplar.",
+    "research": "Algunos profesores usan un fry breve y suave para encontrar un inicio delicado antes del tono claro; lo respalda la experiencia docente, no ensayos. Que el fry sea corto y suave y el aire parejo, y para si la garganta se aprieta.",
     "steps": [
       "Inhala suave por la nariz (~3 s): aire suficiente, no un jadeo grande.",
       "Empieza un fry suave en /A/ (sensación de puerta crujiente) para notar el cierre.",
@@ -612,7 +612,7 @@
   },
   "s4-lip-trills": {
     "original": "Trinos de labios (SOVT): equilibra aire y vibración con menos esfuerzo.",
-    "research": "El tracto semi-ocluido (trinos) da contrapresion y favorece fonación eficiente: calentamiento moderno estándar.",
+    "research": "Los trinos cierran a medias la boca: sube la presión del aire sobre las cuerdas vocales y pueden vibrar con menos esfuerzo. En adultos sin formación vocal, los estudios de estos ejercicios encontraron menos esfuerzo para arrancar la voz; no incluían cantantes. Es un calentamiento seguro y habitual.",
     "steps": [
       "Relaja los labios; sopla un “brrr”/burbuja sin voz primero.",
       "Añade tono suave al burbujeo — sirena arriba y abajo en zona media-baja.",
@@ -824,7 +824,7 @@
   },
   "s14-staccato-legato": {
     "original": "Alterna notas cortas y líneas ligadas en las mismas alturas.",
-    "research": "Contrastar articulación entrena agilidad y gestión del aire.",
+    "research": "Alternar notas cortas y ligadas entrena inicios limpios y aire parejo; es práctica habitual en la enseñanza clásica y moderna, con poco estudio directo.",
     "steps": [
       "En un patrón de 3 notas, canta staccato (corto, fácil, no golpeado).",
       "El mismo patrón en legato (conectado, aire parejo).",
@@ -938,7 +938,7 @@
   },
   "s21-chest-resonance": {
     "original": "Notas graves con más cuerpo: dirige el sonido a una zona más baja, con el paladar blando abierto, sin empujar la voz hacia abajo.",
-    "research": "Los sonidos graves se benefician de una referencia de resonancia más baja y de una sensación de peso cercana al pecho. La ganancia viene de hacia dónde diriges el sonido, no de presionarlo hacia abajo.",
+    "research": "En esta clase los graves se buscan con una referencia de resonancia más baja y una sensación de peso cerca del pecho. Esa vibración es real, pero el pecho apenas cambia el sonido que oyen los demás: úsala como guía y nunca empujes el sonido hacia abajo.",
     "steps": [
       "Abre primero el espacio de pre-bostezo: la zona grave también necesita paladar blando.",
       "Habla una frase grave con cuerpo, por ejemplo «Buenas noches, mucho gusto», no con tu voz de todos los días.",
@@ -961,7 +961,7 @@
   },
   "s22-mid-voice-hola": {
     "original": "La zona media es la más cercana al habla cotidiana: repite «Hola, hola» sobre las notas indicadas, natural y relajado.",
-    "research": "El registro medio se sitúa cerca de la faringe y de la voz hablada, y por eso es la zona más fácil de encontrar y la mejor referencia de lo poco que debería costar cantar.",
+    "research": "Las notas de la voz media quedan cerca del tono en que hablas; por eso suelen ser las más fáciles de encontrar y una buena referencia de lo poco que debería costar cantar.",
     "steps": [
       "Di «Hola, ¿qué tal?, ¿cómo estás?» como se lo dirías a alguien en la sala. Ese es el color objetivo.",
       "Canta «Hola, hola» sobre los objetivos medios con esa misma producción cómoda.",
@@ -984,7 +984,7 @@
   },
   "s23-mask-ya": {
     "original": "«YA, YA, YA» deliberadamente nasal y brillante para encontrar la máscara superior, el zumbido que puedes sentir en la nariz, en la parte delantera de la cara, en los senos paranasales y en la frente.",
-    "research": "Un sonido nasal exagerado es la forma más rápida de localizar la zona de resonancia superior. La exageración es el buscador, no el sonido final: una vez encontrado el lugar, el color se equilibra.",
+    "research": "En esta clase se usa un sonido nasal exagerado para encontrar rápido la zona de resonancia superior. La exageración es el buscador, no el sonido final: una vez encontrado el lugar, el color se equilibra. «Máscara» y «colocación» son sensaciones, no lugares a los que vaya el sonido.",
     "steps": [
       "Exagera a propósito: «YA, YA, YA» lo más nasal y brillante que puedas.",
       "Nota las sensaciones de vibración en la cara. Son una pista sobre el timbre, no un lugar físico adonde viaja el sonido.",
@@ -1101,7 +1101,7 @@
   },
   "s28-vocal-function": {
     "original": "Una nota larga, dos deslizamientos y cinco notas, todo suave.",
-    "research": "Los Ejercicios de Función Vocal (Stemple y otros, 1994) son un conjunto de ejercicios de voz. En voces sanas alargaron el tiempo de sostener un sonido: frente a un placebo en 35 mujeres (Stemple y otros, 1994), en 10 cantantes frente a 10 que no los hicieron (Sabol y otros, 1995) y entre tres dosis, sin un grupo que no los hiciera (Bane y otros, 2019). Ninguno de 21 estudios de una revisión reportó efectos adversos en la voz (Angadi y otros, 2019). Esas mejoras fueron en tareas de voz, que no es lo mismo que cantar mejor, y esta app no promete ampliar tu rango. Sostén solo “mientras siga siendo cómodo”: el límite lo pone la comodidad, no el reloj.",
+    "research": "Los Ejercicios de Función Vocal (Stemple y otros, 1994) son un conjunto de ejercicios de voz. Tres estudios pequeños en voces sanas, todos del equipo que los creó, midieron cuánto tiempo se podía sostener un sonido. En 35 mujeres, ese tiempo subió en el grupo que hizo los ejercicios; en un grupo con placebo y en otro que no hizo nada no se halló un cambio claro, y el resumen publicado no informa una comparación directa entre los grupos (Stemple y otros, 1994). En 20 estudiantes de canto repartidos en dos grupos de 10, sin decir que fuera al azar, subió en quienes los hicieron, y el resumen no da resultados de los demás (Sabol y otros, 1995). En mujeres que repetían cada ejercicio una, dos o cuatro veces por sesión, sin un grupo que no los hiciera, subió en el propio sonido practicado (Bane y otros, 2019).\n\nEn los tres, la nota larga y las cinco notas se sostenían todo lo posible. Aquí paras mientras todavía es cómodo, algo que ninguno probó. Dos ensayos pequeños posteriores del mismo equipo dan indicios de que sostener hasta el límite, y no solo hasta la mejor marca inicial de cada persona (Bane y otros, 2025b), y apuntar a un tiempo objetivo fijado en el máximo calculado de cada persona (Bane y otros, 2025a) suman cada uno a la mejora, aunque sus diferencias podrían deberse al azar. La meta de diez segundos que muestra este ejercicio es una referencia cómoda, no ese objetivo.\n\nNinguno de 21 estudios de una revisión reportó efectos adversos en la voz (Angadi y otros, 2019). Sostener una nota es una tarea de voz, que no es lo mismo que cantar mejor, y esta app no promete ampliar tu rango.",
     "steps": [
       "De pie, con la espalda larga. Aquí todo va lo más suave que puedas cantar con el tono todavía claro.",
       "Nota larga: el piano da una nota; canta en ella una “i” suave y brillante mientras siga siendo cómodo. Para antes de apretar. Dos veces.",
@@ -1111,7 +1111,7 @@
     ],
     "tips": [
       "Si las notas te quedan muy agudas o muy graves, cambia la octava antes de empezar: el ejercicio debe sentirse cómodo, no de manual.",
-      "En el estudio que comparó dosis, la dosis habitual fue cada ejercicio dos veces, dos veces al día, durante seis semanas. El grupo que hizo cada uno una sola vez por sesión también mejoró, pero no lo bastante para descartar el azar.",
+      "En el estudio que comparó cuántas repeticiones hacer, lo habitual fue cada ejercicio dos veces por sesión, dos veces al día, durante seis semanas. El grupo que hizo cada uno una sola vez por sesión también mejoró, pero no lo bastante para descartar el azar.",
       "Para si sientes dolor o ardor, o si terminas con más ronquera que al empezar."
     ],
     "mistakes": [

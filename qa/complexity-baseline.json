@@ -69,12 +69,6 @@
     },
     {
       "file": "js/app.js",
-      "sha": "363bf07bd72ef112f983071d50a3eeeb310fce6bec5d53ad43eb9c5255dafba2",
-      "complexity": 20,
-      "name": "Function 'recordPracticeIfDue'"
-    },
-    {
-      "file": "js/app.js",
       "sha": "6ffd1890d0e5d94416500a0179e939770ad43e57e62323dcc61ff8c4271f4a8f",
       "complexity": 117,
       "name": "Function 'renderExercise'"
@@ -186,12 +180,6 @@
       "sha": "026b1b7506115dfdb56be5c0e83c2e23d7de5592503d1a8b4d304a9967b024cc",
       "complexity": 16,
       "name": "Method 'exField'"
-    },
-    {
-      "file": "js/license.js",
-      "sha": "14b996c539fe19739f3e460e5be53f82e54d819e2dd0e4887b7c41bac17ce9b6",
-      "complexity": 19,
-      "name": "Async function 'refresh'"
     },
     {
       "file": "js/pitch-game.js",

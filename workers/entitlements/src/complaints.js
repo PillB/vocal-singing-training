@@ -3,7 +3,7 @@
  * consumer must give, and the copy the consumer is sent.
  *
  * The rules, with the norm each comes from (checked against the texts in El
- * Peruano on 2026-12-01; docs/64-LIBRO-DE-RECLAMACIONES.md has the quotes):
+ * Peruano on 2026-12-01; docs/70-LIBRO-DE-RECLAMACIONES.md has the quotes):
  *
  * - The Hoja holds at least the fields of Anexo I of DS 011-2011-PCM, as
  *   replaced by DS 101-2022-PCM: provider name, RUC and address, a correlative

@@ -44,7 +44,7 @@ for (const [lang, href, below, above] of [
     const links = [...HTML.matchAll(new RegExp(`<a href="${href}">`, "g"))].map((m) => m.index);
     assert.ok(links.length && target !== -1, "the link and its target are both on the page");
     // Every pointer to the list, not only the first: the Libro de Reclamaciones
-    // paragraph (docs/64) points at the same list from further down the page.
+    // paragraph (docs/70) points at the same list from further down the page.
     for (const link of links) {
       const before = flat(HTML.slice(Math.max(0, link - 120), link));
       const said = below.test(before) ? "below" : above.test(before) ? "above" : null;

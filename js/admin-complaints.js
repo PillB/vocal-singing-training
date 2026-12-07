@@ -11,7 +11,7 @@
  * - a copy the consumer never got: a copy that did not go says so and can be
  *   sent again;
  * - losing the book with its key: "Export" saves every Hoja, opened, as JSON,
- *   for a backup kept outside Cloudflare (docs/64-LIBRO-DE-RECLAMACIONES.md).
+ *   for a backup kept outside Cloudflare (docs/70-LIBRO-DE-RECLAMACIONES.md).
  *
  * Kept apart from js/admin.js, as js/admin-layouts.js is. Everything drawn
  * from data goes through textContent: a Hoja is text a stranger typed, and it

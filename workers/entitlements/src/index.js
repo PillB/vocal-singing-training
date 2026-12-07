@@ -689,7 +689,7 @@ function healthConfiguration(env) {
     // The Libro de Reclamaciones files Hojas (database, sealing key, switch),
     // and can email each consumer their copy at once, which the regulation
     // requires (DS 011-2011-PCM art. 4-B). Either false before a paid launch
-    // is a release blocker (docs/64-LIBRO-DE-RECLAMACIONES.md).
+    // is a release blocker (docs/70-LIBRO-DE-RECLAMACIONES.md).
     complaintsEnabled: complaintsEnabled(env),
     complaintsEmailCopy: emailConfigured(env),
     authMethods: authMethods(env),

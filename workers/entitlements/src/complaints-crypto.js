@@ -23,7 +23,7 @@
  * Losing the key loses every Hoja sealed under it, and keeping them is a legal
  * duty. That is the price of the second lock, and the reason the admin window
  * can export the book in clear text for a backup kept outside Cloudflare
- * (docs/64-LIBRO-DE-RECLAMACIONES.md).
+ * (docs/70-LIBRO-DE-RECLAMACIONES.md).
  */
 
 "use strict";

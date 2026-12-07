@@ -175,7 +175,7 @@ Anonymous usage events and A/B results (`src/events.js`; also need `DB`):
 | GET | `/v1/admin/experiments` | Every registered experiment with exposures per arm and the sample-ratio check, plus `ingest`: the last 7 days of ingest counters and when the last event arrived. |
 | GET | `/v1/admin/experiments/results?experiment=KEY` | The preset primary metric and guardrails per arm, the sample-ratio check, the instrumentation check (`eventMix`), where the test stands against its plan (`horizon`), and a one-word `readMe`. `event`/`kind`/`from`/`to` ask for one exploratory metric instead; `control` and `weights` override the registry's. `404` for a key not in the registry. |
 
-The Libro de Reclamaciones (`src/complaints-api.js`, docs/64):
+The Libro de Reclamaciones (`src/complaints-api.js`, docs/70):
 
 | Method | Path | Purpose |
 |--------|------|---------|

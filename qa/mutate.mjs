@@ -2380,7 +2380,7 @@ export const MUTANTS = {
     ["WO15 the race runner ignores which writer it was told reads first, so every case runs one way round", "test/webhook-order.test.mjs", "  start(first);\n  await gate.reached(first);", "  first = \"older\";\n  start(first);\n  await gate.reached(first);", "webhook-order"],
     ["WO16 the race gate holds puts alone, so a writer's delete of a license key is read by the other first", "test/webhook-order.test.mjs", 'for (const method of ["put", "delete"])', 'for (const method of ["put"])', "webhook-order"],
     ["WO17 the race gate forgets one of the license's keys (charged:), so a writer's write of it goes unheld", "test/webhook-order.test.mjs", '"reversed:", "charged:"];', '"reversed:"];', "webhook-order"],
-    // The Libro de Reclamaciones (docs/64-LIBRO-DE-RECLAMACIONES.md): each puts back a way the provider ends up
+    // The Libro de Reclamaciones (docs/70-LIBRO-DE-RECLAMACIONES.md): each puts back a way the provider ends up
     // liable, judged by the test in test/complaints.test.mjs that carries its id.
     ["LR1 a Hoja's number is padded to eight digits, not the nine Anexo I prints", "src/complaints-api.js", "padStart(9, \"0\")", "padStart(8, \"0\")", "complaints"],
     ["LR2 the Hoja is dated in UTC: a complaint filed on 31 December in Lima lands in the next year's book", "src/complaints-time.js", "const d = new Date((Math.floor(at) + LIMA_OFFSET_SECONDS) * 1000);", "const d = new Date(Math.floor(at) * 1000);", "complaints"],
@@ -2591,7 +2591,7 @@ export const MUTANTS = {
     to,
     cmd: [...PIANO_SPEC.slice(0, 3), "tests/phone-fit.spec.js", "--project=chromium", "--workers=2", "--reporter=dot", "-g", grep]
   })),
-  // The Libro de Reclamaciones' page and the owner's window (docs/64-LIBRO-DE-RECLAMACIONES.md). Each puts back a way
+  // The Libro de Reclamaciones' page and the owner's window (docs/70-LIBRO-DE-RECLAMACIONES.md). Each puts back a way
   // the provider ends up liable, judged by the test in tests/libro.spec.js that carries its id, or by the static
   // checks in tests/node/libro-config.test.mjs. CI runs this set as its own job.
   libro: [

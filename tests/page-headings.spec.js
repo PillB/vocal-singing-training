@@ -29,7 +29,7 @@ const PAGES = [
   // folder of its own (its header is styled by qa/qa.css as well as css/styles.css).
   { file: "terms.html", title: "Términos de uso", en: "Terms of use (English)", enText: "Vocal Studio is run by the person behind the repository" },
   { file: "qa/index.html", title: "Probar Estudio Vocal", en: null, enText: "This page is for the people helping us test" },
-  // The Libro de Reclamaciones (docs/64): a Spanish book with an English half, held to the same rules.
+  // The Libro de Reclamaciones (docs/70): a Spanish book with an English half, held to the same rules.
   { file: "libro-de-reclamaciones.html", title: "Libro de Reclamaciones", en: "Complaints Book (English)", enText: "This is our virtual Libro de Reclamaciones" }
 ];
 

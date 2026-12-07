@@ -3,7 +3,7 @@
 ## Libro de Reclamaciones — 2026-12-07
 
 Branch `claude/project-thread-xiyh5p` adds the virtual complaints book Peru
-requires of a provider that sells online ([docs/64](64-LIBRO-DE-RECLAMACIONES.md)).
+requires of a provider that sells online ([docs/70](70-LIBRO-DE-RECLAMACIONES.md)).
 It is built and off: filing needs the provider's details, the
 `COMPLAINTS_KEY` secret and an email provider, which only the owner can give.
 

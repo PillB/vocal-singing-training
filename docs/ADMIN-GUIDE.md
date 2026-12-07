@@ -483,7 +483,7 @@ report in one press. `qa/README.md` says how to add a charter to it.
 The admin page's **Reclamaciones** section lists every Hoja de Reclamación,
 newest first, with how many business days it has left. A red **VENCIDA**
 means its deadline has passed: answer it today. The legal deadline is 15
-business days and cannot be extended ([docs/64](64-LIBRO-DE-RECLAMACIONES.md)).
+business days and cannot be extended ([docs/70](70-LIBRO-DE-RECLAMACIONES.md)).
 
 1. Open the Hoja with **Ver la hoja completa** to read it. **Descargar (.txt)**
    saves it, for example to send to INDECOPI if it asks.

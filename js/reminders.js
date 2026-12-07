@@ -350,14 +350,35 @@
   }
 
   /**
-   * The moment the reminder was switched on in this opening: the first save that found it on, the opening having
-   * it off. Kept through an untick and a tick again, so off and on in one opening is as if it had stayed on (RT4-REM-1).
+   * Which passed times are not owed because the reminder was switched on after them: those up to the moment this
+   * opening switched it on (`edit.onAt`). A save switches it on when it finds the stored record off and leaves it on;
+   * a later save of the opening switches nothing (RT4-REM-1). A record found on was switched on before, here, as the
+   * dialog opened, or in another tab, whose save wrote its own marks (seenSkips): judged against the opening, a
+   * reminder switched on in another tab at 17:00 for 18:00 was switched on again by this dialog's save at 19:00, and
+   * 18:00 never came; one switched off there at 17:30 and on here at 19:00 was taken as on all along, and 18:00 told
+   * at once (the review of red team round 4, RV4-REM-2). Off and on in one opening is as if it had stayed on: switched
+   * on again while the record is still off as this opening left it (`edit.offHere`), the moment stays.
    */
-  function switchedOnAt(edit, before, enabled, now) {
-    if (!enabled || before.enabled) return null;
-    if (!edit) return now;
-    edit.onAt = edit.onAt || now;
-    return edit.onAt;
+  function switchOnLate(edit, stored, enabled, now) {
+    if (!edit) return () => !!enabled && !stored.enabled;
+    const resumed = !stored.enabled && edit.offHere;
+    if (enabled && !stored.enabled && !resumed) edit.onAt = now;
+    edit.offHere = !enabled && (!!stored.enabled || resumed);
+    return (m) => setLate(edit.onAt, m, now);
+  }
+
+  /**
+   * Today's "not owed" marks as this opening has seen them stored, whichever tab wrote them. The record keeps a mark
+   * only for a time in the fields, and only while the reminder is on, so in one opening a time taken out and put back,
+   * or the reminder switched off and on, dropped the mark another tab wrote when it switched the reminder on after
+   * that time, and the time was told at once (RV4-REM-2). A mark is for a time already passed: it holds for the day.
+   */
+  function seenSkips(edit, held, now) {
+    if (!edit) return held.skip;
+    const day = dayKey(now);
+    if (edit.seen?.day !== day) edit.seen = { day, mins: new Set() };
+    held.skip.forEach((m) => edit.seen.mins.add(m));
+    return edit.seen.mins;
   }
 
   /**
@@ -372,13 +393,13 @@
    * had arranged them (the review of red team round 3, RV3-REM-1). A new time already past takes a move first, as
    * it is not owed anyway: a later new time is silenced only when a told time is left for it, one for one. Else, a
    * time is not owed today when it became a reminder after it had passed: a new time set then (noteEntries), or any
-   * time when the reminder was switched on after it (switchedOnAt), the first being tomorrow's. Judged at the moment
+   * time when the reminder was switched on after it (switchOnLate), the first being tomorrow's. Judged at the moment
    * it happened, not at this save (RT4-REM-1). A time only "not owed" is no tell: moved on to a later time, it is
    * owed (RT3-REM-4). `held` is today's marks as `stored` now, from any tab: a time told while the dialog is open stays
-   * told, and no save writes a tell, so another tab's save is never heard as one (RT3-REM-5). A time still in the
-   * fields keeps the "not owed" mark stored for it, as another tab that switched the reminder on after it wrote it:
-   * rebuilt from this opening alone, it was dropped, and the time told at once (RT4-REM-2). Marks of times not owed
-   * are written only while the reminder is on, and judged again when it is switched on.
+   * told, and no save writes a tell, so another tab's save is never heard as one (RT3-REM-5). A time in the fields
+   * keeps the "not owed" mark this opening has seen stored for it (seenSkips), as another tab that switched the
+   * reminder on after it wrote it: rebuilt from this opening alone, it was dropped, and the time told at once
+   * (RT4-REM-2). Marks of times not owed are written only while the reminder is on, and only for times in the fields.
    */
   function carryMarks(before, fields, now, edit, stored, enabled) {
     const was = dayMarks(before, now);
@@ -389,8 +410,9 @@
     const left = opened.filter((m) => !kept.includes(m) && (held.told.has(m) || was.moved.has(m))).length;
     const fresh = kept.filter((m) => !opened.includes(m));
     const since = noteEntries(edit, stored, fields, fresh, now);
-    const onAt = switchedOnAt(edit, before, enabled, now);
-    const late = (m) => held.skip.has(m) || setLate(onAt, m, now) || (opened.includes(m) ? was.skip.has(m) : setLate(since.get(m), m, now));
+    const seen = seenSkips(edit, held, now);
+    const switchedLate = switchOnLate(edit, stored, enabled, now);
+    const late = (m) => seen.has(m) || switchedLate(m) || (opened.includes(m) ? was.skip.has(m) : setLate(since.get(m), m, now));
     const k = { told: held.told, moved: new Set(fresh.slice(0, left)), skip: new Set() };
     for (const m of kept) {
       if (opened.includes(m) && was.moved.has(m)) k.moved.add(m);
@@ -405,10 +427,12 @@
    * each, so judged against the last save the told status followed the in-between values: 21:00 retyped as 22:00
    * at 19:00 passes through 13:00, which had passed and was marked told, and 22:00 took that over; a field
    * emptied on the way dropped its own. Against the opening record, any path to the same fields ends the same.
-   * `since` and `onAt` keep when its new times were set and when it switched the reminder on (RT4-REM-1).
+   * `since` and `onAt` keep when its new times were set and when it switched the reminder on (RT4-REM-1); `offHere`,
+   * whether the reminder is off as this opening switched it off, and `seen`, today's stored "not owed" marks it has
+   * seen (RV4-REM-2).
    */
   function beginEdit() {
-    return { base: getConfig(), since: new Map(), onAt: null };
+    return { base: getConfig(), since: new Map(), onAt: null, offHere: false, seen: null };
   }
 
   /**

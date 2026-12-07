@@ -1124,6 +1124,77 @@ test.describe("Home and retention: red-team fixes", () => {
       await page.locator("#reminder-done").click();
       await expect(page.locator("#reminder-modal")).toBeHidden();
     });
+
+    /** The browser's prompt for notices, open until the test answers it in the page: `window.__answer("granted")`. */
+    const ASKS = () => {
+      let perm = "default";
+      const N = function (title) {
+        window.__notifs.push(String(title));
+        return {};
+      };
+      Object.defineProperty(N, "permission", { get: () => perm });
+      N.requestPermission = () =>
+        new Promise((resolve) => {
+          window.__answer = (a) => {
+            perm = a;
+            resolve(a);
+          };
+        });
+      window.Notification = N;
+    };
+    /** The notice box ticked in tab A's open dialog, with the browser's prompt up. */
+    async function tickWhileAsked(page) {
+      await page.addInitScript(ASKS);
+      await page.setViewportSize(LAPTOP);
+      await boot(page, { now: "2026-10-28T10:00:00-05:00", days: ledger([-3, -2, -1]), reminders: TWO(["18:00"]) });
+      await page.click("#btn-reminder");
+      await page.click("#chk-browser-notify");
+      await page.waitForFunction(() => typeof window.__answer === "function");
+    }
+    /** Run the page's clock until `fn` holds in it: the other tab's redraw waits on a timer of the page's clock. */
+    const until = (page, fn, message) =>
+      expect
+        .poll(
+          async () => {
+            await page.clock.runFor(150);
+            return page.evaluate(fn);
+          },
+          { message }
+        )
+        .toBe(true);
+
+    // RV4-REM-1 (the review of red team round 4): the notice box was read back after the browser's prompt, and a
+    // redraw while the prompt was up (another tab's save, or the plan changing) had unticked it. The learner allowed
+    // notices, the box showed unticked and none came. The answer decides the box.
+    for (const answer of ["granted", "denied"]) {
+      test(`QA-97 the notice ticked, another tab saves while the browser asks, then ${answer === "granted" ? "allowed: it is on" : "refused (control): it is off"}`, async ({ page }) => {
+        await tickWhileAsked(page);
+        const b = await secondTab(page);
+        await b.click("#btn-reminder");
+        await change(b, "#rem-time-1", "19:00");
+        await until(page, () => document.getElementById("rem-time-1").value === "19:00", "control: tab A drew tab B's save, the prompt still up");
+        await page.evaluate((a) => window.__answer(a), answer);
+        const on = answer === "granted";
+        await expect.poll(async () => (await stored(page)).browserNotify, on ? "saved on" : "control: saved off").toBe(on);
+        await expect(page.locator("#chk-browser-notify"), on ? "the box shows it on" : "control: the box shows it off").toBeChecked({ checked: on });
+        expect((await stored(page)).times, "control: tab B's time is kept").toEqual(["19:00"]);
+        await b.close();
+      });
+    }
+
+    // The answer decides the box only for the change that asked: unticked again while the prompt is up, the untick stands.
+    test("QA-97 the notice ticked, unticked while the browser asks, then allowed: the untick stands", async ({ page }) => {
+      await tickWhileAsked(page);
+      await page.click("#chk-browser-notify");
+      await expect(page.locator("#chk-browser-notify"), "control: unticked while the prompt is up").not.toBeChecked();
+      await page.evaluate(() => window.__answer("granted"));
+      await expect.poll(() => page.evaluate(() => Notification.permission), "control: the browser allowed notices").toBe("granted");
+      await page.keyboard.press("Escape");
+      await expect(page.locator("#reminder-modal")).toBeHidden();
+      expect((await stored(page)).browserNotify, "the learner's untick is saved").toBe(false);
+      await page.click("#btn-reminder");
+      await expect(page.locator("#chk-browser-notify"), "opened again, the box is unticked").not.toBeChecked();
+    });
   });
 
   // ---------------------------------------------------------------- home-01

@@ -9558,14 +9558,18 @@
       }
       saveTimes();
     });
+    // The browser's answer decides the box it asked for, unless the learner changed the box again while it waited. Read
+    // back after the prompt, the box was whatever a redraw left (another tab's save, a plan change): unticked by one,
+    // a learner who allowed notices got none (the review of red team round 4, RV4-REM-1).
+    let notifyAsk = 0;
     $("#chk-browser-notify")?.addEventListener("change", async (e) => {
+      const ask = ++notifyAsk;
       if (e.target.checked) {
         const perm = await VTReminders.requestBrowserPermission();
-        if (perm !== "granted") {
-          e.target.checked = false;
-          // No Notification in this browser is not a refusal (the row is hidden then).
-          if (perm !== "unsupported") toast(tt("retain.notifyDenied"));
-        }
+        if (ask !== notifyAsk) return;
+        e.target.checked = perm === "granted";
+        // No Notification in this browser is not a refusal (the row is hidden then).
+        if (perm !== "granted" && perm !== "unsupported") toast(tt("retain.notifyDenied"));
       }
       saveTimes();
     });

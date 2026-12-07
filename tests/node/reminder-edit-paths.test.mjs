@@ -569,6 +569,74 @@ test("RT4-REM-2: a save with the reminder off writes no not-owed mark, so the st
   assert.deepEqual(path.raw(), once.raw(), "on and off again ends as left off");
 });
 
+/** Two tabs over one record of 18:00, the reminder on or off as `enabled`, nothing told yet; tab A's dialog opens at 16:00. */
+function twoTabs(enabled) {
+  const store = new Map([[KEY, JSON.stringify(record(["18:00"], [], { enabled, lastNotifiedDay: null }))]]);
+  const a = tab(store);
+  const b = tab(store);
+  return { a, b, ea: a.R.beginEdit() };
+}
+
+test("RV4-REM-2: a switch made in another tab is that tab's, not this dialog's later save's", () => {
+  // Off as tab A's dialog opens; tab B switches it on at 17:00, before 18:00; at 19:00 tab A ticks the notice.
+  const on = twoTabs(false);
+  save(on.b.R, on.b.R.beginEdit(), at(17), ["18:00"], true);
+  assert.deepEqual(on.a.raw().skipMins, [], "control: tab B switched it on before 18:00");
+  save(on.a.R, on.ea, at(19), ["18:00"], true, true);
+  assert.deepEqual(on.a.raw().skipMins, [], "tab A's save switches nothing on");
+  assert.equal(on.a.R.isDue(on.a.R.getConfig(), at(19, 5)), true, "switched on at 17:00 in tab B: 18:00 is owed");
+  // Control, one tab: switched on at 17:00 in tab A's own dialog, the notice at 19:00.
+  const one = twoTabs(false);
+  save(one.a.R, one.ea, at(17), ["18:00"], true);
+  save(one.a.R, one.ea, at(19), ["18:00"], true, true);
+  assert.equal(one.a.R.isDue(one.a.R.getConfig(), at(19, 5)), true, "control: one tab, switched on at 17:00, owed");
+  // Control: tab B switches it on at 19:00, after 18:00: not owed, by tab B's mark.
+  const late = twoTabs(false);
+  save(late.b.R, late.b.R.beginEdit(), at(19), ["18:00"], true);
+  save(late.a.R, late.ea, at(19, 5), ["18:00"], true, true);
+  assert.equal(late.a.R.isDue(late.a.R.getConfig(), at(19, 6)), false, "control: switched on at 19:00 in tab B, not owed");
+  // On as tab A's dialog opens; tab B switches it off at 17:30; tab A switches it on at 19:00: off at 18:00.
+  const off = twoTabs(true);
+  save(off.b.R, off.b.R.beginEdit(), at(17, 30), ["18:00"], false);
+  save(off.a.R, off.ea, at(19), ["18:00"], true);
+  assert.equal(off.a.R.isDue(off.a.R.getConfig(), at(19, 5)), false, "switched off in tab B at 17:30, on in tab A at 19:00: not owed");
+  // Control: tab A itself switches it off at 17:30 and on at 19:00, in one opening: as if it had stayed on.
+  const own = twoTabs(true);
+  save(own.a.R, own.ea, at(17, 30), ["18:00"], false);
+  save(own.a.R, own.ea, at(19), ["18:00"], true);
+  assert.equal(own.a.R.isDue(own.a.R.getConfig(), at(19, 5)), true, "control: off and on in tab A's opening, owed");
+});
+
+test("RV4-REM-2: the mark another tab wrote when it switched the reminder on late holds through this opening", () => {
+  // Off as tab A's dialog opens at 16:00; tab B switches it on at 19:00, after 18:00: not owed, by tab B's mark.
+  const offOn = twoTabs(false);
+  save(offOn.b.R, offOn.b.R.beginEdit(), at(19), ["18:00"], true);
+  save(offOn.a.R, offOn.ea, at(19, 30), ["18:00"], true, true);
+  save(offOn.a.R, offOn.ea, at(19, 40), ["18:00"], false, true);
+  assert.deepEqual(offOn.a.raw().skipMins, [], "control: no not-owed mark is written while off");
+  save(offOn.a.R, offOn.ea, at(19, 45), ["18:00"], true, true);
+  assert.deepEqual(offOn.a.raw().skipMins, [1080], "off and on in tab A, as if it had stayed on: tab B's mark holds");
+  assert.equal(offOn.a.R.isDue(offOn.a.R.getConfig(), at(19, 50)), false, "switched on at 19:00 in tab B, not owed");
+  // Tab A takes 18:00 out (21:00) and puts it back, the reminder on all along.
+  const back = twoTabs(false);
+  save(back.b.R, back.b.R.beginEdit(), at(19), ["18:00"], true);
+  save(back.a.R, back.ea, at(19, 30), ["21:00"], true);
+  assert.deepEqual(back.a.raw().skipMins, [], "control: the mark of a time taken out goes with it");
+  assert.equal(back.a.R.isDue(back.a.R.getConfig(), at(21, 5)), true, "control: the 21:00 is owed (RT3-REM-4)");
+  save(back.a.R, back.ea, at(19, 31), ["18:00"], true);
+  assert.equal(back.a.R.isDue(back.a.R.getConfig(), at(19, 35)), false, "put back in tab A's opening: tab B's mark holds");
+  // The marks seen are the day's: the dialog left open past midnight, 18:00 is owed on the 29th.
+  save(back.a.R, back.ea, at(18, 30, 29), ["18:00"], true, true);
+  assert.equal(back.a.R.isDue(back.a.R.getConfig(), at(18, 35, 29)), true, "the next day, the 18:00 is owed");
+  // On as tab A's dialog opens at 16:00: tab B switches it off at 17:30 and on at 19:00; tab A takes 18:00 out and back.
+  const opened = twoTabs(true);
+  save(opened.b.R, opened.b.R.beginEdit(), at(17, 30), ["18:00"], false);
+  save(opened.b.R, opened.b.R.beginEdit(), at(19), ["18:00"], true);
+  save(opened.a.R, opened.ea, at(19, 5), ["21:00"], true);
+  save(opened.a.R, opened.ea, at(19, 6), ["18:00"], true);
+  assert.equal(opened.a.R.isDue(opened.a.R.getConfig(), at(19, 10)), false, "opened on, put back in tab A: tab B's mark holds");
+});
+
 test("RT4-REM-1: a time another tab set before it passed is not set late by this dialog's later save", () => {
   const store = new Map([[KEY, JSON.stringify(record(["20:00"], [], { lastNotifiedDay: null }))]]);
   const a = tab(store);

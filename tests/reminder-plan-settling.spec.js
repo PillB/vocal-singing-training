@@ -78,11 +78,14 @@ async function until(page, fn, message) {
     .toBe(true);
 }
 
-/** A page of the context at the test's clock, with a granted browser notice that counts. */
-async function open(context, worker, gate = {}) {
+/**
+ * A page of the context at the test's clock, with a browser notice that counts: granted, or, with `asks`, asked for
+ * when the learner ticks the box, the prompt open until the test answers it (`window.__answer("granted")`).
+ */
+async function open(context, worker, gate = {}, asks = false) {
   const page = await context.newPage();
   await page.clock.install({ time: new Date(clock.T * 1000) });
-  await page.addInitScript(() => {
+  await page.addInitScript((asks) => {
     if (!localStorage.getItem("vt_days_v1")) {
       // A learner of some days already (the three before Monday), so Inicio has its week card and its way in.
       const day = { sec: 240, n: 2, ex: ["s4-lip-trills"] };
@@ -97,10 +100,18 @@ async function open(context, worker, gate = {}) {
       window.__notifs.push(String(title));
       return { close() {} };
     };
-    Object.defineProperty(N, "permission", { get: () => "granted" });
-    N.requestPermission = async () => "granted";
+    let perm = asks ? "default" : "granted";
+    Object.defineProperty(N, "permission", { get: () => perm });
+    N.requestPermission = () =>
+      new Promise((resolve) => {
+        if (!asks) return resolve(perm);
+        window.__answer = (a) => {
+          perm = a;
+          resolve(a);
+        };
+      });
     window.Notification = N;
-  });
+  }, asks);
   await wire(page, worker, gate);
   await page.goto(BASE + "/index.html", { waitUntil: "domcontentloaded" });
   await page.waitForFunction(() => !!window.VTApp && !!window.VTReminders && !!window.VTBilling);
@@ -135,17 +146,18 @@ async function monday(context, worker, notice) {
 }
 
 /**
- * Thursday 9:05 p.m.: Inicio drawn while the worker renews the licence, then the renewal let through. Returns the
- * page once the plan is Pro again, and what Inicio said before.
+ * Thursday 9:05 p.m.: Inicio drawn while the worker renews the licence, then the renewal let through, after
+ * `whileHeld` if one is given. Returns the page once the plan is Pro again, and what Inicio said before.
  */
-async function thursday(context, worker) {
+async function thursday(context, worker, { asks = false, whileHeld = null } = {}) {
   clock.T = Math.floor(THURSDAY_EVENING / 1000);
   let release;
   const gate = { held: new Promise((r) => (release = r)) };
-  const page = await open(context, worker, gate);
+  const page = await open(context, worker, gate, asks);
   await expect(page.locator("#remind-due"), "control: a reminder is due as Inicio is drawn").toBeVisible();
   const drawn = await page.evaluate(() => ({ pro: VTBilling.isPro(), state: VTLicense.getStatus().state }));
   expect(drawn.pro, `control: drawn while the licence is not valid yet (${drawn.state})`).toBe(false);
+  if (whileHeld) await whileHeld(page);
   gate.held = null;
   release();
   await until(page, () => VTBilling.isPro(), "control: the trial is Pro again once the licence is renewed");
@@ -189,4 +201,31 @@ test.describe("weekly use: the reminder while the plan settles (red team round 4
     await dismissAndReturn(page);
     expect(await notices(), "one notice for the evening, not one per time").toBe(1);
   });
+
+  // The review of red team round 4 (RV4-REM-1): the plan coming back redraws Inicio's reminder, the dialog with it.
+  // The notice box ticked while the renewal was out was unticked by that redraw while the browser asked, and read
+  // back after the answer: the learner allowed notices, the box showed unticked, and none came. The answer decides.
+  for (const answer of ["granted", "denied"]) {
+    const on = answer === "granted";
+    test(`the notice ticked while the renewal is out, the browser's answer after it lands: ${on ? "allowed, it is on" : "refused (control), it is off"}`, async ({ context }) => {
+      test.setTimeout(120000);
+      clock.T = Math.floor(MONDAY / 1000);
+      const worker = await startWorker();
+      await monday(context, worker, false);
+      const whileHeld = async (page) => {
+        await page.locator("#btn-reminder").click();
+        await expect(page.locator("#rem-time-2"), "control: opened under the plan read while the renewal is out").toBeHidden();
+        await page.locator("#chk-browser-notify").click();
+        await until(page, () => typeof window.__answer === "function", "control: the browser asks, the renewal still out");
+      };
+      const page = await thursday(context, worker, { asks: true, whileHeld });
+      await expect(page.locator("#rem-time-2"), "control: the plan came back while the browser asked, and the dialog was drawn for it").toBeVisible();
+      await page.evaluate((a) => window.__answer(a), answer);
+      await expect.poll(() => page.evaluate(() => VTReminders.getConfig().browserNotify), on ? "saved on" : "control: saved off").toBe(on);
+      await expect(page.locator("#chk-browser-notify"), on ? "the box shows it on" : "control: the box shows it off").toBeChecked({ checked: on });
+      await page.locator("#reminder-done").click();
+      await page.locator("#btn-reminder").click();
+      await expect(page.locator("#chk-browser-notify"), "opened again, the box shows what was saved").toBeChecked({ checked: on });
+    });
+  }
 });

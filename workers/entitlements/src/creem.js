@@ -654,9 +654,14 @@ function transactionAmountPaid(transaction) {
 /**
  * Map a refund or a dispute onto an entitlement update.
  *
- * Both name the transaction whose money went back, which is the whole of what
- * the store needs: the same id means the money for *this* period went back,
- * and a different id means an earlier period's did and this one stands.
+ * Both name the transaction whose money went back, and the store reads them
+ * by that id: the same id as the period's buyer means the money for *this*
+ * period went back. A different id is read as an earlier period's only when
+ * the worker processed that transaction's own payment (license.js
+ * `heardPayment`); one it never heard may be the newest charge. The payload
+ * also carries the transaction's `created_at` and the period it paid for
+ * (`period_start`, `period_end`; docs.creem.io/code/webhooks), which this
+ * mapping does not read yet: that route is in the registry (VG-137).
  * `reverseLatestCharge` is the fallback for a record that never recorded a
  * transaction id, and never mints anything — `requireExisting` is what keeps
  * money going back from creating a license.

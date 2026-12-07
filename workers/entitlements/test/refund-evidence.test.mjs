@@ -1351,9 +1351,11 @@ test("VG-100 control, Stripe, KV: the same renewal snapshot's older copy written
 // slot's time until round 8): a subscription that still reads "active" whose
 // period ended no later than that was "ended by money going back" (403, the
 // browser forgets its licence), any other whose period is over is waiting for
-// its renewal (402). Creem names a refund's and a dispute's transaction but not when it
-// was charged, so both reverse the latest charge the license counted
-// (creem.js `mapReversal`, `reverseLatestCharge`) and carry the same charge
+// its renewal (402). Creem's refund and dispute name their transaction and also
+// carry when it was charged and the period it paid for (`created_at`,
+// `period_end`), but the worker reads only the id: both reverse the latest
+// charge the license counted (creem.js `mapReversal`, `reverseLatestCharge`;
+// reading the payload's own times is VG-137) and carry the same charge
 // time: of two reversals of one payment the slot keeps the earlier one
 // (store.js `namesPeriodPayment`'s last clause, `noteReversal`).
 //
@@ -1780,9 +1782,12 @@ for (const [store, makeEnv] of ENVS) {
 // trial or free subscription" (docs.stripe.com/invoicing/overview). No
 // charge for that period can ever come, so a 402 waiting for one waits for
 // good (round 7 answered 402 for the whole discounted run, and forever with a
-// forever coupon). The rule now (stripe.js `boughtNothing`): a 0 total bought
-// nothing only when it is not a renewal's own invoice and no discount made
-// the zero; a trial's 0 USD invoice (VG-133, above) is still no money. The
+// forever coupon). The rule since round 8 (stripe.js `boughtNothing`): a 0
+// total bought nothing only when no discount made the zero and nothing priced
+// the period; round 8 also excepted a renewal's own invoice, and since round
+// 9 the subscription's own line decides (priced above 0, the zero is a gift,
+// which covers a renewal zeroed by a negative item; at 0, a trial's, still no
+// money: VG-133, above, and test/stripe-negative-total.test.mjs). The
 // trade-off, stated: a refund of month one no longer takes a month the
 // seller gave by coupon, exactly as it did not take one given as a customer
 // balance credit (the parity cases).
@@ -1822,16 +1827,24 @@ const Z_GIFTS = [
 for (const [store, makeEnv] of ENVS) {
   for (const [gift, extra] of Z_GIFTS) {
     for (const [when, refundedAt] of [["on day 10", Z_T0 + 10 * DAY], ["six hours into month two", Z_R + 6 * H]]) {
-      test(`VG-133, Stripe, ${store}: month two given by ${gift}, month one refunded ${when}: Pro to month two's end in all 6 orders`, async () => {
-        const groups = {
-          renewal: [Z_FREE_RENEWAL],
-          free: [paid("evt_re_z_paid2", Z_R + H, "in_z2", "none", Z_R, Z_R2, "subscription_cycle", PM, extra)],
-          refund: [refund("evt_re_z_back1", refundedAt, "pi_z1", Z_T0)]
-        };
-        for (const order of orders(groups)) {
-          assertKeeps(await run(makeEnv, [...Z_MONTHLY, ...order.events]), Z_R2, order.label);
-        }
-      });
+      for (const [how, reverse] of REVERSALS) {
+        // The dispute: found by round 8's red team. A dispute names no charge
+        // time, so its own moment stood in, and a month counted from a
+        // dispute made six hours into month two reached past month two: the
+        // gift was lost in 5 of 6 orders (3 at 403, 2 at 402) where the
+        // refund lost it in none. Since round 9 a stand-in charge time counts
+        // from the payment's own fact (store.js `reversedPaymentReach`).
+        test(`VG-133, Stripe, ${store}: month two given by ${gift}, month one ${how} ${when}: Pro to month two's end in all 6 orders`, async () => {
+          const groups = {
+            renewal: [Z_FREE_RENEWAL],
+            free: [paid("evt_re_z_paid2", Z_R + H, "in_z2", "none", Z_R, Z_R2, "subscription_cycle", PM, extra)],
+            refund: [reverse("evt_re_z_back1", refundedAt, "pi_z1", Z_T0)]
+          };
+          for (const order of orders(groups)) {
+            assertKeeps(await run(makeEnv, [...Z_MONTHLY, ...order.events]), Z_R2, order.label);
+          }
+        });
+      }
     }
   }
 
@@ -1848,6 +1861,26 @@ for (const [store, makeEnv] of ENVS) {
     }
   });
 }
+
+test("VG-133, Stripe, KV: month two given by a 100% coupon, month one disputed six hours into it, then a copy of the record from before the dispute written last: Pro to month two's end", async () => {
+  // A dispute names no charge time, so the record marks its charge time as a
+  // stand-in, and the month counts from the payment's own fact (round 9).
+  // On KV the record can be written over by a worker that read it before
+  // the dispute; the read then applies the dispute from the `reversed:` key,
+  // which must carry that mark, or the month counts from the dispute's own
+  // moment again and the coupon month is lost (mutant WO147). The free
+  // invoice comes before the renewal: in the provider's own order the stand-in
+  // is month one's charge and the mark makes no difference.
+  const env = createTestEnv(PRICE_TABLE);
+  await deliverAll(env, [...Z_MONTHLY, paid("evt_re_z_paid2", Z_R + H, "in_z2", "none", Z_R, Z_R2, "subscription_cycle", PM, zCoupon(1990)), Z_FREE_RENEWAL]);
+  const seenBefore = new Map(env.ENTITLEMENTS.store);
+  await deliverAll(env, [dispute("evt_re_z_back1", Z_R + 6 * H, "pi_z1", Z_T0)]);
+  await deliverAll(staleEnv(env, seenBefore), [updated("evt_re_z_routine", Z_R + 7 * H, PM, "active", Z_R, Z_R2, { metadata: { seats: "1" } })]);
+  const id = await getLicenseIdForSubscription(env.ENTITLEMENTS, "stripe", "sub_re");
+  const written = JSON.parse(await env.ENTITLEMENTS.get(`lic:${id}`));
+  assert.equal(written.reversedAt, undefined, "precondition: the record written last knows no dispute");
+  assertKeeps(await licenseAnswer(env), Z_R2, "the older copy written last");
+});
 
 // Comped: month one refunded on day 3, then the seller attaches a forever
 // 100% coupon; three renewals are invoiced and paid at 0. Round 7 held the

@@ -125,11 +125,15 @@ customer's Pro for good.
   forgot the licence it gets Pro back with when the retry goes through
   (found reviewing the merge, 2026-11-23). A refund or a chargeback makes it
   403 only when the money that went back is the period's own payment's
-  (`periodMoneyBackAt`, from the record's `reversedPayments`): Creem names a
-  reversal's transaction but not when it was charged, so one of an older
-  month takes the record's one-reversal slot with the latest charge's time,
-  and read from the slot a chargeback of month one after month two ran out
-  answered 403 (VG-134).
+  (`periodMoneyBackAt`, from the record's `reversedPayments`): the worker
+  reads a Creem reversal by the transaction it names, not by when that
+  transaction was charged (the payload carries it; reading it is VG-137), so
+  one of an older month takes the record's one-reversal slot with the latest
+  charge's time, and read from the slot a chargeback of month one after
+  month two ran out answered 403 (VG-134). A reversal of a payment the
+  worker never heard (its `subscription.paid` lost) counts as the period's
+  own (`heardPayment`): read as an older month's it waited at 402 for a
+  renewal.
 
 403 for everything else that is refused: a deleted Stripe subscription, a
 cancelled Creem one or one set to cancel (`scheduled_cancel`, or an `active`
@@ -1275,12 +1279,16 @@ webhook → claim → token flow through the router with a fake `fetch`.
   no money at all: it neither claims nor clears a period, restores nothing
   after a deletion and writes no `paid:` key (VG-133). One settled from the
   customer's credit balance pays 0 but has a total, and is money. So is a 0
-  the seller priced (`boughtNothing`): a renewal's own invoice at 0 (a 100%
-  coupon, a comp, a retention offer, a negative invoice item) or any invoice
-  a discount brought to 0 is the seller's grant for its period, which Stripe
-  settles as paid and never charges for, so a refund of an earlier month
-  leaves it, as it leaves a month given as a credit. Round 7 read those as
-  nothing and held the customer at 402 for a charge that never comes.
+  the seller priced (`boughtNothing`): an invoice a discount brought to 0 (a
+  100% coupon, a comp, a retention offer), or whose own line carries the
+  price while a negative invoice item zeroes it, is the seller's grant for
+  its period, which Stripe settles as paid and never charges for, so a
+  refund of an earlier month leaves it, as it leaves a month given as a
+  credit. Round 7 read those as nothing and held the customer at 402 for a
+  charge that never comes. A total below 0 is a trial's too when the
+  subscription's own line is at 0: with Stripe's default prorations, a trial
+  added to a paid plan credits the unused time, and read as money it kept
+  the trial's 370 days after the annual payment was refunded.
 
   The record also remembers every payment whose money went back, the latest
   twelve (`reversedPayments`, in the `reversed:` key too), not only the

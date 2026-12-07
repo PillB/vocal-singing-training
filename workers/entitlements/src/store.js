@@ -12,7 +12,7 @@
  *   sub:<provider>:<subscriptionId>       -> licenseId
  *   paid:<licenseId>                      -> {paidAt?, periodEnd?} (a payment was confirmed: the latest one)
  *   ended:<licenseId>                     -> {endedAt, periodEnd, periodEndIfPaid?, paidAtWhenEnded?} (subscription deleted)
- *   reversed:<licenseId>                  -> {reversedChargeAt, reversedAt, reversedPaymentId?, reversedPayments?} (money given back)
+ *   reversed:<licenseId>                  -> {reversedChargeAt, reversedAt, reversedChargeGuessed?, reversedPaymentId?, reversedPayments?} (money given back)
  *   charged:<licenseId>                   -> chargedAt  (latest charge that went through)
  *   refused:<provider>:<eventId>          -> unix secs  (API first refused its resource, 30d TTL)
  *
@@ -697,6 +697,7 @@ function noteReversal(record, update, now) {
     || namesPeriod) {
     record.reversedChargeAt = chargedAt;
     record.reversedAt = at;
+    noteChargeTimeGuessed(record, update);
     // WHICH payment went back, when the provider names one. A refunded charge
     // and a dispute both name their payment intent, and that is a far better
     // answer than any arithmetic about when the charge was taken: see
@@ -707,6 +708,25 @@ function noteReversal(record, update, now) {
     } else {
       delete record.reversedPaymentId;
     }
+  }
+}
+
+/**
+ * Whether the charge time the record's reversal holds was a stand-in: the
+ * reversal named no charge time, so the latest charge counted or its own
+ * moment took its place (`reversedChargeTime`); a Stripe dispute never names
+ * one, and a Creem reversal is read that way. Carried by the `reversed:` key
+ * so a read of an older copy judges it the same (`reversalMarker`). Read by
+ * `reversedPaymentReach`, which then counts from the payment's own fact.
+ * @param {Object} record Record being built.
+ * @param {Object} update The reversal that took the slot.
+ * @returns {void}
+ */
+function noteChargeTimeGuessed(record, update) {
+  if (update.reversedChargeGuessed === true || (update.reverseLatestCharge === true && !Number.isFinite(update.reversedChargeAt))) {
+    record.reversedChargeGuessed = true;
+  } else {
+    delete record.reversedChargeGuessed;
   }
 }
 
@@ -781,10 +801,12 @@ function reversedChargeTime(record, update, at) {
  * A reversal that names the payment the period was bought with outranks one
  * that does not, whatever the two charge dates say.
  *
- * The dates cannot separate them on a rail where a refund names its
- * transaction but not when that transaction was taken: every such reversal
- * falls back to the record's own latest charge, so they all carry the same
- * instant and the first one seen would keep the slot for ever. The refund of
+ * The dates cannot separate them where a reversal is read by the transaction
+ * it names and not by when that transaction was taken, as this worker reads
+ * Creem's (the payload has the time; `creem.js` `mapReversal` does not read
+ * it yet, VG-137): every such reversal falls back to the record's own latest
+ * charge, so they all carry the same instant and the first one seen would
+ * keep the slot for ever. The refund of
  * month one, then the refund of month two, left month two running — the
  * second refund could not displace the first.
  * @param {Object} record Record being built.
@@ -1008,7 +1030,14 @@ function reversalEndingPeriod(record) {
  * counted every such charge on the plan held now: a switch to yearly settled
  * from the credit balance in the first week of a card-paid month cleared
  * month one's claim, and month one's refund, counted as a year from its
- * charge, ended the year the credit had paid for (VG-135).
+ * charge, ended the year the credit had paid for (VG-135). The month counts
+ * from the charge time the reversal names (a refund's `charge.created`), or,
+ * when it names none (`reversedChargeGuessed`), from the payment's own fact:
+ * a dispute names no charge time, so its own moment stood in, and a month
+ * from a dispute of month one made on month two's first day reached past
+ * month two, so month one's dispute took a month two given by coupon or paid
+ * from credit in 5 of 6 orders, where its refund took it in none (round 8's
+ * red team).
  * @param {Object} record Record being built or read.
  * @param {string} reversedId The reversed payment's id, or "" for none.
  * @returns {number|null}
@@ -1019,7 +1048,8 @@ function reversedPaymentReach(record, reversedId) {
   if (!own || !Number.isFinite(own[2])) {
     return periodEndForPlan(record.plan, record.reversedChargeAt);
   }
-  const month = periodEndForPlan("pro_monthly", record.reversedChargeAt);
+  const chargedAt = record.reversedChargeGuessed === true || !Number.isFinite(record.reversedChargeAt) ? own[0] : record.reversedChargeAt;
+  const month = periodEndForPlan("pro_monthly", chargedAt);
   return month === null ? own[2] : Math.max(own[2], month);
 }
 
@@ -1130,16 +1160,51 @@ function endPeriodAtReversal(record, at) {
  * (round 7's red team). Judged before the payment claims the period
  * (`notePeriodPayment`), against the payment whose money went back.
  * @param {Object} record Record being built.
- * @returns {void}
+ * @returns {boolean} Whether the period was given back.
  */
 function restoreCutForLaterPayment(record) {
   if (Number.isFinite(record.endedAt) || !(record.periodEndIfPaid > record.periodEnd)) {
-    return;
+    return false;
   }
   const cut = record.periodEnd;
   record.periodEnd = record.periodEndIfPaid;
   if (!refundLeavesPeriod(record)) {
     record.periodEnd = cut;
+    return false;
+  }
+  return true;
+}
+
+/**
+ * Name the payment that bought the period (`notePeriodPayment`), after giving
+ * back a period a refund cut (`restoreCutForLaterPayment`). A payment whose
+ * processing gave the period back claims only the period it paid for, not the
+ * whole period given back: it is the evidence, not the buyer of the rest.
+ * Named buyer of all of it, it kept the rest from the payment that really
+ * bought it (`claimsPeriod` holds a period for its first claimant), so with
+ * month one refunded and month two's payment processed after the refund, the
+ * refund of month three, or of the year a switch bought, ended nothing (200
+ * with a token, on Stripe and on Creem), a dispute of month two ended the
+ * paid year (403), and month two's own refund left nothing for the trial's
+ * charge to give back (403 where 402 is right) (round 8's red team). Held to
+ * its own period, the payment that bought the rest claims it by the
+ * equal-end rule (`namesUnclaimedHeldPeriod`), and a refund of month two
+ * leaves the rest waiting for that payment. Only after a restore: elsewhere
+ * the period a payment is named for is the one it names itself (its invoice
+ * line, its subscription period), so no tested history reaches the guard;
+ * it keeps the rule to the case it was written for.
+ * @param {Object} record Record being built.
+ * @param {Object} update Entitlement update descriptor.
+ * @param {number|null} before The period end before this update was applied.
+ * @returns {void}
+ */
+function notePaymentAfterCut(record, update, before) {
+  const given = restoreCutForLaterPayment(record);
+  notePeriodPayment(record, update, before);
+  const own = Number.isFinite(update.periodEnd) ? Math.floor(update.periodEnd) : null;
+  if (given && update.paid === true && typeof update.paymentId === "string" && update.paymentId
+    && record.periodPaymentId === update.paymentId && own !== null && own < record.periodEnd) {
+    record.periodPaymentEnd = own;
   }
 }
 
@@ -1602,8 +1667,7 @@ function applyUpdate(record, update, existing, now) {
   if (liftedPastPaid) {
     notePeriodBoughtBy(record, null);
   } else if (!restored) {
-    restoreCutForLaterPayment(record);
-    notePeriodPayment(record, update, periodEndBefore);
+    notePaymentAfterCut(record, update, periodEndBefore);
   }
   // After everything else, so neither a late refund nor a later update (a
   // subscription's next charge date) leaves open a period whose money went
@@ -2434,6 +2498,7 @@ function reversalMarker(record, stored) {
   return {
     reversedChargeAt: record.reversedChargeAt,
     reversedAt: record.reversedAt,
+    ...(record.reversedChargeGuessed === true ? { reversedChargeGuessed: true } : {}),
     ...(typeof record.reversedPaymentId === "string" && record.reversedPaymentId
       ? { reversedPaymentId: record.reversedPaymentId }
       : {}),

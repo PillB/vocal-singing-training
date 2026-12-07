@@ -704,21 +704,44 @@ function periodLineOf(invoice) {
  * Its total is 0 and nothing priced it there. The total, not the amount paid:
  * one settled from the customer's credit balance has a total and pays 0, and
  * that is money. A total of 0 is still the seller's own price for the period
- * when the invoice is the period's renewal (`subscription_cycle`) or a
- * discount brought it there (a 100% coupon, a retention offer, a comp):
+ * when a discount brought it there (a 100% coupon, a retention offer, a comp):
  * Stripe settles it as paid ("It relates to a trial or free subscription"),
  * no charge for that period will ever come, and read as nothing it left a
  * refund of an earlier month waiting at 402 for that charge, for as long as
  * the coupon ran (round 7's red team).
+ *
+ * A total below 0 can be a trial's too, and the total alone does not say:
+ * with Stripe's default prorations a trial added to a paid plan credits the
+ * unused time (a proration line, negative) and adds the trial's own line at
+ * 0 ("Starting or ending a trial offer or free trial period creates a
+ * non-proration debit", docs.stripe.com/billing/subscriptions/prorations).
+ * Read as money it kept the trial's 370 days with a token after the annual
+ * payment was refunded (round 8's red team; VG-133 again). So when the
+ * invoice has the subscription's own line, that line decides: priced above
+ * 0, the seller sold the period and something else made the total 0 or less
+ * (a negative invoice item, a separate `invoiceitem` line: a gift, like a
+ * coupon; round 8 read it as a trial's and left a refund of month one
+ * waiting at 402); at 0, nothing bought it. That also covers a renewal at 0
+ * (`subscription_cycle`), which round 8 named on its own: a coupon lists its
+ * discount and a negative item leaves the line priced. An invoice of side
+ * lines only (prorations) keeps round 8's reading, money below 0 and nothing
+ * at 0: this product sells one price per interval and no quantities, so
+ * Stripe sends it no such invoice at 0 or below, and no test separates the
+ * readings there.
  * @param {Object|null} invoice Stripe invoice.
  * @returns {boolean}
  */
 function boughtNothing(invoice) {
-  if (!invoice || invoice.total !== 0 || invoice.billing_reason === "subscription_cycle") {
+  if (!invoice || !(invoice.total <= 0)) {
     return false;
   }
   const discounts = Array.isArray(invoice.total_discount_amounts) ? invoice.total_discount_amounts : [];
-  return !discounts.some((discount) => discount && discount.amount > 0);
+  if (discounts.some((discount) => discount && discount.amount > 0)) {
+    return false;
+  }
+  const own = periodLineOf(invoice);
+  const priced = own && !isSideLine(own) ? Number(own.amount) > 0 : invoice.total < 0;
+  return !priced;
 }
 
 /**

@@ -1,0 +1,206 @@
+{
+  "version": 1,
+  "asOf": "2026-12-07",
+  "about": "Inputs to qa/launch/money-model.mjs. Prices are NOT here: Option A is read from js/billing-config.js and Option B, the founding offer, the cohort and the choir licence from data/launch/offer.v1.json, so a price edited in one place cannot disagree with a copy. Every other number names its source; 'assumption' means nobody has checked it and the first real invoice should replace it.",
+  "fx": {
+    "penPerUsd": 3.378,
+    "source": "VOCAL-STUDIO-SETUP-AND-MONEY.md (project files), the 22 Sep 2026 model this one reproduces. docs/35-PRICING.md cites BCRP's 3.446 for 26 Oct 2026; run with --fx 3.446 to see the difference."
+  },
+  "tax": {
+    "igv": 0.18,
+    "source": "SUNAT IGV 18%, included in the displayed price (Ley 29571 art. 4.1 per docs/35-PRICING.md). Exports through Creem are zero-rated, subject to the Registro de Exportadores de Servicios (project files money report, section 7)."
+  },
+  "rails": {
+    "mercadopago": {
+      "pct": 0.0349,
+      "fixedPen": 1.0,
+      "feeIgvCreditable": true,
+      "source": "Mercado Pago Peru instant settlement 3.49% + S/ 1 + IGV on the fee, three Peruvian sources, re-read 3 Nov 2026 (project files money report). The IGV on the fee is credito fiscal when Mercado Pago issues a factura to the seller's RUC (not checked)."
+    },
+    "creem": {
+      "pct": 0.039,
+      "fixedUsd": 0.4,
+      "payoutAndFx": 0.03,
+      "source": "creem.io/pricing, 3.9% + US$0.40 per successful transaction, read 6 Dec 2026. payoutAndFx is an assumption (Creem publishes no conversion rate); correct it after the first payout."
+    }
+  },
+  "mix": {
+    "peruShare": 0.6,
+    "yearlyShare": 0.3,
+    "source": "assumption carried from the 22 Sep 2026 model (60% Peruvian, 30% on the yearly plan)."
+  },
+  "churnMonthly": {
+    "value": 0.08,
+    "source": "assumption, the base case of the 22 Sep 2026 model. No subscriber exists, so no churn has been measured."
+  },
+  "churnYearly": {
+    "value": 0.72,
+    "source": "docs/35-PRICING.md: '72% of annual subscribers cancel within the first year across the industry'. An industry figure, not ours."
+  },
+  "acquisition": {
+    "cfaMultiple": 2,
+    "cfaSource": "Hormozi, $100M Leads: client-financed acquisition is gross profit in a customer's first 30 days that pays to acquire and serve two customers. Recalled from the book, not re-read here; secondary summaries state the 1x version, so the model prints both.",
+    "ltvToCac": 3,
+    "ltvSource": "The common LTV:CAC >= 3 benchmark for subscription businesses (D. Skok, 'SaaS Metrics 2.0'). A convention, not a law."
+  },
+  "fixedMonthlyRegistered": [
+    {
+      "item": "Contador, RMT tier",
+      "pen": 250,
+      "source": "advertised entry price, not a quote (project files money report, section 2); get two quotes"
+    },
+    {
+      "item": "Electronic invoicing with an API",
+      "pen": 70,
+      "source": "NubeFact S/ 70 for 500 documents (project files money report). The runbook found SEE-SOL / APP Emprender free at the start; the cost sheet's lean scenario uses 0"
+    },
+    {
+      "item": "Cloudflare Workers Paid",
+      "usd": 5,
+      "source": "developers.cloudflare.com/workers/platform/pricing, US$5 minimum a month, read 6 Dec 2026"
+    },
+    {
+      "item": "Domain",
+      "usd": 0.87,
+      "source": "project files money report, section 2 (about US$10.44 a year)"
+    }
+  ],
+  "costSheet": {
+    "scenarios": [
+      "lean",
+      "base",
+      "full"
+    ],
+    "scenarioMeaning": {
+      "lean": "Prove demand before any registration: gifted months, warm outreach, borrowed phones. Checkout stays closed, because the outside review and the penetration test are release gates (pending-fixes report, gaps 16 and 17).",
+      "base": "Open one payment rail responsibly: RUC, contador, one outside review, a scoped manual penetration test, two test phones, wave-0 usability and the 4-week pilot.",
+      "full": "Base plus a security firm's test, a fonoaudiologo's review of the curriculum, a larger pilot and paid invoicing."
+    },
+    "items": [
+      {
+        "item": "Cloudflare Workers Paid",
+        "kind": "monthly",
+        "currency": "USD",
+        "lean": 0,
+        "base": 5,
+        "full": 5,
+        "source": "developers.cloudflare.com/workers/platform/pricing, read 6 Dec 2026"
+      },
+      {
+        "item": "Domain",
+        "kind": "monthly",
+        "currency": "USD",
+        "lean": 0,
+        "base": 0.87,
+        "full": 0.87,
+        "source": "project files money report, section 2"
+      },
+      {
+        "item": "Contador, once registered",
+        "kind": "monthly",
+        "currency": "PEN",
+        "lean": 0,
+        "base": 250,
+        "full": 250,
+        "source": "advertised entry price, not a quote"
+      },
+      {
+        "item": "Electronic invoicing",
+        "kind": "monthly",
+        "currency": "PEN",
+        "lean": 0,
+        "base": 0,
+        "full": 70,
+        "source": "runbook: SEE-SOL / APP Emprender free at the start; NubeFact S/ 70 for 500 documents"
+      },
+      {
+        "item": "Test phone, Android entry (Galaxy A06)",
+        "kind": "oneOff",
+        "currency": "PEN",
+        "lean": 0,
+        "base": 339,
+        "full": 339,
+        "source": "libero.pe, 'en Peru desde los 339 soles' (Apr 2025 launch price)"
+      },
+      {
+        "item": "Test phone, iPhone 11 refurbished",
+        "kind": "oneOff",
+        "currency": "PEN",
+        "lean": 0,
+        "base": 969,
+        "full": 1109,
+        "source": "falabella.com.pe refurbished iPhone 11 listings, lowest S/ 969, typical S/ 1,109 to 1,227 (read 7 Dec 2026)"
+      },
+      {
+        "item": "Voice teachers' curriculum review (2 teachers x 4 h)",
+        "kind": "oneOff",
+        "currency": "PEN",
+        "lean": 0,
+        "base": 520,
+        "full": 520,
+        "source": "superprof.pe Lima singing lessons average S/ 65 an hour (102 teachers, read 7 Dec 2026)"
+      },
+      {
+        "item": "Fonoaudiologo review of pain and strain rules (4 h)",
+        "kind": "oneOff",
+        "currency": "PEN",
+        "lean": 0,
+        "base": 0,
+        "full": 480,
+        "source": "assumption: S/ 120 an hour; no published Lima rate was found"
+      },
+      {
+        "item": "Usability wave 0 participants (5)",
+        "kind": "oneOff",
+        "currency": "PEN",
+        "lean": 0,
+        "base": 250,
+        "full": 250,
+        "source": "assumption: S/ 50 per 45-minute session; lean uses volunteers thanked with a gifted month"
+      },
+      {
+        "item": "Pilot participants (4 weeks)",
+        "kind": "oneOff",
+        "currency": "PEN",
+        "lean": 0,
+        "base": 1500,
+        "full": 3000,
+        "source": "assumption: 25 x S/ 60 (base) or 30 x S/ 100 (full) for completing day 0, 1, 28 and 35 checks"
+      },
+      {
+        "item": "Outside review of payment and licence code",
+        "kind": "oneOff",
+        "currency": "USD",
+        "lean": 0,
+        "base": 720,
+        "full": 2400,
+        "source": "assumption: 12 h x US$60 (freelance senior) or 24 h x US$100; get two quotes"
+      },
+      {
+        "item": "Penetration test",
+        "kind": "oneOff",
+        "currency": "USD",
+        "lean": 0,
+        "base": 1500,
+        "full": 5000,
+        "source": "full: getastra.com 'a pentest for a simple web app on a single server costs around $5,000' (updated 12 Nov 2026); base: assumption for a scoped freelance test; lean: an automated OWASP ZAP baseline only, which is not a penetration test"
+      },
+      {
+        "item": "Counsel (the brief in docs/launch/05)",
+        "kind": "oneOff",
+        "currency": "PEN",
+        "lean": 0,
+        "base": 1500,
+        "full": 3000,
+        "source": "assumption: no published fixed-scope rate; lean relies on the ANPD's own consultation service for data questions"
+      }
+    ]
+  },
+  "paybackSubscribers": {
+    "values": [
+      50,
+      100
+    ],
+    "source": "illustration: how long the one-off costs take to recover at 50 and 100 paying subscribers on the founding price"
+  }
+}

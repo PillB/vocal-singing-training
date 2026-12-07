@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "committedAt": "2026-12-07",
+  "about": "The bar the warm outreach is judged against, committed before the first message is sent. qa/launch/outreach-report.mjs refuses a log whose first message predates committedAt, or whose bar file changed in git after that first message. To change the bar, change it before sending, or finish this round and commit a new bar for the next one.",
+  "offer": "data/launch/offer.v1.json founding offer: S/ 14.90 a month, fixed while subscribed, 14-day refund guarantee, nothing charged today.",
+  "segments": {
+    "A": "friends and family who sing or want to",
+    "B": "choir members and amateur singers",
+    "C": "choir directors and voice teachers (asked for an opinion, a recommendation or the choir licence, not counted in yes_at_price)"
+  },
+  "channels": ["whatsapp", "instagram", "email", "in_person", "other"],
+  "objections": ["price", "time", "doubt_works", "shy", "no_need", "privacy", "other"],
+  "metrics": [
+    {
+      "id": "yes_at_price",
+      "numerator": "yes_at_price_on",
+      "denominator": "delivered",
+      "segments": ["A", "B"],
+      "decides": true,
+      "bar": 0.05,
+      "looks": [100, 200],
+      "z": 2.2414,
+      "go": "lower bound >= bar: open one payment rail and start the RUC steps",
+      "stop": "upper bound < bar: the offer does not sell even to people who know you; rework it before building anything else",
+      "atLastLook": "anything not go at the last look is rework: change the price, the promise or the audience, and commit a new bar before the next round",
+      "why": "A 'yes, keep me a founding place at S/ 14.90' from a friend is cheap talk, so the bar is low and the next bar (paid of yes) is the real test. 5% is more than twice the 2.1% freemium paid conversion the 22 Sep 2026 model assumes for strangers, so a warm list that cannot clear it falsifies that model. Two planned looks, each a two-sided 97.5% Wilson interval (Bonferroni over the looks), so deciding at 100 and again at 200 keeps the false-go rate near 5%. Decisions use only the first 100 or 200 delivered messages in the order sent, so sending a few more does not move a decision between looks."
+    },
+    {
+      "id": "replied",
+      "numerator": "replied_on",
+      "denominator": "delivered",
+      "segments": ["A", "B", "C"],
+      "decides": false,
+      "why": "Reported with its interval to judge the message, not the offer."
+    }
+  ],
+  "next": "When a payment rail opens, commit a second bar before sending the links: the share of yes_at_price contacts who pay within 14 days of their link (proposed: go if the lower bound is at least 30%)."
+}

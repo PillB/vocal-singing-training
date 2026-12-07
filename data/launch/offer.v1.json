@@ -1,0 +1,51 @@
+{
+  "version": 1,
+  "asOf": "2026-12-07",
+  "about": "The launch offer, machine-readable. docs/launch/01-PRICE-DECISION-MEMO.md explains it; tests/node/offer-consistency.test.mjs ties its days and prices to the terms, the code and the outreach messages; qa/launch/money-model.mjs prices it.",
+  "decision": {
+    "status": "pending",
+    "default": "B",
+    "rule": "docs/41-PRO-VS-FREE.md section 5: Option B 'is worth taking if Option A is not going to be built within a month'. Written 3 Nov 2026; no take history exists on main or in an open PR on 7 Dec 2026.",
+    "recordIn": "docs/41-PRO-VS-FREE.md, section 'Decision record'"
+  },
+  "optionB": {
+    "monthlyPen": 14.9,
+    "monthlyUsd": 4.99,
+    "yearlyPen": 89.9,
+    "yearlyUsd": 29.99,
+    "yearlyNote": "docs/41 names only the monthly prices. The yearly prices keep today's ratio of about six months (119.90 / 19.90 = 6.03), and are this memo's proposal, not docs/41's."
+  },
+  "founding": {
+    "status": "pre_sale",
+    "statusValues": ["pre_sale", "on_sale", "closed"],
+    "priceFrom": "optionB",
+    "seats": 100,
+    "lockedWhileSubscribed": true,
+    "guaranteeDays": 14,
+    "takesMoneyNow": false,
+    "termsClauseNeededBeforeOnSale": "terms.html says a subscription renews 'al precio vigente' / 'at the price then in force'. A founding price that does not rise needs its own clause in both languages before status becomes on_sale (draft in docs/launch/05-COUNSEL-BRIEF.md)."
+  },
+  "cohort": {
+    "name": "Reto 4 semanas: tu canción",
+    "status": "interest_only",
+    "pricePen": 249,
+    "weeks": 4,
+    "learnersPerCohort": 10,
+    "liveHoursPerWeek": 1,
+    "takesReviewedPerLearnerPerWeek": 2,
+    "minutesPerTakeReview": 5,
+    "prepHoursPerCohort": 2,
+    "teacherRatePenPerHour": 80,
+    "includesProMonths": 3,
+    "gate": "No recording is collected until the consent form (study-kit thread) and counsel's answer on question 6 exist."
+  },
+  "choirLicence": {
+    "name": "Licencia para coros",
+    "status": "interest_only",
+    "pricePenPerYear": 590,
+    "seats": 30,
+    "onboardingHours": 1,
+    "deliveredAs": "Gift codes from the worker's existing grant flow (workers/entitlements/src/grants.js), one per member, one year each.",
+    "gate": "Adults only until counsel answers question 7 (minors). A sale to an institution needs a factura, so a RUC."
+  }
+}

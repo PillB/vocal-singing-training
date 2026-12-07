@@ -217,3 +217,23 @@ is the version of this that quietly does not sell.
 What would change this advice: any Spanish-language evidence about what Peruvian
 singers will pay for. There is none in this document, and that is the largest
 hole in it.
+
+---
+
+## Decision record
+
+One row per decision, dated, newest last. **No decision is recorded yet.** By
+section 5's own rule the default is Option B: the take history (Option A) was
+not built within a month of 3 November 2026. The pack in
+[docs/launch](launch/README.md) prices both options
+([04-MONEY-AND-COSTS.md](launch/04-MONEY-AND-COSTS.md): break-even 22 for A,
+32 for B) and recommends B, sold as a founding price for the first 100 members
+([01-PRICE-DECISION-MEMO.md](launch/01-PRICE-DECISION-MEMO.md)).
+
+When a row is added, `js/billing-config.js` and the prices in `terms.html` move
+in the same pull request, and the founding offer's terms clause goes in before
+`data/launch/offer.v1.json` marks it on sale
+(`tests/node/offer-consistency.test.mjs` refuses it otherwise).
+
+| Date | Option | Monthly | Yearly | Founding offer | Recorded by |
+|---|---|---|---|---|---|

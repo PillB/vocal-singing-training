@@ -371,3 +371,55 @@ assertions or call a serial result equivalent to a parallel performance proof.
 All six isolated C14 inputs were independently checked through JSON
 persistence against the real reader and exact retained mutation: correct
 rejects, mutant accepts; hosted integrated browser proof remains required.
+
+## 2026-12-07 — Offer and launch pack, phase 1 (docs/launch)
+
+Source: main at 1421c88. Screen: none (docs, data, scripts and Node tests; no
+page, script or stylesheet a page loads was edited). Evidence date and method:
+read on 7 Dec 2026 from the repository, the project's 22 Sep money report and
+the pending-fixes report; prices and fees re-read from the vendors' pages
+(sources in docs/launch/04).
+
+| Item | Actual before | Expected | Root cause | Shared paths |
+|---|---|---|---|---|
+| Trial length tied to the terms | `freeTrialDays: 14` passed every Node test (only the asset-stamp check saw the file change); `DEFAULT_TRIAL_DAYS = 14` caught only by literal 7s in the worker's own tests | Any trial length that differs from the terms (es, en, description), privacy (es, en), the config, the worker default or `wrangler.toml` fails | Four owners of one number, no test reading the promise | billing-config, grants.js, wrangler.toml, terms, privacy |
+| Refund window | 14 in each language, tied to nothing | Terms es = en = offer guarantee = outreach messages | Same | terms, outreach copy |
+| Break-even | 22 in a report with no script; 17 in the gap register | Recomputed from `js/billing-config.js`; a planted price moves it to the report's own figure | Number held in prose | billing-config prices |
+| Outreach bar | None | Committed before the first message, read only at planned looks | Not yet designed | none |
+
+Rejected routes: copying the prices into the money model's JSON (refused by
+`modelErrors`: a copy goes stale); asserting the trial length against a literal
+7 (the worker's tests already do, and a deliberate change edits them too);
+deciding the outreach whenever the interval clears the bar (peeking inflates
+false go); a git-only pre-commit check (squash merges rewrite dates, so the bar
+also carries `committedAt`, and the docs say to merge before the first
+message).
+
+Trade-offs: the bar (5% yes at price, looks at 100 and 200, 97.5% Wilson) is a
+judgement, stated as one; Bonferroni over two looks is conservative. The model
+keeps the September exchange rate (3.378) to reproduce that report; 3.446 is
+one flag away. Cost-sheet lines marked "assumption" are unverified. The
+Hormozi 2x client-financed rule is recalled from the book, so both 1x and 2x
+are printed. The outreach phone/email screen can refuse a song title with a
+long run of digits.
+
+Negative controls and mutants: 30 new Node tests, each red-path control
+written beside its green case; OF1 to OF17 in the claims set of
+`qa/mutate.mjs`, all killed (39 mutants, 0.15 s each). Red-team passes:
+malformed input (empty, BOM, wrong header, 2026-02-30 accepted by Date.parse:
+fixed, OF17), state and order (yes before reply, paid without yes, duplicate
+ids, bar dated or changed after the first send), accessibility (docs only:
+tables with headers, no colour), numbers (every figure in the memo and the
+money doc regenerated from the script; the doc block fails when stale), and
+integration and privacy (no names, phones or emails in the public log;
+`*.private.csv` ignored; no secret, account id or production change).
+Aesthetic passes: markdown read on desktop and narrow width (the option table
+scrolls on a phone), Spanish accents and «» quotes checked, no locale mix in
+the messages.
+
+Run: `npm run lint` pass; `npm run test:core` 1,705 tests, 1,701 pass, 0 fail,
+4 known payment TODOs; `node qa/mutate.mjs claims` 39 of 39 killed. Not run:
+browser suites (nothing a page loads changed). Remaining gates: Pablo's dated
+row in docs/41, the outreach itself, counsel's answers, and phase 2 (erasure,
+records of processing, event allowlist, age 14, incident runbook) after PRs
+#72 to #75.

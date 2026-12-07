@@ -2579,6 +2579,33 @@ MUTANTS.sets.push(...[
   ["SK4 locked direct skill start reaches the engine", "js/session-sets.js", 'if (set.kind === "skill" && !skillAccess().allowed) return null;', "", "tests/node/skill-sets.test.mjs"]
 ].map(([name,file,from,to,spec])=>({name,file,from,to,cmd:node([spec])})));
 
+// The launch offer (docs/launch): trial and refund days tied across the terms, the code and the outreach messages,
+// the money model priced from js/billing-config.js, and the outreach sheet read only against a bar committed before
+// the first message. Each is judged by its own Node test, so they ride in the light claims set (0.2 to 0.5 s each).
+// Move them to the launch thread's own set file once qa/mutate.mjs is split per set.
+const OFFER = "tests/node/offer-consistency.test.mjs";
+const MONEY = "tests/node/money-model.test.mjs";
+const OUTREACH = "tests/node/outreach-tracker.test.mjs";
+MUTANTS.claims.push(...[
+  ["OF1 the browser's trial grows to 14 days while the terms say 7 (survived the whole Node suite on 7 Dec 2026)", "js/billing-config.js", "freeTrialDays: 7,", "freeTrialDays: 14,", OFFER],
+  ["OF2 the worker's default trial grows to 14 days while the terms say 7", "workers/entitlements/src/grants.js", "export const DEFAULT_TRIAL_DAYS = 7;", "export const DEFAULT_TRIAL_DAYS = 14;", OFFER],
+  ["OF3 the English terms refund for 30 days while the Spanish say 14", "terms.html", "<strong>14 days</strong> from a charge", "<strong>30 days</strong> from a charge", OFFER],
+  ["OF4 the offer's guarantee drifts from the terms' refund window", "data/launch/offer.v1.json", '"guaranteeDays": 14,', '"guaranteeDays": 30,', OFFER],
+  ["OF5 the founding message promises a 30-day refund the terms do not give", "docs/launch/02-OUTREACH-ES.md", "me escribes dentro de los 14 días y te devuelvo todo", "me escribes dentro de los 30 días y te devuelvo todo", OFFER],
+  ["OF6 the founding offer goes on sale while the terms renew at the price then in force", "data/launch/offer.v1.json", '"status": "pre_sale",', '"status": "on_sale",', OFFER],
+  ["OF7 the money model forgets the IGV inside a Peruvian price", "qa/launch/money-model.mjs", "const igv = (price * rate) / (1 + rate);", "const igv = 0;", MONEY],
+  ["OF8 the money model prices Option A from a copy instead of js/billing-config.js", "qa/launch/money-model.mjs", "return { A: billingPrices(configSrc), B: { ...offer.optionB } };", "return { A: { monthlyPen: 19.9, monthlyUsd: 7.99, yearlyPen: 119.9, yearlyUsd: 49 }, B: { ...offer.optionB } };", MONEY],
+  ["OF9 break-even rounds down, so 21.2 people is 21", "qa/launch/money-model.mjs", "Math.ceil(fixed / keptPerSubscriber - 1e-9)", "Math.floor(fixed / keptPerSubscriber)", MONEY],
+  ["OF10 the cohort forgets the teacher's review time", "qa/launch/money-model.mjs", "return live + reviews + c.prepHoursPerCohort;", "return live + c.prepHoursPerCohort;", MONEY],
+  ["OF11 the outreach report reads a log against a bar dated after the first message", "qa/launch/outreach-report.mjs", "if (bar.committedAt > first)", "if (false)", OUTREACH],
+  ["OF12 the outreach report ignores a bar changed in git after the first message", "qa/launch/outreach-report.mjs", "const later = (barCommitDates || []).filter((d) => d > first);", "const later = [];", OUTREACH],
+  ["OF13 the outreach report decides on every message so far, not the planned look (peeking)", "qa/launch/outreach-report.mjs", "const k = sorted.slice(0, look).filter((r) => r[metric.numerator]).length;", "const k = sorted.filter((r) => r[metric.numerator]).length;", OUTREACH],
+  ["OF14 the outreach report uses a 95% interval at each of two looks", "qa/launch/outreach-report.mjs", "const interval = wilson(k, look, metric.z);", "const interval = wilson(k, look);", OUTREACH],
+  ["OF15 the outreach log accepts phone numbers and emails", "qa/launch/outreach-report.mjs", "if (personal.length) out.push(", "if (false) out.push(", OUTREACH],
+  ["OF16 the outreach report runs with no bar at all", "qa/launch/outreach-report.mjs", '  if (!bar) return ["no pre-committed bar: commit data/launch/outreach-bar.v1.json before the first message"];\n', "  if (!bar) return [];\n", OUTREACH],
+  ["OF17 the outreach log takes 2026-02-30 as a date (Date.parse rolls it into March)", "qa/launch/outreach-report.mjs", " && new Date(`${v}T00:00:00Z`).toISOString().slice(0, 10) === v;", ";", OUTREACH]
+].map(([name, file, from, to, spec]) => ({ name, file, from, to, cmd: node([spec]) })));
+
 export const DEFAULT_SETS = ["audio", "pitch", "lint", "coaching", "sets", "ledger", "mpPaid", "claims", "path", "curriculum", "guards", "ops"];
 
 /** What the last failing command printed, so a red baseline in CI says which test failed. */

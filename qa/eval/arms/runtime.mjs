@@ -76,11 +76,25 @@ export async function workletProcessor(file, name, wasmFile, { sr = ARM_SR } = {
 
 /* ---------- RNNoise 0.2 (Jitsi's sync build) ---------- */
 
+/**
+ * One wasm module per package and thread, made once: a fresh arm is a fresh
+ * state in it (an emscripten module made per recording is never freed, and
+ * AEC3's adds a process listener each time).
+ */
+const modules = new Map();
+const moduleOnce = (key, make) => {
+  if (!modules.has(key)) modules.set(key, make());
+  return modules.get(key);
+};
+
 /** RNNoise 0.2 on 480-sample frames at 48 kHz, in the int16 scale it was trained on. */
 export async function rnnoise(pkgDir) {
-  const { default: create } = await import(pathToFileURL(path.join(pkgDir, "dist", "rnnoise-sync.js")).href);
-  const m = create();
-  if (m.ready) await m.ready;
+  const m = await moduleOnce(`rnnoise:${pkgDir}`, async () => {
+    const { default: create } = await import(pathToFileURL(path.join(pkgDir, "dist", "rnnoise-sync.js")).href);
+    const mod = create();
+    if (mod.ready) await mod.ready;
+    return mod;
+  });
   const st = m._rnnoise_create(0);
   const FRAME = 480;
   const pin = m._malloc(FRAME * 4);
@@ -108,9 +122,10 @@ export async function rnnoise(pkgDir) {
 
 /** WebRTC AEC3: the far end (what the app plays) is analysed before each 10 ms of the microphone. */
 export async function aec3(pkgDir) {
-  const { createRequire } = await import("node:module");
-  const WebRtcAec3 = createRequire(import.meta.url)(path.join(pkgDir, "dist", "webrtcaec3-0.3.0.js"));
-  const mod = await WebRtcAec3();
+  const mod = await moduleOnce(`aec3:${pkgDir}`, async () => {
+    const { createRequire } = await import("node:module");
+    return createRequire(import.meta.url)(path.join(pkgDir, "dist", "webrtcaec3-0.3.0.js"))();
+  });
   const aec = new mod.AEC3(ARM_SR, 1, 1);
   const STEP = ARM_SR / 100;
   return {
@@ -128,7 +143,7 @@ export async function aec3(pkgDir) {
       }
       return y;
     },
-    destroy() {}
+    destroy: () => aec.free()
   };
 }
 

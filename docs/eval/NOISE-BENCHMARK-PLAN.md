@@ -274,9 +274,17 @@ homes under the study kit's bystander rule.
 Mixtures are not rooms: no Lombard effect (people sing louder in noise), no
 phone's own processing, no real speaker-to-mic path for the piano. Vocadito
 and VocalSet are not Lima learners. No child voice. VocalSet's silver labels
-favour easy frames. Note scores measure whether the detector follows the
-voice, not whether a learner hears the verdict as fair. These wait for the
-device lab, the consented homes and the study kit's pilot.
+favour easy frames: a frame the two trackers dispute is not scored, and
+those are the hard ones. Its silver notes are cut where the pitch,
+smoothed over 200 ms, moves more than 60 c: a vibrato of +-100 c at 6.5 Hz
+stays one note (tested), a slower or wider one can become two, so a high
+voice's note count is not a count of sung notes. The eight BUT rooms are halls and offices (RT60
+1.0-1.65 s), more reverberant than a furnished bedroom or living room, so
+the room rows lean pessimistic. The arms run in Node (Chrome NS in
+headless Chromium), not on a phone, so their delay and cost are a desktop's.
+Note scores measure whether the detector follows the voice, not whether a
+learner hears the verdict as fair. These wait for the device lab, the
+consented homes and the study kit's pilot.
 
 ## 11. Amendment, 2026-12-07, before any full run
 

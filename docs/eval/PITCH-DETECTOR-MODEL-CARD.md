@@ -247,6 +247,141 @@ app does not show them yet. Every number below is written by
 disagree.
 
 <!-- noise-card:start (written by qa/eval/noise-card.mjs from docs/eval/noise-benchmark.json) -->
+
+Test fold: 14 Vocadito singers the method never saw while it was set up (qa/eval/corpus/folds.v1.json), live alignment, every second annotation. SNR is the voice's active level over the interferer's (ITU-T P.56). A note is judged by the median of its readings against the median of its annotated pitch; with under half its frames read, it is not measured. "Reading the interferer": answered frames on the other voice's or the piano's pitch and not the singer's. Intervals: 95 %, singers resampled.
+
+| Interferer | SNR | notes within 45 c | within 15 c | wrong notes (of measured) | not measured | reading the interferer |
+| --- | --- | --- | --- | --- | --- | --- |
+| clean | | 98.9 % (97.8 to 99.6) | 90.5 % | 0.7 % (0.1 to 1.9) | 0.3 % | - |
+| living room (DEMAND) | 0 dB | 68.7 % (63.5 to 72.5) | 54.1 % | 16.2 % (12.4 to 20.7) | 18.0 % | - |
+| living room (DEMAND) | 10 dB | 98.4 % (96.5 to 99.4) | 88.7 % | 1.2 % (0.4 to 2.4) | 0.4 % | - |
+| living room (DEMAND) | 20 dB | 99.0 % (97.9 to 99.7) | 90.7 % | 0.7 % (0.1 to 1.9) | 0.2 % | - |
+| kitchen (DEMAND) | 0 dB | 81.7 % (78.7 to 84.5) | 67.3 % | 6.2 % (4.1 to 8.4) | 12.9 % | - |
+| kitchen (DEMAND) | 10 dB | 98.3 % (96.7 to 99.3) | 89.7 % | 1.2 % (0.5 to 2.2) | 0.5 % | - |
+| kitchen (DEMAND) | 20 dB | 99.0 % (97.9 to 99.7) | 90.7 % | 0.7 % (0.1 to 1.9) | 0.2 % | - |
+| street traffic (DEMAND) | 0 dB | 59.9 % (54.5 to 64.9) | 48.7 % | 21.8 % (16.4 to 26.0) | 23.4 % | - |
+| street traffic (DEMAND) | 10 dB | 95.7 % (93.6 to 97.5) | 86.7 % | 3.5 % (2.2 to 5.1) | 0.7 % | - |
+| street traffic (DEMAND) | 20 dB | 99.0 % (98.2 to 99.6) | 90.5 % | 0.6 % (0.1 to 1.5) | 0.3 % | - |
+| bus (DEMAND) | 0 dB | 74.2 % (70.6 to 78.2) | 63.5 % | 10.5 % (7.7 to 14.5) | 17.0 % | - |
+| bus (DEMAND) | 10 dB | 98.0 % (96.4 to 99.0) | 88.7 % | 1.2 % (0.6 to 2.2) | 0.9 % | - |
+| bus (DEMAND) | 20 dB | 99.0 % (97.9 to 99.8) | 90.6 % | 0.6 % (0.0 to 1.8) | 0.3 % | - |
+| home sounds (FSD50K) | 0 dB | 82.6 % (79.0 to 86.6) | 68.4 % | 11.7 % (7.6 to 15.8) | 6.4 % | - |
+| home sounds (FSD50K) | 10 dB | 97.4 % (96.2 to 98.4) | 86.8 % | 2.1 % (1.2 to 3.2) | 0.4 % | - |
+| home sounds (FSD50K) | 20 dB | 98.9 % (97.8 to 99.6) | 90.2 % | 0.7 % (0.1 to 1.9) | 0.3 % | - |
+| street sounds (FSD50K) | 0 dB | 74.8 % (65.3 to 83.8) | 63.7 % | 15.9 % (6.8 to 28.0) | 11.1 % | - |
+| street sounds (FSD50K) | 10 dB | 96.4 % (93.5 to 98.6) | 84.7 % | 3.1 % (0.8 to 6.0) | 0.5 % | - |
+| street sounds (FSD50K) | 20 dB | 98.8 % (97.7 to 99.6) | 90.1 % | 0.9 % (0.1 to 2.0) | 0.3 % | - |
+| television: one talker (MUSAN) | 0 dB | 72.1 % (67.6 to 76.9) | 56.5 % | 25.1 % (19.2 to 30.5) | 3.7 % | - |
+| television: one talker (MUSAN) | 10 dB | 94.4 % (92.4 to 96.3) | 81.8 % | 5.3 % (3.1 to 7.5) | 0.3 % | - |
+| television: one talker (MUSAN) | 20 dB | 98.7 % (97.4 to 99.5) | 89.7 % | 1.0 % (0.2 to 2.3) | 0.3 % | - |
+| babble: four talkers (MUSAN) | 0 dB | 52.7 % (47.2 to 58.8) | 36.4 % | 39.1 % (29.8 to 46.8) | 13.4 % | - |
+| babble: four talkers (MUSAN) | 10 dB | 95.3 % (92.8 to 97.3) | 82.2 % | 4.1 % (2.5 to 6.0) | 0.6 % | - |
+| babble: four talkers (MUSAN) | 20 dB | 98.9 % (97.8 to 99.6) | 90.5 % | 0.7 % (0.1 to 1.9) | 0.3 % | - |
+| music with singing (MUSAN) | 0 dB | 41.6 % (37.0 to 45.9) | 29.0 % | 51.8 % (46.4 to 57.3) | 13.6 % | - |
+| music with singing (MUSAN) | 10 dB | 92.3 % (90.3 to 93.8) | 79.8 % | 7.1 % (5.5 to 9.0) | 0.6 % | - |
+| music with singing (MUSAN) | 20 dB | 98.6 % (97.3 to 99.5) | 90.3 % | 1.1 % (0.3 to 2.4) | 0.3 % | - |
+| instrumental music (MUSAN) | 0 dB | 44.3 % (37.7 to 49.1) | 30.6 % | 48.5 % (41.1 to 57.6) | 14.0 % | - |
+| instrumental music (MUSAN) | 10 dB | 92.9 % (88.9 to 95.4) | 79.0 % | 6.6 % (4.2 to 10.3) | 0.5 % | - |
+| instrumental music (MUSAN) | 20 dB | 98.8 % (97.4 to 99.7) | 90.7 % | 1.0 % (0.2 to 2.4) | 0.2 % | - |
+| a second singer (Vocadito) | 0 dB | 50.3 % (40.8 to 57.6) | 36.1 % | 48.4 % (40.8 to 58.1) | 2.6 % | 30.9 % |
+| a second singer (Vocadito) | 10 dB | 89.6 % (84.0 to 93.3) | 75.9 % | 10.0 % (6.2 to 15.5) | 0.5 % | 18.7 % |
+| a second singer (Vocadito) | 20 dB | 98.6 % (97.3 to 99.5) | 89.9 % | 1.1 % (0.2 to 2.5) | 0.3 % | 11.3 % |
+
+| The app's piano | voice to piano | notes within 45 c | within 15 c | wrong notes (of measured) | not measured | reading the piano |
+| --- | --- | --- | --- | --- | --- | --- |
+| single notes, unison | -10 dB | 90.4 % (87.5 to 92.5) | 44.3 % | 9.6 % (7.5 to 12.5) | 0.0 % | 7.9 % |
+| single notes, unison | 0 dB | 97.0 % (95.7 to 98.0) | 76.3 % | 3.0 % (2.0 to 4.3) | 0.0 % | 5.4 % |
+| single notes, unison | 10 dB | 98.8 % (98.0 to 99.5) | 89.1 % | 1.0 % (0.3 to 1.8) | 0.2 % | 3.6 % |
+| single notes, an octave below | -10 dB | 1.4 % (0.1 to 2.9) | 0.6 % | 98.6 % (97.1 to 99.9) | 2.4 % | 18.2 % |
+| single notes, an octave below | 0 dB | 10.9 % (6.5 to 15.2) | 6.4 % | 88.9 % (84.3 to 93.4) | 1.8 % | 13.7 % |
+| single notes, an octave below | 10 dB | 54.4 % (42.7 to 67.0) | 44.2 % | 45.3 % (32.5 to 57.2) | 0.5 % | 5.7 % |
+| single notes, an octave above | -10 dB | 78.9 % (69.7 to 85.1) | 35.3 % | 21.0 % (14.8 to 30.3) | 0.1 % | 5.0 % |
+| single notes, an octave above | 0 dB | 94.9 % (92.7 to 96.3) | 62.3 % | 5.1 % (3.7 to 7.3) | 0.0 % | 2.2 % |
+| single notes, an octave above | 10 dB | 98.7 % (97.7 to 99.5) | 86.8 % | 1.2 % (0.4 to 2.2) | 0.1 % | 1.0 % |
+| single notes, 2 semitones above | -10 dB | 8.5 % (5.2 to 11.6) | 2.9 % | 91.5 % (88.4 to 94.8) | 0.1 % | 14.6 % |
+| single notes, 2 semitones above | 0 dB | 43.5 % (35.7 to 49.3) | 18.7 % | 56.4 % (50.5 to 64.1) | 0.3 % | 7.5 % |
+| single notes, 2 semitones above | 10 dB | 94.1 % (90.1 to 96.5) | 75.5 % | 5.6 % (3.2 to 9.4) | 0.3 % | 2.8 % |
+| the one-note loop, unison | -10 dB | 93.1 % (89.7 to 95.3) | 55.4 % | 6.9 % (4.7 to 10.3) | 0.0 % | 14.1 % |
+| the one-note loop, unison | 0 dB | 97.3 % (95.9 to 98.5) | 80.4 % | 2.7 % (1.5 to 4.1) | 0.0 % | 9.2 % |
+| the one-note loop, unison | 10 dB | 98.7 % (97.8 to 99.5) | 89.0 % | 1.0 % (0.3 to 1.8) | 0.3 % | 6.4 % |
+| the one-note loop, an octave below | -10 dB | 10.1 % (6.5 to 14.1) | 4.9 % | 89.7 % (85.5 to 93.4) | 1.9 % | 40.0 % |
+| the one-note loop, an octave below | 0 dB | 28.5 % (21.7 to 35.1) | 19.2 % | 71.0 % (64.2 to 77.9) | 1.6 % | 26.2 % |
+| the one-note loop, an octave below | 10 dB | 63.0 % (54.5 to 71.6) | 51.7 % | 36.5 % (27.8 to 45.3) | 0.6 % | 11.2 % |
+| the one-note loop, an octave above | -10 dB | 85.5 % (77.9 to 90.7) | 46.8 % | 14.5 % (9.3 to 22.1) | 0.0 % | 8.5 % |
+| the one-note loop, an octave above | 0 dB | 95.5 % (92.9 to 97.2) | 71.2 % | 4.5 % (2.8 to 7.1) | 0.0 % | 1.8 % |
+| the one-note loop, an octave above | 10 dB | 98.4 % (97.1 to 99.4) | 87.6 % | 1.4 % (0.4 to 2.7) | 0.2 % | 0.2 % |
+| the one-note loop, 2 semitones above | -10 dB | 29.6 % (23.0 to 34.8) | 12.9 % | 70.4 % (65.2 to 77.0) | 0.0 % | 26.4 % |
+| the one-note loop, 2 semitones above | 0 dB | 58.1 % (49.8 to 64.2) | 39.6 % | 41.7 % (35.6 to 50.1) | 0.3 % | 11.5 % |
+| the one-note loop, 2 semitones above | 10 dB | 94.5 % (89.8 to 96.9) | 80.5 % | 5.2 % (2.8 to 9.6) | 0.3 % | 2.0 % |
+| the chord loop, unison | -10 dB | 21.0 % (15.8 to 25.0) | 13.3 % | 77.4 % (73.1 to 83.0) | 7.1 % | 3.5 % |
+| the chord loop, unison | 0 dB | 40.9 % (33.0 to 48.0) | 31.5 % | 57.2 % (49.9 to 65.3) | 4.5 % | 4.5 % |
+| the chord loop, unison | 10 dB | 87.0 % (83.8 to 89.9) | 77.4 % | 12.3 % (9.4 to 15.5) | 0.7 % | 5.3 % |
+
+| Condition | fold | notes within 45 c | within 15 c | wrong notes (of measured) | not measured | reading the interferer |
+| --- | --- | --- | --- | --- | --- | --- |
+| a phone's microphone (high-pass 150 Hz) | test | 98.9 % (97.6 to 99.7) | 90.6 % | 1.0 % (0.2 to 2.4) | 0.1 % | - |
+| a phone's microphone (high-pass 150 Hz), living room 10 dB | test | 98.4 % (96.9 to 99.4) | 88.3 % | 1.4 % (0.4 to 3.0) | 0.2 % | - |
+| a Bluetooth headset, wideband (16 kHz) | test | 98.9 % (97.8 to 99.6) | 90.4 % | 0.9 % (0.1 to 2.0) | 0.2 % | - |
+| a Bluetooth headset, wideband (16 kHz), living room 10 dB | test | 98.4 % (96.9 to 99.3) | 88.3 % | 1.4 % (0.5 to 2.7) | 0.2 % | - |
+| a Bluetooth headset, narrowband (8 kHz) | test | 97.7 % (94.8 to 99.3) | 89.1 % | 1.8 % (0.5 to 4.3) | 0.5 % | - |
+| a Bluetooth headset, narrowband (8 kHz), living room 10 dB | test | 97.6 % (94.9 to 99.1) | 87.8 % | 2.0 % (0.7 to 4.3) | 0.4 % | - |
+| hotel room, mic 0.93 m, RT60 1.65 s | cal | 85.5 % (78.3 to 91.1) | 62.1 % | 13.8 % (8.5 to 20.6) | 0.7 % | - |
+| hotel room, mic 0.93 m, RT60 1.65 s, living room 10 dB | cal | 81.6 % (76.7 to 87.3) | 58.2 % | 15.6 % (10.7 to 21.1) | 3.3 % | - |
+| small office, mic 1.42 m, RT60 1.04 s | cal | 79.9 % (72.9 to 86.0) | 54.9 % | 19.5 % (13.6 to 26.4) | 0.7 % | - |
+| small office, mic 1.42 m, RT60 1.04 s, living room 10 dB | cal | 74.5 % (68.4 to 81.3) | 50.0 % | 18.9 % (14.6 to 23.2) | 8.2 % | - |
+| small office, mic 1.16 m, RT60 1.29 s | cal | 82.5 % (78.7 to 86.6) | 52.7 % | 16.0 % (12.3 to 19.9) | 1.8 % | - |
+| small office, mic 1.16 m, RT60 1.29 s, living room 10 dB | cal | 77.3 % (72.9 to 82.6) | 49.9 % | 17.5 % (13.9 to 21.2) | 6.3 % | - |
+| small office, mic 0.91 m, RT60 1.63 s | cal | 86.0 % (78.8 to 91.7) | 62.5 % | 13.4 % (8.1 to 20.3) | 0.7 % | - |
+| small office, mic 0.91 m, RT60 1.63 s, living room 10 dB | cal | 81.0 % (74.4 to 87.4) | 57.3 % | 15.0 % (10.0 to 21.5) | 4.6 % | - |
+| meeting room, mic 1.49 m, RT60 1.35 s | cal | 69.9 % (59.6 to 78.1) | 42.4 % | 28.1 % (20.6 to 37.7) | 2.8 % | - |
+| meeting room, mic 1.49 m, RT60 1.35 s, living room 10 dB | cal | 67.2 % (58.6 to 74.9) | 38.5 % | 27.3 % (20.1 to 35.9) | 7.6 % | - |
+| small office, mic 1.15 m, RT60 1.28 s | test | 86.4 % (81.9 to 89.6) | 58.7 % | 12.7 % (9.8 to 16.8) | 1.1 % | - |
+| small office, mic 1.15 m, RT60 1.28 s, living room 10 dB | test | 83.8 % (77.9 to 88.0) | 56.1 % | 14.1 % (11.0 to 18.7) | 2.4 % | - |
+| small office, mic 0.89 m, RT60 1.48 s | test | 91.7 % (88.1 to 94.6) | 67.8 % | 8.0 % (5.2 to 11.6) | 0.3 % | - |
+| small office, mic 0.89 m, RT60 1.48 s, living room 10 dB | test | 90.3 % (85.5 to 93.5) | 67.1 % | 8.9 % (6.2 to 13.0) | 0.9 % | - |
+| meeting room, mic 1.16 m, RT60 1.48 s | test | 79.3 % (71.3 to 84.6) | 52.8 % | 19.5 % (14.7 to 27.2) | 1.4 % | - |
+| meeting room, mic 1.16 m, RT60 1.48 s, living room 10 dB | test | 78.5 % (69.9 to 84.1) | 50.8 % | 20.0 % (15.0 to 27.5) | 1.9 % | - |
+| high voices (VocalSet), clean | test | 99.4 % (98.1 to 100.0) | 93.7 % | 0.0 % (0.0 to 0.0) | 0.6 % | - |
+| high voices (VocalSet), living room (DEMAND), 0 dB | test | 42.4 % (40.3 to 44.8) | 36.1 % | 24.7 % (19.8 to 30.5) | 43.7 % | - |
+| high voices (VocalSet), living room (DEMAND), 10 dB | test | 92.4 % (88.6 to 97.4) | 84.2 % | 3.9 % (0.7 to 8.1) | 3.8 % | - |
+| high voices (VocalSet), living room (DEMAND), 20 dB | test | 98.7 % (97.5 to 100.0) | 93.0 % | 1.3 % (0.0 to 2.5) | 0.0 % | - |
+| high voices (VocalSet), babble: four talkers (MUSAN), 0 dB | test | 19.0 % (17.1 to 21.1) | 12.7 % | 74.4 % (71.9 to 77.3) | 25.9 % | - |
+| high voices (VocalSet), babble: four talkers (MUSAN), 10 dB | test | 80.4 % (76.3 to 84.1) | 67.7 % | 17.0 % (11.5 to 22.7) | 3.2 % | - |
+| high voices (VocalSet), babble: four talkers (MUSAN), 20 dB | test | 95.6 % (91.6 to 98.8) | 89.2 % | 3.2 % (1.2 to 5.1) | 1.3 % | - |
+| high voices (VocalSet), the app's piano, single notes, unison, 0 dB | test | 96.8 % (93.8 to 100.0) | 80.4 % | 3.2 % (0.0 to 6.2) | 0.0 % | 1.4 % |
+| high voices (VocalSet), the app's piano, single notes, unison, 10 dB | test | 99.4 % (98.1 to 100.0) | 92.4 % | 0.6 % (0.0 to 1.9) | 0.0 % | 0.7 % |
+| high voices (VocalSet), the app's piano, single notes, an octave below, 0 dB | test | 10.1 % (8.3 to 12.4) | 8.9 % | 89.9 % (87.6 to 91.7) | 0.0 % | 19.1 % |
+| high voices (VocalSet), the app's piano, single notes, an octave below, 10 dB | test | 24.7 % (20.1 to 29.1) | 19.6 % | 75.3 % (70.9 to 79.9) | 0.0 % | 11.9 % |
+| high voices (VocalSet), the app's piano, the one-note loop, unison, 0 dB | test | 98.1 % (96.1 to 100.0) | 84.8 % | 1.9 % (0.0 to 3.9) | 0.0 % | 1.8 % |
+| high voices (VocalSet), the app's piano, the one-note loop, unison, 10 dB | test | 99.4 % (98.1 to 100.0) | 91.1 % | 0.6 % (0.0 to 1.9) | 0.0 % | 0.4 % |
+
+Provisional bands (from mixtures, not rooms; pooled real families):
+
+| Fold | singers | amber under | red under | red set by |
+| --- | --- | --- | --- | --- |
+| calibration | 15 | 12.6 dB | 13.9 dB | wrong notes |
+| test | 14 | 9.0 dB (8.6 to 9.4) | 9.1 dB (8.4 to 9.9) | wrong notes |
+
+On the calibration and the test folds red starts at or above amber: wrong notes pass 5 % before note accuracy falls 5 points, so there is no amber band, only red.
+
+| Planted defect | seen? | detail |
+| --- | --- | --- |
+| December 6 noise reproduced (white and pink, voiced-frame SNR) | yes | white and pink at 20, 10 and 0 dB within 0.5 point of the committed RPA |
+| clarity floor lowered from 0.55 to 0.3, babble at 0, 5 and 10 dB | yes | babble 0 dB: gross, VFA moved; babble 5 dB: gross, VFA moved; babble 10 dB: VFA moved |
+| the trill's 250 ms piano blank removed, piano 2 semitones above | yes | cal: mode credit to the piano rose beyond the shipped interval; test: mode credit to the piano rose beyond the shipped interval |
+
+Arms, paired against the shipped detector on the same mixtures (points, 95 % interval):
+
+| Arm | verdict | clean notes, 45 c | noisy notes (0-10 dB), 45 c | wrong notes, noisy | high voices | delay | criteria not met |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| GTCRN | pending | | | | | | not run |
+| Speex preprocess | pending | | | | | | not run |
+| RNNoise 0.2 | pending | | | | | | not run |
+| webrtcaec3.js, the piano as reference | pending | | | | | | not run |
+| Chrome's noise suppression (pitch only) | pending | | | | | | not run |
+| SwiftF0 | pending | | | | | | not run |
+| PESTO | pending | | | | | | not run |
+
 <!-- noise-card:end -->
 
 ### Ablations

@@ -43,19 +43,22 @@ const cell = (m) => (m && m.point != null ? `${pct(m.point)}${span(m)}` : "-");
 const dspan = (m) => (m && m.lo95 != null ? ` (${pts(m.lo95)} to ${pts(m.hi95)})` : "");
 const dcell = (m) => (m && m.point != null ? `${pts(m.point)}${dspan(m)}` : "-");
 
-/** One table row of a report row's test fold: note accuracy at 45 and 15 c, wrong notes, not measured, lock. */
-function rowCells(t) {
-  return [cell(t.noteAcc45), pct(t.noteAcc15?.point), cell(t.noteWrong), pct(t.notMeasured?.point), pct(t.lock?.point)];
+/** Whether a family's interferer has a pitch to lock onto (another voice or the piano). */
+const pitched = (family) => family === "second-singer" || family.startsWith("piano-");
+
+/** One table row of a report row's fold: note accuracy at 45 and 15 c, wrong notes, not measured, and lock where the interferer has a pitch. */
+function rowCells(t, family) {
+  return [cell(t.noteAcc45), pct(t.noteAcc15?.point), cell(t.noteWrong), pct(t.notMeasured?.point), pitched(family) ? pct(t.lock?.point) : "-"];
 }
 
 export function familyTable(report, snrs = [0, 10, 20]) {
   const head = ["| Interferer | SNR | notes within 45 c | within 15 c | wrong notes (of measured) | not measured | reading the interferer |", "| --- | --- | --- | --- | --- | --- | --- |"];
   const clean = report.rows.find((r) => r.id === "clean");
-  const out = [...head, `| clean | | ${rowCells(clean.test).join(" | ")} |`];
+  const out = [...head, `| clean | | ${rowCells(clean.test, "clean").join(" | ")} |`];
   for (const fam of Object.keys(FAMILY_NAMES).filter((f) => f !== "clean")) {
     for (const snr of snrs) {
       const r = report.rows.find((x) => x.id === `${fam}@${snr}`);
-      if (r?.test) out.push(`| ${FAMILY_NAMES[fam]} | ${snr} dB | ${rowCells(r.test).join(" | ")} |`);
+      if (r?.test) out.push(`| ${FAMILY_NAMES[fam]} | ${snr} dB | ${rowCells(r.test, fam).join(" | ")} |`);
     }
   }
   return out;
@@ -64,13 +67,19 @@ export function familyTable(report, snrs = [0, 10, 20]) {
 const PIANO = { single: "single notes", loop: "the one-note loop", chord: "the chord loop" };
 const IV = { "+0": "unison", "-12": "an octave below", "+12": "an octave above", "+2": "2 semitones above" };
 
+/** A family's name in words: the real ones by FAMILY_NAMES, the piano's as "the app's piano, single notes, unison". */
+function familyName(family) {
+  const m = /^piano-(single|loop|chord)([+-]\d+)$/.exec(family);
+  return m ? `the app's piano, ${PIANO[m[1]]}, ${IV[m[2]]}` : FAMILY_NAMES[family] || family;
+}
+
 export function pianoTable(report, snrs = [-10, 0, 10]) {
   const out = ["| The app's piano | voice to piano | notes within 45 c | within 15 c | wrong notes (of measured) | not measured | reading the piano |", "| --- | --- | --- | --- | --- | --- | --- |"];
   for (const mode of ["single", "loop", "chord"]) {
     for (const iv of mode === "chord" ? ["+0"] : ["+0", "-12", "+12", "+2"]) {
       for (const snr of snrs) {
         const r = report.rows.find((x) => x.id === `piano-${mode}${iv}@${snr}`);
-        if (r?.test) out.push(`| ${PIANO[mode]}, ${IV[iv]} | ${snr} dB | ${rowCells(r.test).join(" | ")} |`);
+        if (r?.test) out.push(`| ${PIANO[mode]}, ${IV[iv]} | ${snr} dB | ${rowCells(r.test, r.family).join(" | ")} |`);
       }
     }
   }
@@ -82,29 +91,44 @@ const LIVING = ", living room 10 dB";
 
 export function roomBandHighTable(report) {
   const out = ["| Condition | fold | notes within 45 c | within 15 c | wrong notes (of measured) | not measured | reading the interferer |", "| --- | --- | --- | --- | --- | --- | --- |"];
-  for (const r of report.rows.filter((x) => x.band)) out.push(`| ${PHONE_BANDS[r.band]}${r.snrDb != null ? LIVING : ""} | test | ${rowCells(r.test).join(" | ")} |`);
+  for (const r of report.rows.filter((x) => x.band)) out.push(`| ${PHONE_BANDS[r.band]}${r.snrDb != null ? LIVING : ""} | test | ${rowCells(r.test, r.family).join(" | ")} |`);
   for (const r of report.rows.filter((x) => x.roomKind)) {
     const fold = r.test ? "test" : "cal";
-    out.push(`| ${r.roomKind}, mic ${r.micDistanceM} m, RT60 ${r.rt60s} s${r.snrDb != null ? LIVING : ""} | ${fold} | ${rowCells(r[fold]).join(" | ")} |`);
+    out.push(`| ${r.roomKind}, mic ${r.micDistanceM} m, RT60 ${r.rt60s} s${r.snrDb != null ? LIVING : ""} | ${fold} | ${rowCells(r[fold], r.family).join(" | ")} |`);
   }
-  for (const r of report.rows.filter((x) => x.set === "high")) out.push(`| high voices (VocalSet), ${r.family === "clean" ? "clean" : `${FAMILY_NAMES[r.family] || r.family} ${r.snrDb} dB`} | test | ${rowCells(r.test).join(" | ")} |`);
+  for (const r of report.rows.filter((x) => x.set === "high")) out.push(`| high voices (VocalSet), ${r.family === "clean" ? "clean" : `${familyName(r.family)}, ${r.snrDb} dB`} | test | ${rowCells(r.test, r.family).join(" | ")} |`);
   return out;
 }
 
+const db = (v) => `${v.toFixed(1)} dB`;
+
+/** The bands per fold: the SNR under which each starts, the test fold's with its singer interval. */
 export function bandsTable(report) {
   const b = report.bands;
-  const edge = (e) => (e == null ? "above the grid" : typeof e === "number" ? `${e} dB` : `below ${e.below} dB`);
-  const ci = (c) => (c ? ` (${c.map((v) => (Number.isFinite(v) ? `${v} dB` : "above the grid")).join(" to ")})` : "");
+  const top = Math.max(...b.calibration.pooled.map((p) => p.snr));
+  // null: the rule already fails at the top of the grid; { below }: it holds down to the bottom
+  const edge = (e) => (e == null ? `over ${db(top)} (off the grid)` : typeof e === "number" ? db(e) : `under ${db(e.below)} (off the grid)`);
+  const ci = (c) => (c ? ` (${c.map((v) => (Number.isFinite(v) ? v.toFixed(1) : "off the grid")).join(" to ")})` : "");
+  const row = (name, f) => `| ${name} | ${f.singers} | ${edge(f.amber)}${ci(f.amberCi)} | ${edge(f.red)}${ci(f.redCi)} | ${f.redBy} |`;
+  const num = (e) => (e == null ? Infinity : typeof e === "number" ? e : e.below);
+  const noAmber = [["calibration", b.calibration], ["test", b.test]].filter(([, f]) => num(f.red) >= num(f.amber)).map(([n]) => n);
   return [
-    "| Fold | singers | amber below | red below | red set by |",
+    "| Fold | singers | amber under | red under | red set by |",
     "| --- | --- | --- | --- | --- |",
-    `| calibration | ${b.calibration.singers} | ${edge(b.calibration.amber)} | ${edge(b.calibration.red)} | ${b.calibration.redBy} |`,
-    `| test | ${b.test.singers} | ${edge(b.test.amber)}${ci(b.test.amberCi)} | ${edge(b.test.red)}${ci(b.test.redCi)} | ${b.test.redBy} |`
+    row("calibration", b.calibration),
+    row("test", b.test),
+    ...(noAmber.length ? ["", `On the ${noAmber.join(" and the ")} fold${noAmber.length > 1 ? "s" : ""} red starts at or above amber: wrong notes pass 5 % before note accuracy falls 5 points, so there is no amber band, only red.`] : [])
   ];
 }
 
+const CONTROLS = {
+  dec6: "December 6 noise reproduced (white and pink, voiced-frame SNR)",
+  clarity: "clarity floor lowered from 0.55 to 0.3, babble at 0, 5 and 10 dB",
+  bleed: "the trill's 250 ms piano blank removed, piano 2 semitones above"
+};
+
 export function controlsTable(report) {
-  return ["| Positive control | moved? | detail |", "| --- | --- | --- |", ...report.controls.map((c) => `| ${c.control} | ${c.passed ? "yes" : "NO"} | ${c.detail} |`)];
+  return ["| Planted defect | seen? | detail |", "| --- | --- | --- |", ...report.controls.map((c) => `| ${CONTROLS[c.control] || c.control} | ${c.passed ? "yes" : "NO"} | ${c.detail} |`)];
 }
 
 /** The arms: verdict, and the paired differences their criteria read. */
@@ -150,7 +174,7 @@ export function cardSection(report, registry) {
   return [
     MARK[0],
     "",
-    `Test fold: ${report.rows.find((r) => r.id === "clean").test.singers} Vocadito singers the method never saw while it was set up (qa/eval/corpus/folds.v1.json), live alignment, every second annotation. A note is judged by the median of its readings against the median of its annotated pitch; with under half its frames read, it is not measured. Intervals: 95 %, singers resampled.`,
+    `Test fold: ${report.rows.find((r) => r.id === "clean").test.singers} Vocadito singers the method never saw while it was set up (qa/eval/corpus/folds.v1.json), live alignment, every second annotation. SNR is the voice's active level over the interferer's (ITU-T P.56). A note is judged by the median of its readings against the median of its annotated pitch; with under half its frames read, it is not measured. "Reading the interferer": answered frames on the other voice's or the piano's pitch and not the singer's. Intervals: 95 %, singers resampled.`,
     "",
     ...familyTable(report),
     "",

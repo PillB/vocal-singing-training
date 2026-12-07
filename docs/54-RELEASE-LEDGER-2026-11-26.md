@@ -1331,6 +1331,18 @@ to land the group with the time budget at 3.7 s and win the 0.1 s back
 next (docs/71 "The budget"); tests/node/perf-budget.test.mjs holds the new
 number with a control at the budget.
 
+Group 3's tip run (#81 at 82d3807) was red on the boot mutation set: its
+baseline found no tests, because this branch renamed "the guard holds when
+a script late in the page cannot be fetched" to "... a script before the
+strings ..." and D72 still asked for the old name. With the name fixed, D72
+survived: since js/boot-head.js waits for the parser before letting go
+(D98, killed by the same test), js/i18n-early.js has ended the hold by
+then, and the element check D72 deleted changed nothing a test could see.
+With Pablo's approval the check is gone and D72 is retired (qa/mutate.mjs
+says why). Every mutant name filter on the boot, runtime-gate and
+catalog-regression specs was listed against its spec (40 pairs, each finds
+a test), and the boot set ran whole on the fixed tree: 74 of 74 killed.
+
 Simulated source drift: a member edited without a rebuild fails
 `npm run lint` (`qa/build-bundles.mjs --check`) by name, on a tree of its
 own in tests/node/build-bundles.test.mjs; a browser mutant on a member is

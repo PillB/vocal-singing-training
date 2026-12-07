@@ -125,7 +125,7 @@ async function practiseAndRate(page) {
   await page.clock.runFor(500);
 }
 
-test("PS1 a first visit asks nothing on load, then asks once, right after the first take is stored", async ({ page }) => {
+test("KS1 a first visit asks nothing on load, then asks once, right after the first take is stored", async ({ page }) => {
   await boot(page);
   await page.clock.runFor(5000);
   expect((await spy(page)).calls, "nothing stored yet: no request on load").toEqual([]);
@@ -144,14 +144,14 @@ test("PS1 a first visit asks nothing on load, then asks once, right after the fi
   expect((await spy(page)).calls.length, "one request per visit, not one per save").toBe(1);
 });
 
-test("PS2 a returning learner with saved practice: still no request on load", async ({ page }) => {
+test("KS2 a returning learner with saved practice: still no request on load", async ({ page }) => {
   await boot(page, { seedTake: true });
   expect(await takes(page), "precondition: a take is already stored").toBe(1);
   await page.clock.runFor(8000);
   expect((await spy(page)).calls).toEqual([]);
 });
 
-test("PS3 storage the browser already keeps (persisted() is true) is not asked for again", async ({ page }) => {
+test("KS3 storage the browser already keeps (persisted() is true) is not asked for again", async ({ page }) => {
   await boot(page, { persisted: true });
   await practiseAndRate(page);
   expect(await takes(page)).toBe(1);
@@ -159,7 +159,7 @@ test("PS3 storage the browser already keeps (persisted() is true) is not asked f
   expect((await spy(page)).calls).toEqual([]);
 });
 
-test("PS4 a kept recording is a first save too", async ({ page }) => {
+test("KS4 a kept recording is a first save too", async ({ page }) => {
   await boot(page);
   await page.clock.runFor(2000);
   expect((await spy(page)).calls).toEqual([]);
@@ -177,7 +177,7 @@ for (const [days, asks] of [
   // A stamp from the future (the device's clock was a year ahead when it was written): not a request made "now"
   [-365, true]
 ]) {
-  test(`PS5 the last request was ${days} days ago: ${asks ? "asked again (not within the past week)" : "not asked again within the week"}`, async ({ page }) => {
+  test(`KS5 the last request was ${days} days ago: ${asks ? "asked again (not within the past week)" : "not asked again within the week"}`, async ({ page }) => {
     await boot(page, { askedDaysAgo: days });
     await practiseAndRate(page);
     expect(await takes(page), "precondition: the take was stored").toBe(1);
@@ -189,7 +189,7 @@ for (const [days, asks] of [
   });
 }
 
-test("PS6 a visitor who refused (the permission reads denied) is not asked again", async ({ page }) => {
+test("KS6 a visitor who refused (the permission reads denied) is not asked again", async ({ page }) => {
   await boot(page, { refused: true });
   await practiseAndRate(page);
   expect(await takes(page)).toBe(1);
@@ -198,7 +198,7 @@ test("PS6 a visitor who refused (the permission reads denied) is not asked again
   expect((await spy(page)).calls).toEqual([]);
 });
 
-test("PS7 saves that land in the same moment (two takes, then the recording): still one request", async ({ page }) => {
+test("KS7 saves that land in the same moment (two takes, then the recording): still one request", async ({ page }) => {
   await boot(page);
   await page.clock.runFor(1000);
   // Two takes in one task (a guided step and the timer's take can be stored together), then the take's audio: the

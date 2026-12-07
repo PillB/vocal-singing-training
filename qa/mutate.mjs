@@ -1559,12 +1559,12 @@ export const MUTANTS = {
   // Node, any other is a Chromium spec with an optional title filter. Its own set, so a11y and toast do not grow.
   firstrun: [
     ["FR1 the browser is asked to keep storage on page load, before anything is saved", "js/keep-progress.js", "acc.onChange(() => render());\n    render();\n  }", "acc.onChange(() => render());\n    askToKeep();\n    render();\n  }", "tests/storage-persist.spec.js"],
-    ["FR2 two saves in one moment ask twice: the visit's flag is gone", "js/keep-progress.js", "    if (askedThisPage) return \"asked\";\n    askedThisPage = true;\n", "", "tests/storage-persist.spec.js", "PS7"],
-    ["FR3 a request a day after the last one: the week between requests is gone", "js/keep-progress.js", "const ASK_AGAIN_MS = 7 * DAY_MS;", "const ASK_AGAIN_MS = 0;", "tests/storage-persist.spec.js", "PS5"],
-    ["FR3b a request stamped in the future (a clock set wrong) blocks every request until that date", "js/keep-progress.js", "    return age >= 0 && age < ms;", "    return age < ms;", "tests/storage-persist.spec.js", "PS5"],
-    ["FR4 storage the browser already keeps is asked for again", "js/keep-progress.js", "    if (await isKept()) return \"kept\";\n", "", "tests/storage-persist.spec.js", "PS3"],
-    ["FR5 a visitor who refused is asked again", "js/keep-progress.js", "    if (await refusedBefore()) return \"refused\";\n", "", "tests/storage-persist.spec.js", "PS6"],
-    ["FR6 a kept recording is not a save: no event from saveRecording", "js/storage.js", "          noteSaved(\"recording\");\n", "", "tests/storage-persist.spec.js", "PS4"],
+    ["FR2 two saves in one moment ask twice: the visit's flag is gone", "js/keep-progress.js", "    if (askedThisPage) return \"asked\";\n    askedThisPage = true;\n", "", "tests/storage-persist.spec.js", "KS7"],
+    ["FR3 a request a day after the last one: the week between requests is gone", "js/keep-progress.js", "const ASK_AGAIN_MS = 7 * DAY_MS;", "const ASK_AGAIN_MS = 0;", "tests/storage-persist.spec.js", "KS5"],
+    ["FR3b a request stamped in the future (a clock set wrong) blocks every request until that date", "js/keep-progress.js", "    return age >= 0 && age < ms;", "    return age < ms;", "tests/storage-persist.spec.js", "KS5"],
+    ["FR4 storage the browser already keeps is asked for again", "js/keep-progress.js", "    if (await isKept()) return \"kept\";\n", "", "tests/storage-persist.spec.js", "KS3"],
+    ["FR5 a visitor who refused is asked again", "js/keep-progress.js", "    if (await refusedBefore()) return \"refused\";\n", "", "tests/storage-persist.spec.js", "KS6"],
+    ["FR6 a kept recording is not a save: no event from saveRecording", "js/storage.js", "          noteSaved(\"recording\");\n", "", "tests/storage-persist.spec.js", "KS4"],
     ["FR7 a signed-in learner is still warned", "js/keep-progress.js", "if (!platform || signedIn() || within(LATER_KEY, LATER_MS)) return null;", "if (!platform || within(LATER_KEY, LATER_MS)) return null;", "tests/keep-progress-agents.spec.js", "signed in"],
     ["FR8 every browser but a Mac's Safari is told about Safari's rule", "js/keep-progress.js", "    if (fam === \"safariIos\") return \"ios\";", "    if (fam !== \"safariMac\") return \"ios\";", "tests/keep-progress-agents.spec.js", "no notice"],
     ["FR9 a Mac is told to use the Home Screen", "js/keep-progress.js", "    if (fam === \"safariMac\") return \"mac\";", "    if (fam === \"safariMac\") return \"ios\";", "tests/keep-progress-agents.spec.js", "Mac"],

@@ -156,7 +156,12 @@ const PITCH_EVAL = [
   ["PE18 the gate does not read the live condition", "qa/eval/pitch-benchmark.mjs", "  if (bl) breaches.push(", "  if (false) breaches.push(", "gate holds the live"],
   ["PE19 no 0 dB wrong-note ceiling", "qa/eval/pitch-benchmark.mjs", "    if (!(typeof n.gross === \"number\" && n.gross <= NOISE_WRONG_MAX)) out.push(", "    if (false) out.push(", "gate holds the live"],
   ["PE20 nothing answered at 0 dB counts as no wrong note", "qa/eval/pitch-benchmark.mjs", 'if (!(typeof n.gross === "number" && n.gross <= NOISE_WRONG_MAX))', "if (!(n.gross <= NOISE_WRONG_MAX))", "gate holds the live"],
-  ["PE21 under the ceiling by answering nothing passes (no 0 dB RPA floor)", "qa/eval/pitch-benchmark.mjs", "    if (b && !(n.RPA >= b.RPA - NOISE_RPA_DROP)) out.push(", "    if (false) out.push(", "gate holds the live"]
+  ["PE21 under the ceiling by answering nothing passes (no 0 dB RPA floor)", "qa/eval/pitch-benchmark.mjs", "    if (b && !(n.RPA >= b.RPA - NOISE_RPA_DROP)) out.push(", "    if (false) out.push(", "gate holds the live"],
+  ["PE22 the game's window does not start again after a frame with no reading", "qa/eval/pitch-benchmark.mjs", "j > k - span && frames[j].est != null; j--, m++) d += Math.log2(frames[j].est / frames[j].ref);", "j > k - span; j--) if (frames[j].est != null) { m++; d += Math.log2(frames[j].est / frames[j].ref); }", "game's verdict: the mean"],
+  ["PE23 the verdict's perfect widened to 25 cents", "qa/eval/pitch-benchmark.mjs", "export const VERDICT_CENTS = 15;", "export const VERDICT_CENTS = 25;", "game's verdict: the mean"],
+  ["PE24 a moment is judged over a window with silence in it", "qa/eval/pitch-benchmark.mjs", "    if (!sungThrough(frames, k - span + 1, k)) continue;", "    if (!(frames[k].ref > 0)) continue;", "game's verdict: the mean"],
+  ["PE25 the gate does not read the game's verdict", "qa/eval/pitch-benchmark.mjs", ", ...verdictBreaches(base, report));", ");", "gate holds the game's verdict"],
+  ["PE26 a run that lost the verdict passes the gate", "qa/eval/pitch-benchmark.mjs", "if (!b || (c && c.point >= b.point - VERDICT_DROP)) return [];", "if (!b || !c || c.point >= b.point - VERDICT_DROP) return [];", "gate holds the game's verdict"]
 ].map(([name, file, from, to, only]) => ({ name, file, from, to, cmd: node([`--test-name-pattern=${only}`, "tests/node/pitch-benchmark.test.mjs"]) }));
 
 export const MUTANTS = {

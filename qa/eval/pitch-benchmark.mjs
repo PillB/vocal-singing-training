@@ -324,6 +324,55 @@ const BANDS = [
   ["640 Hz and up", 640, Infinity]
 ];
 
+/**
+ * The pitch game's verdict (js/pitch-game.js): the mean deviation of the
+ * readings over the last VERDICT_MS, the window starting again after a frame
+ * with no reading; "perfect" within VERDICT_CENTS. The app's narrowest
+ * judgement of a sung note, at its own alignment (the live frames).
+ */
+export const VERDICT_MS = 200;
+export const VERDICT_CENTS = 15;
+
+/**
+ * One recording's live frames as the game would judge them: of the moments
+ * whose whole VERDICT_MS before them is sung (every annotation voiced), how
+ * many (n) have a verdict window (the readings back to the last frame with
+ * none) whose mean is within VERDICT_CENTS of the annotations' mean over the
+ * same frames (agree). A moment with no reading gives no verdict: a miss.
+ */
+export function verdictCounts(frames) {
+  const hop = frames.length > 1 ? frames[1].t - frames[0].t : 1;
+  const span = Math.max(1, Math.round(VERDICT_MS / 1000 / hop));
+  let [n, agree] = [0, 0];
+  for (let k = span - 1; k < frames.length; k++) {
+    if (!sungThrough(frames, k - span + 1, k)) continue;
+    n++;
+    let [d, m] = [0, 0];
+    for (let j = k; j > k - span && frames[j].est != null; j--, m++) d += Math.log2(frames[j].est / frames[j].ref);
+    if (m && Math.abs((1200 * d) / m) <= VERDICT_CENTS) agree++;
+  }
+  return { n, agree };
+}
+
+function sungThrough(frames, from, to) {
+  for (let j = from; j <= to; j++) if (!(frames[j].ref > 0)) return false;
+  return true;
+}
+
+/** The share of verdicts that agree, pooled over recordings, with a percentile bootstrap over recordings. */
+export function verdictShare(perTrack, { reps = 2000, seed = 7 } = {}) {
+  const share = (list) => {
+    const [n, a] = list.reduce(([n, a], c) => [n + c.n, a + c.agree], [0, 0]);
+    return n ? a / n : null;
+  };
+  const rnd = prng(seed);
+  const draws = [];
+  for (let r = 0; r < reps; r++) draws.push(share(perTrack.map(() => perTrack[Math.floor(rnd() * perTrack.length)])));
+  draws.sort((a, b) => a - b);
+  const n = perTrack.reduce((s, c) => s + c.n, 0);
+  return { windowMs: VERDICT_MS, cents: VERDICT_CENTS, moments: n, point: share(perTrack), lo: draws[Math.floor(0.025 * reps)], hi: draws[Math.ceil(0.975 * reps) - 1] };
+}
+
 /** Counts per frequency band of the annotation (a voiced frame belongs to its band; unvoiced frames to none). */
 function bandCounts(frames) {
   return BANDS.map(([label, lo, hi]) => ({ label, counts: countFrames(frames.filter((f) => f.ref >= lo && f.ref < hi && f.ref > 0)) }));
@@ -475,8 +524,8 @@ export function runBenchmark(args) {
     claritySweep: []
   };
   // What the screen shows at each moment: gated with the headline
-  const live = runCondition(tracks, shippedDetector(), { align: "live", stride: args.stride, boot: BOOT });
-  report.live = summary(LIVE_CONDITION, live);
+  const live = runCondition(tracks, shippedDetector(), { align: "live", stride: args.stride, boot: BOOT, keepFrames: true });
+  report.live = { ...summary(LIVE_CONDITION, live), verdict: verdictShare(live.perTrack.map((p) => verdictCounts(p.frames))) };
   report.conditions.push(report.live);
   if (!args.quick && !args.headlineOnly) runExtras(tracks, report, args);
   return { report, frames: main.frames };
@@ -503,6 +552,7 @@ function printHeadline(r) {
   for (const k of ["RPA", "RCA", "OA", "VR", "VFA", "octaveUp", "octaveDown"]) console.log(`  ${k.padEnd(11)} ${pct(h[k])}`);
   console.log(`  median |cents| (within 50) ${h.medianAbsCents.point.toFixed(1)} [${h.medianAbsCents.lo.toFixed(1)}, ${h.medianAbsCents.hi.toFixed(1)}]`);
   if (r.live) console.log(`  live RPA    ${pct(r.live.RPA)} (frame ending at the moment shown), median |cents| ${r.live.medianAbsCents.point.toFixed(1)}`);
+  if (r.live?.verdict) console.log(`  game verdict ${pct(r.live.verdict)} of sung moments: the ${VERDICT_MS} ms mean within ${VERDICT_CENTS} cents of the voice's`);
   for (const n of r.noise.filter((x) => x.snrDb === 0)) console.log(`  ${n.kind} 0 dB: wrong note on ${fmtPct(n.gross)} of answered frames, RPA ${fmtPct(n.RPA)}`);
 }
 
@@ -540,6 +590,17 @@ export function noiseBreaches(report, base = null) {
   return out;
 }
 
+/** The game's verdict may agree on at most this much less of the sung moments than in the committed report. */
+export const VERDICT_DROP = 0.01;
+
+/** A drop in the live verdict's agreement past VERDICT_DROP, or a run without it against a baseline with it. */
+export function verdictBreaches(base, report) {
+  const b = base.live?.verdict;
+  const c = report.live?.verdict;
+  if (!b || (c && c.point >= b.point - VERDICT_DROP)) return [];
+  return [`live verdict: ${fmtPct(c ? c.point : null)} of sung moments within ${VERDICT_CENTS} cents over ${VERDICT_MS} ms, against ${fmtPct(b.point)} in the baseline, allowed ${fmtPct(VERDICT_DROP)} less`];
+}
+
 const fmtPct = (x) => (x == null ? "nothing" : `${(x * 100).toFixed(1)} %`);
 
 export function checkGate(baselineFile, report) {
@@ -548,7 +609,7 @@ export function checkGate(baselineFile, report) {
   const breaches = gateBreaches(point(base.headline), point(report.headline));
   const [bl, cl] = [liveOf(base), liveOf(report)];
   if (bl) breaches.push(...(cl ? gateBreaches(point(bl), point(cl)).map((b) => `live ${b}`) : ["live: the run has no live condition"]));
-  breaches.push(...noiseBreaches(report, base));
+  breaches.push(...noiseBreaches(report, base), ...verdictBreaches(base, report));
   for (const b of breaches) console.error(`GATE: ${b}`);
   if (!breaches.length) console.log("GATE: no headline metric is worse than the committed baseline beyond its tolerance");
   return breaches.length === 0;

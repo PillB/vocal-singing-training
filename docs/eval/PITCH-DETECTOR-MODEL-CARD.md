@@ -99,6 +99,7 @@ second one):
 | VR | 99.6 % | 99.4 % |
 | RPA at the moment shown (live) | 81.9 % | 90.0 % |
 | median error at the moment shown | 12.3 c | 7.3 c |
+| the game's verdict: 200 ms mean within 15 c of the voice's (of sung moments) | 66.7 % | 84.9 % |
 | how far back the reading shown is | 23 ms | 9.5 ms median (6.1 to 18.9, p10 to p90) |
 | wrong note at 0 dB, white noise (of answered frames) | 15.6 % | 1.3 % |
 | wrong note at 0 dB, pink noise | 13.5 % | 4.9 % |
@@ -157,7 +158,10 @@ moment each of its readings describes.
 - **Pitch:** pYIN is 0.5 points better on RPA (0.2 to 0.9; it was 0.8
   before December) and CREPE full about as much, though its intervals cross
   zero. CREPE tiny is level. On real singing the shipped detector is good,
-  not the best.
+  not the best. pYIN plays at home here: Vocadito's F0 was made in Tony,
+  which starts from pYIN's estimate, and one annotator corrected it
+  (Bittner et al. 2021, section 2.2.1). Part of pYIN's lead may be that head
+  start.
 - **Precision when right:** this detector's median error is 2.3 cents,
   against 4.1 for pYIN and 4.9 to 5.5 for CREPE decoded as in the paper.
   torchcrepe's default Viterbi decoder returns a 20-cent bin plus up to
@@ -187,6 +191,18 @@ detector without its newest-period reading: 82.3 %, every second frame). In
 vibrato (5-6 cycles a second, ±50-100 cents) and at note changes the reading
 on screen now trails the voice by 9.5 ms at the median. A ±40-cent note score
 over a held note was barely affected either way; a moment-by-moment trace is.
+
+### The game's verdict
+
+The app's narrowest judgement is the pitch game's (`js/pitch-game.js`): the
+mean deviation of the readings over the last 200 ms, starting again after a
+frame with no reading, is "perfect" within 15 cents. On the live frames, of
+the 58162 moments sung through the whole 200 ms before them, the readings'
+mean is within 15 cents of the annotations' mean over the same frames on
+84.9 % (80.4 % to 88.6 %); it was 66.7 % on main (62.3 % to 70.7 %, computed
+the same way). A moment with no reading counts as a miss. This measures
+whether the game's verdict follows the voice, not how a learner hears it;
+the gate fails a drop of more than a point (`VERDICT_DROP`).
 
 ### By pitch band
 
@@ -319,6 +335,15 @@ either side of it.)
   for the app's own piano heard back through the microphone (benched in
   `qa/eval/piano-bleed.mjs`: 20 dB under the voice it is credited on none
   of its frames), is [PITCH-DEVICE-PLAN.md](PITCH-DEVICE-PLAN.md).
+- **The app's own verdicts** are narrower than mir_eval's frames: the pitch
+  game averages about 200 ms and calls 15 cents or less "perfect"
+  (`js/pitch-game.js`), from frames that end at the moment. "The game's
+  verdict" above measures whether that verdict follows the annotated voice
+  (84.9 %); other modes' ±40-50 cent scores and their own smoothing are not
+  benchmarked one by one, and none of this is a study of how learners hear
+  the verdicts.
+- **One annotator, labels seeded by pYIN** (see Against other trackers).
+  There is no second F0 annotation to give a human ceiling.
 - **No learned model.** pYIN and CREPE full are about half a point better on
   pitch; this detector is finer when right and cheaper. Whether a small
   learned model in the browser (CREPE tiny, or a newer one) would pay for
@@ -338,11 +363,12 @@ A pull request that touches the detector, the engine or the benchmark runs
 the headline and the live condition on all 40 recordings and fails when, in
 either, RPA, RCA or OA drop by more than 1 point, VFA rises by more than 2,
 either octave rate rises by more than 0.5 or the median error by more than
-2 cents, against `docs/eval/pitch-benchmark-vocadito.json`. The full run is
+2 cents, or the game's verdict by more than 1 point, against
+`docs/eval/pitch-benchmark-vocadito.json`. The full run is
 nightly and also fails past the 0 dB lines in Noise. An intended change
 re-measures and commits a new report with its reason.
 `node qa/mutate.mjs pitch` holds the benchmark's own machinery to account
-(PE1-PE21: a planted counting, interval, gate, alignment, judging-moment,
+(PE1-PE26: a planted counting, interval, gate, alignment, judging-moment, verdict,
 noise, ablation or decoding defect must turn
 `tests/node/pitch-benchmark.test.mjs` red), and the detector's stages too
 (PD1-PD38, on synthetic voices in `tests/node/pitch-voices.test.mjs`).

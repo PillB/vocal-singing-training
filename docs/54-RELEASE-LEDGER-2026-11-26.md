@@ -462,6 +462,13 @@ its age (`ageSec`, the engine frame's `pitchAgeMs`). Results: clean RPA
 97.5 -> 97.9 %, octave down 0.9 -> 0.5 %, median error 2.8 -> 2.3 c, live RPA
 81.9 -> 90.0 %, reading age 23 -> 9.5 ms median, 0 dB wrong notes 15.6/13.5 ->
 1.3/4.9 % with 0 dB RPA 20.9/35.2 -> 24.0/37.2 %. VR 99.6 -> 99.4 %.
+The pitch game's verdict (mean of the last 200 ms of live readings within
+15 c of the annotated voice's, the window restarting after a frame with no
+reading, a moment with none a miss), asked for by the audit thread, now runs
+with the live condition and is gated (a 1-point drop fails): 66.7 % of
+58162 sung moments on main, 84.9 % (80.4 to 88.6) now. Merged PR71's
+73e2190 (pYIN-seeded labels, the game's verdict as a limit) into the
+regenerated card, its numbers updated to the re-paired results.
 Baselines re-run paired with the new estimates (the trackers' own numbers
 are unchanged): pYIN is now +0.5 RPA (+0.2 to +0.9) over this detector, was
 +0.8; CREPE full +0.5 (-0.4 to +1.5); CREPE tiny -0.4 (-1.9 to +0.9). In the
@@ -484,7 +491,7 @@ Shared-path regressions checked: core 1699 pass, 0 fail (4 known payment
 TODO); browser pitch-range 17/17 after its oracle was moved to the reading's
 own moment (15 vibrato cases had failed against the window mean, a judging
 change, not a detector one); 158/158 of the other Chromium specs that read
-pitches; `node qa/mutate.mjs pitch` 59/59 killed (PD23 survived once: the
+pitches; `node qa/mutate.mjs pitch` 64/64 killed (PD23 survived once: the
 newest-period reading has its own sub-sample step, so a bass test at a
 half-sample lag now holds the whole frame's). Simulated source drift: the
 piano bench reads playNote's partials from source and a test pins the

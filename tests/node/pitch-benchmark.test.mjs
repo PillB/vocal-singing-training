@@ -17,7 +17,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { createRequire } from "node:module";
 import { countFrames, metricsOf, chromaCents, bootstrapCI, gateBreaches, addCounts, pairedDeltaCI, falseAlarmsByDistance, distanceToVoiced } from "../../qa/eval/pitch-metrics.mjs";
-import { readWav, readF0Csv, framesFor, runBenchmark, shippedDetector, patchSource, ABLATIONS, addNoise, voicedRms, refAt, checkGate, noiseBreaches, NOISE_WRONG_MAX, NOISE_RPA_DROP } from "../../qa/eval/pitch-benchmark.mjs";
+import { readWav, readF0Csv, framesFor, runBenchmark, shippedDetector, patchSource, ABLATIONS, addNoise, voicedRms, refAt, checkGate, noiseBreaches, NOISE_WRONG_MAX, NOISE_RPA_DROP, verdictCounts, verdictShare, VERDICT_MS, VERDICT_CENTS } from "../../qa/eval/pitch-benchmark.mjs";
 
 const require = createRequire(import.meta.url);
 const Sim = require("../helpers/pitch-sim.js");
@@ -374,4 +374,47 @@ test("the gate holds the live reading and the 0 dB wrong-note ceiling as well as
   assert.equal(NOISE_WRONG_MAX, 0.1);
   assert.equal(noiseBreaches({ noise: [{ kind: "white", snrDb: 0, gross: null, RPA: 0 }] }).length, 1, "a 0 dB row with no answer to judge is a breach, not a pass");
   assert.equal(NOISE_RPA_DROP, 0.02);
+});
+
+test("the game's verdict: the mean of the last 200 ms of readings within 15 cents of the voice's, the window starting again after a frame with none", () => {
+  assert.equal(VERDICT_MS, 200);
+  assert.equal(VERDICT_CENTS, 15);
+  // A 10 ms grid: a window is 20 frames; 30 sung frames give 11 moments with a whole window behind them
+  const at = (c) => 200 * Math.pow(2, c / 1200);
+  const run = (est, ref = () => 200) => Array.from({ length: 30 }, (_, k) => ({ t: k * 0.01, ref: ref(k), est: est(k) }));
+  assert.deepEqual(verdictCounts(run(() => at(10))), { n: 11, agree: 11 }, "10 cents sharp throughout: perfect");
+  assert.deepEqual(verdictCounts(run(() => at(20))), { n: 11, agree: 0 }, "20 cents sharp: not");
+  assert.deepEqual(verdictCounts(run((k) => at(k % 2 ? 30 : -30))), { n: 11, agree: 11 }, "±30 cents frame to frame, centred: the mean is judged, not each frame");
+  // No reading at frame 25: that moment gives no verdict, and the window after it starts again
+  const gap = verdictCounts(run((k) => (k === 25 ? null : k < 25 ? at(40) : at(0))));
+  assert.deepEqual(gap, { n: 11, agree: 4 }, "moments 26-29 judge only the readings after the gap (a window reaching back to the 40-cent frames would agree on none)");
+  // An unvoiced annotation inside the window: no moment is judged on it
+  assert.deepEqual(verdictCounts(run(() => at(0), (k) => (k === 5 ? 0 : 200))), { n: 5, agree: 5 }, "only the moments whose whole window is sung");
+  // A reading compared with the voice's mean over the same frames, not a fixed note
+  assert.deepEqual(verdictCounts(run((k) => at(k), (k) => at(k))), { n: 11, agree: 11 }, "a glide followed exactly");
+  const v = verdictShare([{ n: 10, agree: 9 }, { n: 30, agree: 15 }], { reps: 200 });
+  assert.equal(v.point, 24 / 40, "pooled over moments, not averaged over recordings");
+  assert.ok(v.lo <= v.point && v.point <= v.hi && v.lo >= 0.5 && v.hi <= 0.9, `${v.lo} to ${v.hi}`);
+});
+
+test("the gate holds the game's verdict: a drop of more than a point, or a run without it, fails", () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "gate-v-"));
+  const pt = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, { point: v, lo: v, hi: v }]));
+  const h = { RPA: 0.97, RCA: 0.98, OA: 0.9, VFA: 0.2, octaveUp: 0.001, octaveDown: 0.005, medianAbsCents: 2.5 };
+  const verdict = (point) => ({ windowMs: 200, cents: 15, moments: 1000, point, lo: point, hi: point });
+  const file = path.join(dir, "base.json");
+  writeFileSync(file, JSON.stringify({ headline: pt(h), live: { condition: "x", ...pt(h), verdict: verdict(0.85) } }));
+  const run = (v) => ({ headline: pt(h), live: { condition: "x", ...pt(h), ...(v === undefined ? {} : { verdict: v }) }, conditions: [], noise: [] });
+  const quiet = console.error;
+  console.error = () => {};
+  try {
+    assert.equal(checkGate(file, run(verdict(0.845))), true, "control: half a point lower passes");
+    assert.equal(checkGate(file, run(verdict(0.83))), false, "two points lower fails");
+    assert.equal(checkGate(file, run(undefined)), false, "a run that lost the verdict fails");
+    writeFileSync(file, JSON.stringify({ headline: pt(h), live: { condition: "x", ...pt(h) } }));
+    assert.equal(checkGate(file, run(undefined)), true, "a baseline from before the verdict asks for none");
+  } finally {
+    console.error = quiet;
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

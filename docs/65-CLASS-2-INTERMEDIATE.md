@@ -33,7 +33,7 @@ mutant rows that prove those tests can fail.
 | 11 | Checkout race found by this PR's CI (not class 2); `js/account.js`'s fix is #69's, already on main | `js/billing.js` (`followDroppedClaim`), `js/app.js` (`linkReturnedCheckout`) | `tests/checkout-link-owner.spec.js` (round three), `tests/checkout-link-retry.spec.js` | B129, B325 to B327 (B322 to B324 are #69's) |
 | 12 | CI | `.github/workflows/quality.yml` (six browser shards, the `lessons` set and the three `lessonsui` sets, `lessonevents`), `qa/mutate.mjs` | `tests/node/mutation-matrix.test.mjs` | |
 | 13 | Audit ask 1: the weakest skill, by who rated it | `js/value-pulse.js` (`weakestOf`), `js/app.js` (`ratedBy`, `clearTakeRatings`), `js/storage.js`, `js/pitch-visualizer.js` | `tests/node/class-kit.test.mjs`, `tests/finish-rating.spec.js`, `tests/redteam-history-plan.spec.js` | LK13, LK21 to LK34, WK1 to WK11 |
-| 14 | Audit ask 2: the formant reader on real voices | `qa/formant-validation.mjs`, `data/formant-validation-h95.v1.json`, [66-FORMANT-VALIDATION.md](66-FORMANT-VALIDATION.md) | `tests/node/formant-validation.test.mjs` | FV1 to FV28 |
+| 14 | Audit ask 2: the formant reader on real voices | `qa/formant-validation.mjs`, `data/formant-validation-h95.v1.json`, [72-FORMANT-VALIDATION.md](72-FORMANT-VALIDATION.md) | `tests/node/formant-validation.test.mjs` | FV1 to FV28 |
 | 15 | Audit asks 3 and 4: four weeks, the rest stop, step 3 read aloud on headphones | `js/modes/class-kit.js` (`effortAdvice`, `restSignal`, the read-aloud), `js/app.js` (`onClassRest`), `js/daily-loop.js`, `js/session-sets.js`, `js/i18n.js`, `css/scenes/class.css` | `tests/class-safety.spec.js`, `tests/node/hoarseness-escalation.test.mjs`, `tests/node/class-say.test.mjs` | LK50 to LK72 |
 | 16 | Audit ask 5: lesson_start and lesson_complete | `js/modes/class-kit.js` (`reportComplete`, `formRated`), `js/analytics.js`, `workers/entitlements/src/events.js` | `tests/class-lesson-events.spec.js`, `tests/node/lesson-events.test.mjs`, `tests/node/analytics-wire.test.mjs`, `workers/entitlements/test/events.test.mjs` | `qa/mutants/lesson-events.mjs` (LE) |
 
@@ -737,7 +737,7 @@ one pull request with the review map above.
 ### Ask 2: the formant reader, validated on real voices
 
 The full method, data, tables and limits are in
-[66-FORMANT-VALIDATION.md](66-FORMANT-VALIDATION.md); the tool is
+[72-FORMANT-VALIDATION.md](72-FORMANT-VALIDATION.md); the tool is
 `qa/formant-validation.mjs` (run by hand on the downloaded Hillenbrand et al.
 1995 corpus; only aggregate numbers are committed, and a node test holds the
 document to them and the summary to the reader's source and the lessons'

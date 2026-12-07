@@ -1,4 +1,4 @@
-// The formant reader's validation on real voices (qa/formant-validation.mjs, docs/66-FORMANT-VALIDATION.md).
+// The formant reader's validation on real voices (qa/formant-validation.mjs, docs/72-FORMANT-VALIDATION.md).
 //
 // The corpus (Hillenbrand et al. 1995) is never downloaded here: the tool is run by hand with --data and its
 // summary is committed as data/formant-validation-h95.v1.json. What this file proves without the corpus:
@@ -25,7 +25,7 @@ import * as FV from "../../qa/formant-validation.mjs";
 
 const read = (f) => readFileSync(new URL(`../../${f}`, import.meta.url), "utf8");
 const SUMMARY = JSON.parse(read("data/formant-validation-h95.v1.json"));
-const DOC = read("docs/66-FORMANT-VALIDATION.md");
+const DOC = read("docs/72-FORMANT-VALIDATION.md");
 const READER = "js/scenes/resonance.js";
 const hash = (text) => createHash("sha256").update(text).digest("hex").slice(0, 16);
 
@@ -40,7 +40,7 @@ const { X, T } = lessons();
 
 /* —— 1. The report, the summary, the reader and the lessons —— */
 
-test("docs/66's tables are the committed summary's numbers, cell for cell", () => {
+test("docs/72's tables are the committed summary's numbers, cell for cell", () => {
   assert.ok(Object.keys(FV.TABLES).length >= 17, "control: the tables are listed");
   assert.deepEqual(FV.tableDiffs(DOC, SUMMARY), []);
 });
@@ -69,12 +69,12 @@ test("control: a cell changed in the report, a table missing, a row dropped or a
   assert.deepEqual(["−0.05", "—", "0.3", "Men", "90 (74–97)"].map(FV.cellValue), [-0.05, null, 0.3, "Men", "90 (74–97)"]);
 });
 
-test("the summary was measured with the reader the app ships: the hash of the reader's own source (docs/66 §2)", () => {
+test("the summary was measured with the reader the app ships: the hash of the reader's own source (docs/72 §2)", () => {
   const text = read(READER);
   assert.equal(
     SUMMARY.meta.readerSha,
     hash(FV.readerSource(text)),
-    "the formant reader in js/scenes/resonance.js changed since data/formant-validation-h95.v1.json was measured: run node qa/formant-validation.mjs --data <corpus> --candidate <…> --alt-sr 44100 --synth --out data/formant-validation-h95.v1.json, then paste --markdown's tables into docs/66"
+    "the formant reader in js/scenes/resonance.js changed since data/formant-validation-h95.v1.json was measured: run node qa/formant-validation.mjs --data <corpus> --candidate <…> --alt-sr 44100 --synth --out data/formant-validation-h95.v1.json, then paste --markdown's tables into docs/72"
   );
   assert.equal(FV.readerSha(new URL(`../../${READER}`, import.meta.url)), SUMMARY.meta.readerSha);
   assert.deepEqual(SUMMARY.meta.readerSlice, [FV.READER_FROM, FV.READER_TO]);

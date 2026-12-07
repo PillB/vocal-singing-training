@@ -5,7 +5,7 @@
  * English vowels) against the formants the authors measured at each vowel's
  * steady state (bigdata.dat), and re-derives from those errors what the
  * class-2 lessons can decide: I to A's F2 fall (s34) and twang's vowel check
- * (s35). Report: docs/66-FORMANT-VALIDATION.md; numbers:
+ * (s35). Report: docs/72-FORMANT-VALIDATION.md; numbers:
  * data/formant-validation-h95.v1.json (checked against the report's tables,
  * the shipped reader and the lessons' own rules by
  * tests/node/formant-validation.test.mjs).
@@ -726,7 +726,7 @@ export function synthStep(tokens, step) {
   return { step, tokens: tokens.length, overall: overallOf(tokens), ah: errorStats(tokens.filter((t) => t.vowel === "ah"), "med", "f2"), groups };
 }
 
-/* —— The report's tables (docs/66), drawn from the summary and read back by the test —— */
+/* —— The report's tables (docs/72), drawn from the summary and read back by the test —— */
 
 const GROUP_LABEL = Object.freeze({ men: "Men", women: "Women", children: "Children" });
 const BAND_LABEL = Object.freeze(Object.fromEntries(BANDS.map((b) => [b.key, b.label])));
@@ -1064,7 +1064,7 @@ export function main(argv, log = console.log) {
     return 0;
   }
   if (!a.data) {
-    log("formant-validation: skipped (no --data <dir>). The corpus is not downloaded in CI; see docs/66-FORMANT-VALIDATION.md.");
+    log("formant-validation: skipped (no --data <dir>). The corpus is not downloaded in CI; see docs/72-FORMANT-VALIDATION.md.");
     return 0;
   }
   if (!existsSync(a.data) || !statSync(a.data).isDirectory()) {

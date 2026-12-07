@@ -1,6 +1,6 @@
 /**
  * Mutants for the formant reader's validation on real voices (qa/formant-validation.mjs,
- * docs/66-FORMANT-VALIDATION.md, data/formant-validation-h95.v1.json). Each row plants one
+ * docs/72-FORMANT-VALIDATION.md, data/formant-validation-h95.v1.json). Each row plants one
  * plausible defect; qa/mutate.mjs runs the named test against it and the set fails if the
  * test stays green. They run in the node set "lessons" beside the class lessons whose
  * thresholds the validation re-derives (I to A, s34; twang, s35). FV19 and FV20 change the
@@ -10,7 +10,7 @@
  * NODE rows: [name, file, from, to, nodeTestFile] → set "lessons"
  */
 const TOOL = "qa/formant-validation.mjs";
-const DOC = "docs/66-FORMANT-VALIDATION.md";
+const DOC = "docs/72-FORMANT-VALIDATION.md";
 const SUMMARY = "data/formant-validation-h95.v1.json";
 const TEST = "tests/node/formant-validation.test.mjs";
 

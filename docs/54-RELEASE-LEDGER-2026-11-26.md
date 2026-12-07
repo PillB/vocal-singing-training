@@ -614,7 +614,7 @@ Root causes found:
 - The formant reader behind I to A and twang had only been checked on
   synthetic voices. On the Hillenbrand et al. (1995) corpus the I to A fall
   holds, the 300 Hz gate holds, and the twang F1 line from C4 up stays
-  unverified on real voices (docs/66).
+  unverified on real voices (docs/72).
 - Three files escalated hoarseness three ways (three weeks, "a few weeks",
   "if it persists"). All now read four weeks (AAO-HNS, Stachler et al. 2018),
   and `tests/node/hoarseness-escalation.test.mjs` reads every file.

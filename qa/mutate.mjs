@@ -30,7 +30,7 @@ import * as LESSON_5 from "./mutants/vowel-bridge.mjs";
 import * as LESSON_6 from "./mutants/twang-compare.mjs";
 // The lessons' own analytics events (lesson_start, lesson_complete): Node rows in lessons, browser rows a set of their own
 import * as LESSON_EVENTS from "./mutants/lesson-events.mjs";
-// The formant reader's validation on real voices (docs/66), which re-derives I to A's and twang's thresholds.
+// The formant reader's validation on real voices (docs/72), which re-derives I to A's and twang's thresholds.
 import * as LESSON_7 from "./mutants/formant-validation.mjs";
 
 const AUDIO_TESTS = [

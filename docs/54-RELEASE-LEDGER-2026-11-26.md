@@ -1,5 +1,29 @@
 # Release ledger — 2026-11-26
 
+## 2026-12-07 — Payment reconciliation and revenue from the server
+
+Source: main `1421c88`. Evidence: the November quality audit's asks 4 and 5.
+Nothing pulled from Creem or Mercado Pago, so a dropped webhook was invisible
+by construction, and the only revenue signal was the browser's own
+`pro_paid_first` event.
+
+What changed: a second cron (09:47 UTC) reads both providers' subscriptions
+and transactions, replays them through the webhook's own mapping on an
+in-memory copy, and writes a finding where the customer's answer or the
+subscription's state would change; a day later it turns the health probe
+503 and the health-ping issue names the remedy. The same read writes one
+append-only `revenue_events` row per charge, refund and chargeback, and
+`GET /v1/admin/revenue` reports money, refund rate, trial-to-paid cohorts
+and churn with their intervals. Design, routes rejected and trade-offs:
+[docs/68](68-PAYMENT-RECONCILIATION-AND-REVENUE.md). VG-124 and VG-125
+closed, VG-126 (no admin panel for either) opened.
+
+Verified here: the worker suite, the health-ping suite, lint, and 27 new
+mutants killed (REC1–REC17, RV1–RV8, HP1, HP2). Not verified: any call to the
+live provider APIs. Gate before payments open: deploy, run
+`POST /v1/admin/reconcile` once with real keys and read its `errors`
+([docs/53](53-DEPLOYMENT-OWNERSHIP-AND-RECOVERY.md)).
+
 ## Feature completion follow-up — 2026-11-27
 
 The subsequent [recent-PR red-team round](60-FEATURE-COMPLETION-2026-11-27.md)

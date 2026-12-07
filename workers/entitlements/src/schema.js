@@ -20,7 +20,7 @@
  * the statements themselves (db.js `schemaFingerprint`), so a forgotten bump
  * or two branches choosing the same number cannot skip a table.
  */
-export const SCHEMA_VERSION = 7;
+export const SCHEMA_VERSION = 8;
 
 /**
  * Table and index definitions, in dependency order.
@@ -305,5 +305,82 @@ export const SCHEMA_STATEMENTS = [
   `CREATE TABLE IF NOT EXISTS ledger_tx (
      tx_id TEXT PRIMARY KEY,
      created_at INTEGER NOT NULL
+   )`,
+
+  // Version 8: revenue from the server, and the daily reconciliation that
+  // writes it (revenue.js, reconcile.js, docs/68).
+  //
+  // `revenue_events` is append-only: one row per charge, refund or
+  // chargeback, keyed by the provider's own id for that money, so reading
+  // the same transaction twice writes it once. Amounts are integers in the
+  // currency's minor unit and signed (a refund is negative); currencies are
+  // never added together. Two triggers refuse UPDATE and DELETE; they are
+  // created by revenue.js `ensureRevenueGuards`, not here, so a refusal of
+  // CREATE TRIGGER cannot fail this batch. Never swept: they are the
+  // accounting records, and the privacy page says so; they hold no email,
+  // name or card, only the licence id.
+  `CREATE TABLE IF NOT EXISTS revenue_events (
+     id TEXT PRIMARY KEY,
+     provider TEXT NOT NULL,
+     kind TEXT NOT NULL,
+     provider_ref TEXT NOT NULL,
+     license_id TEXT,
+     subscription_id TEXT,
+     plan TEXT,
+     currency TEXT NOT NULL,
+     amount_minor INTEGER NOT NULL,
+     tax_minor INTEGER,
+     occurred_at INTEGER NOT NULL,
+     dated_by TEXT NOT NULL,
+     period_end INTEGER,
+     mode TEXT NOT NULL,
+     recorded_at INTEGER NOT NULL
+   )`,
+  `CREATE INDEX IF NOT EXISTS idx_revenue_occurred ON revenue_events (mode, occurred_at)`,
+  `CREATE INDEX IF NOT EXISTS idx_revenue_ref ON revenue_events (provider, provider_ref)`,
+  // One row per reconciliation run: when, what started it (cron or admin), what it covered
+  // (`stats`, JSON counts only) and what failed (`errors`, JSON reason codes
+  // only, never a response body). Swept after 400 days.
+  `CREATE TABLE IF NOT EXISTS reconcile_runs (
+     id TEXT PRIMARY KEY,
+     started_by TEXT NOT NULL,
+     started_at INTEGER NOT NULL,
+     finished_at INTEGER,
+     status TEXT NOT NULL,
+     stats TEXT NOT NULL DEFAULT '{}',
+     errors TEXT NOT NULL DEFAULT '[]'
+   )`,
+  `CREATE INDEX IF NOT EXISTS idx_reconcile_runs_started ON reconcile_runs (started_at)`,
+  `CREATE INDEX IF NOT EXISTS idx_reconcile_runs_finished ON reconcile_runs (finished_at)`,
+  // A difference between what a provider says and what this worker would
+  // hand the customer, one row per (provider, check, subject). Open while it
+  // is seen; resolved by the first run that covers the subject and finds it
+  // agreeing; resolved rows swept after 180 days. `detail` is JSON of the
+  // projections compared, never a provider body. An admin can acknowledge an
+  // open one (`acknowledged_at`), which takes it out of the health alarm
+  // until it resolves and comes back.
+  `CREATE TABLE IF NOT EXISTS reconcile_findings (
+     id TEXT PRIMARY KEY,
+     provider TEXT NOT NULL,
+     check_name TEXT NOT NULL,
+     subject TEXT NOT NULL,
+     license_id TEXT,
+     severity TEXT NOT NULL,
+     detail TEXT NOT NULL DEFAULT '{}',
+     first_seen_at INTEGER NOT NULL,
+     last_seen_at INTEGER NOT NULL,
+     seen_count INTEGER NOT NULL DEFAULT 1,
+     resolved_at INTEGER,
+     acknowledged_at INTEGER,
+     acknowledged_by TEXT
+   )`,
+  // The health probe counts open, unacknowledged findings older than a day
+  // once a minute: by this index it reads only those, never the table.
+  `CREATE INDEX IF NOT EXISTS idx_reconcile_findings_open ON reconcile_findings (resolved_at, acknowledged_at, first_seen_at)`,
+  // Where an incremental read got to (Mercado Pago's payments by last update).
+  `CREATE TABLE IF NOT EXISTS reconcile_state (
+     key TEXT PRIMARY KEY,
+     value TEXT NOT NULL,
+     updated_at INTEGER NOT NULL
    )`
 ];

@@ -132,6 +132,24 @@ Playwright. It can also be dispatched manually after a known successful Pages
 deployment. Stale HTML, same-version changed assets and HTTP404 controls fail;
 there is no automatic retry that could conceal an incorrect deployment.
 
+### After a deploy that carries the payment reconciliation (docs/68)
+
+The worker has two crons from this release: the sweep at 09:17 UTC and the
+reconciliation against Creem and Mercado Pago at 09:47 UTC. The
+reconciliation reads with the same `CREEM_API_KEY` and `MP_ACCESS_TOKEN` the
+checkout uses, and is skipped (`probe.reconcile: "skipped"`) where neither is
+set. Its endpoints and response shapes were read in the providers' API
+references and faked in the tests, never called live, so on the first deploy
+with either key set: sign in as an admin, call `POST /v1/admin/reconcile`,
+and read `status`, `stats` and `errors`. `provider_bad_json`, an empty list
+where subscriptions exist, or a wall of `unknown_at_provider` findings means
+a shape differs from the reference; acknowledge nothing until that is
+understood. The health probe turns 503 on a confirmed mismatch, a run that
+could read nothing, or no run for 50 hours, and the health-ping issue names
+which. On the Workers Free plan a cron has 10 ms of CPU, enough for a few
+dozen subscriptions; past that the run is cut off and the probe goes
+`stale`, which is the signal to move to the Paid plan.
+
 ## Retrospective: why ownership and release status were lost
 
 Historical Claude output records a successful `vocalstudio-pe` redeploy on

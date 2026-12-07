@@ -133,8 +133,15 @@ REPORTS_ENABLED = "true"
 # codes and sessions, stale rate-limit rows, and usage events, A/B exposures
 # and ingest counters older than 180 days. The privacy page promises that
 # deletion, so keep this trigger.
+#
+# Daily reconciliation at 09:47 UTC (src/reconcile.js, docs/68): reads Creem's
+# and Mercado Pago's own lists with CREEM_API_KEY and MP_ACCESS_TOKEN, flags
+# every subscription or payment whose webhook would change what the customer
+# sees, and writes the revenue rows GET /v1/admin/revenue reports. The worker
+# tells the two apart by this exact string (RECONCILE_CRON), so change both
+# together. Without either key it does nothing.
 [triggers]
-crons = ["17 9 * * *"]
+crons = ["17 9 * * *", "47 9 * * *"]
 
 [observability]
 enabled = true

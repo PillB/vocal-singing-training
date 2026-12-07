@@ -76,9 +76,10 @@ jobs:
             exit 0
           fi
 
-          # 503 is the probe refusing on purpose: D1 or KV would not answer, or
-          # a webhook has failed to write inside the last hour. Anything else
-          # outside 200 is a route or deploy problem.
+          # 503 is the probe refusing on purpose: D1 or KV would not answer, a
+          # webhook has failed to write inside the last hour, or the daily
+          # reconciliation is red (a confirmed mismatch, or the job itself not
+          # running). Anything else outside 200 is a route or deploy problem.
           if [ "$code" != "200" ]; then
             emit ok false
             # jq and not grep: the worker's JSON has no spaces but a proxy or a
@@ -86,6 +87,10 @@ jobs:
             # matching turns the specific message below back into the generic one.
             if jq -e '.probe.writes == "failing"' body.json >/dev/null 2>&1; then
               emit_detail "A payment webhook could not finish inside the last hour, so a purchase may not have been recorded. This is what a day past KV's free 1,000 writes looks like: reads keep working, writes do not. Check the worker's logs for \"unhandled error\", then docs/43-WHEN-IT-BREAKS.md section 2.1. Body: $body"
+            elif jq -e '.probe.reconcile == "mismatch"' body.json >/dev/null 2>&1; then
+              emit_detail "The daily reconciliation found a subscription or payment where Creem or Mercado Pago says one thing and the ledger another, still open a day later: a webhook was probably lost. List them with GET /v1/admin/reconcile, resend the latest webhook for each from the provider's dashboard, then POST /v1/admin/reconcile. docs/68-PAYMENT-RECONCILIATION-AND-REVENUE.md, The alarm. Body: $body"
+            elif jq -e '.probe.reconcile == "stale" or .probe.reconcile == "failing"' body.json >/dev/null 2>&1; then
+              emit_detail "The daily reconciliation against Creem and Mercado Pago has not finished in 50 hours (stale) or could read nothing (failing: a refused key). Payments may still be fine, but nothing is checking them. Run POST /v1/admin/reconcile and read its errors. docs/68-PAYMENT-RECONCILIATION-AND-REVENUE.md. Body: $body"
             else
               emit_detail "HTTP $code from /v1/health?probe=1. Body: $body"
             fi
@@ -163,7 +168,7 @@ jobs:
             echo
             echo "**What this means**"
             echo
-            echo '`GET /v1/health?probe=1` reads one row from D1 and one key from KV and answers 503 if either refuses. A failure here is the worker being down, a binding past its daily limit, or a deploy that broke the routing. It does *not* say whether the payment webhooks are healthy: a wrong webhook secret is invisible from outside. See `docs/43-WHEN-IT-BREAKS.md`.'
+            echo '`GET /v1/health?probe=1` reads one row from D1 and one key from KV and answers 503 if either refuses. A failure here is the worker being down, a binding past its daily limit, or a deploy that broke the routing. It also answers 503 when the daily reconciliation against Creem and Mercado Pago has found a mismatch still open a day later (a lost webhook, including every webhook refused by a wrong secret) or has stopped running; `probe.reconcile` in the body says which. See `docs/43-WHEN-IT-BREAKS.md` and `docs/68-PAYMENT-RECONCILIATION-AND-REVENUE.md`.'
             echo
             echo "**What to do**"
             echo

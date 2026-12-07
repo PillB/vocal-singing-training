@@ -250,7 +250,7 @@ test("each in-process arm has a licence judgement, and fetching checks the pre-r
 
 import { trackerFrames, trackerEntry, trackerInput, TRACKER_LEVEL_DB, onFreshArm } from "../../qa/eval/arms/run-arms.mjs";
 import { activeLevel } from "../../qa/eval/noise-mix.mjs";
-import { pcm16Wav, alignCapture, captureSlips, EARLY_SAMPLES } from "../../qa/eval/arms/chrome-ns.mjs";
+import { pcm16Wav, alignCapture, captureSlips, EARLY_SAMPLES, takeAll, CAPTURE_TRIES } from "../../qa/eval/arms/chrome-ns.mjs";
 import { secondOpinion, noteCounts, noteMetricsOf } from "../../qa/eval/noise-metrics.mjs";
 
 test("a tracker is read at each annotation's time: its nearest frame, voiced only at its bar", () => {
@@ -339,6 +339,19 @@ test("Chromium's fake microphone gets 16-bit audio scaled only to avoid clipping
   assert.ok(EARLY_SAMPLES >= 2400, "50 ms early is still found");
 });
 
+test("a capture is taken again when it slips; one that never holds is set aside and counted, never stops the run", async () => {
+  const fails = { a: 0, b: 2, c: Infinity };
+  const seen = { a: 0, b: 0, c: 0 };
+  const take = async (f) => {
+    if (seen[f]++ < fails[f]) throw new Error(`${f} slipped`);
+    return { lag: 7 };
+  };
+  const out = await takeAll(["a", "b", "c"], take, 2);
+  assert.deepEqual(out.map((r) => [r.tries, r.failed || false]), [[1, false], [3, false], [CAPTURE_TRIES, true]]);
+  assert.equal(out[2].error, "c slipped");
+  assert.equal(seen.c, CAPTURE_TRIES, "no take past the limit");
+});
+
 test("a capture that drops a 10 ms buffer is caught from the second it slips; a whole one, or one whose noise was removed, is not", () => {
   const sr = 48000;
   const r = prngA(5);
@@ -359,4 +372,12 @@ test("a capture that drops a 10 ms buffer is caught from the second it slips; a 
   for (const [sec, by] of [[1, 240], [3, 237], [4, 120], [5, -300]]) scattered.set(x.subarray(sec * sr + 2400 + by, (sec + 1) * sr + 2400 + by), sec * sr + 2400);
   const seen = captureSlips(x, scattered);
   assert.deepEqual(seen, [], `single blocks off by different amounts are not a slip: ${JSON.stringify(seen)}`);
+  // a held note: several seconds a pitch period (243 samples) off, every take alike; not whole buffers, so not a slip
+  const held = (by) => {
+    const y = Float32Array.from(x);
+    y.set(x.subarray(3 * sr + by, 8 * sr), 3 * sr);
+    return captureSlips(x, y);
+  };
+  assert.deepEqual(held(243), [], "a held note's period is not a slip");
+  assert.ok(held(256).length >= 2 && held(256).every((g) => g.offset === -256), "two render quanta lost from 3 s on is one");
 });

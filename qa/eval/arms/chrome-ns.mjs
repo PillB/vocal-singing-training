@@ -91,19 +91,25 @@ export function alignCapture(x, y, maxLag) {
 /** Takes of one recording before the run gives up on it. */
 export const CAPTURE_TRIES = 5;
 
-/** A slip moves the capture by whole 10 ms buffers; less than this (0.5 ms) is the suppressor's own phase, not a slip. */
-export const SLIP_MIN_SAMPLES = 24;
+/**
+ * A slip is a lost or repeated buffer: Chromium captures in 10 ms buffers
+ * (480 samples at 48 kHz) and the recorder runs in 128-sample render quanta,
+ * so a slip moves the capture by a whole number of one or the other.
+ */
+export const BUFFER_SAMPLES = [128, 480];
+
+const wholeBuffers = (offset, tol) => offset !== 0 && BUFFER_SAMPLES.some((b) => Math.abs(offset - Math.round(offset / b) * b) <= tol && Math.round(offset / b) !== 0);
 
 /**
- * The seconds of an aligned capture that sit at another lag than the whole.
- * Each 1 s block of the mixture with sound in it is matched within +-50 ms
- * (blocks that match at r < 0.3, such as noise the suppressor removed, are
- * left out). A dropped or repeated buffer moves every later sample by the
- * same amount, so a slip is two matched blocks in a row at the same offset
- * (within 2 samples) of 0.5 ms or more. A single block a pitch period off is
- * not one: on sustained singing a suppressor's phase changes can move a
- * block's best match to a neighbouring period, and the next block does not
- * follow it. Returns [{ sec, offset }] for the blocks of each slip.
+ * The seconds of an aligned capture that slipped. Each 1 s block of the
+ * mixture with sound in it is matched within +-50 ms (blocks that match at
+ * r < 0.3, such as noise the suppressor removed, are left out). A slip moves
+ * every later sample alike, by whole buffers: two matched blocks in a row
+ * at the same offset (within 2 samples) that is a whole number of buffers.
+ * Other offsets are the suppressor's: on sustained singing its phase
+ * changes move a block's best match to a neighbouring pitch period, for
+ * several seconds of one held note (seen: 243 samples, every take alike).
+ * Returns [{ sec, offset }] for the blocks of each slip.
  */
 export function captureSlips(x, y, { block = 48000, search = 2400, minR = 0.3, tol = 2 } = {}) {
   const matched = [];
@@ -113,7 +119,7 @@ export function captureSlips(x, y, { block = 48000, search = 2400, minR = 0.3, t
     const { lag, r } = measureDelay(xb, y.subarray(s - search, s + block + search), 2 * search);
     if (r >= minR) matched.push({ sec: s / 48000, offset: lag - search });
   }
-  const slipped = (a, b) => Math.abs(a.offset) >= SLIP_MIN_SAMPLES && Math.abs(a.offset - b.offset) <= tol;
+  const slipped = (a, b) => wholeBuffers(a.offset, tol) && Math.abs(a.offset - b.offset) <= tol;
   return matched.filter((m, i) => (i > 0 && slipped(m, matched[i - 1])) || (i + 1 < matched.length && slipped(m, matched[i + 1])));
 }
 
@@ -130,8 +136,6 @@ export async function captureAll(files, { ns = true, parallel = 8, maxLagSec = 1
   });
   await new Promise((r) => server.listen(0, "127.0.0.1", r));
   const url = `http://127.0.0.1:${server.address().port}/`;
-  const results = new Array(files.length);
-  let next = 0;
   const one = async (f) => {
     const x = readWav(f.wav).x;
     // CHROMIUM_PATH: a Chromium other than the one this Playwright downloads (as qa/eval/pitch-cpu.mjs).
@@ -153,21 +157,38 @@ export async function captureAll(files, { ns = true, parallel = 8, maxLagSec = 1
       await browser.close();
     }
   };
+  const results = await takeAll(files, one, parallel);
+  server.close();
+  return results;
+}
+
+/**
+ * Each file through `take`, `parallel` at a time, in order, each taken
+ * again when it throws (a slip, a browser that did not start), up to
+ * CAPTURE_TRIES takes. A file that fails every take is returned as
+ * { failed, error, tries }: left out of the scores on both sides and
+ * counted, so one recording cannot stop an hour of capture.
+ */
+export async function takeAll(files, take, parallel) {
+  const results = new Array(files.length);
+  let next = 0;
   const lanes = Array.from({ length: Math.min(parallel, files.length) }, async () => {
     while (next < files.length) {
       const k = next++;
       for (let attempt = 1; ; attempt++) {
         try {
-          results[k] = { ...(await one(files[k])), tries: attempt };
+          results[k] = { ...(await take(files[k])), tries: attempt };
           break;
         } catch (e) {
-          if (attempt >= CAPTURE_TRIES) throw new Error(`${e.message} (${attempt} takes; run fewer browsers at once)`);
+          if (attempt >= CAPTURE_TRIES) {
+            results[k] = { failed: true, error: e.message, tries: attempt };
+            break;
+          }
         }
       }
     }
   });
   await Promise.all(lanes);
-  server.close();
   return results;
 }
 

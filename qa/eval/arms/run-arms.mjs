@@ -387,10 +387,25 @@ function countsFor(arm, job, p, tout, bout) {
   return p.counts;
 }
 
+/** The suppressor's own delay: NS-on lag minus NS-off lag per clean recording, both takes whole. */
+function lagDiffsMs(on, off, clean) {
+  return clean.map(([, k], i) => (on[k].failed || off[i].failed ? null : ((on[k].lag - off[i].lag) / 48000) * 1000)).filter((d) => d != null);
+}
+
+/** Chromium's CPU with NS on minus off over the takes that were whole, per second of audio; null when none was. */
+function nsRealTimeFactor(cpuOn, cpuOff) {
+  const ok = cpuOn.map((c, i) => [c, cpuOff[i]]).filter(([a, b]) => !a.failed && !b.failed);
+  if (!ok.length) return null;
+  const sum = (k, j) => ok.reduce((s, pair) => s + pair[j][k], 0);
+  return Math.max(0, sum("cpuSec", 0) - sum("cpuSec", 1)) / sum("audioSec", 0);
+}
+
 /**
  * Chrome's noise suppression: every dumped mixture captured through
  * Chromium (NS on), the clean ones also with NS off for the baseline lag,
  * a few clean ones one at a time for the CPU cost, then scored in workers.
+ * A recording whose capture still slipped after every take is left out of
+ * both sides of the comparison and counted (alignment.unverified).
  */
 async function runBrowser(jobs, results, wavDir, opts) {
   const capDir = path.join(wavDir, "captured");
@@ -400,19 +415,21 @@ async function runBrowser(jobs, results, wavDir, opts) {
   const on = await captureAll(files, { ns: true, parallel: opts.parallel });
   const clean = items.map((it, k) => [it, k]).filter(([it]) => it.job.id === "clean");
   const off = await captureAll(clean.map(([it]) => ({ wav: path.join(wavDir, "browser", it.p.browser.name), out: path.join(wavDir, `off-${it.p.browser.name}`) })), { ns: false, parallel: opts.parallel });
-  const lagDiff = clean.map(([, k], i) => ((on[k].lag - off[i].lag) / 48000) * 1000);
+  const lagDiff = lagDiffsMs(on, off, clean);
   const few = clean.slice(0, 3).map(([it]) => ({ wav: path.join(wavDir, "browser", it.p.browser.name), out: path.join(wavDir, "cpu.wav") }));
   const [cpuOn, cpuOff] = [await captureAll(few, { ns: true, parallel: 1 }), await captureAll(few, { ns: false, parallel: 1 })];
-  const sum = (a, k) => a.reduce((s, x) => s + x[k], 0);
-  const scoreJobs = jobs.filter((j) => j.arms.includes("chrome-ns")).map((j) => ({ ...j, id: `score:${j.id}`, kind: "score-browser", names: Object.fromEntries(results.get(j.id).perTrack.filter((p) => p.browser).map((p) => [p.id, p.browser])) }));
+  const lost = new Set(items.filter((_, k) => on[k].failed).map(({ p }) => p.browser.name));
+  const kept = (perTrack) => Object.fromEntries(perTrack.filter((p) => p.browser && !lost.has(p.browser.name)).map((p) => [p.id, p.browser]));
+  const scoreJobs = jobs.filter((j) => j.arms.includes("chrome-ns")).map((j) => ({ ...j, id: `score:${j.id}`, kind: "score-browser", names: kept(results.get(j.id).perTrack) }));
   const scored = await runJobs(scoreJobs, { ...opts, capDir });
+  const whole = (list) => list.filter((x) => !x.failed);
   return {
     counts: new Map(jobs.filter((j) => j.arms.includes("chrome-ns")).map((j) => [j.id, scored.get(`score:${j.id}`).counts])),
     delayMs: median(lagDiff),
     lagDiffMs: { min: Math.min(...lagDiff), max: Math.max(...lagDiff) },
-    realTimeFactor: Math.max(0, sum(cpuOn, "cpuSec") - sum(cpuOff, "cpuSec")) / sum(cpuOn, "audioSec"),
-    alignment: { minR: Math.min(...on.map((x) => x.r)), medianR: median(on.map((x) => x.r)), offMinR: Math.min(...off.map((x) => x.r)), retakes: [...on, ...off].reduce((n, x) => n + x.tries - 1, 0), captures: on.length + off.length },
-    settings: on[0]?.settings
+    realTimeFactor: nsRealTimeFactor(cpuOn, cpuOff),
+    alignment: { minR: Math.min(...whole(on).map((x) => x.r)), medianR: median(whole(on).map((x) => x.r)), offMinR: Math.min(...whole(off).map((x) => x.r)), retakes: [...on, ...off].reduce((n, x) => n + x.tries - 1, 0), captures: on.length + off.length, unverified: [...lost] },
+    settings: whole(on)[0]?.settings
   };
 }
 

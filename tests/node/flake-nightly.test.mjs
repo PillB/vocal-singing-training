@@ -224,7 +224,7 @@ test("the workflows: the issue follows every nightly of quality.yml; the report 
   const quality = read("quality.yml");
   assert.match(quality, /^name: Quality and production regressions$/m, "the name the issue workflow listens for");
   assert.match(issue, /if: github\.event\.workflow_run\.event == 'schedule'/);
-  assert.match(issue, /node qa\/flake\/nightly\.mjs issue "\$\{\{ github\.event\.workflow_run\.id \|\| inputs\.run_id \}\}"/);
+  assert.match(issue, /RUN_ID: \$\{\{ github\.event\.workflow_run\.id \|\| inputs\.run_id \}\}\n        run: node qa\/flake\/nightly\.mjs issue "\$RUN_ID"/);
   const report = read("flake-report.yml");
   assert.match(report, /schedule:\n    - cron: "\d+ \d+ \* \* 1"/, "weekly, on Mondays");
   for (const yml of [issue, report]) {

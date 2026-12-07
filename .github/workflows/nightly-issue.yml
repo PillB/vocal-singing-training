@@ -37,4 +37,5 @@ jobs:
           node-version-file: .nvmrc
       - env:
           GH_TOKEN: ${{ github.token }}
-        run: node qa/flake/nightly.mjs issue "${{ github.event.workflow_run.id || inputs.run_id }}"
+          RUN_ID: ${{ github.event.workflow_run.id || inputs.run_id }}
+        run: node qa/flake/nightly.mjs issue "$RUN_ID"

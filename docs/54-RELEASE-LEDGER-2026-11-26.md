@@ -1,5 +1,24 @@
 # Release ledger — 2026-11-26
 
+## 2026-12-07 — Study and consent kit (no product code)
+
+Source: main `1421c88`. Gap: no learner, teacher or phone has measured the app
+(critic gap 4); no consent, retention or labelling rule existed for the
+recordings a pilot needs. Added [docs/study/](study/README.md) (wave 0
+protocol and sheet, consent form es/en, Gebru datasheet, teacher rubric,
+labelling guide, subgroup list), the pilot protocol
+[docs/69](69-PILOT-PROTOCOL.md) (68 is taken by PR #73) with a validator, and
+`qa/eval/` agreement statistics, randomisation and checkers. Oracles are
+external: Shrout & Fleiss 1979 (ICC(2,1) .29, interval [.019, .76]),
+statsmodels/pingouin/scipy fixtures, Bland & Altman 1986, printed F/t tables.
+Mutation set `study` (ST1-ST36, `qa/eval/mutate-study.mjs`) runs inside
+`test:core` on temporary copies. Found and fixed in the harness itself: a
+nested `node --test` inherits `NODE_TEST_CONTEXT` and exits 0, so every
+mutant "survived" until the child's environment dropped it; a self-check
+test now plants a red child run. Trade-offs and remaining human gates
+(counsel, Pablo's sessions, teachers, the pitch check of thread 7) are in
+[docs/study/README.md](study/README.md). Shared paths touched: this ledger only.
+
 ## Feature completion follow-up — 2026-11-27
 
 The subsequent [recent-PR red-team round](60-FEATURE-COMPLETION-2026-11-27.md)

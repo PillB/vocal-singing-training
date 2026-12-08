@@ -114,6 +114,11 @@ test("the budget reads the old shape as the one that ran out, and a set with no 
 // 47840798938, job 146710412782): 73 green baselines in 21.6 minutes (17.8 s each: one per distinct command, a
 // spec or one -g of it), then 45 mutants in 7.8 minutes (10.4 s each), rounded up.
 export const LESSON_UI_SECONDS = { baseline: 18, mutant: 10.5 };
+// PR #83, run 47952066248 / job 147099099821: 49 mutants at 21.30 s each after the green runs.
+// Round the mutant cost up, and allow 30 s per distinct baseline (versus the earlier 18 s estimate).
+// These conservative planning rates are for the two shards of that measured workload; they are not new measurements.
+export const LESSON_UI_SLOW_SECONDS = { baseline: 30, mutant: 22 };
+const lessonRates = (set) => ["lessonsui-3", "lessonsui-4"].includes(set) ? LESSON_UI_SLOW_SECONDS : LESSON_UI_SECONDS;
 
 /** A browser set's expected minutes: each distinct command's green baseline first, then each mutant. */
 export function browserMinutes(rows, rates) {
@@ -124,13 +129,17 @@ export function browserMinutes(rows, rates) {
 test("each class-lesson browser set is estimated at 25 or fewer of its job's 30 minutes, so a growing one turns red here before CI cancels it", () => {
   // 25: the job's checkout, install and Chromium take about a minute, and the rest is margin for a slower runner.
   const sets = Object.keys(MUTANTS).filter((s) => /^lessonsui/.test(s));
-  assert.ok(sets.length >= 3, `control: the lesson sets are read (${sets.join(", ")})`);
+  assert.ok(sets.length >= 4, `control: the lesson sets are read (${sets.join(", ")})`);
   const limit = Number(jobText(workflow, "mutation").match(/\n\s+timeout-minutes: (\d+)/)?.[1] || 0);
   assert.equal(limit, 30, "control: the mutation job's limit is read");
   for (const s of sets) {
-    const minutes = browserMinutes(MUTANTS[s], LESSON_UI_SECONDS);
+    const minutes = browserMinutes(MUTANTS[s], lessonRates(s));
     assert.ok(minutes <= limit - 5, `${s} is estimated at ${minutes.toFixed(1)} of its ${limit} minutes: split it by lesson file, as lessonsui was`);
   }
+  // The failed PR #83 workload must not be put back into one 30-minute job: even the estimate exceeds its
+  // 25-minute execution budget. The two separately budgeted sets retain their distinct baselines.
+  assert.ok(browserMinutes([...MUTANTS["lessonsui-3"], ...MUTANTS["lessonsui-4"]], LESSON_UI_SLOW_SECONDS) > limit - 5,
+    "control: the old combined shard does not have enough headroom");
   // Control: the one set they were is over the limit by this estimate, as CI found (45 of 118 judged).
   assert.ok(browserMinutes(sets.flatMap((s) => MUTANTS[s]), LESSON_UI_SECONDS) > limit, "control: all the lesson rows in one set do not fit");
   assert.equal(browserMinutes([{ cmd: ["a"] }, { cmd: ["a"] }, { cmd: ["b"] }], { baseline: 60, mutant: 30 }), 3.5, "control: one baseline per distinct command");

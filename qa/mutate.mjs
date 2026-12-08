@@ -8,7 +8,7 @@
  *
  *   node qa/mutate.mjs            # every Node set (DEFAULT_SETS); CI runs them in the contracts job and node-mutation
  *   node qa/mutate.mjs audio      # one set
- *   node qa/mutate.mjs stage a11y flows regress boot billing account checkout held pricing opening lapsed links scoring controls audit toast designs splits syncing inject learner authwall promises promises-time-2 promises-time-3 promises-voice promises-account-ads lang pathui curriculumui voicefinder phones lessonsui lessonsui-2 lessonsui-3 lessonevents libro  # browser sets: need Playwright's Chromium; the same list as CI's mutation matrix (tests/node/mutation-matrix.test.mjs holds the two together)
+ *   node qa/mutate.mjs stage a11y flows regress boot billing account checkout held pricing opening lapsed links scoring controls audit toast designs splits syncing inject learner authwall promises promises-time-2 promises-time-3 promises-voice promises-account-ads lang pathui curriculumui voicefinder phones lessonsui lessonsui-2 lessonsui-3 lessonsui-4 lessonevents libro  # browser sets: need Playwright's Chromium; the same list as CI's mutation matrix (tests/node/mutation-matrix.test.mjs holds the two together)
  *
  * Exit code 1 when any mutant survives, an anchor no longer matches (so a
  * refactor that moves the code cannot silently retire its mutant), or the
@@ -739,7 +739,7 @@ export const MUTANTS = {
     ["L62 every mutation job uploads under one name: the second red set's traces are refused", ".github/workflows/quality.yml", "          name: mutation-failures-${{ matrix.set }}\n", "          name: mutation-failures\n", ["tests/node/mutation-matrix.test.mjs"]],
     ["L71 the six sets split off billing, and VG-110's held set beside them, are left out of the mutation matrix, so their mutants never run (PR #54)", ".github/workflows/quality.yml", "billing, account, checkout, held, pricing, opening, lapsed, links,", "billing,", ["tests/node/mutation-matrix.test.mjs"]],
     // The class lessons' browser rows outlived one 30-minute job (PR #67, CI run 47840798938) and run in three.
-    ["L74 the class lessons' second and third browser sets are left out of the mutation matrix, so 77 of their mutants never run (PR #67)", ".github/workflows/quality.yml", "lessonsui, lessonsui-2, lessonsui-3,", "lessonsui,", ["tests/node/mutation-matrix.test.mjs"]],
+    ["L74 the class lessons' additional browser sets are left out of the mutation matrix, so their mutants never run (PR #67, #83)", ".github/workflows/quality.yml", "lessonsui, lessonsui-2, lessonsui-3, lessonsui-4,", "lessonsui,", ["tests/node/mutation-matrix.test.mjs"]],
     ["L75 three lessons' browser rows go back into the kit's set, the shape that ran out of its 30 minutes (PR #67)", "qa/mutate.mjs", "MUTANTS.lessonsui = lessonBrowserRows([LESSON\u005F0]);", "MUTANTS.lessonsui = lessonBrowserRows([LESSON\u005F0, LESSON\u005F4, LESSON\u005F5, LESSON\u005F6]);", ["tests/node/mutation-matrix.test.mjs"]],
     ["L63 the harness's usage line drops the time limit's middle third, so the documented command skips its 15 mutants", "qa/mutate.mjs", "authwall promises promises\u002Dtime-2 promises-time-3", "authwall promises promises-time-3", ["tests/node/mutation-matrix.test.mjs"]],
     ["L64 audio and guards go back into the contracts step, the shape that ran out of its 25 minutes on 331e83b (QA-75)", ".github/workflows/quality.yml", "        run: node qa/mutate.mjs pitch lint coaching sets ledger mpPaid claims path curriculum voicetype\n\n  # Isolated Node sets, one job each, after the contracts they mutate are green. They need no\n  # browser. tests/node/mutation-matrix.test.mjs holds every Node job's estimate (its mutants at CI's measured\n  # seconds per mutant) under half its limit, so a set that grows past it turns that test red before CI cancels it.\n  node-mutation:\n    needs: contracts\n    runs-on: ubuntu-24.04\n    timeout-minutes: 25\n    strategy:\n      fail-fast: false\n      matrix:\n        set: [audio, guards, ops, lessons]", "        run: node qa/mutate.mjs\n\n  # Isolated Node sets, one job each, after the contracts they mutate are green. They need no\n  # browser. tests/node/mutation-matrix.test.mjs holds every Node job's estimate (its mutants at CI's measured\n  # seconds per mutant) under half its limit, so a set that grows past it turns that test red before CI cancels it.\n  node-mutation:\n    needs: contracts\n    runs-on: ubuntu-24.04\n    timeout-minutes: 25\n    strategy:\n      fail-fast: false\n      matrix:\n        set: []", ["tests/node/mutation-matrix.test.mjs"]],
@@ -3282,7 +3282,9 @@ const lessonBrowserRows = (files) =>
 // times each against its job from that run's rates).
 MUTANTS.lessonsui = lessonBrowserRows([LESSON_0]);
 MUTANTS["lessonsui-2"] = lessonBrowserRows([LESSON_1, LESSON_2, LESSON_3]);
-MUTANTS["lessonsui-3"] = lessonBrowserRows([LESSON_4, LESSON_5, LESSON_6]);
+// PR #83: the combined 49-mutant shard exhausted its 30-minute job; isolate twang without dropping any rows.
+MUTANTS["lessonsui-3"] = lessonBrowserRows([LESSON_4, LESSON_5]);
+MUTANTS["lessonsui-4"] = lessonBrowserRows([LESSON_6]);
 // The class lessons' analytics events (audit ask 5) are a job of their own, for the same reason.
 MUTANTS.lessonevents = lessonBrowserRows([LESSON_EVENTS]);
 

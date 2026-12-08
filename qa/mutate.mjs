@@ -8,7 +8,7 @@
  *
  *   node qa/mutate.mjs            # every Node set (DEFAULT_SETS); CI runs them in the contracts job and node-mutation
  *   node qa/mutate.mjs audio      # one set
- *   node qa/mutate.mjs stage a11y flows regress regress-ui boot billing account checkout checkout-retry checkout-rails checkout-claims held pricing opening lapsed links scoring controls audit toast designs splits syncing inject learner authwall promises promises-time-2 promises-time-3 promises-voice promises-account-ads lang pathui curriculumui voicefinder phones lessonsui lessonsui-2 lessonsui-3 lessonsui-4 lessonevents libro  # browser sets: need Playwright's Chromium; the same list as CI's mutation matrix (tests/node/mutation-matrix.test.mjs holds the two together)
+ *   node qa/mutate.mjs stage a11y flows regress regress-ui boot billing account checkout checkout-retry checkout-rails checkout-claims held pricing opening lapsed links scoring controls audit toast designs splits syncing inject learner authwall promises promises-time-2 promises-time-3 promises-voice promises-account-ads lang pathui curriculumui voicefinder phones lessonsui lessonsui-2 lessonsui-3 lessonsui-4 lessonevents libro billing-tail learner-tail lessonsui-kit-tail  # browser sets: need Playwright's Chromium; the same list as CI's mutation matrix (tests/node/mutation-matrix.test.mjs holds the two together)
  *
  * Exit code 1 when any mutant survives, an anchor no longer matches (so a
  * refactor that moves the code cannot silently retire its mutant), or the
@@ -820,6 +820,9 @@ export const MUTANTS = {
     ["L80 the completion gate is skipped after an upstream failure",".github/workflows/quality.yml","always() && github.event_name == 'pull_request'","github.event_name == 'pull_request'",["tests/node/ci-completion.test.mjs"]],
     ["L81 the browser mutation matrix depends on a separate failing contract",".github/workflows/quality.yml","\n  mutation:\n","\n  mutation:\n    needs: contracts\n",["tests/node/ci-completion.test.mjs"]],
     ["L82 a skipped dependency is counted as successful","qa/ci-completion.mjs","result === \"success\" ? []","(result === \"success\" || result === \"skipped\") ? []",["tests/node/ci-completion.test.mjs"]],
+    ["L83 missing mutation execution deadline",".github/workflows/quality.yml","        timeout-minutes: 25\n        run: node qa/mutate.mjs ${{ matrix.set }}","        run: node qa/mutate.mjs ${{ matrix.set }}",["tests/node/mutation-matrix.test.mjs"]],
+    ["L84 partitioning silently drops its first moved mutant","qa/mutate.mjs","MUTANTS[set].spl\u0069ce(at)","MUTANTS[set].spl\u0069ce(at).slice(1)",["tests/node/mutation-matrix.test.mjs"]],
+    ["L85 setup deadline leaves no cleanup time",".github/workflows/quality.yml","        timeout-minutes: 18\n        run: npx playwright install --with-deps chromium","        timeout-minutes: 25\n        run: npx playwright install --with-deps chromium",["tests/node/mutation-matrix.test.mjs"]],
     ["L68 the contracts step leaves out mpPaid, so PR #54's Mercado Pago mutants run nowhere once the Node sets are named one by one (QA-75)", ".github/workflows/quality.yml", "sets ledger mpPaid claims path", "sets ledger claims path", ["tests/node/mutation-matrix.test.mjs"]],
     // The anchor check (tests/node/mutant-anchors.test.mjs) reads qa/mutate.mjs's own rule; its anchor is
     // written with an escape so this row does not count as a second occurrence of the line it edits.
@@ -3372,6 +3375,14 @@ MUTANTS["lessonsui-3"] = lessonBrowserRows([LESSON_4, LESSON_5]);
 MUTANTS["lessonsui-4"] = lessonBrowserRows([LESSON_6]);
 // The class lessons' analytics events (audit ask 5) are a job of their own, for the same reason.
 MUTANTS.lessonevents = lessonBrowserRows([LESSON_EVENTS]);
+
+// PR #84: partition the three cancelled sets, preserving each row and command.
+function partitionTail(set, tail, at) {
+  MUTANTS[tail] = MUTANTS[set].splice(at);
+}
+partitionTail("billing", "billing-tail", 58);
+partitionTail("learner", "learner-tail", 53);
+partitionTail("lessonsui", "lessonsui-kit-tail", 32);
 
 export const DEFAULT_SETS = ["audio", "pitch", "lint", "coaching", "sets", "ledger", "mpPaid", "claims", "path", "curriculum", "voicetype", "guards", "ops", "lessons"];
 

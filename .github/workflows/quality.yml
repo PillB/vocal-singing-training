@@ -48,6 +48,8 @@ jobs:
           node-version: '24'
           cache: npm
       - run: npm ci --ignore-scripts
+      - name: Prefer official archive over the degraded AWS mirror
+        run: bash qa/ci-apt-mirrors.sh
       - run: npx playwright install --with-deps chromium
       - run: npx playwright test tests/browser-language.spec.js tests/home-design.spec.js tests/session-sets.spec.js tests/skill-sets.spec.js tests/skill-discovery-access.spec.js tests/skill-teaching.spec.js tests/song-library.spec.js tests/sweep-reachability.spec.js tests/usage-calendar.spec.js tests/weekly-goal-units.spec.js --project=chromium --workers=2 --reporter=line
       - run: npx playwright test tests/redteam-exercise-language.spec.js --project=chromium --workers=2 --reporter=line -g 'stage refit respects|open panels and the scroll position'
@@ -72,6 +74,8 @@ jobs:
           node-version: '24'
           cache: npm
       - run: npm ci --ignore-scripts
+      - name: Prefer official archive over the degraded AWS mirror
+        run: bash qa/ci-apt-mirrors.sh
       - run: npx playwright install --with-deps chromium
       - name: First-load budget (ready within 3.7 s on slow 4G with a 4x slower CPU, at most 600 KB of first-load JS)
         run: npm run perf:budget
@@ -185,6 +189,8 @@ jobs:
           node-version: '24'
           cache: npm
       - run: npm ci --ignore-scripts
+      - name: Prefer official archive over the degraded AWS mirror
+        run: bash qa/ci-apt-mirrors.sh
       - run: npx playwright install --with-deps chromium
       - name: Chromium production regression contracts (headed-safe)
         run: xvfb-run -a npx playwright test tests/production-contracts.spec.js --project=chromium --workers=2 --global-timeout=900000
@@ -215,11 +221,12 @@ jobs:
   # 30 minutes on 2c6ab6e with 20 of them spent on its baselines and 55 mutants judged (PR #67).
   mutation:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    # Separate setup and execution ceilings, with cleanup headroom.
+    timeout-minutes: 50
     strategy:
       fail-fast: false
       matrix:
-        set: [stage, a11y, flows, regress, regress-ui, boot, billing, account, checkout, checkout-retry, checkout-rails, checkout-claims, held, pricing, opening, lapsed, links, scoring, controls, audit, toast, designs, splits, syncing, inject, learner, authwall, promises, promises-time-2, promises-time-3, promises-voice, promises-account-ads, lang, pathui, curriculumui, voicefinder, phones, lessonsui, lessonsui-2, lessonsui-3, lessonsui-4, lessonevents, libro]
+        set: [stage, a11y, flows, regress, regress-ui, boot, billing, account, checkout, checkout-retry, checkout-rails, checkout-claims, held, pricing, opening, lapsed, links, scoring, controls, audit, toast, designs, splits, syncing, inject, learner, authwall, promises, promises-time-2, promises-time-3, promises-voice, promises-account-ads, lang, pathui, curriculumui, voicefinder, phones, lessonsui, lessonsui-2, lessonsui-3, lessonsui-4, lessonevents, libro, billing-tail, learner-tail, lessonsui-kit-tail]
     env:
       CI: '1'
       MIC_HELP: '0'
@@ -230,8 +237,13 @@ jobs:
           node-version: '24'
           cache: npm
       - run: npm ci --ignore-scripts
-      - run: npx playwright install --with-deps chromium
+      - name: Prefer official archive over the degraded AWS mirror
+        run: bash qa/ci-apt-mirrors.sh
+      - name: Install pinned Chromium and system dependencies
+        timeout-minutes: 18
+        run: npx playwright install --with-deps chromium
       - name: "Mutation check (${{ matrix.set }}): every planted defect must turn its test red"
+        timeout-minutes: 25
         run: node qa/mutate.mjs ${{ matrix.set }}
       # A red set is read from its traces, not only re-run: under CI Playwright keeps one per failing test, and
       # qa/mutate.mjs stops a set at its first red command, so test-results/ still holds that run. Without this the
@@ -258,6 +270,8 @@ jobs:
           node-version: '24'
           cache: npm
       - run: npm ci --ignore-scripts
+      - name: Prefer official archive over the degraded AWS mirror
+        run: bash qa/ci-apt-mirrors.sh
       - run: npx playwright install --with-deps webkit
       - name: WebKit desktop and iPhone Safari audio recovery contracts
         run: xvfb-run -a npx playwright test tests/cross-browser-audio.spec.js tests/safari-mobile-recovery.spec.js tests/exercise-start-visibility.spec.js tests/piano-dropped-call.spec.js tests/practice-hidden-time.spec.js tests/skill-discovery-access.spec.js tests/skill-teaching.spec.js --project=webkit --project=mobile-safari --workers=2 --global-timeout=1200000
@@ -292,6 +306,8 @@ jobs:
           node-version: '24'
           cache: npm
       - run: npm ci --ignore-scripts
+      - name: Prefer official archive over the degraded AWS mirror
+        run: bash qa/ci-apt-mirrors.sh
       - run: npx playwright install --with-deps chromium
       - name: Chromium PR gate (shard ${{ matrix.shard }} of 6)
         run: xvfb-run -a npx playwright test --project=chromium --workers=2 --shard=${{ matrix.shard }}/6 --global-timeout=2100000
@@ -322,6 +338,8 @@ jobs:
           node-version: '24'
           cache: npm
       - run: npm ci --ignore-scripts
+      - name: Prefer official archive over the degraded AWS mirror
+        run: bash qa/ci-apt-mirrors.sh
       - run: npx playwright install --with-deps chromium
       - name: Mutation check, a11y group against every browser spec
         run: node qa/mutate.mjs a11y
@@ -365,6 +383,8 @@ jobs:
           node-version: '24'
           cache: npm
       - run: npm ci --ignore-scripts
+      - name: Prefer official archive over the degraded AWS mirror
+        run: bash qa/ci-apt-mirrors.sh
       - run: npx playwright install --with-deps chromium
       - name: Headed watch sweeps (${{ matrix.group }})
         if: matrix.group != 'fullscreen'
@@ -418,6 +438,8 @@ jobs:
           node-version: '24'
           cache: npm
       - run: npm ci --ignore-scripts
+      - name: Prefer official archive over the degraded AWS mirror
+        run: bash qa/ci-apt-mirrors.sh
       - run: npx playwright install --with-deps chromium
       - name: Six-format real-mouse report smoke
         run: xvfb-run -a npx playwright test tests/click-ui-formats.spec.js --project=sweep --workers=1 --global-timeout=600000

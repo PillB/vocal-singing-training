@@ -3374,15 +3374,19 @@ export const DEFAULT_SETS = ["audio", "pitch", "lint", "coaching", "sets", "ledg
 
 /** What the last failing command printed, so a red baseline in CI says which test failed. */
 let lastFailure = "";
+let lastInfrastructure = false;
 
 function runTests([cmd, ...args], root) {
+  lastInfrastructure = false;
   try {
     execFileSync(cmd, args, { cwd: root, stdio: "pipe", timeout: 300000, maxBuffer: 64 * 1024 * 1024 });
     return true;
   } catch (e) {
     // The web server logs every request, and its lines come after the reporter's: without this filter the
     // last 80 lines were all "GET /js/..." and a red baseline in CI said nothing about which test failed.
-    lastFailure = `${e.stdout || ""}${e.stderr || ""}`.split("\n").filter((l) => !l.includes("[WebServer]") && l.trim()).slice(-120).join("\n");
+    lastInfrastructure = e.status == null || Boolean(e.signal);
+    const output = `${e.stdout || ""}${e.stderr || ""}`.split("\n").filter((l) => !l.includes("[WebServer]") && l.trim()).slice(-120).join("\n");
+    lastFailure = `command=${JSON.stringify([cmd, ...args])}\nexit=${e.status ?? "none"} signal=${e.signal ?? "none"} code=${e.code ?? "none"}\n${output}`;
     return false;
   }
 }
@@ -3459,7 +3463,8 @@ export function brokenSyntax(m, root = process.cwd()) {
  * exactly once in the text it is applied to, or the result is ANCHOR; the
  * code it leaves must parse as it did, or the result is SYNTAX; and a defect
  * planted in a bundle's member must build, or the result is UNBUILT.
- * @returns {"KILLED"|"SURVIVED"|"ANCHOR"|"SYNTAX"|"UNBUILT"}
+ * A failed spawn or signal is INFRA, not evidence of a killed mutant.
+ * @returns {"KILLED"|"SURVIVED"|"ANCHOR"|"SYNTAX"|"UNBUILT"|"INFRA"}
  */
 export function tryMutant(m, root = process.cwd()) {
   const edits = mutantEdits(m, root);
@@ -3471,7 +3476,8 @@ export function tryMutant(m, root = process.cwd()) {
   mutated.forEach((src, f) => writeFileSync(f, src));
   try {
     if (rebuild && !buildBundles(root)) return "UNBUILT";
-    return runTests(m.cmd, root) ? "SURVIVED" : "KILLED";
+    if (runTests(m.cmd, root)) return "SURVIVED";
+    return lastInfrastructure ? "INFRA" : "KILLED";
   } finally {
     originals.forEach((src, f) => writeFileSync(f, src));
     if (rebuild && !buildBundles(root)) throw new Error(`the bundles did not build again after ${m.name}:\n${lastFailure}`);
@@ -3513,6 +3519,7 @@ function buildBundles(root) {
 
 function main(sets) {
   let bad = 0;
+  let baselineBad = 0;
   for (const set of sets) {
     // A suite that is already red "kills" every mutant: check it green first.
     const cmds = [...new Set(MUTANTS[set].map((m) => JSON.stringify(m.cmd)))];
@@ -3521,7 +3528,7 @@ function main(sets) {
     if (!cmds.every((c) => runTests(JSON.parse(c), process.cwd()))) {
       console.log(`RED      [${set}] the unmutated tests already fail; no mutant can be judged`);
       console.log(`--- last lines of the failing run (web-server request lines left out) ---\n${lastFailure}\n--- end ---`);
-      bad++;
+      baselineBad++;
       continue;
     }
     console.log(`BASELINE [${set}] green in ${((performance.now() - baselineBegan) / 1000).toFixed(2)} s`);
@@ -3531,13 +3538,14 @@ function main(sets) {
       if (r !== "KILLED") bad++;
       console.log(`${r.padEnd(8)} [${set}] ${m.name}`);
       if (r === "UNBUILT") console.log(`--- the planted defect does not build (qa/build-bundles.mjs): plant one that does ---\n${lastFailure}\n--- end ---`);
+      if (r === "INFRA") console.log(`--- test command could not complete; no mutant verdict ---\n${lastFailure}\n--- end ---`);
     }
     // The rate the Node jobs' time budget is kept with (SECONDS_PER_MUTANT in tests/node/mutation-matrix.test.mjs, QA-75).
     const each = (performance.now() - began) / 1000 / MUTANTS[set].length;
     console.log(`TIME     [${set}] ${MUTANTS[set].length} mutants, ${each.toFixed(2)} s each`);
   }
-  console.log(bad ? `FAIL: ${bad} mutant(s) survived, lost their anchor or no longer parse.` : "PASS: every mutant was killed.");
-  process.exitCode = bad ? 1 : 0;
+  console.log(bad || baselineBad ? `FAIL: ${baselineBad} baseline set(s) failed; ${bad} mutant(s) not killed (survived, anchor, syntax, build or infrastructure).` : "PASS: every mutant was killed.");
+  process.exitCode = bad || baselineBad ? 1 : 0;
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]).endsWith(path.join("qa", "mutate.mjs"))) {

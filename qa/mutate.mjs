@@ -8,7 +8,7 @@
  *
  *   node qa/mutate.mjs            # every Node set (DEFAULT_SETS); CI runs them in the contracts job and node-mutation
  *   node qa/mutate.mjs audio      # one set
- *   node qa/mutate.mjs stage a11y flows regress regress-ui boot billing account checkout checkout-retry checkout-rails checkout-claims held pricing opening lapsed links scoring controls audit toast designs splits syncing inject learner authwall promises promises-time-2 promises-time-3 promises-voice promises-account-ads lang pathui curriculumui voicefinder phones lessonsui lessonsui-2 lessonsui-3 lessonsui-4 lessonevents libro billing-tail learner-tail lessonsui-kit-tail  # browser sets: need Playwright's Chromium; the same list as CI's mutation matrix (tests/node/mutation-matrix.test.mjs holds the two together)
+ *   node qa/mutate.mjs stage a11y flows regress regress-ui boot billing account checkout checkout-retry checkout-rails checkout-claims held pricing opening lapsed links scoring controls audit toast designs splits syncing inject learner authwall promises promises-time-2 promises-time-3 promises-voice promises-account-ads lang pathui curriculumui voicefinder voicefinder-tail phones lessonsui lessonsui-2 lessonsui-3 lessonsui-4 lessonevents libro billing-tail learner-tail lessonsui-kit-tail  # browser sets: need Playwright's Chromium; the same list as CI's mutation matrix (tests/node/mutation-matrix.test.mjs holds the two together)
  *
  * Exit code 1 when any mutant survives, an anchor no longer matches (so a
  * refactor that moves the code cannot silently retire its mutant), or the
@@ -3383,6 +3383,11 @@ function partitionTail(set, tail, at) {
 partitionTail("billing", "billing-tail", 58);
 partitionTail("learner", "learner-tail", 53);
 partitionTail("lessonsui", "lessonsui-kit-tail", 32);
+// voicefinder exceeded the 25-minute execution step on 94f3aee (run 48156678302,
+// job 147797833675): 39 baselines in 381s, then VF1–VF64 killed and VF65 cut off.
+// The teacher-label rows this PR added (VF48–VF65) are their own job so the
+// historical VF1–VF47 set keeps the budget it already had.
+partitionTail("voicefinder", "voicefinder-tail", 47);
 
 export const DEFAULT_SETS = ["audio", "pitch", "lint", "coaching", "sets", "ledger", "mpPaid", "claims", "path", "curriculum", "voicetype", "guards", "ops", "lessons"];
 

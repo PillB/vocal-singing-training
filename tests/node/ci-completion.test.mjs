@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { REQUIRED_JOBS, incompleteJobs } from "../../qa/ci-completion.mjs";
+import { REQUIRED_JOBS, incompleteJobs, resultHint } from "../../qa/ci-completion.mjs";
 
 const expected = ["contracts","integration-focus","perf-budget","safari-layout","node-mutation","browser-contracts","mutation","safari-audio","browser","sweep-smoke"];
 const green = () => Object.fromEntries(expected.map((name) => [name, { result: "success" }]));
@@ -17,13 +17,21 @@ test("a full successful PR passes the real completion command", () => {
 });
 
 test("an incomplete or unsuccessful job blocks the real completion command", () => {
-  for (const result of ["failure", "skipped", "cancelled", "neutral", "unknown"]) {
+  for (const result of ["failure", "skipped", "cancelled", "abandoned", "neutral", "unknown"]) {
     const needs = green();
     needs.mutation.result = result;
     const run = invoke(JSON.stringify(needs));
     assert.equal(run.status, 1, result);
     assert.match(run.stderr, new RegExp(`mutation: ${result}`));
   }
+  const acquired = green();
+  acquired["safari-layout"].result = "abandoned";
+  const abandoned = invoke(JSON.stringify(acquired));
+  assert.equal(abandoned.status, 1);
+  assert.match(abandoned.stderr, /safari-layout: abandoned — no verdict/);
+  assert.match(abandoned.stderr, /not acquired by Runner of type hosted/);
+  assert.equal(resultHint("success"), "");
+  assert.deepEqual(incompleteJobs(green()), []);
   const missing = green();
   delete missing.browser;
   assert.deepEqual(incompleteJobs(missing), ["browser: missing"]);

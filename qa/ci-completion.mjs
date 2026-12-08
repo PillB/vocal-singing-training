@@ -5,10 +5,20 @@ import path from "node:path";
 
 export const REQUIRED_JOBS = Object.freeze(["contracts","integration-focus","perf-budget","safari-layout","node-mutation","browser-contracts","mutation","safari-audio","browser","sweep-smoke"]);
 
+/** Why a non-success result is not a release, so the log names the class of failure. */
+export function resultHint(result) {
+  if (result === "failure") return "a required suite failed; for a matrix, open the failing child rather than rerunning the green ones";
+  if (result === "cancelled" || result === "abandoned") return "no verdict. Zero steps plus \"not acquired by Runner of type hosted even after multiple attempts\" is macOS/hosted capacity (commonly macos-latest arm64), not a product failure. Rerun; do not skip the job or count it as a pass";
+  if (result === "skipped") return "a skipped required check is not success under branch protection";
+  return "";
+}
+
 export function incompleteJobs(needs) {
   return REQUIRED_JOBS.flatMap((name) => {
     const result = needs?.[name]?.result;
-    return result === "success" ? [] : [`${name}: ${result ?? "missing"}`];
+    if (result === "success") return [];
+    const hint = resultHint(result ?? "missing");
+    return [`${name}: ${result ?? "missing"}${hint ? ` — ${hint}` : ""}`];
   });
 }
 

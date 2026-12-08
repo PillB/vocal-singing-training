@@ -314,17 +314,62 @@ test("the timeout check reads a run that outlasts its job, one with too little s
 });
 
 test("PR 84 workload partitions preserve every original mutant exactly once", () => {
-  const ids = (sets) => sets.flatMap((set) => MUTANTS[set].map((row) => row.name.split(" ")[0])).sort();
+  const listed = (sets) => sets.flatMap((set) => MUTANTS[set].map((row) => row.name.split(" ")[0]));
+  const ids = (sets) => listed(sets).sort();
   const range = (prefix, lo, hi) => Array.from({ length: hi - lo + 1 }, (_, i) => prefix + (i + lo));
-  const expectedKit = [...range("CB", 1, 32), ...range("LK", 28, 34), "LK73", ...range("WK", 6, 11), ...range("LK", 55, 72)];
+  const expectedKit = [
+    ...range("CB", 1, 32), "CJ1", "CJ2", ...range("CR", 2, 8),
+    ...range("LK", 28, 34), "LK73", ...range("WK", 6, 11), ...range("LK", 55, 72)
+  ];
+  // Letter suffixes are real mutants (QA-97 / RV4-REM), not artifacts of the split.
+  // A numeric LF1–LF105 range drops them, which is what turned contracts red on
+  // 94f3aee (run 48156678302): the union was a superset, not a loss.
+  const learnerLetters = [
+    "LF40b", "LF40c", "LF41b", "LF56b", "LF56c", "LF56d", "LF56e", "LF56f", "LF56g", "LF56h", "LF56i", "LF56j", "LF56k",
+    "LF61b", "LF63b", "LF65b", "LF66b", "LF66c", "LF66d", "LF66e", "LF66f", "LF86b", "LF105b", "LF105c", "LF105d", "LF105e", "LF105f"
+  ];
   assert.deepEqual(ids(["billing", "billing-tail"]), range("B", 1, 116).sort());
-  assert.deepEqual(ids(["learner", "learner-tail"]), range("LF", 1, 105).sort());
+  const learner = ids(["learner", "learner-tail"]);
+  assert.equal(new Set(learner).size, learner.length, "a learner mutant is in both partitions");
+  assert.notDeepEqual(learner, range("LF", 1, 105).sort(), "a numeric range is not the learner inventory");
+  assert.deepEqual(learner, [...range("LF", 1, 105), ...learnerLetters].sort());
   assert.deepEqual(ids(["lessonsui", "lessonsui-kit-tail"]), expectedKit.sort());
-  const rates = { billing: { baseline: 8, mutant: 15 }, learner: { baseline: 10, mutant: 15 }, lessonsui: { baseline: 15, mutant: 25 } };
+  const voice = ids(["voicefinder", "voicefinder-tail"]);
+  assert.equal(new Set(voice).size, voice.length, "a voicefinder mutant is in both partitions");
+  assert.deepEqual(voice, range("VF", 1, 65).sort());
+  assert.equal(listed(["voicefinder"]).at(-1), "VF47", "VF1–VF47 stay in voicefinder");
+  assert.equal(listed(["voicefinder-tail"])[0], "VF48", "the teacher-label rows start the tail");
+  // Planning rates are the slower rounded-up seconds from run 48156678302, not guesses.
+  // learner-tail finished in ~12 min (214.89s / 60 commands, then 6.09s × 79). The
+  // old 10s/15s allowance priced that same tail at 29.8 min and would force a split
+  // the hosted run did not need. Use the slower learner half: 208.84/39 → 6s, 9.97s → 10s.
+  // billing's mutant step was 15.50s, so 15s would sit under the measurement; 16s does not.
+  const rates = { billing: { baseline: 7, mutant: 16 }, learner: { baseline: 6, mutant: 10 }, lessonsui: { baseline: 15, mutant: 25 } };
   for (const [set, tail] of [["billing", "billing-tail"], ["learner", "learner-tail"], ["lessonsui", "lessonsui-kit-tail"]]) {
     for (const name of [set, tail]) {
       assert.ok(MUTANTS[name].length > 0, name);
       assert.ok(browserMinutes(MUTANTS[name], rates[set]) <= mutationBudgets(workflow).execution, name + " over execution budget");
     }
   }
+  assert.ok(
+    browserMinutes(MUTANTS["learner-tail"], { baseline: 10, mutant: 15 }) > mutationBudgets(workflow).execution,
+    "control: 10s/15s is not the measured learner rate and must not be put back as if it were"
+  );
+});
+
+// Run 48156678302 / job 147797833675 (94f3aee): 39 distinct commands green in 381.47s
+// (9.78s, round up to 10) and (1500−381)/64 = 17.5s per mutant before the step
+// killed VF65, round up to 18. The unsplit set is 26 minutes, over the 25-minute ceiling.
+export const VOICEFINDER_SECONDS = { baseline: 10, mutant: 18 };
+
+test("voicefinder and its teacher-label tail each fit the 25-minute execution budget", () => {
+  const limit = mutationBudgets(workflow).execution;
+  assert.equal(limit, 25, "control: the mutation step ceiling is read");
+  assert.ok(MUTANTS.voicefinder?.length && MUTANTS["voicefinder-tail"]?.length, "both voicefinder partitions exist");
+  for (const name of ["voicefinder", "voicefinder-tail"]) {
+    const minutes = browserMinutes(MUTANTS[name], VOICEFINDER_SECONDS);
+    assert.ok(minutes <= limit, `${name} estimated ${minutes.toFixed(1)} minutes; split at the teacher-label rows (VF48)`);
+  }
+  const joined = browserMinutes([...MUTANTS.voicefinder, ...MUTANTS["voicefinder-tail"]], VOICEFINDER_SECONDS);
+  assert.ok(joined > limit, `control: the unsplit finder is over the ceiling (${joined.toFixed(1)} min), as CI found`);
 });

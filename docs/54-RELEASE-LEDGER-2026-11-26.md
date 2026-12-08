@@ -1523,3 +1523,18 @@ message read aloud for length, tables checked at narrow width, «» quotes.
 Run: `npm run lint` pass; `npm run test:core` 1,713 tests, 1,709 pass, 0 fail,
 4 known payment TODOs; `node qa/mutate.mjs claims` 47 of 47 killed. Not run:
 browser suites (nothing a page loads changed).
+
+## 2026-12-07 — Slow phones: twang on wall seconds
+
+Follow-up to the class lessons (docs/65 section 14). Alternatives compared:
+one kit-wide change of every lesson's frame counts at once (rejected: the
+six lessons count different things, notes, openings, locks and formants,
+and the reviews found a different failure in each); one pull request per
+lesson, each after two independent reviews (chosen). Root causes observed
+in twang: a frame counted 0.1 s at most, so at 5 fps a 1.6 s Ney counted
+0.8 s and the neutral was never learned; at sparse rates an unread vowel
+let a spread /i/ count as brighter; one clipped or glitched frame of two
+decided a verdict. Shared paths: the kit's `stepSec`, unchanged, and the
+mutation set `lessonsui-3` (two browser rows more, inside its budget).
+Simulated drift: irregular frame timing, vibrato near the frame rate and
+LPC misses on 25–75 % of frames, each in the node sweeps.

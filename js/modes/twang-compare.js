@@ -62,22 +62,61 @@
   const MIN_SPAN = 3;
   /** A bright take is compared within the calibrated levels ± 2 dB, never beyond. */
   const MARGIN = 2;
-  /** What is left over at the same level that counts as brighter (heuristic). */
+  /**
+   * What is left over at the same level that counts as brighter (heuristic).
+   * Stated trade-off on a slow phone: at 4 to 8 frames a second the residual
+   * is the median of 3 to 11 frames instead of about 80, so a take within
+   * 1–2 dB of this line sometimes counts where 60 fps reads "same". With 2 dB
+   * of per-frame noise, a take 2 dB brighter counts 22 % of the time at 4 fps,
+   * 15 % at 5–6, 12 % at 8, 7 % at 12 and 3 % at 20; 1 dB brighter 4–6 % at
+   * 4–5 fps; a plain Ney 0–1 % (slow-phone review, simulated). A brightness
+   * that swings ±2 dB with a 5–6 Hz vibrato aliases at 5–6 fps the same way.
+   */
   const BRIGHT_DB = 3;
   /** The live band shown in step 3: the neutral's normal level ± 2 dB. */
   const BAND_DB = 2;
-  /** Sound before a take opens, quiet that ends it, and the sound a take needs. */
+  /**
+   * The live level behind that band: the median of the last half second of
+   * sound, from 3 frames or more (one stray frame never sets it). At 4
+   * frames a second, with the jitter of a busy phone, half a second often
+   * holds 2: the last 3 are then kept while they span 1 s or less, so the
+   * band stays down to about 2 frames a second (it lags up to 1 s there).
+   */
+  const LIVE_SEC = 0.5;
+  const LIVE_N = 3;
+  const LIVE_KEEP_SEC = 1;
+  /**
+   * Sound before a take opens, quiet that ends it, and the sound a take
+   * needs, in wall seconds (S.stepSec: a frame counts the time since the one
+   * before, up to 0.25 s). A take opens on two frames or more: at 5 frames a
+   * second one frame is already 0.2 s, and one analysis window (a click, a
+   * stray "n") is not a take.
+   */
   const START_SEC = 0.15;
+  const START_FRAMES = 2;
   const END_SIL = 0.6;
   const MIN_SOUND = 0.8;
   const MAX_TAKE = 8;
-  /** Seconds of steady frames on the note with a brightness reading a take needs. */
+  /**
+   * Seconds of steady frames on the note with a brightness reading a take
+   * needs, from three frames or more: at 5 frames a second 0.4 s is two, and
+   * the median of two is their mean, so one stray frame 6 dB brighter (a
+   * click on the voice) alone makes a plain Ney the 3 dB that counts.
+   */
   const MIN_USED = 0.4;
+  const MIN_USED_FRAMES = 3;
   /** The share of the voiced time that must be on the note. */
   const ON_NOTE = 0.6;
-  /** A frame whose peak, before the MIC slider, reaches 98 % of full scale clipped at the microphone. */
+  /**
+   * A frame whose peak, before the MIC slider, reaches 98 % of full scale
+   * clipped at the microphone. A take clipped on more than a quarter of its
+   * frames on the note, and on two frames or more, is not compared: at 5
+   * frames a second a 1 s take keeps 3, and one clipped frame (one 50 ms
+   * peak) is not "too loud for the microphone".
+   */
   const CLIP = 0.98;
   const CLIP_SHARE = 0.25;
+  const CLIP_FRAMES = 2;
   /** With the speaker reaching the microphone, the reference's tail is ignored this long after it stops. */
   const BLEED_TAIL = 0.6;
   /**
@@ -94,13 +133,33 @@
    * neutral's F1 readings sit above that line and most of the take's sit
    * under it (F1_UNDER), F1 fell a whole harmonic: another vowel. Twang
    * raises F1, never by that drop. A take or a neutral with fewer than 8
-   * readings is not checked (stated trade-off).
+   * readings is not checked (stated trade-off), unless its frames are sparse
+   * (a slow phone: at 5 a second a 1.6 s take keeps about 6 frames): then 3
+   * readings or more that cover 0.4 s of the take are enough. At 20 frames a
+   * second and up 0.4 s takes 8 frames anyway, so nothing changes there.
+   * A take with sparse frames (fewer than 8 steady ones, or more than 60 ms
+   * apart: under about 16 a second) has few chances to be read, and an
+   * unchecked /i/ reads brighter. So there a take whose vowel was not read
+   * where the neutral's was is not compared ("unread"), and a neutral take
+   * whose vowel was not read is sung again, where a vowel can be read (C4
+   * and under: F0 at or below 300 Hz). Both fail closed: they never count.
+   * Stated limit: from about 17 to 30 frames a second a take is not sparse,
+   * so a vowel read on few of its frames is compared unchecked, as it was at
+   * every rate before. With formants read on 25 % of frames, 8 of 36 spread
+   * /i/ takes counted at 17 fps, 14 of 36 at 20 and 6 of 36 at 30, against
+   * 0 at 60 (simulated; a 30 fps cap such as a phone's low-power mode sits
+   * in that band). And from 7 to 30 fps a 0.12 s staccato can open a take
+   * that 60 fps never opens: a sounding frame's step counts the quiet before
+   * it (unchanged from before this change).
    */
   const F0_MAX = 300;
   const F1_HARM = 1.8;
   const VOWEL_LN = 0.3;
   const F1_UNDER = 0.75;
   const MIN_FORMANT = 8;
+  const MIN_FORMANT_FEW = 3;
+  const MIN_FORMANT_SEC = 0.4;
+  const SPARSE_SEC = 0.06;
   /** Bright takes compared between two "How was it?" steps. */
   const BLOCK = 4;
   const RESULT_MS = 2500;
@@ -177,15 +236,24 @@
     const under = f1 == null ? null : f1 < F1_HARM * hz;
     return { f1: under === false ? f1 : null, f2: finite(fm.f2) ? fm.f2 : null, under };
   }
-  /** The median of a take's readings, or null with fewer than 8 of them. */
-  function readingOf(list) {
-    const a = (list || []).filter(finite);
-    return a.length >= MIN_FORMANT ? S.median(a) : null;
+  /**
+   * Whether a take's frames with a reading can stand for its vowel: 8 of
+   * them, or 3 or more covering 0.4 s of the take (sparse frames, each its
+   * own analysis window 0.2 s from the next). 3 is the fewest whose median
+   * one stray reading cannot set.
+   */
+  function enoughReadings(rows) {
+    return rows.length >= MIN_FORMANT || (rows.length >= MIN_FORMANT_FEW && sumDt(rows) >= MIN_FORMANT_SEC);
   }
-  /** The share of a take's F1 readings the LPC put under 1.8·F0, or null with fewer than 8 of them. */
-  function underShare(list) {
-    const a = (list || []).filter((u) => typeof u === "boolean");
-    return a.length >= MIN_FORMANT ? a.filter(Boolean).length / a.length : null;
+  /** The median of a take's `key` readings, or null with too few of them (enoughReadings). */
+  function readingOf(rows, key) {
+    const a = (rows || []).filter((f) => finite(f[key]));
+    return enoughReadings(a) ? S.median(a.map((f) => f[key])) : null;
+  }
+  /** The share of a take's F1 readings the LPC put under 1.8·F0, or null with too few of them. */
+  function underShare(rows) {
+    const a = (rows || []).filter((f) => typeof f.under === "boolean");
+    return enoughReadings(a) ? a.filter((f) => f.under).length / a.length : null;
   }
   function logRatio(x, ref) {
     return finite(x) && finite(ref) && x > 0 && ref > 0 ? Math.log(x / ref) : null;
@@ -210,6 +278,28 @@
     return (d1 != null && d1 < -VOWEL_LN) || (d2 != null && d2 < -VOWEL_LN);
   }
   /**
+   * Whether a take's steady frames are sparse (a slow phone): fewer than 8,
+   * or more than 60 ms apart on average. At 20 frames a second and up a take
+   * long enough to judge keeps 8 or more, 50 ms apart or less: never sparse.
+   */
+  function sparse(f) {
+    return f.usedN < MIN_FORMANT || f.usedSec > SPARSE_SEC * f.usedN;
+  }
+  /** Whether a take's vowel was read: its F1 against the 1.8·F0 line, and its F2. */
+  function vowelRead(f) {
+    return finite(f.f1Under) && finite(f.f2);
+  }
+  /**
+   * At a sparse rate, whether the vowel check had to skip a formant the
+   * neutral's has, because the take's was not read: then the take is not
+   * compared. At 5 frames a second a 1.2 s take keeps 3 or 4 steady frames,
+   * and one missed reading left an /i/ unchecked, credited as brighter.
+   */
+  function vowelUnread(model, f) {
+    if (!sparse(f)) return false;
+    return ["f1", "f2", "f1Under"].some((k) => finite(model[k]) && !finite(f[k]));
+  }
+  /**
    * A frame's level (dB before the MIC slider), or null when the Space key
    * held it "sounding": the engine then raises the level to a floor of its
    * own, which is not the learner's voice.
@@ -228,14 +318,15 @@
     return peak / (inputGain || 1) >= CLIP;
   }
 
-  /* —— A take: opens on 0.15 s of sound, ends on 0.6 s of quiet —— */
+  /* —— A take: opens on 0.15 s of sound (two frames or more), ends on 0.6 s of quiet —— */
 
   function captureNew() {
-    return { phase: "wait", on: 0, sil: 0, sound: 0, dur: 0, prev: null, frames: [] };
+    return { phase: "wait", on: 0, onN: 0, sil: 0, sound: 0, dur: 0, prev: null, frames: [] };
   }
   function restart(cap) {
     cap.phase = "wait";
     cap.on = 0;
+    cap.onN = 0;
     cap.sil = 0;
     cap.sound = 0;
     cap.dur = 0;
@@ -247,7 +338,8 @@
   }
   function feedWait(cap, s, dt) {
     cap.on = s.sounding ? cap.on + dt : 0;
-    if (cap.on < START_SEC) return;
+    cap.onN = s.sounding ? cap.onN + 1 : 0;
+    if (cap.on < START_SEC || cap.onN < START_FRAMES) return;
     cap.phase = "rec";
     cap.sil = 0;
     cap.sound = cap.on;
@@ -270,13 +362,22 @@
    * One frame { t (s), sounding, midi, db, ring, band, clip, trusted } into a
    * take. Frames while the reference sounds are not the learner's and are
    * dropped. Returns whether the frame was taken.
+   * A frame counts the wall time since the one before (S.stepSec, up to
+   * 0.25 s): a cap of 0.1 s counted a second at 5 frames a second as half,
+   * so a 1.5 s take fell under the 0.8 s it needs and the closing quiet took
+   * 1.2 s (review RV58). Under 4 frames a second a frame still counts
+   * 0.25 s, so a take reads shorter than it was sung (at 3 a second a 1 s
+   * take is dropped): it fails closed, never into a count.
    */
   function captureFeed(cap, s, refOn) {
     if (!cap || !s || !finite(s.t) || cap.phase === "done") return false;
-    const dt = cap.prev == null ? 0 : Math.min(0.1, Math.max(0, s.t - cap.prev));
+    const dt = S.stepSec(cap.prev, s.t);
     cap.prev = s.t;
     if (refOn) {
-      if (cap.phase === "wait") cap.on = 0;
+      if (cap.phase === "wait") {
+        cap.on = 0;
+        cap.onN = 0;
+      }
       return false;
     }
     if (cap.phase === "wait") feedWait(cap, s, dt);
@@ -288,10 +389,13 @@
    * What a take's frames say: the time voiced and on the note, and from the
    * steady frames on the note with a brightness reading (not clipped, within
    * 10 dB of the take's median, so the fade-out does not count) the take's
-   * level and brightness (medians), and the vowel's F1 and F2 (medians, null
-   * with fewer than 8 readings) and f1Under (the share of its F1 readings
-   * under 1.8·F0, null with fewer than 8). bandOk: most frames carried energy above
-   * 3.6 kHz. trusted: no frame came through automatic gain.
+   * level and brightness (medians, usedN: how many frames), and the vowel's
+   * F1 and F2 (medians, null with too few readings: enoughReadings) and
+   * f1Under (the share of its F1 readings under 1.8·F0, null with too few).
+   * bandOk: most frames carried energy above
+   * 3.6 kHz. trusted: no frame came through automatic gain. clipShare and
+   * clipN: the share and the number of its frames on the note that clipped.
+   * vowelLive: whether a vowel can be read on this note (F0 ≤ 300 Hz).
    */
   function takeFacts(frames, note) {
     const list = frames || [];
@@ -302,44 +406,66 @@
     const used = mid == null ? [] : usable.filter((f) => f.db >= mid - 10);
     const banded = list.filter((f) => typeof f.band === "boolean");
     const voicedSec = sumDt(voiced);
+    const clipN = tuned.filter((f) => f.clip).length;
     return {
       voicedSec,
+      voicedN: voiced.length,
       onNote: voicedSec > 0 ? sumDt(tuned) / voicedSec : 0,
       cents: S.median(voiced.map((f) => Math.round((f.midi - note) * 100))),
       usedSec: sumDt(used),
+      usedN: used.length,
       used: used.map((f) => ({ db: f.db, ring: f.ring })),
       level: S.median(used.map((f) => f.db)),
       ring: S.median(used.map((f) => f.ring)),
-      f1: readingOf(used.map((f) => f.f1)),
-      f2: readingOf(used.map((f) => f.f2)),
-      f1Under: underShare(used.map((f) => f.under)),
+      f1: readingOf(used, "f1"),
+      f2: readingOf(used, "f2"),
+      f1Under: underShare(used),
       bandOk: banded.length > 0 && banded.filter((f) => f.band).length * 2 >= banded.length,
       trusted: list.every((f) => f.trusted !== false),
-      clipShare: tuned.length ? tuned.filter((f) => f.clip).length / tuned.length : 0
+      clipShare: tuned.length ? clipN / tuned.length : 0,
+      clipN,
+      vowelLive: 440 * Math.pow(2, (note - 69) / 12) <= F0_MAX
     };
+  }
+  /** Whether a take clipped too often to compare: on more than a quarter of its frames on the note, two or more. */
+  function tooClipped(f) {
+    return f.clipShare > CLIP_SHARE && !(f.clipN < CLIP_FRAMES);
   }
   /** Why a take cannot be compared ("short" | "offNote" | "unverified" | "narrow" | "clipped"), or null. */
   function takeIssue(f) {
-    if (!f || f.voicedSec < MIN_SOUND * 0.5) return "short";
+    // Three voiced frames before "off the note": at 4–5 fps two frames make 0.4 s, and one octave glitch of the two
+    // would be half the take (rule 2). At 60 fps 0.4 s is 24 frames, so nothing changes there.
+    if (!f || f.voicedSec < MIN_SOUND * 0.5 || !(f.voicedN >= MIN_USED_FRAMES)) return "short";
     if (f.onNote < ON_NOTE) return "offNote";
     if (!f.trusted) return "unverified";
     if (!f.bandOk) return "narrow";
-    if (f.clipShare > CLIP_SHARE) return "clipped";
-    if (f.usedSec < MIN_USED || !finite(f.level) || !finite(f.ring)) return "short";
+    if (tooClipped(f)) return "clipped";
+    if (f.usedSec < MIN_USED || !(f.usedN >= MIN_USED_FRAMES) || !finite(f.level) || !finite(f.ring)) return "short";
     return null;
+  }
+  /**
+   * Why a neutral take cannot stand for the learner's neutral: takeIssue's
+   * reasons, and at a sparse rate a vowel not read where one can be
+   * ("unread"): the neutral's vowel is what every bright take's vowel is
+   * checked against, so it is sung again rather than switch the check off.
+   */
+  function calIssue(f) {
+    const issue = takeIssue(f);
+    if (issue) return issue;
+    return f.vowelLive && sparse(f) && !vowelRead(f) ? "unread" : null;
   }
 
   /**
    * The learner's neutral: one point per usable take (its median level and
    * brightness), a line through them (fitLine: the learner's own slope when
    * three takes span 3 dB, else 0.5 dB/dB; never under half that), and the
-   * levels it covers. Null with no usable take.
+   * levels it covers. Null with no usable take (calIssue).
    * Returns { a, k, lo, hi, n, prior, mid (the median take level), f1, f2
    * (the neutral vowel's formants, medians of the takes', null unread),
    * f1Under (the median share of its F1 readings under 1.8·F0) }.
    */
   function calibrate(list) {
-    const ok = (list || []).filter((f) => !takeIssue(f));
+    const ok = (list || []).filter((f) => !calIssue(f));
     const fit = S.fitLine(ok.map((f) => ({ x: f.level, y: f.ring })), PRIOR, MIN_SPAN);
     if (!fit) return null;
     const vowel = { f1: S.median(ok.map((f) => f.f1)), f2: S.median(ok.map((f) => f.f2)), f1Under: S.median(ok.map((f) => f.f1Under)) };
@@ -362,15 +488,16 @@
    * A bright take against the learner's neutral at the same level.
    * kind: "brighter" (counts) | "same" | "darker" | "louder" (above the
    * calibrated range: never counts, even if brighter) | "softer" | "vowel"
-   * (another vowel than the neutral's: not compared) | "nomodel" | an issue
-   * of takeIssue. Returns { kind, residual, dLevel, level, counted }.
+   * (another vowel than the neutral's: not compared) | "unread" (at a
+   * sparse rate, its vowel not read: not compared, vowelUnread) | "nomodel"
+   * | an issue of takeIssue. Returns { kind, residual, dLevel, level, counted }.
    */
   function judge(model, f) {
     const issue = model ? takeIssue(f) : "nomodel";
     const out = { kind: issue, residual: null, dLevel: null, level: f && finite(f.level) ? f.level : null, counted: false };
     if (issue) return out;
     out.dLevel = f.level - model.mid;
-    out.kind = levelKind(model, f.level) || (vowelMoved(model, f) ? "vowel" : null);
+    out.kind = levelKind(model, f.level) || (vowelMoved(model, f) ? "vowel" : null) || (vowelUnread(model, f) ? "unread" : null);
     if (!out.kind) {
       out.residual = residualOf(model, f.used);
       out.kind = ringKind(out.residual);
@@ -402,6 +529,24 @@
     if (!model || !finite(db) || !finite(model.mid)) return null;
     if (db > model.mid + BAND_DB) return "high";
     return db < model.mid - BAND_DB ? "low" : "in";
+  }
+  /**
+   * One frame into the live level's window (a list of { t, db }), returned:
+   * the sound of the last half second, emptied after 0.4 s of quiet or of the
+   * reference. With fewer than 4 frames in it the oldest is kept while the
+   * last 3 span 1 s or less (LIVE_KEEP_SEC).
+   */
+  function liveFeed(list, s, refOn) {
+    let out = list || [];
+    if (refOn || !s.sounding) {
+      if (out.length && s.t - out[out.length - 1].t > 0.4) out = [];
+    } else out.push({ t: s.t, db: s.db });
+    while (out.length && s.t - out[0].t > LIVE_SEC && (out.length > LIVE_N || s.t - out[0].t > LIVE_KEEP_SEC)) out.shift();
+    return out;
+  }
+  /** The live level of that window: its median, from 3 frames or more, else null. */
+  function liveDbOf(list) {
+    return list && list.length >= LIVE_N ? S.median(list.map((q) => q.db)) : null;
   }
   /** The word a bright take is sung on: Ney, then Hey, in turn. */
   function variantOf(k) {
@@ -447,6 +592,7 @@
     captureFeed,
     takeFacts,
     takeIssue,
+    calIssue,
     calibrate,
     residualOf,
     judge,
@@ -454,6 +600,8 @@
     afterTake,
     stopPatches,
     levelState,
+    liveFeed,
+    liveDbOf,
     variantOf
   });
   const T = Logic.twangCompare;
@@ -521,6 +669,9 @@
         return L("Demasiado fuerte para el micrófono: canta un poco más suave.", "Too loud for the microphone: sing a little softer.");
       case "vowel":
         return L("Parece otra vocal: mantén la «e» de Ney, sin abrir a A ni cerrar a I.", "That looks like another vowel: keep the “e” of Ney, not opening to A or closing to I.");
+      case "unread":
+        // A slow device: the take had too few frames with the vowel read; more of them is the remedy
+        return L("No distinguí la vocal: sostén la «e» del Ney un poco más, unos 2 segundos.", "I couldn't make out the vowel: hold the “e” of Ney a little longer, about 2 seconds.");
       case "nomodel":
         return L("Primero enseña tu Ney neutro (paso 2): toca «↺ Neutro otra vez».", "First teach the app your neutral Ney (step 2): tap “↺ Neutral again”.");
       default:
@@ -803,13 +954,10 @@
     const fm = typeof kit.formants === "function" ? T.formantRead(kit.formants(frame.buf, sr), frame.rawFreq) : null;
     return fm ? Object.assign(out, fm) : out;
   }
-  /** The live level (median of the last half second of sound), for the band in step 3. */
+  /** The live level (median of the last half second of sound, T.liveFeed), for the band in step 3. */
   function liveLevel(st, s, refOn) {
-    if (refOn || !s.sounding) {
-      if (st.liveDbs.length && s.t - st.liveDbs[st.liveDbs.length - 1].t > 0.4) st.liveDbs = [];
-    } else st.liveDbs.push({ t: s.t, db: s.db });
-    while (st.liveDbs.length && s.t - st.liveDbs[0].t > 0.5) st.liveDbs.shift();
-    st.liveDb = st.liveDbs.length >= 3 ? S.median(st.liveDbs.map((q) => q.db)) : null;
+    st.liveDbs = T.liveFeed(st.liveDbs, s, refOn);
+    st.liveDb = T.liveDbOf(st.liveDbs);
   }
   /** One frame into a take, unless the reference (or its tail through the speaker) is what the microphone hears. */
   function feed(mode, cap, frame, now) {
@@ -858,7 +1006,7 @@
     const st = mode.state;
     const cal = st.cal;
     const f = T.takeFacts(cal.cap.frames, st.note);
-    const issue = T.takeIssue(f);
+    const issue = T.calIssue(f);
     cal.last = { f, issue };
     noteWarn(st, issue);
     if (!issue) {

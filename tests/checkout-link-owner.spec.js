@@ -966,6 +966,7 @@ test.describe("round three: a claim running in another tab, and Salir on a page 
       expect(worker.claims, "only the first pending answer has been sent").toBe(1);
       worker.landed = true;
     } finally {
+      worker.claimGate = null;
       releaseClaim();
     }
     const res = await a.evaluate(() => window.__claim);

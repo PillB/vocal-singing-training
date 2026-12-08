@@ -857,3 +857,43 @@ here, each held by a test:
 - **Six Chromium shards, not five.** #66 split the long group into five;
   the lessons' audio-timed specs join that group, so the six-shard split
   stays, with #66's reasons in the same comment.
+
+## 14. Slow phones, lesson by lesson: twang first
+
+A phone that draws 4 to 8 frames a second (a busy or low-power one) gave the
+lessons a few frames per note where they were built on about 60. Each lesson
+was moved onto wall seconds, then read by two independent reviewers who
+tried to break it with irregular frame timing, vibrato near the frame rate,
+detector glitches and short notes. Only twang (s35) holds so far; the other
+five ship in later pull requests, each once its review findings are closed.
+
+**Twang with Ney and Hey (s35).**
+
+- A frame counts the wall time since the one before (at most 0.25 s), so a
+  take's start, end, length and quiet are timed in seconds at any rate. A
+  take opens on 0.15 s and two frames; a 0.5 s cough is still no take.
+- The vowel check reads 3 or more formant readings covering 0.4 s where the
+  frames are sparse (fewer than 8 steady ones, or more than 60 ms apart). A
+  take whose vowel was not read there, where the neutral's was, is not
+  compared ("unread": hold the "e" about 2 seconds), and a neutral whose
+  vowel was not read is sung again. Both fail closed. 20 fps and up are
+  unchanged.
+- Rule 2 (no verdict on one frame): "clipped" needs two clipped frames, and
+  "off the note" needs three voiced frames. At 4–5 fps a take heard on two
+  frames, one an octave glitch, is "short", not "sing C3".
+- The step-3 level band keeps the last three frames while they span a
+  second, so it stays shown under 4 fps.
+- Stated limits (twang-compare.js, at BRIGHT_DB and the vowel check): at 4–8
+  fps a take within 1–2 dB of the brightness line counts sometimes where
+  60 fps says "same" (2 dB brighter: 22 % at 4 fps, 15 % at 5–6, 3 % at 20);
+  from about 17 to 30 fps a vowel read on few frames is compared unchecked,
+  as before at every rate; from 7 to 30 fps a 0.12 s staccato can open a
+  take, also as before.
+- Tests: 38 node tests (12 new), including a sweep of 4 to 16 fps against
+  the 60 fps verdict for twang, plain, louder, /i/ at C3 and C4 and a sharp
+  singer; 5 fps browser tests through the real engine for the neutral, a
+  push, the spread "nii", the level band under 4 fps, and an unread neutral
+  in both languages (with its native-rate control). Mutants TW30 to TW47 and
+  TWB18 to TWB23 are killed, as are TW1 to TW29 and TWB1 to TWB17 again.
+- Unresolved, in the kit: its speaker probe needs 20 frames, about 4 s of
+  the demo at 5 fps. A 5 fps bleed test waits for that change.

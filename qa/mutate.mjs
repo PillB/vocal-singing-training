@@ -8,7 +8,7 @@
  *
  *   node qa/mutate.mjs            # every Node set (DEFAULT_SETS); CI runs them in the contracts job and node-mutation
  *   node qa/mutate.mjs audio      # one set
- *   node qa/mutate.mjs stage a11y flows regress boot billing account checkout held pricing opening lapsed links scoring controls audit toast designs splits syncing inject learner authwall promises promises-time-2 promises-time-3 promises-voice promises-account-ads lang pathui curriculumui voicefinder phones lessonsui lessonsui-2 lessonsui-3 lessonsui-4 lessonevents libro  # browser sets: need Playwright's Chromium; the same list as CI's mutation matrix (tests/node/mutation-matrix.test.mjs holds the two together)
+ *   node qa/mutate.mjs stage a11y flows regress regress-ui boot billing account checkout checkout-retry checkout-rails checkout-claims held pricing opening lapsed links scoring controls audit toast designs splits syncing inject learner authwall promises promises-time-2 promises-time-3 promises-voice promises-account-ads lang pathui curriculumui voicefinder phones lessonsui lessonsui-2 lessonsui-3 lessonsui-4 lessonevents libro  # browser sets: need Playwright's Chromium; the same list as CI's mutation matrix (tests/node/mutation-matrix.test.mjs holds the two together)
  *
  * Exit code 1 when any mutant survives, an anchor no longer matches (so a
  * refactor that moves the code cannot silently retire its mutant), or the
@@ -718,7 +718,7 @@ export const MUTANTS = {
     ["L42 a wider connect-src written first: the browser enforces it, both CSP gates read the later, narrower one (QA-68)","index.html","connect-src ","connect-src *; connect-src ",["tests/node/csp-effective-policy.test.mjs"]],
     ["L43 the base branch's name is pasted into the complexity step's shell line again (QA round 11, CI-1)", ".github/workflows/quality.yml", "        env:\n          BASE_REF: ${{ github.base_ref }}\n        run: node qa/lint-complexity.mjs --baseline-ref \"origin/$BASE_REF\"", "        run: node qa/lint-complexity.mjs --baseline-ref \"origin/${{ github.base_ref }}\"", ["tests/node/workflow-injection.test.mjs"]],
     ["L26 an English drill loses its fifth step: two languages, two drills (QA-34)", "js/exercises-data.js", '        "Then tell a 60 s story using at least 3 levels, on purpose.",\n        "Keep the same clarity and diction at every level."\n      ],', '        "Then tell a 60 s story using at least 3 levels, on purpose."\n      ],', ["tests/node/exercise-parity.test.mjs"]],
-    ["L48 the first paint's mutation set is left out of CI's matrix: its mutants never run", ".github/workflows/quality.yml", "regress, boot, billing", "regress, billing", ["tests/node/mutation-matrix.test.mjs"]],
+    ["L48 the first paint's mutation set is left out of CI's matrix: its mutants never run", ".github/workflows/quality.yml", "regress-ui, boot, billing", "regress-ui, billing", ["tests/node/mutation-matrix.test.mjs"]],
     // The six-format mouse sweep in two jobs (nightly voice-and-live ran out of its 80 min from Nov 9 to 17).
     ["L49 the second half of the mouse sweep leaves the fullscreen format out: no nightly job runs it", ".github/workflows/quality.yml", 'formats: "tablet,short,fullscreen"', 'formats: "tablet,short"', ["tests/node/nightly-sweep-contract.test.mjs"]],
     ["L50 the mouse sweep's job does not hand its formats to the spec, so both halves run all six and time out", ".github/workflows/quality.yml", "        env:\n          FORENSICS_FORMATS: ${{ matrix.formats }}\n", "", ["tests/node/nightly-sweep-contract.test.mjs"]],
@@ -737,7 +737,7 @@ export const MUTANTS = {
     ["L60 a red mutation job uploads nothing: a baseline that fails only in CI can be re-run, not read", ".github/workflows/quality.yml", "      - name: Preserve a red set's traces\n        if: failure()\n        uses: actions/upload-artifact@v4\n        with:\n          name: mutation-failures-${{ matrix.set }}\n          path: test-results/\n          if-no-files-found: ignore\n", "", ["tests/node/mutation-matrix.test.mjs"]],
     ["L61 a mutation job uploads its traces only when it is green", ".github/workflows/quality.yml", "      - name: Preserve a red set's traces\n        if: failure()\n", "      - name: Preserve a red set's traces\n", ["tests/node/mutation-matrix.test.mjs"]],
     ["L62 every mutation job uploads under one name: the second red set's traces are refused", ".github/workflows/quality.yml", "          name: mutation-failures-${{ matrix.set }}\n", "          name: mutation-failures\n", ["tests/node/mutation-matrix.test.mjs"]],
-    ["L71 the six sets split off billing, and VG-110's held set beside them, are left out of the mutation matrix, so their mutants never run (PR #54)", ".github/workflows/quality.yml", "billing, account, checkout, held, pricing, opening, lapsed, links,", "billing,", ["tests/node/mutation-matrix.test.mjs"]],
+    ["L71 the six sets split off billing, and VG-110's held set beside them, are left out of the mutation matrix, so their mutants never run (PR #54)", ".github/workflows/quality.yml", "billing, account, checkout, checkout-retry, checkout-rails, checkout-claims, held, pricing, opening, lapsed, links,", "billing,", ["tests/node/mutation-matrix.test.mjs"]],
     // The class lessons' browser rows outlived one 30-minute job (PR #67, CI run 47840798938) and run in three.
     ["L74 the class lessons' additional browser sets are left out of the mutation matrix, so their mutants never run (PR #67, #83)", ".github/workflows/quality.yml", "lessonsui, lessonsui-2, lessonsui-3, lessonsui-4,", "lessonsui,", ["tests/node/mutation-matrix.test.mjs"]],
     ["L75 three lessons' browser rows go back into the kit's set, the shape that ran out of its 30 minutes (PR #67)", "qa/mutate.mjs", "MUTANTS.lessonsui = lessonBrowserRows([LESSON\u005F0]);", "MUTANTS.lessonsui = lessonBrowserRows([LESSON\u005F0, LESSON\u005F4, LESSON\u005F5, LESSON\u005F6]);", ["tests/node/mutation-matrix.test.mjs"]],
@@ -1228,7 +1228,9 @@ export const MUTANTS = {
       to,
       cmd: [...PIANO_SPEC.slice(0, 3), spec, "--project=chromium", "--workers=4", "--reporter=dot"]
     }))
-  ).concat(
+  ),
+  // PR #83: regress spent 25.7 of its 30 minutes on run 47967513201; separate the UI/R1 workload.
+  "regress-ui": [].concat(
     // Round-4 part D: the rail on a phone on its side, the 24 px target below the fold, focus and the consent bar
     [
       ["D1 a phone on its side keeps one rail row: the mic slider lies on the octave button (UIB-03)", "css/styles.css", "  .hud-bottom-rail {\n    flex-wrap: wrap;\n    row-gap: 0.3rem;", "  .hud-bottom-rail {\n    flex-wrap: nowrap;\n    row-gap: 0.3rem;", "tests/rail-small-screens.spec.js"],
@@ -1575,6 +1577,13 @@ export const MUTANTS = {
     ["B323 a landed licence is linked before the account answers, so one the account already names is sent again", "js/account.js", "    if (!held || held === landedSeen || !snapshot) return;\n", "    if (!held || held === landedSeen) return;\n    if (!snapshot) return void linkHeldLicence(null);\n", ["tests/checkout-link-owner.spec.js"]],
     ["B324 a licence the return page's pending reference already covers is linked a second time, by its id", "js/account.js", "    await retryPendingLink().catch(() => null);\n    if (snapshot) linkHeldLicence(snapshot.licenseId);", "    linkHeldLicence(snapshot.licenseId);", ["tests/checkout-bound.spec.js"]],
     ["B149 a pending link written before the page heard from the account is never retried, even by the session that wrote it", "js/account.js", "return !!rec.sess && rec.sess === sessionTag();", "return false;", ["tests/checkout-link-owner.spec.js"]],
+    // Round three of PR #67's review of the race fix, kept on #69's version of it (the same fix, merged first)
+    ["B325 a reference of another purchase still settling keeps the licence that lands from being linked in that load", "js/account.js", "    if (snapshot) linkHeldLicence(snapshot.licenseId);\n", "", ["tests/checkout-link-owner.spec.js", "-g", "round three"]],
+    ["B326 a sign-out in another tab leaves this tab's claim running, and the licence it brings goes to whoever this tab follows next", "js/billing.js", "  global.addEventListener?.(\"storage\", followDroppedClaim);\n", "", ["tests/checkout-link-owner.spec.js", "-g", "round three"]],
+    ["B327 every sign-out this tab follows stops its claim, a refused session's too (VG-88: the buyer is still there)", "js/account.js", "      if (e.key === LS_KEY || e.key === null) followStoredSession();\n", "      if (e.key === LS_KEY || e.key === null) {\n        global.VTLicense?.cancelClaims?.();\n        followStoredSession();\n      }\n", ["tests/checkout-link-owner.spec.js", "-g", "round three"]]
+  ]),
+  // Pending-link retry, sign-in and duplicate checkout presses (PR #83: split the timed-out checkout set).
+  "checkout-retry": billingRows([
     ["B150 a link answered 'pending' is never asked again while the page stays open", "js/account.js", "    } else if (persist) {\n      scheduleLinkRetry();\n    }", "    } else if (persist) {\n      /* no in-page retry */\n    }", ["tests/checkout-link-retry.spec.js"]],
     ["B151 signing in with the emailed code does not retry the account's pending link", "js/account.js", "      { auth: false }\n    );\n    if (!res.ok || !res.data?.sessionToken) {\n      if (res.status === 0) return { ok: false, reason: \"offline\" };\n      return { ok: false, reason: res.data?.reason || \"error\" };\n    }\n    session = { token: res.data.sessionToken, expiresAt: res.data.expiresAt };\n    writeSession(session);\n    await adopt(res.data);\n    retryPendingLink().catch(() => {});\n", "      { auth: false }\n    );\n    if (!res.ok || !res.data?.sessionToken) {\n      if (res.status === 0) return { ok: false, reason: \"offline\" };\n      return { ok: false, reason: res.data?.reason || \"error\" };\n    }\n    session = { token: res.data.sessionToken, expiresAt: res.data.expiresAt };\n    writeSession(session);\n    await adopt(res.data);\n", ["tests/checkout-link-retry.spec.js"]],
     ["B152 signing in with Google does not retry the account's pending link", "js/account.js", "    const res = await request(\"POST\", \"/v1/auth/google\", { idToken }, { auth: false });\n    if (!res.ok || !res.data?.sessionToken) {\n      if (res.status === 0) return { ok: false, reason: \"offline\" };\n      return { ok: false, reason: res.data?.reason || \"error\" };\n    }\n    session = { token: res.data.sessionToken, expiresAt: res.data.expiresAt };\n    writeSession(session);\n    await adopt(res.data);\n    retryPendingLink().catch(() => {});\n", "    const res = await request(\"POST\", \"/v1/auth/google\", { idToken }, { auth: false });\n    if (!res.ok || !res.data?.sessionToken) {\n      if (res.status === 0) return { ok: false, reason: \"offline\" };\n      return { ok: false, reason: res.data?.reason || \"error\" };\n    }\n    session = { token: res.data.sessionToken, expiresAt: res.data.expiresAt };\n    writeSession(session);\n    await adopt(res.data);\n", ["tests/checkout-link-retry.spec.js"]],
@@ -1595,6 +1604,9 @@ export const MUTANTS = {
     ["B167 the sign-in panel a Google-blocked buyer's press opens never offers to go on and pay (paintPayAnyway removed)", "js/app.js", "    paintPayAnyway(offer);\n", "", ["tests/checkout-press.spec.js"]],
     ["B168 the panel offers to pay without an account even where emailed codes are a way in", "js/app.js", "const show = !!(want && offer.blocked && window.VTBilling", "const show = !!(want && window.VTBilling", ["tests/checkout-press.spec.js", "tests/checkout-bound.spec.js"]],
     ["B169 with the worker checkout on, a signed-out buyer who cannot sign in is sent to sign in instead of to the link", "js/billing.js", "    if (!account.signedIn && !signInOffered(account) && checkoutUrl(planId, rail)) return null;\n", "", ["tests/checkout-press.spec.js"]],
+  ]),
+  // Subscription management, payment rails, market pricing and disclosures.
+  "checkout-rails": billingRows([
     ["B170 a Mercado Pago payer's 'Manage or cancel subscription' button is not drawn (no Mercado Pago route in manageRoute)", "js/app.js", "if (rail === \"mercadopago\") return \"mercadopago\";", "", ["tests/manage-cancel-route.spec.js"]],
     ["B171 the page follows any portal URL the worker's answer names, Creem's or not", "js/app.js", "const target = res?.ok ? window.VTBilling.validateCreemPageUrl(res.url) : null;", "const target = res?.ok ? { ok: true, url: res.url } : null;", ["tests/manage-cancel-route.spec.js"]],
     ["B172 the Creem Manage button is drawn on a worker whose health says it cannot open the portal", "js/app.js", "return !!acct?.signedIn && rails?.creemPortal !== false;", "return !!acct?.signedIn;", ["tests/manage-cancel-route.spec.js"]],
@@ -1615,6 +1627,9 @@ export const MUTANTS = {
     ["B187 the Spanish terms give the Creem price as a bare $7.99 / $49, the peso's sign in four of its markets", "terms.html", "<strong>US$&nbsp;7.99 al mes</strong> o <strong>US$&nbsp;49 al año</strong>, en dólares de EE. UU.", "<strong>$7.99 al mes</strong> o <strong>$49 al año</strong>.", ["tests/pricing-markets.spec.js", "-g", "Creem price"]],
     ["B188 the Spanish privacy notice says the account's email is never shared, while the worker passes it to Creem", "privacy.html", "No vendemos nada de\n        eso ni hay publicidad basada en ello.", "No vendemos ni\n        compartimos nada de eso, y no hay publicidad basada en ello.", ["tests/pricing-markets.spec.js", "-g", "privacy notice says where"]],
     ["B189 the English privacy notice says the account's email is never shared, while the worker passes it to Creem", "privacy.html", "We do not sell any of it and there is no\n          advertising based on it.", "We do not sell or share any of it and there is no\n          advertising based on it.", ["tests/pricing-markets.spec.js", "-g", "privacy notice says where"]],
+  ]),
+  // Final claim answers, expiry and export privacy.
+  "checkout-claims": billingRows([
     ["B310 a final claim answer (403 inactive, 404 not_found) is announced as \"Seguimos reintentando\" again (F14)", "js/app.js", "    if (res?.terminal) {\n      return reason === \"inactive\"", "    if (false) {\n      return reason === \"inactive\"", ["tests/claim-final-answer.spec.js", "-g", "inactive is told so|cannot find asks"]],
     ["B311 every refused claim is called final, so one still answered 202 is told the payment is not to be found (F14)", "js/app.js", "    if (res?.terminal) {\n      return reason === \"inactive\"", "    if (!res?.ok) {\n      return reason === \"inactive\"", ["tests/claim-final-answer.spec.js", "-g", "still answered 202"]],
     ["B312 the worker's final word is lost on the way to the page: claimLicense no longer marks it (F14)", "js/billing.js", "        return terminal ? { ...res, terminal: true } : res;", "        return res;", ["tests/claim-final-answer.spec.js", "-g", "inactive is told so.*\\(es\\)"]],
@@ -1627,10 +1642,6 @@ export const MUTANTS = {
     ["B319 the progress export writes the whole entitlement, checkout id and raw record included (F8)", "js/billing.js", "      entitlement: exportedEntitlement(getEntitlement()),", "      entitlement: getEntitlement(),", ["tests/export-no-checkout-id.spec.js", "-g", "after a Creem purchase"]],
     ["B320 a claimed receipt keeps the checkout id that claims and links the subscription (F8)", "js/billing.js", "            sessionId: null,\n            verified: true", "            sessionId: sessionId ? String(sessionId).slice(0, 128) : null,\n            verified: true", ["tests/export-no-checkout-id.spec.js", "-g", "after a Creem purchase"]],
     ["B321 the export drops the plan with the id, so the file no longer says what the learner is on (F8)", "js/billing.js", "    for (const field of EXPORTED_ENTITLEMENT_FIELDS) out[field] = ent?.[field] ?? null;\n", "", ["tests/export-no-checkout-id.spec.js", "-g", "after a Creem purchase"]],
-    // Round three of PR #67's review of the race fix, kept on #69's version of it (the same fix, merged first)
-    ["B325 a reference of another purchase still settling keeps the licence that lands from being linked in that load", "js/account.js", "    if (snapshot) linkHeldLicence(snapshot.licenseId);\n", "", ["tests/checkout-link-owner.spec.js", "-g", "round three"]],
-    ["B326 a sign-out in another tab leaves this tab's claim running, and the licence it brings goes to whoever this tab follows next", "js/billing.js", "  global.addEventListener?.(\"storage\", followDroppedClaim);\n", "", ["tests/checkout-link-owner.spec.js", "-g", "round three"]],
-    ["B327 every sign-out this tab follows stops its claim, a refused session's too (VG-88: the buyer is still there)", "js/account.js", "      if (e.key === LS_KEY || e.key === null) followStoredSession();\n", "      if (e.key === LS_KEY || e.key === null) {\n        global.VTLicense?.cancelClaims?.();\n        followStoredSession();\n      }\n", ["tests/checkout-link-owner.spec.js", "-g", "round three"]]
   ]),
   // VG-110 (tests/late-claim-held-licence.spec.js): a purchase claimed while a paid licence is held keeps both.
   // Its own set, as the six billing sets left billing: in checkout they would have taken that job from about 18
@@ -3434,12 +3445,15 @@ function main(sets) {
   for (const set of sets) {
     // A suite that is already red "kills" every mutant: check it green first.
     const cmds = [...new Set(MUTANTS[set].map((m) => JSON.stringify(m.cmd)))];
+    const baselineBegan = performance.now();
+    console.log(`BASELINE [${set}] ${cmds.length} distinct commands`);
     if (!cmds.every((c) => runTests(JSON.parse(c), process.cwd()))) {
       console.log(`RED      [${set}] the unmutated tests already fail; no mutant can be judged`);
       console.log(`--- last lines of the failing run (web-server request lines left out) ---\n${lastFailure}\n--- end ---`);
       bad++;
       continue;
     }
+    console.log(`BASELINE [${set}] green in ${((performance.now() - baselineBegan) / 1000).toFixed(2)} s`);
     const began = performance.now();
     for (const m of MUTANTS[set]) {
       const r = tryMutant(m);

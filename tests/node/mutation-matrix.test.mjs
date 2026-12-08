@@ -115,9 +115,10 @@ test("the budget reads the old shape as the one that ran out, and a set with no 
 // spec or one -g of it), then 45 mutants in 7.8 minutes (10.4 s each), rounded up.
 export const LESSON_UI_SECONDS = { baseline: 18, mutant: 10.5 };
 // PR #83, run 47952066248 / job 147099099821: 49 mutants at 21.30 s each after the green runs.
-// Round the mutant cost up, and allow 30 s per distinct baseline (versus the earlier 18 s estimate).
+// Follow-up run 47967513201 / job 147151775716: twang measured 24.22 s/mutant. Round up to 25;
+// allow 30 s per distinct baseline (versus the earlier 18 s estimate).
 // These conservative planning rates are for the two shards of that measured workload; they are not new measurements.
-export const LESSON_UI_SLOW_SECONDS = { baseline: 30, mutant: 22 };
+export const LESSON_UI_SLOW_SECONDS = { baseline: 30, mutant: 25 };
 const lessonRates = (set) => ["lessonsui-3", "lessonsui-4"].includes(set) ? LESSON_UI_SLOW_SECONDS : LESSON_UI_SECONDS;
 
 /** A browser set's expected minutes: each distinct command's green baseline first, then each mutant. */
@@ -143,6 +144,50 @@ test("each class-lesson browser set is estimated at 25 or fewer of its job's 30 
   // Control: the one set they were is over the limit by this estimate, as CI found (45 of 118 judged).
   assert.ok(browserMinutes(sets.flatMap((s) => MUTANTS[s]), LESSON_UI_SECONDS) > limit, "control: all the lesson rows in one set do not fit");
   assert.equal(browserMinutes([{ cmd: ["a"] }, { cmd: ["a"] }, { cmd: ["b"] }], { baseline: 60, mutant: 30 }), 3.5, "control: one baseline per distinct command");
+});
+
+// PR #83, run 47967513201: checkout (job 147151775223) took 29m35s for 67/68, including
+// baselines; regress (147151775189) took 25m07s for 55/55. The first KILLED includes all baselines.
+// Ownership mutants thereafter took up to 52.2 s; retry/press up to 31.8 s; rails up to 22.7 s;
+// claims/export up to 25.3 s. Regress UI includes two 121–124 s tests; its other rows were cheaper.
+// These are conservative planning allowances, not a claim that each baseline was measured separately.
+export const SPLIT_BROWSER_SECONDS = {
+  checkout: { baseline: 90, mutant: 60 },
+  "checkout-retry": { baseline: 65, mutant: 35 },
+  "checkout-rails": { baseline: 45, mutant: 30 },
+  "checkout-claims": { baseline: 45, mutant: 30 },
+  regress: { baseline: 45, mutant: 24 },
+  "regress-ui": { baseline: 45, mutant: 32 }
+};
+
+test("checkout and regression mutation partitions fit the 25-minute execution budget", () => {
+  const limit = Number(jobText(workflow, "mutation").match(/\n\s+timeout-minutes: (\d+)/)?.[1] || 0);
+  assert.equal(limit, 30);
+  const minutes = {};
+  for (const [set, rates] of Object.entries(SPLIT_BROWSER_SECONDS)) {
+    assert.ok(MUTANTS[set]?.length, `${set} has no mutations`);
+    minutes[set] = browserMinutes(MUTANTS[set], rates);
+    assert.ok(minutes[set] <= limit - 5, `${set} estimated ${minutes[set].toFixed(1)} minutes; split by measured workload`);
+  }
+  assert.ok(minutes.checkout + minutes["checkout-retry"] + minutes["checkout-rails"] + minutes["checkout-claims"] > limit - 5);
+  assert.ok(minutes.regress + minutes["regress-ui"] > limit - 5);
+});
+
+test("the checkout and regression splits keep every pre-split mutant exactly once", () => {
+  const range = (lo, hi) => Array.from({ length: hi - lo + 1 }, (_, i) => lo + i);
+  const ids = (sets) => sets.flatMap((set) => MUTANTS[set].map((m) => m.name.split(" ")[0]));
+  const checkout = ids(["checkout", "checkout-retry", "checkout-rails", "checkout-claims"]);
+  const regress = ids(["regress", "regress-ui"]);
+  const expectedCheckout = [...range(140, 189), ...range(310, 327)].map((n) => `B${n}`);
+  const expectedRegress = [
+    ...range(1, 32).map((n) => `C${n}`),
+    ...[1, 2, 3, 4, 5, 6, ...range(9, 21), 26, 27, 28].map((n) => `D${n}`), "R1"
+  ];
+  for (const [actual, expected] of [[checkout, expectedCheckout], [regress, expectedRegress]]) {
+    assert.equal(new Set(actual).size, actual.length, "no duplicate mutant across partitions");
+    assert.deepEqual(expected.filter((id) => !actual.includes(id)), [], "no pre-split mutant omitted");
+  }
+  assert.ok(ids(["checkout"]).includes("B326") && ids(["checkout"]).includes("B327"), "both logout security oracles remain in checkout");
 });
 
 /** The browser sets the harness's own usage line names, the command a developer copies to check a change locally. */

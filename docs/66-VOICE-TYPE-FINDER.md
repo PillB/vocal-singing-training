@@ -741,6 +741,12 @@ readers).** Root causes, each now pinned:
   half `tests/node/mutation-matrix.test.mjs` allows. `voicetype` now runs
   as its own `node-mutation` entry, as `lessons` does (10.8 left in the
   contracts step); the cost is one more short job, run in parallel.
+  The first push of that move turned CI red: four lint mutants (L64, L65,
+  L67, L76) were anchored on the two lines it changed, and the local
+  re-run had been chosen by which tests name `quality.yml`, which misses
+  the ones that reach it through `qa/mutate.mjs`. They are re-anchored,
+  L79 plants voicetype's removal from the matrix, and the whole core suite
+  now runs after a CI file changes.
 - **Red-team passes.** Malformed labels: a table of each refusal reason
   and its edges. State: a language switch redrew the result and dropped the
   type chosen so far (the select is now kept as it changes: VF63); the line

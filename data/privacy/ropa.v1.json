@@ -1,0 +1,312 @@
+{
+  "version": 1,
+  "asOf": "2026-12-08",
+  "about": "Records of processing activities for the account worker's database (workers/entitlements/src/schema.js), required by DS 016-2024-JUS. One entry per table. tests/node/ropa.test.mjs fails when a table in schema.js is missing here or listed here and not in schema.js, when a table marked erased is not emptied by DELETE /v1/me (workers/entitlements/src/erasure.js ERASED_TABLES) or one emptied is not marked erased, and when a kept table names no law. workers/entitlements/test/erasure.test.mjs then proves the erasure on a real SQLite database. The legal bases are stated in words; their article numbers are counsel's question 10 (docs/launch/05-COUNSEL-BRIEF.md).",
+  "controller": "The operator named on privacy.html.",
+  "onErasureValues": {
+    "erased": "deleted by DELETE /v1/me",
+    "kept_by_law": "kept after the account is deleted, because a law requires it; holds no email and no account id",
+    "no_personal_data": "holds no data about a member",
+    "anonymous": "keyed by a random browser id the server cannot tie to an account; erased when the browser sends that id"
+  },
+  "recipients": [
+    {
+      "who": "Cloudflare",
+      "role": "processor: runs the worker, D1 and KV",
+      "where": "United States",
+      "privacyPage": "named"
+    },
+    {
+      "who": "GitHub Pages",
+      "role": "processor: serves the site (sees the IP address)",
+      "where": "United States",
+      "privacyPage": "named"
+    },
+    {
+      "who": "Resend",
+      "role": "processor: sends the sign-in code email when EMAIL_PROVIDER is resend (Brevo or MailerSend otherwise, named beside it on privacy.html)",
+      "where": "United States",
+      "privacyPage": "named since 2026-12-08"
+    },
+    {
+      "who": "Brevo",
+      "role": "processor: sends the sign-in code email when EMAIL_PROVIDER is brevo",
+      "where": "to confirm before it is configured",
+      "privacyPage": "named since 2026-12-08"
+    },
+    {
+      "who": "MailerSend",
+      "role": "processor: sends the sign-in code email when EMAIL_PROVIDER is mailersend",
+      "where": "to confirm before it is configured",
+      "privacyPage": "named since 2026-12-08"
+    },
+    {
+      "who": "Google",
+      "role": "identity provider when the person chooses Google sign-in",
+      "where": "United States",
+      "privacyPage": "named"
+    },
+    {
+      "who": "Mercado Pago",
+      "role": "payment provider, on its own pages",
+      "where": "Peru",
+      "privacyPage": "named"
+    },
+    {
+      "who": "Creem (Armitage Labs OÜ)",
+      "role": "merchant of record: sells the subscription in its own name",
+      "where": "Estonia",
+      "privacyPage": "named"
+    }
+  ],
+  "tables": [
+    {
+      "table": "schema_meta",
+      "purpose": "which schema version the database holds",
+      "data": "none",
+      "basis": "operation of the service",
+      "retention": "forever",
+      "onErasure": "no_personal_data"
+    },
+    {
+      "table": "accounts",
+      "purpose": "the account: who signs in, their language and trial use",
+      "data": "email, display name, locale, role, dates",
+      "basis": "the account the person asked for (contract)",
+      "retention": "until the person deletes the account",
+      "onErasure": "erased"
+    },
+    {
+      "table": "identities",
+      "purpose": "link a Google sign-in to the account",
+      "data": "Google subject id",
+      "basis": "the account the person asked for (contract)",
+      "retention": "until the person deletes the account",
+      "onErasure": "erased"
+    },
+    {
+      "table": "sessions",
+      "purpose": "keep a device signed in",
+      "data": "hash of the session token, dates",
+      "basis": "the account the person asked for (contract)",
+      "retention": "expiry plus 1 day (db.js sweep), or account deletion",
+      "onErasure": "erased"
+    },
+    {
+      "table": "login_codes",
+      "purpose": "email sign-in codes",
+      "data": "normalized email, hash of the code",
+      "basis": "the account the person asked for (contract)",
+      "retention": "1 hour after expiry or use (db.js sweep), or account deletion",
+      "onErasure": "erased"
+    },
+    {
+      "table": "grants",
+      "purpose": "trials, gifted months and manual comps",
+      "data": "account id, plan, dates, operator note",
+      "basis": "the account the person asked for (contract)",
+      "retention": "until the person deletes the account",
+      "onErasure": "erased"
+    },
+    {
+      "table": "gift_codes",
+      "purpose": "gift codes an operator issues",
+      "data": "code, plan, operator id",
+      "basis": "operation of the service",
+      "retention": "until revoked",
+      "onErasure": "no_personal_data",
+      "note": "names no member: created_by is an operator"
+    },
+    {
+      "table": "gift_redemptions",
+      "purpose": "which account redeemed which code",
+      "data": "account id, code",
+      "basis": "the account the person asked for (contract)",
+      "retention": "until the person deletes the account",
+      "onErasure": "erased"
+    },
+    {
+      "table": "license_links",
+      "purpose": "whose paid licence this is",
+      "data": "account id, licence id",
+      "basis": "the account the person asked for (contract)",
+      "retention": "until the person deletes the account",
+      "onErasure": "erased"
+    },
+    {
+      "table": "checkout_refs",
+      "purpose": "a checkout the worker opened, until it binds",
+      "data": "account id, provider checkout id",
+      "basis": "the account the person asked for (contract)",
+      "retention": "30 days (db.js sweep), or account deletion",
+      "onErasure": "erased"
+    },
+    {
+      "table": "checkout_attempts",
+      "purpose": "one open checkout per account (no double charge)",
+      "data": "account id, the request sent to Creem",
+      "basis": "the account the person asked for (contract)",
+      "retention": "30 days after it closes (db.js sweep), or account deletion",
+      "onErasure": "erased"
+    },
+    {
+      "table": "checkout_reviews",
+      "purpose": "a second subscription paid by mistake, to refund",
+      "data": "account id, licence ids",
+      "basis": "the account the person asked for (contract)",
+      "retention": "until the person deletes the account",
+      "onErasure": "erased"
+    },
+    {
+      "table": "license_payers",
+      "purpose": "who may manage a paid licence's subscription",
+      "data": "account id, licence id, proof kind",
+      "basis": "the account the person asked for (contract)",
+      "retention": "until the person deletes the account",
+      "onErasure": "erased"
+    },
+    {
+      "table": "payer_evidence",
+      "purpose": "proof that an account holds the payer's mailbox",
+      "data": "HMAC of the payer's email (never the address)",
+      "basis": "the account the person asked for (contract)",
+      "retention": "until the person deletes the account",
+      "onErasure": "erased"
+    },
+    {
+      "table": "license_link_audit",
+      "purpose": "moves of a paid licence between accounts",
+      "data": "account ids, licence id, reason",
+      "basis": "security of payments",
+      "retention": "until the person deletes the account",
+      "onErasure": "erased"
+    },
+    {
+      "table": "progress",
+      "purpose": "saved practice progress, synced between devices",
+      "data": "practice history per profile",
+      "basis": "the account the person asked for (contract)",
+      "retention": "until the person deletes it or the account",
+      "onErasure": "erased"
+    },
+    {
+      "table": "rate_limits",
+      "purpose": "abuse limits on sign-in and analytics",
+      "data": "normalized email (sign-in), daily-rotating IP code, browser id",
+      "basis": "security of the service",
+      "retention": "1 day after the window (db.js sweep), or account deletion for the email bucket",
+      "onErasure": "erased"
+    },
+    {
+      "table": "events",
+      "purpose": "anonymous usage statistics",
+      "data": "browser's random id, event names, id-like properties",
+      "basis": "consent: the person can switch it off and erase it (privacy page)",
+      "retention": "180 days (db.js sweep)",
+      "onErasure": "anonymous",
+      "note": "not linked to the account; erased with it when the browser sends its id, or any time from the footer"
+    },
+    {
+      "table": "exposures",
+      "purpose": "which experiment arm a browser saw",
+      "data": "browser's random id, arm",
+      "basis": "consent, as events",
+      "retention": "180 days (db.js sweep)",
+      "onErasure": "anonymous",
+      "note": "as events"
+    },
+    {
+      "table": "ingest_daily",
+      "purpose": "daily counts of accepted and refused events",
+      "data": "none",
+      "basis": "operation of the service",
+      "retention": "180 days (db.js sweep)",
+      "onErasure": "no_personal_data"
+    },
+    {
+      "table": "health_flags",
+      "purpose": "operational alarms",
+      "data": "none",
+      "basis": "operation of the service",
+      "retention": "until cleared",
+      "onErasure": "no_personal_data"
+    },
+    {
+      "table": "reports",
+      "purpose": "problem reports from the site",
+      "data": "what the person wrote, page, optional contact, account id when signed in",
+      "basis": "the person's request for help",
+      "retention": "180 days after closing (db.js sweep), or account deletion",
+      "onErasure": "erased"
+    },
+    {
+      "table": "ledger_kv",
+      "purpose": "the payment ledger: each licence's paid state",
+      "data": "licence id, provider ids, dates (no email, no account id)",
+      "basis": "tax and accounting records of each charge",
+      "retention": "licence records kept; indexes expire (db.js sweep)",
+      "onErasure": "kept_by_law",
+      "law": "Código Tributario art. 87 inc. 7 and art. 43: books and records kept while the tax can be assessed (four years from the year after it falls due)"
+    },
+    {
+      "table": "ledger_tx",
+      "purpose": "the ledger's transaction markers",
+      "data": "none",
+      "basis": "operation of the service",
+      "retention": "removed when each transaction ends",
+      "onErasure": "no_personal_data"
+    },
+    {
+      "table": "revenue_events",
+      "purpose": "one row per charge, refund or chargeback",
+      "data": "licence id, provider reference, amount (no email, no account id)",
+      "basis": "tax and accounting records",
+      "retention": "kept; append-only by trigger",
+      "onErasure": "kept_by_law",
+      "law": "Código Tributario art. 87 inc. 7 and art. 43, as ledger_kv"
+    },
+    {
+      "table": "reconcile_runs",
+      "purpose": "the operator's reconciliation runs",
+      "data": "operator id, counts",
+      "basis": "accuracy of the payment records",
+      "retention": "400 days (db.js sweep)",
+      "onErasure": "no_personal_data",
+      "note": "names an operator, never a member"
+    },
+    {
+      "table": "reconcile_findings",
+      "purpose": "mismatches between providers and the ledger",
+      "data": "licence id, provider detail (no email, no account id)",
+      "basis": "accuracy of the payment records",
+      "retention": "180 days after resolved (db.js sweep)",
+      "onErasure": "kept_by_law",
+      "law": "accuracy of tax records while a finding is open (Código Tributario art. 87 inc. 7)"
+    },
+    {
+      "table": "reconcile_state",
+      "purpose": "the reconciliation's cursors",
+      "data": "none",
+      "basis": "operation of the service",
+      "retention": "forever",
+      "onErasure": "no_personal_data"
+    },
+    {
+      "table": "complaint_counters",
+      "purpose": "the next number in the Libro de Reclamaciones",
+      "data": "none",
+      "basis": "legal obligation",
+      "retention": "forever: a number is never issued twice",
+      "onErasure": "no_personal_data"
+    },
+    {
+      "table": "complaints",
+      "purpose": "Hojas de Reclamación, sealed",
+      "data": "what the consumer filed: name, document, address, contact, minor's guardian; sealed with a key outside the database",
+      "basis": "legal obligation (Libro de Reclamaciones)",
+      "retention": "two years from the later of filing and answer, plus 90 days (db.js sweep)",
+      "onErasure": "kept_by_law",
+      "law": "DS 011-2011-PCM art. 12 (Reglamento del Libro de Reclamaciones): kept at least two years"
+    }
+  ]
+}

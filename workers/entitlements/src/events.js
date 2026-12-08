@@ -454,7 +454,8 @@ export const INGEST_REASONS = {
   ]
 };
 
-const CID_RE = /^[0-9a-z]{8,32}$/;
+/** The browser's anonymous analytics id (js/analytics.js); erasure.js forgets its events with the account. */
+export const CID_RE = /^[0-9a-z]{8,32}$/;
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 const KEY_RE = /^[a-z0-9_]{3,48}$/;
 const VARIANT_RE = /^[a-z0-9_-]{1,24}$/;

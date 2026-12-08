@@ -61,6 +61,7 @@ import { claimAsPayer, payerProofFor } from "./payers.js";
 import { CLAIMABLE_PROVIDERS, MP_CLAIM_DEPLOYMENT_LIMIT, MP_CLAIM_IP_LIMIT } from "./limits.js";
 import { addressBlockKey, ipKeyConfigured } from "./events.js";
 import { deleteProgress, getProgress, listProgress, putProgress } from "./progress.js";
+import { eraseAccount, erasureRefusal } from "./erasure.js";
 import { getEntitlement, getLicenseIdForClaim } from "./store.js";
 import { ledgerReader } from "./ledger.js";
 
@@ -669,6 +670,35 @@ async function paymentNumber(env, request, provider, sessionId, at) {
     block: [`mpclaim:${await addressBlockKey(env, request, at, "mpclaim")}`, ...MP_CLAIM_IP_LIMIT],
     ceiling: ["mpclaim:all", ...MP_CLAIM_DEPLOYMENT_LIMIT]
   };
+}
+
+/**
+ * DELETE /v1/me — erase the signed-in account (erasure.js).
+ *
+ * The body must type the account's email back as `confirm`; it may carry the
+ * browser's analytics id as `cid`, whose usage events are then forgotten too.
+ * Refused for an operator and while a paid subscription is open.
+ * @param {Request} request Incoming request.
+ * @param {Object} env Worker env bindings.
+ * @param {Object} deps Injectables.
+ * @returns {Promise<Response>} Response.
+ */
+export async function handleDeleteMe(request, env, deps) {
+  const { json, cors } = deps;
+  const auth = await requireSession(env, request, nowSec(deps.now));
+  if (!auth.ok) {
+    return json({ ok: false, reason: auth.reason }, 401, cors);
+  }
+  const parsed = await readJsonBody(request);
+  if (!parsed.ok) {
+    return json({ ok: false, reason: parsed.reason }, parsed.reason === "body_too_large" ? 413 : 400, cors);
+  }
+  const refusal = await erasureRefusal(env, auth.account, parsed.body);
+  if (refusal) {
+    return json({ ok: false, ...refusal.body }, refusal.status, cors);
+  }
+  const deleted = await eraseAccount(env.DB, auth.account, { cid: parsed.body.cid });
+  return json({ ok: true, deleted }, 200, cors);
 }
 
 /**
@@ -1288,7 +1318,7 @@ const ACCOUNT_ROUTES = new Map([
   ["/v1/auth/email/verify", accountRoute("POST", { POST: withoutUrl(handleEmailVerify) })],
   ["/v1/auth/google", accountRoute("POST", { POST: withoutUrl(handleGoogleSignIn) })],
   ["/v1/auth/logout", accountRoute("POST", { POST: withoutUrl(handleLogout) })],
-  ["/v1/me", accountRoute("GET, POST", { GET: withoutUrl(handleMe), POST: withoutUrl(handleMe) })],
+  ["/v1/me", accountRoute("GET, POST, DELETE", { GET: withoutUrl(handleMe), POST: withoutUrl(handleMe), DELETE: withoutUrl(handleDeleteMe) })],
   ["/v1/me/link", accountRoute("POST", { POST: withoutUrl(handleLink) })],
   ["/v1/me/trial", accountRoute("POST", { POST: withoutUrl(handleStartTrial) })],
   ["/v1/me/redeem", accountRoute("POST", { POST: withoutUrl(handleRedeem) })],

@@ -9,6 +9,7 @@
 const path = require("path");
 const { pathToFileURL } = require("url");
 const { test, expect } = require("@playwright/test");
+const { runtimeReady } = require("./helpers/bundles");
 const { tapFloorLimit } = require("./helpers/tap-floor");
 // These tests stand in for the worker's event and geo routes at a fake host
 // (https://events.test and friends), which the page's Content Security
@@ -415,6 +416,9 @@ test.describe("every arm sends what its experiment is judged on", () => {
     );
     await page.goto(BASE + "/", { waitUntil: "domcontentloaded" });
     await page.waitForFunction(() => !!window.VTApp && !!window.VTLoop && !!window.VTDays);
+    // The exercise runtime is asked for at once: under the held clock the idle callback that fetches it after
+    // ready never comes, and an open would wait for it in real time while the steps below run on the test's clock
+    await runtimeReady(page);
     const run = (ms) => page.clock.runFor(ms);
     // Fifty seconds of singing, jumped over rather than ticked through: the
     // practice time is read from the clock, and running every frame of the

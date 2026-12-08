@@ -8,12 +8,16 @@
  *
  *   node qa/mutate.mjs            # every Node set (DEFAULT_SETS); CI runs them in the contracts job and node-mutation
  *   node qa/mutate.mjs audio      # one set
- *   node qa/mutate.mjs stage a11y flows regress boot billing account checkout held pricing opening lapsed links scoring controls audit toast designs splits syncing inject learner authwall promises promises-time-2 promises-time-3 promises-voice promises-account-ads lang pathui curriculumui voicefinder phones lessonsui lessonsui-2 lessonsui-3 lessonevents  # browser sets: need Playwright's Chromium; the same list as CI's mutation matrix (tests/node/mutation-matrix.test.mjs holds the two together)
+ *   node qa/mutate.mjs stage a11y flows regress boot billing account checkout held pricing opening lapsed links scoring controls audit toast designs splits syncing inject learner authwall promises promises-time-2 promises-time-3 promises-voice promises-account-ads lang pathui curriculumui voicefinder phones lessonsui lessonsui-2 lessonsui-3 lessonevents libro  # browser sets: need Playwright's Chromium; the same list as CI's mutation matrix (tests/node/mutation-matrix.test.mjs holds the two together)
  *
  * Exit code 1 when any mutant survives, an anchor no longer matches (so a
  * refactor that moves the code cannot silently retire its mutant), or the
  * mutated code no longer parses (a test that cannot load the file fails
  * whatever it checks, so that "kill" proves nothing).
+ *
+ * A mutant judged in a browser that edits a member of a bundle (qa/bundles.json)
+ * builds the bundles after planting it and again after putting the file back
+ * (needsRebuild): the page runs the bundles, not the member files.
  */
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
@@ -774,9 +778,47 @@ export const MUTANTS = {
     // The parse check (RV4-XT-2) is anchored the same way: an escape keeps each row from repeating the line it edits.
     ["L72 the parse check lets a mutant whose code no longer parses through, so its KILLED (a file no test can load) proves nothing (RV4-XT-2)", "qa/mutate.mjs", "    if (grammar \u0026\u0026 !parsesAs(src, grammar)) broken.push(path.relative(root, file));", "    if (false) broken.push(path.relative(root, file));", ["tests/node/mutant-anchors.test.mjs"]],
     ["L73 the runner runs a mutant whose code no longer parses and calls it KILLED, as SY55 was for a round (RV4-XT-2)", "qa/mutate.mjs", "  if (unparsed(mutated, root).length) return \u0022SYNTAX\u0022;\n", "", ["tests/node/mutant-anchors.test.mjs"]],
-    ["L7 empty wait-may-fail reason accepted", "qa/lint-playwright-waits.mjs", "/wait-may-fail:\\s*\\S/", "/wait-may-fail:/"]
+    // docs/68: a confirmed reconciliation mismatch reaches the alert issue as its remedy, not as a bare 503.
+    ["HP1 the alert reads a confirmed reconciliation mismatch as a generic 503", ".github/workflows/health-ping.yml", "            elif jq -e '.probe.reconcile == \"mismatch\"' body.json >/dev/null 2>&1; then\n", "            elif false; then\n", ["qa/health-ping.test.mjs"]],
+    ["HP2 a reconciliation that can read nothing (a refused key) is reported as a generic 503", ".github/workflows/health-ping.yml", "elif jq -e '.probe.reconcile == \"stale\" or .probe.reconcile == \"failing\"'", "elif jq -e '.probe.reconcile == \"stale\"'", ["qa/health-ping.test.mjs"]],
+    ["L7 empty wait-may-fail reason accepted", "qa/lint-playwright-waits.mjs", "/wait-may-fail:\\s*\\S/", "/wait-may-fail:/"],
   // A mutant that edits a hashed asset (js/css) turns "every versioned asset matches its recorded content" red whatever
   // else is wrong, so it names the one test it is meant to be judged by (red-team: L25 and L26 were killed by the manifest).
+    // The bundles (qa/build-bundles.mjs), the exercise runtime's loader, the first-load budget and the browser tests'
+    // bundle helper, each judged by the test written for it.
+    ["BB1 the members joined without their try/catch: one that throws as it loads stops every member after it", "qa/build-bundles.mjs", "return `/*! vt:member ${file} */try{${out.code}\\n}catch(e){${REPORT}}\\n`;", "return `/*! vt:member ${file} */${out.code}\\n`;", ["tests/node/build-bundles.test.mjs"]],
+    ["BB2 a member's throw swallowed: the window's error listeners never hear of it", "qa/build-bundles.mjs", "export const REPORT = \"window.reportError?reportError(e):setTimeout(function(){throw e})\";", "export const REPORT = \"void e\";", ["tests/node/build-bundles.test.mjs"]],
+    ["BB3 what esbuild warns about is built anyway: an unclosed brace swallows the next stylesheet's rules", "qa/build-bundles.mjs", "  if (out.warnings.length) throw", "  if (false) throw", ["tests/node/build-bundles.test.mjs"]],
+    ["BB4 the version names the bundle, not its bytes: a changed bundle keeps its address and a cached copy", "qa/build-bundles.mjs", "    versions[bundlePath(b)] = hashOf(text);", "    versions[bundlePath(b)] = hashOf(b.name);", ["tests/node/build-bundles.test.mjs"]],
+    ["BB5 a member the page also loads by itself is let through: it runs twice", "qa/build-bundles.mjs", "return b.members.filter((m) => named.has(m))", "return b.members.filter((m) => false && named.has(m))", ["tests/node/build-bundles.test.mjs"]],
+    ["BB6 a member listed in two bundles is accepted: it runs twice", "qa/build-bundles.mjs", "  if (seen.has(member)) return", "  if (false) return", ["tests/node/build-bundles.test.mjs"]],
+    ["BB7 drift compares only that the files exist: a stale bundle passes the check", "qa/build-bundles.mjs", " || readFileSync(path.join(root, f), \"utf8\") !== text).map", ").map", ["tests/node/build-bundles.test.mjs"]],
+    ["BB8 a template commented out counts as holding the lazy runtime: the page never fetches it", "qa/build-bundles.mjs", "  const plain = html.replace(/<!--[\\s\\S]*?-->/g, \"\");\n  const read = live(plain);\n  return cfg.bundles", "  const plain = html;\n  const read = live(plain);\n  return cfg.bundles", ["tests/node/build-bundles.test.mjs"]],
+    ["BB9 the lazy runtime run by the page as well as held in its template is let through: fetched in the first load's way", "qa/build-bundles.mjs", "if (b.load === \"lazy\" && (running !== 0 || held !== 1))", "if (b.load === \"lazy\" && held !== 1)", ["tests/node/build-bundles.test.mjs"]],
+    ["BB10 a stylesheet may load lazily: the page paints without its rules", "qa/build-bundles.mjs", "  const loads = b.kind === \"css\" ? [\"page\"] : [...LOADS];", "  const loads = [...LOADS];", ["tests/node/build-bundles.test.mjs"]],
+    ["RL1 a second open while the runtime is on its way asks for it again: two copies run", "js/runtime-loader.js", "    if (pending) return pending;\n", "", ["tests/node/runtime-loader.test.mjs"]],
+    ["RL2 a failed request is never asked again: no exercise opens until a reload", "js/runtime-loader.js", "        pending = null;\n        if (s.parentNode)", "        if (s.parentNode)", ["tests/node/runtime-loader.test.mjs"]],
+    ["RL3 a runtime that ran without its modes is taken for one: Start answered by nothing", "js/runtime-loader.js", "        if (ready()) return resolve();", "        return resolve();", ["tests/node/runtime-loader.test.mjs"]],
+    ["RL4 the prefetch runs in the first load's way, at once", "js/runtime-loader.js", "if (typeof global.requestIdleCallback === \"function\") global.requestIdleCallback(go, { timeout: 1000 });\n    else setTimeout(go, 200);", "go();", ["tests/node/runtime-loader.test.mjs"]],
+    ["RL5 a visitor who asked to save data is sent the runtime anyway", "js/runtime-loader.js", "    if (ready() || pending || skew || savingData()) return;", "    if (ready() || pending || skew) return;", ["tests/node/runtime-loader.test.mjs"]],
+    ["RL6 a runtime of another build asked for again at every open: the server sends the same, and the visitor waits each time", "js/runtime-loader.js", "    if (skew) return Promise.reject(skew);\n", "", ["tests/node/runtime-loader.test.mjs"]],
+    ["RL7 a runtime of another build reported as a failed line: the visitor is told to check a connection that is fine", "js/runtime-loader.js", "        skew.code = \"skew\";\n", "", ["tests/node/runtime-loader.test.mjs"]],
+    ["BB11 a runtime of another build runs on the page all the same: new code against the old app", "qa/build-bundles.mjs", "if(${same.join(\"&&\") || \"true\"}){", "if(true){", ["tests/node/build-bundles.test.mjs"]],
+    ["BB12 the build id leaves out the members: a deploy that changes only code keeps it, and an old page runs the new runtime", "qa/build-bundles.mjs", "(isScript(b) ? bodies[i] : \"\")", "(isScript(b) ? \"\" : \"\")", ["tests/node/build-bundles.test.mjs"]],
+    ["PB1 a script still downloading at ready is left out of first-load JS", "qa/perf-budget.mjs", "isScript(e) && e.startTime < readyAt", "isScript(e) && e.responseEnd < readyAt", ["tests/node/perf-budget.test.mjs"]],
+    ["PB2 a run marked ready before the app had drawn anything counts as a time", "qa/perf-budget.mjs", "    else if (!(r.drawnAtReady > 0)) problems.push", "    else if (false) problems.push", ["tests/node/perf-budget.test.mjs"]],
+    ["PB3 the gate judges the fastest run, so one quick run passes a slow page", "qa/perf-budget.mjs", "  const mid = median(runs.map((r) => r.readyMs));", "  const mid = Math.min(...runs.map((r) => r.readyMs));", ["tests/node/perf-budget.test.mjs"]],
+    ["PB4 DevTools handed Kbps as if bytes per second: a line 128 times slower than slow 4G", "qa/perf-budget.mjs", "    downloadThroughput: Math.floor((t.downloadThroughputKbps * 1024) / 8),", "    downloadThroughput: t.downloadThroughputKbps,", ["tests/node/perf-budget.test.mjs"]],
+    ["PS1 the server sends text uncompressed: every byte counted three times over", "qa/perf-server.mjs", "  const gzip = COMPRESSIBLE.test(ext) && /\\bgzip\\b/.test(acceptEncoding);", "  const gzip = false;", ["tests/node/perf-budget.test.mjs"]],
+    ["PS2 a path that climbs out of the tree is served", "qa/perf-server.mjs", "  if (file !== root && !file.startsWith(root + path.sep)) return null;\n", "", ["tests/node/perf-budget.test.mjs"]],
+    ["BH1 a hold serves the whole bundle at once: the held member runs at once and the test holds nothing", "tests/helpers/bundles.js", "    if (how && holdable(how.hold)) parts.push", "    if (false) parts.push", ["tests/node/bundle-helper.test.mjs"]],
+    ["BH2 a member the bundle lacks is served as if it were there: the test passes with nothing changed", "tests/helpers/bundles.js", "  if (missing.length) throw", "  if (false) throw", ["tests/node/bundle-helper.test.mjs"]],
+    ["BH3 a replacement runs outside the try/catch a built member has", "tests/helpers/bundles.js", "  return `/*! vt:member ${file} */try{${code}\\n}catch(e){${REPORT}}\\n`;", "  return `/*! vt:member ${file} */${code}\\n`;", ["tests/node/bundle-helper.test.mjs"]],
+    ["BH4 a hold allowed on the lazy runtime, where document.write after the page is read replaces the page", "tests/helpers/bundles.js", "    if (kind === \"hold\" && (b.load !== \"page\" || (b.kind || \"js\") !== \"js\")) throw", "    if (false) throw", ["tests/node/bundle-helper.test.mjs"]],
+    ["BH5 a routed runtime loses the close of its build's block: it no longer parses, and the test runs no runtime", "tests/helpers/bundles.js", "tail + (last ? end : \"\") + ask", "tail + ask", ["tests/node/bundle-helper.test.mjs"]],
+    ["MR1 a browser mutant on a bundle's member is judged on the bundle built before it: it survives unseen", "qa/mutate.mjs", "    if (rebuild && !buildBundles(root)) return \"UNBUILT\";\n", "", ["tests/node/mutant-rebuild.test.mjs"]],
+    ["MR2 the bundles are left built from the last mutant: the tree, and the next set, run a mutated page", "qa/mutate.mjs", "    originals.forEach((src, f) => writeFileSync(f, src));\n    if (rebuild && !buildBundles(root)) throw", "    originals.forEach((src, f) => writeFileSync(f, src));\n    if (false) throw", ["tests/node/mutant-rebuild.test.mjs"]],
+    ["MR3 a mutant planted for a check of its own (SL1) is not built into the page: it survives unseen, and the check reads red for a defect it never saw", "qa/mutate.mjs", "  mutated.forEach((src, f) => writeFileSync(f, src));\n  if (needsRebuild(m, root) && !buildBundles(root)) throw", "  mutated.forEach((src, f) => writeFileSync(f, src));\n  if (false) throw", ["tests/node/mutant-rebuild.test.mjs"]],
   ].map(([name, file, from, to, only, also]) => ({ name, file, from, to, cmd: node(only || LINT_TESTS), ...(also ? { also } : {}) })),
   // What a pitch frame may score (PR #25's grace-held label, the s9 challenge).
   scoring: [
@@ -1274,7 +1316,7 @@ export const MUTANTS = {
     ["D31 a first load at another view's address flashes the home's hero", "js/boot-head.js", "    if (location.hash || String(nav.name || \"\").indexOf(\"#\") !== -1) return true;\n", "", "tests/redteam-boot-a11y-privacy.spec.js", "first load at #"],
     ["D32 the markup's hero title is not the one the app writes for someone new: it changes as the app starts", "js/i18n.js", "\"first.titleMarkup\": \"Entrena tu voz 3\\u00a0minutos", "\"first.titleMarkup\": \"Entrena tu voz 5\\u00a0minutos", "tests/redteam-boot-a11y-privacy.spec.js", "the hero's words show at once"],
     ["D33 the first load's hero shows buttons that do nothing yet", "css/styles.css", "html.vt-boot-hero:not(.vt-boot-ready) #more-ways {\n  display: none;\n}\n", "", "tests/redteam-boot-a11y-privacy.spec.js", "the hero's words show at once"],
-    ["D34 the hold ends before the app has drawn the page, which then jumps", "js/boot-ready.js", "  if (document.readyState === \"loading\") document.addEventListener(\"DOMContentLoaded\", ready);\n  else ready();", "  ready();", "tests/redteam-boot-a11y-privacy.spec.js", "a later load: the markup's home|the hero's words show at once"],
+    ["D34 the hold ends before the app has drawn the page, which then jumps", "js/boot-ready.js", "  if (document.readyState === \"loading\") document.addEventListener(\"DOMContentLoaded\", drawn);\n  else drawn();", "  drawn();", "tests/redteam-boot-a11y-privacy.spec.js", "a later load: the markup's home|the hero's words show at once"],
     // PR #42 review: the first load's hero as the app draws it, at every width, arm and way in
     ["D35 a first load with an experiment's arm forced in the address shows a hero the app then rewrites", "js/boot-head.js", "      if (name.indexOf(\"ab_\") === 0) arm = true;", "      if (false) arm = true;", "tests/redteam-boot-a11y-privacy.spec.js", "first load at \\?"],
     ["D36 a person who read the guide first is held like a returning one: the guide's statistics id taken for the app's", "js/boot-head.js", "\"vt_tour_v1\", \"vt_mic_sens\"];", "\"vt_tour_v1\", \"vt_mic_sens\", \"vt_ab_v1\"];", "tests/redteam-boot-a11y-privacy.spec.js", "straight from the guide"],
@@ -1297,8 +1339,8 @@ export const MUTANTS = {
     ["D53 the first load's hero shows without its intro line (the largest words on a phone, so the page's content waits for the app)", "css/styles.css", "html.vt-boot-hero:not(.vt-i18n-pending) #start-panel {\n  visibility: visible;\n}\n", "html.vt-boot-hero:not(.vt-i18n-pending) #start-panel {\n  visibility: visible;\n}\nhtml.vt-boot-pending.vt-boot-hero #start-sub {\n  display: none;\n}\n", "tests/redteam-boot-a11y-privacy.spec.js", "the hero's words show at once"],
     // Review 5 of PR #42: the scripts found one by one, and what the hold did around the app's start
     ["D54 a reload at the top is held whole: the hero the app draws there shows only seconds later", "js/boot-head.js", "    if (history.state && history.state.y > 0) return true;", "    if (nav.type === \"reload\" || nav.type === \"back_forward\") return true;", "tests/redteam-boot-a11y-privacy.spec.js", "site data blocked"],
-    ["D55 app.js is preloaded at another address: it is asked for only once the scripts before it have run, and fetched twice", "index.html", "<link rel=\"preload\" href=\"js/app.js?v=", "<link rel=\"preload\" href=\"js/app.js?x=", "tests/redteam-boot-a11y-privacy.spec.js", "asks for every script at once"],
-    ["D56 app.js is not preloaded where it runs (the static check)", "index.html", "<link rel=\"preload\" href=\"js/app.js?v=", "<link rel=\"preload\" href=\"js/app.js?x=", "tests/node/boot-preload.test.mjs", ""],
+    ["D55 the core bundle is preloaded at another address: it is asked for only once the scripts before it have run, and fetched twice", "index.html", "<link rel=\"preload\" href=\"js/bundles/core.js?v=", "<link rel=\"preload\" href=\"js/bundles/core.js?x=", "tests/redteam-boot-a11y-privacy.spec.js", "asks for every script at once"],
+    ["D56 the core bundle is not preloaded where it runs (the static check)", "index.html", "<link rel=\"preload\" href=\"js/bundles/core.js?v=", "<link rel=\"preload\" href=\"js/bundles/core.js?x=", "tests/node/boot-preload.test.mjs", ""],
     ["D57 where scrollbars take room, the page keeps none for them: the header and the hero move 7.5 px sideways as the app starts, and between views", "css/styles.css", "html.vt-scrollbar-room {\n  scrollbar-gutter: stable;\n}\n", "", "tests/redteam-boot-a11y-privacy.spec.js", "scrollbars that take room"],
     ["D58 the hero is shown by its own rule only while held: under reduced motion it blinks out when its last resort lets the page go", "css/styles.css", "html.vt-boot-hero:not(.vt-i18n-pending) #start-panel {", "html.vt-boot-pending.vt-boot-hero:not(.vt-i18n-pending) #start-panel {", "tests/redteam-boot-a11y-privacy.spec.js", "reduced motion"],
     ["D59 the hero shows through the hidden body while the page waits for its English strings: the Spanish hero under lang=en", "css/styles.css", "html.vt-boot-hero:not(.vt-i18n-pending) #start-panel {", "html.vt-boot-hero #start-panel {", "tests/redteam-boot-a11y-privacy.spec.js", "only the English choice"],
@@ -1314,7 +1356,10 @@ export const MUTANTS = {
     ["D69 the hero's held layout lasts until the page has loaded, not until the app has started", "js/boot-ready.js", "    html.classList.add(\"vt-boot-ready\");\n", "", "tests/redteam-boot-a11y-privacy.spec.js", "the hero's layout is the app's to decide"],
     ["D70 the time since the last script read counts, waiting for one or not: a page whose markup arrives slowly is let go mid-stream, and its home jumps", "js/boot-head.js", "    var waited = waiting ? now - since : 0;", "    var waited = now - since;", "tests/redteam-boot-a11y-privacy.spec.js", "page itself arrives slowly"],
     ["D71 a script another script adds counts as the page's own: an extension that adds one every few seconds holds a page whose app never arrives for twenty seconds", "js/boot-head.js", " && !node.async && ", " && ", "tests/redteam-boot-a11y-privacy.spec.js", "whatever the system clock does"],
-    ["D72 the failed request made ahead for a script lets go of an English visitor's hold: the Spanish page shows until the strings come", "js/boot-head.js", "    if (target && target !== window && target.nodeName !== \"SCRIPT\") return;\n", "", "tests/redteam-boot-a11y-privacy.spec.js", "guard holds when a script late in the page"],
+    // D72 (a failed request made ahead for a script taken for a failed script) is retired, with Pablo's approval of
+    // 2026-12-07: since js/boot-head.js waits for the parser before letting go (D98), js/i18n-early.js has ended the
+    // hold by then, and the element check D72 deleted changed nothing a test could see (planted on the renamed test:
+    // SURVIVED, its baseline green). The check is gone from js/boot-head.js; D98 holds the behaviour, on the same test.
     ["D73 with js/boot-ready.js missing the page says it is busy for its whole life", "js/boot-head.js", "    if (document.body) document.body.removeAttribute(\"aria-busy\");\n    show();", "    show();", "tests/redteam-boot-a11y-privacy.spec.js", "released when the page has loaded"],
     ["D74 an address is decoded whole: a malformed escape hides a forced arm, and a name in another one's value is taken for one", "js/boot-head.js", "    var arm = false;\n    new URLSearchParams(location.search).forEach(function (_, name) {\n      if (name.indexOf(\"ab_\") === 0) arm = true;\n    });\n    return arm;", "    try {\n      return /[?&]ab_/.test(decodeURIComponent(location.search));\n    } catch (e) {\n      return /[?&]ab_/.test(location.search);\n    }", "tests/redteam-boot-a11y-privacy.spec.js", "first load at \\?"],
     ["D75 on a fast first start the home view's entrance plays on at the release: the hero already read dims and rises", "js/boot-ready.js", "    settle();\n", "", "tests/redteam-boot-a11y-privacy.spec.js", "entrance does not play when the hold ends"],
@@ -1324,10 +1369,22 @@ export const MUTANTS = {
     ["D39 a loop experiment switched on while a first load shows the control arm's hero", "js/experiments-config.js", "    loop_home_2026_10: {\n      enabled: false,", "    loop_home_2026_10: {\n      enabled: true,", "tests/node/static-copy.test.mjs", ""],
     ["D40 the markup's hero title is not first.titleMarkup, so an English first load shows it in Spanish", "index.html", 'data-i18n="first.titleMarkup"', 'data-i18n="first.title"', "tests/node/static-copy.test.mjs", ""],
     // Review 6 of PR #42 (rt4): what the static check missed, read as the parser reads the page
-    ["D79 a script that never runs (another type) is preloaded all the same: a wasted download", "index.html", "<script src=\"js/wake-lock.js?v=", "<script type=\"text/plain\" src=\"js/wake-lock.js?v=", "tests/node/boot-preload.test.mjs", ""],
-    ["D80 a script fetched in another mode (a module) than its preload: fetched twice", "index.html", "<script src=\"js/wake-lock.js?v=", "<script type=\"module\" src=\"js/wake-lock.js?v=", "tests/node/boot-preload.test.mjs", ""],
-    ["D81 the same, judged in the browser: a second download the parser does not wait for, seen once the page has loaded", "index.html", "<script src=\"js/wake-lock.js?v=", "<script type=\"module\" src=\"js/wake-lock.js?v=", "tests/redteam-boot-a11y-privacy.spec.js", "asks for every script at once"],
-    ["D82 the preloads stand before the hero's end: the parser sets up 53 requests before the first paint's markup is read", "index.html", "        </section>\n\n        <!-- The scripts at the end of the body, asked for now", "        <!-- The scripts at the end of the body, asked for now", "tests/node/boot-preload.test.mjs", ""],
+    ["D79 a script that never runs (another type) is preloaded all the same: a wasted download", "index.html", "<script src=\"js/billing-config.js?v=", "<script type=\"text/plain\" src=\"js/billing-config.js?v=", "tests/node/boot-preload.test.mjs", ""],
+    ["D80 a script fetched in another mode (a module) than its preload: fetched twice", "index.html", "<script src=\"js/bundles/core.js?v=", "<script type=\"module\" src=\"js/bundles/core.js?v=", "tests/node/boot-preload.test.mjs", ""],
+    ["D81 the same, judged in the browser: a second download the parser does not wait for, seen once the page has loaded", "index.html", "<script src=\"js/bundles/core.js?v=", "<script type=\"module\" src=\"js/bundles/core.js?v=", "tests/redteam-boot-a11y-privacy.spec.js", "asks for every script at once"],
+    ["D82 a script above the preloads: they are asked for only once it has arrived and run, a round trip later", "index.html", "    <!-- Asked for here, before the first script that stops the parser", "    <script src=\"js/frame-guard.js\"></script>\n    <!-- Asked for here, before the first script that stops the parser", "tests/node/boot-preload.test.mjs", ""],
+    // The exercise runtime fetched after the first load (js/runtime-loader.js), and an open that waits for it
+    ["D90 the hold ends before an address's exercise has its runtime: the home shows, then the exercise replaces it", "js/boot-ready.js", "    var wait = app && typeof app.settled === \"function\" ? app.settled() : null;", "    var wait = null;", "tests/runtime-gate.spec.js", "held until the exercise is drawn"],
+    ["D91 an exercise opens before its runtime has run: Start on screen with nothing to answer it", "js/app.js", "    if (!findExercise(id) || !R || R.ready()) {", "    if (true) {", "tests/runtime-gate.spec.js", "Start is never shown before"],
+    ["D92 an open still lands after the visitor went to another page", "js/app.js", "      () => {\n        if (token !== openToken) return;\n        settle();", "      () => {\n        settle();", "tests/runtime-gate.spec.js", "going to another page meanwhile"],
+    ["D93 going to another page leaves the open waiting: it lands there later", "js/app.js", "    if (name !== \"exercise\") cancelPendingOpen();\n", "", "tests/runtime-gate.spec.js", "going to another page meanwhile"],
+    ["D94 an open waits for the runtime in silence", "js/app.js", "setTimeout(() => toast(tt(\"toast.runtimeLoading\"), { durationMs: 8000 }), 300)", "setTimeout(() => 0, 300)", "tests/runtime-gate.spec.js", "says it is loading"],
+    ["D95 a runtime that fails to arrive fails in silence", "js/app.js", "        toast(tt(err?.code === \"skew\" ? \"toast.runtimeUpdated\" : \"toast.runtimeFailed\"), { kept: true });\n", "", "tests/runtime-gate.spec.js", "fails to arrive says so"],
+    ["D96 the intro tour starts over the exercise an address asked for", "js/app.js", "    if (state.view === \"home\" && !openPending) VTTour.maybeAutoStart();", "    if (state.view === \"home\") VTTour.maybeAutoStart();", "tests/runtime-gate.spec.js", "the tour does not start over it"],
+    ["D97 the runtime is fetched at ready whatever the visitor asked: a data saver pays for it before it is needed", "js/boot-ready.js", "      if (window.VTRuntime) window.VTRuntime.prefetch();", "      if (window.VTRuntime) window.VTRuntime.load().catch(function () {});", "tests/runtime-gate.spec.js", "saving data"],
+    ["D98 a script that fails before the strings lets go of an English visitor's hold at once: the Spanish page shows until the bundle has come", "js/boot-head.js", "    if (document.readyState === \"loading\") document.addEventListener(\"DOMContentLoaded\", letGo);\n    else letGo();", "    letGo();", "tests/redteam-boot-a11y-privacy.spec.js", "the guard holds when a script before the strings cannot be fetched"],
+    ["D99 a runtime of another build than the page is reported as a failed line: the visitor checks a connection that is fine, and no reload is asked for", "js/app.js", "tt(err?.code === \"skew\" ? \"toast.runtimeUpdated\" : \"toast.runtimeFailed\")", "tt(\"toast.runtimeFailed\")", "tests/runtime-gate.spec.js", "another build"],
+    ["D89 boot-head.js not asked for first: behind the bundle, on a server that sends scripts one after another in the order asked, the parser waits for all of it", "index.html", "<link rel=\"preload\" href=\"js/boot-head.js?v=", "<link rel=\"prefetch\" href=\"js/boot-head.js?v=", "tests/node/boot-preload.test.mjs", ""],
     ["D83 site-version.js deferred: the visitor's design is painted after the first frame", "index.html", "<script src=\"js/site-version.js?v=", "<script defer src=\"js/site-version.js?v=", "tests/node/boot-preload.test.mjs", ""],
     ["D84 a scrollbar's room is kept where scrollbars take none: a phone-wide page in a headless run is laid out 15 px narrower than the phone", "js/boot-head.js", "  if (probe.offsetWidth > probe.clientWidth) html.classList.add(\"vt-scrollbar-room\");", "  html.classList.add(\"vt-scrollbar-room\");", "tests/redteam-boot-a11y-privacy.spec.js", "keeps none of a scrollbar's room"],
     ["D85 no scrollbar's room is kept where scrollbars take room: the header moves sideways as the app starts", "js/boot-head.js", "  if (probe.offsetWidth > probe.clientWidth) html.classList.add(\"vt-scrollbar-room\");", "  if (probe.offsetWidth < probe.clientWidth) html.classList.add(\"vt-scrollbar-room\");", "tests/redteam-boot-a11y-privacy.spec.js", "does not move sideways as the app starts"],
@@ -1529,7 +1586,7 @@ export const MUTANTS = {
     ["B158 the link request has no timeout, so a stalled one hangs refresh() and every later refresh", "js/account.js", "    const res = await request(\"POST\", \"/v1/me/link\", body, { timeoutMs: LINK_TIMEOUT_MS });", "    const res = await request(\"POST\", \"/v1/me/link\", body);", ["tests/checkout-link-retry.spec.js"]],
     ["B159 a 503 (the worker failing for a moment) is taken for a final answer and the reference forgotten", "js/account.js", "const LINK_FINAL_STATUSES = new Set([400, 404, 409]);", "const LINK_FINAL_STATUSES = new Set([400, 404, 409, 503]);", ["tests/checkout-link-retry.spec.js"]],
     ["B160 a 401 'revoked' or 'expired' on a Subscribe press is a failed checkout, and the dead session stays", "js/account.js", "    if (res.status === 401) return lostSession();\n    return refusalOf(res);", "    return refusalOf(res);", ["tests/checkout-press.spec.js"]],
-    ["B161 a 401 on a Manage press leaves the dead session signed in", "js/account.js", "    if (res.status === 401) return lostSession();\n    return {\n      ok: false,", "    return {\n      ok: false,", ["tests/checkout-press.spec.js"]],
+    ["B161 a 401 on a Manage press leaves the dead session signed in", "js/account.js", "    if (res.status === 401) return lostSession();\n    return portalRefusal(res);", "    return portalRefusal(res);", ["tests/checkout-press.spec.js"]],
     ["B162 a 401 on a press asks them to sign in but keeps the dead session, so the panel still says signed in", "js/account.js", "  function lostSession() {\n    forget({ refused: true });\n", "  function lostSession() {\n", ["tests/checkout-press.spec.js"]],
     ["B163 any checkout the worker fails to open (a 502) signs the buyer out", "js/account.js", "    if (res.status === 401) return lostSession();\n    return refusalOf(res);", "    if (res.status >= 400) return lostSession();\n    return refusalOf(res);", ["tests/checkout-press.spec.js"]],
     ["B164 every press opens its own worker checkout and a redraw of the Pro dialog never hears one is out (the pre-fix code)", "js/billing.js", "    return workerOpening && openingSession === sessionNow() ? workerOpening : null;", "    return null;", ["tests/checkout-press.spec.js"]],
@@ -1618,13 +1675,24 @@ export const MUTANTS = {
     ["B192 without Pro the Manage button ignores the subscriptions /v1/me still lists", "js/app.js", "    return [\"creem\", \"mercadopago\"].find((r) => rails.includes(r)) || null;", "    return null;", ["tests/checkout-bound.spec.js"]],
     ["B193 the 'sign in first' toast stays over VG-88's offer to pay without signing in", "js/app.js", "    if (show && box.hidden) hideToast();\n", "", ["tests/checkout-bound.spec.js"]],
     ["B195 'Continue to payment' does nothing", "js/app.js", "    $(\"#account-pay-anyway-btn\")?.addEventListener(\"click\", payAnyway);\n", "", ["tests/checkout-bound.spec.js"]],
+    // issue60 and issue61: the worker's new refusals said to the person (checkout-press.spec.js).
+    ["B330 a checkout another tab is opening reads as a failed checkout", "js/billing.js", "    checkout_pending: \"checkout_pending\",\n", "", ["tests/checkout-press.spec.js", "-g", "another tab opening a checkout"]],
+    ["B331 a checkout still open for another plan reads as a failed checkout, inviting presses", "js/billing.js", "    checkout_open: \"checkout_open\",\n", "", ["tests/checkout-press.spec.js", "-g", "another plan still open"]],
+    ["B332 the open checkout's plan is dropped, so the page names the wrong one", "js/account.js", "    if (/^pro_(monthly|yearly)$/.test(String(res.data?.plan || \"\"))) out.plan = res.data.plan;\n", "", ["tests/checkout-press.spec.js", "-g", "another plan still open"]],
+    ["B333 a paid checkout not yet confirmed reads as a failed checkout, and the account is not asked again", "js/billing.js", "    checkout_completing: \"checkout_completing\",\n", "", ["tests/checkout-press.spec.js", "-g", "paid but not yet confirmed"]],
+    ["B334 Manage on someone else's subscription says to write to us for the payer's billing", "js/app.js", "    if (reason === \"payer_unverified\") {", "    if (false) {", ["tests/checkout-press.spec.js", "-g", "somebody else paid for"]],
+    ["B335 the same plan open in other money is told to press that plan again, which is refused again", "js/app.js", "    if (res.openPlan && res.openPlan === res.plan) return \"pricing.toast.checkoutOpenCurrency\";\n", "", ["tests/checkout-press.spec.js", "-g", "the same plan open in other money"]],
+    ["B338 a buyer whose own address cannot be proved here (no emailed codes) is told somebody else paid", "js/app.js", "    creem_own: \"pricing.toast.payerUnprovenCreem\"\n", "", ["tests/checkout-press.spec.js", "-g", "where no code can be emailed"]],
+    ["B337 a refused keyboard press leaves the focus on the page, not on the button pressed", "js/app.js", "    if (btn.dataset.refocus === \"1\" && lost && btn.isConnected) btn.focus();\n", "", ["tests/checkout-press.spec.js", "-g", "keeps the person on the button"]],
+    ["B336 a buyer whose own address is not yet proved is told somebody else paid", "js/app.js", "    email_code: \"pricing.toast.payerUnproven\",\n", "", ["tests/checkout-press.spec.js", "-g", "paid from this very address"]],
+    ["B336b the account layer drops the worker's recovery, so the page cannot tell an unproved buyer from a gift", "js/account.js", "recovery: PORTAL_RECOVERIES.includes(res.data?.recovery) ? res.data.recovery : \"creem_login\"", "recovery: \"creem_login\"", ["tests/checkout-press.spec.js", "-g", "paid from this very address"]],
     // A worker older than the Creem route (the live one before its redeploy) answers health without the Creem fields.
     // Round two: what the new specs found in round one's fixes.
     ["B200 a claim waiting on the worker's answer when the buyer signs out goes on asking about their checkout (VG-110: a licence that lands after it is stopped by adoptClaimed, B358)", "js/license.js", "    if (generation !== claimGeneration) return { ok: false, reason: \"cancelled\" };\n", "", ["tests/checkout-link-owner.spec.js"]],
     ["B201 signing out drops the stored claim but leaves the one already running", "js/billing.js", "    // A claim already running would store the licence after this returns.\n    global.VTLicense?.cancelClaims?.();\n", "    // A claim already running would store the licence after this returns.\n", ["tests/checkout-link-owner.spec.js"]],
     ["B202 a session the worker refused (401) drops the claim, stranding a purchase whose link names only that session", "js/account.js", "      else forgetStoredLicence(options);\n    } catch {", "      else forgetStoredLicence(options);\n      global.VTBilling?.forgetPendingClaim?.();\n    } catch {", ["tests/checkout-link-owner.spec.js"]],
     ["B203 Mercado Pago's Peruvian plan is shown in US dollars to a buyer outside Peru", "js/billing.js", "    return regions.length === 1 ? regions[0] : \"WW\";", "    return \"WW\";", ["tests/pricing-markets.spec.js", "--workers=1"]],
-    ["B204 a Manage press answered 401 says the portal failed instead of asking them to sign in", "js/app.js", "        if (res?.reason === \"no_session\") {", "        if (false) {", ["tests/checkout-press.spec.js"]],
+    ["B204 a Manage press answered 401 says the portal failed instead of asking them to sign in", "js/app.js", "    if (reason === \"no_session\") {", "    if (false) {", ["tests/checkout-press.spec.js"]],
     ["B205 a stale Creem Manage press says billing is not open yet, false for a payer", "js/app.js", "    if (billingRailFor(ent) === \"creem\") {", "    if (false) {", ["tests/manage-cancel-route.spec.js"]],
     ["B206 the dialog is not drawn again when /v1/health answers, so its first opening keeps a portal button the worker cannot open", "js/app.js", "      else repaintPricingOnHealth();\n", "", ["tests/rt2-p2-lapsed.spec.js", "tests/manage-cancel-route.spec.js", "-g", "first opening"]],
     ["B207 Pro goes on sale while the terms still send cancellations and complaints to the public repository", "js/billing-config.js", "        apiCheckout: false", "        apiCheckout: true", ["tests/terms-page.spec.js", "-g", "once anything is on sale"]],
@@ -1751,7 +1819,7 @@ export const MUTANTS = {
     ["B259 the home card's plan tag says Free to a subscriber whose subscription is still open", "js/app.js", "        tag.textContent = tt(\"value.tagLapsed\");\n        tag.className = \"value-pulse-tag is-hold\";", "        tag.textContent = tt(\"value.tagFree\");\n        tag.className = \"value-pulse-tag is-free\";", ["tests/rt2-p2-lapsed.spec.js", "-g", "never sold again"]],
     ["B259a a subscriber on hold (Pro off, a subscription still open) gets the home card's Pro analysis unlocked", "js/app.js", "    const isProUser = !!(ent.pro || ent.status === \"trial\" || (plan.kind !== \"free\" && plan.kind !== \"lapsed\"));", "    const isProUser = !!(ent.pro || ent.status === \"trial\" || plan.kind !== \"free\");", ["tests/rt2-p2-lapsed.spec.js", "-g", "never sold again"]],
     ["B259b a gift over an open Creem subscription, on a worker without the portal, is told Pro is off", "js/app.js", "    return rail === \"creem\" ? key + \"Email\" : \"\";", "    return rail === \"creem\" ? \"pricing.cancel.lapsedEmail\" : \"\";", ["tests/rt2-p2-lapsed.spec.js", "-g", "cannot open the portal"]],
-    ["B259c a refusal because a subscription is open, with no route here, never asks the worker again, so the plans keep selling", "js/app.js", "    window.VTAccount?.refresh?.();\n", "", ["tests/rt2-p2-lapsed.spec.js", "-g", "subscription is already open"]],
+    ["B259c a refusal because a subscription is open, with no route here, never asks the worker again, so the plans keep selling", "js/app.js", "\"pricing.toast.subscriptionOpen\"), { durationMs: 9000 });\n    window.VTAccount?.refresh?.();\n", "\"pricing.toast.subscriptionOpen\"), { durationMs: 9000 });\n", ["tests/rt2-p2-lapsed.spec.js", "-g", "subscription is already open"]],
     ["B259d a refusal because a Creem subscription is open says only Opening billing portal, never that no second one was opened", "js/app.js", "    if (saidKey) toast(tt(saidKey), { durationMs: 8000 });\n    else toast(tt(\"pricing.toast.portalOpened\"));", "    toast(tt(\"pricing.toast.portalOpened\"));", ["tests/rt2-p2-lapsed.spec.js", "-g", "subscription is already open"]],
     ["B259e a refusal because a Mercado Pago subscription is open leaves for Mercado Pago without saying why", "js/app.js", "      toast(tt(\"pricing.toast.subscriptionOpenMp\"), { durationMs: 8000 });\n", "", ["tests/rt2-p2-lapsed.spec.js", "-g", "subscription is already open"]],
     ["B259f a free trial in this browser over an open subscription reads as Pro paid on it: You paid by card through Creem", "js/app.js", "    const paidHere = ent.source !== \"trial\" && (isPaidRail(own) || own === \"\");", "    const paidHere = isPaidRail(own) || own === \"\";", ["tests/rt2-p2-lapsed.spec.js", "-g", "never sold again"]],
@@ -2671,7 +2739,7 @@ export const MUTANTS = {
     ["HK2 Google key-fetch deadline cut to 5 ms at the call site, so a cold-isolate Google sign-in is refused as jwks_unavailable", "src/google.js", "signal: AbortSignal.timeout(deadlineMs(opts, GOOGLE_JWKS_TIMEOUT_MS))", "signal: AbortSignal.timeout(deadlineMs(opts, GOOGLE_JWKS_TIMEOUT_MS / 1000))", "housekeeping-edges"],
     ["HK3 sweep deletes sessions by created_at, signing everybody out a day after they sign in", "src/db.js", "[\"sessions\", \"expires_at < ?1\", at - 86400]", "[\"sessions\", \"created_at < ?1\", at - 86400]", "housekeeping-edges"],
     ["HK4 closed reports aged from created_at instead of updated_at, so a bug fixed after four months is deleted two months later", "src/db.js", "AND updated_at < ?1\", at - CLOSED_REPORT_RETENTION_SECONDS]", "AND created_at < ?1\", at - CLOSED_REPORT_RETENTION_SECONDS]", "housekeeping-edges"],
-    ["HK5 schema version compared as text, so older code lowers a stored '10' to '6'", "src/db.js", "WHERE CAST(schema_meta.value AS INTEGER) < CAST(?1 AS INTEGER)", "WHERE schema_meta.value < ?1", "housekeeping-edges"],
+    ["HK5 schema version compared as text, so code at 10 never raises a stored '9' (and older code lowers a stored '10' to '6')", "src/db.js", "WHERE CAST(schema_meta.value AS INTEGER) < CAST(?1 AS INTEGER)", "WHERE schema_meta.value < ?1", "housekeeping-edges"],
     ["HK6 one sweep chunk per table, so the daily run deletes 5,000 events and falls behind the 10,000-a-day intake", "src/db.js", "export const SWEEP_MAX_CHUNKS = 3;", "export const SWEEP_MAX_CHUNKS = 1;", "housekeeping-edges"],
     ["HK7 login-code cutoff an hour ahead of now, deleting every unused code so the right code answers 401 no_code", "src/db.js", "[\"login_codes\", \"expires_at < ?1 OR consumed_at IS NOT NULL\", at - 3600]", "[\"login_codes\", \"expires_at < ?1 OR consumed_at IS NOT NULL\", at + 3600]", "housekeeping-edges"],
     ["HK8 rate-limit cutoff at now, deleting every current bucket so a used-up allowance is handed back after a sweep", "src/db.js", "[\"rate_limits\", \"window_start < ?1\", at - 86400]", "[\"rate_limits\", \"window_start < ?1\", at]", "housekeeping-edges"],
@@ -2734,9 +2802,9 @@ export const MUTANTS = {
     // test in checkout-bound.test.mjs that kills it.
     ["CK1 the webhook never binds a checkout to the account that opened it (VG-83 back)", "src/index.js", "    await bindCreemCheckout(env, event, outcome, options);\n", "", "checkout-bound"],
     ["CK2 a webhook carrying our reference binds whatever checkout it names", "src/checkout.js", "if (!input.checkoutId || row.checkout_id !== input.checkoutId) {", "if (!input.checkoutId) {", "checkout-bound"],
-    ["CK3 a duplicate delivery never retries a bind that failed", "src/index.js", "const licenseId = outcome.licenseId\n    || await getLicenseIdForClaim(ledgerReader(env), \"creem\", binding.checkoutId);", "const licenseId = outcome.licenseId;", "checkout-bound"],
+    ["CK3 a duplicate delivery never retries a bind that failed", "src/index.js", "const licenseId = outcome.licenseId\n    || await getLicenseIdForClaim(ledgerReader(env), \"creem\", paid.checkoutId);", "const licenseId = outcome.licenseId;", "checkout-bound"],
     ["CK3b a bind D1 refused is acknowledged, so Creem never sends it again", "src/index.js", "    await bindCreemCheckout(env, event, outcome, options);\n", "    await bindCreemCheckout(env, event, outcome, options).catch(() => {});\n", "checkout-bound"],
-    ["CK4 a reference moves a licence another account already holds", "src/checkout.js", "  const linked = await linkLicense(env.DB, row.account_id, input.licenseId, \"creem\", at);", "  await env.DB.prepare(\"DELETE FROM license_links WHERE license_id = ?1\").bind(input.licenseId).run();\n  const linked = await linkLicense(env.DB, row.account_id, input.licenseId, \"creem\", at);", "checkout-bound"],
+    ["CK4 the payer's own checkout leaves its licence with an account that linked a copy first (issue61)", "src/payers.js", "       ON CONFLICT(license_id) DO UPDATE SET account_id = excluded.account_id, created_at = excluded.created_at\n       WHERE license_links.account_id <> excluded.account_id\n         AND NOT EXISTS (SELECT 1 FROM checkout_refs\n                         WHERE license_id = excluded.license_id AND account_id = license_links.account_id)`", "       ON CONFLICT(license_id) DO NOTHING`", "checkout-bound"],
     ["CK5 a plan with no product still calls Creem", "src/checkout.js", "  if (!productId) {\n    return { reason: \"plan_unavailable\", status: 503 };", "  if (false) {\n    return { reason: \"plan_unavailable\", status: 503 };", "checkout-bound"],
     ["CK6 the return address keeps a checkout id the caller forged", "src/checkout.js", "  RETURN_PARAMS.forEach((name) => url.searchParams.delete(name));\n", "", "checkout-bound"],
     ["CK7 a test key is sent to the live host, which refuses it", "src/checkout.js", "startsWith(CREEM_TEST_KEY_PREFIX) ? CREEM_TEST_API : CREEM_LIVE_API;", "startsWith(CREEM_TEST_KEY_PREFIX) ? CREEM_LIVE_API : CREEM_LIVE_API;", "checkout-bound"],
@@ -2745,7 +2813,7 @@ export const MUTANTS = {
     ["CK9 no per-account budget on opening checkouts", "src/checkout.js", "export const CHECKOUT_RATE_LIMIT = [12, 3600];", "export const CHECKOUT_RATE_LIMIT = [1000, 3600];", "checkout-bound"],
     ["CK10 the portal forwards a link that is not Creem's", "src/checkout.js", "  const url = answer.body.customer_portal_link;\n  if (!isCreemPageUrl(url)) {", "  const url = answer.body.customer_portal_link;\n  if (!url) {", "checkout-bound"],
     ["CK11 health offers checkouts with no webhook secret, so a paid checkout can never become a licence", "src/checkout.js", "      && readVar(env, \"CREEM_WEBHOOK_SECRET\")\n", "", "checkout-bound"],
-    ["CK12 checkout references are kept for years", "src/db.js", "[\"checkout_refs\", \"created_at < ?1\", at - CHECKOUT_REF_TTL_SECONDS]", "[\"checkout_refs\", \"created_at < ?1\", at - CHECKOUT_REF_TTL_SECONDS * 100]", "checkout-bound"],
+    ["CK12 checkout references are kept for years", "src/db.js", "\"created_at < ?1 AND ref NOT IN (SELECT ref FROM checkout_attempts WHERE state = 'open')\",\n      at - CHECKOUT_REF_TTL_SECONDS],", "\"created_at < ?1 AND ref NOT IN (SELECT ref FROM checkout_attempts WHERE state = 'open')\",\n      at - CHECKOUT_REF_TTL_SECONDS * 100],", "checkout-bound"],
     ["CK13 a GET reaches the checkout handler", "src/checkout.js", "  if (request.method !== \"POST\") {\n    return Promise.resolve(", "  if (false) {\n    return Promise.resolve(", "checkout-bound"],
     ["CK14 CREEM_API_KEY is read by the worker and missing from the README's settings", "README.md", "| `CREEM_API_KEY` | Creem API key,", "| (the Creem API key) | Creem API key,", "config"],
     // CK12 tested one row well inside and one well outside the 30 days; these move the boundary by a day.
@@ -2779,14 +2847,14 @@ export const MUTANTS = {
     ["CK23 a preapproval nobody authorized (pending) counts as an open subscription", "src/license.js", "\n    && entitlement.status !== \"pending\"", "", "rt2-open-subscription"],
     ["CK24 a cancelled subscription with no ending on record (Mercado Pago's) counts as open", "src/license.js", "  return entitlement.status !== \"canceled\"\n    && ", "  return ", "rt2-open-subscription"],
     ["CK25 a deletion on record is ignored by the open-subscription test", "src/license.js", "\n    && !Number.isFinite(entitlement.endedAt);", ";", "rt2-open-subscription"],
-    ["CK26 no open-subscription check on /v1/me/checkout: a second subscription is opened beside the first", "src/checkout.js", "  if (open) {\n    return deps.json({ ok: false, reason: \"subscription_open\"", "  if (false) {\n    return deps.json({ ok: false, reason: \"subscription_open\"", "rt2-open-subscription"],
+    ["CK26 no open-subscription check on /v1/me/checkout: a second subscription is opened beside the first", "src/checkout.js", "  if (open) {\n    return deps.json({ ok: false, reason: \"subscription_open\"", "  if (false) {\n    return deps.json({ ok: false, reason: \"subscription_open\"", "checkout-attempt"],
     ["CK27 the refusal names Creem whatever rail the open subscription is on, so the page sends a Mercado Pago subscriber to the wrong place", "src/checkout.js", "provider: open.provider }, 409", "provider: \"creem\" }, 409", "rt2-open-subscription"],
     ["CK28 billingRails counts a subscription still waiting for its first charge, so a new subscriber is told a payment did not go through", "src/grants.js", "if (isManagedSubscription(record)) billingRails.add(record.provider);", "if (isOpenSubscription(record)) billingRails.add(record.provider);", "rt2-open-subscription"],
     ["CK29 the checkout guard skips a subscription waiting for its first charge, so a second checkout is charged beside it", "src/grants.js", "    if (isOpenSubscription(record)) return record;", "    if (isManagedSubscription(record)) return record;", "rt2-open-subscription"],
     ["CK30 a first charge that was turned down still reads as waiting, so it names no rail", "src/license.js", "return isOpenSubscription(entitlement) && !isAwaitingPayment(entitlement);", "return isOpenSubscription(entitlement) && entitlement.paid !== false;", "rt2-open-subscription"],
     ["CK31 the checkout guard reads only Creem's records, so an open Mercado Pago subscription does not stop a Creem checkout", "src/grants.js", "    if (isOpenSubscription(record)) return record;", "    if (isOpenSubscription(record) && record.provider === \"creem\") return record;", "rt2-open-subscription"],
     ["CK32 the checkout guard looks only at the newest linked licence, so a one-off month linked later hides an open subscription", "src/grants.js", "    if (isOpenSubscription(record)) return record;\n  }\n  return null;", "    return isOpenSubscription(record) ? record : null;\n  }\n  return null;", "rt2-open-subscription"],
-    ["CK33 the open-subscription check runs after Creem is asked, so every refusal leaves an abandoned Creem checkout", "src/checkout.js", "  const open = await findOpenSubscription(env.DB, ledgerReader(env), gate.account.id);\n  if (open) {\n    return deps.json({ ok: false, reason: \"subscription_open\", provider: open.provider }, 409, deps.cors);\n  }\n  const ref = mintId(\"vtr\", 16);\n  const answer = await callCreem(env, \"/v1/checkouts\", {\n    product_id: asked.productId,\n    request_id: ref,\n    success_url: asked.successUrl,\n    // Prefilled so the receipt, the portal and the account share one address,\n    // and so the payer sees whose checkout this is.\n    customer: { email: gate.account.email }\n  }, deps);\n", "  const ref = mintId(\"vtr\", 16);\n  const answer = await callCreem(env, \"/v1/checkouts\", {\n    product_id: asked.productId,\n    request_id: ref,\n    success_url: asked.successUrl,\n    // Prefilled so the receipt, the portal and the account share one address,\n    // and so the payer sees whose checkout this is.\n    customer: { email: gate.account.email }\n  }, deps);\n  const open = await findOpenSubscription(env.DB, ledgerReader(env), gate.account.id);\n  if (open) {\n    return deps.json({ ok: false, reason: \"subscription_open\", provider: open.provider }, 409, deps.cors);\n  }\n", "rt2-open-subscription"],
+    ["CK33 the open-subscription check after the hold runs after Creem is asked, so a press racing its own webhook leaves an abandoned Creem checkout", "src/checkout.js", "  const open = await findOpenSubscription(env.DB, ledgerReader(env), account.id);\n  if (open) {\n    await releaseHold(env.DB, account.id, hold, 409, nowSec(deps.now));\n    return { refuse: { status: 409, reason: \"subscription_open\", provider: open.provider } };\n  }\n  const answer = await callCreem(env, \"/v1/checkouts\", { ...JSON.parse(asked.body), request_id: hold.ref }, deps);\n", "  const answer = await callCreem(env, \"/v1/checkouts\", { ...JSON.parse(asked.body), request_id: hold.ref }, deps);\n  const open = await findOpenSubscription(env.DB, ledgerReader(env), account.id);\n  if (open) {\n    await releaseHold(env.DB, account.id, hold, 409, nowSec(deps.now));\n    return { refuse: { status: 409, reason: \"subscription_open\", provider: open.provider } };\n  }\n", "checkout-attempt"],
     ["CK34 an expiry of a paused subscription is read as past_due instead of keeping its own status", "src/creem.js", "  return eventType === \"subscription.expired\" && status === \"active\" ? \"past_due\" : status;", "  return eventType === \"subscription.expired\" && status !== \"canceled\" ? \"past_due\" : status;", "split-creem"],
     ["CK35 an expiry whose snapshot says cancelled is read as a renewal in dunning, so a lost cancellation leaves the subscription open for ever", "src/creem.js", "  return eventType === \"subscription.expired\" && status === \"active\" ? \"past_due\" : status;", "  return eventType === \"subscription.expired\" ? \"past_due\" : status;", "split-creem"],
     ["CK37 the refusal is answered 400 instead of the 409 the page's contract names", "src/checkout.js", "provider: open.provider }, 409", "provider: open.provider }, 400", "rt2-open-subscription"],
@@ -2803,6 +2871,39 @@ export const MUTANTS = {
     ["CK49c an active snapshot carrying canceled_at is read as a renewal", "src/creem.js", "  return Number.isFinite(isoSeconds(subscription.canceled_at));", "  return false;", "rt2-creem-expired"],
     ["CK49d the store drops cancelScheduled, so a scheduled cancellation answers 402", "src/store.js", "  applyIfPresent(record, \"cancelScheduled\", update.cancelScheduled);\n", "", "rt2-creem-expired"],
     ["CK49e Creem's scheduled_cancel is not read as set to cancel", "src/creem.js", "  if (raw === \"scheduled_cancel\") {\n    return true;\n  }\n  if (raw !== \"active\" && raw !== \"trialing\") {", "  if (raw !== \"active\" && raw !== \"trialing\") {", "rt2-creem-expired"],
+    // issue60: one checkout attempt per account (checkout-attempt.test.mjs, CA1 to CA13), each id the test that kills it.
+    ["CA1 no reservation: the second press overwrites the first's attempt and asks Creem again (issue60's race back)", "src/checkout.js", "       ON CONFLICT(account_id) DO NOTHING`", "       ON CONFLICT(account_id) DO UPDATE SET ref = excluded.ref, lease = excluded.lease, state = 'calling', lease_until = excluded.lease_until`", "checkout-attempt"],
+    ["CA1b the lease lapses at once, so a second press takes over a call still in flight", "src/checkout.js", "export const CHECKOUT_LEASE_SECONDS = 30;", "export const CHECKOUT_LEASE_SECONDS = 0;", "checkout-attempt"],
+    ["CA5 a retry after an answer that never came mints a new reference, so Creem may hold two checkouts", "src/checkout.js", "  const keep = !fresh && unknownOutcome && row.request_body === asked.body;", "  const keep = false;", "checkout-attempt"],
+    ["CA6 a reference is reused for another purchase", "src/checkout.js", "  const keep = !fresh && unknownOutcome && row.request_body === asked.body;", "  const keep = !fresh && unknownOutcome;", "checkout-attempt"],
+    ["CA6b a call Creem refused outright keeps its reference", "src/checkout.js", "  const unknownOutcome = row.state === ATTEMPT.calling || !(status >= 400 && status < 500);", "  const unknownOutcome = true;", "checkout-attempt"],
+    ["CA7 an overtaken request's late answer is recorded over the page that was handed out", "src/checkout.js", "         WHERE account_id = ?1 AND ref = ?2 AND state = 'calling' AND lease = ?6`", "         WHERE account_id = ?1 AND ref = ?2`", "checkout-attempt"],
+    ["CA8 another plan opens beside a checkout that can still be paid (two payable checkouts)", "src/checkout.js", "  return { refuse: { status: 409, reason: \"checkout_open\", plan: row.plan, currency: row.currency, url: row.checkout_url } };", "  return takeOverAttempt(env.DB, row, asked, at, true);", "checkout-attempt"],
+    ["CA8b an expired checkout is handed back as if it could be paid", "src/checkout.js", "  if (now.known && now.status === \"expired\") {", "  if (false) {", "checkout-attempt"],
+    ["CA9 a checkout Creem calls paid is replaced before its webhook binds it", "src/checkout.js", "  if (ref && ref.bound_at !== null && ref.bound_at !== undefined) {", "  if (true) {", "checkout-attempt"],
+    ["CA9b a paid checkout whose webhook never came raises no flag", "src/checkout.js", "  if (at - Number(row.updated_at) >= CHECKOUT_UNBOUND_FLAG_SECONDS) {", "  if (false) {", "checkout-attempt"],
+    ["CA11 a reservation D1 refused is ignored and Creem is asked anyway", "src/checkout.js", "  const hold = await insertAttempt(env.DB, accountId, asked, at);", "  const hold = await insertAttempt(env.DB, accountId, asked, at).catch(() => ({ ref: mintId(\"vtr\", 16), lease: mintId(\"lease\", 16) }));", "checkout-attempt"],
+    ["CA13 a late payment of a checkout the account moved on from is linked but not kept for a refund", "src/checkout.js", "  console.error(\"creem checkout paid while its account pays another open subscription; refund one\");\n  await env.DB\n", "  console.error(\"creem checkout paid while its account pays another open subscription; refund one\");\n  return;\n  await env.DB\n", "checkout-attempt"],
+    ["CK12d the sweep deletes an attempt whose checkout can still be paid", "src/db.js", "[\"checkout_attempts\", \"state <> 'open' AND updated_at < ?1\", at - CHECKOUT_REF_TTL_SECONDS]", "[\"checkout_attempts\", \"updated_at < ?1\", at - CHECKOUT_REF_TTL_SECONDS]", "checkout-bound"],
+    // issue61: billing authority apart from Pro access (billing-authority.test.mjs, BA1 to BA13).
+    ["BA1 possession is proof: any Creem licence the account holds opens its customer's portal (issue61's defect back)", "src/checkout.js", "    if (creemCustomer && mine.has(licenseId)) {", "    if (creemCustomer) {", "billing-authority"],
+    ["BA1b the link route takes holding a licence as payer proof", "src/api.js", "  const proof = await payerProofFor(env, auth.account, licenseId, parsed.body);", "  const proof = \"checkout\";", "billing-authority"],
+    ["BA3 the checkout's opener is its payer whatever address paid", "src/checkout.js", "  if ((await evidenceNames(env, account, input.licenseId)) && (await addressProven(env.DB, account))) {", "  if (true) {", "billing-authority"],
+    ["BA3b a payer's link takes the gift back from the account whose checkout they paid", "src/payers.js", "         AND NOT EXISTS (SELECT 1 FROM checkout_refs\n                         WHERE license_id = excluded.license_id AND account_id = license_links.account_id)`", "`", "billing-authority"],
+    ["BA4 a payer reaches only licences they hold, so a buyer with no account has no way in", "src/payers.js", "  for (const row of await evidenceFor(env, account)) {", "  for (const row of []) {", "billing-authority"],
+    ["BA4b opening the portal takes Pro back from whoever the payer gave it to", "src/payers.js", "proof: \"payer_email\", at, keepLink: true", "proof: \"payer_email\", at, keepLink: false", "billing-authority"],
+    ["BA6 aliases fold: dots and +tags name the same buyer", "src/payers.js", "  const normalized = normalizeEmail(email);", "  const normalized = normalizeEmail(email).replace(/\\+[^@]*@/, \"@\").replace(/\\.(?=[^@]*@)/g, \"\");", "billing-authority"],
+    ["BA7 any Google sign-in proves its address, Gmail or not", "src/payers.js", "(row.provider === \"google\" && gmail)", "row.provider === \"google\"", "billing-authority"],
+    ["BA7b the evidence's address need not be proven at all", "src/payers.js", "  if (!mine || !(await addressProven(env.DB, account))) {", "  if (!mine) {", "billing-authority"],
+    ["BA11 the opener who paid with their own address is never recorded as the payer", "src/checkout.js", "  if ((await evidenceNames(env, account, input.licenseId)) && (await addressProven(env.DB, account))) {", "  if (false) {", "billing-authority"],
+    ["BA12 any checkout of the account's own counts as proof for whatever licence the request names", "src/payers.js", "WHERE account_id = ?1 AND checkout_id = ?2 AND license_id = ?3\")\n      .bind(account.id, sessionId, licenseId)", "WHERE account_id = ?1 AND checkout_id = ?2\")\n      .bind(account.id, sessionId)", "billing-authority"],
+    ["BA13 a licence the account merely holds counts as its second subscription to refund", "src/checkout.js", "  for (const licenseId of await payerLicences(env.DB, accountId)) {", "  for (const licenseId of await listLinkedLicenses(env.DB, accountId)) {", "billing-authority"],
+    ["BA14 the opener of a paid checkout is its payer on an address it never proved", "src/checkout.js", "  if ((await evidenceNames(env, account, input.licenseId)) && (await addressProven(env.DB, account))) {", "  if (await evidenceNames(env, account, input.licenseId)) {", "billing-authority"],
+    ["BA7c the link route takes the buyer address as proof on an address the account never proved", "src/payers.js", "  if (!(await evidenceNames(env, account, licenseId)) || !(await addressProven(env.DB, account))) {", "  if (!(await evidenceNames(env, account, licenseId))) {", "billing-authority"],
+    ["BA14b a buyer refused on an address not yet proved is told somebody else paid, not to prove it", "src/checkout.js", "    if (await evidenceNames(env, account, licenseId)) {\n      return emailConfigured(env)", "    if (false) {\n      return emailConfigured(env)", "billing-authority"],
+    ["BA3c every refused account is told to prove its own address, which never reaches a payer who used another", "src/checkout.js", "  return \"creem_login\";\n}", "  return \"email_code\";\n}", "billing-authority"],
+    ["BA16 an unproved buyer is told to sign in by an emailed code where this worker sends none", "src/checkout.js", "return emailConfigured(env) ? \"email_code\" : \"creem_own\";", "return \"email_code\";", "billing-authority"],
+    ["BA15 a paid event that names no buyer address leaves every buyer's portal shut with nobody told", "src/index.js", "    await noteHealthFlag(env.DB, PAYER_EVIDENCE_FLAG, `creem checkout ${paid.checkoutId} named no buyer address`, at, env.ENTITLEMENTS);\n", "", "billing-authority"],
     ["WO1 the stale guard never refuses an older event: a late past_due overwrites a cancellation (found in another project, Nov 2026)", "src/store.js", "  if (update.occurredAt !== record.occurredAt) {\n    return update.occurredAt < record.occurredAt;\n  }", "  if (update.occurredAt !== record.occurredAt) {\n    return false;\n  }", "webhook-order"],
     ["WO2 the first validation chunk always passes: the older webhook's write lands last on D1", "src/ledger.js", "SELECT ?1, ?3 WHERE NOT EXISTS (${changed})", "SELECT ?1, ?3 WHERE NOT EXISTS (${changed}) OR 1", "webhook-order"],
     ["WO3 a D1-bound worker runs its webhooks on KV, where the race is open", "src/ledger.js", "return Boolean(env && env.DB && typeof env.DB.prepare === \"function\" && typeof env.DB.batch === \"function\");", "return false;", "webhook-order"],
@@ -2823,6 +2924,58 @@ export const MUTANTS = {
     ["WO15 the race runner ignores which writer it was told reads first, so every case runs one way round", "test/webhook-order.test.mjs", "  start(first);\n  await gate.reached(first);", "  first = \"older\";\n  start(first);\n  await gate.reached(first);", "webhook-order"],
     ["WO16 the race gate holds puts alone, so a writer's delete of a license key is read by the other first", "test/webhook-order.test.mjs", 'for (const method of ["put", "delete"])', 'for (const method of ["put"])', "webhook-order"],
     ["WO17 the race gate forgets one of the license's keys (charged:), so a writer's write of it goes unheld", "test/webhook-order.test.mjs", '"reversed:", "charged:"];', '"reversed:"];', "webhook-order"],
+    // The Libro de Reclamaciones (docs/70-LIBRO-DE-RECLAMACIONES.md): each puts back a way the provider ends up
+    // liable, judged by the test in test/complaints.test.mjs that carries its id.
+    ["LR1 a Hoja's number is padded to eight digits, not the nine Anexo I prints", "src/complaints-api.js", "padStart(9, \"0\")", "padStart(8, \"0\")", "complaints"],
+    ["LR2 the Hoja is dated in UTC: a complaint filed on 31 December in Lima lands in the next year's book", "src/complaints-time.js", "const d = new Date((Math.floor(at) + LIMA_OFFSET_SECONDS) * 1000);", "const d = new Date(Math.floor(at) * 1000);", "complaints"],
+    ["LR3 the deadline is counted as 16 business days, one past the legal 15", "src/complaints-time.js", "export const ANSWER_BUSINESS_DAYS = 15;", "export const ANSWER_BUSINESS_DAYS = 16;", "complaints"],
+    ["LR4 a phone number is demanded, which the law does not require: a consumer without one is turned away", "src/complaints.js", "  if (!detail) {\n    problems.push(\"missing_detail\");\n  }\n", "  if (!detail) {\n    problems.push(\"missing_detail\");\n  }\n  if (!consumer.phone) {\n    problems.push(\"missing_phone\");\n  }\n", "complaints"],
+    ["LR4b address AND email demanded where the law asks for one or the other", "src/complaints.js", "  } else if (!consumer.address && !consumer.email) {", "  } else if (!consumer.address || !consumer.email) {", "complaints"],
+    ["LR7 the counter and the row are written one after the other, not as one batch: a failed insert leaves a hole", "src/complaints-api.js", "  await db.batch([\n    db\n      .prepare(\n        `INSERT INTO complaint_counters", "  await (async (list) => { for (const st of list) await st.run(); })([\n    db\n      .prepare(\n        `INSERT INTO complaint_counters", "complaints"],
+    ["LR8 the Hoja is stored in the clear: a database export shows names, documents and addresses", "src/complaints-api.js", "const sealed = await sealText(keys, JSON.stringify(record.hoja), record.id);", "const sealed = JSON.stringify(record.hoja);", "complaints"],
+    ["LR9 a stored Hoja that no longer matches its fingerprint is shown as sound", "src/complaints-api.js", "  if (hoja && (await hojaFingerprint(record)) !== row.content_hash) {", "  if (false) {", "complaints"],
+    ["LR10 without the sealing key the book still says it is on", "src/complaints-api.js", "  return Boolean(env && env.DB) &&\n    sealing &&\n", "  return Boolean(env && env.DB) &&\n", "complaints"],
+    ["LR11 the copy is recorded as sent without sending it", "src/complaints-api.js", "  const copyStatus = await filingCopy(env, record, deps, at);", "  const copyStatus = \"sent\";", "complaints"],
+    ["LR12 a copy the email provider refused is reported as sent", "src/complaints-api.js", "  return sent.ok ? \"sent\" : \"failed\";", "  return \"sent\";", "complaints"],
+    ["LR13 the filing log carries the consumer's email address", "src/complaints-api.js", "  console.log(\"complaint filed\", record.number, copyStatus);", "  console.log(\"complaint filed\", record.number, copyStatus, record.hoja.consumer.email);", "complaints"],
+    ["LR14 another site's page can file Hojas in our book", "src/complaints-api.js", "  if (allowed && request.headers.get(\"Origin\") !== allowed) {\n    return { status: 403, reason: \"origin_not_allowed\" };", "  if (false) {\n    return { status: 403, reason: \"origin_not_allowed\" };", "complaints"],
+    ["LR15 a Hoja is shown overdue on its due date, a day early", "src/complaints-api.js", "    overdue: open && today > record.dueDate,", "    overdue: open && today >= record.dueDate,", "complaints"],
+    ["LR15b the overdue count includes Hojas due today", "src/complaints-api.js", "SUM(CASE WHEN status = 'open' AND due_date < ?1 THEN 1 ELSE 0 END) AS overdue", "SUM(CASE WHEN status = 'open' AND due_date <= ?1 THEN 1 ELSE 0 END) AS overdue", "complaints"],
+    ["LR16 an answered Hoja takes a second answer by email: the consumer gets two, the book keeps one", "src/complaints-api.js", "  if (row.status !== \"open\") {\n    return { ok: false, status: 409, reason: \"already_answered\" };\n  }\n", "", "complaints"],
+    ["LR17 an answer may be dated before the Hoja was filed", "src/complaints-api.js", "  const ok = Number.isFinite(isoDateMs(given)) && given >= String(row.filed_local).slice(0, 10) && given <= today;", "  const ok = Number.isFinite(isoDateMs(given)) && given <= today;", "complaints"],
+    ["LR18 Hojas are deleted after one year, not the two the regulation requires", "src/db.js", "export const COMPLAINT_RETENTION_SECONDS = (2 * 365 + 1 + 90) * 86400;", "export const COMPLAINT_RETENTION_SECONDS = (365 + 90) * 86400;", "complaints"],
+    ["LR18b retention counts from filing even when the answer came later", "src/db.js", "[\"complaints\", \"COALESCE(answered_at, created_at) < ?1\", at - COMPLAINT_RETENTION_SECONDS]", "[\"complaints\", \"created_at < ?1\", at - COMPLAINT_RETENTION_SECONDS]", "complaints"],
+    ["LR20 the provider's identity on the Hoja is taken from the request", "src/complaints-api.js", "    provider: providerIdentity(env),\n    hoja: parsed.hoja", "    provider: { ...providerIdentity(env), name: \"Otra Empresa SAC\" },\n    hoja: parsed.hoja", "complaints"],
+    ["LR21 the RUC check digit is not checked", "src/complaints.js", "  return check === Number(text[10]);", "  return check >= 0;", "complaints"],
+    ["LR23 a stranger's inbox can be mailed a copy of every Hoja anyone files with it", "src/complaints-api.js", "  if (to && emailConfigured(env)) {\n    const key = (await hmacSha256Hex(", "  if (false) {\n    const key = (await hmacSha256Hex(", "complaints"],
+    ["LR22 the answer is emailed with no current key to seal it under: sent, and never recorded", "src/complaints-api.js", "  if (!keys.current) {\n    return json({ ok: false, reason: \"complaints_disabled\" }, 503, cors);\n  }\n  const { record } = await openRow(keys, row);", "  const { record } = await openRow(keys, row);", "complaints"],
+    // The daily reconciliation and server-side revenue (VG-150, VG-151, docs/68): each check's tests both ways, the
+    // alarm's life cycle, the payment window, the append-only rows and the report's statistics.
+    ["REC1 a difference in the customer's answer is not reported as access: a paying customer locked out reads as a state difference", "src/reconcile-checks.js", "  if (ours.answer !== theirs.answer) {\n    return { severity: \"access\", fields: [\"answer\"] };\n  }\n", "", "reconcile"],
+    ["REC2 open is not compared, so a dropped cancellation passes the reconciliation (the audit's check)", "src/reconcile-checks.js", "const fields = [\"open\", \"cancelScheduled\"].filter", "const fields = [\"cancelScheduled\"].filter", "reconcile"],
+    ["REC3 a finding raises the alarm on its first sighting, while the provider is still retrying the delivery", "src/reconcile.js", "export const RECONCILE_CONFIRM_SECONDS = 23 * 3600;", "export const RECONCILE_CONFIRM_SECONDS = 0;", "reconcile"],
+    ["REC4 an acknowledged finding still holds the probe red", "src/reconcile.js", "WHERE resolved_at IS NULL AND acknowledged_at IS NULL AND first_seen_at <= ?1) AS confirmed", "WHERE resolved_at IS NULL AND first_seen_at <= ?1) AS confirmed", "reconcile"],
+    ["REC5 a finding that resolved and came back keeps its old acknowledgement, and never raises the alarm", "src/reconcile.js", "acknowledged_at = CASE WHEN reconcile_findings.resolved_at IS NULL THEN reconcile_findings.acknowledged_at ELSE NULL END,", "acknowledged_at = reconcile_findings.acknowledged_at,", "reconcile"],
+    ["REC6 a covered finding that agrees is never resolved", "src/reconcile.js", "SET resolved_at = ?2 WHERE resolved_at IS NULL AND id IN", "SET resolved_at = ?2 WHERE resolved_at IS NULL AND 0 AND id IN", "reconcile"],
+    ["REC7 the ledger's open subscriptions are looked for in a list cut short by its page cap", "src/reconcile.js", "  if (subs.complete && (creemKeyMode(ctx.env) === \"live\" || creemTestModeAllowed(ctx.env))) {", "  if ((creemKeyMode(ctx.env) === \"live\" || creemTestModeAllowed(ctx.env))) {", "reconcile"],
+    ["REC8 a run the provider refused is reported partial, as if something had been read", "src/reconcile.js", "return Boolean(r.failed) || (lists.length > 0 && lists.every((l) => !l.complete && l.items === 0));", "return Boolean(r.failed);", "reconcile"],
+    ["REC9 the probe stays green on a confirmed mismatch", "src/index.js", "const RECONCILE_RED = new Set([\"mismatch\", \"stale\", \"failing\"]);", "const RECONCILE_RED = new Set([\"stale\", \"failing\"]);", "reconcile"],
+    ["REC10 a reconciliation that stopped running is never called stale", "src/reconcile.js", "  if (now - last >= RECONCILE_STALE_SECONDS) {\n    return \"stale\";\n  }\n", "", "reconcile"],
+    ["REC11 every refunded transaction is replayed, so month one's refund ends a month two that was paid for", "src/reconcile-checks.js", "  return !subscription || lastBySubscription.get(subscription) === id;", "  return true;", "reconcile"],
+    ["REC12 Mercado Pago payments are read from a year back every day, whatever the last read covered", "src/reconcile.js", "const since = Math.max(stored === null ? floor : stored, floor);", "const since = floor;", "reconcile"],
+    ["REC13 a capped payment read restarts a day before where it stopped, so a busy day pins it", "src/reconcile.js", "return Number.isFinite(last) && last > since ? last : since;", "return Number.isFinite(last) && last > since ? last - MP_OVERLAP_SECONDS : since;", "reconcile"],
+    ["REC14 an open payment finding is never read again once its payment leaves the window", "src/reconcile.js", ".slice(0, RECONCILE_MAX_REFETCH);", ".slice(0, 0);", "reconcile"],
+    ["REC15 another product's subscription is reported as a missing licence", "src/reconcile-checks.js", "  if (productVerdict(creemProductId(sub), env) === \"unlisted\") {\n    return null;\n  }\n", "", "reconcile"],
+    ["REC16 the replay does not read back what it wrote, so every replay looks like the ledger and nothing is ever found", "src/reconcile-checks.js", "      return writes.has(key) ? writes.get(key) : snapshot.get(key);", "      return snapshot.get(key);", "reconcile"],
+    ["REC17 the run repairs the ledger it checks (route C in docs/68): each replay is also committed", "src/reconcile-checks.js", "  const overlay = overlayOf(ctx.snapshot);\n", "  const overlay = overlayOf(ctx.snapshot);\n  await (await import(\"./ledger.js\")).runLedgerTransaction(ctx.env, (kv) => upsertEntitlement(kv, update, { idSecret: ctx.idSecret, now: ctx.now }));\n", "reconcile"],
+    ["REV1 a revenue row can be edited in place", "src/revenue.js", "BEFORE UPDATE ON revenue_events\n   BEGIN SELECT RAISE(ABORT, 'revenue_events is append-only'); END", "BEFORE UPDATE ON revenue_events\n   BEGIN SELECT 1; END", "revenue"],
+    ["REV2 a second refund is written as the whole refunded total, counting the first one twice", "src/revenue.js", "amount_minor: -(o.refundedTotal - before),", "amount_minor: -o.refundedTotal,", "revenue"],
+    ["REV3 19.90 soles are stored as 1989 céntimos", "src/revenue.js", "return Math.round(Number((n * 10 ** minorExponent(currency)).toPrecision(15)));", "return Math.floor(n * 10 ** minorExponent(currency));", "revenue"],
+    ["REV4 test-mode money is counted as revenue", "src/revenue-report.js", "FROM revenue_events WHERE mode = ?1 AND occurred_at >= ?2", "FROM revenue_events WHERE (mode = ?1 OR 1) AND occurred_at >= ?2", "revenue"],
+    ["REV5 a trial whose 28 days are not over counts in its cohort's rate", "src/revenue-report.js", "t.converted += closed && converted ? 1 : 0;", "t.converted += converted ? 1 : 0;", "revenue"],
+    ["REV6 a conversion whose money all went back counts as paid", "src/revenue-report.js", "if (row.kind === \"charge\" && row.license_id && net.get(`${row.provider}:${row.provider_ref}`) > 0) {", "if (row.kind === \"charge\" && row.license_id) {", "revenue"],
+    ["REV7 churn has no grace: a renewal three days late is counted as a customer lost", "src/revenue-report.js", "return intervals.some(([start, end]) => start <= at && at <= end + grace);", "return intervals.some(([start, end]) => start <= at && at <= end);", "revenue"],
+    ["REV8 anybody signed in reads the revenue", "src/revenue-report.js", "  if (!admin.ok) {\n    return deps.json({ ok: false, reason: admin.reason }, admin.status, deps.cors);\n  }\n  if (path === \"/v1/admin/revenue\") {", "  if (!admin.ok && !admin.reason) {\n    return deps.json({ ok: false, reason: admin.reason }, admin.status, deps.cors);\n  }\n  if (path === \"/v1/admin/revenue\") {", "revenue"],
   ].map(([name, file, from, to, test]) => ({
     name,
     file: `workers/entitlements/${file}`,
@@ -2943,7 +3096,7 @@ export const MUTANTS = {
     ["UL35 every click on a footer language link taken over: \"open in a new tab\" switches this one", "js/app.js", "    if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return false;\n", "", "new tab opens"],
     ["UL36 a footer language link written ?lang=en: from index.html it leads to an address no hreflang names", "index.html", "href=\"./?lang=en\" hreflang=\"en\"", "href=\"?lang=en\" hreflang=\"en\"", "tests/node/hreflang.test.mjs"],
     ["UL37 the footer's language on screen not marked", "js/app.js", "a.setAttribute(\"aria-current\", \"true\");", "a.removeAttribute(\"aria-current\");", "the one on screen marked|switches like the button"],
-    ["UL38 the terms link left on the Spanish half for an English reader", "js/app.js", "    for (const page of [\"privacy.html\", \"terms.html\"]) {", "    for (const page of [\"privacy.html\"]) {", "privacy and terms links"],
+    ["UL38 the terms link left on the Spanish half for an English reader", "js/app.js", "    for (const page of [\"privacy.html\", \"terms.html\", \"libro-de-reclamaciones.html\"]) {", "    for (const page of [\"privacy.html\", \"libro-de-reclamaciones.html\"]) {", "privacy and terms links"],
     ["UL39 i18n.js cannot open without js/boot-head.js: a stored English choice lost with it", "js/i18n.js", "        if (global.VTLangPref && typeof global.VTLangPref.resolve === \"function\") return global.VTLangPref.resolve();\n        return localStorage.getItem(\"vt_lang\");", "        return global.VTLangPref.resolve();", "without js/boot-head.js"],
     ["UL40 the hold before the first paint reads only the browser: a Spanish browser at ?lang=en paints Spanish, then swaps it", "js/boot-head.js", "  if (langPref.resolve() !== \"en\") return;", "  if (fromBrowser(browserTags()) !== \"en\") return;", "es-PE at "],
     ["UL41 Cmd-click (a Mac's new tab) on a footer language link taken over: it switches this page", "js/app.js", "    if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return false;", "    if (e.button !== 0 || e.ctrlKey || e.shiftKey || e.altKey) return false;", "left to the browser"],
@@ -2965,6 +3118,7 @@ export const MUTANTS = {
     ["UL57 the English title left over the Spanish page when the strings cannot start", "js/i18n-early.js", "    if (title) title.textContent = title.getAttribute(\"data-es\");\n", "", "strings cannot start"],
     ["UL58 the Spanish hreflang link commented out: Google is told of no Spanish address", "index.html", "    <link rel=\"alternate\" hreflang=\"es\" href=\"https://pillb.github.io/vocal-singing-training/?lang=es\" />", "    <!-- <link rel=\"alternate\" hreflang=\"es\" href=\"https://pillb.github.io/vocal-singing-training/?lang=es\" /> -->", "tests/node/hreflang.test.mjs"],
     ["UL59 the privacy page's English half stops saying the tab remembers a linked language", "privacy.html", "this tab remembers", "this tab keeps", "tests/node/language-disclosure.test.mjs"],
+    ["UL61 the Libro de Reclamaciones link left on the Spanish half for an English reader", "js/app.js", "    for (const page of [\"privacy.html\", \"terms.html\", \"libro-de-reclamaciones.html\"]) {", "    for (const page of [\"privacy.html\", \"terms.html\"]) {", "privacy and terms links"],
     ["UL60 js/boot-head.js keeps the browser's languages, which the privacy page says it never does", "js/boot-head.js", "  var SEEN_KEY = \"vt_lang_seen_v1\";\n", "  var SEEN_KEY = \"vt_lang_seen_v1\";\n  try {\n    localStorage.setItem(\"vt_langs_v1\", browserTags().join(\",\"));\n  } catch (e) {\n    /* */\n  }\n", "tests/node/language-disclosure.test.mjs"]
   ].map(([name, file, from, to, grep, also]) => ({
     name,
@@ -3012,6 +3166,36 @@ export const MUTANTS = {
     from,
     to,
     cmd: [...PIANO_SPEC.slice(0, 3), "tests/phone-fit.spec.js", "--project=chromium", "--workers=2", "--reporter=dot", "-g", grep]
+  })),
+  // The Libro de Reclamaciones' page and the owner's window (docs/70-LIBRO-DE-RECLAMACIONES.md). Each puts back a way
+  // the provider ends up liable, judged by the test in tests/libro.spec.js that carries its id, or by the static
+  // checks in tests/node/libro-config.test.mjs. CI runs this set as its own job.
+  libro: [
+    ["LRP1 the footer's book shrinks to a line of small print, under the tap floor", "css/styles.css", "  gap: 0.5rem;\n  min-height: var(--min-tap);\n  padding: 0 0.2rem;\n  color: var(--text);\n  font-weight: 600;\n  font-size: 0.9rem;", "  gap: 0.5rem;\n  padding: 0 0.2rem;\n  color: var(--text);\n  font-weight: 600;\n  font-size: 0.9rem;", "tests/libro.spec.js", "LRP1 "],
+    ["LRP2 the page demands a phone number, which the law does not: a consumer without one cannot file", "js/libro.js", "    if (!data.detail) out.push([\"missing_detail\", \"libro-detail\"]);", "    if (!data.detail) out.push([\"missing_detail\", \"libro-detail\"]);\n    if (!c.phone) out.push([\"missing_contact\", \"libro-phone\"]);", "tests/libro.spec.js", "LRP2 "],
+    ["LRP2b a warning blocks: a Hoja with no request or no kind cannot go on to be sent", "js/libro.js", "    if (list.length) return;", "    if (list.length || warnings(data).length) return;", "tests/libro.spec.js", "LRP2 "],
+    ["LRP3 the page says the copy was emailed whenever an address was given, whatever the worker said", "js/libro.js", "    if (email) copyLine = c.emailed === true ? t(\"okEmailed\", { email }) : t(\"okNotEmailed\");", "    if (email) copyLine = t(\"okEmailed\", { email });", "tests/libro.spec.js", "LRP3 |LRP4 "],
+    ["LRP3b the draft is kept in the browser's storage, where the next person at a shared computer finds it", "js/libro.js", "    state.data = data;\n", "    state.data = data;\n    try {\n      global.localStorage.setItem(\"vt_libro_draft\", JSON.stringify(data));\n    } catch {\n      /* */\n    }\n", "tests/libro.spec.js", "LRP3 "],
+    ["LRP5 a Hoja the worker did not take leaves the screen empty: what the consumer typed is lost", "js/libro.js", "    setCopy(draftText(state.data), \"hoja-de-reclamacion-borrador.txt\");", "    setCopy(\"\", \"hoja-de-reclamacion-borrador.txt\");", "tests/libro.spec.js", "LRP5 "],
+    ["LRP5c a worker older than the page (no route, 404) is told as an unreachable server, not as the book being off", "js/libro.js", "    if (res.status === 503 || res.status === 404) return t(\"failOff\");", "    if (res.status === 503) return t(\"failOff\");", "tests/libro.spec.js", "LRP5 "],
+    ["LRP6 a field the worker refused is shown as a failure to file, and the form is not brought back", "js/libro.js", "    } else if (res.status === 400 && res.body && Array.isArray(res.body.fields) && res.body.fields.length) {", "    } else if (false) {", "tests/libro.spec.js", "LRP6 "],
+    ["LRP7 the English form keeps the Spanish placeholder", "js/libro.js", "    doc.querySelectorAll(\"[data-en-placeholder]\").forEach((node) => node.setAttribute(\"placeholder\", node.getAttribute(\"data-en-placeholder\")));\n", "", "tests/libro.spec.js", "LRP7 "],
+    ["LRP7b the English form offers a Pasaporte", "libro-de-reclamaciones.html", "<option value=\"PAS\" data-en=\"Passport\">", "<option value=\"PAS\">", "tests/libro.spec.js", "LRP7 "],
+    ["LRP8 printing the Hoja prints the provider block above it, a page the consumer did not ask for", "css/libro.css", "  .libro-provider,\n  .libro-kinds,", "  .libro-kinds,", "tests/libro.spec.js", "LRP8 "],
+    ["LRP9 one press records an answer that can never be changed", "js/admin-complaints.js", "    if (!form.armed) {", "    if (false) {", "tests/libro.spec.js", "LRP9 "],
+    ["LRP9b an overdue Hoja looks like any other in the owner's list", "js/admin-complaints.js", "      \"data-overdue\": row.overdue ? \"true\" : null,", "      \"data-overdue\": null,", "tests/libro.spec.js", "LRP9 "],
+    ["LRP10 a stranger's text is parsed as markup in the owner's admin window", "js/admin-complaints.js", "      if (key === \"text\") node.textContent = String(value);", "      if (key === \"text\") node.innerHTML = String(value);", "tests/libro.spec.js", "LRP10 "],
+    ["LC1 the home page loses the book's line in its footer", "index.html", "      <p class=\"footer-libro\">\n        <a href=\"libro-de-reclamaciones.html\" id=\"footer-libro-link\">", "      <p>\n        <a href=\"libro-de-reclamaciones.html\" id=\"footer-libro-link\">", "tests/node/libro-config.test.mjs", ""],
+    ["LC2 the page states a provider the worker's Hojas do not", "libro-de-reclamaciones.html", "<dd data-provider=\"name\">[dato pendiente]</dd>", "<dd data-provider=\"name\">Estudio Vocal</dd>", "tests/node/libro-config.test.mjs", ""],
+    ["LC3 the page's deadline legend drifts from the Hoja's", "libro-de-reclamaciones.html", "en un plazo no mayor a quince (15) días hábiles, el cual es improrrogable.</p>", "en un plazo de quince (15) días hábiles.</p>", "tests/node/libro-config.test.mjs", ""]
+  ].map(([name, file, from, to, spec, grep]) => ({
+    name,
+    file,
+    from,
+    to,
+    cmd: spec.startsWith("tests/node/")
+      ? node([spec])
+      : [...PIANO_SPEC.slice(0, 3), spec, "--project=chromium", "--workers=2", "--reporter=dot", "-g", grep]
   }))
 };
 
@@ -3046,6 +3230,41 @@ MUTANTS.sets.push(...[
   ["SK3 missing premium curriculum tag passes authoring", "qa/audit-skill-sets.mjs", 'if(set.accessTier!=="pro")', "if (false)", "tests/node/skill-sets.test.mjs"],
   ["SK4 locked direct skill start reaches the engine", "js/session-sets.js", 'if (set.kind === "skill" && !skillAccess().allowed) return null;', "", "tests/node/skill-sets.test.mjs"]
 ].map(([name,file,from,to,spec])=>({name,file,from,to,cmd:node([spec])})));
+
+// The launch offer (docs/launch): trial and refund days tied across the terms, the code and the outreach messages,
+// the money model priced from js/billing-config.js, and the outreach sheet read only against a bar committed before
+// the first message. Each is judged by its own Node test, so they ride in the light claims set (0.2 to 0.5 s each).
+// Move them to the launch thread's own set file once qa/mutate.mjs is split per set.
+const OFFER = "tests/node/offer-consistency.test.mjs";
+const MONEY = "tests/node/money-model.test.mjs";
+const OUTREACH = "tests/node/outreach-tracker.test.mjs";
+MUTANTS.claims.push(...[
+  ["OF1 the browser's trial grows to 14 days while the terms say 7 (survived the whole Node suite on 7 Dec 2026)", "js/billing-config.js", "freeTrialDays: 7,", "freeTrialDays: 14,", OFFER],
+  ["OF2 the worker's default trial grows to 14 days while the terms say 7", "workers/entitlements/src/grants.js", "export const DEFAULT_TRIAL_DAYS = 7;", "export const DEFAULT_TRIAL_DAYS = 14;", OFFER],
+  ["OF3 the English terms refund for 30 days while the Spanish say 14", "terms.html", "<strong>14 days</strong> from a charge", "<strong>30 days</strong> from a charge", OFFER],
+  ["OF4 the offer's guarantee drifts from the terms' refund window", "data/launch/offer.v1.json", '"guaranteeDays": 14,', '"guaranteeDays": 30,', OFFER],
+  ["OF5 the founding message promises a 30-day refund the terms do not give", "docs/launch/02-OUTREACH-ES.md", "me escribes dentro de los 14 días y te devuelvo todo", "me escribes dentro de los 30 días y te devuelvo todo", OFFER],
+  ["OF6 the founding offer goes on sale while the terms renew at the price then in force", "data/launch/offer.v1.json", '"status": "pre_sale",', '"status": "on_sale",', OFFER],
+  ["OF7 the money model forgets the IGV inside a Peruvian price", "qa/launch/money-model.mjs", "const igv = (price * rate) / (1 + rate);", "const igv = 0;", MONEY],
+  ["OF8 the money model prices Option A from a copy instead of js/billing-config.js", "qa/launch/money-model.mjs", "return { A: billingPrices(configSrc), B: { ...offer.optionB } };", "return { A: { monthlyPen: 19.9, monthlyUsd: 7.99, yearlyPen: 119.9, yearlyUsd: 49 }, B: { ...offer.optionB } };", MONEY],
+  ["OF9 break-even rounds down, so 21.2 people is 21", "qa/launch/money-model.mjs", "Math.ceil(fixed / keptPerSubscriber - 1e-9)", "Math.floor(fixed / keptPerSubscriber)", MONEY],
+  ["OF10 the cohort forgets the teacher's review time", "qa/launch/money-model.mjs", "return live + reviews + c.prepHoursPerCohort;", "return live + c.prepHoursPerCohort;", MONEY],
+  ["OF11 the outreach report reads a log against a bar dated after the first message", "qa/launch/outreach-report.mjs", "if (bar.committedAt > first)", "if (false)", OUTREACH],
+  ["OF12 the outreach report ignores a bar changed in git after the first message", "qa/launch/outreach-report.mjs", "const later = (barCommitDates || []).filter((d) => d > first);", "const later = [];", OUTREACH],
+  ["OF13 the outreach report decides on every message so far, not the planned look (peeking)", "qa/launch/outreach-report.mjs", "const k = sorted.slice(0, look).filter((r) => r[metric.numerator]).length;", "const k = sorted.filter((r) => r[metric.numerator]).length;", OUTREACH],
+  ["OF14 the outreach report uses a 95% interval at each of two looks", "qa/launch/outreach-report.mjs", "const interval = wilson(k, look, metric.z);", "const interval = wilson(k, look);", OUTREACH],
+  ["OF15 the outreach log accepts phone numbers and emails", "qa/launch/outreach-report.mjs", "if (personal.length) out.push(", "if (false) out.push(", OUTREACH],
+  ["OF16 the outreach report runs with no bar at all", "qa/launch/outreach-report.mjs", '  if (!bar) return ["no pre-committed bar: commit data/launch/outreach-bar.v1.json before the first message"];\n', "  if (!bar) return [];\n", OUTREACH],
+  ["OF17 the outreach log takes 2026-02-30 as a date (Date.parse rolls it into March)", "qa/launch/outreach-report.mjs", " && new Date(`${v}T00:00:00Z`).toISOString().slice(0, 10) === v;", ";", OUTREACH],
+  ["OF18 the founding offer is priced from Option B while the messages and docs/41 say S/ 19.90", "data/launch/offer.v1.json", '"priceFrom": "A",', '"priceFrom": "B",', OFFER],
+  ["OF19 the step-down question stops saying it is not an offer, so S/ 14.90 reads as a price on sale", "docs/launch/02-OUTREACH-ES.md", "solo para decidir el precio (no es una oferta):", "solo para decidir el precio:", OFFER],
+  ["OF20 the price scan lets demand go below zero buyers", "qa/launch/money-model.mjs", "return Math.max(0, index * (1 - (beta * (price - reference)) / reference));", "return index * (1 - (beta * (price - reference)) / reference);", MONEY],
+  ["OF21 the beta threshold scales by the lower price instead of the higher", "qa/launch/money-model.mjs", "* (high / (high - low));", "* (low / (high - low));", MONEY],
+  ["OF22 the step-down share is inverted (kept ratio instead of one minus it)", "qa/launch/money-model.mjs", "return 1 - keptPen(low, model).kept / keptPen(high, model).kept;", "return keptPen(low, model).kept / keptPen(high, model).kept;", OUTREACH],
+  ["OF23 the log takes a yes at S/ 14.90 from someone who said yes at S/ 19.90", "qa/launch/outreach-report.mjs", "if (row.yes_at_price_on && row.yes_at_lower_on) out.push(", "if (false) out.push(", OUTREACH],
+  ["OF24 docs/41's newest row records another option than the offer file", "docs/41-PRO-VS-FREE.md", "| 2026-12-07 | A (prices only", "| 2026-12-07 | B (prices only", OFFER],
+  ["OF25 the price check's bar is loosened so S/ 14.90 wins on a few yeses", "data/launch/outreach-bar.v1.json", '"bar": 0.2678,', '"bar": 0.1,', OUTREACH]
+].map(([name, file, from, to, spec]) => ({ name, file, from, to, cmd: node([spec]) })));
 
 const LESSON_FILES = [LESSON_0, LESSON_1, LESSON_2, LESSON_3, LESSON_4, LESSON_5, LESSON_6];
 /** A lesson row's mutant; `also` (a row's last field) adds edits made with it, as mutantEdits reads them. */
@@ -3153,9 +3372,10 @@ export function brokenSyntax(m, root = process.cwd()) {
  * `also` adds further edits made together with it: a defect that only shows
  * when two layers of one defence are both gone (an end-to-end test behind a
  * sink escape and a normalisation upstream of it). Every anchor must occur
- * exactly once in the text it is applied to, or the result is ANCHOR; and
- * the code it leaves must parse as it did, or the result is SYNTAX.
- * @returns {"KILLED"|"SURVIVED"|"ANCHOR"|"SYNTAX"}
+ * exactly once in the text it is applied to, or the result is ANCHOR; the
+ * code it leaves must parse as it did, or the result is SYNTAX; and a defect
+ * planted in a bundle's member must build, or the result is UNBUILT.
+ * @returns {"KILLED"|"SURVIVED"|"ANCHOR"|"SYNTAX"|"UNBUILT"}
  */
 export function tryMutant(m, root = process.cwd()) {
   const edits = mutantEdits(m, root);
@@ -3163,12 +3383,48 @@ export function tryMutant(m, root = process.cwd()) {
   const mutated = mutatedTexts(m, root);
   if (!mutated) return "ANCHOR";
   if (unparsed(mutated, root).length) return "SYNTAX";
+  const rebuild = needsRebuild(m, root);
   mutated.forEach((src, f) => writeFileSync(f, src));
   try {
+    if (rebuild && !buildBundles(root)) return "UNBUILT";
     return runTests(m.cmd, root) ? "SURVIVED" : "KILLED";
   } finally {
     originals.forEach((src, f) => writeFileSync(f, src));
+    if (rebuild && !buildBundles(root)) throw new Error(`the bundles did not build again after ${m.name}:\n${lastFailure}`);
   }
+}
+
+/**
+ * Whether a mutant reaches the browser only through a rebuilt bundle: index.html runs its scripts and stylesheets
+ * from js/bundles and css/bundles (qa/build-bundles.mjs), so a defect planted in a member and judged in a browser was
+ * judged on the bundle built before it, and survived without having been seen. Node tests read the sources.
+ */
+export function needsRebuild(m, root = process.cwd()) {
+  if (!m.cmd.some((a) => /playwright/.test(a))) return false;
+  const cfg = JSON.parse(readFileSync(path.join(root, "qa/bundles.json"), "utf8"));
+  const members = new Set(cfg.bundles.flatMap((b) => b.members).concat("qa/bundles.json"));
+  return mutantEdits(m, root).some((e) => members.has(path.relative(root, e.file).split(path.sep).join("/")));
+}
+
+/**
+ * Plant a mutant for a check that runs and judges its own command (qa/check-safari-selector.sh, which reads a JSON
+ * report tryMutant does not keep): its edits written, then the bundles rebuilt from them when a browser judges it on a
+ * bundle's member, as tryMutant does. The caller puts the sources back and builds the bundles again. False when an
+ * anchor is lost (nothing written); throws when the planted code no longer parses (nothing written) or does not build.
+ */
+export function plantMutant(m, root = process.cwd()) {
+  const mutated = mutatedTexts(m, root);
+  if (!mutated) return false;
+  const broken = unparsed(mutated, root);
+  if (broken.length) throw new Error(`${m.name} leaves ${broken.join(", ")} unparseable: no check can judge it`);
+  mutated.forEach((src, f) => writeFileSync(f, src));
+  if (needsRebuild(m, root) && !buildBundles(root)) throw new Error(`the bundles did not build with ${m.name} planted:\n${lastFailure}`);
+  return true;
+}
+
+/** Build the bundles from the sources as they stand; false (and the reason in lastFailure) when they do not build. */
+function buildBundles(root) {
+  return runTests([process.execPath, "qa/build-bundles.mjs"], root);
 }
 
 function main(sets) {
@@ -3187,6 +3443,7 @@ function main(sets) {
       const r = tryMutant(m);
       if (r !== "KILLED") bad++;
       console.log(`${r.padEnd(8)} [${set}] ${m.name}`);
+      if (r === "UNBUILT") console.log(`--- the planted defect does not build (qa/build-bundles.mjs): plant one that does ---\n${lastFailure}\n--- end ---`);
     }
     // The rate the Node jobs' time budget is kept with (SECONDS_PER_MUTANT in tests/node/mutation-matrix.test.mjs, QA-75).
     const each = (performance.now() - began) / 1000 / MUTANTS[set].length;

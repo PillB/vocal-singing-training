@@ -8,6 +8,7 @@
  * that only what the mic can hear is ever patched into the metrics.
  */
 const { test, expect } = require("@playwright/test");
+const { runtimeReady } = require("./helpers/bundles");
 const { useVoice, playVoice, stopVoice, fanInRoom } = require("./helpers/voice");
 
 const BASE = process.env.BASE_URL || "http://127.0.0.1:8765";
@@ -27,6 +28,8 @@ async function boot(page, lang = "es", init) {
   if (init) await page.addInitScript(init);
   await page.goto(BASE + "/?e2e", { waitUntil: "domcontentloaded" });
   await page.waitForFunction(() => !!window.VTApp?.openExercise);
+  // The exercise runtime arrives after the app is ready (js/runtime-loader.js); these tests read its modes
+  await runtimeReady(page);
 }
 
 /** Open an exercise, optionally with shorter steps or a shorter take for the test. */

@@ -19,7 +19,7 @@ function fixture(edit = () => {}) {
   put("js/billing-config.js", config);
   put("js/auth-users.generated.js", "window.fixtureGenerated = true;");
   manifest["js/auth-users.generated.js"] = { v: "generated", sha: createHash("sha256").update("window.fixtureGenerated = true;").digest("hex").slice(0, 16) };
-  for (const page of ["index.html", "guide.html", "privacy.html", "terms.html", "admin.html", "qa/index.html"]) {
+  for (const page of ["index.html", "guide.html", "privacy.html", "terms.html", "libro-de-reclamaciones.html", "admin.html", "qa/index.html"]) {
     put(page, '<!doctype html><html><body><script src="js/billing-config.js?v=original"></script></body></html>');
   }
   put("data/technical-coaching-protocol.v1.json", "{}");

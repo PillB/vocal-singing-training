@@ -161,20 +161,18 @@ export function buildSendRequest(provider, config, message) {
 }
 
 /**
- * Send a sign-in code.
+ * Send one message through the configured provider.
  *
- * Nothing here logs the address or the code: a delivery failure reports the
- * provider and the HTTP status and stops there.
+ * Nothing here logs the address or the message: a delivery failure reports
+ * the provider and the HTTP status and stops there.
  *
  * @param {Object} env Worker env bindings.
- * @param {string} to Recipient email.
- * @param {string} code Login code.
- * @param {number} minutes Validity in minutes.
+ * @param {{to: string, subject: string, text: string, html: string}} message Message.
  * @param {{fetchImpl?: function, timeoutMs?: number}} [options] Injectable
  *   fetch and deadline, for tests.
  * @returns {Promise<{ok: boolean, reason?: string, provider?: string, status?: number}>} Result.
  */
-export async function sendLoginCode(env, to, code, minutes, options) {
+export async function sendEmailMessage(env, message, options) {
   const config = resolveEmailConfig(env);
   if (!config.provider || !config.apiKey) {
     return { ok: false, reason: "email_not_configured" };
@@ -182,7 +180,6 @@ export async function sendLoginCode(env, to, code, minutes, options) {
   if (!config.from) {
     return { ok: false, reason: "email_from_not_configured" };
   }
-  const message = { to, ...buildLoginCodeMessage(code, minutes) };
   const { url, init } = buildSendRequest(config.provider, config, message);
   const doFetch = (options && options.fetchImpl) || fetch;
   let response;
@@ -197,8 +194,22 @@ export async function sendLoginCode(env, to, code, minutes, options) {
     return { ok: false, reason: "email_transport_error", provider: config.provider };
   }
   if (!response.ok) {
-    console.warn("login code send failed", config.provider, response.status);
+    console.warn("email send failed", config.provider, response.status);
     return { ok: false, reason: "email_send_failed", provider: config.provider, status: response.status };
   }
   return { ok: true, provider: config.provider, status: response.status };
+}
+
+/**
+ * Send a sign-in code.
+ * @param {Object} env Worker env bindings.
+ * @param {string} to Recipient email.
+ * @param {string} code Login code.
+ * @param {number} minutes Validity in minutes.
+ * @param {{fetchImpl?: function, timeoutMs?: number}} [options] Injectable
+ *   fetch and deadline, for tests.
+ * @returns {Promise<{ok: boolean, reason?: string, provider?: string, status?: number}>} Result.
+ */
+export async function sendLoginCode(env, to, code, minutes, options) {
+  return sendEmailMessage(env, { to, ...buildLoginCodeMessage(code, minutes) }, options);
 }

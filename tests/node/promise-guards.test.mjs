@@ -88,6 +88,14 @@ export const EGRESS = {
     "loadGoogleScript › createElement:script": [1, "Google's sign-in button, loaded when the account panel asks for it"],
     "loadGoogleScript › set:src": [1, "the same script's fixed address"]
   },
+  "js/admin-complaints.js": {
+    "load › VTAccount.request": [1, "the admin window's page of the Libro de Reclamaciones (GET), for the owner's account only"],
+    "press › VTAccount.request": [1, "the owner's answer to a Hoja, sent to the worker that records it, admin only"],
+    "resend › VTAccount.request": [1, "asks the worker to email a Hoja's copy to its consumer again, admin only"],
+    "exportAll › VTAccount.request": [1, "every page of the book (GET), for the owner's backup outside Cloudflare, admin only"],
+    "exportAll › set:href": [1, "that backup, downloaded from a blob: address on the device"],
+    "downloadLink a › set:href": [1, "one Hoja as text, downloaded from a blob: address on the device"]
+  },
   "js/admin-layouts.js": {
     "load › VTAccount.request": [1, "the admin window's layout counts (GET)"],
     "loadGlance › VTAccount.request": [2, "the admin window's health and layout glance (GET)"]
@@ -132,6 +140,13 @@ export const EGRESS = {
   },
   "js/boot-head.js": { "(top) › navigate": [1, "out of a frame another site put the page in"] },
   "js/frame-guard.js": { "(top) › navigate": [1, "out of a frame another site put the page in"] },
+  "js/libro.js": {
+    "post › fetch": [1, "the Hoja de Reclamación the consumer chose to file, to the worker's /v1/complaints; their own words, never a take"],
+    "applyEnglish › set:href": [1, "the privacy page's English section on complaints, a fixed address"],
+    "showErrors › set:href": [1, "the error summary's links to the fields on this page (#id)"],
+    "failed › set:href": [1, "a mailto: to the provider's complaints address the page states, when the worker could not take the Hoja: the consumer's own mail app sends it, if they choose"],
+    "setCopy › set:href": [1, "the consumer's copy of the Hoja, downloaded from a blob: address on the device"]
+  },
   "js/license.js": { "postJson › fetch": [1, "a licence key checked with the worker"] },
   "js/modes/class-kit.js": {
     "selfAssessHtml › html:input": [2, "the class lessons' two discomfort boxes, no address"]
@@ -141,6 +156,10 @@ export const EGRESS = {
     "renderBar › setAttribute:href": [1, "the consent bar's link to the privacy page"]
   },
   "js/reminders.js": { "downloadIcs › set:href": [1, "the calendar file the visitor downloads, from a blob: address"] },
+  "js/runtime-loader.js": {
+    "fetchRuntime › createElement:script": [1, "the exercise runtime, this site's own js/bundles/practice.js, fetched once the app is ready or an exercise is opened"],
+    "fetchRuntime › set:src": [1, "its address, read from the page's own <template id=\"vt-lazy-practice\">: a same-site file, nothing of the visitor in it"]
+  },
   "js/reports.js": {
     "mineSection button › VTAccount.request": [1, "the visitor's own bug reports (GET)"],
     "send › VTAccount.request": [1, "a bug report the visitor typed and pressed send on"]
@@ -350,6 +369,7 @@ export const REVIEWED = {
 /** The files that use the account module or ask whether the visitor is signed in, and why. */
 export const SIGN_IN_FILES = {
   "js/account.js": "the account itself",
+  "js/admin-complaints.js": "the owner's admin window, its Libro de Reclamaciones",
   "js/admin-layouts.js": "the owner's admin window, its layout counts",
   "js/admin.js": "the owner's admin window",
   "js/app.js": "the account panel, the header and the checkout's need of an account",
@@ -486,7 +506,8 @@ export const PLAN_USES = {
     startAccountTrial: ["openAccount:1", "the account's trial: someone not signed in is sent to the panel"],
     startLocalTrial: ["VTBilling:3 trialDaysLeft:1", "the browser's own trial, for a deploy with no sign-in"],
     openBillingPortal: ["VTBilling:1 getEntitlement:1", "the pricing dialog's Manage button, and a plan button over an open subscription: the portal of the rail that bills it, or where to find it"],
-    openCreemPortal: ["VTBilling:1 openAccount:1", "a Creem subscriber's portal, asked of the worker after a press to manage it or a refused checkout; a session ended elsewhere is sent to the account"],
+    openCreemPortal: ["VTBilling:1", "a Creem subscriber's portal, asked of the worker after a press to manage it or a refused checkout; what it says when there is none is answerPortalRefusal's"],
+    answerPortalRefusal: ["openAccount:1", "why no portal opened: a session ended elsewhere is sent to the account; an account that holds a subscription somebody else paid for is told only the payer can manage it, one that paid from its own unproved address is told to prove it with an emailed code (issue61), and nothing opens"],
     exportProgress: ["VTBilling:2 openPricing:1", "the progress export is Pro's: a free visitor is shown the plans"],
     bindBillingEvents: ["VTBilling:3", "redraws when the plan changes, and the return from a checkout"],
     bindBilling: ["#btn-export-progress:1 #btn-pricing:1 #btn-value-pro:1 #value-banner-cta:1 VTBilling:1 openPricing:2", "binds the header's Pro button, the progress board's and the trial note's, and the progress export, Pro's"],
@@ -591,6 +612,12 @@ export const ACCOUNT_USES = {
     followLicence: ["VTLicense:2", "the account itself: the licence follows the session another tab stored, as init hands it (QA-76)"],
     "(top)": ["VTAccount:1 getSessionToken:2 renderGoogleButton:2 signInWithGoogle:2 startEmailSignIn:2 vt_account_plan_v1:1 vt_account_session_v1:1 vt_pending_link_v1:1 vt_pending_links_v2:1", "the account's storage keys and its exports, with the checkouts paid while signed in that wait to be tied to the account"]
   },
+  "js/admin-complaints.js": {
+    load: ["VTAccount:2", "the owner's admin window: a page of the Libro de Reclamaciones, asked as the owner"],
+    press: ["VTAccount:1", "the same window: the owner records an answer to a Hoja"],
+    resend: ["VTAccount:1", "the same window: the owner sends a Hoja's copy again"],
+    exportAll: ["VTAccount:1", "the same window: the owner's backup of the whole book"]
+  },
   "js/admin-layouts.js": {
     load: ["VTAccount:2", "the owner's admin window: the layout counts, asked as the owner"],
     loadGlance: ["VTAccount:3", "the same window's summary"]
@@ -615,7 +642,7 @@ export const ACCOUNT_USES = {
     openSubscriptionRail: ["VTAccount:1", "the rail this account still has a subscription open on, as /v1/me last listed it; it asks nothing, opens nothing, and a guest has none. It words the header, the home card, the pricing dialog and the account panel as on hold, never selling a second, and picks where 'Manage or cancel' goes; on the way to practice it only words the home card and holds back its offer of Pro"],
     creemPortalOffered: ["VTAccount:2 signedIn:1", "whether 'Manage or cancel' can open a Creem portal: somebody signed in, whose customer the worker asks for, and a worker that has not said no; it asks nothing, and only the Manage route, drawn or pressed, and a plan refused for an open subscription read it"],
     catchUpAccount: ["VTAccount:2 VTSync:1 signedIn:1", "the tab shown again, signed in: the account asked again and a sync at most once a minute"],
-    answerCheckout: ["openAccount:1", "a plan's press that needs an account: the pricing dialog closes and the account panel opens, the plan kept so the panel can offer to pay without one where this browser cannot sign in (VG-88); only a plan's press, in the pricing dialog or the panel's offer to pay without an account, is answered here"],
+    answerCheckout: ["VTAccount:1 openAccount:1", "a plan's press that needs an account: the pricing dialog closes and the account panel opens, the plan kept so the panel can offer to pay without one where this browser cannot sign in (VG-88); a checkout paid and not yet confirmed (issue60) asks the account again so Pro shows when it lands; only a plan's press, in the pricing dialog or the panel's offer to pay without an account, is answered here"],
     answerOpenSubscription: ["VTAccount:1", "a plan's press refused because a subscription is already open: sent to manage it, or the account asked again so the plans stop offering a second; only that refusal reaches it"],
     openPricing: ["VTAccount:2", "the pricing dialog asks the account for its sign-in methods as it opens"],
     ask: ["VTAccount:1", "the European prices: the worker's health asked once the page is idle, with no session, for a visitor whose prices wait on it (VG-85); nothing waits on it and a failure is dropped"],
@@ -664,7 +691,8 @@ export const ACCOUNT_USES = {
     watchAccountChanges: ["VTAccount:1 VTSync:2", "redraws the panel, the header and the home card when the account or its record changes"],
     startTrialFromPricing: ["VTAccount:2", "the pricing dialog's trial button: an account's trial, or the browser's own"],
     startAccountTrial: ["VTAccount:1 openAccount:1 signedIn:1", "the account's trial: someone not signed in is sent to the panel"],
-    openCreemPortal: ["#btn-manage-billing:1 VTAccount:3 getSessionToken:2 openAccount:1", "'Manage or cancel' on Creem: the worker asks Creem for this account's own portal, opened only for the session that pressed, and a session gone sends them to the account panel; only that button, a plan drawn to manage an open subscription, or a plan the worker refused for one reaches it"],
+    openCreemPortal: ["#btn-manage-billing:1 VTAccount:3 getSessionToken:2", "'Manage or cancel' on Creem: the worker asks Creem for this account's own portal, opened only for the session that pressed; only that button, a plan drawn to manage an open subscription, or a plan the worker refused for one reaches it"],
+    answerPortalRefusal: ["openAccount:1", "a Manage press with no portal: a session gone sends them to the account panel, the only way on; reached only from openCreemPortal's answer"],
     linkReturnedCheckout: ["VTAccount:1 signedIn:1", "a checkout paid while signed in is tied to the account, only on the way back from a paid checkout; nothing waits on it"],
     paintManageBilling: ["#btn-manage-billing:1", "shows the account panel's 'Manage or cancel' button only to whoever pays on a rail it can manage; it only draws"],
     bindBilling: ["#btn-manage-billing:1 #btn-start-trial:1", "binds the pricing dialog's trial button and the account panel's 'Manage or cancel'"],

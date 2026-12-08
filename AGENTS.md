@@ -219,10 +219,20 @@ names, `.cjs`, `.ts`, baseline growth against a git ref, an unresolvable or
 empty ref, a pasted copy of an exempt function, misbound and swallowed waits).
 
 Edited a script or stylesheet a page loads? Run `npm run assets:bump`: it
-gives each changed file a new `?v=` in every page and records its hash in
-`qa/asset-manifest.json`. `npm run lint` fails on a file whose content
+rebuilds the bundles (`qa/build-bundles.mjs`, members listed in
+`qa/bundles.json`), gives each changed file a new `?v=` in every page and
+records its hash in `qa/asset-manifest.json`. `npm run lint` fails on a
+bundle that is not what its members build to, and on a file whose content
 changed under the same version (GitHub Pages caches for ten minutes, so a
-visitor would run new HTML against an old script).
+visitor would run new HTML against an old script). index.html runs
+`js/bundles/core.js`, not `js/app.js`: a browser test that holds, breaks or
+drops one script routes its bundle with `tests/helpers/bundles.js`
+(`routeMembers`), since a route on the member's own address never fires
+(`tests/node/bundle-routes.test.mjs` refuses one). The exercise runtime
+(`js/bundles/practice.js`) arrives after the app is ready: a test that reads
+its globals (`VTPracticeModes`, `VTViz`, ...) before opening an exercise
+waits for it with `runtimeReady(page)` from the same helper. See
+[docs/71](./docs/71-FIRST-LOAD-BUNDLES.md) for the first-load budget.
 
 Every page carries the same Content Security Policy meta. An inline
 `<script>` needs its sha256 in `script-src` (`tests/node/csp.test.mjs` says

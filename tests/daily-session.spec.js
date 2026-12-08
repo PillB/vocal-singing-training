@@ -7,6 +7,7 @@
  * rather than only asserting the first step opens.
  */
 const { test, expect } = require("@playwright/test");
+const { runtimeReady } = require("./helpers/bundles");
 
 const BASE = process.env.BASE_URL || "http://127.0.0.1:8765";
 
@@ -64,6 +65,8 @@ async function boot(page, lang = "es", query = "") {
   }, lang);
   await page.goto(BASE + "/?t=" + Date.now() + query, { waitUntil: "domcontentloaded" });
   await page.waitForFunction(() => !!window.VTApp && !!window.VT_DAILY_SESSION);
+  // The exercise runtime arrives after the app is ready (js/runtime-loader.js); these tests read its modes
+  await runtimeReady(page);
 }
 
 test.describe("Prepared daily class session", () => {

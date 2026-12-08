@@ -4612,6 +4612,28 @@ footer.app-footer a[data-lang-link][aria-current="true"] {
   text-decoration: none;
 }
 
+/* The Libro de Reclamaciones: its own line, the book drawn beside the name, in
+   the text colour rather than the footer's muted grey, so it is found at a
+   glance (DS 011-2011-PCM Anexo III asks for the book to be visible, not only
+   present). One tap target, at least the tap floor in both directions. */
+footer.app-footer .footer-libro {
+  margin: 0.4rem 0 0;
+}
+footer.app-footer .footer-libro a {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: var(--min-tap);
+  padding: 0 0.2rem;
+  color: var(--text);
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+footer.app-footer .footer-libro-icon {
+  flex: none;
+  color: var(--accent);
+}
+
 .two-col {
   display: grid;
   grid-template-columns: 1fr 1fr;

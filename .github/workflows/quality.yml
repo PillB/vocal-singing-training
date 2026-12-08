@@ -35,7 +35,7 @@ jobs:
     with:
       target: cloudflare-preview
 
-  # Run affected integration flows before the longer core/mutation dependency.
+  # Run affected integration flows independently of the core and mutation suites.
   integration-focus:
     runs-on: ubuntu-24.04
     timeout-minutes: 12
@@ -152,11 +152,10 @@ jobs:
       - name: Mutation check (the light Node sets, every planted defect must turn a test red)
         run: node qa/mutate.mjs pitch lint coaching sets ledger mpPaid claims path curriculum
 
-  # Isolated Node sets, one job each, after the contracts they mutate are green. They need no
+  # Isolated Node sets, one job each, each checks its own unmutated baseline. They need no
   # browser. tests/node/mutation-matrix.test.mjs holds every Node job's estimate (its mutants at CI's measured
   # seconds per mutant) under half its limit, so a set that grows past it turns that test red before CI cancels it.
   node-mutation:
-    needs: contracts
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     strategy:
@@ -174,7 +173,6 @@ jobs:
         run: node qa/mutate.mjs ${{ matrix.set }}
 
   browser-contracts:
-    needs: contracts
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
@@ -216,7 +214,6 @@ jobs:
   # The class lessons' analytics events (lessonevents) have a job of their own: lessonsui was cancelled at
   # 30 minutes on 2c6ab6e with 20 of them spent on its baselines and 55 mutants judged (PR #67).
   mutation:
-    needs: contracts
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
@@ -249,7 +246,6 @@ jobs:
           if-no-files-found: ignore
 
   safari-audio:
-    needs: contracts
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     env:
@@ -276,7 +272,6 @@ jobs:
           if-no-files-found: ignore
 
   browser:
-    needs: browser-contracts
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     strategy:
@@ -408,7 +403,6 @@ jobs:
   # rather than letting another two scheduled runs fail before investigation.
   sweep-smoke:
     if: github.event_name == 'pull_request'
-    needs: contracts
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
@@ -439,3 +433,21 @@ jobs:
             qa/geometry/
             qa/screenshots/
           if-no-files-found: ignore
+
+  # Required PR aggregate: skipped/cancelled jobs are not evidence of success.
+  # Independent suites run even when another suite fails; mutation sets still
+  # require their own green baseline. Keep this check required in branch protection.
+  ci-completion:
+    if: ${{ always() && github.event_name == 'pull_request' }}
+    needs: [contracts, integration-focus, perf-budget, safari-layout, node-mutation, browser-contracts, mutation, safari-audio, browser, sweep-smoke]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Reject incomplete PR job families
+        env:
+          NEEDS_JSON: ${{ toJSON(needs) }}
+        run: node qa/ci-completion.mjs

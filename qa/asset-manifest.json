@@ -28,8 +28,8 @@
     "sha": "0a5dad60cea0a576"
   },
   "js/account.js": {
-    "v": "20261207g",
-    "sha": "f51544ec85a66991"
+    "v": "20261208a",
+    "sha": "8b1523da11f3a74a"
   },
   "js/admin-complaints.js": {
     "v": "20261207d",
@@ -56,12 +56,12 @@
     "sha": "d96695d2809b4884"
   },
   "js/bundles/core.js": {
-    "v": "f917feb3af18432a",
-    "sha": "f917feb3af18432a"
+    "v": "4bc28a05417f36d4",
+    "sha": "4bc28a05417f36d4"
   },
   "js/bundles/practice.js": {
-    "v": "aa24b112bfd41f21",
-    "sha": "aa24b112bfd41f21"
+    "v": "419835add948a50d",
+    "sha": "419835add948a50d"
   },
   "js/experiments-config.js": {
     "v": "20261121a",

@@ -1,5 +1,80 @@
 # Release ledger — 2026-11-26
 
+## 2026-12-07 — Study and consent kit (no product code)
+
+Source: main `1421c88`. Gap: no learner, teacher or phone has measured the app
+(critic gap 4); no consent, retention or labelling rule existed for the
+recordings a pilot needs. Added [docs/study/](study/README.md) (wave 0
+protocol and sheet, consent form es/en, Gebru datasheet, teacher rubric,
+labelling guide, subgroup list), the pilot protocol
+[docs/69](69-PILOT-PROTOCOL.md) (68 is taken by PR #73) with a validator, and
+`qa/eval/` agreement statistics, randomisation and checkers. Oracles are
+external: Shrout & Fleiss 1979 (ICC(2,1) .29, interval [.019, .76]),
+statsmodels/pingouin/scipy fixtures, Bland & Altman 1986, printed F/t tables.
+First outside check of a scorer ([PESnQ](study/pesnq-check.md), pre-registered
+before the run): the app's in-zone share against 5 judges' mean overall rating
+is r = -0.01 (95 % CI -0.45 to 0.43) while the judges agree at mean pairwise
+r = 0.82, the paper's figure: below one judge. Root cause, found after the
+run: the singers sang unaccompanied in their own key (16 of 20 more than a
+semitone from the reference), which an absolute target scores as wrong. Post
+hoc only, with each singer's key removed: r = 0.86 (0.67 to 0.94), a
+hypothesis for the pilot's labelled clips, not a result.
+Consent: Pablo approved the form on 7 Dec and asked to leave it inactive while
+testing; one switch (`consent.status` in the wave 0 protocol) now governs it,
+wave 0 sheets take a spoken OK and stay anonymous until it is on, and a test
+keeps the switch and the form's status line in step.
+Mutation set `study` (ST1-ST56, `qa/eval/mutate-study.mjs`) runs inside
+`test:core` on temporary copies. Found and fixed in the harness itself: a
+nested `node --test` inherits `NODE_TEST_CONTEXT` and exits 0, so every
+mutant "survived" until the child's environment dropped it; a self-check
+test now plants a red child run. Red-team record (five passes, four legibility passes, root causes, drift):
+[docs/study/red-team-2026-12-07.md](study/red-team-2026-12-07.md). Found and
+fixed there: singer codes leaking through the result file's paths, unsupported
+"Singaporean"/"studio" wording, no read-aloud or take-home offer on the consent
+form, *tú* in the wave 0 script. Trade-offs and remaining human gates
+(counsel, Pablo's sessions, teachers, the pitch check of thread 7) are in
+[docs/study/README.md](study/README.md). Shared paths touched: this ledger only.
+
+## Libro de Reclamaciones — 2026-12-07
+
+Branch `claude/project-thread-xiyh5p` adds the virtual complaints book Peru
+requires of a provider that sells online ([docs/70](70-LIBRO-DE-RECLAMACIONES.md)).
+It is built and off: filing needs the provider's details, the
+`COMPLAINTS_KEY` secret and an email provider, which only the owner can give.
+
+| Target / oracle | Observed result and evidence |
+| --- | --- |
+| Worker contract | `complaints.test.mjs` LR1–LR23 green on a real SQLite through the router; whole worker and Node suites green (`npm run test:core`). |
+| Mutation | 23 worker mutants (ledger set, under 0.7 s each) and 17 page/admin mutants (`libro` set) killed, plus UL61 in `lang`. The first print mutant survived because the form is already hidden on the result step (an equivalent mutant); it was replaced by one the print test can see. |
+| Browser | `tests/libro.spec.js` LRP1–LRP10 green against the worker's own `handleRequest`; the specs touched by the footer, Pro window, privacy, terms, guide and admin changes rerun. |
+| Observed root causes found while building | An emailed answer sealed after sending could reach the consumer and never be recorded (fixed, LR22); a second answer by email was sent before being refused (fixed, LR16); the English form left half a sentence in Spanish (fixed, LRP7); the document line printed "Pasaporte / CE"; the form could mail any stranger's inbox a copy of every Hoja filed with it (capped at three a day, LR23). |
+| Shared-path regressions | The privacy page's "named above/below" pointer check read only the first link to the recipient list; it now checks every one, and the new paragraph is held to it. The "English" link lookup on side pages was made exact. |
+| Simulated source drift | The page's provider block against the worker's vars, and the page's legends against the worker's (`libro-config.test.mjs`, LC2, LC3). |
+
+## 2026-12-07 — Payment reconciliation and revenue from the server
+
+Source: main `1421c88`. Evidence: the November quality audit's asks 4 and 5.
+Nothing pulled from Creem or Mercado Pago, so a dropped webhook was invisible
+by construction, and the only revenue signal was the browser's own
+`pro_paid_first` event.
+
+What changed: a second cron (09:47 UTC) reads both providers' subscriptions
+and transactions, replays them through the webhook's own mapping on an
+in-memory copy, and writes a finding where the customer's answer or the
+subscription's state would change; a day later it turns the health probe
+503 and the health-ping issue names the remedy. The same read writes one
+append-only `revenue_events` row per charge, refund and chargeback, and
+`GET /v1/admin/revenue` reports money, refund rate, trial-to-paid cohorts
+and churn with their intervals. Design, routes rejected and trade-offs:
+[docs/68](68-PAYMENT-RECONCILIATION-AND-REVENUE.md). VG-150 and VG-151
+closed, VG-152 (no admin panel for either) opened.
+
+Verified here: the worker suite, the health-ping suite, lint, and 27 new
+mutants killed (REC1–REC17, REV1–REV8, HP1, HP2). Not verified: any call to the
+live provider APIs. Gate before payments open: deploy, run
+`POST /v1/admin/reconcile` once with real keys and read its `errors`
+([docs/53](53-DEPLOYMENT-OWNERSHIP-AND-RECOVERY.md)).
+
 ## 2026-12-07 — The pitch detector on real singing (Vocadito)
 
 Source: main `1421c88`; detector files unchanged. Evidence: a world-class-bar
@@ -1040,3 +1115,360 @@ anchors; six shards kept with #66's reasons. Simulated source drift: a
 rehearsal on #68's previous head found these four, plus two mutant anchors
 #66 moved (B327, LK32) and an atlas key with no owner (`vt_cls_say_v1`), so
 the fixes were written once and replayed here (docs/65 section 13).
+
+## 2026-12-07 — issue60 (checkout race) and issue61 (portal authorisation)
+
+Branch `claude/project-thread-omb5up`, base `main` `1421c88`. Both payment
+release blockers reproduced red on that base before any fix, with independent
+oracles (what leaves the worker for Creem, and who ends up holding what):
+
+```text
+CA1 two overlapping presses, one account: Creem asked 2 times (main) -> 1 (fix)
+CA2 both checkouts paid: 2 subscriptions linked (main) -> 1 (fix)
+CA3 two accounts at once: 2 checkouts on both (positive control, green on both)
+BA1 another verified account holding a copied licence: portal 200, Creem asked (main) -> 403 payer_unverified, 0 calls (fix)
+BA2 the payer linking afterwards: 409 (main) -> 200, Pro moved back with an audit row (fix)
+```
+
+Root causes. issue60: the checkout handler read "no open subscription" and
+then asked Creem, with nothing held in between, so two requests both passed
+the read; a per-account row taken atomically before the call (`INSERT ...
+ON CONFLICT(account_id) DO NOTHING` on `checkout_attempts`, primary key on
+the account) is the hold. issue61: one table answered two questions, who may
+use Pro (a bearer licence, first come) and who may manage the payer's card
+and invoices; billing authority is now its own table (`license_payers`),
+written only from the provider-signed buyer address (kept as an HMAC,
+`payer_evidence`) matched exactly to the account's own address, and only once
+the account has proved that address (an emailed code, or Google on Gmail).
+
+Routes compared before execution and rejected, with the reason an expert
+would give: a Durable Object lock (a new binding and cost for what D1's single
+writer and a primary key already give); a KV lock (eventually consistent, not
+atomic); a browser-only debounce (another tab or device still races);
+superseding a payable checkout (Creem has no API to expire one, so the first
+page stays payable); trusting the checkout's opener as payer (a forwarded page
+is paid by someone else, whose card the portal would show); folding address
+aliases (dots and `+tags` are not the same mailbox everywhere); a Google
+`email_verified` alone off Gmail (Google says it is not authoritative there);
+an operator setting payers by hand (no proof, and it does not scale).
+
+Trade-offs stated: one payable checkout per account, so a buyer who wants the
+other plan or currency waits until Creem expires the first (VG-143; the owner
+chose this over a second page and a refund on 2026-12-07); a gift keeps Pro with the account whose checkout was paid
+and billing with the payer, who has no Manage button yet (VG-140); a Google
+sign-in off Gmail needs one emailed code before billing (VG-142); aliases and
+other addresses use Creem's own sign-in; the address fingerprint key derives
+from the signing key until `LICENSE_ID_KEY` is set (VG-141); a request that
+dies after taking the hold blocks that account's checkout for at most the
+30-second lease (`checkout_pending`); a retry after a lost answer sends the
+same `request_id` and body, but Creem does not document deduplication, so it
+may keep an unreachable second page that nobody was ever given.
+
+Shared paths checked: the webhook bind (`bindCheckoutRef`, CK3, CK4, CK12),
+the currency checks (CK40, CK41), the sweep (open attempts and their
+references are kept while payable, CK12d), housekeeping, the promise guards,
+and twenty browser specs on the pricing, checkout, portal, console and
+session paths.
+
+Simulated source drift. SQL text of the hold changed: CA10 goes red with its
+own diagnostic ("precondition: the webhook ran in that window") and CA11 red,
+instead of passing without exercising the window. Creem sending the customer
+as a bare id (no buyer address): the payment and Pro are kept, billing goes to
+no one, the portal refuses with no call, and the new `payer_evidence_missing`
+health flag tells the operator (BA15). A page older than the worker meets the
+new 409 reasons as its generic "could not open" toast, never a navigation; a
+page newer than the worker, or an unknown `recovery`, falls back to Creem's
+sign-in wording.
+
+Five red-team passes (attack, defence, retest). Malformed and adversarial
+input: the browser naming a customer, an address or an account is ignored
+(BA10); a bearer naming its own checkout beside another licence borrows no
+proof (BA12). State and race: overlapping presses, a webhook inside the window
+(CA10), an overtaken request's late answer (CA7), duplicate, inverted and late
+events (CA12, CA13, CK4), concurrent claims (BA8). Accessibility and
+occlusion: a refused keyboard press dropped the focus to the page; fixed, the
+button gets it back (B337). Numerical and scientific: the lease (30 s) is over
+three times Creem's 8-second timeout; Google's authority rule taken from
+Google's own documentation, not from `email_verified`. Integration, privacy
+and CI: only a keyed HMAC of the buyer address is stored (the privacy page
+says so, es and en); a portal refusal never calls Creem; the portal told a
+buyer whose own address was unproved that somebody else paid, fixed with
+`recovery: email_code` (BA14, B336, B336b); a pre-existing account-join gap
+found on the way is logged, not widened (VG-144).
+
+Four aesthetic passes on the two longest new messages, screenshots at
+1280x800, 375x667 and 640x400 CSS px (the 1280 layout at 200 % zoom), es and
+en: the toast is 420 px wide on desktop and zoom, 337 px on the phone, at most
+163 px tall, with no horizontal scroll, and the pressed button stays in view.
+Keyboard: Enter on the focused button; focus kept (B337). Reading time: the
+toasts are up to about 225 characters, so they stay 11 s and 12 s, the
+toast's own rate of 1,5 s plus 50 ms a character, which its 8 s default
+would cut. Colour and animation are the existing toast's, unchanged.
+
+Results on the final tree: `npm run lint` passes (no new function over
+complexity 15). `npm run test:core`: 1,703 tests, 1,698 pass, 4 existing
+payment TODOs, 1 fail: the mutant-anchor audit, because the portal refusal
+was split out of `openBillingPortal` under B161's anchor; B161 was re-anchored,
+the audit rerun green and B161 still kills. The worker suite: 980 tests, 976
+pass, 4 TODOs. Twenty browser specs on the pricing, checkout, portal, console
+and session paths: 482 passed on Chromium. Mutants: 34 worker and 9 page
+mutants for this change, all killed. Not verified here: exact-head hosted CI,
+WebKit and Firefox, the Creem sandbox, and a live deployment; checkout stays
+off until those pass.
+
+Hosted CI on `c82f3c3` (`contracts`, run 47848072864): core 1,703 tests, 0
+fail; the ledger mutant set had one survivor, CK26 (the open-subscription
+check before the hold removed). Root cause: the new check after the hold
+refuses a fresh request the same way, so the old oracle no longer told them
+apart; but the first check also guards the account's still-payable checkout,
+which is handed back (`resumed`) before any hold. A subscriber who linked a
+payment-link purchase meanwhile was handed that payable page again under the
+mutant. New test CA14 asserts 409 `subscription_open` and no page; CK26 now
+names it and is killed. My earlier local subset (CA, BA, CK3, CK4, CK12,
+CK33) missed it; the full ledger set (256 mutants) is now run locally and all
+are killed. The sweep mutant was renamed CK12d, after the test it turns red
+(CK12b was taken: the id audit `tests/node/mutant-ids.test.mjs` caught it).
+
+Merged `main` `a0510fe` (#69) into the branch. The only conflicts were asset
+versions, which were taken from this branch and then bumped again from content.
+#69 had taken B322 to B324, which the id audit caught, so this branch's page
+mutants are now B330 to B337 and B336b. On the merged tree: lint passes, the
+worker suite has 982 tests with 978 passing, the ledger set (256 mutants), the
+nine page mutants and #69's B322 to B324 and B161 are all killed, and five
+checkout and portal browser specs pass (59 tests).
+
+Against the worker deployed now (the site deploys on merge, the worker only
+on Pablo's redeploy). Live `/v1/health`, 7 December, 19:00 UTC: Google sign-in
+on, email sign-in off, no Stripe or Mercado Pago, and no Creem checkout fields
+at all (that worker predates main's Creem routes). The page ships
+`apiCheckout: false` with empty Creem links (`js/billing-config.js`), so on
+the live site no press reaches `/v1/me/checkout`, the new 409 answers are
+never shown, and Manage is drawn only for an account holding a Creem licence,
+of which none exists. Nothing on the live page breaks before the redeploy; the
+keyboard-focus fix needs no worker. The privacy page describes a fingerprint
+the redeployed worker keeps; the deployed one has no Creem buyer to keep.
+Found on the way: with email sign-in off, the `email_code` answer would have
+told an unproved buyer to sign in by a code that never comes. The worker now
+answers `creem_own` there (Creem's sign-in with that same address), with its
+own toast (BA16, B338). Trade-off: until email sign-in is configured, only
+Gmail accounts manage billing from the app; everyone else uses Creem's sign-in.
+
+Group 3 start (7 December, the grouped merge Pablo chose): merged group 2's
+tip, #72 `344b655`, into this branch. Conflicts were asset versions (taken
+from #72, then bumped again from content), the ledger, the atlas and the
+gap-registry changelog (both sides kept), and B161 and B162: B161 keeps this
+branch's `portalRefusal` anchor and B162 takes #72's `forget({ refused: true })`.
+On the merged tree: lint passes; `npm run test:core` 2,179 tests, 2,175 pass,
+0 fail, 4 TODO; the worker suite 984 tests, 980 pass; the ledger set (257
+mutants), B161, B162, B330 to B338 and B336b are all killed; eight checkout,
+portal and session specs pass 126 on Chromium.
+
+## 2026-12-07 — First load: bundles, a lazy exercise runtime, a CI budget
+
+See [docs/71](71-FIRST-LOAD-BUNDLES.md) for the measurements, the design and
+every trade-off. Base main 1421c88.
+
+Observed root cause: index.html ran 57 parser-blocking scripts, each a
+request, a parse and an evaluation before the first draw. On Lighthouse's
+slow 4G as DevTools applies it with a 4x slower CPU (h2 + gzip, median of
+five cold loads after a warm-up) main was ready after 8.9 s with 983 KB of
+gzip JavaScript asked for before ready. Built into a core bundle, a
+stylesheet bundle and an exercise runtime fetched after ready, the same
+measure reads 3.25 s (3.20-3.27) and 300.9 KB (budget 3.5 s, 600 KB). Measured routes
+rejected: one bundle with the runtime (5.77 s), stylesheets left as 13
+files (3.54 s), `defer` (DOM ready unchanged at 3.24 s, and the cover let go
+0.2 s before the app had run).
+
+Shared-path regressions found and fixed in this round: an English visitor's
+hold let go when billing-config.js failed before the strings' bundle had
+run (boot-head now waits for the parser); boot-head.js queued behind the
+core bundle on HTTP/2 (preloaded first; HTTP/2 and HTTP/3 send scripts of
+one priority in request order); a literal `<body>` in a head comment ended
+the trickling test server's head; the admin stylesheet test and nine browser
+routes still aimed at member addresses that no longer fire (a static guard,
+tests/node/bundle-routes.test.mjs, now refuses one); tests that read the
+runtime's globals before it arrived; and a tab opened before a deploy that
+would have run the new runtime against the old app (every script bundle
+now records its build; the runtime runs only on its own, and asks for a
+reload otherwise).
+
+A race the final full run surfaced: checkout-link-owner's "a session
+refused (401) ..." case failed 2 of 9 repeats here (0 of 9 on main in this
+container). Traces showed /v1/me and /v1/claim leaving together on the next
+load; when the claim answered second, the licence it stored was never
+linked, because the held licence was linked only while the account's
+answer was adopted. A real network delivers the two in either order. Main
+fixed the same race independently in PR #69 (js/account.js
+watchLandedLicences, tests that hold the claim, mutants B322-B324), which
+also saw it in CI on main. This branch's own fix was dropped in the merge
+of main in favour of that one; the 401 case and #69's tests pass on the
+merged tree.
+
+A shared-path regression CI found after the merge: the macOS WebKit job's
+"native select regression must be detected" step (qa/check-safari-selector.sh)
+plants SL1 in css/site-version.css and expects the device test to fail. That
+stylesheet is now a member of css/bundles/app.css, so the planted rule never
+reached the page: all 79 layout tests passed, SL1 "survived" and the job
+read red for a defect it never saw. The check now plants through
+qa/mutate.mjs plantMutant (the edit, then the bundles rebuilt, as tryMutant
+does for a browser mutant) and builds them back when it puts the source
+back. Locally the planted rule is in the rebuilt bundle and the tree comes
+back clean; tests/node/mutant-rebuild.test.mjs holds it with the control
+that a member written alone leaves the bundle unchanged, and MR3 (lint set)
+is killed. The WebKit run itself is CI's: this container has no WebKit.
+
+Group 3 of the merge train (#75's 26ed0f6 merged in, which holds main with
+#66 and every code PR through #75): the scripts and stylesheets those PRs
+added to index.html became bundle members (`js/voice-type.js`,
+`js/voice-share.js` and `js/voice-finder.js` in core, before boot-ready as
+they ran; the seven `js/modes/*` lessons in the lazy runtime after
+practice-modes; `css/voice-finder.css` and `css/scenes/class.css` in the
+stylesheet bundle), and the bundles were rebuilt once. The same gate then
+read 3.60 s (3.51-3.69) and 349.4 KB, over the 3.5 s asked: 48.5 KB more to
+run before ready, about 7 ms per KB. The finder alone moved off the first
+load measured 3.45 s, too thin, and its button is in the hero. Pablo chose
+to land the group with the time budget at 3.7 s and win the 0.1 s back
+next (docs/71 "The budget"); tests/node/perf-budget.test.mjs holds the new
+number with a control at the budget.
+
+Group 3's tip run (#81 at 82d3807) was red on the boot mutation set: its
+baseline found no tests, because this branch renamed "the guard holds when
+a script late in the page cannot be fetched" to "... a script before the
+strings ..." and D72 still asked for the old name. With the name fixed, D72
+survived: since js/boot-head.js waits for the parser before letting go
+(D98, killed by the same test), js/i18n-early.js has ended the hold by
+then, and the element check D72 deleted changed nothing a test could see.
+With Pablo's approval the check is gone and D72 is retired (qa/mutate.mjs
+says why). Every mutant name filter on the boot, runtime-gate and
+catalog-regression specs was listed against its spec (40 pairs, each finds
+a test), and the boot set ran whole on the fixed tree: 74 of 74 killed.
+
+Simulated source drift: a member edited without a rebuild fails
+`npm run lint` (`qa/build-bundles.mjs --check`) by name, on a tree of its
+own in tests/node/build-bundles.test.mjs; a browser mutant on a member is
+judged on a bundle rebuilt from it and the tree is rebuilt after
+(qa/mutate.mjs needsRebuild, tests/node/mutant-rebuild.test.mjs).
+
+Mutants (all killed): BB1-BB12, RL1-RL7, PB1-PB4, PS1-PS2, BH1-BH5,
+MR1-MR3 (lint set) and D89-D99 (boot set), with D34, D55, D56, D79-D82
+re-anchored on the bundled page. Full Chromium suite before the last fixes: 2,406 passed, 25 failed. Twenty-four were tests that read the exercise runtime before it arrived, a deep link under a held clock, and the egress control's choice of file; fixed, their 13 files rerun: 251 of 253 pass, and runtime-gate 6 of 6. Of the two left, the toast placement case passes alone (its file was edited mid-run), and the sound-paused banner at 320x568 fails the same way on main 1421c88 in this container (pre-existing, environment-dependent geometry; not touched here). s14 staccato failed once under full-suite load and passed on rerun. The full run on 9056f4d: 2,431 passed, 2 failed, the banner case above and the claim race below.
+
+Red-team passes: (1) failure paths: a member that throws, a bundle that
+fails, a runtime that fails, is slow, or is of another build; (2) ordering:
+CSP before preloads, preload order against h2 priorities, the last open
+wins, navigation cancels; (3) tests that could pass holding nothing: member
+routes, holds served whole, a mutant judged on a stale bundle; (4) privacy
+and data: Save-Data skips the prefetch, nothing new leaves the page;
+(5) measurement validity: the drawn guard, the median of five, Kbps against
+bytes, a CPU index per runner. Aesthetic passes: the loading word's timing
+(300 ms, so a cached runtime never shows it), its wording in both
+languages, the boot cover held over an exercise address so the home never
+flashes, and the tour kept off an exercise the address asked for. These
+are browser-test and reading passes, not device or human sign-off.
+
+Sources: [pmeenan/http2priorities](https://github.com/pmeenan/http2priorities),
+[HTTP/3 prioritization (perfplanet)](https://calendar.perfplanet.com/2022/http-3-prioritization-demystified/),
+Lighthouse `core/config/constants.js` (throttling), [MDN reportError](https://developer.mozilla.org/en-US/docs/Web/API/reportError).
+
+## 2026-12-07 — Offer and launch pack, phase 1 (docs/launch)
+
+Source: main at 1421c88. Screen: none (docs, data, scripts and Node tests; no
+page, script or stylesheet a page loads was edited). Evidence date and method:
+read on 7 Dec 2026 from the repository, the project's 22 Sep money report and
+the pending-fixes report; prices and fees re-read from the vendors' pages
+(sources in docs/launch/04).
+
+| Item | Actual before | Expected | Root cause | Shared paths |
+|---|---|---|---|---|
+| Trial length tied to the terms | `freeTrialDays: 14` passed every Node test (only the asset-stamp check saw the file change); `DEFAULT_TRIAL_DAYS = 14` caught only by literal 7s in the worker's own tests | Any trial length that differs from the terms (es, en, description), privacy (es, en), the config, the worker default or `wrangler.toml` fails | Four owners of one number, no test reading the promise | billing-config, grants.js, wrangler.toml, terms, privacy |
+| Refund window | 14 in each language, tied to nothing | Terms es = en = offer guarantee = outreach messages | Same | terms, outreach copy |
+| Break-even | 22 in a report with no script; 17 in the gap register | Recomputed from `js/billing-config.js`; a planted price moves it to the report's own figure | Number held in prose | billing-config prices |
+| Outreach bar | None | Committed before the first message, read only at planned looks | Not yet designed | none |
+
+Rejected routes: copying the prices into the money model's JSON (refused by
+`modelErrors`: a copy goes stale); asserting the trial length against a literal
+7 (the worker's tests already do, and a deliberate change edits them too);
+deciding the outreach whenever the interval clears the bar (peeking inflates
+false go); a git-only pre-commit check (squash merges rewrite dates, so the bar
+also carries `committedAt`, and the docs say to merge before the first
+message).
+
+Trade-offs: the bar (5% yes at price, looks at 100 and 200, 97.5% Wilson) is a
+judgement, stated as one; Bonferroni over two looks is conservative. The model
+keeps the September exchange rate (3.378) to reproduce that report; 3.446 is
+one flag away. Cost-sheet lines marked "assumption" are unverified. The
+Hormozi 2x client-financed rule is recalled from the book, so both 1x and 2x
+are printed. The outreach phone/email screen can refuse a song title with a
+long run of digits.
+
+Negative controls and mutants: 30 new Node tests, each red-path control
+written beside its green case; OF1 to OF17 in the claims set of
+`qa/mutate.mjs`, all killed (39 mutants, 0.15 s each). Red-team passes:
+malformed input (empty, BOM, wrong header, 2026-02-30 accepted by Date.parse:
+fixed, OF17), state and order (yes before reply, paid without yes, duplicate
+ids, bar dated or changed after the first send), accessibility (docs only:
+tables with headers, no colour), numbers (every figure in the memo and the
+money doc regenerated from the script; the doc block fails when stale), and
+integration and privacy (no names, phones or emails in the public log;
+`*.private.csv` ignored; no secret, account id or production change).
+Aesthetic passes: markdown read on desktop and narrow width (the option table
+scrolls on a phone), Spanish accents and «» quotes checked, no locale mix in
+the messages.
+
+Run: `npm run lint` pass; `npm run test:core` 1,705 tests, 1,701 pass, 0 fail,
+4 known payment TODOs; `node qa/mutate.mjs claims` 39 of 39 killed. Not run:
+browser suites (nothing a page loads changed). Remaining gates: Pablo's dated
+row in docs/41, the outreach itself, counsel's answers, and phase 2 (erasure,
+records of processing, event allowlist, age 14, incident runbook) after PRs
+#72 to #75.
+
+### 2026-12-07, addendum — the founding price decided and given a validation bar
+
+Source: the same branch, after Pablo answered the price card in words ("use a
+price that is profitable", then "research and validate"). Screen: none. Evidence
+date and method: read on 7 Dec 2026 from the September money workbook (project
+files, private), docs/35, docs/48 and `qa/customer-research/`, plus Adapty's
+and RevenueCat's 2026 reports, Spotify Peru and El Peruano (sources in
+docs/launch/01).
+
+| Item | Actual before | Expected | Root cause | Shared paths |
+|---|---|---|---|---|
+| Founding price | Option B (S/ 14.90) recommended by docs/41's one-month rule | Option A's config prices, recorded in docs/41 and `offer.v1.json`; the messages, the bar and the counsel clause follow the config | The rule measured a feature deadline, not profit | billing-config prices, outreach copy |
+| Price scan | A constant-elasticity scan that the workbook never used | The workbook's own straight-line demand, eight of its cells checked | Built before reading the workbook | money model |
+| Validating the price | Nothing could move the founding price | `lower_price_share`: S/ 14.90 only if over 26.78% of yeses come only at S/ 14.90, recomputed from the config | No step-down measure | outreach bar, log, report |
+| Decision record | Header with no row | Pablo's dated row, tied by a test to the offer file | Decision pending | docs/41 |
+
+Rejected routes: keeping the constant-elasticity scan (it disagreed with the
+workbook Pablo already reads, 1.08 against 1.46; both thresholds are now
+printed, the line first); a step-down bar on elasticity (it needs a demand
+shape; the share of new buyers needs none); asking S/ 14.90 of everyone (it
+would teach people who said yes that a lower price exists, and it is an
+offer in all but name); a symmetric price-check rule (lowering is cheap and
+raising breaks the founding promise, so ties keep S/ 19.90).
+
+Trade-offs: the check is read on stated intent at 10 and 20 yeses, so it
+catches only a large miss; hearing S/ 19.90 first inflates yeses at S/ 14.90,
+which biases toward the cut that the rule already resists; docs/41's critique
+of Pro as a convenience bundle is unanswered, and a failed first bar may mean
+the bundle rather than the price; the Peru-only figure (26.78%) ignores the
+yearly plan, which moves it to about 26.5%. RevenueCat's price-tier conversion
+compares different apps and is cited as context, not as this product's
+elasticity.
+
+Negative controls and mutants: 10 new or rewritten Node tests (workbook
+cells, both thresholds where the scan's totals cross, the bar recomputed from
+the config with a planted S/ 24.90, price-check looks at 10 and 20 with
+Python-computed boundaries, the impossible answers, the founding price
+following the recorded option, the step-down question saying it is not an
+offer, docs/41's row against the offer file); OF18 to OF25 added, 47 of 47
+killed (0.13 s each). Red-team passes: method (yearly mix, monotone demand,
+anchoring), law and ethics (the step-down question is not an offer; the
+lower-price promise added to counsel's draft clause), market (Adapty's
+Latin-America overcharging warning stated), numbers (every figure regenerated
+from the script), privacy (the new column holds a date only). Aesthetic
+passes: the memo read top to bottom for the decision first, the Spanish
+message read aloud for length, tables checked at narrow width, «» quotes.
+
+Run: `npm run lint` pass; `npm run test:core` 1,713 tests, 1,709 pass, 0 fail,
+4 known payment TODOs; `node qa/mutate.mjs claims` 47 of 47 killed. Not run:
+browser suites (nothing a page loads changed).

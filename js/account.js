@@ -1331,12 +1331,15 @@
 
   /**
    * A refusal from the worker, with what the page needs to answer it: the
-   * reason, the rail an open subscription is on (`subscription_open`), and how
-   * many seconds a rate limit has left (`rate_limited`), when the worker said.
+   * reason, the rail an open subscription is on (`subscription_open`), the
+   * plan of a checkout still open (`checkout_open`, `checkout_completing`), and
+   * how many seconds a wait has left (`rate_limited`, `checkout_pending`), when
+   * the worker said.
    */
   function refusalOf(res) {
     const out = { ok: false, status: res.status, reason: res.data?.reason || (res.status === 0 ? "offline" : "error") };
     if (typeof res.data?.provider === "string") out.provider = res.data.provider;
+    if (/^pro_(monthly|yearly)$/.test(String(res.data?.plan || ""))) out.plan = res.data.plan;
     const wait = Number(res.data?.retryAfter);
     if (Number.isFinite(wait) && wait > 0) out.retryAfter = wait;
     return out;
@@ -1369,7 +1372,7 @@
 
   /**
    * The page where a subscriber manages or cancels (`POST /v1/me/billing-portal`).
-   * @returns {Promise<{ok: boolean, url?: string, reason?: string, providers?: string[]}>} Result.
+   * @returns {Promise<{ok: boolean, url?: string, reason?: string, providers?: string[], recovery?: string}>} Result.
    */
   async function openBillingPortal() {
     if (!session?.token) return { ok: false, reason: "no_session" };
@@ -1379,11 +1382,27 @@
     if (session?.token !== token) return answeredTooLate();
     if (res.ok && res.data?.url) return { ok: true, url: String(res.data.url) };
     if (res.status === 401) return lostSession();
+    return portalRefusal(res);
+  }
+
+  /** The ways in a portal refusal can name (worker checkout.js `portalRecovery`). */
+  const PORTAL_RECOVERIES = ["email_code", "creem_own", "creem_login"];
+
+  /**
+   * Why the worker opened no portal, as openBillingPortal answers it.
+   * @param {{status: number, data?: object}} res The worker's answer.
+   * @returns {{ok: false, status: number, reason: string, providers: string[], recovery: string}} Refusal.
+   */
+  function portalRefusal(res) {
     return {
       ok: false,
       status: res.status,
       reason: res.data?.reason || (res.status === 0 ? "offline" : "error"),
-      providers: Array.isArray(res.data?.providers) ? res.data.providers : []
+      providers: Array.isArray(res.data?.providers) ? res.data.providers : [],
+      // How a refused payer gets in (issue61): their own address proved by
+      // an emailed code, Creem's sign-in with their own address, or the
+      // payer's own sign-in at Creem; anything else reads as the last.
+      recovery: PORTAL_RECOVERIES.includes(res.data?.recovery) ? res.data.recovery : "creem_login"
     };
   }
 

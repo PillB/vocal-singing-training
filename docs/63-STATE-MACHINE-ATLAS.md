@@ -65,7 +65,10 @@ enum values. File names are relative to the repository root.
 | Worker authentication: `accounts.js`, `google.js`, `api.js` | code requested/used/expired, session valid/revoked/expired, Google token verified/rejected, admin authorized/refused | Google client ID or local role does not identify Worker owner or authorize server administration. Worker account tests. |
 | Grants: Worker `grants.js` | trial/gift/admin grant scheduled/active/expired/revoked; gift code usable/exhausted/revoked | Longest effective access and actual charging rail can differ. Signed payload carries grant source independently. Grants/account tests. |
 | Payment ingestion: Worker `stripe.js`, `creem.js`, `mercadopago.js`, `store.js`, `ledger.js` | event received/verified/deduplicated/applied; subscription pending/active/past_due/canceled/expired/reversed | Webhook order, underpayment and failed yearly renewal have four existing TODO cases. Passing other tests does not clear those release gates. |
-| Purchase intent/billing ownership: pending PR #54 integration | reservation creating/uncertain/ready/completed; verified payer owner or no portal authority | Local integration adds durable immutable intent + provider idempotency and payer ownership. **Not merged/deployed in this source baseline.** Docs/59 and issues/checkout-concurrency, portal-authorization. |
+| Libro de Reclamaciones: `js/libro.js`, Worker `complaints*.js`, `js/admin-complaints.js` | page form → review → filed or kept-on-screen; Hoja open → answered once; copy sent/failed/not_configured/no_email/limited; overdue when the Lima date passes the due date; deleted 2 y + 1 d + 90 d after the later of filing and answer | A draft is never shown as filed; "emailed" only when the worker sent it; an answer is never emailed unless it can be sealed and recorded; no second answer. docs/70 §4, LR1–23, LRP1–10. |
+| Checkout attempt: Worker `checkout.js` (`checkout_attempts`, issue60) | per account: none → calling (leased 30 s) → open (Creem checkout id + page) → bound; calling → retry on failure; open → calling again only when Creem says expired, or paid and bound | One payable checkout per account. Overlapping presses get 409 `checkout_pending`; another plan while one is payable gets 409 `checkout_open`; paid but unbound gets 409 `checkout_completing` and, after an hour, the `checkout_unbound` health flag. CA1–CA14, CK12, 12 CA mutants plus CK12d and CK26 (each named after the test it turns red). See "Checkout attempt" below. |
+| Billing authority: Worker `payers.js` (`license_payers`, `payer_evidence`, `license_link_audit`, issue61) | per licence: no payer → payer (proof `checkout` or `payer_email`, first proof wins, `payer_email` raised to `checkout`); Pro link (`license_links`) separate: first come, moved to the payer only from a copy, never from the checkout's opener | Holding a licence is Pro, never the portal. The portal reads payer rows and the HMAC of the provider-signed buyer address, matched to a proven account address (emailed code, or Google on Gmail). BA1–BA15, CK4, 17 BA mutants (each named after the test it turns red). See "Billing authority" below. |
+| Reconciliation and revenue: Worker `reconcile.js`, `reconcile-checks.js`, `revenue.js`, `revenue-report.js` | run running/ok/partial/failed; finding open unconfirmed → confirmed (23 h) → acknowledged → resolved, a re-occurrence a new finding; probe skipped/pending/ok/mismatch/stale/failing; revenue row charge/refund/chargeback, append-only | A replay on a copy never writes the ledger it checks; a finding resolves only from a list that covered its subject; a revenue row is never updated or deleted, and the report never reads browser `events`. docs/68, reconcile and revenue suites, REC1–REC17, REV1–REV8. |
 | Reminders: `js/reminders.js` | disabled/enabled; permission default/granted/denied; slot due/notified; practiced/rest | Morning notification cannot consume the evening slot. No notification or paid promise when browser capability is absent. LF12–15 tests. |
 | Experiments/ads: `js/experiments.js`, `ads.js` | assigned/disabled, eligible/suppressed, requested/filled/unfilled; active routine suppression | Consent, routine status and ad-fill status are independent. Experiment/ads/privacy suites. |
 | Reports/support: `js/reports.js`, Worker `reports.js` | draft/editing/submitting/sent/failure; new/triaged/fixed/wontfix/duplicate status set | Failed submission preserves text; concurrent/admin state must not leak contact data. Reports/admin suites. |
@@ -251,6 +254,62 @@ The server already implements optimistic locking in `progress.js`; replacing
 it with read-then-unconditional-write would reintroduce lost updates. A local
 clock is not a safe substitute for the server revision or account epoch.
 
+## Checkout attempt (issue60)
+
+```mermaid
+stateDiagram-v2
+  [*] --> calling: INSERT ... ON CONFLICT(account_id) DO NOTHING wins
+  calling --> open: Creem answered; recorded under the same lease
+  calling --> retry: no answer / 5xx (same ref next) or 4xx (new ref)
+  calling --> calling: lease lapsed (30 s); CAS takeover, same ref only for the same body
+  retry --> calling: next press (CAS on state + lease)
+  open --> open: same plan and currency, Creem pending: page handed back (resumed)
+  open --> open: other plan or currency, Creem pending: 409 checkout_open
+  open --> calling: Creem says expired: new ref
+  open --> open: Creem says processing/completed, unbound: 409 checkout_completing (+ flag after 1 h)
+  open --> bound: signed checkout.completed binds ref (webhook)
+  bound --> calling: next press; re-checked for an open subscription after the hold
+```
+
+Every press first asks for an open subscription, takes the attempt, and asks
+again while holding it, so a webhook that lands between the two is seen
+(CA10). Exactly one request per account talks to Creem at a time, across tabs,
+devices and isolates, because D1 serialises the INSERT on the account's
+primary key. A request whose lease was taken over hands its page to nobody
+(CA7). The sweep keeps an open attempt and its reference whatever their age,
+since Creem has no call to expire a checkout (CK12). Storage refusing the
+reservation costs Creem nothing (CA11); storage refusing the record after
+Creem answered leaves the lease to lapse and the same attempt is retried.
+
+Diagnostics: `checkout_pending` (with `retryAfter`), `checkout_open` (naming
+the open plan), `checkout_completing`, the `checkout_unbound` health flag, the
+`checkout_reviews` row for a late payment of a checkout the account moved on
+from (CA13: linked, never hidden, kept for a refund).
+
+## Billing authority (issue61)
+
+```mermaid
+flowchart LR
+  Bearer[Licence id or checkout id held] -->|/v1/me/link, no proof| Link[license_links: Pro, first come]
+  Webhook[Signed checkout.completed] --> Evidence[payer_evidence: HMAC of buyer address, first event wins]
+  Webhook -->|opener's proven address = buyer's| PayerC[license_payers proof checkout]
+  Webhook -->|other or unproven address| Link
+  Evidence -->|account address proven and equal| PayerE[license_payers proof payer_email]
+  PayerC --> Portal[POST /v1/me/billing-portal]
+  PayerE --> Portal
+  Link -.->|never| Portal
+  PayerE -->|payer links it| Move[Pro moved to payer + audit row; never off the checkout's opener]
+```
+
+Proven address: the account signed in with a code emailed to it, or with
+Google on `@gmail.com` (Google's own authority rule; a Workspace `hd` is not
+kept). Exact match of the normalised address only: no dot or `+tag` folding.
+A refusal (403 `payer_unverified`) makes no call to Creem; its `recovery` is
+`email_code` when the buyer address is the account's own but unproved (BA14),
+`creem_own` for that case where no code can be emailed (BA16), else
+`creem_login`. An event naming no buyer address fails closed and raises
+the `payer_evidence_missing` health flag (BA15). The browser never names a customer, an address or an account (BA10).
+
 ## Licence in use versus licences held aside (VG-110)
 
 A browser can hold more than one paid licence: a buyer with no account buys
@@ -312,7 +371,7 @@ Unsigned remembered account text remains display-only.
 |---|---|
 | Connection pooling | No pool added. This Worker uses `env.DB` D1 bindings, KV and fetch, not a per-request PostgreSQL/MySQL TCP connection. A pool would not fix the observed UI or lost-update errors. Reassess if a network SQL driver is introduced. [D1 binding API](https://developers.cloudflare.com/d1/worker-api/d1-database/). |
 | Optimistic locking | Preserve existing profile revision CAS, bounded conflicts and account epoch checks. Avoid a long-held browser lock across network awaits. Conflict diagnostics remain visible instead of silently overwriting a winner. |
-| Durable intent + idempotency | Pending payment integration reserves an immutable checkout before the provider request, retains uncertain outcomes and retries the same provider key. This trades instant retry availability for avoiding a second charge. It is not yet a deployed guarantee. |
+| Durable intent + idempotency | `checkout_attempts` reserves the account's one attempt (primary key on the account) before the provider request, keeps an uncertain outcome under the same `request_id` and the same body, and mints a new one for another purchase or a 4xx. This trades instant plan switching (refused while a checkout is payable) for never opening a second payable checkout. Creem documents `request_id` as a tracking id, not a deduplication key, so the reservation, not the provider, is what holds the line. Checkout is not live until Creem products are configured (wrangler.toml). |
 | Transactional outbox | Use when a committed database change must cause a later external message. It requires atomic intent insertion, retry/deduplication and an observable relay; it does not make an arbitrary provider side effect exactly-once. No speculative queue/DB migration added to this frontend release. [Authoritative pattern explanation](https://learn.microsoft.com/en-us/azure/architecture/databases/guide/transactional-out-box-cosmos). |
 | State-chart library | Document orthogonal owners and enforce boundary invariants first. No global replacement in this release; migration of audio/storage callbacks would need its own measured regression budget. |
 

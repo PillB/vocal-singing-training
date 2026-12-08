@@ -9,7 +9,8 @@
  * use and the content hash it was given for. The check fails when a file's
  * content no longer matches its hash while the version is unchanged, when two
  * pages disagree on a file's version, or when a page loads a local script or
- * stylesheet with no version at all.
+ * stylesheet with no version at all, and when it lists a file no page loads
+ * (most of index.html's scripts run inside js/bundles/*.js: qa/build-bundles.mjs).
  *
  * Every page the site serves is read, not a fixed list: GitHub Pages serves
  * any .html in the tree, and the one page in a folder (qa/index.html, the
@@ -118,6 +119,12 @@ export function check(pages, manifest, read) {
     else if (rec.sha !== hashOf(text) && rec.v === v) {
       problems.push(`${file} changed but is still ?v=${v} (run: npm run assets:bump)`);
     } else if (rec.v !== v) problems.push(`${file} is ?v=${v} in the pages but ${rec.v} in ${MANIFEST} (run: npm run assets:bump)`);
+  }
+  // An entry no page loads is kept up to date by nothing (a bump rewrites only what the pages load), yet the
+  // deployed-release check (tests/helpers/live-release.mjs) and the preview build read every entry: the scripts
+  // index.html now runs inside js/bundles/core.js would have failed the nightly check on their next edit.
+  for (const file of Object.keys(manifest)) {
+    if (!used[file]) problems.push(`${file} is in ${MANIFEST} but no page loads it (run: npm run assets:bump)`);
   }
   return problems;
 }
@@ -261,7 +268,8 @@ function rewritePages(pages, targets) {
 function bump(root, pages, manifest, today) {
   const read = (f) => (existsSync(path.join(root, f)) ? readFileSync(path.join(root, f), "utf8") : null);
   const history = stampHistory(root);
-  const next = { ...manifest };
+  // Only what a page loads: an entry for a file no page loads any more is dropped
+  const next = {};
   const targets = new Map();
   const changed = [];
   for (const [file, seen] of versionsByFile(pages)) {

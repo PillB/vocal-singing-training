@@ -15,6 +15,8 @@ const findings = [];
 function walk(dir, acc = []) {
   for (const name of fs.readdirSync(dir)) {
     if (name === "node_modules" || name === ".git" || name === "test-results") continue;
+    // Generated from the sources scanned here (qa/build-bundles.mjs --check holds them equal)
+    if (name === "bundles" && /[\\/](?:js|css)$/.test(dir)) continue;
     const p = path.join(dir, name);
     const st = fs.statSync(p);
     if (st.isDirectory()) walk(p, acc);

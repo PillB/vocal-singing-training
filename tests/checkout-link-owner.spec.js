@@ -70,7 +70,8 @@ const FREE = { pro: false, provider: null, accountId: null };
  * does). `grants`: account id to "trial" or "gift", a token of its own.
  * `meGate`: a promise /v1/me waits on, for an account answer slower than the
  * page. `claimGate`: one /v1/claim waits on, for a claim slower than the
- * account's answer; `claimsHeld` counts the claims that reached it.
+ * account's answer; `claimGateAfter` permits that many answers before
+ * holding a request, and `claimsHeld` counts the claims that reached it.
  * `linkGate`: one /v1/me/link waits on, so no link answer stands in for the
  * account's own. `waiting`: checkout references of other purchases still
  * settling, answered 202 whatever else has landed.
@@ -88,6 +89,7 @@ function freshWorker(over) {
     // A path whose next request is refused (401), as the worker answers a session ended elsewhere.
     refuseNext: null,
     claimGate: null,
+    claimGateAfter: 0,
     claimsHeld: 0,
     linkGate: null,
     waiting: new Set(),
@@ -226,7 +228,7 @@ async function answer(worker, license, request) {
   }
   if (path === "/v1/me" && worker.meGate) await worker.meGate;
   if (path === "/v1/me/link" && worker.linkGate) await worker.linkGate;
-  if (path === "/v1/claim" && worker.claimGate) {
+  if (path === "/v1/claim" && worker.claimGate && worker.claims >= worker.claimGateAfter) {
     worker.claimsHeld += 1;
     await worker.claimGate;
   }
@@ -937,14 +939,39 @@ test.describe("round three: a claim running in another tab, and Salir on a page 
     // its claim stored the licence when the webhook landed, both tabs were Pro signed out, and the next person's
     // sign-in asked the worker to link Ana's purchase to their account.
     const license = await mintLicense({ origin: BASE });
-    const worker = freshWorker();
+    // Let the initial 202 through, then hold the retry at the worker. The
+    // UI sign-out can take longer than the 1.5 s retry delay on CI; without
+    // this gate a second 202 can arrive and the exact-count control flakes.
+    let releaseClaim;
+    const worker = freshWorker({
+      claimGateAfter: 1,
+      claimGate: new Promise((resolve) => (releaseClaim = resolve))
+    });
     const [a, b] = await claimingInTabA(context, worker, license);
-    await signOutByPanel(b);
-    await expect.poll(() => a.evaluate(() => window.VTAccount.getState().signedIn), { message: "control: tab A followed the sign-out" }).toBe(false);
-    worker.landed = true;
+    try {
+      await expect.poll(() => worker.claimsHeld, { timeout: 10000, message: "control: tab A's retry is in flight" }).toBe(1);
+      // Observe the real storage event, not just the separate account
+      // event. The app's listener was installed before this observer.
+      await a.evaluate(() => {
+        window.__claimDropSeen = false;
+        window.addEventListener("storage", function dropped(e) {
+          if (e.key !== "vt_billing_v1" || e.newValue !== null) return;
+          window.__claimDropSeen = true;
+          window.removeEventListener("storage", dropped);
+        });
+      });
+      await signOutByPanel(b);
+      await expect.poll(() => a.evaluate(() => window.VTAccount.getState().signedIn), { message: "control: tab A followed the sign-out" }).toBe(false);
+      await expect.poll(() => a.evaluate(() => window.__claimDropSeen), { message: "control: tab A received the dropped purchase event" }).toBe(true);
+      expect(worker.claims, "only the first pending answer has been sent").toBe(1);
+      worker.landed = true;
+    } finally {
+      releaseClaim();
+    }
     const res = await a.evaluate(() => window.__claim);
-    expect(worker.claims, "control: tab A asked again after the webhook landed, and was answered with the licence").toBe(2);
+    expect(worker.claims, "control: the held retry was answered with the licence").toBe(2);
     expect(res.ok, "the claim reports no licence").toBe(false);
+    expect(res.reason, "the late successful response is cancelled").toBe("cancelled");
     expect(await keptNow(a), "nothing of Ana's purchase is kept on the signed-out browser").toEqual({ licence: false, purchase: null });
     expect(await licenceNow(a)).toEqual(FREE);
     expect(await licenceNow(b)).toEqual(FREE);

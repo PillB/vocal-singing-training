@@ -573,9 +573,11 @@ test.describe("VG-110 licences held aside, other pages and drift", () => {
     const held = { id: HELD, claims: paidClaims(HELD, { plan: "pro_monthly", status: "active", days: 30 }) };
     worker.licences.set(HELD, held.claims);
     await open(page, { worker, key, held, aside: [{ licenseId: BOUGHT }], session: SESSION });
-    await expect.poll(() => worker.linkLog.some((b) => b.licenseId === BOUGHT), { timeout: 10000 }).toBe(true);
-    // The licence in use is linked by the account's own rule (js/account.js keptByLinking).
-    expect(worker.linkLog.some((b) => b.licenseId === HELD)).toBe(true);
+    // Neither independent network request is a completion signal for the
+    // other. Require both, including their identity, before checking sign-out.
+    await expect.poll(() => [...new Set(worker.linkLog.map((b) => b.licenseId))].sort(), {
+      timeout: 10000, message: "both the held-aside and in-use licence must be linked"
+    }).toEqual([BOUGHT, HELD].sort());
     expect(worker.linkLog.every((b) => b.authed)).toBe(true);
     // The account answers "nothing" while the link waits: that ends the licence in use, not the id being linked.
     expect(await page.evaluate(() => window.VTLicense.heldLicenceIds())).toEqual([BOUGHT]);

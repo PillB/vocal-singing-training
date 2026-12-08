@@ -32,3 +32,20 @@ Comandos por tarea/ronda (ejecutar o registrar bloqueo, nunca simular resultados
 
 Skill-focus implementation handoff: [docs/57-SKILL-FOCUSED-SETS.md](./docs/57-SKILL-FOCUSED-SETS.md).
 Every task and round: source fault + correct observable case; no tautologies; npm run lint (chore(lint) modified CC <=15), npm run test:core, node --test tests/node/skill-sets.test.mjs, and browser skill flows. Red-team science, race/ledger, accessibility/mobile, gamification/privacy and catalog drift. Unrun physical/device checks remain unverified.
+
+## Expert review, falsifiability and three-round escalation
+
+For every feature and meaningful decision, ask whether it is production-ready and what the best relevant expert would reject about the choice, based on current primary sources or the preponderance of evidence. Research online, identify the feasible evidence-based benchmark, compare alternatives, and reject avoidable inferior choices. Prioritize scientific and methodological validity, state-of-the-art techniques, intuitive flows, accessibility and quality-of-life features. State every trade-off and every unverified gate to the user; never silently absorb one.
+
+After three failed fix rounds, stop the current approach: refresh the source SHA and evidence, reconsider the architecture and competing hypotheses, group similar bugs by shared cause, and choose a revised route before another patch. Subsequent reviews focus on newly modified code and affected interfaces, retaining full regression gates. Never equate a green retry or a small benchmark with production readiness.
+
+For every task and every round, define a positive oracle and specific wrong-behavior counterexample; tautological tests are harmful. Execute and record:
+
+```sh
+npm run lint                 # chore(lint): modified cyclomatic complexity <= 15
+npm run test:core
+node qa/mutate.mjs lint
+# Run affected Playwright specs and corresponding mutation sets.
+```
+
+Classify CI failures as baseline failure, mutant survival, anchor drift, infrastructure failure or deadline exhaustion. Record exact command, SHA, test and browser version, expected versus observed outcome, timings, and traces. Wait for observable async conditions rather than assumed callback order; control network responses for race tests. Before merging, reconcile both parents' source changes, rebuild content-addressed assets, verify mutation inventory and budget, simulate missing/renamed inputs, stale caches and mixed-version clients. Never force a click, skip a required test, enlarge complexity debt, or silently weaken a security assertion to obtain green CI.

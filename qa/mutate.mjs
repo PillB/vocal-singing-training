@@ -484,7 +484,9 @@ export const MUTANTS = {
     ["VTY85 every batch reads the calibration row", "workers/entitlements/src/voice-calibration.js", "if (!db || (!carriedLabel && now - refreshLookedAt < REFRESH_LOOK_SECONDS)) return false;", "if (!db) return false;"],
     ["VTY86 a failure working the anchors out refuses the beacon", "workers/entitlements/src/voice-calibration.js", "    console.error(\"voice calibration\", error && error.message);\n    return false;", "    throw error;"],
     ["VTY87 the public GET works the anchors out and stores them: an anonymous request spends a write", "workers/entitlements/src/voice-calibration.js", "    body = row && parseJson(row.body);", "    body = needsRecompute(row, now) ? await recompute(env.DB, now) : parseJson(row.body);"],
-    ["VTY88 the ingest never works the anchors out", "workers/entitlements/src/events.js", "  await refreshCalibration(env.DB, at, Object.keys(labelled).length > 0);\n", ""]
+    ["VTY88 the ingest never works the anchors out", "workers/entitlements/src/events.js", "  await refreshCalibration(env.DB, at, Object.keys(labelled).length > 0);\n", ""],
+    ["VTY89 inherited object names accepted as label sources", "workers/entitlements/src/voice-calibration.js", 'if (!Object.hasOwn(SOURCE_WEIGHT, p.src)) out.push("src");', 'if (!(p.src in SOURCE_WEIGHT)) out.push("src");'],
+    ["VTY90 inherited object names accepted as label timing", "workers/entitlements/src/voice-calibration.js", 'if (!Object.hasOwn(WHEN_WEIGHT, p.when)) out.push("when");', 'if (!(p.when in WHEN_WEIGHT)) out.push("when");']
   ].map(([name, file, from, to]) => ({
     name,
     file,

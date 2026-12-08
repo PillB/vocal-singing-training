@@ -124,8 +124,8 @@ export function labelProblems(props, anchors = PRIOR_ANCHORS) {
   const i = ORDER.indexOf(p.type);
   if (i < 0) return ["type"];
   const out = [];
-  if (!(p.src in SOURCE_WEIGHT)) out.push("src");
-  if (!(p.when in WHEN_WEIGHT)) out.push("when");
+  if (!Object.hasOwn(SOURCE_WEIGHT, p.src)) out.push("src");
+  if (!Object.hasOwn(WHEN_WEIGHT, p.when)) out.push("when");
   out.push(...rangeProblems(p), ...timingProblems(p));
   for (const k of Object.keys(PLAUSIBLE_ST)) {
     if (finite(p[k]) && Math.abs(p[k] - anchors[k][i]) > PLAUSIBLE_ST[k]) out.push(`${k}_far_from_type`);

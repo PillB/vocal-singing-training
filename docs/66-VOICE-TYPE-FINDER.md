@@ -1026,3 +1026,9 @@ VocalSet: a singing voice dataset, ISMIR. Yin D., Chen Y., Ramchandran K.,
 Bartlett P. (2018), Byzantine-robust distributed learning: towards optimal
 statistical rates, ICML. Drupal Honeypot module (hidden field and time
 limit), drupal.org/project/honeypot.
+
+### Release evidence and scientific limits (2026-12-08 review)
+
+VocalSet (https://zenodo.org/records/1203819) is a small professional-singer corpus; its labels and replay task are not independent validation on novice users and consumer microphones. A teacher placement reported by the user is weak supervision, not verified expert ground truth. The literature plausibility gate also truncates disagreement, so an apparent improvement on accepted labels cannot prove population improvement. Treat the bounds as a damage limiter, not a guarantee of accuracy. Before describing live adaptation as validated or superior to the fixed prior, pre-register a separate singer-disjoint and device-disjoint evaluation, report per-type coverage, top-1/top-k accuracy and abstention with uncertainty, audit missing cues and low-register/bass coverage, compare against a frozen prior with no evaluation leakage, and document rollback criteria. Review poisoning, consent/erasure, cold-start and mixed-client-version behavior with realistic independent negative controls. Do not claim that voice type is a diagnosis or a fixed personal identity.
+
+Malformed-label counterexample: JavaScript's `in` operator includes inherited names (e.g. constructor, toString, __proto__). Accept only own enumerated source and timing keys; VTY89/VTY90 and the invalid-input table exercise the rejected values. An accepted unknown enum could produce a non-finite weight. This is an input-validation correction, not proof of resistance to coordinated poisoning.

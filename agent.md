@@ -49,3 +49,7 @@ node qa/mutate.mjs lint
 ```
 
 Classify CI failures as baseline failure, mutant survival, anchor drift, infrastructure failure or deadline exhaustion. Record exact command, SHA, test and browser version, expected versus observed outcome, timings, and traces. Wait for observable async conditions rather than assumed callback order; control network responses for race tests. Before merging, reconcile both parents' source changes, rebuild content-addressed assets, verify mutation inventory and budget, simulate missing/renamed inputs, stale caches and mixed-version clients. Never force a click, skip a required test, enlarge complexity debt, or silently weaken a security assertion to obtain green CI.
+
+## Post-merge release preflight
+
+Follow the canonical post-merge generated-asset preflight in [AGENTS.md](./AGENTS.md). After **every** merge/rebase or bundle-member change, reconcile source first; use the pinned build (`npm run assets:bump`) rather than manual generated edits. Check both bundles, every direct consumer including nested pages, and the manifest, then prove a second build is byte-identical. Run `npm run lint` (modified cyclomatic complexity ceiling 15), the combined drift regression in `tests/node/build-bundles.test.mjs`, full core and affected browser/mutation suites; preserve failure traces and report unverified gates. Verify current PR head and base before publishing and require new CI for the repaired SHA.

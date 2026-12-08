@@ -227,6 +227,43 @@ test.describe("class lessons: the rest card is whole on screen", () => {
       expect(await restCardShown(page)).toEqual({ ...ALL, sub });
     });
   }
+
+  test("568x320 en: lesson controls stay stationary under a real pointer", async ({ page }) => {
+    await page.setViewportSize({ width: 568, height: 320 });
+    await seedSungDay(page);
+    await boot(page, { lang: "en" });
+    await startClass2(page);
+    await startPractice(page);
+    const next = page.locator("#mode-hud [data-cls-next]");
+    await next.click();
+    await next.click();
+    // Step 3 moves the strip when it hides the live tuning readouts. A pointer
+    // left at the button's lower edge must not make the hit area oscillate.
+    for (const button of [next, page.locator("#mode-hud [data-cls-replay]")]) {
+      await page.mouse.move(0, 0);
+      await expect(button).toBeVisible();
+      await button.hover();
+      // Observe beyond the global 120 ms transform transition; the old
+      // hover lift otherwise has an initial frame with zero displacement.
+      await page.waitForTimeout(200);
+      expect(await button.evaluate((el) => el.matches(":hover"))).toBe(true);
+      await expect(button).toHaveCSS("transform", "none");
+      const box = await button.boundingBox();
+      if (!box) throw new Error("Lesson control has no hit box");
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height - 0.5);
+      const spread = await button.evaluate(async (el) => {
+        const ys = [];
+        for (let i = 0; i < 20; i++) {
+          await new Promise((resolve) => requestAnimationFrame(resolve));
+          ys.push(el.getBoundingClientRect().y);
+        }
+        return Math.max(...ys) - Math.min(...ys);
+      });
+      expect(spread, "the control does not move away from the pointer").toBeLessThan(0.1);
+    }
+    await next.click();
+    await expect(page.locator("#mode-hud [data-cls-rate]")).toBeVisible();
+  });
 });
 
 /**

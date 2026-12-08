@@ -27,6 +27,13 @@
  *   again" mid-take drops the take instead of logging it against no neutral;
  * - after a Stop in step 2, a language switch turns the step's own who-line
  *   with the steps;
+ * - at 5 frames a second (a busy phone), each frame worth 0.2 s, the three
+ *   neutral takes and the bright takes are captured and compared as at the
+ *   native rate, a singer who pushes is still "louder" then "about the
+ *   same", and a spread "nii" is still another vowel (before: a frame
+ *   counted 0.1 s at most, so no 1.6 s take reached the 0.8 s it needs);
+ *   under 4 frames a second the step-3 level band stays shown while the
+ *   learner sings (before: it wanted 3 frames within half a second);
  * - Spanish and English each render with no words of the other, and the
  *   panel fits a 360 px phone and 568×320 / 740×360 landscape phones: the
  *   lesson's own buttons take a row of their own, so the title, the steps
@@ -38,6 +45,7 @@ const { test, expect } = require("@playwright/test");
 const path = require("path");
 const { useVoice, playVoice, stopVoice } = require("./helpers/voice");
 const { boot, openExercise, startPractice } = require("./helpers/e2e");
+const { useFrameRate, frameRateSeen } = require("./helpers/frame-rate");
 
 const EX = "s35-twang-ney";
 const SHOTS = path.join(__dirname, "..", "qa", "screenshots");
@@ -53,8 +61,9 @@ const showPanel = (page) =>
     if (p) window.scrollBy(0, p.getBoundingClientRect().top - 112);
   });
 
-async function open(page, { lang = "es", viewport = null } = {}) {
+async function open(page, { lang = "es", viewport = null, fps = null } = {}) {
   if (viewport) await page.setViewportSize(viewport);
+  if (fps) await useFrameRate(page, fps);
   // The synthetic singer is the microphone (boot's "real" leaves getUserMedia to it)
   await useVoice(page);
   await page.addInitScript(snapshotScript);
@@ -103,7 +112,8 @@ function snapshotScript() {
       takeF: vs.map((v) => [v.f?.f1 ?? null, v.f?.f2 ?? null]),
       f1Under: st.model?.f1Under ?? null,
       takeU: vs.map((v) => v.f?.f1Under ?? null),
-      raw: st.model ? vs.map((v) => rawResidual(st.model, v)) : []
+      raw: st.model ? vs.map((v) => rawResidual(st.model, v)) : [],
+      usedN: vs.map((v) => v.f?.usedN ?? null)
     };
   };
   const tallyCounts = (t) => ({ takes: t?.takes || 0, judged: t?.judged || 0, brighter: t?.brighter || 0, louder: t?.louder || 0 });
@@ -424,6 +434,161 @@ test.describe("twang lesson (s35)", () => {
     expect(r.cue).toContain("Parece otra vocal");
     const res = await stopAndRead(page);
     expect(res.patches).toEqual({});
+  });
+
+  /**
+   * A busy phone: 5 frames a second, each worth 0.2 s of wall time. Opens the
+   * lesson there, checks the rate took (a throttle that did not take proves
+   * nothing), skips the demo and waits for the neutral.
+   */
+  async function atFiveFps(page, voice, fps = 5, minWallMs = 150) {
+    await open(page, { lang: "es", fps });
+    await playVoice(page, voice);
+    await until(page, () => { const s = window.__twSnap(); return s.live && s.stage === 0; }, 8000);
+    const seen = await frameRateSeen(page);
+    expect(seen.medianWallMs, `precondition: the lesson gets about ${fps} frames a second (${JSON.stringify(seen)})`).toBeGreaterThanOrEqual(minWallMs);
+    await page.locator(".mode-twangCompare [data-cls-next]").click();
+    // Wrong (before): a frame counted 0.1 s at most, so the singer's 1.6 s Neys counted about 0.8 s and were
+    // dropped as too short: the neutral was never learned
+    await until(page, () => window.__twSnap().calPhase === "done", 60000);
+    const cal = await lesson(page);
+    expect([cal.calTakes, cal.model]).toEqual([3, true]);
+    expect(cal.facts.some((f) => /^Tu Ney neutro: 3 tomas, \d+ dB entre la más suave y la más fuerte$/.test(f)), `the neutral drew no line of its own: ${cal.facts}`).toBe(true);
+    return cal;
+  }
+  /** Each judged take was measured on a handful of frames (about 80 at the native rate): the slow rate reached the lesson. */
+  const fewFrames = (r) =>
+    r.usedN.forEach((n) => {
+      expect(n, `a take judged on ${n} frames`).toBeGreaterThanOrEqual(3);
+      expect(n, `a take judged on ${n} frames: the slow rate did not reach the lesson`).toBeLessThanOrEqual(12);
+    });
+
+  test("at 5 frames a second (a busy phone): the three neutral Neys and the bright takes are captured and compared as at the native rate", async ({ page }) => {
+    const cal = await atFiveFps(page, "twBright");
+    // The neutral's vowel was read from its few frames, so the vowel check is live at this rate
+    expect(cal.f1, "no F1 read from the neutral /e/ at 5 fps").toBeGreaterThan(420);
+    expect(cal.f1).toBeLessThan(650);
+    expect(cal.f2, "no F2 read from the neutral /e/ at 5 fps").toBeGreaterThan(1500);
+    await until(page, () => window.__twSnap().judged >= 2, 30000);
+    const r = await lesson(page);
+    fewFrames(r);
+    expect(r.kinds.slice(0, 2)).toEqual(["brighter", "brighter"]);
+    const res = await stopAndRead(page);
+    const end = await lesson(page);
+    expect(end.kinds.every((k) => k === "brighter"), `a bright take at the same level read ${end.kinds}`).toBe(true);
+    expect(res.patches.brightSameLevel).toBe(end.brighter);
+    expect(res.patches.brightSameLevel).toBeGreaterThanOrEqual(2);
+  });
+
+  test("at 5 frames a second, pushing is still 'louder' then 'about the same', and never counts", async ({ page }) => {
+    await atFiveFps(page, "twLouder");
+    await until(page, () => window.__twSnap().judged >= 2, 30000);
+    const r = await lesson(page);
+    fewFrames(r);
+    // Louder and brighter past the neutral's range: not compared; the strongest neutral again: about the same
+    expect(r.kinds.slice(0, 2)).toEqual(["louder", "same"]);
+    expect(r.brighter).toBe(0);
+    const res = await stopAndRead(page);
+    expect(res.patches).toEqual({ brightSameLevel: 0 });
+  });
+
+  test("at 5 frames a second, a spread 'nii' that reads brighter than the /e/ line is still a different vowel, not compared", async ({ page }) => {
+    const cal = await atFiveFps(page, "twVowel");
+    await until(page, () => window.__twSnap().takes >= 2, 30000);
+    const r = await lesson(page);
+    fewFrames(r);
+    // Precondition: with no vowel check these takes would read brighter (the trap is real at this rate too)
+    r.raw.slice(0, 2).forEach((x) => expect(x, "the /i/ take is not brighter than the /e/ line: the scenario tests nothing").toBeGreaterThanOrEqual(3));
+    // Wrong: a take of a few frames had fewer than 8 formant readings, so its vowel was not checked and it counted
+    expect(r.kinds.slice(0, 2)).toEqual(["vowel", "vowel"]);
+    expect([r.judged, r.brighter]).toEqual([0, 0]);
+    // How: the neutral's F1 and the takes' fallen one were both read from a handful of frames
+    expect(cal.f1, "no F1 read from the neutral /e/ at 5 fps").toBeGreaterThan(420);
+    r.takeF.slice(0, 2).forEach(([f1]) => expect(f1, "the /i/ take's F1 was not read at 5 fps").toBeLessThan(cal.f1 * 0.74));
+    expect((await stopAndRead(page)).patches).toEqual({});
+  });
+
+  /**
+   * The step-3 level band, frame by frame for `sec` s: for each frame that
+   * added a sung level to it, its place in the run of such frames (a quiet
+   * frame or the reference starts a new run), its time, and whether a live
+   * level was shown after it.
+   */
+  function bandSeen(page, sec) {
+    return page.evaluate(async (s) => {
+      const m = window.VTApp.getState().modeInstance;
+      const st = m.state;
+      const own = Object.prototype.hasOwnProperty.call(m, "onFrame");
+      const orig = m.onFrame;
+      const out = [];
+      let run = 0;
+      m.onFrame = function () {
+        const before = st.liveDbs && st.liveDbs[st.liveDbs.length - 1];
+        const r = orig.apply(this, arguments);
+        const last = st.liveDbs && st.liveDbs[st.liveDbs.length - 1];
+        const added = !!last && last !== before;
+        run = added ? run + 1 : 0;
+        if (added) out.push({ run, t: last.t, shown: Number.isFinite(st.liveDb) });
+        return r;
+      };
+      await new Promise((res) => setTimeout(res, s * 1000));
+      if (own) m.onFrame = orig;
+      else delete m.onFrame;
+      return out;
+    }, sec);
+  }
+
+  /**
+   * The formant reader reads nothing (an LPC that misses every frame), then step 2. At 5 fps a neutral's vowel
+   * unread is sung again: every bright take's vowel is checked against it (the slow-phone review: with no test,
+   * the "unread" words and calTake's calIssue could both go unseen).
+   */
+  async function unreadNeutral(page, fps) {
+    await open(page, { lang: "es", fps });
+    await playVoice(page, "twBright");
+    await until(page, () => { const s = window.__twSnap(); return s.live && s.stage === 0; }, 8000);
+    await page.evaluate(() => (window.VTViz.scenes.resonanceKit.formants = () => null));
+    await page.locator(".mode-twangCompare [data-cls-next]").click();
+  }
+
+  test("at 5 frames a second, a neutral Ney whose vowel was not read is sung again: the cue says so, in both languages, and no neutral is learned", async ({ page }) => {
+    await unreadNeutral(page, 5);
+    const seen = await frameRateSeen(page);
+    expect(seen.medianWallMs, `precondition: about 5 frames a second (${JSON.stringify(seen)})`).toBeGreaterThanOrEqual(150);
+    // Wrong (calTake on takeIssue): the take is kept as a neutral, "✓ Anotado.", and the vowel check is off for good
+    await until(page, () => /No distinguí la vocal: sostén la «e» del Ney un poco más, unos 2 segundos\./.test(window.__twSnap().cue), 30000);
+    let s = await lesson(page);
+    expect([s.calTakes, s.model], "no unread neutral taken").toEqual([0, false]);
+    await page.evaluate(() => window.VTI18n.setLang("en"));
+    await until(page, () => /I couldn't make out the vowel: hold the “e” of Ney a little longer, about 2 seconds\./.test(window.__twSnap().cue), 5000);
+    // The singer sings on: still unread, still no neutral
+    await page.waitForTimeout(6000);
+    s = await lesson(page);
+    expect([s.calTakes, s.model]).toEqual([0, false]);
+  });
+
+  test("control: at the native rate the same unread neutral is taken (never sparse there), as before the slow-phone change", async ({ page }) => {
+    await unreadNeutral(page, null);
+    await until(page, () => window.__twSnap().calPhase === "done", 30000);
+    const s = await lesson(page);
+    expect([s.calTakes, s.model]).toEqual([3, true]);
+    expect(s.cue).not.toContain("No distinguí la vocal");
+  });
+
+  test("under 4 frames a second, the step-3 level band stays shown while the learner sings", async ({ page }) => {
+    await atFiveFps(page, "twBright", 3.5, 260);
+    await until(page, () => window.__twSnap().stage === 2, 10000);
+    const seen = await bandSeen(page, 10);
+    // From the third sung frame of a run on there are three levels to take the median of
+    const third = seen.filter((f, i) => f.run >= 3 && seen[i - 2]);
+    expect(third.length, `precondition: few runs of three sung frames (${JSON.stringify(seen)})`).toBeGreaterThanOrEqual(5);
+    // Precondition: most of them came more than half a second after the frame two before (the old window held 2)
+    const wide = third.filter((f) => f.t - seen[seen.indexOf(f) - 2].t > 0.5);
+    expect(wide.length * 2, `precondition: frames this slow still fit three in half a second (${JSON.stringify(seen)})`).toBeGreaterThanOrEqual(third.length);
+    // Wrong (before): the median needed 3 frames within half a second, so at this rate the band said "sing to see your level"
+    // on every sung frame
+    const blank = third.filter((f) => !f.shown);
+    expect(blank.length, `the level band was blank on ${blank.length} of ${third.length} sung frames`).toBe(0);
   });
 
   test("an octave change during the calibration starts it again on the new note; a language switch turns the panel and the note's name", async ({ page }) => {

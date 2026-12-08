@@ -22,6 +22,7 @@
  * means another browser says which (a locale, or a list of languages).
  */
 const { test, expect } = require("@playwright/test");
+const { after, routeMembers } = require("./helpers/bundles");
 
 const BASE = process.env.BASE_URL || "http://127.0.0.1:8765";
 const LOCAL = /^(?:https?:\/\/(?:127\.0\.0\.1|localhost)(?::\d+)?\/|data:|blob:|about:)/;
@@ -407,10 +408,10 @@ test.describe("the footer's language links", () => {
     await ctx.close();
   });
 
-  // Wrong: the click taken over with nothing to switch with (js/i18n.js failed to load), so the link does nothing
+  // Wrong: the click taken over with nothing to switch with (js/i18n.js never ran), so the link does nothing
   test("without js/i18n.js a click still loads the language's address", async ({ browser }) => {
     const { ctx, page } = await visitor(browser, { locale: "es-PE" });
-    await page.route("**/js/i18n.js*", (route) => route.abort("failed"));
+    await routeMembers(page, { "js/i18n.js": "drop" });
     await load(page);
     expect(await page.evaluate(() => typeof window.VTI18n), "control: the strings never came").toBe("undefined");
     await page.locator('footer a[data-lang-link][hreflang="en"]').click();
@@ -444,15 +445,16 @@ test.describe("the footer's language links", () => {
     });
   }
 
-  // privacy.html and terms.html hold both languages. Wrong: the English reader sent to the Spanish half of the terms
+  // privacy.html, terms.html and the Libro de Reclamaciones hold both languages. Wrong: the English reader sent to
+  // the Spanish half of the terms, or of the complaints book
   test("the privacy and terms links open the half in the language on screen", async ({ browser }) => {
     const { ctx, page } = await visitor(browser, { locale: "en-US" });
     await load(page);
-    const hrefs = () => ["privacy", "terms"].map((p) => document.querySelector(`footer a[href^="${p}.html"]`).getAttribute("href"));
-    expect(await page.evaluate(hrefs)).toEqual(["privacy.html#en", "terms.html#en"]);
+    const hrefs = () => ["privacy", "terms", "libro-de-reclamaciones"].map((p) => document.querySelector(`footer a[href^="${p}.html"]`).getAttribute("href"));
+    expect(await page.evaluate(hrefs)).toEqual(["privacy.html#en", "terms.html#en", "libro-de-reclamaciones.html#en"]);
     await pressLanguage(page);
     await expect(page.locator("#btn-history")).toHaveText("Historial");
-    expect(await page.evaluate(hrefs)).toEqual(["privacy.html", "terms.html"]);
+    expect(await page.evaluate(hrefs)).toEqual(["privacy.html", "terms.html", "libro-de-reclamaciones.html"]);
     await ctx.close();
   });
 });
@@ -573,10 +575,7 @@ test.describe("the first seconds of an English first visit", () => {
     test(`no frame shows the Spanish page while the English strings are on their way (${locale} at ${at})`, async ({ browser }) => {
       const { ctx, page } = await visitor(browser, { locale, viewport: PHONE });
       await page.addInitScript(`window.__frames = 0; window.__spanishFrames = 0; (function sample() { window.__frames++; if ((${spanishShowing.toString()})()) window.__spanishFrames++; if (!window.VTApp) requestAnimationFrame(sample); })();`);
-      await page.route("**/js/i18n-early.js*", async (route) => {
-        await new Promise((r) => setTimeout(r, 900));
-        await route.continue();
-      });
+      await routeMembers(page, { "js/i18n-early.js": { hold: after(900) } });
       const r = await load(page, at);
       const frames = await page.evaluate(() => ({ all: window.__frames, spanish: window.__spanishFrames }));
       expect(frames.all, "control: frames were sampled while the page loaded").toBeGreaterThan(10);
@@ -597,10 +596,7 @@ test.describe("the first seconds of an English first visit", () => {
         if (!window.VTApp) requestAnimationFrame(sample);
       })();
     });
-    await page.route("**/js/i18n-early.js*", async (route) => {
-      await new Promise((r) => setTimeout(r, 900));
-      await route.continue();
-    });
+    await routeMembers(page, { "js/i18n-early.js": { hold: after(900) } });
     expect(pick(await load(page))).toEqual(ENGLISH);
     const titles = await page.evaluate(() => window.__heldTitles);
     expect(titles.length, "control: frames were sampled while the page was held").toBeGreaterThan(10);
@@ -608,14 +604,15 @@ test.describe("the first seconds of an English first visit", () => {
     await ctx.close();
   });
 
-  // Wrong: the English title left over the Spanish page when the strings never come, or cannot start
-  for (const [what, routes] of [
-    ["never come", { "**/js/i18n.js*": (route) => route.abort("failed"), "**/js/i18n-early.js*": (route) => route.abort("failed") }],
-    ["cannot start", { "**/js/i18n.js*": (route) => route.fulfill({ contentType: "text/javascript", body: 'window.VTI18n = { init() { throw new Error("broken strings"); } };' }) }]
+  // Wrong: the English title left over the Spanish page when the strings never come (the core bundle that holds
+  // them fails to arrive), or cannot start
+  for (const [what, route] of [
+    ["never come", (page) => page.route("**/js/bundles/core.js*", (r) => r.abort("failed"))],
+    ["cannot start", (page) => routeMembers(page, { "js/i18n.js": { code: 'window.VTI18n = { init() { throw new Error("broken strings"); } };' } })]
   ]) {
     test(`when the English strings ${what}, the Spanish page has its Spanish title`, async ({ browser }) => {
       const { ctx, page } = await visitor(browser, { locale: "en-US", viewport: PHONE });
-      for (const [glob, handler] of Object.entries(routes)) await page.route(glob, handler);
+      await route(page);
       await page.goto(BASE + "/", { waitUntil: "commit" });
       await page.waitForSelector("body", { state: "attached" });
       await expect.poll(() => page.evaluate(() => document.documentElement.classList.contains("vt-i18n-pending")), { timeout: 12000 }).toBe(false);

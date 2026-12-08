@@ -1,0 +1,1022 @@
+# 66 — "Descubre tu voz": the voice-type finder, its plans, and the exercise review
+
+Rounds of 2026-12-01 (the finder) and 2026-12-07 (an audit: what a lead
+scientist would ask for; §15 and §16 are new). Code: `js/voice-type.js` (measurement, estimate, plans,
+what is kept), `js/voice-finder.js` (the dialog), `js/voice-share.js` (the
+share image), `css/voice-finder.css`. Data: `data/voice-type-reference.v1.json`
+(every anchor with its source and grade), `data/exercise-evidence.v1.json`
+(the review of all 52 exercises). Tests: `tests/node/voice-type*.test.mjs`,
+`tests/node/exercise-evidence.test.mjs`, `tests/voice-finder.spec.js`; planted
+defects: `node qa/mutate.mjs voicetype` (Node) and `voicefinder` (browser).
+
+## 1. What it does, and what it does not claim
+
+People like to name their voice and share it. The finder gives them that,
+honestly. In about four minutes on a phone mic it measures where a voice is
+comfortable, then says which classical voice types that pattern *resembles*:
+two adjacent names, a third when it is as close as the second (for example
+"baritone or bass"). It names a plan of existing exercises fitted to the
+measured band. It draws a share card with the names, the band lit on a
+keyboard, the date and "Provisional estimate · not a diagnosis · accuracy not
+yet measured". When the voice sits near none of the six types, it gives no
+name at all ("No type fits clearly"), only the band and its plan.
+
+It does not diagnose, rank or predict. A teacher usually needs months of
+lessons with a coordinated voice to place a voice type. Range and register
+shifts move with practice, age, fatigue, time of day and hormones. A phone
+mic in a few minutes cannot do better than "resembles". The copy says so on
+the result, and on the share card.
+
+How often it agrees with a voice teacher has not been measured. The result,
+the "how we work it out" text and the share card say so. §15 is the plan to
+measure it, with its targets written down before any data.
+
+## 2. Routes compared
+
+| Route | Why it was rejected or chosen |
+|---|---|
+| Range quiz: sing your lowest and highest note, map to a type | Range is the least reliable cue (Doscher; Ware via Dillon). Untrained tops depend on training and nerve. It is the common app approach and the one an expert would reject first. |
+| Self-report: "which singer do you sound like?" | Sounds like a quiz, measures nothing, and needs celebrity names, which the project never puts in UI, share text or analytics. |
+| Timbre or formant model on the phone mic | Formant frequencies and vocal-tract length do separate types in trained singers (Cleveland 1977; Roers et al. 2009). They need a controlled vowel, a good mic and a trained voice, and there is no validated phone model. A brightness score would mostly measure the room and the mic. |
+| **Chosen: several cues, weighted like a teacher listens** | The comfortable band (lowest and highest note held 1 s), the middle of a familiar song in a self-chosen key, the register shift heard both ways in a siren, and speaking pitch as a tie-break. Pedagogy ranks comfort and transition points above range (Doscher 1994; Miller 1986). Trade-off: it is slower than a range quiz (five steps, about four minutes) and still gives two names, not one. |
+
+Two smaller choices were also compared. Showing one name was rejected in
+favour of two adjacent names: one name would be wrong often and would invite
+arguments with a teacher. Storing the recording was rejected in favour of no
+audio at all: the result needs only notes.
+
+## 3. What the best expert would object to, and the answer
+
+- **"You cannot classify an untrained voice."** Agreed. The page says
+  "resembles", shows two names as equals, and asks for a retest in 4–8 weeks.
+  One name first ("X, also close to Y") needs all of: two years of lessons,
+  a register shift heard both ways, and a retest on another day that agrees
+  within 2 semitones.
+- **"Sex is not a voice type."** No question asks it, and the estimate never
+  reads it. The same voice gets the same answer whatever sex or gender comes
+  with it (tested). Speaking pitch carries 5% of the weight, as a tie-break.
+- **"A child's or changing voice must not be labelled."** Under 16, or a
+  voice the singer says is changing: band and a gentle plan only, never a
+  name (Cooksey 1999).
+- **"A hoarse voice measures the tiredness."** A hoarse day gets no test.
+  It gets rest, and advice to see an ENT doctor or a speech-language
+  therapist if hoarseness lasts over three weeks.
+- **"True contraltos are rare."** An untrained low women's-range voice reads
+  "mezzo or contralto", mezzo first; contralto comes first only with
+  lessons (Doscher 1994). The best of the other types comes first instead,
+  so an untrained high voice that happens to fit contralto best reads
+  "soprano or mezzo", never "tenor or contralto" (it did; §13).
+- **"The label will push people to sing out of their range."** Plans follow
+  the measured band, not the label. Which of the two names comes first
+  changes no note of the plan (tested).
+- **"A share card invites comparison and gatekeeping."** The card shows only
+  the names, the band, the date and the disclaimer. The names can be left
+  off, so the card shows the band only.
+- **"Your prior decides when the evidence is thin."** It did. The prior was
+  added to each type's fit, so once every fit was small (a voice past the
+  lowest or highest type) it outweighed the voice: a bass sung lower read
+  baritone, and tenor joined as a third name. The prior is now a factor
+  (fit × e^prior): it can put first only a type whose fit is at least 85%
+  of the best (e^−0.16, the widest prior gap), held by a property test
+  over 10,560 inputs. A second property test walks a bass down and a
+  soprano up 0–12 semitones over every cue combination: the end type stays
+  first until no name is given (§6).
+- **"A classifier must be able to say it does not know."** The finder names
+  no type when the type it would name first fits under 0.25, or when a held
+  note or the song sits more than 3 sigmas from that type's anchor (9
+  semitones for the low note and the song, 12 for the top, which falsetto
+  can reach). The first rule catches a voice far outside the six types;
+  shift and speech alone give at most 0.235, so they never name a voice.
+  The second catches cues that point to different voices, which a weighted
+  average hides: a soprano's low note heard an octave low averaged to
+  "baritone or tenor". A whole band heard an octave off cannot be caught
+  this way, because every cue moves together; the result asks the singer
+  to retake the test if the notes shown are an octave from what they sang.
+- **"How accurate is it?"** Not measured. The page says so; §15 is the plan.
+
+## 4. The five steps
+
+1. **Speak** a short sentence: speaking pitch (median, octave slips and
+   coughs dropped). Optional.
+2. **Siren** up and down, tapping "¡Cambió!" where it changes: the register
+   shift, counted only when heard both ways. Taps are what the singer felt:
+   they are shown back and never scored. Optional.
+3. **Lowest** comfortable note, held a second. Needed.
+4. **Highest** comfortable note, held a second. Needed.
+5. **Song**: "Cumpleaños feliz" / "Happy birthday" in the singer's own key:
+   the middle of the voice. Optional.
+
+Each step ends on its own once it has what it came for, or at its time
+limit. Done, Repeat and Skip are always there. Leaving the page while
+listening pauses the step and gives the microphone back. The microphone is
+borrowed from the app's own practice engine (one `getUserMedia`, handlers
+chained and restored), and the piano is unlocked inside the tap (iOS).
+
+## 5. The estimate
+
+`classify(answers, measure(steps), previous, now)` returns one of:
+
+- `rest`: a hoarse day; nothing is measured or kept.
+- `insufficient`: no held low or high note, or a band under 6 semitones.
+  "We need to hear a bit more"; nothing is kept.
+- `developing`: under 16, or changing. The band and the gentle plan only.
+- `labelled`: two or three adjacent names and a confidence (`low` or
+  `medium`).
+- `unclear`: the type that would be named first fits under 0.25, or a held
+  note or the song points to another voice (§3). The band, its plan and a
+  range-only card; no name. Kept.
+- `manual`: a type chosen by hand ("I already know my voice type"), kept as
+  the singer's word, with that type's usual band.
+
+Each type's **fit** (0–1) is how close each measured cue sits to the type's
+anchor (a Gaussian of about one type's spacing), weighted. Its **score** is
+the fit times a small prior factor, e^±0.08, that favours medium voices
+(McKinney 1994: assume medium until shown otherwise). Names come from the
+scores; whether to name at all comes from the first name's own fit and
+from whether the held notes and the song agree with it.
+
+## 6. Each rule and its evidence
+
+Grades follow `data/voice-type-reference.v1.json`: E experimental,
+O observational, P pedagogy or expert consensus, D derived here (replace by
+measurement), U unverified secondary.
+
+| Rule | Value | Evidence (grade) | Pinned by |
+|---|---|---|---|
+| Comfortable low and high | lowest/highest note held ≥ 1 s within 1.5 ST | McKinney ranges narrowed for untrained voices (D) | held-notes tests; VTY23/24 |
+| A busy page is not a breath | no frame for ≤ 0.4 s continues the phrase; frames heard as silence end it after 0.12 s | This round's root cause (§13) | "a busy page…" test; VTY23, VTY24 |
+| Song middle | median of the song, outliers beyond 9 ST dropped, ≥ 5 s and ≥ 2 ST of melody | Sulter 1996 self-chosen pitch (D for type spacing) | song test |
+| Register shift | jump 2–17 ST, not an octave ±1 (the detector), heard up and down, the way down no higher than up + 1 and within 6 ST | Miller 1986/1993/2008 passaggi (P); Švec et al. 1999 jump sizes and hysteresis; Henrich et al. 2003 (O) | shift tests; VTY4–7 |
+| Jump windows | 2.2 × the median frame gap, at least 60 ms | Phones draw 20–30 frames a second | "busy phone" test; VTY7 |
+| Weights | low .35, centre .35, high .10, shift .15, speech .05; a centre from the band midpoint .20 | Tessitura over range (Doscher 1994; P); shift weighted down: largely sex-independent in glides (Henrich et al. 2003) | tie-break test; VTY9 |
+| Speech is a tie-break | ±3 ST moves no type's fit by more than 0.03 | Speaking F0 did not separate tenor from baritone (Nam & Choi 2008; Nam & Kim 2009; O) | tie-break test |
+| Prior | a factor e^±0.08 on the fit, never added: the first name keeps at least 85% of the best fit | McKinney 1994 (P); a tie-break, not evidence | tie-break property test (10,560 inputs); outward walk; VTY35 |
+| No name | the first name's own fit under 0.25, or a held note or the song more than 3σ from its anchor (9 ST low and song, 12 ST top): `unclear` | D: 0.25 is just above the 0.235 that shift and speech give alone; 3σ lets a falsetto top an octave up keep its name | C2–F♯2 pin; a bass 5 ST past every cue named, 5.3 not; first-name pin; shift-and-speech pin; four octave-off pins; falsetto top kept; VTY36–39, VTY42–47 |
+| Third name | when within 0.05 of the second | D | candidates tests |
+| Contralto | first only with lessons; otherwise the best other type comes first, and contralto follows when it is that type's neighbour | Doscher 1994 (P) | contralto tests, high-voice pin; VTY1, VTY25 |
+| One name first | lessons + shift both ways + agreeing retest ≥ 18 h later, ±2 ST | Printz et al. 2018 retest gain +1.4 ST (O) | confidence test; VTY8 |
+| Gates | under 16 or changing: no name; hoarse: no test | Cooksey 1999 (P); NIDCD three-week advice | gates tests; VTY2, VTY3 |
+| Never read | sex, gender, height, weight, looks, name, spectral brightness | — | reference "never read" test |
+
+## 7. Plans
+
+Seven plans of existing exercises (`VOICE_SETS` in `js/voice-type.js`). They
+run through the goal-set runner. They are reached only from the result,
+never listed with the goal or skill sets.
+
+| Plan | Octave | For |
+|---|---|---|
+| `vt-low` | 0 | low voices: light, unpressed low notes |
+| `vt-midlow` | 0 | low-middle voices |
+| `vt-mid` | 0 | middle voices |
+| `vt-midhigh` | +1 | upper-middle voices, work at the register shift |
+| `vt-high` | +1 | high voices |
+| `vt-developing` | 0 or +1 by band | a changing voice: gentle, no range work |
+| `vt-narrative` | unchanged | a warm, deep narrative speaking voice |
+
+The range plan is chosen by the band, safety first. No plan may reach more
+than 2 ST past the comfortable top while another plan does not. Then the
+fewest notes outside the band wins, then the nearest centre. The type's own
+plan decides only between plans with the same notes; an `unclear` result,
+with no name, gets the range plan its band fits. "Start my plan" sets
+the exercises' octave and starts the set. The speaking plan leaves the
+octave alone.
+
+Finishing a voice plan earns no goal-set milestone in Tu camino. A plan
+picked from a four-minute mic test is a starting point, not a goal reached.
+
+## 8. What is kept, sent and shared
+
+- **Kept on the device** (`vt_voice_type_v1`, newest first, five at most):
+  status, names, confidence, band, centre, whether a song was sung, the
+  shift as one note when heard both ways, zone, date. No audio, frames,
+  speech pitch or scores. A result with too little voice is not kept; an
+  `unclear` one is, with no names. A sync handover keeps the device's
+  results; deleting a profile removes them.
+- **Analytics** hears three counts and nothing about the result:
+  `finder_open`, `finder_done` (a test finished, whatever it found) and
+  `finder_share` with `how` (share, download or copy), only when something
+  was actually sent. Voice plans send `set_start`/`set_complete` with set
+  `voice-plan` and nothing else: the plan's id, length, step count or steps
+  practised would each say which band was measured, `vt-developing` would
+  say "under 16 or changing", and the track would say the speaking plan ran,
+  which is offered to every result but a changing voice. While a voice
+  plan's step is open, its per-step events (`practice_start`,
+  `practice_recorded`, `step_done_shown`, `step_done_choice`,
+  `session_save`) are not sent, because the steps' ids, timers and number
+  would say which plan ran; a once-only first win or a blocked microphone
+  says `voice-plan` instead of the step. The tracking-plan scan
+  (`tests/node/promise-guards.test.mjs`) reads every call's props; a result
+  in any of them turns it red (VTY15, VTY28, VTY40, VTY48, VF44, VF45).
+- **The teacher question** (§17) is the one exception, and only when the
+  person presses Send under a result the test has just measured:
+  `finder_label` carries the type they name, who gave it (`teacher` or
+  `self`), whether they named it before seeing the result, the take's five
+  notes (lowest, highest, song centre when a song was sung, speaking pitch,
+  register shift) rounded to half a semitone, and two durations (Start to
+  Send, question to Send). It goes through the same consent, switch and
+  privacy signal as every other count, never under 16, never for someone
+  who gave no age or whose voice is changing, and never from a browser
+  nobody sits at. The worker keeps one label per browser id for 180 days;
+  forget deletes it. No audio, no result screen, no names. The page asks
+  the worker for its anchors with a GET that carries no id, cookie or
+  query (VF48 to VF62).
+- **The share card** is a PNG drawn in the page (1080×1350): brand, names
+  (or none), the band on a keyboard, date, disclaimer, link. It is sent as
+  a file where files can be shared, as text where only text can, and
+  otherwise downloaded. A cancelled share says nothing and is not counted.
+  A result from another day carries that day, never "today"; a type chosen
+  by hand says "my own choice", with that type's usual range; a developing
+  or unclear result shows the band only. Nothing is uploaded.
+
+## 9. State machine
+
+```mermaid
+stateDiagram-v2
+  [*] --> closed
+  closed --> intro: home card / #tipo-de-voz
+  closed --> result: home card with a kept result
+  intro --> intro: Start without age or training (says so)
+  intro --> rest: hoarse today
+  intro --> manual: "I already know my type"
+  intro --> step: Start
+  state step {
+    [*] --> ready
+    ready --> listening: mic on
+    listening --> done: enough heard / time up / Done
+    listening --> ready: Repeat / page hidden (mic given back)
+    done --> ready: Repeat
+    done --> [*]: Next / Skip (last step)
+  }
+  step --> denied: mic refused or busy
+  denied --> step: Try again
+  denied --> manual: choose by hand
+  step --> result: after the song
+  manual --> result: pick a type
+  result --> intro: Retake
+  result --> closed: Start my plan (octave set, set started)
+  result --> result: Share / Copy / names off
+  rest --> closed
+  result --> closed: Close / Escape (focus back to the card)
+```
+
+The result is one of `labelled`, `manual`, `developing`, `unclear` or
+`insufficient`.
+The dialog owns no global state other than `vt_voice_type_v1`. It borrows
+the practice engine and gives it back on every exit (Close, Escape, page
+hidden, mic lost, Start my plan). Atlas: docs/63's row, and R10 in
+docs/state-machines/routines-and-path.md, which
+`tests/node/state-machine-atlas.test.mjs` holds to the code.
+
+## 10. The exercise review
+
+All 52 exercises were reviewed against the research
+(`data/exercise-evidence.v1.json`). Each has one row: its aim, an evidence
+grade, the ledger and reference keys behind it, what was done to its claim,
+which voices it serves, and a note.
+
+- **Grades:** 0 moderate (controlled trials or reviews agree on a short-term
+  effect in healthy voices), 24 limited (few or small studies, mixed
+  results, or a related task), 28 traditional (taught by tradition or a
+  teacher's method, with no good study either way).
+- **Second readings.** The two rows graded moderate, the Vocal Function
+  Exercises for speech and on notes, were each read again by two
+  independent readers (separate agents, not human experts), from the full
+  texts where they were open. All four said limited: one small
+  placebo-controlled trial (35 women, by the method's developer, never
+  repeated with a placebo arm), a dose study with no untreated arm, and a
+  stand-in outcome (how long a sound lasts), not the speaking or singing
+  voice the exercise is for. They judged risk of bias high for the speaking
+  row and some for the sung one. Both rows are now limited and carry that
+  `second` reading. The test refuses a grade above its second reading, and
+  moderate without one.
+- **The wording was read too, and failed twice.** Two more readers checked
+  the two drills' text, in both languages, against the abstracts and the
+  Bane 2019 full text, and failed all four. It read changes within the
+  exercise group as wins over placebo (the abstracts report no test between
+  groups); it called repeats per session "doses" (Bane 2019 held the dose
+  constant and varied the repeats); and, the largest fault, it carried
+  gains from holds as long as people could onto this app's holds, which
+  stop while still easy, without saying so. The two goal cards built on
+  the same studies had the same faults. The rewrite went to two fresh
+  readers, who failed it again on new points: it credited both 2025 trials
+  with showing that long holds matter, when only one varied how long the
+  holds were (to the limit, or capped at each person's starting best) and
+  the other varied whether people knew a time goal; it turned "no
+  significant change" in the placebo group into "no rise"; it said every
+  exercise was held to the limit, when only the long sound and the five
+  notes were; and the cards turned an outcome nobody measured into a
+  finding ("not in singing better"). One reader also found that the
+  Cochrane review's DOI now carries a 2010 update with six trials, one in
+  telemarketers, so "all in teachers" became "teachers and others who use
+  their voice at work", and its ledger record now says so. All eight texts
+  now say what each study measured and how, that every study is by the
+  method's own team, which exercises were held to the limit, that the
+  app's easier holds were not what was tested, and that a later trial by
+  that team hints shorter holds may give less (Bane et al., 2025b), with a
+  difference that could be chance. A third pair passed the sung drill and
+  failed the rest on narrower points: the newer prevention review compared
+  trained with untrained teachers after training, so "no clear change"
+  became "no clear difference"; the older review's one trial in which
+  training lengthened hold time had been left out; a card said a study
+  "reports" no test between groups when only its summary was read; and the
+  cards named airflow as a gain with no direction a reader could get right,
+  and put a pitch-range result from women without singing training next to
+  the singers. A fourth pair passed the speaking card, and between them
+  failed the sung card (an authors' reading, "more efficient voicing",
+  stated as a measurement) and the speaking drill (it mixed the Cochrane
+  review's 2007 and 2010 versions). A fifth pair passed the sung card; one
+  of them still failed the drill on the versions, so its citation now
+  says "2007, updated 2010". In the sixth pair one reader passed the drill
+  and the other found a reader could take the drill's own "target 10"
+  seconds for the time goal Bane 2025a tested, which was each person's
+  calculated maximum; both drills now say what that goal was and that the
+  ten seconds shown are an easy reference, not that goal. A seventh pair
+  read both drills: both found every sentence supported, and one failed
+  them only for the label the app shows before every research text, "Why
+  this helps", which promised an effect the text then qualifies. The label
+  is now "Why this exercise" / "Por qué este ejercicio", and a test refuses
+  a label that claims an effect (GS28). The readings record the round each
+  text passed in: the cards in the fourth and fifth, the drills in the
+  seventh.
+- **Claims:** 33 kept, 16 softened, 3 neutralised. 21 English and 17 Spanish
+  lines were softened where they claimed more than the evidence shows. For
+  example, "Volume signals confidence and authority" became "Loudness is one
+  of the cues listeners use to judge how sure a speaker sounds…". Three
+  steps that said "male range" and one "baritone warm-ups" now speak of the
+  singer's comfortable range. The lip-trill line now says its studies were
+  of adults without voice training and included no singers.
+- **Domains.** Each row also carries GRADE-style domains
+  (`domains`): the study **designs** behind it, read from the ledger's and
+  the references' own levels (a book or a theory is no study); its
+  **indirectness** (direct, some, serious) with a one-line reason; and
+  **risk of bias**. Bias is "not assessed" on every row with studies,
+  because at least one study behind each was read as an abstract only, and
+  the rule allows bias to be judged only from full texts. Of the 26 rows
+  with studies, 2 are direct, 20 some and 4 serious. The test derives the
+  designs from the sources, refuses a bias judged from abstracts, and
+  checks each grade against its domains: moderate needs a comparison trial
+  or a review and indirectness no worse than "some"; limited needs a study;
+  traditional has none, or only studies of another task.
+- **Voices served:** every plan uses only exercises the review says serve
+  that plan's voice (tested). For example, messa di voce is kept for middle
+  and high voices, not the low plan.
+- **Six proposed exercises**, not yet in the catalog, each with who it is
+  for and what it needs before it ships: descending [u] from above the
+  shift (low and low-middle), octave slides (upper-middle and high),
+  tube-in-water phonation (all ranges), resonant-voice speech and
+  conversation training (narrative and speech), and band-limited songs for
+  a changing voice.
+- **Gaps:** pitched exercises move only by whole octaves, so a contralto,
+  baritone or tenor often lands between two placements (semitone
+  transposition would fix it). No exercise starts from the measured shift.
+  The developing voice has no song list.
+
+Apart from the two Vocal Function drills, the softened lines name no
+studies. The repository's evidence gate requires a second reader's reading
+before any (Name, Year) appears in the app; the Vocal Function texts have
+theirs, the others do not yet, so their sources are in the review's `refs`
+instead. The gate now reads a year with a letter ("2025a") as its own
+paper, and a letter the ledger has no record of is refused, not skipped
+(GS26).
+
+## 11. Tests and planted defects
+
+- `tests/node/voice-type.test.mjs` (42): measurement on synthetic singers,
+  busy-page and breath cases, shift both ways at 20–60 frames a second,
+  each typical singer's names, sex-independence, gates, the contralto rule,
+  plans inside the band and safety first, the changing voice's octave, the
+  keyboard, storage, two singers through the real pitch detector, the
+  outward walk (a property test over every cue combination, 0–12 ST in
+  quarter steps), the prior's tie-break bound over a grid, the threshold
+  pair, the first-name pin, four octave-off pins and the high-voice pin.
+- `tests/node/voice-type-reference.test.mjs` (5): module and reference
+  agree (anchors, weights, prior, the 0.25 threshold), the plans' note
+  spans match the exercises, every source cited is listed, the "never read"
+  inputs.
+- `tests/node/voice-type-sets.test.mjs` (6): plans resolve in both
+  languages, are never listed, run in order, earn no milestone, and send
+  the same events for every plan, with no track.
+- `tests/node/voice-share.test.mjs` (5): one share at a time, a sheet open
+  elsewhere is "busy" and downloads nothing, a closed sheet is "cancelled",
+  a download waits for the card being drawn, and an image `toBlob` never
+  hands back is encoded at once after 1.5 s.
+- `tests/node/exercise-evidence.test.mjs` (10; the gate's rules come from
+  `tests/node/evidence-gate.mjs`, shared with the ledger test): one row per exercise, softened lines gone in both
+  languages, no gendered range, plans use only exercises reviewed for their
+  voice, changed lines marked, the domains rule, no grade above its second
+  reading, the plans pass the goal sets' evidence gate, and the label
+  before a drill's research text promises no effect.
+- `tests/node/test-imports.test.mjs` (2): no test file imports another
+  (Playwright refuses it), with controls for each import form.
+- `tests/node/sync-handover.test.mjs`: a sync handover keeps the device's
+  results; deleting a profile removes them.
+- `tests/voice-finder.spec.js` (29): every button of the dialog, both
+  languages, 320/390 px phones, a refused or slow mic, page hidden while
+  listening or after a step, deep link, another profile, the mic primer,
+  the three share paths, a double tap, the names toggle, a stalled
+  `toBlob`, a refused copy, a past date (the honest box in the past
+  tense too), a type chosen by hand, a kept and a fresh unclear result, a
+  medium result, a voice plan's silent steps against a goal set's counted
+  ones, the analytics props in every flow, the share image's pixels and the
+  reading order at 320, 390 and 1280 px.
+- Mutants: `voicetype` (50: VTY1–VTY50, Node), `voicefinder` (47:
+  VF1–VF47, browser) and `sets` (GS1–GS28, Node; GS17, GS20 and
+  GS26–GS28 cover this round's evidence wording, import rule and label),
+  each killed locally. In this round VTY1–VTY50 ran after the last
+  edit; VF24, VF31, VF32 and VF36–VF46 ran on the final finder code; the
+  other VF mutants were last run in the previous round, on code these edits
+  did not touch. VF25 survived once: the finder
+  and `js/voice-share.js` both guarded a double tap, so removing either
+  changed nothing. The finder's copy went; the module's guard has its own
+  Node test.
+
+## 12. Trade-offs
+
+- Two names, not one: more honest, less satisfying to share.
+- About four minutes, not one: a range quiz would be faster and wrong more
+  often.
+- No name below a fit of 0.25. A real voice far outside the six types (a
+  very low bass, a very high soprano, about 5 ST past every cue of the
+  nearest type) gets "No type fits clearly" rather than the nearest name.
+  The threshold is derived (D), not fitted; the validation study (§15)
+  will show how often it fires.
+- No name when one note sits 9 ST (12 at the top) from the named type's.
+  This catches a note heard an octave away, and it also turns away a real
+  voice with one far note, such as a chest-voice floor 10 ST under a
+  mezzo's. A top an octave over the anchor keeps its name, so a top note
+  heard an octave high is not caught. Neither is a whole band an octave
+  off: the copy asks the singer to check the notes.
+- The prior is multiplied in. Where two types fit about equally, medium
+  voices still win slightly; where the evidence is thin, the prior no
+  longer decides.
+- Plans move by whole octaves only: between-voices land on the nearer plan.
+- Weights and type spacings are derived here (grade D), not fitted to a
+  labelled data set: there is none for untrained phone recordings.
+- No study names in the app until a second reader reads them.
+- Analytics counts opens, finished tests and shares, and cannot tell which
+  result, plan or kind of result any of them had, by design. A drop-off by
+  step cannot be seen either, in the finder or inside a voice plan, whose
+  steps send nothing.
+- The three new events need the worker deployed before the client: until
+  then the live worker drops them as unknown. Nothing breaks; they are
+  simply not counted.
+- The home card shows on the first visit too. It is one line under the
+  daily card, but it is one more thing on the first screen.
+- The result lives on one device. It is not synced, because it was not part
+  of the sync schema review.
+- No Open Graph image for the shared link yet; the card itself is the image.
+
+## 13. Round record: root causes, shared-path regressions, source drift
+
+- **Held notes split on a busy page.** Root cause: the phrase gap was fixed
+  at 0.12 s, so a page that drew no frame for 150–270 ms (headless Chromium
+  on four shared cores; a busy phone) cut a 1.5 s hold into two short ones,
+  and the under-16 run read "insufficient" in 2 of 8 runs under load. Fix: a gap
+  with no frames at all, up to 0.4 s, continues the phrase. Frames heard as
+  silence still end it after 0.12 s. Planted both ways (VTY23, VTY24).
+- **Register shift heard one way at 25 fps.** Root cause: fixed 60 ms jump
+  windows held one frame at 20–30 fps. Fix: windows of 2.2 × the median
+  frame gap (VTY7).
+- **Focus.** The focus trap skips `tabindex=-1`, so the heading was not
+  focused on open, and re-rendering the home card dropped the element focus
+  returns to. Fix: focus the heading after the trap; keep the card's button
+  element (VF1).
+- **Shared path: `dataset.plan`.** The billing scanner reads `data-plan` as
+  a price plan. The plan buttons use `data-set-id`.
+- **Shared path: the set runner.** Voice plans enter `resolve` through a
+  separate branch. The skill-set tests' source needles are kept verbatim.
+  Their milestones and analytics have their own rules (VTY15–17).
+- **Shared path: the evidence gates.** New (Name, Year) citations in the
+  app failed the ledger and readings gates. They were removed from in-app
+  copy, not added to the gate (§10).
+- **Source drift simulated:** each `cut()` in the Node tests asserts its
+  needle still exists. Every mutant anchor is checked unique by
+  `tests/node/mutant-anchors.test.mjs`.
+
+**Review round (2026-12-01, 26 confirmed findings).** The root causes, each
+now pinned:
+
+- **`toBlob` never called back.** Chromium encodes it in idle time; a page
+  that is never idle (a busy headless run, a busy phone) waited for ever,
+  so Share never came back after the names toggle. The image is encoded at
+  once with `toDataURL` after 1.5 s (VTY34, a Node test and a browser test
+  with a `toBlob` that never answers).
+- **A double tap downloaded the image under the open sheet.** A refusal
+  because a sheet was open (`InvalidStateError`) was read as "cannot share
+  here". It is now "busy" (VTY32), and one guard keeps a second tap from the
+  sheet (VTY41, VF25).
+- **A sync handover erased the results.** `clearProfileData` listed the
+  voice-type key with the practice keys (VTY29). Deleting a profile still
+  removes it.
+- **The plan octave of a changing voice** followed its middle, not its
+  comfortable top (VTY26, VTY27). **Contralto stepped behind a weaker
+  mezzo** when tenor was the near second (VTY25).
+- **The microphone:** Start pressed again while it opened read as refused
+  (a start token now drops stale answers); the last exercise's hold log
+  and recording callbacks ran while the finder sang (they are borrowed and
+  given back); the mic primer opened under the dialog. **Words:** a result
+  from another day was shared as today's; a type chosen by hand was shared
+  as measured; study names reached the plans before a second reading
+  (VTY30). Each has a browser test and a VF mutant.
+
+**Audit round (2026-12-07).** What a lead scientist would ask for:
+
+- **The prior decided thin evidence.** Root cause: an additive prior on a
+  weighted sum of Gaussians. Six semitones past the bass on every cue the
+  bass fits 0.154 and the baritone 0.016; with the priors added they score
+  0.074 and 0.096, so baritone came first from 5.75 ST and tenor joined as
+  a third name from 6.5 ST. Found by a property
+  test written for the audit, not by a user. The prior is now a factor
+  (VTY35). The test's definition of "outward" moves only the cues on which
+  the type holds the end of the ladder: a soprano's shift sits lowest of
+  the women's (Miller), so a higher shift is not "more soprano".
+- **No way to abstain.** Every input got a name, including a C2–F♯2 band
+  that is most likely an octave error. `unclear` below a fit of 0.25
+  (VTY36–39, VF30–31).
+- **Shared path: the tracking-plan scan.** `setEvent()` built the set
+  events' props in a helper, which the scan cannot read (it checks object
+  literals at each call). Each branch now sends a literal. The three new
+  events are in the client's wire filter, the worker's event list and the
+  plan, which `tests/node/promise-guards.test.mjs` holds in step.
+- **A test that measured the wrong thing.** "Speech moves no score by more
+  than 0.03" broke when the prior was multiplied in, because scores now
+  carry the prior's factor. The rule is about speech's weight in the
+  evidence, so it is now stated on the fit.
+- **An equivalent mutant.** VF25 survived: two guards did one job. One
+  went (§11).
+- **CI flake, not this change.** On 76bf17d the `mutation (checkout)` job's
+  unmutated run failed once on a checkout-link-owner test (a 401 after the
+  return). It passed 33/33 locally and on the one re-run; this PR does not
+  touch that path.
+- **Source drift simulated:** every new planted control asserts its needle
+  first (the prior line, the threshold, the share guard, the set events),
+  and `tests/node/mutant-anchors.test.mjs` checks VTY35–41 and VF30–35.
+
+**Second review round (2026-12-07, 22 findings checked by adversarial
+readers).** Root causes, each now pinned:
+
+- **A high voice read "tenor or contralto".** Two rules met: an untrained
+  contralto-first voice stepped back behind contralto's better neighbour,
+  and for a high voice that neighbour was tenor, 0.003 ahead of mezzo; and
+  the abstention read the best fit of any type, not the fit of the type
+  named. Now the best other type comes first and the threshold reads the
+  first name's own fit (VTY25, VTY43; the high-voice and first-name pins).
+- **One note an octave off named a far type.** A weighted average hides
+  cues that disagree: a soprano's low note heard an octave low read
+  "baritone or tenor", and a C2–F♯2 band with a song at F3 read "baritone
+  or bass". Now no name when a held note or the song is over 3σ from the
+  named type's anchor (VTY42, VTY44–47; four octave-off pins and the
+  falsetto control).
+- **A property test lost its teeth.** With the earlier abstention, the
+  outward walk could no longer tell an added prior from a multiplied one:
+  no name is given before the added prior flips. Its control now removes
+  the abstention, which shows the abstention is load-bearing (with every
+  voice named, a soprano with her shift reads mezzo from 10.5 ST, because
+  the mezzo's prior outweighs one semitone of shift). The prior itself is
+  now held by the tie-break bound (VTY35).
+- **The share image threw on a fresh result with no name.** `shareCard`
+  joined the names of a result that had none. A kept result has an empty
+  list (the sanitizer makes one), a fresh one has none, which is why the
+  test on a kept result passed. The error also left focus on the page, not
+  the heading. Fixed in `namesText`; focus now goes to the heading before
+  the image is drawn, and the last card is dropped before a new one is made
+  (VF38; a fresh-unclear browser test with a page-error check).
+- **Words:** a result from another day said "Hoy/Today" in its honest box,
+  and a result with no name did not say which day (VF39, VF40); "you'll
+  practise in your measured range" while a plan may reach a note above it
+  (now "your plan is chosen from your range", with the warning below it);
+  "range" was said to decide when all five cues do; the share lead said
+  "the names" on a range-only image (VF42); the shared sentence lacked
+  "accuracy not measured" (VF43); a medium result said the names cannot be
+  told apart (VF41); the app pointed to a project guide it does not link
+  (now "tradition, not a study").
+- **Two analytics leaks.** A voice plan's per-step events carried each
+  step's exercise, which says which plan ran; and the voice plans' track
+  said the speaking plan ran, so "not a changing voice" (VF44, VF45, VTY48).
+- **Evidence:** both moderate rows were read again and are limited (§10;
+  VTY49).
+- **Evidence wording that its readers failed, twice.** Root cause: the
+  first softening changed one phrase ("a few small studies") and was read
+  for that phrase, not sentence by sentence against the sources, so faults
+  that were already there survived it. The second fault came in the
+  rewrite: the two 2025 trials were cited from their ledger one-liners, not
+  their methods, and both were given the variable only one of them tested. The
+  readers who caught it had read both full texts. The rule this leaves: a
+  sentence that names what a trial varied is checked against its methods,
+  not its record's summary. VTY50 now plants the loss of the "holds were
+  not what was tested" sentence; GS17 was re-anchored.
+- **Shared path: what counts as a controlled trial.** Naming Bane 2025b
+  on the goal cards made GS17 survive: the gate counted it as a randomised
+  trial, so "small controlled trials" passed with Stemple 1994 and it. But
+  it compares two versions of the exercises with no untreated group, so it
+  cannot show the exercises work. The ledger now has a level for that,
+  "version-comparison" (both 2025 trials), which counts as randomised and
+  never as a control; a pinned case and GS17 hold it.
+- **Shared path: the research label.** The label before every drill's
+  research text said "Why this helps". It sat over texts that now say the
+  evidence is weak or about another protocol, so it promised what they
+  qualify. It is now "Why this exercise" for all 52 drills (GS28).
+- **Shared path: the research note's layout.** The Vocal Function texts
+  are now about 220 words, twice the next longest, so the note keeps the
+  text's blank lines as paragraph breaks (`white-space: pre-line`); no
+  other research text has a line break, so none changes.
+- **Shared path: CI's browser jobs.** Playwright's chromium project has no
+  testMatch, so it collects the Node tests too, and it refuses a collected
+  file that imports another. `exercise-evidence.test.mjs` imported the
+  gate's rules from `evidence-ledger.test.mjs`, so all four browser jobs
+  failed before one browser test ran, while every Node run passed. The
+  rules now live in `tests/node/evidence-gate.mjs`, and
+  `tests/node/test-imports.test.mjs` refuses any test file that imports
+  another, with its own controls (GS27).
+- **Shared path: the evidence gate's years.** Citing the two 2025 papers
+  by one author needs "2025a" and "2025b". The gate's year pattern ended
+  at four digits, so "(Bane et al., 2025c)" would have been skipped, not
+  refused. It now reads the letter (GS26, and a pinned no-record case).
+- **Aesthetic passes on the result screen.** The honest box was one dense
+  paragraph; it is now two (what the names are; that the plan follows the
+  measured range). A plan over an octave above the band said only "skip
+  what is too high"; it now says the mic may have heard a note an octave
+  low and to repeat the test (VF46).
+- **Shared path: the evidence gate.** "This plan has not been tested in a
+  study" was refused as speaking for all research: it is a claim about
+  every study. The source line now says what it is: "tradition, not a
+  study".
+- **Shared path: complexity.** Two `app.js` functions over 15 were edited
+  for the analytics fix; the bookkeeping moved into small helpers, so the
+  legacy baseline lost an entry.
+- **Source drift caught:** `tests/node/mutant-anchors.test.mjs` found six
+  mutants (VF24, VF31, PV1, PV2, VTY15, VTY28) whose text the edits had
+  moved, before any mutant run.
+
+### Merge round (merge group 2, 2026-12-07)
+
+- **Shared path: the state-machine atlas (#66).** Its test holds every
+  `vt_*` key in client code to an owner. `vt_voice_type_v1` had none, and
+  the storage listener's pattern `/vt_voice_type_v1|vt_profiles_v1/` was
+  one it cannot expand. The finder now owns R10 in
+  `docs/state-machines/routines-and-path.md` (the dialog and the kept
+  results, two diagrams, its inventory entry and floor), not a
+  keysNotOwned line: the results carry a cross-day rule and a cross-tab
+  listener, which is what the atlas exists to show. The pattern is
+  `/vt_(?:voice_type|profiles)_v1/`. A first rewrite as
+  `(?:vt_voice_type_v1|vt_profiles_v1)` was still refused: the reader
+  starts matching at `vt_`.
+- **Root cause of a gap the rewrite exposed:** only the profile half of
+  that listener had a test. Dropping the result half left every test
+  green. The finder spec now keeps a result as another tab would and
+  expects the card to name it; VF47 drops that half and turns it red.
+- **Shared path: the sync test helper.** #66 added licence and billing
+  modules to `tests/node/sync-env.mjs` and this branch added planted
+  sources. Joined, `createBrowser` would have reached complexity 16; the
+  choice of modules is `loads(name, opts)`.
+- **Shared path: asset stamps.** Both branches stamped `styles.css` and
+  `app.js` 20261207b for different content. `--bump` run before the merge
+  commit cannot see the other side's manifests and chose 20261207b again;
+  run after it, it chose free stamps.
+- **The worker this merges against.** The live worker predates the three
+  finder events and drops each as unknown_event; the rest of a batch is
+  kept and the client never retries. Finder use is not counted until the
+  redeploy; nothing else changes.
+
+### Calibration round (learning from people a teacher placed, 2026-12-07)
+
+- **Root cause of the first design's cost.** The first draft worked the
+  anchors out on the public GET by reading `events`. Any visitor could
+  then make the database read every label, as often as they liked. The
+  labels now live in their own table, the anchors in one row, and the GET
+  reads that row (VTY65; the test counts statements and checks the query
+  plan for a scan).
+- **Shared-path regression caught by another guard: the GET wrote.** The
+  second draft still worked the anchors out on the GET when they were due,
+  and stored them. `tests/node/worker-routes.test.mjs` holds every route
+  the site calls to writing nothing for an anonymous GET, because the
+  scheduled probe asks each one and must not spend the write budget; it
+  went red. The working-out moved to the ingest's POST
+  (`refreshCalibration`), with a once-a-minute look from label-less
+  batches so the last label of a quiet spell is not stranded. VTY87 plants
+  the GET-side write again; VTY84 to VTY86 and VTY88 the new path's
+  defects.
+- **Root cause of three survivors (VF49, VF50, VF54).** Each took away one
+  of two guards that back each other up: a hand pick is both not fresh and
+  not a measured status; a changing voice is both `developing` and under
+  16 or flagged; a reopened result is both not fresh and without the
+  answers `close()` forgets. Each single mutant is equivalent. They are now
+  paired (`also` edits), and VF62 adds the adult whose voice is changing,
+  with its own test. Mutation testing's literature treats such survivors
+  as a sign of redundant code; here the redundancy is kept on purpose,
+  because the guards protect children's data, and the pairs prove the tests
+  see the defect once both are gone.
+- **Root cause of a flaky test.** Under four workers the synthetic siren's
+  shift was sometimes not heard both ways, so the result named no break,
+  and the test's expected value read `shift.estimate` directly
+  (`Math.round(null)` is 0). It now takes the break the result states
+  (`shiftNote`) and expects none when there is none. Three repeats at four
+  workers were run to find it; the clean control is run twice after the
+  mutants.
+- **Shared paths.** `events.js` (the beacon now also calls
+  `recordVoiceLabels`, which never throws: VTY64), `handleForget` (deletes
+  the label in the same batch, VTY73), the daily sweep (`voice_labels` is
+  its fourteenth table once rebased on merge group 3; `housekeeping-edges`
+  counts its deletes), `analytics.js` `WIRE_NAMES`, the tracking-plan scan
+  (`finder_label`'s ten props and the two new ways off the device), the
+  atlas (R10's third and fourth diagrams, WA6 and WA11), and the schema
+  (version 11, one past merge group 3's complaints tables).
+- **Shared-path regression found on the rebase: the sweep's query budget.**
+  Group 3 added tables to the daily sweep, and this round adds
+  `voice_labels`. Each chunk was one query, so fourteen backlogged tables
+  cost 43 of D1's 50 queries an invocation from the cron and 45 from the
+  admin's route: two more tables and the admin's sweep would fail. D1
+  counts a `db.batch()` as one query whatever it holds (Cloudflare D1
+  limits, "Batch limits"), so a table now runs its first chunk alone and,
+  when that one is full, the other two in one batch: 29 and 31, room for
+  nine more tables. The test asserts the exact count and that no batch
+  passes fifty statements; HK29 puts one query a chunk back, HK30 makes a
+  batch end only on an empty chunk, and DA18 and HK15 are re-planted on the
+  new code. HK16 and HK26 named query counts that no longer apply; their
+  names now say what kills them (the rows D1 may write in a day).
+- **Shared-path regression found on the rebase: CI's mutation budget.**
+  With VTY51 to VTY88 and merge group 3's own additions, the contracts
+  job's light Node sets were estimated at 12.7 of its 25 minutes, over the
+  half `tests/node/mutation-matrix.test.mjs` allows. `voicetype` now runs
+  as its own `node-mutation` entry, as `lessons` does (10.8 left in the
+  contracts step); the cost is one more short job, run in parallel.
+- **Red-team passes.** Malformed labels: a table of each refusal reason
+  and its edges. State: a language switch redrew the result and dropped the
+  type chosen so far (the select is now kept as it changes: VF63); the line
+  saying what was missing stayed after both answers were chosen (it now
+  goes: VF64). Accessibility: a labelled select and group, the error tied
+  to both by `aria-describedby`, the thanks focused and a status, the
+  hidden field out of the tab order and the accessibility tree, every
+  control at least 44 px, the type list included (37 px without its
+  floor: VF65). Numerical: stored weights,
+  the median's breakdown, the trust bound. Integration: the route probe,
+  the atlas, the tracking plan, the sweep and forget.
+- **Aesthetic passes.** The question at 320, 390 and 1280 px, unanswered,
+  with its error, with focus on a choice, and thanked: nothing scrolls
+  sideways, it reads after the share box and before "more", and its box
+  matches the plan and share boxes. "Es mi propia idea" read oddly; it is
+  "Lo decidí yo", the privacy page's own words. The app has one (dark)
+  theme, so no light-theme pass applies.
+- **Simulated source drift.** The worker's literature anchors, order and
+  trust region are copies of the client's; the calibration test fails when
+  either side changes alone. A client older than the worker ignores the
+  route; a worker older than the client 404s it and the page keeps the
+  literature (tested). A body of another version is refused (VTY80).
+
+## 14. Open gates
+
+- **Accuracy is not measured.** §15 is the plan, with its targets; until it
+  runs, the page says so.
+- **Comprehension** has not been checked with people (§16).
+- **Screen readers:** the reading order is tested in Chromium at three
+  widths; VoiceOver on an iPhone and TalkBack on Android have not been run.
+- **Risk of bias** is "not assessed" on every row with studies; it needs
+  the full texts.
+- **The second readings were by agents**, not a human expert. A voice
+  scientist's reading of the two Vocal Function Exercises rows would
+  replace them.
+- Real phones not run in this round (Playwright Chromium with a synthetic
+  singer through the real detector). The detector's own benchmark has no
+  data above 640 Hz and no untrained voices.
+- The `voicetype` mutant rate in CI comes from one hosted contracts run
+  (1.23 s a mutant on 2026-12-07, set at 1.3 in
+  `tests/node/mutation-matrix.test.mjs`). Other sets take the slower of two
+  runs; a second run should confirm it.
+- Not deployed: deployment waits for the Cloudflare account question. The
+  worker must be deployed before the client for the three finder events
+  to be counted.
+- **The learned anchors (§17) wait for the same redeploy.** Until then the
+  live worker drops `finder_label` as an unknown event, answers the
+  calibration route with 404, and every page scores with the literature's
+  anchors; `qa/worker-routes.mjs` lists the route as missing.
+- **Who answers the teacher question is not a random sample** (§17,
+  objection 4): the anchors describe the people who answer. Nothing yet
+  measures how they differ from those who do not.
+- **A patient attacker with many address blocks** can still move an
+  anchor, up to the three-semitone trust region (§17, objection 2).
+  Nothing alerts on it yet; a daily look at `label_*` in the ingest tally
+  is the manual check.
+
+## 15. Validation plan (written before any data)
+
+The question: how often does the finder's answer agree with voice teachers
+placing the same voice, and for whom does it do worse?
+
+- **People.** At least 100 adults (16 and over) who are not hoarse and whose
+  voice is not changing, recruited from choirs, voice studios and the
+  public so that basses and contraltos (rare) reach at least 10 each. Each
+  gives consent for the finder's measurements (notes, never audio) to be
+  kept for the study. Reported, for the analysis only and never read by
+  the app: sex as the person states it, age band (16–24, 25–44, 45+),
+  language (es, en), device (phone, laptop), and training (none, choir,
+  lessons).
+- **Reference.** Two voice teachers place each voice independently, blind
+  to the finder and to each other, with their own vocalises and a song,
+  and give one type each. Agreement between them is reported (Cohen's κ).
+  The primary analysis uses the voices both teachers place the same way.
+- **Index test.** The finder as shipped, on the person's own device, once,
+  and again on another day at least 18 hours later.
+- **Primary outcome.** Top-2 coverage: the teachers' type is among the
+  finder's names. Target, written now: at least 80%, with the lower end of
+  the Wilson 95% interval at 70% or more. With 100 voices the interval is
+  about ±8 points.
+- **Secondary outcomes.** The 6×6 confusion matrix plus an "unclear"
+  column; far-side errors (the first name two or more steps from the
+  teachers' type on the same ladder): at most 5%; "unclear": at most 10%;
+  the first name the same on both days: at least 70%; the measured band
+  within 2 semitones of the teachers' comfortable range at both ends: at
+  least 80%; how often the teachers' type is the third name.
+- **Subgroups.** Coverage with Wilson intervals by sex, age band,
+  language, device and training. A subgroup with 20 or more people whose
+  lower bound falls under 60% is named on the result page until fixed.
+- **No tuning on the test set.** The weights are not refitted on these
+  voices. The learned anchors (§17) are frozen for the study: the served
+  body at its start (its `computedAt`) is saved with the protocol and is
+  the one the study scores with, and the participants are not shown the
+  teacher question, so that their teachers' types (the reference) never
+  feed the index test. The study build needs a switch that loads that
+  saved body; it is not built yet. If refitting is wanted, a 50/50 split is fixed before the data
+  arrive: refit on one half, report on the other.
+- **Reported as** the confusion matrix as a heat map, a forest plot of
+  coverage by subgroup with its intervals, and measured against judged
+  ranges as a scatter. Every number is reported, met or missed.
+- **Decision.** Targets met: the page may say how often it agreed (after
+  the evidence gate's second reading). Missed: the page says so, and the
+  weakest cue is revisited.
+
+This section is the pre-registration; the git history dates it.
+
+## 16. Comprehension and reading order
+
+- **Reading order (tested).** At 320, 390 and 1280 px the result and the
+  intro are read (DOM order) in the order they sit on screen: each next
+  block is on a lower row, or to the right on the same row. Planted: the
+  action rows drawn right to left (VF35).
+- **Comprehension (open gate).** Five people on their own phones: at least
+  two in Spanish and two in English, two without voice training, one who
+  uses a screen reader. Each runs the finder once, then answers without
+  hints: (1) What did it say about your voice? (2) Is that a diagnosis?
+  (3) How sure is it? (4) What would you do next? (5) What would "No type
+  fits clearly" mean? Pass: at least four of five answer (2) and (3) as an
+  estimate whose accuracy is not measured; at least four name their range
+  or plan in (1) or (4); none thinks the type is fixed or medical. Every
+  miss is a copy change and a new check.
+
+## 17. Learning from people a teacher placed
+
+**What it does.** Under a result the test has just measured, an adult
+whose voice is not changing, and whose statistics leave the device, is
+asked: "If a teacher or choir director told you your voice type, which is
+it?" They choose a type and who said it (a teacher or choir director, or
+themselves) and press Send. The label goes with the take's notes to the
+worker. The worker keeps it only if it passes every gate below, and from
+the labels it keeps it moves the finder's anchors (the lowest note,
+highest note, song centre, speaking pitch and register shift it expects of
+each type) toward what the finder measures in people who know their type.
+Every page asks the worker once for the current anchors and scores with
+them, or with the literature's when the worker cannot say. A new label can
+reach the anchors in about twelve minutes. Nothing here tunes a person's
+own result: it tunes the scale every result is read against.
+
+**Why anchors, and not a model.** The finder scores five cues against six
+anchors each. With few labels a robust location per cue and type is the
+estimator with the least variance that can still be read and argued with;
+refitting cue weights, or a classifier, needs many labels per type and a
+held-out set (§15). Anchors also keep the literature's meaning: a moved
+anchor says "people placed as baritones sing their lowest note half a
+semitone higher here than the books say", which a teacher can check.
+
+### Gates, in the order a label meets them
+
+| Gate | What it stops | Planted defect |
+| --- | --- | --- |
+| Only after a take the dialog measured, 16 or over, voice not changing, statistics leaving (client) | Children's data; labels with no take; a Send that sends nothing | VF49, VF50, VF51, VF52, VF54, VF62 |
+| A hidden field and two timers (client; ingest re-checks the timers) | A script that fills every field; a Send faster than a person reads (under 15 s from Start, 1.5 s from the question) | VF48, VTY69, VTY70 |
+| The ingest's own gates (origin, automation flag, per-address and per-browser caps) | The bulk of automated traffic | events.js tests |
+| A `finder_done` from the same browser in the six hours before | A label posted straight to the API with no take | VTY58, VTY59, VTY60 |
+| Each note between E1 and C7, a band 6 to 36 semitones wide, the shift inside the band | Values no voice has | VTY71, VTY72 |
+| The lowest note, song centre and highest note within three of the finder's sigmas (9, 9 and 12 semitones) of the named type's literature anchors | A bass who says soprano; the gate never follows the moved anchors, so it cannot be walked | VTY51, VTY52 |
+| Twenty labels a day per address block (an IPv4 address or an IPv6 /56) | One network making up browser ids | VTY61 |
+| One label per browser id, the latest; a refused label deletes the earlier | One browser voting many times; a label kept after its maker changed their mind | VTY62, VTY63 |
+| Weight: teacher 1, self 0.5; named before the result 1, after 0.5 | Self-placement and anchoring on the result counting as a teacher's word | VTY57, VF53 |
+| A weighted median per cue and type, shrunk toward the literature by 25 labels' worth of weight, at least 3 labels to move, at most 3 semitones from the literature | Fewer than half the weight moving an anchor; a few labels replacing the literature; any number of agreeing labels carrying an anchor further | VTY53 to VTY56 |
+| The page takes served anchors only with version 1, six finite values per cue, each within 3 semitones of the literature | A wrong, old or tampered answer | VTY76 to VTY83, VF58 to VF61 |
+
+### What the best expert would object to, and the answer
+
+1. **"Self-reported voice types are unreliable."** They are, which is why
+   no single label counts: a teacher's word weighs twice a self-placement,
+   and the anchors move by a weighted median, which half the weight must
+   agree on, shrunk toward the literature. This follows the treatment of
+   noisy annotators since Dawid and Skene (1979), and confident learning's
+   rule of dropping labels the measurement contradicts (Northcutt, Jiang
+   and Chuang, 2021): the plausibility gate drops a label whose take the
+   named type rules out. Ibrahim and others (2024) review these annotator
+   models; all of them assume most labellers mean well, so labels that are
+   wrong on purpose need a bound of their own, which the trust region is.
+2. **"Anyone can poison it."** Without an authority that vouches for each
+   person, Sybil identities cannot be prevented, only bounded (Douceur,
+   2002). The bounds: a measured take per label, one label per browser,
+   twenty a day per address block, and a coordinate-wise median, whose
+   breakdown point is one half (Yin and others, 2018). Past all of them,
+   an attacker with many address blocks and patience can still move an
+   anchor, but by at most three semitones, about one of the finder's
+   sigmas; a type two steps away cannot be reached. The honeypot only
+   stops scripts that fill every field (the Drupal Honeypot module's hidden
+   field and time limit); a direct API poster skips it and meets the
+   server gates instead.
+3. **"The result will anchor the answer, and the anchors will chase their
+   own output."** People who have seen a result drift toward it (Tversky
+   and Kahneman, 1974), and a model whose output shapes its training data
+   can settle on its own errors (performative prediction: Perdomo, Zrnic,
+   Mendler-Dünner and Hardt, 2020). A type named before the result (picked
+   by hand, then tested) weighs twice one named after it, and only if it
+   was not changed on the result screen. The gates and the trust region
+   are measured from the literature, which never moves, so no sequence of
+   labels can walk them.
+4. **"Who answers is not who sings."** People with teachers are trained
+   singers, and people surprised by a result answer more. The anchors
+   describe the people who answer, and shrinkage keeps them near the
+   literature until many have. Not solved: an open gate (§14).
+5. **"Real time is reckless; review a batch first."** Pablo chose real
+   time (2026-12-07). What makes that safe enough is that the worst a
+   batch could do is bounded before it arrives: three semitones, with the
+   page refusing anything past it. The cost is that a wrong move shows
+   within minutes and is undone only by better labels or a redeploy.
+6. **"Notes are personal data."** Five notes at half a semitone and two
+   durations, under a random browser id, with no audio, no account and no
+   result screen, sent only on Send, under the same consent and opt-out as
+   every count, never for children. Forget deletes it, the sweep deletes it
+   after 180 days, and the privacy page names it.
+7. **"Why not learn from everyone's take, not only the labelled ones?"**
+   Unlabelled takes say where voices are, not which type they are; using
+   them would fit the anchors to the finder's own guesses (objection 3).
+
+### What the open datasets can and cannot say
+
+VocalSet (Wilkins, Seetharaman, Wahl and Pardo, ISMIR 2018; CC BY 4.0) has
+20 professional singers, each with a type in their readme. Replayed through
+the finder's own detector and estimate (`qa/eval/voice-type-replay.mjs`,
+which reads 381 pinned files out of the 6 GB archive by range requests):
+
+| Measure | Result |
+| --- | --- |
+| Singers with a finder type (the countertenor has none) | 19 |
+| The readme's type among the finder's names | 17 of 19 |
+| The readme's type first | 11 of 19 |
+| Speaking pitch alone gives the readme's type | 13 of 19: 9 of 9 women, 4 of 10 men |
+| Missed | both basses (male4, male8): named baritone and tenor |
+
+The pitches VocalSet's singers sing are fixed by its written exercises, so
+the lowest and highest notes and the song centre reflect the sheet, not
+the voice: every man's lowest note sits near C3 because the sheet's does,
+which is why both basses are missed. Only speech is the singer's own. The
+replay separates women from men and checks that the pipeline runs end to
+end on real voices; it cannot test placement within a sex, and it sets no
+anchor. The live labels are what can.
+
+### Cost
+
+The public GET reads one row and writes nothing; an instance holds the
+answer a minute and the CDN five. The anchors are worked out on the
+ingest's POST, which writes anyway: at most every five minutes once a label
+has arrived, or daily, from at most the newest 5,000 labels of the last 180
+days (an index on `at`). A batch that carried a label looks whether they are
+due; any other batch looks at most once a minute per instance, one row read,
+so a quiet spell's last label is worked in by the next visitor's statistics
+rather than waiting for the next label. A label costs one read (the take),
+the address block's counter (the worker's usual rate-limit row, one or two
+statements) and one write; a batch adds one more, the change mark. No
+request reads every label (VTY65, VTY84 to VTY88).
+
+### Trade-offs
+
+- **Near real time, not instant.** About twelve minutes from a label to a
+  page, so that the labels are read at most once per five minutes, not per
+  visit, and the public GET never writes.
+- **Bounded, not unbounded, learning.** A population whose true anchors
+  sit more than three semitones from the literature is learned only up to
+  three; widening that bound should need a person to look first.
+- **The honeypot is a speed bump.** It stops form-filling scripts; the
+  server's gates carry the weight.
+- **Labels from shared devices.** One label per browser id means a family
+  device holds the latest person's label only.
+
+### Sources
+
+Dawid A. P., Skene A. M. (1979), Maximum likelihood estimation of observer
+error-rates using the EM algorithm, *Applied Statistics* 28(1). Douceur J.
+R. (2002), The Sybil attack, IPTPS. Efron B., Morris C. (1975), Data
+analysis using Stein's estimator and its generalizations, *JASA* 70. Ibrahim
+S., Traganitis P. A., Fu X., Giannakis G. B. (2024), Learning from
+crowdsourced noisy labels: a signal processing perspective, arXiv
+2407.06902. Northcutt C., Jiang L., Chuang I. (2021), Confident learning:
+estimating uncertainty in dataset labels, *JAIR* 70. Perdomo J., Zrnic T.,
+Mendler-Dünner C., Hardt M. (2020), Performative prediction, ICML. Tversky
+A., Kahneman D. (1974), Judgment under uncertainty: heuristics and biases,
+*Science* 185. Wilkins J., Seetharaman P., Wahl A., Pardo B. (2018),
+VocalSet: a singing voice dataset, ISMIR. Yin D., Chen Y., Ramchandran K.,
+Bartlett P. (2018), Byzantine-robust distributed learning: towards optimal
+statistical rates, ICML. Drupal Honeypot module (hidden field and time
+limit), drupal.org/project/honeypot.

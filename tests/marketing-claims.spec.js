@@ -54,6 +54,7 @@
  * ("guards" set).
  */
 const { test, expect } = require("@playwright/test");
+const { runtimeReady } = require("./helpers/bundles");
 const fs = require("fs");
 const path = require("path");
 
@@ -945,6 +946,9 @@ test("no time limit: past an hour today, a free guest starts takes from Practica
   // A link to an exercise, opened in a new tab of the same browser (so with the same records).
   const tab = await page.context().newPage();
   await boot(tab, { person: true, query: "#ejercicio/s5-sirens" });
+  // The link's exercise opens once the exercise runtime has run (js/runtime-loader.js), which arrives in real time
+  // while this page's clock is held
+  await runtimeReady(tab);
   await todayIs(tab, today);
   expect((await openNow(tab)).id, "a link to an exercise opens it").toBe("s5-sirens");
   await takeStarts(tab, "a link to an exercise", SINGLE_LENGTH);
@@ -1274,7 +1278,8 @@ test("your voice stays on your device: recording, saving, rating, a second take 
   // or address rule, a worker, and a WebRTC connection in the page or in a frame made with no address. The
   // page's CSP refuses every other host before a request is made, so the cross-origin and WebSocket controls
   // use the ones it allows: those are where a leak could go.
-  const file = new URL([...egress.known].find((u) => /\/js\/app\.js/.test(u))).pathname;
+  // One of the page's own files: its scripts' bundle (qa/build-bundles.mjs)
+  const file = new URL([...egress.known].find((u) => /\/js\/bundles\/core\.js/.test(u))).pathname;
   for (const how of ["fetchText", "beacon", "queryOnAFile", "header", "acceptOnAFile", "smallPiecesOnAFile", "cookie", "elsewhere", "websocket"]) {
     egress.reset();
     const chars = await sendTake(page, how, file);

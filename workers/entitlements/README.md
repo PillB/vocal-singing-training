@@ -174,9 +174,9 @@ routes above are untouched):
 | POST | `/v1/auth/google` | `{credential}` — a Google ID token, verified against Google's JWKS. |
 | POST | `/v1/auth/logout` | Drops the bearer session. |
 | GET | `/v1/me` | The account, its entitlement, and a fresh license token when entitled. `billingRails` names each rail on which the account has an open subscription that is not waiting for its first charge (`isManagedSubscription` in `src/license.js`): a renewal being retried after the paid period is there, so the page can offer "Manage or cancel"; a one-off payment, a preapproval nobody authorized and a cancelled subscription are not. |
-| POST | `/v1/me/link` | `{provider, sessionId}` — attaches a checkout the visitor paid for anonymously. |
-| POST | `/v1/me/checkout` | `{plan, returnPath}` → `{url}`. Opens a Creem checkout for the signed-in account: a random `request_id` (`vtr_` + 22 base64url characters) is stored in D1 `checkout_refs` for 30 days, and the `checkout.completed` webhook binds the licence to that account (VG-83). `503 checkout_unconfigured` until `CREEM_API_KEY`, the webhook secret and a product id are set. `409 {ok:false, reason:"subscription_open", provider}` while the account already has an open subscription on any rail (`isOpenSubscription` in `src/license.js`, the same test as `billingRails`, plus one whose first charge is on its way), so the worker does not open a second subscription that would charge beside the first. A plan change goes through the provider's own pages. A refunded or charged-back Creem subscription is open until Creem says it is cancelled, in `subscription.canceled` or in the subscription the refund or dispute embeds. Not covered: a static payment link, which never reaches the worker, and two checkouts opened before either is paid. |
-| POST | `/v1/me/billing-portal` | → `{url}`. Creem's customer portal for the account's own Creem customer, where a subscriber manages or cancels (VG-86). `503 portal_unconfigured` without `CREEM_API_KEY`. |
+| POST | `/v1/me/link` | `{provider, sessionId}` or `{licenseId}` — attaches a checkout the visitor paid for anonymously. Holding either is Pro, first come; it is never billing authority (issue61). The account becomes the licence's payer only on proof (`src/payers.js`): the provider-signed buyer address equals the account's, and the account has proved that address (signed in by emailed code, or with Google on Gmail); the proof is recorded as `checkout` when the account also opened that very checkout, else `payer_email`. A payer's link moves Pro off an account that only held a copy, with a `license_link_audit` row, never off the account whose own checkout the payer paid (a gift). `409 already_linked` when another account holds it and this one is not its payer. |
+| POST | `/v1/me/checkout` | `{plan, returnPath}` → `{url}`. Opens a Creem checkout for the signed-in account: a random `request_id` (`vtr_` + 22 base64url characters) is stored in D1 `checkout_refs` for 30 days, and the `checkout.completed` webhook binds the licence to that account (VG-83). `503 checkout_unconfigured` until `CREEM_API_KEY`, the webhook secret and a product id are set. `409 {ok:false, reason:"subscription_open", provider}` while the account already has an open subscription on any rail (`isOpenSubscription` in `src/license.js`, the same test as `billingRails`, plus one whose first charge is on its way), so the worker does not open a second subscription that would charge beside the first. A plan change goes through the provider's own pages. A refunded or charged-back Creem subscription is open until Creem says it is cancelled, in `subscription.canceled` or in the subscription the refund or dispute embeds. One payable checkout per account at a time (issue60, D1 `checkout_attempts`, primary key on the account, taken before any call to Creem): `409 checkout_pending {retryAfter}` while another request of the account is talking to Creem; `200 {resumed: true}` with the same page for the same plan and currency while Creem says it can still be paid; `409 checkout_open {plan, currency, url}` for another plan or currency meanwhile (Creem cannot expire a checkout); `409 checkout_completing {plan}` while Creem says it is paid and the webhook has not bound it (an hour of that raises the `checkout_unbound` health flag). A retry after an unknown outcome sends the same `request_id` and the same body; another purchase or a 4xx gets a new one. Not covered: a static payment link, which never reaches the worker. |
+| POST | `/v1/me/billing-portal` | → `{url}`. Creem's customer portal for the account's own Creem customer, where a subscriber manages or cancels (VG-86). Only for a licence the account is the payer of (`license_payers`, or the provider-signed buyer address matching its proven address, recorded on the way), whether or not it holds that licence's Pro; never for one it only holds: `403 {reason: "payer_unverified", providers, recovery}`, with no call to Creem (issue61). `recovery` is `email_code` when Creem named the account's own address as the buyer but the account has not proved it (a Google sign-in off Gmail: one emailed-code sign-in opens it), `creem_own` for the same case where this worker cannot email a code (Creem's own sign-in with that address), else `creem_login` (Creem's own sign-in, by whoever paid). A `checkout.completed` that names no buyer address (Creem changed the event's shape, or no key to fingerprint it) keeps the payment and Pro, gives billing authority to no one, and raises the `payer_evidence_missing` health flag. The body is ignored: the browser never names a customer or an account. `404 no_portal` with nothing to manage, `503 portal_unconfigured` without `CREEM_API_KEY`. |
 | POST | `/v1/me/trial` | Starts the one free trial. `409 {reason:"trial_used"}` the second time. |
 | POST | `/v1/me/redeem` | `{code}` — redeems a gift code. |
 | GET/PUT/DELETE | `/v1/me/progress` | Saved progress for one profile. `PUT` takes `{profileId, doc, baseRev}` and answers `409` with the server's copy when the revision moved. |
@@ -196,6 +196,15 @@ Anonymous usage events and A/B results (`src/events.js`; also need `DB`):
 | POST | `/v1/events/forget` | `{cid}` → deletes every event and exposure for that browser id: `200 {ok, deleted: {events, exposures}}`. Sent by the guide's opt-out switch. Always allowed (GPC and the kill switch do not stop a deletion); origin-checked, 30 per address per hour. |
 | GET | `/v1/admin/experiments` | Every registered experiment with exposures per arm and the sample-ratio check, plus `ingest`: the last 7 days of ingest counters and when the last event arrived. |
 | GET | `/v1/admin/experiments/results?experiment=KEY` | The preset primary metric and guardrails per arm, the sample-ratio check, the instrumentation check (`eventMix`), where the test stands against its plan (`horizon`), and a one-word `readMe`. `event`/`kind`/`from`/`to` ask for one exploratory metric instead; `control` and `weights` override the registry's. `404` for a key not in the registry. |
+
+The Libro de Reclamaciones (`src/complaints-api.js`, docs/70):
+
+| Method | Path | Purpose |
+|--------|------|---------|
+| POST | `/v1/complaints` | A Hoja de Reclamación, with no sign-in. `200 {ok, complaint: {id, number, filedAt, filedLocal, dueDate, kind, copyStatus, emailed, fingerprint, provider, text}}`; `400 {reason, fields}` lists every missing legal-minimum field at once; `403` from any origin but `SITE_ORIGIN`; `429 rate_limited` or `too_busy`; `503 complaints_disabled` without `COMPLAINTS_KEY`. What the consumer typed is sealed (`src/complaints-crypto.js`); the copy is emailed at once and `copyStatus` says whether it went. |
+| GET | `/v1/admin/complaints?status=open\|answered\|all` | The book, newest first, opened, with `daysLeft`, `overdue`, `integrity` and counts. `before`/`beforeId` page it. |
+| POST | `/v1/admin/complaints/answer` | `{id, answer, channel: "email"\|"other", communicatedOn?}`: records the answer once (`409` for a second). With `email` the worker sends it first and records nothing if it did not go; nothing is sent unless it can be sealed. |
+| POST | `/v1/admin/complaints/copy` | Sends a Hoja's copy to its consumer again and records how it went. |
 
 Admin routes require a session whose email is in `ADMIN_EMAILS`; that list is
 read per request, so removing an address revokes it on the next deploy.
@@ -279,6 +288,10 @@ Public, committed in `wrangler.toml`:
 | `EMAIL_PROVIDER` | `resend`, `brevo` or `mailersend`. Empty disables email sign-in rather than dropping codes silently. |
 | `EMAIL_FROM` / `EMAIL_FROM_NAME` | Sender of the code emails. Must be a verified sender at the provider. |
 | `EVENTS_ENABLED` | `"false"` stops recording anonymous events at once (nothing is stored, not even counters). Deletions still work. |
+| `LIBRO_PROVIDER_NAME` / `LIBRO_PROVIDER_RUC` / `LIBRO_PROVIDER_ADDRESS` | The provider as every Hoja de Reclamación states it: full name (a natural person's own name for a RUC 10), RUC, and the establishment's address. Public business data, so `[vars]`. Must equal the provider block of `libro-de-reclamaciones.html` (`tests/node/libro-config.test.mjs`). Empty prints `[dato pendiente]` on the Hoja, never anything invented; the go-live test fails while they are empty and anything is on sale. |
+| `COMPLAINTS_ENABLED` | The Libro de Reclamaciones (`POST /v1/complaints`). On when absent, as long as `COMPLAINTS_KEY` is set; `"false"` closes it, and the page then shows the consumer their whole Hoja to keep and where else to send it. Closing it after the first sale leaves the provider without a working book, which is an infraction. |
+| `LIBRO_PROVIDER_SITE` | The virtual establishment every Hoja names: the shop's own address (`https://pillb.github.io/vocal-singing-training/`), as the page states it. Falls back to `SITE_ORIGIN`. |
+| `LIBRO_NOTIFY_EMAILS` | Optional. Comma-separated addresses told "Hoja N° … arrived, due on …" (number, kind and date only, nothing the consumer typed). Falls back to `ADMIN_EMAILS`. Needs the email provider. |
 | `REPORTS_ENABLED` | Problem reports and ideas from the site. Unlike `EVENTS_ENABLED` this defaults **on** when absent. `"false"` closes the route; the form then shows the reporter their own text to copy, so nothing they typed is lost. |
 | `SOURCE_SHA` | Set by the deploy wrapper (`./wrangler.sh`), never by hand: the main commit this worker was built from, reported as `sourceSha` by `/v1/health` (`null` for a worker deployed any other way, or a value that is not a whole commit id). |
 | `EVENTS_DAILY_CAP` | Optional. Events stored per deployment per rolling day; `10000` when absent. It exists so analytics cannot spend D1's free 100,000 rows a day and take sign-in, saved progress and the trial down with it: one stored event is three rows now and three more when the 180-day sweep deletes it, so the default leaves about 40,000 rows a day for the account layer. Past it the route answers `202 {accepted: 0, reason: "daily_capped"}` and writes nothing but the counter. On the $5 Workers Paid plan D1 has no daily limit (50 million rows written a month are included, then $1.00 a million), so raise it there. |
@@ -296,6 +309,8 @@ Secrets — **never** in this repo, only `wrangler secret put`:
 | `LICENSE_ID_KEY` | Optional. The key a new license id is derived under, so two webhooks for one new customer agree on one license. Without it a key derived from `LICENSE_PRIVATE_KEY_PKCS8_B64` is used; with neither, a new license gets a random id. Set it to keep derivation stable across a signing-key rotation. Any long random string. |
 | `ADMIN_EMAILS` | Comma-separated emails allowed to gift and revoke months, read A/B results and read problem reports. Not cryptographic, and the worker reads it from `env` either way — but **this repository is public**, so a value in `wrangler.toml` publishes the address in git history for ever. `secret put` it. |
 | `RESEND_API_KEY` / `BREVO_API_KEY` / `MAILERSEND_API_KEY` | Only the one named by `EMAIL_PROVIDER`. |
+| `COMPLAINTS_KEY` | 32 random bytes in base64 (`openssl rand -base64 32`). Seals what a consumer types into a Hoja (AES-256-GCM, bound to the row) so a D1 export or a dashboard query shows ciphertext. **Without it the Libro refuses to store anything.** Keep a copy in your password manager: losing it loses every Hoja sealed under it, and keeping them two years is a legal duty. |
+| `COMPLAINTS_KEY_PREVIOUS` | Optional. The key before a rotation, so Hojas sealed under it still open. Rotate by moving the current key here and putting a new one in `COMPLAINTS_KEY`. |
 | `EVENTS_IP_KEY` | Optional. The key the rate-limit buckets are an HMAC under. Without it a key derived from `LICENSE_PRIVATE_KEY_PKCS8_B64` is used; with neither, `/v1/events` answers `503`. Any long random string. |
 
 KV: one namespace bound as `ENTITLEMENTS`.
@@ -421,6 +436,51 @@ LICENSE_PRIVATE_KEY_PKCS8_B64`, deploy, then publish the new JWK in
 site has the new JWK, so expect a wave of re-checks (the client just calls
 `/v1/license` again). Rotate immediately if the private key ever leaves the
 secret store.
+
+Set `LICENSE_ID_KEY` before the first rotation. Without it the licence-id key,
+and with it the key of `payer_evidence.email_hmac` (the buyer's address, kept
+only as an HMAC, issue61), is derived from the signing key: a rotation then
+leaves every recorded buyer address unmatchable, so payers who have not yet
+claimed their licence lose the in-app portal (Creem's email sign-in still
+works). Payer rows already written are not affected.
+
+## Billing authority: review and recovery (issue61)
+
+Who may open a subscription's portal is `license_payers`; who has its Pro is
+`license_links`. Before issue61 one link gave both. No deployment had Creem
+products configured, so no link was ever made under the old rule; on a
+deployment that had them, run the review below before turning checkout on.
+
+Review the links (read-only):
+
+```sql
+-- Creem licences held by an account that is not their payer.
+SELECT l.license_id, l.account_id AS holder, p.account_id AS payer, p.proof
+FROM license_links l LEFT JOIN license_payers p ON p.license_id = l.license_id
+WHERE l.provider = 'creem' AND (p.account_id IS NULL OR p.account_id <> l.account_id);
+
+-- Every move the payer's proof made, newest first.
+SELECT license_id, from_account_id, to_account_id, reason, datetime(created_at, 'unixepoch')
+FROM license_link_audit ORDER BY created_at DESC LIMIT 50;
+
+-- Paid checkouts to refund: bound while the account paid for another open subscription.
+SELECT ref, account_id, license_id, other_license_id, datetime(created_at, 'unixepoch')
+FROM checkout_reviews WHERE resolved_at IS NULL;
+```
+
+What to tell a buyer who cannot manage their subscription from the app:
+
+1. Sign in here with the email address you paid with. If you used Google with
+   an address that is not Gmail, sign in once with the emailed code instead:
+   that proves the address, and Manage then opens your portal.
+2. Or open [Creem's sign-in by email](https://creem.io/my-orders/login) with
+   that address; it shows only purchases made with it.
+3. Someone else paid for your Pro (a gift, a company card): only they can
+   manage the billing. You keep Pro.
+
+Nothing here moves a licence by hand: the payer's own proof moves it, with an
+audit row. An operator never sets `license_payers` from an address a person
+writes in; a support request is answered with steps 1 and 2.
 
 ## Access ends at the end of what was paid for
 

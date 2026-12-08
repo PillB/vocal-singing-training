@@ -1,4 +1,5 @@
 const { test, expect } = require("@playwright/test");
+const { runtimeReady } = require("./helpers/bundles");
 const { boot } = require("./helpers/e2e");
 
 const BASE = process.env.BASE_URL || "http://127.0.0.1:8765";
@@ -57,6 +58,7 @@ test.describe("Exercise-specific practice modes", () => {
 
   test("profiles and modes load for all exercises", async ({ page }) => {
     await page.goto(BASE);
+    await runtimeReady(page);
     const report = await page.evaluate(() => {
       const all = [...VT_EXERCISES.vocal, ...VT_EXERCISES.singing];
       const missing = all.filter((e) => !e.practice?.mode).map((e) => e.id);
@@ -324,6 +326,8 @@ test.describe("Exercise-specific practice modes", () => {
 
   test("dual letter + solfege labels available", async ({ page }) => {
     await page.goto(BASE);
+    // The pitch utilities are the exercise runtime's (js/runtime-loader.js), which arrives after ready
+    await runtimeReady(page);
     const dual = await page.evaluate(() => {
       const U = window.VTPitchUtils;
       return {

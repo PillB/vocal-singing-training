@@ -149,7 +149,7 @@ default, alternative controls, boundary values, interruptions, responsive /
 keyboard, and return/reset/replay. Capture a left-to-right Z reading-order
 inventory of visible and folded content plus bounding boxes, stacking context,
 hit-test element, clipping/overlap, focus path, state transitions and timed
-animation frames. All 52 current exercises must appear in the coverage matrix;
+animation frames. All 60 current exercises must appear in the coverage matrix;
 avoid claiming 36-exercise reports cover later additions.
 
 ## Automated gates
@@ -219,10 +219,20 @@ names, `.cjs`, `.ts`, baseline growth against a git ref, an unresolvable or
 empty ref, a pasted copy of an exempt function, misbound and swallowed waits).
 
 Edited a script or stylesheet a page loads? Run `npm run assets:bump`: it
-gives each changed file a new `?v=` in every page and records its hash in
-`qa/asset-manifest.json`. `npm run lint` fails on a file whose content
+rebuilds the bundles (`qa/build-bundles.mjs`, members listed in
+`qa/bundles.json`), gives each changed file a new `?v=` in every page and
+records its hash in `qa/asset-manifest.json`. `npm run lint` fails on a
+bundle that is not what its members build to, and on a file whose content
 changed under the same version (GitHub Pages caches for ten minutes, so a
-visitor would run new HTML against an old script).
+visitor would run new HTML against an old script). index.html runs
+`js/bundles/core.js`, not `js/app.js`: a browser test that holds, breaks or
+drops one script routes its bundle with `tests/helpers/bundles.js`
+(`routeMembers`), since a route on the member's own address never fires
+(`tests/node/bundle-routes.test.mjs` refuses one). The exercise runtime
+(`js/bundles/practice.js`) arrives after the app is ready: a test that reads
+its globals (`VTPracticeModes`, `VTViz`, ...) before opening an exercise
+waits for it with `runtimeReady(page)` from the same helper. See
+[docs/71](./docs/71-FIRST-LOAD-BUNDLES.md) for the first-load budget.
 
 Every page carries the same Content Security Policy meta. An inline
 `<script>` needs its sha256 in `script-src` (`tests/node/csp.test.mjs` says
@@ -282,7 +292,8 @@ ends (QA-28); `VTStorage.createProfile` defaults to the Pro cap (QA-30).
   browser set, `pathui`, in the matrix.
 - `npx playwright test --project=chromium` — the **PR gate**: headless,
   deterministic, one generated test per exercise where a suite walks the
-  catalog, so shards balance and a failure names the exercise. No retries
+  catalog, so shards balance by test count (not by time: the audio-timed
+  specs make some shards much longer) and a failure names the exercise. No retries
   (a retry hides flakiness); traces are kept on failure.
   **A skipped test fails the run** (QA-57): Playwright reports a skip as a
   success, so `qa/no-skips-reporter.cjs` (registered in `playwright.config.js`)
@@ -309,7 +320,7 @@ ends (QA-28); `VTStorage.createProfile` defaults to the Pro cap (QA-30).
   spec that forces `headless: false` is not in the sweep list.
 - `npm run test:live` — the deployed GitHub Pages site (nightly).
 
-CI (`.github/workflows/quality.yml`) runs contracts → browser contracts → 4
+CI (`.github/workflows/quality.yml`) runs contracts → browser contracts → 6
 gate shards on every PR, and the sweeps + live check nightly. A blocked or
 un-run test is **unverified**, not passed.
 

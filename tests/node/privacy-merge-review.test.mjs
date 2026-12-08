@@ -36,16 +36,20 @@ test("each half names the euro question the page asks at idle", () => {
 });
 
 for (const [lang, href, below, above] of [
-  ["es", "#quien-recibe", "nombrados abajo", "nombrados arriba"],
-  ["en", "#who-receives", "named below", "named above"]
+  ["es", "#quien-recibe", /nombrados? abajo/, /nombrados? arriba/],
+  ["en", "#who-receives", /named below/, /named above/]
 ]) {
   test(`the ${lang} account paragraph points the way its recipients list really is`, () => {
-    const link = HTML.indexOf(`<a href="${href}">`);
     const target = HTML.indexOf(`id="${href.slice(1)}"`);
-    assert.ok(link !== -1 && target !== -1, "the link and its target are both on the page");
-    const before = flat(HTML.slice(Math.max(0, link - 120), link));
-    const said = before.includes(below) ? "below" : before.includes(above) ? "above" : null;
-    // Wrong (before), in English: "named below" for a list placed above the paragraph.
-    assert.equal(said, target > link ? "below" : "above");
+    const links = [...HTML.matchAll(new RegExp(`<a href="${href}">`, "g"))].map((m) => m.index);
+    assert.ok(links.length && target !== -1, "the link and its target are both on the page");
+    // Every pointer to the list, not only the first: the Libro de Reclamaciones
+    // paragraph (docs/70) points at the same list from further down the page.
+    for (const link of links) {
+      const before = flat(HTML.slice(Math.max(0, link - 120), link));
+      const said = below.test(before) ? "below" : above.test(before) ? "above" : null;
+      // Wrong (before), in English: "named below" for a list placed above the paragraph.
+      assert.equal(said, target > link ? "below" : "above", `the pointer at ${link}: …${before.slice(-60)}`);
+    }
   });
 }

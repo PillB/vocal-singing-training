@@ -45,20 +45,27 @@
     <link rel="alternate" hreflang="es" href="https://pillb.github.io/vocal-singing-training/?lang=es" />
     <link rel="alternate" hreflang="en" href="https://pillb.github.io/vocal-singing-training/?lang=en" />
     <link rel="alternate" hreflang="x-default" href="https://pillb.github.io/vocal-singing-training/" />
-    <script src="js/boot-head.js?v=20261121d"></script>
-    <link rel="stylesheet" href="css/styles.css?v=20261130a" />
-    <link rel="stylesheet" href="css/exercise-viz.css?v=20261126a" />
-    <link rel="stylesheet" href="css/session-sets.css?v=20261128b" />
-    <link rel="stylesheet" href="css/voice-path.css?v=20261121f" />
-    <link rel="stylesheet" href="css/scenes/speech.css?v=20261002a" />
-    <link rel="stylesheet" href="css/scenes/speech-shape.css?v=20261002a" />
-    <link rel="stylesheet" href="css/scenes/volume.css?v=20261002a" />
-    <link rel="stylesheet" href="css/scenes/guided.css?v=20261111a" />
-    <link rel="stylesheet" href="css/scenes/breath.css?v=20261002a" />
-    <link rel="stylesheet" href="css/scenes/pitch.css?v=20261002a" />
-    <link rel="stylesheet" href="css/scenes/dynamics.css?v=20261002a" />
-    <link rel="stylesheet" href="css/scenes/resonance.css?v=20261126a" />
-    <link rel="stylesheet" href="css/site-version.css?v=20261123a" />
+    <!-- The page's 15 stylesheets, minified into one by qa/build-bundles.mjs
+         (qa/bundles.json): 74 KB of gzip became 32 KB, in one request. -->
+    <link rel="stylesheet" href="css/bundles/app.css?v=fda387c223367ac8" />
+    <!-- Asked for here, before the first script that stops the parser
+         (js/boot-head.js): Chromium's preload scanner does not look past the
+         page's CSP <meta>, so whatever comes after that script was not even
+         requested until it had arrived and run, one full round trip later
+         (0.6 s on slow 4G, measured 2026-12-01: the stylesheets started at
+         1.23 s instead of 0.61 s). The stylesheet above comes first for the
+         same reason; boot-head.js still runs before anything is drawn, because
+         the parser cannot reach the page's body before it. boot-head.js is
+         asked for first too: a server that follows the browser's priorities
+         sends scripts of the same priority one after another, in the order
+         asked, and boot-head.js after the bundle would wait for all of it.
+         Same address as each script tag, ?v= included, or the browser fetches
+         it twice (tests/node/boot-preload.test.mjs). -->
+    <link rel="preload" href="js/boot-head.js?v=20261207c" as="script" />
+    <link rel="preload" href="js/site-version.js?v=20261113a" as="script" />
+    <link rel="preload" href="js/billing-config.js?v=20261130a" as="script" />
+    <link rel="preload" href="js/bundles/core.js?v=5b3feb0dc0f3acc9" as="script" />
+    <script src="js/boot-head.js?v=20261207c"></script>
     <!-- In <head> and not deferred: it paints the visitor's design of the site
          before the first frame. A file, because the policy above allows no
          inline script but the one flag. -->
@@ -224,6 +231,7 @@
                 <button type="button" class="loop-tier" data-tier="min" aria-pressed="true"></button>
                 <button type="button" class="loop-tier" data-tier="ess" aria-pressed="false"></button>
                 <button type="button" class="loop-tier" data-tier="class" aria-pressed="false"></button>
+                <button type="button" class="loop-tier" data-tier="class2" aria-pressed="false" hidden></button>
               </div>
             </div>
 
@@ -317,74 +325,6 @@
           </p>
         </section>
 
-        <!-- The scripts at the end of the body, asked for now and all at once.
-             Chromium looks no further ahead than the CSP meta tag (its
-             preload scanner stops there), so it found each one only once
-             the one before it had run: one round trip each, 53 in a row, and
-             the app started after 11 s on a 4G phone (3.3 s on a desktop
-             line). Asked for here they arrive together, and the app starts
-             after about 2.9 s (and 1.2 s). Here, once the header and the
-             hero have been read, not in <head>: there the parser set up all
-             53 requests before it reached the body, and the first paint came
-             0.1 s later on a 4G phone, on a first load and on a later one.
-             Same address as each script tag, ?v= included, or the browser
-             fetches it twice: npm run assets:bump rewrites both, and
-             tests/node/boot-preload.test.mjs checks the two lists match. -->
-        <link rel="preload" href="js/focus-trap.js?v=20261118a" as="script" />
-        <link rel="preload" href="js/i18n.js?v=20261130a" as="script" />
-        <link rel="preload" href="js/i18n-early.js?v=20261121a" as="script" />
-        <link rel="preload" href="js/exercises-data.js?v=20261123b" as="script" />
-        <link rel="preload" href="js/exercises-locale-es.js?v=20261123b" as="script" />
-        <link rel="preload" href="js/practice-profiles.js?v=20261125a" as="script" />
-        <link rel="preload" href="js/storage.js?v=20261118a" as="script" />
-        <link rel="preload" href="js/practice-days.js?v=20261121b" as="script" />
-        <link rel="preload" href="js/billing-config.js?v=20261130a" as="script" />
-        <link rel="preload" href="js/license.js?v=20261130a" as="script" />
-        <link rel="preload" href="js/billing.js?v=20261130a" as="script" />
-        <link rel="preload" href="js/ads-config.js?v=20261113a" as="script" />
-        <link rel="preload" href="js/ads.js?v=20261123a" as="script" />
-        <link rel="preload" href="js/value-pulse.js?v=20261123a" as="script" />
-        <link rel="preload" href="js/region-gate.js?v=20261112b" as="script" />
-        <link rel="preload" href="js/analytics.js?v=20261125b" as="script" />
-        <link rel="preload" href="js/experiments-config.js?v=20261121a" as="script" />
-        <link rel="preload" href="js/experiments.js?v=20261112a" as="script" />
-        <link rel="preload" href="js/privacy-switch.js?v=20261111a" as="script" />
-        <link rel="preload" href="js/reports.js?v=20261113d" as="script" />
-        <link rel="preload" href="js/reminders.js?v=20261126a" as="script" />
-        <link rel="preload" href="js/auth-users.generated.js?v=20261006a" as="script" />
-        <link rel="preload" href="js/auth.js?v=20261006a" as="script" />
-        <link rel="preload" href="js/account.js?v=20261201b" as="script" />
-        <link rel="preload" href="js/sync.js?v=20261127a" as="script" />
-        <link rel="preload" href="js/piano.js?v=20261123a" as="script" />
-        <link rel="preload" href="js/range-adapter.js?v=20261006a" as="script" />
-        <link rel="preload" href="js/pitch-visualizer.js?v=20261112c" as="script" />
-        <link rel="preload" href="js/pitch-game.js?v=20261002a" as="script" />
-        <link rel="preload" href="js/practice-engine.js?v=20261113a" as="script" />
-        <link rel="preload" href="js/voice-features.js?v=20261112c" as="script" />
-        <link rel="preload" href="js/exercise-viz.js?v=20261112b" as="script" />
-        <link rel="preload" href="js/scenes/speech.js?v=20261005g" as="script" />
-        <link rel="preload" href="js/scenes/speech-shape.js?v=20261007a" as="script" />
-        <link rel="preload" href="js/scenes/volume.js?v=20261112b" as="script" />
-        <link rel="preload" href="js/scenes/guided.js?v=20261103c" as="script" />
-        <link rel="preload" href="js/scenes/voice-drill.js?v=20261111b" as="script" />
-        <link rel="preload" href="js/scenes/breath.js?v=20261002a" as="script" />
-        <link rel="preload" href="js/scenes/pitch.js?v=20261112b" as="script" />
-        <link rel="preload" href="js/scenes/dynamics.js?v=20261102a" as="script" />
-        <link rel="preload" href="js/scenes/resonance.js?v=20261113a" as="script" />
-        <link rel="preload" href="js/practice-modes.js?v=20261127a" as="script" />
-        <link rel="preload" href="js/recorder.js?v=20261102a" as="script" />
-        <link rel="preload" href="js/metrics.js?v=20260924c" as="script" />
-        <link rel="preload" href="js/session.js?v=20261128a" as="script" />
-        <link rel="preload" href="js/session-sets.js?v=20261128c" as="script" />
-        <link rel="preload" href="js/voice-path.js?v=20261125a" as="script" />
-        <link rel="preload" href="js/daily-loop.js?v=20261123a" as="script" />
-        <link rel="preload" href="js/site-layout.js?v=20261111a" as="script" />
-        <link rel="preload" href="js/tour.js?v=20261125a" as="script" />
-        <link rel="preload" href="js/song-library.js?v=20261123c" as="script" />
-        <link rel="preload" href="js/app.js?v=20261130a" as="script" />
-        <link rel="preload" href="js/audio-recovery.js?v=20261103c" as="script" />
-        <link rel="preload" href="js/wake-lock.js?v=20261112b" as="script" />
-        <link rel="preload" href="js/boot-ready.js?v=20261117c" as="script" />
 
         <!-- Catalog: primary IA (track switch + filters + list) — high contrast, above dense studio chrome when collapsed -->
         <section class="catalog-panel" id="catalog-panel" aria-labelledby="catalog-heading">
@@ -988,6 +928,21 @@
              text on a page that does not load js/i18n.js. -->
         <button type="button" class="vt-report-open" data-vt-report="bug" data-i18n="footer.report">Reportar un problema</button>
       </p>
+      <!-- The virtual Libro de Reclamaciones (DS 011-2011-PCM art. 4-A, Anexo
+           III): a provider that sells online keeps the book on its website,
+           reachable without signing in or buying anything. Its own line with
+           the book drawn beside it, so it is found at a glance and not lost in
+           the small print above. The name stays in Spanish in both languages:
+           it is the book's legal name. docs/70-LIBRO-DE-RECLAMACIONES.md. -->
+      <p class="footer-libro">
+        <a href="libro-de-reclamaciones.html" id="footer-libro-link">
+          <svg class="footer-libro-icon" viewBox="0 0 48 36" width="28" height="21" aria-hidden="true" focusable="false">
+            <path d="M24 7c-5-4-13-5-21-4v28c8-1 16 0 21 4 5-4 13-5 21-4V3c-8-1-16 0-21 4z" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round" />
+            <path d="M24 7v28" stroke="currentColor" stroke-width="3" />
+          </svg>
+          <span data-i18n="footer.libro">Libro de Reclamaciones</span>
+        </a>
+      </p>
       <!-- Whether this browser sends anonymous statistics, and the way to stop.
            Here as well as in the guide because saying no has to be as easy as
            saying yes: js/privacy-switch.js fills it in, in the page's language,
@@ -1036,6 +991,18 @@
             <span data-i18n="retain.time2">2ª hora (Pro)</span>
             <input type="time" id="rem-time-2" />
           </label>
+          <!-- The old form's 09:00, kept aside and not told, with its two answers (js/app.js renderSecondTimeAsk).
+               Not a live region: it is filled before the dialog opens, and describes #rem-time-2 instead. The note
+               asks the question its two buttons answer, so it names their group. -->
+          <div class="retain-ask" id="rem-time-2-ask" role="group" aria-labelledby="rem-time-2-note" hidden>
+            <p class="muted retain-hint" id="rem-time-2-note"></p>
+            <div class="retain-ask-actions">
+              <button type="button" class="btn btn-sm btn-ghost" id="rem-time-2-keep" data-i18n="retain.time2Keep">Avísame también a esa hora</button>
+              <button type="button" class="btn btn-sm btn-ghost" id="rem-time-2-drop" data-i18n="retain.time2Drop">No, gracias</button>
+            </div>
+          </div>
+          <!-- A second time chosen with Pro, on a plan without it: kept and silent (renderSecondTimePaused). -->
+          <p class="muted retain-hint" id="rem-time-2-paused" hidden></p>
           <label class="retain-check muted">
             <input type="checkbox" id="chk-browser-notify" />
             <span data-i18n="retain.browserNotify">Aviso en este dispositivo</span>
@@ -1392,69 +1359,34 @@
                which rail it was, and a guess here would be the very thing
                this element exists to stop. -->
           <p class="muted pricing-note" id="pricing-cancel-note" hidden></p>
+          <!-- The Libro de Reclamaciones where the buying happens, as well as in
+               the footer: a buyer who wants to complain should not have to
+               close the window to find it (DS 011-2011-PCM art. 4-A). -->
+          <p class="muted pricing-note pricing-libro">
+            <a href="libro-de-reclamaciones.html" data-i18n="footer.libro">Libro de Reclamaciones</a>
+          </p>
         </div>
       </div>
     </div>
 
-    <script src="js/focus-trap.js?v=20261118a"></script>
-    <script src="js/i18n.js?v=20261130a"></script>
-    <script src="js/i18n-early.js?v=20261121a"></script>
-    <script src="js/exercises-data.js?v=20261123b"></script>
-    <script src="js/exercises-locale-es.js?v=20261123b"></script>
-    <script src="js/practice-profiles.js?v=20261125a"></script>
-    <script src="js/storage.js?v=20261118a"></script>
-    <script src="js/practice-days.js?v=20261121b"></script>
-    <script src="js/billing-config.js?v=20261130a"></script>
-    <script src="js/license.js?v=20261130a"></script>
-    <script src="js/billing.js?v=20261130a"></script>
-    <script src="js/ads-config.js?v=20261113a"></script>
-    <script src="js/ads.js?v=20261123a"></script>
-    <script src="js/value-pulse.js?v=20261123a"></script>
+    <!-- The app's scripts, as built by qa/build-bundles.mjs from qa/bundles.json
+         (npm run assets:bump): one bundle where 44 separate scripts used to
+         run, in the same order and in the same place, so every script still
+         runs while the page is "loading" and before DOMContentLoaded, as it
+         always has. <head> asks for both files early (the preloads after the
+         stylesheets). js/billing-config.js stays a file of its own: it is the
+         one a deployment rewrites (qa/build-cloudflare-site.mjs), and nothing
+         it holds is read before it runs. -->
     <!-- The page declares that the region gate belongs on it, so that if
          js/region-gate.js ever 404s or fails to parse, js/analytics.js and
          js/experiments.js keep nothing and send nothing rather than reading an
          absent gate as permission. -->
     <script>window.VT_REGION_REQUIRED = true;</script>
-    <script src="js/region-gate.js?v=20261112b"></script>
-    <script src="js/analytics.js?v=20261125b"></script>
-    <script src="js/experiments-config.js?v=20261121a"></script>
-    <script src="js/experiments.js?v=20261112a"></script>
-    <script src="js/privacy-switch.js?v=20261111a"></script>
-    <script src="js/reports.js?v=20261113d"></script>
-    <script src="js/reminders.js?v=20261126a"></script>
-    <script src="js/auth-users.generated.js?v=20261006a"></script>
-    <script src="js/auth.js?v=20261006a"></script>
-    <script src="js/account.js?v=20261201b"></script>
-    <script src="js/sync.js?v=20261127a"></script>
-    <script src="js/piano.js?v=20261123a"></script>
-    <script src="js/range-adapter.js?v=20261006a"></script>
-    <script src="js/pitch-visualizer.js?v=20261112c"></script>
-    <script src="js/pitch-game.js?v=20261002a"></script>
-    <script src="js/practice-engine.js?v=20261113a"></script>
-    <script src="js/voice-features.js?v=20261112c"></script>
-    <script src="js/exercise-viz.js?v=20261112b"></script>
-    <script src="js/scenes/speech.js?v=20261005g"></script>
-    <script src="js/scenes/speech-shape.js?v=20261007a"></script>
-    <script src="js/scenes/volume.js?v=20261112b"></script>
-    <script src="js/scenes/guided.js?v=20261103c"></script>
-    <script src="js/scenes/voice-drill.js?v=20261111b"></script>
-    <script src="js/scenes/breath.js?v=20261002a"></script>
-    <script src="js/scenes/pitch.js?v=20261112b"></script>
-    <script src="js/scenes/dynamics.js?v=20261102a"></script>
-    <script src="js/scenes/resonance.js?v=20261113a"></script>
-    <script src="js/practice-modes.js?v=20261127a"></script>
-    <script src="js/recorder.js?v=20261102a"></script>
-    <script src="js/metrics.js?v=20260924c"></script>
-    <script src="js/session.js?v=20261128a"></script>
-    <script src="js/session-sets.js?v=20261128c"></script>
-    <script src="js/voice-path.js?v=20261125a"></script>
-    <script src="js/daily-loop.js?v=20261123a"></script>
-    <script src="js/site-layout.js?v=20261111a"></script>
-    <script src="js/tour.js?v=20261125a"></script>
-    <script src="js/song-library.js?v=20261123c"></script>
-    <script src="js/app.js?v=20261130a"></script>
-    <script src="js/audio-recovery.js?v=20261103c"></script>
-    <script src="js/wake-lock.js?v=20261112b"></script>
-    <script src="js/boot-ready.js?v=20261117c"></script>
+    <script src="js/billing-config.js?v=20261130a"></script>
+    <script src="js/bundles/core.js?v=5b3feb0dc0f3acc9"></script>
+    <!-- The exercise runtime (the modes, their scenes and the pitch
+         visualizer): never run by the parser. js/runtime-loader.js fetches it
+         once the app is ready, or as soon as an exercise is opened. -->
+    <template id="vt-lazy-practice"><script src="js/bundles/practice.js?v=667cc484d5e486da"></script></template>
   </body>
 </html>

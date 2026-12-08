@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <!-- Content Security Policy (a meta tag: GitHub Pages cannot send headers,
+         so frame-ancestors and reporting are not available). Scripts run only
+         from this site, Google's sign-in client, and the one inline flag below
+         by its hash (it must stay inline: it is what keeps analytics off if
+         js/region-gate.js fails to load). Styles allow inline because the app
+         renders style attributes in its templates. Turning on ads
+         (js/ads-config.js) needs the ad hosts added here first; the CSP tests
+         fail on any violation. tests/node/csp.test.mjs checks every inline
+         script's hash is listed. -->
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-jup4jIH0JhrgZhTaTnfk0rGi+ceKUBbGwEpXI/1l8is=' https://accounts.google.com/gsi/client; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self' data:; connect-src 'self' https://vocal-studio-entitlements.vocalstudio-pe.workers.dev https://accounts.google.com/gsi/; frame-src https://accounts.google.com/gsi/; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      name="description"
+      content="Libro de Reclamaciones virtual de Estudio Vocal: registra un reclamo o una queja sin cuenta y recibe tu copia al instante."
+    />
+    <title>Libro de Reclamaciones · Estudio Vocal</title>
+    <!-- First, before anything paints: in another page's frame this page hides
+         itself (clickjacking; GitHub Pages cannot send frame-ancestors). A
+         complaint form is exactly what a framing page would want to overlay. -->
+    <script src="js/frame-guard.js?v=20261118a"></script>
+    <link rel="stylesheet" href="css/styles.css?v=20261207f" />
+    <link rel="stylesheet" href="css/libro.css?v=20261207a" />
+    <!-- Paints the visitor's design of the site before the first frame
+         (js/site-version.js); a file because the policy allows no inline script. -->
+    <script src="js/site-version.js?v=20261113a"></script>
+  </head>
+  <body class="libro-page">
+    <header class="app-header">
+      <div class="header-inner">
+        <div class="brand">
+          <div class="brand-mark" aria-hidden="true">♪</div>
+          <div>
+            <p class="brand-name">Estudio Vocal</p>
+            <p>Libro de Reclamaciones</p>
+          </div>
+        </div>
+        <div class="header-actions">
+          <a class="btn btn-ghost btn-sm" href="./">← App</a>
+        </div>
+      </div>
+    </header>
+
+    <!-- The virtual Libro de Reclamaciones (DS 011-2011-PCM, as amended by DS
+         006-2014-PCM and DS 101-2022-PCM; docs/70-LIBRO-DE-RECLAMACIONES.md).
+         Rules this page keeps, each a liability if broken:
+         - no sign-in, purchase or payment to file (Code art. 24.4);
+         - only the legal minimum is required (art. 5): name, document, address
+           or email, detail. Everything else is optional and the review step
+           warns about it, it never blocks;
+         - on filing, the Hoja is shown to print and emailed at once (art. 4-B),
+           and the page says truthfully whether the email went;
+         - if the server cannot take it, the consumer keeps the whole Hoja as
+           text and is told where else to send it.
+         The provider block is the one place the provider's identity is written
+         for the page, and must equal the worker's LIBRO_PROVIDER_* vars
+         (tests/node/libro-config.test.mjs). Never write a guess here. -->
+    <main class="libro-wrap" id="libro">
+      <p class="lang-switch muted"><a href="#en">English</a> · <strong>Español</strong></p>
+      <h1 class="libro-title">
+        <svg class="libro-icon" viewBox="0 0 48 36" width="48" height="36" aria-hidden="true" focusable="false">
+          <path d="M24 7c-5-4-13-5-21-4v28c8-1 16 0 21 4 5-4 13-5 21-4V3c-8-1-16 0-21 4z" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round" />
+          <path d="M24 7v28" stroke="currentColor" stroke-width="2.5" />
+        </svg>
+        Libro de Reclamaciones
+      </h1>
+
+      <p class="libro-notice">
+        Conforme a lo establecido en el Código de Protección y Defensa del Consumidor,
+        este establecimiento cuenta con un Libro de Reclamaciones <strong>virtual</strong>
+        a tu disposición. Registra aquí tu queja o reclamo: no hace falta tener cuenta,
+        ni haber comprado, ni pagar nada.
+      </p>
+
+      <section class="libro-provider" aria-labelledby="libro-provider-title">
+        <h2 id="libro-provider-title">Datos del proveedor</h2>
+        <dl>
+          <dt>Proveedor</dt>
+          <dd data-provider="name">[dato pendiente]</dd>
+          <dt>RUC</dt>
+          <dd data-provider="ruc">[dato pendiente]</dd>
+          <dt>Domicilio del establecimiento</dt>
+          <dd data-provider="address">[dato pendiente]</dd>
+          <dt>Establecimiento virtual</dt>
+          <dd data-provider="site">https://pillb.github.io/vocal-singing-training/</dd>
+          <dt>Correo para reclamos</dt>
+          <dd data-provider="email">[dato pendiente]</dd>
+        </dl>
+      </section>
+
+      <section class="libro-kinds" aria-labelledby="libro-kinds-title">
+        <h2 id="libro-kinds-title">¿Reclamo o queja?</h2>
+        <p><strong>Reclamo:</strong> disconformidad relacionada a los productos o servicios (por ejemplo, un cobro, la suscripción o algo de la app que no funciona como se ofreció).</p>
+        <p><strong>Queja:</strong> disconformidad no relacionada a los productos o servicios; o malestar o descontento respecto a la atención al público.</p>
+        <p class="muted">Si no sabes cuál marcar, elige el que te parezca o déjalo sin marcar: lo leemos igual, y si es un reclamo lo tramitamos como reclamo.</p>
+      </section>
+
+      <noscript>
+        <p class="libro-alert">
+          Para enviar la hoja desde esta página hace falta JavaScript. Si no puedes
+          activarlo, copia los datos de abajo en un correo al proveedor.
+        </p>
+      </noscript>
+
+      <form class="libro-form" id="libro-form" novalidate>
+        <h2 data-en="Complaint form (Hoja de Reclamación)">Hoja de Reclamación</h2>
+        <p class="muted libro-required-note">Los campos con <span aria-hidden="true">*</span><span class="sr-only">asterisco</span> son los que la ley exige. Todo lo demás es opcional, pero ayuda a resolver tu caso.</p>
+
+        <div class="libro-error-summary" id="libro-errors" role="alert" tabindex="-1" hidden>
+          <h3 data-en="Still missing">Falta completar</h3>
+          <ul></ul>
+        </div>
+
+        <fieldset>
+          <legend data-en="1. About you">1. Identificación del consumidor reclamante</legend>
+          <div class="libro-field">
+            <label for="libro-name" data-en="Full name ">Nombre completo <span aria-hidden="true">*</span></label>
+            <input id="libro-name" name="name" type="text" autocomplete="name" maxlength="160" required aria-required="true" />
+          </div>
+          <div class="libro-row">
+            <div class="libro-field">
+              <label for="libro-doctype" data-en="Identity document">Documento</label>
+              <select id="libro-doctype" name="docType">
+                <option value="DNI">DNI</option>
+                <option value="CE" data-en="Foreign resident card (CE)">Carné de extranjería</option>
+                <option value="PAS" data-en="Passport">Pasaporte</option>
+                <option value="OTRO" data-en="Other">Otro</option>
+              </select>
+            </div>
+            <div class="libro-field">
+              <label for="libro-docnumber" data-en="Document number ">Número de documento <span aria-hidden="true">*</span></label>
+              <input id="libro-docnumber" name="docNumber" type="text" inputmode="numeric" autocomplete="off" maxlength="20" required aria-required="true" aria-describedby="libro-docnumber-hint" />
+              <p class="libro-hint" id="libro-docnumber-hint" data-en="A DNI has 8 digits. A passport is fine.">El DNI tiene 8 números.</p>
+            </div>
+          </div>
+          <div class="libro-field">
+            <label for="libro-address" data-en="Postal address">Domicilio</label>
+            <input id="libro-address" name="address" type="text" autocomplete="street-address" maxlength="300" aria-describedby="libro-contact-hint" />
+          </div>
+          <div class="libro-row">
+            <div class="libro-field">
+              <label for="libro-email" data-en="Email">Correo electrónico</label>
+              <input id="libro-email" name="email" type="email" autocomplete="email" maxlength="254" aria-describedby="libro-contact-hint" />
+            </div>
+            <div class="libro-field">
+              <label for="libro-phone" data-en="Phone">Teléfono</label>
+              <input id="libro-phone" name="phone" type="tel" autocomplete="tel" maxlength="30" />
+            </div>
+          </div>
+          <p class="libro-hint" id="libro-contact-hint"><span data-en="Address or email: at least one ">Domicilio o correo: al menos uno </span><span aria-hidden="true">*</span><span data-en=". With your email we send you the copy of the sheet straight away.">. Con tu correo te enviamos la copia de la hoja al instante.</span></p>
+          <div class="libro-check">
+            <input id="libro-minor" name="minor" type="checkbox" aria-controls="libro-guardian" />
+            <label for="libro-minor" data-en="I am under 18">Soy menor de edad</label>
+          </div>
+          <fieldset id="libro-guardian" class="libro-guardian" hidden>
+            <legend data-en="Parent or guardian">Padre, madre o representante</legend>
+            <div class="libro-field">
+              <label for="libro-g-name" data-en="Name">Nombre</label>
+              <input id="libro-g-name" name="gName" type="text" maxlength="160" />
+            </div>
+            <div class="libro-field">
+              <label for="libro-g-address" data-en="Postal address">Domicilio</label>
+              <input id="libro-g-address" name="gAddress" type="text" maxlength="300" />
+            </div>
+            <div class="libro-row">
+              <div class="libro-field">
+                <label for="libro-g-email" data-en="Email">Correo electrónico</label>
+                <input id="libro-g-email" name="gEmail" type="email" maxlength="254" />
+              </div>
+              <div class="libro-field">
+                <label for="libro-g-phone" data-en="Phone">Teléfono</label>
+                <input id="libro-g-phone" name="gPhone" type="tel" maxlength="30" />
+              </div>
+            </div>
+          </fieldset>
+        </fieldset>
+
+        <fieldset>
+          <legend data-en="2. What it is about">2. Identificación del bien contratado</legend>
+          <div class="libro-choices" role="radiogroup" aria-label="Tipo de bien" data-en-aria="Kind of purchase">
+            <label><input type="radio" name="itemType" value="servicio" checked /> <span data-en="Service">Servicio</span></label>
+            <label><input type="radio" name="itemType" value="producto" /> <span data-en="Product">Producto</span></label>
+          </div>
+          <div class="libro-row">
+            <div class="libro-field">
+              <label for="libro-amount" data-en="Amount claimed">Monto reclamado</label>
+              <input id="libro-amount" name="amount" type="text" inputmode="decimal" maxlength="40" placeholder="19.90" />
+            </div>
+            <div class="libro-field">
+              <label for="libro-currency" data-en="Currency">Moneda</label>
+              <select id="libro-currency" name="currency">
+                <option value="PEN">Soles (S/)</option>
+                <option value="USD" data-en="US dollars (US$)">Dólares (US$)</option>
+                <option value="EUR">Euros (€)</option>
+              </select>
+            </div>
+          </div>
+          <div class="libro-field">
+            <label for="libro-description" data-en="Description">Descripción</label>
+            <input id="libro-description" name="description" type="text" maxlength="500" placeholder="Por ejemplo: suscripción Pro mensual" data-en-placeholder="For example: monthly Pro subscription" />
+          </div>
+        </fieldset>
+
+        <fieldset>
+          <legend data-en="3. Your complaint and what you ask for">3. Detalle de la reclamación y pedido del consumidor</legend>
+          <div class="libro-choices" role="radiogroup" aria-label="Reclamo o queja" data-en-aria="Reclamo or queja">
+            <label><input type="radio" name="kind" value="reclamo" /> <span data-en="Reclamo (about the product or service)">Reclamo</span></label>
+            <label><input type="radio" name="kind" value="queja" /> <span data-en="Queja (about anything else)">Queja</span></label>
+          </div>
+          <div class="libro-field">
+            <label for="libro-detail" data-en="What happened ">Detalle <span aria-hidden="true">*</span></label>
+            <textarea id="libro-detail" name="detail" rows="6" maxlength="4000" required aria-required="true" aria-describedby="libro-detail-hint"></textarea>
+            <p class="libro-hint" id="libro-detail-hint" data-en="What happened, when, and with which account or payment if it involves one. Do not write your card number.">Qué pasó, cuándo, y con qué cuenta o pago, si tiene que ver con uno. No escribas el número de tu tarjeta.</p>
+          </div>
+          <div class="libro-field">
+            <label for="libro-request" data-en="What you ask for">Pedido</label>
+            <textarea id="libro-request" name="request" rows="3" maxlength="2000" aria-describedby="libro-request-hint"></textarea>
+            <p class="libro-hint" id="libro-request-hint" data-en="What you want us to do: refund a charge, cancel, fix something…">Qué quieres que hagamos: devolver un cobro, cancelar, arreglar algo…</p>
+          </div>
+        </fieldset>
+
+        <fieldset>
+          <legend data-en="4. How should we answer?">4. ¿Cómo quieres recibir la respuesta?</legend>
+          <div class="libro-choices">
+            <label><input type="radio" name="answerBy" value="email" checked /> <span data-en="By email">Por correo electrónico</span></label>
+            <label><input type="radio" name="answerBy" value="letter" /> <span data-en="By letter to my address">Por carta a mi domicilio</span></label>
+          </div>
+        </fieldset>
+
+        <p class="libro-privacy muted" id="libro-privacy">
+          Usamos estos datos solo para atender tu reclamo o queja y responderte, como
+          exige el Reglamento del Libro de Reclamaciones, y los guardamos cifrados dos
+          años y noventa días contados desde nuestra respuesta (o desde tu hoja, si no
+          la hubiera), porque el reglamento exige conservarlos al menos dos años;
+          después se borran. No guardamos tu dirección IP. Detalle, destinatarios y tus
+          derechos: <a href="privacy.html#libro">privacidad</a>.
+        </p>
+
+        <div class="libro-actions">
+          <button type="submit" class="btn btn-primary" id="libro-review" data-en="Review before sending">Revisar antes de enviar</button>
+        </div>
+      </form>
+
+      <!-- The check-your-answers step, filled by js/libro.js. -->
+      <section class="libro-review" id="libro-confirm" hidden aria-labelledby="libro-confirm-title" tabindex="-1">
+        <h2 id="libro-confirm-title" data-en="Check your complaint before sending it">Revisa tu hoja antes de enviarla</h2>
+        <div class="libro-warnings" id="libro-warnings" hidden>
+          <p><strong data-en="You can send it as it is, but note:">Puedes enviarla así, pero ten en cuenta:</strong></p>
+          <ul></ul>
+        </div>
+        <pre class="libro-copy" id="libro-preview"></pre>
+        <div class="libro-actions">
+          <button type="button" class="btn btn-primary" id="libro-send" data-en="Send complaint">Enviar hoja de reclamación</button>
+          <button type="button" class="btn btn-ghost" id="libro-edit" data-en="Edit">Corregir</button>
+        </div>
+        <p class="libro-status" id="libro-sending" role="status" aria-live="polite"></p>
+      </section>
+
+      <!-- What the consumer sees once filed, or when it could not be filed. -->
+      <section class="libro-result" id="libro-result" hidden tabindex="-1" aria-labelledby="libro-result-title">
+        <h2 id="libro-result-title"></h2>
+        <div id="libro-result-body"></div>
+        <pre class="libro-copy" id="libro-copy"></pre>
+        <div class="libro-actions" id="libro-result-actions">
+          <button type="button" class="btn btn-primary" id="libro-print" data-en="Print or save as PDF">Imprimir o guardar en PDF</button>
+          <button type="button" class="btn" id="libro-copytext" data-en="Copy the text">Copiar el texto</button>
+          <a class="btn" id="libro-download" download="hoja-de-reclamacion.txt" href="#" data-en="Download (.txt)">Descargar (.txt)</a>
+          <button type="button" class="btn btn-ghost" id="libro-retry" hidden data-en="Try again">Intentar de nuevo</button>
+        </div>
+        <p class="libro-status" id="libro-copy-status" role="status" aria-live="polite"></p>
+      </section>
+
+      <section class="libro-legends" aria-label="Notas de la hoja">
+        <p>* La formulación del reclamo no impide acudir a otras vías de solución de controversias ni es requisito previo para interponer una denuncia ante el INDECOPI.</p>
+        <p>* El proveedor debe dar respuesta al reclamo o queja en un plazo no mayor a quince (15) días hábiles, el cual es improrrogable.</p>
+      </section>
+
+      <p class="privacy-back"><a href="./?lang=es" hreflang="es">← Volver a la app</a></p>
+
+      <hr style="margin: 2.5rem 0; border-color: rgba(148, 163, 184, 0.2)" />
+
+      <section lang="en" aria-labelledby="en">
+        <h2 id="en" class="part-title">Complaints Book (English)</h2>
+        <p>
+          This is our virtual Libro de Reclamaciones, Peru's official complaints book.
+          Anyone can file a complaint here: no account, purchase or payment is needed.
+          <a href="?lang=en#libro-form" hreflang="en" id="libro-en-form">Show the form in English</a>.
+        </p>
+        <p>
+          A <strong>reclamo</strong> is a complaint about the product or service (a charge,
+          the subscription, something in the app that does not work as offered). A
+          <strong>queja</strong> is about anything else, such as how you were treated. If
+          you are not sure, pick either or neither: we read it all the same.
+        </p>
+        <p>
+          The law requires your name, an identity document (a passport is fine), a postal
+          address or an email, and what happened. Everything else is optional. When you
+          send it you get its number, a copy to print or save, and, if you gave an email,
+          a copy by email straight away. We answer within 15 business days. Filing here
+          does not stop you from using any other route, including a complaint to INDECOPI.
+        </p>
+        <p>
+          We use your details only to handle your complaint and answer it, keep them
+          encrypted for the period the regulation sets, and then delete them. See
+          <a href="privacy.html#libro-en">privacy</a>.
+        </p>
+        <p class="privacy-back"><a href="./?lang=en" hreflang="en">← Back to the app</a></p>
+      </section>
+    </main>
+
+    <script src="js/billing-config.js?v=20261130a"></script>
+    <script src="js/libro.js?v=20261207c"></script>
+  </body>
+</html>

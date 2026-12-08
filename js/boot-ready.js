@@ -1,5 +1,5 @@
 /**
- * Last on index.html: the busy state js/boot-head.js set ends when the app has
+ * Last in the core bundle (qa/bundles.json): the busy state js/boot-head.js set ends when the app has
  * started. The app starts when the page has been read (its own listener is
  * registered before this one), so by the time this runs it is wired. Busy
  * ends then, or when the page has loaded, whichever comes first, so a script
@@ -77,7 +77,22 @@
     settle();
     if (hero) reveal();
   };
-  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", ready);
-  else ready();
+  // An address that opens an exercise (#ejercicio/<id>) is drawn once the
+  // exercise runtime has arrived (js/runtime-loader.js): the hold lasts until
+  // then (VTApp.settled), so the first view is the exercise, not the home for
+  // a moment. Ready, the runtime is fetched for the exercise the visitor will
+  // open next (VTRuntime.prefetch): after the first load, never in its way.
+  var drawn = function () {
+    var app = window.VTApp;
+    var wait = app && typeof app.settled === "function" ? app.settled() : null;
+    var go = function () {
+      ready();
+      if (window.VTRuntime) window.VTRuntime.prefetch();
+    };
+    if (wait && typeof wait.then === "function") wait.then(go, go);
+    else go();
+  };
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", drawn);
+  else drawn();
   window.addEventListener("load", ready);
 })();

@@ -184,16 +184,24 @@ Revenue:
 
 ## Tests and mutants
 
-`test/reconcile.test.mjs` (19) and `test/revenue.test.mjs` (11), imported by
+`test/reconcile.test.mjs` (20) and `test/revenue.test.mjs` (11), imported by
 `test/index.mjs`. Every check is run both ways: the webhook dropped (a
 finding) and the same webhook delivered (none). Statistics are checked
 against published values: Wilson 3 of 10 is 0.1078 to 0.6032, 1 of 3 is
 0.0615 to 0.7923; 2 of 5 against 1 of 5 gives z = -0.690, p = 0.490.
 
-Mutants REC1 to REC17 and REV1 to REV8 in the `ledger` set of `qa/mutate.mjs`,
+Mutants REC1 to REC20 and REV1 to REV8 in the `ledger` set of `qa/mutate.mjs`,
 all killed (0.40 s each); HP1 and HP2 in the `lint` set, killed by
 `qa/health-ping.test.mjs`, which runs the probe step against a fake `curl`
 (0.15 s each).
+
+After the first deploy (8 December 2026, the `vocal-studio` account, no payment
+keys) the probe read `"skipped"` as tested, but nothing held the admin route's
+own answers. One test now does: 409 `no_provider_configured` with no run
+recorded, 200 with a key (a run `started_by: "admin"`), and 429 on the seventh
+run in an hour with nothing more sent to Creem. REC18 (the refusal answered
+200), REC19 (a run started with no provider) and REC20 (no limit) are killed
+by it.
 
 ## Red-team and aesthetic passes
 

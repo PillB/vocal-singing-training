@@ -1,0 +1,69 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+import { REQUIRED_JOBS, incompleteJobs, resultHint } from "../../qa/ci-completion.mjs";
+
+const expected = ["contracts","integration-focus","perf-budget","safari-layout","node-mutation","browser-contracts","mutation","safari-audio","browser","sweep-smoke"];
+const green = () => Object.fromEntries(expected.map((name) => [name, { result: "success" }]));
+const script = fileURLToPath(new URL("../../qa/ci-completion.mjs", import.meta.url));
+const invoke = (raw) => spawnSync(process.execPath, [script], { env: { ...process.env, NEEDS_JSON: raw }, encoding: "utf8" });
+
+test("a full successful PR passes the real completion command", () => {
+  const run = invoke(JSON.stringify(green()));
+  assert.equal(run.status, 0, run.stderr);
+  assert.match(run.stdout, /all 10 required job families succeeded/);
+});
+
+test("an incomplete or unsuccessful job blocks the real completion command", () => {
+  for (const result of ["failure", "skipped", "cancelled", "abandoned", "neutral", "unknown"]) {
+    const needs = green();
+    needs.mutation.result = result;
+    const run = invoke(JSON.stringify(needs));
+    assert.equal(run.status, 1, result);
+    assert.match(run.stderr, new RegExp(`mutation: ${result}`));
+  }
+  const acquired = green();
+  acquired["safari-layout"].result = "abandoned";
+  const abandoned = invoke(JSON.stringify(acquired));
+  assert.equal(abandoned.status, 1);
+  assert.match(abandoned.stderr, /safari-layout: abandoned — no verdict/);
+  assert.match(abandoned.stderr, /not acquired by Runner of type hosted/);
+  assert.equal(resultHint("success"), "");
+  assert.deepEqual(incompleteJobs(green()), []);
+  const missing = green();
+  delete missing.browser;
+  assert.deepEqual(incompleteJobs(missing), ["browser: missing"]);
+  assert.equal(invoke(JSON.stringify(missing)).status, 1);
+  assert.equal(invoke("not JSON").status, 1);
+  assert.equal(invoke("null").status, 1);
+});
+
+function jobHeader(yaml, name) {
+  const body = yaml.split(`\n  ${name}:\n`)[1] || "";
+  return body.split(/\n  [\w-]+:\n/)[0].split(/\n    steps:/)[0];
+}
+
+function wiringProblems(yaml) {
+  const problems = [];
+  const gate = jobHeader(yaml, "ci-completion");
+  const names = gate.match(/\n    needs: \[([^\]]+)\]/)?.[1].split(/,\s*/) || [];
+  if (JSON.stringify([...names].sort()) !== JSON.stringify([...expected].sort())) problems.push("completion dependencies");
+  if (!gate.includes("always() && github.event_name == 'pull_request'")) problems.push("completion condition");
+  for (const name of expected) {
+    const header = jobHeader(yaml, name);
+    if (!header.trim() || /^    needs:/m.test(header)) problems.push(`${name}: dependency or missing`);
+    if (name !== "sweep-smoke" && /^    if:/m.test(header)) problems.push(`${name}: conditional skip`);
+  }
+  return problems;
+}
+
+test("all PR job families are independently scheduled and audited", () => {
+  const yaml = readFileSync(new URL("../../.github/workflows/quality.yml", import.meta.url), "utf8");
+  assert.deepEqual([...REQUIRED_JOBS].sort(), [...expected].sort());
+  assert.deepEqual(wiringProblems(yaml), []);
+  assert.deepEqual(wiringProblems(yaml.replace("\n  mutation:\n", "\n  mutation:\n    needs: contracts\n")), ["mutation: dependency or missing"]);
+  assert.deepEqual(wiringProblems(yaml.replace("needs: [contracts, ", "needs: [")), ["completion dependencies"]);
+  assert.deepEqual(wiringProblems(yaml.replace("always() && github.event_name", "github.event_name")), ["completion condition"]);
+});

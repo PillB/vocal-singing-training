@@ -378,9 +378,9 @@ test.describe("VG-110 a purchase claimed while a paid licence is held", () => {
  * SubtleCrypto.prototype.verify at load), so something can happen between
  * the checks a claim makes: the claimed licence's, then the stored one's.
  */
-function gateSignatureChecks() {
+function gateSignatureChecks(initial = false) {
   const verify = SubtleCrypto.prototype.verify;
-  window.__gating = false;
+  window.__gating = initial;
   window.__held = [];
   SubtleCrypto.prototype.verify = function gatedVerify(...args) {
     if (!window.__gating) return verify.apply(this, args);
@@ -573,9 +573,11 @@ test.describe("VG-110 licences held aside, other pages and drift", () => {
     const held = { id: HELD, claims: paidClaims(HELD, { plan: "pro_monthly", status: "active", days: 30 }) };
     worker.licences.set(HELD, held.claims);
     await open(page, { worker, key, held, aside: [{ licenseId: BOUGHT }], session: SESSION });
-    await expect.poll(() => worker.linkLog.some((b) => b.licenseId === BOUGHT), { timeout: 10000 }).toBe(true);
-    // The licence in use is linked by the account's own rule (js/account.js keptByLinking).
-    expect(worker.linkLog.some((b) => b.licenseId === HELD)).toBe(true);
+    // Neither independent network request is a completion signal for the
+    // other. Require both, including their identity, before checking sign-out.
+    await expect.poll(() => [...new Set(worker.linkLog.map((b) => b.licenseId))].sort(), {
+      timeout: 10000, message: "both the held-aside and in-use licence must be linked"
+    }).toEqual([BOUGHT, HELD].sort());
     expect(worker.linkLog.every((b) => b.authed)).toBe(true);
     // The account answers "nothing" while the link waits: that ends the licence in use, not the id being linked.
     expect(await page.evaluate(() => window.VTLicense.heldLicenceIds())).toEqual([BOUGHT]);
@@ -587,6 +589,62 @@ test.describe("VG-110 licences held aside, other pages and drift", () => {
     expect(worker.licenseLog.length).toBe(asked);
     expect((await granted(page)).pro).toBe(false);
   });
+
+  for (const signout of [false, true]) {
+    test(`account answer before stored signature: ${signout ? "sign-out wins" : "both purchases are linked"}`, async ({ page }) => {
+      const worker = freshWorker();
+      const held = { id: HELD, claims: paidClaims(HELD, { plan: "pro_monthly", status: "active", days: 30 }) };
+      worker.licences.set(HELD, held.claims);
+      worker.licences.set(BOUGHT, paidClaims(BOUGHT, { plan: "pro_yearly", status: "active", days: 365 }));
+      await page.addInitScript(gateSignatureChecks, true);
+      // Mark the actual successful /me body read, while letting the real
+      // WebCrypto call remain blocked. Do not mock its signature result.
+      await page.addInitScript(() => {
+        const fetch = window.fetch.bind(window);
+        window.__meRead = false;
+        window.fetch = async (...args) => {
+          const response = await fetch(...args);
+          if (String(args[0]).endsWith("/v1/me") && response.ok) {
+            const json = response.json.bind(response);
+            response.json = async () => {
+              const data = await json();
+              window.__meRead = true;
+              return data;
+            };
+          }
+          return response;
+        };
+      });
+      await open(page, { worker, key, held, aside: [{ licenseId: BOUGHT }], session: SESSION });
+      await expect.poll(() => page.evaluate(() => window.__held.length), { timeout: 10000, message: "initial signature is blocked" }).toBe(1);
+      await page.waitForFunction(() => window.__meRead, null, { timeout: 10000 });
+      try {
+        expect(await page.evaluate(() => ({
+          token: !!localStorage.getItem("vt_license_v1"),
+          pro: !!window.VTLicense.getClaims(),
+          account: window.VTAccount.getState().account
+        })), "a successful account response cannot clear or trust an unchecked token").toEqual({ token: true, pro: false, account: null });
+        expect(worker.linkLog, "no links until the initial signature settles").toEqual([]);
+        if (signout) await page.evaluate(() => window.VTAccount.signOut());
+      } finally {
+        await page.evaluate(() => {
+          window.__gating = false;
+          window.__held[0]();
+        });
+      }
+      await page.evaluate(() => window.VTAccount.refresh());
+      if (signout) {
+        expect(await page.evaluate(() => window.VTAccount.getState().signedIn)).toBe(false);
+        expect(await page.evaluate(() => localStorage.getItem("vt_license_v1"))).toBeNull();
+        expect(worker.linkLog).toEqual([]);
+      } else {
+        await expect.poll(() => [...new Set(worker.linkLog.map((b) => b.licenseId))].sort(), {
+          timeout: 10000, message: "both valid purchases are linked after verification"
+        }).toEqual([BOUGHT, HELD].sort());
+        expect(worker.linkLog.every((b) => b.authed)).toBe(true);
+      }
+    });
+  }
 
   test("signed in, a purchase claimed after the account answered and held aside is linked then, before a sign-out can forget it", async ({ page }) => {
     const worker = freshWorker();

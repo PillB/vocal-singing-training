@@ -1,5 +1,56 @@
 # Release ledger — 2026-11-26
 
+## 2026-12-07 — The voice-type finder learns from people a teacher placed
+
+Source: branch `claude/project-thread-nai3o7` on merge group 3's tip (`82d3807`,
+after #68 merged in group 2).
+Request: "use them [the open voice datasets] to have a first autodetection and
+later when users correct or give feedback ... readjust/retrain/improve the
+system automatically in real time", with "antibot techniques like invisible
+fields" and "sanity checks before including a correction"; Pablo chose
+"Everyone, retune in real time".
+
+What changed: under a result the test has just measured, an adult whose
+voice is not changing and whose statistics leave is asked which type a
+teacher gave them. `finder_label` carries the type, who said it, before or
+after the result, five notes at half a semitone and two durations. The
+worker (`workers/entitlements/src/voice-calibration.js`, schema 11) keeps one
+label per browser once it passes the gates of docs/66 §17, and moves each type's anchors by a
+weighted median shrunk toward the literature, never more than three
+semitones. The ingest's POST works them out at most every five minutes; the
+public `GET /v1/voice-type/calibration` reads one row and writes nothing; the
+page takes served anchors only inside the same three semitones. VocalSet
+(CC BY 4.0) replays through the real detector by range requests on the 6 GB
+archive: 17 of 19 typed singers listed, 11 first, both basses missed because
+the sheet's lowest male note is about C3. Long form: docs/66 §17.
+
+Routes compared: (1) batch retraining with human review: rejected by the
+request; its safety is kept by bounding any batch in advance; (2) a model
+over cue weights: rejected until labels per type allow a held-out set; (3)
+working the anchors out on the public GET: built, then refused by the route
+probe's no-write rule and moved to the ingest. Trade-offs: about twelve
+minutes from a label to a page; a population more than three semitones from
+the literature is learned only up to three; the honeypot stops only
+form-filling scripts; a family device holds only its latest person's label.
+
+Negative controls: worker 22 tests and VTY51 to VTY88 (all killed; VTY84 to
+VTY88 cover the POST-side working-out); page 11 tests in the teacher block,
+VF48 to VF65 (all killed; VF49, VF50, VF54 and VF62 pair guards that back
+each other up, each single one being equivalent); client calibrate VTY76 to
+VTY83; `tests/node/voice-label-privacy.test.mjs` fails a sent field the
+privacy page does not name. Red-team: malformed labels (table of reasons),
+state (a language switch dropped the chosen type; fixed, VF63), accessibility
+(labelled select and group, described error that clears once fixed (VF64),
+focused thanks, a hidden field out of tab order and tree), numerical (stored
+weights, median breakdown, trust bound), integration (route probe, atlas,
+tracking plan, sweep, forget). The rebase found a shared-path cost: with
+`voice_labels`, fourteen backlogged tables cost 43 of D1's 50 queries a run
+(45 from the admin's route); a table's later chunks now go in one batch, which
+D1 counts as one query, so 29 and 31 (HK29, HK30; DA18 and HK15 re-planted).
+CI's contracts step went over half its time with the new mutants; `voicetype`
+now runs as its own `node-mutation` entry.
+Not deployed: the live worker drops the label
+and 404s the route until the redeploy, and the page keeps the literature.
 ## 2026-12-07 — Study and consent kit (no product code)
 
 Source: main `1421c88`. Gap: no learner, teacher or phone has measured the app
@@ -1487,3 +1538,25 @@ decided a verdict. Shared paths: the kit's `stepSec`, unchanged, and the
 mutation set `lessonsui-3` (two browser rows more, inside its budget).
 Simulated drift: irregular frame timing, vibrato near the frame rate and
 LPC misses on 25–75 % of frames, each in the node sweeps.
+
+## 2026-12-08 — PR #84 integration and CI retrospective
+
+Original job 147095941632: landscape lesson Next hover instability; fixed in 9e15913, verified in run 47967294189. Checkout RT3-XT-1: retry timer raced the UI sign-out; fixed by a held response in 46c5e49, verified in 47989069106. The latter run's held suite (147222015274) observed BOUGHT before HELD: the independent requests need an eventual exact-set assertion, not a synchronous assertion after only one request. The trace does not establish that the in-use licence would ever have linked: a possible account response versus stored-token signature-verification race remains a release gate if the exact-set oracle fails. Preserve the auth and sign-out assertions and do not gate the fixture on verification merely to hide a production race. Both main's PR #83 mutation partitions and PR #84's stronger cross-tab storage-event oracle are retained by merge 5e9b74d. Original bundle hashes were verified and unchanged prebuilt members reconciled; the normal esbuild byte-for-byte check is mandatory. No production license logic changed.
+
+New malformed-label counterexample: inherited object names accepted by `in` can yield non-finite weights; require own enum keys (VTY89/VTY90). Scientific trade-offs and release criteria: docs/66. Sources: https://playwright.dev/docs/test-assertions ; https://playwright.dev/docs/best-practices ; https://developers.cloudflare.com/d1/platform/limits/ ; https://zenodo.org/records/1203819 . Exact async request-set polling removes the order dependency but retains a bounded 10 s failure deadline. No blanket retries. Local GitHub and npm DNS unavailable; full lint, replay, mutations, and physical-device checks are unverified and remain release gates.
+
+Follow-up root cause: reproduced both source modules in a deterministic isolated JavaScript harness with a delayed verifier and fast /me. Before the fix, the account linked BOUGHT only and cleared the unverified in-use token; after release, the generation guard correctly refused to resurrect the deleted token. Fix: expose the one initial verification promise on the frozen licence API, await it only on successful /me, then recheck session identity before adoption. Simulated slow/fast valid checks, invalid signature and sign-out during verification; no invalid or post-logout entitlement retained. The two new browser cases hold real WebCrypto and observe the real account body read; B370 removes the wait. Trade-off: successful account adoption now waits for local signature verification, while refusals still proceed immediately. The source simulation does not establish browser or full esbuild correctness; the reconstructed generated members and new content hashes require the existing CI build check.
+
+## 2026-12-08 — PR #84 actual compiler regeneration and mixed-consumer drift
+
+Observed source SHA 7bfe99cfdeb53b61a128db21dbc4477b198c98db, base 339cad73481f46449470f5e6e24c1d27fb8f6e18; mergeable, base ancestor. Contracts run 48087073833 job 147550535191 failed on core/practice/manifest/index build drift after account/license synchronization. Reproduced the four errors with actual pinned npm dependencies in a full checkout. Rejected manual minified edits, disabling the gate, and retrying the stale commit; selected source-first `npm run assets:bump`. It regenerated both bundles, manifest, index, and standalone account consumers admin.html, guide.html and qa/index.html. All seven Git blob hashes independently matched compiler output before atomic commit 00992a94715e4821144074a04f36c69ae3064e56. `npm run lint` passed: 262 unchanged legacy exceptions, 345 wait-contract files, 28 versioned assets, 293 historical manifests, 14/14 lint tests. Trade-off: changing core also invalidates the lazy-runtime cache, intentionally enforcing coherent build IDs. No application-source changes in this build repair.
+
+Regression: `tests/node/build-bundles.test.mjs` post-merge source drift fixture, targeted test passed 1/1; source-only drift reports four stale build files and direct-consumer error, bundle-only regeneration still fails asset check, full restamp succeeds for root/nested consumers, repeat build is byte-identical. This is an independent negative/positive control, not a mocked build. Remaining gates: full core/mutation and browser checks on final SHA, independent review (Codex quota), physical devices and deployment; do not claim production-ready. npm audit in the sandbox reported 1 critical transitive cross-spawn and 3 moderate development-dependency advisories; triage exact advisory/version and patch in an isolated dependency round rather than blindly changing pinned build/test tools. Scientific gates: evaluate held-out singers and prospective learner cohort; self/teacher-reported labels are not verified teacher assessments, same-browser event is not proof of a real recording, and small per-class support can amplify selection bias. Retain fixed prior and bounds pending evidence; assess concurrent recompute, deletion/expiry propagation and poisoning independently. References: https://playwright.dev/docs/actionability ; https://zenodo.org/records/1442513 .
+
+## 2026-12-08 — PR #84 CI cascade and completeness (VP challenge)
+
+Observed f13a279e2980b2fe552739e04975b647ceeb8d9b, base 339cad73481f46449470f5e6e24c1d27fb8f6e18. Historical run 48087073833: contracts failed bundle drift and six dependent job families skipped; one Safari shard cancelled when superseded. Latest run 48091787016: core and baseline ratchet passed, remaining suites incomplete at inspection. RCA: unrelated independent suites gated on combined contracts or browser-contracts; GitHub may report a skipped required check as successful. Rejected disabling jobs, blanket retries, or relying on skipped statuses. Decouple scheduling; retain per-set baseline in mutation runner; add fail-closed PR aggregate and actual CLI fixtures with unsuccessful/missing/malformed dependency results, plus L80–L82 negative controls. Trade-off: more runner minutes on failed branches; no new dependencies or token permissions. Scheduled/manual release jobs unchanged. Local isolated CLI positive/negative cases passed; full source-tree lint/core, mutation anchors and hosted workflow are unverified until the new SHA runs. Branch protection read blocked; require ci-completion administratively and inspect each matrix child. No claim of production readiness. Sources: https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/use-jobs ; https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/troubleshooting-required-status-checks .
+
+## 2026-12-08 — PR #84 hosted runner mirror and home focus timing
+
+Source 13a5ee8783d1562b15378d8a400ee78fa7c03277; CI 48093950955: 58 success, 2 failure, 3 cancelled, 3 intentional release-only skips. Completion correctly rejected mutation/browser. Billing/learner/lessonsui install took 810/698/833 seconds; 110/116, 70/105, 57/64 mutants killed before 30m runner cancellation. EC2 Ubuntu mirror repeatedly stalled; browser download took seconds. Select existing HTTPS official archive when available, retain signature checks, reserve independent 18m install and 25m execution in 50m runner, partition three sets without dropping rows. Trade-offs: extra runner allocations and repeated baselines; official archive may be slower on healthy AWS. Docker alternative deferred pending browser/Node/font qualification. Artifact 16184086263 proves both home-15 tests executed focus assertions but each 40s virtual replay cost 21–34s wall time. Short startup replay plus fastForward, live-start and real ledger checks, retain both exits. This focus test no longer exercises every rendering frame; other DSP/animation suites retained. Tests: exact partition inventory, budget drift, mirror CLI, hostile URL, L83–L85. Full local checkout blocked by DNS; hosted checks and scientific/physical validation unverified. Sources: https://github.com/openclaw/openclaw/pull/200992 ; https://github.com/actions/runner-images/issues/14594 ; https://playwright.dev/docs/api/class-clock .

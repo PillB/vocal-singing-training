@@ -35,7 +35,7 @@ jobs:
     with:
       target: cloudflare-preview
 
-  # Run affected integration flows before the longer core/mutation dependency.
+  # Run affected integration flows independently of the core and mutation suites.
   integration-focus:
     runs-on: ubuntu-24.04
     timeout-minutes: 12
@@ -48,6 +48,8 @@ jobs:
           node-version: '24'
           cache: npm
       - run: npm ci --ignore-scripts
+      - name: Prefer official archive over the degraded AWS mirror
+        run: bash qa/ci-apt-mirrors.sh
       - run: npx playwright install --with-deps chromium
       - run: npx playwright test tests/browser-language.spec.js tests/home-design.spec.js tests/session-sets.spec.js tests/skill-sets.spec.js tests/skill-discovery-access.spec.js tests/skill-teaching.spec.js tests/song-library.spec.js tests/sweep-reachability.spec.js tests/usage-calendar.spec.js tests/weekly-goal-units.spec.js --project=chromium --workers=2 --reporter=line
       - run: npx playwright test tests/redteam-exercise-language.spec.js --project=chromium --workers=2 --reporter=line -g 'stage refit respects|open panels and the scroll position'
@@ -72,6 +74,8 @@ jobs:
           node-version: '24'
           cache: npm
       - run: npm ci --ignore-scripts
+      - name: Prefer official archive over the degraded AWS mirror
+        run: bash qa/ci-apt-mirrors.sh
       - run: npx playwright install --with-deps chromium
       - name: First-load budget (ready within 3.7 s on slow 4G with a 4x slower CPU, at most 600 KB of first-load JS)
         run: npm run perf:budget
@@ -147,20 +151,21 @@ jobs:
       # them the step took 22.8 of the job's 25 minutes on b9e30d2 and was cancelled at 23.9 on 331e83b (QA-75).
       # lessons (the class lessons' Node rows) runs there too: with voicetype in this step it took the estimate to
       # 13.1 of 25 minutes, over the half tests/node/mutation-matrix.test.mjs allows (PR #67 after PR #68).
+      # voicetype runs there as well since the finder's calibration (docs/66 section 17) added VTY51 to VTY88: on
+      # merge group 3 this step was estimated at 12.7 of 25 minutes with it, and 10.8 without.
       - name: Mutation check (the light Node sets, every planted defect must turn a test red)
-        run: node qa/mutate.mjs pitch lint coaching sets ledger mpPaid claims path curriculum voicetype
+        run: node qa/mutate.mjs pitch lint coaching sets ledger mpPaid claims path curriculum
 
-  # Isolated Node sets, one job each, after the contracts they mutate are green. They need no
+  # Isolated Node sets, one job each, each checks its own unmutated baseline. They need no
   # browser. tests/node/mutation-matrix.test.mjs holds every Node job's estimate (its mutants at CI's measured
   # seconds per mutant) under half its limit, so a set that grows past it turns that test red before CI cancels it.
   node-mutation:
-    needs: contracts
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
-        set: [audio, guards, ops, lessons]
+        set: [audio, guards, ops, lessons, voicetype]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -172,7 +177,6 @@ jobs:
         run: node qa/mutate.mjs ${{ matrix.set }}
 
   browser-contracts:
-    needs: contracts
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
@@ -185,6 +189,8 @@ jobs:
           node-version: '24'
           cache: npm
       - run: npm ci --ignore-scripts
+      - name: Prefer official archive over the degraded AWS mirror
+        run: bash qa/ci-apt-mirrors.sh
       - run: npx playwright install --with-deps chromium
       - name: Chromium production regression contracts (headed-safe)
         run: xvfb-run -a npx playwright test tests/production-contracts.spec.js --project=chromium --workers=2 --global-timeout=900000
@@ -213,14 +219,17 @@ jobs:
   # in lessonsui-3. Keep the 30-minute ceiling and budget each of the new sets for slower runners.
   # The class lessons' analytics events (lessonevents) have a job of their own: lessonsui was cancelled at
   # 30 minutes on 2c6ab6e with 20 of them spent on its baselines and 55 mutants judged (PR #67).
+  # voicefinder (VF1–VF65) exceeded the 25-minute execution step on 94f3aee
+  # (run 48156678302, job 147797833675: 39 baselines in 381s, VF65 killed by the
+  # step). VF48–VF65, the teacher-label rows, run as voicefinder-tail.
   mutation:
-    needs: contracts
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    # Separate setup and execution ceilings, with cleanup headroom.
+    timeout-minutes: 50
     strategy:
       fail-fast: false
       matrix:
-        set: [stage, a11y, flows, regress, regress-ui, boot, billing, account, checkout, checkout-retry, checkout-rails, checkout-claims, held, pricing, opening, lapsed, links, scoring, controls, audit, toast, designs, splits, syncing, inject, learner, authwall, promises, promises-time-2, promises-time-3, promises-voice, promises-account-ads, lang, pathui, curriculumui, voicefinder, phones, lessonsui, lessonsui-2, lessonsui-3, lessonsui-4, lessonevents, libro]
+        set: [stage, a11y, flows, regress, regress-ui, boot, billing, account, checkout, checkout-retry, checkout-rails, checkout-claims, held, pricing, opening, lapsed, links, scoring, controls, audit, toast, designs, splits, syncing, inject, learner, authwall, promises, promises-time-2, promises-time-3, promises-voice, promises-account-ads, lang, pathui, curriculumui, voicefinder, voicefinder-tail, phones, lessonsui, lessonsui-2, lessonsui-3, lessonsui-4, lessonevents, libro, billing-tail, learner-tail, lessonsui-kit-tail]
     env:
       CI: '1'
       MIC_HELP: '0'
@@ -231,8 +240,13 @@ jobs:
           node-version: '24'
           cache: npm
       - run: npm ci --ignore-scripts
-      - run: npx playwright install --with-deps chromium
+      - name: Prefer official archive over the degraded AWS mirror
+        run: bash qa/ci-apt-mirrors.sh
+      - name: Install pinned Chromium and system dependencies
+        timeout-minutes: 18
+        run: npx playwright install --with-deps chromium
       - name: "Mutation check (${{ matrix.set }}): every planted defect must turn its test red"
+        timeout-minutes: 25
         run: node qa/mutate.mjs ${{ matrix.set }}
       # A red set is read from its traces, not only re-run: under CI Playwright keeps one per failing test, and
       # qa/mutate.mjs stops a set at its first red command, so test-results/ still holds that run. Without this the
@@ -247,7 +261,6 @@ jobs:
           if-no-files-found: ignore
 
   safari-audio:
-    needs: contracts
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     env:
@@ -260,6 +273,8 @@ jobs:
           node-version: '24'
           cache: npm
       - run: npm ci --ignore-scripts
+      - name: Prefer official archive over the degraded AWS mirror
+        run: bash qa/ci-apt-mirrors.sh
       - run: npx playwright install --with-deps webkit
       - name: WebKit desktop and iPhone Safari audio recovery contracts
         run: xvfb-run -a npx playwright test tests/cross-browser-audio.spec.js tests/safari-mobile-recovery.spec.js tests/exercise-start-visibility.spec.js tests/piano-dropped-call.spec.js tests/practice-hidden-time.spec.js tests/skill-discovery-access.spec.js tests/skill-teaching.spec.js --project=webkit --project=mobile-safari --workers=2 --global-timeout=1200000
@@ -274,7 +289,6 @@ jobs:
           if-no-files-found: ignore
 
   browser:
-    needs: browser-contracts
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     strategy:
@@ -295,6 +309,8 @@ jobs:
           node-version: '24'
           cache: npm
       - run: npm ci --ignore-scripts
+      - name: Prefer official archive over the degraded AWS mirror
+        run: bash qa/ci-apt-mirrors.sh
       - run: npx playwright install --with-deps chromium
       - name: Chromium PR gate (shard ${{ matrix.shard }} of 6)
         run: xvfb-run -a npx playwright test --project=chromium --workers=2 --shard=${{ matrix.shard }}/6 --global-timeout=2100000
@@ -325,6 +341,8 @@ jobs:
           node-version: '24'
           cache: npm
       - run: npm ci --ignore-scripts
+      - name: Prefer official archive over the degraded AWS mirror
+        run: bash qa/ci-apt-mirrors.sh
       - run: npx playwright install --with-deps chromium
       - name: Mutation check, a11y group against every browser spec
         run: node qa/mutate.mjs a11y
@@ -368,6 +386,8 @@ jobs:
           node-version: '24'
           cache: npm
       - run: npm ci --ignore-scripts
+      - name: Prefer official archive over the degraded AWS mirror
+        run: bash qa/ci-apt-mirrors.sh
       - run: npx playwright install --with-deps chromium
       - name: Headed watch sweeps (${{ matrix.group }})
         if: matrix.group != 'fullscreen'
@@ -406,7 +426,6 @@ jobs:
   # rather than letting another two scheduled runs fail before investigation.
   sweep-smoke:
     if: github.event_name == 'pull_request'
-    needs: contracts
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
@@ -422,6 +441,8 @@ jobs:
           node-version: '24'
           cache: npm
       - run: npm ci --ignore-scripts
+      - name: Prefer official archive over the degraded AWS mirror
+        run: bash qa/ci-apt-mirrors.sh
       - run: npx playwright install --with-deps chromium
       - name: Six-format real-mouse report smoke
         run: xvfb-run -a npx playwright test tests/click-ui-formats.spec.js --project=sweep --workers=1 --global-timeout=600000
@@ -437,3 +458,21 @@ jobs:
             qa/geometry/
             qa/screenshots/
           if-no-files-found: ignore
+
+  # Required PR aggregate: skipped/cancelled jobs are not evidence of success.
+  # Independent suites run even when another suite fails; mutation sets still
+  # require their own green baseline. Keep this check required in branch protection.
+  ci-completion:
+    if: ${{ always() && github.event_name == 'pull_request' }}
+    needs: [contracts, integration-focus, perf-budget, safari-layout, node-mutation, browser-contracts, mutation, safari-audio, browser, sweep-smoke]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Reject incomplete PR job families
+        env:
+          NEEDS_JSON: ${{ toJSON(needs) }}
+        run: node qa/ci-completion.mjs

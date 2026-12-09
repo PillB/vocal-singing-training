@@ -174,6 +174,10 @@ export const EGRESS = {
     "flush › VTAccount.request": [1, "the same, on the way out of the page"]
   },
   "js/tour.js": { "render › set:href": [1, "a link to the guide"] },
+  "js/voice-finder.js": {
+    "loadCalibration › fetch": [1, "the voice-type finder's anchors, asked once a page when it opens: a GET with no id, no cookie and nothing of the voice (docs/66 §17)"],
+    "teachHtml › html:input": [1, "the hidden field under the teacher question that only a form-filling script fills: in no form, so nothing submits it, and its value is read only to send nothing (sendTeach)"]
+  },
   "js/voice-share.js": {
     "preview › createElement:img": [1, "the voice-type share image shown on the page, from its blob: address, on the device"],
     "preview › set:src": [1, "its blob: address"],
@@ -441,7 +445,7 @@ export const PLAN_USES = {
     forgetLicence: ["VTLicense:2", "clears the licence on signing out; on a page without js/license.js (admin.html, guide.html) removes its stored key, so no tab that follows the sign-out takes it up again (QA-88, XT-1)"],
     dropPendingClaim: ["VTBilling:2", "on signing out, and only then, drops the checkout still waiting for its licence, so it is not linked to whoever signs in next: billing's own drop, or, where js/billing.js is not loaded (admin.html), its record by key (QA-91, RT3-XT-2)"],
     watchLandedLicences: ["VTBilling:2", "hears each licence billing stores, once per page, so a purchase that lands after the account answered is linked then and not on the next load; it opens nothing and never waits in front of practice"],
-    refresh: ["VTLicense:1", "asks the worker for the account and its licence again"],
+    refresh: ["VTLicense:2", "asks the worker for the account and its licence again; successful account adoption waits for initial signature verification, not practice"],
     getState: ["VTLicense:1", "the account's state: Pro when the account holds a signed licence"],
     init: ["VTLicense:1", "hands the licence its way to refresh itself"],
     followLicence: ["VTLicense:2", "a session another tab stored: hands the licence its way to refresh, as init does, and has it read storage's licence again (QA-76); a purchase claim is billing's to stop, when the record of it goes (QA-94). It runs only on another tab's sign-in or sign-out"],
@@ -547,7 +551,7 @@ export const PLAN_USES = {
     ]
   },
   "js/license.js": {
-    "(top)": ["VTLicense:2 vt_license_held_v1:1 vt_license_v1:1", "the licence's storage keys (the one in use, and the ids held beside it, VG-110) and its export"]
+    "(top)": ["VTLicense:3 vt_license_held_v1:1 vt_license_v1:1", "the licence storage keys, export and initial verification promise; the promise does not gate practice"]
   },
   "js/practice-days.js": {
     isPro: ["VTBilling:2 isPro:2", "Pro's extra rest days for the streak"],
@@ -605,7 +609,7 @@ export const ACCOUNT_USES = {
     renderGoogleButton: ["renderGoogleButton:1", "the account itself: Google's button"],
     "renderGoogleButton.callback": ["signInWithGoogle:1", "what Google's button does when pressed"],
     signInWithGoogle: ["signInWithGoogle:1", "the account itself"],
-    refresh: ["VTLicense:1", "the account itself: asks the worker for the account and its licence again"],
+    refresh: ["VTLicense:2", "the account itself: refresh waits for initial local verification before successful adoption; a session identity recheck rejects sign-out races"],
     getState: ["VTLicense:1 signedIn:1", "the account itself: its state"],
     getSessionToken: ["getSessionToken:1", "the account itself: its session"],
     init: ["VTLicense:1", "the account itself: hands the licence its way to refresh"],
@@ -720,7 +724,7 @@ export const ACCOUNT_USES = {
     "(top)": ["VTLicense:1", "the plan's exports"]
   },
   "js/license.js": {
-    "(top)": ["VTLicense:2", "the signed licence itself: its export"]
+    "(top)": ["VTLicense:3", "the signed licence itself: its export and initial verification promise, never a sign-in requirement for practice"]
   },
   "js/reminders.js": {
     planSettling: ["VTAccount:1 VTLicense:1 signedIn:1", "whether the plan may still change: a licence being checked or renewed, or an account signed in that the worker has not answered yet; it only widens which times a tell marks told, so the second time is not told again once the plan is known (QA-97). It asks nothing, opens nothing and never stands in front of practice"]
@@ -772,6 +776,10 @@ export const TRACKING_PLAN = {
   experiment_forced_view: ["enabled", "experiment", "variant"],
   // The voice finder: counts only. Nothing it heard or named, nor which kind of result (docs/66 §12).
   finder_done: [],
+  // The one finder event that carries what a take measured, sent only when the person presses Send under a fresh
+  // result: the type a teacher (or they) gave, who gave it, before or after seeing the result, five notes to half a
+  // semitone, and two durations (js/voice-finder.js sendTeach). The worker checks and weighs it (docs/66 §17).
+  finder_label: ["brk", "center", "high", "low", "ms", "pick", "speak", "src", "type", "when"],
   finder_open: [],
   finder_share: ["how"],
   first_track_pick: ["track"],

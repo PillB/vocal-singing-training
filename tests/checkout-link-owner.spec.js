@@ -70,7 +70,8 @@ const FREE = { pro: false, provider: null, accountId: null };
  * does). `grants`: account id to "trial" or "gift", a token of its own.
  * `meGate`: a promise /v1/me waits on, for an account answer slower than the
  * page. `claimGate`: one /v1/claim waits on, for a claim slower than the
- * account's answer; `claimsHeld` counts the claims that reached it.
+ * account's answer; `claimGateAfter` permits that many answers before
+ * holding a request, and `claimsHeld` counts the claims that reached it.
  * `linkGate`: one /v1/me/link waits on, so no link answer stands in for the
  * account's own. `waiting`: checkout references of other purchases still
  * settling, answered 202 whatever else has landed.
@@ -938,23 +939,40 @@ test.describe("round three: a claim running in another tab, and Salir on a page 
     // its claim stored the licence when the webhook landed, both tabs were Pro signed out, and the next person's
     // sign-in asked the worker to link Ana's purchase to their account.
     const license = await mintLicense({ origin: BASE });
-    // First request gets 202. Hold the second response until sign-out is observed in tab A, rather than
-    // racing the retry timer against the speed of the browser/runner. This still exercises the late paid answer.
+    // Let the initial 202 through, then hold the retry at the worker. The
+    // UI sign-out can take longer than the 1.5 s retry delay on CI; without
+    // this gate a second 202 can arrive and the exact-count control flakes.
     let releaseClaim;
-    const worker = freshWorker({ claimGateAfter: 1, claimGate: new Promise((resolve) => (releaseClaim = resolve)) });
+    const worker = freshWorker({
+      claimGateAfter: 1,
+      claimGate: new Promise((resolve) => (releaseClaim = resolve))
+    });
     const [a, b] = await claimingInTabA(context, worker, license);
     try {
-      await expect.poll(() => worker.claimsHeld, { message: "control: the second claim is in flight" }).toBe(1);
+      await expect.poll(() => worker.claimsHeld, { timeout: 10000, message: "control: tab A's retry is in flight" }).toBe(1);
+      // Observe the real storage event, not just the separate account
+      // event. The app's listener was installed before this observer.
+      await a.evaluate(() => {
+        window.__claimDropSeen = false;
+        window.addEventListener("storage", function dropped(e) {
+          if (e.key !== "vt_billing_v1" || e.newValue !== null) return;
+          window.__claimDropSeen = true;
+          window.removeEventListener("storage", dropped);
+        });
+      });
       await signOutByPanel(b);
       await expect.poll(() => a.evaluate(() => window.VTAccount.getState().signedIn), { message: "control: tab A followed the sign-out" }).toBe(false);
+      await expect.poll(() => a.evaluate(() => window.__claimDropSeen), { message: "control: tab A received the dropped purchase event" }).toBe(true);
+      expect(worker.claims, "only the first pending answer has been sent").toBe(1);
       worker.landed = true;
     } finally {
       worker.claimGate = null;
       releaseClaim();
     }
     const res = await a.evaluate(() => window.__claim);
-    expect(worker.claims, "control: tab A received the late licence on its second claim").toBe(2);
+    expect(worker.claims, "control: the held retry was answered with the licence").toBe(2);
     expect(res.ok, "the claim reports no licence").toBe(false);
+    expect(res.reason, "the late successful response is cancelled").toBe("cancelled");
     expect(await keptNow(a), "nothing of Ana's purchase is kept on the signed-out browser").toEqual({ licence: false, purchase: null });
     expect(await licenceNow(a)).toEqual(FREE);
     expect(await licenceNow(b)).toEqual(FREE);

@@ -986,6 +986,9 @@
     if (refreshing && refreshingFor === token) return refreshing;
     const mine = (async () => {
       const res = await request("GET", "/v1/me", null, { timeoutMs: ME_TIMEOUT_MS });
+      // A fast account answer must not erase a paid token while its initial
+      // signature is still being checked. Refusals need no such wait.
+      if (res.ok && res.data) await global.VTLicense?.ready;
       if (session?.token !== token) return { ok: false, reason: "signed_out" };
       if (res.ok && res.data) {
         await adopt(res.data);

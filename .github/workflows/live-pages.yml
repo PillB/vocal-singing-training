@@ -20,6 +20,13 @@ on:
       source_sha:
         type: string
         default: ''
+  # "pages build and deployment" is GitHub's own dynamic workflow, and workflow_run never fired on it: from 28 November
+  # to 11 December 2026 every run of this file was a manual dispatch while main kept deploying. page_build fires
+  # when the publishing branch is built; deployment_status fires when the github-pages deployment reports success.
+  # Either can come first, and the job's concurrency group keeps one check per deployment. The build event can arrive
+  # before the deployment is served, so the byte check waits for the release (LIVE_RELEASE_WAIT_SECONDS).
+  page_build:
+  deployment_status:
   workflow_run:
     workflows: ["pages build and deployment"]
     types: [completed]
@@ -27,22 +34,28 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: deployed-pages-verification-${{ inputs.target || 'pages' }}
-  cancel-in-progress: true
-
 jobs:
   live-pages:
-    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.head_repository.full_name == github.repository)
+    if: >-
+      github.event_name == 'workflow_dispatch'
+      || (github.event_name == 'page_build' && github.event.build.status == 'built')
+      || (github.event_name == 'deployment_status' && github.event.deployment_status.state == 'success' && github.event.deployment.environment == 'github-pages')
+      || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.head_repository.full_name == github.repository)
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
+    # On the job, not the workflow: a deployment reports waiting, queued and in_progress before success, and each
+    # report starts a run whose job is skipped. At workflow level those skipped runs would cancel the check in flight.
+    concurrency:
+      group: deployed-pages-verification-${{ inputs.target || 'pages' }}
+      cancel-in-progress: true
+    # Up to 10 minutes waiting for the deployment to be served, then the browser install and the live spec.
+    timeout-minutes: 25
     env:
       LIVE_URL: ${{ inputs.target == 'cloudflare-preview' && 'https://vocal-studio.pablo-illescas-buendia.workers.dev/' || 'https://pillb.github.io/vocal-singing-training/' }}
       CF_PREVIEW_SHA: ${{ inputs.source_sha }}
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          ref: ${{ github.event.workflow_run.head_sha || github.event.deployment.sha || github.event.build.commit || github.sha }}
           fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
@@ -51,6 +64,9 @@ jobs:
       - run: npm ci --ignore-scripts
       - name: Deployed HTML and every versioned asset match this release
         if: inputs.target != 'cloudflare-preview'
+        env:
+          # A dispatch checks what is live now; an event started by a build waits up to 10 minutes for it to be served.
+          LIVE_RELEASE_WAIT_SECONDS: ${{ github.event_name != 'workflow_dispatch' && '600' || '0' }}
         run: node tests/helpers/live-release.mjs
       - name: Cloudflare preview matches its exact packaged source
         if: inputs.target == 'cloudflare-preview'

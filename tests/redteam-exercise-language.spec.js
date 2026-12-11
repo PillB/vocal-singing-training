@@ -173,7 +173,18 @@ async function traceScroll(page) {
         const max = Math.round(document.documentElement.scrollHeight - innerHeight);
         const calls = [...pending].map(([k, v]) => `${k} @${v.at}ms${v.n > 1 ? ` x${v.n}` : ""}`).join(" | ");
         pending = new Map();
-        if (log.length < 60) log.push(`${ms()}ms y=${Math.round(scrollY)} max=${max} ${calls || "(browser: clamp or anchoring)"}`);
+        // Where the piano panel and the stage sit, so a browser scroll that kept the reading place (scroll
+        // anchoring after the stage changed height) can be told from one that lost it.
+        const box = (sel) => {
+          const el = document.querySelector(sel);
+          if (!el || el.hidden) return "-";
+          const r = el.getBoundingClientRect();
+          return `${Math.round(r.top)}/${Math.round(r.height)}`;
+        };
+        if (log.length < 80)
+          log.push(
+            `${ms()}ms y=${Math.round(scrollY)} max=${max} stage=${box("#highway-stage")} piano=${box("#piano-block")} ${calls || "(browser: clamp or anchoring)"}`
+          );
       },
       { passive: true }
     );
@@ -679,6 +690,7 @@ test.describe("a language switch on an exercise that has not started", () => {
       await page.setViewportSize(size);
       await seed(page, { lang: "es" });
       await openEx(page, "s9-pitch-match");
+      await traceScroll(page);
       for (const p of panels) await page.click(`#btn-toggle-${p}`);
       // Setup, not the check: the page must hold a scroll past 300 px before the switch. One scroll 300 ms
       // after opening the panels read 43 px on main 0e54ab2's run (the page still growing, or scrolled back),
@@ -702,14 +714,14 @@ test.describe("a language switch on an exercise that has not started", () => {
           lang: window.VTI18n.lang
         }));
       const a = await st();
-      expect(a.y, "page is scrolled").toBeGreaterThan(300);
-      await traceScroll(page);
+      expect(a.y, `page is scrolled; scroll changes since the exercise opened:\n${await scrollTrace(page)}`).toBeGreaterThan(300);
+      await page.evaluate(() => window.__scrollTrace.push("---- language switch"));
       await switchLang(page);
       await settle(page, 400);
       const b = await st();
       expect(b.lang).toBe("en");
       for (const p of panels) expect(b[p], `${p} panel stays open`).toBe("true");
-      expect(Math.abs(a.y - b.y), `scroll ${a.y} -> ${b.y}; scroll changes after the switch:\n${await scrollTrace(page)}`).toBeLessThanOrEqual(120);
+      expect(Math.abs(a.y - b.y), `scroll ${a.y} -> ${b.y}; scroll changes since the exercise opened:\n${await scrollTrace(page)}`).toBeLessThanOrEqual(120);
       // and the panel's own words are now English
       expect(await page.evaluate(() => document.querySelector("#btn-toggle-guide").textContent.trim())).toMatch(/Hide|Show|steps|tips/i);
     });

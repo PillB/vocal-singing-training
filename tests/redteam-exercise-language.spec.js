@@ -134,6 +134,57 @@ async function settledScroll(page) {
   }));
 }
 
+/**
+ * Record every change of the page's scroll from now on: when (ms since this call), where the page went, how far it
+ * could go, and which scroll call (scrollTo, scrollBy, scrollIntoView, focus) caused it, with the first frames of its
+ * stack. A scroll with no call before it in the same task is the browser's own (clamping, scroll anchoring). Read it
+ * with scrollTrace() when a check on the scroll fails, so CI says who moved the page instead of only where it ended.
+ */
+async function traceScroll(page) {
+  await page.evaluate(() => {
+    const t0 = performance.now();
+    const log = (window.__scrollTrace = []);
+    // Scroll calls since the last scroll event, each once with a count (restoreY calls scrollTo every frame); a
+    // call that left the page where it was is carried to the next event, so each keeps the time it was made.
+    let pending = new Map();
+    const ms = () => Math.round(performance.now() - t0);
+    const where = () =>
+      (new Error().stack || "")
+        .split("\n")
+        .slice(3, 6)
+        .map((l) => l.trim().replace(/^at /, "").replace(/\(?https?:\/\/[^/]+\//, "("))
+        .join(" < ");
+    const wrap = (obj, name, label) => {
+      const orig = obj[name];
+      obj[name] = function (...args) {
+        const key = `${label}(${JSON.stringify(args[0] ?? "").slice(0, 40)}) ${where()}`;
+        const seen = pending.get(key);
+        pending.set(key, seen ? { ...seen, n: seen.n + 1 } : { at: ms(), n: 1 });
+        return orig.apply(this, args);
+      };
+    };
+    wrap(window, "scrollTo", "scrollTo");
+    wrap(window, "scrollBy", "scrollBy");
+    wrap(Element.prototype, "scrollIntoView", "scrollIntoView");
+    wrap(HTMLElement.prototype, "focus", "focus");
+    addEventListener(
+      "scroll",
+      () => {
+        const max = Math.round(document.documentElement.scrollHeight - innerHeight);
+        const calls = [...pending].map(([k, v]) => `${k} @${v.at}ms${v.n > 1 ? ` x${v.n}` : ""}`).join(" | ");
+        pending = new Map();
+        if (log.length < 60) log.push(`${ms()}ms y=${Math.round(scrollY)} max=${max} ${calls || "(browser: clamp or anchoring)"}`);
+      },
+      { passive: true }
+    );
+  });
+}
+
+/** The scroll changes recorded since traceScroll, one per line, for a failure message. */
+async function scrollTrace(page) {
+  return page.evaluate(() => (window.__scrollTrace || []).join("\n")).catch(() => "(no trace)");
+}
+
 async function ready(page) {
   await page.waitForFunction(() => !!window.VTApp && !!window.VTI18n && !!document.querySelector("#exercise-list .card-ex"), null, { timeout: 15000 });
 }
@@ -652,12 +703,13 @@ test.describe("a language switch on an exercise that has not started", () => {
         }));
       const a = await st();
       expect(a.y, "page is scrolled").toBeGreaterThan(300);
+      await traceScroll(page);
       await switchLang(page);
       await settle(page, 400);
       const b = await st();
       expect(b.lang).toBe("en");
       for (const p of panels) expect(b[p], `${p} panel stays open`).toBe("true");
-      expect(Math.abs(a.y - b.y), `scroll ${a.y} -> ${b.y}`).toBeLessThanOrEqual(120);
+      expect(Math.abs(a.y - b.y), `scroll ${a.y} -> ${b.y}; scroll changes after the switch:\n${await scrollTrace(page)}`).toBeLessThanOrEqual(120);
       // and the panel's own words are now English
       expect(await page.evaluate(() => document.querySelector("#btn-toggle-guide").textContent.trim())).toMatch(/Hide|Show|steps|tips/i);
     });
@@ -698,12 +750,19 @@ test.describe("a language switch on an exercise that has not started", () => {
         { message: "the page never held 1500 px before the switch", timeout: 10000 }
       )
       .toBe(1500);
+    await traceScroll(page);
     await switchLang(page);
     const clamped = await page.evaluate(() => ({ y: Math.round(scrollY), max: Math.round(document.documentElement.scrollHeight - innerHeight) }));
     expect(clamped.max, "control: right after the switch the page is too short to hold 1500 px").toBeLessThan(1500);
-    await expect
-      .poll(() => page.evaluate(() => Math.round(scrollY)), { message: "the page was not put back once it regained its height", timeout: 4000 })
-      .toBeGreaterThan(1500 - 120);
+    const putBack = await expect
+      .poll(() => page.evaluate(() => Math.round(scrollY)), { timeout: 4000 })
+      .toBeGreaterThan(1500 - 120)
+      .then(() => null, (err) => err);
+    if (putBack) {
+      throw new Error(
+        `the page was not put back once it regained its height (max ${clamped.max} right after the switch); scroll changes after the switch:\n${await scrollTrace(page)}\n${putBack.message}`
+      );
+    }
     expect(await page.evaluate(() => window.VTI18n.lang)).toBe("en");
   });
 });

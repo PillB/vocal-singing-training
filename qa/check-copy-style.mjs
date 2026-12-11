@@ -10,6 +10,7 @@
  *
  *   node qa/check-copy-style.mjs                   # the gate
  *   node qa/check-copy-style.mjs --prune-baseline  # drop entries for copy that was fixed
+ *   node qa/check-copy-style.mjs --baseline-ref origin/main  # CI: the baseline may not grow against the base
  *
  * Copy written before the gate is listed in qa/copy-style-baseline.json by
  * file, pattern and exact text. The baseline only shrinks: --prune-baseline
@@ -23,6 +24,7 @@
  * asks a reviewer to read for the rest.
  */
 import { parse } from "espree";
+import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -63,9 +65,14 @@ export function sentences(text) {
     .filter(Boolean);
 }
 
-/** A string is copy when it reads as words a person sees: two words or more, with letters. */
+/**
+ * A string is copy when it reads as words a person sees: two words or more,
+ * with letters. A sentence's end may sit between them ("Breathe. Hold.
+ * Release."), but a dot with no space after it does not ("practice.live" is
+ * an id).
+ */
 export function isCopy(text) {
-  return /\p{L}{2,}\s+\p{L}{2,}/u.test(text) && !/^[\w.-]+\/[\w./-]+$/.test(text) && !/^https?:/.test(text);
+  return /\p{L}{2,}[.!?…]*\s+\p{L}{2,}/u.test(text) && !/^[\w.-]+\/[\w./-]+$/.test(text) && !/^https?:/.test(text);
 }
 
 function staccato(text) {
@@ -141,6 +148,57 @@ export function readBaseline(file = BASELINE) {
   return existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : [];
 }
 
+/** Baseline entries the base revision did not list: exemptions a change added for its own new copy. */
+export function grownEntries(base, current) {
+  const known = new Set(base.map(key));
+  return current.filter((c) => !known.has(key(c)));
+}
+
+/**
+ * The baseline as a trusted revision has it.
+ * @returns {Array<Object>|null|"none"} null when the ref names no commit, "none" when that commit has no baseline.
+ */
+export function baselineAtRef(ref, root = ROOT) {
+  const git = (args) => execFileSync("git", args, { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+  try {
+    git(["rev-parse", "--verify", "--quiet", `${ref}^{commit}`]);
+  } catch {
+    return null;
+  }
+  try {
+    return JSON.parse(git(["show", `${ref}:qa/copy-style-baseline.json`]));
+  } catch {
+    return "none";
+  }
+}
+
+/**
+ * The shrink-only check: CI passes the base branch, so an exemption added in
+ * the working tree beside new copy fails instead of hiding it.
+ * @returns {boolean} true when the baseline gained nothing against ref.
+ */
+export function checkBaselineRef(ref, baseline, root = ROOT) {
+  if (!ref) {
+    console.log("FAIL: --baseline-ref was given no ref; the shrink-only check cannot run.");
+    return false;
+  }
+  const prev = baselineAtRef(ref, root);
+  if (prev === null) {
+    console.log(`FAIL: --baseline-ref ${JSON.stringify(ref)} does not resolve to a commit; the shrink-only check cannot run.`);
+    return false;
+  }
+  if (prev === "none") {
+    // Bootstrap only: with no file on the base, every finding outside this
+    // change's baseline still fails the plain gate as new.
+    console.log(`NOTE: ${ref} has no copy-style baseline yet; the shrink-only check starts once it does.`);
+    return true;
+  }
+  const grown = grownEntries(prev, baseline);
+  for (const g of grown) console.log(`GROWN baseline entry not in ${ref}: ${g.pattern} ${g.file}: ${JSON.stringify(g.text.slice(0, 120))}`);
+  if (grown.length) console.log(`FAIL: the copy baseline gained ${grown.length} entr${grown.length === 1 ? "y" : "ies"}; reword the copy instead.`);
+  return grown.length === 0;
+}
+
 function main() {
   const read = (file) => readFileSync(path.join(ROOT, file), "utf8");
   const found = scan(read);
@@ -156,10 +214,13 @@ function main() {
     console.log(`NEW copy-style ${f.pattern} ${f.file}: ${JSON.stringify(f.text.length > 160 ? `${f.text.slice(0, 160)}…` : f.text)}`);
   }
   for (const s of stale) console.log(`STALE baseline ${s.pattern} ${s.file}: the copy was fixed; run --prune-baseline`);
+  const i = process.argv.indexOf("--baseline-ref");
+  const refOk = i < 0 || checkBaselineRef(process.argv[i + 1], baseline);
+  if (!refOk) process.exitCode = 1;
   if (fresh.length || stale.length) {
     console.log(`FAIL: ${fresh.length} new finding(s), ${stale.length} stale baseline entr${stale.length === 1 ? "y" : "ies"}. See AGENTS.md, "Learner copy".`);
     process.exitCode = 1;
-  } else {
+  } else if (refOk) {
     console.log(`PASS: ${found.length} known finding(s) in the baseline, none new.`);
   }
 }

@@ -192,6 +192,8 @@
       deniedTitle: "No podemos usar el micrófono",
       deniedBody: "El navegador no nos deja oírte. Permite el micrófono para esta página (el candado o el icono junto a la dirección) y vuelve a intentarlo.",
       busyBody: "El micrófono está ocupado por un ejercicio. Termínalo y vuelve a intentarlo.",
+      missingTitle: "No encontramos un micrófono",
+      missingBody: "Este dispositivo no tiene un micrófono que podamos usar. Conecta uno o elige otra entrada de audio en tu navegador y vuelve a intentarlo.",
       tryAgain: "Intentar de nuevo",
       pickByHand: "Elegir mi tipo a mano",
       lost: "Se cortó el micrófono. Toca Empezar para seguir.",
@@ -370,6 +372,8 @@
       deniedTitle: "We can't use the microphone",
       deniedBody: "The browser won't let us hear you. Allow the microphone for this page (the padlock or the icon by the address) and try again.",
       busyBody: "The microphone is busy with an exercise. Finish it and try again.",
+      missingTitle: "No microphone found",
+      missingBody: "This device has no microphone we can use. Connect one or choose another audio input in your browser, then try again.",
       tryAgain: "Try again",
       pickByHand: "Choose my type by hand",
       lost: "The microphone cut out. Tap Start to go on.",
@@ -810,9 +814,21 @@
       <div class="vtype-actions"><button type="button" class="btn btn-ghost" data-vt="intro">${esc(tx("back"))}</button></div>`;
   }
 
+  /**
+   * Why the microphone could not be used, in words that point at the fix: a
+   * refusal is fixed in the browser's permission, a missing device by plugging
+   * one in or choosing another input. "Allow the microphone" to someone with
+   * no microphone sends them to a setting that cannot help.
+   */
+  const MIC_NOTE_TEXT = {
+    busy: ["deniedTitle", "busyBody"],
+    missing: ["missingTitle", "missingBody"],
+    denied: ["deniedTitle", "deniedBody"]
+  };
+
   function deniedScreen() {
-    const body = st.micNote === "busy" ? tx("busyBody") : tx("deniedBody");
-    return `<h3 id="vtype-title" tabindex="-1">${esc(tx("deniedTitle"))}</h3><p class="vtype-lead">${esc(body)}</p>
+    const [title, body] = (MIC_NOTE_TEXT[st.micNote] || MIC_NOTE_TEXT.denied).map(tx);
+    return `<h3 id="vtype-title" tabindex="-1">${esc(title)}</h3><p class="vtype-lead">${esc(body)}</p>
       <div class="vtype-actions"><button type="button" class="btn btn-primary" data-vt="retry">${esc(tx("tryAgain"))}</button>
       <button type="button" class="btn btn-ghost" data-vt="manual">${esc(tx("pickByHand"))}</button>
       <button type="button" class="btn btn-ghost" data-vt="close">${esc(tx("close"))}</button></div>`;
@@ -1190,9 +1206,19 @@
         if (gen !== micGen || st.mic !== "starting") return;
         st.mic = eng.running ? "on" : "off";
         if (st.mic === "on") beginListening();
-        else micFailed("denied");
+        else micFailed(captureNote(eng));
       })
-      .catch(() => gen === micGen && micFailed("denied"));
+      .catch((err) => gen === micGen && micFailed(captureNote(eng, err)));
+  }
+
+  /**
+   * The engine's capture error as a screen: no device ("NotFoundError", or
+   * "OverconstrainedError" once even the loosest request matched nothing, as
+   * js/app.js reads it) is "missing"; anything else stays "denied".
+   */
+  function captureNote(eng, err) {
+    const name = (err && err.name) || (eng && eng.lastCaptureError && eng.lastCaptureError.name);
+    return name === "NotFoundError" || name === "OverconstrainedError" ? "missing" : "denied";
   }
 
   /** The engine's own callbacks, put back when the finder gives the mic back. */

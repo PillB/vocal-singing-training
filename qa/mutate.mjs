@@ -1979,13 +1979,17 @@ export const MUTANTS = {
     ["TG3 durationMs is ignored","js/app.js","opts.durationMs || readMs","readMs","tests/toast-timing.spec.js"],
     ["TH a hidden toast is placed again on resize, so its title comes back hidden","js/app.js","if (el && el.classList.contains(\"show\")) placeToast(el);","if (el) placeToast(el);","tests/toast-title-returns.spec.js"],
     ["TI a toast raised at home stands on the header's navigation","css/styles.css",".toast.show {\n  top: max(calc(var(--header-h, 58px) + 0.35rem), var(--safe-top, 0px));\n}","","tests/toast-under-header.spec.js"],
-    ["TJ the in-row cap of 560 px is raised to 800 px","js/app.js","Math.min(560, span.right - span.left)","Math.min(800, span.right - span.left)","tests/toast-width-cap.spec.js"]
-  ].map(([name, file, from, to, spec]) => ({
+    ["TJ the in-row cap of 560 px is raised to 800 px","js/app.js","Math.min(560, span.right - span.left)","Math.min(800, span.right - span.left)","tests/toast-width-cap.spec.js"],
+    // A take that asked for the mic runs without it: the pill said "En vivo" while nothing listened.
+    ["NM1 a take running without its microphone still says En vivo", "js/app.js", "    return tt(state.liveWithoutMic ? \"practice.liveNoMic\" : \"practice.live\");", "    return tt(\"practice.live\");", "tests/redteam-exercise-take.spec.js", "Sin micrófono"],
+    ["NM2 the pill learns of the missing mic only at the next repaint: the take's first seconds say En vivo", "js/app.js", "      state.liveWithoutMic = true;\n      paintPracticeControls(true);\n", "      state.liveWithoutMic = true;\n", "tests/redteam-exercise-take.spec.js", "Sin micrófono"],
+    ["NM3 a take with a working mic says Sin micrófono", "js/app.js", "    if ((needsMic || wantRecord) && !micOk) {\n      state.liveWithoutMic = true;", "    if (true) {\n      state.liveWithoutMic = true;", "tests/redteam-exercise-take.spec.js", "microphone that works"],
+  ].map(([name, file, from, to, spec, grep]) => ({
     name,
     file,
     from,
     to,
-    cmd: [...PIANO_SPEC.slice(0, 3), spec, "--project=chromium", "--workers=4", "--reporter=dot"]
+    cmd: [...PIANO_SPEC.slice(0, 3), spec, "--project=chromium", "--workers=4", "--reporter=dot", ...(grep ? ["-g", grep] : [])]
   })),
   // The two site designs (A · Clásico, B · Enfocado): the control, what it reports, design B's own
   // behaviour, the worker's reading and the admin card. Each mutant names the spec written to catch it;

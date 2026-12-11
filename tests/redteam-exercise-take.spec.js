@@ -639,6 +639,45 @@ test.describe("microphone notice", () => {
     await page.keyboard.press("Escape");
     expect((await stageNotice(page)).shown).toBe(true);
   });
+
+  // Wrong behaviour: the pill read "En vivo" with its green pulse while nothing was listening, so a learner took
+  // a take the mic never heard for one being scored. A take that asked for the mic and runs without it says so.
+  const pill = (page) =>
+    page.evaluate(() => {
+      const el = document.getElementById("practice-status");
+      return { text: el.textContent, noMic: el.classList.contains("no-mic"), live: el.classList.contains("live") };
+    });
+  const word = (page, lang, key) => page.evaluate(([l, k]) => VTI18n.strings[l][k], [lang, key]);
+  for (const mic of ["none", "deny"]) {
+    test(`s9-pitch-match (mic ${mic}): a take running without the mic says "Sin micrófono", in either language, until it stops`, async ({ page }) => {
+      await page.setViewportSize(PHONE);
+      await seed(page, { lang: "es", e2e: true });
+      await failingMic(page, mic);
+      await openEx(page, "s9-pitch-match");
+      await page.click("#btn-practice-start");
+      await waitLive(page);
+      await page.locator("#mic-blocked:not([hidden])").waitFor({ timeout: 8000 });
+      expect(await pill(page)).toEqual({ text: await word(page, "es", "practice.liveNoMic"), noMic: true, live: true });
+      await page.locator("#btn-lang").click();
+      await settle(page, 300);
+      expect(await pill(page), "a language switch keeps the truth").toEqual({ text: await word(page, "en", "practice.liveNoMic"), noMic: true, live: true });
+      await page.click("#btn-practice-stop");
+      await settle(page, 300);
+      expect(await pill(page), "a stopped take drops it").toEqual({ text: await word(page, "en", "practice.ready"), noMic: false, live: false });
+    });
+  }
+
+  test("control: with a microphone that works the same take says \"En vivo\", not \"Sin micrófono\"", async ({ page }) => {
+    await page.setViewportSize(PHONE);
+    await seed(page, { lang: "es", e2e: true });
+    await voiceMic(page);
+    await openEx(page, "s9-pitch-match");
+    await page.click("#btn-practice-start");
+    await waitLive(page);
+    await settle(page, 500);
+    expect(await pill(page)).toEqual({ text: await word(page, "es", "practice.live"), noMic: false, live: true });
+    await page.click("#btn-practice-stop");
+  });
 });
 
 test.describe("no microphone at all", () => {

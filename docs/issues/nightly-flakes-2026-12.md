@@ -1,0 +1,282 @@
+# Main's nightly: green and binding (December 2026)
+
+Unpublished issue context; the thread "Make the nightly green and binding" owns it. Brief:
+`plans/new-threads-2026-12-07.md`, thread 3, approved by Pablo on 2026-12-07.
+
+## Evidence, 2026-12-07
+
+Six scheduled runs of `.github/workflows/quality.yml` on one SHA (1421c88): 1 green, 4 red, 1 cancelled.
+
+| Night | Run | Red job | What failed | Kind |
+| --- | --- | --- | --- | --- |
+| 2026-11-30 | 46492016361 | browser (1) | `tests/admin.spec.js:550` cancelling a code…: rows 2, expected 1 | assertion |
+| 2026-11-30 | 46492016361 | mutation (controls) | baseline red: `tests/safari-mobile-recovery.spec.js:905` banner covers `btn-toggle-piano` at 320×568 | assertion |
+| 2026-11-30 | 46492016361 | safari-layout (1) | shard ran out of its 600 s global timeout | time |
+| 2026-12-02 | 46794680326 | safari-audio | cancelled at the job's 25 min limit | time |
+| 2026-12-03 | 47056339379 | browser (2) | `tests/marketing-claims.spec.js:1331` guest data a month on: recordings 0, expected 1 | assertion |
+| 2026-12-04 | 47357818592 | safari-layout (1) | `tests/session-sets.spec.js:183` picker stays hidden after a click; then the 600 s timeout | assertion + time |
+| 2026-12-05 | 47537123344 | — | green | — |
+| 2026-12-06 | 47668118387 | safari-layout (1) | 600 s global timeout, 57 passed, 22 did not run | time |
+
+`safari-layout (2)` finished in about a minute each night while shard 1 ran out at ten: the two
+shards are cut by count, not by time.
+
+## Root causes (observed, not guessed)
+
+Method: the failing run's own trace (artifacts kept by the job), then a reproduction here, then
+`qa/flake/targets.json` run 50 times on the runner the nightly used (`.github/workflows/flake-repeat.yml`).
+
+### 1. admin.spec.js:550 — the test read the list while the page was still reading it
+
+`revokeCode` (js/admin.js) says "Código … anulado" and *then* reads the codes list again. The test
+waited for the words only, made a code as another admin, and expected the page to still show one
+row. When the page's own reading reached the worker after that code was made, the page listed it
+without a Refresh: 2 rows. Product behaviour is right; the test's premise was wrong.
+
+- Fix: wait for the row to show the code cancelled (only the reading after the cancel draws that)
+  before another admin makes a code.
+- Reproduction (in the test, every run): the reading after the cancel is held until another admin
+  has made a code (or 1.5 s pass). Old sequence: 10 of 10 red, "Expected: 1, Received: 2", the
+  nightly's own error. Fixed: 10 of 10 green here, and 50 of 50 on ubuntu-24.04 (flake repeat run
+  47877597258, 7b2d997): a failure rate below 7.1 % (Wilson 95 %). Target removed.
+- New mutant SP17 (splits): the cancel no longer reads the list again. The old test let it survive;
+  the new one kills it.
+
+### 2 and 3. One cause: Playwright's scroll before a click glides, and its retries pick where
+
+Playwright 1.61's click (`_performPointerAction`, node_modules/playwright-core/lib/coreBundle.js)
+waits for the element to hold still, scrolls it into view, reads the point to press and sends the
+press, with no wait for the scroll to end. When the element was still moving, each retry scrolls
+it with `element.scrollIntoView` aligned in turn to the window's end, centre and start (retry n
+takes `[if needed, end, centre, start][n % 4]`). The page's `html { scroll-behavior: smooth }`
+(css/styles.css) turns both scrolls into a glide of some 400 ms. So the press goes to a page that
+is still moving, and how far it moves depends on how many retries the element's settling cost.
+
+**session-sets.spec.js:183 (macOS WebKit).** The trace of night 47357818592: the click went to
+(542, 451), the button's centre at scroll 0; the page's scroll was 0 at that input and 91 px just
+after (91 = the button's centre moved to the window's centre), so mouseup and click fell on what
+had slid under the pointer and the picker stayed closed. A probe on macos-15 (flake
+repeat run 47877597258): in 7 of 20 runs the page slid 0 → 91 starting 3 ms after the press; in one
+it was already sliding (24 px) when the press landed on `start-alt`, which Playwright's hit-target
+check caught and pressed again. Linux WebKit (WPE) never missed in 48 runs here. Whose slide it is,
+on macos-15 (flake repeat run 47907418806, 20 presses each way): after Playwright's own click the page
+slid in 5 of 20 (3 to 91 px, 2 to 429 px); after `clickAtRest`, 0 of 20; after a bare mouse press at
+the button's centre, with no scroll of Playwright's at all, 0 of 20. The slide is Playwright's scroll,
+not the page's.
+
+**safari-mobile-recovery.spec.js:905 (320×568).** Start's lower edge is 28 px below the fold, and
+Start moves for some 150 ms after the exercise opens ("element is not stable" four times in
+Playwright's log). The three places the page rested after Start on CI are those three alignments,
+measured here: Start aligned to the end 27 px, to the centre 226 px, to the start 425 px (the page's
+end; `probe-sound-banner`, 40 runs: 226 in 32, 27 in 8). At 425 the stage's top rails were under the
+sticky header and the visible stage, 266 px, held four rows of controls with no gap the 56 px banner
+fits; `placeSound` took its documented fallback, the place that covers the fewest controls (the
+piano toggle, never Stop). Here, with smooth scrolling, the press found the page at 0 and the page
+glided on to 226 or 418 after it.
+
+- Fix: `clickAtRest` (tests/helpers/e2e.js) presses the way a learner taps. It waits for the control
+  to hold still (read from Node, so a spec that holds the page's clock with `page.clock` still
+  works), scrolls it on screen the least amount at once (scroll-padding keeps it clear of the
+  sticky header), then clicks with the page's smooth scrolling off until the press, so any scroll
+  Playwright still adds is a jump. From the press on the page scrolls smoothly again, so what it does
+  in reply is what a learner sees. Used by both specs' clicks (Start in `startWithMic`; "Otras formas"
+  and "Rutinas por objetivo" in session-sets). With it, Start leaves the page at 42 px, 3 runs of 3.
+- Test: tests/click-at-rest.spec.js, on a page built to show the fault (smooth scrolling, a 320×568
+  window, a button that settles 160 px up over 600 ms with its lower edge below the fold). Its
+  control is the defect: Playwright's own click presses at 0 and the page glides on to 20, 8 runs of
+  8 (Chromium) and 3 of 3 (Linux WebKit). With the helper: one jump to 20, the press at 20, nothing
+  after it. Runs on Chromium (PR gate) and in the webkit-layout project, so on macOS too.
+- Mutants CA1–CA6 (stage set: no instant scroll for Playwright, no wait before the scroll, smooth
+  scrolling back only after the click, none back when the click throws, a centred scroll, a gliding
+  scroll): each killed, 4 runs of 4.
+- Regressions checked: session-sets 71 of 71 (Chromium and WebKit), safari-mobile-recovery 148 of
+  148 (Chromium, Pixel 7, WebKit, iPhone 14), here.
+- On CI with the fix (flake repeat run 47907418806, bc21514): the banner case 50 of 50 (ubuntu-24.04),
+  the picker case 50 of 50 (macos-15), each a failure rate below 7.1 % (Wilson 95 %). Both targets and
+  both probes removed.
+
+### 4. marketing-claims.spec.js:1331 — a recording missing after a "restart a month on"
+
+16 of 16 green here. The restart carries IndexedDB through Playwright's `storageState({ indexedDB:
+true })`. It now checks, before the app runs, that the saved state and the restarted browser hold
+every record the old page had, so a loss in carrying fails as the harness's and a loss in the app
+fails as the app's (the nightly read "recordings: 0" with no way to tell). Planted control: emptying
+the carried records turns that check red by name. 50 of 50 green on ubuntu-24.04 (run 47877597258):
+it does not fail alone, so the cause is in the load of a full shard, not found yet. The target stays
+until the check names a carrying loss or the app's, on a red night.
+
+### 5. Shard time: shards cut by count, not by time
+
+Job wall time over the last 14 completed quality runs (median / p90 / max, minutes):
+
+| Job | Median | p90 | Max |
+| --- | --- | --- | --- |
+| safari-layout (1) | 9 | 10 | 11 |
+| safari-layout (2) | 3 | 4 | 5 |
+| browser (1) | 12 | 14 | 15 |
+| browser (2) | 34 | 35 | 35 |
+| browser (3) | 19 | 22 | 25 |
+| browser (4) | 14 | 17 | 17 |
+| safari-audio | 7 | 9 | 11 |
+
+Playwright's `--shard` cuts by count, so one shard holds the slow specs: WebKit layout shard 1 hit
+its 600 s budget on 3 of 6 nights while shard 2 took a minute or so, and Chromium shard 2 is the PR
+gate's long pole at 34 minutes. `qa/flake/shards.mjs` deals tests longest first to the lightest
+shard by measured p90 (LPT: within 4/3 - 1/(3k) of the best possible cut; tested against a brute-
+force optimum on 300 random suites and Graham's tight instance) into `--test-list` files, and checks
+that Playwright picks exactly each file's tests (a title that changes between listing and running
+would otherwise drop a test from every shard). `.github/workflows/shard-timing.yml` measures the
+p90s on each suite's own runner; quality.yml switches to the cut with its next change (it waits for
+the website PRs that edit that file).
+
+Measured by shard-timing.yml (run 47881770451, on 2d47056; `qa/flake/timing/*.json`): Chromium
+2,429 tests once in six parts, webkit-layout 157 and safari-audio 148 three times each, each on its
+own runner. The 19 tests not measured are the skipped live-site and secrets-file cases and the five
+click-helper tests added since; they weigh the median. Minutes of test time per shard, before the
+two workers share them (the count cut is the list cut in equal runs of tests, as `--shard` does):
+
+| Suite | Count cut | Cut by measured p90 |
+| --- | --- | --- |
+| Chromium, 4 shards | 19.9 / 65.8 / 39.1 / 28.7 | 38.4 each |
+| webkit-layout, 2 shards | 13.6 / 4.7 | 9.2 / 9.1 |
+
+The count cut reproduces what the jobs show (browser (2) the long pole at 34 minutes, safari-layout
+(1) three times shard 2); cut by time the PR gate's longest Chromium shard should fall to about 19
+minutes. To be read on the first runs after quality.yml switches.
+
+### 6. 2026-12-02 safari-audio: 23.5 of its 25 minutes installing Linux packages
+
+Job log of run 46794680326: `npx playwright install --with-deps webkit` ran from 02:30:28 to
+02:53:53 (apt mirror), the first test started at 02:54:05, and the job's 25-minute limit cancelled
+it at 02:55:20 with 44 tests passed. Its usual length is 7 minutes. The job limit's annotation, not
+the log, names the cause, so the nightly issue reads annotations too. Not fixed in this round:
+the robust fix is the Playwright container image for the browser jobs (no apt at run time), which
+changes every browser job; one night of 14 lost to it.
+
+### 7. The Chromium gate ran the whole Node suite before every run and list
+
+Playwright's default `testMatch` takes `tests/node/*.test.mjs`, and loading a `node:test` file runs
+it: `playwright test --list --project=chromium` took 45.7 s, 45 of them the Node suite, whose TAP
+filled each browser job's log. The project now collects `*.spec.js` only: 1.6 s, the same 2,443
+tests (compared key by key). Mutant PJ1.
+
+### 8. The deployed-site check never ran after a deploy
+
+`live-pages.yml` listened for `workflow_run` of "pages build and deployment", a dynamic workflow
+that never raises it: all 30 of its runs were manual. `deployed-after-push.yml` now runs on each
+push to main, waits for that commit's `github-pages` deployment (deployments API), then for the CDN
+to serve the release, and calls live-pages.yml. Checked against the real API: a0510fe waited 1 s
+and matched index.html and all 77 assets; 1421c88's deployment reads as replaced.
+
+### 9. Observed, not changed
+
+- skill-teaching.spec.js's Stop click (red once on WebKit, PR #77's old head, safari-audio): 40 of 40
+  green on the safari-audio runner (run 47907418806, both languages; failure rate below 8.8 %, Wilson
+  95 %). Not reproduced; target removed. If it comes back, `clickAtRest` is the first thing to try.
+- Scheduled runs start hours late under load: cron 06:17 UTC, nights started between 02:23 (a
+  day late) and 15:38. A push to main shares the nightly's concurrency group and would cancel it;
+  quality.yml's next change gives each event its own group.
+- On 2026-12-07 the Actions queue held 15 PR runs, the oldest 2.5 hours old: every draft PR runs
+  the full 45-job matrix. quality.yml's next change runs contracts and integration-focus on drafts
+  and the rest when a PR is marked ready.
+
+### 10. macOS jobs no runner took
+
+Raised by the audit thread on 2026-12-07: GitHub's macOS arm64 pool was short of runners. Of the
+safari-layout jobs of the last 100 quality.yml runs (all events and attempts, 196 jobs), 119 should
+have run (the rest were cancelled by a newer push or by hand before a runner took them). 11 of those
+119 never got a runner (9.2 %, Wilson 95 % 5.2 to 15.8 %): conclusion cancelled, no runner, no step,
+and the annotation "The job was not acquired by Runner of type hosted even after multiple attempts".
+Ten of the eleven fell on 2026-12-07 between 14:05 and 16:39 UTC, the other on the night of
+2026-11-30 (46492016361, shard 2): an incident, not a steady rate. One re-run inside the incident
+(47844934301, attempt 2) was not taken either.
+
+- Chosen: `unstarted-rerun.yml` (qa/flake/unstarted.mjs) re-runs a run's failed jobs when every red
+  job of it (the gate aside) is one no runner took: at once the first time, after 10 minutes the
+  second, never a third. A job that ran is never re-run; nor is one a newer push or a person
+  cancelled (their annotations differ: "Canceling since a higher priority waiting request ...", "The
+  run was canceled by @..."). The nightly issue waits for that re-run and judges the next attempt as
+  if it were the first; the weekly rate counts such a night green. After three attempts with no runner
+  the night is red, named as such.
+- "Re-run failed jobs" does take cancelled jobs, though GitHub's docs say "failed jobs": main's run
+  47869072058 ended with one job no runner took (safari-layout (2), cancelled); its re-run (attempt 2)
+  queued exactly that job and carried the other 47 over. The script still checks the new attempt
+  holds each such job and fails naming them if not.
+- Rejected for now: moving safari-layout to `macos-15-intel`. Its pool was not short in this incident
+  by the reports, but Intel macOS ends with the macOS 15 image in fall 2027 (GitHub changelog
+  2025-09-19), the layout tests would move off the Apple silicon the learners' Macs have, and its
+  speed against the shard limit is unmeasured. A measured run on it (shard-timing with an Intel
+  suite) is the next step if the arm64 pool stays short.
+- Tests: tests/node/flake-unstarted.test.mjs (GitHub's annotation texts, the four ways a job ends with
+  no runner, the attempt bound and wait, a re-run that leaves the jobs out, a re-run started by
+  someone else, the nightly issue end to end). Mutants UR1-UR10 (ops set), each killed.
+
+## Trade-offs recorded
+
+- The admin reproduction holds one request up to 1.5 s, every run: the test is 1.5 s slower and in
+  exchange meets the worst order on every run instead of one night in six.
+- The restart check reads IndexedDB on a blank same-origin page before the app boots; it adds one
+  navigation (about 50 ms) per restart.
+- Flake targets run 50 times by default: 0 of 50 bounds the failure rate below 7.1 % (Wilson 95 %),
+  not at zero. 30 of 30 bounds it below 11.4 %.
+- Shard timing is a committed file, refreshed by hand (shard-timing.yml), not read from last
+  night's artifacts: reviewable and deterministic, but it ages. A test it has not measured weighs
+  the median, so new tests are spread, never dealt as weightless to one shard. Chromium is measured
+  once (6 parts), the WebKit suites three times.
+- Node is pinned to 24.22.3 (`.nvmrc`, `engines`), the version the red nights ran (setup-node's
+  cache), not 24.23.0 (2026-11-30, not a security release). A bump is now a reviewed change.
+- The deploy check waits up to 30 minutes for the deployment and 10 for the CDN (GitHub: "up to
+  10 minutes"), then fails. A deployment a later push replaced ends neutral, with a notice: that
+  push's own run checks the site.
+- A nightly whose re-run passes stays red in the issue: the first attempt decides. A night that was
+  cancelled or timed out is red: it checked nothing.
+- `clickAtRest` is used where a click flaked, not for every click: any other click on a control
+  partly off screen, on this page's smooth scrolling, can still press mid-glide. Each use costs
+  some 100 ms (three still reads 20 ms apart, and two round trips), and Playwright's pre-click scroll
+  in those specs is a jump where it was a glide (the page's own scrolls are unchanged).
+- At 320×568, a learner who scrolls to the very end of an exercise before Start gets the
+  sound-paused banner over the piano toggle (`placeSound`'s documented fallback, never Stop). The
+  tests now press Start where a learner reaching it would; that end-of-page case is a product
+  question for the banner's placement, not changed here.
+- Drafts get contracts and integration-focus only (after quality.yml's change): faster queue for
+  everyone, at the cost of finding a browser failure only once the PR is marked ready.
+
+## Rejected routes
+
+- `html { scroll-behavior: auto }` for every spec: twelve specs wait for the page's glides on purpose
+  (focus-not-obscured measures a control mid-glide under the header), so it would change what they
+  test. `force: true` clicks: they skip the checks that a control is enabled, still and uncovered.
+  A fixed wait before each click: as slow as the slowest night, and still a guess.
+- Retries (`retries: 1`): hides exactly these races and doubles the cost of a timeout
+  (playwright.config.js already explains why it is 0).
+- Raising the banner test's expectations to "covers at most one control": would accept a learner-
+  visible overlap the product promises not to make when the page rests where Start puts it.
+- Reduced motion for the WebKit layout project: it would change what every layout spec tests.
+- A ruleset naming every job: a job a condition skips would leave a PR waiting forever, and each
+  new job would need a ruleset edit. One aggregating `quality-gate` job, red on a required job that
+  did not succeed, instead.
+- `live-pages.yml` asking for `deployments: read` itself: quality.yml calls it with `contents: read`,
+  and a called workflow cannot hold more than its caller.
+- Closing the nightly issue on any green run: a re-run that passes is the flake the issue tracks.
+
+## Round log: the click helper (2026-12-07)
+
+- Root cause observed: section 2 and 3 above (Playwright's source, its retry log, the three
+  alignments measured against the three CI rest points).
+- Shared paths: `startWithMic` is used by every test of safari-mobile-recovery.spec.js and
+  `openSheet` by most of session-sets.spec.js; both files whole, on every project that runs them
+  here, are green (counts above). `clickAtRest` leaves no style on `<html>`, also when the click
+  throws (CA4).
+- Source drift, simulated: if Playwright waits for its own scroll, or stops aligning on retries, the
+  helper spec's control turns red and says the helper can go. If css/styles.css drops smooth
+  scrolling, the helper spec keeps its own and the specs lose nothing. A spec that holds the page's
+  clock (session-sets) is still served, because the stillness is read from Node.
+- Red team, five passes: a locator matching two elements (fails as `click` does, strict mode); a
+  control in a scrolled container (`scrollIntoView` moves each ancestor, at once; no container here
+  declares smooth scrolling); a click that navigates (the restore's own failure is caught); a
+  control that never holds still (fails in 5 s naming where it was, where `click` would wait out the
+  test); the app writing `--header-h` on `<html>` meanwhile (the helper touches `scroll-behavior`
+  only).
+- Aesthetic passes, four: names say what a learner does (`clickAtRest`, `holdsStill`); each comment
+  says why, with the night it comes from; the spec reads as fault, then fix, then what stays the
+  same; the ledger keeps one section for the one cause instead of two half-answers.

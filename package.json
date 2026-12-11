@@ -2,6 +2,9 @@
   "name": "vocal-and-singing-training",
   "version": "1.0.0",
   "description": "Self-paced Vocal & Singing Training practice site",
+  "engines": {
+    "node": ">=24.22.3 <25"
+  },
   "scripts": {
     "test": "npm run test:core && playwright test --project=chromium",
     "test:core": "npm run lint && node qa/check-catalog.mjs && node qa/check-redeploy.mjs && node qa/check-tiers.mjs && node --test \"tests/node/*.test.mjs\" \"workers/entitlements/test/*.test.mjs\" qa/check-tiers.test.mjs qa/health-ping.test.mjs qa/health-ping-failure-paths.test.mjs",

@@ -1,0 +1,44 @@
+name: Deployed site after each push
+
+# Every push to main is checked on the live site, once GitHub Pages has deployed that commit. The
+# deployments API says when (tests/helpers/await-pages-deploy.mjs); then live-pages.yml checks the
+# served bytes and drives the real pages. The wait is its own job because only it needs to read
+# deployments: a called workflow cannot hold a permission its caller lacks, and quality.yml calls
+# live-pages.yml with contents: read alone.
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deployed-after-push
+  cancel-in-progress: true
+
+jobs:
+  deployed:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      deployments: read
+    outputs:
+      verify: ${{ steps.deploy.outputs.verify }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - name: Wait for this push's Pages deployment, then for the site to serve it
+        id: deploy
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node tests/helpers/await-pages-deploy.mjs "${{ github.sha }}"
+
+  live-pages:
+    needs: deployed
+    if: needs.deployed.outputs.verify == 'true'
+    uses: ./.github/workflows/live-pages.yml
+    with:
+      target: pages

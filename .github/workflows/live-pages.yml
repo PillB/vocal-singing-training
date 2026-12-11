@@ -1,5 +1,8 @@
 name: Deployed Pages verification
 
+# After each push to main, deployed-after-push.yml waits for that commit's Pages deployment and calls
+# this. It used to listen for the "pages build and deployment" workflow, which never raises
+# workflow_run, so it had only ever run by hand.
 on:
   workflow_dispatch:
     inputs:
@@ -20,9 +23,6 @@ on:
       source_sha:
         type: string
         default: ''
-  workflow_run:
-    workflows: ["pages build and deployment"]
-    types: [completed]
 
 permissions:
   contents: read
@@ -33,7 +33,8 @@ concurrency:
 
 jobs:
   live-pages:
-    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.head_repository.full_name == github.repository)
+    # Called from a push to main (deployed-after-push.yml), or run by hand.
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     env:
@@ -42,11 +43,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          ref: ${{ github.sha }}
           fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
-          node-version: '24'
+          node-version-file: .nvmrc
           cache: npm
       - run: npm ci --ignore-scripts
       - name: Deployed HTML and every versioned asset match this release

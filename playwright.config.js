@@ -75,6 +75,10 @@ module.exports = {
     {
       name: "chromium",
       use: { browserName: "chromium" },
+      // Specs only. Playwright's default match also takes tests/node/*.test.mjs, and loading a
+      // node:test file runs it: every chromium run and list ran the whole Node suite first (45 s
+      // of a 47 s --list) and printed its TAP into the job's log.
+      testMatch: /\.spec\.js$/,
       testIgnore: SWEEP_SPECS
     },
     {
@@ -95,7 +99,8 @@ module.exports = {
     {
       name: "webkit-layout",
       use: { browserName: "webkit" },
-      testMatch: /(site-version|site-version-devices|touch-hover|session-sets|song-library|phone-fit)\.spec\.js/
+      // click-at-rest: the click helper's premise (Playwright's own click glides) checked where it failed, macOS WebKit
+      testMatch: /(site-version|site-version-devices|touch-hover|session-sets|song-library|phone-fit|click-at-rest)\.spec\.js/
     },
     {
       name: "mobile-chrome",

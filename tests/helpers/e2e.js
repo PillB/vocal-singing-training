@@ -203,6 +203,72 @@ async function stopPractice(page) {
 }
 
 /**
+ * Resolve once `locator` and the page have held still for `reads` reads in a row, 20 ms apart.
+ * Read from Node, not with requestAnimationFrame: a spec that installs Playwright's clock holds
+ * the page's frames and timers, and CSS transitions run on without them.
+ * @param {import('@playwright/test').Locator} locator
+ */
+async function holdsStill(locator, { reads = 3, timeout = 5000 } = {}) {
+  const where = () => locator.evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    return [r.left, r.top, r.width, r.height, window.scrollX, window.scrollY].map((v) => Math.round(v)).join(",");
+  });
+  const end = Date.now() + timeout;
+  let last = await where();
+  for (let same = 0; same < reads;) {
+    if (Date.now() > end) throw new Error(`${locator} kept moving for ${timeout} ms (last at ${last})`);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    const now = await where();
+    same = now === last ? same + 1 : 0;
+    last = now;
+  }
+}
+
+/**
+ * Click the way a learner taps: they scroll until the control is on screen, the page stops,
+ * then they press.
+ *
+ * `locator.click()` does it the other way round. It waits for the control to hold still, scrolls
+ * it into view and reads the point to press at once, and the page's `html { scroll-behavior:
+ * smooth }` (css/styles.css) turns that scroll into a glide of some 400 ms. So the press is sent
+ * while the page moves: on macOS WebKit the glide carried the goal-picker button off the pointer
+ * between mousedown and mouseup and the click went elsewhere (night 47357818592). And how far it
+ * scrolls depends on how many attempts the control's own settling cost: Playwright's retries
+ * align it to the end, the centre or the start in turn, so the page came to rest after Start at
+ * 27, 226 or 425 px from run to run (night 46492016361, docs/issues/nightly-flakes-2026-12.md).
+ *
+ * Here: wait for the control to hold still, scroll it on screen the least amount (scroll-padding
+ * keeps it clear of the sticky header), at once, as a finger does; then click. Any scroll Playwright
+ * still makes before the press (a covered point, a retry) is instant; the page's own scrolling is
+ * smooth again from the press on, so what the page does in reply is what a learner sees.
+ * @param {import('@playwright/test').Locator} locator
+ * @param {Parameters<import('@playwright/test').Locator['click']>[0]} [options]
+ */
+async function clickAtRest(locator, options = {}) {
+  await holdsStill(locator);
+  await locator.evaluate((el) => el.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" }));
+  await locator.page().evaluate(() => {
+    const root = document.documentElement;
+    const was = [root.style.getPropertyValue("scroll-behavior"), root.style.getPropertyPriority("scroll-behavior")];
+    root.style.setProperty("scroll-behavior", "auto", "important");
+    const restore = () => {
+      removeEventListener("pointerdown", restore, true);
+      if (was[0]) root.style.setProperty("scroll-behavior", was[0], was[1]);
+      else root.style.removeProperty("scroll-behavior");
+      delete window.__vtClickAtRestDone;
+    };
+    addEventListener("pointerdown", restore, true);
+    window.__vtClickAtRestDone = restore;
+  });
+  try {
+    await locator.click(options);
+  } finally {
+    // A click that never pressed (it threw, or the page went away) must not leave the page without smooth scrolling
+    await locator.page().evaluate(() => window.__vtClickAtRestDone?.()).catch(() => {});
+  }
+}
+
+/**
  * @param {import('@playwright/test').Page} page
  * @param {string} sel
  */
@@ -228,5 +294,7 @@ module.exports = {
   startPractice,
   stopPractice,
   centerHitsSelf,
+  holdsStill,
+  clickAtRest,
   alertMicHelp
 };

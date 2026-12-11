@@ -20,6 +20,9 @@
  */
 const { test, expect } = require("@playwright/test");
 const { tapFloorLimit } = require("./helpers/tap-floor");
+// A press on a still page: Playwright's own scroll before a click glides here (html { scroll-behavior: smooth }),
+// and on macOS WebKit the glide took "Rutinas por objetivo" off the pointer mid-click (night 47357818592)
+const { clickAtRest } = require("./helpers/e2e");
 
 const BASE = process.env.BASE_URL || "http://127.0.0.1:8765";
 const NOW = "2026-09-23T10:00:00-05:00";
@@ -80,8 +83,8 @@ async function boot(page, opts = {}) {
 
 async function openSheet(page) {
   const more = page.locator("#btn-more-ways");
-  if ((await more.getAttribute("aria-expanded")) === "false") await more.click();
-  await page.locator("#btn-sets").click();
+  if ((await more.getAttribute("aria-expanded")) === "false") await clickAtRest(more);
+  await clickAtRest(page.locator("#btn-sets"));
   await expect(page.locator("#sets-sheet")).toBeVisible();
   // The sheet rises over 0.22 s: measure it where it comes to rest, not on the way.
   await page.evaluate(() => document.getAnimations().forEach((a) => a.finish()));
@@ -114,7 +117,7 @@ test.describe("Goal sets: the picker", () => {
     await boot(page, { tab: "vocal" });
     const open = page.locator("#btn-sets");
     await expect(open).toBeHidden();
-    await page.locator("#btn-more-ways").click();
+    await clickAtRest(page.locator("#btn-more-ways"));
     await expect(open).toBeVisible();
     await expect(open).toHaveText("Rutinas por objetivo");
     expect((await open.boundingBox()).height).toBeGreaterThanOrEqual(tapFloorLimit(44));
@@ -189,7 +192,7 @@ test.describe("Goal sets: the picker", () => {
     await expect(page.locator("#sets-sheet")).toBeHidden();
     await expect(page.locator("#btn-sets")).toBeFocused();
 
-    await page.locator("#btn-sets").click();
+    await clickAtRest(page.locator("#btn-sets"));
     await expect(page.locator("#sets-sheet")).toBeVisible();
     await page.locator("#sets-sheet").click({ position: { x: 8, y: 8 } });
     await expect(page.locator("#sets-sheet")).toBeHidden();
@@ -211,9 +214,9 @@ test.describe("Goal sets: the picker", () => {
 
   test("English reads in its own words", async ({ page }) => {
     await boot(page, { tab: "vocal", lang: "en" });
-    await page.locator("#btn-more-ways").click();
+    await clickAtRest(page.locator("#btn-more-ways"));
     await expect(page.locator("#btn-sets")).toHaveText("Routines by goal");
-    await page.locator("#btn-sets").click();
+    await clickAtRest(page.locator("#btn-sets"));
     await expect(page.locator(".set-card h4").first()).toHaveText("Before you speak");
     await expect(page.locator(".set-meta").first()).toHaveText("8 min · 3 steps");
     await expect(page.locator(".set-grade").first()).toHaveText("Limited support");

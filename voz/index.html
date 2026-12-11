@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <!-- The app's own policy, word for word (tests/node/csp-effective-policy.test.mjs and csp-pins hold every page
+         to it). This page runs no script at all; the policy is still the site's so a later edit cannot widen it. -->
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-jup4jIH0JhrgZhTaTnfk0rGi+ceKUBbGwEpXI/1l8is=' https://accounts.google.com/gsi/client; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self' data:; connect-src 'self' https://vocal-studio-entitlements.vocalstudio-pe.workers.dev https://accounts.google.com/gsi/; frame-src https://accounts.google.com/gsi/; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <!-- The voice-type finder's page to share (docs/66-VOICE-TYPE-FINDER.md §18). A link to the app itself shows
+         the app's general preview; this address is the one whose preview is about the voice test. WhatsApp,
+         Facebook, Telegram and X read these tags without running any script, so they are static, and absolute
+         where the formats require it. tests/node/voice-landing.test.mjs holds them and the claims below to the
+         finder's own copy. -->
+    <title>¿Qué tipo de voz tienes? · Prueba gratis de 4 minutos</title>
+    <meta
+      name="description"
+      content="Canta cinco cosas cortas al micrófono y descubre tus notas cómodas y a qué voces clásicas se parece la tuya. Gratis, sin cuenta y sin instalar nada."
+    />
+    <link rel="canonical" href="https://pillb.github.io/vocal-singing-training/voz/" />
+    <link rel="alternate" hreflang="es" href="https://pillb.github.io/vocal-singing-training/voz/" />
+    <link rel="alternate" hreflang="en" href="https://pillb.github.io/vocal-singing-training/voice/" />
+    <link rel="alternate" hreflang="x-default" href="https://pillb.github.io/vocal-singing-training/voz/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Estudio Vocal" />
+    <meta property="og:url" content="https://pillb.github.io/vocal-singing-training/voz/" />
+    <meta property="og:title" content="¿Qué tipo de voz tienes?" />
+    <meta property="og:description" content="Descúbrelo en 4 minutos cantando con tu micrófono. Gratis y sin cuenta." />
+    <meta property="og:image" content="https://pillb.github.io/vocal-singing-training/voz/og.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Un teclado de piano con un tramo de notas resaltado y la pregunta ¿Qué tipo de voz tienes?" />
+    <meta property="og:locale" content="es_PE" />
+    <meta property="og:locale:alternate" content="en_US" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#0c1118" />
+    <style>
+      :root {
+        --bg: #0c1118;
+        --card: #1a2433;
+        --border: #3d4f68;
+        --text: #f5f8fd;
+        --muted: #c5d2e4;
+        --accent: #6eb4e8;
+        --accent-2: #9b8ff5;
+        --font: "Segoe UI", system-ui, -apple-system, sans-serif;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--text);
+        font: 1.0625rem/1.6 var(--font);
+      }
+      a {
+        color: var(--accent);
+      }
+      .wrap {
+        max-width: 40rem;
+        margin: 0 auto;
+        padding: 1rem 1.25rem 3rem;
+      }
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        font-weight: 700;
+        color: var(--text);
+        text-decoration: none;
+      }
+      .brand-mark {
+        display: grid;
+        place-items: center;
+        width: 2rem;
+        height: 2rem;
+        border-radius: 0.6rem;
+        background: linear-gradient(135deg, var(--accent), var(--accent-2));
+        color: var(--bg);
+      }
+      .eyebrow {
+        margin: 2rem 0 0.25rem;
+        color: var(--accent);
+        font-weight: 600;
+      }
+      h1 {
+        margin: 0 0 0.75rem;
+        font-size: clamp(2rem, 7vw, 2.75rem);
+        line-height: 1.15;
+        letter-spacing: -0.02em;
+      }
+      .lead {
+        margin: 0 0 1.25rem;
+        color: var(--muted);
+        font-size: 1.15rem;
+      }
+      .cta {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        min-height: 3.25rem;
+        padding: 0.75rem 1.5rem;
+        border-radius: 999px;
+        background: linear-gradient(135deg, var(--accent), var(--accent-2));
+        color: var(--bg);
+        font-weight: 700;
+        font-size: 1.15rem;
+        text-decoration: none;
+      }
+      .cta:focus-visible {
+        outline: 3px solid var(--text);
+        outline-offset: 3px;
+      }
+      .fine {
+        margin: 0.6rem 0 0;
+        color: var(--muted);
+        font-size: 0.95rem;
+        text-align: center;
+      }
+      .hero-img {
+        display: block;
+        width: 100%;
+        height: auto;
+        margin: 1.75rem 0 0;
+        border-radius: 1rem;
+      }
+      section {
+        margin-top: 2.25rem;
+      }
+      h2 {
+        margin: 0 0 0.6rem;
+        font-size: 1.3rem;
+      }
+      ul,
+      ol {
+        margin: 0;
+        padding-left: 1.3rem;
+      }
+      li + li {
+        margin-top: 0.4rem;
+      }
+      .card {
+        padding: 1rem 1.25rem;
+        border: 1px solid var(--border);
+        border-radius: 1rem;
+        background: var(--card);
+      }
+      .card p {
+        margin: 0;
+      }
+      .card p + p {
+        margin-top: 0.6rem;
+      }
+      footer {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.5rem 1.25rem;
+        margin-top: 2.5rem;
+        padding-top: 1rem;
+        border-top: 1px solid var(--border);
+        font-size: 0.95rem;
+      }
+      footer a {
+        display: inline-flex;
+        align-items: center;
+        min-height: 44px;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <header>
+        <a class="brand" href="../?lang=es"><span class="brand-mark" aria-hidden="true">♪</span><span>Estudio Vocal</span></a>
+      </header>
+      <main>
+        <p class="eyebrow">Prueba gratis de 4 minutos</p>
+        <h1>¿Qué tipo de voz tienes?</h1>
+        <p class="lead">
+          Canta cinco cosas cortas al micrófono de tu teléfono y te mostramos tus notas cómodas y a qué voces clásicas
+          se parece la tuya.
+        </p>
+        <a class="cta" data-cta href="../?lang=es&amp;src=voz#tipo-de-voz">Descubrir mi tipo de voz</a>
+        <p class="fine">Gratis, sin cuenta y sin instalar nada. Tu voz no sale de este dispositivo.</p>
+        <img
+          class="hero-img"
+          src="og.png"
+          width="1200"
+          height="630"
+          alt="Un teclado de piano con un tramo de notas resaltado: así se ven tus notas cómodas en el resultado."
+        />
+
+        <section aria-labelledby="get">
+          <h2 id="get">Lo que te llevas</h2>
+          <ul>
+            <li>Tus notas cómodas, de la más grave a la más aguda, marcadas en un teclado.</li>
+            <li>Las voces clásicas a las que más se parece la tuya: soprano, mezzosoprano, contralto, tenor, barítono o bajo.</li>
+            <li>Un plan de ejercicios dentro de tu rango para empezar hoy mismo.</li>
+          </ul>
+        </section>
+
+        <section aria-labelledby="how">
+          <h2 id="how">Cómo funciona</h2>
+          <ol>
+            <li>Lees una frase en voz alta, con tu voz de siempre.</li>
+            <li>Haces una sirena suave de grave a agudo.</li>
+            <li>Sostienes tu nota grave cómoda un segundo.</li>
+            <li>Sostienes tu nota aguda cómoda un segundo.</li>
+            <li>Cantas la primera estrofa de «Cumpleaños feliz».</li>
+          </ol>
+        </section>
+
+        <section aria-labelledby="honest">
+          <h2 id="honest">Una estimación honesta</h2>
+          <div class="card">
+            <p>
+              Una prueba con micrófono no separa con seguridad dos voces vecinas, así que te damos los nombres que encajan
+              y el rango en notas. Sirve para elegir canciones y ejercicios; un profesor de canto lo afina escuchándote.
+            </p>
+            <p>No te preguntamos si eres hombre o mujer: los nombres clásicos describen dónde se mueve una voz.</p>
+            <p>Si tienes menos de 16 años o tu voz está cambiando, te mostramos tu rango sin ponerle nombre.</p>
+          </div>
+        </section>
+
+        <section aria-labelledby="go">
+          <h2 id="go">¿Empezamos?</h2>
+          <p class="lead">Busca un sitio tranquilo y pon el teléfono a un palmo de la boca.</p>
+          <a class="cta" data-cta href="../?lang=es&amp;src=voz#tipo-de-voz">Empezar la prueba</a>
+        </section>
+      </main>
+      <footer>
+        <a href="../?lang=es">Ir al estudio</a>
+        <a href="../privacy.html">Privacidad</a>
+        <a href="../terms.html">Términos</a>
+        <a href="../voice/" hreflang="en" lang="en">English</a>
+      </footer>
+    </div>
+  </body>
+</html>

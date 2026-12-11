@@ -80,6 +80,8 @@ const VOICE_TYPE_ELSEWHERE = {
   "workers/entitlements/src/events.js": ["workers/entitlements/test/voice-calibration.test.mjs"],
   "js/voice-finder.js": ["--test-name-pattern", "every event carries only the props in the plan", "tests/node/promise-guards.test.mjs"]
 };
+// The finder's pages to share (voz/, voice/): their preview, their button and the finder's promises they repeat.
+const LANDING = "tests/node/voice-landing.test.mjs";
 const READINGS = "tests/node/evidence-readings.test.mjs";
 // A D1 batch (one transaction) replaced by the same statements run one by one, for the ledger set.
 const SEQUENTIAL = "(async (list) => { const out = []; for (const s of list) out.push(await s.run()); return out; })([";
@@ -439,7 +441,7 @@ export const MUTANTS = {
     ["VTY37 the threshold reads the prior-scaled score, so a common type is named on less evidence", "js/voice-type.js", "if (scores[i].fit < FIT_MIN) return false;", "if (scores[i].score < FIT_MIN) return false;"],
     ["VTY38 a voice near no type is named anyway", "js/voice-type.js", "    if (!nameable(scores, names[0], inp)) return Object.assign({ status: \"unclear\", scores }, base);\n", ""],
     ["VTY39 a result with no name is dropped from the kept list", "js/voice-type.js", "const STATUSES = [\"labelled\", \"manual\", \"developing\", \"unclear\", \"insufficient\"];", "const STATUSES = [\"labelled\", \"manual\", \"developing\", \"insufficient\"];"],
-    ["VTY40 analytics hears what the test found (the kind of result and the zone)", "js/voice-finder.js", "    track(\"finder_done\");\n", "    track(\"finder_done\", { status: result.status, zone: result.zone });\n"],
+    ["VTY40 analytics hears what the test found (the kind of result and the zone)", "js/voice-finder.js", "    track(\"finder_done\", { via: VIA });\n", "    track(\"finder_done\", { via: VIA, status: result.status, zone: result.zone });\n"],
     ["VTY41 a second Share while the sheet is open reaches it", "js/voice-share.js", "    if (sharing) return Promise.resolve(\"busy\");\n", ""],
     ["VTY42 one note heard an octave away still names a type: the held notes and the song need not agree", "js/voice-type.js", "    return [\"low\", \"high\", \"center\"].every(", "    return true || [\"low\", \"high\", \"center\"].every("],
     ["VTY43 the threshold reads the best fit of any type, so an untrained voice is named a type that fits under it", "js/voice-type.js", "if (scores[i].fit < FIT_MIN) return false;", "if (Math.max(...scores.map((s) => s.fit)) < FIT_MIN) return false;"],
@@ -486,13 +488,20 @@ export const MUTANTS = {
     ["VTY87 the public GET works the anchors out and stores them: an anonymous request spends a write", "workers/entitlements/src/voice-calibration.js", "    body = row && parseJson(row.body);", "    body = needsRecompute(row, now) ? await recompute(env.DB, now) : parseJson(row.body);"],
     ["VTY88 the ingest never works the anchors out", "workers/entitlements/src/events.js", "  await refreshCalibration(env.DB, at, Object.keys(labelled).length > 0);\n", ""],
     ["VTY89 inherited object names accepted as label sources", "workers/entitlements/src/voice-calibration.js", 'if (!Object.hasOwn(SOURCE_WEIGHT, p.src)) out.push("src");', 'if (!(p.src in SOURCE_WEIGHT)) out.push("src");'],
-    ["VTY90 inherited object names accepted as label timing", "workers/entitlements/src/voice-calibration.js", 'if (!Object.hasOwn(WHEN_WEIGHT, p.when)) out.push("when");', 'if (!(p.when in WHEN_WEIGHT)) out.push("when");']
-  ].map(([name, file, from, to]) => ({
+    ["VTY90 inherited object names accepted as label timing", "workers/entitlements/src/voice-calibration.js", 'if (!Object.hasOwn(WHEN_WEIGHT, p.when)) out.push("when");', 'if (!(p.when in WHEN_WEIGHT)) out.push("when");'],
+    // The finder's pages to share (voz/, voice/; docs/66 §18): what a chat draws, where the button leads, how the visit is counted.
+    ["LND1 the preview picture's address is relative (Facebook and WhatsApp draw no picture)", "voz/index.html", '<meta property="og:image" content="https://pillb.github.io/vocal-singing-training/voz/og.png" />', '<meta property="og:image" content="og.png" />', [LANDING]],
+    ["LND2 the page's button opens the app on a hash the finder ignores", "voice/index.html", 'href="../?lang=en&amp;src=voice#voice-type">Find my voice type', 'href="../?lang=en&amp;src=voice#voice">Find my voice type', [LANDING]],
+    ["LND3 the finder counts the page's visits as the app's", "js/voice-finder.js", 'return src === "voz" || src === "voice" ? "landing" : "app";', 'return src === "voz" ? "landing" : "app";', [LANDING]],
+    ["LND4 anything in ?src= rides out on the finder's events", "js/voice-finder.js", 'return src === "voz" || src === "voice" ? "landing" : "app";', 'return src || "app";', [LANDING]],
+    ["LND5 the shared link names the app again, whose preview is not the test's", "js/voice-finder.js", '${loc.pathname.replace(/[^/]*$/, "")}${lang() === "en" ? "voice/" : "voz/"}`', '${loc.pathname}#${lang() === "en" ? "voice-type" : "tipo-de-voz"}`', [LANDING]],
+    ["LND6 the finder's promise changes and the page keeps the old one", "js/voice-finder.js", 'introLead: "Cinco pasos cortos, unos 4 minutos.', 'introLead: "Cinco pasos cortos, unos 6 minutos.', [LANDING]]
+  ].map(([name, file, from, to, tests]) => ({
     name,
     file,
     from,
     to,
-    cmd: VOICE_TYPE_ELSEWHERE[file] ? node(VOICE_TYPE_ELSEWHERE[file]) : node(["--test-skip-pattern", "^detector:", ...VOICE_TYPE_TESTS])
+    cmd: tests ? node(tests) : VOICE_TYPE_ELSEWHERE[file] ? node(VOICE_TYPE_ELSEWHERE[file]) : node(["--test-skip-pattern", "^detector:", ...VOICE_TYPE_TESTS])
   })),
   curriculumui: [
     ["CUR8 pointer reachability forgets to scroll before hit testing", "tests/helpers/mouse-control.js", 'await page.locator(selector).click({ trial: true, timeout: 5000 });', ''],
@@ -534,11 +543,11 @@ export const MUTANTS = {
     ["VF30 home forgets a result with no name and offers the test as if never taken", "js/voice-finder.js", "    if (r && r.status === \"unclear\") return { title: tx(\"unclearTitle\"), sub: tx(\"entryUnclearSub\", { range }) };\n", "", "near no type"],
     ["VF31 a result with no name is drawn as a type", "js/voice-finder.js", "    if (r.status === \"unclear\") return `${dayKicker(r)}<h3 id=\"vtype-title\" tabindex=\"-1\" class=\"vtype-name\">${esc(tx(\"unclearTitle\"))}</h3>`;\n", "", "near no type"],
     ["VF32 the result no longer says its accuracy is unmeasured", "js/voice-finder.js", "honest: \"<strong>Estimación orientativa, no un diagnóstico.</strong> Aún no hemos medido cuántas veces coincide esta prueba con un profesor de canto. ", "honest: \"<strong>Estimación orientativa, no un diagnóstico.</strong> ", "a baritone"],
-    ["VF33 a finished test is not counted", "js/voice-finder.js", "    track(\"finder_done\");\n", "", "a baritone"],
-    ["VF34 a cancelled share is counted as a share", "js/voice-finder.js", "        if (SENT.includes(outcome)) track(\"finder_share\", { how });", "        track(\"finder_share\", { how });", "with no share sheet"],
+    ["VF33 a finished test is not counted", "js/voice-finder.js", "    track(\"finder_done\", { via: VIA });\n", "", "a baritone"],
+    ["VF34 a cancelled share is counted as a share", "js/voice-finder.js", "        if (SENT.includes(outcome)) track(\"finder_share\", { how, via: VIA });", "        track(\"finder_share\", { how, via: VIA });", "with no share sheet"],
     ["VF35 the action rows are drawn right to left, against the reading order", "css/voice-finder.css", ".vtype-actions {\n  display: flex;\n  flex-wrap: wrap;", ".vtype-actions {\n  display: flex;\n  flex-direction: row-reverse;\n  flex-wrap: wrap;", "reading order"],
-    ["VF36 a finished test under 16 is not counted, so the count of finished tests says who is under 16", "js/voice-finder.js", "    track(\"finder_done\");\n", "    if (result.status !== \"developing\") track(\"finder_done\");\n", "under 16"],
-    ["VF37 a share says which kind of result was shared", "js/voice-finder.js", "if (SENT.includes(outcome)) track(\"finder_share\", { how });", "if (SENT.includes(outcome)) track(\"finder_share\", { how: st.result.status === \"labelled\" ? how : `${how}-${st.result.status}` });", "fresh test near no type"],
+    ["VF36 a finished test under 16 is not counted, so the count of finished tests says who is under 16", "js/voice-finder.js", "    track(\"finder_done\", { via: VIA });\n", "    if (result.status !== \"developing\") track(\"finder_done\", { via: VIA });\n", "under 16"],
+    ["VF37 a share says which kind of result was shared", "js/voice-finder.js", "if (SENT.includes(outcome)) track(\"finder_share\", { how, via: VIA });", "if (SENT.includes(outcome)) track(\"finder_share\", { how: st.result.status === \"labelled\" ? how : `${how}-${st.result.status}`, via: VIA });", "fresh test near no type"],
     ["VF38 a fresh result with no name throws while its share image is made", "js/voice-finder.js", "const words = (names || []).map(", "const words = names.map(", "fresh test near no type"],
     ["VF39 a result from another day says 'today' in its honest box", "js/voice-finder.js", "    const past = when.today ? \"\" : \"Past\";\n    const vars = { low: note(r.band.low)", "    const past = \"\";\n    const vars = { low: note(r.band.low)", "from another day"],
     ["VF40 a result with no name from another day does not say which day", "js/voice-finder.js", "    return when.today ? \"\" : `<p class=\"vtype-k\">${esc(tx(\"dayPast\", { date: dateText(when.at) }))}</p>`;", "    return \"\";", "near no type: no name"],
@@ -571,7 +580,9 @@ export const MUTANTS = {
     ["VF62 an adult whose voice is changing is asked its type (a changing voice counted as measured, and the flag ignored)", "js/voice-finder.js", "const TEACHABLE = [\"labelled\", \"unclear\"];", "const TEACHABLE = [\"labelled\", \"unclear\", \"developing\"];", "never asked: a voice still changing", [{ file: "js/voice-finder.js", from: "if (!TEACH_AGES.includes(st.answers.age) || st.answers.changing) return false;", to: "if (!TEACH_AGES.includes(st.answers.age)) return false;" }]],
     ["VF63 a language switch drops the type chosen in the teacher question", "js/voice-finder.js", "      st.teach.type = e.target.value;\n      teachSettled();", "      teachSettled();", "a kept result never asks"],
     ["VF64 the line that says what is missing stays once both are chosen", "js/voice-finder.js", "    t.error = false;\n    $(\"#vtype-teach-need\")?.setAttribute(\"hidden\", \"\");\n", "", "a kept result never asks"],
-    ["VF65 the type list in the teacher question is a 37 px target on a phone", "css/voice-finder.css", ".vtype-select {\n  width: 100%;\n  min-height: var(--min-tap);\n", ".vtype-select {\n  width: 100%;\n", "a kept result never asks"]
+    ["VF65 the type list in the teacher question is a 37 px target on a phone", "css/voice-finder.css", ".vtype-select {\n  width: 100%;\n  min-height: var(--min-tap);\n", ".vtype-select {\n  width: 100%;\n", "a kept result never asks"],
+    ["VF66 a finished test is no longer told apart by how it was reached (finder_done without via)", "js/voice-finder.js", 'track("finder_done", { via: VIA });', 'track("finder_done");', "a baritone"],
+    ["VF67 every visit is counted as the page's", "js/voice-finder.js", 'return src === "voz" || src === "voice" ? "landing" : "app";', 'return "landing";', "a baritone"]
   ].map(([name, file, from, to, grep, also]) => ({
     name,
     file,

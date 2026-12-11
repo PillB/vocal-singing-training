@@ -703,7 +703,7 @@ billing-and-payments: B1 4 6 5, B2 2 1 6, B3 1 0 2, B4 5 6 1, B5 3 0 2, B6 0 4 5
 practice-and-modes: M1 0 0 3, M2 0 0 7, M3 0 1 3, M4 0 3 4, M5 0 0 3, M6 2 2 0, M7 0 0 2, M8 0 5 5, M9 0 1 1, M10 0 0 1, M11 0 0 3, M12 0 1 2, P1 1 5 4, P2 0 2 5, P3 1 1 1, P4 0 4 1, P5 1 3 9, P6 2 3 3, P7 0 0 5, P8 2 4 1, P9 0 3 2, P10 0 5 4, P11 0 6 3, P12 0 2 0, P13 0 0 3
 routines-and-path: P1 2 0 5, P2 1 1 4, P3 2 1 3, P4 1 0 3, P5 2 2 8, P6 3 2 2, P7 0 1 3, P8 4 5 6, P9 2 6 4, P10 0 0 3, R1 1 2 6, R2 4 1 6, R3 2 0 5, R4 2 0 2, R5 4 3 2, R6 2 0 2, R7 1 3 7, R8 6 1 2, R9 0 6 2, R10 8 11 24
 shell: SH1 11 4 4, SH2 3 1 7, SH3 1 9 6, SH4 0 3 1, SH5 0 2 8, SH6 3 2 8, SH7 0 1 5, SH8 1 1 2, SH9 1 6 4, SH10 5 2 3, SH11 3 4 7, SH12 1 0 5, SH13 2 0 2, SH14 3 1 5
-worker-and-admin: AD1 2 8 14, AD2 8 3 13, AD3 2 5 13, AD4 3 4 12, AD5 8 2 10, AD6 3 6 9, AD7 3 0 5, AD8 1 7 7, WA1 4 2 9, WA2 3 4 11, WA3 3 3 10, WA4 4 2 9, WA5 7 0 7, WA6 6 4 16, WA7 2 4 9, WA8 2 4 9, WA9 3 0 4, WA10 4 1 9, WA11 13 2 7
+worker-and-admin: AD1 2 8 14, AD2 8 3 13, AD3 2 5 13, AD4 3 4 12, AD5 8 2 10, AD6 3 6 9, AD7 3 0 5, AD8 1 7 7, WA1 4 2 9, WA2 3 4 11, WA3 3 3 10, WA4 4 2 9, WA5 7 0 7, WA6 6 4 16, WA7 2 4 9, WA8 2 4 9, WA9 3 0 4, WA10 4 1 9, WA11 13 2 8
 `;
 
 const stem = (doc) => path.basename(doc, ".md");

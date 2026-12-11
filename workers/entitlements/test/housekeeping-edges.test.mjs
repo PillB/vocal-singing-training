@@ -31,7 +31,9 @@ import test from "node:test";
 
 import {
   SWEEP_CHUNK_ROWS,
+  SWEEP_MAX_CHUNKS,
   SWEEP_QUERIES_PER_TABLE,
+  SWEEP_WRITE_BUDGET,
   ensureSchema,
   resetSchemaMemo,
   schemaFingerprint,
@@ -678,25 +680,114 @@ test("a sweep with every table backlogged stays inside D1's 50 queries an invoca
   assert.equal(res.status, 200, JSON.stringify(res.body));
   assert.ok(cron.seen.queries <= 50, `${cron.seen.queries} queries in one cron run`);
   assert.ok(byAdmin.seen.queries <= 50, `${byAdmin.seen.queries} queries in one admin sweep`);
-  // Each table costs SWEEP_QUERIES_PER_TABLE: its first chunk, and its other
-  // chunks in one batch, which D1 counts as one query (D1 limits, "Batch
-  // limits"). One query per chunk, fourteen tables came to 43 and 45, and the
-  // next table or two would have broken the admin's sweep again.
-  const tables = Object.keys(cron.seen.deletes).length;
-  assert.equal(cron.seen.queries, 1 + tables * SWEEP_QUERIES_PER_TABLE, "the cron: its schema check, and two queries a table");
-  assert.equal(byAdmin.seen.queries, 3 + tables * SWEEP_QUERIES_PER_TABLE, "the admin's route: three of its own, and two a table");
-  assert.ok(50 - byAdmin.seen.queries >= 5 * SWEEP_QUERIES_PER_TABLE, `room for five more tables: ${byAdmin.seen.queries} of 50`);
+  // With every table backlogged the write budget, not the query cap, ends the
+  // run (SWEEP_WRITE_BUDGET; audit of 2026-12-08): the tables it never reached
+  // are named, and the admin's answer says why it stopped.
+  assert.equal(res.body.stopped, "budget", JSON.stringify(res.body));
+  assert.ok(res.body.skipped.length > 0, `tables left for tomorrow: ${JSON.stringify(res.body.skipped)}`);
+  assert.ok(res.body.rowsWritten <= SWEEP_WRITE_BUDGET + SWEEP_CHUNK_ROWS, `${res.body.rowsWritten} rows: past the budget by one chunk at most`);
+  // The query arithmetic is checked with the budget out of the way, so all
+  // fourteen tables take their whole share. Each table costs
+  // SWEEP_QUERIES_PER_TABLE: its first chunk, and its other chunks in one
+  // batch, which D1 counts as one query (D1 limits, "Batch limits"). One query
+  // per chunk, fourteen tables came to 43 and 45, and the next table or two
+  // would have broken the admin's sweep again.
+  const unbounded = backloggedEverywhere(env.DB);
+  await sweepExpired(unbounded.db, T, undefined, { writeBudget: Infinity });
+  const tables = Object.keys(unbounded.seen.deletes).length;
+  assert.equal(unbounded.seen.queries, tables * SWEEP_QUERIES_PER_TABLE, "two queries a table");
+  const adminQueries = 3 + unbounded.seen.queries;
+  assert.ok(50 - adminQueries >= 5 * SWEEP_QUERIES_PER_TABLE, `room for five more tables from the admin's route: ${adminQueries} of 50`);
   // And no batch past fifty statements, whatever SWEEP_MAX_CHUNKS becomes.
+  assert.ok(unbounded.seen.batches.length >= tables, `a batch per backlogged table: ${JSON.stringify(unbounded.seen.batches)}`);
+  assert.ok(unbounded.seen.batches.every((n) => n <= 50), `batches of ${JSON.stringify(unbounded.seen.batches)} statements`);
+  // Control: the backlog reached every table, and every table went past its first chunk.
+  assert.deepEqual(Object.keys(unbounded.seen.deletes).sort(), [
+    "checkout_attempts", "checkout_refs", "complaints", "events", "exposures", "ingest_daily", "ledger_kv",
+    "login_codes", "rate_limits", "reconcile_findings", "reconcile_runs", "reports", "sessions", "voice_labels"
+  ]);
+  assert.ok(Object.values(unbounded.seen.deletes).every((n) => n === SWEEP_MAX_CHUNKS), JSON.stringify(unbounded.seen.deletes));
   for (const { seen } of [cron, byAdmin]) {
-    assert.ok(seen.batches.length >= tables, `a batch per backlogged table: ${JSON.stringify(seen.batches)}`);
-    assert.ok(seen.batches.every((n) => n <= 50), `batches of ${JSON.stringify(seen.batches)} statements`);
+    assert.ok(Object.keys(seen.deletes).length < tables, `the budget stopped the real runs early: ${JSON.stringify(seen.deletes)}`);
   }
-  // Control: the backlog reached both sweeps: every table went past its first chunk.
-  for (const { seen } of [cron, byAdmin]) {
-    assert.deepEqual(Object.keys(seen.deletes).sort(), [
-      "checkout_attempts", "checkout_refs", "complaints", "events", "exposures", "ingest_daily", "ledger_kv",
-      "login_codes", "rate_limits", "reconcile_findings", "reconcile_runs", "reports", "sessions", "voice_labels"
-    ]);
-    assert.ok(Object.values(seen.deletes).every((n) => n > 1), JSON.stringify(seen.deletes));
-  }
+});
+
+// ------------------------------------------------- the sweep's write budget
+
+/**
+ * The real database, with each DELETE reporting `meta.rows_written` as D1
+ * bills it: every row changed plus `perRow - 1` index entries. The fake alone
+ * reports only rows changed, which is what the sweep would undercount.
+ */
+function billingIndexes(db, perRow) {
+  const bill = (result) => ({ ...result, meta: { ...result.meta, rows_written: (result.meta.changes || 0) * perRow } });
+  const wrap = (statement) => ({
+    raw: statement,
+    bind: (...values) => wrap(statement.bind(...values)),
+    run: async () => bill(await statement.run()),
+    first: (c) => statement.first(c),
+    all: () => statement.all()
+  });
+  return {
+    prepare: (sql) => wrap(db.prepare(sql)),
+    batch: async (list) => (await db.batch(list.map((s) => s.raw))).map(bill)
+  };
+}
+
+test("the sweep's budget counts index writes and stops a backlog before it spends the day", async () => {
+  // Audit P1 (2026-12-08): the sweep was bounded per table, never per run. A
+  // budget counted in rows changed would undercount: D1 bills each index entry
+  // as a row written. Here each delete costs three rows, so the first chunk of
+  // 5,000 events writes 15,000, and a 20,000 budget cannot pay for another.
+  const env = fresh();
+  await ensureSchema(env.DB);
+  const old = T - 400 * DAY;
+  await plantEvents(env.DB, 2 * SWEEP_CHUNK_ROWS + 7, old);
+  await plantEvents(env.DB, 1, T);
+  const report = await sweepExpired(billingIndexes(env.DB, 3), T, undefined, { writeBudget: 20000 });
+  assert.equal(report.deleted.events, SWEEP_CHUNK_ROWS, "one chunk: the second would take the run to 30,000");
+  assert.equal(report.rowsWritten, 3 * SWEEP_CHUNK_ROWS, "rows written as billed, indexes included");
+  assert.deepEqual(report.budgetCut, ["events"]);
+  assert.deepEqual(report.unfinished, ["events"]);
+  assert.equal(report.stopped, "budget");
+  assert.equal(await count(env.DB, "SELECT COUNT(*) FROM events"), SWEEP_CHUNK_ROWS + 7 + 1, "the rest waits for tomorrow");
+  // Control: the same backlog with the default budget is cleared in one run.
+  const next = await sweepExpired(billingIndexes(env.DB, 3), T);
+  assert.equal(next.deleted.events, SWEEP_CHUNK_ROWS + 7);
+  assert.equal(next.stopped, "done");
+  assert.equal(await count(env.DB, "SELECT COUNT(*) FROM events"), 1, "the fresh event stays");
+});
+
+test("once the budget is spent the remaining tables are skipped and their rows kept, and named", async () => {
+  const env = fresh();
+  await ensureSchema(env.DB);
+  const old = T - 400 * DAY;
+  await plantEvents(env.DB, 3, old);
+  await env.DB.prepare("INSERT INTO login_codes (id, email_normalized, code_hash, created_at, expires_at, attempts) VALUES ('lc1', 'a@example.test', 'h', ?1, ?2, 0)").bind(T - 3 * 3600, T - 2 * 3600).run();
+  const report = await sweepExpired(env.DB, T, undefined, { writeBudget: 1 });
+  assert.equal(report.deleted.login_codes, 1, "the first table spends the whole budget");
+  assert.ok(report.skipped.includes("events"), JSON.stringify(report.skipped));
+  assert.equal(report.deleted.events, undefined, "no statement reached events");
+  assert.equal(report.stopped, "budget");
+  assert.equal(await count(env.DB, "SELECT COUNT(*) FROM events"), 3, "aged events wait for the next run");
+  // Control: with room, the same events go.
+  const next = await sweepExpired(env.DB, T);
+  assert.equal(next.deleted.events, 3);
+  assert.deepEqual(next.skipped, []);
+});
+
+test("a backlog in one table does not spend the budget before the tables after it get their first chunk", async () => {
+  // Every table's first chunk runs before any table's batch. In one pass,
+  // events' batch would spend the 10,000 here and exposures, swept after it,
+  // would be skipped every day the backlog lasted.
+  const env = fresh();
+  await ensureSchema(env.DB);
+  const old = T - 400 * DAY;
+  await plantEvents(env.DB, 3 * SWEEP_CHUNK_ROWS, old);
+  await env.DB.prepare("INSERT INTO exposures (experiment, cid, variant, first_at) VALUES ('x', 'c1', 'a', ?1)").bind(old).run();
+  const report = await sweepExpired(env.DB, T, undefined, { writeBudget: 2 * SWEEP_CHUNK_ROWS });
+  assert.equal(report.deleted.exposures, 1, "the table after the backlog is swept");
+  assert.equal(report.deleted.events, SWEEP_CHUNK_ROWS, "events gets its first chunk; the rest of the budget cannot pay a second");
+  assert.deepEqual(report.budgetCut, ["events"]);
+  assert.equal(await count(env.DB, "SELECT COUNT(*) FROM exposures"), 0);
 });

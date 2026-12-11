@@ -196,6 +196,25 @@ async function runSteps(page, singer, quiet = []) {
 }
 
 /**
+ * runSteps, and once more from the start when the take came out "insufficient". The take's notes play in real time
+ * and are analysed frame by frame, so on a busy runner the two held notes can come out too short to measure a band
+ * (PR #100 browser (6) on efbe012: the under-16 take; main 4607df7 and PR #93 before it). A learner told "we need to
+ * hear a bit more" takes it again, and so does this. Only once: a finder that never measures this singer fails the
+ * second take as it failed the first. `again` answers the opening questions and presses begin again. Returns the
+ * first take's status when it retook, or null, and notes the retake on the test so a run that needed it says so.
+ */
+async function runStepsMeasured(page, singer, quiet, again) {
+  await runSteps(page, singer, quiet);
+  const first = (await state(page)).result?.status;
+  if (first !== "insufficient") return null;
+  test.info().annotations.push({ type: "voice-finder retake", description: `the first take of ${singer} came out "insufficient"; taken once more` });
+  await page.locator('#vtype [data-vt="retake"]').click();
+  await again();
+  await runSteps(page, singer, quiet);
+  return first;
+}
+
+/**
  * Neighbours in reading order (the DOM, as a screen reader goes) whose places on screen go back: the second
  * above the first, or left of it on the same row. Blocks only (headings, paragraphs, each fact, the keyboard,
  * buttons, summaries), every <details> open, nothing aria-hidden; the visually hidden live region is heard, not
@@ -402,9 +421,12 @@ test.describe("through the five steps", () => {
     await boot(page);
     await recordEvents(page);
     await openFinder(page);
-    await answer(page, "u16", "none");
-    await page.locator('#vtype [data-vt="begin"]').click();
-    await runSteps(page, "tenor", ["speak", "glide", "song"]);
+    const begin = async () => {
+      await answer(page, "u16", "none");
+      await page.locator('#vtype [data-vt="begin"]').click();
+    };
+    await begin();
+    const retook = await runStepsMeasured(page, "tenor", ["speak", "glide", "song"], begin);
     const s = await state(page);
     expect(s.result.status).toBe("developing");
     expect(s.result.candidates || []).toEqual([]);
@@ -416,8 +438,9 @@ test.describe("through the five steps", () => {
     await expect(page.locator("#vtype [data-vt='label']")).toHaveCount(0);
     await expect(page.locator("#vtype .vtype-plan-speech")).toHaveCount(0);
     await expect(page.locator("#vtype-preview img")).toHaveCount(1);
-    // Counted like any finished test: no kind of result.
-    expect(await events(page)).toEqual([["finder_open", {}], ["finder_done", {}]]);
+    // Counted like any finished test: no kind of result. A retake finishes the test twice, so it is counted twice.
+    const done = retook ? [["finder_done", {}], ["finder_done", {}]] : [["finder_done", {}]];
+    expect(await events(page)).toEqual([["finder_open", {}], ...done]);
     expect(errors).toEqual([]);
   });
 });

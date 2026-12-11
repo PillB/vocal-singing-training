@@ -1722,3 +1722,20 @@ failing a test. Tests: tests/node/take-state.test.mjs (a Start held on a
 resume, a wait left by an earlier context, a live take against an idle one,
 and the line built in a page from the function's source, with a page that
 cannot answer). Mutants TST1 to TST3 (ops set) are killed here.
+
+A finder take that came out "insufficient" on a busy runner (PR #100,
+2026-12-11). On efbe012, browser (6) failed voice-finder.spec.js's under-16
+test with "insufficient" where it expects "developing", the same failure
+main 4607df7 and PR #93 met before. The test plays its notes in real time and
+the finder analyses them frame by frame, so on a loaded runner the two held
+notes can come out too short to measure a band, and the finder says it needs
+to hear more. That is the finder telling the truth about what it heard.
+The test now takes it once more when, and only when, the first take is
+"insufficient", as a learner told to repeat it would, and notes the retake
+on the run. Trade-off: one first take that measured too little on a busy
+runner no longer fails the test, so a finder that measures less reliably
+under load would show only as retake notes on the run, not as a red check.
+A finder that never measures still fails: VF67 empties the held notes before
+they are measured, both takes come out "insufficient", and the test stays
+red. VF36 still fails with the retake, because the expected events count
+every finished take.

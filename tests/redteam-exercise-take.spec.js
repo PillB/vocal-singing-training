@@ -151,6 +151,14 @@ const waitLive = (page, ms = 8000) =>
   page.waitForFunction(() => document.body.classList.contains("practice-live"), null, { timeout: ms });
 
 /** End the step's clock in `ms` (the clock's own end, sooner). */
+/** Switch the page language the way a person does: on a phone the button sits in the "Más" menu. */
+async function switchLang(page) {
+  const lang = await page.evaluate(() => window.VTI18n.lang);
+  if (!(await page.locator("#btn-lang").isVisible())) await page.locator("#btn-more").click();
+  await page.locator("#btn-lang").click();
+  await page.waitForFunction((l) => window.VTI18n.lang !== l, lang, { timeout: 5000 });
+}
+
 const timeUpIn = (page, ms = 600) =>
   page.evaluate((ms) => {
     const st = window.VTApp.getState();
@@ -658,7 +666,7 @@ test.describe("microphone notice", () => {
       await waitLive(page);
       await page.locator("#mic-blocked:not([hidden])").waitFor({ timeout: 8000 });
       expect(await pill(page)).toEqual({ text: await word(page, "es", "practice.liveNoMic"), noMic: true, live: true });
-      await page.locator("#btn-lang").click();
+      await switchLang(page);
       await settle(page, 300);
       expect(await pill(page), "a language switch keeps the truth").toEqual({ text: await word(page, "en", "practice.liveNoMic"), noMic: true, live: true });
       await page.click("#btn-practice-stop");

@@ -1647,7 +1647,20 @@ Read every failed job of the latest run of PRs 88 to 98 and of 18 runs on main
   2026-12-08 decision to keep suites independent, so it is left to the owner.
 
 Tests: tests/node/ci-apt-mirrors.test.mjs (deb and deb822 sources, a
-lookalike host, a mixed file, the real CLI on a temp directory, the script's
-order and fail-closed call); mutants APT1 to APT4, all killed locally. The two
-browser changes run only in CI (Playwright browsers cannot be downloaded in
-this session).
+lookalike host, a mixed file, the real CLI on a temp directory, and
+qa/ci-apt-mirrors.sh itself run on temp paths with a stub `sudo`: the
+Microsoft source is renamed with no mirror list present, a crashing CLI fails
+the script before anything is renamed, and the mirror list is rewritten);
+mutants APT1 to APT7, all killed locally. The script reads its two paths from
+APT_SOURCES_DIR and APT_MIRROR_FILE, defaulting to the runner's, so the test
+can point it at temp files. The two browser changes run only in CI
+(Playwright browsers cannot be downloaded in this session).
+
+Review fixes (Codex on dd65f4b): the first version checked the script's text
+only, which AGENTS.md forbids, and a rename wrapped in a dead branch would
+have passed; the test now runs it. The first voice-finder diagnostic required
+"labelled" or "unclear" inside the shared take helper, which would have failed
+the "never asked: under 16" and "a voice still changing" tests every time,
+since those takes are "developing" by design. The helper now fails only on an
+unmeasured take ("insufficient" or none), and the teacher-question test alone
+also requires "labelled" or "unclear".

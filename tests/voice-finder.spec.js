@@ -1000,18 +1000,25 @@ test.describe("the teacher question and the served anchors", () => {
     if (changing) await page.locator('#vtype [data-vt="flag"][data-group="changing"]').click();
     await page.locator('#vtype [data-vt="begin"]').click();
     await runSteps(page, singer, ["speak", "glide", "song"]);
-    await expectAsks(page);
+    await expectMeasured(page);
   }
 
   /**
-   * The teacher question is asked only for a "labelled" or "unclear" result. The take's notes are played in real
-   * time, so on a busy runner the two held notes can come out too short to measure a band; the next step then
-   * waited 60 s for a question that was never coming (main 4607df7 and PR #93, browser (6)). Say what the take
-   * produced instead.
+   * The take's notes are played in real time, so on a busy runner the two held notes can come out too short to
+   * measure a band. classify() then returns "insufficient" (or no result is stored), and the next step waited 60 s for a question that was
+   * never coming (main 4607df7 and PR #93, browser (6)). Fail here instead, naming what the take produced. Any
+   * measured status passes: an under-16 or changing-voice take is "developing" by design.
    */
-  async function expectAsks(page) {
+  async function expectMeasured(page) {
     const r = (await state(page)).result || {};
-    expect(["labelled", "unclear"], `the take produced status "${r.status}" (band ${JSON.stringify(r.band)}), which never asks; on CI this means the played notes were not measured, not that the question is broken`).toContain(r.status);
+    expect(["labelled", "unclear", "developing"], `the take produced status "${r.status}" (band ${JSON.stringify(r.band)}); on CI this means the played notes were not measured, not that the finder is broken`).toContain(r.status);
+    return r;
+  }
+
+  /** As expectMeasured, and the result is one the teacher question is asked under ("labelled" or "unclear"). */
+  async function expectAsks(page) {
+    const r = await expectMeasured(page);
+    expect(["labelled", "unclear"], `an adult take with a measured band produced status "${r.status}", which never asks`).toContain(r.status);
   }
 
   test("after a measured take, the teacher's type goes with the take's notes, once; a kept result never asks", async ({ page }) => {

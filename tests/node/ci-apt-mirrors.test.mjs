@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, writeFileSync, rmSync, readFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync, readFileSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
@@ -67,11 +67,48 @@ test("real CLI lists the third-party files of a sources directory with their pat
     rmSync(dir, { recursive: true, force: true });
   }
 });
-test("the CI script sets aside what the CLI lists before it touches the mirror list, and a failing CLI stops it", () => {
-  const sh = readFileSync(fileURLToPath(new URL("../../qa/ci-apt-mirrors.sh", import.meta.url)), "utf8");
-  const aside = sh.indexOf('third_party=$(node qa/ci-apt-mirrors.mjs --third-party "$sources_dir")');
-  assert.ok(aside > 0, "the script no longer asks the CLI for third-party sources");
-  assert.ok(aside < sh.indexOf("mirror_file="), "an early exit for a missing mirror list would skip it");
-  assert.match(sh, /sudo mv "\$source" "\$source\.disabled-by-ci"/);
-  assert.match(sh, /^set -euo pipefail$/m);
+// Runs qa/ci-apt-mirrors.sh itself on temp paths. `sudo` is a stub that runs its arguments as this
+// user; for the failure case `node` is a stub that exits 3, standing in for a CLI that crashes.
+function runScript(dir, { failingNode = false } = {}) {
+  const bin = path.join(dir, "bin");
+  mkdirSync(bin, { recursive: true });
+  writeFileSync(path.join(bin, "sudo"), '#!/usr/bin/env bash\n"$@"\n', { mode: 0o755 });
+  const nodeStub = failingNode ? "#!/usr/bin/env bash\nexit 3\n" : `#!/usr/bin/env bash\nexec "${process.execPath}" "$@"\n`;
+  writeFileSync(path.join(bin, "node"), nodeStub, { mode: 0o755 });
+  const root = fileURLToPath(new URL("../../", import.meta.url));
+  const env = { ...process.env, PATH: `${bin}:${process.env.PATH}`, APT_SOURCES_DIR: path.join(dir, "sources.list.d"), APT_MIRROR_FILE: path.join(dir, "apt-mirrors.txt") };
+  return spawnSync("bash", [path.join(root, "qa/ci-apt-mirrors.sh")], { cwd: root, env, encoding: "utf8" });
+}
+test("the CI script sets aside third-party sources even with no mirror list, and a failing CLI stops it", () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "vt-apt-sh-"));
+  try {
+    const sources = path.join(dir, "sources.list.d");
+    mkdirSync(sources);
+    writeFileSync(path.join(sources, "ubuntu.sources"), ubuntuDeb822);
+    writeFileSync(path.join(sources, "microsoft-prod.list"), microsoft);
+    const ok = runScript(dir);
+    assert.equal(ok.status, 0, ok.stderr);
+    assert.deepEqual(readdirSync(sources).sort(), ["microsoft-prod.list.disabled-by-ci", "ubuntu.sources"], "the Microsoft source is renamed, the Ubuntu one kept");
+    assert.match(ok.stdout, /no readable runner mirror list/, "the early exit for a missing mirror list came after the set-aside");
+
+    writeFileSync(path.join(sources, "microsoft-prod.list"), microsoft);
+    const failed = runScript(dir, { failingNode: true });
+    assert.notEqual(failed.status, 0, "a crashing CLI must fail the step, not read as nothing to set aside");
+    assert.ok(readdirSync(sources).includes("microsoft-prod.list"), "nothing is renamed when the CLI fails");
+    assert.doesNotMatch(failed.stdout, /APT mirror/, "the script stopped before the mirror list");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+test("the CI script rewrites the runner mirror list when an official archive is listed", () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "vt-apt-sh-"));
+  try {
+    const mirrors = path.join(dir, "apt-mirrors.txt");
+    writeFileSync(mirrors, aws + "\n" + official + "\n");
+    const r = runScript(dir);
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(readFileSync(mirrors, "utf8"), official + "\n");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

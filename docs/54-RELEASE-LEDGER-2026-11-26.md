@@ -1584,3 +1584,22 @@ the browser again; mutant VF66 restores the old mapping. Unverified here:
 Playwright browsers cannot be downloaded in this session, so the browser
 test and VF66 run only in CI on this PR; physical devices with an unplugged
 USB microphone are not tested.
+
+## 2026-12-11 — The password generator's test checked a copy, and failed by chance
+
+Screen: PR #89's CI, browser (1), tests/auth.spec.js "password generator
+script produces strong unique passwords": received "GWMKuJQXLcHMWsDegbSq",
+no digit or symbol. Root cause: the test drew from an inline copy of the
+generator that left out the script's class rule, so about one run in 700
+drew twenty letters; and because it never ran the script, a change to the
+real generator could not fail it. The script's own class rule patched fixed
+positions, so placing a digit could overwrite the only symbol. Fix:
+qa/password-policy.mjs, used by qa/generate-test-accounts.mjs, draws each
+character by rejection (no modulo bias: 256 is not a multiple of 68) and
+throws a whole draw away when it misses a class, with a random source a
+test can script. tests/node/password-policy.test.mjs replaces the browser
+test: 2000 real draws, a scripted twenty-letter draw that must be redrawn
+(the old inline generator shown to fail it), a byte past the last multiple
+that must be skipped, a broken source that must throw. Mutants OP24-OP26.
+Shared path: none; the generated accounts file is unchanged until someone
+re-runs the script.

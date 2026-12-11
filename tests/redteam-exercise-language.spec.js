@@ -692,19 +692,16 @@ test.describe("a language switch on an exercise that has not started", () => {
       await openEx(page, "s9-pitch-match");
       await traceScroll(page);
       for (const p of panels) await page.click(`#btn-toggle-${p}`);
-      // Setup, not the check: the page must hold a scroll past 300 px before the switch. One scroll 300 ms
-      // after opening the panels read 43 px on main 0e54ab2's run (the page still growing, or scrolled back),
-      // so the scroll is repeated until it holds; the language switch below is what is tested.
-      await expect
-        .poll(
-          async () => {
-            await page.evaluate(() => scrollTo({ top: 700, behavior: "instant" }));
-            await settle(page, 300);
-            return page.evaluate(() => Math.round(scrollY));
-          },
-          { message: "the page never held a scroll past 300 px before the language switch", timeout: 10000 }
-        )
-        .toBeGreaterThan(300);
+      // Setup, not the check. Opened from their buttons, the panels scroll themselves into view: the rating card on
+      // the next frame and the piano once its opening transition ends (afterPanelOpens, up to 400 ms after the
+      // click), both smoothly. On 75b7d7b's trace the piano's reveal (scrollBy -710, smooth) started 250 ms after
+      // the setup's own scroll and was still moving the page through the switch, so "before" was read mid-animation
+      // and the switch put the page back where that animation had got to. So the reveals finish first, then the
+      // page is scrolled and left to settle, and only then is "before" read.
+      if (panels.includes("piano")) await expect(page.locator("#piano-block")).toHaveClass(/is-settled/, { timeout: 5000 });
+      await settledScroll(page);
+      await page.evaluate(() => scrollTo({ top: 700, behavior: "instant" }));
+      await settledScroll(page);
       const st = () =>
         page.evaluate(() => ({
           guide: document.querySelector("#btn-toggle-guide").getAttribute("aria-expanded"),
@@ -728,8 +725,8 @@ test.describe("a language switch on an exercise that has not started", () => {
   }
 
   // Wrong behaviour: the page is put back in the first frames only. A rebuilt screen that is still shorter than the
-  // one it replaced clamps that scroll, and once it regains its height nothing puts the page back: CI's laptop case
-  // ended 233 px off (421 -> 188, PR #100). Here a block below the exercise drops to nothing at the switch and
+  // one it replaced clamps that scroll, and once it regains its height nothing puts the page back. (Panels that the
+  // switch reopens grow through their opening transition.) Here a block below the exercise drops to nothing at the switch and
   // returns 1.2 s later: after the old fixed tries (the last at 250 ms) and after switchLang's 500 ms settle, so the
   // control below reads a short page, and inside restoreY's 2 s.
   test("a page that regains its height after the switch is put back where the learner was", async ({ page }) => {
@@ -741,16 +738,19 @@ test.describe("a language switch on an exercise that has not started", () => {
       late.id = "late-height";
       late.style.height = "2400px";
       document.body.append(late);
-      document.addEventListener(
-        "click",
-        (e) => {
-          if (!e.target.closest?.("#btn-lang") || late.dataset.done) return;
-          late.dataset.done = "1";
-          late.style.height = "0px";
-          setTimeout(() => (late.style.height = "2400px"), 1200);
-        },
-        { capture: true }
-      );
+      // The block drops once the app has read where the page was: the switch writes <html lang> and then, in the
+      // same task, rebuilds the exercise (renderExerciseInPlace reads scrollY there). A mutation observer runs after
+      // that task's listener, so the page shortens between the app's read and its first restore, as a rebuilt
+      // screen that is still short does. Dropped earlier (a capture-phase click listener, a509adf), the browser
+      // clamped the scroll before the app read it, and the app rightly put the page back at the clamp.
+      const mo = new MutationObserver(() => {
+        if (late.dataset.done) return;
+        late.dataset.done = "1";
+        mo.disconnect();
+        late.style.height = "0px";
+        setTimeout(() => (late.style.height = "2400px"), 1200);
+      });
+      mo.observe(document.documentElement, { attributes: true, attributeFilter: ["lang"] });
     });
     await expect
       .poll(

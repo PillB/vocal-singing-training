@@ -13055,8 +13055,9 @@
       if (box) box.hidden = false;
     }
     // Put the page back. The rebuilt screen can be shorter for a while than the
-    // one it replaced, so a scroll in the first frames is clamped; three fixed
-    // tries ending at 250 ms left a busy phone 233 px off (CI, PR #100).
+    // one it replaced (the panels reopened above grow through their opening
+    // transitions), so a scroll in the first frames can be clamped, and three
+    // fixed tries ending at 250 ms could miss the page regaining its height.
     // restoreY tries each frame until the page holds keep.y (2 s at most) and
     // gives way to the learner's own scroll.
     if (keep.y > 0) restoreY(keep.y);

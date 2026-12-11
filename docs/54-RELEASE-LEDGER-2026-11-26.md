@@ -1632,22 +1632,37 @@ Read every failed job of the latest run of PRs 88 to 98 and of 18 runs on main
 - "laptop: open panels and the scroll position stay" (main 0e54ab2,
   integration-focus): the page read 43 px after one scroll 300 ms after the
   panels opened. Change: the setup scroll repeats until it holds past 300 px
-  (expect.poll, 10 s). With the setup holding, PR #100's own run (27b3b38)
-  then failed the check itself: 421 px before the switch, 188 after. That is
-  an app defect, not the test: `renderExerciseInPlace` put the page back with
-  three fixed tries (two frames and 250 ms), and a rebuilt screen that is
-  still shorter than the old one clamps all three; nothing puts the page back
-  once it regains its height. The phone case, with fewer panels to rebuild,
-  passed. Fix: it calls `restoreY`, the route restore that already tries each
-  frame until the page holds the position (2 s at most) and gives way to the
-  learner's own scroll, which is also how browsers restore scroll on a page
-  that grows late (Chrome's delayed scroll restoration). Rejected: a longer
-  fixed delay (still a guess, and it could pull the page from under someone
-  who has started scrolling). Test: "a page that regains its height after the
-  switch is put back where the learner was" removes a block below the exercise
-  at the switch and returns it 1.2 s later, with a control that the page was
-  too short just after the switch; mutant DS29 plants a single restore at
-  250 ms. Browser-only, so judged in CI.
+  (expect.poll, 10 s). That was the wrong fix, and so was the next one.
+  PR #100's run on 27b3b38 then failed the check itself (421 px before the
+  switch, 188 after), which I first read as an app defect: three fixed
+  restores ending at 250 ms, clamped on a rebuilt page still short. a98fac6
+  moved the restore to `restoreY` and failed the same way (384 -> 97). A scroll
+  trace added to the test (a509adf, 75b7d7b: every scroll change with the call
+  behind it and its stack) named the real cause. The piano panel, opened from
+  its button, scrolls itself into view with a smooth `scrollBy` once its
+  opening transition ends (afterPanelOpens, up to 400 ms after the click).
+  That reveal began 250 ms after the setup's own scroll and was still moving
+  the page through the switch, so "before" was read mid-animation, and the
+  switch put the page back exactly where the animation had reached (172 px;
+  the restore's own `scrollTo` is in the trace). The app kept the reader's
+  place; the test measured a moving page. Change: the setup waits for the
+  piano's `is-settled` and for the page to stop moving (settledScroll), then
+  scrolls and lets it settle again before reading "before". The trace stays
+  in the test and prints on failure, so a scroll check names its cause.
+  Kept as hardening, with its trade-off stated: the switch's restore now uses
+  `restoreY` (each frame until the page holds the place, 2 s at most, giving
+  way to the learner's wheel, touch, key or pointer press), because panels the
+  switch reopens grow through their transitions and a fixed 250 ms can miss
+  that. Cost: for up to 2 s after a switch the page is held at the reader's
+  place unless they scroll. Test: "a page that regains its height after the
+  switch is put back where the learner was" drops a block below the exercise
+  right after the app has read the position (a mutation observer on
+  `<html lang>`) and returns it 1.2 s later, with a control that the page was
+  too short just after the switch. Its first version (a509adf) dropped the
+  block in a capture-phase click listener, before the app read the position,
+  so the app correctly restored to the clamp and the test was red on correct
+  code. Mutant DS29 (designs set; regress-ui is at its time budget) plants a
+  single restore at 250 ms. Browser-only, so judged in CI.
 - WebKit, not fixed: `session-sets.spec.js:193` Escape then reopen
   (safari-layout (1), PR #94 and main 1421c88) and
   `practice-hidden-time.spec.js:969` Stop not taken while the page clock is

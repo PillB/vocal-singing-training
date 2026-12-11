@@ -336,7 +336,8 @@ test("PR 84 workload partitions preserve every original mutant exactly once", ()
   assert.deepEqual(ids(["lessonsui", "lessonsui-kit-tail"]), expectedKit.sort());
   const voice = ids(["voicefinder", "voicefinder-tail"]);
   assert.equal(new Set(voice).size, voice.length, "a voicefinder mutant is in both partitions");
-  assert.deepEqual(voice, range("VF", 1, 65).sort());
+  // VF66 (no microphone is not a refusal) joined the tail on 2026-12-11.
+  assert.deepEqual(voice, range("VF", 1, 66).sort());
   assert.equal(listed(["voicefinder"]).at(-1), "VF47", "VF1–VF47 stay in voicefinder");
   assert.equal(listed(["voicefinder-tail"])[0], "VF48", "the teacher-label rows start the tail");
   // Planning rates are the slower rounded-up seconds from run 48156678302, not guesses.

@@ -2579,9 +2579,20 @@
    * a line too long for two phone lines ends at a sentence, a clause or a
    * word, never inside a word, a bracket or on a small word like "con".
    */
-  function exerciseSummary(ex) {
+  /**
+   * The row's source line: an exercise's own `summary` when it has one, else
+   * the teacher's "in short" line. Some of those are notes to oneself
+   * ("Metaphors book.", "find out who they are") that tell a newcomer
+   * nothing, so those exercises carry a plain summary in both languages.
+   */
+  function summarySource(ex) {
     const I = window.VTI18n;
-    let s = String((I?.exField ? I.exField(ex, "original") : ex.original) || "")
+    const field = (name) => (I?.exField ? I.exField(ex, name) : ex[name]) || "";
+    return String(field("summary") || field("original"));
+  }
+
+  function exerciseSummary(ex) {
+    let s = summarySource(ex)
       .replace(/\s+/g, " ")
       .trim();
     const lead = s.match(/^([^:.!?…]{2,48}):\s+(\S.*)$/);

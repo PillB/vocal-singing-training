@@ -1585,6 +1585,24 @@ Playwright browsers cannot be downloaded in this session, so the browser
 test and VF66 run only in CI on this PR; physical devices with an unplugged
 USB microphone are not tested.
 
+## 2026-12-11 — Speaking catalogue rows read as plain summaries
+
+**Seen on the live site.** Six speaking lessons showed the teacher's shorthand as their row in the catalogue:
+"Grab book, rote-read same page.", "Metaphors book.", "Find out who they are.", "Prepare a persona: motivador…".
+The row is cut from the lesson's `original`, which for these six is a note to the teacher, not a line a learner can act on.
+
+**Change.** A lesson may carry a `summary` (in `js/exercises-data.js`, Spanish in `js/exercises-locale-es.js`);
+the row reads it whole where present and falls back to the clipped `original` otherwise (`summarySource` in `js/app.js`).
+The six summaries are written from each lesson's own steps. `original` is untouched, so the lesson page, the catalogue
+snapshot and every other reader of it are unchanged. Splitting the source out of `exerciseSummary` drops its
+complexity exemption (`qa/complexity-baseline.json`).
+
+**Tests.** `tests/catalog-design.spec.js` "a plain summary replaces the teacher's shorthand on the row, whole (es/en)":
+exact row text for four lessons, the row differs from the original, "Metaphors book" never shows, and a lesson
+without a summary still shows a prefix of its original. Mutant DS28 (row goes back to the original) is in the
+`designs` set. Browser spec and mutant run in CI only (no Playwright browser in the authoring sandbox).
+`npm run test:core` and `node qa/check-catalog.mjs` pass locally.
+
 ## 2026-12-11 — Stray marks on a phone's stage
 
 Found on the live site at 500px (s9 pitch match, before Empezar). The chord badge in the stage corner showed its placeholder "—" in amber beside "Tiempo 08:00", and the coach strip's cue opened a line of its own with a dangling " · ". Root causes: the badge has no empty state, so the placeholder text was the only way to say "no chord yet"; and pitch match's `.pz-row` is a `<div>`, the one block box in a strip whose other parts are inline, so even with its only button hidden it broke the line before the cue's separator. Fix: `setChordNow` is now the one writer of the badge and marks the placeholder `is-empty` (hidden with `visibility`, so it keeps its space and the first chord does not move the corner; the octave label still shows); the top-left corner with nothing else in it hides as it already did for speech drills. In the strip a `.pz-row` is inline-flex like `.controls-row`, floats right like it, and takes no room while every child is hidden. Trade-off stated: the badge text stays "—" because three existing cases read it, so the fix is a class, not new text. Test: `tests/redteam-exercise-take.spec.js` "no stray marks on a phone's stage" at 390 and 500px; mutants STR1–4 (designs set, which takes a spec and a title). Browsers cannot be downloaded in this sandbox, so the test and the mutants are judged in CI.

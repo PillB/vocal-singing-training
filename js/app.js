@@ -285,8 +285,22 @@
     if (state.pitchViz && freq) {
       state.pitchViz.setTargetFreq(freq);
     }
-    if (name && $("#chord-now")) $("#chord-now").textContent = name;
+    if (name) setChordNow(name);
   };
+
+  /**
+   * Write the chord badge in the stage corner. Before any chord sounds it holds
+   * the placeholder "—", which the is-empty class keeps out of sight (and out
+   * of the accessibility tree) while it still holds the badge's space, so the
+   * first chord does not shift the corner.
+   */
+  function setChordNow(text) {
+    const cn = $("#chord-now");
+    if (!cn) return;
+    const value = text || "—";
+    cn.textContent = value;
+    cn.classList.toggle("is-empty", value === "—");
+  }
 
   function ensureRangeAdapter() {
     if (state.rangeAdapter) return state.rangeAdapter;
@@ -3614,7 +3628,7 @@
   function renderExerciseAfresh() {
     if (state.exercise) {
       // The last exercise's chord or note is not this one's
-      if ($("#chord-now")) $("#chord-now").textContent = "—";
+      setChordNow("—");
       // A microphone notice put away on the last visit shows again on this one
       state.micBlockedClosed = false;
     }
@@ -4418,12 +4432,9 @@
 
   function showChordNow(ch, one, noteName) {
     if (one && noteName) {
-      $("#chord-now").textContent = `${ch.name || ""} · ${dualNoteLabel(noteName)}`.replace(
-        /^ · /,
-        ""
-      );
+      setChordNow(`${ch.name || ""} · ${dualNoteLabel(noteName)}`.replace(/^ · /, ""));
     } else {
-      $("#chord-now").textContent = ch.name || "—";
+      setChordNow(ch.name || "—");
     }
   }
 
@@ -8616,7 +8627,7 @@
     syncPlayModeSelect();
     $("#btn-stop-piano")?.addEventListener("click", () => {
       VTPiano.stopAll();
-      $("#chord-now").textContent = "—";
+      setChordNow("—");
       toast(tt("toast.pianoStopped"));
     });
     // Vocal range octave controls (− / + / Auto)

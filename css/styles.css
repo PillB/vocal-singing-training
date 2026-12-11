@@ -7467,11 +7467,8 @@ body.view-exercise .stage-coach .mode-hud,
 .stage-coach .volume-band {
   display: none;
 }
-/* A mode's own buttons (+1, marks) stay where the mode is. A .pz-row is a
-   <div>, so left as a block it broke the strip's one line and put the cue's
-   " · " at the start of a line of its own (s9 pitch match at 500px). */
-.stage-coach .controls-row,
-.stage-coach .pz-row {
+/* A mode's own buttons (+1, marks) stay where the mode is */
+.stage-coach .controls-row {
   display: inline-flex;
   gap: 0.3rem;
   vertical-align: middle;
@@ -7499,7 +7496,11 @@ body.view-exercise .stage-coach .mode-hud,
   white-space: nowrap;
 }
 /* ...at the strip's right end, so a 44px button does not open a gap in the
-   middle of the line ("Acorde / solfeo · 0 [+1] · Canta…") */
+   middle of the line ("Acorde / solfeo · 0 [+1] · Canta…"). A .pz-row is a
+   <div> that scenes/pitch.css sets to display:flex (0,3,0, later in the
+   bundle), so an inline-flex here would lose; the float is what keeps a shown
+   row ("Otra ronda") from taking a line of its own and pushing the cue's
+   " · " to the start of the next one (s9 pitch match at 500px). */
 .stage-coach .mode-panel > .btn,
 .stage-coach .mode-panel > .controls-row,
 .stage-coach .mode-panel > .pz-row {

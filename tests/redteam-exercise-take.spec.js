@@ -898,6 +898,16 @@ test.describe("no stray marks on a phone's stage", () => {
       expect(again, "s9's row with Otra ronda is in the strip").not.toBeNull();
       expect(again.button).not.toBe("none");
       expect(["inline-flex", "flex"], `row display with Otra ronda shown: ${again.display}`).toContain(again.display);
+      // A flex row is block-level, so only the float keeps it on the count's line: without it the row sits
+      // between the count and the cue, and the cue starts a row's height lower (STR3).
+      if (width >= 500) {
+        const tops = await page.evaluate(() => {
+          const big = document.querySelector("#stage-coach .mode-big").getClientRects();
+          const cue = document.getElementById("mode-cue").getClientRects();
+          return { big: big[big.length - 1].top, cue: cue[0].top };
+        });
+        expect(Math.abs(tops.cue - tops.big), `with Otra ronda shown: count top ${tops.big}, cue top ${tops.cue}`).toBeLessThan(6);
+      }
       await page.evaluate(() => {
         document.querySelector("#stage-coach .pz-row [data-again]").hidden = true;
       });

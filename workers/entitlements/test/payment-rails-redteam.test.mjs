@@ -89,8 +89,11 @@ async function signIn(env, email) {
 }
 
 /** The health probe's answer at `now`. */
+// A fresh env object on each call, same bindings: the route reuses one probe per
+// env for PROBE_CACHE_SECONDS (src/probe-cache.js), and this helper asks what the
+// bindings say now. The cache has its own test in probe-cache.test.mjs.
 function probe(env, now) {
-  return call(env, new Request(`${BASE}/v1/health?probe=1`), { now: now || T + 60 });
+  return call({ ...env }, new Request(`${BASE}/v1/health?probe=1`), { now: now || T + 60 });
 }
 
 /** The webhook-failure rows in D1 (the table exists once anything has used the schema). */

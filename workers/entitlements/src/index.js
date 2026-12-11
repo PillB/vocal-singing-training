@@ -60,6 +60,7 @@ import {
   sweepExpired,
   WEBHOOK_FAILED_FLAG
 } from "./db.js";
+import { cachedProbe } from "./probe-cache.js";
 import {
   buildJwks,
   createLicenseToken,
@@ -770,7 +771,9 @@ async function handleHealth(env, cors, url, deps) {
   // the exposure is this: at the Workers free plan's ceiling of 100,000 requests
   // a day, probes alone would also reach KV's read ceiling — but a flood that
   // large has already stopped the worker by the request limit, so this cannot be
-  // the thing that breaks first.
+  // the thing that breaks first. Since the audit of 2026-12-08 one answer is
+  // also reused for 30 seconds per isolate (src/probe-cache.js), so a single
+  // caller repeating the probe spends the bindings at most twice a minute.
   //
   // Nothing about the failure is reported but that it failed. This route is
   // public, and a database error message is not ours to publish.
@@ -793,7 +796,8 @@ async function handleHealth(env, cors, url, deps) {
   // still `SELECT 1`, which needs no schema, and a flag read that cannot find
   // its table says `unknown` rather than condemning anything.
   const probe = url && url.searchParams.get("probe") === "1";
-  const checks = probe ? await runHealthProbe(env, deps) : undefined;
+  const probed = probe ? await cachedProbe(env, clockSeconds(deps), () => runHealthProbe(env, deps)) : undefined;
+  const checks = probed && probed.checks;
   // The reconciliation (reconcile.js) adds one statement and one way to be
   // red: a difference with a provider that outlasted the providers' own
   // retries, a daily job that stopped running, or one whose last run failed.
@@ -802,7 +806,7 @@ async function handleHealth(env, cors, url, deps) {
   return json(
     {
       ok: working,
-      ...(probe ? { probe: checks } : {}),
+      ...(probe ? { probe: checks, probeAgeSeconds: probed.age } : {}),
       ...healthConfiguration(env)
     },
     working ? 200 : 503,

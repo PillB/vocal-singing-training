@@ -124,8 +124,11 @@ async function openFindings(env) {
 }
 
 /** The health probe's reconciliation state and status. */
+// A fresh env object on each call, same bindings: the route reuses one probe per
+// env for PROBE_CACHE_SECONDS (src/probe-cache.js), and this helper asks what the
+// bindings say now. The cache has its own test in probe-cache.test.mjs.
 async function probe(env, now) {
-  const res = await call(req("GET", "/v1/health?probe=1"), env, { now });
+  const res = await call(req("GET", "/v1/health?probe=1"), { ...env }, { now });
   return { status: res.status, reconcile: res.body.probe.reconcile };
 }
 

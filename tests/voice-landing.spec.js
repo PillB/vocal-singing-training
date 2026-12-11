@@ -8,17 +8,23 @@
  *   dialog in front of it;
  * - the finder counting the visit as the app's own (finder_open without via "landing"); and, as the control,
  *   the app's own door counting as the page's;
- * - the shared link naming the app instead of the page.
+ * - the shared link naming the app instead of the page;
+ * - the first-visit tour opening over the finder when the tour experiment's auto arm is on (LND7, with the
+ *   test's own bypasses off: a desktop browser's user agent and no vt_e2e flag), and, as the control, the same
+ *   setup with no finder opening the tour, so the check cannot pass for want of a tour.
  */
 const { test, expect } = require("@playwright/test");
 
 const BASE = process.env.BASE_URL || "http://127.0.0.1:8765";
 
-/** Every finder event from the first script on, as [name, props]: analytics.js is wrapped as it is defined. */
-async function stranger(page) {
-  await page.addInitScript(() => {
+/**
+ * Every finder event from the first script on, as [name, props]: analytics.js is wrapped as it is defined.
+ * @param {{ e2e?: boolean }} [opts] e2e false leaves out the vt_e2e flag, which also turns off the tour.
+ */
+async function stranger(page, { e2e = true } = {}) {
+  await page.addInitScript((flag) => {
     try {
-      sessionStorage.setItem("vt_e2e", "1");
+      if (flag) sessionStorage.setItem("vt_e2e", "1");
     } catch {}
     window.__events = [];
     let held;
@@ -34,7 +40,7 @@ async function stranger(page) {
         held = v;
       }
     });
-  });
+  }, e2e);
 }
 
 const events = (page) => page.evaluate(() => window.__events);
@@ -95,4 +101,37 @@ test("neither page is wider than a 320 px phone, and each names the other langua
     const ok = await page.locator("img.hero-img").evaluate((img) => img.complete && img.naturalWidth === 1200);
     expect(ok, `${path}: og.png loads`).toBe(true);
   }
+});
+
+/* The tour's own bypasses (js/tour.js shouldBlockAuto: a headless user agent, vt_e2e, ?e2e) are off here, and
+   the tour experiment's auto arm is forced, so a first visit really opens the tour after 600 ms. */
+test.describe("with the first-visit tour on", () => {
+  test.use({
+    userAgent:
+      "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/149.0.0.0 Safari/537.36"
+  });
+  const AUTO = "ab_tour_shape_2026_10=auto";
+
+  test("control: the auto tour opens by itself on a first visit with no finder", async ({ page }) => {
+    await stranger(page, { e2e: false });
+    await page.goto(`${BASE}/?lang=es&${AUTO}`, { waitUntil: "domcontentloaded" });
+    await expect(page.locator("#tour-root:not([hidden])")).toBeVisible({ timeout: 5000 });
+  });
+
+  test("voz/'s link opens the finder and the auto tour stays shut behind it", async ({ page }) => {
+    await stranger(page, { e2e: false });
+    await page.goto(`${BASE}/?lang=es&src=voz&${AUTO}#tipo-de-voz`, { waitUntil: "domcontentloaded" });
+    const dialog = page.locator("#vtype");
+    await expect(dialog).toBeVisible({ timeout: 15000 });
+    await page.waitForTimeout(1500); // well past the tour's 600 ms first-visit timer
+    await expect(page.locator("#tour-root:not([hidden])")).toHaveCount(0);
+    await expect(dialog).toBeVisible();
+    const top = await page.locator("#vtype-title").evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      return !!hit && !!hit.closest("#vtype");
+    });
+    expect(top, "nothing over the finder").toBe(true);
+    await expect.poll(() => events(page)).toEqual([["finder_open", { via: "landing" }]]);
+  });
 });

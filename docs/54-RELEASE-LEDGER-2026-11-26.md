@@ -1584,3 +1584,23 @@ the browser again; mutant VF66 restores the old mapping. Unverified here:
 Playwright browsers cannot be downloaded in this session, so the browser
 test and VF66 run only in CI on this PR; physical devices with an unplugged
 USB microphone are not tested.
+
+## 2026-12-11 — Pitch detector: devices and rooms
+
+Request: degrade recordings on purpose, as audio-robustness work does, to
+see how the detector holds up on cheap phones and in real rooms. Built:
+qa/eval/degrade.cjs, a fixed suite (telephone band, 8 kHz mu-law call,
+clipping at 1/2 and 1/5 of the peak, rooms at RT60 0.3 and 0.8 s, automatic
+gain, 5 % packet loss), each checked against the property it is named for
+and each check run against a stand-in that lacks it. On four synthetic sung
+lines the device-side corruptions change readings by at most 3 points and
+wrong notes by at most 2. Rooms are the weakness: a hard room gives up to
+37 % wrong notes (octave down after a leap) and reads two thirds of silent
+frames as a note. Root cause, observed: the previous note's reverberant tail
+is periodic at a multiple of the new note's period, and the voicing gate has
+no notion of a decaying tail. Not fixed here; the room rows are ceilings that
+can only fall. Shared path: the benchmark's runCondition takes the same
+corruptions (`report.device`, `--devices`), reported and not gated until a
+nightly run measures real singing; the recordings can't be downloaded in this
+session. Tests: tests/node/pitch-degrade.test.mjs, a --devices case in
+tests/node/pitch-benchmark.test.mjs; mutants DEV1-DEV9, all killed.

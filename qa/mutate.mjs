@@ -394,6 +394,9 @@ export const MUTANTS = {
     ["APT5 a crashing CLI reads as nothing to set aside", "qa/ci-apt-mirrors.sh", "--third-party \"$sources_dir\")", "--third-party \"$sources_dir\" || true)", "tests/node/ci-apt-mirrors.test.mjs", "sets aside third-party"],
     ["APT6 the set-aside runs only when a mirror list exists", "qa/ci-apt-mirrors.sh", "if [[ -d \"$sources_dir\" ]]; then", "if [[ -d \"$sources_dir\" && -r \"${APT_MIRROR_FILE:-/etc/apt/apt-mirrors.txt}\" ]]; then", "tests/node/ci-apt-mirrors.test.mjs", "sets aside third-party"],
     ["APT7 the cleaned mirror list is never written back", "qa/ci-apt-mirrors.sh", "  sudo install -m 0644 \"$tmp\" \"$mirror_file\"\n", "", "tests/node/ci-apt-mirrors.test.mjs", "rewrites the runner mirror list"],
+    ["TST1 a Start's failure line never says the Start is still on its way", "tests/helpers/take-state.js", "practiceStarting: !!s.practiceStarting,", "practiceStarting: false,", "tests/node/take-state.test.mjs", "held on the piano's resume"],
+    ["TST2 a resume wait left by an earlier piano context is reported as this Start's", "tests/helpers/take-state.js", "return wait && wait.ctx === ctx ?", "return wait ?", "tests/node/take-state.test.mjs", "earlier context"],
+    ["TST3 a page that cannot answer gives no line at all", "tests/helpers/take-state.js", "return `take state: unreadable (${String(e?.message || e).split(\"\\n\")[0]})`;", "return \"\";", "tests/node/take-state.test.mjs", "cannot answer says so"],
     ["OP22 /v1/health repeats whatever SOURCE_SHA holds", "workers/entitlements/src/index.js", "sourceSha: /^[0-9a-f]{40}$/.test(String(env.SOURCE_SHA || \"\")) ? env.SOURCE_SHA : null", "sourceSha: env.SOURCE_SHA || null", "workers/entitlements/test/router.test.mjs", "health names the commit"]
   ].map(([name, file, from, to, spec, pattern]) => ({ name, file, from, to, cmd: node(["--test-name-pattern", pattern, spec]) })),
   curriculum: [

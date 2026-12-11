@@ -1701,3 +1701,24 @@ which every GitHub runner has and this sandbox does not, so on the runner the
 mutant changed nothing. The mutant now reads the same overridable path the
 script does. Checked by writing a mirror file at the default path here: the
 old mutant survives, the new one and APT1 to APT7 are killed.
+
+Start and Stop failures that said nothing (PR #100, 2026-12-11). Four
+browser checks failed once each that day and passed on other heads and on
+re-run: safari-mobile-recovery's replacing Start never went live (webkit,
+PR #99), marketing-claims' step-done rating stayed hidden (PR #91),
+skill-teaching's Stop left `practiceLive` true (webkit, PR #93), and
+marketing-claims' "Start again" stayed at `live: false` (PR #94, whose two
+parents both pass that set). Each failure said only which value was wrong.
+`tests/helpers/take-state.js` reads what a Start or Stop depends on (still
+starting, the generation, a rest card, the piano context's state and the
+time left on its resume wait, `RESUME_WAIT_MS` in js/piano.js, and whether
+Start and Stop are shown), and the three polls that failed now print it.
+Not a fix. The leading hypothesis, unconfirmed, is a piano
+`AudioContext.resume()` that stays pending, so Start waits out the 8 s
+resume limit against the tests' 10 to 15 s polls; the next failure will say
+whether that is right. Trade-off: the helper reads `VTPiano._resumeWait`, a
+private field, so renaming it turns that one field to null rather than
+failing a test. Tests: tests/node/take-state.test.mjs (a Start held on a
+resume, a wait left by an earlier context, a live take against an idle one,
+and the line built in a page from the function's source, with a page that
+cannot answer). Mutants TST1 to TST3 (ops set) are killed here.

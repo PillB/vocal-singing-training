@@ -1584,3 +1584,22 @@ the browser again; mutant VF66 restores the old mapping. Unverified here:
 Playwright browsers cannot be downloaded in this session, so the browser
 test and VF66 run only in CI on this PR; physical devices with an unplugged
 USB microphone are not tested.
+
+## 2026-12-11 — The voice finder compares a measured range with other people's tests
+
+Request: show users how their range compares with others, and how rare their
+voice type is, from published data (docs/66 §19). Found: one published spread
+of comfortable phone ranges (Perfect Pitch app, 8,867 tests, 2026, five bins)
+and no count of voice types anywhere. Built: `rangeStanding()` in
+js/voice-type.js places a measured span in its bin and returns the share of
+tests in lower bins, rounded down, so the result can say "wider than at least
+X%"; under an octave it says which quarter the user shares instead. Not shown:
+voice-type prevalence (no data), lab range norms (a different measure), and any
+line for a hand-picked or developing voice. Also: the anchor comment no longer
+calls the lows "narrowed"; the textbook case for moving the mezzo and soprano
+lows is written down and left to the §17 calibration. Tests:
+tests/node/voice-type.test.mjs (bins, bounds, rounding, who is compared,
+through the real classifier) and tests/node/voice-range-standing.test.mjs (the
+words in both languages, never "people" or "population"); mutants VTY91–VTY97.
+tests/voice-finder.spec.js checks the rendered line for a labelled, an unclear
+and a hand-picked result; it runs only in CI here.

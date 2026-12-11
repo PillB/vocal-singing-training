@@ -416,6 +416,14 @@ export const MUTANTS = {
     ["VTY50 the speaking Vocal Function Exercises' line drops that the studies' holds went as long as people could and this app's stop while easy", "js/exercises-data.js", "In both, the long sound and the five notes were held as long as people could. Here you stop while it is still easy, which neither study tested. ", ""],
     ["VTY48 analytics hears a voice plan's track, which says the speaking plan ran, so not a changing voice", "js/session-sets.js", 'if (set.kind === "voice") track("set_start", { set: "voice-plan" });', 'if (set.kind === "voice") track("set_start", { set: "voice-plan", track: set.track });'],
     ["VTY28 analytics hears a voice plan's length and step count, which tell the plans apart", "js/session-sets.js", 'if (set.kind === "voice") track("set_complete", { set: "voice-plan" });', 'if (set.kind === "voice") track("set_complete", { set: "voice-plan", practiced: n, steps: set.order.length });'],
+    // The range against other people's tests (docs/66 §19): which bin, what "held less" may claim, who is compared.
+    ["VTY91 a range exactly on a bin's bound joins the bin below (18 semitones read as 1-1.5 octaves)", "js/voice-type.js", "      if (n < bound) return {", "      if (n <= bound) return {"],
+    ["VTY92 the share that held less is rounded up, claiming more than the data shows", "js/voice-type.js", "below: Math.floor(below + 1e-9)", "below: Math.round(below)"],
+    ["VTY93 a voice still developing is compared with a mostly adult sample", "js/voice-type.js", 'r.status === "manual" || r.status === "developing" || ', 'r.status === "manual" || '],
+    ["VTY94 a hand-picked type, never measured, is compared with measured ranges", "js/voice-type.js", 'if (!r || !r.band || r.status === "manual" || ', 'if (!r || !r.band || '],
+    ["VTY95 the comparison reads the raw span, not the notes the result shows", "js/voice-type.js", "const n = Math.round(r.band.high) - Math.round(r.band.low);", "const n = r.band.high - r.band.low;"],
+    ["VTY96 under an octave reads as wider than at least 0 %", "js/voice-finder.js", 'st.below > 0 ? "standingAbove" : "standingLowest"', '"standingAbove"', ["tests/node/voice-range-standing.test.mjs"]],
+    ["VTY97 the English line says the reference counted people", "js/voice-finder.js", 'wider than at least {below}% of {tests} range tests from another phone app', 'wider than at least {below}% of {tests} people who took a phone range test', ["tests/node/voice-range-standing.test.mjs"]],
     ["VTY16 finishing a voice plan counts as a goal reached", "js/session-sets.js", '    if (set.kind === "voice") return;\n', ""],
     ["VTY17 the voice plans are listed with the goal sets", "js/session-sets.js", "return SETS.filter((s) => s.track === trackId)", "return [...SETS, ...voiceSets()].filter((s) => s.track === trackId)"],
     ["VTY18 the low plan gets the messa di voce the review keeps for middle and high voices", "js/voice-type.js", '["s7-humming", 90], ["s10-five-note", 120]],\n      es: {\n        name: "Plan para voces graves"', '["s7-humming", 90], ["s10-five-note", 120], ["s11-dynamics", 90]],\n      es: {\n        name: "Plan para voces graves"'],
@@ -487,12 +495,12 @@ export const MUTANTS = {
     ["VTY88 the ingest never works the anchors out", "workers/entitlements/src/events.js", "  await refreshCalibration(env.DB, at, Object.keys(labelled).length > 0);\n", ""],
     ["VTY89 inherited object names accepted as label sources", "workers/entitlements/src/voice-calibration.js", 'if (!Object.hasOwn(SOURCE_WEIGHT, p.src)) out.push("src");', 'if (!(p.src in SOURCE_WEIGHT)) out.push("src");'],
     ["VTY90 inherited object names accepted as label timing", "workers/entitlements/src/voice-calibration.js", 'if (!Object.hasOwn(WHEN_WEIGHT, p.when)) out.push("when");', 'if (!(p.when in WHEN_WEIGHT)) out.push("when");']
-  ].map(([name, file, from, to]) => ({
+  ].map(([name, file, from, to, tests]) => ({
     name,
     file,
     from,
     to,
-    cmd: VOICE_TYPE_ELSEWHERE[file] ? node(VOICE_TYPE_ELSEWHERE[file]) : node(["--test-skip-pattern", "^detector:", ...VOICE_TYPE_TESTS])
+    cmd: tests ? node(tests) : VOICE_TYPE_ELSEWHERE[file] ? node(VOICE_TYPE_ELSEWHERE[file]) : node(["--test-skip-pattern", "^detector:", ...VOICE_TYPE_TESTS])
   })),
   curriculumui: [
     ["CUR8 pointer reachability forgets to scroll before hit testing", "tests/helpers/mouse-control.js", 'await page.locator(selector).click({ trial: true, timeout: 5000 });', ''],

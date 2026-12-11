@@ -1585,6 +1585,24 @@ Playwright browsers cannot be downloaded in this session, so the browser
 test and VF66 run only in CI on this PR; physical devices with an unplugged
 USB microphone are not tested.
 
+## 2026-12-11 — Speaking catalogue rows read as plain summaries
+
+**Seen on the live site.** Six speaking lessons showed the teacher's shorthand as their row in the catalogue:
+"Grab book, rote-read same page.", "Metaphors book.", "Find out who they are.", "Prepare a persona: motivador…".
+The row is cut from the lesson's `original`, which for these six is a note to the teacher, not a line a learner can act on.
+
+**Change.** A lesson may carry a `summary` (in `js/exercises-data.js`, Spanish in `js/exercises-locale-es.js`);
+the row reads it whole where present and falls back to the clipped `original` otherwise (`summarySource` in `js/app.js`).
+The six summaries are written from each lesson's own steps. `original` is untouched, so the lesson page, the catalogue
+snapshot and every other reader of it are unchanged. Splitting the source out of `exerciseSummary` drops its
+complexity exemption (`qa/complexity-baseline.json`).
+
+**Tests.** `tests/catalog-design.spec.js` "a plain summary replaces the teacher's shorthand on the row, whole (es/en)":
+exact row text for four lessons, the row differs from the original, "Metaphors book" never shows, and a lesson
+without a summary still shows a prefix of its original. Mutant DS28 (row goes back to the original) is in the
+`designs` set. Browser spec and mutant run in CI only (no Playwright browser in the authoring sandbox).
+`npm run test:core` and `node qa/check-catalog.mjs` pass locally.
+
 ## 2026-12-11 — A routine step's own time above its steps
 
 Found testing the live site: in the Voz Mínimo routine, diction runs on a 1:45 clock while its steps say "read the same page for 5 minutes" and "about 1 minute each" rate. The rate ladder already scales its rungs to the step (js/practice-modes.js), so only the words disagreed. Root cause: prepared routines give each step a short timer (renderExercise reads the routine's `sec` map), while the steps are the catalogue's text for the full exercise, and nothing told the two apart. Every exercise whose steps name a length has the same gap inside a routine. Fix: the stage guide's heading reads "Qué vas a hacer en 1:45" / "What you will do in 1:45" when a structured step's clock is shorter than the exercise's own length, and stays "Qué vas a hacer" otherwise. Trade-off stated: the steps keep their full-length wording; rewriting each step per routine would fork the catalogue copy for every routine length. The heading can be trimmed away on a very short screen (trimIdleGuide), where the clock beside it still shows the time. Tests: `tests/daily-loop.spec.js`, the diction step in the Voz Mínimo (1:45, heading, language switch) and diction opened alone as the control; mutants RST1–3 in the designs set. Judged in CI (no browser download in this sandbox).

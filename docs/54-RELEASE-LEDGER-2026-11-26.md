@@ -1585,7 +1585,7 @@ Playwright browsers cannot be downloaded in this session, so the browser
 test and VF66 run only in CI on this PR; physical devices with an unplugged
 USB microphone are not tested.
 
-## 2026-12-11 — The deployed-site check runs after each deploy; macOS WebKit no longer turns main red
+## 2026-12-11 — The deployed-site check runs after each deploy; macOS WebKit stays on every run
 
 **Observed.** `live-pages.yml` ("Deployed Pages verification") listened only to `workflow_run` on "pages build and
 deployment". That is GitHub's own dynamic Pages workflow, and the trigger never fired on it: from 28 November to
@@ -1598,22 +1598,25 @@ capacity). The same pattern shows on several PR runs of 8 December.
 `deployment_status` with a bounded wait for the bytes to be served: checks each deploy within minutes. Chosen: (b),
 keeping the old trigger in case it starts firing. For Safari: (a) retry until a runner comes: GitHub offers no queue
 retry and a re-run is manual. (b) A Linux WebKit stand-in: does not exercise the macOS native select the job exists
-for. (c) Skip the job on a push to main only: the PR gate (`ci-completion`) and the nightly still run it. Chosen: (c).
+for. (c) Skip the job on a push to main only. A first version of this change chose (c); Codex review on #89 pointed
+to AGENTS.md ("never skip … to get green CI"; an infrastructure failure stays a release blocker), and (c) was
+reverted. Chosen: (a), a manual re-run of the shard that got no runner.
 
 **Change.** `live-pages.yml` triggers on `page_build` (status built) and `deployment_status` (success, environment
 github-pages); concurrency moved to the job so the deployment's waiting/queued/in_progress reports, whose runs skip the
 job, cannot cancel a check in flight; the byte check polls up to 10 minutes on an event (none on a manual dispatch),
 and on failure lists every attempt's reason (`waitForLiveRelease` in `tests/helpers/live-release.mjs`). Job timeout
-12 → 25 minutes to hold the wait. `quality.yml` `safari-layout` gets `if: github.event_name != 'push'`.
+12 → 25 minutes to hold the wait. `quality.yml` `safari-layout` keeps running on every event, a push to main included.
 AGENTS.md gains the preamble/retrospective, front-run, fail-verbose and quality-of-life rule.
 
-**Trade-offs.** A deploy that never matches costs up to 10 minutes of runner time before failing. A merge commit that
-differs from its PR head is checked by macOS WebKit only at the next nightly. Whether `page_build` and
+**Trade-offs.** A deploy that never matches costs up to 10 minutes of runner time before failing. While GitHub's macOS
+pool is short, main can go red with no defect found until someone re-runs the shard. Whether `page_build` and
 `deployment_status` fire for this repository's dynamic Pages deploy is unverified until the next deploy of main:
 the evidence is GitHub's documentation and the deployment records (created by the owner, not by `GITHUB_TOKEN`).
 
 **Tests.** `tests/node/ci-triggers.test.mjs` evaluates each job condition against event payloads (a small evaluator
 for the expression subset used, which throws on anything else), plus the job-level concurrency and the timeout/wait
 budget. `tests/node/live-release.test.mjs` "live release wait": two stale reads then the release; a release that
-never comes fails naming each attempt. Mutants OP24–OP27 (ops set): all killed locally; the workflow files were
+never comes fails naming each attempt; safari-layout has no condition that is false on any event. Mutants OP24–OP27
+(ops set; OP27 plants the push-only skip): all killed locally; the workflow files were
 also reverted to main as a negative control (3 of 4 new tests red).

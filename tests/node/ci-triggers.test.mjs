@@ -1,11 +1,11 @@
-// Which events start the deployed-site check and the macOS WebKit job, read from the workflow files and evaluated
+// Which events start the deployed-site check, and that the macOS WebKit job runs on every event, read from the workflow files and evaluated
 // against event payloads shaped like GitHub's, so a condition that reads right but admits the wrong event fails here.
 //
 // Observed root causes (2026-12-11, docs/54):
 // - live-pages.yml listened only to workflow_run on "pages build and deployment", GitHub's dynamic Pages workflow, and
 //   never ran on its own after 28 November while main kept deploying.
 // - safari-layout on main's push runs of 8 and 9 December was cancelled with no step run: no macOS arm64 runner was
-//   acquired. main went red with no defect found.
+//   acquired. That is an infrastructure failure to re-run, not a reason to skip the job (AGENTS.md).
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -106,14 +106,18 @@ test("a deployment's in-between reports cannot cancel the check in flight: concu
   assert.ok(minutes * 60 >= wait + 10 * 60, `the job leaves 10 minutes beyond the wait (${minutes} min for a ${wait}s wait)`);
 });
 
-test("macOS WebKit layout skips main's push runs and still gates pull requests and the nightly", () => {
+test("macOS WebKit layout runs on every event, a push to main included: a missing runner is re-run, never skipped", () => {
+  // AGENTS.md, "CI completion": never skip a required test to get green CI; an infrastructure failure stays a
+  // release blocker. Codex on #89 caught an earlier version of this PR that skipped main's push runs.
   const yaml = read("quality.yml");
-  const cond = jobIf(jobText(yaml, "safari-layout"));
-  assert.ok(cond, "safari-layout has a condition");
-  assert.equal(evaluate(cond, ctxFor("push")), false, "skipped on a push to main");
-  for (const ev of ["pull_request", "schedule", "workflow_dispatch"]) assert.equal(evaluate(cond, ctxFor(ev)), true, `runs on ${ev}`);
-  const on = yaml.slice(yaml.indexOf("\non:\n"), yaml.indexOf("\npermissions:"));
-  assert.match(on, /\n {2}pull_request:/);
-  assert.match(on, /\n {2}schedule:/);
-  assert.match(jobText(yaml, "ci-completion"), /needs: \[[^\]]*\bsafari-layout\b/, "the PR aggregate still requires it");
+  const job = jobText(yaml, "safari-layout");
+  assert.ok(job, "safari-layout is in quality.yml");
+  const cond = jobIf(job);
+  for (const ev of ["push", "pull_request", "schedule", "workflow_dispatch"]) {
+    assert.ok(cond === null || evaluate(cond, ctxFor(ev)) === true, `safari-layout skipped on ${ev}: ${cond}`);
+  }
+  assert.match(jobText(yaml, "ci-completion"), /needs: \[[^\]]*\bsafari-layout\b/, "the PR aggregate requires it");
+  // Control: the condition this PR first added is caught
+  const skipped = yaml.replace("  safari-layout:\n", "  safari-layout:\n    if: github.event_name != 'push'\n");
+  assert.equal(evaluate(jobIf(jobText(skipped, "safari-layout")), ctxFor("push")), false);
 });

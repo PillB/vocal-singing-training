@@ -111,7 +111,7 @@
     ]
   },
   "v6-connect": {
-    "summary": "Pregunta, escucha y repite un detalle: quédate con un dato real.",
+    "summary": "Haz preguntas y repite un detalle para conocer a la persona.",
     "original": "Cómo conectar con alguien: averigua quién es.",
     "research": "La conexión empieza por curiosidad hacia la otra persona, no por rendir un monólogo.",
     "steps": [
@@ -131,7 +131,7 @@
     ]
   },
   "v7-record-review": {
-    "summary": "Grábate 5–10 min improvisando; revísalo al día siguiente.",
+    "summary": "Grábate 5–10 min improvisando y revísalo al día siguiente.",
     "original": "Graba 5–10 min de video (tema improvisado). Espera 1 día completo. 1) Oído 2) Vista 3) Transcribe rellenos.",
     "research": "Revisar con demora da oídos más objetivos y revela rellenos que no notas al hablar.",
     "steps": [
@@ -173,7 +173,7 @@
     ]
   },
   "v9-12-week": {
-    "summary": "Un foco por semana; graba al final y avanza o repite.",
+    "summary": "Practica un foco cada semana y grábate para elegir el siguiente.",
     "original": "Semana 1: elige UN elemento… GRABA y REVISA. Si no mejoró, continúa. Si mejoró, elige otro.",
     "research": "Practicar un solo foco a la vez suma más que intentar arreglar todo a la vez.",
     "steps": [

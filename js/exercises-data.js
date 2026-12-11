@@ -164,7 +164,7 @@ window.VT_EXERCISES = {
       number: 6,
       title: "How to Connect",
       // The catalogue row. The teacher's own shorthand stays in `original`.
-      summary: "Ask, listen, reflect one detail: leave knowing one real fact.",
+      summary: "Ask questions and repeat one detail back to learn who they are.",
       durationMin: 10,
       original: "How to connect with someone: find out who they are.",
       research: "Connection starts with curiosity about the other person, not performance.",
@@ -193,7 +193,7 @@ window.VT_EXERCISES = {
       number: 7,
       title: "Record & Review",
       // The catalogue row. The teacher's own shorthand stays in `original`.
-      summary: "Film 5–10 minutes of improv; review it a day later.",
+      summary: "Film 5–10 minutes of improv and watch it back the next day.",
       durationMin: 10,
       original:
         "Record a 5–10 minute video — improv topic. Leave 1 full day before review. 1) Auditory 2) Visual 3) Transcribe fillers.",
@@ -294,7 +294,7 @@ window.VT_EXERCISES = {
       number: 9,
       title: "12-Week Improvement Plan",
       // The catalogue row. The teacher's own shorthand stays in `original`.
-      summary: "One focus a week; record at week end, then advance or repeat.",
+      summary: "Practise one focus a week, then record it to choose the next.",
       durationMin: 15,
       original:
         "Week 1: Pick ONE element… RECORD and REVIEW. If not improved, continue. If improved, pick a new element.",

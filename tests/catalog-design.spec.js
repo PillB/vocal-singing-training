@@ -111,15 +111,15 @@ test.describe("Catalog rows", () => {
   const PLAIN = {
     es: {
       "v1-diction": "Lee una página en voz alta, exagerando boca y lengua.",
-      "v6-connect": "Pregunta, escucha y repite un detalle: quédate con un dato real.",
+      "v6-connect": "Haz preguntas y repite un detalle para conocer a la persona.",
       "v8-fluency-metaphors": "Habla 1 minuto de un tema árido con una metáfora nueva.",
-      "v9-12-week": "Un foco por semana; graba al final y avanza o repite."
+      "v9-12-week": "Practica un foco cada semana y grábate para elegir el siguiente."
     },
     en: {
       "v1-diction": "Read one page aloud, exaggerating lips, jaw and tongue.",
-      "v6-connect": "Ask, listen, reflect one detail: leave knowing one real fact.",
+      "v6-connect": "Ask questions and repeat one detail back to learn who they are.",
       "v8-fluency-metaphors": "Talk 1 minute on a dry topic using one fresh metaphor.",
-      "v9-12-week": "One focus a week; record at week end, then advance or repeat."
+      "v9-12-week": "Practise one focus a week, then record it to choose the next."
     }
   };
   for (const lang of ["es", "en"]) {

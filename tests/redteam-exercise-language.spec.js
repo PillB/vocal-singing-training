@@ -662,6 +662,50 @@ test.describe("a language switch on an exercise that has not started", () => {
       expect(await page.evaluate(() => document.querySelector("#btn-toggle-guide").textContent.trim())).toMatch(/Hide|Show|steps|tips/i);
     });
   }
+
+  // Wrong behaviour: the page is put back in the first frames only. A rebuilt screen that is still shorter than the
+  // one it replaced clamps that scroll, and once it regains its height nothing puts the page back: CI's laptop case
+  // ended 233 px off (421 -> 188, PR #100). Here a block below the exercise drops to nothing at the switch and
+  // returns 1.2 s later: after the old fixed tries (the last at 250 ms) and after switchLang's 500 ms settle, so the
+  // control below reads a short page, and inside restoreY's 2 s.
+  test("a page that regains its height after the switch is put back where the learner was", async ({ page }) => {
+    await page.setViewportSize(LAPTOP);
+    await seed(page, { lang: "es" });
+    await openEx(page, "s9-pitch-match");
+    await page.evaluate(() => {
+      const late = document.createElement("div");
+      late.id = "late-height";
+      late.style.height = "2400px";
+      document.body.append(late);
+      document.addEventListener(
+        "click",
+        (e) => {
+          if (!e.target.closest?.("#btn-lang") || late.dataset.done) return;
+          late.dataset.done = "1";
+          late.style.height = "0px";
+          setTimeout(() => (late.style.height = "2400px"), 1200);
+        },
+        { capture: true }
+      );
+    });
+    await expect
+      .poll(
+        async () => {
+          await page.evaluate(() => scrollTo({ top: 1500, behavior: "instant" }));
+          await settle(page, 200);
+          return page.evaluate(() => Math.round(scrollY));
+        },
+        { message: "the page never held 1500 px before the switch", timeout: 10000 }
+      )
+      .toBe(1500);
+    await switchLang(page);
+    const clamped = await page.evaluate(() => ({ y: Math.round(scrollY), max: Math.round(document.documentElement.scrollHeight - innerHeight) }));
+    expect(clamped.max, "control: right after the switch the page is too short to hold 1500 px").toBeLessThan(1500);
+    await expect
+      .poll(() => page.evaluate(() => Math.round(scrollY)), { message: "the page was not put back once it regained its height", timeout: 4000 })
+      .toBeGreaterThan(1500 - 120);
+    expect(await page.evaluate(() => window.VTI18n.lang)).toBe("en");
+  });
 });
 
 /* ------------------------------------------------------------------ cross-13: the stanza tally */

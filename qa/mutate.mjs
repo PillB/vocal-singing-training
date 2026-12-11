@@ -2030,7 +2030,9 @@ export const MUTANTS = {
     ["DS26 a filter chip shows pressed while the catalogue keeps every exercise (the test read the list as whole and passed, PR #54)", "js/app.js", "    if (state.tierFilter === \"all\") return all;\n    return all.filter((ex) => (ex.tier || \"basic\") === state.tierFilter);", "    return all;", "tests/site-version.spec.js", "catalogue groups fold"],
     ["DS27 a press on a filter chip filters nothing (what WebKit's moving page did to the press, PR #54)", "js/app.js", "        state.tierFilter = c.dataset.tier;\n        renderExerciseList();", "        renderExerciseList();", "tests/site-version.spec.js", "catalogue groups fold"],
     // A catalogue row reads a plain summary where the lesson has one, not the teacher's shorthand (2026-12-11).
-    ["DS28 a catalogue row goes back to the teacher's shorthand (\"Metaphors book.\") where a plain summary exists", "js/app.js", "    return String(field(\"summary\") || field(\"original\"));", "    return String(field(\"original\"));", "tests/catalog-design.spec.js", "a plain summary replaces"]
+    ["DS28 a catalogue row goes back to the teacher's shorthand (\"Metaphors book.\") where a plain summary exists", "js/app.js", "    return String(field(\"summary\") || field(\"original\"));", "    return String(field(\"original\"));", "tests/catalog-design.spec.js", "a plain summary replaces"],
+    // A language switch puts the page back once the rebuilt screen is long enough again (PR #100).
+    ["DS29 a language switch puts the page back once at 250 ms: a page still regaining its height stays where the clamp left it (PR #100)", "js/app.js", "    if (keep.y > 0) restoreY(keep.y);", "    if (keep.y > 0) setTimeout(() => window.scrollTo({ top: keep.y, behavior: \"instant\" }), 250);", "tests/redteam-exercise-language.spec.js", "regains its height"]
   ].map(([name, file, from, to, spec, grep]) => ({
     name,
     file,

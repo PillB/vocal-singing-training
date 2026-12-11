@@ -884,6 +884,24 @@ test.describe("no stray marks on a phone's stage", () => {
       // wrap there on their own, so only the row's display is held there.
       if (width >= 500) expect(Math.abs(r.cueTop - r.bigTop), `count top ${r.bigTop}, cue top ${r.cueTop}`).toBeLessThan(6);
 
+      // At the round's end the mode shows "Otra ronda" (practice-modes.js sets the
+      // button's hidden to false after the eighth note). Singing eight notes here
+      // would take the mic path, so the test sets the same attribute: the row
+      // then has something to show and must sit in the strip's line, not as a
+      // block of its own.
+      const again = await page.evaluate(() => {
+        const b = document.querySelector("#stage-coach .pz-row [data-again]");
+        if (!b) return null;
+        b.hidden = false;
+        return { display: getComputedStyle(b.parentElement).display, button: getComputedStyle(b).display };
+      });
+      expect(again, "s9's row with Otra ronda is in the strip").not.toBeNull();
+      expect(again.button).not.toBe("none");
+      expect(["inline-flex", "flex"], `row display with Otra ronda shown: ${again.display}`).toContain(again.display);
+      await page.evaluate(() => {
+        document.querySelector("#stage-coach .pz-row [data-again]").hidden = true;
+      });
+
       // A note on the piano shows the badge
       await page.evaluate(() => window.VTSetPracticeTarget(440, "A4"));
       const shown = await page.evaluate(() => {

@@ -1585,6 +1585,24 @@ Playwright browsers cannot be downloaded in this session, so the browser
 test and VF66 run only in CI on this PR; physical devices with an unplugged
 USB microphone are not tested.
 
+## 2026-12-11 — Speaking catalogue rows read as plain summaries
+
+**Seen on the live site.** Six speaking lessons showed the teacher's shorthand as their row in the catalogue:
+"Grab book, rote-read same page.", "Metaphors book.", "Find out who they are.", "Prepare a persona: motivador…".
+The row is cut from the lesson's `original`, which for these six is a note to the teacher, not a line a learner can act on.
+
+**Change.** A lesson may carry a `summary` (in `js/exercises-data.js`, Spanish in `js/exercises-locale-es.js`);
+the row reads it whole where present and falls back to the clipped `original` otherwise (`summarySource` in `js/app.js`).
+The six summaries are written from each lesson's own steps. `original` is untouched, so the lesson page, the catalogue
+snapshot and every other reader of it are unchanged. Splitting the source out of `exerciseSummary` drops its
+complexity exemption (`qa/complexity-baseline.json`).
+
+**Tests.** `tests/catalog-design.spec.js` "a plain summary replaces the teacher's shorthand on the row, whole (es/en)":
+exact row text for four lessons, the row differs from the original, "Metaphors book" never shows, and a lesson
+without a summary still shows a prefix of its original. Mutant DS28 (row goes back to the original) is in the
+`designs` set. Browser spec and mutant run in CI only (no Playwright browser in the authoring sandbox).
+`npm run test:core` and `node qa/check-catalog.mjs` pass locally.
+
 ## 2026-12-11 — The voice finder's page to share (voz/, voice/)
 
 Asked for by Pablo: a shareable page for the voice-type finder that leads people into the app. Root cause of the gap: a shared result linked the app's deep link (`/#tipo-de-voz`), and a chat draws a link from the page's static tags, so every share showed the app's general preview, not the test. Fix: two static pages, `voz/index.html` (es) and `voice/index.html` (en), with their own Open Graph tags and a 1200 x 630 picture (`qa/landing-og.py`), one button above the fold that opens the finder in the app (`../?lang=es&src=voz#tipo-de-voz`), no script and nothing from another site. The finder's share sentence now links the page in the singer's language, and `finder_open`, `finder_done` and `finder_share` carry `via` ("landing" or "app", nothing else from the address). Routes compared and trade-offs in docs/66 §18: one more tap for a friend in exchange for a preview about the test; the page itself is not counted. Shared-path regressions checked: the CSP and asset-version gates read every page git tracks, so both pages are held to the app's policy; the finder's existing event assertions now expect `via: "app"` (the control for "landing"). Simulated drift: a finder whose title, minutes, device promise or age rule changes fails `tests/node/voice-landing.test.mjs` until the page says the same (LND6). Tests: tests/node/voice-landing.test.mjs, tests/voice-landing.spec.js; mutants LND1–LND6 (voicetype set, all killed locally, 96/96) and VF67–VF68 (browser, CI only).

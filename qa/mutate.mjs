@@ -2032,7 +2032,9 @@ export const MUTANTS = {
     ["DS25 the account window's event carries a key the worker drops, which the wire filter now hides from a check of the wire", "js/app.js", "      trackFunnel(\"account_panel_open\", { state: accountPanelState() }, \"panel:open\");", "      trackFunnel(\"account_panel_open\", { state: accountPanelState(), \"panel state\": \"open\" }, \"panel:open\");", "tests/ab-events.spec.js", "the funnel events carry only flat ids"],
     ["DS26 a filter chip shows pressed while the catalogue keeps every exercise (the test read the list as whole and passed, PR #54)", "js/app.js", "    if (state.tierFilter === \"all\") return all;\n    return all.filter((ex) => (ex.tier || \"basic\") === state.tierFilter);", "    return all;", "tests/site-version.spec.js", "catalogue groups fold"],
     ["DS27 a press on a filter chip filters nothing (what WebKit's moving page did to the press, PR #54)", "js/app.js", "        state.tierFilter = c.dataset.tier;\n        renderExerciseList();", "        renderExerciseList();", "tests/site-version.spec.js", "catalogue groups fold"],
-    ["LND7 the first-visit tour opens over the finder a shared link opened (Codex on #95)", "js/tour.js", "    if (anotherDialogIsOpen()) return true;\n", "", "tests/voice-landing.spec.js", "auto tour"]
+    ["LND7 the first-visit tour opens over the finder a shared link opened (Codex on #95)", "js/tour.js", "    if (anotherDialogIsOpen()) return true;\n", "", "tests/voice-landing.spec.js", "auto tour"],
+    // A catalogue row reads a plain summary where the lesson has one, not the teacher's shorthand (2026-12-11).
+    ["DS28 a catalogue row goes back to the teacher's shorthand (\"Metaphors book.\") where a plain summary exists", "js/app.js", "    return String(field(\"summary\") || field(\"original\"));", "    return String(field(\"original\"));", "tests/catalog-design.spec.js", "a plain summary replaces"]
   ].map(([name, file, from, to, spec, grep]) => ({
     name,
     file,

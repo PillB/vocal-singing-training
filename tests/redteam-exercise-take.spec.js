@@ -17,6 +17,8 @@
  *  - "1 nota" walks the tones to sing, not the left hand's doubled bass.
  *  - Speaking drills log no held notes.
  *  - The chord badge keeps its note name on a phone; no lone "Tiempo" pill.
+ *  - Before any note the badge's "—" is hidden, and the coach strip's empty
+ *    button row no longer breaks the line before the cue's " · ".
  *
  * Titles marked [L] depend on audio or timers: run them inside the browser
  * lock as well (flock …/browser.lock npx playwright test … -g "\[L\]").
@@ -835,4 +837,88 @@ test("[L] no lone 'Tiempo' / 'Time' pill on an exercise with no clock (v5 es, v9
     await ctx.close();
   }
   expect(bad).toEqual([]);
+});
+
+/* ------------------------------------------------------------------ stray marks on the stage */
+
+test.describe("no stray marks on a phone's stage", () => {
+  for (const width of [390, 500]) {
+    test(`s9 pitch match at ${width}px: no lone '—' beside the clock, and the cue goes on the strip's line`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await seed(page, { lang: "es", e2e: true });
+      await openEx(page, "s9-pitch-match");
+      await page.waitForFunction(() => {
+        const c = document.getElementById("stage-coach");
+        return c && !c.hidden && c.getBoundingClientRect().height > 0 && document.getElementById("mode-cue");
+      }, null, { timeout: 8000 });
+      const r = await page.evaluate(() => {
+        const cn = document.getElementById("chord-now");
+        const cue = document.getElementById("mode-cue");
+        const big = document.querySelector("#stage-coach .mode-big");
+        const rows = [...document.querySelectorAll("#stage-coach .pz-row")].map((row) => ({
+          display: getComputedStyle(row).display,
+          shown: [...row.children].some((c) => !c.hidden)
+        }));
+        const bigRects = big ? big.getClientRects() : [];
+        const cueRects = cue.getClientRects();
+        return {
+          text: cn.textContent.trim(),
+          seen: getComputedStyle(cn).visibility !== "hidden",
+          rows,
+          bigTop: bigRects.length ? bigRects[bigRects.length - 1].top : null,
+          cueTop: cueRects.length ? cueRects[0].top : null
+        };
+      });
+      // The badge keeps its "—" (other cases read it) but nobody sees it
+      expect(r.text).toBe("—");
+      expect(r.seen, "a lone '—' shows beside the clock before any note").toBe(false);
+      // A row with only a hidden button takes no room; a block row breaks the line
+      for (const row of r.rows) {
+        expect(row.display, `pz-row ${JSON.stringify(row)}`).not.toBe("block");
+        if (!row.shown) expect(row.display, "an empty pz-row still takes room").toBe("none");
+      }
+      expect(r.bigTop, "the strip has no '0 / 8' count").not.toBeNull();
+      expect(r.cueTop, "the cue has no box").not.toBeNull();
+      // The cue's " · " follows the count on its line, not at the start of the
+      // next one. At 500px the line has room for it; at 390px the words may
+      // wrap there on their own, so only the row's display is held there.
+      if (width >= 500) expect(Math.abs(r.cueTop - r.bigTop), `count top ${r.bigTop}, cue top ${r.cueTop}`).toBeLessThan(6);
+
+      // At the round's end the mode shows "Otra ronda" (practice-modes.js sets the
+      // button's hidden to false after the eighth note). Singing eight notes here
+      // would take the mic path, so the test sets the same attribute: the row
+      // then has something to show and must sit in the strip's line, not as a
+      // block of its own.
+      const again = await page.evaluate(() => {
+        const b = document.querySelector("#stage-coach .pz-row [data-again]");
+        if (!b) return null;
+        b.hidden = false;
+        return { display: getComputedStyle(b.parentElement).display, button: getComputedStyle(b).display };
+      });
+      expect(again, "s9's row with Otra ronda is in the strip").not.toBeNull();
+      expect(again.button).not.toBe("none");
+      expect(["inline-flex", "flex"], `row display with Otra ronda shown: ${again.display}`).toContain(again.display);
+      // A flex row is block-level, so only the float keeps it on the count's line: without it the row sits
+      // between the count and the cue, and the cue starts a row's height lower (STR3).
+      if (width >= 500) {
+        const tops = await page.evaluate(() => {
+          const big = document.querySelector("#stage-coach .mode-big").getClientRects();
+          const cue = document.getElementById("mode-cue").getClientRects();
+          return { big: big[big.length - 1].top, cue: cue[0].top };
+        });
+        expect(Math.abs(tops.cue - tops.big), `with Otra ronda shown: count top ${tops.big}, cue top ${tops.cue}`).toBeLessThan(6);
+      }
+      await page.evaluate(() => {
+        document.querySelector("#stage-coach .pz-row [data-again]").hidden = true;
+      });
+
+      // A note on the piano shows the badge
+      await page.evaluate(() => window.VTSetPracticeTarget(440, "A4"));
+      const shown = await page.evaluate(() => {
+        const cn = document.getElementById("chord-now");
+        return { text: cn.textContent.trim(), vis: getComputedStyle(cn).visibility };
+      });
+      expect(shown).toEqual({ text: "A4", vis: "visible" });
+    });
+  }
 });

@@ -2022,7 +2022,14 @@ export const MUTANTS = {
     ["DS26 a filter chip shows pressed while the catalogue keeps every exercise (the test read the list as whole and passed, PR #54)", "js/app.js", "    if (state.tierFilter === \"all\") return all;\n    return all.filter((ex) => (ex.tier || \"basic\") === state.tierFilter);", "    return all;", "tests/site-version.spec.js", "catalogue groups fold"],
     ["DS27 a press on a filter chip filters nothing (what WebKit's moving page did to the press, PR #54)", "js/app.js", "        state.tierFilter = c.dataset.tier;\n        renderExerciseList();", "        renderExerciseList();", "tests/site-version.spec.js", "catalogue groups fold"],
     // A catalogue row reads a plain summary where the lesson has one, not the teacher's shorthand (2026-12-11).
-    ["DS28 a catalogue row goes back to the teacher's shorthand (\"Metaphors book.\") where a plain summary exists", "js/app.js", "    return String(field(\"summary\") || field(\"original\"));", "    return String(field(\"original\"));", "tests/catalog-design.spec.js", "a plain summary replaces"]
+    ["DS28 a catalogue row goes back to the teacher's shorthand (\"Metaphors book.\") where a plain summary exists", "js/app.js", "    return String(field(\"summary\") || field(\"original\"));", "    return String(field(\"original\"));", "tests/catalog-design.spec.js", "a plain summary replaces"],
+    // Stray marks on a phone's stage (s9 pitch match): the chord badge's "—" before any note, and the coach strip's
+    // empty button row that broke the line before the cue's " · ". Here because this set takes a spec and a title.
+    ["STR1 the badge's placeholder shows again: a lone amber '—' beside the clock", "css/styles.css", ".chord-now.is-empty {\n  visibility: hidden;\n}", ".chord-now.is-empty {\n}", "tests/redteam-exercise-take.spec.js", "no stray marks"],
+    ["STR2 a note never clears the empty mark, so the badge stays hidden while the piano plays", "js/app.js", "cn.classList.toggle(\"is-empty\", value === \"—\");", "cn.classList.add(\"is-empty\");", "tests/redteam-exercise-take.spec.js", "no stray marks"],
+    ["STR3 a shown pz-row (Otra ronda) is no longer floated: it takes a line of its own and the cue's ' · ' starts the next", "css/styles.css", ".stage-coach .mode-panel > .controls-row,\n.stage-coach .mode-panel > .pz-row {", ".stage-coach .mode-panel > .controls-row {", "tests/redteam-exercise-take.spec.js", "no stray marks"],
+    ["STR4 a row whose only button is hidden still takes room in the strip", "css/styles.css", ".stage-coach .mode-panel .pz-row:not(:has(> :not([hidden]))) {\n  display: none;\n}", "", "tests/redteam-exercise-take.spec.js", "no stray marks"],
+    ["STR5 the empty-row rule drops back to 0,3,0 and loses to the later .mode-panel.pz .pz-row", "css/styles.css", ".stage-coach .mode-panel .pz-row:not(:has(> :not([hidden]))) {", ".stage-coach .pz-row:not(:has(> :not([hidden]))) {", "tests/redteam-exercise-take.spec.js", "no stray marks"]
   ].map(([name, file, from, to, spec, grep]) => ({
     name,
     file,

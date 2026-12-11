@@ -777,6 +777,12 @@ body.home-zero #pro-insights-panel {
   color: #f0c9a0;
   min-height: 1.5em;
 }
+/* Before any chord sounds the badge holds "—" (js setChordNow). It keeps its
+   space, so the first chord does not move the corner, but a lone amber dash
+   beside the clock read as a mark nobody could explain. */
+.chord-now.is-empty {
+  visibility: hidden;
+}
 
 .metrics-form {
   display: grid;
@@ -2156,6 +2162,12 @@ html[lang^="es"] .hud-bc.is-manual .mic-sens-title::after {
   font-weight: 600;
   color: #8ec8ff;
 }
+/* The octave shift still shows on its own while no chord sounds (the badge
+   itself is hidden then, see .chord-now.is-empty) */
+#chord-now.is-empty[data-oct]::after {
+  visibility: visible;
+  content: attr(data-oct) "oct";
+}
 
 /* Piano opts: fit content; never clip labels with overflow:hidden */
 .hud-br {
@@ -2529,8 +2541,9 @@ html[lang^="es"] .hud-cents-only .hud-combo strong::before {
   display: none;
 }
 /* The top-left corner of an exercise with no clock and no hold readout (a
-   speech drill: no chord badge either) was left as an empty box */
-.hud-tl:not(:has(> :not([hidden]))),
+   speech drill: no chord badge either) was left as an empty box. A badge that
+   only holds its hidden "—" does not count as something to show. */
+.hud-tl:not(:has(> :not([hidden]):not(.chord-now.is-empty))),
 .highway-stage:has(.mode-focus-live) .hud-tl:not(:has(> :not([hidden]):not(.chord-now))) {
   display: none;
 }
@@ -7483,11 +7496,22 @@ body.view-exercise .stage-coach .mode-hud,
   white-space: nowrap;
 }
 /* ...at the strip's right end, so a 44px button does not open a gap in the
-   middle of the line ("Acorde / solfeo · 0 [+1] · Canta…") */
+   middle of the line ("Acorde / solfeo · 0 [+1] · Canta…"). A .pz-row is a
+   <div> that scenes/pitch.css sets to display:flex (0,3,0, later in the
+   bundle), so an inline-flex here would lose; the float is what keeps a shown
+   row ("Otra ronda") from taking a line of its own and pushing the cue's
+   " · " to the start of the next one (s9 pitch match at 500px). */
 .stage-coach .mode-panel > .btn,
-.stage-coach .mode-panel > .controls-row {
+.stage-coach .mode-panel > .controls-row,
+.stage-coach .mode-panel > .pz-row {
   float: right;
   margin: 0 0 0.1rem 0.5rem;
+}
+/* A row whose only button waits hidden ("Otra ronda" before the round ends)
+   is nothing to show and takes no room. The .mode-panel step is needed: at
+   0,3,0 this lost to scenes/pitch.css's later .mode-panel.pz .pz-row {flex}. */
+.stage-coach .mode-panel .pz-row:not(:has(> :not([hidden]))) {
+  display: none;
 }
 .stage-coach .mode-cue {
   display: inline;

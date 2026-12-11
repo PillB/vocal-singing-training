@@ -1560,3 +1560,21 @@ Observed f13a279e2980b2fe552739e04975b647ceeb8d9b, base 339cad73481f46449470f5e6
 ## 2026-12-08 — PR #84 hosted runner mirror and home focus timing
 
 Source 13a5ee8783d1562b15378d8a400ee78fa7c03277; CI 48093950955: 58 success, 2 failure, 3 cancelled, 3 intentional release-only skips. Completion correctly rejected mutation/browser. Billing/learner/lessonsui install took 810/698/833 seconds; 110/116, 70/105, 57/64 mutants killed before 30m runner cancellation. EC2 Ubuntu mirror repeatedly stalled; browser download took seconds. Select existing HTTPS official archive when available, retain signature checks, reserve independent 18m install and 25m execution in 50m runner, partition three sets without dropping rows. Trade-offs: extra runner allocations and repeated baselines; official archive may be slower on healthy AWS. Docker alternative deferred pending browser/Node/font qualification. Artifact 16184086263 proves both home-15 tests executed focus assertions but each 40s virtual replay cost 21–34s wall time. Short startup replay plus fastForward, live-start and real ledger checks, retain both exits. This focus test no longer exercises every rendering frame; other DSP/animation suites retained. Tests: exact partition inventory, budget drift, mirror CLI, hostile URL, L83–L85. Full local checkout blocked by DNS; hosted checks and scientific/physical validation unverified. Sources: https://github.com/openclaw/openclaw/pull/200992 ; https://github.com/actions/runner-images/issues/14594 ; https://playwright.dev/docs/api/class-clock .
+
+## 2026-12-11 — Speaking catalogue rows read as plain summaries
+
+**Seen on the live site.** Six speaking lessons showed the teacher's shorthand as their row in the catalogue:
+"Grab book, rote-read same page.", "Metaphors book.", "Find out who they are.", "Prepare a persona: motivador…".
+The row is cut from the lesson's `original`, which for these six is a note to the teacher, not a line a learner can act on.
+
+**Change.** A lesson may carry a `summary` (in `js/exercises-data.js`, Spanish in `js/exercises-locale-es.js`);
+the row reads it whole where present and falls back to the clipped `original` otherwise (`summarySource` in `js/app.js`).
+The six summaries are written from each lesson's own steps. `original` is untouched, so the lesson page, the catalogue
+snapshot and every other reader of it are unchanged. Splitting the source out of `exerciseSummary` drops its
+complexity exemption (`qa/complexity-baseline.json`).
+
+**Tests.** `tests/catalog-design.spec.js` "a plain summary replaces the teacher's shorthand on the row, whole (es/en)":
+exact row text for four lessons, the row differs from the original, "Metaphors book" never shows, and a lesson
+without a summary still shows a prefix of its original. Mutant DS28 (row goes back to the original) is in the
+`designs` set. Browser spec and mutant run in CI only (no Playwright browser in the authoring sandbox).
+`npm run test:core` and `node qa/check-catalog.mjs` pass locally.

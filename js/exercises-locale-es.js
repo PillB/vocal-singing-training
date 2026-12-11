@@ -7,6 +7,7 @@
   "use strict";
   global.VT_EXERCISE_LOCALE_ES = {
   "v1-diction": {
+    "summary": "Lee una página en voz alta, exagerando boca y lengua.",
     "original": "Toma un libro, lee la misma página 5 minutos. Exagera la boca. Ritmos: 5, 6, 7, 8.",
     "research": "Exagerar la articulación amplia el rango de claridad: después el habla normal suena más limpia.",
     "steps": [
@@ -88,6 +89,7 @@
     ]
   },
   "v5-neutral-ears": {
+    "summary": "Practica un personaje y una historia de 60–90 s ante la cámara.",
     "original": "Prepara una persona (motivador, coach, amigo, educador) y pruébala. Empieza con un cumplido. También una historia. Revisa y mejora.",
     "research": "Flexibilidad de persona + historia construye presencia adaptable.",
     "steps": [
@@ -109,6 +111,7 @@
     ]
   },
   "v6-connect": {
+    "summary": "Pregunta, escucha y repite un detalle: quédate con un dato real.",
     "original": "Cómo conectar con alguien: averigua quién es.",
     "research": "La conexión empieza por curiosidad hacia la otra persona, no por rendir un monólogo.",
     "steps": [
@@ -128,6 +131,7 @@
     ]
   },
   "v7-record-review": {
+    "summary": "Grábate 5–10 min improvisando; revísalo al día siguiente.",
     "original": "Graba 5–10 min de video (tema improvisado). Espera 1 día completo. 1) Oído 2) Vista 3) Transcribe rellenos.",
     "research": "Revisar con demora da oídos más objetivos y revela rellenos que no notas al hablar.",
     "steps": [
@@ -150,6 +154,7 @@
     ]
   },
   "v8-fluency-metaphors": {
+    "summary": "Habla 1 minuto de un tema árido con una metáfora nueva.",
     "original": "Mejora la fluidez: libro de metáforas.",
     "research": "Las imágenes concretas suelen recordarse mejor que las ideas abstractas. Practicar algunas metáforas te deja frases a mano; esta app no promete que te dé más fluidez bajo presión.",
     "steps": [
@@ -168,6 +173,7 @@
     ]
   },
   "v9-12-week": {
+    "summary": "Un foco por semana; graba al final y avanza o repite.",
     "original": "Semana 1: elige UN elemento… GRABA y REVISA. Si no mejoró, continúa. Si mejoró, elige otro.",
     "research": "Practicar un solo foco a la vez suma más que intentar arreglar todo a la vez.",
     "steps": [

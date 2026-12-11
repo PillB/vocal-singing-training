@@ -73,7 +73,8 @@ function rowLines(page) {
         text: d[0]?.textContent || "",
         lines: d[0] ? Math.round(d[0].getBoundingClientRect().height / lh) : 0,
         title: VTI18n.exTitle(ex),
-        source: String(VTI18n.exField(ex, "original")).replace(/\s+/g, " ").trim()
+        source: String(VTI18n.exField(ex, "summary") || VTI18n.exField(ex, "original")).replace(/\s+/g, " ").trim(),
+        original: String(VTI18n.exField(ex, "original")).replace(/\s+/g, " ").trim()
       };
     })
   );
@@ -101,6 +102,38 @@ test.describe("Catalog rows", () => {
           }
         }
       }
+    });
+  }
+
+  // The teacher's shorthand is kept for the exercise page; a row that shows it
+  // tells a newcomer nothing ("Metaphors book.", "find out who they are").
+  // Wrong behaviour: the row is cut from `original` where a summary exists.
+  const PLAIN = {
+    es: {
+      "v1-diction": "Lee una página en voz alta, exagerando boca y lengua.",
+      "v6-connect": "Pregunta, escucha y repite un detalle: quédate con un dato real.",
+      "v8-fluency-metaphors": "Habla 1 minuto de un tema árido con una metáfora nueva.",
+      "v9-12-week": "Un foco por semana; graba al final y avanza o repite."
+    },
+    en: {
+      "v1-diction": "Read one page aloud, exaggerating lips, jaw and tongue.",
+      "v6-connect": "Ask, listen, reflect one detail: leave knowing one real fact.",
+      "v8-fluency-metaphors": "Talk 1 minute on a dry topic using one fresh metaphor.",
+      "v9-12-week": "One focus a week; record at week end, then advance or repeat."
+    }
+  };
+  for (const lang of ["es", "en"]) {
+    test(`a plain summary replaces the teacher's shorthand on the row, whole (${lang})`, async ({ page }) => {
+      await boot(page, { lang, tab: "vocal" });
+      const rows = Object.fromEntries((await rowLines(page)).map((r) => [r.id, r]));
+      for (const [id, line] of Object.entries(PLAIN[lang])) {
+        expect(rows[id], `${id} is listed`).toBeTruthy();
+        expect(rows[id].text, id).toBe(line);
+        expect(rows[id].original, `${id}: the shorthand is still there for the exercise page`).not.toBe(line);
+      }
+      expect(rows["v8-fluency-metaphors"].text).not.toMatch(lang === "es" ? /libro de metáforas/ : /Metaphors book/);
+      // A row with no summary still comes from the shorthand.
+      expect(rows["v2-volume"].text.replace(/…$/, "")).toBe(rows["v2-volume"].original.slice(0, rows["v2-volume"].text.replace(/…$/, "").length));
     });
   }
 

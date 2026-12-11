@@ -3162,6 +3162,20 @@ body.view-exercise .stage-below.is-fitted {
   animation: pulse 1.2s ease infinite;
 }
 
+/* A take that runs without the microphone it asked for: the clock or the piano go on, nothing is heard.
+   The green pulse said "listening"; a still amber dot says what is true. */
+.status-pill.live.no-mic {
+  background: rgba(240, 184, 79, 0.16);
+  border-color: rgba(240, 184, 79, 0.45);
+  color: var(--warn);
+}
+
+.status-pill.live.no-mic::before {
+  background: var(--warn);
+  box-shadow: none;
+  animation: none;
+}
+
 @keyframes pulse {
   0%,
   100% {

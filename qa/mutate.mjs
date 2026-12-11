@@ -2026,7 +2026,8 @@ export const MUTANTS = {
     ["STR1 the badge's placeholder shows again: a lone amber '—' beside the clock", "css/styles.css", ".chord-now.is-empty {\n  visibility: hidden;\n}", ".chord-now.is-empty {\n}", "tests/redteam-exercise-take.spec.js", "no stray marks"],
     ["STR2 a note never clears the empty mark, so the badge stays hidden while the piano plays", "js/app.js", "cn.classList.toggle(\"is-empty\", value === \"—\");", "cn.classList.add(\"is-empty\");", "tests/redteam-exercise-take.spec.js", "no stray marks"],
     ["STR3 the strip's button row is a block again: the cue's ' · ' starts a line of its own", "css/styles.css", ".stage-coach .controls-row,\n.stage-coach .pz-row {", ".stage-coach .controls-row {", "tests/redteam-exercise-take.spec.js", "no stray marks"],
-    ["STR4 a row whose only button is hidden still takes room in the strip", "css/styles.css", ".stage-coach .pz-row:not(:has(> :not([hidden]))) {\n  display: none;\n}", "", "tests/redteam-exercise-take.spec.js", "no stray marks"]
+    ["STR4 a row whose only button is hidden still takes room in the strip", "css/styles.css", ".stage-coach .mode-panel .pz-row:not(:has(> :not([hidden]))) {\n  display: none;\n}", "", "tests/redteam-exercise-take.spec.js", "no stray marks"],
+    ["STR5 the empty-row rule drops back to 0,3,0 and loses to the later .mode-panel.pz .pz-row", "css/styles.css", ".stage-coach .mode-panel .pz-row:not(:has(> :not([hidden]))) {", ".stage-coach .pz-row:not(:has(> :not([hidden]))) {", "tests/redteam-exercise-take.spec.js", "no stray marks"]
   ].map(([name, file, from, to, spec, grep]) => ({
     name,
     file,

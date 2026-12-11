@@ -360,6 +360,15 @@ export const MUTANTS = {
     cmd: [process.execPath, "node_modules/@playwright/test/cli.js", "test", "tests/site-version-devices.spec.js", "--project=webkit-layout", "--workers=1", "--reporter=line", "-g", "iPhone 12-16"]
   }],
   ops: [
+    // Learner copy (AGENTS.md "Learner copy"): the style gate that holds new copy to its baseline.
+    ["COPY1 the contrast frame \"not X, but Y\" passes the copy gate", "qa/check-copy-style.mjs", "{ id: \"en-not-but\", re: /\\bnot", "{ id: \"en-not-but\", re: /\\bnever-matches", "tests/node/copy-style.test.mjs", "sentence shape|planted"],
+    ["COPY2 a run of short sentences passes the copy gate", "qa/check-copy-style.mjs", "if (run >= STACCATO_RUN) return true;", "if (run > 99) return true;", "tests/node/copy-style.test.mjs", "staccato"],
+    ["COPY3 a comment is read as learner copy", "qa/check-copy-style.mjs", "  visit(ast);\n  return out;", "  visit(ast);\n  for (const c of parse(source, { ecmaVersion: \"latest\", sourceType: \"script\", comment: true }).comments) out.push(c.value);\n  return out;", "tests/node/copy-style.test.mjs", "parser"],
+    ["COPY4 the copy baseline never reports fixed copy", "qa/check-copy-style.mjs", "stale: baseline.filter((b) => !seen.has(key(b)))", "stale: []", "tests/node/copy-style.test.mjs", "planted"],
+    ["COPY5 one-word sentences are not copy again, so 'Breathe. Hold. Release.' skips the staccato check (Codex on #91)", "qa/check-copy-style.mjs", "/\\p{L}{2,}[.!?…]*\\s+\\p{L}{2,}/u", "/\\p{L}{2,}\\s+\\p{L}{2,}/u", "tests/node/copy-style.test.mjs", "one-word"],
+    ["COPY6 an exemption added beside new copy passes CI: the base revision is never compared (Codex on #91)", "qa/check-copy-style.mjs", "return current.filter((c) => !known.has(key(c)));", "return [];", "tests/node/copy-style.test.mjs", "only shrink"],
+    ["COPY7 an unresolvable base ref skips the shrink-only check", "qa/check-copy-style.mjs", "  } catch {\n    return null;\n  }", "  } catch {\n    return \"none\";\n  }", "tests/node/copy-style.test.mjs", "fails closed"],
+    ["COPY8 CI drops the copy baseline's shrink-only step", ".github/workflows/quality.yml", "        run: node qa/check-copy-style.mjs --baseline-ref \"origin/$BASE_REF\"\n", "        run: node qa/check-copy-style.mjs\n", "tests/node/copy-style.test.mjs", "base branch"],
     ["OP1 account URL is not checked against the authenticated subdomain", "workers/entitlements/scripts/deploy-main.mjs", "  verifyEndpoint(value.result?.subdomain, target);", "  // Defect: trust the configured URL.", "tests/node/deploy-main.test.mjs", "failed endpoint"],
     ["OP2 inherited environment can retarget the deployment", "workers/entitlements/scripts/deploy-main.mjs", "  verifyEnvironment(process.env);", "  // Defect: accept inherited retargeting.", "tests/node/deploy-main.test.mjs", "failed environment"],
     ["OP3 a different version annotation is accepted", "workers/entitlements/scripts/deploy-main.mjs", "if (version.id !== id || version.annotations?.[\"workers/message\"] !== message)", "if (false)", "tests/node/deploy-main.test.mjs", "unverified concurrent-after"],

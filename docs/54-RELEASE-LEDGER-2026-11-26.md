@@ -1561,6 +1561,30 @@ Observed f13a279e2980b2fe552739e04975b647ceeb8d9b, base 339cad73481f46449470f5e6
 
 Source 13a5ee8783d1562b15378d8a400ee78fa7c03277; CI 48093950955: 58 success, 2 failure, 3 cancelled, 3 intentional release-only skips. Completion correctly rejected mutation/browser. Billing/learner/lessonsui install took 810/698/833 seconds; 110/116, 70/105, 57/64 mutants killed before 30m runner cancellation. EC2 Ubuntu mirror repeatedly stalled; browser download took seconds. Select existing HTTPS official archive when available, retain signature checks, reserve independent 18m install and 25m execution in 50m runner, partition three sets without dropping rows. Trade-offs: extra runner allocations and repeated baselines; official archive may be slower on healthy AWS. Docker alternative deferred pending browser/Node/font qualification. Artifact 16184086263 proves both home-15 tests executed focus assertions but each 40s virtual replay cost 21–34s wall time. Short startup replay plus fastForward, live-start and real ledger checks, retain both exits. This focus test no longer exercises every rendering frame; other DSP/animation suites retained. Tests: exact partition inventory, budget drift, mirror CLI, hostile URL, L83–L85. Full local checkout blocked by DNS; hosted checks and scientific/physical validation unverified. Sources: https://github.com/openclaw/openclaw/pull/200992 ; https://github.com/actions/runner-images/issues/14594 ; https://playwright.dev/docs/api/class-clock .
 
+## 2026-12-11 — Voice finder: no microphone is not a refused permission
+
+Screen: "¿Cuál es tu tipo de voz?" (js/voice-finder.js), Start the test, on
+the live site (https://pillb.github.io/vocal-singing-training/, main
+cdfb6a9) in a cloud Chromium that has no audio input. Observed: "We can't use
+the microphone. The browser won't let us hear you. Allow the microphone for
+this page (the padlock…)". Expected: say no microphone was found and point
+to connecting one or choosing another input, as the exercise screen already
+does (`mic.missing.*`, js/app.js `isMicMissing`). Root cause: `startMic`
+mapped every capture failure to `micFailed("denied")`; the engine's
+`lastCaptureError` name was never read. Fix: `captureNote()` reads the
+rejection (or the engine's last capture error) and maps `NotFoundError` and
+`OverconstrainedError` to a "missing" screen, everything else unchanged.
+Shared path: the exercise notice already distinguished the two; the finder
+was the one consumer that did not. Rejected route: reuse the exercise
+notice's i18n keys, since the finder keeps its own copy table and the
+exercise text speaks of "this exercise" and the piano. Test:
+tests/voice-finder.spec.js "no microphone at all…" (es and en) asserts the
+missing title and the absence of the padlock advice, and that Try again asks
+the browser again; mutant VF66 restores the old mapping. Unverified here:
+Playwright browsers cannot be downloaded in this session, so the browser
+test and VF66 run only in CI on this PR; physical devices with an unplugged
+USB microphone are not tested.
+
 ## 2026-12-11 — The practice pill says when the mic is not listening
 
 Testing the live site with the microphone refused: the exercise kept running on its clock and piano (VG-40) while the status pill read "En vivo" with a green pulse, which reads as "listening". A take that asked for the microphone and runs without it now reads "Sin micrófono" / "No mic" with a still amber dot (`practicePillText`, `state.liveWithoutMic`, `.status-pill.live.no-mic`), through a language switch, until it stops. The notice over the stage is unchanged: it is dismissible by design (VG-40). Trade-off: "Sin micrófono" is longer than "En vivo"; the phone-fit drift test already proves a longer status word moves the picture over rather than under it. Tests: redteam-exercise-take "microphone notice" (mic none and deny, language switch, stop) and a working-mic control. Mutants NM1–NM3 in regress-ui. Browser tests and mutants run in CI only (no Playwright here).

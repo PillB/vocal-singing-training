@@ -1585,6 +1585,24 @@ Playwright browsers cannot be downloaded in this session, so the browser
 test and VF66 run only in CI on this PR; physical devices with an unplugged
 USB microphone are not tested.
 
+## 2026-12-11 — Speaking catalogue rows read as plain summaries
+
+**Seen on the live site.** Six speaking lessons showed the teacher's shorthand as their row in the catalogue:
+"Grab book, rote-read same page.", "Metaphors book.", "Find out who they are.", "Prepare a persona: motivador…".
+The row is cut from the lesson's `original`, which for these six is a note to the teacher, not a line a learner can act on.
+
+**Change.** A lesson may carry a `summary` (in `js/exercises-data.js`, Spanish in `js/exercises-locale-es.js`);
+the row reads it whole where present and falls back to the clipped `original` otherwise (`summarySource` in `js/app.js`).
+The six summaries are written from each lesson's own steps. `original` is untouched, so the lesson page, the catalogue
+snapshot and every other reader of it are unchanged. Splitting the source out of `exerciseSummary` drops its
+complexity exemption (`qa/complexity-baseline.json`).
+
+**Tests.** `tests/catalog-design.spec.js` "a plain summary replaces the teacher's shorthand on the row, whole (es/en)":
+exact row text for four lessons, the row differs from the original, "Metaphors book" never shows, and a lesson
+without a summary still shows a prefix of its original. Mutant DS28 (row goes back to the original) is in the
+`designs` set. Browser spec and mutant run in CI only (no Playwright browser in the authoring sandbox).
+`npm run test:core` and `node qa/check-catalog.mjs` pass locally.
+
 ## 2026-12-11 — The practice pill says when the mic is not listening
 
 Testing the live site with the microphone refused: the exercise kept running on its clock and piano (VG-40) while the status pill read "En vivo" with a green pulse, which reads as "listening". A take that asked for the microphone and runs without it now reads "Sin micrófono" / "No mic" with a still amber dot (`practicePillText`, `state.liveWithoutMic`, `.status-pill.live.no-mic`), through a language switch, until it stops. The notice over the stage is unchanged: it is dismissible by design (VG-40). Trade-off: "Sin micrófono" is longer than "En vivo"; the phone-fit drift test already proves a longer status word moves the picture over rather than under it. Tests: redteam-exercise-take "microphone notice" (mic none and deny, language switch, stop) and a working-mic control. Mutants NM1–NM3 in regress-ui. Browser tests and mutants run in CI only (no Playwright here).

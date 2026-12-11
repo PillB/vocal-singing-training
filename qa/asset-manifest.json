@@ -24,7 +24,7 @@
     "sha": "6d2cd87298d15518"
   },
   "css/styles.css": {
-    "v": "20261211b",
+    "v": "20261211c",
     "sha": "315e028cfeeb226a"
   },
   "js/account.js": {
@@ -56,12 +56,12 @@
     "sha": "d96695d2809b4884"
   },
   "js/bundles/core.js": {
-    "v": "e8a7b1bb057b2ca6",
-    "sha": "e8a7b1bb057b2ca6"
+    "v": "5d03bd43dbe01fc6",
+    "sha": "5d03bd43dbe01fc6"
   },
   "js/bundles/practice.js": {
-    "v": "9bcb20fa3e7bfd63",
-    "sha": "9bcb20fa3e7bfd63"
+    "v": "6f24f7e4312e000a",
+    "sha": "6f24f7e4312e000a"
   },
   "js/experiments-config.js": {
     "v": "20261121a",

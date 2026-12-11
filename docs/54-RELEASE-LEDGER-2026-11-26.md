@@ -1584,3 +1584,52 @@ the browser again; mutant VF66 restores the old mapping. Unverified here:
 Playwright browsers cannot be downloaded in this session, so the browser
 test and VF66 run only in CI on this PR; physical devices with an unplugged
 USB microphone are not tested.
+
+## 2026-12-11 — CI failures on PRs 88 to 98: causes and guards
+
+Read every failed job of the latest run of PRs 88 to 98 and of 18 runs on main
+(30 November to 11 December), with logs and annotations. Grouped by cause:
+
+- Real defects in two PRs, fixed on their branches: PR #92's new test clicked
+  `#btn-lang` at 390 px, where it sits in the closed "Más" menu (browser (4),
+  mutation (toast)); PR #93's empty-row rule (0,3,0) came before
+  scenes/pitch.css's `.mode-panel.pz .pz-row {display:flex}` (0,3,0) in the
+  bundle and never applied (browser (4)).
+- apt: `playwright install --with-deps` failed with exit code 100 because
+  `packages.microsoft.com` answered 403 to its InRelease (PR #96, mutation
+  (pricing)). Playwright installs Ubuntu packages only. Change:
+  `qa/ci-apt-mirrors.sh` sets aside every source in
+  /etc/apt/sources.list.d that names a URI outside the Ubuntu archive or the
+  runner's mirror list, before apt-get update runs. Rejected: retrying the
+  install step (repeats a 403 at full cost and hides other install failures;
+  this ledger already rejected blanket retries on 2026-12-08).
+- Voice finder, "a type picked by hand before the take…" (main 4607df7 and
+  PR #93, browser (6)): failed at two different lines waiting for the teacher
+  question. The question is asked only for a "labelled" or "unclear" result,
+  and the take's notes are played in real time, so on a busy runner they can
+  come out too short to measure. Change: the test now states the take's status
+  and band at once instead of waiting 60 s. This is a diagnosis, not a fix: a
+  lasting fix feeds the take's frames deterministically, which is a larger
+  change to the suite's audio harness.
+- "laptop: open panels and the scroll position stay" (main 0e54ab2,
+  integration-focus): the page read 43 px after one scroll 300 ms after the
+  panels opened. Change: the setup scroll repeats until it holds past 300 px
+  (expect.poll, 10 s); the language switch under test is unchanged.
+- WebKit, not fixed: `session-sets.spec.js:193` Escape then reopen
+  (safari-layout (1), PR #94 and main 1421c88) and
+  `practice-hidden-time.spec.js:969` Stop not taken while the page clock is
+  paused (safari-audio, PR #97). Neither PR touches that code; the mechanism
+  needs the Playwright traces, which this session cannot download.
+- Infrastructure, no code change: macOS arm64 jobs "not acquired by Runner of
+  type hosted" (4 main runs; ci-completion already names it and the remedy is a
+  re-run), and queue starvation: eleven PRs pushed within minutes, about 70
+  jobs each, against the free plan's 20 concurrent jobs, left jobs queued for
+  up to 4.5 hours. Pushing PR updates in smaller batches avoids it; gating the
+  mutation sets behind contracts would also save runners but reverses the
+  2026-12-08 decision to keep suites independent, so it is left to the owner.
+
+Tests: tests/node/ci-apt-mirrors.test.mjs (deb and deb822 sources, a
+lookalike host, a mixed file, the real CLI on a temp directory, the script's
+order and fail-closed call); mutants APT1 to APT4, all killed locally. The two
+browser changes run only in CI (Playwright browsers cannot be downloaded in
+this session).

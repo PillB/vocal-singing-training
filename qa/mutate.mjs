@@ -386,6 +386,11 @@ export const MUTANTS = {
     ["OP19 the deploy does not stamp the commit it deploys", "workers/entitlements/scripts/deploy-main.mjs", "  config.vars = { ...config.vars, SOURCE_SHA: sha };\n", "", "tests/node/deploy-main.test.mjs", "exact-main integration"],
     ["OP20 a live Worker naming another commit passes the deploy", "workers/entitlements/scripts/deploy-main.mjs", "|| health.sourceSha !== sha)", ")", "tests/node/deploy-main.test.mjs", "unverified source-stale"],
     ["OP21 no stamp on either side counts as the same commit", "workers/entitlements/scripts/deploy-main.mjs", "if (!/^[0-9a-f]{40}$/.test(sha || \"\") || health.sourceSha !== sha)", "if (health.sourceSha !== sha)", "tests/node/deploy-main.test.mjs", "very commit deployed"],
+    // packages.microsoft.com answered 403 and apt-get update failed the browser install (PR #96, 2026-12-11).
+    ["APT1 every apt source is kept, packages.microsoft.com too", "qa/ci-apt-mirrors.mjs", "sourceUris(text).some((uri) => !isUbuntuUri(uri))", "sourceUris(text).some(() => false)", "tests/node/ci-apt-mirrors.test.mjs", "third-party"],
+    ["APT2 a lookalike host ending in ubuntu.com.evil.example passes as Ubuntu", "qa/ci-apt-mirrors.mjs", "const m = uri.match(/^https?:\\/\\/([^/:]+)(?:[:/]|$)/);", "const m = uri.match(/^https?:\\/\\/([^/:]+\\.ubuntu\\.com)/);", "tests/node/ci-apt-mirrors.test.mjs", "outside the Ubuntu archive"],
+    ["APT3 the CI script lists third-party sources and keeps them", "qa/ci-apt-mirrors.sh", "    sudo mv \"$source\" \"$source.disabled-by-ci\"\n", "", "tests/node/ci-apt-mirrors.test.mjs", "sets aside"],
+    ["APT4 any file in sources.list.d counts as an apt source", "qa/ci-apt-mirrors.mjs", ".filter((n) => /\\.(?:list|sources)$/.test(n))", "", "tests/node/ci-apt-mirrors.test.mjs", "third-party files"],
     ["OP22 /v1/health repeats whatever SOURCE_SHA holds", "workers/entitlements/src/index.js", "sourceSha: /^[0-9a-f]{40}$/.test(String(env.SOURCE_SHA || \"\")) ? env.SOURCE_SHA : null", "sourceSha: env.SOURCE_SHA || null", "workers/entitlements/test/router.test.mjs", "health names the commit"]
   ].map(([name, file, from, to, spec, pattern]) => ({ name, file, from, to, cmd: node(["--test-name-pattern", pattern, spec]) })),
   curriculum: [

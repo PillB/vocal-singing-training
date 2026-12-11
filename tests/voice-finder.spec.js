@@ -1000,6 +1000,18 @@ test.describe("the teacher question and the served anchors", () => {
     if (changing) await page.locator('#vtype [data-vt="flag"][data-group="changing"]').click();
     await page.locator('#vtype [data-vt="begin"]').click();
     await runSteps(page, singer, ["speak", "glide", "song"]);
+    await expectAsks(page);
+  }
+
+  /**
+   * The teacher question is asked only for a "labelled" or "unclear" result. The take's notes are played in real
+   * time, so on a busy runner the two held notes can come out too short to measure a band; the next step then
+   * waited 60 s for a question that was never coming (main 4607df7 and PR #93, browser (6)). Say what the take
+   * produced instead.
+   */
+  async function expectAsks(page) {
+    const r = (await state(page)).result || {};
+    expect(["labelled", "unclear"], `the take produced status "${r.status}" (band ${JSON.stringify(r.band)}), which never asks; on CI this means the played notes were not measured, not that the question is broken`).toContain(r.status);
   }
 
   test("after a measured take, the teacher's type goes with the take's notes, once; a kept result never asks", async ({ page }) => {
@@ -1012,6 +1024,7 @@ test.describe("the teacher question and the served anchors", () => {
     await answer(page, "25+", "none");
     await page.locator('#vtype [data-vt="begin"]').click();
     await runSteps(page, "baritone");
+    await expectAsks(page);
     const s = await state(page);
     // The break the result names, as the result screen states it (a siren heard under load may name none: then none goes).
     const brk = await page.evaluate((r) => window.VTVoiceType.shiftNote(r), s.result);

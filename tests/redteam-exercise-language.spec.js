@@ -629,9 +629,19 @@ test.describe("a language switch on an exercise that has not started", () => {
       await seed(page, { lang: "es" });
       await openEx(page, "s9-pitch-match");
       for (const p of panels) await page.click(`#btn-toggle-${p}`);
-      await settle(page, 300);
-      await page.evaluate(() => scrollTo({ top: 700, behavior: "instant" }));
-      await settle(page, 300);
+      // Setup, not the check: the page must hold a scroll past 300 px before the switch. One scroll 300 ms
+      // after opening the panels read 43 px on main 0e54ab2's run (the page still growing, or scrolled back),
+      // so the scroll is repeated until it holds; the language switch below is what is tested.
+      await expect
+        .poll(
+          async () => {
+            await page.evaluate(() => scrollTo({ top: 700, behavior: "instant" }));
+            await settle(page, 300);
+            return page.evaluate(() => Math.round(scrollY));
+          },
+          { message: "the page never held a scroll past 300 px before the language switch", timeout: 10000 }
+        )
+        .toBeGreaterThan(300);
       const st = () =>
         page.evaluate(() => ({
           guide: document.querySelector("#btn-toggle-guide").getAttribute("aria-expanded"),

@@ -1561,6 +1561,30 @@ Observed f13a279e2980b2fe552739e04975b647ceeb8d9b, base 339cad73481f46449470f5e6
 
 Source 13a5ee8783d1562b15378d8a400ee78fa7c03277; CI 48093950955: 58 success, 2 failure, 3 cancelled, 3 intentional release-only skips. Completion correctly rejected mutation/browser. Billing/learner/lessonsui install took 810/698/833 seconds; 110/116, 70/105, 57/64 mutants killed before 30m runner cancellation. EC2 Ubuntu mirror repeatedly stalled; browser download took seconds. Select existing HTTPS official archive when available, retain signature checks, reserve independent 18m install and 25m execution in 50m runner, partition three sets without dropping rows. Trade-offs: extra runner allocations and repeated baselines; official archive may be slower on healthy AWS. Docker alternative deferred pending browser/Node/font qualification. Artifact 16184086263 proves both home-15 tests executed focus assertions but each 40s virtual replay cost 21–34s wall time. Short startup replay plus fastForward, live-start and real ledger checks, retain both exits. This focus test no longer exercises every rendering frame; other DSP/animation suites retained. Tests: exact partition inventory, budget drift, mirror CLI, hostile URL, L83–L85. Full local checkout blocked by DNS; hosted checks and scientific/physical validation unverified. Sources: https://github.com/openclaw/openclaw/pull/200992 ; https://github.com/actions/runner-images/issues/14594 ; https://playwright.dev/docs/api/class-clock .
 
+## 2026-12-11 — Voice finder: no microphone is not a refused permission
+
+Screen: "¿Cuál es tu tipo de voz?" (js/voice-finder.js), Start the test, on
+the live site (https://pillb.github.io/vocal-singing-training/, main
+cdfb6a9) in a cloud Chromium that has no audio input. Observed: "We can't use
+the microphone. The browser won't let us hear you. Allow the microphone for
+this page (the padlock…)". Expected: say no microphone was found and point
+to connecting one or choosing another input, as the exercise screen already
+does (`mic.missing.*`, js/app.js `isMicMissing`). Root cause: `startMic`
+mapped every capture failure to `micFailed("denied")`; the engine's
+`lastCaptureError` name was never read. Fix: `captureNote()` reads the
+rejection (or the engine's last capture error) and maps `NotFoundError` and
+`OverconstrainedError` to a "missing" screen, everything else unchanged.
+Shared path: the exercise notice already distinguished the two; the finder
+was the one consumer that did not. Rejected route: reuse the exercise
+notice's i18n keys, since the finder keeps its own copy table and the
+exercise text speaks of "this exercise" and the piano. Test:
+tests/voice-finder.spec.js "no microphone at all…" (es and en) asserts the
+missing title and the absence of the padlock advice, and that Try again asks
+the browser again; mutant VF66 restores the old mapping. Unverified here:
+Playwright browsers cannot be downloaded in this session, so the browser
+test and VF66 run only in CI on this PR; physical devices with an unplugged
+USB microphone are not tested.
+
 ## 2026-12-11 — Stray marks on a phone's stage
 
 Found on the live site at 500px (s9 pitch match, before Empezar). The chord badge in the stage corner showed its placeholder "—" in amber beside "Tiempo 08:00", and the coach strip's cue opened a line of its own with a dangling " · ". Root causes: the badge has no empty state, so the placeholder text was the only way to say "no chord yet"; and pitch match's `.pz-row` is a `<div>`, the one block box in a strip whose other parts are inline, so even with its only button hidden it broke the line before the cue's separator. Fix: `setChordNow` is now the one writer of the badge and marks the placeholder `is-empty` (hidden with `visibility`, so it keeps its space and the first chord does not move the corner; the octave label still shows); the top-left corner with nothing else in it hides as it already did for speech drills. In the strip a `.pz-row` is inline-flex like `.controls-row`, floats right like it, and takes no room while every child is hidden. Trade-off stated: the badge text stays "—" because three existing cases read it, so the fix is a class, not new text. Test: `tests/redteam-exercise-take.spec.js` "no stray marks on a phone's stage" at 390 and 500px; mutants STR1–4 (designs set, which takes a spec and a title). Browsers cannot be downloaded in this sandbox, so the test and the mutants are judged in CI.

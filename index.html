@@ -64,7 +64,7 @@
     <link rel="preload" href="js/boot-head.js?v=20261207c" as="script" />
     <link rel="preload" href="js/site-version.js?v=20261113a" as="script" />
     <link rel="preload" href="js/billing-config.js?v=20261130a" as="script" />
-    <link rel="preload" href="js/bundles/core.js?v=5e62192c254fdaa1" as="script" />
+    <link rel="preload" href="js/bundles/core.js?v=18dbd208f9e7a6c5" as="script" />
     <script src="js/boot-head.js?v=20261207c"></script>
     <!-- In <head> and not deferred: it paints the visitor's design of the site
          before the first frame. A file, because the policy above allows no
@@ -423,7 +423,7 @@
                 <span class="status-pill" id="practice-status" data-i18n="practice.ready">Tiempo</span>
                 <span class="timer-display" id="timer-display">05:00</span>
                 <span class="hold-live" id="hold-display" hidden title="Sostenido" data-i18n-title="piano.holdTitle">↓0.0s</span>
-                <span class="chord-now is-empty" id="chord-now">—</span>
+                <span class="chord-now" id="chord-now">—</span>
               </div>
               <div class="hud-corner hud-tm" id="hud-prog-bar" hidden>
                 <label class="hud-prog-field" for="sel-progression">
@@ -1383,10 +1383,10 @@
          absent gate as permission. -->
     <script>window.VT_REGION_REQUIRED = true;</script>
     <script src="js/billing-config.js?v=20261130a"></script>
-    <script src="js/bundles/core.js?v=5e62192c254fdaa1"></script>
+    <script src="js/bundles/core.js?v=18dbd208f9e7a6c5"></script>
     <!-- The exercise runtime (the modes, their scenes and the pitch
          visualizer): never run by the parser. js/runtime-loader.js fetches it
          once the app is ready, or as soon as an exercise is opened. -->
-    <template id="vt-lazy-practice"><script src="js/bundles/practice.js?v=6eeb415b156069f6"></script></template>
+    <template id="vt-lazy-practice"><script src="js/bundles/practice.js?v=13d272c59c242db7"></script></template>
   </body>
 </html>

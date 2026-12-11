@@ -1664,3 +1664,10 @@ the "never asked: under 16" and "a voice still changing" tests every time,
 since those takes are "developing" by design. The helper now fails only on an
 unmeasured take ("insufficient" or none), and the teacher-question test alone
 also requires "labelled" or "unclear".
+
+CI follow-up (node-mutation (ops) on 51b5866): APT6 survived on the runner
+and was killed here. Its planted condition read /etc/apt/apt-mirrors.txt,
+which every GitHub runner has and this sandbox does not, so on the runner the
+mutant changed nothing. The mutant now reads the same overridable path the
+script does. Checked by writing a mirror file at the default path here: the
+old mutant survives, the new one and APT1 to APT7 are killed.

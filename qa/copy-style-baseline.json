@@ -1,0 +1,487 @@
+[
+  {
+    "file": "js/i18n.js",
+    "pattern": "es-tail-no",
+    "text": "Menos de 30 personas en alguna versión: mira los intervalos, no el valor p."
+  },
+  {
+    "file": "js/i18n.js",
+    "pattern": "es-tail-no",
+    "text": "Califica después de practicar. Las notas son una brújula, no un juicio."
+  },
+  {
+    "file": "js/i18n.js",
+    "pattern": "es-tail-no",
+    "text": "El puntaje es un 0–10 amable que sale de tus autoevaluaciones y de tus números frente a las metas del ejercicio. Es una brújula de práctica, no una nota de talento."
+  },
+  {
+    "file": "js/i18n.js",
+    "pattern": "en-tail-not",
+    "text": "You can still pay from this browser. Your Pro will be kept only in it: to move it to your account, sign in later from this same browser, not from another browser or device."
+  },
+  {
+    "file": "js/i18n.js",
+    "pattern": "en-tail-not",
+    "text": "You can still pay from this browser. Your Pro will be kept only in it: to move it to your account, sign in later from this same browser, not from another browser or device. To cancel, use the link Creem emails you after every payment, or write to us."
+  },
+  {
+    "file": "js/i18n.js",
+    "pattern": "en-tail-not",
+    "text": "You can still pay from this browser. Your Pro will be kept only in it: to move it to your account, sign in later from this same browser, not from another browser or device. To cancel, go to your Mercado Pago account, under subscriptions, or write to us."
+  },
+  {
+    "file": "js/i18n.js",
+    "pattern": "en-tail-not",
+    "text": "Fewer than 30 people in some version: read the intervals, not the p-value."
+  },
+  {
+    "file": "js/i18n.js",
+    "pattern": "en-tail-not",
+    "text": "Use stanzas you know. Practice with piano, not full copyrighted tracks."
+  },
+  {
+    "file": "js/i18n.js",
+    "pattern": "en-tail-not",
+    "text": "Rate after practice. Scores are a compass, not a judgment."
+  },
+  {
+    "file": "js/i18n.js",
+    "pattern": "en-tail-not",
+    "text": "Score is a friendly 0–10 derived from your self-ratings and logged numbers vs. exercise targets. It is a practice compass, not a talent grade."
+  },
+  {
+    "file": "js/exercises-data.js",
+    "pattern": "en-tail-not",
+    "text": "Only moving lips, not tongue tip"
+  },
+  {
+    "file": "js/exercises-data.js",
+    "pattern": "en-tail-not",
+    "text": "Loudness is one of the cues listeners use to judge how sure a speaker sounds. Aim for a voice that is easy to hear and steady to the end of the phrase: not fading away, not shouting."
+  },
+  {
+    "file": "js/exercises-data.js",
+    "pattern": "en-tail-not",
+    "text": "Steady support from the body, not throat push."
+  },
+  {
+    "file": "js/exercises-data.js",
+    "pattern": "en-tail-not",
+    "text": "Stop if you feel strain — this is control, not volume contests."
+  },
+  {
+    "file": "js/exercises-data.js",
+    "pattern": "en-tail-not",
+    "text": "Gently stick your tongue out (comfortable stretch, not pain)."
+  },
+  {
+    "file": "js/exercises-data.js",
+    "pattern": "en-tail-not",
+    "text": "Connection starts with curiosity about the other person, not performance."
+  },
+  {
+    "file": "js/exercises-data.js",
+    "pattern": "en-tail-not",
+    "text": "Filler words are data, not moral failure."
+  },
+  {
+    "file": "js/exercises-data.js",
+    "pattern": "en-tail-not",
+    "text": "Do 3 rounds. Aim for fewer fillers each round, not perfection."
+  },
+  {
+    "file": "js/exercises-data.js",
+    "pattern": "en-tail-not",
+    "text": "Change melody on meaning, not randomly."
+  },
+  {
+    "file": "js/exercises-data.js",
+    "pattern": "en-tail-not",
+    "text": "Projection comes from support + intention, not throat squeeze."
+  },
+  {
+    "file": "js/exercises-data.js",
+    "pattern": "en-tail-not",
+    "text": "Match volume to emotional peak, not random loudness."
+  },
+  {
+    "file": "js/exercises-data.js",
+    "pattern": "en-tail-not",
+    "text": "Gestures that match what you say help listeners understand you, and moving your hands may also help you find your words. Keep them in time with the meaning, not constant."
+  },
+  {
+    "file": "js/exercises-data.js",
+    "pattern": "en-tail-not",
+    "text": "Gestures slightly before or with the word, not after."
+  },
+  {
+    "file": "js/exercises-data.js",
+    "pattern": "en-tail-not",
+    "text": "Thinking silence is professional, not weak."
+  },
+  {
+    "file": "js/exercises-data.js",
+    "pattern": "en-tail-not",
+    "text": "Memorable stories emphasize the peak emotional turn, not every detail. Setup is short; the turn is vivid; the point is clear."
+  },
+  {
+    "file": "js/exercises-data.js",
+    "pattern": "en-tail-not",
+    "text": "Practice in the mirror: chin level, not tucked."
+  },
+  {
+    "file": "js/exercises-data.js",
+    "pattern": "en-tail-not",
+    "text": "People tend to bring their pace and energy closer to the person they talk to, and listeners often respond well to it. Matching, then leading slightly, is a coaching habit to try, not a proven charisma formula."
+  },
+  {
+    "file": "js/exercises-data.js",
+    "pattern": "en-tail-not",
+    "text": "Making sound through a straw is a “semi-occluded vocal tract” exercise: the mouth stays half closed. A review of 53 studies of adults without voice training (Apfelbach & Guzmán, 2024) found that such exercises tend to lower the pressure needed to start the voice and the effort felt; how long that lasts was rarely measured. In the trial that compared a tube programme against other exercises in 20 people with voice problems (Kapsner-Smith et al., 2015), every tube exercise was done through the tube, the “reading” too. Saying the sentence aloud straight afterwards is this app's own step: that trial did not test it. It is practice, not treatment."
+  },
+  {
+    "file": "js/exercises-data.js",
+    "pattern": "en-tail-not",
+    "text": "In a randomised trial of 114 healthy adults who had used their voices heavily for an hour, five minutes of quiet followed by five of sound through a straw brought the voice back better than ten minutes of quiet alone (Peng et al., 2026). It is one study with short-term measures, and it did not test whether a cool-down prevents voice problems. In another study, 90% of the recovery from two hours of reading aloud came within 4 to 6 hours, and all of it by 12 to 18 hours (Hunter & Titze, 2009). It is practice, not treatment."
+  },
+  {
+    "file": "js/exercises-data.js",
+    "pattern": "en-tail-not",
+    "text": "Slow down by pausing, not by stretching every word."
+  },
+  {
+    "file": "js/exercises-data.js",
+    "pattern": "en-tail-not",
+    "text": "The Vocal Function Exercises (Stemple et al., 1994) are a set of voice exercises. Two small studies in healthy voices, both by the team that created them, measured how long people could hold a sound. In 35 women, it rose over four weeks in the group that did the exercises; a placebo group and a group that did nothing showed no clear change, and the published summary reports no direct test between the groups (Stemple et al., 1994). In 28 women repeating each exercise once, twice or four times per session, with no group that did none, it rose on the practised sound itself (Bane et al., 2019).\n\nIn both, the long sound and the five notes were held as long as people could. Here you stop while it is still easy, which neither study tested. Two later small trials by the same team hint that holding to the limit, rather than to each person's starting best (Bane et al., 2025b), and aiming at a time goal set at each person's calculated maximum (Bane et al., 2025a) each add to the gain, though their differences could be chance. The ten-second target this drill shows is an easy reference, not that goal.\n\nNone of 21 studies in a review reported harm to the voice (Angadi et al., 2019). Holding a sound is a voice task, which is not the same as everyday speaking. Reviews of prevention trials, in teachers and others who use their voice at work, found no reliable evidence that voice training prevents voice problems (Ruotsalainen et al., 2007, updated 2010; Ramos et al., 2025). On how long a sound is held, the trials in the older review gave mixed results, and the newer review found no clear difference from teachers who did not train."
+  },
+  {
+    "file": "js/exercises-data.js",
+    "pattern": "en-tail-not",
+    "text": "Some teachers use a short, soft fry to find a gentle onset before a clear tone; the support for it is teaching experience, not trials. Keep the fry brief and quiet and the air steady, and stop if your throat tightens."
+  },
+  {
+    "file": "js/exercises-data.js",
+    "pattern": "en-tail-not",
+    "text": "Inhale gently through the nose (~3 seconds) — enough air, not a huge gasp."
+  },
+  {
+    "file": "js/exercises-data.js",
+    "pattern": "en-tail-not",
+    "text": "Fry is a finder for closure, not the artistic goal."
+  },
+  {
+    "file": "js/exercises-data.js",
+    "pattern": "en-tail-not",
+    "text": "Transfer: after resting, sing a soft /A/ for 3–5 comfortable seconds; compare ease, not maximum duration."
+  },
+  {
+    "file": "js/exercises-data.js",
+    "pattern": "en-tail-not",
+    "text": "Coordinate breath, clear tone, and intonation on a major scale with /A/ and piano — ease, not forced volume."
+  },
+  {
+    "file": "js/exercises-data.js",
+    "pattern": "en-tail-not",
+    "text": "The moving rib line is an illustration, not a reading from your body."
+  },
+  {
+    "file": "js/exercises-data.js",
+    "pattern": "en-tail-not",
+    "text": "Find the instant just before a yawn and stop there; that is the position, not the yawn itself."
+  },
+  {
+    "file": "js/exercises-data.js",
+    "pattern": "en-tail-not",
+    "text": "The opening comes from surprise, not from force — a forced jaw is tension, not space."
+  },
+  {
+    "file": "js/exercises-data.js",
+    "pattern": "en-tail-not",
+    "text": "A classical singer uses this obviously, pop uses it moderately — you are building the option, not one fixed sound."
+  },
+  {
+    "file": "js/exercises-data.js",
+    "pattern": "en-tail-not",
+    "text": "Speak a low phrase with body, for example 'Buenas noches, mucho gusto', not your everyday voice."
+  },
+  {
+    "file": "js/exercises-data.js",
+    "pattern": "en-tail-not",
+    "text": "Explore an easy oral resonance; soft-palate position changes nasality, not pitch accuracy by itself."
+  },
+  {
+    "file": "js/exercises-data.js",
+    "pattern": "en-tail-not",
+    "text": "In this class an exaggerated nasal sound is used to find the upper resonance area quickly. The exaggeration is the finder, not the final tone: once the place is found the sound is balanced back. “Mask” and “placement” are sensations, not places the sound goes."
+  },
+  {
+    "file": "js/exercises-data.js",
+    "pattern": "en-tail-not",
+    "text": "Notice buzzing sensations around the face. Treat them as a cue for tone colour, not where sound literally travels."
+  },
+  {
+    "file": "js/exercises-data.js",
+    "pattern": "en-tail-not",
+    "text": "It is supposed to sound ugly at this stage — the exercise is a finder, not the sound you will perform with."
+  },
+  {
+    "file": "js/exercises-data.js",
+    "pattern": "en-isnt-its",
+    "text": "A high note is not a pushed middle note — it is another placement. The N carries the sound into the mask, and building the note at minimum pressure first is what stops the reflex to squeeze, over-pressurise or shout."
+  },
+  {
+    "file": "js/exercises-data.js",
+    "pattern": "en-tail-not",
+    "text": "Position first, power second: force becomes an expressive choice, not a requirement."
+  },
+  {
+    "file": "js/exercises-data.js",
+    "pattern": "en-tail-not",
+    "text": "Think firetruck slide — smooth, not stepped."
+  },
+  {
+    "file": "js/exercises-data.js",
+    "pattern": "en-tail-not",
+    "text": "Phonate a soft /u/-like tone with lips gently sealed around the straw; let air exit through it, not through the nose."
+  },
+  {
+    "file": "js/exercises-data.js",
+    "pattern": "en-tail-not",
+    "text": "Compare a brief sung phrase before and after; benefits are individual, not guaranteed."
+  },
+  {
+    "file": "js/exercises-data.js",
+    "pattern": "en-tail-not",
+    "text": "Optional: warm up with a few easy SH sounds, not a maximum-duration challenge."
+  },
+  {
+    "file": "js/exercises-data.js",
+    "pattern": "en-tail-not",
+    "text": "Repeat twice with steady comfort; the timer reports detected sound or Space input, not actual airflow."
+  },
+  {
+    "file": "js/exercises-data.js",
+    "pattern": "en-tail-not",
+    "text": "Legato: connect notes with air, not glottal hits."
+  },
+  {
+    "file": "js/exercises-data.js",
+    "pattern": "en-tail-not",
+    "text": "Volume change from support, not throat squeeze."
+  },
+  {
+    "file": "js/exercises-data.js",
+    "pattern": "en-tail-not",
+    "text": "On a 3-note pattern, sing staccato (short, easy, not punched)."
+  },
+  {
+    "file": "js/exercises-data.js",
+    "pattern": "en-tail-not",
+    "text": "Staccato = bounce of air, not throat slap."
+  },
+  {
+    "file": "js/exercises-data.js",
+    "pattern": "en-tail-not",
+    "text": "The Vocal Function Exercises (Stemple et al., 1994) are a set of voice exercises. Three small studies in healthy voices, all by the team that created them, measured how long people could hold a sound. In 35 women, it rose in the group that did the exercises; a placebo group and a group that did nothing showed no clear change, and the published summary reports no direct test between the groups (Stemple et al., 1994). In 20 singing students split into two groups of 10, not said to be at random, it rose in those who did them, and the summary gives no result for the others (Sabol et al., 1995). In women repeating each exercise once, twice or four times per session, with no group that did none, it rose on the practised sound itself (Bane et al., 2019).\n\nIn all three, the long note and the five notes were held as long as people could. Here you stop while it is still easy, which none of them tested. Two later small trials by the same team hint that holding to the limit, rather than to each person's starting best (Bane et al., 2025b), and aiming at a time goal set at each person's calculated maximum (Bane et al., 2025a) each add to the gain, though their differences could be chance. The ten-second target this drill shows is an easy reference, not that goal.\n\nNone of 21 studies in a review reported harm to the voice (Angadi et al., 2019). Holding a note is a voice task, which is not the same as singing better, and this app does not promise a wider range."
+  },
+  {
+    "file": "js/exercises-data.js",
+    "pattern": "en-tail-not",
+    "text": "If the notes sit too high or too low, move the octave before you start: the exercise should feel comfortable, not textbook."
+  },
+  {
+    "file": "js/exercises-data.js",
+    "pattern": "en-tail-not",
+    "text": "In class, the hum on M is the first scale of the day: lips closed, a buzz at the front of the face, and a voice that closes gently instead of pushing. Going softer, not louder, is the rule. The microphone hears pitch, steadiness and relative level. It cannot see the vocal folds or the airflow, so how the voice closes and how much pressure is behind it stays your teacher's ear and your own sensation, not a number here."
+  },
+  {
+    "file": "js/exercises-data.js",
+    "pattern": "en-tail-not",
+    "text": "The class moves from the closed hum to an open vowel on the same note: M keeps the gentle closure, A lets the sound out. The skill is opening the mouth without the pitch jumping or the voice getting louder by force. The microphone hears pitch, steadiness and relative level. It cannot see the vocal folds or the airflow, so how the voice closes and how much pressure is behind it stays your teacher's ear and your own sensation, not a number here."
+  },
+  {
+    "file": "js/exercises-data.js",
+    "pattern": "en-tail-not",
+    "text": "Keep the buzz of the M in the A: open the mouth, not the throat."
+  },
+  {
+    "file": "js/exercises-data.js",
+    "pattern": "en-tail-not",
+    "text": "Think of the A as an I with more room, not a new sound."
+  },
+  {
+    "file": "js/exercises-data.js",
+    "pattern": "en-tail-not",
+    "text": "If the meter says louder, sing the bright one softer, not the neutral one louder."
+  },
+  {
+    "file": "js/exercises-data.js",
+    "pattern": "en-tail-not",
+    "text": "The class closed by taking the work into a song: the same line sung neutral, then with the forward, brighter colour of the twang and the space of the I to A, at the same loudness. A deep, narrative voice carries by colour and clarity, not by force. Record both, listen back level-matched, and keep the one that carries better without costing more."
+  },
+  {
+    "file": "js/exercises-locale-es.js",
+    "pattern": "es-tail-no",
+    "text": "Mover solo los labios, no la punta de la lengua"
+  },
+  {
+    "file": "js/exercises-locale-es.js",
+    "pattern": "es-tail-no",
+    "text": "Para si hay esfuerzo: esto es control, no un concurso de volumen."
+  },
+  {
+    "file": "js/exercises-locale-es.js",
+    "pattern": "es-tail-no",
+    "text": "Los rellenos son datos, no un fallo moral."
+  },
+  {
+    "file": "js/exercises-locale-es.js",
+    "pattern": "es-tail-no",
+    "text": "Haz 3 rondas. Busca menos rellenos cada vez, no la perfección."
+  },
+  {
+    "file": "js/exercises-locale-es.js",
+    "pattern": "es-tail-no",
+    "text": "Las personas tienden a acercar su ritmo y su energía a los de quien les habla, y suele recibirse bien. Igualar y luego guiar un poco es un hábito de coaching para probar, no una fórmula probada de carisma."
+  },
+  {
+    "file": "js/exercises-locale-es.js",
+    "pattern": "es-no-es-es",
+    "text": "Emparejar no es imitar; es acercarte sin caricatura."
+  },
+  {
+    "file": "js/exercises-locale-es.js",
+    "pattern": "es-tail-no",
+    "text": "Inhala suave por la nariz (~3 s): aire suficiente, no un jadeo grande."
+  },
+  {
+    "file": "js/exercises-locale-es.js",
+    "pattern": "es-tail-no",
+    "text": "El fry es un buscador de cierre, no el objetivo artístico."
+  },
+  {
+    "file": "js/exercises-locale-es.js",
+    "pattern": "es-tail-no",
+    "text": "Prueba un SH suave y parejo durante 5 s; los peldaños más largos son opcionales, no una competencia."
+  },
+  {
+    "file": "js/exercises-locale-es.js",
+    "pattern": "es-tail-no",
+    "text": "La línea de costillas es una ilustración, no una lectura de tu cuerpo."
+  },
+  {
+    "file": "js/exercises-locale-es.js",
+    "pattern": "es-tail-no",
+    "text": "Busca el instante justo antes de bostezar y párate ahí: esa es la posición, no el bostezo."
+  },
+  {
+    "file": "js/exercises-locale-es.js",
+    "pattern": "es-tail-no",
+    "text": "Un cantante lírico lo usa de forma evidente y la música popular de forma moderada: estás creando la opción, no un único sonido."
+  },
+  {
+    "file": "js/exercises-locale-es.js",
+    "pattern": "es-tail-no",
+    "text": "En clase, la escala en M es la primera del día: labios cerrados, un zumbido delante en la cara y una voz que cierra con suavidad en lugar de empujar. La regla es más suave, no más fuerte. El micrófono oye la afinación, la estabilidad y el nivel relativo. No ve las cuerdas vocales ni el aire, así que cómo cierra la voz y cuánta presión hay detrás sigue siendo cosa del oído de tu profesor y de tu propia sensación, no un número de aquí."
+  },
+  {
+    "file": "js/exercises-locale-es.js",
+    "pattern": "es-tail-no",
+    "text": "La clase pasa del hum cerrado a una vocal abierta en la misma nota: la M mantiene el cierre suave y la A deja salir el sonido. La habilidad es abrir la boca sin que la afinación salte ni la voz suba de volumen a la fuerza. El micrófono oye la afinación, la estabilidad y el nivel relativo. No ve las cuerdas vocales ni el aire, así que cómo cierra la voz y cuánta presión hay detrás sigue siendo cosa del oído de tu profesor y de tu propia sensación, no un número de aquí."
+  },
+  {
+    "file": "js/exercises-locale-es.js",
+    "pattern": "es-tail-no",
+    "text": "Mantén el zumbido de la M en la A: abre la boca, no la garganta."
+  },
+  {
+    "file": "js/exercises-locale-es.js",
+    "pattern": "es-tail-no",
+    "text": "Si el medidor dice más fuerte, canta el brillante más suave, no el neutro más fuerte."
+  },
+  {
+    "file": "js/practice-profiles.js",
+    "pattern": "en-tail-not",
+    "text": "Pen across the teeth, resting, not bitten. One number per beat: make every consonant land."
+  },
+  {
+    "file": "js/practice-profiles.js",
+    "pattern": "en-tail-not",
+    "text": "Flat baseline first, then melody: lift key words, land each ending. Variety, not note-matching."
+  },
+  {
+    "file": "js/practice-profiles.js",
+    "pattern": "en-tail-not",
+    "text": "The hands open wide as the word arrives, not after it."
+  },
+  {
+    "file": "js/practice-profiles.js",
+    "pattern": "en-tail-not",
+    "text": "Eyes first, then a slight smile, not a fixed grin."
+  },
+  {
+    "file": "js/practice-profiles.js",
+    "pattern": "es-tail-no",
+    "text": "Primero los ojos, luego una sonrisa leve, no una sonrisa fija."
+  },
+  {
+    "file": "js/practice-profiles.js",
+    "pattern": "en-tail-not",
+    "text": "The turn: eyes open and brows up with the word, not two seconds after it."
+  },
+  {
+    "file": "js/practice-profiles.js",
+    "pattern": "en-tail-not",
+    "text": "I–E–A–O–U on one pitch. The vowel changes shape, not the space."
+  },
+  {
+    "file": "js/practice-profiles.js",
+    "pattern": "es-tail-no",
+    "text": "I–E–A–O–U en una sola nota. La vocal cambia de forma, no el espacio."
+  },
+  {
+    "file": "js/practice-profiles.js",
+    "pattern": "en-tail-not",
+    "text": "I opens into A on the same note, with no extra volume. Space, not volume."
+  },
+  {
+    "file": "js/practice-profiles.js",
+    "pattern": "en-tail-not",
+    "text": "Teach the app your neutral Ney, then sing a bright one at the same level. Brighter, not louder."
+  },
+  {
+    "file": "js/voice-finder.js",
+    "pattern": "es-tail-no",
+    "text": "Cinco pasos cortos, unos 4 minutos. Medimos dónde se mueve tu voz con comodidad y te decimos a qué voces clásicas se parece. Es una estimación honesta, no un diagnóstico."
+  },
+  {
+    "file": "js/voice-finder.js",
+    "pattern": "es-tail-no",
+    "text": "Con la voz ronca o cansada la prueba mediría el cansancio, no tu voz. Descansa y vuelve cuando esté bien."
+  },
+  {
+    "file": "js/voice-finder.js",
+    "pattern": "en-tail-not",
+    "text": "Five short steps, about 4 minutes. We measure where your voice moves comfortably and tell you which classical voices it resembles. An honest estimate, not a diagnosis."
+  },
+  {
+    "file": "js/voice-finder.js",
+    "pattern": "en-tail-not",
+    "text": "We don't ask whether you're a man or a woman: classical names describe where a voice moves, not who has it."
+  },
+  {
+    "file": "js/voice-finder.js",
+    "pattern": "en-tail-not",
+    "text": "With a hoarse or tired voice the test would measure the tiredness, not your voice. Rest and come back when it's well."
+  },
+  {
+    "file": "js/voice-finder.js",
+    "pattern": "en-tail-not",
+    "text": "Range and register shift vary with practice, age, fatigue, time of day and hormonal changes. If the notes shown are an octave above or below what you sang, the mic got the octave wrong: retake the test. Your exercises are chosen from your measured range, not the label. Retake the test in 4 to 8 weeks."
+  },
+  {
+    "file": "js/voice-finder.js",
+    "pattern": "en-tail-not",
+    "text": "My voice type: {names} (usual range {range}). My own choice, not measured. What's yours? {url}"
+  }
+]

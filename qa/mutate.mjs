@@ -581,8 +581,9 @@ export const MUTANTS = {
     ["VF63 a language switch drops the type chosen in the teacher question", "js/voice-finder.js", "      st.teach.type = e.target.value;\n      teachSettled();", "      teachSettled();", "a kept result never asks"],
     ["VF64 the line that says what is missing stays once both are chosen", "js/voice-finder.js", "    t.error = false;\n    $(\"#vtype-teach-need\")?.setAttribute(\"hidden\", \"\");\n", "", "a kept result never asks"],
     ["VF65 the type list in the teacher question is a 37 px target on a phone", "css/voice-finder.css", ".vtype-select {\n  width: 100%;\n  min-height: var(--min-tap);\n", ".vtype-select {\n  width: 100%;\n", "a kept result never asks"],
-    ["VF66 a finished test is no longer told apart by how it was reached (finder_done without via)", "js/voice-finder.js", 'track("finder_done", { via: VIA });', 'track("finder_done");', "a baritone"],
-    ["VF67 every visit is counted as the page's", "js/voice-finder.js", 'return src === "voz" || src === "voice" ? "landing" : "app";', 'return "landing";', "a baritone"]
+    ["VF66 no microphone reads as a refused permission", "js/voice-finder.js", "    return name === \"NotFoundError\" || name === \"OverconstrainedError\" ? \"missing\" : \"denied\";\n", "    return \"denied\";\n", "no microphone at all"],
+    ["VF67 a finished test is no longer told apart by how it was reached (finder_done without via)", "js/voice-finder.js", 'track("finder_done", { via: VIA });', 'track("finder_done");', "a baritone"],
+    ["VF68 every visit is counted as the page's", "js/voice-finder.js", 'return src === "voz" || src === "voice" ? "landing" : "app";', 'return "landing";', "a baritone"]
   ].map(([name, file, from, to, grep, also]) => ({
     name,
     file,

@@ -1066,7 +1066,7 @@ page says the same; it also checks the preview tags (absolute 1200 x 630 PNG, og
 hreflang both ways, the button's address against the finder's deep link and its `src` rule, and that the page loads
 nothing from another site and runs no script. `tests/voice-landing.spec.js` opens each page as a stranger on a
 phone (nothing stored, no tour seen), checks the button is above the fold, presses it and expects the finder in
-front with nothing over it. Planted defects LND1–LND6 (Node, `voicetype` set) and VF66–VF67 (browser).
+front with nothing over it. Planted defects LND1–LND6 (Node, `voicetype` set) and VF67–VF68 (browser).
 
 **Counting.** `finder_open`, `finder_done` and `finder_share` carry `via`: "landing" when the address has
 `?src=voz` or `?src=voice` (the pages' buttons), "app" otherwise. Only those two values exist, so nothing else in

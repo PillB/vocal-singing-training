@@ -42,7 +42,7 @@ const STORED_BARITONE = { status: "labelled", candidates: ["baritone", "bass"], 
 
 /**
  * @param {import('@playwright/test').Page} page
- * @param {{ lang?: string, stored?: object[], mic?: "sim"|"denied", micDelay?: number, share?: "files"|"text"|"none"|"abort"|"slow",
+ * @param {{ lang?: string, stored?: object[], mic?: "sim"|"denied"|"missing", micDelay?: number, share?: "files"|"text"|"none"|"abort"|"slow",
  *   clip?: "ok"|"deny", hash?: string }} o
  *   micDelay: ms before the microphone answers (a permission prompt); share "slow": the sheet stays open 800 ms and a
  *   second share meanwhile is refused as browsers do (InvalidStateError).
@@ -77,6 +77,7 @@ async function boot(page, o = {}) {
         window.__mics += 1;
         if (micDelay) await new Promise((r) => setTimeout(r, micDelay));
         if (mic === "denied") throw new DOMException("Permission denied", "NotAllowedError");
+        if (mic === "missing") throw new DOMException("Requested device not found", "NotFoundError");
         ac = ac || new AudioContext();
         if (ac.state !== "running") await ac.resume().catch(() => {});
         out = ac.createMediaStreamDestination();
@@ -472,6 +473,29 @@ test.describe("other ways through", () => {
     await page.locator('#vtype [data-vt="close"]').click();
     await expect(page.locator("#vtype")).toBeHidden();
   });
+
+  // No device is not a refusal: "allow the microphone" cannot help someone who
+  // has none (the live site told a laptop with no input to check the padlock).
+  // Wrong behaviour: the refusal title or its padlock advice on this screen.
+  for (const lang of ["es", "en"]) {
+    test(`no microphone at all says so and points to plugging one in, not to the permission (${lang})`, async ({ page }) => {
+      await boot(page, { mic: "missing", lang });
+      await openFinder(page);
+      await answer(page, "25+", "lessons");
+      await page.locator('#vtype [data-vt="begin"]').click();
+      const title = lang === "es" ? "No encontramos un micrófono" : "No microphone found";
+      await expect(page.locator("#vtype-title")).toHaveText(title);
+      await expect(page.locator("#vtype .vtype-lead")).toContainText(lang === "es" ? /Conecta uno/ : /Connect one/);
+      await expect(page.locator("#vtype .vtype-lead")).not.toContainText(lang === "es" ? /candado|Permite/ : /padlock|Allow/);
+      // Try again asks the browser again and, still with no device, says the same.
+      const before = await page.evaluate(() => window.__mics);
+      await page.locator('#vtype [data-vt="retry"]').click();
+      await expect.poll(() => page.evaluate(() => window.__mics)).toBeGreaterThan(before);
+      await expect(page.locator("#vtype-title")).toHaveText(title);
+      await page.locator('#vtype [data-vt="manual"]').click();
+      await expect(page.locator("#vtype-title")).toHaveText(lang === "es" ? "Elige tu tipo de voz" : "Choose your voice type");
+    });
+  }
 
   test("leaving the page while listening pauses, gives the microphone back, and Skip goes on", async ({ page }) => {
     await boot(page);

@@ -1560,3 +1560,36 @@ Observed f13a279e2980b2fe552739e04975b647ceeb8d9b, base 339cad73481f46449470f5e6
 ## 2026-12-08 — PR #84 hosted runner mirror and home focus timing
 
 Source 13a5ee8783d1562b15378d8a400ee78fa7c03277; CI 48093950955: 58 success, 2 failure, 3 cancelled, 3 intentional release-only skips. Completion correctly rejected mutation/browser. Billing/learner/lessonsui install took 810/698/833 seconds; 110/116, 70/105, 57/64 mutants killed before 30m runner cancellation. EC2 Ubuntu mirror repeatedly stalled; browser download took seconds. Select existing HTTPS official archive when available, retain signature checks, reserve independent 18m install and 25m execution in 50m runner, partition three sets without dropping rows. Trade-offs: extra runner allocations and repeated baselines; official archive may be slower on healthy AWS. Docker alternative deferred pending browser/Node/font qualification. Artifact 16184086263 proves both home-15 tests executed focus assertions but each 40s virtual replay cost 21–34s wall time. Short startup replay plus fastForward, live-start and real ledger checks, retain both exits. This focus test no longer exercises every rendering frame; other DSP/animation suites retained. Tests: exact partition inventory, budget drift, mirror CLI, hostile URL, L83–L85. Full local checkout blocked by DNS; hosted checks and scientific/physical validation unverified. Sources: https://github.com/openclaw/openclaw/pull/200992 ; https://github.com/actions/runner-images/issues/14594 ; https://playwright.dev/docs/api/class-clock .
+
+## 2026-12-11 — The deployed-site check runs after each deploy; macOS WebKit no longer turns main red
+
+**Observed.** `live-pages.yml` ("Deployed Pages verification") listened only to `workflow_run` on "pages build and
+deployment". That is GitHub's own dynamic Pages workflow, and the trigger never fired on it: from 28 November to
+11 December every run of the file was a manual dispatch while main kept deploying (API: workflow runs by event).
+Separately, `safari-layout` on main's push runs 48082865499 and 48193747915 was cancelled with no step run; the check
+run's annotation reads "The job was not acquired by Runner of type hosted even after multiple attempts" (macOS arm64
+capacity). The same pattern shows on several PR runs of 8 December.
+
+**Routes compared.** (a) A schedule only: simple, but a broken deploy waits up to a day. (b) `page_build` plus
+`deployment_status` with a bounded wait for the bytes to be served: checks each deploy within minutes. Chosen: (b),
+keeping the old trigger in case it starts firing. For Safari: (a) retry until a runner comes: GitHub offers no queue
+retry and a re-run is manual. (b) A Linux WebKit stand-in: does not exercise the macOS native select the job exists
+for. (c) Skip the job on a push to main only: the PR gate (`ci-completion`) and the nightly still run it. Chosen: (c).
+
+**Change.** `live-pages.yml` triggers on `page_build` (status built) and `deployment_status` (success, environment
+github-pages); concurrency moved to the job so the deployment's waiting/queued/in_progress reports, whose runs skip the
+job, cannot cancel a check in flight; the byte check polls up to 10 minutes on an event (none on a manual dispatch),
+and on failure lists every attempt's reason (`waitForLiveRelease` in `tests/helpers/live-release.mjs`). Job timeout
+12 → 25 minutes to hold the wait. `quality.yml` `safari-layout` gets `if: github.event_name != 'push'`.
+AGENTS.md gains the preamble/retrospective, front-run, fail-verbose and quality-of-life rule.
+
+**Trade-offs.** A deploy that never matches costs up to 10 minutes of runner time before failing. A merge commit that
+differs from its PR head is checked by macOS WebKit only at the next nightly. Whether `page_build` and
+`deployment_status` fire for this repository's dynamic Pages deploy is unverified until the next deploy of main:
+the evidence is GitHub's documentation and the deployment records (created by the owner, not by `GITHUB_TOKEN`).
+
+**Tests.** `tests/node/ci-triggers.test.mjs` evaluates each job condition against event payloads (a small evaluator
+for the expression subset used, which throws on anything else), plus the job-level concurrency and the timeout/wait
+budget. `tests/node/live-release.test.mjs` "live release wait": two stale reads then the release; a release that
+never comes fails naming each attempt. Mutants OP24–OP27 (ops set): all killed locally; the workflow files were
+also reverted to main as a negative control (3 of 4 new tests red).

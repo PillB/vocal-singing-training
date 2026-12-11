@@ -71,6 +71,18 @@ into an efficacy claim. Test both valid input and each representative drift.
 Research links and historical editions need periodic rechecking; a broken
 external score link is not permission to substitute a copyrighted arrangement.
 
+Open each round with a short preamble (what you will change, which routes you
+compared, what you expect to fail) and close it with a retrospective (what did
+fail, the root cause, and which similar code shares that cause). Front-run
+issues: before editing, search the tree for other copies of the defect and fix
+or list them together in one change. Every script, check and CI step you add
+must fail verbose: name the input, the expected and the observed value, and
+the next step, so a red run is diagnosable from its log alone (example:
+`tests/helpers/live-release.mjs` lists every attempt's reason when the deployed
+site never matches). Weigh quality-of-life in the user flow as an expert UX
+reviewer would: copy a learner can act on, no step that asks for what the app
+does not provide, and timings that match what the screen counts.
+
 ## Falsifiable test contract — every task and every round
 
 Before writing a fix, define a test oracle with **(a) expected correct behavior,

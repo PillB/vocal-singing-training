@@ -88,6 +88,12 @@ jobs:
           if-no-files-found: ignore
 
   safari-layout:
+    # Not on a push to main. GitHub's macOS arm64 pool often has no runner for this job: on main's runs of 8 and 9
+    # December 2026 one shard was cancelled with "The job was not acquired by Runner of type hosted even after multiple
+    # attempts", having run no step, which turned main red with no defect found. The same commit already passed this
+    # job as a pull request (ci-completion requires it there), and the nightly schedule runs it on main again.
+    # Trade-off: a merge commit that differs from the PR head is checked by WebKit on macOS only at the next nightly.
+    if: github.event_name != 'push'
     runs-on: macos-latest
     strategy:
       fail-fast: false

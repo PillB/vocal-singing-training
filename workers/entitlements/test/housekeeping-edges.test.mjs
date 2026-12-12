@@ -29,7 +29,14 @@ import assert from "node:assert/strict";
 import { webcrypto } from "node:crypto";
 import test from "node:test";
 
-import { SWEEP_CHUNK_ROWS, ensureSchema, resetSchemaMemo, schemaFingerprint, sweepExpired } from "../src/db.js";
+import {
+  SWEEP_CHUNK_ROWS,
+  SWEEP_QUERIES_PER_TABLE,
+  ensureSchema,
+  resetSchemaMemo,
+  schemaFingerprint,
+  sweepExpired
+} from "../src/db.js";
 import { sendLoginCode } from "../src/email.js";
 import { EVENTS_DAILY_CAP } from "../src/events.js";
 import { clearGoogleJwksCache, fetchGoogleJwks } from "../src/google.js";
@@ -251,14 +258,15 @@ const searchedBy = (table, column) => new RegExp(`SEARCH ${table} USING (?:COVER
 
 /**
  * A D1 on which every table is as backlogged as it gets: each DELETE reports
- * a full chunk and leaves the rows where they are. Counts every query that
- * reaches the database (each run, first, all and batch is one), and the
- * DELETEs by table.
+ * a full chunk and leaves the rows where they are, alone or in a batch.
+ * Counts every query that reaches the database (each run, first, all and
+ * batch is one, as D1 counts them), the DELETEs by table, and each batch's
+ * statements.
  * @param {Object} db D1 fake.
- * @returns {{seen: {queries: number, deletes: Object<string, number>}, db: Object}} Counts and wrapper.
+ * @returns {{seen: {queries: number, deletes: Object<string, number>, batches: number[]}, db: Object}} Counts and wrapper.
  */
 function backloggedEverywhere(db) {
-  const seen = { queries: 0, deletes: {} };
+  const seen = { queries: 0, deletes: {}, batches: [] };
   const counted = (go) => {
     seen.queries += 1;
     return go();
@@ -271,6 +279,7 @@ function backloggedEverywhere(db) {
     const table = (/^DELETE FROM (\w+)/.exec(sql) || [])[1];
     return {
       raw: statement,
+      table,
       bind: (...values) => wrap(sql, statement.bind(...values)),
       first: (column) => counted(() => statement.first(column)),
       all: () => counted(() => statement.all()),
@@ -279,7 +288,14 @@ function backloggedEverywhere(db) {
   };
   return {
     seen,
-    db: { prepare: (sql) => wrap(sql, db.prepare(sql)), batch: (list) => counted(() => db.batch(list.map((s) => s.raw))) }
+    db: {
+      prepare: (sql) => wrap(sql, db.prepare(sql)),
+      batch: (list) =>
+        counted(() => {
+          seen.batches.push(list.length);
+          return list.every((s) => s.table) ? list.map((s) => fullChunk(s.table)) : db.batch(list.map((s) => s.raw));
+        })
+    }
   };
 }
 
@@ -642,9 +658,9 @@ test("a run after days without one deletes no more events than D1's daily write 
 test("a sweep with every table backlogged stays inside D1's 50 queries an invocation, from the cron and from the admin's route", async () => {
   // Cloudflare's D1 limits table, row "Queries per Worker invocation (read
   // subrequest limits)": "1000 (Workers Paid) / 50 (Free)". db.js plans for
-  // it, thirteen tables at three statements each (ten until the Libro de
-  // Reclamaciones' complaints and the reconciliation's two, runs and resolved
-  // findings, joined them). The cron adds one query of its own (the schema
+  // it, fourteen tables at three statements each (ten until the Libro de
+  // Reclamaciones' complaints, the reconciliation's two, runs and resolved
+  // findings, and the voice-type finder's labels joined them). The cron adds one query of its own (the schema
   // check); POST /v1/admin/sweep adds three (the session lookup, its
   // last_seen write, the schema check). At seven chunks a table the cron
   // asked for 57; D1 refuses everything past the fiftieth, so ledger_kv was
@@ -662,11 +678,24 @@ test("a sweep with every table backlogged stays inside D1's 50 queries an invoca
   assert.equal(res.status, 200, JSON.stringify(res.body));
   assert.ok(cron.seen.queries <= 50, `${cron.seen.queries} queries in one cron run`);
   assert.ok(byAdmin.seen.queries <= 50, `${byAdmin.seen.queries} queries in one admin sweep`);
+  // Each table costs SWEEP_QUERIES_PER_TABLE: its first chunk, and its other
+  // chunks in one batch, which D1 counts as one query (D1 limits, "Batch
+  // limits"). One query per chunk, fourteen tables came to 43 and 45, and the
+  // next table or two would have broken the admin's sweep again.
+  const tables = Object.keys(cron.seen.deletes).length;
+  assert.equal(cron.seen.queries, 1 + tables * SWEEP_QUERIES_PER_TABLE, "the cron: its schema check, and two queries a table");
+  assert.equal(byAdmin.seen.queries, 3 + tables * SWEEP_QUERIES_PER_TABLE, "the admin's route: three of its own, and two a table");
+  assert.ok(50 - byAdmin.seen.queries >= 5 * SWEEP_QUERIES_PER_TABLE, `room for five more tables: ${byAdmin.seen.queries} of 50`);
+  // And no batch past fifty statements, whatever SWEEP_MAX_CHUNKS becomes.
+  for (const { seen } of [cron, byAdmin]) {
+    assert.ok(seen.batches.length >= tables, `a batch per backlogged table: ${JSON.stringify(seen.batches)}`);
+    assert.ok(seen.batches.every((n) => n <= 50), `batches of ${JSON.stringify(seen.batches)} statements`);
+  }
   // Control: the backlog reached both sweeps: every table went past its first chunk.
   for (const { seen } of [cron, byAdmin]) {
     assert.deepEqual(Object.keys(seen.deletes).sort(), [
       "checkout_attempts", "checkout_refs", "complaints", "events", "exposures", "ingest_daily", "ledger_kv",
-      "login_codes", "rate_limits", "reconcile_findings", "reconcile_runs", "reports", "sessions"
+      "login_codes", "rate_limits", "reconcile_findings", "reconcile_runs", "reports", "sessions", "voice_labels"
     ]);
     assert.ok(Object.values(seen.deletes).every((n) => n > 1), JSON.stringify(seen.deletes));
   }

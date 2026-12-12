@@ -247,6 +247,7 @@
 .vtype-choice:focus-visible,
 .vtype-toggle:focus-visible,
 .vtype-pick:focus-visible,
+.vtype-select:focus-visible,
 .vtype-tap:focus-visible {
   outline: 3px solid var(--accent-2);
   outline-offset: 2px;
@@ -450,7 +451,8 @@
   margin-top: 0.55rem;
 }
 .vtype-plan,
-.vtype-share {
+.vtype-share,
+.vtype-teach {
   margin-top: 1rem;
   padding: 0.85rem 0.9rem 0.9rem;
   border: 1px solid var(--border);
@@ -458,7 +460,8 @@
   background: rgba(12, 18, 28, 0.42);
 }
 .vtype-plan > p,
-.vtype-share > p {
+.vtype-share > p,
+.vtype-teach > p {
   margin: 0 0 0.45rem;
   font-size: 0.9rem;
   line-height: 1.45;
@@ -472,6 +475,34 @@
 }
 .vtype-plan-speech {
   border-style: dashed;
+}
+/* —— Has a teacher placed your voice? —— */
+.vtype-teach-type {
+  display: block;
+  margin: 0.55rem 0 0.35rem;
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+.vtype-select {
+  width: 100%;
+  min-height: var(--min-tap);
+  margin-bottom: 0.75rem;
+  padding: 0.4rem 0.7rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-soft);
+  color: var(--text);
+  font: inherit;
+  /* 16px: iOS Safari zooms the page into a smaller field on focus. */
+  font-size: 1rem;
+}
+/* The hidden field only a form-filling script finds: off screen rather than display:none, which such scripts skip. */
+.vtype-hp {
+  position: absolute;
+  left: -10000px;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
 }
 .vtype-more {
   margin-top: 0.5rem;

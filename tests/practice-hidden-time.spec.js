@@ -802,6 +802,11 @@ test.describe("QA-79 the next take does not hear the last one", () => {
    * Returns take 1's recording as the card showed it.
    */
   async function recordedTakeThenLive(page, { record, held = false, saved = false }) {
+    // QA-79 checks the recording and take lifecycle, not animation. With a paused fake clock WebKit can
+    // still scroll natively after the first Stop reveals the rating card; a later real mouse click then
+    // lands during a scroll (run 47952066248, trace 16120837237). Use the app\x27s reduced-motion path, not
+    // a forced/programmatic Stop, so the actual button and all state/recording assertions remain exercised.
+    await page.emulateMedia({ reducedMotion: "reduce" });
     await page.addInitScript(() => sessionStorage.setItem("vt_debug", "1"));
     await page.addInitScript(() => sessionStorage.setItem("vt_rate_e2e", "1"));
     await recorderWhereMissing(page);

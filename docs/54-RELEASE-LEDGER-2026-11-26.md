@@ -1,5 +1,56 @@
 # Release ledger — 2026-11-26
 
+## 2026-12-07 — The voice-type finder learns from people a teacher placed
+
+Source: branch `claude/project-thread-nai3o7` on merge group 3's tip (`82d3807`,
+after #68 merged in group 2).
+Request: "use them [the open voice datasets] to have a first autodetection and
+later when users correct or give feedback ... readjust/retrain/improve the
+system automatically in real time", with "antibot techniques like invisible
+fields" and "sanity checks before including a correction"; Pablo chose
+"Everyone, retune in real time".
+
+What changed: under a result the test has just measured, an adult whose
+voice is not changing and whose statistics leave is asked which type a
+teacher gave them. `finder_label` carries the type, who said it, before or
+after the result, five notes at half a semitone and two durations. The
+worker (`workers/entitlements/src/voice-calibration.js`, schema 11) keeps one
+label per browser once it passes the gates of docs/66 §17, and moves each type's anchors by a
+weighted median shrunk toward the literature, never more than three
+semitones. The ingest's POST works them out at most every five minutes; the
+public `GET /v1/voice-type/calibration` reads one row and writes nothing; the
+page takes served anchors only inside the same three semitones. VocalSet
+(CC BY 4.0) replays through the real detector by range requests on the 6 GB
+archive: 17 of 19 typed singers listed, 11 first, both basses missed because
+the sheet's lowest male note is about C3. Long form: docs/66 §17.
+
+Routes compared: (1) batch retraining with human review: rejected by the
+request; its safety is kept by bounding any batch in advance; (2) a model
+over cue weights: rejected until labels per type allow a held-out set; (3)
+working the anchors out on the public GET: built, then refused by the route
+probe's no-write rule and moved to the ingest. Trade-offs: about twelve
+minutes from a label to a page; a population more than three semitones from
+the literature is learned only up to three; the honeypot stops only
+form-filling scripts; a family device holds only its latest person's label.
+
+Negative controls: worker 22 tests and VTY51 to VTY88 (all killed; VTY84 to
+VTY88 cover the POST-side working-out); page 11 tests in the teacher block,
+VF48 to VF65 (all killed; VF49, VF50, VF54 and VF62 pair guards that back
+each other up, each single one being equivalent); client calibrate VTY76 to
+VTY83; `tests/node/voice-label-privacy.test.mjs` fails a sent field the
+privacy page does not name. Red-team: malformed labels (table of reasons),
+state (a language switch dropped the chosen type; fixed, VF63), accessibility
+(labelled select and group, described error that clears once fixed (VF64),
+focused thanks, a hidden field out of tab order and tree), numerical (stored
+weights, median breakdown, trust bound), integration (route probe, atlas,
+tracking plan, sweep, forget). The rebase found a shared-path cost: with
+`voice_labels`, fourteen backlogged tables cost 43 of D1's 50 queries a run
+(45 from the admin's route); a table's later chunks now go in one batch, which
+D1 counts as one query, so 29 and 31 (HK29, HK30; DA18 and HK15 re-planted).
+CI's contracts step went over half its time with the new mutants; `voicetype`
+now runs as its own `node-mutation` entry.
+Not deployed: the live worker drops the label
+and 404s the route until the redeploy, and the page keeps the literature.
 ## 2026-12-07 — Study and consent kit (no product code)
 
 Source: main `1421c88`. Gap: no learner, teacher or phone has measured the app
@@ -1472,3 +1523,341 @@ message read aloud for length, tables checked at narrow width, «» quotes.
 Run: `npm run lint` pass; `npm run test:core` 1,713 tests, 1,709 pass, 0 fail,
 4 known payment TODOs; `node qa/mutate.mjs claims` 47 of 47 killed. Not run:
 browser suites (nothing a page loads changed).
+
+## 2026-12-07 — Slow phones: twang on wall seconds
+
+Follow-up to the class lessons (docs/65 section 14). Alternatives compared:
+one kit-wide change of every lesson's frame counts at once (rejected: the
+six lessons count different things, notes, openings, locks and formants,
+and the reviews found a different failure in each); one pull request per
+lesson, each after two independent reviews (chosen). Root causes observed
+in twang: a frame counted 0.1 s at most, so at 5 fps a 1.6 s Ney counted
+0.8 s and the neutral was never learned; at sparse rates an unread vowel
+let a spread /i/ count as brighter; one clipped or glitched frame of two
+decided a verdict. Shared paths: the kit's `stepSec`, unchanged, and the
+mutation set `lessonsui-3` (two browser rows more, inside its budget).
+Simulated drift: irregular frame timing, vibrato near the frame rate and
+LPC misses on 25–75 % of frames, each in the node sweeps.
+
+## 2026-12-08 — PR #84 integration and CI retrospective
+
+Original job 147095941632: landscape lesson Next hover instability; fixed in 9e15913, verified in run 47967294189. Checkout RT3-XT-1: retry timer raced the UI sign-out; fixed by a held response in 46c5e49, verified in 47989069106. The latter run's held suite (147222015274) observed BOUGHT before HELD: the independent requests need an eventual exact-set assertion, not a synchronous assertion after only one request. The trace does not establish that the in-use licence would ever have linked: a possible account response versus stored-token signature-verification race remains a release gate if the exact-set oracle fails. Preserve the auth and sign-out assertions and do not gate the fixture on verification merely to hide a production race. Both main's PR #83 mutation partitions and PR #84's stronger cross-tab storage-event oracle are retained by merge 5e9b74d. Original bundle hashes were verified and unchanged prebuilt members reconciled; the normal esbuild byte-for-byte check is mandatory. No production license logic changed.
+
+New malformed-label counterexample: inherited object names accepted by `in` can yield non-finite weights; require own enum keys (VTY89/VTY90). Scientific trade-offs and release criteria: docs/66. Sources: https://playwright.dev/docs/test-assertions ; https://playwright.dev/docs/best-practices ; https://developers.cloudflare.com/d1/platform/limits/ ; https://zenodo.org/records/1203819 . Exact async request-set polling removes the order dependency but retains a bounded 10 s failure deadline. No blanket retries. Local GitHub and npm DNS unavailable; full lint, replay, mutations, and physical-device checks are unverified and remain release gates.
+
+Follow-up root cause: reproduced both source modules in a deterministic isolated JavaScript harness with a delayed verifier and fast /me. Before the fix, the account linked BOUGHT only and cleared the unverified in-use token; after release, the generation guard correctly refused to resurrect the deleted token. Fix: expose the one initial verification promise on the frozen licence API, await it only on successful /me, then recheck session identity before adoption. Simulated slow/fast valid checks, invalid signature and sign-out during verification; no invalid or post-logout entitlement retained. The two new browser cases hold real WebCrypto and observe the real account body read; B370 removes the wait. Trade-off: successful account adoption now waits for local signature verification, while refusals still proceed immediately. The source simulation does not establish browser or full esbuild correctness; the reconstructed generated members and new content hashes require the existing CI build check.
+
+## 2026-12-08 — PR #84 actual compiler regeneration and mixed-consumer drift
+
+Observed source SHA 7bfe99cfdeb53b61a128db21dbc4477b198c98db, base 339cad73481f46449470f5e6e24c1d27fb8f6e18; mergeable, base ancestor. Contracts run 48087073833 job 147550535191 failed on core/practice/manifest/index build drift after account/license synchronization. Reproduced the four errors with actual pinned npm dependencies in a full checkout. Rejected manual minified edits, disabling the gate, and retrying the stale commit; selected source-first `npm run assets:bump`. It regenerated both bundles, manifest, index, and standalone account consumers admin.html, guide.html and qa/index.html. All seven Git blob hashes independently matched compiler output before atomic commit 00992a94715e4821144074a04f36c69ae3064e56. `npm run lint` passed: 262 unchanged legacy exceptions, 345 wait-contract files, 28 versioned assets, 293 historical manifests, 14/14 lint tests. Trade-off: changing core also invalidates the lazy-runtime cache, intentionally enforcing coherent build IDs. No application-source changes in this build repair.
+
+Regression: `tests/node/build-bundles.test.mjs` post-merge source drift fixture, targeted test passed 1/1; source-only drift reports four stale build files and direct-consumer error, bundle-only regeneration still fails asset check, full restamp succeeds for root/nested consumers, repeat build is byte-identical. This is an independent negative/positive control, not a mocked build. Remaining gates: full core/mutation and browser checks on final SHA, independent review (Codex quota), physical devices and deployment; do not claim production-ready. npm audit in the sandbox reported 1 critical transitive cross-spawn and 3 moderate development-dependency advisories; triage exact advisory/version and patch in an isolated dependency round rather than blindly changing pinned build/test tools. Scientific gates: evaluate held-out singers and prospective learner cohort; self/teacher-reported labels are not verified teacher assessments, same-browser event is not proof of a real recording, and small per-class support can amplify selection bias. Retain fixed prior and bounds pending evidence; assess concurrent recompute, deletion/expiry propagation and poisoning independently. References: https://playwright.dev/docs/actionability ; https://zenodo.org/records/1442513 .
+
+## 2026-12-08 — PR #84 CI cascade and completeness (VP challenge)
+
+Observed f13a279e2980b2fe552739e04975b647ceeb8d9b, base 339cad73481f46449470f5e6e24c1d27fb8f6e18. Historical run 48087073833: contracts failed bundle drift and six dependent job families skipped; one Safari shard cancelled when superseded. Latest run 48091787016: core and baseline ratchet passed, remaining suites incomplete at inspection. RCA: unrelated independent suites gated on combined contracts or browser-contracts; GitHub may report a skipped required check as successful. Rejected disabling jobs, blanket retries, or relying on skipped statuses. Decouple scheduling; retain per-set baseline in mutation runner; add fail-closed PR aggregate and actual CLI fixtures with unsuccessful/missing/malformed dependency results, plus L80–L82 negative controls. Trade-off: more runner minutes on failed branches; no new dependencies or token permissions. Scheduled/manual release jobs unchanged. Local isolated CLI positive/negative cases passed; full source-tree lint/core, mutation anchors and hosted workflow are unverified until the new SHA runs. Branch protection read blocked; require ci-completion administratively and inspect each matrix child. No claim of production readiness. Sources: https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/use-jobs ; https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/troubleshooting-required-status-checks .
+
+## 2026-12-08 — PR #84 hosted runner mirror and home focus timing
+
+Source 13a5ee8783d1562b15378d8a400ee78fa7c03277; CI 48093950955: 58 success, 2 failure, 3 cancelled, 3 intentional release-only skips. Completion correctly rejected mutation/browser. Billing/learner/lessonsui install took 810/698/833 seconds; 110/116, 70/105, 57/64 mutants killed before 30m runner cancellation. EC2 Ubuntu mirror repeatedly stalled; browser download took seconds. Select existing HTTPS official archive when available, retain signature checks, reserve independent 18m install and 25m execution in 50m runner, partition three sets without dropping rows. Trade-offs: extra runner allocations and repeated baselines; official archive may be slower on healthy AWS. Docker alternative deferred pending browser/Node/font qualification. Artifact 16184086263 proves both home-15 tests executed focus assertions but each 40s virtual replay cost 21–34s wall time. Short startup replay plus fastForward, live-start and real ledger checks, retain both exits. This focus test no longer exercises every rendering frame; other DSP/animation suites retained. Tests: exact partition inventory, budget drift, mirror CLI, hostile URL, L83–L85. Full local checkout blocked by DNS; hosted checks and scientific/physical validation unverified. Sources: https://github.com/openclaw/openclaw/pull/200992 ; https://github.com/actions/runner-images/issues/14594 ; https://playwright.dev/docs/api/class-clock .
+
+## 2026-12-11 — Voice finder: no microphone is not a refused permission
+
+Screen: "¿Cuál es tu tipo de voz?" (js/voice-finder.js), Start the test, on
+the live site (https://pillb.github.io/vocal-singing-training/, main
+cdfb6a9) in a cloud Chromium that has no audio input. Observed: "We can't use
+the microphone. The browser won't let us hear you. Allow the microphone for
+this page (the padlock…)". Expected: say no microphone was found and point
+to connecting one or choosing another input, as the exercise screen already
+does (`mic.missing.*`, js/app.js `isMicMissing`). Root cause: `startMic`
+mapped every capture failure to `micFailed("denied")`; the engine's
+`lastCaptureError` name was never read. Fix: `captureNote()` reads the
+rejection (or the engine's last capture error) and maps `NotFoundError` and
+`OverconstrainedError` to a "missing" screen, everything else unchanged.
+Shared path: the exercise notice already distinguished the two; the finder
+was the one consumer that did not. Rejected route: reuse the exercise
+notice's i18n keys, since the finder keeps its own copy table and the
+exercise text speaks of "this exercise" and the piano. Test:
+tests/voice-finder.spec.js "no microphone at all…" (es and en) asserts the
+missing title and the absence of the padlock advice, and that Try again asks
+the browser again; mutant VF66 restores the old mapping. Unverified here:
+Playwright browsers cannot be downloaded in this session, so the browser
+test and VF66 run only in CI on this PR; physical devices with an unplugged
+USB microphone are not tested.
+
+## 2026-12-11 — Speaking catalogue rows read as plain summaries
+
+**Seen on the live site.** Six speaking lessons showed the teacher's shorthand as their row in the catalogue:
+"Grab book, rote-read same page.", "Metaphors book.", "Find out who they are.", "Prepare a persona: motivador…".
+The row is cut from the lesson's `original`, which for these six is a note to the teacher, not a line a learner can act on.
+
+**Change.** A lesson may carry a `summary` (in `js/exercises-data.js`, Spanish in `js/exercises-locale-es.js`);
+the row reads it whole where present and falls back to the clipped `original` otherwise (`summarySource` in `js/app.js`).
+The six summaries are written from each lesson's own steps. `original` is untouched, so the lesson page, the catalogue
+snapshot and every other reader of it are unchanged. Splitting the source out of `exerciseSummary` drops its
+complexity exemption (`qa/complexity-baseline.json`).
+
+**Tests.** `tests/catalog-design.spec.js` "a plain summary replaces the teacher's shorthand on the row, whole (es/en)":
+exact row text for four lessons, the row differs from the original, "Metaphors book" never shows, and a lesson
+without a summary still shows a prefix of its original. Mutant DS28 (row goes back to the original) is in the
+`designs` set. Browser spec and mutant run in CI only (no Playwright browser in the authoring sandbox).
+`npm run test:core` and `node qa/check-catalog.mjs` pass locally.
+
+## 2026-12-11 — CI failures on PRs 88 to 98: causes and guards
+
+Read every failed job of the latest run of PRs 88 to 98 and of 18 runs on main
+(30 November to 11 December), with logs and annotations. Grouped by cause:
+
+- Real defects in two PRs, fixed on their branches: PR #92's new test clicked
+  `#btn-lang` at 390 px, where it sits in the closed "Más" menu (browser (4),
+  mutation (toast)); PR #93's empty-row rule (0,3,0) came before
+  scenes/pitch.css's `.mode-panel.pz .pz-row {display:flex}` (0,3,0) in the
+  bundle and never applied (browser (4)).
+- apt: `playwright install --with-deps` failed with exit code 100 because
+  `packages.microsoft.com` answered 403 to its InRelease (PR #96, mutation
+  (pricing)). Playwright installs Ubuntu packages only. Change:
+  `qa/ci-apt-mirrors.sh` sets aside every source in
+  /etc/apt/sources.list.d that names a URI outside the Ubuntu archive or the
+  runner's mirror list, before apt-get update runs. Rejected: retrying the
+  install step (repeats a 403 at full cost and hides other install failures;
+  this ledger already rejected blanket retries on 2026-12-08).
+- Voice finder, "a type picked by hand before the take…" (main 4607df7 and
+  PR #93, browser (6)): failed at two different lines waiting for the teacher
+  question. The question is asked only for a "labelled" or "unclear" result,
+  and the take's notes are played in real time, so on a busy runner they can
+  come out too short to measure. Change: the test now states the take's status
+  and band at once instead of waiting 60 s. This is a diagnosis, not a fix: a
+  lasting fix feeds the take's frames deterministically, which is a larger
+  change to the suite's audio harness.
+- "laptop: open panels and the scroll position stay" (main 0e54ab2,
+  integration-focus): the page read 43 px after one scroll 300 ms after the
+  panels opened. Change: the setup scroll repeats until it holds past 300 px
+  (expect.poll, 10 s). That was the wrong fix, and so was the next one.
+  PR #100's run on 27b3b38 then failed the check itself (421 px before the
+  switch, 188 after), which I first read as an app defect: three fixed
+  restores ending at 250 ms, clamped on a rebuilt page still short. a98fac6
+  moved the restore to `restoreY` and failed the same way (384 -> 97). A scroll
+  trace added to the test (a509adf, 75b7d7b: every scroll change with the call
+  behind it and its stack) named the real cause. The piano panel, opened from
+  its button, scrolls itself into view with a smooth `scrollBy` once its
+  opening transition ends (afterPanelOpens, up to 400 ms after the click).
+  That reveal began 250 ms after the setup's own scroll and was still moving
+  the page through the switch, so "before" was read mid-animation, and the
+  switch put the page back exactly where the animation had reached (172 px;
+  the restore's own `scrollTo` is in the trace). The app kept the reader's
+  place; the test measured a moving page. Change: the setup waits for the
+  piano's `is-settled` and for the page to stop moving (settledScroll), then
+  scrolls and lets it settle again before reading "before". The trace stays
+  in the test and prints on failure, so a scroll check names its cause.
+  Kept as hardening, with its trade-off stated: the switch's restore now uses
+  `restoreY` (each frame until the page holds the place, 2 s at most, giving
+  way to the learner's wheel, touch, key or pointer press), because panels the
+  switch reopens grow through their transitions and a fixed 250 ms can miss
+  that. Cost: for up to 2 s after a switch the page is held at the reader's
+  place unless they scroll. Test: "a page that regains its height after the
+  switch is put back where the learner was" drops a block below the exercise
+  right after the app has read the position (a mutation observer on
+  `<html lang>`) and returns it 1.2 s later, with a control that the page was
+  too short just after the switch. Its first version (a509adf) dropped the
+  block in a capture-phase click listener, before the app read the position,
+  so the app correctly restored to the clamp and the test was red on correct
+  code. Mutant DS29 (designs set; regress-ui is at its time budget) plants a
+  single restore at 250 ms. Browser-only, so judged in CI.
+- WebKit, not fixed: `session-sets.spec.js:193` Escape then reopen
+  (safari-layout (1), PR #94 and main 1421c88) and
+  `practice-hidden-time.spec.js:969` Stop not taken while the page clock is
+  paused (safari-audio, PR #97). Neither PR touches that code; the mechanism
+  needs the Playwright traces, which this session cannot download.
+- Infrastructure, no code change: macOS arm64 jobs "not acquired by Runner of
+  type hosted" (4 main runs; ci-completion already names it and the remedy is a
+  re-run), and queue starvation: eleven PRs pushed within minutes, about 70
+  jobs each, against the free plan's 20 concurrent jobs, left jobs queued for
+  up to 4.5 hours. Pushing PR updates in smaller batches avoids it; gating the
+  mutation sets behind contracts would also save runners but reverses the
+  2026-12-08 decision to keep suites independent, so it is left to the owner.
+
+Tests: tests/node/ci-apt-mirrors.test.mjs (deb and deb822 sources, a
+lookalike host, a mixed file, the real CLI on a temp directory, and
+qa/ci-apt-mirrors.sh itself run on temp paths with a stub `sudo`: the
+Microsoft source is renamed with no mirror list present, a crashing CLI fails
+the script before anything is renamed, and the mirror list is rewritten);
+mutants APT1 to APT7, all killed locally. The script reads its two paths from
+APT_SOURCES_DIR and APT_MIRROR_FILE, defaulting to the runner's, so the test
+can point it at temp files. The two browser changes run only in CI
+(Playwright browsers cannot be downloaded in this session).
+
+Review fixes (Codex on dd65f4b): the first version checked the script's text
+only, which AGENTS.md forbids, and a rename wrapped in a dead branch would
+have passed; the test now runs it. The first voice-finder diagnostic required
+"labelled" or "unclear" inside the shared take helper, which would have failed
+the "never asked: under 16" and "a voice still changing" tests every time,
+since those takes are "developing" by design. The helper now fails only on an
+unmeasured take ("insufficient" or none), and the teacher-question test alone
+also requires "labelled" or "unclear".
+
+CI follow-up (node-mutation (ops) on 51b5866): APT6 survived on the runner
+and was killed here. Its planted condition read /etc/apt/apt-mirrors.txt,
+which every GitHub runner has and this sandbox does not, so on the runner the
+mutant changed nothing. The mutant now reads the same overridable path the
+script does. Checked by writing a mirror file at the default path here: the
+old mutant survives, the new one and APT1 to APT7 are killed.
+
+Start and Stop failures that said nothing (PR #100, 2026-12-11). Four
+browser checks failed once each that day and passed on other heads and on
+re-run: safari-mobile-recovery's replacing Start never went live (webkit,
+PR #99), marketing-claims' step-done rating stayed hidden (PR #91),
+skill-teaching's Stop left `practiceLive` true (webkit, PR #93), and
+marketing-claims' "Start again" stayed at `live: false` (PR #94, whose two
+parents both pass that set). Each failure said only which value was wrong.
+`tests/helpers/take-state.js` reads what a Start or Stop depends on (still
+starting, the generation, a rest card, the piano context's state and the
+time left on its resume wait, `RESUME_WAIT_MS` in js/piano.js, and whether
+Start and Stop are shown), and the three polls that failed now print it.
+Not a fix. The leading hypothesis, unconfirmed, is a piano
+`AudioContext.resume()` that stays pending, so Start waits out the 8 s
+resume limit against the tests' 10 to 15 s polls; the next failure will say
+whether that is right. Trade-off: the helper reads `VTPiano._resumeWait`, a
+private field, so renaming it turns that one field to null rather than
+failing a test. Tests: tests/node/take-state.test.mjs (a Start held on a
+resume, a wait left by an earlier context, a live take against an idle one,
+and the line built in a page from the function's source, with a page that
+cannot answer). Mutants TST1 to TST3 (ops set) are killed here.
+
+A finder take that came out "insufficient" on a busy runner (PR #100,
+2026-12-11). On efbe012, browser (6) failed voice-finder.spec.js's under-16
+test with "insufficient" where it expects "developing", the same failure
+main 4607df7 and PR #93 met before. The test plays its notes in real time and
+the finder analyses them frame by frame, so on a loaded runner the two held
+notes can come out too short to measure a band, and the finder says it needs
+to hear more. That is the finder telling the truth about what it heard.
+The test now takes it once more when, and only when, the first take is
+"insufficient", as a learner told to repeat it would, and notes the retake
+on the run. Trade-off: one first take that measured too little on a busy
+runner no longer fails the test, so a finder that measures less reliably
+under load would show only as retake notes on the run, not as a red check.
+A finder that never measures still fails: VF69 (VF67 until PR #95 took that
+number) empties the held notes before
+they are measured, both takes come out "insufficient", and the test stays
+red. VF36 still fails with the retake, because the expected events count
+every finished take.
+
+## 2026-12-11 — Pages publishes only what the tests passed
+
+Observed: GitHub Pages published from the main branch ("Deploy from a
+branch", Pages API build_type legacy, docs/53). GitHub's own build ran on
+every push to main beside "Quality and production regressions", so a commit
+with failing tests was live within about a minute. Owner asked (2026-12-11)
+for the PyArcana arrangement: deploy only after the tests pass.
+
+Change: `.github/workflows/deploy.yml`, copied in design from PyArcana's
+deploy.yml. It runs on `workflow_run` of the Quality workflow and builds only
+when that run succeeded, was a push, ran on main and came from this
+repository. It checks out `workflow_run.head_sha` (under workflow_run
+`github.sha` is main's current tip, which the tests may not have seen) and
+skips a tested commit that is no longer main's tip. The committed tree is the
+site, as before: bundles are built and versioned in the commit and
+`.nojekyll` already kept the branch build from changing anything. The deploy
+job never cancels a deployment in progress. A preflight fails with the
+setting's name while Pages still publishes from the branch. The live check
+(live-pages.yml) is called after the deploy, because GitHub's dynamic "pages
+build and deployment" workflow does not run for an Actions-published site and
+a deployment made with the workflow token starts no other workflow.
+
+Routes compared: (a) keep branch publishing and add a required status check
+on main, rejected because it gates merging, not publishing, and a direct push
+or an admin merge still goes live untested; (b) a curated build directory,
+rejected for now because one missing file breaks the live site and parity
+with what is served today is the safer first step; (c) workflow_run after the
+whole Quality run, chosen, as in PyArcana.
+
+Trade-offs: (1) a merge goes live only after the whole Quality run on main,
+which today means 30 to 60 minutes and, while many PR runs queue on the free
+plan's 20 concurrent jobs, several hours; (2) a flaky or unacquired job
+(the macOS shards) on main blocks the deploy until its failed jobs are
+re-run; the re-run's green completion deploys; (3) there is no manual deploy
+button, so an emergency rollback is a revert on main and waits for the tests;
+(4) the live check runs right after deploy-pages reports success, and only
+waits for the CDN once PR #89's LIVE_RELEASE_WAIT_SECONDS lands.
+
+One-time step for the owner, after merging: Settings > Pages > Build and
+deployment > Source: "GitHub Actions", then re-run the newest "Deploy to
+GitHub Pages" run (or push to main). Until then the branch build keeps
+publishing and every deploy run fails at the preflight with that instruction.
+
+Test: tests/node/pages-deploy.test.mjs evaluates the build condition against
+eight refused events and the accepted one, runs the tip step against a real
+git repository where a newer commit lands from another clone, runs the
+preflight against a fake `gh` (Actions, branch, unreadable), and holds the
+checkout ref, concurrency and live-check order. Mutants DEP1 to DEP10 (ops
+set) remove each condition, key the checkout on github.sha, force the tip
+check true, drop the fetch, rename the listened workflow, pass a branch site,
+cancel deployments, and run the live check before the deploy; all ten killed
+locally. Unverified: the workflow itself runs only once merged to main and
+the Pages source is switched; the first run after the switch is the real
+check.
+
+## 2026-12-11 — The password generator's test checked a copy, and failed by chance
+
+Screen: PR #89's CI, browser (1), tests/auth.spec.js "password generator
+script produces strong unique passwords": received "GWMKuJQXLcHMWsDegbSq",
+no digit or symbol. Root cause: the test drew from an inline copy of the
+generator that left out the script's class rule, so about one run in 700
+drew twenty letters; and because it never ran the script, a change to the
+real generator could not fail it. The script's own class rule patched fixed
+positions, so placing a digit could overwrite the only symbol. Fix:
+qa/password-policy.mjs, used by qa/generate-test-accounts.mjs, draws each
+character by rejection (no modulo bias: 256 is not a multiple of 68) and
+throws a whole draw away when it misses a class, with a random source a
+test can script. tests/node/password-policy.test.mjs replaces the browser
+test: 2000 real draws, a scripted twenty-letter draw that must be redrawn
+(the old inline generator shown to fail it), a byte past the last multiple
+that must be skipped, a broken source that must throw. Mutants OP24-OP26.
+Shared path: none; the generated accounts file is unchanged until someone
+re-runs the script.
+
+## 2026-12-11 — Pitch detector: devices and rooms
+
+Request: degrade recordings on purpose, as audio-robustness work does, to
+see how the detector holds up on cheap phones and in real rooms. Built:
+qa/eval/degrade.cjs, a fixed suite (telephone band, 8 kHz mu-law call,
+clipping at 1/2 and 1/5 of the peak, rooms at RT60 0.3 and 0.8 s, automatic
+gain, 5 % packet loss), each checked against the property it is named for
+and each check run against a stand-in that lacks it. On four synthetic sung
+lines the device-side corruptions change readings by at most 3 points and
+wrong notes by at most 2. Rooms are the weakness: a hard room gives up to
+37 % wrong notes (octave down after a leap) and reads two thirds of silent
+frames as a note. Root cause, observed: the previous note's reverberant tail
+is periodic at a multiple of the new note's period, and the voicing gate has
+no notion of a decaying tail. Not fixed here; the room rows are ceilings that
+can only fall. Shared path: the benchmark's runCondition takes the same
+corruptions (`report.device`, `--devices`), reported and not gated until a
+nightly run measures real singing; the recordings can't be downloaded in this
+session. Tests: tests/node/pitch-degrade.test.mjs, a --devices case in
+tests/node/pitch-benchmark.test.mjs; mutants DEV1-DEV9, all killed.
+
+## 2026-12-11 — A routine step's own time above its steps
+
+Found testing the live site: in the Voz Mínimo routine, diction runs on a 1:45 clock while its steps say "read the same page for 5 minutes" and "about 1 minute each" rate. The rate ladder already scales its rungs to the step (js/practice-modes.js), so only the words disagreed. Root cause: prepared routines give each step a short timer (renderExercise reads the routine's `sec` map), while the steps are the catalogue's text for the full exercise, and nothing told the two apart. Every exercise whose steps name a length has the same gap inside a routine. Fix: the stage guide's heading reads "Qué vas a hacer en 1:45" / "What you will do in 1:45" when a structured step's clock is shorter than the exercise's own length, and stays "Qué vas a hacer" otherwise. Trade-off stated: the steps keep their full-length wording; rewriting each step per routine would fork the catalogue copy for every routine length. The heading can be trimmed away on a very short screen (trimIdleGuide), where the clock beside it still shows the time. Tests: `tests/daily-loop.spec.js`, the diction step in the Voz Mínimo (1:45, heading, language switch) and diction opened alone as the control; mutants RST1–3 in the designs set. Judged in CI (no browser download in this sandbox).
+
+## 2026-12-11 — The voice finder's page to share (voz/, voice/)
+
+Asked for by Pablo: a shareable page for the voice-type finder that leads people into the app. Root cause of the gap: a shared result linked the app's deep link (`/#tipo-de-voz`), and a chat draws a link from the page's static tags, so every share showed the app's general preview, not the test. Fix: two static pages, `voz/index.html` (es) and `voice/index.html` (en), with their own Open Graph tags and a 1200 x 630 picture (`qa/landing-og.py`), one button above the fold that opens the finder in the app (`../?lang=es&src=voz#tipo-de-voz`), no script and nothing from another site. The finder's share sentence now links the page in the singer's language, and `finder_open`, `finder_done` and `finder_share` carry `via` ("landing" or "app", nothing else from the address). Routes compared and trade-offs in docs/66 §18: one more tap for a friend in exchange for a preview about the test; the page itself is not counted. Shared-path regressions checked: the CSP and asset-version gates read every page git tracks, so both pages are held to the app's policy; the finder's existing event assertions now expect `via: "app"` (the control for "landing"). Simulated drift: a finder whose title, minutes, device promise or age rule changes fails `tests/node/voice-landing.test.mjs` until the page says the same (LND6). Tests: tests/node/voice-landing.test.mjs, tests/voice-landing.spec.js; mutants LND1–LND6 (voicetype set, all killed locally, 96/96) and VF67–VF68 (browser, CI only).
+
+## 2026-12-11 — The voice finder compares a measured range with other people's tests
+
+Request: show users how their range compares with others, and how rare their
+voice type is, from published data (docs/66 §19). Found: one published spread
+of comfortable phone ranges (Perfect Pitch app, 8,867 tests, 2026, five bins)
+and no count of voice types anywhere. Built: `rangeStanding()` in
+js/voice-type.js places a measured span in its bin and returns the share of
+tests in lower bins, rounded down, so the result can say "wider than at least
+X%"; under an octave it says which quarter the user shares instead. Not shown:
+voice-type prevalence (no data), lab range norms (a different measure), and any
+line for a hand-picked or developing voice. Also: the anchor comment no longer
+calls the lows "narrowed"; the textbook case for moving the mezzo and soprano
+lows is written down and left to the §17 calibration. Tests:
+tests/node/voice-type.test.mjs (bins, bounds, rounding, who is compared,
+through the real classifier) and tests/node/voice-range-standing.test.mjs (the
+words in both languages, never "people" or "population"); mutants VTY91–VTY97.
+tests/voice-finder.spec.js checks the rendered line for a labelled, an unclear
+and a hand-picked result; it runs only in CI here.

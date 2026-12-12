@@ -15,13 +15,21 @@ const describeLive = LIVE ? test.describe : test.describe.skip;
 describeLive("Live Pages validation", () => {
   test.use({ baseURL: LIVE });
 
-  async function bootLive(page) {
+  /**
+   * `tab` seeds the catalogue tab a visitor last used (vt_settings_v1.lastTab).
+   * Without it the site opens on Hablar (vocal), whose skill lessons are a
+   * different list from Canto's.
+   */
+  async function bootLive(page, { tab } = {}) {
     await page.context().grantPermissions(["microphone"]).catch(() => {});
-    await page.addInitScript(() => {
+    await page.addInitScript((lastTab) => {
       try {
         localStorage.setItem("vt_tour_v1", "1");
         localStorage.setItem("vt_lang", "es");
         sessionStorage.setItem("vt_e2e", "1");
+        if (lastTab && !localStorage.getItem("vt_settings_v1")) {
+          localStorage.setItem("vt_settings_v1", JSON.stringify({ lastTab }));
+        }
       } catch {
         /* ignore */
       }
@@ -39,7 +47,7 @@ describeLive("Live Pages validation", () => {
           return dest.stream;
         };
       }
-    });
+    }, tab || null);
     await page.goto(LIVE, { waitUntil: "domcontentloaded", timeout: 60000 });
   }
 
@@ -216,14 +224,17 @@ describeLive("Live Pages validation", () => {
   for (const viewport of [{width:1280,height:720},{width:360,height:740},{width:844,height:390}]) {
     test(`live returning-visit skill discovery and practice at ${viewport.width}x${viewport.height}`, async ({page,context}) => {
       await page.setViewportSize(viewport);
-      await bootLive(page);
+      // Canto: the nine singing lessons. A fresh visitor lands on Hablar, which
+      // has five; the count below was written for Canto and failed nightly
+      // from 2026-12-08 with "Received: 5" because nothing chose the tab.
+      await bootLive(page, { tab: "singing" });
       await expect(page.locator("#btn-next-step")).toBeVisible();
       await expect(page.locator("#btn-skill-first")).toBeHidden();
       await page.reload({waitUntil:"domcontentloaded"});
       await expect(page.locator("#btn-skill-first")).toBeHidden();
       const next=await context.newPage();
       await next.setViewportSize(viewport);
-      await bootLive(next);
+      await bootLive(next, { tab: "singing" });
       await expect(next.locator("#btn-skill-first")).toBeVisible();
       await expect(next.locator("#sets-sheet")).toBeHidden();
       expect(await next.evaluate(()=>VTBilling.trialStartedAt())).toBeNull();
@@ -231,6 +242,10 @@ describeLive("Live Pages validation", () => {
       await expect(next.locator("#sets-sheet")).toBeVisible();
       await expect(next.locator("#skill-access-status")).toContainText(/lanzamiento/);
       await expect(next.locator("#sets-list .set-card")).toHaveCount(9);
+      // Every card is a singing lesson, none a speaking one: a count alone
+      // would also pass on a list that mixed the two tracks.
+      await expect(next.locator('#sets-list .set-card[data-set^="s-skill-"]')).toHaveCount(9);
+      await expect(next.locator('#sets-list .set-card[data-set^="v-skill-"]')).toHaveCount(0);
       await next.locator("#sets-focus").selectOption("breath");
       await expect(next.locator("#sets-list .set-card")).toHaveCount(1);
       await next.locator("[data-skill-set]").click();

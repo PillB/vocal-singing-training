@@ -583,11 +583,18 @@ export const SWEEP_CHUNK_ROWS = 5000;
 /**
  * Statements one table gets per sweep. Three of 5,000 rows is 15,000 a day,
  * above the events table's 10,000-a-day intake cap (events.js
- * EVENTS_DAILY_CAP), so the daily cron keeps up with the busiest table, and
- * thirteen tables at three each (39, plus the admin route's three of its own)
- * stay inside the free plan's 50 queries an invocation.
+ * EVENTS_DAILY_CAP), so the daily cron keeps up with the busiest table. At
+ * most fifty: they go in one batch (sweepTable).
  */
 export const SWEEP_MAX_CHUNKS = 3;
+
+/**
+ * Queries one table costs a sweep against D1's 50 an invocation: its first
+ * chunk, and one batch for the rest (sweepTable). Fourteen tables are 28,
+ * plus the cron's one or the admin route's three of its own, which leaves
+ * room for nine more tables.
+ */
+export const SWEEP_QUERIES_PER_TABLE = 2;
 
 /** The flag a sweep sets when a table could not be swept. */
 export const SWEEP_FAILED_FLAG = "sweep_failed";
@@ -606,6 +613,8 @@ function sweepTargets(at) {
     // the privacy page says 180 days, and an exposure holds the browser id.
     ["events", "received_at < ?1", at - EVENT_RETENTION_SECONDS],
     ["exposures", "first_at < ?1", at - EVENT_RETENTION_SECONDS],
+    // A voice-type label holds the browser id and what its test measured.
+    ["voice_labels", "at < ?1", at - EVENT_RETENTION_SECONDS],
     ["ingest_daily", "day < ?1", new Date((at - EVENT_RETENTION_SECONDS) * 1000).toISOString().slice(0, 10)],
     // Closed reports only, by `updated_at`: the clock starts when we finished
     // with it, not when it arrived, so a bug that took four months to fix is
@@ -646,28 +655,35 @@ function sweepTargets(at) {
 }
 
 /**
- * Delete one table's expired rows, a chunk at a time.
+ * Delete one table's expired rows: one chunk, and when that one was full (a
+ * backlog), the run's other chunks together in one batch.
+ *
+ * D1 counts a `db.batch()` as one query against its 50 an invocation on the
+ * free plan, whatever it holds (D1 limits, "Batch limits"). A table therefore
+ * costs at most SWEEP_QUERIES_PER_TABLE queries however many chunks it takes,
+ * and a quiet table one statement; one at a time, each chunk was a query, and
+ * fourteen backlogged tables at three each came to 43 of the 50 (45 from the
+ * admin's route). A batch is one transaction, so a chunk that fails in it
+ * undoes the other, but never another table's (audit SW-1).
  * @param {Object} db D1 database binding.
  * @param {[string, string, number|string]} target From `sweepTargets`.
  * @returns {Promise<{deleted: number, done: boolean}>} Rows deleted, and
  *   whether the table has none left to delete.
  */
 async function sweepTable(db, [table, where, bound]) {
-  let deleted = 0;
-  for (let chunk = 0; chunk < SWEEP_MAX_CHUNKS; chunk += 1) {
-    const result = await db
-      .prepare(
-        `DELETE FROM ${table} WHERE rowid IN (SELECT rowid FROM ${table} WHERE ${where} LIMIT ${SWEEP_CHUNK_ROWS})`
-      )
-      .bind(bound)
-      .run();
-    const n = changedRows(result);
-    deleted += n;
-    if (n < SWEEP_CHUNK_ROWS) {
-      return { deleted, done: true };
-    }
+  const chunk = () =>
+    db
+      .prepare(`DELETE FROM ${table} WHERE rowid IN (SELECT rowid FROM ${table} WHERE ${where} LIMIT ${SWEEP_CHUNK_ROWS})`)
+      .bind(bound);
+  const first = changedRows(await chunk().run());
+  if (first < SWEEP_CHUNK_ROWS) {
+    return { deleted: first, done: true };
   }
-  return { deleted, done: false };
+  if (SWEEP_MAX_CHUNKS < 2) {
+    return { deleted: first, done: false };
+  }
+  const rest = (await db.batch(Array.from({ length: SWEEP_MAX_CHUNKS - 1 }, chunk))).map(changedRows);
+  return { deleted: rest.reduce((sum, n) => sum + n, first), done: rest.some((n) => n < SWEEP_CHUNK_ROWS) };
 }
 
 /**

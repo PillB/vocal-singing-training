@@ -1251,10 +1251,20 @@ test.describe("Home and retention: red-team fixes", () => {
         await page.click("#btn-next-step");
         await page.clock.runFor(800);
         for (let i = 0; i < 6 && (await page.evaluate(() => VTApp.getState().view)) === "exercise"; i += 1) {
+          const exerciseId = await page.evaluate(() => VTApp.getState().exercise.id);
           await page.click("#btn-practice-start");
-          await page.clock.runFor(40000);
+          await expect.poll(() => page.evaluate(() => VTApp.getState().practiceLive), {
+            timeout: 12000, message: "practice is live before advancing the clock"
+          }).toBe(true);
+          // A focus/credit contract, not an animation/DSP test: avoid replaying
+          // thousands of rendering frames. Verify the real ledger afterward.
+          await page.clock.runFor(1000);
+          await page.clock.fastForward(39000);
+          await page.clock.runFor(200);
           await page.evaluate(() => window.VTApp.advanceStructured("next"));
           await page.clock.runFor(600);
+          const credited = await page.evaluate((day) => VTDays.read().days[day]?.ex || [], TODAY);
+          expect(credited, "the real practice ledger credits " + exerciseId).toContain(exerciseId);
         }
         await page.clock.runFor(800);
         expect(await page.evaluate(() => document.getElementById("loop-done").hidden), "the done card is open").toBe(false);

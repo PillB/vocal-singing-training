@@ -8,7 +8,7 @@
  *
  *   node qa/mutate.mjs            # every Node set (DEFAULT_SETS); CI runs them in the contracts job and node-mutation
  *   node qa/mutate.mjs audio      # one set
- *   node qa/mutate.mjs stage a11y flows regress boot billing account checkout held pricing opening lapsed links scoring controls audit toast designs splits syncing inject learner authwall promises promises-time-2 promises-time-3 promises-voice promises-account-ads lang pathui curriculumui voicefinder phones lessonsui lessonsui-2 lessonsui-3 lessonevents libro  # browser sets: need Playwright's Chromium; the same list as CI's mutation matrix (tests/node/mutation-matrix.test.mjs holds the two together)
+ *   node qa/mutate.mjs stage a11y flows regress regress-ui boot billing account checkout checkout-retry checkout-rails checkout-claims held pricing opening lapsed links scoring controls audit toast designs splits syncing inject learner authwall promises promises-time-2 promises-time-3 promises-voice promises-account-ads lang pathui curriculumui voicefinder voicefinder-tail phones lessonsui lessonsui-2 lessonsui-3 lessonsui-4 lessonevents libro billing-tail learner-tail lessonsui-kit-tail  # browser sets: need Playwright's Chromium; the same list as CI's mutation matrix (tests/node/mutation-matrix.test.mjs holds the two together)
  *
  * Exit code 1 when any mutant survives, an anchor no longer matches (so a
  * refactor that moves the code cannot silently retire its mutant), or the
@@ -75,8 +75,13 @@ const VOICE_TYPE_TESTS = ["tests/node/voice-type.test.mjs", "tests/node/voice-ty
  */
 const VOICE_TYPE_ELSEWHERE = {
   "js/storage.js": ["--test-name-pattern", "voice-type results", "tests/node/sync-handover.test.mjs"],
+  // The live calibration's worker half (docs/66 §17): its gates, its robust aggregation and its route.
+  "workers/entitlements/src/voice-calibration.js": ["workers/entitlements/test/voice-calibration.test.mjs"],
+  "workers/entitlements/src/events.js": ["workers/entitlements/test/voice-calibration.test.mjs"],
   "js/voice-finder.js": ["--test-name-pattern", "every event carries only the props in the plan", "tests/node/promise-guards.test.mjs"]
 };
+// The finder's pages to share (voz/, voice/): their preview, their button and the finder's promises they repeat.
+const LANDING = "tests/node/voice-landing.test.mjs";
 const READINGS = "tests/node/evidence-readings.test.mjs";
 // A D1 batch (one transaction) replaced by the same statements run one by one, for the ledger set.
 const SEQUENTIAL = "(async (list) => { const out = []; for (const s of list) out.push(await s.run()); return out; })([";
@@ -383,7 +388,33 @@ export const MUTANTS = {
     ["OP19 the deploy does not stamp the commit it deploys", "workers/entitlements/scripts/deploy-main.mjs", "  config.vars = { ...config.vars, SOURCE_SHA: sha };\n", "", "tests/node/deploy-main.test.mjs", "exact-main integration"],
     ["OP20 a live Worker naming another commit passes the deploy", "workers/entitlements/scripts/deploy-main.mjs", "|| health.sourceSha !== sha)", ")", "tests/node/deploy-main.test.mjs", "unverified source-stale"],
     ["OP21 no stamp on either side counts as the same commit", "workers/entitlements/scripts/deploy-main.mjs", "if (!/^[0-9a-f]{40}$/.test(sha || \"\") || health.sourceSha !== sha)", "if (health.sourceSha !== sha)", "tests/node/deploy-main.test.mjs", "very commit deployed"],
-    ["OP22 /v1/health repeats whatever SOURCE_SHA holds", "workers/entitlements/src/index.js", "sourceSha: /^[0-9a-f]{40}$/.test(String(env.SOURCE_SHA || \"\")) ? env.SOURCE_SHA : null", "sourceSha: env.SOURCE_SHA || null", "workers/entitlements/test/router.test.mjs", "health names the commit"]
+    ["OP22 /v1/health repeats whatever SOURCE_SHA holds", "workers/entitlements/src/index.js", "sourceSha: /^[0-9a-f]{40}$/.test(String(env.SOURCE_SHA || \"\")) ? env.SOURCE_SHA : null", "sourceSha: env.SOURCE_SHA || null", "workers/entitlements/test/router.test.mjs", "health names the commit"],
+    // The internal test accounts' passwords (qa/password-policy.mjs): every class, every character equally likely.
+    ["OP24 a draw missing a class is kept (twenty letters pass)", "qa/password-policy.mjs", "if (CLASSES.every((re) => re.test(out))) return out;", "return out;", "tests/node/password-policy.test.mjs", "thrown away and drawn again"],
+    ["OP25 bytes past the alphabet's last whole multiple are reduced modulo, not skipped", "qa/password-policy.mjs", "if (b < limit) out += ALPHABET[b % ALPHABET.length];", "out += ALPHABET[b % ALPHABET.length];", "tests/node/password-policy.test.mjs", "likelier than another"],
+    ["OP26 a broken random source hands back a password that breaks the policy", "qa/password-policy.mjs", "  throw new Error(`password-policy: ${MAX_TRIES} draws missed", "  return draw(length, random);\n  throw new Error(`password-policy: ${MAX_TRIES} draws missed", "tests/node/password-policy.test.mjs", "fails loudly"],
+    // Pages published every push beside the tests, so a red commit went live (deploy.yml, 2026-12-11).
+    ["DEP1 a failed tests run still deploys", ".github/workflows/deploy.yml", "      github.event.workflow_run.conclusion == 'success' &&\n", "", "tests/node/pages-deploy.test.mjs", "green push run"],
+    ["DEP2 the nightly or a manual run deploys whatever main holds", ".github/workflows/deploy.yml", "      github.event.workflow_run.event == 'push' &&\n", "", "tests/node/pages-deploy.test.mjs", "green push run"],
+    ["DEP3 a fork's run named main deploys", ".github/workflows/deploy.yml", " &&\n      github.event.workflow_run.head_repository.full_name == github.repository", "", "tests/node/pages-deploy.test.mjs", "green push run"],
+    ["DEP4 the deploy publishes main's newest commit, which the tests never saw", ".github/workflows/deploy.yml", "          ref: ${{ github.event.workflow_run.head_sha }}\n          fetch-depth: 0", "          ref: ${{ github.sha }}\n          fetch-depth: 0", "tests/node/pages-deploy.test.mjs", "commit the tests ran on"],
+    ["DEP5 an older tested commit overwrites a newer one", ".github/workflows/deploy.yml", "if [ \"$tip\" = \"$TESTED_SHA\" ]; then", "if true; then", "tests/node/pages-deploy.test.mjs", "still main's tip"],
+    ["DEP6 the tip check reads a stale origin/main", ".github/workflows/deploy.yml", "          git fetch --quiet origin main\n", "", "tests/node/pages-deploy.test.mjs", "still main's tip"],
+    ["DEP7 the deploy listens to a workflow that does not exist", ".github/workflows/deploy.yml", "workflows: [\"Quality and production regressions\"]", "workflows: [\"Quality\"]", "tests/node/pages-deploy.test.mjs", "exact name"],
+    ["DEP8 a site still publishing from the branch passes the preflight", ".github/workflows/deploy.yml", "if [ \"$build_type\" != \"workflow\" ]; then", "if [ \"$build_type\" = \"none\" ]; then", "tests/node/pages-deploy.test.mjs", "names the setting"],
+    ["DEP9 a later run cancels a deployment midway", ".github/workflows/deploy.yml", "      group: pages\n      cancel-in-progress: false", "      group: pages\n      cancel-in-progress: true", "tests/node/pages-deploy.test.mjs", "never cancelled"],
+    ["DEP10 the live check runs before the site is deployed", ".github/workflows/deploy.yml", "  verify:\n    needs: deploy\n", "  verify:\n", "tests/node/pages-deploy.test.mjs", "live check runs on it"],
+    // packages.microsoft.com answered 403 and apt-get update failed the browser install (PR #96, 2026-12-11).
+    ["APT1 every apt source is kept, packages.microsoft.com too", "qa/ci-apt-mirrors.mjs", "sourceUris(text).some((uri) => !isUbuntuUri(uri))", "sourceUris(text).some(() => false)", "tests/node/ci-apt-mirrors.test.mjs", "third-party"],
+    ["APT2 a lookalike host ending in ubuntu.com.evil.example passes as Ubuntu", "qa/ci-apt-mirrors.mjs", "const m = uri.match(/^https?:\\/\\/([^/:]+)(?:[:/]|$)/);", "const m = uri.match(/^https?:\\/\\/([^/:]+\\.ubuntu\\.com)/);", "tests/node/ci-apt-mirrors.test.mjs", "outside the Ubuntu archive"],
+    ["APT3 the CI script lists third-party sources and keeps them", "qa/ci-apt-mirrors.sh", "    sudo mv \"$source\" \"$source.disabled-by-ci\"\n", "", "tests/node/ci-apt-mirrors.test.mjs", "sets aside third-party"],
+    ["APT4 any file in sources.list.d counts as an apt source", "qa/ci-apt-mirrors.mjs", ".filter((n) => /\\.(?:list|sources)$/.test(n))", "", "tests/node/ci-apt-mirrors.test.mjs", "third-party files"],
+    ["APT5 a crashing CLI reads as nothing to set aside", "qa/ci-apt-mirrors.sh", "--third-party \"$sources_dir\")", "--third-party \"$sources_dir\" || true)", "tests/node/ci-apt-mirrors.test.mjs", "sets aside third-party"],
+    ["APT6 the set-aside runs only when a mirror list exists", "qa/ci-apt-mirrors.sh", "if [[ -d \"$sources_dir\" ]]; then", "if [[ -d \"$sources_dir\" && -r \"${APT_MIRROR_FILE:-/etc/apt/apt-mirrors.txt}\" ]]; then", "tests/node/ci-apt-mirrors.test.mjs", "sets aside third-party"],
+    ["APT7 the cleaned mirror list is never written back", "qa/ci-apt-mirrors.sh", "  sudo install -m 0644 \"$tmp\" \"$mirror_file\"\n", "", "tests/node/ci-apt-mirrors.test.mjs", "rewrites the runner mirror list"],
+    ["TST1 a Start's failure line never says the Start is still on its way", "tests/helpers/take-state.js", "practiceStarting: !!s.practiceStarting,", "practiceStarting: false,", "tests/node/take-state.test.mjs", "held on the piano's resume"],
+    ["TST2 a resume wait left by an earlier piano context is reported as this Start's", "tests/helpers/take-state.js", "return wait && wait.ctx === ctx ?", "return wait ?", "tests/node/take-state.test.mjs", "earlier context"],
+    ["TST3 a page that cannot answer gives no line at all", "tests/helpers/take-state.js", "return `take state: unreadable (${String(e?.message || e).split(\"\\n\")[0]})`;", "return \"\";", "tests/node/take-state.test.mjs", "cannot answer says so"],
   ].map(([name, file, from, to, spec, pattern]) => ({ name, file, from, to, cmd: node(["--test-name-pattern", pattern, spec]) })),
   curriculum: [
     ["CUR1 skill filter silently shows every routine", "js/session-sets.js", 'sets.filter((set) => set.focus === focus)', 'sets'],
@@ -413,6 +444,14 @@ export const MUTANTS = {
     ["VTY50 the speaking Vocal Function Exercises' line drops that the studies' holds went as long as people could and this app's stop while easy", "js/exercises-data.js", "In both, the long sound and the five notes were held as long as people could. Here you stop while it is still easy, which neither study tested. ", ""],
     ["VTY48 analytics hears a voice plan's track, which says the speaking plan ran, so not a changing voice", "js/session-sets.js", 'if (set.kind === "voice") track("set_start", { set: "voice-plan" });', 'if (set.kind === "voice") track("set_start", { set: "voice-plan", track: set.track });'],
     ["VTY28 analytics hears a voice plan's length and step count, which tell the plans apart", "js/session-sets.js", 'if (set.kind === "voice") track("set_complete", { set: "voice-plan" });', 'if (set.kind === "voice") track("set_complete", { set: "voice-plan", practiced: n, steps: set.order.length });'],
+    // The range against other people's tests (docs/66 §19): which bin, what "held less" may claim, who is compared.
+    ["VTY91 a range exactly on a bin's bound joins the bin below (18 semitones read as 1-1.5 octaves)", "js/voice-type.js", "      if (n < bound) return {", "      if (n <= bound) return {"],
+    ["VTY92 the share that held less is rounded up, claiming more than the data shows", "js/voice-type.js", "below: Math.floor(below + 1e-9)", "below: Math.round(below)"],
+    ["VTY93 a voice still developing is compared with a mostly adult sample", "js/voice-type.js", 'r.status === "manual" || r.status === "developing" || ', 'r.status === "manual" || '],
+    ["VTY94 a hand-picked type, never measured, is compared with measured ranges", "js/voice-type.js", 'if (!r || !r.band || r.status === "manual" || ', 'if (!r || !r.band || '],
+    ["VTY95 the comparison reads the raw span, not the notes the result shows", "js/voice-type.js", "const n = Math.round(r.band.high) - Math.round(r.band.low);", "const n = r.band.high - r.band.low;"],
+    ["VTY96 under an octave reads as wider than at least 0 %", "js/voice-finder.js", 'st.below > 0 ? "standingAbove" : "standingLowest"', '"standingAbove"', ["tests/node/voice-range-standing.test.mjs"]],
+    ["VTY97 the English line says the reference counted people", "js/voice-finder.js", 'wider than at least {below}% of {tests} range tests from another phone app', 'wider than at least {below}% of {tests} people who took a phone range test', ["tests/node/voice-range-standing.test.mjs"]],
     ["VTY16 finishing a voice plan counts as a goal reached", "js/session-sets.js", '    if (set.kind === "voice") return;\n', ""],
     ["VTY17 the voice plans are listed with the goal sets", "js/session-sets.js", "return SETS.filter((s) => s.track === trackId)", "return [...SETS, ...voiceSets()].filter((s) => s.track === trackId)"],
     ["VTY18 the low plan gets the messa di voce the review keeps for middle and high voices", "js/voice-type.js", '["s7-humming", 90], ["s10-five-note", 120]],\n      es: {\n        name: "Plan para voces graves"', '["s7-humming", 90], ["s10-five-note", 120], ["s11-dynamics", 90]],\n      es: {\n        name: "Plan para voces graves"'],
@@ -436,20 +475,67 @@ export const MUTANTS = {
     ["VTY37 the threshold reads the prior-scaled score, so a common type is named on less evidence", "js/voice-type.js", "if (scores[i].fit < FIT_MIN) return false;", "if (scores[i].score < FIT_MIN) return false;"],
     ["VTY38 a voice near no type is named anyway", "js/voice-type.js", "    if (!nameable(scores, names[0], inp)) return Object.assign({ status: \"unclear\", scores }, base);\n", ""],
     ["VTY39 a result with no name is dropped from the kept list", "js/voice-type.js", "const STATUSES = [\"labelled\", \"manual\", \"developing\", \"unclear\", \"insufficient\"];", "const STATUSES = [\"labelled\", \"manual\", \"developing\", \"insufficient\"];"],
-    ["VTY40 analytics hears what the test found (the kind of result and the zone)", "js/voice-finder.js", "    track(\"finder_done\");\n", "    track(\"finder_done\", { status: result.status, zone: result.zone });\n"],
+    ["VTY40 analytics hears what the test found (the kind of result and the zone)", "js/voice-finder.js", "    track(\"finder_done\", { via: VIA });\n", "    track(\"finder_done\", { via: VIA, status: result.status, zone: result.zone });\n"],
     ["VTY41 a second Share while the sheet is open reaches it", "js/voice-share.js", "    if (sharing) return Promise.resolve(\"busy\");\n", ""],
     ["VTY42 one note heard an octave away still names a type: the held notes and the song need not agree", "js/voice-type.js", "    return [\"low\", \"high\", \"center\"].every(", "    return true || [\"low\", \"high\", \"center\"].every("],
     ["VTY43 the threshold reads the best fit of any type, so an untrained voice is named a type that fits under it", "js/voice-type.js", "if (scores[i].fit < FIT_MIN) return false;", "if (Math.max(...scores.map((s) => s.fit)) < FIT_MIN) return false;"],
     ["VTY44 the agreement rule allows 4 sigmas (12 ST off the low note and the song)", "js/voice-type.js", "const AGREE_SIGMA = 3;", "const AGREE_SIGMA = 4;"],
     ["VTY45 the lowest note is left out of the agreement rule", "js/voice-type.js", "    return [\"low\", \"high\", \"center\"].every(", "    return [\"high\", \"center\"].every("],
     ["VTY46 the top note is left out of the agreement rule", "js/voice-type.js", "    return [\"low\", \"high\", \"center\"].every(", "    return [\"low\", \"center\"].every("],
-    ["VTY47 the song is left out of the agreement rule", "js/voice-type.js", "    return [\"low\", \"high\", \"center\"].every(", "    return [\"low\", \"high\"].every("]
-  ].map(([name, file, from, to]) => ({
+    ["VTY47 the song is left out of the agreement rule", "js/voice-type.js", "    return [\"low\", \"high\", \"center\"].every(", "    return [\"low\", \"high\"].every("],
+    ["VTY51 a bass who says soprano moves the soprano anchors: the range gate is gone", "workers/entitlements/src/voice-calibration.js", "if (finite(p[k]) && Math.abs(p[k] - anchors[k][i]) > PLAUSIBLE_ST[k])", "if (false && finite(p[k]) && Math.abs(p[k] - anchors[k][i]) > PLAUSIBLE_ST[k])"],
+    ["VTY52 the range gate allows four of the finder's sigmas, wider than the finder itself names a type", "workers/entitlements/src/voice-calibration.js", "export const PLAUSIBLE_ST = { low: 9, center: 9, high: 12 };", "export const PLAUSIBLE_ST = { low: 12, center: 12, high: 16 };"],
+    ["VTY53 no trust region: ten thousand agreeing labels carry an anchor anywhere the gate allows", "workers/entitlements/src/voice-calibration.js", "const bounded = Math.max(prior - TRUST_ST, Math.min(prior + TRUST_ST, shrunk));", "const bounded = shrunk;"],
+    ["VTY54 the labels' mean, not their median: just under half the weight drags an anchor", "workers/entitlements/src/voice-calibration.js", "  const m = weightedMedian(pairs);\n  if (m === null || support", "  const m = support ? pairs.reduce((n, [v, w]) => n + v * w, 0) / support : null;\n  if (m === null || support"],
+    ["VTY55 no shrinkage: the labels replace the literature outright", "workers/entitlements/src/voice-calibration.js", "const shrunk = (N0 * prior + support * m) / (N0 + support);", "const shrunk = m;"],
+    ["VTY56 one label moves an anchor", "workers/entitlements/src/voice-calibration.js", "if (m === null || support < MIN_SUPPORT) return prior;", "if (m === null) return prior;"],
+    ["VTY57 a guess after seeing the result weighs as much as a teacher's word before it", "workers/entitlements/src/voice-calibration.js", "return SOURCE_WEIGHT[props.src] * WHEN_WEIGHT[props.when];", "return 1;"],
+    ["VTY58 a label with no measured take counts", "workers/entitlements/src/voice-calibration.js", "  if (!hadTake(await lastTake(db, cid, at), at)) return [\"no_take\"];\n", ""],
+    ["VTY59 a take from any time before counts", "workers/entitlements/src/voice-calibration.js", "return finite(takeAt) && takeAt <= at && at - takeAt <= TAKE_WINDOW_S;", "return finite(takeAt) && takeAt <= at;"],
+    ["VTY60 a take after the label counts as before it", "workers/entitlements/src/voice-calibration.js", "return finite(takeAt) && takeAt <= at && at - takeAt <= TAKE_WINDOW_S;", "return finite(takeAt) && at - takeAt <= TAKE_WINDOW_S;"],
+    ["VTY61 one network adds as many labels as it makes up browser ids", "workers/entitlements/src/voice-calibration.js", "return gate.ok ? [] : [\"block_cap\"];", "return [];"],
+    ["VTY62 a refused label leaves the browser's earlier one counting", "workers/entitlements/src/voice-calibration.js", "statements.push(problems.length ? forgetLabel(db, cid) : keepLabel(db, cid, props, at));", "if (!problems.length) statements.push(keepLabel(db, cid, props, at));"],
+    ["VTY63 a browser's first label stands, not its latest", "workers/entitlements/src/voice-calibration.js", "ON CONFLICT(cid) DO UPDATE SET at = ?2, type = ?3, weight = ?4, cues = ?5", "ON CONFLICT(cid) DO NOTHING"],
+    ["VTY64 a failure on the label path refuses the whole beacon", "workers/entitlements/src/voice-calibration.js", "    tally.label_error = 1;\n", "    throw error;\n"],
+    ["VTY65 every request reads every label", "workers/entitlements/src/voice-calibration.js", "  if (!row || !parseJson(row.body)) return true;\n", "  return true;\n"],
+    ["VTY66 a new label waits for the daily run", "workers/entitlements/src/voice-calibration.js", "return row.changed_at >= row.computed_at && now - row.computed_at >= RECOMPUTE_SECONDS;", "return false;"],
+    ["VTY67 a label that lands in the same second as the read is lost until the next one", "workers/entitlements/src/voice-calibration.js", "return row.changed_at >= row.computed_at && now", "return row.changed_at > row.computed_at && now"],
+    ["VTY68 an instance answers from memory for ever", "workers/entitlements/src/voice-calibration.js", "if (memo && now - memo.at < MEMO_SECONDS) return memo.body;", "if (memo) return memo.body;"],
+    ["VTY69 an answer sent seconds after opening the test counts", "workers/entitlements/src/voice-calibration.js", "  if (!finite(p.ms) || p.ms < MIN_TEST_MS) out.push(\"too_fast\");\n", ""],
+    ["VTY70 a type picked faster than a person reads counts", "workers/entitlements/src/voice-calibration.js", "  if (!finite(p.pick) || p.pick < MIN_PICK_MS) out.push(\"too_fast_pick\");\n", ""],
+    ["VTY71 a band of any width counts", "workers/entitlements/src/voice-calibration.js", "  if (!within(p.high - p.low, BAND_MIN_ST, BAND_MAX_ST)) out.push(\"band_width\");\n", ""],
+    ["VTY72 a register shift an octave past the top counts", "workers/entitlements/src/voice-calibration.js", "!within(p.brk, p.low - 3, p.high + 7)", "!within(p.brk, p.low - 3, p.high + 19)"],
+    ["VTY73 forgetting a browser leaves its label moving the anchors", "workers/entitlements/src/events.js", "    forgetLabel(env.DB, cid),\n", ""],
+    ["VTY74 forgetting a browser removes its label but the served anchors keep counting it", "workers/entitlements/src/events.js", "    forgetLabel(env.DB, cid),\n    markChanged(env.DB, at)\n", "    forgetLabel(env.DB, cid)\n"],
+    ["VTY75 the worker drops finder_label as an unknown event", "workers/entitlements/src/events.js", "  ...VOICE_CALIBRATION_EVENTS,\n", ""],
+    ["VTY76 the scores read the literature's anchors, not the served ones", "js/voice-type.js", "gauss(inp[k] - active[k][i], SIGMA[k])", "gauss(inp[k] - ANCHORS[k][i], SIGMA[k])"],
+    ["VTY77 the agreement rule reads the literature's anchors while the fit reads the served ones", "js/voice-type.js", "Math.abs(inp[k] - active[k][i]) <= AGREE_SIGMA", "Math.abs(inp[k] - ANCHORS[k][i]) <= AGREE_SIGMA"],
+    ["VTY78 a served anchor past the trust region is taken", "js/voice-type.js", "Math.abs(v - ANCHORS[k][i]) <= CALIBRATION_TRUST_ST", "Math.abs(v - ANCHORS[k][i]) <= CALIBRATION_TRUST_ST + 1"],
+    ["VTY79 a refused served set leaves the last calibration standing", "js/voice-type.js", "    active = next || ANCHORS;", "    active = next || active;"],
+    ["VTY80 a served set of another version is taken", "js/voice-type.js", "const a = served && served.version === 1 ? served.anchors : null;", "const a = served ? served.anchors : null;"],
+    ["VTY81 a served row of the wrong length is taken", "js/voice-type.js", "if (!Array.isArray(row) || row.length !== ORDER.length) return null;", "if (!Array.isArray(row)) return null;"],
+    ["VTY82 a hand-picked type's usual range follows the served anchors", "js/voice-type.js", "const band = { low: ANCHORS.low[i], high: ANCHORS.high[i] };", "const band = { low: active.low[i], high: active.high[i] };"],
+    ["VTY83 a served anchor that is not a number is taken", "js/voice-type.js", "row.every((v, i) => Number.isFinite(v) && Math.abs(", "row.every((v, i) => Math.abs("],
+    ["VTY84 a batch with no label never looks, so a quiet spell's last labels wait for the next label", "workers/entitlements/src/voice-calibration.js", "if (!db || (!carriedLabel && now - refreshLookedAt < REFRESH_LOOK_SECONDS)) return false;", "if (!db || !carriedLabel) return false;"],
+    ["VTY85 every batch reads the calibration row", "workers/entitlements/src/voice-calibration.js", "if (!db || (!carriedLabel && now - refreshLookedAt < REFRESH_LOOK_SECONDS)) return false;", "if (!db) return false;"],
+    ["VTY86 a failure working the anchors out refuses the beacon", "workers/entitlements/src/voice-calibration.js", "    console.error(\"voice calibration\", error && error.message);\n    return false;", "    throw error;"],
+    ["VTY87 the public GET works the anchors out and stores them: an anonymous request spends a write", "workers/entitlements/src/voice-calibration.js", "    body = row && parseJson(row.body);", "    body = needsRecompute(row, now) ? await recompute(env.DB, now) : parseJson(row.body);"],
+    ["VTY88 the ingest never works the anchors out", "workers/entitlements/src/events.js", "  await refreshCalibration(env.DB, at, Object.keys(labelled).length > 0);\n", ""],
+    ["VTY89 inherited object names accepted as label sources", "workers/entitlements/src/voice-calibration.js", 'if (!Object.hasOwn(SOURCE_WEIGHT, p.src)) out.push("src");', 'if (!(p.src in SOURCE_WEIGHT)) out.push("src");'],
+    ["VTY90 inherited object names accepted as label timing", "workers/entitlements/src/voice-calibration.js", 'if (!Object.hasOwn(WHEN_WEIGHT, p.when)) out.push("when");', 'if (!(p.when in WHEN_WEIGHT)) out.push("when");'],
+    // The finder's pages to share (voz/, voice/; docs/66 §18): what a chat draws, where the button leads, how the visit is counted.
+    ["LND1 the preview picture's address is relative (Facebook and WhatsApp draw no picture)", "voz/index.html", '<meta property="og:image" content="https://pillb.github.io/vocal-singing-training/voz/og.png" />', '<meta property="og:image" content="og.png" />', [LANDING]],
+    ["LND2 the page's button opens the app on a hash the finder ignores", "voice/index.html", 'href="../?lang=en&amp;src=voice#voice-type">Find my voice type', 'href="../?lang=en&amp;src=voice#voice">Find my voice type', [LANDING]],
+    ["LND3 the finder counts the page's visits as the app's", "js/voice-finder.js", 'return src === "voz" || src === "voice" ? "landing" : "app";', 'return src === "voz" ? "landing" : "app";', [LANDING]],
+    ["LND4 anything in ?src= rides out on the finder's events", "js/voice-finder.js", 'return src === "voz" || src === "voice" ? "landing" : "app";', 'return src || "app";', [LANDING]],
+    ["LND5 the shared link names the app again, whose preview is not the test's", "js/voice-finder.js", '${loc.pathname.replace(/[^/]*$/, "")}${lang() === "en" ? "voice/" : "voz/"}`', '${loc.pathname}#${lang() === "en" ? "voice-type" : "tipo-de-voz"}`', [LANDING]],
+    ["LND6 the finder's promise changes and the page keeps the old one", "js/voice-finder.js", 'introLead: "Cinco pasos cortos, unos 4 minutos.', 'introLead: "Cinco pasos cortos, unos 6 minutos.', [LANDING]]
+  ].map(([name, file, from, to, tests]) => ({
     name,
     file,
     from,
     to,
-    cmd: VOICE_TYPE_ELSEWHERE[file] ? node(VOICE_TYPE_ELSEWHERE[file]) : node(["--test-skip-pattern", "^detector:", ...VOICE_TYPE_TESTS])
+    cmd: tests ? node(tests) : VOICE_TYPE_ELSEWHERE[file] ? node(VOICE_TYPE_ELSEWHERE[file]) : node(["--test-skip-pattern", "^detector:", ...VOICE_TYPE_TESTS])
   })),
   curriculumui: [
     ["CUR8 pointer reachability forgets to scroll before hit testing", "tests/helpers/mouse-control.js", 'await page.locator(selector).click({ trial: true, timeout: 5000 });', ''],
@@ -491,11 +577,11 @@ export const MUTANTS = {
     ["VF30 home forgets a result with no name and offers the test as if never taken", "js/voice-finder.js", "    if (r && r.status === \"unclear\") return { title: tx(\"unclearTitle\"), sub: tx(\"entryUnclearSub\", { range }) };\n", "", "near no type"],
     ["VF31 a result with no name is drawn as a type", "js/voice-finder.js", "    if (r.status === \"unclear\") return `${dayKicker(r)}<h3 id=\"vtype-title\" tabindex=\"-1\" class=\"vtype-name\">${esc(tx(\"unclearTitle\"))}</h3>`;\n", "", "near no type"],
     ["VF32 the result no longer says its accuracy is unmeasured", "js/voice-finder.js", "honest: \"<strong>Estimación orientativa, no un diagnóstico.</strong> Aún no hemos medido cuántas veces coincide esta prueba con un profesor de canto. ", "honest: \"<strong>Estimación orientativa, no un diagnóstico.</strong> ", "a baritone"],
-    ["VF33 a finished test is not counted", "js/voice-finder.js", "    track(\"finder_done\");\n", "", "a baritone"],
-    ["VF34 a cancelled share is counted as a share", "js/voice-finder.js", "        if (SENT.includes(outcome)) track(\"finder_share\", { how });", "        track(\"finder_share\", { how });", "with no share sheet"],
+    ["VF33 a finished test is not counted", "js/voice-finder.js", "    track(\"finder_done\", { via: VIA });\n", "", "a baritone"],
+    ["VF34 a cancelled share is counted as a share", "js/voice-finder.js", "        if (SENT.includes(outcome)) track(\"finder_share\", { how, via: VIA });", "        track(\"finder_share\", { how, via: VIA });", "with no share sheet"],
     ["VF35 the action rows are drawn right to left, against the reading order", "css/voice-finder.css", ".vtype-actions {\n  display: flex;\n  flex-wrap: wrap;", ".vtype-actions {\n  display: flex;\n  flex-direction: row-reverse;\n  flex-wrap: wrap;", "reading order"],
-    ["VF36 a finished test under 16 is not counted, so the count of finished tests says who is under 16", "js/voice-finder.js", "    track(\"finder_done\");\n", "    if (result.status !== \"developing\") track(\"finder_done\");\n", "under 16"],
-    ["VF37 a share says which kind of result was shared", "js/voice-finder.js", "if (SENT.includes(outcome)) track(\"finder_share\", { how });", "if (SENT.includes(outcome)) track(\"finder_share\", { how: st.result.status === \"labelled\" ? how : `${how}-${st.result.status}` });", "fresh test near no type"],
+    ["VF36 a finished test under 16 is not counted, so the count of finished tests says who is under 16", "js/voice-finder.js", "    track(\"finder_done\", { via: VIA });\n", "    if (result.status !== \"developing\") track(\"finder_done\", { via: VIA });\n", "under 16"],
+    ["VF37 a share says which kind of result was shared", "js/voice-finder.js", "if (SENT.includes(outcome)) track(\"finder_share\", { how, via: VIA });", "if (SENT.includes(outcome)) track(\"finder_share\", { how: st.result.status === \"labelled\" ? how : `${how}-${st.result.status}`, via: VIA });", "fresh test near no type"],
     ["VF38 a fresh result with no name throws while its share image is made", "js/voice-finder.js", "const words = (names || []).map(", "const words = names.map(", "fresh test near no type"],
     ["VF39 a result from another day says 'today' in its honest box", "js/voice-finder.js", "    const past = when.today ? \"\" : \"Past\";\n    const vars = { low: note(r.band.low)", "    const past = \"\";\n    const vars = { low: note(r.band.low)", "from another day"],
     ["VF40 a result with no name from another day does not say which day", "js/voice-finder.js", "    return when.today ? \"\" : `<p class=\"vtype-k\">${esc(tx(\"dayPast\", { date: dateText(when.at) }))}</p>`;", "    return \"\";", "near no type: no name"],
@@ -505,12 +591,40 @@ export const MUTANTS = {
     ["VF44 a voice plan's step is counted with its exercise, which says which plan ran", "js/app.js", "      if (!inVoicePlan()) {\n        window.VTAnalytics?.track?.(\"practice_start\", {", "      if (true) {\n        window.VTAnalytics?.track?.(\"practice_start\", {", "voice plan's steps"],
     ["VF45 no step is ever seen as a voice plan's", "js/app.js", "    return !!id && window.VTSets?.resolve?.(id)?.kind === \"voice\";", "    return false;", "voice plan's steps"],
     ["VF46 a plan more than an octave over the band says only 'skip it', never that the mic may have heard an octave low", "js/voice-finder.js", "tx(plan.above >= 12 ? \"planAboveOctave\" : \"planAbove\", ", "tx(\"planAbove\", ", "near no type: no name"],
-    ["VF47 a result another tab keeps leaves this tab's home card as it was", "js/voice-finder.js", "/vt_(?:voice_type|profiles)_v1/.test(e.key)", "/vt_(?:profiles)_v1/.test(e.key)", "another profile"]
-  ].map(([name, file, from, to, grep]) => ({
+    ["VF47 a result another tab keeps leaves this tab's home card as it was", "js/voice-finder.js", "/vt_(?:voice_type|profiles)_v1/.test(e.key)", "/vt_(?:profiles)_v1/.test(e.key)", "another profile"],
+    ["VF48 a script that fills every field, the hidden one too, sends its label", "js/voice-finder.js", "    if (!$(\"#vtype-hp\")?.value) {\n      track(\"finder_label\", {", "    if (true) {\n      track(\"finder_label\", {", "hidden field is thanked"],
+    // VF49, VF50, VF54 and VF62 each take away two guards that back each other up. Each guard alone is an equivalent
+    // mutant (the round of 2026-12-07 ran them single: all four survived, the other gate holding): a hand pick is
+    // both not fresh and not a measured status; a changing voice is both "developing" and under 16 or flagged; a
+    // reopened result is both not fresh and without the answers close() forgot. The pairs show the tests see the
+    // defect once nothing is left to stop it.
+    ["VF49 a type picked by hand, with nothing measured, asks the teacher question (fresh, and a hand pick counted as measured)", "js/voice-finder.js", "    pick: (btn) => finishWith(VT().manual(btn.dataset.type), false),", "    pick: (btn) => finishWith(VT().manual(btn.dataset.type), true),", "picked by hand before the take", [{ file: "js/voice-finder.js", from: "const TEACHABLE = [\"labelled\", \"unclear\"];", to: "const TEACHABLE = [\"labelled\", \"unclear\", \"manual\"];" }]],
+    ["VF50 a voice under 16 is asked its type (a changing voice counted as measured, and under 16 let answer)", "js/voice-finder.js", "const TEACHABLE = [\"labelled\", \"unclear\"];", "const TEACHABLE = [\"labelled\", \"unclear\", \"developing\"];", "never asked: under 16", [{ file: "js/voice-finder.js", from: "const TEACH_AGES = [\"16-24\", \"25+\"];", to: "const TEACH_AGES = [\"16-24\", \"25+\", \"u16\"];" }]],
+    ["VF51 someone who gave no age is asked, so an under-16 who would rather not say is too", "js/voice-finder.js", "const TEACH_AGES = [\"16-24\", \"25+\"];", "const TEACH_AGES = [\"16-24\", \"25+\", \"none\"];", "never asked: an age not given"],
+    ["VF52 the question shows where statistics do not leave: a Send that sends nothing", "js/voice-finder.js", "    return !!global.VTAnalytics?.remoteState?.()?.sending;\n  }\n\n  function teachHtml", "    return true;\n  }\n\n  function teachHtml", "never asked: statistics"],
+    ["VF53 a type changed on the result screen counts as said before seeing it", "js/voice-finder.js", "when: t.known && t.type === t.known ? \"before\" : \"after\",", "when: t.known ? \"before\" : \"after\",", "picked by hand before the take"],
+    ["VF54 a kept result reopened asks again, with no take behind it (not marked stale, and the answers kept)", "js/voice-finder.js", "    st.asked = false;\n    st.fresh = false;", "    st.asked = false;", "a kept result never asks", [{ file: "js/voice-finder.js", from: "    st.answers = { age: null, training: null, changing: false, hoarse: false };\n    modal.hidden = true;", to: "    modal.hidden = true;" }]],
+    ["VF55 the label goes without who gave the type", "js/voice-finder.js", "if (!VT().ORDER.includes(t.type) || !t.who) return teachMissing();", "if (!VT().ORDER.includes(t.type)) return teachMissing();", "a kept result never asks"],
+    ["VF56 a band's midpoint is sent as a song's centre", "js/voice-finder.js", "center: r.sung ? halfNote(r.center) : undefined,", "center: halfNote(r.center),", "picked by hand before the take"],
+    ["VF57 the take's notes are sent finer than half a semitone", "js/voice-finder.js", "return Number.isFinite(v) ? Math.round(v * 2) / 2 : undefined;", "return Number.isFinite(v) ? v : undefined;", "a kept result never asks"],
+    ["VF58 the served anchors are fetched and never used", "js/voice-finder.js", ".then((body) => body && VT().calibrate(body))", ".then(() => null)", "asks the worker once a page"],
+    ["VF59 the worker is asked on every open", "js/voice-finder.js", "    if (calibrationAsked) return;\n", "", "asks the worker once a page"],
+    ["VF60 a browser nobody sits at asks the worker", "js/voice-finder.js", "if (!base || quietAutomation() || typeof global.fetch !== \"function\") return;", "if (!base || typeof global.fetch !== \"function\") return;", "nobody sits at"],
+    ["VF61 a 404's body is read as anchors", "js/voice-finder.js", ".then((res) => (res.ok ? res.json() : null))", ".then((res) => res.json())", "not yet redeployed"],
+    ["VF62 an adult whose voice is changing is asked its type (a changing voice counted as measured, and the flag ignored)", "js/voice-finder.js", "const TEACHABLE = [\"labelled\", \"unclear\"];", "const TEACHABLE = [\"labelled\", \"unclear\", \"developing\"];", "never asked: a voice still changing", [{ file: "js/voice-finder.js", from: "if (!TEACH_AGES.includes(st.answers.age) || st.answers.changing) return false;", to: "if (!TEACH_AGES.includes(st.answers.age)) return false;" }]],
+    ["VF63 a language switch drops the type chosen in the teacher question", "js/voice-finder.js", "      st.teach.type = e.target.value;\n      teachSettled();", "      teachSettled();", "a kept result never asks"],
+    ["VF64 the line that says what is missing stays once both are chosen", "js/voice-finder.js", "    t.error = false;\n    $(\"#vtype-teach-need\")?.setAttribute(\"hidden\", \"\");\n", "", "a kept result never asks"],
+    ["VF65 the type list in the teacher question is a 37 px target on a phone", "css/voice-finder.css", ".vtype-select {\n  width: 100%;\n  min-height: var(--min-tap);\n", ".vtype-select {\n  width: 100%;\n", "a kept result never asks"],
+    ["VF66 no microphone reads as a refused permission", "js/voice-finder.js", "    return name === \"NotFoundError\" || name === \"OverconstrainedError\" ? \"missing\" : \"denied\";\n", "    return \"denied\";\n", "no microphone at all"],
+    ["VF67 a finished test is no longer told apart by how it was reached (finder_done without via)", "js/voice-finder.js", 'track("finder_done", { via: VIA });', 'track("finder_done");', "a baritone"],
+    ["VF68 every visit is counted as the page's", "js/voice-finder.js", 'return src === "voz" || src === "voice" ? "landing" : "app";', 'return "landing";', "a baritone"],
+    ["VF69 the finder never measures the held notes, so one retake must not hide it", "js/voice-finder.js", "      low: st.frames.low,\n      high: st.frames.high,\n", "      low: [],\n      high: [],\n", "under 16: a developing"]
+  ].map(([name, file, from, to, grep, also]) => ({
     name,
     file,
     from,
     to,
+    ...(also ? { also } : {}),
     cmd: [...PIANO_SPEC.slice(0, 3), "tests/voice-finder.spec.js", "--project=chromium", "--workers=2", "--reporter=dot", "-g", grep]
   })),
   audio: [
@@ -669,7 +783,17 @@ export const MUTANTS = {
     ["PD35 the newest periods' lag rounded to the sample (up to 7 cents off at 300-380 Hz)", "js/pitch-visualizer.js", "const sh = den < 0 ? Math.max(-0.5, Math.min(0.5, (0.5 * (n[top - 1] - n[top + 1])) / den)) : 0;", "const sh = 0;", "within 3 cents"],
     ["PD36 the newest periods read however unclear (a noisy few periods name the wrong note under pink noise)", "js/pitch-visualizer.js", "const TAIL_MIN_N = 0.7;", "const TAIL_MIN_N = 0;", "pink noise as loud"],
     ["PD37 the trill hears its own reference note (no blank: the piano's attack at -20 dB credited)", "js/practice-modes.js", "this.state.refBlank = this.profile.refBlankMs == null ? 250 : this.profile.refBlankMs;", "this.state.refBlank = 0;", "20 dB under the learner", ["tests/node/piano-bleed.test.mjs"]],
-    ["PD38 the engine drops the reading's age", "js/practice-engine.js", "this._latestPitchAgeMs = meta.ageSec != null ? meta.ageSec * 1000 : null;", "this._latestPitchAgeMs = null;", "how far back", ["tests/node/engine-scoring.test.mjs"]]
+    ["PD38 the engine drops the reading's age", "js/practice-engine.js", "this._latestPitchAgeMs = meta.ageSec != null ? meta.ageSec * 1000 : null;", "this._latestPitchAgeMs = null;", "how far back", ["tests/node/engine-scoring.test.mjs"]],
+    // What a phone, a call or a room does to the voice (qa/eval/degrade.cjs; the model card's "Devices and rooms").
+    ["DEV1 the telephone band keeps a man's fundamental (no high-pass)", "qa/eval/degrade.cjs", 'return cascade(cascade(x, "highpass", lo, sr, 2), "lowpass"', 'return cascade(x, "lowpass"', "telephone band", ["tests/node/pitch-degrade.test.mjs"]],
+    ["DEV2 the call's codec is linear, not mu-law (quiet singing ruined)", "qa/eval/degrade.cjs", "const c = (Math.sign(s) * Math.log1p(MU * Math.abs(s))) / Math.log1p(MU);", "const c = s;", "narrowband call", ["tests/node/pitch-degrade.test.mjs"]],
+    ["DEV3 the call drops to 8 kHz with no anti-alias filter (5 kHz folds back to 3 kHz)", "qa/eval/degrade.cjs", 'const down = resample(cascade(x, "lowpass", 3400, sr, 3), sr, 8000);', "const down = resample(x, sr, 8000);", "narrowband call", ["tests/node/pitch-degrade.test.mjs"]],
+    ["DEV4 a room's tail falls 20 dB, not 60, in its RT60", "qa/eval/degrade.cjs", "const decay = (3 * Math.LN10) / rt60;", "const decay = Math.LN10 / rt60;", "rooms: the impulse", ["tests/node/pitch-degrade.test.mjs"]],
+    ["DEV5 the direct-to-reverberant ratio read upside down", "qa/eval/degrade.cjs", "const scale = Math.sqrt(1 / (tail * 10 ** (drrDb / 10)));", "const scale = Math.sqrt(1 / (tail * 10 ** (-drrDb / 10)));", "rooms: the impulse", ["tests/node/pitch-degrade.test.mjs"]],
+    ["DEV6 the FFT is sized to the voice alone (the room's tail wraps onto the start)", "qa/eval/degrade.cjs", "while (n < x.length + h.length - 1) n <<= 1;", "while (n < x.length) n <<= 1;", "true linear convolution", ["tests/node/pitch-degrade.test.mjs"]],
+    ["DEV7 the gain control never turns a quiet voice up", "qa/eval/degrade.cjs", "maxGainDb = 30 } = {}", "maxGainDb = 0 } = {}", "automatic gain", ["tests/node/pitch-degrade.test.mjs"]],
+    ["DEV8 packets are lost at a fifth of the rate asked", "qa/eval/degrade.cjs", "if (rnd() < rate) y.fill(0,", "if (rnd() < rate / 5) y.fill(0,", "lost packets", ["tests/node/pitch-degrade.test.mjs"]],
+    ["DEV9 the benchmark's device rows run on the clean recordings", "qa/eval/pitch-benchmark.mjs", "const x = opts.degrade ? opts.degrade(clean, t.audio.sr, hashSeed(t.id)) : clean;", "const x = clean;", "devices runs", ["tests/node/pitch-benchmark.test.mjs"]],
   ].map(([name, file, from, to, only, files = PITCH_TESTS]) => ({ name, file, from, to, cmd: node([`--test-name-pattern=${only}`, ...files]) })).concat(PITCH_EVAL),
   lint: [
     ["L1 folders skipped by name again", "qa/lint-complexity.mjs", "if (!EXCLUDED_PATHS.has(name)) visit(name);", "if (!EXCLUDED_PATHS.has(name) && !/^(?:fixtures|geometry)$/.test(item.name)) visit(name);"],
@@ -718,7 +842,7 @@ export const MUTANTS = {
     ["L42 a wider connect-src written first: the browser enforces it, both CSP gates read the later, narrower one (QA-68)","index.html","connect-src ","connect-src *; connect-src ",["tests/node/csp-effective-policy.test.mjs"]],
     ["L43 the base branch's name is pasted into the complexity step's shell line again (QA round 11, CI-1)", ".github/workflows/quality.yml", "        env:\n          BASE_REF: ${{ github.base_ref }}\n        run: node qa/lint-complexity.mjs --baseline-ref \"origin/$BASE_REF\"", "        run: node qa/lint-complexity.mjs --baseline-ref \"origin/${{ github.base_ref }}\"", ["tests/node/workflow-injection.test.mjs"]],
     ["L26 an English drill loses its fifth step: two languages, two drills (QA-34)", "js/exercises-data.js", '        "Then tell a 60 s story using at least 3 levels, on purpose.",\n        "Keep the same clarity and diction at every level."\n      ],', '        "Then tell a 60 s story using at least 3 levels, on purpose."\n      ],', ["tests/node/exercise-parity.test.mjs"]],
-    ["L48 the first paint's mutation set is left out of CI's matrix: its mutants never run", ".github/workflows/quality.yml", "regress, boot, billing", "regress, billing", ["tests/node/mutation-matrix.test.mjs"]],
+    ["L48 the first paint's mutation set is left out of CI's matrix: its mutants never run", ".github/workflows/quality.yml", "regress-ui, boot, billing", "regress-ui, billing", ["tests/node/mutation-matrix.test.mjs"]],
     // The six-format mouse sweep in two jobs (nightly voice-and-live ran out of its 80 min from Nov 9 to 17).
     ["L49 the second half of the mouse sweep leaves the fullscreen format out: no nightly job runs it", ".github/workflows/quality.yml", 'formats: "tablet,short,fullscreen"', 'formats: "tablet,short"', ["tests/node/nightly-sweep-contract.test.mjs"]],
     ["L50 the mouse sweep's job does not hand its formats to the spec, so both halves run all six and time out", ".github/workflows/quality.yml", "        env:\n          FORENSICS_FORMATS: ${{ matrix.formats }}\n", "", ["tests/node/nightly-sweep-contract.test.mjs"]],
@@ -737,18 +861,25 @@ export const MUTANTS = {
     ["L60 a red mutation job uploads nothing: a baseline that fails only in CI can be re-run, not read", ".github/workflows/quality.yml", "      - name: Preserve a red set's traces\n        if: failure()\n        uses: actions/upload-artifact@v4\n        with:\n          name: mutation-failures-${{ matrix.set }}\n          path: test-results/\n          if-no-files-found: ignore\n", "", ["tests/node/mutation-matrix.test.mjs"]],
     ["L61 a mutation job uploads its traces only when it is green", ".github/workflows/quality.yml", "      - name: Preserve a red set's traces\n        if: failure()\n", "      - name: Preserve a red set's traces\n", ["tests/node/mutation-matrix.test.mjs"]],
     ["L62 every mutation job uploads under one name: the second red set's traces are refused", ".github/workflows/quality.yml", "          name: mutation-failures-${{ matrix.set }}\n", "          name: mutation-failures\n", ["tests/node/mutation-matrix.test.mjs"]],
-    ["L71 the six sets split off billing, and VG-110's held set beside them, are left out of the mutation matrix, so their mutants never run (PR #54)", ".github/workflows/quality.yml", "billing, account, checkout, held, pricing, opening, lapsed, links,", "billing,", ["tests/node/mutation-matrix.test.mjs"]],
+    ["L71 the six sets split off billing, and VG-110's held set beside them, are left out of the mutation matrix, so their mutants never run (PR #54)", ".github/workflows/quality.yml", "billing, account, checkout, checkout-retry, checkout-rails, checkout-claims, held, pricing, opening, lapsed, links,", "billing,", ["tests/node/mutation-matrix.test.mjs"]],
     // The class lessons' browser rows outlived one 30-minute job (PR #67, CI run 47840798938) and run in three.
-    ["L74 the class lessons' second and third browser sets are left out of the mutation matrix, so 77 of their mutants never run (PR #67)", ".github/workflows/quality.yml", "lessonsui, lessonsui-2, lessonsui-3,", "lessonsui,", ["tests/node/mutation-matrix.test.mjs"]],
+    ["L74 the class lessons' additional browser sets are left out of the mutation matrix, so their mutants never run (PR #67, #83)", ".github/workflows/quality.yml", "lessonsui, lessonsui-2, lessonsui-3, lessonsui-4,", "lessonsui,", ["tests/node/mutation-matrix.test.mjs"]],
     ["L75 three lessons' browser rows go back into the kit's set, the shape that ran out of its 30 minutes (PR #67)", "qa/mutate.mjs", "MUTANTS.lessonsui = lessonBrowserRows([LESSON\u005F0]);", "MUTANTS.lessonsui = lessonBrowserRows([LESSON\u005F0, LESSON\u005F4, LESSON\u005F5, LESSON\u005F6]);", ["tests/node/mutation-matrix.test.mjs"]],
     ["L63 the harness's usage line drops the time limit's middle third, so the documented command skips its 15 mutants", "qa/mutate.mjs", "authwall promises promises\u002Dtime-2 promises-time-3", "authwall promises promises-time-3", ["tests/node/mutation-matrix.test.mjs"]],
-    ["L64 audio and guards go back into the contracts step, the shape that ran out of its 25 minutes on 331e83b (QA-75)", ".github/workflows/quality.yml", "        run: node qa/mutate.mjs pitch lint coaching sets ledger mpPaid claims path curriculum voicetype\n\n  # Isolated Node sets, one job each, after the contracts they mutate are green. They need no\n  # browser. tests/node/mutation-matrix.test.mjs holds every Node job's estimate (its mutants at CI's measured\n  # seconds per mutant) under half its limit, so a set that grows past it turns that test red before CI cancels it.\n  node-mutation:\n    needs: contracts\n    runs-on: ubuntu-24.04\n    timeout-minutes: 25\n    strategy:\n      fail-fast: false\n      matrix:\n        set: [audio, guards, ops, lessons]", "        run: node qa/mutate.mjs\n\n  # Isolated Node sets, one job each, after the contracts they mutate are green. They need no\n  # browser. tests/node/mutation-matrix.test.mjs holds every Node job's estimate (its mutants at CI's measured\n  # seconds per mutant) under half its limit, so a set that grows past it turns that test red before CI cancels it.\n  node-mutation:\n    needs: contracts\n    runs-on: ubuntu-24.04\n    timeout-minutes: 25\n    strategy:\n      fail-fast: false\n      matrix:\n        set: []", ["tests/node/mutation-matrix.test.mjs"]],
-    ["L65 guards leaves the contracts step for a job whose matrix never names it: its mutants run nowhere", ".github/workflows/quality.yml", "        set: [audio, guards, ops, lessons]", "        set: [audio, lessons]", ["tests/node/mutation-matrix.test.mjs"]],
-    ["L66 the Node sets' own job has no time limit, so a hung mutant holds its runner six hours", ".github/workflows/quality.yml", "  node-mutation:\n    needs: contracts\n    runs-on: ubuntu-24.04\n    timeout-minutes: 25\n", "  node-mutation:\n    needs: contracts\n    runs-on: ubuntu-24.04\n", ["tests/node/mutation-matrix.test.mjs"]],
-    ["L67 ops is omitted when the deployment branch meets the explicit CI matrix", ".github/workflows/quality.yml", "        set: [audio, guards, ops, lessons]", "        set: [audio, guards, lessons]", ["tests/node/mutation-matrix.test.mjs"]],
-    ["L76 the class lessons' Node rows leave the contracts step for a job whose matrix never names them: they run nowhere (PR #67)", ".github/workflows/quality.yml", "        set: [audio, guards, ops, lessons]", "        set: [audio, guards, ops]", ["tests/node/mutation-matrix.test.mjs"]],
+    ["L64 audio and guards go back into the contracts step, the shape that ran out of its 25 minutes on 331e83b (QA-75)", ".github/workflows/quality.yml", "        run: node qa/mutate.mjs pitch lint coaching sets ledger mpPaid claims path curriculum\n\n  # Isolated Node sets, one job each, each checks its own unmutated baseline. They need no\n  # browser. tests/node/mutation-matrix.test.mjs holds every Node job's estimate (its mutants at CI's measured\n  # seconds per mutant) under half its limit, so a set that grows past it turns that test red before CI cancels it.\n  node-mutation:\n    runs-on: ubuntu-24.04\n    timeout-minutes: 25\n    strategy:\n      fail-fast: false\n      matrix:\n        set: [audio, guards, ops, lessons, voicetype]", "        run: node qa/mutate.mjs\n\n  # Isolated Node sets, one job each, each checks its own unmutated baseline. They need no\n  # browser. tests/node/mutation-matrix.test.mjs holds every Node job's estimate (its mutants at CI's measured\n  # seconds per mutant) under half its limit, so a set that grows past it turns that test red before CI cancels it.\n  node-mutation:\n    runs-on: ubuntu-24.04\n    timeout-minutes: 25\n    strategy:\n      fail-fast: false\n      matrix:\n        set: []", ["tests/node/mutation-matrix.test.mjs"]],
+    ["L65 guards leaves the contracts step for a job whose matrix never names it: its mutants run nowhere", ".github/workflows/quality.yml", "        set: [audio, guards, ops, lessons, voicetype]", "        set: [audio, lessons, voicetype]", ["tests/node/mutation-matrix.test.mjs"]],
+    ["L66 the Node sets' own job has no time limit, so a hung mutant holds its runner six hours", ".github/workflows/quality.yml", "  node-mutation:\n    runs-on: ubuntu-24.04\n    timeout-minutes: 25\n", "  node-mutation:\n    runs-on: ubuntu-24.04\n", ["tests/node/mutation-matrix.test.mjs"]],
+    ["L67 ops is omitted when the deployment branch meets the explicit CI matrix", ".github/workflows/quality.yml", "        set: [audio, guards, ops, lessons, voicetype]", "        set: [audio, guards, lessons, voicetype]", ["tests/node/mutation-matrix.test.mjs"]],
+    ["L76 the class lessons' Node rows leave the contracts step for a job whose matrix never names them: they run nowhere (PR #67)", ".github/workflows/quality.yml", "        set: [audio, guards, ops, lessons, voicetype]", "        set: [audio, guards, ops, voicetype]", ["tests/node/mutation-matrix.test.mjs"]],
     ["L77 safari-layout's Playwright run outlasts its job: the runner cancels the job before Playwright writes which tests went unrun (group 2, PR #72)", ".github/workflows/quality.yml", "--reporter=line --global-timeout=1200000", "--reporter=line --global-timeout=1800000", ["tests/node/mutation-matrix.test.mjs"]],
     ["L78 safari-layout's Playwright run ends with under 5 minutes of its job left for checkout, npm ci and the WebKit install (group 2, PR #72)", ".github/workflows/quality.yml", "--reporter=line --global-timeout=1200000", "--reporter=line --global-timeout=1500000", ["tests/node/mutation-matrix.test.mjs"]],
+    ["L79 the voice-type finder's rows leave the contracts step for a job whose matrix never names them: they run nowhere (calibration, docs/66 section 17)", ".github/workflows/quality.yml", "        set: [audio, guards, ops, lessons, voicetype]", "        set: [audio, guards, ops, lessons]", ["tests/node/mutation-matrix.test.mjs"]],
+    ["L80 the completion gate is skipped after an upstream failure",".github/workflows/quality.yml","always() && github.event_name == 'pull_request'","github.event_name == 'pull_request'",["tests/node/ci-completion.test.mjs"]],
+    ["L81 the browser mutation matrix depends on a separate failing contract",".github/workflows/quality.yml","\n  mutation:\n","\n  mutation:\n    needs: contracts\n",["tests/node/ci-completion.test.mjs"]],
+    ["L82 a skipped dependency is counted as successful","qa/ci-completion.mjs","if (result === \"success\") return [];","if (result === \"success\" || result === \"skipped\") return [];",["tests/node/ci-completion.test.mjs"]],
+    ["L83 missing mutation execution deadline",".github/workflows/quality.yml","        timeout-minutes: 25\n        run: node qa/mutate.mjs ${{ matrix.set }}","        run: node qa/mutate.mjs ${{ matrix.set }}",["tests/node/mutation-matrix.test.mjs"]],
+    ["L84 partitioning silently drops its first moved mutant","qa/mutate.mjs","MUTANTS[set].spl\u0069ce(at)","MUTANTS[set].spl\u0069ce(at).slice(1)",["tests/node/mutation-matrix.test.mjs"]],
+    ["L85 setup deadline leaves no cleanup time",".github/workflows/quality.yml","        timeout-minutes: 18\n        run: npx playwright install --with-deps chromium","        timeout-minutes: 25\n        run: npx playwright install --with-deps chromium",["tests/node/mutation-matrix.test.mjs"]],
     ["L68 the contracts step leaves out mpPaid, so PR #54's Mercado Pago mutants run nowhere once the Node sets are named one by one (QA-75)", ".github/workflows/quality.yml", "sets ledger mpPaid claims path", "sets ledger claims path", ["tests/node/mutation-matrix.test.mjs"]],
     // The anchor check (tests/node/mutant-anchors.test.mjs) reads qa/mutate.mjs's own rule; its anchor is
     // written with an escape so this row does not count as a second occurrence of the line it edits.
@@ -1228,7 +1359,9 @@ export const MUTANTS = {
       to,
       cmd: [...PIANO_SPEC.slice(0, 3), spec, "--project=chromium", "--workers=4", "--reporter=dot"]
     }))
-  ).concat(
+  ),
+  // PR #83: regress spent 25.7 of its 30 minutes on run 47967513201; separate the UI/R1 workload.
+  "regress-ui": [].concat(
     // Round-4 part D: the rail on a phone on its side, the 24 px target below the fold, focus and the consent bar
     [
       ["D1 a phone on its side keeps one rail row: the mic slider lies on the octave button (UIB-03)", "css/styles.css", "  .hud-bottom-rail {\n    flex-wrap: wrap;\n    row-gap: 0.3rem;", "  .hud-bottom-rail {\n    flex-wrap: nowrap;\n    row-gap: 0.3rem;", "tests/rail-small-screens.spec.js"],
@@ -1575,6 +1708,13 @@ export const MUTANTS = {
     ["B323 a landed licence is linked before the account answers, so one the account already names is sent again", "js/account.js", "    if (!held || held === landedSeen || !snapshot) return;\n", "    if (!held || held === landedSeen) return;\n    if (!snapshot) return void linkHeldLicence(null);\n", ["tests/checkout-link-owner.spec.js"]],
     ["B324 a licence the return page's pending reference already covers is linked a second time, by its id", "js/account.js", "    await retryPendingLink().catch(() => null);\n    if (snapshot) linkHeldLicence(snapshot.licenseId);", "    linkHeldLicence(snapshot.licenseId);", ["tests/checkout-bound.spec.js"]],
     ["B149 a pending link written before the page heard from the account is never retried, even by the session that wrote it", "js/account.js", "return !!rec.sess && rec.sess === sessionTag();", "return false;", ["tests/checkout-link-owner.spec.js"]],
+    // Round three of PR #67's review of the race fix, kept on #69's version of it (the same fix, merged first)
+    ["B325 a reference of another purchase still settling keeps the licence that lands from being linked in that load", "js/account.js", "    if (snapshot) linkHeldLicence(snapshot.licenseId);\n", "", ["tests/checkout-link-owner.spec.js", "-g", "round three"]],
+    ["B326 a sign-out in another tab leaves this tab's claim running, and the licence it brings goes to whoever this tab follows next", "js/billing.js", "  global.addEventListener?.(\"storage\", followDroppedClaim);\n", "", ["tests/checkout-link-owner.spec.js", "-g", "round three"]],
+    ["B327 every sign-out this tab follows stops its claim, a refused session's too (VG-88: the buyer is still there)", "js/account.js", "      if (e.key === LS_KEY || e.key === null) followStoredSession();\n", "      if (e.key === LS_KEY || e.key === null) {\n        global.VTLicense?.cancelClaims?.();\n        followStoredSession();\n      }\n", ["tests/checkout-link-owner.spec.js", "-g", "round three"]]
+  ]),
+  // Pending-link retry, sign-in and duplicate checkout presses (PR #83: split the timed-out checkout set).
+  "checkout-retry": billingRows([
     ["B150 a link answered 'pending' is never asked again while the page stays open", "js/account.js", "    } else if (persist) {\n      scheduleLinkRetry();\n    }", "    } else if (persist) {\n      /* no in-page retry */\n    }", ["tests/checkout-link-retry.spec.js"]],
     ["B151 signing in with the emailed code does not retry the account's pending link", "js/account.js", "      { auth: false }\n    );\n    if (!res.ok || !res.data?.sessionToken) {\n      if (res.status === 0) return { ok: false, reason: \"offline\" };\n      return { ok: false, reason: res.data?.reason || \"error\" };\n    }\n    session = { token: res.data.sessionToken, expiresAt: res.data.expiresAt };\n    writeSession(session);\n    await adopt(res.data);\n    retryPendingLink().catch(() => {});\n", "      { auth: false }\n    );\n    if (!res.ok || !res.data?.sessionToken) {\n      if (res.status === 0) return { ok: false, reason: \"offline\" };\n      return { ok: false, reason: res.data?.reason || \"error\" };\n    }\n    session = { token: res.data.sessionToken, expiresAt: res.data.expiresAt };\n    writeSession(session);\n    await adopt(res.data);\n", ["tests/checkout-link-retry.spec.js"]],
     ["B152 signing in with Google does not retry the account's pending link", "js/account.js", "    const res = await request(\"POST\", \"/v1/auth/google\", { idToken }, { auth: false });\n    if (!res.ok || !res.data?.sessionToken) {\n      if (res.status === 0) return { ok: false, reason: \"offline\" };\n      return { ok: false, reason: res.data?.reason || \"error\" };\n    }\n    session = { token: res.data.sessionToken, expiresAt: res.data.expiresAt };\n    writeSession(session);\n    await adopt(res.data);\n    retryPendingLink().catch(() => {});\n", "    const res = await request(\"POST\", \"/v1/auth/google\", { idToken }, { auth: false });\n    if (!res.ok || !res.data?.sessionToken) {\n      if (res.status === 0) return { ok: false, reason: \"offline\" };\n      return { ok: false, reason: res.data?.reason || \"error\" };\n    }\n    session = { token: res.data.sessionToken, expiresAt: res.data.expiresAt };\n    writeSession(session);\n    await adopt(res.data);\n", ["tests/checkout-link-retry.spec.js"]],
@@ -1595,6 +1735,9 @@ export const MUTANTS = {
     ["B167 the sign-in panel a Google-blocked buyer's press opens never offers to go on and pay (paintPayAnyway removed)", "js/app.js", "    paintPayAnyway(offer);\n", "", ["tests/checkout-press.spec.js"]],
     ["B168 the panel offers to pay without an account even where emailed codes are a way in", "js/app.js", "const show = !!(want && offer.blocked && window.VTBilling", "const show = !!(want && window.VTBilling", ["tests/checkout-press.spec.js", "tests/checkout-bound.spec.js"]],
     ["B169 with the worker checkout on, a signed-out buyer who cannot sign in is sent to sign in instead of to the link", "js/billing.js", "    if (!account.signedIn && !signInOffered(account) && checkoutUrl(planId, rail)) return null;\n", "", ["tests/checkout-press.spec.js"]],
+  ]),
+  // Subscription management, payment rails, market pricing and disclosures.
+  "checkout-rails": billingRows([
     ["B170 a Mercado Pago payer's 'Manage or cancel subscription' button is not drawn (no Mercado Pago route in manageRoute)", "js/app.js", "if (rail === \"mercadopago\") return \"mercadopago\";", "", ["tests/manage-cancel-route.spec.js"]],
     ["B171 the page follows any portal URL the worker's answer names, Creem's or not", "js/app.js", "const target = res?.ok ? window.VTBilling.validateCreemPageUrl(res.url) : null;", "const target = res?.ok ? { ok: true, url: res.url } : null;", ["tests/manage-cancel-route.spec.js"]],
     ["B172 the Creem Manage button is drawn on a worker whose health says it cannot open the portal", "js/app.js", "return !!acct?.signedIn && rails?.creemPortal !== false;", "return !!acct?.signedIn;", ["tests/manage-cancel-route.spec.js"]],
@@ -1615,6 +1758,9 @@ export const MUTANTS = {
     ["B187 the Spanish terms give the Creem price as a bare $7.99 / $49, the peso's sign in four of its markets", "terms.html", "<strong>US$&nbsp;7.99 al mes</strong> o <strong>US$&nbsp;49 al año</strong>, en dólares de EE. UU.", "<strong>$7.99 al mes</strong> o <strong>$49 al año</strong>.", ["tests/pricing-markets.spec.js", "-g", "Creem price"]],
     ["B188 the Spanish privacy notice says the account's email is never shared, while the worker passes it to Creem", "privacy.html", "No vendemos nada de\n        eso ni hay publicidad basada en ello.", "No vendemos ni\n        compartimos nada de eso, y no hay publicidad basada en ello.", ["tests/pricing-markets.spec.js", "-g", "privacy notice says where"]],
     ["B189 the English privacy notice says the account's email is never shared, while the worker passes it to Creem", "privacy.html", "We do not sell any of it and there is no\n          advertising based on it.", "We do not sell or share any of it and there is no\n          advertising based on it.", ["tests/pricing-markets.spec.js", "-g", "privacy notice says where"]],
+  ]),
+  // Final claim answers, expiry and export privacy.
+  "checkout-claims": billingRows([
     ["B310 a final claim answer (403 inactive, 404 not_found) is announced as \"Seguimos reintentando\" again (F14)", "js/app.js", "    if (res?.terminal) {\n      return reason === \"inactive\"", "    if (false) {\n      return reason === \"inactive\"", ["tests/claim-final-answer.spec.js", "-g", "inactive is told so|cannot find asks"]],
     ["B311 every refused claim is called final, so one still answered 202 is told the payment is not to be found (F14)", "js/app.js", "    if (res?.terminal) {\n      return reason === \"inactive\"", "    if (!res?.ok) {\n      return reason === \"inactive\"", ["tests/claim-final-answer.spec.js", "-g", "still answered 202"]],
     ["B312 the worker's final word is lost on the way to the page: claimLicense no longer marks it (F14)", "js/billing.js", "        return terminal ? { ...res, terminal: true } : res;", "        return res;", ["tests/claim-final-answer.spec.js", "-g", "inactive is told so.*\\(es\\)"]],
@@ -1627,10 +1773,6 @@ export const MUTANTS = {
     ["B319 the progress export writes the whole entitlement, checkout id and raw record included (F8)", "js/billing.js", "      entitlement: exportedEntitlement(getEntitlement()),", "      entitlement: getEntitlement(),", ["tests/export-no-checkout-id.spec.js", "-g", "after a Creem purchase"]],
     ["B320 a claimed receipt keeps the checkout id that claims and links the subscription (F8)", "js/billing.js", "            sessionId: null,\n            verified: true", "            sessionId: sessionId ? String(sessionId).slice(0, 128) : null,\n            verified: true", ["tests/export-no-checkout-id.spec.js", "-g", "after a Creem purchase"]],
     ["B321 the export drops the plan with the id, so the file no longer says what the learner is on (F8)", "js/billing.js", "    for (const field of EXPORTED_ENTITLEMENT_FIELDS) out[field] = ent?.[field] ?? null;\n", "", ["tests/export-no-checkout-id.spec.js", "-g", "after a Creem purchase"]],
-    // Round three of PR #67's review of the race fix, kept on #69's version of it (the same fix, merged first)
-    ["B325 a reference of another purchase still settling keeps the licence that lands from being linked in that load", "js/account.js", "    if (snapshot) linkHeldLicence(snapshot.licenseId);\n", "", ["tests/checkout-link-owner.spec.js", "-g", "round three"]],
-    ["B326 a sign-out in another tab leaves this tab's claim running, and the licence it brings goes to whoever this tab follows next", "js/billing.js", "  global.addEventListener?.(\"storage\", followDroppedClaim);\n", "", ["tests/checkout-link-owner.spec.js", "-g", "round three"]],
-    ["B327 every sign-out this tab follows stops its claim, a refused session's too (VG-88: the buyer is still there)", "js/account.js", "      if (e.key === LS_KEY || e.key === null) followStoredSession();\n", "      if (e.key === LS_KEY || e.key === null) {\n        global.VTLicense?.cancelClaims?.();\n        followStoredSession();\n      }\n", ["tests/checkout-link-owner.spec.js", "-g", "round three"]]
   ]),
   // VG-110 (tests/late-claim-held-licence.spec.js): a purchase claimed while a paid licence is held keeps both.
   // Its own set, as the six billing sets left billing: in checkout they would have taken that job from about 18
@@ -1665,7 +1807,8 @@ export const MUTANTS = {
     ["B366 a tab taking up a held licence stores it over the licence another tab stored meanwhile (VG-110 with #66's XT-6)", "js/license.js", "      if (gen !== checks || !readHeld().some((e) => e.licenseId === licenseId)) return null;\n", "      if (!readHeld().some((e) => e.licenseId === licenseId)) return null;\n", ["tests/late-claim-held-licence.spec.js", "-g", "another tab stored meanwhile"]],
     ["B367 a tab taking up a held licence stores it after another tab signed out and forgot the held ids, Pro for the next person (VG-110 with #66's XT-1)", "js/license.js", "      if (gen !== checks || !readHeld().some((e) => e.licenseId === licenseId)) return null;\n", "      if (gen !== checks) return null;\n", ["tests/late-claim-held-licence.spec.js", "-g", "cleared the licences"]],
     ["B368 signing out on a page without js/license.js leaves the held licence ids, for the next person to take up (VG-110 with #66's XT-1)", "js/account.js", "    if (!options?.keepHeld) localStorage.removeItem(HELD_LICENCE_KEY);\n", "", ["tests/late-claim-held-licence.spec.js", "-g", "without js/license.js"]],
-    ["B369 a session the worker refused forgets the held licence ids, purchases no account holds yet (VG-110 with #66's RT4-XT-1)", "js/account.js", "    if (!(how?.refused && storedUnlinkedPurchase())) forgetLicence({ keepHeld: !!how?.refused });\n", "    if (!(how?.refused && storedUnlinkedPurchase())) forgetLicence();\n", ["tests/late-claim-held-licence.spec.js", "-g", "worker refused keeps the ids"]]
+    ["B369 a session the worker refused forgets the held licence ids, purchases no account holds yet (VG-110 with #66's RT4-XT-1)", "js/account.js", "    if (!(how?.refused && storedUnlinkedPurchase())) forgetLicence({ keepHeld: !!how?.refused });\n", "    if (!(how?.refused && storedUnlinkedPurchase())) forgetLicence();\n", ["tests/late-claim-held-licence.spec.js", "-g", "worker refused keeps the ids"]],
+    ["B370 fast account response clears a paid token before its initial signature is checked", "js/account.js", "      if (res.ok && res.data) await global.VTLicense?.ready;\n", "", ["tests/late-claim-held-licence.spec.js", "-g", "account answer before stored signature"]]
   ]),
   pricing: billingRows([
     // The refusal cases in checkout-bound.spec.js once read a toast left from the case before.
@@ -1905,6 +2048,11 @@ export const MUTANTS = {
   // behaviour, the worker's reading and the admin card. Each mutant names the spec written to catch it;
   // a path under workers/ is a Node test, anything else a browser spec, with an optional title filter.
   designs: [
+    // A routine step shorter than its exercise (diction: 1:45 under "the same page for 5 minutes"): the stage guide's
+    // heading says the routine's time. Here because this set takes a spec and a title.
+    ["RST1 the heading never says the routine's time: 1:45 on the clock under steps that say 5 minutes", "js/app.js", "    if (!short) return tt(\"ex.stageGuideLabel\");\n", "    return tt(\"ex.stageGuideLabel\");\n", "tests/daily-loop.spec.js", "diction"],
+    ["RST2 a routine step at its exercise's own length is told it is short: 'en 4:00' on clear speech's full 4:00", "js/app.js", "total > 0 && total < getExerciseTargetSec(state.exercise);", "total > 0 && total <= getExerciseTargetSec(state.exercise);", "tests/session-sets.spec.js", "own length"],
+    ["RST3 the heading gives the exercise's own time, not the routine's on the clock", "js/app.js", "{ time: formatTime(total).replace(", "{ time: formatTime(getExerciseTargetSec(state.exercise)).replace(", "tests/daily-loop.spec.js", "diction"],
     ["DS1 a visit lasts 30 seconds, not 30 quiet minutes: every reload is a new visit", "js/site-version.js", "const SESSION_GAP_MS = 30 * 60 * 1000;", "const SESSION_GAP_MS = 30 * 1000;", "tests/site-version.spec.js", "visit"],
     ["DS2 a page left open keeps counting: the five-minute idle cap is gone", "js/site-version.js", "const end = practising() ? now : Math.min(now, clock.lastInput + IDLE_MS);", "const end = now;", "tests/site-version.spec.js", "nobody at it"],
     ["DS3 a visit is reported on every page load, not once", "js/site-version.js", "if (first) track(\"layout_session\"", "track(\"layout_session\"", "tests/site-version.spec.js", "reported once"],
@@ -1933,7 +2081,12 @@ export const MUTANTS = {
     ["DS24 a design event carries a prop the worker drops, which the wire filter now hides from a check of the wire", "js/site-version.js", "    if (sec >= 1) track(\"layout_time\", { ver: live.ver, sec: Math.min(sec, MAX_REPORT_SEC) });", "    if (sec >= 1) track(\"layout_time\", { ver: live.ver, sec: Math.min(sec, MAX_REPORT_SEC), path: location.pathname });", "tests/site-version.spec.js", "the worker keeps every prop"],
     ["DS25 the account window's event carries a key the worker drops, which the wire filter now hides from a check of the wire", "js/app.js", "      trackFunnel(\"account_panel_open\", { state: accountPanelState() }, \"panel:open\");", "      trackFunnel(\"account_panel_open\", { state: accountPanelState(), \"panel state\": \"open\" }, \"panel:open\");", "tests/ab-events.spec.js", "the funnel events carry only flat ids"],
     ["DS26 a filter chip shows pressed while the catalogue keeps every exercise (the test read the list as whole and passed, PR #54)", "js/app.js", "    if (state.tierFilter === \"all\") return all;\n    return all.filter((ex) => (ex.tier || \"basic\") === state.tierFilter);", "    return all;", "tests/site-version.spec.js", "catalogue groups fold"],
-    ["DS27 a press on a filter chip filters nothing (what WebKit's moving page did to the press, PR #54)", "js/app.js", "        state.tierFilter = c.dataset.tier;\n        renderExerciseList();", "        renderExerciseList();", "tests/site-version.spec.js", "catalogue groups fold"]
+    ["DS27 a press on a filter chip filters nothing (what WebKit's moving page did to the press, PR #54)", "js/app.js", "        state.tierFilter = c.dataset.tier;\n        renderExerciseList();", "        renderExerciseList();", "tests/site-version.spec.js", "catalogue groups fold"],
+    ["LND7 the first-visit tour opens over the finder a shared link opened (Codex on #95)", "js/tour.js", "    if (anotherDialogIsOpen()) return true;\n", "", "tests/voice-landing.spec.js", "auto tour"],
+    // A catalogue row reads a plain summary where the lesson has one, not the teacher's shorthand (2026-12-11).
+    ["DS28 a catalogue row goes back to the teacher's shorthand (\"Metaphors book.\") where a plain summary exists", "js/app.js", "    return String(field(\"summary\") || field(\"original\"));", "    return String(field(\"original\"));", "tests/catalog-design.spec.js", "a plain summary replaces"],
+    // A language switch puts the page back once the rebuilt screen is long enough again (PR #100).
+    ["DS29 a language switch puts the page back once at 250 ms: a page still regaining its height stays where the clamp left it (PR #100)", "js/app.js", "    if (keep.y > 0) restoreY(keep.y);", "    if (keep.y > 0) setTimeout(() => window.scrollTo({ top: keep.y, behavior: \"instant\" }), 250);", "tests/redteam-exercise-language.spec.js", "regains its height"]
   ].map(([name, file, from, to, spec, grep]) => ({
     name,
     file,
@@ -2686,7 +2839,7 @@ export const MUTANTS = {
     ["DA15 the top-level 500 has no CORS headers (D1-8)", "src/index.js", "return json({ ok: false, reason: \"internal_error\" }, 500, corsHeaders(request, env));", "return json({ ok: false, reason: \"internal_error\" }, 500);", "d1-atomicity"],
     ["DA16 one table that fails stops the sweep (SW-1)", "src/db.js", "      report.failed.push(target[0]);\n", "      report.failed.push(target[0]);\n      break;\n", "d1-atomicity"],
     ["DA17 a failed sweep raises no flag", "src/db.js", "    await noteHealthFlag(db, SWEEP_FAILED_FLAG, report.failed.join(\",\"), at, kv);\n", "", "d1-atomicity"],
-    ["DA18 the sweep stops after one chunk however much is left", "src/db.js", "if (n < SWEEP_CHUNK_ROWS) {", "if (n <= SWEEP_CHUNK_ROWS) {", "d1-atomicity"],
+    ["DA18 the sweep stops after one chunk however much is left", "src/db.js", "if (first < SWEEP_CHUNK_ROWS) {", "if (first <= SWEEP_CHUNK_ROWS) {", "d1-atomicity"],
     ["DA19 a ledger key expiring this second is kept by the sweep though reads treat it as gone", "src/db.js", "[\"ledger_kv\", \"expires_at IS NOT NULL AND expires_at <= ?1\", at]", "[\"ledger_kv\", \"expires_at IS NOT NULL AND expires_at < ?1\", at]", "d1-atomicity"],
     ["DA20 the cron run passes in silence when a table was not swept", "src/index.js", "    if (report.failed.length) {\n      // Thrown after", "    if (false) {\n      // Thrown after", "d1-atomicity"],
     ["DA21 every cold isolate reruns the whole schema batch (SC-1)", "src/db.js", "    return Boolean(row);\n", "    return false;\n", "d1-atomicity"],
@@ -2749,8 +2902,8 @@ export const MUTANTS = {
     ["HK12 Google key-fetch deadline hard-coded to 60 s at the call site, so a hung key server holds sign-in a minute", "src/google.js", "signal: AbortSignal.timeout(deadlineMs(opts, GOOGLE_JWKS_TIMEOUT_MS))", "signal: AbortSignal.timeout(deadlineMs(opts, 60000))", "housekeeping-edges"],
     ["HK13 session cutoff a day ahead of expiry instead of behind, ending sessions up to 24 hours early", "src/db.js", "[\"sessions\", \"expires_at < ?1\", at - 86400]", "[\"sessions\", \"expires_at < ?1\", at + 86400]", "housekeeping-edges"],
     ["HK14 ensureSchema skips the memo when the schema is already current, one extra D1 read on every request", "src/db.js", "  if (await schemaIsCurrent(db)) {\n    schemaReady.add(db);\n    return;", "  if (await schemaIsCurrent(db)) {\n    return;", "housekeeping-edges"],
-    ["HK15 a chunk counts as the last only when empty: an extra DELETE per table and a false 'unfinished' on a short last chunk", "src/db.js", "    if (n < SWEEP_CHUNK_ROWS) {\n      return { deleted, done: true };", "    if (n === 0) {\n      return { deleted, done: true };", "housekeeping-edges"],
-    ["HK16 seven sweep chunks per table: 57 queries in a backlogged cron run and 35,000 events (105,000 rows written) in one run", "src/db.js", "export const SWEEP_MAX_CHUNKS = 3;", "export const SWEEP_MAX_CHUNKS = 7;", "housekeeping-edges"],
+    ["HK15 a first chunk counts as the last only when empty: a quiet table costs a batch of DELETEs as well as its one", "src/db.js", "  if (first < SWEEP_CHUNK_ROWS) {\n    return { deleted: first, done: true };", "  if (first === 0) {\n    return { deleted: first, done: true };", "housekeeping-edges"],
+    ["HK16 seven sweep chunks per table: 35,000 events (105,000 rows written) in one run, before the day's intake", "src/db.js", "export const SWEEP_MAX_CHUNKS = 3;", "export const SWEEP_MAX_CHUNKS = 7;", "housekeeping-edges"],
     ["HK17 email send deadline hard-coded to 15 s at the call site, inside the old range check but not the module's default", "src/email.js", "signal: AbortSignal.timeout(deadlineMs(options, EMAIL_SEND_TIMEOUT_MS))", "signal: AbortSignal.timeout(deadlineMs(options, 15000))", "housekeeping-edges"],
     ["HK18 Google key-fetch deadline doubled at the call site, so a hung key server holds sign-in ten seconds", "src/google.js", "signal: AbortSignal.timeout(deadlineMs(opts, GOOGLE_JWKS_TIMEOUT_MS))", "signal: AbortSignal.timeout(deadlineMs(opts, GOOGLE_JWKS_TIMEOUT_MS * 2))", "housekeeping-edges"],
     ["HK19 session cutoff an hour ahead of expiry, signing people out an hour early", "src/db.js", "[\"sessions\", \"expires_at < ?1\", at - 86400]", "[\"sessions\", \"expires_at < ?1\", at + 3600]", "housekeeping-edges"],
@@ -2760,9 +2913,11 @@ export const MUTANTS = {
     ["HK23 closed reports kept 130 days instead of 180, breaking the privacy.html promise", "src/db.js", "AND updated_at < ?1\", at - CLOSED_REPORT_RETENTION_SECONDS]", "AND updated_at < ?1\", at - CLOSED_REPORT_RETENTION_SECONDS + 86400 * 50]", "housekeeping-edges"],
     ["HK24 two sweep chunks per table, so a run clears exactly one day's cap and never catches up after a missed cron", "src/db.js", "export const SWEEP_MAX_CHUNKS = 3;", "export const SWEEP_MAX_CHUNKS = 2;", "housekeeping-edges"],
     ["HK25 five sweep chunks per table: 25,000 events (75,000 rows) plus a day of capped intake is 105,000 rows, over D1's free daily writes", "src/db.js", "export const SWEEP_MAX_CHUNKS = 3;", "export const SWEEP_MAX_CHUNKS = 5;", "housekeeping-edges"],
-    ["HK26 six sweep chunks per table: the admin's backlogged sweep needs 51 queries and 120,000 rows are written with the day's intake", "src/db.js", "export const SWEEP_MAX_CHUNKS = 3;", "export const SWEEP_MAX_CHUNKS = 6;", "housekeeping-edges"],
+    ["HK26 six sweep chunks per table: 120,000 rows are written with the day's intake", "src/db.js", "export const SWEEP_MAX_CHUNKS = 3;", "export const SWEEP_MAX_CHUNKS = 6;", "housekeeping-edges"],
     ["HK27 10,000-row sweep chunks: 30,000 events (90,000 rows) plus a day of capped intake is 120,000 rows in one UTC day", "src/db.js", "export const SWEEP_CHUNK_ROWS = 5000;", "export const SWEEP_CHUNK_ROWS = 10000;", "housekeeping-edges"],
     ["HK28 reports status index led by created_at, so the closed-report sweep reads every report instead of searching by status", "src/schema.js", "idx_reports_status ON reports (status, created_at)", "idx_reports_status ON reports (created_at, status)", "housekeeping-edges"],
+    ["HK29 the sweep's later chunks go one query each again: fourteen backlogged tables cost 43 of D1's 50 queries (45 from the admin's route)", "src/db.js", "  const rest = (await db.batch(Array.from({ length: SWEEP_MAX_CHUNKS - 1 }, chunk))).map(changedRows);", "  const rest = [];\n  for (let i = 1; i < SWEEP_MAX_CHUNKS; i += 1) {\n    rest.push(changedRows(await chunk().run()));\n  }", "housekeeping-edges"],
+    ["HK30 a batch counts as the table's end only when a chunk in it was empty: a backlog that ends inside the batch is called unfinished", "src/db.js", "done: rest.some((n) => n < SWEEP_CHUNK_ROWS) };", "done: rest.some((n) => n === 0) };", "housekeeping-edges"],
     ["SI1 the session is opened before the answer is built, so a read that fails while building it leaves an orphan session and a spent code", "src/api.js", "  const payload = await buildMePayload(env, account, at);\n  const session = await startSessionWithCode(env.DB, checked.codeId, account.id, at);", "  const session = await startSessionWithCode(env.DB, checked.codeId, account.id, at);\n  const payload = await buildMePayload(env, account, at);", "sign-in-edges"],
     ["SI2 the losing tab of a double submit reads a null session and answers 500 instead of 401 no_code", "src/api.js", "if (!session) {", "if (session === undefined) {", "sign-in-edges"],
     ["SI3 a wrong or missing code still creates the account and records an email sign-in method", "src/api.js", "  const checked = await checkLoginCode(env.DB, email, parsed.body.code, at);\n  if (!checked.ok) {\n    return json({ ok: false, reason: checked.reason }, 401, cors);\n  }\n\n  // Everything that can fail and is safe to repeat comes before the code is\n  // spent: the account and identity writes are idempotent and the payload is\n  // reads. The code is spent in the same transaction that opens the session,\n  // so a failure anywhere leaves the person a code that still works.\n  const { account } = await ensureAccount(\n    env.DB,\n    email,\n    { locale: parsed.body.locale, adminEmails: adminEmails(env) },\n    at\n  );\n  if (isDisabled(account)) {\n    // Before the code is spent and before any session or licence exists: a\n    // switched-off account gets nothing to hold on to (red team AUTHN-2).\n    return json({ ok: false, reason: \"disabled\" }, 403, cors);\n  }\n  await recordIdentity(env.DB, account.id, \"email\", email, at);\n", "  // Everything that can fail and is safe to repeat comes before the code is\n  // spent: the account and identity writes are idempotent and the payload is\n  // reads. The code is spent in the same transaction that opens the session,\n  // so a failure anywhere leaves the person a code that still works.\n  const { account } = await ensureAccount(\n    env.DB,\n    email,\n    { locale: parsed.body.locale, adminEmails: adminEmails(env) },\n    at\n  );\n  if (isDisabled(account)) {\n    // Before the code is spent and before any session or licence exists: a\n    // switched-off account gets nothing to hold on to (red team AUTHN-2).\n    return json({ ok: false, reason: \"disabled\" }, 403, cors);\n  }\n  await recordIdentity(env.DB, account.id, \"email\", email, at);\n\n  const checked = await checkLoginCode(env.DB, email, parsed.body.code, at);\n  if (!checked.ok) {\n    return json({ ok: false, reason: checked.reason }, 401, cors);\n  }\n", "sign-in-edges"],
@@ -3285,23 +3440,42 @@ const lessonBrowserRows = (files) =>
 // times each against its job from that run's rates).
 MUTANTS.lessonsui = lessonBrowserRows([LESSON_0]);
 MUTANTS["lessonsui-2"] = lessonBrowserRows([LESSON_1, LESSON_2, LESSON_3]);
-MUTANTS["lessonsui-3"] = lessonBrowserRows([LESSON_4, LESSON_5, LESSON_6]);
+// PR #83: the combined 49-mutant shard exhausted its 30-minute job; isolate twang without dropping any rows.
+MUTANTS["lessonsui-3"] = lessonBrowserRows([LESSON_4, LESSON_5]);
+MUTANTS["lessonsui-4"] = lessonBrowserRows([LESSON_6]);
 // The class lessons' analytics events (audit ask 5) are a job of their own, for the same reason.
 MUTANTS.lessonevents = lessonBrowserRows([LESSON_EVENTS]);
+
+// PR #84: partition the three cancelled sets, preserving each row and command.
+function partitionTail(set, tail, at) {
+  MUTANTS[tail] = MUTANTS[set].splice(at);
+}
+partitionTail("billing", "billing-tail", 58);
+partitionTail("learner", "learner-tail", 53);
+partitionTail("lessonsui", "lessonsui-kit-tail", 32);
+// voicefinder exceeded the 25-minute execution step on 94f3aee (run 48156678302,
+// job 147797833675): 39 baselines in 381s, then VF1–VF64 killed and VF65 cut off.
+// The teacher-label rows this PR added (VF48–VF65) are their own job so the
+// historical VF1–VF47 set keeps the budget it already had.
+partitionTail("voicefinder", "voicefinder-tail", 47);
 
 export const DEFAULT_SETS = ["audio", "pitch", "lint", "coaching", "sets", "ledger", "mpPaid", "claims", "path", "curriculum", "voicetype", "guards", "ops", "lessons"];
 
 /** What the last failing command printed, so a red baseline in CI says which test failed. */
 let lastFailure = "";
+let lastInfrastructure = false;
 
 function runTests([cmd, ...args], root) {
+  lastInfrastructure = false;
   try {
     execFileSync(cmd, args, { cwd: root, stdio: "pipe", timeout: 300000, maxBuffer: 64 * 1024 * 1024 });
     return true;
   } catch (e) {
     // The web server logs every request, and its lines come after the reporter's: without this filter the
     // last 80 lines were all "GET /js/..." and a red baseline in CI said nothing about which test failed.
-    lastFailure = `${e.stdout || ""}${e.stderr || ""}`.split("\n").filter((l) => !l.includes("[WebServer]") && l.trim()).slice(-120).join("\n");
+    lastInfrastructure = e.status == null || Boolean(e.signal);
+    const output = `${e.stdout || ""}${e.stderr || ""}`.split("\n").filter((l) => !l.includes("[WebServer]") && l.trim()).slice(-120).join("\n");
+    lastFailure = `command=${JSON.stringify([cmd, ...args])}\nexit=${e.status ?? "none"} signal=${e.signal ?? "none"} code=${e.code ?? "none"}\n${output}`;
     return false;
   }
 }
@@ -3378,7 +3552,8 @@ export function brokenSyntax(m, root = process.cwd()) {
  * exactly once in the text it is applied to, or the result is ANCHOR; the
  * code it leaves must parse as it did, or the result is SYNTAX; and a defect
  * planted in a bundle's member must build, or the result is UNBUILT.
- * @returns {"KILLED"|"SURVIVED"|"ANCHOR"|"SYNTAX"|"UNBUILT"}
+ * A failed spawn or signal is INFRA, not evidence of a killed mutant.
+ * @returns {"KILLED"|"SURVIVED"|"ANCHOR"|"SYNTAX"|"UNBUILT"|"INFRA"}
  */
 export function tryMutant(m, root = process.cwd()) {
   const edits = mutantEdits(m, root);
@@ -3390,7 +3565,8 @@ export function tryMutant(m, root = process.cwd()) {
   mutated.forEach((src, f) => writeFileSync(f, src));
   try {
     if (rebuild && !buildBundles(root)) return "UNBUILT";
-    return runTests(m.cmd, root) ? "SURVIVED" : "KILLED";
+    if (runTests(m.cmd, root)) return "SURVIVED";
+    return lastInfrastructure ? "INFRA" : "KILLED";
   } finally {
     originals.forEach((src, f) => writeFileSync(f, src));
     if (rebuild && !buildBundles(root)) throw new Error(`the bundles did not build again after ${m.name}:\n${lastFailure}`);
@@ -3432,28 +3608,33 @@ function buildBundles(root) {
 
 function main(sets) {
   let bad = 0;
+  let baselineBad = 0;
   for (const set of sets) {
     // A suite that is already red "kills" every mutant: check it green first.
     const cmds = [...new Set(MUTANTS[set].map((m) => JSON.stringify(m.cmd)))];
+    const baselineBegan = performance.now();
+    console.log(`BASELINE [${set}] ${cmds.length} distinct commands`);
     if (!cmds.every((c) => runTests(JSON.parse(c), process.cwd()))) {
       console.log(`RED      [${set}] the unmutated tests already fail; no mutant can be judged`);
       console.log(`--- last lines of the failing run (web-server request lines left out) ---\n${lastFailure}\n--- end ---`);
-      bad++;
+      baselineBad++;
       continue;
     }
+    console.log(`BASELINE [${set}] green in ${((performance.now() - baselineBegan) / 1000).toFixed(2)} s`);
     const began = performance.now();
     for (const m of MUTANTS[set]) {
       const r = tryMutant(m);
       if (r !== "KILLED") bad++;
       console.log(`${r.padEnd(8)} [${set}] ${m.name}`);
       if (r === "UNBUILT") console.log(`--- the planted defect does not build (qa/build-bundles.mjs): plant one that does ---\n${lastFailure}\n--- end ---`);
+      if (r === "INFRA") console.log(`--- test command could not complete; no mutant verdict ---\n${lastFailure}\n--- end ---`);
     }
     // The rate the Node jobs' time budget is kept with (SECONDS_PER_MUTANT in tests/node/mutation-matrix.test.mjs, QA-75).
     const each = (performance.now() - began) / 1000 / MUTANTS[set].length;
     console.log(`TIME     [${set}] ${MUTANTS[set].length} mutants, ${each.toFixed(2)} s each`);
   }
-  console.log(bad ? `FAIL: ${bad} mutant(s) survived, lost their anchor or no longer parse.` : "PASS: every mutant was killed.");
-  process.exitCode = bad ? 1 : 0;
+  console.log(bad || baselineBad ? `FAIL: ${baselineBad} baseline set(s) failed; ${bad} mutant(s) not killed (survived, anchor, syntax, build or infrastructure).` : "PASS: every mutant was killed.");
+  process.exitCode = bad || baselineBad ? 1 : 0;
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]).endsWith(path.join("qa", "mutate.mjs"))) {

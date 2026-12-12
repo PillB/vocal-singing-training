@@ -80,6 +80,8 @@ const VOICE_TYPE_ELSEWHERE = {
   "workers/entitlements/src/events.js": ["workers/entitlements/test/voice-calibration.test.mjs"],
   "js/voice-finder.js": ["--test-name-pattern", "every event carries only the props in the plan", "tests/node/promise-guards.test.mjs"]
 };
+// The finder's pages to share (voz/, voice/): their preview, their button and the finder's promises they repeat.
+const LANDING = "tests/node/voice-landing.test.mjs";
 const READINGS = "tests/node/evidence-readings.test.mjs";
 // A D1 batch (one transaction) replaced by the same statements run one by one, for the ledger set.
 const SEQUENTIAL = "(async (list) => { const out = []; for (const s of list) out.push(await s.run()); return out; })([";
@@ -386,6 +388,22 @@ export const MUTANTS = {
     ["OP19 the deploy does not stamp the commit it deploys", "workers/entitlements/scripts/deploy-main.mjs", "  config.vars = { ...config.vars, SOURCE_SHA: sha };\n", "", "tests/node/deploy-main.test.mjs", "exact-main integration"],
     ["OP20 a live Worker naming another commit passes the deploy", "workers/entitlements/scripts/deploy-main.mjs", "|| health.sourceSha !== sha)", ")", "tests/node/deploy-main.test.mjs", "unverified source-stale"],
     ["OP21 no stamp on either side counts as the same commit", "workers/entitlements/scripts/deploy-main.mjs", "if (!/^[0-9a-f]{40}$/.test(sha || \"\") || health.sourceSha !== sha)", "if (health.sourceSha !== sha)", "tests/node/deploy-main.test.mjs", "very commit deployed"],
+    ["OP22 /v1/health repeats whatever SOURCE_SHA holds", "workers/entitlements/src/index.js", "sourceSha: /^[0-9a-f]{40}$/.test(String(env.SOURCE_SHA || \"\")) ? env.SOURCE_SHA : null", "sourceSha: env.SOURCE_SHA || null", "workers/entitlements/test/router.test.mjs", "health names the commit"],
+    // The internal test accounts' passwords (qa/password-policy.mjs): every class, every character equally likely.
+    ["OP24 a draw missing a class is kept (twenty letters pass)", "qa/password-policy.mjs", "if (CLASSES.every((re) => re.test(out))) return out;", "return out;", "tests/node/password-policy.test.mjs", "thrown away and drawn again"],
+    ["OP25 bytes past the alphabet's last whole multiple are reduced modulo, not skipped", "qa/password-policy.mjs", "if (b < limit) out += ALPHABET[b % ALPHABET.length];", "out += ALPHABET[b % ALPHABET.length];", "tests/node/password-policy.test.mjs", "likelier than another"],
+    ["OP26 a broken random source hands back a password that breaks the policy", "qa/password-policy.mjs", "  throw new Error(`password-policy: ${MAX_TRIES} draws missed", "  return draw(length, random);\n  throw new Error(`password-policy: ${MAX_TRIES} draws missed", "tests/node/password-policy.test.mjs", "fails loudly"],
+    // Pages published every push beside the tests, so a red commit went live (deploy.yml, 2026-12-11).
+    ["DEP1 a failed tests run still deploys", ".github/workflows/deploy.yml", "      github.event.workflow_run.conclusion == 'success' &&\n", "", "tests/node/pages-deploy.test.mjs", "green push run"],
+    ["DEP2 the nightly or a manual run deploys whatever main holds", ".github/workflows/deploy.yml", "      github.event.workflow_run.event == 'push' &&\n", "", "tests/node/pages-deploy.test.mjs", "green push run"],
+    ["DEP3 a fork's run named main deploys", ".github/workflows/deploy.yml", " &&\n      github.event.workflow_run.head_repository.full_name == github.repository", "", "tests/node/pages-deploy.test.mjs", "green push run"],
+    ["DEP4 the deploy publishes main's newest commit, which the tests never saw", ".github/workflows/deploy.yml", "          ref: ${{ github.event.workflow_run.head_sha }}\n          fetch-depth: 0", "          ref: ${{ github.sha }}\n          fetch-depth: 0", "tests/node/pages-deploy.test.mjs", "commit the tests ran on"],
+    ["DEP5 an older tested commit overwrites a newer one", ".github/workflows/deploy.yml", "if [ \"$tip\" = \"$TESTED_SHA\" ]; then", "if true; then", "tests/node/pages-deploy.test.mjs", "still main's tip"],
+    ["DEP6 the tip check reads a stale origin/main", ".github/workflows/deploy.yml", "          git fetch --quiet origin main\n", "", "tests/node/pages-deploy.test.mjs", "still main's tip"],
+    ["DEP7 the deploy listens to a workflow that does not exist", ".github/workflows/deploy.yml", "workflows: [\"Quality and production regressions\"]", "workflows: [\"Quality\"]", "tests/node/pages-deploy.test.mjs", "exact name"],
+    ["DEP8 a site still publishing from the branch passes the preflight", ".github/workflows/deploy.yml", "if [ \"$build_type\" != \"workflow\" ]; then", "if [ \"$build_type\" = \"none\" ]; then", "tests/node/pages-deploy.test.mjs", "names the setting"],
+    ["DEP9 a later run cancels a deployment midway", ".github/workflows/deploy.yml", "      group: pages\n      cancel-in-progress: false", "      group: pages\n      cancel-in-progress: true", "tests/node/pages-deploy.test.mjs", "never cancelled"],
+    ["DEP10 the live check runs before the site is deployed", ".github/workflows/deploy.yml", "  verify:\n    needs: deploy\n", "  verify:\n", "tests/node/pages-deploy.test.mjs", "live check runs on it"],
     // packages.microsoft.com answered 403 and apt-get update failed the browser install (PR #96, 2026-12-11).
     ["APT1 every apt source is kept, packages.microsoft.com too", "qa/ci-apt-mirrors.mjs", "sourceUris(text).some((uri) => !isUbuntuUri(uri))", "sourceUris(text).some(() => false)", "tests/node/ci-apt-mirrors.test.mjs", "third-party"],
     ["APT2 a lookalike host ending in ubuntu.com.evil.example passes as Ubuntu", "qa/ci-apt-mirrors.mjs", "const m = uri.match(/^https?:\\/\\/([^/:]+)(?:[:/]|$)/);", "const m = uri.match(/^https?:\\/\\/([^/:]+\\.ubuntu\\.com)/);", "tests/node/ci-apt-mirrors.test.mjs", "outside the Ubuntu archive"],
@@ -397,7 +415,6 @@ export const MUTANTS = {
     ["TST1 a Start's failure line never says the Start is still on its way", "tests/helpers/take-state.js", "practiceStarting: !!s.practiceStarting,", "practiceStarting: false,", "tests/node/take-state.test.mjs", "held on the piano's resume"],
     ["TST2 a resume wait left by an earlier piano context is reported as this Start's", "tests/helpers/take-state.js", "return wait && wait.ctx === ctx ?", "return wait ?", "tests/node/take-state.test.mjs", "earlier context"],
     ["TST3 a page that cannot answer gives no line at all", "tests/helpers/take-state.js", "return `take state: unreadable (${String(e?.message || e).split(\"\\n\")[0]})`;", "return \"\";", "tests/node/take-state.test.mjs", "cannot answer says so"],
-    ["OP22 /v1/health repeats whatever SOURCE_SHA holds", "workers/entitlements/src/index.js", "sourceSha: /^[0-9a-f]{40}$/.test(String(env.SOURCE_SHA || \"\")) ? env.SOURCE_SHA : null", "sourceSha: env.SOURCE_SHA || null", "workers/entitlements/test/router.test.mjs", "health names the commit"]
   ].map(([name, file, from, to, spec, pattern]) => ({ name, file, from, to, cmd: node(["--test-name-pattern", pattern, spec]) })),
   curriculum: [
     ["CUR1 skill filter silently shows every routine", "js/session-sets.js", 'sets.filter((set) => set.focus === focus)', 'sets'],
@@ -450,7 +467,7 @@ export const MUTANTS = {
     ["VTY37 the threshold reads the prior-scaled score, so a common type is named on less evidence", "js/voice-type.js", "if (scores[i].fit < FIT_MIN) return false;", "if (scores[i].score < FIT_MIN) return false;"],
     ["VTY38 a voice near no type is named anyway", "js/voice-type.js", "    if (!nameable(scores, names[0], inp)) return Object.assign({ status: \"unclear\", scores }, base);\n", ""],
     ["VTY39 a result with no name is dropped from the kept list", "js/voice-type.js", "const STATUSES = [\"labelled\", \"manual\", \"developing\", \"unclear\", \"insufficient\"];", "const STATUSES = [\"labelled\", \"manual\", \"developing\", \"insufficient\"];"],
-    ["VTY40 analytics hears what the test found (the kind of result and the zone)", "js/voice-finder.js", "    track(\"finder_done\");\n", "    track(\"finder_done\", { status: result.status, zone: result.zone });\n"],
+    ["VTY40 analytics hears what the test found (the kind of result and the zone)", "js/voice-finder.js", "    track(\"finder_done\", { via: VIA });\n", "    track(\"finder_done\", { via: VIA, status: result.status, zone: result.zone });\n"],
     ["VTY41 a second Share while the sheet is open reaches it", "js/voice-share.js", "    if (sharing) return Promise.resolve(\"busy\");\n", ""],
     ["VTY42 one note heard an octave away still names a type: the held notes and the song need not agree", "js/voice-type.js", "    return [\"low\", \"high\", \"center\"].every(", "    return true || [\"low\", \"high\", \"center\"].every("],
     ["VTY43 the threshold reads the best fit of any type, so an untrained voice is named a type that fits under it", "js/voice-type.js", "if (scores[i].fit < FIT_MIN) return false;", "if (Math.max(...scores.map((s) => s.fit)) < FIT_MIN) return false;"],
@@ -497,13 +514,20 @@ export const MUTANTS = {
     ["VTY87 the public GET works the anchors out and stores them: an anonymous request spends a write", "workers/entitlements/src/voice-calibration.js", "    body = row && parseJson(row.body);", "    body = needsRecompute(row, now) ? await recompute(env.DB, now) : parseJson(row.body);"],
     ["VTY88 the ingest never works the anchors out", "workers/entitlements/src/events.js", "  await refreshCalibration(env.DB, at, Object.keys(labelled).length > 0);\n", ""],
     ["VTY89 inherited object names accepted as label sources", "workers/entitlements/src/voice-calibration.js", 'if (!Object.hasOwn(SOURCE_WEIGHT, p.src)) out.push("src");', 'if (!(p.src in SOURCE_WEIGHT)) out.push("src");'],
-    ["VTY90 inherited object names accepted as label timing", "workers/entitlements/src/voice-calibration.js", 'if (!Object.hasOwn(WHEN_WEIGHT, p.when)) out.push("when");', 'if (!(p.when in WHEN_WEIGHT)) out.push("when");']
-  ].map(([name, file, from, to]) => ({
+    ["VTY90 inherited object names accepted as label timing", "workers/entitlements/src/voice-calibration.js", 'if (!Object.hasOwn(WHEN_WEIGHT, p.when)) out.push("when");', 'if (!(p.when in WHEN_WEIGHT)) out.push("when");'],
+    // The finder's pages to share (voz/, voice/; docs/66 §18): what a chat draws, where the button leads, how the visit is counted.
+    ["LND1 the preview picture's address is relative (Facebook and WhatsApp draw no picture)", "voz/index.html", '<meta property="og:image" content="https://pillb.github.io/vocal-singing-training/voz/og.png" />', '<meta property="og:image" content="og.png" />', [LANDING]],
+    ["LND2 the page's button opens the app on a hash the finder ignores", "voice/index.html", 'href="../?lang=en&amp;src=voice#voice-type">Find my voice type', 'href="../?lang=en&amp;src=voice#voice">Find my voice type', [LANDING]],
+    ["LND3 the finder counts the page's visits as the app's", "js/voice-finder.js", 'return src === "voz" || src === "voice" ? "landing" : "app";', 'return src === "voz" ? "landing" : "app";', [LANDING]],
+    ["LND4 anything in ?src= rides out on the finder's events", "js/voice-finder.js", 'return src === "voz" || src === "voice" ? "landing" : "app";', 'return src || "app";', [LANDING]],
+    ["LND5 the shared link names the app again, whose preview is not the test's", "js/voice-finder.js", '${loc.pathname.replace(/[^/]*$/, "")}${lang() === "en" ? "voice/" : "voz/"}`', '${loc.pathname}#${lang() === "en" ? "voice-type" : "tipo-de-voz"}`', [LANDING]],
+    ["LND6 the finder's promise changes and the page keeps the old one", "js/voice-finder.js", 'introLead: "Cinco pasos cortos, unos 4 minutos.', 'introLead: "Cinco pasos cortos, unos 6 minutos.', [LANDING]]
+  ].map(([name, file, from, to, tests]) => ({
     name,
     file,
     from,
     to,
-    cmd: VOICE_TYPE_ELSEWHERE[file] ? node(VOICE_TYPE_ELSEWHERE[file]) : node(["--test-skip-pattern", "^detector:", ...VOICE_TYPE_TESTS])
+    cmd: tests ? node(tests) : VOICE_TYPE_ELSEWHERE[file] ? node(VOICE_TYPE_ELSEWHERE[file]) : node(["--test-skip-pattern", "^detector:", ...VOICE_TYPE_TESTS])
   })),
   curriculumui: [
     ["CUR8 pointer reachability forgets to scroll before hit testing", "tests/helpers/mouse-control.js", 'await page.locator(selector).click({ trial: true, timeout: 5000 });', ''],
@@ -545,11 +569,11 @@ export const MUTANTS = {
     ["VF30 home forgets a result with no name and offers the test as if never taken", "js/voice-finder.js", "    if (r && r.status === \"unclear\") return { title: tx(\"unclearTitle\"), sub: tx(\"entryUnclearSub\", { range }) };\n", "", "near no type"],
     ["VF31 a result with no name is drawn as a type", "js/voice-finder.js", "    if (r.status === \"unclear\") return `${dayKicker(r)}<h3 id=\"vtype-title\" tabindex=\"-1\" class=\"vtype-name\">${esc(tx(\"unclearTitle\"))}</h3>`;\n", "", "near no type"],
     ["VF32 the result no longer says its accuracy is unmeasured", "js/voice-finder.js", "honest: \"<strong>Estimación orientativa, no un diagnóstico.</strong> Aún no hemos medido cuántas veces coincide esta prueba con un profesor de canto. ", "honest: \"<strong>Estimación orientativa, no un diagnóstico.</strong> ", "a baritone"],
-    ["VF33 a finished test is not counted", "js/voice-finder.js", "    track(\"finder_done\");\n", "", "a baritone"],
-    ["VF34 a cancelled share is counted as a share", "js/voice-finder.js", "        if (SENT.includes(outcome)) track(\"finder_share\", { how });", "        track(\"finder_share\", { how });", "with no share sheet"],
+    ["VF33 a finished test is not counted", "js/voice-finder.js", "    track(\"finder_done\", { via: VIA });\n", "", "a baritone"],
+    ["VF34 a cancelled share is counted as a share", "js/voice-finder.js", "        if (SENT.includes(outcome)) track(\"finder_share\", { how, via: VIA });", "        track(\"finder_share\", { how, via: VIA });", "with no share sheet"],
     ["VF35 the action rows are drawn right to left, against the reading order", "css/voice-finder.css", ".vtype-actions {\n  display: flex;\n  flex-wrap: wrap;", ".vtype-actions {\n  display: flex;\n  flex-direction: row-reverse;\n  flex-wrap: wrap;", "reading order"],
-    ["VF36 a finished test under 16 is not counted, so the count of finished tests says who is under 16", "js/voice-finder.js", "    track(\"finder_done\");\n", "    if (result.status !== \"developing\") track(\"finder_done\");\n", "under 16"],
-    ["VF37 a share says which kind of result was shared", "js/voice-finder.js", "if (SENT.includes(outcome)) track(\"finder_share\", { how });", "if (SENT.includes(outcome)) track(\"finder_share\", { how: st.result.status === \"labelled\" ? how : `${how}-${st.result.status}` });", "fresh test near no type"],
+    ["VF36 a finished test under 16 is not counted, so the count of finished tests says who is under 16", "js/voice-finder.js", "    track(\"finder_done\", { via: VIA });\n", "    if (result.status !== \"developing\") track(\"finder_done\", { via: VIA });\n", "under 16"],
+    ["VF37 a share says which kind of result was shared", "js/voice-finder.js", "if (SENT.includes(outcome)) track(\"finder_share\", { how, via: VIA });", "if (SENT.includes(outcome)) track(\"finder_share\", { how: st.result.status === \"labelled\" ? how : `${how}-${st.result.status}`, via: VIA });", "fresh test near no type"],
     ["VF38 a fresh result with no name throws while its share image is made", "js/voice-finder.js", "const words = (names || []).map(", "const words = names.map(", "fresh test near no type"],
     ["VF39 a result from another day says 'today' in its honest box", "js/voice-finder.js", "    const past = when.today ? \"\" : \"Past\";\n    const vars = { low: note(r.band.low)", "    const past = \"\";\n    const vars = { low: note(r.band.low)", "from another day"],
     ["VF40 a result with no name from another day does not say which day", "js/voice-finder.js", "    return when.today ? \"\" : `<p class=\"vtype-k\">${esc(tx(\"dayPast\", { date: dateText(when.at) }))}</p>`;", "    return \"\";", "near no type: no name"],
@@ -584,7 +608,9 @@ export const MUTANTS = {
     ["VF64 the line that says what is missing stays once both are chosen", "js/voice-finder.js", "    t.error = false;\n    $(\"#vtype-teach-need\")?.setAttribute(\"hidden\", \"\");\n", "", "a kept result never asks"],
     ["VF65 the type list in the teacher question is a 37 px target on a phone", "css/voice-finder.css", ".vtype-select {\n  width: 100%;\n  min-height: var(--min-tap);\n", ".vtype-select {\n  width: 100%;\n", "a kept result never asks"],
     ["VF66 no microphone reads as a refused permission", "js/voice-finder.js", "    return name === \"NotFoundError\" || name === \"OverconstrainedError\" ? \"missing\" : \"denied\";\n", "    return \"denied\";\n", "no microphone at all"],
-    ["VF67 the finder never measures the held notes, so one retake must not hide it", "js/voice-finder.js", "      low: st.frames.low,\n      high: st.frames.high,\n", "      low: [],\n      high: [],\n", "under 16: a developing"]
+    ["VF67 a finished test is no longer told apart by how it was reached (finder_done without via)", "js/voice-finder.js", 'track("finder_done", { via: VIA });', 'track("finder_done");', "a baritone"],
+    ["VF68 every visit is counted as the page's", "js/voice-finder.js", 'return src === "voz" || src === "voice" ? "landing" : "app";', 'return "landing";', "a baritone"],
+    ["VF69 the finder never measures the held notes, so one retake must not hide it", "js/voice-finder.js", "      low: st.frames.low,\n      high: st.frames.high,\n", "      low: [],\n      high: [],\n", "under 16: a developing"]
   ].map(([name, file, from, to, grep, also]) => ({
     name,
     file,
@@ -749,7 +775,17 @@ export const MUTANTS = {
     ["PD35 the newest periods' lag rounded to the sample (up to 7 cents off at 300-380 Hz)", "js/pitch-visualizer.js", "const sh = den < 0 ? Math.max(-0.5, Math.min(0.5, (0.5 * (n[top - 1] - n[top + 1])) / den)) : 0;", "const sh = 0;", "within 3 cents"],
     ["PD36 the newest periods read however unclear (a noisy few periods name the wrong note under pink noise)", "js/pitch-visualizer.js", "const TAIL_MIN_N = 0.7;", "const TAIL_MIN_N = 0;", "pink noise as loud"],
     ["PD37 the trill hears its own reference note (no blank: the piano's attack at -20 dB credited)", "js/practice-modes.js", "this.state.refBlank = this.profile.refBlankMs == null ? 250 : this.profile.refBlankMs;", "this.state.refBlank = 0;", "20 dB under the learner", ["tests/node/piano-bleed.test.mjs"]],
-    ["PD38 the engine drops the reading's age", "js/practice-engine.js", "this._latestPitchAgeMs = meta.ageSec != null ? meta.ageSec * 1000 : null;", "this._latestPitchAgeMs = null;", "how far back", ["tests/node/engine-scoring.test.mjs"]]
+    ["PD38 the engine drops the reading's age", "js/practice-engine.js", "this._latestPitchAgeMs = meta.ageSec != null ? meta.ageSec * 1000 : null;", "this._latestPitchAgeMs = null;", "how far back", ["tests/node/engine-scoring.test.mjs"]],
+    // What a phone, a call or a room does to the voice (qa/eval/degrade.cjs; the model card's "Devices and rooms").
+    ["DEV1 the telephone band keeps a man's fundamental (no high-pass)", "qa/eval/degrade.cjs", 'return cascade(cascade(x, "highpass", lo, sr, 2), "lowpass"', 'return cascade(x, "lowpass"', "telephone band", ["tests/node/pitch-degrade.test.mjs"]],
+    ["DEV2 the call's codec is linear, not mu-law (quiet singing ruined)", "qa/eval/degrade.cjs", "const c = (Math.sign(s) * Math.log1p(MU * Math.abs(s))) / Math.log1p(MU);", "const c = s;", "narrowband call", ["tests/node/pitch-degrade.test.mjs"]],
+    ["DEV3 the call drops to 8 kHz with no anti-alias filter (5 kHz folds back to 3 kHz)", "qa/eval/degrade.cjs", 'const down = resample(cascade(x, "lowpass", 3400, sr, 3), sr, 8000);', "const down = resample(x, sr, 8000);", "narrowband call", ["tests/node/pitch-degrade.test.mjs"]],
+    ["DEV4 a room's tail falls 20 dB, not 60, in its RT60", "qa/eval/degrade.cjs", "const decay = (3 * Math.LN10) / rt60;", "const decay = Math.LN10 / rt60;", "rooms: the impulse", ["tests/node/pitch-degrade.test.mjs"]],
+    ["DEV5 the direct-to-reverberant ratio read upside down", "qa/eval/degrade.cjs", "const scale = Math.sqrt(1 / (tail * 10 ** (drrDb / 10)));", "const scale = Math.sqrt(1 / (tail * 10 ** (-drrDb / 10)));", "rooms: the impulse", ["tests/node/pitch-degrade.test.mjs"]],
+    ["DEV6 the FFT is sized to the voice alone (the room's tail wraps onto the start)", "qa/eval/degrade.cjs", "while (n < x.length + h.length - 1) n <<= 1;", "while (n < x.length) n <<= 1;", "true linear convolution", ["tests/node/pitch-degrade.test.mjs"]],
+    ["DEV7 the gain control never turns a quiet voice up", "qa/eval/degrade.cjs", "maxGainDb = 30 } = {}", "maxGainDb = 0 } = {}", "automatic gain", ["tests/node/pitch-degrade.test.mjs"]],
+    ["DEV8 packets are lost at a fifth of the rate asked", "qa/eval/degrade.cjs", "if (rnd() < rate) y.fill(0,", "if (rnd() < rate / 5) y.fill(0,", "lost packets", ["tests/node/pitch-degrade.test.mjs"]],
+    ["DEV9 the benchmark's device rows run on the clean recordings", "qa/eval/pitch-benchmark.mjs", "const x = opts.degrade ? opts.degrade(clean, t.audio.sr, hashSeed(t.id)) : clean;", "const x = clean;", "devices runs", ["tests/node/pitch-benchmark.test.mjs"]],
   ].map(([name, file, from, to, only, files = PITCH_TESTS]) => ({ name, file, from, to, cmd: node([`--test-name-pattern=${only}`, ...files]) })).concat(PITCH_EVAL),
   lint: [
     ["L1 folders skipped by name again", "qa/lint-complexity.mjs", "if (!EXCLUDED_PATHS.has(name)) visit(name);", "if (!EXCLUDED_PATHS.has(name) && !/^(?:fixtures|geometry)$/.test(item.name)) visit(name);"],
@@ -2004,6 +2040,11 @@ export const MUTANTS = {
   // behaviour, the worker's reading and the admin card. Each mutant names the spec written to catch it;
   // a path under workers/ is a Node test, anything else a browser spec, with an optional title filter.
   designs: [
+    // A routine step shorter than its exercise (diction: 1:45 under "the same page for 5 minutes"): the stage guide's
+    // heading says the routine's time. Here because this set takes a spec and a title.
+    ["RST1 the heading never says the routine's time: 1:45 on the clock under steps that say 5 minutes", "js/app.js", "    if (!short) return tt(\"ex.stageGuideLabel\");\n", "    return tt(\"ex.stageGuideLabel\");\n", "tests/daily-loop.spec.js", "diction"],
+    ["RST2 a routine step at its exercise's own length is told it is short: 'en 4:00' on clear speech's full 4:00", "js/app.js", "total > 0 && total < getExerciseTargetSec(state.exercise);", "total > 0 && total <= getExerciseTargetSec(state.exercise);", "tests/session-sets.spec.js", "own length"],
+    ["RST3 the heading gives the exercise's own time, not the routine's on the clock", "js/app.js", "{ time: formatTime(total).replace(", "{ time: formatTime(getExerciseTargetSec(state.exercise)).replace(", "tests/daily-loop.spec.js", "diction"],
     ["DS1 a visit lasts 30 seconds, not 30 quiet minutes: every reload is a new visit", "js/site-version.js", "const SESSION_GAP_MS = 30 * 60 * 1000;", "const SESSION_GAP_MS = 30 * 1000;", "tests/site-version.spec.js", "visit"],
     ["DS2 a page left open keeps counting: the five-minute idle cap is gone", "js/site-version.js", "const end = practising() ? now : Math.min(now, clock.lastInput + IDLE_MS);", "const end = now;", "tests/site-version.spec.js", "nobody at it"],
     ["DS3 a visit is reported on every page load, not once", "js/site-version.js", "if (first) track(\"layout_session\"", "track(\"layout_session\"", "tests/site-version.spec.js", "reported once"],
@@ -2033,6 +2074,7 @@ export const MUTANTS = {
     ["DS25 the account window's event carries a key the worker drops, which the wire filter now hides from a check of the wire", "js/app.js", "      trackFunnel(\"account_panel_open\", { state: accountPanelState() }, \"panel:open\");", "      trackFunnel(\"account_panel_open\", { state: accountPanelState(), \"panel state\": \"open\" }, \"panel:open\");", "tests/ab-events.spec.js", "the funnel events carry only flat ids"],
     ["DS26 a filter chip shows pressed while the catalogue keeps every exercise (the test read the list as whole and passed, PR #54)", "js/app.js", "    if (state.tierFilter === \"all\") return all;\n    return all.filter((ex) => (ex.tier || \"basic\") === state.tierFilter);", "    return all;", "tests/site-version.spec.js", "catalogue groups fold"],
     ["DS27 a press on a filter chip filters nothing (what WebKit's moving page did to the press, PR #54)", "js/app.js", "        state.tierFilter = c.dataset.tier;\n        renderExerciseList();", "        renderExerciseList();", "tests/site-version.spec.js", "catalogue groups fold"],
+    ["LND7 the first-visit tour opens over the finder a shared link opened (Codex on #95)", "js/tour.js", "    if (anotherDialogIsOpen()) return true;\n", "", "tests/voice-landing.spec.js", "auto tour"],
     // A catalogue row reads a plain summary where the lesson has one, not the teacher's shorthand (2026-12-11).
     ["DS28 a catalogue row goes back to the teacher's shorthand (\"Metaphors book.\") where a plain summary exists", "js/app.js", "    return String(field(\"summary\") || field(\"original\"));", "    return String(field(\"original\"));", "tests/catalog-design.spec.js", "a plain summary replaces"],
     // A language switch puts the page back once the rebuilt screen is long enough again (PR #100).

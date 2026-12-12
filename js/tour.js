@@ -1197,8 +1197,22 @@
   function somethingIsAsking() {
     if (document.body.classList.contains("modal-open")) return true;
     if (document.querySelector("#mic-primer:not([hidden])")) return true;
+    if (anotherDialogIsOpen()) return true;
     const st = global.VTApp?.getState?.() || {};
     return !!(st.practiceLive || st.practiceStarting || document.body.classList.contains("practice-live"));
+  }
+
+  /**
+   * A modal dialog of the page's own is open: the voice-type finder opened by
+   * a shared link (voz/, voice/), the routines sheet, pricing. None of them
+   * sets body.modal-open, so the first-visit tour opened 600 ms later on top
+   * of the finder a stranger had just come for.
+   */
+  function anotherDialogIsOpen() {
+    for (const el of document.querySelectorAll('[aria-modal="true"]')) {
+      if (!el.closest("#tour-root") && !el.hidden && el.getClientRects().length) return true;
+    }
+    return false;
   }
 
   /**

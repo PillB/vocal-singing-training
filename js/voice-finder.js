@@ -478,6 +478,21 @@
     } catch {}
   }
 
+  /**
+   * How this visit reached the finder, for finder_open, finder_done and finder_share: "landing" when it came
+   * through the finder's own page to share (voz/ or voice/, whose buttons add ?src=voz or ?src=voice), "app"
+   * otherwise. Read once, at load: only those two values count, so nothing else in the address rides out on
+   * the event. It says where the visit came from, nothing about the voice (docs/66 §18).
+   */
+  const VIA = (() => {
+    try {
+      const src = new URLSearchParams(global.location?.search || "").get("src");
+      return src === "voz" || src === "voice" ? "landing" : "app";
+    } catch {
+      return "app";
+    }
+  })();
+
   function note(midi) {
     return VT().noteName(midi, lang());
   }
@@ -625,7 +640,7 @@
   function open(opener) {
     if (!VT()) return;
     const modal = dialog();
-    track("finder_open");
+    track("finder_open", { via: VIA });
     loadCalibration();
     st.opener = opener || doc.activeElement;
     st.asked = false;
@@ -1463,7 +1478,7 @@
     });
     const result = T.classify(st.answers, m, lastLabelled(), Date.now());
     st.frames = {};
-    track("finder_done");
+    track("finder_done", { via: VIA });
     finishWith(result, true);
   }
 
@@ -1501,9 +1516,14 @@
 
   /* —— Sharing (js/voice-share.js draws and sends; nothing of the voice goes) —— */
 
+  /**
+   * The finder's own page in the singer's language (voz/ or voice/, next to the app): a link to the app itself
+   * shows the app's general preview in a chat, and this one shows the voice test's (docs/66 §18). Its button
+   * opens the finder here, so a friend still lands on the test, one tap later.
+   */
   function shareUrl() {
     const loc = global.location;
-    return `${loc.origin}${loc.pathname}#${lang() === "en" ? "voice-type" : "tipo-de-voz"}`;
+    return `${loc.origin}${loc.pathname.replace(/[^/]*$/, "")}${lang() === "en" ? "voice/" : "voz/"}`;
   }
 
   /** The local day (YYYY-MM-DD) for the file name: the day it was measured, where the singer is. */
@@ -1587,7 +1607,7 @@
     Promise.resolve(S.send(how, card))
       .catch(() => "failed")
       .then((outcome) => {
-        if (SENT.includes(outcome)) track("finder_share", { how });
+        if (SENT.includes(outcome)) track("finder_share", { how, via: VIA });
         sayShared(how, outcome, card);
       });
   }

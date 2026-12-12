@@ -720,6 +720,36 @@ test.describe("Daily loop", () => {
     const text = await page.locator("#start-panel").innerText();
     expect(text).not.toMatch(/básicos|minutos|Tus |Hoy /);
   });
+
+  test("a routine step shorter than its exercise says so above the steps: diction's 1:45 under 'the same page for 5 minutes'", async ({ page }) => {
+    await boot(page, { days: ledger(["2026-09-21", "2026-09-22"]) });
+    await page.locator('.tab[data-tab="vocal"]').click();
+    await page.clock.runFor(300);
+    await page.locator("#btn-next-step").click();
+    await expect(page.locator("#view-exercise")).toHaveClass(/active/);
+    expect(await page.evaluate(() => VTApp.getState().exercise?.id)).toBe("s4-lip-trills");
+    await page.evaluate(() => VTApp.advanceStructured("skip"));
+    await page.clock.runFor(400);
+    const step = await page.evaluate(() => ({ id: VTApp.getState().exercise?.id, total: VTApp.getState().timer.total }));
+    expect(step).toEqual({ id: "v1-diction", total: 105 });
+    const head = page.locator("#stage-guide-k");
+    await expect(head).toHaveText("Qué vas a hacer en 1:45");
+    await expect(head).toBeVisible();
+    // The steps still describe the full exercise; the heading is what tells the two apart
+    await expect(page.locator("#stage-guide-steps")).toContainText("5 minutos");
+    // A language switch keeps the routine's time
+    await page.locator("#btn-lang").click();
+    await page.clock.runFor(300);
+    await expect(head).toHaveText("What you will do in 1:45");
+  });
+
+  test("control: diction opened on its own keeps the plain heading, its clock is its own 5:00", async ({ page }) => {
+    await boot(page, { days: ledger(["2026-09-21", "2026-09-22"]) });
+    await page.evaluate(() => VTApp.openExercise("v1-diction"));
+    await page.clock.runFor(400);
+    expect(await page.evaluate(() => VTApp.getState().timer.total)).toBe(300);
+    await expect(page.locator("#stage-guide-k")).toHaveText("Qué vas a hacer");
+  });
 });
 
 /**

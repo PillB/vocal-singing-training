@@ -391,6 +391,28 @@ export const MUTANTS = {
     ["OP24 a draw missing a class is kept (twenty letters pass)", "qa/password-policy.mjs", "if (CLASSES.every((re) => re.test(out))) return out;", "return out;", "tests/node/password-policy.test.mjs", "thrown away and drawn again"],
     ["OP25 bytes past the alphabet's last whole multiple are reduced modulo, not skipped", "qa/password-policy.mjs", "if (b < limit) out += ALPHABET[b % ALPHABET.length];", "out += ALPHABET[b % ALPHABET.length];", "tests/node/password-policy.test.mjs", "likelier than another"],
     ["OP26 a broken random source hands back a password that breaks the policy", "qa/password-policy.mjs", "  throw new Error(`password-policy: ${MAX_TRIES} draws missed", "  return draw(length, random);\n  throw new Error(`password-policy: ${MAX_TRIES} draws missed", "tests/node/password-policy.test.mjs", "fails loudly"],
+    // Pages published every push beside the tests, so a red commit went live (deploy.yml, 2026-12-11).
+    ["DEP1 a failed tests run still deploys", ".github/workflows/deploy.yml", "      github.event.workflow_run.conclusion == 'success' &&\n", "", "tests/node/pages-deploy.test.mjs", "green push run"],
+    ["DEP2 the nightly or a manual run deploys whatever main holds", ".github/workflows/deploy.yml", "      github.event.workflow_run.event == 'push' &&\n", "", "tests/node/pages-deploy.test.mjs", "green push run"],
+    ["DEP3 a fork's run named main deploys", ".github/workflows/deploy.yml", " &&\n      github.event.workflow_run.head_repository.full_name == github.repository", "", "tests/node/pages-deploy.test.mjs", "green push run"],
+    ["DEP4 the deploy publishes main's newest commit, which the tests never saw", ".github/workflows/deploy.yml", "          ref: ${{ github.event.workflow_run.head_sha }}\n          fetch-depth: 0", "          ref: ${{ github.sha }}\n          fetch-depth: 0", "tests/node/pages-deploy.test.mjs", "commit the tests ran on"],
+    ["DEP5 an older tested commit overwrites a newer one", ".github/workflows/deploy.yml", "if [ \"$tip\" = \"$TESTED_SHA\" ]; then", "if true; then", "tests/node/pages-deploy.test.mjs", "still main's tip"],
+    ["DEP6 the tip check reads a stale origin/main", ".github/workflows/deploy.yml", "          git fetch --quiet origin main\n", "", "tests/node/pages-deploy.test.mjs", "still main's tip"],
+    ["DEP7 the deploy listens to a workflow that does not exist", ".github/workflows/deploy.yml", "workflows: [\"Quality and production regressions\"]", "workflows: [\"Quality\"]", "tests/node/pages-deploy.test.mjs", "exact name"],
+    ["DEP8 a site still publishing from the branch passes the preflight", ".github/workflows/deploy.yml", "if [ \"$build_type\" != \"workflow\" ]; then", "if [ \"$build_type\" = \"none\" ]; then", "tests/node/pages-deploy.test.mjs", "names the setting"],
+    ["DEP9 a later run cancels a deployment midway", ".github/workflows/deploy.yml", "      group: pages\n      cancel-in-progress: false", "      group: pages\n      cancel-in-progress: true", "tests/node/pages-deploy.test.mjs", "never cancelled"],
+    ["DEP10 the live check runs before the site is deployed", ".github/workflows/deploy.yml", "  verify:\n    needs: deploy\n", "  verify:\n", "tests/node/pages-deploy.test.mjs", "live check runs on it"],
+    // packages.microsoft.com answered 403 and apt-get update failed the browser install (PR #96, 2026-12-11).
+    ["APT1 every apt source is kept, packages.microsoft.com too", "qa/ci-apt-mirrors.mjs", "sourceUris(text).some((uri) => !isUbuntuUri(uri))", "sourceUris(text).some(() => false)", "tests/node/ci-apt-mirrors.test.mjs", "third-party"],
+    ["APT2 a lookalike host ending in ubuntu.com.evil.example passes as Ubuntu", "qa/ci-apt-mirrors.mjs", "const m = uri.match(/^https?:\\/\\/([^/:]+)(?:[:/]|$)/);", "const m = uri.match(/^https?:\\/\\/([^/:]+\\.ubuntu\\.com)/);", "tests/node/ci-apt-mirrors.test.mjs", "outside the Ubuntu archive"],
+    ["APT3 the CI script lists third-party sources and keeps them", "qa/ci-apt-mirrors.sh", "    sudo mv \"$source\" \"$source.disabled-by-ci\"\n", "", "tests/node/ci-apt-mirrors.test.mjs", "sets aside third-party"],
+    ["APT4 any file in sources.list.d counts as an apt source", "qa/ci-apt-mirrors.mjs", ".filter((n) => /\\.(?:list|sources)$/.test(n))", "", "tests/node/ci-apt-mirrors.test.mjs", "third-party files"],
+    ["APT5 a crashing CLI reads as nothing to set aside", "qa/ci-apt-mirrors.sh", "--third-party \"$sources_dir\")", "--third-party \"$sources_dir\" || true)", "tests/node/ci-apt-mirrors.test.mjs", "sets aside third-party"],
+    ["APT6 the set-aside runs only when a mirror list exists", "qa/ci-apt-mirrors.sh", "if [[ -d \"$sources_dir\" ]]; then", "if [[ -d \"$sources_dir\" && -r \"${APT_MIRROR_FILE:-/etc/apt/apt-mirrors.txt}\" ]]; then", "tests/node/ci-apt-mirrors.test.mjs", "sets aside third-party"],
+    ["APT7 the cleaned mirror list is never written back", "qa/ci-apt-mirrors.sh", "  sudo install -m 0644 \"$tmp\" \"$mirror_file\"\n", "", "tests/node/ci-apt-mirrors.test.mjs", "rewrites the runner mirror list"],
+    ["TST1 a Start's failure line never says the Start is still on its way", "tests/helpers/take-state.js", "practiceStarting: !!s.practiceStarting,", "practiceStarting: false,", "tests/node/take-state.test.mjs", "held on the piano's resume"],
+    ["TST2 a resume wait left by an earlier piano context is reported as this Start's", "tests/helpers/take-state.js", "return wait && wait.ctx === ctx ?", "return wait ?", "tests/node/take-state.test.mjs", "earlier context"],
+    ["TST3 a page that cannot answer gives no line at all", "tests/helpers/take-state.js", "return `take state: unreadable (${String(e?.message || e).split(\"\\n\")[0]})`;", "return \"\";", "tests/node/take-state.test.mjs", "cannot answer says so"],
   ].map(([name, file, from, to, spec, pattern]) => ({ name, file, from, to, cmd: node(["--test-name-pattern", pattern, spec]) })),
   curriculum: [
     ["CUR1 skill filter silently shows every routine", "js/session-sets.js", 'sets.filter((set) => set.focus === focus)', 'sets'],
@@ -576,7 +598,8 @@ export const MUTANTS = {
     ["VF63 a language switch drops the type chosen in the teacher question", "js/voice-finder.js", "      st.teach.type = e.target.value;\n      teachSettled();", "      teachSettled();", "a kept result never asks"],
     ["VF64 the line that says what is missing stays once both are chosen", "js/voice-finder.js", "    t.error = false;\n    $(\"#vtype-teach-need\")?.setAttribute(\"hidden\", \"\");\n", "", "a kept result never asks"],
     ["VF65 the type list in the teacher question is a 37 px target on a phone", "css/voice-finder.css", ".vtype-select {\n  width: 100%;\n  min-height: var(--min-tap);\n", ".vtype-select {\n  width: 100%;\n", "a kept result never asks"],
-    ["VF66 no microphone reads as a refused permission", "js/voice-finder.js", "    return name === \"NotFoundError\" || name === \"OverconstrainedError\" ? \"missing\" : \"denied\";\n", "    return \"denied\";\n", "no microphone at all"]
+    ["VF66 no microphone reads as a refused permission", "js/voice-finder.js", "    return name === \"NotFoundError\" || name === \"OverconstrainedError\" ? \"missing\" : \"denied\";\n", "    return \"denied\";\n", "no microphone at all"],
+    ["VF67 the finder never measures the held notes, so one retake must not hide it", "js/voice-finder.js", "      low: st.frames.low,\n      high: st.frames.high,\n", "      low: [],\n      high: [],\n", "under 16: a developing"]
   ].map(([name, file, from, to, grep, also]) => ({
     name,
     file,
@@ -2026,7 +2049,9 @@ export const MUTANTS = {
     ["DS26 a filter chip shows pressed while the catalogue keeps every exercise (the test read the list as whole and passed, PR #54)", "js/app.js", "    if (state.tierFilter === \"all\") return all;\n    return all.filter((ex) => (ex.tier || \"basic\") === state.tierFilter);", "    return all;", "tests/site-version.spec.js", "catalogue groups fold"],
     ["DS27 a press on a filter chip filters nothing (what WebKit's moving page did to the press, PR #54)", "js/app.js", "        state.tierFilter = c.dataset.tier;\n        renderExerciseList();", "        renderExerciseList();", "tests/site-version.spec.js", "catalogue groups fold"],
     // A catalogue row reads a plain summary where the lesson has one, not the teacher's shorthand (2026-12-11).
-    ["DS28 a catalogue row goes back to the teacher's shorthand (\"Metaphors book.\") where a plain summary exists", "js/app.js", "    return String(field(\"summary\") || field(\"original\"));", "    return String(field(\"original\"));", "tests/catalog-design.spec.js", "a plain summary replaces"]
+    ["DS28 a catalogue row goes back to the teacher's shorthand (\"Metaphors book.\") where a plain summary exists", "js/app.js", "    return String(field(\"summary\") || field(\"original\"));", "    return String(field(\"original\"));", "tests/catalog-design.spec.js", "a plain summary replaces"],
+    // A language switch puts the page back once the rebuilt screen is long enough again (PR #100).
+    ["DS29 a language switch puts the page back once at 250 ms: a page still regaining its height stays where the clamp left it (PR #100)", "js/app.js", "    if (keep.y > 0) restoreY(keep.y);", "    if (keep.y > 0) setTimeout(() => window.scrollTo({ top: keep.y, behavior: \"instant\" }), 250);", "tests/redteam-exercise-language.spec.js", "regains its height"]
   ].map(([name, file, from, to, spec, grep]) => ({
     name,
     file,

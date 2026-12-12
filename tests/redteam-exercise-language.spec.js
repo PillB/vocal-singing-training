@@ -134,6 +134,68 @@ async function settledScroll(page) {
   }));
 }
 
+/**
+ * Record every change of the page's scroll from now on: when (ms since this call), where the page went, how far it
+ * could go, and which scroll call (scrollTo, scrollBy, scrollIntoView, focus) caused it, with the first frames of its
+ * stack. A scroll with no call before it in the same task is the browser's own (clamping, scroll anchoring). Read it
+ * with scrollTrace() when a check on the scroll fails, so CI says who moved the page instead of only where it ended.
+ */
+async function traceScroll(page) {
+  await page.evaluate(() => {
+    const t0 = performance.now();
+    const log = (window.__scrollTrace = []);
+    // Scroll calls since the last scroll event, each once with a count (restoreY calls scrollTo every frame); a
+    // call that left the page where it was is carried to the next event, so each keeps the time it was made.
+    let pending = new Map();
+    const ms = () => Math.round(performance.now() - t0);
+    const where = () =>
+      (new Error().stack || "")
+        .split("\n")
+        .slice(3, 6)
+        .map((l) => l.trim().replace(/^at /, "").replace(/\(?https?:\/\/[^/]+\//, "("))
+        .join(" < ");
+    const wrap = (obj, name, label) => {
+      const orig = obj[name];
+      obj[name] = function (...args) {
+        const key = `${label}(${JSON.stringify(args[0] ?? "").slice(0, 40)}) ${where()}`;
+        const seen = pending.get(key);
+        pending.set(key, seen ? { ...seen, n: seen.n + 1 } : { at: ms(), n: 1 });
+        return orig.apply(this, args);
+      };
+    };
+    wrap(window, "scrollTo", "scrollTo");
+    wrap(window, "scrollBy", "scrollBy");
+    wrap(Element.prototype, "scrollIntoView", "scrollIntoView");
+    wrap(HTMLElement.prototype, "focus", "focus");
+    addEventListener(
+      "scroll",
+      () => {
+        const max = Math.round(document.documentElement.scrollHeight - innerHeight);
+        const calls = [...pending].map(([k, v]) => `${k} @${v.at}ms${v.n > 1 ? ` x${v.n}` : ""}`).join(" | ");
+        pending = new Map();
+        // Where the piano panel and the stage sit, so a browser scroll that kept the reading place (scroll
+        // anchoring after the stage changed height) can be told from one that lost it.
+        const box = (sel) => {
+          const el = document.querySelector(sel);
+          if (!el || el.hidden) return "-";
+          const r = el.getBoundingClientRect();
+          return `${Math.round(r.top)}/${Math.round(r.height)}`;
+        };
+        if (log.length < 80)
+          log.push(
+            `${ms()}ms y=${Math.round(scrollY)} max=${max} stage=${box("#highway-stage")} piano=${box("#piano-block")} ${calls || "(browser: clamp or anchoring)"}`
+          );
+      },
+      { passive: true }
+    );
+  });
+}
+
+/** The scroll changes recorded since traceScroll, one per line, for a failure message. */
+async function scrollTrace(page) {
+  return page.evaluate(() => (window.__scrollTrace || []).join("\n")).catch(() => "(no trace)");
+}
+
 async function ready(page) {
   await page.waitForFunction(() => !!window.VTApp && !!window.VTI18n && !!document.querySelector("#exercise-list .card-ex"), null, { timeout: 15000 });
 }
@@ -628,10 +690,18 @@ test.describe("a language switch on an exercise that has not started", () => {
       await page.setViewportSize(size);
       await seed(page, { lang: "es" });
       await openEx(page, "s9-pitch-match");
+      await traceScroll(page);
       for (const p of panels) await page.click(`#btn-toggle-${p}`);
-      await settle(page, 300);
+      // Setup, not the check. Opened from their buttons, the panels scroll themselves into view: the rating card on
+      // the next frame and the piano once its opening transition ends (afterPanelOpens, up to 400 ms after the
+      // click), both smoothly. On 75b7d7b's trace the piano's reveal (scrollBy -710, smooth) started 250 ms after
+      // the setup's own scroll and was still moving the page through the switch, so "before" was read mid-animation
+      // and the switch put the page back where that animation had got to. So the reveals finish first, then the
+      // page is scrolled and left to settle, and only then is "before" read.
+      if (panels.includes("piano")) await expect(page.locator("#piano-block")).toHaveClass(/is-settled/, { timeout: 5000 });
+      await settledScroll(page);
       await page.evaluate(() => scrollTo({ top: 700, behavior: "instant" }));
-      await settle(page, 300);
+      await settledScroll(page);
       const st = () =>
         page.evaluate(() => ({
           guide: document.querySelector("#btn-toggle-guide").getAttribute("aria-expanded"),
@@ -641,17 +711,72 @@ test.describe("a language switch on an exercise that has not started", () => {
           lang: window.VTI18n.lang
         }));
       const a = await st();
-      expect(a.y, "page is scrolled").toBeGreaterThan(300);
+      expect(a.y, `page is scrolled; scroll changes since the exercise opened:\n${await scrollTrace(page)}`).toBeGreaterThan(300);
+      await page.evaluate(() => window.__scrollTrace.push("---- language switch"));
       await switchLang(page);
       await settle(page, 400);
       const b = await st();
       expect(b.lang).toBe("en");
       for (const p of panels) expect(b[p], `${p} panel stays open`).toBe("true");
-      expect(Math.abs(a.y - b.y), `scroll ${a.y} -> ${b.y}`).toBeLessThanOrEqual(120);
+      expect(Math.abs(a.y - b.y), `scroll ${a.y} -> ${b.y}; scroll changes since the exercise opened:\n${await scrollTrace(page)}`).toBeLessThanOrEqual(120);
       // and the panel's own words are now English
       expect(await page.evaluate(() => document.querySelector("#btn-toggle-guide").textContent.trim())).toMatch(/Hide|Show|steps|tips/i);
     });
   }
+
+  // Wrong behaviour: the page is put back in the first frames only. A rebuilt screen that is still shorter than the
+  // one it replaced clamps that scroll, and once it regains its height nothing puts the page back. (Panels that the
+  // switch reopens grow through their opening transition.) Here a block below the exercise drops to nothing at the switch and
+  // returns 1.2 s later: after the old fixed tries (the last at 250 ms) and after switchLang's 500 ms settle, so the
+  // control below reads a short page, and inside restoreY's 2 s.
+  test("a page that regains its height after the switch is put back where the learner was", async ({ page }) => {
+    await page.setViewportSize(LAPTOP);
+    await seed(page, { lang: "es" });
+    await openEx(page, "s9-pitch-match");
+    await page.evaluate(() => {
+      const late = document.createElement("div");
+      late.id = "late-height";
+      late.style.height = "2400px";
+      document.body.append(late);
+      // The block drops once the app has read where the page was: the switch writes <html lang> and then, in the
+      // same task, rebuilds the exercise (renderExerciseInPlace reads scrollY there). A mutation observer runs after
+      // that task's listener, so the page shortens between the app's read and its first restore, as a rebuilt
+      // screen that is still short does. Dropped earlier (a capture-phase click listener, a509adf), the browser
+      // clamped the scroll before the app read it, and the app rightly put the page back at the clamp.
+      const mo = new MutationObserver(() => {
+        if (late.dataset.done) return;
+        late.dataset.done = "1";
+        mo.disconnect();
+        late.style.height = "0px";
+        setTimeout(() => (late.style.height = "2400px"), 1200);
+      });
+      mo.observe(document.documentElement, { attributes: true, attributeFilter: ["lang"] });
+    });
+    await expect
+      .poll(
+        async () => {
+          await page.evaluate(() => scrollTo({ top: 1500, behavior: "instant" }));
+          await settle(page, 200);
+          return page.evaluate(() => Math.round(scrollY));
+        },
+        { message: "the page never held 1500 px before the switch", timeout: 10000 }
+      )
+      .toBe(1500);
+    await traceScroll(page);
+    await switchLang(page);
+    const clamped = await page.evaluate(() => ({ y: Math.round(scrollY), max: Math.round(document.documentElement.scrollHeight - innerHeight) }));
+    expect(clamped.max, "control: right after the switch the page is too short to hold 1500 px").toBeLessThan(1500);
+    const putBack = await expect
+      .poll(() => page.evaluate(() => Math.round(scrollY)), { timeout: 4000 })
+      .toBeGreaterThan(1500 - 120)
+      .then(() => null, (err) => err);
+    if (putBack) {
+      throw new Error(
+        `the page was not put back once it regained its height (max ${clamped.max} right after the switch); scroll changes after the switch:\n${await scrollTrace(page)}\n${putBack.message}`
+      );
+    }
+    expect(await page.evaluate(() => window.VTI18n.lang)).toBe("en");
+  });
 });
 
 /* ------------------------------------------------------------------ cross-13: the stanza tally */

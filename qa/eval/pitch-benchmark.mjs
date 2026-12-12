@@ -17,14 +17,18 @@
  *
  *   node qa/eval/pitch-benchmark.mjs --data <vocadito dir> [--out report.json]
  *        [--gate docs/eval/pitch-benchmark-vocadito.json] [--headline-only | --quick]
- *        [--dump est.json] [--stride 1] [--extra-stride 2]
+ *        [--dump est.json] [--stride 1] [--extra-stride 2] [--devices]
  *
  * --headline-only: every recording, the headline condition only (what the
  * gate compares; about two minutes). --quick: the first eight recordings,
  * headline only (a local smoke run). Otherwise also the live alignment, the
  * noise sweep, plain YIN, the stage ablations and the voicing-threshold
  * sweep, every frame for the headline and every --extra-stride'th frame for
- * the rest.
+ * the rest. The full run also runs every corruption in qa/eval/degrade.cjs
+ * (telephone band, narrowband call, clipping, rooms, automatic gain, lost
+ * packets) into report.device; --devices adds just those rows to a quick or
+ * headline-only run. They are reported, not gated, until a nightly run has
+ * measured them (docs/eval/PITCH-DETECTOR-MODEL-CARD.md, "Devices and rooms").
  * --gate fails (exit 1) when a headline metric is worse than the committed
  * baseline by more than its tolerance (qa/eval/pitch-metrics.mjs DEFAULT_GATE).
  */
@@ -33,9 +37,12 @@ import { execFileSync } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { runInNewContext } from "node:vm";
+import { createRequire } from "node:module";
 import { countFrames, addCounts, metricsOf, bootstrapCI, gateBreaches, prng, pairedDeltaCI, falseAlarmsByDistance } from "./pitch-metrics.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
+/** What a phone, a call or a room does to the voice (qa/eval/degrade.cjs; the model card's "Devices and rooms"). */
+const DEGRADE = createRequire(import.meta.url)("./degrade.cjs");
 const read = (f) => readFileSync(path.join(ROOT, f), "utf8");
 
 /* ---------- audio and annotations ---------- */
@@ -390,7 +397,8 @@ function runCondition(tracks, detect, opts = {}) {
   const allFrames = [];
   const t0 = performance.now();
   for (const t of tracks) {
-    const x = opts.noise ? addNoise(t.audio.x, t.ann, t.audio.sr, { ...opts.noise, seed: hashSeed(t.id) }) : t.audio.x;
+    const clean = opts.noise ? addNoise(t.audio.x, t.ann, t.audio.sr, { ...opts.noise, seed: hashSeed(t.id) }) : t.audio.x;
+    const x = opts.degrade ? opts.degrade(clean, t.audio.sr, hashSeed(t.id)) : clean;
     const frames = framesFor(x, t.audio.sr, t.ann, detect, opts);
     perTrack.push({ id: t.id, singer: t.singer, language: t.language, counts: countFrames(frames), frames: opts.keepFrames ? frames : null });
     if (opts.keepFrames) allFrames.push(...frames.map((f) => ({ ...f, id: t.id })));
@@ -455,6 +463,7 @@ function runExtras(tracks, report, args) {
       report.noise.push({ kind, snrDb, ...headline(r), RPA_ci: [r.ci.RPA.lo, r.ci.RPA.hi], VFA_ci: [r.ci.VFA.lo, r.ci.VFA.hi] });
     }
   }
+  runDevices(tracks, report, stride);
   const yin = runCondition(tracks, yinDetector(), { stride, boot: BOOT });
   report.conditions.push(summary("baseline: textbook YIN (threshold 0.1)", yin));
   const base = runCondition(tracks, shipped, { stride, boot: { reps: 1, seed: 7 } }).perTrack.map((p) => p.counts);
@@ -468,12 +477,21 @@ function runExtras(tracks, report, args) {
   }
 }
 
+/** Every corruption in qa/eval/degrade.cjs's suite, one row each, seeded per recording. */
+function runDevices(tracks, report, stride) {
+  for (const [name, degrade] of DEGRADE.SUITE) {
+    const r = runCondition(tracks, shippedDetector(), { degrade, stride, boot: { reps: 200, seed: 7 } });
+    report.device.push({ corruption: name, ...headline(r), RPA_ci: [r.ci.RPA.lo, r.ci.RPA.hi], VFA_ci: [r.ci.VFA.lo, r.ci.VFA.hi] });
+  }
+}
+
 function parseArgs(argv) {
   const args = { stride: 1, extraStride: 2, quick: false, headlineOnly: false };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === "--quick") args.quick = true;
     else if (a === "--headline-only") args.headlineOnly = true;
+    else if (a === "--devices") args.devices = true;
     else if (a.startsWith("--")) args[a.slice(2)] = argv[++i];
   }
   args.stride = Number(args.stride) || 1;
@@ -520,6 +538,7 @@ export function runBenchmark(args) {
     perTrack: main.perTrack.map((p) => ({ id: p.id, singer: p.singer, language: p.language, ...pick(metricsOf(p.counts)) })),
     falseAlarms: falseAlarmsByDistance(main.perTrack.map((p) => p.frames), [frameSize(tracks[0].audio.sr) / 2 / tracks[0].audio.sr, 0.1, Infinity]),
     noise: [],
+    device: [],
     ablations: [],
     claritySweep: []
   };
@@ -528,6 +547,7 @@ export function runBenchmark(args) {
   report.live = { ...summary(LIVE_CONDITION, live), verdict: verdictShare(live.perTrack.map((p) => verdictCounts(p.frames))) };
   report.conditions.push(report.live);
   if (!args.quick && !args.headlineOnly) runExtras(tracks, report, args);
+  else if (args.devices) runDevices(tracks, report, args.extraStride);
   return { report, frames: main.frames };
 }
 

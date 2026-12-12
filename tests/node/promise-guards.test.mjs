@@ -774,14 +774,15 @@ export const TRACKING_PLAN = {
   comeback: ["daysAway", "restBank"],
   experiment_expose: ["enabled", "experiment", "forced", "variant"],
   experiment_forced_view: ["enabled", "experiment", "variant"],
-  // The voice finder: counts only. Nothing it heard or named, nor which kind of result (docs/66 §12).
-  finder_done: [],
+  // The voice finder: counts only. Nothing it heard or named, nor which kind of result (docs/66 §12). via is how
+  // the visit reached it: "landing" through its page to share (voz/, voice/), "app" otherwise (docs/66 §19).
+  finder_done: ["via"],
   // The one finder event that carries what a take measured, sent only when the person presses Send under a fresh
   // result: the type a teacher (or they) gave, who gave it, before or after seeing the result, five notes to half a
   // semitone, and two durations (js/voice-finder.js sendTeach). The worker checks and weighs it (docs/66 §17).
   finder_label: ["brk", "center", "high", "low", "ms", "pick", "speak", "src", "type", "when"],
-  finder_open: [],
-  finder_share: ["how"],
+  finder_open: ["via"],
+  finder_share: ["how", "via"],
   first_track_pick: ["track"],
   first_win: ["exerciseId"],
   first_win_micro: [],

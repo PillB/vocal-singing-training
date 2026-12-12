@@ -63,6 +63,7 @@ import {
   auditStatement,
   grantForRequest,
   hasSignedIn,
+  longestPendingDays,
   onSignIn,
   readReason,
   readRequestId,
@@ -1154,8 +1155,9 @@ export async function handleAdminCreateGrant(request, env, deps) {
 }
 
 /**
- * The answer to "give Pro": the grant, its account, and whether the clock is
- * waiting for the person's first sign-in.
+ * The answer to "give Pro": the grant, its account, whether the clock is
+ * waiting for the person's first sign-in, and if so how many days they will
+ * get then (the longest waiting grant, not this one).
  * @param {Object} env Worker env bindings.
  * @param {Object} deps Injectables `{json, cors}`.
  * @param {Object} row Grant row.
@@ -1166,12 +1168,14 @@ export async function handleAdminCreateGrant(request, env, deps) {
 async function giveAnswer(env, deps, row, at, extra) {
   const account = extra.account || (await getAccountById(env.DB, row.account_id));
   const pendingActivation = !(await hasSignedIn(env.DB, row.account_id));
+  const pendingDays = pendingActivation ? await longestPendingDays(env.DB, row.account_id) : 0;
   return deps.json(
     {
       ok: true,
       account: account ? publicAccountFor(account, env) : null,
       grant: toPublicGrant(row, at),
       pendingActivation,
+      pendingDays,
       repeated: extra.repeated
     },
     200,

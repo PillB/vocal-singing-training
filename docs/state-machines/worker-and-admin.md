@@ -740,11 +740,21 @@ stateDiagram-v2
 - The lookup shows what the person holds. Broken for paid records: `paid` is the list already filtered to records that
   can issue a token (`workers/entitlements/src/grants.js:831-842`), so pending and suspended subscriptions are missing.
   See SM-ADM-04.
-- A gift is made once per press. Not guaranteed: the create route has no idempotency key and the page aborts at 8 s
-  (`js/admin.js:1322`, `workers/entitlements/src/grants.js:317-321`). See SM-ADM-11.
+- A gift is made once per press (holds since docs/74): each press carries a `requestId`, a lost answer is asked again
+  once with the same key, and the worker answers a repeated key with the gift it saved, under a unique index on
+  `admin_audit (actor_id, request_id)` (`newRequestId` and `give` in `js/admin.js`, `grantForRequest` in
+  `workers/entitlements/src/admin-safety.js`). SM-ADM-11 is closed by this.
+- Every admin request is decided and logged in one statement: allowed only for a Google session under 12 hours old,
+  `reauth_required` otherwise, and refused if the log row cannot be written (`adminGate`). The page answers
+  `reauth_required` with the sign-in gate and keeps the session, which the studio still uses.
+- Taking a grant back and switching an account off or on need a reason of 3 to 300 characters, kept in the log with
+  addresses replaced by `[email]`; the account view lists the last 20 entries (`auditSection`).
+- The lookup is a `POST`, so an address never sits in a URL or a request log; the page falls back to the old `GET`
+  only when the worker answers 405 (`askAccountOf`).
 
-**Talks to, and the copy it can disagree with.** `GET /v1/admin/account`, `POST /v1/admin/grants`,
-`POST /v1/admin/grants/revoke` and the holders list (AD5). A second admin tab can revoke a grant this tab still shows
+**Talks to, and the copy it can disagree with.** `POST /v1/admin/account`, `POST /v1/admin/grants`,
+`POST /v1/admin/grants/revoke`, `POST /v1/admin/accounts/disable` and `/enable`, `GET /v1/admin/audit` and the
+holders list (AD5). A second admin tab can revoke a grant this tab still shows
 as active; the worker refuses the second revoke correctly (`workers/entitlements/src/grants.js:386-397`) but the route
 drops the reason (`workers/entitlements/src/api.js:1141`), so this tab says it removed the access (SM-ADM-10).
 

@@ -11315,7 +11315,11 @@
     // an address another Google account already holds here (red team AUTHN-1/2).
     // The emailed code still proves the inbox, so that is the way in it names.
     disabled: "auth.err.disabled",
-    identity_conflict: "auth.err.identityConflict"
+    identity_conflict: "auth.err.identityConflict",
+    // Admin routes want a Google sign-in from the last 12 hours
+    // (workers/entitlements/src/admin-safety.js); an older or emailed-code
+    // session is still a good session for everything else.
+    reauth_required: "auth.err.reauth"
   };
 
   function accountError(message) {
@@ -12345,7 +12349,7 @@
         giftResult(tt("auth.giftMinted", { code: res.data.giftCode.code }));
         renderGiftCodes();
       } else {
-        giftResult(tt("auth.err.generic"));
+        giftResult(tt(ACCOUNT_ERROR_KEYS[res?.data?.reason] || "auth.err.generic"));
       }
     });
 

@@ -36,6 +36,33 @@ function localWorkerModule() {
 }
 
 /**
+ * Answer the dialogs an admin action opens: a confirmation, if any, then the
+ * prompt for a reason. `accept: false` says no to the confirmation (no prompt
+ * follows); `reason: null` cancels the prompt. Returns what each dialog asked.
+ * @param {import('@playwright/test').Page} page Page.
+ * @param {{accept?: boolean, reason?: string|null}} [answers] Answers.
+ * @returns {{question: string, prompt: string}} What was asked, filled in as it happens.
+ */
+function answerAdminDialogs(page, answers) {
+  const opts = { accept: true, reason: "Fin de la beta", ...(answers || {}) };
+  const seen = { question: "", prompt: "" };
+  const handler = async (dialog) => {
+    if (dialog.type() === "confirm") {
+      seen.question = dialog.message();
+      if (opts.accept) return dialog.accept();
+      page.off("dialog", handler);
+      return dialog.dismiss();
+    }
+    page.off("dialog", handler);
+    if (dialog.type() !== "prompt") return dialog.dismiss();
+    seen.prompt = dialog.message();
+    return opts.reason === null ? dialog.dismiss() : dialog.accept(opts.reason);
+  };
+  page.on("dialog", handler);
+  return seen;
+}
+
+/**
  * A fresh worker with an admin and a signed-in session for them.
  * @param {Object} [options] `createLocalWorker` options.
  */
@@ -281,20 +308,16 @@ test.describe("Admin page", () => {
     await expect(row).toHaveAttribute("data-status", "active");
 
     // Saying no to the confirmation changes nothing.
-    page.once("dialog", (dialog) => dialog.dismiss());
+    answerAdminDialogs(page, { accept: false });
     await row.getByRole("button", { name: "Quitar acceso" }).click();
     await expect(row).toHaveAttribute("data-status", "active");
 
-    let question = "";
-    page.once("dialog", (dialog) => {
-      question = dialog.message();
-      dialog.accept();
-    });
+    const seen = answerAdminDialogs(page);
     await row.getByRole("button", { name: "Quitar acceso" }).click();
     await expect(page.locator("#lookup-result")).toContainText("se quitó el acceso");
-    expect(question).toContain("bruno.tester@example.com");
-    expect(question).toContain("hasta 3 días");
-    expect(question).not.toContain("seguirá teniendo Pro");
+    expect(seen.question).toContain("bruno.tester@example.com");
+    expect(seen.question).toContain("hasta 3 días");
+    expect(seen.question).not.toContain("seguirá teniendo Pro");
     // The button is gone, so the reader is put on the outcome.
     await expect(page.locator("#lookup-result .admin-message")).toBeFocused();
     await expect(page.locator("[data-testid=lookup-status]")).toHaveText("Sin Pro ahora mismo");
@@ -324,9 +347,9 @@ test.describe("Admin page", () => {
     const { worker, adminToken } = await startWorker();
     const bruno = await worker.signIn("bruno.tester@example.com");
     await worker.call("POST", "/v1/admin/grants", { token: adminToken, body: { email: "bruno.tester@example.com", days: 30 } });
-    const look = await worker.call("GET", "/v1/admin/account?email=bruno.tester@example.com", { token: adminToken });
+    const look = await worker.call("POST", "/v1/admin/account", { token: adminToken, body: { email: "bruno.tester@example.com" } });
     const grantId = look.body.grants[0].id;
-    await worker.call("POST", "/v1/admin/grants/revoke", { token: adminToken, body: { grantId } });
+    await worker.call("POST", "/v1/admin/grants/revoke", { token: adminToken, body: { grantId, reason: "Fin de la beta" } });
     // The command from docs/ADMIN-GUIDE.md itself, so the guide cannot drift
     // from what is tested, with the address in mixed case and padded the way
     // people paste it.
@@ -360,7 +383,7 @@ test.describe("Admin page", () => {
     await expect(page.locator("#lookup-result")).toContainText("Ya usó su prueba gratis");
     const row = page.locator("[data-testid=grants-table] tbody tr").first();
     await expect(row).toContainText("Prueba gratis");
-    page.once("dialog", (dialog) => dialog.accept());
+    answerAdminDialogs(page);
     await row.getByRole("button", { name: "Quitar acceso" }).click();
     await expect(page.locator("[data-testid=lookup-status]")).toHaveText("Sin Pro ahora mismo");
 
@@ -372,6 +395,9 @@ test.describe("Admin page", () => {
 
   test("give more days: a shorter gift never shortens access, and says so", async ({ browser }) => {
     const { worker, adminToken, admin } = await startWorker();
+    // Diego has signed in, so his gifts run from today and have end dates.
+    // Someone who has not is the "first sign-in" test under Admin safeguards.
+    await worker.signIn("diego@example.com");
     await worker.call("POST", "/v1/admin/grants", {
       token: adminToken,
       body: { email: "diego@example.com", days: 90 }
@@ -402,14 +428,10 @@ test.describe("Admin page", () => {
     const page = await openAdmin(adminCtx, worker, admin);
     await lookUp(page, "diego@example.com");
     const shortRow = page.locator("[data-testid=grants-table] tbody tr", { hasText: "Uno" });
-    let question = "";
-    page.once("dialog", (dialog) => {
-      question = dialog.message();
-      dialog.accept();
-    });
+    const seen = answerAdminDialogs(page);
     await shortRow.getByRole("button", { name: "Quitar acceso" }).click();
     await expect(page.locator("#lookup-result")).toContainText("se quitó el acceso");
-    expect(question).toContain("seguirá teniendo Pro por Regalo hasta el");
+    expect(seen.question).toContain("seguirá teniendo Pro por Regalo hasta el");
     await expect(page.locator("[data-testid=lookup-status]")).toContainText("90 días más");
     await adminCtx.close();
   });
@@ -1226,19 +1248,15 @@ test.describe("Admin page", () => {
 
     // Taking it back from here warns about the same things the account view
     // warns about, and really revokes the grant.
-    let question = "";
-    page.once("dialog", (dialog) => {
-      question = dialog.message();
-      dialog.accept();
-    });
+    const seen = answerAdminDialogs(page);
     await rows.filter({ hasText: "amiga@example.com" }).getByRole("button", { name: "Quitar acceso" }).click();
     await expect(page.locator("#lookup-result")).toContainText("se quitó el acceso");
-    expect(question).toContain("amiga@example.com");
-    expect(question).toContain("hasta 3 días");
+    expect(seen.question).toContain("amiga@example.com");
+    expect(seen.question).toContain("hasta 3 días");
     // It left the running list, and the worker agrees it is gone.
     await expect(rows).toHaveCount(1);
     await expect(rows.first()).toContainText("qa.tester@example.com");
-    const after = await worker.call("GET", "/v1/admin/account?email=amiga@example.com", { token: admin.token });
+    const after = await worker.call("POST", "/v1/admin/account", { token: admin.token, body: { email: "amiga@example.com" } });
     expect(after.body.entitlement.pro).toBe(false);
     expect(after.body.grants[0].status).toBe("revoked");
 
@@ -1261,13 +1279,13 @@ test.describe("Admin page", () => {
     const page = await openAdmin(adminCtx, worker, admin);
     const rows = page.locator("[data-testid=holders-table] tbody tr");
     await expect(rows).toHaveCount(1);
-    page.once("dialog", (dialog) => dialog.dismiss());
+    answerAdminDialogs(page, { accept: false });
     await rows.first().getByRole("button", { name: "Quitar acceso" }).click();
     // The row is still there and still running, and the button works again.
     await expect(rows).toHaveCount(1);
     await expect(rows.first()).toHaveAttribute("data-status", "active");
     await expect(rows.first().getByRole("button", { name: "Quitar acceso" })).toBeEnabled();
-    const after = await worker.call("GET", "/v1/admin/account?email=amiga@example.com", { token: admin.token });
+    const after = await worker.call("POST", "/v1/admin/account", { token: admin.token, body: { email: "amiga@example.com" } });
     expect(after.body.entitlement.pro).toBe(true);
     await adminCtx.close();
   });
@@ -1368,5 +1386,199 @@ test.describe("Admin page", () => {
     await expect(page.locator("#holders-title")).toHaveText("Quién tiene Pro");
     await expect(row).toContainText("sin fecha de fin");
     await adminCtx.close();
+  });
+});
+
+// The safeguards copied from PyArcana's admin: a fresh Google sign-in for admin
+// work, a reason for every take-back, one gift per press, switching an account
+// off, and a log of who did what. Each test models the right behaviour and
+// fails on the wrong one (qa/mutate.mjs AP1-AP9).
+test.describe("Admin safeguards", () => {
+  const HOUR = 3600;
+
+  test("an admin whose Google sign-in is older than 12 hours is asked to sign in again and keeps the session", async ({ browser }) => {
+    const at = Math.floor(Date.now() / 1000);
+    const { createLocalWorker } = await localWorkerModule();
+    const worker = await createLocalWorker({ origin: BASE, admins: "admin@example.com", now: () => at });
+    const stale = await worker.signIn("admin@example.com", { displayName: "Admin", at: at - 13 * HOUR });
+    const context = await browser.newContext();
+    const log = [];
+    const page = await openAdmin(context, worker, stale, { log });
+    await expect(page.locator("body")).toHaveAttribute("data-gate", "signedOut");
+    await expect(page.locator("#gate-error")).toContainText("en las últimas 12 horas");
+    await expect(page.locator("#admin-tools")).toBeHidden();
+    // The session is old for admin work, not ended: the studio still uses it.
+    const kept = await page.evaluate(() => JSON.parse(localStorage.getItem("vt_account_session_v1") || "null"));
+    expect(kept && kept.token).toBe(stale.token);
+    const me = await worker.call("GET", "/v1/me", { token: stale.token });
+    expect(me.status).toBe(200);
+    // Control: the same admin signed in by Google an hour ago gets the tools.
+    const fresh = await worker.signIn("admin@example.com", { at: at - HOUR });
+    const page2 = await openAdmin(await browser.newContext(), worker, fresh);
+    await expect(page2.locator("body")).toHaveAttribute("data-gate", "admin");
+    await context.close();
+  });
+
+  test("looking someone up sends the address in the body, and falls back to the old GET only on 405", async ({ browser }) => {
+    const { worker, admin } = await startWorker();
+    await worker.signIn("bruno.tester@example.com");
+    const log = [];
+    const adminCtx = await browser.newContext();
+    const page = await openAdmin(adminCtx, worker, admin, { log });
+    const urls = [];
+    page.on("request", (r) => urls.push(r.url()));
+    await lookUp(page, "bruno.tester@example.com");
+    await expect(page.locator("[data-testid=lookup-status]")).toBeVisible();
+    expect(log.filter((r) => r.path === "/v1/admin/account").map((r) => r.method)).toEqual(["POST"]);
+    expect(urls.filter((u) => u.includes("bruno.tester"))).toEqual([]);
+
+    // A worker from before the change answers the POST with 405 and still
+    // serves the GET; the page must keep working against it.
+    const old = [];
+    await page.route(`${API}/v1/admin/account**`, async (route) => {
+      const request = route.request();
+      old.push(request.method());
+      if (request.method() === "POST") return route.fulfill({ status: 405, contentType: "application/json", body: '{"ok":false,"reason":"method_not_allowed"}' });
+      const email = new URL(request.url()).searchParams.get("email");
+      const answer = await worker.call("POST", "/v1/admin/account", { token: admin.token, body: { email } });
+      return route.fulfill({ status: answer.status, contentType: "application/json", body: JSON.stringify(answer.body) });
+    });
+    await lookUp(page, "bruno.tester@example.com");
+    await expect(page.locator("[data-testid=lookup-status]")).toBeVisible();
+    expect(old).toEqual(["POST", "GET"]);
+    await adminCtx.close();
+  });
+
+  test("taking access back asks why: cancel and a too-short reason change nothing, a reason is logged on the account", async ({ browser }) => {
+    const { worker, adminToken, admin } = await startWorker();
+    await worker.signIn("amiga@example.com");
+    await worker.call("POST", "/v1/admin/grants", { token: adminToken, body: { email: "amiga@example.com", days: 30, note: "familia" } });
+    const adminCtx = await browser.newContext();
+    const page = await openAdmin(adminCtx, worker, admin);
+    await lookUp(page, "amiga@example.com");
+    const row = () => page.locator("[data-testid=grants-table] tbody tr").first();
+
+    const cancelled = answerAdminDialogs(page, { reason: null });
+    await row().getByRole("button", { name: "Quitar acceso" }).click();
+    await expect.poll(() => cancelled.prompt).toContain("amiga@example.com");
+    await expect(row()).toHaveAttribute("data-status", "active");
+
+    answerAdminDialogs(page, { reason: " a " });
+    await row().getByRole("button", { name: "Quitar acceso" }).click();
+    await expect(page.locator("#lookup-result")).toContainText("motivo de al menos 3 letras");
+    await expect(row()).toHaveAttribute("data-status", "active");
+    const still = await worker.call("POST", "/v1/admin/account", { token: adminToken, body: { email: "amiga@example.com" } });
+    expect(still.body.grants[0].status).toBe("active");
+
+    answerAdminDialogs(page, { reason: "Terminó la beta" });
+    await row().getByRole("button", { name: "Quitar acceso" }).click();
+    await expect(page.locator("#lookup-result")).toContainText("se quitó el acceso");
+    const audit = page.locator("[data-testid=account-audit]");
+    await expect(audit).toContainText("Registro de acciones");
+    await expect(audit.locator("li").first()).toContainText("admin@example.com: quitó Pro");
+    await expect(audit.locator("li").first()).toContainText("«Terminó la beta»");
+    await adminCtx.close();
+  });
+
+  test("a gift whose answer is lost is asked again with the same key and saved once", async ({ browser }) => {
+    const { worker, admin } = await startWorker();
+    await worker.signIn("ana.tester@example.com");
+    const adminCtx = await browser.newContext();
+    const page = await openAdmin(adminCtx, worker, admin);
+    const keys = [];
+    let calls = 0;
+    await page.route(`${API}/v1/admin/grants`, async (route) => {
+      const request = route.request();
+      keys.push(JSON.parse(request.postData() || "{}").requestId);
+      calls += 1;
+      if (calls > 1) return route.fallback();
+      // The first one is saved, and its answer never arrives.
+      await worker.fetch(new Request(request.url(), { method: "POST", headers: { ...request.headers(), origin: BASE }, body: request.postDataBuffer() }));
+      return route.abort("failed");
+    });
+    await page.fill("#give-email", "ana.tester@example.com");
+    await page.click("#give-submit");
+    await expect(page.locator("#give-result")).toContainText("Ese regalo ya estaba guardado");
+    expect(keys).toHaveLength(2);
+    expect(keys[0]).toMatch(/^[A-Za-z0-9-]{8,80}$/);
+    expect(keys[1]).toBe(keys[0]);
+    await expect(page.locator("[data-testid=grants-table] tbody tr")).toHaveCount(1);
+    // Control: a second press is a new gift, with its own key.
+    await page.fill("#give-email", "ana.tester@example.com");
+    await page.click("#give-submit");
+    await expect(page.locator("#give-result")).not.toContainText("Ese regalo ya estaba guardado");
+    expect(keys[2]).not.toBe(keys[0]);
+    await expect(page.locator("[data-testid=grants-table] tbody tr")).toHaveCount(2);
+    await adminCtx.close();
+  });
+
+  test("a gift to someone who never signed in says it starts at their first sign-in", async ({ browser }) => {
+    const { worker, admin } = await startWorker();
+    const adminCtx = await browser.newContext();
+    const page = await openAdmin(adminCtx, worker, admin);
+    await page.fill("#give-email", "nueva@example.com");
+    await page.click('.admin-chips [data-days="30"]');
+    await page.click("#give-submit");
+    await expect(page.locator("#give-result")).toContainText("tendrá 30 días de Pro a partir de su primera entrada");
+    await expect(page.locator("[data-testid=pending-activation]")).toBeVisible();
+    // A shorter gift on top says the longer one stands; a longer one gives its days.
+    await page.fill("#give-email", "nueva@example.com");
+    await page.click('.admin-chips [data-days="7"]');
+    await page.click("#give-submit");
+    await expect(page.locator("#give-result")).toContainText("ya tenía un regalo más largo");
+    await page.fill("#give-email", "nueva@example.com");
+    await page.fill("#give-days", "90");
+    await page.click("#give-submit");
+    await expect(page.locator("#give-result")).toContainText("tendrá 90 días de Pro");
+    // Control: somebody who has signed in gets an end date, and no such line.
+    await worker.signIn("ana.tester@example.com");
+    await page.fill("#give-email", "ana.tester@example.com");
+    await page.click("#give-submit");
+    await expect(page.locator("#give-result")).toContainText("tiene Pro hasta");
+    await expect(page.locator("[data-testid=pending-activation]")).toHaveCount(0);
+    await adminCtx.close();
+  });
+
+  test("switching an account off ends its sessions; back on needs a new sign-in; never your own", async ({ browser }) => {
+    const { worker, admin } = await startWorker();
+    const bruno = await worker.signIn("bruno.tester@example.com");
+    const adminCtx = await browser.newContext();
+    const page = await openAdmin(adminCtx, worker, admin);
+    await lookUp(page, "bruno.tester@example.com");
+    answerAdminDialogs(page, { reason: "Compartía su cuenta" });
+    await page.getByTestId("disable-account").click();
+    await expect(page.locator("#lookup-result")).toContainText("Cuenta desactivada");
+    await expect(page.getByTestId("disabled-badge")).toBeVisible();
+    expect((await worker.call("GET", "/v1/me", { token: bruno.token })).status).toBe(401);
+    await expect(page.locator("[data-testid=account-audit] li").first()).toContainText("«Compartía su cuenta»");
+
+    answerAdminDialogs(page, { reason: "Lo aclaramos" });
+    await page.getByTestId("enable-account").click();
+    await expect(page.locator("#lookup-result")).toContainText("Cuenta reactivada");
+    await expect(page.getByTestId("disabled-badge")).toHaveCount(0);
+    expect((await worker.call("GET", "/v1/me", { token: bruno.token })).status).toBe(401);
+
+    // Your own account has no switch.
+    await lookUp(page, "admin@example.com");
+    await expect(page.locator("[data-testid=lookup-status]")).toBeVisible();
+    await expect(page.getByTestId("disable-account")).toHaveCount(0);
+    await adminCtx.close();
+  });
+
+  test("on a phone, in English, the account view with its switch and log fits the screen", async ({ browser }) => {
+    const { worker, adminToken, admin } = await startWorker();
+    await worker.signIn("bruno.tester@example.com");
+    await worker.call("POST", "/v1/admin/grants", { token: adminToken, body: { email: "bruno.tester@example.com", days: 30 } });
+    const ctx = await browser.newContext({ viewport: { width: 375, height: 740 }, isMobile: true, hasTouch: true });
+    const page = await openAdmin(ctx, worker, admin, { lang: "en" });
+    await lookUp(page, "bruno.tester@example.com");
+    await expect(page.getByTestId("disable-account")).toHaveText("Switch account off");
+    await expect(page.locator("[data-testid=account-audit] h3")).toHaveText("Admin log");
+    await expect(page.locator("[data-testid=account-audit] li").first()).toContainText("gave Pro");
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    expect(overflow).toBeLessThanOrEqual(1);
+    const box = await page.getByTestId("disable-account").boundingBox();
+    expect(box && box.height).toBeGreaterThanOrEqual(44);
+    await ctx.close();
   });
 });

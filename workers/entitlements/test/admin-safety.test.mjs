@@ -293,6 +293,33 @@ test("a gift to someone who has never signed in starts at their first sign-in an
   assert.equal(looked.body.pendingActivation, false);
 });
 
+test("before a first sign-in, the answer says how many days they will get: the longest waiting gift, whatever its end date", async () => {
+  // Wrong behaviour: the days are read from the end dates, which move at the
+  // first sign-in. A 90-day invitation given 80 days ago ends in 10 days on
+  // paper, so a new 30-day gift looked like the longer one, and the page told
+  // the admin "30 days" for someone who will get 90.
+  const env = freshEnv();
+  const boss = await admin(env, NOW);
+  const first = await give(env, boss.token, { email: "slow@example.test", days: 90 }, NOW + 10);
+  assert.equal(first.body.pendingDays, 90);
+  const later = NOW + 80 * DAY;
+  const boss2 = await admin(env, later);
+  const second = await give(env, boss2.token, { email: "slow@example.test", days: 30 }, later + 10);
+  assert.equal(second.body.pendingActivation, true);
+  assert.equal(second.body.pendingDays, 90, "the 90-day gift restarts at the first sign-in, so 90 it is");
+  // Control: a longer gift is the new longest.
+  const third = await give(env, boss2.token, { email: "slow@example.test", days: 120 }, later + 20);
+  assert.equal(third.body.pendingDays, 120);
+  // A revoked one no longer counts.
+  await call(req("POST", "/v1/admin/grants/revoke", { token: boss2.token, body: { grantId: third.body.grant.id, reason: "too long" } }), env, { now: later + 30 });
+  const fourth = await give(env, boss2.token, { email: "slow@example.test", days: 7 }, later + 40);
+  assert.equal(fourth.body.pendingDays, 90);
+  // Someone who has signed in gets no such count.
+  await byEmail(env, "member@example.test", later);
+  const member = await give(env, boss2.token, { email: "member@example.test", days: 30 }, later + 50);
+  assert.deepEqual([member.body.pendingActivation, member.body.pendingDays], [false, 0]);
+});
+
 test("a gift to someone who has already signed in starts now", async () => {
   // Wrong behaviour: every gift is deferred, so a member who is using the app
   // today waits for a "first sign-in" that already happened.

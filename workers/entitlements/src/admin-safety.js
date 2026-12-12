@@ -248,6 +248,26 @@ export async function startDeferredGrants(db, accountId, at) {
 }
 
 /**
+ * How many days of Pro a person who has never signed in will get at their first
+ * sign-in: the longest of their running gifts and tester grants, since all of
+ * them restart then with their own length. Their end dates are no guide before
+ * that, because each moves at the first sign-in.
+ * @param {Object} db D1 binding.
+ * @param {string} accountId Account id.
+ * @returns {Promise<number>} Whole days, 0 when nothing is waiting.
+ */
+export async function longestPendingDays(db, accountId) {
+  const row = await db
+    .prepare(
+      `SELECT MAX(ends_at - starts_at) AS longest FROM grants
+       WHERE account_id = ?1 AND revoked_at IS NULL AND source = 'admin' AND kind IN ('gift', 'comp')`
+    )
+    .bind(accountId)
+    .first();
+  return Math.round(Number((row && row.longest) || 0) / 86400);
+}
+
+/**
  * Run the first-sign-in step for an account that is signing in now.
  * @param {Object} db D1 binding.
  * @param {string} accountId Account id.

@@ -1602,3 +1602,140 @@ exact row text for four lessons, the row differs from the original, "Metaphors b
 without a summary still shows a prefix of its original. Mutant DS28 (row goes back to the original) is in the
 `designs` set. Browser spec and mutant run in CI only (no Playwright browser in the authoring sandbox).
 `npm run test:core` and `node qa/check-catalog.mjs` pass locally.
+
+## 2026-12-11 — CI failures on PRs 88 to 98: causes and guards
+
+Read every failed job of the latest run of PRs 88 to 98 and of 18 runs on main
+(30 November to 11 December), with logs and annotations. Grouped by cause:
+
+- Real defects in two PRs, fixed on their branches: PR #92's new test clicked
+  `#btn-lang` at 390 px, where it sits in the closed "Más" menu (browser (4),
+  mutation (toast)); PR #93's empty-row rule (0,3,0) came before
+  scenes/pitch.css's `.mode-panel.pz .pz-row {display:flex}` (0,3,0) in the
+  bundle and never applied (browser (4)).
+- apt: `playwright install --with-deps` failed with exit code 100 because
+  `packages.microsoft.com` answered 403 to its InRelease (PR #96, mutation
+  (pricing)). Playwright installs Ubuntu packages only. Change:
+  `qa/ci-apt-mirrors.sh` sets aside every source in
+  /etc/apt/sources.list.d that names a URI outside the Ubuntu archive or the
+  runner's mirror list, before apt-get update runs. Rejected: retrying the
+  install step (repeats a 403 at full cost and hides other install failures;
+  this ledger already rejected blanket retries on 2026-12-08).
+- Voice finder, "a type picked by hand before the take…" (main 4607df7 and
+  PR #93, browser (6)): failed at two different lines waiting for the teacher
+  question. The question is asked only for a "labelled" or "unclear" result,
+  and the take's notes are played in real time, so on a busy runner they can
+  come out too short to measure. Change: the test now states the take's status
+  and band at once instead of waiting 60 s. This is a diagnosis, not a fix: a
+  lasting fix feeds the take's frames deterministically, which is a larger
+  change to the suite's audio harness.
+- "laptop: open panels and the scroll position stay" (main 0e54ab2,
+  integration-focus): the page read 43 px after one scroll 300 ms after the
+  panels opened. Change: the setup scroll repeats until it holds past 300 px
+  (expect.poll, 10 s). That was the wrong fix, and so was the next one.
+  PR #100's run on 27b3b38 then failed the check itself (421 px before the
+  switch, 188 after), which I first read as an app defect: three fixed
+  restores ending at 250 ms, clamped on a rebuilt page still short. a98fac6
+  moved the restore to `restoreY` and failed the same way (384 -> 97). A scroll
+  trace added to the test (a509adf, 75b7d7b: every scroll change with the call
+  behind it and its stack) named the real cause. The piano panel, opened from
+  its button, scrolls itself into view with a smooth `scrollBy` once its
+  opening transition ends (afterPanelOpens, up to 400 ms after the click).
+  That reveal began 250 ms after the setup's own scroll and was still moving
+  the page through the switch, so "before" was read mid-animation, and the
+  switch put the page back exactly where the animation had reached (172 px;
+  the restore's own `scrollTo` is in the trace). The app kept the reader's
+  place; the test measured a moving page. Change: the setup waits for the
+  piano's `is-settled` and for the page to stop moving (settledScroll), then
+  scrolls and lets it settle again before reading "before". The trace stays
+  in the test and prints on failure, so a scroll check names its cause.
+  Kept as hardening, with its trade-off stated: the switch's restore now uses
+  `restoreY` (each frame until the page holds the place, 2 s at most, giving
+  way to the learner's wheel, touch, key or pointer press), because panels the
+  switch reopens grow through their transitions and a fixed 250 ms can miss
+  that. Cost: for up to 2 s after a switch the page is held at the reader's
+  place unless they scroll. Test: "a page that regains its height after the
+  switch is put back where the learner was" drops a block below the exercise
+  right after the app has read the position (a mutation observer on
+  `<html lang>`) and returns it 1.2 s later, with a control that the page was
+  too short just after the switch. Its first version (a509adf) dropped the
+  block in a capture-phase click listener, before the app read the position,
+  so the app correctly restored to the clamp and the test was red on correct
+  code. Mutant DS29 (designs set; regress-ui is at its time budget) plants a
+  single restore at 250 ms. Browser-only, so judged in CI.
+- WebKit, not fixed: `session-sets.spec.js:193` Escape then reopen
+  (safari-layout (1), PR #94 and main 1421c88) and
+  `practice-hidden-time.spec.js:969` Stop not taken while the page clock is
+  paused (safari-audio, PR #97). Neither PR touches that code; the mechanism
+  needs the Playwright traces, which this session cannot download.
+- Infrastructure, no code change: macOS arm64 jobs "not acquired by Runner of
+  type hosted" (4 main runs; ci-completion already names it and the remedy is a
+  re-run), and queue starvation: eleven PRs pushed within minutes, about 70
+  jobs each, against the free plan's 20 concurrent jobs, left jobs queued for
+  up to 4.5 hours. Pushing PR updates in smaller batches avoids it; gating the
+  mutation sets behind contracts would also save runners but reverses the
+  2026-12-08 decision to keep suites independent, so it is left to the owner.
+
+Tests: tests/node/ci-apt-mirrors.test.mjs (deb and deb822 sources, a
+lookalike host, a mixed file, the real CLI on a temp directory, and
+qa/ci-apt-mirrors.sh itself run on temp paths with a stub `sudo`: the
+Microsoft source is renamed with no mirror list present, a crashing CLI fails
+the script before anything is renamed, and the mirror list is rewritten);
+mutants APT1 to APT7, all killed locally. The script reads its two paths from
+APT_SOURCES_DIR and APT_MIRROR_FILE, defaulting to the runner's, so the test
+can point it at temp files. The two browser changes run only in CI
+(Playwright browsers cannot be downloaded in this session).
+
+Review fixes (Codex on dd65f4b): the first version checked the script's text
+only, which AGENTS.md forbids, and a rename wrapped in a dead branch would
+have passed; the test now runs it. The first voice-finder diagnostic required
+"labelled" or "unclear" inside the shared take helper, which would have failed
+the "never asked: under 16" and "a voice still changing" tests every time,
+since those takes are "developing" by design. The helper now fails only on an
+unmeasured take ("insufficient" or none), and the teacher-question test alone
+also requires "labelled" or "unclear".
+
+CI follow-up (node-mutation (ops) on 51b5866): APT6 survived on the runner
+and was killed here. Its planted condition read /etc/apt/apt-mirrors.txt,
+which every GitHub runner has and this sandbox does not, so on the runner the
+mutant changed nothing. The mutant now reads the same overridable path the
+script does. Checked by writing a mirror file at the default path here: the
+old mutant survives, the new one and APT1 to APT7 are killed.
+
+Start and Stop failures that said nothing (PR #100, 2026-12-11). Four
+browser checks failed once each that day and passed on other heads and on
+re-run: safari-mobile-recovery's replacing Start never went live (webkit,
+PR #99), marketing-claims' step-done rating stayed hidden (PR #91),
+skill-teaching's Stop left `practiceLive` true (webkit, PR #93), and
+marketing-claims' "Start again" stayed at `live: false` (PR #94, whose two
+parents both pass that set). Each failure said only which value was wrong.
+`tests/helpers/take-state.js` reads what a Start or Stop depends on (still
+starting, the generation, a rest card, the piano context's state and the
+time left on its resume wait, `RESUME_WAIT_MS` in js/piano.js, and whether
+Start and Stop are shown), and the three polls that failed now print it.
+Not a fix. The leading hypothesis, unconfirmed, is a piano
+`AudioContext.resume()` that stays pending, so Start waits out the 8 s
+resume limit against the tests' 10 to 15 s polls; the next failure will say
+whether that is right. Trade-off: the helper reads `VTPiano._resumeWait`, a
+private field, so renaming it turns that one field to null rather than
+failing a test. Tests: tests/node/take-state.test.mjs (a Start held on a
+resume, a wait left by an earlier context, a live take against an idle one,
+and the line built in a page from the function's source, with a page that
+cannot answer). Mutants TST1 to TST3 (ops set) are killed here.
+
+A finder take that came out "insufficient" on a busy runner (PR #100,
+2026-12-11). On efbe012, browser (6) failed voice-finder.spec.js's under-16
+test with "insufficient" where it expects "developing", the same failure
+main 4607df7 and PR #93 met before. The test plays its notes in real time and
+the finder analyses them frame by frame, so on a loaded runner the two held
+notes can come out too short to measure a band, and the finder says it needs
+to hear more. That is the finder telling the truth about what it heard.
+The test now takes it once more when, and only when, the first take is
+"insufficient", as a learner told to repeat it would, and notes the retake
+on the run. Trade-off: one first take that measured too little on a busy
+runner no longer fails the test, so a finder that measures less reliably
+under load would show only as retake notes on the run, not as a red check.
+A finder that never measures still fails: VF67 empties the held notes before
+they are measured, both takes come out "insufficient", and the test stays
+red. VF36 still fails with the retake, because the expected events count
+every finished take.

@@ -386,6 +386,17 @@ export const MUTANTS = {
     ["OP19 the deploy does not stamp the commit it deploys", "workers/entitlements/scripts/deploy-main.mjs", "  config.vars = { ...config.vars, SOURCE_SHA: sha };\n", "", "tests/node/deploy-main.test.mjs", "exact-main integration"],
     ["OP20 a live Worker naming another commit passes the deploy", "workers/entitlements/scripts/deploy-main.mjs", "|| health.sourceSha !== sha)", ")", "tests/node/deploy-main.test.mjs", "unverified source-stale"],
     ["OP21 no stamp on either side counts as the same commit", "workers/entitlements/scripts/deploy-main.mjs", "if (!/^[0-9a-f]{40}$/.test(sha || \"\") || health.sourceSha !== sha)", "if (health.sourceSha !== sha)", "tests/node/deploy-main.test.mjs", "very commit deployed"],
+    // packages.microsoft.com answered 403 and apt-get update failed the browser install (PR #96, 2026-12-11).
+    ["APT1 every apt source is kept, packages.microsoft.com too", "qa/ci-apt-mirrors.mjs", "sourceUris(text).some((uri) => !isUbuntuUri(uri))", "sourceUris(text).some(() => false)", "tests/node/ci-apt-mirrors.test.mjs", "third-party"],
+    ["APT2 a lookalike host ending in ubuntu.com.evil.example passes as Ubuntu", "qa/ci-apt-mirrors.mjs", "const m = uri.match(/^https?:\\/\\/([^/:]+)(?:[:/]|$)/);", "const m = uri.match(/^https?:\\/\\/([^/:]+\\.ubuntu\\.com)/);", "tests/node/ci-apt-mirrors.test.mjs", "outside the Ubuntu archive"],
+    ["APT3 the CI script lists third-party sources and keeps them", "qa/ci-apt-mirrors.sh", "    sudo mv \"$source\" \"$source.disabled-by-ci\"\n", "", "tests/node/ci-apt-mirrors.test.mjs", "sets aside third-party"],
+    ["APT4 any file in sources.list.d counts as an apt source", "qa/ci-apt-mirrors.mjs", ".filter((n) => /\\.(?:list|sources)$/.test(n))", "", "tests/node/ci-apt-mirrors.test.mjs", "third-party files"],
+    ["APT5 a crashing CLI reads as nothing to set aside", "qa/ci-apt-mirrors.sh", "--third-party \"$sources_dir\")", "--third-party \"$sources_dir\" || true)", "tests/node/ci-apt-mirrors.test.mjs", "sets aside third-party"],
+    ["APT6 the set-aside runs only when a mirror list exists", "qa/ci-apt-mirrors.sh", "if [[ -d \"$sources_dir\" ]]; then", "if [[ -d \"$sources_dir\" && -r \"${APT_MIRROR_FILE:-/etc/apt/apt-mirrors.txt}\" ]]; then", "tests/node/ci-apt-mirrors.test.mjs", "sets aside third-party"],
+    ["APT7 the cleaned mirror list is never written back", "qa/ci-apt-mirrors.sh", "  sudo install -m 0644 \"$tmp\" \"$mirror_file\"\n", "", "tests/node/ci-apt-mirrors.test.mjs", "rewrites the runner mirror list"],
+    ["TST1 a Start's failure line never says the Start is still on its way", "tests/helpers/take-state.js", "practiceStarting: !!s.practiceStarting,", "practiceStarting: false,", "tests/node/take-state.test.mjs", "held on the piano's resume"],
+    ["TST2 a resume wait left by an earlier piano context is reported as this Start's", "tests/helpers/take-state.js", "return wait && wait.ctx === ctx ?", "return wait ?", "tests/node/take-state.test.mjs", "earlier context"],
+    ["TST3 a page that cannot answer gives no line at all", "tests/helpers/take-state.js", "return `take state: unreadable (${String(e?.message || e).split(\"\\n\")[0]})`;", "return \"\";", "tests/node/take-state.test.mjs", "cannot answer says so"],
     ["OP22 /v1/health repeats whatever SOURCE_SHA holds", "workers/entitlements/src/index.js", "sourceSha: /^[0-9a-f]{40}$/.test(String(env.SOURCE_SHA || \"\")) ? env.SOURCE_SHA : null", "sourceSha: env.SOURCE_SHA || null", "workers/entitlements/test/router.test.mjs", "health names the commit"]
   ].map(([name, file, from, to, spec, pattern]) => ({ name, file, from, to, cmd: node(["--test-name-pattern", pattern, spec]) })),
   curriculum: [
@@ -572,7 +583,8 @@ export const MUTANTS = {
     ["VF63 a language switch drops the type chosen in the teacher question", "js/voice-finder.js", "      st.teach.type = e.target.value;\n      teachSettled();", "      teachSettled();", "a kept result never asks"],
     ["VF64 the line that says what is missing stays once both are chosen", "js/voice-finder.js", "    t.error = false;\n    $(\"#vtype-teach-need\")?.setAttribute(\"hidden\", \"\");\n", "", "a kept result never asks"],
     ["VF65 the type list in the teacher question is a 37 px target on a phone", "css/voice-finder.css", ".vtype-select {\n  width: 100%;\n  min-height: var(--min-tap);\n", ".vtype-select {\n  width: 100%;\n", "a kept result never asks"],
-    ["VF66 no microphone reads as a refused permission", "js/voice-finder.js", "    return name === \"NotFoundError\" || name === \"OverconstrainedError\" ? \"missing\" : \"denied\";\n", "    return \"denied\";\n", "no microphone at all"]
+    ["VF66 no microphone reads as a refused permission", "js/voice-finder.js", "    return name === \"NotFoundError\" || name === \"OverconstrainedError\" ? \"missing\" : \"denied\";\n", "    return \"denied\";\n", "no microphone at all"],
+    ["VF67 the finder never measures the held notes, so one retake must not hide it", "js/voice-finder.js", "      low: st.frames.low,\n      high: st.frames.high,\n", "      low: [],\n      high: [],\n", "under 16: a developing"]
   ].map(([name, file, from, to, grep, also]) => ({
     name,
     file,
@@ -2022,7 +2034,9 @@ export const MUTANTS = {
     ["DS26 a filter chip shows pressed while the catalogue keeps every exercise (the test read the list as whole and passed, PR #54)", "js/app.js", "    if (state.tierFilter === \"all\") return all;\n    return all.filter((ex) => (ex.tier || \"basic\") === state.tierFilter);", "    return all;", "tests/site-version.spec.js", "catalogue groups fold"],
     ["DS27 a press on a filter chip filters nothing (what WebKit's moving page did to the press, PR #54)", "js/app.js", "        state.tierFilter = c.dataset.tier;\n        renderExerciseList();", "        renderExerciseList();", "tests/site-version.spec.js", "catalogue groups fold"],
     // A catalogue row reads a plain summary where the lesson has one, not the teacher's shorthand (2026-12-11).
-    ["DS28 a catalogue row goes back to the teacher's shorthand (\"Metaphors book.\") where a plain summary exists", "js/app.js", "    return String(field(\"summary\") || field(\"original\"));", "    return String(field(\"original\"));", "tests/catalog-design.spec.js", "a plain summary replaces"]
+    ["DS28 a catalogue row goes back to the teacher's shorthand (\"Metaphors book.\") where a plain summary exists", "js/app.js", "    return String(field(\"summary\") || field(\"original\"));", "    return String(field(\"original\"));", "tests/catalog-design.spec.js", "a plain summary replaces"],
+    // A language switch puts the page back once the rebuilt screen is long enough again (PR #100).
+    ["DS29 a language switch puts the page back once at 250 ms: a page still regaining its height stays where the clamp left it (PR #100)", "js/app.js", "    if (keep.y > 0) restoreY(keep.y);", "    if (keep.y > 0) setTimeout(() => window.scrollTo({ top: keep.y, behavior: \"instant\" }), 250);", "tests/redteam-exercise-language.spec.js", "regains its height"]
   ].map(([name, file, from, to, spec, grep]) => ({
     name,
     file,

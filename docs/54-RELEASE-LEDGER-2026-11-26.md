@@ -1739,3 +1739,77 @@ A finder that never measures still fails: VF67 empties the held notes before
 they are measured, both takes come out "insufficient", and the test stays
 red. VF36 still fails with the retake, because the expected events count
 every finished take.
+
+## 2026-12-11 — Pages publishes only what the tests passed
+
+Observed: GitHub Pages published from the main branch ("Deploy from a
+branch", Pages API build_type legacy, docs/53). GitHub's own build ran on
+every push to main beside "Quality and production regressions", so a commit
+with failing tests was live within about a minute. Owner asked (2026-12-11)
+for the PyArcana arrangement: deploy only after the tests pass.
+
+Change: `.github/workflows/deploy.yml`, copied in design from PyArcana's
+deploy.yml. It runs on `workflow_run` of the Quality workflow and builds only
+when that run succeeded, was a push, ran on main and came from this
+repository. It checks out `workflow_run.head_sha` (under workflow_run
+`github.sha` is main's current tip, which the tests may not have seen) and
+skips a tested commit that is no longer main's tip. The committed tree is the
+site, as before: bundles are built and versioned in the commit and
+`.nojekyll` already kept the branch build from changing anything. The deploy
+job never cancels a deployment in progress. A preflight fails with the
+setting's name while Pages still publishes from the branch. The live check
+(live-pages.yml) is called after the deploy, because GitHub's dynamic "pages
+build and deployment" workflow does not run for an Actions-published site and
+a deployment made with the workflow token starts no other workflow.
+
+Routes compared: (a) keep branch publishing and add a required status check
+on main, rejected because it gates merging, not publishing, and a direct push
+or an admin merge still goes live untested; (b) a curated build directory,
+rejected for now because one missing file breaks the live site and parity
+with what is served today is the safer first step; (c) workflow_run after the
+whole Quality run, chosen, as in PyArcana.
+
+Trade-offs: (1) a merge goes live only after the whole Quality run on main,
+which today means 30 to 60 minutes and, while many PR runs queue on the free
+plan's 20 concurrent jobs, several hours; (2) a flaky or unacquired job
+(the macOS shards) on main blocks the deploy until its failed jobs are
+re-run; the re-run's green completion deploys; (3) there is no manual deploy
+button, so an emergency rollback is a revert on main and waits for the tests;
+(4) the live check runs right after deploy-pages reports success, and only
+waits for the CDN once PR #89's LIVE_RELEASE_WAIT_SECONDS lands.
+
+One-time step for the owner, after merging: Settings > Pages > Build and
+deployment > Source: "GitHub Actions", then re-run the newest "Deploy to
+GitHub Pages" run (or push to main). Until then the branch build keeps
+publishing and every deploy run fails at the preflight with that instruction.
+
+Test: tests/node/pages-deploy.test.mjs evaluates the build condition against
+eight refused events and the accepted one, runs the tip step against a real
+git repository where a newer commit lands from another clone, runs the
+preflight against a fake `gh` (Actions, branch, unreadable), and holds the
+checkout ref, concurrency and live-check order. Mutants DEP1 to DEP10 (ops
+set) remove each condition, key the checkout on github.sha, force the tip
+check true, drop the fetch, rename the listened workflow, pass a branch site,
+cancel deployments, and run the live check before the deploy; all ten killed
+locally. Unverified: the workflow itself runs only once merged to main and
+the Pages source is switched; the first run after the switch is the real
+check.
+
+## 2026-12-11 — The password generator's test checked a copy, and failed by chance
+
+Screen: PR #89's CI, browser (1), tests/auth.spec.js "password generator
+script produces strong unique passwords": received "GWMKuJQXLcHMWsDegbSq",
+no digit or symbol. Root cause: the test drew from an inline copy of the
+generator that left out the script's class rule, so about one run in 700
+drew twenty letters; and because it never ran the script, a change to the
+real generator could not fail it. The script's own class rule patched fixed
+positions, so placing a digit could overwrite the only symbol. Fix:
+qa/password-policy.mjs, used by qa/generate-test-accounts.mjs, draws each
+character by rejection (no modulo bias: 256 is not a multiple of 68) and
+throws a whole draw away when it misses a class, with a random source a
+test can script. tests/node/password-policy.test.mjs replaces the browser
+test: 2000 real draws, a scripted twenty-letter draw that must be redrawn
+(the old inline generator shown to fail it), a byte past the last multiple
+that must be skipped, a broken source that must throw. Mutants OP24-OP26.
+Shared path: none; the generated accounts file is unchanged until someone
+re-runs the script.

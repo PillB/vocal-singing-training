@@ -4,6 +4,7 @@
 const { test, expect } = require("@playwright/test");
 const { boot } = require("./helpers/e2e");
 const { patchBillingConfig } = require("./helpers/billing");
+const { takeState } = require("./helpers/take-state");
 
 async function ready(page, lang = "en") {
   await patchBillingConfig(page, { skillSetsRequirePro: false, verification: { apiBaseUrl: "" } });
@@ -114,7 +115,13 @@ for (const viewport of [{ name: "desktop", width: 1280, height: 900 }, { name: "
     await expect(page.locator("#pitch-canvas")).toBeVisible();
     await toggle.click();
     await page.locator("#btn-practice-stop").click();
-    await expect.poll(() => page.evaluate(() => VTApp.getState().practiceLive)).toBe(false);
+    await expect
+      .poll(() => page.evaluate(() => VTApp.getState().practiceLive))
+      .toBe(false)
+      .catch(async (e) => {
+        // PR #93's webkit run kept practiceLive true after this Stop, and said nothing more
+        throw new Error(`Stop did not end the take\n${await takeState(page)}\n${e.message}`);
+      });
     // A real Stop opens reflection; explicitly use its unrated continuation.
     await expect(page.locator("#btn-rate-skip")).toBeVisible();
     await page.locator("#btn-rate-skip").click();

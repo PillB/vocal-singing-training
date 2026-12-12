@@ -414,7 +414,7 @@ export const MUTANTS = {
     ["APT7 the cleaned mirror list is never written back", "qa/ci-apt-mirrors.sh", "  sudo install -m 0644 \"$tmp\" \"$mirror_file\"\n", "", "tests/node/ci-apt-mirrors.test.mjs", "rewrites the runner mirror list"],
     ["TST1 a Start's failure line never says the Start is still on its way", "tests/helpers/take-state.js", "practiceStarting: !!s.practiceStarting,", "practiceStarting: false,", "tests/node/take-state.test.mjs", "held on the piano's resume"],
     ["TST2 a resume wait left by an earlier piano context is reported as this Start's", "tests/helpers/take-state.js", "return wait && wait.ctx === ctx ?", "return wait ?", "tests/node/take-state.test.mjs", "earlier context"],
-    ["TST3 a page that cannot answer gives no line at all", "tests/helpers/take-state.js", "return `take state: unreadable (${String(e?.message || e).split(\"\\n\")[0]})`;", "return \"\";", "tests/node/take-state.test.mjs", "cannot answer says so"],,
+    ["TST3 a page that cannot answer gives no line at all", "tests/helpers/take-state.js", "return `take state: unreadable (${String(e?.message || e).split(\"\\n\")[0]})`;", "return \"\";", "tests/node/take-state.test.mjs", "cannot answer says so"],
     // The deployed-site check never ran on its own after 28 November; macOS WebKit stays on every event (2026-12-11,
     // docs/54). tests/node/ci-triggers.test.mjs evaluates each condition.
     ["OP27 the live check gives up on the first stale read, before the deployment is served", "tests/helpers/live-release.mjs", "if (Date.now() + everySeconds * 1000 > deadline)", "if (true)", "tests/node/live-release.test.mjs", "live release wait"],

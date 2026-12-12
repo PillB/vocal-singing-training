@@ -79,3 +79,4 @@ jobs:
           name: pitch-benchmark
           path: pitch-benchmark.json
           if-no-files-found: ignore
+          retention-days: 14

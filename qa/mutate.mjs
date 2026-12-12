@@ -415,6 +415,11 @@ export const MUTANTS = {
     ["TST1 a Start's failure line never says the Start is still on its way", "tests/helpers/take-state.js", "practiceStarting: !!s.practiceStarting,", "practiceStarting: false,", "tests/node/take-state.test.mjs", "held on the piano's resume"],
     ["TST2 a resume wait left by an earlier piano context is reported as this Start's", "tests/helpers/take-state.js", "return wait && wait.ctx === ctx ?", "return wait ?", "tests/node/take-state.test.mjs", "earlier context"],
     ["TST3 a page that cannot answer gives no line at all", "tests/helpers/take-state.js", "return `take state: unreadable (${String(e?.message || e).split(\"\\n\")[0]})`;", "return \"\";", "tests/node/take-state.test.mjs", "cannot answer says so"],
+    // Every upload kept the 90-day default: 412 artifacts, about 43 GB, mostly nightly sweeps (2026-12-12).
+    ["ART1 the nightly sweep reports keep the 90-day default", ".github/workflows/quality.yml", "          retention-days: 7\n", "", "tests/node/artifact-retention.test.mjs", "stated, bounded time"],
+    ["ART2 the nightly sweep reports are kept as long as a failure trace", ".github/workflows/quality.yml", "          retention-days: 7\n", "          retention-days: 14\n", "tests/node/artifact-retention.test.mjs", "stated, bounded time"],
+    ["ART3 the Pitch benchmark report keeps the 90-day default", ".github/workflows/pitch-benchmark.yml", "          retention-days: 14\n", "", "tests/node/artifact-retention.test.mjs", "stated, bounded time"],
+    ["ART4 a retention-days in the next step is read as this upload's", "tests/node/artifact-retention.test.mjs", "      if (next.trim() && next.search(/\\S/) < indent) break;\n", "", "tests/node/artifact-retention.test.mjs", "not read from the next step"],
   ].map(([name, file, from, to, spec, pattern]) => ({ name, file, from, to, cmd: node(["--test-name-pattern", pattern, spec]) })),
   curriculum: [
     ["CUR1 skill filter silently shows every routine", "js/session-sets.js", 'sets.filter((set) => set.focus === focus)', 'sets'],

@@ -59,6 +59,7 @@ jobs:
         with:
           name: integration-focus-failures
           path: test-results/
+          retention-days: 14
 
   # The first load on Lighthouse's slow 4G with a 4x slower CPU (qa/perf-budget.mjs): the app ready within 3.7 s
   # (the median of five cold loads, after a warm-up) and at most 600 KB of gzip JavaScript asked for before then.
@@ -86,6 +87,7 @@ jobs:
           name: perf-budget
           path: test-results/perf-budget.json
           if-no-files-found: ignore
+          retention-days: 14
 
   safari-layout:
     runs-on: macos-latest
@@ -128,6 +130,7 @@ jobs:
           name: safari-layout-failures-${{ matrix.shard }}
           path: test-results/
           if-no-files-found: ignore
+          retention-days: 14
 
   contracts:
     runs-on: ubuntu-24.04
@@ -203,6 +206,7 @@ jobs:
             test-results/
             playwright-report/
           if-no-files-found: ignore
+          retention-days: 14
 
   # The browser mutation sets, one job each. They ran as one step of browser-contracts and, once a11y grew
   # to 26 mutants, outlived that job's 30 minute limit (cancelled, not red: QA-45). Each mutant is judged by
@@ -259,6 +263,7 @@ jobs:
           name: mutation-failures-${{ matrix.set }}
           path: test-results/
           if-no-files-found: ignore
+          retention-days: 14
 
   safari-audio:
     runs-on: ubuntu-24.04
@@ -287,6 +292,7 @@ jobs:
             test-results/
             playwright-report/
           if-no-files-found: ignore
+          retention-days: 14
 
   browser:
     runs-on: ubuntu-24.04
@@ -323,6 +329,7 @@ jobs:
             test-results/
             playwright-report/
           if-no-files-found: ignore
+          retention-days: 14
 
   # Nightly: the a11y mutants against all six browser specs at once (MUTATE_WIDE). The PR job judges each by its
   # own spec; this catches a mutant that one spec stopped killing while another still does.
@@ -421,6 +428,8 @@ jobs:
             qa/geometry/
             qa/screenshots/
           if-no-files-found: ignore
+          # A week: about 1.4 GB a night, and nothing reads an older one (tests/node/artifact-retention.test.mjs).
+          retention-days: 7
 
   # Exercise the nightly-only report path and fullscreen controls on PRs,
   # rather than letting another two scheduled runs fail before investigation.
@@ -458,6 +467,7 @@ jobs:
             qa/geometry/
             qa/screenshots/
           if-no-files-found: ignore
+          retention-days: 14
 
   # Required PR aggregate: skipped/cancelled jobs are not evidence of success.
   # Independent suites run even when another suite fails; mutation sets still

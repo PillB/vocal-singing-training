@@ -20,6 +20,7 @@ import { countFrames, metricsOf, chromaCents, bootstrapCI, gateBreaches, addCoun
 import { readWav, readF0Csv, framesFor, runBenchmark, shippedDetector, patchSource, ABLATIONS, addNoise, voicedRms, refAt, checkGate, noiseBreaches, NOISE_WRONG_MAX, NOISE_RPA_DROP, verdictCounts, verdictShare, VERDICT_MS, VERDICT_CENTS } from "../../qa/eval/pitch-benchmark.mjs";
 
 const require = createRequire(import.meta.url);
+const DEGRADE = require("../../qa/eval/degrade.cjs");
 const Sim = require("../helpers/pitch-sim.js");
 const root = new URL("../../", import.meta.url);
 const read = (f) => readFileSync(new URL(f, root), "utf8");
@@ -201,6 +202,23 @@ test("on synthetic singing with known truth the harness reads the shipped detect
   } finally {
     rmSync(good, { recursive: true, force: true });
     rmSync(late, { recursive: true, force: true });
+  }
+});
+
+test("--devices runs every corruption in the suite, each on the recordings it names, and a hard room reads lower than the clean headline", () => {
+  const dir = synthSet(0);
+  try {
+    const { report } = runBenchmark({ data: dir, quick: true, devices: true, stride: 2, extraStride: 2 });
+    const names = report.device.map((d) => d.corruption);
+    assert.deepEqual(names, DEGRADE.SUITE.map(([n]) => n), "one row per corruption, in the suite's order");
+    const row = (n) => report.device.find((d) => d.corruption === n);
+    // The telephone band leaves these lines readable; a hard room does not (it must be applied, not skipped).
+    assert.ok(Math.abs(row("telephone band (300-3400 Hz)").RPA - report.headline.RPA.point) < 0.05, `telephone band RPA ${row("telephone band (300-3400 Hz)").RPA} against ${report.headline.RPA.point}`);
+    assert.ok(row("room, RT60 0.8 s, DRR -5 dB").VFA > report.headline.VFA.point + 0.1, `hard room VFA ${row("room, RT60 0.8 s, DRR -5 dB").VFA} against ${report.headline.VFA.point}`);
+    // Wrong: a quick run without --devices has no device rows (the nightly's headline gate stays as fast as it was).
+    assert.deepEqual(runBenchmark({ data: dir, quick: true, stride: 4 }).report.device, []);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
 });
 

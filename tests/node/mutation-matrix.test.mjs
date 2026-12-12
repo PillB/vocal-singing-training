@@ -336,8 +336,9 @@ test("PR 84 workload partitions preserve every original mutant exactly once", ()
   assert.deepEqual(ids(["lessonsui", "lessonsui-kit-tail"]), expectedKit.sort());
   const voice = ids(["voicefinder", "voicefinder-tail"]);
   assert.equal(new Set(voice).size, voice.length, "a voicefinder mutant is in both partitions");
-  // VF66 (no microphone is not a refusal) joined the tail on 2026-12-11; VF67–VF68 (how a visit reached the finder) after it.
-  assert.deepEqual(voice, range("VF", 1, 68).sort());
+  // VF66 (no microphone is not a refusal) joined the tail on 2026-12-11; VF67–VF68 (how a visit reached the finder)
+  // and VF69 (a finder that never measures is not hidden by the under-16 test's one retake, PR 100) after it.
+  assert.deepEqual(voice, range("VF", 1, 69).sort());
   assert.equal(listed(["voicefinder"]).at(-1), "VF47", "VF1–VF47 stay in voicefinder");
   assert.equal(listed(["voicefinder-tail"])[0], "VF48", "the teacher-label rows start the tail");
   // Planning rates are the slower rounded-up seconds from run 48156678302, not guesses.

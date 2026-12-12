@@ -1317,6 +1317,19 @@
 
 
   /**
+   * The guide's heading. A prepared routine can give a step less time than its
+   * own steps describe (diction's "the same page for 5 minutes" in a 1:45
+   * step), so there the heading says the time this routine gives it, which is
+   * the time on the clock beside it.
+   */
+  function stageGuideLabel() {
+    const total = state.timer.total;
+    const short = state.structured && !state.microSession && total > 0 && total < getExerciseTargetSec(state.exercise);
+    if (!short) return tt("ex.stageGuideLabel");
+    return tt("ex.stageGuideRoutine", { time: formatTime(total).replace(/^0(\d:)/, "$1") });
+  }
+
+  /**
    * The stage guide while practising: the step the clock has reached, "Ahora ·
    * paso 2 de 5", moving on as the time runs. The steps used to disappear at
    * Start and leave the middle of the stage empty. Idle, it lists the first
@@ -1344,7 +1357,7 @@
       $("#stage-now-k").textContent = live ? tt("ex.stageNow", { n: idx + 1, total: steps.length }) : "";
       $("#stage-now-t").textContent = live ? steps[idx] : "";
     }
-    $("#stage-guide-k").textContent = tt("ex.stageGuideLabel");
+    $("#stage-guide-k").textContent = stageGuideLabel();
     $("#btn-stage-guide-more").hidden = live;
     // Heading and list: fitStageGuide shows them idle, as room allows
     fitStageGuide();
@@ -13054,15 +13067,14 @@
       const box = $("#mic-blocked");
       if (box) box.hidden = false;
     }
-    // Opening the panels brought them into view; put the page back
-    const back = () => {
-      if (Math.abs(window.scrollY - keep.y) > 2) window.scrollTo({ top: keep.y, behavior: "instant" });
-    };
-    requestAnimationFrame(() => {
-      back();
-      requestAnimationFrame(back);
-    });
-    setTimeout(back, 250);
+    // Put the page back. The rebuilt screen can be shorter for a while than the
+    // one it replaced (the panels reopened above grow through their opening
+    // transitions), so a scroll in the first frames can be clamped, and three
+    // fixed tries ending at 250 ms could miss the page regaining its height.
+    // restoreY tries each frame until the page holds keep.y (2 s at most) and
+    // gives way to the learner's own scroll.
+    if (keep.y > 0) restoreY(keep.y);
+    else requestAnimationFrame(() => window.scrollTo({ top: 0, behavior: "instant" }));
   }
 
   /**

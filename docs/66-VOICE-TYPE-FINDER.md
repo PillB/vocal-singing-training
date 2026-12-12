@@ -1085,3 +1085,94 @@ the address leaves on an event. The share sentence's link is now the page in the
 - The Cloudflare practice preview (`qa/build-cloudflare-site.mjs`) does not copy these pages; it is a noindex copy of
   the app, so it does not need them.
 - `og.png` is drawn by `qa/landing-og.py` (Pillow, Inter) and committed; CI does not redraw it.
+
+## 19. The range against other people's tests
+
+People who finish the test want to know how their range compares. The result now
+carries one line under the comfortable range: "wider than at least 53% of 8,867
+range tests from another phone app (2026)", or, under an octave, "under an
+octave, like 24% of 8,867 range tests from another phone app (2026)".
+
+### What exists to compare with
+
+- **Comfortable range on a phone.** The only published spread we found is the
+  Perfect Pitch app's blog, "What is a normal vocal range?": 8,867 tests from
+  5 July to 31 October 2026, each a lowest and highest *comfortable* note sung
+  into a phone, tablet or computer microphone, after dropping under-13 users,
+  low-confidence reads and implausible pitches. Median 17 semitones, middle half
+  12.2–23.7. Bins: under 1 octave 24.4%, 1–1.5 octaves 29.3%, 1.5–2 octaves
+  22.0%, 2–2.5 octaves 16.6%, 2.5 octaves or more 7.7%. No split by sex or age;
+  self-selected users of one app; how long a note had to be held is not stated.
+  This is the closest match to what the finder measures (a lowest and highest
+  note held steady for a second, on a phone, usually on a first try).
+- **Full range in a lab.** Voice range profiles (Hollien 1971; Herbst 2012;
+  Andersen 2023; Barsties v. Latoszek 2025) run about 28–38 semitones, because
+  they push to the extremes with a trained examiner. A phone's comfortable range
+  set against them would put nearly everyone near the bottom. Never used.
+- **How many people have each voice type.** No survey has counted it. Choir
+  and conservatory counts describe who joins choirs and conservatories, and
+  McKinney's "assume medium" is a teaching rule, not a measurement. So the
+  finder says nothing about how rare a voice type is, and its honest note says
+  why.
+
+### Why bins and "at least"
+
+The source publishes five bins, not a curve. A percentile read between bin
+edges would invent precision the data does not have, so the line says only what
+the bins prove: everyone in a lower bin held less than the user's range, so
+"wider than at least X%" is true with X the lower bins' total, rounded down. A
+range of exactly 18 semitones sits in the 1.5–2 octave bin (each bin includes
+its lower bound). The span compared is the one the result shows, from rounded
+notes, so the line and the range above it never disagree.
+
+Under an octave nobody is known to hold less, and "wider than at least 0%"
+reads as last place, so that bin says which group the user shares instead: a
+quarter of the reference tests.
+
+### Who gets the line
+
+A measured result, named or unclear, gets it. A hand-picked type was never
+measured; a voice still developing (under 16, or changing) would be compared
+with a sample that is mostly adults and teenagers over 13. Neither gets a line.
+
+### Trade-offs
+
+- **Another app's protocol.** The reference measured "comfortable" notes with
+  its own detector and hold rule. Ours may read a semitone or two differently;
+  the bins are three to six semitones wide, so a user near an edge may land a
+  bin off. The line names the source as another app so nobody takes it as our
+  own measurement.
+- **Tests, not people.** The source counts tests, and a person may have taken
+  several. The line says "tests".
+- **First tries understate range** (Printz 2018 retest gain +1.4 semitones).
+  Both sides are mostly first tries, so the comparison is fair, but neither is
+  a ceiling.
+- **Competitive framing.** A comparison can discourage someone with a small
+  range. The lowest bin's wording says the range is common, not that it ranks
+  last; nothing grades the range as good or bad.
+- **Replace with our own data.** The better reference is this app's own
+  anonymised ranges ("compared with N people who took this test"). That needs
+  the range sent to the worker, which the finder does not do today (it keeps
+  the take on the device). Proposed, not built.
+
+### The anchors against the literature and recorded singers
+
+- The **high** anchors sit 2–5 semitones under McKinney's tops: right for an
+  untrained comfortable top.
+- The **register shift** anchors equal Miller's passaggio pitches (tenor G4,
+  baritone E4, bass C♯4/D♭4, soprano E♭4, mezzo E4, contralto G♯4).
+- The **low** anchors were described in the code as "narrowed"; they are not.
+  The men's equal McKinney's floors. The mezzo's G3 and the soprano's A3 sit
+  under the usual textbook lows (mezzo A3; soprano B♭3 to C4). Moving them to
+  57 and 58–59 is supported by the textbooks, but the low note carries 0.35 of
+  the score and no agreement data exists yet, so a move would shift who is named
+  mezzo or soprano with nothing to check it against. **Proposed, not changed**:
+  the calibration in §17 can move each anchor by up to three semitones once
+  people a teacher placed report in.
+- **Famous recorded singers** are a weak check. Published "vocal range" figures
+  for named singers come from fan sites that count every note ever recorded,
+  often in falsetto or edited, which is a full range, not a comfortable one.
+  One peer-reviewed case shows the risk: Herbst et al. 2016 (Logopedics
+  Phoniatrics Vocology) found Freddie Mercury was probably a baritone who sang
+  as a tenor, and the four-octave claim unsupported. So recorded singers are
+  not used to set or test anchors.

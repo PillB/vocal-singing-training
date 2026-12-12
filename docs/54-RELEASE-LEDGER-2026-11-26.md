@@ -1842,3 +1842,22 @@ Found testing the live site: in the Voz Mínimo routine, diction runs on a 1:45 
 ## 2026-12-11 — The voice finder's page to share (voz/, voice/)
 
 Asked for by Pablo: a shareable page for the voice-type finder that leads people into the app. Root cause of the gap: a shared result linked the app's deep link (`/#tipo-de-voz`), and a chat draws a link from the page's static tags, so every share showed the app's general preview, not the test. Fix: two static pages, `voz/index.html` (es) and `voice/index.html` (en), with their own Open Graph tags and a 1200 x 630 picture (`qa/landing-og.py`), one button above the fold that opens the finder in the app (`../?lang=es&src=voz#tipo-de-voz`), no script and nothing from another site. The finder's share sentence now links the page in the singer's language, and `finder_open`, `finder_done` and `finder_share` carry `via` ("landing" or "app", nothing else from the address). Routes compared and trade-offs in docs/66 §18: one more tap for a friend in exchange for a preview about the test; the page itself is not counted. Shared-path regressions checked: the CSP and asset-version gates read every page git tracks, so both pages are held to the app's policy; the finder's existing event assertions now expect `via: "app"` (the control for "landing"). Simulated drift: a finder whose title, minutes, device promise or age rule changes fails `tests/node/voice-landing.test.mjs` until the page says the same (LND6). Tests: tests/node/voice-landing.test.mjs, tests/voice-landing.spec.js; mutants LND1–LND6 (voicetype set, all killed locally, 96/96) and VF67–VF68 (browser, CI only).
+
+## 2026-12-11 — The voice finder compares a measured range with other people's tests
+
+Request: show users how their range compares with others, and how rare their
+voice type is, from published data (docs/66 §19). Found: one published spread
+of comfortable phone ranges (Perfect Pitch app, 8,867 tests, 2026, five bins)
+and no count of voice types anywhere. Built: `rangeStanding()` in
+js/voice-type.js places a measured span in its bin and returns the share of
+tests in lower bins, rounded down, so the result can say "wider than at least
+X%"; under an octave it says which quarter the user shares instead. Not shown:
+voice-type prevalence (no data), lab range norms (a different measure), and any
+line for a hand-picked or developing voice. Also: the anchor comment no longer
+calls the lows "narrowed"; the textbook case for moving the mezzo and soprano
+lows is written down and left to the §17 calibration. Tests:
+tests/node/voice-type.test.mjs (bins, bounds, rounding, who is compared,
+through the real classifier) and tests/node/voice-range-standing.test.mjs (the
+words in both languages, never "people" or "population"); mutants VTY91–VTY97.
+tests/voice-finder.spec.js checks the rendered line for a labelled, an unclear
+and a hand-picked result; it runs only in CI here.

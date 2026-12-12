@@ -354,6 +354,20 @@ test.describe("Goal sets: running one", () => {
     // Its ending is not claimed by the sets: the plain ending follows (tests/node/session-sets.test.mjs).
     expect(await page.evaluate(() => window.VTSets.onComplete(window.VTStorage.getSession()))).toBe(false);
   });
+
+  test("a step given its exercise's own length keeps the plain heading; a shorter one names its time", async ({ page }) => {
+    await boot(page, { tab: "vocal" });
+    await startSet(page, "v-clarity");
+    const head = page.locator("#stage-guide-k");
+    // Clear speech runs its own 4:00 in this set: nothing is cut, so nothing is said
+    expect(await page.evaluate(() => ({ id: VTApp.getState().exercise?.id, total: VTApp.getState().timer.total }))).toEqual({ id: "v23-clear-speech", total: 240 });
+    await expect(head).toBeVisible();
+    await expect(head).toHaveText("Qué vas a hacer");
+    // Control on the same set: diction gets 2:30 of its 5:00, and the heading says so
+    await next(page);
+    expect(await page.evaluate(() => ({ id: VTApp.getState().exercise?.id, total: VTApp.getState().timer.total }))).toEqual({ id: "v1-diction", total: 150 });
+    await expect(head).toHaveText("Qué vas a hacer en 2:30");
+  });
 });
 
 test.describe("Goal sets: the site's second design", () => {

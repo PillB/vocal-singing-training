@@ -1033,6 +1033,59 @@ VocalSet (https://zenodo.org/records/1203819) is a small professional-singer cor
 
 Malformed-label counterexample: JavaScript's `in` operator includes inherited names (e.g. constructor, toString, __proto__). Accept only own enumerated source and timing keys; VTY89/VTY90 and the invalid-input table exercise the rejected values. An accepted unknown enum could produce a non-finite weight. This is an input-validation correction, not proof of resistance to coordinated poisoning.
 
+## 18. The page to share (voz/, voice/), 2026-12-11
+
+Pablo asked for "a shareable site … that is the voice type finder" which then leads people to the main app, with
+finding the voice type as the hook.
+
+**Routes compared.**
+
+| Route | What a friend sees in the chat | Taps to the test | Cost and risk |
+| --- | --- | --- | --- |
+| A. Keep sharing the app's deep link (`/#tipo-de-voz`) | The app's general preview ("Canto y oratoria…"): nothing about the test | 1 | None, but the preview sells something else |
+| B. A standalone finder page with its own scripts | The test's preview | 1 | The finder borrows the app's practice engine (one microphone, `js/voice-finder.js` header); a second copy of the engine is a second place for the iOS microphone rules to break |
+| **C. A static page per language whose one button opens the finder in the app (chosen)** | The test's preview, with its own picture | 2 | One extra tap; no new code path for the microphone |
+
+A chat app draws a link from the page's own tags without running scripts, so the preview can only change with a
+separate address (GitHub Pages sends no per-path headers). Route C gets that preview and reuses the finder that the
+spec suite already drives through a synthetic singer. After the result, the finder's own "Empezar mi plan" opens a
+set in the app: that is the hand-off to the main site Pablo described.
+
+**How the page is written.** One question as the title (the finder's own `introTitle`), one button above the fold
+on a 360 x 740 phone, repeated at the end. The copy follows Hormozi's value equation as a checklist, using only
+claims the finder keeps: the outcome (your comfortable notes, the voices yours resembles, a plan in your range), the
+likelihood (measured by your microphone, two names when two fit, a teacher refines it), the time (4 minutes, the
+result at once) and the effort (free, no account, nothing to install). The question title is an information gap
+(Loewenstein 1994): the page names what the visitor does not yet know about themselves and answers it in four
+minutes. No numbers of users, no countdown and no scarcity: there are no such figures to show, and inventing them
+would break the "honest estimate" the finder promises.
+
+**What holds it.** `tests/node/voice-landing.test.mjs` reads the page's title, its four minutes, "your voice never
+leaves this device" and its under-16 rule from the finder's own copy, so a finder that changes one fails until the
+page says the same; it also checks the preview tags (absolute 1200 x 630 PNG, og:url and canonical the page's own),
+hreflang both ways, the button's address against the finder's deep link and its `src` rule, and that the page loads
+nothing from another site and runs no script. `tests/voice-landing.spec.js` opens each page as a stranger on a
+phone (nothing stored, no tour seen), checks the button is above the fold, presses it and expects the finder in
+front with nothing over it. Planted defects LND1–LND6 (Node, `voicetype` set) and VF67–VF68 (browser).
+
+**Counting.** `finder_open`, `finder_done` and `finder_share` carry `via`: "landing" when the address has
+`?src=voz` or `?src=voice` (the pages' buttons), "app" otherwise. Only those two values exist, so nothing else in
+the address leaves on an event. The share sentence's link is now the page in the singer's language.
+
+**Trade-offs, stated.**
+- One more tap before the test for a friend who opens a shared link. The gain is a preview about the test instead of
+  the app's general one. `via` lets the two be compared: if `finder_done` per `finder_open` from "landing" falls well
+  below "app", the page is costing more than its preview earns.
+- The page itself is not counted (it runs no script, so it stays a fast, script-free first impression). A visit that
+  never presses the button is invisible; only the button press onward is counted.
+- A shared visit and any other visit to the page look the same (`via: "landing"` for both): telling them apart needs
+  a script on the page or a second address.
+- The preview's words are fixed per language: a chat cannot show the sharer's own result, because the picture is a
+  file chosen by the page, not by the link. The sharer's own card still goes as an image where the phone shares files.
+- The Cloudflare practice preview (`qa/build-cloudflare-site.mjs`) does not copy these pages; it is a noindex copy of
+  the app, so it does not need them.
+- `og.png` is drawn by `qa/landing-og.py` (Pillow, Inter) and committed; CI does not redraw it.
+
 ## 19. The range against other people's tests
 
 People who finish the test want to know how their range compares. The result now

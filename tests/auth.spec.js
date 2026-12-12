@@ -4,7 +4,6 @@
 const { test, expect } = require("@playwright/test");
 const fs = require("fs");
 const path = require("path");
-const crypto = require("crypto");
 const { enableQaPro } = require("./helpers/billing");
 
 const BASE = process.env.BASE_URL || "http://127.0.0.1:8765";
@@ -136,26 +135,5 @@ test.describe("Auth — accounts & hardening", () => {
     await expect(page.locator("#admin-panel")).toBeHidden();
     const pro = await page.evaluate(() => VTBilling.isPro());
     expect(pro).toBe(true);
-  });
-
-  test("password generator script produces strong unique passwords", async () => {
-    // Unit-check generator policy without rewriting files
-    const { execSync } = require("child_process");
-    // Inline one-shot generation matching script policy
-    const ALPHABET =
-      "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%&*-_=+";
-    function gen(length = 20) {
-      const bytes = crypto.randomBytes(length);
-      let out = "";
-      for (let i = 0; i < length; i++) out += ALPHABET[bytes[i] % ALPHABET.length];
-      return out;
-    }
-    const a = gen();
-    const b = gen();
-    expect(a).toHaveLength(20);
-    expect(b).toHaveLength(20);
-    expect(a).not.toBe(b);
-    expect(a).toMatch(/[A-Za-z]/);
-    expect(a).toMatch(/[0-9!@#$%&*\-_=+]/);
   });
 });

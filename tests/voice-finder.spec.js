@@ -196,6 +196,25 @@ async function runSteps(page, singer, quiet = []) {
 }
 
 /**
+ * runSteps, and once more from the start when the take came out "insufficient". The take's notes play in real time
+ * and are analysed frame by frame, so on a busy runner the two held notes can come out too short to measure a band
+ * (PR #100 browser (6) on efbe012: the under-16 take; main 4607df7 and PR #93 before it). A learner told "we need to
+ * hear a bit more" takes it again, and so does this. Only once: a finder that never measures this singer fails the
+ * second take as it failed the first. `again` answers the opening questions and presses begin again. Returns the
+ * first take's status when it retook, or null, and notes the retake on the test so a run that needed it says so.
+ */
+async function runStepsMeasured(page, singer, quiet, again) {
+  await runSteps(page, singer, quiet);
+  const first = (await state(page)).result?.status;
+  if (first !== "insufficient") return null;
+  test.info().annotations.push({ type: "voice-finder retake", description: `the first take of ${singer} came out "insufficient"; taken once more` });
+  await page.locator('#vtype [data-vt="retake"]').click();
+  await again();
+  await runSteps(page, singer, quiet);
+  return first;
+}
+
+/**
  * Neighbours in reading order (the DOM, as a screen reader goes) whose places on screen go back: the second
  * above the first, or left of it on the same row. Blocks only (headings, paragraphs, each fact, the keyboard,
  * buttons, summaries), every <details> open, nothing aria-hidden; the visually hidden live region is heard, not
@@ -325,7 +344,7 @@ test.describe("through the five steps", () => {
     await expect(page.locator("#vtype .vtype-honest")).toContainText("no un diagnóstico");
     await expect(page.locator("#vtype .vtype-honest")).toContainText("Aún no hemos medido cuántas veces coincide esta prueba con un profesor de canto.");
     // Analytics heard that the finder was opened and a test finished: no name, band, zone or kind of result.
-    expect(await events(page)).toEqual([["finder_open", {}], ["finder_done", {}]]);
+    expect(await events(page)).toEqual([["finder_open", { via: "app" }], ["finder_done", { via: "app" }]]);
     // The keyboard lights the band and nothing else: A2 (45) to F4 (65), 21 keys.
     expect(await page.locator("#vtype .vtype-keys rect.is-in").evaluateAll((r) => r.map((x) => Number(x.dataset.midi)).sort((a, b) => a - b))).toEqual(
       Array.from({ length: 21 }, (_, i) => 45 + i)
@@ -391,7 +410,7 @@ test.describe("through the five steps", () => {
     await runSteps(page, "tenor", STEPS);
     const s = await state(page);
     expect(s.result.status).toBe("insufficient");
-    expect(await events(page)).toEqual([["finder_open", {}], ["finder_done", {}]]);
+    expect(await events(page)).toEqual([["finder_open", { via: "app" }], ["finder_done", { via: "app" }]]);
     await expect(page.locator("#vtype-title")).toHaveText("Necesitamos oír un poco más");
     await expect(page.locator("#vtype .vtype-share")).toHaveCount(0);
     expect(await page.evaluate(() => localStorage.getItem("vt_voice_type_v1")), "nothing is kept").toBeNull();
@@ -405,9 +424,12 @@ test.describe("through the five steps", () => {
     await boot(page);
     await recordEvents(page);
     await openFinder(page);
-    await answer(page, "u16", "none");
-    await page.locator('#vtype [data-vt="begin"]').click();
-    await runSteps(page, "tenor", ["speak", "glide", "song"]);
+    const begin = async () => {
+      await answer(page, "u16", "none");
+      await page.locator('#vtype [data-vt="begin"]').click();
+    };
+    await begin();
+    const retook = await runStepsMeasured(page, "tenor", ["speak", "glide", "song"], begin);
     const s = await state(page);
     expect(s.result.status).toBe("developing");
     expect(s.result.candidates || []).toEqual([]);
@@ -419,8 +441,9 @@ test.describe("through the five steps", () => {
     await expect(page.locator("#vtype [data-vt='label']")).toHaveCount(0);
     await expect(page.locator("#vtype .vtype-plan-speech")).toHaveCount(0);
     await expect(page.locator("#vtype-preview img")).toHaveCount(1);
-    // Counted like any finished test: no kind of result.
-    expect(await events(page)).toEqual([["finder_open", {}], ["finder_done", {}]]);
+    // Counted like any finished test: no kind of result. A retake finishes the test twice, so it is counted twice.
+    const done = [["finder_done", { via: "app" }]];
+    expect(await events(page)).toEqual([["finder_open", { via: "app" }], ...(retook ? [...done, ...done] : done)]);
     expect(errors).toEqual([]);
   });
 });
@@ -742,7 +765,7 @@ test.describe("the result, its plans and sharing", () => {
     expect(sent.files[0].name, "named for the day it was measured, not today").toBe("mi-voz-2026-10-01.png");
     expect(sent.files[0].size).toBeGreaterThan(20000);
     // Counted as a share and how; opening a kept result is counted as an open, and no test was finished.
-    expect(await events(page)).toEqual([["finder_open", {}], ["finder_share", { how: "share" }]]);
+    expect(await events(page)).toEqual([["finder_open", { via: "app" }], ["finder_share", { how: "share", via: "app" }]]);
   });
 
   test("near no type: no name anywhere, the band, its plan and a range-only card", async ({ page }) => {
@@ -803,7 +826,7 @@ test.describe("the result, its plans and sharing", () => {
     const copied = await page.evaluate(() => window.__copied);
     expect(copied).toMatch(/^Mi rango cómodo hoy: Do2–Fa♯2\./);
     expect(copied).not.toMatch(/bajo|barítono|tenor|contralto|mezzo|soprano/i);
-    expect(await events(page)).toEqual([["finder_open", {}], ["finder_done", {}], ["finder_share", { how: "copy" }]]);
+    expect(await events(page)).toEqual([["finder_open", { via: "app" }], ["finder_done", { via: "app" }], ["finder_share", { how: "copy", via: "app" }]]);
     expect(errors).toEqual([]);
   });
 
@@ -923,7 +946,7 @@ test.describe("the result, its plans and sharing", () => {
     expect(sent.keys).toEqual(["text"]);
     expect(sent.text).toContain("barítono o bajo");
     expect(sent.text).toContain("no un diagnóstico; aún no se ha medido cuántas veces coincide con un profesor de canto");
-    expect(sent.text).toMatch(/#tipo-de-voz$/);
+    expect(sent.text).toMatch(/\/voz\/$/);
     await page.locator('#vtype [data-vt="copy"]').click();
     await expect(page.locator("#vtype-share-status")).toHaveText("Texto copiado.");
     expect(await page.evaluate(() => window.__copied)).toBe(sent.text);
@@ -956,7 +979,7 @@ test.describe("the result, its plans and sharing", () => {
     await other.locator('#vtype [data-vt="share"]').click();
     await other.waitForTimeout(400);
     await expect(other.locator("#vtype-share-status")).toHaveText("");
-    expect(await events(other), "a cancelled share is not counted as one").toEqual([["finder_open", {}]]);
+    expect(await events(other), "a cancelled share is not counted as one").toEqual([["finder_open", { via: "app" }]]);
     await other.close();
   });
 
@@ -1008,6 +1031,25 @@ test.describe("the teacher question and the served anchors", () => {
     if (changing) await page.locator('#vtype [data-vt="flag"][data-group="changing"]').click();
     await page.locator('#vtype [data-vt="begin"]').click();
     await runSteps(page, singer, ["speak", "glide", "song"]);
+    await expectMeasured(page);
+  }
+
+  /**
+   * The take's notes are played in real time, so on a busy runner the two held notes can come out too short to
+   * measure a band. classify() then returns "insufficient" (or no result is stored), and the next step waited 60 s for a question that was
+   * never coming (main 4607df7 and PR #93, browser (6)). Fail here instead, naming what the take produced. Any
+   * measured status passes: an under-16 or changing-voice take is "developing" by design.
+   */
+  async function expectMeasured(page) {
+    const r = (await state(page)).result || {};
+    expect(["labelled", "unclear", "developing"], `the take produced status "${r.status}" (band ${JSON.stringify(r.band)}); on CI this means the played notes were not measured, not that the finder is broken`).toContain(r.status);
+    return r;
+  }
+
+  /** As expectMeasured, and the result is one the teacher question is asked under ("labelled" or "unclear"). */
+  async function expectAsks(page) {
+    const r = await expectMeasured(page);
+    expect(["labelled", "unclear"], `an adult take with a measured band produced status "${r.status}", which never asks`).toContain(r.status);
   }
 
   test("after a measured take, the teacher's type goes with the take's notes, once; a kept result never asks", async ({ page }) => {
@@ -1020,6 +1062,7 @@ test.describe("the teacher question and the served anchors", () => {
     await answer(page, "25+", "none");
     await page.locator('#vtype [data-vt="begin"]').click();
     await runSteps(page, "baritone");
+    await expectAsks(page);
     const s = await state(page);
     // The break the result names, as the result screen states it (a siren heard under load may name none: then none goes).
     const brk = await page.evaluate((r) => window.VTVoiceType.shiftNote(r), s.result);

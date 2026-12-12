@@ -453,6 +453,7 @@
       "rest.ended": "Rutina terminada. Descansa la voz.",
       "start.kickerNew": "Para cantar y para hablar · gratis",
       "ex.stageGuideLabel": "Qué vas a hacer",
+      "ex.stageGuideRoutine": "Qué vas a hacer en {time}",
       "pricing.moreFeatures": "Ver {n} ventajas más",
       "ex.stageGuideMore": "Ver todos los pasos y consejos",
       // Design: coach-strip — the stage guide while practising: the step the clock is on
@@ -1740,6 +1741,7 @@
       "rest.ended": "Routine ended. Rest your voice.",
       "start.kickerNew": "For singing and speaking · free",
       "ex.stageGuideLabel": "What you are going to do",
+      "ex.stageGuideRoutine": "What you will do in {time}",
       "pricing.moreFeatures": "See {n} more benefits",
       "ex.stageGuideMore": "See all the steps and tips",
       // Design: coach-strip

@@ -181,6 +181,32 @@ test("a cancelled Mercado Pago subscription is not open either", async () => {
   assertOpened(got, "cancelled preapproval");
 });
 
+test("a Mercado Pago subscription cancelled before its first instalment was approved, the charge processed first, is not open: checkout opens (VG-103)", async () => {
+  // Found by the red team of round 4. Mercado Pago charges the first
+  // instalment about an hour after the subscription, and approves it once
+  // the gateway answers, which can be after the buyer cancelled. Processed
+  // while the licence was still pending, that money moved the clock in round
+  // 4, so the cancellation, sent before it, was refused as stale and the
+  // subscription stayed open for good: rail named, every checkout refused.
+  const due = NOW + 3600;
+  const cancelled = due + 600;
+  const approved = NOW + 7200;
+  const charges = {
+    payment: mapPaymentResource({ id: 7707, status: "approved", preapproval_id: PREAPPROVAL, payer: { id: 42 }, transaction_amount: 19.9, currency_id: "PEN", date_created: iso(due), date_approved: iso(approved), date_last_updated: iso(approved + 5) }, {}),
+    authorized: mapAuthorizedPaymentResource({ id: 7000007, preapproval_id: PREAPPROVAL, status: "processed", debit_date: iso(due), last_modified: iso(approved + 5), payment: { id: 7707, status: "approved", status_detail: "accredited", date_approved: iso(approved) } }, {})
+  };
+  for (const [topic, charge] of Object.entries(charges)) {
+    const who = await account();
+    await linked(who, mapPreapprovalResource(preapproval("pending", NOW - 120, NOW + 30 * DAY), {}), NOW);
+    await linked(who, charge, approved + 10);
+    const record = await linked(who, mapPreapprovalResource({ ...preapproval("cancelled", cancelled, NOW + 30 * DAY), next_payment_date: null }, {}), approved + 20);
+    assert.equal(record.status, "canceled", `${topic}: a cancelled preapproval is irreversibly terminated`);
+    const got = await answers(who, NOW + 40 * DAY);
+    assert.deepEqual(got.rails, [], topic);
+    assertOpened(got, `${topic}: cancelled before its first instalment was approved`);
+  }
+});
+
 test("an authorized Mercado Pago subscription past its period end is open: rail named, second checkout refused", async () => {
   // The charge is being retried (Mercado Pago: up to four tries in ten days,
   // and it cancels only after three instalments are turned down).

@@ -66,6 +66,8 @@ export const HANDLED_CREEM_EVENT_TYPES = [
   "subscription.trialing",
   "subscription.update",
   "subscription.paused",
+  "subscription.past_due",
+  "subscription.unpaid",
   "subscription.canceled",
   "subscription.expired",
   "refund.created",
@@ -85,8 +87,14 @@ const STATUS_MAP = {
   trialing: "active",
   scheduled_cancel: "active",
   past_due: "past_due",
-  // Nothing is being charged and nothing is being retried. Revoke, as with
-  // Stripe's "unpaid" and "paused"; a payment brings it back.
+  // A payment failed and was not collected: Creem's `subscription.unpaid`
+  // says "The subscription moved to the `unpaid` status after failed payment
+  // collection. Treat it like `subscription.past_due` in payment-recovery
+  // UI, and suspend access according to your policy" (docs.creem.io/code/
+  // webhooks, read 30 November 2026), and a pause charges nothing. Revoke,
+  // as with Stripe's "unpaid" and "paused". That the payment may still be
+  // retried or made from the portal is this repo's reading, not Creem's
+  // words; a payment brings it back.
   unpaid: "suspended",
   paused: "suspended",
   canceled: "canceled",
@@ -381,7 +389,19 @@ function mapCheckout(checkout, env) {
     // `periodEndFromCharge` below bounds this to one plan interval from the
     // checkout, so a subscription whose own events never arrive sells a month
     // rather than a lifetime.
-    periodEnd: subscriptionPeriodEnd(subscription && typeof subscription === "object" ? subscription : null)
+    periodEnd: subscriptionPeriodEnd(subscription && typeof subscription === "object" ? subscription : null),
+    // The nested subscription is the one it was when the checkout completed. A
+    // resent checkout (VG-116) or a late one carries that first period, so it
+    // may lengthen what is stored and never shorten a period a renewal named,
+    // as on every subscription event of this rail (see mapSubscription).
+    //
+    // Measured honesty: since a checkout is dated by its order
+    // (`creemStateTime`), a late or resent one is refused as stale before its
+    // period is read, and no mutant of this line dies. It stays because it
+    // is the rule of this rail. A payload with no order time, resent, is
+    // dated by the resend, and then the month counted from that charge time
+    // outruns this floor anyway (VG-125, a todo test).
+    periodEndIsFloor: true
   };
 }
 
@@ -418,7 +438,6 @@ function checkoutPaid(checkout) {
 function mapSubscription(subscription, env, eventType) {
   const paid = eventType === "subscription.paid";
   const { plan, planSource, unlisted } = planForProduct(subscriptionProduct(subscription), env);
-  const endedAt = isoSeconds(subscription && subscription.canceled_at);
   const status = subscriptionEventStatus(subscription, eventType);
   return {
     provider: "creem",
@@ -456,7 +475,7 @@ function mapSubscription(subscription, env, eventType) {
     // through its own path, none of which reads this field. Everywhere else in
     // this worker the same tie-break goes the same way.
     periodEndIsFloor: true,
-    endedAt: status === "canceled" ? endedAt : undefined,
+    endedAt: status === "canceled" ? creemEndedAt(subscription, eventType) : undefined,
     // Only a cancellation ends a Creem subscription for good: the event, an
     // expiry whose snapshot says canceled or scheduled_cancel
     // (`subscriptionEventStatus`), or money going back whose subscription says
@@ -483,6 +502,28 @@ function mapSubscription(subscription, env, eventType) {
     // the card, the Pro they had paid for (red team rt2, truth-1).
     terminal: status === "canceled"
   };
+}
+
+/**
+ * When a cancelled Creem subscription ended: its `canceled_at`; for an expiry
+ * that carries a scheduled cancellation into effect and names no
+ * `canceled_at` (Creem's example of one has null), the end of the period it
+ * ran to, which is when Creem says it "transitions to `canceled`"; otherwise
+ * null, and the event's own time stands in (`stampCreemUpdate`).
+ *
+ * Not the event's time for that expiry: an expiry "doesn't change the
+ * subscription", so its `updated_at` is when the customer asked to cancel,
+ * mid-period, and the cancellation would be dated weeks before it took effect.
+ * @param {Object} subscription Creem subscription object.
+ * @param {string} eventType The event's type.
+ * @returns {number|null} Unix seconds or null.
+ */
+function creemEndedAt(subscription, eventType) {
+  const canceledAt = isoSeconds(subscription && subscription.canceled_at);
+  if (Number.isFinite(canceledAt) || eventType !== "subscription.expired") {
+    return canceledAt;
+  }
+  return subscription.status === "scheduled_cancel" ? isoSeconds(subscription.current_period_end_date) : null;
 }
 
 /** The product a subscription names: its own `product`, else the first item's `product_id`. */
@@ -613,9 +654,14 @@ function transactionAmountPaid(transaction) {
 /**
  * Map a refund or a dispute onto an entitlement update.
  *
- * Both name the transaction whose money went back, which is the whole of what
- * the store needs: the same id means the money for *this* period went back,
- * and a different id means an earlier period's did and this one stands.
+ * Both name the transaction whose money went back, and the store reads them
+ * by that id: the same id as the period's buyer means the money for *this*
+ * period went back. A different id is read as an earlier period's only when
+ * the worker processed that transaction's own payment (license.js
+ * `heardPayment`); one it never heard may be the newest charge. The payload
+ * also carries the transaction's `created_at` and the period it paid for
+ * (`period_start`, `period_end`; docs.creem.io/code/webhooks), which this
+ * mapping does not read yet: that route is in the registry (VG-137).
  * `reverseLatestCharge` is the fallback for a record that never recorded a
  * transaction id, and never mints anything — `requireExisting` is what keeps
  * money going back from creating a license.
@@ -737,6 +783,8 @@ export function mapCreemEvent(event, env) {
     case "subscription.trialing":
     case "subscription.update":
     case "subscription.paused":
+    case "subscription.past_due":
+    case "subscription.unpaid":
     case "subscription.canceled":
     case "subscription.expired":
       update = mapSubscription(object, env, event.eventType);
@@ -760,12 +808,99 @@ export function mapCreemEvent(event, env) {
   return { handled: true, update };
 }
 
+/**
+ * When the state an event carries was true: the object's own last edit (a
+ * checkout's, its order's creation), never later than the envelope that sent
+ * it, and the envelope alone when the object names no time.
+ *
+ * The envelope's `created_at` is when the event was SENT, and a manual resend
+ * from the dashboard gets a new one (docs.creem.io/code/webhooks: "a manual
+ * resend is sent with a new `id` and `created_at`"), while the object stays
+ * the snapshot sent the first time. Dated by the envelope, an old pause or an
+ * old checkout resent after newer events is taken for the newest thing Creem
+ * has said (VG-115, VG-116). A subscription's `updated_at` is "the date and
+ * time when the subscription was last updated" (SubscriptionEntity, required),
+ * and Creem's own Convex component orders subscription writes by it. A
+ * checkout carries no time of its own; its order's `created_at` is when the
+ * money was taken. The order's `updated_at` is not used: an order edited
+ * later (a refund note) would date the purchase after newer events.
+ *
+ * Bounded by the envelope, because an object cannot have been edited after
+ * the event carrying it was sent: a clock-skewed or forged `updated_at` far in
+ * the future would otherwise make one event outrank every later one.
+ * @param {{eventType: string, created_at?: unknown}} event Creem event envelope.
+ * @param {Object} object The event's object.
+ * @returns {number|null} Unix seconds or null.
+ */
+function creemStateTime(event, object) {
+  const sent = epochSeconds(event.created_at);
+  const own = objectEditedAt(event.eventType, object);
+  return Number.isFinite(own) && Number.isFinite(sent) ? Math.min(own, sent) : (own ?? sent);
+}
+
+/** The object's own time: a checkout's order creation, otherwise the object's `updated_at`. */
+function objectEditedAt(eventType, object) {
+  if (eventType === "checkout.completed") {
+    const order = object.order && typeof object.order === "object" ? object.order : null;
+    return isoSeconds(order && order.created_at);
+  }
+  return isoSeconds(object.updated_at);
+}
+
+/**
+ * When a Creem event says the subscription owed money, so a cancellation can
+ * tell, in any order, whether it ended a subscription that was not paid up
+ * (store.js `noteDunning`, VG-100).
+ *
+ * An expiry is dunning from the end of the period it reached: "the
+ * `current_period_end_date` has been reached without a new payment". Not from
+ * the expiry's own time: it "doesn't change the subscription", so its
+ * `updated_at` is the last change, often the last payment, and dunning dated
+ * there would read as cleared by that payment. `subscription.past_due` ("a
+ * payment attempt fails"), `subscription.unpaid` ("after failed payment
+ * collection"; its example has already rolled the period forward, so no
+ * expiry follows it) and any snapshot whose own status is past_due, unpaid
+ * or paused say it from when they were taken. A pause owes nothing new, but
+ * nothing is paid for the time it lasts, and a subscription cancelled while
+ * paused keeps none of the rest of its period, now in any order (VG-124).
+ * @param {Object} update Mapped update, already dated.
+ * @param {string} eventType The event's type.
+ * @param {Object} object The event's object.
+ * @returns {number|null} Unix seconds or null.
+ */
+function creemPastDueAt(update, eventType, object) {
+  if (update.status === "past_due" && eventType === "subscription.expired") {
+    return isoSeconds(object.current_period_end_date) ?? update.occurredAt;
+  }
+  return update.status === "past_due" || CREEM_OWING.includes(object.status) ? update.occurredAt : null;
+}
+
+/** Creem statuses that say a subscription is not paid up, besides past_due (`creemPastDueAt`). */
+const CREEM_OWING = ["unpaid", "paused"];
+
+/**
+ * When a Creem event says the subscription is active again: `subscription.active`
+ * "fires whenever an existing subscription changes back to `active` from
+ * another status, for example when a paused subscription resumes", and when
+ * a retry of a past-due renewal succeeds. Not `subscription.update`, which is
+ * sent "without a change of status": Creem's status "remains 'active' during
+ * retry period" (the creem-api skill's WEBHOOKS page, read 23 November
+ * 2026), so an "active" snapshot says nothing about a debt.
+ * @param {Object} update Mapped update, already dated.
+ * @param {string} eventType The event's type.
+ * @returns {number|null} Unix seconds or null.
+ */
+function creemActiveAt(update, eventType) {
+  return eventType === "subscription.active" && update.status === "active" ? update.occurredAt : null;
+}
+
 /** Write onto a mapped update when it happened: occurredAt, and from it reversedAt, endedAt and periodEndFromCharge. */
 function stampCreemUpdate(update, event, object) {
-  // When the event was emitted, so a retried or delayed delivery cannot undo a
-  // newer one. Creem guarantees neither ordering nor exactly-once delivery: it
-  // makes five attempts over 24 hours and a manual resend gets a new id.
-  update.occurredAt = epochSeconds(event.created_at);
+  // When the state was true, so a retried, delayed or resent delivery cannot
+  // undo a newer one. Creem guarantees neither ordering nor exactly-once
+  // delivery: it makes five attempts over 24 hours and a manual resend gets a
+  // new id and a new created_at (see creemStateTime).
+  update.occurredAt = creemStateTime(event, object);
   if (update.isReversal) {
     update.reversedAt = update.occurredAt ?? epochSeconds(object.created_at);
     // A refund or a dispute carries no status, plan or period, so it stays
@@ -776,6 +911,14 @@ function stampCreemUpdate(update, event, object) {
   }
   if (update.status === "canceled" && !Number.isFinite(update.endedAt)) {
     update.endedAt = update.occurredAt;
+  }
+  const pastDueAt = creemPastDueAt(update, event.eventType, object);
+  if (Number.isFinite(pastDueAt)) {
+    update.pastDueAt = pastDueAt;
+  }
+  const activeAt = creemActiveAt(update, event.eventType);
+  if (Number.isFinite(activeAt)) {
+    update.activeAt = activeAt;
   }
   // Money arriving buys one plan interval from the moment it arrived. A floor,
   // never a ceiling: it only ever lengthens a period, and the subscription's

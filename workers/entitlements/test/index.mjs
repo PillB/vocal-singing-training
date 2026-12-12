@@ -124,6 +124,50 @@ import "./rt2-creem-reversal.test.mjs";
 // handed wrong (a refund's; a Mercado Pago charge's last edit). 2026-11-25.
 import "./webhook-order.test.mjs";
 
+// A Creem event resent by hand from the dashboard carries a new id and a new
+// created_at and the object it sent the first time: dated by the object's own
+// time, it no longer outranks what happened since (VG-115), and a resent
+// checkout no longer counts a fresh month from the day it was pressed (VG-116).
+import "./creem-resend-snapshot.test.mjs";
+import "./creem-resend-checkout.test.mjs";
+// A subscription cancelled while it was not paid up keeps none of the unpaid
+// period, whatever order the cancellation and its dunning are processed in
+// (VG-100), and a second cancellation snapshot does not hand it back (VG-120).
+import "./cancel-while-past-due.test.mjs";
+// An invoice or a subscription's charge is money, not the subscription's
+// status: an unpaid Stripe subscription stays unpaid after a declined attempt
+// or an older invoice paid, and a cancelled Mercado Pago preapproval stays
+// cancelled after a late charge, which still buys its month (VG-103).
+import "./money-not-status.test.mjs";
+// A refund or a dispute of the payment that bought a period ends it unless a
+// later payment for the rest is known, and waits at 402 for that payment
+// while the subscription is open; a trial's 0 USD invoice is no money; every
+// payment whose money went back is remembered (VG-132, VG-133, VG-100).
+import "./refund-evidence.test.mjs";
+// A payment processed after a refund cut the period claims only the period
+// it paid for, so the payment that bought the rest still claims it and its
+// own refund ends it, on Stripe (monthly, yearly, a trial) and on Creem; and
+// a Creem reversal of a payment the worker never heard ends the period as
+// that payment's own would (VG-132, VG-134, round 8's red team).
+import "./restored-buyer.test.mjs";
+import "./restored-buyer-yearly.test.mjs";
+import "./restored-buyer-trial.test.mjs";
+import "./creem-restored-buyer.test.mjs";
+import "./creem-unheard-reversal.test.mjs";
+// A Stripe invoice whose total is 0 or below bought the period only when the
+// subscription's own line is priced: a trial added with prorations on is no
+// money, a switch zeroed by a negative invoice item is the seller's gift
+// (VG-133, round 8's red team).
+import "./stripe-negative-total.test.mjs";
+// Open, pinned as `todo` with their controls: paused collection and a coupon
+// on a proration line on Stripe (VG-136); on Creem a reversal read by its
+// transaction id, not by the period that transaction paid for (VG-137), and a
+// wait at 402 for a payment whose money already went back (VG-138); a
+// proration processed after a refund made inside its period claims that
+// period (VG-139).
+import "./stripe-zero-total-open.test.mjs";
+import "./creem-reversal-period.test.mjs";
+import "./proration-after-refund-open.test.mjs";
 // issue60: overlapping checkouts for one account make one payable checkout,
 // forced by parking the first request inside its call to Creem; and the
 // attempt's states (pending, resumed, completing, superseded, crashed).

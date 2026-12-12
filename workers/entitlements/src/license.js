@@ -381,6 +381,79 @@ export function isTokenIssuable(entitlement, nowSeconds) {
 }
 
 /**
+ * What a subscription's dated payment facts say about it at `at` (VG-100):
+ * "open" when it was last said to be owing (a renewal that failed, a
+ * subscription said past due, unpaid, paused or still waiting for its first
+ * payment, another invoice that failed while it already owed: `owingAt`) at
+ * or before then and has neither been paid at or after that nor said to be
+ * active after it by then; "cleared" when it has; null when nothing owing is
+ * known by then.
+ *
+ * The facts are a log (`dunningFacts`, store.js `noteDunning`), not one
+ * latest time of each kind, because they are processed in any order: kept as
+ * the latest only, a decline after a cancellation, processed before it,
+ * hid the failed renewal before it (VG-122). Reading only the facts at or
+ * before `at` is what makes the answer the same in every order: a payment
+ * made after a deletion, processed before it, does not clear the debt the
+ * deletion ended.
+ *
+ * A payment in the same second as the debt clears it, and an "active" in the
+ * same second does not. Money taken is the stronger fact; Stripe sends a
+ * renewal's subscription, still active, before the attempt that fails.
+ * @param {Object} entitlement Stored entitlement record.
+ * @param {number} at Unix seconds.
+ * @returns {"open"|"cleared"|null}
+ */
+export function dunningStateAt(entitlement, at) {
+  if (!entitlement || !Array.isArray(entitlement.dunningFacts) || !Number.isFinite(at)) {
+    return null;
+  }
+  const known = entitlement.dunningFacts.filter((fact) => Array.isArray(fact) && fact[0] <= at);
+  let owedAt = null;
+  for (const [t, kind] of known) {
+    if ((kind === "owed" || (kind === "owedIfOwing" && owingAt(known, t))) && !(owedAt >= t)) {
+      owedAt = t;
+    }
+  }
+  if (owedAt === null) {
+    return null;
+  }
+  const cleared = known.some(([t, kind]) => (kind === "paid" && t >= owedAt) || (kind === "active" && t > owedAt));
+  return cleared ? "cleared" : "open";
+}
+
+/**
+ * Whether the subscription was owing at `t` by its debts and returns to
+ * active, later payments aside: the latest debt at or before `t` with no
+ * "active" strictly after it and no payment in its own second. A Stripe plan
+ * change's invoice that failed is a debt only then (`owedIfOwing`): a
+ * paid-up subscription whose plan change failed is left with a pending
+ * update and stays paid up, while one already past due stays past due
+ * through the next failed attempt, which comes with no subscription event,
+ * even after an older invoice is paid.
+ *
+ * A payment in the debt's own second ends it, as in `dunningStateAt`: a card
+ * checkout's subscription is created `incomplete`, paid and made active in
+ * one second, and that debt is no debt at all. Without this, its whole first
+ * period read as owing until some later event said active.
+ * @param {Array} facts Dated facts known at the time asked about.
+ * @param {number} t Unix seconds.
+ * @returns {boolean}
+ */
+function owingAt(facts, t) {
+  let owed = null;
+  let active = null;
+  for (const [ft, kind] of facts) {
+    if (ft <= t && kind === "owed" && !(owed >= ft)) {
+      owed = ft;
+    } else if (ft <= t && kind === "active" && !(active >= ft)) {
+      active = ft;
+    }
+  }
+  return owed !== null && !(active > owed) && !facts.some(([ft, kind]) => kind === "paid" && ft === owed);
+}
+
+/**
  * True while a license waits for money that has not arrived yet, so the routes
  * answer 202 and the browser keeps polling instead of giving up on a 403.
  * That is a "pending" record, or one the provider already treats as live (a
@@ -481,6 +554,9 @@ export function isManagedSubscription(entitlement) {
  *     licence id to get Pro back with (red team rt2, truth-1);
  *   - a payment that failed with nothing paid since (a delayed payment method
  *     that did not clear): the subscription's invoice can still be paid;
+ *   - an "active" one whose period a refund ended while a later period, not
+ *     yet known to be paid, was already on record (`awaitsLaterPayment`):
+ *     that period's own payment gives it back;
  *   - a Mercado Pago subscription still authorized, whatever ended its
  *     period: the paid interval running out before the next charge is
  *     processed, a charge turned down, or a charge's money going back (a
@@ -505,10 +581,18 @@ export function isManagedSubscription(entitlement) {
  *     record keeps `cancelScheduled` from Creem's own `scheduled_cancel` (or
  *     an "active" snapshot carrying `canceled_at`) and that one is refused,
  *     as is a period a refund or a chargeback ended.
+ *   - a subscription that still reads "active", whose period is over, with
+ *     a renewal that failed and was not paid since (`dunningStateAt`): the
+ *     failed invoice was heard and the subscription's own `past_due` was
+ *     not yet. Stripe retries it as it would a `past_due` one. Since a
+ *     failed invoice is money, not a status (VG-103), this record read as a
+ *     period that simply ran out and answered 403 (red team of VG-103,
+ *     QA-W-07's shape).
  * Never a one-off payment (nothing charges it again), a deleted Stripe
  * subscription, a paused or cancelled Mercado Pago one, a Creem one set to
- * cancel, or a Stripe period that ran out while the subscription still
- * reads "active".
+ * cancel with no debt open (with one open, a retry may still be paid, so it
+ * is 402 by the clause above), or a Stripe period that ran out while the
+ * subscription still reads "active" and nothing failed.
  * @param {Object} entitlement Stored entitlement record.
  * @param {number} nowSeconds Unix seconds.
  * @returns {boolean} Whether the refusal can still be undone by a payment.
@@ -524,7 +608,22 @@ export function isSuspended(entitlement, nowSeconds) {
   if (entitlement.paymentFailed === true && entitlement.paid !== true) {
     return true;
   }
-  return entitlement.status === "active" && chargedAgainByItself(entitlement);
+  return entitlement.status === "active"
+    && (chargedAgainByItself(entitlement) || awaitsLaterPayment(entitlement) || dunningStateAt(entitlement, nowSeconds) === "open");
+}
+
+/**
+ * Whether a refund ended a period that ran past what its payment bought, with
+ * the later period's own payment not yet known (store.js `endPeriodAtReversal`
+ * keeps that period as `periodEndIfPaid`): the switch to yearly whose invoice
+ * is processed after the refund of month one, a renewal's. That payment
+ * gives the period back when it comes, so the refusal is 402, not a 403 on
+ * which the browser forgets its licence.
+ * @param {Object} entitlement Stored entitlement record (not deleted).
+ * @returns {boolean}
+ */
+function awaitsLaterPayment(entitlement) {
+  return Number.isFinite(entitlement.periodEndIfPaid) && entitlement.periodEndIfPaid > entitlement.periodEnd;
 }
 
 /**
@@ -540,8 +639,60 @@ function chargedAgainByItself(entitlement) {
   if (entitlement.provider === "mercadopago") {
     return true;
   }
-  const endedByReversal = Number.isFinite(entitlement.reversedAt) && entitlement.periodEnd <= entitlement.reversedAt;
+  const at = periodMoneyBackAt(entitlement);
+  const endedByReversal = Number.isFinite(at) && entitlement.periodEnd <= at;
   return entitlement.provider === "creem" && entitlement.cancelScheduled !== true && !endedByReversal;
+}
+
+/**
+ * When the money of the payment that bought the period went back, as the
+ * record knows it: from its list of reversed payments (store.js
+ * `mergeReversedPayments`), or from the reversal it holds when that names
+ * the same payment or a payment the record never heard (`heardPayment`). A
+ * record that names no payment for its period has only the reversal it
+ * holds. A chargeback of an older Creem month takes that
+ * slot with the latest charge's time (creem.js `reverseLatestCharge`), and
+ * read alone it ended a month another payment bought: 403, which a browser
+ * reads as a lost licence, while month three's charge was still due (VG-134).
+ * @param {Object} entitlement Stored entitlement record.
+ * @returns {number|null|undefined} Unix seconds, or none.
+ */
+function periodMoneyBackAt(entitlement) {
+  const buyer = entitlement.periodPaymentId;
+  if (typeof buyer !== "string" || !buyer) {
+    return entitlement.reversedAt;
+  }
+  const listed = entitlement.reversedPayments && typeof entitlement.reversedPayments === "object" ? entitlement.reversedPayments[buyer] : undefined;
+  if (Number.isFinite(listed)) {
+    return listed;
+  }
+  const reversed = entitlement.reversedPaymentId;
+  if (reversed === buyer || !heardPayment(entitlement, reversed)) {
+    return entitlement.reversedAt;
+  }
+  return null;
+}
+
+/**
+ * Whether the record's log holds a payment by `paymentId`: a payment the
+ * worker processed. The reversal the record holds that names another payment
+ * than the period's buyer is an older month's only when that payment was
+ * heard. One never heard (its `subscription.paid` lost after Creem's day of
+ * retries) may be the newest charge, and read as an older month's it left a
+ * chargeback of month two, with month two's notice lost, at 402 waiting for
+ * a renewal, where the same money with that notice processed answers 403
+ * (round 8's red team). So is a reversal that names no payment, as the
+ * store's arithmetic reads it. Creem's reversal names the transaction's own
+ * period (`period_end`), which would answer this without the log; that route
+ * is in the registry (VG-137).
+ * @param {Object} entitlement Stored entitlement record.
+ * @param {unknown} paymentId The payment the reversal names.
+ * @returns {boolean}
+ */
+function heardPayment(entitlement, paymentId) {
+  const facts = Array.isArray(entitlement.dunningFacts) ? entitlement.dunningFacts : [];
+  return typeof paymentId === "string" && paymentId !== ""
+    && facts.some((fact) => Array.isArray(fact) && fact[1] === "paid" && fact[3] === paymentId);
 }
 
 /**

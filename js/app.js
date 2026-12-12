@@ -1317,6 +1317,19 @@
 
 
   /**
+   * The guide's heading. A prepared routine can give a step less time than its
+   * own steps describe (diction's "the same page for 5 minutes" in a 1:45
+   * step), so there the heading says the time this routine gives it, which is
+   * the time on the clock beside it.
+   */
+  function stageGuideLabel() {
+    const total = state.timer.total;
+    const short = state.structured && !state.microSession && total > 0 && total < getExerciseTargetSec(state.exercise);
+    if (!short) return tt("ex.stageGuideLabel");
+    return tt("ex.stageGuideRoutine", { time: formatTime(total).replace(/^0(\d:)/, "$1") });
+  }
+
+  /**
    * The stage guide while practising: the step the clock has reached, "Ahora ·
    * paso 2 de 5", moving on as the time runs. The steps used to disappear at
    * Start and leave the middle of the stage empty. Idle, it lists the first
@@ -1344,7 +1357,7 @@
       $("#stage-now-k").textContent = live ? tt("ex.stageNow", { n: idx + 1, total: steps.length }) : "";
       $("#stage-now-t").textContent = live ? steps[idx] : "";
     }
-    $("#stage-guide-k").textContent = tt("ex.stageGuideLabel");
+    $("#stage-guide-k").textContent = stageGuideLabel();
     $("#btn-stage-guide-more").hidden = live;
     // Heading and list: fitStageGuide shows them idle, as room allows
     fitStageGuide();

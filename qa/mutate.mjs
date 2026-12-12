@@ -420,6 +420,12 @@ export const MUTANTS = {
     ["ART2 the nightly sweep reports are kept as long as a failure trace", ".github/workflows/quality.yml", "          retention-days: 7\n", "          retention-days: 14\n", "tests/node/artifact-retention.test.mjs", "stated, bounded time"],
     ["ART3 the Pitch benchmark report keeps the 90-day default", ".github/workflows/pitch-benchmark.yml", "          retention-days: 14\n", "", "tests/node/artifact-retention.test.mjs", "stated, bounded time"],
     ["ART4 a retention-days in the next step is read as this upload's", "tests/node/artifact-retention.test.mjs", "      if (next.trim() && next.search(/\\S/) < indent) break;\n", "", "tests/node/artifact-retention.test.mjs", "not read from the next step"],
+    // docs/73-RUNBOOK.md: the commands the owner pastes must match the code (2026-12-12).
+    ["RB1 the deploy wrapper moves to another Wrangler while the runbook pins the old one", "workers/entitlements/scripts/deploy-main.mjs", "const PIN = \"4.144.0\";", "const PIN = \"4.150.0\";", "tests/node/runbook.test.mjs", "Wrangler version the runbook pins"],
+    ["RB2 the deploy workflow is renamed and the runbook still names the old one", ".github/workflows/deploy.yml", "name: Deploy to GitHub Pages\n\n#", "name: Deploy Pages\n\n#", "tests/node/runbook.test.mjs", "exact name"],
+    ["RB3 the runbook's live check leaves the subshell, so a failed step closes the terminal", "docs/73-RUNBOOK.md", "(\n  set -euo pipefail\n  cd ~/Documents/GitHub/vocal-singing-training\n  git fetch origin main\n  if", "set -euo pipefail\n(\n  cd ~/Documents/GitHub/vocal-singing-training\n  git fetch origin main\n  if", "tests/node/runbook.test.mjs", "safe to paste"],
+    ["RB4 a block ending in exit 1 passes as safe to paste", "tests/node/runbook.test.mjs", "    if (/(^|[;&|\\s])exit\\b/.test(block)) return true;\n", "", "tests/node/runbook.test.mjs", "is caught"],
+    ["RB5 the site moves to another Worker and the runbook keeps the old address", "js/billing-config.js", "apiBaseUrl: \"https://vocal-studio-entitlements.vocalstudio-pe.workers.dev\"", "apiBaseUrl: \"https://vocal-studio-entitlements.pablo-illescas-buendia.workers.dev\"", "tests/node/runbook.test.mjs", "Worker address"],
   ].map(([name, file, from, to, spec, pattern]) => ({ name, file, from, to, cmd: node(["--test-name-pattern", pattern, spec]) })),
   curriculum: [
     ["CUR1 skill filter silently shows every routine", "js/session-sets.js", 'sets.filter((set) => set.focus === focus)', 'sets'],

@@ -723,3 +723,41 @@ test("detector: a baritone and a soprano sung as audio reach the same answers", 
     assert.equal(T.classify(ADULT, m, null, 0).candidates[0], id);
   }
 });
+
+/* —— The range against other people's tests (docs/66 §19) —— */
+
+test("range standing: a range sits in the bin above each bound, and 'held less' never rounds up", () => {
+  // Hand-written from the Perfect Pitch blog (8,867 tests, 2026): <12 ST 24.4 %, 12–18 29.3 %, 18–24 22.0 %,
+  // 24–30 16.6 %, 30+ 7.7 %.
+  const at = (low, high, status = "labelled") => plain(T.rangeStanding({ status, band: { low, high } }));
+  assert.deepEqual(at(50, 68), { n: 18, below: 53, share: 22, tests: 8867, year: 2026 }, "18 ST is the 1.5–2 octave bin; 24.4 + 29.3 = 53.7 held less");
+  // Wrong: a bound read as inclusive puts exactly 1.5 octaves with the 1–1.5 group.
+  assert.notEqual(at(50, 68).below, 24, "18 ST must not read as 1–1.5 octaves");
+  // Wrong: 53.7 rounded to 54 claims "wider than at least 54 %", more than the data shows.
+  assert.notEqual(at(50, 68).below, 54, "the share that held less is rounded down");
+  assert.deepEqual(at(50, 67), { n: 17, below: 24, share: 29, tests: 8867, year: 2026 });
+  assert.deepEqual(at(48, 78), { n: 30, below: 92, share: 8, tests: 8867, year: 2026 }, "30 ST is the top bin: 92.3 % held less");
+  assert.deepEqual(at(55, 66), { n: 11, below: 0, share: 24, tests: 8867, year: 2026 }, "under an octave: nobody is known to hold less");
+  // The span is the one the result shows (rounded notes), not the raw one: 50.4–67.6 reads as C3–G♯4, 18 semitones.
+  assert.equal(at(50.4, 67.6).n, 18, "the span must match the notes on the result");
+  assert.equal(at(50.4, 67.6).below, 53);
+});
+
+test("range standing: only a measured, adult-mixed range is compared", () => {
+  const band = { low: 50, high: 68 };
+  for (const status of ["labelled", "unclear"]) assert.ok(T.rangeStanding({ status, band }), `${status} keeps a fair comparison`);
+  // Wrong: a hand-picked type was never measured; a voice under 16 is compared with a mostly adult sample.
+  for (const status of ["manual", "developing", "insufficient"]) assert.equal(T.rangeStanding({ status, band }), null, `${status} has no comparison`);
+  assert.equal(T.rangeStanding({ status: "labelled", band: { low: 50, high: 54 } }), null, "less than a placeable band has no comparison");
+  // Through the real classifier: an adult baritone gets one, the same voice under 16 does not.
+  const p = V.SINGERS.baritone;
+  assert.ok(T.rangeStanding(answer(p)), "an adult baritone's result is compared");
+  assert.equal(T.rangeStanding(answer(p, { age: "u16", training: "none" })), null, "an under-16 result is not");
+});
+
+test("range standing: the reference bins are the published ones and cover everyone", () => {
+  const bins = plain(T.RANGE_REFERENCE.bins.map(([b, s]) => [b === Infinity ? "inf" : b, s]));
+  assert.deepEqual(bins, [[12, 24.4], [18, 29.3], [24, 22], [30, 16.6], ["inf", 7.7]]);
+  const total = T.RANGE_REFERENCE.bins.reduce((a, [, s]) => a + s, 0);
+  assert.ok(Math.abs(total - 100) < 0.05, `shares sum to ${total}`);
+});

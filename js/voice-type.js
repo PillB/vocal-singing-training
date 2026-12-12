@@ -42,8 +42,11 @@
   /**
    * Where each type sits on each cue, as MIDI notes, in ORDER (grades in
    * data/voice-type-reference.v1.json; the drift test keeps the two equal).
-   * low/high: the lowest and highest note an untrained singer holds steady
-   * (derived from McKinney's ranges, narrowed). center: the median of a song
+   * low/high: the lowest and highest note an untrained singer holds steady.
+   * The highs sit 2-5 semitones under McKinney's tops; the lows are not
+   * narrowed: the men's equal McKinney's floors, and the mezzo's (G3) and
+   * soprano's (A3) sit one to three semitones under the usual textbook lows
+   * (docs/66 §19 weighs moving them). center: the median of a song
    * in its natural key (Sulter 1996 self-chosen pitch: men about F3, women
    * about C4; type spacing derived). brk: Miller's M1/M2 transition (primo for
    * women, secondo for men). speak: speaking pitch (Leung et al. 2022 means).
@@ -137,6 +140,20 @@
   const OTHER_DAY_MS = 18 * 3600 * 1000;
   /** Less band than this is not enough voice to place. */
   const MIN_BAND_ST = 6;
+  /**
+   * The only published spread of comfortable ranges we found (docs/66 §19):
+   * 8,867 first-try range tests in the Perfect Pitch phone app, 5 July to
+   * 31 October 2026, each a lowest and highest comfortable note into a phone
+   * microphone. Not a survey: self-selected users, no split by sex or age.
+   * Each bin is [upper bound in semitones, its share in %], low to high; a
+   * range is in the first bin whose bound exceeds it. Lab voice range
+   * profiles (28-38 semitones) measure something else and are never used.
+   */
+  const RANGE_REFERENCE = {
+    tests: 8867,
+    year: 2026,
+    bins: [[12, 24.4], [18, 29.3], [24, 22.0], [30, 16.6], [Infinity, 7.7]]
+  };
 
   /* —— Notes —— */
 
@@ -971,6 +988,26 @@
   }
 
   /** The register shift as one note, only when it was heard both ways (fresh result or stored one). */
+  /**
+   * Where a measured range falls among the reference tests: the share of
+   * tests in its bin and the share that held less, whole percents. "Below"
+   * is a lower bound (every test in a lower bin held less), so a result can
+   * say "wider than at least". Null for a hand-picked type (nothing was
+   * measured) and for a voice still developing (the reference is adults and
+   * teenagers over 13, mixed).
+   */
+  function rangeStanding(r) {
+    if (!r || !r.band || r.status === "manual" || r.status === "developing" || r.status === "insufficient") return null;
+    const n = Math.round(r.band.high) - Math.round(r.band.low);
+    if (!Number.isFinite(n) || n < MIN_BAND_ST) return null;
+    let below = 0;
+    for (const [bound, share] of RANGE_REFERENCE.bins) {
+      if (n < bound) return { n, below: Math.floor(below + 1e-9), share: Math.round(share), tests: RANGE_REFERENCE.tests, year: RANGE_REFERENCE.year };
+      below += share;
+    }
+    return null;
+  }
+
   function shiftNote(r) {
     if (r && r.shift && r.shift.consistent && Number.isFinite(r.shift.estimate)) return r.shift.estimate;
     const at = r && r.shiftAt;
@@ -1019,6 +1056,8 @@
     voiceSet,
     sanitize,
     shiftNote,
+    rangeStanding,
+    RANGE_REFERENCE,
     keyboard,
     pushHistory
   };

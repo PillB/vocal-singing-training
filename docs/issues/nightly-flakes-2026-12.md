@@ -86,7 +86,7 @@ glided on to 226 or 418 after it.
   control is the defect: Playwright's own click presses at 0 and the page glides on to 20, 8 runs of
   8 (Chromium) and 3 of 3 (Linux WebKit). With the helper: one jump to 20, the press at 20, nothing
   after it. Runs on Chromium (PR gate) and in the webkit-layout project, so on macOS too.
-- Mutants CA1–CA6 (stage set: no instant scroll for Playwright, no wait before the scroll, smooth
+- Mutants CL1–CL6 (stage set: no instant scroll for Playwright, no wait before the scroll, smooth
   scrolling back only after the click, none back when the click throws, a centred scroll, a gliding
   scroll): each killed, 4 runs of 4.
 - Regressions checked: session-sets 71 of 71 (Chromium and WebKit), safari-mobile-recovery 148 of
@@ -266,7 +266,7 @@ Ten of the eleven fell on 2026-12-07 between 14:05 and 16:39 UTC, the other on t
 - Shared paths: `startWithMic` is used by every test of safari-mobile-recovery.spec.js and
   `openSheet` by most of session-sets.spec.js; both files whole, on every project that runs them
   here, are green (counts above). `clickAtRest` leaves no style on `<html>`, also when the click
-  throws (CA4).
+  throws (CL4).
 - Source drift, simulated: if Playwright waits for its own scroll, or stops aligning on retries, the
   helper spec's control turns red and says the helper can go. If css/styles.css drops smooth
   scrolling, the helper spec keeps its own and the specs lose nothing. A spec that holds the page's

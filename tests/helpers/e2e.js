@@ -37,13 +37,16 @@ async function alertMicHelp(reason = "microphone permission", waitMs) {
 
 /**
  * @param {import('@playwright/test').Page} page
- * @param {{ lang?: 'es'|'en', tourDone?: boolean, mic?: 'silent'|'tone'|'deny'|'real', clearBilling?: boolean, micHelp?: boolean }} [opts]
+ * @param {{ lang?: 'es'|'en', tourDone?: boolean, mic?: 'silent'|'tone'|'deny'|'real', clearBilling?: boolean, micHelp?: boolean, automated?: boolean }} [opts]
+ *   `automated: false` leaves out the end-to-end mark (vt_e2e), for a spec that checks what js/analytics.js
+ *   sends: the client rightly sends nothing from a tab so marked. The modals that mark keeps away can then open.
  */
 async function boot(page, opts = {}) {
   const lang = opts.lang || "es";
   const tourDone = opts.tourDone !== false;
   const mic = opts.mic || "silent";
   const clearBilling = opts.clearBilling !== false;
+  const automated = opts.automated !== false;
   const headed =
     process.env.HEADED === "1" ||
     process.env.HEADED === "true" ||
@@ -67,12 +70,12 @@ async function boot(page, opts = {}) {
   });
 
   await page.addInitScript(
-    ({ lang, tourDone, mic, clearBilling }) => {
+    ({ lang, tourDone, mic, clearBilling, automated }) => {
       try {
         if (tourDone) localStorage.setItem("vt_tour_v1", "1");
         else localStorage.removeItem("vt_tour_v1");
         localStorage.setItem("vt_lang", lang);
-        sessionStorage.setItem("vt_e2e", "1");
+        if (automated) sessionStorage.setItem("vt_e2e", "1");
         if (clearBilling) localStorage.removeItem("vt_billing_v1");
       } catch {
         /* ignore */
@@ -114,7 +117,7 @@ async function boot(page, opts = {}) {
       navigator.mediaDevices.getUserMedia = syntheticMic;
       if (typeof MediaDevices !== "undefined") MediaDevices.prototype.getUserMedia = syntheticMic;
     },
-    { lang, tourDone, mic: wantRealMic ? "real" : mic, clearBilling }
+    { lang, tourDone, mic: wantRealMic ? "real" : mic, clearBilling, automated }
   );
 
   await page.goto(BASE + "/?t=" + Date.now(), { waitUntil: "domcontentloaded" });

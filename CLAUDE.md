@@ -29,3 +29,5 @@ required by [`AGENTS.md`](./AGENTS.md), repository path `vocal-singing-training/
 For focused skills read [agent.md](./agent.md) (repository path vocal-singing-training/agent.md) and [docs/57-SKILL-FOCUSED-SETS.md](./docs/57-SKILL-FOCUSED-SETS.md). Apply independent negative controls for every round, never award mastery from a set or mic-only score.
 
 For discovery/trial/curriculum changes, read the skill policy in [`AGENTS.md`](./AGENTS.md), repository path `vocal-singing-training/AGENTS.md`, and its linked docs/61.
+
+Read the three-round escalation and expert review contract in [`agent.md`](./agent.md), repository path `vocal-singing-training/agent.md`, and canonical [`AGENTS.md`](./AGENTS.md). Focus later reviews on changed code and affected interfaces; group similar failures, reconsider the approach after three failed rounds, and keep every test falsifiable.

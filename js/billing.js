@@ -1104,6 +1104,13 @@
     // An open subscription (paid, or a renewal being retried): a second
     // checkout would charge twice, so the page sends them to Manage instead.
     subscription_open: "subscription_open",
+    // One payable checkout per account at a time (issue60): another tab or
+    // device is opening one right now; one is open for another plan or
+    // currency (`plan` names it); or one was paid and its webhook has not
+    // landed. Nothing was charged and nothing new was opened.
+    checkout_pending: "checkout_pending",
+    checkout_open: "checkout_open",
+    checkout_completing: "checkout_completing",
     checkout_unconfigured: "provider_unavailable",
     plan_unavailable: "provider_unavailable",
     // The euro product is missing on the worker. The page shows € only where
@@ -1161,6 +1168,7 @@
     const out = { ok: false, mode, plan: planId, provider: rail, reason: (res && res.reason) || "error" };
     if (res && res.provider) out.openProvider = res.provider;
     if (res && res.retryAfter) out.retryAfter = res.retryAfter;
+    if (res && res.plan) out.openPlan = res.plan;
     return out;
   }
 
@@ -1319,6 +1327,39 @@
     emit();
   }
 
+  /** A checkout record still worth asking about: waiting, or given up on when the buyer asks (`force`). */
+  function claimableRecord(st, force) {
+    if (!st || !st.sessionId || !st.provider) return false;
+    if (st.status === "pending" || st.status === "superseded") return true;
+    return force && st.status === "unclaimed";
+  }
+
+  /**
+   * Another tab of this browser dropped the checkout waiting for its licence
+   * (a sign-out there, forgetPendingClaim): this tab's claim of it stops too.
+   * Left running (about 17 s on a return page), it stored that buyer's
+   * licence, and the account this tab took up next linked it (round three).
+   * A refused session drops nothing, so its claim goes on (VG-88).
+   * @param {StorageEvent} e The storage event.
+   */
+  function followDroppedClaim(e) {
+    if (e.key !== LS_KEY || e.newValue !== null) return;
+    if (e.storageArea && e.storageArea !== global.localStorage) return;
+    if (!claimWasWaiting(e.oldValue)) return;
+    global.VTLicense?.cancelClaims?.();
+    emit();
+  }
+
+  /** Whether a stored record (as text) was a checkout still waiting for its licence. */
+  function claimWasWaiting(raw) {
+    try {
+      const st = JSON.parse(raw || "null");
+      return !!st && (st.status === "pending" || st.status === "unclaimed");
+    } catch {
+      return false;
+    }
+  }
+
   /**
    * Pick up a checkout whose license never arrived. The webhook can land after
    * the return page has given up (or while the customer was offline), and the
@@ -1329,22 +1370,27 @@
   function resumePendingClaim(options) {
     const force = !!(options && options.force);
     const st = read();
-    const claimable = st && (st.status === "pending" || (force && st.status === "unclaimed"));
-    if (!claimable || !st.sessionId || !st.provider) return null;
+    // "superseded" is what this page wrote, until VG-110, for a checkout
+    // still waiting while some licence was held, and never asked about it
+    // again. A licence held says nothing about this purchase: it may be an
+    // older one, a cancelled one, or the account's trial. So the checkout is
+    // always asked about, and VTLicense.claim keeps both licences; a record
+    // left "superseded" by an older page is asked about like a pending one.
+    if (!claimableRecord(st, force)) return null;
     if (!verificationRequired() || !verificationConfigured()) return null;
-    if (licenseClaims()) {
-      // A license already landed; the pending record is stale bookkeeping.
-      write({ ...st, status: "superseded" });
-      return null;
-    }
     const startedAt = Date.parse(st.activatedAt || "");
     if (!force && Number.isFinite(startedAt) && nowMs() - startedAt > PENDING_CLAIM_MAX_AGE_MS) {
       // Stop retrying forever; the UI drops to "not confirmed" and the customer
-      // can contact support with their receipt.
+      // can contact support with their receipt. A record an older page left
+      // "superseded" is past asking about the same way, and is left as it is.
+      if (st.status === "superseded") return null;
       write({ ...st, status: "unclaimed" });
       emit();
       return null;
     }
+    // Waiting again, so a final answer, a sign-out and the Pro dialog treat
+    // it as they treat any checkout waiting for its licence.
+    if (st.status === "superseded") write({ ...st, status: "pending" });
     return claimLicense({ plan: st.plan, provider: st.provider, sessionId: st.sessionId });
   }
 
@@ -1858,6 +1904,7 @@
     /* ignore */
   }
   maybeResumePendingClaim();
+  global.addEventListener?.("storage", followDroppedClaim);
 
   global.VTBilling = {
     cfg,
@@ -1906,7 +1953,8 @@
     refreshLicense: () => global.VTLicense?.refresh?.() || Promise.resolve({ ok: false }),
     DEFAULT_CHECKOUT_HOSTS,
     openCustomerPortal,
-    isPortalUrl
+    isPortalUrl,
+    LS_KEY
   };
   // QA-05: `VTBilling.isPro = () => true` from the console must not unlock Pro
   Object.defineProperty(global, "VTBilling", { value: Object.freeze(global.VTBilling), writable: false, configurable: false, enumerable: true });

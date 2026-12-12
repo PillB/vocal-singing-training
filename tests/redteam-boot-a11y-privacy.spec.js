@@ -35,6 +35,7 @@ const fs = require("fs");
 const os = require("os");
 const path = require("path");
 const { test, expect, chromium } = require("@playwright/test");
+const { NEVER, after, membersRun, routeMembers, waitForMember } = require("./helpers/bundles");
 
 const BASE = process.env.BASE_URL || "http://127.0.0.1:8765";
 const SMALL = { width: 320, height: 568 };
@@ -430,12 +431,14 @@ test.describe("cross-12: the first seconds", () => {
     await ctx.close();
   });
 
-  test("the guard lifts when i18n.js cannot be fetched", async ({ browser }) => {
+  // The strings are in the core bundle (qa/bundles.json): it is what can fail to arrive now, not js/i18n.js alone
+  test("the guard lifts when the core bundle, which holds the strings, cannot be fetched", async ({ browser }) => {
     const { ctx, page } = await open(browser, { vp: PHONE, lang: "en" });
-    await page.route("**/js/i18n.js*", (route) => route.abort("failed"));
+    await page.route("**/js/bundles/core.js*", (route) => route.abort("failed"));
     await page.goto(BASE + "/", { waitUntil: "domcontentloaded" });
     await page.waitForTimeout(1500);
-    const r = await page.evaluate(() => ({ vis: getComputedStyle(document.body).visibility, cls: document.documentElement.className }));
+    const r = await page.evaluate(() => ({ vis: getComputedStyle(document.body).visibility, cls: document.documentElement.className, app: !!window.VTApp }));
+    expect(r.app, "control: nothing of the bundle ran").toBe(false);
     expect(r.vis).toBe("visible");
     expect(r.cls).not.toContain("vt-i18n-pending");
     await ctx.close();
@@ -443,11 +446,13 @@ test.describe("cross-12: the first seconds", () => {
 
   test("the guard lifts when a script errors", async ({ browser }) => {
     const { ctx, page } = await open(browser, { vp: PHONE, lang: "en" });
-    await page.route("**/js/i18n.js*", (route) =>
-      route.fulfill({ status: 200, contentType: "text/javascript", body: "throw new Error('a script that fails');" })
-    );
+    const errors = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    await routeMembers(page, { "js/i18n.js": { code: "throw new Error('a script that fails');" } });
     await page.goto(BASE + "/", { waitUntil: "domcontentloaded" });
     await page.waitForTimeout(1500);
+    expect(errors, "control: i18n.js threw as it loaded, reported as the uncaught error it is").toContain("a script that fails");
+    expect(await membersRun(page), "control: and the members after it ran").toContain("js/app.js");
     const r = await page.evaluate(() => ({ vis: getComputedStyle(document.body).visibility, cls: document.documentElement.className }));
     expect(r.vis).toBe("visible");
     expect(r.cls).not.toContain("vt-i18n-pending");
@@ -455,19 +460,22 @@ test.describe("cross-12: the first seconds", () => {
   });
 
   /*
-   * index.html asks ahead for every script, and a request that fails (a 404
+   * index.html asks ahead for its scripts, and a request that fails (a 404
    * after a partial deploy, a request dropped on a weak line, a blocking rule)
    * fires an error on that request's own element while the head is still
    * being read. Taken for a failed script, it let go of an English visitor's
    * hold before the strings had come, and the page showed in Spanish for up
-   * to 0.94 s (review of PR #42, rt3). The script's own tag still says so,
-   * when the parser reaches it. Here the strings take a second to come.
+   * to 0.94 s (review of PR #42, rt3). The script's own tag still says so
+   * when the parser reaches it, and js/billing-config.js runs before the core
+   * bundle that holds the strings: let go then, the page showed in Spanish
+   * until the bundle had come (js/boot-head.js now waits for the parser to
+   * finish). Here the strings take a second to come.
    */
-  test("the guard holds when a script late in the page cannot be fetched, until the strings have come", async ({ browser }) => {
+  test("the guard holds when a script before the strings cannot be fetched, until the strings have come", async ({ browser }) => {
     const { ctx, page } = await open(browser, { vp: PHONE, lang: "en", days: [-3, -2, -1] });
     await page.addInitScript(`window.__spanishFrames = 0; (function sample() { if ((${spanishShowing.toString()})()) window.__spanishFrames++; if (!window.VTApp) requestAnimationFrame(sample); })();`);
-    await page.route("**/js/wake-lock.js*", (route) => route.fulfill({ status: 404, contentType: "text/plain", body: "" }));
-    await page.route("**/js/i18n-early.js*", async (route) => {
+    await page.route("**/js/billing-config.js*", (route) => route.fulfill({ status: 404, contentType: "text/plain", body: "" }));
+    await page.route("**/js/bundles/core.js*", async (route) => {
       await new Promise((r) => setTimeout(r, 1000));
       await route.continue();
     });
@@ -477,7 +485,7 @@ test.describe("cross-12: the first seconds", () => {
     await page.goto(BASE + "/", { waitUntil: "domcontentloaded" });
     await page.waitForFunction(() => !!window.VTApp);
     await page.waitForTimeout(300);
-    expect(failed.some((u) => /wake-lock\.js/.test(u)), "control: wake-lock.js could not be fetched").toBe(true);
+    expect(failed.some((u) => /billing-config\.js/.test(u)), "control: billing-config.js could not be fetched").toBe(true);
     expect(await page.evaluate(() => window.__spanishFrames), "frames that showed the Spanish interface").toBe(0);
     expect(await page.evaluate(() => ({ lang: document.documentElement.lang, nav: document.getElementById("btn-history").textContent.trim() }))).toEqual({ lang: "en", nav: "History" });
     await ctx.close();
@@ -487,7 +495,7 @@ test.describe("cross-12: the first seconds", () => {
     test.setTimeout(60000);
     const { ctx, page } = await open(browser, { vp: PHONE, lang: "en" });
     // i18n.js is asked for and never answered; everything after it waits
-    await page.route("**/js/i18n.js*", () => {});
+    await routeMembers(page, { "js/i18n.js": { hold: NEVER } });
     await page.goto(BASE + "/", { waitUntil: "commit" });
     // The body, not only <html>: on a loaded machine the head's scripts can still be on their way at 1.2 s, and
     // getComputedStyle(null) throws (the full suite with three workers, 2026-11-21). The hold lasts 8 s from here.
@@ -510,10 +518,7 @@ test.describe("cross-12: the first seconds", () => {
   test("no click is replayed: a tap on a header button before the app starts is not carried out later", async ({ browser }) => {
     const { ctx, page } = await open(browser, { vp: LAPTOP, lang: "es", days: [-3, -2, -1] });
     // app.js held back by 1.5 s, so the page is drawn and its buttons are not bound yet
-    await page.route("**/js/app.js*", async (route) => {
-      await new Promise((r) => setTimeout(r, 1500));
-      await route.continue();
-    });
+    await routeMembers(page, { "js/app.js": { hold: after(1500) } });
     await page.goto(BASE + "/", { waitUntil: "commit" });
     await page.waitForSelector("#btn-plan", { state: "visible" });
     expect(await page.evaluate(() => !window.VTApp), "the app has not started yet").toBe(true);
@@ -803,15 +808,14 @@ async function heroPixels(page) {
  */
 async function heldBack(page, path, scripts = ["app.js"]) {
   const gates = {};
+  const plan = {};
   for (const name of scripts) {
     let open;
-    const gate = new Promise((r) => (open = r));
+    plan[`js/${name}`] = { hold: new Promise((r) => (open = r)) };
     gates[name] = open;
-    await page.route(`**/js/${name}*`, async (route) => {
-      await gate;
-      await route.continue();
-    });
   }
+  // Each a member of the core bundle: the bundle is served in parts, each held one starting a part
+  await routeMembers(page, plan);
   const go = (name) => (name ? [gates[name]] : Object.values(gates)).forEach((open) => open());
   await (path === null ? page.reload({ waitUntil: "commit" }) : page.goto(BASE + path, { waitUntil: "commit" }));
   await page.waitForSelector(".app-footer", { state: "attached" });
@@ -933,8 +937,8 @@ test.describe("the first paint is the app's own home", () => {
       expect(await page.evaluate(() => !!window.VTApp), "control: all of it seen before the app had started").toBe(false);
       // Then the strings alone: what they write into the hero shows until the app has started
       go("i18n.js");
-      // i18n-early.js applies them; the parser is past it once the element after it is in the page
-      await page.waitForFunction(() => !!document.querySelector('script[src*="js/i18n-early.js"]')?.nextElementSibling);
+      // i18n-early.js applies them; it has run once the part of the bundle that holds it has
+      await waitForMember(page, "js/i18n-early.js");
       const translated = await page.evaluate(heroNow);
       expect(await page.evaluate(() => !!window.VTApp), "control: the strings have run, the app has not").toBe(false);
       expect(words(translated), "the strings leave the hero's words as they were").toEqual(words(hero));
@@ -956,38 +960,44 @@ test.describe("the first paint is the app's own home", () => {
   }
 
   /*
-   * Chromium's preload scanner stops at the page's CSP <meta>, so it found each
-   * body script only once the one before it had run: 53 round trips in a row,
-   * the app started after 11 s on a 4G phone (3.3 s on a desktop line), and
-   * the first load's hero stood alone for that long (review of PR #42, rt6).
-   * Correct: all of them are asked for together, from <head>. Each answer is
-   * held 600 ms here, so a script asked for only once another had arrived
-   * starts at least that much later than the first. Read once the page has
-   * loaded, when every request has ended: a Resource Timing entry appears only
-   * then, and a second download of a script the parser does not wait for (a
-   * module, whose preload is in another mode) was still in flight once the
-   * app had started (review of PR #42, rt4).
+   * Chromium's preload scanner stops at the page's CSP <meta>, so it found
+   * each script after the first one the parser stops at (js/boot-head.js)
+   * only once the one before it had run: with 53 body scripts, 53 round trips
+   * in a row, the app started after 11 s on a 4G phone (3.3 s on a desktop
+   * line), and the first load's hero stood alone for that long (review of
+   * PR #42, rt6). Correct: every script after the first is asked for before
+   * it, from <head> (tests/node/boot-preload.test.mjs). Each answer is held
+   * 600 ms here, so a script asked for only once another had arrived starts
+   * at least that much later than the first. Read once the page has loaded,
+   * when every request has ended: a Resource Timing entry appears only then,
+   * and a second download of a script the parser does not wait for (a module,
+   * whose preload is in another mode) was still in flight once the app had
+   * started (review of PR #42, rt4). The scripts are the parser's, as they
+   * stand when it is done: not the exercise runtime the app fetches later.
    */
   test("es 390px, this browser's first load asks for every script at once, not each once the one before it has run", async ({ browser }) => {
     test.setTimeout(90000);
     const { ctx, page } = await open(browser, { vp: PHONE, fresh: true });
+    await page.addInitScript(() => {
+      document.addEventListener("DOMContentLoaded", () => {
+        window.__parsedScripts = [...document.scripts].map((el) => el.src).filter(Boolean);
+      });
+    });
     await page.route("**/js/**", async (route) => {
       await new Promise((r) => setTimeout(r, 600));
       await route.continue();
     });
     await page.goto(BASE + "/", { waitUntil: "commit" });
     await page.waitForFunction(() => !!window.VTApp && document.readyState === "complete", null, { timeout: 60000, polling: 250 });
-    const asked = await page.evaluate(() => {
-      const run = new Set([...document.querySelectorAll("body script[src]")].map((el) => el.src));
-      return performance
-        .getEntriesByType("resource")
-        .filter((e) => run.has(e.name))
-        .map((e) => ({ file: e.name.replace(location.origin + "/", ""), start: Math.round(e.startTime) }));
+    const { first, later } = await page.evaluate(() => {
+      const starts = (src) => performance.getEntriesByType("resource").filter((e) => e.name === src).map((e) => Math.round(e.startTime));
+      const [head, ...rest] = window.__parsedScripts;
+      return { first: { file: head.replace(location.origin + "/", ""), starts: starts(head) }, later: rest.map((src) => ({ file: src.replace(location.origin + "/", ""), starts: starts(src) })) };
     });
-    expect(asked.length, "control: the body's scripts were fetched").toBeGreaterThanOrEqual(50);
-    const first = Math.min(...asked.map((a) => a.start));
-    expect(asked.filter((a) => a.start - first > 300), "none asked for after another had arrived").toEqual([]);
-    expect(asked.filter((a, i) => asked.findIndex((b) => b.file === a.file) !== i), "none fetched twice").toEqual([]);
+    expect(first.file, "control: the first script the parser stops at").toMatch(/^js\/boot-head\.js\?v=/);
+    expect(later.map((a) => a.file.replace(/\?.*/, "")), "control: the scripts after it").toEqual(["js/site-version.js", "js/billing-config.js", "js/bundles/core.js"]);
+    expect(later.filter((a) => a.starts.length !== 1).concat(first.starts.length === 1 ? [] : [first]), "none fetched twice, or not at all").toEqual([]);
+    expect(later.filter((a) => a.starts[0] - first.starts[0] > 300), "none asked for after the first had arrived").toEqual([]);
     await ctx.close();
   });
 
@@ -1189,7 +1199,7 @@ test.describe("the first paint is the app's own home", () => {
     test.setTimeout(60000);
     const { ctx, page } = await open(browser, { vp: PHONE, fresh: true, reducedMotion: "reduce" });
     await page.addInitScript(frameWatch);
-    await page.route("**/js/app.js*", () => {});
+    await routeMembers(page, { "js/app.js": { hold: NEVER } });
     await page.goto(BASE + "/", { waitUntil: "commit" });
     await page.waitForFunction(() => window.__heroFrames.filter((f) => !f.held).length >= 30, null, { timeout: 30000, polling: 250 });
     const frames = await page.evaluate(() => window.__heroFrames);
@@ -1351,7 +1361,7 @@ test.describe("the first paint is the app's own home", () => {
     expect({ app: held.app, lang }, "control: held for its English strings").toEqual({ app: false, lang: "en" });
     expect(held.hero, "the Spanish hero is not shown").toBe("hidden");
     go("i18n.js");
-    await page.waitForFunction(() => !!document.querySelector('script[src*="js/i18n-early.js"]')?.nextElementSibling);
+    await waitForMember(page, "js/i18n-early.js");
     const translated = await page.evaluate(heroNow);
     expect(await page.evaluate(() => !!window.VTApp), "control: the strings have run, the app has not").toBe(false);
     const title = translated.title.text.replace(/\s+/g, " ");
@@ -1402,10 +1412,7 @@ test.describe("the first paint is the app's own home", () => {
   test("[L] es 1280px, this browser's first load whose early script stalls: the hero keeps its layout when the hold is let go before the app, and after", async ({ browser }) => {
     test.setTimeout(60000);
     const { ctx, page } = await open(browser, { vp: LAPTOP, fresh: true });
-    await page.route("**/js/exercises-data.js*", async (route) => {
-      await new Promise((r) => setTimeout(r, 11000));
-      await route.continue();
-    });
+    await routeMembers(page, { "js/exercises-data.js": { hold: after(11000) } });
     await page.goto(BASE + "/", { waitUntil: "commit" });
     await page.waitForSelector(".app-footer", { state: "attached" });
     await page.waitForTimeout(500);
@@ -1436,13 +1443,14 @@ test.describe("the first paint is the app's own home", () => {
    * once there is a first practice (here: body.loop-first taken off).
    */
   for (const [what, block] of [
-    ["js/boot-ready.js missing, once the page has loaded", "**/js/boot-ready.js*"],
+    ["js/boot-ready.js missing, once the page has loaded", "js/boot-ready.js"],
     ["an image that never loads, once the app has started", "**/never-loads.png"]
   ]) {
     test(`es 1280px, this browser's first load with ${what}: the hero's layout is the app's to decide`, async ({ browser }) => {
       const { ctx, page } = await open(browser, { vp: LAPTOP, fresh: true });
       const image = block.endsWith(".png");
-      await page.route(block, (route) => (image ? undefined : route.abort("failed")));
+      if (image) await page.route(block, () => {});
+      else await routeMembers(page, { [block]: "drop" });
       if (image) {
         await page.addInitScript(() => {
           document.addEventListener("DOMContentLoaded", () => {
@@ -1505,7 +1513,7 @@ test.describe("the first paint is the app's own home", () => {
     const reloadAt = async (y) => {
       await page.evaluate((to) => window.scrollTo({ top: to, behavior: "instant" }), y);
       await expect.poll(() => page.evaluate(() => history.state?.y ?? 0), { message: `control: the app kept the place (${y})` }).toBe(await page.evaluate(() => Math.round(scrollY)));
-      await page.unroute("**/js/app.js*");
+      await page.unroute("**/js/bundles/core.js*");
       const again = await heldBack(page, null);
       expect(again.held.app, "control: the app has not started yet").toBe(false);
       again.go();
@@ -1572,28 +1580,32 @@ test.describe("the first paint is the app's own home", () => {
   }
 
   /*
-   * A slow line: the scripts arrive one by one, as they did on every phone
-   * before index.html asked for them all at once (Chromium stops looking
-   * ahead after the page's CSP <meta>): 11-14 s on a 4G or Lighthouse mobile
-   * profile. Let go eight seconds after the start, the markup's home showed
-   * under the hero with its buttons not wired, and jumped when the app
+   * A slow line: the scripts arrive one by one, as 53 of them did on every
+   * phone before index.html asked for them all at once (Chromium stops
+   * looking ahead after the page's CSP <meta>): 11-14 s on a 4G or Lighthouse
+   * mobile profile. Let go eight seconds after the start, the markup's home
+   * showed under the hero with its buttons not wired, and jumped when the app
    * replaced it (layout shift 0.11 on a phone, 0.27-0.70 from 820 px; review
-   * of PR #42). Correct: held while the scripts keep arriving, let go when
-   * no new one has come for eight seconds (the next tests).
+   * of PR #42). Correct: held while the scripts keep arriving, let go when the
+   * parser has waited eight seconds for one (the next tests). The page runs
+   * four now, so here each takes three seconds.
    */
   test("[L] es 390px, a first load whose scripts arrive one by one for twelve seconds: held until the app has started, and nothing moves", async ({ browser }) => {
     test.setTimeout(60000);
     const { ctx, page } = await open(browser, { vp: PHONE, fresh: true });
     await page.addInitScript(shiftWatch);
     let queue = Promise.resolve();
+    let queued = 0;
     await page.route("**/js/**", (route) => {
-      queue = queue.then(() => new Promise((r) => setTimeout(r, 220))).then(() => route.continue());
+      queued++;
+      queue = queue.then(() => new Promise((r) => setTimeout(r, 3000))).then(() => route.continue());
       return queue;
     });
     await page.goto(BASE + "/", { waitUntil: "commit" });
     await page.waitForFunction(() => performance.now() > 9500, null, { timeout: 20000, polling: 250 });
     const late = await page.evaluate(heldNow);
     expect(late.app, "control: nine and a half seconds in, the app has not started").toBe(false);
+    expect(queued, "control: its four scripts were asked for").toBeGreaterThanOrEqual(4);
     expect({ hero: late.hero, catalog: late.catalog, footer: late.footer }, "the hero shows; what it pushes down still waits").toEqual({ hero: "visible", catalog: "hidden", footer: "hidden" });
     await page.waitForFunction(() => !!window.VTApp && document.readyState !== "loading", null, { timeout: 30000 });
     await page.waitForTimeout(1200);
@@ -1655,8 +1667,10 @@ test.describe("the first paint is the app's own home", () => {
    */
   test("released when the page has loaded, if the script that ends it is missing, and no longer busy", async ({ browser }) => {
     const { ctx, page } = await open(browser, { vp: LAPTOP, lang: "es" });
-    await page.route("**/js/boot-ready.js*", (route) => route.abort("failed"));
+    await routeMembers(page, { "js/boot-ready.js": "drop" });
     await page.goto(BASE + "/", { waitUntil: "load" });
+    expect(await membersRun(page), "control: the bundle ran without it").toEqual(expect.arrayContaining(["js/app.js", "js/wake-lock.js"]));
+    expect(await membersRun(page)).not.toContain("js/boot-ready.js");
     await expect.poll(() => page.evaluate(heldNow).then((r) => r.main), { timeout: 3000, intervals: [100] }).toBe("visible");
     expect(await page.evaluate(() => !!window.VTApp), "control: the app has started").toBe(true);
     expect(await page.evaluate(() => document.body.getAttribute("aria-busy")), "the page does not say it is busy").toBeNull();
@@ -1667,7 +1681,7 @@ test.describe("the first paint is the app's own home", () => {
     test.setTimeout(60000);
     const { ctx, page } = await open(browser, { vp: LAPTOP, lang: "es" });
     // The last script is asked for and never answered: the page is never read to the end
-    await page.route("**/js/boot-ready.js*", () => {});
+    await routeMembers(page, { "js/boot-ready.js": { hold: NEVER } });
     await page.goto(BASE + "/", { waitUntil: "commit" });
     await page.waitForSelector(".app-footer", { state: "attached" });
     await page.waitForTimeout(1500);
@@ -1733,7 +1747,7 @@ test.describe("the first paint is the app's own home", () => {
         window.__added = n;
       }, 2000);
     });
-    await page.route("**/js/app.js*", () => {});
+    await routeMembers(page, { "js/app.js": { hold: NEVER } });
     await page.goto(BASE + "/", { waitUntil: "commit" });
     // Until it is let go, or well past both the eight seconds and the twenty
     await page.waitForFunction(() => window.__released > 0 || (window.__lastScript && performance.now() > Math.max(window.__lastScript + 12000, 22000)), null, { timeout: 40000, polling: 250 });

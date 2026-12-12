@@ -446,9 +446,13 @@ test("/v1/health answers without touching either binding, and ?probe=1 reads one
   m.reset();
   const probed = await call(req("GET", "/v1/health?probe=1"), env, { now: NOW + 31 });
   assert.equal(probed.status, 200);
-  assert.deepEqual(probed.body.probe, { db: "ok", kv: "ok", writes: "ok" });
-  // Two: `SELECT 1` for liveness, which needs no schema, and the write flag.
-  assert.equal(m.statements, 2, "two rows read, so a probe a minute is 2,880 a day of D1's 5,000,000");
+  assert.deepEqual(probed.body.probe, { db: "ok", kv: "ok", writes: "ok", reconcile: "pending" });
+  // Three: `SELECT 1` for liveness, which needs no schema, the write flag, and
+  // the reconciliation's state (reconcile.js `reconcileHealth`), one statement
+  // whose every part is answered from an index. A probe a minute is 4,320
+  // statements a day, each reading a row or two, of D1's 5,000,000 rows.
+  assert.equal(m.statements, 3, "three statements a probe");
+  assert.deepEqual(m.scans, [], `the probe scans a table:\n${m.scans.join("\n")}`);
   assert.equal(m.kvReads, 1, "and one of KV's 100,000");
   assert.equal(m.kvWrites, 0, "a probe a minute would be 144% of KV's daily write allowance");
 });

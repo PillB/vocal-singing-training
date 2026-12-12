@@ -48,6 +48,7 @@ every step is safe to stop after.
 | Health probe | **On**, and public: `/v1/health?probe=1` reads D1 and KV and answers 503 if either refuses | nothing to switch |
 | The alarm that tells you it failed | **Off.** Two repository variables arm it, and it cannot run at all until this branch is on `main`: GitHub schedules nothing off the default branch | `.github/workflows/health-ping.yml`, `docs/43-WHEN-IT-BREAKS.md` §4.1 |
 | Terms page | Live, with three placeholders in it | `terms.html` |
+| Libro de Reclamaciones | **Built and off.** The page works and keeps each Hoja on screen; filing needs the provider's details, `COMPLAINTS_KEY` and the email provider (docs/70 §6) | `LIBRO_PROVIDER_*`, `COMPLAINTS_KEY`, provider block in `libro-de-reclamaciones.html` |
 
 Two of those rows are the whole of why this page exists: **checkout is closed
 on both rails that could actually work**, and the thing that opens it is an
@@ -183,6 +184,13 @@ a country Stripe will take as a seller.
    INDECOPI's free "Tu Libro de Reclamaciones" (consumidor.indecopi.gob.pe/tulibro).
    Whether Creem, as merchant of record, carries this on the card rail is
    open; the Mercado Pago rail is yours either way.
+   **Built (2026-12-07), and off until you give it four things:** the
+   provider's name, RUC and address in `wrangler.toml` and the page's
+   provider block, a complaints email on the page, the `COMPLAINTS_KEY`
+   secret (kept offline too), and step 7's email provider for the
+   consumer's copy. The checklist, and why each is needed, is
+   [docs/70](70-LIBRO-DE-RECLAMACIONES.md) section 6. A test fails while
+   anything is on sale and the provider is still pending.
 7. **Create the products with `tax_mode: "inclusive"`, explicitly.** Creem's
    field has no documented default. A Peruvian paying by card is presumed a
    Peruvian user of a foreign digital service (DL 1623, 2024), so Creem may
@@ -355,8 +363,9 @@ undo is the step itself — treat it as unfinished until the flag is `"false"`.
 **Before this step, close VG-108** (docs/VALUE-GAP-REGISTRY.md): an open tab's
 licence goes stale after its 72-hour token, and a paying subscriber then reads
 "Pago aún sin confirmar" or "Pro en espera" until they reload. Before pasting
-any Creem link for browsers that cannot sign in, close VG-110 as well: a buyer
-with no account who already holds a licence has the new purchase dropped.
+any Creem link for browsers that cannot sign in, check that VG-110's fix is in
+main (fixed 2026-12-07 on `claude/project-thread-p0mcwv`): before it, a buyer
+with no account who already held a licence had the new purchase dropped.
 
 ```js
 // js/billing-config.js

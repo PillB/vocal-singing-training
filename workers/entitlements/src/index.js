@@ -17,6 +17,10 @@
  * POST /v1/reports from the site and GET /v1/reports/mine for the person who
  * sent them, GET /v1/admin/reports and POST /v1/admin/reports/update for us.
  *
+ * The Libro de Reclamaciones too (see complaints-api.js): POST /v1/complaints
+ * from the site, with no sign-in, and GET /v1/admin/complaints plus POST
+ * /v1/admin/complaints/answer and /copy for us.
+ *
  * GET /v1/geo answers where the edge thinks a request came from, so the page can
  * tell whether it is in a country that requires asking before anything is kept.
  * It reads nothing and stores nothing, and only browsers that already look
@@ -67,9 +71,14 @@ import {
   licenseIdSecret
 } from "./license.js";
 import { reportsEnabled, routeReportsApi } from "./reports.js";
+import { complaintsEnabled, routeComplaintsApi } from "./complaints-api.js";
+import { emailConfigured } from "./email.js";
+import { reconcileHealth, RECONCILE_CRON, runReconciliation } from "./reconcile.js";
+import { routeMoneyApi } from "./revenue-report.js";
 import { mapStripeEvent, verifyStripeSignature } from "./stripe.js";
 import { CREEM_SIGNATURE_HEADER, creemCheckoutBinding, mapCreemEvent, verifyCreemSignature } from "./creem.js";
-import { bindCheckoutRef, creemCheckoutConfigured, creemEurCheckoutConfigured, creemKeyMode, creemPortalConfigured, routeCheckoutApi } from "./checkout.js";
+import { PAYER_EVIDENCE_FLAG, recordPayerEvidence } from "./payers.js";
+import { bindCheckoutRef, creemCheckoutConfigured, creemCheckoutPayer, creemEurCheckoutConfigured, creemKeyMode, creemPortalConfigured, routeCheckoutApi } from "./checkout.js";
 import { CLAIMABLE_PROVIDERS, MAX_BODY_BYTES, MAX_SESSION_ID_LENGTH } from "./limits.js";
 import { confirmAndMapNotification, resolveNotificationTarget, verifyMercadoPagoSignature } from "./mercadopago.js";
 import {
@@ -393,11 +402,12 @@ async function handleCreemWebhook(request, env, options) {
 }
 
 /**
- * Link the licence a Creem checkout bought to the account that opened it
- * (checkout.js). Runs after the ledger has committed, for a fresh delivery
- * and for a duplicate alike: the duplicate is how a link that failed is
- * retried, because the event marker committed with the licence and Creem
- * would otherwise never be heard from again for this checkout. A failure here
+ * Keep the buyer's evidence for the licence a Creem checkout bought, and link
+ * it to the account that opened the checkout (checkout.js). Runs after the
+ * ledger has committed, for a fresh delivery and for a duplicate alike: the
+ * duplicate is how a link that failed is retried, because the event marker
+ * committed with the licence and Creem would otherwise never be heard from
+ * again for this checkout. A failure here
  * throws, so Creem retries and the alarm row is written; the licence itself
  * is already recorded, and the page's own link is the second way in.
  * @param {Object} env Worker env bindings.
@@ -407,13 +417,25 @@ async function handleCreemWebhook(request, env, options) {
  * @returns {Promise<void>} Resolves when bound, or when there is nothing to bind.
  */
 async function bindCreemCheckout(env, event, outcome, options) {
-  const binding = creemCheckoutBinding(event);
-  if (!binding || !env.DB) {
+  const paid = creemCheckoutPayer(event);
+  if (!paid || !env.DB) {
     return;
   }
   const licenseId = outcome.licenseId
-    || await getLicenseIdForClaim(ledgerReader(env), "creem", binding.checkoutId);
-  const result = await bindCheckoutRef(env, { ...binding, licenseId }, clockSeconds(options));
+    || await getLicenseIdForClaim(ledgerReader(env), "creem", paid.checkoutId);
+  const at = clockSeconds(options);
+  await ensureSchema(env.DB);
+  // Who paid, as Creem's signed event says, for any checkout: the one way a
+  // buyer who paid without an account later proves it (payers.js, issue61).
+  if (licenseId && !(await recordPayerEvidence(env, { licenseId, provider: "creem", email: paid.email }, at))) {
+    console.warn("creem checkout.completed named no buyer address; its billing stays with Creem's own sign-in");
+    await noteHealthFlag(env.DB, PAYER_EVIDENCE_FLAG, `creem checkout ${paid.checkoutId} named no buyer address`, at, env.ENTITLEMENTS);
+  }
+  const binding = creemCheckoutBinding(event);
+  if (!binding) {
+    return;
+  }
+  const result = await bindCheckoutRef(env, { ...binding, licenseId }, at);
   if (result.bound) {
     console.log("creem checkout bound to its account");
   }
@@ -643,11 +665,32 @@ async function probeKv(env, checks, deps) {
   }
 }
 
+/**
+ * The daily reconciliation's state (reconcile.js `reconcileHealth`), in
+ * `checks.reconcile`: one more D1 statement, read only once `SELECT 1` has
+ * answered. A table that is not there yet is a deployment that has not run
+ * it, "unknown", not a broken one.
+ */
+async function probeReconcile(env, deps, checks) {
+  if (checks.db !== "ok") {
+    return;
+  }
+  try {
+    checks.reconcile = (await reconcileHealth(env, clockSeconds(deps))).state;
+  } catch {
+    checks.reconcile = "unknown";
+  }
+}
+
+/** Reconciliation states that turn the probe red: a confirmed mismatch, a job that stopped, a job that failed. */
+const RECONCILE_RED = new Set(["mismatch", "stale", "failing"]);
+
 /** What `?probe=1` reports: one read of each bound binding, "skipped" for one that is not bound. */
 async function runHealthProbe(env, deps) {
-  const checks = { db: "skipped", kv: "skipped", writes: "unknown" };
+  const checks = { db: "skipped", kv: "skipped", writes: "unknown", reconcile: "skipped" };
   if (env.DB) {
     await probeDatabase(env, deps, checks);
+    await probeReconcile(env, deps, checks);
   }
   if (env.ENTITLEMENTS) {
     await probeKv(env, checks, deps);
@@ -680,6 +723,12 @@ function healthConfiguration(env) {
     accountsConfigured: Boolean(env.DB),
     eventsEnabled: Boolean(env.DB) && String(env.EVENTS_ENABLED || "").trim().toLowerCase() !== "false",
     reportsEnabled: reportsEnabled(env),
+    // The Libro de Reclamaciones files Hojas (database, sealing key, switch),
+    // and can email each consumer their copy at once, which the regulation
+    // requires (DS 011-2011-PCM art. 4-B). Either false before a paid launch
+    // is a release blocker (docs/70-LIBRO-DE-RECLAMACIONES.md).
+    complaintsEnabled: complaintsEnabled(env),
+    complaintsEmailCopy: emailConfigured(env),
     authMethods: authMethods(env),
     siteOrigin: env.SITE_ORIGIN || "",
     // The main commit this worker was built from, stamped by the deploy wrapper
@@ -745,8 +794,11 @@ async function handleHealth(env, cors, url, deps) {
   // its table says `unknown` rather than condemning anything.
   const probe = url && url.searchParams.get("probe") === "1";
   const checks = probe ? await runHealthProbe(env, deps) : undefined;
+  // The reconciliation (reconcile.js) adds one statement and one way to be
+  // red: a difference with a provider that outlasted the providers' own
+  // retries, a daily job that stopped running, or one whose last run failed.
   const working =
-    !probe || (checks.db !== "error" && checks.kv !== "error" && checks.writes !== "failing");
+    !probe || (checks.db !== "error" && checks.kv !== "error" && checks.writes !== "failing" && !RECONCILE_RED.has(checks.reconcile));
   return json(
     {
       ok: working,
@@ -842,55 +894,51 @@ function routeOwnPaths(request, env, url, path, cors, options) {
   return null;
 }
 
-/** The events, reports and account routers, tried in that order; the first answer wins, null if none claims the path. */
+/**
+ * The events, reports, complaints, checkout and revenue routers, then the
+ * account router, tried in that order; the first answer wins, null if none
+ * claims the path. Each of the first five runs before the account router
+ * because it claims every /v1/admin/ and /v1/me path and would answer theirs
+ * with a 404.
+ */
 async function routeSubRouters(request, env, url, path, cors, options) {
-  // Before the account router: it claims every /v1/admin/ path and would
-  // answer the experiment routes with a 404.
-  const eventsResponse = await routeEventsApi(request, env, url, path, {
-    json,
-    cors,
-    now: options && options.now,
-    presets: options && options.presets,
-    requireAdmin
-  });
-  if (eventsResponse) {
-    return eventsResponse;
+  const o = options || {};
+  const base = { json, cors, now: o.now };
+  const routers = [
+    () => routeEventsApi(request, env, url, path, { ...base, presets: o.presets, requireAdmin }),
+    () => routeReportsApi(request, env, url, path, { ...base, requireAdmin, requireSession, readJsonBody }),
+    () =>
+      routeComplaintsApi(request, env, url, path, {
+        ...base,
+        fetchImpl: o.fetchImpl,
+        timeoutMs: o.timeoutMs,
+        requireAdmin,
+        readJsonBody
+      }),
+    () =>
+      routeCheckoutApi(request, env, path, {
+        ...base,
+        fetchImpl: o.fetchImpl,
+        timeoutMs: o.timeoutMs,
+        requireSession,
+        readJsonBody
+      }),
+    () =>
+      routeMoneyApi(request, env, url, path, {
+        ...base,
+        fetchImpl: o.fetchImpl,
+        timeoutMs: o.timeoutMs,
+        requireAdmin,
+        readJsonBody
+      })
+  ];
+  for (const route of routers) {
+    const response = await route();
+    if (response) {
+      return response;
+    }
   }
-
-  // Before the account router too, for the same reason: `/v1/admin/reports`
-  // is inside the prefix it claims.
-  const reportsResponse = await routeReportsApi(request, env, url, path, {
-    json,
-    cors,
-    now: options && options.now,
-    requireAdmin,
-    requireSession,
-    readJsonBody
-  });
-  if (reportsResponse) {
-    return reportsResponse;
-  }
-
-  // Before the account router as well: it claims every /v1/me path.
-  const checkoutResponse = routeCheckoutApi(request, env, path, {
-    json,
-    cors,
-    now: options && options.now,
-    fetchImpl: options && options.fetchImpl,
-    timeoutMs: options && options.timeoutMs,
-    requireSession,
-    readJsonBody
-  });
-  if (checkoutResponse) {
-    return checkoutResponse;
-  }
-
-  return routeAccountApi(request, env, url, path, {
-    json,
-    cors,
-    now: options && options.now,
-    fetchImpl: options && options.fetchImpl
-  });
+  return routeAccountApi(request, env, url, path, { ...base, fetchImpl: o.fetchImpl });
 }
 
 /**
@@ -932,16 +980,27 @@ export async function handleRequest(request, env, options) {
 
 export default {
   /**
-   * Daily housekeeping (the cron in wrangler.toml): expired sign-in codes and
-   * sessions, stale rate-limit buckets, and usage events, exposures and ingest
-   * counters past retention. The privacy page promises the 180 days, so this
-   * runs on its own rather than waiting for an admin to press sweep.
+   * Daily housekeeping (the first cron in wrangler.toml): expired sign-in
+   * codes and sessions, stale rate-limit buckets, and usage events, exposures
+   * and ingest counters past retention. The privacy page promises the 180
+   * days, so this runs on its own rather than waiting for an admin to press
+   * sweep. The second cron is the reconciliation with the payment providers.
    * @param {Object} event Scheduled event.
    * @param {Object} env Worker env bindings.
    * @returns {Promise<void>} Resolves when done.
    */
   async scheduled(event, env) {
     if (!env.DB) {
+      return;
+    }
+    // Two crons, one invocation each, so each has the invocation's own
+    // subrequest and query limits: the reconciliation's cron reads the
+    // providers (reconcile.js), any other sweeps.
+    if (event && event.cron === RECONCILE_CRON) {
+      const outcome = await runReconciliation(env, { trigger: "cron" });
+      if (outcome.ok && outcome.status === "failed") {
+        throw new Error("reconciliation failed");
+      }
       return;
     }
     await ensureSchema(env.DB);

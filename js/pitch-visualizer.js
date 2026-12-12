@@ -253,6 +253,67 @@
    */
   const LOW_HZ = 80;
   const LOW_K = 0.85;
+  /**
+   * Noise, not a part of the period. Broadband noise lowers every key
+   * maximum alike, so APER_CAP (an absolute bar, written for a pitch moving
+   * fast) refuses a true pitch from APER_FROM_HZ while its octave or twelfth
+   * below, under APER_FROM_HZ, has no cap and is picked: on real singing
+   * (Vocadito) at 0 dB SNR 15.6 % of the frames answered under white noise
+   * and 13.5 % under pink were a wrong note, nearly all an octave down
+   * (docs/eval/PITCH-DETECTOR-MODEL-CARD.md). So when the key maximum at a
+   * half or a third of the pick's lag is as periodic as the pick
+   * (aperiodicity within AMBIG_C times its) and was refused, the pick may be
+   * a multiple of the period, and the frame does not name it. If that key's
+   * aperiodicity is also flat over its own lag, twice and three times it
+   * (within FLAT_TOL), the frame is noise over a steady period (noise adds
+   * the same at every lag, 1 : 1 : 1; a moving pitch adds with the lag,
+   * 1 : 4 : 9) and the key is the period, as MPM would have it; otherwise the
+   * frame reads nothing. At 0 dB the wrong notes fell to 1.3 % (white) and
+   * 4.9 % (pink) of the frames answered, with 3 and 2 points more of the
+   * sung frames read right; on clean singing it changes RPA by under 0.05
+   * points and removes 0.2 points of false alarms.
+   */
+  const AMBIG_C = 1.25;
+  const FLAT_TOL = 0.3;
+  /**
+   * The odd-harmonic test's octave down under LINE_FROM_HZ must also be
+   * heard in the spectrum: the subharmonic-to-harmonic ratio (Sun 2002; the
+   * Hann amplitudes at (n − ½) and n times the pick's pitch, n up to
+   * SHR_CEIL_HZ) at SHR_MIN or more. Real voices alternate a little from one
+   * period to the next (jitter, shimmer, a creak at an onset) and the lags
+   * read that as odd harmonics: on Vocadito that rule took 181 sung frames an
+   * octave down and 6 the right way; their ratios were 0.10 (median) and
+   * 0.25 (99th percentile) against 0.26 to 0.31. A baritone through a
+   * microphone that cuts his fundamental, the case the rule was written for,
+   * reads 0.31 to 0.41. 0.25 in amplitude is about 12 dB of subharmonic
+   * power under the harmonics, near the 10 % modulation (−10 dB) below which
+   * period doubling is not heard at all (Bergan & Titze, as cited by Ikuma
+   * et al. 2025, arXiv:2501.04789). From LINE_FROM_HZ the lines below rule.
+   */
+  const SHR_MIN = 0.25;
+  const SHR_CEIL_HZ = 1250;
+  /**
+   * The frame the screen shows ends now, and the period found over all of
+   * it describes its middle, 21–23 ms ago: in vibrato and at note changes
+   * the reading trails the voice (on Vocadito, 82 % of sung frames within
+   * 50 cents at the moment shown against 98 % at the frame's middle). Once
+   * the period is known, its lag is read again over the newest TAIL_PERIODS
+   * periods only (at least TAIL_MIN samples), within TAIL_SPAN of it, where
+   * that window's own NSDF peaks at TAIL_MIN_N or more; else the whole
+   * frame's reading stands. Four periods: the reading describes 6–18 ms ago
+   * (median 9.5) instead of 23, 90 % of sung frames are within 50 cents at
+   * the moment shown (82 % without it), and accuracy at the moment it
+   * describes holds (median error 2.3 cents against 2.8). Fewer periods were
+   * fresher still but less precise. Where four periods do not fit in the
+   * frame (a bass under about 94 Hz) the whole frame's reading stands. A
+   * stricter TAIL_MIN_N (0.9) is finer under noise (4.0 cents against 4.9 at
+   * 5 dB) but leaves more frames on the whole frame's older reading (live
+   * 67 % against 70 % at 5 dB).
+   */
+  const TAIL_PERIODS = 4;
+  const TAIL_MIN = 384;
+  const TAIL_SPAN = 0.08;
+  const TAIL_MIN_N = 0.7;
 
   /** Radix-2 FFT tables and scratch, per size. */
   const _fft = {};
@@ -612,6 +673,14 @@
   function ownPeriodOk(fr, q) {
     if (fr.sr / q.lag < APER_FROM_HZ || q.n >= fr.best) return true;
     if (1 - q.n > APER_CAP) return false;
+    return notAPart(fr, q);
+  }
+
+  /**
+   * A candidate as a pitch of its own, not a part of the best key maximum
+   * up to APER_SPAN times its lag (APER_C, APER_EPS, FUND_REL)
+   */
+  function notAPart(fr, q) {
     // The best key maximum up to APER_SPAN times the lag: the period, if
     // the candidate is a part of it
     let nk = null;
@@ -650,9 +719,24 @@
   }
 
   /**
+   * The subharmonic-to-harmonic ratio at `fp` (SHR_MIN): the Hann spectrum's
+   * amplitudes at (n − ½)·fp over those at n·fp, up to SHR_CEIL_HZ
+   */
+  function subharmonicRatio(fr, fp) {
+    const hann = hannOf(fr);
+    let sh = 0;
+    let ss = 0;
+    for (let n = 1; n * fp <= SHR_CEIL_HZ; n++) {
+      sh += Math.sqrt(peakNear(hann, fr.M, fr.sr, n * fp));
+      ss += Math.sqrt(peakNear(hann, fr.M, fr.sr, (n - 0.5) * fp));
+    }
+    return sh > 0 ? ss / sh : 0;
+  }
+
+  /**
    * The key maximum at twice the pick's lag when the frame's period is that
    * one, an octave down (OCT_RATIO, oddHarmonics, OCT_FLOOR_HZ,
-   * OCT_MIN_APER, LINE_FROM_HZ); null when it is not.
+   * OCT_MIN_APER, LINE_FROM_HZ, SHR_MIN); null when it is not.
    */
   function octaveBelow(fr, pick) {
     const lag2 = 2 * pick.lag;
@@ -663,7 +747,8 @@
     const a2 = 1 - w.n;
     const fp = fr.sr / pick.lag;
     const hi = fp >= LINE_FROM_HZ;
-    const down = a2 <= OCT_RATIO * a1 || oddHarmonics(fr, pick, a1, a2, hi);
+    const odd = () => oddHarmonics(fr, pick, a1, a2, hi) && (hi || subharmonicRatio(fr, fp) >= SHR_MIN);
+    const down = a2 <= OCT_RATIO * a1 || odd();
     if (!down) return null;
     if (!hi) return w;
     // From LINE_FROM_HZ, only if the lower pitch's first and third
@@ -683,9 +768,47 @@
     return pick;
   }
 
+  /**
+   * A refused key maximum at a half or a third of the pick's lag that is as
+   * periodic as the pick (AMBIG_C): the pick may be a multiple of the period
+   */
+  function refusedPart(fr, pick) {
+    for (const d of [2, 3]) {
+      const h = keyNear(fr.keys, pick.lag / d);
+      if (h && h.lag >= fr.minLag && 1 - h.n <= AMBIG_C * (1 - pick.n)) return h;
+    }
+    return null;
+  }
+
+  /**
+   * Noise over a steady period at `h` (FLAT_TOL): a candidate but for the
+   * cap, not a part of a longer period, and as aperiodic at twice and three
+   * times its lag as at its own
+   */
+  function flatOver(fr, h) {
+    const a = 1 - h.n;
+    if (!(a > 0) || h.n < MPM_K * fr.best || !notAPart(fr, h)) return false;
+    for (const m of [2, 3]) {
+      const q = keyNear(fr.keys, m * h.lag);
+      if (!q || Math.abs((1 - q.n) / a - 1) > FLAT_TOL) return false;
+    }
+    return true;
+  }
+
+  /**
+   * The first candidate, or the refused part of it when the frame is noise
+   * over that period (refusedPart, flatOver); null when it is unclear which
+   */
+  function firstPick(fr) {
+    const pick = firstCandidate(fr, MPM_K * fr.best);
+    const part = pick && refusedPart(fr, pick);
+    if (!part) return pick;
+    return flatOver(fr, part) ? part : null;
+  }
+
   /** The period picked: the first candidate, an octave down or two, freed of a hum. */
   function pickedKey(fr) {
-    let pick = firstCandidate(fr, MPM_K * fr.best);
+    let pick = firstPick(fr);
     if (!pick) return null;
     for (let i = 0; i < 2; i++) {
       const w = octaveBelow(fr, pick);
@@ -717,12 +840,75 @@
     return freq >= PITCH_LO_HZ && freq <= PITCH_HI_HZ * 1.06 ? freq : null;
   }
 
+  /** n(τ) over the newest W samples of the frame (mean removed), at whole lags lo..hi. */
+  function tailNsdf(fr, W, lo, hi) {
+    const x = fr.buf;
+    const from = fr.N - W;
+    let mean = 0;
+    for (let i = from; i < fr.N; i++) mean += x[i];
+    mean /= W;
+    const out = new Float64Array(hi - lo + 1);
+    for (let t = lo; t <= hi; t++) {
+      let r = 0;
+      let m = 0;
+      for (let i = from; i + t < fr.N; i++) {
+        const a = x[i] - mean;
+        const b = x[i + t] - mean;
+        r += a * b;
+        m += a * a + b * b;
+      }
+      out[t - lo] = m > 0 ? (2 * r) / m : 0;
+    }
+    return out;
+  }
+
   /**
-   * Pitch of one frame (Hz), or null when the frame has none.
+   * The period `lag` read again over the newest TAIL_PERIODS periods (TAIL_MIN,
+   * TAIL_SPAN, TAIL_MIN_N): { lag, W }, or null when the whole frame's
+   * reading stands.
    */
-  function detectPitch(buf, sampleRate) {
+  function tailKey(fr, lag) {
+    const W = Math.max(TAIL_MIN, Math.round(TAIL_PERIODS * lag));
+    const lo = Math.floor(lag * (1 - TAIL_SPAN));
+    const hi = Math.ceil(lag * (1 + TAIL_SPAN));
+    if (W >= fr.N || lo < 2 || hi + 2 >= W) return null;
+    const n = tailNsdf(fr, W, lo - 1, hi + 1);
+    let top = 1;
+    for (let i = 2; i < n.length - 1; i++) if (n[i] > n[top]) top = i;
+    if (top <= 1 || top >= n.length - 2 || n[top] < TAIL_MIN_N) return null;
+    const den = n[top - 1] - 2 * n[top] + n[top + 1];
+    const sh = den < 0 ? Math.max(-0.5, Math.min(0.5, (0.5 * (n[top - 1] - n[top + 1])) / den)) : 0;
+    return { lag: lo - 1 + top + sh, W };
+  }
+
+  /**
+   * `freq` as the newest periods have it (tailKey), and in `out.ageSec` how
+   * long before the frame's end the moment it describes is: the middle of
+   * the samples it was read from.
+   */
+  function newestPitch(fr, freq, out) {
+    const t = tailKey(fr, fr.sr / freq);
+    const f = t ? fr.sr / t.lag : freq;
+    const keep = t && f >= PITCH_LO_HZ && f <= PITCH_HI_HZ * 1.06;
+    if (out) out.ageSec = (keep ? t.W : fr.N) / 2 / fr.sr;
+    return keep ? f : freq;
+  }
+
+  /**
+   * Pitch of one frame (Hz), or null when the frame has none: the period
+   * found over the whole frame, read again over its newest periods
+   * (newestPitch). `out`, if given, gets `ageSec`: how long before the
+   * frame's end the moment the reading describes is (null with no reading).
+   */
+  function detectPitch(buf, sampleRate, out) {
+    if (out) out.ageSec = null;
     const fr = pitchFrame(buf, sampleRate);
-    if (!fr) return null;
+    const freq = fr && framePitch(fr);
+    return freq == null ? null : newestPitch(fr, freq, out);
+  }
+
+  /** The period over the whole frame `fr` (pitchFrame), in Hz, or null. */
+  function framePitch(fr) {
     autocorrelate(fr);
     nsdfCurve(fr);
     fr.keys = keyMaxima(fr);
@@ -860,6 +1046,8 @@
       this.history = []; // {t, targetMidi, voiceMidi, cents}
       this.maxPoints = 240;
       this.devWindow = []; // recent cents deviations for MA band
+      // Voiced time this run, so a reading is kept only from enough voice (js/app.js fillVizRatings)
+      this.voicedMs = 0;
       this.maCents = 0;
       this.maAbs = 0;
       this.precisionCents = 40; // rolling std-ish spread
@@ -1227,6 +1415,7 @@
       this.queueProgress = 0;
       this.history = [];
       this.devWindow = [];
+      this.voicedMs = 0;
       this.targetFreq = 130.81;
       this.targetName = "";
       this.maCents = 0;
@@ -1270,6 +1459,7 @@
       this.running = true;
       this.history = [];
       this.devWindow = [];
+      this.voicedMs = 0;
       this.lastIngestAt = performance.now();
       this._frozenAt = null;
       this._pageStart = null;
@@ -1286,7 +1476,10 @@
       const now = performance.now();
       const dt = Math.min(50, now - (this.lastIngestAt || now));
       this.lastIngestAt = now;
-      this._ingest(this._scoreableExternalPitch(voiceFreq), dt);
+      const f = this._scoreableExternalPitch(voiceFreq);
+      // The voice the reading rests on (the reading itself is _ingest's: the last 48 voiced frames)
+      if (f) this._countVoiced(dt);
+      this._ingest(f, dt);
       this._draw();
     }
 
@@ -1328,6 +1521,7 @@
       this.running = true;
       this.history = [];
       this.devWindow = [];
+      this.voicedMs = 0;
       this._loop();
     }
 
@@ -1355,6 +1549,11 @@
       // The clock stops with the take: a review drawn later stays where it was
       this._frozenAt = performance.now();
       this._drawIdle();
+    }
+
+    /** One voiced frame's time added to this run's voice (at most 100 ms a frame, as the game counts it). */
+    _countVoiced(dtMs) {
+      this.voicedMs += Math.max(0, Math.min(100, Number(dtMs) || 0));
     }
 
     _ingest(f, dtMs = 16) {
@@ -2266,7 +2465,9 @@
       return {
         accuracyCents: Math.round(this.accuracyCents),
         precisionCents: Math.round(this.precisionCents),
-        maAbs: Math.round(this.maAbs)
+        maAbs: Math.round(this.maAbs),
+        // How much voice the reading rests on, this run
+        voicedMs: Math.round(this.voicedMs || 0)
       };
     }
   }

@@ -56,14 +56,17 @@
    * EVENT_NAMES and sanitizeProps): a name it knows, and at most WIRE_MAX_PROPS flat, short, id-like props.
    * The worker drops everything else on arrival, so dropping it here loses nothing the funnel can read; what
    * it adds is that nothing else can leave with an event at all, not a take, not a pitch contour, not free
-   * text a later change might put in props. The log kept on the device is not filtered.
+   * text a later change might put in props. One event carries notes a take measured: finder_label, five
+   * notes to half a semitone with a voice type, sent only when the person presses Send under a result
+   * (js/voice-finder.js sendTeach, docs/66 §17). The log kept on the device is not filtered.
    * tests/node/analytics-wire.test.mjs holds these rules to the worker's, case by case.
    */
   const WIRE_NAMES = new Set([
     "account_panel_open", "ad_click", "ad_dismiss", "ad_impression", "ad_suppressed_practice", "ad_suppressed_pro",
     "ad_unfilled", "app_open", "audio_compare", "basics_complete", "basics_incomplete", "basics_start", "comeback",
-    "experiment_expose", "experiment_forced_view", "first_track_pick", "first_win", "first_win_micro",
-    "layout_session", "layout_switch", "layout_time", "loop_cards_open", "loop_goal_set", "loop_remind_click",
+    "experiment_expose", "experiment_forced_view", "finder_done", "finder_label", "finder_open", "finder_share", "first_track_pick", "first_win", "first_win_micro",
+    "layout_session", "layout_switch", "layout_time", "lesson_complete", "lesson_start", "loop_cards_open",
+    "loop_goal_set", "loop_remind_click",
     "loop_tier_pick", "mic_blocked", "mic_primer_accept", "mic_primer_decline", "mic_primer_dismiss",
     "mic_primer_show", "milestone", "path_hide", "path_new", "path_open", "path_share", "practice_day", "practice_recorded", "practice_start", "pro_paid_first",
     "remind_due_shown", "reminder_enable", "rest_used", "session_save", "set_complete", "set_start", "sets_open",
@@ -75,6 +78,36 @@
   const WIRE_KEY = /^[A-Za-z][A-Za-z0-9_]{0,31}$/;
   const WIRE_STRING = /^[A-Za-z0-9_.:-]{0,64}$/;
   const WIRE_MAX_PROPS = 12;
+  /**
+   * Events whose props are fixed by name, not only filtered (the worker's ID_ONLY_EVENTS): the class lessons'
+   * start and finish (js/modes/class-kit.js) keep the exercise id and nothing else, and only an id shaped as
+   * js/exercises-data.js writes them. Their code reads the microphone's frames and the effort answer, and a
+   * number or a short dotted list passes the generic rules, so a score, an effort or a contour cannot ride out
+   * on them even if a later change raised one.
+   */
+  const WIRE_ID_ONLY = new Map([
+    ["lesson_complete", "exerciseId"],
+    ["lesson_start", "exerciseId"]
+  ]);
+  const WIRE_EXERCISE_ID = /^[a-z]+[0-9]+(?:-[a-z0-9]+)+$/;
+
+  /** A value as it arrives through JSON, or null when it cannot be sent at all. */
+  function viaJson(v) {
+    try {
+      return JSON.parse(JSON.stringify(v ?? null));
+    } catch {
+      return null;
+    }
+  }
+
+  /** An id-only event's props cut to its exercise id (none when that is not one); any other event's as raised. */
+  function wireIdOnly(name, props) {
+    const key = WIRE_ID_ONLY.get(name);
+    if (!key) return props;
+    const raw = viaJson(props);
+    const v = raw && typeof raw === "object" && !Array.isArray(raw) ? raw[key] : undefined;
+    return typeof v === "string" && WIRE_EXERCISE_ID.test(v) ? { [key]: v } : {};
+  }
 
   /**
    * A prop's value as the worker keeps it, or undefined when it does not. A number is finite here: the props
@@ -117,6 +150,8 @@
    * @returns {{name: string, props: Object} | null}
    */
   function wireEvent(name, props) {
+    // An id-only event is cut to its id first, then judged like any other: the worker's order (sanitizeEvent)
+    props = wireIdOnly(name, props);
     return WIRE_NAMES.has(name) ? { name, props: wireProps(props) } : null;
   }
 

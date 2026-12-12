@@ -1708,6 +1708,160 @@
       cue: "Trill 1-2-3-4-5-4-3-2-1 on the bubble. The root walks up after each clean pattern and back down at the top.",
       cueEs: "Trina 1-2-3-4-5-4-3-2-1 sobre el burbujeo. La raíz sube tras cada pasada limpia y baja al llegar arriba.",
       metricHints: { patterns: "patternCount" }
+    },
+    /*
+     * Class 2 (docs/65-CLASS-2-INTERMEDIATE.md): six lesson modes in
+     * js/modes/, each in four steps (listen, together, on your own, how was
+     * it?). Every one picks and plays its own notes, so `ownsTarget` and
+     * `noProgression` keep the app's reference and chord loop out of it.
+     */
+    "s29-m-scale": {
+      mode: "classScale",
+      showPitch: true,
+      showHold: false,
+      showLevel: true,
+      pitchChallenge: false,
+      autoPiano: true,
+      autoRecord: false,
+      refPitch: "C3",
+      ownsTarget: true,
+      noProgression: true,
+      ownsMetrics: true,
+      variant: "m",
+      pattern: [0, 2, 4, 5, 7, 5, 4, 2, 0],
+      cue: "Listen, hum along, then hum the scale on M on your own. Soft and even beats loud.",
+      cueEs: "Escucha, tararea con la guía y luego la escala en M tú solo. Suave y parejo vale más que fuerte."
+    },
+    "s30-m-to-ma": {
+      mode: "classScale",
+      showPitch: true,
+      showHold: false,
+      showLevel: true,
+      pitchChallenge: false,
+      autoPiano: true,
+      autoRecord: false,
+      refPitch: "C3",
+      ownsTarget: true,
+      noProgression: true,
+      ownsMetrics: true,
+      variant: "ma",
+      pattern: [0, 2, 4, 5, 7, 5, 4, 2, 0],
+      cue: "Each note starts on M and opens to MA. Open the mouth, keep the pitch.",
+      cueEs: "Cada nota empieza en M y se abre a MA. Abre la boca, conserva la afinación."
+    },
+    "s31-melody-memory": {
+      mode: "melodyMemory",
+      showPitch: true,
+      showHold: false,
+      showLevel: true,
+      pitchChallenge: false,
+      autoPiano: true,
+      autoRecord: false,
+      refPitch: "C3",
+      ownsTarget: true,
+      noProgression: true,
+      ownsMetrics: true,
+      freeRange: true,
+      cue: "Hear the phrase three times, then sing it back on /A/. Two right in a row and it gets harder.",
+      cueEs: "Oye la frase tres veces y cántala de vuelta en /A/. Dos bien seguidas y se vuelve más difícil."
+    },
+    "s32-chord-hold": {
+      mode: "chordHold",
+      showPitch: true,
+      showHold: false,
+      showLevel: true,
+      pitchChallenge: false,
+      autoPiano: true,
+      autoRecord: false,
+      refPitch: "C3",
+      ownsTarget: true,
+      noProgression: true,
+      ownsMetrics: true,
+      freeRange: true,
+      cue: "Your note first; the other voices enter one by one. Stay on yours. Headphones help.",
+      cueEs: "Tu nota primero; las otras voces entran una a una. Quédate en la tuya. Los auriculares ayudan."
+    },
+    "s33-harmony-line": {
+      mode: "harmonyLine",
+      showPitch: true,
+      showHold: false,
+      showLevel: true,
+      pitchChallenge: false,
+      autoPiano: true,
+      autoRecord: false,
+      refPitch: "C3",
+      ownsTarget: true,
+      noProgression: true,
+      ownsMetrics: true,
+      freeRange: true,
+      cue: "The guide sings the melody, you sing the line a third below. Do not join the melody. Headphones give a fairer count.",
+      cueEs: "La guía canta la melodía y tú la línea una tercera más abajo. No te unas a la melodía. Con auriculares se mide mejor."
+    },
+    "s34-i-to-a": {
+      mode: "vowelBridge",
+      showPitch: true,
+      showHold: false,
+      showLevel: true,
+      pitchChallenge: false,
+      autoPiano: true,
+      autoRecord: false,
+      refPitch: "C3",
+      ownsTarget: true,
+      noProgression: true,
+      ownsMetrics: true,
+      cue: "I opens into A on the same note, with no extra volume. Space, not volume.",
+      cueEs: "La I se abre en A en la misma nota, sin volumen de más. Espacio, no volumen."
+    },
+    "s35-twang-ney": {
+      mode: "twangCompare",
+      showPitch: true,
+      showHold: false,
+      showLevel: true,
+      pitchChallenge: false,
+      autoPiano: true,
+      autoRecord: false,
+      refPitch: "C3",
+      ownsTarget: true,
+      noProgression: true,
+      ownsMetrics: true,
+      cue: "Teach the app your neutral Ney, then sing a bright one at the same level. Brighter, not louder.",
+      cueEs: "Enseña a la app tu Ney neutro y luego canta uno brillante al mismo nivel. Más brillo, no más volumen."
+    },
+    "s36-song-line-apply": {
+      mode: "placementAB",
+      showPitch: false,
+      showHold: false,
+      showLevel: true,
+      pitchChallenge: false,
+      // Same reason as s26: a piano on Start would be recorded into one take.
+      autoPiano: false,
+      autoRecord: true,
+      phases: [
+        {
+          label: "Take A · neutral",
+          labelEs: "Toma A · neutra",
+          sec: 60,
+          cue: "Sing your song line the way it comes out. The take starts when you sing and ends after two seconds of quiet.",
+          cueEs: "Canta tu frase como te salga. La toma empieza al cantar y acaba tras dos segundos de silencio."
+        },
+        {
+          label: "Take B · forward",
+          labelEs: "Toma B · adelante",
+          sec: 60,
+          cue: "Same line, same key, same loudness: now with the Ney's forward colour and the I to A space.",
+          cueEs: "La misma frase, tonalidad y volumen: ahora con el color adelante del Ney y el espacio de la I a la A."
+        },
+        {
+          label: "Listen back",
+          labelEs: "Escucha las dos",
+          sec: 60,
+          cue: "Play both at the same level. Keep the one that carries better with less effort.",
+          cueEs: "Escucha las dos al mismo nivel. Quédate con la que llega mejor con menos esfuerzo."
+        }
+      ],
+      cue: "One song line, neutral then forward at the same level, then listen back and keep one.",
+      cueEs: "Una frase de canción, neutra y luego adelante al mismo nivel; luego escucha y quédate con una.",
+      metricHints: {}
     }
   };
 

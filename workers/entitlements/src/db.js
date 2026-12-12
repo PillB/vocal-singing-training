@@ -32,6 +32,15 @@ export const CHECKOUT_REF_TTL_SECONDS = 30 * 86400;
  */
 export const CLOSED_REPORT_RETENTION_SECONDS = 180 * 86400;
 
+/** How long a reconciliation run's row is kept: past a year, so a year can be compared with the last. */
+export const RECONCILE_RUN_RETENTION_SECONDS = 400 * 86400;
+
+/**
+ * How long a Hoja de Reclamación is kept after the later of filing and
+ * answer: two years (DS 011-2011-PCM art. 12) and ninety days. See sweepTargets.
+ */
+export const COMPLAINT_RETENTION_SECONDS = (2 * 365 + 1 + 90) * 86400;
+
 /**
  * Current time in unix seconds.
  * @param {number} [nowSeconds] Injected clock, for tests.
@@ -574,11 +583,18 @@ export const SWEEP_CHUNK_ROWS = 5000;
 /**
  * Statements one table gets per sweep. Three of 5,000 rows is 15,000 a day,
  * above the events table's 10,000-a-day intake cap (events.js
- * EVENTS_DAILY_CAP), so the daily cron keeps up with the busiest table, and
- * nine tables at three each (27, plus the admin route's three of its own)
- * stay inside the free plan's 50 queries an invocation.
+ * EVENTS_DAILY_CAP), so the daily cron keeps up with the busiest table. At
+ * most fifty: they go in one batch (sweepTable).
  */
 export const SWEEP_MAX_CHUNKS = 3;
+
+/**
+ * Queries one table costs a sweep against D1's 50 an invocation: its first
+ * chunk, and one batch for the rest (sweepTable). Fourteen tables are 28,
+ * plus the cron's one or the admin route's three of its own, which leaves
+ * room for nine more tables.
+ */
+export const SWEEP_QUERIES_PER_TABLE = 2;
 
 /** The flag a sweep sets when a table could not be swept. */
 export const SWEEP_FAILED_FLAG = "sweep_failed";
@@ -597,6 +613,8 @@ function sweepTargets(at) {
     // the privacy page says 180 days, and an exposure holds the browser id.
     ["events", "received_at < ?1", at - EVENT_RETENTION_SECONDS],
     ["exposures", "first_at < ?1", at - EVENT_RETENTION_SECONDS],
+    // A voice-type label holds the browser id and what its test measured.
+    ["voice_labels", "at < ?1", at - EVENT_RETENTION_SECONDS],
     ["ingest_daily", "day < ?1", new Date((at - EVENT_RETENTION_SECONDS) * 1000).toISOString().slice(0, 10)],
     // Closed reports only, by `updated_at`: the clock starts when we finished
     // with it, not when it arrived, so a bug that took four months to fix is
@@ -608,36 +626,64 @@ function sweepTargets(at) {
     // same key, from before the ledger moved, was written earlier with the
     // same TTL, so it has expired too and cannot show through.
     ["ledger_kv", "expires_at IS NOT NULL AND expires_at <= ?1", at],
-    // Checkouts the worker opened (checkout.js): 30 days, bound or not. A
-    // bound one's link lives on in license_links; an unbound one is a
-    // checkout nobody paid for.
-    ["checkout_refs", "created_at < ?1", at - CHECKOUT_REF_TTL_SECONDS]
+    // Checkouts the worker opened (checkout.js): 30 days, bound or not, except
+    // the one an account's attempt still holds open. A bound one's link lives
+    // on in license_links; an unbound one is a checkout nobody paid for.
+    ["checkout_refs",
+      "created_at < ?1 AND ref NOT IN (SELECT ref FROM checkout_attempts WHERE state = 'open')",
+      at - CHECKOUT_REF_TTL_SECONDS],
+    // An account's checkout attempt (issue60), untouched as long as its
+    // reference, unless its checkout is still open: Creem's API has no call
+    // to expire a checkout, so the row that keeps a second payable one from
+    // being opened stays until the account's next press asks Creem what
+    // became of it (one row per account at most).
+    ["checkout_attempts", "state <> 'open' AND updated_at < ?1", at - CHECKOUT_REF_TTL_SECONDS],
+    // Hojas de Reclamación: kept at least two years from filing (DS
+    // 011-2011-PCM art. 12), counted here from the LATER of filing and answer,
+    // plus 90 days, so the proof of a timely answer outlives the two years in
+    // which that answer can be questioned. Then deleted: personal data kept
+    // past its purpose is a breach of its own (Ley 29733 art. 8). The year
+    // counters are never swept: a number must not be issued twice.
+    ["complaints", "COALESCE(answered_at, created_at) < ?1", at - COMPLAINT_RETENTION_SECONDS],
+    // The reconciliation's own records (reconcile.js): a run's counts after
+    // 400 days, a finding 180 days after it was resolved. An open finding is
+    // never swept, and neither is `revenue_events`: those are accounting
+    // records, append-only by trigger (revenue.js).
+    ["reconcile_runs", "started_at < ?1", at - RECONCILE_RUN_RETENTION_SECONDS],
+    ["reconcile_findings", "resolved_at IS NOT NULL AND resolved_at < ?1", at - EVENT_RETENTION_SECONDS]
   ];
 }
 
 /**
- * Delete one table's expired rows, a chunk at a time.
+ * Delete one table's expired rows: one chunk, and when that one was full (a
+ * backlog), the run's other chunks together in one batch.
+ *
+ * D1 counts a `db.batch()` as one query against its 50 an invocation on the
+ * free plan, whatever it holds (D1 limits, "Batch limits"). A table therefore
+ * costs at most SWEEP_QUERIES_PER_TABLE queries however many chunks it takes,
+ * and a quiet table one statement; one at a time, each chunk was a query, and
+ * fourteen backlogged tables at three each came to 43 of the 50 (45 from the
+ * admin's route). A batch is one transaction, so a chunk that fails in it
+ * undoes the other, but never another table's (audit SW-1).
  * @param {Object} db D1 database binding.
  * @param {[string, string, number|string]} target From `sweepTargets`.
  * @returns {Promise<{deleted: number, done: boolean}>} Rows deleted, and
  *   whether the table has none left to delete.
  */
 async function sweepTable(db, [table, where, bound]) {
-  let deleted = 0;
-  for (let chunk = 0; chunk < SWEEP_MAX_CHUNKS; chunk += 1) {
-    const result = await db
-      .prepare(
-        `DELETE FROM ${table} WHERE rowid IN (SELECT rowid FROM ${table} WHERE ${where} LIMIT ${SWEEP_CHUNK_ROWS})`
-      )
-      .bind(bound)
-      .run();
-    const n = changedRows(result);
-    deleted += n;
-    if (n < SWEEP_CHUNK_ROWS) {
-      return { deleted, done: true };
-    }
+  const chunk = () =>
+    db
+      .prepare(`DELETE FROM ${table} WHERE rowid IN (SELECT rowid FROM ${table} WHERE ${where} LIMIT ${SWEEP_CHUNK_ROWS})`)
+      .bind(bound);
+  const first = changedRows(await chunk().run());
+  if (first < SWEEP_CHUNK_ROWS) {
+    return { deleted: first, done: true };
   }
-  return { deleted, done: false };
+  if (SWEEP_MAX_CHUNKS < 2) {
+    return { deleted: first, done: false };
+  }
+  const rest = (await db.batch(Array.from({ length: SWEEP_MAX_CHUNKS - 1 }, chunk))).map(changedRows);
+  return { deleted: rest.reduce((sum, n) => sum + n, first), done: rest.some((n) => n < SWEEP_CHUNK_ROWS) };
 }
 
 /**

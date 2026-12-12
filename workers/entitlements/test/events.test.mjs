@@ -25,7 +25,7 @@ import {
   sanitizeEvent,
   sanitizeProps
 } from "../src/events.js";
-import { createAccountEnv, TEST_ORIGIN } from "./fixtures.mjs";
+import { createAccountEnv, TEST_ORIGIN, asGoogleIfAdmin } from "./fixtures.mjs";
 
 const BASE = "https://entitlements.test";
 const CHROME_UA =
@@ -136,6 +136,7 @@ async function signIn(env, email, now) {
   await call(post("/v1/auth/email/start", { email }), env, { now, fetchImpl });
   const verified = await call(post("/v1/auth/email/verify", { email, code }), env, { now: now + 1 });
   assert.equal(verified.status, 200, JSON.stringify(verified.body));
+  await asGoogleIfAdmin(env, verified.body);
   return verified.body.sessionToken;
 }
 
@@ -950,7 +951,9 @@ test("people exposed too recently are left out until their window has passed", a
   assert.deepEqual(primary.arms, []);
   assert.equal(young.body.exposed.length, 2);
 
-  const later = await call(adminGet("/v1/admin/experiments/results?experiment=aa_2026_10", admin), env, {
+  // Five days on, the operator signs in with Google again: admin sessions last 12 hours.
+  const adminLater = await signIn(env, "admin@example.test", NOW + 5 * DAY - 60);
+  const later = await call(adminGet("/v1/admin/experiments/results?experiment=aa_2026_10", adminLater), env, {
     now: NOW + 5 * DAY,
     presets
   });

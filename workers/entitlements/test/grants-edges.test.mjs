@@ -26,7 +26,7 @@ import test from "node:test";
 
 import { resetSchemaMemo } from "../src/db.js";
 import { handleRequest } from "../src/index.js";
-import { createAccountEnv } from "./fixtures.mjs";
+import { createAccountEnv, asGoogleIfAdmin } from "./fixtures.mjs";
 
 const BASE = "https://entitlements.test";
 const T = 1800000000;
@@ -77,6 +77,7 @@ async function signIn(env, email) {
   assert.equal((await call(env, jsonRequest("POST", "/v1/auth/email/start", { email }), { now: T, fetchImpl })).status, 200);
   const verified = await call(env, jsonRequest("POST", "/v1/auth/email/verify", { email, code }), { now: T + 1 });
   assert.equal(verified.status, 200, `${email} signed in`);
+  await asGoogleIfAdmin(env, verified.body);
   return { token: verified.body.sessionToken, id: verified.body.account.id };
 }
 
@@ -381,7 +382,7 @@ test("an admin's note on a grant is cut to 200 characters once, and every view s
 
   const listed = await call(env, jsonRequest("GET", "/v1/admin/grants", undefined, admin.token), { now: T + 20 });
   assert.deepEqual(listed.body.grants.map((g) => g.note), [kept], "the admin's list of every grant");
-  const looked = await call(env, jsonRequest("GET", "/v1/admin/account?email=tester%40example.test", undefined, admin.token), { now: T + 20 });
+  const looked = await call(env, jsonRequest("POST", "/v1/admin/account", { email: "tester@example.test" }, admin.token), { now: T + 20 });
   assert.deepEqual(looked.body.grants.map((g) => g.note), [kept], "the account lookup");
 
   const stored = await env.DB.prepare("SELECT note, issued_by FROM grants").first();
@@ -469,9 +470,9 @@ test("two admins revoking one grant at once: the second is shown the whole grant
 
   let first = null;
   const race = landsBefore(env.DB, /^UPDATE grants SET revoked_at/, async () => {
-    first = await call(env, jsonRequest("POST", "/v1/admin/grants/revoke", { grantId }, boss.token), { now: T + 50 });
+    first = await call(env, jsonRequest("POST", "/v1/admin/grants/revoke", { grantId, reason: "tester left" }, boss.token), { now: T + 50 });
   });
-  const second = await call({ ...env, DB: race.db }, jsonRequest("POST", "/v1/admin/grants/revoke", { grantId }, admin.token), { now: T + 100 });
+  const second = await call({ ...env, DB: race.db }, jsonRequest("POST", "/v1/admin/grants/revoke", { grantId, reason: "tester left" }, admin.token), { now: T + 100 });
   assert.equal(race.seen.ran, true, "control: the boss's revoke landed between this one's read and its write");
   assert.deepEqual([first.status, first.body.grant.revokedAt], [200, T + 50], "control: and it was the boss's that took");
 

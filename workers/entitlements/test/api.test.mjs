@@ -15,7 +15,7 @@ import { resetSchemaMemo } from "../src/db.js";
 import { clearGoogleJwksCache } from "../src/google.js";
 import { verifyLicenseToken } from "../src/license.js";
 import { putEntitlement, putClaimIndex } from "../src/store.js";
-import { createAccountEnv, createEntitlement, TEST_ORIGIN } from "./fixtures.mjs";
+import { createAccountEnv, createEntitlement, TEST_ORIGIN, asGoogleIfAdmin, markGoogleSession } from "./fixtures.mjs";
 
 const BASE = "https://entitlements.test";
 
@@ -99,6 +99,7 @@ async function signInByEmail(env, email, now) {
     { now: now + 1 }
   );
   assert.equal(verified.status, 200, JSON.stringify(verified.body));
+  await asGoogleIfAdmin(env, verified.body);
   return { token: verified.body.sessionToken, body: verified.body };
 }
 
@@ -353,8 +354,11 @@ test("a member cannot reach any admin route", async () => {
     ["POST", "/v1/admin/gift-codes/revoke", { code: "VOCAL-AAAA-AAAA" }],
     ["POST", "/v1/admin/grants", { email: "victim@example.test", days: 3650 }],
     ["GET", "/v1/admin/grants", undefined],
-    ["POST", "/v1/admin/grants/revoke", { grantId: "grant_x" }],
-    ["GET", "/v1/admin/account?email=victim@example.test", undefined],
+    ["POST", "/v1/admin/grants/revoke", { grantId: "grant_x", reason: "testing" }],
+    ["POST", "/v1/admin/account", { email: "victim@example.test" }],
+    ["POST", "/v1/admin/accounts/disable", { email: "victim@example.test", reason: "testing" }],
+    ["POST", "/v1/admin/accounts/enable", { email: "victim@example.test", reason: "testing" }],
+    ["GET", "/v1/admin/audit", undefined],
     ["GET", "/v1/admin/reports", undefined],
     ["POST", "/v1/admin/reports/update", { reference: "VS-ABCDEFGHJK", status: "fixed" }],
     ["POST", "/v1/admin/sweep", {}]
@@ -388,7 +392,10 @@ test("admin grants months by email, then takes them back", async () => {
   assert.equal(tester.body.entitlement.source, "gift");
 
   const revoked = await call(
-    req("POST", "/v1/admin/grants/revoke", { token: admin.token, body: { grantId: granted.body.grant.id } }),
+    req("POST", "/v1/admin/grants/revoke", {
+      token: admin.token,
+      body: { grantId: granted.body.grant.id, reason: "round over" }
+    }),
     env,
     { now: NOW + 30 }
   );
@@ -415,7 +422,7 @@ test("granting the same person again is just another row", async () => {
     assert.equal(granted.status, 200);
   }
   const looked = await call(
-    req("GET", "/v1/admin/account?email=friend@example.test", { token: admin.token }),
+    req("POST", "/v1/admin/account", { token: admin.token, body: { email: "friend@example.test" } }),
     env,
     { now: NOW + 20 }
   );
@@ -427,7 +434,7 @@ test("admin lookup reports an unknown email rather than inventing one", async ()
   const env = freshEnv();
   const admin = await signInByEmail(env, "admin@example.test", NOW);
   const missing = await call(
-    req("GET", "/v1/admin/account?email=nobody@example.test", { token: admin.token }),
+    req("POST", "/v1/admin/account", { token: admin.token, body: { email: "nobody@example.test" } }),
     env,
     { now: NOW + 10 }
   );
@@ -752,7 +759,13 @@ test("the admin role follows today's ADMIN_EMAILS, not the one stored at first s
   env.ADMIN_EMAILS = "admin@example.test, Late-Admin@example.test";
   const promoted = await call(req("GET", "/v1/me", { token: late.token }), env, { now: NOW + 10 });
   assert.equal(promoted.body.account.role, "admin", "the site shows the tools the routes already allow");
-  const allowed = await call(req("GET", "/v1/admin/gift-codes", { token: late.token }), env, { now: NOW + 11 });
+  // Promoted, but this session came from an emailed code: admin work needs a
+  // fresh Google sign-in, so the list change alone does not open the routes.
+  const emailOnly = await call(req("GET", "/v1/admin/gift-codes", { token: late.token }), env, { now: NOW + 11 });
+  assert.equal(emailOnly.status, 401);
+  assert.equal(emailOnly.body.reason, "reauth_required");
+  await markGoogleSession(env, late.token);
+  const allowed = await call(req("GET", "/v1/admin/gift-codes", { token: late.token }), env, { now: NOW + 12 });
   assert.equal(allowed.status, 200);
 
   // Taken off the list again: the stored row still says admin, the answer must not.
@@ -776,7 +789,7 @@ test("admin lookup says whether, how and when the person has signed in", async (
     { now: NOW + 10 }
   );
   const before = await call(
-    req("GET", "/v1/admin/account?email=friend@example.test", { token: admin.token }),
+    req("POST", "/v1/admin/account", { token: admin.token, body: { email: "friend@example.test" } }),
     env,
     { now: NOW + 20 }
   );
@@ -786,7 +799,7 @@ test("admin lookup says whether, how and when the person has signed in", async (
 
   const friend = await signInByEmail(env, "friend@example.test", NOW + 100);
   const after = await call(
-    req("GET", "/v1/admin/account?email=Friend@Example.test", { token: admin.token }),
+    req("POST", "/v1/admin/account", { token: admin.token, body: { email: "Friend@Example.test" } }),
     env,
     { now: NOW + 200 }
   );
@@ -799,7 +812,7 @@ test("admin lookup says whether, how and when the person has signed in", async (
     now: NOW + 300
   });
   const out = await call(
-    req("GET", "/v1/admin/account?email=friend@example.test", { token: admin.token }),
+    req("POST", "/v1/admin/account", { token: admin.token, body: { email: "friend@example.test" } }),
     env,
     { now: NOW + 400 }
   );
@@ -822,14 +835,20 @@ test("an admin can see who holds Pro we handed out, and which kind", async () =>
   assert.equal(friend.body.grant.openEnded, false);
   const taken = await give("expartner@example.test", { days: 30 }, NOW + 30);
   await call(
-    req("POST", "/v1/admin/grants/revoke", { token: admin.token, body: { grantId: taken.body.grant.id } }),
+    req("POST", "/v1/admin/grants/revoke", {
+      token: admin.token,
+      body: { grantId: taken.body.grant.id, reason: "partnership ended" }
+    }),
     env,
     { now: NOW + 40 }
   );
   const over = await give("lapsed@example.test", { days: 1 }, NOW + 50);
   const later = NOW + 10 * DAY;
+  // Ten days on, the morning's Google session is past its 12 hours; the
+  // operator signs in again before reading the list.
+  const reader = await signInByEmail(env, "admin@example.test", later);
 
-  const all = await call(req("GET", "/v1/admin/grants", { token: admin.token }), env, { now: later });
+  const all = await call(req("GET", "/v1/admin/grants", { token: reader.token }), env, { now: later });
   assert.equal(all.status, 200, JSON.stringify(all.body));
   // Newest first, and every row names the address rather than an account id.
   assert.deepEqual(
@@ -844,23 +863,23 @@ test("an admin can see who holds Pro we handed out, and which kind", async () =>
   assert.equal(all.body.counts.trial.active, 0);
 
   // The filters are the two questions an operator actually asks.
-  const comps = await call(req("GET", "/v1/admin/grants?kind=comp", { token: admin.token }), env, { now: later });
+  const comps = await call(req("GET", "/v1/admin/grants?kind=comp", { token: reader.token }), env, { now: later });
   assert.deepEqual(comps.body.grants.map((g) => g.email), ["tester@example.test"]);
   assert.equal(comps.body.grants[0].openEnded, true);
 
-  const live = await call(req("GET", "/v1/admin/grants?state=active", { token: admin.token }), env, { now: later });
+  const live = await call(req("GET", "/v1/admin/grants?state=active", { token: reader.token }), env, { now: later });
   assert.deepEqual(
     live.body.grants.map((g) => g.email).sort(),
     ["friend@example.test", "tester@example.test"]
   );
-  const gone = await call(req("GET", "/v1/admin/grants?state=revoked", { token: admin.token }), env, { now: later });
+  const gone = await call(req("GET", "/v1/admin/grants?state=revoked", { token: reader.token }), env, { now: later });
   assert.deepEqual(gone.body.grants.map((g) => g.email), ["expartner@example.test"]);
-  const done = await call(req("GET", "/v1/admin/grants?state=expired", { token: admin.token }), env, { now: later });
+  const done = await call(req("GET", "/v1/admin/grants?state=expired", { token: reader.token }), env, { now: later });
   assert.deepEqual(done.body.grants.map((g) => g.email), ["lapsed@example.test"]);
   assert.ok(over.body.grant.id);
 
   // And it pages by key, so no row is repeated or skipped at a boundary.
-  const first = await call(req("GET", "/v1/admin/grants?limit=2", { token: admin.token }), env, { now: later });
+  const first = await call(req("GET", "/v1/admin/grants?limit=2", { token: reader.token }), env, { now: later });
   assert.equal(first.body.grants.length, 2);
   assert.equal(first.body.more, true);
   const last = first.body.grants[1];
@@ -871,7 +890,7 @@ test("an admin can see who holds Pro we handed out, and which kind", async () =>
     req(
       "GET",
       `/v1/admin/grants?limit=2&before=${last.createdAt}&beforeId=${encodeURIComponent(last.id)}`,
-      { token: admin.token }
+      { token: reader.token }
     ),
     env,
     { now: later }

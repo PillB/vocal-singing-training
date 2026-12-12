@@ -44,7 +44,7 @@ import { EVENTS_DAILY_CAP } from "../src/events.js";
 import { clearGoogleJwksCache, fetchGoogleJwks } from "../src/google.js";
 import worker, { handleRequest } from "../src/index.js";
 import { SCHEMA_STATEMENTS, SCHEMA_VERSION } from "../src/schema.js";
-import { TEST_ORIGIN, createAccountEnv } from "./fixtures.mjs";
+import { TEST_ORIGIN, createAccountEnv, asGoogleIfAdmin } from "./fixtures.mjs";
 
 const BASE = "https://entitlements.test";
 const DAY = 86400;
@@ -104,6 +104,7 @@ async function signIn(env, email, now) {
   const code = await askForCode(env, email, now);
   const res = await call(env, jsonRequest("POST", "/v1/auth/email/verify", { email, code }), { now: now + 1 });
   assert.equal(res.status, 200, JSON.stringify(res.body));
+  await asGoogleIfAdmin(env, res.body);
   return { token: res.body.sessionToken, expiresAt: res.body.expiresAt };
 }
 
@@ -660,11 +661,11 @@ test("a run after days without one deletes no more events than D1's daily write 
 test("a sweep with every table backlogged stays inside D1's 50 queries an invocation, from the cron and from the admin's route", async () => {
   // Cloudflare's D1 limits table, row "Queries per Worker invocation (read
   // subrequest limits)": "1000 (Workers Paid) / 50 (Free)". db.js plans for
-  // it, fourteen tables at three statements each (ten until the Libro de
+  // it, sixteen tables (fourteen, then the admin audit log and the record of
+  // which sessions came from Google) at two queries each (ten until the Libro de
   // Reclamaciones' complaints, the reconciliation's two, runs and resolved
   // findings, and the voice-type finder's labels joined them). The cron adds one query of its own (the schema
-  // check); POST /v1/admin/sweep adds three (the session lookup, its
-  // last_seen write, the schema check). At seven chunks a table the cron
+  // check); POST /v1/admin/sweep adds seven, counted below. At seven chunks a table the cron
   // asked for 57; D1 refuses everything past the fiftieth, so ledger_kv was
   // never swept and the sweep_failed flag
   // could only reach KV. At six the cron fit (49) but the admin's sweep, at
@@ -675,6 +676,11 @@ test("a sweep with every table backlogged stays inside D1's 50 queries an invoca
   const cron = backloggedEverywhere(env.DB);
   await worker.scheduled({ cron: "17 9 * * *" }, { ...env, DB: cron.db });
   resetSchemaMemo();
+  // Measured on the admin's second request of the hour, the dearer case: the
+  // first request starts the rate-limit window in one write, every later one
+  // reads it, finds it current and adds one.
+  const warmUp = await call(env, jsonRequest("GET", "/v1/admin/gift-codes", undefined, bearer(admin.token)), { now: T + 5 });
+  assert.equal(warmUp.status, 200, JSON.stringify(warmUp.body));
   const byAdmin = backloggedEverywhere(env.DB);
   const res = await call({ ...env, DB: byAdmin.db }, jsonRequest("POST", "/v1/admin/sweep", {}, bearer(admin.token)), { now: T + 10 });
   assert.equal(res.status, 200, JSON.stringify(res.body));
@@ -696,15 +702,20 @@ test("a sweep with every table backlogged stays inside D1's 50 queries an invoca
   await sweepExpired(unbounded.db, T, undefined, { writeBudget: Infinity });
   const tables = Object.keys(unbounded.seen.deletes).length;
   assert.equal(unbounded.seen.queries, tables * SWEEP_QUERIES_PER_TABLE, "two queries a table");
-  const adminQueries = 3 + unbounded.seen.queries;
+  // The admin's route: seven of its own (the schema check, the session and
+  // account lookups, the rate limit's read, its window write that is a no-op
+  // inside the hour, its increment, and the gate's one logged decision), and
+  // two a table, which must still leave room for five more tables.
+  const adminQueries = 7 + unbounded.seen.queries;
   assert.ok(50 - adminQueries >= 5 * SWEEP_QUERIES_PER_TABLE, `room for five more tables from the admin's route: ${adminQueries} of 50`);
   // And no batch past fifty statements, whatever SWEEP_MAX_CHUNKS becomes.
   assert.ok(unbounded.seen.batches.length >= tables, `a batch per backlogged table: ${JSON.stringify(unbounded.seen.batches)}`);
   assert.ok(unbounded.seen.batches.every((n) => n <= 50), `batches of ${JSON.stringify(unbounded.seen.batches)} statements`);
   // Control: the backlog reached every table, and every table went past its first chunk.
   assert.deepEqual(Object.keys(unbounded.seen.deletes).sort(), [
-    "checkout_attempts", "checkout_refs", "complaints", "events", "exposures", "ingest_daily", "ledger_kv",
-    "login_codes", "rate_limits", "reconcile_findings", "reconcile_runs", "reports", "sessions", "voice_labels"
+    "admin_audit", "checkout_attempts", "checkout_refs", "complaints", "events", "exposures", "ingest_daily",
+    "ledger_kv", "login_codes", "rate_limits", "reconcile_findings", "reconcile_runs", "reports", "session_methods",
+    "sessions", "voice_labels"
   ]);
   assert.ok(Object.values(unbounded.seen.deletes).every((n) => n === SWEEP_MAX_CHUNKS), JSON.stringify(unbounded.seen.deletes));
   for (const { seen } of [cron, byAdmin]) {

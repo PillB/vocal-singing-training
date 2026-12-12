@@ -20,6 +20,7 @@ import {
   createSession,
   ensureAccount,
   getAccountByEmail,
+  getAccountById,
   getAccountByIdentity,
   identitySubjects,
   isAdmin,
@@ -39,10 +40,9 @@ import {
   TRIAL_ARMS,
   countGrants,
   createGiftCode,
-  createGrant,
+  prepareGrant,
   linkLicense,
   listAllGrants,
-  listGrants,
   redeemGiftCode,
   resolveEntitlement,
   revokeGiftCode,
@@ -56,6 +56,24 @@ import {
   trialSeconds
 } from "./grants.js";
 import { googleConfigured, verifyGoogleIdToken } from "./google.js";
+import {
+  ADMIN_RATE_LIMIT,
+  adminGate,
+  audit,
+  auditStatement,
+  grantForRequest,
+  hasSignedIn,
+  onSignIn,
+  readReason,
+  readRequestId,
+  recordSessionMethod
+} from "./admin-safety.js";
+import {
+  handleAdminAudit,
+  handleAdminDisableAccount,
+  handleAdminEnableAccount,
+  handleAdminLookupAccount
+} from "./admin-api.js";
 import { buildTokenPayload, isLicenseIdShape, signPayload } from "./license.js";
 import { claimAsPayer, payerProofFor } from "./payers.js";
 import { CLAIMABLE_PROVIDERS, MP_CLAIM_DEPLOYMENT_LIMIT, MP_CLAIM_IP_LIMIT } from "./limits.js";
@@ -413,6 +431,8 @@ export async function handleEmailVerify(request, env, deps) {
     // switched-off account gets nothing to hold on to (red team AUTHN-2).
     return json({ ok: false, reason: "disabled" }, 403, cors);
   }
+  // Gifts handed to an address before anyone signed in start counting now.
+  await onSignIn(env.DB, account.id, at);
   await recordIdentity(env.DB, account.id, "email", email, at);
   const payload = await buildMePayload(env, account, at);
   const session = await startSessionWithCode(env.DB, checked.codeId, account.id, at);
@@ -461,6 +481,7 @@ async function googleAccount(env, identity, at) {
   if (isDisabled(account)) {
     return { ok: false, status: 403, reason: "disabled" };
   }
+  await onSignIn(env.DB, account.id, at);
   await recordIdentity(env.DB, account.id, "google", identity.subject, at);
   return { ok: true, account };
 }
@@ -501,6 +522,8 @@ export async function handleGoogleSignIn(request, env, deps) {
   }
   const { account } = resolved;
   const session = await createSession(env.DB, account.id, at);
+  // Only a fresh Google session can do admin work (admin-safety.js).
+  await recordSessionMethod(env.DB, session.sessionId, "google", at);
   const payload = await buildMePayload(env, account, at);
   return json({ ...payload, sessionToken: session.token, expiresAt: session.expiresAt }, 200, cors);
 }
@@ -929,10 +952,40 @@ export async function requireAdmin(env, request, at) {
   if (!auth.ok) {
     return { ok: false, reason: auth.reason, status: 401 };
   }
+  const action = adminAction(request);
+  const actor = auth.account.id;
+  // Counted first, for members too, so refusals use the budget: a member
+  // knocking on admin routes writes at most 120 "forbidden" rows an hour, and
+  // a stolen admin session cannot list or mint faster than that either. A
+  // refusal for rate is not audited, or the log would be the flood.
+  const limited = await hitRateLimit(env.DB, `admin:${actor}`, ...ADMIN_RATE_LIMIT, at);
+  if (!limited.ok) {
+    return { ok: false, reason: "rate_limited", status: 429 };
+  }
   if (!isAdmin(auth.account, env)) {
+    await audit(env.DB, { actor, action, status: "forbidden" }, at);
     return { ok: false, reason: "forbidden", status: 403 };
   }
+  const problem = await adminGate(env.DB, { actor, action, sessionId: auth.session && auth.session.id }, at);
+  if (problem) {
+    return { ok: false, reason: problem, status: 401 };
+  }
   return { ok: true, account: auth.account };
+}
+
+/**
+ * "METHOD /path" for the audit log, never the query string (it can hold an email).
+ * @param {Request} request Incoming request.
+ * @returns {string} Action label.
+ */
+function adminAction(request) {
+  let path = "";
+  try {
+    path = new URL(request.url).pathname;
+  } catch {
+    path = "?";
+  }
+  return `${request.method} ${path}`;
 }
 
 /**
@@ -969,6 +1022,7 @@ export async function handleAdminCreateGiftCode(request, env, deps) {
     },
     at
   );
+  await audit(env.DB, { actor: admin.account.id, action: "gift_code.create", target: created.code, status: "ok", detail: `${asked.days}d x${created.maxRedemptions}` }, at);
   return json({ ok: true, giftCode: created }, 200, cors);
 }
 
@@ -991,6 +1045,7 @@ export async function handleAdminRevokeGiftCode(request, env, deps) {
     return json({ ok: false, reason: parsed.reason }, 400, cors);
   }
   const revoked = await revokeGiftCode(env.DB, parsed.body.code, at);
+  await audit(env.DB, { actor: admin.account.id, action: "gift_code.revoke", target: String(parsed.body.code || "").slice(0, 40), status: revoked.ok ? revoked.reason || "ok" : revoked.reason }, at);
   if (!revoked.ok) {
     return json({ ok: false, reason: revoked.reason }, revoked.reason === "not_found" ? 404 : 400, cors);
   }
@@ -1065,22 +1120,63 @@ export async function handleAdminCreateGrant(request, env, deps) {
   if (!asked.ok) {
     return json({ ok: false, reason: "bad_days" }, 400, cors);
   }
-  const days = asked.days;
+  const requestId = readRequestId(parsed.body.requestId);
+  const earlier = await grantForRequest(env.DB, admin.account.id, requestId);
+  if (earlier) {
+    return giveAnswer(env, deps, earlier, at, { repeated: true });
+  }
   const { account } = await ensureAccount(env.DB, email, { adminEmails: adminEmails(env) }, at);
-  const grant = await createGrant(
+  const kind = parsed.body.kind === "comp" ? "comp" : "gift";
+  const { row, statement } = prepareGrant(
     env.DB,
-    {
-      accountId: account.id,
-      kind: parsed.body.kind === "comp" ? "comp" : "gift",
-      plan: parsed.body.plan,
-      days,
-      source: "admin",
-      note: parsed.body.note,
-      issuedBy: admin.account.id
-    },
+    { accountId: account.id, kind, plan: parsed.body.plan, days: asked.days, source: "admin", note: parsed.body.note, issuedBy: admin.account.id },
     at
   );
-  return json({ ok: true, account: publicAccountFor(account, env), grant: toPublicGrant(grant, at) }, 200, cors);
+  // One batch, one transaction: the grant and its audit row land together or
+  // not at all, and the audit row carries the request id whose unique index
+  // turns a racing duplicate into a failed batch rather than a second grant.
+  const logged = auditStatement(
+    env.DB,
+    { actor: admin.account.id, action: "grant.create", target: account.id, ref: row.id, requestId, status: "ok", detail: `${kind} ${asked.days}d` },
+    at
+  );
+  try {
+    await env.DB.batch([statement, logged]);
+  } catch (error) {
+    // The same key won a race with this request: answer with its grant.
+    const raced = await grantForRequest(env.DB, admin.account.id, requestId);
+    if (!raced) {
+      throw error;
+    }
+    return giveAnswer(env, deps, raced, at, { repeated: true });
+  }
+  return giveAnswer(env, deps, row, at, { repeated: false, account });
+}
+
+/**
+ * The answer to "give Pro": the grant, its account, and whether the clock is
+ * waiting for the person's first sign-in.
+ * @param {Object} env Worker env bindings.
+ * @param {Object} deps Injectables `{json, cors}`.
+ * @param {Object} row Grant row.
+ * @param {number} at Unix seconds.
+ * @param {{repeated: boolean, account?: Object}} extra Context.
+ * @returns {Promise<Response>} Response.
+ */
+async function giveAnswer(env, deps, row, at, extra) {
+  const account = extra.account || (await getAccountById(env.DB, row.account_id));
+  const pendingActivation = !(await hasSignedIn(env.DB, row.account_id));
+  return deps.json(
+    {
+      ok: true,
+      account: account ? publicAccountFor(account, env) : null,
+      grant: toPublicGrant(row, at),
+      pendingActivation,
+      repeated: extra.repeated
+    },
+    200,
+    deps.cors
+  );
 }
 
 /**
@@ -1148,7 +1244,16 @@ export async function handleAdminRevokeGrant(request, env, deps) {
   if (!parsed.ok) {
     return json({ ok: false, reason: parsed.reason }, 400, cors);
   }
-  const revoked = await revokeGrant(env.DB, String(parsed.body.grantId || ""), admin.account.id, at);
+  const why = readReason(parsed.body.reason);
+  if (!why.ok) {
+    return json({ ok: false, reason: "reason_required" }, 400, cors);
+  }
+  const grantId = String(parsed.body.grantId || "").slice(0, 80);
+  const revoked = await revokeGrant(env.DB, grantId, admin.account.id, at);
+  const status = revoked.ok ? revoked.reason || "ok" : revoked.reason;
+  // Filed under the person's account, so their lookup shows who took Pro away and why.
+  const target = revoked.grant ? revoked.grant.account_id : null;
+  await audit(env.DB, { actor: admin.account.id, action: "grant.revoke", target, ref: grantId, status, detail: why.reason }, at);
   if (!revoked.ok) {
     return json({ ok: false, reason: revoked.reason }, 404, cors);
   }
@@ -1190,47 +1295,6 @@ export async function signInSummary(db, accountId, at) {
     lastSeenAt: lastSeen,
     activeSessions: Number((sessions && sessions.active) || 0)
   };
-}
-
-/**
- * GET /v1/admin/account?email= — look somebody up and see everything they hold.
- * @param {Request} request Incoming request.
- * @param {Object} env Worker env bindings.
- * @param {URL} url Parsed URL.
- * @param {Object} deps Injectables.
- * @returns {Promise<Response>} Response.
- */
-export async function handleAdminLookupAccount(request, env, url, deps) {
-  const { json, cors } = deps;
-  const at = nowSec(deps.now);
-  const admin = await requireAdmin(env, request, at);
-  if (!admin.ok) {
-    return json({ ok: false, reason: admin.reason }, admin.status, cors);
-  }
-  const account = await getAccountByEmail(env.DB, url.searchParams.get("email"));
-  if (!account) {
-    return json({ ok: false, reason: "not_found" }, 404, cors);
-  }
-  const resolution = await resolveEntitlement(env.DB, ledgerReader(env), account.id, at);
-  const grants = await listGrants(env.DB, account.id, { includeRevoked: true, limit: 200 });
-  return json(
-    {
-      ok: true,
-      account: publicAccountFor(account, env),
-      entitlement: {
-        pro: resolution.pro,
-        plan: resolution.plan,
-        status: resolution.status,
-        source: resolution.source,
-        periodEnd: resolution.periodEnd
-      },
-      grants: grants.map((row) => toPublicGrant(row, at)),
-      paid: resolution.paid,
-      signIns: await signInSummary(env.DB, account.id, at)
-    },
-    200,
-    cors
-  );
 }
 
 /**
@@ -1315,7 +1379,11 @@ const ACCOUNT_ROUTES = new Map([
     accountRoute("GET, POST", { POST: withoutUrl(handleAdminCreateGrant), GET: handleAdminListGrants })
   ],
   ["/v1/admin/grants/revoke", accountRoute("POST", { POST: withoutUrl(handleAdminRevokeGrant) })],
-  ["/v1/admin/account", accountRoute("GET", { GET: handleAdminLookupAccount })],
+  // POST, so the address is in the body and never in a URL or a log line.
+  ["/v1/admin/account", accountRoute("POST", { POST: withoutUrl(handleAdminLookupAccount) })],
+  ["/v1/admin/accounts/disable", accountRoute("POST", { POST: withoutUrl(handleAdminDisableAccount) })],
+  ["/v1/admin/accounts/enable", accountRoute("POST", { POST: withoutUrl(handleAdminEnableAccount) })],
+  ["/v1/admin/audit", accountRoute("GET", { GET: handleAdminAudit })],
   ["/v1/admin/sweep", accountRoute("POST", { POST: withoutUrl(handleAdminSweep) })]
 ]);
 

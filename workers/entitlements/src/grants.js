@@ -321,6 +321,19 @@ export async function createGrant(db, input, now) {
 }
 
 /**
+ * A grant row and the statement that would store it, for a caller that writes
+ * it in one batch with other rows (the admin audit and idempotency key).
+ * @param {Object} db D1 binding.
+ * @param {Object} input As for `createGrant`.
+ * @param {number} [now] Injected clock.
+ * @returns {{row: Object, statement: Object}} Row and statement; nothing written.
+ */
+export function prepareGrant(db, input, now) {
+  const row = grantRow(input, nowSec(now));
+  return { row, statement: insertGrant(db, row) };
+}
+
+/**
  * The row a grant would be stored as, with a fresh id, before anything is written.
  * @param {Object} input As for `createGrant`.
  * @param {number} at Unix seconds.

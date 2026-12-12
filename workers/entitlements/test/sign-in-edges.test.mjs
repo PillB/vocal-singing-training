@@ -32,7 +32,7 @@ import test from "node:test";
 import { ensureAccount, recordIdentity } from "../src/accounts.js";
 import { resetSchemaMemo } from "../src/db.js";
 import { handleRequest } from "../src/index.js";
-import { createAccountEnv } from "./fixtures.mjs";
+import { asGoogleIfAdmin, createAccountEnv } from "./fixtures.mjs";
 
 const BASE = "https://entitlements.test";
 const T = 1800000000;
@@ -108,6 +108,8 @@ async function signIn(env, email, now) {
   const code = await emailedCode(env, email, now);
   const verified = await call(env, verify(email, code), now + 1);
   assert.equal(verified.status, 200, `${email} signed in`);
+  // Admin work needs a Google session; record this one as such for admins.
+  await asGoogleIfAdmin(env, verified.body);
   return verified.body;
 }
 
@@ -252,9 +254,9 @@ async function plantBacklog(env) {
     INSERT INTO rate_limits (bucket, count, window_start) SELECT 'old:' || i, 1, 1 FROM n`);
 }
 
-/** An admin's GET /v1/admin/account for one address. */
+/** An admin's POST /v1/admin/account for one address. */
 function lookup(token, email) {
-  return request("GET", `/v1/admin/account?email=${encodeURIComponent(email)}`, undefined, token);
+  return request("POST", "/v1/admin/account", { email }, token);
 }
 
 /** An admin's POST /v1/admin/sweep. */
@@ -272,7 +274,7 @@ function sweepVerdict(answer) {
 test("a refused sign-in code creates no account and records no sign-in method", async () => {
   // The account and the identity are written only after the code is checked.
   // Written before, a stranger with no code at all could make support's
-  // lookup lie. GET /v1/admin/account would find an account for an address
+  // lookup lie. POST /v1/admin/account would find an account for an address
   // nobody ever signed in as, and list an "email" sign-in that nobody made
   // for somebody who has only ever used Google. That list is how support
   // answers "I signed in and don't see Pro", so the answer would be wrong.

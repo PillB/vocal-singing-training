@@ -22,7 +22,7 @@ import {
   sanitizeReport
 } from "../src/reports.js";
 import { ipBucketKey } from "../src/events.js";
-import { createAccountEnv, TEST_ORIGIN } from "./fixtures.mjs";
+import { createAccountEnv, TEST_ORIGIN, asGoogleIfAdmin } from "./fixtures.mjs";
 
 const BASE = "https://entitlements.test";
 
@@ -118,6 +118,7 @@ async function signIn(env, email, now) {
     now: now + 1
   });
   assert.equal(verified.status, 200, JSON.stringify(verified.body));
+  await asGoogleIfAdmin(env, verified.body);
   return { token: verified.body.sessionToken, body: verified.body };
 }
 

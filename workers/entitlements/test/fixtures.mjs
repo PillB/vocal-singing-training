@@ -143,3 +143,39 @@ export function createAccountEnv(overrides) {
     ...(overrides || {})
   };
 }
+
+/**
+ * Treat an admin's emailed-code session as if it had been opened by Google.
+ *
+ * Admin routes need a Google sign-in under twelve hours old (admin-safety.js).
+ * Most tests sign their admin in by emailed code because that path needs no
+ * signed Google token; this marks that one session as a Google session, dated
+ * when the session was opened, and only when the account is an admin. The
+ * tests of the rule itself (admin-safety.test.mjs) drive the real Google
+ * route, and show that an emailed-code session without this mark is refused.
+ *
+ * @param {Object} env Env with `DB`.
+ * @param {Object} body The sign-in answer: `sessionToken` and `account.role`.
+ * @returns {Promise<void>} Resolves once marked (or skipped for a member).
+ */
+export async function asGoogleIfAdmin(env, body) {
+  if (!body || !body.sessionToken || !body.account || body.account.role !== "admin") {
+    return;
+  }
+  await markGoogleSession(env, body.sessionToken);
+}
+
+// Records that a session came from a Google sign-in, as handleGoogleSignIn
+// does, so admin tests need not stand up a fake Google key set each time.
+// One test in admin-safety.test.mjs drives the real Google route instead.
+export async function markGoogleSession(env, sessionToken) {
+  const digest = await webcrypto.subtle.digest("SHA-256", new TextEncoder().encode(sessionToken));
+  const hash = Buffer.from(digest).toString("hex");
+  const session = await env.DB.prepare("SELECT id, created_at FROM sessions WHERE token_hash = ?1").bind(hash).first();
+  if (!session) {
+    throw new Error("markGoogleSession: no session for that token");
+  }
+  await env.DB.prepare("INSERT OR IGNORE INTO session_methods (session_id, method, created_at) VALUES (?1, 'google', ?2)")
+    .bind(session.id, session.created_at)
+    .run();
+}

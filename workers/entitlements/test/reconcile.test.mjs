@@ -430,6 +430,39 @@ test("the health probe says stale when no run has finished for two days, and pen
   assert.deepEqual(await probe(none, NOW), { status: 200, reconcile: "skipped" });
 });
 
+test("an admin's run: 409 with no provider's key and nothing written, 200 with one, 429 past six an hour", async () => {
+  // Found on the first deploy (vocal-studio, no payment keys): the probe said
+  // "skipped" as tested above, but nothing held the route's own answer.
+  const services = fakeServices();
+  const none = { ...creemEnv(), CREEM_API_KEY: "" };
+  const noneAdmin = await signIn(none, services, "admin@example.test", NOW);
+  const refused = await call(req("POST", "/v1/admin/reconcile", { token: noneAdmin }), none, { now: NOW + 10 });
+  assert.equal(refused.status, 409, JSON.stringify(refused.body));
+  assert.deepEqual(refused.body, { ok: false, reason: "no_provider_configured" });
+  const noRuns = await none.DB.prepare("SELECT COUNT(*) AS n FROM reconcile_runs").first();
+  assert.equal(noRuns.n, 0, "a run with nothing to read was recorded");
+  // CONTROL: the same admin route with Creem's key runs, records who started it, and answers 200.
+  const env = creemEnv();
+  await buy(env);
+  const admin = await signIn(env, services, "admin@example.test", NOW + 30);
+  const creem = fakeCreem({ subscriptions: [creemSub()], transactions: [creemTxn()] });
+  const ran = await call(req("POST", "/v1/admin/reconcile", { token: admin }), env, { now: NOW + DAY, fetchImpl: creem.fetchImpl });
+  assert.equal(ran.status, 200, JSON.stringify(ran.body));
+  assert.equal(ran.body.status, "ok");
+  const row = await env.DB.prepare("SELECT started_by, status FROM reconcile_runs WHERE id = ?1").bind(ran.body.runId).first();
+  assert.deepEqual({ ...row }, { started_by: "admin", status: "ok" });
+  // Six an hour: five more go through, the seventh is refused and nothing more reaches Creem.
+  for (let i = 1; i < 6; i++) {
+    const again = await call(req("POST", "/v1/admin/reconcile", { token: admin }), env, { now: NOW + DAY + i * 60, fetchImpl: creem.fetchImpl });
+    assert.equal(again.status, 200, `run ${i + 1}: ${JSON.stringify(again.body)}`);
+  }
+  const asked = creem.calls.length;
+  const seventh = await call(req("POST", "/v1/admin/reconcile", { token: admin }), env, { now: NOW + DAY + 400, fetchImpl: creem.fetchImpl });
+  assert.equal(seventh.status, 429, JSON.stringify(seventh.body));
+  assert.equal(seventh.body.reason, "rate_limited");
+  assert.equal(creem.calls.length, asked, "a refused run still read Creem");
+});
+
 test("the reconciliation's cron runs the reconciliation, and the sweep's cron the sweep", async () => {
   const env = creemEnv();
   await buy(env);

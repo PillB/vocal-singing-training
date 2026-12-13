@@ -138,3 +138,6 @@ import "./billing-authority.test.mjs";
 // Wilson intervals checked against published values. docs/68.
 import "./reconcile.test.mjs";
 import "./revenue.test.mjs";
+// The 30-second cache in front of the public ?probe=1 (src/probe-cache.js):
+// a repeat call spends no binding, and a failure is reported once the window ends.
+import "./probe-cache.test.mjs";

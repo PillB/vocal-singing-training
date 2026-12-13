@@ -1862,8 +1862,52 @@ words in both languages, never "people" or "population"); mutants VTY91–VTY97.
 tests/voice-finder.spec.js checks the rendered line for a labelled, an unclear
 and a hand-picked result; it runs only in CI here.
 
+## 2026-12-11 — The practice pill says when the mic is not listening
+
+Testing the live site with the microphone refused: the exercise kept running on its clock and piano (VG-40) while the status pill read "En vivo" with a green pulse, which reads as "listening". A take that asked for the microphone and runs without it now reads "Sin micrófono" / "No mic" with a still amber dot (`practicePillText`, `state.liveWithoutMic`, `.status-pill.live.no-mic`), through a language switch, until it stops. The notice over the stage is unchanged: it is dismissible by design (VG-40). Trade-off: "Sin micrófono" is longer than "En vivo"; the phone-fit drift test already proves a longer status word moves the picture over rather than under it. Tests: redteam-exercise-take "microphone notice" (mic none and deny, language switch, stop) and a working-mic control. Mutants NM1–NM3 in regress-ui. Browser tests and mutants run in CI only (no Playwright here).
+
 ## 2026-12-11 — Stray marks on a phone's stage
 
 Found on the live site at 500px (s9 pitch match, before Empezar). The chord badge in the stage corner showed its placeholder "—" in amber beside "Tiempo 08:00", and the coach strip's cue opened a line of its own with a dangling " · ". Root causes: the badge has no empty state, so the placeholder text was the only way to say "no chord yet"; and pitch match's `.pz-row` is a `<div>`, the one block box in a strip whose other parts are inline, so even with its only button hidden it broke the line before the cue's separator. Fix: `setChordNow` is now the one writer of the badge and marks the placeholder `is-empty` (hidden with `visibility`, so it keeps its space and the first chord does not move the corner; the octave label still shows); the top-left corner with nothing else in it hides as it already did for speech drills. In the strip a `.pz-row` floats right like `.controls-row` and takes no room while every child is hidden. Trade-off stated: the badge text stays "—" because three existing cases read it, so the fix is a class, not new text. Test: `tests/redteam-exercise-take.spec.js` "no stray marks on a phone's stage" at 390 and 500px; mutants STR1–4 (designs set, which takes a spec and a title). Browsers cannot be downloaded in this sandbox, so the test and the mutants are judged in CI.
 
 CI follow-up (mutation (designs) on a7837fa and 72c98d5): STR3 survived twice. Its target, `.stage-coach .pz-row {display:inline-flex}`, never applied: every `.pz-row` is a direct child of `.mode-panel.pz`, and scenes/pitch.css's `.mode-panel.pz .pz-row {display:flex}` is 0,3,0 against 0,2,0 and later in the bundle, so the mutant changed nothing (the same specificity cause as STR5). The float is what keeps a shown row on the strip's line, and the test only checked the row's `display`, which a float leaves at `flex`. Change: the dead selector is removed, the test now also measures, with "Otra ronda" shown at 500px, that the cue still starts on the count's line, and STR3 now removes the `.pz-row` float.
+
+## 2026-12-11 — The deployed-site check runs after each deploy; macOS WebKit stays on every run
+
+**Observed.** `live-pages.yml` ("Deployed Pages verification") listened only to `workflow_run` on "pages build and
+deployment". That is GitHub's own dynamic Pages workflow, and the trigger never fired on it: from 28 November to
+11 December every run of the file was a manual dispatch while main kept deploying (API: workflow runs by event).
+Separately, `safari-layout` on main's push runs 48082865499 and 48193747915 was cancelled with no step run; the check
+run's annotation reads "The job was not acquired by Runner of type hosted even after multiple attempts" (macOS arm64
+capacity). The same pattern shows on several PR runs of 8 December.
+
+**Routes compared.** (a) A schedule only: simple, but a broken deploy waits up to a day. (b) `page_build` plus
+`deployment_status` with a bounded wait for the bytes to be served: checks each deploy within minutes. Chosen: (b),
+keeping the old trigger in case it starts firing. For Safari: (a) retry until a runner comes: GitHub offers no queue
+retry and a re-run is manual. (b) A Linux WebKit stand-in: does not exercise the macOS native select the job exists
+for. (c) Skip the job on a push to main only. A first version of this change chose (c); Codex review on #89 pointed
+to AGENTS.md ("never skip … to get green CI"; an infrastructure failure stays a release blocker), and (c) was
+reverted. Chosen: (a), a manual re-run of the shard that got no runner.
+
+**Change.** `live-pages.yml` triggers on `page_build` (status built) and `deployment_status` (success, environment
+github-pages); concurrency moved to the job so the deployment's waiting/queued/in_progress reports, whose runs skip the
+job, cannot cancel a check in flight; the byte check polls up to 10 minutes on an event (none on a manual dispatch),
+and on failure lists every attempt's reason (`waitForLiveRelease` in `tests/helpers/live-release.mjs`). Job timeout
+12 → 25 minutes to hold the wait. `quality.yml` `safari-layout` keeps running on every event, a push to main included.
+AGENTS.md gains the preamble/retrospective, front-run, fail-verbose and quality-of-life rule.
+
+**Trade-offs.** A deploy that never matches costs up to 10 minutes of runner time before failing. While GitHub's macOS
+pool is short, main can go red with no defect found until someone re-runs the shard. Whether `page_build` and
+`deployment_status` fire for this repository's dynamic Pages deploy is unverified until the next deploy of main:
+the evidence is GitHub's documentation and the deployment records (created by the owner, not by `GITHUB_TOKEN`).
+
+**Tests.** `tests/node/ci-triggers.test.mjs` evaluates each job condition against event payloads (a small evaluator
+for the expression subset used, which throws on anything else), plus the job-level concurrency and the timeout/wait
+budget. `tests/node/live-release.test.mjs` "live release wait": two stale reads then the release; a release that
+never comes fails naming each attempt; safari-layout has no condition that is false on any event. Mutants OP27–OP30
+(ops set; OP30 plants the push-only skip): all killed locally; the workflow files were
+also reverted to main as a negative control (3 of 4 new tests red).
+
+## 2026-12-11 — Worker write budgets, capped cohorts, cached probe (audit of 2026-12-08)
+
+Verified three claims of the Workers/D1 audit against the code. All three held. (1) The housekeeping sweep counted rows deleted, not rows written: D1 bills index writes too (`meta.rows_written`), and every backlogged table took three 5,000-row chunks a night, so a backlog on all tables could spend most of the free plan's 100,000 daily writes. The sweep now stops at a 50,000-row write budget (`SWEEP_WRITE_BUDGET`, counted from `meta.rows_written`), runs every table's first chunk before any table's second, and reports skipped tables, `budgetCut`, `rowsWritten` and why it stopped. (2) The revenue report's trial cohort query had no cap beside the capped money query; it is now capped at 50,000 grants (`MAX_COHORT_ROWS`), and a capped report drops the ISO week the cap cut through and every later week rather than show a partial week's conversion as whole. (3) The public `?probe=1` spent three D1 statements and a KV read per call; one answer is now reused for 30 seconds per isolate (src/probe-cache.js) and reports `probeAgeSeconds`. Trade-offs: chunk size and chunk count are unchanged, so a large backlog drains over more nights; the cache reports a failure or recovery up to 30 seconds late (the pinger runs every 20 minutes) and bounds one caller, not a flood across isolates, which the Workers request limit still bounds; the probe stays unauthenticated because the pinger reads it publicly. Tests: housekeeping-edges (budget counts index writes, skipped tables keep their rows, a backlog does not starve later tables), revenue (capped cohorts), probe-cache (window, boundary, future stamp, per env). Mutants DA16/HK15/HK29/HK30 updated, HK31–HK34, REV9–REV10, PRB1–PRB4 added; all killed.

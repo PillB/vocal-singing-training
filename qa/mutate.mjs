@@ -415,6 +415,12 @@ export const MUTANTS = {
     ["TST1 a Start's failure line never says the Start is still on its way", "tests/helpers/take-state.js", "practiceStarting: !!s.practiceStarting,", "practiceStarting: false,", "tests/node/take-state.test.mjs", "held on the piano's resume"],
     ["TST2 a resume wait left by an earlier piano context is reported as this Start's", "tests/helpers/take-state.js", "return wait && wait.ctx === ctx ?", "return wait ?", "tests/node/take-state.test.mjs", "earlier context"],
     ["TST3 a page that cannot answer gives no line at all", "tests/helpers/take-state.js", "return `take state: unreadable (${String(e?.message || e).split(\"\\n\")[0]})`;", "return \"\";", "tests/node/take-state.test.mjs", "cannot answer says so"],
+    // The deployed-site check never ran on its own after 28 November; macOS WebKit stays on every event (2026-12-11,
+    // docs/54). tests/node/ci-triggers.test.mjs evaluates each condition.
+    ["OP27 the live check gives up on the first stale read, before the deployment is served", "tests/helpers/live-release.mjs", "if (Date.now() + everySeconds * 1000 > deadline)", "if (true)", "tests/node/live-release.test.mjs", "live release wait"],
+    ["OP28 every deployment report starts the live check, not only the github-pages success", ".github/workflows/live-pages.yml", "|| (github.event_name == 'deployment_status' && github.event.deployment_status.state == 'success' && github.event.deployment.environment == 'github-pages')", "|| (github.event_name == 'deployment_status')", "tests/node/ci-triggers.test.mjs", "deployed-site check starts"],
+    ["OP29 a skipped deployment report cancels the live check in flight", ".github/workflows/live-pages.yml", "permissions:\n  contents: read\n", "concurrency:\n  group: deployed-pages-verification-pages\n  cancel-in-progress: true\n\npermissions:\n  contents: read\n", "tests/node/ci-triggers.test.mjs", "cannot cancel the check in flight"],
+    ["OP30 macOS WebKit skips main's push runs, so a merge commit reaches the site unchecked by it (Codex on #89)", ".github/workflows/quality.yml", "  safari-layout:\n    runs-on: macos-latest\n", "  safari-layout:\n    if: github.event_name != 'push'\n    runs-on: macos-latest\n", "tests/node/ci-triggers.test.mjs", "macOS WebKit layout"]
   ].map(([name, file, from, to, spec, pattern]) => ({ name, file, from, to, cmd: node(["--test-name-pattern", pattern, spec]) })),
   curriculum: [
     ["CUR1 skill filter silently shows every routine", "js/session-sets.js", 'sets.filter((set) => set.focus === focus)', 'sets'],
@@ -2036,13 +2042,17 @@ export const MUTANTS = {
     ["TG3 durationMs is ignored","js/app.js","opts.durationMs || readMs","readMs","tests/toast-timing.spec.js"],
     ["TH a hidden toast is placed again on resize, so its title comes back hidden","js/app.js","if (el && el.classList.contains(\"show\")) placeToast(el);","if (el) placeToast(el);","tests/toast-title-returns.spec.js"],
     ["TI a toast raised at home stands on the header's navigation","css/styles.css",".toast.show {\n  top: max(calc(var(--header-h, 58px) + 0.35rem), var(--safe-top, 0px));\n}","","tests/toast-under-header.spec.js"],
-    ["TJ the in-row cap of 560 px is raised to 800 px","js/app.js","Math.min(560, span.right - span.left)","Math.min(800, span.right - span.left)","tests/toast-width-cap.spec.js"]
-  ].map(([name, file, from, to, spec]) => ({
+    ["TJ the in-row cap of 560 px is raised to 800 px","js/app.js","Math.min(560, span.right - span.left)","Math.min(800, span.right - span.left)","tests/toast-width-cap.spec.js"],
+    // A take that asked for the mic runs without it: the pill said "En vivo" while nothing listened.
+    ["NM1 a take running without its microphone still says En vivo", "js/app.js", "    return tt(state.liveWithoutMic ? \"practice.liveNoMic\" : \"practice.live\");", "    return tt(\"practice.live\");", "tests/redteam-exercise-take.spec.js", "Sin micrófono"],
+    ["NM2 the pill learns of the missing mic only at the next repaint: the take's first seconds say En vivo", "js/app.js", "      state.liveWithoutMic = true;\n      paintPracticeControls(true);\n", "      state.liveWithoutMic = true;\n", "tests/redteam-exercise-take.spec.js", "Sin micrófono"],
+    ["NM3 a take with a working mic says Sin micrófono", "js/app.js", "    if ((needsMic || wantRecord) && !micOk) {\n      state.liveWithoutMic = true;", "    if (true) {\n      state.liveWithoutMic = true;", "tests/redteam-exercise-take.spec.js", "microphone that works"],
+  ].map(([name, file, from, to, spec, grep]) => ({
     name,
     file,
     from,
     to,
-    cmd: [...PIANO_SPEC.slice(0, 3), spec, "--project=chromium", "--workers=4", "--reporter=dot"]
+    cmd: [...PIANO_SPEC.slice(0, 3), spec, "--project=chromium", "--workers=4", "--reporter=dot", ...(grep ? ["-g", grep] : [])]
   })),
   // The two site designs (A · Clásico, B · Enfocado): the control, what it reports, design B's own
   // behaviour, the worker's reading and the admin card. Each mutant names the spec written to catch it;
@@ -2086,7 +2096,14 @@ export const MUTANTS = {
     // A catalogue row reads a plain summary where the lesson has one, not the teacher's shorthand (2026-12-11).
     ["DS28 a catalogue row goes back to the teacher's shorthand (\"Metaphors book.\") where a plain summary exists", "js/app.js", "    return String(field(\"summary\") || field(\"original\"));", "    return String(field(\"original\"));", "tests/catalog-design.spec.js", "a plain summary replaces"],
     // A language switch puts the page back once the rebuilt screen is long enough again (PR #100).
-    ["DS29 a language switch puts the page back once at 250 ms: a page still regaining its height stays where the clamp left it (PR #100)", "js/app.js", "    if (keep.y > 0) restoreY(keep.y);", "    if (keep.y > 0) setTimeout(() => window.scrollTo({ top: keep.y, behavior: \"instant\" }), 250);", "tests/redteam-exercise-language.spec.js", "regains its height"]
+    ["DS29 a language switch puts the page back once at 250 ms: a page still regaining its height stays where the clamp left it (PR #100)", "js/app.js", "    if (keep.y > 0) restoreY(keep.y);", "    if (keep.y > 0) setTimeout(() => window.scrollTo({ top: keep.y, behavior: \"instant\" }), 250);", "tests/redteam-exercise-language.spec.js", "regains its height"],
+    // Stray marks on a phone's stage (s9 pitch match): the chord badge's "—" before any note, and the coach strip's
+    // empty button row that broke the line before the cue's " · ". Here because this set takes a spec and a title.
+    ["STR1 the badge's placeholder shows again: a lone amber '—' beside the clock", "css/styles.css", ".chord-now.is-empty {\n  visibility: hidden;\n}", ".chord-now.is-empty {\n}", "tests/redteam-exercise-take.spec.js", "no stray marks"],
+    ["STR2 a note never clears the empty mark, so the badge stays hidden while the piano plays", "js/app.js", "cn.classList.toggle(\"is-empty\", value === \"—\");", "cn.classList.add(\"is-empty\");", "tests/redteam-exercise-take.spec.js", "no stray marks"],
+    ["STR3 a shown pz-row (Otra ronda) is no longer floated: it takes a line of its own and the cue's ' · ' starts the next", "css/styles.css", ".stage-coach .mode-panel > .controls-row,\n.stage-coach .mode-panel > .pz-row {", ".stage-coach .mode-panel > .controls-row {", "tests/redteam-exercise-take.spec.js", "no stray marks"],
+    ["STR4 a row whose only button is hidden still takes room in the strip", "css/styles.css", ".stage-coach .mode-panel .pz-row:not(:has(> :not([hidden]))) {\n  display: none;\n}", "", "tests/redteam-exercise-take.spec.js", "no stray marks"],
+    ["STR5 the empty-row rule drops back to 0,3,0 and loses to the later .mode-panel.pz .pz-row", "css/styles.css", ".stage-coach .mode-panel .pz-row:not(:has(> :not([hidden]))) {", ".stage-coach .pz-row:not(:has(> :not([hidden]))) {", "tests/redteam-exercise-take.spec.js", "no stray marks"]
   ].map(([name, file, from, to, spec, grep]) => ({
     name,
     file,

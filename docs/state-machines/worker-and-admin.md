@@ -563,26 +563,30 @@ what happened as soon as an hour has passed (SM-ADM-03).
 ### WA11. Daily sweep
 
 **What it is for.** Once a day at 09:17 UTC (`workers/entitlements/wrangler.toml:137`), or when the owner presses
-"Limpiar ahora" (`workers/entitlements/src/api.js:1240-1251`), the worker deletes what has aged out, table by table, in
-at most three chunks of 5,000 rows each (`workers/entitlements/src/db.js:581-727`). A table's first chunk runs alone;
-when it comes back full, the other two go in one batch, which D1 counts as one query against its 50 an invocation
-(`workers/entitlements/src/db.js:673-687`).
+"Limpiar ahora" (`workers/entitlements/src/api.js:1240-1251`), the worker deletes what has aged out in chunks of
+5,000 rows, at most three a table, and stops once the run has written 50,000 rows as D1 bills them, index entries
+included (`SWEEP_WRITE_BUDGET`, `workers/entitlements/src/db.js:650-815`). It runs in two passes: every table's
+first chunk, then one batch for each table whose first chunk came back full, sized by the budget left. A batch is
+one query against D1's 50 an invocation.
 
 ```mermaid
 stateDiagram-v2
   direction LR
   state "Idle" as Idle
-  state "Sweeping, one table at a time" as Sweeping {
+  state "Sweeping, first chunks, then batches" as Sweeping {
     state "Deleting chunks of 5000" as Table
     state "Table done" as Done
-    state "Table unfinished, 3 full chunks" as Unfinished
+    state "Table unfinished, chunk cap or budget" as Unfinished
+    state "Table skipped, budget spent" as Skipped
     state "Table failed" as Failed
     [*] --> Table
+    [*] --> Skipped : 50000 rows written
     Table --> Done : a chunk under 5000 rows
-    Table --> Unfinished : three full chunks
+    Table --> Unfinished : three full chunks, or the budget cut it
     Table --> Failed : D1 error
     Done --> Table : next table
     Unfinished --> Table : next table
+    Skipped --> Table : next run
     Failed --> Table : next table
   }
   state "Run ok" as RunOk
@@ -594,9 +598,9 @@ stateDiagram-v2
   RunOk --> Idle
   RunFailed --> Idle
   note right of RunOk
-    Per run, worker memory. Nothing records a run
-    except the sweep_failed flag. Unfinished tables
-    are reported to nobody.
+    Per run, worker memory. The report lists
+    skipped and cut tables, rows written and why
+    the run stopped; only sweep_failed is kept.
   end note
 ```
 
@@ -610,6 +614,11 @@ stateDiagram-v2
 - Retention is 180 days for events, exposures, ingest counters, closed reports and the voice-type finder's labels
   (`workers/entitlements/src/db.js:607-655`; R10). The same rule deletes the front of a running experiment's cohort
   (SM-WKA-02).
+- A run writes at most 50,000 rows as D1 bills them, half the free plan's 100,000 a day, plus at most one
+  statement or batch past it; a backlog on one table does not starve the tables after it, and a table the budget
+  skipped keeps its rows for the next run. Holds (`workers/entitlements/test/housekeeping-edges.test.mjs`, mutants
+  HK31-HK34). Before the budget, fourteen backlogged tables could delete 210,000 rows in one run (audit of
+  2026-12-08, P1).
 - A table left unfinished is finished by a later run. Holds, but nobody is told: the cron path drops the report
   (`workers/entitlements/src/index.js:877-882`) and the admin page says only "done" (`js/admin.js:1544-1551`).
 

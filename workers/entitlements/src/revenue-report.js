@@ -62,6 +62,16 @@ const MAX_WEEKS = 52;
 /** Rows read at most per report; past it the report says it is truncated. */
 const MAX_ROWS = 50000;
 
+/**
+ * Trial grants read at most for the trial-to-paid cohorts. The money query had
+ * its cap and this one, beside it in the same batch, had none: it grows with
+ * every trial ever started inside the asked weeks, and a batch whose result
+ * passes D1's 50 MB fails whole (Workers/D1 audit of 2026-12-08, P2). Past the
+ * cap the report drops the newest ISO week that was cut, so no cohort is shown
+ * from part of its trials, and says where coverage ends.
+ */
+export const MAX_COHORT_ROWS = 50000;
+
 /** Open findings listed at most. */
 const MAX_FINDINGS = 200;
 
@@ -288,13 +298,50 @@ export function trialToPaid(trials, licensesByAccount, chargesByLicense, now) {
 }
 
 /**
+ * Trial-to-paid from at most `cap` trial grants, read oldest first. When more
+ * were there, the ISO week the cap cut through is dropped whole, with every
+ * week after it: a cohort counted from part of its trials would show a rate
+ * that is nobody's. `coveredUntil` is that week's start.
+ * @param {Array<Object>} rows Up to cap + 1 grants, by starts_at.
+ * @returns {Object} trialToPaid, with `truncated` and `coveredUntil`.
+ */
+function cappedTrialToPaid(rows, cap, licensesByAccount, chargesByLicense, now) {
+  if (rows.length <= cap) {
+    return { ...trialToPaid(rows, licensesByAccount, chargesByLicense, now), truncated: false, coveredUntil: null };
+  }
+  const coveredUntil = isoWeek(Number(rows[cap].starts_at)).start;
+  const kept = rows.slice(0, cap).filter((r) => Number(r.starts_at) < coveredUntil);
+  return { ...trialToPaid(kept, licensesByAccount, chargesByLicense, now), truncated: true, coveredUntil };
+}
+
+/** Each trial account's licenses, from the license_links rows. */
+function licensesByAccountOf(links) {
+  const byAccount = new Map();
+  for (const l of links) {
+    byAccount.set(l.account_id, [...(byAccount.get(l.account_id) || []), l.license_id]);
+  }
+  return byAccount;
+}
+
+/** Each license's charges that were not refunded away, as their times. */
+function paidChargesByLicense(rows, net) {
+  const byLicense = new Map();
+  for (const row of rows) {
+    if (row.kind === "charge" && row.license_id && net.get(`${row.provider}:${row.provider_ref}`) > 0) {
+      byLicense.set(row.license_id, [...(byLicense.get(row.license_id) || []), Number(row.occurred_at)]);
+    }
+  }
+  return byLicense;
+}
+
+/**
  * Build the report.
  * @param {Object} db D1 binding.
  * @param {{mode: string, months: number, weeks: number, now: number}} ask What was asked.
  * @param {Object} env Worker env bindings.
  * @returns {Promise<Object>} Report.
  */
-export async function buildRevenueReport(db, ask, env) {
+export async function buildRevenueReport(db, ask, env, { maxCohortRows = MAX_COHORT_ROWS } = {}) {
   const { mode, months, weeks, now } = ask;
   const from = monthStart(now, months - 1);
   const cohortFrom = isoWeek(now).start - (weeks - 1) * 7 * 86400;
@@ -305,26 +352,20 @@ export async function buildRevenueReport(db, ask, env) {
       `SELECT provider, kind, provider_ref, license_id, subscription_id, plan, currency, amount_minor, occurred_at, period_end
        FROM revenue_events WHERE mode = ?1 AND occurred_at >= ?2 ORDER BY occurred_at LIMIT ?3`
     ).bind(mode, readFrom, MAX_ROWS + 1),
-    db.prepare("SELECT account_id, starts_at, source FROM grants WHERE kind = 'trial' AND starts_at >= ?1").bind(cohortFrom),
+    db.prepare(
+      "SELECT account_id, starts_at, source FROM grants WHERE kind = 'trial' AND starts_at >= ?1 ORDER BY starts_at, account_id LIMIT ?2"
+    ).bind(cohortFrom, maxCohortRows + 1),
     db.prepare(
       `SELECT license_id, account_id FROM license_links
-       WHERE account_id IN (SELECT account_id FROM grants WHERE kind = 'trial' AND starts_at >= ?1)`
-    ).bind(cohortFrom),
+       WHERE account_id IN (SELECT account_id FROM grants WHERE kind = 'trial' AND starts_at >= ?1 ORDER BY starts_at, account_id LIMIT ?2)`
+    ).bind(cohortFrom, maxCohortRows),
     db.prepare("SELECT id, started_by, started_at, finished_at, status, stats, errors FROM reconcile_runs ORDER BY started_at DESC LIMIT 1"),
     db.prepare("SELECT severity, COUNT(*) AS n FROM reconcile_findings WHERE resolved_at IS NULL GROUP BY severity")
   ]);
   const rows = (money.results || []).slice(0, MAX_ROWS);
   const net = netByCharge(rows);
-  const licensesByAccount = new Map();
-  for (const l of links.results || []) {
-    licensesByAccount.set(l.account_id, [...(licensesByAccount.get(l.account_id) || []), l.license_id]);
-  }
-  const chargesByLicense = new Map();
-  for (const row of rows) {
-    if (row.kind === "charge" && row.license_id && net.get(`${row.provider}:${row.provider_ref}`) > 0) {
-      chargesByLicense.set(row.license_id, [...(chargesByLicense.get(row.license_id) || []), Number(row.occurred_at)]);
-    }
-  }
+  const licensesByAccount = licensesByAccountOf(links.results || []);
+  const chargesByLicense = paidChargesByLicense(rows, net);
   const health = await reconcileHealth(env, now);
   return {
     mode,
@@ -335,7 +376,7 @@ export async function buildRevenueReport(db, ask, env) {
     unattributedCharges: rows.filter((r) => r.kind === "charge" && r.occurred_at >= from && !r.license_id).length,
     currencies: moneyByCurrency(rows, net, from),
     churn: churnByMonth(coverageByCustomer(rows, net), months, now),
-    trialToPaid: trialToPaid(trials.results || [], licensesByAccount, chargesByLicense, now),
+    trialToPaid: cappedTrialToPaid(trials.results || [], maxCohortRows, licensesByAccount, chargesByLicense, now),
     reconciliation: {
       health: health.state,
       confirmedFindings: health.confirmed,

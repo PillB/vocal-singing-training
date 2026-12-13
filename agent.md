@@ -8,6 +8,8 @@ Per task and round: follow the falsifiable-test and preexecution/source-drift
 contracts in `AGENTS.md`; run `npm run lint` (modified complexity <=15),
 `npm run test:core`, focused browser tests and defect mutations.
 Tautological tests are harmful: preserve the wrong-behavior counterexample.
+Learner-facing text follows the "Learner copy" section of `AGENTS.md` (plain whole
+sentences, no contrast frames or staccato runs); `node qa/check-copy-style.mjs` gates it.
 
 Deployment ownership/recovery contract: `docs/53-DEPLOYMENT-OWNERSHIP-AND-RECOVERY.md`.
 Keep ignored private ownership records current after account or deployment changes.

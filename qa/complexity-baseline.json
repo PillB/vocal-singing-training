@@ -51,21 +51,9 @@
     },
     {
       "file": "js/app.js",
-      "sha": "884d50512b7850b177eff8f8300d4344243fe43b22c2380820d4cbd7df161b98",
-      "complexity": 17,
-      "name": "Function 'exerciseSummary'"
-    },
-    {
-      "file": "js/app.js",
       "sha": "b72a035149d92f5f369249304286355cbb27ebb1ef94d62787d1e100e471926d",
       "complexity": 18,
       "name": "Function 'progressionKeysFor'"
-    },
-    {
-      "file": "js/app.js",
-      "sha": "363bf07bd72ef112f983071d50a3eeeb310fce6bec5d53ad43eb9c5255dafba2",
-      "complexity": 20,
-      "name": "Function 'recordPracticeIfDue'"
     },
     {
       "file": "js/app.js",
@@ -84,12 +72,6 @@
       "sha": "7e87591028ef2e1e8d5d0f39a6f8e08dbcc0472ae3db4ccd01cdc051605e4034",
       "complexity": 34,
       "name": "Function 'renderStartPanel'"
-    },
-    {
-      "file": "js/app.js",
-      "sha": "9623c1473d78f9486843c309eef081920298b3cf5bff1209558b1236962ce9ba",
-      "complexity": 19,
-      "name": "Function 'stopPitchViz'"
     },
     {
       "file": "js/app.js",
@@ -186,12 +168,6 @@
       "sha": "026b1b7506115dfdb56be5c0e83c2e23d7de5592503d1a8b4d304a9967b024cc",
       "complexity": 16,
       "name": "Method 'exField'"
-    },
-    {
-      "file": "js/license.js",
-      "sha": "14b996c539fe19739f3e460e5be53f82e54d819e2dd0e4887b7c41bac17ce9b6",
-      "complexity": 19,
-      "name": "Async function 'refresh'"
     },
     {
       "file": "js/pitch-game.js",
@@ -1554,12 +1530,6 @@
       "sha": "c5cbc93c7aec15290dff685b9cb2dce90953a4fa56195881a3189626bac9ff4a",
       "complexity": 16,
       "name": "Function 'presetProblems'"
-    },
-    {
-      "file": "workers/entitlements/src/events.js",
-      "sha": "5b59becf4bd89d6d63c1ccacc96a11c940b231d1fd4b197bd78015a2e0e8c8cc",
-      "complexity": 23,
-      "name": "Function 'sanitizeEvent'"
     },
     {
       "file": "workers/entitlements/src/google.js",

@@ -351,6 +351,44 @@ test("unknown events, bad ids and free-text props are dropped", async () => {
   assert.deepEqual(JSON.parse(row.props), { ok: "s4-lip-trills", n: 3.142 });
 });
 
+test("a class lesson's start and finish are kept with the exercise id and nothing else", async () => {
+  // The lesson frame (js/modes/class-kit.js) reads the microphone's frames and the effort answer. Whatever a
+  // later change might put beside the id (the effort, a score, a box ticked, a contour, a note), the worker keeps
+  // the id alone, and only an id: a number or a dotted list in its place is dropped, though the generic rules
+  // would keep both (the practice_start control below keeps them).
+  const env = freshEnv();
+  const id = "a1b2c3d4e5f60718";
+  const res = await call(
+    beacon({
+      events: [
+        ev("lesson_start", id, { exerciseId: "s29-m-scale", mode: "classScale", score: 88, note: "free text" }),
+        ev("lesson_complete", id, { exerciseId: "s29-m-scale", effort: 7, pain: true, f0: "220.5.221.0.223.4" }),
+        ev("lesson_complete", id, { exerciseId: 7 }),
+        ev("lesson_complete", id, { exerciseId: "220.5.221.0.223.4" }),
+        ev("lesson_start", id, { effort: 3, exerciseId: "S29-M-SCALE" }),
+        ev("practice_start", id, { exerciseId: "s29-m-scale", effort: 7, f0: "220.5.221.0.223.4" })
+      ]
+    }),
+    env,
+    { now: NOW }
+  );
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  // Kept as events: a start with a bad id still says a lesson started
+  assert.deepEqual(res.body, { ok: true, accepted: 6, dropped: 0 });
+  const stored = await rows(env, "SELECT name, props FROM events ORDER BY id");
+  assert.deepEqual(
+    stored.map((r) => [r.name, JSON.parse(r.props)]),
+    [
+      ["lesson_start", { exerciseId: "s29-m-scale" }],
+      ["lesson_complete", { exerciseId: "s29-m-scale" }],
+      ["lesson_complete", {}],
+      ["lesson_complete", {}],
+      ["lesson_start", {}],
+      ["practice_start", { exerciseId: "s29-m-scale", effort: 7, f0: "220.5.221.0.223.4" }]
+    ]
+  );
+});
+
 test("props are capped at twelve keys and a bad day or tz becomes null", () => {
   const many = {};
   for (let i = 0; i < 20; i += 1) many[`k${i}`] = i;

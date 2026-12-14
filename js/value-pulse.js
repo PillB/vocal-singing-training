@@ -105,63 +105,142 @@
     };
   }
 
-  /** Where a stored value came from that makes it a rating of that skill: measured, or the learner's own. */
-  const RATED_SOURCES = ["measured", "self"];
-
-  /** At least this many ratings, on at least this many days, before a skill is called the weakest. */
+  /**
+   * What the weakest-skill tip needs before it names a skill: three ratings of
+   * it, sung on two different days. One bad day (a cold, a late night) is not
+   * a weak skill, and a single take is mostly noise on a 1–5 scale.
+   */
   const WEAKEST_MIN_TAKES = 3;
   const WEAKEST_MIN_DAYS = 2;
 
   /**
-   * A 1–5 rating the take kept of skill `k`, or null. Only a catalogue scale
-   * metric is a skill rating (a count of filler words is not: 1 is good news),
-   * and only a value whose source says it was measured or the learner's own:
-   * a take saved before sources were kept cannot tell a rating from the
-   * slider's untouched 3 or a copy of one tap.
+   * Whether the catalogue defines a metric as a 1–5 rating. A count (notes in
+   * tune, held entries, fillers), a time or the learner's own answer is not
+   * one, though its value can fall between 1 and 5: read as a rating, one
+   * filler or one harmony note was named "your weakest skill". A learner's own
+   * answer (selfReport: effort felt) is not a skill either: a low effort is
+   * good news. A metric the catalogue no longer has is not counted.
    */
-  function skillRating(h, k, def) {
-    if (def.type !== "scale" || def.selfReport) return null;
-    if (!RATED_SOURCES.includes(h.sources?.[k])) return null;
-    const v = Number(h.metrics[k]);
-    return Number.isFinite(v) && v >= 1 && v <= 5 && String(h.metrics[k]).trim() !== "" ? v : null;
+  function isRating(def) {
+    if (!def || def.type !== "scale" || def.selfReport) return false;
+    return Number(def.min ?? 1) === 1 && Number(def.max ?? 5) === 5;
   }
 
   /**
-   * The lowest-averaging skill over each exercise's last eight takes, for the
-   * weakest-skill tip; none until a skill has WEAKEST_MIN_TAKES ratings on
-   * WEAKEST_MIN_DAYS days. One day is that day's voice and room, not a skill:
-   * for maximum phonation time, the mean of five trials on one day had a
-   * reliability of 0.84, and spread over three days 0.94 (Speyer et al. 2010,
-   * PMID 19111437).
+   * Who gave a saved 1–5 rating (js/app.js takeRatedBy, kept by js/storage.js):
+   * "self" when the learner set that slider, "mode", "game" or "picture" when
+   * one of the microphone's estimators wrote it, "tap" when a one-tap answer
+   * did. Null for a slider left at the form's 3, and for every rating of a take
+   * saved before the source was kept.
+   */
+  function ratedBy(h, id) {
+    const by = h.ratedBy;
+    if (!by || typeof by !== "object" || Array.isArray(by)) return null;
+    return Object.prototype.hasOwnProperty.call(by, id) && typeof by[id] === "string" ? by[id] : null;
+  }
+
+  /** The microphone's estimators: a mode's own measure, the pitch game's time in the band, the pitch picture's cents. */
+  const MIC_ESTIMATORS = ["mode", "game", "picture"];
+
+  /**
+   * The measure a rating belongs to: "self" for the learner's own rating of
+   * that skill, "mic" for an estimate, null for a value that rates no skill. A
+   * one-tap answer says how the whole take felt, and on takes saved before it
+   * stopped writing the sliders (gap 6) it is on every slider alike, so it
+   * ranks exercises, not skills; a slider left at the form's 3 was
+   * never rated; a take saved before the source was kept can hold either, or
+   * an estimate proven false since (docs/63, "Rating source").
+   */
+  function ratingFamily(by) {
+    if (by === "self") return "self";
+    return MIC_ESTIMATORS.includes(by) ? "mic" : null;
+  }
+
+  /** A saved value as a 1–5 rating: a number or the form's text of one; null for anything else. */
+  function ratingValue(raw) {
+    if (typeof raw !== "number" && typeof raw !== "string") return null;
+    const v = Number(raw);
+    return Number.isFinite(v) && v >= 1 && v <= 5 ? v : null;
+  }
+
+  /**
+   * One take's 1–5 ratings, each added to the group of its metric and of who
+   * gave it. Each estimator is a measure of its own: the pitch game's share in
+   * the band (2–5) is not the pitch match's cents at each locked note (1–5).
+   */
+  function addRatings(groups, h, isRatingId) {
+    const day = h ? takeDay(h) : null;
+    const m = h && h.metrics;
+    if (!day || !m || typeof m !== "object") return;
+    Object.keys(m).forEach((id) => {
+      const v = ratingValue(m[id]);
+      const by = ratedBy(h, id);
+      const family = ratingFamily(by);
+      if (v == null || !family || !isRatingId(id)) return;
+      const key = `${id} ${by}`;
+      if (!groups.has(key)) groups.set(key, { id, family, by, sum: 0, n: 0, days: new Set() });
+      const g = groups.get(key);
+      g.sum += v;
+      g.n += 1;
+      g.days.add(day);
+    });
+  }
+
+  /** Two averages closer than this are the same average (floating-point sums of the same ratings). */
+  const WEAKEST_TIE = 1e-9;
+
+  /**
+   * The skill with the lowest average among `groups` (one measure's), with what
+   * it rests on: null when no group rests on WEAKEST_MIN_TAKES ratings on
+   * WEAKEST_MIN_DAYS days, or when two skills share the lowest, as the tie used
+   * to name whichever was read first: an order, not a weaker skill. Two
+   * estimators tied on one skill leave no such choice, and it is named.
+   */
+  function lowestOf(groups) {
+    let low = [];
+    groups.forEach((g) => {
+      if (g.n < WEAKEST_MIN_TAKES || g.days.size < WEAKEST_MIN_DAYS) return;
+      const d = low.length ? g.sum / g.n - low[0].sum / low[0].n : -Infinity;
+      if (d < -WEAKEST_TIE) low = [g];
+      else if (d <= WEAKEST_TIE) low.push(g);
+    });
+    if (!low.length || low.some((g) => g.id !== low[0].id)) return null;
+    const days = new Set();
+    let sum = 0;
+    let n = 0;
+    low.forEach((g) => {
+      sum += g.sum;
+      n += g.n;
+      g.days.forEach((d) => days.add(d));
+    });
+    return { metric: low[0].id, avg: sum / n, takes: n, days: days.size, by: low.map((g) => g.by).sort() };
+  }
+
+  /**
+   * The weakest-skill tip over each exercise's last eight takes: the lowest of
+   * the learner's own 1–5 ratings (weakestSelf) and the lowest of the
+   * microphone's estimates (weakestMic). The two are different measures and
+   * are never averaged together nor ranked against each other: the estimates
+   * are bands of cents, some floored at 2, and self-ratings of pitch track
+   * measured pitch poorly (Pfordresher & Brown 2007, Music Perception 25(2)).
+   * Each is null before WEAKEST_MIN_TAKES ratings on WEAKEST_MIN_DAYS days,
+   * and on a tie.
    */
   function weakestOf(progress) {
-    const acc = {};
-    const defs = new Map();
-    const defOf = (k) => (defs.has(k) ? defs.get(k) : defs.set(k, metricDef(k)).get(k));
+    const known = new Map();
+    const isRatingId = (id) => {
+      if (!known.has(id)) known.set(id, isRating(metricDef(id)));
+      return known.get(id);
+    };
+    const groups = new Map();
     Object.keys(progress).forEach((exId) => {
-      (progress[exId]?.history || []).slice(0, 8).forEach((h) => {
-        if (!h || !h.metrics) return;
-        Object.keys(h.metrics).forEach((k) => {
-          const v = skillRating(h, k, defOf(k));
-          if (v == null) return;
-          const a = acc[k] || (acc[k] = { sum: 0, n: 0, days: new Set() });
-          a.sum += v;
-          a.n += 1;
-          a.days.add(takeDay(h));
-        });
-      });
+      (progress[exId]?.history || []).slice(0, 8).forEach((h) => addRatings(groups, h, isRatingId));
     });
-    let weakestMetric = null;
-    let weakestAvg = 6;
-    Object.keys(acc).forEach((k) => {
-      const a = acc[k];
-      if (a.n < WEAKEST_MIN_TAKES || a.days.size < WEAKEST_MIN_DAYS) return;
-      if (a.sum / a.n < weakestAvg) {
-        weakestAvg = a.sum / a.n;
-        weakestMetric = k;
-      }
-    });
-    return { weakestMetric, weakestAvg };
+    const all = [...groups.values()];
+    return {
+      weakestSelf: lowestOf(all.filter((g) => g.family === "self")),
+      weakestMic: lowestOf(all.filter((g) => g.family === "mic"))
+    };
   }
 
   function compute() {
@@ -236,8 +315,8 @@
     const minutes = Math.round(totalSec / 60);
     const avgScore = lastScoreN ? lastScoreSum / lastScoreN : null;
 
-    // The weakest skill, from enough of its own ratings (weakestOf)
-    const { weakestMetric, weakestAvg } = weakestOf(progress);
+    // The weakest-skill tip: the lowest self-rating and the lowest mic estimate, and what each rests on
+    const weakest = weakestOf(progress);
 
     // 28-day sparkline buckets (sessions per day)
     const spark = sparkline(progress);
@@ -280,8 +359,7 @@
       ...planFields(plan),
       spark,
       holdTrend,
-      weakestMetric,
-      weakestAvg: weakestMetric != null ? weakestAvg : null,
+      ...weakest,
       sessionsThisWeek,
       weeklyTarget: weekly,
       weekKey,
@@ -326,8 +404,7 @@
         if (def) return def;
       }
     }
-    // Not in the catalogue any more: "retiredSkill" reads "Retired skill" (and,
-    // with no type, is never named the weakest: weakestOf).
+    // Not in the catalogue any more: "pitchComfort" reads "Pitch comfort".
     const words = String(id).replace(/([a-z0-9])([A-Z])/g, "$1 $2").toLowerCase();
     return { id, label: words.charAt(0).toUpperCase() + words.slice(1) };
   }
@@ -342,6 +419,55 @@
       /* fall back to the catalogue's own label */
     }
     return def.label || String(id);
+  }
+
+  /** Where a weakest rating came from, [es, en]: the tip never passes an estimate off as the learner's word, or the reverse. */
+  const SOURCE_WORDS = {
+    self: ["tu autoevaluación", "self-rated"],
+    mic: ["estimación del micrófono", "mic estimate"]
+  };
+
+  /**
+   * A metric's name without the "(self)" / "(autoevaluación)" its label may
+   * end in: the tip says where the rating came from, and the first label of
+   * "accuracy" (s3's "Note accuracy (self)") named a mic estimate "(self)".
+   */
+  function withoutSourceTag(name) {
+    return String(name).replace(/\s*\((?:self|autoevaluación)\)\s*$/i, "");
+  }
+
+  /** One reading in the tip: "~2.0/5, mic estimate, 3 takes over 2 days". */
+  function readingText(w, family, isEs) {
+    const avg = Number(w.avg).toFixed(1);
+    const words = SOURCE_WORDS[family];
+    return isEs ? `~${avg}/5, ${words[0]}, ${w.takes} tomas en ${w.days} días` : `~${avg}/5, ${words[1]}, ${w.takes} takes over ${w.days} days`;
+  }
+
+  /**
+   * The weakest-skill tip: the learner's lowest self-rating and the
+   * microphone's lowest estimate, each with its source and the takes and days
+   * it rests on. One skill lowest by both measures is named once, with both.
+   */
+  function weakestFocus(s, isEs) {
+    const named = [];
+    [["self", s.weakestSelf], ["mic", s.weakestMic]].forEach(([family, w]) => {
+      if (!w) return;
+      const same = named.find((x) => x.metric === w.metric);
+      if (same) same.readings.push(readingText(w, family, isEs));
+      else named.push({ metric: w.metric, readings: [readingText(w, family, isEs)] });
+    });
+    const items = named.map((x) => {
+      const name = withoutSourceTag(metricName(x.metric));
+      return isEs ? `«${name}» (${x.readings.join("; ")})` : `“${name}” (${x.readings.join("; ")})`;
+    });
+    if (items.length > 1) {
+      return isEs
+        ? `Foco: tu métrica más baja reciente en cada medida: ${items[0]} y ${items[1]}. Repite esos ejercicios con calma.`
+        : `Focus: your lowest recent metric by each measure: ${items[0]} and ${items[1]}. Revisit those drills calmly.`;
+    }
+    return isEs
+      ? `Foco: tu métrica más baja reciente es ${items[0]}. Repite ese ejercicio con calma.`
+      : `Focus: your lowest recent metric is ${items[0]}. Revisit that drill calmly.`;
   }
 
   function coachFocus(stats, isEs) {
@@ -360,11 +486,7 @@
     // it bridged, and a longer hold is not a better voice. A goal of seconds
     // invites pushing on to the end of the breath, the max-duration chase the
     // breath exercises already refuse (tests/node/technical-coaching.test.mjs).
-    if (s.weakestMetric) {
-      return isEs
-        ? `Foco: tu métrica más baja reciente es «${metricName(s.weakestMetric)}» (~${s.weakestAvg.toFixed(1)}/5). Repite ese ejercicio con calma.`
-        : `Focus: your lowest recent metric is “${metricName(s.weakestMetric)}” (~${s.weakestAvg.toFixed(1)}/5). Revisit that drill calmly.`;
-    }
+    if (s.weakestSelf || s.weakestMic) return weakestFocus(s, isEs);
     if (!s.goalMet) {
       return isEs
         ? `Foco: ${s.sessionsThisWeek}/${s.weeklyTarget} sesiones esta semana — completa el objetivo.`

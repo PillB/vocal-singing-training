@@ -62,7 +62,21 @@
     return { points: clamp(ratio * 5, 0, 5), mMax: 5, detail: tt("metrics.vsTarget", { val: `${val}${unit}`, target: `${target}${unit}` }) };
   }
 
+  /**
+   * An answer only the learner can give (effort felt, 0–10). It is kept with
+   * the take and shown, but it never adds to or takes from the score: a high
+   * effort is a reason to rest, not a bad mark, and a low one is not a prize.
+   */
+  function scoreSelfReport(m, val) {
+    const answered = val != null && !Number.isNaN(val);
+    const detail = answered
+      ? tt("metrics.selfReport", { val: `${clamp(val, m.min || 0, m.max || 10)}/${m.max || 10}` })
+      : tt("metrics.selfReportBlank");
+    return { skipped: true, detail };
+  }
+
   function scoreMetric(m, val, opts) {
+    if (m.selfReport) return scoreSelfReport(m, val);
     if (isTimeMetric(m)) return scoreTime(m, val, opts);
     if (m.type === "scale") return scoreScale(m, val);
     if (m.type === "number") return scoreNumber(m, val);
@@ -78,8 +92,9 @@
     const val = raw === "" || raw == null ? null : Number(raw);
     const r = scoreMetric(m, val, opts);
     if (r.skipped) {
-      const detail = tt(m.type === "scale" ? "metrics.notRatedCounted" : "metrics.notCounted");
-      return { row: { id: m.id, label: m.label, points: 0, max: 0, detail, skipped: true }, points: 0 };
+      const detail = r.detail || tt(m.type === "scale" ? "metrics.notRatedCounted" : "metrics.notCounted");
+      const row = { id: m.id, label: m.label, points: 0, max: 0, detail, skipped: true, ...(m.selfReport ? { selfReport: true } : {}) };
+      return { row, points: 0 };
     }
     const source = (opts.sources || {})[m.id] || null;
     const row = {

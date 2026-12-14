@@ -29,6 +29,13 @@ for (const f of [
   "js/practice-profiles.js",
   "js/piano.js",
   "js/practice-modes.js",
+  "js/modes/class-kit.js",
+  "js/modes/class-scale.js",
+  "js/modes/melody-memory.js",
+  "js/modes/chord-hold.js",
+  "js/modes/harmony-line.js",
+  "js/modes/vowel-bridge.js",
+  "js/modes/twang-compare.js",
   "js/i18n.js"
 ]) {
   vm.runInContext(fs.readFileSync(path.join(ROOT, f), "utf8"), ctx);

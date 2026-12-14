@@ -30,7 +30,9 @@ inspection; an interrupted write is not permission to retry blindly.
 The deployment lock is local and optimistic. Cloudflare cannot atomically
 lock a different operator out between our last check and deployment. Use
 one operator and inspect mismatches. Worker rollback does not reverse data
-changes. A matching JWK is continuity evidence, not proof that an encrypted
+changes; the receipt's D1 Time Travel bookmark, taken just before the first
+write, can (it also discards everything written since, so it is a last
+resort). KV has no such restore. A matching JWK is continuity evidence, not proof that an encrypted
 private-key recovery backup exists.
 
 ## Recovery and release gates

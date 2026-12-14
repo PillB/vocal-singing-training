@@ -74,7 +74,30 @@ function verifyEnvironment(env) {
   }
 }
 
+/**
+ * A Worker rollback brings back code, never data. D1 Time Travel can restore the
+ * database to a bookmark (30 days on Workers Paid, 7 on Free), so the receipt keeps
+ * the bookmark taken just before the first write. Lenient on shape: Cloudflare's
+ * documented form is 8-8-8-32 hex digits, and a new form must not block a deploy.
+ */
+export function verifyBookmark(value) {
+  const bookmark = value?.bookmark;
+  if (typeof bookmark !== "string" || !/^[0-9a-f][0-9a-f-]{15,127}$/i.test(bookmark)) throw new Error("D1 did not report a Time Travel restore point; refusing to write without a way back for the data.");
+  return bookmark;
+}
+
+/**
+ * The live Worker must name the commit just deployed. The version annotation says what
+ * Cloudflare stored; this says what answers requests, from outside, the way the scheduled
+ * health ping sees it. The wrapper stamps SOURCE_SHA into the deployed vars (configuration()).
+ */
+export function verifySource(health, config) {
+  const sha = config.vars?.SOURCE_SHA;
+  if (!/^[0-9a-f]{40}$/.test(sha || "") || health.sourceSha !== sha) throw new Error("The live Worker does not report the commit just deployed; another version or older code is answering.");
+}
+
 export function verifyHealth(health, config, events) {
+  verifySource(health, config);
   if (health.ok !== true || health.probe?.db !== "ok" || health.probe?.kv !== "ok" || health.probe?.writes === "failing") throw new Error("Live D1/KV read probe did not pass.");
   if (!health.accountsConfigured || !health.signingKeyConfigured || health.siteOrigin !== config.vars.SITE_ORIGIN) throw new Error("Live account/signing/origin configuration differs from the intended deployment.");
   if (health.eventsEnabled !== events || health.reportsEnabled !== (config.vars.REPORTS_ENABLED !== "false") || health.authMethods?.trialDays !== Number(config.vars.TRIAL_DAYS)) throw new Error("Live events/reports/trial policy differs from main.");
@@ -108,7 +131,7 @@ function snapshot(repository) {
   return { folder, sha };
 }
 
-function configuration(folder, target) {
+function configuration(folder, target, sha) {
   const cwd = join(folder, "workers/entitlements");
   const config = JSON.parse(command("python3", ["-c", "import sys,json,tomllib;print(json.dumps(tomllib.load(open(sys.argv[1],'rb'))))", join(cwd, "wrangler.toml")]));
   const keys = ["name", "main", "compatibility_date", "compatibility_flags", "kv_namespaces", "d1_databases", "vars", "triggers", "observability", "account_id", "workers_dev"];
@@ -121,6 +144,8 @@ function configuration(folder, target) {
   config.kv_namespaces[0].preview_id = target.previewKvId;
   config.d1_databases[0].database_id = target.databaseId;
   config.d1_databases[0].database_name = target.databaseName;
+  // /v1/health reports it, so anyone can tell which main commit is live (verifySource()).
+  config.vars = { ...config.vars, SOURCE_SHA: sha };
   writeFileSync(join(cwd, "wrangler.deploy.json"), JSON.stringify(config), { mode: 0o600 });
   return { cwd, config };
 }
@@ -150,6 +175,10 @@ function currentVersion(cwd, target) {
   const version = deployment.versions?.[0]?.version_id;
   if (!version || deployment.versions.length !== 1 || deployment.versions[0].percentage !== 100) throw new Error("No single 100% rollback version; review deployment state before proceeding.");
   return version;
+}
+
+function restorePoint(cwd, target) {
+  return verifyBookmark(parseJson(wrangler(["d1", "time-travel", "info", target.databaseName, "--json", "--config", "wrangler.deploy.json"], cwd, target)));
 }
 
 function verifiedVersion(cwd, target, message, previous) {
@@ -222,7 +251,7 @@ export async function main(argv = process.argv.slice(2), repository = ROOT) {
   let source;
   try {
     source = snapshot(repository);
-    const { cwd, config } = configuration(source.folder, target);
+    const { cwd, config } = configuration(source.folder, target, source.sha);
     if (opts.events && config.vars.EVENTS_ENABLED !== "true") throw new Error("main does not enable analytics; --enable-events cannot override its policy.");
     const previousVersion = preflight(cwd, target);
     await accountEndpoint(cwd, target);
@@ -230,10 +259,12 @@ export async function main(argv = process.argv.slice(2), repository = ROOT) {
     wrangler(["deploy", "--dry-run", "--config", "wrangler.deploy.json", "--var", "EVENTS_ENABLED:false"], cwd, target);
     freshMain(repository, source.sha);
     if (currentVersion(cwd, target) !== previousVersion) throw new Error("Live deployment changed during preflight. Re-run to capture its actual rollback version.");
-    const record = { checkedAt: new Date().toISOString(), sourceSha: source.sha, workerUrl: target.workerUrl, workerName: target.workerName, accountId: target.accountId, loginEmail: target.email, target, previousVersion, status: "plan-passed" };
+    // Taken last, just before the first write: restoring to it discards only what changed after it.
+    const d1Bookmark = restorePoint(cwd, target);
+    const record = { checkedAt: new Date().toISOString(), sourceSha: source.sha, workerUrl: target.workerUrl, workerName: target.workerName, accountId: target.accountId, loginEmail: target.email, target, previousVersion, d1Bookmark, status: "plan-passed" };
     const receipt = join(state, `deploy-${Date.now()}.json`);
     writeFileSync(receipt, JSON.stringify(record, null, 2), { mode: 0o600 });
-    console.log(`Verified main ${source.sha}; rollback ${previousVersion}.`);
+    console.log(`Verified main ${source.sha}; rollback ${previousVersion}; D1 restore point ${d1Bookmark}.`);
     if (!opts.deploy) { console.log("Plan passed. Nothing deployed."); return; }
     record.status = "deploying-events-off";
     writeFileSync(receipt, JSON.stringify(record, null, 2), { mode: 0o600 });

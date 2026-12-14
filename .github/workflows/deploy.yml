@@ -1,0 +1,119 @@
+name: Deploy to GitHub Pages
+
+# Publish only a commit that "Quality and production regressions" passed on main. Before this file,
+# Pages published from the main branch itself ("Deploy from a branch"): GitHub's own build ran on
+# every push, beside the tests rather than after them, so a commit with failing tests was live for
+# learners within a minute. Same design as PyArcana's deploy.yml (owner decision O17, Gate A).
+#
+# This file only takes effect once Settings > Pages > Build and deployment > Source is
+# "GitHub Actions". Until then the branch build keeps publishing and the preflight below fails with
+# that instruction, so the gap shows as a red run, never as a silent one.
+#
+# Under `workflow_run`, `github.sha` is main's CURRENT tip, not the commit the tests ran on, so
+# everything below names `workflow_run.head_sha`. A tested commit that is no longer main's tip is
+# skipped: the newer commit's own Quality run deploys it once it passes. Quality cancels a main run
+# when a newer push arrives (concurrency per ref), so a cancelled run is not a success and deploys
+# nothing. A re-run of failed jobs that ends green fires this workflow again and deploys then.
+on:
+  workflow_run:
+    workflows: ["Quality and production regressions"]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# No workflow-level concurrency. Every Quality completion on main starts this workflow, including
+# runs that will skip (a failed run, a commit no longer at the tip). Workflow-level concurrency
+# applies before the jobs' `if`, so with cancel-in-progress such a run could cancel a good
+# deployment midway. The group sits on the deploy job and never cancels a deployment in progress,
+# as GitHub's own Pages starter workflow does (actions/starter-workflows pages/static.yml).
+
+jobs:
+  build:
+    # head_repository: a push run on main is always this repository's own; the check keeps a fork's
+    # run out even if the other conditions change.
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      current: ${{ steps.tip.outputs.current }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          fetch-depth: 0
+
+      - name: Deploy only main's current tip
+        id: tip
+        env:
+          TESTED_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          git fetch --quiet origin main
+          tip="$(git rev-parse origin/main)"
+          if [ "$tip" = "$TESTED_SHA" ]; then
+            echo "current=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "current=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Tested $TESTED_SHA is no longer main's tip ($tip); that commit's own Quality run deploys it."
+          fi
+
+      # deploy-pages on a site that still publishes from the branch fails with a 404 that does not
+      # name the setting. Say which setting it is. An unreadable answer is not a verdict: the step
+      # warns and lets deploy-pages give its own error.
+      - name: Pages publishes from GitHub Actions
+        if: steps.tip.outputs.current == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! build_type="$(gh api "repos/${GITHUB_REPOSITORY}/pages" --jq .build_type 2>&1)"; then
+            echo "::warning::Could not read the Pages settings ($build_type); deploy-pages will report its own error."
+            exit 0
+          fi
+          if [ "$build_type" != "workflow" ]; then
+            echo "::error::GitHub Pages still publishes from a branch (build_type=$build_type), so main goes live without waiting for the tests. Set Settings > Pages > Build and deployment > Source to 'GitHub Actions', then re-run this workflow."
+            exit 1
+          fi
+
+      # The site is the committed tree as it stands: the bundles are built and versioned in the
+      # commit (npm run assets:bump), and .nojekyll already kept the branch build from changing
+      # anything. upload-pages-artifact leaves out .git and .github, which the branch build never
+      # served either.
+      - name: Upload the tested tree
+        if: steps.tip.outputs.current == 'true'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: .
+
+  deploy:
+    needs: build
+    if: needs.build.outputs.current == 'true'
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
+
+  # The live check, called directly: GitHub's dynamic "pages build and deployment" workflow does not
+  # run for an Actions-published site, and a deployment made with the workflow token starts no other
+  # workflow. Called here it sees this run's workflow_run event, so it checks out the tested commit.
+  verify:
+    needs: deploy
+    permissions:
+      contents: read
+    uses: ./.github/workflows/live-pages.yml
+    with:
+      target: pages

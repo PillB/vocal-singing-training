@@ -18,7 +18,10 @@
     // Daily loop: the local-day practice ledger (js/practice-days.js) and the
     // loop's own memory — surprises found, milestones marked (js/daily-loop.js).
     days: "vt_days_v1",
-    loop: "vt_loop_v1"
+    loop: "vt_loop_v1",
+    // "Descubre tu voz" (js/voice-finder.js): the last five provisional
+    // results, kept on this device only, never synced.
+    voiceType: "vt_voice_type_v1"
   };
 
   const MAX_PROFILES_FREE = 1;
@@ -169,6 +172,16 @@
     );
   }
 
+  /** Who gave each rating, as a take keeps it: string ids to the sources js/value-pulse.js knows, nothing else. */
+  const RATED_BY = ["self", "tap", "mode", "game", "picture"];
+  function ratedByOf(by) {
+    const out = {};
+    Object.keys(by).forEach((id) => {
+      if (RATED_BY.includes(by[id])) out[id] = by[id];
+    });
+    return out;
+  }
+
   /**
    * One take as Storage.saveExerciseResult() keeps it: a new one, or `prev`
    * rated again, which keeps its id, its time and its day.
@@ -185,38 +198,29 @@
     };
     if (prev) entry.updatedAt = now;
     if (result.auto) entry.auto = true;
+    // A rated take says who gave each 1–5 rating (js/app.js takeRatedBy): the
+    // learner, a one-tap answer or one of the microphone's estimators. A
+    // slider left at the form's 3 is not listed; a take without the field was
+    // saved before it was kept, and the coach does not rank it.
+    if (result.ratedBy && typeof result.ratedBy === "object") entry.ratedBy = ratedByOf(result.ratedBy);
     return Object.assign(entry, ratingFields(result, entry.score));
   }
 
   /**
-   * What a rated take keeps about its rating (gap 6): the one-tap answer, where
-   * each value came from ("measured", "self", and "tap" for the answer itself),
-   * and `rated` for a take the learner rated with nothing scored ("—"), which
-   * is not an automatic credit, the other take with no score (sync's day
-   * rebuild reads it).
+   * What a rated take keeps about its rating besides who gave each value
+   * (gap 6): the one-tap answer, scored as a row of its own, and `rated` for a
+   * take the learner rated with nothing scored ("—"), which is not an
+   * automatic credit, the other take with no score (sync's day rebuild reads it).
    */
   function ratingFields(result, score) {
     const out = {};
     if (!result.auto && score === null && result.rated) out.rated = true;
     if (ONE_TAP.includes(result.feel)) out.feel = result.feel;
-    const sources = cleanSources(result.sources);
-    if (sources) out.sources = sources;
     return out;
   }
 
   /** The one-tap answers a take can keep. */
   const ONE_TAP = ["easy", "ok", "hard"];
-  const SOURCE_KINDS = ["measured", "self", "tap"];
-
-  /** A take's sources as plain id → kind pairs, or null when none is usable. */
-  function cleanSources(raw) {
-    if (!raw || typeof raw !== "object") return null;
-    const out = {};
-    Object.keys(raw).forEach((k) => {
-      if (k !== "__proto__" && SOURCE_KINDS.includes(raw[k])) out[k] = raw[k];
-    });
-    return Object.keys(out).length ? out : null;
-  }
 
   const Storage = {
     MAX_PROFILES_FREE,
@@ -325,6 +329,7 @@
         remove(`vt_prof_${id}_${LS.achievements}`);
         remove(`vt_prof_${id}_${LS.days}`);
         remove(`vt_prof_${id}_${LS.loop}`);
+        remove(`vt_prof_${id}_${LS.voiceType}`);
       } catch {
         /* ignore */
       }
@@ -360,9 +365,11 @@
 
     /**
      * Forget one profile's practice on this browser and keep the profile:
-     * the same keys deleteProfile() removes, for any profile, the main one
+     * the practice keys deleteProfile() removes, for any profile, the main one
      * included (its keys are the unscoped ones). Writes nothing a sync would
-     * hear about.
+     * hear about. Voice-type results stay: they are device-only and never
+     * synced, so a sync handover that clears practice to put it aside could
+     * not put them back (docs/66 §8); deleteProfile() still removes them.
      * @param {string} [profileId] Whose record; the active profile when omitted.
      * @returns {{ ok: boolean }} Result.
      */
@@ -490,6 +497,18 @@
     },
     setLoop(bag) {
       writeSynced(LS.loop, bag);
+    },
+
+    /**
+     * The voice finder's results, newest first; shape owned by
+     * js/voice-type.js (sanitize, pushHistory). Local only: a voice estimate
+     * is not practice a sync should carry to another device.
+     */
+    getVoiceType() {
+      return read(scopedKey(LS.voiceType), []);
+    },
+    setVoiceType(list) {
+      write(scopedKey(LS.voiceType), Array.isArray(list) ? list.slice(0, 5) : []);
     },
 
     getAchievementFlags() {

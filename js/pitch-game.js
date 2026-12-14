@@ -256,8 +256,8 @@
         perfects: Math.round(this.perfects),
         goods: Math.round(this.goods),
         accuracyPct: this.accuracyPct(),
-        // How much singing the accuracy is over: 0 is "heard nothing", not 0 % (gap 6)
-        scoredMs: this.totalMs,
+        // The voice it heard, so a rating made after Stop can tell a take heard from a silent one (app.js gameEstimates)
+        heardMs: this.totalMs,
         lockProgress: this.lockProgress,
         quality: this.lastQuality,
         flash,

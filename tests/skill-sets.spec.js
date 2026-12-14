@@ -28,7 +28,7 @@ test("skill journey shows Observe, Try, Transfer and shares the actual session e
   await expect(page.locator("#btn-skill-sets")).toBeHidden();
   await showSkills(page);
   await expect(page.locator("#sets-title")).toHaveText("Entrenamiento por habilidad");
-  await expect(page.locator(".set-card")).toHaveCount(5);
+  await expect(page.locator(".set-card")).toHaveCount(9);
   const card=page.locator('[data-set="s-skill-breath"]');
   await expect(card).toContainText("Observa");
   await expect(card).toContainText("Practica");

@@ -864,13 +864,18 @@
     _detectPitch(buf, sampleRate) {
       // Fresh evidence for pitch-game scoring. voiceFreq intentionally remains
       // a short visual/HUD grace value during a single detector dropout.
-      if (global.VTPitchUtils && global.VTPitchUtils.detectPitch) {
-        const measured = global.VTPitchUtils.detectPitch(buf, sampleRate);
-        this._latestRawPitch = measured >= PITCH_MIN && measured <= PITCH_MAX ? measured : null;
-        return measured;
-      }
+      // `_latestPitchAgeMs`: how long before the frame's end the moment the
+      // reading describes is (the detector reads its newest periods).
       this._latestRawPitch = null;
-      return null;
+      this._latestPitchAgeMs = null;
+      if (!global.VTPitchUtils?.detectPitch) return null;
+      const meta = this._pitchMeta || (this._pitchMeta = { ageSec: null });
+      const measured = global.VTPitchUtils.detectPitch(buf, sampleRate, meta);
+      if (measured >= PITCH_MIN && measured <= PITCH_MAX) {
+        this._latestRawPitch = measured;
+        this._latestPitchAgeMs = meta.ageSec != null ? meta.ageSec * 1000 : null;
+      }
+      return measured;
     }
 
     /**
@@ -1121,7 +1126,12 @@
     const since = engine._lastFrameAt;
     const relay = function relayFrame(frame) {
       const now = engine._lastFrameAt;
-      if (frame) frame.wallDtMs = Math.max(0, now - (since || now));
+      if (frame) {
+        frame.wallDtMs = Math.max(0, now - (since || now));
+        // How long before this frame's end the moment rawFreq describes is
+        // (null with no fresh reading); the microphone's own latency is not in it.
+        frame.pitchAgeMs = frame.rawFreq != null ? engine._latestPitchAgeMs : null;
+      }
       return deliver.call(this, frame);
     };
     engine.onFrame = relay;

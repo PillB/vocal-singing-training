@@ -478,6 +478,27 @@ Testers have their own page, **/qa/**, which says which build is live, what to
 look at, what is switched off on purpose, and turns a failed check into a filed
 report in one press. `qa/README.md` says how to add a charter to it.
 
+### 6.2 The Libro de Reclamaciones
+
+The admin page's **Reclamaciones** section lists every Hoja de Reclamación,
+newest first, with how many business days it has left. A red **VENCIDA**
+means its deadline has passed: answer it today. The legal deadline is 15
+business days and cannot be extended ([docs/70](70-LIBRO-DE-RECLAMACIONES.md)).
+
+1. Open the Hoja with **Ver la hoja completa** to read it. **Descargar (.txt)**
+   saves it, for example to send to INDECOPI if it asks.
+2. Under **Responder**, write the whole answer. Choose **Enviarla ahora al
+   correo del consumidor** to have the server email it, or **Ya la envié por
+   otra vía** for a letter or an email from your own mailbox, with the date it
+   went out.
+3. Press **Registrar respuesta**, then **Confirmar**. The answer is recorded
+   once and cannot be changed: a correction goes in a new letter.
+
+If a copy shows as not sent, **Enviar la copia de nuevo** tries again.
+**Exportar todo (JSON)** saves the whole book, opened: keep that file outside
+Cloudflare, because without the `COMPLAINTS_KEY` secret the book cannot be
+read.
+
 ## 7. Add or remove an admin
 
 The admin list is a secret called `ADMIN_EMAILS` on the worker: addresses
@@ -651,6 +672,14 @@ Once the worker is redeployed with the daily clean-up
 ([8.7](#87-redeploy-the-worker)), the server runs the same thing by itself
 every day at 09:17 UTC (04:17 in Lima), so the button is only for "now". Until
 then, press it every few weeks.
+
+A second daily job, at 09:47 UTC (04:47 in Lima), compares what Creem and
+Mercado Pago say about each subscription and payment with what the worker
+recorded, so a payment message that never arrived (a cancellation, a renewal,
+a refund) is noticed. It has no button on this page yet (VG-152). When it
+finds one still unexplained a day later, the server's health check turns red
+and the alert issue says what to do; the detail is in
+[docs/68](68-PAYMENT-RECONCILIATION-AND-REVENUE.md).
 
 ### 8.3 Who has Pro right now
 

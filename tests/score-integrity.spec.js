@@ -117,6 +117,25 @@ async function accentPixels(page, locator) {
   }, png);
 }
 
+/**
+ * Sets a 1–5 slider from the keyboard, as a learner would: trusted key events.
+ * A script's fill() fires untrusted events, which the app rightly does not take
+ * as the learner's own rating (only the hand or the keys are theirs).
+ */
+async function setSlider(page, sel, v) {
+  await page.locator(sel).focus();
+  await page.keyboard.press("Home");
+  for (let i = 1; i < v; i++) await page.keyboard.press("ArrowRight");
+  await expect(page.locator(sel)).toHaveValue(String(v));
+}
+
+/** A real (trusted) click on a 1–5 slider where its thumb sits at `v` (the page draws a 24 px thumb). */
+async function clickAtValue(page, sel, v) {
+  const box = await page.locator(sel).boundingBox();
+  const x = 12 + ((v - 1) / 4) * (box.width - 24);
+  await page.locator(sel).click({ position: { x, y: box.height / 2 } });
+}
+
 test.describe("score integrity", () => {
   test.describe.configure({ timeout: 90_000 });
 
@@ -135,8 +154,10 @@ test.describe("score integrity", () => {
       return String(p >= 80 ? 5 : p >= 60 ? 4 : p >= 40 ? 3 : 2);
     });
     expect(game, "precondition: the game's own reading is another number").not.toBe(measured);
+    await page.locator("#rate-more").evaluate((el) => (el.open = true));
     // A click that leaves the measured value where it was is not the learner's own rating of it
-    await page.locator("#m-accuracy").dispatchEvent("click");
+    await clickAtValue(page, "#m-accuracy", Number(measured));
+    expect(await page.locator("#m-accuracy").inputValue(), "precondition: the click left the measured value").toBe(measured);
     await page.locator('.rate-btn[data-feel="easy"]').click();
     await expect(page.locator("#score-result")).toBeVisible();
     const s = await saved(page, "s9-pitch-match");
@@ -145,7 +166,7 @@ test.describe("score integrity", () => {
     expect(s.take.metrics.accuracy).toBe(measured);
     expect(s.take.metrics.precision).toBe(f.precision.value);
     // Where each number came from is kept with the take
-    expect(s.take.sources).toMatchObject({ accuracy: "measured", precision: "measured", matches: "measured", feel: "tap" });
+    expect(s.take.ratedBy).toMatchObject({ accuracy: "mode", precision: "mode", matches: "mode" });
     expect(s.take.feel).toBe("easy");
     // The score card says which rows were measured
     await expect(page.locator("#score-result .breakdown li", { hasText: "Precisión" }).first()).toContainText("medido");
@@ -165,7 +186,7 @@ test.describe("score integrity", () => {
     const s = await saved(page, "s3-song-stanzas");
     // Wrong (main): accuracy 2, a measurement of nothing
     expect(s.take.metrics.accuracy).toBe("");
-    expect(s.take.sources?.accuracy).toBeUndefined();
+    expect(s.take.ratedBy?.accuracy).toBeUndefined();
     // Control: the tap is kept, as itself
     expect(s.take.feel).toBe("easy");
   });
@@ -175,14 +196,14 @@ test.describe("score integrity", () => {
     await open(page, "s3-song-stanzas");
     await sing(page, "songPhrases", 16500);
     // Precondition: s3's song mode turns the game off, so it heard nothing however well the take went
-    expect(await page.evaluate(() => window.VTApp.getState().pitchGame?.snapshot().scoredMs ?? 0)).toBe(0);
+    expect(await page.evaluate(() => window.VTApp.getState().pitchGame?.snapshot().heardMs ?? 0)).toBe(0);
     await page.locator("#rate-more").evaluate((el) => (el.open = true));
     await page.locator("#btn-complete").click();
     await expect(page.locator("#score-result")).toBeVisible();
     let s = await saved(page, "s3-song-stanzas");
     // Wrong (main): every s3 take saved accuracy 2 of 5, sung or not, and s3 read as the weakest skill
     expect(s.take.metrics.accuracy).toBe("");
-    expect(s.take.sources?.accuracy).toBeUndefined();
+    expect(s.take.ratedBy?.accuracy).toBeUndefined();
     // Control: the learner's own answer is saved, as theirs
     await page.locator("#m-accuracy").focus();
     await page.keyboard.press("Home");
@@ -191,12 +212,13 @@ test.describe("score integrity", () => {
     s = await saved(page, "s3-song-stanzas");
     expect(s.takes, "the same take, rated again").toBe(1);
     expect(s.take.metrics.accuracy).toBe("1");
-    expect(s.take.sources.accuracy).toBe("self");
+    expect(s.take.ratedBy.accuracy).toBe("self");
   });
 
-  // No shipped exercise runs the game into a slider its mode does not measure today (s3's song mode turns it off,
-  // s9's mode measures its own), so the game here is a stand-in that heard 5 s of singing, 90 % in tune.
-  test("the game's reading fills a slider left alone, never the learner's own answer", async ({ page }) => {
+  // No shipped exercise runs the game into a slider its mode measures or into one the learner may answer first
+  // today (s3's song mode turns the game off, s9's mode measures its own), so the game here is a stand-in that heard
+  // 5 s of singing, 90 % in tune, and the mode's measure a stand-in for one written on Stop.
+  test("the game's reading fills a slider left alone, never the mode's measure or the learner's own answer", async ({ page }) => {
     await boot(page, { clock: true });
     await open(page, "s3-song-stanzas");
     await start(page);
@@ -204,19 +226,34 @@ test.describe("score integrity", () => {
     await page.locator("#btn-practice-stop").click();
     await expect.poll(() => live(page)).toBe(false);
     await page.evaluate(() => {
-      const snap = { scoredMs: 5000, accuracyPct: 90, maxCombo: 50 };
+      const snap = { heardMs: 5000, accuracyPct: 90, maxCombo: 50 };
       const st = window.VTApp.getState();
-      st.pitchGame = { snapshot: () => snap, accuracyPct: () => snap.accuracyPct };
-      // Where the rating reads the stopped take's game once #66 lands
+      st.pitchGame = { snapshot: () => snap, accuracyPct: () => snap.accuracyPct, totalMs: snap.heardMs };
+      // The rating reads the stopped take's game (QA-86)
       st.rate.pitch = snap;
+      // The mode measured accuracy 4 on Stop, as applyMetricPatches writes it
+      const acc = document.querySelector("#m-accuracy");
+      acc.value = "4";
+      acc.dataset.ratedBy = "mode";
+      acc.dataset.measured = "1";
     });
     await page.locator("#rate-more").evaluate((el) => (el.open = true));
-    // Control: left alone, the save takes the game's reading, as measured
     await page.locator("#btn-complete").click();
     await expect(page.locator("#score-result")).toBeVisible();
     let s = await saved(page, "s3-song-stanzas");
+    // Wrong: the game's 5 written over the mode's 4 at the save
+    expect(s.take.metrics.accuracy).toBe("4");
+    expect(s.take.ratedBy.accuracy).toBe("mode");
+    // Control: left to no one, the save takes the game's reading, as the game's
+    await page.evaluate(() => {
+      const acc = document.querySelector("#m-accuracy");
+      delete acc.dataset.ratedBy;
+      delete acc.dataset.measured;
+    });
+    await page.locator("#btn-complete").click();
+    s = await saved(page, "s3-song-stanzas");
     expect(s.take.metrics.accuracy).toBe("5");
-    expect(s.take.sources.accuracy).toBe("measured");
+    expect(s.take.ratedBy.accuracy).toBe("game");
     // The learner answers 1, a number the game never writes
     await page.locator("#m-accuracy").focus();
     await page.keyboard.press("Home");
@@ -225,7 +262,7 @@ test.describe("score integrity", () => {
     expect(s.takes).toBe(1);
     // Wrong: the save writes the game's 5 over the learner's 1
     expect(s.take.metrics.accuracy).toBe("1");
-    expect(s.take.sources.accuracy).toBe("self");
+    expect(s.take.ratedBy.accuracy).toBe("self");
   });
 
   test("one tap does not answer the sliders: v5 Fácil keeps them unrated and counts the tap once", async ({ page }) => {
@@ -239,7 +276,7 @@ test.describe("score integrity", () => {
     const s = await saved(page, "v5-neutral-ears");
     // Wrong (main): { personaReady: "5", storyStructure: "5", confidence: "5" }
     expect(s.take.metrics).toEqual({ personaReady: "", storyStructure: "", confidence: "" });
-    expect(s.take.sources).toEqual({ feel: "tap" });
+    expect(s.take.ratedBy).toEqual({});
     // The card shows one row for the tap and the three sliders as not rated
     await expect(page.locator("#score-result .breakdown li")).toHaveCount(4);
     await expect(page.locator("#score-result .breakdown li", { hasText: "Sin calificar" })).toHaveCount(3);
@@ -248,12 +285,12 @@ test.describe("score integrity", () => {
     expect(f.personaReady.shown).toBe("—");
     // Control: a slider the learner moves after the tap is theirs, and a second tap keeps it
     await page.locator("#rate-more").evaluate((el) => (el.open = true));
-    await page.locator("#m-confidence").fill("2");
+    await setSlider(page, "#m-confidence", 2);
     await page.locator('.rate-btn[data-feel="ok"]').click();
     const again = await saved(page, "v5-neutral-ears");
     expect(again.takes).toBe(1);
     expect(again.take.metrics).toEqual({ personaReady: "", storyStructure: "", confidence: "2" });
-    expect(again.take.sources).toEqual({ confidence: "self", feel: "tap" });
+    expect(again.take.ratedBy).toEqual({ confidence: "self" });
     // 2 and 3 of 10: 5.0
     await expect(page.locator("#score-result .score-big")).toHaveText("5.0 / 10");
   });
@@ -298,7 +335,7 @@ test.describe("score integrity", () => {
     const rated = await saved(page, "v5-neutral-ears");
     expect(rated.takes).toBe(1);
     expect(rated.take.metrics).toEqual({ personaReady: "", storyStructure: "3", confidence: "3" });
-    expect(rated.take.sources).toEqual({ storyStructure: "self", confidence: "self" });
+    expect(rated.take.ratedBy).toEqual({ storyStructure: "self", confidence: "self" });
     expect(rated.take.score).toBe(6);
   });
 
@@ -325,8 +362,8 @@ test.describe("score integrity", () => {
       await page.clock.fastForward(17000);
       await page.locator("#btn-practice-stop").click();
       await page.locator("#rate-more").evaluate((el) => (el.open = true));
-      await page.locator("#m-clarityPen").fill("3");
-      await page.locator("#m-clarityAfter").fill("4");
+      await setSlider(page, "#m-clarityPen", 3);
+      await setSlider(page, "#m-clarityAfter", 4);
       await page.locator("#btn-complete").click();
       await expect(page.locator("#score-result .score-big")).toHaveText("7.0 / 10");
       const line = page.locator("#score-result .score-compare");
@@ -348,8 +385,8 @@ test.describe("score integrity", () => {
     await page.clock.fastForward(17000);
     await page.locator("#btn-practice-stop").click();
     await page.locator("#rate-more").evaluate((el) => (el.open = true));
-    await page.locator("#m-clarityPen").fill("3");
-    await page.locator("#m-clarityAfter").fill("4");
+    await setSlider(page, "#m-clarityPen", 3);
+    await setSlider(page, "#m-clarityAfter", 4);
     await page.locator("#btn-complete").click();
     await expect(page.locator("#score-result .score-compare")).toContainText("About the same");
   });
@@ -370,7 +407,7 @@ test.describe("score integrity", () => {
     // Wrong (main): 12 s saved, from the engine's voicing
     expect(Number(s.take.metrics.maxHold)).toBeLessThanOrEqual(3.5);
     expect(Number(s.take.metrics.maxHold)).toBeCloseTo(best, 1);
-    expect(s.take.sources?.maxHold).toBe("measured");
+    expect(s.take.ratedBy?.maxHold).toBe("mode");
     // The hold log, which the best-hold stat and the Pro trend read, holds the same number
     expect(s.holds.length).toBeGreaterThanOrEqual(1);
     expect(Math.max(...s.holds.map((h) => Number(h.seconds)))).toBeLessThanOrEqual(3.5);

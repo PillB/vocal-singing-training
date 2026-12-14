@@ -138,59 +138,15 @@ function pulse(progress, opts = {}) {
 }
 
 let seq = 0;
-/** A take on `day` with these values, each from `source` (null: an old take, saved before sources were kept). */
-function take(day, metrics, source = "self") {
-  const sources = source ? Object.fromEntries(Object.keys(metrics).map((k) => [k, source])) : undefined;
-  return { id: `t${++seq}`, at: `${day}T15:00:00.000Z`, day, metrics, score: 5, durationSec: 60, ...(sources ? { sources } : {}) };
+/** A take on `day` with these values, each rated by `by` (js/app.js takeRatedBy). */
+function take(day, metrics, by = "self") {
+  const ratedBy = Object.fromEntries(Object.keys(metrics).map((k) => [k, by]));
+  return { id: `t${++seq}`, at: `${day}T15:00:00.000Z`, day, metrics, score: 5, durationSec: 60, ratedBy };
 }
 
-test("weakest skill: a count of 1 filler word is not a skill rated 1 of 5", () => {
-  const days = ["2026-12-01", "2026-12-01", "2026-12-02"];
-  // v11 counts fillers (lower is better); v5 rates "neutral ears" on 1–5
-  const progress = {
-    "v11-kill-fillers": { completedCount: 3, history: days.map((d) => take(d, { fillerCount: "1" })) },
-    "v5-neutral-ears": { completedCount: 3, history: days.map((d) => take(d, { personaReady: "3" })) }
-  };
-  const vp = pulse(progress);
-  const s = vp.compute();
-  // Wrong (main): fillerCount 1 read as a 1/5 rating, "your lowest recent metric"
-  assert.notEqual(s.weakestMetric, "fillerCount");
-  // Control: the 1–5 rating with enough takes is still found
-  assert.equal(s.weakestMetric, "personaReady");
-  assert.equal(s.weakestAvg, 3);
-});
-
-test("weakest skill needs 3 takes on 2 days: two low takes, or three on one day, are not a weakness yet", () => {
-  const low = (days) => ({ "v5-neutral-ears": { completedCount: days.length, history: days.map((d) => take(d, { personaReady: "1" })) } });
-  const steady = ["2026-12-01", "2026-12-02", "2026-12-03"];
-  const other = { "v4-articulation-pen": { completedCount: 3, history: steady.map((d) => take(d, { clarityPen: "4" })) } };
-  // Two takes: not enough
-  let s = pulse({ ...low(["2026-12-01", "2026-12-02"]), ...other }).compute();
-  assert.equal(s.weakestMetric, "clarityPen", `two takes named the weakest (${s.weakestMetric})`);
-  // Three takes, all on one day: one day's state, not a skill
-  s = pulse({ ...low(["2026-12-03", "2026-12-03", "2026-12-03"]), ...other }).compute();
-  assert.equal(s.weakestMetric, "clarityPen", `one day named the weakest (${s.weakestMetric})`);
-  // Control: three takes on two days is enough, and 1 < 4
-  s = pulse({ ...low(["2026-12-02", "2026-12-03", "2026-12-03"]), ...other }).compute();
-  assert.equal(s.weakestMetric, "personaReady");
-});
-
-test("weakest skill reads only ratings that say where they came from", () => {
-  const days = ["2026-12-01", "2026-12-02", "2026-12-03"];
-  // An old take cannot tell a rating from the slider's untouched 3 or a copy of one tap
-  const old = { "v5-neutral-ears": { completedCount: 3, history: days.map((d) => take(d, { personaReady: "1" }, null)) } };
-  const rated = { "v4-articulation-pen": { completedCount: 3, history: days.map((d) => take(d, { clarityPen: "4" })) } };
-  assert.equal(pulse({ ...old, ...rated }).compute().weakestMetric, "clarityPen");
-  // A value written by a one-tap answer is not a rating of that skill
-  const tapped = { "v5-neutral-ears": { completedCount: 3, history: days.map((d) => take(d, { personaReady: "2" }, "tap")) } };
-  assert.equal(pulse({ ...tapped, ...rated }).compute().weakestMetric, "clarityPen");
-  // Control: measured values count like the learner's own
-  const measured = { "v5-neutral-ears": { completedCount: 3, history: days.map((d) => take(d, { personaReady: "2" }, "measured")) } };
-  assert.equal(pulse({ ...measured, ...rated }).compute().weakestMetric, "personaReady");
-  // An id the catalogue no longer has is no known 1–5 skill, however it was saved
-  const retired = { "v5-neutral-ears": { completedCount: 3, history: days.map((d) => take(d, { retiredSkill: "1" })) } };
-  assert.equal(pulse({ ...retired, ...rated }).compute().weakestMetric, "clarityPen");
-});
+// The weakest-skill tip (only catalogue 1–5 ratings, by who gave them, 3 takes on 2 days, never a one-tap
+// answer or a take saved before the source was kept) is tested in tests/node/class-kit.test.mjs and guarded by
+// the LK21–LK27 and WK1–WK5 mutants (PR #67), which landed first: this file no longer repeats it.
 
 test("no hold-seconds rewards: no 'new record' moment and no 'holds ≥5 s' focus", () => {
   const days = ["2026-12-01", "2026-12-02", "2026-12-03"];
@@ -251,26 +207,30 @@ function storage() {
   return window.VTStorage;
 }
 
-test("a saved take keeps where its numbers came from, and an unscored re-rate takes back the last score", () => {
+test("a saved take keeps its one-tap answer and who gave each value, and an unscored re-rate takes back the last score", () => {
   const S = storage();
   const first = S.saveExerciseResult("v4-articulation-pen", {
     metrics: { clarityPen: "3", clarityAfter: "4" },
     score: 7,
     feel: "ok",
-    // As a synced or hand-edited store could hold them: an own "__proto__" key and a kind no one writes
-    sources: JSON.parse('{"clarityPen":"self","clarityAfter":"measured","feel":"tap","__proto__":"self","junk":"guess"}')
+    // As a synced or hand-edited store could hold them: a source no one writes
+    ratedBy: { clarityPen: "self", clarityAfter: "mode", junk: "guess" }
   });
-  // Wrong (main): the take kept no feel and no sources, so a tap's copy read as a rating
+  // Wrong (main before gap 6): the take kept no tap, so the score card could not say what it was
   assert.equal(first.feel, "ok");
-  assert.deepEqual(JSON.parse(JSON.stringify(first.sources)), { clarityPen: "self", clarityAfter: "measured", feel: "tap" });
+  assert.deepEqual(JSON.parse(JSON.stringify(first.ratedBy)), { clarityPen: "self", clarityAfter: "mode" });
   assert.equal(S.getProgress()["v4-articulation-pen"].lastScore, 7);
+  // A tap answer no one gives is not kept
+  assert.equal(S.saveExerciseResult("v4-articulation-pen", { metrics: {}, score: 5, feel: "toString" }).feel, undefined);
   // The same take rated again with its numbers cleared: "not rated", and 7 is no longer its last score
-  const again = S.saveExerciseResult("v4-articulation-pen", { replaceId: first.id, metrics: { clarityPen: "", clarityAfter: "" }, score: null, rated: true });
-  assert.equal(again.id, first.id);
+  const S1 = storage();
+  const t1 = S1.saveExerciseResult("v4-articulation-pen", { metrics: { clarityPen: "3" }, score: 7, feel: "ok" });
+  const again = S1.saveExerciseResult("v4-articulation-pen", { replaceId: t1.id, metrics: { clarityPen: "", clarityAfter: "" }, score: null, rated: true });
+  assert.equal(again.id, t1.id);
   assert.equal(again.score, null);
   assert.equal(again.rated, true);
   assert.equal(again.feel, undefined);
-  const row = S.getProgress()["v4-articulation-pen"];
+  const row = S1.getProgress()["v4-articulation-pen"];
   assert.equal(row.completedCount, 1);
   // Wrong: lastScore stays 7 and the next take's arrow compares with a score that is gone
   assert.equal(row.lastScore, null);

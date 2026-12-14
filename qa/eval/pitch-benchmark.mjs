@@ -150,7 +150,9 @@ export function shippedDetector(edits = []) {
     return eng._latestRawPitch;
   };
   det.ageSec = () => (eng._latestPitchAgeMs != null ? eng._latestPitchAgeMs / 1000 : null);
-  det.clarity = () => (last ? win.VTPitchUtils.clarity(last.buf, last.sr) : null);
+  // The engine's own confidence for the last frame (js/practice-engine.js _clarity): how periodic it is, 0-1.
+  // The rate defaults to the frame's own; the noise benchmark passes it, the voice-type replay does not.
+  det.clarity = (sr) => (last && win.VTPitchUtils.clarity ? win.VTPitchUtils.clarity(last.buf, sr || last.sr) : null);
   return det;
 }
 

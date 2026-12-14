@@ -302,9 +302,9 @@ test("a handover keeps the device's voice-type results; deleting the profile sti
   const { voice } = await voiceAfterHandover();
   assert.deepEqual(voice, VOICE, "Ana's results stay on her laptop");
   // Planted: clearing them with the practice, as this branch first did, loses them.
-  const needle = "LS.days, LS.loop].forEach(";
+  const needle = "LS.days, LS.loop, LS.pitchChecks].forEach(";
   assert.ok(STORAGE_SRC.includes(needle), "source drift: clearProfileData's key list moved; review this test");
-  const planted = await voiceAfterHandover({ "storage.js": STORAGE_SRC.replace(needle, "LS.days, LS.loop, LS.voiceType].forEach(") });
+  const planted = await voiceAfterHandover({ "storage.js": STORAGE_SRC.replace(needle, "LS.days, LS.loop, LS.pitchChecks, LS.voiceType].forEach(") });
   assert.deepEqual(planted.voice, [], "control: the planted clear erases them");
   // Control: deleting a profile removes its results with its practice.
   const store = new Map();

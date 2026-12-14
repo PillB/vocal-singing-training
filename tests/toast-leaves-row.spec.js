@@ -49,9 +49,14 @@ async function raise(page, text) {
   await expect(page.locator("#toast")).toHaveClass(/show/);
 }
 
+// 1280 px since the overlap rule (one toast rule, gap 17): at 360 and 390 px the home view's page-view select stands
+// right under the header, so a toast left at the row's y covers it and is moved down to the same first clear place as
+// the reference, and M3 (the row's top kept) passed there. At 1280 px nothing stands under the header in the toast's
+// column, so a top left behind stays where it was left.
 for (const vp of [
   { width: 360, height: 780 },
-  { width: 390, height: 844 }
+  { width: 390, height: 844 },
+  { width: 1280, height: 800 }
 ]) {
   test(`${vp.width}x${vp.height}: a toast followed home stands exactly where one raised on the home view stands`, async ({ page, context }) => {
     // Reference: the same message raised on the home view of a page that never opened an exercise

@@ -135,13 +135,30 @@
   }
 
   /**
+   * Whether a band up to `topHz` can be read from this input. A call
+   * microphone (a Bluetooth headset's 8 kHz, 300–3400 Hz band) reaches the
+   * page resampled to the context's 44.1 or 48 kHz, so the rate says nothing
+   * about the band: the guard is the band itself, as js/noise-guard.js's
+   * NarrowbandProbe hears it over the voice (frame.inputBand, "narrow"). The
+   * rate still bounds what any input can hold: nothing above half of it.
+   */
+  function bandReadable(sr, band, topHz) {
+    return !!sr && band !== "narrow" && sr / 2 > topHz;
+  }
+
+  /** The band of the microphone in use, as the app last heard it (js/noise-guard.js `input`), or null. */
+  function currentBand() {
+    return global.VTNoiseGuard?.input?.band ?? null;
+  }
+
+  /**
    * Brightness: energy 2–4 kHz against 0.1–2 kHz, in dB. Louder singing
    * raises it too (a flatter spectral tilt), which is why every picture that
-   * shows it also shows loudness. Needs a sample rate that reaches 4 kHz
-   * cleanly — a Bluetooth headset at 8–16 kHz does not.
+   * shows it also shows loudness. Needs an input that reaches 4 kHz: a
+   * Bluetooth call microphone does not (`band`, frame.inputBand).
    */
-  function brightnessDb(spec, sr) {
-    if (!sr || sr < 16000) return null;
+  function brightnessDb(spec, sr, band = currentBand()) {
+    if (!bandReadable(sr, band, 4000)) return null;
     const lo = bandPower(spec, sr, 100, 2000);
     const hi = bandPower(spec, sr, 2000, 4000);
     if (lo <= 1e-12 || hi <= 1e-14) return null;
@@ -184,6 +201,19 @@
       if (r > best) best = r;
     }
     return clamp(best, 0, 1);
+  }
+
+  /**
+   * The vowel reader as the app uses it: formants() below, behind the band
+   * the app heard. formants() keeps the text docs/72 measured against the
+   * Hillenbrand vowels (its hash is that measurement's), so the band is
+   * checked here, outside it. A call microphone ("narrow", frame.inputBand)
+   * is cut near 3.4 kHz however the page resamples it: its F2 is not there
+   * to read, and the reader says so with null, as on silence.
+   */
+  function formantsHeard(buf, sr, band = currentBand()) {
+    if (!bandReadable(sr, band, 4800)) return null;
+    return formants(buf, sr);
   }
 
   /* —— Vowel formants (LPC), approximate —— */
@@ -515,11 +545,12 @@
     rawOf,
     powerSpectrum,
     bandPower,
+    bandReadable,
     brightnessDb,
     thirdOctave,
     THIRDS,
     clarityAt,
-    formants,
+    formants: formantsHeard,
     Capture,
     playSamples,
     peakOf,

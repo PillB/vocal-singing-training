@@ -422,11 +422,16 @@
    * plan, a goal, a review. A first visit writes an empty day ledger, which
    * is nobody's practice.
    */
+  /** Whether any of a bag's lists (reviews, hold logs, pitch checks) holds an entry. */
+  function bagHasLists(bag) {
+    return ["reviews", "holdLogs", "pitchChecks"].some((k) => Array.isArray(bag[k]) && bag[k].length > 0);
+  }
+
   function bagHasPractice(bag) {
     if (!bag) return false;
     const rows = Object.values(bag.progress || {});
     if (rows.some((r) => r && ((r.history || []).length || Number(r.completedCount) > 0))) return true;
-    if ((bag.reviews || []).length || (bag.holdLogs || []).length) return true;
+    if (bagHasLists(bag)) return true;
     if (bag.weekPlan || bag.goals || bag.loop) return true;
     if (bag.achievements && Object.values(bag.achievements).some(Boolean)) return true;
     return !!(bag.days && bag.days.days && Object.keys(bag.days.days).length);
@@ -500,7 +505,7 @@
         left[profileId] = bag;
         continue;
       }
-      const merged = mergeBag(global.VTStorage.readSyncBag(profileId), bag);
+      const merged = mergeBag(ownBag(profileId), bag);
       global.VTStorage.writeSyncBag(merged, profileId);
       noteChange(profileId);
       dataChanged(profileId);
@@ -727,6 +732,36 @@
   }
 
   /**
+   * One pitch check (js/pitch-check.js): an id, a believable time and its
+   * trials as a list, or null. Its numbers stay as the check wrote them; the
+   * page reads them through VTPitchCheck, which escapes what it draws.
+   */
+  function normalizeCheck(entry) {
+    const e = obj(entry);
+    if (!e || typeof e.id !== "string" || !when(e.at) || !Array.isArray(e.trials)) return null;
+    return { ...e, at: when(e.at) };
+  }
+
+  /**
+   * Both devices' checks, one per id, newest first. Each device keeps 12
+   * (js/pitch-check.js KEEP, which trims to its newest and its baseline);
+   * the union is trimmed the same way when the page has that file, else to 24.
+   * A join (QA-99 laws): two copies of one id keep the one whose canonical
+   * text sorts last, and checks of one moment go by id, so neither which copy
+   * is local nor the order they arrive in changes what is kept.
+   */
+  function mergeChecks(local, remote) {
+    const byId = new Map();
+    for (const c of [...list(local), ...list(remote)]) {
+      const had = c && byId.get(c.id);
+      if (c && (!had || canonical(c) > canonical(had))) byId.set(c.id, c);
+    }
+    const all = [...byId.values()].sort((x, y) => ms(y.at) - ms(x.at) || (x.id < y.id ? -1 : x.id > y.id ? 1 : 0));
+    const PC = global.VTPitchCheck;
+    return PC && typeof PC.tidy === "function" ? PC.tidy(all) : all.slice(0, 24);
+  }
+
+  /**
    * A whole bag read through the shapes above. The day ledger and the loop's
    * memory are left to their own merges, which normalize them.
    * @param {object} bag A sync bag, this browser's or the account's.
@@ -741,8 +776,11 @@
       holdLogs: list(b.holdLogs).map(normalizeHold).filter(Boolean),
       goals: normalizeGoals(b.goals),
       achievements: normalizeFlags(b.achievements),
-      days: obj(b.days),
-      loop: obj(b.loop)
+      // The day ledger in the shapes its merge reads: day keys that are days,
+      // rest days spent that could have been (QA-99 round 2, M2).
+      days: global.VTDays?.clean ? global.VTDays.clean(b.days) : obj(b.days),
+      loop: obj(b.loop),
+      pitchChecks: list(b.pitchChecks).map(normalizeCheck).filter(Boolean)
     };
   }
 
@@ -792,8 +830,9 @@
    * The day ledger of a part split off at a handover, rebuilt from its takes
    * as the app records them (js/practice-days.js record()): one count and the
    * take's time on the day it was sung. A held note is part of its take and
-   * adds nothing of its own. No rest bank: the ledger's merge gives the
-   * starting one, and takes the account's when it has one.
+   * adds nothing of its own. No rest record: the ledger's merge works the
+   * bank out from the days practised and spent, its own and the account's
+   * (VTDays.merge, QA-99).
    */
   function daysOf(part) {
     const days = {};
@@ -804,7 +843,7 @@
         const day = days[key] || (days[key] = { sec: 0, n: 0, ex: [] });
         day.sec += Math.max(0, Number(h.durationSec) || 0);
         day.n += 1;
-        if (h.score !== null && h.score !== undefined) day.saved = true;
+        if ((h.score !== null && h.score !== undefined) || h.rated) day.saved = true;
         if (!day.ex.includes(ex)) day.ex.push(ex);
       }
     }
@@ -812,18 +851,37 @@
   }
 
   /**
-   * The day ledger with a split-off part's days taken out of it: its time and
-   * its count, and a day left with neither (and no routine) dropped.
+   * What stays the owner's of a day the split-off part also sang on: the
+   * time and count left, the exercises and the rating the owner's own takes
+   * show (`mine`, the owner's part rebuilt by daysOf), or that the split-off
+   * part did not bring. A day the owner sang nothing on is dropped whole: its
+   * rating, finished routine and exercises were the other person's, and kept
+   * they made a practice day, and a rest day, the owner never earned (QA-99
+   * round 2, L4).
    */
-  function lessDays(days, minus) {
+  function ownersDay(row, gone, mine) {
+    const sec = Math.max(0, (Number(row.sec) || 0) - gone.sec);
+    const n = Math.max(0, (Number(row.n) || 0) - gone.n);
+    if (!n && !sec) return null;
+    const own = obj(mine) || { ex: [], saved: false };
+    const left = { ...row, sec, n, ex: list(row.ex).filter((id) => !gone.ex.includes(id) || own.ex.includes(id)) };
+    if (gone.saved && !own.saved) delete left.saved;
+    return left;
+  }
+
+  /**
+   * The day ledger with a split-off part's days taken out of it, day by day
+   * (ownersDay). `mine` is the owner's part's own days (daysOf).
+   */
+  function lessDays(days, minus, mine) {
     const all = obj(days);
     if (!all || !minus || !obj(all.days)) return days;
     const out = { ...all, days: { ...all.days } };
     for (const [key, m] of Object.entries(minus.days)) {
       const row = obj(out.days[key]);
       if (!row) continue;
-      const left = { ...row, sec: Math.max(0, (Number(row.sec) || 0) - m.sec), n: Math.max(0, (Number(row.n) || 0) - m.n) };
-      if (left.n > 0 || left.sec > 0 || Number(left.basics) > 0) out.days[key] = left;
+      const left = ownersDay(row, m, obj(obj(mine)?.days)?.[key]);
+      if (left) out.days[key] = left;
       else delete out.days[key];
     }
     return out;
@@ -853,16 +911,82 @@
       holdLogs: b.holdLogs.filter(late),
       goals
     };
-    after.days = daysOf(after);
+    const theirs = planned(daysOf(after), b.days);
+    const owners = lessDays(b.days, theirs, daysOf({ progress: progress.before }));
+    ownPlans(owners, theirs);
+    const days = splitDays(b.days, owners, theirs, since);
+    after.days = days.after;
     const before = {
       ...b,
       progress: progress.before,
       reviews: b.reviews.filter((e) => !late(e)),
       holdLogs: b.holdLogs.filter((e) => !late(e)),
       goals: goals ? null : b.goals,
-      days: lessDays(b.days, after.days)
+      days: days.before
     };
     return { before, after };
+  }
+
+  /**
+   * A part's days with the plan each was practised on, as the shared ledger
+   * recorded it: daysOf rebuilds the rows from takes, which carry no plan.
+   */
+  function planned(part, shared) {
+    if (!part) return part;
+    const rows = obj(obj(shared)?.days) || {};
+    for (const [key, row] of Object.entries(part.days)) {
+      const from = obj(rows[key]);
+      if (from && typeof from.pro === "boolean") row.pro = from.pro;
+    }
+    return part;
+  }
+
+  /**
+   * A day both people sang on, a same-day handover: the shared row says Pro
+   * when either of them was, since a take while Pro raises the day (VTDays
+   * record, QA-99 round 3, F9). Each part's row of it takes its own person's
+   * plan instead (QA-99 round 5, F4): the owner's from their last day before
+   * it, the newcomer's from their first day after it. Where a part has no such
+   * day nothing proves its person's plan, and its row is free (QA-99 round 6,
+   * M1): the shared row's Pro may be the other person's, and kept it banked a
+   * free person's rest day under Pro's cap once their part met their account.
+   * The licence here is no proof either: a handover is split in the
+   * newcomer's session or after it left (putAside, setAsideLeaver). A Pro
+   * person whose part holds that day alone banks a rest day earned on it
+   * under the free cap (stated in docs/41 QA-99). A plan changed on that day,
+   * or before that person's next day here, is not told apart.
+   */
+  function ownPlans(owners, theirs) {
+    const mine = obj(obj(owners)?.days);
+    if (!mine || !theirs) return;
+    for (const [key, row] of Object.entries(theirs.days)) {
+      const left = obj(mine[key]);
+      if (!left || left.pro !== true) continue;
+      left.pro = nearPlan(mine, key, false) ?? false;
+      row.pro = nearPlan(theirs.days, key, true) ?? false;
+    }
+  }
+
+  /** The plan of the nearest day of `days` before `key` (or after it, `later`) that has one. */
+  function nearPlan(days, key, later) {
+    const near = Object.keys(days)
+      .filter((k) => (later ? k > key : k < key) && typeof obj(days[k])?.pro === "boolean")
+      .sort();
+    const k = later ? near[0] : near[near.length - 1];
+    return k ? days[k].pro : undefined;
+  }
+
+  /**
+   * The two parts of a handover's ledger, each with its own rest record: the
+   * bank its own days earned and the rest days its own person spent
+   * (VTDays.split), not the shared browser's bank and spent days, which the
+   * other person's days helped earn and spend (QA-99 round 3, F4; round 4,
+   * C1). The parts' banks are worked out alone, so the two need not add up
+   * to the shared one.
+   */
+  function splitDays(shared, owners, theirs, since) {
+    const split = global.VTDays?.split;
+    return split ? split(shared, owners, theirs, dayOf(since)) : { before: owners, after: theirs };
   }
 
   /**
@@ -965,6 +1089,15 @@
   }
 
   /**
+   * Newest first; entries of the same moment in the order of their canonical
+   * text, so the list, and which entries the cap keeps, are the same whichever
+   * side an entry came from (QA-99). Each item is [canonical text, entry, ms].
+   */
+  function newestFirst([kx, , tx], [ky, , ty]) {
+    return ty - tx || (kx < ky ? -1 : kx > ky ? 1 : 0);
+  }
+
+  /**
    * Union two append-only lists that carry an `at` timestamp.
    * @param {Array} local This browser's list.
    * @param {Array} remote The account's list.
@@ -972,18 +1105,17 @@
    * @returns {Array} Merged list, newest first.
    */
   function mergeLog(local, remote, cap) {
-    const seen = new Set();
-    const out = [];
+    const byKey = new Map();
     for (const entry of [...list(local), ...list(remote)]) {
       if (!entry) continue;
       // `at` plus the payload is a good enough identity for a log line: two
-      // real entries that share both are indistinguishable anyway.
-      const key = JSON.stringify(entry);
-      if (seen.has(key)) continue;
-      seen.add(key);
-      out.push(entry);
+      // real entries that share both are indistinguishable anyway. Read as
+      // canonical text, not JSON.stringify: the same entry written with its
+      // keys in another order (another build, another device) is one entry.
+      const key = canonical(entry);
+      if (!byKey.has(key)) byKey.set(key, [key, entry, ms(entry.at)]);
     }
-    return out.sort((x, y) => ms(y.at) - ms(x.at)).slice(0, cap);
+    return [...byKey.values()].sort(newestFirst).slice(0, cap).map(([, entry]) => entry);
   }
 
   /**
@@ -1043,7 +1175,9 @@
       goals: newerSetting(a.goals, b.goals, isDefaultGoals),
       achievements: { ...b.achievements, ...a.achievements },
       days: global.VTDays?.merge ? global.VTDays.merge(a.days, b.days) : a.days || b.days,
-      loop: global.VTLoop?.merge ? global.VTLoop.merge(a.loop, b.loop) : a.loop || b.loop
+      loop: global.VTLoop?.merge ? global.VTLoop.merge(a.loop, b.loop) : a.loop || b.loop,
+      // A check is never edited once kept: the two lists' union, by its id
+      pitchChecks: mergeChecks(a.pitchChecks, b.pitchChecks)
     };
   }
 
@@ -1053,8 +1187,26 @@
    * @returns {object} Sync bag.
    */
   function localBag(profileId) {
-    const bag = global.VTStorage.readSyncBag(profileId);
+    const bag = ownBag(profileId);
     return { ...bag, savedAt: new Date().toISOString() };
+  }
+
+  /**
+   * One profile's bag on this browser, its day ledger read as this device's
+   * own copy (VTDays.own): rows an older build left with no plan take the one
+   * this device kept, as its first read would give them, whether a read, a
+   * sync or a handover comes first after the upgrade (QA-99 round 6, M2).
+   * Every merge and split of this browser's bags starts here.
+   * @param {string} profileId Whose bag.
+   * @returns {object} Sync bag.
+   */
+  function ownBag(profileId) {
+    return ownDays(global.VTStorage.readSyncBag(profileId));
+  }
+
+  /** A bag of this browser's with its day ledger read as its own (ownBag). */
+  function ownDays(bag) {
+    return global.VTDays?.own ? { ...bag, days: global.VTDays.own(bag.days) } : bag;
   }
 
   /**
@@ -1605,7 +1757,10 @@
   function installPulledBag(profileId, doc, before) {
     const current = global.VTStorage.readSyncBag(profileId);
     const changed = before !== null && JSON.stringify(current) !== before;
-    global.VTStorage.writeSyncBag(changed ? mergeBag(current, doc) : doc, profileId);
+    // The account's copy comes from outside: its day ledger is read through
+    // VTDays.clean as a merge reads it (QA-99 round 3, F10).
+    const pulled = global.VTDays?.clean ? { ...doc, days: global.VTDays.clean(doc.days) } : doc;
+    global.VTStorage.writeSyncBag(changed ? mergeBag(ownDays(current), doc) : pulled, profileId);
     if (changed) {
       noteChange(profileId);
       schedule();
@@ -1681,7 +1836,7 @@
     const bags = {};
     const kept = {};
     ids.forEach((id) => {
-      const parts = splitBag(global.VTStorage.readSyncBag(id), since);
+      const parts = splitBag(ownBag(id), since);
       if (bagHasPractice(parts.before)) bags[id] = parts.before;
       if (bagHasPractice(parts.after)) kept[id] = parts.after;
     });
@@ -1735,7 +1890,7 @@
     const theirs = {};
     const rest = {};
     for (const id of localProfileIds()) {
-      const parts = splitBag(global.VTStorage.readSyncBag(id), ms(h.since));
+      const parts = splitBag(ownBag(id), ms(h.since));
       if (!bagHasPractice(parts.after)) continue;
       theirs[id] = parts.after;
       rest[id] = parts.before;
@@ -1829,7 +1984,8 @@
     mergeBag,
     mergeProgress,
     mergeWeekPlan,
-    mergeLog
+    mergeLog,
+    splitBag
   };
 
   // Anything a sync carries was just written: a take, a day's practice, the

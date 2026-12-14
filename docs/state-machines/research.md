@@ -54,15 +54,15 @@ retries a message goes to a dead-letter queue, or is "deleted permanently" witho
 learner's whole record in localStorage, and the consumer is the worker's compare-and-swap on a revision plus a merge
 on the client.
 
-- Every synced write bumps an in-memory version and marks the profile changed (`js/sync.js:1776-1782`); the maps
+- Every synced write bumps an in-memory version and marks the profile changed (`js/sync.js:1925-1931`); the maps
   that say what is unsent live in memory only (`js/sync.js:96-113`) **[code]**.
 - A change is sent after an 8 s quiet period (`js/sync.js:44`, `1341-1350`), at once when the page is hidden, and as
-  one keepalive PUT when the page closes (`js/sync.js:1417-1471`) **[code]**.
+  one keepalive PUT when the page closes (`js/sync.js:1563-1617`) **[code]**.
 - Delivery is at least once. A cycle reads the account's copy, merges, and writes on the revision it read
-  (`js/sync.js:1221-1246`), and a failure is retried on a schedule (`js/sync.js:1324-1333`) **[code]**.
-- The consumer is idempotent only as far as the merge is idempotent: takes are unioned by id (`js/sync.js:867-876`),
-  achievements are a union of true flags (`js/sync.js:1035`), and the plan keeps whichever copy is further along
-  (`js/sync.js:936-956`) **[code]**.
+  (`js/sync.js:1367-1392`), and a failure is retried on a schedule (`js/sync.js:1470-1479`) **[code]**.
+- The consumer is idempotent only as far as the merge is idempotent: takes are unioned by id (`js/sync.js:985-994`),
+  achievements are a union of true flags (`js/sync.js:1161`), and the plan keeps whichever copy is further along
+  (`js/sync.js:1054-1074`) **[code]**.
 
 **Webhook side effects.** No webhook path causes anything outside the database after it commits. The only foreign
 call inside a webhook is a read of the Mercado Pago API (`workers/entitlements/src/index.js:486-509`), which is safe
@@ -77,21 +77,28 @@ and the claim on the account's one trial commit together on `trial_used_at IS NU
 (`workers/entitlements/src/grants.js:544-585`), and linking a licence inserts first and asks afterwards
 (`workers/entitlements/src/grants.js:776-800`) **[code]**.
 
-**Email** is sent only for sign-in, synchronously, after the code is stored (`workers/entitlements/src/api.js:359-365`)
+**Email** is sent only for sign-in, synchronously, after the code is stored (`workers/entitlements/src/api.js:360-366`)
 **[code]**.
 
 ### The gaps
 
 - **The client's merge is not fully idempotent, so at-least-once delivery can change data.**
-  - `mergeLog` identifies an entry by `JSON.stringify` (`js/sync.js:972`), so one review in two key orders becomes two
-    entries **[run]**.
-  - The day ledger's merge takes the rest bank whole from one side (`js/practice-days.js:478-483`): one side started
-    with 1, the other earned 1 and spent 1, and the merge gives a bank of 2 where the truth is 1 **[run]**.
-  - Same-day rows merge by `max` (`js/practice-days.js:466-467`): 3 takes on a phone and 2 on a laptop merge to 3,
+  - `mergeLog` identified an entry by `JSON.stringify`, so one review in two key orders became two entries **[run]**.
+    Fixed by QA-99 (2026-12-07): the key is `canonical(entry)` and entries of one moment sort by that text
+    (`js/sync.js:1089-1112`).
+  - The day ledger's merge took the rest bank whole from one side: one side started with 1, the other earned 1 and
+    spent 1, and the merge gave a bank of 2 where the truth is 1 **[run]**. Fixed by QA-99: the bank is replayed from
+    the union of days practised and days spent (`js/practice-days.js:859-875`), and
+    `tests/node/sync-join-laws.test.mjs` checks the join laws, no lost take and no minted rest over 10,000 generated
+    triples each. Round 2 records the plan on each counted day, so the replay banks a rest day under the cap of the
+    plan it was earned on, not of the device merging; charges a spent day only when no copy shows it practised; and
+    adds the law the first round lacked: a device's ledger merged with itself or an earlier copy of itself shows
+    what the device shows.
+  - Same-day rows merge by `max` (`js/practice-days.js:484-485`): 3 takes on a phone and 2 on a laptop merge to 3,
     not 5 **[run]**.
-  - `canonical()` already exists (`js/sync.js:211-220`) but is not used for log identity.
+  - `canonical()` already existed (`js/sync.js:211-220`) and was not used for log identity; since QA-99 it is.
 - **"Unsent" does not survive a reload.** The dirty maps are memory only (`js/sync.js:96-113`), so after a reload
-  `pending` is false (`js/sync.js:1500-1507`) and the panel can say "saved" before the first cycle has run
+  `pending` is false (`js/sync.js:1646-1653`) and the panel can say "saved" before the first cycle has run
   **[code]**. Nothing is lost, because the next cycle merges the whole bag; only the status is wrong.
 - **Sign-in email.** `issueLoginCode` retires the previous code in the same batch that stores the new one
   (`workers/entitlements/src/accounts.js:396-409`), before the send is known to have worked, so a failed send also
@@ -111,7 +118,9 @@ and the claim on the account's one trial commit together on `trial_used_at IS NU
   - Derive the rest bank by replaying the union of practice days and spent days in date order, so it is a function
     of grow-only sets and cannot be minted.
   - Keep per-device counters for `n` and `sec`, merged by `max` per device and summed for display (a G-Counter).
-  - Prove these with property tests (fast-check): idempotence, no lost take, no minted rest, same-day sums.
+  - Prove these with property tests (fast-check): idempotence, no lost take, no minted rest, same-day sums. QA-99
+    wrote them with a small seeded generator of its own (`tests/node/prop-gen.mjs`), not fast-check, to keep the five
+    devDependencies; its header states what that gives up. Same-day sums wait on the per-device counters.
 - **Persist what was last pushed.** Keep a hash of the last pushed record per profile (`recordOf`,
   `js/sync.js:223`) in localStorage, so "pending" after a reload is the honest comparison of that hash with the bag.
 - **Add a real outbox the first time a webhook must cause something outside D1**, such as a receipt or the renewal
@@ -130,7 +139,7 @@ and the claim on the account's one trial commit together on `trial_used_at IS NU
 ### Trade-offs
 
 - Per-device counters need a stable device id in the bag and change its shape, which older builds then meet as an
-  unknown field (the forward-compatibility gap in the client report: `js/sync.js:726-738`, `1017-1039` drop unknown
+  unknown field (the forward-compatibility gap in the client report: `js/sync.js:731-767`, `1017-1039` drop unknown
   top-level sections **[run]**).
 - An outbox costs one more key family, relay writes against D1's 100,000 rows a day on the Free plan, and duplicate
   sends that only the provider's idempotency key stops.
@@ -169,15 +178,15 @@ same time, they cause contention or overload again"
   - A conflict reruns the unit of work at most 4 times with full jitter between 25 and 400 ms, then throws, so the
     provider retries (`workers/entitlements/src/ledger.js:50-54`, `344-353`, `372-390`).
 - **The progress document is a compare-and-swap on a counter.**
-  - The client sends `baseRev` in the body (`js/sync.js:1230-1235`).
+  - The client sends `baseRev` in the body (`js/sync.js:1376-1381`).
   - The update is guarded by `rev = ?5` (`workers/entitlements/src/progress.js:263-297`).
   - The first insert carries the profile cap and `ON CONFLICT DO NOTHING` in one statement
     (`workers/entitlements/src/progress.js:203-261`).
-  - A mismatch answers 409 with the server's copy (`workers/entitlements/src/api.js:851-853`) **[code]**.
+  - A mismatch answers 409 with the server's copy (`workers/entitlements/src/api.js:882-884`) **[code]**.
 - **The client bounds its retries.**
   - It tries the read-merge-write cycle at most 3 times (`js/sync.js:42`, `1221-1246`), with no wait between tries.
   - Then it reports `conflict`, which is retried after 30 s, 120 s and 600 s (`js/sync.js:50`, `1324-1333`).
-  - The worker also limits PUTs to 600 an hour per account (`workers/entitlements/src/api.js:76`, `830-838`)
+  - The worker also limits PUTs to 600 an hour per account (`workers/entitlements/src/api.js:77`, `830-838`)
     **[code]**.
 - **A local compare-before-delete** was added by PR #59. A 401 forgets the session only if storage still holds the
   refused token (`js/account.js:649-655`) **[code]**.
@@ -185,7 +194,7 @@ same time, they cause contention or overload again"
 ### The gaps
 
 - **The progress `rev` repeats after a delete (an ABA problem).** `deleteProgress` removes the row with no revision
-  guard (`workers/entitlements/src/progress.js:304-310`, called from `workers/entitlements/src/api.js:877`). A new
+  guard (`workers/entitlements/src/progress.js:304-310`, called from `workers/entitlements/src/api.js:908`). A new
   profile then starts again at `rev 1`.
   - Run against the real `progress.js` on the node:sqlite D1 stand-in (`workers/entitlements/test/d1-fake.mjs`), not
     on real D1: device A wrote at rev 1, B deleted and recreated at rev 1, and A's stale PUT on `baseRev 1` was
@@ -195,8 +204,8 @@ same time, they cause contention or overload again"
 - **A missing row count reads as success.** `workers/entitlements/src/progress.js:289` reads a missing `meta.changes`
   as 1, where `changedRows()` reads it as 0 and fails closed (`workers/entitlements/src/db.js:228-231`). Real D1
   always returns `meta`, so this is a consistency fix, not an active bug **[code]**.
-- **The 409 body is thrown away.** `pushFailed` returns null on 409 (`js/sync.js:1142`), and the loop re-reads with a
-  GET (`js/sync.js:1224`), so every conflict costs one extra D1 read and round trip **[code]**.
+- **The 409 body is thrown away.** `pushFailed` returns null on 409 (`js/sync.js:1288`), and the loop re-reads with a
+  GET (`js/sync.js:1370`), so every conflict costs one extra D1 read and round trip **[code]**.
 - **The client's retries have no jitter**, neither between the 3 tries nor on the 30/120/600 s schedule, so tabs and
   devices that failed in one outage retry in step (`js/sync.js:50`, `1221-1246`, `1324-1333`) **[code]**.
 
@@ -259,7 +268,7 @@ Since 2026-09-01, D1 queries on the Free plan fail until 00:00 UTC once a daily 
   **[code]**.
 - In the browser, `fetch` pools HTTP connections itself. IndexedDB is the one place a connection is opened by the
   app: `openDb()` opens a new connection on every call and never closes it, with no `onversionchange` or `onblocked`
-  handler (`js/storage.js:543-557`) **[code]**.
+  handler (`js/storage.js:634-648`) **[code]**.
 
 ### The gaps
 
@@ -267,12 +276,12 @@ Since 2026-09-01, D1 queries on the Free plan fail until 00:00 UTC once a daily 
   batch: the event marker, then the `sub:`, `claim:` and `pay:` indexes one after another
   (`workers/entitlements/src/store.js:188-198`, `611-615`), then the licence family **[code]**.
 - **N+1 loops on admin routes and one housekeeping helper.**
-  - The per-arm and per-event report queries loop (`workers/entitlements/src/events.js:1362-1371`, `1432-1450`).
+  - The per-arm and per-event report queries loop (`workers/entitlements/src/events.js:1482-1491`, `1432-1450`).
   - `releaseRateLimits` sends one `UPDATE` at a time (`workers/entitlements/src/db.js:471-478`) **[code]**.
 - **IndexedDB connections pile up.** The Page Lifecycle guidance says to "close all open IndexedDB connections" on
   freeze ([Chrome, Page Lifecycle API](https://developer.chrome.com/docs/web-platform/page-lifecycle-api)), and an
   open IndexedDB connection is among the reasons some browsers keep a page out of the back-forward cache
-  ([web.dev, bfcache](https://web.dev/articles/bfcache)). A future `DB_VERSION` bump (`js/storage.js:29`) would be
+  ([web.dev, bfcache](https://web.dev/articles/bfcache)). A future `DB_VERSION` bump (`js/storage.js:32`) would be
   blocked by any older tab still open **[code]**.
 
 ### What an expert would recommend, and why
@@ -313,13 +322,13 @@ the object's own clock or a fresh read, never from delivery order.
 
 All three rails dedupe inside the ledger transaction (`workers/entitlements/src/store.js:188-198`) with a 30-day
 marker (`workers/entitlements/src/store.js:71`). Stale updates are refused by `isStaleUpdate`
-(`workers/entitlements/src/store.js:1019-1031`) inside a monotone merge: paid stays paid, a reversal sticks, and a
-terminal end wins (`workers/entitlements/src/store.js:1165-1219`) **[code]**.
+(`workers/entitlements/src/store.js:1357-1444`) inside a monotone merge: paid stays paid, a reversal sticks, and a
+terminal end wins (`workers/entitlements/src/store.js:1578-1644`) **[code]**.
 
 | Rail | Event id and dedupe | Ordering | Replay window | Gap |
 | --- | --- | --- | --- | --- |
-| Stripe | `event.id` (`index.js:323-327`) | `event.created` (`stripe.js:864`) | signature tolerance 300 s (`stripe.js:17`, `139`) | Orders by the field Stripe says not to use. The same-second tie rules (`store.js:1005-1031`) cover two known pairs only. Off in production **[live]**. |
-| Creem | `event.id` (`index.js:393-397`) | `event.created_at` (`creem.js:642`) | none: no timestamp in the signature, so the 30-day marker is the whole defence | A manual resend gets a new id and a new `created_at`, and cancellation is not terminal (`creem.js:452-454`). So an old `subscription.active` resent after `subscription.canceled` would be applied as the newest state **[code]**, **[hypothesis]** until a test proves it. After 30 days a captured body verifies again. Not deployed **[live]**. |
+| Stripe | `event.id` (`index.js:323-327`) | `event.created` (`stripe.js:1038`) | signature tolerance 300 s (`stripe.js:17`, `139`) | Orders by the field Stripe says not to use. The same-second tie rules (`store.js:1005-1031`) cover two known pairs only. Off in production **[live]**. |
+| Creem | `event.id` (`index.js:393-397`) | `event.created_at` (`creem.js:688`) | none: no timestamp in the signature, so the 30-day marker is the whole defence | A manual resend gets a new id and a new `created_at`, and cancellation is not terminal (`creem.js:471-473`). So an old `subscription.active` resent after `subscription.canceled` would be applied as the newest state **[code]**, **[hypothesis]** until a test proves it. After 30 days a captured body verifies again. Not deployed **[live]**. |
 | Mercado Pago | notification id, falling back to the resource id (`mercadopago.js:200-210`) | the resource's own `date_last_updated`, after a fresh API read (`mercadopago.js:473-481`, `749-756`) | signature tolerance 300 s (`mercadopago.js:21`) | The right model. Two gaps: the fallback key `action:<resourceId>` can drop a second notification about one payment (such as its refund) as a duplicate for 30 days **[hypothesis]**; and the 8 s API read (`mercadopago.js:27`) sits inside a unit of work that may run 4 times, more than the 22 s Mercado Pago waits **[code]**. Off in production **[live]**. |
 
 ### What an expert would recommend, and why
@@ -378,13 +387,13 @@ terminal end wins (`workers/entitlements/src/store.js:1165-1219`) **[code]**.
 
 | Mechanism | What it fixes | What it does not fix | In the app now |
 | --- | --- | --- | --- |
-| `storage` event | Tells every other tab that a stored value changed, so it can re-read it | The writing tab itself; a tab frozen or in the back-forward cache; two tabs writing the same key at once | Session: `followStoredSession` (`js/account.js:837-870`). Owner and handover: `js/sync.js:1813-1815`. Redraw of the record: `js/app.js:9037-9043` **[code]** |
+| `storage` event | Tells every other tab that a stored value changed, so it can re-read it | The writing tab itself; a tab frozen or in the back-forward cache; two tabs writing the same key at once | Session: `followStoredSession` (`js/account.js:837-870`). Owner and handover: `js/sync.js:1962-1964`. Redraw of the record: `js/app.js:9704-9710` **[code]** |
 | `pageshow` with `persisted` | A page restored from the back-forward cache, which heard no events while away | Anything while the page is live | Session re-read (`js/account.js:867-869`) **[code]** |
 | BroadcastChannel | Messages that are not state: "sync finished", "purchase completed, ask /v1/me" | Mutual exclusion; durable state | Not used **[code]** |
 | Web Locks | Only one tab at a time runs a step, such as a sync cycle or a read-modify-write | Which account a tab believes is signed in | Not used **[code]** |
 | Leader election (a lock held for the tab's life) | One tab syncs for all, so N tabs make one cycle, not N | Same as Web Locks, plus a hand-over delay when the leader closes | Not used **[code]** |
-| `visibilitychange` to hidden | The last reliable moment to save on mobile | A page killed while frozen | Records the take and starts a full sync cycle (`js/app.js:7860-7868`; `js/sync.js:1420-1428`) **[code]** |
-| `pagehide` | A tab that closes | Mobile kills, where it may never fire | Records the take, then one keepalive PUT on the last confirmed revision, sent only when the practice is the signed-in account's (`js/app.js:7856-7859`; `js/sync.js:1429-1471`) **[code]** |
+| `visibilitychange` to hidden | The last reliable moment to save on mobile | A page killed while frozen | Records the take and starts a full sync cycle (`js/app.js:8524-8532`; `js/sync.js:1566-1574`) **[code]** |
+| `pagehide` | A tab that closes | Mobile kills, where it may never fire | Records the take, then one keepalive PUT on the last confirmed revision, sent only when the practice is the signed-in account's (`js/app.js:8520-8523`; `js/sync.js:1575-1617`) **[code]** |
 
 **PR #59 chose storage and pageshow listeners and rejected a Web Lock for now.** Its ledger row (QA-76 in
 [41-FORENSIC-AUDIT-2026-11-02.md](../41-FORENSIC-AUDIT-2026-11-02.md)) records why: a per-origin lock or a leader tab
@@ -395,16 +404,16 @@ fix (9 tests, 8 red on the old code) **[code]**.
 
 ### The gaps that remain
 
-- **Several tabs still sync independently.** Each has its own single-flight guard (`js/sync.js:1272-1316`) and its
-  own catch-up when shown (`js/app.js:9046-9062`), so N tabs make N read-merge-write cycles and can exhaust the 3
+- **Several tabs still sync independently.** Each has its own single-flight guard (`js/sync.js:1418-1462`) and its
+  own catch-up when shown (`js/app.js:9713-9729`), so N tabs make N read-merge-write cycles and can exhaust the 3
   tries against each other (`js/sync.js:42`) **[code]**.
 - **Cross-tab read-modify-writes have no lock.** `saveExerciseResult`, `writeRev`, `addAside` and `ensureProfiles`
   read and write whole JSON values in one task each. The window is small, and a lost update in multiprocess browsers
   is **[hypothesis]**, not reproduced.
-- **The active profile is shared by every tab.** `writeSynced` reads `activeId` at write time (`js/storage.js:138-140`),
+- **The active profile is shared by every tab.** `writeSynced` reads `activeId` at write time (`js/storage.js:153-155`),
   so a profile switched in tab A retargets a take still running in tab B **[code]**, **[hypothesis]** for the
   mis-save itself.
-- **The licence does not cross tabs.** `vt_license_v1` is not in the redraw pattern (`js/app.js:9031`), so a purchase
+- **The licence does not cross tabs.** `vt_license_v1` is not in the redraw pattern (`js/app.js:9698`), so a purchase
   in one tab is not seen in another until it reloads ([64-STATE-MACHINES-BY-SUBSYSTEM.md](../64-STATE-MACHINES-BY-SUBSYSTEM.md), decisions)
   **[code]**.
 - **The hidden-state save is a full cycle, not a keepalive.** A frozen or killed mobile page can cut the GET+PUT, so
@@ -474,30 +483,30 @@ Two things must come first:
 
 ### What the app does now
 
-- **Days are local calendar days.** `dayKey` uses the device's local date (`js/practice-days.js:43-47`), which fixed
+- **Days are local calendar days.** `dayKey` uses the device's local date (`js/practice-days.js:49-53`), which fixed
   the UTC rollover at 19:00 in Lima (`js/practice-days.js:7-9`) **[code]**.
-- **Day arithmetic is safe across daylight-saving changes.** Days are parsed at local noon (`js/practice-days.js:49-54`),
-  stepped with `setDate` (`js/practice-days.js:56-61`), and differenced with `Math.round` (`js/practice-days.js:63-68`),
+- **Day arithmetic is safe across daylight-saving changes.** Days are parsed at local noon (`js/practice-days.js:55-60`),
+  stepped with `setDate` (`js/practice-days.js:62-67`), and differenced with `Math.round` (`js/practice-days.js:69-74`),
   so a 23- or 25-hour day still counts as one **[code]**.
-- **A take goes on the day it is recorded** (`js/practice-days.js:274-276`). A rating given after midnight keeps the
-  take's own day (`js/practice-days.js:259-265`) **[code]**.
+- **A take goes on the day it is recorded** (`js/practice-days.js:328-330`). A rating given after midnight keeps the
+  take's own day (`js/practice-days.js:313-319`) **[code]**.
 - **A day key is frozen when written.** Travel does not rewrite history, which is the right model: a day is the day
   where the learner was **[code]**.
-- **Hidden time is not practice.** The take clock uses `performance.now()` (`js/app.js:2701-2715`), pauses when the
-  page is hidden and subtracts the hidden time (`js/app.js:7860-7892`, QA-77) **[code]**.
-- **A new day is noticed when the page is shown again.** Home redraws on `visibilitychange` (`js/app.js:8970-8978`),
-  and Plan and Historial redraw when the day key changed (`js/app.js:9064-9077`) **[code]**.
+- **Hidden time is not practice.** The take clock uses `performance.now()` (`js/app.js:2877-2891`), pauses when the
+  page is hidden and subtracts the hidden time (`js/app.js:8524-8556`, QA-77) **[code]**.
+- **A new day is noticed when the page is shown again.** Home redraws on `visibilitychange` (`js/app.js:9637-9645`),
+  and Plan and Historial redraw when the day key changed (`js/app.js:9731-9744`) **[code]**.
 - **Calendar reminders use floating local time.** The ICS reminder has no `TZID` or `Z` (`js/reminders.js:279-289`,
   `340-341`), which [RFC 5545 §3.3.5](https://www.rfc-editor.org/rfc/rfc5545#section-3.3.5) defines as the same local
   time wherever the calendar is: the right choice for a habit cue **[code]**.
-- **Sync tie-breaks use device wall clocks.** They compare `updatedAt` stamps (`js/sync.js:867-876`, `955`,
-  `997-1004`) and believe a stamp up to 400 days in the future (`js/sync.js:571`) **[code]**.
+- **Sync tie-breaks use device wall clocks.** They compare `updatedAt` stamps (`js/sync.js:985-994`, `955`,
+  `997-1004`) and believe a stamp up to 400 days in the future (`js/sync.js:576`) **[code]**.
 - **The licence check allows 300 s of clock skew** (`js/license.js:35`, `197-202`) **[code]**.
 
 ### The gaps
 
 - **A routine sung across midnight is judged only by the new day's row.** `onRoutineComplete` reads today's row
-  (`js/daily-loop.js:890-903`). In the probe, all 7 steps of Esencial were sung from 23:48, 5 landed on Monday and 2
+  (`js/daily-loop.js:978-991`). In the probe, all 7 steps of Esencial were sung from 23:48, 5 landed on Monday and 2
   on Tuesday, the learner was told the routine did not count, and neither day got its basics mark **[run]**.
 - **A visible page left open across midnight goes on showing yesterday** until it is hidden and shown, or something
   redraws it, because there is no timer for the next local midnight **[code]**.
@@ -507,7 +516,7 @@ Two things must come first:
   different scores, and a device whose clock runs a day fast wins every goal change for that day **[run]** (tie),
   **[code]** (skew).
 - **Two definitions of a week.** The Historial goal counts its week from local Monday at 00:00
-  (`js/value-pulse.js:212-216`), while the day ledger uses noon-anchored `weekStart` (`js/practice-days.js:71-77`).
+  (`js/value-pulse.js:213-217`), while the day ledger uses noon-anchored `weekStart` (`js/practice-days.js:77-83`).
   JavaScript moves a skipped local midnight forward within the same date, so the key should still be right
   **[hypothesis]**, not run in such a zone.
 
@@ -556,19 +565,19 @@ value ([Kent C. Dodds](https://kentcdodds.com/blog/make-impossible-states-imposs
 ### What the app does now
 
 - **The sync cycle has no single state value.** Its state is nine module variables (`js/sync.js:74-94`) beside four
-  maps (`js/sync.js:96-113`), projected by `getStatus()` into ten fields (`js/sync.js:1475-1497`) **[code]**.
-  - `lastError` is an implicit enum. `other_owner` is tested at `js/sync.js:1570` and `1715` but never assigned
+  maps (`js/sync.js:96-113`), projected by `getStatus()` into ten fields (`js/sync.js:1621-1643`) **[code]**.
+  - `lastError` is an implicit enum. `other_owner` is tested at `js/sync.js:1716` and `1715` but never assigned
     (assignments at `1086`, `1127`, `1144`, `1151`, `1156`, `1174`, `1243`, `1257`, `1392`, `1519`, `1553`).
 - **Some states are already explicit enums.**
-  - The owner: `ownerState()` returns `mine | other | unknown` (`js/sync.js:440-447`), and `ownerFlags()` turns it
-    back into two booleans (`js/sync.js:462-472`).
+  - The owner: `ownerState()` returns `mine | other | unknown` (`js/sync.js:445-452`), and `ownerFlags()` turns it
+    back into two booleans (`js/sync.js:467-477`).
   - A day: `dayState()` is `done | rest | missed | before | today | future`, derived and never stored
-    (`js/practice-days.js:203-211`).
-  - The plan: `idle | active | review` (`js/storage.js:150-160`) **[code]**.
+    (`js/practice-days.js:232-240`).
+  - The plan: `idle | active | review` (`js/storage.js:165-175`) **[code]**.
 - **The session in `js/account.js`** is `session` × `snapshot` × `methods` × `lastPlan` (`js/account.js:58-80`). PR #59
   gave it the missing edge, "another tab stored a session" (`js/account.js:837-870`) **[code]**.
 - **The take in `js/app.js`** is spread over `state.sessionPractice` (`liveSince`, `hiddenSince`, `accumulatedMs`,
-  `saved`, `everStarted`, `entryId`) and `state.practiceLive` (`js/app.js:2701-2715`, `2771-2813`, `7878-7892`).
+  `saved`, `everStarted`, `entryId`) and `state.practiceLive` (`js/app.js:2877-2891`, `2771-2813`, `7878-7892`).
   QA-77 and QA-78 were both cases of two of those flags disagreeing **[code]**.
 
 ### Where an explicit machine would pay off first, and where it would not
@@ -591,7 +600,7 @@ booleans.
 - **The plan** is a three-state enum with one merge rule.
 - **Reminders** are a pure `isDue(cfg, now)` (`js/reminders.js:134-145`).
 - **The worker's entitlement record** is a monotone merge built so that events in any order converge
-  (`workers/entitlements/src/store.js:1165-1219`). A statechart would reintroduce the ordering it was built to remove.
+  (`workers/entitlements/src/store.js:1578-1644`). A statechart would reintroduce the ordering it was built to remove.
 
 ### What an expert would recommend, and why
 
@@ -643,7 +652,7 @@ Store pages, forums, press and published studies. Vendor figures are directional
 - Lifetime practice days lead and the streak comes second (`js/daily-loop.js:13-15`).
 - Rest days are earned, one per six practice days, never sold, and spent only when they cover the whole gap
   (`js/practice-days.js:14-28`, `228-242`).
-- A comeback is greeted, not scolded (`js/practice-days.js:400-402`).
+- A comeback is greeted, not scolded (`js/practice-days.js:483-485`).
 - Copy carries no guilt.
 
 **Where the loop breaks its own promise.**
@@ -659,6 +668,9 @@ Store pages, forums, press and published studies. Vendor figures are directional
   [WebKit, tracking prevention](https://webkit.org/?p=10218), which notes that Home Screen web apps keep their own
   counter). The learner this hits is the one returning after a break, whom the comeback path exists to greet.
   Whether a granted `persist()` exempts a site from that seven-day rule is not documented **[hypothesis]**.
+  Since the "Protect first run and saved progress" branch, the browser is asked after the first save and Safari
+  learners with no account are told how to keep their practice, whether or not the storage is kept
+  ([shell.md](shell.md), SH15).
 - **A gap the rest days could not cover still drops the streak to zero, with no way back.** The evidence (Silverman &
   Barasch; Duolingo's restore) supports an "earn it back" path that costs no money: finish the Mínimo on the comeback
   day and the next, and the previous streak returns, while days sung are never changed. Run it as an experiment
@@ -669,9 +681,9 @@ Store pages, forums, press and published studies. Vendor figures are directional
 **Today there are two goals.**
 
 - Inicio counts days against a range: 2-3, 3-5 or 5-7, with 3-5 by default (`js/daily-loop.js:34-36`, `959-963`, from
-  `weekDays` at `js/practice-days.js:393`).
+  `weekDays` at `js/practice-days.js:476`).
 - Historial's Pro card counts takes since local Monday against 3, 5 or 7 (`js/value-pulse.js:91-95`, `212-222`,
-  `250`; `js/app.js:8446-8466`).
+  `250`; `js/app.js:9112-9132`).
 - In the probe, one Mínimo of three steps on Monday morning made Historial say "Sesiones esta semana: 3 · meta 3",
   goal met, while Inicio said one day of a 3-5 day goal **[run]**.
 
@@ -689,7 +701,7 @@ picker becomes the same range picker.
 **Trade-offs.**
 
 - Pro loses a separately tunable number unless the range picker is presented as the Pro goal.
-- `goals.weeklySessionsTarget` is synced data (`js/sync.js:706-711`, `997-1009`), so older builds keep merging it. Keep
+- `goals.weeklySessionsTarget` is synced data (`js/sync.js:711-716`, `997-1009`), so older builds keep merging it. Keep
   the field and stop showing it as a goal, rather than deleting it.
 - This is a product decision waiting on the owner ([64-STATE-MACHINES-BY-SUBSYSTEM.md](../64-STATE-MACHINES-BY-SUBSYSTEM.md)). Ship it behind
   an experiment with a stated metric: practice days per week over four weeks.
@@ -706,11 +718,11 @@ picker becomes the same range picker.
 **The gaps.**
 
 - **A reminder can fire on a day already practised on another device.** `evaluate()` fires the browser notification
-  as soon as home first draws (`js/reminders.js:220-235`; `js/app.js:8727-8745`). That is before the first pull of
+  as soon as home first draws (`js/reminders.js:220-235`; `js/app.js:9393-9411`). That is before the first pull of
   the visit, which is scheduled seconds later. In the probe, a laptop notified on a day practised on the phone, and
   `practicedToday` turned true only after the pull **[run]**.
 - **The configuration is per browser**, not per account (`js/reminders.js:14`, not in the sync bag at
-  `js/sync.js:1017-1039`), so two devices each remind on their own **[code]**.
+  `js/sync.js:1143-1165`), so two devices each remind on their own **[code]**.
 
 **What an expert would recommend, and why.**
 
@@ -740,7 +752,9 @@ picker becomes the same range picker.
    reconciled), because none of the ledger or Creem work in this file is running in production yet.
 2. Make the day-ledger merge a true join, by deriving the rest bank from grow-only sets and counting same-day
    practice per device, and prove it with fast-check merge-law tests, because today a sync mints rest days and
-   undercounts practice for every learner with two devices **[run]**.
+   undercounts practice for every learner with two devices **[run]**. Done in part by QA-99 (2026-12-07): the bank is
+   derived (under each day's own plan since round 2) and the laws are proved, with an in-house generator; same-day
+   practice is still merged by `max`, which needs a new stored shape.
 3. Evaluate reminders only after the visit's first pull has settled, because today a laptop notifies on a day already
    practised on the phone **[run]**.
 4. Credit a guided routine to the day it started, because a routine sung across midnight is reported as not counted

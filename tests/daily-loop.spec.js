@@ -491,6 +491,8 @@ test.describe("Daily loop", () => {
   test("the classic arm, forced: the reminder starts the old 5-minute session, not the Mínimo", async ({ page }) => {
     await boot(page, { ...DUE, query: "?ab_loop_home_2026_10=classic" });
     await page.locator("#rd-start").click();
+    // The open waits for the exercise runtime, which comes over the network, not on the page's clock
+    await expect(page.locator("#view-exercise")).toHaveClass(/active/);
     await page.clock.runFor(400);
     const r = await page.evaluate(() => ({
       open: VTApp.getState().exercise?.id,
@@ -633,6 +635,8 @@ test.describe("Daily loop", () => {
   /** The exercise the site tour's exercise stop shows, then the one Empezar opens. */
   async function tourStopAndStart(page) {
     await page.evaluate(() => VTApp.tourShow("exercise"));
+    // As above: the stop's exercise opens once the runtime has come over the network
+    await expect(page.locator("#view-exercise")).toHaveClass(/active/);
     await page.clock.runFor(400);
     const shown = await page.evaluate(() => VTApp.getState().exercise?.id || null);
     await page.evaluate(() => VTApp.tourShow("home"));
@@ -679,7 +683,9 @@ test.describe("Daily loop", () => {
   test("two devices merge: days union, and a sync never mints a rest day", async ({ page }) => {
     await boot(page);
     const r = await page.evaluate(() => {
-      const a = { v: 1, days: { "2026-09-20": { sec: 200, n: 1, ex: ["s4-lip-trills"] } }, rest: { bank: 0, earnedAt: 6, used: ["2026-09-19"] }, backfilled: true };
+      // A spent day follows a day practised on the same device: the merge
+      // drops one listed before the copy's first practice day (QA-99 round 2).
+      const a = { v: 1, days: { "2026-09-18": { sec: 200, n: 1, ex: ["s4-lip-trills"] }, "2026-09-20": { sec: 200, n: 1, ex: ["s4-lip-trills"] } }, rest: { bank: 0, earnedAt: 6, used: ["2026-09-19"] }, backfilled: true };
       const b = { v: 1, days: { "2026-09-21": { sec: 100, n: 1, ex: ["v1-diction"], basics: 1 } }, rest: { bank: 2, earnedAt: 0, used: [] }, backfilled: true };
       const m = VTDays.merge(a, b);
       const la = { v: 1, ms: [1, 3], cards: { c01: "2026-09-20" }, surprises: [{ day: "2026-09-20", kind: "card", id: "c01" }], comebacks: [], tier: "ess", tierAt: "2026-09-21T09:00:00.000Z" };
@@ -693,9 +699,11 @@ test.describe("Daily loop", () => {
       const legacyGoals = [legacy("5-7", "3-5"), legacy("3-5", "5-7"), legacy("2-3", "5-7")];
       return { days: Object.keys(m.days).sort(), basics: m.days["2026-09-21"].basics, bank: m.rest.bank, used: m.rest.used, lm, back, legacyGoals };
     });
-    expect(r.days).toEqual(["2026-09-20", "2026-09-21"]);
+    expect(r.days).toEqual(["2026-09-18", "2026-09-20", "2026-09-21"]);
     expect(r.basics).toBe(1);
-    // The side that had earned further and spent more leads: bank 0, not 2.
+    // Worked out from both ledgers, not taken from either (QA-99): one rest
+    // day to start, none earned by three days practised, one spent: bank 0,
+    // not the 2 one side held.
     expect(r.bank).toBe(0);
     expect(r.used).toEqual(["2026-09-19"]);
     expect(r.lm.ms).toEqual([1, 3, 7]);
@@ -706,7 +714,7 @@ test.describe("Daily loop", () => {
     expect([r.lm.tier, r.back.tier]).toEqual(["ess", "ess"]);
     expect([r.lm.goal, r.back.goal]).toEqual(["5-7", "5-7"]);
     // Without times, a goal other than the default was chosen, on either side;
-    // when both were, the account's copy decides.
+    // when both were, the higher range, whichever device merges (QA-99).
     expect(r.legacyGoals).toEqual(["5-7", "5-7", "5-7"]);
   });
 

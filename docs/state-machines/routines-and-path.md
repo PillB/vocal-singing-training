@@ -4,17 +4,17 @@ This part of the app keeps track of what a learner practised and when: the guide
 which local calendar days counted as practice, the rest days that bridge a missed day, the daily loop's memory (the
 routine size, the weekly goal, surprises and milestones), the practice reminder, the Tu camino logros and stages with
 which of them were already shown, and the report dialog and scoring that sit beside them. Each tab holds in memory the
-"¿Terminar la rutina?" question (`js/app.js:2272`), the reminder banner (`state.remindDue`, `js/app.js:65`, `:9351`),
+"¿Terminar la rutina?" question (`js/app.js:2448`), the reminder banner (`state.remindDue`, `js/app.js:67`, `:10018`),
 the rest-day notice already told (`lastRest`, `js/daily-loop.js:288`), Tu camino's watcher, lingering labels and
 handover memory (`js/voice-path.js:581-585`, `:1087-1094`) and the report form (`js/reports.js:455`). sessionStorage,
 also per tab, holds `vt_path_takes_v1` (`js/voice-path.js:537`), `vt_report_draft_v1` (`js/reports.js:35`),
-`vt_value_prompt_<id>` (`js/value-pulse.js:511-513`) and `vt_wb_dismiss` (`js/app.js:9310`, `:9594`). localStorage,
-shared by every tab of the browser, holds `vt_session_v1` (one per browser, `js/storage.js:10`, `:391-397`),
+`vt_value_prompt_<id>` (`js/value-pulse.js:566-568`) and `vt_wb_dismiss` (`js/app.js:9977`, `:10268`). localStorage,
+shared by every tab of the browser, holds `vt_session_v1` (one per browser, `js/storage.js:10`, `:465-471`),
 `vt_reminders_v1` (one per browser, `js/reminders.js:14`), `vt_ab_v1` (experiment arms, `js/experiments.js:25`), and per
-profile `vt_days_v1`, `vt_loop_v1`, `vt_achievements_v1` and `vt_goals_v1` (`js/storage.js:8-22`; a profile other than
-the main one reads `vt_prof_<id>_<key>`, `js/storage.js:127-131`). IndexedDB holds the recordings Historial lists
-(`js/app.js:7249`). The worker keeps, per account, the D1 `progress` row, whose synced bag carries `days`, `loop`,
-`achievements` and `goals` (`js/sync.js:1043-1046`, `workers/entitlements/src/schema.js:161`), and the D1 `reports`
+profile `vt_days_v1`, `vt_loop_v1`, `vt_achievements_v1` and `vt_goals_v1` (`js/storage.js:8-25`; a profile other than
+the main one reads `vt_prof_<id>_<key>`, `js/storage.js:142-146`). IndexedDB holds the recordings Historial lists
+(`js/app.js:7913`). The worker keeps, per account, the D1 `progress` row, whose synced bag carries `days`, `loop`,
+`achievements` and `goals` (`js/sync.js:1139-1142`, `workers/entitlements/src/schema.js:161`), and the D1 `reports`
 table (`workers/entitlements/src/schema.js:256`). No KV key is involved in this part. Checked on 2026-11-26 against
 branch `claude/project-thread-0x2uc3`, which is main plus the open PR #59; every line number below is that branch's.
 Every citation in this paragraph is of commit `7e09247` (2026-12-01), checked again on 2026-12-07, and so are the
@@ -37,7 +37,7 @@ ledger, a tab's banner against the stored session, two goals that count differen
 | [R7. Practice reminder](#r7-practice-reminder) | `js/reminders.js`, `js/app.js`, `index.html` | `vt_reminders_v1` (per browser), tab memory | Whether to remind now, and whether the banner stays |
 | [R8. Value pulse, the sessions goal and the upgrade prompt](#r8-value-pulse-the-sessions-goal-and-the-upgrade-prompt) | `js/value-pulse.js`, `js/app.js` | derived; `vt_goals_v1`; `vt_value_prompt_<id>`; reads `vt_week_plan_v1` | Historial's numbers, the Pro sessions goal, which upgrade moment to show |
 | [R9. Loop and set dialogs](#r9-loop-and-set-dialogs) | `js/daily-loop.js`, `js/session-sets.js`, `js/app.js` | DOM, tab memory | Whether a completion card, the cards collection or the sets sheet is open |
-| [R10. Voice-type finder and its kept results](#r10-voice-type-finder-and-its-kept-results) | `js/voice-finder.js`, `js/voice-type.js`, `js/storage.js`, worker `voice-calibration.js` | `vt_voice_type_v1` per profile, this device only; tab memory; D1 `voice_labels` and `voice_calibration` | Which screen of the test is open, which voice types the home card and the result name, and which anchors score them |
+| [R10. Voice-type finder and its kept results](#r10-voice-type-finder-and-its-kept-results) | `js/voice-entry.js`, `js/voice-finder.js`, `js/voice-type.js`, `js/storage.js`, `js/app.js`, worker `voice-calibration.js` | `vt_voice_type_v1` per profile, this device only; tab memory; D1 `voice_labels` and `voice_calibration` | Which screen of the test is open, which voice types the home card and the result name, and which anchors score them |
 | [P1. Tu camino earned and seen flags](#p1-tu-camino-earned-and-seen-flags) | `js/voice-path.js`, `js/storage.js`, `js/sync.js` | `vt_achievements_v1` per profile, synced as a union | Which logros and stages are earned, and which were shown |
 | [P2. News on one page](#p2-news-on-one-page) | `js/voice-path.js`, `js/app.js` | tab memory and DOM | What the home button and the card call new |
 | [P3. Hide switch](#p3-hide-switch) | `js/voice-path.js`, `js/daily-loop.js` | `vt_loop_v1.pathOff` per profile, synced | Whether Tu camino is shown |
@@ -94,37 +94,37 @@ stateDiagram-v2
 
 **Invariants.**
 - `status` is `completed` exactly when `index >= order.length` (holds: `js/session.js:91-94`).
-- A press of Siguiente or a rated Save moves one step, not two (holds: `js/app.js:7349`, `:6205-6208` advance only
+- A press of Siguiente or a rated Save moves one step, not two (holds: `js/app.js:8013`, `:6811-6814` advance only
   when `currentExerciseId()` is the open exercise).
 - Each learner record belongs to one profile. Broken: the session is read and written with the bare key
-  (`js/storage.js:391-397`) while days, loop, progress and plan use `scopedKey` (`js/storage.js:127-131`,
-  `:449-461`), and `clearProfileData` does not list it (`js/storage.js:342`). See SM-RTN-03.
-- Throwing a place away asks first. Holds for Terminar (`js/app.js:2190-2199`); broken for every new start, which
+  (`js/storage.js:465-471`) while days, loop, progress and plan use `scopedKey` (`js/storage.js:142-146`,
+  `:530-542`), and `clearProfileData` does not list it (`js/storage.js:416`). See SM-RTN-03.
+- Throwing a place away asks first. Holds for Terminar (`js/app.js:2366-2375`); broken for every new start, which
   overwrites without a word (`js/session.js:54`). See SM-RTN-08.
 - `completedIds` includes skipped steps (`js/session.js:86-101`), so it does not mean "practised"; nothing outside
   `js/session.js` reads it.
 - Nothing expires a session: `startedAt` and `pausedAt` are written (`js/session.js:47-48`, `:66`) and never read.
   See SM-RTN-07.
 
-**Talks to, and the copy it can disagree with.** Starts come from the loop (`js/daily-loop.js:1327-1336`), goal sets
-(`js/session-sets.js:740-755`), the guided-session button and the reminder's start button (`js/app.js:7408`,
-`:8959-8963`), all through `startStructured` (`js/app.js:7284-7302`). Each step credits the day ledger through
-`recordPracticeIfDue` (`js/app.js:2771-2812`), and the last one hands the session to the goal set or the loop for
-the verdict (`js/app.js:7356-7363`). The open session owns home's start panel (`js/daily-loop.js:1303-1306`,
-`js/app.js:2044-2088`). Three copies can disagree with it. Another profile's or account's view of the browser-wide
+**Talks to, and the copy it can disagree with.** Starts come from the loop (`js/daily-loop.js:1415-1424`), goal sets
+(`js/session-sets.js:740-755`), the guided-session button and the reminder's start button (`js/app.js:8072`,
+`:9626-9630`), all through `startStructured` (`js/app.js:7948-7966`). Each step credits the day ledger through
+`recordPracticeIfDue` (`js/app.js:2947-2988`), and the last one hands the session to the goal set or the loop for
+the verdict (`js/app.js:8020-8027`). The open session owns home's start panel (`js/daily-loop.js:1391-1394`,
+`js/app.js:2220-2264`). Three copies can disagree with it. Another profile's or account's view of the browser-wide
 key (SM-RTN-03). Another tab's in-memory routine screen: Terminar in tab A clears the key, and tab B's banner and
 Siguiente are not reconciled (SM-RTN-09). And two tabs on the same last step: the second Siguiente finds the session
-completed, does not advance it, and still calls `onRoutineComplete` (`js/app.js:7349-7363`), so the basics and the
-completion count are recorded twice (`js/daily-loop.js:905-907`). After a reload a paused session toasts "Tienes una
-sesión en pausa" (`js/app.js:11400-11403`).
+completed, does not advance it, and still calls `onRoutineComplete` (`js/app.js:8013-8027`), so the basics and the
+completion count are recorded twice (`js/daily-loop.js:993-995`). After a reload a paused session toasts "Tienes una
+sesión en pausa" (`js/app.js:12074-12077`).
 
 ### R2. Day ledger rows
 
 **What it is for.** One row per local calendar day on which anything was practised, kept apart from the progress
 history so a streak is not capped at 50 takes and turns over at local midnight, not UTC
-(`js/practice-days.js:1-19`, `:43-47`). A day counts once it holds a take, 60 seconds or a rated save
-(`js/practice-days.js:126-128`). What each day was (done, rest, missed, before, today, future) is derived on every
-read and never stored (`js/practice-days.js:203-211`).
+(`js/practice-days.js:1-19`, `:49-53`). A day counts once it holds a take, 60 seconds or a rated save
+(`js/practice-days.js:132-134`). What each day was (done, rest, missed, before, today, future) is derived on every
+read and never stored (`js/practice-days.js:232-240`).
 
 ```mermaid
 stateDiagram-v2
@@ -160,29 +160,35 @@ stateDiagram-v2
 
 **Invariants.**
 - A day key is the local day when the practice was recorded; a rated take keeps the day it was sung
-  (`js/app.js:6121-6129`, `js/practice-days.js:259-261`).
-- Rows only grow on one device. A merge takes the maximum (`js/practice-days.js:455-476`); the handover split can
-  move days out (`js/sync.js:809-818`, `:854`).
+  (`js/app.js:6727-6735`, `js/practice-days.js:313-315`).
+- Rows only grow on one device. A merge takes the maximum, every exercise id up to 256 in id order (24 before QA-99
+  round 2), the longer routine of the day and the plan the day was practised on, Pro if either copy says so
+  (`js/practice-days.js:572-664`, QA-99). The handover split can move days out: a day the owner sang nothing on goes
+  whole, and on a day both sang the owner keeps their own exercises and not the newcomer's rating
+  (`js/sync.js:856-882`, `:918`, QA-99 round 2).
 - `read()` is not a pure read. It backfills, earns and spends rest days, and writes a synced change
-  (`js/practice-days.js:248-256`), and every home, Historial, reminder and value-pulse render calls it through
-  `summary`, `span` or `countDays` (`js/practice-days.js:350`, `:412`, `:424`).
-- Since PR #59 (QA-77) a take's seconds exclude time with the page hidden (`js/app.js:7860-7883`), so a row no longer
+  (`js/practice-days.js:295-310`), and every home, Historial, reminder and value-pulse render calls it through
+  `summary`, `span` or `countDays` (`js/practice-days.js:433`, `:495`, `:507`). Since QA-99 round 5 (F2) it does
+  that once for each stored ledger and day: read again unchanged on the same day, the ledger is returned as stored
+  (`lastRead`, `js/practice-days.js:285`), since the housekeeping would change nothing (a page load read a ten-year
+  ledger 42 times, each a replay of every day).
+- Since PR #59 (QA-77) a take's seconds exclude time with the page hidden (`js/app.js:8524-8547`), so a row no longer
   counts half an hour in another app as practice.
 
 **Talks to, and the copy it can disagree with.** It feeds home's aside and panel, the Historial calendar, the
 heatmap, the Plan week, the reminders and the goal sets' "Hecho hoy". Two tabs of one browser add up, because
-`record()` reads storage again first (`js/practice-days.js:274-275`). Two devices disagree until a pull, and the merge
+`record()` reads storage again first (`js/practice-days.js:328-329`). Two devices disagree until a pull, and the merge
 keeps the larger figure rather than the sum (SM-SYN-12 in [accounts-and-sync.md](accounts-and-sync.md)). Before this
-page load's first pull, which is scheduled 8 seconds after load (`js/sync.js:44`, `:1807`), the browser's copy lacks
+page load's first pull, which is scheduled 8 seconds after load (`js/sync.js:44`, `:1956`), the browser's copy lacks
 the other devices' days, and the render-time reads act on it (SM-RTN-01, SM-RTN-05). A row recorded in a time zone
-ahead of the current one reads as "future" while it already counts in `practiceDays` (`js/practice-days.js:209-210`,
-`:353`).
+ahead of the current one reads as "future" while it already counts in `practiceDays` (`js/practice-days.js:238-239`,
+`:436`).
 
 ### R3. Rest-day bank
 
 **What it is for.** A rest day is earned by practising (one per six counted days, up to 2, or 3 with Pro) and spent
-on a day that was really missed, so the streak survives a bad day (`js/practice-days.js:23-28`, `:171-180`,
-`:228-242`). The notice that one was spent is said once, on home or in a toast.
+on a day that was really missed, so the streak survives a bad day (`js/practice-days.js:23-28`, `:170-176`,
+`:257-274`). The notice that one was spent is said once, on home or in a toast.
 
 ```mermaid
 stateDiagram-v2
@@ -217,30 +223,104 @@ stateDiagram-v2
 ```
 
 The bank and its notice are per profile and per browser in `vt_days_v1`, synced in the bag; `lastRest` is per tab
-(`js/daily-loop.js:878-883`). A spend happens in whichever tab or device reads first on the new day.
+(`js/daily-loop.js:966-971`). A spend happens in whichever tab or device reads first on the new day.
 
 **Invariants.**
 - A rest day is spent only on a day that was really missed. Broken before the first pull, when the browser's copy
-  lacks a day practised on another device (SM-RTN-01).
-- A gap is covered whole or not at all (the comment at `js/practice-days.js:221-227`). Broken across successive
-  reads: each opening spends the gap so far (`js/practice-days.js:233-236`). See SM-RTN-06.
-- A sync never mints a rest day (holds: the merge takes the bank of the side that has done more,
-  `js/practice-days.js:477-483`). It also never refunds one.
-- The bank is not trimmed when Pro lapses: `normalize` keeps 3 (`js/practice-days.js:95`), and `earnRest` only stops
-  adding (`js/practice-days.js:176`).
+  lacks a day practised on another device (SM-RTN-01). Since QA-99 round 2 the rest day comes back: a merge does not
+  charge a spent day any copy shows practised (the day stays in the spent list, which only grows), and a take rated
+  after midnight on a covered day gives it back on the device at once (since round 4 every record and read works
+  the bank out from the days as a merge does, `settle`, `js/practice-days.js:187-194`).
+- A gap is covered whole or not at all (the comment at `js/practice-days.js:250-256`). Broken across successive
+  reads: each opening spends the gap so far (`js/practice-days.js:262-265`). See SM-RTN-06.
+- A sync never mints a rest day (holds since QA-99 in any order: the merge works the bank out from the union of
+  days practised and rest days spent, replaying the earning rule under the plan each day was practised on,
+  `js/practice-days.js:859-913`; `tests/node/sync-join-laws.test.mjs` checks it against the rules written out in
+  the test over 10,000 generated triples, and checks that a device's ledger merged with itself, or with an earlier
+  copy of itself, shows what the device shows). Since round 2 it gives back a rest day spent on a day another copy
+  shows practised, and forgives a spend two offline devices made past the bank once the next practice day has
+  passed, rather than take the next rest day the learner earns. Round 3 states what that forgiving gives (F3, kept
+  by choice): never a rest day no device paid for and never a bank past the cap, but it can show more rest days than
+  one device singing the same days would have, up to a whole bank per device for two devices offline, and one for a
+  device that recorded a later day before an earlier one (a clock set back, a flight west). Since round 4 the bank
+  is no count the device keeps: every read and record works it out from the days as a merge does, on the device's
+  own clock (`settle`, `js/practice-days.js:187-194`, `read`, `:295-310`), so the device shows what the next sync
+  shows on the same clock, also after a take sung with the clock set back four days or more (D2: round 3 kept the
+  bank of the wrong clock, one above the sync). The cost, stated in docs/41 QA-99: while the clock is set back, a
+  rest day spent on a day now after tomorrow shows uncharged, as the merge on that clock shows it, until the clock
+  is right; while it runs ahead, a day sung ahead earns on that clock and the rest day goes once the clock is right,
+  until the day is tomorrow. Working the bank out again can take a rest day back on the device: a take rated two
+  weeks late on a day before every other makes an earlier day the twelfth, which earned nothing at the cap before a
+  later day spent one, so the device shows the 1 every merge shows where it showed 2 (pinned in the test). Round
+  2's window, as round 4 leaves it: a day sung while the clock ran ahead earns while the clock reads it, then, once
+  the clock is right, on the device and in a merge alike only once it is tomorrow (free, days 0 to 4 and day 7 sung
+  ahead: 2 on the clock run ahead, 1 on the device and after a sync on day 5, 2 again in a sync on day 6, where the
+  device's read spends it on day 5; pinned).
+- The bank is not trimmed when Pro lapses: `normalize` keeps 3 (`js/practice-days.js:101`), and the replay only stops
+  adding at the cap of each day's plan (`js/practice-days.js:871`). Since QA-99 round 2 a merge keeps them too: a
+  day that counts records the plan it was practised on (`pro`, `js/practice-days.js:370-371`), and the replay banks
+  its rest day under that plan's cap; a record made while Pro on a day that read free raises it to Pro (round 3,
+  F9). A ledger backfilled from saved takes marks its rows free, as the device credited them. Since round 4 a
+  counted row with no plan, in any copy and on every read, is given the one plan for all such rows of its copy that
+  gives back the bank the copy holds, under this build's rule (`replayRest`) or the older build's: free when free
+  does, Pro when the bank is 3 or when only Pro does and the device is Pro, else free (`legacyPlan`,
+  `js/practice-days.js:769-781`; `stampCopy` in every `ledgerOf`, `stampLegacy` on every read that finds such a
+  row). Since round 5 (F1) the device's own copy, read by `stampLegacy` (`js/practice-days.js:794-802`), is the
+  proof whatever the licence reads now: where only Pro gives its bank back it reads Pro on a free device too,
+  unless a day it spent a rest day on counts as practised, which is what an older merge of two devices leaves (its
+  bank then another device's); a copy from outside (a merge, `VTDays.clean`) still needs a Pro device. Since
+  round 6 (M2) every merge and split of this browser's own bags reads its ledger the same way first (`VTDays.own`,
+  `js/practice-days.js:813-818`, through `ownBag`, `js/sync.js:1197-1199`), so a sync or a handover that comes
+  before the upgraded page's first read leaves what that read would.
+  No mark says it was done: a tab or a device still on 91333a0 strips every plan at its sync and writes rows with
+  none, and round 3's `stamped` mark left those rows bare (QA-99 round 4, A1 to A3). So a lapsed Pro learner's
+  three rest days and a free learner's two survive the first sync on either plan. The cost, stated in docs/41
+  QA-99: the plan of each day is lost with the strip (a ledger sung on both plans comes back on one); a lapsed Pro
+  learner whose copy holds 2 or fewer, which only Pro gives back, is read free on a free device, one rest day fewer,
+  when the copy comes from outside or shows a practised day it spent a rest day on (two devices on the older build,
+  or a covered day rated later); and a learner never Pro whose own copy older merges put together with no such day
+  reads Pro when only Pro gives its bank back (6 of 1,600 in the round-5 probe; red team 6: 17 of 4,000 with two
+  devices split by weekday and weekend, 3 of 4,000 at random, 0 of 4,000 on one device daily, one at bank 3). A
+  copy with no bank to go by is read free.
 
-**Talks to, and the copy it can disagree with.** The streak and best run (`js/practice-days.js:335-345`), home's
-streak and rest lines (`js/daily-loop.js:950-957`, `:1060-1065`), Historial's ☾ marks, the classic arm's toast
-(`js/app.js:8638-8655`), the value pulse's `restBank`, and Pro's `extra_freezes` (`js/practice-days.js:113-123`). The
+**Talks to, and the copy it can disagree with.** The streak and best run (`js/practice-days.js:418-428`, `:440-454`), home's
+streak and rest lines (`js/daily-loop.js:995-1002`, `:1098-1103`), Historial's ☾ marks, the classic arm's toast
+(`js/app.js:9304-9321`), the value pulse's `restBank`, and Pro's `extra_freezes` (`js/practice-days.js:119-129`). The
 first tab to draw the retention chrome acknowledges the notice (`js/reminders.js:264-271`), so other tabs never say
-it, and a merge drops `restJustUsed` altogether (`js/practice-days.js:480-485`). The stored bank is not derivable from
-the merged days, so two devices' copies cannot be reconciled; the merge takes one side whole.
+it, and a merge drops `restJustUsed` altogether (`js/practice-days.js:907-912`). Since QA-99 a merge derives the bank:
+it replays the days practised and the days spent, both of which only grow, so two devices' copies reconcile to one
+bank whichever device merges them. A device no longer cuts its spent list to the last 120
+(`js/practice-days.js:266-272`): the replay would give a dropped day back. Round 2 adds one optional field, `pro` on
+a day row, and reads every copy through `ledgerOf` (`js/practice-days.js:677-691`): a day key must be a real
+`YYYY-MM-DD` date, from 1900 on since round 3 (a phone that woke up in 1970 keeps that day's practice, F7), a spent
+day too and not before that copy's first practice day, and only a day from 2000 up to tomorrow earns or costs a rest
+day (`restDays`, `js/practice-days.js:632-637`, which every read and the replay count with since round 3, F2, so a
+sync leaves `read()` nothing to write). Since round 4 a read writes only when the days, the bank or the spent days
+change, and the count an older build keeps (`earnedAt`) is written as that build counts it, six for every six
+practised days of any date (`earnedFor`, `js/practice-days.js:885-887`), so a tab of each build stops after one write
+each (A4: they wrote each other's count back for ever). The account's copy is cleaned the same way before any merge
+or handover (`VTDays.clean`, read by `js/sync.js` `normalizeBag`) and, since round 3, when "use my saved progress"
+installs it (`installPulledBag`, `js/sync.js:1751-1757`, F10). Each part of a handover carries its own rest record,
+the one its own days earn (`splitDays`, `js/sync.js:981-984`, F4). Since round 5 each rest day the shared browser
+spent goes with the read that spent it: a read covers a whole gap up to the day before it, so a run of spent days
+ending on day e was spent on day e + 1 (`readDays`, `js/practice-days.js:970-979`); the owner's before the
+handover's day, the newcomer's after it, and on that day the owner's when the owner sang it and their bank then,
+their own take of the day counted, paid for all of it (`ownerSpentOn`, `js/practice-days.js:990-999`), else the
+newcomer's (`split`, `js/practice-days.js:953-962`; round 4 went by the first day practised on or after it, which
+gave the owner's own opening after their last take to the newcomer: F3). On a day both sang, each part's row takes
+its own person's plan, from the owner's day before or the newcomer's day after (`ownPlans`, `js/sync.js:953-962`,
+F4: the shared row says Pro when either was), and free where a part has no such day (round 6, M1: the shared row's
+Pro may be the other person's, and the licence the split runs on, the newcomer's session or the one after it left,
+proves neither; a Pro person whose part holds that day alone banks a rest day earned on it under the free cap). So
+the owner's part shows what the owner alone shows; one gap two reads covered in turn (the owner's opening, then the
+newcomer's first read), an owner who opened on the handover day without singing, and a plan changed on the
+handover day or before that person's next day there are not told apart (stated in docs/41 QA-99).
 
 ### R4. Daily loop memory
 
 **What it is for.** The loop's own memory per profile: the routine size the learner picked, the weekly goal in days,
 the Tu camino switch, milestones and surprises already told, comebacks and finished routines
-(`js/daily-loop.js:388-426`).
+(`js/daily-loop.js:420-463`).
 
 ```mermaid
 stateDiagram-v2
@@ -283,25 +363,31 @@ stateDiagram-v2
 ```
 
 **Invariants.**
-- At most one surprise a day, but per device only: the check reads this copy (`js/daily-loop.js:742-743`), and two
-  devices finishing on one day each draw one; the merge keeps both cards and one surprise row
-  (`js/daily-loop.js:484-491`).
-- The daily roll is stable per device only, because the merge keeps `A.seed` (`js/daily-loop.js:494`).
-- A milestone is told on the exact count only (`js/daily-loop.js:862-866`), so a pull that jumps past one never
+- At most one surprise a day, but per device only: the check reads this copy (`js/daily-loop.js:830-831`), and two
+  devices finishing on one day each draw one; the merge keeps both cards and one surprise row, the one whose text
+  sorts first, the same on every device (`js/daily-loop.js:537-546`, QA-99).
+- The daily roll is the same on every device once they have synced: since QA-99 the merge keeps the smaller of the
+  two seeds (`js/daily-loop.js:533-542`). Before, it kept each device's own (`A.seed`) and never settled. Two devices
+  that have not synced yet still roll their own. Two copies with no seed merge to none rather than to a random one,
+  and the device that reads that copy draws a seed and keeps it (`js/daily-loop.js:465-481`, QA-99 round 2). Since
+  round 3 only a plain object is a stored loop: nothing stored, or an array, is replaced by a new loop written once,
+  so the roll does not change from one read to the next (F6; 91333a0 also wrote on the first read).
+- A milestone is told on the exact count only (`js/daily-loop.js:907-911`), so a pull that jumps past one never
   tells it.
 - A choice beats a default across devices: size, goal and switch follow the later time stamp
-  (`js/daily-loop.js:460-465`, `:480-483`).
+  (`js/daily-loop.js:506-526`); a tie (the same moment, or no time on either side) goes by an order of the values,
+  so every device keeps the same one (QA-99).
 
 **Talks to, and the copy it can disagree with.** Home's panel and aside, the completion card, Tu camino (`pathOff`,
 `goal`, `js/voice-path.js:191-195`, `:336-342`) and the experiments' exposures. Its goal is one of two weekly goals:
 Historial's Pro card counts takes against `vt_goals_v1.weeklySessionsTarget` instead (SM-PTH-01). The merge builds a
-new object from the fields it knows (`js/daily-loop.js:492-508`), so a tab still running an older build drops fields
+new object from the fields it knows (`js/daily-loop.js:574-590`), so a tab still running an older build drops fields
 added later (SM-PTH-08).
 
 ### R5. Home start panel
 
-**What it is for.** In the loop's arm of `loop_home_2026_10` (`js/daily-loop.js:520-526`), the start panel has one
-primary button, and its copy says where the learner's day stands (`js/daily-loop.js:1152-1160`). The state is drawn
+**What it is for.** In the loop's arm of `loop_home_2026_10` (`js/daily-loop.js:602-608`), the start panel has one
+primary button, and its copy says where the learner's day stands (`js/daily-loop.js:1240-1248`). The state is drawn
 into the DOM on every redraw and stored nowhere.
 
 ```mermaid
@@ -338,22 +424,22 @@ stateDiagram-v2
 ```
 
 **Invariants.**
-- The loop panel needs a counted day and the loop's arm (`js/daily-loop.js:1284-1299`).
-- One primary button (`js/daily-loop.js:1265-1268`); a done day keeps it, quietly.
-- A comeback is offered the Mínimo unless a size was picked today (`js/daily-loop.js:645-648`). Broken while a
+- The loop panel needs a counted day and the loop's arm (`js/daily-loop.js:1372-1387`).
+- One primary button (`js/daily-loop.js:1354-1357`); a done day keeps it, quietly.
+- A comeback is offered the Mínimo unless a size was picked today (`js/daily-loop.js:733-736`). Broken while a
   session from an earlier day is open, which outranks it (SM-RTN-07).
 
 **Talks to, and the copy it can disagree with.** `VTDays.summary`, `vt_loop_v1`, `vt_session_v1` through
-`guidedOpen()` (`js/daily-loop.js:1051-1057`), and the experiments. It is redrawn when home is shown
-(`js/app.js:1795-1798`), when the tab is shown again (`js/app.js:8970-8978`), on another tab's storage event
-(`js/app.js:9036-9042`) and after a sync pull (`js/app.js:10949`). A page left visible over midnight keeps
+`guidedOpen()` (`js/daily-loop.js:1139-1145`), and the experiments. It is redrawn when home is shown
+(`js/app.js:1969-1972`), when the tab is shown again (`js/app.js:9637-9645`), on another tab's storage event
+(`js/app.js:9703-9709`) and after a sync pull (`js/app.js:11623`). A page left visible over midnight keeps
 yesterday's state until one of those happens. Before the first pull it can say "back" or "Usamos un día de
 descanso" and contradict itself 8 seconds later (SM-RTN-01).
 
 ### R6. Routine completion verdict
 
 **What it is for.** When basics or the daily class runs to its last step, the loop decides whether it counts as
-today's basics: at least half its steps must be in today's ledger row (`js/daily-loop.js:890-934`). A goal set ends
+today's basics: at least half its steps must be in today's ledger row (`js/daily-loop.js:978-1022`). A goal set ends
 on its own card with "Practicaste n de N pasos" and no verdict (`js/session-sets.js:1005-1016`, `:957-971`).
 
 ```mermaid
@@ -380,13 +466,13 @@ stateDiagram-v2
 
 **Invariants.**
 - The verdict is about this routine. Broken: it asks which of the routine's ids are in today's row
-  (`js/daily-loop.js:896-898`), so a routine that crosses midnight, or is resumed on a later day, is judged by the
+  (`js/daily-loop.js:984-986`), so a routine that crosses midnight, or is resumed on a later day, is judged by the
   last day alone (SM-RTN-04).
-- Steps practised earlier today and skipped in the routine still count (by design, `js/daily-loop.js:897`).
+- Steps practised earlier today and skipped in the routine still count (by design, `js/daily-loop.js:985`).
 
 **Talks to, and the copy it can disagree with.** It writes `basics` through `markBasics`
-(`js/practice-days.js:314-324`), the size and completion count to `vt_loop_v1` (`js/daily-loop.js:906-913`), draws a
-surprise on the first finish (`js/daily-loop.js:916`), and tells Tu camino of a finished set
+(`js/practice-days.js:397-407`), the size and completion count to `vt_loop_v1` (`js/daily-loop.js:994-1001`), draws a
+surprise on the first finish (`js/daily-loop.js:1004`), and tells Tu camino of a finished set
 (`js/session-sets.js:1012`). Two tabs on the same last step both run it (R1).
 
 ### R7. Practice reminder
@@ -455,42 +541,42 @@ to one time new to the reminders, the earliest in the day first, whatever field 
 tell silences one time and no more. A "not owed" mark is no tell, so a time set up late and then moved to a later time
 reminds. A time told while the dialog is open stays told, and no save writes a tell, so another tab's save is never read
 as one (`js/reminders.js:384-422`). Every save of the dialog is judged against the record as the dialog opened
-(`js/reminders.js:424-476`, `js/app.js:9492-9515`, `:9555-9570`): a time field saves at each key, and the values typed
+(`js/reminders.js:424-476`, `js/app.js:10166-10189`, `:10229-10244`): a time field saves at each key, and the values typed
 on the way decide nothing. The fields are kept as set, two equal ones as two. An emptied first field is not saved
-(`js/reminders.js:444-447`, `js/app.js:9593-9595`). While the dialog is open, the redraw writes the second field only
+(`js/reminders.js:444-447`, `js/app.js:10267-10269`). While the dialog is open, the redraw writes the second field only
 when the record holds another value, so a time half typed, which reads "", keeps its parts. While it is closed the
-redraw writes the record, so the dialog opens on it and a field left half typed opens empty (`js/app.js:9234-9242`).
+redraw writes the record, so the dialog opens on it and a field left half typed opens empty (`js/app.js:9901-9909`).
 
 **Invariants.**
 - Each configured time is told at most once a day. Since PR #59 this holds for two times; before it, one flag for the
   day let the first time spend it (SM-RTN-02).
 - Never for a day already practised (`js/reminders.js:137`). Broken before the first pull, which judges on this
   browser's copy of the days (SM-RTN-05).
-- The second time is saved only when chosen. Since PR #59 the field starts empty (`index.html:1037`); since QA-90 a
+- The second time is saved only when chosen. Since PR #59 the field starts empty (`index.html:1119`); since QA-90 a
   record from before `timesV` 2 keeps its second time unless it is 09:00, which goes aside as `pending2` and is asked
   about under the field, in a block whose note ends with the question and names the group of its two answers, or
-  equals the first, which goes (`js/reminders.js:90-95`, `js/app.js:9216-9226`, `index.html:1042-1048`). The 09:00
+  equals the first, which goes (`js/reminders.js:90-95`, `js/app.js:9883-9893`, `index.html:1124-1130`). The 09:00
   leaves the record on an answer, or when the dialog closes on fields that settle it (`js/reminders.js:361-372`,
-  `js/app.js:9447-9458`). On a plan without a second time the stored one is kept through saves and said to be paused,
-  unless it equals the first, and the line describes the first time field while it shows (`js/app.js:9234-9244`,
-  `:9511-9526`).
+  `js/app.js:10121-10132`). On a plan without a second time the stored one is kept through saves and said to be paused,
+  unless it equals the first, and the line describes the first time field while it shows (`js/app.js:9901-9911`,
+  `:10185-10200`).
 
 **Talks to, and the copy it can disagree with.** `VTDays.summary` for "practised today" and days away
 (`js/reminders.js:82-104`), the loop's Mínimo for the minutes (`js/reminders.js:150-162`), the Notification API, the
-calendar file and the way in on the week card (`js/app.js:9318-9338`, which names every time since PR #59), drawn again
-with the due card when the plan changes while Inicio shows (`js/app.js:12308-12312`, QA-97). The licence and the
+calendar file and the way in on the week card (`js/app.js:9985-10005`, which names every time since PR #59), drawn again
+with the due card when the plan changes while Inicio shows (`js/app.js:12982-12986`, QA-97). The licence and the
 account, read to know whether the plan is still settling (`js/reminders.js:304-312`). The stored "told" flag is shared
 by the browser's tabs while the banner lives in the tab that marked it, so a tab opened later the same day shows none.
 Each device keeps its own configuration and judges "practised today" on its own copy of the days. Every profile shares
 one configuration, while `practicedToday` reads the active profile. The calendar file is built from the first time only
-(`js/app.js:9620-9627`, `js/reminders.js:617`) and fires whether or not the learner practised.
+(`js/app.js:10294-10301`, `js/reminders.js:617`) and fires whether or not the learner practised.
 
 ### R8. Value pulse, the sessions goal and the upgrade prompt
 
 **What it is for.** Historial's "Tu progreso" card and the Pro studio add up the record: sessions, minutes, streak,
 rest bank, a 28-day spark, the heatmap, and "Sesiones esta semana: N · meta T" against the Pro goal
-(`js/value-pulse.js:108-252`, `js/app.js:8459-8467`). It also picks one soft upgrade moment
-(`js/value-pulse.js:483-509`), dismissed for the rest of the tab session (`js/value-pulse.js:511-529`).
+(`js/value-pulse.js:108-253`, `js/app.js:9125-9133`). It also picks one soft upgrade moment
+(`js/value-pulse.js:536-564`), dismissed for the rest of the tab session (`js/value-pulse.js:566-584`).
 
 ```mermaid
 stateDiagram-v2
@@ -524,23 +610,23 @@ stateDiagram-v2
 
 **Invariants.**
 - Streak, practice days, rest bank and "today done" come from the ledger, so they agree with home
-  (`js/value-pulse.js:108-252`).
-- "Sessions this week" counts history entries by take day since local Monday (`js/value-pulse.js:212-222`), auto
-  recorded takes included and capped at 50 takes per exercise (`js/storage.js:385`). It is not the loop's count of
+  (`js/value-pulse.js:108-253`).
+- "Sessions this week" counts history entries by take day since local Monday (`js/value-pulse.js:213-223`), auto
+  recorded takes included and capped at 50 takes per exercise (`js/storage.js:459`). It is not the loop's count of
   days (SM-PTH-01).
 - The Plan's week is 7 days from the plan's start, while home's week is Monday to Sunday (`js/value-pulse.js:40-46`,
-  `js/practice-days.js:72-78`). The plan is the profile's `vt_week_plan_v1`, which `compute` reads
+  `js/practice-days.js:78-84`). The plan is the profile's `vt_week_plan_v1`, which `compute` reads
   (`js/value-pulse.js:111`).
 
 **Talks to, and the copy it can disagree with.** Home's value strip, the Pro insights and their coach line ("Foco:
-2/3 sesiones esta semana", `js/value-pulse.js:330-334`), the coach export and the pricing moments. It disagrees
+2/3 sesiones esta semana", `js/value-pulse.js:331-335`), the coach export and the pricing moments. It disagrees
 with the loop's weekly goal on the same week (SM-PTH-01), and it inherits the ledger's staleness before the first
 pull (R2).
 
 ### R9. Loop and set dialogs
 
 **What it is for.** Four dialogs, each alone: the loop's completion card, the cards collection, the goal-set sheet
-and the set's finishing card (`js/daily-loop.js:1434-1484`, `:1488-1525`, `js/session-sets.js:903-935`,
+and the set's finishing card (`js/daily-loop.js:1522-1572`, `:1576-1613`, `js/session-sets.js:903-935`,
 `:957-998`).
 
 ```mermaid
@@ -558,16 +644,17 @@ stateDiagram-v2
   end note
 ```
 
-**Invariants.** One close path per dialog, through `closeOpen` (`js/daily-loop.js:1341-1349`,
-`js/session-sets.js:832-836`), which the browser's Back also uses (`js/app.js:1589`).
+**Invariants.** One close path per dialog, through `closeOpen` (`js/daily-loop.js:1429-1437`,
+`js/session-sets.js:832-836`), which the browser's Back also uses (`js/app.js:1763`).
 
 **Talks to, and the copy it can disagree with.** The focus trap, and the reminder dialog through the completion
 card's "Recordármelo". Nothing is stored, so there is no other copy.
 
 ### R10. Voice-type finder and its kept results
 
-**What it is for.** The home card that opens the voice-type test, the test's dialog, and the results it keeps
-(`js/voice-finder.js`, `js/voice-type.js`, `js/storage.js`). The dialog's state is tab memory; the results are
+**What it is for.** The home card that opens the voice-type test (`js/voice-entry.js`, drawn with the home), the
+test's dialog (`js/voice-finder.js`, which ships in the exercise runtime and comes after the first load, docs/71),
+and the results it keeps (`js/voice-type.js`, `js/storage.js`). The dialog's state is tab memory; the results are
 `vt_voice_type_v1`, at most five, newest first, scoped to each profile as the practice keys are, on this device
 only. Under a result it has just measured, the dialog may ask an adult whether a teacher placed their voice; the
 answer goes, with the take's notes, to the worker, which keeps one label per browser id in D1 `voice_labels` and works
@@ -593,7 +680,12 @@ stateDiagram-v2
     StepDone --> StepReady : Repeat
     StepDone --> [*] : Next or Skip on the last step
   }
+  state "Dialog on its way with the exercise runtime" as FinderWaiting
   [*] --> FinderClosed
+  FinderClosed --> FinderWaiting : home card or #tipo-de-voz before the runtime has run
+  FinderWaiting --> FinderClosed : runtime failed or of another build, another page or open asked for
+  FinderWaiting --> FinderIntro : runtime has run, nothing kept
+  FinderWaiting --> FinderResult : runtime has run, a result kept
   FinderClosed --> FinderIntro : home card or #tipo-de-voz, nothing kept
   FinderClosed --> FinderResult : home card with a kept result
   FinderIntro --> FinderRest : hoarse today
@@ -655,7 +747,6 @@ stateDiagram-v2
     [*] --> AnchorsLiterature
     AnchorsLiterature --> AnchorsServed : first open, a 2xx answer of version 1 with every anchor within 3 semitones
   }
-  --
   state "In the worker" as CalibrationRow {
     state "Not worked out yet" as CalibrationNone
     state "Worked out" as CalibrationCurrent
@@ -686,7 +777,9 @@ and stops at three semitones (VTY51 to VTY83).
 
 **Talks to, and the copy it can disagree with.** The home card is redrawn by `renderEntry` when home is shown, when
 the language changes, and on a `storage` event for `vt_voice_type_v1` or `vt_profiles_v1`, so a result kept or a
-profile switched in another tab shows here too. `startPlan` sets the exercises' octave and starts the plan as a goal
+profile switched in another tab shows here too. Its press, `openFinder`, opens the dialog through `whenRuntime`
+(js/app.js): at once once the runtime has run, else when it comes, saying so after 300 ms; one open waits at a time,
+an exercise's or the finder's, so the last asked for wins and another page cancels it. `startPlan` sets the exercises' octave and starts the plan as a goal
 set (R1). Analytics hears `finder_open`, `finder_done` and `finder_share` with how it was shared, never the result;
 `finder_label`, sent only on Send, carries the type, who gave it, whether it was said before the result, the take's
 five notes and two durations. The kept results have no second copy: no sync, no worker row. The anchors do:
@@ -707,7 +800,7 @@ browser's label, and the daily sweep (WA11) deletes labels after 180 days.
 **What it is for.** Tu camino shows areas counted in days with stages at 1, 5, 15, 40 and 100 days, and logros
 earned by practice (`js/voice-path.js:41-76`, `:274-297`). Each logro and stage has two true flags, earned and seen,
 in `vt_achievements_v1`, so sync's union of true flags keeps both (`js/voice-path.js:97-105`,
-`js/sync.js:714-718`, `:1035`). The first run on a browser files everything already earned as seen
+`js/sync.js:719-723`, `:1161`). The first run on a browser files everything already earned as seen
 (`js/voice-path.js:438-442`).
 
 ```mermaid
@@ -759,8 +852,8 @@ stateDiagram-v2
 facts kept the same way, in every experiment arm (`js/voice-path.js:514-522`, `:672-687`).
 
 **Invariants.**
-- Monotonic: nothing earned is removed except by `clearProfileData` (`js/storage.js:337-347`) or a handover split,
-  which keeps the flags with the earlier owner's part (`js/sync.js:833-857`).
+- Monotonic: nothing earned is removed except by `clearProfileData` (`js/storage.js:411-421`) or a handover split,
+  which keeps the flags with the earlier owner's part (`js/sync.js:885-913`).
 - Seen implies earned: `unseen()` requires the earned key (`js/voice-path.js:475-484`) and `markSeen` receives ids
   from it.
 - While a handover question waits, Tu camino writes nothing. Broken by the migration write inside every
@@ -769,14 +862,14 @@ facts kept the same way, in every experiment arm (`js/voice-path.js:514-522`, `:
 
 **Talks to, and the copy it can disagree with.** `VTStorage`, `VTSync` (status and handover), `VTDays`, `VTLoop` (goal
 and switch), `VTExperiments`, `VTAnalytics`, and the coach export through `VTValuePulse.achievements`
-(`js/value-pulse.js:346-348`, `js/billing.js:1096`). Every write is a whole-object read-modify-write with no version,
+(`js/value-pulse.js:347-349`, `js/billing.js:1096`). Every write is a whole-object read-modify-write with no version,
 safe only because each one is synchronous. Across devices a logro earned unseen on one device is "Nuevo" on every
 device until one of them shows it (accepted: D2, "could be wrong" 4, `docs/48-TU-CAMINO.md:135-136`). The newcomer's
 part of a handover split carries no flags, so its first evaluate files everything as seen
 (`js/voice-path.js:438-442`). Before PR #59 a second tab that missed a sign-in made in another tab kept filing logros
 into the earlier owner's bag (§10 D, "could be wrong" 5, `docs/48-TU-CAMINO.md:554-556`). Since PR #59 that tab
 follows the stored session (`js/account.js:837-870`); once its `/v1/me` names the new account, sync reports the owner
-as another (`js/sync.js:462-472`) and Tu camino waits there too.
+as another (`js/sync.js:467-477`) and Tu camino waits there too.
 
 ### P2. News on one page
 
@@ -815,15 +908,15 @@ stateDiagram-v2
 - Nothing is marked seen while a handover waits (`js/voice-path.js:497-498`).
 
 **Talks to, and the copy it can disagree with.** `VTSync` status, `renderHistory` and `renderValuePulse` in
-`js/app.js`, the loop's completion card (`js/daily-loop.js:1359-1363`) and the set's (`js/session-sets.js:950-954`).
-Another tab's `markSeen` reaches this one through the storage event and a redraw (`js/app.js:9036-9042`), but a page
+`js/app.js`, the loop's completion card (`js/daily-loop.js:1447-1451`) and the set's (`js/session-sets.js:950-954`).
+Another tab's `markSeen` reaches this one through the storage event and a redraw (`js/app.js:9703-9709`), but a page
 restored from the back-forward cache keeps its stale button until the next redraw. A reload clears the lingering
 labels.
 
 ### P3. Hide switch
 
 **What it is for.** The learner can hide Tu camino. The choice is kept in the loop's synced memory with when it was
-made, so the latest choice on any device wins (`js/daily-loop.js:695-699`, `:483`). Hidden, what is earned is still
+made, so the latest choice on any device wins (`js/daily-loop.js:783-787`, `:495`). Hidden, what is earned is still
 filed, as seen (`js/voice-path.js:368-378`).
 
 ```mermaid
@@ -851,7 +944,7 @@ stateDiagram-v2
 ```
 
 **Invariants.**
-- The latest choice wins across devices (`js/daily-loop.js:483`, `:505-506`). Broken while a tab from before PR #47
+- The latest choice wins across devices (`js/daily-loop.js:522`, `:587-588`). Broken while a tab from before PR #47
   is still open somewhere (SM-PTH-08).
 - Hidden, everything earned is filed as seen at that moment (`js/voice-path.js:368-378`, `:695-698`).
 - Days, rest days and the loop are untouched by the switch.
@@ -972,7 +1065,7 @@ stateDiagram-v2
 (`js/voice-path.js:569-578`, `:640-642`).
 
 **Talks to, and the copy it can disagree with.** `VTDays` (the `vt:practice-recorded` event,
-`js/practice-days.js:301-308`), `VTAccount.getSessionToken` and the active profile. Two tabs never combine
+`js/practice-days.js:384-391`), `VTAccount.getSessionToken` and the active profile. Two tabs never combine
 (accepted), and a duplicated tab copies the list (accepted). A page restored from the back-forward cache keeps its
 own memory and ignores takes other pages of the tab recorded meanwhile (`js/voice-path.js:533-536`, `:551`).
 
@@ -1001,16 +1094,16 @@ stateDiagram-v2
 ```
 
 **Invariants.** Scroll only after the calendar is drawn (P48-25, `docs/GAP-REGISTRY.md:37`), from `historyDrawn`
-(`js/app.js:6949`).
+(`js/app.js:7577`).
 
 **Talks to, and the copy it can disagree with.** `renderHistory` and `VTSiteLayout.openProgress`
-(`js/app.js:8531-8541`). A slow IndexedDB read of the recordings (`js/app.js:7249`) can outlast the 4 seconds, and then
+(`js/app.js:9197-9207`). A slow IndexedDB read of the recordings (`js/app.js:7913`) can outlast the 4 seconds, and then
 the card is drawn without the jump. Per page only.
 
 ### P8. Historial and the design-b progress tabs
 
 **What it is for.** Historial draws the calendar, the recent list, the recordings, "Tu progreso", the Pro studio and
-the Tu camino card. In design "b" the same view is split into tabs by a CSS attribute (`js/app.js:6899-6956`,
+the Tu camino card. In design "b" the same view is split into tabs by a CSS attribute (`js/app.js:7527-7584`,
 `js/site-layout.js:56-89`, `:149-158`).
 
 ```mermaid
@@ -1045,10 +1138,10 @@ stateDiagram-v2
 the loop's day range and Tu camino's weeks within goal (SM-PTH-01).
 
 **Talks to, and the copy it can disagree with.** `VTValuePulse.compute`, `VTPath.renderCard`, `VTDays.summary` and
-`VTStorage`, which gives it the profile's `vt_progress_v1` and `vt_reviews_v1` (`js/app.js:7253-7254`). A design-b tab
+`VTStorage`, which gives it the profile's `vt_progress_v1` and `vt_reviews_v1` (`js/app.js:7917-7918`). A design-b tab
 change only sets the attribute and redraws nothing (`js/site-layout.js:56-89`). Storage events and sync pulls redraw
-Historial when it is the open view (`js/app.js:8999-9011`). Going back to Inicio calls `renderValuePulse`
-(`js/app.js:1795-1796`), which draws the hidden Tu camino card again (`js/app.js:8587`), the start of SM-PTH-05.
+Historial when it is the open view (`js/app.js:9666-9678`). Going back to Inicio calls `renderValuePulse`
+(`js/app.js:1969-1970`), which draws the hidden Tu camino card again (`js/app.js:9253`), the start of SM-PTH-05.
 
 ### P9. Report dialog
 
@@ -1120,7 +1213,7 @@ stateDiagram-v2
 ```
 
 **Invariants.** A blank count is skipped, not scored as zero, and a take with nothing scored has a maximum of 0,
-which the card shows as a dash (`js/metrics.js:79-82`, `:99-103`, `:127-128`).
+which the card shows as a dash (`js/metrics.js:85-114`, `:193-197`, `:127-128`).
 
 **Talks to, and the copy it can disagree with.** `rateTake` and `relabelExercise` in `js/app.js` (`:6083`, `:3641`).
 No storage, so no other copy.
@@ -1135,37 +1228,41 @@ verifier has confirmed it.
 
 | ID | Severity | What goes wrong | Root cause (file:line) | Status | Verified |
 | --- | --- | --- | --- | --- | --- |
-| SM-RTN-01 | medium | A learner who practises on two devices opens the second one the morning after practising on the first: the app spends a rest day on a day they practised, says so, and the sync copies the emptied bank to every device. | `js/practice-days.js:228-242`, `:248-256` (spent inside `read()`), `:477-478` (merge keeps one side's bank), `js/sync.js:44`, `:1807` (first pull 8 s after load) | Open | Not yet verified (repro run again on the branch: reproduced) |
-| SM-RTN-02 | medium | A Pro learner's second reminder time was never told, and a Pro learner who set only 18:00 was reminded at a pre-filled 09:00 instead. The calendar file still carries only the first time. | On main: `js/reminders.js:122` (one flag a day) and `index.html:1027` (09:00 pre-filled). On the branch: `js/app.js:8929-8936` (calendar file) | Fixed in PR #59 (QA-80) and its follow-up: the second time is told only on a plan that allows it and once chosen in this dialog (`VTReminders.activeTimes`); the calendar file half is Open | Verified (tests/redteam-home-retention.spec.js, QA-80 cases; mutants LF12 to LF15, LF33 to LF36) |
-| SM-RTN-03 | low | On a browser with two profiles, the second profile's home resumes the first one's half-done routine, and its steps and basics are credited to the second learner. | `js/storage.js:391-397` (bare key at `:392`), `js/daily-loop.js:1051-1057` | Open | Not yet verified (repro run again on the branch: reproduced) |
-| SM-RTN-04 | low | A routine sung across midnight, or finished on a later day, reads "Rutina recorrida. Para que cuente…" although every step was sung, and no day gets its basics. | `js/daily-loop.js:896-898`, `js/app.js:2796` | Open | Not yet verified (repro run again on the branch: reproduced) |
-| SM-RTN-05 | low | The browser notification "Unos minutos de voz te esperan" fires on opening the laptop for a day already practised on the phone. | `js/reminders.js:82-83`, `:220-229`, `js/app.js:11174`, `:8970-8978`, `js/sync.js:1807` | Open | Not yet verified (repro run again on the branch: reproduced) |
-| SM-RTN-06 | low | A learner who opens the app on the days they miss loses rest days on a gap that outgrows the bank, while one who stays away keeps them; the stated rule is the opposite. | `js/practice-days.js:233-236` | Open (the policy is the owner's to choose) | Not yet verified (repro run again on the branch: reproduced) |
-| SM-RTN-07 | low | A routine left open on an earlier day keeps home's one button and hides today's sizes, so a comeback is offered last week's half routine instead of the Mínimo. | `js/daily-loop.js:1051-1057`, `:1303-1306` | Open | Not yet verified |
-| SM-RTN-08 | low | Starting a goal set, the reminder's Mínimo or the guided session throws away a half-done routine without asking. | `js/session.js:54`, `js/app.js:7284-7286`, `js/daily-loop.js:1294` | Open | Not yet verified |
-| SM-RTN-09 | low | After Terminar in one tab, the other tab's banner still says "Ejercicio 2 de 7", its Siguiente does nothing, and Pausar says "Sesión en pausa" for a routine that is gone. | `js/app.js:8999-9011` (no banner redraw), `:7338-7339`, `:7317-7325` | Open | Not yet verified (read from the code by the inventory, not run) |
-| SM-PTH-01 | medium | Inicio says "Esta semana: 2 de 3–5 días" while Historial's Pro card says "Sesiones esta semana: 4 · meta 3" with the met styling; one three-step Mínimo already meets Historial's goal. | `js/value-pulse.js:212-222`, `:250`, `js/app.js:8459-8467` (takes); `js/daily-loop.js:959-963`, `js/voice-path.js:191-195`, `:733-740` (days) | Open: product decision awaiting the owner, recommended one goal in days (`docs/64-STATE-MACHINES-BY-SUBSYSTEM.md`, "Decisions waiting on the owner") | Not yet verified (repro run again on the branch: reproduced) |
+| SM-RTN-01 | medium | A learner who practises on two devices opens the second one the morning after practising on the first: the app spends a rest day on a day they practised, says so, and the sync copies the emptied bank to every device. | `js/practice-days.js:257-274`, `:295-310` (spent inside `read()`), `:659-681` (since QA-99 round 2 the merge does not charge a spent day another copy shows practised), `js/sync.js:44`, `:1898` (first pull 8 s after load) | Partly fixed by QA-99 round 2 (the bank comes back at the first pull; the notice before it stays) | Bank verified: `tests/node/sync-join-laws.test.mjs` "VTDays M1: a day the laptop covered..." (red on b947c3e, green after); the notice not yet verified |
+| SM-RTN-02 | medium | A Pro learner's second reminder time was never told, and a Pro learner who set only 18:00 was reminded at a pre-filled 09:00 instead. The calendar file still carries only the first time. | On main: `js/reminders.js:122` (one flag a day) and `index.html:1109` (09:00 pre-filled). On the branch: `js/app.js:9596-9603` (calendar file) | Fixed in PR #59 (QA-80) and its follow-up: the second time is told only on a plan that allows it and once chosen in this dialog (`VTReminders.activeTimes`); the calendar file half is Open | Verified (tests/redteam-home-retention.spec.js, QA-80 cases; mutants LF12 to LF15, LF33 to LF36) |
+| SM-RTN-03 | low | On a browser with two profiles, the second profile's home resumes the first one's half-done routine, and its steps and basics are credited to the second learner. | `js/storage.js:465-471` (bare key at `:466`), `js/daily-loop.js:1139-1145` | Open | Not yet verified (repro run again on the branch: reproduced) |
+| SM-RTN-04 | low | A routine sung across midnight, or finished on a later day, reads "Rutina recorrida. Para que cuente…" although every step was sung, and no day gets its basics. | `js/daily-loop.js:984-986`, `js/app.js:2972` | Open | Not yet verified (repro run again on the branch: reproduced) |
+| SM-RTN-05 | low | The browser notification "Unos minutos de voz te esperan" fires on opening the laptop for a day already practised on the phone. | `js/reminders.js:82-83`, `:220-229`, `js/app.js:11848`, `:9637-9645`, `js/sync.js:1956` | Open | Not yet verified (repro run again on the branch: reproduced) |
+| SM-RTN-06 | low | A learner who opens the app on the days they miss loses rest days on a gap that outgrows the bank, while one who stays away keeps them; the stated rule is the opposite. | `js/practice-days.js:262-265` | Open (the policy is the owner's to choose) | Not yet verified (repro run again on the branch: reproduced) |
+| SM-RTN-07 | low | A routine left open on an earlier day keeps home's one button and hides today's sizes, so a comeback is offered last week's half routine instead of the Mínimo. | `js/daily-loop.js:1139-1145`, `:1391-1394` | Open | Not yet verified |
+| SM-RTN-08 | low | Starting a goal set, the reminder's Mínimo or the guided session throws away a half-done routine without asking. | `js/session.js:54`, `js/app.js:7948-7950`, `js/daily-loop.js:1382` | Open | Not yet verified |
+| SM-RTN-09 | low | After Terminar in one tab, the other tab's banner still says "Ejercicio 2 de 7", its Siguiente does nothing, and Pausar says "Sesión en pausa" for a routine that is gone. | `js/app.js:9666-9678` (no banner redraw), `:8002-8003`, `:7981-7989` | Open | Not yet verified (read from the code by the inventory, not run) |
+| SM-PTH-01 | medium | Inicio says "Esta semana: 2 de 3–5 días" while Historial's Pro card says "Sesiones esta semana: 4 · meta 3" with the met styling; one three-step Mínimo already meets Historial's goal. | `js/value-pulse.js:213-223`, `:251`, `js/app.js:9125-9133` (takes); `js/daily-loop.js:1047-1051`, `js/voice-path.js:191-195`, `:733-740` (days) | Open: product decision awaiting the owner, recommended one goal in days (`docs/64-STATE-MACHINES-BY-SUBSYSTEM.md`, "Decisions waiting on the owner") | Not yet verified (repro run again on the branch: reproduced) |
 | SM-PTH-02 | medium | The home button says "Tu camino · 1 nuevo", the card it opens labels nothing as new (or does not list the area), and the stage is marked seen without being shown. | `js/voice-path.js:1226`, `:1278`, `:1283` (stages counted), `:1067`, `:1013-1024` (only logros labelled), `:722` (areas of one track), `:1195` | Open | Not yet verified (repro run again on the branch: reproduced) |
 | SM-PTH-03 | low | On a shared computer the report dialog shows the previous person's email, and a report sent as is names them as the contact. | `js/reports.js:517-533`, `:694` | Open | Not yet verified |
 | SM-PTH-04 | low | Closing the report dialog while "Enviando…" and sending again files two reports; the first answer is drawn into a closed or a new form. | `js/reports.js:814-844` (no in-flight state, await at `:833`), `:919-931`, `:948-963` | Open | Not yet verified |
-| SM-PTH-05 | low | After Historial, Inicio, Historial in one page, logros seen hours ago are labelled "Nuevo" again, while the home button shows no dot. | `js/voice-path.js:1127-1128`, `:1144-1148`, `js/app.js:1795-1796`, `:8587` | Open | Not yet verified (repro run again on the branch: reproduced) |
+| SM-PTH-05 | low | After Historial, Inicio, Historial in one page, logros seen hours ago are labelled "Nuevo" again, while the home button shows no dot. | `js/voice-path.js:1127-1128`, `:1144-1148`, `js/app.js:1969-1970`, `:9253` | Open | Not yet verified (repro run again on the branch: reproduced) |
 | SM-PTH-06 | low | News left unseen when the learner hides Tu camino is announced as "Nuevo" weeks later when it is shown again. | `js/voice-path.js:350-362`, `:376-378` | Open (or record it as wanted in docs/48 §2) | Not yet verified (repro run again on the branch: reproduced) |
 | SM-PTH-07 | low | After a handover wait ends, the earlier owner's own unseen "De vuelta" is marked seen because the loop's card welcomed the newcomer back. | `js/voice-path.js:585`, `:633-638`, `:1265-1268` | Open | Not yet verified (repro run again on the branch: reproduced) |
-| SM-PTH-08 | low | A tab still running the build from before PR #47 strips the hide switch from the synced loop, so a third device shows the hidden Tu camino again for a while. | `js/daily-loop.js:475-509` (merge rebuilds from known fields), old build `43374b7` | Open (old tabs cannot be fixed after the fact) | Not yet verified (repro run again on the branch: reproduced) |
+| SM-PTH-08 | low | A tab still running the build from before PR #47 strips the hide switch from the synced loop, so a third device shows the hidden Tu camino again for a while. | `js/daily-loop.js:562-591` (merge rebuilds from known fields), old build `43374b7` | Open (old tabs cannot be fixed after the fact) | Not yet verified (repro run again on the branch: reproduced) |
 | SM-PTH-09 | low | The legacy-stage migration writes the flags while a handover question waits, which the design forbids; harmless today. | `js/voice-path.js:107-114`, `:133` | Open (latent) | Not yet verified (repro run again on the branch: reproduced) |
 | SM-PTH-10 | low | The gap registry and docs/48 still say a pending stage is a false flag that sync drops, which stopped being true with PR #52. | `docs/GAP-REGISTRY.md:19`, `docs/48-TU-CAMINO.md:176-177` | Open | Not yet verified |
 
 **SM-RTN-01. A rest day is spent on a day practised on the other device.** The learner is signed in on a laptop and
 a phone. On Sunday 22 November they practise on the laptop, which syncs. On Monday they practise on the phone only,
 which syncs. On Tuesday at 08:00 they open the laptop. Home draws at once, and its `VTDays.summary()` calls `read()`,
-whose `applyRest` (`js/practice-days.js:228-242`) finds Monday missing from the laptop's copy and spends the only
+whose `applyRest` (`js/practice-days.js:257-274`) finds Monday missing from the laptop's copy and spends the only
 rest day on it: `rest {bank: 0, used: ["2026-11-23"]}` and a `restJustUsed` notice, written as a synced change. Home
-says "Usamos un día de descanso y tu racha sigue en 1" (`js/daily-loop.js:1060-1065`), or the classic arm toasts
-"quedan 0", and analytics records `rest_used`. The first pull runs 8 seconds after load (`js/sync.js:44`, `:1807`)
-and brings Monday, but the merge keeps the side that has "done more", counted as `earnedAt + used.length`
-(`js/practice-days.js:477-478`), which is the laptop, so bank 0 goes up to the account and down to the phone. The
-tab's `lastRest` keeps the rest line on home for the rest of the day (`js/daily-loop.js:1061`). Run again on this
-branch, the inventory's script shows the phone's bank go from 1 to 0 with Monday both practised and in `used`.
+says "Usamos un día de descanso y tu racha sigue en 1" (`js/daily-loop.js:1148-1153`), or the classic arm toasts
+"quedan 0", and analytics records `rest_used`. The first pull runs 8 seconds after load (`js/sync.js:44`, `:1956`)
+and brings Monday, but Monday is in the laptop's spent list. Before QA-99 round 2 the merge charged every spent day
+(and before QA-99 it kept the side that had "done more", which was the laptop too), so bank 0 went up to the account
+and down to the phone. Since round 2 the merge charges only a spent day no copy shows practised
+(`js/practice-days.js:859-875`): Monday stays in the spent list, and the bank is 1 again on every device after the
+first pull, the bank of one device that did all of it. What stays open is the telling: for the 8 seconds before the
+pull home says a rest day was used, analytics records `rest_used`, and the tab's `lastRest` keeps the rest line on
+home for the rest of the day (`js/daily-loop.js:1149`). The inventory's script, run on b947c3e, shows the phone's
+bank go from 1 to 0 with Monday both practised and in `used`; on round 2 it stays 1.
 Suggested fix: derive the bank rather than store it, by replaying the merged set of practised and spent days (earn
 one per six counted days up to the cap, spend on a gap only when the bank covers it whole) as a pure function at read
 time, so every device computes the same bank from the same days (`docs/state-machines/research.md`, section 1). A
@@ -1185,25 +1282,25 @@ QA-90, QA-93 and QA-97: `markNotified` adds the times it told to today's `toldMi
 settling the times owed on either plan (`js/reminders.js:304-325`). `isDue` is true when a passed time is in none of
 today's three sets: told, moved from a told time, not owed (`js/reminders.js:222-256`). A record from before the set is
 read into it (its threshold, or its day mark alone), and so is a round-2 `toldMins`, so nobody is told twice on the day
-it ships (`js/reminders.js:97-107`, `:116-121`). The second field is empty unless chosen (`index.html:1037`,
-`js/app.js:9240-9242`), and the way in names every time (`js/app.js:9318-9338`). Run again on this branch, 08:00 and
+it ships (`js/reminders.js:97-107`, `:116-121`). The second field is empty unless chosen (`index.html:1119`,
+`js/app.js:9907-9909`), and the way in names every time (`js/app.js:9985-10005`). Run again on this branch, 08:00 and
 20:00 both come due once. Trade-off of the fix: a learner told at 08:00 who has not practised is told again at 20:00,
 which is what two times ask for. One half remains: the calendar file is still built from the first time only
-(`js/app.js:9620-9627`, `js/reminders.js:617`); writing one event per time would close it. After Pro lapses the stored
+(`js/app.js:10294-10301`, `js/reminders.js:617`); writing one event per time would close it. After Pro lapses the stored
 second time is silent and not named, kept through any save of the dialog, which says it is paused, and it reminds again
 with Pro (QA-87, QA-90).
 
 **SM-PTH-01. Two weekly goals disagree on the same week.** On Monday a learner sings one Mínimo of three steps, which
 records three automatic takes. Historial's "Tu progreso" says "Sesiones esta semana: 3 · meta 3" with the met styling,
-because `compute` counts every history entry since local Monday (`js/value-pulse.js:212-222`) against
-`vt_goals_v1.weeklySessionsTarget`, 3 by default (`js/value-pulse.js:91-95`, `:250`, `js/app.js:8459-8467`). On the
+because `compute` counts every history entry since local Monday (`js/value-pulse.js:213-223`) against
+`vt_goals_v1.weeklySessionsTarget`, 3 by default (`js/value-pulse.js:91-95`, `:251`, `js/app.js:9125-9133`). On the
 same screen Tu camino says "Semanas cumpliendo tu meta: 0 · Tu mejor semana: 1 día" (`js/voice-path.js:760`) and home
-says "Esta semana: 1 de 3–5 días" (`js/i18n.js:1047`), because the loop counts distinct practice days
-(`js/practice-days.js:393`) against `vt_loop_v1.goal` (`js/daily-loop.js:959-963`, `js/voice-path.js:191-195`,
+says "Esta semana: 1 de 3–5 días" (`js/i18n.js:1067`), because the loop counts distinct practice days
+(`js/practice-days.js:476`) against `vt_loop_v1.goal` (`js/daily-loop.js:1047-1051`, `js/voice-path.js:191-195`,
 `:733-740`). On day 3 of the month simulation, Inicio said "Esta semana: 2 de 3–5 días" while Historial said "Sesiones
 esta semana: 4 · meta 3": one said the week's goal was not met, the other that it was. The Pro coach line repeats the
-takes goal ("Foco: 2/3 sesiones esta semana", `js/value-pulse.js:330-334`). Free learners see the picker disabled at 3
-and the same met line (`js/app.js:8446-8456`). `tests/usage-calendar.spec.js:135` pins today's two units.
+takes goal ("Foco: 2/3 sesiones esta semana", `js/value-pulse.js:331-335`). Free learners see the picker disabled at 3
+and the same met line (`js/app.js:9112-9122`). `tests/usage-calendar.spec.js:135` pins today's two units.
 Recommendation awaiting the owner: one goal, counted in days, as the loop's range. The habit unit is the day, a range
 survives a bad week, and a goal in takes is met by splitting one evening into short takes
 (`docs/state-machines/research.md`, "What it means for the two weekly goals"). Historial would keep takes and minutes
@@ -1271,11 +1368,11 @@ inventory's scenario must find a labelled row for `breath:5`, and the other trac
 ## Useless or contradictory states
 
 - **Completed session** (R1). Never leaves except by a new start: the banner hides on `completed`
-  (`js/app.js:2139-2145`), so neither Terminar nor Reanudar can reach it, and `resumeStructured`'s "already done"
-  toast (`js/app.js:7308-7310`) is unreachable from the page. Harmless: home and Continuar ignore it
-  (`js/daily-loop.js:1054`, `js/app.js:2093`), and the next start overwrites it.
+  (`js/app.js:2315-2321`), so neither Terminar nor Reanudar can reach it, and `resumeStructured`'s "already done"
+  toast (`js/app.js:7972-7974`) is unreachable from the page. Harmless: home and Continuar ignore it
+  (`js/daily-loop.js:1142`, `js/app.js:2269`), and the next start overwrites it.
 - **Orphan session** (R1, an open session whose current step left the catalog after a deploy). Home's panel treats it
-  as none (`js/daily-loop.js:1055-1056`), while the banner, drawn on every view (`js/app.js:1788`, `:2134-2178`),
+  as none (`js/daily-loop.js:1143-1144`), while the banner, drawn on every view (`js/app.js:1962`, `:2310-2354`),
   still names "Ejercicio n de N". Contradictory, rare, low harm.
 - **Stale session** (R1, open since an earlier day). Not a state the code names: nothing reads `startedAt`. It never
   leaves and outranks the loop's comeback. Not harmless: SM-RTN-07.
@@ -1287,14 +1384,15 @@ inventory's scenario must find a labelled row for `breath:5`, and the other trac
 - **Another tab's routine screen after Terminar** (R1). Its banner and buttons contradict the cleared key. Not
   harmless: SM-RTN-09.
 - **Rest spent on a practised day** (R3 against R2). After SM-RTN-01's pull, a day is both practised and in
-  `rest.used`, and the tab's `lastRest` keeps saying a rest day covered it (`js/daily-loop.js:1061`). Not harmless.
-- **Rest notice dropped by a merge** (R3 Pending). `merge` returns no `restJustUsed` (`js/practice-days.js:480-485`),
+  `rest.used`, and the tab's `lastRest` keeps saying a rest day covered it (`js/daily-loop.js:1149`). Not harmless.
+  Since QA-99 round 2 the bank no longer pays for it (the replay skips a spent day that counts); the line remains.
+- **Rest notice dropped by a merge** (R3 Pending). `merge` returns no `restJustUsed` (`js/practice-days.js:907-912`),
   so a notice not yet told when a pull is written is lost and the spend goes unsaid; other tabs never tell it
   either. Low harm.
-- **Bank above the cap** (R3). After Pro lapses a bank of 3 stays over a cap of 2 (`js/practice-days.js:95`,
-  `:121-123`). Contradicts the cap shown; harmless, the learner keeps what they earned.
+- **Bank above the cap** (R3). After Pro lapses a bank of 3 stays over a cap of 2 (`js/practice-days.js:101`,
+  `:127-129`). Contradicts the cap shown; harmless, the learner keeps what they earned.
 - **Future day** (R2). A row dated after today reads "future" while it counts in `practiceDays`
-  (`js/practice-days.js:209-210`, `:353`). Rare (time zones), harmless.
+  (`js/practice-days.js:238-239`, `:436`). Rare (time zones), harmless.
 - **Told flag in one tab, banner in another** (R7). The browser's flag says told while a tab opened later shows no
   banner. Harmless by design: one reminder per time.
 - **Second time after a Pro lapse** (R7). Hidden field, silent, not named, kept through saves and said to be paused in
@@ -1313,10 +1411,10 @@ inventory's scenario must find a labelled row for `breath:5`, and the other trac
 - **A tab on the code before QA-93** (R7). It reads only `toldMins`, so a time in `movedMins` or `skipMins` looks owed
   to it, and it can tell that time once on the day this ships, until it reloads. Transitional.
 - **Milestone jumped by a pull** (R4). A count that passes a milestone through a merge never tells it
-  (`js/daily-loop.js:862-866`). Harmless.
+  (`js/daily-loop.js:950-954`). Harmless.
 - **Sessions goal met, day goal not** (R8 against R4). Not harmless: SM-PTH-01.
 - **Fallback badge list** (R8). `achievements()` builds the old grid, `goal_week` included, only when `VTPath` is
-  missing (`js/value-pulse.js:346-363`); `index.html` loads `js/voice-path.js` (`index.html:1426`), so it is
+  missing (`js/value-pulse.js:347-364`); the page runs `js/voice-path.js` (`qa/bundles.json:66`, the core bundle), so it is
   unreachable there. Harmless dead code.
 - **Legacy stage states** (P1). Written only by the pre-merge builds 622052a and d8206e9, never on main, so the
   migration is effectively dormant in production. Harmless, except that it is the one writer that breaks the wait
@@ -1331,7 +1429,7 @@ inventory's scenario must find a labelled row for `breath:5`, and the other trac
   Harmless.
 - **Thanks drawn into a closed report dialog** (P9). The reference is never seen and the next open shows an empty
   form. Not harmless: SM-PTH-04.
-- **Scale "not rated"** (P10). Unreachable from the form, whose scales always hold a value (`js/metrics.js:71-75`).
+- **Scale "not rated"** (P10). Unreachable from the form, whose scales always hold a value (`js/metrics.js:77-81`).
   Harmless dead branch.
 - **Historial load error** (P8). Reached only if drawing throws; a failed recordings read is caught and drawn as none
-  (`js/app.js:7249-7252`, `:7294-7296`). Harmless.
+  (`js/app.js:7913-7916`, `:7958-7960`). Harmless.

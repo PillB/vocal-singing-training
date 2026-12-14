@@ -23,12 +23,34 @@
  *   panel fits a 360 px phone and a 740×360 landscape phone;
  * - a switch to English after Stop turns each result row and the summary
  *   whole: a row built from pieces already in Spanish ("Joined the melody:
- *   notas 1 y 2") would keep them (the control: Spanish before the switch).
+ *   notas 1 y 2") would keep them (the control: Spanish before the switch);
+ * - at 5 frames a second (a busy phone, each frame 0.2 s of wall time) the
+ *   singer who keeps the line still counts 7 or more of 8 and Stop writes
+ *   them (a 50 ms-a-frame clock scored 0 of 8, "short"), while the singer who
+ *   joins the melody is still not counted (the control: the slower clock
+ *   lets no wrong singer through); step 1's singing counter tells a
+ *   singer to just listen after ~0.6 s of singing, not after 2.4 s; a singer
+ *   50 cents sharp with a ±30-cent vibrato (0.4 Hz off the frame rate, so the
+ *   frames read it drifting in and out of the band) is never counted in tune
+ *   (the phrase is not judged, or judged off), where judging each frame on
+ *   its own pitch counted notes in tune; and step 1 left after about 1.2 s
+ *   has measured the speaker's level (a third of a second and 3 frames), so
+ *   its melody in step 3 is the speaker, not a slip, where a 20-frame rule
+ *   (4 s at 5 a second) left no level and called it "joined the melody";
+ * - at 3 frames a second (each step a stall) a take sung right is not judged,
+ *   and the cue says the device read too few frames, not "I didn't hear
+ *   enough"; the phrase is asked for once more, then left uncounted and the
+ *   lesson moves to phrase 2 (wrong: the same phrase again with no end), and
+ *   Stop says why nothing was measured and writes nothing;
+ * - at 10 frames a second (9.6 in the browser, the swing rule on) a singer
+ *   50 cents sharp with a natural vibrato is judged and told "↑", where the
+ *   rule withheld every such take ("I didn't hear enough").
  * Screenshots of each step go to qa/screenshots/class-harmony-line-*.png.
  */
 const { test, expect } = require("@playwright/test");
 const path = require("path");
 const { useVoice, playVoice, stopVoice } = require("./helpers/voice");
+const { useFrameRate, frameRateSeen } = require("./helpers/frame-rate");
 const { boot, openExercise, startPractice } = require("./helpers/e2e");
 
 const EX = "s33-harmony-line";
@@ -36,8 +58,10 @@ const SHOTS = path.join(__dirname, "..", "qa", "screenshots");
 /** What the learner sees: the viewport (a full-page capture draws the sticky header over the stage). */
 const shot = (page, name) => page.screenshot({ path: path.join(SHOTS, `class-harmony-line-${name}.png`) });
 
-async function open(page, { lang = "es", viewport = null } = {}) {
+async function open(page, { lang = "es", viewport = null, fps = null } = {}) {
   if (viewport) await page.setViewportSize(viewport);
+  // A busy phone: the page draws `fps` frames a second, and the engine analyses one microphone frame per drawn frame
+  if (fps) await useFrameRate(page, fps);
   // The synthetic singer is the microphone (boot's "real" leaves getUserMedia to it)
   await useVoice(page);
   await page.addInitScript(snapshotScript);
@@ -502,5 +526,215 @@ test.describe("harmony line lesson (s33)", () => {
     expect(r2.idx).toBe(1);
     expect(r2.last.verdicts.filter((v) => v === "octave")).toEqual([]);
     expect(r2.last.ok).toBeGreaterThanOrEqual(6);
+  });
+
+  /** Open at 5 frames a second and check it took: a throttle that did not take proves nothing. */
+  async function openSlow(page) {
+    await open(page, { lang: "es", viewport: { width: 1280, height: 800 }, fps: 5 });
+    const seen = await frameRateSeen(page);
+    expect(seen.medianWallMs, `precondition: the lesson gets about 5 frames a second (${JSON.stringify(seen)})`).toBeGreaterThanOrEqual(150);
+  }
+  /** Skip to step 3 of the first phrase and wait for its result; also the frame rate during step 3 itself. */
+  async function firstSolo(page) {
+    const next = page.locator(".mode-harmonyLine [data-cls-next]");
+    await until(page, () => { const s = window.__hlSnap(); return s.live && s.stage === 0; }, 15000);
+    await next.click();
+    await until(page, () => window.__hlSnap().stage === 1, 5000);
+    await next.click();
+    await until(page, () => window.__hlSnap().stage === 2, 5000);
+    // Measured while step 3 plays its count-in and first notes (1 s of its 8)
+    const slow = await frameRateSeen(page);
+    await until(page, () => window.__hlSnap().phase === "result", 30000);
+    return { r: await lesson(page), slow };
+  }
+
+  test("at 5 frames a second, the singer who keeps the line counts 7 or more of 8 notes, and Stop writes them", async ({ page }) => {
+    await openSlow(page);
+    await playVoice(page, "hlLine");
+    const { r, slow } = await firstSolo(page);
+    // Precondition: step 3 itself ran slow
+    expect(slow.medianWallMs, `step 3's frames (${JSON.stringify(slow)})`).toBeGreaterThanOrEqual(150);
+    // Wrong (a 50 ms-a-frame clock): 0 of 8, every note "short", and Stop wrote harmonyNotes 0
+    expect(r.last).toMatchObject({ outcome: "scored", n: 8, melody: 0 });
+    expect(r.last.ok, `verdicts: ${r.last.verdicts}`).toBeGreaterThanOrEqual(7);
+    expect(r.cue).toMatch(/de 8 notas de tu línea afinadas/);
+    const res = await stopAndRead(page);
+    expect(res.patches).toEqual({ harmonyNotes: r.last.ok });
+  });
+
+  test("at 5 frames a second, the singer who joins the melody on its own is still not counted, and each slip is marked", async ({ page }) => {
+    await openSlow(page);
+    await playVoice(page, "hlMelody");
+    const { r, slow } = await firstSolo(page);
+    expect(slow.medianWallMs, `step 3's frames (${JSON.stringify(slow)})`).toBeGreaterThanOrEqual(150);
+    // As at 60 frames a second: nothing in tune, the slips counted apart (the slower clock lets no wrong singer through)
+    expect(r.last.outcome).toBe("scored");
+    expect(r.last.ok).toBe(0);
+    expect(r.last.melody, `verdicts: ${r.last.verdicts}`).toBeGreaterThanOrEqual(7);
+    expect(r.cue).toMatch(/En \d notas te fuiste a la melodía \(♪\)\.$/);
+    const res = await stopAndRead(page);
+    expect(res.patches).toEqual({ harmonyNotes: 0 });
+  });
+
+  test("at 5 frames a second, a singer who sings while it should listen is told to just listen after about 0.6 s of singing, not 2.4 s", async ({ page }) => {
+    await openSlow(page);
+    await playVoice(page, "silent");
+    await page.waitForFunction(
+      () => {
+        const st = window.VTApp.getState().modeInstance.state;
+        return st.stage === 0 && !!st.stepPlan && window.VTPiano.isSounding(0);
+      },
+      null,
+      { timeout: 10000 }
+    );
+    // Step 1 counts singing only while the app's speaker is silent (so the speaker heard back is not taken
+    // for the learner). Here it is reported silent, as when the output is interrupted, while the demo's plan
+    // runs on: the learner's voice is all the microphone has
+    const t0 = await page.evaluate(() => {
+      window.VTPiano.isSounding = () => false;
+      const h = window.__VTVoice.h;
+      h.setPitch(130.81, 0.01);
+      h.voiceOn(0.4, 0.02);
+      return performance.now();
+    });
+    await until(page, () => window.__hlSnap().cue.includes("Solo escucha por ahora"), 6000);
+    const got = await page.evaluate((start) => ({ early: window.VTApp.getState().modeInstance.state.early, sec: (performance.now() - start) / 1000, stage: window.__hlSnap().stage }), t0);
+    expect(got.stage, "still step 1").toBe(0);
+    expect(got.early).toBeGreaterThanOrEqual(0.6);
+    // Seconds counted against seconds sung (the page's own clock): about all of it. Wrong (50 ms a frame at
+    // 5 a second): a quarter, so the cue only came after 2.4 s and the ratio reads about 0.25
+    expect(got.early / got.sec, `${got.early.toFixed(2)} s counted in ${got.sec.toFixed(2)} s`).toBeGreaterThanOrEqual(0.5);
+    await stopVoice(page);
+  });
+
+  test("at 5 frames a second, a singer 50 cents sharp with a ±30-cent vibrato is never counted in tune: the phrase is not judged, or judged off", async ({ page }) => {
+    await openSlow(page);
+    // The vibrato 0.4 Hz faster than the frames come, so 5 frames a second read it as a slow drift in and out of
+    // the band (one at the frame rate itself reads as a steady tone: a blind spot the lesson states)
+    const seen = await frameRateSeen(page);
+    const vibHz = 1000 / seen.medianWallMs + 0.4;
+    await page.evaluate((v) => (window.__hlVibHz = v), vibHz);
+    await playVoice(page, "hlOffVib");
+    const { r, slow } = await firstSolo(page);
+    expect(slow.medianWallMs, `step 3's frames (${JSON.stringify(slow)})`).toBeGreaterThanOrEqual(150);
+    // Precondition: the frames read the voice inside the band and outside it (the pitches the take kept, cents from each note)
+    const cents = await page.evaluate(() => [].concat(...window.VTApp.getState().modeInstance.state.s3.take.acc.map((a) => a.cents)));
+    const inBand = cents.filter((c) => Math.abs(c) <= 40).length;
+    expect(inBand, `cents read: ${cents} (vibrato ${vibHz.toFixed(2)} Hz)`).toBeGreaterThanOrEqual(2);
+    expect(cents.length - inBand, `cents read: ${cents}`).toBeGreaterThanOrEqual(2);
+    // Wrong (each frame judged on its own pitch, nothing else): notes in tune where the drift rests in the band
+    const counted = r.last.outcome === "scored" ? r.last.ok : 0;
+    expect(counted, `${r.last.outcome}: ${r.last.verdicts}; cents ${cents}`).toBe(0);
+    const res = await stopAndRead(page);
+    expect([{}, { harmonyNotes: 0 }]).toContainEqual(res.patches);
+  });
+
+  test("at too few frames a second to judge (3), the cue says so, asks once more, then leaves the phrase uncounted and moves on; Stop says why", async ({ page }) => {
+    await open(page, { lang: "es", viewport: { width: 1280, height: 800 }, fps: 3 });
+    const seen = await frameRateSeen(page);
+    expect(seen.medianWallMs, `precondition: about 3 frames a second (${JSON.stringify(seen)})`).toBeGreaterThanOrEqual(280);
+    await playVoice(page, "hlLine");
+    const why = () => page.evaluate(() => {
+      const st = window.VTApp.getState().modeInstance.state;
+      return { why: st.last && st.last.r.why, sparse: st.sparse, idx: st.idx };
+    });
+    const next = page.locator(".mode-harmonyLine [data-cls-next]");
+    await until(page, () => { const s = window.__hlSnap(); return s.live && s.stage === 0; }, 15000);
+    await next.click();
+    await until(page, () => window.__hlSnap().stage === 1, 8000);
+    await next.click();
+    await until(page, () => window.__hlSnap().stage === 2 && window.__hlSnap().phase === "result", 40000);
+    const first = await lesson(page);
+    expect(await why(page)).toEqual({ why: "sparse", sparse: 1, idx: 0 });
+    // Wrong: "No te oí lo bastante" (sing louder) to a learner the microphone heard all along
+    expect(first.cue).toBe("Este dispositivo mide tu voz pocas veces por segundo y no pude juzgar la frase: cierra otras apps o pestañas y cántala otra vez.");
+    expect(first.scored).toBe(0);
+    // The same phrase once more: its result after a second take
+    await until(page, () => window.__hlSnap().phase !== "result", 12000);
+    await until(page, () => window.__hlSnap().stage === 2 && window.__hlSnap().phase === "result", 40000);
+    const second = await lesson(page);
+    expect(await why(page)).toEqual({ why: "sparse", sparse: 2, idx: 0 });
+    expect(second.cue).toBe("Este dispositivo mide tu voz pocas veces por segundo y no pude juzgar la frase: queda sin contar y seguimos.");
+    await shot(page, "sparse-moves-on");
+    // Then phrase 2 from its first step. Wrong: step 3 of phrase 1 again, with no end
+    await until(page, () => window.__hlSnap().stage === 0 && window.__hlSnap().idx === 1, 12000);
+    expect((await lesson(page)).phraseText).toContain("frase 2/3");
+    expect(await why(page)).toMatchObject({ sparse: 0, idx: 1 });
+    const res = await stopAndRead(page);
+    expect(res.patches).toEqual({});
+    expect(res.summary).toBe("Sin notas medidas: este dispositivo midió tu voz pocas veces por segundo para juzgarla.");
+  });
+
+  test("at 10 frames a second, a singer 50 cents sharp with a natural vibrato is judged and told it is sharp, not withheld", async ({ page }) => {
+    await open(page, { lang: "es", viewport: { width: 1280, height: 800 }, fps: 10 });
+    await playVoice(page, "hlOffVib");
+    const read = () =>
+      page.evaluate(() => {
+        const s = window.VTApp.getState().modeInstance.state;
+        return { perStep: s.s3.take.sec / s.s3.take.steps, cents: [].concat(...s.s3.take.acc.map((a) => a.cents)) };
+      });
+    let { r: res } = await firstSolo(page);
+    let st = await read();
+    // A note the frames read in tune withholds the take by design (about 1 in 100 at 10 a second): the next take is the test
+    if (res.last.outcome !== "scored" && res.last.ok > 0) {
+      await until(page, () => window.__hlSnap().phase !== "result", 12000);
+      await until(page, () => window.__hlSnap().phase === "result", 30000);
+      res = await lesson(page);
+      st = await read();
+    }
+    // Preconditions: the swing rule ran (on average over 0.1 s between frames), and the frames read the voice
+    // inside the band and out of it
+    expect(st.perStep, `seconds per frame ${st.perStep}`).toBeGreaterThan(0.1);
+    const inBand = st.cents.filter((c) => Math.abs(c) <= 40).length;
+    expect(inBand, `cents read: ${st.cents}`).toBeGreaterThanOrEqual(2);
+    expect(st.cents.length - inBand, `cents read: ${st.cents}`).toBeGreaterThanOrEqual(2);
+    // Wrong (the swing rule on a take with no note in tune): "unheard", "No te oí lo bastante", never '↑'
+    expect(res.last.outcome, `${res.last.outcome}: ${res.last.verdicts}`).toBe("scored");
+    expect(res.last.ok).toBe(0);
+    expect(res.last.verdicts.filter((v) => v === "miss").length, `verdicts: ${res.last.verdicts}`).toBeGreaterThanOrEqual(6);
+    // The row lists each note off with its arrow: "Desafinadas (↑ alta, ↓ baja): 1↑, 2↑, …"
+    const off = res.facts.find((f) => f.startsWith("Desafinadas (↑ alta, ↓ baja): ")) || "";
+    expect((off.match(/\d↑/g) || []).length, `facts: ${res.facts.join(" | ")}`).toBeGreaterThanOrEqual(6);
+    expect(off).not.toMatch(/\d↓/);
+  });
+
+  test("at 5 frames a second, step 1 left after about a second has measured the speaker: in step 3 its melody is the speaker, not a slip", async ({ page }) => {
+    // The speaker from the demo's first note (openSlow's 1 s check would leave the probe's first second silent)
+    await open(page, { lang: "es", viewport: { width: 1280, height: 800 }, fps: 5 });
+    await playVoice(page, "hlBleed");
+    const seen = await frameRateSeen(page);
+    expect(seen.medianWallMs, `precondition: about 5 frames a second (${JSON.stringify(seen)})`).toBeGreaterThanOrEqual(150);
+    // Step 1 until the lesson has 1.2 s of the speaker's level, while the kit's own probe still has under 20 frames
+    await page.waitForFunction(
+      () => {
+        const st = window.VTApp.getState().modeInstance.state;
+        return st.stage === 0 && st.live && st.bleedSec >= 1.2 && st.bleedDb.length >= 3;
+      },
+      null,
+      { timeout: 20000 }
+    );
+    const probe = await page.evaluate(() => {
+      const st = window.VTApp.getState().modeInstance.state;
+      return { sec: st.bleedSec, levels: st.bleedDb.length, kitFrames: st.bleed ? st.bleed.frames : 0 };
+    });
+    // Precondition: a count of 20 frames (a third of a second at 60 a second, 4 s at 5) would not trust it yet
+    expect(probe.levels, JSON.stringify(probe)).toBeLessThan(20);
+    const next = page.locator(".mode-harmonyLine [data-cls-next]");
+    await next.click();
+    await until(page, () => window.__hlSnap().stage === 1, 5000);
+    await next.click();
+    await until(page, () => window.__hlSnap().stage === 2, 5000);
+    await until(page, () => window.__hlSnap().phase === "result", 30000);
+    const r = await lesson(page);
+    // Four notes sung, then the speaker's melody alone at the level step 1 measured: not a slip. Wrong (a level
+    // trusted only after 20 frames): no level, and those notes read "joined the melody"
+    expect(r.last.outcome).toBe("scored");
+    expect(r.last.verdicts.slice(0, 4).filter((v) => v === "ok").length, `verdicts: ${r.last.verdicts}`).toBeGreaterThanOrEqual(3);
+    expect(r.last.melody, `verdicts: ${r.last.verdicts}`).toBe(0);
+    expect(r.last.quiet).toBeGreaterThanOrEqual(3);
+    expect(r.facts.some((f) => f.startsWith("Se oyó sobre todo el altavoz: notas")), r.facts.join(" | ")).toBe(true);
+    expect(r.facts.some((f) => f.includes("A la melodía"))).toBe(false);
+    const res = await stopAndRead(page);
+    expect(res.patches).toEqual({ harmonyNotes: r.last.ok });
   });
 });

@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "provisional": true,
+  "why": "From mixtures of studio singing with recorded noise, not from learners' rooms; to be checked on Pablo's phones and 3-5 consented homes before the app shows them.",
+  "measure": "active-level signal-to-noise ratio, ITU-T P.56 on both voice and noise; real families pooled (docs/eval/NOISE-BENCHMARK-PLAN.md sections 3 and 8)",
+  "rules": {
+    "amberDrop": 0.05,
+    "redDrop": 0.2,
+    "redWrong": 0.05
+  },
+  "calibration": {
+    "singers": 15,
+    "amberBelowDb": 12.6,
+    "redBelowDb": 13.9,
+    "redBy": "wrong notes"
+  },
+  "test": {
+    "singers": 14,
+    "amberBelowDb": 9,
+    "redBelowDb": 9.1,
+    "redBy": "wrong notes",
+    "amberCi": [
+      8.6,
+      9.4
+    ],
+    "redCi": [
+      8.4,
+      9.9
+    ]
+  },
+  "report": "docs/eval/noise-benchmark.json"
+}

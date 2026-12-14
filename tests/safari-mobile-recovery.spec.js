@@ -5,7 +5,7 @@
  * Physical iPhone route-switch and acoustic audibility remain manual gates.
  */
 const { test, expect } = require("@playwright/test");
-const { boot, openExercise, centerHitsSelf } = require("./helpers/e2e");
+const { boot, openExercise, centerHitsSelf, clickAtRest } = require("./helpers/e2e");
 const { takeState } = require("./helpers/take-state");
 
 async function startWithMic(page, exerciseId = "s2-solfege-chords") {
@@ -46,7 +46,10 @@ async function startWithMic(page, exerciseId = "s2-solfege-chords") {
     }
     document.querySelector("#chk-auto-piano").checked = true;
   });
-  await page.locator("#btn-practice-start").click();
+  // Pressed as a learner presses it: Start scrolled on screen, the page still. Playwright's own click
+  // left the page after Start at 27, 226 or 425 px from run to run (its retries align the button to
+  // the end, the centre or the start), and at 425 at 320×568 no band of the stage fits the banner.
+  await clickAtRest(page.locator("#btn-practice-start"));
   await expect.poll(() => page.evaluate(() => window.VTApp.getState().practiceLive), {
     timeout: 25000
   }).toBe(true);
@@ -104,7 +107,9 @@ test("busy, denied, missing, and delayed microphones show distinct guidance befo
   expect(await page.evaluate(() => window.__captureAttempts)).toBe(1);
   await page.evaluate(() => { window.__captureFailure = "NotAllowedError"; });
   await page.locator("#btn-mic-retry").click();
-  await expect(page.locator("#mic-blocked-text")).toContainText("address bar");
+  // Refused: how to allow it, in this browser's own words (js/mic-help.js: Safari on a Mac has no padlock or site
+  // button in its address bar, so "address bar" is not in every browser's sentence)
+  await expect(page.locator("#mic-blocked-text")).toContainText("To allow it");
   expect(await page.evaluate(() => window.__captureAttempts)).toBe(2);
   await page.evaluate(() => { window.__captureFailure = "NotFoundError"; });
   await page.locator("#btn-mic-retry").click();
@@ -300,7 +305,7 @@ async function watchPiano(page, holdAt = 0) {
         return held(real.resume);
       }
       const s = st();
-      if (!(s.practiceStarting && s.practice.running) || ++seen !== n) return real.resume();
+      if (!((s.practiceStarting || s.practiceLive) && s.practice.running) || ++seen !== n) return real.resume();
       return held(real.resume);
     };
   }, holdAt);
@@ -346,7 +351,9 @@ const SILENT_AFTER_STOP = { played: [], chords: 0, loop: false, voices: 0, live:
 // Reviews of the startPractice split: a Start replaced while iOS held its piano went on asking for sound for the
 // rest of its piano step (about 10 s on a held session), so its chord loop, or a fallback note, played under the
 // next take and set that take's targets. The chord drill's piano step waits four times: its own resume, the
-// sound's, the progression's and the piano's before it plays (dropped at the Stop).
+// sound's, the progression's and the piano's before it plays (dropped at the Stop). The take now goes live as the
+// room's check begins (docs/75), so the fourth, the piano's own before the loop's first pass, comes in the live take
+// once the room was heard: the waits are counted from Start until the loop plays, live or not.
 for (const nth of [1, 2, 3, 4]) {
   test(`a chord drill's Start replaced at wait ${nth} of its piano step plays nothing after the Stop`, async ({ page }) => {
     test.setTimeout(60000);

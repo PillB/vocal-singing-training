@@ -2577,3 +2577,11 @@ The only conflicts were the generated files and the bundle stamps in index.html;
 firstrun mutants 28 of 28 killed; 258 Chromium specs (this branch's 14, the five group 5 changed, and the five that
 were red on the last gate run: usage-calendar, class2-journey, full-journey, exercise-features, sound-all-exercises);
 tests/keep-progress.spec.js and tests/safari-mobile-recovery.spec.js in WebKit and iPhone WebKit, 82 of 82.
+
+Group 5's gate run on d65e235 was green apart from two survivors in `mutation (controls)` and the macOS runners
+GitHub never assigned to safari-layout. Both survivors came from mic honesty's commits: SB1 from 2766c90 and MC7
+from e3d31db, found by running `tryMutant` on a worktree of each link. #108's 159769a adds tests that see them
+again. It changes only tests and docs, so it was merged in directly, ahead of the chain catching up. No loaded
+file changed, so no bump was needed. Runs on the merge: lint and `npm run test:core` (3,519 tests, 3,469 passed,
+50 known TODOs); the controls set, 47 of 47 killed; tests/safari-mobile-recovery.spec.js in Chromium, WebKit and
+mobile-safari, 114 of 114.

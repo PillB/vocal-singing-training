@@ -330,7 +330,9 @@ test("unknown events, bad ids and free-text props are dropped", async () => {
         ev("not_a_real_event", "a1b2c3d4e5f60718"),
         ev("app_open", "short"),
         ev("app_open", "UPPERCASE0000000"),
-        ev("app_open", "a1b2c3d4e5f60718", {
+        // practice_start keeps exerciseId, mode and micro (EVENT_PROPS): every other key is dropped whatever
+        // its value, `ok` included, and a listed key whose value is free text is dropped too
+        ev("practice_start", "a1b2c3d4e5f60718", {
           email: "someone@example.com",
           note: "free text with spaces",
           path: "/home/user",
@@ -338,7 +340,9 @@ test("unknown events, bad ids and free-text props are dropped", async () => {
           list: [1, 2],
           "bad key": 1,
           ok: "s4-lip-trills",
-          n: 3.14159
+          exerciseId: "s4-lip-trills",
+          mode: "free text with spaces",
+          micro: 3.14159
         })
       ]
     }),
@@ -348,14 +352,14 @@ test("unknown events, bad ids and free-text props are dropped", async () => {
   assert.equal(res.status, 200);
   assert.deepEqual(res.body, { ok: true, accepted: 1, dropped: 3 });
   const [row] = await rows(env, "SELECT props FROM events");
-  assert.deepEqual(JSON.parse(row.props), { ok: "s4-lip-trills", n: 3.142 });
+  assert.deepEqual(JSON.parse(row.props), { exerciseId: "s4-lip-trills", micro: 3.142 });
 });
 
 test("a class lesson's start and finish are kept with the exercise id and nothing else", async () => {
   // The lesson frame (js/modes/class-kit.js) reads the microphone's frames and the effort answer. Whatever a
   // later change might put beside the id (the effort, a score, a box ticked, a contour, a note), the worker keeps
   // the id alone, and only an id: a number or a dotted list in its place is dropped, though the generic rules
-  // would keep both (the practice_start control below keeps them).
+  // would keep both (the practice_start control below keeps them in its own listed keys).
   const env = freshEnv();
   const id = "a1b2c3d4e5f60718";
   const res = await call(
@@ -366,7 +370,7 @@ test("a class lesson's start and finish are kept with the exercise id and nothin
         ev("lesson_complete", id, { exerciseId: 7 }),
         ev("lesson_complete", id, { exerciseId: "220.5.221.0.223.4" }),
         ev("lesson_start", id, { effort: 3, exerciseId: "S29-M-SCALE" }),
-        ev("practice_start", id, { exerciseId: "s29-m-scale", effort: 7, f0: "220.5.221.0.223.4" })
+        ev("practice_start", id, { exerciseId: "220.5.221.0.223.4", micro: 7, effort: 7 })
       ]
     }),
     env,
@@ -384,7 +388,9 @@ test("a class lesson's start and finish are kept with the exercise id and nothin
       ["lesson_complete", {}],
       ["lesson_complete", {}],
       ["lesson_start", {}],
-      ["practice_start", { exerciseId: "s29-m-scale", effort: 7, f0: "220.5.221.0.223.4" }]
+      // Control: on practice_start a dotted list in the id's slot and a number in a listed key are kept, and
+      // only the unlisted effort goes
+      ["practice_start", { exerciseId: "220.5.221.0.223.4", micro: 7 }]
     ]
   );
 });

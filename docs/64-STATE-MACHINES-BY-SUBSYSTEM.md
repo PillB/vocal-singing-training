@@ -365,7 +365,7 @@ When a key, event, handler or state changes, change the inventory in the same co
 - A section that names, in code format, an event its files handle for something else must not seem to handle it: say
   "the storage event" in words, as SH2 does.
 
-Not checked: line numbers, only names, so a citation such as `js/app.js:9051` goes stale while its name stays true; the
+Not checked: line numbers, only names, so a citation such as `js/app.js:9718` goes stale while its name stays true; the
 method of a route the client requests, which is only looked for somewhere in its file (the worker's side is asked of the
 worker); memory names in a summary row; and which entry a floor protects, since it counts entries (a swap of one for
 another passes). The citations in each document's opening paragraph were checked again against `7e09247` on 2026-12-07

@@ -54,7 +54,7 @@ test.describe("terms of use", () => {
   test("the age line is grammatical and the free plan is every exercise, as the offer says", async ({ page }) => {
     await page.goto(BASE + "/terms.html", { waitUntil: "domcontentloaded" });
     const text = (await page.locator("main").textContent()).replace(/\s+/g, " ");
-    expect(text).toContain("Hace falta tener 13 años");
+    expect(text).toContain("Hace falta tener 14 años");
     expect(text).not.toContain("Haces falta");
     expect(text).toContain("da acceso a todos los ejercicios");
     expect(text).toContain("gives you every exercise");

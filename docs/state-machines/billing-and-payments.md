@@ -4,7 +4,7 @@ This part of the app keeps track of what a learner may use (free, a trial, a gif
 Creem, Mercado Pago or Stripe becomes a signed licence in the browser, and how the worker keeps one record per
 subscription while the providers' webhooks arrive late, twice or out of order. Each tab holds in memory the verified
 licence claims and their state (`js/license.js:48-50`), whether this load has retried a pending claim
-(`js/billing.js:1867`), the rail the Pro dialog sells on (`js/app.js:8254`), the answers of the sign-in and rails probes
+(`js/billing.js:1867`), the rail the Pro dialog sells on (`js/app.js:8918`), the answers of the sign-in and rails probes
 (`js/account.js:143`, `:168`) and the consent verdict (`js/region-gate.js:277-291`). One tab's sessionStorage holds the
 checkout intent `vt_billing_intent` (`js/billing.js:1233-1234`, `:1459-1462`). The browser profile, shared by every tab,
 holds the localStorage keys `vt_license_v1` (`js/license.js:24`), `vt_billing_v1` and `vt_billing_trial_started_v1`
@@ -105,7 +105,7 @@ stateDiagram-v2
   worker signs a fresh token for one. A tab promoting a held id stores nothing over another tab that stored or
   cleared a licence meanwhile, or signed out (which forgets the held ids, on every page; a session the worker refused
   keeps them, as it keeps an unlinked purchase in use, RT4-XT-1). An id is never both in use and held.
-- The signed `source` (trial, gift, comp, paid) and `accountId` claims (`workers/entitlements/src/api.js:204-206`)
+- The signed `source` (trial, gift, comp, paid) and `accountId` claims (`workers/entitlements/src/api.js:205-207`)
   are dropped by `getStatus()` (`js/license.js:384-398`) and by the licence branch of `getEntitlement()`
   (`js/billing.js:319-336`). See SM-BIL-08.
 
@@ -158,7 +158,7 @@ stateDiagram-v2
 ```
 
 When no licence verifies and no browser trial runs, `getEntitlement()` reads the record this way
-(`js/billing.js:338-430`), and the dialog's line follows it (`js/app.js:9444-9453`):
+(`js/billing.js:338-430`), and the dialog's line follows it (`js/app.js:10118-10127`):
 
 | Record | `getEntitlement().status` | Pro dialog line |
 | --- | --- | --- |
@@ -222,19 +222,19 @@ stateDiagram-v2
 
 **Invariants.**
 - One trial per browser, not per person.
-- Where sign-in is offered the account's trial counts and this clock does not (`js/app.js:8018-8021`). Broken: the
+- Where sign-in is offered the account's trial counts and this clock does not (`js/app.js:8682-8685`). Broken: the
   Pro dialog still starts this clock on a deploy with accounts when the sign-in probe has not answered
   (SM-BIL-09).
 
 **Talks to, and the copy it can disagree with.** `headerPlanState()` reads it as `trialLocal`
-(`js/app.js:8003`). Nothing links it to the account's `trial_used_at` (`workers/entitlements/src/grants.js:544-584`),
+(`js/app.js:8667`). Nothing links it to the account's `trial_used_at` (`workers/entitlements/src/grants.js:544-584`),
 so the two trials can disagree on one screen (SM-BIL-09). Another tab's header keeps what it last drew.
 
 ### B4. Checkout round trip
 
 **What it is for.** The path from a plan card to a licence: refuse or redirect (`js/billing.js:638-709`), come back
 with `?billing=success` and a provider id (`js/billing.js:815-851`), claim the licence (`:741-775`), and link the
-checkout to the signed-in account (`js/app.js:11106-11118`).
+checkout to the signed-in account (`js/app.js:11780-11792`).
 
 ```mermaid
 stateDiagram-v2
@@ -299,17 +299,17 @@ stateDiagram-v2
 `POST /v1/me/link`, and `GET /v1/health` for the rails. The intent is per tab, so a provider that returns in a new
 tab or another browser (Mercado Pago's app on a phone) falls back to the URL's plan or `pro_monthly`, and to the
 URL's provider, `checkout_id` (Creem) or the region's rail (`js/billing.js:883-886`). Signed out on return, the
-claim still works anonymously and the link fails silently (`js/app.js:11115-11117`). A second tab sees the pending
+claim still works anonymously and the link fails silently (`js/app.js:11789-11791`). A second tab sees the pending
 record, then the receipt as unverified (SM-BIL-06). After the sign-in refusal nothing resumes the checkout
 (SM-BIL-11). A claim stopped by a sign-out, here or in a tab this one follows, keeps nothing, and the page says this
 browser stopped waiting for the payment and to sign in again with the account that paid (`pricing.toast.verifyStopped`,
-`claimToast`, `js/app.js:12027-12051`, QA-91). A refused session, here or in another tab, stops no claim: the claim goes
+`claimToast`, `js/app.js:12701-12725`, QA-91). A refused session, here or in another tab, stops no claim: the claim goes
 on and its licence is kept for the buyer (VG-88, QA-94; QA-91 stopped it in a tab that followed the refusal).
 
 ### B5. Plan view
 
 **What it is for.** One reading of what the learner holds, shared by the header button, the home card's tag, the
-Pro dialog's status line and the plan cards (`js/app.js:7952-8006`, `:9277`, `:9294`). The account's reading wins
+Pro dialog's status line and the plan cards (`js/app.js:8616-8670`, `:9944`, `:9961`). The account's reading wins
 while signed in and backed by a verified licence; otherwise the browser reads its own entitlement.
 
 ```mermaid
@@ -347,13 +347,13 @@ stateDiagram-v2
 
 **Invariants.**
 - The header, the home tag, the dialog line and the cards agree, because they call one function
-  (`js/app.js:7952-7957`).
-- The account panel agrees with them. Broken: its line reads `/v1/me` first (`js/app.js:9805-9806`), so it says
+  (`js/app.js:8616-8621`).
+- The account panel agrees with them. Broken: its line reads `/v1/me` first (`js/app.js:10479-10480`), so it says
   "Plan gratis" or "Se renueva el…" while the dialog says "Pago aún sin confirmar" or "Prueba · 7 días"
   (SM-BIL-07, SM-BIL-09).
 - A plan that ends is redrawn when it ends. Broken: there is no timer; a lapsed licence or an ended browser trial
-  keeps its label until the next billing or account emit, or until the dialog opens (`js/app.js:11084-11088`,
-  `:10937-10946`).
+  keeps its label until the next billing or account emit, or until the dialog opens (`js/app.js:11758-11762`,
+  `:11611-11620`).
 
 **Talks to, and the copy it can disagree with.** `VTBilling.getEntitlement()`, `VTAccount.getState()` and the remembered
 plan `vt_account_plan_v1`, which is dropped at its own `periodEnd` (`js/account.js:258-272`). It disagrees with the
@@ -363,9 +363,9 @@ them: the licence (QA-85) and the remembered plan (QA-95) are followed on the st
 
 ### B6. Pro dialog, rail and price
 
-**What it is for.** The dialog that sells Pro: open and close (`js/app.js:9536-9565`, `:11151-11170`), the rail it
-sells on (`js/app.js:9494-9498`, `:9515-9527`), the price each card shows (`js/app.js:9339-9359`,
-`js/billing.js:981-992`), and whether checkout is live at all (`js/app.js:7925-7933`).
+**What it is for.** The dialog that sells Pro: open and close (`js/app.js:10210-10239`, `:11825-11844`), the rail it
+sells on (`js/app.js:10168-10172`, `:10189-10201`), the price each card shows (`js/app.js:10006-10026`,
+`js/billing.js:981-992`), and whether checkout is live at all (`js/app.js:8589-8597`).
 
 ```mermaid
 stateDiagram-v2
@@ -398,13 +398,13 @@ stateDiagram-v2
   }
 ```
 
-The rail lives in module memory per tab and survives closing the dialog (`js/app.js:8254`); the rails answer is kept for
+The rail lives in module memory per tab and survives closing the dialog (`js/app.js:8918`); the rails answer is kept for
 the page once it lands (`js/account.js:446-466`); the region is guessed again from the time zone and language on every
 render (`js/billing.js:80-111`). The cards are priced for the visitor's region on the region's own rail and for "WW" on
-any other (`js/app.js:9483-9485`).
+any other (`js/app.js:10157-10159`).
 
 **Invariants.**
-- Pre-launch exactly when billing health is not ok and the QA unlock is off (`js/app.js:7925-7933`,
+- Pre-launch exactly when billing health is not ok and the QA unlock is off (`js/app.js:8589-8597`,
   `js/billing.js:538-540`).
 - The price on the card is the price the chosen rail charges (VG-85). Broken: on Mercado Pago outside Peru
   (SM-BIL-04), and in the region label of every market whose currency `formatPrice` cannot print (SM-BIL-05).
@@ -562,7 +562,7 @@ write.
 
 **What it is for.** One JSON record per licence, `lic:<id>`, built from the providers' events, and the access answer
 read from it: `isAwaitingPayment` (202), `isTokenIssuable` (200), `isSuspended` (402), and 403 for the rest
-(`workers/entitlements/src/license.js:361-443`, `index.js:182-199`).
+(`workers/entitlements/src/license.js:361-516`, `index.js:182-199`).
 
 ```mermaid
 stateDiagram-v2
@@ -610,25 +610,25 @@ stateDiagram-v2
 
 **Invariants.**
 - `paid` is one-way: once true it never goes back (`store.js:1228-1248`).
-- `endedAt` is one-way: no later event changes an ended record's state (`store.js:1178-1187`).
-- A period named by an invoice or a Creem subscription event can only lengthen access (`store.js:1341-1343`).
-- Money given back ends the period it paid for, applied last (`store.js:1212-1215`, `:665-690`).
+- `endedAt` is one-way: no later event changes an ended record's state (`store.js:1591-1602`).
+- A period named by an invoice or a Creem subscription event can only lengthen access (`store.js:2261-2263`).
+- Money given back ends the period it paid for, applied last (`store.js:1212-1215`, `:677-706`).
 - 402 means a later payment can bring access back; 403 means nothing can, and the browser forgets the licence
   (`license.js:407-443`, `js/license.js:346-350`). Broken on Creem: a renewal in its retry window answers 403
   (SM-PAY-04), and an expiry is treated as the end (SM-PAY-01).
 
 **Talks to, and the copy it can disagree with.** P1, P2, P5 and P7, and the browser's `js/license.js` and
 `js/billing.js`. It disagrees with the provider's own state when an event is ignored (Creem `subscription.past_due`
-and `scheduled_cancel`, `creem.js:62-73`), mis-mapped (SM-PAY-06), or dated by the delivery rather than the change
+and `scheduled_cancel`, `creem.js:62-75`), mis-mapped (SM-PAY-06), or dated by the delivery rather than the change
 (SM-PAY-02). Records written before newer fields existed (`paid`, `periodPaymentEnd`, `reversedPaymentId`) take the
 documented fallbacks.
 
 ### P4. Stale-event clock
 
 **What it is for.** `record.occurredAt` orders state events, so a delayed or retried delivery cannot undo a newer
-one (`store.js:1019-1031`, `:1290-1292`). Stripe dates an event by `event.created` (`stripe.js:864`), Creem by the
-envelope's `created_at` (`creem.js:642`), and Mercado Pago by the resource's `date_last_updated`, or a subscription
-charge by its approval date (`mercadopago.js:502-504`, `:559-561`).
+one (`store.js:1357-1444`, `:1984-1986`). Stripe dates an event by `event.created` (`stripe.js:1038`), Creem by the
+envelope's `created_at` (`creem.js:688`), and Mercado Pago by the resource's `date_last_updated`, or a subscription
+charge by its approval date (`mercadopago.js:502-504`, `:584-586`).
 
 ```mermaid
 stateDiagram-v2
@@ -652,21 +652,21 @@ stateDiagram-v2
 
 **Invariants.**
 - In a same-second tie an ending (canceled or suspended) beats active or past_due, and nothing goes back to pending
-  (`store.js:1026-1030`).
+  (`store.js:1385-1443`).
 - Every ordering decision assumes the time says when the provider's state changed. Broken for a Creem dashboard
   resend, which carries the time of the resend (SM-PAY-02, SM-PAY-03).
 
 **Talks to, and the copy it can disagree with.** P3 only. PR #56 (VG-99, merged) took Stripe and Creem refunds and
-disputes off the clock (`stripe.js:876-882`, `creem.js:645-649`) and dated a Mercado Pago subscription charge by its
-approval, never later than its last edit (`mercadopago.js:535-561`). Before that, a refund moved the clock and a
+disputes off the clock (`stripe.js:1050-1056`, `creem.js:691-695`) and dated a Mercado Pago subscription charge by its
+approval, never later than its last edit (`mercadopago.js:535-586`). Before that, a refund moved the clock and a
 status change made before it but delivered after it was refused.
 
 ### P5. Claim and link indexes
 
 **What it is for.** The way back from a checkout: the webhook files the licence id under the checkout or payment id
 (`claim:`, 90 days), the payment (`pay:`, 400 days) and the subscription (`sub:`, no expiry)
-(`store.js:552-557`), `/v1/claim` reads it (`index.js:515-542`), and `/v1/me/link` binds the licence to one account
-(`api.js:684-728`, `grants.js:776-801`).
+(`store.js:564-569`), `/v1/claim` reads it (`index.js:515-542`), and `/v1/me/link` binds the licence to one account
+(`api.js:715-759`, `grants.js:776-801`).
 
 ```mermaid
 stateDiagram-v2
@@ -705,7 +705,7 @@ stateDiagram-v2
   makes the export leak SM-BIL-02 a takeover path.
 
 **Talks to, and the copy it can disagree with.** P3, P7, `js/app.js` `linkReturnedCheckout` and the browser's claim
-retry. The comment at `api.js:714` says the browser retries a 202 link "same as /v1/claim"; it does not
+retry. The comment at `api.js:745` says the browser retries a 202 link "same as /v1/claim"; it does not
 (SM-BIL-01). Two tabs returning from one checkout link idempotently (`grants.js:788-800`).
 
 ### P6. Grants
@@ -764,7 +764,7 @@ token expires, up to 72 hours. The browser trial (B3) is a second trial store th
 ### P7. Account resolution
 
 **What it is for.** For an account, the longest-running access that is issuable now, signed into the `/v1/me` token
-with its `source` and the rail that charges (`grants.js:833-913`, `api.js:171-209`).
+with its `source` and the rail that charges (`grants.js:833-913`, `api.js:172-210`).
 
 ```mermaid
 stateDiagram-v2
@@ -867,28 +867,28 @@ webhook lost for good (Creem stops after 24 hours) is never repaired by this job
 
 Statuses are read on branch `claude/project-thread-0x2uc3`. "Verified" comes from the independent verifier's
 verdicts; where it corrected a scenario or a severity, the correction is used here. The button the code comments
-call "Ya pagué" reads "Comprobar mi pago" (`index.html:1349`, `js/i18n.js:264`).
+call "Ya pagué" reads "Comprobar mi pago" (`index.html:1443`, `js/i18n.js:264`).
 
 | ID | Severity | What goes wrong | Root cause (file:line) | Status | Verified |
 | --- | --- | --- | --- | --- | --- |
-| SM-BIL-01 (F1, as corrected) | high | A signed-in buyer whose webhook arrives after the return page's one link call has the licence they held cleared on that page, and ends Free while being charged; the subscription is never tied to the account. | `js/account.js:712-715` (a 202 adopted as a `/v1/me` answer), `:321`, `:336-340`, `js/app.js:11106-11118` (one call), `workers/entitlements/src/api.js:713-716` | Fixed 2026-11-21 (VG-83) for Creem at the worker and on every rail in the browser (a 202 is not a link; the reference is kept in `vt_pending_links_v2` and retried); Mercado Pago's binding at the worker still open | Verified (reproduced), in the F1 verdict |
+| SM-BIL-01 (F1, as corrected) | high | A signed-in buyer whose webhook arrives after the return page's one link call has the licence they held cleared on that page, and ends Free while being charged; the subscription is never tied to the account. | `js/account.js:712-715` (a 202 adopted as a `/v1/me` answer), `:321`, `:336-340`, `js/app.js:11780-11792` (one call), `workers/entitlements/src/api.js:744-747` | Fixed 2026-11-21 (VG-83) for Creem at the worker and on every rail in the browser (a 202 is not a link; the reference is kept in `vt_pending_links_v2` and retried); Mercado Pago's binding at the worker still open | Verified (reproduced), in the F1 verdict |
 | SM-BIL-02 (F8) | medium | The exported progress file holds the checkout id; whoever gets the file can claim the paid licence and, if the payer is not linked yet, link it to their own account. | `js/billing.js:1106`, `:334-335`, `:758`; `workers/entitlements/src/index.js:515-542` | Being fixed on PR #54 | Verified (reproduced) |
-| SM-BIL-03 (F9) | medium | A monthly subscriber is offered "Suscribirse" on the yearly card (and the reverse), which starts a second subscription that renews beside the first. | `js/app.js:9401-9402`, `js/billing.js:671-709` | Open (follow-up; latent until checkout links are pasted) | Verified (reproduced) |
-| SM-BIL-04 (F7) | medium | On the Mercado Pago rail outside Peru the cards show "$7.99" while the Mercado Pago Perú plan charges S/ 19.90; with only Mercado Pago live, every visitor outside Peru is put on it. | `js/app.js:9483-9485`, `:9494-9498`, `js/billing-config.js:250-268` | Fixed in PR #54 (open); the residual is an open follow-up | Verified (reproduced) |
-| SM-BIL-05 (F6) | medium | The dialog says "Tu región: México · MXN" over "$7.99" in US dollars, and the same for GB, CA, BR, AR, CL, CO, AU, PH and IN; a "$" next to a peso code reads as pesos. | `js/app.js:9272`, `js/billing.js:981-992` | Open (follow-up, the label residual after PR #54) | Verified (reproduced) |
-| SM-BIL-06 (F4) | medium | A tab opened before the purchase never sees it: it moves from "Confirmando tu pago…" to "Pago aún sin confirmar" and keeps offering "Suscribirse". Before QA-95 the same happened for a trial or gift taken in another tab. | `js/license.js:46` (no listener), `js/app.js:9031`, `:9051`, `js/billing.js:316-318` | Licence half partly fixed in the follow-up to PR #59: a licence another tab stores is taken up at once (`js/license.js`, storage listener); the open checkout dialog's own wait is not re-tested. Sign-out half Fixed in PR #59 (QA-76). Plan half fixed in PR #66 (QA-95): another tab's `vt_account_plan_v1` is followed for this tab's session | Verified for the licence (tests/node/license-follow.test.mjs; mutants SY67 to SY69 and SY78 to SY83) and for the plan (tests/plan-follow.spec.js, tests/node/sync-cross-tab.test.mjs; mutants SY110 to SY115) |
-| SM-BIL-07 (F3) | medium | Once a licence bought in this browser is gone (an open tab past 72 hours, a refund, a lapsed plan), the dialog says "Pago aún sin confirmar", then "Tu prueba terminó" to someone who never trialled, while the account panel says something else. | `js/billing.js:747-760`, `:388-409`, `js/app.js:9444-9453` | Open (pre-existing, to fix before any payment rail opens) | Verified (reproduced) |
-| SM-BIL-08 (F5) | medium | Signed out with a licence still stored, an account trial, a gift or a cancelled plan reads "Pro · activo · se renueva el …", and the monthly card reads "Plan actual". | `js/app.js:8004`, `js/billing.js:319-336` | Open (follow-up) | Verified (reproduced) |
-| SM-BIL-09 (F13) | medium | On a deploy with accounts, a trial press before the sign-in probe answers (or with the worker unreachable) starts the browser trial; after signing in the header says "Prueba" and the panel "Plan gratis", and a second trial is granted later. | `js/app.js:10978-10988`, `:8166-8169`, `:8018-8021` | Open (follow-up) | Verified (reproduced); severity raised from low |
-| SM-BIL-10 (F14) | low | A refused claim is announced as "Seguimos reintentando" though nothing retries, and an unclaimed record keeps "Pago aún sin confirmar" and "Comprobar mi pago" for ever, a press that can never succeed. | `js/app.js:11126`, `:10956`, `:10961`, `js/billing.js:762-767`, `:796-801` | Being fixed on PR #54 | Verified (reproduced) |
-| SM-BIL-11 | low | Asked to sign in before paying, the learner signs in and is not brought back to the plan they pressed; they must reopen Pro and press it again. | `js/app.js:9309-9314`, `js/billing.js:684-687` | Open | Not yet verified |
+| SM-BIL-03 (F9) | medium | A monthly subscriber is offered "Suscribirse" on the yearly card (and the reverse), which starts a second subscription that renews beside the first. | `js/app.js:10068-10069`, `js/billing.js:671-709` | Open (follow-up; latent until checkout links are pasted) | Verified (reproduced) |
+| SM-BIL-04 (F7) | medium | On the Mercado Pago rail outside Peru the cards show "$7.99" while the Mercado Pago Perú plan charges S/ 19.90; with only Mercado Pago live, every visitor outside Peru is put on it. | `js/app.js:10157-10159`, `:10168-10172`, `js/billing-config.js:250-268` | Fixed in PR #54 (open); the residual is an open follow-up | Verified (reproduced) |
+| SM-BIL-05 (F6) | medium | The dialog says "Tu región: México · MXN" over "$7.99" in US dollars, and the same for GB, CA, BR, AR, CL, CO, AU, PH and IN; a "$" next to a peso code reads as pesos. | `js/app.js:9939`, `js/billing.js:981-992` | Open (follow-up, the label residual after PR #54) | Verified (reproduced) |
+| SM-BIL-06 (F4) | medium | A tab opened before the purchase never sees it: it moves from "Confirmando tu pago…" to "Pago aún sin confirmar" and keeps offering "Suscribirse". Before QA-95 the same happened for a trial or gift taken in another tab. | `js/license.js:46` (no listener), `js/app.js:9698`, `:9718`, `js/billing.js:316-318` | Licence half partly fixed in the follow-up to PR #59: a licence another tab stores is taken up at once (`js/license.js`, storage listener); the open checkout dialog's own wait is not re-tested. Sign-out half Fixed in PR #59 (QA-76). Plan half fixed in PR #66 (QA-95): another tab's `vt_account_plan_v1` is followed for this tab's session | Verified for the licence (tests/node/license-follow.test.mjs; mutants SY67 to SY69 and SY78 to SY83) and for the plan (tests/plan-follow.spec.js, tests/node/sync-cross-tab.test.mjs; mutants SY110 to SY115) |
+| SM-BIL-07 (F3) | medium | Once a licence bought in this browser is gone (an open tab past 72 hours, a refund, a lapsed plan), the dialog says "Pago aún sin confirmar", then "Tu prueba terminó" to someone who never trialled, while the account panel says something else. | `js/billing.js:747-760`, `:388-409`, `js/app.js:10118-10127` | Open (pre-existing, to fix before any payment rail opens) | Verified (reproduced) |
+| SM-BIL-08 (F5) | medium | Signed out with a licence still stored, an account trial, a gift or a cancelled plan reads "Pro · activo · se renueva el …", and the monthly card reads "Plan actual". | `js/app.js:8668`, `js/billing.js:319-336` | Open (follow-up) | Verified (reproduced) |
+| SM-BIL-09 (F13) | medium | On a deploy with accounts, a trial press before the sign-in probe answers (or with the worker unreachable) starts the browser trial; after signing in the header says "Prueba" and the panel "Plan gratis", and a second trial is granted later. | `js/app.js:11652-11662`, `:8830-8833`, `:8682-8685` | Open (follow-up) | Verified (reproduced); severity raised from low |
+| SM-BIL-10 (F14) | low | A refused claim is announced as "Seguimos reintentando" though nothing retries, and an unclaimed record keeps "Pago aún sin confirmar" and "Comprobar mi pago" for ever, a press that can never succeed. | `js/app.js:11800`, `:11630`, `:11635`, `js/billing.js:762-767`, `:796-801` | Being fixed on PR #54 | Verified (reproduced) |
+| SM-BIL-11 | low | Asked to sign in before paying, the learner signs in and is not brought back to the plan they pressed; they must reopen Pro and press it again. | `js/app.js:9976-9981`, `js/billing.js:684-687` | Open | Not yet verified |
 | SM-BIL-12 (F1, as reported) | low | A pending purchase is marked "superseded" without a claim whenever any licence (a trial, a gift, an older plan) verifies. | `js/billing.js:790-793` | Open (follow-up) | Refuted: not a defect of its own; the outcome is the same without it, and the loss comes from SM-BIL-01 (VG-83) |
 | SM-BIL-13 (RT4-MRG-1) | low | A follower tab of the app sends a second link for a purchase another tab's claim stored. Since main's PR #69 a paid licence that lands after the account answered is linked at once, on every billing change; a tab that follows the stored licence (QA-85) hears that change too, and sends its own `/v1/me/link` for that licence while the claiming tab sends one: two requests for one purchase, and the worker answers the second `already_linked_here`. Nothing is lost or linked to another account. | `js/account.js:505-516` (`linkLicenceThatLanded`), `:519-525` (`watchLandedLicences`, every billing change), `:490-494` (`linkHeldLicence`; `linkAsking` dedupes within one tab only), `workers/entitlements/src/grants.js:800` | Open (low; left open at the merge of main into PR #66, QA-95) | Not yet verified |
-| SM-PAY-01 (F2) | high | A Creem subscriber whose card is retried after a failed renewal is charged every month and has no Pro on any device: the daily expiry notice ends the licence for good. | `workers/entitlements/src/creem.js:454`, `:466-468`, `store.js:1178-1187`, `:1285-1289` | Fixed in PR #54 (open) | Verified (reproduced) |
-| SM-PAY-02 (F11) | medium | An operator who resends a lost Creem event from the dashboard, as docs/43 says to, can suspend a paying, resumed subscriber until the next renewal. | `workers/entitlements/src/creem.js:642`, `store.js:1019-1031` | Open (follow-up) | Verified (reproduced) |
-| SM-PAY-03 (F12) | medium | A resent Creem `checkout.completed` dates the charge at the resend: it gives unpaid access, or makes a later refund of month one end month two. | `workers/entitlements/src/creem.js:663-667`, `store.js:1341-1343`, `:1359-1362` | Open (follow-up) | Verified (reproduced) |
-| SM-PAY-04 (F10) | medium | During a Creem card retry the licence answers 403, so a browser with no account deletes its licence id and never gets Pro back after the retry pays; Stripe gives the same customer a past-due grace. | `workers/entitlements/src/license.js:428-443`, `creem.js:62-73`, `js/license.js:346-349` | Fixed in PR #54 (open) | Verified (reproduced) |
-| SM-PAY-05 (F15) | low | The operator follows VG-51 and cancels a refunded Stripe subscription at once, and the refunded month stays Pro; the admin page has no way to end a paid licence. | `workers/entitlements/src/stripe.js:326-334`, `:609`, `store.js:1372-1390`, `api.js:1271-1305` | Open (follow-up) | Verified (reproduced) |
+| SM-PAY-01 (F2) | high | A Creem subscriber whose card is retried after a failed renewal is charged every month and has no Pro on any device: the daily expiry notice ends the licence for good. | `workers/entitlements/src/creem.js:473`, `:485-487`, `store.js:1591-1602`, `:1978-1983` | Fixed in PR #54 (open) | Verified (reproduced) |
+| SM-PAY-02 (F11) | medium | An operator who resends a lost Creem event from the dashboard, as docs/43 says to, can suspend a paying, resumed subscriber until the next renewal. | `workers/entitlements/src/creem.js:688`, `store.js:1357-1444` | Open (follow-up) | Verified (reproduced) |
+| SM-PAY-03 (F12) | medium | A resent Creem `checkout.completed` dates the charge at the resend: it gives unpaid access, or makes a later refund of month one end month two. | `workers/entitlements/src/creem.js:709-713`, `store.js:2261-2263`, `:2279-2282` | Open (follow-up) | Verified (reproduced) |
+| SM-PAY-04 (F10) | medium | During a Creem card retry the licence answers 403, so a browser with no account deletes its licence id and never gets Pro back after the retry pays; Stripe gives the same customer a past-due grace. | `workers/entitlements/src/license.js:501-516`, `creem.js:62-75`, `js/license.js:346-349` | Fixed in PR #54 (open) | Verified (reproduced) |
+| SM-PAY-05 (F15) | low | The operator follows VG-51 and cancels a refunded Stripe subscription at once, and the refunded month stays Pro; the admin page has no way to end a paid licence. | `workers/entitlements/src/stripe.js:326-334`, `:609`, `store.js:2292-2310`, `api.js:1302-1336` | Open (follow-up) | Verified (reproduced) |
 | SM-PAY-06 (F16) | low | A Mercado Pago one-off pass whose buyer opens a dispute answers 202 "pending", so the page waits as if the money had never arrived. | `workers/entitlements/src/mercadopago.js:315`, `license.js:393-405` | Open (follow-up) | Not yet verified |
 | SM-PAY-07 (F17) | low | Registry numbers collide across branches: PR #54 adds VG-98 and VG-99, which main already uses, so a reference to either is ambiguous. | `docs/VALUE-GAP-REGISTRY.md:105-106` | Fixed in PR #54 (open); PR #56's rows were renumbered at its merge (VG-99 to VG-103) | Not yet verified |
 
@@ -903,8 +903,8 @@ subscription's status).
 run (real worker, real `account.js`) showed the loss does not need the "superseded" write:
 1. Ana is signed in on her account trial and buys Creem monthly. The webhook lands after the return page's claim
    window of about 17.5 seconds (`js/license.js:43`, `:290-305`).
-2. The return page asks `/v1/me/link` once (`js/app.js:11106-11118`); the worker answers 202 pending
-   (`workers/entitlements/src/api.js:713-716`).
+2. The return page asks `/v1/me/link` once (`js/app.js:11780-11792`); the worker answers 202 pending
+   (`workers/entitlements/src/api.js:744-747`).
 3. `request()` reports any 2xx as ok (`js/account.js:321`), so `linkCheckout` adopts the body `{ok:false}` as a
    `/v1/me` answer (`js/account.js:712-715`). `adopt()` finds no token and clears the licence, the trial's included,
    and the remembered plan (`js/account.js:330-343`).
@@ -927,7 +927,7 @@ retries cost one request per load while a purchase is unlinked.
 1. A signed-in buyer returns from checkout; the claim succeeds and the receipt keeps `sessionId`, the Creem
    `checkout_id`, Stripe `session_id` or Mercado Pago `preapproval_id` (`js/billing.js:748-760`).
 2. They press "Exportar progreso". One click writes `vocal-studio-progress-<day>.json` and a coach summary whose
-   last line says to share it with the coach (`js/app.js:11055-11075`). The JSON holds `entitlement.sessionId` and
+   last line says to share it with the coach (`js/app.js:11729-11749`). The JSON holds `entitlement.sessionId` and
    `entitlement.raw.sessionId` (`js/billing.js:334-335`, `:1106`).
 3. Whoever receives the files posts that id to `/v1/claim`, which needs no authentication, and gets a token and the
    licence id (`workers/entitlements/src/index.js:515-542`). From then on `/v1/license` refreshes it with no
@@ -945,12 +945,12 @@ pending and unclaimed records keeps "Comprobar mi pago" working.
 **SM-BIL-03. A second subscription is sold to a subscriber (F9).**
 1. Once checkout links are pasted (ST-01), a signed-in learner pays `pro_monthly` on Creem or Mercado Pago.
 2. In the Pro dialog the monthly card says "Plan actual" and the yearly card "Suscribirse"
-   (`js/app.js:9401-9402`).
+   (`js/app.js:10068-10069`).
 3. Pressing it passes `checkoutRefusal`, which never looks at a live licence (`js/billing.js:671-709`), and opens
    the yearly product link. Paying creates a second subscription and a second licence.
 4. Both renew. `/v1/me` shows the longer one (`grants.js:833-913`) and nothing says the monthly one still charges.
    The same holds for yearly to monthly and for a past-due subscriber. Today the cards read "Aún no disponible"
-   (`js/app.js:9389`), so nobody can reach it yet.
+   (`js/app.js:10056`), so nobody can reach it yet.
 
 Suggested fix: while a paid recurring plan is held, the other card explains how to switch on that rail and is
 disabled; under it, `checkoutRefusal` refuses a new checkout over a live paid licence that is not cancelled (a
@@ -961,8 +961,8 @@ gift-over-paid case needs the `paid` list from `/v1/me`, which `js/account.js` d
 **SM-BIL-04. Mercado Pago charges soles where the card shows dollars (F7).**
 1. Following docs/34, only the Mercado Pago Perú links are pasted.
 2. An en-US visitor opens Pro. `choosePricingRail` takes the first rail that can sell, Mercado Pago
-   (`js/app.js:9494-9498`), and `priceRegionFor` prices any rail other than the region's own as "WW"
-   (`js/app.js:9483-9485`). The line reads "United States · USD" and the card "$7.99".
+   (`js/app.js:10168-10172`), and `priceRegionFor` prices any rail other than the region's own as "WW"
+   (`js/app.js:10157-10159`). The line reads "United States · USD" and the card "$7.99".
 3. The press opens the Mercado Pago Perú preapproval plan, which charges S/ 19.90.
 4. Visitors in Argentina, Chile and Colombia, whose own rail is Mercado Pago (`js/billing-config.js:250-268`), see
    "$7.99" beside "ARS", "CLP" or "COP" in either launch order. Verifier's correction: unlisted Spanish locales
@@ -976,7 +976,7 @@ Peru then sees a price in a currency they do not use, or no rail until Creem is 
 
 **SM-BIL-05. The region label names a currency the price is not in (F6).**
 1. A visitor whose browser says es-MX or America/Mexico_City opens Pro (also GB, CA, BR, AR, CL, CO, AU, PH, IN).
-2. The line reads "Tu región: México · MXN" from the market table (`js/app.js:9272`), while the card prints "$7.99"
+2. The line reads "Tu región: México · MXN" from the market table (`js/app.js:9939`), while the card prints "$7.99"
    from `formatPrice`, which prints only PEN, EUR and USD (`js/billing.js:981-992`).
 3. A Mexican, Chilean, Colombian or Argentine reads "$" as their peso sign, about a twentieth of the charge; a
    Canadian or Australian reads it as their own dollar, about a third below it. Verifier's correction: this shows
@@ -991,8 +991,8 @@ cost some conversion until local prices exist.
 1. Tab B is open, signed in and free; its licence has `verified = null` and state `none`.
 2. Tab A returns from checkout, claims and adopts: it writes `vt_license_v1` and the receipt in `vt_billing_v1`
    (`js/license.js:257-274`, `js/billing.js:748-760`).
-3. Tab B hears nothing. `js/license.js` has no listener, `RECORD_KEY` skips these keys (`js/app.js:9031`), and the
-   catch-up asks `/v1/me` only when no account is known (`js/app.js:9051`).
+3. Tab B hears nothing. `js/license.js` has no listener, `RECORD_KEY` skips these keys (`js/app.js:9698`), and the
+   catch-up asks `/v1/me` only when no account is known (`js/app.js:9718`).
 4. B's dialog reads "Confirmando tu pago…" while A waits, then "Pago aún sin confirmar"; its header says "Probar Pro"
    and its monthly card "Suscribirse", which starts a second subscription once links are live. A page restored from the
    back-forward cache behaves the same. Before QA-95 the same happened for a trial started or a gift redeemed in tab A:
@@ -1006,7 +1006,7 @@ half is fixed (QA-85, QA-88) as the verifier suggested: `storage` re-reads `vt_l
 call and handles removal; the same token is left alone, an old token is asked about at most once a minute per tab, and a
 late refresh answer is dropped. The plan half is fixed (QA-95): `storage` on `vt_account_plan_v1` replaces the tab's
 entitlement and remembered plan with what is stored, or nothing held when it is gone, and marks a trial used, in memory
-with no request and no sync round of its own (`followStoredPlan`, `js/account.js:1526-1531`; `js/sync.js:1970-1973`); a
+with no request and no sync round of its own (`followStoredPlan`, `js/account.js:1526-1531`; `js/sync.js:2002-2005`); a
 tab writes the record only while storage holds its own session. Still open: `pageshow` with `persisted` re-reads the
 licence and the plan only when the session moved, and `billingRails` and `grants` stay at the tab's own last answer.
 Suggested fix (verifier): in `js/license.js`, re-read `vt_license_v1` on `storage` and on `pageshow` with `persisted`,
@@ -1023,7 +1023,7 @@ and a revocation still reaches the tabs only when one of them asks the worker.
    `js/license.js:342-350`); or (c) a cancelled plan's period runs out.
 3. `getEntitlement` finds no claims and reads the receipt as a payment being verified, or as expired once its first
    period end has passed (`js/billing.js:388-409`). The dialog says "Pago aún sin confirmar", then "Tu prueba
-   terminó · estás en el plan gratis" (`js/app.js:9444-9453`, `js/i18n.js:244`), the header "Probar Pro". Signed
+   terminó · estás en el plan gratis" (`js/app.js:10118-10127`, `js/i18n.js:244`), the header "Probar Pro". Signed
    in, the account panel says "Plan gratis" in (b), or still "Pro · se renueva el…" in (a). Because `expiresAt`
    never moves with renewals, anyone who renewed once sees "Tu prueba terminó" the moment the licence ends.
 
@@ -1036,30 +1036,30 @@ the writer also corrects the receipts already in buyers' browsers, with no migra
 
 **SM-BIL-08. The browser's own reading ignores the signed source (F5).**
 1. Signed in, a learner holds an account trial, a gift or a cancelled paid plan. `/v1/me` signs `source` and
-   `status` into the token (`workers/entitlements/src/api.js:197`, `:204-206`) and the labels are right.
+   `status` into the token (`workers/entitlements/src/api.js:198`, `:205-207`) and the labels are right.
 2. They reach "signed out, licence stored": a load after the session's local 90-day expiry (SM-ACC-01), or SM-ACC-08's
    trial-start race. (Before QA-88, a sign-out on `admin.html`, which loads no `license.js`, led here too; before QA-91,
    so did a purchase claim running in a tab that followed a sign-out made in another, and the app's next load after
    Salir on `admin.html` with a purchase still waiting for its licence.)
-3. `headerPlanState` falls to `browserPlanState`, which reads only `past_due` (`js/app.js:8000-8006`), and the
+3. `headerPlanState` falls to `browserPlanState`, which reads only `past_due` (`js/app.js:8664-8670`), and the
    licence branch drops `claims.source` (`js/billing.js:319-336`). Header "Pro · activo", dialog "Pro activo · se
    renueva el <fecha>", monthly card "Plan actual". A trial is described as a renewing subscription, and so is a
    cancelled plan, until its period end, because `/v1/license` keeps re-signing it.
 
 Suggested fix (verifier, run on the repro): copy `claims.source` into the entitlement as a new field and send a
 licence-backed browser reading through `accountPlanState`, so one interpreter reads canceled, trial, gift and paid;
-correct the comments at `js/app.js:7971-7981` and `js/account.js:24-34`, whose premise (the token cannot say which
+correct the comments at `js/app.js:8635-8645` and `js/account.js:24-34`, whose premise (the token cannot say which
 kind of access it is) is no longer true. The root state is SM-ACC-01. Trade-off: a token without `source` (from
 `/v1/claim`, or an older worker) is read as paid, which is what such a token is.
 
 **SM-BIL-09. A browser trial on a deploy with accounts (F13).**
 1. On a deploy with accounts, a visitor presses the trial button in the Pro dialog before `/v1/auth/methods`
-   answers within 1.2 seconds, or while the worker is unreachable (`js/app.js:10978-10988`).
-2. `accountSignIn().offered` is false in both cases (`js/app.js:9860`), so the browser trial starts; whether the
+   answers within 1.2 seconds, or while the worker is unreachable (`js/app.js:11652-11662`).
+2. `accountSignIn().offered` is false in both cases (`js/app.js:10534`), so the browser trial starts; whether the
    visitor is signed in is not checked.
 3. After signing in, the header says "Prueba · 7 días" and the dialog "Prueba Pro activa", while the account panel
-   says "Plan gratis" and offers "Empezar 7 días gratis" (`js/app.js:10178-10187`).
-4. After the browser trial ends, `trialSpent()` ignores it (`js/app.js:8018-8020`) and the account trial is offered
+   says "Plan gratis" and offers "Empezar 7 días gratis" (`js/app.js:10852-10861`).
+4. After the browser trial ends, `trialSpent()` ignores it (`js/app.js:8682-8684`) and the account trial is offered
    and granted: two trials. Blocking the worker host and clearing site data repeats the browser trial without
    limit, which is the hole VG-18 records as closed.
 
@@ -1071,11 +1071,11 @@ so some visitors who would have trialled locally see "try again" instead.
 
 **SM-PAY-01. A Creem expiry ends a subscription that is still being retried (F2).**
 1. A Creem monthly subscriber's period runs from day 0 to day 31.
-2. On day 31 the renewal is declined; `subscription.past_due` is not handled (`creem.js:62-73`, `:627-628`).
+2. On day 31 the renewal is declined; `subscription.past_due` is not handled (`creem.js:62-75`, `:673-674`).
 3. On day 32 Creem's daily check sends `subscription.expired`. `mapSubscription` marks it terminal and maps it to
-   canceled (`creem.js:454`, `:466-468`), and `applyCurrentState` writes `endedAt` (`store.js:1285-1289`).
+   canceled (`creem.js:473`, `:485-487`), and `applyCurrentState` writes `endedAt` (`store.js:1978-1983`).
 4. On day 34 Creem's retry charges the card. `subscription.paid` is refused because the record has ended
-   (`store.js:1178-1187`). The claim on day 40 answers 403, and so does every later renewal. The order does not
+   (`store.js:1591-1602`). The claim on day 40 answers 403, and so does every later renewal. The order does not
    matter: an expiry delivered after the successful retry still ends the record and refuses the next renewal.
 
 Fix (on PR #54, open): only `subscription.canceled` ends a Creem subscription, and an expiry whose snapshot is
@@ -1091,8 +1091,8 @@ until Creem sends `canceled`, so a browser with no account keeps a licence id th
    after 24 hours.
 3. Day 12: `subscription.active`, the resume, is applied; the claim answers 200.
 4. Day 13: the operator follows docs/43 §2.1 and resends the paused event. Creem sends it with a new id and a new
-   `created_at`, day 13. `stampCreemUpdate` dates it by the envelope (`creem.js:642`); `isStaleUpdate` sees day 13
-   after day 12 (`store.js:1019-1031`), so the record becomes suspended.
+   `created_at`, day 13. `stampCreemUpdate` dates it by the envelope (`creem.js:688`); `isStaleUpdate` sees day 13
+   after day 12 (`store.js:1357-1444`), so the record becomes suspended.
 5. The claim answers 402 until the next renewal. Resending the pause and the resume in reverse order leaves a
    paying customer suspended. The repo's resend test resends with the original times
    (`workers/entitlements/test/resend-idempotent.test.mjs:77`, `:90`), so it stays green on this defect.
@@ -1108,10 +1108,10 @@ to fail.
 1. Day 0: `checkout.completed` fails all its attempts while `subscription.paid` (period to day 31) lands. The
    buyer's claim by checkout id answers 202, which is why the operator resends the checkout.
 2. With the repo fixture's shape (no period in the nested subscription), a resend on day 20 carries `created_at`
-   day 20; `periodEndFromCharge` falls back to it (`creem.js:663-667`) and a plan interval is counted from it
-   (`store.js:1359-1362`). Access runs to day 51, twenty days unpaid.
+   day 20; `periodEndFromCharge` falls back to it (`creem.js:709-713`) and a plan interval is counted from it
+   (`store.js:2279-2282`). Access runs to day 51, twenty days unpaid.
 3. With Creem's documented shape (a nested `current_period_end_date`) and a resend on day 40, after the day-31
-   renewal landed: a checkout's period is not a floor, so it replaces the newer one (`store.js:1341-1343`).
+   renewal landed: a checkout's period is not a floor, so it replaces the newer one (`store.js:2261-2263`).
    `periodEnd` becomes day 71 and the period's payment id flips to month one. A refund of month one then ends
    access on day 41, although month two paid to day 62; a refund of month two leaves access on to day 71.
 
@@ -1175,7 +1175,7 @@ Browser:
 Worker:
 
 - **Grant `scheduled`** (`starts_at` later than now): no route passes `startsAt` (`grants.js:331`; callers
-  `api.js:1056`, `grants.js:561`, `:708`), so only SQL or a clock set back reaches it. Harmless.
+  `api.js:1087`, `grants.js:561`, `:708`), so only SQL or a clock set back reaches it. Harmless.
 - **Licence `active` with no period** is issuable for ever, one 72-hour token at a time (`license.js:373-380`), until
   another event arrives. With Creem's 24-hour retry limit and no reconciliation job, a lost cancellation keeps Pro
   on. Rare (Creem active with no period, Mercado Pago authorized with no next charge date), not harmless.
@@ -1183,11 +1183,11 @@ Worker:
   Harmless for access, wrong words (SM-PAY-06).
 - **Licence ended by a Creem expiry** says over while Creem keeps charging. Not harmless (SM-PAY-01).
 - **Licence `active` while Creem says past due or scheduled to cancel**: the two events are not handled
-  (`creem.js:62-73`). Not harmless (SM-PAY-04).
+  (`creem.js:62-75`). Not harmless (SM-PAY-04).
 - **"Refused, retry asked"** answers 500 from a committed transaction, the same code a rolled-back one gives; only
   the second sets the alarm (`index.js:300-308`, `:237-244`). Contradictory for whoever reads the provider dashboard,
   harmless for the data.
-- **Claim index expired** after 90 days (`store.js:74`, `:556`) answers 202 "pending" for ever for that checkout id,
+- **Claim index expired** after 90 days (`store.js:74`, `:568`) answers 202 "pending" for ever for that checkout id,
   so "Comprobar mi pago" on an old unclaimed record says "Seguimos reintentando". Harmless for access.
 - **`sweep_failed` health flag** (`db.js:581`, `:671`) is written and never read by the probe (`index.js:578`); only
   the failed cron run shows it. Harmless while somebody watches the cron dashboard.

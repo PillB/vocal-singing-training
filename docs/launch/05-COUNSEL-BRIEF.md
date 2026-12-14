@@ -147,11 +147,12 @@ tanto, RUC?
 
 ### 8. Edad mínima de la cuenta
 
-**Hechos.** Hoy se piden 13 años. El reglamento deja consentir por sí mismas a
-las personas de 14 a 17 (art. 22.2).
+**Hechos.** Desde el 8 de diciembre de 2026 los términos piden 14 años, en los
+dos idiomas (antes, 13). El reglamento deja consentir por sí mismas a las
+personas de 14 a 17 (art. 22.2).
 
-**Pregunta.** ¿Hay que subir la edad a 14, o permitir 13 con consentimiento
-de madre o padre? Proponemos 14 en los dos idiomas.
+**Pregunta.** ¿Basta con 14, o conviene además permitir 13 con consentimiento
+de madre o padre?
 
 ### 9. Estadísticas con identificador por navegador
 
@@ -163,6 +164,10 @@ consentimiento previo (activar en vez de apagar)? ¿Basta con lo que dice hoy la
 página de privacidad?
 
 ### 10. Inscripción de bancos de datos
+
+**Hechos.** El registro de actividades de tratamiento, tabla por tabla, está en
+[06](06-RECORDS-OF-PROCESSING.md): qué guarda cada tabla, por qué, cuánto
+tiempo, quién más lo recibe y qué pasa al borrar la cuenta.
 
 **Pregunta.** ¿Qué bancos hay que inscribir en el Registro Nacional
 (art. 42): cuentas, pagos, estadísticas, reclamaciones? ¿Antes de qué fecha?
@@ -176,13 +181,23 @@ de conocer ciertos incidentes (art. 34.1), a las personas afectadas cuando
 corresponde (art. 34.3), y al Centro Nacional de Seguridad Digital
 (art. 34.5).
 
-**Pregunta.** ¿Qué incidentes cuentan a este tamaño, y qué debe tener el
-procedimiento que vamos a escribir (quién avisa, con qué datos, a quién)?
+El procedimiento está escrito en [07](07-INCIDENT-RUNBOOK.md). Toma la lectura
+prudente: avisar a la Autoridad y a las personas siempre que salgan de nuestro
+control correos de cuentas, sesiones vivas o progreso guardado.
+
+**Pregunta.** ¿Qué incidentes cuentan a este tamaño? ¿Es correcto el
+procedimiento (quién avisa, con qué datos, a quién)? ¿Por qué canal se avisa
+hoy a la Autoridad: el formulario único de incidentes de la PCM y la ANPD, o
+la mesa de partes virtual del Ministerio de Justicia? ¿Aplica el art. 34.5
+(Centro Nacional de Seguridad Digital) a una empresa de este tamaño?
 
 ### 12. Borrado de la cuenta
 
-**Hechos.** Se va a añadir un botón que borra la cuenta y todo lo asociado,
-salvo lo que la ley obligue a conservar (pagos, reclamaciones).
+**Hechos.** El servidor ya borra la cuenta y todo lo asociado
+(`DELETE /v1/me`, descrito en [06](06-RECORDS-OF-PROCESSING.md)), salvo los
+pagos bajo el identificador de licencia (Código Tributario art. 87 inc. 7) y
+las Hojas de Reclamación (DS 011-2011-PCM art. 12, dos años). Falta el botón
+en la página.
 
 **Pregunta.** ¿Qué hay que conservar y por cuánto tiempo (comprobantes,
 Libro de Reclamaciones), y qué se puede borrar al instante?

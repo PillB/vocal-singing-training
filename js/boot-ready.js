@@ -88,6 +88,8 @@
     var go = function () {
       ready();
       if (window.VTRuntime) window.VTRuntime.prefetch();
+      // The report dialog after it (js/report-entry.js): few visits open it
+      if (window.VTReportEntry) window.VTReportEntry.prefetch();
     };
     if (wait && typeof wait.then === "function") wait.then(go, go);
     else go();

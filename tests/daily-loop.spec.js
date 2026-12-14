@@ -491,6 +491,8 @@ test.describe("Daily loop", () => {
   test("the classic arm, forced: the reminder starts the old 5-minute session, not the Mínimo", async ({ page }) => {
     await boot(page, { ...DUE, query: "?ab_loop_home_2026_10=classic" });
     await page.locator("#rd-start").click();
+    // The open waits for the exercise runtime, which comes over the network, not on the page's clock
+    await expect(page.locator("#view-exercise")).toHaveClass(/active/);
     await page.clock.runFor(400);
     const r = await page.evaluate(() => ({
       open: VTApp.getState().exercise?.id,
@@ -633,6 +635,8 @@ test.describe("Daily loop", () => {
   /** The exercise the site tour's exercise stop shows, then the one Empezar opens. */
   async function tourStopAndStart(page) {
     await page.evaluate(() => VTApp.tourShow("exercise"));
+    // As above: the stop's exercise opens once the runtime has come over the network
+    await expect(page.locator("#view-exercise")).toHaveClass(/active/);
     await page.clock.runFor(400);
     const shown = await page.evaluate(() => VTApp.getState().exercise?.id || null);
     await page.evaluate(() => VTApp.tourShow("home"));

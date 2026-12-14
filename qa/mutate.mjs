@@ -3470,22 +3470,28 @@ const ROPA = "tests/node/ropa.test.mjs";
 const AGE = "tests/node/minimum-age.test.mjs";
 const EVENT_PROPS_TEST = "tests/node/event-props.test.mjs";
 const WIRE_TEST = "tests/node/analytics-wire.test.mjs";
+const RUNBOOK_TEST = "tests/node/incident-runbook.test.mjs";
 MUTANTS.claims.push(...[
-  ["PV1 DELETE /v1/me leaves the account's saved progress behind", "workers/entitlements/src/erasure.js", '  ["progress", "DELETE FROM progress WHERE account_id = ?1", ["id"]],\n', "", ERASURE],
-  ["PV2 DELETE /v1/me forgets a report sent signed out with the account's email as its contact", "workers/entitlements/src/erasure.js", '"DELETE FROM reports WHERE account_id = ?1 OR lower(trim(contact)) = ?2"', '"DELETE FROM reports WHERE account_id = ?1 OR contact = ?2"', ERASURE],
-  ["PV3 DELETE /v1/me erases without the account's email typed back", "workers/entitlements/src/erasure.js", "  if (normalizeEmail(body && body.confirm) !== account.email_normalized) {", "  if (false) {", ERASURE],
-  ["PV4 DELETE /v1/me erases an account whose subscription still renews", "workers/entitlements/src/erasure.js", "  if (open) {", "  if (false) {", ERASURE],
-  ["PV5 DELETE /v1/me keeps the browser's anonymous events when it is asked to forget them", "workers/entitlements/src/erasure.js", "  if (cid) {\n    statements.push(", "  if (false) {\n    statements.push(", ERASURE],
-  ["PV6 a table created by schema.js and missing from the records of processing passes", "qa/launch/ropa.mjs", "  for (const t of tables) if (!listed.includes(t)) out.push(", "  for (const t of tables) if (false) out.push(", ROPA],
-  ["PV7 a table kept after erasure needs no law that requires it", "qa/launch/ropa.mjs", '  if (t.onErasure === "kept_by_law" && !String(t.law || "").trim()) out.push(', "  if (false) out.push(", ROPA],
-  ["PV8 the Spanish terms go back to 13 years", "terms.html", "Hace falta tener 14 años o más", "Hace falta tener 13 años o más", AGE],
-  ["PV9 the English terms go back to 13 years", "terms.html", "You need to be 14 or older", "You need to be 13 or older", AGE],
-  ["PV10 the worker keeps any key an event arrives with", "workers/entitlements/src/events.js", "    if (keys.includes(key) || (name === REASSERT_EVENT && REASSERT_RE.test(key))) {", "    if (true) {", EVENT_PROPS_TEST],
-  ["PV11 any event may carry x_ keys, not only app_open", "workers/entitlements/src/events.js", "    if (keys.includes(key) || (name === REASSERT_EVENT && REASSERT_RE.test(key))) {", "    if (keys.includes(key) || REASSERT_RE.test(key)) {", EVENT_PROPS_TEST],
-  ["PV12 the browser sends every key again, listed or not", "js/analytics.js", "    props = wireListed(name, wireIdOnly(name, props));", "    props = wireIdOnly(name, props);", WIRE_TEST],
-  ["PV13 the worker lists a key nothing sends, widening what a post can store", "workers/entitlements/src/events.js", '  ["practice_recorded", ["exerciseId", "source", "durationSec", "structured", "micro", "firstOfDay"]],', '  ["practice_recorded", ["exerciseId", "source", "durationSec", "structured", "micro", "firstOfDay", "f0"]],', EVENT_PROPS_TEST],
-  ["PV14 a later change sends a key the list lacks, and it is lost without a sound", "js/daily-loop.js", 'track("milestone", { n })', 'track("milestone", { n, streak: n })', EVENT_PROPS_TEST],
-  ["PV15 the browser's list drops a key the worker keeps", "js/analytics.js", 'practice_start: "exerciseId mode micro"', 'practice_start: "exerciseId mode"', EVENT_PROPS_TEST]
+  ["DP1 DELETE /v1/me leaves the account's saved progress behind", "workers/entitlements/src/erasure.js", '  ["progress", "DELETE FROM progress WHERE account_id = ?1", ["id"]],\n', "", ERASURE],
+  ["DP2 DELETE /v1/me forgets a report sent signed out with the account's email as its contact", "workers/entitlements/src/erasure.js", '"DELETE FROM reports WHERE account_id = ?1 OR lower(trim(contact)) = ?2"', '"DELETE FROM reports WHERE account_id = ?1 OR contact = ?2"', ERASURE],
+  ["DP3 DELETE /v1/me erases without the account's email typed back", "workers/entitlements/src/erasure.js", "  if (normalizeEmail(body && body.confirm) !== account.email_normalized) {", "  if (false) {", ERASURE],
+  ["DP4 DELETE /v1/me erases an account whose subscription still renews", "workers/entitlements/src/erasure.js", "  if (open) {", "  if (false) {", ERASURE],
+  ["DP5 DELETE /v1/me keeps the browser's anonymous events when it is asked to forget them", "workers/entitlements/src/erasure.js", "  if (cid) {\n    statements.push(", "  if (false) {\n    statements.push(", ERASURE],
+  ["DP6 a table created by schema.js and missing from the records of processing passes", "qa/launch/ropa.mjs", "  for (const t of tables) if (!listed.includes(t)) out.push(", "  for (const t of tables) if (false) out.push(", ROPA],
+  ["DP7 a table kept after erasure needs no law that requires it", "qa/launch/ropa.mjs", '  if (t.onErasure === "kept_by_law" && !String(t.law || "").trim()) out.push(', "  if (false) out.push(", ROPA],
+  ["DP8 the Spanish terms go back to 13 years", "terms.html", "Hace falta tener 14 años o más", "Hace falta tener 13 años o más", AGE],
+  ["DP9 the English terms go back to 13 years", "terms.html", "You need to be 14 or older", "You need to be 13 or older", AGE],
+  ["DP10 the worker keeps any key an event arrives with", "workers/entitlements/src/events.js", "    if (keys.includes(key) || (name === REASSERT_EVENT && REASSERT_RE.test(key))) {", "    if (true) {", EVENT_PROPS_TEST],
+  ["DP11 any event may carry x_ keys, not only app_open", "workers/entitlements/src/events.js", "    if (keys.includes(key) || (name === REASSERT_EVENT && REASSERT_RE.test(key))) {", "    if (keys.includes(key) || REASSERT_RE.test(key)) {", EVENT_PROPS_TEST],
+  ["DP12 the browser sends every key again, listed or not", "js/analytics.js", "    props = wireListed(name, wireIdOnly(name, props));", "    props = wireIdOnly(name, props);", WIRE_TEST],
+  ["DP13 the worker lists a key nothing sends, widening what a post can store", "workers/entitlements/src/events.js", '  ["practice_recorded", ["exerciseId", "source", "durationSec", "structured", "micro", "firstOfDay"]],', '  ["practice_recorded", ["exerciseId", "source", "durationSec", "structured", "micro", "firstOfDay", "f0"]],', EVENT_PROPS_TEST],
+  ["DP14 a later change sends a key the list lacks, and it is lost without a sound", "js/daily-loop.js", 'track("milestone", { n })', 'track("milestone", { n, streak: n })', EVENT_PROPS_TEST],
+  ["DP15 the browser's list drops a key the worker keeps", "js/analytics.js", 'practice_start: "exerciseId mode micro"', 'practice_start: "exerciseId mode"', EVENT_PROPS_TEST],
+  ["DP16 DELETE /v1/me with the browser id leaves the voice-type label it sent", "workers/entitlements/src/erasure.js", "forgetLabel(db, cid), markChanged(", 'db.prepare("SELECT 1"), markChanged(', ERASURE],
+  ["DP17 the worker's list drops the voice test's duration, so the calibration turns every label away as too fast", "workers/entitlements/src/events.js", '["type", "src", "when", "low", "high", "center", "speak", "brk", "ms", "pick"]', '["type", "src", "when", "low", "high", "center", "speak", "brk", "pick"]', EVENT_PROPS_TEST],
+  ["RB1 the runbook gives the ANPD 72 hours (the GDPR's clock) instead of 48", "docs/launch/07-INCIDENT-RUNBOOK.md", "| Tell the ANPD | 48 hours |", "| Tell the ANPD | 72 hours |", RUNBOOK_TEST],
+  ["RB2 a secret wrangler.toml asks for has no rotation row", "docs/launch/07-INCIDENT-RUNBOOK.md", "| `EVENTS_IP_KEY` | the per-address buckets of the events route | Rotate freely. Only today's rate-limit buckets reset. |\n", "", RUNBOOK_TEST],
+  ["RB3 an email sender in the records of processing has no processor row", "docs/launch/07-INCIDENT-RUNBOOK.md", "| MailerSend | as above, when it is the sender | As above. |\n", "", RUNBOOK_TEST]
 ].map(([name, file, from, to, spec]) => ({ name, file, from, to, cmd: node([spec]) })));
 
 const LESSON_FILES = [LESSON_0, LESSON_1, LESSON_2, LESSON_3, LESSON_4, LESSON_5, LESSON_6];

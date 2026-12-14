@@ -74,6 +74,8 @@ async function fill(db, p) {
   await run("INSERT INTO events (received_at, cid, name, props) VALUES (?1, ?2, 'app_open', '{}')", NOW, p.cid);
   await run("INSERT INTO exposures (experiment, cid, variant, first_at) VALUES ('hero_copy', ?1, 'a', ?2)", p.cid, NOW);
   await run("INSERT INTO rate_limits (bucket, count, window_start) VALUES (?1, 1, ?2)", `evc:${p.cid}`, NOW);
+  // The voice-type label the finder sent from this browser (voice-calibration.js), keyed by the same id
+  await run("INSERT INTO voice_labels (cid, at, type, weight, cues) VALUES (?1, ?2, 'tenor', 1, '{\"low\":46,\"high\":67}')", p.cid, NOW);
   // Kept by law: the money, keyed by licence id only.
   await run("INSERT INTO revenue_events (id, provider, kind, provider_ref, license_id, currency, amount_minor, occurred_at, dated_by, mode, recorded_at) VALUES (?1, 'creem', 'charge', ?2, ?3, 'USD', 799, ?4, 'provider', 'live', ?4)", `rev-${p.tag}`, `pay_${p.tag}`, p.licence, NOW);
   await run("INSERT INTO reconcile_findings (id, provider, check_name, subject, license_id, severity, first_seen_at, last_seen_at) VALUES (?1, 'creem', 'amount', ?2, ?2, 'low', ?3, ?3)", `fnd-${p.tag}`, p.licence, NOW);
@@ -122,7 +124,7 @@ const erase = (env, p, body) => call(req("DELETE", "/v1/me", { token: p.token, b
 test("the scan sees both people before anything is erased (the oracle is not blind)", async () => {
   const { env, a } = await world();
   const found = await traces(env.DB, a);
-  for (const table of ["accounts", "sessions", "login_codes", "identities", "grants", "gift_redemptions", "license_links", "checkout_refs", "checkout_attempts", "checkout_reviews", "license_payers", "payer_evidence", "license_link_audit", "progress", "reports", "events", "exposures", "rate_limits"]) {
+  for (const table of ["accounts", "sessions", "login_codes", "identities", "grants", "gift_redemptions", "license_links", "checkout_refs", "checkout_attempts", "checkout_reviews", "license_payers", "payer_evidence", "license_link_audit", "progress", "reports", "events", "exposures", "rate_limits", "voice_labels"]) {
     assert.ok(found.some((f) => f.startsWith(`${table}:`)), `before erasure the scan finds ${table}: ${found.join(", ")}`);
   }
 });
@@ -133,6 +135,10 @@ test("DELETE /v1/me leaves nothing that names the account in any table, except t
   const done = await erase(env, a, { confirm: ` ${a.email.toUpperCase()} `, cid: a.cid });
   assert.equal(done.status, 200, JSON.stringify(done.body));
   assert.deepEqual(await traces(env.DB, a), []);
+  // The calibration is marked to be worked out again without the label, as /v1/events/forget marks it
+  assert.equal((await env.DB.prepare("SELECT changed_at FROM voice_calibration WHERE id = 1").first()).changed_at, NOW + 100);
+  assert.equal(done.body.deleted.voice_labels, 1);
+  assert.equal(done.body.deleted.voice_calibration, undefined, "the mark is not counted as a row of the person's");
   // Kept by law: the money is still there, under the licence id alone.
   const after = await allRows(env.DB);
   assert.equal(after.get("revenue_events").filter((r) => r.license_id === a.licence).length, 1);
@@ -178,7 +184,7 @@ test("without the browser id the account is still erased; its anonymous statisti
   const { env, a } = await world();
   await erase(env, a, { confirm: a.email });
   const left = await traces(env.DB, a);
-  assert.deepEqual(left.sort(), [`events: ${a.cid}`, `exposures: ${a.cid}`, `rate_limits: ${a.cid}`].sort());
+  assert.deepEqual(left.sort(), [`events: ${a.cid}`, `exposures: ${a.cid}`, `rate_limits: ${a.cid}`, `voice_labels: ${a.cid}`].sort());
 });
 
 test("signed out, the route asks for a session", async () => {

@@ -697,7 +697,7 @@ export async function handleDeleteMe(request, env, deps) {
   if (refusal) {
     return json({ ok: false, ...refusal.body }, refusal.status, cors);
   }
-  const deleted = await eraseAccount(env.DB, auth.account, { cid: parsed.body.cid });
+  const deleted = await eraseAccount(env.DB, auth.account, { cid: parsed.body.cid, at: nowSec(deps.now) });
   return json({ ok: true, deleted }, 200, cors);
 }
 

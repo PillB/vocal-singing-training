@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "asOf": "2026-12-08",
+  "asOf": "2026-12-14",
   "about": "Records of processing activities for the account worker's database (workers/entitlements/src/schema.js), required by DS 016-2024-JUS. One entry per table. tests/node/ropa.test.mjs fails when a table in schema.js is missing here or listed here and not in schema.js, when a table marked erased is not emptied by DELETE /v1/me (workers/entitlements/src/erasure.js ERASED_TABLES) or one emptied is not marked erased, and when a kept table names no law. workers/entitlements/test/erasure.test.mjs then proves the erasure on a real SQLite database. The legal bases are stated in words; their article numbers are counsel's question 10 (docs/launch/05-COUNSEL-BRIEF.md).",
   "controller": "The operator named on privacy.html.",
   "onErasureValues": {
@@ -200,7 +200,7 @@
     {
       "table": "events",
       "purpose": "anonymous usage statistics",
-      "data": "browser's random id, event names, id-like properties",
+      "data": "browser's random id, event names, the properties listed for each event (EVENT_PROPS); finder_label also carries a voice type and five notes the voice test measured",
       "basis": "consent: the person can switch it off and erase it (privacy page)",
       "retention": "180 days (db.js sweep)",
       "onErasure": "anonymous",
@@ -307,6 +307,23 @@
       "retention": "two years from the later of filing and answer, plus 90 days (db.js sweep)",
       "onErasure": "kept_by_law",
       "law": "DS 011-2011-PCM art. 12 (Reglamento del Libro de Reclamaciones): kept at least two years"
+    },
+    {
+      "table": "voice_labels",
+      "purpose": "calibrate the voice-type finder from the types teachers gave",
+      "data": "browser's random id, the voice type the person chose, who gave it and when, five notes the test measured (half-semitone), the weight it carries",
+      "basis": "consent: sent only when the person presses Send under a result, with the statistics switched on",
+      "retention": "180 days (db.js sweep), the latest label per browser",
+      "onErasure": "anonymous",
+      "note": "not linked to the account; erased with it when the browser sends its id, and by the footer's forget"
+    },
+    {
+      "table": "voice_calibration",
+      "purpose": "the anchors the labels give, served to every visitor of the voice test",
+      "data": "none: medians over at least three labels' weight, no browser id",
+      "basis": "operation of the service",
+      "retention": "one row, replaced when it is worked out again",
+      "onErasure": "no_personal_data"
     }
   ]
 }

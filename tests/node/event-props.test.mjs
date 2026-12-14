@@ -255,3 +255,19 @@ test("the worker keeps the listed keys, drops any other, and lets only app_open 
   assert.deepEqual(kept("practice_start", ["exerciseId"]), {});
   assert.deepEqual(kept("practice_start", "exerciseId"), {});
 });
+
+test("a voice label the finder sends still passes the calibration's checks after the list has cut it", async () => {
+  // voice-calibration.js reads finder_label's props after sanitizeEvent; a key the list dropped (the test's
+  // duration, the band's top) would turn every label away without a sound. Here a label as js/voice-finder.js
+  // sends it goes through the worker's own cut and then the calibration's own checks.
+  const { labelProblems, cuesOf } = await import("../../workers/entitlements/src/voice-calibration.js");
+  const sent = { type: "tenor", src: "teacher", when: "before", low: 46, high: 67, center: 55, speak: 46, brk: 64, ms: 60000, pick: 4000 };
+  assert.deepEqual(labelProblems(sent), [], "control: the label is one the calibration keeps as sent");
+  const arrived = sanitizeEvent({ name: "finder_label", cid: "a1b2c3d4e5f60718", props: { ...sent, email: "ana_perez", take: "UklGRi4A" } }).event.props;
+  assert.deepEqual(labelProblems(arrived), []);
+  assert.deepEqual(cuesOf(arrived), cuesOf(sent));
+  assert.equal(arrived.email, undefined);
+  // Control: with one key cut, the same label is turned away, so the pass above is the list keeping them
+  const { ms, ...cut } = arrived;
+  assert.ok(ms > 0 && labelProblems(cut).includes("too_fast"));
+});

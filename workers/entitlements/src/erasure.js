@@ -33,6 +33,7 @@ import { normalizeEmail } from "./db.js";
 import { CID_RE } from "./events.js";
 import { findOpenSubscription } from "./grants.js";
 import { ledgerReader } from "./ledger.js";
+import { forgetLabel, markChanged } from "./voice-calibration.js";
 
 /** The licences an account holds or paid for: what payer evidence is filed under. */
 const ACCOUNT_LICENCES = "SELECT license_id FROM license_links WHERE account_id = ?1 UNION SELECT license_id FROM license_payers WHERE account_id = ?1";
@@ -64,7 +65,7 @@ export const ERASE_STATEMENTS = [
 ];
 
 /** The tables ERASE_STATEMENTS empties for an account, plus the browser's own usage events when it names them. */
-export const ERASED_TABLES = [...new Set([...ERASE_STATEMENTS.map(([table]) => table), "events", "exposures"])];
+export const ERASED_TABLES = [...new Set([...ERASE_STATEMENTS.map(([table]) => table), "events", "exposures", "voice_labels"])];
 
 /**
  * Why this account may not be erased now, or null.
@@ -89,10 +90,11 @@ export async function erasureRefusal(env, account, body) {
 
 /**
  * Delete every row that names the account, in one batch, and the browser's
- * usage events when its anonymous id is given.
+ * usage events and voice label when its anonymous id is given, as
+ * /v1/events/forget does (the calibration is marked to be worked out again).
  * @param {Object} db D1.
  * @param {Object} account The account row.
- * @param {{cid?: unknown}} [options] The browser's analytics id, if it sent one.
+ * @param {{cid?: unknown, at?: number}} [options] The browser's analytics id, if it sent one; the time now.
  * @returns {Promise<Object<string, number>>} Rows deleted, by table.
  */
 export async function eraseAccount(db, account, options) {
@@ -101,13 +103,14 @@ export async function eraseAccount(db, account, options) {
   const names = ERASE_STATEMENTS.map(([table]) => table);
   const cid = options && typeof options.cid === "string" && CID_RE.test(options.cid) ? options.cid : "";
   if (cid) {
-    statements.push(db.prepare("DELETE FROM events WHERE cid = ?1").bind(cid), db.prepare("DELETE FROM exposures WHERE cid = ?1").bind(cid), db.prepare("DELETE FROM rate_limits WHERE bucket = ?1").bind(`evc:${cid}`));
-    names.push("events", "exposures", "rate_limits");
+    statements.push(db.prepare("DELETE FROM events WHERE cid = ?1").bind(cid), db.prepare("DELETE FROM exposures WHERE cid = ?1").bind(cid), db.prepare("DELETE FROM rate_limits WHERE bucket = ?1").bind(`evc:${cid}`), forgetLabel(db, cid), markChanged(db, Math.floor(Number(options.at) || Date.now() / 1000)));
+    // The last is the calibration's mark, not a row of the person's: it is not counted as deleted
+    names.push("events", "exposures", "rate_limits", "voice_labels", null);
   }
   const results = await db.batch(statements);
   const deleted = {};
   results.forEach((r, i) => {
-    deleted[names[i]] = (deleted[names[i]] || 0) + (Number(r && r.meta && r.meta.changes) || 0);
+    if (names[i]) deleted[names[i]] = (deleted[names[i]] || 0) + (Number(r && r.meta && r.meta.changes) || 0);
   });
   return deleted;
 }

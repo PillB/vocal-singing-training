@@ -1,6 +1,8 @@
 # Records of processing, and deleting an account
 
-**Written 8 December 2026.** What the account worker's database keeps, why,
+**Written 8 December 2026, updated 14 December** for the voice-type
+finder's two tables (`voice_labels`, `voice_calibration`), which the test
+below caught missing as soon as main was merged in. What the account worker's database keeps, why,
 for how long, who else receives it, and what happens to each table when a
 person deletes their account. DS 016-2024-JUS asks a controller to keep this
 record; counsel's question 10 ([05](05-COUNSEL-BRIEF.md)) is whether it also
@@ -28,8 +30,18 @@ table that can hold one and erases one of them. It then reads every table
 SQLite holds, including any added after this was written, and finds nothing
 that names the erased person: not their id, email, Google subject, browser
 id or checkout reference. The other person keeps every row. If the browser
-sends its analytics id as `cid`, its anonymous statistics go too; otherwise
-they expire after 180 days, or the footer's "borrar" removes them.
+sends its analytics id as `cid`, its anonymous statistics and any voice-type
+label it sent go too, as the footer's "borrar" removes them; otherwise they
+expire after 180 days.
+
+What an anonymous event may carry is also fixed now: the worker keeps, for
+each event, only the keys the site sends with it (`EVENT_PROPS` in
+`workers/entitlements/src/events.js`), and the browser drops every other key
+before an event leaves (`WIRE_PROPS` in `js/analytics.js`).
+`tests/node/event-props.test.mjs` reads every call that sends an event in
+`js/` and holds both lists to them exactly. When main was merged in on
+14 December it caught the voice finder's new `finder_label` and `via` keys
+missing, which would have turned every voice label away at the worker.
 
 It is refused:
 
@@ -75,7 +87,7 @@ script to the page bundles.
 | `license_link_audit` | moves of a paid licence between accounts | account ids, licence id, reason | security of payments | until the person deletes the account | deleted by DELETE /v1/me |
 | `progress` | saved practice progress, synced between devices | practice history per profile | the account the person asked for (contract) | until the person deletes it or the account | deleted by DELETE /v1/me |
 | `rate_limits` | abuse limits on sign-in and analytics | normalized email (sign-in), daily-rotating IP code, browser id | security of the service | 1 day after the window (db.js sweep), or account deletion for the email bucket | deleted by DELETE /v1/me |
-| `events` | anonymous usage statistics | browser's random id, event names, id-like properties | consent: the person can switch it off and erase it (privacy page) | 180 days (db.js sweep) | keyed by a random browser id the server cannot tie to an account; erased when the browser sends that id (not linked to the account; erased with it when the browser sends its id, or any time from the footer) |
+| `events` | anonymous usage statistics | browser's random id, event names, the properties listed for each event (EVENT_PROPS); finder_label also carries a voice type and five notes the voice test measured | consent: the person can switch it off and erase it (privacy page) | 180 days (db.js sweep) | keyed by a random browser id the server cannot tie to an account; erased when the browser sends that id (not linked to the account; erased with it when the browser sends its id, or any time from the footer) |
 | `exposures` | which experiment arm a browser saw | browser's random id, arm | consent, as events | 180 days (db.js sweep) | keyed by a random browser id the server cannot tie to an account; erased when the browser sends that id (as events) |
 | `ingest_daily` | daily counts of accepted and refused events | none | operation of the service | 180 days (db.js sweep) | holds no data about a member |
 | `health_flags` | operational alarms | none | operation of the service | until cleared | holds no data about a member |
@@ -88,6 +100,8 @@ script to the page bundles.
 | `reconcile_state` | the reconciliation's cursors | none | operation of the service | forever | holds no data about a member |
 | `complaint_counters` | the next number in the Libro de Reclamaciones | none | legal obligation | forever: a number is never issued twice | holds no data about a member |
 | `complaints` | Hojas de Reclamación, sealed | what the consumer filed: name, document, address, contact, minor's guardian; sealed with a key outside the database | legal obligation (Libro de Reclamaciones) | two years from the later of filing and answer, plus 90 days (db.js sweep) | kept after the account is deleted, because a law requires it; holds no email and no account id: DS 011-2011-PCM art. 12 (Reglamento del Libro de Reclamaciones): kept at least two years |
+| `voice_labels` | calibrate the voice-type finder from the types teachers gave | browser's random id, the voice type the person chose, who gave it and when, five notes the test measured (half-semitone), the weight it carries | consent: sent only when the person presses Send under a result, with the statistics switched on | 180 days (db.js sweep), the latest label per browser | keyed by a random browser id the server cannot tie to an account; erased when the browser sends that id (not linked to the account; erased with it when the browser sends its id, and by the footer's forget) |
+| `voice_calibration` | the anchors the labels give, served to every visitor of the voice test | none: medians over at least three labels' weight, no browser id | operation of the service | one row, replaced when it is worked out again | holds no data about a member |
 
 | Who receives data | Role | Where |
 |---|---|---|

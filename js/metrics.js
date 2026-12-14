@@ -36,10 +36,16 @@
     };
   }
 
+  /**
+   * A 1–5 rating. Not rated is not a rating: the slider's starting 3 used to be
+   * saved as one (6.0 / 10 for a form nobody touched), and a blank one counted
+   * 0 of 5 (gap 6).
+   */
   function scoreScale(m, val) {
+    if (val == null || Number.isNaN(val)) return { skipped: true };
     const mMax = m.max || 5;
-    const v = val == null ? 0 : clamp(val, m.min || 1, mMax);
-    return { points: v, mMax, detail: val == null ? tt("metrics.notRated") : `${v} / ${mMax}` };
+    const v = clamp(val, m.min || 1, mMax);
+    return { points: v, mMax, detail: `${v} / ${mMax}` };
   }
 
   function scoreNumber(m, val) {
@@ -77,6 +83,32 @@
     return { points: 0, mMax: 5, detail: "" };
   }
 
+  /**
+   * One metric's row of the breakdown (its points to a tenth, out of its max:
+   * 0 of 0 when nothing was entered, and where the number came from when that
+   * is known) and its unrounded points.
+   */
+  function metricRow(m, raw, opts) {
+    const val = raw === "" || raw == null ? null : Number(raw);
+    const r = scoreMetric(m, val, opts);
+    if (r.skipped) {
+      const detail = r.detail || tt(m.type === "scale" ? "metrics.notRatedCounted" : "metrics.notCounted");
+      const row = { id: m.id, label: m.label, points: 0, max: 0, detail, skipped: true, ...(m.selfReport ? { selfReport: true } : {}) };
+      return { row, points: 0 };
+    }
+    const source = (opts.sources || {})[m.id] || null;
+    const row = {
+      id: m.id,
+      label: m.label,
+      points: Math.round(r.points * 10) / 10,
+      max: r.mMax,
+      detail: withSource(r.detail, source),
+      skipped: false,
+      ...(source ? { source } : {})
+    };
+    return { row, points: r.points };
+  }
+
   function summaryFor(pct) {
     if (pct >= 85) return tt("metrics.sum.strong");
     if (pct >= 65) return tt("metrics.sum.solid");
@@ -84,18 +116,80 @@
     return tt("metrics.sum.low");
   }
 
+  /**
+   * The one-tap answers to "¿Cómo te fue?" as points on the 1–5 scale. A tap is
+   * one answer about the whole take: it is scored once, as its own row, and is
+   * never copied into the sliders the learner left unrated (gap 6: a "Fácil"
+   * used to write 5 into every self-rating, and those 5s read as ratings of
+   * each skill in "your weakest skill").
+   */
+  const FEEL = Object.freeze({ easy: 5, ok: 3, hard: 2 });
+
+  /**
+   * The smallest score change shown as a change (↑ / ↓), on the 0–10 score.
+   * There is no measured minimal detectable change (MDC95 = 1.96 · √2 · SEM)
+   * for this score yet: it needs test-retest data from real learners. Until
+   * then a whole point is the floor. It is the score's own grain (one step on
+   * one of two sliders), and still below the 2 points held as a meaningful
+   * change on an 11-point self-rating (Farrar et al. 2001, PMID 11690728).
+   * Main drew an arrow for 0.05.
+   */
+  const MIN_REAL_CHANGE = 1;
+
+  /** Where a stored value came from, as the breakdown names it. */
+  const SOURCES = ["measured", "self", "tap"];
+
+  /** A row's detail with where its number came from, when that is known. */
+  function withSource(detail, source) {
+    return SOURCES.includes(source) ? `${detail} · ${tt(`metrics.src.${source}`)}` : detail;
+  }
+
+  /** The one-tap answer as a row of the score, or null when there is none. */
+  function feelRow(feel) {
+    if (!Object.prototype.hasOwnProperty.call(FEEL, feel)) return null;
+    return {
+      id: "feel",
+      label: tt("rate.feelLabel"),
+      points: FEEL[feel],
+      max: 5,
+      detail: withSource(tt(`rate.${feel}`), "tap"),
+      skipped: false,
+      source: "tap"
+    };
+  }
+
   const Metrics = {
+    FEEL,
+    MIN_REAL_CHANGE,
+
+    /**
+     * Last score against this one: "up", "down", "same" for a change under
+     * MIN_REAL_CHANGE, or null when either is not a number. Compared in
+     * tenths, as the score is shown: 8.2 - 7.2 is 0.999… in floating point.
+     */
+    change(prev, next) {
+      if (prev == null || next == null || prev === "" || next === "") return null;
+      const a = Number(prev);
+      const b = Number(next);
+      if (!Number.isFinite(a) || !Number.isFinite(b)) return null;
+      const tenths = Math.round((b - a) * 10);
+      if (Math.abs(tenths) < MIN_REAL_CHANGE * 10) return "same";
+      return tenths > 0 ? "up" : "down";
+    },
+
     /** Practice time in minutes (duration, minutes with the straw): scored from the clock. */
     isTimeMetric,
 
     /**
      * @param {Array} metricDefs from exercise
      * @param {Object} values user-entered values
-     * @param {{ timeSec?: number, targetSec?: number }} [opts]
+     * @param {{ timeSec?: number, targetSec?: number, feel?: string, sources?: Object<string, string> }} [opts]
      *   timeSec: how long the take ran, used for a time metric left blank;
      *   targetSec: the length it was asked for (a guided step's own timer),
      *   which replaces the catalog's minutes. A 1:30 step used to be scored
-     *   against 5 minutes and came out 2/5.
+     *   against 5 minutes and came out 2/5. feel: the one-tap answer (FEEL),
+     *   scored as one row of its own. sources: where each value came from
+     *   ("measured" or "self"), named in its row.
      * @returns {{ score: number, max: number, pct: number, breakdown: Array, summary: string }}
      */
     compute(metricDefs, values, opts = {}) {
@@ -109,30 +203,16 @@
         };
       }
 
+      // Points are added unrounded; each row shows them to a tenth.
+      const scored = metricDefs.map((m) => metricRow(m, values[m.id], opts));
+      const tap = feelRow(opts.feel);
+      if (tap) scored.push({ row: tap, points: tap.points });
+      const breakdown = scored.map((x) => x.row);
       let total = 0;
       let max = 0;
-      const breakdown = [];
-
-      for (const m of metricDefs) {
-        const raw = values[m.id];
-        const val = raw === "" || raw == null ? null : Number(raw);
-        const r = scoreMetric(m, val, opts);
-        if (r.skipped) {
-          r.points = 0;
-          r.mMax = 0;
-          r.detail = r.detail || tt("metrics.notCounted");
-        }
-        total += r.points;
-        max += r.mMax;
-        breakdown.push({
-          id: m.id,
-          label: m.label,
-          points: Math.round(r.points * 10) / 10,
-          max: r.mMax,
-          detail: r.detail,
-          skipped: !!r.skipped,
-          ...(m.selfReport ? { selfReport: true } : {})
-        });
+      for (const x of scored) {
+        total += x.points;
+        max += x.row.max;
       }
 
       const pct = max > 0 ? Math.round((total / max) * 100) : 0;
@@ -144,7 +224,7 @@
         max: max > 0 ? 10 : 0,
         pct,
         breakdown,
-        summary: summaryFor(pct),
+        summary: max === 0 ? tt("metrics.sum.unrated") : summaryFor(pct),
         how: tt("metrics.how")
       };
     },

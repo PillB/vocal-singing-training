@@ -1,0 +1,107 @@
+name: Shard timing
+
+# The CI shards are cut by measured time, not by count (qa/flake/shards.mjs). This measures each
+# test's p90 duration on the runner its CI job uses: each suite in qa/flake/suites.json is run whole
+# `repeat` times, in parts when one job could not hold it, and the parts' reports are joined per
+# suite. Commit the artifacts as qa/flake/timing/<suite>.json. Run it by hand after a batch of new
+# or slower tests; a push that changes the planner or a suite runs it too (that push's own diff, so
+# later pushes to the same branch do not run it again).
+on:
+  workflow_dispatch:
+    inputs:
+      repeat:
+        description: "Runs of each suite (empty: the suite's own count)"
+        type: string
+        default: ""
+  push:
+    branches-ignore: [main]
+    paths:
+      - qa/flake/shards.mjs
+      - qa/flake/suites.json
+      - .github/workflows/shard-timing.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: shard-timing-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - id: plan
+        run: node qa/flake/shards.mjs matrix >> "$GITHUB_OUTPUT"
+
+  sample:
+    needs: plan
+    name: sample (${{ matrix.suite }} ${{ matrix.part }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    env:
+      CI: '1'
+      MIC_HELP: '0'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - name: Install the browser (and its Linux libraries)
+        run: |
+          if [ "$RUNNER_OS" = "Linux" ]; then npx playwright install --with-deps ${{ matrix.browser }}; else npx playwright install ${{ matrix.browser }}; fi
+      - name: Run ${{ matrix.suite }} (part ${{ matrix.part }})
+        env:
+          REPEAT: ${{ inputs.repeat || matrix.repeat }}
+          PART: ${{ matrix.part }}
+        run: node qa/flake/shards.mjs sample "${{ matrix.suite }}" "$REPEAT" report.json "$PART"
+      - name: Name the report after its suite and part
+        id: name
+        env:
+          PART: ${{ matrix.part }}
+        run: echo "name=report-${{ matrix.suite }}-${PART%/*}" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.name.outputs.name }}
+          path: report.json
+
+  measure:
+    needs: sample
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: report-*
+          path: reports
+      - name: Per-test p90 per suite, and the cut each would get
+        run: |
+          for suite in $(node -p 'Object.keys(require("./qa/flake/suites.json").suites).join(" ")'); do
+            ls reports/report-"$suite"-*/report.json >/dev/null 2>&1 || { echo "::warning::no report for $suite"; continue; }
+            node qa/flake/shards.mjs measure "$suite" reports/report-"$suite"-*/report.json
+            node qa/flake/shards.mjs split "$suite" "$(node -p "require('./qa/flake/suites.json').suites['$suite'].shards")" "shards-$suite"
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: timing
+          path: qa/flake/timing/

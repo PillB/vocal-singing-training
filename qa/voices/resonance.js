@@ -14,7 +14,6 @@
 
   // Rough male-voice formants (Hz) for the five Spanish vowels
   const VOWEL_F = { I: [300, 2200, 2900], E: [450, 1900, 2600], A: [700, 1250, 2600], O: [480, 900, 2500], U: [320, 780, 2400] };
-
   /**
    * Route the oscillator through a cascade of three resonators (low-pass
    * biquads with a resonant peak: an all-pole formant filter, like a vocal
@@ -34,6 +33,9 @@
     out.gain.value = 0.5;
     n.osc.connect(bands[0]).connect(bands[1]).connect(bands[2]).connect(out).connect(n.tone);
     n.tone.frequency.value = 4500;
+    // Breath noise above the formants, so the band reads as a phone's
+    // microphone would hear a real singer (h.aspirate, qa/synthetic-voice.js)
+    h.aspirate();
     const bw = [90, 110, 160];
     const set = (vowel, sec = 0.08) => {
       const f = VOWEL_F[vowel] || VOWEL_F.A;

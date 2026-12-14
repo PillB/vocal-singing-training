@@ -43,6 +43,10 @@
     out.gain.value = 0.5;
     n.osc.connect(bands[0]).connect(bands[1]).connect(bands[2]).connect(out).connect(n.tone);
     n.tone.frequency.value = 4500;
+    // Breath noise above the formants, as qa/voices/resonance.js: without
+    // it 4.5-7 kHz sits darker than a call microphone's, and the app's
+    // narrowband probe rightly stops reading the vowel (h.aspirate)
+    h.aspirate();
     const bw = [90, 110, 160];
     const set = (vowel, sec) => {
       const f = VOWEL_F[vowel];

@@ -361,7 +361,7 @@ export const REVIEWED = {
   renderRetentionChrome: ["baedbb3d586e", "the reminders card and its way in: asks the plan only to hand it to the dialog's settings, and stops nothing"],
   renderSecondTimeAsk: ["6361041c2f0b", "handed whether this is Pro: the note on the old form's 09:00 with its two answers, shown or hidden, and the field's description; nothing else"],
   renderSecondTimePaused: ["17ab9e4b7806", "handed whether this is Pro: the line on a second time paused without it, shown or hidden, and not for a second field equal to the first (VTReminders.secondTime, which reads no plan), and the first field described by it while it shows (UX3-5); it links to no plan"],
-  renderValuePulse: ["544c0e133c5e", "the progress board's numbers, Pro panel and tag; on hold keeps the panel locked and the board's Pro button hidden"],
+  renderValuePulse: ["03ad2118c415", "the progress board's numbers, Pro panel and tag; on hold keeps the panel locked and the board's Pro button hidden. 2026-12-07: first paints Historial's pitch-check line (paintPitchCheckEntry, text only); it still only draws"],
   showValueBanner: ["8a681379dce0", "the trial's days left on the note"],
   showValueMoment: ["fccc67c81e1d", "the note about the trial: shown or put away, nothing else; on hold puts it away, as Pro does"],
   trackTrialFirstPractice: ["1662eabca5f5", "records trial_first_practice once for someone holding a trial; Start goes on either way"],
@@ -410,6 +410,8 @@ export const GUEST_KEYS = {
   days: "vt_days_v1",
   loop: "vt_loop_v1",
   voiceType: "vt_voice_type_v1",
+  // The unaided pitch check's records (js/pitch-check.js), new on 2026-12-07
+  pitchChecks: "vt_pitch_checks_v1",
   DB_NAME: "vt_recordings_db",
   DB_STORE: "recordings"
 };

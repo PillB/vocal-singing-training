@@ -15,6 +15,23 @@
 // pitch after a breath, a note found late but off pitch (against one found
 // late in tune, which is "short" and never called low), and windows that
 // ignore a slow output's delay.
+//
+// A busy phone draws 5 to 8 frames a second, each standing for 0.2 s of
+// wall time. The section "A busy phone" feeds the same singers at 3–18
+// frames a second, at eight frame phases (and, for the vibratos, glides and
+// the 10–18 bound, at jittered clocks too), and checks: the right singer
+// still counts (a 50 ms-a-frame clock read it as "short"); a note held once
+// is credited at most what was sung in its window under 10 frames a second,
+// and at most 50 ms more from 10 up (written out by hand; a note left and
+// found again between two frames is not covered by that bound); the
+// lesson's steady wrong singers keep their 60-frame verdict and its near
+// misses never pass at 5–8; a vibrato centred off the note is never in tune
+// on an even clock and at most 1 % of notes on a jittered one (a vibrato at
+// the frame rate itself is a stated blind spot); a wide vibrato centred on
+// the note is not judged rather than called off; a glide onto the note is
+// judged; no verdict rests on one frame; a frame out of order changes
+// nothing; a wide vibrato keeps its median at 16 frames a second; and under
+// 4 frames a second the take is not judged.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -428,8 +445,9 @@ test("silence is not a result: the phrase comes back and nothing is counted", ()
   assert.equal(r.outcome, "unheard");
   assert.equal(H.afterResult(0, r.outcome), "again");
   assert.equal(H.afterResult(2, r.outcome), "again");
+  assert.equal(r.why, "quiet");
   const t = H.tally({ scored: 0, ok: 0, melody: 0, notes: 0 }, r);
-  same(t, { scored: 0, ok: 0, melody: 0, notes: 0 });
+  same(t, { scored: 0, ok: 0, melody: 0, notes: 0, sparse: 0 });
   same(H.stopPatches(t), {});
 });
 
@@ -450,13 +468,564 @@ test("three phrases, then How was it?; Stop writes only the notes counted in ste
   t = H.tally(t, { outcome: "unheard", ok: 0, melody: 0, n: 7 });
   t = H.tally(t, { outcome: "scored", ok: 3, melody: 4, n: 7 });
   t = H.tally(t, { outcome: "scored", ok: 5, melody: 0, n: 5 });
-  same(t, { scored: 3, ok: 16, melody: 4, notes: 20 });
+  same(t, { scored: 3, ok: 16, melody: 4, notes: 20, sparse: 0 });
   const p = H.stopPatches(t);
   same(Object.keys(p), ["harmonyNotes"]);
   assert.equal(p.harmonyNotes, 16);
   // A take whose step 3 was all wrong still measured: 0, never the learner's own rating
   same(H.stopPatches(H.tally(undefined, { outcome: "scored", ok: 0, melody: 8, n: 8 })), { harmonyNotes: 0 });
   same(H.stopPatches(undefined), {});
+});
+
+/* —— A busy phone: few frames a second ——
+ *
+ * The practice engine analyses one frame per animation frame, so a phone
+ * busy elsewhere sends 5–8 a second. The lesson keeps its own clock (the
+ * frames' audio-clock times), and each frame stands for the wall time since
+ * the one before, at most 0.25 s. Frame times below are exact multiples of
+ * the step from a phase (no drift), at eight phases, so a result cannot
+ * hang on where the frames happen to fall.
+ */
+
+const PHASES = [0, 0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875];
+/** Frame times `fps` a second from `start - 1` to the phrase's end + 1 s, the first `phase` of a step in. */
+function grid(ph, fps, phase, start = 10) {
+  const out = [];
+  for (let n = 0; ; n++) {
+    const t = start - 1 + (phase + n) / fps;
+    if (t >= start + ph.n * NOTE + 1) return out;
+    out.push(t);
+  }
+}
+/** A take fed at `times` (audio clock s); `pick(i, t, n)` is the pitch of note i at t, frame n (null = silent). */
+function takeTimes(ph, times, pick, { start = 10, delay = 0.02, floor = null, db = () => -20 } = {}) {
+  const tk = H.newTake(ph, start, delay, floor);
+  times.forEach((t, n) => {
+    const i = idxAt(t, start, ph.n);
+    H.feed(tk, { tc: t, midi: i < 0 ? null : pick(i, t, n), db: db(t) });
+  });
+  return H.judge(tk);
+}
+/** The same at `fps` frames a second, at phase `phase`. */
+const takeAt = (ph, pick, fps, phase, opts) => takeTimes(ph, grid(ph, fps, phase, opts && opts.start), pick, opts);
+/** Where note i's window opens on a 20 ms desktop output: the note at 10 + 0.8 i, heard 0.02 s late, + 0.15 s. */
+const opens = (i) => 10 + i * NOTE + 0.17;
+/** Every phrase at every phase: `check(r, label)` for each take. */
+function everyTake(fpsList, pick, check, opts) {
+  for (const fps of fpsList)
+    for (let k = 0; k < 3; k++) {
+      const ph = H.phrase(k, 48);
+      for (const phase of PHASES) check(takeAt(ph, pick(ph), fps, phase, opts), `${fps} fps, phrase ${k + 1}, phase ${phase}`, ph);
+    }
+}
+
+test("a busy phone (5–16 frames a second): your line sung in tune counts every note, as at 60; a 50 ms-a-frame clock read it as too brief", () => {
+  everyTake([5, 6, 8, 12, 16], (ph) => (i) => ph.harmony[i], (r, at, ph) => {
+    assert.equal(r.outcome, "scored", at);
+    assert.equal(r.ok, ph.n, `${at}: ${r.notes.map((n) => n.verdict)}`);
+  });
+  // A singer who reaches each note 0.2 s after hearing it (the note before until then), with a ±10-cent vibrato.
+  // At 5 a second a note's window holds three or four frames: one may be lost where the note was reached
+  const human = (ph) => (i, t) => {
+    const before = i > 0 && t - (10 + i * NOTE + 0.02) < 0.2;
+    return (before ? ph.harmony[i - 1] : ph.harmony[i]) + 0.1 * Math.sin(2 * Math.PI * 5.5 * t);
+  };
+  everyTake([5], human, (r, at, ph) => assert.ok(r.outcome === "scored" && r.ok >= ph.n - 1, `${at}: ${r.ok} of ${ph.n}`));
+  everyTake([6, 8, 12, 16], human, (r, at, ph) => assert.equal(r.ok, ph.n, at));
+});
+
+test("a busy phone: a note's time in tune is never more than was sung in its window, and at most two frame steps less", () => {
+  // Phrase 3 has no repeated note, so what is sung in a window is note i's alone. Held from the note's
+  // start until `sec` into its window: `sec` in tune there. Found `late` s into the window and held to the
+  // note's end (0.02 s before the window closes): 0.63 − late
+  const ph = H.phrase(2, 48);
+  const held = (sec) => (i, t) => (t - opens(i) < sec ? ph.harmony[i] : null);
+  const late = (sec) => (i, t) => (t - opens(i) >= sec ? ph.harmony[i] : null);
+  const cases = [...[0.2, 0.3, 0.4, 0.5].map((s) => [`held ${s}`, held(s), s]), ...[0.1, 0.25, 0.35].map((s) => [`late ${s}`, late(s), 0.63 - s])];
+  for (const [name, pick, sung] of cases) {
+    // Control: at 60 frames a second the count is the time sung, to two frames
+    takeAt(ph, pick, 60, 0).notes.forEach((n) => assert.ok(Math.abs(n.inSec - sung) <= 0.034, `${name} at 60: ${n.inSec}`));
+    for (const fps of [5, 6, 8])
+      for (const phase of PHASES)
+        takeAt(ph, pick, fps, phase).notes.forEach((n) => {
+          const at = `${name}, ${fps} fps, phase ${phase}, note ${n.i + 1}: ${n.inSec.toFixed(3)} s for ${sung} s sung`;
+          assert.ok(n.inSec <= sung + 1e-9, `never more than sung (${at})`);
+          assert.ok(n.inSec >= sung - 2 / fps - 1e-9, `at most two steps less (${at})`);
+        });
+  }
+});
+
+test("a busy phone: the lesson's wrong singers keep their 60-frame verdict, and the near misses never pass", () => {
+  const every = (v) => (r, at, ph) => same(r.notes.map((n) => n.verdict), Array(ph.n).fill(v), at);
+  everyTake([5, 8], (ph) => (i) => ph.melody[i], every("melody"));
+  everyTake([5, 8], (ph) => (i) => ph.harmony[i] + 12, (r, at, ph) => same(r.notes.map((n) => [n.verdict, n.oct]), Array(ph.n).fill(["octave", 1]), at));
+  everyTake([5, 8], (ph) => (i) => ph.harmony[i] - 12, (r, at, ph) => same(r.notes.map((n) => [n.verdict, n.oct]), Array(ph.n).fill(["octave", -1]), at));
+  everyTake([5, 8], (ph) => (i) => ph.harmony[i] + 2, every("miss"));
+  everyTake([5, 8], (ph) => (i) => ph.harmony[i] + 0.45, every("miss"));
+  everyTake([5, 8], (ph) => (i) => ph.harmony[i] - 0.6, (r, at, ph) => same(r.notes.map((n) => [n.verdict, n.dir]), Array(ph.n).fill(["miss", -1]), at));
+  everyTake([5, 8], () => () => null, (r, at) => assert.equal(r.outcome, "unheard", at));
+  // The speaker's melody heard quietly: not a slip, and not you
+  everyTake([5, 8], (ph) => (i) => ph.melody[i], (r, at) => assert.deepEqual([r.outcome, r.melody, r.quiet], ["unheard", 0, r.n], at), { floor: -30, db: () => -34 });
+  // Within a frame step of the rule, 5–8 frames a second may say "short", "off" or "not heard" where 60
+  // says one of them, but never "in tune": found 0.35 s late (0.28 s in tune), held 0.28 s, searching
+  // first, or in tune 0.3 s then a breath and back 60 cents flat
+  const nearMisses = {
+    late: (ph) => (i, t) => (t - opens(i) >= 0.35 ? ph.harmony[i] : null),
+    held: (ph) => (i, t) => (t - opens(i) < 0.28 ? ph.harmony[i] : null),
+    hunt: (ph) => (i, t) => (t - opens(i) >= 0.35 ? ph.harmony[i] : ph.harmony[i] + 2),
+    breath: (ph) => (i, t) => {
+      const into = t - opens(i);
+      return into < 0.3 ? ph.harmony[i] : into < 0.38 ? null : ph.harmony[i] - 0.6;
+    }
+  };
+  for (const [name, pick] of Object.entries(nearMisses)) {
+    // Precondition: each is a miss at 60 frames a second
+    assert.equal(H.judge(take(H.phrase(0, 48), pick(H.phrase(0, 48)))).ok, 0, `${name} at 60`);
+    everyTake([5, 6, 8], pick, (r, at) => assert.equal(r.ok, 0, `${name}, ${at}: ${r.notes.map((n) => n.verdict)}`));
+  }
+});
+
+test("a busy phone: no verdict rests on one frame — the frame after a stall, alone on the melody or on your note, is not 'joined the melody' nor 'short'", () => {
+  // 5 frames a second, but none for the first 0.4 s of each window (a stall), then one frame 0.36 s into it:
+  // what that frame hears lasted 0.12 s (from 0.3 to 0.42 s), silence around it
+  const ph = H.phrase(2, 48);
+  const into = (t) => Math.min(...ph.harmony.map((_, i) => Math.abs(t - opens(i) - 0.16)));
+  const times = [...grid(ph, 5, 0).filter((t) => into(t) >= 0.2), ...ph.harmony.map((_, i) => opens(i) + 0.36)].sort((a, b) => a - b);
+  // Precondition: each window's frame really comes after a gap over 0.25 s
+  ph.harmony.forEach((_, i) => {
+    const k = times.indexOf(opens(i) + 0.36);
+    assert.ok(times[k] - times[k - 1] > 0.3, `note ${i + 1}: ${times[k] - times[k - 1]} s since the frame before`);
+  });
+  const blip = (midiOf) => (i, t) => (t - opens(i) >= 0.3 && t - opens(i) < 0.42 ? midiOf(i) : null);
+  for (const [name, midiOf] of [["the melody", (i) => ph.melody[i]], ["your note", (i) => ph.harmony[i]]]) {
+    // Control: at 60 frames a second, 0.12 s is under the 250 ms either rule needs
+    same(takeAt(ph, blip(midiOf), 60, 0).notes.map((n) => n.verdict), Array(5).fill("quiet"), `${name} at 60`);
+    const r = takeTimes(ph, times, blip(midiOf));
+    same(r.notes.map((n) => n.verdict), Array(5).fill("quiet"), `${name}: one frame each, after a stall`);
+    assert.equal(r.melody, 0);
+    assert.equal(r.outcome, "unheard");
+  }
+});
+
+test("a busy phone: a wide vibrato keeps its median at 16 frames a second (each frame 62 ms apart is one voice, not a breath); a breath still breaks it", () => {
+  // ±80 cents at 5.5 Hz centred on the note: 60 counts it (above); at 16 the smoothing once restarted at every frame
+  // Judged, too: from 10 frames a second the swing rule is off, and a median of three frames swings across the edge
+  everyTake([16], (ph) => (i, t) => ph.harmony[i] + 0.8 * Math.sin(2 * Math.PI * 5.5 * t), (r, at, ph) => same([r.outcome, r.ok], ["scored", ph.n], at));
+  // Control: centred 55 cents sharp, it is off
+  everyTake([16], (ph) => (i, t) => ph.harmony[i] + 0.55 + 0.3 * Math.sin(2 * Math.PI * 5.5 * t), (r, at) => assert.equal(r.ok, 0, at));
+  // Control: in tune 0.3 s, an 80 ms breath (a frame or two unvoiced), back 60 cents flat: the note before lends nothing
+  everyTake([16], (ph) => (i, t) => {
+    const into = t - opens(i);
+    return into < 0.3 ? ph.harmony[i] : into < 0.38 ? null : ph.harmony[i] - 0.6;
+  }, (r, at) => assert.equal(r.ok, 0, at));
+});
+
+test("under 4 frames a second the take is not judged (a breath and a wrong note fit between two frames); one stall in a 60-frame take is", () => {
+  everyTake([3, 3.5], (ph) => (i) => ph.harmony[i], (r, at) => assert.equal(r.outcome, "unheard", at));
+  // Control: just over 4 a second, the same singer is scored, every note in tune
+  everyTake([4.2], (ph) => (i) => ph.harmony[i], (r, at, ph) => assert.deepEqual([r.outcome, r.ok], ["scored", ph.n], at));
+  // A second with no frame at all inside note 3 of a 60-frame take: that note is unheard, the rest count
+  const ph = H.phrase(2, 48);
+  const r = takeTimes(ph, grid(ph, 60, 0).filter((t) => t < 11.7 || t > 12.7), (i) => ph.harmony[i]);
+  assert.equal(r.outcome, "scored");
+  same(r.notes.map((n) => n.verdict), ["ok", "ok", "quiet", "ok", "ok"]);
+});
+
+test("a busy phone: a voice the frames hear wobbling between your note and the semitone above is sung (off pitch), never 'not heard'", () => {
+  // No two frames in a row agree on a note, so no stretch is in tune; the voice is there all along
+  everyTake([5, 8], (ph) => (i, t, n) => ph.harmony[i] + (n % 2), (r, at) => {
+    assert.equal(r.outcome, "scored", at);
+    assert.equal(r.quiet, 0, `${at}: ${r.notes.map((n) => n.verdict)}`);
+    assert.equal(r.ok, 0, at);
+  });
+});
+
+/* —— A busy phone, a vibrato read 5–8 times a second ——
+ *
+ * A vibrato (4.5–7 Hz) read 5–8 times a second aliases into a slow drift:
+ * centred 50 cents sharp with ±30 cents, the frames can read it in tune
+ * three in a row. Phones do not tick evenly, so besides the exact grids each
+ * case runs at four jittered clocks (each step ±15 % or ±30 %, two seeds).
+ * Not covered, and said in the lesson: a vibrato at the frame rate itself
+ * (5 Hz read 5 times a second), which every frame reads at one point of its
+ * cycle, as a steady tone; those pairs are left out below.
+ */
+
+/** A seeded uniform source (mulberry32), so a jittered clock is the same on every run. */
+function seeded(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+/** Frame times about `fps` a second, each step `1/fps` × (1 ± `jitter`), over the same span as grid(). */
+function shaky(ph, fps, phase, jitter, seed, start = 10) {
+  const r = seeded(seed);
+  const out = [];
+  for (let t = start - 1 + phase / fps; t < start + ph.n * NOTE + 1; t += (1 + jitter * (2 * r() - 1)) / fps) out.push(t);
+  return out;
+}
+const SHAKES = [[0.15, 1], [0.15, 2], [0.3, 1], [0.3, 2]];
+/** Every clock for every phrase at `fps`: the exact grids at each phase, then the jittered ones. */
+function clocks(fps) {
+  const out = [];
+  for (let k = 0; k < 3; k++) {
+    const ph = H.phrase(k, 48);
+    for (const phase of PHASES) out.push({ ph, times: grid(ph, fps, phase), at: `phrase ${k + 1}, phase ${phase}`, exact: true });
+    for (const phase of PHASES)
+      for (const [j, s] of SHAKES) out.push({ ph, times: shaky(ph, fps, phase, j, 7 * s + k), at: `phrase ${k + 1}, phase ${phase}, ±${j * 100} % seed ${s}`, exact: false });
+  }
+  return out;
+}
+/** The notes in tune a take adds to the lesson's count: none when it is not judged. */
+const counted = (r) => (r.outcome === "scored" ? r.ok : 0);
+/** Sung pitch: the note + `off` semitones, with a vibrato of ±`depth` semitones at `hz`. */
+const vibrato = (off, depth, hz) => (ph) => (i, t) => ph.harmony[i] + off + depth * Math.sin(2 * Math.PI * hz * t);
+/** The most frames in a row in note i's window whose own pitch (unsmoothed) lies within ±40 cents of the note. */
+function inTuneRun(ph, times, pick, i) {
+  let run = 0;
+  let best = 0;
+  for (const t of times) {
+    if (t < opens(i) || t >= opens(i) + 0.65) continue;
+    run = Math.abs(pick(i, t) - ph.harmony[i]) <= 0.4 ? run + 1 : 0;
+    best = Math.max(best, run);
+  }
+  return best;
+}
+
+test("a busy phone (5–7 frames a second): a vibrato centred off the note is never in tune on an even clock, and on a jittered one at most once in a hundred notes", () => {
+  for (const [off, depth] of [[0.5, 0.3], [-0.55, 0.3], [0.45, 0.2]])
+    for (const hz of [5, 5.5, 6]) {
+      const pickOf = vibrato(off, depth, hz);
+      // Control: at 60 frames a second every note is off, and the take is scored
+      for (let k = 0; k < 3; k++) {
+        const ph = H.phrase(k, 48);
+        const r = takeAt(ph, pickOf(ph), 60, 0);
+        assert.equal(r.outcome, "scored");
+        same(r.notes.map((n) => n.verdict), Array(ph.n).fill("miss"), `${off}±${depth} at ${hz} Hz, 60 a second`);
+      }
+      for (const fps of [5, 6, 7]) {
+        if (hz === fps) continue;
+        const name = `${off * 100}±${depth * 100} cents at ${hz} Hz, ${fps} a second`;
+        let runs = 0;
+        let ok = 0;
+        let notes = 0;
+        for (const { ph, times, at, exact } of clocks(fps)) {
+          const r = takeTimes(ph, times, pickOf(ph));
+          ph.harmony.forEach((_, i) => (runs += inTuneRun(ph, times, pickOf(ph), i) >= 3 ? 1 : 0));
+          if (exact) assert.equal(counted(r), 0, `${name}, ${at}: ${r.notes.map((n) => n.verdict)}`);
+          else {
+            ok += counted(r);
+            notes += r.n;
+          }
+        }
+        // Precondition: the frames really read it in tune three in a row somewhere (in 3 to 217 of the 1,000 windows)
+        assert.ok(runs >= 3, `${name}: only ${runs} windows with three frames in tune in a row`);
+        assert.ok(ok <= 0.01 * notes, `${name}: ${ok} of ${notes} notes in tune on the jittered clocks`);
+      }
+    }
+});
+
+test("a busy phone (5–8 frames a second): a wide vibrato centred on the note (±50 or ±80 cents) is not judged, rather than called off pitch (on a jittered clock, on at most one note in a hundred)", () => {
+  for (const depth of [0.5, 0.8])
+    for (const hz of [5, 5.5, 6]) {
+      const pickOf = vibrato(0, depth, hz);
+      // Control: at 60 frames a second every note is in tune
+      for (let k = 0; k < 3; k++) {
+        const ph = H.phrase(k, 48);
+        assert.equal(takeAt(ph, pickOf(ph), 60, 0).ok, ph.n, `±${depth * 100} at ${hz} Hz, 60 a second`);
+      }
+      for (const fps of [5, 6, 7, 8]) {
+        if (hz === fps) continue;
+        let outside = 0;
+        let off = 0;
+        let notes = 0;
+        for (const { ph, times, at, exact } of clocks(fps)) {
+          const r = takeTimes(ph, times, pickOf(ph));
+          outside += times.filter((t) => Math.abs(depth * Math.sin(2 * Math.PI * hz * t)) > 0.4).length;
+          const misses = r.notes.filter((n) => n.verdict === "miss").map((n) => `${n.i + 1} (${n.cents} c)`);
+          notes += r.n;
+          off += r.outcome === "scored" ? misses.length : 0;
+          if (exact) assert.ok(r.outcome === "unheard" || misses.length === 0, `±${depth * 100} at ${hz} Hz, ${fps} a second, ${at}: 'off' on notes ${misses}`);
+        }
+        // On a jittered clock a note's three or four frames can all fall on one side of the vibrato, and with no
+        // second frame crossing the band's edge in the take, that note is called off: 0–5 of 800 notes
+        assert.ok(off <= 0.01 * notes, `±${depth * 100} at ${hz} Hz, ${fps} a second: 'off' on ${off} of ${notes} notes`);
+        // Precondition: many frames read the voice outside the band on its own pitch
+        assert.ok(outside > 1000, `±${depth * 100} at ${hz} Hz, ${fps} a second: ${outside} frames outside`);
+      }
+    }
+});
+
+/** The frames of `times` in note `i`'s window while the singer is on it (up to the next note's start), in order. */
+const onNote = (times, i) => times.filter((t) => t >= opens(i) && t < 10 + (i + 1) * NOTE);
+/** Steady on every note, but the frames at `bent` (audio-clock times) read `cents` off it. */
+const bentAt = (bent, cents) => (ph) => (i, t) => ph.harmony[i] + (bent.includes(t) ? cents / 100 : 0);
+
+test("a busy phone (5–8 frames a second): one frame just outside the band neither withholds the take nor calls its note off; two frames crossing it withhold the take", () => {
+  for (const cents of [60, -50]) {
+    // Control: at 60 frames a second the median outvotes one frame, every note in tune
+    for (let k = 0; k < 3; k++) {
+      const ph = H.phrase(k, 48);
+      const times = grid(ph, 60, 0);
+      const f = onNote(times, 2);
+      const r = takeTimes(ph, times, bentAt([f[f.length >> 1]], cents)(ph));
+      same([r.outcome, r.ok], ["scored", ph.n], `${cents} c, phrase ${k + 1} at 60`);
+    }
+    for (const fps of [5, 6, 8]) {
+      let shortNote3 = 0;
+      let takes = 0;
+      const all = clocks(fps);
+      for (const { ph, times, at, exact } of all) {
+        // Note 3's middle frame, with a frame on the note before it and after it: a clock that gives the note
+        // only two frames (a jittered one at 5 a second) has no middle, and is left out (counted below)
+        const f = onNote(times, 2);
+        const k = f.length >> 1;
+        if (f.length < 3) continue;
+        takes += 1;
+        const r = takeTimes(ph, times, bentAt([f[k]], cents)(ph));
+        const v = r.notes.map((n) => n.verdict);
+        // Wrong (any one frame crossing withholds the take): "unheard" on every take at 5–7 frames a second
+        assert.equal(r.outcome, "scored", `${cents} c once, ${fps} a second, ${at}`);
+        // Wrong (a note with no evidence off it called off): note 3 "off" with its median in the band
+        assert.equal(v.filter((x) => x === "miss").length, 0, `${cents} c once, ${fps} a second, ${at}: ${v}`);
+        assert.ok(r.ok >= ph.n - 1, `${cents} c once, ${fps} a second, ${at}: ${v}`);
+        shortNote3 += v[2] === "short" ? 1 : 0;
+        // Control: two frames crossing the edge (the middle one and the next) withhold the take as too sparse to
+        // judge, and never call it off. On an even clock: a jittered one at 8 a second can bring three frames
+        // within 0.2 s, whose median outvotes the first bent one, so one crossing is seen
+        if (!exact) continue;
+        const two = takeTimes(ph, times, bentAt([f[k], f[k + 1]], cents)(ph));
+        same([two.outcome, two.why], ["unheard", "sparse"], `${cents} c twice, ${fps} a second, ${at}: ${two.notes.map((n) => n.verdict)}`);
+      }
+      // Stated cost: under 10 a second the bent frame leaves note 3 too few frames that agree, "short" on many takes
+      assert.ok(shortNote3 > 0, `${cents} c, ${fps} a second: note 3 never short`);
+      assert.ok(takes >= 0.9 * all.length, `${cents} c, ${fps} a second: only ${takes} of ${all.length} clocks give note 3 a middle frame`);
+    }
+  }
+  // Control for "no evidence": at 60 a second, a singer who hunts a whole tone sharp for 0.35 s and then finds
+  // the note is off (0.35 s heard off it), though the pitches kept near the note have their median in the band
+  const ph = H.phrase(0, 48);
+  const hunt = takeAt(ph, (i, t) => (t - opens(i) >= 0.35 ? ph.harmony[i] : ph.harmony[i] + 2), 60, 0);
+  same(hunt.notes.map((n) => n.verdict), Array(ph.n).fill("miss"));
+  assert.ok(hunt.notes.every((n) => Math.abs(n.cents) <= 40), `medians ${hunt.notes.map((n) => n.cents)}`);
+});
+
+test("a busy phone (5 frames a second): a glitch on a note's last frame and the next note's first are two sounds, not 0.2 s of one off pitch", () => {
+  // Phrase 1, note 3 (D3) then E3, a whole tone up: at 5 a second note 3's window holds frames at 0.03, 0.23
+  // and 0.43 s on D3, then the first of E3 (the window closes 20 ms after E3 is heard). The one at 0.43 s reads
+  // 60 cents sharp
+  const ph = H.phrase(0, 48);
+  const times = grid(ph, 5, 0);
+  const f = onNote(times, 2);
+  const last = f[f.length - 1];
+  const r = takeTimes(ph, times, bentAt([last], 60)(ph));
+  // Precondition: the frame after the bent one falls in note 3's window, on the next note
+  const after = times[times.indexOf(last) + 1];
+  assert.ok(after < opens(2) + 0.65 && after >= 10 + 3 * NOTE, `the next frame at ${after}`);
+  // Wrong (both "other", so the stretch between them credited to "other"): note 3 off, 0.2 s heard off it
+  same([r.outcome, r.notes[2].verdict], ["scored", "short"]);
+  // Stated limit: before a step of a semitone (phrase 2, B2 then C3) the two read within twice the band of each
+  // other, one sound 60–100 cents sharp, and the note is off
+  const ph2 = H.phrase(1, 48);
+  const times2 = grid(ph2, 5, 0);
+  const f2 = onNote(times2, 2);
+  const r2 = takeTimes(ph2, times2, bentAt([f2[f2.length - 1]], 60)(ph2));
+  same([r2.outcome, r2.notes[2].verdict], ["scored", "miss"]);
+});
+
+test("from 12 frames a second the swing rule is off: a wide vibrato centred on the note, or a 0.1 s overshoot at each onset, is judged on every take", () => {
+  // At 12 a second the last 0.2 s holds two or three frames: the median follows a wide vibrato across the band's
+  // edge and back, as the swing rule would read it, though the voice is centred on the note
+  const overshoot = (ph) => (i, t) => ph.harmony[i] + (t - (10 + i * NOTE + 0.02) > 0.2 && t - (10 + i * NOTE + 0.02) < 0.3 ? 0.5 : 0);
+  for (const [name, pickOf, least] of [["±50 cents at 5.5 Hz", vibrato(0, 0.5, 5.5), 0.7], ["overshoot", overshoot, 0.95]])
+    for (const fps of [12, 16]) {
+      let ok = 0;
+      let notes = 0;
+      for (const { ph, times, at } of clocks(fps)) {
+        const r = takeTimes(ph, times, pickOf(ph));
+        // Wrong (the swing rule at any rate): "unheard" on nearly every take of the vibrato at 12 a second
+        assert.equal(r.outcome, "scored", `${name}, ${fps} a second, ${at}: ${r.notes.map((n) => `${n.verdict} ${n.cents}`)}`);
+        ok += r.ok;
+        notes += r.n;
+      }
+      assert.ok(ok >= least * notes, `${name}, ${fps} a second: ${ok} of ${notes} in tune`);
+    }
+});
+
+/** A uniform pair from `r` into a standard normal draw (Box–Muller). */
+const gauss = (r) => Math.sqrt(-2 * Math.log(1 - r())) * Math.cos(2 * Math.PI * r());
+
+test("a busy phone (5–8 frames a second): a singer 45 cents sharp or 50 flat, with a real voice's scatter, hears '↑' or '↓' as at 60, and is never in tune", () => {
+  for (const [off, sd] of [[0.45, 0.05], [-0.5, 0.1]]) {
+    const dir = Math.sign(off);
+    let seed = 1;
+    const pickOf = (ph) => {
+      const r = seeded(seed++);
+      return (i) => ph.harmony[i] + off + sd * gauss(r);
+    };
+    // Control: at 60 frames a second every note is off, with its arrow
+    for (let k = 0; k < 3; k++) {
+      const ph = H.phrase(k, 48);
+      const r = takeAt(ph, pickOf(ph), 60, 0);
+      same(r.notes.map((n) => [n.verdict, n.dir]), Array(ph.n).fill(["miss", dir]), `${off * 100} c at 60`);
+    }
+    for (const fps of [5, 6, 8]) {
+      let takes = 0;
+      let scored = 0;
+      let ok = 0;
+      let notes = 0;
+      let arrowed = 0;
+      let crossed = 0;
+      for (const { ph, times } of clocks(fps)) {
+        const r = takeTimes(ph, times, pickOf(ph));
+        takes += 1;
+        ok += counted(r);
+        // Precondition: the frames saw the voice cross the band's edge (else nothing was asked of the swing rule)
+        crossed += r.notes.some((n) => n.verdict !== "miss") || r.outcome !== "scored" ? 1 : 0;
+        if (r.outcome !== "scored") continue;
+        scored += 1;
+        notes += r.n;
+        arrowed += r.notes.filter((n) => n.verdict === "miss" && n.dir === dir).length;
+      }
+      const at = `${off * 100} c ±${sd * 100}, ${fps} a second: ${scored} of ${takes} takes judged, ${arrowed} of ${notes} notes off with the arrow, ${ok} in tune`;
+      assert.equal(ok, 0, at);
+      // Wrong (the swing rule on a take with no note in tune): 64–100 % of these takes not judged at 5–8 a second
+      assert.ok(scored >= 0.9 * takes, at);
+      assert.ok(arrowed >= 0.85 * notes, at);
+      assert.ok(crossed > 0, `${at}: precondition, no take seen near the edge`);
+    }
+  }
+});
+
+test("a take too sparse to judge says so, and is asked for once more; then it is left uncounted and the lesson moves on, and Stop says why nothing was measured", () => {
+  const ph = H.phrase(0, 48);
+  // 3 frames a second (each step a stall): your line sung right, not judged, for the device
+  const sparse = takeAt(ph, (i) => ph.harmony[i], 3, 0);
+  same([sparse.outcome, sparse.why], ["unheard", "sparse"]);
+  // Control: silence at 60 a second is "quiet", with the old words
+  const quiet = H.judge(take(ph, () => null));
+  same([quiet.outcome, quiet.why], ["unheard", "quiet"]);
+  same(H.resultPair(quiet, 0), ["No te oí lo bastante: otra vez, tú solo.", "I didn't hear enough: once more, on your own."]);
+  // Wrong: "I didn't hear enough" (sing louder) to a learner who was heard
+  same(H.resultPair(sparse, 1), ["Este dispositivo mide tu voz pocas veces por segundo y no pude juzgar la frase: cierra otras apps o pestañas y cántala otra vez.", "This device reads your voice too few times a second to judge the phrase: close other apps or tabs and sing it again."]);
+  same(H.resultPair(sparse, 2), ["Este dispositivo mide tu voz pocas veces por segundo y no pude juzgar la frase: queda sin contar y seguimos.", "This device reads your voice too few times a second to judge the phrase: it stays uncounted and we move on."]);
+  // The first is asked for again; the second in a row moves on (the last phrase to How was it?)
+  assert.equal(H.afterResult(0, sparse.outcome, 1), "again");
+  assert.equal(H.afterResult(0, sparse.outcome, 2), "next");
+  assert.equal(H.afterResult(2, sparse.outcome, 2), "rate");
+  // Control: a quiet take is asked for again whatever came before (the lesson keeps 0 in a row for it)
+  assert.equal(H.afterResult(0, quiet.outcome, 0), "again");
+  let t = H.tally(H.tally(undefined, sparse), sparse);
+  same(t, { scored: 0, ok: 0, melody: 0, notes: 0, sparse: 2 });
+  same(H.stopPatches(t), {});
+  const none = ["Sin notas medidas: este dispositivo midió tu voz pocas veces por segundo para juzgarla.", "No notes measured: this device read your voice too few times a second to judge it."];
+  same(H.summaryPair(t), none);
+  same(H.reviewPairs(t, false), [none]);
+  // Control: once a phrase is measured, Stop says the count, not the device
+  t = H.tally(t, { outcome: "scored", ok: 5, melody: 0, n: 8 });
+  same(H.summaryPair(t), ["5 de 8 notas de tu línea afinadas (aprox.)", "5 of 8 notes of your line in tune (approx.)"]);
+  // Each new text whole in each language, through the checker the control above showed can see a mixed pair
+  const pairs = [H.resultPair(sparse, 1), H.resultPair(sparse, 2), none];
+  assert.deepEqual(pairs.map((p) => mixed(plain(p))).filter(Boolean), []);
+});
+
+test("a busy phone (5–8 frames a second): a singer who glides onto each note, or sings it 20 cents off, is judged — the way into a note is not a swing", () => {
+  // The note before held until `t0` s after this one is heard, then a straight glide of `g` s onto it (+`off`
+  // semitones), with a ±10-cent vibrato: the frames see the glide's last steps just outside the band
+  const glide = (t0, g, off) => (ph) => (i, t) => {
+    const s = t - (10 + i * NOTE + 0.02);
+    const to = ph.harmony[i] + off;
+    const from = i > 0 ? ph.harmony[i - 1] + off : to;
+    const at = s <= t0 ? from : s >= t0 + g ? to : from + ((to - from) * (s - t0)) / g;
+    return at + 0.1 * Math.sin(2 * Math.PI * 5.5 * t);
+  };
+  const singers = { glide: glide(0.15, 0.1, 0), slow: glide(0.12, 0.2, 0), sharp: glide(0.15, 0.1, 0.2), flat: glide(0.15, 0.12, -0.2) };
+  for (const [name, pickOf] of Object.entries(singers))
+    for (const fps of [5, 6, 8]) {
+      let unheard = 0;
+      let ok = 0;
+      let notes = 0;
+      let missed = 0;
+      for (const { ph, times } of clocks(fps)) {
+        const r = takeTimes(ph, times, pickOf(ph));
+        if (r.outcome !== "scored") unheard += 1;
+        ok += counted(r);
+        notes += r.n;
+        missed += r.miss;
+      }
+      const at = `${name}, ${fps} a second: ${unheard} takes not judged, ${ok} of ${notes} in tune, ${missed} off`;
+      // 5–6 a second: every take judged; 8 a second: 1–8 of the 120 not judged (two frames of the glide fall
+      // just outside the band before it is reached). Counted in tune: 75–87 % of the notes at 5, 87–94 % at 6,
+      // 92–99 % at 8 (a note reached late loses up to two frame steps), and never one called off
+      assert.ok(unheard <= (fps < 8 ? 0 : 10), at);
+      assert.ok(ok >= 0.7 * notes, at);
+      assert.equal(missed, 0, at);
+    }
+});
+
+test("a busy phone (10–18 frames a second): a note's time in tune is at most 50 ms more than was sung in its window, so one held 0.27 s or found 0.36 s late never passes", () => {
+  // Phrase 3 (no repeated note): what is sung in a window is note i's alone. From 10 a second up, a frame
+  // that hears something new may take up to 50 ms of the stretch before it (one frame at 20 a second, as
+  // the lesson always credited), so a note sung 0.28–0.32 s may pass where 60 frames say "short"
+  const ph = H.phrase(2, 48);
+  const held = (sec) => (i, t) => (t - opens(i) < sec ? ph.harmony[i] : null);
+  const late = (sec) => (i, t) => (t - opens(i) >= sec ? ph.harmony[i] : null);
+  const cases = [["held 0.27", held(0.27), 0.27], ["held 0.2", held(0.2), 0.2], ["late 0.36", late(0.36), 0.27], ["late 0.25", late(0.25), 0.38]];
+  for (const [name, pick, sung] of cases) {
+    // Control: at 60 a second, the count is the time sung, to a frame and a bit
+    takeAt(ph, pick, 60, 0).notes.forEach((n) => assert.ok(Math.abs(n.inSec - sung) <= 0.02, `${name} at 60: ${n.inSec}`));
+    for (const fps of [10, 11, 12, 14, 16, 18])
+      for (const phase of PHASES)
+        for (const times of [grid(ph, fps, phase), ...SHAKES.map(([j, s]) => shaky(ph, fps, phase, j, 7 * s + 2))]) {
+          const r = takeTimes(ph, times, pick);
+          r.notes.forEach((n) => assert.ok(n.inSec <= sung + 0.05 + 1e-9, `${name}, ${fps} a second, phase ${phase}, note ${n.i + 1}: ${n.inSec.toFixed(3)} s`));
+          if (sung < 0.275) assert.equal(r.ok, 0, `${name}, ${fps} a second, phase ${phase}`);
+        }
+  }
+  // Control: a note held 0.30 s is short at 60 a second (it needs 0.325 s: half the 0.65 s window)
+  assert.equal(takeAt(ph, held(0.3), 60, 0).ok, 0);
+  assert.equal(takeAt(ph, held(0.34), 60, 0).ok, 5);
+});
+
+test("a frame older than the one before (a clock out of order) changes nothing; it is not the frame before for the next one", () => {
+  const ph = H.phrase(2, 48);
+  const pick = (i) => ph.harmony[i];
+  const feedAll = (times) => {
+    const tk = H.newTake(ph, 10, 0.02, null);
+    times.forEach((t) => {
+      const i = idxAt(t, 10, ph.n);
+      H.feed(tk, { tc: t, midi: i < 0 ? null : pick(i), db: -20 });
+    });
+    return H.judge(tk);
+  };
+  const times = grid(ph, 5, 0);
+  // After each frame in a window, the same frame's reading from 0.15 s before arrives late
+  const late = times.flatMap((t) => (idxAt(t, 10, ph.n) >= 0 ? [t, t - 0.15] : [t]));
+  const a = feedAll(times);
+  const b = feedAll(late);
+  const seen = (r) => plain(r.notes.map((n) => [n.verdict, +n.inSec.toFixed(6)]));
+  assert.deepEqual(seen(b), seen(a));
+  assert.equal(b.outcome, a.outcome);
+  // Precondition: in order, those 0.35 s from a late frame to the next would be a stall and 0.25 s each
+  assert.ok(times.some((t, k) => k > 0 && idxAt(t, 10, ph.n) >= 0 && t - (times[k - 1] - 0.15) > 0.25));
+});
+
+test("the speaker's level needs a third of a second of step 1 and three frames: 20 frames at 60 a second, 3 at 5", () => {
+  // Seconds given: the frames' own wall time
+  assert.equal(H.bleedFloor(Array(5).fill(-36), 1.0), -30);
+  assert.equal(H.bleedFloor(Array(3).fill(-36), 0.6), -30);
+  assert.equal(H.bleedFloor(Array(7).fill(-40), 1.4), -34);
+  // Not trusted: two frames, however long (a median of two is a mean of two moments), or under 1/3 s
+  assert.equal(H.bleedFloor([-36, -36], 0.5), null);
+  assert.equal(H.bleedFloor(Array(19).fill(-36), 19 / 60), null);
+  assert.equal(H.bleedFloor(Array(20).fill(-36), 20 / 60), -30);
+  // Control: without seconds, frames at 60 a second, as before (20 needed)
+  assert.equal(H.bleedFloor(Array(19).fill(-36)), null);
+  assert.equal(H.bleedFloor(Array(20).fill(-36)), -30);
 });
 
 /* —— The words: each text whole in its own language ——

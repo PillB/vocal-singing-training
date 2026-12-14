@@ -34,23 +34,58 @@ the core bundle. The seven lesson modes went to the lazy runtime, with the
 other modes.
 
 Pablo chose to land the group with the time budget at **3.7 s** rather than
-hold back a first load 60 % faster than `main`'s; the gate still fails any
-further regression. The target is still 3.5 s, and the next cuts, measured
-or sized:
+hold back a first load 60 % faster than `main`'s; the gate still failed any
+further regression, and the target stayed 3.5 s.
 
-- **The finder's dialog in the lazy runtime**, its button kept in core:
-  with `voice-finder.js` and `voice-share.js` moved whole, ready read 3.45 s
-  (median of 3), too thin a margin on its own. Moving them whole is not an
-  option: the button would appear in the hero only once the runtime arrived,
-  and never for a visitor with Save-Data on.
-- **The piano, practice engine, recorder and range adapter** in the lazy
-  runtime: 13.5 KB, about 95 ms. `js/app.js` builds the engine and the
-  recorder as it loads (`state.practice`, `state.recorder`), so they need
-  building on first use first.
-- **One language's strings**: the gate's visitor is Spanish (`es-US`) and
-  `js/i18n.js` carries both languages (45.9 KB), but the strings must be
-  there before the first draw, and a second blocking file for English
-  visitors would cost them a round trip. Not taken.
+### Back to 3.5 s (2026-12-14)
+
+By 2026-12-14 `main` (eb55f1a) read **3.61 s** on CI, 86 ms under the 3.7 s
+budget, and the finder had grown (its teacher question, the served anchors).
+Three things no first visit draws left the first load:
+
+- **The finder's dialog** (`js/voice-finder.js`, `js/voice-share.js`) went
+  to the exercise runtime. Its button stayed in the hero: `js/voice-entry.js`
+  draws it in both languages from the result kept, and a press, or the
+  `#tipo-de-voz` address, waits for the runtime the way an exercise does.
+  One wait at a time (`js/app.js` `whenRuntime`): an exercise or a finder
+  asked for while another waits takes its place, and another page cancels
+  it.
+- **The report dialog** (`js/reports.js`) became a bundle of its own
+  (`js/bundles/reports.js`), fetched when the browser is idle after the
+  runtime has come, or at once on a press (`js/report-entry.js`). A press
+  before then waits and then opens it as the control would have. The
+  footer's control is styled by `css/styles.css` from the first paint
+  (`tests/node/report-entry.test.mjs` keeps its rules the same as the
+  dialog's own).
+- **The Spanish guides' steps, tips, mistakes and research**, nine tenths of
+  `js/exercises-locale-es.js`, which show only on an exercise's page, went to
+  the runtime with the whole file. The catalog's line (summary, else the
+  teacher's line) stays in the first load in `js/exercises-catalog-es.js`,
+  written from the same file by `qa/build-exercise-catalog.mjs` (run by
+  `npm run assets:bump`, checked by `npm run lint`), so the locale file is
+  still the one source.
+
+| | ready (median of 5) | first-load JS (gzip) |
+|---|---|---|
+| `main` eb55f1a, CI | 3.61 s | 353.2 KB |
+| `main` eb55f1a, this machine (CPU index 23 483) | 3.74 s | 353.2 KB |
+| + finder dialog lazy, this machine | 3.59 s | 334.3 KB |
+| + report dialog and Spanish guides lazy, this machine | **3.35 s** | **304.7 KB** |
+
+That is 48.5 KB and about 390 ms off on the same machine, and the budget is
+3.5 s again.
+
+Weighed and not taken:
+
+- **The piano, practice engine, recorder and range adapter**: 11.7 KB
+  together. `js/app.js` builds the engine and the recorder as it loads and
+  calls `VTPiano` bare from about 60 places, some of them reachable from the
+  home (ending a paused session from its banner); each needs a guard or a
+  build on first use, and the three moves above took four times the bytes
+  with no such reach.
+- **One language's strings**: `js/i18n.js` carries both languages (about
+  46 KB), but the strings must be there before the first draw, and a second
+  blocking file for English visitors would cost them a round trip.
 
 ## How it is measured (`npm run perf:budget`, `qa/perf-budget.mjs`)
 
@@ -85,11 +120,11 @@ trace can be traced to its file.
 
 | bundle | loads | members | gzip |
 |---|---|---|---|
-| `css/bundles/app.css` | in the head | 15 stylesheets | 32 KB |
-| `js/bundles/core.js` | where the scripts ran | 44 scripts | 330 KB |
-| `js/bundles/practice.js` | after ready, or when an exercise opens | 21 scripts (modes and lessons, scenes, pitch visualizer) | 308 KB |
+| `css/bundles/app.css` | in the head | 16 stylesheets | 32 KB |
+| `js/bundles/core.js` | where the scripts ran | 46 scripts | 330 KB |
+| `js/bundles/practice.js` | after ready, or when an exercise or the pitch check opens | 25 scripts (modes and lessons, scenes, pitch visualizer, the voice-type finder and its share, the pitch check's dialog) | 308 KB |
 
-(Sizes with group 3 merged; this branch on its own built 29, 282 and 254 KB.)
+(Sizes with group 3 merged; this branch on its own built 29, 282 and 254 KB. The pitch check, 2026-12-14 on main eb55f1a, took core from 341 to 348 KB with its record and the door that opens it (`js/pitch-check.js`, `js/pitch-check-entry.js`), and the runtime from 315 to 323 KB with its dialog, which a tap before the runtime fetches: docs/74 section 7, ready 3635 ms against main's 3585 ms on one machine; on the merge of #108 and score integrity, 3374–3384 ms against the tip's 3333–3358 ms, budget 3500.)
 
 **The version is the content.** Each bundle is served at a stable path with
 `?v=` = the first 16 hex of its sha256, recorded in `qa/asset-manifest.json`
@@ -144,6 +179,16 @@ queued behind the 282 KB core bundle would wait for all of it.
 - **The first exercise on a slow line waits** for the runtime if it is opened
   before the prefetch finishes; it says so instead of showing a Start that
   does nothing.
+- **The finder's dialog and the report dialog wait for their bundles**: a
+  press in the first seconds after ready on a slow line waits for them (the
+  page says so after 300 ms). The finder now needs the runtime to open at
+  all, as an exercise does: a runtime that fails, or is of another build,
+  is said, and the next press asks again. The report dialog is fetched for
+  every visitor but one saving data, so a visitor who goes offline later can
+  still open it and copy the report.
+- **The Spanish catalog lines ship twice**, about 1.5 KB of gzip: in the
+  first load, and again inside the whole locale file the runtime brings,
+  which keeps one source for the copy.
 - **No source maps** are shipped; a stack trace points into a minified
   bundle, and the marker comments name the member.
 - **The boot watchdog** (`js/boot-head.js`, 8 s without a script finishing)
@@ -191,8 +236,18 @@ Not measured, rejected on their face:
 - `tests/node/perf-budget.test.mjs`: the line's constants, the median, what
   counts as first-load JavaScript, the gate's verdicts, the job summary, the
   server.
-- Mutants in `qa/mutate.mjs` (sets `lint` and `boot`): BB1-BB12, RL1-RL7,
-  PB1-PB4, PS1-PS2, BH1-BH5, MR1-MR3, D89-D99. A browser mutant that edits a
+- `tests/runtime-gate.spec.js` also holds the finder's button before the
+  runtime, its wait, its failure and skew words, the one wait shared with an
+  exercise, the `#tipo-de-voz` address without a tour over it; the report
+  control drawn whole, its wait, failure and skew, its fetch after the
+  runtime and never for Save-Data before a press, and a press once it has
+  come still dropping a finder that waits; the Spanish catalog lines
+  before the runtime and the Spanish steps after it.
+  `tests/node/exercise-catalog.test.mjs` holds the catalog file to the locale
+  file, and `tests/node/report-entry.test.mjs` the control's rules to the
+  dialog's.
+- Mutants in `qa/mutate.mjs` (sets `lint` and `boot`): BB1-BB12, RL1-RL10,
+  EC1-EC3, PB1-PB4, PS1-PS2, BH1-BH5, MR1-MR3, D89-D121. A browser mutant that edits a
   bundle member rebuilds the bundles before its tests and after (`needsRebuild`),
   and so does the macOS WebKit check that runs SL1 on its own
   (`qa/check-safari-selector.sh`, through `plantMutant`).

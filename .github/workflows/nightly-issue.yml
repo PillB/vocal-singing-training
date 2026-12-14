@@ -1,0 +1,42 @@
+name: Nightly issue
+
+# Main's nightly is binding: when quality.yml's scheduled run ends red (failed, cancelled, timed out,
+# or failed to start), one issue labelled nightly-red is opened, or the night is added to it; the
+# next night whose first attempt passes closes it. A re-run that passes is a flake and leaves it
+# open. Each night lists its red jobs and what their logs say failed (qa/flake/nightly.mjs).
+# workflow_run fires only for this file as it is on main. Run it by hand with a run id to replay one.
+on:
+  workflow_run:
+    workflows: ["Quality and production regressions"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: "A quality.yml run id to judge as a night"
+        type: string
+        required: true
+
+permissions:
+  actions: read
+  checks: read
+  issues: write
+
+concurrency:
+  group: nightly-issue
+  cancel-in-progress: false
+
+jobs:
+  issue:
+    if: github.event.workflow_run.event == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id || inputs.run_id }}
+        run: node qa/flake/nightly.mjs issue "$RUN_ID"

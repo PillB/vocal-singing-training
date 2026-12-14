@@ -2042,7 +2042,7 @@ fixed by running pitch as its own node-mutation job and re-run alone (16 of
 qa/mutate.mjs pitch` 188 of 188 killed (0.88 s each), NA29-NA50 and NB58-NB67
 new (NA45-NA50 re-run after the last change); `node qa/mutate.mjs lint` 138
 of 138, after re-anchoring the five mutants (L64, L65, L67, L76, L79) that
-read the CI lines pitch's move changed, with L80 for the move itself; lint complexity <= 15 on every new or edited function. Simulated
+read the CI lines pitch's move changed, with L89 for the move itself; lint complexity <= 15 on every new or edited function. Simulated
 source drift: the clarity and bleed controls patch the shipped files by
 exact anchors that throw when moved; the mixtures pin every clip's hash;
 the arms pin each package's npm integrity; the gate and its guard are read

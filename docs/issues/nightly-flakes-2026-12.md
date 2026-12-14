@@ -337,3 +337,11 @@ family that did not succeed), Chromium in 6 shards, `perf-budget`, the event-dri
   header says what a draft runs and why ci-completion is red there; comments in the matrix say where
   the shard weights come from; the ledger keeps the deploy check's history in one section.
 
+- Codex on #80 (026784c), both verified and fixed: (1) GitHub answers "re-run failed jobs" with 201
+  and no body, and the shared client decoded every answer as JSON, so the runner-less re-run threw
+  after asking and never checked the new attempt (now: an empty answer is `null`; tested against a
+  real HTTP server; AC1). (2) The weekly report read each run's latest attempt, so a night red on its
+  first attempt and green on a person's re-run counted red with no failure named; it now reads the
+  first attempt, unless no runner took that attempt's red jobs (NI15, NI16 with a red re-run as the
+  control). Job lists are read page by page (AC2): a night runs about 75 jobs against GitHub's 100 a
+  page.

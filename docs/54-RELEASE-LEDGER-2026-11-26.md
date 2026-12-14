@@ -2731,6 +2731,17 @@ pitch, says when red starts before amber, says which use an arm passes, and
 says how a browser arm's captures held (takes, retakes, recordings left
 out, the unsuppressed match).
 
+Merge group 6, link 2: merged with #109's head `ef347d3` (group 5's tip
+and the sync round). The chain changed the detector's files (the piano's
+turn in `pushFrame`, the engine and the modes); clean, babble at 0 dB and
+the bleed control rerun on the merge are byte-identical to the committed
+rows. The workflows here now pin their runners and read Node from .nvmrc
+as the chain requires, and the node-mutation matrix is [audio, guards,
+ops, lessons, voicetype, ledger, noise, pitchcheck, pitch] with L64-L89
+anchored on it. On the merge: `npm run test:core` 3,624 pass, 0 fail, 50
+known TODOs; `node qa/mutate.mjs pitch` 190, `lint` 148 and `noise` 34,
+every mutant killed.
+
 Not shown here: Lombard singing, a phone's own processing, the piano
 through a real speaker, learners in Lima homes, children, a phone's CPU.
 The bands wait for Pablo's phones and 3-5 consented homes.

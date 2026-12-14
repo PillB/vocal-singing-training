@@ -536,7 +536,8 @@ export const MUTANTS = {
     ["NG30 a hum or a pure tone with nothing under the call edge counts toward the band", "js/noise-guard.js", "      if (!(lo > 0) || 10 * Math.log10(Math.max(edge, 1e-30) / lo) < BAND.reachDb) return;", "      if (!(lo > 0)) return;", "guard"],
     ["NG31 the top band measured against the whole voice: a dark voice or a hum reads as a call microphone", "js/noise-guard.js", "      this.edge += edge;", "      this.edge += lo;", "guard"],
     ["NG32 the lessons' isSounding asked note by note: Next in a gap of a demo leaves the rest of it playing into the next step", "js/piano.js", "      return this.ctx.currentTime < this.soundingUntil + tailSec;\n", "      return this.soundsNow(tailSec);\n", "guard"],
-    ["NG33 the bleed check asks whether anything is scheduled: a pass in turns never leaves the learner a silence", "js/noise-guard.js", 'piano.soundsNow(TAIL_SEC));', 'piano.isSounding(TAIL_SEC));', "guard"]
+    ["NG33 the bleed check asks whether anything is scheduled: a pass in turns never leaves the learner a silence", "js/noise-guard.js", 'piano.soundsNow(TAIL_SEC));', 'piano.isSounding(TAIL_SEC));', "guard"],
+    ["NG34 a check whose note a piano Stop cut is judged like a whole one, and passes the room as clear", "js/noise-guard.js", "        if (cut && cut()) {\n", "        if (false) {\n", "guard"]
   ].map(([name, file, from, to, tests]) => ({
     name,
     file,
@@ -553,11 +554,10 @@ export const MUTANTS = {
   // The same, in the page: the frames the take may count, the check before a loop, the turns and the note.
   noiseui: [
     ["NGU1 the piano's frames go on to the mode and the highway", "js/app.js", '    if (G.creditable(P) || !(P?.loopActive || G.status === "checking")) return frame;', "    return frame;", "nobody singing"],
-    ["NGU2 no check before the loop", "js/app.js", '    if (G.status === "unchecked") {', "    if (false) {", "wired earphones"],
-    ["NGU3 the loop never plays in turns", "js/app.js", "    return G.wantsTurns();", "    return false;", "lands notes in its turns"],
+    ["NGU2 no check before the loop", "js/app.js", "    if (G.status === \"unchecked\") startBleedCheck(G, opts, stopped);\n", "", "wired earphones"],
+    ["NGU3 the loop never plays in turns", "js/app.js", "    return outrun() ? null : G.wantsTurns();", "    return outrun() ? null : false;", "lands notes in its turns"],
     ["NGU4 the learner is not told the loop is in turns", "js/app.js", "    note.hidden = !kind;", "    note.hidden = true;", "nobody singing"],
     ["NGU5 a hold the piano sounded into goes to the hold history", "js/app.js", "      if ((!showHold && ex.track !== \"singing\") || holdHadPiano(sec)) return;", "      if (!showHold && ex.track !== \"singing\") return;", "lands notes in its turns"],
-    ["NGU6 the loop plays the options read before the check", "js/app.js", "      const turns = await loopTurns(loop, pianoOptions(), onCheck);\n      if (!current()) return;\n      // Read once the check is over: an option changed during it (its\n      // hot-apply waited for the check too) is this loop's own\n      const opts = pianoOptions();\n", "      const early = pianoOptions();\n      const turns = await loopTurns(loop, early, onCheck);\n      if (!current()) return;\n      const opts = early;\n", "chosen during the check"],
     ["NGU7 Prepara tu espacio opens inside a folded card", "js/app.js", "    if (!state.guideOpen) $(\"#btn-toggle-guide\")?.click();\n", "", "opens the guide"],
     ["NGU8 the iPhone question and the room's note open together", "js/app.js", "    if (!G || state.view !== \"exercise\" || $(\"#ios-hear\")?.hidden === false) return \"\";", "    if (!G || state.view !== \"exercise\") return \"\";", "one card at a time"],
     ["NGU9 the folded note sits over the chord and mode menus", "css/styles.css", ".bleed-note.is-compact {\n  top: calc(var(--rail-t, 0.6rem) + 0.3rem);\n}", ".bleed-note.is-compact {\n}", "opens the guide"],
@@ -567,7 +567,7 @@ export const MUTANTS = {
     // scheduled; what would play over the check waits for it.
     ["NGU11 Start goes live only once the room's check is over", "js/app.js", "    if (!(await asked)) await loop;\n", "    await asked;\n    await loop;\n", "goes live at Start"],
     ["NGU12 an option changed during the check starts its loop over the check's note", "js/app.js", "    if (!G || !state.practice?.running) return false;\n", "    if (!G || !state.practice?.running) return false;\n    if (loop && G.status === \"checking\") return G.wantsTurns();\n", "chosen during the check"],
-    ["NGU13 a pass asked for during the check plays over its note", "js/app.js", "    if (!loop) {\n      await bleedCheckOver(G);\n      return false;\n    }\n", "    if (!loop) return false;\n", "a pass asked for during the check"],
+    ["NGU13 a pass asked for during the check plays over its note", "js/app.js", "    if (!loop) {\n      await bleedCheckOver(G);\n      return outrun() ? null : false;\n    }\n", "    if (!loop) return false;\n", "a pass asked for during the check"],
     ["NGU14 the iPhone question opens at Start, over the check's note that asks for silence", "js/app.js", "    (G ? bleedCheckOver(G) : Promise.resolve()).then(() => {\n", "    Promise.resolve().then(() => {\n", "after the room was heard"],
     // Codex on #111: a frame the take took out reached the pitch picture with no pitch, and the picture then
     // scored the engine's own reading, the piano's. Each side of the hand-off, broken alone.
@@ -576,6 +576,13 @@ export const MUTANTS = {
     // The merge train's question on the live check: the seconds sung before its verdict count for nothing
     ["NGU17 the check's frames reach the mode and the picture while no loop plays yet", "js/app.js", '    if (G.creditable(P) || !(P?.loopActive || G.status === "checking")) return frame;', "    if (G.creditable(P) || !P?.loopActive) return frame;", "earns nothing before the verdict"],
     // #104's CI on b1bbf67: the room's note stayed over the sound-paused banner, its buttons under "Restore sound"
+    // The full Chromium run on 668c490: with the loop after the check, a hot-apply settled before its options
+    // sounded, the Start's loop and the hot-apply's both started after the check, and Stop piano during the check
+    // left the loop to start after it. NGU6 (options read before the check) is retired: the Start's loop now yields
+    // to the hot-apply that a changed option always brings, so the options it read are never heard.
+    ["NGU19 the Start's loop still plays after the check when an option hot-applied during it asked for a newer one", "js/app.js", "    const outrun = () => stopped() || mine !== state.loopAsks;\n", "    const outrun = () => stopped();\n", "chosen during the check"],
+    ["NGU20 an option hot-applied during the check settles, and says applied, before its loop sounds", "js/app.js", "    const early = !!state.practiceStarting;\n", "    const early = true;\n", "chosen during the check"],
+    ["NGU21 Stop piano during the check leaves the loop to start after it", "js/app.js", "    const outrun = () => stopped() || mine !== state.loopAsks;\n", "    const outrun = () => mine !== state.loopAsks;\n", "Stop piano during the check"],
     ["NGU18 the room's note stays over the sound-paused banner", "css/styles.css", "#sound-blocked:not([hidden]) ~ #bleed-note,\n#sound-blocked:not([hidden]) ~ #ios-hear {\n  display: none;\n}\n", "", "one card at a time"]
   ].map(([name, file, from, to, grep]) => ({
     name,
@@ -2851,7 +2858,7 @@ export const MUTANTS = {
     ["MK76 past an hour today, each frame moves the level meter and nothing after it: the exercise itself hears nothing", "js/app.js", "      const frame = heardFrame(raw);\n      if (showHold) paintHoldReadout(frame);\n", "      const frame = heardFrame(raw);\n      if ((VTStorage.getDays()?.days?.[VTDays.dayKey()]?.sec || 0) > 3600) return;\n      if (showHold) paintHoldReadout(frame);\n", "no time limit"],
     ["MK77 the reference piano books every note it plays but none reaches the speakers (what a cap that mutes it would look like)", "js/piano.js", "      noteGain.connect(this.master);\n      noteEnvelope(noteGain.gain, t0, duration, velocity, sustain, holdFrom);\n", "      noteGain.connect(ctx.createGain());\n      noteEnvelope(noteGain.gain, t0, duration, velocity, sustain, holdFrom);\n", "no time limit"],
     ["MK78 the reference piano plays a loop's first pass and every later pass in silence, its books unchanged", "js/piano.js", "      const playOnce = () => {\n        if (!this.loopActive && plan.loop) return;\n", "      let passes = 0;\n      const playOnce = () => {\n        if (!this.loopActive && plan.loop) return;\n        this._mutedPass = passes++ > 0;\n", "no time limit", [{"file": "js/piano.js", "from": "      noteGain.connect(this.master);\n      noteEnvelope(noteGain.gain, t0, duration, velocity, sustain, holdFrom);\n", "to": "      noteGain.connect(this._mutedPass ? ctx.createGain() : this.master);\n      noteEnvelope(noteGain.gain, t0, duration, velocity, sustain, holdFrom);\n"}]],
-    ["MK79 past an hour today, the reference progression plays once instead of looping for the take", "js/app.js", "    const loop = playSelectedProgression(true, current, () => checking(true));\n", "    const loop = playSelectedProgression(!((VTStorage.getDays()?.days?.[VTDays.dayKey()]?.sec || 0) > 3600), current, () => checking(true));\n", "no time limit"],
+    ["MK79 past an hour today, the reference progression plays once instead of looping for the take", "js/app.js", "    const loop = playSelectedProgression(true, current, early ? () => checking(true) : null);\n", "    const loop = playSelectedProgression(!((VTStorage.getDays()?.days?.[VTDays.dayKey()]?.sec || 0) > 3600), current, early ? () => checking(true) : null);\n", "no time limit"],
     ["MK80 past an hour today, the exercise's mode is handed silence in place of each frame: the meter moves, the exercise hears nothing", "js/app.js", "        state.modeInstance?.onFrame?.(frame);\n", "        state.modeInstance?.onFrame?.((VTStorage.getDays()?.days?.[VTDays.dayKey()]?.sec || 0) > 3600 ? { ...frame, rms: 0, voiced: false, voiceFreq: 0, holdSec: 0 } : frame);\n", "no time limit"],
     ["MK81 past an hour today, the pitch highway and the range adapter are fed nothing: the voice line goes dark", "js/app.js", "      feedPitchFrame(frame, profile);\n      try {\n", "      if (!((VTStorage.getDays()?.days?.[VTDays.dayKey()]?.sec || 0) > 3600)) feedPitchFrame(frame, profile);\n      try {\n", "no time limit"],
     // MK82 to MK86: the fifth red team's, past the fourth round's checks (docs/48 section 11): a mode handed a copy

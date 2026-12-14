@@ -419,10 +419,12 @@ test.describe("the room on screen: the check's note, the setup guide, the iPhone
   });
 
   // An option changed during the check is hot-applied in the live take: its
-  // loop waits for the check too, and the loop plays the options as they are
-  // then. Wrong: the loop plays the mode chosen before the check while the
-  // menu shows the other one (NGU6), or the changed option's loop starts over
-  // the check's note, where the room is being heard (NGU12).
+  // loop waits for the check too, it is applied once that loop sounds, and
+  // the Start's own loop yields to it, as a newer loop replaces an older one
+  // at once when there is no check. Wrong: the Start's loop, in the mode
+  // chosen before the check, plays first (NGU19); the change settles, and
+  // says "applied", over the check (NGU20); its loop starts over the check's
+  // note, where the room is being heard (NGU12).
   test("a play mode chosen during the check is the loop's mode", async ({ page }) => {
     await openRecordingPlays(page);
     const before = await page.locator("#sel-play-mode").inputValue();
@@ -430,12 +432,41 @@ test.describe("the room on screen: the check's note, the setup guide, the iPhone
     await page.locator("#btn-practice-start").click();
     await page.waitForFunction(() => window.VTNoiseGuard.bleed.status === "checking", null, { timeout: 10000 });
     await page.selectOption("#sel-play-mode", other);
-    await page.waitForFunction(() => window.VTPiano.loopActive && window.VTNoiseGuard.bleed.status !== "checking", null, { timeout: 10000 });
+    // The change is applied once its loop sounds, after the check (NGU20: applied at once, over the check)
+    const settled = await page.evaluate(async () => {
+      const ok = await window.VTApp._hotApplyPromise;
+      return { ok, loop: !!window.VTPiano.loopActive, status: window.VTNoiseGuard.bleed.status };
+    });
+    expect(settled, "the hot-apply settles with its loop playing, the check over").toEqual({ ok: true, loop: true, status: "clear" });
     const played = await page.evaluate(() => window.__played.filter((p) => p.loop));
-    expect(played.length, "control: the loop started").toBeGreaterThanOrEqual(1);
     expect(await page.evaluate(() => window.__asked), "control: the mode was changed during the check").toEqual([{ id: "sel-play-mode", during: "checking" }]);
+    expect(played.length, `one loop: the Start's yields to the change (NGU19): ${JSON.stringify(played)}`).toBe(1);
     expect(played[0].oneNote, `the loop plays ${other}`).toBe(other === "oneNote");
     expect(played.filter((p) => p.during === "checking"), `no loop starts over the check's note: ${JSON.stringify(played)}`).toEqual([]);
+  });
+
+  // The take is live through the check, so the piano can be stopped while
+  // the check's note sounds. Stop piano is the learner's last word: no loop
+  // follows the check (NGU21), and a note cut short is not judged, or the
+  // room, heard with no piano in it, would pass as clear (NG34).
+  test("Stop piano during the check: no loop follows it, and the cut check is not judged", async ({ page }) => {
+    await openWith(page, "s2-solfege-chords", { bleedDb: BLEED_DBFS, cents: 0, sing: false });
+    await page.locator("#btn-practice-start").click();
+    await page.waitForFunction(() => window.VTNoiseGuard.bleed.status === "checking", null, { timeout: 10000 });
+    await page.locator("#btn-toggle-piano").click();
+    await page.locator("#btn-stop-piano").click();
+    const during = await page.evaluate(() => window.VTNoiseGuard.bleed.status);
+    expect(during, "control: Stop piano came during the check").toBe("checking");
+    await page.waitForFunction(() => window.VTNoiseGuard.bleed.status !== "checking", null, { timeout: 10000 });
+    // A loop would have started within a frame of the verdict; give it a moment it never needs
+    await page.waitForTimeout(500);
+    const after = await page.evaluate(() => ({
+      live: !!window.VTApp.getState().practiceLive,
+      loop: !!window.VTPiano.loopActive,
+      status: window.VTNoiseGuard.bleed.status,
+      reason: window.VTNoiseGuard.bleed.reason
+    }));
+    expect(after, "the take goes on, silent; the room is still unknown").toEqual({ live: true, loop: false, status: "unchecked", reason: "stopped" });
   });
 
   // ▶ (one pass) pressed during the check: its silence would cut the check's

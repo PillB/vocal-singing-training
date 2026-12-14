@@ -155,15 +155,16 @@ narrow ones (they are at 48 kHz).
 
 ## Tests and mutants
 
-- Node: `noise-guard` (18), `input-processing` (15), `resonance-band` (3),
+- Node: `noise-guard` (19), `input-processing` (15), `resonance-band` (3),
   `narrowband-calibration` (3), `noise-copy` (3), `chord-turns` (2). Set
-  `noise` in `qa/mutate.mjs`: 33 mutants, 33 killed (2.7 s each locally; its
+  `noise` in `qa/mutate.mjs`: 34 mutants, 34 killed (2.7 s each locally; its
   own CI job, since in the contracts step it took that step's estimate to
   12.8 of 25 minutes),
   one per processing flag, per loudness mode, per check rule, per band rule,
   the restored `sr < 16000` guard, the chord cockpit's layout in turns, and
-  the five found merging main (below).
-- Browser: `tests/noise-bleed.spec.js` (16). Set `noiseui`: the frame not
+  the five found merging main (below), and a check judged on a note a
+  piano Stop cut short (NG34).
+- Browser: `tests/noise-bleed.spec.js` (17). Set `noiseui`: the frame not
   taken out, no check, no turns, the note never shown, a hold the piano
   sounded into going to the hold history, the loop playing the options read
   before the check, the guide opening inside a folded card, the iPhone
@@ -173,7 +174,11 @@ narrow ones (they are at 48 kHz).
   iPhone question opening during the check, either side of the hand-off
   that keeps a taken-out frame off the pitch picture, and the check's own
   frames let through while no loop plays yet, and the room's note over the
-  sound-paused banner. 18 mutants, 18 killed (13 s each locally).
+  sound-paused banner, an option hot-applied during the check answering
+  before its loop sounds, the Start's older loop playing instead of the
+  newer one, and the deferred loop playing after a piano Stop. 20 mutants
+  (NGU6, the loop read before the check, retired: that code is gone and
+  NGU12 and NGU20 cover the same promise), 20 killed (13 s each locally).
 - Moved from the browser set to Node: the chord picture laid out without the
   turn and the chord lost as the loop goes into turns both survived the
   browser run. The on-pitch voice follows the app's own target, so it lands
@@ -277,6 +282,46 @@ the change, not a flake (rerun alone, same result):
   card wait under it, in CSS, however the banner was raised (a test sets
   its `hidden` directly). The noise-bleed card test now raises the banner
   over the note (NGU18).
+- **The full Chromium run on the fix (`668c490`): 2850 passed, 14
+  skipped, 9 failed** (54 min). Three were the banner above. One,
+  `rt2-p2-privacy-recipients:105`, fails the same way on the base `fdb367a`
+  (the privacy page named an email provider `wrangler.toml` leaves off) and
+  passes once #82's head `9b91ec79` is merged in, which fixes it: not this
+  change. Five were this change, all where the check now runs inside a live
+  take (`audio-regression:226`, `full-journey:199`, and three
+  `safari-mobile-recovery` tests at :354, :490 and :529). Observed root
+  causes, one per path:
+  - An option changed during the check (`_hotApplyPromise`) took the early
+    answer meant for Start and reported "applied" as the check's note was
+    scheduled, 1.7 s before its loop sounded; a caller that then read the
+    loop saw none. Only a Start takes the early answer now
+    (`state.practiceStarting`); a hot-apply settles when its loop sounds
+    (NGU19).
+  - The Start's loop and the hot-applied one both waited for the check and
+    both played after it, the older last, so the loop played the mode the
+    learner had just changed away from. Without a check a newer request
+    replaces the older loop at once; now only the newest request plays
+    after the check (`state.loopAsks`, NGU20).
+  - A piano Stop (Stop piano, Auto unticked) during the check stopped the
+    note, but the loop waiting for the verdict played after it anyway, and
+    the check judged a room from a note cut short: silence after the Stop
+    reads as a clear room. The deferred loop now yields to a Stop
+    (`VTPiano._stopGen`, NGU21), and a check whose note was cut is not
+    judged: the room goes back to unchecked ("stopped"), so the next loop
+    checks again (`cut`, NG34; the same silent room with the note whole is
+    clear).
+  - The test at :354 counted the drill's four piano waits only while Start
+    was still starting. The fourth, the piano's own before the loop's first
+    pass, now comes in the live take after the check (route A above), so
+    the counter never reached 4 and the test held nothing: it now counts
+    from Start until the loop plays, live or not. Its assertion (nothing
+    plays after the Stop) is unchanged.
+  Routes compared for the first three: *(selected)* keep Start's early
+  answer for Start alone and make every later request settle on its own
+  sound; *rejected*: give every caller the early answer and teach the tests
+  to wait for the loop, since "applied" would then not mean "heard", and a
+  learner who changes the mode during the check would hear the old one.
+  All five pass on the fix, with the 17 noise-bleed tests.
 - **The pitch picture scored the piano** (found by Codex reviewing #111,
   traced by the score-integrity thread). `pianoTakenOut` handed the picture
   frames with no pitch, but `pushFrame` scores the engine's own reading

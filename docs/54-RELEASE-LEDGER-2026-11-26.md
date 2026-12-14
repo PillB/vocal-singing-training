@@ -2010,6 +2010,21 @@ the check in a noisy room holds nothing as the verdict lands (the picture
 note and the iPhone card now wait under the banner (NGU18).
 marketing-claims' fake microphone now keeps the check's silence, and its
 `hears` waits for the check before it asserts the loop.
+The full Chromium run on that fix (668c490): 2850 passed, 14 skipped, 9
+failed. Three were the banner. One (rt2-p2-privacy-recipients:105) fails
+the same way on fdb367a and passes with #82's 9b91ec79 merged in. Five
+were this change, where the check runs inside a live take: an option
+changed during the check took Start's early answer and reported
+"applied" 1.7 s before its loop sounded (only Start takes it now, NGU19);
+the Start's loop and the newer hot-applied one both played after the
+check, the older last (only the newest request plays now, NGU20); and a
+piano Stop during the check was followed by the loop anyway, with the
+room judged on the cut note, whose silence reads as clear (the loop
+yields to the Stop, NGU21, and a cut check goes back to unchecked, NG34).
+The safari test at :354 counted the drill's piano waits only while Start
+was starting; the fourth now comes in the live take, so it counts until
+the loop plays. NGU6 is retired: its code is gone, and NGU12 and NGU20
+cover its promise.
 
 Aesthetic passes found two more problems, both now fixed and tested. On a
 phone, the iPhone question covered Stop and opened together with the note;
@@ -2022,9 +2037,10 @@ Local results:
 - 12 focused browser spec files after that merge (noise, resonance, audio
   regression, every class lesson): 152 pass, 0 fail, 0 skipped; earlier,
   28 files: 353 pass.
-- Set `noise`: 33/33 mutants killed (2.7 s each).
-- Set `noiseui`: 10/10 mutants killed (17 s each).
-- Set `lint`: every mutant killed, L88 (the noise job) included.
+- Set `noise`: 34/34 mutants killed (1.75 s each).
+- Set `noiseui`: 20/20 mutants killed (13 s each).
+- Set `promises-time-2`: 15/15 killed, with MK79 and MK83 re-anchored.
+- Set `lint`: 146/146 killed, L88 (the noise job) included.
 - Lint and complexity pass, and the baseline shrank.
 
 Unverified gates: the level at the ear and real bleed on Pablo's phones

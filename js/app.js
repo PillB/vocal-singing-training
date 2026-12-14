@@ -4589,26 +4589,41 @@
   async function loopTurns(loop, opts, onCheck) {
     const G = bleedGuard();
     if (!G || !state.practice?.running) return false;
+    const stopped = pianoStoppedSince();
+    // Only the newest request plays once the check is over, as a newer one replaces an older loop at once without
+    // a check: a Start's loop yields to the option hot-applied during its check
+    const mine = (state.loopAsks = (state.loopAsks || 0) + 1);
+    const outrun = () => stopped() || mine !== state.loopAsks;
     // A pass asked for during the check waits for it: its silence would cut the check's note, and its chord be heard as the room
     if (!loop) {
       await bleedCheckOver(G);
-      return false;
+      return outrun() ? null : false;
     }
-    if (G.status === "unchecked") {
-      const probe = bleedProbeNotes(opts);
-      // A check that failed leaves the room unknown: in turns, never a loop waiting on it for ever
-      G.check({ piano: VTPiano, freqs: probe.freqs, velocity: probe.velocity, gain: state.practice.gainFor?.() ?? null }).catch((e) => {
-        console.warn("[VT] room check failed", e);
-        G.reset("unsure");
-      });
-    }
+    if (G.status === "unchecked") startBleedCheck(G, opts, stopped);
     // The take goes live as the check's note is scheduled (onCheck); this loop,
     // or a hot-applied one, starts once the room was heard
     if (G.status === "checking") {
       onCheck?.();
       await bleedCheckOver(G);
     }
-    return G.wantsTurns();
+    // The piano stopped during the check (Stop piano, Auto unticked), or a newer request came: not this one (null)
+    return outrun() ? null : G.wantsTurns();
+  }
+
+  /** Whether the piano was stopped (VTPiano.stopAll) since this was asked. */
+  function pianoStoppedSince() {
+    const at = VTPiano._stopGen;
+    return () => VTPiano._stopGen !== at;
+  }
+
+  /** The check before the loop: the loop's first chord, as hard as it plays; a note cut by a Stop is not judged (`cut`). */
+  function startBleedCheck(G, opts, cut) {
+    const probe = bleedProbeNotes(opts);
+    // A check that failed leaves the room unknown: in turns, never a loop waiting on it for ever
+    G.check({ piano: VTPiano, freqs: probe.freqs, velocity: probe.velocity, gain: state.practice.gainFor?.() ?? null, cut }).catch((e) => {
+      console.warn("[VT] room check failed", e);
+      G.reset("unsure");
+    });
   }
 
   /** Resolves once no check is under way: its verdict, a Stop or another microphone ended it. */
@@ -4807,7 +4822,7 @@
       }
       // A loop under a live microphone: does it hear the piano? (checked once per exercise)
       const turns = await loopTurns(loop, pianoOptions(), onCheck);
-      if (!current()) return;
+      if (!current() || turns === null) return;
       // Read once the check is over: an option changed during it (its
       // hot-apply waited for the check too) is this loop's own
       const opts = pianoOptions();
@@ -5209,11 +5224,14 @@
    * heard (pianoTakenOut), and the loop follows the check on its own.
    */
   async function playLoopAndSee(current) {
+    // Only a Start takes the early answer, to go live; an option hot-applied
+    // (or the keep-alive) answers once its loop sounds, so "applied" means heard
+    const early = !!state.practiceStarting;
     let checking;
     const asked = new Promise((resolve) => {
       checking = resolve;
     });
-    const loop = playSelectedProgression(true, current, () => checking(true));
+    const loop = playSelectedProgression(true, current, early ? () => checking(true) : null);
     loop.then(
       () => checking(false),
       () => checking(false)

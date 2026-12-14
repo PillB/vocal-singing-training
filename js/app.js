@@ -13083,6 +13083,7 @@
     resetSessionPractice,
     openExercise: forceOpenExercise,
     whenRuntime,
+    cancelPendingOpen,
     setView,
     tourShow,
     loopDrewPanel,

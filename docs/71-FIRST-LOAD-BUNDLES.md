@@ -240,13 +240,14 @@ Not measured, rejected on their face:
   runtime, its wait, its failure and skew words, the one wait shared with an
   exercise, the `#tipo-de-voz` address without a tour over it; the report
   control drawn whole, its wait, failure and skew, its fetch after the
-  runtime and never for Save-Data before a press; the Spanish catalog lines
+  runtime and never for Save-Data before a press, and a press once it has
+  come still dropping a finder that waits; the Spanish catalog lines
   before the runtime and the Spanish steps after it.
   `tests/node/exercise-catalog.test.mjs` holds the catalog file to the locale
   file, and `tests/node/report-entry.test.mjs` the control's rules to the
   dialog's.
 - Mutants in `qa/mutate.mjs` (sets `lint` and `boot`): BB1-BB12, RL1-RL10,
-  EC1-EC3, PB1-PB4, PS1-PS2, BH1-BH5, MR1-MR3, D89-D119. A browser mutant that edits a
+  EC1-EC3, PB1-PB4, PS1-PS2, BH1-BH5, MR1-MR3, D89-D121. A browser mutant that edits a
   bundle member rebuilds the bundles before its tests and after (`needsRebuild`),
   and so does the macOS WebKit check that runs SL1 on its own
   (`qa/check-safari-selector.sh`, through `plantMutant`).

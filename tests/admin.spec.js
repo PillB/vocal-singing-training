@@ -1465,22 +1465,35 @@ test.describe("Admin safeguards", () => {
     const page = await openAdmin(adminCtx, worker, admin);
     await lookUp(page, "amiga@example.com");
     const row = () => page.locator("[data-testid=grants-table] tbody tr").first();
+    // The worker refuses a missing or short reason too, so what the page shows
+    // cannot tell its own check from the worker's: count what it sends.
+    let revokes = 0;
+    page.on("request", (request) => {
+      if (request.url().endsWith("/v1/admin/grants/revoke")) revokes += 1;
+    });
 
     const cancelled = answerAdminDialogs(page, { reason: null });
     await row().getByRole("button", { name: "Quitar acceso" }).click();
     await expect.poll(() => cancelled.prompt).toContain("amiga@example.com");
     await expect(row()).toHaveAttribute("data-status", "active");
+    // Cancel is a change of mind, not a reason that was too short.
+    await expect(page.locator("#lookup-result")).not.toContainText("motivo de al menos 3 letras");
+    expect(revokes, "cancel sends nothing").toBe(0);
 
     answerAdminDialogs(page, { reason: " a " });
     await row().getByRole("button", { name: "Quitar acceso" }).click();
     await expect(page.locator("#lookup-result")).toContainText("motivo de al menos 3 letras");
     await expect(row()).toHaveAttribute("data-status", "active");
+    expect(revokes, "a reason under three letters is not sent").toBe(0);
+    // One "too short" line, for the short reason; the cancel before it added none.
+    await expect(page.locator("#lookup-result .admin-message", { hasText: "motivo de al menos 3 letras" })).toHaveCount(1);
     const still = await worker.call("POST", "/v1/admin/account", { token: adminToken, body: { email: "amiga@example.com" } });
     expect(still.body.grants[0].status).toBe("active");
 
     answerAdminDialogs(page, { reason: "Terminó la beta" });
     await row().getByRole("button", { name: "Quitar acceso" }).click();
     await expect(page.locator("#lookup-result")).toContainText("se quitó el acceso");
+    expect(revokes, "control: a real reason is sent, once").toBe(1);
     const audit = page.locator("[data-testid=account-audit]");
     await expect(audit).toContainText("Registro de acciones");
     await expect(audit.locator("li").first()).toContainText("admin@example.com: quitó Pro");

@@ -26,6 +26,14 @@
  *    opening over the page the visitor went to meanwhile;
  *  - a finder that fails, or is of another build, said as an exercise's failure, or not said at all;
  *  - the intro tour started while the finder an address asked for is on its way.
+ *
+ * The report dialog (js/reports.js) is a bundle of its own, fetched after the runtime (js/report-entry.js). Wrong
+ * behaviours rejected there:
+ *  - the footer's report control drawn as a bare button until the dialog has come;
+ *  - a press before then that does nothing, waits in silence, or fails or meets another build in silence or in an
+ *    exercise's words;
+ *  - the dialog fetched beside the runtime an exercise waits for, never fetched until a press, or fetched for a
+ *    visitor who asked to save data before anything needs it.
  */
 const { test, expect } = require("@playwright/test");
 
@@ -91,6 +99,29 @@ async function visitor(browser, { tour = false, saveData = false } = {}) {
 // A result kept by an earlier test (js/storage.js), as the finder's own spec keeps one
 const STORED_BARITONE = { status: "labelled", candidates: ["baritone", "bass"], confidence: "low", band: { low: 45, high: 65 }, center: 52, sung: true, shiftAt: 62.5, zone: "midLow", at: Date.UTC(2026, 9, 1, 12) };
 const FINDER = "#vtype";
+const REPORTS = "**/js/bundles/reports.js*";
+const REPORT_CONTROL = ".app-footer [data-vt-report]";
+
+/** The report dialog's bundle in the test's hands, as visitor() has the runtime's. */
+async function reportsRoute(page) {
+  const reports = { asked: 0, mode: "hold", open: null };
+  const gate = new Promise((r) => (reports.open = r));
+  reports.release = () => reports.open();
+  reports.refuse = () => (reports.mode = "refuse");
+  reports.pass = () => {
+    reports.mode = "pass";
+    reports.open();
+  };
+  await page.route(REPORTS, async (route) => {
+    reports.asked++;
+    if (reports.mode === "refuse") return route.abort("failed");
+    if (reports.mode === "hold") await gate;
+    return route.continue();
+  });
+  return reports;
+}
+
+const reportOpen = (page) => page.evaluate(() => !!window.VTReports?.isOpen?.());
 
 const view = (page) => page.evaluate(() => window.VTApp.getState().view);
 const toastText = (page) => page.evaluate(() => (document.getElementById("toast")?.hidden === false ? document.getElementById("toast").textContent.trim() : ""));
@@ -362,5 +393,93 @@ test("an address that opens the voice finder opens it once the runtime comes, an
   await expect(page.locator(FINDER)).toBeVisible({ timeout: 10000 });
   await page.waitForTimeout(1000);
   await expect(page.locator("#tour-root"), "nor over it").toBeHidden();
+  await ctx.close();
+});
+
+test("the report control is drawn whole before its dialog has come; a press says the form is opening, then opens it", async ({ browser }) => {
+  const { ctx, page } = await visitor(browser);
+  const reports = await reportsRoute(page);
+  await page.goto(BASE + "/", { waitUntil: "domcontentloaded" });
+  await ready(page);
+  expect(await page.evaluate(() => !!window.VTReports), "control: the dialog has not run (the runtime it follows is held)").toBe(false);
+  expect(reports.asked, "nor been asked for").toBe(0);
+  const control = page.locator(REPORT_CONTROL);
+  await expect(control).toHaveText("Reportar un problema");
+  const look = await control.evaluate((b) => {
+    const cs = getComputedStyle(b);
+    return { height: b.getBoundingClientRect().height, underline: cs.textDecorationLine, border: cs.borderTopWidth, bg: cs.backgroundColor };
+  });
+  expect(look, "a link in the footer's line, with the site's 44 px floor, before js/reports.js styles it").toEqual({ height: 44, underline: "underline", border: "0px", bg: "rgba(0, 0, 0, 0)" });
+  await control.click();
+  await expect.poll(() => toastText(page), { message: "the page says the form is on its way", timeout: 3000 }).toBe("Abriendo el formulario de reporte…");
+  expect(await reportOpen(page), "not opened before it has come").toBe(false);
+  expect(reports.asked, "the press asks for it").toBe(1);
+  reports.release();
+  await expect.poll(() => reportOpen(page), { message: "the press opens it once it has come", timeout: 10000 }).toBe(true);
+  await expect.poll(() => toastText(page), { message: "the opening word goes with it" }).not.toBe("Abriendo el formulario de reporte…");
+  expect(await page.evaluate(() => document.querySelector(".vt-report-overlay")?.lang), "in the page's language").toBe("es");
+  await ctx.close();
+});
+
+test("a report dialog that fails to arrive says so in its own words; the next press asks again and opens it", async ({ browser }) => {
+  const { ctx, page } = await visitor(browser);
+  const reports = await reportsRoute(page);
+  reports.refuse();
+  await page.goto(BASE + "/", { waitUntil: "domcontentloaded" });
+  await ready(page);
+  await page.locator(REPORT_CONTROL).click();
+  await expect.poll(() => toastText(page)).toBe("No se pudo abrir el formulario de reporte. Revisa tu conexión y vuelve a intentarlo.");
+  expect(await reportOpen(page)).toBe(false);
+  const asked = reports.asked;
+  reports.pass();
+  await page.locator(REPORT_CONTROL).click();
+  await expect.poll(() => reportOpen(page), { timeout: 10000 }).toBe(true);
+  expect(reports.asked, "asked again").toBe(asked + 1);
+  await ctx.close();
+});
+
+test("the report dialog is fetched after the runtime has come, and for a visitor saving data only on a press", async ({ browser }) => {
+  const { ctx, page, runtime } = await visitor(browser);
+  const reports = await reportsRoute(page);
+  runtime.pass();
+  reports.pass();
+  await page.goto(BASE + "/", { waitUntil: "domcontentloaded" });
+  await ready(page);
+  await page.waitForFunction(() => !!window.VTReports, null, { timeout: 15000 });
+  const t = await page.evaluate(() => {
+    const at = (re) => performance.getEntriesByType("resource").find((e) => re.test(e.name));
+    return { runtime: at(/bundles\/practice\.js/).responseEnd, reports: at(/bundles\/reports\.js/).startTime };
+  });
+  expect(t.reports, "asked for once the runtime had arrived, not beside it").toBeGreaterThanOrEqual(t.runtime);
+  expect(reports.asked, "without a press").toBe(1);
+  await ctx.close();
+
+  const saving = await visitor(browser, { saveData: true });
+  const kept = await reportsRoute(saving.page);
+  kept.pass();
+  await saving.page.goto(BASE + "/", { waitUntil: "domcontentloaded" });
+  await ready(saving.page);
+  await saving.page.waitForTimeout(2500);
+  expect(kept.asked, "nothing fetched before it is needed").toBe(0);
+  await saving.page.locator(REPORT_CONTROL).click();
+  await expect.poll(() => reportOpen(saving.page), { timeout: 10000 }).toBe(true);
+  expect(kept.asked, "a press fetches it").toBe(1);
+  await saving.ctx.close();
+});
+
+test("a report dialog of another build than the page runs nothing and says to reload", async ({ browser }) => {
+  const { ctx, page } = await visitor(browser);
+  let sent = null;
+  await page.route(REPORTS, async (route) => {
+    const text = await (await route.fetch()).text();
+    sent = (text.match(/\["reports"\]="([0-9a-f]{16})"/) || [])[1] || null;
+    return route.fulfill({ status: 200, contentType: "text/javascript; charset=utf-8", body: sent ? text.split(sent).join("ffffffffffffffff") : text });
+  });
+  await page.goto(BASE + "/", { waitUntil: "domcontentloaded" });
+  await ready(page);
+  await page.locator(REPORT_CONTROL).click();
+  await expect.poll(() => toastText(page)).toBe("La app se actualizó. Recarga la página para reportar un problema.");
+  expect(await page.evaluate(() => !!window.VTReports), "none of it ran").toBe(false);
+  expect(sent, "control: the dialog as the server has it is of the page's build, so the rewrite is what skews it").toBe(await page.evaluate(() => window.VTBuild.core));
   await ctx.close();
 });

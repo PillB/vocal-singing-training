@@ -37,6 +37,8 @@ import "./events.test.mjs";
 // `node --test workers/entitlements/test` skipped it; the guard in
 // config.test.mjs (from #26) caught that on the merge.
 import "./layouts.test.mjs";
+// The voice-type finder's live calibration (src/voice-calibration.js).
+import "./voice-calibration.test.mjs";
 import "./reports.test.mjs";
 import "./complaints.test.mjs";
 import "./scrub-killers.test.mjs";
@@ -137,3 +139,6 @@ import "./billing-authority.test.mjs";
 // Wilson intervals checked against published values. docs/68.
 import "./reconcile.test.mjs";
 import "./revenue.test.mjs";
+// The 30-second cache in front of the public ?probe=1 (src/probe-cache.js):
+// a repeat call spends no binding, and a failure is reported once the window ends.
+import "./probe-cache.test.mjs";

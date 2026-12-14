@@ -621,6 +621,68 @@ test("plans are published for the set runner", () => {
 
 /* —— Through the real detector —— */
 
+/* —— The anchors the worker serves (docs/66 §17) —— */
+
+/** The literature's anchors with some moved, as the worker would serve them. */
+function served(change, version = 1) {
+  const anchors = plain(T.ANCHORS);
+  change(anchors);
+  return { ok: true, version, anchors };
+}
+
+test("the scores read the served anchors, and a hand-picked type keeps the literature's usual range", () => {
+  // Wrong behaviour: a served calibration taken and never read (scoreTypes on ANCHORS), or read by the hand-picked
+  // types too, whose "typical range" is the literature's. Tenor moved to low 46, centre 55, high 67: a voice on
+  // exactly those notes fits tenor perfectly, gauss(0) = 1 on every cue.
+  const M = load();
+  const inp = { low: 46, high: 67, center: 55, centerFromBand: false, brk: null, speak: null };
+  assert.ok(M.scoreTypes(inp)[2].fit < 0.9, "control: against the literature the fit is short of 1");
+  assert.equal(M.calibrate(served((a) => ((a.low[2] = 46), (a.center[2] = 55), (a.high[2] = 67)))), true);
+  assert.equal(M.scoreTypes(inp)[2].fit, 1);
+  assert.deepEqual(plain(M.anchors().low), [41, 45, 46, 53, 55, 57]);
+  assert.deepEqual(plain(M.ANCHORS.low), [41, 45, 48, 53, 55, 57], "the literature's own stay as they are");
+  assert.deepEqual(plain(M.manual("tenor").band), { low: 48, high: 69 });
+});
+
+test("the agreement rule reads the served anchors too: a low note 9.5 semitones under the literature's bass is named once bass moves down 3", () => {
+  // Wrong behaviour: the fit on the served anchors and the agreement rule on the literature's, so the two disagree.
+  // Low 31.5 is 9.5 under bass's 41 (past 3 sigmas of 3) and 6.5 under a served 38.
+  const m = { low: 31.5, high: 62, song: { p50: 50 }, shift: null, speak: null };
+  const M = load();
+  assert.equal(M.classify(ADULT, m, null, 0).status, "unclear", "control: the literature names nothing");
+  M.calibrate(served((a) => (a.low[0] = 38)));
+  const r = M.classify(ADULT, m, null, 0);
+  assert.equal(r.status, "labelled");
+  assert.equal(r.candidates[0], "bass");
+});
+
+test("a served set with any anchor past three semitones, or of another shape, is refused whole and the literature's come back", () => {
+  // Wrong behaviour: a worker answer that is wrong, tampered with or from a later version moves the finder past
+  // the trust region the worker promises, or a refused one leaves the last calibration standing.
+  const M = load();
+  assert.equal(M.CALIBRATION_TRUST_ST, 3);
+  assert.equal(M.calibrate(served((a) => (a.low[2] = 45))), true, "control: three semitones is taken");
+  assert.equal(M.anchors().low[2], 45);
+  assert.equal(M.calibrate(served((a) => (a.low[2] = 44.5))), false, "three and a half is not");
+  assert.deepEqual(plain(M.anchors()), plain(M.ANCHORS), "and the literature's are back, not the last taken");
+  const bad = [
+    null,
+    {},
+    { version: 1 },
+    served(() => {}, 2),
+    served((a) => delete a.speak),
+    served((a) => a.brk.pop()),
+    served((a) => (a.high[5] = "79")),
+    served((a) => (a.center[0] = null)),
+    served((a) => (a.low[1] = Number.NaN))
+  ];
+  for (const body of bad) {
+    M.calibrate(served((a) => (a.low[2] = 45)));
+    assert.equal(M.calibrate(body), false, JSON.stringify(body));
+    assert.deepEqual(plain(M.anchors()), plain(M.ANCHORS), JSON.stringify(body));
+  }
+});
+
 test("detector: a baritone and a soprano sung as audio reach the same answers", () => {
   const Sim = require("../helpers/pitch-sim.js");
   let clock = 0;
@@ -660,4 +722,42 @@ test("detector: a baritone and a soprano sung as audio reach the same answers", 
     assert.equal(m.shift.consistent, true, `${id}: shift heard both ways`);
     assert.equal(T.classify(ADULT, m, null, 0).candidates[0], id);
   }
+});
+
+/* —— The range against other people's tests (docs/66 §19) —— */
+
+test("range standing: a range sits in the bin above each bound, and 'held less' never rounds up", () => {
+  // Hand-written from the Perfect Pitch blog (8,867 tests, 2026): <12 ST 24.4 %, 12–18 29.3 %, 18–24 22.0 %,
+  // 24–30 16.6 %, 30+ 7.7 %.
+  const at = (low, high, status = "labelled") => plain(T.rangeStanding({ status, band: { low, high } }));
+  assert.deepEqual(at(50, 68), { n: 18, below: 53, share: 22, tests: 8867, year: 2026 }, "18 ST is the 1.5–2 octave bin; 24.4 + 29.3 = 53.7 held less");
+  // Wrong: a bound read as inclusive puts exactly 1.5 octaves with the 1–1.5 group.
+  assert.notEqual(at(50, 68).below, 24, "18 ST must not read as 1–1.5 octaves");
+  // Wrong: 53.7 rounded to 54 claims "wider than at least 54 %", more than the data shows.
+  assert.notEqual(at(50, 68).below, 54, "the share that held less is rounded down");
+  assert.deepEqual(at(50, 67), { n: 17, below: 24, share: 29, tests: 8867, year: 2026 });
+  assert.deepEqual(at(48, 78), { n: 30, below: 92, share: 8, tests: 8867, year: 2026 }, "30 ST is the top bin: 92.3 % held less");
+  assert.deepEqual(at(55, 66), { n: 11, below: 0, share: 24, tests: 8867, year: 2026 }, "under an octave: nobody is known to hold less");
+  // The span is the one the result shows (rounded notes), not the raw one: 50.4–67.6 reads as C3–G♯4, 18 semitones.
+  assert.equal(at(50.4, 67.6).n, 18, "the span must match the notes on the result");
+  assert.equal(at(50.4, 67.6).below, 53);
+});
+
+test("range standing: only a measured, adult-mixed range is compared", () => {
+  const band = { low: 50, high: 68 };
+  for (const status of ["labelled", "unclear"]) assert.ok(T.rangeStanding({ status, band }), `${status} keeps a fair comparison`);
+  // Wrong: a hand-picked type was never measured; a voice under 16 is compared with a mostly adult sample.
+  for (const status of ["manual", "developing", "insufficient"]) assert.equal(T.rangeStanding({ status, band }), null, `${status} has no comparison`);
+  assert.equal(T.rangeStanding({ status: "labelled", band: { low: 50, high: 54 } }), null, "less than a placeable band has no comparison");
+  // Through the real classifier: an adult baritone gets one, the same voice under 16 does not.
+  const p = V.SINGERS.baritone;
+  assert.ok(T.rangeStanding(answer(p)), "an adult baritone's result is compared");
+  assert.equal(T.rangeStanding(answer(p, { age: "u16", training: "none" })), null, "an under-16 result is not");
+});
+
+test("range standing: the reference bins are the published ones and cover everyone", () => {
+  const bins = plain(T.RANGE_REFERENCE.bins.map(([b, s]) => [b === Infinity ? "inf" : b, s]));
+  assert.deepEqual(bins, [[12, 24.4], [18, 29.3], [24, 22], [30, 16.6], ["inf", 7.7]]);
+  const total = T.RANGE_REFERENCE.bins.reduce((a, [, s]) => a + s, 0);
+  assert.ok(Math.abs(total - 100) < 0.05, `shares sum to ${total}`);
 });

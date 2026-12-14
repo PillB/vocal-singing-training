@@ -71,6 +71,18 @@ into an efficacy claim. Test both valid input and each representative drift.
 Research links and historical editions need periodic rechecking; a broken
 external score link is not permission to substitute a copyrighted arrangement.
 
+Open each round with a short preamble (what you will change, which routes you
+compared, what you expect to fail) and close it with a retrospective (what did
+fail, the root cause, and which similar code shares that cause). Front-run
+issues: before editing, search the tree for other copies of the defect and fix
+or list them together in one change. Every script, check and CI step you add
+must fail verbose: name the input, the expected and the observed value, and
+the next step, so a red run is diagnosable from its log alone (example:
+`tests/helpers/live-release.mjs` lists every attempt's reason when the deployed
+site never matches). Weigh quality-of-life in the user flow as an expert UX
+reviewer would: copy a learner can act on, no step that asks for what the app
+does not provide, and timings that match what the screen counts.
+
 ## Falsifiable test contract — every task and every round
 
 Before writing a fix, define a test oracle with **(a) expected correct behavior,
@@ -151,6 +163,28 @@ inventory of visible and folded content plus bounding boxes, stacking context,
 hit-test element, clipping/overlap, focus path, state transitions and timed
 animation frames. All 60 current exercises must appear in the coverage matrix;
 avoid claiming 36-exercise reports cover later additions.
+
+## Learner copy
+
+Everything a learner reads (UI strings in `js/i18n.js`, exercise text in `js/exercises-data.js` and
+`js/exercises-locale-es.js`, mode cues, the voice-type finder, error and empty states) follows
+`docs/21-COPY-INVENTORY.md` (its meta-language ban list included) and these rules, in Spanish and English:
+
+- Write whole sentences in plain words, the way a teacher would say them. Short lines are fine. A run of
+  three or more clipped sentences ("Breathe in. Hold it. Let go.") reads as machine-written, and so does a
+  verbless fragment where a sentence fits.
+- Avoid the shapes that read as machine-written: the contrast frame ("not X, but Y", "X isn't A, it's B",
+  "X, not Y.", "no es X, sino Y", "X, no un Y."), "it's not about", the rule-of-three list used for rhythm
+  ("Ask, listen, reflect"), stacked intensifiers, and headline wording. Say what to do and why, once.
+- Name things the learner can see or do, and leave out internal ids, tool names and developer voice.
+- A line with a length limit (the catalogue row's 64 characters, a pill, a button) still gets a sentence:
+  shorten the idea and keep the grammar.
+
+`node qa/check-copy-style.mjs` (run by `tests/node/copy-style.test.mjs` in `npm run test:core`) fails on new
+copy in the contrast, "not about" and staccato shapes. Copy written before the gate is listed in
+`qa/copy-style-baseline.json`; the baseline only shrinks (`--prune-baseline` drops fixed copy and adds none).
+The gate matches patterns and misses the rest of the list above, so every review of copy also reads it
+against these rules. Mutants COPY1–COPY4 (`ops` set) keep the gate honest.
 
 ## Automated gates
 
@@ -414,3 +448,32 @@ starts, and preserve ongoing recordings. No resetting urgency counter or claim
 that a drill score proves retained singing skill. Test old persisted sequences
 against newer curriculum before overlaying teaching cues. Falsifiable tests,
 independent QA and the complexity ceiling above apply to every round.
+
+## Expert review, falsifiability and three-round escalation
+
+For every feature and meaningful decision, ask whether it is production-ready and what the best relevant expert would reject about the choice, based on current primary sources or the preponderance of evidence. Research online, identify the feasible evidence-based benchmark, compare alternatives, and reject avoidable inferior choices. Prioritize scientific and methodological validity, state-of-the-art techniques, intuitive flows, accessibility and quality-of-life features. State every trade-off and every unverified gate to the user; never silently absorb one.
+
+After three failed fix rounds, stop the current approach: refresh the source SHA and evidence, reconsider the architecture and competing hypotheses, group similar bugs by shared cause, and choose a revised route before another patch. Subsequent reviews focus on newly modified code and affected interfaces, retaining full regression gates. Never equate a green retry or a small benchmark with production readiness.
+
+For every task and every round, define a positive oracle and specific wrong-behavior counterexample; tautological tests are harmful. Execute and record:
+
+```sh
+npm run lint                 # chore(lint): modified cyclomatic complexity <= 15
+npm run test:core
+node qa/mutate.mjs lint
+# Run affected Playwright specs and corresponding mutation sets.
+```
+
+Classify CI failures as baseline failure, mutant survival, anchor drift, infrastructure failure or deadline exhaustion. Record exact command, SHA, test and browser version, expected versus observed outcome, timings, and traces. Wait for observable async conditions rather than assumed callback order; control network responses for race tests. Before merging, reconcile both parents' source changes, rebuild content-addressed assets, verify mutation inventory and budget, simulate missing/renamed inputs, stale caches and mixed-version clients. Never force a click, skip a required test, enlarge complexity debt, or silently weaken a security assertion to obtain green CI.
+
+## Post-merge generated-asset preflight (PR #84)
+
+When a source file, bundle configuration, pinned compiler, or base branch changes, reconcile source code first and discard stale generated output; never hand-edit or cherry-pick minified bundle fragments as the final build. With a full-history checkout of the exact integrated source SHA, run `npm ci --ignore-scripts`, then `npm run assets:bump`. Inspect **all** resulting pages (including standalone consumers and nested pages), bundle stamps, and the asset manifest. Run the bump again and confirm no additional byte changes; run `npm run lint`, `node --test tests/node/build-bundles.test.mjs tests/node/asset-versions.test.mjs`, `npm run test:core`, the affected browser suites and corresponding mutation sets. Record the exact SHA and exit status. A passing branch check does not transfer to a newer synthetic merge commit. Preserve and investigate the first failing output; do not rerun stale commits as a substitute for new CI. A build-only repair must prove the stale-source negative control and regenerated positive control, not just matching hand-written hashes.
+
+## CI completion and independent diagnostics
+
+Never skip, disable, quarantine, or count an unexplained cancelled/failed test as a pass to get green CI. A required check that is skipped can be treated as successful by GitHub; see https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/troubleshooting-required-status-checks . Independent suites must run without another suite's success as a prerequisite; each mutation set must first establish its own unmutated baseline. The `ci-completion` job checks every mandatory PR job family's result even after failures. Require this check in branch protection (verify administratively; do not assume a workflow alone configures protection), and inspect every matrix child on the final SHA. Nightly/manual sweeps, wide mutations and preview remain separate release evidence. Run `node --test tests/node/ci-completion.test.mjs`, lint and full core, and plant a skipped dependency or missing gate. Any unexpected skip, cancellation, missing job, infrastructure failure or stale SHA remains a release blocker. Group similar failures and preserve logs before rerunning. Trade-off: failed PRs consume more runner minutes but surface independent defects in one round.
+
+## Hosted runner setup versus execution (PR #84)
+
+Classify cancellations by step duration and logs. Keep mutation execution bounded at 25 minutes and reserve separate setup/cleanup budgets; retain every mutant and its original command across partitions. Never add arbitrary mirrors or disable signature checks. Use actual start, ledger and focus oracles for elapsed-practice tests; retain frame replay for animation/DSP tests. Run `node --test tests/node/ci-apt-mirrors.test.mjs tests/node/mutation-matrix.test.mjs`, lint, full core and affected browser tests. Simulate missing mirrors, hostile URLs, dropped mutation rows and missing budgets. Do not equate fixture validation with hosted execution. Sources: https://github.com/actions/runner-images/issues/14594 ; https://github.com/openclaw/openclaw/pull/200992 ; https://playwright.dev/docs/api/class-clock .

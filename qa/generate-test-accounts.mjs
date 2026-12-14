@@ -10,27 +10,10 @@ import crypto from "crypto";
 import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
+import { generateStrongPassword } from "./password-policy.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.join(__dirname, "..");
-
-const ALPHABET =
-  "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%&*-_=+";
-
-/** Cryptographically strong password — one generation per call */
-function generateStrongPassword(length = 20) {
-  const bytes = crypto.randomBytes(length);
-  let out = "";
-  for (let i = 0; i < length; i++) {
-    out += ALPHABET[bytes[i] % ALPHABET.length];
-  }
-  // Ensure mixed classes for policy compliance
-  if (!/[A-Z]/.test(out)) out = "A" + out.slice(1);
-  if (!/[a-z]/.test(out)) out = out.slice(0, 2) + "a" + out.slice(3);
-  if (!/[0-9]/.test(out)) out = out.slice(0, 4) + "7" + out.slice(5);
-  if (!/[!@#$%&*\-_=+]/.test(out)) out = out.slice(0, 6) + "!" + out.slice(7);
-  return out;
-}
 
 function saltHash(password, salt) {
   return crypto.createHash("sha256").update(`${salt}:${password}`, "utf8").digest("hex");
@@ -98,7 +81,7 @@ ${accounts
 
 ## Notes
 
-- Passwords were generated with Node \`crypto.randomBytes\` (20 chars, mixed classes).
+- Passwords were generated with Node \`crypto.randomBytes\` (20 chars, every class; qa/password-policy.mjs).
 - Repo stores **only salted SHA-256 hashes** in \`js/auth-users.generated.js\`.
 - Client-side auth is for **internal testing**, not bank-grade multi-tenant security.
 - Rotate by re-running: \`node qa/generate-test-accounts.mjs\`

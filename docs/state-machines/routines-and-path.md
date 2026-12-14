@@ -37,7 +37,7 @@ ledger, a tab's banner against the stored session, two goals that count differen
 | [R7. Practice reminder](#r7-practice-reminder) | `js/reminders.js`, `js/app.js`, `index.html` | `vt_reminders_v1` (per browser), tab memory | Whether to remind now, and whether the banner stays |
 | [R8. Value pulse, the sessions goal and the upgrade prompt](#r8-value-pulse-the-sessions-goal-and-the-upgrade-prompt) | `js/value-pulse.js`, `js/app.js` | derived; `vt_goals_v1`; `vt_value_prompt_<id>`; reads `vt_week_plan_v1` | Historial's numbers, the Pro sessions goal, which upgrade moment to show |
 | [R9. Loop and set dialogs](#r9-loop-and-set-dialogs) | `js/daily-loop.js`, `js/session-sets.js`, `js/app.js` | DOM, tab memory | Whether a completion card, the cards collection or the sets sheet is open |
-| [R10. Voice-type finder and its kept results](#r10-voice-type-finder-and-its-kept-results) | `js/voice-finder.js`, `js/voice-type.js`, `js/storage.js` | `vt_voice_type_v1` per profile, this device only; tab memory | Which screen of the test is open, and which voice types the home card and the result name |
+| [R10. Voice-type finder and its kept results](#r10-voice-type-finder-and-its-kept-results) | `js/voice-finder.js`, `js/voice-type.js`, `js/storage.js`, worker `voice-calibration.js` | `vt_voice_type_v1` per profile, this device only; tab memory; D1 `voice_labels` and `voice_calibration` | Which screen of the test is open, which voice types the home card and the result name, and which anchors score them |
 | [P1. Tu camino earned and seen flags](#p1-tu-camino-earned-and-seen-flags) | `js/voice-path.js`, `js/storage.js`, `js/sync.js` | `vt_achievements_v1` per profile, synced as a union | Which logros and stages are earned, and which were shown |
 | [P2. News on one page](#p2-news-on-one-page) | `js/voice-path.js`, `js/app.js` | tab memory and DOM | What the home button and the card call new |
 | [P3. Hide switch](#p3-hide-switch) | `js/voice-path.js`, `js/daily-loop.js` | `vt_loop_v1.pathOff` per profile, synced | Whether Tu camino is shown |
@@ -569,7 +569,10 @@ card's "Recordármelo". Nothing is stored, so there is no other copy.
 **What it is for.** The home card that opens the voice-type test, the test's dialog, and the results it keeps
 (`js/voice-finder.js`, `js/voice-type.js`, `js/storage.js`). The dialog's state is tab memory; the results are
 `vt_voice_type_v1`, at most five, newest first, scoped to each profile as the practice keys are, on this device
-only. docs/66 §9 is the long form.
+only. Under a result it has just measured, the dialog may ask an adult whether a teacher placed their voice; the
+answer goes, with the take's notes, to the worker, which keeps one label per browser id in D1 `voice_labels` and works
+out from them the anchors every finder scores with, kept in `voice_calibration`
+(`workers/entitlements/src/voice-calibration.js`). docs/66 §9 and §17 are the long form.
 
 ```mermaid
 stateDiagram-v2
@@ -622,19 +625,80 @@ stateDiagram-v2
   end note
 ```
 
-**Invariants.** Only `keep` writes the results, and only one that names types, was chosen by hand, or found a
-voice still changing or unclear, through `pushHistory`, which sanitizes every entry and keeps five. One name may be put first only when `classify`
-finds two years of lessons, a register shift heard both ways and `agreesWith` the last labelled result from
-another day; otherwise the names read as equals. `close` forgets the answers, so the next person on a shared
-device starts with none, and every exit (Close, Escape, `onHidden`, `startPlan`) gives the practice engine back.
-`deleteProfile` removes the profile's results; `clearProfileData`, which a sync handover uses to put practice
-aside, does not, because no sync could put them back (VTY29).
+```mermaid
+stateDiagram-v2
+  direction LR
+  state "Not asked" as TeachNone
+  state "Asked under the result" as TeachOpen
+  state "Type or who missing, said so" as TeachMissing
+  state "Thanked" as TeachThanked
+  [*] --> TeachNone
+  TeachNone --> TeachOpen : a take measured now, 16 or over, voice not changing, statistics leave
+  TeachOpen --> TeachMissing : Send with no type or no who
+  TeachOpen --> TeachThanked : Send with both (finder_label, unless the hidden field is filled)
+  TeachMissing --> TeachThanked : Send with both
+  TeachOpen --> TeachNone : Retake or Close
+  TeachMissing --> TeachNone : Retake or Close
+  TeachThanked --> TeachNone : Retake or Close
+  note right of TeachThanked
+    Tab memory (st.teach). A result reopened from
+    storage or picked by hand never asks: nothing
+    was measured now to set the type against.
+  end note
+```
 
-**Talks to, and the copy it can disagree with.** The home card is redrawn by `renderEntry` when home is shown,
-when the language changes, and on a `storage` event for `vt_voice_type_v1` or `vt_profiles_v1`, so a result kept
-or a profile switched in another tab shows here too. `startPlan` sets the exercises' octave and starts the plan as
-a goal set (R1). Analytics hears `finder_open`, `finder_done` and `finder_share` with how it was shared, never the
-result. There is no second copy: no sync, no worker row.
+```mermaid
+stateDiagram-v2
+  state "On the page" as AnchorsOnPage {
+    state "Literature anchors" as AnchorsLiterature
+    state "Served anchors" as AnchorsServed
+    [*] --> AnchorsLiterature
+    AnchorsLiterature --> AnchorsServed : first open, a 2xx answer of version 1 with every anchor within 3 semitones
+  }
+  --
+  state "In the worker" as CalibrationRow {
+    state "Not worked out yet" as CalibrationNone
+    state "Worked out" as CalibrationCurrent
+    state "A label arrived or left since" as CalibrationStale
+    [*] --> CalibrationNone
+    CalibrationNone --> CalibrationCurrent : the next batch of statistics works it out from the labels
+    CalibrationCurrent --> CalibrationStale : a batch with a label, or a forget
+    CalibrationStale --> CalibrationCurrent : a batch that looks 300 s or more after the last working-out
+    CalibrationCurrent --> CalibrationCurrent : a batch that looks a day or more after the last working-out
+  }
+```
+
+**Invariants.** Only `keep` writes the results, and only one that names types, was chosen by hand, or found a voice
+still changing or unclear, through `pushHistory`, which sanitizes every entry and keeps five. One name may be put
+first only when `classify` finds two years of lessons, a register shift heard both ways and `agreesWith` the last
+labelled result from another day; otherwise the names read as equals. `close` forgets the answers, so the next
+person on a shared device starts with none, and every exit (Close, Escape, `onHidden`, `startPlan`) gives the
+practice engine back. `deleteProfile` removes the profile's results; `clearProfileData`, which a sync handover uses
+to put practice aside, does not, because no sync could put them back (VTY29). The teacher question shows only when
+`canTeach` finds a result `finishWith` was handed fresh from `finish`, a measured status (labelled or unclear), an
+age of 16 or over, no changing voice, and statistics that leave; `sendTeach` sends nothing while the hidden field
+holds a value, and each note it sends is rounded to half a semitone. `calibrate` takes served anchors only when
+every one is within three semitones of the literature's, and the hand pick keeps the literature's. In the worker,
+`recordVoiceLabels` keeps a label only after a take from the same browser id in the six hours before, inside the
+plausible range of the type it names, and under the address block's twenty a day; a refused label deletes that
+browser's earlier one. A move of an anchor is a weighted median shrunk toward the literature, needs three labels,
+and stops at three semitones (VTY51 to VTY83).
+
+**Talks to, and the copy it can disagree with.** The home card is redrawn by `renderEntry` when home is shown, when
+the language changes, and on a `storage` event for `vt_voice_type_v1` or `vt_profiles_v1`, so a result kept or a
+profile switched in another tab shows here too. `startPlan` sets the exercises' octave and starts the plan as a goal
+set (R1). Analytics hears `finder_open`, `finder_done` and `finder_share` with how it was shared, never the result;
+`finder_label`, sent only on Send, carries the type, who gave it, whether it was said before the result, the take's
+five notes and two durations. The kept results have no second copy: no sync, no worker row. The anchors do:
+`loadCalibration` asks `GET /v1/voice-type/calibration` once a page, with no id or cookie, and keeps the
+literature's when the worker cannot say (no worker, a worker not yet redeployed, a refused answer); the worker's
+`currentCalibration` only reads one row (the literature's anchors until there is one) and holds it a minute in
+memory; `refreshCalibration`, on the ingest's POST, works the anchors out again at most every five minutes once a
+label has arrived. A batch that carried a label always looks; any other batch looks at most once a minute per
+instance, so a quiet spell's last label is worked in by the next visitor's statistics. With the CDN's five minutes a
+label can take about twelve minutes to show, and no anonymous GET writes (`tests/node/worker-routes.test.mjs`). The
+page's anchors can therefore disagree with the worker's for the rest of a page's life; forget (WA6) deletes the
+browser's label, and the daily sweep (WA11) deletes labels after 180 days.
 
 ## Tu camino and Historial machines
 

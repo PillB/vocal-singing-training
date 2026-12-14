@@ -20,7 +20,7 @@
  * the statements themselves (db.js `schemaFingerprint`), so a forgotten bump
  * or two branches choosing the same number cannot skip a table.
  */
-export const SCHEMA_VERSION = 10;
+export const SCHEMA_VERSION = 11;
 
 /**
  * Table and index definitions, in dependency order.
@@ -517,5 +517,27 @@ export const SCHEMA_STATEMENTS = [
      UNIQUE (year, seq)
    )`,
   `CREATE INDEX IF NOT EXISTS idx_complaints_status ON complaints (status, created_at)`,
-  `CREATE INDEX IF NOT EXISTS idx_complaints_created ON complaints (created_at)`
+  `CREATE INDEX IF NOT EXISTS idx_complaints_created ON complaints (created_at)`,
+  // Version 11: the voice-type finder's live calibration (voice-calibration.js).
+  // One row per browser that said its voice type and passed every check, the
+  // latest only: the type, the weight it carries, and what the test measured
+  // (MIDI notes, rounded to half a semitone). No account, email or address.
+  // Kept as long as the events are, and deleted with them by /v1/events/forget.
+  `CREATE TABLE IF NOT EXISTS voice_labels (
+     cid TEXT PRIMARY KEY,
+     at INTEGER NOT NULL,
+     type TEXT NOT NULL,
+     weight REAL NOT NULL,
+     cues TEXT NOT NULL
+   )`,
+  `CREATE INDEX IF NOT EXISTS idx_voice_labels_at ON voice_labels (at)`,
+  // The anchors the labels give, worked out at most every few minutes and
+  // served from this one row, so the public route reads one row, not every
+  // label. `changed_at` is when a label last arrived or left.
+  `CREATE TABLE IF NOT EXISTS voice_calibration (
+     id INTEGER PRIMARY KEY CHECK (id = 1),
+     computed_at INTEGER NOT NULL,
+     changed_at INTEGER NOT NULL,
+     body TEXT NOT NULL
+   )`
 ];

@@ -221,6 +221,38 @@ narrow ones (they are at 48 kHz).
    bumped. Both mutant sets are in CI (`noise` in contracts, `noiseui` in
    the browser matrix).
 
+## Red-team passes (round 2: the check inside a live take)
+
+1. **Malformed and adversarial input.** A learner who sings through the
+   check in a noisy room: the check is `unsure`, the loop plays in turns,
+   and the seconds before the verdict hold nothing (0 ms voiced at the
+   verdict, test; NGU17). The fake microphone that sang through the check
+   in `marketing-claims` was itself the adversary: it made the loop play in
+   turns, by design.
+2. **State, races, interruptions.** A mode changed during the check: its
+   loop is the one that plays, once, after the note (NGU19, NGU20). A ▶
+   pass during the check: it plays once the room was heard, and as without
+   a check it replaces the loop that waited. Stop piano during the check:
+   nothing plays after it and the cut note is not judged (NGU21, NG34). The
+   retry and re-check buttons stop the piano before they ask for a loop, so
+   their own request is not cut by their own Stop; retry is refused while
+   a check runs. Residual, on the safe side: a Stop and a new loop within
+   the same 1.7 s leaves the room unchecked, so that loop plays in turns
+   until the next loop checks again; nothing earns credit while it does.
+3. **Accessibility and occlusion.** The iPhone question no longer opens over
+   the note that asks for silence (NGU14); the note and the question wait
+   under the sound-paused banner, whose "Restore sound" is the one thing to
+   do then (NGU18, at 320×568, 568×320 and 844×390).
+4. **Numerical and scientific.** The early answer is given to Start alone,
+   so "applied" means heard for every other caller; the practice clock
+   starts at Start as on main, and the 1.7 s of the check count as practice
+   time with no score, the same as the piano's turns.
+5. **Integration, CI.** No new dependency or inline script. Every test this
+   round added turns red on its mutant (above); MK79 and MK83, the Start
+   timing set's, were re-anchored to the new code and still turn red. The
+   full Chromium suite ran on the fix and on `fdb367a` as its control
+   (below).
+
 ## Shared-path regressions found by the focused suites
 
 Six browser tests that pass on main failed here; each was a real effect of
@@ -399,6 +431,41 @@ the change, not a flake (rerun alone, same result):
 4. **English.** "Listen / Your turn", "Check again", "Set up your space":
    nothing truncated at either width; the guide's five lines read as the
    Spanish ones.
+
+Round 2 (the check inside a live take), on the fix, s2 with the piano in
+the microphone, each in three states: during the check, after it, and with
+the sound-paused banner raised. Start was reached as a learner would, by
+scrolling just far enough to see it.
+
+1. **Desktop 1280×800.** During the check the header says "En vivo" and the
+   clock runs while the note asks for a moment of silence: the count-in
+   pattern, nothing contradicts it. After it, the turns note. With the
+   banner, only "Reactivar sonido" shows over the stage.
+2. **Phone 390×844 and 320×568 (English).** The check's note sits under the
+   header, above the chord menus, with Stop in view below it; the iPhone
+   card does not open during the check. Found on the way, in the harness,
+   not the app: Playwright's own click on Start at 320×568, sent while the
+   exercise was still laying out, scrolled the page to its end and left the
+   note above the viewport; a learner's scroll to Start leaves it in view.
+3. **200 % zoom (640×400 CSS px).** The note covers the top rail's chips
+   for the 1.7 s of the check, as the microphone notice does; Stop and the
+   prompt line stay in view; no horizontal scroll.
+4. **English.** "Quiet for a moment: checking whether the microphone hears
+   the piano." wraps to three lines at 320 px with nothing cut.
+
+   Found, not fixed in this round: during the check the tuning corner
+   (`#hud-acc`) says "centrado" with nobody singing. It is main's own: a
+   readout with no target reads a silence as 0 cents, and its corner skips
+   the "nothing heard yet" rule the long readout has, so a hold (s1) says
+   "centrado" from Start on main too, measured in both. The check makes it
+   visible for 1.7 s at every chord loop's Start, under a note that asks for
+   silence. Routes: a fix inside `updatePitchStatsLabel` (complexity 102,
+   a legacy exception) makes it an edited function that must come under 15,
+   a refactor of the whole readout; clearing `nearest` before the first
+   voice changes the label from "Nota" to "Objetivo" too. Neither belongs
+   in the Start fix the merge waits on; it is a follow-up with its own test
+   (silence reads "—" in the check and in a hold; a voice in the centre of
+   its note still reads "centrado").
 
 ## Remaining gates (unverified until done)
 

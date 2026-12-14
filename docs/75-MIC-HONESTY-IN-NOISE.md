@@ -354,6 +354,12 @@ the change, not a flake (rerun alone, same result):
   to wait for the loop, since "applied" would then not mean "heard", and a
   learner who changes the mode during the check would hear the old one.
   All five pass on the fix, with the 17 noise-bleed tests.
+  Two of the new tests then failed on a busy machine (the full suite
+  running beside them): the press sent by the test after it saw the check
+  begin (▶, Stop piano) landed after the check's 1.7 s, 2 runs in 12, and
+  their controls said so. The press now comes from the page's own timer
+  200 ms into the check, which falls before the check's end; 16 of 16 under
+  the same load, and NGU13 and NGU21 still turn them red.
 - **The pitch picture scored the piano** (found by Codex reviewing #111,
   traced by the score-integrity thread). `pianoTakenOut` handed the picture
   frames with no pitch, but `pushFrame` scores the engine's own reading

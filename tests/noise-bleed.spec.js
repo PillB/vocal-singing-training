@@ -400,6 +400,32 @@ test.describe("the room on screen: the check's note, the setup guide, the iPhone
     });
   }
 
+  /**
+   * Press `#id` 200 ms into the room's check, from the page. A press sent by the test after it saw the check begin
+   * landed after the check's 1.7 s on a busy machine (2 runs in 12 with the full suite running beside it); the page's
+   * own timer falls before the check's end, which was set earlier for a later time. The button must be shown.
+   */
+  async function pressInCheck(page, id) {
+    await expect(page.locator("#" + id), `control: ${id} is there to press`).toBeVisible();
+    await page.evaluate((id) => {
+      window.__pressed = null;
+      const off = window.VTNoiseGuard.bleed.on((status) => {
+        if (status !== "checking") return;
+        off();
+        setTimeout(() => {
+          window.__pressed = window.VTNoiseGuard.bleed.status;
+          document.getElementById(id).click();
+        }, 200);
+      });
+    }, id);
+  }
+
+  /** The room's status the press of pressInCheck met. */
+  async function pressedDuring(page) {
+    await page.waitForFunction(() => window.__pressed !== null, null, { timeout: 10000 });
+    return page.evaluate(() => window.__pressed);
+  }
+
   // Start goes live at once, as it did before the check (the score-integrity
   // thread's report on #108: a take that went live only after the check's
   // 2 s failed 42 tests that time a take from Start). The check runs inside
@@ -451,12 +477,10 @@ test.describe("the room on screen: the check's note, the setup guide, the iPhone
   // room, heard with no piano in it, would pass as clear (NG34).
   test("Stop piano during the check: no loop follows it, and the cut check is not judged", async ({ page }) => {
     await openWith(page, "s2-solfege-chords", { bleedDb: BLEED_DBFS, cents: 0, sing: false });
-    await page.locator("#btn-practice-start").click();
-    await page.waitForFunction(() => window.VTNoiseGuard.bleed.status === "checking", null, { timeout: 10000 });
     await page.locator("#btn-toggle-piano").click();
-    await page.locator("#btn-stop-piano").click();
-    const during = await page.evaluate(() => window.VTNoiseGuard.bleed.status);
-    expect(during, "control: Stop piano came during the check").toBe("checking");
+    await pressInCheck(page, "btn-stop-piano");
+    await page.locator("#btn-practice-start").click();
+    expect(await pressedDuring(page), "control: Stop piano came during the check").toBe("checking");
     await page.waitForFunction(() => window.VTNoiseGuard.bleed.status !== "checking", null, { timeout: 10000 });
     // A loop would have started within a frame of the verdict; give it a moment it never needs
     await page.waitForTimeout(500);
@@ -474,11 +498,11 @@ test.describe("the room on screen: the check's note, the setup guide, the iPhone
   // over. Wrong: it plays at once, over the check (NGU13).
   test("a pass asked for during the check plays once the room was heard", async ({ page }) => {
     await openRecordingPlays(page);
-    await page.locator("#btn-practice-start").click();
-    // The full piano panel, where ▶ is, opened during the take
-    await page.waitForFunction(() => window.VTNoiseGuard.bleed.status === "checking", null, { timeout: 10000 });
+    // The full piano panel, where ▶ is
     await page.locator("#btn-toggle-piano").click();
-    await page.locator("#btn-play-prog").click();
+    await pressInCheck(page, "btn-play-prog");
+    await page.locator("#btn-practice-start").click();
+    await pressedDuring(page);
     await page.waitForFunction(() => window.VTNoiseGuard.bleed.status !== "checking" && window.__played.some((p) => !p.loop), null, { timeout: 10000 });
     const r = await page.evaluate(() => ({ played: window.__played, status: window.VTNoiseGuard.bleed.status, asked: window.__asked }));
     expect(r.asked, "control: ▶ was pressed during the check").toEqual([{ id: "btn-play-prog", during: "checking" }]);

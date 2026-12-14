@@ -9,6 +9,8 @@
 //   - a page that has already run the runtime's files (a test page, qa/index.html) fetching it again;
 //   - a runtime of another build than the page (a deploy since the tab was opened) taken for a failed line: asked
 //     for again and again, or reported as a connection problem, where only a reload helps.
+//   - a prefetch that was waiting for an idle moment when an open asked first fetching anyway, after that open
+//     failed: a request on the failing line that the next open joins and fails with, instead of asking again.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -119,6 +121,32 @@ test("prefetch waits for the browser to be idle (at most a second), and never ru
   assert.equal(saving.appended.length, 1, "an open still fetches it");
   saving.appended[0].onerror();
   await assert.rejects(p);
+});
+
+test("a prefetch still waiting when an open has asked first fetches nothing, so the next open's request is its own", async () => {
+  const { window, R, appended, idles } = load();
+  R.prefetch();
+  assert.equal(idles.length, 1, "control: the prefetch waits for an idle moment");
+  const first = R.load();
+  appended[0].onerror();
+  await assert.rejects(first);
+  idles[0].f();
+  await settle();
+  assert.equal(appended.length, 1, "the late prefetch asked for nothing");
+  const again = R.load();
+  assert.equal(appended.length, 2, "the next open asks on its own");
+  window.VTPracticeModes = {};
+  appended[1].onload();
+  await again;
+  assert.equal(R.ready(), true);
+});
+
+test("control: a prefetch that no open came before fetches when its idle moment comes", async () => {
+  const { R, appended, idles } = load();
+  R.prefetch();
+  assert.equal(appended.length, 0);
+  idles[0].f();
+  assert.equal(appended.length, 1, "fetched once idle");
 });
 
 test("without requestIdleCallback (Safari) prefetch waits 200 ms", () => {

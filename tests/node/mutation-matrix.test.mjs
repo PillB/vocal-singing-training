@@ -20,7 +20,7 @@ export function matrixSets(yaml) {
 /** macOS-only oracle must run on its supported OS, not the Linux matrix. */
 export function dedicatedSets(yaml) {
   const job = jobText(yaml, "safari-layout");
-  return /runs-on: macos-latest/.test(job) && /run: bash qa\/check-safari-selector\.sh/.test(job) ? ["safari-layout"] : [];
+  return /runs-on: macos-\d+\n/.test(job) && /run: bash qa\/check-safari-selector\.sh/.test(job) ? ["safari-layout"] : [];
 }
 
 /** The sets that run nowhere, and the matrix entries that name no set. */
@@ -275,7 +275,8 @@ test("the check tells a job that keeps its traces from one that keeps none, or o
 
 test("a macOS-only mutation cannot silently lose its runner or invocation", () => {
   assert.deepEqual(dedicatedSets(workflow), ["safari-layout"]);
-  assert.deepEqual(dedicatedSets(workflow.replace("runs-on: macos-latest", "runs-on: ubuntu-latest")), []);
+  assert.deepEqual(dedicatedSets(workflow.replace("runs-on: macos-15", "runs-on: ubuntu-24.04")), []);
+  assert.deepEqual(dedicatedSets(workflow.replace("runs-on: macos-15", "runs-on: macos-latest")), [], "a floating macOS image is not the pinned runner");
   assert.deepEqual(dedicatedSets(workflow.replace("run: bash qa/check-safari-selector.sh", "run: true")), []);
 });
 

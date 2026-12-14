@@ -1,0 +1,80 @@
+name: Flake repeat
+
+# A test that went red on main's nightly at a SHA where it had also passed is a flake. Each one is
+# listed in qa/flake/targets.json and run here many times (--repeat-each), on the runner the nightly
+# used, with a trace kept for every failing repeat. A branch push that changes that file (or this
+# workflow) runs it: the push's own diff, so later pushes to the branch do not queue it again, which
+# a pull_request paths filter (the whole PR's diff) would. Anyone can run it by hand on any branch.
+on:
+  workflow_dispatch:
+    inputs:
+      only:
+        description: "Target ids from qa/flake/targets.json, comma-separated (empty: all)"
+        type: string
+        default: ""
+      repeat:
+        description: "Runs of each test (empty: the target's own count)"
+        type: string
+        default: ""
+  push:
+    branches-ignore: [main]
+    paths:
+      - qa/flake/targets.json
+      - .github/workflows/flake-repeat.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: flake-repeat-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - id: plan
+        env:
+          ONLY: ${{ inputs.only }}
+        run: node qa/flake/repeat.mjs --matrix "$ONLY" >> "$GITHUB_OUTPUT"
+
+  repeat:
+    needs: plan
+    name: repeat (${{ matrix.id }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: ${{ matrix.timeout }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    env:
+      CI: '1'
+      MIC_HELP: '0'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - name: Install the browser (and its Linux libraries)
+        run: |
+          if [ "$RUNNER_OS" = "Linux" ]; then npx playwright install --with-deps ${{ matrix.browser }}; else npx playwright install ${{ matrix.browser }}; fi
+      - name: "Run ${{ matrix.id }} many times"
+        env:
+          REPEAT: ${{ inputs.repeat }}
+        run: node qa/flake/repeat.mjs "${{ matrix.id }}" ${REPEAT:+--repeat "$REPEAT"}
+      - name: Keep the failing repeats' traces
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: flake-${{ matrix.id }}
+          path: test-results/
+          if-no-files-found: ignore

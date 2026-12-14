@@ -17,8 +17,8 @@ import { fileURLToPath } from "node:url";
 import { RED, github } from "./actions.mjs";
 
 export const NOT_ACQUIRED = /was not acquired by Runner/;
-/** The job that only reads the others' results (quality.yml): it is red whenever one of them is. */
-export const GATE = "quality-gate";
+/** quality.yml's ci-completion only reads the other jobs' results: it is red whenever one of them is. */
+export const GATE = "ci-completion";
 export const MAX_ATTEMPTS = 3;
 const WAIT_MS = 10 * 60 * 1000;
 

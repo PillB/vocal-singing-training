@@ -500,7 +500,7 @@
         left[profileId] = bag;
         continue;
       }
-      const merged = mergeBag(global.VTStorage.readSyncBag(profileId), bag);
+      const merged = mergeBag(ownBag(profileId), bag);
       global.VTStorage.writeSyncBag(merged, profileId);
       noteChange(profileId);
       dataChanged(profileId);
@@ -910,9 +910,15 @@
    * when either of them was, since a take while Pro raises the day (VTDays
    * record, QA-99 round 3, F9). Each part's row of it takes its own person's
    * plan instead (QA-99 round 5, F4): the owner's from their last day before
-   * it, the newcomer's from their first day after it, the shared row's where
-   * there is none. A plan changed on that very day is not told apart (stated
-   * in docs/41 QA-99).
+   * it, the newcomer's from their first day after it. Where a part has no such
+   * day nothing proves its person's plan, and its row is free (QA-99 round 6,
+   * M1): the shared row's Pro may be the other person's, and kept it banked a
+   * free person's rest day under Pro's cap once their part met their account.
+   * The licence here is no proof either: a handover is split in the
+   * newcomer's session or after it left (putAside, setAsideLeaver). A Pro
+   * person whose part holds that day alone banks a rest day earned on it
+   * under the free cap (stated in docs/41 QA-99). A plan changed on that day,
+   * or before that person's next day here, is not told apart.
    */
   function ownPlans(owners, theirs) {
     const mine = obj(obj(owners)?.days);
@@ -920,8 +926,8 @@
     for (const [key, row] of Object.entries(theirs.days)) {
       const left = obj(mine[key]);
       if (!left || left.pro !== true) continue;
-      left.pro = nearPlan(mine, key, false) ?? true;
-      row.pro = nearPlan(theirs.days, key, true) ?? true;
+      left.pro = nearPlan(mine, key, false) ?? false;
+      row.pro = nearPlan(theirs.days, key, true) ?? false;
     }
   }
 
@@ -1143,8 +1149,26 @@
    * @returns {object} Sync bag.
    */
   function localBag(profileId) {
-    const bag = global.VTStorage.readSyncBag(profileId);
+    const bag = ownBag(profileId);
     return { ...bag, savedAt: new Date().toISOString() };
+  }
+
+  /**
+   * One profile's bag on this browser, its day ledger read as this device's
+   * own copy (VTDays.own): rows an older build left with no plan take the one
+   * this device kept, as its first read would give them, whether a read, a
+   * sync or a handover comes first after the upgrade (QA-99 round 6, M2).
+   * Every merge and split of this browser's bags starts here.
+   * @param {string} profileId Whose bag.
+   * @returns {object} Sync bag.
+   */
+  function ownBag(profileId) {
+    return ownDays(global.VTStorage.readSyncBag(profileId));
+  }
+
+  /** A bag of this browser's with its day ledger read as its own (ownBag). */
+  function ownDays(bag) {
+    return global.VTDays?.own ? { ...bag, days: global.VTDays.own(bag.days) } : bag;
   }
 
   /**
@@ -1698,7 +1722,7 @@
     // The account's copy comes from outside: its day ledger is read through
     // VTDays.clean as a merge reads it (QA-99 round 3, F10).
     const pulled = global.VTDays?.clean ? { ...doc, days: global.VTDays.clean(doc.days) } : doc;
-    global.VTStorage.writeSyncBag(changed ? mergeBag(current, doc) : pulled, profileId);
+    global.VTStorage.writeSyncBag(changed ? mergeBag(ownDays(current), doc) : pulled, profileId);
     if (changed) {
       noteChange(profileId);
       schedule();
@@ -1774,7 +1798,7 @@
     const bags = {};
     const kept = {};
     ids.forEach((id) => {
-      const parts = splitBag(global.VTStorage.readSyncBag(id), since);
+      const parts = splitBag(ownBag(id), since);
       if (bagHasPractice(parts.before)) bags[id] = parts.before;
       if (bagHasPractice(parts.after)) kept[id] = parts.after;
     });
@@ -1828,7 +1852,7 @@
     const theirs = {};
     const rest = {};
     for (const id of localProfileIds()) {
-      const parts = splitBag(global.VTStorage.readSyncBag(id), ms(h.since));
+      const parts = splitBag(ownBag(id), ms(h.since));
       if (!bagHasPractice(parts.after)) continue;
       theirs[id] = parts.after;
       rest[id] = parts.before;

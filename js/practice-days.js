@@ -801,6 +801,22 @@
     return true;
   }
 
+  /**
+   * This device's own ledger as its first read leaves it (stampLegacy): rows
+   * an older build wrote with no plan given the one this device kept, as a new
+   * copy, or the ledger itself when it has none. js/sync.js reads this
+   * browser's copy through it before a sync merges it or a handover splits
+   * it, so a merge that comes before the upgraded page's first read does not
+   * stamp the device's own rows as an outside copy's (QA-99 round 6, M2).
+   * Copies from outside are still read by `clean` and `merge` alone.
+   */
+  function own(value, today = dayKey()) {
+    if (!bareRows(rowOf(rowOf(value).days)).some(isDayKey)) return value;
+    const bag = JSON.parse(JSON.stringify(value));
+    stampLegacy(bag, today);
+    return bag;
+  }
+
   /** The cap a rest day earned on this row is banked under: its plan's (every counted row is given one: ledgerOf). */
   function capOn(row) {
     return row.pro === true ? REST_CAP_PRO : REST_CAP_FREE;
@@ -1010,6 +1026,7 @@
     nextMilestone,
     merge,
     clean,
+    own,
     split
   };
 })(window);

@@ -54,15 +54,15 @@ retries a message goes to a dead-letter queue, or is "deleted permanently" witho
 learner's whole record in localStorage, and the consumer is the worker's compare-and-swap on a revision plus a merge
 on the client.
 
-- Every synced write bumps an in-memory version and marks the profile changed (`js/sync.js:1869-1875`); the maps
+- Every synced write bumps an in-memory version and marks the profile changed (`js/sync.js:1893-1899`); the maps
   that say what is unsent live in memory only (`js/sync.js:96-113`) **[code]**.
 - A change is sent after an 8 s quiet period (`js/sync.js:44`, `1341-1350`), at once when the page is hidden, and as
-  one keepalive PUT when the page closes (`js/sync.js:1507-1561`) **[code]**.
+  one keepalive PUT when the page closes (`js/sync.js:1531-1585`) **[code]**.
 - Delivery is at least once. A cycle reads the account's copy, merges, and writes on the revision it read
-  (`js/sync.js:1311-1336`), and a failure is retried on a schedule (`js/sync.js:1414-1423`) **[code]**.
-- The consumer is idempotent only as far as the merge is idempotent: takes are unioned by id (`js/sync.js:949-958`),
-  achievements are a union of true flags (`js/sync.js:1125`), and the plan keeps whichever copy is further along
-  (`js/sync.js:1018-1038`) **[code]**.
+  (`js/sync.js:1335-1360`), and a failure is retried on a schedule (`js/sync.js:1438-1447`) **[code]**.
+- The consumer is idempotent only as far as the merge is idempotent: takes are unioned by id (`js/sync.js:955-964`),
+  achievements are a union of true flags (`js/sync.js:1131`), and the plan keeps whichever copy is further along
+  (`js/sync.js:1024-1044`) **[code]**.
 
 **Webhook side effects.** No webhook path causes anything outside the database after it commits. The only foreign
 call inside a webhook is a read of the Mercado Pago API (`workers/entitlements/src/index.js:486-509`), which is safe
@@ -85,10 +85,10 @@ and the claim on the account's one trial commit together on `trial_used_at IS NU
 - **The client's merge is not fully idempotent, so at-least-once delivery can change data.**
   - `mergeLog` identified an entry by `JSON.stringify`, so one review in two key orders became two entries **[run]**.
     Fixed by QA-99 (2026-12-07): the key is `canonical(entry)` and entries of one moment sort by that text
-    (`js/sync.js:1053-1076`).
+    (`js/sync.js:1059-1082`).
   - The day ledger's merge took the rest bank whole from one side: one side started with 1, the other earned 1 and
     spent 1, and the merge gave a bank of 2 where the truth is 1 **[run]**. Fixed by QA-99: the bank is replayed from
-    the union of days practised and days spent (`js/practice-days.js:843-859`), and
+    the union of days practised and days spent (`js/practice-days.js:859-875`), and
     `tests/node/sync-join-laws.test.mjs` checks the join laws, no lost take and no minted rest over 10,000 generated
     triples each. Round 2 records the plan on each counted day, so the replay banks a rest day under the cap of the
     plan it was earned on, not of the device merging; charges a spent day only when no copy shows it practised; and
@@ -98,7 +98,7 @@ and the claim on the account's one trial commit together on `trial_used_at IS NU
     not 5 **[run]**.
   - `canonical()` already existed (`js/sync.js:211-220`) and was not used for log identity; since QA-99 it is.
 - **"Unsent" does not survive a reload.** The dirty maps are memory only (`js/sync.js:96-113`), so after a reload
-  `pending` is false (`js/sync.js:1590-1597`) and the panel can say "saved" before the first cycle has run
+  `pending` is false (`js/sync.js:1614-1621`) and the panel can say "saved" before the first cycle has run
   **[code]**. Nothing is lost, because the next cycle merges the whole bag; only the status is wrong.
 - **Sign-in email.** `issueLoginCode` retires the previous code in the same batch that stores the new one
   (`workers/entitlements/src/accounts.js:396-409`), before the send is known to have worked, so a failed send also
@@ -178,7 +178,7 @@ same time, they cause contention or overload again"
   - A conflict reruns the unit of work at most 4 times with full jitter between 25 and 400 ms, then throws, so the
     provider retries (`workers/entitlements/src/ledger.js:50-54`, `344-353`, `372-390`).
 - **The progress document is a compare-and-swap on a counter.**
-  - The client sends `baseRev` in the body (`js/sync.js:1320-1325`).
+  - The client sends `baseRev` in the body (`js/sync.js:1344-1349`).
   - The update is guarded by `rev = ?5` (`workers/entitlements/src/progress.js:263-297`).
   - The first insert carries the profile cap and `ON CONFLICT DO NOTHING` in one statement
     (`workers/entitlements/src/progress.js:203-261`).
@@ -204,8 +204,8 @@ same time, they cause contention or overload again"
 - **A missing row count reads as success.** `workers/entitlements/src/progress.js:289` reads a missing `meta.changes`
   as 1, where `changedRows()` reads it as 0 and fails closed (`workers/entitlements/src/db.js:228-231`). Real D1
   always returns `meta`, so this is a consistency fix, not an active bug **[code]**.
-- **The 409 body is thrown away.** `pushFailed` returns null on 409 (`js/sync.js:1232`), and the loop re-reads with a
-  GET (`js/sync.js:1314`), so every conflict costs one extra D1 read and round trip **[code]**.
+- **The 409 body is thrown away.** `pushFailed` returns null on 409 (`js/sync.js:1256`), and the loop re-reads with a
+  GET (`js/sync.js:1338`), so every conflict costs one extra D1 read and round trip **[code]**.
 - **The client's retries have no jitter**, neither between the 3 tries nor on the 30/120/600 s schedule, so tabs and
   devices that failed in one outage retry in step (`js/sync.js:50`, `1221-1246`, `1324-1333`) **[code]**.
 
@@ -387,13 +387,13 @@ terminal end wins (`workers/entitlements/src/store.js:1165-1219`) **[code]**.
 
 | Mechanism | What it fixes | What it does not fix | In the app now |
 | --- | --- | --- | --- |
-| `storage` event | Tells every other tab that a stored value changed, so it can re-read it | The writing tab itself; a tab frozen or in the back-forward cache; two tabs writing the same key at once | Session: `followStoredSession` (`js/account.js:837-870`). Owner and handover: `js/sync.js:1906-1908`. Redraw of the record: `js/app.js:9037-9043` **[code]** |
+| `storage` event | Tells every other tab that a stored value changed, so it can re-read it | The writing tab itself; a tab frozen or in the back-forward cache; two tabs writing the same key at once | Session: `followStoredSession` (`js/account.js:837-870`). Owner and handover: `js/sync.js:1930-1932`. Redraw of the record: `js/app.js:9037-9043` **[code]** |
 | `pageshow` with `persisted` | A page restored from the back-forward cache, which heard no events while away | Anything while the page is live | Session re-read (`js/account.js:867-869`) **[code]** |
 | BroadcastChannel | Messages that are not state: "sync finished", "purchase completed, ask /v1/me" | Mutual exclusion; durable state | Not used **[code]** |
 | Web Locks | Only one tab at a time runs a step, such as a sync cycle or a read-modify-write | Which account a tab believes is signed in | Not used **[code]** |
 | Leader election (a lock held for the tab's life) | One tab syncs for all, so N tabs make one cycle, not N | Same as Web Locks, plus a hand-over delay when the leader closes | Not used **[code]** |
-| `visibilitychange` to hidden | The last reliable moment to save on mobile | A page killed while frozen | Records the take and starts a full sync cycle (`js/app.js:7860-7868`; `js/sync.js:1510-1518`) **[code]** |
-| `pagehide` | A tab that closes | Mobile kills, where it may never fire | Records the take, then one keepalive PUT on the last confirmed revision, sent only when the practice is the signed-in account's (`js/app.js:7856-7859`; `js/sync.js:1519-1561`) **[code]** |
+| `visibilitychange` to hidden | The last reliable moment to save on mobile | A page killed while frozen | Records the take and starts a full sync cycle (`js/app.js:7860-7868`; `js/sync.js:1534-1542`) **[code]** |
+| `pagehide` | A tab that closes | Mobile kills, where it may never fire | Records the take, then one keepalive PUT on the last confirmed revision, sent only when the practice is the signed-in account's (`js/app.js:7856-7859`; `js/sync.js:1543-1585`) **[code]** |
 
 **PR #59 chose storage and pageshow listeners and rejected a Web Lock for now.** Its ledger row (QA-76 in
 [41-FORENSIC-AUDIT-2026-11-02.md](../41-FORENSIC-AUDIT-2026-11-02.md)) records why: a per-origin lock or a leader tab
@@ -404,7 +404,7 @@ fix (9 tests, 8 red on the old code) **[code]**.
 
 ### The gaps that remain
 
-- **Several tabs still sync independently.** Each has its own single-flight guard (`js/sync.js:1362-1406`) and its
+- **Several tabs still sync independently.** Each has its own single-flight guard (`js/sync.js:1386-1430`) and its
   own catch-up when shown (`js/app.js:9046-9062`), so N tabs make N read-merge-write cycles and can exhaust the 3
   tries against each other (`js/sync.js:42`) **[code]**.
 - **Cross-tab read-modify-writes have no lock.** `saveExerciseResult`, `writeRev`, `addAside` and `ensureProfiles`
@@ -499,7 +499,7 @@ Two things must come first:
 - **Calendar reminders use floating local time.** The ICS reminder has no `TZID` or `Z` (`js/reminders.js:279-289`,
   `340-341`), which [RFC 5545 §3.3.5](https://www.rfc-editor.org/rfc/rfc5545#section-3.3.5) defines as the same local
   time wherever the calendar is: the right choice for a habit cue **[code]**.
-- **Sync tie-breaks use device wall clocks.** They compare `updatedAt` stamps (`js/sync.js:949-958`, `955`,
+- **Sync tie-breaks use device wall clocks.** They compare `updatedAt` stamps (`js/sync.js:955-964`, `955`,
   `997-1004`) and believe a stamp up to 400 days in the future (`js/sync.js:571`) **[code]**.
 - **The licence check allows 300 s of clock skew** (`js/license.js:35`, `197-202`) **[code]**.
 
@@ -565,8 +565,8 @@ value ([Kent C. Dodds](https://kentcdodds.com/blog/make-impossible-states-imposs
 ### What the app does now
 
 - **The sync cycle has no single state value.** Its state is nine module variables (`js/sync.js:74-94`) beside four
-  maps (`js/sync.js:96-113`), projected by `getStatus()` into ten fields (`js/sync.js:1565-1587`) **[code]**.
-  - `lastError` is an implicit enum. `other_owner` is tested at `js/sync.js:1660` and `1715` but never assigned
+  maps (`js/sync.js:96-113`), projected by `getStatus()` into ten fields (`js/sync.js:1589-1611`) **[code]**.
+  - `lastError` is an implicit enum. `other_owner` is tested at `js/sync.js:1684` and `1715` but never assigned
     (assignments at `1086`, `1127`, `1144`, `1151`, `1156`, `1174`, `1243`, `1257`, `1392`, `1519`, `1553`).
 - **Some states are already explicit enums.**
   - The owner: `ownerState()` returns `mine | other | unknown` (`js/sync.js:440-447`), and `ownerFlags()` turns it
@@ -719,7 +719,7 @@ picker becomes the same range picker.
   the visit, which is scheduled seconds later. In the probe, a laptop notified on a day practised on the phone, and
   `practicedToday` turned true only after the pull **[run]**.
 - **The configuration is per browser**, not per account (`js/reminders.js:14`, not in the sync bag at
-  `js/sync.js:1107-1129`), so two devices each remind on their own **[code]**.
+  `js/sync.js:1113-1135`), so two devices each remind on their own **[code]**.
 
 **What an expert would recommend, and why.**
 

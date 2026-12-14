@@ -37,6 +37,10 @@
 //   their last take, or on the day of the handover, went to the newcomer); F4, on a handover the day the newcomer
 //   began, the owner's row kept the newcomer's plan; and the law's bank was the build's own replay, checked against
 //   nothing outside it.
+//   on d8ad055 (QA-99 round 5, red team round 6): M1, on a same-day handover a part with no other day on its side
+//   kept the shared row's Pro, which may be the other person's (a free friend's account then banked a third rest
+//   day over the free cap); M2, a sync that merged before the upgraded page's first read took the device's own
+//   older-build copy for an outside one (tests/node/sync-upgrade-order.test.mjs).
 //
 // Laws, each over RUNS generated triples (10,000 by default; JOIN_LAWS_RUNS=2000 for a quick run): commutative,
 // associative, idempotent (merging a copy with itself gives what the rules written out below say, an oracle in
@@ -51,9 +55,15 @@
 // tab of the same browser still on the older build syncing between steps: both tabs' reads stop after at most one
 // write each, and its sync changes nothing the learner sees but for the plans its merge strips (stated in docs/41).
 // A handover's two parts each show what their own person alone shows (generated handovers, the owner opening the
-// app after their last take or handing over on a day they sang). Since round 5 every bank the law compares is also
-// held to the rules lived day by day (oracleRest, in this file), some older-build devices belong to a Pro learner
-// who lapsed, and one device is held to a day-by-day model of the rules written out here (livedDevice).
+// app after their last take or handing over on a day they sang, a part that holds that day alone), and each day of a
+// part carries its person's plan (round 6). Since round 5 every bank the law compares is also held to the rules
+// replayed day by day in this file (oracleRest), some older-build devices belong to a Pro learner who lapsed, and one
+// device is held to a day-by-day model (livedDevice). Neither is independent of the app's rules as such: oracleRest
+// and stampRows restate the same refund and forgiveness rules as js/practice-days.js, and stampRows copies its kept
+// rule (legacyPlan) word for word, so a fault written the same way in both passes. They catch a replay that departs
+// from the rules as written here (a cap, a sixth day, a gap covered in part). livedDevice shares neither code nor
+// replay with the app, but covers one device of this build on a right clock, its takes in day order: no late
+// rating, no clock moved, no older build, no merge (QA-99 round 6, L4).
 //
 // Inputs are written by the apps' own code, not typed: each device's ledger comes from VTDays.record, read and
 // markBasics on a clock the test moves (back up to seven days, ahead, across a time zone, late ratings up to five
@@ -851,9 +861,12 @@ function atMostMore(label, was, now, extra, fewer = 0) {
 }
 
 /**
- * The bank a device of this build holds against the rules lived day by day over its own days and spent days
+ * The bank a device of this build holds against the rules replayed day by day over its own days and spent days
  * (oracleRest, written out in this file), not against another merge: both sides of the law's other checks work the
- * bank out with the same code (replayRest), which a fault in it would pass (QA-99 round 5).
+ * bank out with the same code (replayRest), which a fault in it would pass (QA-99 round 5). Not an independent
+ * oracle (QA-99 round 6, L4): oracleRest restates the app's refund and forgiveness rules, and the plan its rows are
+ * read with comes from stampRows, which copies the app's kept rule word for word; a rule wrong in the same way in
+ * both is not seen here.
  */
 function bankAsLived(label, ledger, pro, today) {
   const { rows, spent } = readCopy(ledger, pro, today, true);
@@ -1851,7 +1864,10 @@ function livedDevice() {
 // QA-99 round 5 (red team 5: the same-as-one-device law's bank check compared the replay with itself). The bank
 // and the rest days spent of one device on a right clock, after every day of generated takes, openings and plan
 // changes, against the rule lived day by day (livedDevice), which shares no code with the replay. Wrong behaviour
-// rejected: any replay that differs from what the device lived, a cap, a sixth day, a gap covered in part.
+// rejected: any replay that differs from what the device lived, a cap, a sixth day, a gap covered in part. Its reach
+// (QA-99 round 6, L4): one device of this build, takes in day order on a right clock. A late rating or a clock set
+// back is left out: the app's rule for those is the day-order replay itself (QA-99 round 4, D2), so a model of it
+// would be a second replay, which oracleRest already is, not an account lived in arrival order.
 test("VTDays (round 5): one device, generated days of takes, openings and plan changes: the bank and the spent days are the rule lived day by day", () => {
   const r = makeRandom(SEED + 51);
   const differ = [];
@@ -1893,8 +1909,11 @@ test("VTDays (round 5): one device, generated days of takes, openings and plan c
 // older build syncing now and then (found by the round-5 probe of B5's population): device A's copy holds 2, which
 // only Pro gives back, and no day it spent a rest day on counts as practised. Wrong behaviour rejected: such a copy
 // read Pro when it comes from outside (the account's copy, merged on a free device), where B5's risk lives. The
-// control is the stated cost: on device A itself the copy is read Pro (6 of 1,600 such learners in the probe).
-test("VTDays F1 (round 5): a copy that only Pro gives back is read Pro on the device that kept it, never when it comes from outside to a free device", () => {
+// second assertion is not a wish but the known defect of that rule, pinned so a change to it is seen: on device A
+// itself this never-Pro learner's copy is wrongly read Pro, since the sign the rule looks for (a spent day practised)
+// is not there. Measured (red team 6, s/p5-c3): 17 of 4,000 never-Pro learners with two older devices split by
+// weekday and weekend, 3 of 4,000 at random, 0 of 4,000 on one device daily; one reached bank 3 (docs/41 QA-99).
+test("VTDays F1 (round 5): a never-Pro copy that only Pro gives back is free from outside, and still wrongly Pro on the device that kept it (the stated cost)", () => {
   const second = loadWindow(OLDER_BUILD);
   freshDevice(false, 0, older);
   freshDevice(false, 0, second);
@@ -1913,7 +1932,7 @@ test("VTDays F1 (round 5): a copy that only Pro gives back is read Pro on the de
   assert.deepEqual([...new Set(Object.values(outside.days).map((x) => x.pro))], [false], "from outside, on a free device: free");
   assert.ok(outside.rest.bank <= 2);
   onPlan(false, () => seen(own, keyOf(28)), noon(28));
-  assert.deepEqual([...new Set(Object.values(env.store.days.days).map((x) => x.pro))], [true], "on the device that kept it: Pro (the stated cost)");
+  assert.deepEqual([...new Set(Object.values(env.store.days.days).map((x) => x.pro))], [true], "on the device that kept it, wrongly Pro: the stated cost of the own-copy proof");
 });
 
 /** The work `fn` does in this build's window: the days of the sets it makes, a replay's sets hold every day. */
@@ -2563,6 +2582,40 @@ test("VTSync.splitBag F4 (round 5): on a same-day handover each part's row of th
   }
 });
 
+// QA-99 round 6, M1 (red team 6, s/p5-e-ownplans.mjs). Wrong behaviour rejected (601b8c2): on a same-day handover a
+// part with no day before it (the owner's) or after it (the newcomer's) kept the shared row's Pro, the other person's:
+// a free friend who sang once, on the handover day, on a Pro owner's browser took Pro to their account, and with 11
+// earlier free days there the merge banked a third rest day over the free cap of 2; the mirror, a free owner whose only
+// day on the browser was the handover day, the same. Control: each part's row, where its person sang other days.
+test("VTSync.splitBag M1 (round 6): a part that holds the handover day alone is free on it, and its person's account stays at the free cap", () => {
+  /** An account of 11 free days, 0 to 10 (bank 2, the free cap), merged with `part`, the twelfth day, on day `today`. */
+  const accountWith = (part, today) => {
+    freshDevice(false);
+    for (let d = 0; d <= 10; d += 1) practise(d);
+    return onPlan(false, () => VTDays.merge(env.store.days, part.days), noon(today));
+  };
+  for (const ownerPro of [true, false]) {
+    // A Pro owner sings days 20 to 31, a free newcomer signs in at 14:00 on day 31 and sings that day only; or a free
+    // owner sings day 31 only, and a Pro newcomer signs in then and sings days 31 to 33.
+    const progress = {};
+    freshDevice(ownerPro);
+    for (const d of ownerPro ? [...Array(12).keys()].map((i) => i + 20) : [31]) singKept(env, progress, d);
+    env.plan.pro = !ownerPro;
+    for (const d of ownerPro ? [31] : [31, 32, 33]) singKept(env, progress, d, {}, 18);
+    assert.equal(env.store.days.days[keyOf(31)].pro, true, "the shared row says Pro: one of them was");
+    const shared = env.store.days;
+    // Split in the newcomer's session (putAside) or after it left (setAsideLeaver), on whatever licence the browser
+    // then holds, the owner's one bought signed out included: the licence proves neither person's plan.
+    for (const session of [false, true]) {
+      const parts = copy(onPlan(session, () => VTSync.splitBag({ v: 1, profileId: "default", progress, reviews: [], holdLogs: [], days: shared }, at(31, 14)), noon(34)));
+      const label = `${ownerPro ? "Pro owner, free newcomer on the day alone" : "free owner on the day alone, Pro newcomer"}, split on a ${session ? "Pro" : "free"} licence`;
+      assert.deepEqual([parts.before.days.days[keyOf(31)].pro, parts.after.days.days[keyOf(31)].pro], [ownerPro, !ownerPro], label);
+      const free = ownerPro ? parts.after : parts.before;
+      assert.equal(accountWith(free, 34).rest.bank, 2, `${label}: the free person's account, its twelfth day the handover day, stays at the free cap`);
+    }
+  }
+});
+
 test("VTDays D2: a take sung with the clock set back ten days, then the clock put right: the device shows what the next sync shows", () => {
   // Free: days 0 to 4, days 5 and 6 missed (one rest day: not covered), days 7 to 13 (the twelfth day at the cap),
   // day 14 missed and covered on day 15 (bank 1). The date is set back to day 5 for a take, then put right.
@@ -2604,6 +2657,10 @@ const genHandover = (r) => {
   const h = { owner: { pro: r.bool(), steps: r.array(1, 12, genPersonStep) }, newcomer: { pro: r.bool(), steps: r.array(1, 10, genPersonStep) } };
   if (r.bool(0.3)) h.open = r.int(1, 3);
   else if (r.bool(0.3)) h.same = true;
+  // On a same-day handover, a friend who sings once, that day only, or an owner whose only day here is that day
+  // (QA-99 round 6, M1): a part that holds the day alone.
+  if (h.same && r.bool(0.3)) h.newcomer.steps = [{ gap: 0, ex: r.int(1, 2) }];
+  else if (h.same && r.bool(0.2)) h.owner.steps = [{ gap: 0, ex: r.int(1, 2) }];
   return h;
 };
 
@@ -2653,7 +2710,7 @@ function ownerSide(h, progress) {
 }
 
 /** How many generated handovers covered the newcomer's gaps otherwise than their own bank would have, and the two cases counted, not checked. */
-const handovers = { differed: 0, ownerOpened: 0, sameDay: 0, twoReads: 0, planThatDay: 0 };
+const handovers = { differed: 0, ownerOpened: 0, sameDay: 0, twoReads: 0, planThatDay: 0, dayAlone: 0, unproven: 0 };
 
 /**
  * The newcomer's part: their days, none of the owner's, and only rest days the shared browser spent; what the
@@ -2677,16 +2734,22 @@ function theirsHolds(part, alone, shared, shows) {
 /**
  * The cases the ledger cannot tell apart (see above): the owner's opening spent rest days and the newcomer's first
  * read covered the day it was on, so one run of spent days was two reads'; or on a same-day handover where both
- * sang, the owner's plan that day differs from their day before, or the newcomer's from their day after.
+ * sang, a person's plan that day differs from the one on their nearest other day on their side (the owner's before
+ * it, the newcomer's after it), as their own device recorded both (`ownerDays`, `theirDays`): a plan changed that
+ * day or before that next day, a late rating's included (QA-99 round 6: the plan check found one, a newcomer free
+ * on the day who bought Pro and rated the next day late).
  */
-function untold(h, owner, newcomer, shared) {
+function untold(h, owner, shared, ownerDays, theirDays) {
   const used = new Set(usedOf(shared));
   if (owner.opened !== null && owner.opened !== undefined && used.has(keyOf(owner.opened)) && used.has(keyOf(owner.opened - 1))) return "twoReads";
-  if (!obj(h).same || !(owner.last in owner.plans) || !(owner.last in newcomer.plans)) return null;
-  const before = Object.keys(owner.plans).map(Number).filter((d) => d < owner.last).sort((x, y) => x - y).pop();
-  const after = Object.keys(newcomer.plans).map(Number).filter((d) => d > owner.last).sort((x, y) => x - y)[0];
-  const moved = (plans, d) => d !== undefined && plans[d] !== plans[owner.last];
-  return moved(owner.plans, before) || moved(newcomer.plans, after) ? "planThatDay" : null;
+  const day = keyOf(owner.last);
+  const [mine, theirs] = [daysOf(ownerDays), daysOf(theirDays)];
+  if (!obj(h).same || !counted(mine[day]) || !counted(theirs[day])) return null;
+  const moved = (rows, later) => {
+    const near = nearestPlan(rows, day, later);
+    return near !== undefined && near !== rows[day].pro;
+  };
+  return moved(mine, false) || moved(theirs, true) ? "planThatDay" : null;
 }
 
 function handoverHolds(h) {
@@ -2700,19 +2763,60 @@ function handoverHolds(h) {
   const parts = copy(onPlan(newcomer.pro, () => VTSync.splitBag(bag, owner.since), noon(last)));
   handovers.ownerOpened += owner.opened !== null && owner.opened !== undefined ? 1 : 0;
   handovers.sameDay += obj(h).same ? 1 : 0;
-  const skip = untold(h, owner, newcomer, shared);
+  const ownerAlone = aloneShows(false, () => ownerSide(h, {}), last);
+  const ownerDays = env.store.days;
+  const newcomerAlone = aloneShows(false, () => playPerson(obj(h).newcomer, owner.start, {}, owner.start, false, owner.hour), last);
+  const alone = env.store.days;
+  const skip = untold(h, owner, shared, ownerDays, alone);
   if (skip) {
     handovers[skip] += 1;
     return true;
   }
-  const ownerAlone = aloneShows(false, () => ownerSide(h, {}), last);
-  const newcomerAlone = aloneShows(false, () => playPerson(obj(h).newcomer, owner.start, {}, owner.start, false, owner.hour), last);
-  const alone = env.store.days;
   const theirs = () => {
     if (!parts.after?.days) return true;
     return theirsHolds(parts.after, alone, shared, () => same("the newcomer's part against the newcomer alone", partShows(parts.after, newcomer.pro, last), newcomerAlone));
   };
-  return all(same("the owner's part against the owner alone", partShows(parts.before, owner.pro, last), ownerAlone), theirs());
+  const day = obj(h).same ? keyOf(owner.last) : null;
+  const sungBoth = day && [daysOf(parts.before.days), daysOf(parts.after?.days)].every((x) => counted(x[day]));
+  handovers.dayAlone += sungBoth && [[parts.before.days, false], [parts.after.days, true]].some(([x, later]) => !otherDay(daysOf(x), day, later)) ? 1 : 0;
+  return all(
+    same("the owner's part against the owner alone", partShows(parts.before, owner.pro, last), ownerAlone),
+    theirs(),
+    plansHold("the owner's part", parts.before.days, ownerDays, day, false),
+    parts.after?.days ? plansHold("the newcomer's part", parts.after.days, alone, day, true) : true
+  );
+}
+
+/** Whether `days` holds a day with a plan before `key` (or after it, `later`). */
+const otherDay = (days, key, later) => nearestPlan(days, key, later) !== undefined;
+
+/** The plan of the nearest day of `days` before `key` (or after it, `later`) that has one, as written out in this file. */
+function nearestPlan(days, key, later) {
+  const near = Object.keys(days).filter((k) => (later ? k > key : k < key) && typeof obj(days[k])?.pro === "boolean").sort();
+  const k = later ? near[0] : near[near.length - 1];
+  return k === undefined ? undefined : days[k].pro;
+}
+
+/**
+ * Every day of a part carries the plan its own person's device alone recorded on it (QA-99 round 6, M1), never Pro
+ * where that person was free: their part would bank a rest day over the free cap once it met their account. The one
+ * exception, counted: on the day of a same-day handover (`day`), a part with no other day with a plan on its side
+ * (the owner's before it, the newcomer's after it) is free on it, since nothing proves its person's plan then and
+ * the shared row's Pro may be the other person's: a Pro person banks a rest day earned on it under the free cap.
+ */
+function plansHold(label, part, alone, day, later) {
+  const rows = daysOf(part);
+  const mine = daysOf(alone);
+  for (const k of Object.keys(rows).filter((k) => counted(rows[k])).sort()) {
+    const want = obj(mine[k])?.pro;
+    if (rows[k].pro === want) continue;
+    if (k === day && rows[k].pro === false && !otherDay(rows, k, later)) {
+      handovers.unproven += 1;
+      continue;
+    }
+    return `${label}: day ${k} carries ${rows[k].pro ? "Pro" : "free"}, its person's device alone ${want ? "Pro" : "free"}`;
+  }
+  return true;
 }
 
 test(`VTSync.splitBag: each part of a handover shows what its own person alone shows, over ${Math.ceil(RUNS / 4)} generated handovers`, (t) => {
@@ -2721,5 +2825,7 @@ test(`VTSync.splitBag: each part of a handover shows what its own person alone s
   const res = forAll(values, handoverHolds, SEED + 4);
   t.diagnostic(`handovers: ${res.passed}/${res.runs} passed (seed ${SEED} + 4); ${handovers.differed} covered the newcomer's gaps otherwise than their own bank would have`);
   t.diagnostic(`${handovers.ownerOpened} with the owner opening after their last take, ${handovers.sameDay} on the day of it; not told apart: ${handovers.twoReads} gaps two reads covered, ${handovers.planThatDay} plans changed on the day`);
+  t.diagnostic(`${handovers.dayAlone} same-day handovers where a part holds that day alone, ${handovers.unproven} of them a Pro person's part made free on it (M1)`);
+  assert.ok(RUNS < 2000 || handovers.dayAlone >= 10, `control: only ${handovers.dayAlone} handovers with a part that holds the day alone`);
   if (res.failure) assert.fail(`a handover's parts are not their people's: ${JSON.stringify(res.failure.minimal)}\n  ${res.failure.detail}`);
 });

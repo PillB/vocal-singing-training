@@ -555,7 +555,7 @@
     const text =
       why === "mic"
         ? L("No pudimos usar el micrófono. Revisa el permiso del navegador para este sitio y vuelve a intentarlo.", "We could not use the microphone. Check this site's microphone permission in the browser and try again.")
-        : L("No pudimos reproducir el sonido. Sube el volumen del dispositivo y vuelve a intentarlo.", "We could not play the sound. Turn the device volume up and try again.");
+        : L("No pudimos iniciar el sonido en este navegador. Vuelve a intentarlo; si sigue sin sonar, recarga la página.", "We could not start the sound in this browser. Try again; if it still does not play, reload the page.");
     setScreen(
       `<h4 class="pc-step" tabindex="-1">${esc(L("No se pudo hacer el chequeo", "The check could not run"))}</h4>
       <p class="pc-lead" role="alert">${esc(text)}</p>

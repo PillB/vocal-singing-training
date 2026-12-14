@@ -32,7 +32,23 @@ async function useVoice(page) {
   await page.addInitScript({ content: voiceSource() });
 }
 
+/**
+ * Sing `name`. After Start, the learner sings once the take is live: before
+ * a loop the app plays a 1 s note to hear whether the microphone picks up the
+ * piano, and asks for a moment of silence (js/noise-guard.js); a voice over
+ * that note makes the check unsure and the loop play in turns. Before Start
+ * (or with no take) the voice starts at once.
+ */
 async function playVoice(page, name) {
+  await page.waitForFunction(
+    () => {
+      const s = window.VTApp?.getState?.();
+      const p = s?.practice;
+      return !(p?.running || p?.starting) || !!s.practiceLive;
+    },
+    null,
+    { timeout: 15000 }
+  );
   await page.evaluate((n) => window.__VTVoice.play(n), name);
 }
 

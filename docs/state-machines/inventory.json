@@ -1336,9 +1336,7 @@
         { "key": "vt_pitch_checks_v1", "area": "localStorage", "file": "js/storage.js" },
         { "key": "st.phase", "area": "memory", "file": "js/pitch-check-ui.js" },
         { "key": "st.run", "area": "memory", "file": "js/pitch-check-ui.js" },
-        { "key": "st.resumeTo", "area": "memory", "file": "js/pitch-check-ui.js" },
-        { "key": "waiting", "area": "memory", "file": "js/pitch-check-entry.js" },
-        { "key": "waitingFor", "area": "memory", "file": "js/pitch-check-entry.js" }
+        { "key": "st.resumeTo", "area": "memory", "file": "js/pitch-check-ui.js" }
       ],
       "events": [
         { "name": "visibilitychange", "kind": "listens", "file": "js/pitch-check-ui.js" },
@@ -1365,7 +1363,8 @@
         { "name": "scoreLine", "file": "js/pitch-check-ui.js" },
         { "name": "paint", "file": "js/pitch-check-entry.js" },
         { "name": "open", "file": "js/pitch-check-entry.js" },
-        { "name": "settle", "file": "js/pitch-check-entry.js" },
+        { "name": "show", "file": "js/pitch-check-entry.js" },
+        { "name": "whenRuntime", "file": "js/app.js" },
         { "name": "measureNote", "file": "js/pitch-check.js" },
         { "name": "makeRecord", "file": "js/pitch-check.js" },
         { "name": "tidy", "file": "js/pitch-check.js" },
@@ -1815,10 +1814,10 @@
       "id": "R10",
       "doc": "docs/state-machines/routines-and-path.md",
       "heading": "### R10. Voice-type finder and its kept results",
-      "files": ["js/voice-finder.js", "js/voice-type.js", "js/storage.js", "workers/entitlements/src/voice-calibration.js", "workers/entitlements/src/events.js"],
+      "files": ["js/voice-entry.js", "js/voice-finder.js", "js/voice-type.js", "js/storage.js", "js/app.js", "workers/entitlements/src/voice-calibration.js", "workers/entitlements/src/events.js"],
       "storageKeys": [
         { "key": "vt_voice_type_v1", "area": "localStorage", "file": "js/storage.js" },
-        { "key": "vt_voice_type_v1", "area": "localStorage", "file": "js/voice-finder.js" },
+        { "key": "vt_voice_type_v1", "area": "localStorage", "file": "js/voice-entry.js" },
         { "key": "st.screen", "area": "memory", "file": "js/voice-finder.js" },
         { "key": "st.answers", "area": "memory", "file": "js/voice-finder.js" },
         { "key": "st.fresh", "area": "memory", "file": "js/voice-finder.js" },
@@ -1827,7 +1826,8 @@
         { "key": "voice_calibration", "area": "d1", "file": "workers/entitlements/src/voice-calibration.js" }
       ],
       "events": [
-        { "name": "storage", "kind": "listens", "file": "js/voice-finder.js" },
+        { "name": "storage", "kind": "listens", "file": "js/voice-entry.js" },
+        { "name": "click", "kind": "listens", "file": "js/voice-entry.js" },
         { "name": "visibilitychange", "kind": "listens", "file": "js/voice-finder.js" },
         { "name": "click", "kind": "listens", "file": "js/voice-finder.js" },
         { "name": "keydown", "kind": "listens", "file": "js/voice-finder.js" },
@@ -1840,9 +1840,11 @@
         { "name": "GET /v1/voice-type/calibration", "kind": "route", "file": "workers/entitlements/src/events.js" }
       ],
       "handlers": [
+        { "name": "openFinder", "file": "js/voice-entry.js" },
+        { "name": "whenRuntime", "file": "js/app.js" },
         { "name": "open", "file": "js/voice-finder.js" },
         { "name": "close", "file": "js/voice-finder.js" },
-        { "name": "renderEntry", "file": "js/voice-finder.js" },
+        { "name": "renderEntry", "file": "js/voice-entry.js" },
         { "name": "keep", "file": "js/voice-finder.js" },
         { "name": "finish", "file": "js/voice-finder.js" },
         { "name": "retake", "file": "js/voice-finder.js" },
@@ -1866,7 +1868,7 @@
         { "name": "handleVoiceCalibration", "file": "workers/entitlements/src/voice-calibration.js" }
       ],
       "diagrams": [
-        { "index": 0, "kind": "stateDiagram-v2", "states": ["FinderClosed", "FinderDenied", "FinderIntro", "FinderManual", "FinderRest", "FinderResult", "FinderStep", "StepDone", "StepListening", "StepReady"] },
+        { "index": 0, "kind": "stateDiagram-v2", "states": ["FinderClosed", "FinderDenied", "FinderIntro", "FinderManual", "FinderRest", "FinderResult", "FinderStep", "FinderWaiting", "StepDone", "StepListening", "StepReady"] },
         { "index": 1, "kind": "stateDiagram-v2", "states": ["KeptNone", "KeptSome"] },
         { "index": 2, "kind": "stateDiagram-v2", "states": ["TeachMissing", "TeachNone", "TeachOpen", "TeachThanked"] },
         { "index": 3, "kind": "stateDiagram-v2", "states": ["AnchorsLiterature", "AnchorsOnPage", "AnchorsServed", "CalibrationCurrent", "CalibrationNone", "CalibrationRow", "CalibrationStale"] }

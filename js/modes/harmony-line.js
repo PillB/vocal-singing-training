@@ -18,7 +18,15 @@
  *                     pitch (the median of the last 0.2 s, so a vibrato
  *                     counts at its centre) sits within ±40 cents of its
  *                     note for at least half of the note's window and at
- *                     least 250 ms. The window is [t + delay + 0.15 s,
+ *                     least 250 ms (wall seconds between frames that heard
+ *                     the same, so a busy phone at 5 frames a second is not
+ *                     read as too brief). Under 10 frames a second a voice
+ *                     seen swinging across the band's edge is not judged,
+ *                     and under 4 nothing is (see swings() and withheld()):
+ *                     the cue says the device read too few frames, and a
+ *                     phrase it could not judge twice in a row is left
+ *                     uncounted.
+ *                     The window is [t + delay + 0.15 s,
  *                     t + 0.8 s + delay], the delay being the output's own.
  *                     Not octave-folded: your line an octave away is another
  *                     line, said apart ("an octave up: tap +"). Each note
@@ -79,13 +87,50 @@
      * vibrato centred on the note; a slower drift is still followed.
      */
     smoothSec: 0.2,
-    /** A break in the voice longer than this (s) is a new start for the smoothing, not a dropout. */
+    /**
+     * A break in the voice longer than this (s), with an unvoiced frame heard
+     * in it, is a new start for the smoothing, not a dropout. Also the most
+     * two frames may be apart for their median (a mean) to be one moment.
+     */
     smoothGap: 0.06,
+    /**
+     * Seconds between two frames at 20 a second, the lesson's step when its
+     * rules were set: a stretch this short is credited whole to the frame
+     * after it, as it always was; a longer one only as unsure() allows.
+     */
+    edgeSec: 0.05,
+    /**
+     * Under 10 frames a second, a take with a note in tune and at least this
+     * share of its pitches outside the band (within 1.5 semitones of the
+     * notes) is not judged: see swings().
+     */
+    swingOut: 0.4,
+    /**
+     * Frames seen crossing a band's edge, over the take, that withhold it
+     * (see swings()): two, so that one frame (a detector glitch, an onset)
+     * never decides it.
+     */
+    swingFrames: 2,
+    /**
+     * Takes in a row of one phrase that the frames were too sparse to judge
+     * (judge()'s why "sparse") before the phrase is left uncounted and the
+     * lesson moves on: a slow phone and a wide vibrato would otherwise ask
+     * for the phrase again with no end.
+     */
+    sparseMax: 2,
     /** A frame this close to the melody (cents, any octave) and this quiet may be the speaker. */
     bleedCents: 25,
     bleedDb: 6,
-    /** Frames the speaker's level needs in step 1 before it is trusted. */
+    /**
+     * Frames the kit's speaker probe needs in step 1 before its answer is
+     * trusted (its own rule, js/modes/class-kit.js bleedHeard).
+     */
     bleedMin: 20,
+    /**
+     * Seconds of the speaker's level (with at least 3 frames, so never one)
+     * step 1 needs before its median is trusted: 20 frames at 60 a second.
+     */
+    bleedSec: 1 / 3,
     resultMs: 4000,
     /** The reference no louder than the voice: softer as the steps go on. */
     voice: Object.freeze({ listen: 0.14, together: 0.12, solo: 0.09 }),
@@ -190,7 +235,12 @@
     const last = take && take.wins[take.wins.length - 1];
     return !!last && finite(tc) && tc >= last.b;
   }
-  /** Seconds in tune a note needs: half its window, and never less than 250 ms. */
+  /**
+   * Seconds in tune a note needs: half its window, and never less than 250 ms.
+   * One frame never meets it, nor any other count here: a frame alone is
+   * credited at most 50 ms (see unsure()), the rest only between two frames
+   * that heard the same, so 250 ms takes two frames at 4 a second, three at 5.
+   */
   function need(w) {
     return Math.max(CFG.minHold, CFG.share * (w.b - w.a));
   }
@@ -221,10 +271,14 @@
     const wins = windows(ph, startSec, delay);
     return {
       wins,
-      acc: wins.map(() => ({ harm: 0, up: 0, down: 0, melody: 0, other: 0, bleed: 0, cents: [] })),
+      acc: wins.map(() => ({ harm: 0, up: 0, down: 0, melody: 0, other: 0, bleed: 0, voiced: 0, cents: [] })),
       floorDb: finite(floorDb) ? floorDb : null,
-      prev: null,
-      hist: []
+      last: null,
+      hist: [],
+      broke: false,
+      steps: 0,
+      sec: 0,
+      stalls: 0
     };
   }
   function winIndex(wins, t) {
@@ -235,40 +289,115 @@
    * The median of the voiced pitches of the last `smoothSec`: a vibrato is
    * judged at its centre, and a detector glitch of a few frames (an octave
    * off, a dropped frame) is outvoted. An unvoiced frame gives no pitch; a
-   * dropout of a frame or two keeps the history, a real break (over
-   * `smoothGap`) starts it again, so a note never lends its pitch across a breath.
+   * dropout of a frame or two keeps the history, a real break (an unvoiced
+   * frame heard, and over `smoothGap` since the last voiced one) starts it
+   * again, so a note never lends its pitch across a breath. Two voiced
+   * frames with nothing unvoiced between them are one voice however far
+   * apart: at 16 frames a second each pair is 62 ms apart, and a reset on the
+   * gap alone left every median one frame wide (review RV58).
+   *
+   * A median of two frames is their mean, a blend of two moments: two frames
+   * 0.2 s apart at 5 a second, in tune and then 60 cents flat, would read as
+   * 30 cents flat, in tune. So it needs three frames, or two no further apart
+   * than `smoothGap` (the two the smoothing always kept); else the frame's
+   * own pitch. Below 10 frames a second the last 0.2 s never holds three, so
+   * each frame is judged on its own pitch there.
    */
   function smooth(take, t, midi) {
-    if (!finite(midi)) return null;
     const h = take.hist;
-    if (h.length && t - h[h.length - 1].t > CFG.smoothGap) h.length = 0;
-    take.hist.push({ t, midi });
-    while (take.hist.length > 48 || t - take.hist[0].t > CFG.smoothSec) take.hist.shift();
-    return S.median(take.hist.map((h) => h.midi));
+    if (!finite(midi)) {
+      take.broke = h.length > 0;
+      return null;
+    }
+    if (take.broke && t - h[h.length - 1].t > CFG.smoothGap) h.length = 0;
+    take.broke = false;
+    h.push({ t, midi });
+    while (h.length > 48 || t - h[0].t > CFG.smoothSec) h.shift();
+    const vote = h.length >= 3 || t - h[0].t <= CFG.smoothGap;
+    return vote ? S.median(h.map((x) => x.midi)) : midi;
+  }
+  /** Whether a frame's kind is the learner's voice (silence and the speaker's melody are not). */
+  function isVoice(kind) {
+    return kind !== "none" && kind !== "bleed";
+  }
+  /**
+   * Of a stretch of `dt` s between two frames, the part whose place is not
+   * known that a frame may still be credited: all of it up to CFG.edgeSec
+   * (one frame at 20 a second, what the lesson always counted), then less
+   * by as much as the stretch is longer, none from 0.1 s (10 frames a
+   * second and fewer). At 5 frames a second the whole 0.2 s would credit a
+   * note found late (0.28 s in tune read as 0.4), or one frame alone (a
+   * detector glitch, the speaker, the frame after a stall) that then meets
+   * the 250 ms rules by itself.
+   */
+  function unsure(dt) {
+    return Math.max(0, Math.min(dt, 2 * CFG.edgeSec - dt));
+  }
+  /**
+   * Seconds of the stretch of `dt` s up to frame `q`, in `q`'s window `w`,
+   * that what `q` heard is credited. `same`: the frame before heard it too,
+   * so the stretch counts, but not where it lies before the window opens
+   * (beyond unsure()). Otherwise the change happened somewhere in the
+   * stretch: only unsure() of it. At 20 frames a second and above both are
+   * the whole stretch, as before.
+   */
+  function span(w, q, dt, same) {
+    if (same) return Math.min(dt, q.t - w.a + unsure(dt));
+    return unsure(dt);
+  }
+  /**
+   * Whether frame `q` (`kind`) heard what the frame before it, `p`
+   * (`before`), heard: the same kind, and for "other", which is any pitch
+   * that is none of the note's, a pitch within twice the band of it. Two
+   * frames 0.2 s apart, one a glitch 60 cents sharp and the next the
+   * following note already, are both "other" but not one sound: the stretch
+   * between them is not credited whole to either (see span()).
+   */
+  function heardSame(p, q, kind, before) {
+    if (before !== kind) return false;
+    return kind !== "other" || Math.abs(q.midi - p.midi) <= (2 * CFG.tolCents) / 100;
+  }
+  /** Frame `q`'s cents from its note, for the note's median and arrow (your voice only). */
+  function keepCents(a, w, q, kind) {
+    if (isVoice(kind) && Math.abs(q.midi - w.harm) < 1.5 && a.cents.length < 96) a.cents.push(Math.round((q.midi - w.harm) * 100));
   }
   /**
    * One microphone frame { tc (audio clock s), midi | null, db } into the
-   * take: its time since the last frame (at most 50 ms) goes to its note's
-   * kind. Returns the note's index, −1 outside every window.
+   * take. The wall time since the frame before (S.stepSec, at most
+   * S.FRAME_MAX_SEC: a second at 5 frames a second is a second, where a 50 ms
+   * cap made it a quarter) goes to what the frame heard in its note's
+   * window, as span() allows, and to the learner's voice the same way.
+   * A stretch over S.FRAME_MAX_SEC (a stall) is counted apart: see judge().
+   * A frame older than the one before (a clock out of order) is dropped: it
+   * earns nothing, enters no median, and the newer one stays the frame
+   * before (else the next frame would stand for its stretch twice).
+   * Returns the note's index, −1 outside every window.
    */
   function feed(take, s) {
     if (!take || !s || !finite(s.tc)) return -1;
-    const dt = take.prev == null ? 0 : clamp(s.tc - take.prev, 0, 0.05);
-    take.prev = s.tc;
-    const midi = smooth(take, s.tc, s.midi);
-    const k = winIndex(take.wins, s.tc);
+    const p = take.last;
+    if (p && s.tc < p.t) return winIndex(take.wins, s.tc);
+    const q = { t: s.tc, midi: smooth(take, s.tc, s.midi), db: s.db };
+    take.last = q;
+    const k = winIndex(take.wins, q.t);
+    const dt = p ? S.stepSec(p.t, q.t) : 0;
     if (k < 0 || dt <= 0) return k;
+    take.steps += 1;
+    take.sec += dt;
+    if (q.t - p.t > S.FRAME_MAX_SEC) take.stalls += 1;
     const w = take.wins[k];
-    const kind = classify(midi, s.db, w, take.floorDb);
+    const kind = classify(q.midi, q.db, w, take.floorDb);
     if (kind === "none") return k;
+    const before = classify(p.midi, p.db, w, take.floorDb);
     const a = take.acc[k];
-    a[kind] += dt;
-    if (kind !== "bleed" && Math.abs(midi - w.harm) < 1.5 && a.cents.length < 96) a.cents.push(Math.round((midi - w.harm) * 100));
+    a[kind] += span(w, q, dt, heardSame(p, q, kind, before));
+    if (isVoice(kind)) a.voiced += span(w, q, dt, isVoice(before));
+    keepCents(a, w, q, kind);
     return k;
   }
-  /** Seconds of a note's window with a pitch that counts as the learner's voice (the speaker's is left out). */
+  /** Seconds of a note's window between two frames of the learner's voice (the speaker's is left out). */
   function voicedSec(a) {
-    return a.harm + a.up + a.down + a.melody + a.other;
+    return a.voiced;
   }
   /**
    * A note: "ok" (in tune long enough), "octave" (your line, an octave
@@ -287,24 +416,137 @@
   function dirOf(cents) {
     return finite(cents) && Math.abs(cents) > CFG.tolCents ? Math.sign(cents) : 0;
   }
+  /**
+   * Whether a note's "miss" (off pitch) has no evidence: its median in the
+   * band, and less than 125 ms credited off it (another note, the melody,
+   * an octave). Then it is "short", on your note but not long enough: under
+   * 10 frames a second one glitch frame among three or four in tune leaves
+   * no two in a row that agree, so nothing is credited at all, in tune or
+   * off. At 20 frames a second and more every stretch is credited to
+   * something, so a "miss" there always has 125 ms off or a median outside
+   * the band, and this never applies.
+   */
+  function unproven(a, c) {
+    return c != null && inBand(c) && a.other + a.up + a.down + a.melody < CFG.minHold / 2;
+  }
   function noteResult(take, w, i) {
     const a = take.acc[i];
     const c = S.median(a.cents);
     const cents = c == null ? null : Math.round(c);
-    const verdict = verdictOf(a, w);
+    const v = verdictOf(a, w);
+    const verdict = v === "miss" && unproven(a, c) ? "short" : v;
     return { i, harm: w.harm, mel: w.mel, verdict, inSec: a.harm, melSec: a.melody, bleedSec: a.bleed, cents, dir: dirOf(cents), oct: a.up >= a.down ? 1 : -1 };
+  }
+  /** Cents from a note that lie in its band. */
+  function inBand(c) {
+    return Math.abs(c) <= CFG.tolCents;
+  }
+  /** Cents just outside a note's band: beyond it, within twice it. */
+  function nearOut(c) {
+    return !inBand(c) && Math.abs(c) <= 2 * CFG.tolCents;
+  }
+  /**
+   * The frames of a note that show its voice crossing its band's edge, as
+   * frames a fifth of a second apart can: once in the band, each frame just
+   * outside after it; the frames just outside before it when there are two
+   * or more (one alone is the way in, a glide or the note before, and counts
+   * for nothing); and 2 more when it was just outside on both sides, sharp
+   * and flat, swinging across the whole band. A count, never a yes: no one
+   * frame reaches CFG.swingFrames alone (see swings()).
+   */
+  function crosses(cents) {
+    const k = cents.findIndex(inBand);
+    const before = k > 0 ? cents.slice(0, k).filter(nearOut).length : 0;
+    const after = k >= 0 ? cents.slice(k + 1).filter(nearOut).length : 0;
+    const both = cents.some((c) => nearOut(c) && c > 0) && cents.some((c) => nearOut(c) && c < 0);
+    return after + (before >= 2 ? before : 0) + (both ? 2 : 0);
+  }
+  /**
+   * Whether a take too sparse to judge a vibrato swings across the band's
+   * edge, so that it is not judged. Under 10 frames a second (on average more
+   * than half of `smoothSec` between the frames in the windows) the median
+   * has a frame or two, so each frame is judged on its own pitch; and a
+   * vibrato (4.5–7 Hz) read 5 times a second aliases into a slow drift that
+   * can rest in the band for three frames in a row while its centre is
+   * outside it (centred 50 cents sharp, ±30 cents at 5.5 Hz: a fifth of the
+   * notes read in tune at 5 frames a second, none at 60).
+   * The voice is seen crossing the edge when CFG.swingFrames frames over the
+   * take do (crosses(): never one frame, a detector glitch or an onset), or
+   * when `ok` notes are in tune in a take with `CFG.swingOut` of its pitches
+   * outside the band. judge() then withholds the take only where judging it
+   * could add a note in tune: one with a note in tune, or one not sung off
+   * on one side (offOneSide()); the learner sharp or flat throughout hears
+   * the arrow. Steady singing, in tune or not, and a glide onto the note are
+   * judged as before; a wide vibrato (±50 cents and more) centred on the
+   * note is mostly not judged rather than called off pitch. Not seen: a
+   * vibrato whose rate is the frame rate (5 Hz at 5 a second), read at the
+   * same point of its cycle each frame, looks steady; and a drift that rests
+   * in the band for a whole note and only enters or leaves it between notes.
+   * Measured (three phrases, eight phases, even and ±15–30 % jittered
+   * clocks; tests/node/class-harmony-line.test.mjs and the report in
+   * docs/65): a vibrato centred 45–60 cents off is in tune on at most 1 % of
+   * notes at 5–7 frames a second, none on an even clock; but on up to 9 %
+   * when its rate is the frame rate's. A singer 45 cents sharp or 50 flat
+   * with a real voice's scatter is judged on 96–100 % of takes, 93 % and
+   * more of the notes off with the arrow, none in tune. The right singer:
+   * one glitch frame or a note found 80 ms early is judged (a glitch's note
+   * then "short" on most takes under 10 a second, and "off" on 1 in 120
+   * when the glitch is the last frame before a step of a semitone); a voice
+   * 20 cents off with 10 cents of scatter not judged on 6–18 % of takes; a
+   * centred vibrato past ±40 cents not judged on 93–100 % at 5–8 a second
+   * (then the device's words, and the phrase moves on: see afterResult()),
+   * and of ±80 cents 1–2 takes in 120 called off at 5–6. From 10 a second
+   * the swing rule is off, and the median of two or three frames is not a
+   * wide vibrato's centre: ±80 cents reads 0.15–0.41 of the notes in tune at
+   * 10–12 a second (the rest mostly "short"), ±50 cents 0.43–0.78; from 16,
+   * 0.96 and more. About 10 a second the rule is on or off with each take's
+   * jitter (the browser's "10" is 9.6).
+   */
+  function swings(take, ok) {
+    if (take.sec <= (take.steps * CFG.smoothSec) / 2) return false;
+    if (take.acc.reduce((n, a) => n + crosses(a.cents), 0) >= CFG.swingFrames) return true;
+    const all = [].concat(...take.acc.map((a) => a.cents));
+    return ok > 0 && all.filter((c) => !inBand(c)).length >= CFG.swingOut * all.length;
+  }
+  /**
+   * Whether the take was sung off on one side: the median of all its kept
+   * pitches outside the band, and every note's median on that side, sharp
+   * or flat. Asked only of a take with no note in tune (see withheld()), so
+   * judging it cannot add one: a swing seen in it does not withhold it, and
+   * the learner who sings sharp, the commonest slip, hears "↑".
+   */
+  function offOneSide(take, notes) {
+    const c = S.median([].concat(...take.acc.map((a) => a.cents)));
+    if (c == null || inBand(c)) return false;
+    return notes.every((n) => n.cents == null || Math.sign(n.cents) === Math.sign(c));
+  }
+  /**
+   * Why a take is not judged, or null when it is. "sparse": the frames came
+   * too far apart to judge it, most of them more than S.FRAME_MAX_SEC apart
+   * (under 4 a second: a breath and a wrong note fit between two of them
+   * unseen), or the voice seen swinging across the band's edge under 10 a
+   * second (see swings()) in a take with a note in tune, or not off on one
+   * side (offOneSide()). "quiet": less than a quarter of the windows held
+   * your voice.
+   */
+  function withheld(take, notes) {
+    if (2 * take.stalls > take.steps) return "sparse";
+    const voiced = take.acc.reduce((s, a) => s + voicedSec(a), 0);
+    const total = take.wins.reduce((s, w) => s + (w.b - w.a), 0);
+    if (voiced < Math.max(2 * CFG.minHold, 0.25 * total)) return "quiet";
+    const ok = notes.filter((n) => n.verdict === "ok").length;
+    return swings(take, ok) && (ok > 0 || !offOneSide(take, notes)) ? "sparse" : null;
   }
   /**
    * The take's result: each note's verdict and median cents, the counts, and
-   * "scored", or "unheard" when less than a quarter of the windows held your
-   * voice (nothing is counted then, the phrase comes back).
+   * "scored", or "unheard" (nothing is counted then, the phrase comes back)
+   * with `why` (see withheld()): "quiet", not enough of your voice, or
+   * "sparse", too few frames to judge it.
    */
   function judge(take) {
     const notes = take.wins.map((w, i) => noteResult(take, w, i));
     const count = (v) => notes.filter((n) => n.verdict === v).length;
-    const voiced = take.acc.reduce((s, a) => s + voicedSec(a), 0);
-    const span = take.wins.reduce((s, w) => s + (w.b - w.a), 0);
-    const heard = voiced >= Math.max(2 * CFG.minHold, 0.25 * span);
+    const why = withheld(take, notes);
     return {
       notes,
       ok: count("ok"),
@@ -314,19 +556,32 @@
       quiet: count("quiet"),
       miss: count("miss"),
       n: notes.length,
-      outcome: heard ? "scored" : "unheard"
+      outcome: why ? "unheard" : "scored",
+      why
     };
   }
 
-  /** The speaker's level as heard in step 1, +6 dB: below it a frame on the melody may be the speaker. */
-  function bleedFloor(dbs) {
+  /**
+   * The speaker's level as heard in step 1, +6 dB: below it a frame on the
+   * melody may be the speaker. `sec`: the seconds those levels stood for
+   * (S.frameSec of each); without it, frames at 60 a second. Trusted from
+   * CFG.bleedSec and 3 frames: 20 frames at 60 a second, as before, and at
+   * 5 a second 0.6 s of the demo rather than 4 s.
+   */
+  function bleedFloor(dbs, sec) {
     const list = (dbs || []).filter(finite);
-    if (list.length < CFG.bleedMin) return null;
+    const heard = finite(sec) ? sec : list.length / 60;
+    if (list.length < 3 || heard < CFG.bleedSec) return null;
     return S.median(list) + CFG.bleedDb;
   }
-  /** The take's counts after a phrase (an unheard phrase changes nothing). */
+  /**
+   * The take's counts after a phrase. An unheard phrase counts nothing; one
+   * too sparse to judge is only noted (`sparse`), so Stop can say why
+   * nothing was measured.
+   */
   function tally(t, r) {
-    const out = Object.assign({ scored: 0, ok: 0, melody: 0, notes: 0 }, t);
+    const out = Object.assign({ scored: 0, ok: 0, melody: 0, notes: 0, sparse: 0 }, t);
+    if (r && r.why === "sparse") out.sparse += 1;
     if (!r || r.outcome !== "scored") return out;
     out.scored += 1;
     out.ok += r.ok;
@@ -334,9 +589,14 @@
     out.notes += r.n;
     return out;
   }
-  /** After a result: "again" (not heard: step 3 again), "rate" (after the last phrase) or "next". */
-  function afterResult(idx, outcome) {
-    if (outcome !== "scored") return "again";
+  /**
+   * After a result: "again" (not judged: step 3 again), "rate" (after the
+   * last phrase) or "next". `sparse`: takes in a row of this phrase too
+   * sparse to judge; from CFG.sparseMax the phrase is left uncounted and the
+   * lesson moves on.
+   */
+  function afterResult(idx, outcome, sparse) {
+    if (outcome !== "scored" && !(sparse >= CFG.sparseMax)) return "again";
     return idx + 1 >= PHRASES.length ? "rate" : "next";
   }
   /** What Stop writes: only the count step 3 measured. The learner's own ratings stay theirs. */
@@ -447,15 +707,33 @@
     if (r.quiet > 0) return ["Canta tu línea hasta la última nota.", "Sing your line through to the last note."];
     return ["«Otra vez» repite esta frase.", "“Again” repeats this phrase."];
   }
-  /** The cue under a result: the count and the next move, one whole text in each language. */
-  function resultPair(r) {
+  /**
+   * A take the frames were too sparse to judge: the device, not the voice,
+   * and what happens next (`moveOn`: the phrase stays uncounted, see
+   * afterResult()). "I didn't hear enough" would send a learner who was
+   * heard to sing louder.
+   */
+  function sparsePair(moveOn) {
+    const why = ["Este dispositivo mide tu voz pocas veces por segundo y no pude juzgar la frase: ", "This device reads your voice too few times a second to judge the phrase: "];
+    return cat(why, moveOn ? ["queda sin contar y seguimos.", "it stays uncounted and we move on."] : ["cierra otras apps o pestañas y cántala otra vez.", "close other apps or tabs and sing it again."]);
+  }
+  /**
+   * The cue under a result: the count and the next move, one whole text in
+   * each language. `sparse`: takes in a row of this phrase too sparse to
+   * judge, this one included.
+   */
+  function resultPair(r, sparse) {
+    if (r && r.why === "sparse") return sparsePair(sparse >= CFG.sparseMax);
     if (!r || r.outcome !== "scored") return ["No te oí lo bastante: otra vez, tú solo.", "I didn't hear enough: once more, on your own."];
     const of = [`${r.ok} de ${r.n} notas de tu línea afinadas`, `${r.ok} of ${r.n} notes of your line in tune`];
     if (r.ok === r.n) return cat("✓ ", of, [". ¡Mantuviste tu línea!", ". You kept your line!"]);
     return cat(of, ". ", tipPair(r));
   }
+  /** Nothing measured because every take sung was too sparse to judge: the device, not the learner. */
+  const SPARSE_NONE = Object.freeze(["Sin notas medidas: este dispositivo midió tu voz pocas veces por segundo para juzgarla.", "No notes measured: this device read your voice too few times a second to judge it."]);
   /** What Stop says of the take (the cue and the app's summary). */
   function summaryPair(t) {
+    if (t && !t.scored && t.sparse) return SPARSE_NONE;
     if (!t || !t.scored) return ["Sin notas medidas: cuenta solo el paso 3 (tú solo).", "No notes measured: only step 3 (on your own) counts."];
     const of = [`${t.ok} de ${t.notes} notas de tu línea afinadas (aprox.)`, `${t.ok} of ${t.notes} notes of your line in tune (approx.)`];
     return t.melody ? cat(of, [` · ${t.melody} a la melodía`, ` · ${t.melody} onto the melody`]) : of;
@@ -466,7 +744,8 @@
     if (t && t.scored > 0) {
       rows.push([`Tu línea afinada (aprox.): ${t.ok} de ${t.notes} notas`, `Your line in tune (approx.): ${t.ok} of ${t.notes} notes`]);
       if (t.melody) rows.push(cat(["A la melodía: ", "Joined the melody: "], `${t.melody} `, notesPair(t.melody)));
-    } else rows.push(["Sin notas medidas: cuenta el paso 3, cuando cantas tú solo.", "No notes measured: step 3 counts, when you sing on your own."]);
+    } else if (t && t.sparse) rows.push(SPARSE_NONE);
+    else rows.push(["Sin notas medidas: cuenta el paso 3, cuando cantas tú solo.", "No notes measured: step 3 counts, when you sing on your own."]);
     if (speakerHeard) rows.push(["El micrófono oyó el altavoz: usa auriculares.", "The microphone heard the speaker: use headphones."]);
     return rows;
   }
@@ -528,7 +807,12 @@
   function say(pair) {
     return L(pair[0], pair[1]);
   }
-  /** The probe has not run long enough to know whether the speaker reaches the microphone. */
+  /**
+   * The probe has not run long enough to know whether the speaker reaches
+   * the microphone. It follows the kit's own count (K.bleedHeard needs 20
+   * frames: 4 s of the demo at 5 frames a second); a shorter rule here would
+   * drop the "use headphones" caveat while the kit cannot yet warn.
+   */
   function probeUnknown(st) {
     return !(st.bleed && st.bleed.frames >= CFG.bleedMin);
   }
@@ -558,7 +842,7 @@
   function soloCue(st) {
     const s3 = st.s3;
     if (!s3) return "";
-    if (s3.phase === "result") return st.last ? say(H.resultPair(st.last.r)) : "";
+    if (s3.phase === "result") return st.last ? say(H.resultPair(st.last.r, st.sparse)) : "";
     if (st.playFail) return L("No sonó la guía: toca «Otra vez».", "The guide did not sound: tap “Again”.");
     if (s3.phase === "sing") return L("Tú solo: tu línea bajo la melodía. No te unas a ella.", "On your own: your line under the melody. Don't join it.");
     return L("Tu primera nota y un pulso; luego entra la melodía.", "Your first note and one beat; then the melody comes in.");
@@ -713,14 +997,17 @@
       st.tonic = CFG.tonic + 12 * st.shift;
       st.idx = 0;
       st.ph = H.phrase(0, st.tonic);
-      st.tally = { scored: 0, ok: 0, melody: 0, notes: 0 };
+      st.tally = { scored: 0, ok: 0, melody: 0, notes: 0, sparse: 0 };
       st.s3 = null;
       st.last = null;
+      // Takes in a row of this phrase too sparse to judge (see H.afterResult)
+      st.sparse = 0;
       st.stepPlan = null;
       st.playFail = false;
       st.early = 0;
       st.cursor = null;
       st.bleedDb = [];
+      st.bleedSec = 0;
       st.trace = kit ? new kit.Trace(8) : null;
       st.viz = { trace: st.trace || { pts: [] }, steps: [], i: -1, frac: null, dir: null, head: "", headAlt: [], right: "", rightAlt: [], headColor: null, marks: [], review: false, reviewRows: [], dim: false };
     },
@@ -811,6 +1098,7 @@
       const st = this.state;
       if (!st.stepPlan || !K.refSounding() || !K.levelTrusted(frame)) return;
       st.bleedDb.push(K.sampleOf(frame).db);
+      st.bleedSec += S.frameSec(frame);
       if (st.bleedDb.length > 400) st.bleedDb.shift();
     },
 
@@ -855,8 +1143,8 @@
       const st = this.state;
       const s3 = st.s3;
       this._hush();
-      // A phrase that got its result is done with; one left unsung comes back
-      if (s3 && s3.phase === "result" && st.last && st.last.r.outcome === "scored") this._nextPhrase();
+      // A phrase that got its result is done with, or one left uncounted (too sparse, again); one left unsung comes back
+      if (s3 && s3.phase === "result" && st.last && H.afterResult(st.idx, st.last.r.outcome, st.sparse) !== "again") this._nextPhrase();
       st.s3 = null;
     },
     _soloFrame(frame, now) {
@@ -888,11 +1176,12 @@
     },
     /** The speaker's level (+6 dB), when step 1 measured it and the level can be trusted (no automatic gain). */
     _floor(frame) {
-      return K.levelTrusted(frame) ? H.bleedFloor(this.state.bleedDb) : null;
+      return K.levelTrusted(frame) ? H.bleedFloor(this.state.bleedDb, this.state.bleedSec) : null;
     },
     _settle(r, now) {
       const st = this.state;
       st.tally = H.tally(st.tally, r);
+      st.sparse = r.why === "sparse" ? st.sparse + 1 : 0;
       st.last = { r, idx: st.idx };
       st.s3.phase = "result";
       st.s3.until = now + CFG.resultMs;
@@ -912,7 +1201,7 @@
     _resultWait(now) {
       const st = this.state;
       if (now < st.s3.until) return;
-      const next = H.afterResult(st.idx, st.last.r.outcome);
+      const next = H.afterResult(st.idx, st.last.r.outcome, st.sparse);
       st.lesson.go(next === "again" ? 2 : next === "rate" ? 3 : 0);
     },
     _nextPhrase() {
@@ -920,6 +1209,7 @@
       st.idx = (st.idx + 1) % PHRASES.length;
       st.ph = H.phrase(st.idx, st.tonic);
       st.aimK = 0;
+      st.sparse = 0;
     },
     /** Step 4's "another round": the phrases again from the current one's first step. */
     _more() {

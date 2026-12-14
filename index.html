@@ -47,7 +47,7 @@
     <link rel="alternate" hreflang="x-default" href="https://pillb.github.io/vocal-singing-training/" />
     <!-- The page's 16 stylesheets, minified into one by qa/build-bundles.mjs
          (qa/bundles.json): 74 KB of gzip became 32 KB, in one request. -->
-    <link rel="stylesheet" href="css/bundles/app.css?v=73deb9e539d853d0" />
+    <link rel="stylesheet" href="css/bundles/app.css?v=5268774263203d4a" />
     <!-- Asked for here, before the first script that stops the parser
          (js/boot-head.js): Chromium's preload scanner does not look past the
          page's CSP <meta>, so whatever comes after that script was not even
@@ -64,7 +64,7 @@
     <link rel="preload" href="js/boot-head.js?v=20261207c" as="script" />
     <link rel="preload" href="js/site-version.js?v=20261113a" as="script" />
     <link rel="preload" href="js/billing-config.js?v=20261130a" as="script" />
-    <link rel="preload" href="js/bundles/core.js?v=420d39899a935534" as="script" />
+    <link rel="preload" href="js/bundles/core.js?v=f51862ff529995dd" as="script" />
     <script src="js/boot-head.js?v=20261207c"></script>
     <!-- In <head> and not deferred: it paints the visitor's design of the site
          before the first frame. A file, because the policy above allows no
@@ -582,6 +582,29 @@
               <p class="sound-blocked-short" aria-hidden="true" data-i18n="sound.short">Sonido en pausa</p>
               <button type="button" class="btn btn-sm" id="btn-sound-resume" data-i18n="sound.resume">Reactivar sonido</button>
             </div>
+            <!-- The piano in the microphone (js/noise-guard.js, docs/75): a check
+                 asks for a moment of silence, and a loop that plays in turns says
+                 whose turn it is. Its compact form (✕) keeps only the turn. -->
+            <div id="bleed-note" class="mic-blocked bleed-note" role="status" hidden>
+              <button type="button" class="btn btn-ghost btn-xs mic-blocked-close" id="btn-bleed-close" aria-label="Cerrar" data-i18n-aria="a11y.close" hidden>✕</button>
+              <p class="bleed-turn" id="bleed-turn" aria-hidden="true" hidden></p>
+              <button type="button" class="btn btn-ghost btn-xs bleed-more" id="btn-bleed-more" aria-label="Por qué vamos por turnos" data-i18n-aria="noise.whyAria">?</button>
+              <p id="bleed-text"></p>
+              <div class="mic-blocked-actions" id="bleed-actions">
+                <button type="button" class="btn btn-sm" id="btn-bleed-retry" data-i18n="noise.retry">Comprobar de nuevo</button>
+                <button type="button" class="btn btn-ghost btn-sm" id="btn-bleed-setup" data-i18n="noise.setupOpen">Prepara tu espacio</button>
+              </div>
+            </div>
+            <!-- iPhone, once a visit: some iOS versions send the piano to the call
+                 earpiece while the microphone is open (docs/75). -->
+            <div id="ios-hear" class="mic-blocked ios-hear" role="status" hidden>
+              <p id="ios-hear-text" data-i18n="noise.iosAsk">¿Oyes el piano?</p>
+              <div class="mic-blocked-actions">
+                <button type="button" class="btn btn-sm" id="btn-ios-yes" data-i18n="noise.iosYes">Sí, lo oigo</button>
+                <button type="button" class="btn btn-ghost btn-sm" id="btn-ios-no" data-i18n="noise.iosNo">No lo oigo</button>
+                <button type="button" class="btn btn-sm" id="btn-ios-ok" hidden data-i18n="noise.iosOk">Entendido</button>
+              </div>
+            </div>
             <!-- A guided step used to end with nothing on screen: 00:00, "En vivo",
                  the mic open and the way on below the fold (PR-1). -->
             <div id="step-done" class="step-done" role="status" hidden>
@@ -642,6 +665,21 @@
             <button type="button" class="btn btn-ghost btn-sm" id="btn-toggle-guide" aria-expanded="false" data-i18n="ex.showGuide" data-i18n-aria="ex.showGuideAria" aria-label="Mostrar los pasos y consejos">Mostrar ▾</button>
           </div>
           <div id="guide-body">
+            <!-- What makes the microphone hear only the learner (docs/75). Never
+                 "sing louder" or "turn it up": both make the room worse. Folded
+                 here, not under the stage: there it pushed the rating off the
+                 first screen after Stop, and Tab landed on it under the sticky
+                 stage. The stage's "más" link and the room's note open it. -->
+            <details class="space-guide" id="space-guide" hidden>
+              <summary data-i18n="noise.setupTitle">Prepara tu espacio</summary>
+              <ul class="space-guide-list">
+                <li data-i18n="noise.setupDistance">El móvil a 15–20 cm de la boca, a la misma distancia toda la toma.</li>
+                <li data-piano data-i18n="noise.setupWired">Auriculares con cable: el micrófono deja de oír el piano. Los Bluetooth usan un micrófono de llamada que recorta tu voz.</li>
+                <li data-i18n="noise.setupQuiet">Apaga la tele, la música y el ventilador cercano.</li>
+                <li data-piano data-i18n="noise.setupVolume">El volumen del piano a la mitad o menos.</li>
+                <li data-i18n="noise.setupLombard">No cantes por encima del ruido: si hay ruido, espera a que pare o busca un sitio más tranquilo.</li>
+              </ul>
+            </details>
             <div class="original-box" id="ex-original"></div>
             <p class="research-note" id="ex-research" hidden></p>
             <div class="two-col" style="margin-top:0.85rem">
@@ -935,7 +973,9 @@
         ·
         <!-- The way to tell us something is broken, from the page it broke on.
              js/reports.js binds every [data-vt-report] control and fills in the
-             text on a page that does not load js/i18n.js. -->
+             text on a page that does not load js/i18n.js. Here it comes after
+             the first load (js/report-entry.js), so css/styles.css styles the
+             control and data-i18n gives its words. -->
         <button type="button" class="vt-report-open" data-vt-report="bug" data-i18n="footer.report">Reportar un problema</button>
       </p>
       <!-- The virtual Libro de Reclamaciones (DS 011-2011-PCM art. 4-A, Anexo
@@ -1405,10 +1445,14 @@
          absent gate as permission. -->
     <script>window.VT_REGION_REQUIRED = true;</script>
     <script src="js/billing-config.js?v=20261130a"></script>
-    <script src="js/bundles/core.js?v=420d39899a935534"></script>
+    <script src="js/bundles/core.js?v=f51862ff529995dd"></script>
     <!-- The exercise runtime (the modes, their scenes and the pitch
          visualizer): never run by the parser. js/runtime-loader.js fetches it
          once the app is ready, or as soon as an exercise is opened. -->
-    <template id="vt-lazy-practice"><script src="js/bundles/practice.js?v=6aaf60b4e527356b"></script></template>
+    <template id="vt-lazy-practice"><script src="js/bundles/practice.js?v=9932d80bd7f8b5a5"></script></template>
+    <!-- The report dialog (js/reports.js), opened by few visits: never run by
+         the parser. js/report-entry.js fetches it after the exercise runtime,
+         or as soon as a report control is pressed. -->
+    <template id="vt-lazy-reports"><script src="js/bundles/reports.js?v=12baee6db3bba144"></script></template>
   </body>
 </html>

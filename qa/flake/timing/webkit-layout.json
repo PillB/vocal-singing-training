@@ -1,0 +1,635 @@
+{
+  "suite": "webkit-layout",
+  "measuredAt": "2026-12-07",
+  "reports": 1,
+  "tests": {
+    "[webkit-layout] › phone-fit.spec.js › landscape-beside: a picture is whole on a phone on its side › a longer status word moves the picture over, it does not go under it": {
+      "p90": 3.2,
+      "n": 3
+    },
+    "[webkit-layout] › phone-fit.spec.js › landscape-beside: a picture is whole on a phone on its side › anything else in the top rail puts the picture back under it": {
+      "p90": 2.4,
+      "n": 3
+    },
+    "[webkit-layout] › phone-fit.spec.js › landscape-beside: a picture is whole on a phone on its side › during a take, Pixel 5 (802x293) on its side, first half: every picture is whole, Detener on the page, whole again after it": {
+      "p90": 98.1,
+      "n": 3
+    },
+    "[webkit-layout] › phone-fit.spec.js › landscape-beside: a picture is whole on a phone on its side › during a take, Pixel 5 (802x293) on its side, second half: every picture is whole, Detener on the page, whole again after it": {
+      "p90": 97.3,
+      "n": 3
+    },
+    "[webkit-layout] › phone-fit.spec.js › landscape-beside: a picture is whole on a phone on its side › not on a folded phone's cover screen (Galaxy Z Flip 6, 360x298): the picture keeps the stage's width": {
+      "p90": 2.8,
+      "n": 3
+    },
+    "[webkit-layout] › phone-fit.spec.js › landscape-beside: a picture is whole on a phone on its side › not on an upright phone, and not on a pitch exercise on its side": {
+      "p90": 3.1,
+      "n": 3
+    },
+    "[webkit-layout] › phone-fit.spec.js › landscape-beside: a picture is whole on a phone on its side › on opening the stage has its resting height: nothing jumps at Empezar (Pixel 5 on its side)": {
+      "p90": 3.6,
+      "n": 3
+    },
+    "[webkit-layout] › phone-fit.spec.js › landscape-beside: a picture is whole on a phone on its side › on opening, Pixel 5 (802x293) on its side: every picture is whole, beside the status corner, Empezar on the page": {
+      "p90": 22.4,
+      "n": 3
+    },
+    "[webkit-layout] › phone-fit.spec.js › landscape-beside: a picture is whole on a phone on its side › on opening, Pixel 9 (756x308) on its side: every picture is whole, beside the status corner, Empezar on the page": {
+      "p90": 16.9,
+      "n": 3
+    },
+    "[webkit-layout] › phone-fit.spec.js › landscape-beside: a picture is whole on a phone on its side › on opening, iPhone 12 mini (712x325) on its side: every picture is whole, beside the status corner, Empezar on the page": {
+      "p90": 15.4,
+      "n": 3
+    },
+    "[webkit-layout] › phone-fit.spec.js › landscape-beside: a picture is whole on a phone on its side › on opening, iPhone SE (568x320) on its side: every picture is whole, beside the status corner, Empezar on the page": {
+      "p90": 19.6,
+      "n": 3
+    },
+    "[webkit-layout] › phone-fit.spec.js › stage-relief: Detener stays on the page during a take › a reader who pinch-zooms during a take keeps the cue": {
+      "p90": 9.8,
+      "n": 3
+    },
+    "[webkit-layout] › phone-fit.spec.js › stage-relief: Detener stays on the page during a take › a take started with the page scrolled a little: the cue yields all the same, and at the top Detener is on the page": {
+      "p90": 16.4,
+      "n": 3
+    },
+    "[webkit-layout] › phone-fit.spec.js › stage-relief: Detener stays on the page during a take › a take that fits keeps its cue, English (a tall page, 390x844)": {
+      "p90": 6.7,
+      "n": 3
+    },
+    "[webkit-layout] › phone-fit.spec.js › stage-relief: Detener stays on the page during a take › a take that fits keeps its cue, Spanish (a tall page, 390x844)": {
+      "p90": 7.1,
+      "n": 3
+    },
+    "[webkit-layout] › phone-fit.spec.js › stage-relief: Detener stays on the page during a take › before a take nothing yields: on a page 12 px too short for Empezar the cue is still shown": {
+      "p90": 10,
+      "n": 3
+    },
+    "[webkit-layout] › phone-fit.spec.js › stage-relief: Detener stays on the page during a take › every pitch exercise, English, iPhone mini (375x629): where Empezar was on the page, Detener is too": {
+      "p90": 77.1,
+      "n": 3
+    },
+    "[webkit-layout] › phone-fit.spec.js › stage-relief: Detener stays on the page during a take › every pitch exercise, Spanish, iPhone 11 Pro (375x635): where Empezar was on the page, Detener is too": {
+      "p90": 42.8,
+      "n": 3
+    },
+    "[webkit-layout] › phone-fit.spec.js › stage-relief: Detener stays on the page during a take › every pitch exercise, Spanish, iPhone mini (375x629): where Empezar was on the page, Detener is too": {
+      "p90": 78.6,
+      "n": 3
+    },
+    "[webkit-layout] › phone-fit.spec.js › stage-relief: Detener stays on the page during a take › the top rail gains a row at Empezar, English: Detener is on the page, the cue yields and comes back": {
+      "p90": 18.4,
+      "n": 3
+    },
+    "[webkit-layout] › phone-fit.spec.js › stage-relief: Detener stays on the page during a take › the top rail gains a row at Empezar, Spanish: Detener is on the page, the cue yields and comes back": {
+      "p90": 18.3,
+      "n": 3
+    },
+    "[webkit-layout] › phone-fit.spec.js › stage-relief: Detener stays on the page during a take › the top rail gains a row in the middle of a take: the cue yields then, and Detener stays on the page": {
+      "p90": 22.7,
+      "n": 3
+    },
+    "[webkit-layout] › session-sets.spec.js › Goal sets: layout › a drag down on the handle closes the sheet on a touch screen; a short drag does not": {
+      "p90": 2.9,
+      "n": 3
+    },
+    "[webkit-layout] › session-sets.spec.js › Goal sets: layout › at 1024×1366 the picker is a centred card and everything fits": {
+      "p90": 3.4,
+      "n": 3
+    },
+    "[webkit-layout] › session-sets.spec.js › Goal sets: layout › at 1366×768 the picker is a centred card and everything fits": {
+      "p90": 3.3,
+      "n": 3
+    },
+    "[webkit-layout] › session-sets.spec.js › Goal sets: layout › at 1920×1080 the picker is a centred card and everything fits": {
+      "p90": 3.3,
+      "n": 3
+    },
+    "[webkit-layout] › session-sets.spec.js › Goal sets: layout › at 320×568 the picker is a sheet on the bottom edge and everything fits": {
+      "p90": 4.1,
+      "n": 3
+    },
+    "[webkit-layout] › session-sets.spec.js › Goal sets: layout › at 344×882 the picker is a sheet on the bottom edge and everything fits": {
+      "p90": 4.5,
+      "n": 3
+    },
+    "[webkit-layout] › session-sets.spec.js › Goal sets: layout › at 360×740 the picker is a sheet on the bottom edge and everything fits": {
+      "p90": 4.3,
+      "n": 3
+    },
+    "[webkit-layout] › session-sets.spec.js › Goal sets: layout › at 375×667 the picker is a sheet on the bottom edge and everything fits": {
+      "p90": 4.3,
+      "n": 3
+    },
+    "[webkit-layout] › session-sets.spec.js › Goal sets: layout › at 390×844 the picker is a sheet on the bottom edge and everything fits": {
+      "p90": 4.3,
+      "n": 3
+    },
+    "[webkit-layout] › session-sets.spec.js › Goal sets: layout › at 412×915 the picker is a sheet on the bottom edge and everything fits": {
+      "p90": 4.6,
+      "n": 3
+    },
+    "[webkit-layout] › session-sets.spec.js › Goal sets: layout › at 430×932 the picker is a sheet on the bottom edge and everything fits": {
+      "p90": 4.3,
+      "n": 3
+    },
+    "[webkit-layout] › session-sets.spec.js › Goal sets: layout › at 744×1133 the picker is a centred card and everything fits": {
+      "p90": 3.4,
+      "n": 3
+    },
+    "[webkit-layout] › session-sets.spec.js › Goal sets: layout › at 820×1180 the picker is a centred card and everything fits": {
+      "p90": 3.4,
+      "n": 3
+    },
+    "[webkit-layout] › session-sets.spec.js › Goal sets: layout › at 844×390 the picker is a centred card and everything fits": {
+      "p90": 3.2,
+      "n": 3
+    },
+    "[webkit-layout] › session-sets.spec.js › Goal sets: layout › the finishing card fits a small phone and a phone on its side, buttons on screen": {
+      "p90": 5.9,
+      "n": 3
+    },
+    "[webkit-layout] › session-sets.spec.js › Goal sets: running one › a reload keeps the set: same name, same step, same timers": {
+      "p90": 4.9,
+      "n": 3
+    },
+    "[webkit-layout] › session-sets.spec.js › Goal sets: running one › a set runs as a set: its name, its timers, a mark per step, no other track's label": {
+      "p90": 4.1,
+      "n": 3
+    },
+    "[webkit-layout] › session-sets.spec.js › Goal sets: running one › a stored set this build does not know keeps a name and ends as a plain routine": {
+      "p90": 2.5,
+      "n": 3
+    },
+    "[webkit-layout] › session-sets.spec.js › Goal sets: running one › the trail lies inside the banner, adds no height, and takes no press": {
+      "p90": 4.7,
+      "n": 3
+    },
+    "[webkit-layout] › session-sets.spec.js › Goal sets: running one › today's basics draw the same trail": {
+      "p90": 3.7,
+      "n": 3
+    },
+    "[webkit-layout] › session-sets.spec.js › Goal sets: the ending › Otra rutina goes back to the picker; Escape closes the card": {
+      "p90": 5.6,
+      "n": 3
+    },
+    "[webkit-layout] › session-sets.spec.js › Goal sets: the ending › a finished set ends on its card: what was practised, no score, basics untouched": {
+      "p90": 5.6,
+      "n": 3
+    },
+    "[webkit-layout] › session-sets.spec.js › Goal sets: the ending › the specs' quiet mode skips the card and still claims the ending": {
+      "p90": 6.7,
+      "n": 3
+    },
+    "[webkit-layout] › session-sets.spec.js › Goal sets: the ending › walked through without a sound, the card says so and judges nothing": {
+      "p90": 5.9,
+      "n": 3
+    },
+    "[webkit-layout] › session-sets.spec.js › Goal sets: the picker › English reads in its own words": {
+      "p90": 3.4,
+      "n": 3
+    },
+    "[webkit-layout] › session-sets.spec.js › Goal sets: the picker › Escape closes it and gives the focus back; so does a press outside the card": {
+      "p90": 3.5,
+      "n": 3
+    },
+    "[webkit-layout] › session-sets.spec.js › Goal sets: the picker › Por qué opens the reason, the limits and the source; nothing promises prevention": {
+      "p90": 3.5,
+      "n": 3
+    },
+    "[webkit-layout] › session-sets.spec.js › Goal sets: the picker › a set whose steps were all practised today says so, in words and with a tick per step": {
+      "p90": 3.4,
+      "n": 3
+    },
+    "[webkit-layout] › session-sets.spec.js › Goal sets: the picker › it closes when the page under it changes": {
+      "p90": 4.9,
+      "n": 3
+    },
+    "[webkit-layout] › session-sets.spec.js › Goal sets: the picker › it sits behind Otras formas de practicar and lists the speaking sets on Hablar": {
+      "p90": 3.3,
+      "n": 3
+    },
+    "[webkit-layout] › session-sets.spec.js › Goal sets: the picker › on Cantar it lists the singing sets, each with minutes, steps, a grade and a start": {
+      "p90": 2.7,
+      "n": 3
+    },
+    "[webkit-layout] › session-sets.spec.js › Goal sets: the site's second design › in design B the closed group holds the new drills, and a set runs them with the group still closed": {
+      "p90": 4.9,
+      "n": 3
+    },
+    "[webkit-layout] › session-sets.spec.js › skill picker filters without starting a routine and a selected breath set uses its own timer": {
+      "p90": 3.9,
+      "n": 3
+    },
+    "[webkit-layout] › site-version-devices.spec.js › Galaxy A-series (360x800), design A: nothing cut off, nothing too small, no sideways scroll": {
+      "p90": 3.1,
+      "n": 3
+    },
+    "[webkit-layout] › site-version-devices.spec.js › Galaxy A-series (360x800), design B: nothing cut off, nothing too small, no sideways scroll": {
+      "p90": 4.3,
+      "n": 3
+    },
+    "[webkit-layout] › site-version-devices.spec.js › Galaxy S23-S24 (384x832), design A: nothing cut off, nothing too small, no sideways scroll": {
+      "p90": 3,
+      "n": 3
+    },
+    "[webkit-layout] › site-version-devices.spec.js › Galaxy S23-S24 (384x832), design B: nothing cut off, nothing too small, no sideways scroll": {
+      "p90": 3.5,
+      "n": 3
+    },
+    "[webkit-layout] › site-version-devices.spec.js › Galaxy S8-S22 (360x740), design A: nothing cut off, nothing too small, no sideways scroll": {
+      "p90": 3.1,
+      "n": 3
+    },
+    "[webkit-layout] › site-version-devices.spec.js › Galaxy S8-S22 (360x740), design B: nothing cut off, nothing too small, no sideways scroll": {
+      "p90": 3,
+      "n": 3
+    },
+    "[webkit-layout] › site-version-devices.spec.js › Galaxy Tab A (600x960), design A: nothing cut off, nothing too small, no sideways scroll": {
+      "p90": 3.1,
+      "n": 3
+    },
+    "[webkit-layout] › site-version-devices.spec.js › Galaxy Tab A (600x960), design B: nothing cut off, nothing too small, no sideways scroll": {
+      "p90": 3.9,
+      "n": 3
+    },
+    "[webkit-layout] › site-version-devices.spec.js › Galaxy Z Fold cover (344x882), design A: nothing cut off, nothing too small, no sideways scroll": {
+      "p90": 2.9,
+      "n": 3
+    },
+    "[webkit-layout] › site-version-devices.spec.js › Galaxy Z Fold cover (344x882), design B: nothing cut off, nothing too small, no sideways scroll": {
+      "p90": 3.2,
+      "n": 3
+    },
+    "[webkit-layout] › site-version-devices.spec.js › MacBook Air (1440x900), design A: nothing cut off, nothing too small, no sideways scroll": {
+      "p90": 3.3,
+      "n": 3
+    },
+    "[webkit-layout] › site-version-devices.spec.js › MacBook Air (1440x900), design B: nothing cut off, nothing too small, no sideways scroll": {
+      "p90": 3.8,
+      "n": 3
+    },
+    "[webkit-layout] › site-version-devices.spec.js › Pixel 5 (393x851), design A: nothing cut off, nothing too small, no sideways scroll": {
+      "p90": 3.4,
+      "n": 3
+    },
+    "[webkit-layout] › site-version-devices.spec.js › Pixel 5 (393x851), design B: nothing cut off, nothing too small, no sideways scroll": {
+      "p90": 3.6,
+      "n": 3
+    },
+    "[webkit-layout] › site-version-devices.spec.js › Pixel 6-9, Galaxy S Ultra (412x915), design A: nothing cut off, nothing too small, no sideways scroll": {
+      "p90": 2.9,
+      "n": 3
+    },
+    "[webkit-layout] › site-version-devices.spec.js › Pixel 6-9, Galaxy S Ultra (412x915), design B: nothing cut off, nothing too small, no sideways scroll": {
+      "p90": 3.4,
+      "n": 3
+    },
+    "[webkit-layout] › site-version-devices.spec.js › Pixel landscape (915x412), design A: nothing cut off, nothing too small, no sideways scroll": {
+      "p90": 2.9,
+      "n": 3
+    },
+    "[webkit-layout] › site-version-devices.spec.js › Pixel landscape (915x412), design B: nothing cut off, nothing too small, no sideways scroll": {
+      "p90": 3.4,
+      "n": 3
+    },
+    "[webkit-layout] › site-version-devices.spec.js › full HD (1920x1080), design A: nothing cut off, nothing too small, no sideways scroll": {
+      "p90": 3.2,
+      "n": 3
+    },
+    "[webkit-layout] › site-version-devices.spec.js › full HD (1920x1080), design B: nothing cut off, nothing too small, no sideways scroll": {
+      "p90": 4.4,
+      "n": 3
+    },
+    "[webkit-layout] › site-version-devices.spec.js › iPad 9th gen (768x1024), design A: nothing cut off, nothing too small, no sideways scroll": {
+      "p90": 3.5,
+      "n": 3
+    },
+    "[webkit-layout] › site-version-devices.spec.js › iPad 9th gen (768x1024), design B: nothing cut off, nothing too small, no sideways scroll": {
+      "p90": 3.7,
+      "n": 3
+    },
+    "[webkit-layout] › site-version-devices.spec.js › iPad Air (820x1180), design A: nothing cut off, nothing too small, no sideways scroll": {
+      "p90": 3.4,
+      "n": 3
+    },
+    "[webkit-layout] › site-version-devices.spec.js › iPad Air (820x1180), design B: nothing cut off, nothing too small, no sideways scroll": {
+      "p90": 3.4,
+      "n": 3
+    },
+    "[webkit-layout] › site-version-devices.spec.js › iPad Air landscape (1180x820), design A: nothing cut off, nothing too small, no sideways scroll": {
+      "p90": 3.1,
+      "n": 3
+    },
+    "[webkit-layout] › site-version-devices.spec.js › iPad Air landscape (1180x820), design B: nothing cut off, nothing too small, no sideways scroll": {
+      "p90": 4,
+      "n": 3
+    },
+    "[webkit-layout] › site-version-devices.spec.js › iPad Pro 11 (834x1194), design A: nothing cut off, nothing too small, no sideways scroll": {
+      "p90": 3.2,
+      "n": 3
+    },
+    "[webkit-layout] › site-version-devices.spec.js › iPad Pro 11 (834x1194), design B: nothing cut off, nothing too small, no sideways scroll": {
+      "p90": 3.8,
+      "n": 3
+    },
+    "[webkit-layout] › site-version-devices.spec.js › iPad Pro 12.9 (1024x1366), design A: nothing cut off, nothing too small, no sideways scroll": {
+      "p90": 3.1,
+      "n": 3
+    },
+    "[webkit-layout] › site-version-devices.spec.js › iPad Pro 12.9 (1024x1366), design B: nothing cut off, nothing too small, no sideways scroll": {
+      "p90": 3.9,
+      "n": 3
+    },
+    "[webkit-layout] › site-version-devices.spec.js › iPad landscape (1024x768), design A: nothing cut off, nothing too small, no sideways scroll": {
+      "p90": 3.1,
+      "n": 3
+    },
+    "[webkit-layout] › site-version-devices.spec.js › iPad landscape (1024x768), design B: nothing cut off, nothing too small, no sideways scroll": {
+      "p90": 3.7,
+      "n": 3
+    },
+    "[webkit-layout] › site-version-devices.spec.js › iPad mini (744x1133), design A: nothing cut off, nothing too small, no sideways scroll": {
+      "p90": 3.5,
+      "n": 3
+    },
+    "[webkit-layout] › site-version-devices.spec.js › iPad mini (744x1133), design B: nothing cut off, nothing too small, no sideways scroll": {
+      "p90": 3.8,
+      "n": 3
+    },
+    "[webkit-layout] › site-version-devices.spec.js › iPhone 12-13 mini, X-11 Pro (375x812), design A: nothing cut off, nothing too small, no sideways scroll": {
+      "p90": 3,
+      "n": 3
+    },
+    "[webkit-layout] › site-version-devices.spec.js › iPhone 12-13 mini, X-11 Pro (375x812), design B: nothing cut off, nothing too small, no sideways scroll": {
+      "p90": 3.9,
+      "n": 3
+    },
+    "[webkit-layout] › site-version-devices.spec.js › iPhone 12-16 (390x844), design A: nothing cut off, nothing too small, no sideways scroll": {
+      "p90": 3.3,
+      "n": 3
+    },
+    "[webkit-layout] › site-version-devices.spec.js › iPhone 12-16 (390x844), design B: nothing cut off, nothing too small, no sideways scroll": {
+      "p90": 3.8,
+      "n": 3
+    },
+    "[webkit-layout] › site-version-devices.spec.js › iPhone 15-16 Pro (402x874), design A: nothing cut off, nothing too small, no sideways scroll": {
+      "p90": 3.1,
+      "n": 3
+    },
+    "[webkit-layout] › site-version-devices.spec.js › iPhone 15-16 Pro (402x874), design B: nothing cut off, nothing too small, no sideways scroll": {
+      "p90": 3.2,
+      "n": 3
+    },
+    "[webkit-layout] › site-version-devices.spec.js › iPhone 16 Pro Max (440x956), design A: nothing cut off, nothing too small, no sideways scroll": {
+      "p90": 2.9,
+      "n": 3
+    },
+    "[webkit-layout] › site-version-devices.spec.js › iPhone 16 Pro Max (440x956), design B: nothing cut off, nothing too small, no sideways scroll": {
+      "p90": 3.1,
+      "n": 3
+    },
+    "[webkit-layout] › site-version-devices.spec.js › iPhone Pro Max (430x932), design A: nothing cut off, nothing too small, no sideways scroll": {
+      "p90": 3,
+      "n": 3
+    },
+    "[webkit-layout] › site-version-devices.spec.js › iPhone Pro Max (430x932), design B: nothing cut off, nothing too small, no sideways scroll": {
+      "p90": 3.2,
+      "n": 3
+    },
+    "[webkit-layout] › site-version-devices.spec.js › iPhone SE 1st gen (320x568), design A: nothing cut off, nothing too small, no sideways scroll": {
+      "p90": 3.2,
+      "n": 3
+    },
+    "[webkit-layout] › site-version-devices.spec.js › iPhone SE 1st gen (320x568), design B: nothing cut off, nothing too small, no sideways scroll": {
+      "p90": 2.9,
+      "n": 3
+    },
+    "[webkit-layout] › site-version-devices.spec.js › iPhone SE 2nd-3rd gen (375x667), design A: nothing cut off, nothing too small, no sideways scroll": {
+      "p90": 3.2,
+      "n": 3
+    },
+    "[webkit-layout] › site-version-devices.spec.js › iPhone SE 2nd-3rd gen (375x667), design B: nothing cut off, nothing too small, no sideways scroll": {
+      "p90": 3.8,
+      "n": 3
+    },
+    "[webkit-layout] › site-version-devices.spec.js › iPhone SE landscape (667x375), design A: nothing cut off, nothing too small, no sideways scroll": {
+      "p90": 3,
+      "n": 3
+    },
+    "[webkit-layout] › site-version-devices.spec.js › iPhone SE landscape (667x375), design B: nothing cut off, nothing too small, no sideways scroll": {
+      "p90": 3.1,
+      "n": 3
+    },
+    "[webkit-layout] › site-version-devices.spec.js › iPhone XR, 11, Plus (414x896), design A: nothing cut off, nothing too small, no sideways scroll": {
+      "p90": 3,
+      "n": 3
+    },
+    "[webkit-layout] › site-version-devices.spec.js › iPhone XR, 11, Plus (414x896), design B: nothing cut off, nothing too small, no sideways scroll": {
+      "p90": 3.3,
+      "n": 3
+    },
+    "[webkit-layout] › site-version-devices.spec.js › iPhone landscape (844x390), design A: nothing cut off, nothing too small, no sideways scroll": {
+      "p90": 2.9,
+      "n": 3
+    },
+    "[webkit-layout] › site-version-devices.spec.js › iPhone landscape (844x390), design B: nothing cut off, nothing too small, no sideways scroll": {
+      "p90": 3.2,
+      "n": 3
+    },
+    "[webkit-layout] › site-version-devices.spec.js › laptop (1366x768), design A: nothing cut off, nothing too small, no sideways scroll": {
+      "p90": 3.4,
+      "n": 3
+    },
+    "[webkit-layout] › site-version-devices.spec.js › laptop (1366x768), design B: nothing cut off, nothing too small, no sideways scroll": {
+      "p90": 4.2,
+      "n": 3
+    },
+    "[webkit-layout] › site-version-devices.spec.js › laptop at 125% (1536x864), design A: nothing cut off, nothing too small, no sideways scroll": {
+      "p90": 3.5,
+      "n": 3
+    },
+    "[webkit-layout] › site-version-devices.spec.js › laptop at 125% (1536x864), design B: nothing cut off, nothing too small, no sideways scroll": {
+      "p90": 3.6,
+      "n": 3
+    },
+    "[webkit-layout] › site-version-devices.spec.js › small laptop (1280x720), design A: nothing cut off, nothing too small, no sideways scroll": {
+      "p90": 3.3,
+      "n": 3
+    },
+    "[webkit-layout] › site-version-devices.spec.js › small laptop (1280x720), design B: nothing cut off, nothing too small, no sideways scroll": {
+      "p90": 3.7,
+      "n": 3
+    },
+    "[webkit-layout] › site-version.spec.js › Design B by keyboard › 1280x800: no focused control hides under the header or the Progreso tabs": {
+      "p90": 10.7,
+      "n": 3
+    },
+    "[webkit-layout] › site-version.spec.js › Design B by keyboard › 390x844: no focused control hides under the header or the Progreso tabs": {
+      "p90": 15.6,
+      "n": 3
+    },
+    "[webkit-layout] › site-version.spec.js › Design B by keyboard › the design control, focused while scrolled behind the sticky header, comes out from under it": {
+      "p90": 1.9,
+      "n": 3
+    },
+    "[webkit-layout] › site-version.spec.js › Design B in high-contrast mode › the current Progreso tab keeps a border when the system drops backgrounds and shadows": {
+      "p90": 2.2,
+      "n": 3
+    },
+    "[webkit-layout] › site-version.spec.js › Design B on a touch screen › a sideways flick moves between the Progreso tabs; a short or diagonal one does not": {
+      "p90": 2.8,
+      "n": 3
+    },
+    "[webkit-layout] › site-version.spec.js › Design B on a touch screen › in A a flick does nothing at all": {
+      "p90": 2.6,
+      "n": 3
+    },
+    "[webkit-layout] › site-version.spec.js › Design B: the same things, regrouped › Estadísticas says why it is empty before the first saved practice": {
+      "p90": 2.5,
+      "n": 3
+    },
+    "[webkit-layout] › site-version.spec.js › Design B: the same things, regrouped › Progreso holds Historial, Plan, Estadísticas and Perfiles, one at a time": {
+      "p90": 4.5,
+      "n": 3
+    },
+    "[webkit-layout] › site-version.spec.js › Design B: the same things, regrouped › catalogue groups fold: the first is open, a closed one keeps its exercises and says how many": {
+      "p90": 4.3,
+      "n": 3
+    },
+    "[webkit-layout] › site-version.spec.js › Design B: the same things, regrouped › coming back from an exercise in a closed group opens that group": {
+      "p90": 4.1,
+      "n": 3
+    },
+    "[webkit-layout] › site-version.spec.js › Design B: the same things, regrouped › nothing A shows is missing from B: every element with an id is still in the page": {
+      "p90": 2.7,
+      "n": 3
+    },
+    "[webkit-layout] › site-version.spec.js › Design B: the same things, regrouped › the tour runs in B: its Plan and Historial stops show those views, and the strips cannot be pressed behind it": {
+      "p90": 5.8,
+      "n": 3
+    },
+    "[webkit-layout] › site-version.spec.js › The control: two designs, one choice, kept › ?version=b shows B for that page only and stores nothing": {
+      "p90": 2.9,
+      "n": 3
+    },
+    "[webkit-layout] › site-version.spec.js › The control: two designs, one choice, kept › a first visit is design A, with the control saying so, and nothing chosen is stored": {
+      "p90": 2.4,
+      "n": 3
+    },
+    "[webkit-layout] › site-version.spec.js › The control: two designs, one choice, kept › another tab changing the design is followed here": {
+      "p90": 5.2,
+      "n": 3
+    },
+    "[webkit-layout] › site-version.spec.js › The control: two designs, one choice, kept › choosing B changes the page at once, and a reload paints B before the page is drawn": {
+      "p90": 3.5,
+      "n": 3
+    },
+    "[webkit-layout] › site-version.spec.js › The control: two designs, one choice, kept › inside an exercise the control is gone, so a design cannot change mid-take": {
+      "p90": 3.3,
+      "n": 3
+    },
+    "[webkit-layout] › site-version.spec.js › The control: two designs, one choice, kept › stored junk (\"b\") is design A and breaks nothing": {
+      "p90": 3,
+      "n": 3
+    },
+    "[webkit-layout] › site-version.spec.js › The control: two designs, one choice, kept › stored junk (42) is design A and breaks nothing": {
+      "p90": 1.9,
+      "n": 3
+    },
+    "[webkit-layout] › site-version.spec.js › The control: two designs, one choice, kept › stored junk ([]) is design A and breaks nothing": {
+      "p90": 2.9,
+      "n": 3
+    },
+    "[webkit-layout] › site-version.spec.js › The control: two designs, one choice, kept › stored junk (null) is design A and breaks nothing": {
+      "p90": 2.9,
+      "n": 3
+    },
+    "[webkit-layout] › site-version.spec.js › The control: two designs, one choice, kept › stored junk ({\"ver\":\"zz\",\"src\":\"chosen\"}) is design A and breaks nothing": {
+      "p90": 2.8,
+      "n": 3
+    },
+    "[webkit-layout] › site-version.spec.js › The control: two designs, one choice, kept › stored junk ({\"ver\":7}) is design A and breaks nothing": {
+      "p90": 2.5,
+      "n": 3
+    },
+    "[webkit-layout] › site-version.spec.js › The control: two designs, one choice, kept › stored junk ({not json) is design A and breaks nothing": {
+      "p90": 2.5,
+      "n": 3
+    },
+    "[webkit-layout] › site-version.spec.js › The guide in each design › A shows every section open; B folds them and opens the one a link points into": {
+      "p90": 2.9,
+      "n": 3
+    },
+    "[webkit-layout] › site-version.spec.js › The guide in each design › the guide and the privacy page say what the design events send": {
+      "p90": 1.8,
+      "n": 3
+    },
+    "[webkit-layout] › site-version.spec.js › The randomised default (experiment site_layout_2026_11) › switched off, nobody is exposed and everybody gets A": {
+      "p90": 2.4,
+      "n": 3
+    },
+    "[webkit-layout] › site-version.spec.js › The randomised default (experiment site_layout_2026_11) › switched on, the arm is the design, exposed once, and a later choice does not move the arm": {
+      "p90": 3.1,
+      "n": 3
+    },
+    "[webkit-layout] › site-version.spec.js › What is sent: visits, time in use, and switches › a page left open with nobody at it stops counting after five minutes": {
+      "p90": 2.5,
+      "n": 3
+    },
+    "[webkit-layout] › site-version.spec.js › What is sent: visits, time in use, and switches › a switch reports where from, where to, how far into the visit, and the time spent on the old design": {
+      "p90": 2.7,
+      "n": 3
+    },
+    "[webkit-layout] › site-version.spec.js › What is sent: visits, time in use, and switches › a visit is reported once, on the design it is on": {
+      "p90": 4.1,
+      "n": 3
+    },
+    "[webkit-layout] › site-version.spec.js › What is sent: visits, time in use, and switches › an automated browser sends nothing, and the control still works": {
+      "p90": 2.5,
+      "n": 3
+    },
+    "[webkit-layout] › site-version.spec.js › What is sent: visits, time in use, and switches › switching statistics off drops the visit counter and keeps the design": {
+      "p90": 3.8,
+      "n": 3
+    },
+    "[webkit-layout] › site-version.spec.js › What is sent: visits, time in use, and switches › the worker keeps every prop these events carry": {
+      "p90": 3.5,
+      "n": 3
+    },
+    "[webkit-layout] › site-version.spec.js › What is sent: visits, time in use, and switches › thirty-one quiet minutes later it is a second visit, numbered 2": {
+      "p90": 2.9,
+      "n": 3
+    },
+    "[webkit-layout] › site-version.spec.js › What is sent: visits, time in use, and switches › time counts while the page is in view, not while it is hidden": {
+      "p90": 2.6,
+      "n": 3
+    },
+    "[webkit-layout] › song-library.spec.js › song library en at 1280px exposes scores, task and limits": {
+      "p90": 3.4,
+      "n": 3
+    },
+    "[webkit-layout] › song-library.spec.js › song library en at 360px exposes scores, task and limits": {
+      "p90": 4.1,
+      "n": 3
+    },
+    "[webkit-layout] › song-library.spec.js › song library es at 1280px exposes scores, task and limits": {
+      "p90": 4.5,
+      "n": 3
+    },
+    "[webkit-layout] › song-library.spec.js › song library es at 360px exposes scores, task and limits": {
+      "p90": 2.6,
+      "n": 3
+    },
+    "[webkit-layout] › touch-hover.spec.js › a mouse: the same button still lifts and takes the accent border": {
+      "p90": 2.2,
+      "n": 3
+    },
+    "[webkit-layout] › touch-hover.spec.js › a phone: a button under the finger is not lifted or outlined": {
+      "p90": 2.7,
+      "n": 3
+    }
+  }
+}

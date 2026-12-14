@@ -568,17 +568,23 @@ test.describe("the first seconds of an English first visit", () => {
     const nav = document.getElementById("btn-history");
     return !!nav && nav.textContent.trim() === "Historial";
   };
+  // How late the English strings arrive. A control below asks that the frames sampled span at least half of that
+  // time, not that some number of frames were drawn: a frame count measures the runner (a loaded one drew 6 frames
+  // while the page was held, main, 2026-12-07), not whether the page was watched while the strings were on their way.
+  const STRINGS_LATE_MS = 900;
+  const COVERED_MS = STRINGS_LATE_MS / 2;
 
   // Wrong: the hold before the first paint still reads only a stored choice (or only the browser), so the Spanish
   // markup is painted under English until the strings arrive, then swapped (a flash and a layout shift)
   for (const [locale, at] of [["en-US", "/"], ["es-PE", "/?lang=en"]]) {
     test(`no frame shows the Spanish page while the English strings are on their way (${locale} at ${at})`, async ({ browser }) => {
       const { ctx, page } = await visitor(browser, { locale, viewport: PHONE });
-      await page.addInitScript(`window.__frames = 0; window.__spanishFrames = 0; (function sample() { window.__frames++; if ((${spanishShowing.toString()})()) window.__spanishFrames++; if (!window.VTApp) requestAnimationFrame(sample); })();`);
-      await routeMembers(page, { "js/i18n-early.js": { hold: after(900) } });
+      await page.addInitScript(`window.__frames = { n: 0, first: null, last: null, spanish: 0 }; (function sample() { const f = window.__frames, now = performance.now(); f.n++; f.first ??= now; f.last = now; if ((${spanishShowing.toString()})()) f.spanish++; if (!window.VTApp) requestAnimationFrame(sample); })();`);
+      await routeMembers(page, { "js/i18n-early.js": { hold: after(STRINGS_LATE_MS) } });
       const r = await load(page, at);
-      const frames = await page.evaluate(() => ({ all: window.__frames, spanish: window.__spanishFrames }));
-      expect(frames.all, "control: frames were sampled while the page loaded").toBeGreaterThan(10);
+      const frames = await page.evaluate(() => window.__frames);
+      expect(frames.n, "control: more than one frame was sampled while the page loaded").toBeGreaterThan(1);
+      expect(frames.last - frames.first, "control: the frames sampled cover the strings' time on their way").toBeGreaterThan(COVERED_MS);
       expect(frames.spanish, "frames that showed the Spanish interface").toBe(0);
       expect(pick(r)).toEqual(ENGLISH);
       await ctx.close();
@@ -589,18 +595,23 @@ test.describe("the first seconds of an English first visit", () => {
   // over an English page, until the strings come
   test("the tab's title is English while the page is held", async ({ browser }) => {
     const { ctx, page } = await visitor(browser, { locale: "en-US", viewport: PHONE });
+    // Every state of the page while it is held, as it changes (the class, the title), not once a frame: a loaded
+    // runner drew 6 frames in that time (main, 2026-12-07), and the tab strip shows the title whether or not a frame
+    // is drawn.
     await page.addInitScript(() => {
-      window.__heldTitles = [];
-      (function sample() {
-        if (document.documentElement?.classList.contains("vt-i18n-pending")) window.__heldTitles.push(document.title);
-        if (!window.VTApp) requestAnimationFrame(sample);
-      })();
+      const held = (window.__held = { titles: [], ended: false });
+      const look = () => {
+        if (document.documentElement?.classList.contains("vt-i18n-pending")) held.titles.push(document.title);
+        else if (held.titles.length) held.ended = true;
+      };
+      new MutationObserver(look).observe(document, { subtree: true, childList: true, characterData: true, attributeFilter: ["class"] });
     });
-    await routeMembers(page, { "js/i18n-early.js": { hold: after(900) } });
+    await routeMembers(page, { "js/i18n-early.js": { hold: after(STRINGS_LATE_MS) } });
     expect(pick(await load(page))).toEqual(ENGLISH);
-    const titles = await page.evaluate(() => window.__heldTitles);
-    expect(titles.length, "control: frames were sampled while the page was held").toBeGreaterThan(10);
-    expect([...new Set(titles)]).toEqual([ENGLISH.title]);
+    const held = await page.evaluate(() => window.__held);
+    expect(held.titles.length, "control: the page was seen while it was held").toBeGreaterThan(0);
+    expect(held.ended, "control: and seen let go once the strings came").toBe(true);
+    expect([...new Set(held.titles)]).toEqual([ENGLISH.title]);
     await ctx.close();
   });
 

@@ -41,7 +41,7 @@ env:
 
 jobs:
   benchmark:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     # The full run took 41 minutes on a shared 4-core container (2026-12-07,
     # with the live condition at every annotation and three more ablations)
     timeout-minutes: 60
@@ -49,7 +49,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: '24'
+          node-version-file: .nvmrc
       - name: Cache Vocadito
         id: cache
         uses: actions/cache@v4

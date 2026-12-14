@@ -709,7 +709,8 @@ the same frame (`js/app.js:4848-4863`). `haltTake` stops it (`js/app.js:5303-530
 **What it is for.** The Chequeo de afinación: 10 single pitches and 6 four-note patterns sung with nothing on screen
 that shows pitch, and the checks it keeps (`js/pitch-check-ui.js`, `js/pitch-check.js`, docs/74). The dialog runs in
 the exercise runtime; the first load carries the record and `js/pitch-check-entry.js`, which writes Historial's line
-and opens the dialog from any `data-pitch-check-open` button, asking for the runtime first when it has not arrived.
+and opens the dialog from any `data-pitch-check-open` button, through the app's one wait for the runtime
+(`whenRuntime` in `js/app.js`) when it has not arrived.
 The run is tab memory (`st.phase`, `js/pitch-check-ui.js:45-53`); a finished check is a record in `vt_pitch_checks_v1`, per profile
 and synced as `pitchChecks` (`js/storage.js:24`, `:245`, `:528-533`; `js/sync.js:775`, `:1078`). Checked on
 2026-12-14 against branch `claude/project-thread-ujyu0f` (main eb55f1a merged); every line number here is that
@@ -718,7 +719,7 @@ branch's.
 ```mermaid
 stateDiagram-v2
   state "Closed" as CheckClosed
-  state "Fetching the runtime, button busy" as CheckFetching
+  state "Waiting for the runtime, button busy" as CheckFetching
   state "Intro" as CheckIntro
   state "Starting, microphone asked" as CheckStarting
   state "Warm-up, a comfortable uu" as CheckWarm
@@ -732,8 +733,9 @@ stateDiagram-v2
   [*] --> CheckClosed
   CheckClosed --> CheckIntro : a data-pitch-check-open button, the runtime has run
   CheckClosed --> CheckFetching : a tap before the runtime has arrived
-  CheckFetching --> CheckIntro : the runtime ran, no later tap
-  CheckFetching --> CheckClosed : the fetch failed (a toast says so)
+  CheckFetching --> CheckIntro : the runtime ran, no later open asked for
+  CheckFetching --> CheckClosed : a later open, or another page, cancels the wait
+  CheckFetching --> CheckClosed : the fetch failed, or the runtime came without the dialog (a toast says so)
   CheckIntro --> CheckStarting : Start
   CheckStarting --> CheckWarm : microphone on
   CheckStarting --> CheckError : microphone refused or busy
@@ -790,10 +792,12 @@ stateDiagram-v2
 - Try again after an error returns the run to Intro, the screen and `st.phase` together (`js/pitch-check-ui.js:569-573`, mutant PU16).
 - Each note is measured from its own readings, never the target (`measureNote`, `js/pitch-check.js:215`); a note
   with no reading is kept as "no medido" with its reason, never as a miss.
-- A tap before the runtime has arrived marks its button busy and opens the check once the runtime has run; a later
-  tap replaces it, and a failed fetch says so and opens nothing (`open` in `js/pitch-check-entry.js`, mutants PU17,
-  PU18). Without it the check's buttons were dead until the runtime came, and for a Save-Data visitor until an
-  exercise opened.
+- A tap before the runtime has arrived marks its button busy and opens the check once the runtime has run, through
+  the app's one wait (`open` in `js/pitch-check-entry.js` hands `show` to `whenRuntime` in `js/app.js`, the wait the
+  exercise, the voice-type finder and the report form share): the last open asked for wins, another page cancels it,
+  and a failed or stale fetch says so in the check's words, as does a runtime without the dialog (`show`); the busy
+  mark goes when the wait ends (mutants PU17 to PU20). Without it the check's buttons were dead until the runtime
+  came, and for a Save-Data visitor until an exercise opened.
 - `outcome` and `advice` are the only learning numbers in the app (`js/pitch-check.js:701`, `:736`): the Historial
   card (`paint` in `js/pitch-check-entry.js`, in the first load), the score card's line (`scoreLine`, read by `pitchCheckLine` in `js/app.js:7060`) and the Pro
   tip (`checkFocus`, `js/value-pulse.js:442`) read them; `paintPitchCheckEntry` (`js/app.js:9476`) draws the card on

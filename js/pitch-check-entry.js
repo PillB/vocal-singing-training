@@ -12,8 +12,8 @@
  * window.VTPitchCheckEntry:
  *   paint()          Historial's line: the last result, or what the check is for
  *   changeWords(ch)  the change between the last two checks, in a few words
- *   open(button)     the check's dialog, now or once the runtime has run;
- *                    a later tap, or a failed fetch, cancels a waiting one
+ *   open(button)     the check's dialog, now or once the runtime has run
+ *                    (the app's one wait: js/app.js whenRuntime)
  */
 (function (global) {
   "use strict";
@@ -55,68 +55,34 @@
     line.textContent = ch ? `${head} · ${ch}.` : `${head}.`;
   }
 
-  let waiting = 0;
-  let waitingFor = null;
+  /** What the wait says (js/i18n.js), told by the app's one wait for the runtime (js/app.js whenRuntime). */
+  const WAIT = { loading: "toast.checkLoading", failed: "toast.checkFailed", updated: "toast.checkUpdated" };
 
-  function toast(text, opts) {
-    if (typeof global.VTToast === "function") global.VTToast(text, opts);
-  }
-
-  const loadingText = () => L("Cargando el chequeo…", "Loading the check…");
-
-  /** The "Cargando" line taken back once the check has opened: it would sit over the dialog for 8 s. */
-  function loaded() {
-    const box = document.getElementById("toast");
-    if (box && box.textContent === loadingText() && global.VTToast && typeof global.VTToast.hide === "function") global.VTToast.hide();
-  }
-
-  /** Why the check did not open: a deploy since the page was opened, or no dialog came. */
-  function failed(err) {
-    const skew = err && err.code === "skew";
-    toast(skew ? L("La app se actualizó. Recarga la página para hacer el chequeo.", "The app has been updated. Reload the page to take the check.") : L("No se pudo cargar el chequeo. Revisa tu conexión y vuelve a intentarlo.", "The check could not load. Check your connection and try again."), { kept: true });
+  /** The dialog, or why it did not open: a runtime that came without it (a member that failed to load). */
+  function show(btn) {
+    const UI = global.VTPitchCheckUI;
+    if (UI) return UI.open(btn);
+    if (typeof global.VTToast === "function" && typeof global.t === "function") global.VTToast(global.t(WAIT.failed), { kept: true });
     return false;
   }
 
-  function settle(btn) {
-    if (btn) btn.removeAttribute("aria-busy");
-    waitingFor = null;
-  }
-
   /**
-   * Open the check from a button: at once when the dialog has run; else ask
-   * for the runtime, mark the button busy, and open once it has run, unless
-   * another tap came since. A failed fetch, or a runtime without the dialog,
-   * says so and opens nothing.
+   * Open the check from a button: at once when the runtime has run, else once
+   * it comes, through the app's one wait (js/app.js whenRuntime: the last
+   * open asked for wins, going to another page cancels it, the wait and a
+   * failed or stale fetch are told). The button is marked busy meanwhile.
    * @param {Element} [btn] The button tapped; focus goes back to it.
-   * @returns {boolean|Promise<boolean>} Whether it opened (a promise while the runtime is on its way).
+   * @returns {boolean|Promise<boolean>} Whether it opened (a promise through the app).
    */
   function open(btn) {
-    const UI = global.VTPitchCheckUI;
-    if (UI) return UI.open(btn);
-    const R = global.VTRuntime;
-    if (!R || typeof R.load !== "function") return false;
-    if (waitingFor && waitingFor !== btn) settle(waitingFor);
-    const token = ++waiting;
-    waitingFor = btn || null;
+    const app = global.VTApp;
+    if (!app || typeof app.whenRuntime !== "function") return show(btn);
     if (btn) btn.setAttribute("aria-busy", "true");
-    const slow = setTimeout(() => token === waiting && toast(loadingText(), { durationMs: 8000 }), 300);
-    return R.load().then(
-      () => {
-        clearTimeout(slow);
-        if (token !== waiting) return false;
-        settle(btn);
-        const UI = global.VTPitchCheckUI;
-        if (!UI) return failed(null);
-        loaded();
-        return UI.open(btn);
-      },
-      (err) => {
-        clearTimeout(slow);
-        if (token !== waiting) return false;
-        settle(btn);
-        return failed(err);
-      }
-    );
+    const idle = (opened) => {
+      if (btn) btn.removeAttribute("aria-busy");
+      return opened === true;
+    };
+    return app.whenRuntime(() => show(btn), WAIT).then(idle, idle);
   }
 
   function bind() {

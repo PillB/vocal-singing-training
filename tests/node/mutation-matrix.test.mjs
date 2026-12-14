@@ -20,7 +20,7 @@ export function matrixSets(yaml) {
 /** macOS-only oracle must run on its supported OS, not the Linux matrix. */
 export function dedicatedSets(yaml) {
   const job = jobText(yaml, "safari-layout");
-  return /runs-on: macos-latest/.test(job) && /run: bash qa\/check-safari-selector\.sh/.test(job) ? ["safari-layout"] : [];
+  return /runs-on: macos-\d+\n/.test(job) && /run: bash qa\/check-safari-selector\.sh/.test(job) ? ["safari-layout"] : [];
 }
 
 /** The sets that run nowhere, and the matrix entries that name no set. */
@@ -76,10 +76,11 @@ test("every mutation set runs in CI: the Node sets in contracts and node-mutatio
 // job 146693422693): 41 mutants at 1.23 s, VTY41's 30-second wait for a share that never comes included, rounded
 // up. It replaced a provisional 1 s (this container's 0.48 s, doubled) that the hosted run beat.
 // Any other set with no rate fails the budget below until one CI run of it is timed.
-// pitchcheck (the unaided pitch check, qa/mutants/pitch-check.mjs) is provisional: 8.82 s a mutant on a local
-// run of 2026-12-07 (Node 22, 26 mutants, the robustness sweeps in their own file), rounded up to 10; replace
+// pitchcheck (the unaided pitch check, qa/mutants/pitch-check.mjs) is provisional: 7.95 s a mutant on a local
+// run of 2026-12-14 (Node 22, 28 mutants, the robustness sweeps in their own file), rounded up to 10; replace
 // it with its first node-mutation job's time.
-export const SECONDS_PER_MUTANT = { audio: 5.6, pitch: 1.2, lint: 2.2, coaching: 0.2, sets: 0.2, ledger: 0.6, mpPaid: 1, claims: 0.2, path: 0.6, curriculum: 0.2, voicetype: 1.3, guards: 4.8, ops: 0.5, lessons: 1, pitchcheck: 10 };
+// noise: 2.7 s a mutant measured locally (33 mutants, 2026-12-14), doubled until a CI run is timed.
+export const SECONDS_PER_MUTANT = { audio: 5.6, pitch: 1.2, lint: 2.2, coaching: 0.2, sets: 0.2, ledger: 0.6, mpPaid: 1, claims: 0.2, path: 0.6, curriculum: 0.2, voicetype: 1.3, guards: 4.8, ops: 0.5, lessons: 1, noise: 5.5, pitchcheck: 10 };
 
 /** A run's expected minutes from its mutants and the measured rates, and the sets it runs that have no rate. */
 export function estimate(sets, counts, rates) {
@@ -139,7 +140,7 @@ export const LESSON_UI_SECONDS = { baseline: 18, mutant: 10.5 };
 // allow 30 s per distinct baseline (versus the earlier 18 s estimate).
 // These conservative planning rates are for the two shards of that measured workload; they are not new measurements.
 export const LESSON_UI_SLOW_SECONDS = { baseline: 30, mutant: 25 };
-const lessonRates = (set) => ["lessonsui-3", "lessonsui-4"].includes(set) ? LESSON_UI_SLOW_SECONDS : LESSON_UI_SECONDS;
+const lessonRates = (set) => ["lessonsui-3", "lessonsui-4", "lessonsui-5"].includes(set) ? LESSON_UI_SLOW_SECONDS : LESSON_UI_SECONDS;
 
 /** A browser set's expected minutes: each distinct command's green baseline first, then each mutant. */
 export function browserMinutes(rows, rates) {
@@ -161,6 +162,9 @@ test("each class-lesson browser set is estimated at 25 or fewer of its job's 30 
   // 25-minute execution budget. The two separately budgeted sets retain their distinct baselines.
   assert.ok(browserMinutes([...MUTANTS["lessonsui-3"], ...MUTANTS["lessonsui-4"]], LESSON_UI_SLOW_SECONDS) > limit,
     "control: the old combined shard does not have enough headroom");
+  // Harmony and vowel bridge shared lessonsui-3 until harmony's slow-phone rows came: together they no longer fit
+  assert.ok(browserMinutes([...MUTANTS["lessonsui-3"], ...MUTANTS["lessonsui-5"]], LESSON_UI_SLOW_SECONDS) > limit,
+    "control: harmony and vowel bridge in one set do not fit");
   // Control: the one set they were is over the limit by this estimate, as CI found (45 of 118 judged).
   assert.ok(browserMinutes(sets.flatMap((s) => MUTANTS[s]), LESSON_UI_SECONDS) > limit, "control: all the lesson rows in one set do not fit");
   assert.equal(browserMinutes([{ cmd: ["a"] }, { cmd: ["a"] }, { cmd: ["b"] }], { baseline: 60, mutant: 30 }), 3.5, "control: one baseline per distinct command");
@@ -275,7 +279,8 @@ test("the check tells a job that keeps its traces from one that keeps none, or o
 
 test("a macOS-only mutation cannot silently lose its runner or invocation", () => {
   assert.deepEqual(dedicatedSets(workflow), ["safari-layout"]);
-  assert.deepEqual(dedicatedSets(workflow.replace("runs-on: macos-latest", "runs-on: ubuntu-latest")), []);
+  assert.deepEqual(dedicatedSets(workflow.replace("runs-on: macos-15", "runs-on: ubuntu-24.04")), []);
+  assert.deepEqual(dedicatedSets(workflow.replace("runs-on: macos-15", "runs-on: macos-latest")), [], "a floating macOS image is not the pinned runner");
   assert.deepEqual(dedicatedSets(workflow.replace("run: bash qa/check-safari-selector.sh", "run: true")), []);
 });
 

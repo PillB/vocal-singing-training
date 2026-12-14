@@ -122,6 +122,9 @@
       factRangePast: "Rango cómodo ese día",
       factTypical: "Rango típico de esta voz",
       factRangeVal: "{low} – {high} ({n} semitonos)",
+      factStanding: "Frente a otras pruebas",
+      standingAbove: "más amplio que al menos el {below} % de {tests} pruebas de rango hechas con otra app de móvil ({year})",
+      standingLowest: "menos de una octava, como el {share} % de {tests} pruebas de rango hechas con otra app de móvil ({year})",
       factSong: "Tu canción",
       factShift: "Cambio de registro",
       factShiftVal: "cerca de {note}, al subir y al bajar",
@@ -183,7 +186,7 @@
       retake: "Repetir la prueba",
       how: "¿Cómo lo calculamos?",
       whyPlan: "¿Por qué estos ejercicios?",
-      howBody: "Pesa sobre todo dónde cantas con comodidad: tu nota grave y aguda sostenidas y dónde se mueve tu canción. El cambio de registro cuenta solo si lo oímos al subir y al bajar. Tu voz hablada solo desempata. No usamos el «brillo» del sonido, porque cada teléfono lo cambia. Si lo que oímos no se parece lo bastante a ningún tipo, o sus partes apuntan a voces distintas, no damos nombre. Dónde se sitúa cada tipo parte de la literatura y puede ajustarse, como mucho tres semitonos, con lo que nos cuentan personas a quienes un profesor clasificó. Aún no hemos medido cuántas veces coincide con un profesor de canto.",
+      howBody: "Pesa sobre todo dónde cantas con comodidad: tu nota grave y aguda sostenidas y dónde se mueve tu canción. El cambio de registro cuenta solo si lo oímos al subir y al bajar. Tu voz hablada solo desempata. No usamos el «brillo» del sonido, porque cada teléfono lo cambia. Si lo que oímos no se parece lo bastante a ningún tipo, o sus partes apuntan a voces distintas, no damos nombre. Dónde se sitúa cada tipo parte de la literatura y puede ajustarse, como mucho tres semitonos, con lo que nos cuentan personas a quienes un profesor clasificó. Aún no hemos medido cuántas veces coincide con un profesor de canto. La comparación con otras pruebas usa el único reparto publicado que encontramos: 8867 pruebas de rango de la app de móvil Perfect Pitch (2026), hechas por quien quiso probarla, sin separar por sexo ni edad. Ningún estudio ha contado cuántas personas tienen cada tipo de voz, así que no decimos lo raro que es el tuyo.",
       ctTitle: "¿Y el contratenor?",
       ctBody: "El contratenor canta sobre todo con una técnica de falsete entrenada; no es un tipo que se pueda deducir de unos minutos de micrófono. Si cantas así, elígelo con tu profesor.",
       manualTitle: "Elige tu tipo de voz",
@@ -192,6 +195,8 @@
       deniedTitle: "No podemos usar el micrófono",
       deniedBody: "El navegador no nos deja oírte. Permite el micrófono para esta página (el candado o el icono junto a la dirección) y vuelve a intentarlo.",
       busyBody: "El micrófono está ocupado por un ejercicio. Termínalo y vuelve a intentarlo.",
+      missingTitle: "No encontramos un micrófono",
+      missingBody: "Este dispositivo no tiene un micrófono que podamos usar. Conecta uno o elige otra entrada de audio en tu navegador y vuelve a intentarlo.",
       tryAgain: "Intentar de nuevo",
       pickByHand: "Elegir mi tipo a mano",
       lost: "Se cortó el micrófono. Toca Empezar para seguir.",
@@ -300,6 +305,9 @@
       factRangePast: "Comfortable range that day",
       factTypical: "Usual range of this voice",
       factRangeVal: "{low} – {high} ({n} semitones)",
+      factStanding: "Compared with other tests",
+      standingAbove: "wider than at least {below}% of {tests} range tests from another phone app ({year})",
+      standingLowest: "under an octave, like {share}% of {tests} range tests from another phone app ({year})",
       factSong: "Your song",
       factShift: "Register shift",
       factShiftVal: "near {note}, going up and coming down",
@@ -361,7 +369,7 @@
       retake: "Retake the test",
       how: "How do we work it out?",
       whyPlan: "Why these exercises?",
-      howBody: "What weighs most is where you sing comfortably: your held low and high notes and where your song moves. The register shift counts only if heard going up and coming down. Your speaking voice only breaks ties. We don't use the sound's \"brightness\", because every phone changes it. If what we heard isn't close enough to any type, or its parts point to different voices, we give no name. Where each type sits starts from the literature and may be adjusted, by three semitones at most, from what people a teacher has placed tell us. How often it agrees with a voice teacher has not been measured yet.",
+      howBody: "What weighs most is where you sing comfortably: your held low and high notes and where your song moves. The register shift counts only if heard going up and coming down. Your speaking voice only breaks ties. We don't use the sound's \"brightness\", because every phone changes it. If what we heard isn't close enough to any type, or its parts point to different voices, we give no name. Where each type sits starts from the literature and may be adjusted, by three semitones at most, from what people a teacher has placed tell us. How often it agrees with a voice teacher has not been measured yet. The comparison with other tests uses the only published spread we found: 8,867 range tests from the Perfect Pitch phone app (2026), taken by people who chose to try it, with no split by sex or age. No study has counted how many people have each voice type, so we don't say how rare yours is.",
       ctTitle: "What about countertenor?",
       ctBody: "A countertenor sings mostly in a trained falsetto; it isn't a type a few minutes of mic can infer. If you sing that way, choose it with your teacher.",
       manualTitle: "Choose your voice type",
@@ -370,6 +378,8 @@
       deniedTitle: "We can't use the microphone",
       deniedBody: "The browser won't let us hear you. Allow the microphone for this page (the padlock or the icon by the address) and try again.",
       busyBody: "The microphone is busy with an exercise. Finish it and try again.",
+      missingTitle: "No microphone found",
+      missingBody: "This device has no microphone we can use. Connect one or choose another audio input in your browser, then try again.",
       tryAgain: "Try again",
       pickByHand: "Choose my type by hand",
       lost: "The microphone cut out. Tap Start to go on.",
@@ -473,6 +483,21 @@
       global.VTAnalytics?.track?.(name, props || {});
     } catch {}
   }
+
+  /**
+   * How this visit reached the finder, for finder_open, finder_done and finder_share: "landing" when it came
+   * through the finder's own page to share (voz/ or voice/, whose buttons add ?src=voz or ?src=voice), "app"
+   * otherwise. Read once, at load: only those two values count, so nothing else in the address rides out on
+   * the event. It says where the visit came from, nothing about the voice (docs/66 §18).
+   */
+  const VIA = (() => {
+    try {
+      const src = new URLSearchParams(global.location?.search || "").get("src");
+      return src === "voz" || src === "voice" ? "landing" : "app";
+    } catch {
+      return "app";
+    }
+  })();
 
   function note(midi) {
     return VT().noteName(midi, lang());
@@ -621,7 +646,7 @@
   function open(opener) {
     if (!VT()) return;
     const modal = dialog();
-    track("finder_open");
+    track("finder_open", { via: VIA });
     loadCalibration();
     st.opener = opener || doc.activeElement;
     st.asked = false;
@@ -810,9 +835,21 @@
       <div class="vtype-actions"><button type="button" class="btn btn-ghost" data-vt="intro">${esc(tx("back"))}</button></div>`;
   }
 
+  /**
+   * Why the microphone could not be used, in words that point at the fix: a
+   * refusal is fixed in the browser's permission, a missing device by plugging
+   * one in or choosing another input. "Allow the microphone" to someone with
+   * no microphone sends them to a setting that cannot help.
+   */
+  const MIC_NOTE_TEXT = {
+    busy: ["deniedTitle", "busyBody"],
+    missing: ["missingTitle", "missingBody"],
+    denied: ["deniedTitle", "deniedBody"]
+  };
+
   function deniedScreen() {
-    const body = st.micNote === "busy" ? tx("busyBody") : tx("deniedBody");
-    return `<h3 id="vtype-title" tabindex="-1">${esc(tx("deniedTitle"))}</h3><p class="vtype-lead">${esc(body)}</p>
+    const [title, body] = (MIC_NOTE_TEXT[st.micNote] || MIC_NOTE_TEXT.denied).map(tx);
+    return `<h3 id="vtype-title" tabindex="-1">${esc(title)}</h3><p class="vtype-lead">${esc(body)}</p>
       <div class="vtype-actions"><button type="button" class="btn btn-primary" data-vt="retry">${esc(tx("tryAgain"))}</button>
       <button type="button" class="btn btn-ghost" data-vt="manual">${esc(tx("pickByHand"))}</button>
       <button type="button" class="btn btn-ghost" data-vt="close">${esc(tx("close"))}</button></div>`;
@@ -873,6 +910,8 @@
     const high = Math.round(r.band.high);
     const rows = [fact(rangeLabel(r), tx("factRangeVal", { low: note(low), high: note(high), n: high - low }))];
     if (r.status === "manual") return `<dl class="vtype-facts">${rows.join("")}</dl>`;
+    const standing = standingText(VT().rangeStanding(r));
+    if (standing) rows.push(fact(tx("factStanding"), standing));
     if (r.sung) rows.push(fact(tx("factSong"), tx("around", { note: note(r.center) })));
     rows.push(fact(tx("factShift"), shiftText(r)));
     const felt = r.shift && r.shift.felt && r.shift.felt.length ? r.shift.felt : null;
@@ -880,6 +919,13 @@
     if (Number.isFinite(r.speak)) rows.push(fact(tx("factSpeak"), tx("around", { note: note(r.speak) })));
     rows.push(fact(tx("factZone"), COPY[lang()].zone[r.zone] || ""));
     return `<dl class="vtype-facts">${rows.join("")}</dl>`;
+  }
+
+  /** The range against the reference tests (docs/66 §19), or "" when there is no fair comparison. */
+  function standingText(st) {
+    if (!st) return "";
+    const tests = st.tests.toLocaleString(lang() === "en" ? "en-GB" : "es-ES");
+    return tx(st.below > 0 ? "standingAbove" : "standingLowest", { below: st.below, share: st.share, tests, year: st.year });
   }
 
   function shiftText(r) {
@@ -1190,9 +1236,19 @@
         if (gen !== micGen || st.mic !== "starting") return;
         st.mic = eng.running ? "on" : "off";
         if (st.mic === "on") beginListening();
-        else micFailed("denied");
+        else micFailed(captureNote(eng));
       })
-      .catch(() => gen === micGen && micFailed("denied"));
+      .catch((err) => gen === micGen && micFailed(captureNote(eng, err)));
+  }
+
+  /**
+   * The engine's capture error as a screen: no device ("NotFoundError", or
+   * "OverconstrainedError" once even the loosest request matched nothing, as
+   * js/app.js reads it) is "missing"; anything else stays "denied".
+   */
+  function captureNote(eng, err) {
+    const name = (err && err.name) || (eng && eng.lastCaptureError && eng.lastCaptureError.name);
+    return name === "NotFoundError" || name === "OverconstrainedError" ? "missing" : "denied";
   }
 
   /** The engine's own callbacks, put back when the finder gives the mic back. */
@@ -1437,7 +1493,7 @@
     });
     const result = T.classify(st.answers, m, lastLabelled(), Date.now());
     st.frames = {};
-    track("finder_done");
+    track("finder_done", { via: VIA });
     finishWith(result, true);
   }
 
@@ -1475,9 +1531,14 @@
 
   /* —— Sharing (js/voice-share.js draws and sends; nothing of the voice goes) —— */
 
+  /**
+   * The finder's own page in the singer's language (voz/ or voice/, next to the app): a link to the app itself
+   * shows the app's general preview in a chat, and this one shows the voice test's (docs/66 §18). Its button
+   * opens the finder here, so a friend still lands on the test, one tap later.
+   */
   function shareUrl() {
     const loc = global.location;
-    return `${loc.origin}${loc.pathname}#${lang() === "en" ? "voice-type" : "tipo-de-voz"}`;
+    return `${loc.origin}${loc.pathname.replace(/[^/]*$/, "")}${lang() === "en" ? "voice/" : "voz/"}`;
   }
 
   /** The local day (YYYY-MM-DD) for the file name: the day it was measured, where the singer is. */
@@ -1561,7 +1622,7 @@
     Promise.resolve(S.send(how, card))
       .catch(() => "failed")
       .then((outcome) => {
-        if (SENT.includes(outcome)) track("finder_share", { how });
+        if (SENT.includes(outcome)) track("finder_share", { how, via: VIA });
         sayShared(how, outcome, card);
       });
   }

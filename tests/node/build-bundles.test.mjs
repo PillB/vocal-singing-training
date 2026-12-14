@@ -10,12 +10,12 @@
 // Wrong behaviours each test below turns red on are named in its title.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import vm from "node:vm";
 import { END, REPORT, build, buildBundle, buildId, buildMember, bundleBody, bundlePath, configProblems, drift, members, placementProblems, stampOf, stampPage } from "../../qa/build-bundles.mjs";
-import { hashOf } from "../../qa/asset-versions.mjs";
+import { hashOf, main as assetMain } from "../../qa/asset-versions.mjs";
 
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), "../..");
 const read = (f) => readFileSync(path.join(ROOT, f), "utf8");
@@ -258,4 +258,36 @@ test("the shipped bundles are of one build: the page's and the runtime's stamps 
   assert.match(core || "", /^[0-9a-f]{16}$/, "the core bundle records its build");
   assert.equal(stamp(practice, "practice"), core);
   assert.ok(practice.includes(`if(VTBuild["core"]===${JSON.stringify(core)}){`), "the runtime runs only on a page of its build");
+});
+
+test("post-merge source drift restamps both bundles and all standalone consumers before release", async (t) => {
+  const root = tree();
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const put = (file, text) => writeFileSync(path.join(root, file), text);
+  const get = (file) => readFileSync(path.join(root, file), "utf8");
+  mkdirSync(path.join(root, "help"));
+  put("qa/bundles.json", JSON.stringify({ page: "index.html", bundles: [
+    { name: "core", load: "page", members: ["js/a.js"] },
+    { name: "practice", load: "lazy", members: ["js/b.js"] }
+  ] }));
+  put("js/b.js", "window.b = 'practice';\n");
+  put("index.html", '<script src="js/bundles/core.js?v=0"></script><template id="vt-lazy-practice"><script src="js/bundles/practice.js?v=0"></script></template>');
+  put("guide.html", '<script src="js/a.js?v=seed"></script>');
+  put("help/index.html", '<script src="../js/a.js?v=seed"></script>');
+  writeAll(root, (await build(root)).files);
+  assert.equal(assetMain(["--bump"], root), 0);
+  assert.equal(assetMain([], root), 0, "positive control: all consumers coherent before the merge");
+  // Simulate a source-only integration: both bundled and standalone copies are now stale.
+  put("js/a.js", "window.a = 'merged-source';\n");
+  const next = await build(root);
+  assert.deepEqual(drift(root, next.files).sort(), ["index.html", "js/bundles/core.js", "js/bundles/practice.js", "qa/asset-manifest.json"]);
+  assert.equal(assetMain([], root), 1, "stale standalone source must fail");
+  writeAll(root, next.files);
+  assert.equal(assetMain([], root), 1, "rebuilding bundles alone cannot repair the standalone consumers");
+  assert.equal(assetMain(["--bump"], root), 0);
+  assert.equal(assetMain([], root), 0);
+  assert.deepEqual(drift(root, (await build(root)).files), [], "second build is byte-identical");
+  const version = /js\/a\.js\?v=([^"]+)/.exec(get("guide.html"))[1];
+  assert.notEqual(version, "seed");
+  assert.ok(get("help/index.html").includes(`../js/a.js?v=${version}`));
 });

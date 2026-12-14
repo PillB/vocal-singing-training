@@ -43,3 +43,18 @@ test("an also anchor that is not in its file is reported as ANCHOR, and nothing 
   assert.equal(tryMutant(m, root), "ANCHOR");
   assert.equal(readFileSync(path.join(root, "a.js"), "utf8"), "const a = 'safe-a';\n", "the first edit was not left behind");
 });
+
+// An infrastructure failure is not an independent oracle for product behaviour.
+test("a missing executable is INFRA, not KILLED, and the source is restored", () => {
+  const root = tree();
+  const m = { file: "a.js", from: "safe-a", to: "bad-a", cmd: [path.join(root, "missing-executable")] };
+  assert.equal(tryMutant(m, root), "INFRA");
+  assert.equal(readFileSync(path.join(root, "a.js"), "utf8"), "const a = 'safe-a';\n");
+});
+
+test("a terminated test process is INFRA even though the planted file parses", () => {
+  const root = tree();
+  const m = { file: "a.js", from: "safe-a", to: "bad-a", cmd: [process.execPath, "-e", "process.kill(process.pid, 'SIGTERM')"] };
+  assert.equal(tryMutant(m, root), "INFRA");
+  assert.equal(readFileSync(path.join(root, "a.js"), "utf8"), "const a = 'safe-a';\n");
+});

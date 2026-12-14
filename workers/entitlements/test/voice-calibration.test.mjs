@@ -183,6 +183,12 @@ test("each impossible take, unknown word or too-quick answer is refused with its
     [{ type: undefined }, ["type"]],
     [{ src: "friend" }, ["src"]],
     [{ when: "later" }, ["when"]],
+    [{ src: "constructor" }, ["src"]],
+    [{ src: "__proto__" }, ["src"]],
+    [{ src: "toString" }, ["src"]],
+    [{ when: "constructor" }, ["when"]],
+    [{ when: "__proto__" }, ["when"]],
+    [{ when: "toString" }, ["when"]],
     [{ low: undefined }, ["no_range"]],
     [{ high: "67" }, ["no_range"]],
     // Band of 4 semitones: no singing range is that narrow on this test.

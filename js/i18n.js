@@ -453,6 +453,7 @@
       "rest.ended": "Rutina terminada. Descansa la voz.",
       "start.kickerNew": "Para cantar y para hablar · gratis",
       "ex.stageGuideLabel": "Qué vas a hacer",
+      "ex.stageGuideRoutine": "Qué vas a hacer en {time}",
       "pricing.moreFeatures": "Ver {n} ventajas más",
       "ex.stageGuideMore": "Ver todos los pasos y consejos",
       // Design: coach-strip — the stage guide while practising: the step the clock is on
@@ -832,6 +833,7 @@
       "practice.stop": "■ Detener",
       "practice.ready": "Tiempo",
       "practice.live": "En vivo",
+      "practice.liveNoMic": "Sin micrófono",
       "practice.recordAlso": "⏺ Grabarme",
       "practice.recordAlways": "Este ejercicio graba siempre la toma; al terminar decides si la guardas.",
       "practice.hold": "↓{s}s",
@@ -1740,6 +1742,7 @@
       "rest.ended": "Routine ended. Rest your voice.",
       "start.kickerNew": "For singing and speaking · free",
       "ex.stageGuideLabel": "What you are going to do",
+      "ex.stageGuideRoutine": "What you will do in {time}",
       "pricing.moreFeatures": "See {n} more benefits",
       "ex.stageGuideMore": "See all the steps and tips",
       // Design: coach-strip
@@ -2107,6 +2110,7 @@
       "practice.stop": "■ Stop",
       "practice.ready": "Time",
       "practice.live": "Live",
+      "practice.liveNoMic": "No mic",
       "practice.recordAlso": "⏺ Record me",
       "practice.recordAlways": "This exercise always records the take; when you finish, you decide whether to keep it.",
       "practice.hold": "↓{s}s",

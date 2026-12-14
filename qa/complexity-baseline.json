@@ -51,12 +51,6 @@
     },
     {
       "file": "js/app.js",
-      "sha": "884d50512b7850b177eff8f8300d4344243fe43b22c2380820d4cbd7df161b98",
-      "complexity": 17,
-      "name": "Function 'exerciseSummary'"
-    },
-    {
-      "file": "js/app.js",
       "sha": "fd51c793293c338bb53e96ab8f2169b8e6816ecae60c3c6c7b93893afa17ebaa",
       "complexity": 28,
       "name": "Function 'paintScore'"

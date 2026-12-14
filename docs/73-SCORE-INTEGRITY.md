@@ -216,6 +216,13 @@ Local, Chromium from Playwright's pinned build (1.61.1), 2026-12-14.
   journeys, `production-contracts`, `voice-path`, `ab-events`). Reported
   to that branch; listed in the project file
   `plans/score-integrity-e9ea0c7-browser-failures.md`.
+- On the merge with #108's fixed head `7b2e9da` (Start goes live at once
+  again; the pitch picture no longer scores the piano's turn, Codex's
+  finding on this PR): lint green; `test:core` 3,482 tests, 3,432 pass,
+  0 fail, 50 TODOs; mutants `coaching` 18 of 18, `noise` 34 of 34,
+  `scoring` 13 of 13, `noiseui` 20 of 20, `lessonsui-kit-tail` 41 of 41 (LK31 among them);
+  the ten specs that held the 42 failures plus `score-integrity`,
+  `finish-rating` and `class-lessons`, 179 of 179.
 - `lessonsui` 32 of 32 and `lessonsui-kit-tail` 40 of 41 killed, run on
   `4f15506` because their baselines include `practice-hidden-time`. #67's
   LK31 survived: this round's guard in `setMicRating` (no estimate over a
@@ -289,7 +296,7 @@ These are Chromium checks, not a fresh human, Safari or device sign-off.
 
 ## Remaining gates
 
-- Hosted CI on the merged head.
+- Hosted CI on the merged head (pushed with `[skip ci]` for the merge train).
 - A measured MDC for this score, from test-retest takes, to replace the 1.0
   floor.
 - Whether `hold_5` / `hold_10` and s1's "+1–2 seconds" copy should go too.

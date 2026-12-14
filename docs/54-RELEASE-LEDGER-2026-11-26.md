@@ -2419,7 +2419,11 @@ the 41 real failures also failing on `b1bbf67` alone and passing on
 mic honesty). `lessonsui` 32/32 and `lessonsui-kit-tail` 40/41 on
 `4f15506`: #67's LK31 survived behind the wider `setMicRating` guard, and
 a new s9 second-take case (the mode measured nothing, the game heard
-1.5 s) turns it red. Hosted CI not yet run on the merged head.
+1.5 s) turns it red. After merging #108's fix `7b2e9da`: lint green,
+`test:core` 3,432 of 3,482, 0 fail; `coaching` 18/18, `noise` 34/34,
+`scoring` 13/13, `noiseui` 20/20, `lessonsui-kit-tail` 41/41 (LK31 among them); the ten
+specs that held the 42 failures plus this round's three, 179 of 179.
+Hosted CI not yet run on the merged head.
 
 Red team (five lenses, docs/73): malformed stored kinds and feel keys;
 re-rate, refused-tap and second-take interruptions; an unrated slider showed

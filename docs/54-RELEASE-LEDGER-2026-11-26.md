@@ -2593,3 +2593,10 @@ again. It changes only tests and docs, so it was merged in directly, ahead of th
 file changed, so no bump was needed. Runs on the merge: lint and `npm run test:core` (3,519 tests, 3,469 passed,
 50 known TODOs); the controls set, 47 of 47 killed; tests/safari-mobile-recovery.spec.js in Chromium, WebKit and
 mobile-safari, 114 of 114.
+
+#108's afc7114 was merged in the same way (tests and docs only, on top of 159769a). It gives the WebKit option and
+replaced-Start tests a wait for the room's verdict, and adds NGU22. Runs on the merge: lint and `npm run test:core`
+(3,519 tests, 3,469 passed, 50 known TODOs). noise-bleed and safari-mobile-recovery ran in Chromium, WebKit and
+mobile-safari at four workers: 130 passed, 2 failed (safari-mobile-recovery 584 in WebKit and 416 in mobile-safari).
+Repeated three times each at CI's two workers, both passed 12 of 12, which points to CPU load on timing-bound
+WebKit tests rather than this merge.

@@ -58,11 +58,12 @@ export const THROTTLE = Object.freeze({
  * The budgets the gate holds. The task asked for first-load JS <= 600 KB gzip and ready within 3.5 s; the bundles
  * alone met it (3.25 s). With the voice finder, the lesson modes and the payment PRs merged in (group 3, 2026-12-07),
  * the same page is ready at 3.60 s, and Pablo chose to land it with the time budget at 3.7 s rather than hold a first
- * load 60 % faster than main's. The target is still 3.5 s: the voice finder's dialog and the exercise engine move to
- * the lazy runtime next (docs/71, "The budget").
+ * load 60 % faster than main's, while what no first visit needs left the first load. It has (2026-12-14): the voice
+ * finder's dialog went to the exercise runtime, the report dialog to a bundle of its own, and the Spanish guides'
+ * steps and tips to the runtime (48 KB of gzip), and the budget is the task's 3.5 s again (docs/71, "The budget").
  */
 export const BUDGET = Object.freeze({
-  readyMs: 3700,
+  readyMs: 3500,
   firstLoadJsBytes: 600 * 1024
 });
 

@@ -16,6 +16,9 @@ import vm from "node:vm";
 
 const SOURCE = readFileSync(new URL("../../js/runtime-loader.js", import.meta.url), "utf8");
 const SRC = "js/bundles/practice.js?v=0123456789abcdef";
+const REPORTS_SRC = "js/bundles/reports.js?v=fedcba9876543210";
+/** The page's templates (index.html): each lazy bundle's address. */
+const TEMPLATES = { "vt-lazy-practice": SRC, "vt-lazy-reports": REPORTS_SRC };
 
 /** A window with the loader run in it: what it appends, and the idle callbacks and timers it asks for. */
 function load({ template = true, saveData = false, idle = true, practiceModes = false } = {}) {
@@ -34,14 +37,14 @@ function load({ template = true, saveData = false, idle = true, practiceModes = 
   const document = {
     head,
     documentElement: head,
-    getElementById: (id) => (template && id === "vt-lazy-practice" ? { content: { querySelector: (sel) => (sel === "script[src]" ? { getAttribute: () => SRC } : null) } } : null),
+    getElementById: (id) => (template && TEMPLATES[id] ? { content: { querySelector: (sel) => (sel === "script[src]" ? { getAttribute: () => TEMPLATES[id] } : null) } } : null),
     createElement: (tag) => ({ tag, parentNode: null })
   };
   const window = { document, navigator: { connection: { saveData } }, setTimeout: (f, ms) => timers.push({ f, ms }) };
   if (idle) window.requestIdleCallback = (f, opts) => idles.push({ f, opts });
   if (practiceModes) window.VTPracticeModes = {};
   vm.runInContext(SOURCE, vm.createContext({ window, setTimeout: window.setTimeout, Promise, Error }));
-  return { window, R: window.VTRuntime, appended, idles, timers };
+  return { window, R: window.VTRuntime, B: window.VTReportsBundle, appended, idles, timers };
 }
 
 const settle = () => new Promise((r) => setImmediate(r));
@@ -162,4 +165,61 @@ test("a runtime of another build than the page is told apart from a failed line,
   one.appended[0].onload();
   await q;
   assert.equal(one.R.ready(), true);
+});
+
+// The report dialog (the "reports" bundle, js/report-entry.js) is a second lazy bundle with a loader of its own.
+test("the report dialog's loader is its own: its template's address, ready once VTReports is defined, its build read from its own stamp", async () => {
+  const { window, R, B, appended } = load();
+  const p = B.load();
+  assert.equal(appended.length, 1);
+  assert.equal(appended[0].src, REPORTS_SRC, "the reports template's address, not the runtime's");
+  window.VTReports = {};
+  appended[0].onload();
+  await p;
+  assert.equal(B.ready(), true);
+  assert.equal(R.ready(), false, "the runtime is not taken for come");
+
+  // A dialog of another build: its own stamp says so
+  const skewed = load();
+  skewed.window.VTBuild = { core: "1111111111111111", practice: "1111111111111111" };
+  const q = skewed.B.load();
+  skewed.window.VTBuild.reports = "2222222222222222";
+  skewed.appended[0].onload();
+  const err = await q.then(() => null, (e) => e);
+  assert.equal(err?.code, "skew");
+  assert.match(err.message, /report dialog is of build 2222222222222222, the page of build 1111111111111111/);
+
+  // Control: a runtime of another build does not make a quiet dialog of the page's build a skewed one
+  const other = load();
+  other.window.VTBuild = { core: "1111111111111111", practice: "2222222222222222" };
+  const r = other.B.load();
+  other.window.VTBuild.reports = "1111111111111111";
+  other.appended[0].onload();
+  const e2 = await r.then(() => null, (e) => e);
+  assert.equal(e2?.code, undefined);
+  assert.match(e2.message, /report dialog ran without defining VTReports/);
+});
+
+test("settled() waits for the request on its way, a failed one too, and settles at once when none is", async () => {
+  const { window, R, appended } = load();
+  let done = false;
+  await R.settled();
+  const p = R.load();
+  R.settled().then(() => (done = true));
+  await settle();
+  assert.equal(done, false, "not while the runtime is on its way");
+  window.VTPracticeModes = {};
+  appended[0].onload();
+  await p;
+  await settle();
+  assert.equal(done, true, "settled once it has come");
+
+  const failing = load();
+  let after = false;
+  const f = failing.R.load();
+  failing.R.settled().then(() => (after = true));
+  failing.appended[0].onerror();
+  await assert.rejects(f);
+  await settle();
+  assert.equal(after, true, "a failed request settles it too, without throwing");
 });

@@ -2136,3 +2136,9 @@ pressed the finder and then the form, got the finder over the form when the runt
 the waiting open (`VTApp.cancelPendingOpen`) on that press too. Test: "a report dialog already here is still the last
 open asked for" (with a control that the finder opens when asked again); mutants D120 (the drop removed) and D121 (the
 export removed) killed; D110 re-anchored and killed again.
+
+**Test race found by the full suite (fixed).** "The classic arm, forced" in `tests/daily-loop.spec.js` read the open
+exercise 400 ms of the page's fake clock after the reminder's press, but since #76 that open waits for the exercise
+runtime, which comes over the real network; with the runtime now larger it lost the race once under four workers. It now
+waits for `#view-exercise` to be active, as its sibling tests do, and so does the tour-stop helper (`tourStopAndStart`)
+with the same shape. The assertions are unchanged; mutant D122 (the classic arm starts the Mínimo) killed.

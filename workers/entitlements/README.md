@@ -1353,6 +1353,11 @@ webhook → claim → token flow through the router with a fake `fetch`.
   the trial's 370 days after the annual payment was refunded. A renewal
   (`subscription_cycle`) is never a trial's: a subscriber the seller moved to
   a free price renews with its own line at 0, and that month is a grant too.
+  So is a first period a 100% coupon priced as a proration line (a future
+  billing anchor): Stripe bills it at the discounted price and leaves the
+  discount out of `total_discount_amounts`, so an invoice of proration lines
+  only, every line at 0, that names a discount is the seller's grant
+  (VG-136).
 
   The record also remembers every payment whose money went back, the latest
   twelve (`reversedPayments`, in the `reversed:` key too), not only the

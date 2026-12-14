@@ -8,7 +8,7 @@
  *
  *   node qa/mutate.mjs            # every Node set (DEFAULT_SETS); CI runs them in the contracts job and node-mutation
  *   node qa/mutate.mjs audio      # one set
- *   node qa/mutate.mjs stage a11y flows regress regress-ui boot billing account checkout checkout-retry checkout-rails checkout-claims held pricing opening lapsed links scoring controls audit toast designs splits syncing inject learner authwall promises promises-time-2 promises-time-3 promises-voice promises-account-ads lang pathui curriculumui voicefinder voicefinder-tail phones lessonsui lessonsui-2 lessonsui-3 lessonsui-4 lessonevents libro billing-tail learner-tail lessonsui-kit-tail  # browser sets: need Playwright's Chromium; the same list as CI's mutation matrix (tests/node/mutation-matrix.test.mjs holds the two together)
+ *   node qa/mutate.mjs stage a11y flows regress regress-ui boot billing account checkout checkout-retry checkout-rails checkout-claims held pricing opening lapsed links scoring controls audit toast designs splits syncing inject learner authwall promises promises-time-2 promises-time-3 promises-voice promises-account-ads lang pathui curriculumui voicefinder voicefinder-tail phones lessonsui lessonsui-2 lessonsui-3 lessonsui-4 lessonsui-5 lessonevents libro billing-tail learner-tail lessonsui-kit-tail  # browser sets: need Playwright's Chromium; the same list as CI's mutation matrix (tests/node/mutation-matrix.test.mjs holds the two together)
  *
  * Exit code 1 when any mutant survives, an anchor no longer matches (so a
  * refactor that moves the code cannot silently retire its mutant), or the
@@ -878,8 +878,9 @@ export const MUTANTS = {
     ["L62 every mutation job uploads under one name: the second red set's traces are refused", ".github/workflows/quality.yml", "          name: mutation-failures-${{ matrix.set }}\n", "          name: mutation-failures\n", ["tests/node/mutation-matrix.test.mjs"]],
     ["L71 the six sets split off billing, and VG-110's held set beside them, are left out of the mutation matrix, so their mutants never run (PR #54)", ".github/workflows/quality.yml", "billing, account, checkout, checkout-retry, checkout-rails, checkout-claims, held, pricing, opening, lapsed, links,", "billing,", ["tests/node/mutation-matrix.test.mjs"]],
     // The class lessons' browser rows outlived one 30-minute job (PR #67, CI run 47840798938) and run in three.
-    ["L74 the class lessons' additional browser sets are left out of the mutation matrix, so their mutants never run (PR #67, #83)", ".github/workflows/quality.yml", "lessonsui, lessonsui-2, lessonsui-3, lessonsui-4,", "lessonsui,", ["tests/node/mutation-matrix.test.mjs"]],
+    ["L74 the class lessons' additional browser sets are left out of the mutation matrix, so their mutants never run (PR #67, #83)", ".github/workflows/quality.yml", "lessonsui, lessonsui-2, lessonsui-3, lessonsui-4, lessonsui-5,", "lessonsui,", ["tests/node/mutation-matrix.test.mjs"]],
     ["L75 three lessons' browser rows go back into the kit's set, the shape that ran out of its 30 minutes (PR #67)", "qa/mutate.mjs", "MUTANTS.lessonsui = lessonBrowserRows([LESSON\u005F0]);", "MUTANTS.lessonsui = lessonBrowserRows([LESSON\u005F0, LESSON\u005F4, LESSON\u005F5, LESSON\u005F6]);", ["tests/node/mutation-matrix.test.mjs"]],
+    ["L86 harmony and vowel bridge share one browser set again, 25.2 estimated minutes of its 25 once harmony's slow-phone rows came", "qa/mutate.mjs", "MUTANTS[\"lessonsui-3\"] = lessonBrowserRows([LESSON\u005F4]);", "MUTANTS[\"lessonsui-3\"] = lessonBrowserRows([LESSON\u005F4, LESSON\u005F5]);", ["tests/node/mutation-matrix.test.mjs"]],
     ["L63 the harness's usage line drops the time limit's middle third, so the documented command skips its 15 mutants", "qa/mutate.mjs", "authwall promises promises\u002Dtime-2 promises-time-3", "authwall promises promises-time-3", ["tests/node/mutation-matrix.test.mjs"]],
     ["L64 audio and guards go back into the contracts step, the shape that ran out of its 25 minutes on 331e83b (QA-75)", ".github/workflows/quality.yml", "        run: node qa/mutate.mjs pitch lint coaching sets ledger mpPaid claims path curriculum\n\n  # Isolated Node sets, one job each, each checks its own unmutated baseline. They need no\n  # browser. tests/node/mutation-matrix.test.mjs holds every Node job's estimate (its mutants at CI's measured\n  # seconds per mutant) under half its limit, so a set that grows past it turns that test red before CI cancels it.\n  node-mutation:\n    runs-on: ubuntu-24.04\n    timeout-minutes: 25\n    strategy:\n      fail-fast: false\n      matrix:\n        set: [audio, guards, ops, lessons, voicetype]", "        run: node qa/mutate.mjs\n\n  # Isolated Node sets, one job each, each checks its own unmutated baseline. They need no\n  # browser. tests/node/mutation-matrix.test.mjs holds every Node job's estimate (its mutants at CI's measured\n  # seconds per mutant) under half its limit, so a set that grows past it turns that test red before CI cancels it.\n  node-mutation:\n    runs-on: ubuntu-24.04\n    timeout-minutes: 25\n    strategy:\n      fail-fast: false\n      matrix:\n        set: []", ["tests/node/mutation-matrix.test.mjs"]],
     ["L65 guards leaves the contracts step for a job whose matrix never names it: its mutants run nowhere", ".github/workflows/quality.yml", "        set: [audio, guards, ops, lessons, voicetype]", "        set: [audio, lessons, voicetype]", ["tests/node/mutation-matrix.test.mjs"]],
@@ -3480,8 +3481,11 @@ const lessonBrowserRows = (files) =>
 MUTANTS.lessonsui = lessonBrowserRows([LESSON_0]);
 MUTANTS["lessonsui-2"] = lessonBrowserRows([LESSON_1, LESSON_2, LESSON_3]);
 // PR #83: the combined 49-mutant shard exhausted its 30-minute job; isolate twang without dropping any rows.
-MUTANTS["lessonsui-3"] = lessonBrowserRows([LESSON_4, LESSON_5]);
+// Harmony's slow-phone rows (HLB15-HLB19) put harmony and vowel bridge at 25.2 of their 25 minutes by the
+// same rates: each lesson is a set of its own.
+MUTANTS["lessonsui-3"] = lessonBrowserRows([LESSON_4]);
 MUTANTS["lessonsui-4"] = lessonBrowserRows([LESSON_6]);
+MUTANTS["lessonsui-5"] = lessonBrowserRows([LESSON_5]);
 // The class lessons' analytics events (audit ask 5) are a job of their own, for the same reason.
 MUTANTS.lessonevents = lessonBrowserRows([LESSON_EVENTS]);
 

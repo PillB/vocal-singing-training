@@ -1915,3 +1915,21 @@ Verified three claims of the Workers/D1 audit against the code. All three held. 
 ## 2026-12-11 — Learner copy style gate
 
 Pablo asked that learner copy follow the writing rules and avoid AI-writing giveaways (staccato runs, "not X but Y"). AGENTS.md gains a "Learner copy" section (agent.md points to it), and `qa/check-copy-style.mjs` parses the copy files with espree and flags the contrast frame (EN and ES), "it's not about" and runs of three or more sentences of at most three words. The 97 existing hits are listed in `qa/copy-style-baseline.json`, which only shrinks. Trade-offs: pattern matching misses the rule-of-three list, intensifiers and headline wording, which the AGENTS.md rule leaves to review; "X, no Y" in Spanish is flagged only with an article after "no", so "sin tarjeta, no hace falta cuenta" (absence) is not taken for a contrast; a legitimate contrast in new copy has to be reworded. Tests: `tests/node/copy-style.test.mjs` (each shape and its near miss, staccato boundary, parser skips comments, repository against baseline, planted and fixed controls). Mutants COPY1–COPY4 killed.
+
+## 2026-12-14 — Slow phones: harmony on wall seconds
+
+Second lesson of the slow-phone follow-up (docs/65 section 15), after twang
+(#83). Alternatives compared for a vibrato read near the frame rate: judge
+on the 0.2 s median as at 60 fps (rejected: at 5 frames a second it aliases
+into a drift that can rest in the band while its centre is outside it);
+withhold any take with one frame across the band's edge (rejected by the
+second review: one glitch vetoed a whole take and a learner who was heard
+was told nothing useful); withhold only on two such frames, and only where
+judging could add a note in tune, with the device named and the phrase
+moved on after two (chosen). Root causes observed: a note's time counted
+frames, not seconds; a one-frame swing could veto a take; a miss with its
+median in the band was called "off". Shared paths: the mutation sets
+(vowel bridge moved to `lessonsui-5`, a CI job of its own, since harmony
+and vowel together were estimated at 25.2 of 25 minutes). Simulated drift:
+even and ±15–30 % jittered clocks, vibrato at and near the frame rate,
+glitch frames and notes found 80 ms early, in the node sweeps.

@@ -73,8 +73,7 @@
         "js/audio-recovery.js",
         "js/wake-lock.js",
         "js/voice-type.js",
-        "js/voice-share.js",
-        "js/voice-finder.js",
+        "js/voice-entry.js",
         "js/boot-ready.js"
       ]
     },
@@ -102,7 +101,9 @@
         "js/modes/chord-hold.js",
         "js/modes/harmony-line.js",
         "js/modes/vowel-bridge.js",
-        "js/modes/twang-compare.js"
+        "js/modes/twang-compare.js",
+        "js/voice-share.js",
+        "js/voice-finder.js"
       ]
     }
   ]

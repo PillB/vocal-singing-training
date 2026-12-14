@@ -17,6 +17,15 @@
  *  - the runtime fetched in the first load's way, or for a visitor who asked to save data before anything needs it;
  *  - a runtime of another build than the page (a deploy since the tab was opened) run against the old app, or
  *    reported as a failed line and asked for again at every open, where only a reload helps.
+ *
+ * The voice-type finder's dialog ships in the runtime too (js/voice-finder.js); its button is drawn with the home
+ * (js/voice-entry.js). Wrong behaviours rejected there:
+ *  - no button, or a button without the result kept, until the runtime has come;
+ *  - a press before then that does nothing, waits in silence, or says an exercise is loading;
+ *  - a finder and an exercise both waiting, so the one asked for first lands over the other, or a finder still
+ *    opening over the page the visitor went to meanwhile;
+ *  - a finder that fails, or is of another build, said as an exercise's failure, or not said at all;
+ *  - the intro tour started while the finder an address asked for is on its way.
  */
 const { test, expect } = require("@playwright/test");
 
@@ -78,6 +87,10 @@ async function visitor(browser, { tour = false, saveData = false } = {}) {
   });
   return { ctx, page, runtime };
 }
+
+// A result kept by an earlier test (js/storage.js), as the finder's own spec keeps one
+const STORED_BARITONE = { status: "labelled", candidates: ["baritone", "bass"], confidence: "low", band: { low: 45, high: 65 }, center: 52, sung: true, shiftAt: 62.5, zone: "midLow", at: Date.UTC(2026, 9, 1, 12) };
+const FINDER = "#vtype";
 
 const view = (page) => page.evaluate(() => window.VTApp.getState().view);
 const toastText = (page) => page.evaluate(() => (document.getElementById("toast")?.hidden === false ? document.getElementById("toast").textContent.trim() : ""));
@@ -235,11 +248,119 @@ test("a runtime of another build than the page runs nothing, says the app was up
   await page.locator("#exercise-list .card-ex").first().click();
   await expect.poll(() => toastText(page)).toBe("La app se actualizó. Recarga la página para abrir el ejercicio.");
   expect(runtime.asked, "not asked for again: the server would send the same").toBe(1);
+  // The voice-type finder ships in the same runtime: its press says so in its own words
+  await page.evaluate(() => (document.getElementById("toast").textContent = ""));
+  await page.locator("#btn-voice-type").click();
+  await expect.poll(() => toastText(page)).toBe("La app se actualizó. Recarga la página para abrir la prueba de voz.");
+  await expect(page.locator(FINDER)).toBeHidden();
+  expect(runtime.asked, "nor asked for by the finder").toBe(1);
   // Control: a reload, the runtime of the page's build sent, opens the exercise
   await page.unroute(RUNTIME);
   await page.reload({ waitUntil: "domcontentloaded" });
   await ready(page);
   await page.evaluate(() => window.VTApp.openExercise("s9-pitch-match"));
   await page.waitForSelector("#view-exercise.active", { timeout: 10000 });
+  await ctx.close();
+});
+
+test("the voice finder's button is drawn before the runtime, with the result kept; a press says the test is loading, then opens it", async ({ browser }) => {
+  const { ctx, page, runtime } = await visitor(browser);
+  await page.addInitScript((r) => localStorage.setItem("vt_voice_type_v1", JSON.stringify([r])), STORED_BARITONE);
+  await page.goto(BASE + "/", { waitUntil: "domcontentloaded" });
+  await ready(page);
+  expect(await page.evaluate(() => ({ runtime: !!window.VTPracticeModes, finder: !!window.VTVoiceFinder })), "control: neither the runtime nor the dialog has run").toEqual({ runtime: false, finder: false });
+  const btn = page.locator("#btn-voice-type");
+  await expect(btn).toContainText("Tu voz se parece a barítono o bajo");
+  await page.evaluate(() => window.VTI18n.setLang("en"));
+  await expect(btn, "its words follow the language before the dialog has come").toContainText("Your voice resembles baritone or bass");
+  await page.evaluate(() => window.VTI18n.setLang("es"));
+  await expect(btn).toContainText("Tu voz se parece a barítono o bajo");
+  await btn.click();
+  await expect.poll(() => toastText(page), { message: "the page says the test is on its way", timeout: 3000 }).toBe("Cargando la prueba de voz…");
+  expect(await page.evaluate(() => document.body.hasAttribute("data-runtime-loading"))).toBe(true);
+  await expect(page.locator(FINDER), "not opened without its runtime").toBeHidden();
+  // Pressed again while waiting: the same wait, and no second request
+  await btn.click();
+  runtime.release();
+  await expect(page.locator(FINDER)).toBeVisible({ timeout: 10000 });
+  await expect(page.locator("#vtype-title"), "the result kept is what opens").toContainText(/barítono/i);
+  expect(await page.evaluate(() => document.body.hasAttribute("data-runtime-loading"))).toBe(false);
+  await expect.poll(() => toastText(page), { message: "the loading word goes with it" }).not.toBe("Cargando la prueba de voz…");
+  expect(runtime.asked, "one request, the prefetch's, shared by the press").toBe(1);
+  await ctx.close();
+});
+
+test("a voice finder that fails to arrive says so in its own words; the next press asks again and opens", async ({ browser }) => {
+  const { ctx, page, runtime } = await visitor(browser);
+  runtime.refuse();
+  await page.goto(BASE + "/", { waitUntil: "domcontentloaded" });
+  await ready(page);
+  await page.locator("#btn-voice-type").click();
+  await expect.poll(() => toastText(page)).toBe("No se pudo cargar la prueba de voz. Revisa tu conexión y vuelve a intentarlo.");
+  await expect(page.locator(FINDER)).toBeHidden();
+  expect(await page.evaluate(() => document.body.hasAttribute("data-runtime-loading"))).toBe(false);
+  const asked = runtime.asked;
+  runtime.pass();
+  await page.locator("#btn-voice-type").click();
+  await expect(page.locator(FINDER)).toBeVisible({ timeout: 10000 });
+  expect(runtime.asked, "asked again").toBe(asked + 1);
+  await ctx.close();
+});
+
+test("one open waits for the runtime at a time: the finder asked for after an exercise wins, and another page cancels a waiting finder", async ({ browser }) => {
+  test.setTimeout(90000);
+  const { ctx, page, runtime } = await visitor(browser);
+  await page.goto(BASE + "/", { waitUntil: "domcontentloaded" });
+  await ready(page);
+  await page.locator("#exercise-list .card-ex").first().click();
+  await expect.poll(() => toastText(page), { timeout: 3000 }).toBe("Cargando el ejercicio…");
+  await page.locator("#btn-voice-type").click();
+  await expect.poll(() => toastText(page), { message: "the words are the last open's", timeout: 3000 }).toBe("Cargando la prueba de voz…");
+  runtime.release();
+  await expect(page.locator(FINDER)).toBeVisible({ timeout: 10000 });
+  await page.waitForTimeout(500);
+  expect(await view(page), "the exercise asked for first does not open under it").toBe("home");
+  await expect(page.locator(FINDER)).toBeVisible();
+  await ctx.close();
+
+  const next = await visitor(browser);
+  await next.page.goto(BASE + "/", { waitUntil: "domcontentloaded" });
+  await ready(next.page);
+  await next.page.locator("#btn-voice-type").click();
+  await expect.poll(() => toastText(next.page), { timeout: 3000 }).toBe("Cargando la prueba de voz…");
+  await next.page.locator("#btn-history").click();
+  await next.page.waitForSelector("#view-history.active");
+  expect(await next.page.evaluate(() => document.body.hasAttribute("data-runtime-loading")), "the wait is let go").toBe(false);
+  await expect.poll(() => toastText(next.page), { message: "and its words with it" }).not.toBe("Cargando la prueba de voz…");
+  next.runtime.release();
+  await next.page.waitForFunction(() => !!window.VTVoiceFinder, null, { timeout: 10000 });
+  await next.page.waitForTimeout(500);
+  await expect(next.page.locator(FINDER), "no finder over the page the visitor went to").toBeHidden();
+  expect(await view(next.page)).toBe("history");
+  // Control: back on the home, a press opens it
+  await next.page.locator("#btn-nav-home").click();
+  await next.page.locator("#btn-voice-type").click();
+  await expect(next.page.locator(FINDER)).toBeVisible({ timeout: 5000 });
+  await next.ctx.close();
+});
+
+test("an address that opens the voice finder opens it once the runtime comes, and the tour does not start meanwhile", async ({ browser }) => {
+  test.setTimeout(90000);
+  const control = await visitor(browser, { tour: true });
+  control.runtime.pass();
+  await control.page.goto(BASE + AUTO_TOUR, { waitUntil: "domcontentloaded" });
+  await expect(control.page.locator("#tour-root"), "control: on the home, this first visit's tour opens itself").toBeVisible({ timeout: 8000 });
+  await control.ctx.close();
+
+  const { ctx, page, runtime } = await visitor(browser, { tour: true });
+  await page.goto(BASE + AUTO_TOUR + "#tipo-de-voz", { waitUntil: "domcontentloaded" });
+  await ready(page);
+  await page.waitForTimeout(1500);
+  expect(await page.evaluate(() => document.body.hasAttribute("data-runtime-loading")), "the finder is on its way").toBe(true);
+  await expect(page.locator("#tour-root"), "no tour while the finder the address asked for is on its way").toBeHidden();
+  runtime.release();
+  await expect(page.locator(FINDER)).toBeVisible({ timeout: 10000 });
+  await page.waitForTimeout(1000);
+  await expect(page.locator("#tour-root"), "nor over it").toBeHidden();
   await ctx.close();
 });

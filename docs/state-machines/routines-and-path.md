@@ -37,7 +37,7 @@ ledger, a tab's banner against the stored session, two goals that count differen
 | [R7. Practice reminder](#r7-practice-reminder) | `js/reminders.js`, `js/app.js`, `index.html` | `vt_reminders_v1` (per browser), tab memory | Whether to remind now, and whether the banner stays |
 | [R8. Value pulse, the sessions goal and the upgrade prompt](#r8-value-pulse-the-sessions-goal-and-the-upgrade-prompt) | `js/value-pulse.js`, `js/app.js` | derived; `vt_goals_v1`; `vt_value_prompt_<id>`; reads `vt_week_plan_v1` | Historial's numbers, the Pro sessions goal, which upgrade moment to show |
 | [R9. Loop and set dialogs](#r9-loop-and-set-dialogs) | `js/daily-loop.js`, `js/session-sets.js`, `js/app.js` | DOM, tab memory | Whether a completion card, the cards collection or the sets sheet is open |
-| [R10. Voice-type finder and its kept results](#r10-voice-type-finder-and-its-kept-results) | `js/voice-finder.js`, `js/voice-type.js`, `js/storage.js` | `vt_voice_type_v1` per profile, this device only; tab memory | Which screen of the test is open, and which voice types the home card and the result name |
+| [R10. Voice-type finder and its kept results](#r10-voice-type-finder-and-its-kept-results) | `js/voice-entry.js`, `js/voice-finder.js`, `js/voice-type.js`, `js/storage.js`, `js/app.js` | `vt_voice_type_v1` per profile, this device only; tab memory | Which screen of the test is open, and which voice types the home card and the result name |
 | [P1. Tu camino earned and seen flags](#p1-tu-camino-earned-and-seen-flags) | `js/voice-path.js`, `js/storage.js`, `js/sync.js` | `vt_achievements_v1` per profile, synced as a union | Which logros and stages are earned, and which were shown |
 | [P2. News on one page](#p2-news-on-one-page) | `js/voice-path.js`, `js/app.js` | tab memory and DOM | What the home button and the card call new |
 | [P3. Hide switch](#p3-hide-switch) | `js/voice-path.js`, `js/daily-loop.js` | `vt_loop_v1.pathOff` per profile, synced | Whether Tu camino is shown |
@@ -566,10 +566,11 @@ card's "Recordármelo". Nothing is stored, so there is no other copy.
 
 ### R10. Voice-type finder and its kept results
 
-**What it is for.** The home card that opens the voice-type test, the test's dialog, and the results it keeps
-(`js/voice-finder.js`, `js/voice-type.js`, `js/storage.js`). The dialog's state is tab memory; the results are
-`vt_voice_type_v1`, at most five, newest first, scoped to each profile as the practice keys are, on this device
-only. docs/66 §9 is the long form.
+**What it is for.** The home card that opens the voice-type test (`js/voice-entry.js`, drawn with the home), the
+test's dialog (`js/voice-finder.js`, which ships in the exercise runtime and comes after the first load,
+docs/71), and the results it keeps (`js/voice-type.js`, `js/storage.js`). The dialog's state is tab memory; the
+results are `vt_voice_type_v1`, at most five, newest first, scoped to each profile as the practice keys are, on
+this device only. docs/66 §9 is the long form.
 
 ```mermaid
 stateDiagram-v2
@@ -590,7 +591,12 @@ stateDiagram-v2
     StepDone --> StepReady : Repeat
     StepDone --> [*] : Next or Skip on the last step
   }
+  state "Dialog on its way with the exercise runtime" as FinderWaiting
   [*] --> FinderClosed
+  FinderClosed --> FinderWaiting : home card or #tipo-de-voz before the runtime has run
+  FinderWaiting --> FinderClosed : runtime failed or of another build, another page or open asked for
+  FinderWaiting --> FinderIntro : runtime has run, nothing kept
+  FinderWaiting --> FinderResult : runtime has run, a result kept
   FinderClosed --> FinderIntro : home card or #tipo-de-voz, nothing kept
   FinderClosed --> FinderResult : home card with a kept result
   FinderIntro --> FinderRest : hoarse today
@@ -632,7 +638,9 @@ aside, does not, because no sync could put them back (VTY29).
 
 **Talks to, and the copy it can disagree with.** The home card is redrawn by `renderEntry` when home is shown,
 when the language changes, and on a `storage` event for `vt_voice_type_v1` or `vt_profiles_v1`, so a result kept
-or a profile switched in another tab shows here too. `startPlan` sets the exercises' octave and starts the plan as
+or a profile switched in another tab shows here too. Its press, `openFinder`, opens the dialog through
+`whenRuntime` (js/app.js): at once once the runtime has run, else when it comes, saying so after 300 ms; one open
+waits at a time, an exercise's or the finder's, so the last asked for wins and another page cancels it. `startPlan` sets the exercises' octave and starts the plan as
 a goal set (R1). Analytics hears `finder_open`, `finder_done` and `finder_share` with how it was shared, never the
 result. There is no second copy: no sync, no worker row.
 

@@ -30,14 +30,6 @@
 
   const COPY = {
     es: {
-      entryTitle: "¿Qué tipo de voz tienes?",
-      entrySub: "Prueba de 4 minutos con el micrófono: tenor, soprano, barítono…",
-      entryDoneTitle: "Tu voz se parece a {names}",
-      entryDoneSub: "{range} · Ver tu resultado o repetir",
-      entryManualTitle: "Tu tipo de voz: {names}",
-      entryManualSub: "Elegido a mano · {range} aprox. · Ver o hacer la prueba",
-      entryDevSub: "Voz en desarrollo · {range} · Ver o repetir",
-      entryUnclearSub: "Sin tipo claro · {range} · Ver o repetir",
       close: "Cerrar",
       introTitle: "¿Qué tipo de voz tienes?",
       introLead: "Cinco pasos cortos, unos 4 minutos. Medimos dónde se mueve tu voz con comodidad y te decimos a qué voces clásicas se parece. Es una estimación honesta, no un diagnóstico.",
@@ -105,14 +97,11 @@
       resultKicker: "Tu voz hoy se parece a",
       resultKickerPast: "El {date} tu voz se parecía a",
       provisional: "Provisional",
-      or: "o",
       alsoNear: "también cerca de {name}",
       manualKicker: "Elegiste",
       manualNote: "Sin medir: tu plan usa el rango típico de esta voz. Haz la prueba cuando quieras para ajustarlo.",
-      devTitle: "Voz en desarrollo",
       devBody: "Tu voz está en desarrollo: todavía no tiene sentido ponerle nombre. Hoy cantas con comodidad entre {low} y {high}; tu plan se elige a partir de ese rango. Repite la prueba en un mes.",
       devBodyPast: "Tu voz estaba en desarrollo: todavía no tenía sentido ponerle nombre. El {date} cantabas con comodidad entre {low} y {high}; tu plan se elige a partir de ese rango. Repite la prueba en un mes.",
-      unclearTitle: "Ningún tipo encaja claro",
       unclearBody: "Hoy cantas con comodidad entre {low} y {high}, pero lo que oímos en conjunto (tus notas sostenidas, tu canción, tu cambio de registro y tu voz al hablar) no se parece lo bastante a ninguno de los seis tipos clásicos que conoce esta prueba, o sus partes apuntan a voces distintas. Pasa con voces muy graves o muy agudas, y cuando el micrófono oye mal una nota (a veces una octava de más o de menos). Por eso no damos nombre. Tu plan se elige a partir de tu rango. Repite la prueba otro día, en un sitio tranquilo; para un nombre fiable, un profesor de canto puede oírte en persona.",
       unclearBodyPast: "El {date} cantabas con comodidad entre {low} y {high}, pero lo que oímos en conjunto (tus notas sostenidas, tu canción, tu cambio de registro y tu voz al hablar) no se parecía lo bastante a ninguno de los seis tipos clásicos que conoce esta prueba, o sus partes apuntaban a voces distintas. Pasa con voces muy graves o muy agudas, y cuando el micrófono oye mal una nota (a veces una octava de más o de menos). Por eso no damos nombre. Tu plan se elige a partir de tu rango. Repite la prueba otro día, en un sitio tranquilo; para un nombre fiable, un profesor de canto puede oírte en persona.",
       dayPast: "Prueba del {date}",
@@ -197,14 +186,6 @@
       lost: "Se cortó el micrófono. Toca Empezar para seguir."
     },
     en: {
-      entryTitle: "What's your voice type?",
-      entrySub: "A 4-minute mic test: tenor, soprano, baritone…",
-      entryDoneTitle: "Your voice resembles {names}",
-      entryDoneSub: "{range} · See your result or retake",
-      entryManualTitle: "Your voice type: {names}",
-      entryManualSub: "Chosen by hand · about {range} · See or take the test",
-      entryDevSub: "Voice still developing · {range} · See or retake",
-      entryUnclearSub: "No clear type · {range} · See or retake",
       close: "Close",
       introTitle: "What's your voice type?",
       introLead: "Five short steps, about 4 minutes. We measure where your voice moves comfortably and tell you which classical voices it resembles. An honest estimate, not a diagnosis.",
@@ -272,14 +253,11 @@
       resultKicker: "Your voice today resembles",
       resultKickerPast: "On {date} your voice resembled",
       provisional: "Provisional",
-      or: "or",
       alsoNear: "also close to {name}",
       manualKicker: "You chose",
       manualNote: "Not measured: your plan uses this voice's typical range. Take the test any time to fit it to you.",
-      devTitle: "Voice still developing",
       devBody: "Your voice is still developing: it's too early to name it. Today you sing comfortably between {low} and {high}; your plan is chosen from that range. Retake the test in a month.",
       devBodyPast: "Your voice was still developing: it was too early to name it. On {date} you sang comfortably between {low} and {high}; your plan is chosen from that range. Retake the test in a month.",
-      unclearTitle: "No type fits clearly",
       unclearBody: "Today you sing comfortably between {low} and {high}, but what we heard as a whole (your held notes, your song, your register shift and your speaking voice) isn't close enough to any of the six classical types this test knows, or its parts point to different voices. That happens with very low or very high voices, and when the mic mishears a note (sometimes by an octave). So we give no name. Your plan is chosen from your range. Retake the test on another day, somewhere quiet; for a name you can rely on, a voice teacher can hear you in person.",
       unclearBodyPast: "On {date} you sang comfortably between {low} and {high}, but what we heard as a whole (your held notes, your song, your register shift and your speaking voice) wasn't close enough to any of the six classical types this test knows, or its parts pointed to different voices. That happens with very low or very high voices, and when the mic mishears a note (sometimes by an octave). So we give no name. Your plan is chosen from your range. Retake the test on another day, somewhere quiet; for a name you can rely on, a voice teacher can hear you in person.",
       dayPast: "Test from {date}",
@@ -364,6 +342,9 @@
       lost: "The microphone cut out. Tap Start to go on."
     }
   };
+  // The words the home button shares with the dialog (its titles for a voice still developing or with no clear type,
+  // "or") live once, in js/voice-entry.js, which the page runs before this file.
+  for (const l of ["es", "en"]) COPY[l] = Object.assign({}, global.VTVoiceEntry?.COPY?.[l], COPY[l]);
 
   /**
    * The steps. `need`: the result cannot be placed without it. `maxSec`: when
@@ -476,35 +457,9 @@
 
   /* —— The way in, on home —— */
 
-  function entryWords() {
-    const r = lastResult();
-    const range = r ? `${note(r.band.low)}–${note(r.band.high)}` : "";
-    if (r && r.status === "developing") return { title: tx("devTitle"), sub: tx("entryDevSub", { range }) };
-    if (r && r.status === "unclear") return { title: tx("unclearTitle"), sub: tx("entryUnclearSub", { range }) };
-    if (r && r.status === "manual") return { title: tx("entryManualTitle", { names: namesText(r.candidates, false) }), sub: tx("entryManualSub", { range }) };
-    if (r && r.candidates.length) return { title: tx("entryDoneTitle", { names: namesText(r.candidates, false) }), sub: tx("entryDoneSub", { range }) };
-    return { title: tx("entryTitle"), sub: tx("entrySub") };
-  }
-
-  const WAVE = '<svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path d="M4 16h3M9 11v10M14 6v20M19 10v12M24 13v6M28 16h0" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" fill="none"/></svg>';
-
+  /** The button in the hero is js/voice-entry.js's (core): drawn again with the result kept or the language. */
   function renderEntry() {
-    const host = $("#start-panel .start-main");
-    if (!host || !VT()) return;
-    let btn = $("#btn-voice-type");
-    if (!btn) {
-      const box = doc.createElement("div");
-      box.className = "vtype-entry";
-      box.id = "vtype-entry";
-      box.innerHTML = '<button type="button" class="vtype-entry-btn" id="btn-voice-type" aria-haspopup="dialog"></button>';
-      host.appendChild(box);
-      btn = $("#btn-voice-type");
-    }
-    // The button itself stays: focus given back to it on close survives the new words.
-    const w = entryWords();
-    btn.innerHTML = `<span class="vtype-entry-icon">${WAVE}</span>
-      <span class="vtype-entry-text"><strong>${esc(w.title)}</strong><span>${esc(w.sub)}</span></span>
-      <span class="vtype-entry-go" aria-hidden="true">→</span>`;
+    global.VTVoiceEntry?.render?.();
   }
 
   /* —— The dialog —— */
@@ -1408,30 +1363,24 @@
   }
 
   function onLanguage() {
-    renderEntry();
     const modal = $("#vtype");
     if (modal && !modal.hidden) show(st.screen);
   }
 
+  /**
+   * The press, the address (#tipo-de-voz), another tab and the way back home
+   * are the button's (js/voice-entry.js, which opens this dialog once the
+   * runtime it ships in has come). The dialog keeps the microphone, the
+   * language and the way out.
+   */
   function bind() {
-    renderEntry();
-    doc.addEventListener("click", (e) => {
-      const b = e.target.closest && e.target.closest("#btn-voice-type");
-      if (b) open(b);
-    });
     doc.addEventListener("visibilitychange", onHidden);
     if (global.MutationObserver) {
       new MutationObserver(onLanguage).observe(doc.documentElement, { attributes: true, attributeFilter: ["lang"] });
       const home = $("#view-home");
-      // Leaving home closes the dialog; coming back redraws the card, from the
-      // profile now active (a profile is switched in Historial).
-      if (home) new MutationObserver(() => (home.classList.contains("active") ? renderEntry() : close())).observe(home, { attributes: true, attributeFilter: ["class"] });
+      // Leaving home closes the dialog.
+      if (home) new MutationObserver(() => !home.classList.contains("active") && close()).observe(home, { attributes: true, attributeFilter: ["class"] });
     }
-    // Another tab kept a result or switched profile.
-    global.addEventListener?.("storage", (e) => {
-      if (!e.key || /vt_(?:voice_type|profiles)_v1/.test(e.key)) renderEntry();
-    });
-    if (/^#(tipo-de-voz|voice-type)$/.test(global.location?.hash || "")) setTimeout(() => open(null), 0);
   }
 
   global.VTVoiceFinder = {

@@ -60,6 +60,9 @@ and the worker answers with the gift it already saved ("Ese regalo ya estaba gua
 unique per admin in `admin_audit (actor_id, request_id)`, so two racing requests cannot both make a grant.
 A key that is present but malformed is refused with `bad_request_id` rather than treated as missing, since a
 dropped key would let the retry make a second grant. A missing key is still accepted, for an older page.
+The page asks again only when the worker's gift-code listing says `grantKeys: true`. A worker from before these
+safeguards ignores the key, so asking it again would save a second gift; against it the page shows the account
+instead and says the gift may already be saved.
 
 ## 5. Licences already handed out
 
@@ -75,6 +78,8 @@ dropped key would let the retry make a second grant. A missing key is still acce
 
 1. **Site first.** The new `admin.js` works against the old worker: the lookup falls back to `GET` on `405`, the
    switch and the log are drawn only when the worker sends them, and the extra fields are ignored.
+   A lost answer to "Dar Pro" is not asked again until the worker says it keeps gift keys (§4), so the gap between
+   the two deploys cannot save a gift twice.
 2. **Worker second** (`node workers/entitlements/scripts/deploy-main.mjs`; the runbook in PR "claude/runbook" adds the paste-ready commands). `ensureSchema` creates
    `session_methods` and `admin_audit` (schema 12, new tables only). After this, every admin signs in with Google
    once, because sessions opened before the deploy have no recorded method.
@@ -114,3 +119,16 @@ What they found beyond the planted errors, and what changed:
 - Noted and kept: the gate's log write for a member's refusal is best effort, so a failed write still refuses with
   403 but leaves no row; and two first sign-ins in the same second can each move a gift's start by a second, keeping
   its length.
+
+Code review on the pull request (Codex, two findings, both fixed on 2026-12-14):
+
+- A first sign-in recorded the person, started their waiting gifts, and only then opened the session. If opening the
+  session failed, the gift's clock had already started from a sign-in that never finished. Now, when the first
+  sign-in's later steps fail, its identity row is removed again, so the next sign-in is the first and starts the gift
+  then (`undoFirstSignInIfItFails`, both the emailed-code and Google routes; AS30).
+- The page asked a lost gift again unconditionally, which against the old worker during the site-first deploy saves
+  two gifts. It now asks again only when the listing says `grantKeys: true` (AS31 on the worker, AP13 and AP14 on
+  the page).
+- Kept: the start of waiting gifts and the identity row are separate writes, so if the undo itself fails the gift
+  keeps the failed try's start. That needs two D1 failures in a row; folding everything into one batch would mean
+  rewriting the session code the studio shares.

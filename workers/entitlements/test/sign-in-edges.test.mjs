@@ -401,8 +401,11 @@ test("a read error while the answer is built fails the sign-in and leaves the co
   assert.equal(failed.error && failed.error.message, "D1 read error", `the request fails: ${JSON.stringify(failed.value)}`);
   assert.equal(await count(env.DB, "SELECT COUNT(*) FROM sessions"), 0, "no session was opened");
   // Control: the error came while the answer was built, after the account
-  // and its email sign-in were written, not at the code check.
-  assert.deepEqual(await identities(env.DB), [`email:${email}`]);
+  // was written, not at the code check. The email identity written with it
+  // was removed again, because a first sign-in that failed must not count as
+  // one (admin-safety.js undoFirstSignInIfItFails).
+  assert.equal(await count(env.DB, "SELECT COUNT(*) FROM accounts WHERE email = 'reads@example.test'"), 1);
+  assert.deepEqual(await identities(env.DB), [], "the failed first sign-in left no identity");
   const retry = await call(env, verify(email, code), T + 2);
   assert.equal(retry.status, 200, `the retry with the same code: ${JSON.stringify(retry.body)}`);
   assert.ok(retry.body.sessionToken, "and it carries a session");

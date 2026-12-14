@@ -968,6 +968,10 @@
   const GATES = ["checking", "unconfigured", "unreachable", "signedOut", "notAdmin", "admin"];
   let gate = "checking";
   let adminEmail = "";
+  // Whether the worker keeps one gift per requestId. Only then is a gift whose
+  // answer was lost asked again: a worker from before the safeguards ignores
+  // the key and would save it twice (docs/74 §6, site deployed first).
+  let workerKeepsGiftKeys = false;
   // Each boot takes a number. The page boots again when it follows another
   // tab's sign-in or sign-out, and a boot still waiting then (its probe, its
   // /v1/me) answered for the session that left: drawn last, it showed the last
@@ -1130,6 +1134,7 @@
     adminEmail = (state.account && state.account.email) || "";
     const probe = await api("GET", "/v1/admin/gift-codes", null, { timeoutMs: 8000 });
     if (seq !== bootSeq || probeRefused(probe)) return;
+    workerKeepsGiftKeys = Boolean(probe.data && probe.data.grantKeys === true);
     showGate("admin");
     renderCodes(probe.data && probe.data.giftCodes);
     loadHealth();
@@ -1554,11 +1559,12 @@
     setBusy(form, true);
     setMessage(result, t("working"), "");
     // One key per press. A lost answer is asked again once with the same key,
-    // and the server answers with the gift it already saved, never a second.
+    // and the server answers with the gift it already saved, never a second;
+    // with an older worker it is looked up instead (workerKeepsGiftKeys).
     const requestId = newRequestId();
     const body = { email, days, note, kind, requestId };
     let res = await api("POST", "/v1/admin/grants", body, { timeoutMs: 8000 });
-    if (res.status === 0) res = await api("POST", "/v1/admin/grants", body, { timeoutMs: 8000 });
+    if (res.status === 0 && workerKeepsGiftKeys) res = await api("POST", "/v1/admin/grants", body, { timeoutMs: 8000 });
     setBusy(form, false);
     if (res.status === 0) {
       // The request may have reached the worker and only the answer got

@@ -1512,6 +1512,50 @@ test.describe("Admin safeguards", () => {
     await adminCtx.close();
   });
 
+  test("with a worker from before the safeguards, a lost gift is looked up, not asked again", async ({ browser }) => {
+    // The site goes out first (docs/74 §6), so for a while the page talks to a
+    // worker that ignores requestId. Asked again, it would save a second gift.
+    const { worker, admin } = await startWorker();
+    await worker.signIn("ana.tester@example.com");
+    const adminCtx = await browser.newContext();
+    const page = await openAdmin(adminCtx, worker, admin);
+    let stripped = 0;
+    // The old worker's listing: the same answer without grantKeys.
+    await page.route(`${API}/v1/admin/gift-codes`, async (route) => {
+      const request = route.request();
+      if (request.method() !== "GET") return route.fallback();
+      const response = await worker.fetch(new Request(request.url(), { method: "GET", headers: { ...request.headers(), origin: BASE } }));
+      const headers = {};
+      response.headers.forEach((value, key) => {
+        if (key !== "content-length") headers[key] = value;
+      });
+      const body = await response.json();
+      if (body.grantKeys === true) stripped += 1;
+      delete body.grantKeys;
+      return route.fulfill({ status: response.status, headers, body: JSON.stringify(body) });
+    });
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await expect(page.locator("body")).toHaveAttribute("data-gate", "admin", { timeout: 10000 });
+    await expect(page.locator("#reports-counts")).not.toBeEmpty({ timeout: 10000 });
+    await expect(page.locator("#holders-counts")).not.toBeEmpty({ timeout: 10000 });
+    expect(stripped, "control: the new worker said it keeps gift keys, and the page never saw it").toBeGreaterThan(0);
+    let posts = 0;
+    await page.route(`${API}/v1/admin/grants`, async (route) => {
+      const request = route.request();
+      if (request.method() !== "POST") return route.fallback();
+      posts += 1;
+      // Saved, and its answer never arrives.
+      await worker.fetch(new Request(request.url(), { method: "POST", headers: { ...request.headers(), origin: BASE }, body: request.postDataBuffer() }));
+      return route.abort("failed");
+    });
+    await page.fill("#give-email", "ana.tester@example.com");
+    await page.click("#give-submit");
+    await expect(page.locator("#give-result")).toContainText("El servidor no respondió");
+    expect(posts).toBe(1);
+    await expect(page.locator("[data-testid=grants-table] tbody tr")).toHaveCount(1);
+    await adminCtx.close();
+  });
+
   test("a gift to someone who never signed in says it starts at their first sign-in", async ({ browser }) => {
     const { worker, admin } = await startWorker();
     const adminCtx = await browser.newContext();

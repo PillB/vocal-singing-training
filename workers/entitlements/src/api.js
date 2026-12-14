@@ -65,6 +65,7 @@ import {
   hasSignedIn,
   longestPendingDays,
   onSignIn,
+  undoFirstSignInIfItFails,
   readReason,
   readRequestId,
   recordSessionMethod
@@ -433,10 +434,14 @@ export async function handleEmailVerify(request, env, deps) {
     return json({ ok: false, reason: "disabled" }, 403, cors);
   }
   // Gifts handed to an address before anyone signed in start counting now.
-  await onSignIn(env.DB, account.id, at);
+  const signIn = await onSignIn(env.DB, account.id, at);
   await recordIdentity(env.DB, account.id, "email", email, at);
-  const payload = await buildMePayload(env, account, at);
-  const session = await startSessionWithCode(env.DB, checked.codeId, account.id, at);
+  const identity = { accountId: account.id, provider: "email", subject: email, at };
+  const { payload, session } = await undoFirstSignInIfItFails(env.DB, signIn, identity, async () => {
+    const built = await buildMePayload(env, account, at);
+    const opened = await startSessionWithCode(env.DB, checked.codeId, account.id, at);
+    return { payload: built, session: opened };
+  });
   if (!session) {
     // Another request signed in with this code first: single use.
     return json({ ok: false, reason: "no_code" }, 401, cors);
@@ -482,9 +487,9 @@ async function googleAccount(env, identity, at) {
   if (isDisabled(account)) {
     return { ok: false, status: 403, reason: "disabled" };
   }
-  await onSignIn(env.DB, account.id, at);
+  const signIn = await onSignIn(env.DB, account.id, at);
   await recordIdentity(env.DB, account.id, "google", identity.subject, at);
-  return { ok: true, account };
+  return { ok: true, account, signIn };
 }
 
 /**
@@ -521,11 +526,14 @@ export async function handleGoogleSignIn(request, env, deps) {
   if (!resolved.ok) {
     return json({ ok: false, reason: resolved.reason }, resolved.status, cors);
   }
-  const { account } = resolved;
-  const session = await createSession(env.DB, account.id, at);
-  // Only a fresh Google session can do admin work (admin-safety.js).
-  await recordSessionMethod(env.DB, session.sessionId, "google", at);
-  const payload = await buildMePayload(env, account, at);
+  const { account, signIn } = resolved;
+  const identity = { accountId: account.id, provider: "google", subject: verified.identity.subject, at };
+  const { session, payload } = await undoFirstSignInIfItFails(env.DB, signIn, identity, async () => {
+    const opened = await createSession(env.DB, account.id, at);
+    // Only a fresh Google session can do admin work (admin-safety.js).
+    await recordSessionMethod(env.DB, opened.sessionId, "google", at);
+    return { session: opened, payload: await buildMePayload(env, account, at) };
+  });
   return json({ ...payload, sessionToken: session.token, expiresAt: session.expiresAt }, 200, cors);
 }
 
@@ -1074,6 +1082,9 @@ export async function handleAdminListGiftCodes(request, env, deps) {
   return json(
     {
       ok: true,
+      // Tells the admin page that POST /v1/admin/grants keeps one gift per
+      // requestId, so a lost answer may be asked again (js/admin.js give).
+      grantKeys: true,
       giftCodes: ((res && res.results) || []).map((row) => ({
         code: row.code_display,
         plan: row.plan,

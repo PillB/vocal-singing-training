@@ -283,9 +283,43 @@ export async function longestPendingDays(db, accountId) {
  */
 export async function onSignIn(db, accountId, at) {
   if (await hasSignedIn(db, accountId)) {
-    return 0;
+    return { first: false, moved: 0 };
   }
-  return startDeferredGrants(db, accountId, at);
+  return { first: true, moved: await startDeferredGrants(db, accountId, at) };
+}
+
+/**
+ * Run the rest of a sign-in, and if it fails, forget that this was the first.
+ *
+ * The first sign-in's identity row is what says "has signed in" (hasSignedIn),
+ * and it is written before the session, so the code is still unspent if a
+ * write fails. If opening the session then fails, the person is not signed
+ * in, yet their next try would find the identity and leave their gift's
+ * clock running from the failed try (Codex review of PR 105: a 2-day gift was
+ * over by a successful first sign-in five days later). So the identity row
+ * written by this failed first sign-in is removed, and the next try moves the
+ * gift again, to its own time, keeping its length. If the removal fails as
+ * well, the original error still stands and the gift keeps the failed try's
+ * start: two failures in a row, accepted.
+ * @param {Object} db D1 binding.
+ * @param {{first: boolean}} signIn What onSignIn returned.
+ * @param {{accountId: string, provider: string, subject: string, at: number}} identity The identity just recorded.
+ * @param {function(): Promise<*>} work Opening the session and building the answer.
+ * @returns {Promise<*>} What `work` returned.
+ */
+export async function undoFirstSignInIfItFails(db, signIn, identity, work) {
+  try {
+    return await work();
+  } catch (error) {
+    if (signIn.first) {
+      await db
+        .prepare("DELETE FROM identities WHERE account_id = ?1 AND provider = ?2 AND subject = ?3 AND created_at = ?4")
+        .bind(identity.accountId, identity.provider, String(identity.subject).slice(0, 255), identity.at)
+        .run()
+        .catch(() => null);
+    }
+    throw error;
+  }
 }
 
 /**

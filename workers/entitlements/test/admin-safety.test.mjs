@@ -357,6 +357,22 @@ test("the same requestId gives one grant, and a retry is answered with it", asyn
   assert.equal((await auditRows(env, "WHERE action = 'grant.create'")).length, 2, "one log row per grant made");
 });
 
+test("the gift-codes listing tells the admin page it may ask a lost gift again", async () => {
+  // js/admin.js asks a lost gift again only when the listing says grantKeys.
+  // Wrong behaviour: the flag is missing, and the page never retries; or it
+  // is there on a worker that ignores the key (the old one), which the
+  // browser test "before the safeguards" covers from the page's side.
+  const env = freshEnv();
+  const boss = await admin(env, NOW);
+  const listed = await call(req("GET", "/v1/admin/gift-codes", { token: boss.token }), env, { now: NOW + 5 });
+  assert.equal(listed.status, 200);
+  assert.equal(listed.body.grantKeys, true);
+  const body = { email: "friend@example.test", days: 30, requestId: "click-flag-0001" };
+  const first = await give(env, boss.token, body, NOW + 10);
+  const retry = await give(env, boss.token, body, NOW + 11);
+  assert.equal(retry.body.grant.id, first.body.grant.id, "the promise the flag makes holds");
+});
+
 test("two identical requests that race both see one grant", async () => {
   // The read-before-write misses the other request's key, so only the unique
   // index on (admin, requestId) stops the second grant. Planted: an index that
@@ -423,6 +439,68 @@ test("a gift starts at a first sign-in by emailed code too", async () => {
   const row = await env.DB.prepare("SELECT starts_at, ends_at FROM grants WHERE id = ?1").bind(gift.body.grant.id).first();
   // The code is verified one second after it is asked for (byEmail).
   assert.deepEqual([row.starts_at, row.ends_at], [firstAt + 1, firstAt + 1 + 30 * DAY]);
+});
+
+/** The database, with every write of a new session failing (D1 refusing it). */
+function sessionsRefused(env) {
+  return {
+    ...env,
+    DB: {
+      prepare: (sql) => {
+        if (/^\s*INSERT INTO sessions/.test(sql)) {
+          const broken = { bind: () => broken, run: async () => { throw new Error("D1 write error"); } };
+          return broken;
+        }
+        return env.DB.prepare(sql);
+      },
+      batch: (list) => env.DB.batch(list),
+      exec: (sql) => env.DB.exec(sql)
+    }
+  };
+}
+
+async function settles(promise) {
+  try {
+    return { value: await promise };
+  } catch (error) {
+    return { error };
+  }
+}
+
+test("a first sign-in that fails to open its session does not start the gift; the next one does", async () => {
+  // Wrong behaviour (Codex review of PR 105): the gift moves and the identity
+  // is stored, then opening the session fails. The person is not signed in,
+  // but their next try finds the identity, moves nothing, and a 2-day gift
+  // is already over when they get in five days later.
+  for (const route of ["email", "google"]) {
+    const env = freshEnv();
+    const boss = await admin(env, NOW);
+    const email = `${route}-retry@example.test`;
+    const gift = await give(env, boss.token, { email, days: 2 }, NOW + 10);
+    const triedAt = NOW + DAY;
+    let failed;
+    if (route === "email") {
+      let code = null;
+      const fetchImpl = async (url, init) => {
+        code = (/\b(\d{6})\b/.exec(JSON.parse(init.body).text || "") || [])[1];
+        return { ok: true, status: 200 };
+      };
+      await call(req("POST", "/v1/auth/email/start", { body: { email } }), env, { now: triedAt, fetchImpl });
+      failed = await settles(call(req("POST", "/v1/auth/email/verify", { body: { email, code } }), sessionsRefused(env), { now: triedAt + 1 }));
+    } else {
+      failed = await settles(byGoogle(sessionsRefused(env), email, triedAt));
+    }
+    assert.ok(failed.error || (failed.value && failed.value.status >= 500), `${route}: the failed try is not a sign-in`);
+    assert.equal((await env.DB.prepare("SELECT COUNT(*) AS n FROM sessions s JOIN accounts a ON a.id = s.account_id WHERE a.email = ?1").bind(email).first()).n, 0);
+
+    const inAt = triedAt + 5 * DAY;
+    const person = route === "email" ? await byEmail(env, email, inAt) : await byGoogle(env, email, inAt);
+    const startedAt = route === "email" ? inAt + 1 : inAt;
+    const row = await env.DB.prepare("SELECT starts_at, ends_at FROM grants WHERE id = ?1").bind(gift.body.grant.id).first();
+    assert.deepEqual([row.starts_at, row.ends_at], [startedAt, startedAt + 2 * DAY], `${route}: the gift starts at the sign-in that worked`);
+    const me = await call(req("GET", "/v1/me", { token: person.token }), env, { now: startedAt + DAY });
+    assert.equal(me.body.entitlement.pro, true, `${route}: Pro the day after getting in`);
+  }
 });
 
 // -------------------------------------------------- switching accounts off

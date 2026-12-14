@@ -97,6 +97,9 @@ const VOICE_TYPE_ELSEWHERE = {
 const VTR_TEST = "tests/node/voice-type-replay.test.mjs";
 const VTD_TEST = "tests/node/voice-type-degraded.test.mjs";
 const VTH_TEST = "tests/node/historical-singers.test.mjs";
+// The anonymous counts (docs/66 §22): the worker's route and sums, and the finder's half with the words it shows.
+const VTC_WORKER = "workers/entitlements/test/voice-counts.test.mjs";
+const VTC_CLIENT = ["tests/node/voice-type-counts.test.mjs", "tests/node/voice-range-standing.test.mjs", "tests/node/voice-count-privacy.test.mjs"];
 // The finder's pages to share (voz/, voice/): their preview, their button and the finder's promises they repeat.
 const LANDING = "tests/node/voice-landing.test.mjs";
 const READINGS = "tests/node/evidence-readings.test.mjs";
@@ -768,7 +771,7 @@ export const MUTANTS = {
     ["VTY92 the share that held less is rounded up, claiming more than the data shows", "js/voice-type.js", "below: Math.floor(below + 1e-9)", "below: Math.round(below)"],
     ["VTY93 a voice still developing is compared with a mostly adult sample", "js/voice-type.js", 'r.status === "manual" || r.status === "developing" || ', 'r.status === "manual" || '],
     ["VTY94 a hand-picked type, never measured, is compared with measured ranges", "js/voice-type.js", 'if (!r || !r.band || r.status === "manual" || ', 'if (!r || !r.band || '],
-    ["VTY95 the comparison reads the raw span, not the notes the result shows", "js/voice-type.js", "const n = Math.round(r.band.high) - Math.round(r.band.low);", "const n = r.band.high - r.band.low;"],
+    ["VTY95 the comparison reads the raw span, not the notes the result shows", "js/voice-type.js", "    return Math.round(r.band.high) - Math.round(r.band.low);", "    return r.band.high - r.band.low;"],
     ["VTY96 under an octave reads as wider than at least 0 %", "js/voice-finder.js", 'st.below > 0 ? "standingAbove" : "standingLowest"', '"standingAbove"', ["tests/node/voice-range-standing.test.mjs"]],
     ["VTY97 the English line says the reference counted people", "js/voice-finder.js", 'wider than at least {below}% of {tests} range tests from another phone app', 'wider than at least {below}% of {tests} people who took a phone range test', ["tests/node/voice-range-standing.test.mjs"]],
     ["VTY16 finishing a voice plan counts as a goal reached", "js/session-sets.js", '    if (set.kind === "voice") return;\n', ""],
@@ -873,7 +876,34 @@ export const MUTANTS = {
     ["VTY108 the English line for a step over a noisy room is lost, so English singers read it in Spanish", "js/voice-finder.js", "      stepNoisy: \"There was a lot of background sound (TV, voices or a fan), which can hide or shift your notes. If you can, redo it somewhere quieter.\",\n", "", ["tests/node/voice-room-copy.test.mjs"]],
     ["VTH1 Jonckheere's J counts neighbouring types only (bass against tenor never)", "qa/eval/historical-singers.mjs", "for (let b = a + 1; b < groups.length; b++) {", "for (let b = a + 1; b < Math.min(a + 2, groups.length); b++) {", [VTH_TEST]],
     ["VTH2 the order test's p counts the deals with a larger J only", "qa/eval/historical-singers.mjs", "jonckheere(d).j >= j).length;", "jonckheere(d).j > j).length;", [VTH_TEST]],
-    ["VTH3 the written range forgives no transfer speed error", "qa/eval/historical-singers.mjs", "export function insideWritten(d, written, slack = SPEED_ST) {", "export function insideWritten(d, written, slack = 0) {", [VTH_TEST]]
+    ["VTH3 the written range forgives no transfer speed error", "qa/eval/historical-singers.mjs", "export function insideWritten(d, written, slack = SPEED_ST) {", "export function insideWritten(d, written, slack = 0) {", [VTH_TEST]],
+    ["VTY109 a body with a browser id in it is counted, the extra field dropped quietly", "workers/entitlements/src/voice-counts.js", "  if (Object.keys(body).some((k) => !BODY_KEYS.includes(k))) return \"unknown_field\";\n", "", [VTC_WORKER]],
+    ["VTY110 a type the finder never sends is counted", "workers/entitlements/src/voice-counts.js", "  if (!COUNT_TYPES.includes(body.type)) return \"type\";", "  if (typeof body.type !== \"string\") return \"type\";", [VTC_WORKER]],
+    ["VTY111 the span's lower edge is off by one against the finder's", "workers/entitlements/src/voice-counts.js", "body.span < SPAN_MIN || body.span > SPAN_MAX) return \"span\";", "body.span <= SPAN_MIN || body.span > SPAN_MAX) return \"span\";", [VTC_WORKER]],
+    ["VTY112 one network adds as many counts as it sends", "workers/entitlements/src/voice-counts.js", "  if (!block.ok) return { ok: false, reason: \"rate_limited\", retryAfter: block.retryAfter };\n", "", [VTC_WORKER]],
+    ["VTY113 no cap on a day's counts in all", "workers/entitlements/src/voice-counts.js", "  if (!day.ok) return { ok: false, reason: \"daily_cap\", retryAfter: day.retryAfter };\n", "", [VTC_WORKER]],
+    ["VTY114 the day is asked before the block, so a refused network uses up the day", "workers/entitlements/src/voice-counts.js", "  const block = await hitRateLimit(db, `vtc:${await blockKey()}`, COUNTS_PER_BLOCK[0], COUNTS_PER_BLOCK[1], at);\n  if (!block.ok) return { ok: false, reason: \"rate_limited\", retryAfter: block.retryAfter };\n  const day = await hitRateLimit(db, \"vtc:all\", COUNTS_PER_DAY[0], COUNTS_PER_DAY[1], at);\n  if (!day.ok) return { ok: false, reason: \"daily_cap\", retryAfter: day.retryAfter };", "  const day = await hitRateLimit(db, \"vtc:all\", COUNTS_PER_DAY[0], COUNTS_PER_DAY[1], at);\n  if (!day.ok) return { ok: false, reason: \"daily_cap\", retryAfter: day.retryAfter };\n  const block = await hitRateLimit(db, `vtc:${await blockKey()}`, COUNTS_PER_BLOCK[0], COUNTS_PER_BLOCK[1], at);\n  if (!block.ok) return { ok: false, reason: \"rate_limited\", retryAfter: block.retryAfter };", [VTC_WORKER]],
+    ["VTY115 a count keeps the day it came, not the month", "workers/entitlements/src/voice-counts.js", "return new Date(at * 1000).toISOString().slice(0, 7);", "return new Date(at * 1000).toISOString().slice(0, 10);", [VTC_WORKER]],
+    ["VTY116 the shares are answered on 999 results", "workers/entitlements/src/voice-counts.js", "  if (total < MIN_RESULTS) return {", "  if (total < MIN_RESULTS - 1) return {", [VTC_WORKER]],
+    ["VTY117 the exact number of results is answered, so a count shows as one more", "workers/entitlements/src/voice-counts.js", "n: Math.floor(total / 10) * 10,", "n: total,", [VTC_WORKER]],
+    ["VTY118 'narrower' counts the span itself", "workers/entitlements/src/voice-counts.js", "    below.push(pct(narrower, total));\n    at.push(pct(k, total));\n    narrower += k;", "    narrower += k;\n    below.push(pct(narrower, total));\n    at.push(pct(k, total));", [VTC_WORKER]],
+    ["VTY119 a stored row of a type the counts never take is added in", "workers/entitlements/src/voice-counts.js", "if (!Object.hasOwn(types, r.type) || !Number.isInteger(i)", "if (!Number.isInteger(i)", [VTC_WORKER]],
+    ["VTY120 one instance answers the shares from memory for ever", "workers/entitlements/src/voice-counts.js", "if (memo && now - memo.at < SHARES_MEMO_SECONDS) return memo.body;", "if (memo) return memo.body;", [VTC_WORKER]],
+    ["VTY121 Global Privacy Control and automation still add a count", "workers/entitlements/src/events.js", "  const refusal = ingestRefusal(request, env);\n  if (refusal) {\n    return { status: 202, body: { ok: true, added: 0, reason: refusal } };", "  const refusal = \"\";\n  if (refusal) {\n    return { status: 202, body: { ok: true, added: 0, reason: refusal } };", [VTC_WORKER]],
+    ["VTY122 another site's page adds counts", "workers/entitlements/src/events.js", "  if (!fromSite(request, env)) {\n    return { status: 403, body: { ok: false, reason: \"origin_not_allowed\" } };", "  if (false) {\n    return { status: 403, body: { ok: false, reason: \"origin_not_allowed\" } };", [VTC_WORKER]],
+    ["VTY123 an EEA visitor's count is kept before they say yes", "workers/entitlements/src/events.js", "  if (asksFirst(request) && !(read.body && read.body.consent === \"granted\")) {", "  if (false) {", [VTC_WORKER]],
+    ["VTY124 the counts' address key is made under the events' scope, so the two join", "workers/entitlements/src/events.js", "addressBlockKey(env, request, at, \"vtcount\")", "addressBlockKey(env, request, at, \"events\")", [VTC_WORKER]],
+    ["VTY125 a take the room may have moved is counted", "js/voice-type.js", "    if (!r || r.noisy || !r.band) return null;\n    const type = countedName(r);", "    if (!r || !r.band) return null;\n    const type = countedName(r);", VTC_CLIENT],
+    ["VTY126 every retake is counted, not only the first test", "js/voice-type.js", "    return (Array.isArray(earlier) ? earlier : []).some((e) => countable(sanitize(e))) ? null : mine;", "    return mine;", VTC_CLIENT],
+    ["VTY127 a changing voice's result is counted, which says under 16 or on hormones", "js/voice-type.js", "    if (r.status === \"unclear\") return COUNT_UNCLEAR;", "    if (r.status === \"unclear\" || r.status === \"developing\") return COUNT_UNCLEAR;", VTC_CLIENT],
+    ["VTY128 the finder takes the counts on 999 results", "js/voice-type.js", "served.n < OWN_MIN_RESULTS) return null;", "served.n < OWN_MIN_RESULTS - 1) return null;", VTC_CLIENT],
+    ["VTY129 'wider than' rounds up past what the counts say", "js/voice-type.js", "below: Math.floor(own.below[i] + 1e-9), share: Math.round(own.at[i])", "below: Math.round(own.below[i]), share: Math.round(own.at[i])", VTC_CLIENT],
+    ["VTY130 type shares that do not add up are taken", "js/voice-type.js", "return Math.abs(sum - 100) <= 1 ? Object.fromEntries", "return sum >= 0 ? Object.fromEntries", VTC_CLIENT],
+    ["VTY131 a narrower share that shrinks with the span is taken", "js/voice-type.js", "    return s.below.every((v, i) => i === 0 || v >= s.below[i - 1]) ? { below: s.below.slice(), at: s.at.slice() } : null;", "    return { below: s.below.slice(), at: s.at.slice() };", VTC_CLIENT],
+    ["VTY132 the narrowest range reads as wider than 0 % of the tests here", "js/voice-finder.js", "st.below >= 1 ? \"standingOwn\" : \"standingOwnLowest\"", "\"standingOwn\"", VTC_CLIENT],
+    ["VTY133 a type short of every test rounds up to 100 %", "js/voice-finder.js", "share: Math.min(Math.round(s.share), s.share < 100 ? 99 : 100)", "share: Math.round(s.share)", VTC_CLIENT],
+    ["VTY134 the count carries the time zone", "js/voice-finder.js", "const body = { v: 1, type: count.type, span: count.span };", "const body = { v: 1, type: count.type, span: count.span, tz: new Date().getTimezoneOffset() };", VTC_CLIENT],
+    ["VTY135 the body cap counts characters, so accented text slips past it in bytes", "workers/entitlements/src/voice-counts.js", "if (buffer.byteLength > MAX_COUNT_BODY_BYTES) return { reason: \"body_too_large\" };", "if (new TextDecoder().decode(buffer).length > MAX_COUNT_BODY_BYTES) return { reason: \"body_too_large\" };", [VTC_WORKER]]
   ].map(([name, file, from, to, tests]) => ({
     name,
     file,
@@ -951,7 +981,7 @@ export const MUTANTS = {
     ["VF55 the label goes without who gave the type", "js/voice-finder.js", "if (!VT().ORDER.includes(t.type) || !t.who) return teachMissing();", "if (!VT().ORDER.includes(t.type)) return teachMissing();", "a kept result never asks"],
     ["VF56 a band's midpoint is sent as a song's centre", "js/voice-finder.js", "center: r.sung ? halfNote(r.center) : undefined,", "center: halfNote(r.center),", "picked by hand before the take"],
     ["VF57 the take's notes are sent finer than half a semitone", "js/voice-finder.js", "return Number.isFinite(v) ? Math.round(v * 2) / 2 : undefined;", "return Number.isFinite(v) ? v : undefined;", "a kept result never asks"],
-    ["VF58 the served anchors are fetched and never used", "js/voice-finder.js", ".then((body) => body && VT().calibrate(body))", ".then(() => null)", "asks the worker once a page"],
+    ["VF58 the served anchors are fetched and never used", "js/voice-finder.js", "askWorker(\"/v1/voice-type/calibration\", (body) => VT().calibrate(body));", "askWorker(\"/v1/voice-type/calibration\", () => null);", "asks the worker once a page"],
     ["VF59 the worker is asked on every open", "js/voice-finder.js", "    if (calibrationAsked) return;\n", "", "asks the worker once a page"],
     ["VF60 a browser nobody sits at asks the worker", "js/voice-finder.js", "if (!base || quietAutomation() || typeof global.fetch !== \"function\") return;", "if (!base || typeof global.fetch !== \"function\") return;", "nobody sits at"],
     ["VF61 a 404's body is read as anchors", "js/voice-finder.js", ".then((res) => (res.ok ? res.json() : null))", ".then((res) => res.json())", "not yet redeployed"],
@@ -969,7 +999,12 @@ export const MUTANTS = {
     ["VF73 over a loud fan the focus lands on Next", "js/voice-finder.js", "$(`#vtype-step-actions [data-vt='${stepNoisy(STEPS[st.step].id) ? \"redo\" : \"next\"}']`)?.focus();", "$(`#vtype-step-actions [data-vt='next']`)?.focus();", "over a loud fan"],
     ["VF74 the finder keeps no level with its frames, so no room is ever checked", "js/voice-finder.js", "(st.frames[id] = st.frames[id] || []).push({ t, hz, conf, rms });", "(st.frames[id] = st.frames[id] || []).push({ t, hz, conf });", "over a loud fan"],
     ["VF75 the result drops the caution a noisy take carries", "js/voice-finder.js", "${resultHead(r)}${keyboardSvg(r)}${noisyHtml(r)}", "${resultHead(r)}${keyboardSvg(r)}", "over a loud fan"],
-    ["VF76 a take too short to estimate is told to take its estimate as a first one", "js/voice-finder.js", "tx(r.status === \"insufficient\" ? \"insNoisy\" : \"resultNoisy\")", "tx(\"resultNoisy\")", "too short to estimate"]
+    ["VF76 a take too short to estimate is told to take its estimate as a first one", "js/voice-finder.js", "tx(r.status === \"insufficient\" ? \"insNoisy\" : \"resultNoisy\")", "tx(\"resultNoisy\")", "too short to estimate"],
+    ["VF77 the count is sent with statistics off", "js/voice-finder.js", " || !global.VTAnalytics?.remoteState?.()?.sending || typeof global.fetch", " || typeof global.fetch", "no count with statistics that do not leave"],
+    ["VF78 the count is set against no earlier results, so a retaker's next test counts", "js/voice-finder.js", "    sendCount(result, history());", "    sendCount(result, []);", "no count with a test kept from before"],
+    ["VF79 a browser nobody sits at posts counts", "js/voice-finder.js", "if (!count || !base || quietAutomation() || ", "if (!count || !base || ", "no count with a browser nobody sits at"],
+    ["VF80 the shares never reach a result already on screen", "js/voice-finder.js", "      if (VT().shares(body)) refreshFacts();", "      VT().shares(body);", "a kept result gains its type"],
+    ["VF81 a first test is never counted", "js/voice-finder.js", "    sendCount(result, history());\n", "", "a first quiet test with statistics on"]
   ].map(([name, file, from, to, grep, also]) => ({
     name,
     file,

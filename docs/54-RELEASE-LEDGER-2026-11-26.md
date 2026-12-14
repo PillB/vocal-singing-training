@@ -2827,3 +2827,19 @@ at 360x740, the same place Playwright's own scroll ends; a learner who taps Star
 0. At 159 px the notice's top and its ✕ sit under the sticky header, and axe at rest does not flag it (the ✕ is
 partly above the viewport). That is a product question the scan does not settle, and it predates this round (main
 eb55f1a rests in the same place). It is filed for the first-run thread, not fixed here.
+
+## 2026-12-15 — How often each voice type and range came up here, from anonymous counts
+
+Request (Pablo, 2026-12-09): "a distribution ... about how many people are each type, how many people have n-semitones ... so we can show how rare or what % of population shares their characteristics or they have more semitones than". No survey counts voice types, so he chose (14 December) "Yes, anonymous counts". Long form: docs/66 §22.
+
+Built: a singer's first quiet measured test on a profile, while statistics leave, posts `{v: 1, type, span}` to `POST /v1/voice-type/counts` with no browser id, day, time zone or note (`js/voice-type.js countOf`, `js/voice-finder.js sendCount`). The worker (`voice-counts.js`, schema 12) passes the batch gates, refuses any other field, allows 30 a day per block of addresses and 2,000 a day in all, and keeps only `(month, type, span, n)`. `GET /v1/voice-type/counts` answers nulls below 1,000 results and then shares to 0.1 % with `n` rounded down to ten, writing nothing. From 1,000 the result says how often its first type came first among "first tests taken here" and sets the range against them instead of the other app's tests; the honest note and the privacy page (both languages) say what is sent, that it is not the population, and that a count can't be deleted on its own.
+
+Routes compared: the outcome on `finder_done` (ties it to the browser id; rejected), local differential privacy (about eight times the results for the same precision; rejected for now), the teacher labels (biased; rejected). Trade-offs: only the page stops duplicates; a forged script is bounded, not stopped; the totals outlive the 180-day statistics. Tests: worker 15, page 10 plus 3 on the words and 4 on the privacy page, 6 in the browser; mutants VTY109–VTY134 and VF77–VF81, all killed locally.
+
+Rebuilt on main `15ca726` (group 6, with #110) by cherry-picking the one commit made on #110's head, then
+`npm run assets:bump`. Conflicts: the generated files (main's, rebuilt), this ledger (both sections kept), R10's
+files in the state-machine inventory (both sides' files) and its floor, raised to 9 keys, 16 events and 35 handlers.
+Main's records of processing (`tests/node/ropa.test.mjs`, from launch phase 2) caught `voice_counts` missing from
+`data/privacy/ropa.v1.json`. It is recorded as holding no personal data, with the note that one test's count cannot
+be deleted on its own, and docs/launch/06 is regenerated from it. The schema version stays 12 (main is at 11).
+

@@ -333,6 +333,15 @@
       "basis": "operation of the service",
       "retention": "one row, replaced when it is worked out again",
       "onErasure": "no_personal_data"
+    },
+    {
+      "table": "voice_counts",
+      "purpose": "how often the voice-type finder named each type first, and how many semitones the range spanned, in singers' first tests; the shares are shown to every visitor once there are 1,000",
+      "data": "none: a month, a voice type (or none), a whole number of semitones and how many tests had them; no browser id, address, account, day or time",
+      "basis": "consent: sent only with the statistics switched on, once per profile",
+      "retention": "kept as monthly counts; nothing in a row is about one person",
+      "onErasure": "no_personal_data",
+      "note": "one test's count cannot be told apart from the others, so it cannot be deleted on its own; the privacy page says so"
     }
   ]
 }

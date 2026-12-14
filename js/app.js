@@ -7039,36 +7039,86 @@
     const box = $("#score-result");
     if (!box || !result) return;
     box.hidden = false;
-    let compareHtml = "";
-    if (r.prevScore != null && result.score != null && Number.isFinite(Number(r.prevScore))) {
-      const a = Number(r.prevScore);
-      const b = Number(result.score);
-      const delta = b - a;
-      const arrow = delta > 0.05 ? "↑" : delta < -0.05 ? "↓" : "→";
-      compareHtml = `<p class="score-compare">${tt("retain.compare", {
-        prev: a.toFixed(1),
-        next: b.toFixed(1),
-        arrow
-      })}</p>`;
-    }
     const nextEx = r.nextId ? findExercise(r.nextId) : null;
     const nextName = nextEx ? (window.VTI18n ? VTI18n.exTitle(nextEx) : nextEx.title) : "";
-    const routineHtml = state.structured
-      ? `<div class="first-win-card" id="post-session-next">
+    const feelHtml = FEEL[r.feel]
+      ? `<p class="score-feel">${escapeHtml(tt("rate.feel", { feel: tt(`rate.${r.feel}`) }))}</p>`
+      : "";
+    // In a routine the way on comes straight after the score: under the
+    // breakdown it sat a screen and a half below the answer that saved it.
+    const routineHtml = state.structured ? routineNextHtml(nextEx, nextName) : "";
+    box.innerHTML = `
+      <div class="score-big">${VTMetrics.formatScore(result)}</div>
+      ${feelHtml}
+      ${scoreCompareHtml(r.prevScore, result)}
+      ${routineHtml}
+      <p>${result.summary}</p>
+      <p class="muted" style="font-size:0.85rem;">${result.how}</p>
+      <ul class="breakdown">
+        ${scoreBreakdownHtml(ex, result)}
+      </ul>
+      <div class="encourage">${tt("toast.sessionEncourage")}</div>
+      ${state.structured ? "" : afterTakeHtml(ex, r, nextEx, nextName)}
+    `;
+    bindScoreActions(ex, nextEx);
+  }
+
+  /** "Progreso: 6.0 ↑ 7.5": this take's score beside the last one saved for the same exercise. */
+  function scoreCompareHtml(prevScore, result) {
+    if (prevScore == null || result.score == null || !Number.isFinite(Number(prevScore))) return "";
+    const a = Number(prevScore);
+    const b = Number(result.score);
+    const delta = b - a;
+    const arrow = delta > 0.05 ? "↑" : delta < -0.05 ? "↓" : "→";
+    return `<p class="score-compare">${tt("retain.compare", {
+      prev: a.toFixed(1),
+      next: b.toFixed(1),
+      arrow
+    })}</p>`;
+  }
+
+  /** Each metric's points, under its localized label (b.label is the English one). */
+  function scoreBreakdownHtml(ex, result) {
+    return result.breakdown
+      .map((b) => {
+        const def = (ex.metrics || []).find((m) => m.id === b.id) || b;
+        // A count left blank is not scored: "—", not 0/5.
+        const pts = b.skipped ? "—" : `${b.points}/${b.max}`;
+        return `<li><span>${metricLabel(def)}<br><small class="muted">${b.detail}</small></span><strong>${pts}</strong></li>`;
+      })
+      .join("");
+  }
+
+  /** In a guided routine: the routine's next step, or its finish. */
+  function routineNextHtml(nextEx, nextName) {
+    return `<div class="first-win-card" id="post-session-next">
           ${nextEx ? "" : `<h4>${escapeHtml(tt("loop.routineLastTitle"))}</h4>`}
           <div class="first-win-actions">
             <button type="button" class="btn btn-primary" id="ps-routine-next">${escapeHtml(
               nextEx ? tt("stepDone.next", { name: nextName }) : tt("loop.routineFinish")
             )}</button>
           </div>
-        </div>`
-      : "";
-    const firstWinHtml = state.structured
-      ? routineHtml
-      : r.firstWin
-      ? `<div class="first-win-card" id="first-win-card">
+        </div>`;
+  }
+
+  /**
+   * The first win's words name what was just saved. A scored take gives the
+   * number the next save of this exercise is compared with (scoreCompareHtml);
+   * a take with nothing scored says only where it is kept, because no number
+   * was given to compare.
+   */
+  function firstWinBodyText(ex, result) {
+    const name = window.VTI18n ? VTI18n.exTitle(ex) : ex.title;
+    if (result.max > 0) return tt("retain.firstWinBodyScore", { name, score: VTMetrics.formatScore(result) });
+    return tt("retain.firstWinBodyNamed", { name });
+  }
+
+  /** Outside a routine: the first-win card after the first rated take, the next-step card after the others. */
+  function afterTakeHtml(ex, r, nextEx, nextName) {
+    if (r.firstWin) {
+      return `<div class="first-win-card" id="first-win-card">
           <h4>${tt("retain.firstWinTitle")}</h4>
-          <p>${tt("retain.firstWinBody")}</p>
+          <p>${escapeHtml(firstWinBodyText(ex, r.result))}</p>
           <div class="first-win-actions">
             <button type="button" class="btn btn-primary btn-sm" id="fw-micro">${tt("retain.firstWinMicro")}</button>
             <button type="button" class="btn btn-sm" id="fw-remind">${tt("retain.firstWinRemind")}</button>
@@ -7079,45 +7129,21 @@
                 : ""
             }
           </div>
-        </div>`
-      : nextEx
-        ? `<div class="first-win-card" id="post-session-next">
+        </div>`;
+    }
+    if (!nextEx) return "";
+    return `<div class="first-win-card" id="post-session-next">
             <h4>${tt("home.nextStepLabel")}</h4>
             <p class="muted">${tt("home.nextStepWhy")}</p>
             <div class="first-win-actions">
               <button type="button" class="btn btn-primary btn-sm" id="ps-next">${tt("home.nextStepCta")}: ${nextName}</button>
               <button type="button" class="btn btn-sm" id="ps-same">${tt("retain.firstWinSame")}</button>
             </div>
-          </div>`
-        : "";
-    const feelHtml = FEEL[r.feel]
-      ? `<p class="score-feel">${escapeHtml(tt("rate.feel", { feel: tt(`rate.${r.feel}`) }))}</p>`
-      : "";
-    // In a routine the way on comes straight after the score: under the
-    // breakdown it sat a screen and a half below the answer that saved it.
-    box.innerHTML = `
-      <div class="score-big">${VTMetrics.formatScore(result)}</div>
-      ${feelHtml}
-      ${compareHtml}
-      ${state.structured ? routineHtml : ""}
-      <p>${result.summary}</p>
-      <p class="muted" style="font-size:0.85rem;">${result.how}</p>
-      <ul class="breakdown">
-        ${result.breakdown
-          .map((b) => {
-            // The same localized label the form used; b.label is the English one.
-            const def = (ex.metrics || []).find((m) => m.id === b.id) || b;
-            // A count left blank is not scored: "—", not 0/5.
-            const pts = b.skipped ? "—" : `${b.points}/${b.max}`;
-            return `<li><span>${metricLabel(def)}<br><small class="muted">${b.detail}</small></span><strong>${pts}</strong></li>`;
-          })
-          .join("")}
-      </ul>
-      <div class="encourage">${tt("toast.sessionEncourage")}</div>
-      ${state.structured ? "" : firstWinHtml}
-    `;
+          </div>`;
+  }
 
-    // Wire first-win / next-step CTAs (habit loop — kind only)
+  /** The score card's buttons: first-win and next-step ways on (habit loop, kind only). */
+  function bindScoreActions(ex, nextEx) {
     $("#fw-micro")?.addEventListener("click", () => {
       try {
         window.VTAnalytics?.track?.("first_win_micro");

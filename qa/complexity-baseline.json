@@ -51,12 +51,6 @@
     },
     {
       "file": "js/app.js",
-      "sha": "fd51c793293c338bb53e96ab8f2169b8e6816ecae60c3c6c7b93893afa17ebaa",
-      "complexity": 28,
-      "name": "Function 'paintScore'"
-    },
-    {
-      "file": "js/app.js",
       "sha": "b72a035149d92f5f369249304286355cbb27ebb1ef94d62787d1e100e471926d",
       "complexity": 18,
       "name": "Function 'progressionKeysFor'"

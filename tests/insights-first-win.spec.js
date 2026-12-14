@@ -2,6 +2,7 @@
  * First-win loop + next-step card (user insights UI-09).
  */
 const { test, expect } = require("@playwright/test");
+const { boot: bootApp, openExercise } = require("./helpers/e2e");
 
 const BASE = process.env.BASE_URL || "http://127.0.0.1:8765";
 
@@ -49,5 +50,56 @@ test.describe("Insights: first-win & next step", () => {
       return cards.length > 0;
     });
     expect(id).toBe(true);
+  });
+
+  /** One take of exactly 15 s on the page's paused clock (the shortest that saves), stopped and rated with one tap. */
+  async function rateTake(page, feel) {
+    await page.locator("#btn-practice-start").click();
+    await expect.poll(() => page.evaluate(() => VTApp.getState().practiceLive)).toBe(true);
+    await page.clock.fastForward(15000);
+    await page.locator("#btn-practice-stop").click();
+    await page.locator(`.rate-btn[data-feel="${feel}"]`).click();
+  }
+
+  /** The first take saved, its score as History keeps it, the clock paused (see production-contracts.spec.js). */
+  async function firstWin(page) {
+    await page.clock.install();
+    await bootApp(page, { mic: "silent" });
+    await openExercise(page, "s4-lip-trills");
+    await page.clock.pauseAt(new Date((await page.evaluate(() => Date.now())) + 10000));
+    await rateTake(page, "ok");
+    const saved = await page.evaluate(() => VTStorage.getProgress()?.["s4-lip-trills"]?.lastScore);
+    expect(typeof saved, "the first take was saved with a score").toBe("number");
+    return saved;
+  }
+
+  // Wrong behaviours this rejects: the old card that said the same thing to everybody ("Guardaste tu primera
+  // sesión. La constancia gana a la intensidad", the score card's own line said again); a card that names a
+  // score other than the one History kept; and a promise the app does not keep (the next save of the same
+  // exercise showing no comparison with this score).
+  test("the first win names the exercise and its score, and the next save shows the comparison it promised", async ({ page }) => {
+    const saved = await firstWin(page);
+    const card = page.locator("#first-win-card");
+    await expect(card).toBeVisible();
+    await expect(card).toContainText("Trinos de labios");
+    await expect(card).toContainText(`${saved.toFixed(1)} / 10`);
+    await expect(card).not.toContainText("La constancia gana a la intensidad");
+    await expect(page.locator("#score-result .score-compare"), "a first take has nothing to compare with").toHaveCount(0);
+
+    await page.locator("#fw-same").click();
+    await rateTake(page, "easy");
+    await expect(page.locator("#first-win-card"), "only the first rated take is a first win").toHaveCount(0);
+    await expect(page.locator("#score-result .score-compare")).toContainText(`Progreso: ${saved.toFixed(1)}`);
+  });
+
+  // Wrong behaviour: a button labelled "mañana" (tomorrow) that opens the exercise again straight away.
+  test("the 5-minute button says now, and opens the exercise now as a 5-minute session", async ({ page }) => {
+    await firstWin(page);
+    const micro = page.locator("#fw-micro");
+    await expect(micro).toHaveText(/ahora/);
+    await expect(micro).not.toHaveText(/mañana/);
+    await micro.click();
+    await expect(page.locator("#view-exercise")).toHaveClass(/active/);
+    await expect.poll(() => page.evaluate(() => VTApp.getState().microSession)).toBe(true);
   });
 });

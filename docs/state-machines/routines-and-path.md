@@ -717,7 +717,6 @@ stateDiagram-v2
     [*] --> AnchorsLiterature
     AnchorsLiterature --> AnchorsServed : first open, a 2xx answer of version 1 with every anchor within 3 semitones
   }
-  --
   state "In the worker" as CalibrationRow {
     state "Not worked out yet" as CalibrationNone
     state "Worked out" as CalibrationCurrent

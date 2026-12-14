@@ -2183,3 +2183,14 @@ exercise 400 ms of the page's fake clock after the reminder's press, but since #
 runtime, which comes over the real network; with the runtime now larger it lost the race once under four workers. It now
 waits for `#view-exercise` to be active, as its sibling tests do, and so does the tour-stop helper (`tourStopAndStart`)
 with the same shape. The assertions are unchanged; mutant D122 (the classic arm starts the Mínimo) killed.
+
+**Tests that read the Spanish guide from the home (fixed).** The full suite also failed eight cases of
+`tests/redteam-content-specs.spec.js` and IJ21 of `tests/redteam-client.spec.js`: they read or planted the Spanish
+steps, tips and research through `VTI18n.exField` on the home, where since this change only the catalog lines are
+(the first case read English steps; IJ21's planted strings were replaced by the whole guide the runtime brought). Both
+now load the runtime first (`VTRuntime.load()`), as the exercise's page does; no learner sees the difference, since
+those fields are drawn only on that page. Mutant D123 (the Spanish filler list loses "este" in the runtime's guide)
+killed, and IJ21 killed again. One more failure in that run, "the sound-paused banner covers no control at
+320×568" (`tests/safari-mobile-recovery.spec.js`), passed 24 of 24 repeats under four workers on its own; it reads
+the banner's place in a single frame while `js/audio-recovery.js` re-places it a frame after a rail resizes, and
+neither file is touched here, so it is left to its owner with this note.

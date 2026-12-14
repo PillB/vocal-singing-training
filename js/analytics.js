@@ -181,18 +181,16 @@
     }
   }
 
-  /** An id-only event's props cut to its exercise id (none when that is not one); any other event's as raised. */
-  function wireIdOnly(name, props) {
+  /** An id-only event's props (as read through JSON) cut to its exercise id (none when that is not one); any other event's as they are. */
+  function wireIdOnly(name, raw) {
     const key = WIRE_ID_ONLY.get(name);
-    if (!key) return props;
-    const raw = viaJson(props);
+    if (!key) return raw;
     const v = raw && typeof raw === "object" && !Array.isArray(raw) ? raw[key] : undefined;
     return typeof v === "string" && WIRE_EXERCISE_ID.test(v) ? { [key]: v } : {};
   }
 
-  /** The props cut to the keys WIRE_PROPS lists for the event, in the order raised (the worker's listedProps). */
-  function wireListed(name, props) {
-    const raw = viaJson(props);
+  /** The props (as read through JSON) cut to the keys WIRE_PROPS lists for the event, in the order raised (the worker's listedProps). */
+  function wireListed(name, raw) {
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) return raw;
     const keys = Object.prototype.hasOwnProperty.call(WIRE_PROPS, name) ? WIRE_PROPS[name].split(" ").filter(Boolean) : [];
     const out = {};
@@ -213,18 +211,9 @@
     return undefined;
   }
 
-  /**
-   * The props as the worker keeps them, in the same order and with the same count. Read through JSON first,
-   * as the worker reads them, so a date, a NaN or a value with its own toJSON is judged as what would arrive.
-   */
-  function wireProps(props) {
+  /** The props (as read through JSON) as the worker keeps them, in the same order and with the same count. */
+  function wireProps(raw) {
     const out = {};
-    let raw;
-    try {
-      raw = JSON.parse(JSON.stringify(props ?? null));
-    } catch {
-      return out;
-    }
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) return out;
     let kept = 0;
     for (const key of Object.keys(raw)) {
@@ -243,8 +232,11 @@
    * @returns {{name: string, props: Object} | null}
    */
   function wireEvent(name, props) {
-    // An id-only event is cut to its id first, then to its listed keys, then judged like any other: the
-    // worker's order (sanitizeEvent)
+    // Read through JSON once, as the worker reads the body, so a date, a NaN or a value with its own toJSON is
+    // judged as what would arrive. Then an id-only event is cut to its id, then to its listed keys, then judged
+    // like any other: the worker's order (sanitizeEvent). One reading, not one per step: a second hid the first
+    // from every test (mutant PW7 survived once phase 2 added the list).
+    props = viaJson(props);
     props = wireListed(name, wireIdOnly(name, props));
     return WIRE_NAMES.has(name) ? { name, props: wireProps(props) } : null;
   }

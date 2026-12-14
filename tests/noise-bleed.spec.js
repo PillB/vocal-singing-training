@@ -33,6 +33,8 @@ const BASE = process.env.BASE_URL || "http://127.0.0.1:8765";
 const PIANO_MASTER_DBFS = -13.3;
 const VOICE_DBFS = -30;
 const BLEED_DBFS = VOICE_DBFS - 20;
+/** A frame or two of the learner's turn between the check's verdict and its snapshot (the check sings 1.7 s). */
+const VERDICT_SLACK_MS = 100;
 
 /**
  * A microphone of the app's own piano at `bleedDb` dBFS (null: no bleed, as
@@ -52,7 +54,25 @@ function fakeMic({ bleedDb, cents, sing, throughCheck = false }) {
       let sum = 0;
       for (let n = 1; n <= harmonics; n++) sum += 1 / (n * n);
       const voiceGain = Math.pow(10, voiceDb / 20) / Math.sqrt(sum / 2);
+      // What the take holds as the check gives its verdict: nothing of the seconds before it may count
+      const held = (status) => {
+        const mode = window.VTApp.getState().modeInstance;
+        const viz = window.VTGetPitchViz();
+        return {
+          status,
+          why: window.VTNoiseGuard.bleed.result?.why || "",
+          acc: mode.state.gate ? mode.state.gate.acc : null,
+          landed: mode.state.landed ?? null,
+          voicedMs: viz ? Math.round(viz.voicedMs || 0) : null
+        };
+      };
+      let sawCheck = false;
+      const atVerdict = (status) => {
+        if (status === "checking") sawCheck = true;
+        else if (sawCheck && !M.atVerdict) M.atVerdict = held(status);
+      };
       const build = () => {
+        window.VTNoiseGuard?.bleed?.on?.(atVerdict);
         const ctx = window.VTPiano?.ctx || window.VTSharedAudioCtx || new AudioContext();
         window.VTSharedAudioCtx = ctx;
         const dest = ctx.createMediaStreamDestination();
@@ -158,9 +178,18 @@ async function runLoop(page, ex, scenario, seconds) {
       frames: window.__credit.frames,
       credit: window.__credit.credit,
       landed: st.landed,
+      atVerdict: window.__mic.atVerdict || null,
       seen: st.seen,
       passes: st.passes,
-      bleedMedianDb: pianoDb.length ? pianoDb[Math.floor(pianoDb.length * 0.75)] : null
+      bleedMedianDb: pianoDb.length ? pianoDb[Math.floor(pianoDb.length * 0.75)] : null,
+      // The pitch picture's own reading: the voiced time it rests on (a picture estimate is saved from 1 s), and
+      // the points it drew with a voice
+      viz: (() => {
+        const v = window.VTGetPitchViz?.();
+        if (!v) return null;
+        const shown = !!window.VTApp.getProfile(window.VTApp.getState().exercise)?.showPitch;
+        return { shown, voicedMs: Math.round(v.voicedMs || 0), points: (v.history || []).filter((h) => h && h.voiceMidi != null).length };
+      })()
     };
   });
   await page.locator("#btn-practice-stop").click();
@@ -178,6 +207,17 @@ async function runLoop(page, ex, scenario, seconds) {
   return { ...live, saved, share: live.frames ? live.credit / live.frames : 0 };
 }
 
+/**
+ * The pitch picture (the highway, its game and the estimate saved from it once 1 s is voiced) reads nothing of the
+ * piano either: at most 2 % of the run voiced, as for the mode's credit. Wrong (Codex on #111): the frames handed
+ * to the picture had no pitch, but the picture then asked the engine for its own reading, the piano's, and drew and
+ * counted it (7.7 s of 16 on s2, 5.9 s on s13; NGU15, NGU16).
+ */
+function pictureSilent(r, seconds) {
+  expect(r.viz?.shown, `control: the exercise has the pitch picture ${JSON.stringify(r.viz)}`).toBe(true);
+  expect(r.viz.voicedMs, `the picture's voiced time with nobody singing: ${JSON.stringify(r.viz)}`).toBeLessThanOrEqual(0.02 * seconds * 1000);
+}
+
 test.describe("the app's piano in the microphone earns no pitch credit in a loop", () => {
   test.describe.configure({ timeout: 90000 });
 
@@ -191,6 +231,7 @@ test.describe("the app's piano in the microphone earns no pitch credit in a loop
     expect(r.landed, `notes landed with nobody singing: ${JSON.stringify(r)}`).toBe(0);
     expect(r.saved.value, "a landed-notes count saved for a silent learner").toBe(0);
     expect(r.saved.holds, "a hold logged for a silent learner").toBe(0);
+    pictureSilent(r, 16);
     // The check heard the piano, the loop plays in turns, and the learner is told so
     expect(r.statuses, "the check ran").toContain("checking");
     expect(r.guard).toBe("bleed");
@@ -203,6 +244,7 @@ test.describe("the app's piano in the microphone earns no pitch credit in a loop
     const r = await runLoop(page, "s13-arpeggio-match", { bleedDb: BLEED_DBFS, cents: 0, sing: false }, 16);
     expect(r.frames, "frames the mode saw").toBeGreaterThan(300);
     expect(r.share, `share of frames that added counted in-tune time: ${JSON.stringify(r)}`).toBeLessThanOrEqual(0.02);
+    pictureSilent(r, 16);
   });
 
   test("s2: a voice a semitone off, over the piano at −20 dB, earns credit on at most 5 % of frames", async ({ page }) => {
@@ -223,6 +265,8 @@ test.describe("the app's piano in the microphone earns no pitch credit in a loop
     // The voice here never stops, so the engine logs one hold across the
     // piano's notes too: with no check passed it is not the learner's alone
     expect(r.saved.holds, `a hold the piano sounded into went to the hold history: ${JSON.stringify(r.saved)}`).toBe(0);
+    // Positive twin of pictureSilent: the learner's own turns still read on the picture
+    expect(r.viz?.voicedMs, `the picture's voiced time for a voice on the note: ${JSON.stringify(r.viz)}`).toBeGreaterThan(3000);
   });
 
   // With no turns a 3 s chord counts its 1 s hold and stops once landed: about
@@ -239,24 +283,43 @@ test.describe("the app's piano in the microphone earns no pitch credit in a loop
     expect(r.saved.holds, `the voice's hold goes to the hold history: ${JSON.stringify(r.saved)}`).toBeGreaterThanOrEqual(1);
   });
 
-  test("s2: a learner who sings through the check leaves it unsure; the loop plays in turns and the voice still lands", async ({ page }) => {
+  // The take is live through the check (Start goes live at once), so the
+  // seconds a learner sings before the verdict must count for nothing: the
+  // mode's hold, its landed notes and the pitch picture's voiced time (which
+  // a picture estimate is saved from) hold none of them as the check ends.
+  // Wrong (the merge train's question on the fix): the check's frames
+  // reaching the mode and the picture while no loop plays yet (NGU17): the
+  // picture then held 1613 ms at the verdict, against 0 here. The mode has
+  // no target before the loop's first chord, so its hold stays 0 either way;
+  // the picture is the measure that turns red.
+  test("s2: a learner who sings through the check leaves it unsure, earns nothing before the verdict; the loop plays in turns and the voice still lands", async ({ page }) => {
     const r = await runLoop(page, "s2-solfege-chords", { bleedDb: BLEED_DBFS, cents: 0, sing: true, throughCheck: true }, 22);
     expect(r.guard, `the check: ${JSON.stringify(r)}`).toBe("unchecked");
     expect(r.reason).toBe("unsure");
+    expect(r.atVerdict?.why, `control: the check heard the voice, from its first frames ${JSON.stringify(r.atVerdict)}`).toBe("voice");
+    expect(
+      { acc: r.atVerdict.acc || 0, landed: r.atVerdict.landed || 0, voiced: r.atVerdict.voicedMs <= VERDICT_SLACK_MS },
+      `what the take held as the check ended: ${JSON.stringify(r.atVerdict)}`
+    ).toEqual({ acc: 0, landed: 0, voiced: true });
     expect(r.turns, "an unsure check plays in turns").toBe(true);
     expect(r.note).toBe("unsure");
     expect(r.landed, `notes landed on pitch: ${JSON.stringify(r)}`).toBeGreaterThanOrEqual(1);
   });
 });
 
-/** Open `ex` with the fake microphone and press Start; the page, once the take is live. */
-async function startWith(page, ex, scenario) {
+/** Open `ex` with the fake microphone. */
+async function openWith(page, ex, scenario) {
   const [fn, arg] = fakeMic(scenario);
   await page.addInitScript(fn, arg);
   await page.goto(BASE + "/?e2e", { waitUntil: "domcontentloaded" });
   await page.waitForFunction(() => !!window.VTApp?.openExercise);
   await page.evaluate((id) => window.VTApp.openExercise(id), ex);
   await expect(page.locator("#view-exercise")).toHaveClass(/active/);
+}
+
+/** Open `ex` with the fake microphone and press Start; the page, once the loop plays (after the room's check). */
+async function startWith(page, ex, scenario) {
+  await openWith(page, ex, scenario);
   await page.locator("#btn-practice-start").click();
   await page.waitForFunction(() => !!window.__micOn && !!window.VTPiano?.loopActive, null, { timeout: 15000 });
 }
@@ -318,34 +381,133 @@ test.describe("the room on screen: the check's note, the setup guide, the iPhone
     await expect(page.locator("#bleed-note")).toBeHidden();
   });
 
-  // The take goes live when the loop starts, after the check: an option
-  // changed during the check is hot-applied to nothing, so the loop must read
-  // the options as they are then. Wrong: the loop plays the mode chosen
-  // before the check while the menu shows the other one.
-  test("a play mode chosen during the check is the loop's mode", async ({ page }) => {
-    const [fn, arg] = fakeMic({ bleedDb: null, cents: 0, sing: false });
-    await page.addInitScript(fn, arg);
-    await page.goto(BASE + "/?e2e", { waitUntil: "domcontentloaded" });
-    await page.waitForFunction(() => !!window.VTApp?.openExercise);
-    await page.evaluate((id) => window.VTApp.openExercise(id), "s2-solfege-chords");
+  /** Open s2 with no piano in the microphone, every progression it is asked for recorded with the guard's status then. */
+  async function openRecordingPlays(page) {
+    await openWith(page, "s2-solfege-chords", { bleedDb: null, cents: 0, sing: false });
     await page.evaluate(() => {
       const P = window.VTPiano;
       const play = P.playProgression.bind(P);
       window.__played = [];
       P.playProgression = (id, o) => {
-        window.__played.push({ oneNote: !!o?.oneNote, loop: !!o?.loop });
+        window.__played.push({ oneNote: !!o?.oneNote, loop: !!o?.loop, during: window.VTNoiseGuard.bleed.status });
         return play(id, o);
       };
+      // And when ▶ and the mode menu were used, so a test can show it acted during the check
+      window.__asked = [];
+      const note = (e) => window.__asked.push({ id: e.target.id, during: window.VTNoiseGuard.bleed.status });
+      document.addEventListener("click", (e) => e.target.id === "btn-play-prog" && note(e), true);
+      document.addEventListener("change", (e) => e.target.id === "sel-play-mode" && note(e), true);
     });
+  }
+
+  /**
+   * Press `#id` 200 ms into the room's check, from the page. A press sent by the test after it saw the check begin
+   * landed after the check's 1.7 s on a busy machine (2 runs in 12 with the full suite running beside it); the page's
+   * own timer falls before the check's end, which was set earlier for a later time. The button must be shown.
+   */
+  async function pressInCheck(page, id) {
+    await expect(page.locator("#" + id), `control: ${id} is there to press`).toBeVisible();
+    await page.evaluate((id) => {
+      window.__pressed = null;
+      const off = window.VTNoiseGuard.bleed.on((status) => {
+        if (status !== "checking") return;
+        off();
+        setTimeout(() => {
+          window.__pressed = window.VTNoiseGuard.bleed.status;
+          document.getElementById(id).click();
+        }, 200);
+      });
+    }, id);
+  }
+
+  /** The room's status the press of pressInCheck met. */
+  async function pressedDuring(page) {
+    await page.waitForFunction(() => window.__pressed !== null, null, { timeout: 10000 });
+    return page.evaluate(() => window.__pressed);
+  }
+
+  // Start goes live at once, as it did before the check (the score-integrity
+  // thread's report on #108: a take that went live only after the check's
+  // 2 s failed 42 tests that time a take from Start). The check runs inside
+  // the live take, its frames taken out, and the loop follows it. Wrong: the
+  // take still starting while the room is heard (NGU11).
+  test("Start goes live at Start: the room is checked inside the live take, and the loop follows it", async ({ page }) => {
+    await openRecordingPlays(page);
+    await page.locator("#btn-practice-start").click();
+    await page.waitForFunction(() => window.VTNoiseGuard.bleed.status === "checking", null, { timeout: 10000 });
+    const during = await page.evaluate(() => {
+      const s = window.VTApp.getState();
+      return { live: !!s.practiceLive, starting: !!s.practiceStarting, clock: !!s.timer.running, loop: !!window.VTPiano.loopActive, status: window.VTNoiseGuard.bleed.status };
+    });
+    expect(during, "the take is live, its clock running, while the room is checked; the loop waits").toEqual({ live: true, starting: false, clock: true, loop: false, status: "checking" });
+    await page.waitForFunction(() => window.VTPiano.loopActive, null, { timeout: 10000 });
+    expect(await page.evaluate(() => window.VTNoiseGuard.bleed.status), "control: no piano in the microphone, so the check passed").toBe("clear");
+  });
+
+  // An option changed during the check is hot-applied in the live take: its
+  // loop waits for the check too, it is applied once that loop sounds, and
+  // the Start's own loop yields to it, as a newer loop replaces an older one
+  // at once when there is no check. Wrong: the Start's loop, in the mode
+  // chosen before the check, plays first (NGU19); the change settles, and
+  // says "applied", over the check (NGU20); its loop starts over the check's
+  // note, where the room is being heard (NGU12).
+  test("a play mode chosen during the check is the loop's mode", async ({ page }) => {
+    await openRecordingPlays(page);
     const before = await page.locator("#sel-play-mode").inputValue();
     const other = before === "chords" ? "oneNote" : "chords";
     await page.locator("#btn-practice-start").click();
     await page.waitForFunction(() => window.VTNoiseGuard.bleed.status === "checking", null, { timeout: 10000 });
     await page.selectOption("#sel-play-mode", other);
-    await page.waitForFunction(() => window.VTPiano.loopActive, null, { timeout: 10000 });
+    // The change is applied once its loop sounds, after the check (NGU20: applied at once, over the check)
+    const settled = await page.evaluate(async () => {
+      const ok = await window.VTApp._hotApplyPromise;
+      return { ok, loop: !!window.VTPiano.loopActive, status: window.VTNoiseGuard.bleed.status };
+    });
+    expect(settled, "the hot-apply settles with its loop playing, the check over").toEqual({ ok: true, loop: true, status: "clear" });
     const played = await page.evaluate(() => window.__played.filter((p) => p.loop));
-    expect(played.length, "control: the loop started").toBeGreaterThanOrEqual(1);
+    expect(await page.evaluate(() => window.__asked), "control: the mode was changed during the check").toEqual([{ id: "sel-play-mode", during: "checking" }]);
+    expect(played.length, `one loop: the Start's yields to the change (NGU19): ${JSON.stringify(played)}`).toBe(1);
     expect(played[0].oneNote, `the loop plays ${other}`).toBe(other === "oneNote");
+    expect(played.filter((p) => p.during === "checking"), `no loop starts over the check's note: ${JSON.stringify(played)}`).toEqual([]);
+  });
+
+  // The take is live through the check, so the piano can be stopped while
+  // the check's note sounds. Stop piano is the learner's last word: no loop
+  // follows the check (NGU21), and a note cut short is not judged, or the
+  // room, heard with no piano in it, would pass as clear (NG34).
+  test("Stop piano during the check: no loop follows it, and the cut check is not judged", async ({ page }) => {
+    await openWith(page, "s2-solfege-chords", { bleedDb: BLEED_DBFS, cents: 0, sing: false });
+    await page.locator("#btn-toggle-piano").click();
+    await pressInCheck(page, "btn-stop-piano");
+    await page.locator("#btn-practice-start").click();
+    expect(await pressedDuring(page), "control: Stop piano came during the check").toBe("checking");
+    await page.waitForFunction(() => window.VTNoiseGuard.bleed.status !== "checking", null, { timeout: 10000 });
+    // A loop would have started within a frame of the verdict; give it a moment it never needs
+    await page.waitForTimeout(500);
+    const after = await page.evaluate(() => ({
+      live: !!window.VTApp.getState().practiceLive,
+      loop: !!window.VTPiano.loopActive,
+      status: window.VTNoiseGuard.bleed.status,
+      reason: window.VTNoiseGuard.bleed.reason
+    }));
+    expect(after, "the take goes on, silent; the room is still unknown").toEqual({ live: true, loop: false, status: "unchecked", reason: "stopped" });
+  });
+
+  // ▶ (one pass) pressed during the check: its silence would cut the check's
+  // note and its chord be heard as the room, so it plays once the check is
+  // over. Wrong: it plays at once, over the check (NGU13).
+  test("a pass asked for during the check plays once the room was heard", async ({ page }) => {
+    await openRecordingPlays(page);
+    // The full piano panel, where ▶ is
+    await page.locator("#btn-toggle-piano").click();
+    await pressInCheck(page, "btn-play-prog");
+    await page.locator("#btn-practice-start").click();
+    await pressedDuring(page);
+    await page.waitForFunction(() => window.VTNoiseGuard.bleed.status !== "checking" && window.__played.some((p) => !p.loop), null, { timeout: 10000 });
+    const r = await page.evaluate(() => ({ played: window.__played, status: window.VTNoiseGuard.bleed.status, asked: window.__asked }));
+    expect(r.asked, "control: ▶ was pressed during the check").toEqual([{ id: "btn-play-prog", during: "checking" }]);
+    expect(r.status, `control: the check ended with a verdict ${JSON.stringify(r)}`).toBe("clear");
+    expect(r.played.filter((p) => p.during === "checking"), `nothing plays over the check's note: ${JSON.stringify(r.played)}`).toEqual([]);
   });
 
   test("the guide's piano lines show only where a piano plays", async ({ page }) => {
@@ -373,8 +535,20 @@ test.describe("iPhone: can you hear the piano?", () => {
   test.use({ userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1" });
   test.describe.configure({ timeout: 60000 });
 
-  test("asked once a visit when the piano and the microphone start; 'No lo oigo' says what to do, never louder", async ({ page }) => {
-    await startWith(page, "s2-solfege-chords", { bleedDb: null, cents: 0, sing: false });
+  // Asked once the room was heard: the take is live from Start and the check
+  // runs inside it, so a question asked at Start would cover the note that
+  // asks for silence, and invite an answer over the check's note. Wrong: the
+  // question up while the room is heard (NGU14).
+  test("asked once a visit when the piano and the microphone start, after the room was heard; 'No lo oigo' says what to do, never louder", async ({ page }) => {
+    await openWith(page, "s2-solfege-chords", { bleedDb: null, cents: 0, sing: false });
+    await page.locator("#btn-practice-start").click();
+    await page.waitForFunction(() => window.VTNoiseGuard.bleed.status === "checking", null, { timeout: 10000 });
+    const during = await page.evaluate(() => {
+      const note = document.getElementById("bleed-note");
+      return { live: !!window.VTApp.getState().practiceLive, note: note.hidden ? "" : note.dataset.kind, asked: !document.getElementById("ios-hear").hidden };
+    });
+    expect(during, "while the room is heard: its note asks for silence, the question waits").toEqual({ live: true, note: "checking", asked: false });
+    await page.waitForFunction(() => !!window.VTPiano?.loopActive, null, { timeout: 15000 });
     const card = page.locator("#ios-hear");
     await expect(card).toBeVisible();
     await expect(page.locator("#ios-hear-text")).toHaveText("¿Oyes el piano?");
@@ -405,6 +579,27 @@ test.describe("iPhone: can you hear the piano?", () => {
       const cards = ["ios-hear", "bleed-note"].map((id) => document.getElementById(id)).filter((c) => c && !c.hidden);
       return onTop && cards.length > 0 && cards.every((c) => c.getBoundingClientRect().bottom <= rail.top + 1);
     });
+  /** "Restore sound" is the top element at its centre. */
+  const restoreOnTop = (page) =>
+    page.evaluate(() => {
+      const b = document.getElementById("btn-sound-resume").getBoundingClientRect();
+      const top = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
+      return !!top && (top.id === "btn-sound-resume" || !!top.closest("#btn-sound-resume"));
+    });
+  /**
+   * The sound paused: its banner and "Restore sound" are the one thing to do,
+   * and the room's note waits under it, however the banner was raised (here:
+   * its `hidden` set directly, as safari-mobile-recovery does). Wrong (#104's
+   * CI on b1bbf67): the note over the banner, its text over "Restore sound"
+   * (NGU18).
+   */
+  async function noteWaitsUnderSoundBanner(page, note) {
+    await page.evaluate(() => (document.getElementById("sound-blocked").hidden = false));
+    await expect(note, "the room's note waits under the sound banner").toBeHidden();
+    expect(await restoreOnTop(page), "Restore sound is on top").toBe(true);
+    await page.evaluate(() => (document.getElementById("sound-blocked").hidden = true));
+    await expect(note, "and comes back with the sound").toBeVisible();
+  }
   for (const vp of [
     { width: 390, height: 844 },
     { width: 740, height: 360 }
@@ -424,6 +619,7 @@ test.describe("iPhone: can you hear the piano?", () => {
       await expect(note).toBeVisible();
       await expect(note).toHaveAttribute("data-kind", "bleed");
       expect(await stopFree(page), "Stop under the room's note").toBe(true);
+      await noteWaitsUnderSoundBanner(page, note);
     });
   }
 });

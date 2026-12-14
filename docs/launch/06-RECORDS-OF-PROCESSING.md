@@ -16,10 +16,14 @@ when:
 - a table marked "deleted" is not emptied by `DELETE /v1/me`, or one that is
   emptied is marked anything but deleted or anonymous;
 - a table kept after deletion names no law that requires it;
-- someone who receives data is not named on `privacy.html`. On its first run
-  this check found that the page never named the service that sends the
-  sign-in code (Resend, Brevo or MailerSend). The page now names it, in both
-  languages.
+- someone who receives data is not named on `privacy.html`, or the page
+  names an email provider that receives nothing. The service that sends the
+  sign-in code (Resend, Brevo or MailerSend) receives addresses only once
+  `EMAIL_PROVIDER` in `workers/entitlements/wrangler.toml` picks it, so the
+  page names that one provider, in both languages, from the commit that sets
+  it (docs/40-GO-LIVE-GATE.md step 7), and none while it is empty. A first
+  version named all three while none was set; `tests/rt2-p2-privacy-recipients.spec.js`
+  caught it on 14 December 2026.
 
 ## Deleting an account
 
@@ -115,7 +119,7 @@ script to the page bundles.
 |---|---|---|
 | Cloudflare | processor: runs the worker, D1 and KV | United States |
 | GitHub Pages | processor: serves the site (sees the IP address) | United States |
-| Resend | processor: sends the sign-in code email when EMAIL_PROVIDER is resend (Brevo or MailerSend otherwise, named beside it on privacy.html) | United States |
+| Resend | processor: sends the sign-in code email when EMAIL_PROVIDER is resend | United States |
 | Brevo | processor: sends the sign-in code email when EMAIL_PROVIDER is brevo | to confirm before it is configured |
 | MailerSend | processor: sends the sign-in code email when EMAIL_PROVIDER is mailersend | to confirm before it is configured |
 | Google | identity provider when the person chooses Google sign-in | United States |

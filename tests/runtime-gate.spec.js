@@ -471,6 +471,34 @@ test("the report dialog is fetched after the runtime has come, and for a visitor
   await saving.ctx.close();
 });
 
+test("a report dialog already here is still the last open asked for: pressed while the finder waits, it opens and the finder does not open over it", async ({ browser }) => {
+  const { ctx, page, runtime } = await visitor(browser);
+  const reports = await reportsRoute(page);
+  reports.pass();
+  await page.goto(BASE + "/", { waitUntil: "domcontentloaded" });
+  await ready(page);
+  // A first press brings the dialog while the runtime is still on its way
+  await page.locator(REPORT_CONTROL).click();
+  await expect.poll(() => reportOpen(page), { timeout: 10000 }).toBe(true);
+  await page.evaluate(() => window.VTReports.close());
+  expect(await page.evaluate(() => ({ runtime: !!window.VTPracticeModes, reports: !!window.VTReports })), "control: the dialog is here, the runtime is not").toEqual({ runtime: false, reports: true });
+  await page.locator("#btn-voice-type").click();
+  await expect.poll(() => toastText(page), { message: "the finder waits for the runtime", timeout: 3000 }).toBe("Cargando la prueba de voz…");
+  await page.locator(REPORT_CONTROL).click();
+  await expect.poll(() => reportOpen(page)).toBe(true);
+  expect(await page.evaluate(() => document.body.hasAttribute("data-runtime-loading")), "the finder no longer waits").toBe(false);
+  runtime.release();
+  await page.waitForFunction(() => !!window.VTPracticeModes && !!window.VTVoiceFinder, null, { timeout: 10000 });
+  await page.waitForTimeout(500);
+  await expect(page.locator(FINDER), "the finder asked for before the form does not open over it").toBeHidden();
+  expect(await reportOpen(page), "the form stays open").toBe(true);
+  // Control: the finder opens when it is asked for again, so its absence above is the drop, not a broken finder
+  await page.evaluate(() => window.VTReports.close());
+  await page.locator("#btn-voice-type").click();
+  await expect(page.locator(FINDER)).toBeVisible({ timeout: 10000 });
+  await ctx.close();
+});
+
 test("a report dialog of another build than the page runs nothing and says to reload", async ({ browser }) => {
   const { ctx, page } = await visitor(browser);
   let sent = null;

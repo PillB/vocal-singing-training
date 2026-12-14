@@ -1973,10 +1973,17 @@ finder's button is drawn in the visitor's language with the result kept from the
 the runtime comes. (4) Each wait, failure and reload message names what was asked for ("Abriendo el formulario de
 reporte…"), not a generic loading line.
 
-**Tests.** Browser (`tests/runtime-gate.spec.js`, 9 new): the finder's button before the runtime with the kept result
+**Tests.** Browser (`tests/runtime-gate.spec.js`, 10 new, one from the review below): the finder's button before the runtime with the kept result
 in both languages, its wait, failure and skew words, one wait shared with an exercise and cancelled by another page,
 the `#tipo-de-voz` address with no tour over it; the report control drawn whole, its wait, failure, skew, its fetch after
 the runtime and never for Save-Data before a press; Spanish catalog lines before the runtime and Spanish steps after.
 Node: `tests/node/report-entry.test.mjs`, `tests/node/exercise-catalog.test.mjs`, two in
-`tests/node/runtime-loader.test.mjs`, the budget's cases at 3500. Mutants D100–D119, RL8–RL10 and EC1–EC3: all killed
+`tests/node/runtime-loader.test.mjs`, the budget's cases at 3500. Mutants D100–D121, RL8–RL10 and EC1–EC3: all killed
 locally, and the moved ones killed again.
+
+**Review finding (Codex, P2, fixed).** A report press once the dialog had come returned before the shared wait, so it
+did not drop an open still waiting: a visitor who had opened the form once while the runtime was on its way, then
+pressed the finder and then the form, got the finder over the form when the runtime came. `js/report-entry.js` now drops
+the waiting open (`VTApp.cancelPendingOpen`) on that press too. Test: "a report dialog already here is still the last
+open asked for" (with a control that the finder opens when asked again); mutants D120 (the drop removed) and D121 (the
+export removed) killed; D110 re-anchored and killed again.

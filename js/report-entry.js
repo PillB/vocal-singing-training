@@ -13,9 +13,12 @@
  * page says so after 300 ms, the last open asked for wins, a failure and a
  * bundle of another build are told) and then presses the control again,
  * which js/reports.js has bound by then, so the dialog opens as it would have:
- * with the control's kind, area and language. The footer's control is styled
- * by css/styles.css from the first paint, as js/reports.js styles it on the
- * pages that load it whole.
+ * with the control's kind, area and language. After it has run, a press
+ * still drops an exercise or the finder waiting for the runtime
+ * (VTApp.cancelPendingOpen), which would otherwise open over the form.
+ *
+ * The footer's control is styled by css/styles.css from the first paint, as
+ * js/reports.js styles it on the pages that load it whole.
  */
 (function (global) {
   "use strict";
@@ -31,10 +34,15 @@
 
   function onPress(e) {
     const node = e.target.closest && e.target.closest("[data-vt-report]");
-    // Once the dialog has run, the control's own listener (js/reports.js wire) opens it
-    if (!node || global.VTReports || !bundle() || !global.VTApp?.whenRuntime) return;
+    if (!node) return;
+    const app = global.VTApp;
+    // Once the dialog has run, the control's own listener (js/reports.js wire)
+    // opens it; it is still the last open asked for, so an exercise or the
+    // finder still waiting for the runtime is dropped, not opened over it later
+    if (global.VTReports) return app?.cancelPendingOpen?.();
+    if (!bundle() || !app?.whenRuntime) return;
     e.preventDefault();
-    global.VTApp.whenRuntime(() => node.isConnected && node.click(), WAIT, bundle());
+    app.whenRuntime(() => node.isConnected && node.click(), WAIT, bundle());
   }
 
   /**

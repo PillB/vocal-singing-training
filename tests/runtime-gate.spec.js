@@ -34,6 +34,10 @@
  *    exercise's words;
  *  - the dialog fetched beside the runtime an exercise waits for, never fetched until a press, or fetched for a
  *    visitor who asked to save data before anything needs it.
+ *
+ * The Spanish guides' steps and tips come with the runtime too (js/exercises-locale-es.js); the first load has each
+ * exercise's catalog line (js/exercises-catalog-es.js, written from it). Wrong behaviours rejected: a Spanish catalog
+ * that reads English lines until the runtime has come, and an exercise's page in Spanish with English steps.
  */
 const { test, expect } = require("@playwright/test");
 
@@ -481,5 +485,25 @@ test("a report dialog of another build than the page runs nothing and says to re
   await expect.poll(() => toastText(page)).toBe("La app se actualizó. Recarga la página para reportar un problema.");
   expect(await page.evaluate(() => !!window.VTReports), "none of it ran").toBe(false);
   expect(sent, "control: the dialog as the server has it is of the page's build, so the rewrite is what skews it").toBe(await page.evaluate(() => window.VTBuild.core));
+  await ctx.close();
+});
+
+test("a Spanish catalog reads its own lines before the runtime; an exercise's page shows its Spanish steps once it has come", async ({ browser }) => {
+  const { ctx, page, runtime } = await visitor(browser);
+  await page.goto(BASE + "/", { waitUntil: "domcontentloaded" });
+  await ready(page);
+  expect(await page.evaluate(() => window.VT_EXERCISE_LOCALE_ES?.["v2-volume"]?.steps), "control: the first load has the catalog's lines, not the steps").toBe(undefined);
+  await expect(page.locator('#exercise-list .card-ex[data-id="v2-volume"] .card-ex-desc'), "the teacher's line in Spanish").toContainText("Cuenta del 1 al 10");
+  // Not awaited: the open waits for the runtime the test holds
+  await page.evaluate(() => {
+    window.VTApp.openExercise("v2-volume");
+  });
+  runtime.release();
+  await page.waitForSelector("#view-exercise.active", { timeout: 10000 });
+  const steps = page.locator("#ex-steps li");
+  await expect(steps.first(), "the steps in Spanish, from the guide the runtime brought").toBeAttached();
+  const spanish = await page.evaluate(() => window.VT_EXERCISE_LOCALE_ES["v2-volume"].steps);
+  expect(spanish?.length, "control: the runtime brought the Spanish steps").toBeGreaterThan(0);
+  await expect(steps).toHaveText(spanish);
   await ctx.close();
 });

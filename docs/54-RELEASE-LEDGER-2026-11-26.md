@@ -1916,6 +1916,98 @@ Verified three claims of the Workers/D1 audit against the code. All three held. 
 
 Pablo asked that learner copy follow the writing rules and avoid AI-writing giveaways (staccato runs, "not X but Y"). AGENTS.md gains a "Learner copy" section (agent.md points to it), and `qa/check-copy-style.mjs` parses the copy files with espree and flags the contrast frame (EN and ES), "it's not about" and runs of three or more sentences of at most three words. The 97 existing hits are listed in `qa/copy-style-baseline.json`, which only shrinks. Trade-offs: pattern matching misses the rule-of-three list, intensifiers and headline wording, which the AGENTS.md rule leaves to review; "X, no Y" in Spanish is flagged only with an article after "no", so "sin tarjeta, no hace falta cuenta" (absence) is not taken for a contrast; a legitimate contrast in new copy has to be reworded. Tests: `tests/node/copy-style.test.mjs` (each shape and its near miss, staccato boundary, parser skips comments, repository against baseline, planted and fixed controls). Mutants COPY1–COPY4 killed.
 
+## 2026-12-07 — Honest microphone scoring in a real room
+
+[docs/75](75-MIC-HONESTY-IN-NOISE.md) has the root causes, the routes
+compared, the measurements and the five red-team passes. Root cause: no
+part of the take could tell the app's own piano, heard through the
+speaker, from the learner. In the chord loop (s2) a learner who sang
+nothing had 31.9 % of frames credited and 5 of 6 notes landed and saved,
+with the piano 20 dB under a −30 dBFS voice (red on main, green here). A
+second cause: loudness scores were read from input that the browser had
+processed (`echoCancellation: "all"`, Safari's `true`, `voiceIsolation`,
+the bare `{ audio: true }` fallback). A third: the 8 kHz Bluetooth path
+reaches the page at 48 kHz and passed the old `sr < 16000` guard.
+
+Fix: a 1 s check at session volume before any loop under a live mic. Every
+loop plays in turns until that check passes, and the piano's frames are
+taken out of the mode, the highway and the hold history. The engine says
+which request the browser answered and whether the input is processed;
+loudness modes then drop their level scores, and pitch and timing are kept.
+A narrowband probe (4.5–7 vs 2–3.4 kHz over the frames with sound under
+the call edge, plus a band-edge notch) replaces the guard. It separates all
+40 Vocadito excerpts with 3.8–28.8 dB margins; the result is committed and
+held by a CI test. The change also adds the
+'Prepara tu espacio' guide, the iPhone "can you hear the piano?" card, and
+a copy test against "sube el volumen".
+
+Shared-path regressions found and fixed on the way:
+- The cockpit's chord layout ignored the turns. It is now laid out with
+  them, and the chord sounding as the loop goes into turns is picked up
+  again (node `chord-turns`; both browser mutants for this had survived,
+  because a voice that follows the app's target lands whatever the layout
+  says).
+- An s2 assertion read a longest-hold field that s2 does not have, so the
+  test could not fail. It now reads the hold history, with a wired control.
+- The wired-earphone share bound sat at its own ceiling: 1 s held of each
+  3 s chord is about 30 %, and one run read 29.9 %. The bound is now 15 %,
+  still seven times the silent bound.
+- Seven older mutants (M110, L64, PX2, MK72, MK76–78) anchored on code this
+  change refactored. They are re-anchored, and each was run again and
+  killed.
+- Six focused browser tests that pass on main failed here, each for a
+  reason in this change: a loop now starts after the check. The voice helper
+  now sings once the take is live, and the hot-apply test waits for the
+  loop. Options chosen during the check were dropped; the loop now reads
+  them after it (NGU6). The resonance voice fixture was darker than an 8 kHz
+  call; it gets aspiration inside the 40 singers' range, and the test checks
+  the band. The guide under the stage pushed the rating off screen and was
+  focusable under the sticky stage; it moved into "Pasos y consejos" (NGU7).
+
+Source drift, observed: #67 (class lessons) merged first. Merging it
+turned 13 of its 95 browser tests and two formant-validation tests red,
+all from this change; all pass on main:
+- The formant reader's text is hashed by docs/72's validation. This branch
+  had split it into helpers to take the band. The validated text is back,
+  byte for byte, behind a band wrapper (NG13 re-anchored).
+- The lessons' sung demo moved the piano's soundingUntil by hand, which
+  isSounding here no longer reads alone. The piano has markSounding now,
+  and the kit uses it (NG29).
+- The probe took the lessons' M hum and a speaker's steady tone for a call
+  microphone: measured against the whole voice, a dark sound's empty top
+  looks cut. It now reads only frames with sound under the edge and
+  measures the top against that band. Re-measured on Vocadito, all 40
+  still separate (NG30, NG31). The vowel lesson's fixture shares the
+  resonance voice's breath noise.
+Then #76 (bundles) and later main: noise-guard.js is in the core bundle
+after practice-engine.js, and the noise mutants have their own CI job (in
+the contracts step they took its estimate to 12.8 of 25 minutes). One
+twang test failed 3 runs in 13 here and none in 24 on main: four lessons
+stop the piano on Next only while isSounding says it plays, and the
+note-by-note answer this branch had given it said "silent" in a gap of a
+demo, so the rest played into the next step. isSounding is main's again;
+the bleed check asks a new soundsNow (NG32, NG33). Fixed, 16 of 16.
+
+Aesthetic passes found two more problems, both now fixed and tested. On a
+phone, the iPhone question covered Stop and opened together with the note;
+now one card shows at a time and neither reaches the bottom rail. The folded
+note covered the chord menu; it now sits under the top rail.
+
+Local results:
+- Core, after merging main at eb55f1a: 2580 tests, 2576 pass, 0 fail, 4
+  existing payment TODO.
+- 12 focused browser spec files after that merge (noise, resonance, audio
+  regression, every class lesson): 152 pass, 0 fail, 0 skipped; earlier,
+  28 files: 353 pass.
+- Set `noise`: 33/33 mutants killed (2.7 s each).
+- Set `noiseui`: 10/10 mutants killed (17 s each).
+- Set `lint`: 138/138 killed, L86 (the noise job) included.
+- Lint and complexity pass, and the baseline shrank.
+
+Unverified gates: the level at the ear and real bleed on Pablo's phones
+with a meter; a real Bluetooth HFP microphone; an iPhone on an affected
+iOS version; a real hum into a phone's own microphone.
+
 ## 2026-12-14 — Score integrity: the numbers a learner sees (gap 6)
 
 Screen: score card, details form ("Más detalles"), History, coach focus and

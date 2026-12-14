@@ -12,8 +12,8 @@
     "sha": "0e117cfde7d7f1dd"
   },
   "css/bundles/app.css": {
-    "v": "b2fabbe46ac58804",
-    "sha": "b2fabbe46ac58804"
+    "v": "5d1b033dcb04829b",
+    "sha": "5d1b033dcb04829b"
   },
   "css/libro.css": {
     "v": "20261207a",
@@ -24,8 +24,8 @@
     "sha": "6d2cd87298d15518"
   },
   "css/styles.css": {
-    "v": "20261214a",
-    "sha": "6b7561f6a1c389d2"
+    "v": "20261214c",
+    "sha": "ed623c11d9c05d07"
   },
   "js/account.js": {
     "v": "20261208a",
@@ -56,12 +56,12 @@
     "sha": "d96695d2809b4884"
   },
   "js/bundles/core.js": {
-    "v": "bdd49c2dc0200be2",
-    "sha": "bdd49c2dc0200be2"
+    "v": "2d4fca3bc273c11a",
+    "sha": "2d4fca3bc273c11a"
   },
   "js/bundles/practice.js": {
-    "v": "e61e50a42dce893b",
-    "sha": "e61e50a42dce893b"
+    "v": "1f42ad3a499665e3",
+    "sha": "1f42ad3a499665e3"
   },
   "js/experiments-config.js": {
     "v": "20261121a",

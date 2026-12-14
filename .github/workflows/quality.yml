@@ -158,6 +158,7 @@ jobs:
       # 13.1 of 25 minutes, over the half tests/node/mutation-matrix.test.mjs allows (PR #67 after PR #68).
       # voicetype runs there as well since the finder's calibration (docs/66 section 17) added VTY51 to VTY88: on
       # merge group 3 this step was estimated at 12.7 of 25 minutes with it, and 10.8 without.
+      # noise (docs/75, the room checks) runs there too: in this step it took the estimate to 12.8 of 25 minutes.
       - name: Mutation check (the light Node sets, every planted defect must turn a test red)
         run: node qa/mutate.mjs pitch lint coaching sets ledger mpPaid claims path curriculum
 
@@ -170,7 +171,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        set: [audio, guards, ops, lessons, voicetype]
+        set: [audio, guards, ops, lessons, voicetype, noise]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -234,7 +235,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        set: [stage, a11y, flows, regress, regress-ui, boot, billing, account, checkout, checkout-retry, checkout-rails, checkout-claims, held, pricing, opening, lapsed, links, scoring, controls, audit, toast, designs, splits, syncing, inject, learner, authwall, promises, promises-time-2, promises-time-3, promises-voice, promises-account-ads, lang, pathui, curriculumui, voicefinder, voicefinder-tail, phones, lessonsui, lessonsui-2, lessonsui-3, lessonsui-4, lessonevents, libro, billing-tail, learner-tail, lessonsui-kit-tail]
+        set: [stage, a11y, flows, regress, regress-ui, boot, billing, account, checkout, checkout-retry, checkout-rails, checkout-claims, held, pricing, opening, lapsed, links, scoring, controls, audit, toast, designs, splits, syncing, inject, learner, authwall, promises, promises-time-2, promises-time-3, promises-voice, promises-account-ads, lang, pathui, curriculumui, voicefinder, voicefinder-tail, phones, lessonsui, lessonsui-2, lessonsui-3, lessonsui-4, lessonevents, libro, billing-tail, learner-tail, lessonsui-kit-tail, noiseui]
     env:
       CI: '1'
       MIC_HELP: '0'

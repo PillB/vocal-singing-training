@@ -59,6 +59,7 @@
         "js/piano.js",
         "js/range-adapter.js",
         "js/practice-engine.js",
+        "js/noise-guard.js",
         "js/recorder.js",
         "js/metrics.js",
         "js/session.js",

@@ -1,0 +1,436 @@
+/**
+ * The app's own piano must not earn pitch credit in an accompaniment loop.
+ *
+ * The app asks the browser for no echo cancellation (js/practice-engine.js),
+ * so with the phone's or the laptop's speaker on, the loop's piano reaches
+ * the microphone, and the pitch it reads there is the note the loop asks for.
+ * In the cockpit's chord loop (s2, s13) that note was "landed": a learner who
+ * sang nothing had the piano sing for them, and the count went to the saved
+ * rating (critic gap 5: 62 % of notes mis-scored at equal level in a probe).
+ *
+ * The microphone here is the app's own piano, tapped from its master bus and
+ * turned down to −50 dBFS while a note sounds (20 dB under a −30 dBFS voice:
+ * the audit's −20 dB bleed case), plus
+ * a synthetic voice (12 harmonics at 1/n, −30 dBFS RMS) that follows the
+ * app's own target, or a semitone off it, or is silent. The level of the
+ * bleed is checked in the page, not assumed.
+ *
+ * Correct: with the piano at −20 dB and nobody singing, at most 2 % of the
+ * frames add in-tune time that counts, and no note is landed or saved; a
+ * voice a semitone off earns at most 5 %; a voice on the note still lands
+ * notes. With no bleed (wired earphones) the loop plays as before and an
+ * on-pitch voice scores in it. Wrong (main before this change): the silent
+ * learner's piano fills the hold and lands most notes.
+ *
+ * Measured by wrapping the live mode's onFrame and reading its hold gate
+ * (`state.gate`, the one whose locks are counted), and by the saved metric.
+ */
+const { test, expect } = require("@playwright/test");
+
+const BASE = process.env.BASE_URL || "http://127.0.0.1:8765";
+
+/** The loop's sustained one-note level on the piano's master bus, measured on main at 2026-12-07: −13.3 dBFS RMS. */
+const PIANO_MASTER_DBFS = -13.3;
+const VOICE_DBFS = -30;
+const BLEED_DBFS = VOICE_DBFS - 20;
+
+/**
+ * A microphone of the app's own piano at `bleedDb` dBFS (null: no bleed, as
+ * with wired earphones), plus a voice following the app's target `cents` off
+ * it while window.__mic.singing is true. The learner keeps the moment of
+ * silence the check asks for, unless `throughCheck`: then the voice goes on
+ * through it, as a learner who did not read the note would.
+ */
+function fakeMic({ bleedDb, cents, sing, throughCheck = false }) {
+  const gainFor = (db, ref) => (db == null ? 0 : Math.pow(10, (db - ref) / 20));
+  const bleedGain = gainFor(bleedDb, PIANO_MASTER_DBFS);
+  return [
+    ({ bleedGain, cents, sing, voiceDb, throughCheck }) => {
+      const M = (window.__mic = { rms: [], singing: sing, cents, statuses: [] });
+      const harmonics = 12;
+      // Twelve harmonics at 1/n, unnormalised: RMS = sqrt(sum(1/n^2) / 2)
+      let sum = 0;
+      for (let n = 1; n <= harmonics; n++) sum += 1 / (n * n);
+      const voiceGain = Math.pow(10, voiceDb / 20) / Math.sqrt(sum / 2);
+      const build = () => {
+        const ctx = window.VTPiano?.ctx || window.VTSharedAudioCtx || new AudioContext();
+        window.VTSharedAudioCtx = ctx;
+        const dest = ctx.createMediaStreamDestination();
+        const bleed = ctx.createGain();
+        bleed.gain.value = bleedGain;
+        bleed.connect(dest);
+        const tap = () => {
+          try {
+            if (window.VTPiano?.master && window.VTPiano.master.context === ctx) window.VTPiano.master.connect(bleed);
+          } catch {
+            /* the piano's graph is rebuilt; the next tap finds it */
+          }
+        };
+        tap();
+        M.tapTimer = setInterval(tap, 100);
+        const real = new Float32Array(harmonics + 1);
+        const imag = new Float32Array(harmonics + 1);
+        for (let n = 1; n <= harmonics; n++) imag[n] = 1 / n;
+        const osc = ctx.createOscillator();
+        osc.setPeriodicWave(ctx.createPeriodicWave(real, imag, { disableNormalization: true }));
+        osc.frequency.value = 220;
+        const voice = ctx.createGain();
+        voice.gain.value = 0;
+        osc.connect(voice).connect(dest);
+        osc.start();
+        M.follow = setInterval(() => {
+          const t = window.VTApp?.getState?.()?.practice?.targetFreq || 220;
+          osc.frequency.setTargetAtTime(t * Math.pow(2, M.cents / 1200), ctx.currentTime, 0.01);
+          const status = window.VTNoiseGuard?.bleed?.status || "none";
+          if (M.statuses[M.statuses.length - 1] !== status) M.statuses.push(status);
+          const quiet = status === "checking" && !throughCheck;
+          voice.gain.setTargetAtTime(M.singing && !quiet ? voiceGain : 0, ctx.currentTime, 0.01);
+        }, 20);
+        // What reaches the microphone, for the calibration check
+        const an = ctx.createAnalyser();
+        an.fftSize = 2048;
+        bleed.connect(an);
+        const buf = new Float32Array(2048);
+        M.meter = setInterval(() => {
+          an.getFloatTimeDomainData(buf);
+          let e = 0;
+          for (const v of buf) e += v * v;
+          M.rms.push(10 * Math.log10(e / buf.length + 1e-20));
+        }, 50);
+        return dest.stream;
+      };
+      navigator.mediaDevices.getUserMedia = async () => {
+        const stream = build();
+        window.__micOn = true;
+        return stream;
+      };
+    },
+    { bleedGain, cents, sing, voiceDb: VOICE_DBFS, throughCheck }
+  ];
+}
+
+/** Count every frame the live mode sees, and those that add to its counted hold. */
+async function watchCredit(page) {
+  await page.waitForFunction(() => !!window.__micOn && !!window.VTApp.getState().modeInstance?.state?.gate, null, { timeout: 15000 });
+  await page.evaluate(() => {
+    const m = window.VTApp.getState().modeInstance;
+    const w = (window.__credit = { frames: 0, credit: 0, mode: m });
+    const orig = m.onFrame.bind(m);
+    m.onFrame = (frame) => {
+      const g = m.state.gate;
+      const before = g ? { acc: g.acc, done: g.done } : null;
+      orig(frame);
+      const after = m.state.gate;
+      w.frames += 1;
+      if (before && after === g && (after.acc > before.acc || (after.done && !before.done))) w.credit += 1;
+    };
+  });
+}
+
+async function runLoop(page, ex, scenario, seconds) {
+  const [fn, arg] = fakeMic(scenario);
+  await page.addInitScript(fn, arg);
+  await page.goto(BASE + "/?e2e", { waitUntil: "domcontentloaded" });
+  await page.waitForFunction(() => !!window.VTApp?.openExercise);
+  await page.evaluate((id) => window.VTApp.openExercise(id), ex);
+  await expect(page.locator("#view-exercise")).toHaveClass(/active/);
+  // 3 s a note: the shortest hold the loop offers, so more notes fit the run
+  await page.evaluate(() => {
+    const sel = document.getElementById("sustain-sec");
+    sel.value = "3";
+    sel.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  await page.locator("#btn-practice-start").click();
+  await watchCredit(page);
+  await page.waitForTimeout(seconds * 1000);
+  const live = await page.evaluate(() => {
+    const st = window.VTApp.getState().modeInstance.state;
+    const pianoDb = window.__mic.rms.filter((v) => v > -80).sort((a, b) => a - b);
+    const note = document.getElementById("bleed-note");
+    return {
+      guard: window.VTNoiseGuard?.bleed?.status,
+      reason: window.VTNoiseGuard?.bleed?.reason,
+      statuses: window.__mic.statuses,
+      turns: !!window.VTPiano?.turns,
+      loop: !!window.VTPiano?.loopActive,
+      note: note && !note.hidden ? note.dataset.kind : "",
+      noteText: note && !note.hidden ? document.getElementById("bleed-text").textContent : "",
+      frames: window.__credit.frames,
+      credit: window.__credit.credit,
+      landed: st.landed,
+      seen: st.seen,
+      passes: st.passes,
+      bleedMedianDb: pianoDb.length ? pianoDb[Math.floor(pianoDb.length * 0.75)] : null
+    };
+  });
+  await page.locator("#btn-practice-stop").click();
+  // After Stop: what the form will save, the count the mode ended on (a note
+  // can land between the reading above and the press), and the holds logged
+  // to the learner's hold history (s2's form has no longest-hold field)
+  const saved = await page.evaluate(() => {
+    const f = document.querySelector('#metrics-form [name="reps"]') || document.querySelector('#metrics-form [name="progressions"]');
+    return {
+      value: f ? Number(f.value) || 0 : 0,
+      landed: window.VTApp.getState().modeInstance?.state?.landed ?? null,
+      holds: window.VTStorage.getHoldLogs().length
+    };
+  });
+  return { ...live, saved, share: live.frames ? live.credit / live.frames : 0 };
+}
+
+test.describe("the app's piano in the microphone earns no pitch credit in a loop", () => {
+  test.describe.configure({ timeout: 90000 });
+
+  test("s2: the piano at −20 dB with nobody singing earns credit on at most 2 % of frames and lands no note", async ({ page }) => {
+    const r = await runLoop(page, "s2-solfege-chords", { bleedDb: BLEED_DBFS, cents: 0, sing: false }, 16);
+    // The stimulus is what it says: the loop's piano at the mic, while it sounds, near −50 dBFS
+    expect(r.bleedMedianDb, `the piano's level at the microphone: ${JSON.stringify(r)}`).toBeGreaterThan(BLEED_DBFS - 4);
+    expect(r.bleedMedianDb).toBeLessThan(BLEED_DBFS + 4);
+    expect(r.frames, "frames the mode saw").toBeGreaterThan(300);
+    expect(r.share, `share of frames that added counted in-tune time: ${JSON.stringify(r)}`).toBeLessThanOrEqual(0.02);
+    expect(r.landed, `notes landed with nobody singing: ${JSON.stringify(r)}`).toBe(0);
+    expect(r.saved.value, "a landed-notes count saved for a silent learner").toBe(0);
+    expect(r.saved.holds, "a hold logged for a silent learner").toBe(0);
+    // The check heard the piano, the loop plays in turns, and the learner is told so
+    expect(r.statuses, "the check ran").toContain("checking");
+    expect(r.guard).toBe("bleed");
+    expect(r.turns && r.loop, "the loop plays in turns").toBe(true);
+    expect(r.note).toBe("bleed");
+    expect(r.noteText).toMatch(/turnos/);
+  });
+
+  test("s13 (arpeggio stones): the piano at −20 dB with nobody singing earns credit on at most 2 % of frames", async ({ page }) => {
+    const r = await runLoop(page, "s13-arpeggio-match", { bleedDb: BLEED_DBFS, cents: 0, sing: false }, 16);
+    expect(r.frames, "frames the mode saw").toBeGreaterThan(300);
+    expect(r.share, `share of frames that added counted in-tune time: ${JSON.stringify(r)}`).toBeLessThanOrEqual(0.02);
+  });
+
+  test("s2: a voice a semitone off, over the piano at −20 dB, earns credit on at most 5 % of frames", async ({ page }) => {
+    const r = await runLoop(page, "s2-solfege-chords", { bleedDb: BLEED_DBFS, cents: 100, sing: true }, 16);
+    expect(r.frames, "frames the mode saw").toBeGreaterThan(300);
+    expect(r.share, `share of frames that added counted in-tune time: ${JSON.stringify(r)}`).toBeLessThanOrEqual(0.05);
+    expect(r.landed, `notes landed a semitone off: ${JSON.stringify(r)}`).toBe(0);
+  });
+
+  // In turns a 3 s chord is followed by 3 s for the learner, and a landed
+  // note stops counting after its 1 s hold: at most about 1 s in 6 adds time
+  test("s2: a voice on the note, over the piano at −20 dB, lands notes in its turns", async ({ page }) => {
+    const r = await runLoop(page, "s2-solfege-chords", { bleedDb: BLEED_DBFS, cents: 0, sing: true }, 24);
+    expect(r.guard, `the check: ${JSON.stringify(r)}`).toBe("bleed");
+    expect(r.landed, `notes landed on pitch: ${JSON.stringify(r)}`).toBeGreaterThanOrEqual(2);
+    expect(r.share, `share of frames that added counted in-tune time: ${JSON.stringify(r)}`).toBeGreaterThan(0.05);
+    expect(r.saved.value, "the landed notes are saved").toBe(r.saved.landed);
+    // The voice here never stops, so the engine logs one hold across the
+    // piano's notes too: with no check passed it is not the learner's alone
+    expect(r.saved.holds, `a hold the piano sounded into went to the hold history: ${JSON.stringify(r.saved)}`).toBe(0);
+  });
+
+  // With no turns a 3 s chord counts its 1 s hold and stops once landed: about
+  // 1 s in 3 adds time, 0.30 at most (0.299 on one run), so half that is the
+  // bound, still seven times the silent learner's 2 %
+  test("s2 with wired earphones (no bleed): the check passes and a voice on the note lands notes in the loop as before", async ({ page }) => {
+    const r = await runLoop(page, "s2-solfege-chords", { bleedDb: null, cents: 0, sing: true }, 14);
+    expect(r.guard, `the check: ${JSON.stringify(r)}`).toBe("clear");
+    expect(r.turns, "a loop with no bleed plays along with the learner").toBe(false);
+    expect(r.note, "nothing to say once the check passed").toBe("");
+    expect(r.landed, `notes landed on pitch: ${JSON.stringify(r)}`).toBeGreaterThanOrEqual(2);
+    expect(r.share, `share of frames that added counted in-tune time: ${JSON.stringify(r)}`).toBeGreaterThan(0.15);
+    // The control for the hold above: the same unbroken voice, no piano in the microphone
+    expect(r.saved.holds, `the voice's hold goes to the hold history: ${JSON.stringify(r.saved)}`).toBeGreaterThanOrEqual(1);
+  });
+
+  test("s2: a learner who sings through the check leaves it unsure; the loop plays in turns and the voice still lands", async ({ page }) => {
+    const r = await runLoop(page, "s2-solfege-chords", { bleedDb: BLEED_DBFS, cents: 0, sing: true, throughCheck: true }, 22);
+    expect(r.guard, `the check: ${JSON.stringify(r)}`).toBe("unchecked");
+    expect(r.reason).toBe("unsure");
+    expect(r.turns, "an unsure check plays in turns").toBe(true);
+    expect(r.note).toBe("unsure");
+    expect(r.landed, `notes landed on pitch: ${JSON.stringify(r)}`).toBeGreaterThanOrEqual(1);
+  });
+});
+
+/** Open `ex` with the fake microphone and press Start; the page, once the take is live. */
+async function startWith(page, ex, scenario) {
+  const [fn, arg] = fakeMic(scenario);
+  await page.addInitScript(fn, arg);
+  await page.goto(BASE + "/?e2e", { waitUntil: "domcontentloaded" });
+  await page.waitForFunction(() => !!window.VTApp?.openExercise);
+  await page.evaluate((id) => window.VTApp.openExercise(id), ex);
+  await expect(page.locator("#view-exercise")).toHaveClass(/active/);
+  await page.locator("#btn-practice-start").click();
+  await page.waitForFunction(() => !!window.__micOn && !!window.VTPiano?.loopActive, null, { timeout: 15000 });
+}
+
+test.describe("the room on screen: the check's note, the setup guide, the iPhone question", () => {
+  test.describe.configure({ timeout: 60000 });
+
+  test("the note says the loop is in turns, ✕ keeps only whose turn it is, and Prepara tu espacio opens the guide", async ({ page }) => {
+    await startWith(page, "s2-solfege-chords", { bleedDb: BLEED_DBFS, cents: 0, sing: false });
+    const note = page.locator("#bleed-note");
+    await expect(note).toBeVisible();
+    await expect(note).toHaveAttribute("data-kind", "bleed");
+    // Both words come up as the turns go by
+    const turn = page.locator("#bleed-turn");
+    await expect(turn).toHaveText("Escucha", { timeout: 8000 });
+    await expect(turn).toHaveText("Tu turno", { timeout: 8000 });
+    await page.locator("#btn-bleed-close").click();
+    await expect(note).toHaveClass(/is-compact/);
+    await expect(page.locator("#bleed-text")).toBeHidden();
+    await expect(turn).toBeVisible();
+    // Folded, it keeps clear of the chord and mode menus (wrong: over "Acordes", first aesthetic pass)
+    const menus = await page.evaluate(() => {
+      const n = document.getElementById("bleed-note").getBoundingClientRect();
+      return ["sel-progression", "sel-play-mode"].map((id) => {
+        const r = document.getElementById(id).getBoundingClientRect();
+        return { id, shown: r.width > 0, clear: n.top >= r.bottom || n.bottom <= r.top || n.left >= r.right || n.right <= r.left };
+      });
+    });
+    expect(menus.every((m) => m.shown), `control: both menus are on the stage ${JSON.stringify(menus)}`).toBe(true);
+    expect(menus.every((m) => m.clear), `the folded note over a menu ${JSON.stringify(menus)}`).toBe(true);
+    // "?" brings the explanation back, with the way to the guide
+    await page.locator("#btn-bleed-more").click();
+    await expect(note).not.toHaveClass(/is-compact/);
+    await expect(page.locator("#bleed-text")).toBeVisible();
+    await page.locator("#btn-bleed-setup").click();
+    const guide = page.locator("#space-guide");
+    await expect(guide).toHaveAttribute("open", "");
+    // Unfolded with "Pasos y consejos" around it, on screen, its title focused
+    await expect(guide.locator("li").first()).toBeVisible();
+    await expect(guide.locator("summary")).toBeInViewport();
+    await expect(guide.locator("summary")).toBeFocused();
+    await expect(guide.locator("li")).toHaveCount(5);
+    await expect(guide).toContainText("15–20 cm");
+    await expect(guide).toContainText("a la mitad o menos");
+    await expect(guide).toContainText("No cantes por encima del ruido");
+  });
+
+  test("Comprobar de nuevo checks the room again: earphones plugged in, the loop plays along", async ({ page }) => {
+    await startWith(page, "s2-solfege-chords", { bleedDb: BLEED_DBFS, cents: 0, sing: false });
+    await expect(page.locator("#bleed-note")).toHaveAttribute("data-kind", "bleed");
+    // Wired earphones: the microphone no longer hears the piano
+    await page.evaluate(() => {
+      window.VTPiano.master.disconnect();
+      window.__mic.tapTimer && clearInterval(window.__mic.tapTimer);
+    });
+    await page.locator("#btn-bleed-retry").click();
+    await page.waitForFunction(() => window.VTNoiseGuard.bleed.status === "clear" && window.VTPiano.loopActive, null, { timeout: 15000 });
+    expect(await page.evaluate(() => window.VTPiano.turns)).toBe(false);
+    await expect(page.locator("#bleed-note")).toBeHidden();
+  });
+
+  // The take goes live when the loop starts, after the check: an option
+  // changed during the check is hot-applied to nothing, so the loop must read
+  // the options as they are then. Wrong: the loop plays the mode chosen
+  // before the check while the menu shows the other one.
+  test("a play mode chosen during the check is the loop's mode", async ({ page }) => {
+    const [fn, arg] = fakeMic({ bleedDb: null, cents: 0, sing: false });
+    await page.addInitScript(fn, arg);
+    await page.goto(BASE + "/?e2e", { waitUntil: "domcontentloaded" });
+    await page.waitForFunction(() => !!window.VTApp?.openExercise);
+    await page.evaluate((id) => window.VTApp.openExercise(id), "s2-solfege-chords");
+    await page.evaluate(() => {
+      const P = window.VTPiano;
+      const play = P.playProgression.bind(P);
+      window.__played = [];
+      P.playProgression = (id, o) => {
+        window.__played.push({ oneNote: !!o?.oneNote, loop: !!o?.loop });
+        return play(id, o);
+      };
+    });
+    const before = await page.locator("#sel-play-mode").inputValue();
+    const other = before === "chords" ? "oneNote" : "chords";
+    await page.locator("#btn-practice-start").click();
+    await page.waitForFunction(() => window.VTNoiseGuard.bleed.status === "checking", null, { timeout: 10000 });
+    await page.selectOption("#sel-play-mode", other);
+    await page.waitForFunction(() => window.VTPiano.loopActive, null, { timeout: 10000 });
+    const played = await page.evaluate(() => window.__played.filter((p) => p.loop));
+    expect(played.length, "control: the loop started").toBeGreaterThanOrEqual(1);
+    expect(played[0].oneNote, `the loop plays ${other}`).toBe(other === "oneNote");
+  });
+
+  test("the guide's piano lines show only where a piano plays", async ({ page }) => {
+    await page.goto(BASE + "/?e2e", { waitUntil: "domcontentloaded" });
+    await page.waitForFunction(() => !!window.VTApp?.openExercise);
+    await page.evaluate(() => window.VTApp.openExercise("s2-solfege-chords"));
+    const guide = page.locator("#space-guide");
+    // Folded inside "Pasos y consejos", which the exercise opens folded
+    await expect(guide).toBeHidden();
+    await page.locator("#btn-toggle-guide").click();
+    await expect(guide).toBeVisible();
+    await expect(guide).not.toHaveAttribute("open", "");
+    await guide.locator("summary").click();
+    await expect(guide.locator("li:visible")).toHaveCount(5);
+    await page.evaluate(() => window.VTApp.openExercise("v1-diction"));
+    await page.locator("#btn-toggle-guide").click();
+    await expect(guide).toBeVisible();
+    await guide.evaluate((d) => (d.open = true));
+    await expect(guide.locator("li:visible")).toHaveCount(3);
+    await expect(guide.locator('[data-i18n="noise.setupVolume"]')).toBeHidden();
+  });
+});
+
+test.describe("iPhone: can you hear the piano?", () => {
+  test.use({ userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1" });
+  test.describe.configure({ timeout: 60000 });
+
+  test("asked once a visit when the piano and the microphone start; 'No lo oigo' says what to do, never louder", async ({ page }) => {
+    await startWith(page, "s2-solfege-chords", { bleedDb: null, cents: 0, sing: false });
+    const card = page.locator("#ios-hear");
+    await expect(card).toBeVisible();
+    await expect(page.locator("#ios-hear-text")).toHaveText("¿Oyes el piano?");
+    await page.locator("#btn-ios-no").click();
+    await expect(page.locator("#ios-hear-text")).toContainText("auriculares con cable");
+    await expect(page.locator("#ios-hear-text")).toContainText("actualiza iOS");
+    await expect(page.locator("#ios-hear-text")).not.toContainText(/sube|volumen/i);
+    await page.locator("#btn-ios-ok").click();
+    await expect(card).toBeHidden();
+    // A second take: not asked again
+    await page.locator("#btn-practice-stop").click();
+    await page.locator("#btn-practice-start").click();
+    await page.waitForFunction(() => !!window.VTPiano?.loopActive, null, { timeout: 15000 });
+    await expect(card).toBeHidden();
+  });
+
+  // Wrong (first aesthetic pass): on a 390 px phone the question and the
+  // room's note were both open, the question over Stop and the note over the
+  // chord menus, most of the stage under two cards; on a phone on its side
+  // (740x360) an open card reached the bottom rail.
+  /** Stop is the top element at its centre, and no open card reaches down into the bottom rail (Stop, MIC, octave, piano). */
+  const stopFree = (page) =>
+    page.evaluate(() => {
+      const b = document.getElementById("btn-practice-stop").getBoundingClientRect();
+      const top = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
+      const onTop = !!top && (top.id === "btn-practice-stop" || !!top.closest("#btn-practice-stop"));
+      const rail = document.getElementById("hud-bottom-rail").getBoundingClientRect();
+      const cards = ["ios-hear", "bleed-note"].map((id) => document.getElementById(id)).filter((c) => c && !c.hidden);
+      return onTop && cards.length > 0 && cards.every((c) => c.getBoundingClientRect().bottom <= rail.top + 1);
+    });
+  for (const vp of [
+    { width: 390, height: 844 },
+    { width: 740, height: 360 }
+  ]) {
+    test(`${vp.width}x${vp.height}, the piano in the microphone: one card at a time, and Stop is never under one`, async ({ page }) => {
+      await page.setViewportSize(vp);
+      await startWith(page, "s2-solfege-chords", { bleedDb: BLEED_DBFS, cents: 0, sing: false });
+      const card = page.locator("#ios-hear");
+      const note = page.locator("#bleed-note");
+      await expect(card).toBeVisible();
+      await expect(note, "the room's note waits for the answer").toBeHidden();
+      expect(await stopFree(page), "Stop under the iPhone question").toBe(true);
+      await page.locator("#btn-ios-no").click();
+      expect(await stopFree(page), "Stop under the iPhone answer").toBe(true);
+      await page.locator("#btn-ios-ok").click();
+      await expect(card).toBeHidden();
+      await expect(note).toBeVisible();
+      await expect(note).toHaveAttribute("data-kind", "bleed");
+      expect(await stopFree(page), "Stop under the room's note").toBe(true);
+    });
+  }
+});
+
+test("not an iPhone: the question is never asked", async ({ page }) => {
+  test.setTimeout(60000);
+  await startWith(page, "s2-solfege-chords", { bleedDb: null, cents: 0, sing: false });
+  await page.waitForTimeout(500);
+  await expect(page.locator("#ios-hear")).toBeHidden();
+});

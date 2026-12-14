@@ -574,7 +574,9 @@ export const MUTANTS = {
     ["NGU15 the take does not tell the pitch picture which frames it took out", "js/app.js", "      state.pitchViz.pushFrame(frame.voiceFreq, frame.targetFreq, { pianoTurn: !!frame.pianoTurn });", "      state.pitchViz.pushFrame(frame.voiceFreq, frame.targetFreq);", "nobody singing"],
     ["NGU16 the pitch picture scores the engine's reading in a frame the take took out", "js/pitch-visualizer.js", "      const f = pianoTurn ? null : this._scoreableExternalPitch(voiceFreq);", "      const f = this._scoreableExternalPitch(voiceFreq);", "nobody singing"],
     // The merge train's question on the live check: the seconds sung before its verdict count for nothing
-    ["NGU17 the check's frames reach the mode and the picture while no loop plays yet", "js/app.js", '    if (G.creditable(P) || !(P?.loopActive || G.status === "checking")) return frame;', "    if (G.creditable(P) || !P?.loopActive) return frame;", "earns nothing before the verdict"]
+    ["NGU17 the check's frames reach the mode and the picture while no loop plays yet", "js/app.js", '    if (G.creditable(P) || !(P?.loopActive || G.status === "checking")) return frame;', "    if (G.creditable(P) || !P?.loopActive) return frame;", "earns nothing before the verdict"],
+    // #104's CI on b1bbf67: the room's note stayed over the sound-paused banner, its buttons under "Restore sound"
+    ["NGU18 the room's note stays over the sound-paused banner", "css/styles.css", "#sound-blocked:not([hidden]) ~ #bleed-note,\n#sound-blocked:not([hidden]) ~ #ios-hear {\n  display: none;\n}\n", "", "one card at a time"]
   ].map(([name, file, from, to, grep]) => ({
     name,
     file,

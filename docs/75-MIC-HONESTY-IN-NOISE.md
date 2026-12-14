@@ -172,8 +172,8 @@ narrow ones (they are at 48 kHz).
   a changed option's loop or a ▶ pass playing over the check's note, and the
   iPhone question opening during the check, either side of the hand-off
   that keeps a taken-out frame off the pitch picture, and the check's own
-  frames let through while no loop plays yet. 17 mutants, 17 killed (13 s
-  each locally).
+  frames let through while no loop plays yet, and the room's note over the
+  sound-paused banner. 18 mutants, 18 killed (13 s each locally).
 - Moved from the browser set to Node: the chord picture laid out without the
   turn and the chord lost as the loop goes into turns both survived the
   browser run. The on-pitch voice follows the app's own target, so it lands
@@ -266,6 +266,17 @@ the change, not a flake (rerun alone, same result):
   fake microphone now keeps the check's silence, and its `hears` waits for
   the check before it asserts the loop. NGU11–14 and the re-anchored MK79,
   MK83 and NGU6 turn the new tests red.
+- **The room's note over the sound-paused banner** (#104's CI on
+  `b1bbf67`: three `safari-mobile-recovery` tests that pass on main). The
+  note took the stage's card place with the iPhone question, one at a
+  time, but the banner was left out: at 320×568 and 568×320 its buttons
+  sat under the banner, and with the stage scrolled under the header the
+  note's text lay over "Restore sound". Without a fix two tests fail every
+  run and the third 3 of 3 here. While the sound is paused the banner is
+  the one thing to do and no piano sounds, so the note and the iPhone
+  card wait under it, in CSS, however the banner was raised (a test sets
+  its `hidden` directly). The noise-bleed card test now raises the banner
+  over the note (NGU18).
 - **The pitch picture scored the piano** (found by Codex reviewing #111,
   traced by the score-integrity thread). `pianoTakenOut` handed the picture
   frames with no pitch, but `pushFrame` scores the engine's own reading

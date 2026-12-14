@@ -55,20 +55,21 @@ function fakeMic({ bleedDb, cents, sing, throughCheck = false }) {
       for (let n = 1; n <= harmonics; n++) sum += 1 / (n * n);
       const voiceGain = Math.pow(10, voiceDb / 20) / Math.sqrt(sum / 2);
       // What the take holds as the check gives its verdict: nothing of the seconds before it may count
+      const held = (status) => {
+        const mode = window.VTApp.getState().modeInstance;
+        const viz = window.VTGetPitchViz();
+        return {
+          status,
+          why: window.VTNoiseGuard.bleed.result?.why || "",
+          acc: mode.state.gate ? mode.state.gate.acc : null,
+          landed: mode.state.landed ?? null,
+          voicedMs: viz ? Math.round(viz.voicedMs || 0) : null
+        };
+      };
       let sawCheck = false;
       const atVerdict = (status) => {
         if (status === "checking") sawCheck = true;
-        if (status === "checking" || !sawCheck || M.atVerdict) return;
-        const st = window.VTApp?.getState?.();
-        const gate = st?.modeInstance?.state?.gate;
-        const viz = window.VTGetPitchViz?.();
-        M.atVerdict = {
-          status,
-          why: window.VTNoiseGuard.bleed.result?.why || "",
-          acc: gate ? gate.acc : null,
-          landed: st?.modeInstance?.state?.landed ?? null,
-          voicedMs: viz ? Math.round(viz.voicedMs || 0) : null
-        };
+        else if (sawCheck && !M.atVerdict) M.atVerdict = held(status);
       };
       const build = () => {
         window.VTNoiseGuard?.bleed?.on?.(atVerdict);
@@ -523,6 +524,27 @@ test.describe("iPhone: can you hear the piano?", () => {
       const cards = ["ios-hear", "bleed-note"].map((id) => document.getElementById(id)).filter((c) => c && !c.hidden);
       return onTop && cards.length > 0 && cards.every((c) => c.getBoundingClientRect().bottom <= rail.top + 1);
     });
+  /** "Restore sound" is the top element at its centre. */
+  const restoreOnTop = (page) =>
+    page.evaluate(() => {
+      const b = document.getElementById("btn-sound-resume").getBoundingClientRect();
+      const top = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
+      return !!top && (top.id === "btn-sound-resume" || !!top.closest("#btn-sound-resume"));
+    });
+  /**
+   * The sound paused: its banner and "Restore sound" are the one thing to do,
+   * and the room's note waits under it, however the banner was raised (here:
+   * its `hidden` set directly, as safari-mobile-recovery does). Wrong (#104's
+   * CI on b1bbf67): the note over the banner, its text over "Restore sound"
+   * (NGU18).
+   */
+  async function noteWaitsUnderSoundBanner(page, note) {
+    await page.evaluate(() => (document.getElementById("sound-blocked").hidden = false));
+    await expect(note, "the room's note waits under the sound banner").toBeHidden();
+    expect(await restoreOnTop(page), "Restore sound is on top").toBe(true);
+    await page.evaluate(() => (document.getElementById("sound-blocked").hidden = true));
+    await expect(note, "and comes back with the sound").toBeVisible();
+  }
   for (const vp of [
     { width: 390, height: 844 },
     { width: 740, height: 360 }
@@ -542,6 +564,7 @@ test.describe("iPhone: can you hear the piano?", () => {
       await expect(note).toBeVisible();
       await expect(note).toHaveAttribute("data-kind", "bleed");
       expect(await stopFree(page), "Stop under the room's note").toBe(true);
+      await noteWaitsUnderSoundBanner(page, note);
     });
   }
 });

@@ -2005,6 +2005,9 @@ voiced on s2 with nobody singing). The take now tells it which frames it
 took out (NGU15, NGU16). Asked by the merge train: a voice sung through
 the check in a noisy room holds nothing as the verdict lands (the picture
 0 ms voiced; 1613 ms with NGU17, the check's frames let through).
+#104's CI found the room's note over the sound-paused banner, its text over
+"Restore sound" (three safari-mobile-recovery tests that pass on main); the
+note and the iPhone card now wait under the banner (NGU18).
 marketing-claims' fake microphone now keeps the check's silence, and its
 `hears` waits for the check before it asserts the loop.
 

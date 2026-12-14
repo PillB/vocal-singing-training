@@ -231,7 +231,9 @@ test("taking Pro back needs a reason, which is logged under the person with any 
   const granted = await give(env, boss.token, { email: "friend@example.test", days: 30 }, NOW + 10);
   const grantId = granted.body.grant.id;
 
-  for (const reason of [undefined, "", "  ", "no"]) {
+  // "  ab  " is six characters before the trim and two after; "\u{1F600}a" is
+  // two characters a person sees and three UTF-16 units. Both are too short.
+  for (const reason of [undefined, "", "  ", "no", "  ab  ", "\u{1F600}a"]) {
     const res = await call(req("POST", "/v1/admin/grants/revoke", { token: boss.token, body: { grantId, reason } }), env, { now: NOW + 20 });
     assert.deepEqual([res.status, res.body.reason], [400, "reason_required"], `reason ${JSON.stringify(reason)}`);
   }
@@ -239,7 +241,7 @@ test("taking Pro back needs a reason, which is logged under the person with any 
   assert.equal(still.revoked_at, null, "a refused revoke leaves the grant live");
 
   const done = await call(
-    req("POST", "/v1/admin/grants/revoke", { token: boss.token, body: { grantId, reason: "asked by ana@example.com to stop" } }),
+    req("POST", "/v1/admin/grants/revoke", { token: boss.token, body: { grantId, reason: "  asked by ana@example.com to stop  " } }),
     env,
     { now: NOW + 30 }
   );
@@ -393,7 +395,72 @@ test("two identical requests that race both see one grant", async () => {
   assert.notEqual(theirs.body.grant.id, first.body.grant.id);
 });
 
+test("a requestId that is present but malformed is refused, so it cannot pass for a missing one", async () => {
+  // Wrong behaviour: a key the worker cannot use is quietly dropped, so the
+  // retry it was sent to stop makes a second grant. A missing key (an older
+  // page) still works.
+  const env = freshEnv();
+  const boss = await admin(env, NOW);
+  for (const requestId of ["abc", "x".repeat(81), "has space 123", 12345678]) {
+    const res = await give(env, boss.token, { email: "friend@example.test", days: 30, requestId }, NOW + 10);
+    assert.deepEqual([res.status, res.body.reason], [400, "bad_request_id"], `requestId ${JSON.stringify(requestId)}`);
+  }
+  assert.equal((await env.DB.prepare("SELECT COUNT(*) AS n FROM grants").first()).n, 0, "no grant from a refused key");
+  const none = await give(env, boss.token, { email: "friend@example.test", days: 30 }, NOW + 20);
+  assert.equal(none.status, 200, `control: no key at all still gives Pro: ${JSON.stringify(none.body)}`);
+  const page = await give(env, boss.token, { email: "friend@example.test", days: 30, requestId: "r-mbx2k9-a1b2c3d4e5" }, NOW + 30);
+  assert.equal(page.status, 200, "control: the page's fallback key is accepted");
+});
+
+test("a gift starts at a first sign-in by emailed code too", async () => {
+  // Wrong behaviour: only the Google route starts waiting gifts, so a friend
+  // who signs in by code keeps a gift whose month began when it was typed.
+  const env = freshEnv();
+  const boss = await admin(env, NOW);
+  const gift = await give(env, boss.token, { email: "bycode@example.test", days: 30 }, NOW + 10);
+  const firstAt = NOW + 40 * DAY;
+  await byEmail(env, "bycode@example.test", firstAt);
+  const row = await env.DB.prepare("SELECT starts_at, ends_at FROM grants WHERE id = ?1").bind(gift.body.grant.id).first();
+  // The code is verified one second after it is asked for (byEmail).
+  assert.deepEqual([row.starts_at, row.ends_at], [firstAt + 1, firstAt + 1 + 30 * DAY]);
+});
+
 // -------------------------------------------------- switching accounts off
+
+test("switching an account off is one batch: if ending the sessions fails, the account stays on", async () => {
+  // Wrong behaviour: the stamp and the session ends are written apart, so a
+  // failure between them leaves an account marked off whose sessions still
+  // work, and the page reports it switched off.
+  const env = freshEnv();
+  const member = await byEmail(env, "member@example.test", NOW);
+  const boss = await admin(env, NOW + 10);
+  let faulted = false;
+  const failing = {
+    ...env,
+    DB: {
+      prepare: (sql) => {
+        if (/^UPDATE sessions SET revoked_at = \?2 WHERE account_id = \?1/.test(sql)) {
+          const broken = { bind: () => broken, run: async () => { faulted = true; throw new Error("D1 fault"); } };
+          return broken;
+        }
+        return env.DB.prepare(sql);
+      },
+      batch: (list) => env.DB.batch(list),
+      exec: (sql) => env.DB.exec(sql)
+    }
+  };
+  let status = 0;
+  try {
+    status = (await call(req("POST", "/v1/admin/accounts/disable", { token: boss.token, body: { email: "member@example.test", reason: "shared their login" } }), failing, { now: NOW + 20 })).status;
+  } catch {
+    status = 500;
+  }
+  assert.equal(faulted, true, "control: the session statement ran and failed");
+  assert.notEqual(status, 200, "a half-done switch is not reported as done");
+  const account = await env.DB.prepare("SELECT disabled_at FROM accounts WHERE email = ?1").bind("member@example.test").first();
+  assert.equal(account.disabled_at, null, "the stamp rolled back with the failed session update");
+  assert.equal((await call(req("GET", "/v1/me", { token: member.token }), env, { now: NOW + 30 })).status, 200);
+});
 
 test("switching an account off ends its sessions; an admin cannot switch off their own; switching on lets them back", async () => {
   // Wrong behaviour: "disable" stamps the account but leaves its sessions, so

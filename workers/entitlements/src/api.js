@@ -1121,7 +1121,11 @@ export async function handleAdminCreateGrant(request, env, deps) {
   if (!asked.ok) {
     return json({ ok: false, reason: "bad_days" }, 400, cors);
   }
-  const requestId = readRequestId(parsed.body.requestId);
+  const key = readRequestId(parsed.body.requestId);
+  if (!key.ok) {
+    return json({ ok: false, reason: "bad_request_id" }, 400, cors);
+  }
+  const requestId = key.id;
   const earlier = await grantForRequest(env.DB, admin.account.id, requestId);
   if (earlier) {
     return giveAnswer(env, deps, earlier, at, { repeated: true });

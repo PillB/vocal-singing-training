@@ -59,22 +59,29 @@ export function scrubEmails(text) {
  * @returns {{ok: boolean, reason?: string}} The trimmed, scrubbed reason.
  */
 export function readReason(value) {
+  // Counted in characters as a person sees them (code points), so an emoji is
+  // one character, not two, and a cut never splits one in half.
   const text = typeof value === "string" ? value.trim() : "";
-  if (text.length < REASON_MIN) {
+  if (Array.from(text).length < REASON_MIN) {
     return { ok: false };
   }
-  return { ok: true, reason: scrubEmails(text).slice(0, REASON_MAX) };
+  return { ok: true, reason: Array.from(scrubEmails(text)).slice(0, REASON_MAX).join("") };
 }
 
 /**
  * Read an optional idempotency key: 8 to 80 characters of letters, digits,
- * dash or underscore. Anything else counts as absent rather than an error, so
- * an older page that sends none keeps working.
+ * dash or underscore. A missing key is allowed, so an older page that sends
+ * none keeps working. A key that is present but malformed is refused: taking
+ * it for absent would make a second grant on the retry it was sent to stop.
  * @param {unknown} value Raw `requestId`.
- * @returns {string} The key, or "".
+ * @returns {{ok: boolean, id: string}} The key ("" when absent), or not ok.
  */
 export function readRequestId(value) {
-  return typeof value === "string" && /^[A-Za-z0-9_-]{8,80}$/.test(value) ? value : "";
+  if (value === undefined || value === null || value === "") {
+    return { ok: true, id: "" };
+  }
+  const valid = typeof value === "string" && /^[A-Za-z0-9_-]{8,80}$/.test(value);
+  return valid ? { ok: true, id: value } : { ok: false, id: "" };
 }
 
 /**

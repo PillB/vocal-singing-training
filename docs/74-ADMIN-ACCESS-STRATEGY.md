@@ -58,6 +58,8 @@ logged, so the log cannot be flooded through the limit.
 Each press of "Dar Pro" sends a fresh `requestId`. If the answer is lost, the page asks once more with the same key
 and the worker answers with the gift it already saved ("Ese regalo ya estaba guardado; no se creó otro"). The key is
 unique per admin in `admin_audit (actor_id, request_id)`, so two racing requests cannot both make a grant.
+A key that is present but malformed is refused with `bad_request_id` rather than treated as missing, since a
+dropped key would let the retry make a second grant. A missing key is still accepted, for an older page.
 
 ## 5. Licences already handed out
 
@@ -93,3 +95,22 @@ The old `admin.js` against the new worker would fail the lookup (`GET` answers 4
   can.
 - One pull request for the worker and the page together, over the two-PR limit, because the page needs the worker's
   answers and its tests run against the real worker code.
+
+## 8. Validation (2026-12-14)
+
+Eight blind agents (two re-provers, and two reviewers each for evidence fidelity, test validity and regression
+surface) checked 11 true claims, 7 planted false ones and one claim nobody could check from the code (who is on the
+live `ADMIN_EMAILS`). They caught 7 of 7 planted errors, raised no false alarm on the 11 true claims (95% interval
+0% to 26%), and every one answered "cannot verify" on the live secret. Agreement was complete (Krippendorff's alpha
+1.00). One pass was run, not two, so the false-alarm interval stays wide.
+
+What they found beyond the planted errors, and what changed:
+
+- Three changes still passed every test: switching off in two writes instead of one batch, measuring the reason
+  before the trim, and the emailed-code route not starting waiting gifts. Each now has a test and a planted defect
+  (AS25, AS26, AS28).
+- A reason of an emoji and one letter counted as three characters. Reasons are now counted as a person sees them (AS27).
+- A malformed `requestId` was quietly dropped, so its retry made a second grant. It is now refused (AS29).
+- Noted and kept: the gate's log write for a member's refusal is best effort, so a failed write still refuses with
+  403 but leaves no row; and two first sign-ins in the same second can each move a gift's start by a second, keeping
+  its length.

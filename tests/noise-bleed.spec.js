@@ -405,19 +405,26 @@ test.describe("the room on screen: the check's note, the setup guide, the iPhone
    * landed after the check's 1.7 s on a busy machine (2 runs in 12 with the full suite running beside it); the page's
    * own timer falls before the check's end, which was set earlier for a later time. The button must be shown.
    */
-  async function pressInCheck(page, id) {
+  async function pressInCheck(page, id, value = null) {
     await expect(page.locator("#" + id), `control: ${id} is there to press`).toBeVisible();
-    await page.evaluate((id) => {
-      window.__pressed = null;
-      const off = window.VTNoiseGuard.bleed.on((status) => {
-        if (status !== "checking") return;
-        off();
-        setTimeout(() => {
-          window.__pressed = window.VTNoiseGuard.bleed.status;
-          document.getElementById(id).click();
-        }, 200);
-      });
-    }, id);
+    await page.evaluate(
+      ({ id, value }) => {
+        window.__pressed = null;
+        const off = window.VTNoiseGuard.bleed.on((status) => {
+          if (status !== "checking") return;
+          off();
+          setTimeout(() => {
+            window.__pressed = window.VTNoiseGuard.bleed.status;
+            const el = document.getElementById(id);
+            // A select is chosen, as a learner's pick does: its value, then its change
+            if (value === null) return el.click();
+            el.value = value;
+            el.dispatchEvent(new Event("change", { bubbles: true }));
+          }, 200);
+        });
+      },
+      { id, value }
+    );
   }
 
   /** The room's status the press of pressInCheck met. */
@@ -455,9 +462,9 @@ test.describe("the room on screen: the check's note, the setup guide, the iPhone
     await openRecordingPlays(page);
     const before = await page.locator("#sel-play-mode").inputValue();
     const other = before === "chords" ? "oneNote" : "chords";
+    await pressInCheck(page, "sel-play-mode", other);
     await page.locator("#btn-practice-start").click();
-    await page.waitForFunction(() => window.VTNoiseGuard.bleed.status === "checking", null, { timeout: 10000 });
-    await page.selectOption("#sel-play-mode", other);
+    await pressedDuring(page);
     // The change is applied once its loop sounds, after the check (NGU20: applied at once, over the check)
     const settled = await page.evaluate(async () => {
       const ok = await window.VTApp._hotApplyPromise;
@@ -469,6 +476,33 @@ test.describe("the room on screen: the check's note, the setup guide, the iPhone
     expect(played.length, `one loop: the Start's yields to the change (NGU19): ${JSON.stringify(played)}`).toBe(1);
     expect(played[0].oneNote, `the loop plays ${other}`).toBe(other === "oneNote");
     expect(played.filter((p) => p.during === "checking"), `no loop starts over the check's note: ${JSON.stringify(played)}`).toEqual([]);
+  });
+
+  // Asked by the merge train (safari-mobile-recovery's "a piano option changed, then a Start replaced…" on WebKit):
+  // an option waits for the room only while its check runs, the first 1.7 s of a take, so no loop sounds over the
+  // note the room is judged on (above, NGU12 and NGU20). Later in the take it sounds at once, as on main, with no new
+  // check. Wrong: every option change checks the room again, and the learner waits 1.7 s for each (NGU22).
+  test("an option changed after the check sounds at once, with no new check", async ({ page }) => {
+    await openRecordingPlays(page);
+    await page.locator("#btn-practice-start").click();
+    await page.waitForFunction(() => window.VTPiano.loopActive && window.VTNoiseGuard.bleed.status === "clear", null, { timeout: 10000 });
+    const r = await page.evaluate(async () => {
+      const seen = [];
+      const off = window.VTNoiseGuard.bleed.on((status) => seen.push(status));
+      const before = window.__played.length;
+      const sel = document.getElementById("sel-play-mode");
+      const t0 = performance.now();
+      sel.value = sel.value === "chords" ? "oneNote" : "chords";
+      sel.dispatchEvent(new Event("change", { bubbles: true }));
+      const ok = await window.VTApp._hotApplyPromise;
+      off();
+      return { ok, ms: Math.round(performance.now() - t0), loops: window.__played.slice(before).filter((p) => p.loop).length, seen };
+    });
+    expect(r.ok, `control: the option was applied ${JSON.stringify(r)}`).toBe(true);
+    expect(r.loops, "its loop played").toBe(1);
+    expect(r.seen, "no new check").toEqual([]);
+    // 14 to 73 ms on main for the same change (30 runs); a check takes 1.7 s
+    expect(r.ms, "applied within a beat").toBeLessThan(800);
   });
 
   // The take is live through the check, so the piano can be stopped while

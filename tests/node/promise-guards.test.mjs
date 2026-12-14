@@ -88,6 +88,14 @@ export const EGRESS = {
     "loadGoogleScript › createElement:script": [1, "Google's sign-in button, loaded when the account panel asks for it"],
     "loadGoogleScript › set:src": [1, "the same script's fixed address"]
   },
+  "js/admin-complaints.js": {
+    "load › VTAccount.request": [1, "the admin window's page of the Libro de Reclamaciones (GET), for the owner's account only"],
+    "press › VTAccount.request": [1, "the owner's answer to a Hoja, sent to the worker that records it, admin only"],
+    "resend › VTAccount.request": [1, "asks the worker to email a Hoja's copy to its consumer again, admin only"],
+    "exportAll › VTAccount.request": [1, "every page of the book (GET), for the owner's backup outside Cloudflare, admin only"],
+    "exportAll › set:href": [1, "that backup, downloaded from a blob: address on the device"],
+    "downloadLink a › set:href": [1, "one Hoja as text, downloaded from a blob: address on the device"]
+  },
   "js/admin-layouts.js": {
     "load › VTAccount.request": [1, "the admin window's layout counts (GET)"],
     "loadGlance › VTAccount.request": [2, "the admin window's health and layout glance (GET)"]
@@ -132,6 +140,13 @@ export const EGRESS = {
   },
   "js/boot-head.js": { "(top) › navigate": [1, "out of a frame another site put the page in"] },
   "js/frame-guard.js": { "(top) › navigate": [1, "out of a frame another site put the page in"] },
+  "js/libro.js": {
+    "post › fetch": [1, "the Hoja de Reclamación the consumer chose to file, to the worker's /v1/complaints; their own words, never a take"],
+    "applyEnglish › set:href": [1, "the privacy page's English section on complaints, a fixed address"],
+    "showErrors › set:href": [1, "the error summary's links to the fields on this page (#id)"],
+    "failed › set:href": [1, "a mailto: to the provider's complaints address the page states, when the worker could not take the Hoja: the consumer's own mail app sends it, if they choose"],
+    "setCopy › set:href": [1, "the consumer's copy of the Hoja, downloaded from a blob: address on the device"]
+  },
   "js/license.js": { "postJson › fetch": [1, "a licence key checked with the worker"] },
   "js/modes/class-kit.js": {
     "selfAssessHtml › html:input": [2, "the class lessons' two discomfort boxes, no address"]
@@ -141,6 +156,10 @@ export const EGRESS = {
     "renderBar › setAttribute:href": [1, "the consent bar's link to the privacy page"]
   },
   "js/reminders.js": { "downloadIcs › set:href": [1, "the calendar file the visitor downloads, from a blob: address"] },
+  "js/runtime-loader.js": {
+    "fetchRuntime › createElement:script": [1, "the exercise runtime, this site's own js/bundles/practice.js, fetched once the app is ready or an exercise is opened"],
+    "fetchRuntime › set:src": [1, "its address, read from the page's own <template id=\"vt-lazy-practice\">: a same-site file, nothing of the visitor in it"]
+  },
   "js/reports.js": {
     "mineSection button › VTAccount.request": [1, "the visitor's own bug reports (GET)"],
     "send › VTAccount.request": [1, "a bug report the visitor typed and pressed send on"]
@@ -155,6 +174,10 @@ export const EGRESS = {
     "flush › VTAccount.request": [1, "the same, on the way out of the page"]
   },
   "js/tour.js": { "render › set:href": [1, "a link to the guide"] },
+  "js/voice-finder.js": {
+    "loadCalibration › fetch": [1, "the voice-type finder's anchors, asked once a page when it opens: a GET with no id, no cookie and nothing of the voice (docs/66 §17)"],
+    "teachHtml › html:input": [1, "the hidden field under the teacher question that only a form-filling script fills: in no form, so nothing submits it, and its value is read only to send nothing (sendTeach)"]
+  },
   "js/voice-share.js": {
     "preview › createElement:img": [1, "the voice-type share image shown on the page, from its blob: address, on the device"],
     "preview › set:src": [1, "its blob: address"],
@@ -350,6 +373,7 @@ export const REVIEWED = {
 /** The files that use the account module or ask whether the visitor is signed in, and why. */
 export const SIGN_IN_FILES = {
   "js/account.js": "the account itself",
+  "js/admin-complaints.js": "the owner's admin window, its Libro de Reclamaciones",
   "js/admin-layouts.js": "the owner's admin window, its layout counts",
   "js/admin.js": "the owner's admin window",
   "js/app.js": "the account panel, the header and the checkout's need of an account",
@@ -421,7 +445,7 @@ export const PLAN_USES = {
     forgetLicence: ["VTLicense:2", "clears the licence on signing out; on a page without js/license.js (admin.html, guide.html) removes its stored key, so no tab that follows the sign-out takes it up again (QA-88, XT-1)"],
     dropPendingClaim: ["VTBilling:2", "on signing out, and only then, drops the checkout still waiting for its licence, so it is not linked to whoever signs in next: billing's own drop, or, where js/billing.js is not loaded (admin.html), its record by key (QA-91, RT3-XT-2)"],
     watchLandedLicences: ["VTBilling:2", "hears each licence billing stores, once per page, so a purchase that lands after the account answered is linked then and not on the next load; it opens nothing and never waits in front of practice"],
-    refresh: ["VTLicense:1", "asks the worker for the account and its licence again"],
+    refresh: ["VTLicense:2", "asks the worker for the account and its licence again; successful account adoption waits for initial signature verification, not practice"],
     getState: ["VTLicense:1", "the account's state: Pro when the account holds a signed licence"],
     init: ["VTLicense:1", "hands the licence its way to refresh itself"],
     followLicence: ["VTLicense:2", "a session another tab stored: hands the licence its way to refresh, as init does, and has it read storage's licence again (QA-76); a purchase claim is billing's to stop, when the record of it goes (QA-94). It runs only on another tab's sign-in or sign-out"],
@@ -486,7 +510,8 @@ export const PLAN_USES = {
     startAccountTrial: ["openAccount:1", "the account's trial: someone not signed in is sent to the panel"],
     startLocalTrial: ["VTBilling:3 trialDaysLeft:1", "the browser's own trial, for a deploy with no sign-in"],
     openBillingPortal: ["VTBilling:1 getEntitlement:1", "the pricing dialog's Manage button, and a plan button over an open subscription: the portal of the rail that bills it, or where to find it"],
-    openCreemPortal: ["VTBilling:1 openAccount:1", "a Creem subscriber's portal, asked of the worker after a press to manage it or a refused checkout; a session ended elsewhere is sent to the account"],
+    openCreemPortal: ["VTBilling:1", "a Creem subscriber's portal, asked of the worker after a press to manage it or a refused checkout; what it says when there is none is answerPortalRefusal's"],
+    answerPortalRefusal: ["openAccount:1", "why no portal opened: a session ended elsewhere is sent to the account; an account that holds a subscription somebody else paid for is told only the payer can manage it, one that paid from its own unproved address is told to prove it with an emailed code (issue61), and nothing opens"],
     exportProgress: ["VTBilling:2 openPricing:1", "the progress export is Pro's: a free visitor is shown the plans"],
     bindBillingEvents: ["VTBilling:3", "redraws when the plan changes, and the return from a checkout"],
     bindBilling: ["#btn-export-progress:1 #btn-pricing:1 #btn-value-pro:1 #value-banner-cta:1 VTBilling:1 openPricing:2", "binds the header's Pro button, the progress board's and the trial note's, and the progress export, Pro's"],
@@ -526,7 +551,7 @@ export const PLAN_USES = {
     ]
   },
   "js/license.js": {
-    "(top)": ["VTLicense:2 vt_license_held_v1:1 vt_license_v1:1", "the licence's storage keys (the one in use, and the ids held beside it, VG-110) and its export"]
+    "(top)": ["VTLicense:3 vt_license_held_v1:1 vt_license_v1:1", "the licence storage keys, export and initial verification promise; the promise does not gate practice"]
   },
   "js/practice-days.js": {
     isPro: ["VTBilling:2 isPro:2", "Pro's extra rest days for the streak"],
@@ -584,12 +609,18 @@ export const ACCOUNT_USES = {
     renderGoogleButton: ["renderGoogleButton:1", "the account itself: Google's button"],
     "renderGoogleButton.callback": ["signInWithGoogle:1", "what Google's button does when pressed"],
     signInWithGoogle: ["signInWithGoogle:1", "the account itself"],
-    refresh: ["VTLicense:1", "the account itself: asks the worker for the account and its licence again"],
+    refresh: ["VTLicense:2", "the account itself: refresh waits for initial local verification before successful adoption; a session identity recheck rejects sign-out races"],
     getState: ["VTLicense:1 signedIn:1", "the account itself: its state"],
     getSessionToken: ["getSessionToken:1", "the account itself: its session"],
     init: ["VTLicense:1", "the account itself: hands the licence its way to refresh"],
     followLicence: ["VTLicense:2", "the account itself: the licence follows the session another tab stored, as init hands it (QA-76)"],
     "(top)": ["VTAccount:1 getSessionToken:2 renderGoogleButton:2 signInWithGoogle:2 startEmailSignIn:2 vt_account_plan_v1:1 vt_account_session_v1:1 vt_pending_link_v1:1 vt_pending_links_v2:1", "the account's storage keys and its exports, with the checkouts paid while signed in that wait to be tied to the account"]
+  },
+  "js/admin-complaints.js": {
+    load: ["VTAccount:2", "the owner's admin window: a page of the Libro de Reclamaciones, asked as the owner"],
+    press: ["VTAccount:1", "the same window: the owner records an answer to a Hoja"],
+    resend: ["VTAccount:1", "the same window: the owner sends a Hoja's copy again"],
+    exportAll: ["VTAccount:1", "the same window: the owner's backup of the whole book"]
   },
   "js/admin-layouts.js": {
     load: ["VTAccount:2", "the owner's admin window: the layout counts, asked as the owner"],
@@ -615,7 +646,7 @@ export const ACCOUNT_USES = {
     openSubscriptionRail: ["VTAccount:1", "the rail this account still has a subscription open on, as /v1/me last listed it; it asks nothing, opens nothing, and a guest has none. It words the header, the home card, the pricing dialog and the account panel as on hold, never selling a second, and picks where 'Manage or cancel' goes; on the way to practice it only words the home card and holds back its offer of Pro"],
     creemPortalOffered: ["VTAccount:2 signedIn:1", "whether 'Manage or cancel' can open a Creem portal: somebody signed in, whose customer the worker asks for, and a worker that has not said no; it asks nothing, and only the Manage route, drawn or pressed, and a plan refused for an open subscription read it"],
     catchUpAccount: ["VTAccount:2 VTSync:1 signedIn:1", "the tab shown again, signed in: the account asked again and a sync at most once a minute"],
-    answerCheckout: ["openAccount:1", "a plan's press that needs an account: the pricing dialog closes and the account panel opens, the plan kept so the panel can offer to pay without one where this browser cannot sign in (VG-88); only a plan's press, in the pricing dialog or the panel's offer to pay without an account, is answered here"],
+    answerCheckout: ["VTAccount:1 openAccount:1", "a plan's press that needs an account: the pricing dialog closes and the account panel opens, the plan kept so the panel can offer to pay without one where this browser cannot sign in (VG-88); a checkout paid and not yet confirmed (issue60) asks the account again so Pro shows when it lands; only a plan's press, in the pricing dialog or the panel's offer to pay without an account, is answered here"],
     answerOpenSubscription: ["VTAccount:1", "a plan's press refused because a subscription is already open: sent to manage it, or the account asked again so the plans stop offering a second; only that refusal reaches it"],
     openPricing: ["VTAccount:2", "the pricing dialog asks the account for its sign-in methods as it opens"],
     ask: ["VTAccount:1", "the European prices: the worker's health asked once the page is idle, with no session, for a visitor whose prices wait on it (VG-85); nothing waits on it and a failure is dropped"],
@@ -664,7 +695,8 @@ export const ACCOUNT_USES = {
     watchAccountChanges: ["VTAccount:1 VTSync:2", "redraws the panel, the header and the home card when the account or its record changes"],
     startTrialFromPricing: ["VTAccount:2", "the pricing dialog's trial button: an account's trial, or the browser's own"],
     startAccountTrial: ["VTAccount:1 openAccount:1 signedIn:1", "the account's trial: someone not signed in is sent to the panel"],
-    openCreemPortal: ["#btn-manage-billing:1 VTAccount:3 getSessionToken:2 openAccount:1", "'Manage or cancel' on Creem: the worker asks Creem for this account's own portal, opened only for the session that pressed, and a session gone sends them to the account panel; only that button, a plan drawn to manage an open subscription, or a plan the worker refused for one reaches it"],
+    openCreemPortal: ["#btn-manage-billing:1 VTAccount:3 getSessionToken:2", "'Manage or cancel' on Creem: the worker asks Creem for this account's own portal, opened only for the session that pressed; only that button, a plan drawn to manage an open subscription, or a plan the worker refused for one reaches it"],
+    answerPortalRefusal: ["openAccount:1", "a Manage press with no portal: a session gone sends them to the account panel, the only way on; reached only from openCreemPortal's answer"],
     linkReturnedCheckout: ["VTAccount:1 signedIn:1", "a checkout paid while signed in is tied to the account, only on the way back from a paid checkout; nothing waits on it"],
     paintManageBilling: ["#btn-manage-billing:1", "shows the account panel's 'Manage or cancel' button only to whoever pays on a rail it can manage; it only draws"],
     bindBilling: ["#btn-manage-billing:1 #btn-start-trial:1", "binds the pricing dialog's trial button and the account panel's 'Manage or cancel'"],
@@ -692,7 +724,7 @@ export const ACCOUNT_USES = {
     "(top)": ["VTLicense:1", "the plan's exports"]
   },
   "js/license.js": {
-    "(top)": ["VTLicense:2", "the signed licence itself: its export"]
+    "(top)": ["VTLicense:3", "the signed licence itself: its export and initial verification promise, never a sign-in requirement for practice"]
   },
   "js/reminders.js": {
     planSettling: ["VTAccount:1 VTLicense:1 signedIn:1", "whether the plan may still change: a licence being checked or renewed, or an account signed in that the worker has not answered yet; it only widens which times a tell marks told, so the second time is not told again once the plan is known (QA-97). It asks nothing, opens nothing and never stands in front of practice"]
@@ -742,10 +774,15 @@ export const TRACKING_PLAN = {
   comeback: ["daysAway", "restBank"],
   experiment_expose: ["enabled", "experiment", "forced", "variant"],
   experiment_forced_view: ["enabled", "experiment", "variant"],
-  // The voice finder: counts only. Nothing it heard or named, nor which kind of result (docs/66 §12).
-  finder_done: [],
-  finder_open: [],
-  finder_share: ["how"],
+  // The voice finder: counts only. Nothing it heard or named, nor which kind of result (docs/66 §12). via is how
+  // the visit reached it: "landing" through its page to share (voz/, voice/), "app" otherwise (docs/66 §19).
+  finder_done: ["via"],
+  // The one finder event that carries what a take measured, sent only when the person presses Send under a fresh
+  // result: the type a teacher (or they) gave, who gave it, before or after seeing the result, five notes to half a
+  // semitone, and two durations (js/voice-finder.js sendTeach). The worker checks and weighs it (docs/66 §17).
+  finder_label: ["brk", "center", "high", "low", "ms", "pick", "speak", "src", "type", "when"],
+  finder_open: ["via"],
+  finder_share: ["how", "via"],
   first_track_pick: ["track"],
   first_win: ["exerciseId"],
   first_win_micro: [],

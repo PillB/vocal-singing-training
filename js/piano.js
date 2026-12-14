@@ -447,7 +447,7 @@
       this.loopActive = false;
       // A loop in turns: each note, then as long a silence for the learner (js/noise-guard.js)
       this.turns = false;
-      // When each scheduled note sounds, in context time: [{ from, to }] (see isSounding)
+      // When each scheduled note sounds, in context time: [{ from, to }] (see soundsNow)
       this._spans = [];
       this.onChordChange = null;
       this._monitor = null; // AnalyserNode on master for audibility checks
@@ -693,23 +693,39 @@
      * True while a note is actually sounding (or within `tailSec` after it),
      * for modes that must not count the piano bleeding into the mic as the
      * learner's voice. `playing` keeps every voice until stopAll(), so it
-     * can't answer this. A loop counts as sounding throughout, except a loop
-     * in turns, whose silences are the learner's: there each note's own span
-     * answers, as it does for a pass or a reference note. A pass schedules
-     * all its notes at once, so the span of the note sounding now is asked,
-     * not the end of the last one (soundingUntil).
+     * can't answer this. True from when a note is scheduled to the end of
+     * the last one, gaps included, and throughout a loop: the class lessons
+     * stop the piano on Next when it says so, and a gap in a demo must not
+     * leave the rest of it playing into the next step (soundsNow is the
+     * note-by-note answer).
      */
     isSounding(tailSec = 0.25) {
       if (!this.ctx || this.ctx.state !== "running") return false;
-      if (this.loopActive && !this.turns) return true;
+      if (this.loopActive) return true;
       // Nothing scheduled yet (or stopAll): silent, even in the context's first tailSec
       if (!this.soundingUntil) return false;
+      return this.ctx.currentTime < this.soundingUntil + tailSec;
+    }
+
+    /**
+     * Whether the piano (or a voice played through it, markSounding) sounds
+     * at this moment or within `tailSec` after a note, for the bleed check
+     * (js/noise-guard.js): a loop that plays along sounds throughout; a loop
+     * in turns, a pass and a reference note sound only during their notes,
+     * so the silences between them are the learner's. A pass schedules all
+     * its notes at once, so the span of the note sounding now is asked, not
+     * the end of the last one (soundingUntil, isSounding).
+     */
+    soundsNow(tailSec = 0.25) {
+      if (!this.ctx || this.ctx.state !== "running") return false;
+      if (this.loopActive && !this.turns) return true;
       const now = this.ctx.currentTime;
       return this._spans.some((s) => now >= s.from - 0.01 && now < s.to + tailSec);
     }
 
     /**
-     * Mark [from, to) of the context clock as sounding (see isSounding): the
+     * Mark [from, to) of the context clock as sounding (soundsNow, and
+     * isSounding through soundingUntil): the
      * piano's own notes, and any other voice the app plays through its
      * master, such as the class lessons' sung demo (js/modes/class-kit.js
      * voiceSeg). soundingUntil keeps the end of the last one.

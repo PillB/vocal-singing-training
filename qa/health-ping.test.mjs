@@ -137,3 +137,53 @@ test("CONTROL: with the repository named (GH_REPO), the same script opens the is
   assert.equal(r.status, 0, r.stderr);
   assert.ok(readFileSync(log, "utf8").split("\n").some((l) => l.startsWith("issue create")));
 });
+
+/**
+ * The probe step, run as written against a fake `curl` that answers 503 with a given body. docs/68: a confirmed
+ * reconciliation mismatch must reach the alert issue as an instruction (list, resend, rerun), not as the generic
+ * "HTTP 503" line, and must not be mistaken for the writes alarm. Wrong behaviour: every 503 reads the same.
+ */
+function runProbe(code, body) {
+  const { script } = step("Probe /v1/health");
+  const dir = mkdtempSync(join(tmpdir(), "hpc-"));
+  const work = mkdtempSync(join(tmpdir(), "hpcw-"));
+  writeFileSync(join(dir, "body.src"), JSON.stringify(body));
+  writeFileSync(join(dir, "curl"), `#!/bin/bash
+out=""; while [ $# -gt 0 ]; do [ "$1" = "-o" ] && { out="$2"; shift; }; shift; done
+cp "${join(dir, "body.src")}" "$out"; printf '%s' "${code}"
+`);
+  chmodSync(join(dir, "curl"), 0o755);
+  const output = join(work, "out.txt");
+  writeFileSync(output, "");
+  const r = spawnSync("bash", ["-c", script], {
+    cwd: work, encoding: "utf8",
+    env: { PATH: `${dir}:${process.env.PATH}`, HOME: work, BASE: "https://worker.example", GITHUB_OUTPUT: output },
+  });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  const raw = readFileSync(output, "utf8");
+  return { ok: /^ok=(\w+)$/m.exec(raw)?.[1], detail: /detail<<PROBE_EOF\n([\s\S]*?)\nPROBE_EOF/.exec(raw)?.[1] ?? "" };
+}
+
+const probeBody = (reconcile, writes = "ok") => ({ ok: false, probe: { db: "ok", kv: "ok", writes, reconcile } });
+
+test("a confirmed reconciliation mismatch names its remedy in the alert, apart from the writes alarm", () => {
+  const mismatch = runProbe(503, probeBody("mismatch"));
+  assert.equal(mismatch.ok, "false");
+  assert.match(mismatch.detail, /GET \/v1\/admin\/reconcile/, mismatch.detail);
+  assert.match(mismatch.detail, /resend the latest webhook/);
+  assert.doesNotMatch(mismatch.detail, /KV's free 1,000 writes/);
+
+  for (const state of ["stale", "failing"]) {
+    const r = runProbe(503, probeBody(state));
+    assert.match(r.detail, /POST \/v1\/admin\/reconcile and read its errors/, `${state}: ${r.detail}`);
+  }
+  // CONTROLS: the writes alarm keeps its own message (it is checked first), and a 503 that is neither stays generic.
+  assert.match(runProbe(503, probeBody("mismatch", "failing")).detail, /KV's free 1,000 writes/);
+  const generic = runProbe(503, probeBody("ok"));
+  assert.match(generic.detail, /^HTTP 503 from \/v1\/health\?probe=1/);
+  assert.doesNotMatch(generic.detail, /admin\/reconcile/);
+});
+
+// The green path (a 200) is not run here: since #69 it also asks every route the site calls of a live worker, so
+// tests/node/worker-routes.test.mjs runs it against the real worker, whose probe now carries `reconcile`, and
+// finds it green. The generic-503 control above is what shows `reconcile: "ok"` raises nothing of its own.

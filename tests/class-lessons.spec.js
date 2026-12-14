@@ -9,6 +9,7 @@
  */
 const { test, expect } = require("@playwright/test");
 const { boot, openExercise, startPractice, stopPractice } = require("./helpers/e2e");
+const { runtimeReady } = require("./helpers/bundles");
 
 /** Credit the take with 20 s of practice: a rating needs 15 s (canSaveRatedTake). */
 async function creditTake(page) {
@@ -270,6 +271,7 @@ test.describe("class lessons: a language switch in the middle of a lesson", () =
 test.describe("class lessons: what a step writes during the take is relabelled too", () => {
   test("a cue a step writes only while it runs is recorded for the switch (the kit wraps each step)", async ({ page }) => {
     await boot(page, { lang: "es" });
+    await runtimeReady(page); // the lesson kit is in the exercise runtime, fetched after ready (js/runtime-loader.js)
     const r = await page.evaluate(() => {
       const K = window.VTClassKit;
       const hud = document.createElement("div");
@@ -296,6 +298,7 @@ test.describe("class lessons: what a step writes during the take is relabelled t
 test.describe("class lessons: the frame at Stop, in step 3 and through a language switch", () => {
   test("a demo cut short stays cut after its planned end, so a silenced listen is never taken as heard", async ({ page }) => {
     await boot(page, { lang: "es" });
+    await runtimeReady(page); // the lesson kit is in the exercise runtime, fetched after ready (js/runtime-loader.js)
     const r = await page.evaluate(() => {
       const K = window.VTClassKit;
       const real = window.VTPiano;

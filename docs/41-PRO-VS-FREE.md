@@ -217,3 +217,26 @@ is the version of this that quietly does not sell.
 What would change this advice: any Spanish-language evidence about what Peruvian
 singers will pay for. There is none in this document, and that is the largest
 hole in it.
+
+---
+
+## Decision record
+
+One row per decision, dated, newest last. Section 5's own rule made Option B
+the default once the take history (Option A) was not built within a month of
+3 November 2026. On 7 December 2026 Pablo chose the profitable price instead:
+today's prices, sold as a founding price for the first 100 members. The take
+history stays a separate, unbuilt feature; the price no longer waits for it.
+The research, the trade-offs and how the outreach validates the price are in
+[01-PRICE-DECISION-MEMO.md](launch/01-PRICE-DECISION-MEMO.md); the arithmetic
+(break-even 22 against 32) is in
+[04-MONEY-AND-COSTS.md](launch/04-MONEY-AND-COSTS.md).
+
+When a row is added, `js/billing-config.js` and the prices in `terms.html` move
+in the same pull request, and the founding offer's terms clause goes in before
+`data/launch/offer.v1.json` marks it on sale
+(`tests/node/offer-consistency.test.mjs` refuses it otherwise).
+
+| Date | Option | Monthly | Yearly | Founding offer | Recorded by |
+|---|---|---|---|---|---|
+| 2026-12-07 | A (prices only; take history not built) | S/ 19.90 · US$ 7.99 | S/ 119.90 · US$ 49 | Same prices for the first 100 members, fixed while subscribed, lower if the list price falls; 14-day refund; nothing charged until a rail opens. Kept unless the outreach's price check shows S/ 14.90 earns more | Pablo, in the project thread: "use a price that is profitable", then "research and validate" |

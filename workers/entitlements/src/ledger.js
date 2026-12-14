@@ -145,6 +145,17 @@ function familyOf(key) {
 }
 
 /**
+ * The keys store.js reads together for one license (its record and the
+ * one-way facts kept beside it), for a caller that reads many licenses at
+ * once (reconcile.js) and must not keep its own copy of the list.
+ * @param {string} licenseId License id.
+ * @returns {string[]} Keys.
+ */
+export function licenseFamilyKeys(licenseId) {
+  return LICENSE_FAMILY.map((p) => `${p}${licenseId}`);
+}
+
+/**
  * Read keys from D1, falling back to KV for keys D1 has never held.
  * @param {Object} db D1 binding.
  * @param {Object|null} legacy KV namespace, or null.
@@ -158,6 +169,33 @@ async function readEntries(db, legacy, keys, at) {
     .prepare(`SELECT key, value, version, expires_at FROM ledger_kv WHERE key IN (${marks})`)
     .bind(...keys)
     .all();
+  return entriesWithLegacy(result, legacy, keys, at);
+}
+
+/**
+ * The same read as `readEntries` for any number of keys in one statement: the
+ * keys go in as one bound JSON array, so D1's limit of 100 bound values never
+ * applies and a run that reads hundreds of licenses (reconcile.js) spends one
+ * of its 50 queries on them, not one per 90 keys.
+ * @param {Object} db D1 binding.
+ * @param {Object|null} legacy KV namespace, or null.
+ * @param {string[]} keys Keys to read.
+ * @param {number} at Unix seconds.
+ * @returns {Promise<Map<string, {value: string|null, version: string|null}>>} Entries.
+ */
+export async function readManyEntries(db, legacy, keys, at) {
+  if (!keys.length) {
+    return new Map();
+  }
+  const result = await db
+    .prepare("SELECT key, value, version, expires_at FROM ledger_kv WHERE key IN (SELECT value FROM json_each(?1))")
+    .bind(JSON.stringify(keys))
+    .all();
+  return entriesWithLegacy(result, legacy, keys, at);
+}
+
+/** Entries for `keys` from D1's rows, with KV asked for the keys D1 has never held. */
+async function entriesWithLegacy(result, legacy, keys, at) {
   const rows = new Map(((result && result.results) || []).map((row) => [row.key, row]));
   // Any row, even an expired one or a tombstone, means D1 owns the key: only
   // a key D1 has never held is looked for in KV.

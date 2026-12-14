@@ -60,7 +60,7 @@ test("unsure: a voice in the room before the note, or too few frames, concludes 
 });
 
 // ── the guard's state ────────────────────────────────────────────────────
-const sounding = (on) => ({ isSounding: () => on });
+const sounding = (on) => ({ soundsNow: () => on });
 
 test("credit: a passed check counts every frame; otherwise only frames with no piano note; a check counts none", () => {
   const g = createBleedGuard();
@@ -203,7 +203,7 @@ test("a loop in turns leaves the learner's silence uncounted as piano; a loop th
   assert.equal(P.turns, true);
   const at = (sec) => {
     ctx.currentTime = 10.05 + sec;
-    return { piano: P.isSounding(0.3), credit: g.creditable(P) };
+    return { piano: P.soundsNow(0.3), credit: g.creditable(P) };
   };
   // Chord 1 sounds 0–2.94 s, its turn runs to 6 s, chord 2 sounds from 6 s
   assert.deepEqual(at(1), { piano: true, credit: false }, "the piano's chord");
@@ -217,7 +217,7 @@ test("a loop in turns leaves the learner's silence uncounted as piano; a loop th
   assert.deepEqual(at(4.5), { piano: true, credit: false }, "a loop that plays along is never the learner's alone");
 });
 
-test("the class lessons' sung demo is sounding while it sings, as the piano's notes are, and not before or after (js/modes/class-kit.js through VTPiano.markSounding)", async () => {
+test("the class lessons' sung demo sounds for the bleed check only while it sings; to the lessons the piano sounds from scheduling to the demo's end, so Next in a gap still stops the rest (js/modes/class-kit.js through VTPiano.markSounding)", async () => {
   const { P, ctx } = pianoInTurns();
   // The real lesson kit, in a page with the real piano (the browser side needs a document and the mode kit's L)
   const win = { VTPiano: P, VTPracticeModeKit: { L: (es) => es } };
@@ -227,28 +227,34 @@ test("the class lessons' sung demo is sounding while it sings, as the piano's no
   const K = win.VTClassKit;
   P.ensure = async () => true;
   const mode = { hud: {}, state: {} };
-  // A sung demo note 0.5-2 s into the plan, nothing else
-  const plan = await K.play(mode, [{ at: 0.5, dur: 1.5, midi: 57, kind: "voice", vowel: "a" }]);
+  // A demo: a sung note 0.5-2 s into the plan, a second of silence, a piano note 3-4 s
+  const plan = await K.play(mode, [
+    { at: 0.5, dur: 1.5, midi: 57, kind: "voice", vowel: "a" },
+    { at: 3, dur: 1, midi: 60, kind: "piano" }
+  ]);
   assert.ok(plan, "precondition: the demo was scheduled");
   const at = (sec) => {
     ctx.currentTime = plan.t0 + sec;
-    return P.isSounding(0);
+    return { now: P.soundsNow(0), lessons: P.isSounding(0) };
   };
-  assert.equal(at(0.2), false, "before the demo sings");
-  assert.equal(at(1.0), true, "while it sings");
+  assert.deepEqual(at(0.2), { now: false, lessons: true }, "before the demo sings: silent to the bleed check, playing to the lessons");
+  assert.deepEqual(at(1.0), { now: true, lessons: true }, "while it sings");
   assert.equal(K.planState(plan), "playing", "the plan is not cut by being marked");
-  assert.equal(at(2.3), false, "after it");
+  // Wrong (isSounding asked note by note): Next here finds the piano silent, does not stop it, and the last note plays into the next step
+  assert.deepEqual(at(2.5), { now: false, lessons: true }, "in the gap between its notes");
+  assert.deepEqual(at(3.5), { now: true, lessons: true }, "the piano note");
+  assert.deepEqual(at(4.3), { now: false, lessons: false }, "after it all");
 });
 
 test("one note at a time in turns: each note is followed by as long a silence", async () => {
   const { P, ctx } = pianoInTurns();
   await P.playProgression("prog1", { loop: true, turns: true, oneNote: true, sustain: true, sustainSec: 2 });
   ctx.currentTime = 10.05 + 0.5;
-  assert.equal(P.isSounding(0.3), true);
+  assert.equal(P.soundsNow(0.3), true);
   ctx.currentTime = 10.05 + 3;
-  assert.equal(P.isSounding(0.3), false, "the turn after the first note");
+  assert.equal(P.soundsNow(0.3), false, "the turn after the first note");
   ctx.currentTime = 10.05 + 4.5;
-  assert.equal(P.isSounding(0.3), true, "the second note, at twice the note's length");
+  assert.equal(P.soundsNow(0.3), true, "the second note, at twice the note's length");
 });
 
 // ── a call microphone's band ─────────────────────────────────────────────

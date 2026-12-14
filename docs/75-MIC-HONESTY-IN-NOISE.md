@@ -152,10 +152,12 @@ narrow ones (they are at 48 kHz).
 
 - Node: `noise-guard` (18), `input-processing` (15), `resonance-band` (3),
   `narrowband-calibration` (3), `noise-copy` (3), `chord-turns` (2). Set
-  `noise` in `qa/mutate.mjs`: 31 mutants, 31 killed (1.4 s each locally),
+  `noise` in `qa/mutate.mjs`: 33 mutants, 33 killed (2.7 s each locally; its
+  own CI job, since in the contracts step it took that step's estimate to
+  12.8 of 25 minutes),
   one per processing flag, per loudness mode, per check rule, per band rule,
   the restored `sr < 16000` guard, the chord cockpit's layout in turns, and
-  the three found merging #67 (below).
+  the five found merging main (below).
 - Browser: `tests/noise-bleed.spec.js` (14). Set `noiseui`: the frame not
   taken out, no check, no turns, the note never shown, a hold the piano
   sounded into going to the hold history, the loop playing the options read
@@ -234,10 +236,18 @@ the change, not a flake (rerun alone, same result):
 - #67's class lessons, run on this branch (95 browser tests), turned red in
   13. Every one passes on main; every one was this change:
   - Their demo voice (`class-kit.js voiceSeg`) moved the piano's
-    `soundingUntil` itself, and `isSounding` here asks each note's own span
+    `soundingUntil` itself, and `isSounding` here asked each note's own span
     (so a loop in turns has silences). The demo was silence to every bleed
     check. The piano now has `markSounding(from, to)`; its notes and the
     demo both use it (NG29, a Node test that loads the real piano and kit).
+  - After main's later merge, one twang test failed 3 runs in 13 here and
+    0 in 24 on main. Root cause: four lessons stop the piano on Next only
+    when `isSounding(0)` says it plays, and the note-by-note answer said
+    "silent" in a gap of the demo, so the rest of the demo played into the
+    next step and the learner's take was heard as the piano. `isSounding`
+    is main's again (scheduled to the last note's end, gaps included); the
+    bleed check asks a new `soundsNow`, the note-by-note answer (NG32, NG33).
+    Fixed, the same test passed 16 of 16.
   - The probe took the vowel lesson's synthetic voice, the scale lesson's M
     hum and the twang lesson's speaker tone for a call microphone. The
     vowel voice was as dark as the resonance voice above, and now shares its

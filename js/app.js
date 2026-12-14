@@ -285,8 +285,22 @@
     if (state.pitchViz && freq) {
       state.pitchViz.setTargetFreq(freq);
     }
-    if (name && $("#chord-now")) $("#chord-now").textContent = name;
+    if (name) setChordNow(name);
   };
+
+  /**
+   * Write the chord badge in the stage corner. Before any chord sounds it holds
+   * the placeholder "—", which the is-empty class keeps out of sight (and out
+   * of the accessibility tree) while it still holds the badge's space, so the
+   * first chord does not shift the corner.
+   */
+  function setChordNow(text) {
+    const cn = $("#chord-now");
+    if (!cn) return;
+    const value = text || "—";
+    cn.textContent = value;
+    cn.classList.toggle("is-empty", value === "—");
+  }
 
   function ensureRangeAdapter() {
     if (state.rangeAdapter) return state.rangeAdapter;
@@ -1317,6 +1331,19 @@
 
 
   /**
+   * The guide's heading. A prepared routine can give a step less time than its
+   * own steps describe (diction's "the same page for 5 minutes" in a 1:45
+   * step), so there the heading says the time this routine gives it, which is
+   * the time on the clock beside it.
+   */
+  function stageGuideLabel() {
+    const total = state.timer.total;
+    const short = state.structured && !state.microSession && total > 0 && total < getExerciseTargetSec(state.exercise);
+    if (!short) return tt("ex.stageGuideLabel");
+    return tt("ex.stageGuideRoutine", { time: formatTime(total).replace(/^0(\d:)/, "$1") });
+  }
+
+  /**
    * The stage guide while practising: the step the clock has reached, "Ahora ·
    * paso 2 de 5", moving on as the time runs. The steps used to disappear at
    * Start and leave the middle of the stage empty. Idle, it lists the first
@@ -1344,7 +1371,7 @@
       $("#stage-now-k").textContent = live ? tt("ex.stageNow", { n: idx + 1, total: steps.length }) : "";
       $("#stage-now-t").textContent = live ? steps[idx] : "";
     }
-    $("#stage-guide-k").textContent = tt("ex.stageGuideLabel");
+    $("#stage-guide-k").textContent = stageGuideLabel();
     $("#btn-stage-guide-more").hidden = live;
     // Heading and list: fitStageGuide shows them idle, as room allows
     fitStageGuide();
@@ -2024,6 +2051,7 @@
 
   function setView(name) {
     const prev = state.view;
+    if (name !== "exercise") cancelPendingOpen();
     route.leftY = window.scrollY;
     // A restore belongs to the page it was started for.
     if (prev !== name && stopRestore) stopRestore();
@@ -2292,11 +2320,11 @@
       const anchor = a.getAttribute("data-guide-anchor");
       a.href = anchor ? window.VTTour?.guideHref?.(anchor) || `guide.html#${anchor}` : clean;
     });
-    // privacy.html and terms.html hold both languages in one file as well: an
-    // English reader opens the English half, and switching back takes the
-    // anchor off again.
+    // privacy.html, terms.html and the Libro de Reclamaciones hold both
+    // languages in one file as well: an English reader opens the English half,
+    // and switching back takes the anchor off again.
     const english = window.VTI18n?.lang === "en";
-    for (const page of ["privacy.html", "terms.html"]) {
+    for (const page of ["privacy.html", "terms.html", "libro-de-reclamaciones.html"]) {
       $$(`a[href^="${page}"]`).forEach((a) => a.setAttribute("href", english ? `${page}#en` : page));
     }
     // The footer's two language links: the one for the language on screen is
@@ -2564,9 +2592,20 @@
    * a line too long for two phone lines ends at a sentence, a clause or a
    * word, never inside a word, a bracket or on a small word like "con".
    */
-  function exerciseSummary(ex) {
+  /**
+   * The row's source line: an exercise's own `summary` when it has one, else
+   * the teacher's "in short" line. Some of those are notes to oneself
+   * ("Metaphors book.", "find out who they are") that tell a newcomer
+   * nothing, so those exercises carry a plain summary in both languages.
+   */
+  function summarySource(ex) {
     const I = window.VTI18n;
-    let s = String((I?.exField ? I.exField(ex, "original") : ex.original) || "")
+    const field = (name) => (I?.exField ? I.exField(ex, name) : ex[name]) || "";
+    return String(field("summary") || field("original"));
+  }
+
+  function exerciseSummary(ex) {
+    let s = summarySource(ex)
       .replace(/\s+/g, " ")
       .trim();
     const lead = s.match(/^([^:.!?…]{2,48}):\s+(\S.*)$/);
@@ -3257,7 +3296,93 @@
     return keptOk ? kept : null;
   }
 
+  /**
+   * The exercise runtime (js/runtime-loader.js: the modes, their scenes, the
+   * pitch visualizer) is not part of the first load. An exercise opened before
+   * it has arrived opens once it has: the open is taken down as it was asked
+   * for (which page it came from, a 5-minute micro session, a tour stop or an
+   * address that must not be written), the page says it is loading, and the
+   * last open asked for wins. Going to another page meanwhile cancels it.
+   * Start is never on screen before the runtime that answers it.
+   */
+  let openToken = 0;
+  let openPending = null;
+
+  /** The open's context as it was when it was asked for, taken from the shared flags. */
+  function captureOpen() {
+    const ctx = { reopening: route.reopening, ready: route.ready, silent: route.silent > 0, catalog: openingFromCatalog, micro: state.pendingMicro };
+    openingFromCatalog = false;
+    state.pendingMicro = false;
+    return ctx;
+  }
+
+  /** Run `fn` with the flags an open reads put back as they were when it was asked for. */
+  function withOpenContext(ctx, fn) {
+    const was = { reopening: route.reopening, ready: route.ready };
+    route.reopening = ctx.reopening;
+    route.ready = ctx.ready;
+    if (ctx.silent) route.silent += 1;
+    openingFromCatalog = ctx.catalog;
+    state.pendingMicro = ctx.micro;
+    try {
+      fn();
+    } finally {
+      route.reopening = was.reopening;
+      route.ready = was.ready;
+      if (ctx.silent) route.silent -= 1;
+    }
+  }
+
+  /** The page says an exercise is on its way, after a moment (a cached runtime never shows it). */
+  function runtimeLoading(on) {
+    clearTimeout(runtimeLoading._t);
+    document.body.toggleAttribute("data-runtime-loading", on);
+    if (on) runtimeLoading._t = setTimeout(() => toast(tt("toast.runtimeLoading"), { durationMs: 8000 }), 300);
+    else if ($("#toast")?.textContent === tt("toast.runtimeLoading")) hideToast();
+  }
+
+  /** Forget an open still waiting for the runtime: another page was asked for. */
+  function cancelPendingOpen() {
+    if (!openPending) return;
+    openToken += 1;
+    openPending = null;
+    runtimeLoading(false);
+  }
+
   function forceOpenExercise(id, fromStructured) {
+    const R = window.VTRuntime;
+    if (!findExercise(id) || !R || R.ready()) {
+      // An older open still waiting would land after this one (the runtime has
+      // run, its load event is a task away): this one is the last asked for.
+      cancelPendingOpen();
+      return openExerciseNow(id, fromStructured);
+    }
+    const ctx = captureOpen();
+    const token = ++openToken;
+    runtimeLoading(true);
+    const settle = () => {
+      if (token !== openToken) return;
+      openPending = null;
+      runtimeLoading(false);
+    };
+    openPending = R.load().then(
+      () => {
+        if (token !== openToken) return;
+        settle();
+        withOpenContext(ctx, () => openExerciseNow(id, fromStructured));
+      },
+      (err) => {
+        if (token !== openToken) return;
+        settle();
+        console.warn("[VT] exercise runtime", err);
+        // A deploy since the page was opened: a reload brings the runtime of its build
+        toast(tt(err?.code === "skew" ? "toast.runtimeUpdated" : "toast.runtimeFailed"), { kept: true });
+      }
+    );
+    return openPending;
+  }
+
+  function openExerciseNow(id, fromStructured) {
     const ex = findExercise(id);
     if (!ex) return;
     // Whatever was running is kept before it is torn down.
@@ -3364,9 +3489,9 @@
       } else if (name === "exercise") {
         const id = tourExerciseId();
         if (id && !(state.view === "exercise" && state.exercise?.id === id)) {
-          forceOpenExercise(id, false);
-          // The stage sizes itself over the next frames (fitStageBelowContent at 80ms).
-          done = new Promise((r) => setTimeout(r, 160));
+          // Opened at once, or once the exercise runtime has arrived. Then the
+          // stage sizes itself over the next frames (fitStageBelowContent at 80ms).
+          done = Promise.resolve(forceOpenExercise(id, false)).then(() => new Promise((r) => setTimeout(r, 160)));
         }
       } else if (state.view !== "home") {
         setView("home");
@@ -3530,7 +3655,7 @@
   function renderExerciseAfresh() {
     if (state.exercise) {
       // The last exercise's chord or note is not this one's
-      if ($("#chord-now")) $("#chord-now").textContent = "—";
+      setChordNow("—");
       // A microphone notice put away on the last visit shows again on this one
       state.micBlockedClosed = false;
     }
@@ -3912,7 +4037,7 @@
   /** The exercise's status pill, Start and panel toggles, saying what is true now (relabelExercise). */
   function relabelExerciseToggles() {
     const pill = $("#practice-status");
-    if (pill) pill.textContent = tt(state.practiceLive ? "practice.live" : "practice.ready");
+    if (pill) pill.textContent = practicePillText();
     const start = $("#btn-practice-start");
     if (start) start.textContent = tt(document.body.classList.contains("ex-ended") ? "practice.again" : "practice.start");
     const guideBtn = $("#btn-toggle-guide");
@@ -4350,12 +4475,9 @@
 
   function showChordNow(ch, one, noteName) {
     if (one && noteName) {
-      $("#chord-now").textContent = `${ch.name || ""} · ${dualNoteLabel(noteName)}`.replace(
-        /^ · /,
-        ""
-      );
+      setChordNow(`${ch.name || ""} · ${dualNoteLabel(noteName)}`.replace(/^ · /, ""));
     } else {
-      $("#chord-now").textContent = ch.name || "—";
+      setChordNow(ch.name || "—");
     }
   }
 
@@ -4826,6 +4948,8 @@
   function setPracticeUI(live) {
     const wasLive = !!state.practiceLive;
     state.practiceLive = live;
+    // Set again by runLiveTake when this take goes on without the microphone it asked for.
+    state.liveWithoutMic = false;
     syncPracticeBodyState(live);
     if (live) {
       state.practiceStarting = false;
@@ -4869,6 +4993,16 @@
     }
   }
 
+  /**
+   * The status pill's word. A take that asked for the microphone and runs
+   * without it (refused or missing: the clock or the piano go on, VG-40) said
+   * "En vivo", which reads as "listening"; it says "Sin micrófono" instead.
+   */
+  function practicePillText() {
+    if (!state.practiceLive) return tt("practice.ready");
+    return tt(state.liveWithoutMic ? "practice.liveNoMic" : "practice.live");
+  }
+
   /** Start and Stop, and the status pill, for a take that is or is not running. */
   function paintPracticeControls(live) {
     const start = $("#btn-practice-start");
@@ -4881,8 +5015,9 @@
     if (stop) stop.hidden = !live;
     const pill = $("#practice-status");
     if (pill) {
-      pill.textContent = live ? tt("practice.live") : tt("practice.ready");
+      pill.textContent = practicePillText();
       pill.classList.toggle("live", live);
+      pill.classList.toggle("no-mic", live && !!state.liveWithoutMic);
       // "Tiempo" labels the clock: an exercise with no clock has nothing to label
       pill.hidden = !live && !(state.timer.total > 0);
     }
@@ -5769,8 +5904,11 @@
     // and a guided step could never end (VG-40).
     const clockRuns = !!(ex.audio.timer && state.timer.total > 0);
     if (clockRuns) startTimer();
-    if ((needsMic || wantRecord) && !micOk) showMicBlocked(true, { piano: soundOk, clock: clockRuns });
-    else hideMicBlocked();
+    if ((needsMic || wantRecord) && !micOk) {
+      state.liveWithoutMic = true;
+      paintPracticeControls(true);
+      showMicBlocked(true, { piano: soundOk, clock: clockRuns });
+    } else hideMicBlocked();
 
     // Keep piano awake while practicing (tab blur / OS audio policies)
     if (wantPiano && soundOk) keepPianoAwake(ex, profile);
@@ -8788,7 +8926,7 @@
     syncPlayModeSelect();
     $("#btn-stop-piano")?.addEventListener("click", () => {
       VTPiano.stopAll();
-      $("#chord-now").textContent = "—";
+      setChordNow("—");
       toast(tt("toast.pianoStopped"));
     });
     // Vocal range octave controls (− / + / Auto)
@@ -10823,6 +10961,10 @@
   function setPlanButtonBusy(btn, busy) {
     if (busy) {
       btn.dataset.label = btn.textContent;
+      // Disabling the focused button drops the focus to the page itself, so a
+      // keyboard press that is refused (checkout_pending, checkout_open...)
+      // would leave the person at the top of the page: given back below.
+      btn.dataset.refocus = document.activeElement === btn ? "1" : "";
       btn.textContent = tt("pricing.opening");
       btn.disabled = true;
       btn.setAttribute("aria-busy", "true");
@@ -10831,16 +10973,24 @@
     if (btn.dataset.label) btn.textContent = btn.dataset.label;
     btn.disabled = false;
     btn.removeAttribute("aria-busy");
+    // Only when nothing else took it meanwhile (the sign-in panel, a dialog).
+    const lost = !document.activeElement || document.activeElement === document.body;
+    if (btn.dataset.refocus === "1" && lost && btn.isConnected) btn.focus();
+    delete btn.dataset.refocus;
   }
 
   /**
    * What a press of a plan's button tells the person, by the outcome
    * startCheckout gave. A mode not listed here says nothing on purpose:
    * "signed_out" (the session ended while the worker answered) is answered by
-   * the account panel, not by a toast. "rate_limited" and "subscription_open"
-   * have answers of their own in answerCheckout.
+   * the account panel, not by a toast. "rate_limited", "subscription_open",
+   * "checkout_open" and "checkout_completing" have answers of their own in
+   * answerCheckout.
    */
   const CHECKOUT_TOASTS = {
+    // Another tab or device of this account is opening a checkout this
+    // moment (issue60); pressed again, this one gets the same checkout.
+    checkout_pending: ["pricing.toast.checkoutPending", 8000],
     provider_unavailable: ["pricing.toast.railUnavailable", 6000],
     verification_unavailable: ["pricing.toast.verifyUnavailable", 5200],
     unconfigured: ["pricing.toast.unconfigured", 3200],
@@ -10879,11 +11029,39 @@
       toast(rateLimitedText(res.retryAfter), { durationMs: 5200 });
       return;
     }
+    if (res.mode === "checkout_open") {
+      // Up to ~225 characters: 12 s keeps toast()'s own reading rate
+      // (1,5 s + 50 ms a character), which its 8 s default would cut.
+      toast(tt(checkoutOpenKey(res)), { durationMs: 12000 });
+      return;
+    }
+    if (res.mode === "checkout_completing") {
+      // Paid, the webhook not here yet: nothing more to pay, and the account
+      // is asked again so Pro shows as soon as it lands.
+      toast(tt("pricing.toast.checkoutCompleting"), { durationMs: 8000 });
+      window.VTAccount?.refresh?.();
+      return;
+    }
     // provider_unavailable: the worker said it cannot honour this rail, so the
     // press stops here rather than sending them to pay for something we could
     // not then switch on. A redirect navigates away and says nothing.
     const said = CHECKOUT_TOASTS[res.mode];
     if (said) toast(tt(said[0]), { durationMs: said[1] });
+  }
+
+  /**
+   * What to say when a checkout for another purchase can still be paid, and
+   * Creem cannot close it, so a second is not opened (issue60). Another plan:
+   * pressing that plan goes back to it. The same plan in other money (the
+   * card now shows another currency): pressing it again would only be refused
+   * again, so they are told it is the money, not sent round in a loop, and
+   * never sent to pay in a currency the card does not show (VG-85).
+   * @param {{plan: string, openPlan?: string}} res The refused outcome.
+   * @returns {string} i18n key.
+   */
+  function checkoutOpenKey(res) {
+    if (res.openPlan && res.openPlan === res.plan) return "pricing.toast.checkoutOpenCurrency";
+    return res.openPlan === "pro_yearly" ? "pricing.toast.checkoutOpenYearly" : "pricing.toast.checkoutOpenMonthly";
   }
 
   /**
@@ -12898,20 +13076,46 @@
           window.location.assign(target.url);
           return;
         }
-        if (res?.reason === "no_session") {
-          // The session ended elsewhere and the account layer has forgotten
-          // it: the way on is signing in again, as for a Subscribe press.
-          closePricing();
-          openAccount();
-          toast(tt("pricing.portalNeedsAccount"), { durationMs: 4600 });
-          return;
-        }
-        toast(tt("pricing.toast.portalFailed"), { durationMs: 6000 });
+        answerPortalRefusal(res?.reason, res?.recovery);
       })
       .catch(() => {
         btn?.removeAttribute("aria-busy");
         toast(tt("pricing.toast.portalFailed"), { durationMs: 6000 });
       });
+  }
+
+  /** A refused payer's way in (worker `portalRecovery`), by the toast that says it. */
+  const PAYER_RECOVERY_TOASTS = {
+    email_code: "pricing.toast.payerUnproven",
+    creem_own: "pricing.toast.payerUnprovenCreem"
+  };
+
+  /**
+   * Say why the worker opened no portal, by its reason.
+   * @param {string} [reason] The worker's reason.
+   * @param {string} [recovery] For `payer_unverified`: `email_code` or `creem_login`.
+   */
+  function answerPortalRefusal(reason, recovery) {
+    if (reason === "no_session") {
+      // The session ended elsewhere and the account layer has forgotten
+      // it: the way on is signing in again, as for a Subscribe press.
+      closePricing();
+      openAccount();
+      toast(tt("pricing.portalNeedsAccount"), { durationMs: 4600 });
+      return;
+    }
+    if (reason === "payer_unverified") {
+      // This account holds the subscription without proof it paid for it
+      // (issue61). Either it was paid from its own address, which a Google
+      // sign-in off Gmail does not prove (one emailed code does), or from
+      // another (a gift, a shared licence), whose card and invoices are the
+      // payer's. Said, never navigated.
+      const key = PAYER_RECOVERY_TOASTS[recovery] || "pricing.toast.payerUnverified";
+      // Up to ~180 characters: toast()'s reading rate asks for 10,5 s.
+      toast(tt(key), { durationMs: 11000 });
+      return;
+    }
+    toast(tt("pricing.toast.portalFailed"), { durationMs: 6000 });
   }
 
   /** The progress pack (JSON) and the coach summary (text), named for the learner's own day. */
@@ -13081,6 +13285,14 @@
       return state._hotApplyPromise;
     },
     getState: () => state,
+    /**
+     * Settles once no exercise is waiting for the runtime: an address that
+     * opens one (#ejercicio/<id>) keeps the page held until it is drawn
+     * (js/boot-ready.js), instead of showing the home for a moment.
+     */
+    settled: function settled() {
+      return openPending ? openPending.then(settled) : Promise.resolve();
+    },
     // Small integration surface for platform audio interruption recovery.
     // Status listeners may end an interrupted take without fabricating credit.
     stopPractice,
@@ -13142,15 +13354,14 @@
       const box = $("#mic-blocked");
       if (box) box.hidden = false;
     }
-    // Opening the panels brought them into view; put the page back
-    const back = () => {
-      if (Math.abs(window.scrollY - keep.y) > 2) window.scrollTo({ top: keep.y, behavior: "instant" });
-    };
-    requestAnimationFrame(() => {
-      back();
-      requestAnimationFrame(back);
-    });
-    setTimeout(back, 250);
+    // Put the page back. The rebuilt screen can be shorter for a while than the
+    // one it replaced (the panels reopened above grow through their opening
+    // transitions), so a scroll in the first frames can be clamped, and three
+    // fixed tries ending at 250 ms could miss the page regaining its height.
+    // restoreY tries each frame until the page holds keep.y (2 s at most) and
+    // gives way to the learner's own scroll.
+    if (keep.y > 0) restoreY(keep.y);
+    else requestAnimationFrame(() => window.scrollTo({ top: 0, behavior: "instant" }));
   }
 
   /**
@@ -13192,6 +13403,18 @@
       state.langChangedMidTake = false;
       renderExerciseInPlace();
     }
+  }
+
+  /**
+   * The intro tour's buttons, and the tour itself on a first visit. It is a
+   * tour of Practicar: an address that opened another view, or an exercise
+   * still waiting for its runtime (forceOpenExercise), skips it.
+   */
+  function bindTour() {
+    if (!window.VTTour) return;
+    VTTour.bindReplayButton();
+    VTTour.bindUiHelpButton?.();
+    if (state.view === "home" && !openPending) VTTour.maybeAutoStart();
   }
 
   function init() {
@@ -13295,13 +13518,8 @@
     // An address (#plan, #historial, #ejercicio/<id>) opens its view.
     applyInitialRoute();
 
-    // Interactive intro tour (first visit or header Tour button). It is a
-    // tour of Practicar, so an address that opened another view skips it.
-    if (window.VTTour) {
-      VTTour.bindReplayButton();
-      VTTour.bindUiHelpButton?.();
-      if (state.view === "home") VTTour.maybeAutoStart();
-    }
+    // Interactive intro tour (first visit or header Tour button).
+    bindTour();
     // Ensure default 1-nota is reflected in select even before first exercise
     setPlayMode("oneNote", { silent: true });
     syncHeaderHeightVar();

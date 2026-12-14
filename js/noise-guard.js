@@ -143,7 +143,7 @@
       creditable(piano) {
         if (g.status === "checking") return false;
         if (g.status === "clear") return true;
-        return !(piano && typeof piano.isSounding === "function" && piano.isSounding(TAIL_SEC));
+        return !(piano && typeof piano.soundsNow === "function" && piano.soundsNow(TAIL_SEC));
       },
       /**
        * Whether a loop under a live microphone plays in turns: always, unless

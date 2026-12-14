@@ -1104,6 +1104,13 @@
     // An open subscription (paid, or a renewal being retried): a second
     // checkout would charge twice, so the page sends them to Manage instead.
     subscription_open: "subscription_open",
+    // One payable checkout per account at a time (issue60): another tab or
+    // device is opening one right now; one is open for another plan or
+    // currency (`plan` names it); or one was paid and its webhook has not
+    // landed. Nothing was charged and nothing new was opened.
+    checkout_pending: "checkout_pending",
+    checkout_open: "checkout_open",
+    checkout_completing: "checkout_completing",
     checkout_unconfigured: "provider_unavailable",
     plan_unavailable: "provider_unavailable",
     // The euro product is missing on the worker. The page shows € only where
@@ -1161,6 +1168,7 @@
     const out = { ok: false, mode, plan: planId, provider: rail, reason: (res && res.reason) || "error" };
     if (res && res.provider) out.openProvider = res.provider;
     if (res && res.retryAfter) out.retryAfter = res.retryAfter;
+    if (res && res.plan) out.openPlan = res.plan;
     return out;
   }
 

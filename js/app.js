@@ -7104,8 +7104,9 @@
   /**
    * The first win's words name what was just saved. A scored take gives the
    * number the next save of this exercise is compared with (scoreCompareHtml);
-   * a take with nothing scored says only where it is kept, because no number
-   * was given to compare.
+   * a take with nothing scored says only where it is kept and promises no
+   * comparison: it still saves lastScore 0, which the next save would set
+   * beside a number the learner never saw.
    */
   function firstWinBodyText(ex, result) {
     const name = window.VTI18n ? VTI18n.exTitle(ex) : ex.title;

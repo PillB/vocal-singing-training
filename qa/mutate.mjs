@@ -2366,7 +2366,7 @@ export const MUTANTS = {
     ["LF106 the first win says the same words to everybody again, with no exercise and no score", "js/app.js", '    if (result.max > 0) return tt("retain.firstWinBodyScore", { name, score: VTMetrics.formatScore(result) });\n    return tt("retain.firstWinBodyNamed", { name });', '    return tt("retain.firstWinTitle");', "the first win names the exercise", "tests/insights-first-win.spec.js"],
     ["LF107 the first win names a score other than the one History kept", "js/app.js", 'tt("retain.firstWinBodyScore", { name, score: VTMetrics.formatScore(result) })', 'tt("retain.firstWinBodyScore", { name, score: `${result.pct} / 10` })', "the first win names the exercise", "tests/insights-first-win.spec.js"],
     ["LF108 the next save of the same exercise shows no comparison, the one the first win promises", "js/app.js", "    if (prevScore == null || result.score == null || !Number.isFinite(Number(prevScore))) return \"\";", "    return \"\";", "the first win names the exercise", "tests/insights-first-win.spec.js"],
-    ["LF109 the 5-minute button says tomorrow again while it opens the exercise now", "js/i18n.js", '"retain.firstWinMicro": "▶ Otros 5 min ahora",', '"retain.firstWinMicro": "▶ 5 min mañana",', "the 5-minute button says now", "tests/insights-first-win.spec.js"]
+    ["LF109 the 5-minute button says tomorrow again while it opens the exercise now", "js/i18n.js", '"retain.firstWinMicro": "▶ Practicar 5 min ahora",', '"retain.firstWinMicro": "▶ 5 min mañana",', "the 5-minute button says now", "tests/insights-first-win.spec.js"]
   ].map(([name, file, from, to, grep, spec, also]) => ({
     name,
     file,

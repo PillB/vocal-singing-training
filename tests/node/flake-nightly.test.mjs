@@ -247,3 +247,29 @@ test("the workflows: the issue follows every nightly of quality.yml; the report 
     assert.match(yml, /cancel-in-progress: false/, "two nights ending together must not drop one");
   }
 });
+
+test("the weekly report reads a night's first attempt, so a re-run that passed keeps the night's failures (Codex on #80)", async () => {
+  // Night 7 failed on its first attempt and a person's re-run passed: the night is red, and its failure is the
+  // first attempt's. Nights 8 and 9 had only jobs no runner took on their first attempt: the re-run is the
+  // night, green on 8 and red on 9 (contracts failed).
+  const runs = [run({ id: 7, conclusion: "success", run_attempt: 2 }), run({ id: 8, conclusion: "success", run_attempt: 2, head_sha: "b".repeat(40) }), run({ id: 9, conclusion: "failure", run_attempt: 2, head_sha: "c".repeat(40) })];
+  const unstarted = { id: 811, name: "safari-layout (2)", conclusion: "cancelled", runner_name: null, steps: [] };
+  const jobs = {
+    "7#1": [{ id: 701, name: "browser (2)", conclusion: "failure" }, { id: 702, name: "contracts", conclusion: "success" }],
+    7: [{ id: 711, name: "browser (2)", conclusion: "success" }, { id: 712, name: "contracts", conclusion: "success" }],
+    "8#1": [unstarted, { id: 802, name: "contracts", conclusion: "success" }],
+    8: [{ id: 821, name: "safari-layout (2)", conclusion: "success" }, { id: 822, name: "contracts", conclusion: "success" }],
+    "9#1": [{ ...unstarted, id: 911 }, { id: 902, name: "contracts", conclusion: "success" }],
+    9: [{ id: 921, name: "safari-layout (2)", conclusion: "success" }, { id: 922, name: "contracts", conclusion: "failure" }]
+  };
+  const notAcquired = ["The job was not acquired by Runner of type hosted even after multiple attempts"];
+  const notes = { 811: notAcquired, 911: notAcquired };
+  const world = fakeGitHub(runs, jobs, { 701: BROWSER_LOG }, notes);
+  const { text } = await silently(() => reportCommand(world.gh, 14, "2026-12-14"));
+  const failure = failuresIn(BROWSER_LOG)[0];
+  assert.ok(text.includes(`| browser | ${formatRate(1, 1)} |`), "the first attempt's red browser job is the night's");
+  assert.ok(text.includes(`| ${failure} | browser | ${formatRate(1, 1)} |`), "and so is its failure");
+  assert.doesNotMatch(text, /\| safari-layout \|/, "control: a night whose first attempt no runner took is judged by its re-run, where the job passed");
+  assert.ok(text.includes(`| contracts | ${formatRate(1, 3)} |`), "night 9's red re-run is its verdict, not the first attempt's green contracts");
+  assert.match(text, new RegExp(`\\*\\*${formatRate(1, 3).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\*\\*`), "one green night of three");
+});

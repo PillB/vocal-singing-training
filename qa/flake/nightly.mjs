@@ -16,7 +16,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { formatRate } from "./wilson.mjs";
-import { RED, github } from "./actions.mjs";
+import { RED, allJobs, github } from "./actions.mjs";
 import { MAX_ATTEMPTS, attemptJobs, infraOnly } from "./unstarted.mjs";
 
 export { RED, github };
@@ -201,8 +201,9 @@ export function reportText(nights, until) {
 }
 
 
-async function jobsWithFailures(gh, runId) {
-  const { jobs } = await gh.get(`repos/{repo}/actions/runs/${runId}/jobs?per_page=100`);
+/** A run's jobs (its latest attempt, unless `jobs` gives another's), each red one with the failures its log and annotations name. */
+async function jobsWithFailures(gh, runId, jobs = null) {
+  jobs = jobs || (await allJobs(gh, `repos/{repo}/actions/runs/${runId}/jobs`));
   for (const job of jobs.filter((j) => RED.has(j.conclusion))) {
     const log = failuresIn(await gh.get(`repos/{repo}/actions/jobs/${job.id}/logs`).catch(() => ""));
     const notes = await gh.get(`repos/{repo}/check-runs/${job.id}/annotations?per_page=50`).catch(() => []);
@@ -242,7 +243,10 @@ export async function reportCommand(gh, count, today = new Date().toISOString().
   const nights = [];
   for (const run of runs.slice(0, count)) {
     const earlierUnstarted = run.conclusion === "success" && run.run_attempt > 1 && (await earlierAllUnstarted(gh, run));
-    nights.push({ run, jobs: await jobsWithFailures(gh, run.id), earlierUnstarted });
+    // The first attempt decides a night (greenNight), so its jobs and failures are the night's, not a re-run's,
+    // unless no runner took its red jobs.
+    const first = run.run_attempt > 1 && !earlierUnstarted ? await attemptJobs(gh, run.id, 1) : null;
+    nights.push({ run, jobs: await jobsWithFailures(gh, run.id, first && !infraOnly(first) ? first : null), earlierUnstarted });
   }
   const text = reportText(nights, today);
   if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, text + "\n");

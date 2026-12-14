@@ -14,7 +14,7 @@
  */
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { RED, github } from "./actions.mjs";
+import { RED, allJobs, github } from "./actions.mjs";
 
 export const NOT_ACQUIRED = /was not acquired by Runner/;
 /** quality.yml's ci-completion only reads the other jobs' results: it is red whenever one of them is. */
@@ -50,7 +50,7 @@ const unstartedNames = (jobs) => jobs.filter((j) => j.unstarted).map((j) => j.na
 
 /** The jobs of one attempt, each marked `unstarted` (annotations are read only for a red job with no runner and no step). */
 export async function attemptJobs(gh, runId, attempt) {
-  const { jobs } = await gh.get(`repos/{repo}/actions/runs/${runId}/attempts/${attempt}/jobs?per_page=100`);
+  const jobs = await allJobs(gh, `repos/{repo}/actions/runs/${runId}/attempts/${attempt}/jobs`);
   for (const job of jobs) {
     const candidate = RED.has(job.conclusion) && !job.runner_name && !(job.steps || []).length;
     const notes = candidate ? await gh.get(`repos/{repo}/check-runs/${job.id}/annotations?per_page=50`).catch(() => []) : [];

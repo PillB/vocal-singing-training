@@ -2025,6 +2025,14 @@ The safari test at :354 counted the drill's piano waits only while Start
 was starting; the fourth now comes in the live take, so it counts until
 the loop plays. NGU6 is retired: its code is gone, and NGU12 and NGU20
 cover its promise.
+The full run on the round 2 fix (c225a1b): 2859 passed, 14 skipped, 1
+failed (class-safety:86, not reproduced in 70 runs on the fix and 70 on
+fdb367a; it failed while 4 more of my browsers ran beside the suite).
+Two new tests pressed ▶ and Stop piano too late under that load (2 in
+12); the page now presses on its own timer inside the check. The merge
+train's slow boot was round 1's Start waiting for the check:
+phone-fit:474 took 24.2 and 24.3 s on b1bbf67, 19.1 and 18.5 s on the
+fix, 18.9 and 18.5 s on fdb367a.
 
 Aesthetic passes found two more problems, both now fixed and tested. On a
 phone, the iPhone question covered Stop and opened together with the note;

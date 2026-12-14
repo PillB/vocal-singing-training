@@ -360,6 +360,25 @@ the change, not a flake (rerun alone, same result):
   their controls said so. The press now comes from the page's own timer
   200 ms into the check, which falls before the check's end; 16 of 16 under
   the same load, and NGU13 and NGU21 still turn them red.
+- **The full Chromium run on the round 2 fix (`c225a1b`): 2859 passed, 14
+  skipped, 1 failed** (55.8 min, 3 workers). The one,
+  `class-safety:86` (Clase 2's control, step 4's rating still hidden after
+  three Next presses), did not come back: its spec passed 52 of 52 alone on
+  the fix and 52 of 52 on `fdb367a`, and the test itself 18 of 18 at 6
+  workers on each. It failed at 18:45, while 4 more browsers of mine ran
+  beside the suite's 3. Its root cause is not verified; the lesson has no
+  chord loop (`noProgression`), so no room check runs in it.
+- **Boot and Start time** (asked by the merge train: across group 5's links
+  each exercise booted about 14 % slower than on `fdb367a`, and
+  `phone-fit:474`, every pitch exercise in English on an iPhone mini, ended
+  at 239.5 s of its 240 s on macOS in #104's run, which ran round 1's
+  `b1bbf67`). Timed here one at a time, 1 worker, nothing else running,
+  twice each: the fix 19.1 s and 18.5 s, `fdb367a` 18.9 s and 18.5 s,
+  round 1 24.2 s and 24.3 s (+30 %). The cost was round 1's Start, which
+  waited for the 1.7 s check before the take went live in every exercise
+  with a loop, and the test waits for live at each one; round 2 removes it.
+  `noise-guard.js` adds 16 KB to the core bundle (902 to 918 KB); within the
+  runs' spread it costs nothing measurable, so no lazy load is needed.
 - **The pitch picture scored the piano** (found by Codex reviewing #111,
   traced by the score-integrity thread). `pianoTakenOut` handed the picture
   frames with no pitch, but `pushFrame` scores the engine's own reading

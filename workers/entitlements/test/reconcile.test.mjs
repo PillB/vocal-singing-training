@@ -449,7 +449,9 @@ test("an admin's run: 409 with no provider's key and nothing written, 200 with o
   // CONTROL: the same admin route with Creem's key runs, records who started it, and answers 200.
   const env = creemEnv();
   await buy(env);
-  const admin = await signIn(env, services, "admin@example.test", NOW + 30);
+  // Signed in an hour before the run: admin work needs a Google sign-in under
+  // 12 hours old (docs/74), so a session from the day before is asked again.
+  const admin = await signIn(env, services, "admin@example.test", NOW + DAY - 3600);
   const creem = fakeCreem({ subscriptions: [creemSub()], transactions: [creemTxn()] });
   const ran = await call(req("POST", "/v1/admin/reconcile", { token: admin }), env, { now: NOW + DAY, fetchImpl: creem.fetchImpl });
   assert.equal(ran.status, 200, JSON.stringify(ran.body));

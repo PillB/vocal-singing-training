@@ -36,7 +36,7 @@
         "js/i18n.js",
         "js/i18n-early.js",
         "js/exercises-data.js",
-        "js/exercises-locale-es.js",
+        "js/exercises-catalog-es.js",
         "js/practice-profiles.js",
         "js/storage.js",
         "js/practice-days.js",
@@ -81,6 +81,7 @@
       "name": "practice",
       "load": "lazy",
       "members": [
+        "js/exercises-locale-es.js",
         "js/pitch-visualizer.js",
         "js/pitch-game.js",
         "js/voice-features.js",

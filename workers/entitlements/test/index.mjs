@@ -147,8 +147,9 @@ import "./refund-evidence.test.mjs";
 // A payment processed after a refund cut the period claims only the period
 // it paid for, so the payment that bought the rest still claims it and its
 // own refund ends it, on Stripe (monthly, yearly, a trial) and on Creem; and
-// a Creem reversal of a payment the worker never heard ends the period as
-// that payment's own would (VG-132, VG-134, round 8's red team).
+// a Creem reversal of another payment than the period's buyer is an older
+// month's even when the record holds no fact of it, as on every record
+// `main` wrote (VG-132, VG-134, the red teams of rounds 8 and 9).
 import "./restored-buyer.test.mjs";
 import "./restored-buyer-yearly.test.mjs";
 import "./restored-buyer-trial.test.mjs";
@@ -159,6 +160,10 @@ import "./creem-unheard-reversal.test.mjs";
 // money, a switch zeroed by a negative invoice item is the seller's gift
 // (VG-133, round 8's red team).
 import "./stripe-negative-total.test.mjs";
+// A renewal is never a trial's invoice: a subscriber the seller moved to a
+// free price keeps the free month after month one's refund (VG-133, round 9's
+// red team).
+import "./stripe-free-renewal.test.mjs";
 // Open, pinned as `todo` with their controls: paused collection and a coupon
 // on a proration line on Stripe (VG-136); on Creem a reversal read by its
 // transaction id, not by the period that transaction paid for (VG-137), and a

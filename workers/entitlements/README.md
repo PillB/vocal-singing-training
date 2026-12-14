@@ -130,10 +130,12 @@ customer's Pro for good.
   transaction was charged (the payload carries it; reading it is VG-137), so
   one of an older month takes the record's one-reversal slot with the latest
   charge's time, and read from the slot a chargeback of month one after
-  month two ran out answered 403 (VG-134). A reversal of a payment the
-  worker never heard (its `subscription.paid` lost) counts as the period's
-  own (`heardPayment`): read as an older month's it waited at 402 for a
-  renewal.
+  month two ran out answered 403 (VG-134). A reversal that names another
+  payment than the period's buyer is an older month's, even when the record
+  holds no fact of that payment: every record `main` wrote has none, and
+  reading such a payment as the newest charge ended paid months with 403
+  after the redeploy (round 9's red team). The cost: the newest month's lost
+  notice, then its money back, waits at 402 where 403 is right (VG-137).
 
 403 for everything else that is refused: a deleted Stripe subscription, a
 cancelled Creem one or one set to cancel (`scheduled_cancel`, or an `active`
@@ -1348,7 +1350,9 @@ webhook → claim → token flow through the router with a fake `fetch`.
   charge that never comes. A total below 0 is a trial's too when the
   subscription's own line is at 0: with Stripe's default prorations, a trial
   added to a paid plan credits the unused time, and read as money it kept
-  the trial's 370 days after the annual payment was refunded.
+  the trial's 370 days after the annual payment was refunded. A renewal
+  (`subscription_cycle`) is never a trial's: a subscriber the seller moved to
+  a free price renews with its own line at 0, and that month is a grant too.
 
   The record also remembers every payment whose money went back, the latest
   twelve (`reversedPayments`, in the `reversed:` key too), not only the

@@ -656,9 +656,9 @@ function transactionAmountPaid(transaction) {
  *
  * Both name the transaction whose money went back, and the store reads them
  * by that id: the same id as the period's buyer means the money for *this*
- * period went back. A different id is read as an earlier period's only when
- * the worker processed that transaction's own payment (license.js
- * `heardPayment`); one it never heard may be the newest charge. The payload
+ * period went back. A different id is read as an earlier period's, even when
+ * the worker never processed that transaction's own payment (license.js
+ * `periodMoneyBackAt` says why). The payload
  * also carries the transaction's `created_at` and the period it paid for
  * (`period_start`, `period_end`; docs.creem.io/code/webhooks), which this
  * mapping does not read yet: that route is in the registry (VG-137).

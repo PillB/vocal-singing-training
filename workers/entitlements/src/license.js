@@ -648,10 +648,20 @@ function chargedAgainByItself(entitlement) {
  * When the money of the payment that bought the period went back, as the
  * record knows it: from its list of reversed payments (store.js
  * `mergeReversedPayments`), or from the reversal it holds when that names
- * the same payment or a payment the record never heard (`heardPayment`). A
- * record that names no payment for its period has only the reversal it
- * holds. A chargeback of an older Creem month takes that
- * slot with the latest charge's time (creem.js `reverseLatestCharge`), and
+ * the same payment. A reversal that names another payment is an older
+ * month's. That holds when the other payment's own notice was lost too:
+ * round 9 read such a payment, absent from the record's log, as possibly the
+ * newest charge, and so answered 403 for a refund of an older month on every
+ * record `main` wrote (it has no log), on a KV copy written last without the
+ * payment's fact, and after an older month's lost notice, where 402 is right
+ * (round 9's red team). Read as an older month's, the rarer shape (the
+ * newest month's notice lost, then its money back) waits at 402 instead of
+ * 403: no Pro either way, and the browser keeps the licence. The
+ * transaction's own period in Creem's payload (`period_end`) tells the two
+ * apart; that route is VG-137. A record that names no payment for its
+ * period has only the reversal it holds. A chargeback of an older Creem
+ * month takes that slot with the latest charge's time (creem.js
+ * `reverseLatestCharge`), and
  * read alone it ended a month another payment bought: 403, which a browser
  * reads as a lost licence, while month three's charge was still due (VG-134).
  * @param {Object} entitlement Stored entitlement record.
@@ -666,33 +676,7 @@ function periodMoneyBackAt(entitlement) {
   if (Number.isFinite(listed)) {
     return listed;
   }
-  const reversed = entitlement.reversedPaymentId;
-  if (reversed === buyer || !heardPayment(entitlement, reversed)) {
-    return entitlement.reversedAt;
-  }
-  return null;
-}
-
-/**
- * Whether the record's log holds a payment by `paymentId`: a payment the
- * worker processed. The reversal the record holds that names another payment
- * than the period's buyer is an older month's only when that payment was
- * heard. One never heard (its `subscription.paid` lost after Creem's day of
- * retries) may be the newest charge, and read as an older month's it left a
- * chargeback of month two, with month two's notice lost, at 402 waiting for
- * a renewal, where the same money with that notice processed answers 403
- * (round 8's red team). So is a reversal that names no payment, as the
- * store's arithmetic reads it. Creem's reversal names the transaction's own
- * period (`period_end`), which would answer this without the log; that route
- * is in the registry (VG-137).
- * @param {Object} entitlement Stored entitlement record.
- * @param {unknown} paymentId The payment the reversal names.
- * @returns {boolean}
- */
-function heardPayment(entitlement, paymentId) {
-  const facts = Array.isArray(entitlement.dunningFacts) ? entitlement.dunningFacts : [];
-  return typeof paymentId === "string" && paymentId !== ""
-    && facts.some((fact) => Array.isArray(fact) && fact[1] === "paid" && fact[3] === paymentId);
+  return entitlement.reversedPaymentId === buyer ? entitlement.reversedAt : null;
 }
 
 /**

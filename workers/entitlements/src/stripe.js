@@ -721,18 +721,26 @@ function periodLineOf(invoice) {
  * 0, the seller sold the period and something else made the total 0 or less
  * (a negative invoice item, a separate `invoiceitem` line: a gift, like a
  * coupon; round 8 read it as a trial's and left a refund of month one
- * waiting at 402); at 0, nothing bought it. That also covers a renewal at 0
- * (`subscription_cycle`), which round 8 named on its own: a coupon lists its
- * discount and a negative item leaves the line priced. An invoice of side
- * lines only (prorations) keeps round 8's reading, money below 0 and nothing
- * at 0: this product sells one price per interval and no quantities, so
- * Stripe sends it no such invoice at 0 or below, and no test separates the
- * readings there.
+ * waiting at 402); at 0, nothing bought it.
+ *
+ * A renewal (`subscription_cycle`) is never a trial's invoice: a trial bills
+ * its first charge at its end, as a renewal priced above 0, and a renewal at
+ * 0 or below is a free subscription Stripe settles as paid ("It relates to a
+ * trial or free subscription"; a subscriber the seller moved to a price of 0
+ * renews with its own line at 0). Round 9 read that line and left a refund
+ * of an earlier month waiting at 402 for a charge that never comes, 403 once
+ * cancelled (round 9's red team). An invoice of side lines only (prorations)
+ * keeps round 8's reading, money below 0 and nothing at 0. Stripe does send
+ * one: a cancel date moved inside the period, or a cancellation that
+ * prorates, credits the unused time on an invoice of its own (a credit line,
+ * below 0; docs.stripe.com/billing/subscriptions/cancel). Read as money or as
+ * nothing, it changed no answer the red team tried; the credit line's period
+ * end read as paid-through is in the registry under VG-133.
  * @param {Object|null} invoice Stripe invoice.
  * @returns {boolean}
  */
 function boughtNothing(invoice) {
-  if (!invoice || !(invoice.total <= 0)) {
+  if (!invoice || !(invoice.total <= 0) || invoice.billing_reason === "subscription_cycle") {
     return false;
   }
   const discounts = Array.isArray(invoice.total_discount_amounts) ? invoice.total_discount_amounts : [];

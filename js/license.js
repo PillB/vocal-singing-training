@@ -783,7 +783,6 @@
     LS_KEY
   };
   // QA-05: `VTLicense.getClaims = () => ({ plan: "pro_yearly" })` must not unlock Pro
-  Object.defineProperty(global, "VTLicense", { value: Object.freeze(global.VTLicense), writable: false, configurable: false, enumerable: true });
 
   // Another tab adopted or cleared the licence: this tab follows what is
   // stored (reload: only a token it does not hold already, and never asking
@@ -797,7 +796,10 @@
 
   // Fail closed until the signature check finishes.
   if (read()?.token) state = "checking";
-  init().catch(() => {
+  // The account may get its first answer before WebCrypto finishes. Expose
+  // the single initial check, not another verification or an unverified token.
+  global.VTLicense.ready = init().catch(() => {
     state = "invalid";
   });
+  Object.defineProperty(global, "VTLicense", { value: Object.freeze(global.VTLicense), writable: false, configurable: false, enumerable: true });
 })(window);

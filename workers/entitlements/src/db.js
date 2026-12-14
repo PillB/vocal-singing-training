@@ -583,11 +583,18 @@ export const SWEEP_CHUNK_ROWS = 5000;
 /**
  * Statements one table gets per sweep. Three of 5,000 rows is 15,000 a day,
  * above the events table's 10,000-a-day intake cap (events.js
- * EVENTS_DAILY_CAP), so the daily cron keeps up with the busiest table, and
- * thirteen tables at three each (39, plus the admin route's three of its own)
- * stay inside the free plan's 50 queries an invocation.
+ * EVENTS_DAILY_CAP), so the daily cron keeps up with the busiest table. At
+ * most fifty: they go in one batch (sweepTable).
  */
 export const SWEEP_MAX_CHUNKS = 3;
+
+/**
+ * Queries one table costs a sweep against D1's 50 an invocation: its first
+ * chunk, and one batch for the rest (sweepTable). Fourteen tables are 28,
+ * plus the cron's one or the admin route's three of its own, which leaves
+ * room for nine more tables.
+ */
+export const SWEEP_QUERIES_PER_TABLE = 2;
 
 /** The flag a sweep sets when a table could not be swept. */
 export const SWEEP_FAILED_FLAG = "sweep_failed";
@@ -606,6 +613,8 @@ function sweepTargets(at) {
     // the privacy page says 180 days, and an exposure holds the browser id.
     ["events", "received_at < ?1", at - EVENT_RETENTION_SECONDS],
     ["exposures", "first_at < ?1", at - EVENT_RETENTION_SECONDS],
+    // A voice-type label holds the browser id and what its test measured.
+    ["voice_labels", "at < ?1", at - EVENT_RETENTION_SECONDS],
     ["ingest_daily", "day < ?1", new Date((at - EVENT_RETENTION_SECONDS) * 1000).toISOString().slice(0, 10)],
     // Closed reports only, by `updated_at`: the clock starts when we finished
     // with it, not when it arrived, so a bug that took four months to fix is
@@ -646,28 +655,107 @@ function sweepTargets(at) {
 }
 
 /**
- * Delete one table's expired rows, a chunk at a time.
- * @param {Object} db D1 database binding.
- * @param {[string, string, number|string]} target From `sweepTargets`.
- * @returns {Promise<{deleted: number, done: boolean}>} Rows deleted, and
- *   whether the table has none left to delete.
+ * Rows one sweep run may write, indexes included: half of D1's free plan of
+ * 100,000 a day (D1 limits, "Rows written per day"), so a backlogged run
+ * leaves the other half for the day's intake (events.js caps it at 10,000
+ * events, about 30,000 rows with their indexes) and for every learner's
+ * writes. Before this budget the bound was per table only: fourteen tables
+ * each at three chunks of 5,000 could delete 210,000 rows in one run and close
+ * the database, checkout included, until midnight UTC (Workers/D1 audit of
+ * 2026-12-08, P1). The run stops once the budget is spent and the next day's
+ * run carries on; at most one statement or batch goes past it, and a batch is
+ * sized from what that table's first chunk really wrote.
  */
-async function sweepTable(db, [table, where, bound]) {
-  let deleted = 0;
-  for (let chunk = 0; chunk < SWEEP_MAX_CHUNKS; chunk += 1) {
-    const result = await db
-      .prepare(
-        `DELETE FROM ${table} WHERE rowid IN (SELECT rowid FROM ${table} WHERE ${where} LIMIT ${SWEEP_CHUNK_ROWS})`
-      )
-      .bind(bound)
-      .run();
-    const n = changedRows(result);
-    deleted += n;
-    if (n < SWEEP_CHUNK_ROWS) {
-      return { deleted, done: true };
-    }
+export const SWEEP_WRITE_BUDGET = 50000;
+
+/**
+ * Rows a statement wrote, as D1 bills them: `meta.rows_written` counts the
+ * index entries too (D1 pricing, "rows written"). A fake or older binding
+ * without it falls back to the rows changed, which undercounts and never
+ * overcounts.
+ * @param {Object} result D1 result.
+ * @returns {number} Rows written.
+ */
+export function writtenRows(result) {
+  const billed = Number(result && result.meta && result.meta.rows_written);
+  return Number.isFinite(billed) && billed > 0 ? Math.max(billed, changedRows(result)) : changedRows(result);
+}
+
+/** One DELETE of at most SWEEP_CHUNK_ROWS of a table's expired rows. */
+function sweepChunk(db, [table, where, bound]) {
+  return db
+    .prepare(`DELETE FROM ${table} WHERE rowid IN (SELECT rowid FROM ${table} WHERE ${where} LIMIT ${SWEEP_CHUNK_ROWS})`)
+    .bind(bound);
+}
+
+/**
+ * A table's first chunk. Full means a backlog: the run comes back to it with
+ * a batch once every table has had its first chunk, so a backlog in one
+ * table never keeps the others from being swept.
+ * @returns {Promise<{deleted: number, written: number, done: boolean}>}
+ */
+async function sweepFirstChunk(db, target) {
+  const result = await sweepChunk(db, target).run();
+  const first = changedRows(result);
+  if (first < SWEEP_CHUNK_ROWS) {
+    return { deleted: first, written: writtenRows(result), done: true };
   }
-  return { deleted, done: false };
+  return { deleted: first, written: writtenRows(result), done: false };
+}
+
+/**
+ * A backlogged table's later chunks, together in one batch.
+ *
+ * D1 counts a `db.batch()` as one query against its 50 an invocation on the
+ * free plan, whatever it holds (D1 limits, "Batch limits"). A table therefore
+ * costs at most SWEEP_QUERIES_PER_TABLE queries however many chunks it takes,
+ * and a quiet table one statement; one at a time, each chunk was a query, and
+ * fourteen backlogged tables at three each came to 43 of the 50 (45 from the
+ * admin's route). A batch is one transaction, so a chunk that fails in it
+ * undoes the other, but never another table's (audit SW-1).
+ * @param {number} chunks Statements in the batch.
+ * @returns {Promise<{deleted: number, written: number, done: boolean}>}
+ */
+async function sweepRestChunks(db, target, chunks) {
+  const results = await db.batch(Array.from({ length: chunks }, () => sweepChunk(db, target)));
+  const rest = results.map(changedRows);
+  return {
+    deleted: rest.reduce((sum, n) => sum + n, 0),
+    written: results.reduce((sum, r) => sum + writtenRows(r), 0),
+    done: rest.some((n) => n < SWEEP_CHUNK_ROWS)
+  };
+}
+
+/**
+ * How many more chunks a backlogged table gets: up to SWEEP_MAX_CHUNKS in
+ * all, and no more than the budget left pays for at the cost its first chunk
+ * showed.
+ */
+function chunksAffordable(left, firstWritten) {
+  const perChunk = Math.max(1, firstWritten);
+  return Math.max(0, Math.min(SWEEP_MAX_CHUNKS - 1, Math.floor(left / perChunk)));
+}
+
+/** Run one step of the sweep for a table, recording it; a failure is recorded, never thrown. */
+async function sweepStep(report, table, step) {
+  try {
+    const { deleted, written, done } = await step();
+    report.deleted[table] = (report.deleted[table] || 0) + deleted;
+    report.rowsWritten += written;
+    return done;
+  } catch (error) {
+    console.error("sweep failed", table, error && error.message);
+    report.failed.push(table);
+    return true;
+  }
+}
+
+/** Why the run ended: the budget, a table's chunk cap, or nothing left. */
+function sweepStopReason(report) {
+  if (report.skipped.length || report.budgetCut.length) {
+    return "budget";
+  }
+  return report.unfinished.length ? "chunks" : "done";
 }
 
 /**
@@ -683,27 +771,45 @@ async function sweepTable(db, [table, where, bound]) {
  * others swept and raises the `sweep_failed` health flag, and a backlog bigger
  * than one run's chunks is finished by the next runs.
  *
+ * Two passes: every table's first chunk, then a batch for each table whose
+ * first chunk was full, sized by what is left of `writeBudget`. A table the
+ * budget never reached is listed in `skipped`, one it cut short in
+ * `budgetCut`; both are swept by the next run.
+ *
  * @param {Object} db D1 database binding.
  * @param {number} [now] Injected clock.
  * @param {Object} [kv] KV namespace, for the flag when D1 refuses it.
- * @returns {Promise<{deleted: Object<string, number>, failed: string[], unfinished: string[]}>}
- *   Rows deleted by table, the tables that failed, and those with rows left.
+ * @param {{writeBudget?: number}} [options] Rows the run may write.
+ * @returns {Promise<{deleted: Object<string, number>, failed: string[], unfinished: string[], skipped: string[], budgetCut: string[], rowsWritten: number, stopped: string}>}
+ *   Rows deleted by table, the tables that failed, those with rows left, those
+ *   the budget skipped or cut, the rows written, and why the run ended.
  */
-export async function sweepExpired(db, now, kv) {
+export async function sweepExpired(db, now, kv, { writeBudget = SWEEP_WRITE_BUDGET } = {}) {
   const at = nowSec(now);
-  const report = { deleted: {}, failed: [], unfinished: [] };
+  const report = { deleted: {}, failed: [], unfinished: [], skipped: [], budgetCut: [], rowsWritten: 0, stopped: "done" };
+  const backlogged = [];
   for (const target of sweepTargets(at)) {
-    try {
-      const { deleted, done } = await sweepTable(db, target);
-      report.deleted[target[0]] = deleted;
-      if (!done) {
-        report.unfinished.push(target[0]);
-      }
-    } catch (error) {
-      console.error("sweep failed", target[0], error && error.message);
-      report.failed.push(target[0]);
+    if (report.rowsWritten >= writeBudget) {
+      report.skipped.push(target[0]);
+      continue;
+    }
+    const before = report.rowsWritten;
+    const done = await sweepStep(report, target[0], () => sweepFirstChunk(db, target));
+    if (!done) {
+      backlogged.push([target, report.rowsWritten - before]);
     }
   }
+  for (const [target, firstWritten] of backlogged) {
+    const chunks = chunksAffordable(writeBudget - report.rowsWritten, firstWritten);
+    const done = chunks > 0 && (await sweepStep(report, target[0], () => sweepRestChunks(db, target, chunks)));
+    if (!done) {
+      report.unfinished.push(target[0]);
+    }
+    if (!done && chunks < SWEEP_MAX_CHUNKS - 1) {
+      report.budgetCut.push(target[0]);
+    }
+  }
+  report.stopped = sweepStopReason(report);
   if (report.failed.length) {
     await noteHealthFlag(db, SWEEP_FAILED_FLAG, report.failed.join(","), at, kv);
   }

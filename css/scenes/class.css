@@ -499,3 +499,9 @@
   overscroll-behavior: contain;
   pointer-events: auto;
 }
+
+/* Keep the actual hit area fixed: on the lower edge a hover lift can move
+   Next out from under a stationary pointer and repeatedly restore hover. */
+.stage-coach .cls-panel .btn:hover {
+  transform: none;
+}

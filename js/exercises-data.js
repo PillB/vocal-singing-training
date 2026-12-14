@@ -12,6 +12,8 @@ window.VT_EXERCISES = {
       tier: "basic",
       number: 1,
       title: "Better Diction",
+      // The catalogue row. The teacher's own shorthand stays in `original`.
+      summary: "Read one page aloud, exaggerating lips, jaw and tongue.",
       durationMin: 5,
       original:
         "Grab book, rote-read same page. For 5 minutes. Overdo mouth movements. Rates of speech: 5,6,7,8.",
@@ -128,6 +130,8 @@ window.VT_EXERCISES = {
       tier: "basic",
       number: 5,
       title: "Neutral Ears (Persona & Story)",
+      // The catalogue row. The teacher's own shorthand stays in `original`.
+      summary: "Practise a persona and a 60–90 s story on camera, then review.",
       durationMin: 15,
       original:
         "Prepare a persona: motivador, coach, friend, educator and try it out with a stranger. Begin with a compliment. Also prepare and test a story. Review and improve.",
@@ -159,6 +163,8 @@ window.VT_EXERCISES = {
       tier: "basic",
       number: 6,
       title: "How to Connect",
+      // The catalogue row. The teacher's own shorthand stays in `original`.
+      summary: "Ask questions and repeat one detail back to learn who they are.",
       durationMin: 10,
       original: "How to connect with someone: find out who they are.",
       research: "Connection starts with curiosity about the other person, not performance.",
@@ -186,6 +192,8 @@ window.VT_EXERCISES = {
       tier: "basic",
       number: 7,
       title: "Record & Review",
+      // The catalogue row. The teacher's own shorthand stays in `original`.
+      summary: "Film 5–10 minutes of improv and watch it back the next day.",
       durationMin: 10,
       original:
         "Record a 5–10 minute video — improv topic. Leave 1 full day before review. 1) Auditory 2) Visual 3) Transcribe fillers.",
@@ -257,6 +265,8 @@ window.VT_EXERCISES = {
       tier: "basic",
       number: 8,
       title: "Improve Fluency (Metaphors)",
+      // The catalogue row. The teacher's own shorthand stays in `original`.
+      summary: "Talk 1 minute on a dry topic using one fresh metaphor.",
       durationMin: 10,
       original: "Improve fluency: Metaphors book.",
       research: "Concrete images tend to be remembered better than abstract statements. Practising a few metaphors gives you phrases ready to hand; this app does not claim it makes you more fluent under pressure.",
@@ -283,6 +293,8 @@ window.VT_EXERCISES = {
       tier: "basic",
       number: 9,
       title: "12-Week Improvement Plan",
+      // The catalogue row. The teacher's own shorthand stays in `original`.
+      summary: "Practise one focus a week, then record it to choose the next.",
       durationMin: 15,
       original:
         "Week 1: Pick ONE element… RECORD and REVIEW. If not improved, continue. If improved, pick a new element.",

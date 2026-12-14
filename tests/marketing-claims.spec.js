@@ -55,6 +55,7 @@
  */
 const { test, expect } = require("@playwright/test");
 const { runtimeReady } = require("./helpers/bundles");
+const { takeState } = require("./helpers/take-state");
 const fs = require("fs");
 const path = require("path");
 
@@ -179,7 +180,11 @@ async function start(page, label = "the take") {
       }),
       { message: `${label}: Start makes it live, with no Pro or account window in its place`, timeout: 10000 }
     )
-    .toEqual({ live: true, proWindow: false, accountWindow: false });
+    .toEqual({ live: true, proWindow: false, accountWindow: false })
+    .catch(async (e) => {
+      // Says whether the Start is still on its way and on what (PR #94's "Start again" failed with live: false alone)
+      throw new Error(`${e.message}\n${await takeState(page)}`);
+    });
 }
 
 /** Start the open exercise and run its clock out, shortened to `sec` (where the length is not what is tested). */

@@ -16,7 +16,7 @@
       "browser": "webkit",
       "workers": 2,
       "xvfb": true,
-      "shards": 2,
+      "shards": 1,
       "repeat": 3,
       "args": [
         "tests/cross-browser-audio.spec.js",
@@ -35,7 +35,7 @@
       "browser": "chromium",
       "workers": 2,
       "xvfb": true,
-      "shards": 4,
+      "shards": 6,
       "repeat": 1,
       "measureParts": 6,
       "args": [

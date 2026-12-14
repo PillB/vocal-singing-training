@@ -163,10 +163,14 @@ tests (compared key by key). Mutant PJ1.
 ### 8. The deployed-site check never ran after a deploy
 
 `live-pages.yml` listened for `workflow_run` of "pages build and deployment", a dynamic workflow
-that never raises it: all 30 of its runs were manual. `deployed-after-push.yml` now runs on each
-push to main, waits for that commit's `github-pages` deployment (deployments API), then for the CDN
-to serve the release, and calls live-pages.yml. Checked against the real API: a0510fe waited 1 s
-and matched index.html and all 77 assets; 1421c88's deployment reads as replaced.
+that never raises it: all 30 of its runs were manual. This PR first added `deployed-after-push.yml`
+(on each push to main, wait for that commit's `github-pages` deployment through the deployments API,
+then call live-pages.yml). While #80 waited, main fixed the same cause its own way (2026-12-11,
+docs/54): live-pages.yml now starts on `page_build` and on the `github-pages` deployment's
+`deployment_status` success, and waits for the release bytes. That has run on its own for main's
+last two deploys, each on the deployed commit: run 49148517796 (deployment_status, 19f6801) and run
+49151791356 (deployment_status, eb55f1a), both green. The Dec 14 merge drops this PR's copy: two
+checks of one deploy cost twice the minutes and can disagree. Kept from it: Node from `.nvmrc`.
 
 ### 9. Observed, not changed
 
@@ -174,11 +178,11 @@ and matched index.html and all 77 assets; 1421c88's deployment reads as replaced
   green on the safari-audio runner (run 47907418806, both languages; failure rate below 8.8 %, Wilson
   95 %). Not reproduced; target removed. If it comes back, `clickAtRest` is the first thing to try.
 - Scheduled runs start hours late under load: cron 06:17 UTC, nights started between 02:23 (a
-  day late) and 15:38. A push to main shares the nightly's concurrency group and would cancel it;
-  quality.yml's next change gives each event its own group.
-- On 2026-12-07 the Actions queue held 15 PR runs, the oldest 2.5 hours old: every draft PR runs
-  the full 45-job matrix. quality.yml's next change runs contracts and integration-focus on drafts
-  and the rest when a PR is marked ready.
+  day late) and 15:38. A push to main shared the nightly's concurrency group and would cancel it;
+  each event now has its own group (section 11).
+- On 2026-12-07 the Actions queue held 15 PR runs, the oldest 2.5 hours old: every draft PR ran
+  the full matrix (now 67 jobs). Drafts now run four (contracts, integration-focus, perf-budget and
+  ci-completion), and the rest when a PR is marked ready (section 11).
 
 ### 10. macOS jobs no runner took
 
@@ -225,9 +229,9 @@ Ten of the eleven fell on 2026-12-07 between 14:05 and 16:39 UTC, the other on t
   once (6 parts), the WebKit suites three times.
 - Node is pinned to 24.22.3 (`.nvmrc`, `engines`), the version the red nights ran (setup-node's
   cache), not 24.23.0 (2026-11-30, not a security release). A bump is now a reviewed change.
-- The deploy check waits up to 30 minutes for the deployment and 10 for the CDN (GitHub: "up to
-  10 minutes"), then fails. A deployment a later push replaced ends neutral, with a notice: that
-  push's own run checks the site.
+- Main's event-driven deploy check (section 8) says nothing when a Pages deployment fails: no
+  success event comes, so no check runs. GitHub's own "pages build and deployment" run is red then,
+  and this PR's polling copy, which named a failed deployment, is gone with the duplicate.
 - A nightly whose re-run passes stays red in the issue: the first attempt decides. A night that was
   cancelled or timed out is red: it checked nothing.
 - `clickAtRest` is used where a click flaked, not for every click: any other click on a control
@@ -238,8 +242,13 @@ Ten of the eleven fell on 2026-12-07 between 14:05 and 16:39 UTC, the other on t
   sound-paused banner over the piano toggle (`placeSound`'s documented fallback, never Stop). The
   tests now press Start where a learner reaching it would; that end-of-page case is a product
   question for the banner's placement, not changed here.
-- Drafts get contracts and integration-focus only (after quality.yml's change): faster queue for
-  everyone, at the cost of finding a browser failure only once the PR is marked ready.
+- Drafts get contracts, integration-focus and perf-budget only, plus ci-completion: 4 jobs instead
+  of 67, a shorter queue for everyone (the macOS pool above most of all), at the cost of finding a
+  browser, WebKit or mutation failure only once the PR is marked ready. ci-completion is red on
+  every draft, by design: it reads "draft PR, so only contracts, integration-focus, perf-budget ran".
+- The required jobs other than the draft tier now carry one condition, the draft one. Pablo's
+  ci-completion test refused any condition on them; it now accepts exactly that one and still
+  refuses any other (its own control). Skipping on a draft can never turn ci-completion green.
 
 ## Rejected routes
 
@@ -253,10 +262,11 @@ Ten of the eleven fell on 2026-12-07 between 14:05 and 16:39 UTC, the other on t
   visible overlap the product promises not to make when the page rests where Start puts it.
 - Reduced motion for the WebKit layout project: it would change what every layout spec tests.
 - A ruleset naming every job: a job a condition skips would leave a PR waiting forever, and each
-  new job would need a ruleset edit. One aggregating `quality-gate` job, red on a required job that
-  did not succeed, instead.
-- `live-pages.yml` asking for `deployments: read` itself: quality.yml calls it with `contents: read`,
-  and a called workflow cannot hold more than its caller.
+  new job would need a ruleset edit. One aggregating job instead: this PR's `quality-gate` until
+  main's `ci-completion` (2026-12-11) did the same; the duplicate was dropped on Dec 14.
+- ci-completion skipped on drafts: GitHub reads a skipped required check as success, and the draft
+  run's skipped verdict would stand on the commit when the PR is marked ready, until the ready run
+  creates its own ci-completion (that job waits on every other job, some 40 minutes).
 - Closing the nightly issue on any green run: a re-run that passes is the flake the issue tracks.
 
 ## Round log: the click helper (2026-12-07)
@@ -280,3 +290,50 @@ Ten of the eleven fell on 2026-12-07 between 14:05 and 16:39 UTC, the other on t
 - Aesthetic passes, four: names say what a learner does (`clickAtRest`, `holdsStill`); each comment
   says why, with the night it comes from; the spec reads as fault, then fix, then what stays the
   same; the ledger keeps one section for the one cause instead of two half-answers.
+
+### 11. Merging main on 2026-12-12 and 2026-12-14
+
+Main gained, while #80 waited for its turn: `ci-completion` (one required aggregate, red on any job
+family that did not succeed), Chromium in 6 shards, `perf-budget`, the event-driven deploy check
+(section 8) and `qa/ci-apt-mirrors.sh` (#100, the apt half of section 6). quality.yml now:
+
+- `pull_request` types add `ready_for_review`. A draft runs contracts, integration-focus and
+  perf-budget; every other required job has `if: github.event.pull_request.draft != true`, which
+  holds on push, schedule, dispatch and a ready PR (tests/node/ci-triggers.test.mjs evaluates it for
+  safari-layout on each event). ci-completion is unchanged in when it runs and says why a draft is red.
+- Concurrency per event: `quality-<workflow>-<event>-<ref>`.
+- `macos-15` and `node-version-file: .nvmrc` in every job; ubuntu-latest pinned to 24.04 in
+  health-ping and pitch-benchmark, which also reads `.nvmrc` now.
+- safari-layout (2) and browser (6) cut by measured time: a step writes the shard's `--test-list`
+  (qa/flake/shards.mjs, from qa/flake/timing/). On the merged tree the six Chromium lists weigh 27.4
+  test-minutes each by p90 and the two WebKit lists 9.2 each; 400 of 2,827 Chromium tests and 7 of
+  164 WebKit ones are newer than the timing and weigh the median (1.7 s and 3.4 s) until
+  shard-timing.yml measures again.
+- Test: tests/node/quality-tiers.test.mjs (tiers, ready_for_review, ci-completion on a draft, pins,
+  `.nvmrc` against `engines`, one list per shard job, cut before the run, suites.json agreeing with
+  the job). Mutants QT1 to QT10 (ops set), each killed.
+
+## Round log: merging main and binding the tiers (2026-12-14)
+
+- Root cause observed: #80's quality-gate and deploy check duplicated what main added on Dec 11;
+  three conflicts (live-pages.yml, qa/mutate.mjs, and on Dec 12 the safari-mobile-recovery import).
+  #100's changes (apt sources, voice-finder status, panel scroll) touch nothing of #80's.
+- Shared paths: Pablo's ci-completion test (its no-condition rule, widened by exactly the draft
+  condition, with a new control); tests/node/ci-triggers.test.mjs (safari-layout on every event:
+  still green, the condition evaluates true without a draft); tests/node/mutation-matrix.test.mjs
+  (the macOS-only check now wants a pinned macOS image, with a control for `macos-latest`); mutant
+  anchors L64 and OP30 follow the draft line and the pinned runner. Node suite 1,493 of 1,493,
+  test:core 2,580 of 2,584 with the 4 known TODOs, lint clean, actionlint clean.
+- Source drift, simulated: main changes the Chromium shard count (the transform reads it; QT8 and the
+  shard test refuse a split that does not match the matrix); a new required job without the draft
+  condition (the tier test names it); a Node bump in one file only (the pin test reads `.nvmrc`
+  against `engines`); a runner image that floats again (QT6).
+- Red team, five passes: a draft's skip read as success (ci-completion runs on drafts, QT4); marking
+  ready without a push (QT1); a PR opened ready (`opened`, not a draft: everything runs); a push to
+  main or the night (the draft field is empty, every job runs, own concurrency group, QT2); a list
+  that leaves a test out (shards.mjs checks each list selects exactly its tests, SH6, and the job
+  count matches the lists, QT8).
+- Aesthetic passes, four: the draft's red says what to do ("Mark it ready for review"); quality.yml's
+  header says what a draft runs and why ci-completion is red there; comments in the matrix say where
+  the shard weights come from; the ledger keeps the deploy check's history in one section.
+

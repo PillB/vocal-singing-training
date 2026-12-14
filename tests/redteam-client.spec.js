@@ -163,7 +163,12 @@ test.describe("Red team client (Zuck)", () => {
   // renderer through the catalog it reads, and is red when the renderer stops escaping (mutant IJ21).
   test("IJ21 the exercise's steps, tips and mistakes are drawn as text even if a catalog string held markup", async ({ page }) => {
     await boot(page);
-    await page.waitForFunction(() => !!window.VTApp?.openExercise && !!window.VT_EXERCISE_LOCALE_ES, null, { timeout: 15000 });
+    await page.waitForFunction(() => !!window.VTApp?.openExercise && !!window.VTRuntime, null, { timeout: 15000 });
+    // The whole Spanish guide comes with the exercise runtime and replaces the first load's catalog lines,
+    // so the hostile strings go into the guide the open will read, not the one it replaces
+    await page.evaluate(async () => {
+      await window.VTRuntime.load();
+    });
     const hostile = (field) => `<b class="vtmk" data-f="${field}">${field}</b><img src=x onerror="window.__xssGuide=true">`;
     await page.evaluate((fields) => {
       const pack = (window.VT_EXERCISE_LOCALE_ES["v1-diction"] = window.VT_EXERCISE_LOCALE_ES["v1-diction"] || {});

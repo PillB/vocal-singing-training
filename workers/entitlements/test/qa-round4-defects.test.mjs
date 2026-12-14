@@ -116,7 +116,12 @@ test("W6 gift codes: a single-use code redeemed by two accounts at once yields e
   assert.equal(n, 1);
 });
 
-test("W7 Stripe: a failed yearly renewal with no later event does not give the whole unpaid year", { todo: "QA-W-07 invoice.payment_failed moves periodEnd to the unpaid period's end" }, async () => {
+// Since VG-103 (2026-11-30) the failed invoice is money, not a status: it no
+// longer moves the period to the unpaid year's end (the second assertion
+// passes) and the license answers 402 from the paid year's end, with no
+// grace (test/money-not-status.test.mjs pins both). What stays open is the
+// grace this case asks for, a policy the operator names (docs/33).
+test("W7 Stripe: a failed yearly renewal with no later event does not give the whole unpaid year", { todo: "QA-W-07's grace: a renewal that failed, heard only through its invoice, gets none (402 from the period end); how long one should be is the operator's (docs/33)" }, async () => {
   const env = createTestEnv({ ENTITLEMENTS: createFakeKv(), STRIPE_PRICE_PRO_YEARLY: "price_y" });
   const inv = (id, end, created, type) => ev(id, type, created, { id: `in_${id}`, customer: "cus_w7", parent: { type: "subscription_details", subscription_details: { subscription: "sub_w7" } }, lines: { data: [{ period: { start: T + end - 365 * DAY, end: T + end }, pricing: { price_details: { price: "price_y" } } }] } });
   await stripe(env, ev("c", "checkout.session.completed", 0, { id: "cs_w7", mode: "subscription", customer: "cus_w7", subscription: "sub_w7", payment_status: "paid" }));

@@ -20,7 +20,7 @@ export function matrixSets(yaml) {
 /** macOS-only oracle must run on its supported OS, not the Linux matrix. */
 export function dedicatedSets(yaml) {
   const job = jobText(yaml, "safari-layout");
-  return /runs-on: macos-latest/.test(job) && /run: bash qa\/check-safari-selector\.sh/.test(job) ? ["safari-layout"] : [];
+  return /runs-on: macos-\d+\n/.test(job) && /run: bash qa\/check-safari-selector\.sh/.test(job) ? ["safari-layout"] : [];
 }
 
 /** The sets that run nowhere, and the matrix entries that name no set. */
@@ -137,7 +137,7 @@ export const LESSON_UI_SECONDS = { baseline: 18, mutant: 10.5 };
 // allow 30 s per distinct baseline (versus the earlier 18 s estimate).
 // These conservative planning rates are for the two shards of that measured workload; they are not new measurements.
 export const LESSON_UI_SLOW_SECONDS = { baseline: 30, mutant: 25 };
-const lessonRates = (set) => ["lessonsui-3", "lessonsui-4"].includes(set) ? LESSON_UI_SLOW_SECONDS : LESSON_UI_SECONDS;
+const lessonRates = (set) => ["lessonsui-3", "lessonsui-4", "lessonsui-5"].includes(set) ? LESSON_UI_SLOW_SECONDS : LESSON_UI_SECONDS;
 
 /** A browser set's expected minutes: each distinct command's green baseline first, then each mutant. */
 export function browserMinutes(rows, rates) {
@@ -159,6 +159,9 @@ test("each class-lesson browser set is estimated at 25 or fewer of its job's 30 
   // 25-minute execution budget. The two separately budgeted sets retain their distinct baselines.
   assert.ok(browserMinutes([...MUTANTS["lessonsui-3"], ...MUTANTS["lessonsui-4"]], LESSON_UI_SLOW_SECONDS) > limit,
     "control: the old combined shard does not have enough headroom");
+  // Harmony and vowel bridge shared lessonsui-3 until harmony's slow-phone rows came: together they no longer fit
+  assert.ok(browserMinutes([...MUTANTS["lessonsui-3"], ...MUTANTS["lessonsui-5"]], LESSON_UI_SLOW_SECONDS) > limit,
+    "control: harmony and vowel bridge in one set do not fit");
   // Control: the one set they were is over the limit by this estimate, as CI found (45 of 118 judged).
   assert.ok(browserMinutes(sets.flatMap((s) => MUTANTS[s]), LESSON_UI_SECONDS) > limit, "control: all the lesson rows in one set do not fit");
   assert.equal(browserMinutes([{ cmd: ["a"] }, { cmd: ["a"] }, { cmd: ["b"] }], { baseline: 60, mutant: 30 }), 3.5, "control: one baseline per distinct command");
@@ -273,7 +276,8 @@ test("the check tells a job that keeps its traces from one that keeps none, or o
 
 test("a macOS-only mutation cannot silently lose its runner or invocation", () => {
   assert.deepEqual(dedicatedSets(workflow), ["safari-layout"]);
-  assert.deepEqual(dedicatedSets(workflow.replace("runs-on: macos-latest", "runs-on: ubuntu-latest")), []);
+  assert.deepEqual(dedicatedSets(workflow.replace("runs-on: macos-15", "runs-on: ubuntu-24.04")), []);
+  assert.deepEqual(dedicatedSets(workflow.replace("runs-on: macos-15", "runs-on: macos-latest")), [], "a floating macOS image is not the pinned runner");
   assert.deepEqual(dedicatedSets(workflow.replace("run: bash qa/check-safari-selector.sh", "run: true")), []);
 });
 

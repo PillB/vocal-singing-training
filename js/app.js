@@ -3366,15 +3366,23 @@
     }
   }
 
-  /** The page says an exercise is on its way, after a moment (a cached runtime never shows it). */
-  function runtimeLoading(on) {
+  /**
+   * The page says what is on its way (an exercise, or `key`'s), after a moment
+   * (a cached runtime never shows it); taking it down takes down those words.
+   */
+  function runtimeLoading(on, key = "toast.runtimeLoading") {
     clearTimeout(runtimeLoading._t);
     document.body.toggleAttribute("data-runtime-loading", on);
-    if (on) runtimeLoading._t = setTimeout(() => toast(tt("toast.runtimeLoading"), { durationMs: 8000 }), 300);
-    else if ($("#toast")?.textContent === tt("toast.runtimeLoading")) hideToast();
+    if (on) {
+      runtimeLoading.key = key;
+      runtimeLoading._t = setTimeout(() => toast(tt(key), { durationMs: 8000 }), 300);
+    } else if (runtimeLoading.key && $("#toast")?.textContent === tt(runtimeLoading.key)) hideToast();
   }
 
-  /** Forget an open still waiting for the runtime: another page was asked for. */
+  /** What an exercise's wait says (js/i18n.js); the voice-type finder brings its own (js/voice-entry.js). */
+  const EXERCISE_WAIT = { loading: "toast.runtimeLoading", failed: "toast.runtimeFailed", updated: "toast.runtimeUpdated" };
+
+  /** Forget an open still waiting for the runtime: another page, or another open, was asked for. */
   function cancelPendingOpen() {
     if (!openPending) return;
     openToken += 1;
@@ -3382,37 +3390,61 @@
     runtimeLoading(false);
   }
 
+  /**
+   * Run `open` once the lazy bundle `R` (js/runtime-loader.js: the exercise
+   * runtime, or the report dialog's) has come, saying so meanwhile with
+   * `words`. One open waits at a time, an exercise's, the finder's or the
+   * report dialog's: the last
+   * asked for wins, and going to another page cancels it (setView). A runtime
+   * that fails is told with `words.failed`; one of another build (a deploy
+   * since the page was opened, where a reload brings the runtime of its build)
+   * with `words.updated`.
+   */
+  function afterRuntime(open, words, R) {
+    const token = ++openToken;
+    runtimeLoading(true, words.loading);
+    const stillWanted = () => {
+      if (token !== openToken) return false;
+      openPending = null;
+      runtimeLoading(false);
+      return true;
+    };
+    openPending = R.load().then(
+      () => stillWanted() && open(),
+      (err) => {
+        if (!stillWanted()) return;
+        console.warn("[VT] lazy bundle", err);
+        toast(tt(err?.code === "skew" ? words.updated : words.failed), { kept: true });
+      }
+    );
+    return openPending;
+  }
+
+  /**
+   * Run `open` at once when the exercise runtime has run (or the page has
+   * none), else once it comes (afterRuntime). For what ships in the runtime
+   * but is opened from the home: the voice-type finder (js/voice-entry.js).
+   * `bundle` is another lazy bundle's loader to wait for instead: the report
+   * dialog's (js/report-entry.js).
+   */
+  function whenRuntime(open, words, bundle) {
+    const R = bundle || window.VTRuntime;
+    if (R && !R.ready()) return afterRuntime(open, words, R);
+    // An older open still waiting would land after this one (the runtime has
+    // run, its load event is a task away): this one is the last asked for.
+    cancelPendingOpen();
+    return Promise.resolve(open());
+  }
+
   function forceOpenExercise(id, fromStructured) {
     const R = window.VTRuntime;
     if (!findExercise(id) || !R || R.ready()) {
-      // An older open still waiting would land after this one (the runtime has
-      // run, its load event is a task away): this one is the last asked for.
+      // As in whenRuntime: an older open still waiting is the one dropped.
       cancelPendingOpen();
       return openExerciseNow(id, fromStructured);
     }
     const ctx = captureOpen();
-    const token = ++openToken;
-    runtimeLoading(true);
-    const settle = () => {
-      if (token !== openToken) return;
-      openPending = null;
-      runtimeLoading(false);
-    };
-    openPending = R.load().then(
-      () => {
-        if (token !== openToken) return;
-        settle();
-        withOpenContext(ctx, () => openExerciseNow(id, fromStructured));
-      },
-      (err) => {
-        if (token !== openToken) return;
-        settle();
-        console.warn("[VT] exercise runtime", err);
-        // A deploy since the page was opened: a reload brings the runtime of its build
-        toast(tt(err?.code === "skew" ? "toast.runtimeUpdated" : "toast.runtimeFailed"), { kept: true });
-      }
-    );
-    return openPending;
+    return afterRuntime(() => withOpenContext(ctx, () => openExerciseNow(id, fromStructured)), EXERCISE_WAIT, R);
   }
 
   function openExerciseNow(id, fromStructured) {
@@ -13400,6 +13432,8 @@
     leaveExercise,
     resetSessionPractice,
     openExercise: forceOpenExercise,
+    whenRuntime,
+    cancelPendingOpen,
     setView,
     tourShow,
     loopDrewPanel,
@@ -13498,7 +13532,9 @@
   /**
    * The intro tour's buttons, and the tour itself on a first visit. It is a
    * tour of Practicar: an address that opened another view, or an exercise
-   * still waiting for its runtime (forceOpenExercise), skips it.
+   * still waiting for its runtime (forceOpenExercise), skips it; so does the
+   * voice-type finder an address opens a task later, through the tour's own
+   * check for a wait (js/tour.js somethingIsAsking).
    */
   function bindTour() {
     if (!window.VTTour) return;

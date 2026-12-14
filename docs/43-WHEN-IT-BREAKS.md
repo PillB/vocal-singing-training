@@ -113,6 +113,17 @@ later under a new id, resends a Stripe invoice, and resends an old renewal after
 a newer one, and asserts that everything stored is byte-identical afterwards
 apart from `updatedAt`.
 
+A Creem resend also carries a new `created_at` and the object as it was first
+sent. Until 2026-11-30 that test resent with the original `created_at`, which no
+manual resend has, so it passed while a resend moved the record's clock to the
+moment it was pressed: a pause resent after the resume suspended a paying
+subscriber, and a resent `checkout.completed` unpaused one and counted a fresh
+month (VG-115, VG-116). Creem state is now dated by the object's own
+`updated_at` (a checkout's, its order's `created_at`), never later than the
+envelope, and the test resends three days later. Resending is safe on payloads
+that carry those times, which Creem's do; a payload with none falls back to the
+envelope, and resending it is not.
+
 So the same ceiling is a delay on two rails, and on the third it is a delay for
 most of the day and a sale parked behind a button nobody knows to press for the
 rest of it. That asymmetry is still the sharpest thing on this page, and the part
@@ -571,7 +582,8 @@ that is why 4.1 is an external pinger rather than a Cloudflare setting.
 | A query-plan guard | the last cases of `cost.test.mjs` | Asks SQLite for the plan of every statement a hot path runs, and fails on a `SCAN` of a table that grows with use. The admin funnel's known scan is asserted *as* the known exception, with its threshold, so it cannot quietly spread |
 | `.github/workflows/health-ping.yml` | repository root | Section 4.1. Off until two repository variables are set **and this branch is merged**, because a schedule only runs on the default branch |
 | `qa/health-ping.test.mjs`, 5 cases | `qa/` | The alert step of that workflow, run as written against a fake `gh` that fails the way the real one does outside a checkout. Four of the five were red before 4.1's second correction |
-| `test/resend-idempotent.test.mjs`, 3 cases | `workers/entitlements/test/` | The one recovery step §2.1 tells the operator to take: a webhook resent by hand under a new event id must leave everything stored identical |
+| `test/resend-idempotent.test.mjs`, 3 cases | `workers/entitlements/test/` | The one recovery step §2.1 tells the operator to take: a webhook resent by hand under a new event id, and on Creem a later `created_at`, must leave everything stored identical |
+| `test/creem-resend-snapshot.test.mjs`, `test/creem-resend-checkout.test.mjs` | `workers/entitlements/test/` | The same step against what happened since: a resent pause, renewal or checkout does not outrank the newer state, nor count a month from the press (VG-115, VG-116) |
 
 The probe reads and never writes, deliberately: a probe once a minute would be
 1,440 KV operations a day, which is 1.4% of the free read allowance and **144% of

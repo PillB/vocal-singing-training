@@ -4688,6 +4688,32 @@ footer a {
   color: var(--text-muted);
 }
 
+/* The footer's report control (data-vt-report), drawn before the dialog has
+   come: js/report-entry.js fetches js/reports.js after the first load. The
+   same rules js/reports.js injects on the pages that load it whole
+   (tests/node/report-entry.test.mjs holds the two together): it reads as a
+   link in a line of footer text, but it is a real control, so it gets the
+   site's 44px floor; inline-flex keeps it in its sentence. */
+.vt-report-open {
+  display: inline-flex;
+  align-items: center;
+  vertical-align: middle;
+  min-height: 44px;
+  padding: 0 0.15rem;
+  background: none;
+  border: 0;
+  font: inherit;
+  color: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.vt-report-open:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+  border-radius: 0.25rem;
+}
+
 /* The footer's two language links stay together, and the language on screen
    reads as the current one, as guide, privacy and terms show theirs (strong).
    It stays a link, so each version links both addresses for a crawler. */

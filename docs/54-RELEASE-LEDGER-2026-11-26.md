@@ -2041,5 +2041,8 @@ Red-team passes:
 Aesthetic passes: no screen changed; messages and comments were read for plain
 words.
 
-Run: `npm run lint` passed and `tests/node` passed 1,452 of 1,452. Remaining
-gates: CI on the PR.
+The checker runs in `test:core` beside the copy gate, as `qa/check-tiers.test.mjs`
+requires of every `qa/check-*.mjs` (the first CI run caught it unregistered).
+
+Run: `npm run test:core` 2,543 tests, 2,539 pass, 0 fail, 4 known TODOs.
+Remaining gates: CI on the PR.

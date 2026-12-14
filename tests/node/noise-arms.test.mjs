@@ -257,7 +257,7 @@ test("each in-process arm has a licence judgement, and fetching checks the pre-r
 
 import { trackerFrames, trackerEntry, trackerInput, TRACKER_LEVEL_DB, onFreshArm } from "../../qa/eval/arms/run-arms.mjs";
 import { activeLevel } from "../../qa/eval/noise-mix.mjs";
-import { pcm16Wav, alignCapture, captureSlips, EARLY_SAMPLES, takeAll, CAPTURE_TRIES } from "../../qa/eval/arms/chrome-ns.mjs";
+import { pcm16Wav, alignCapture, captureSlips, EARLY_SAMPLES, takeAll, CAPTURE_TRIES, takeFault, blockMatches, MIN_MATCHED_SHARE, acceptTake } from "../../qa/eval/arms/chrome-ns.mjs";
 import { secondOpinion, noteCounts, noteMetricsOf } from "../../qa/eval/noise-metrics.mjs";
 
 test("a tracker is read at each annotation's time: its nearest frame, voiced only at its bar", () => {
@@ -362,8 +362,8 @@ test("a capture is taken again when it slips; one that never holds is set aside 
 test("a capture that drops a 10 ms buffer is caught from the second it slips; a whole one, or one whose noise was removed, is not", () => {
   const sr = 48000;
   const r = prngA(5);
-  const voice = Float32Array.from({ length: 8 * sr }, (_, i) => 0.3 * Math.sin((2 * Math.PI * 220 * i) / sr) * (1 + 0.5 * Math.sin((2 * Math.PI * 3 * i) / sr)) + 0.05 * (r() - 0.5));
-  const noise = Float32Array.from({ length: 8 * sr }, () => 0.3 * (r() - 0.5));
+  const voice = Float32Array.from({ length: 8 * sr }, (_, i) => 0.3 * Math.sin((2 * Math.PI * 220 * i) / sr) * (1 + 0.5 * Math.sin((2 * Math.PI * 3 * i) / sr)) + 0.05 * r());
+  const noise = Float32Array.from({ length: 8 * sr }, () => 0.3 * r());
   const x = voice.map((v, i) => v + noise[i]);
   assert.deepEqual(captureSlips(x, x), [], "the mixture itself");
   assert.deepEqual(captureSlips(x, voice.map((v) => 0.8 * v)), [], "the voice alone, its noise suppressed, scaled down");
@@ -387,4 +387,37 @@ test("a capture that drops a 10 ms buffer is caught from the second it slips; a 
   };
   assert.deepEqual(held(243), [], "a held note's period is not a slip");
   assert.ok(held(256).length >= 2 && held(256).every((g) => g.offset === -256), "two render quanta lost from 3 s on is one");
+});
+
+test("a take that matches the mixture nowhere is refused, though it has no slip to find; a suppressed or a whole take is scored", () => {
+  const sr = 48000;
+  const r = prngA(9);
+  // breathy syllables: no stretch repeats, so a take shifted by any amount matches nothing (a pure tone would match itself a period on)
+  const voice = Float32Array.from({ length: 10 * sr }, (_, i) => (0.6 + 0.4 * Math.sin((2 * Math.PI * 3 * i) / sr)) * r());
+  const noise = Float32Array.from({ length: 10 * sr }, () => 0.3 * r());
+  const x = voice.map((v, i) => v + noise[i]);
+  assert.equal(takeFault(x, x), null, "the mixture itself");
+  assert.equal(takeFault(x, voice.map((v) => 0.7 * v)), null, "the voice with its noise removed is a real take");
+  // a take aligned 300 ms off (a start later than the lag search), or one that recorded silence
+  const off = new Float32Array(x.length);
+  off.set(x.subarray(Math.round(0.3 * sr)));
+  assert.deepEqual(captureSlips(x, off), [], "the slip check alone passes it: no block matches, so none slips");
+  assert.match(takeFault(x, off), /^only 0 of its 9 sounding seconds match the file, under the 25 % a take needs: it is misaligned or broken$/);
+  assert.match(takeFault(x, new Float32Array(x.length)), /^only 0 of its \d+ sounding seconds match/, "a take of silence");
+  // half the take is the voice and half silence: still a real take, as a 0 dB take that kept 54 % was
+  const half = Float32Array.from(x);
+  half.fill(0, 5 * sr);
+  const m = blockMatches(x, half);
+  assert.ok(m.matched.length >= MIN_MATCHED_SHARE * m.sounding && m.matched.length < m.sounding, `${m.matched.length} of ${m.sounding}`);
+  assert.equal(takeFault(x, half), null);
+  // a slip is still caught, and named
+  const dropped = new Float32Array(x.length);
+  dropped.set(x.subarray(0, 5 * sr));
+  dropped.set(x.subarray(5 * sr + 480), 5 * sr);
+  assert.match(takeFault(x, dropped), /^the capture slipped at .* by -480/);
+  // what a take goes through after Chromium: aligned, then refused with its file named, so takeAll takes it again
+  const late = new Float32Array(x.length + 900);
+  late.set(x, 900);
+  assert.equal(acceptTake("babble@0__vocadito_7.wav", x, late, 4800).lag, 900);
+  assert.throws(() => acceptTake("babble@0__vocadito_7.wav", x, new Float32Array(x.length), 4800), /^Error: babble@0__vocadito_7\.wav: only 0 of its \d+ sounding seconds match the file.*; taken again, at most \d+ times$/);
 });

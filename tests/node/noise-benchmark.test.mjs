@@ -574,6 +574,7 @@ test("the nightly gate: a shipped row 1 point worse than committed fails, a cont
   assert.deepEqual(noiseGateBreaches(same, committed), []);
   const worse = { rows: [row("babble@0", { noteAcc45: iv(0.78), RPA: iv(0.7), noteWrong: iv(0.07), lock: iv(0.01) })] };
   assert.equal(noiseGateBreaches(worse, committed).length, 4, "note accuracy and wrong notes, on both folds");
+  assert.match(noiseGateBreaches(worse, committed)[0], /^\S+ (cal|test) \w+: \d+\.\d % against \d+\.\d % committed, worse by more than 1\.0 points\. Fix the detector change, or re-measure/, "a breach names the row, fold, metric, both values, the tolerance and the next step");
   const control = { rows: [row("babble@0", { noteAcc45: iv(0.5) }, { control: "clarity" })] };
   assert.deepEqual(noiseGateBreaches(control, committed), [], "a planted row is meant to be worse");
 });

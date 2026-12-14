@@ -16,9 +16,10 @@
  * Under CPU load Chromium's audio path drops or repeats buffers, which moves
  * every later sample by whole buffers (seen: 480 samples from 14 s on).
  * Such a capture would be scored at the wrong moments, so each second of it
- * is matched against the mixture and a capture that slips (captureSlips) is
- * taken again, at most CAPTURE_TRIES times; a recording that slips on every
- * take is set aside on both sides of the pairing and counted (takeAll).
+ * is matched against the mixture, and a take that slips or matches too
+ * little of the mixture (takeFault) is taken again, at most CAPTURE_TRIES
+ * times; a recording that fails every take is set aside on both sides of
+ * the pairing and counted (takeAll).
  */
 import http from "node:http";
 import { createRequire } from "node:module";
@@ -89,8 +90,8 @@ export function alignCapture(x, y, maxLag) {
   return { y: out, lag: lag - EARLY_SAMPLES, r };
 }
 
-/** Takes of one recording before the run gives up on it. */
-export const CAPTURE_TRIES = 5;
+/** Takes of one recording before the run gives up on it: the longest test recording (38.7 s) slipped on all of five takes in 6 of 32 conditions (amendment 15). */
+export const CAPTURE_TRIES = 10;
 
 /**
  * A slip is a lost or repeated buffer: Chromium captures in 10 ms buffers
@@ -102,26 +103,66 @@ export const BUFFER_SAMPLES = [128, 480];
 const wholeBuffers = (offset, tol) => offset !== 0 && BUFFER_SAMPLES.some((b) => Math.abs(offset - Math.round(offset / b) * b) <= tol && Math.round(offset / b) !== 0);
 
 /**
- * The seconds of an aligned capture that slipped. Each 1 s block of the
- * mixture with sound in it is matched within +-50 ms (blocks that match at
- * r < 0.3, such as noise the suppressor removed, are left out). A slip moves
- * every later sample alike, by whole buffers: two matched blocks in a row
- * at the same offset (within 2 samples) that is a whole number of buffers.
- * Other offsets are the suppressor's: on sustained singing its phase
- * changes move a block's best match to a neighbouring pitch period, for
- * several seconds of one held note (seen: 243 samples, every take alike).
- * Returns [{ sec, offset }] for the blocks of each slip.
+ * Each 1 s block of the mixture with sound in it, matched within +-50 ms of
+ * the aligned capture. Returns { sounding, matched: [{ sec, offset }] }:
+ * the count of blocks with sound, and those that match at r >= minR (a
+ * block whose noise the suppressor removed can fall under it).
  */
-export function captureSlips(x, y, { block = 48000, search = 2400, minR = 0.3, tol = 2 } = {}) {
+export function blockMatches(x, y, { block = 48000, search = 2400, minR = 0.3 } = {}) {
   const matched = [];
+  let sounding = 0;
   for (let s = search; s + block + search <= Math.min(x.length, y.length); s += block) {
     const xb = x.subarray(s, s + block);
     if (Math.sqrt(xb.reduce((e, v) => e + v * v, 0) / block) < 1e-3) continue;
+    sounding++;
     const { lag, r } = measureDelay(xb, y.subarray(s - search, s + block + search), 2 * search);
     if (r >= minR) matched.push({ sec: s / 48000, offset: lag - search });
   }
+  return { sounding, matched };
+}
+
+/**
+ * The matched blocks that slipped. A slip moves every later sample alike,
+ * by whole buffers: two matched blocks in a row at the same offset (within
+ * `tol` samples) that is a whole number of buffers. Other offsets are the
+ * suppressor's: on sustained singing its phase changes move a block's best
+ * match to a neighbouring pitch period, for several seconds of one held
+ * note (seen: 243 samples, every take alike).
+ */
+function slipsOf(matched, tol) {
   const slipped = (a, b) => wholeBuffers(a.offset, tol) && Math.abs(a.offset - b.offset) <= tol;
   return matched.filter((m, i) => (i > 0 && slipped(m, matched[i - 1])) || (i + 1 < matched.length && slipped(m, matched[i + 1])));
+}
+
+/** The seconds of an aligned capture that slipped: [{ sec, offset }] for the blocks of each slip. */
+export function captureSlips(x, y, { tol = 2, ...opts } = {}) {
+  return slipsOf(blockMatches(x, y, opts).matched, tol);
+}
+
+/**
+ * The share of a take's sounding seconds that must match the mixture. A
+ * take that matches nowhere has no slip to find, so the slip check alone
+ * passed it: seen once with suppression off (r 0.03 against a clean file
+ * that every other take matched at 0.99 or more) and once with it on (r
+ * 0.01). Real suppressed takes of 0 dB mixtures matched 54-100 % of their
+ * sounding seconds (amendment 15), so a quarter leaves them twice the room.
+ */
+export const MIN_MATCHED_SHARE = 0.25;
+
+/** Why an aligned take cannot be scored (too few seconds match the mixture, or it slipped), or null when it can. */
+export function takeFault(x, y) {
+  const { sounding, matched } = blockMatches(x, y);
+  if (matched.length < MIN_MATCHED_SHARE * sounding) return `only ${matched.length} of its ${sounding} sounding seconds match the file, under the ${MIN_MATCHED_SHARE * 100} % a take needs: it is misaligned or broken`;
+  const slips = slipsOf(matched, 2);
+  return slips.length ? `the capture slipped at ${slips.map((g) => `${g.sec} s by ${g.offset}`).join(", ")}` : null;
+}
+
+/** A raw capture aligned to its file and checked: { y, lag, r }, or a throw that names the file and why it cannot be scored (takeAll takes it again). */
+export function acceptTake(file, x, y, maxLag) {
+  const a = alignCapture(x, y, maxLag);
+  const fault = takeFault(x, a.y);
+  if (fault) throw new Error(`${file}: ${fault}; taken again, at most ${CAPTURE_TRIES} times`);
+  return a;
 }
 
 /**
@@ -149,9 +190,7 @@ export async function captureAll(files, { ns = true, parallel = 8, maxLagSec = 1
       const cpuSec = chromiumCpuSec() - cpu0;
       const buf = Buffer.from(got.b64, "base64");
       const y = new Float32Array(buf.buffer, buf.byteOffset, buf.length / 4);
-      const a = alignCapture(x, y, Math.round(maxLagSec * 48000));
-      const slips = captureSlips(x, a.y);
-      if (slips.length) throw Object.assign(new Error(`${f.wav}: the capture slipped at ${slips.map((g) => `${g.sec} s by ${g.offset}`).join(", ")}`), { slips });
+      const a = acceptTake(f.wav, x, y, Math.round(maxLagSec * 48000));
       writeFileSync(f.out, floatWav(a.y, 48000));
       return { lag: a.lag, r: a.r, settings: got.settings, cpuSec, audioSec: x.length / 48000 };
     } finally {

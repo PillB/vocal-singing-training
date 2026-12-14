@@ -428,3 +428,34 @@ then match their files (the report's `offMinR`), which is what lets the
 shipped detector on the mixture stand for the capture path without
 suppression. The full run captures on an otherwise idle machine. The
 criteria are unchanged.
+
+## 15. Amendment, 2026-12-14: a take must match its mixture, before the Chrome NS rerun
+
+The full Chrome NS run (8 browsers, 784 captures, 166 retakes) failed its
+own validity check: one suppression-off capture of a clean recording
+matched its file at r 0.03, where every other matched at 0.99 or more, and
+the lowest suppressed capture matched its mixture at r 0.01. The verdict it
+gave (no-go) is not reported. The slip check could not see either: it
+looks for seconds that match at a whole-buffer offset, and a take that
+matches nowhere has no such second, so it passed and was scored. The
+likeliest cause is a start later than the 100 ms the alignment searches
+before the file, which leaves the alignment no true lag to find.
+
+So a take must now match the mixture (r at least 0.3 within 50 ms) in at
+least a quarter of its sounding seconds, or it is taken again. The bar
+comes from takes captured on an idle machine before this rerun, never
+from the run's results: suppressed takes of all 23 clean test recordings
+matched 92-100 % of their seconds, and 32 takes of 0 dB mixtures
+(traffic, television, babble, instrumental music; 8 recordings) matched 54-100
+%, so a quarter leaves real takes twice the room and a take that matches
+nowhere none. A take's waveform correlation is a poor bar by itself: the
+suppressed path changes the low frequencies' phase, so clean takes that
+are aligned to the sample correlate at 0.31-0.91 with their file (most at
+0.76-0.93 above 300 Hz).
+
+The take limit rises from five to ten: the longest test recording (38.7
+s) slipped on all five takes in 6 of 32 conditions and was set aside
+there, which leaves one singer out of those rows. Slips came as often on
+an idle machine with three browsers (16 retakes in 48 captures) as under
+load, so the rerun keeps eight browsers. The criteria, the bar and the
+folds are unchanged.

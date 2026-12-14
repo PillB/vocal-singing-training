@@ -518,6 +518,9 @@ export function controlVerdicts(rows, decSix, pitchReport) {
 export const GATE_TOL = 0.01;
 const GATE_KEYS = { noteAcc45: "down", RPA: "down", noteWrong: "up", lock: "up", modeLock: "up" };
 
+/** A breach as the log shows it: what, both values, the tolerance and what to do next. */
+const breachLine = (what, now, committed, tol) => `${what}: ${(now * 100).toFixed(1)} % against ${(committed * 100).toFixed(1)} % committed, worse by more than ${(tol * 100).toFixed(1)} points. Fix the detector change, or re-measure in a PR of its own that says why (qa/eval/gate-guard.mjs).`;
+
 /** One line per shipped row that is worse than the committed report's by more than `tol`. */
 export function noiseGateBreaches(report, committed, tol = GATE_TOL) {
   const old = new Map((committed.rows || []).map((r) => [r.id, r]));
@@ -530,7 +533,7 @@ export function noiseGateBreaches(report, committed, tol = GATE_TOL) {
         const [a, b] = [r[fold]?.[k]?.point, c[fold]?.[k]?.point];
         if (a == null || b == null) continue;
         const d = worse === "down" ? b - a : a - b;
-        if (d > tol) out.push(`${r.id} ${fold} ${k}: ${(a * 100).toFixed(1)} % against ${(b * 100).toFixed(1)} % committed`);
+        if (d > tol) out.push(breachLine(`${r.id} ${fold} ${k}`, a, b, tol));
       }
     }
   }
@@ -671,7 +674,7 @@ async function main() {
   if (args.out) writeFileSync(args.out, reportJson(report));
   let failed = false;
   for (const c of report.controls) {
-    console.log(`control ${c.control}: ${c.passed ? "moved" : "DID NOT MOVE"} (${c.detail})`);
+    console.log(`control ${c.control}: ${c.passed ? "moved" : "DID NOT MOVE: the benchmark no longer sees this planted defect, so its rows cannot be trusted; check the control's edit still applies to the shipped file (CLARITY_EDIT, BLEED_EDIT) and that the condition still runs"} (${c.detail})`);
     failed ||= !c.passed;
   }
   if (args.gate) {

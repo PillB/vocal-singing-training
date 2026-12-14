@@ -1915,3 +1915,68 @@ Verified three claims of the Workers/D1 audit against the code. All three held. 
 ## 2026-12-11 — Learner copy style gate
 
 Pablo asked that learner copy follow the writing rules and avoid AI-writing giveaways (staccato runs, "not X but Y"). AGENTS.md gains a "Learner copy" section (agent.md points to it), and `qa/check-copy-style.mjs` parses the copy files with espree and flags the contrast frame (EN and ES), "it's not about" and runs of three or more sentences of at most three words. The 97 existing hits are listed in `qa/copy-style-baseline.json`, which only shrinks. Trade-offs: pattern matching misses the rule-of-three list, intensifiers and headline wording, which the AGENTS.md rule leaves to review; "X, no Y" in Spanish is flagged only with an article after "no", so "sin tarjeta, no hace falta cuenta" (absence) is not taken for a contrast; a legitimate contrast in new copy has to be reworded. Tests: `tests/node/copy-style.test.mjs` (each shape and its near miss, staccato boundary, parser skips comments, repository against baseline, planted and fixed controls). Mutants COPY1–COPY4 killed.
+
+## 2026-12-14 — First load back under 3.5 s: two dialogs and the Spanish guides off it
+
+**Root cause.** Group 3 landed with the time budget at 3.7 s (Pablo's choice of 2026-12-07) because the voice finder,
+the lessons and the payment work added 48.5 KB of gzip before ready, at about 7 ms per KB on the gate's slow 4G line.
+By main eb55f1a the finder had grown again and CI read 3614 ms, 86 ms under 3.7 s. The time is bytes: the core bundle
+arrives about 250 ms before ready, so only taking code off the first load moves it.
+
+**Change.** (1) The finder's dialog (`js/voice-finder.js`, `js/voice-share.js`) went to the exercise runtime; its hero
+button moved to a new core module, `js/voice-entry.js`, which draws it in both languages from the result kept and opens
+the dialog through `VTApp.whenRuntime`. (2) `js/app.js`: one wait for a lazy bundle at a time (`afterRuntime`), shared
+by an exercise, the finder and the report dialog: the last asked for wins, another page cancels it, a failure or a
+bundle of another build is said in the opener's own words. (3) The report dialog became a lazy bundle of its own
+(`js/bundles/reports.js`, `<template id="vt-lazy-reports">`): `js/runtime-loader.js` now makes a loader per lazy bundle
+(`VTRuntime`, `VTReportsBundle`, each with `settled()`), and `js/report-entry.js` fetches it after the runtime, or on a
+press, which it then replays. The footer control's rules moved into `css/styles.css` too. (4) The Spanish guides'
+steps, tips, mistakes and research went to the runtime with the whole of `js/exercises-locale-es.js`; the first load
+keeps each exercise's catalog line in `js/exercises-catalog-es.js`, written from that file by
+`qa/build-exercise-catalog.mjs` (`npm run assets:bump` writes it, `npm run lint` checks it). (5) `BUDGET.readyMs` 3700 →
+3500.
+
+| | ready (median of 5) | first-load JS (gzip) |
+|---|---|---|
+| main eb55f1a, CI | 3614 ms | 353.2 KB |
+| main eb55f1a, this machine (CPU index 23 483) | 3740 ms | 353.2 KB |
+| this branch, this machine (CPU index 23 870) | 3351 ms | 304.7 KB |
+
+**Trade-offs.** A press on the finder or the report control in the first seconds after ready on a slow line waits
+for its bundle, and the finder now needs the runtime to open at all, as an exercise does (said, and asked again on the
+next press, when it fails). A visitor saving data gets the report dialog only on a press. The Spanish catalog lines
+ship twice (about 1.5 KB of gzip) to keep one source. Not taken: the practice engine, piano and recorder (11.7 KB;
+`js/app.js` reaches them bare from about 60 places, some from the home) and one language's strings (a second blocking
+file for English visitors).
+
+**Shared-path regressions found and fixed.** The plan scanner in `tests/node/promise-guards.test.mjs` resolves calls
+by name, and a helper first called `settled` in `afterRuntime` joined the billing code's `settled`, so the practice
+path seemed to open the sale: renamed `stillWanted`. The state-machine atlas (R10) named `js/voice-finder.js` for the
+storage key and listener that moved to `js/voice-entry.js`: re-pointed, the finder's diagram gained the waiting state,
+and the floor rose. Nine mutant anchors moved with the code (VF28, VF30, VF47, D92, D94, D95, D99, RL2, RL4).
+
+**Simulated source drift.** An edit to the locale file alone fails `tests/node/exercise-catalog.test.mjs` and the lint
+check; a rule changed in one copy of the report control's style fails `tests/node/report-entry.test.mjs`; a runtime or
+report bundle of another build is told apart from a failed line (browser tests with the stamp rewritten).
+
+**Red-team passes.** (1) A Spanish page before the runtime reads guide text only on an exercise's page, which waits
+for the runtime, so no English steps show in a Spanish catalog (`exerciseCopy` is called from the open alone; the
+catalog row reads `summary`, else `original`, both in the first load). (2) There is no service worker, so no precache
+list had to learn the new bundle; `qa/asset-manifest.json` lists it. (3) Two presses, or a press while an exercise
+waits: the last asked for opens and the first is dropped, never both. (4) Save-Data: neither lazy bundle is fetched
+before a press. (5) A lazy bundle of another build runs none of its members and says to reload, instead of opening a
+dialog the page cannot drive.
+
+**Aesthetic passes.** (1) The report control looks the same before and after its dialog arrives (one set of rules,
+held equal by test). (2) The loading toast shows only after 300 ms, so a quick open does not flash it. (3) The
+finder's button is drawn in the visitor's language with the result kept from the first paint, so nothing moves when
+the runtime comes. (4) Each wait, failure and reload message names what was asked for ("Abriendo el formulario de
+reporte…"), not a generic loading line.
+
+**Tests.** Browser (`tests/runtime-gate.spec.js`, 9 new): the finder's button before the runtime with the kept result
+in both languages, its wait, failure and skew words, one wait shared with an exercise and cancelled by another page,
+the `#tipo-de-voz` address with no tour over it; the report control drawn whole, its wait, failure, skew, its fetch after
+the runtime and never for Save-Data before a press; Spanish catalog lines before the runtime and Spanish steps after.
+Node: `tests/node/report-entry.test.mjs`, `tests/node/exercise-catalog.test.mjs`, two in
+`tests/node/runtime-loader.test.mjs`, the budget's cases at 3500. Mutants D100–D119, RL8–RL10 and EC1–EC3: all killed
+locally, and the moved ones killed again.

@@ -31,22 +31,36 @@
 import { isAdmin } from "./accounts.js";
 import { normalizeEmail } from "./db.js";
 import { CID_RE } from "./events.js";
-import { findOpenSubscription } from "./grants.js";
 import { ledgerReader } from "./ledger.js";
+import { isOpenSubscription } from "./license.js";
+import { payerEmailHmac } from "./payers.js";
+import { getEntitlement } from "./store.js";
 import { forgetLabel, markChanged } from "./voice-calibration.js";
 
-/** The licences an account holds or paid for: what payer evidence is filed under. */
-const ACCOUNT_LICENCES = "SELECT license_id FROM license_links WHERE account_id = ?1 UNION SELECT license_id FROM license_payers WHERE account_id = ?1";
+/**
+ * The licences whose billing the account answers for (?1 its id, ?2 the keyed
+ * fingerprint of its address, payers.js payerEmailHmac): the ones it pays for,
+ * the purchases the provider's evidence files under its address (claimed or
+ * not), and the ones it holds that no other account pays for. A licence it
+ * holds and someone else pays for (a gift) is the payer's to cancel, so it
+ * does not hold the holder's erasure.
+ */
+const BILLED_LICENCES = `SELECT license_id FROM license_payers WHERE account_id = ?1
+  UNION SELECT license_id FROM payer_evidence WHERE email_hmac = ?2
+  UNION SELECT l.license_id FROM license_links l WHERE l.account_id = ?1
+    AND NOT EXISTS (SELECT 1 FROM license_payers p WHERE p.license_id = l.license_id AND p.account_id <> ?1)`;
 
 /**
  * Every row that names an account, as [table, SQL, which values it binds].
- * `id` binds the account id, `email` its normalized email. Order matters
- * once: payer evidence is found through the licence links, so it goes before
- * them. The account row goes last.
- * @type {Array<[string, string, Array<"id"|"email">]>}
+ * `id` binds the account id, `email` its normalized email, `evidence` the
+ * keyed fingerprint payer evidence is filed under. Payer evidence goes with
+ * the buyer it fingerprints, and with the licences the account pays for; it
+ * runs before the payer rows it reads. Another buyer's evidence on a licence
+ * the account only holds stays. The account row goes last.
+ * @type {Array<[string, string, Array<"id"|"email"|"evidence">]>}
  */
 export const ERASE_STATEMENTS = [
-  ["payer_evidence", `DELETE FROM payer_evidence WHERE license_id IN (${ACCOUNT_LICENCES})`, ["id"]],
+  ["payer_evidence", "DELETE FROM payer_evidence WHERE email_hmac = ?2 OR license_id IN (SELECT license_id FROM license_payers WHERE account_id = ?1)", ["id", "evidence"]],
   ["identities", "DELETE FROM identities WHERE account_id = ?1", ["id"]],
   ["sessions", "DELETE FROM sessions WHERE account_id = ?1", ["id"]],
   ["login_codes", "DELETE FROM login_codes WHERE email_normalized = ?1", ["email"]],
@@ -81,9 +95,29 @@ export async function erasureRefusal(env, account, body) {
   if (account.role === "admin" || isAdmin(account, env)) {
     return { status: 403, body: { reason: "operator_account" } };
   }
-  const open = await findOpenSubscription(env.DB, ledgerReader(env), account.id);
+  const open = await openBilledSubscription(env, account);
   if (open) {
     return { status: 409, body: { reason: "subscription_open", provider: open.provider || null } };
+  }
+  return null;
+}
+
+/**
+ * The first subscription still renewing on a licence whose billing the
+ * account answers for (BILLED_LICENCES), or null. Every such licence is read,
+ * not only the latest links: a provider would go on charging a person whose
+ * account, and with it the way to cancel, is gone.
+ * @param {Object} env Worker env bindings.
+ * @param {Object} account The account row.
+ * @returns {Promise<Object|null>} The open entitlement.
+ */
+async function openBilledSubscription(env, account) {
+  const evidence = (await payerEmailHmac(env, account.email_normalized)) || "";
+  const res = await env.DB.prepare(BILLED_LICENCES).bind(account.id, evidence).all();
+  const reader = ledgerReader(env);
+  for (const row of (res && res.results) || []) {
+    const record = await getEntitlement(reader, row.license_id);
+    if (isOpenSubscription(record)) return record;
   }
   return null;
 }
@@ -94,11 +128,12 @@ export async function erasureRefusal(env, account, body) {
  * /v1/events/forget does (the calibration is marked to be worked out again).
  * @param {Object} db D1.
  * @param {Object} account The account row.
- * @param {{cid?: unknown, at?: number}} [options] The browser's analytics id, if it sent one; the time now.
+ * @param {{cid?: unknown, at?: number, evidence?: string|null}} [options] The browser's analytics id, if it
+ *   sent one; the time now; the keyed fingerprint of the account's address (payers.js payerEmailHmac).
  * @returns {Promise<Object<string, number>>} Rows deleted, by table.
  */
 export async function eraseAccount(db, account, options) {
-  const values = { id: account.id, email: account.email_normalized };
+  const values = { id: account.id, email: account.email_normalized, evidence: (options && options.evidence) || "" };
   const statements = ERASE_STATEMENTS.map(([, sql, binds]) => db.prepare(sql).bind(...binds.map((b) => values[b])));
   const names = ERASE_STATEMENTS.map(([table]) => table);
   const cid = options && typeof options.cid === "string" && CID_RE.test(options.cid) ? options.cid : "";

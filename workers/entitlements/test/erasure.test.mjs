@@ -23,6 +23,7 @@ import { handleRequest } from "../src/index.js";
 import { resetSchemaMemo } from "../src/db.js";
 import { putEntitlement } from "../src/store.js";
 import { ERASED_TABLES } from "../src/erasure.js";
+import { payerEmailHmac } from "../src/payers.js";
 import { createAccountEnv, createEntitlement } from "./fixtures.mjs";
 import { readFileSync } from "node:fs";
 
@@ -66,7 +67,7 @@ async function fill(db, p) {
   await run("INSERT INTO checkout_attempts (account_id, ref, plan, currency, product_id, request_body, state, created_at, updated_at) VALUES (?1, ?2, 'pro_monthly', 'USD', 'prod_1', ?3, 'closed', ?4, ?4)", p.id, `${p.ref}-att`, JSON.stringify({ customer: { email: p.email } }), NOW);
   await run("INSERT INTO checkout_reviews (ref, account_id, license_id, kind, created_at) VALUES (?1, ?2, ?3, 'second_subscription', ?4)", `${p.ref}-rev`, p.id, p.licence, NOW);
   await run("INSERT INTO license_payers (license_id, account_id, provider, proof, created_at, updated_at) VALUES (?1, ?2, 'creem', 'checkout', ?3, ?3)", p.licence, p.id, NOW);
-  await run("INSERT INTO payer_evidence (license_id, provider, email_hmac, created_at) VALUES (?1, 'creem', ?2, ?3)", p.licence, `hmac-of-${p.tag}`, NOW);
+  await run("INSERT INTO payer_evidence (license_id, provider, email_hmac, created_at) VALUES (?1, 'creem', ?2, ?3)", p.licence, p.hmac, NOW);
   await run("INSERT INTO license_link_audit (id, license_id, from_account_id, to_account_id, reason, created_at) VALUES (?1, ?2, NULL, ?3, 'checkout', ?4)", `aud-${p.tag}`, p.licence, p.id, NOW);
   await run("INSERT INTO progress (account_id, profile_id, rev, doc, size_bytes, updated_at) VALUES (?1, 'p1', 1, '{}', 2, ?2)", p.id, NOW);
   await run("INSERT INTO reports (id, created_at, updated_at, kind, summary, account_id) VALUES (?1, ?2, ?2, 'bug', 'signed in', ?3)", `rep-${p.tag}`, NOW, p.id);
@@ -91,6 +92,10 @@ async function world() {
   const b = person("ben");
   Object.assign(a, await signIn(env, a.email, NOW));
   Object.assign(b, await signIn(env, b.email, NOW + 10));
+  // The keyed fingerprint a provider's webhook files payer evidence under (payers.js), as the worker computes it
+  a.hmac = await payerEmailHmac(env, a.email);
+  b.hmac = await payerEmailHmac(env, b.email);
+  assert.ok(a.hmac && b.hmac && a.hmac !== b.hmac, "control: the fixture env can fingerprint an address");
   await fill(env.DB, a);
   await fill(env.DB, b);
   return { env, a, b };
@@ -106,7 +111,7 @@ async function allRows(db) {
 
 /** Rows that still name a person, as "table: identifier", skipping the licence id where the law keeps it. */
 async function traces(db, p) {
-  const ids = [p.id, p.email, p.email.toUpperCase(), p.subject, p.cid, p.ref, `hmac-of-${p.tag}`];
+  const ids = [p.id, p.email, p.email.toUpperCase(), p.subject, p.cid, p.ref, p.hmac];
   const found = [];
   for (const [table, rows] of await allRows(db)) {
     for (const row of rows) {
@@ -185,6 +190,59 @@ test("without the browser id the account is still erased; its anonymous statisti
   await erase(env, a, { confirm: a.email });
   const left = await traces(env.DB, a);
   assert.deepEqual(left.sort(), [`events: ${a.cid}`, `exposures: ${a.cid}`, `rate_limits: ${a.cid}`, `voice_labels: ${a.cid}`].sort());
+});
+
+/** A licence ana holds and ben pays for (a gift): the link is hers, the billing authority and the evidence his. */
+async function gift(env, a, b, licence) {
+  const run = (sql, ...args) => env.DB.prepare(sql).bind(...args).run();
+  await run("INSERT INTO license_links (license_id, account_id, provider, created_at) VALUES (?1, ?2, 'creem', ?3)", licence, a.id, NOW);
+  await run("INSERT INTO license_payers (license_id, account_id, provider, proof, created_at, updated_at) VALUES (?1, ?2, 'creem', 'checkout', ?3, ?3)", licence, b.id, NOW);
+  await run("INSERT INTO payer_evidence (license_id, provider, email_hmac, created_at) VALUES (?1, 'creem', ?2, ?3)", licence, b.hmac, NOW);
+}
+const GIFT = "GIFTLICENCE".padEnd(43, "0");
+const UNCLAIMED = "UNCLAIMED".padEnd(43, "0");
+const evidenceOf = async (env, licence) => (await env.DB.prepare("SELECT email_hmac FROM payer_evidence WHERE license_id = ?1").bind(licence).first()) || null;
+
+test("payer evidence goes with the buyer it fingerprints: a purchase not yet claimed goes, another buyer's evidence on a licence the account holds stays", async () => {
+  const { env, a, b } = await world();
+  await gift(env, a, b, GIFT);
+  // A purchase ana made that no account has claimed yet: the webhook filed it under her address alone
+  await env.DB.prepare("INSERT INTO payer_evidence (license_id, provider, email_hmac, created_at) VALUES (?1, 'creem', ?2, ?3)").bind(UNCLAIMED, a.hmac, NOW).run();
+  assert.equal((await erase(env, a, { confirm: a.email, cid: a.cid })).status, 200);
+  assert.equal(await evidenceOf(env, UNCLAIMED), null, "ana's unclaimed purchase still names her");
+  assert.deepEqual(await evidenceOf(env, GIFT), { email_hmac: b.hmac }, "ben's evidence for the gift he paid was erased with ana");
+  assert.equal((await env.DB.prepare("SELECT account_id FROM license_payers WHERE license_id = ?1").bind(GIFT).first()).account_id, b.id, "ben keeps the billing of the gift");
+  assert.deepEqual(await traces(env.DB, a), []);
+});
+
+test("a payer cannot erase their account while a subscription they pay for still renews, held by them, by someone else, or not yet claimed", async () => {
+  const active = (licenseId) => createEntitlement({ licenseId, provider: "creem", subscriptionId: `sub_${licenseId.slice(0, 6)}`, status: "active", periodEnd: NOW + 86400 * 20 });
+  // Ben pays for ana's gift
+  {
+    const { env, a, b } = await world();
+    await gift(env, a, b, GIFT);
+    await putEntitlement(env.ENTITLEMENTS, active(GIFT));
+    const refused = await erase(env, b, { confirm: b.email });
+    assert.equal(refused.status, 409, JSON.stringify(refused.body));
+    assert.equal(refused.body.reason, "subscription_open");
+    // Ana holds the gift but cannot cancel what ben pays: her erasure is not held hostage to it
+    assert.equal((await erase(env, a, { confirm: a.email })).status, 200);
+    assert.equal((await env.DB.prepare("SELECT account_id FROM license_payers WHERE license_id = ?1").bind(GIFT).first()).account_id, b.id);
+  }
+  // Ben's purchase that no account has claimed yet, found only through the provider's evidence
+  {
+    const { env, b } = await world();
+    await env.DB.prepare("INSERT INTO payer_evidence (license_id, provider, email_hmac, created_at) VALUES (?1, 'creem', ?2, ?3)").bind(UNCLAIMED, b.hmac, NOW).run();
+    await putEntitlement(env.ENTITLEMENTS, active(UNCLAIMED));
+    assert.equal((await erase(env, b, { confirm: b.email })).status, 409);
+  }
+  // Control: the same licences with their subscriptions ended do not hold the erasure
+  {
+    const { env, a, b } = await world();
+    await gift(env, a, b, GIFT);
+    await putEntitlement(env.ENTITLEMENTS, createEntitlement({ licenseId: GIFT, provider: "creem", subscriptionId: "sub_gift", status: "canceled", endedAt: NOW - 10 }));
+    assert.equal((await erase(env, b, { confirm: b.email })).status, 200);
+  }
 });
 
 test("signed out, the route asks for a session", async () => {

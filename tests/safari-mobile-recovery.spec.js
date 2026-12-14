@@ -309,6 +309,17 @@ async function watchPiano(page, holdAt = 0) {
   }, holdAt);
 }
 
+/**
+ * The take's room check is over. An option changed in its first 1.7 s plays its loop, and so reaches the waits this
+ * file holds, only once the room was heard (docs/75): 1.6 to 1.7 s after the change here, 14 to 73 ms on main (30
+ * runs each). The waits that follow keep the whole of their own time.
+ */
+async function roomHeard(page) {
+  await expect
+    .poll(() => page.evaluate(() => window.VTNoiseGuard?.bleed?.status !== "checking"), { message: "the take's room check ends", timeout: 8000 })
+    .toBe(true);
+}
+
 /** The app's toasts are quiet under e2e; these tests read them. */
 async function bootWithToasts(page) {
   await page.addInitScript(() => sessionStorage.setItem("vt_debug", "1"));
@@ -547,6 +558,8 @@ for (const [where, holdIn] of [["its resume", "runner"], ["the progression's own
       }
       window.VTApp.applyPianoOptionsHot("sustain"); // its promise waits on the held session
     }, holdIn);
+    // Held in the progression's own wait, the hold comes once the room was heard; held in the runner, at once
+    if (holdIn !== "runner") await roomHeard(page);
     await expect.poll(() => page.evaluate(() => typeof window.__releasePiano)).toBe("function");
     await page.evaluate(() => {
       window.__stopped = true;
@@ -593,6 +606,7 @@ test("a piano option changed, then a Start replaced while its recovery waited, s
     });
     window.VTApp.applyPianoOptionsHot("sustain");
   });
+  await roomHeard(page);
   await expect.poll(() => page.evaluate(() => typeof window.__releasePiano)).toBe("function");
   await page.locator("#btn-practice-stop").click();
   await page.locator("#btn-practice-start").click();

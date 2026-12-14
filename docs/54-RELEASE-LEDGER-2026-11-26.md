@@ -2042,6 +2042,14 @@ there without it too; since round 2 the orphan tests' next take runs no
 practice engine, so a stale request stopped harmlessly after the room's
 check. A new test lets it go during a looping take's check, where it took
 that take's loop. Both killed.
+Group 6's WebKit run then lost safari's "a piano option changed, then a
+Start replaced…" once: the hold it waits for comes after the room's check
+here (1565 to 1728 ms on Chromium, 30 runs; 14 to 73 ms on 2acf158e). The
+wait is the product's: a loop inside the 1.7 s check would sound over the
+note it judges. It happens only then; a new test pins that a later option
+change sounds within 800 ms with no new check (NGU22). The test and its
+twin wait for the verdict before their 5 s wait for the hold. WebKit is
+not installed here, so that repeat is the merge train's.
 
 Aesthetic passes found two more problems, both now fixed and tested. On a
 phone, the iPhone question covered Stop and opened together with the note;
@@ -2055,7 +2063,7 @@ Local results:
   regression, every class lesson): 152 pass, 0 fail, 0 skipped; earlier,
   28 files: 353 pass.
 - Set `noise`: 34/34 mutants killed (1.75 s each).
-- Set `noiseui`: 20/20 mutants killed (13 s each).
+- Set `noiseui`: 21/21 mutants killed (12 s each), NGU22 included.
 - Set `promises-time-2`: 15/15 killed, with MK79 and MK83 re-anchored.
 - Set `lint`: 146/146 killed, L88 (the noise job) included.
 - Lint and complexity pass, and the baseline shrank.

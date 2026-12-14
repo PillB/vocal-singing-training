@@ -1,7 +1,7 @@
 {
   "version": 1,
   "asOf": "2026-12-14",
-  "about": "Records of processing activities for the account worker's database (workers/entitlements/src/schema.js), required by DS 016-2024-JUS. One entry per table. tests/node/ropa.test.mjs fails when a table in schema.js is missing here or listed here and not in schema.js, when a table marked erased is not emptied by DELETE /v1/me (workers/entitlements/src/erasure.js ERASED_TABLES) or one emptied is not marked erased, and when a kept table names no law. workers/entitlements/test/erasure.test.mjs then proves the erasure on a real SQLite database. The legal bases are stated in words; their article numbers are counsel's question 10 (docs/launch/05-COUNSEL-BRIEF.md).",
+  "about": "Records of processing activities for the account worker's database (workers/entitlements/src/schema.js), required by DS 016-2024-JUS. One entry per table. tests/node/ropa.test.mjs fails when a table in schema.js is missing here or listed here and not in schema.js, when a table marked erased is not emptied by DELETE /v1/me (workers/entitlements/src/erasure.js ERASED_TABLES) or one emptied is not marked erased, and when a kept table names no law. workers/entitlements/test/erasure.test.mjs then proves the erasure on a real SQLite database. The legal bases are stated in words; their article numbers are counsel's question 10 (docs/launch/05-COUNSEL-BRIEF.md). A recipient with `when` receives data only while workers/entitlements/wrangler.toml sets those values; privacy.html must name it then and must not name it otherwise (docs/40-GO-LIVE-GATE.md step 7).",
   "controller": "The operator named on privacy.html.",
   "onErasureValues": {
     "erased": "deleted by DELETE /v1/me",
@@ -24,21 +24,30 @@
     },
     {
       "who": "Resend",
-      "role": "processor: sends the sign-in code email when EMAIL_PROVIDER is resend (Brevo or MailerSend otherwise, named beside it on privacy.html)",
+      "role": "processor: sends the sign-in code email when EMAIL_PROVIDER is resend",
       "where": "United States",
-      "privacyPage": "named since 2026-12-08"
+      "privacyPage": "named only while EMAIL_PROVIDER turns it on",
+      "when": {
+        "EMAIL_PROVIDER": "resend"
+      }
     },
     {
       "who": "Brevo",
       "role": "processor: sends the sign-in code email when EMAIL_PROVIDER is brevo",
       "where": "to confirm before it is configured",
-      "privacyPage": "named since 2026-12-08"
+      "privacyPage": "named only while EMAIL_PROVIDER turns it on",
+      "when": {
+        "EMAIL_PROVIDER": "brevo"
+      }
     },
     {
       "who": "MailerSend",
       "role": "processor: sends the sign-in code email when EMAIL_PROVIDER is mailersend",
       "where": "to confirm before it is configured",
-      "privacyPage": "named since 2026-12-08"
+      "privacyPage": "named only while EMAIL_PROVIDER turns it on",
+      "when": {
+        "EMAIL_PROVIDER": "mailersend"
+      }
     },
     {
       "who": "Google",

@@ -36,6 +36,13 @@ function loadAppGlobals() {
     "js/practice-profiles.js",
     "js/piano.js",
     "js/practice-modes.js",
+    "js/modes/class-kit.js",
+    "js/modes/class-scale.js",
+    "js/modes/melody-memory.js",
+    "js/modes/chord-hold.js",
+    "js/modes/harmony-line.js",
+    "js/modes/vowel-bridge.js",
+    "js/modes/twang-compare.js",
     "js/i18n.js"
   ]) {
     vm.runInContext(fs.readFileSync(path.join(ROOT, f), "utf8"), ctx);
@@ -179,4 +186,23 @@ function main() {
   );
 }
 
+/**
+ * Every exercise has a profile of its own that names a registered mode.
+ * applyProfiles invents a fallback for an exercise with no profile, and
+ * VTPracticeModes.get mounts recordOnly for an unknown id, both without a
+ * word: a typo in a profile, or a mode file missing from the loaders above,
+ * would ship as a silent "record only" panel.
+ */
+function checkModes() {
+  const w = loadAppGlobals();
+  const P = w.VT_PRACTICE_PROFILES || {};
+  const ids = typeof w.VTPracticeModes?.ids === "function" ? w.VTPracticeModes.ids() : [];
+  for (const e of [...(w.VT_EXERCISES.vocal || []), ...(w.VT_EXERCISES.singing || [])]) {
+    const mode = P[e.id]?.mode;
+    if (!mode) fail(`${e.id}: no practice profile of its own in js/practice-profiles.js`);
+    else if (!ids.includes(mode)) fail(`${e.id}: practice mode ${mode} is not registered`);
+  }
+}
+
+checkModes();
 main();

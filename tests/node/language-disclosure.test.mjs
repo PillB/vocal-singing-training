@@ -26,7 +26,8 @@ function files(dir) {
   const out = [];
   for (const entry of readdirSync(new URL(`../../${dir}`, import.meta.url), { withFileTypes: true })) {
     const rel = `${dir}/${entry.name}`;
-    if (entry.isDirectory()) out.push(...files(rel));
+    // js/bundles is these sources minified (qa/build-bundles.mjs --check), with their names shortened
+    if (entry.isDirectory()) out.push(...(rel === "js/bundles" ? [] : files(rel)));
     else if (/\.(?:m?js|ts)$/.test(entry.name)) out.push(rel);
   }
   return out;

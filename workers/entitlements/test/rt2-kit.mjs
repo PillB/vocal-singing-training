@@ -58,6 +58,12 @@ export function fakeServices() {
       lastCode = match && match[1];
       return { ok: true, status: 200, json: async () => ({}) };
     }
+    if (init.method === "GET") {
+      // Asked before a press opens another checkout (issue60). These presses
+      // come days apart, by when Creem has expired an unpaid checkout.
+      const id = new URL(u).searchParams.get("checkout_id");
+      return { ok: true, status: 200, json: async () => ({ id, status: "expired" }) };
+    }
     const body = JSON.parse(init.body);
     calls.push({ url: u, body });
     const n = calls.length;

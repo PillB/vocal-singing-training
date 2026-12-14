@@ -19,15 +19,15 @@ finish() {
   cp "$baseline_report" "$record_dir/baseline.json"
   cp "$mutant_report" "$record_dir/mutant.json"
   rm -f "$selector_original" "$baseline_report" "$mutant_report"
+  # The page runs css/bundles/app.css, built from css/site-version.css: build it back from the restored source.
+  node qa/build-bundles.mjs > /dev/null || { echo 'the bundles did not build back after SL1' >&2; exit 1; }
 }
 trap finish EXIT
 run_case > "$baseline_report"
+# Planted as qa/mutate.mjs plants a browser mutant: the edit, then the stylesheet bundle the page runs rebuilt from it.
 node --input-type=module <<'JS'
-import {readFileSync,writeFileSync} from 'node:fs';
-import {MUTANTS} from './qa/mutate.mjs';
-const m=MUTANTS['safari-layout'][0], source=readFileSync(m.file,'utf8');
-if(source.split(m.from).length!==2)throw Error('SL1 lost its unique CSS anchor');
-writeFileSync(m.file,source.replace(m.from,m.to));
+import {MUTANTS,plantMutant} from './qa/mutate.mjs';
+if(!plantMutant(MUTANTS['safari-layout'][0]))throw Error('SL1 lost its unique CSS anchor');
 JS
 if run_case > "$mutant_report"; then
   echo 'SURVIVED: the original native selector rule was not detected'

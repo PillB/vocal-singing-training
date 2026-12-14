@@ -2,6 +2,7 @@
  * SH / unvoiced air auto-detection (HF energy + grace) — no real mic.
  */
 const { test, expect } = require("@playwright/test");
+const { runtimeReady } = require("./helpers/bundles");
 
 const BASE = process.env.BASE_URL || "http://127.0.0.1:8765";
 
@@ -16,6 +17,8 @@ async function boot(page) {
     }
   });
   await page.goto(BASE, { waitUntil: "domcontentloaded" });
+  // The exercise runtime arrives after the app is ready (js/runtime-loader.js); these tests read its modes
+  await runtimeReady(page);
 }
 
 test.describe("SH air auto-detect", () => {

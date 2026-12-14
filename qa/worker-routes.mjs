@@ -41,8 +41,11 @@ export function siteScripts(root) {
   const visit = (dir) => {
     for (const item of readdirSync(path.join(root, dir), { withFileTypes: true })) {
       const rel = dir + "/" + item.name;
-      if (item.isDirectory()) visit(rel);
-      else if (item.name.endsWith(".js")) out[rel] = readFileSync(path.join(root, rel), "utf8");
+      // js/bundles is the same code minified (qa/build-bundles.mjs, whose --check holds it to these sources), as
+      // qa/promise-scan.mjs shippedScripts reads it
+      if (item.isDirectory()) {
+        if (rel !== "js/bundles") visit(rel);
+      } else if (item.name.endsWith(".js")) out[rel] = readFileSync(path.join(root, rel), "utf8");
     }
   };
   visit("js");

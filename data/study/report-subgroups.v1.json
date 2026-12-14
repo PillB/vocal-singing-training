@@ -1,0 +1,105 @@
+{
+  "version": "1.0.0",
+  "doc": "docs/study/subgroups.md",
+  "minCellPeople": 10,
+  "countUnit": "distinct people (never clips, takes or sessions)",
+  "intervals": "95% interval clustered by person on every cell estimate and every gap",
+  "dimensions": [
+    {
+      "id": "sex",
+      "label": "Sex, self-reported",
+      "levels": [
+        "female",
+        "male",
+        "other-or-undisclosed"
+      ],
+      "source": "enrolment questionnaire",
+      "why": "adult female and male speaking and singing ranges sit about an octave apart; the detector, its octave checks and the app's piano range behave differently at each",
+      "merge": []
+    },
+    {
+      "id": "ageBand",
+      "label": "Age band",
+      "levels": [
+        "18-24",
+        "25-39",
+        "40-54",
+        "55+"
+      ],
+      "source": "enrolment questionnaire (band only, never the exact age)",
+      "why": "older voices show more jitter and tremor, and no learner over 55 has tried the app's first run yet",
+      "merge": [
+        [
+          "18-24",
+          "25-39"
+        ],
+        [
+          "40-54",
+          "55+"
+        ]
+      ]
+    },
+    {
+      "id": "phoneTier",
+      "label": "Phone tier",
+      "levels": [
+        "entry",
+        "mid",
+        "high"
+      ],
+      "source": "the participant's own phone model, looked up once: entry = Android with 3 GB RAM or less, or an iPhone 6 years old or more; mid = Android 4-6 GB, or an iPhone 3-5 years old; high = Android 8 GB or more, or an iPhone under 3 years old",
+      "why": "audio processing, microphone quality and CPU budget for the detector differ by tier",
+      "merge": [
+        [
+          "mid",
+          "high"
+        ]
+      ]
+    },
+    {
+      "id": "browserFamily",
+      "label": "Browser family",
+      "levels": [
+        "chrome-android",
+        "samsung-internet",
+        "safari-ios",
+        "firefox",
+        "other"
+      ],
+      "source": "the browser the participant practises in",
+      "why": "WebKit and Chromium differ in audio sessions, permission prompts and processing defaults",
+      "merge": [
+        [
+          "chrome-android",
+          "samsung-internet",
+          "firefox",
+          "other"
+        ]
+      ]
+    },
+    {
+      "id": "snrClass",
+      "label": "Signal-to-noise class",
+      "levels": [
+        "under-10-dB",
+        "10-20-dB",
+        "20-30-dB",
+        "30-dB-and-over"
+      ],
+      "source": "per recording: active speech level of the voice (ITU-T P.56) over the noise in its 1 s silent lead-in; a person's class is the median of their recordings",
+      "why": "abstention and wrong notes in noise fall hardest on crowded homes",
+      "merge": [
+        [
+          "under-10-dB",
+          "10-20-dB"
+        ],
+        [
+          "20-30-dB",
+          "30-dB-and-over"
+        ]
+      ]
+    }
+  ],
+  "suppression": "a cell under minCellPeople shows no estimate and no exact count; if only one cell of a dimension is suppressed, the dimension's total is withheld too, so the cell's count cannot be found by subtraction",
+  "merges": "only the merge groups listed per dimension, decided before any data; a merged cell is named by its levels joined with '+'"
+}

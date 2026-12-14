@@ -256,6 +256,8 @@
         perfects: Math.round(this.perfects),
         goods: Math.round(this.goods),
         accuracyPct: this.accuracyPct(),
+        // The voice it heard, so a rating made after Stop can tell a take heard from a silent one (app.js gameEstimates)
+        heardMs: this.totalMs,
         lockProgress: this.lockProgress,
         quality: this.lastQuality,
         flash,

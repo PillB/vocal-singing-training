@@ -1,0 +1,199 @@
+# First load: bundled scripts, a lazy exercise runtime and a CI budget
+
+2026-12-07. Branch `claude/project-thread-llgtnk`. The asset manifest this
+round writes is the one PR #70 (`qa/build-artifact.mjs`) would read; #70 is
+shelved for now, and if it returns it inlines the lazy runtime after
+`core.js` itself (its build refuses a script held in a `<template>`).
+
+## The problem, measured
+
+`index.html` ran 57 parser-blocking scripts: one request, one parse and one
+evaluation each, before the app could draw anything. Measured the way the
+gate now measures it (below), `main` at 1421c88 was ready after **8.9 s**,
+first paint at **2.42 s**, with **983 KB** of gzip JavaScript asked for before
+ready. The task's budget: ready within **3.5 s**, at most **600 KB** (the
+time budget is 3.7 s since group 3, below).
+
+| | main 1421c88 | this branch on its own | with group 3 merged | budget |
+|---|---|---|---|---|
+| app ready (median of 5) | 8.9 s | 3.25 s (3.20-3.27) | 3.60 s (3.51-3.69) | 3.7 s (3.5 s asked) |
+| first contentful paint | 2.42 s | 1.72 s | 1.75 s | (not gated) |
+| first-load JavaScript, gzip | 983 KB | 300.9 KB | 349.4 KB | 600 KB |
+| scripts the parser waits for | 57 | 4 (`boot-head`, `site-version`, `billing-config`, `core`) | 4 | |
+
+## The budget
+
+The task asked for ready within 3.5 s, and this branch on its own met it with
+about 250 ms (7 %) to spare. Group 3 of the merge train of 2026-12-07 (every
+PR through #75: the voice-type finder, the class-2 lessons, the payment and
+Libro work) adds 48.5 KB of gzip to what the page runs before it is ready,
+and the same measure then reads **3.60 s**: about 7 ms per KB on this line.
+The finder alone is 26.7 KB (`js/voice-finder.js` 16.7, `js/voice-type.js`
+7.9, `js/voice-share.js` 2.1); its button sits in the hero, so it stays in
+the core bundle. The seven lesson modes went to the lazy runtime, with the
+other modes.
+
+Pablo chose to land the group with the time budget at **3.7 s** rather than
+hold back a first load 60 % faster than `main`'s; the gate still fails any
+further regression. The target is still 3.5 s, and the next cuts, measured
+or sized:
+
+- **The finder's dialog in the lazy runtime**, its button kept in core:
+  with `voice-finder.js` and `voice-share.js` moved whole, ready read 3.45 s
+  (median of 3), too thin a margin on its own. Moving them whole is not an
+  option: the button would appear in the hero only once the runtime arrived,
+  and never for a visitor with Save-Data on.
+- **The piano, practice engine, recorder and range adapter** in the lazy
+  runtime: 13.5 KB, about 95 ms. `js/app.js` builds the engine and the
+  recorder as it loads (`state.practice`, `state.recorder`), so they need
+  building on first use first.
+- **One language's strings**: the gate's visitor is Spanish (`es-US`) and
+  `js/i18n.js` carries both languages (45.9 KB), but the strings must be
+  there before the first draw, and a second blocking file for English
+  visitors would cost them a round trip. Not taken.
+
+## How it is measured (`npm run perf:budget`, `qa/perf-budget.mjs`)
+
+- **The line**: Lighthouse's "slow 4G" as Chrome DevTools applies it
+  (562.5 ms latency, 1474.56 Kbps down, 675 Kbps up) and a 4x slower CPU,
+  on a 412 x 823 phone. These are Lighthouse's own constants
+  (`core/config/constants.js`), checked in `tests/node/perf-budget.test.mjs`.
+- **The server**: `qa/perf-server.mjs`, HTTP/2 with gzip for text only and
+  ten minutes' cache, as GitHub Pages serves (a server without gzip would
+  count every byte three times over).
+- **Ready**: the moment `<html>` first carries `vt-boot-ready`, and only if
+  the catalog had been drawn by then (a run marked ready before anything was
+  drawn fails the gate instead of passing with a time that measures nothing).
+- **Runs**: a warm-up, then the median of five cold loads; every run must be
+  ready and within the byte budget. One slow run of five does not fail it;
+  three do.
+- **Reported**: the terminal table, `test-results/perf-budget.json` kept as a
+  CI artifact whatever the result, and the same table on the job's summary
+  page (`GITHUB_STEP_SUMMARY`), with the runner's unthrottled CPU index so a
+  slow machine can be told from a slow page.
+
+## What changed
+
+**Bundles** (`qa/build-bundles.mjs`, configured in `qa/bundles.json`). Each
+member is minified on its own by esbuild (pinned exactly) and joined in the
+order the page loaded it. Each runs inside its own `try/catch` that reports
+a throw as the uncaught error it was (`reportError`, or a timer's throw on
+Safari before 15.4), so the members after a failing one still run, as the
+scripts after a failing script did. A marker comment names each member, so a
+test can hold, replace or drop one (`tests/helpers/bundles.js`) and a stack
+trace can be traced to its file.
+
+| bundle | loads | members | gzip |
+|---|---|---|---|
+| `css/bundles/app.css` | in the head | 15 stylesheets | 32 KB |
+| `js/bundles/core.js` | where the scripts ran | 44 scripts | 330 KB |
+| `js/bundles/practice.js` | after ready, or when an exercise opens | 21 scripts (modes and lessons, scenes, pitch visualizer) | 308 KB |
+
+(Sizes with group 3 merged; this branch on its own built 29, 282 and 254 KB.)
+
+**The version is the content.** Each bundle is served at a stable path with
+`?v=` = the first 16 hex of its sha256, recorded in `qa/asset-manifest.json`
+(pruned to the assets the pages reference). `npm run assets:bump` builds;
+`npm run lint` runs `qa/build-bundles.mjs --check` and fails on a source
+edited without a rebuild, by name.
+
+**The exercise runtime is lazy** (`js/runtime-loader.js`). Its address sits
+in `<template id="vt-lazy-practice">`, which the parser never runs, so it
+still carries a checked `?v=`. It is fetched when the browser is idle after
+ready (never for a visitor with Save-Data on), or at once when an exercise
+is opened. An open that comes first waits for it (`js/app.js`
+`forceOpenExercise`): the page says "Cargando el ejercicio…" after 300 ms,
+the last open asked for wins, going to another page cancels it, and a
+failed fetch says so and is asked for again on the next open. An address
+that opens an exercise (`#ejercicio/<id>`) holds the boot cover until the
+exercise is drawn, and the intro tour does not start over it.
+
+**One build at a time.** Pages ignores `?v=`, so a tab opened before a
+deploy that fetches the runtime after it would get the new runtime to run
+against the old app. Every script bundle records its build
+(`window.VTBuild`), and the runtime runs its members only on a page of its
+own build; otherwise the loader rejects with code `skew` and the page asks
+for a reload ("La app se actualizó. Recarga la página para abrir el
+ejercicio."). It is not reloaded for the visitor: while the CDN still serves
+some old files a reload could meet the same mismatch, and an automatic
+reload would then loop.
+
+**The head** keeps its order: the CSP meta first (Chromium's preload scanner
+does not look past it), then the stylesheet bundle and preloads for every
+script the parser will wait for, `boot-head.js` first. On HTTP/2 and HTTP/3
+scripts of one priority are sent in request order, so `boot-head.js` (8 KB)
+queued behind the 282 KB core bundle would wait for all of it.
+
+## Trade-offs, stated
+
+- **Generated code is committed** (`js/bundles/`, `css/bundles/`), because
+  Pages serves the tree as it is. A merge that touches a member conflicts in
+  the bundle too; the resolution is always "take either, run
+  `npm run assets:bump`", and `npm run lint` refuses a stale bundle.
+- **One version per bundle**: a one-line fix re-downloads the whole core
+  bundle (282 KB) rather than one file. With the build id, a change to any
+  script bundle re-versions both. Accepted: a returning visitor pays it at
+  most once per deploy, and a first visitor never.
+- **The runtime is evaluated after ready**: a long task of its own shortly
+  after the first draw, after the moment the gate measures. A tap in that
+  window waits for it.
+- **The window's load event waits for the runtime** when the prefetch
+  starts before it (a script inserted before load delays it). Nothing in
+  the app keys on it but the boot cover's last fallback, which the app's
+  own ready has released by then.
+- **The first exercise on a slow line waits** for the runtime if it is opened
+  before the prefetch finishes; it says so instead of showing a Start that
+  does nothing.
+- **No source maps** are shipped; a stack trace points into a minified
+  bundle, and the marker comments name the member.
+- **The boot watchdog** (`js/boot-head.js`, 8 s without a script finishing)
+  now watches one large script; on a line slower than about 340 Kbps it
+  releases the cover before the core bundle arrives, as it did before with
+  the slowest of the separate scripts.
+
+## Routes rejected (each measured on the gate's line unless said)
+
+| route | ready (median) | why not |
+|---|---|---|
+| `main`: 57 separate scripts | 8.9 s | the problem |
+| one bundle, runtime included | 5.77 s | about 535 KB gzip parsed and run before the first draw |
+| core bundle, stylesheets still 13 files | 3.54 s | over budget: 13 stylesheet requests ahead of the scripts |
+| core bundle with `defer` | DOM ready 3.24 s, the same as blocking | nothing gained on one file, and `js/boot-ready.js` let go of the cover 0.2 s before the app had run (the reason the gate now requires the catalog drawn) |
+| **core bundle + stylesheet bundle, runtime lazy** | **3.25 s (3.20-3.27)** | this branch |
+
+Not measured, rejected on their face:
+
+- **Hashed file names** (`core.3f2a….js`): a new file per build in a tree
+  that Pages serves as committed, stale files to prune, and the CSP and
+  manifest tooling rewritten, for nothing `?v=` does not give.
+- **Building on GitHub Actions and deploying the output**: the right end
+  state, but it changes how the site is deployed (Pages from a branch) and
+  the Cloudflare preview at once; out of scope for a budget gate.
+- **Brotli**: Pages serves gzip; measuring brotli would measure a server we
+  do not have.
+
+## How it is held true
+
+- `tests/node/build-bundles.test.mjs`: order, isolation of a throwing member
+  (with the control that the plain join stops), determinism, the version as
+  the content, drift found on a tree of its own, the build id and the skew
+  block (with the control that an unstamped runtime runs).
+- `tests/node/runtime-loader.test.mjs`, `tests/runtime-gate.spec.js`: one
+  request shared by every open, retry after failure, the last open wins,
+  cancel on navigation, no Start before the runtime, the boot hold on an
+  exercise address, no tour over it, Save-Data, skew told apart from a
+  failed line.
+- `tests/node/boot-preload.test.mjs`: every script the parser waits for is
+  preloaded, in order, after the CSP; the lazy runtime is neither run nor
+  preloaded.
+- `tests/node/bundle-routes.test.mjs`: no browser test routes a member's own
+  address (which never fires now and would pass holding nothing).
+- `tests/node/perf-budget.test.mjs`: the line's constants, the median, what
+  counts as first-load JavaScript, the gate's verdicts, the job summary, the
+  server.
+- Mutants in `qa/mutate.mjs` (sets `lint` and `boot`): BB1-BB12, RL1-RL7,
+  PB1-PB4, PS1-PS2, BH1-BH5, MR1-MR3, D89-D99. A browser mutant that edits a
+  bundle member rebuilds the bundles before its tests and after (`needsRebuild`),
+  and so does the macOS WebKit check that runs SL1 on its own
+  (`qa/check-safari-selector.sh`, through `plantMutant`).
+- CI: the `perf-budget` job in `.github/workflows/quality.yml`.

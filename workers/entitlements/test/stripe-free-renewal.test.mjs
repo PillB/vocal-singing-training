@@ -21,6 +21,9 @@
  * `boughtNothing`). With the price table set, a price not in it is unlisted
  * and suspends on every tree (VG-127), so these run without it. The controls:
  * the same comp with nothing refunded, and month two given by a 100% coupon.
+ * On `main` the coupon control fails once cancelled (403 in 5 of 6 orders on
+ * each store): `main` lets month one's refund end a month the seller gave,
+ * the defect VG-133 fixed.
  */
 import test from "node:test";
 import assert from "node:assert/strict";

@@ -12,6 +12,12 @@
 // Creem's retries, then that month's money back), the reversal also reads as an older month's,
 // and the answer is 402 where 403 is right. No Pro either way. The transaction's own period in
 // Creem's payload (`period_end`) tells the two apart: VG-137.
+//
+// Measured per tree (each case runs on D1 and KV): round 9 fails 8, the lost-notice and no-log
+// histories. `main` fails 12: the lost-notice histories (403); their control with month two's
+// notice processed (403, VG-134's own defect); and all three no-log histories, buyer control
+// included, which cannot run there: `main` writes no fact log for the test to remove, so their
+// precondition fails.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { runLedgerTransaction } from "../src/ledger.js";

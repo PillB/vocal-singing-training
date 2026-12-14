@@ -174,6 +174,12 @@ import "./stripe-free-renewal.test.mjs";
 import "./stripe-zero-total-open.test.mjs";
 import "./creem-reversal-period.test.mjs";
 import "./proration-after-refund-open.test.mjs";
+// Open from round 9's red team, pinned the same way: a dispute of a payment
+// whose fact the log trimmed counts a month from its own moment (VG-160), and
+// money back on a month paid in its last week or later ends the next month,
+// which credit paid (VG-161).
+import "./stripe-dispute-trimmed-open.test.mjs";
+import "./stripe-late-month-credit-open.test.mjs";
 // issue60: overlapping checkouts for one account make one payable checkout,
 // forced by parking the first request inside its call to Creem; and the
 // attempt's states (pending, resumed, completing, superseded, crashed).

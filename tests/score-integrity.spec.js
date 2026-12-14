@@ -339,6 +339,27 @@ test.describe("score integrity", () => {
     expect(rated.take.score).toBe(6);
   });
 
+  test("a new take after a save starts its sliders unrated again: '—', not the 3 they reset to", async ({ page }) => {
+    await boot(page, { clock: true });
+    await open(page, "v5-neutral-ears");
+    await start(page);
+    await page.clock.fastForward(17000);
+    await page.locator("#btn-practice-stop").click();
+    await page.locator("#rate-more").evaluate((el) => (el.open = true));
+    await setSlider(page, "#m-storyStructure", 2);
+    // Control: a rated slider shows its own number
+    await expect(page.locator('.scale-val[data-for="storyStructure"]')).toHaveText("2");
+    await page.locator("#btn-complete").click();
+    await expect(page.locator("#score-result")).toBeVisible();
+    // Take 2 in the same open: the slider goes back to its starting 3, unrated
+    await start(page);
+    expect(await page.locator("#m-storyStructure").inputValue(), "precondition: reset to its starting value").toBe("3");
+    expect(await page.locator("#m-storyStructure").getAttribute("data-rated-by")).toBeNull();
+    // Wrong: it reads "3", a rating nobody gave this take
+    await expect(page.locator('.scale-val[data-for="storyStructure"]')).toHaveText("—");
+    await expect(page.locator("#m-storyStructure")).toHaveAttribute("aria-valuetext", "Sin calificar");
+  });
+
   for (const [prev, expectText, notText] of [
     [6.9, "Más o menos igual", "↑"],
     [6.0, "↑", "Más o menos igual"],

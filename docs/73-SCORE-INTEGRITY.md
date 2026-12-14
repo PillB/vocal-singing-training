@@ -28,7 +28,7 @@ voices of `qa/voices/`, and `node qa/mutate.mjs coaching scoring lessonsui-kit-t
 | 9 | s11 swell | One peak 4 cents off rated pitch stability 5 / 5 | Not rated from fewer than 3 peaks | The median of one peak is that peak | Still wrong; fixed here |
 
 Run against `eb55f1a` (the new tests copied onto it), 8 of the 9 Node tests
-and 10 of the 12 browser tests fail; the ones that pass are controls that
+and 10 of the first 12 browser tests fail; the ones that pass are controls that
 must pass on both (an automatic credit leaves its day unsaved; 6.0 → 7.0
 draws ↑ and 8.0 → 7.0 draws ↓). There, s9 saves the measured accuracy (#67)
 and fails only on its counts carrying no source; s3 saves the tap's 5 or the
@@ -151,11 +151,12 @@ ratings and the microphone's ranked apart, so this round uses #67's.
 
 `tests/node/score-integrity.test.mjs` (7 tests),
 `tests/node/score-integrity-sync.test.mjs` (2) and
-`tests/score-integrity.spec.js` (12 browser tests). Each models the wrong
+`tests/score-integrity.spec.js` (13 browser tests). Each models the wrong
 behaviour and a nearby valid case that must still pass: the measured value
 and a game reading that differs; a stand-in game's reading, which fills a
 slider left alone, the mode's measure and the learner's answer it must not
-replace; an untouched slider and one set from the keyboard at its own 3; a
+replace; an untouched slider and one set from the keyboard at its own 3; a second
+take's slider back at its 3, unrated, and the first take's 2 shown; a
 trusted click at 3 on an unrated slider (an answer) and on a measured one
 (still measured); 6.9 → 7.0 "same" and 6.0 → 7.0 "↑", 8.0 → 7.0 "↓",
 7.2 → 8.2 "↑" across the float trap; a 9.4 s hold and the `sessions_3`
@@ -186,7 +187,29 @@ a stand-in game that heard 5 s of singing, 90 % in tune, and stated as such.
 
 ## Runs
 
-RUNS_PLACEHOLDER
+Local, Chromium from Playwright's pinned build (1.61.1), 2026-12-14.
+
+- On the main merge (`4f15506`): `npm run lint` green (three stale
+  complexity exceptions pruned: the old `paintScore`, swell `onStop`,
+  `suggestUpgradeMoment`); `npm run test:core` 2,545 tests, 2,541 pass,
+  0 fail, 4 existing payment TODOs; every browser spec that reads the form,
+  the score card, holds or the coach (52 specs, 1,017 tests) 1,016 pass,
+  and the one failure, #67's class-lessons test expecting a tap to write the
+  slider, was changed and passes; `score-integrity` and `finish-rating`
+  45 of 45. Mutants: `coaching` 18 of 18 killed (0.18 s each), `lessons`
+  (#67's LK21–27 and WK1–5 among them) 229 of 229.
+- On the merge with mic honesty (`551ab41`, PR #108): lint green;
+  `test:core` 2,589 tests, 2,585 pass, 0 fail, 4 TODOs (its swell fixture
+  had two peaks and now has three); the seven specs both PRs touch
+  (`score-integrity`, `finish-rating`, `class-lessons`, `noise-bleed`,
+  `audio-regression`, `exercise-viz-dynamics`, `exercise-viz-resonance`)
+  113 of 113; `scoring` 13 of 13 killed (10.9 s each).
+- Found by the runs and fixed: the copy gate caught "Saved, not rated" (an
+  "X, not Y" tail); SCB1's test title had changed, so its baseline was red;
+  SCB12 survived (nothing repainted an unrated slider), so a test of a
+  second take after a save now checks it reads "—" again.
+- Against `eb55f1a` with the new tests copied on: 8 of 9 Node and 10 of 12
+  browser tests fail (see "What was wrong").
 
 ## Red-team passes
 

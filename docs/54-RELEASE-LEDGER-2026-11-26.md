@@ -2050,7 +2050,7 @@ events rate; the mode overwrites a slider at Stop; s1 logs one hold per take;
 
 Negative controls and mutants: `tests/node/score-integrity.test.mjs` (7),
 `tests/node/score-integrity-sync.test.mjs` (2), `tests/score-integrity.spec.js`
-(12), each with the wrong behaviour and a valid neighbour; #67's
+(13), each with the wrong behaviour and a valid neighbour; #67's
 `finish-rating.spec.js` expectations moved from tap-written sliders to
 unrated ones. Mutants in `qa/mutants/score-integrity.mjs`: SCN1–6 and
 SCN11–17 ride `coaching`, SCB1 and SCB4–12 ride `scoring`; SCN7–10 and
@@ -2059,7 +2059,17 @@ WK7 and WK8 re-anchored to the merged code. Survivors found and fixed in the
 first round: a "float trap" fixture that was exact in IEEE 754 (8.2 − 7.2 is
 the real one), untested row-source text, a dead keydown handler.
 
-LEDGER_RUNS_PLACEHOLDER
+Runs (local, Chromium 1.61.1, 2026-12-14): on the main merge, `npm run
+lint` green, `npm run test:core` 2,541 of 2,545 pass, 0 fail, 4 existing
+payment TODOs; 52 browser specs that read the form, the score card, holds
+or the coach, 1,016 of 1,017 (#67's class-lessons tap test changed, then
+green); `coaching` 18 of 18 and `lessons` 229 of 229 killed. After merging
+mic honesty (`551ab41`): lint green, `test:core` 2,585 of 2,589, 0 fail;
+the seven specs both PRs touch 113 of 113; `scoring` 13 of 13 killed. Found
+and fixed on the way: "Saved, not rated" (copy gate), SCB1's stale test
+title (red baseline), SCB12 surviving (new second-take test). On `eb55f1a`
+the new tests fail 8 of 9 (Node) and 10 of 12 (browser); the rest are
+controls. Hosted CI not yet run on the merged head.
 
 Red team (five lenses, docs/73): malformed stored kinds and feel keys;
 re-rate, refused-tap and second-take interruptions; an unrated slider showed

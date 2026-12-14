@@ -2054,6 +2054,15 @@ Two new tests pressed ▶ and Stop piano too late under that load (2 in
 train's slow boot was round 1's Start waiting for the check:
 phone-fit:474 took 24.2 and 24.3 s on b1bbf67, 19.1 and 18.5 s on the
 fix, 18.9 and 18.5 s on fdb367a.
+#104's gate then found SB1 and MC7 surviving on this branch (both killed
+on #82's 2acf158e). SB1: the room's note giving way to the banner resized
+a rail, and the rail watch placed the banner a frame later, so the tests
+never saw the show's own placement; they now read the banner as it shows.
+MC7: its reported kill at 2766c90 came from three orphan tests that fail
+there without it too; since round 2 the orphan tests' next take runs no
+practice engine, so a stale request stopped harmlessly after the room's
+check. A new test lets it go during a looping take's check, where it took
+that take's loop. Both killed.
 
 Aesthetic passes found two more problems, both now fixed and tested. On a
 phone, the iPhone question covered Stop and opened together with the note;

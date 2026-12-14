@@ -396,6 +396,44 @@ test("the next take's own chords keep playing when the Start it replaced lets go
   await page.locator("#btn-practice-stop").click();
 });
 
+// The room's check runs inside the take, and after it only the newest loop request plays (docs/75, state.loopAsks).
+// A Start replaced while held at its progression's own wait (the third) must stop there: let go while the next
+// take's loop waits for that take's check, it would take the loop's turn, and the next take would play no chords at
+// all. Before round 2 the same stale request played its own chords (MC7 either way). The breathing take of the
+// wait tests above runs no practice engine, so no check, and no loop, can wait there: this one needs a take that
+// plays a loop of its own.
+test("the next take keeps its loop when a Start held at its progression's wait lets go of the piano during that take's room check", async ({ page }) => {
+  test.setTimeout(60000);
+  await bootWithToasts(page);
+  await openExercise(page, "s2-solfege-chords");
+  await watchPiano(page, 3);
+  await page.locator("#btn-practice-start").click();
+  await expect.poll(() => page.evaluate(() => typeof window.__releasePiano), { timeout: 15000 }).toBe("function");
+  await page.evaluate(() => {
+    window.__stopped = true;
+    window.__released = null;
+    // Let go 200 ms into the next take's check, from the page: its timer falls before the check's end
+    const off = window.VTNoiseGuard.bleed.on((status) => {
+      if (status !== "checking") return;
+      off();
+      setTimeout(() => {
+        window.__released = window.VTNoiseGuard.bleed.status;
+        window.__releasePiano();
+      }, 200);
+    });
+  });
+  await openExercise(page, "s4-lip-trills");
+  await page.locator("#btn-practice-start").click();
+  await expect.poll(() => page.evaluate(() => window.__released), { message: "control: let go during the lip trills' check", timeout: 15000 }).toBe("checking");
+  await expect.poll(() => page.evaluate(() => window.VTNoiseGuard.bleed.status), { message: "control: their room was heard", timeout: 8000 }).toBe("clear");
+  await settleAWhile(page);
+  const after = await pianoScore(page);
+  expect({ loop: after.loop, live: after.live, exercise: after.exercise, played: after.played }, "the lip trills play their own loop, once").toEqual({
+    loop: true, live: true, exercise: "s4-lip-trills", played: ["chords " + (await page.evaluate(() => window.VTApp.getState().selectedProg))]
+  });
+  await page.locator("#btn-practice-stop").click();
+});
+
 test("a Start replaced by a new Start of the same exercise asks for nothing once the session lets go", async ({ page }) => {
   test.setTimeout(60000);
   await bootWithToasts(page);
@@ -893,6 +931,21 @@ function bannerView(maxFrames) {
   });
 }
 
+/**
+ * What the banner covers in the task that shows it, read before the page draws again. The show places it at once
+ * (SB1); a rail that changes as it comes up (the room's note gives way to it, docs/75) places it again a frame
+ * later through the rail watch, and a test of the show must not pass on that placement, as holdSoundBanner keeps
+ * the other triggers from placing it.
+ */
+async function watchBannerShow(page) {
+  await page.evaluate(`(() => {
+    const view = ${bannerView.toString()};
+    const el = document.getElementById("sound-blocked");
+    window.__atShow = null;
+    new MutationObserver(() => { if (!el.hidden && !window.__atShow) window.__atShow = view(); }).observe(el, { attributes: true, attributeFilter: ["hidden"] });
+  })()`);
+}
+
 async function raiseSoundBanner(page) {
   await page.evaluate(() => {
     Object.defineProperty(window.VTPiano.ctx, "state", { get: () => "interrupted", configurable: true });
@@ -920,7 +973,10 @@ for (const viewport of [{ width: 320, height: 568 }, { width: 568, height: 320 }
     test.setTimeout(60000);
     await page.setViewportSize(viewport);
     await startWithMic(page);
+    await watchBannerShow(page);
     await raiseSoundBanner(page);
+    const atShow = await page.evaluate(() => window.__atShow);
+    expect(atShow?.covered, "as it shows, the banner covers no control").toEqual([]);
     const out = await page.evaluate(bannerView);
     expect(out.covered, "every control stays free; Stop above all").toEqual([]);
     expect(out.inView, "Restore sound is on screen").toBe(true);

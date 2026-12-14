@@ -71,6 +71,18 @@ into an efficacy claim. Test both valid input and each representative drift.
 Research links and historical editions need periodic rechecking; a broken
 external score link is not permission to substitute a copyrighted arrangement.
 
+Open each round with a short preamble (what you will change, which routes you
+compared, what you expect to fail) and close it with a retrospective (what did
+fail, the root cause, and which similar code shares that cause). Front-run
+issues: before editing, search the tree for other copies of the defect and fix
+or list them together in one change. Every script, check and CI step you add
+must fail verbose: name the input, the expected and the observed value, and
+the next step, so a red run is diagnosable from its log alone (example:
+`tests/helpers/live-release.mjs` lists every attempt's reason when the deployed
+site never matches). Weigh quality-of-life in the user flow as an expert UX
+reviewer would: copy a learner can act on, no step that asks for what the app
+does not provide, and timings that match what the screen counts.
+
 ## Falsifiable test contract — every task and every round
 
 Before writing a fix, define a test oracle with **(a) expected correct behavior,
@@ -151,6 +163,28 @@ inventory of visible and folded content plus bounding boxes, stacking context,
 hit-test element, clipping/overlap, focus path, state transitions and timed
 animation frames. All 60 current exercises must appear in the coverage matrix;
 avoid claiming 36-exercise reports cover later additions.
+
+## Learner copy
+
+Everything a learner reads (UI strings in `js/i18n.js`, exercise text in `js/exercises-data.js` and
+`js/exercises-locale-es.js`, mode cues, the voice-type finder, error and empty states) follows
+`docs/21-COPY-INVENTORY.md` (its meta-language ban list included) and these rules, in Spanish and English:
+
+- Write whole sentences in plain words, the way a teacher would say them. Short lines are fine. A run of
+  three or more clipped sentences ("Breathe in. Hold it. Let go.") reads as machine-written, and so does a
+  verbless fragment where a sentence fits.
+- Avoid the shapes that read as machine-written: the contrast frame ("not X, but Y", "X isn't A, it's B",
+  "X, not Y.", "no es X, sino Y", "X, no un Y."), "it's not about", the rule-of-three list used for rhythm
+  ("Ask, listen, reflect"), stacked intensifiers, and headline wording. Say what to do and why, once.
+- Name things the learner can see or do, and leave out internal ids, tool names and developer voice.
+- A line with a length limit (the catalogue row's 64 characters, a pill, a button) still gets a sentence:
+  shorten the idea and keep the grammar.
+
+`node qa/check-copy-style.mjs` (run by `tests/node/copy-style.test.mjs` in `npm run test:core`) fails on new
+copy in the contrast, "not about" and staccato shapes. Copy written before the gate is listed in
+`qa/copy-style-baseline.json`; the baseline only shrinks (`--prune-baseline` drops fixed copy and adds none).
+The gate matches patterns and misses the rest of the list above, so every review of copy also reads it
+against these rules. Mutants COPY1–COPY4 (`ops` set) keep the gate honest.
 
 ## Automated gates
 

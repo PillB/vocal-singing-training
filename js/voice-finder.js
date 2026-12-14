@@ -122,6 +122,9 @@
       factRangePast: "Rango cómodo ese día",
       factTypical: "Rango típico de esta voz",
       factRangeVal: "{low} – {high} ({n} semitonos)",
+      factStanding: "Frente a otras pruebas",
+      standingAbove: "más amplio que al menos el {below} % de {tests} pruebas de rango hechas con otra app de móvil ({year})",
+      standingLowest: "menos de una octava, como el {share} % de {tests} pruebas de rango hechas con otra app de móvil ({year})",
       factSong: "Tu canción",
       factShift: "Cambio de registro",
       factShiftVal: "cerca de {note}, al subir y al bajar",
@@ -183,7 +186,7 @@
       retake: "Repetir la prueba",
       how: "¿Cómo lo calculamos?",
       whyPlan: "¿Por qué estos ejercicios?",
-      howBody: "Pesa sobre todo dónde cantas con comodidad: tu nota grave y aguda sostenidas y dónde se mueve tu canción. El cambio de registro cuenta solo si lo oímos al subir y al bajar. Tu voz hablada solo desempata. No usamos el «brillo» del sonido, porque cada teléfono lo cambia. Si lo que oímos no se parece lo bastante a ningún tipo, o sus partes apuntan a voces distintas, no damos nombre. Dónde se sitúa cada tipo parte de la literatura y puede ajustarse, como mucho tres semitonos, con lo que nos cuentan personas a quienes un profesor clasificó. Aún no hemos medido cuántas veces coincide con un profesor de canto.",
+      howBody: "Pesa sobre todo dónde cantas con comodidad: tu nota grave y aguda sostenidas y dónde se mueve tu canción. El cambio de registro cuenta solo si lo oímos al subir y al bajar. Tu voz hablada solo desempata. No usamos el «brillo» del sonido, porque cada teléfono lo cambia. Si lo que oímos no se parece lo bastante a ningún tipo, o sus partes apuntan a voces distintas, no damos nombre. Dónde se sitúa cada tipo parte de la literatura y puede ajustarse, como mucho tres semitonos, con lo que nos cuentan personas a quienes un profesor clasificó. Aún no hemos medido cuántas veces coincide con un profesor de canto. La comparación con otras pruebas usa el único reparto publicado que encontramos: 8867 pruebas de rango de la app de móvil Perfect Pitch (2026), hechas por quien quiso probarla, sin separar por sexo ni edad. Ningún estudio ha contado cuántas personas tienen cada tipo de voz, así que no decimos lo raro que es el tuyo.",
       ctTitle: "¿Y el contratenor?",
       ctBody: "El contratenor canta sobre todo con una técnica de falsete entrenada; no es un tipo que se pueda deducir de unos minutos de micrófono. Si cantas así, elígelo con tu profesor.",
       manualTitle: "Elige tu tipo de voz",
@@ -302,6 +305,9 @@
       factRangePast: "Comfortable range that day",
       factTypical: "Usual range of this voice",
       factRangeVal: "{low} – {high} ({n} semitones)",
+      factStanding: "Compared with other tests",
+      standingAbove: "wider than at least {below}% of {tests} range tests from another phone app ({year})",
+      standingLowest: "under an octave, like {share}% of {tests} range tests from another phone app ({year})",
       factSong: "Your song",
       factShift: "Register shift",
       factShiftVal: "near {note}, going up and coming down",
@@ -363,7 +369,7 @@
       retake: "Retake the test",
       how: "How do we work it out?",
       whyPlan: "Why these exercises?",
-      howBody: "What weighs most is where you sing comfortably: your held low and high notes and where your song moves. The register shift counts only if heard going up and coming down. Your speaking voice only breaks ties. We don't use the sound's \"brightness\", because every phone changes it. If what we heard isn't close enough to any type, or its parts point to different voices, we give no name. Where each type sits starts from the literature and may be adjusted, by three semitones at most, from what people a teacher has placed tell us. How often it agrees with a voice teacher has not been measured yet.",
+      howBody: "What weighs most is where you sing comfortably: your held low and high notes and where your song moves. The register shift counts only if heard going up and coming down. Your speaking voice only breaks ties. We don't use the sound's \"brightness\", because every phone changes it. If what we heard isn't close enough to any type, or its parts point to different voices, we give no name. Where each type sits starts from the literature and may be adjusted, by three semitones at most, from what people a teacher has placed tell us. How often it agrees with a voice teacher has not been measured yet. The comparison with other tests uses the only published spread we found: 8,867 range tests from the Perfect Pitch phone app (2026), taken by people who chose to try it, with no split by sex or age. No study has counted how many people have each voice type, so we don't say how rare yours is.",
       ctTitle: "What about countertenor?",
       ctBody: "A countertenor sings mostly in a trained falsetto; it isn't a type a few minutes of mic can infer. If you sing that way, choose it with your teacher.",
       manualTitle: "Choose your voice type",
@@ -477,6 +483,21 @@
       global.VTAnalytics?.track?.(name, props || {});
     } catch {}
   }
+
+  /**
+   * How this visit reached the finder, for finder_open, finder_done and finder_share: "landing" when it came
+   * through the finder's own page to share (voz/ or voice/, whose buttons add ?src=voz or ?src=voice), "app"
+   * otherwise. Read once, at load: only those two values count, so nothing else in the address rides out on
+   * the event. It says where the visit came from, nothing about the voice (docs/66 §18).
+   */
+  const VIA = (() => {
+    try {
+      const src = new URLSearchParams(global.location?.search || "").get("src");
+      return src === "voz" || src === "voice" ? "landing" : "app";
+    } catch {
+      return "app";
+    }
+  })();
 
   function note(midi) {
     return VT().noteName(midi, lang());
@@ -625,7 +646,7 @@
   function open(opener) {
     if (!VT()) return;
     const modal = dialog();
-    track("finder_open");
+    track("finder_open", { via: VIA });
     loadCalibration();
     st.opener = opener || doc.activeElement;
     st.asked = false;
@@ -889,6 +910,8 @@
     const high = Math.round(r.band.high);
     const rows = [fact(rangeLabel(r), tx("factRangeVal", { low: note(low), high: note(high), n: high - low }))];
     if (r.status === "manual") return `<dl class="vtype-facts">${rows.join("")}</dl>`;
+    const standing = standingText(VT().rangeStanding(r));
+    if (standing) rows.push(fact(tx("factStanding"), standing));
     if (r.sung) rows.push(fact(tx("factSong"), tx("around", { note: note(r.center) })));
     rows.push(fact(tx("factShift"), shiftText(r)));
     const felt = r.shift && r.shift.felt && r.shift.felt.length ? r.shift.felt : null;
@@ -896,6 +919,13 @@
     if (Number.isFinite(r.speak)) rows.push(fact(tx("factSpeak"), tx("around", { note: note(r.speak) })));
     rows.push(fact(tx("factZone"), COPY[lang()].zone[r.zone] || ""));
     return `<dl class="vtype-facts">${rows.join("")}</dl>`;
+  }
+
+  /** The range against the reference tests (docs/66 §19), or "" when there is no fair comparison. */
+  function standingText(st) {
+    if (!st) return "";
+    const tests = st.tests.toLocaleString(lang() === "en" ? "en-GB" : "es-ES");
+    return tx(st.below > 0 ? "standingAbove" : "standingLowest", { below: st.below, share: st.share, tests, year: st.year });
   }
 
   function shiftText(r) {
@@ -1463,7 +1493,7 @@
     });
     const result = T.classify(st.answers, m, lastLabelled(), Date.now());
     st.frames = {};
-    track("finder_done");
+    track("finder_done", { via: VIA });
     finishWith(result, true);
   }
 
@@ -1501,9 +1531,14 @@
 
   /* —— Sharing (js/voice-share.js draws and sends; nothing of the voice goes) —— */
 
+  /**
+   * The finder's own page in the singer's language (voz/ or voice/, next to the app): a link to the app itself
+   * shows the app's general preview in a chat, and this one shows the voice test's (docs/66 §18). Its button
+   * opens the finder here, so a friend still lands on the test, one tap later.
+   */
   function shareUrl() {
     const loc = global.location;
-    return `${loc.origin}${loc.pathname}#${lang() === "en" ? "voice-type" : "tipo-de-voz"}`;
+    return `${loc.origin}${loc.pathname.replace(/[^/]*$/, "")}${lang() === "en" ? "voice/" : "voz/"}`;
   }
 
   /** The local day (YYYY-MM-DD) for the file name: the day it was measured, where the singer is. */
@@ -1587,7 +1622,7 @@
     Promise.resolve(S.send(how, card))
       .catch(() => "failed")
       .then((outcome) => {
-        if (SENT.includes(outcome)) track("finder_share", { how });
+        if (SENT.includes(outcome)) track("finder_share", { how, via: VIA });
         sayShared(how, outcome, card);
       });
   }

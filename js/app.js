@@ -285,8 +285,22 @@
     if (state.pitchViz && freq) {
       state.pitchViz.setTargetFreq(freq);
     }
-    if (name && $("#chord-now")) $("#chord-now").textContent = name;
+    if (name) setChordNow(name);
   };
+
+  /**
+   * Write the chord badge in the stage corner. Before any chord sounds it holds
+   * the placeholder "—", which the is-empty class keeps out of sight (and out
+   * of the accessibility tree) while it still holds the badge's space, so the
+   * first chord does not shift the corner.
+   */
+  function setChordNow(text) {
+    const cn = $("#chord-now");
+    if (!cn) return;
+    const value = text || "—";
+    cn.textContent = value;
+    cn.classList.toggle("is-empty", value === "—");
+  }
 
   function ensureRangeAdapter() {
     if (state.rangeAdapter) return state.rangeAdapter;
@@ -1317,6 +1331,19 @@
 
 
   /**
+   * The guide's heading. A prepared routine can give a step less time than its
+   * own steps describe (diction's "the same page for 5 minutes" in a 1:45
+   * step), so there the heading says the time this routine gives it, which is
+   * the time on the clock beside it.
+   */
+  function stageGuideLabel() {
+    const total = state.timer.total;
+    const short = state.structured && !state.microSession && total > 0 && total < getExerciseTargetSec(state.exercise);
+    if (!short) return tt("ex.stageGuideLabel");
+    return tt("ex.stageGuideRoutine", { time: formatTime(total).replace(/^0(\d:)/, "$1") });
+  }
+
+  /**
    * The stage guide while practising: the step the clock has reached, "Ahora ·
    * paso 2 de 5", moving on as the time runs. The steps used to disappear at
    * Start and leave the middle of the stage empty. Idle, it lists the first
@@ -1344,7 +1371,7 @@
       $("#stage-now-k").textContent = live ? tt("ex.stageNow", { n: idx + 1, total: steps.length }) : "";
       $("#stage-now-t").textContent = live ? steps[idx] : "";
     }
-    $("#stage-guide-k").textContent = tt("ex.stageGuideLabel");
+    $("#stage-guide-k").textContent = stageGuideLabel();
     $("#btn-stage-guide-more").hidden = live;
     // Heading and list: fitStageGuide shows them idle, as room allows
     fitStageGuide();
@@ -3625,7 +3652,7 @@
   function renderExerciseAfresh() {
     if (state.exercise) {
       // The last exercise's chord or note is not this one's
-      if ($("#chord-now")) $("#chord-now").textContent = "—";
+      setChordNow("—");
       // A microphone notice put away on the last visit shows again on this one
       state.micBlockedClosed = false;
     }
@@ -3991,7 +4018,7 @@
   /** The exercise's status pill, Start and panel toggles, saying what is true now (relabelExercise). */
   function relabelExerciseToggles() {
     const pill = $("#practice-status");
-    if (pill) pill.textContent = tt(state.practiceLive ? "practice.live" : "practice.ready");
+    if (pill) pill.textContent = practicePillText();
     const start = $("#btn-practice-start");
     if (start) start.textContent = tt(document.body.classList.contains("ex-ended") ? "practice.again" : "practice.start");
     const guideBtn = $("#btn-toggle-guide");
@@ -4429,12 +4456,9 @@
 
   function showChordNow(ch, one, noteName) {
     if (one && noteName) {
-      $("#chord-now").textContent = `${ch.name || ""} · ${dualNoteLabel(noteName)}`.replace(
-        /^ · /,
-        ""
-      );
+      setChordNow(`${ch.name || ""} · ${dualNoteLabel(noteName)}`.replace(/^ · /, ""));
     } else {
-      $("#chord-now").textContent = ch.name || "—";
+      setChordNow(ch.name || "—");
     }
   }
 
@@ -4705,6 +4729,8 @@
   function setPracticeUI(live) {
     const wasLive = !!state.practiceLive;
     state.practiceLive = live;
+    // Set again by runLiveTake when this take goes on without the microphone it asked for.
+    state.liveWithoutMic = false;
     syncPracticeBodyState(live);
     if (live) {
       state.practiceStarting = false;
@@ -4748,6 +4774,16 @@
     }
   }
 
+  /**
+   * The status pill's word. A take that asked for the microphone and runs
+   * without it (refused or missing: the clock or the piano go on, VG-40) said
+   * "En vivo", which reads as "listening"; it says "Sin micrófono" instead.
+   */
+  function practicePillText() {
+    if (!state.practiceLive) return tt("practice.ready");
+    return tt(state.liveWithoutMic ? "practice.liveNoMic" : "practice.live");
+  }
+
   /** Start and Stop, and the status pill, for a take that is or is not running. */
   function paintPracticeControls(live) {
     const start = $("#btn-practice-start");
@@ -4760,8 +4796,9 @@
     if (stop) stop.hidden = !live;
     const pill = $("#practice-status");
     if (pill) {
-      pill.textContent = live ? tt("practice.live") : tt("practice.ready");
+      pill.textContent = practicePillText();
       pill.classList.toggle("live", live);
+      pill.classList.toggle("no-mic", live && !!state.liveWithoutMic);
       // "Tiempo" labels the clock: an exercise with no clock has nothing to label
       pill.hidden = !live && !(state.timer.total > 0);
     }
@@ -5613,8 +5650,11 @@
     // and a guided step could never end (VG-40).
     const clockRuns = !!(ex.audio.timer && state.timer.total > 0);
     if (clockRuns) startTimer();
-    if ((needsMic || wantRecord) && !micOk) showMicBlocked(true, { piano: soundOk, clock: clockRuns });
-    else hideMicBlocked();
+    if ((needsMic || wantRecord) && !micOk) {
+      state.liveWithoutMic = true;
+      paintPracticeControls(true);
+      showMicBlocked(true, { piano: soundOk, clock: clockRuns });
+    } else hideMicBlocked();
 
     // Keep piano awake while practicing (tab blur / OS audio policies)
     if (wantPiano && soundOk) keepPianoAwake(ex, profile);
@@ -8627,7 +8667,7 @@
     syncPlayModeSelect();
     $("#btn-stop-piano")?.addEventListener("click", () => {
       VTPiano.stopAll();
-      $("#chord-now").textContent = "—";
+      setChordNow("—");
       toast(tt("toast.pianoStopped"));
     });
     // Vocal range octave controls (− / + / Auto)

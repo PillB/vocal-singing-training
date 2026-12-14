@@ -16,7 +16,7 @@ import test from "node:test";
 
 import { runReconciliation } from "../src/reconcile.js";
 import { creemMoney, insertRevenueRows, majorToMinor, mercadoPagoMoney, moneyMode, rowsFromObservations } from "../src/revenue.js";
-import { isoWeek } from "../src/revenue-report.js";
+import { MAX_COHORT_ROWS, buildRevenueReport, isoWeek } from "../src/revenue-report.js";
 import { DAY, NOW, call, completedCheckout, deliver, fakeServices, freshEnv, iso, req, signIn } from "./rt2-kit.mjs";
 
 const PERIOD_END = NOW + 20 + 30 * DAY;
@@ -322,4 +322,39 @@ test("ISO weeks: a Sunday belongs to the week before, and 1 January can be in th
   assert.equal(isoWeek(Date.parse("2026-12-31T23:59:59Z") / 1000).key, "2026-W53");
   assert.equal(isoWeek(Date.parse("2025-12-29T00:00:00Z") / 1000).key, "2026-W01");
   assert.equal(isoWeek(Date.parse("2026-11-08T23:00:00Z") / 1000).start, Date.parse("2026-11-02T00:00:00Z") / 1000);
+});
+
+test("the trial cohorts read a capped number of grants, drop the week the cap cut through, and say where coverage ends", async () => {
+  // Workers/D1 audit of 2026-12-08, P2: the money query was capped and the
+  // trial query beside it in the same batch was not. Here the cap is 3 so the
+  // cut can be seen: two trials in an earlier week, three in a later one. A
+  // report from the first three grants would show the later week from one
+  // trial of its three.
+  const env = await soldEnv();
+  const early = isoWeek(NOW - 70 * DAY);
+  const late = isoWeek(NOW - 60 * DAY);
+  for (const id of ["e1", "e2"]) await plantTrial(env, id, early.start + 3600, "seven");
+  for (const id of ["l1", "l2", "l3"]) await plantTrial(env, id, late.start + 3600, "seven");
+  await plantCharge(env, "tran_e1", "L_e1", early.start + 2 * DAY);
+  const seen = [];
+  const recording = {
+    prepare: (sql) => env.DB.prepare(sql),
+    batch: async (list) => {
+      const results = await env.DB.batch(list);
+      seen.push(...results.map((r) => (r.results || []).length));
+      return results;
+    }
+  };
+  const ask = { mode: "prod", months: 3, weeks: 12, now: NOW };
+  const capped = (await buildRevenueReport(recording, ask, env, { maxCohortRows: 3 })).trialToPaid;
+  assert.equal(seen[1], 4, "the grant query reads the cap and one more, to know there were more");
+  assert.equal(capped.truncated, true);
+  assert.equal(capped.coveredUntil, late.start);
+  assert.deepEqual(capped.cohorts.map((c) => [c.week, c.trials, c.converted]), [[early.key, 2, 1]], "the cut week is not shown from part of its trials");
+  // Control: with room for every grant, both weeks are whole and nothing is flagged.
+  const whole = (await buildRevenueReport(env.DB, ask, env)).trialToPaid;
+  assert.equal(whole.truncated, false);
+  assert.equal(whole.coveredUntil, null);
+  assert.deepEqual(whole.cohorts.map((c) => [c.week, c.trials]), [[early.key, 2], [late.key, 3]]);
+  assert.ok(MAX_COHORT_ROWS >= 10000, "the production cap is a ceiling for a drifting table, not a sample");
 });

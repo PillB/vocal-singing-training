@@ -730,7 +730,8 @@ function periodLineOf(invoice) {
  * renews with its own line at 0). Round 9 read that line and left a refund
  * of an earlier month waiting at 402 for a charge that never comes, 403 once
  * cancelled (round 9's red team). An invoice of side lines only (prorations)
- * keeps round 8's reading, money below 0 and nothing at 0. Stripe does send
+ * keeps round 8's reading, money below 0 and nothing at 0, unless a discount
+ * brought every line to 0 (`discountedToNothing`). Stripe does send
  * one: a cancel date moved inside the period, or a cancellation that
  * prorates, credits the unused time on an invoice of its own (a credit line,
  * below 0; docs.stripe.com/billing/subscriptions/cancel). Read as money or as
@@ -748,8 +749,31 @@ function boughtNothing(invoice) {
     return false;
   }
   const own = periodLineOf(invoice);
-  const priced = own && !isSideLine(own) ? Number(own.amount) > 0 : invoice.total < 0;
-  return !priced;
+  if (own && !isSideLine(own)) {
+    return !(Number(own.amount) > 0);
+  }
+  return !(invoice.total < 0 || discountedToNothing(invoice));
+}
+
+/**
+ * Whether an invoice of side lines only was brought to 0 by a discount: every
+ * line at 0 and the invoice names one. A subscription started with a future
+ * billing anchor and a 100% coupon bills its first, partial period as a
+ * proration line already at the discounted price ("prorations incorporate the
+ * discounted price", docs.stripe.com/billing/subscriptions/prorations), and
+ * Stripe leaves proration discounts out of `total_discount_amounts`, so the
+ * total alone read it as a trial's and a deletion processed first ended the
+ * period the coupon gave (VG-136; `main` kept it; Codex's review of #82). A
+ * trial keeps its own line at 0 and is decided above, coupon or not, and
+ * lines that net to 0 (a credit and a debit) are no gift.
+ * @param {Object} invoice Stripe invoice.
+ * @returns {boolean}
+ */
+function discountedToNothing(invoice) {
+  const lines = invoice.lines && Array.isArray(invoice.lines.data) ? invoice.lines.data : [];
+  const named = (list) => Array.isArray(list) && list.length > 0;
+  return lines.length > 0 && lines.every((line) => line && Number(line.amount) === 0)
+    && (named(invoice.discounts) || Boolean(invoice.discount) || lines.some((line) => named(line.discounts) || named(line.discount_amounts)));
 }
 
 /**

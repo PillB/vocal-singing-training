@@ -133,6 +133,40 @@
   function airOff(sec = 0.1) {
     ramp(V.nodes.air.gain, 0, sec);
   }
+  /**
+   * Breath noise above the formants, on and off with the voice (it goes into
+   * the voice's gain), added once per microphone. A formant bank (three
+   * resonators and a 4.5 kHz low-pass: qa/voices/resonance.js,
+   * class-vowel-bridge.js) alone leaves 4.5-7 kHz 96 dB under 0.3-4 kHz,
+   * darker than an 8 kHz call path through a good resampler (-93 dB), where
+   * 40 real singers (Vocadito, docs/75) read -41 to -21 dB, median -31.
+   * Real voices keep that band through their higher formants and breath
+   * noise. The default gain puts it at -36 dB, measured in the page, inside
+   * their range (5 of them darker), so the app's narrowband probe hears what
+   * a phone's microphone would. At the median (gain 0.05) the app's formant
+   * reader took the noise for U's F2 (2570 Hz for 780), so the voices stay
+   * this side.
+   */
+  function aspirate(g = 0.03) {
+    const n = V.nodes;
+    if (n.aspiration) return;
+    const ctx = V.ctx;
+    const len = ctx.sampleRate * 2;
+    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    const noise = ctx.createBufferSource();
+    noise.buffer = buf;
+    noise.loop = true;
+    const hp = ctx.createBiquadFilter();
+    hp.type = "highpass";
+    hp.frequency.value = 3000;
+    n.aspiration = ctx.createGain();
+    n.aspiration.gain.value = g;
+    noise.connect(hp).connect(n.aspiration).connect(n.voice);
+    noise.start();
+    n.sources.push(noise);
+  }
   function vibrato(cents) {
     V.nodes.vibDepth.gain.value = cents;
   }
@@ -365,7 +399,7 @@
    *   __VTVoice.define("name", (h) => { … h.voiceOn(); h.setPitch(220, 1); … })
    * with the same helpers the scenarios above use.
    */
-  V.h = { ramp, setPitch, voiceOn, voiceOff, airOn, airOff, vibrato, trillOn, at, every, targetHz, startFollow, phrases, speech, now, nodes: () => V.nodes, timers: V.timers };
+  V.h = { ramp, setPitch, voiceOn, voiceOff, airOn, airOff, aspirate, vibrato, trillOn, at, every, targetHz, startFollow, phrases, speech, now, nodes: () => V.nodes, timers: V.timers };
   V.define = (name, fn) => {
     SCENARIOS[name] = () => fn(V.h);
     V.scenarios = Object.keys(SCENARIOS);

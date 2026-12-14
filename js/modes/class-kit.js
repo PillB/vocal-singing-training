@@ -799,7 +799,8 @@
     osc.stop(t1 + 0.05);
     lfo.stop(t1 + 0.05);
     P.playing.push(osc, lfo);
-    P.soundingUntil = Math.max(P.soundingUntil || 0, t1 + 0.05);
+    // Sounding for the bleed checks as the piano's notes are (isSounding)
+    P.markSounding(t0, t1 + 0.05);
   }
 
   /**

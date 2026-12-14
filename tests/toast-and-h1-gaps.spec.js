@@ -17,6 +17,7 @@
  */
 const { test, expect } = require("@playwright/test");
 const { boot, openExercise } = require("./helpers/e2e");
+const { toastRoom } = require("./helpers/toast-room");
 
 const PAUSED = {
   es: "Tienes una sesión en pausa — reanuda desde el aviso superior",
@@ -151,7 +152,8 @@ for (const c of [
 // UIA-01 at its edge. Where the row's free span ends and the toast moves under it depends on the font (Help is wider in
 // Spanish, the runner draws DejaVu), so the widths are not named: the page is swept 280 to 340 px in 5 px steps, the span
 // is measured at each, and the rule is checked against what was measured: a span of 120 px or more holds the toast between
-// ← Back and Help, a smaller one puts it 4 px under the row, whole. A threshold moved either way, or an offset that grew,
+// ← Back and Help, a smaller one puts it 4 px under the row, whole (or, since the overlap rule, just under the exercise's
+// first control where that control is right under the row: a toast never covers a control). A threshold moved either way, or an offset that grew,
 // breaks it at the widths that fall between; and both placements must really occur, or the sweep proves nothing.
 for (const lang of ["es", "en"]) {
   test(`A ${lang}: the toast stands in the row from a 120 px span and 4 px under it below that, at every width from 280 to 340`, async ({ page }) => {
@@ -171,6 +173,7 @@ for (const lang of ["es", "en"]) {
           span: Math.round(R(".ex-header-actions").left - 6 - (R("#btn-back-home").right + 6)),
           inRow: document.getElementById("toast").classList.contains("in-row"),
           below: Math.round(t.top - row.bottom),
+          rowBottom: row.bottom,
           width: Math.round(t.width),
           overBack: t.left < R("#btn-back-home").right && t.right > R("#btn-back-home").left && t.top < R("#btn-back-home").bottom && t.bottom > R("#btn-back-home").top,
           overHelp: t.left < R(".ex-header-actions").right && t.right > R(".ex-header-actions").left && t.top < R(".ex-header-actions").bottom && t.bottom > R(".ex-header-actions").top
@@ -184,8 +187,11 @@ for (const lang of ["es", "en"]) {
         seen.row++;
       } else {
         seen.under++;
-        expect(m.below, `${at}: just under the row, not further down`).toBeGreaterThanOrEqual(0);
-        expect(m.below, `${at}: just under the row, not further down`).toBeLessThanOrEqual(12);
+        expect(m.below, `${at}: under the row`).toBeGreaterThanOrEqual(0);
+        // just under the row, or under the exercise's first control where that is right under it (tests/helpers/toast-room.js)
+        const room = await toastRoom(page, m.rowBottom);
+        expect(room.covers, `${at}: the toast ${room.box} covers no control or alert`).toEqual([]);
+        expect(room.box[1] - room.firstClear, `${at}: at the first clear place under the row (${room.firstClear}), not further down`).toBeLessThanOrEqual(12);
         expect(m.width, `${at}: wide enough to read`).toBeGreaterThanOrEqual(120);
       }
     }

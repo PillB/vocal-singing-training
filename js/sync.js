@@ -876,7 +876,9 @@
       goals
     };
     const theirs = planned(daysOf(after), b.days);
-    const days = splitDays(b.days, lessDays(b.days, theirs, daysOf({ progress: progress.before })), theirs, since);
+    const owners = lessDays(b.days, theirs, daysOf({ progress: progress.before }));
+    ownPlans(owners, theirs);
+    const days = splitDays(b.days, owners, theirs, since);
     after.days = days.after;
     const before = {
       ...b,
@@ -901,6 +903,35 @@
       if (from && typeof from.pro === "boolean") row.pro = from.pro;
     }
     return part;
+  }
+
+  /**
+   * A day both people sang on, a same-day handover: the shared row says Pro
+   * when either of them was, since a take while Pro raises the day (VTDays
+   * record, QA-99 round 3, F9). Each part's row of it takes its own person's
+   * plan instead (QA-99 round 5, F4): the owner's from their last day before
+   * it, the newcomer's from their first day after it, the shared row's where
+   * there is none. A plan changed on that very day is not told apart (stated
+   * in docs/41 QA-99).
+   */
+  function ownPlans(owners, theirs) {
+    const mine = obj(obj(owners)?.days);
+    if (!mine || !theirs) return;
+    for (const [key, row] of Object.entries(theirs.days)) {
+      const left = obj(mine[key]);
+      if (!left || left.pro !== true) continue;
+      left.pro = nearPlan(mine, key, false) ?? true;
+      row.pro = nearPlan(theirs.days, key, true) ?? true;
+    }
+  }
+
+  /** The plan of the nearest day of `days` before `key` (or after it, `later`) that has one. */
+  function nearPlan(days, key, later) {
+    const near = Object.keys(days)
+      .filter((k) => (later ? k > key : k < key) && typeof obj(days[k])?.pro === "boolean")
+      .sort();
+    const k = later ? near[0] : near[near.length - 1];
+    return k ? days[k].pro : undefined;
   }
 
   /**

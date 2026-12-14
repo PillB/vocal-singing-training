@@ -558,7 +558,7 @@ export const PLAN_USES = {
     restCap: ["isPro:1", "how many rest days the streak can bank"],
     startCounting: ["isPro:1", "the plan a day was practised on, kept on its row so a merge banks its rest day under that plan's cap (QA-99 round 2)"],
     record: ["isPro:1", "a take recorded while Pro on a day first practised free marks that day Pro, so its rest day is banked under Pro's cap on every device (QA-99 round 3)"],
-    legacyPlan: ["isPro:1", "rows an older build left with no plan read Pro only on a Pro device, when only Pro gives their bank back, so a free learner's rows never take Pro's cap (QA-99 round 4, B5)"]
+    legacyPlan: ["isPro:1", "rows an older build left with no plan read Pro, when only Pro gives their bank back, on a Pro device or on the device that kept them with no spent day practised, so a free learner's rows never take Pro's cap and a lapsed Pro learner's keep it (QA-99 rounds 4 and 5, B5 and F1)"]
   },
   "js/session-sets.js": {
     paint: ["#sets-list:2", "renders goal and skill cards; only explicitly tagged skill-upgrade controls offer pricing"],

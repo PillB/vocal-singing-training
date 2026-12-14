@@ -33,6 +33,8 @@ const BASE = process.env.BASE_URL || "http://127.0.0.1:8765";
 const PIANO_MASTER_DBFS = -13.3;
 const VOICE_DBFS = -30;
 const BLEED_DBFS = VOICE_DBFS - 20;
+/** A frame or two of the learner's turn between the check's verdict and its snapshot (the check sings 1.7 s). */
+const VERDICT_SLACK_MS = 100;
 
 /**
  * A microphone of the app's own piano at `bleedDb` dBFS (null: no bleed, as
@@ -52,7 +54,24 @@ function fakeMic({ bleedDb, cents, sing, throughCheck = false }) {
       let sum = 0;
       for (let n = 1; n <= harmonics; n++) sum += 1 / (n * n);
       const voiceGain = Math.pow(10, voiceDb / 20) / Math.sqrt(sum / 2);
+      // What the take holds as the check gives its verdict: nothing of the seconds before it may count
+      let sawCheck = false;
+      const atVerdict = (status) => {
+        if (status === "checking") sawCheck = true;
+        if (status === "checking" || !sawCheck || M.atVerdict) return;
+        const st = window.VTApp?.getState?.();
+        const gate = st?.modeInstance?.state?.gate;
+        const viz = window.VTGetPitchViz?.();
+        M.atVerdict = {
+          status,
+          why: window.VTNoiseGuard.bleed.result?.why || "",
+          acc: gate ? gate.acc : null,
+          landed: st?.modeInstance?.state?.landed ?? null,
+          voicedMs: viz ? Math.round(viz.voicedMs || 0) : null
+        };
+      };
       const build = () => {
+        window.VTNoiseGuard?.bleed?.on?.(atVerdict);
         const ctx = window.VTPiano?.ctx || window.VTSharedAudioCtx || new AudioContext();
         window.VTSharedAudioCtx = ctx;
         const dest = ctx.createMediaStreamDestination();
@@ -158,6 +177,7 @@ async function runLoop(page, ex, scenario, seconds) {
       frames: window.__credit.frames,
       credit: window.__credit.credit,
       landed: st.landed,
+      atVerdict: window.__mic.atVerdict || null,
       seen: st.seen,
       passes: st.passes,
       bleedMedianDb: pianoDb.length ? pianoDb[Math.floor(pianoDb.length * 0.75)] : null,
@@ -262,10 +282,24 @@ test.describe("the app's piano in the microphone earns no pitch credit in a loop
     expect(r.saved.holds, `the voice's hold goes to the hold history: ${JSON.stringify(r.saved)}`).toBeGreaterThanOrEqual(1);
   });
 
-  test("s2: a learner who sings through the check leaves it unsure; the loop plays in turns and the voice still lands", async ({ page }) => {
+  // The take is live through the check (Start goes live at once), so the
+  // seconds a learner sings before the verdict must count for nothing: the
+  // mode's hold, its landed notes and the pitch picture's voiced time (which
+  // a picture estimate is saved from) hold none of them as the check ends.
+  // Wrong (the merge train's question on the fix): the check's frames
+  // reaching the mode and the picture while no loop plays yet (NGU17): the
+  // picture then held 1613 ms at the verdict, against 0 here. The mode has
+  // no target before the loop's first chord, so its hold stays 0 either way;
+  // the picture is the measure that turns red.
+  test("s2: a learner who sings through the check leaves it unsure, earns nothing before the verdict; the loop plays in turns and the voice still lands", async ({ page }) => {
     const r = await runLoop(page, "s2-solfege-chords", { bleedDb: BLEED_DBFS, cents: 0, sing: true, throughCheck: true }, 22);
     expect(r.guard, `the check: ${JSON.stringify(r)}`).toBe("unchecked");
     expect(r.reason).toBe("unsure");
+    expect(r.atVerdict?.why, `control: the check heard the voice, from its first frames ${JSON.stringify(r.atVerdict)}`).toBe("voice");
+    expect(
+      { acc: r.atVerdict.acc || 0, landed: r.atVerdict.landed || 0, voiced: r.atVerdict.voicedMs <= VERDICT_SLACK_MS },
+      `what the take held as the check ended: ${JSON.stringify(r.atVerdict)}`
+    ).toEqual({ acc: 0, landed: 0, voiced: true });
     expect(r.turns, "an unsure check plays in turns").toBe(true);
     expect(r.note).toBe("unsure");
     expect(r.landed, `notes landed on pitch: ${JSON.stringify(r)}`).toBeGreaterThanOrEqual(1);

@@ -170,9 +170,10 @@ narrow ones (they are at 48 kHz).
   question and the note open together, the folded note over the menus, an
   open card reaching the bottom rail, Start going live only after the check,
   a changed option's loop or a ▶ pass playing over the check's note, and the
-  iPhone question opening during the check, and either side of the hand-off
-  that keeps a taken-out frame off the pitch picture. 16 mutants, 16 killed
-  (13 s each locally).
+  iPhone question opening during the check, either side of the hand-off
+  that keeps a taken-out frame off the pitch picture, and the check's own
+  frames let through while no loop plays yet. 17 mutants, 17 killed (13 s
+  each locally).
 - Moved from the browser set to Node: the chord picture laid out without the
   turn and the chord lost as the loop goes into turns both survived the
   browser run. The on-pitch voice follows the app's own target, so it lands
@@ -249,7 +250,16 @@ the change, not a flake (rerun alone, same result):
   Found in review of the fix: the iPhone question, asked as the take goes
   live, would now open during the check, hide the note that asks for
   silence and invite an answer over the check's note; it is asked once the
-  check is over, with the loop playing (NGU14).
+  check is over, with the loop playing (NGU14). The merge train asked what
+  happens to the seconds sung before the verdict now that the take is live
+  through the check: they are taken out like the piano's (`pianoTakenOut`
+  holds every frame while the status is `checking`). The sing-through test
+  now reads the take as the verdict lands, in a noisy room with the voice
+  from the first frame: the picture's voiced time is 0 ms (1613 ms with
+  NGU17, which lets the check's frames through while no loop plays), no
+  hold, no note. The mode's hold is 0 either way, since it has no target
+  before the loop's first chord, so the picture is the reading that turns
+  red.
   `marketing-claims` asserted the loop the instant the take was live and
   its fake microphone sang through the check (so the loop played in turns
   and the mode was handed silence in the piano's turns, by design): its

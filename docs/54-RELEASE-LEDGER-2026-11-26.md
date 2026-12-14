@@ -2002,7 +2002,9 @@ check's "silence" note; it waits for the check now (NGU14). Codex, on
 #111, found the pitch picture still scored the piano: frames handed to it
 with no pitch made it ask the engine for its own reading (7.7 s of 16
 voiced on s2 with nobody singing). The take now tells it which frames it
-took out (NGU15, NGU16).
+took out (NGU15, NGU16). Asked by the merge train: a voice sung through
+the check in a noisy room holds nothing as the verdict lands (the picture
+0 ms voiced; 1613 ms with NGU17, the check's frames let through).
 marketing-claims' fake microphone now keeps the check's silence, and its
 `hears` waits for the check before it asserts the loop.
 

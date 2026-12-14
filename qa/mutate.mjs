@@ -572,7 +572,9 @@ export const MUTANTS = {
     // Codex on #111: a frame the take took out reached the pitch picture with no pitch, and the picture then
     // scored the engine's own reading, the piano's. Each side of the hand-off, broken alone.
     ["NGU15 the take does not tell the pitch picture which frames it took out", "js/app.js", "      state.pitchViz.pushFrame(frame.voiceFreq, frame.targetFreq, { pianoTurn: !!frame.pianoTurn });", "      state.pitchViz.pushFrame(frame.voiceFreq, frame.targetFreq);", "nobody singing"],
-    ["NGU16 the pitch picture scores the engine's reading in a frame the take took out", "js/pitch-visualizer.js", "      const f = pianoTurn ? null : this._scoreableExternalPitch(voiceFreq);", "      const f = this._scoreableExternalPitch(voiceFreq);", "nobody singing"]
+    ["NGU16 the pitch picture scores the engine's reading in a frame the take took out", "js/pitch-visualizer.js", "      const f = pianoTurn ? null : this._scoreableExternalPitch(voiceFreq);", "      const f = this._scoreableExternalPitch(voiceFreq);", "nobody singing"],
+    // The merge train's question on the live check: the seconds sung before its verdict count for nothing
+    ["NGU17 the check's frames reach the mode and the picture while no loop plays yet", "js/app.js", '    if (G.creditable(P) || !(P?.loopActive || G.status === "checking")) return frame;', "    if (G.creditable(P) || !P?.loopActive) return frame;", "earns nothing before the verdict"]
   ].map(([name, file, from, to, grep]) => ({
     name,
     file,

@@ -708,6 +708,19 @@
       return this._spans.some((s) => now >= s.from - 0.01 && now < s.to + tailSec);
     }
 
+    /**
+     * Mark [from, to) of the context clock as sounding (see isSounding): the
+     * piano's own notes, and any other voice the app plays through its
+     * master, such as the class lessons' sung demo (js/modes/class-kit.js
+     * voiceSeg). soundingUntil keeps the end of the last one.
+     */
+    markSounding(from, to) {
+      this.soundingUntil = Math.max(this.soundingUntil || 0, to);
+      const old = this.ctx ? this.ctx.currentTime - 2 : -Infinity;
+      this._spans = this._spans.filter((sp) => sp.to > old);
+      this._spans.push({ from, to });
+    }
+
     /** True if context running and we recently scheduled voices. */
     isLive() {
       return !!(
@@ -757,10 +770,7 @@
         osc.stop(t0 + duration + 0.05);
         nodes.push(osc);
       }
-      // When the last scheduled voice ends, and when this one sounds, in context time (see isSounding)
-      this.soundingUntil = Math.max(this.soundingUntil || 0, t0 + duration + 0.05);
-      this._spans = this._spans.filter((sp) => sp.to > ctx.currentTime - 2);
-      this._spans.push({ from: t0, to: t0 + duration + 0.05 });
+      this.markSounding(t0, t0 + duration + 0.05);
 
       const noise = hammerNoise(ctx, freq, t0, velocity, noteGain);
 

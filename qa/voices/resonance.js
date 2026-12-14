@@ -15,14 +15,6 @@
   // Rough male-voice formants (Hz) for the five Spanish vowels
   const VOWEL_F = { I: [300, 2200, 2900], E: [450, 1900, 2600], A: [700, 1250, 2600], O: [480, 900, 2500], U: [320, 780, 2400] };
   /**
-   * The aspiration's gain into the voice (see formantBank): 4.5-7 kHz at
-   * -36 dB, measured in the page, inside the 40 singers' range (5 of them
-   * darker). At the median (-32 dB, gain 0.05) the app's formant reader took
-   * the noise for U's F2 (2570 Hz for 780), so the vowels stay this side.
-   */
-  const ASPIRATION = 0.03;
-
-  /**
    * Route the oscillator through a cascade of three resonators (low-pass
    * biquads with a resonant peak: an all-pole formant filter, like a vocal
    * tract model) once; returns a setter for the vowel.
@@ -41,28 +33,9 @@
     out.gain.value = 0.5;
     n.osc.connect(bands[0]).connect(bands[1]).connect(bands[2]).connect(out).connect(n.tone);
     n.tone.frequency.value = 4500;
-    // Aspiration above the formants, on and off with the voice. Three
-    // resonators and a 4.5 kHz low-pass alone leave the 4.5-7 kHz band 96 dB
-    // under 0.3-4 kHz: darker than an 8 kHz call path through a good
-    // resampler (-93 dB), where 40 real singers (Vocadito) read -41 to -21
-    // dB, median -31. Real voices keep that band through their higher
-    // formants and breath noise; this puts it inside their range, so the
-    // app's narrowband probe hears what a phone's microphone would.
-    const len = ctx.sampleRate * 2;
-    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
-    const d = buf.getChannelData(0);
-    for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
-    const noise = ctx.createBufferSource();
-    noise.buffer = buf;
-    noise.loop = true;
-    const hp = ctx.createBiquadFilter();
-    hp.type = "highpass";
-    hp.frequency.value = 3000;
-    const breath = ctx.createGain();
-    breath.gain.value = ASPIRATION;
-    noise.connect(hp).connect(breath).connect(n.voice);
-    noise.start();
-    (n.sources || []).push(noise);
+    // Breath noise above the formants, so the band reads as a phone's
+    // microphone would hear a real singer (h.aspirate, qa/synthetic-voice.js)
+    h.aspirate();
     const bw = [90, 110, 160];
     const set = (vowel, sec = 0.08) => {
       const f = VOWEL_F[vowel] || VOWEL_F.A;

@@ -84,11 +84,23 @@ first take with a new microphone; the verdict then holds for that microphone.
   verdict also marks the frame processed. Loudness modes keep counts that are
   timing (breaths, ladders) or pitch (pitch at a swell's peak) and replace
   their level numbers with "volumen sin medir: el micrófono llega procesado…".
-- **Narrowband probe**: `BAND.narrowDb −60`, `BAND.notchDb −12.5`, measured on
-  all 40 Vocadito excerpts (below). The resonance kit reads the band through
+- **Narrowband probe**: 4.5–7 kHz measured against 2–3.4 kHz, the band just
+  under a call microphone's edge, over the voiced frames that have sound
+  there (`BAND.reachDb −45`; a hum, a pure tone or a demo heard through a
+  speaker leaves the verdict open). `BAND.narrowDb −50`, `BAND.notchDb
+  −12.5`, measured on all 40 Vocadito excerpts (below). The resonance kit reads the band through
   `VTNoiseGuard.input.band`; `brightnessDb` and `formants` return null on a
   call microphone and still refuse a band above half the rate. A one-time
   message says brightness, vowels and loudness are not measured and why.
+  The kit's `formants` is a wrapper, `formantsHeard`, that checks the band and
+  then calls the LPC reader. The reader's own text stays byte-identical to
+  the one docs/72 validated on the Hillenbrand vowels, because
+  `formant-validation` hashes it. Its own `sr < 16000` line stays inside as a
+  rate floor; the band check in front of it is what turns a call microphone
+  away. Trade-off: splitting the 31-branch reader into small helpers would
+  have cleared a complexity exemption, but it would also have voided the
+  measured hash and needed the Hillenbrand run again, for a change that
+  moves no number. We kept the measured reader.
 - **Prepara tu espacio** (folded, the first section of "Pasos y consejos";
   the stage's "más" link and the room's note open both): 15–20 cm, wired earphones,
   TV/music/fan off, piano at half volume or less (WHO safe-listening advice:
@@ -126,9 +138,10 @@ synthetic voice; the level is measured in the page, 75th percentile within
 **Narrowband** (`qa/eval/narrowband-probe.mjs`, result
 `docs/eval/narrowband-vocadito.json`; Vocadito, Bittner et al. 2021,
 [zenodo 5578807](https://zenodo.org/record/5578807), 40 excerpts, 29
-singers): 4.5–7 kHz vs 0.3–4 kHz, full band −44.4 dB at its lowest, a 16 kHz
-wideband headset −44.9, the 8 kHz path with a good resampler −93.2 at its
-highest; edge notch, full band −8.4 at its deepest, wideband −8.2, the 8 kHz
+singers): 4.5–7 kHz vs 2–3.4 kHz over the frames with sound under the edge
+(99.2 % of the frames examined, at least 127 an excerpt), full band −21.2 dB
+at its lowest, a 16 kHz wideband headset the same, the 8 kHz path with a good
+resampler −77.7 at its highest; edge notch, full band −8.4 at its deepest, wideband −8.2, the 8 kHz
 path through linear interpolation −16.3 at its shallowest. Every full and
 wideband excerpt reads full and keeps its brightness readings; every 8 kHz
 excerpt, either resampler, reads narrow from its first verdict and gives no
@@ -137,11 +150,12 @@ narrow ones (they are at 48 kHz).
 
 ## Tests and mutants
 
-- Node: `noise-guard` (14), `input-processing` (15), `resonance-band` (3),
+- Node: `noise-guard` (18), `input-processing` (15), `resonance-band` (3),
   `narrowband-calibration` (3), `noise-copy` (3), `chord-turns` (2). Set
-  `noise` in `qa/mutate.mjs`: 28 mutants, 28 killed (0.74 s each locally),
+  `noise` in `qa/mutate.mjs`: 31 mutants, 31 killed (1.4 s each locally),
   one per processing flag, per loudness mode, per check rule, per band rule,
-  the restored `sr < 16000` guard, and the chord cockpit's layout in turns.
+  the restored `sr < 16000` guard, the chord cockpit's layout in turns, and
+  the three found merging #67 (below).
 - Browser: `tests/noise-bleed.spec.js` (14). Set `noiseui`: the frame not
   taken out, no check, no turns, the note never shown, a hold the piano
   sounded into going to the hold history, the loop playing the options read
@@ -211,6 +225,33 @@ the change, not a flake (rerun alone, same result):
   reader on breathy dark vowels, outside this change. The vowels test now
   also asserts the band is full.
 - The guide under the stage: the rating question and focus findings above.
+- Merging main with #67 brought `formant-validation` (docs/72), which
+  hashes the LPC reader's source. This branch had split the reader into
+  helpers to take the band; the hash test turned red (`8c8f99b6…` against
+  the measured `d69eaaff…`). The reader is back to the measured text and
+  the band check moved into the wrapper in front of it (above). NG13 now
+  removes that check and still turns `resonance-band` red.
+- #67's class lessons, run on this branch (95 browser tests), turned red in
+  13. Every one passes on main; every one was this change:
+  - Their demo voice (`class-kit.js voiceSeg`) moved the piano's
+    `soundingUntil` itself, and `isSounding` here asks each note's own span
+    (so a loop in turns has silences). The demo was silence to every bleed
+    check. The piano now has `markSounding(from, to)`; its notes and the
+    demo both use it (NG29, a Node test that loads the real piano and kit).
+  - The probe took the vowel lesson's synthetic voice, the scale lesson's M
+    hum and the twang lesson's speaker tone for a call microphone. The
+    vowel voice was as dark as the resonance voice above, and now shares its
+    breath noise (`h.aspirate`, `qa/synthetic-voice.js`). The hum and the
+    tone were a flaw in the probe, not the fixtures: measured against the
+    whole voice, a dark sound's empty top reads like a cut one, and a real
+    learner humming an M on a phone could have lost the readings. The probe
+    now reads only frames with sound under the edge and measures the top
+    against that band; re-measured on Vocadito (above), still all 40
+    separate. NG30 (no gate) and NG31 (the top against the whole voice) turn
+    the new hum, tone and dark-voice tests red.
+  - Not measured: a real hum through a real phone. The test hum falls 18 or
+    24 dB an octave above 320 Hz; a real nasal murmur's slope is the open
+    question, and the gate is what keeps a steeper one out.
 
 ## Aesthetic passes
 
@@ -238,6 +279,8 @@ the change, not a flake (rerun alone, same result):
 - A real Bluetooth HFP microphone on Android, iOS and Windows, against the
   probe (the 8 kHz path here is simulated).
 - A real iPhone on an affected iOS version for the earpiece question.
+- A real learner humming an M into a phone's own microphone, against the
+  probe's edge gate (the hums tested are synthetic; Vocadito has no hums).
 - Residual: modes with a single reference note (no loop) are unchanged; a
   learner who sings along with a 4 s reference over a speaker still feeds it
   into the mic during the note. Staccato/legato and authority landing are

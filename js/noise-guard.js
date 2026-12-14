@@ -218,19 +218,35 @@
 
   const BAND = Object.freeze({
     lo: [300, 4000],
+    /** Just under a call microphone's 3.4 kHz edge, inside its band. */
+    edge: [2000, 3400],
     gap: [3600, 4400],
     hi: [4500, 7000],
     /**
-     * Below this many dB of 4.5-7 kHz energy against 0.3-4 kHz, the input
-     * is narrowband. Measured on all 40 Vocadito excerpts (phone and other
-     * consumer microphones, 29 singers; qa/eval/narrowband-probe.mjs,
-     * docs/eval/narrowband-vocadito.json), at the first verdict and over
-     * each whole excerpt: full band −44.4 dB at its lowest (a 16 kHz
-     * wideband headset −44.9), the same audio through an 8 kHz call path
-     * and a good resampler −93.2 dB at its highest. Kept 15 dB from the full
-     * band: the probe must never take a phone's own microphone for a call one.
+     * A frame tells the band only if it has sound just under the call
+     * microphone's edge: 2-3.4 kHz at least this many dB against 0.3-4 kHz.
+     * A hum, a pure tone or a demo voice heard through a speaker has none
+     * there, and its empty top says nothing about the microphone (#67's
+     * lessons hum an M and play a steady tone into the microphone; both
+     * were called narrowband). Of the voiced frames the probe examines in
+     * the 40 Vocadito excerpts this keeps 99.2 %, and at least 127 in each
+     * (qa/eval/narrowband-probe.mjs fullKeptShare, fullMinFrames).
      */
-    narrowDb: -60,
+    reachDb: -45,
+    /**
+     * Below this many dB of 4.5-7 kHz energy against 2-3.4 kHz (over the
+     * frames that reach it), the input is narrowband. Measured against the
+     * band just under the edge, not the whole voice, so a darker sound
+     * (a hum, a closed vowel) does not read as a cut one. On all 40 Vocadito
+     * excerpts (phone and other consumer microphones, 29 singers;
+     * qa/eval/narrowband-probe.mjs, docs/eval/narrowband-vocadito.json), at
+     * the first verdict and over each whole excerpt: full band -21.2 dB at
+     * its lowest (a 16 kHz wideband headset the same), the same audio
+     * through an 8 kHz call path and a good resampler -77.7 at its highest.
+     * Kept 29 dB from the full band: the probe must never take a phone's
+     * own microphone for a call one.
+     */
+    narrowDb: -50,
     /**
      * Below this many dB of 3.6-4.4 kHz energy against 4.5-7 kHz, a notch at
      * the codec's band edge with energy above it: an 8 kHz path brought up by
@@ -308,7 +324,8 @@
 
   /**
    * Over the voiced frames of a take: "narrow" (a call microphone), "full",
-   * or null until about a second of voice has been heard. A context under
+   * or null until about a second of voice with sound under 3.4 kHz's edge
+   * has been heard (a learner who only hums leaves it null). A context under
    * 14 kHz cannot show 4.5-7 kHz at all and is narrow by its rate.
    */
   class NarrowbandProbe {
@@ -316,14 +333,17 @@
       this.reset();
     }
     reset() {
-      this.lo = 0;
+      this.edge = 0;
       this.gap = 0;
       this.hi = 0;
       this.frames = 0;
       this._seen = 0;
       this.sr = 0;
     }
-    /** One analysed frame; only voiced ones count (frame.sounding with a pitch). */
+    /**
+     * One analysed frame. Only voiced ones count (frame.sounding with a
+     * pitch), and of those only the ones with sound under the edge (reachDb).
+     */
     feed(frame) {
       if (!frame || !frame.buf || !frame.sampleRate || !(frame.sounding && frame.rawFreq)) return;
       if (frame.manualSound) return;
@@ -332,15 +352,18 @@
       this._seen += 1;
       if (this._seen % BAND.every) return;
       const spec = powerSpectrum(frame.buf);
-      this.lo += bandEnergy(spec, this.sr, BAND.lo);
+      const edge = bandEnergy(spec, this.sr, BAND.edge);
+      const lo = bandEnergy(spec, this.sr, BAND.lo);
+      if (!(lo > 0) || 10 * Math.log10(Math.max(edge, 1e-30) / lo) < BAND.reachDb) return;
+      this.edge += edge;
       this.gap += bandEnergy(spec, this.sr, BAND.gap);
       this.hi += bandEnergy(spec, this.sr, BAND.hi);
       this.frames += 1;
     }
-    /** 4.5-7 kHz against 0.3-4 kHz over the voiced frames so far, in dB (null before any). */
+    /** 4.5-7 kHz against 2-3.4 kHz over the frames so far, in dB (null before any). */
     get ratioDb() {
-      if (!this.frames || this.lo <= 0) return null;
-      return 10 * Math.log10(Math.max(this.hi, 1e-30) / this.lo);
+      if (!this.frames || this.edge <= 0) return null;
+      return 10 * Math.log10(Math.max(this.hi, 1e-30) / this.edge);
     }
     /** 3.6-4.4 kHz against 4.5-7 kHz, in dB: deep at a codec's band edge (null before any). */
     get notchDb() {

@@ -56,8 +56,8 @@
     "sha": "6d2cd87298d15518"
   },
   "css/styles.css": {
-    "v": "20261207e",
-    "sha": "e6c07e6eecdc51d0"
+    "v": "20261207f",
+    "sha": "a831b9a1cd953d8d"
   },
   "css/voice-finder.css": {
     "v": "20261207a",
@@ -92,8 +92,8 @@
     "sha": "ac0701164cc308c6"
   },
   "js/app.js": {
-    "v": "20261207f",
-    "sha": "12c37aa20066e58d"
+    "v": "20261207g",
+    "sha": "029e84ac8ba3bbda"
   },
   "js/audio-recovery.js": {
     "v": "20261103c",
@@ -160,8 +160,8 @@
     "sha": "c71728a23a6aaa7d"
   },
   "js/i18n.js": {
-    "v": "20261207c",
-    "sha": "87e8a8d78868f040"
+    "v": "20261207d",
+    "sha": "644ebaa4a4b4cfa1"
   },
   "js/license.js": {
     "v": "20261207f",
@@ -176,8 +176,8 @@
     "sha": "f824b54bc49bc2db"
   },
   "js/modes/class-kit.js": {
-    "v": "20261207a",
-    "sha": "ffdc88187ce79f71"
+    "v": "20261208a",
+    "sha": "843c0adc68cf969d"
   },
   "js/modes/class-scale.js": {
     "v": "20261130e",
@@ -199,9 +199,13 @@
     "v": "20261130f",
     "sha": "f17771b576f68bf1"
   },
+  "js/noise-guard.js": {
+    "v": "20261208a",
+    "sha": "db49482f908f4e49"
+  },
   "js/piano.js": {
-    "v": "20261123a",
-    "sha": "5943698142fb8630"
+    "v": "20261208a",
+    "sha": "567935972d498691"
   },
   "js/pitch-game.js": {
     "v": "20261207a",
@@ -216,12 +220,12 @@
     "sha": "00e6e119cc432141"
   },
   "js/practice-engine.js": {
-    "v": "20261207a",
-    "sha": "ee98f4827306ef04"
+    "v": "20261207b",
+    "sha": "8538ba8dc883cae4"
   },
   "js/practice-modes.js": {
-    "v": "20261207a",
-    "sha": "1f78ba0ce91de637"
+    "v": "20261207c",
+    "sha": "403524c4ddeb3fe0"
   },
   "js/practice-profiles.js": {
     "v": "20261130c",
@@ -268,8 +272,8 @@
     "sha": "8a3b46978e541089"
   },
   "js/scenes/resonance.js": {
-    "v": "20261113a",
-    "sha": "b05e930b6e58eebe"
+    "v": "20261207b",
+    "sha": "51beca08dd36f7ff"
   },
   "js/scenes/speech-shape.js": {
     "v": "20261007a",

@@ -217,6 +217,29 @@ test("a loop in turns leaves the learner's silence uncounted as piano; a loop th
   assert.deepEqual(at(4.5), { piano: true, credit: false }, "a loop that plays along is never the learner's alone");
 });
 
+test("the class lessons' sung demo is sounding while it sings, as the piano's notes are, and not before or after (js/modes/class-kit.js through VTPiano.markSounding)", async () => {
+  const { P, ctx } = pianoInTurns();
+  // The real lesson kit, in a page with the real piano (the browser side needs a document and the mode kit's L)
+  const win = { VTPiano: P, VTPracticeModeKit: { L: (es) => es } };
+  runInNewContext(readFileSync(new URL("../../js/modes/class-kit.js", import.meta.url), "utf8"), {
+    window: win, document: {}, console, Math, performance, Float32Array, setTimeout: () => 0, clearTimeout() {}
+  });
+  const K = win.VTClassKit;
+  P.ensure = async () => true;
+  const mode = { hud: {}, state: {} };
+  // A sung demo note 0.5-2 s into the plan, nothing else
+  const plan = await K.play(mode, [{ at: 0.5, dur: 1.5, midi: 57, kind: "voice", vowel: "a" }]);
+  assert.ok(plan, "precondition: the demo was scheduled");
+  const at = (sec) => {
+    ctx.currentTime = plan.t0 + sec;
+    return P.isSounding(0);
+  };
+  assert.equal(at(0.2), false, "before the demo sings");
+  assert.equal(at(1.0), true, "while it sings");
+  assert.equal(K.planState(plan), "playing", "the plan is not cut by being marked");
+  assert.equal(at(2.3), false, "after it");
+});
+
 test("one note at a time in turns: each note is followed by as long a silence", async () => {
   const { P, ctx } = pianoInTurns();
   await P.playProgression("prog1", { loop: true, turns: true, oneNote: true, sustain: true, sustainSec: 2 });
@@ -257,6 +280,81 @@ test("narrowband: a voice cut to 3.4 kHz with no floor above it reads narrow; th
   voice(220, { top: 3400, floorDb: -200 }).forEach((f) => call.feed(f));
   assert.equal(call.verdict, "narrow", `8 kHz path at ${call.ratioDb?.toFixed(1)} dB`);
   assert.ok(full.ratioDb - call.ratioDb > 20, "the two are far apart");
+});
+
+/**
+ * Harmonics of f0 up to 9 kHz (the probe reads to 7) whose level in dB is
+ * `dbAt(hz)` (null leaves one out), over a white floor at `floorDb` dBFS.
+ */
+function shaped(f0, dbAt, { sr = 48000, floorDb = -110, n = 2 * BAND.minFrames * BAND.every } = {}) {
+  let seed = 11;
+  const noise = () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return (seed / 2 ** 32) * 2 - 1;
+  };
+  const floor = Math.pow(10, floorDb / 20) * Math.sqrt(3);
+  const parts = [];
+  for (let h = 1; h * f0 <= 9000; h++) {
+    const db = dbAt(h * f0);
+    if (db != null) parts.push([h * f0, 0.1 * Math.pow(10, db / 20)]);
+  }
+  return frames(n, (k) => {
+    const buf = new Float32Array(2048);
+    for (let i = 0; i < buf.length; i++) {
+      const t = (k * 1024 + i) / sr;
+      let x = 0;
+      for (const [hz, a] of parts) x += a * Math.sin(2 * Math.PI * hz * t);
+      buf[i] = x + floor * noise();
+    }
+    return { buf, sampleRate: sr, sounding: true, rawFreq: f0 };
+  });
+}
+
+/** Energy in dB between two of the probe's bands, as the probe reads one frame. */
+function bandDb(frame, num, den) {
+  const spec = NG.powerSpectrum(frame.buf);
+  return 10 * Math.log10(NG.bandEnergy(spec, frame.sampleRate, num) / NG.bandEnergy(spec, frame.sampleRate, den));
+}
+
+/** An M hummed at f0: harmonics falling 6 dB an octave to 320 Hz, then `slope` dB an octave (a nasal murmur). */
+const hummed = (f0, slope) => shaped(f0, (hz) => (hz <= 320 ? -6 * Math.log2(hz / f0) : -6 * Math.log2(320 / f0) - slope * Math.log2(hz / 320)));
+
+test("narrowband: a steep hum and a steady tone have nothing under the 3.4 kHz edge, so they say nothing of the band, however long they last (a demo heard through a speaker)", () => {
+  // Twice as long as a verdict needs
+  const hum = hummed(131, 24);
+  assert.ok(bandDb(hum[0], BAND.edge, BAND.lo) < BAND.reachDb, "precondition: the hum has no sound under the edge");
+  const p = new NarrowbandProbe();
+  hum.forEach((f) => p.feed(f));
+  assert.equal(p.frames, 0, "no hum frame counted");
+  assert.equal(p.verdict, null, "a hum is not a call microphone, nor proof of a full one");
+  // A demo voice's steady tone in the microphone: one partial at 196 Hz
+  const tone = new NarrowbandProbe();
+  shaped(196, (hz) => (hz === 196 ? 0 : null)).forEach((f) => tone.feed(f));
+  assert.equal(tone.verdict, null, "a pure tone is not a band");
+});
+
+test("narrowband: the lessons' M hum (18 dB an octave, as qa/voices' sawtooth through a 320 Hz low-pass) reads full, not narrow", () => {
+  const hum = hummed(131, 18);
+  assert.ok(bandDb(hum[0], BAND.edge, BAND.lo) >= BAND.reachDb, "precondition: this hum reaches the edge");
+  assert.ok(bandDb(hum[0], BAND.hi, BAND.lo) < BAND.narrowDb, "precondition: against the whole hum its top is as low as a call path's");
+  const p = new NarrowbandProbe();
+  hum.forEach((f) => p.feed(f));
+  assert.equal(p.verdict, "full", `the hum at ${p.ratioDb?.toFixed(1)} dB against the edge`);
+});
+
+test("narrowband: a dark voice that does reach the edge reads full, because its top is measured against the band just under the edge; the same voice cut at 3.4 kHz reads narrow", () => {
+  // Closed and dark: 2-3.4 kHz 38 dB under the voice, 4.5-7 kHz another 20 dB down (60 dB under the voice)
+  const db = (hz) => (hz < 2000 ? 0 : hz <= 3400 ? -40 : hz < 4500 ? -50 : -60);
+  const dark = shaped(196, db);
+  const reach = bandDb(dark[0], BAND.edge, BAND.lo);
+  assert.ok(reach >= BAND.reachDb && reach < -30, `precondition: it reaches the edge, barely (${reach.toFixed(1)} dB)`);
+  assert.ok(bandDb(dark[0], BAND.hi, BAND.lo) < BAND.narrowDb, "precondition: against the whole voice its top is as low as a call path's");
+  const full = new NarrowbandProbe();
+  dark.forEach((f) => full.feed(f));
+  assert.equal(full.verdict, "full", `the dark voice at ${full.ratioDb?.toFixed(1)} dB against the edge`);
+  const call = new NarrowbandProbe();
+  shaped(196, (hz) => (hz <= 3400 ? db(hz) : null)).forEach((f) => call.feed(f));
+  assert.equal(call.verdict, "narrow", `cut at 3.4 kHz: ${call.ratioDb?.toFixed(1)} dB`);
 });
 
 test("narrowband: no verdict on a second of silence or on too few voiced frames; a context under 14 kHz is narrow by its rate", () => {

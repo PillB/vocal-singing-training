@@ -1059,9 +1059,10 @@ loop plays in turns until that check passes, and the piano's frames are
 taken out of the mode, the highway and the hold history. The engine says
 which request the browser answered and whether the input is processed;
 loudness modes then drop their level scores, and pitch and timing are kept.
-A narrowband probe (4.5–7 vs 0.3–4 kHz plus a band-edge notch) replaces the
-guard. It separates all 40 Vocadito excerpts with 3.8–15 dB margins; the
-result is committed and held by a CI test. The change also adds the
+A narrowband probe (4.5–7 vs 2–3.4 kHz over the frames with sound under
+the call edge, plus a band-edge notch) replaces the guard. It separates all
+40 Vocadito excerpts with 3.8–28.8 dB margins; the result is committed and
+held by a CI test. The change also adds the
 'Prepara tu espacio' guide, the iPhone "can you hear the piano?" card, and
 a copy test against "sube el volumen".
 
@@ -1088,9 +1089,23 @@ Shared-path regressions found and fixed on the way:
   the band. The guide under the stage pushed the rating off screen and was
   focusable under the sticky stage; it moved into "Pasos y consejos" (NGU7).
 
-Simulated source drift: #67 (class modes in practice-modes.js) and #76
-(bundles) are open. This branch merges main after both land, adds
-noise-guard.js to the bundle manifest and rebuilds it.
+Source drift, observed: #67 (class lessons) merged first. Merging it
+turned 13 of its 95 browser tests and two formant-validation tests red,
+all from this change; all pass on main:
+- The formant reader's text is hashed by docs/72's validation. This branch
+  had split it into helpers to take the band. The validated text is back,
+  byte for byte, behind a band wrapper (NG13 re-anchored).
+- The lessons' sung demo moved the piano's soundingUntil by hand, which
+  isSounding here no longer reads alone. The piano has markSounding now,
+  and the kit uses it (NG29).
+- The probe took the lessons' M hum and a speaker's steady tone for a call
+  microphone: measured against the whole voice, a dark sound's empty top
+  looks cut. It now reads only frames with sound under the edge and
+  measures the top against that band. Re-measured on Vocadito, all 40
+  still separate (NG30, NG31). The vowel lesson's fixture shares the
+  resonance voice's breath noise.
+#76 (bundles) is open: this branch adds noise-guard.js to the bundle
+manifest and rebuilds it once #76 lands.
 
 Aesthetic passes found two more problems, both now fixed and tested. On a
 phone, the iPhone question covered Stop and opened together with the note;
@@ -1100,10 +1115,10 @@ note covered the chord menu; it now sits under the top rail.
 Local results:
 - Core: 1715 tests, 1711 pass, 0 fail, 4 existing payment TODO.
 - 28 focused browser spec files: 353 pass, 0 fail, 0 skipped.
-- Set `noise`: 28/28 mutants killed (0.75 s each).
+- Set `noise`: 31/31 mutants killed (1.4 s each).
 - Set `noiseui`: 10/10 mutants killed (15 s each).
 - Lint and complexity pass, and the baseline shrank.
 
 Unverified gates: the level at the ear and real bleed on Pablo's phones
 with a meter; a real Bluetooth HFP microphone; an iPhone on an affected
-iOS version.
+iOS version; a real hum into a phone's own microphone.

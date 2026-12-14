@@ -879,6 +879,12 @@
     },
     {
       "file": "js/scenes/resonance.js",
+      "sha": "e1c5caa69ea28466c3fa5595904006db0609078da19a964372d53a49990825e7",
+      "complexity": 31,
+      "name": "Function 'formants'"
+    },
+    {
+      "file": "js/scenes/resonance.js",
       "sha": "c70f1ef6029305c1d989921d394e406e0ed17262f2e7d9329bc701ec978eb278",
       "complexity": 68,
       "name": "Function 'roundPage'"

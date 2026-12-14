@@ -14,8 +14,8 @@
  *           reported only: it does reach 4.8 kHz, so it is not narrow.
  *
  * Over each excerpt's voiced frames (Vocadito's own F0 annotation, as the
- * engine's `sounding && rawFreq`), the probe's 4.5–7 kHz against 0.3–4 kHz
- * ratio and its band-edge notch (3.6–4.4 kHz against 4.5–7 kHz), at its first
+ * engine's `sounding && rawFreq`) with sound under the call edge (BAND.reachDb),
+ * the probe's 4.5–7 kHz against 2–3.4 kHz ratio and its band-edge notch (3.6–4.4 kHz against 4.5–7 kHz), at its first
  * verdict (BAND.minFrames frames) and over the whole excerpt; and whether the resonance kit's brightness (2–4 kHz) and formants
  * read anything once the probe has spoken. Pass: every full excerpt reads
  * full and keeps its readings, every narrow one (both resamplers) reads
@@ -180,7 +180,8 @@ function probePath(frameAt, starts, K) {
     if (K.brightnessDb(K.powerSpectrum(buf), OUT_SR, probe.verdict) != null) bright += 1;
     if (hz < 300 && K.formants(buf, OUT_SR, probe.verdict)) formant += 1;
   }
-  return { first, verdict: probe.verdict, ratioDb: probe.ratioDb, notchDb: probe.notchDb, frames: probe.frames, bright, formant };
+  const examined = Math.floor(probe._seen / NG.BAND.every);
+  return { first, verdict: probe.verdict, ratioDb: probe.ratioDb, notchDb: probe.notchDb, frames: probe.frames, examined, bright, formant };
 }
 
 const round = (v) => (v == null ? null : Math.round(v * 10) / 10);
@@ -207,6 +208,8 @@ export function evalTrack(wav, f0, K) {
       firstVerdict: r.first?.verdict ?? null,
       firstRatioDb: round(r.first?.ratioDb),
       firstNotchDb: round(r.first?.notchDb),
+      frames: r.frames,
+      examined: r.examined,
       bright: r.bright,
       formant: r.formant
     };
@@ -242,7 +245,11 @@ export function summarize(tracks) {
     fullNotchMinDb: Math.min(...notch("full")),
     wideNotchMinDb: Math.min(...notch("wide")),
     narrowLinearNotchMaxDb: Math.max(...notch("narrowLinear")),
-    notchDb: NG.BAND.notchDb
+    notchDb: NG.BAND.notchDb,
+    // The frames with sound under the edge (BAND.reachDb) the verdict rested on, of those the probe examined
+    fullMinFrames: Math.min(...all.map((r) => r.full.frames)),
+    fullKeptShare: Math.round((1000 * all.reduce((a, r) => a + r.full.frames, 0)) / Math.max(1, all.reduce((a, r) => a + r.full.examined, 0))) / 1000,
+    reachDb: NG.BAND.reachDb
   };
 }
 

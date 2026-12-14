@@ -2369,7 +2369,15 @@ the seven specs both PRs touch 113 of 113; `scoring` 13 of 13 killed. Found
 and fixed on the way: "Saved, not rated" (copy gate), SCB1's stale test
 title (red baseline), SCB12 surviving (new second-take test). On `eb55f1a`
 the new tests fail 8 of 9 (Node) and 10 of 12 (browser); the rest are
-controls. Hosted CI not yet run on the merged head.
+controls. On the merge with #108's `b1bbf67` (`e9ea0c7`): lint green,
+`test:core` 3,425 of 3,475, 0 fail, 50 TODOs; `coaching` 18/18, `noise`
+33/33, `scoring` 13/13, `noiseui` 10/10; 58 browser specs 1,040 of 1,082,
+the 41 real failures also failing on `b1bbf67` alone and passing on
+`fdb367a` (a Start that never goes live under the test clock, reported to
+mic honesty). `lessonsui` 32/32 and `lessonsui-kit-tail` 40/41 on
+`4f15506`: #67's LK31 survived behind the wider `setMicRating` guard, and
+a new s9 second-take case (the mode measured nothing, the game heard
+1.5 s) turns it red. Hosted CI not yet run on the merged head.
 
 Red team (five lenses, docs/73): malformed stored kinds and feel keys;
 re-rate, refused-tap and second-take interruptions; an unrated slider showed

@@ -1987,6 +1987,24 @@ stop the piano on Next only while isSounding says it plays, and the
 note-by-note answer this branch had given it said "silent" in a gap of a
 demo, so the rest played into the next step. isSounding is main's again;
 the bleed check asks a new soundsNow (NG32, NG33). Fixed, 16 of 16.
+Then the score-integrity thread merged #108 and ab-events' "first_win is
+sent at all" failed. Observed root cause: Start awaited the loop's sound,
+which now awaited the 1.7 s check, so the take went live only after it.
+Tests that time a take from Start on the page's clock jumped the clock
+during the check, or never saw the take go live. Front-run before the fix:
+42 more tests in 6 specs failed the same way, all passing on fdb367a. My
+focused set had not run those specs, which is how it reached a merge. The
+take goes live at Start again; the check runs inside it (its frames were
+already taken out), and the loop, a loop hot-applied then, or a ▶ pass
+waits for it (NGU11 to NGU13; NGU6, MK79 and MK83 re-anchored). The
+iPhone question, asked as the take goes live, would have opened over the
+check's "silence" note; it waits for the check now (NGU14). Codex, on
+#111, found the pitch picture still scored the piano: frames handed to it
+with no pitch made it ask the engine for its own reading (7.7 s of 16
+voiced on s2 with nobody singing). The take now tells it which frames it
+took out (NGU15, NGU16).
+marketing-claims' fake microphone now keeps the check's silence, and its
+`hears` waits for the check before it asserts the loop.
 
 Aesthetic passes found two more problems, both now fixed and tested. On a
 phone, the iPhone question covered Stop and opened together with the note;

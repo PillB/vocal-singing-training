@@ -4586,14 +4586,41 @@
    * whether the loop plays in turns. Every loop plays in turns until a check
    * passes; a loop with no microphone, or with no guard, never does.
    */
-  async function loopTurns(loop, opts) {
+  async function loopTurns(loop, opts, onCheck) {
     const G = bleedGuard();
-    if (!loop || !G || !state.practice?.running) return false;
+    if (!G || !state.practice?.running) return false;
+    // A pass asked for during the check waits for it: its silence would cut the check's note, and its chord be heard as the room
+    if (!loop) {
+      await bleedCheckOver(G);
+      return false;
+    }
     if (G.status === "unchecked") {
       const probe = bleedProbeNotes(opts);
-      await G.check({ piano: VTPiano, freqs: probe.freqs, velocity: probe.velocity, gain: state.practice.gainFor?.() ?? null });
+      // A check that failed leaves the room unknown: in turns, never a loop waiting on it for ever
+      G.check({ piano: VTPiano, freqs: probe.freqs, velocity: probe.velocity, gain: state.practice.gainFor?.() ?? null }).catch((e) => {
+        console.warn("[VT] room check failed", e);
+        G.reset("unsure");
+      });
+    }
+    // The take goes live as the check's note is scheduled (onCheck); this loop,
+    // or a hot-applied one, starts once the room was heard
+    if (G.status === "checking") {
+      onCheck?.();
+      await bleedCheckOver(G);
     }
     return G.wantsTurns();
+  }
+
+  /** Resolves once no check is under way: its verdict, a Stop or another microphone ended it. */
+  function bleedCheckOver(G) {
+    if (G.status !== "checking") return Promise.resolve();
+    return new Promise((resolve) => {
+      const off = G.on((status) => {
+        if (status === "checking") return;
+        off();
+        resolve();
+      });
+    });
   }
 
   /** The loop's first note, or its first chord, as the loop will play it: what the check plays, and how hard. */
@@ -4766,7 +4793,11 @@
     $("#btn-ios-ok")?.addEventListener("click", () => iosHearStep(""));
   }
 
-  async function playSelectedProgression(loop, current = soundTicket()) {
+  /**
+   * `onCheck`: called when this loop has to wait for the room's check, with
+   * the check's note already scheduled (playLoopAndSee goes live then).
+   */
+  async function playSelectedProgression(loop, current = soundTicket(), onCheck = null) {
     try {
       await VTPiano.ensure();
       await VTPiano.resume?.();
@@ -4775,10 +4806,10 @@
         state.selectedProg = "prog1";
       }
       // A loop under a live microphone: does it hear the piano? (checked once per exercise)
-      const turns = await loopTurns(loop, pianoOptions());
+      const turns = await loopTurns(loop, pianoOptions(), onCheck);
       if (!current()) return;
-      // Read once the check is over: the take is not live during it, so an
-      // option changed then was applied to nothing and is this loop's own
+      // Read once the check is over: an option changed during it (its
+      // hot-apply waited for the check too) is this loop's own
       const opts = pianoOptions();
       // Sustain default ON for practice loops (helps newbies home in)
       if (opts.sustain == null) opts.sustain = true;
@@ -5171,9 +5202,23 @@
     return { sec, inChallenge, hasProg, owned, refSec: owned ? Math.min(sec, 1.5) : sec };
   }
 
-  /** The loop, and whether it is now sounding. */
+  /**
+   * The loop, and whether it is now sounding. When the room is checked first,
+   * the answer comes as the check's note is scheduled: the take goes live
+   * then, as Start always did, its frames taken out until the room was
+   * heard (pianoTakenOut), and the loop follows the check on its own.
+   */
   async function playLoopAndSee(current) {
-    await playSelectedProgression(true, current);
+    let checking;
+    const asked = new Promise((resolve) => {
+      checking = resolve;
+    });
+    const loop = playSelectedProgression(true, current, () => checking(true));
+    loop.then(
+      () => checking(false),
+      () => checking(false)
+    );
+    if (!(await asked)) await loop;
     return !!(VTPiano.loopActive || (VTPiano.playing && VTPiano.playing.length));
   }
 
@@ -5696,7 +5741,8 @@
 
   function feedPitchFrame(frame, profile) {
     if (profile.showPitch && state.pitchViz) {
-      state.pitchViz.pushFrame(frame.voiceFreq, frame.targetFreq);
+      // A frame the take took out scores nothing on the picture (heardFrame)
+      state.pitchViz.pushFrame(frame.voiceFreq, frame.targetFreq, { pianoTurn: !!frame.pianoTurn });
     }
     // Adaptive range: detect plateau short of target while trying (not silence)
     if (profile.showPitch && state.rangeAuto && !profile.freeRange) {
@@ -5899,8 +5945,15 @@
   function askIosHearing(both) {
     const card = $("#ios-hear");
     if (!both || !card || state.iosHearAsked || !isIOS()) return;
-    state.iosHearAsked = true;
-    iosHearStep("ask");
+    // Asked once the room was heard: the take is live through the check, and
+    // the question would cover the note that asks for silence, inviting an
+    // answer over the check's note; with the loop playing it can be answered
+    const G = bleedGuard();
+    (G ? bleedCheckOver(G) : Promise.resolve()).then(() => {
+      if (!state.practiceLive || state.iosHearAsked) return;
+      state.iosHearAsked = true;
+      iosHearStep("ask");
+    });
   }
 
   function isIOS() {

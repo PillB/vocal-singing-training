@@ -1467,16 +1467,20 @@
     }
 
     /**
-     * Push one analysis frame from the unified practice engine.
+     * Push one analysis frame from the unified practice engine. `pianoTurn`:
+     * the take took the frame out (the app's piano can be in the microphone,
+     * js/app.js pianoTakenOut), so it scores nothing here either; the
+     * engine's own reading, which a frame with no pitch otherwise falls back
+     * to, would be the piano's.
      */
-    pushFrame(voiceFreq, targetFreq) {
+    pushFrame(voiceFreq, targetFreq, { pianoTurn = false } = {}) {
       if (!this.running) return;
       if (targetFreq) this.targetFreq = targetFreq;
       this.voiceFreq = voiceFreq || null;
       const now = performance.now();
       const dt = Math.min(50, now - (this.lastIngestAt || now));
       this.lastIngestAt = now;
-      const f = this._scoreableExternalPitch(voiceFreq);
+      const f = pianoTurn ? null : this._scoreableExternalPitch(voiceFreq);
       // The voice the reading rests on (the reading itself is _ingest's: the last 48 voiced frames)
       if (f) this._countVoiced(dt);
       this._ingest(f, dt);

@@ -104,6 +104,19 @@ test("a learner who sings all four notes on one pitch is measured on all four, n
   assert.equal(flat.notes[3].octave, -1);
 });
 
+test("a note held half on one pitch and half on another 4 semitones away is stored at one of them, never at a number nobody sang", () => {
+  const hz = (m) => 440 * Math.pow(2, (m - 69) / 12);
+  const held = (m, n) => Array.from({ length: n }, () => ({ hz: hz(m), dt: 16.7 }));
+  // 48 frames on each: the central half is 24 and 24, its two middle readings a pitch apart
+  const split = PC.scoreTrial({ kind: "voice", targets: [60] }, held(60, 48).concat(held(64, 48))).notes[0];
+  assert.equal(split.status, "ok");
+  assert.ok(Number.isFinite(split.raw), `raw ${split.raw}`);
+  assert.ok([0, 400].some((c) => Math.abs(split.raw - c) < 1), `stored ${split.raw} c, between the two pitches sung (0 and 400 c) or far off`);
+  // Control: a clear majority is the note, as before
+  const most = PC.measureNote(held(60, 30).concat(held(64, 66)));
+  assert.ok(Math.abs(most.sung - 64) < 0.01, `majority: ${most.sung}`);
+});
+
 test("silence and a note under 250 ms are 'no medido': no number, never a miss or a hit", () => {
   const quiet = Array.from({ length: 200 }, () => ({ hz: null, dt: 16.7 }));
   const none = PC.scoreTrial({ kind: "voice", targets: [50] }, quiet).notes[0];

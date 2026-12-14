@@ -78,6 +78,13 @@
   /** A reading this far (semitones) from the central half's median is a stray: past a ±100 c vibrato's peaks. */
   const STRAY_SEMIS = 1.5;
   /**
+   * The shortest central half (ms) measured with a taper (taperedMean): two
+   * cycles of a 4.5 Hz vibrato, the slowest of the usual 4.5-7 Hz rates
+   * (Prame 1994; Sundberg 1987). A single note's central half is about
+   * 700 ms; a pattern note's about 300 ms, which keeps the plain mean.
+   */
+  const TAPER_MIN_MS = 450;
+  /**
    * The fewest pitch readings a second a note is measured from. The app reads
    * the pitch once per drawn frame; a phone drawing fewer frames reads a
    * 5-7 Hz vibrato at nearly one phase, and the mean lands off: at 8-10
@@ -99,7 +106,7 @@
    * The smallest change in mean absolute error that is more than measurement
    * noise, at 95 %, from the synthetic test-retest run (qa/eval/pitch-check-retest.mjs,
    * its report qa/eval/pitch-check-retest.json: 30 singers in three tiers,
-   * pooled MDC95 17.6 c, ICC(2,1) 0.97), rounded up. Provisional: it models
+   * pooled MDC95 17.5 c, ICC(2,1) 0.97), rounded up. Provisional: it models
    * the detector and a singer's note-to-note scatter, not a learner's
    * day-to-day change; the pilot's real retest replaces it (docs/74
    * section 10). tests/node/pitch-check.test.mjs fails if it drops below the
@@ -173,6 +180,38 @@
    * voicedMs, n } or { status: "none", reason: "silence" | "short" | "few", voicedMs }.
    * @param {{hz: number|null, dt?: number}[]} samples In time order.
    */
+  /**
+   * The mean of a note's readings under a Hann taper over their time span,
+   * each reading weighted by its own time (dt): the pitch centre with the
+   * vibrato's leakage taken out. A plain mean over T s of a vibrato of rate f
+   * and depth A is off by up to A * |sin(pi f T)| / (pi f T), whatever the
+   * detector: 9 c for a ±100 c vibrato over the 3.5 cycles of a single
+   * note's central half. The taper leaves about A / (pi f T (f^2 T^2 - 1)),
+   * under 1 c there; it shares the plain mean's onset and decay (the central
+   * half is the same) and spends a 1.5 times wider noise band. Under two
+   * vibrato cycles (TAPER_MIN_MS) the taper leaks more than the plain mean
+   * (half the depth at one cycle, where the plain mean leaks none), so a
+   * shorter span, a pattern note's, keeps the plain mean.
+   * @param {number[]} core MIDI readings in time order.
+   * @param {number[]} dts Each reading's time (ms).
+   * @param {(m: number) => boolean} keep Which readings count.
+   */
+  function taperedMean(core, dts, keep) {
+    const total = dts.reduce((t, d) => t + d, 0);
+    if (!(total >= TAPER_MIN_MS)) return mean(core.filter(keep));
+    let at = 0;
+    let sum = 0;
+    let weight = 0;
+    core.forEach((m, i) => {
+      const w = Math.pow(Math.sin((Math.PI * (at + dts[i] / 2)) / total), 2) * dts[i];
+      at += dts[i];
+      if (!keep(m)) return;
+      sum += w * m;
+      weight += w;
+    });
+    return weight > 0 ? sum / weight : mean(core.filter(keep));
+  }
+
   function measureNote(samples) {
     const voiced = voicedOf(samples);
     const voicedMs = voiced.reduce((t, s) => t + dtOf(s), 0);
@@ -189,16 +228,20 @@
     const core = folded.slice(lo, hi);
     const sorted = core.slice().sort((a, b) => a - b);
     const q = (p) => sorted[Math.min(sorted.length - 1, Math.floor(p * sorted.length))];
-    // The pitch centre: the mean of the central half once stray readings (over
-    // STRAY_SEMIS from its median) are set aside; a semitone cut the peaks of a
-    // ±100 c vibrato on one side and left single notes 17-19 c off. A vibrato's pitch is heard
-    // near the mean of its F0 (Shonle & Horan 1980); the median of a few
-    // vibrato cycles cut mid-cycle sits up to a fifth of its depth off.
-    const mid = median(core);
-    const kept = core.filter((m) => Math.abs(m - mid) <= STRAY_SEMIS);
+    // The pitch centre: the tapered mean of the central half once stray
+    // readings (over STRAY_SEMIS from its middle reading) are set aside; a
+    // semitone cut the peaks of a ±100 c vibrato on one side and left single
+    // notes 17-19 c off. A vibrato's pitch is heard near the mean of its F0
+    // (Shonle & Horan 1980); the median of a few vibrato cycles cut mid-cycle
+    // sits up to a fifth of its depth off. The middle reading is one that was
+    // sung (the lower of the two middle ones), so a central half split evenly
+    // between two pitches over 2 x STRAY_SEMIS apart keeps one of them, not
+    // nothing.
+    const mid = sorted[(sorted.length - 1) >> 1];
+    const keep = (m) => Math.abs(m - mid) <= STRAY_SEMIS;
     return {
       status: "ok",
-      sung: mean(kept),
+      sung: taperedMean(core, voiced.slice(lo, hi).map(dtOf), keep),
       spread: (q(0.75) - q(0.25)) * 100,
       voicedMs: Math.round(voicedMs),
       n: voiced.length

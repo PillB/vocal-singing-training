@@ -38,7 +38,7 @@ function page({ checks = [], progress = {} } = {}) {
 }
 
 const takes = (n) => ({ history: Array.from({ length: n }, (_, i) => ({ id: String(i), at: "2026-12-01T10:00:00Z", score: 7 })) });
-const STATS = { sessions: 12, streak: 4, bestHoldSec: 0, weakestMetric: "accuracy", weakestAvg: 2.1, goalMet: true };
+const STATS = { sessions: 12, streak: 4, bestHoldSec: 0, weakestSelf: { metric: "accuracy", avg: 2.1, takes: 9, days: 4, by: ["self"] }, goalMet: true };
 
 function check(PC, iso, c) {
   const note = (x) => PC.scoreNote({ status: "ok", sung: 60 + x / 100, spread: 4, voicedMs: 800 }, 60);

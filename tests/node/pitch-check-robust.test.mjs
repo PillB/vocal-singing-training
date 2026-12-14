@@ -11,13 +11,15 @@
  *
  * Correct: at 11 to 19 frames a second the notes measure as at 57; at 8 to
  * 10 they are "no medido" ("few"); a scoop of up to 150 ms stays with its
- * note (within 5 c) and one of 250 ms keeps its target (within 25 c); a
+ * note (within 5 c) and one of 250 ms keeps its target (within 25 c; a
+ * woman's in 23 of 24 trials, as main's detector reads into the gaps); a
  * ±50-100 c vibrato is one note (patterns within 25 c, single notes within
- * 6 c); a stray reading starts no note.
+ * 2.5 c at any phase of the vibrato); a stray reading starts no note.
  * Wrong, each red here: the engine's 50 ms frame cap (PK21), a vibrato read
  * at one phase scored (PK22), a scoop as a note of its own (PK25), steps
  * found on the raw line (PK26), a one-semitone stray filter (PK27), pieces
- * of one line merged by their medians (PK29).
+ * of one line merged by their medians (PK29), a single note's plain mean,
+ * 3-7 c off on a ±100 c vibrato cut mid-cycle (PK30).
  */
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -119,7 +121,7 @@ test("a beginner's scoop into each note (100-150 ms from 1-2 semitones away) sta
   assert.deepEqual(bad, []);
 });
 
-test("a vibrato of ±50 to ±100 c (an amateur's to an opera singer's) is one note, not several: pattern notes within 25 c, single notes within 6 c", () => {
+test("a vibrato of ±50 to ±100 c (an amateur's to an opera singer's) is one note, not several: pattern notes within 25 c, single notes within 2.5 c at any vibrato phase", () => {
   const offs = [30, -45, 60, -20];
   const bad = [];
   for (const [vibCents, vibHz] of [[50, 5], [50, 6.5], [80, 5], [80, 6.5], [100, 5], [100, 6.5]]) {
@@ -132,29 +134,50 @@ test("a vibrato of ±50 to ±100 c (an amateur's to an opera singer's) is one no
         });
       }
     }
-    for (const off of [5, 45, -100]) {
-      const n = PC.scoreTrial({ kind: "voice", targets: [62] }, woman.answer([62], [off], { seed: 2, vibCents, vibHz })).notes[0];
-      if (n.status !== "ok" || Math.abs(n.cents - off) > 6) bad.push(`±${vibCents} c at ${vibHz} Hz, single ${off}: ${n.cents}`);
+    // The slowest, widest vibrato at four phases (the seed sets it): a plain
+    // mean of the central half sits 3-7 c off at every one of them, whatever
+    // the detector's timing; the tapered mean within about 1 c (docs/74)
+    const seeds = vibCents === 100 && vibHz === 5 ? [1, 2, 3, 4] : [2];
+    for (const seed of seeds) {
+      for (const off of [5, 45, -100]) {
+        const n = PC.scoreTrial({ kind: "voice", targets: [62] }, woman.answer([62], [off], { seed, vibCents, vibHz })).notes[0];
+        if (n.status !== "ok" || Math.abs(n.cents - off) > 2.5) bad.push(`±${vibCents} c at ${vibHz} Hz, seed ${seed}, single ${off}: ${n.cents}`);
+      }
     }
   }
   assert.deepEqual(bad, []);
 });
 
-test("a long scoop (250 ms from 1-2 semitones away) still lands on its own target: every note within 25 c, none moved to a neighbour's", () => {
+test("a long scoop (250 ms from 1.5-2 semitones away) lands on its own target: a man's every note within 25 c, a woman's in 23 of 24 trials, and the trial where pieces merged by their medians move notes to a neighbour's target stays within 25 c", (t) => {
   const offs = [30, -45, 60, -20];
   const bad = [];
-  for (const scoopCents of [-200, 150]) {
+  const sweep = (who, base, scoopCents, seeds) => {
+    const out = [];
     for (const p of PC.PATTERNS) {
-      const targets = p.map((d) => 50 + d);
+      const targets = p.map((d) => base + d);
       for (const gapSec of [0.08, 0]) {
-        for (const seed of [4, 5]) {
-          const r = PC.scoreTrial({ kind: "pattern", targets }, man.answer(targets, offs, { seed, gapSec, scoopSec: 0.25, scoopCents, noteSec: 0.6 }));
+        for (const seed of seeds) {
+          const r = PC.scoreTrial({ kind: "pattern", targets }, who.answer(targets, offs, { seed, gapSec, scoopSec: 0.25, scoopCents, noteSec: 0.6 }));
           r.notes.forEach((n, i) => {
-            if (n.status !== "ok" || Math.abs(n.cents - offs[i]) > 25) bad.push(`from ${scoopCents} c, ${p}, gap ${gapSec}, seed ${seed}, note ${i}: ${n.cents} (${n.reason || "ok"})`);
+            if (n.status !== "ok" || Math.abs(n.cents - offs[i]) > 25) out.push(`from ${scoopCents} c, ${p}, gap ${gapSec}, seed ${seed}, note ${i}: ${n.cents} (${n.reason || "ok"})`);
           });
         }
       }
     }
-  }
+    return out;
+  };
+  for (const scoopCents of [-200, 150]) bad.push(...sweep(man, 50, scoopCents, [4, 5]));
   assert.deepEqual(bad, []);
+  // The woman's: main's detector (2026-12) reads ~30 ms into each "du", so the gaps between notes fall under the
+  // 60 ms that splits a voiced run; one trial in 24 loses a note's boundary to the scoop (docs/74 section 3)
+  const woman96 = sweep(woman, 62, -150, [4, 5]);
+  t.diagnostic(`woman, 250 ms from -150 c: ${woman96.length} of 96 notes over 25 c${woman96.length ? ` (${woman96[0]})` : ""}`);
+  assert.ok(woman96.length <= 4, `at most 4 of 96 notes: ${woman96.join("; ")}`);
+  // The trial that tells the junction from the medians: merged by medians, the scoop of the second note is kept
+  // as a note and the next two land on their neighbours' targets (275 c off)
+  for (const gapSec of [0.08, 0]) {
+    const targets = [69, 67, 66, 62];
+    const r = PC.scoreTrial({ kind: "pattern", targets }, woman.answer(targets, offs, { seed: 5, gapSec, scoopSec: 0.25, scoopCents: -150, noteSec: 0.6 }));
+    r.notes.forEach((n, i) => assert.ok(n.status === "ok" && Math.abs(n.cents - offs[i]) <= 25, `7,5,4,0, gap ${gapSec}, note ${i}: ${n.cents}`));
+  }
 });

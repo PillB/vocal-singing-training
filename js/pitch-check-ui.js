@@ -15,6 +15,11 @@
  * previous check only when the change is larger than the measurement noise.
  * Hidden tab: the check pauses and the trial in progress runs again.
  * Closing it before the end keeps nothing.
+ *
+ * It runs in the exercise runtime (qa/bundles.json "practice"), not the
+ * first load: js/pitch-check-entry.js writes Historial's line and opens this
+ * dialog from any data-pitch-check-open button, asking for the runtime first
+ * when it has not arrived.
  */
 (function (global) {
   "use strict";
@@ -563,6 +568,7 @@
     );
     el("pc-retry")?.addEventListener("click", () => {
       st.run = null;
+      st.phase = "intro";
       paintIntro();
     });
     el("pc-close-err")?.addEventListener("click", () => close());
@@ -671,12 +677,15 @@
     if (document.visibilityState === "hidden") pause();
   });
 
-  /** The change between the last two checks, in a few words, or "". */
+  /** The change between the last two checks, in a few words (js/pitch-check-entry.js), or "". */
   function changeWords(ch) {
-    if (!ch) return "";
-    if (ch.change === "better") return L("↑ mejoró más que el margen de medida", "↑ better by more than the measurement margin");
-    if (ch.change === "worse") return L("↓ empeoró más que el margen de medida", "↓ worse by more than the measurement margin");
-    return L("→ sin cambio medible", "→ no measurable change");
+    const E = global.VTPitchCheckEntry;
+    return E && typeof E.changeWords === "function" ? E.changeWords(ch) : "";
+  }
+
+  /** Historial's card line (js/pitch-check-entry.js, in the first load). */
+  function paintEntry() {
+    global.VTPitchCheckEntry?.paint?.();
   }
 
   /** The modes whose takes are scored on singing in tune: their score card carries the check's line. */
@@ -725,31 +734,9 @@
     return `<div class="score-check" id="score-check"><p>${esc(w.text)}</p>${cta}</div>`;
   }
 
-  /** Historial's card: the last result, or what the check is for. */
-  function paintEntry() {
-    const line = el("pc-entry-line");
-    if (!line) return;
-    const o = PC.outcome();
-    if (!o.latest) {
-      line.textContent = L("3 minutos sin ayuda en pantalla: mide cómo afinas hoy para compararlo dentro de unas semanas.", "3 minutes with no help on screen: measures how you sing in tune today, to compare in a few weeks.");
-      return;
-    }
-    const s = o.latest.summary;
-    const head = L(`Último: ${fmt(s.meanAbs, 0)}¢ de error medio, ${s.pctWithin} % de notas a menos de 50¢`, `Last: ${fmt(s.meanAbs, 0)}¢ mean error, ${s.pctWithin}% of notes within 50¢`);
-    const ch = changeWords(o.change);
-    line.textContent = ch ? `${head} · ${ch}.` : `${head}.`;
-  }
-
   function bind() {
-    paintEntry();
-    // The interface language changed: the card speaks the new one
-    new MutationObserver(paintEntry).observe(document.documentElement, { attributes: true, attributeFilter: ["lang"] });
+    // Its buttons are js/pitch-check-entry.js's: they open the check through it, before this file has run too
     el("pc-close")?.addEventListener("click", () => close());
-    // Any button that opens it, those drawn later too (the score card's)
-    document.addEventListener("click", (e) => {
-      const b = e.target && e.target.closest ? e.target.closest("[data-pitch-check-open]") : null;
-      if (b) open(b);
-    });
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", bind);
   else bind();
@@ -757,7 +744,6 @@
   global.VTPitchCheckUI = {
     open,
     close,
-    paintEntry,
     scoreLine,
     isOpen: () => st.phase !== "closed",
     /** For tests and the synthetic singer: where the run is, never shown to the learner. */

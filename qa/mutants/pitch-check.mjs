@@ -26,7 +26,7 @@ const PM = "js/practice-modes.js";
 const NODE_TEST = node(["tests/node/pitch-check.test.mjs"]);
 // The robustness sweeps (slow phones, scoops, vibrato): their own file, so a mutant runs only the tests that can catch it
 const ROBUST_TEST = node(["tests/node/pitch-check-robust.test.mjs"]);
-const ROBUST = new Set(["PK21", "PK22", "PK25", "PK26", "PK27", "PK29"]);
+const ROBUST = new Set(["PK21", "PK22", "PK25", "PK26", "PK27", "PK29", "PK30"]);
 
 export const PITCH_CHECK_MUTANTS = {
   pitchcheck: [
@@ -40,7 +40,7 @@ export const PITCH_CHECK_MUTANTS = {
       "const octave = Math.round(raw / 1200) || 0;\n    const cents = raw - 1200 * octave;",
       "const octave = 0;\n    const cents = raw - 1200 * octave;"],
     ["PK4 the median of a few vibrato cycles instead of their mean (up to 4.5 c off)", PC,
-      "sung: mean(kept),",
+      "sung: taperedMean(core, voiced.slice(lo, hi).map(dtOf), keep),",
       "sung: median(core),"],
     ["PK5 a note under 250 ms is measured", PC,
       "if (voicedMs < MIN_VOICED_MS) return",
@@ -98,7 +98,13 @@ export const PITCH_CHECK_MUTANTS = {
       "const STRAY_SEMIS = 1;"],
     ["PK29 pieces within one line merge by their medians, not where they meet: a long scoop is kept as a note", PC,
       "return Math.abs(mid(a.slice(-3)) - mid(b.slice(0, 3)));",
-      "return Math.abs(mid(a) - mid(b));"]
+      "return Math.abs(mid(a) - mid(b));"],
+    ["PK30 a single note's centre is the plain mean of its central half: a ±100 c vibrato cut mid-cycle leaves it 3-7 c off", PC,
+      "    if (!(total >= TAPER_MIN_MS)) return mean(core.filter(keep));\n",
+      "    return mean(core.filter(keep));\n"],
+    ["PK31 the stray filter centres on the median of the central half: a note split evenly between two pitches keeps no reading and is stored 6000 c off", PC,
+      "    const mid = sorted[(sorted.length - 1) >> 1];\n",
+      "    const mid = median(core);\n"]
   ].map(([name, file, from, to]) => ({ name, file, from, to, cmd: ROBUST.has(name.split(" ")[0]) ? ROBUST_TEST : NODE_TEST })).concat(
     [
       ["PK18 the Pro tip calls a change inside the bar an improvement", "js/value-pulse.js",
@@ -144,7 +150,7 @@ export const PITCH_CHECK_MUTANTS = {
       "",
       "tests/pitch-notes.spec.js", "keep every note"],
     ["PU8 a take's notes are dropped when it stops", "js/app.js",
-      "    if (hadTake) keepPitchNotes(modeResult);\n",
+      "    if (wasLive) keepPitchNotes(answer);\n",
       "",
       "tests/pitch-notes.spec.js", "keep every note"],
     ["PU9 an s9 note whose time ran out is counted as locked", PM,
@@ -159,7 +165,7 @@ export const PITCH_CHECK_MUTANTS = {
       "      ${compareHtml}\n      ${checkHtml}\n",
       "      ${compareHtml}\n",
       "tests/pitch-notes.spec.js", "s9 pitch match"],
-    ["PU12 the score card's button opens nothing (only buttons there at load were bound)", UI,
+    ["PU12 the score card's button opens nothing (only buttons there at load were bound)", "js/pitch-check-entry.js",
       "      if (b) open(b);",
       "      if (b && b.id === \"btn-pitch-check-history\") open(b);",
       "tests/pitch-notes.spec.js", "s9 pitch match"],
@@ -174,6 +180,26 @@ export const PITCH_CHECK_MUTANTS = {
     ["PU15 the record does not say the device read too slowly (a slow device's check looks like any other)", UI,
       "    if (s.dt > 1000 / PC.MIN_READINGS_PER_SEC) run.slowTime += s.dt;\n",
       "",
-      "tests/pitch-check.spec.js", "7 frames a second"]
+      "tests/pitch-check.spec.js", "7 frames a second"],
+    ["PU16 Try again after an error draws the intro while the check stays in error (the screen and the state disagree)", UI,
+      "      st.run = null;\n      st.phase = \"intro\";\n      paintIntro();\n",
+      "      st.run = null;\n      paintIntro();\n",
+      "tests/pitch-check.spec.js", "refused microphone"],
+    ["PU17 a tap before the exercise runtime has arrived does nothing (the check's buttons are dead until it comes, and for a Save-Data visitor until an exercise opens)", "js/pitch-check-entry.js",
+      "    const R = global.VTRuntime;\n    if (!R || typeof R.load !== \"function\") return false;\n",
+      "    const R = null;\n    if (!R || typeof R.load !== \"function\") return false;\n",
+      "tests/pitch-check.spec.js", "before the exercise runtime"],
+    ["PU18 a failed fetch of the runtime says nothing: the tap looks ignored", "js/pitch-check-entry.js",
+      "    toast(skew ?",
+      "    void (skew ?",
+      "tests/pitch-check.spec.js", "before the exercise runtime"],
+    ["PU19 a runtime that came without the dialog (a member that failed to load) opens nothing and says nothing", "js/pitch-check-entry.js",
+      "        if (!UI) return failed(null);\n",
+      "        if (!UI) return false;\n",
+      "tests/pitch-check.spec.js", "before the exercise runtime"],
+    ["PU20 the \"Cargando el chequeo\" line stays over the dialog once it has opened", "js/pitch-check-entry.js",
+      "        loaded();\n",
+      "",
+      "tests/pitch-check.spec.js", "before the exercise runtime"]
   ].map(([name, file, from, to, test, grep, also]) => Object.assign({ name, file, from, to, cmd: spec(test, grep) }, also ? { also } : {}))
 };

@@ -1,0 +1,1809 @@
+{
+ "version": 1,
+ "reviewed": "2026-12-01",
+ "purpose": "Every exercise in the catalog against the evidence for it, the copy that overclaimed and what it says now, and which voices each one serves best (the voice-type plans in js/voice-type.js read this list's archetypes in tests/node/exercise-evidence.test.mjs). docs/66-VOICE-TYPE-FINDER.md explains the review.",
+ "grades": {
+  "mod": "controlled trials or reviews agree on a short-term effect in healthy voices",
+  "lim": "few or small studies, or mixed results, or evidence about a related task",
+  "trad": "taught by tradition or a teacher's method; no good study either way"
+ },
+ "domains": {
+  "design": "the study designs among the row's sources, as the ledger (qa/evidence-ledger.json levels) and the refs below name them; a book or a theory is no study",
+  "indirectness": "direct: the population and outcome the exercise is used for; some: a related population or outcome, or the feature it practises without practising it; serious: a different task or outcome; n/a: no study",
+  "bias": "risk of bias, judged only from full texts: low, some or high; 'not assessed' while any study behind the row was read as an abstract only; n/a: no study",
+  "rules": "mod needs a comparison trial or a review and indirectness no worse than some, and a second reading that agrees; lim needs at least one study; trad has no study, or only studies of another task (serious)",
+  "second": "an independent second reading of a row's sources, recorded with its grade, what it read and when; a row is never graded above it, and moderate needs one"
+ },
+ "claims": {
+  "ok": "the app's wording already matches the evidence",
+  "softened": "the wording claimed more than the evidence; rewritten in both languages",
+  "neutralised": "the wording assumed a man's range or voice type; made voice-neutral"
+ },
+ "archetypes": {
+  "low": "lowest comfortable band (bass-like)",
+  "midLow": "middle-low (baritone-like)",
+  "mid": "middle (tenor or contralto-like)",
+  "midHigh": "middle-high (mezzo-like)",
+  "high": "highest (soprano-like)",
+  "developing": "under 16, or a voice changing with puberty or hormones",
+  "speech": "speaking voice",
+  "narrative": "a warm, full narrative speaking voice"
+ },
+ "located": "Each reference with an address was found on the date reviewed (title, authors, venue); a book has none. Abstracts were read by the author only.",
+ "citation": "The app's own text names no study for the softened lines: qa/evidence-ledger.json needs a second, independent reading of each sentence before a name can appear there (tests/node/evidence-readings.test.mjs). The references below were found on the date reviewed and are listed for that reading.",
+ "exercises": [
+  {
+   "id": "v1-diction",
+   "aim": "Clearer consonants and vowels by over-articulating, then speaking normally.",
+   "grade": "lim",
+   "domains": {
+    "design": [
+     "experiment",
+     "review"
+    ],
+    "indirectness": "some",
+    "why": "lab listening studies of clear speech (listeners with hearing loss, nonsense sentences); a daily drill's carry-over to everyday talk was not studied",
+    "bias": "not assessed"
+   },
+   "ledger": [
+    "Picheny 1985",
+    "Smiljanić 2009"
+   ],
+   "refs": [],
+   "claim": "ok",
+   "archetypes": [
+    "speech"
+   ],
+   "note": "Clear speech helps listeners in the lab; how far a daily drill carries into everyday talk is not known."
+  },
+  {
+   "id": "v2-volume",
+   "aim": "Even loudness to the end of a phrase.",
+   "grade": "lim",
+   "domains": {
+    "design": [
+     "correlational",
+     "experiment"
+    ],
+    "indirectness": "some",
+    "why": "studies of how listeners hear a speaker's loudness, not of practising even loudness",
+    "bias": "not assessed"
+   },
+   "ledger": [],
+   "refs": [
+    "KIM91",
+    "JIA17"
+   ],
+   "claim": "softened",
+   "archetypes": [
+    "speech"
+   ],
+   "note": "Loudness is one cue among several (pitch, rate, falling finals) that listeners read as confidence."
+  },
+  {
+   "id": "v3-soft-palate",
+   "aim": "Less nasality on oral vowels; feel the soft palate rise.",
+   "grade": "trad",
+   "domains": {
+    "design": [],
+    "indirectness": "n/a",
+    "bias": "n/a"
+   },
+   "ledger": [],
+   "refs": [],
+   "claim": "softened",
+   "archetypes": [
+    "speech"
+   ],
+   "note": "The velum closes the nasal port on oral vowels (basic phonetics); 'more resonance' is a matter of taste and room."
+  },
+  {
+   "id": "v4-articulation-pen",
+   "aim": "Notice tongue and lip movements by contrast.",
+   "grade": "trad",
+   "domains": {
+    "design": [],
+    "indirectness": "n/a",
+    "bias": "n/a"
+   },
+   "ledger": [],
+   "refs": [],
+   "claim": "ok",
+   "archetypes": [
+    "speech"
+   ],
+   "note": "Already says it is not proven muscle strengthening."
+  },
+  {
+   "id": "v5-neutral-ears",
+   "aim": "Hear yourself as a listener would; vary persona.",
+   "grade": "trad",
+   "domains": {
+    "design": [],
+    "indirectness": "n/a",
+    "bias": "n/a"
+   },
+   "ledger": [],
+   "refs": [],
+   "claim": "ok",
+   "archetypes": [
+    "speech"
+   ],
+   "note": "Coaching practice."
+  },
+  {
+   "id": "v6-connect",
+   "aim": "Curiosity about the listener before performance.",
+   "grade": "trad",
+   "domains": {
+    "design": [],
+    "indirectness": "n/a",
+    "bias": "n/a"
+   },
+   "ledger": [],
+   "refs": [],
+   "claim": "ok",
+   "archetypes": [
+    "speech"
+   ],
+   "note": "Coaching practice."
+  },
+  {
+   "id": "v7-record-review",
+   "aim": "Count fillers and habits on a recording.",
+   "grade": "lim",
+   "domains": {
+    "design": [
+     "review",
+     "single-case"
+    ],
+    "indirectness": "some",
+    "why": "awareness training in small single-case studies of students; counting fillers is its first step, not the whole programme",
+    "bias": "not assessed"
+   },
+   "ledger": [
+    "Luiselli 2022",
+    "Spieler 2017"
+   ],
+   "refs": [],
+   "claim": "ok",
+   "archetypes": [
+    "speech"
+   ],
+   "note": "Awareness training, the core of these single-case and review studies, starts with noticing each filler."
+  },
+  {
+   "id": "v8-fluency-metaphors",
+   "aim": "Have concrete images ready.",
+   "grade": "lim",
+   "domains": {
+    "design": [
+     "review"
+    ],
+    "indirectness": "serious",
+    "why": "memory for concrete words, not fluency in speech",
+    "bias": "not assessed"
+   },
+   "ledger": [],
+   "refs": [
+    "PAI91"
+   ],
+   "claim": "softened",
+   "archetypes": [
+    "speech"
+   ],
+   "note": "Concreteness helps memory; no study tests a metaphor drill for fluency."
+  },
+  {
+   "id": "v9-12-week",
+   "aim": "One focus per week for 12 weeks.",
+   "grade": "trad",
+   "domains": {
+    "design": [
+     "observational"
+    ],
+    "indirectness": "serious",
+    "why": "a framework from expert musicians' practice histories, not a trial of any weekly plan",
+    "bias": "not assessed"
+   },
+   "ledger": [],
+   "refs": [
+    "ERI93"
+   ],
+   "claim": "ok",
+   "archetypes": [
+    "speech"
+   ],
+   "note": "Deliberate practice is a framework from expert-performance research, not a trial of this plan."
+  },
+  {
+   "id": "v10-power-pause",
+   "aim": "Replace fillers with a silent pause.",
+   "grade": "lim",
+   "domains": {
+    "design": [
+     "single-case"
+    ],
+    "indirectness": "some",
+    "why": "instructed pauses in single-case studies of a few students",
+    "bias": "not assessed"
+   },
+   "ledger": [
+    "Pawlik 2020",
+    "Perrin 2021"
+   ],
+   "refs": [],
+   "claim": "softened",
+   "archetypes": [
+    "speech",
+    "narrative"
+   ],
+   "note": "An instructed silent pause reduced disfluencies in small single-case studies; 'authority and credibility' were removed."
+  },
+  {
+   "id": "v11-kill-fillers",
+   "aim": "Fewer fillers through awareness and pausing.",
+   "grade": "lim",
+   "domains": {
+    "design": [
+     "experiment",
+     "review",
+     "single-case"
+    ],
+    "indirectness": "some",
+    "why": "habit reversal in small single-case studies; one listener experiment shows some fillers help",
+    "bias": "not assessed"
+   },
+   "ledger": [
+    "Luiselli 2022",
+    "Mancuso 2016"
+   ],
+   "refs": [
+    "FOX01"
+   ],
+   "claim": "softened",
+   "archetypes": [
+    "speech"
+   ],
+   "note": "Habit reversal reduces filled pauses (review of 7 studies, small samples); some fillers help listeners, so the aim is fewer, not none."
+  },
+  {
+   "id": "v12-melodic-speech",
+   "aim": "Pitch variety in speech.",
+   "grade": "lim",
+   "domains": {
+    "design": [
+     "controlled",
+     "correlational"
+    ],
+    "indirectness": "some",
+    "why": "ratings of political speeches and feedback for second-language presenters, not a drill in one's own language",
+    "bias": "not assessed"
+   },
+   "ledger": [
+    "Rosenberg 2005",
+    "Hincks 2009"
+   ],
+   "refs": [],
+   "claim": "ok",
+   "archetypes": [
+    "speech",
+    "narrative"
+   ],
+   "note": "Wider pitch spread was rated more charismatic (correlational); visual pitch feedback increased variation (controlled)."
+  },
+  {
+   "id": "v13-volume-ladder",
+   "aim": "Move between loudness levels on purpose.",
+   "grade": "lim",
+   "domains": {
+    "design": [
+     "correlational",
+     "experiment"
+    ],
+    "indirectness": "some",
+    "why": "as v2-volume: how listeners hear loudness, not practising it",
+    "bias": "not assessed"
+   },
+   "ledger": [],
+   "refs": [
+    "KIM91",
+    "JIA17"
+   ],
+   "claim": "softened",
+   "archetypes": [
+    "speech"
+   ],
+   "note": "As v2."
+  },
+  {
+   "id": "v14-pace-variation",
+   "aim": "Slow down on key ideas; vary rate.",
+   "grade": "trad",
+   "domains": {
+    "design": [
+     "experiment"
+    ],
+    "indirectness": "serious",
+    "why": "slower speech as part of clear speech; varying the rate on purpose was not studied",
+    "bias": "not assessed"
+   },
+   "ledger": [
+    "Picheny 1986"
+   ],
+   "refs": [],
+   "claim": "ok",
+   "archetypes": [
+    "speech",
+    "narrative"
+   ],
+   "note": "Slower, paused speech is part of clear speech; variation itself is coaching practice."
+  },
+  {
+   "id": "v15-gestures",
+   "aim": "Gestures in time with meaning.",
+   "grade": "lim",
+   "domains": {
+    "design": [
+     "review"
+    ],
+    "indirectness": "some",
+    "why": "gestures help listeners understand (meta-analysis); a gesture drill for speakers was not studied",
+    "bias": "not assessed"
+   },
+   "ledger": [],
+   "refs": [
+    "HOS11",
+    "KRA98"
+   ],
+   "claim": "softened",
+   "archetypes": [
+    "speech"
+   ],
+   "note": "A meta-analysis shows gestures aid comprehension (moderate effect); the old 'equal to vocal foundations' line had no source."
+  },
+  {
+   "id": "v16-facial-expression",
+   "aim": "Face and voice telling the same story.",
+   "grade": "trad",
+   "domains": {
+    "design": [],
+    "indirectness": "n/a",
+    "bias": "n/a"
+   },
+   "ledger": [],
+   "refs": [],
+   "claim": "ok",
+   "archetypes": [
+    "speech"
+   ],
+   "note": "Coaching practice."
+  },
+  {
+   "id": "v17-strategic-concision",
+   "aim": "Pause, refine, then answer.",
+   "grade": "trad",
+   "domains": {
+    "design": [],
+    "indirectness": "n/a",
+    "bias": "n/a"
+   },
+   "ledger": [],
+   "refs": [],
+   "claim": "ok",
+   "archetypes": [
+    "speech"
+   ],
+   "note": "Coaching practice."
+  },
+  {
+   "id": "v18-story-peak",
+   "aim": "Short setup, vivid turn, clear point.",
+   "grade": "trad",
+   "domains": {
+    "design": [],
+    "indirectness": "n/a",
+    "bias": "n/a"
+   },
+   "ledger": [],
+   "refs": [],
+   "claim": "ok",
+   "archetypes": [
+    "speech"
+   ],
+   "note": "Storytelling practice."
+  },
+  {
+   "id": "v19-authority-close",
+   "aim": "Land the last word with a falling ending.",
+   "grade": "lim",
+   "domains": {
+    "design": [
+     "experiment"
+    ],
+    "indirectness": "some",
+    "why": "listeners hear falling endings as confident; practising them was not studied",
+    "bias": "not assessed"
+   },
+   "ledger": [],
+   "refs": [
+    "VJ24"
+   ],
+   "claim": "ok",
+   "archetypes": [
+    "speech",
+    "narrative"
+   ],
+   "note": "Falling final intonation was heard as more confident in perception experiments."
+  },
+  {
+   "id": "v20-energy-match",
+   "aim": "Match the listener's energy, then lead slightly.",
+   "grade": "lim",
+   "domains": {
+    "design": [
+     "review"
+    ],
+    "indirectness": "serious",
+    "why": "accommodation research describes how people converge; leading a listener by matching first was not studied",
+    "bias": "not assessed"
+   },
+   "ledger": [],
+   "refs": [
+    "GIL07"
+   ],
+   "claim": "softened",
+   "archetypes": [
+    "speech"
+   ],
+   "note": "Communication accommodation describes convergence; 'charisma' as a formula was removed."
+  },
+  {
+   "id": "v21-straw-to-speech",
+   "aim": "Straw phonation, then the same sentence aloud.",
+   "grade": "lim",
+   "domains": {
+    "design": [
+     "rct",
+     "review"
+    ],
+    "indirectness": "some",
+    "why": "straw phonation in untrained adults and in adults with hoarseness, measured in the lab",
+    "bias": "not assessed"
+   },
+   "ledger": [
+    "Apfelbach 2024",
+    "Kapsner-Smith 2015"
+   ],
+   "refs": [],
+   "claim": "ok",
+   "archetypes": [
+    "speech",
+    "narrative"
+   ],
+   "note": "Already worded against its records (second reader 2026-11-12)."
+  },
+  {
+   "id": "v22-voice-recovery",
+   "aim": "Quiet, then straw, after heavy voice use.",
+   "grade": "lim",
+   "domains": {
+    "design": [
+     "observational",
+     "rct"
+    ],
+    "indirectness": "direct",
+    "why": "healthy adults after vocal loading, rest then straw as here; measured once, straight after",
+    "bias": "not assessed"
+   },
+   "ledger": [
+    "Peng 2026",
+    "Hunter 2009"
+   ],
+   "refs": [],
+   "claim": "ok",
+   "archetypes": [
+    "speech"
+   ],
+   "note": "Already worded against its records."
+  },
+  {
+   "id": "v23-clear-speech",
+   "aim": "Clear speech for listeners who hear poorly.",
+   "grade": "lim",
+   "domains": {
+    "design": [
+     "experiment",
+     "review"
+    ],
+    "indirectness": "some",
+    "why": "the listener benefit in lab studies; a drill's carry-over was not measured",
+    "bias": "not assessed"
+   },
+   "ledger": [
+    "Picheny 1985",
+    "Picheny 1986",
+    "Smiljanić 2009"
+   ],
+   "refs": [],
+   "claim": "ok",
+   "archetypes": [
+    "speech",
+    "narrative"
+   ],
+   "note": "The listener benefit is well replicated in the lab; the drill's carry-over is not measured."
+  },
+  {
+   "id": "v24-vocal-function",
+   "aim": "Vocal Function Exercises for the speaking voice.",
+   "grade": "lim",
+   "domains": {
+    "design": [
+     "dose-comparison",
+     "rct",
+     "review",
+     "version-comparison"
+    ],
+    "indirectness": "some",
+    "why": "healthy young women and teachers, lab measures (how long a sound lasts, airflow), not the everyday speaking voice",
+    "bias": "not assessed"
+   },
+   "second": {
+    "grade": "lim",
+    "indirectness": "some to serious",
+    "bias": "high",
+    "read": "full text of Bane 2019 and of the 2010 Cochrane update; abstracts of Stemple 1994, Angadi 2019 and Ramos 2025",
+    "why": "one small placebo-controlled trial (35 women, by the method's developer, never repeated with a placebo arm) and a dose study with no untreated arm, both on how long a sound lasts; no study measured the speaking voice the exercise is for",
+    "date": "2026-12-07",
+    "by": "two independent second readings, each by a separate agent; not a human expert"
+   },
+   "ledger": [
+    "Stemple 1994",
+    "Bane 2019",
+    "Bane 2025a",
+    "Bane 2025b",
+    "Angadi 2019",
+    "Ruotsalainen 2007",
+    "Ramos 2025"
+   ],
+   "refs": [],
+   "claim": "softened",
+   "archetypes": [
+    "speech",
+    "narrative"
+   ],
+   "note": "Graded limited after two independent second readings (it was moderate): one small placebo-controlled trial and a dose study without an untreated arm, on a stand-in outcome; reviews found no reliable evidence that voice training prevents voice problems. Two further readers then checked the wording against the abstracts and the Bane 2019 full text and failed it: it read within-group changes as wins over placebo, called repeats 'doses', and carried gains from holds as long as people could onto this app's holds that stop while easy. The line now says what each study measured, that all are by the method's own team, that only the long sound and the five notes were held to the limit and this app's holds stop while easy, which no cited study tested, and that two 2025 trials by that team hint that holding to the limit and aiming at a time goal each add to the gain, with differences that could be chance. A second pair of readers caught that the first rewrite gave both 2025 trials a finding only one tested, and read a placebo group's 'no significant change' as no change; both are fixed."
+  },
+  {
+   "id": "s1-vocal-fry",
+   "aim": "A gentle onset found from a brief soft fry.",
+   "grade": "trad",
+   "domains": {
+    "design": [],
+    "indirectness": "n/a",
+    "bias": "n/a"
+   },
+   "ledger": [],
+   "refs": [],
+   "claim": "softened",
+   "archetypes": [
+    "low",
+    "midLow",
+    "mid",
+    "midHigh",
+    "high",
+    "developing"
+   ],
+   "note": "Fry-to-tone onsets are a contemporary teaching habit; 'efficient cord contact' was a mechanism claim with no source."
+  },
+  {
+   "id": "s2-solfege-chords",
+   "aim": "Pitch centre against chords, on /a/ or solfège.",
+   "grade": "trad",
+   "domains": {
+    "design": [],
+    "indirectness": "n/a",
+    "bias": "n/a"
+   },
+   "ledger": [],
+   "refs": [],
+   "claim": "neutralised",
+   "archetypes": [
+    "low",
+    "midLow",
+    "mid",
+    "midHigh",
+    "high",
+    "developing"
+   ],
+   "note": "Teaching practice. A step said 'mid-lower male range'; it now says 'a comfortable middle range (the octave control moves it for your voice)'."
+  },
+  {
+   "id": "s3-song-stanzas",
+   "aim": "Transfer to the singer's own songs.",
+   "grade": "trad",
+   "domains": {
+    "design": [],
+    "indirectness": "n/a",
+    "bias": "n/a"
+   },
+   "ledger": [],
+   "refs": [],
+   "claim": "ok",
+   "archetypes": [
+    "low",
+    "midLow",
+    "mid",
+    "midHigh",
+    "high",
+    "developing"
+   ],
+   "note": "Already says it is a teaching task."
+  },
+  {
+   "id": "s15-sh-air-ladder",
+   "aim": "Even airflow on a voiceless SH.",
+   "grade": "lim",
+   "domains": {
+    "design": [
+     "review"
+    ],
+    "indirectness": "some",
+    "why": "a review of breathing and respiratory training, whose benefit depended on the person's needs, not this drill",
+    "bias": "not assessed"
+   },
+   "ledger": [],
+   "refs": [
+    "BRE19"
+   ],
+   "claim": "ok",
+   "archetypes": [
+    "low",
+    "midLow",
+    "mid",
+    "midHigh",
+    "high",
+    "developing"
+   ],
+   "note": "Already says hiss time does not prove support."
+  },
+  {
+   "id": "s16-major-scale-coord",
+   "aim": "Air, onset and pitch together on a slow scale.",
+   "grade": "trad",
+   "domains": {
+    "design": [],
+    "indirectness": "n/a",
+    "bias": "n/a"
+   },
+   "ledger": [],
+   "refs": [],
+   "claim": "ok",
+   "archetypes": [
+    "low",
+    "midLow",
+    "mid",
+    "midHigh",
+    "high"
+   ],
+   "note": "Teaching practice."
+  },
+  {
+   "id": "s17-jaw-neck-release",
+   "aim": "Notice and release jaw and neck tension first.",
+   "grade": "trad",
+   "domains": {
+    "design": [],
+    "indirectness": "n/a",
+    "bias": "n/a"
+   },
+   "ledger": [],
+   "refs": [],
+   "claim": "ok",
+   "archetypes": [
+    "low",
+    "midLow",
+    "mid",
+    "midHigh",
+    "high",
+    "developing"
+   ],
+   "note": "Teaching practice; first in the low and developing plans."
+  },
+  {
+   "id": "s18-costal-breath",
+   "aim": "Optional breath pacing cue.",
+   "grade": "lim",
+   "domains": {
+    "design": [
+     "review"
+    ],
+    "indirectness": "some",
+    "why": "as s15-sh-air-ladder",
+    "bias": "not assessed"
+   },
+   "ledger": [],
+   "refs": [
+    "BRE19"
+   ],
+   "claim": "ok",
+   "archetypes": [
+    "low",
+    "midLow",
+    "mid",
+    "midHigh",
+    "high",
+    "developing"
+   ],
+   "note": "Already hedged."
+  },
+  {
+   "id": "s19-soft-palate-surprise",
+   "aim": "Explore soft-palate position and tone colour.",
+   "grade": "trad",
+   "domains": {
+    "design": [],
+    "indirectness": "n/a",
+    "bias": "n/a"
+   },
+   "ledger": [],
+   "refs": [],
+   "claim": "ok",
+   "archetypes": [
+    "low",
+    "midLow",
+    "mid",
+    "midHigh",
+    "high"
+   ],
+   "note": "Already hedged."
+  },
+  {
+   "id": "s20-five-vowels",
+   "aim": "Each vowel finds its own opening.",
+   "grade": "trad",
+   "domains": {
+    "design": [],
+    "indirectness": "n/a",
+    "bias": "n/a"
+   },
+   "ledger": [],
+   "refs": [],
+   "claim": "ok",
+   "archetypes": [
+    "low",
+    "midLow",
+    "mid",
+    "midHigh",
+    "high"
+   ],
+   "note": "Vowel-specific resonance (formants) is basic acoustics; the drill is pedagogy."
+  },
+  {
+   "id": "s21-chest-resonance",
+   "aim": "Low notes without pressing down (class method).",
+   "grade": "trad",
+   "domains": {
+    "design": [],
+    "indirectness": "n/a",
+    "bias": "n/a"
+   },
+   "ledger": [],
+   "refs": [
+    "SUN87"
+   ],
+   "claim": "softened",
+   "archetypes": [
+    "low",
+    "midLow"
+   ],
+   "note": "At octave 0 it asks G2–C3, the bottom of low voices. Chest 'resonance' is a sensation: the chest adds little to the radiated sound."
+  },
+  {
+   "id": "s22-mid-voice-hola",
+   "aim": "Middle voice near speaking pitch (class method).",
+   "grade": "trad",
+   "domains": {
+    "design": [],
+    "indirectness": "n/a",
+    "bias": "n/a"
+   },
+   "ledger": [],
+   "refs": [],
+   "claim": "softened",
+   "archetypes": [
+    "midLow",
+    "mid",
+    "midHigh"
+   ],
+   "note": "The old 'register sits near the pharynx' was anatomically wrong; at +1 octave (C4–F4) it is the middle of higher voices."
+  },
+  {
+   "id": "s23-mask-ya",
+   "aim": "Find bright upper resonance with an exaggerated nasal YA (class method).",
+   "grade": "trad",
+   "domains": {
+    "design": [],
+    "indirectness": "n/a",
+    "bias": "n/a"
+   },
+   "ledger": [],
+   "refs": [],
+   "claim": "softened",
+   "archetypes": [
+    "midLow",
+    "mid",
+    "midHigh",
+    "high"
+   ],
+   "note": "'Quickest way' was an unsupported ranking; 'mask' is now named as a sensation."
+  },
+  {
+   "id": "s24-nana-high",
+   "aim": "High notes built at minimum pressure on NANA (class method).",
+   "grade": "trad",
+   "domains": {
+    "design": [],
+    "indirectness": "n/a",
+    "bias": "n/a"
+   },
+   "ledger": [],
+   "refs": [],
+   "claim": "ok",
+   "archetypes": [
+    "midLow",
+    "mid",
+    "midHigh",
+    "high"
+   ],
+   "note": "'Another placement' is teaching imagery; kept as the class's own words."
+  },
+  {
+   "id": "s25-zone-tour",
+   "aim": "Switch between low, middle and high inside music.",
+   "grade": "trad",
+   "domains": {
+    "design": [],
+    "indirectness": "n/a",
+    "bias": "n/a"
+   },
+   "ledger": [],
+   "refs": [],
+   "claim": "ok",
+   "archetypes": [
+    "low",
+    "midLow",
+    "mid",
+    "midHigh",
+    "high"
+   ],
+   "note": "Teaching practice."
+  },
+  {
+   "id": "s26-placement-compare",
+   "aim": "Choose a placement by ear from two takes.",
+   "grade": "trad",
+   "domains": {
+    "design": [],
+    "indirectness": "n/a",
+    "bias": "n/a"
+   },
+   "ledger": [],
+   "refs": [],
+   "claim": "ok",
+   "archetypes": [
+    "low",
+    "midLow",
+    "mid",
+    "midHigh",
+    "high"
+   ],
+   "note": "Teaching practice; the recording is the judge, not the feeling."
+  },
+  {
+   "id": "s27-lip-trill-solfege",
+   "aim": "Scale on a lip trill, then on /a/.",
+   "grade": "lim",
+   "domains": {
+    "design": [
+     "review"
+    ],
+    "indirectness": "some",
+    "why": "semi-occluded phonation in untrained adults, lab measures, not scales for singers",
+    "bias": "not assessed"
+   },
+   "ledger": [
+    "Apfelbach 2024"
+   ],
+   "refs": [],
+   "claim": "ok",
+   "archetypes": [
+    "midLow",
+    "mid"
+   ],
+   "note": "Already hedged. Its span (C3–D4 at octave 0) suits middle-low and middle voices."
+  },
+  {
+   "id": "s4-lip-trills",
+   "aim": "Lip-trill warm-up.",
+   "grade": "lim",
+   "domains": {
+    "design": [
+     "rct",
+     "review"
+    ],
+    "indirectness": "some",
+    "why": "untrained adults and speech-therapy students, lab measures; no singers",
+    "bias": "not assessed"
+   },
+   "ledger": [
+    "Apfelbach 2024",
+    "Meerschman 2017"
+   ],
+   "refs": [
+    "TIT06"
+   ],
+   "claim": "softened",
+   "archetypes": [
+    "low",
+    "midLow",
+    "mid",
+    "midHigh",
+    "high",
+    "developing"
+   ],
+   "note": "Mechanism (Titze 2006) and lab effects in untrained adults; an RCT in healthy adults found no difference from no training. 'Standard warm-up' stays; 'efficient phonation' as a fact went."
+  },
+  {
+   "id": "s5-sirens",
+   "aim": "Glide through the register shift without a jump.",
+   "grade": "trad",
+   "domains": {
+    "design": [],
+    "indirectness": "n/a",
+    "bias": "n/a"
+   },
+   "ledger": [],
+   "refs": [
+    "MIL86"
+   ],
+   "claim": "ok",
+   "archetypes": [
+    "low",
+    "midLow",
+    "mid",
+    "midHigh",
+    "high"
+   ],
+   "note": "The standard pedagogy tool for blending registers; no trial."
+  },
+  {
+   "id": "s6-straw",
+   "aim": "Straw phonation.",
+   "grade": "lim",
+   "domains": {
+    "design": [
+     "rct",
+     "review"
+    ],
+    "indirectness": "some",
+    "why": "untrained adults and speech-therapy students, lab measures; no singers",
+    "bias": "not assessed"
+   },
+   "ledger": [
+    "Apfelbach 2024",
+    "Meerschman 2017"
+   ],
+   "refs": [],
+   "claim": "ok",
+   "archetypes": [
+    "low",
+    "midLow",
+    "mid",
+    "midHigh",
+    "high",
+    "developing"
+   ],
+   "note": "Already hedged."
+  },
+  {
+   "id": "s7-humming",
+   "aim": "Humming resonance.",
+   "grade": "lim",
+   "domains": {
+    "design": [
+     "rct"
+    ],
+    "indirectness": "some",
+    "why": "resonant voice training in speech-therapy students, which showed no difference from none",
+    "bias": "not assessed"
+   },
+   "ledger": [
+    "Meerschman 2017"
+   ],
+   "refs": [],
+   "claim": "ok",
+   "archetypes": [
+    "low",
+    "midLow",
+    "mid",
+    "midHigh",
+    "high",
+    "developing"
+   ],
+   "note": "Humming is a semi-occluded task; resonant voice training showed no difference from none in one RCT of healthy adults."
+  },
+  {
+   "id": "s8-breath-support",
+   "aim": "S then /a/ coordination.",
+   "grade": "lim",
+   "domains": {
+    "design": [
+     "review"
+    ],
+    "indirectness": "some",
+    "why": "as s15-sh-air-ladder",
+    "bias": "not assessed"
+   },
+   "ledger": [],
+   "refs": [
+    "BRE19"
+   ],
+   "claim": "ok",
+   "archetypes": [
+    "low",
+    "midLow",
+    "mid",
+    "midHigh",
+    "high",
+    "developing"
+   ],
+   "note": "Already hedged."
+  },
+  {
+   "id": "s9-pitch-match",
+   "aim": "Match one note.",
+   "grade": "lim",
+   "domains": {
+    "design": [
+     "rct"
+    ],
+    "indirectness": "direct",
+    "why": "adults who sing out of tune and non-music students, matching pitch with and without visual feedback; mixed results",
+    "bias": "not assessed"
+   },
+   "ledger": [
+    "Berglin 2022",
+    "Paney 2021"
+   ],
+   "refs": [],
+   "claim": "ok",
+   "archetypes": [
+    "low",
+    "midLow",
+    "mid",
+    "midHigh",
+    "high",
+    "developing"
+   ],
+   "note": "Visual feedback helped in one RCT and not significantly in another."
+  },
+  {
+   "id": "s10-five-note",
+   "aim": "Five-note scale on /a/.",
+   "grade": "trad",
+   "domains": {
+    "design": [],
+    "indirectness": "n/a",
+    "bias": "n/a"
+   },
+   "ledger": [],
+   "refs": [],
+   "claim": "neutralised",
+   "archetypes": [
+    "low",
+    "midLow",
+    "mid",
+    "midHigh",
+    "high",
+    "developing"
+   ],
+   "note": "A step said 'mid-low male range'; it now says 'low in your comfortable range (C3, or C4 an octave up)'."
+  },
+  {
+   "id": "s11-dynamics",
+   "aim": "Swell and fade on one note (messa di voce).",
+   "grade": "trad",
+   "domains": {
+    "design": [],
+    "indirectness": "n/a",
+    "bias": "n/a"
+   },
+   "ledger": [],
+   "refs": [],
+   "claim": "ok",
+   "archetypes": [
+    "mid",
+    "midHigh",
+    "high"
+   ],
+   "note": "Classical pedagogy; demanding, so it is last in the middle and high plans and absent from the low and developing ones."
+  },
+  {
+   "id": "s12-easy-onset",
+   "aim": "Easy onset.",
+   "grade": "trad",
+   "domains": {
+    "design": [],
+    "indirectness": "n/a",
+    "bias": "n/a"
+   },
+   "ledger": [],
+   "refs": [],
+   "claim": "ok",
+   "archetypes": [
+    "low",
+    "midLow",
+    "mid",
+    "midHigh",
+    "high",
+    "developing"
+   ],
+   "note": "Already says the trace cannot judge closure."
+  },
+  {
+   "id": "s13-arpeggio-match",
+   "aim": "Arpeggio pitch match.",
+   "grade": "trad",
+   "domains": {
+    "design": [],
+    "indirectness": "n/a",
+    "bias": "n/a"
+   },
+   "ledger": [],
+   "refs": [],
+   "claim": "neutralised",
+   "archetypes": [
+    "low",
+    "midLow",
+    "mid",
+    "midHigh",
+    "high",
+    "developing"
+   ],
+   "note": "'Baritone warm-ups' and 'male mid-low range' became voice-neutral."
+  },
+  {
+   "id": "s14-staccato-legato",
+   "aim": "Short and connected notes.",
+   "grade": "trad",
+   "domains": {
+    "design": [],
+    "indirectness": "n/a",
+    "bias": "n/a"
+   },
+   "ledger": [],
+   "refs": [],
+   "claim": "softened",
+   "archetypes": [
+    "low",
+    "midLow",
+    "mid",
+    "midHigh",
+    "high"
+   ],
+   "note": "'Fold agility' was a mechanism claim with no source."
+  },
+  {
+   "id": "s28-vocal-function",
+   "aim": "Vocal Function Exercises on notes.",
+   "grade": "lim",
+   "domains": {
+    "design": [
+     "controlled",
+     "dose-comparison",
+     "rct",
+     "review",
+     "version-comparison"
+    ],
+    "indirectness": "some",
+    "why": "healthy women and graduate voice majors, lab measures (how long a note lasts, airflow), not singing in songs",
+    "bias": "not assessed"
+   },
+   "second": {
+    "grade": "lim",
+    "indirectness": "some",
+    "bias": "some",
+    "read": "full text of Bane 2019; abstracts of Stemple 1994, Sabol 1995 and Angadi 2019",
+    "why": "few small trials by the method's developers, mostly in young women, on how long a note lasts in the exercise itself; effects on singing were not shown",
+    "date": "2026-12-07",
+    "by": "two independent second readings, each by a separate agent; not a human expert"
+   },
+   "ledger": [
+    "Stemple 1994",
+    "Sabol 1995",
+    "Bane 2019",
+    "Bane 2025a",
+    "Bane 2025b",
+    "Angadi 2019"
+   ],
+   "refs": [],
+   "claim": "softened",
+   "archetypes": [
+    "low",
+    "midLow",
+    "mid",
+    "midHigh",
+    "high"
+   ],
+   "note": "Graded limited after two independent second readings (it was moderate): few small trials on how long a note lasts, not on singing. Two further readers then checked the wording against the abstracts and the Bane 2019 full text and failed it: it read within-group changes as wins over placebo, called repeats 'doses', and carried gains from holds as long as people could onto this app's holds that stop while easy. The line now says what each study measured, that all are by the method's own team, that only the long sound and the five notes were held to the limit and this app's holds stop while easy, which no cited study tested, and that two 2025 trials by that team hint that holding to the limit and aiming at a time goal each add to the gain, with differences that could be chance. A second pair of readers caught that the first rewrite gave both 2025 trials a finding only one tested, and read a placebo group's 'no significant change' as no change; both are fixed."
+  },
+  {
+   "id": "s29-m-scale",
+   "aim": "A five-note scale on a hum (M), each note landed.",
+   "grade": "trad",
+   "domains": {
+    "design": [],
+    "indirectness": "n/a",
+    "bias": "n/a"
+   },
+   "ledger": [],
+   "refs": [],
+   "claim": "ok",
+   "archetypes": [
+    "low",
+    "midLow",
+    "mid",
+    "midHigh",
+    "high",
+    "developing"
+   ],
+   "note": "Teaching practice from the class. The app reads only where each note lands, as an acoustic estimate."
+  },
+  {
+   "id": "s30-m-to-ma",
+   "aim": "From the hum to the vowel on a scale (M to MA).",
+   "grade": "trad",
+   "domains": {
+    "design": [],
+    "indirectness": "n/a",
+    "bias": "n/a"
+   },
+   "ledger": [],
+   "refs": [],
+   "claim": "ok",
+   "archetypes": [
+    "low",
+    "midLow",
+    "mid",
+    "midHigh",
+    "high",
+    "developing"
+   ],
+   "note": "Teaching practice. The opening is read from the spectral balance, an estimate; loudness never counts."
+  },
+  {
+   "id": "s31-melody-memory",
+   "aim": "Hear a short melody and sing it back.",
+   "grade": "trad",
+   "domains": {
+    "design": [],
+    "indirectness": "n/a",
+    "bias": "n/a"
+   },
+   "ledger": [],
+   "refs": [],
+   "claim": "ok",
+   "archetypes": [
+    "low",
+    "midLow",
+    "mid",
+    "midHigh",
+    "high",
+    "developing"
+   ],
+   "note": "A teaching task. Intervals are scored, so another key still counts."
+  },
+  {
+   "id": "s32-chord-hold",
+   "aim": "Hold your own note while a chord sounds.",
+   "grade": "trad",
+   "domains": {
+    "design": [],
+    "indirectness": "n/a",
+    "bias": "n/a"
+   },
+   "ledger": [],
+   "refs": [],
+   "claim": "ok",
+   "archetypes": [
+    "low",
+    "midLow",
+    "mid",
+    "midHigh",
+    "high",
+    "developing"
+   ],
+   "note": "A teaching task. Fair only on headphones: through a speaker the chord can be read as the voice."
+  },
+  {
+   "id": "s33-harmony-line",
+   "aim": "Sing a line a third below a melody.",
+   "grade": "trad",
+   "domains": {
+    "design": [],
+    "indirectness": "n/a",
+    "bias": "n/a"
+   },
+   "ledger": [],
+   "refs": [],
+   "claim": "ok",
+   "archetypes": [
+    "low",
+    "midLow",
+    "mid",
+    "midHigh",
+    "high",
+    "developing"
+   ],
+   "note": "A teaching task. Fair only on headphones, as for the chord."
+  },
+  {
+   "id": "s34-i-to-a",
+   "aim": "From /i/ to /a/ on one note, with no jump in pitch.",
+   "grade": "trad",
+   "domains": {
+    "design": [],
+    "indirectness": "n/a",
+    "bias": "n/a"
+   },
+   "ledger": [],
+   "refs": [],
+   "claim": "ok",
+   "archetypes": [
+    "low",
+    "midLow",
+    "mid",
+    "midHigh",
+    "high",
+    "developing"
+   ],
+   "note": "Vowel modification is a teacher's method. The formant reader behind it was checked on spoken vowels only (docs/72)."
+  },
+  {
+   "id": "s35-twang-ney",
+   "aim": "A brighter tone on Ney and Hey, against your own neutral.",
+   "grade": "trad",
+   "domains": {
+    "design": [],
+    "indirectness": "n/a",
+    "bias": "n/a"
+   },
+   "ledger": [],
+   "refs": [],
+   "claim": "ok",
+   "archetypes": [
+    "low",
+    "midLow",
+    "mid",
+    "midHigh",
+    "high"
+   ],
+   "note": "A teacher's method. Brightness is compared with the learner's own neutral at the same level, and louder never counts. Not offered as a fit for a changing voice."
+  },
+  {
+   "id": "s36-song-line-apply",
+   "aim": "The class's skills on a line of your own song.",
+   "grade": "trad",
+   "domains": {
+    "design": [],
+    "indirectness": "n/a",
+    "bias": "n/a"
+   },
+   "ledger": [],
+   "refs": [],
+   "claim": "ok",
+   "archetypes": [
+    "low",
+    "midLow",
+    "mid",
+    "midHigh",
+    "high",
+    "developing"
+   ],
+   "note": "A teaching task, like the song stanzas."
+  }
+ ],
+ "was": {
+  "en": [
+   {
+    "en": "Volume signals confidence and authority.",
+    "now": "Loudness is one of the cues listeners use to judge how sure a speaker sounds. Aim for a voice that is easy to hear and steady to the end of the phrase: not fading away, not shouting."
+   },
+   {
+    "en": "Open oral space improves resonance and reduces nasal collapse in speech.",
+    "now": "Raising the soft palate closes the way into the nose, so oral vowels sound less nasal, and more space in the mouth changes the colour of the voice. Whether that sounds better depends on your voice and the room: let your recording decide."
+   },
+   {
+    "en": "Metaphorical language increases memorability and fluency under pressure.",
+    "now": "Concrete images tend to be remembered better than abstract statements. Practising a few metaphors gives you phrases ready to hand; this app does not claim it makes you more fluent under pressure."
+   },
+   {
+    "en": "Pauses give listeners time to process, give you time to think, and replace um/uh with intentional silence — increasing clarity, authority, and credibility.",
+    "now": "Pauses give listeners time to process and you time to think, and a pause can take the place of an um or uh."
+   },
+   {
+    "en": "Fillers chip credibility. The fix isn’t faster speech — it’s getting comfortable with silence so the brain chooses pause over clutter.",
+    "now": "Many fillers can make a talk sound less prepared, though an occasional um also tells listeners that something considered is coming. The aim is not zero fillers or faster speech: it is being at ease with a short silence."
+   },
+   {
+    "en": "Volume shows confidence and authority when controlled. Laddering builds flexible dynamics for different rooms and moments.",
+    "now": "Speaking at a level the room can hear, without strain, is one of the cues listeners read as confidence. The ladder trains moving between levels, so you can choose one for each room and moment."
+   },
+   {
+    "en": "Record-review emphasizes hand gestures and body language as equal to vocal foundations.",
+    "now": "Gestures that match what you say help listeners understand you, and moving your hands may also help you find your words. Keep them in time with the meaning, not constant."
+   },
+   {
+    "en": "Charisma often looks like calibrated energy: match the listener, then lead slightly. Too flat loses people; too high overwhelms.",
+    "now": "People tend to bring their pace and energy closer to the person they talk to, and listeners often respond well to it. Matching, then leading slightly, is a coaching habit to try, not a proven charisma formula."
+   },
+   {
+    "en": "A soft fry can help you feel efficient cord contact before clear tone; keep air steady so the sound stays free, not breathy or pressed.",
+    "now": "Some teachers use a short, soft fry to find a gentle onset before a clear tone; the support for it is teaching experience, not trials. Keep the fry brief and quiet and the air steady, and stop if your throat tightens."
+   },
+   {
+    "en": "Semi-occluded vocal tract (lip trills) create back pressure that supports efficient phonation — standard modern warm-up.",
+    "now": "Lip trills partly close the mouth, which raises the air pressure above the vocal folds and can let them vibrate with less effort. In adults without voice training, studies of these exercises found less effort to start the voice; they did not include singers. It is a safe, standard warm-up."
+   },
+   {
+    "en": "Broken-chord patterns train interval accuracy and ear–voice coordination used in baritone warm-ups.",
+    "now": "Broken-chord patterns train interval accuracy and ear–voice coordination; they are a standard warm-up for every voice type."
+   },
+   {
+    "en": "Contrasting articulation builds fold agility and breath management used across contemporary and classical styles.",
+    "now": "Alternating short and connected notes trains clean onsets and steady air; it is standard practice in classical and contemporary teaching, with little direct study."
+   },
+   {
+    "en": "Low notes benefit from a lower resonance reference and the sensation of weight near the chest. The gain comes from where the sound is aimed, not from pressing it downwards.",
+    "now": "In this class, low notes are found with a lower resonance reference and a feeling of weight near the chest. That buzz is real, but the chest adds little to the sound others hear: use it as a guide, and never press the sound downwards."
+   },
+   {
+    "en": "The middle register sits near the pharynx and near the speaking voice, which is why it is the easiest zone to find and the best reference for how little effort singing should take.",
+    "now": "Middle-voice notes sit close to the pitch you speak at, which is why they are usually the easiest to find and a good reference for how little effort singing should take."
+   },
+   {
+    "en": "An exaggerated nasal sound is the quickest way to locate the upper resonance area. The exaggeration is the finder, not the final tone — once the place is found the sound is balanced back.",
+    "now": "In this class an exaggerated nasal sound is used to find the upper resonance area quickly. The exaggeration is the finder, not the final tone: once the place is found the sound is balanced back. “Mask” and “placement” are sensations, not places the sound goes."
+   },
+   {
+    "en": "Play a progression (mid-lower male range).",
+    "now": "Play a progression in a comfortable middle range (the octave control moves it for your voice)."
+   },
+   {
+    "en": "Choose starting pitch in mid-low male range (e.g. C3).",
+    "now": "Choose a starting pitch low in your comfortable range (e.g. C3, or C4 one octave up)."
+   },
+   {
+    "en": "Sing chord tones (1-3-5-8) with piano arpeggios in male mid-low range.",
+    "now": "Sing chord tones (1-3-5-8) with piano arpeggios in your comfortable mid-low range."
+   },
+   {
+    "en": "In healthy voices they lengthened how long people could sustain a sound: against a placebo in 35 women over four weeks",
+    "now": "Two small studies in healthy voices, both by the team that created them, measured how long people could hold a sound."
+   },
+   {
+    "en": "In healthy voices they lengthened how long people could sustain a sound: against a placebo in 35 women (Stemple et al., 1994), in 10 singers",
+    "now": "Three small studies in healthy voices, all by the team that created them, measured how long people could hold a sound."
+   },
+   {
+    "en": "Hold only “as long as it stays easy”: comfort sets the limit, not the clock.",
+    "now": "Here you stop while it is still easy, which neither study tested"
+   }
+  ],
+  "es": [
+   {
+    "es": "Un volumen estable transmite confianza y autoridad.",
+    "now": "El volumen es una de las señales con que quien escucha juzga cuán segura suena una persona. Busca una voz que se oiga con facilidad y se mantenga hasta el final de la frase: sin apagarse y sin gritar."
+   },
+   {
+    "es": "Más espacio oral mejora la resonancia y reduce el colapso nasal al hablar.",
+    "now": "Al elevar el velo del paladar se cierra el paso hacia la nariz y las vocales orales suenan menos nasales; más espacio en la boca cambia el color de la voz. Si suena mejor depende de tu voz y del lugar: que decida tu grabación."
+   },
+   {
+    "es": "El lenguaje metafórico aumenta la memoria y la fluidez bajo presión.",
+    "now": "Las imágenes concretas suelen recordarse mejor que las ideas abstractas. Practicar algunas metáforas te deja frases a mano; esta app no promete que te dé más fluidez bajo presión."
+   },
+   {
+    "es": "Las pausas dan tiempo al oyente y a ti; reemplazan “eh/um” por silencio intencional y suben claridad y credibilidad.",
+    "now": "Las pausas dan tiempo al oyente para procesar y a ti para pensar, y una pausa puede ocupar el lugar de un “eh” o un “um”."
+   },
+   {
+    "es": "Los rellenos restan credibilidad. La solución no es hablar más rápido: es tolerar el silencio.",
+    "now": "Muchos rellenos pueden dar una impresión de menos preparación, aunque un “eh” ocasional también avisa al oyente de que viene algo pensado. La meta no es cero rellenos ni hablar más rápido: es estar a gusto con un silencio breve."
+   },
+   {
+    "es": "El volumen con control transmite confianza; el grito tenso no.",
+    "now": "Hablar a un volumen que la sala oiga, sin esfuerzo, es una de las señales de seguridad que percibe quien escucha; el grito tenso no lo es. La escalera entrena pasar de un nivel a otro para elegir el de cada sala y momento."
+   },
+   {
+    "es": "Gestos alineados con el significado aumentan claridad y credibilidad.",
+    "now": "Los gestos que acompañan lo que dices ayudan a entenderte, y mover las manos también puede ayudarte a encontrar las palabras. Que vayan con el sentido, no todo el rato."
+   },
+   {
+    "es": "Emparejar energía genera rapport; luego puedes elevar o calmar con intención.",
+    "now": "Las personas tienden a acercar su ritmo y su energía a los de quien les habla, y suele recibirse bien. Igualar y luego guiar un poco es un hábito de coaching para probar, no una fórmula probada de carisma."
+   },
+   {
+    "es": "Un fry suave ayuda a sentir el contacto de las cuerdas; luego pasas a tono libre con aire parejo, sin apretar ni soplar.",
+    "now": "Algunos profesores usan un fry breve y suave para encontrar un inicio delicado antes del tono claro; lo respalda la experiencia docente, no ensayos. Que el fry sea corto y suave y el aire parejo, y para si la garganta se aprieta."
+   },
+   {
+    "es": "El tracto semi-ocluido (trinos) da contrapresion y favorece fonación eficiente: calentamiento moderno estándar.",
+    "now": "Los trinos cierran a medias la boca: sube la presión del aire sobre las cuerdas vocales y pueden vibrar con menos esfuerzo. En adultos sin formación vocal, los estudios de estos ejercicios encontraron menos esfuerzo para arrancar la voz; no incluían cantantes. Es un calentamiento seguro y habitual."
+   },
+   {
+    "es": "Contrastar articulación entrena agilidad y gestión del aire.",
+    "now": "Alternar notas cortas y ligadas entrena inicios limpios y aire parejo; es práctica habitual en la enseñanza clásica y moderna, con poco estudio directo."
+   },
+   {
+    "es": "Los sonidos graves se benefician de una referencia de resonancia más baja y de una sensación de peso cercana al pecho. La ganancia viene de hacia dónde diriges el sonido, no de presionarlo hacia abajo.",
+    "now": "En esta clase los graves se buscan con una referencia de resonancia más baja y una sensación de peso cerca del pecho. Esa vibración es real, pero el pecho apenas cambia el sonido que oyen los demás: úsala como guía y nunca empujes el sonido hacia abajo."
+   },
+   {
+    "es": "El registro medio se sitúa cerca de la faringe y de la voz hablada, y por eso es la zona más fácil de encontrar y la mejor referencia de lo poco que debería costar cantar.",
+    "now": "Las notas de la voz media quedan cerca del tono en que hablas; por eso suelen ser las más fáciles de encontrar y una buena referencia de lo poco que debería costar cantar."
+   },
+   {
+    "es": "Un sonido nasal exagerado es la forma más rápida de localizar la zona de resonancia superior. La exageración es el buscador, no el sonido final: una vez encontrado el lugar, el color se equilibra.",
+    "now": "En esta clase se usa un sonido nasal exagerado para encontrar rápido la zona de resonancia superior. La exageración es el buscador, no el sonido final: una vez encontrado el lugar, el color se equilibra. «Máscara» y «colocación» son sensaciones, no lugares a los que vaya el sonido."
+   },
+   {
+    "es": "En voces sanas alargaron el tiempo de sostener un sonido: frente a un placebo en 35 mujeres, en cuatro semanas",
+    "now": "Dos estudios pequeños en voces sanas, ambos del equipo que los creó, midieron cuánto tiempo se podía sostener un sonido."
+   },
+   {
+    "es": "En voces sanas alargaron el tiempo de sostener un sonido: frente a un placebo en 35 mujeres (Stemple y otros, 1994), en 10 cantantes",
+    "now": "Tres estudios pequeños en voces sanas, todos del equipo que los creó, midieron cuánto tiempo se podía sostener un sonido."
+   },
+   {
+    "es": "Sostén solo “mientras siga siendo cómodo”: el límite lo pone la comodidad, no el reloj.",
+    "now": "Aquí paras mientras todavía es cómodo, algo que ninguno de los dos probó"
+   }
+  ]
+ },
+ "refs": [
+  {
+   "id": "KIM91",
+   "cite": "Kimble CE, Seidel SD. Vocal signs of confidence. J Nonverbal Behav 1991;15(2):99-105.",
+   "level": "correlational",
+   "url": "https://scilit.com/publications/1225a884ceb0ef6cb8922513b688b69b",
+   "what": "Answers people were more confident in were spoken louder and faster."
+  },
+  {
+   "id": "JIA17",
+   "cite": "Jiang X, Pell MD. The sound of confidence and doubt. Speech Commun 2017;88:106-126.",
+   "level": "experiment",
+   "url": "https://dblp.uni-trier.de/rec/journals/speech/JiangP17.html",
+   "what": "Listeners use loudness, pitch and rate cues to judge speaker confidence."
+  },
+  {
+   "id": "VJ24",
+   "cite": "Vaughan-Johnston TI et al. Falling vocal intonation signals speaker confidence and conditionally boosts persuasion. 2024.",
+   "level": "experiment",
+   "url": "https://orca.cardiff.ac.uk/169463/",
+   "what": "Falling final intonation was heard as more confident."
+  },
+  {
+   "id": "PAI91",
+   "cite": "Paivio A. Dual coding theory: retrospect and current status. Can J Psychol 1991;45(3):255-287.",
+   "level": "review",
+   "url": "https://www.proquest.com/docview/614321319",
+   "what": "Concrete material is remembered better than abstract (concreteness effect)."
+  },
+  {
+   "id": "FOX01",
+   "cite": "Fox Tree JE. Listeners' uses of um and uh in speech comprehension. Mem Cognit 2001;29(2):320-326.",
+   "level": "experiment",
+   "url": "https://www.scilit.net/publications/a41160b8085202fadf80a4461357c5e8",
+   "what": "Um helped listeners recognise the following word."
+  },
+  {
+   "id": "HOS11",
+   "cite": "Hostetter AB. When do gestures communicate? A meta-analysis. Psychol Bull 2011;137(2):297-315.",
+   "level": "review",
+   "url": "https://bvbvf1.bib-bvb.de/vufind/PrimoRecord/cdi_proquest_miscellaneous_906330129",
+   "what": "Gestures aid comprehension, a moderate overall effect, larger for spatial and motor content."
+  },
+  {
+   "id": "KRA98",
+   "cite": "Krauss RM. Why do we gesture when we speak? Curr Dir Psychol Sci 1998;7(2):54-60.",
+   "level": "theory",
+   "url": "https://www.psychologicalscience.org/journals/current-directions/1467-8721.ep13175642/",
+   "what": "Gesture may help speakers retrieve words."
+  },
+  {
+   "id": "GIL07",
+   "cite": "Giles H, Ogay T. Communication Accommodation Theory. In: Whaley BB, Samter W, eds. Explaining Communication. Erlbaum 2007:293-310.",
+   "level": "review",
+   "url": "https://scholars.uky.edu/en/publications/communication-accommodation-theory/",
+   "what": "Speakers converge towards their listeners; convergence is often received well."
+  },
+  {
+   "id": "ERI93",
+   "cite": "Ericsson KA, Krampe RT, Tesch-Römer C. The role of deliberate practice in the acquisition of expert performance. Psychol Rev 1993;100(3):363-406.",
+   "level": "observational",
+   "url": "https://doi.org/10.1037/0033-295X.100.3.363",
+   "what": "Focused, effortful practice with feedback; a framework, not a trial of any plan."
+  },
+  {
+   "id": "SUN87",
+   "cite": "Sundberg J. The Science of the Singing Voice. Northern Illinois University Press 1987.",
+   "level": "book",
+   "url": null,
+   "what": "Chest-wall vibration is felt but contributes little to the radiated sound."
+  },
+  {
+   "id": "TIT06",
+   "cite": "Titze IR. Voice training and therapy with a semi-occluded vocal tract: rationale and scientific underpinnings. J Speech Lang Hear Res 2006;49(2):448-459.",
+   "level": "theory",
+   "url": "https://pubs.asha.org/doi/10.1044/1092-4388(2006/035)",
+   "what": "Semi-occlusion raises supraglottal pressure and eases phonation (rationale and modelling)."
+  },
+  {
+   "id": "BRE19",
+   "cite": "Respiratory training review, PubMed 30819608 (see docs/45 BREATH19).",
+   "level": "review",
+   "url": "https://pubmed.ncbi.nlm.nih.gov/30819608/",
+   "what": "Benefit of breathing exercises depends on the person's needs."
+  },
+  {
+   "id": "MIL86",
+   "cite": "Miller R. The Structure of Singing. Schirmer 1986.",
+   "level": "book",
+   "url": null,
+   "what": "Register transitions (passaggi) and the exercises that blend them, sirens and descending patterns among them."
+  },
+  {
+   "id": "MIL93",
+   "cite": "Miller R. Training Tenor Voices. Schirmer 1993.",
+   "level": "book",
+   "url": null,
+   "what": "Descending patterns from above the secondo passaggio for men's voices."
+  },
+  {
+   "id": "DOS94",
+   "cite": "Doscher BM. The Functional Unity of the Singing Voice. 2nd ed. Scarecrow 1994.",
+   "level": "book",
+   "url": null,
+   "what": "Register blending and octave slides; tessitura before range."
+  },
+  {
+   "id": "COO99",
+   "cite": "Cooksey JM. Working with Adolescent Voices. Concordia 1999.",
+   "level": "book",
+   "url": null,
+   "what": "Changing voices: sing in the comfortable band of each stage."
+  },
+  {
+   "id": "VER98",
+   "cite": "Verdolini K et al. Lessac-Madsen Resonant Voice Therapy (resonant voice).",
+   "level": "book",
+   "url": "https://pubmed.ncbi.nlm.nih.gov/?term=Lessac-Madsen+resonant+voice+therapy",
+   "what": "Hum, 'mm-hmm', chant, then speech with forward vibration; clinical programme."
+  },
+  {
+   "id": "GS16",
+   "cite": "Gartner-Schmidt J et al. Conversation Training Therapy. 2016.",
+   "level": "theory",
+   "url": "https://pubmed.ncbi.nlm.nih.gov/?term=conversation+training+therapy+Gartner-Schmidt",
+   "what": "Clear, resonant speech practised in conversation from the first session; clinical pre-post data."
+  },
+  {
+   "id": "SOVT26",
+   "cite": "Four-week RCT of straw versus tube-in-water in 45 amateur choir singers (PubMed 41896048; docs/45).",
+   "level": "rct",
+   "url": "https://pubmed.ncbi.nlm.nih.gov/41896048/",
+   "what": "Some measures favoured the tube in water; mostly women; short."
+  }
+ ],
+ "candidates": [
+  {
+   "id": "c-descending-u",
+   "for": [
+    "low",
+    "midLow"
+   ],
+   "what": "Five-note descending slides on [u] starting just above the register shift, so the light mechanism carries down into the chest voice.",
+   "grade": "trad",
+   "refs": [
+    "MIL86",
+    "MIL93"
+   ],
+   "status": "phase 2, after the second class lands",
+   "needs": "a pitched profile that starts at the measured shift, not at a fixed note"
+  },
+  {
+   "id": "c-octave-slides",
+   "for": [
+    "midHigh",
+    "high"
+   ],
+   "what": "1-8-1 slides on [u], then [i], through the first shift, quiet first.",
+   "grade": "trad",
+   "refs": [
+    "MIL86",
+    "DOS94"
+   ],
+   "status": "phase 2",
+   "needs": "semitone transposition so the octave sits on the measured shift"
+  },
+  {
+   "id": "c-tube-water",
+   "for": [
+    "low",
+    "midLow",
+    "mid",
+    "midHigh",
+    "high"
+   ],
+   "what": "Tube or straw into a cup of water, a few centimetres deep, on glides.",
+   "grade": "lim",
+   "refs": [
+    "SOVT26",
+    "TIT06"
+   ],
+   "status": "phase 2",
+   "needs": "the same no-diagnosis wording as s6; a bubble is not a pressure measure"
+  },
+  {
+   "id": "c-resonant-speech",
+   "for": [
+    "narrative",
+    "speech"
+   ],
+   "what": "Hum, 'mm-hmm', chant, then phrases with the same easy forward buzz, for a warm speaking voice at a comfortable pitch.",
+   "grade": "lim",
+   "refs": [
+    "VER98"
+   ],
+   "ledger": [
+    "Meerschman 2017"
+   ],
+   "status": "phase 2",
+   "needs": "careful wording: an RCT in healthy adults found no difference from no training"
+  },
+  {
+   "id": "c-conversation",
+   "for": [
+    "narrative",
+    "speech"
+   ],
+   "what": "Clear, easy speech practised in a short dialogue from the start, not drill first.",
+   "grade": "lim",
+   "refs": [
+    "GS16"
+   ],
+   "status": "phase 2",
+   "needs": "a two-voice prompt; clinical data only"
+  },
+  {
+   "id": "c-developing-songs",
+   "for": [
+    "developing"
+   ],
+   "what": "Songs and patterns kept inside the stage's comfortable band, mostly descending.",
+   "grade": "trad",
+   "refs": [
+    "COO99"
+   ],
+   "status": "phase 2",
+   "needs": "a band-limited song list"
+  }
+ ],
+ "gaps": [
+  "Pitched exercises move only by whole octaves, so a contralto, a baritone or a tenor often lands between two placements; semitone transposition would let a plan start at the measured band.",
+  "No exercise starts from the measured register shift; descending patterns from just above it are the classic way to blend registers (Miller).",
+  "The developing voice has no band-limited song list."
+ ]
+}

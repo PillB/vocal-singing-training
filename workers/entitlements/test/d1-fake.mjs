@@ -175,6 +175,13 @@ class FakeD1PreparedStatement {
    */
   runSync() {
     const { statement, params } = this.prepared();
+    // A read in a batch answers its rows, as D1's does ("batch ... returns an
+    // array of D1Result", each with `results`): the revenue report reads its
+    // five tables in one batch, one query of the invocation's 50.
+    if (/^\s*(SELECT|WITH)\b/i.test(this.sql)) {
+      const rows = statement.all(...params).map((row) => ({ ...row }));
+      return { results: rows, success: true, meta: { rows_read: rows.length, changes: 0, last_row_id: 0 } };
+    }
     const info = statement.run(...params);
     return {
       success: true,

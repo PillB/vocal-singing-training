@@ -19,6 +19,7 @@
  */
 const { test, expect } = require("@playwright/test");
 const { useVoice } = require("./helpers/voice");
+const { routeMembers } = require("./helpers/bundles");
 
 const BASE = process.env.BASE_URL || "http://127.0.0.1:8765";
 
@@ -292,7 +293,7 @@ test.describe("pitch check", () => {
     if (await opener.isVisible()) expect(active).toBe("btn-pitch-check-history");
   });
 
-  test("a refused microphone says so in the dialog and saves nothing", async ({ page }) => {
+  test("a refused microphone says so in the dialog and saves nothing; Try again is the intro again", async ({ page }) => {
     await page.addInitScript(() => {
       localStorage.setItem("vt_tour_v1", "1");
       localStorage.setItem("vt_lang", "es");
@@ -306,6 +307,69 @@ test.describe("pitch check", () => {
     await expect(page.locator("#pc-body [role=alert]")).toContainText("micrófono");
     expect(await page.evaluate(() => window.VTPitchCheckUI.debug().phase)).toBe("error");
     expect(await stored(page)).toEqual([]);
+    // Try again draws the intro, and the check is on its intro, not still in error (docs/state-machines P14)
+    await page.locator("#pc-retry").click();
+    await expect(page.locator("#pc-start")).toBeVisible();
+    expect(await page.evaluate(() => window.VTPitchCheckUI.debug().phase)).toBe("intro");
+  });
+
+  test("Historial's button tapped before the exercise runtime has arrived opens the check once it has run; a failed fetch, or a runtime without the dialog, says so and opens nothing", async ({ page }) => {
+    await page.addInitScript(() => {
+      localStorage.setItem("vt_tour_v1", "1");
+      localStorage.setItem("vt_lang", "es");
+      sessionStorage.setItem("vt_e2e", "1");
+      // The suite's quiet mode hides toasts; what the page says is tested here
+      sessionStorage.setItem("vt_debug", "1");
+    });
+    // The dialog is in the exercise runtime (qa/bundles.json): held until the test lets it through
+    let release;
+    const gate = new Promise((r) => (release = r));
+    await page.route("**/js/bundles/practice.js*", async (route) => {
+      await gate;
+      return route.continue();
+    });
+    await page.goto(BASE + "/?e2e#historial", { waitUntil: "domcontentloaded" });
+    await page.waitForFunction(() => document.documentElement.classList.contains("vt-boot-ready") && !!window.VTPitchCheckEntry);
+    const btn = page.locator("#btn-pitch-check-history");
+    // Precondition: the runtime has not run, so the dialog's code is not on the page
+    expect(await page.evaluate(() => !!window.VTPitchCheckUI || !!window.VTPracticeModes)).toBe(false);
+    // Historial's line is written without it
+    await expect(page.locator("#pc-entry-line")).toContainText("3 minutos");
+    await btn.click();
+    await expect(btn).toHaveAttribute("aria-busy", "true");
+    await expect(page.locator("#toast")).toContainText("Cargando el chequeo");
+    await expect(page.locator("#pitch-check")).toBeHidden();
+    release();
+    await expect(page.locator("#pitch-check")).toBeVisible();
+    await expect(page.locator("#pc-start")).toBeFocused();
+    await expect(btn).not.toHaveAttribute("aria-busy", "true");
+    expect(await page.evaluate(() => window.VTPitchCheckUI.debug().phase)).toBe("intro");
+    // The "Cargando" line is taken back, not left over the dialog
+    await expect(page.locator("#toast")).not.toContainText("Cargando el chequeo");
+
+    // A second page whose runtime fetch fails: the tap says so, opens nothing and leaves the button usable
+    const other = await page.context().newPage();
+    await other.route("**/js/bundles/practice.js*", (route) => route.abort("failed"));
+    await other.goto(BASE + "/?e2e#historial", { waitUntil: "domcontentloaded" });
+    await other.waitForFunction(() => document.documentElement.classList.contains("vt-boot-ready") && !!window.VTPitchCheckEntry);
+    await other.locator("#btn-pitch-check-history").click();
+    await expect(other.locator("#toast")).toContainText("No se pudo cargar el chequeo");
+    await expect(other.locator("#pitch-check")).toBeHidden();
+    await expect(other.locator("#btn-pitch-check-history")).not.toHaveAttribute("aria-busy", "true");
+    await other.close();
+
+    // A runtime that came without the dialog (its member failed to load): the same message, and Historial's line is still written
+    const third = await page.context().newPage();
+    await routeMembers(third, { "js/pitch-check-ui.js": "drop" });
+    await third.goto(BASE + "/?e2e#historial", { waitUntil: "domcontentloaded" });
+    await third.waitForFunction(() => document.documentElement.classList.contains("vt-boot-ready") && !!window.VTPitchCheckEntry);
+    await expect(third.locator("#pc-entry-line")).toContainText("3 minutos");
+    await third.locator("#btn-pitch-check-history").click();
+    await expect(third.locator("#toast")).toContainText("No se pudo cargar el chequeo");
+    await expect(third.locator("#pitch-check")).toBeHidden();
+    // Precondition: the runtime did run, without the dialog
+    expect(await third.evaluate(() => !!window.VTPracticeModes && !window.VTPitchCheckUI)).toBe(true);
+    await third.close();
   });
 
   test("Historial's card opens the check and, after one, names its result", async ({ page }) => {
@@ -328,7 +392,7 @@ test.describe("pitch check", () => {
       const notes = (cents) => cents.map((c) => PC.scoreNote({ status: "ok", sung: 60 + c / 100, spread: 5, voicedMs: 900 }, 60));
       const trials = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((i) => ({ kind: i < 5 ? "voice" : "piano", notes: notes([i % 2 ? 30 : -30]) }));
       PC.save(PC.makeRecord({ trials, key: { tonic: 56, comfort: 60, from: "comfort" }, startedAt: 0, endedAt: 120000 }));
-      window.VTPitchCheckUI.paintEntry();
+      window.VTPitchCheckEntry.paint();
     });
     await expect(page.locator("#pc-entry-line")).toContainText("30¢ de error medio");
   });

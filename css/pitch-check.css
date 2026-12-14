@@ -167,3 +167,9 @@
 .score-check p:last-child {
   margin-bottom: 0;
 }
+
+/* A check button waiting for the exercise runtime (js/pitch-check-entry.js): the tap was heard */
+[data-pitch-check-open][aria-busy="true"] {
+  cursor: progress;
+  opacity: 0.65;
+}

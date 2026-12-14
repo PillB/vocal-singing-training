@@ -29,9 +29,32 @@ export async function checkLiveRelease(root, url) {
   return { assets: entries.length, indexSha256: actual };
 }
 
+/**
+ * A Pages build reports done before its deployment is served everywhere, so a check started by the build event can
+ * read the previous release for a minute or two. Poll until this release is served or the wait runs out; a release
+ * that never arrives fails with every attempt's reason, not just the last one.
+ */
+export async function waitForLiveRelease(root, url, { waitSeconds = 0, everySeconds = 20, sleep = (ms) => new Promise((done) => setTimeout(done, ms)), log = () => {} } = {}) {
+  const deadline = Date.now() + Math.max(0, waitSeconds) * 1000;
+  const reasons = [];
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return { ...(await checkLiveRelease(root, url)), attempts: attempt };
+    } catch (error) {
+      reasons.push(`attempt ${attempt}: ${error.message}`);
+      if (Date.now() + everySeconds * 1000 > deadline) {
+        throw new Error(`Deployment verification failed after ${attempt} attempt(s) over ${waitSeconds}s:\n${reasons.join("\n")}`);
+      }
+      log(`attempt ${attempt} not yet live (${error.message}); retrying in ${everySeconds}s`);
+      await sleep(everySeconds * 1000);
+    }
+  }
+}
+
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const root = fileURLToPath(new URL("../../", import.meta.url));
-  checkLiveRelease(root, "https://pillb.github.io/vocal-singing-training/")
-    .then((result) => console.log(`Live release verified: index.html and ${result.assets} versioned assets.`))
+  const waitSeconds = Number(process.env.LIVE_RELEASE_WAIT_SECONDS || 0);
+  waitForLiveRelease(root, "https://pillb.github.io/vocal-singing-training/", { waitSeconds, log: console.log })
+    .then((result) => console.log(`Live release verified on attempt ${result.attempts}: index.html and ${result.assets} versioned assets.`))
     .catch((error) => { console.error(error.message); process.exitCode = 1; });
 }

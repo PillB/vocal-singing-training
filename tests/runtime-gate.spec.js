@@ -1,0 +1,245 @@
+/**
+ * Opening an exercise before its runtime has come (js/runtime-loader.js, js/app.js forceOpenExercise).
+ *
+ * The exercise runtime (the practice modes, their scenes, the pitch visualizer: js/bundles/practice.js) is not part
+ * of the first load: it is fetched once the app is ready, or at once when an exercise is opened. Here its answer is
+ * held, refused or let through by the test, so each case below is the one a slow or failing line makes.
+ *
+ * Wrong behaviours rejected:
+ *  - Start on screen before the runtime that answers it has run (a press that does nothing, or throws);
+ *  - an address that opens an exercise (#ejercicio/<id>) let go of the boot hold before the exercise is drawn: the
+ *    home shows, then the exercise replaces it;
+ *  - an open that waits in silence (no word that the exercise is loading), or that fails in silence;
+ *  - a failed runtime never asked for again: no exercise opens until a reload;
+ *  - two opens asked for while waiting landing in the wrong order (the first asked lands last), or an open still
+ *    landing after the visitor went to another page;
+ *  - the intro tour started over an exercise the address asked for;
+ *  - the runtime fetched in the first load's way, or for a visitor who asked to save data before anything needs it;
+ *  - a runtime of another build than the page (a deploy since the tab was opened) run against the old app, or
+ *    reported as a failed line and asked for again at every open, where only a reload helps.
+ */
+const { test, expect } = require("@playwright/test");
+
+const BASE = process.env.BASE_URL || "http://127.0.0.1:8765";
+const RUNTIME = "**/js/bundles/practice.js*";
+const LAPTOP = { width: 1280, height: 800 };
+
+// A browser as a person has it: the tour opens itself only outside automation (js/tour.js shouldBlockAuto)
+const PERSON_UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+
+/**
+ * A visitor who has seen the tour (unless `tour`, a first visit as a person, outside the suite's quiet mode), in
+ * Spanish, and the runtime's answer in the test's hands.
+ */
+async function visitor(browser, { tour = false, saveData = false } = {}) {
+  const ctx = await browser.newContext({ viewport: LAPTOP, locale: "es-US", ...(tour ? { userAgent: PERSON_UA } : {}) });
+  const page = await ctx.newPage();
+  await page.addInitScript(
+    ({ tour, saveData }) => {
+      try {
+        localStorage.setItem("vt_lang", "es");
+        if (!tour) {
+          localStorage.setItem("vt_tour_v1", "1");
+          sessionStorage.setItem("vt_e2e", "1");
+        }
+        // The suite's quiet mode hides toasts; what the page says is what is tested here
+        sessionStorage.setItem("vt_debug", "1");
+      } catch {
+        /* storage blocked: the defaults */
+      }
+      if (tour) Object.defineProperty(Navigator.prototype, "webdriver", { get: () => false, configurable: true });
+      if (saveData) Object.defineProperty(Navigator.prototype, "connection", { get: () => ({ saveData: true }), configurable: true });
+      // Frames that showed Start while nothing could answer it, and frames that showed it at all (the control)
+      window.__startEarly = 0;
+      window.__startShown = 0;
+      (function sample() {
+        const b = document.getElementById("btn-practice-start");
+        const shown = !!b && b.offsetParent !== null && document.getElementById("view-exercise")?.classList.contains("active");
+        if (shown) window.__startShown++;
+        if (shown && !window.VTPracticeModes) window.__startEarly++;
+        requestAnimationFrame(sample);
+      })();
+    },
+    { tour, saveData }
+  );
+  const runtime = { asked: 0, mode: "hold", open: null };
+  let gate = new Promise((r) => (runtime.open = r));
+  runtime.release = () => runtime.open();
+  runtime.refuse = () => (runtime.mode = "refuse");
+  runtime.pass = () => {
+    runtime.mode = "pass";
+    runtime.open();
+  };
+  await page.route(RUNTIME, async (route) => {
+    runtime.asked++;
+    if (runtime.mode === "refuse") return route.abort("failed");
+    if (runtime.mode === "hold") await gate;
+    return route.continue();
+  });
+  return { ctx, page, runtime };
+}
+
+const view = (page) => page.evaluate(() => window.VTApp.getState().view);
+const toastText = (page) => page.evaluate(() => (document.getElementById("toast")?.hidden === false ? document.getElementById("toast").textContent.trim() : ""));
+const ready = (page) => page.waitForFunction(() => document.documentElement.classList.contains("vt-boot-ready"), null, { timeout: 20000 });
+
+test("an exercise opened before the runtime has come says it is loading, then opens, and Start is never shown before", async ({ browser }) => {
+  const { ctx, page, runtime } = await visitor(browser);
+  await page.goto(BASE + "/", { waitUntil: "domcontentloaded" });
+  await ready(page);
+  expect(await page.evaluate(() => !!window.VTPracticeModes), "control: the runtime has not run").toBe(false);
+  await page.locator("#exercise-list .card-ex").first().click();
+  await expect.poll(() => toastText(page), { message: "the page says the exercise is on its way", timeout: 3000 }).toBe("Cargando el ejercicio…");
+  expect(await page.evaluate(() => document.body.hasAttribute("data-runtime-loading"))).toBe(true);
+  expect(await view(page), "not opened without its runtime").toBe("home");
+  runtime.release();
+  await page.waitForSelector("#view-exercise.active", { timeout: 10000 });
+  await expect(page.locator("#btn-practice-start")).toBeVisible();
+  expect(await page.evaluate(() => document.body.hasAttribute("data-runtime-loading"))).toBe(false);
+  await expect.poll(() => toastText(page), { message: "the loading word goes with it" }).not.toBe("Cargando el ejercicio…");
+  const frames = await page.evaluate(() => ({ early: window.__startEarly, shown: window.__startShown }));
+  expect(frames.shown, "control: Start was seen once it could answer").toBeGreaterThan(0);
+  expect(frames.early, "frames that showed Start before the runtime had run").toBe(0);
+  expect(runtime.asked, "one request, the prefetch's, shared by the open").toBe(1);
+  await ctx.close();
+});
+
+test("a runtime that fails to arrive says so and keeps the page; the next open asks again and opens", async ({ browser }) => {
+  const { ctx, page, runtime } = await visitor(browser);
+  runtime.refuse();
+  await page.goto(BASE + "/", { waitUntil: "domcontentloaded" });
+  await ready(page);
+  await page.evaluate(() => window.VTApp.openExercise("s9-pitch-match"));
+  await expect.poll(() => toastText(page)).toBe("No se pudo cargar el ejercicio. Revisa tu conexión y vuelve a intentarlo.");
+  expect(await view(page)).toBe("home");
+  expect(await page.evaluate(() => document.body.hasAttribute("data-runtime-loading"))).toBe(false);
+  const asked = runtime.asked;
+  runtime.pass();
+  await page.evaluate(() => window.VTApp.openExercise("s9-pitch-match"));
+  await page.waitForSelector("#view-exercise.active", { timeout: 10000 });
+  expect(runtime.asked, "asked again").toBe(asked + 1);
+  expect(await page.evaluate(() => window.VTApp.getState().exercise.id)).toBe("s9-pitch-match");
+  await ctx.close();
+});
+
+test("the last open asked for wins, and going to another page meanwhile cancels the open", async ({ browser }) => {
+  test.setTimeout(90000);
+  const { ctx, page, runtime } = await visitor(browser);
+  await page.goto(BASE + "/", { waitUntil: "domcontentloaded" });
+  await ready(page);
+  await page.evaluate(() => {
+    window.VTApp.openExercise("s9-pitch-match");
+    window.VTApp.openExercise("v1-diction");
+  });
+  runtime.release();
+  await page.waitForSelector("#view-exercise.active", { timeout: 10000 });
+  await page.waitForTimeout(300);
+  expect(await page.evaluate(() => window.VTApp.getState().exercise.id), "the second asked").toBe("v1-diction");
+  await ctx.close();
+
+  const second = await visitor(browser);
+  await second.page.goto(BASE + "/", { waitUntil: "domcontentloaded" });
+  await ready(second.page);
+  // Not awaited: the open waits for the runtime, which is held
+  await second.page.evaluate(() => {
+    window.VTApp.openExercise("s9-pitch-match");
+  });
+  await second.page.locator("#btn-plan").click();
+  expect(await view(second.page), "control: on the plan").toBe("plan");
+  second.runtime.release();
+  await second.page.waitForFunction(() => !!window.VTPracticeModes);
+  await second.page.waitForTimeout(300);
+  expect(await view(second.page), "the open asked before is not carried out").toBe("plan");
+  expect(await second.page.evaluate(() => document.body.hasAttribute("data-runtime-loading"))).toBe(false);
+  await second.ctx.close();
+});
+
+// The arm of the tour experiment that opens the tour by itself on a first visit, forced by the address
+const AUTO_TOUR = "/?ab_tour_shape_2026_10=auto";
+
+test("an address that opens an exercise is held until the exercise is drawn, and the tour does not start over it", async ({ browser }) => {
+  test.setTimeout(90000);
+  const control = await visitor(browser, { tour: true });
+  control.runtime.pass();
+  await control.page.goto(BASE + AUTO_TOUR, { waitUntil: "domcontentloaded" });
+  await expect(control.page.locator("#tour-root"), "control: on the home, this first visit's tour opens itself").toBeVisible({ timeout: 8000 });
+  await control.ctx.close();
+
+  const { ctx, page, runtime } = await visitor(browser, { tour: true });
+  await page.addInitScript(() => {
+    window.__atReady = null;
+    new MutationObserver((_, obs) => {
+      const html = document.documentElement;
+      if (!html || !html.classList.contains("vt-boot-ready")) return;
+      window.__atReady = { exercise: !!document.querySelector("#view-exercise.active"), home: !!document.querySelector("#view-home.active") };
+      obs.disconnect();
+    }).observe(document, { subtree: true, attributes: true, attributeFilter: ["class"], childList: true });
+  });
+  await page.goto(BASE + AUTO_TOUR + "#ejercicio/s9-pitch-match", { waitUntil: "domcontentloaded" });
+  await page.waitForFunction(() => !!window.VTApp);
+  await page.waitForTimeout(800);
+  expect(await page.evaluate(() => document.documentElement.classList.contains("vt-boot-ready")), "held while the runtime is on its way").toBe(false);
+  runtime.release();
+  await ready(page);
+  expect(await page.evaluate(() => window.__atReady), "the first view shown is the exercise").toEqual({ exercise: true, home: false });
+  await page.waitForTimeout(1500);
+  await expect(page.locator("#tour-root"), "no tour over the exercise the address asked for").toBeHidden();
+  expect(await page.evaluate(() => location.hash)).toBe("#ejercicio/s9-pitch-match");
+  await ctx.close();
+});
+
+test("the runtime is fetched after the first load is ready, never for a visitor saving data until an exercise needs it", async ({ browser }) => {
+  const { ctx, page, runtime } = await visitor(browser);
+  runtime.pass();
+  await page.goto(BASE + "/", { waitUntil: "domcontentloaded" });
+  await ready(page);
+  await page.waitForFunction(() => !!window.VTPracticeModes, null, { timeout: 10000 });
+  const t = await page.evaluate(() => {
+    const at = (re) => performance.getEntriesByType("resource").find((e) => re.test(e.name));
+    return { core: at(/bundles\/core\.js/).responseEnd, runtime: at(/bundles\/practice\.js/).startTime };
+  });
+  expect(t.runtime, "asked for after the core bundle had arrived").toBeGreaterThan(t.core);
+  await ctx.close();
+
+  const saving = await visitor(browser, { saveData: true });
+  saving.runtime.pass();
+  await saving.page.goto(BASE + "/", { waitUntil: "domcontentloaded" });
+  await ready(saving.page);
+  await saving.page.waitForTimeout(2500);
+  expect(saving.runtime.asked, "nothing fetched before it is needed").toBe(0);
+  await saving.page.evaluate(() => window.VTApp.openExercise("s9-pitch-match"));
+  await saving.page.waitForSelector("#view-exercise.active", { timeout: 10000 });
+  expect(saving.runtime.asked, "an open fetches it").toBe(1);
+  await saving.ctx.close();
+});
+
+test("a runtime of another build than the page runs nothing, says the app was updated, and is not asked for again", async ({ browser }) => {
+  const { ctx, page, runtime } = await visitor(browser);
+  let sent = null;
+  // The server has a newer runtime than the page it sent: the runtime's own bytes, stamped with another build
+  await page.route(RUNTIME, async (route) => {
+    runtime.asked++;
+    const text = await (await route.fetch()).text();
+    sent = (text.match(/\["practice"\]="([0-9a-f]{16})"/) || [])[1] || null;
+    return route.fulfill({ status: 200, contentType: "text/javascript; charset=utf-8", body: sent ? text.split(sent).join("ffffffffffffffff") : text });
+  });
+  await page.goto(BASE + "/", { waitUntil: "domcontentloaded" });
+  await ready(page);
+  await page.evaluate(() => window.VTApp.openExercise("s9-pitch-match"));
+  await expect.poll(() => toastText(page)).toBe("La app se actualizó. Recarga la página para abrir el ejercicio.");
+  expect(await view(page)).toBe("home");
+  expect(await page.evaluate(() => ({ modes: !!window.VTPracticeModes, viz: !!window.VTViz, practice: window.VTBuild.practice })), "none of it ran").toEqual({ modes: false, viz: false, practice: "ffffffffffffffff" });
+  expect(sent, "control: the runtime as the server has it is of the page's build, so the rewrite is what skews it").toBe(await page.evaluate(() => window.VTBuild.core));
+  // Said again on the next open, not left over from the first
+  await page.evaluate(() => (document.getElementById("toast").textContent = ""));
+  await page.locator("#exercise-list .card-ex").first().click();
+  await expect.poll(() => toastText(page)).toBe("La app se actualizó. Recarga la página para abrir el ejercicio.");
+  expect(runtime.asked, "not asked for again: the server would send the same").toBe(1);
+  // Control: a reload, the runtime of the page's build sent, opens the exercise
+  await page.unroute(RUNTIME);
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await ready(page);
+  await page.evaluate(() => window.VTApp.openExercise("s9-pitch-match"));
+  await page.waitForSelector("#view-exercise.active", { timeout: 10000 });
+  await ctx.close();
+});

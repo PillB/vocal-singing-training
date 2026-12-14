@@ -4,6 +4,7 @@
  * or is silent when it should produce piano.
  */
 const { test, expect } = require("@playwright/test");
+const { runtimeReady } = require("./helpers/bundles");
 const snap = require("./fixtures/catalog-snapshot.json");
 
 const BASE = process.env.BASE_URL || "http://127.0.0.1:8765";
@@ -52,6 +53,8 @@ async function boot(page) {
     if (typeof MediaDevices !== "undefined") MediaDevices.prototype.getUserMedia = fakeGUM;
   });
   await page.goto(BASE + "/?t=" + Date.now(), { waitUntil: "domcontentloaded" });
+  // The exercise runtime arrives after the app is ready (js/runtime-loader.js); these tests read its modes
+  await runtimeReady(page);
 }
 
 test.describe("Exercise feature matrix", () => {

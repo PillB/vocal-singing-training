@@ -21,7 +21,10 @@
     loop: "vt_loop_v1",
     // The unaided pitch check's own records (js/pitch-check.js): the one
     // learning outcome, kept apart from the practice takes.
-    pitchChecks: "vt_pitch_checks_v1"
+    pitchChecks: "vt_pitch_checks_v1",
+    // "Descubre tu voz" (js/voice-finder.js): the last five provisional
+    // results, kept on this device only, never synced.
+    voiceType: "vt_voice_type_v1"
   };
 
   const MAX_PROFILES_FREE = 1;
@@ -172,6 +175,16 @@
     );
   }
 
+  /** Who gave each rating, as a take keeps it: string ids to the sources js/value-pulse.js knows, nothing else. */
+  const RATED_BY = ["self", "tap", "mode", "game", "picture"];
+  function ratedByOf(by) {
+    const out = {};
+    Object.keys(by).forEach((id) => {
+      if (RATED_BY.includes(by[id])) out[id] = by[id];
+    });
+    return out;
+  }
+
   /**
    * One take as Storage.saveExerciseResult() keeps it: a new one, or `prev`
    * rated again, which keeps its id, its time and its day.
@@ -188,8 +201,12 @@
     };
     if (prev) entry.updatedAt = now;
     if (result.auto) entry.auto = true;
-    const pitch = pitchOf(result.pitchNotes) || (prev && prev.pitch);
-    if (pitch) entry.pitch = pitch;
+    keepPitch(entry, result.pitchNotes, prev);
+    // A rated take says who gave each 1–5 rating (js/app.js takeRatedBy): the
+    // learner, a one-tap answer or one of the microphone's estimators. A
+    // slider left at the form's 3 is not listed; a take without the field was
+    // saved before it was kept, and the coach does not rank it.
+    if (result.ratedBy && typeof result.ratedBy === "object") entry.ratedBy = ratedByOf(result.ratedBy);
     return entry;
   }
 
@@ -204,6 +221,12 @@
   function pitchOf(rows) {
     if (!Array.isArray(rows) || !rows.length) return null;
     return { v: 1, n: rows.length, notes: rows.slice(0, 64) };
+  }
+
+  /** A pitch take keeps its notes as sung; an edit of the take keeps the ones it had. */
+  function keepPitch(entry, rows, prev) {
+    const pitch = pitchOf(rows) || (prev && prev.pitch);
+    if (pitch) entry.pitch = pitch;
   }
 
   /**
@@ -336,6 +359,7 @@
         remove(`vt_prof_${id}_${LS.days}`);
         remove(`vt_prof_${id}_${LS.loop}`);
         remove(`vt_prof_${id}_${LS.pitchChecks}`);
+        remove(`vt_prof_${id}_${LS.voiceType}`);
       } catch {
         /* ignore */
       }
@@ -371,9 +395,11 @@
 
     /**
      * Forget one profile's practice on this browser and keep the profile:
-     * the same keys deleteProfile() removes, for any profile, the main one
+     * the practice keys deleteProfile() removes, for any profile, the main one
      * included (its keys are the unscoped ones). Writes nothing a sync would
-     * hear about.
+     * hear about. Voice-type results stay: they are device-only and never
+     * synced, so a sync handover that clears practice to put it aside could
+     * not put them back (docs/66 §8); deleteProfile() still removes them.
      * @param {string} [profileId] Whose record; the active profile when omitted.
      * @returns {{ ok: boolean }} Result.
      */
@@ -512,6 +538,18 @@
     },
     setLoop(bag) {
       writeSynced(LS.loop, bag);
+    },
+
+    /**
+     * The voice finder's results, newest first; shape owned by
+     * js/voice-type.js (sanitize, pushHistory). Local only: a voice estimate
+     * is not practice a sync should carry to another device.
+     */
+    getVoiceType() {
+      return read(scopedKey(LS.voiceType), []);
+    },
+    setVoiceType(list) {
+      write(scopedKey(LS.voiceType), Array.isArray(list) ? list.slice(0, 5) : []);
     },
 
     getAchievementFlags() {

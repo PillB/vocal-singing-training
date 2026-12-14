@@ -5,6 +5,7 @@
     "rct": "a randomised trial",
     "controlled": "a trial with a comparison group, allocation not stated as random",
     "dose-comparison": "a randomised comparison of doses with no untreated group",
+    "version-comparison": "a randomised comparison of versions of one method with no untreated group: it cannot show that the method itself works",
     "crossover": "each person under both conditions",
     "pre-post": "before and after, no comparison",
     "single-case": "a few people, each compared with their own baseline",
@@ -301,7 +302,7 @@
         10,
         4
       ],
-      "finding": "After 4 weeks, flow rate, phonation volume and maximum phonation time improved in the exercise group.",
+      "finding": "After 4 weeks, flow rate, phonation volume and maximum phonation time improved in the exercise group; the authors read this as an increase in glottal efficiency (abstract, re-read 2026-12-07).",
       "limits": "The abstract says 'divided' and does not state random allocation. The gains it reports are aerodynamic; it gives no result for the acoustic measures, the videostroboscopic ratings or the subjective evaluations.",
       "checked": "abstract",
       "by": "independent checker and author",
@@ -349,18 +350,18 @@
     },
     {
       "key": "Ruotsalainen 2007",
-      "cite": "Ruotsalainen JH, Sellman J, Lehto L, Jauhiainen M, Verbeek JH. Interventions for preventing voice disorders in adults. Cochrane Database Syst Rev 2007;(4):CD006372.",
+      "cite": "Ruotsalainen JH, Sellman J, Lehto L, Jauhiainen M, Verbeek JH. Interventions for preventing voice disorders in adults. Cochrane Database Syst Rev 2007;(4):CD006372 (content updated 2010 under the same DOI).",
       "pmid": "17943906",
       "doi": "10.1002/14651858.CD006372.pub2",
       "level": "review",
-      "population": "2 randomised trials in teachers and student teachers (53 and 43 participants)",
+      "population": "2 randomised trials in teachers and student teachers (53 people in the training groups and 43 controls, both trials together)",
       "numbers": [
         2,
         53,
         43
       ],
-      "finding": "No evidence that voice training prevents voice disorders.",
-      "limits": "Two small, poor-quality trials, searched to 2006; none counted diagnosed disorders. Absence of good evidence, not evidence of no effect.",
+      "finding": "No evidence that voice training prevents voice disorders. One trial found that direct and indirect training combined lengthened maximum phonation time compared with no intervention (abstract, re-read 2026-12-07). The 2010 update under the same DOI adds trials with mixed results on maximum phonation time, among them a modified version of the Vocal Function Exercises in teachers with no clear difference right after training and a gain at follow-up (Pasa 2007), as two second readers read it on 2026-12-07.",
+      "limits": "Two small, poor-quality trials, searched to 2006; none counted diagnosed disorders. Absence of good evidence, not evidence of no effect. This record is of the 2007 abstract: the same DOI now carries a 2010 update (PMC8923518; six trials, 262 people, one trial in telemarketers) whose conclusions are unchanged, so the app says \"teachers and others who use their voice at work\", not \"all teachers\" (noted 2026-12-07 by a second reader).",
       "checked": "abstract",
       "by": "independent checker and author",
       "date": "2026-11-12",
@@ -377,7 +378,7 @@
         26,
         12
       ],
-      "finding": "No pooled effect on voice handicap, phonation time or acoustic measures; the authors say the results allow no conclusion.",
+      "finding": "No pooled effect on voice handicap, phonation time or acoustic measures, with effects compared with no intervention at post-treatment only; the authors say the results allow no conclusion.",
       "limits": "No study at low risk of bias. Surrogate measures, not counts of voice disorders.",
       "checked": "abstract",
       "by": "independent checker and author",
@@ -521,7 +522,7 @@
       "cite": "Bane M, Angadi V, Andreatta R, Stemple J. The Effect of Maximum Phonation Time Goal on Efficacy of Vocal Function Exercises. J Voice 2025;39(5):1254-1261.",
       "pmid": "37105793",
       "doi": "10.1016/j.jvoice.2023.03.009",
-      "level": "rct",
+      "level": "version-comparison",
       "population": "19 completers with normal voice, three groups",
       "numbers": [
         19,
@@ -532,14 +533,14 @@
       "checked": "abstract",
       "by": "independent checker and author",
       "date": "2026-11-12",
-      "used": "docs"
+      "used": "app"
     },
     {
       "key": "Bane 2025b",
       "cite": "Bane M, Morton M, Angadi V, Andreatta R, Stemple J. Vocal Function Exercises With and Without Maximally Sustained Phonation: A Randomized Controlled Trial of Individuals With Normal Voice. J Voice 2025;39(2):410-417.",
       "pmid": "36379827",
       "doi": "10.1016/j.jvoice.2022.10.012",
-      "level": "rct",
+      "level": "version-comparison",
       "population": "23 completers with normal voice",
       "numbers": [
         23
@@ -549,7 +550,7 @@
       "checked": "abstract",
       "by": "independent checker and author",
       "date": "2026-11-12",
-      "used": "docs"
+      "used": "app"
     },
     {
       "key": "Spieler 2017",
@@ -678,16 +679,16 @@
     {
       "id": "v-voice",
       "lang": "es",
-      "sha": "490d1ef0a253",
-      "by": "two independent readers, final reading (facts against the abstracts; Spanish against English)",
-      "date": "2026-11-12"
+      "sha": "f87bac3d2fcf",
+      "by": "two independent readers (separate agents, not human experts), fourth round: each sentence against the abstracts and the open full texts of Bane 2019, 2025a and 2025b; Spanish against English. Three earlier pairs failed earlier wordings",
+      "date": "2026-12-07"
     },
     {
       "id": "v-voice",
       "lang": "en",
-      "sha": "5cc25ee8c3b8",
-      "by": "two independent readers, final reading (facts against the abstracts; Spanish against English)",
-      "date": "2026-11-12"
+      "sha": "ba372e6bd8de",
+      "by": "two independent readers (separate agents, not human experts), fourth round: each sentence against the abstracts and the open full texts of Bane 2019, 2025a and 2025b; Spanish against English. Three earlier pairs failed earlier wordings",
+      "date": "2026-12-07"
     },
     {
       "id": "s-warmup",
@@ -734,16 +735,16 @@
     {
       "id": "s-function",
       "lang": "es",
-      "sha": "3065673e3131",
-      "by": "two independent readers, final reading (facts against the abstracts; Spanish against English)",
-      "date": "2026-11-12"
+      "sha": "629b8d4d0166",
+      "by": "two independent readers (separate agents, not human experts), fifth round: each sentence against the abstracts and the open full texts of Bane 2019, 2025a and 2025b; Spanish against English. Four earlier pairs failed earlier wordings",
+      "date": "2026-12-07"
     },
     {
       "id": "s-function",
       "lang": "en",
-      "sha": "761a52023e3b",
-      "by": "two independent readers, final reading (facts against the abstracts; Spanish against English)",
-      "date": "2026-11-12"
+      "sha": "d2ed482bc673",
+      "by": "two independent readers (separate agents, not human experts), fifth round: each sentence against the abstracts and the open full texts of Bane 2019, 2025a and 2025b; Spanish against English. Four earlier pairs failed earlier wordings",
+      "date": "2026-12-07"
     },
     {
       "id": "s-range",
@@ -822,30 +823,30 @@
     {
       "id": "v24-vocal-function",
       "lang": "es",
-      "sha": "bd7e54bbe72c",
-      "by": "two independent readers, final reading (facts against the abstracts; Spanish against English)",
-      "date": "2026-11-12"
+      "sha": "60e14a0781b6",
+      "by": "two independent readers (separate agents, not human experts), seventh round: each sentence against the abstracts and the open full texts of Bane 2019, 2025a and 2025b and the 2010 Cochrane update; Spanish against English. Both found every sentence supported; one failed the text only for the \"Why this helps\" label shown before it, which was then changed. Six earlier pairs failed earlier wordings",
+      "date": "2026-12-07"
     },
     {
       "id": "v24-vocal-function",
       "lang": "en",
-      "sha": "d8e0d00ee3e0",
-      "by": "two independent readers, final reading (facts against the abstracts; Spanish against English)",
-      "date": "2026-11-12"
+      "sha": "330875e736f7",
+      "by": "two independent readers (separate agents, not human experts), seventh round: each sentence against the abstracts and the open full texts of Bane 2019, 2025a and 2025b and the 2010 Cochrane update; Spanish against English. Both found every sentence supported; one failed the text only for the \"Why this helps\" label shown before it, which was then changed. Six earlier pairs failed earlier wordings",
+      "date": "2026-12-07"
     },
     {
       "id": "s28-vocal-function",
       "lang": "es",
-      "sha": "a8d941801570",
-      "by": "two independent readers, final reading (facts against the abstracts; Spanish against English)",
-      "date": "2026-11-12"
+      "sha": "4cfb6cace6e9",
+      "by": "two independent readers (separate agents, not human experts), seventh round: each sentence against the abstracts and the open full texts of Bane 2019, 2025a and 2025b and the 2010 Cochrane update; Spanish against English. Both found every sentence supported; one failed the text only for the \"Why this helps\" label shown before it, which was then changed. Six earlier pairs failed earlier wordings",
+      "date": "2026-12-07"
     },
     {
       "id": "s28-vocal-function",
       "lang": "en",
-      "sha": "8ef966f44e91",
-      "by": "two independent readers, final reading (facts against the abstracts; Spanish against English)",
-      "date": "2026-11-12"
+      "sha": "cec471bd7eb3",
+      "by": "two independent readers (separate agents, not human experts), seventh round: each sentence against the abstracts and the open full texts of Bane 2019, 2025a and 2025b and the 2010 Cochrane update; Spanish against English. Both found every sentence supported; one failed the text only for the \"Why this helps\" label shown before it, which was then changed. Six earlier pairs failed earlier wordings",
+      "date": "2026-12-07"
     },
     {
       "id": "s-breath-phrases",

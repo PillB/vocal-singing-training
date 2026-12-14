@@ -22,13 +22,31 @@ export function criterionHolds(armReport, c) {
 }
 
 /**
+ * How well the unsuppressed takes of the clean recordings must match their
+ * files for a browser arm's captures to stand for the mixture (plan
+ * amendment 14): a copy of a file through Chromium with no processing.
+ */
+export const OFF_MATCH_MIN = 0.9;
+
+/** Why a browser arm's captures cannot be judged, or null (arms with no captures always can). */
+function captureInvalid(r) {
+  const a = r.method?.alignment;
+  if (!a) return null;
+  if (a.offMinR >= OFF_MATCH_MIN) return null;
+  return `capture check: an unsuppressed take of a clean recording matched its file at r ${Number(a.offMinR).toFixed(2)}, under ${OFF_MATCH_MIN}; capture again before judging`;
+}
+
+/**
  * An arm's verdict from the report: "pending" when the report has no row
- * for it; "go" when every criterion of any one of its uses holds; else
- * "no-go", with the criteria that failed.
+ * for it; "not judged" when its captures fail their own check; "go" when
+ * every criterion of any one of its uses holds; else "no-go", with the
+ * criteria that failed.
  */
 export function armVerdict(arm, registry, report) {
   const r = report?.arms?.[arm.id];
   if (!r) return { verdict: "pending", failed: [] };
+  const invalid = captureInvalid(r);
+  if (invalid) return { verdict: "not judged", failed: [invalid] };
   const failedByUse = arm.use.map((ids) => ids.flatMap((id) => registry.criteria[id].filter((c) => !criterionHolds(r, c)).map((c) => `${id} ${c.metric} ${c.bound} ${c.op} ${c.value}`)));
   const ok = failedByUse.some((f) => !f.length);
   return { verdict: ok ? "go" : "no-go", failed: ok ? [] : failedByUse.flat() };

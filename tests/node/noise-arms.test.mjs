@@ -65,6 +65,12 @@ test("a verdict: go only when every criterion of one use holds; one bound short,
   slow.cost.delayMs = 41;
   assert.equal(armVerdict(arm, registry, rep(slow)).verdict, "no-go");
   assert.equal(armVerdict(arm, registry, { arms: {} }).verdict, "pending");
+  // a browser arm whose unsuppressed takes did not match their files is not judged, however its numbers read
+  const ns = registry.arms.find((a) => a.id === "chrome-ns");
+  const captured = (offMinR) => ({ arms: { "chrome-ns": { ...passingDenoiser(), method: { alignment: { offMinR, minR: 0.2, retakes: 3, captures: 50, unverified: [] } } } } });
+  assert.equal(armVerdict(ns, registry, captured(0.998)).verdict, "go", "captures that match their files: judged by the criteria");
+  assert.deepEqual(armVerdict(ns, registry, captured(0.0287)), { verdict: "not judged", failed: ["capture check: an unsuppressed take of a clean recording matched its file at r 0.03, under 0.9; capture again before judging"] });
+  assert.equal(armVerdict(ns, registry, captured(undefined)).verdict, "not judged", "no unsuppressed take at all is not a pass");
   assert.equal(criterionHolds({ x: { lo95: NaN } }, { metric: "x", bound: "lo95", op: ">=", value: 0 }), false);
   // A second tracker passes by either of its uses: as a second opinion alone here
   const pesto = registry.arms.find((a) => a.id === "pesto");

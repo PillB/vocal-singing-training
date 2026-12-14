@@ -269,7 +269,8 @@ const NOISE_EVAL = [
   ["NB63 a weighted quantile counts each value once, whatever its weight", "qa/eval/noise-metrics.mjs", "    cum += m[unit[j]];", "    cum += m[unit[j]] ? 1 : 0;", "weighted quantile"],
   ["NB64 a weighted quantile does not interpolate between ranks", "qa/eval/noise-metrics.mjs", "    if (cum > hi) return a + (v[j] - a) * (pos - lo);", "    if (cum > hi) return a;", "weighted quantile"],
   ["NB65 a resample that draws a singer twice counts their cents once", "qa/eval/noise-metrics.mjs", "    for (const i of idx) m[i]++;", "    for (const i of idx) m[i] = 1;", "merged once"],
-  ["NB66 a gate breach names the values but not the tolerance or what to do next", "qa/eval/noise-benchmark.mjs", " committed, worse by more than ${(tol * 100).toFixed(1)} points. Fix the detector change, or re-measure in a PR of its own that says why (qa/eval/gate-guard.mjs).`;", " committed`;", "nightly gate"]
+  ["NB66 a gate breach names the values but not the tolerance or what to do next", "qa/eval/noise-benchmark.mjs", " committed, worse by more than ${(tol * 100).toFixed(1)} points. Fix the detector change, or re-measure in a PR of its own that says why (qa/eval/gate-guard.mjs).`;", " committed`;", "nightly gate"],
+  ["NB67 the card hides how well the unsuppressed takes matched their files", "qa/eval/noise-card.mjs", "matched their files at r ${al.offMinR.toFixed(3)} or more.`;", "matched their files.`;", "captures held"]
 ].map(([name, file, from, to, only]) => ({ name, file, from, to, cmd: node([`--test-name-pattern=${only}`, "tests/node/noise-benchmark.test.mjs"]) }));
 
 // The arms' verdicts and the gate's integrity (qa/eval/noise-arms.mjs, qa/eval/gate-guard.mjs): an arm without a go must
@@ -316,6 +317,8 @@ const ARMS_EVAL = [
   ["NA42 the share counts every block, sounding or not, so silence passes", "qa/eval/arms/chrome-ns.mjs", "    sounding++;\n", "", "matches the mixture nowhere"],
   ["NA43 a real take that keeps half its seconds is refused (the share set at all of them)", "qa/eval/arms/chrome-ns.mjs", "export const MIN_MATCHED_SHARE = 0.25;", "export const MIN_MATCHED_SHARE = 1;", "matches the mixture nowhere"],
   ["NA44 the capture's fault is no longer checked", "qa/eval/arms/chrome-ns.mjs", "  if (fault) throw new Error(`${file}:", "  if (false) throw new Error(`${file}:", "matches the mixture nowhere"],
+  ["NA45 a browser arm is judged though its unsuppressed takes do not match their files", "qa/eval/noise-arms.mjs", "  if (invalid) return { verdict: \"not judged\", failed: [invalid] };", "", "a verdict: go only when"],
+  ["NA46 a browser arm with no unsuppressed take passes the capture check", "qa/eval/noise-arms.mjs", "  if (a.offMinR >= OFF_MATCH_MIN) return null;", "  if (!(a.offMinR < OFF_MATCH_MIN)) return null;", "a verdict: go only when"],
   ["NA35 a block that matches nothing is called a slip", "qa/eval/arms/chrome-ns.mjs", "    if (r >= minR) matched.push({ sec: s / 48000, offset: lag - search });", "    matched.push({ sec: s / 48000, offset: lag - search });", "drops a 10 ms"],
   ["NA37 one block a pitch period off is called a slip", "qa/eval/arms/chrome-ns.mjs", "  return matched.filter((m, i) => (i > 0 && slipped(m, matched[i - 1])) || (i + 1 < matched.length && slipped(m, matched[i + 1])));", "  return matched.filter((m) => Math.abs(m.offset) > tol);", "drops a 10 ms"],
   ["NA36 the delay search reads y only as far as x is long", "qa/eval/arms/runtime.mjs", "  yr.set(y.subarray(0, Math.min(y.length, len + maxLag)));", "  yr.set(y.subarray(0, len));", "fake microphone"]

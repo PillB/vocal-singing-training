@@ -22,7 +22,7 @@ import { shippedDetector, readF0Csv } from "../../qa/eval/pitch-benchmark.mjs";
 import { prng, quantile } from "../../qa/eval/pitch-metrics.mjs";
 import { openRemoteZip, tarParser, cropWav, unwrap32, rewrapOffsets, buildCorpus, sha256, fetchTarMembers } from "../../qa/eval/corpus/fetch-corpus.mjs";
 import { reproBreaches, pyinRow } from "../../qa/eval/repro-check.mjs";
-import { cardSection, currentSection, bandsFile, CARD, BANDS_FILE, REPORT as CARD_REPORT, ARMS as ARMS_REGISTRY, FAMILY_NAMES } from "../../qa/eval/noise-card.mjs";
+import { cardSection, currentSection, bandsFile, captureNote, CARD, BANDS_FILE, REPORT as CARD_REPORT, ARMS as ARMS_REGISTRY, FAMILY_NAMES } from "../../qa/eval/noise-card.mjs";
 import { EventEmitter } from "node:events";
 import { Readable } from "node:stream";
 
@@ -642,6 +642,12 @@ test("band edges: the SNR where note accuracy falls 5 points under clean (amber)
   assert.equal(wrongFirst.red, 7.1, "8 % at 5 dB, 1 % at 10 dB: 5 % at 7.1 dB");
   assert.deepEqual(edgeSnr([{ snr: 0, v: 0.99 }, { snr: 10, v: 0.99 }], (v) => v >= 0.9), { below: 0 }, "never falls on the grid: below its lowest level");
   assert.equal(edgeSnr([{ snr: 0, v: 0.5 }, { snr: 10, v: 0.6 }], (v) => v >= 0.9), null, "fails even at the top");
+});
+
+test("the card says how a browser arm's captures held: retakes, recordings left out, and the unsuppressed match", () => {
+  const two = captureNote("Chrome's noise suppression", { captures: 784, retakes: 166, unverified: ["a.wav", "b.wav"], offMinR: 0.99912 });
+  assert.equal(two, "Chrome's noise suppression: 784 takes captured in real time, 166 taken again for a slip or a take that did not match its file; 2 recordings failed every take and are left out of both sides of the pairing. The unsuppressed takes of the clean recordings matched their files at r 0.999 or more.");
+  assert.match(captureNote("x", { captures: 10, retakes: 0, unverified: [], offMinR: 1 }), /taken again for a slip or a take that did not match its file; none left out\./);
 });
 
 test("Vocadito note files parse to onset, pitch and duration", () => {

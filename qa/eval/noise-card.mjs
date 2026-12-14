@@ -157,12 +157,19 @@ export function armsTable(report, registry) {
     const so = report.arms[a.id].secondOpinion;
     return `${a.name} as a second opinion: wrong share of measured notes in noise ${dcell(so.noiseNoteWrong)} points; clean notes still measured ${dcell(so.cleanCoverage)}.`;
   });
+  notes.push(...registry.arms.filter((a) => report.arms?.[a.id]?.method?.alignment).map((a) => captureNote(a.name, report.arms[a.id].method.alignment)));
   return [
     ...out,
     "",
     "Points are the arm minus the shipped detector, in percentage points. A tracker's columns are its use instead of the detector, read at each moment from frames centred there; its delay is its look-ahead, which the live use must wait for (40 ms bar).",
     ...(notes.length ? ["", ...notes] : [])
   ];
+}
+
+/** How a browser arm's captures held: takes taken again, recordings set aside, and how well the unsuppressed takes matched their files. */
+export function captureNote(name, al) {
+  const aside = al.unverified.length;
+  return `${name}: ${al.captures} takes captured in real time, ${al.retakes} taken again for a slip or a take that did not match its file; ${aside ? `${aside} recording${aside > 1 ? "s" : ""} failed every take and ${aside > 1 ? "are" : "is"} left out of both sides of the pairing` : "none left out"}. The unsuppressed takes of the clean recordings matched their files at r ${al.offMinR.toFixed(3)} or more.`;
 }
 
 /**

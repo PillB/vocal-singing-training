@@ -12,6 +12,8 @@
     // Where the open exercise came from: { view, catalog, track, id, y }
     exOrigin: null,
     structured: false,
+    // { exerciseId, flag: "pain" | "hoarse" } while a lesson's discomfort answer holds the routine (onClassRest)
+    restStop: null,
     timer: {
       remaining: 0,
       total: 0,
@@ -283,8 +285,22 @@
     if (state.pitchViz && freq) {
       state.pitchViz.setTargetFreq(freq);
     }
-    if (name && $("#chord-now")) $("#chord-now").textContent = name;
+    if (name) setChordNow(name);
   };
+
+  /**
+   * Write the chord badge in the stage corner. Before any chord sounds it holds
+   * the placeholder "—", which the is-empty class keeps out of sight (and out
+   * of the accessibility tree) while it still holds the badge's space, so the
+   * first chord does not shift the corner.
+   */
+  function setChordNow(text) {
+    const cn = $("#chord-now");
+    if (!cn) return;
+    const value = text || "—";
+    cn.textContent = value;
+    cn.classList.toggle("is-empty", value === "—");
+  }
 
   function ensureRangeAdapter() {
     if (state.rangeAdapter) return state.rangeAdapter;
@@ -544,16 +560,70 @@
     );
   }
 
+  /**
+   * Who gave a 1–5 slider its value in this take, in data-rated-by: "self"
+   * (the learner's own hand or keys), "tap" (a one-tap answer, rateFeel), or
+   * the microphone's estimators, "mode" (a mode's own measure), "game" (the
+   * pitch game's time in the band) and "picture" (the pitch picture's cents).
+   * A slider left at the form's 3 has none. It goes with the saved take
+   * (takeRatedBy), so the coach ranks the learner's ratings and the estimates
+   * apart and leaves out the rest (js/value-pulse.js weakestOf).
+   *
+   * An estimate never writes over the learner's own rating of the take: their
+   * correction stands (false, nothing written). It is only written from at
+   * least MIN_VOICED_MS of voice heard (gameEstimates, fillVizRatings).
+   */
+  function setMicRating(input, v, by) {
+    if (input.dataset.ratedBy === "self") return false;
+    input.value = String(v);
+    input.dataset.ratedBy = by;
+    input.dispatchEvent(new Event("input"));
+    return true;
+  }
+
+  /** The least voiced pitch an estimator must hear in a take before its reading is kept as an estimate. */
+  const MIN_VOICED_MS = 1000;
+
+  /** Who gave each 1–5 slider its value, for the saved take: { id: "self" | "tap" | "mode" | "game" | "picture" }. */
+  function takeRatedBy() {
+    const out = {};
+    $$('#metrics-form input[type="range"]').forEach((input) => {
+      if (input.dataset.ratedBy) out[input.name] = input.dataset.ratedBy;
+    });
+    return out;
+  }
+
+  /**
+   * A new take in the same open: every 1–5 slider goes back to the form's 3,
+   * rated by no one. The last take's estimates and answers do not describe
+   * it: a silent second take was saved with the first's estimate, as an
+   * estimate, and counted again toward the coach's three takes.
+   */
+  function clearTakeRatings() {
+    $$('#metrics-form input[type="range"]').forEach((input) => {
+      delete input.dataset.ratedBy;
+      delete input.dataset.measured;
+      input.value = input.defaultValue;
+      input.dispatchEvent(new Event("input"));
+    });
+    // A count and the effort answer are the take's too. A mode's count only ever rises (applyMetricPatches keeps
+    // the larger), so a silent second take was saved with the first take's count, e.g. 6 harmony notes heard.
+    $$('#metrics-form input[type="number"], #metrics-form select[data-self-report]').forEach((el) => {
+      el.value = el.tagName === "SELECT" ? "" : el.defaultValue;
+    });
+  }
+
   function applyMetricPatches(patches) {
     if (!patches) return;
     Object.entries(patches).forEach(([k, v]) => {
       const input = $(`#metrics-form [name="${k}"]`);
       if (!input || v == null) return;
       if (input.type === "range") {
-        input.value = String(v);
         // Measured by the mode: a one-tap rating leaves it alone.
-        input.dataset.measured = "1";
-        input.dispatchEvent(new Event("input"));
+        if (setMicRating(input, v, "mode")) input.dataset.measured = "1";
+      } else if (input.dataset.selfReport === "1") {
+        // The learner's own answer, given inside the lesson: the latest one stands.
+        input.value = String(v);
       } else {
         const cur = Number(input.value);
         if (!input.value || Number.isNaN(cur) || v > cur) input.value = v;
@@ -929,24 +999,62 @@
    * @param {HTMLElement} stage #highway-stage.
    */
   function stopUnderPage(stage) {
+    return stopOverhang(stage) > 0;
+  }
+
+  /** Px by which a take's Detener ends under the screen at rest (2 px of margin included); 0 when it is on it. */
+  function stopOverhang(stage) {
     const stop = document.getElementById("btn-practice-stop");
-    if (!stop || stop.hidden) return false;
+    if (!stop || stop.hidden) return 0;
     const b = stop.getBoundingClientRect();
-    if (b.height < 1) return false;
+    if (b.height < 1) return 0;
     const screen = restScreen();
     const restBottom = stageRestTop(stage, screen.vh) + (b.bottom - stage.getBoundingClientRect().top);
-    return restBottom > screen.bottom - 2;
+    return Math.max(0, restBottom - (screen.bottom - 2));
   }
 
   /**
-   * Hide the coach strip's cue when Detener would otherwise be under the page.
+   * Hide the coach strip's cue when Detener would otherwise be under the page;
+   * a class lesson's strip, whose cue is the lesson's live instruction and not
+   * a fixed sentence, scrolls inside the room that leaves Detener on it instead.
    * @param {HTMLElement} stage #highway-stage, just fitted.
-   * @returns {boolean} True when the cue was given up, so the stage must be fitted again.
+   * @returns {boolean} True when something was given up, so the stage must be fitted again.
    */
   function applyStageRelief(stage) {
-    if (!stopUnderPage(stage) || !cueOnStage()) return false;
-    stage.setAttribute("data-relief", "cue");
+    if (!stopUnderPage(stage)) return false;
+    if (cueOnStage()) {
+      stage.setAttribute("data-relief", "cue");
+      return true;
+    }
+    return relieveLessonStrip(stage);
+  }
+
+  /** The least a class lesson's strip keeps when it gives way: its title, step chips and a line of its cue. */
+  const STRIP_RELIEF_MIN = 96;
+
+  /**
+   * A class lesson's strip (css/scenes/class.css, data-relief "strip") given a
+   * height that ends Detener on the page: what it is over by, and no more. Its
+   * steps change the strip's height during the take (step 1's demo line, step
+   * 4's effort chips): at 375x629 in DejaVu Sans chord hold's strip grew from
+   * 127 to 316 px at Empezar and Detener ended 0.3 px under the page (CI,
+   * 2c6ab6e). Under STRIP_RELIEF_MIN the page scrolls instead, as a very small
+   * screen does for its lanes.
+   */
+  function relieveLessonStrip(stage) {
+    const coach = lessonStrip();
+    if (!coach) return false;
+    const cap = Math.floor(coach.getBoundingClientRect().height - stopOverhang(stage) - 1);
+    if (cap < STRIP_RELIEF_MIN) return false;
+    stage.style.setProperty("--coach-relief", `${cap}px`);
+    stage.setAttribute("data-relief", "strip");
     return true;
+  }
+
+  /** The coach strip while it holds a class lesson's panel, else null. */
+  function lessonStrip() {
+    const coach = document.getElementById("stage-coach");
+    return coach && !coach.hidden && coach.querySelector(".cls-panel") ? coach : null;
   }
 
   /** True while the coach strip's cue is on the stage, so there is something to give up. */
@@ -963,7 +1071,7 @@
    */
   function reliefDueMidTake() {
     const stage = document.getElementById("highway-stage");
-    if (!stage || stage.hasAttribute("data-relief") || !cueOnStage()) return false;
+    if (!stage || stage.hasAttribute("data-relief") || !(cueOnStage() || lessonStrip())) return false;
     return stopUnderPage(stage);
   }
 
@@ -1111,6 +1219,20 @@
    * Sets --rail-t (top rail's bottom edge) and --rail-h (bottom rail plus a gap)
    * on the stage. Returns true when either moved.
    */
+  /**
+   * The room between the coach strip's top and the bottom rail, for a strip
+   * that scrolls inside (a class lesson on a phone on its side,
+   * css/scenes/class.css --coach-max). A share of the height alone (52vh) ran
+   * under the two-row rail at 568x320 and left the effort boxes under Detener.
+   */
+  function capCoachAboveRail(stage, rail) {
+    const coach = document.getElementById("stage-coach");
+    if (!coach || coach.hidden || !rail) return;
+    const room = Math.floor(rail.getBoundingClientRect().top - coach.getBoundingClientRect().top - 6);
+    const v = `${Math.max(80, room)}px`;
+    if (stage.style.getPropertyValue("--coach-max") !== v) stage.style.setProperty("--coach-max", v);
+  }
+
   function syncStageInsets() {
     try {
       const stage = document.getElementById("highway-stage");
@@ -1127,6 +1249,7 @@
       });
       syncPictureInset(stage, sr, shown);
       const rail = document.getElementById("hud-bottom-rail");
+      capCoachAboveRail(stage, rail);
       const rh = Math.ceil(rail?.getBoundingClientRect().height || 0);
       // +12px gap so mode-focus bottom stays above rail top
       const clear = Math.max(72, rh + 12 + Math.min(12, getViewportMetrics().safeBottom));
@@ -1208,6 +1331,19 @@
 
 
   /**
+   * The guide's heading. A prepared routine can give a step less time than its
+   * own steps describe (diction's "the same page for 5 minutes" in a 1:45
+   * step), so there the heading says the time this routine gives it, which is
+   * the time on the clock beside it.
+   */
+  function stageGuideLabel() {
+    const total = state.timer.total;
+    const short = state.structured && !state.microSession && total > 0 && total < getExerciseTargetSec(state.exercise);
+    if (!short) return tt("ex.stageGuideLabel");
+    return tt("ex.stageGuideRoutine", { time: formatTime(total).replace(/^0(\d:)/, "$1") });
+  }
+
+  /**
    * The stage guide while practising: the step the clock has reached, "Ahora ·
    * paso 2 de 5", moving on as the time runs. The steps used to disappear at
    * Start and leave the middle of the stage empty. Idle, it lists the first
@@ -1235,7 +1371,7 @@
       $("#stage-now-k").textContent = live ? tt("ex.stageNow", { n: idx + 1, total: steps.length }) : "";
       $("#stage-now-t").textContent = live ? steps[idx] : "";
     }
-    $("#stage-guide-k").textContent = tt("ex.stageGuideLabel");
+    $("#stage-guide-k").textContent = stageGuideLabel();
     $("#btn-stage-guide-more").hidden = live;
     // Heading and list: fitStageGuide shows them idle, as room allows
     fitStageGuide();
@@ -1915,6 +2051,7 @@
 
   function setView(name) {
     const prev = state.view;
+    if (name !== "exercise") cancelPendingOpen();
     route.leftY = window.scrollY;
     // A restore belongs to the page it was started for.
     if (prev !== name && stopRestore) stopRestore();
@@ -1940,6 +2077,7 @@
     if (name !== "exercise") {
       document.body.classList.remove("practice-live");
       hideStepDone();
+      clearRestStop();
     }
     syncHeaderHeightVar();
     updateSessionBanner();
@@ -2182,11 +2320,11 @@
       const anchor = a.getAttribute("data-guide-anchor");
       a.href = anchor ? window.VTTour?.guideHref?.(anchor) || `guide.html#${anchor}` : clean;
     });
-    // privacy.html and terms.html hold both languages in one file as well: an
-    // English reader opens the English half, and switching back takes the
-    // anchor off again.
+    // privacy.html, terms.html and the Libro de Reclamaciones hold both
+    // languages in one file as well: an English reader opens the English half,
+    // and switching back takes the anchor off again.
     const english = window.VTI18n?.lang === "en";
-    for (const page of ["privacy.html", "terms.html"]) {
+    for (const page of ["privacy.html", "terms.html", "libro-de-reclamaciones.html"]) {
       $$(`a[href^="${page}"]`).forEach((a) => a.setAttribute("href", english ? `${page}#en` : page));
     }
     // The footer's two language links: the one for the language on screen is
@@ -2454,9 +2592,20 @@
    * a line too long for two phone lines ends at a sentence, a clause or a
    * word, never inside a word, a bracket or on a small word like "con".
    */
-  function exerciseSummary(ex) {
+  /**
+   * The row's source line: an exercise's own `summary` when it has one, else
+   * the teacher's "in short" line. Some of those are notes to oneself
+   * ("Metaphors book.", "find out who they are") that tell a newcomer
+   * nothing, so those exercises carry a plain summary in both languages.
+   */
+  function summarySource(ex) {
     const I = window.VTI18n;
-    let s = String((I?.exField ? I.exField(ex, "original") : ex.original) || "")
+    const field = (name) => (I?.exField ? I.exField(ex, name) : ex[name]) || "";
+    return String(field("summary") || field("original"));
+  }
+
+  function exerciseSummary(ex) {
+    let s = summarySource(ex)
       .replace(/\s+/g, " ")
       .trim();
     const lead = s.match(/^([^:.!?…]{2,48}):\s+(\S.*)$/);
@@ -2947,9 +3096,27 @@
     const sec = Math.round(getPracticedSec());
     if (sec < practiceCreditSec(ex)) return null;
     if (sp.entryId && sec <= (sp.creditedSec || 0)) return null;
-    let entry = null;
+    const entry = savePracticeEntry(ex, sp, sec);
+    if (!entry) return null;
+    const inserted = !sp.entryId;
+    const delta = Math.max(0, sec - (sp.creditedSec || 0));
+    sp.entryId = entry.id;
+    sp.creditedSec = sec;
+    notePractice(ex, source, sec, delta, inserted);
+    return entry;
+  }
+
+  /** The practised seconds told to the day, the analytics (a new entry only) and the daily loop. */
+  function notePractice(ex, source, sec, delta, inserted) {
+    const day = window.VTDays?.record?.({ exerciseId: ex.id, sec: delta, bump: inserted, source });
+    if (inserted) trackPracticeRecorded(ex, source, sec, day);
+    window.VTLoop?.onPractice?.({ exerciseId: ex.id, source, day, structured: !!state.structured });
+  }
+
+  /** The automatic practice entry for this take, new or grown; null when storage refuses it. */
+  function savePracticeEntry(ex, sp, sec) {
     try {
-      entry = VTStorage.saveExerciseResult(ex.id, {
+      return VTStorage.saveExerciseResult(ex.id, {
         replaceId: sp.entryId,
         metrics: {},
         score: null,
@@ -2961,27 +3128,23 @@
       console.warn("[VT] practice record", e);
       return null;
     }
-    const inserted = !sp.entryId;
-    const delta = Math.max(0, sec - (sp.creditedSec || 0));
-    sp.entryId = entry.id;
-    sp.creditedSec = sec;
-    const day = window.VTDays?.record?.({ exerciseId: ex.id, sec: delta, bump: inserted, source });
-    if (inserted) {
-      try {
-        window.VTAnalytics?.track?.("practice_recorded", {
-          exerciseId: ex.id,
-          source,
-          durationSec: sec,
-          structured: !!state.structured,
-          micro: !!state.microSession,
-          firstOfDay: !!day?.becameDay
-        });
-      } catch {
-        /* ignore */
-      }
+  }
+
+  /** A practised step, counted once; never a voice-type plan's step (inVoicePlan). */
+  function trackPracticeRecorded(ex, source, sec, day) {
+    if (inVoicePlan()) return;
+    try {
+      window.VTAnalytics?.track?.("practice_recorded", {
+        exerciseId: ex.id,
+        source,
+        durationSec: sec,
+        structured: !!state.structured,
+        micro: !!state.microSession,
+        firstOfDay: !!day?.becameDay
+      });
+    } catch {
+      /* ignore */
     }
-    window.VTLoop?.onPractice?.({ exerciseId: ex.id, source, day, structured: !!state.structured });
-    return entry;
   }
 
   /**
@@ -3133,7 +3296,93 @@
     return keptOk ? kept : null;
   }
 
+  /**
+   * The exercise runtime (js/runtime-loader.js: the modes, their scenes, the
+   * pitch visualizer) is not part of the first load. An exercise opened before
+   * it has arrived opens once it has: the open is taken down as it was asked
+   * for (which page it came from, a 5-minute micro session, a tour stop or an
+   * address that must not be written), the page says it is loading, and the
+   * last open asked for wins. Going to another page meanwhile cancels it.
+   * Start is never on screen before the runtime that answers it.
+   */
+  let openToken = 0;
+  let openPending = null;
+
+  /** The open's context as it was when it was asked for, taken from the shared flags. */
+  function captureOpen() {
+    const ctx = { reopening: route.reopening, ready: route.ready, silent: route.silent > 0, catalog: openingFromCatalog, micro: state.pendingMicro };
+    openingFromCatalog = false;
+    state.pendingMicro = false;
+    return ctx;
+  }
+
+  /** Run `fn` with the flags an open reads put back as they were when it was asked for. */
+  function withOpenContext(ctx, fn) {
+    const was = { reopening: route.reopening, ready: route.ready };
+    route.reopening = ctx.reopening;
+    route.ready = ctx.ready;
+    if (ctx.silent) route.silent += 1;
+    openingFromCatalog = ctx.catalog;
+    state.pendingMicro = ctx.micro;
+    try {
+      fn();
+    } finally {
+      route.reopening = was.reopening;
+      route.ready = was.ready;
+      if (ctx.silent) route.silent -= 1;
+    }
+  }
+
+  /** The page says an exercise is on its way, after a moment (a cached runtime never shows it). */
+  function runtimeLoading(on) {
+    clearTimeout(runtimeLoading._t);
+    document.body.toggleAttribute("data-runtime-loading", on);
+    if (on) runtimeLoading._t = setTimeout(() => toast(tt("toast.runtimeLoading"), { durationMs: 8000 }), 300);
+    else if ($("#toast")?.textContent === tt("toast.runtimeLoading")) hideToast();
+  }
+
+  /** Forget an open still waiting for the runtime: another page was asked for. */
+  function cancelPendingOpen() {
+    if (!openPending) return;
+    openToken += 1;
+    openPending = null;
+    runtimeLoading(false);
+  }
+
   function forceOpenExercise(id, fromStructured) {
+    const R = window.VTRuntime;
+    if (!findExercise(id) || !R || R.ready()) {
+      // An older open still waiting would land after this one (the runtime has
+      // run, its load event is a task away): this one is the last asked for.
+      cancelPendingOpen();
+      return openExerciseNow(id, fromStructured);
+    }
+    const ctx = captureOpen();
+    const token = ++openToken;
+    runtimeLoading(true);
+    const settle = () => {
+      if (token !== openToken) return;
+      openPending = null;
+      runtimeLoading(false);
+    };
+    openPending = R.load().then(
+      () => {
+        if (token !== openToken) return;
+        settle();
+        withOpenContext(ctx, () => openExerciseNow(id, fromStructured));
+      },
+      (err) => {
+        if (token !== openToken) return;
+        settle();
+        console.warn("[VT] exercise runtime", err);
+        // A deploy since the page was opened: a reload brings the runtime of its build
+        toast(tt(err?.code === "skew" ? "toast.runtimeUpdated" : "toast.runtimeFailed"), { kept: true });
+      }
+    );
+    return openPending;
+  }
+
+  function openExerciseNow(id, fromStructured) {
     const ex = findExercise(id);
     if (!ex) return;
     // Whatever was running is kept before it is torn down.
@@ -3145,6 +3394,7 @@
     state.pendingMicro = false;
     stopPractice(true);
     hideStepDone();
+    clearRestStop();
     setExerciseEnded(false);
     state.pitchHeard = false;
     // Where this exercise was opened from, so the way back can name it and
@@ -3236,9 +3486,9 @@
       } else if (name === "exercise") {
         const id = tourExerciseId();
         if (id && !(state.view === "exercise" && state.exercise?.id === id)) {
-          forceOpenExercise(id, false);
-          // The stage sizes itself over the next frames (fitStageBelowContent at 80ms).
-          done = new Promise((r) => setTimeout(r, 160));
+          // Opened at once, or once the exercise runtime has arrived. Then the
+          // stage sizes itself over the next frames (fitStageBelowContent at 80ms).
+          done = Promise.resolve(forceOpenExercise(id, false)).then(() => new Promise((r) => setTimeout(r, 160)));
         }
       } else if (state.view !== "home") {
         setView("home");
@@ -3402,7 +3652,7 @@
   function renderExerciseAfresh() {
     if (state.exercise) {
       // The last exercise's chord or note is not this one's
-      if ($("#chord-now")) $("#chord-now").textContent = "—";
+      setChordNow("—");
       // A microphone notice put away on the last visit shows again on this one
       state.micBlockedClosed = false;
     }
@@ -3768,7 +4018,7 @@
   /** The exercise's status pill, Start and panel toggles, saying what is true now (relabelExercise). */
   function relabelExerciseToggles() {
     const pill = $("#practice-status");
-    if (pill) pill.textContent = tt(state.practiceLive ? "practice.live" : "practice.ready");
+    if (pill) pill.textContent = practicePillText();
     const start = $("#btn-practice-start");
     if (start) start.textContent = tt(document.body.classList.contains("ex-ended") ? "practice.again" : "practice.start");
     const guideBtn = $("#btn-toggle-guide");
@@ -3832,6 +4082,7 @@
     relabelExerciseToggles();
     relabelTakeButtons();
     paintRating();
+    renderRestStop();
     // A saved take's score card: the same numbers, worked out again for their words.
     const r = state.rate;
     if (r.result && r.scored && !$("#score-result")?.hidden) {
@@ -4205,12 +4456,9 @@
 
   function showChordNow(ch, one, noteName) {
     if (one && noteName) {
-      $("#chord-now").textContent = `${ch.name || ""} · ${dualNoteLabel(noteName)}`.replace(
-        /^ · /,
-        ""
-      );
+      setChordNow(`${ch.name || ""} · ${dualNoteLabel(noteName)}`.replace(/^ · /, ""));
     } else {
-      $("#chord-now").textContent = ch.name || "—";
+      setChordNow(ch.name || "—");
     }
   }
 
@@ -4386,13 +4634,32 @@
         /* piano optional */
       }
     }
-    // fill accuracy metric from game
+    fillGameAccuracy();
+  }
+
+  /** The challenge's hit rate on the accuracy slider, as the microphone's estimate (2–5), once the game has heard enough. */
+  function fillGameAccuracy() {
     const accInput = $('#metrics-form [name="accuracy"]');
-    if (accInput && accInput.type === "range" && state.pitchGame && !getProfile(state.exercise)?.ownsMetrics) {
-      const pct = state.pitchGame.accuracyPct();
-      accInput.value = pct >= 80 ? 5 : pct >= 60 ? 4 : pct >= 40 ? 3 : 2;
-      accInput.dispatchEvent(new Event("input"));
-    }
+    if (!accInput || accInput.type !== "range" || !gameEstimates()) return;
+    setMicRating(accInput, floorRating(state.pitchGame.accuracyPct(), [80, 60, 40]), "game");
+  }
+
+  /**
+   * Whether the pitch game's readings may be kept as estimates: it heard at
+   * least MIN_VOICED_MS of voice this take, and the mode does not measure
+   * pitch itself. A silent or refused microphone was saved as 2/5, and a note
+   * locks after 0.8 s in the band.
+   * @param {number} [heardMs] the take's voice heard: the live game's, or at save the rated take's (state.rate.pitch)
+   */
+  function gameEstimates(heardMs = state.pitchGame?.totalMs) {
+    if (!state.pitchGame || modeMeasuresPitch()) return false;
+    return heardMs >= MIN_VOICED_MS;
+  }
+
+  /** The pitch game's share or run on 2–5: 5 at or past the first floor, one less under each, 2 under the last. */
+  function floorRating(x, floors) {
+    const i = floors.findIndex((floor) => x >= floor);
+    return i < 0 ? 2 : 5 - i;
   }
 
   /** Human label for practice mode ids (toasts / chips — never show camelCase). */
@@ -4441,7 +4708,13 @@
     vowelLadder: ["Cinco vocales", "Five vowels"],
     resonanceZone: ["Zonas de resonancia", "Resonance zones"],
     placementAB: ["Comparar colocaciones", "Placement compare"],
-    trillSolfege: ["Solfeo en trino de labios", "Lip-trill solfège"]
+    trillSolfege: ["Solfeo en trino de labios", "Lip-trill solfège"],
+    classScale: ["Escalas con M", "M scales"],
+    melodyMemory: ["Memoria melódica", "Melody memory"],
+    chordHold: ["Mantener la nota en el acorde", "Hold your note in the chord"],
+    harmonyLine: ["Armonizar la frase", "Harmonise the phrase"],
+    vowelBridge: ["De I a A", "I to A"],
+    twangCompare: ["Twang con ney y hey", "Twang on ney and hey"]
   };
 
   function modeDisplayName(modeId) {
@@ -4456,6 +4729,8 @@
   function setPracticeUI(live) {
     const wasLive = !!state.practiceLive;
     state.practiceLive = live;
+    // Set again by runLiveTake when this take goes on without the microphone it asked for.
+    state.liveWithoutMic = false;
     syncPracticeBodyState(live);
     if (live) {
       state.practiceStarting = false;
@@ -4499,6 +4774,16 @@
     }
   }
 
+  /**
+   * The status pill's word. A take that asked for the microphone and runs
+   * without it (refused or missing: the clock or the piano go on, VG-40) said
+   * "En vivo", which reads as "listening"; it says "Sin micrófono" instead.
+   */
+  function practicePillText() {
+    if (!state.practiceLive) return tt("practice.ready");
+    return tt(state.liveWithoutMic ? "practice.liveNoMic" : "practice.live");
+  }
+
   /** Start and Stop, and the status pill, for a take that is or is not running. */
   function paintPracticeControls(live) {
     const start = $("#btn-practice-start");
@@ -4511,8 +4796,9 @@
     if (stop) stop.hidden = !live;
     const pill = $("#practice-status");
     if (pill) {
-      pill.textContent = live ? tt("practice.live") : tt("practice.ready");
+      pill.textContent = practicePillText();
       pill.classList.toggle("live", live);
+      pill.classList.toggle("no-mic", live && !!state.liveWithoutMic);
       // "Tiempo" labels the clock: an exercise with no clock has nothing to label
       pill.hidden = !live && !(state.timer.total > 0);
     }
@@ -4585,7 +4871,8 @@
    * Modes that open on silent steps and sound their own reference note at the
    * first step that needs one: s19 (openSpace) and the guided voice drills.
    */
-  const OWN_REFERENCE_MODES = ["openSpace", "voiceDrill"];
+  // The class-2 lessons (js/modes/) play their own demo, step by step.
+  const OWN_REFERENCE_MODES = ["openSpace", "voiceDrill", "classScale", "melodyMemory", "chordHold", "harmonyLine", "vowelBridge", "twangCompare"];
 
   /**
    * Whether Empezar itself starts the piano: an exercise that wants sound,
@@ -4782,6 +5069,7 @@
       resetRating();
       const scored = $("#score-result");
       if (scored) scored.hidden = true;
+      clearTakeRatings();
       return true;
     }
     return false;
@@ -4867,6 +5155,8 @@
   async function startPractice() {
     const ex = state.exercise;
     if (!ex || state.practiceLive || state.practiceStarting) return;
+    // A Start would resume the paused routine on a voice that hurts (resumeRoutineOnStart)
+    if (state.restStop) return showRestStop();
     hideStepDone();
     setExerciseEnded(false);
     pauseTakePlayers();
@@ -4895,7 +5185,7 @@
       if (plan.wantPiano) await unlockPianoForStart();
       if (!stillThisStart()) return;
 
-      mountModeForStart(profile);
+      mountModeForStart(ex, profile);
       const take = wireEngineForTake(ex, profile);
       if (profile.showPitch) preparePitchForTake(ex, profile);
 
@@ -4957,14 +5247,28 @@
     return true;
   }
 
+  /**
+   * True while a step of a voice-type plan is open (docs/66 §8). The plan's steps, their timers and their number
+   * would each say which plan ran, so which band the test measured, and the changing voice's plan that the singer
+   * is under 16 or on hormone treatment: its per-step events are not sent, and a once-only event (the first win, a
+   * blocked microphone) says "voice-plan" instead of the step.
+   */
+  function inVoicePlan() {
+    if (!state.structured) return false;
+    const id = VTSession.get()?.set;
+    return !!id && window.VTSets?.resolve?.(id)?.kind === "voice";
+  }
+
   /** The practice_start event, and the trial's first practice once per browser. */
   function trackPracticeStart(ex, profile) {
     try {
-      window.VTAnalytics?.track?.("practice_start", {
-        exerciseId: ex.id,
-        mode: profile.mode,
-        micro: !!state.microSession
-      });
+      if (!inVoicePlan()) {
+        window.VTAnalytics?.track?.("practice_start", {
+          exerciseId: ex.id,
+          mode: profile.mode,
+          micro: !!state.microSession
+        });
+      }
       trackTrialFirstPractice();
     } catch {
       /* ignore */
@@ -5037,7 +5341,7 @@
   }
 
   /** Fresh mode instance every Start (reviews: restart must reset phases/reps) */
-  function mountModeForStart(profile) {
+  function mountModeForStart(ex, profile) {
     if (state.modeInstance) {
       try {
         state.modeInstance.unmount();
@@ -5048,7 +5352,8 @@
     const mountTarget = modeMountTarget(profile);
     if (mountTarget && window.VTPracticeModes) {
       state.modeInstance = VTPracticeModes.get(profile.mode);
-      state.modeInstance.mount(mountTarget, profile);
+      // The exercise's id, for the class lessons' own start and finish events (js/modes/class-kit.js)
+      state.modeInstance.mount(mountTarget, profile, ex.id);
       state.modeInstance.onStart();
     }
   }
@@ -5240,6 +5545,11 @@
       await VTPiano.resume?.();
       await VTPiano.ensure();
       if (VTPiano.ctx?.state !== "running") await VTPiano.unlock?.();
+      // A mode that sounds its own reference at its own step (OWN_REFERENCE_MODES)
+      // plays nothing now by design: the piano is ready when its output runs.
+      // It used to fall through to the silent-start recovery and say "the piano
+      // could not start" on every Start of s19, s28 and the class lessons.
+      if (!soundsOnStart(ex, profile)) return VTPiano.ctx?.state === "running";
       const soundOk = await startExerciseSound(ex, profile, current);
       // If still silent (suspended/closed/no voices), recover + replay
       return soundStillSilent(soundOk) ? await replaySound(ex, profile, current) : soundOk;
@@ -5340,8 +5650,11 @@
     // and a guided step could never end (VG-40).
     const clockRuns = !!(ex.audio.timer && state.timer.total > 0);
     if (clockRuns) startTimer();
-    if ((needsMic || wantRecord) && !micOk) showMicBlocked(true, { piano: soundOk, clock: clockRuns });
-    else hideMicBlocked();
+    if ((needsMic || wantRecord) && !micOk) {
+      state.liveWithoutMic = true;
+      paintPracticeControls(true);
+      showMicBlocked(true, { piano: soundOk, clock: clockRuns });
+    } else hideMicBlocked();
 
     // Keep piano awake while practicing (tab blur / OS audio policies)
     if (wantPiano && soundOk) keepPianoAwake(ex, profile);
@@ -5501,7 +5814,7 @@
     };
     box.hidden = false;
     try {
-      window.VTAnalytics?.track?.("mic_blocked", { exerciseId: state.exercise?.id, canRun: !!canRun });
+      window.VTAnalytics?.track?.("mic_blocked", { exerciseId: inVoicePlan() ? "voice-plan" : state.exercise?.id, canRun: !!canRun });
     } catch {
       /* ignore */
     }
@@ -5849,7 +6162,8 @@
     // The step-done card over the stage names the next step itself; a second
     // "Siguiente ejercicio" at the foot of the page read as another way on.
     const doneShowing = $("#step-done") ? !$("#step-done").hidden : false;
-    if (nav) nav.hidden = !state.structured || doneShowing || (!!state.metricsOpen && !rateQuiet());
+    // Nor while the rest card stands: the routine is paused, there is no next exercise to offer
+    if (nav) nav.hidden = !state.structured || doneShowing || !!state.restStop || (!!state.metricsOpen && !rateQuiet());
   }
 
   /**
@@ -5909,9 +6223,20 @@
   }
 
   /**
-   * One tap: set the self-rated sliders (not the ones a mode measured) and
-   * save through the same path as the form. Tapping another answer later
-   * re-rates the same take.
+   * Whether a one-tap answer writes this slider: only one nobody else has
+   * rated this take. The tap says how the whole take felt; the learner's own
+   * rating of one skill, or the microphone's estimate of it, says more about
+   * that skill and stands.
+   */
+  function answeredByTap(input) {
+    const by = input.dataset.ratedBy;
+    return !by || by === "tap";
+  }
+
+  /**
+   * One tap: set the sliders nobody else rated (answeredByTap) and save
+   * through the same path as the form. Tapping another answer later re-rates
+   * the same take.
    * @param {"easy"|"ok"|"hard"} feel
    */
   function rateFeel(feel) {
@@ -5920,8 +6245,9 @@
     // Rejected taps must not silently change the score sliders either.
     if (!canSaveRatedTake()) return;
     $$('#metrics-form input[type="range"]').forEach((input) => {
-      if (input.dataset.measured === "1") return;
+      if (input.dataset.measured === "1" || !answeredByTap(input)) return;
       input.value = String(v);
+      input.dataset.ratedBy = "tap";
       input.dispatchEvent(new Event("input"));
     });
     completeExercise({ feel });
@@ -6215,23 +6541,42 @@
   function stopPitchViz() {
     if (state.pitchViz && state.pitchRunning) {
       const snap = state.pitchViz.getSnapshotMetrics?.();
-      if (snap) {
-        const accInput = $('#metrics-form [name="accuracy"]');
-        const precInput = $('#metrics-form [name="precision"]');
-        if (accInput && accInput.type === "range") {
-          const a = Math.abs(snap.accuracyCents || 0);
-          accInput.value = a <= 20 ? 5 : a <= 40 ? 4 : a <= 70 ? 3 : a <= 100 ? 2 : 1;
-          accInput.dispatchEvent(new Event("input"));
-        }
-        if (precInput && precInput.type === "range") {
-          const p = snap.precisionCents || 50;
-          precInput.value = p <= 25 ? 5 : p <= 45 ? 4 : p <= 70 ? 3 : p <= 100 ? 2 : 1;
-          precInput.dispatchEvent(new Event("input"));
-        }
-      }
+      if (snap) fillVizRatings(snap);
       state.pitchViz.stop();
     }
     state.pitchRunning = false;
+  }
+
+  /**
+   * Whether the open exercise's mode measures accuracy and precision itself
+   * (ownsMetrics: the pitch match's cents at each locked note). The picture's
+   * and the game's estimates are then never written on those sliders: the game's
+   * time in the band replaced the mode's measure at every save.
+   */
+  function modeMeasuresPitch() {
+    return !!getProfile(state.exercise)?.ownsMetrics;
+  }
+
+  /** 5 at or under the first band's top, one less for each band above it, 1 past the last. */
+  function centsRating(cents, tops) {
+    const i = tops.findIndex((top) => cents <= top);
+    return i < 0 ? 1 : 5 - i;
+  }
+
+  /**
+   * The pitch picture's mean offset and spread on the accuracy and precision
+   * sliders: the microphone's estimate (1–5). Not where the mode measures those
+   * itself (modeMeasuresPitch), and not from under MIN_VOICED_MS of voice in
+   * this take, the game's floor: its idle 0 cents read as 5/5, and one voiced
+   * frame's spread (8 cents) as 5/5 too. The reading is of its last 48 voiced
+   * frames (js/pitch-visualizer.js), not of the whole take.
+   */
+  function fillVizRatings(snap) {
+    if (!(snap.voicedMs >= MIN_VOICED_MS) || modeMeasuresPitch()) return;
+    const accInput = $('#metrics-form [name="accuracy"]');
+    const precInput = $('#metrics-form [name="precision"]');
+    if (accInput && accInput.type === "range") setMicRating(accInput, centsRating(Math.abs(snap.accuracyCents || 0), [20, 40, 70, 100]), "picture");
+    if (precInput && precInput.type === "range") setMicRating(precInput, centsRating(snap.precisionCents || 50, [25, 45, 70, 100]), "picture");
   }
 
   function metricLabel(m) {
@@ -6342,7 +6687,9 @@
       const field = document.createElement("div");
       field.className = "field";
       const lab = metricLabel(m);
-      if (m.type === "scale") {
+      if (m.selfReport) {
+        selfReportField(field, m, lab);
+      } else if (m.type === "scale") {
         field.innerHTML = `
           <label for="m-${m.id}">${lab} (1–${m.max || 5})</label>
           <input type="range" id="m-${m.id}" name="${m.id}" min="${m.min || 1}" max="${m.max || 5}" value="3" />
@@ -6380,10 +6727,29 @@
 
     $$('input[type="range"]', form).forEach((r) => {
       const span = $(`.scale-val[data-for="${r.name}"]`, form);
-      r.addEventListener("input", () => {
+      r.addEventListener("input", (e) => {
         if (span) span.textContent = r.value;
+        // Moved by the learner's own hand or keys: their rating of this take, which no estimate writes over
+        if (e.isTrusted) r.dataset.ratedBy = "self";
       });
     });
+  }
+
+  /**
+   * An answer only the learner gives (effort felt, 0–10): a list that starts
+   * unanswered, so a one-tap rating (rateFeel moves range sliders only) never
+   * answers it for them, and the score never counts it (VTMetrics).
+   */
+  function selfReportField(field, m, lab) {
+    const min = m.min == null ? 0 : m.min;
+    const max = m.max == null ? 10 : m.max;
+    const opts = [`<option value="">${escapeHtml(tt("metrics.selfReportPick"))}</option>`];
+    for (let v = min; v <= max; v++) opts.push(`<option value="${v}">${v}</option>`);
+    field.classList.add("field-self");
+    field.innerHTML = `
+      <label for="m-${m.id}">${lab}</label>
+      <select id="m-${m.id}" name="${m.id}" data-self-report="1">${opts.join("")}</select>
+    `;
   }
 
   function collectMetrics() {
@@ -6406,25 +6772,20 @@
   }
 
   /**
-   * Pitch game → self-scores, from the rated take's own game as its Stop kept it: the live game is the next
-   * Start's, reset before it knew its take would go live (red team round 2 of QA-86).
+   * The pitch game's time in the band and its longest run on the accuracy and
+   * precision sliders, at save: the microphone's estimate (2–5), from the rated
+   * take's own game as its Stop kept it (the live game is the next Start's,
+   * reset before it knew its take would go live: red team round 2 of QA-86).
+   * Only once it has heard enough, where the mode does not measure pitch itself
+   * (gameEstimates), and never over the learner's own rating (setMicRating).
    */
   function fillPitchGameScores() {
     const snap = state.rate.pitch;
-    if (snap && state.exercise?.audio?.pitchViz) {
-      const accInput = $('#metrics-form [name="accuracy"]');
-      const precInput = $('#metrics-form [name="precision"]');
-      if (accInput && accInput.type === "range") {
-        accInput.value =
-          snap.accuracyPct >= 80 ? 5 : snap.accuracyPct >= 60 ? 4 : snap.accuracyPct >= 40 ? 3 : 2;
-        accInput.dispatchEvent(new Event("input"));
-      }
-      if (precInput && precInput.type === "range") {
-        precInput.value =
-          snap.maxCombo >= 40 ? 5 : snap.maxCombo >= 20 ? 4 : snap.maxCombo >= 10 ? 3 : 2;
-        precInput.dispatchEvent(new Event("input"));
-      }
-    }
+    if (!snap || !state.exercise?.audio?.pitchViz || !gameEstimates(snap.heardMs)) return;
+    const accInput = $('#metrics-form [name="accuracy"]');
+    const precInput = $('#metrics-form [name="precision"]');
+    if (accInput && accInput.type === "range") setMicRating(accInput, floorRating(snap.accuracyPct, [80, 60, 40]), "game");
+    if (precInput && precInput.type === "range") setMicRating(precInput, floorRating(snap.maxCombo, [40, 20, 10]), "game");
   }
 
   /**
@@ -6458,7 +6819,7 @@
         : state.timer.total > 0
           ? state.timer.total - state.timer.remaining
           : 0;
-    return { values, notes, scored, result, elapsed };
+    return { values, notes, scored, result, elapsed, ratedBy: takeRatedBy() };
   }
 
   /**
@@ -6466,7 +6827,7 @@
    * before: whether this open had saved it already, the score to compare
    * with, the day's record and whether it is the first rated take.
    */
-  function storeRatedTake(ex, { values, notes, result, elapsed }) {
+  function storeRatedTake(ex, { values, notes, result, elapsed, ratedBy }) {
     // A take this open already recorded automatically is the same take: rate
     // it in place rather than adding a second one.
     const sp = state.sessionPractice;
@@ -6478,6 +6839,8 @@
     const savedEntry = VTStorage.saveExerciseResult(ex.id, {
       replaceId: sp.entryId,
       metrics: values,
+      // Who gave each 1–5 rating: the learner, a one-tap answer or the microphone
+      ratedBy,
       score: result.score,
       notes,
       durationSec: elapsed
@@ -6511,8 +6874,20 @@
       structured: !!state.structured
     });
     // One take is one save: a changed answer re-rates it without counting it again.
+    if (!wasSaved) trackRatedTake(ex, opts, result, elapsed, isFirstWin);
+    renderValuePulse();
+    // Success → soft moment (first_win prioritized via sessions===1). Never in
+    // the middle of a guided routine: the reward there is the next step.
+    if (!state.structured && !wasSaved) {
+      setTimeout(() => showValueMoment(isFirstWin ? "first_save" : undefined), 600);
+    }
+  }
+
+  /** A first save of a take, and the first win; a voice-type plan's step is not named (inVoicePlan). */
+  function trackRatedTake(ex, opts, result, elapsed, isFirstWin) {
+    const plan = inVoicePlan();
     try {
-      if (!wasSaved) {
+      if (!plan) {
         window.VTAnalytics?.track?.("session_save", {
           exerciseId: ex.id,
           score: result.score,
@@ -6520,16 +6895,28 @@
           firstWin: isFirstWin,
           feel: opts.feel || "details"
         });
-        if (isFirstWin) window.VTAnalytics?.track?.("first_win", { exerciseId: ex.id });
       }
+      if (isFirstWin) window.VTAnalytics?.track?.("first_win", { exerciseId: plan ? "voice-plan" : ex.id });
     } catch {
       /* ignore */
     }
-    renderValuePulse();
-    // Success → soft moment (first_win prioritized via sessions===1). Never in
-    // the middle of a guided routine: the reward there is the next step.
-    if (!state.structured && !wasSaved) {
-      setTimeout(() => showValueMoment(isFirstWin ? "first_save" : undefined), 600);
+  }
+
+  /**
+   * A class lesson's effort answer as the saved rating holds it, for its
+   * lesson_complete (js/modes/class-kit.js formRated sends it once per take,
+   * and only for a take that reached step 4): the answer carried from the
+   * lesson's chips, or one first given in the form after Stop. An unanswered
+   * list ("") is no answer, never a 0.
+   */
+  function reportLessonRated(ex, values) {
+    const m = (ex.metrics || []).find((x) => x.selfReport);
+    const raw = m ? values[m.id] : "";
+    if (raw === "" || raw == null) return;
+    try {
+      window.VTClassKit?.formRated?.(state.modeInstance, ex.id, Number(raw));
+    } catch {
+      /* analytics must never stop a save */
     }
   }
 
@@ -6594,6 +6981,11 @@
   function completeExercise(opts = {}) {
     const ex = state.exercise;
     if (!ex) return;
+    // A take that hurt is not scored: the rest card stands instead (onClassRest)
+    if (state.restStop) {
+      toast(tt("rest.noScore"));
+      return showRestStop();
+    }
     // A self-rating describes a real attempt; merely opening this screen must
     // never create a completed session, perfect score, streak day or first-win.
     // The same threshold already guards the unrated auto-save path. Checking
@@ -6608,6 +7000,7 @@
     const rating = rateTake(ex);
     const kept = storeRatedTake(ex, rating);
     announceRatedTake(ex, opts, rating, kept);
+    reportLessonRated(ex, rating.values);
 
     state.sessionPractice.saved = true;
     state.microSession = false;
@@ -6841,7 +7234,7 @@
     const a = document.activeElement;
     if (!(a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))) $("#btn-step-done-next")?.focus();
     try {
-      window.VTAnalytics?.track?.("step_done_shown", { exerciseId: state.exercise?.id, mic: !!micWasOn });
+      if (!inVoicePlan()) window.VTAnalytics?.track?.("step_done_shown", { exerciseId: state.exercise?.id, mic: !!micWasOn });
     } catch {
       /* ignore */
     }
@@ -6860,10 +7253,145 @@
 
   function stepDoneChoice(choice) {
     try {
-      window.VTAnalytics?.track?.("step_done_choice", { exerciseId: state.exercise?.id, choice });
+      if (!inVoicePlan()) window.VTAnalytics?.track?.("step_done_choice", { exerciseId: state.exercise?.id, choice });
     } catch {
       /* ignore */
     }
+  }
+
+  /* —— Rest stop: a class lesson's pain or hoarse box ends the routine here ——
+   * The lesson's step 4 asks about discomfort (js/modes/class-kit.js); a tick
+   * says "vt:class-rest". Inside a routine the next exercise must not open on
+   * a voice that hurts (NIDCD voice care; AAO-HNS hoarseness guideline): the
+   * take stops, the routine is paused in storage (a reload does not move it
+   * on), and the stage says why and what to do. The take is not scored;
+   * the minutes sung before it are kept, as every way out of a step keeps
+   * them (recordPracticeIfDue). Outside a routine the lesson's own advice
+   * line says to stop, and nothing else changes (docs/65 section 4).
+   */
+  function onClassRest(e) {
+    const flag = e?.detail?.flag;
+    if (flag !== "pain" && flag !== "hoarse") return;
+    const ex = state.exercise;
+    if (!state.structured || !ex || state.restStop) return;
+    if (VTSession.currentExerciseId() !== ex.id) return;
+    recordPracticeIfDue("guided_end");
+    stopPractice(true);
+    VTPiano.stopAll();
+    hideStepDone();
+    VTSession.pause();
+    state.restStop = { exerciseId: ex.id, flag };
+    updateSessionBanner();
+    showRestStop();
+  }
+
+  /** Watches the stage while the rest card is up (keepRestCardShown). */
+  let restStageWatch = null;
+
+  /** The rest card over the stage, made once (it shares the step-done card's frame). */
+  function restStopBox() {
+    let box = $("#rest-stop");
+    if (box) return box;
+    const stage = $("#highway-stage");
+    if (!stage) return null;
+    box = document.createElement("div");
+    box.id = "rest-stop";
+    box.className = "step-done rest-stop";
+    box.setAttribute("role", "group");
+    box.setAttribute("aria-labelledby", "rest-stop-t");
+    box.hidden = true;
+    box.innerHTML = `<div class="step-done-card">
+        <p class="step-done-k" id="rest-stop-k"></p>
+        <p class="step-done-t" id="rest-stop-t"></p>
+        <p class="rest-stop-why" id="rest-stop-why"></p>
+        <p class="step-done-sub" id="rest-stop-sub"></p>
+        <button type="button" class="btn btn-practice step-done-next" id="btn-rest-end" aria-describedby="rest-stop-why"></button>
+        <div class="step-done-row"><button type="button" class="btn btn-ghost" id="btn-rest-undo"></button></div>
+      </div>`;
+    stage.appendChild(box);
+    box.querySelector("#btn-rest-end").addEventListener("click", endForRest);
+    box.querySelector("#btn-rest-undo").addEventListener("click", undoRestStop);
+    return box;
+  }
+
+  /** Write the rest card in the page's language now (a language switch calls it again). */
+  function renderRestStop() {
+    const r = state.restStop;
+    const box = $("#rest-stop");
+    if (!r || !box) return;
+    const s = VTSession.get();
+    const n = s ? Math.min(s.index + 1, s.order.length) : 1;
+    const progress = tt("session.progress", { n, total: s ? s.order.length : 1 });
+    $("#rest-stop-k").textContent = tt("rest.kicker", { progress });
+    $("#rest-stop-t").textContent = tt(`rest.title.${r.flag}`);
+    // The lesson's own advice, one text for the panel and this card
+    $("#rest-stop-why").textContent = window.VTClassKit?.adviceText?.(r.flag) || "";
+    $("#rest-stop-sub").textContent = tt("rest.sub");
+    $("#btn-rest-end").textContent = tt("rest.end");
+    $("#btn-rest-undo").textContent = tt("rest.undo");
+  }
+
+  function showRestStop() {
+    const box = restStopBox();
+    if (!box) return;
+    renderRestStop();
+    box.hidden = false;
+    syncRoutineNav();
+    $("#btn-rest-end")?.focus({ preventScroll: true });
+    keepRestCardShown(box);
+  }
+
+  /**
+   * The whole rest card on screen when it appears and while the stage settles. After the take a phone's page can
+   * sit anywhere, and the card is centred in a stage taller than the screen: focus alone showed its button with the
+   * title and the advice above it under the header (360x740, page scrolled 470 px). Shown once is not enough: the
+   * take's teardown grows the stage a few frames later (557 to 748 px), and the page's scroll anchoring then carried
+   * the card 191 px up, under the header again. So the stage is watched until the card is taken down.
+   */
+  function keepRestCardShown(box) {
+    const card = box.querySelector(".step-done-card");
+    const stage = $("#highway-stage");
+    if (!stage || typeof ResizeObserver !== "function") return revealRestCard(card);
+    restStageWatch?.disconnect();
+    // Its first answer comes before the next paint, so this also shows the card now
+    restStageWatch = new ResizeObserver(() => {
+      if (state.restStop && !box.hidden) revealRestCard(card);
+    });
+    restStageWatch.observe(stage);
+  }
+
+  /** Scroll the page the least that puts the card between the sticky header rows and the screen's bottom. */
+  function revealRestCard(card) {
+    if (!card) return;
+    const { vh, offsetTop, safeBottom } = getViewportMetrics();
+    const r = card.getBoundingClientRect();
+    const bottom = offsetTop + vh - REVEAL_GAP_BOTTOM - Math.max(0, safeBottom);
+    const dy = scrollDeltaToShow(r.top, r.height, stickyChromeHeight() + REVEAL_GAP_TOP, bottom);
+    if (Math.abs(dy) > 1) window.scrollBy({ top: dy, behavior: "instant" });
+  }
+
+  /** Take the card down; the routine stays as it is in storage (paused, or ended by the caller). */
+  function clearRestStop() {
+    state.restStop = null;
+    restStageWatch?.disconnect();
+    restStageWatch = null;
+    const box = $("#rest-stop");
+    if (box) box.hidden = true;
+    syncRoutineNav();
+  }
+
+  /** "Terminar la rutina por hoy": the routine ends without its finishing card (no "Listo por hoy" for a day that hurt). */
+  function endForRest() {
+    clearRestStop();
+    endStructured("rest.ended");
+  }
+
+  /** "Lo marqué sin querer": the routine is the learner's again, where it stood, and nothing moves on by itself. */
+  function undoRestStop() {
+    clearRestStop();
+    VTSession.resume();
+    updateSessionBanner();
+    $("#btn-next-structured")?.focus();
   }
 
   function pauseTimer() {
@@ -7719,6 +8247,8 @@
    */
   function advanceStructured(source) {
     if (!state.structured || !state.exercise) return;
+    // Pain or hoarseness was reported on this step: no way on opens the next exercise (onClassRest)
+    if (state.restStop) return showRestStop();
     const s = VTSession.get();
     if (!s) return;
     recordPracticeIfDue(source === "skip" ? "guided_skip" : "guided_next");
@@ -7747,7 +8277,8 @@
     toast(tt("toast.structuredDone"));
   }
 
-  function endStructured() {
+  /** @param {string} [toastKey] what the toast says (a rest stop says to rest, not only that the routine was left) */
+  function endStructured(toastKey) {
     // Keep what was practised on this step, then kill live audio/mic —
     // previously left piano/mic running on home
     recordPracticeIfDue("guided_end");
@@ -7762,7 +8293,7 @@
     updateSessionBanner();
     setView("home");
     renderExerciseList();
-    toast(tt("toast.sessionCleared"));
+    toast(tt(toastKey || "toast.sessionCleared"));
   }
 
   /* —— Bindings —— */
@@ -8136,7 +8667,7 @@
     syncPlayModeSelect();
     $("#btn-stop-piano")?.addEventListener("click", () => {
       VTPiano.stopAll();
-      $("#chord-now").textContent = "—";
+      setChordNow("—");
       toast(tt("toast.pianoStopped"));
     });
     // Vocal range octave controls (− / + / Auto)
@@ -10170,6 +10701,10 @@
   function setPlanButtonBusy(btn, busy) {
     if (busy) {
       btn.dataset.label = btn.textContent;
+      // Disabling the focused button drops the focus to the page itself, so a
+      // keyboard press that is refused (checkout_pending, checkout_open...)
+      // would leave the person at the top of the page: given back below.
+      btn.dataset.refocus = document.activeElement === btn ? "1" : "";
       btn.textContent = tt("pricing.opening");
       btn.disabled = true;
       btn.setAttribute("aria-busy", "true");
@@ -10178,16 +10713,24 @@
     if (btn.dataset.label) btn.textContent = btn.dataset.label;
     btn.disabled = false;
     btn.removeAttribute("aria-busy");
+    // Only when nothing else took it meanwhile (the sign-in panel, a dialog).
+    const lost = !document.activeElement || document.activeElement === document.body;
+    if (btn.dataset.refocus === "1" && lost && btn.isConnected) btn.focus();
+    delete btn.dataset.refocus;
   }
 
   /**
    * What a press of a plan's button tells the person, by the outcome
    * startCheckout gave. A mode not listed here says nothing on purpose:
    * "signed_out" (the session ended while the worker answered) is answered by
-   * the account panel, not by a toast. "rate_limited" and "subscription_open"
-   * have answers of their own in answerCheckout.
+   * the account panel, not by a toast. "rate_limited", "subscription_open",
+   * "checkout_open" and "checkout_completing" have answers of their own in
+   * answerCheckout.
    */
   const CHECKOUT_TOASTS = {
+    // Another tab or device of this account is opening a checkout this
+    // moment (issue60); pressed again, this one gets the same checkout.
+    checkout_pending: ["pricing.toast.checkoutPending", 8000],
     provider_unavailable: ["pricing.toast.railUnavailable", 6000],
     verification_unavailable: ["pricing.toast.verifyUnavailable", 5200],
     unconfigured: ["pricing.toast.unconfigured", 3200],
@@ -10226,11 +10769,39 @@
       toast(rateLimitedText(res.retryAfter), { durationMs: 5200 });
       return;
     }
+    if (res.mode === "checkout_open") {
+      // Up to ~225 characters: 12 s keeps toast()'s own reading rate
+      // (1,5 s + 50 ms a character), which its 8 s default would cut.
+      toast(tt(checkoutOpenKey(res)), { durationMs: 12000 });
+      return;
+    }
+    if (res.mode === "checkout_completing") {
+      // Paid, the webhook not here yet: nothing more to pay, and the account
+      // is asked again so Pro shows as soon as it lands.
+      toast(tt("pricing.toast.checkoutCompleting"), { durationMs: 8000 });
+      window.VTAccount?.refresh?.();
+      return;
+    }
     // provider_unavailable: the worker said it cannot honour this rail, so the
     // press stops here rather than sending them to pay for something we could
     // not then switch on. A redirect navigates away and says nothing.
     const said = CHECKOUT_TOASTS[res.mode];
     if (said) toast(tt(said[0]), { durationMs: said[1] });
+  }
+
+  /**
+   * What to say when a checkout for another purchase can still be paid, and
+   * Creem cannot close it, so a second is not opened (issue60). Another plan:
+   * pressing that plan goes back to it. The same plan in other money (the
+   * card now shows another currency): pressing it again would only be refused
+   * again, so they are told it is the money, not sent round in a loop, and
+   * never sent to pay in a currency the card does not show (VG-85).
+   * @param {{plan: string, openPlan?: string}} res The refused outcome.
+   * @returns {string} i18n key.
+   */
+  function checkoutOpenKey(res) {
+    if (res.openPlan && res.openPlan === res.plan) return "pricing.toast.checkoutOpenCurrency";
+    return res.openPlan === "pro_yearly" ? "pricing.toast.checkoutOpenYearly" : "pricing.toast.checkoutOpenMonthly";
   }
 
   /**
@@ -12245,20 +12816,46 @@
           window.location.assign(target.url);
           return;
         }
-        if (res?.reason === "no_session") {
-          // The session ended elsewhere and the account layer has forgotten
-          // it: the way on is signing in again, as for a Subscribe press.
-          closePricing();
-          openAccount();
-          toast(tt("pricing.portalNeedsAccount"), { durationMs: 4600 });
-          return;
-        }
-        toast(tt("pricing.toast.portalFailed"), { durationMs: 6000 });
+        answerPortalRefusal(res?.reason, res?.recovery);
       })
       .catch(() => {
         btn?.removeAttribute("aria-busy");
         toast(tt("pricing.toast.portalFailed"), { durationMs: 6000 });
       });
+  }
+
+  /** A refused payer's way in (worker `portalRecovery`), by the toast that says it. */
+  const PAYER_RECOVERY_TOASTS = {
+    email_code: "pricing.toast.payerUnproven",
+    creem_own: "pricing.toast.payerUnprovenCreem"
+  };
+
+  /**
+   * Say why the worker opened no portal, by its reason.
+   * @param {string} [reason] The worker's reason.
+   * @param {string} [recovery] For `payer_unverified`: `email_code` or `creem_login`.
+   */
+  function answerPortalRefusal(reason, recovery) {
+    if (reason === "no_session") {
+      // The session ended elsewhere and the account layer has forgotten
+      // it: the way on is signing in again, as for a Subscribe press.
+      closePricing();
+      openAccount();
+      toast(tt("pricing.portalNeedsAccount"), { durationMs: 4600 });
+      return;
+    }
+    if (reason === "payer_unverified") {
+      // This account holds the subscription without proof it paid for it
+      // (issue61). Either it was paid from its own address, which a Google
+      // sign-in off Gmail does not prove (one emailed code does), or from
+      // another (a gift, a shared licence), whose card and invoices are the
+      // payer's. Said, never navigated.
+      const key = PAYER_RECOVERY_TOASTS[recovery] || "pricing.toast.payerUnverified";
+      // Up to ~180 characters: toast()'s reading rate asks for 10,5 s.
+      toast(tt(key), { durationMs: 11000 });
+      return;
+    }
+    toast(tt("pricing.toast.portalFailed"), { durationMs: 6000 });
   }
 
   /** The progress pack (JSON) and the coach summary (text), named for the learner's own day. */
@@ -12348,6 +12945,8 @@
       });
     // The claim landing means the webhook has: link again now rather than at
     // the next scheduled retry, so the account shows Pro while they look.
+    // js/account.js does the same when the licence lands (one request shared);
+    // this one still asks when storage refused the licence and none landed.
     ret.claiming?.then((res) => {
       if (res?.ok) acct.retryPendingLink?.()?.then(settled).catch(() => {});
     });
@@ -12426,6 +13025,14 @@
       return state._hotApplyPromise;
     },
     getState: () => state,
+    /**
+     * Settles once no exercise is waiting for the runtime: an address that
+     * opens one (#ejercicio/<id>) keeps the page held until it is drawn
+     * (js/boot-ready.js), instead of showing the home for a moment.
+     */
+    settled: function settled() {
+      return openPending ? openPending.then(settled) : Promise.resolve();
+    },
     // Small integration surface for platform audio interruption recovery.
     // Status listeners may end an interrupted take without fabricating credit.
     stopPractice,
@@ -12487,15 +13094,14 @@
       const box = $("#mic-blocked");
       if (box) box.hidden = false;
     }
-    // Opening the panels brought them into view; put the page back
-    const back = () => {
-      if (Math.abs(window.scrollY - keep.y) > 2) window.scrollTo({ top: keep.y, behavior: "instant" });
-    };
-    requestAnimationFrame(() => {
-      back();
-      requestAnimationFrame(back);
-    });
-    setTimeout(back, 250);
+    // Put the page back. The rebuilt screen can be shorter for a while than the
+    // one it replaced (the panels reopened above grow through their opening
+    // transitions), so a scroll in the first frames can be clamped, and three
+    // fixed tries ending at 250 ms could miss the page regaining its height.
+    // restoreY tries each frame until the page holds keep.y (2 s at most) and
+    // gives way to the learner's own scroll.
+    if (keep.y > 0) restoreY(keep.y);
+    else requestAnimationFrame(() => window.scrollTo({ top: 0, behavior: "instant" }));
   }
 
   /**
@@ -12537,6 +13143,18 @@
       state.langChangedMidTake = false;
       renderExerciseInPlace();
     }
+  }
+
+  /**
+   * The intro tour's buttons, and the tour itself on a first visit. It is a
+   * tour of Practicar: an address that opened another view, or an exercise
+   * still waiting for its runtime (forceOpenExercise), skips it.
+   */
+  function bindTour() {
+    if (!window.VTTour) return;
+    VTTour.bindReplayButton();
+    VTTour.bindUiHelpButton?.();
+    if (state.view === "home" && !openPending) VTTour.maybeAutoStart();
   }
 
   function init() {
@@ -12640,13 +13258,8 @@
     // An address (#plan, #historial, #ejercicio/<id>) opens its view.
     applyInitialRoute();
 
-    // Interactive intro tour (first visit or header Tour button). It is a
-    // tour of Practicar, so an address that opened another view skips it.
-    if (window.VTTour) {
-      VTTour.bindReplayButton();
-      VTTour.bindUiHelpButton?.();
-      if (state.view === "home") VTTour.maybeAutoStart();
-    }
+    // Interactive intro tour (first visit or header Tour button).
+    bindTour();
     // Ensure default 1-nota is reflected in select even before first exercise
     setPlayMode("oneNote", { silent: true });
     syncHeaderHeightVar();
@@ -12691,6 +13304,7 @@
     const say = () => toast(tt("toast.storageUnsaved"));
     window.addEventListener("vt:storage-unsaved", say);
     if (window.VTStorage?.isUnsaved?.()) say();
+    window.addEventListener("vt:class-rest", onClassRest);
   }
 
   document.addEventListener("DOMContentLoaded", init);

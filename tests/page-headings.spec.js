@@ -28,7 +28,9 @@ const PAGES = [
   // and an English half with no lang; the testers' page has bilingual paragraphs, one level-1 heading, and a
   // folder of its own (its header is styled by qa/qa.css as well as css/styles.css).
   { file: "terms.html", title: "Términos de uso", en: "Terms of use (English)", enText: "Vocal Studio is run by the person behind the repository" },
-  { file: "qa/index.html", title: "Probar Estudio Vocal", en: null, enText: "This page is for the people helping us test" }
+  { file: "qa/index.html", title: "Probar Estudio Vocal", en: null, enText: "This page is for the people helping us test" },
+  // The Libro de Reclamaciones (docs/70): a Spanish book with an English half, held to the same rules.
+  { file: "libro-de-reclamaciones.html", title: "Libro de Reclamaciones", en: "Complaints Book (English)", enText: "This is our virtual Libro de Reclamaciones" }
 ];
 
 /** The language a screen reader would use for the element holding `text`. */
@@ -71,11 +73,11 @@ test.describe("Side pages keep one h1 and mark their English half (one h1)", () 
     });
   }
 
-  for (const [file, width] of ["privacy.html", "terms.html"].flatMap((f) => [390, 1280].map((w) => [f, w]))) {
+  for (const [file, width] of ["privacy.html", "terms.html", "libro-de-reclamaciones.html"].flatMap((f) => [390, 1280].map((w) => [f, w]))) {
     test(`${file}#en at ${width}px: the "English" link lands below the sticky header`, async ({ page }) => {
       await page.setViewportSize({ width, height: 800 });
       await page.goto(`${BASE}/${file}`, { waitUntil: "domcontentloaded" });
-      await page.getByRole("link", { name: "English" }).click();
+      await page.getByRole("link", { name: "English", exact: true }).click();
       await expect.poll(() => page.evaluate(() => Math.round(scrollY)), { timeout: 5000 }).toBeGreaterThan(100);
       // Smooth scrolling: wait until it rests
       await expect

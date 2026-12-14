@@ -328,6 +328,13 @@ test("basics: seven finished days, not six; more than the minimum needs an Esenc
   seven.P.evaluate();
   assert.ok(plain(seven.P.earned()).includes("basics7"));
   assert.ok(plain(seven.P.earned()).includes("more"));
+  // The second class's 23-minute routine is more than the minimum too
+  const class2 = page({ days: daysOf(["2026-11-01"], ["s29-m-scale"], { basics: 1, len: "class2" }) });
+  class2.P.evaluate();
+  assert.ok(plain(class2.P.earned()).includes("more"), "a finished Clase 2 is more than the minimum");
+  const odd = page({ days: daysOf(["2026-11-01"], ["s29-m-scale"], { basics: 1, len: "class9" }) });
+  odd.P.evaluate();
+  assert.ok(!plain(odd.P.earned()).includes("more"), "control: a size nobody offers is not counted");
 });
 
 test("every area of singing needs a song too; the speaking Mínimo alone is not both voices", () => {

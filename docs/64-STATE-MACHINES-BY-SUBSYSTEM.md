@@ -22,7 +22,7 @@ machine, disagree.
 | [billing-and-payments.md](state-machines/billing-and-payments.md) | Plans, trials and gates in the browser; subscriptions, webhooks and the ledger in the worker |
 | [worker-and-admin.md](state-machines/worker-and-admin.md) | Sign-in codes, sessions, events and reports in the worker; the owner's admin page |
 | [practice-and-modes.md](state-machines/practice-and-modes.md) | A take from Start to its rating card, the microphone and recorder, the exercise modes and scenes |
-| [routines-and-path.md](state-machines/routines-and-path.md) | Routines, the day ledger, rest days, streaks, reminders, the weekly goals, Tu camino |
+| [routines-and-path.md](state-machines/routines-and-path.md) | Routines, the day ledger, rest days, streaks, reminders, the weekly goals, Tu camino, the voice-type finder |
 | [shell.md](state-machines/shell.md) | Views and tabs, dialogs, the leave question, page versions and experiments |
 | [research.md](state-machines/research.md) | The practices these machines should follow (outbox, optimistic locking, cross-tab state, time), with sources, and what learners say |
 

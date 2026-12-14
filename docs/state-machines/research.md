@@ -506,7 +506,7 @@ Two things must come first:
 ### The gaps
 
 - **A routine sung across midnight is judged only by the new day's row.** `onRoutineComplete` reads today's row
-  (`js/daily-loop.js:940-953`). In the probe, all 7 steps of Esencial were sung from 23:48, 5 landed on Monday and 2
+  (`js/daily-loop.js:978-991`). In the probe, all 7 steps of Esencial were sung from 23:48, 5 landed on Monday and 2
   on Tuesday, the learner was told the routine did not count, and neither day got its basics mark **[run]**.
 - **A visible page left open across midnight goes on showing yesterday** until it is hidden and shown, or something
   redraws it, because there is no timer for the next local midnight **[code]**.

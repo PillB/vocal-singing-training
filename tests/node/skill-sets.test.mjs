@@ -34,18 +34,18 @@ function page(source=read("js/session-sets.js"),lang="es",gated=false) {
 const p=page();
 const toPlain=x=>JSON.parse(JSON.stringify(x));
 const defs=toPlain(p.win.VTSets.SKILL_SETS);
-test("ten bilingual skill routes reference real timed exercises and safe independent transfer",()=>{
-  assert.equal(defs.length,10);
+test("fourteen bilingual skill routes reference real timed exercises and safe independent transfer",()=>{
+  assert.equal(defs.length,14);
   assert.deepEqual(skillSetProblems(defs,p.catalog),[]);
   assert.equal(defs.filter(x=>x.track==="vocal").length,5);
-  assert.equal(defs.filter(x=>x.track==="singing").length,5);
+  assert.equal(defs.filter(x=>x.track==="singing").length,9);
   assert.ok(defs.every(x=>x.es.transfer!==x.es.goal&&x.es.check!==x.es.transfer));
 });
 test("existing goal sets and the skill selection remain separate in both languages",()=>{
   assert.equal(p.win.VTSets.SETS.length,20);
   assert.equal(p.win.VTSets.list("singing").length,10);
   assert.equal(p.win.VTSets.list("vocal").length,10);
-  assert.equal(p.win.VTSets.skillList("singing").length,5);
+  assert.equal(p.win.VTSets.skillList("singing").length,9);
   assert.equal(p.win.VTSets.skillList("vocal").length,5);
   assert.equal(p.win.VTSets.resolve("s-skill-breath").kind,"skill");
   assert.equal(p.win.VTSets.resolve("s-warmup").kind,"goal");
@@ -67,7 +67,7 @@ test("source mutation: dropping SKILL_SETS from the resolver breaks actual routi
   const broken=page(source.replace(needle,"SETS.find((s) => s.id === id)"));
   assert.equal(broken.win.VTSets.resolve("s-skill-breath"),null);
   assert.equal(broken.win.VTSets.skillList("singing").length,0);
-  assert.equal(p.win.VTSets.skillList("singing").length,5);
+  assert.equal(p.win.VTSets.skillList("singing").length,9);
 });
 test("new skills do not award an existing goal-set milestone",()=>{
   const q=page();

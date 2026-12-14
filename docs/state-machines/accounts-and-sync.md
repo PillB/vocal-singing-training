@@ -936,7 +936,7 @@ corrected a scenario or a severity, the correction is used here.
 | SM-SYN-07 | medium | A profile made on a second device, or recreated after site data was cleared, is refused for good with "tu cuenta ya tiene sus 3 perfiles", and old profile copies cannot be brought back. | `workers/entitlements/src/progress.js:241`, `js/storage.js:254-259` | Open | Verified (reproduced) |
 | SM-SYN-08 | medium | After a session ends on the server, the tab stays signed in and its syncs fail silently; the panel says the latest practice is not in the account yet, for ever. | `js/sync.js:1141`, `:1200`, `:1445` | Partly fixed in PR #59 (a sign-out in another tab is followed); a session ended on the server is Open | Verified (reproduced) |
 | SM-SYN-09 | medium | A profile too large for the account says "Lo intentaremos de nuevo", but no retry can succeed and the account copy stays frozen. | `js/app.js:9827`, `js/sync.js:55`, `:1202-1206` | Open | Verified (reproduced) |
-| SM-SYN-10 | medium | Every load, sign-in and tab shown again writes a new revision even when nothing changed, which makes another device's closing write fail with 409. | `js/sync.js:1289-1298`, `js/daily-loop.js:501`, `js/practice-days.js:467` | Open | Verified (reproduced) |
+| SM-SYN-10 | medium | Every load, sign-in and tab shown again writes a new revision even when nothing changed, which makes another device's closing write fail with 409. | `js/sync.js:1289-1298`, `js/daily-loop.js:533`, `js/practice-days.js:467` | Open | Verified (reproduced) |
 | SM-SYN-11 | low | A profile switched in another tab takes this tab's next take, day credit and recording. | `js/storage.js:139`, `:571` | Open | Verified (reproduced) |
 | SM-SYN-12 | low | The same day practised on two devices without a pull in between loses the smaller device's minutes and takes from the day's count. | `js/practice-days.js:469-470` | Open | Verified (reproduced) |
 | SM-SYN-13 | low | With a full quota that recovers mid-page, data the quota refused survives "Usar solo la de mi cuenta" and is pushed into the next account. | `js/storage.js:342-344` | Open | Verified (reproduced) |
@@ -1171,7 +1171,7 @@ new device gets the newest takes only.
 cycle, and a cycle always writes after it reads (`js/sync.js:1289-1298`), so `rev` goes up each time. Across two
 devices the merge did not settle: each daily loop kept its own seed and a day row listed the local exercises first,
 so even a same-record check would still write. Since QA-99 (2026-12-07) both settle: the loop keeps the smaller seed
-(`js/daily-loop.js:508-510`) and a row keeps its ids in id order (`js/practice-days.js:574-577`); the cycle still
+(`js/daily-loop.js:540-542`) and a row keeps its ids in id order (`js/practice-days.js:574-577`); the cycle still
 writes every time, so the 409 below stands. The phone's closing
 write, built on its last confirmed revision, then gets 409 because the laptop was merely looked at, and the phone's
 last take waits for its next visit. Each no-op write costs about seven D1 statements that `docs/43-WHEN-IT-BREAKS.md`

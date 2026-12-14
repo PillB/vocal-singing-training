@@ -6,7 +6,8 @@ owner triages them, the Pro the owner hands out (grants and gift codes), and whe
 healthy. Almost all of it lives in the worker's D1 database (`workers/entitlements/src/schema.js:44-279`), in the tables
 `accounts`, `identities`, `sessions`, `login_codes`, `progress`, `rate_limits`, `events`, `exposures`, `ingest_daily`,
 `reports`, `grants`, `gift_codes`, `gift_redemptions`, `license_links`, `checkout_refs`, `health_flags` and
-`schema_meta`. The KV namespace `ENTITLEMENTS` holds a health flag under `health:flag:<name>` when D1 refuses it
+`schema_meta`; the voice-type finder's `voice_labels` and `voice_calibration` are drawn with the finder, in
+[routines-and-path.md](routines-and-path.md#r10-voice-type-finder-and-its-kept-results). The KV namespace `ENTITLEMENTS` holds a health flag under `health:flag:<name>` when D1 refuses it
 (`workers/entitlements/src/db.js:721-772`). The paid records the admin lookup reads come from the payment ledger, D1
 `ledger_kv` first and KV after it (`workers/entitlements/src/ledger.js:183-194`,
 `workers/entitlements/src/grants.js:831-842`); the payment machines themselves are documented with the payment findings,
@@ -376,7 +377,9 @@ stateDiagram-v2
 
 **Talks to, and the copy it can disagree with.** `js/analytics.js`, which flushes every 4 s and on `pagehide`
 (`js/analytics.js:41`, `:272`, `:346`), and the privacy switch, which sends forget and then resets the browser id
-(`js/privacy-switch.js:146-151`). The rows a late batch leaves disagree with the browser's belief that it was
+(`js/privacy-switch.js:146-151`). A stored batch's `finder_label` also goes to `recordVoiceLabels`, which keeps at
+most one label per browser id in `voice_labels`, and forget deletes that label in the same batch as the events
+(R10 in [routines-and-path.md](routines-and-path.md#r10-voice-type-finder-and-its-kept-results)). The rows a late batch leaves disagree with the browser's belief that it was
 forgotten, and nobody holds the old id any more.
 
 ### WA7. Exposure and readout horizon
@@ -560,24 +563,30 @@ what happened as soon as an hour has passed (SM-ADM-03).
 ### WA11. Daily sweep
 
 **What it is for.** Once a day at 09:17 UTC (`workers/entitlements/wrangler.toml:137`), or when the owner presses
-"Limpiar ahora" (`workers/entitlements/src/api.js:1240-1251`), the worker deletes what has aged out, table by table, in
-at most three chunks of 5,000 rows each (`workers/entitlements/src/db.js:569-673`).
+"Limpiar ahora" (`workers/entitlements/src/api.js:1240-1251`), the worker deletes what has aged out in chunks of
+5,000 rows, at most three a table, and stops once the run has written 50,000 rows as D1 bills them, index entries
+included (`SWEEP_WRITE_BUDGET`, `workers/entitlements/src/db.js:650-815`). It runs in two passes: every table's
+first chunk, then one batch for each table whose first chunk came back full, sized by the budget left. A batch is
+one query against D1's 50 an invocation.
 
 ```mermaid
 stateDiagram-v2
   direction LR
   state "Idle" as Idle
-  state "Sweeping, one table at a time" as Sweeping {
+  state "Sweeping, first chunks, then batches" as Sweeping {
     state "Deleting chunks of 5000" as Table
     state "Table done" as Done
-    state "Table unfinished, 3 full chunks" as Unfinished
+    state "Table unfinished, chunk cap or budget" as Unfinished
+    state "Table skipped, budget spent" as Skipped
     state "Table failed" as Failed
     [*] --> Table
+    [*] --> Skipped : 50000 rows written
     Table --> Done : a chunk under 5000 rows
-    Table --> Unfinished : three full chunks
+    Table --> Unfinished : three full chunks, or the budget cut it
     Table --> Failed : D1 error
     Done --> Table : next table
     Unfinished --> Table : next table
+    Skipped --> Table : next run
     Failed --> Table : next table
   }
   state "Run ok" as RunOk
@@ -589,18 +598,27 @@ stateDiagram-v2
   RunOk --> Idle
   RunFailed --> Idle
   note right of RunOk
-    Per run, worker memory. Nothing records a run
-    except the sweep_failed flag. Unfinished tables
-    are reported to nobody.
+    Per run, worker memory. The report lists
+    skipped and cut tables, rows written and why
+    the run stopped; only sweep_failed is kept.
   end note
 ```
 
 **Invariants.**
 - Each table is swept on its own, so one failure no longer rolls back the others. Holds
-  (`workers/entitlements/src/db.js:655-673`).
-- Retention is 180 days for events, exposures, ingest counters and closed reports
-  (`workers/entitlements/src/db.js:588-609`). The same rule deletes the front of a running experiment's cohort
+  (`workers/entitlements/src/db.js:708-727`). A batch is one transaction, so a failed chunk in it undoes the other
+  chunk of that batch, never another table's.
+- A table costs at most two of D1's 50 queries an invocation (`SWEEP_QUERIES_PER_TABLE`). Fourteen backlogged tables
+  cost 29 from the cron and 31 from the admin's route; one query a chunk cost 43 and 45. Holds
+  (`workers/entitlements/test/housekeeping-edges.test.mjs`, mutant HK29).
+- Retention is 180 days for events, exposures, ingest counters, closed reports and the voice-type finder's labels
+  (`workers/entitlements/src/db.js:607-655`; R10). The same rule deletes the front of a running experiment's cohort
   (SM-WKA-02).
+- A run writes at most 50,000 rows as D1 bills them, half the free plan's 100,000 a day, plus at most one
+  statement or batch past it; a backlog on one table does not starve the tables after it, and a table the budget
+  skipped keeps its rows for the next run. Holds (`workers/entitlements/test/housekeeping-edges.test.mjs`, mutants
+  HK31-HK34). Before the budget, fourteen backlogged tables could delete 210,000 rows in one run (audit of
+  2026-12-08, P1).
 - A table left unfinished is finished by a later run. Holds, but nobody is told: the cron path drops the report
   (`workers/entitlements/src/index.js:877-882`) and the admin page says only "done" (`js/admin.js:1544-1551`).
 

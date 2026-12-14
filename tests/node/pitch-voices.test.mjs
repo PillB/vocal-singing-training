@@ -37,14 +37,48 @@ function engine() {
 
 const eng = engine();
 
+/**
+ * The true pitch of the samples a reading describes: the mean log F0 of the
+ * voiced samples in the newest `ageMs` × 2 of the frame ending at `end`
+ * (the detector reads its pitch again over the newest periods and says how
+ * far back that is), or of the whole frame with no age.
+ */
+function truthOf(sig, f, ageMs, sr) {
+  if (ageMs == null) return f.truth;
+  const from = Math.max(0, f.end - Math.round((2 * ageMs * sr) / 1000));
+  let v = 0;
+  let lg = 0;
+  for (let i = from; i < f.end; i++) {
+    if (sig.f0[i] > 0 && sig.env[i] > 0.1) {
+      v++;
+      lg += Math.log(sig.f0[i]);
+    }
+  }
+  return v ? Math.exp(lg / v) : f.truth;
+}
+
 function measure(spec, sr) {
-  const sig = Sim.render(spec, sr);
+  return stats(readings(Sim.render(spec, sr), sr, { noise: spec.kind === "noise" }));
+}
+
+/**
+ * The engine's reading of each frame of `sig` (its steady frames unless it is
+ * noise), with the truth it is judged by: "own", the samples the reading
+ * describes (truthOf); "now", the F0 of the frame's last sample, the moment
+ * the screen shows it.
+ */
+function readings(sig, sr, { noise = false, judge = "own" } = {}) {
   const rows = [];
   for (const f of Sim.frames(sig, sr)) {
-    if (spec.kind !== "noise" && f.voiced < 0.95) continue;
+    if (!noise && f.voiced < 0.95) continue;
     eng._detectPitch(f.buf, sr);
-    rows.push({ truth: f.truth, est: eng._latestRawPitch });
+    const truth = judge === "now" ? sig.f0[f.end - 1] : truthOf(sig, f, eng._latestPitchAgeMs, sr);
+    rows.push({ truth, est: eng._latestRawPitch, ageMs: eng._latestPitchAgeMs });
   }
+  return rows;
+}
+
+function stats(rows) {
   const n = rows.length;
   const cents = (r) => 1200 * Math.log2(r.est / r.truth);
   const est = rows.filter((r) => r.est != null);
@@ -54,10 +88,48 @@ function measure(spec, sr) {
     pitched: est.length / n,
     within: est.filter((r) => Math.abs(cents(r)) <= 50).length / n,
     w3c: est.filter((r) => Math.abs(cents(r)) <= 3).length / n,
+    w1c: est.filter((r) => Math.abs(cents(r)) <= 1).length / n,
     up: est.filter((r) => Math.abs(cents(r) - 1200) <= 100).length / n,
     off: est.filter((r) => r.truth > 0 && Math.abs(cents(r)) > 100).length / n,
+    /** Of the frames that read a pitch, the share 50 cents or more off: a wrong note named. */
+    wrongNamed: est.length ? est.filter((r) => !(Math.abs(cents(r)) < 50)).length / est.length : 0,
+    /** Of the frames that read a pitch, the share an octave or a twelfth under the truth. */
+    downNamed: est.length ? est.filter((r) => Math.abs(cents(r) + 1200) <= 100 || Math.abs(cents(r) + 1902) <= 100).length / est.length : 0,
+    maxAgeMs: Math.max(0, ...est.map((r) => r.ageMs ?? Infinity)),
     median: sorted.length ? Math.round(sorted[sorted.length >> 1] * 10) / 10 : null
   };
+}
+
+/** `sig` with noise of `kind` (rms 1, seeded) added at `snrDb` under its voiced part, as the real-singing benchmark mixes it. */
+function noisy(sig, kind, snrDb, seed) {
+  const n = sig.x.length;
+  const nz = Sim.noise(kind, n, sig.sr, Sim.prng(seed));
+  let s = 0;
+  let k = 0;
+  for (let i = 0; i < n; i++) {
+    if (sig.env[i] > 0.5) {
+      s += sig.x[i] * sig.x[i];
+      k++;
+    }
+  }
+  const g = Math.sqrt(s / k) * Math.pow(10, -snrDb / 20);
+  return { ...sig, x: sig.x.map((v, i) => v + nz[i] * g) };
+}
+
+/**
+ * `sig` with its cycles alternately louder and softer by ±m: x·(1 + m·cos(π∫F0)),
+ * a subharmonic at half its pitch, m/2 of each harmonic's level (−26 dB at
+ * m = 0.1). Real voices do this a little (shimmer, a creak at an onset); at
+ * 10 % it is the lower bound of audible period doubling, not a lower note.
+ */
+function alternating(sig, m) {
+  let ph = 0;
+  const x = new Float32Array(sig.x.length);
+  for (let i = 0; i < x.length; i++) {
+    ph += (Math.PI * sig.f0[i]) / sig.sr;
+    x[i] = sig.x[i] * (1 + m * Math.cos(ph));
+  }
+  return { ...sig, x };
 }
 
 const RATES = [48000, 44100];
@@ -116,6 +188,21 @@ test("a steady tone reads within 3 cents of its pitch (the fractional lag betwee
   // 300–380 Hz, enough to move a note across a ±40 c scoring edge
   const cases = [155.56, 293.66, 365].map((f0) => [`a tone at ${f0} Hz`, { kind: "tone", f0, partials: 8, tiltDb: -6, sec: 0.8 }]);
   assert.deepEqual(failing(cases, (r) => (r.w3c < 1 ? `${pct(r.w3c)} within 3 c` : null)), []);
+});
+
+test("a bass tone whose period falls half-way between samples, too long for the newest-period reading, reads within 1 cent (the whole frame's fractional lag)", () => {
+  // Four periods of 600.5 samples do not fit in the 2048-sample frame, so the
+  // whole frame's lag is the reading: rounded to the sample it is 1.4 cents off
+  // on every frame, interpolated it is within a cent on 96-98 % of them
+  const bad = [];
+  for (const sr of RATES) {
+    for (const period of [560.5, 600.5, 640.5]) {
+      const f0 = sr / period;
+      const r = measure({ kind: "tone", f0, partials: 8, tiltDb: -6, sec: 0.8 }, sr);
+      if (!(r.w1c >= 0.9)) bad.push(`${f0.toFixed(2)} Hz at ${sr / 1000} kHz: ${pct(r.w1c)} within 1 c (median ${r.median} Hz)`);
+    }
+  }
+  assert.deepEqual(bad, []);
 });
 
 test("a pressed /a/ at C5 and E5 with ±80 or ±100 cents of vibrato never reads the octave above (odd harmonics against vibrato)", () => {
@@ -209,4 +296,62 @@ test("noise, a hiss and a 50 or 60 Hz buzz give no pitch (clarity and the mains 
     { kind: "noise", noise, levelDb, sec: 1.5, seed: 5 }
   ]);
   assert.deepEqual(failing(cases, (r) => (r.pitched > 0.05 ? `a pitch on ${pct(r.pitched)}` : null)), []);
+});
+
+test("a voice at 262 to 392 Hz under pink noise as loud as itself reads its note or nothing, never an octave down (noise over a refused part of the pick)", () => {
+  // Noise lowers every key maximum alike; the cap from 250 Hz refused the
+  // true pitch and its octave below, under the cap's reach, was named: on
+  // these voices 21-44 % of the frames read were a wrong note. Reading
+  // nothing on every such frame is not the fix either (the period is there):
+  // together the frames must read right on most of the voice.
+  const cases = [["female", "a", 330], ["female", "o", 392], ["male", "a", 262]];
+  const bad = [];
+  for (const sr of RATES) {
+    let right = 0;
+    for (const [voice, vowel, f0] of cases) {
+      const sig = noisy(Sim.render({ kind: "vowel", voice, vowel, f0, sec: 1.2, vibCents: 30 }, sr), "pink", 0, 11);
+      const r = stats(readings(sig, sr));
+      right += r.within / cases.length;
+      if (r.wrongNamed > 0.1) bad.push(`${voice} /${vowel}/ ${f0} Hz at ${sr / 1000} kHz: a wrong note on ${pct(r.wrongNamed)} of the frames read (${pct(r.downNamed)} an octave or a twelfth down)`);
+      const clean = stats(readings(noisy(Sim.render({ kind: "vowel", voice, vowel, f0, sec: 1.2, vibCents: 30 }, sr), "white", 10, 11), sr));
+      if (clean.within < 0.95) bad.push(`control: ${voice} ${f0} Hz under white noise 10 dB down reads right on only ${pct(clean.within)}`);
+    }
+    if (right < 0.72) bad.push(`at ${sr / 1000} kHz the three voices read right on ${pct(right)} of their frames: the noise rule says nothing where the period is plain`);
+  }
+  assert.deepEqual(bad, []);
+});
+
+test("a voice under 320 Hz whose cycles alternate by ±10 % reads its note, not an octave down (the subharmonic-to-harmonic ratio on the odd-harmonic test)", () => {
+  // The odd-harmonic test read such voices an octave down on 23-67 % of
+  // their frames, as it took real singers down on Vocadito; the baritone
+  // whose microphone cuts his fundamental must still go down (the test above
+  // on G2 and A2 holds that).
+  const cases = [["male", "a", 190], ["male", "o", 165], ["female", "a", 220], ["female", "e", 262]];
+  const bad = [];
+  for (const sr of RATES) {
+    let down = 0;
+    for (const [voice, vowel, f0] of cases) {
+      const r = stats(readings(alternating(Sim.render({ kind: "vowel", voice, vowel, f0, sec: 1.0, vibCents: 30 }, sr), 0.1), sr));
+      down += r.downNamed / cases.length;
+      if (r.pitched < 0.95) bad.push(`${voice} ${f0} Hz at ${sr / 1000} kHz reads a pitch on only ${pct(r.pitched)}`);
+    }
+    if (down > 0.2) bad.push(`at ${sr / 1000} kHz ${pct(down)} of the frames read were an octave down`);
+  }
+  assert.deepEqual(bad, []);
+});
+
+test("with vibrato the pitch read with a frame is the voice's at the moment shown, from a few ms back (the newest periods), not the frame's middle 21-23 ms back", () => {
+  // ±80-100 cents at 5.5 Hz moves the pitch up to 3000 cents a second: read
+  // at the frame's middle, 38-60 % of these frames were 50 cents or more off
+  // the voice at the moment the screen shows them.
+  const cases = [["female", "a", 440, 100], ["female", "o", 330, 80], ["male", "a", 220, 80], ["child", "a", 587, 100]];
+  const bad = [];
+  for (const sr of RATES) {
+    for (const [voice, vowel, f0, vibCents] of cases) {
+      const r = stats(readings(Sim.render({ kind: "vowel", voice, vowel, f0, sec: 1.2, vibCents }, sr), sr, { judge: "now" }));
+      if (r.within < 0.95) bad.push(`${voice} ${f0} Hz ±${vibCents} c at ${sr / 1000} kHz: ${pct(r.within)} within 50 c of the voice at the moment shown`);
+      if (!(r.maxAgeMs <= 10)) bad.push(`${voice} ${f0} Hz at ${sr / 1000} kHz says its reading is from up to ${r.maxAgeMs} ms back`);
+    }
+  }
+  assert.deepEqual(bad, []);
 });

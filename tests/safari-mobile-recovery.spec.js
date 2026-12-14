@@ -6,6 +6,7 @@
  */
 const { test, expect } = require("@playwright/test");
 const { boot, openExercise, centerHitsSelf } = require("./helpers/e2e");
+const { takeState } = require("./helpers/take-state");
 
 async function startWithMic(page, exerciseId = "s2-solfege-chords") {
   const browserErrors = [];
@@ -552,7 +553,13 @@ test("a piano option changed, then a Start replaced while its recovery waited, s
   await expect.poll(() => page.evaluate(() => typeof window.__releasePiano)).toBe("function");
   await page.locator("#btn-practice-stop").click();
   await page.locator("#btn-practice-start").click();
-  await expect.poll(() => page.evaluate(() => window.VTApp.getState().practiceLive), { timeout: 15000 }).toBe(true);
+  await expect
+    .poll(() => page.evaluate(() => window.VTApp.getState().practiceLive), { timeout: 15000 })
+    .toBe(true)
+    .catch(async (e) => {
+      // PR #99's webkit run: the replacing Start never went live, with no word of why
+      throw new Error(`the replacing Start did not go live\n${await takeState(page)}\n${e.message}`);
+    });
   await expect.poll(() => page.evaluate(() => !!window.VTPiano.loopActive), { timeout: 15000 }).toBe(true);
   await page.evaluate(() => { window.__stopped = true; });
   const ok = await page.evaluate(() => { const p = window.VTApp._hotApplyPromise; window.__releasePiano(); return p; });

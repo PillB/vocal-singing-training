@@ -170,6 +170,36 @@ test("a runtime that fails to arrive says so and keeps the page; the next open a
   await ctx.close();
 });
 
+test("a prefetch still waiting when an open has failed asks for nothing, so the next open asks again on its own", async ({ browser }) => {
+  const { ctx, page, runtime } = await visitor(browser);
+  // The page's idle moments come when the test says: the runtime's prefetch (js/runtime-loader.js) is made to come after
+  // a failed open, where a request of its own on the failing line was the one the next open joined, and failed with
+  await page.addInitScript(() => {
+    window.__idle = [];
+    window.requestIdleCallback = (f) => window.__idle.push(f);
+  });
+  runtime.refuse();
+  await page.goto(BASE + "/", { waitUntil: "domcontentloaded" });
+  await ready(page);
+  expect(await page.evaluate(() => window.__idle.length), "control: idle work is waiting, the runtime's prefetch among it").toBeGreaterThan(0);
+  await page.evaluate(() => window.VTApp.openExercise("s9-pitch-match"));
+  await expect.poll(() => toastText(page)).toBe("No se pudo cargar el ejercicio. Revisa tu conexión y vuelve a intentarlo.");
+  expect(runtime.asked, "control: the open asked once").toBe(1);
+  await page.evaluate(async () => {
+    for (let round = 0; round < 5 && window.__idle.length; round++) {
+      for (const f of window.__idle.splice(0)) f({ didTimeout: true, timeRemaining: () => 0 });
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    await window.VTRuntime.settled();
+  });
+  expect(runtime.asked, "the prefetch that came after the failed open asked for nothing").toBe(1);
+  runtime.pass();
+  await page.evaluate(() => window.VTApp.openExercise("s9-pitch-match"));
+  await page.waitForSelector("#view-exercise.active", { timeout: 10000 });
+  expect(runtime.asked, "the next open asked again").toBe(2);
+  await ctx.close();
+});
+
 test("the last open asked for wins, and going to another page meanwhile cancels the open", async ({ browser }) => {
   test.setTimeout(90000);
   const { ctx, page, runtime } = await visitor(browser);
@@ -231,6 +261,41 @@ test("an address that opens an exercise is held until the exercise is drawn, and
   await ready(page);
   expect(await page.evaluate(() => window.__atReady), "the first view shown is the exercise").toEqual({ exercise: true, home: false });
   await page.waitForTimeout(1500);
+  await expect(page.locator("#tour-root"), "no tour over the exercise the address asked for").toBeHidden();
+  expect(await page.evaluate(() => location.hash)).toBe("#ejercicio/s9-pitch-match");
+  await ctx.close();
+});
+
+/**
+ * The tour's own check (js/tour.js maybeAutoStart: 600 ms, then somethingIsAsking) sees a runtime still on its way;
+ * a runtime that comes before those 600 ms leaves only bindTour (js/app.js) to know an address asked for an exercise.
+ * The page's clock stands still here, so the tour's wait ends only when the test moves it, after the exercise is drawn.
+ */
+async function stillClock(page) {
+  await page.clock.install({ time: new Date("2026-12-01T12:00:00Z") });
+  await page.clock.pauseAt(new Date("2026-12-01T12:00:01Z"));
+}
+
+test("an exercise the address asked for that comes before the tour's own wait is over: the tour does not start over it either", async ({ browser }) => {
+  test.setTimeout(60000);
+  const control = await visitor(browser, { tour: true });
+  await stillClock(control.page);
+  control.runtime.pass();
+  await control.page.goto(BASE + AUTO_TOUR, { waitUntil: "domcontentloaded" });
+  await control.page.waitForFunction(() => !!window.VTApp && !!window.VTTour);
+  await control.page.clock.runFor(1500);
+  await expect(control.page.locator("#tour-root"), "control: with the clock moved by hand, the home's first-visit tour opens itself").toBeVisible({ timeout: 8000 });
+  await control.ctx.close();
+
+  const { ctx, page, runtime } = await visitor(browser, { tour: true });
+  await stillClock(page);
+  await page.goto(BASE + AUTO_TOUR + "#ejercicio/s9-pitch-match", { waitUntil: "domcontentloaded" });
+  await page.waitForFunction(() => !!window.VTApp && !!window.VTTour);
+  expect(await page.evaluate(() => document.body.hasAttribute("data-runtime-loading")), "control: the exercise waits for its runtime").toBe(true);
+  runtime.release();
+  await page.waitForSelector("#view-exercise.active", { timeout: 15000 });
+  expect(await page.evaluate(() => document.body.hasAttribute("data-runtime-loading")), "the runtime came before the tour's wait was over").toBe(false);
+  await page.clock.runFor(1500);
   await expect(page.locator("#tour-root"), "no tour over the exercise the address asked for").toBeHidden();
   expect(await page.evaluate(() => location.hash)).toBe("#ejercicio/s9-pitch-match");
   await ctx.close();
@@ -445,10 +510,14 @@ test("a report dialog that fails to arrive says so in its own words; the next pr
 test("the report dialog is fetched after the runtime has come, and for a visitor saving data only on a press", async ({ browser }) => {
   const { ctx, page, runtime } = await visitor(browser);
   const reports = await reportsRoute(page);
-  runtime.pass();
   reports.pass();
   await page.goto(BASE + "/", { waitUntil: "domcontentloaded" });
   await ready(page);
+  // The runtime held past the idle wait (2 s at most, js/report-entry.js prefetch): the dialog waits for it
+  await expect.poll(() => runtime.asked, { message: "the runtime is on its way" }).toBe(1);
+  await page.waitForTimeout(3000);
+  expect(reports.asked, "nothing asked for while the runtime is still on its way").toBe(0);
+  runtime.pass();
   await page.waitForFunction(() => !!window.VTReports, null, { timeout: 15000 });
   const t = await page.evaluate(() => {
     const at = (re) => performance.getEntriesByType("resource").find((e) => re.test(e.name));

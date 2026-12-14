@@ -47,6 +47,8 @@
   function lazyBundle(name, mark, what) {
     var pending = null;
     var skew = null;
+    // A load has started: a prefetch still waiting for an idle moment is moot then
+    var asked = false;
     var TEMPLATE_ID = "vt-lazy-" + name;
 
     /** Whether the bundle has run: it defines its mark, the last of its members. */
@@ -100,6 +102,7 @@
       if (pending) return pending;
       var src = address();
       if (!src) return Promise.reject(new Error("this page names no " + what + " (#" + TEMPLATE_ID + ")"));
+      asked = true;
       pending = fetchRuntime(src);
       return pending;
     }
@@ -107,6 +110,10 @@
     function prefetch() {
       if (ready() || pending || skew || savingData()) return;
       var go = function () {
+        // An open asked first: it brought the bundle, or failed and said so, and the
+        // next open asks again. A request started now, on the line that just failed,
+        // would be the one that next open joins, and fails with.
+        if (asked) return;
         load().catch(function () {
           /* fetched again when it is opened, which says so if it fails */
         });

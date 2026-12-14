@@ -7614,6 +7614,23 @@
    * slider, the distance and the device do not move it (level is read before
    * the slider's gain and against your own start).
    */
+  /** Peaks with a pitch reading needed before dynamicSwell rates pitch stability (gap 6). */
+  const SWELL_MIN_PEAKS = 3;
+
+  /**
+   * Pitch stability under a swell, 1–5, from the median distance of each peak
+   * from its own start, or null. It is measured; dynamic control is left to
+   * the learner's own rating. Not from fewer than SWELL_MIN_PEAKS peaks: one
+   * swell 4 cents off was rated 5/5, and the median of one or two peaks is no
+   * steadier than the peaks themselves.
+   * @param {number[]} peaks cents at each peak against its start
+   */
+  function swellPitchStable(peaks) {
+    if (peaks.length < SWELL_MIN_PEAKS) return null;
+    const med = global.VTViz.median(peaks.map((c) => Math.abs(c)));
+    return med <= 10 ? 5 : med <= 20 ? 4 : med <= 35 ? 3 : med <= 50 ? 2 : 1;
+  }
+
   Modes.dynamicSwell = baseMode({
     id: "dynamicSwell",
     render() {
@@ -8000,10 +8017,9 @@
       const patches = {};
       if (st.swells > 0 && !st.processed) patches.swells = st.swells;
       const pk = st.done.map((s) => s.peakCents).filter((c) => c != null);
-      if (pk.length) {
-        const med = global.VTViz.median(pk.map((c) => Math.abs(c)));
-        patches.pitchStable = med <= 10 ? 5 : med <= 20 ? 4 : med <= 35 ? 3 : med <= 50 ? 2 : 1;
-      }
+      // Fewer than SWELL_MIN_PEAKS is no rating: the median of one peak is that peak (gap 6).
+      const stable = swellPitchStable(pk);
+      if (stable != null) patches.pitchStable = stable;
       return patches;
     },
     _swellSummary(st) {

@@ -13,11 +13,11 @@ deployed; the PR joins the merge train (group 5).
 | Evidence | s9/s10 with a synthetic singer 45–100 c off: on main no note locked, the take stored no pitch number and s9 waited on note 3 for ever (browser test red on main for that reason, mutant PU4). |
 | Impact | The app could not show that anyone sings more in tune (critic gap 9); the learners most off pitch were invisible in their own data. |
 | Root cause | The only stored pitch number was the gate's in-band median, which exists only for notes that lock inside ±35–40 c; every learning claim came from take scores sung with feedback on screen. Shared path: every mode on `NoteGate` + "advance on lock". |
-| Fix | A 3-minute SSAP-style check with no feedback (5 voice-model + 5 piano single pitches, 6 four-note patterns), target-blind per-note measurement, abstention, MDC-gated comparison, packed records (about 2 KB, 12 + baseline). s9/scales: a 5 s time-out from the first sung frame and every note stored as raw cents. The check alone drives the pitch score card's arrow and the Pro tip. After main's bundles: the record and its door (`js/pitch-check-entry.js`) in the first load, the dialog in the exercise runtime, fetched on a tap that comes before it (first load +6.7 KB gzip, 3635 ms ready against main's 3585 ms on one machine, budget 3700). |
+| Fix | A 3-minute SSAP-style check with no feedback (5 voice-model + 5 piano single pitches, 6 four-note patterns), target-blind per-note measurement, abstention, MDC-gated comparison, packed records (about 2 KB, 12 + baseline). s9/scales: a 5 s time-out from the first sung frame and every note stored as raw cents. The check alone drives the pitch score card's arrow and the Pro tip. After main's bundles: the record and its door (`js/pitch-check-entry.js`) in the first load, the dialog in the exercise runtime, fetched on a tap that comes before it through the app's one wait for the runtime (`whenRuntime`), with its own words (first load +6.4 KB gzip; on the merge of #108 and score integrity e9ea0c7, 3374–3384 ms ready against the tip's 3333–3358 ms on one machine, budget 3500). |
 | Rejected routes | (a) Widen the gates to ±100 c: still a gate, still the target as a prior, and practice locks would mean nothing. (b) Score learning from take scores with a threshold: those takes are sung with help on screen. (c) Store traces: 40× the size for no outcome gain. |
 | Failed hypotheses | Median of the central half (the SSAP's): up to 4.5 c vibrato bias on synthetic voices; replaced by the trimmed mean (1.7 c). Time split of patterns for three notes sung as four: shifted notes; now only segments long enough for two notes split. A check test failed under load ("short, 238 ms voiced"); raising the core's per-sample cap (100 → 200 ms) did not reach it, because the engine's `dtMs` already stops at 50 ms; the wall time (`wallDtMs`) did. Red-team: a 100 ms scoop into each note became a note of its own (one note stored 273 c off); glides under 250 ms now join the note they lead into. A ±50–100 c vibrato split notes on the raw line (up to 607 c off); steps are now found on a 180 ms running median, and three rules that changed no result were removed. On main's detector: a ±100 c vibrato read 6.3 c off a single note against a 6 c bound that had passed by phase (a plain mean leaks up to 9 c), fixed with a Hann-tapered mean (1.3 c at 8 phases); a note held half on each of two pitches was stored 6000 c off, fixed; the long-scoop test no longer reached the rule PK29 guards (the detector reads into the gaps between notes), given the trial that does. |
-| Tests | tests/node/pitch-check.test.mjs (17), tests/node/pitch-check-robust.test.mjs (5: slow phones, scoops, vibrato at four phases), tests/node/pitch-check-focus.test.mjs (3), tests/pitch-check.spec.js (8, two with the device slowed to 14 and 7 frames a second, one with the runtime held, refused and served without the dialog), tests/pitch-notes.spec.js (2), the state-machine atlas (P14, M7): Chromium 1243 headless (Playwright 1.61.1), Node 22. `npm run test:core` 2557 pass; first-load budget pass. |
-| Negative controls | 28 Node mutants (PK1–PK31; PK23, PK24 and PK28 retired with the rules they guarded) and 20 browser mutants (PU1–PU20) in `qa/mutants/pitch-check.mjs`, all killed locally on main eb55f1a merged; sets `pitchcheck` (node-mutation job) and `pitchcheckui` (mutation matrix). |
+| Tests | tests/node/pitch-check.test.mjs (17), tests/node/pitch-check-robust.test.mjs (5: slow phones, scoops, vibrato at four phases), tests/node/pitch-check-focus.test.mjs (3), tests/pitch-check.spec.js (8, two with the device slowed to 14 and 7 frames a second, one with the runtime held, refused and served without the dialog), tests/pitch-notes.spec.js (2), the state-machine atlas (P14, M7): Chromium 1243 headless (Playwright 1.61.1), Node 22. `npm run test:core` 3450 pass, 0 fail on the merge of #108 and score integrity; first-load budget pass. |
+| Negative controls | 28 Node mutants (PK1–PK31; PK23, PK24 and PK28 retired with the rules they guarded) and 20 browser mutants (PU1–PU20) in `qa/mutants/pitch-check.mjs`, all killed locally on main eb55f1a merged and again on the merge of #108 and score integrity e9ea0c7; sets `pitchcheck` (node-mutation job) and `pitchcheckui` (mutation matrix). |
 | Trade-offs | docs/74 section 8: shortened SSAP, synthetic voice model, synthetic (provisional) MDC95 18 c (retest 17.5 c on main's detector), mean instead of median and tapered on single notes, abstention over imputation, processed input recorded not refused, bleed flagged not cleaned, 5 s time-out, retest familiarity, slow devices (under 11 readings a second) abstain, the dialog off the first load (an early tap waits for the runtime). |
 | Remaining gate | Validity and the real MDC need Pablo's pilot (docs/74 section 10). Real microphones, phones and rooms untested; known limits stated in docs/74 section 3: scoops of 250–300 ms and a fast ±100 c vibrato over a one-semitone step can move a pattern note to a neighbour's target. The CI rate for `pitchcheck` is a local estimate until its first job is timed. |
 
@@ -2307,3 +2307,77 @@ killed, and IJ21 killed again. One more failure in that run, "the sound-paused b
 320×568" (`tests/safari-mobile-recovery.spec.js`), passed 24 of 24 repeats under four workers on its own; it reads
 the banner's place in a single frame while `js/audio-recovery.js` re-places it a frame after a rail resizes, and
 neither file is touched here, so it is left to its owner with this note.
+
+## 2026-12-14 — Score integrity: the numbers a learner sees (gap 6)
+
+Screen: score card, details form ("Más detalles"), History, coach focus and
+upgrade moments. Exercises: every one with a 1–5 slider (52; 47 rated only by
+the learner), s9 and s3 (pitch game), s1 (hold), s11 (swell). Source: red
+tests on main `1421c88` (`243b424`), fixed on `claude/project-thread-xeaew4`,
+then merged with main `eb55f1a` (no rebase), which already carried #67's
+rating sources. Detail, routes, evidence and trade-offs:
+[docs/73](73-SCORE-INTEGRITY.md).
+
+Actual vs expected on `eb55f1a`: one "Fácil" still wrote 5 into every slider
+nobody else rated (as `tap`), so v5 read 10.0 / 10 from three copies of one
+answer; an untouched form saved 6.0 / 10; 6.9 → 7.0 drew ↑; s1 saved and
+logged the engine's 12 s of fry and bridged gaps where the mode measured
+2.9 s of clear /A/; an 8 s hold earned "Nuevo récord" and under 5 s set the
+focus "sostenidos ≥5s"; one swell peak rated pitch stability 5 / 5; History's
+day rebuild read a rated take with no score as an automatic credit. #67 had
+already fixed s9's game-over-measure, s3's 2 of 5 from silence and the
+weakest-skill rule; this round keeps those and widens the first to any
+slider a mode measured. Root cause shared by all: a value's origin was not
+kept or not honoured, so a default, a copy of a tap, a game that heard
+nothing and a measurement looked the same. Shared paths: `setMicRating`,
+`applyMetricPatches`, `rateFeel`, `collectMetrics`, `VTMetrics.compute`,
+`storage.takeEntry`, value-pulse focus and moments, `sync.daysOf`.
+
+Routes: #67's `data-rated-by` with a visible "not rated" state and the tap
+as one row (chosen); #67 as shipped, tap copied into sliders (rejected: one
+answer scored three times); the default 3 as an answer (rejected: a slider's
+start draws answers to itself, Liu & Conrad doi:10.1177/0894439319879132);
+counting script events as the learner's (rejected for #67's `isTrusted`);
+rescoring old takes (rejected: no provenance, AGENTS.md); an MDC-based arrow
+(no test-retest data yet: a 1.0 floor, under Farrar et al. 2001's 2 points,
+PMID 11690728).
+
+Trade-offs, all in docs/73: a tap weighs one row (s4 "Normal" 7.0 → 8.0); old
+takes keep their scores; the arrow still compares takes rated differently;
+the 1.0 floor is a convention; the game floor is #67's 1 s; only trusted
+events rate; the mode overwrites a slider at Stop; s1 logs one hold per take;
+`hold_5`/`hold_10` and s1's "+1–2 seconds" copy left for the curriculum owner.
+
+Negative controls and mutants: `tests/node/score-integrity.test.mjs` (7),
+`tests/node/score-integrity-sync.test.mjs` (2), `tests/score-integrity.spec.js`
+(13), each with the wrong behaviour and a valid neighbour; #67's
+`finish-rating.spec.js` expectations moved from tap-written sliders to
+unrated ones. Mutants in `qa/mutants/score-integrity.mjs`: SCN1–6 and
+SCN11–17 ride `coaching`, SCB1 and SCB4–12 ride `scoring`; SCN7–10 and
+SCB2–3 retired (#67's LK21–34 and WK1–8 guard the same defects); LK29, LK33,
+WK7 and WK8 re-anchored to the merged code. Survivors found and fixed in the
+first round: a "float trap" fixture that was exact in IEEE 754 (8.2 − 7.2 is
+the real one), untested row-source text, a dead keydown handler.
+
+Runs (local, Chromium 1.61.1, 2026-12-14): on the main merge, `npm run
+lint` green, `npm run test:core` 2,541 of 2,545 pass, 0 fail, 4 existing
+payment TODOs; 52 browser specs that read the form, the score card, holds
+or the coach, 1,016 of 1,017 (#67's class-lessons tap test changed, then
+green); `coaching` 18 of 18 and `lessons` 229 of 229 killed. After merging
+mic honesty (`551ab41`): lint green, `test:core` 2,585 of 2,589, 0 fail;
+the seven specs both PRs touch 113 of 113; `scoring` 13 of 13 killed. Found
+and fixed on the way: "Saved, not rated" (copy gate), SCB1's stale test
+title (red baseline), SCB12 surviving (new second-take test). On `eb55f1a`
+the new tests fail 8 of 9 (Node) and 10 of 12 (browser); the rest are
+controls. Hosted CI not yet run on the merged head.
+
+Red team (five lenses, docs/73): malformed stored kinds and feel keys;
+re-rate, refused-tap and second-take interruptions; an unrated slider showed
+a thumb at 3 (attack) → bare track, accent-pixel test and SCB11 (defense) →
+green with the mutant killed (retest); float, sample-size and
+counted-three-times errors; no new data leaves the device. Aesthetic (four
+passes): 1280, 360, 640 at 2× and es/en; no overflow; forced colours fall
+back to the system slider. Chromium only, not a human, Safari or device
+sign-off.
+
+Remaining gates: hosted CI on the merged head; an MDC for this score.

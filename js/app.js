@@ -564,32 +564,55 @@
 
   /**
    * Who gave a 1–5 slider its value in this take, in data-rated-by: "self"
-   * (the learner's own hand or keys), "tap" (a one-tap answer, rateFeel), or
-   * the microphone's estimators, "mode" (a mode's own measure), "game" (the
-   * pitch game's time in the band) and "picture" (the pitch picture's cents).
-   * A slider left at the form's 3 has none. It goes with the saved take
+   * (the learner's own hand or keys), or the microphone's estimators, "mode"
+   * (a mode's own measure), "game" (the pitch game's time in the band) and
+   * "picture" (the pitch picture's cents). "tap" is only on takes saved before
+   * a one-tap answer stopped writing the sliders (rateFeel, gap 6). A slider
+   * nobody rated has none, and saves no value. It goes with the saved take
    * (takeRatedBy), so the coach ranks the learner's ratings and the estimates
    * apart and leaves out the rest (js/value-pulse.js weakestOf).
    *
    * An estimate never writes over the learner's own rating of the take: their
-   * correction stands (false, nothing written). It is only written from at
-   * least MIN_VOICED_MS of voice heard (gameEstimates, fillVizRatings).
+   * correction stands (false, nothing written). Nor over the mode's own
+   * measurement of it: s9's measured accuracy 5 was replaced at the save by
+   * the game's 4 (gap 6). It is only written from at least MIN_VOICED_MS of
+   * voice heard (gameEstimates, fillVizRatings).
    */
   function setMicRating(input, v, by) {
-    if (input.dataset.ratedBy === "self") return false;
+    const was = input.dataset.ratedBy;
+    if (was === "self" || (was === "mode" && by !== "mode")) return false;
     input.value = String(v);
     input.dataset.ratedBy = by;
     input.dispatchEvent(new Event("input"));
     return true;
   }
 
+  /**
+   * A details-form field as its rating stands: a 1–5 slider nobody rated shows
+   * "—", no thumb (css: :not([data-rated-by])) and says "Sin calificar" to a
+   * screen reader; a rated one shows its number (gap 6). Its starting 3 used
+   * to read, and be saved, as a rating: 6.0 / 10 for a form nobody touched.
+   */
+  function paintRatingField(input) {
+    if (input.type !== "range") return;
+    const span = $(`.scale-val[data-for="${input.name}"]`, input.form || document);
+    const rated = !!input.dataset.ratedBy;
+    if (span) span.textContent = rated ? input.value : "—";
+    if (rated) input.removeAttribute("aria-valuetext");
+    else input.setAttribute("aria-valuetext", tt("metrics.notRated"));
+  }
+
   /** The least voiced pitch an estimator must hear in a take before its reading is kept as an estimate. */
   const MIN_VOICED_MS = 1000;
 
-  /** Who gave each 1–5 slider its value, for the saved take: { id: "self" | "tap" | "mode" | "game" | "picture" }. */
+  /**
+   * Who gave each 1–5 slider, and each count the mode measured or the learner
+   * typed, its value, for the saved take: { id: "self" | "tap" | "mode" |
+   * "game" | "picture" }.
+   */
   function takeRatedBy() {
     const out = {};
-    $$('#metrics-form input[type="range"]').forEach((input) => {
+    $$('#metrics-form input[type="range"], #metrics-form input[type="number"]').forEach((input) => {
       if (input.dataset.ratedBy) out[input.name] = input.dataset.ratedBy;
     });
     return out;
@@ -612,7 +635,13 @@
     // the larger), so a silent second take was saved with the first take's count, e.g. 6 harmony notes heard.
     $$('#metrics-form input[type="number"], #metrics-form select[data-self-report]').forEach((el) => {
       el.value = el.tagName === "SELECT" ? "" : el.defaultValue;
+      delete el.dataset.ratedBy;
     });
+  }
+
+  /** The exercise's mode measures `id` itself (its profile's metricHints), so nothing else writes it. */
+  function modeMeasures(ex, id) {
+    return !!getProfile(ex)?.metricHints?.[id];
   }
 
   function applyMetricPatches(patches) {
@@ -627,8 +656,12 @@
         // The learner's own answer, given inside the lesson: the latest one stands.
         input.value = String(v);
       } else {
+        // A count keeps the best of this open's takes, or what the learner typed.
         const cur = Number(input.value);
-        if (!input.value || Number.isNaN(cur) || v > cur) input.value = v;
+        if (!input.value || Number.isNaN(cur) || v > cur) {
+          input.value = v;
+          input.dataset.ratedBy = "mode";
+        }
       }
     });
   }
@@ -4156,8 +4189,8 @@
     // A saved take's score card: the same numbers, worked out again for their words.
     const r = state.rate;
     if (r.result && r.scored && !$("#score-result")?.hidden) {
-      const { values, timeSec, targetSec } = r.scored;
-      r.result = VTMetrics.compute(ex.metrics, values, { timeSec, targetSec });
+      const { values, timeSec, targetSec, feel, sources } = r.scored;
+      r.result = VTMetrics.compute(ex.metrics, values, { timeSec, targetSec, feel, sources });
       paintScore(ex);
     }
     syncStructuredProgress();
@@ -5647,12 +5680,17 @@
         console.warn(err);
       }
     };
+    // A mode that measures the hold itself (s1: clear /A/, the fry before it
+    // not counted) logs its own on Stop (logModeHold). The engine's hold is any
+    // voicing, fry and the gaps it bridges included: 12 s where s1 measured
+    // 2.9 s of clear tone (gap 6).
+    const modeHolds = modeMeasures(ex, "maxHold");
     state.practice.onHoldLogged = (sec) => {
       // Counting aloud is not a held note: the engine logs any voicing of
       // 2 s or more, so a speaking drill (no hold readout) logs nothing.
       // Every singing exercise still logs its holds, trills and sirens
       // included. A hold the piano sounded into is not the learner's.
-      if ((!showHold && ex.track !== "singing") || holdHadPiano(sec)) return;
+      if (modeHolds || (!showHold && ex.track !== "singing") || holdHadPiano(sec)) return;
       if (window.VTStorage) VTStorage.addHoldLog(sec);
       renderHoldHistory();
       const input = $('#metrics-form [name="maxHold"]');
@@ -5660,11 +5698,9 @@
         const prev = Number(input.value) || 0;
         if (sec > prev) input.value = sec;
       }
+      // No "new record" for seconds held (gap 6): a longer hold is not a
+      // better voice, and the engine's count includes fry and bridged gaps.
       toast(tt("toast.hold", { s: sec }));
-      if (sec >= 8) {
-        renderValuePulse();
-        setTimeout(() => showValueMoment("hold_pr"), 500);
-      }
     };
     // The final MediaRecorder chunk arrives asynchronously after Stop.
     // If the learner has already opened another exercise, never attach the
@@ -6181,6 +6217,7 @@
     if (answer?.patches) applyMetricPatches(answer.patches);
     // The take's notes as sung (s9, the scales) join this open's, for History: a live take's only
     if (wasLive) keepPitchNotes(answer);
+    logModeHold(answer);
     // This take's own words, kept whether or not the Stop is announced: a timer
     // that ends the take must not leave the previous take's numbers on the card,
     // and a stop with no take must not take them off it. Kept before the card is
@@ -6205,6 +6242,18 @@
     state.practiceGen = (state.practiceGen || 0) + 1;
     state.practiceStarting = false;
     if (hadTake) state.sessionPractice.askedSec = 0;
+  }
+
+  /**
+   * The take's longest hold, as the mode that measures it said on Stop, into
+   * the hold log the best-hold stat and the Pro trend read: one per take, in
+   * place of the engine's (wireEngineForTake).
+   */
+  function logModeHold(modeResult) {
+    const sec = Number(modeResult?.patches?.maxHold);
+    if (!(sec > 0) || !modeMeasures(state.exercise, "maxHold") || !window.VTStorage) return;
+    VTStorage.addHoldLog(sec);
+    renderHoldHistory();
   }
 
   /** The mode's own end of the take: its patches and summary, or null. */
@@ -6303,8 +6352,8 @@
   }
 
   /* —— Rating: one tap after a take —— */
-  /** Self-ratings a one-tap answer sets, on the 1–5 sliders. */
-  const FEEL = { easy: 5, ok: 3, hard: 2 };
+  /** The one-tap answers and their points on the 1–5 scale (js/metrics.js). */
+  const FEEL = VTMetrics.FEEL;
   // An explicit rated Save is an intentional learner report, unlike passive
   // auto-credit on navigation. Fifteen real seconds is a credible minimum for
   // a short take; the stricter 15–45 s rule remains for automatic credit.
@@ -6458,7 +6507,7 @@
    * @param {object} r state.rate
    */
   function rateNote(r) {
-    if (r.result) return tt("rate.saved", { score: VTMetrics.formatScore(r.result) });
+    if (r.result) return r.result.max > 0 ? tt("rate.saved", { score: VTMetrics.formatScore(r.result) }) : tt("rate.savedUnrated");
     const sp = state.sessionPractice;
     if (state.practiceLive || (state.practiceStarting && !sp.everStarted)) return tt("rate.live");
     return !sp.everStarted || getPracticedSec() < RATED_MIN_TAKE_SEC ? shortTakeHint() : tt("rate.hint");
@@ -6536,33 +6585,18 @@
   }
 
   /**
-   * Whether a one-tap answer writes this slider: only one nobody else has
-   * rated this take. The tap says how the whole take felt; the learner's own
-   * rating of one skill, or the microphone's estimate of it, says more about
-   * that skill and stands.
-   */
-  function answeredByTap(input) {
-    const by = input.dataset.ratedBy;
-    return !by || by === "tap";
-  }
-
-  /**
-   * One tap: set the sliders nobody else rated (answeredByTap) and save
-   * through the same path as the form. Tapping another answer later re-rates
-   * the same take.
+   * One tap: the answer to "¿Cómo te fue?", saved through the same path as the
+   * form and scored as one row of its own (VTMetrics.FEEL). It answers no
+   * slider: the tap says how the whole take felt, not how each skill went.
+   * Copied into every slider nobody else rated, one "Fácil" read as 5 of 5 for
+   * each skill and counted once per slider in the score (gap 6). Tapping
+   * another answer later re-rates the same take.
    * @param {"easy"|"ok"|"hard"} feel
    */
   function rateFeel(feel) {
-    const v = FEEL[feel];
-    if (!v || !state.exercise) return;
-    // Rejected taps must not silently change the score sliders either.
+    if (!Object.prototype.hasOwnProperty.call(FEEL, feel) || !state.exercise) return;
+    // A tap the take cannot be saved for saves nothing (canSaveRatedTake shows why).
     if (!canSaveRatedTake()) return;
-    $$('#metrics-form input[type="range"]').forEach((input) => {
-      if (input.dataset.measured === "1" || !answeredByTap(input)) return;
-      input.value = String(v);
-      input.dataset.ratedBy = "tap";
-      input.dispatchEvent(new Event("input"));
-    });
     completeExercise({ feel });
   }
 
@@ -7005,8 +7039,8 @@
       } else if (m.type === "scale") {
         field.innerHTML = `
           <label for="m-${m.id}">${lab} (1–${m.max || 5})</label>
-          <input type="range" id="m-${m.id}" name="${m.id}" min="${m.min || 1}" max="${m.max || 5}" value="3" />
-          <span class="muted scale-val" data-for="${m.id}">3</span>
+          <input type="range" id="m-${m.id}" name="${m.id}" min="${m.min || 1}" max="${m.max || 5}" value="3" aria-valuetext="${escapeHtml(tt("metrics.notRated"))}" />
+          <span class="muted scale-val" data-for="${m.id}">—</span>
         `;
       } else {
         const tgt =
@@ -7038,13 +7072,27 @@
     notes.appendChild(notesTa);
     form.appendChild(notes);
 
-    $$('input[type="range"]', form).forEach((r) => {
-      const span = $(`.scale-val[data-for="${r.name}"]`, form);
-      r.addEventListener("input", (e) => {
-        if (span) span.textContent = r.value;
-        // Moved by the learner's own hand or keys: their rating of this take, which no estimate writes over
-        if (e.isTrusted) r.dataset.ratedBy = "self";
-      });
+    $$('input[type="range"], input[type="number"]', form).forEach(bindRatingField);
+  }
+
+  /**
+   * A details-form field: moved or typed by the learner's own hand or keys,
+   * it is their rating of this take, which no estimate writes over. A click on
+   * an unrated slider is an answer even where it leaves it at its 3 (the
+   * middle of the track), which no input event reports; a click that leaves a
+   * rated value as it was leaves its rater. Every key that sets a 1–5 slider
+   * moves it off its starting 3, so the input event covers the keyboard.
+   */
+  function bindRatingField(input) {
+    input.addEventListener("input", (e) => {
+      if (e.isTrusted) input.dataset.ratedBy = "self";
+      paintRatingField(input);
+    });
+    if (input.type !== "range") return;
+    input.addEventListener("click", (e) => {
+      if (!e.isTrusted || input.dataset.ratedBy) return;
+      input.dataset.ratedBy = "self";
+      paintRatingField(input);
     });
   }
 
@@ -7065,18 +7113,20 @@
     `;
   }
 
+  /** The details form's values. A slider nobody rated is "" (not rated), not its starting 3 (gap 6). */
   function collectMetrics() {
     const values = {};
     $$("#metrics-form [name]").forEach((el) => {
       if (el.name === "notes") return;
-      values[el.name] = el.value;
+      values[el.name] = el.type === "range" && !el.dataset.ratedBy ? "" : el.value;
     });
     const notes = $("#m-notes")?.value || "";
     return { values, notes };
   }
 
-  /** Prefer best auto-hold into metrics */
+  /** Prefer best auto-hold into metrics, unless the mode measures the hold itself (s1) */
   function fillBestHold() {
+    if (modeMeasures(state.exercise, "maxHold")) return;
     const best = state.practice.bestHold?.() || 0;
     if (best > 0) {
       const input = $('#metrics-form [name="maxHold"]');
@@ -7105,8 +7155,10 @@
    * The rated take's numbers, read off the details form: the values to keep,
    * the score worked out from them and the time the take took.
    */
-  function rateTake(ex) {
+  function rateTake(ex, feel) {
     const { values, notes } = collectMetrics();
+    const ratedBy = takeRatedBy();
+    const sources = sourcesOf(ratedBy);
     if (ex.audio.reviewWorkflow) {
       values.stepsDone = Object.values(state.reviewChecks).filter(Boolean).length;
     }
@@ -7118,8 +7170,8 @@
     const take = takeTimes();
     // What the score was worked out from, before the minutes below are filled
     // in: a language switch works it out again in its words (relabelExercise).
-    const scored = { values: { ...values }, timeSec: take.done, targetSec: take.total };
-    const result = VTMetrics.compute(ex.metrics, values, { timeSec: take.done, targetSec: take.total });
+    const scored = { values: { ...values }, timeSec: take.done, targetSec: take.total, feel, sources };
+    const result = VTMetrics.compute(ex.metrics, values, { timeSec: take.done, targetSec: take.total, feel, sources });
     // Stored as whole minutes, as before, so History and the Plan read it unchanged.
     (ex.metrics || []).filter((m) => VTMetrics.isTimeMetric(m)).forEach((m) => {
       if (!(Number(values[m.id]) > 0) && take.done > 0) {
@@ -7132,7 +7184,22 @@
         : state.timer.total > 0
           ? state.timer.total - state.timer.remaining
           : 0;
-    return { values, notes, scored, result, elapsed, ratedBy: takeRatedBy() };
+    return { values, notes, scored, result, elapsed, ratedBy, feel };
+  }
+
+  /** Who gave each value, as the score card names it: measured (the mode or the microphone), the learner, or one tap. */
+  const SOURCE_OF = { self: "self", tap: "tap", mode: "measured", game: "measured", picture: "measured" };
+  function sourcesOf(ratedBy) {
+    const out = {};
+    Object.keys(ratedBy).forEach((id) => {
+      if (SOURCE_OF[ratedBy[id]]) out[id] = SOURCE_OF[ratedBy[id]];
+    });
+    return out;
+  }
+
+  /** A take's score to keep and compare: none (null, "—") when nothing was rated or measured. */
+  function scoreOf(result) {
+    return result && result.max > 0 ? result.score : null;
   }
 
   /**
@@ -7140,7 +7207,7 @@
    * before: whether this open had saved it already, the score to compare
    * with, the day's record and whether it is the first rated take.
    */
-  function storeRatedTake(ex, { values, notes, result, elapsed, ratedBy }) {
+  function storeRatedTake(ex, { values, notes, result, elapsed, ratedBy, feel }) {
     // A take this open already recorded automatically is the same take: rate
     // it in place rather than adding a second one.
     const sp = state.sessionPractice;
@@ -7154,7 +7221,10 @@
       metrics: values,
       // Who gave each 1–5 rating: the learner, a one-tap answer or the microphone
       ratedBy,
-      score: result.score,
+      // Nothing rated or measured is no score: "—", never a 0 that reads as one
+      score: scoreOf(result),
+      rated: true,
+      feel,
       notes,
       durationSec: elapsed,
       pitchNotes: sp.pitchNotes
@@ -7204,7 +7274,7 @@
       if (!plan) {
         window.VTAnalytics?.track?.("session_save", {
           exerciseId: ex.id,
-          score: result.score,
+          score: scoreOf(result),
           durationSec: elapsed,
           firstWin: isFirstWin,
           feel: opts.feel || "details"
@@ -7311,7 +7381,9 @@
     flushPracticeClock();
     fillBestHold();
     fillPitchGameScores();
-    const rating = rateTake(ex);
+    // A details save after a tap keeps the tap: it is still the answer on the card.
+    const feel = opts.feel || (state.sessionPractice.saved ? state.rate.feel : null) || null;
+    const rating = rateTake(ex, feel);
     const kept = storeRatedTake(ex, rating);
     announceRatedTake(ex, opts, rating, kept);
     reportLessonRated(ex, rating.values);
@@ -7327,7 +7399,7 @@
     // exercise's back and Ayuda buttons.
     if (!state.metricsOpen || rateQuiet()) toast(tt("toast.sessionSaved"));
     Object.assign(state.rate, {
-      feel: opts.feel || null,
+      feel,
       result: rating.result,
       prevScore: kept.prevScore,
       firstWin: kept.isFirstWin,
@@ -7352,87 +7424,57 @@
   }
 
   /**
-   * The score card under a saved take, written from what the save kept in
-   * state.rate. A language switch writes it again (relabelExercise): its words
-   * were the save's language, under a screen in the other one.
-   * @param {object} ex the open exercise
-   */
-  function paintScore(ex) {
-    const r = state.rate;
-    const result = r.result;
-    const box = $("#score-result");
-    if (!box || !result) return;
-    box.hidden = false;
-    // A pitch exercise's progress arrow is the pitch check's, on its own line
-    const checkHtml = pitchCheckLine(ex);
-    const compareHtml = scoreCompareHtml(r, result, !!checkHtml);
-    const nextEx = r.nextId ? findExercise(r.nextId) : null;
-    const nextName = nextEx ? (window.VTI18n ? VTI18n.exTitle(nextEx) : nextEx.title) : "";
-    const routineHtml = state.structured ? routineNextHtml(nextEx, nextName) : "";
-    const firstWinHtml = state.structured ? routineHtml : afterTakeHtml(r, nextEx, nextName);
-    const feelHtml = FEEL[r.feel]
-      ? `<p class="score-feel">${escapeHtml(tt("rate.feel", { feel: tt(`rate.${r.feel}`) }))}</p>`
-      : "";
-    // In a routine the way on comes straight after the score: under the
-    // breakdown it sat a screen and a half below the answer that saved it.
-    box.innerHTML = `
-      <div class="score-big">${VTMetrics.formatScore(result)}</div>
-      ${feelHtml}
-      ${compareHtml}
-      ${checkHtml}
-      ${state.structured ? routineHtml : ""}
-      <p>${result.summary}</p>
-      <p class="muted" style="font-size:0.85rem;">${result.how}</p>
-      <ul class="breakdown">
-        ${result.breakdown
-          .map((b) => {
-            // The same localized label the form used; b.label is the English one.
-            const def = (ex.metrics || []).find((m) => m.id === b.id) || b;
-            // A count left blank is not scored: "—", not 0/5.
-            const pts = b.skipped ? "—" : `${b.points}/${b.max}`;
-            return `<li><span>${metricLabel(def)}<br><small class="muted">${b.detail}</small></span><strong>${pts}</strong></li>`;
-          })
-          .join("")}
-      </ul>
-      <div class="encourage">${tt("toast.sessionEncourage")}</div>
-      ${state.structured ? "" : firstWinHtml}
-    `;
-    wireScoreActions(ex, nextEx);
-  }
-
-  /**
-   * "Progreso: 6.9 ↑ 7.0" against the take before. A pitch exercise's take
+   * Last score against this one. A change under VTMetrics.MIN_REAL_CHANGE reads
+   * "about the same", with no arrow: 6.9 to 7.0 used to read ↑ (gap 6). No line
+   * when either is not a score (a take saved unrated). A pitch exercise's take
    * gets no up or down arrow (`pitchCheck`): its score is sung with help on
    * screen, and the arrow about singing in tune is the pitch check's.
    */
-  function scoreCompareHtml(r, result, pitchCheck) {
-    if (r.prevScore == null || result.score == null || !Number.isFinite(Number(r.prevScore))) return "";
-    const a = Number(r.prevScore);
-    const b = Number(result.score);
-    const delta = b - a;
-    const arrow = pitchCheck ? "→" : delta > 0.05 ? "↑" : delta < -0.05 ? "↓" : "→";
-    return `<p class="score-compare">${tt("retain.compare", {
-      prev: a.toFixed(1),
-      next: b.toFixed(1),
-      arrow
-    })}</p>`;
+  function scoreCompareHtml(prevScore, result, pitchCheck) {
+    const change = VTMetrics.change(prevScore, scoreOf(result));
+    if (!change) return "";
+    const nums = { prev: Number(prevScore).toFixed(1), next: Number(result.score).toFixed(1) };
+    if (pitchCheck && change !== "same") return `<p class="score-compare">${escapeHtml(tt("retain.compare", { ...nums, arrow: "→" }))}</p>`;
+    const line =
+      change === "same" ? tt("retain.compareSame", nums) : tt("retain.compare", { ...nums, arrow: change === "up" ? "↑" : "↓" });
+    return `<p class="score-compare">${escapeHtml(line)}</p>`;
   }
 
-  /** In a routine: the way on to its next step, or its finish. */
-  function routineNextHtml(nextEx, nextName) {
-    return `<div class="first-win-card" id="post-session-next">
+  /** The one-tap answer under the score, or nothing. */
+  function scoreFeelHtml(feel) {
+    if (!Object.prototype.hasOwnProperty.call(FEEL, feel)) return "";
+    return `<p class="score-feel">${escapeHtml(tt("rate.feel", { feel: tt(`rate.${feel}`) }))}</p>`;
+  }
+
+  /** One row of the score's breakdown, in the form's own words. */
+  function breakdownRowHtml(ex, b) {
+    // The same localized label the form used; b.label is the English one (and
+    // the one-tap row's own, already in the interface language).
+    const def = (ex.metrics || []).find((m) => m.id === b.id) || b;
+    // A count left blank, or a slider nobody rated, is not scored: "—", not 0/5.
+    const pts = b.skipped ? "—" : `${b.points}/${b.max}`;
+    return `<li><span>${metricLabel(def)}<br><small class="muted">${b.detail}</small></span><strong>${pts}</strong></li>`;
+  }
+
+  /**
+   * The way on under a saved take: in a routine its next step, else the first
+   * win's choices or the suggested next exercise.
+   */
+  function scoreNextHtml(r, nextEx) {
+    const nextName = nextEx ? (window.VTI18n ? VTI18n.exTitle(nextEx) : nextEx.title) : "";
+    const routineHtml = state.structured
+      ? `<div class="first-win-card" id="post-session-next">
           ${nextEx ? "" : `<h4>${escapeHtml(tt("loop.routineLastTitle"))}</h4>`}
           <div class="first-win-actions">
             <button type="button" class="btn btn-primary" id="ps-routine-next">${escapeHtml(
               nextEx ? tt("stepDone.next", { name: nextName }) : tt("loop.routineFinish")
             )}</button>
           </div>
-        </div>`;
-  }
-
-  /** Outside a routine: the first-win card after the first rated take, else the next step, else nothing. */
-  function afterTakeHtml(r, nextEx, nextName) {
-    return r.firstWin
+        </div>`
+      : "";
+    const firstWinHtml = state.structured
+      ? routineHtml
+      : r.firstWin
       ? `<div class="first-win-card" id="first-win-card">
           <h4>${tt("retain.firstWinTitle")}</h4>
           <p>${tt("retain.firstWinBody")}</p>
@@ -7457,10 +7499,44 @@
             </div>
           </div>`
         : "";
+    return { routineHtml, firstWinHtml };
   }
 
-  /** The score card's buttons: first win, next step, the routine's way on. */
-  function wireScoreActions(ex, nextEx) {
+  /**
+   * The score card under a saved take, written from what the save kept in
+   * state.rate. A language switch writes it again (relabelExercise): its words
+   * were the save's language, under a screen in the other one.
+   * @param {object} ex the open exercise
+   */
+  function paintScore(ex) {
+    const r = state.rate;
+    const result = r.result;
+    const box = $("#score-result");
+    if (!box || !result) return;
+    box.hidden = false;
+    // A pitch exercise's progress arrow is the pitch check's, on its own line
+    const checkHtml = pitchCheckLine(ex);
+    const compareHtml = scoreCompareHtml(r.prevScore, result, !!checkHtml);
+    const nextEx = r.nextId ? findExercise(r.nextId) : null;
+    const { routineHtml, firstWinHtml } = scoreNextHtml(r, nextEx);
+    const feelHtml = scoreFeelHtml(r.feel);
+    // In a routine the way on comes straight after the score: under the
+    // breakdown it sat a screen and a half below the answer that saved it.
+    box.innerHTML = `
+      <div class="score-big">${VTMetrics.formatScore(result)}</div>
+      ${feelHtml}
+      ${compareHtml}
+      ${checkHtml}
+      ${state.structured ? routineHtml : ""}
+      <p>${result.summary}</p>
+      <p class="muted" style="font-size:0.85rem;">${result.how}</p>
+      <ul class="breakdown">
+        ${result.breakdown.map((b) => breakdownRowHtml(ex, b)).join("")}
+      </ul>
+      <div class="encourage">${tt("toast.sessionEncourage")}</div>
+      ${state.structured ? "" : firstWinHtml}
+    `;
+
     // Wire first-win / next-step CTAs (habit loop — kind only)
     $("#fw-micro")?.addEventListener("click", () => {
       try {

@@ -469,7 +469,8 @@ test.describe("Pro off with a Creem subscription still open is on hold, never so
       // step. (A banner forced on an empty profile is put away a moment later
       // by the page's own re-check, which has no moment of its own to show.)
       const drawn = await page.evaluate(() => {
-        window.VTApp.showValueMoment("hold_pr");
+        // A moment asked for by name (the hold-seconds "new record" one is gone, gap 6)
+        window.VTApp.showValueMoment("sessions_3");
         const b = document.getElementById("value-banner");
         return { shown: !b.hidden && b.getClientRects().length > 0, text: (document.getElementById("value-banner-text")?.textContent || "").trim() };
       });
@@ -477,8 +478,8 @@ test.describe("Pro off with a Creem subscription still open is on hold, never so
         expect(drawn.shown).toBe(true);
         expect(drawn.text).toContain("With Pro");
       } else {
-        // Wrong (before): "New record... With Pro you keep and download that
-        // history" under a header saying the subscription is on hold.
+        // Wrong (before): "...With Pro you keep and download that history"
+        // under a header saying the subscription is on hold.
         expect(drawn.shown).toBe(false);
       }
     });

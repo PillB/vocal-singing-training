@@ -254,15 +254,20 @@ Historial's line and the buttons, about 1 KB) run in the page's core bundle,
 because sync, the Pro tip and Historial read them before anything is opened.
 The dialog (`js/pitch-check-ui.js`, 7.3 KB) runs in the exercise runtime
 (docs/71), fetched once the app is ready. A tap that comes before the runtime
-marks its button busy, says "Cargando el chequeo…" after 300 ms, and opens the
-check once the runtime has run, taking the "Cargando" line back; a failed
-fetch, or a runtime that came without the dialog, says so and opens nothing
-(browser test with the runtime held, refused, and served without the
-dialog; mutants PU17–PU20).
+marks its button busy and hands its open to the app's one wait for the
+runtime (`whenRuntime` in `js/app.js`, shared with the exercises, the
+voice-type finder and the report form): it says "Cargando el chequeo…" after
+300 ms, opens the check once the runtime has run and takes the line back;
+the last open asked for wins and another page cancels it; a failed or stale
+fetch says so in the check's words (`toast.check*` in `js/i18n.js`), and so
+does a runtime that came without the dialog (browser test with the runtime
+held, refused, and served without the dialog; mutants PU17–PU20).
 Measured with `npm run perf:budget` on one machine, alternating runs: main
 3585–3628 ms ready (353.2 KB), this branch with every file in the core
 3670 ms (365.5 KB), with the dialog in the runtime 3635 ms (359.9 KB);
-budget 3700 ms. CI read main at 3614 ms (±12).
+budget 3700 ms. CI read main at 3614 ms (±12). With #106's budget of
+3500 ms, on the merge of #108 and score integrity (e9ea0c7), alternating
+runs: the tip 3333–3358 ms (311.8 KB), this branch 3374–3384 ms (318.2 KB).
 
 ## 8. Trade-offs and what an expert would reject
 
@@ -350,8 +355,8 @@ budget 3700 ms. CI read main at 3614 ms (±12).
 - `tests/pitch-notes.spec.js` (2): s9 and s10 with a singer 5–100 c off store
   every note within 3 c, time-outs flagged, locked notes not.
 - `qa/mutants/pitch-check.mjs`: sets `pitchcheck` (28 Node mutants, PK1–PK31 without PK23, PK24 and PK28;
-  7.95 s each) and `pitchcheckui` (20 browser mutants, PU1–PU20; about 28 s each); every one killed
-  locally on main eb55f1a merged.
+  8.0 s each) and `pitchcheckui` (20 browser mutants, PU1–PU20; about 26 s each); every one killed
+  locally on main eb55f1a merged, and again on the merge of #108 and score integrity e9ea0c7.
 - **Load precondition.** The two tests with a cents bound on a full-speed
   device first check `env.slowShare` ≤ 0.05. Eight browsers on four cores
   spent 9–64 % of a check in frames under 11 a second; there the tests stop
@@ -477,3 +482,44 @@ Pablo's pilot with 20–30 beginners:
     from the thumb (it now dims, with a progress cursor, `aria-busy`); and the
     "Cargando" line stayed over the opened dialog for 8 s (taken back on
     open, PU20). No horizontal scroll at 320 px.
+- **Round 5, #108's head b1bbf671 and score integrity e9ea0c7 merged
+  (groups 3 and 4 with #106, mic honesty, score integrity).** The check's door
+  now hands its open to the app's one wait for the runtime (`whenRuntime`,
+  `js/app.js`), so the app keeps one wait: its own token, toast and take-back
+  are gone, and its words are `toast.checkLoading`, `toast.checkFailed` and
+  `toast.checkUpdated` in `js/i18n.js`.
+  - **Root cause (a copy test red after the merge):** the sound-failure line
+    said "Sube el volumen del dispositivo". Mic honesty's test forbids it
+    (a louder speaker is more piano in the microphone, docs/75), and it was
+    wrong on its own: `fail("sound")` comes from the audio engine not
+    starting, never from the volume. It now says to try again and reload.
+  - **Root cause (a mutant anchor gone, PU10):** score integrity rewrote the
+    progress line around `VTMetrics.change`. The pitch rule is now one line
+    before theirs: a pitch take's change of a point or more reads "→", and a
+    smaller one keeps their "about the same", so the line never claims
+    sameness for a two-point change and never shows a take's arrow.
+  - **Root cause (a merge step that would have lost the check):** taking the
+    generated side of `index.html` dropped the check's markup with the
+    hashes. Caught by counting the markup before staging; the conflicts were
+    hashes only, so our side was kept and the build rewrote them.
+  - **Red-team passes:** (1) another page during the wait: the check does not
+    open there and the busy mark goes (script, runtime held); (2) a later open
+    during the wait: it wins, the check stays closed, the busy mark goes;
+    (3) a failed or stale fetch and a runtime without the dialog: the check's
+    words, not the exercise's (PU18, PU19); (4) the score card of a pitch take
+    under one point and over it ("about the same", "→"; tests/pitch-notes and
+    tests/score-integrity); (5) the Pro tip: the check's line still comes
+    before the coach's tips, with gap 6's hold focus gone.
+  - **Shared-path regressions checked:** `stopPractice` keeps the take's notes
+    and logs the mode's hold; `takeEntry` keeps `keepPitch` and score
+    integrity's `ratingFields`; the runtime gate, the voice-type finder's and
+    the report form's waits (runtime-gate spec); score integrity's spec.
+  - **Simulated source drift:** `VTApp` without `whenRuntime` (a page without
+    the app): the door opens the dialog if it is there and says the check
+    could not load if not (by reading); the runtime without the dialog
+    (browser test).
+  - **Aesthetic passes:** the wait at 375 px in Spanish (the dimmed button,
+    the line in the toast's usual place); the sound-failure screen's new words
+    at 320 px (no horizontal scroll, both buttons on one row); the intro in
+    English at 1280 px; Historial's card in English at 375 px after two
+    checks. Nothing to fix.

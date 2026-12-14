@@ -1178,12 +1178,6 @@
       "name": "Function 'packSteps'"
     },
     {
-      "file": "js/value-pulse.js",
-      "sha": "f722f11ddcc8a59d6c1d9eeb96db9ac1b7e2bf7a6643381b8964279aa21fb2fa",
-      "complexity": 16,
-      "name": "Function 'suggestUpgradeMoment'"
-    },
-    {
       "file": "js/voice-features.js",
       "sha": "9c80d001310b379672670d0139e3eaea45ca65e471ed05c5f6d059499d84635e",
       "complexity": 17,

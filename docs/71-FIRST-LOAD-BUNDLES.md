@@ -122,9 +122,9 @@ trace can be traced to its file.
 |---|---|---|---|
 | `css/bundles/app.css` | in the head | 16 stylesheets | 32 KB |
 | `js/bundles/core.js` | where the scripts ran | 46 scripts | 330 KB |
-| `js/bundles/practice.js` | after ready, or when an exercise or the pitch check opens | 22 scripts (modes and lessons, scenes, pitch visualizer, the pitch check's dialog) | 308 KB |
+| `js/bundles/practice.js` | after ready, or when an exercise or the pitch check opens | 25 scripts (modes and lessons, scenes, pitch visualizer, the voice-type finder and its share, the pitch check's dialog) | 308 KB |
 
-(Sizes with group 3 merged; this branch on its own built 29, 282 and 254 KB. The pitch check, 2026-12-14 on main eb55f1a, took core from 341 to 348 KB with its record and the door that opens it (`js/pitch-check.js`, `js/pitch-check-entry.js`), and the runtime from 315 to 323 KB with its dialog, which a tap before the runtime fetches: docs/74 section 7, ready 3635 ms against main's 3585 ms on one machine.)
+(Sizes with group 3 merged; this branch on its own built 29, 282 and 254 KB. The pitch check, 2026-12-14 on main eb55f1a, took core from 341 to 348 KB with its record and the door that opens it (`js/pitch-check.js`, `js/pitch-check-entry.js`), and the runtime from 315 to 323 KB with its dialog, which a tap before the runtime fetches: docs/74 section 7, ready 3635 ms against main's 3585 ms on one machine; on the merge of #108 and score integrity, 3374–3384 ms against the tip's 3333–3358 ms, budget 3500.)
 
 **The version is the content.** Each bundle is served at a stable path with
 `?v=` = the first 16 hex of its sha256, recorded in `qa/asset-manifest.json`

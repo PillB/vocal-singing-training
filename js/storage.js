@@ -207,7 +207,7 @@
     // slider left at the form's 3 is not listed; a take without the field was
     // saved before it was kept, and the coach does not rank it.
     if (result.ratedBy && typeof result.ratedBy === "object") entry.ratedBy = ratedByOf(result.ratedBy);
-    return entry;
+    return Object.assign(entry, ratingFields(result, entry.score));
   }
 
   /** History keeps the notes of this many of an exercise's newest takes (about 1 KB each). */
@@ -250,6 +250,22 @@
     if (max) return Array.isArray(v) ? v.slice(0, max) : undefined;
     return v && typeof v === "object" ? v : undefined;
   }
+
+  /**
+   * What a rated take keeps about its rating besides who gave each value
+   * (gap 6): the one-tap answer, scored as a row of its own, and `rated` for a
+   * take the learner rated with nothing scored ("—"), which is not an
+   * automatic credit, the other take with no score (sync's day rebuild reads it).
+   */
+  function ratingFields(result, score) {
+    const out = {};
+    if (!result.auto && score === null && result.rated) out.rated = true;
+    if (ONE_TAP.includes(result.feel)) out.feel = result.feel;
+    return out;
+  }
+
+  /** The one-tap answers a take can keep. */
+  const ONE_TAP = ["easy", "ok", "hard"];
 
   const Storage = {
     MAX_PROFILES_FREE,
@@ -455,6 +471,8 @@
         if (h && h.pitch) delete h.pitch;
       });
       if (entry.score != null) row.lastScore = entry.score;
+      // A take re-rated to "not scored" is not the last score any more
+      else if (prev && row.lastScore === prev.score) row.lastScore = row.history.find((h) => h && h.score != null)?.score ?? null;
       if (!row.lastAt || entry.at > row.lastAt) row.lastAt = entry.at;
       writeSynced(LS.progress, all);
       return entry;

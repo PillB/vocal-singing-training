@@ -118,7 +118,8 @@ const records = (page, id) =>
         takes: hist.length,
         score: hist[0]?.score ?? null,
         auto: !!hist[0]?.auto,
-        metrics: hist[0]?.metrics || null
+        metrics: hist[0]?.metrics || null,
+        feel: hist[0]?.feel || null
       };
     },
     { id, today: TODAY }
@@ -215,13 +216,15 @@ test.describe("Rating: one tap after a take", () => {
     await page.locator('.rate-btn[data-feel="ok"]').click();
     await expect(page.locator('.rate-btn[data-feel="ok"]')).toHaveAttribute("aria-pressed", "true");
     await expect(page.locator("#score-result")).toBeVisible();
-    await expect(page.locator("#score-result .score-big")).toHaveText("7.0 / 10");
+    // The minutes 5/5 and the tap's 3/5, each once: 8.0. The tap no longer
+    // answers the three sliders too (gap 6: 5+3+3+3 of 20 read 7.0).
+    await expect(page.locator("#score-result .score-big")).toHaveText("8.0 / 10");
     await expect(page.locator("#score-result")).toContainText("Cómo te fue: Normal");
     // Minutes are full marks for a full 1:30 step, not 2/5 against 5 minutes.
     const minutes = page.locator("#score-result .breakdown li").first();
     await expect(minutes).toContainText("1:30 de 1:30 ✓");
     await expect(minutes.locator("strong")).toHaveText("5/5");
-    await expect(page.locator("#rate-note")).toContainText("Guardado: 7.0 / 10");
+    await expect(page.locator("#rate-note")).toContainText("Guardado: 8.0 / 10");
     await expect(page.locator("#btn-rate-skip")).toBeHidden();
     await expect(page.locator("#ps-routine-next")).toBeVisible();
     // The way on follows the score, not the breakdown, and is brought on
@@ -248,11 +251,12 @@ test.describe("Rating: one tap after a take", () => {
     // One take, rated in place; the day counted once.
     let after = await records(page, "s4-lip-trills");
     expect(after.takes).toBe(1);
-    expect(after.score).toBe(7);
+    expect(after.score).toBe(8);
     expect(after.auto).toBe(false);
     expect(after.day.n).toBe(n0);
     // Stored values keep their shape: plain numbers as strings, English ids.
-    expect(after.metrics).toEqual({ duration: "2", ease: "3", steadiness: "3", transfer: "3" });
+    // The sliders nobody moved stay unrated (""), not the tap's 3 (gap 6).
+    expect(after.metrics).toEqual({ duration: "2", ease: "", steadiness: "", transfer: "" });
 
     // A mis-tap is changed in place.
     await page.locator('.rate-btn[data-feel="easy"]').click();
@@ -328,7 +332,8 @@ test.describe("Rating: one tap after a take", () => {
     await page.keyboard.press("Tab");
     await page.keyboard.press("Enter");
     await expect(page.locator('.rate-btn[data-feel="ok"]')).toHaveAttribute("aria-pressed", "true");
-    await expect(page.locator("#score-result .score-big")).toHaveText("7.0 / 10");
+    // The minutes 5/5 and "Normal" 3/5 (gap 6: the tap no longer answers the sliders)
+    await expect(page.locator("#score-result .score-big")).toHaveText("8.0 / 10");
     const after = await records(page, "s4-lip-trills");
     expect(after.takes).toBe(1);
     expect(after.day.n).toBe(n0);
@@ -384,7 +389,10 @@ test.describe("Rating: one tap after a take", () => {
     // The clock has the minutes; the field is for practice it never saw.
     await expect(page.locator("#m-duration")).toBeHidden();
     await expect(page.locator("#m-ease")).toBeVisible();
-    await page.locator("#m-ease").fill("4");
+    // From the keyboard (trusted keys): a script's fill() is not the learner's own rating
+    await page.locator("#m-ease").focus();
+    await page.keyboard.press("ArrowRight");
+    await expect(page.locator("#m-ease")).toHaveValue("4");
     await page.locator("#m-notes").fill("Mandíbula suelta");
     await page.locator("#btn-complete").click();
     await expect(page.locator("#score-result")).toBeVisible();
@@ -419,7 +427,9 @@ test.describe("Rating: one tap after a take", () => {
     const r = await records(page, "s4-lip-trills");
     expect(r.takes).toBe(1);
     expect(r.day.n).toBe(1);
-    expect(r.metrics).toMatchObject({ ease: "2", steadiness: "2", transfer: "2" });
+    // "Me costó" is kept as the take's answer, not copied into each slider as 2 (gap 6)
+    expect(r.metrics).toMatchObject({ ease: "", steadiness: "", transfer: "" });
+    expect(r.feel).toBe("hard");
   });
 
   test("the header's tour on an exercise leaves it the way Back does, asking first", async ({ page }) => {
@@ -827,7 +837,7 @@ test.describe("Rating: where a 1–5 rating came from", () => {
     if (!(await page.locator("#rate-more").evaluate((d) => d.open))) await page.locator("#rate-more > summary").click();
   }
 
-  test("a rating the mode measured is kept as the mode's, a one-tap answer as a tap, and the learner's own keys make it theirs", async ({ page }) => {
+  test("a rating the mode measured is kept as the mode's, a one-tap answer rates no slider, and the learner's own keys make it theirs", async ({ page }) => {
     // Dynamic swells: pitch steadiness (the mode measures it) and dynamic control (the learner's)
     await silentTake(page, "s11-dynamics");
     // practice-modes.js: pitchStable from the cents at each swell's peak
@@ -838,10 +848,10 @@ test.describe("Rating: where a 1–5 rating came from", () => {
     await expect(page.locator("#score-result")).toBeVisible();
     let take = await newest(page, "s11-dynamics");
     expect(take.takes).toBe(1);
-    // The one tap answered dynamic control; steadiness stayed the mode's
-    expect(take.metrics).toMatchObject({ pitchStable: "2", dynamicControl: "3" });
-    // Wrong (before): no source at all; the tap's 3 then read as the learner's rating of dynamic control
-    expect(take.ratedBy).toEqual({ pitchStable: "mode", dynamicControl: "tap" });
+    // Steadiness stayed the mode's; the one tap rated no slider, so dynamic control is unrated (gap 6)
+    expect(take.metrics).toMatchObject({ pitchStable: "2", dynamicControl: "" });
+    // Wrong (before): no source at all; then the tap's 3 written into dynamic control as a rating of it
+    expect(take.ratedBy).toEqual({ pitchStable: "mode" });
 
     // The learner disagrees and moves the slider with the keyboard: now it is their rating
     await openDetails(page);
@@ -853,8 +863,8 @@ test.describe("Rating: where a 1–5 rating came from", () => {
     take = await newest(page, "s11-dynamics");
     // Rated again in place: one take, its steadiness the learner's 3
     expect(take.takes).toBe(1);
-    expect(take.metrics).toMatchObject({ pitchStable: "3", dynamicControl: "3" });
-    expect(take.ratedBy).toEqual({ pitchStable: "self", dynamicControl: "tap" });
+    expect(take.metrics).toMatchObject({ pitchStable: "3", dynamicControl: "" });
+    expect(take.ratedBy).toEqual({ pitchStable: "self" });
   });
 
   test("a pitch match keeps its own measure at save: the game's hit rate never writes over it", async ({ page }) => {
@@ -885,8 +895,8 @@ test.describe("Rating: where a 1–5 rating came from", () => {
     await expect(page.locator("#score-result")).toBeVisible();
     let take = await newest(page, "s3-song-stanzas");
     // Wrong (before): accuracy "2" from the game, or "5" from the picture's idle 0 cents, saved as an estimate
-    expect(take.metrics).toMatchObject({ accuracy: "2", closure: "2" });
-    expect(take.ratedBy).toEqual({ accuracy: "tap", closure: "tap", phraseBreath: "tap" });
+    expect(take.metrics).toMatchObject({ accuracy: "", closure: "" });
+    expect(take.ratedBy).toEqual({});
 
     // Take 2: half a second of voice, in tune, is still too little to estimate from
     await take20(page);
@@ -896,8 +906,8 @@ test.describe("Rating: where a 1–5 rating came from", () => {
     await page.clock.runFor(300);
     take = await newest(page, "s3-song-stanzas");
     expect(take.takes).toBe(2);
-    expect(take.metrics).toMatchObject({ accuracy: "2" });
-    expect(take.ratedBy.accuracy).toBe("tap");
+    expect(take.metrics).toMatchObject({ accuracy: "" });
+    expect(take.ratedBy.accuracy).toBeUndefined();
 
     // Control, take 3: a second and a half in tune is an estimate, 5 of 5, and it is saved as the game's
     await take20(page);
@@ -907,8 +917,8 @@ test.describe("Rating: where a 1–5 rating came from", () => {
     await page.clock.runFor(300);
     take = await newest(page, "s3-song-stanzas");
     expect(take.takes).toBe(3);
-    expect(take.metrics).toMatchObject({ accuracy: "5", closure: "2" });
-    expect(take.ratedBy).toEqual({ accuracy: "game", closure: "tap", phraseBreath: "tap" });
+    expect(take.metrics).toMatchObject({ accuracy: "5", closure: "" });
+    expect(take.ratedBy).toEqual({ accuracy: "game" });
   });
 
   test("the pitch picture's reading needs the same second of voice, and a one-tap answer leaves an estimate alone", async ({ page }) => {
@@ -928,8 +938,8 @@ test.describe("Rating: where a 1–5 rating came from", () => {
     await expect(page.locator("#score-result")).toBeVisible();
     let take = await newest(page, "s3-song-stanzas");
     // Wrong: { accuracy: "picture" }, an estimate from half a second
-    expect(take.metrics).toMatchObject({ accuracy: "2", closure: "2" });
-    expect(take.ratedBy).toEqual({ accuracy: "tap", closure: "tap", phraseBreath: "tap" });
+    expect(take.metrics).toMatchObject({ accuracy: "", closure: "" });
+    expect(take.ratedBy).toEqual({});
 
     // Control, a second take: a second and a half on the picture is an estimate
     await start(page);
@@ -942,17 +952,17 @@ test.describe("Rating: where a 1–5 rating came from", () => {
     await page.clock.runFor(300);
     take = await newest(page, "s3-song-stanzas");
     expect(take.takes).toBe(2);
-    expect(take.ratedBy).toEqual({ accuracy: "picture", closure: "tap", phraseBreath: "tap" });
+    expect(take.ratedBy).toEqual({ accuracy: "picture" });
     const estimate = take.metrics.accuracy;
     expect(await page.locator("#m-accuracy").inputValue()).toBe(estimate);
-    // "Me costó" now: the tap answers what nobody measured, and the picture's estimate of accuracy stands
+    // "Me costó" now: the tap rates no slider, and the picture's estimate of accuracy stands
     await page.locator('.rate-btn[data-feel="hard"]').click();
     await page.clock.runFor(300);
     take = await newest(page, "s3-song-stanzas");
     expect(take.takes).toBe(2);
     // Wrong: { accuracy: "2" } rated by the tap, the whole take's feel written over a measure of one skill
-    expect(take.metrics).toMatchObject({ accuracy: estimate, closure: "2" });
-    expect(take.ratedBy).toEqual({ accuracy: "picture", closure: "tap", phraseBreath: "tap" });
+    expect(take.metrics).toMatchObject({ accuracy: estimate, closure: "" });
+    expect(take.ratedBy).toEqual({ accuracy: "picture" });
   });
 
   test("a second take in the same open starts unrated: the first take's estimate is never saved as the second's", async ({ page }) => {
@@ -962,7 +972,7 @@ test.describe("Rating: where a 1–5 rating came from", () => {
     await page.locator("#btn-practice-stop").click();
     await page.locator('.rate-btn[data-feel="ok"]').click();
     await expect(page.locator("#score-result")).toBeVisible();
-    expect((await newest(page, "s11-dynamics")).ratedBy).toEqual({ pitchStable: "mode", dynamicControl: "tap" });
+    expect((await newest(page, "s11-dynamics")).ratedBy).toEqual({ pitchStable: "mode" });
     // Take 2, silent: the mode measures nothing
     await take20(page);
     await page.locator("#btn-practice-stop").click();
@@ -971,8 +981,8 @@ test.describe("Rating: where a 1–5 rating came from", () => {
     let take = await newest(page, "s11-dynamics");
     expect(take.takes).toBe(2);
     // Wrong (review): { pitchStable: "2" } saved again as the mode's, a third "take" of a measure made once
-    expect(take.metrics).toMatchObject({ pitchStable: "5", dynamicControl: "5" });
-    expect(take.ratedBy).toEqual({ pitchStable: "tap", dynamicControl: "tap" });
+    expect(take.metrics).toMatchObject({ pitchStable: "", dynamicControl: "" });
+    expect(take.ratedBy).toEqual({});
 
     // Through "Más detalles": s3's game heard take 1, 300 cents off
     await openSingle(page, "s3-song-stanzas");
@@ -983,8 +993,8 @@ test.describe("Rating: where a 1–5 rating came from", () => {
     await page.locator("#btn-complete").click();
     await page.clock.runFor(300);
     take = await newest(page, "s3-song-stanzas");
-    expect(take.metrics).toMatchObject({ accuracy: "2", closure: "3" });
-    // The sliders left at 3 are listed as rated by no one
+    // The sliders nobody rated are saved unrated ("", not their starting 3) and listed as rated by no one
+    expect(take.metrics).toMatchObject({ accuracy: "2", closure: "" });
     expect(take.ratedBy).toEqual({ accuracy: "game" });
     // Take 2, silent, saved with the sliders untouched
     await take20(page);
@@ -995,7 +1005,7 @@ test.describe("Rating: where a 1–5 rating came from", () => {
     take = await newest(page, "s3-song-stanzas");
     expect(take.takes).toBe(2);
     // Wrong (review): { accuracy: "2", ratedBy: { accuracy: "game" } } from a take the game never heard
-    expect(take.metrics).toMatchObject({ accuracy: "3", closure: "3" });
+    expect(take.metrics).toMatchObject({ accuracy: "", closure: "" });
     expect(take.ratedBy).toEqual({});
   });
 
@@ -1040,13 +1050,13 @@ test.describe("Rating: where a 1–5 rating came from", () => {
     expect(take.metrics).toMatchObject({ accuracy: "5" });
     expect(take.ratedBy).toEqual({ accuracy: "self" });
     await expect(page.locator("#m-accuracy")).toHaveValue("5");
-    // A one-tap answer after it answers the rest and leaves the learner's own rating
+    // A one-tap answer after it rates no slider and leaves the learner's own rating
     await page.locator('.rate-btn[data-feel="hard"]').click();
     await page.clock.runFor(300);
     take = await newest(page, "s3-song-stanzas");
     expect(take.takes).toBe(1);
-    expect(take.metrics).toMatchObject({ accuracy: "5", closure: "2" });
-    expect(take.ratedBy).toEqual({ accuracy: "self", closure: "tap", phraseBreath: "tap" });
+    expect(take.metrics).toMatchObject({ accuracy: "5", closure: "" });
+    expect(take.ratedBy).toEqual({ accuracy: "self" });
   });
 });
 

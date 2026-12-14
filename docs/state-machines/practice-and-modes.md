@@ -712,9 +712,9 @@ the exercise runtime; the first load carries the record and `js/pitch-check-entr
 and opens the dialog from any `data-pitch-check-open` button, through the app's one wait for the runtime
 (`whenRuntime` in `js/app.js`) when it has not arrived.
 The run is tab memory (`st.phase`, `js/pitch-check-ui.js:45-53`); a finished check is a record in `vt_pitch_checks_v1`, per profile
-and synced as `pitchChecks` (`js/storage.js:24`, `:245`, `:528-533`; `js/sync.js:775`, `:1078`). Checked on
-2026-12-14 against branch `claude/project-thread-ujyu0f` (main eb55f1a merged); every line number here is that
-branch's.
+and synced as `pitchChecks` (`js/storage.js:24`, `:245`, `:545-551`; `js/sync.js:775`, `:1078`). Checked on
+2026-12-14 against branch `claude/project-thread-ujyu0f` (main eb55f1a, #108's head b1bbf671 and score integrity
+e9ea0c7 merged); every line number here is that branch's.
 
 ```mermaid
 stateDiagram-v2
@@ -789,7 +789,7 @@ stateDiagram-v2
   frame-by-frame watch fails on any such text or a canvas (`tests/pitch-check.spec.js`, mutant PU1).
 - `pause` on `visibilitychange` to hidden stops the sound and drops the trial's readings; `resume` runs the trial
   again from its stimulus (`js/pitch-check-ui.js:609-633`, `:676-678`). A hidden tab never scores an answer.
-- Try again after an error returns the run to Intro, the screen and `st.phase` together (`js/pitch-check-ui.js:569-573`, mutant PU16).
+- Try again after an error returns the run to Intro, the screen and `st.phase` together (`js/pitch-check-ui.js:569-572`, mutant PU16).
 - Each note is measured from its own readings, never the target (`measureNote`, `js/pitch-check.js:215`); a note
   with no reading is kept as "no medido" with its reason, never as a miss.
 - A tap before the runtime has arrived marks its button busy and opens the check once the runtime has run, through
@@ -799,8 +799,8 @@ stateDiagram-v2
   mark goes when the wait ends (mutants PU17 to PU20). Without it the check's buttons were dead until the runtime
   came, and for a Save-Data visitor until an exercise opened.
 - `outcome` and `advice` are the only learning numbers in the app (`js/pitch-check.js:701`, `:736`): the Historial
-  card (`paint` in `js/pitch-check-entry.js`, in the first load), the score card's line (`scoreLine`, read by `pitchCheckLine` in `js/app.js:7060`) and the Pro
-  tip (`checkFocus`, `js/value-pulse.js:442`) read them; `paintPitchCheckEntry` (`js/app.js:9476`) draws the card on
+  card (`paint` in `js/pitch-check-entry.js`, in the first load), the score card's line (`scoreLine`, read by `pitchCheckLine` in `js/app.js:7421`) and the Pro
+  tip (`checkFocus`, `js/value-pulse.js:443`) read them; `paintPitchCheckEntry` (`js/app.js:9844`) draws the card on
   each progress redraw.
 
 **Talks to, and the copy it can disagree with.** The practice engine's microphone (P1) and the piano (M8), which

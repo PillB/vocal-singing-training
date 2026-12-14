@@ -145,8 +145,9 @@
   /**
    * The measure a rating belongs to: "self" for the learner's own rating of
    * that skill, "mic" for an estimate, null for a value that rates no skill. A
-   * one-tap answer says how the whole take felt and is written on every slider
-   * alike, so it ranks exercises, not skills; a slider left at the form's 3 was
+   * one-tap answer says how the whole take felt, and on takes saved before it
+   * stopped writing the sliders (gap 6) it is on every slider alike, so it
+   * ranks exercises, not skills; a slider left at the form's 3 was
    * never rated; a take saved before the source was kept can hold either, or
    * an estimate proven false since (docs/63, "Rating source").
    */
@@ -536,11 +537,10 @@
     // Whether you sing more in tune is the pitch check's to say, not a take's score
     const pitch = checkFocus(isEs);
     if (pitch) return pitch;
-    if (s.bestHoldSec > 0 && s.bestHoldSec < 5) {
-      return isEs
-        ? "Foco: sostenidos suaves ≥5s (aire libre, sin empujar)."
-        : "Focus: easy holds ≥5s (free air, no push).";
-    }
+    // No focus on seconds held (gap 6): the engine's holds count fry and gaps
+    // it bridged, and a longer hold is not a better voice. A goal of seconds
+    // invites pushing on to the end of the breath, the max-duration chase the
+    // breath exercises already refuse (tests/node/technical-coaching.test.mjs).
     if (s.weakestSelf || s.weakestMic) return weakestFocus(s, isEs);
     if (!s.goalMet) {
       return isEs
@@ -711,9 +711,7 @@
     if (s.sessions >= 3 && s.sessions < 20) {
       return { id: "sessions_3", priority: 5, sessions: s.sessions };
     }
-    if (s.bestHoldSec >= 8) {
-      return { id: "hold_pr", priority: 4, bestHoldSec: s.bestHoldSec };
-    }
+    // No "new record" moment for seconds held: see coachFocus.
     if (s.checkIns >= 2) {
       return { id: "plan_active", priority: 3 };
     }

@@ -248,13 +248,18 @@ waiting on a fix. Each is written down here with the behaviour that is live
 until he answers, so nobody has to work out from the code which parts are
 deliberate.
 
-**A renewal is declined. How long does Pro last after that?** Today the
-entitlement keeps `past_due`, which still entitles, and `periodEnd` moves to
-the end of the period the customer did *not* pay for. On a yearly plan that is
-up to a free year if the provider's next event never arrives. A short fixed
-grace is safer for the business and a long one is kinder to a card that is
-merely retrying, so the number is a business choice rather than a correct
-answer. (QA round 4, QA-W-07.)
+**A renewal is declined. How long does Pro last after that?** It depends on
+what the provider has said. When Stripe's own `customer.subscription.updated`
+says `past_due` with the period rolled forward, the entitlement keeps
+`past_due`, which still entitles, and `periodEnd` is the end of the period the
+customer did *not* pay for: on a yearly plan up to a free year if the
+provider's next event never arrives. When only the failed invoice has arrived,
+Pro ends at the end of the period that was paid for and the licence answers
+402, so a retry that goes through gives it back (since VG-103, 2026-11-30: an
+invoice is money, not the subscription's status). A short fixed grace is safer
+for the business and a long one is kinder to a card that is merely retrying,
+so the number is a business choice rather than a correct answer. (QA round 4,
+QA-W-07.)
 
 **What is the smallest payment that may buy Pro?** Half of this is now closed:
 `STRIPE_PRICE_PRO_*` is an allow-list wherever it is filled in, so a Stripe

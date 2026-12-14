@@ -1136,14 +1136,29 @@ test("a Stripe subscription that stopped paying or is paused gives no token, eve
     assert.equal(claim.body.reason, "suspended", `${stripeStatus}: refused, not left polling`);
     assert.equal(claim.body.token, undefined);
 
-    // Paying the open invoice brings it back.
+    // Paying the open invoice brings it back. Stripe sends the invoice.paid
+    // and the subscription's own update to active ("To move the subscription
+    // to `active`, pay the most recent non-voided invoice"). The invoice alone
+    // is money, not the status (VG-103): Stripe says to "confirm that its
+    // status is `active` before extending the customer's access" (an older
+    // invoice paid leaves it unpaid), so until the subscription says so it
+    // stays refused. That
+    // is the cost of the rule, pinned here: a lost subscription event keeps
+    // a payer at 402 until Stripe's retry of it arrives.
     await deliverStripe(env, {
       id: "evt_s3",
       type: "invoice.paid",
       created: now,
       data: { object: { id: "in_back", subscription: "sub_router", lines: { data: [{ period: { end: now + 29 * DAY } }] } } }
     });
-    assert.equal((await claimFor(env, "stripe", "cs_stop")).status, 200, `${stripeStatus}: paid again`);
+    assert.equal((await claimFor(env, "stripe", "cs_stop")).status, 402, `${stripeStatus}: the invoice alone does not say it is active`);
+    await deliverStripe(env, {
+      id: "evt_s4",
+      type: "customer.subscription.updated",
+      created: now,
+      data: { object: { id: "sub_router", status: "active", current_period_end: now + 29 * DAY } }
+    });
+    assert.equal((await claimFor(env, "stripe", "cs_stop")).status, 200, `${stripeStatus}: paid again, and Stripe says active`);
   }
 });
 

@@ -2001,9 +2001,277 @@ Local results:
   28 files: 353 pass.
 - Set `noise`: 33/33 mutants killed (2.7 s each).
 - Set `noiseui`: 10/10 mutants killed (17 s each).
-- Set `lint`: 138/138 killed, L86 (the noise job) included.
+- Set `lint`: every mutant killed, L88 (the noise job) included.
 - Lint and complexity pass, and the baseline shrank.
 
 Unverified gates: the level at the ear and real bleed on Pablo's phones
 with a meter; a real Bluetooth HFP microphone; an iPhone on an affected
 iOS version; a real hum into a phone's own microphone.
+
+## 2026-12-14 — Launch phase 2: account erasure, records of processing, event-property list, age 14, incident runbook
+
+**Preamble.** Brief section 2, phase 2 (docs/launch/README.md). Routes compared: for erasure, (a) a cascade of
+foreign keys, rejected because D1 tables here carry no `ON DELETE CASCADE` and the payment tables must keep the licence
+id by law; (b) one `db.batch` of explicit statements per table, chosen, checked by an oracle that reads every table
+SQLite holds. For event props, (a) a global key list, rejected because one event's key (an effort, a score) would be
+allowed on every event; (b) a list per event at the worker only, rejected because the browser would still send what the
+worker drops, which the third red team showed is how a contour leaves; (c) the same list per event at the worker and on
+the wire, chosen, held to the call sites by an AST scan. Expected to fail: tests that encoded "DELETE /v1/me is
+refused" and wire tests that compared the browser with the generic rules alone.
+
+**Change.** `DELETE /v1/me` (workers/entitlements/src/erasure.js) erases every row that names the account in one batch,
+and the browser's events, exposures and voice label when it sends its id; it refuses without the email typed back,
+for an operator, and while a subscription renews. `data/privacy/ropa.v1.json` records all 32 tables and 8 recipients;
+`privacy.html` now names the sign-in email sender (es, en). Terms ask for 14 years in both languages.
+`EVENT_PROPS` (worker) and `WIRE_PROPS` (js/analytics.js) keep, per event, only the keys js/ sends.
+`docs/launch/07-INCIDENT-RUNBOOK.md` gives the DS 016-2024-JUS art. 34 to 36 clocks, the first hour, a rotation row
+per secret and a row per processor.
+
+**Retrospective: what failed and why.** (1) Three worker tests and two mutants still encoded the old routes and age
+(`DELETE /v1/me` refused, "13 años"): the phase 2 commit 8b92140 had been run against its own tests only. Fixed by
+re-anchoring, and `erasure.test.mjs` was not imported by `test/index.mjs`, which config.test caught. (2) Merging
+main eb55f1a: the voice finder had added `finder_label` (ten keys) and `via` on three events. The event-props test
+turned red at once; without it every voice label would have been dropped at the worker and refused by the calibration
+as `type`/`no_range`. The same merge added `voice_labels` and `voice_calibration`, which the records test caught.
+Shared cause: lists typed by hand that describe code elsewhere. Every such list in this change now has a test reading
+its source (schema.js, the send calls, wrangler.toml, the ROPA recipients). Simulated drift: a key planted at a call
+site, a listed key nothing sends, a new table, a new secret, a new processor, a 72-hour clock; each turns its test red.
+
+**Trade-offs.** A new key reaches the table only once the worker is deployed with it, as a new event name already
+does; the page is published first, so for that window the key is dropped and not counted (no ingest counter yet). Values
+are still judged by the generic rules per key: an `exerciseId` slot on `practice_start` would keep a short dotted list.
+The runbook takes the cautious reading of art. 34.1 until counsel answers question 11, and names two possible ANPD
+channels because their status is unclear (El Peruano, 27 March 2026). The account panel has no delete button yet.
+
+**Tests.** erasure (7), ropa (6), minimum-age (4), event-props (6), analytics-wire (8, four rewritten), incident-runbook
+(5), worker events (2 updated), api and split-routes (`PUT /v1/me` now the refused method). Mutants DP1 to DP17 and
+RB1 to RB3 (claims set), LE1, LE3, B47 and WRT2 re-anchored: claims 67 of 67, lessons 211 of 211 killed. The page does
+not call `DELETE /v1/me` yet, so the deployed worker serves the live page unchanged; the browser's new list sends a
+subset of what it sent, which the deployed worker accepts.
+
+## 2026-12-14 — Slow phones: harmony on wall seconds
+
+Second lesson of the slow-phone follow-up (docs/65 section 15), after twang
+(#83). Alternatives compared for a vibrato read near the frame rate: judge
+on the 0.2 s median as at 60 fps (rejected: at 5 frames a second it aliases
+into a drift that can rest in the band while its centre is outside it);
+withhold any take with one frame across the band's edge (rejected by the
+second review: one glitch vetoed a whole take and a learner who was heard
+was told nothing useful); withhold only on two such frames, and only where
+judging could add a note in tune, with the device named and the phrase
+moved on after two (chosen). Root causes observed: a note's time counted
+frames, not seconds; a one-frame swing could veto a take; a miss with its
+median in the band was called "off". Shared paths: the mutation sets
+(vowel bridge moved to `lessonsui-5`, a CI job of its own, since harmony
+and vowel together were estimated at 25.2 of 25 minutes). Simulated drift:
+even and ±15–30 % jittered clocks, vibrato at and near the frame rate,
+glitch frames and notes found 80 ms early, in the node sweeps.
+
+## 2026-12-14 — The held English page is judged by its states, not by a frame count
+
+Source: main at eb55f1a. Main's push run on f939e26 (47933256330, 7 Dec)
+failed integration-focus on `tests/browser-language.spec.js`, "the tab's title
+is English while the page is held", while the same test passed on every group
+tip run. Screen: none (one Playwright spec; no page, script or stylesheet
+changed). Evidence date and method: from the job log and the failing test's
+Playwright trace (the run's `integration-focus-failures` artifact), then the
+failure reproduced locally by injecting the fault.
+
+| Item | Actual before | Expected | Root cause | Shared paths |
+|---|---|---|---|---|
+| "the tab's title is English while the page is held" | The control asked for more than 10 animation frames while the page was held. CI drew 6, over a hold of about 1.4 s (`js/i18n-early.js` answered after 976 ms) | Every state of the held page is judged, however few frames are drawn | The control counted frames, which measures the runner and Chromium's frame scheduling, not the page | The two "no frame shows the Spanish page" tests had the same "more than 10" control |
+
+The same run's other failure, the exact claim count in
+`tests/checkout-link-owner.spec.js` (RT3-XT-1), was fixed on main in #84
+(46c5e49c, the retry held at the stand-in worker), so this round leaves it.
+
+Failed hypothesis, recorded so it is not tried again: CPU load slows
+requestAnimationFrame. With Chrome DevTools CPU throttling at 4x and 8x, and
+on a saturated 4-core box (12 busy loops, 4 workers), the held page still drew
+about 60 frames a second, so load alone does not reproduce it. The sources that
+corrected it: HTML lets a browser throttle rendering opportunities
+([rendering opportunity](https://html.spec.whatwg.org/multipage/webappapis.html#rendering-opportunity)),
+and Chromium tested halving the frame rate after four frames with no pixel
+change, which is the held page, hidden
+([blink-dev, 7 Feb 2025](https://groups.google.com/a/chromium.org/g/blink-dev/c/xodJxrzjv30)).
+Neither promises a frame rate, so a frame count cannot be a control.
+
+Selected route:
+- The title test watches the held page with a MutationObserver on the class
+  and the title. That covers every state, with no frames involved. Its
+  controls ask that the page was seen held and seen let go.
+- The Spanish-frame tests keep sampling frames, because what is painted is
+  their property. Their control asks that the frames sampled span at least
+  half of the strings' 900 ms delay (`STRINGS_LATE_MS`).
+
+Rejected routes:
+- Lowering the threshold: "more than 2 frames" still measures the runner.
+- Playwright retries: they hide a real flake, and a retried pass is unverified
+  here.
+
+Trade-offs: the observer records the state that script leaves at each
+microtask checkpoint, which is what the tab strip can show; it does not prove a
+frame was painted with that title (the title is not painted in the page). The
+span control assumes the strings stay 900 ms late; one named constant now ties
+the delay to the control.
+
+Negative controls and mutants:
+- With frames starved to about 4 a second (requestAnimationFrame wrapped in a
+  220 ms timeout), the old controls failed with CI's own messages ("Expected:
+  > 10, Received: 6", and 4 for the title), and the new tests passed.
+- UL10, UL11, UL40 and UL55 (`lang`) are killed. UL55 fails the title
+  property itself (the held titles read the Spanish one), and UL10 fails the
+  Spanish-frame count (59 frames), with every control passing, so the new
+  controls do not stand in for the property.
+
+Red-team passes:
+1. Vacuity: a page never held leaves no held state, and the title control
+   fails.
+2. Defect sensitivity: the mutants above.
+3. Timing, both ways: the injected fault above, and the unchanged run.
+4. Shared paths: no other branch edits this spec.
+5. CI wiring: no test was renamed, so every `-g` filter in `qa/mutate.mjs`
+   still finds its test.
+
+Aesthetic passes: no screen changed; comments and messages were read for plain
+words.
+
+Remaining gates:
+- CI on the PR.
+- The same frame-count pattern remains in `tests/redteam-boot-a11y-privacy.spec.js`
+  (more than 20 frames after the hold) and `tests/class-scale.spec.js` (more
+  than 200). Neither has failed. They are left for a later round.
+
+## 2026-12-14 — One number, one document under docs/
+
+Source: main at eb55f1a. Screen: none (a Node check, its test, four mutants
+and an AGENTS.md rule). Evidence date and method: 14 Dec 2026, from the docs/
+listing on main and the compatibility plan of the 7 Dec merge train
+(`plans/pr-compatibility-2026-12-07.md` in the project files).
+
+| Item | Actual before | Expected | Root cause | Shared paths |
+|---|---|---|---|---|
+| Docs numbers | Nothing stopped two documents taking one number. On 7 Dec the voice finder and the score-integrity write-up both took docs/66, and three more branches renumbered by hand. Main already holds four such pairs: docs/40, 41, 48 and 58 | A second document on a taken number fails CI; the four old pairs are exempt, and the exemption only shrinks | Parallel threads each take "the next free number" from their own copy of main | Every branch that adds a numbered doc; the check reads only `docs/` |
+
+Selected route: `qa/check-docs-numbers.mjs` reads the entries directly under
+`docs/` (a numbered folder counts), compares numbers as numbers, and fails on
+a duplicate that `LEGACY` does not name, or on a `LEGACY` entry whose files are
+no longer all there. `tests/node/docs-numbers.test.mjs` runs it in the
+contracts job and pins `LEGACY` to the four original pairs.
+
+Rejected routes:
+- Renaming the old pairs: it breaks every link and ledger row that names them,
+  for no reader's benefit.
+- A baseline file compared against the base branch, as the copy gate does: it
+  takes a new workflow step in `quality.yml`, which four open branches also
+  edit. Four fixed pairs pinned in the test give the same shrink-only
+  guarantee.
+- A reservation file for numbers: threads would still race on it.
+
+Trade-offs: the check cannot see two open branches that take the same number.
+It fails on whichever merge brings the second one in, which is the group tip's
+run under the merge train. The four old pairs stay ambiguous to readers until
+someone renames them on purpose.
+
+Negative controls and mutants:
+- Each rule has a planted listing it must fail and a near miss it must pass
+  (seven tests).
+- DN1 (numbers compared as text), DN2 (two documents on a number pass), DN3
+  (a legacy number taken as a free slot) and DN4 (a fixed legacy pair never
+  reported) are all killed. DN4 dies only on a partial fix (one of docs/48's
+  three renamed), which is why that case is in the test.
+
+Red-team passes:
+1. Folders: `docs/eval` and other unnumbered folders are ignored; a numbered
+   folder would count.
+2. Leading zeros: 07 and 7 collide.
+3. Growth: adding to `LEGACY` fails the pin.
+4. Staleness: renaming a legacy file fails until the entry shrinks.
+5. Shared paths: no other test reads `docs/` this way.
+
+Aesthetic passes: no screen changed; messages and comments were read for plain
+words.
+
+The checker runs in `test:core` beside the copy gate, as `qa/check-tiers.test.mjs`
+requires of every `qa/check-*.mjs` (the first CI run caught it unregistered).
+
+Run: `npm run test:core` 2,543 tests, 2,539 pass, 0 fail, 4 known TODOs.
+Remaining gates: CI on the PR.
+
+## 2026-12-14 — First load back under 3.5 s: two dialogs and the Spanish guides off it
+
+**Root cause.** Group 3 landed with the time budget at 3.7 s (Pablo's choice of 2026-12-07) because the voice finder,
+the lessons and the payment work added 48.5 KB of gzip before ready, at about 7 ms per KB on the gate's slow 4G line.
+By main eb55f1a the finder had grown again and CI read 3614 ms, 86 ms under 3.7 s. The time is bytes: the core bundle
+arrives about 250 ms before ready, so only taking code off the first load moves it.
+
+**Change.** (1) The finder's dialog (`js/voice-finder.js`, `js/voice-share.js`) went to the exercise runtime; its hero
+button moved to a new core module, `js/voice-entry.js`, which draws it in both languages from the result kept and opens
+the dialog through `VTApp.whenRuntime`. (2) `js/app.js`: one wait for a lazy bundle at a time (`afterRuntime`), shared
+by an exercise, the finder and the report dialog: the last asked for wins, another page cancels it, a failure or a
+bundle of another build is said in the opener's own words. (3) The report dialog became a lazy bundle of its own
+(`js/bundles/reports.js`, `<template id="vt-lazy-reports">`): `js/runtime-loader.js` now makes a loader per lazy bundle
+(`VTRuntime`, `VTReportsBundle`, each with `settled()`), and `js/report-entry.js` fetches it after the runtime, or on a
+press, which it then replays. The footer control's rules moved into `css/styles.css` too. (4) The Spanish guides'
+steps, tips, mistakes and research went to the runtime with the whole of `js/exercises-locale-es.js`; the first load
+keeps each exercise's catalog line in `js/exercises-catalog-es.js`, written from that file by
+`qa/build-exercise-catalog.mjs` (`npm run assets:bump` writes it, `npm run lint` checks it). (5) `BUDGET.readyMs` 3700 →
+3500.
+
+| | ready (median of 5) | first-load JS (gzip) |
+|---|---|---|
+| main eb55f1a, CI | 3614 ms | 353.2 KB |
+| main eb55f1a, this machine (CPU index 23 483) | 3740 ms | 353.2 KB |
+| this branch, this machine (CPU index 23 870) | 3351 ms | 304.7 KB |
+
+**Trade-offs.** A press on the finder or the report control in the first seconds after ready on a slow line waits
+for its bundle, and the finder now needs the runtime to open at all, as an exercise does (said, and asked again on the
+next press, when it fails). A visitor saving data gets the report dialog only on a press. The Spanish catalog lines
+ship twice (about 1.5 KB of gzip) to keep one source. Not taken: the practice engine, piano and recorder (11.7 KB;
+`js/app.js` reaches them bare from about 60 places, some from the home) and one language's strings (a second blocking
+file for English visitors).
+
+**Shared-path regressions found and fixed.** The plan scanner in `tests/node/promise-guards.test.mjs` resolves calls
+by name, and a helper first called `settled` in `afterRuntime` joined the billing code's `settled`, so the practice
+path seemed to open the sale: renamed `stillWanted`. The state-machine atlas (R10) named `js/voice-finder.js` for the
+storage key and listener that moved to `js/voice-entry.js`: re-pointed, the finder's diagram gained the waiting state,
+and the floor rose. Nine mutant anchors moved with the code (VF28, VF30, VF47, D92, D94, D95, D99, RL2, RL4).
+
+**Simulated source drift.** An edit to the locale file alone fails `tests/node/exercise-catalog.test.mjs` and the lint
+check; a rule changed in one copy of the report control's style fails `tests/node/report-entry.test.mjs`; a runtime or
+report bundle of another build is told apart from a failed line (browser tests with the stamp rewritten).
+
+**Red-team passes.** (1) A Spanish page before the runtime reads guide text only on an exercise's page, which waits
+for the runtime, so no English steps show in a Spanish catalog (`exerciseCopy` is called from the open alone; the
+catalog row reads `summary`, else `original`, both in the first load). (2) There is no service worker, so no precache
+list had to learn the new bundle; `qa/asset-manifest.json` lists it. (3) Two presses, or a press while an exercise
+waits: the last asked for opens and the first is dropped, never both. (4) Save-Data: neither lazy bundle is fetched
+before a press. (5) A lazy bundle of another build runs none of its members and says to reload, instead of opening a
+dialog the page cannot drive.
+
+**Aesthetic passes.** (1) The report control looks the same before and after its dialog arrives (one set of rules,
+held equal by test). (2) The loading toast shows only after 300 ms, so a quick open does not flash it. (3) The
+finder's button is drawn in the visitor's language with the result kept from the first paint, so nothing moves when
+the runtime comes. (4) Each wait, failure and reload message names what was asked for ("Abriendo el formulario de
+reporte…"), not a generic loading line.
+
+**Tests.** Browser (`tests/runtime-gate.spec.js`, 10 new, one from the review below): the finder's button before the runtime with the kept result
+in both languages, its wait, failure and skew words, one wait shared with an exercise and cancelled by another page,
+the `#tipo-de-voz` address with no tour over it; the report control drawn whole, its wait, failure, skew, its fetch after
+the runtime and never for Save-Data before a press; Spanish catalog lines before the runtime and Spanish steps after.
+Node: `tests/node/report-entry.test.mjs`, `tests/node/exercise-catalog.test.mjs`, two in
+`tests/node/runtime-loader.test.mjs`, the budget's cases at 3500. Mutants D100–D121, RL8–RL10 and EC1–EC3: all killed
+locally, and the moved ones killed again.
+
+**Review finding (Codex, P2, fixed).** A report press once the dialog had come returned before the shared wait, so it
+did not drop an open still waiting: a visitor who had opened the form once while the runtime was on its way, then
+pressed the finder and then the form, got the finder over the form when the runtime came. `js/report-entry.js` now drops
+the waiting open (`VTApp.cancelPendingOpen`) on that press too. Test: "a report dialog already here is still the last
+open asked for" (with a control that the finder opens when asked again); mutants D120 (the drop removed) and D121 (the
+export removed) killed; D110 re-anchored and killed again.
+
+**Test race found by the full suite (fixed).** "The classic arm, forced" in `tests/daily-loop.spec.js` read the open
+exercise 400 ms of the page's fake clock after the reminder's press, but since #76 that open waits for the exercise
+runtime, which comes over the real network; with the runtime now larger it lost the race once under four workers. It now
+waits for `#view-exercise` to be active, as its sibling tests do, and so does the tour-stop helper (`tourStopAndStart`)
+with the same shape. The assertions are unchanged; mutant D122 (the classic arm starts the Mínimo) killed.

@@ -166,7 +166,7 @@
      "D6"
     ]
    ],
-   "verdict": "pending"
+   "verdict": "no-go"
   },
   {
    "id": "speex",
@@ -190,7 +190,7 @@
      "D6"
     ]
    ],
-   "verdict": "pending"
+   "verdict": "no-go"
   },
   {
    "id": "rnnoise",
@@ -212,7 +212,7 @@
      "D6"
     ]
    ],
-   "verdict": "pending"
+   "verdict": "go"
   },
   {
    "id": "aec3",
@@ -234,7 +234,7 @@
      "D6"
     ]
    ],
-   "verdict": "pending"
+   "verdict": "no-go"
   },
   {
    "id": "chrome-ns",
@@ -253,7 +253,7 @@
      "D6"
     ]
    ],
-   "verdict": "pending"
+   "verdict": "no-go"
   },
   {
    "id": "swiftf0",
@@ -281,7 +281,7 @@
      "D6"
     ]
    ],
-   "verdict": "pending"
+   "verdict": "go"
   },
   {
    "id": "pesto",
@@ -307,7 +307,7 @@
      "D6"
     ]
    ],
-   "verdict": "pending"
+   "verdict": "no-go"
   }
  ]
 }

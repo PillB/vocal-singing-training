@@ -155,13 +155,13 @@ export function armsTable(report, registry) {
   }
   const notes = registry.arms.filter((a) => a.kind === "second tracker" && report.arms?.[a.id]?.secondOpinion).map((a) => {
     const so = report.arms[a.id].secondOpinion;
-    return `${a.name} as a second opinion: wrong share of measured notes in noise ${dcell(so.noiseNoteWrong)} points; clean notes still measured ${dcell(so.cleanCoverage)}.`;
+    return `- ${a.name} as a second opinion: wrong share of measured notes in noise ${dcell(so.noiseNoteWrong)} points; clean notes still measured ${dcell(so.cleanCoverage)}.`;
   });
-  notes.push(...registry.arms.filter((a) => report.arms?.[a.id]?.method?.alignment).map((a) => captureNote(a.name, report.arms[a.id].method.alignment)));
+  notes.push(...registry.arms.filter((a) => report.arms?.[a.id]?.method?.alignment).map((a) => `- ${captureNote(a.name, report.arms[a.id].method.alignment)}`));
   return [
     ...out,
     "",
-    "Points are the arm minus the shipped detector, in percentage points. A tracker's columns are its use instead of the detector, read at each moment from frames centred there; its delay is its look-ahead, which the live use must wait for (40 ms bar).",
+    "Points are the arm minus the shipped detector, in percentage points. A tracker's columns are its use instead of the detector, read at each moment from frames centred there; its delay is its look-ahead, which the live use must wait for (40 ms bar). The criteria are the ones pre-registered in docs/eval/noise-arms.v1.json (plan section 7): lo95 and hi95 are the ends of the 95 % singer interval, lo99 the Bonferroni-adjusted low end, and a go is not a ship.",
     ...(notes.length ? ["", ...notes] : [])
   ];
 }

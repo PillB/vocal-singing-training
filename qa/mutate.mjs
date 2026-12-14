@@ -220,7 +220,7 @@ const NOISE_EVAL = [
   ["NB14 risk-coverage ignores the clarity", "qa/eval/noise-metrics.mjs", "if (ok && (f.clar ?? 1) >= b.bar)", "if (ok)", "risk against coverage"],
   ["NB15 a unison reading counts as locked onto the piano", "qa/eval/noise-metrics.mjs", "if (onIntf && !onVoice) k.lock++;", "if (onIntf) k.lock++;", "lock onto an interferer"],
   ["NB16 intervals resample recordings, not singers", "qa/eval/noise-metrics.mjs", "for (const p of perTrack) m.set(p.singer, (m.get(p.singer) || []).concat([p.counts]));", "for (const p of perTrack) m.set(p.id, (m.get(p.id) || []).concat([p.counts]));", "resample singers"],
-  ["NB17 a paired difference resampled unpaired", "qa/eval/noise-metrics.mjs", "const a = allMetricsOf(addTrackCounts(idx.map((i) => alt[i].counts)));", "const a = allMetricsOf(addTrackCounts(idx.map(() => alt[Math.floor(Math.random() * alt.length)].counts)));", "paired difference"],
+  ["NB17 a paired difference resampled unpaired", "qa/eval/noise-metrics.mjs", "    const a = pa(idx);", "    const a = pa(idx.map(() => Math.floor(Math.random() * idx.length)));", "paired difference"],
   ["NB18 no Bonferroni adjustment on the benefit bound", "qa/eval/noise-metrics.mjs", "lo99: q(d, 0.05 / 7 / 2)", "lo99: q(d, 0.025)", "paired difference"],
   ["NB19 the Dec 6 control passes any RPA", "qa/eval/noise-benchmark.mjs", "else if (Math.abs(r.RPA - b.RPA) > tol) out.push(", "else if (false) out.push(", "planted change moves"],
   ["NB20 a planted change that made a row better counts as moved", "qa/eval/noise-benchmark.mjs", '(worse === "up" && p > s.hi) || (worse === "down" && p < s.lo)', "p > s.hi || p < s.lo", "planted change moves"],
@@ -277,7 +277,9 @@ const NOISE_EVAL = [
 // not reach the app, a verdict must follow the report, and the detector and its gate may not change together.
 const ARMS_EVAL = [
   ["NA1 the shipped-app scan skips js/", "qa/eval/noise-arms.mjs", '  for (const d of ["js", "css", "workers"]) walk(path.join(root, d));', '  for (const d of ["css", "workers"]) walk(path.join(root, d));', "shipped app"],
-  ["NA2 any capture constraint value counts as off", "qa/eval/noise-arms.mjs", "    if (!/^(false|\\{(ideal|exact):false\\})$/.test(v)) out.push(", "    if (false) out.push(", "shipped app"],
+  ["NA2 any capture constraint value counts as off", "qa/eval/noise-arms.mjs", "    if (!/^(false|!1|\\{(ideal|exact):(false|!1)\\})$/.test(v)) out.push(", "    if (false) out.push(", "shipped app"],
+  ["NA47 a minified false (!1) is read as processing on", "qa/eval/noise-arms.mjs", "/^(false|!1|\\{(ideal|exact):(false|!1)\\})$/", "/^(false|\\{(ideal|exact):false\\})$/", "shipped app"],
+  ["NA48 the shipped-app scan refuses an arm that has a go", "qa/eval/noise-arms.mjs", "  for (const arm of registry.arms.filter((a) => a.verdict !== \"go\")) {", "  for (const arm of registry.arms) {", "shipped app"],
   ["NA3 a missing number passes its criterion", "qa/eval/noise-arms.mjs", "  return v != null && !(typeof v === \"number\" && Number.isNaN(v)) && OPS[c.op](v, c.value);", "  return v == null || OPS[c.op](v, c.value);", "a verdict: go only"],
   ["NA4 one criterion of a use is enough for a go", "qa/eval/noise-arms.mjs", "  const ok = failedByUse.some((f) => !f.length);", "  const ok = failedByUse.some((f, i) => f.length < arm.use[i].length);", "a verdict: go only"],
   ["NA5 the guard refuses a detector-only change", "qa/eval/gate-guard.mjs", "  if (!det.length || !gate.length) return [];", "  if (!det.length && !gate.length) return [];", "refuses a change"],

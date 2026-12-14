@@ -84,13 +84,19 @@ test("no arm without a go is in the shipped app, and no capture constraint switc
   assert.ok(files.some((f) => f.endsWith(path.join("js", "practice-engine.js"))), "the scan reaches the engine");
   assert.deepEqual(armsInShippedApp(registry, files), []);
   for (const f of files.filter((x) => /\.(m?js|html)$/.test(x))) assert.deepEqual(processingOn(readFileSync(f, "utf8")), [], path.relative(ROOT, f));
-  // Negative controls: a planted import and a planted constraint are found
+  // Negative controls: a planted import and a planted model are found while their arms lack a go
   const fake = { "js/x.js": 'import { RnnoiseWorkletNode } from "@sapphi-red/web-noise-suppressor";' };
-  assert.deepEqual([...new Set(armsInShippedApp(registry, Object.keys(fake), (f) => fake[f]).map((h) => h.arm))].sort(), ["gtcrn", "rnnoise", "speex"]);
-  assert.deepEqual(armsInShippedApp(registry, ["js/models/swift_f0.onnx"], () => "").map((h) => h.arm), ["swiftf0"]);
+  const noGo = { ...registry, arms: registry.arms.map((a) => ({ ...a, verdict: "no-go" })) };
+  assert.deepEqual([...new Set(armsInShippedApp(noGo, Object.keys(fake), (f) => fake[f]).map((h) => h.arm))].sort(), ["gtcrn", "rnnoise", "speex"]);
+  assert.deepEqual(armsInShippedApp(noGo, ["js/models/swift_f0.onnx"], () => "").map((h) => h.arm), ["swiftf0"]);
+  // with the committed verdicts, an arm with a go (RNNoise, SwiftF0) is no longer refused; the package's other two still are
+  const committedHits = [...new Set(armsInShippedApp(registry, Object.keys(fake), (f) => fake[f]).map((h) => h.arm))].sort();
+  assert.deepEqual(committedHits, registry.arms.filter((a) => ["gtcrn", "speex", "rnnoise"].includes(a.id) && a.verdict !== "go").map((a) => a.id).sort());
   assert.deepEqual(processingOn("audio: { echoCancellation: false, noiseSuppression: true, autoGainControl: { ideal: false } }"), ["noiseSuppression: true"]);
   assert.deepEqual(processingOn("{ voiceIsolation: { ideal: true }, echoCancellation: 'all' }"), ["voiceIsolation: { ideal: true }", "echoCancellation: 'all'"]);
   assert.deepEqual(processingOn("echoCancellation: { exact: false }"), []);
+  // the minified bundles write false as !1 and true as !0
+  assert.deepEqual(processingOn("{echoCancellation:!1,noiseSuppression:{ideal:!1},autoGainControl:!0}"), ["autoGainControl: !0"]);
 });
 
 test("the gate guard refuses a change to the detector and its gate together, and only that", () => {

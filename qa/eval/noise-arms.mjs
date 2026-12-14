@@ -91,7 +91,7 @@ export function processingOn(text) {
   const re = /\b(echoCancellation|noiseSuppression|autoGainControl|voiceIsolation)\s*:\s*(\{[^}]*\}|[^,\n}]+)/g;
   for (const m of text.matchAll(re)) {
     const v = m[2].replace(/\s+/g, "");
-    if (!/^(false|\{(ideal|exact):false\})$/.test(v)) out.push(`${m[1]}: ${m[2].trim()}`);
+    if (!/^(false|!1|\{(ideal|exact):(false|!1)\})$/.test(v)) out.push(`${m[1]}: ${m[2].trim()}`);
   }
   return out;
 }

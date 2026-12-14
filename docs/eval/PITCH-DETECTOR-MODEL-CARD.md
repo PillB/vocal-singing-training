@@ -304,7 +304,7 @@ disagree.
 
 <!-- noise-card:start (written by qa/eval/noise-card.mjs from docs/eval/noise-benchmark.json) -->
 
-Test fold: 14 Vocadito singers the method never saw while it was set up (qa/eval/corpus/folds.v1.json), live alignment, every second annotation. SNR is the voice's active level over the interferer's (ITU-T P.56). A note is judged by the median of its readings against the median of its annotated pitch; with under half its frames read, it is not measured. "Reading the interferer": answered frames on the other voice's or the piano's pitch and not the singer's. Intervals: 95 %, singers resampled.
+Test fold: 14 Vocadito singers the method never saw while it was set up (qa/eval/corpus/folds.v1.json), live alignment (the frame ends at the moment it is shown), read at every other annotated frame. SNR is the voice's active level over the interferer's (ITU-T P.56). A note is judged by the median of its readings against the median of its annotated pitch; with under half its frames read, it is not measured. "Reading the interferer": answered frames on the other voice's or the piano's pitch and not the singer's. Intervals: 95 %, singers resampled. For scale: Vocadito's second annotator's notes agree with the first's within 45 c on 92.4 % of the test fold's notes; the detector is judged against the first annotator's F0, which started from pYIN, so its clean score is not a claim to beat people.
 
 | Interferer | SNR | notes within 45 c | within 15 c | wrong notes (of measured) | not measured | reading the interferer |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -430,13 +430,19 @@ Arms, paired against the shipped detector on the same mixtures (points, 95 % int
 
 | Arm | verdict | clean notes, 45 c | noisy notes (0-10 dB), 45 c | wrong notes, noisy | high voices | delay | criteria not met |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| GTCRN | pending | | | | | | not run |
-| Speex preprocess | pending | | | | | | not run |
-| RNNoise 0.2 | pending | | | | | | not run |
-| webrtcaec3.js, the piano as reference | pending | | | | | | not run |
-| Chrome's noise suppression (pitch only) | pending | | | | | | not run |
-| SwiftF0 | pending | | | | | | not run |
-| PESTO | pending | | | | | | not run |
+| GTCRN | **no-go** | -0.2 (-0.5 to +0.0) | +7.3 (+4.9 to +9.5) | -6.4 (-7.7 to -5.4) | -3.2 (-6.6 to +0.0) | 32 ms | D4 high.noteAcc45 lo95 >= -0.02 |
+| Speex preprocess | **no-go** | -0.2 (-0.5 to +0.0) | -0.5 (-2.4 to +0.6) | -1.3 (-1.9 to -0.8) | -3.8 (-6.5 to -1.2) | 3 ms | D1 clean.verdict lo95 >= -0.02; D2 noise.noteAcc45 point >= 0.03; D2 noise.noteAcc45 lo99 > 0; D4 high.noteAcc45 lo95 >= -0.02 |
+| RNNoise 0.2 | **go** | +0.1 (+0.0 to +0.3) | +10.7 (+9.7 to +11.8) | -7.5 (-9.1 to -5.8) | -0.6 (-1.9 to +0.0) | 20 ms | none (passes in front of the detector) |
+| webrtcaec3.js, the piano as reference | **no-go** | +0.0 (+0.0 to +0.0) | - | - | - | 9 ms | E1 piano0.lockRel point <= -0.5; E2 pianoUnison10.noteAcc45 lo95 >= -0.02; E2 pianoUnison10.longNoteVR lo95 >= -0.02 |
+| Chrome's noise suppression (pitch only) | **no-go** | -0.3 (-1.1 to +0.2) | +6.8 (+5.4 to +7.9) | -3.4 (-4.8 to -1.7) | -1.3 (-2.6 to +0.0) | 3 ms | D1 clean.noteAcc45 lo95 >= -0.01; D1 clean.verdict lo95 >= -0.02; D4 high.noteAcc45 lo95 >= -0.02 |
+| SwiftF0 | **go** | +0.4 (+0.0 to +1.2) | +13.6 (+12.7 to +14.5) | -9.5 (-10.9 to -7.8) | -0.6 (-1.8 to +0.0) | 176 ms | none (passes as a second opinion after each note) |
+| PESTO | **no-go** | -2.7 (-4.3 to -1.3) | +7.5 (+5.4 to +9.3) | -10.3 (-12.1 to -8.4) | -43.7 (-52.3 to -37.1) | 10 ms | T1 clean.noteAcc45 lo95 >= -0.01; T3 interferer0.lock hi95 <= 0; D4 high.noteAcc45 lo95 >= -0.02; S2 secondOpinion.cleanCoverage lo95 >= -0.03 |
+
+Points are the arm minus the shipped detector, in percentage points. A tracker's columns are its use instead of the detector, read at each moment from frames centred there; its delay is its look-ahead, which the live use must wait for (40 ms bar). The criteria are the ones pre-registered in docs/eval/noise-arms.v1.json (plan section 7): lo95 and hi95 are the ends of the 95 % singer interval, lo99 the Bonferroni-adjusted low end, and a go is not a ship.
+
+- SwiftF0 as a second opinion: wrong share of measured notes in noise -11.7 (-13.4 to -9.8) points; clean notes still measured -0.9 (-2.0 to -0.1).
+- PESTO as a second opinion: wrong share of measured notes in noise -11.4 (-13.0 to -9.5) points; clean notes still measured -4.2 (-6.9 to -2.2).
+- Chrome's noise suppression (pitch only): 784 takes captured in real time, 177 taken again for a slip or a take that did not match its file; 4 recordings failed every take and are left out of both sides of the pairing. The unsuppressed takes of the clean recordings matched their files at r 0.979 or more.
 
 <!-- noise-card:end -->
 

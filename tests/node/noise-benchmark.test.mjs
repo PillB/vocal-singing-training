@@ -671,7 +671,7 @@ test("the model card's real-noise section is the committed report's, row for row
     }
   }
   assert.ok(report.rows.find((r) => r.id === "clean").test.singers >= 10, "the test fold's singers, not a quick run's two");
-  for (const a of registry.arms) assert.match(section, new RegExp(`\\| ${a.name} \\| \\*\\*(go|no-go)\\*\\* \\|`), `${a.name} is judged go or no-go on the card`);
+  for (const a of registry.arms) assert.ok([`| ${a.name} | **go** |`, `| ${a.name} | **no-go** |`].some((row) => section.includes(row)), `${a.name} is judged go or no-go on the card`);
   assert.deepEqual(report.controls.map((c) => [c.control, c.passed]), [["dec6", true], ["clarity", true], ["bleed", true]], "the committed run saw every planted defect");
   const bands = JSON.parse(readFileSync(BANDS_FILE, "utf8"));
   assert.deepEqual(bands, JSON.parse(JSON.stringify(bandsFile(report))), "the bands file is the report's");

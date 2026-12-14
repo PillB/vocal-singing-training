@@ -302,6 +302,16 @@ a mark in `localStorage` (clearing site data renews it); a license token is the
 bearer of its subscription, so a leaked token works until the subscription
 ends (QA-28); `VTStorage.createProfile` defaults to the Pro cap (QA-30).
 
+### One number, one document under docs/
+
+A new document takes the next number free on main, and is renumbered if
+another branch takes it first. `tests/node/docs-numbers.test.mjs` fails when
+two entries under `docs/` start with the same number (07 and 7 count as one).
+Only the four pairs that were on main when the check came in are exempt
+(`LEGACY` in `qa/check-docs-numbers.mjs`, docs/40, 41, 48 and 58). The list
+only shrinks, and the test pins it. Mutants DN1–DN4 (`ops` set) keep the check
+honest.
+
 ### Test layers
 
 - `npm run test:core` — lint, catalog regression, Node/Worker unit and

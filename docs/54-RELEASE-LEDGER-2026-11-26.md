@@ -1990,3 +1990,56 @@ Remaining gates:
 - The same frame-count pattern remains in `tests/redteam-boot-a11y-privacy.spec.js`
   (more than 20 frames after the hold) and `tests/class-scale.spec.js` (more
   than 200). Neither has failed. They are left for a later round.
+
+## 2026-12-14 — One number, one document under docs/
+
+Source: main at eb55f1a. Screen: none (a Node check, its test, four mutants
+and an AGENTS.md rule). Evidence date and method: 14 Dec 2026, from the docs/
+listing on main and the compatibility plan of the 7 Dec merge train
+(`plans/pr-compatibility-2026-12-07.md` in the project files).
+
+| Item | Actual before | Expected | Root cause | Shared paths |
+|---|---|---|---|---|
+| Docs numbers | Nothing stopped two documents taking one number. On 7 Dec the voice finder and the score-integrity write-up both took docs/66, and three more branches renumbered by hand. Main already holds four such pairs: docs/40, 41, 48 and 58 | A second document on a taken number fails CI; the four old pairs are exempt, and the exemption only shrinks | Parallel threads each take "the next free number" from their own copy of main | Every branch that adds a numbered doc; the check reads only `docs/` |
+
+Selected route: `qa/check-docs-numbers.mjs` reads the entries directly under
+`docs/` (a numbered folder counts), compares numbers as numbers, and fails on
+a duplicate that `LEGACY` does not name, or on a `LEGACY` entry whose files are
+no longer all there. `tests/node/docs-numbers.test.mjs` runs it in the
+contracts job and pins `LEGACY` to the four original pairs.
+
+Rejected routes:
+- Renaming the old pairs: it breaks every link and ledger row that names them,
+  for no reader's benefit.
+- A baseline file compared against the base branch, as the copy gate does: it
+  takes a new workflow step in `quality.yml`, which four open branches also
+  edit. Four fixed pairs pinned in the test give the same shrink-only
+  guarantee.
+- A reservation file for numbers: threads would still race on it.
+
+Trade-offs: the check cannot see two open branches that take the same number.
+It fails on whichever merge brings the second one in, which is the group tip's
+run under the merge train. The four old pairs stay ambiguous to readers until
+someone renames them on purpose.
+
+Negative controls and mutants:
+- Each rule has a planted listing it must fail and a near miss it must pass
+  (seven tests).
+- DN1 (numbers compared as text), DN2 (two documents on a number pass), DN3
+  (a legacy number taken as a free slot) and DN4 (a fixed legacy pair never
+  reported) are all killed. DN4 dies only on a partial fix (one of docs/48's
+  three renamed), which is why that case is in the test.
+
+Red-team passes:
+1. Folders: `docs/eval` and other unnumbered folders are ignored; a numbered
+   folder would count.
+2. Leading zeros: 07 and 7 collide.
+3. Growth: adding to `LEGACY` fails the pin.
+4. Staleness: renaming a legacy file fails until the entry shrinks.
+5. Shared paths: no other test reads `docs/` this way.
+
+Aesthetic passes: no screen changed; messages and comments were read for plain
+words.
+
+Run: `npm run lint` passed and `tests/node` passed 1,452 of 1,452. Remaining
+gates: CI on the PR.

@@ -379,6 +379,31 @@ the change, not a flake (rerun alone, same result):
   with a loop, and the test waits for live at each one; round 2 removes it.
   `noise-guard.js` adds 16 KB to the core bundle (902 to 918 KB); within the
   runs' spread it costs nothing measurable, so no lazy load is needed.
+- **Two older mutants survived round 2** (#104's gate on `d65e2357`, set
+  `controls`; both killed on #82's `2acf158e`, both surviving on `7b2e9da`):
+  - SB1 (the sound-paused banner shown without being placed). Killed up to
+    `668c490`, surviving from `2766c90`, which hides the room's note under
+    the banner. Observed: as the banner comes up the note gives way to it,
+    a rail of the stage changes size, and the rail watch places the banner
+    a frame later, so the test, reading the banner after it showed, never
+    saw the show's own placement. The banner tests now also read it in the
+    task that shows it (a MutationObserver on `hidden`), as
+    `holdSoundBanner` keeps the other triggers out; under SB1 it covers Stop
+    and the MIC slider at 568×320 and the octave buttons at 320×568.
+  - MC7 (a replaced Start goes on past its progression's resume). Reported
+    killed up to `2766c90` and surviving from `e3d31db`. Observed here: at
+    `2766c90` the orphan run fails the same three tests (:354, :490, :529)
+    with and without MC7; they are three of the five that `e3d31db` fixed,
+    so that kill was not MC7's. Since round 2 a stale request that gets
+    past the resume meets `loopTurns`, which returns at once in the orphan
+    tests' next take (a breathing take runs no practice engine), and then
+    the `current()` test after it: nothing plays, so MC7 could not be seen
+    there. Where it can be seen: a next take that plays a loop of its own,
+    let go during that take's check. The stale request takes the newest
+    ticket, and the next take plays no chords at all. New test in
+    `safari-mobile-recovery` ("the next take keeps its loop…"), red under
+    MC7 with `loop: false, played: []`. A second guard inside `loopTurns`
+    was rejected: it would make MC7 equivalent, not tested.
 - **The pitch picture scored the piano** (found by Codex reviewing #111,
   traced by the score-integrity thread). `pianoTakenOut` handed the picture
   frames with no pitch, but `pushFrame` scores the engine's own reading

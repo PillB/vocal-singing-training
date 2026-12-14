@@ -84,7 +84,8 @@ glided on to 226 or 418 after it.
 - Test: tests/click-at-rest.spec.js, on a page built to show the fault (smooth scrolling, a 320×568
   window, a button that settles 160 px up over 600 ms with its lower edge below the fold). Its
   control is the defect: Playwright's own click presses at 0 and the page glides on to 20, 8 runs of
-  8 (Chromium) and 3 of 3 (Linux WebKit). With the helper: one jump to 20, the press at 20, nothing
+  8 (Chromium) and 3 of 3 (Linux WebKit). Since section 12 the control has its own page, which carries the glide for
+  3 s, so it no longer races the engine. With the helper: one jump to 20, the press at 20, nothing
   after it. Runs on Chromium (PR gate) and in the webkit-layout project, so on macOS too.
 - Mutants CL1–CL6 (stage set: no instant scroll for Playwright, no wait before the scroll, smooth
   scrolling back only after the click, none back when the click throws, a centred scroll, a gliding
@@ -278,7 +279,7 @@ Ten of the eleven fell on 2026-12-07 between 14:05 and 16:39 UTC, the other on t
   here, are green (counts above). `clickAtRest` leaves no style on `<html>`, also when the click
   throws (CL4).
 - Source drift, simulated: if Playwright waits for its own scroll, or stops aligning on retries, the
-  helper spec's control turns red and says the helper can go. If css/styles.css drops smooth
+  helper spec's control turns red and says the helper can go (the first, mutant CL8, since section 12). If css/styles.css drops smooth
   scrolling, the helper spec keeps its own and the specs lose nothing. A spec that holds the page's
   clock (session-sets) is still served, because the stillness is read from Node.
 - Red team, five passes: a locator matching two elements (fails as `click` does, strict mode); a
@@ -312,6 +313,49 @@ family that did not succeed), Chromium in 6 shards, `perf-budget`, the event-dri
 - Test: tests/node/quality-tiers.test.mjs (tiers, ready_for_review, ci-completion on a draft, pins,
   `.nvmrc` against `engines`, one list per shard job, cut before the run, suites.json agreeing with
   the job). Mutants QT1 to QT10 (ops set), each killed.
+
+### 12. The click spec's control raced WebKit's glide (click-at-rest.spec.js:63, macOS)
+
+Raised by the audit thread from group 6's run on aa61e49 (run 49411918945, safari-layout (1)): the control
+found the press at 20 and the page at rest at 20, where it expects the press inside the glide.
+
+- Root cause, observed: WebKit's smooth scroll runs 1 ms a pixel, at most 200 ms (`ScrollAnimationSmooth.cpp`:
+  `animationSpeed` 1000, `maxAnimationDuration` 200 ms). The control's glide was 20 px, so some 20 ms. The run's
+  trace has Playwright "scrolling into view" at 6299.2 ms, "done scrolling" at 6312.9 and "performing click
+  action" at 6336.7: the press came 37 ms after the scroll began, when the glide was over. Here both engines
+  press before the glide's first frame (the press at 0; the first scroll at 7 to 9 px on WebKit, 3 on Chromium).
+  The control raced two durations and lost on a slower Mac. The same trace has the evaluate that starts the
+  settle taking 830 ms: the runner stalled before the click, so the settle was over when Playwright checked it.
+- Fix: the control no longer races. Its page has a 260 px button that settles with its lower edge 200 px below
+  the fold, so the engine's glide is its longest (200 ms on WebKit) and the button stays on screen throughout.
+  If the page's first scroll stops short of where the button rests, the page carries it on from there for 3 s,
+  one instant step a frame (the first step ends the engine's glide, CSSOM View). The control asserts the two
+  facts the helper rests on, each alone: Playwright's own scroll glided (its first step short of 200), and
+  Playwright pressed inside the glide (the unrounded press below 200, the page at rest at 200). Its twin presses
+  the same page with `clickAtRest`: the first scroll lands at 200, nothing to carry, the press at rest.
+- Checked here: the five control-side cases 15 times each on Chromium and WebKit with all four cores held busy,
+  150 of 150; the whole spec 3 times on both engines, 36 of 36.
+- Mutants, the control alone (`--grep`): CL7 takes smooth scrolling off the spec's page and the first assertion
+  goes red (first step 200); CL8 has Playwright wait for its scroll (a hover, then the carry's end, then the
+  click) and the press assertion goes red (press 200) while the glide assertion holds. CL6 turns the twin red too
+  (first step 1 to 3). CL1 to CL8 killed.
+- What the control still needs: one frame painted inside WebKit's 200 ms glide. A runner stalled for those
+  200 ms reads a first step of 200 and fails naming it. Before, a 20 ms glide raced a 37 ms press.
+- Trade-off: the 3 s carry is the page's pace, not the engine's. The control proves the mechanism (Playwright
+  reads the point and presses with no wait for its scroll to end), not that a given runner is slow enough to be
+  hit by it. On WebKit a real 20 px glide is mostly over before the press, so the helper matters most on Chromium
+  and on longer glides (91 px in section 2). The control costs about 4 s a run.
+- Shared paths: the helper and the 20 px page of its own cases are unchanged; `outcome` adds `pressAt`, the
+  unrounded press, and the other cases do not read it.
+- Source drift, simulated: Playwright waiting for its scroll (CL8) turns the control red and says the helper can
+  go; smooth scrolling gone from the page (CL7) turns it red too.
+- Red team, five passes: a retry's scroll after the first (each instant step ends it); fractional offsets on
+  Chromium (the press is compared unrounded); the button leaving the screen mid-carry (60 px of it show at 0, so
+  Playwright never reads "outside of the viewport" and never retries); the helper punished for a carry it did not
+  start (a first scroll that lands at once is left alone, the twin); a stalled runner (the carry is timed by the
+  clock, not by frames, and the spec waits for its end up to 8 s).
+- Aesthetic passes, four: names say what the page does (`carryGlides`, `carried`, `FAR`); one comment for each
+  step that is not plain; each assertion message says what it shows; the spec's header points here.
 
 ## Round log: merging main and binding the tiers (2026-12-14)
 

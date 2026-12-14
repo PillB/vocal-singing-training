@@ -1957,6 +1957,24 @@ RB1 to RB3 (claims set), LE1, LE3, B47 and WRT2 re-anchored: claims 67 of 67, le
 not call `DELETE /v1/me` yet, so the deployed worker serves the live page unchanged; the browser's new list sends a
 subset of what it sent, which the deployed worker accepts.
 
+## 2026-12-14 — Slow phones: harmony on wall seconds
+
+Second lesson of the slow-phone follow-up (docs/65 section 15), after twang
+(#83). Alternatives compared for a vibrato read near the frame rate: judge
+on the 0.2 s median as at 60 fps (rejected: at 5 frames a second it aliases
+into a drift that can rest in the band while its centre is outside it);
+withhold any take with one frame across the band's edge (rejected by the
+second review: one glitch vetoed a whole take and a learner who was heard
+was told nothing useful); withhold only on two such frames, and only where
+judging could add a note in tune, with the device named and the phrase
+moved on after two (chosen). Root causes observed: a note's time counted
+frames, not seconds; a one-frame swing could veto a take; a miss with its
+median in the band was called "off". Shared paths: the mutation sets
+(vowel bridge moved to `lessonsui-5`, a CI job of its own, since harmony
+and vowel together were estimated at 25.2 of 25 minutes). Simulated drift:
+even and ±15–30 % jittered clocks, vibrato at and near the frame rate,
+glitch frames and notes found 80 ms early, in the node sweeps.
+
 ## 2026-12-14 — The held English page is judged by its states, not by a frame count
 
 Source: main at eb55f1a. Main's push run on f939e26 (47933256330, 7 Dec)
@@ -2087,3 +2105,81 @@ requires of every `qa/check-*.mjs` (the first CI run caught it unregistered).
 
 Run: `npm run test:core` 2,543 tests, 2,539 pass, 0 fail, 4 known TODOs.
 Remaining gates: CI on the PR.
+
+## 2026-12-14 — First load back under 3.5 s: two dialogs and the Spanish guides off it
+
+**Root cause.** Group 3 landed with the time budget at 3.7 s (Pablo's choice of 2026-12-07) because the voice finder,
+the lessons and the payment work added 48.5 KB of gzip before ready, at about 7 ms per KB on the gate's slow 4G line.
+By main eb55f1a the finder had grown again and CI read 3614 ms, 86 ms under 3.7 s. The time is bytes: the core bundle
+arrives about 250 ms before ready, so only taking code off the first load moves it.
+
+**Change.** (1) The finder's dialog (`js/voice-finder.js`, `js/voice-share.js`) went to the exercise runtime; its hero
+button moved to a new core module, `js/voice-entry.js`, which draws it in both languages from the result kept and opens
+the dialog through `VTApp.whenRuntime`. (2) `js/app.js`: one wait for a lazy bundle at a time (`afterRuntime`), shared
+by an exercise, the finder and the report dialog: the last asked for wins, another page cancels it, a failure or a
+bundle of another build is said in the opener's own words. (3) The report dialog became a lazy bundle of its own
+(`js/bundles/reports.js`, `<template id="vt-lazy-reports">`): `js/runtime-loader.js` now makes a loader per lazy bundle
+(`VTRuntime`, `VTReportsBundle`, each with `settled()`), and `js/report-entry.js` fetches it after the runtime, or on a
+press, which it then replays. The footer control's rules moved into `css/styles.css` too. (4) The Spanish guides'
+steps, tips, mistakes and research went to the runtime with the whole of `js/exercises-locale-es.js`; the first load
+keeps each exercise's catalog line in `js/exercises-catalog-es.js`, written from that file by
+`qa/build-exercise-catalog.mjs` (`npm run assets:bump` writes it, `npm run lint` checks it). (5) `BUDGET.readyMs` 3700 →
+3500.
+
+| | ready (median of 5) | first-load JS (gzip) |
+|---|---|---|
+| main eb55f1a, CI | 3614 ms | 353.2 KB |
+| main eb55f1a, this machine (CPU index 23 483) | 3740 ms | 353.2 KB |
+| this branch, this machine (CPU index 23 870) | 3351 ms | 304.7 KB |
+
+**Trade-offs.** A press on the finder or the report control in the first seconds after ready on a slow line waits
+for its bundle, and the finder now needs the runtime to open at all, as an exercise does (said, and asked again on the
+next press, when it fails). A visitor saving data gets the report dialog only on a press. The Spanish catalog lines
+ship twice (about 1.5 KB of gzip) to keep one source. Not taken: the practice engine, piano and recorder (11.7 KB;
+`js/app.js` reaches them bare from about 60 places, some from the home) and one language's strings (a second blocking
+file for English visitors).
+
+**Shared-path regressions found and fixed.** The plan scanner in `tests/node/promise-guards.test.mjs` resolves calls
+by name, and a helper first called `settled` in `afterRuntime` joined the billing code's `settled`, so the practice
+path seemed to open the sale: renamed `stillWanted`. The state-machine atlas (R10) named `js/voice-finder.js` for the
+storage key and listener that moved to `js/voice-entry.js`: re-pointed, the finder's diagram gained the waiting state,
+and the floor rose. Nine mutant anchors moved with the code (VF28, VF30, VF47, D92, D94, D95, D99, RL2, RL4).
+
+**Simulated source drift.** An edit to the locale file alone fails `tests/node/exercise-catalog.test.mjs` and the lint
+check; a rule changed in one copy of the report control's style fails `tests/node/report-entry.test.mjs`; a runtime or
+report bundle of another build is told apart from a failed line (browser tests with the stamp rewritten).
+
+**Red-team passes.** (1) A Spanish page before the runtime reads guide text only on an exercise's page, which waits
+for the runtime, so no English steps show in a Spanish catalog (`exerciseCopy` is called from the open alone; the
+catalog row reads `summary`, else `original`, both in the first load). (2) There is no service worker, so no precache
+list had to learn the new bundle; `qa/asset-manifest.json` lists it. (3) Two presses, or a press while an exercise
+waits: the last asked for opens and the first is dropped, never both. (4) Save-Data: neither lazy bundle is fetched
+before a press. (5) A lazy bundle of another build runs none of its members and says to reload, instead of opening a
+dialog the page cannot drive.
+
+**Aesthetic passes.** (1) The report control looks the same before and after its dialog arrives (one set of rules,
+held equal by test). (2) The loading toast shows only after 300 ms, so a quick open does not flash it. (3) The
+finder's button is drawn in the visitor's language with the result kept from the first paint, so nothing moves when
+the runtime comes. (4) Each wait, failure and reload message names what was asked for ("Abriendo el formulario de
+reporte…"), not a generic loading line.
+
+**Tests.** Browser (`tests/runtime-gate.spec.js`, 10 new, one from the review below): the finder's button before the runtime with the kept result
+in both languages, its wait, failure and skew words, one wait shared with an exercise and cancelled by another page,
+the `#tipo-de-voz` address with no tour over it; the report control drawn whole, its wait, failure, skew, its fetch after
+the runtime and never for Save-Data before a press; Spanish catalog lines before the runtime and Spanish steps after.
+Node: `tests/node/report-entry.test.mjs`, `tests/node/exercise-catalog.test.mjs`, two in
+`tests/node/runtime-loader.test.mjs`, the budget's cases at 3500. Mutants D100–D121, RL8–RL10 and EC1–EC3: all killed
+locally, and the moved ones killed again.
+
+**Review finding (Codex, P2, fixed).** A report press once the dialog had come returned before the shared wait, so it
+did not drop an open still waiting: a visitor who had opened the form once while the runtime was on its way, then
+pressed the finder and then the form, got the finder over the form when the runtime came. `js/report-entry.js` now drops
+the waiting open (`VTApp.cancelPendingOpen`) on that press too. Test: "a report dialog already here is still the last
+open asked for" (with a control that the finder opens when asked again); mutants D120 (the drop removed) and D121 (the
+export removed) killed; D110 re-anchored and killed again.
+
+**Test race found by the full suite (fixed).** "The classic arm, forced" in `tests/daily-loop.spec.js` read the open
+exercise 400 ms of the page's fake clock after the reminder's press, but since #76 that open waits for the exercise
+runtime, which comes over the real network; with the runtime now larger it lost the race once under four workers. It now
+waits for `#view-exercise` to be active, as its sibling tests do, and so does the tour-stop helper (`tourStopAndStart`)
+with the same shape. The assertions are unchanged; mutant D122 (the classic arm starts the Mínimo) killed.

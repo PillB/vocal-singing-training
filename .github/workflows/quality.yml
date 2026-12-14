@@ -233,8 +233,9 @@ jobs:
   # PR #83 (run 47967513201): checkout killed 67/68 then hit 30 minutes; separate ownership, retries/presses,
   # rails and claim/export checks. Regress took 25.7 minutes: separate storage/day from UI/registry checks.
   # PR #83 (run 47952066248): lessonsui-3 killed all 49 mutants but reached the 30-minute runner limit
-  # before its exit was recorded. Twang now runs independently in lessonsui-4; the other two lessons stay
-  # in lessonsui-3. Keep the 30-minute ceiling and budget each of the new sets for slower runners.
+  # before its exit was recorded. Twang now runs independently in lessonsui-4; harmony runs in lessonsui-3
+  # and vowel bridge in lessonsui-5 (harmony's slow-phone rows put the two together at 25.2 estimated
+  # minutes). Keep the 30-minute ceiling and budget each of the new sets for slower runners.
   # The class lessons' analytics events (lessonevents) have a job of their own: lessonsui was cancelled at
   # 30 minutes on 2c6ab6e with 20 of them spent on its baselines and 55 mutants judged (PR #67).
   # voicefinder (VF1–VF65) exceeded the 25-minute execution step on 94f3aee
@@ -248,7 +249,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        set: [stage, a11y, flows, regress, regress-ui, boot, billing, account, checkout, checkout-retry, checkout-rails, checkout-claims, held, pricing, opening, lapsed, links, scoring, controls, audit, toast, designs, splits, syncing, inject, learner, authwall, promises, promises-time-2, promises-time-3, promises-voice, promises-account-ads, lang, pathui, curriculumui, voicefinder, voicefinder-tail, phones, lessonsui, lessonsui-2, lessonsui-3, lessonsui-4, lessonevents, libro, billing-tail, learner-tail, lessonsui-kit-tail]
+        set: [stage, a11y, flows, regress, regress-ui, boot, billing, account, checkout, checkout-retry, checkout-rails, checkout-claims, held, pricing, opening, lapsed, links, scoring, controls, audit, toast, designs, splits, syncing, inject, learner, authwall, promises, promises-time-2, promises-time-3, promises-voice, promises-account-ads, lang, pathui, curriculumui, voicefinder, voicefinder-tail, phones, lessonsui, lessonsui-2, lessonsui-3, lessonsui-4, lessonsui-5, lessonevents, libro, billing-tail, learner-tail, lessonsui-kit-tail]
     env:
       CI: '1'
       MIC_HELP: '0'

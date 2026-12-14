@@ -49,9 +49,17 @@ It is refused:
   a mis-tap cannot delete an account in one request;
 - **for an operator** (`operator_account`): their id is on grants they issued
   and complaints they answered, so an operator is removed by hand;
-- **while a paid subscription is open** (`subscription_open`, with the
-  rail): the provider would go on charging a person with no account. Cancel
-  first in the provider's portal, then delete.
+- **while a subscription it answers for still renews** (`subscription_open`,
+  with the rail): one it pays for, one the provider's evidence says its
+  address bought (claimed or not), or one it holds that nobody else pays
+  for. The provider would go on charging a person with no account. Cancel
+  first in the provider's portal, then delete. A gift it only holds does not
+  block it: the payer keeps the billing and can cancel.
+
+Payer evidence (the keyed fingerprint of the buyer's address that a
+provider's webhook files) goes with the buyer it fingerprints, and with the
+licences the account pays for. Another buyer's evidence on a licence the
+account only holds stays with that buyer.
 
 What stays, and why: the payment ledger and the revenue rows under the
 licence id alone (tax records, Código Tributario art. 87 inc. 7), open

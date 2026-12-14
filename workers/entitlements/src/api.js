@@ -57,7 +57,7 @@ import {
 } from "./grants.js";
 import { googleConfigured, verifyGoogleIdToken } from "./google.js";
 import { buildTokenPayload, isLicenseIdShape, signPayload } from "./license.js";
-import { claimAsPayer, payerProofFor } from "./payers.js";
+import { claimAsPayer, payerEmailHmac, payerProofFor } from "./payers.js";
 import { CLAIMABLE_PROVIDERS, MP_CLAIM_DEPLOYMENT_LIMIT, MP_CLAIM_IP_LIMIT } from "./limits.js";
 import { addressBlockKey, ipKeyConfigured } from "./events.js";
 import { deleteProgress, getProgress, listProgress, putProgress } from "./progress.js";
@@ -697,7 +697,8 @@ export async function handleDeleteMe(request, env, deps) {
   if (refusal) {
     return json({ ok: false, ...refusal.body }, refusal.status, cors);
   }
-  const deleted = await eraseAccount(env.DB, auth.account, { cid: parsed.body.cid, at: nowSec(deps.now) });
+  const evidence = await payerEmailHmac(env, auth.account.email_normalized);
+  const deleted = await eraseAccount(env.DB, auth.account, { cid: parsed.body.cid, at: nowSec(deps.now), evidence });
   return json({ ok: true, deleted }, 200, cors);
 }
 

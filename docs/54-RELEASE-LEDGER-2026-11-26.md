@@ -1915,3 +1915,134 @@ Verified three claims of the Workers/D1 audit against the code. All three held. 
 ## 2026-12-11 — Learner copy style gate
 
 Pablo asked that learner copy follow the writing rules and avoid AI-writing giveaways (staccato runs, "not X but Y"). AGENTS.md gains a "Learner copy" section (agent.md points to it), and `qa/check-copy-style.mjs` parses the copy files with espree and flags the contrast frame (EN and ES), "it's not about" and runs of three or more sentences of at most three words. The 97 existing hits are listed in `qa/copy-style-baseline.json`, which only shrinks. Trade-offs: pattern matching misses the rule-of-three list, intensifiers and headline wording, which the AGENTS.md rule leaves to review; "X, no Y" in Spanish is flagged only with an article after "no", so "sin tarjeta, no hace falta cuenta" (absence) is not taken for a contrast; a legitimate contrast in new copy has to be reworded. Tests: `tests/node/copy-style.test.mjs` (each shape and its near miss, staccato boundary, parser skips comments, repository against baseline, planted and fixed controls). Mutants COPY1–COPY4 killed.
+
+## 2026-12-14 — The held English page is judged by its states, not by a frame count
+
+Source: main at eb55f1a. Main's push run on f939e26 (47933256330, 7 Dec)
+failed integration-focus on `tests/browser-language.spec.js`, "the tab's title
+is English while the page is held", while the same test passed on every group
+tip run. Screen: none (one Playwright spec; no page, script or stylesheet
+changed). Evidence date and method: from the job log and the failing test's
+Playwright trace (the run's `integration-focus-failures` artifact), then the
+failure reproduced locally by injecting the fault.
+
+| Item | Actual before | Expected | Root cause | Shared paths |
+|---|---|---|---|---|
+| "the tab's title is English while the page is held" | The control asked for more than 10 animation frames while the page was held. CI drew 6, over a hold of about 1.4 s (`js/i18n-early.js` answered after 976 ms) | Every state of the held page is judged, however few frames are drawn | The control counted frames, which measures the runner and Chromium's frame scheduling, not the page | The two "no frame shows the Spanish page" tests had the same "more than 10" control |
+
+The same run's other failure, the exact claim count in
+`tests/checkout-link-owner.spec.js` (RT3-XT-1), was fixed on main in #84
+(46c5e49c, the retry held at the stand-in worker), so this round leaves it.
+
+Failed hypothesis, recorded so it is not tried again: CPU load slows
+requestAnimationFrame. With Chrome DevTools CPU throttling at 4x and 8x, and
+on a saturated 4-core box (12 busy loops, 4 workers), the held page still drew
+about 60 frames a second, so load alone does not reproduce it. The sources that
+corrected it: HTML lets a browser throttle rendering opportunities
+([rendering opportunity](https://html.spec.whatwg.org/multipage/webappapis.html#rendering-opportunity)),
+and Chromium tested halving the frame rate after four frames with no pixel
+change, which is the held page, hidden
+([blink-dev, 7 Feb 2025](https://groups.google.com/a/chromium.org/g/blink-dev/c/xodJxrzjv30)).
+Neither promises a frame rate, so a frame count cannot be a control.
+
+Selected route:
+- The title test watches the held page with a MutationObserver on the class
+  and the title. That covers every state, with no frames involved. Its
+  controls ask that the page was seen held and seen let go.
+- The Spanish-frame tests keep sampling frames, because what is painted is
+  their property. Their control asks that the frames sampled span at least
+  half of the strings' 900 ms delay (`STRINGS_LATE_MS`).
+
+Rejected routes:
+- Lowering the threshold: "more than 2 frames" still measures the runner.
+- Playwright retries: they hide a real flake, and a retried pass is unverified
+  here.
+
+Trade-offs: the observer records the state that script leaves at each
+microtask checkpoint, which is what the tab strip can show; it does not prove a
+frame was painted with that title (the title is not painted in the page). The
+span control assumes the strings stay 900 ms late; one named constant now ties
+the delay to the control.
+
+Negative controls and mutants:
+- With frames starved to about 4 a second (requestAnimationFrame wrapped in a
+  220 ms timeout), the old controls failed with CI's own messages ("Expected:
+  > 10, Received: 6", and 4 for the title), and the new tests passed.
+- UL10, UL11, UL40 and UL55 (`lang`) are killed. UL55 fails the title
+  property itself (the held titles read the Spanish one), and UL10 fails the
+  Spanish-frame count (59 frames), with every control passing, so the new
+  controls do not stand in for the property.
+
+Red-team passes:
+1. Vacuity: a page never held leaves no held state, and the title control
+   fails.
+2. Defect sensitivity: the mutants above.
+3. Timing, both ways: the injected fault above, and the unchanged run.
+4. Shared paths: no other branch edits this spec.
+5. CI wiring: no test was renamed, so every `-g` filter in `qa/mutate.mjs`
+   still finds its test.
+
+Aesthetic passes: no screen changed; comments and messages were read for plain
+words.
+
+Remaining gates:
+- CI on the PR.
+- The same frame-count pattern remains in `tests/redteam-boot-a11y-privacy.spec.js`
+  (more than 20 frames after the hold) and `tests/class-scale.spec.js` (more
+  than 200). Neither has failed. They are left for a later round.
+
+## 2026-12-14 — One number, one document under docs/
+
+Source: main at eb55f1a. Screen: none (a Node check, its test, four mutants
+and an AGENTS.md rule). Evidence date and method: 14 Dec 2026, from the docs/
+listing on main and the compatibility plan of the 7 Dec merge train
+(`plans/pr-compatibility-2026-12-07.md` in the project files).
+
+| Item | Actual before | Expected | Root cause | Shared paths |
+|---|---|---|---|---|
+| Docs numbers | Nothing stopped two documents taking one number. On 7 Dec the voice finder and the score-integrity write-up both took docs/66, and three more branches renumbered by hand. Main already holds four such pairs: docs/40, 41, 48 and 58 | A second document on a taken number fails CI; the four old pairs are exempt, and the exemption only shrinks | Parallel threads each take "the next free number" from their own copy of main | Every branch that adds a numbered doc; the check reads only `docs/` |
+
+Selected route: `qa/check-docs-numbers.mjs` reads the entries directly under
+`docs/` (a numbered folder counts), compares numbers as numbers, and fails on
+a duplicate that `LEGACY` does not name, or on a `LEGACY` entry whose files are
+no longer all there. `tests/node/docs-numbers.test.mjs` runs it in the
+contracts job and pins `LEGACY` to the four original pairs.
+
+Rejected routes:
+- Renaming the old pairs: it breaks every link and ledger row that names them,
+  for no reader's benefit.
+- A baseline file compared against the base branch, as the copy gate does: it
+  takes a new workflow step in `quality.yml`, which four open branches also
+  edit. Four fixed pairs pinned in the test give the same shrink-only
+  guarantee.
+- A reservation file for numbers: threads would still race on it.
+
+Trade-offs: the check cannot see two open branches that take the same number.
+It fails on whichever merge brings the second one in, which is the group tip's
+run under the merge train. The four old pairs stay ambiguous to readers until
+someone renames them on purpose.
+
+Negative controls and mutants:
+- Each rule has a planted listing it must fail and a near miss it must pass
+  (seven tests).
+- DN1 (numbers compared as text), DN2 (two documents on a number pass), DN3
+  (a legacy number taken as a free slot) and DN4 (a fixed legacy pair never
+  reported) are all killed. DN4 dies only on a partial fix (one of docs/48's
+  three renamed), which is why that case is in the test.
+
+Red-team passes:
+1. Folders: `docs/eval` and other unnumbered folders are ignored; a numbered
+   folder would count.
+2. Leading zeros: 07 and 7 collide.
+3. Growth: adding to `LEGACY` fails the pin.
+4. Staleness: renaming a legacy file fails until the entry shrinks.
+5. Shared paths: no other test reads `docs/` this way.
+
+Aesthetic passes: no screen changed; messages and comments were read for plain
+words.
+
+The checker runs in `test:core` beside the copy gate, as `qa/check-tiers.test.mjs`
+requires of every `qa/check-*.mjs` (the first CI run caught it unregistered).
+
+Run: `npm run test:core` 2,543 tests, 2,539 pass, 0 fail, 4 known TODOs.
+Remaining gates: CI on the PR.

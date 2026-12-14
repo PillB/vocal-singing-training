@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import envNoise from "../../qa/env-noise.cjs";
 
 const { isEnvNoise, errorLine } = envNoise;
-const WORKER = "https://vocal-studio-entitlements.vocalstudio-pe.workers.dev";
+const WORKER = "https://vocal-studio-entitlements.vocal-studio.workers.dev";
 const CORS = `Access to fetch at '${WORKER}/v1/auth/methods' from origin 'http://127.0.0.1:8765' has been blocked by CORS policy: No 'Access-Control-Allow-Origin' header is present on the requested resource.`;
 
 test("control: the two lines Chrome logs for the worker's CORS refusal are environment noise", () => {
@@ -24,7 +24,7 @@ test("a genuine server error from the worker is the app's problem", () => {
 });
 
 test("a CORS refusal from any other host is not the known one", () => {
-  const other = CORS.replace("vocal-studio-entitlements.vocalstudio-pe.workers.dev", "api.example.com");
+  const other = CORS.replace("vocal-studio-entitlements.vocal-studio.workers.dev", "api.example.com");
   assert.equal(isEnvNoise(errorLine(other, "http://127.0.0.1:8765/index.html")), false);
 });
 
@@ -45,7 +45,7 @@ test("script errors are never noise", () => {
 });
 
 test("a misspelt worker host that cannot be resolved is a configuration error, not an offline third party (QA-16)", () => {
-  assert.equal(isEnvNoise(errorLine("Failed to load resource: net::ERR_NAME_NOT_RESOLVED", "https://vocal-studio-entitlments.vocalstudio-pe.workers.dev/v1/events")), true, "stated blind spot: a typo that loses the worker's name looks like any offline host, so it stays hidden offline (online, any unresolved host fails the flow)");
+  assert.equal(isEnvNoise(errorLine("Failed to load resource: net::ERR_NAME_NOT_RESOLVED", "https://vocal-studio-entitlments.vocal-studio.workers.dev/v1/events")), true, "stated blind spot: a typo that loses the worker's name looks like any offline host, so it stays hidden offline (online, any unresolved host fails the flow)");
   assert.equal(isEnvNoise(errorLine("Failed to load resource: net::ERR_NAME_NOT_RESOLVED", "https://vocal-studio-entitlements.vocalstudio-pe.workers.deev/v1/events")), false);
   assert.equal(isEnvNoise(errorLine("Failed to load resource: net::ERR_NAME_NOT_RESOLVED", `${WORKER}/v1/events`)), true, "control: the real worker offline is noise");
 });

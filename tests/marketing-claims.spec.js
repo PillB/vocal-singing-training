@@ -88,7 +88,7 @@ function daysBefore(day, n) {
 async function boot(page, { days = null, lang = "es", now = NOW, person = false, holdMic = false, query = "" } = {}) {
   // The production worker's host answers here, so no run sends to it: the stability pass of the third red team
   // saw the "no time limit" visitors, whose analytics are on, post events to it on every run and every mutant.
-  await page.route(/^https:\/\/vocal-studio-entitlements\.vocalstudio-pe\.workers\.dev\//, (route) => route.fulfill({ status: 204, body: "" }));
+  await page.route(/^https:\/\/vocal-studio-entitlements\.vocal-studio\.workers\.dev\//, (route) => route.fulfill({ status: 204, body: "" }));
   await page.clock.install({ time: new Date(now) });
   await page.addInitScript(
     ({ days, lang, person, holdMic }) => {
@@ -1176,7 +1176,7 @@ const sendTake = (page, how, file, min = 4 * EGRESS_BUDGET) =>
           }).then(() => (document.cookie = "t=; max-age=0; path=/")),
         elsewhere: () =>
           // The one foreign host the page's CSP lets it connect to (others are refused before any request).
-          each(3000, (p) => fetch("https://vocal-studio-entitlements.vocalstudio-pe.workers.dev/v1/voice", { method: "POST", body: p, mode: "no-cors" })),
+          each(3000, (p) => fetch("https://vocal-studio-entitlements.vocal-studio.workers.dev/v1/voice", { method: "POST", body: p, mode: "no-cors" })),
         async websocket() {
           const ws = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/__probe_ws");
           await new Promise((ok, no) => {

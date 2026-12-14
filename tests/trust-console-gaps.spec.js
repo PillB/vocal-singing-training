@@ -13,7 +13,7 @@
  */
 const { test, expect } = require("@playwright/test");
 const BASE = process.env.BASE_URL || "http://127.0.0.1:8765";
-const WORKER = /vocal-studio-entitlements\.vocalstudio-pe\.workers\.dev/;
+const WORKER = /vocal-studio-entitlements\.vocal-studio\.workers\.dev/;
 
 async function boot(page, { session = false } = {}) {
   await page.addInitScript((withSession) => {
@@ -57,7 +57,7 @@ test("T3 the license public key survives a console edit (freeze reaches depth 2)
     return { before, after: window.VT_BILLING_CONFIG.verification.publicKeyJwk.x };
   });
   expect(r.after).toBe(r.before);
-  expect(r.before).toBe("G-6nu_L_-Qpf9-0XD94mO9IAs57laAFWkb7kqYu43Hc"); // literal from js/billing-config.js, guards against a vacuous pass
+  expect(r.before).toBe("6F1CcCj46wTb8QPwx0rsrwFfw7yWLQOUfat5u7lGsg4"); // literal from js/billing-config.js, guards against a vacuous pass
 });
 
 test("T4 window.VTBilling and window.VTLicense cannot be replaced by another object", async ({ page }) => {

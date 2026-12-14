@@ -11,8 +11,8 @@ const clean = {
   id: "x",
   mode: "pitchMatch",
   errors: [
-    "console: Access to fetch at 'https://vocal-studio-entitlements.vocalstudio-pe.workers.dev/v1/auth/methods' from origin 'http://127.0.0.1:8765' has been blocked by CORS policy: No 'Access-Control-Allow-Origin' <http://127.0.0.1:8765/index.html>",
-    "console: Failed to load resource: net::ERR_FAILED <https://vocal-studio-entitlements.vocalstudio-pe.workers.dev/v1/auth/methods>"
+    "console: Access to fetch at 'https://vocal-studio-entitlements.vocal-studio.workers.dev/v1/auth/methods' from origin 'http://127.0.0.1:8765' has been blocked by CORS policy: No 'Access-Control-Allow-Origin' <http://127.0.0.1:8765/index.html>",
+    "console: Failed to load resource: net::ERR_FAILED <https://vocal-studio-entitlements.vocal-studio.workers.dev/v1/auth/methods>"
   ],
   focus: [{ id: "btn-practice-start", text: "Start", inView: true, obscured: false, outline: true }],
   inventory: { overlaps: { controls: [], clipped: [] }, rows: [[{ kind: "control", inView: true, hit: "self", small: false, text: "Start" }]] },
@@ -66,7 +66,7 @@ test("timers are not counts: a clock that runs on silence is not progress", () =
 
 test("the worker's genuine failures and the app's own missing files are findings, not environment noise (QA-14)", () => {
   const bad = structuredClone(clean);
-  bad.errors.push("console: Failed to load resource: the server responded with a status of 500 () <https://vocal-studio-entitlements.vocalstudio-pe.workers.dev/v1/events>");
+  bad.errors.push("console: Failed to load resource: the server responded with a status of 500 () <https://vocal-studio-entitlements.vocal-studio.workers.dev/v1/events>");
   bad.errors.push("console: Failed to load resource: the server responded with a status of 404 (File not found) <http://127.0.0.1:8765/js/app.js>");
   const got = findings(bad).filter(([k]) => k === "errors");
   assert.equal(got.length, 2, JSON.stringify(got));
@@ -84,8 +84,8 @@ test("a run that threw is a finding in every mode, including the two with an exe
 
 test("against a deployed page the worker's refusal is a broken sign-in, not the test server's origin (red-team 9)", () => {
   const refusal = [
-    "console: Access to fetch at 'https://vocal-studio-entitlements.vocalstudio-pe.workers.dev/v1/auth/methods' from origin 'https://pillb.github.io' has been blocked by CORS policy: No 'Access-Control-Allow-Origin' <https://pillb.github.io/vocal-singing-training/>",
-    "console: Failed to load resource: net::ERR_FAILED <https://vocal-studio-entitlements.vocalstudio-pe.workers.dev/v1/auth/methods>"
+    "console: Access to fetch at 'https://vocal-studio-entitlements.vocal-studio.workers.dev/v1/auth/methods' from origin 'https://pillb.github.io' has been blocked by CORS policy: No 'Access-Control-Allow-Origin' <https://pillb.github.io/vocal-singing-training/>",
+    "console: Failed to load resource: net::ERR_FAILED <https://vocal-studio-entitlements.vocal-studio.workers.dev/v1/auth/methods>"
   ];
   const rec = (local) => ({ ...structuredClone(clean), errors: refusal, ...(local === undefined ? {} : { local }) });
   assert.deepEqual(findings(rec(undefined)), [], "control: the same lines from a local page are noise");

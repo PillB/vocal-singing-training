@@ -41,7 +41,7 @@
 const { test, expect } = require("@playwright/test");
 
 const BASE = process.env.BASE_URL || "http://127.0.0.1:8765";
-const API = "https://vocal-studio-entitlements.vocalstudio-pe.workers.dev";
+const API = "https://vocal-studio-entitlements.vocal-studio.workers.dev";
 const SESSION = "sess-markets-1";
 const ACCOUNT = { id: "acct_markets_1", email: "buyer@example.test", trialUsed: true };
 const CHECKOUT_PAGE = "https://checkout.creem.io/ch_markets_1";

@@ -263,7 +263,9 @@ test.describe("Admin page", () => {
     await page.click('.admin-chips [data-days="30"]');
     await page.fill("#give-note", "Beta ronda 1");
     await page.click("#give-submit");
-    await expect(page.locator("#give-result")).toContainText("ana.tester@example.com tiene Pro hasta");
+    // She has never signed in, so the gift waits and keeps its 30 days (docs/74 §1).
+    await expect(page.locator("#give-result")).toContainText("ana.tester@example.com tendrá 30 días de Pro a partir de su primera entrada");
+    await expect(page.locator("[data-testid=pending-activation]")).toBeVisible();
     await expect(page.locator("[data-testid=lookup-status]")).toContainText("Tiene Pro hasta");
     await expect(page.locator("[data-testid=lookup-status]")).toContainText("30 días más");
     await expect(page.locator("[data-testid=never-signed-in]")).toBeVisible();
@@ -284,6 +286,7 @@ test.describe("Admin page", () => {
     // Looking her up again now shows she has signed in.
     await lookUp(page, "ana.tester@example.com");
     await expect(page.locator("[data-testid=never-signed-in]")).toHaveCount(0);
+    await expect(page.locator("[data-testid=pending-activation]")).toHaveCount(0);
     await expect(page.locator("#lookup-result")).toContainText("Entra con Google");
     await adminCtx.close();
     await anaCtx.close();
@@ -1199,6 +1202,10 @@ test.describe("Admin page", () => {
 
   test("who has Pro: a gift and a test account, told apart, and one taken back from the list", async ({ browser }) => {
     const { worker, admin } = await startWorker();
+    // Both have signed in, so their grants start now and show an end date; a
+    // gift to someone who never signed in waits (its own test below).
+    await worker.signIn("amiga@example.com");
+    await worker.signIn("qa.tester@example.com");
     const adminCtx = await browser.newContext();
     const page = await openAdmin(adminCtx, worker, admin);
 
@@ -1359,6 +1366,7 @@ test.describe("Admin page", () => {
     await expect(page.locator("#holders-counts")).toContainText("Redespliega el worker");
     await expect(page.locator("[data-testid=holders-table]")).toHaveCount(0);
     // And giving Pro still works, which is the point of saying it this way.
+    await worker.signIn("amiga@example.com");
     await page.fill("#give-email", "amiga@example.com");
     await page.click("#give-submit");
     await expect(page.locator("#give-result")).toContainText("tiene Pro hasta el");

@@ -273,16 +273,30 @@
     return true;
   }
 
+  /*
+   * The ledger the last read() left, as stored text, after the day it was read
+   * on (QA-99 round 5, F2). Read again unchanged on the same day, it is
+   * returned as stored: the housekeeping, a replay of every day, would change
+   * nothing (read() is idempotent: the quiet-read law). The plan is not part
+   * of it: a read depends on the plan only for rows with none, which it
+   * stamps and saves, so their text is never the one kept. Nor is the backfill:
+   * the first read marks the ledger backfilled and saves it.
+   */
+  let lastRead = null;
+
   /**
    * Read the ledger, doing the once-per-read housekeeping (backfill, plans for
    * rows written without one, the bank, spending rest) and saving only if
    * the days, the bank or the rest days spent changed: never for the count
    * an older build keeps alone, so a tab of each build does not write the
-   * other's answer back for ever (QA-99 round 4, A4).
+   * other's answer back for ever (QA-99 round 4, A4). Done once for each
+   * stored ledger and day (lastRead).
    */
   function read(opts = {}) {
     const bag = readRaw();
     const today = opts.today || dayKey();
+    const text = JSON.stringify(bag);
+    if (lastRead === `${today}|${text}`) return bag;
     let changed = backfill(bag);
     changed = stampLegacy(bag, today) || changed;
     changed = settle(bag, today) || changed;
@@ -291,6 +305,7 @@
       changed = true;
     }
     if (changed) write(bag);
+    lastRead = `${today}|${changed ? JSON.stringify(bag) : text}`;
     return bag;
   }
 
@@ -659,7 +674,7 @@
    * whose clock is behind must not drop what another device spent. Counted
    * rows that carry no plan are given one (stampCopy), on the clock `today`.
    */
-  function ledgerOf(value, today = dayKey()) {
+  function ledgerOf(value, today = dayKey(), own = false) {
     const bag = rowOf(value);
     const src = rowOf(bag.days);
     const days = {};
@@ -671,7 +686,7 @@
     });
     const listed = rowOf(bag.rest).used;
     const used = (Array.isArray(listed) ? listed : []).filter((k) => isDayKey(k) && first && k >= first);
-    stampCopy(days, used, rowOf(bag.rest).bank, today);
+    stampCopy(days, used, rowOf(bag.rest).bank, today, own);
     return { days, used, backfilled: !!bag.backfilled };
   }
 
@@ -751,19 +766,24 @@
    * for Pro. A copy with no bank to go by gives no evidence: free, which a Pro
    * day another copy holds outranks in every merge (planOf).
    */
-  function legacyPlan(days, bare, used, bank, today) {
+  function legacyPlan(days, bare, used, bank, today, own) {
     if (typeof bank !== "number" || !Number.isFinite(bank)) return false;
     const target = Math.max(0, Math.floor(bank));
     if (target === REST_CAP_PRO) return true;
     const events = oldEvents(days, used);
     const gives = (pro) => oldBank(events, days, pro) === target || replayRest(withPlan(days, bare, pro), used, today) === target;
-    return !gives(false) && isPro() && gives(true);
+    // The device's own copy is the evidence of what it kept, whatever the
+    // licence reads now, unless a rest day was spent on a day that counts as
+    // practised: an older build's merge then put it together from more than
+    // one device's record, and its bank is another device's (QA-99 round 5, F1).
+    const kept = own && !used.some((k) => counts(days[k]));
+    return !gives(false) && (kept || isPro()) && gives(true);
   }
 
   /** A copy's rows with no plan given one, as new rows: the copy itself is not changed. */
-  function stampCopy(days, used, bank, today) {
+  function stampCopy(days, used, bank, today, own) {
     const bare = bareRows(days);
-    if (bare.length) Object.assign(days, withPlan(days, bare, legacyPlan(days, bare, used, bank, today)));
+    if (bare.length) Object.assign(days, withPlan(days, bare, legacyPlan(days, bare, used, bank, today, own)));
   }
 
   /**
@@ -774,9 +794,9 @@
   function stampLegacy(bag, today) {
     const bare = bareRows(bag.days).filter(isDayKey);
     if (!bare.length) return false;
-    const own = ledgerOf(bag, today);
+    const mine = ledgerOf(bag, today, true);
     bare.forEach((k) => {
-      bag.days[k].pro = own.days[k].pro;
+      bag.days[k].pro = mine.days[k].pro;
     });
     return true;
   }
@@ -904,27 +924,62 @@
    * owner's part (`before`, the days the owner sang) and the newcomer's
    * (`after`), each with the rest days its own person spent, since the shared
    * browser covered both people's gaps from one bank (QA-99 round 4, C1). A
-   * spent day goes with the first day practised on or after it: the read that
-   * covered it ran on that day's first take or on an opening before it; the
-   * owner's when the owner sang that day (their takes came first), else the
-   * newcomer's. With no day practised after it, the owner's before the day of
-   * the split (`since`), the newcomer's from it. Each part's bank is what its
-   * own days and spent days give (merge with nothing). A newcomer told a day
-   * was covered keeps it covered, also when the shared bank paid for it with
-   * the owner's rest days: the bank owes it only until their next practice
-   * day (replayRest), as for any device (F3, generous by choice).
+   * spent day goes with the read that spent it (readDays): the owner's before
+   * the day of the split (`since`), the newcomer's after it, and on that day
+   * the owner's when the owner's own read, on their first take, could pay for
+   * it (ownerSpentOn), else the newcomer's (QA-99 round 5, F3). Each part's
+   * bank is what its own days and spent days give (merge with nothing). A
+   * newcomer told a day was covered keeps it covered, also when the shared
+   * bank paid for it with the owner's rest days: the bank owes it only until
+   * their next practice day (replayRest), as for any device (F3, generous by
+   * choice); a part drops a spent day before its first practice day.
    */
   function split(shared, before, after, since) {
     const all = ledgerOf(shared);
-    const sung = Object.keys(all.days).filter((k) => counts(all.days[k])).sort();
-    const owner = ledgerOf(before).days;
+    const read = readDays(all.used);
+    const owners = ownerSpentOn(all, ledgerOf(before).days, read, since);
     const spent = { before: [], after: [] };
-    all.used.forEach((k) => {
-      const next = sung.find((d) => d >= k);
-      const owners = next ? counts(owner[next]) : k < since;
-      spent[owners ? "before" : "after"].push(k);
+    read.forEach((day, k) => {
+      spent[day < since || (day === since && owners) ? "before" : "after"].push(k);
     });
     return { before: part(before, spent.before), after: part(after, spent.after) };
+  }
+
+  /**
+   * The day each spent day was spent on (QA-99 round 5, F3): a read covers a
+   * whole gap, up to the day before it (applyRest), so a run of spent days
+   * ending on day e was spent by a read on day e + 1. A gap two reads covered
+   * in turn is read as the later one's.
+   */
+  function readDays(used) {
+    const spent = new Set(used);
+    const out = new Map();
+    used.forEach((k) => {
+      let day = addDays(k, 1);
+      while (day && spent.has(day)) day = addDays(day, 1);
+      out.set(k, day);
+    });
+    return out;
+  }
+
+  /**
+   * Whether the rest days spent on the day of the split were the owner's: the
+   * owner sang that day, so their reads, on each take and each drawing of the
+   * page after it, ran first, and the bank then (the days before it and the
+   * owner's own takes of it, less the rest days spent before it) paid for all
+   * of them. Otherwise the newcomer's read spent them, the newcomer's take of
+   * that day having earned the rest day that paid (QA-99 round 5, F3). A
+   * spent day since practised costs nothing (replayRest).
+   */
+  function ownerSpentOn(all, owner, read, since) {
+    if (!counts(owner[since])) return false;
+    const due = [...read.keys()].filter((k) => read.get(k) === since && !counts(all.days[k])).length;
+    const days = { [since]: owner[since] };
+    Object.keys(all.days).forEach((k) => {
+      if (k < since) days[k] = all.days[k];
+    });
+    const paid = [...read.keys()].filter((k) => read.get(k) < since);
+    return replayRest(days, paid, since) >= due;
   }
 
   /** A part of a handover with its own rest record: its days, the rest days `used` its person spent, the bank they leave. */

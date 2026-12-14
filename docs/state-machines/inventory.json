@@ -1620,6 +1620,9 @@
         { "name": "stampLegacy", "file": "js/practice-days.js" },
         { "name": "earnedFor", "file": "js/practice-days.js" },
         { "name": "split", "file": "js/practice-days.js" },
+        { "name": "readDays", "file": "js/practice-days.js" },
+        { "name": "ownerSpentOn", "file": "js/practice-days.js" },
+        { "name": "ownPlans", "file": "js/sync.js" },
         { "name": "replayRest", "file": "js/practice-days.js" },
         { "name": "restDays", "file": "js/practice-days.js" }
       ],

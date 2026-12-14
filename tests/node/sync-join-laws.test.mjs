@@ -30,6 +30,13 @@
 //   were stamped Pro when Pro's rule happened to give the bank an older merge took whole; C1 and C2, a handover's
 //   parts each kept every rest day the shared browser spent, or none; D2, a take with the clock set back four days
 //   or more left the device's bank one above the next sync's once the clock was right.
+//   on 346c105 (QA-99 round 4, red team round 5): F1, a Pro learner who lapsed kept a bank on the older build that
+//   only Pro gives back, and this build read that device's own copy free (a rest day turned missed, the run broken);
+//   F2, every read replayed the whole ledger, also when nothing had changed since the last; F3, a rest day the
+//   shared browser spent went to whoever's date it bore, not to the read that spent it (the owner's spending after
+//   their last take, or on the day of the handover, went to the newcomer); F4, on a handover the day the newcomer
+//   began, the owner's row kept the newcomer's plan; and the law's bank was the build's own replay, checked against
+//   nothing outside it.
 //
 // Laws, each over RUNS generated triples (10,000 by default; JOIN_LAWS_RUNS=2000 for a quick run): commutative,
 // associative, idempotent (merging a copy with itself gives what the rules written out below say, an oracle in
@@ -43,7 +50,10 @@
 // holds after each of a device's own steps (its ledger then, merged with itself and with the step before), with a
 // tab of the same browser still on the older build syncing between steps: both tabs' reads stop after at most one
 // write each, and its sync changes nothing the learner sees but for the plans its merge strips (stated in docs/41).
-// A handover's two parts each show what their own person alone shows (generated handovers).
+// A handover's two parts each show what their own person alone shows (generated handovers, the owner opening the
+// app after their last take or handing over on a day they sang). Since round 5 every bank the law compares is also
+// held to the rules lived day by day (oracleRest, in this file), some older-build devices belong to a Pro learner
+// who lapsed, and one device is held to a day-by-day model of the rules written out here (livedDevice).
 //
 // Inputs are written by the apps' own code, not typed: each device's ledger comes from VTDays.record, read and
 // markBasics on a clock the test moves (back up to seven days, ahead, across a time zone, late ratings up to five
@@ -85,8 +95,9 @@ function loadWindow(sources, share = null) {
   const clock = share ? share.clock : { now: new Date(2026, 8, 1, 12).getTime() };
   const plan = share ? share.plan : { pro: false };
   const store = share ? share.store : textStore();
-  // On the page, a write of the ledger or of the loop schedules the next sync: every one is counted.
-  const count = { days: 0, loop: 0 };
+  // On the page, a write of the ledger or of the loop schedules the next sync: every one is counted. So is the work
+  // of a replay, which gathers the days into sets: the days of every set the window's code makes (QA-99 round 5, F2).
+  const count = { days: 0, loop: 0, work: 0 };
   let drawn = 0;
   class FakeDate extends Date {
     constructor(...args) {
@@ -99,6 +110,12 @@ function loadWindow(sources, share = null) {
   }
   const win = {
     Date: FakeDate,
+    Set: class extends Set {
+      constructor(items) {
+        super(items);
+        count.work += this.size;
+      }
+    },
     console,
     dispatchEvent: () => true,
     CustomEvent: class {
@@ -245,10 +262,13 @@ function olderBank(rows, spent, planOf) {
  * A copy's counted rows with no plan (an older build wrote them, or its merge stripped them), read on a device of
  * plan `pro` on `today`: all of them get one plan, the one that gives the copy's bank back under the older build's
  * rule (olderBank) or this build's (oracleRest). Free when free does; Pro when the bank is 3, which only Pro holds,
- * or when only Pro does and the device is Pro; otherwise free, and free when the copy has no bank to go by. Which
- * plan the rule chose and why, for the laws that allow a lapsed Pro learner's copy read free one rest day fewer.
+ * or when only Pro does and the device is Pro, or the copy is the device's own (`own`, its read) and no day it
+ * spent a rest day on counts as practised (QA-99 round 5, F1: such a day says an older merge put the copy together
+ * from another device's record, whose bank it took); otherwise free, and free when the copy has no bank to go by.
+ * Which plan the rule chose and why, for the laws that allow a lapsed Pro learner's copy read free one rest day
+ * fewer.
  */
-function stampRows(ledger, rows, spent, pro, today) {
+function stampRows(ledger, rows, spent, pro, today, own = false) {
   const bare = Object.keys(rows).filter((k) => counted(rows[k]) && typeof rows[k].pro !== "boolean");
   if (!bare.length) return "none";
   const bank = obj(obj(ledger).rest).bank;
@@ -258,22 +278,23 @@ function stampRows(ledger, rows, spent, pro, today) {
   const gives = (plan) => olderBank(rows, spent, as(plan)) === target || oracleRest(tried(plan), spent, today).bank === target;
   const known = typeof bank === "number" && Number.isFinite(bank);
   const onlyPro = known && target !== 3 && !gives(false) && gives(true);
-  const plan = known && (target === 3 || (onlyPro && !!pro));
+  const kept = own && !spent.some((k) => counted(rows[k]));
+  const plan = known && (target === 3 || (onlyPro && (!!pro || kept)));
   for (const k of bare) rows[k].pro = plan;
-  return onlyPro && !pro ? "only Pro, read free" : "stamped";
+  return onlyPro && !plan ? "only Pro, read free" : "stamped";
 }
 
 /**
  * One copy as the rules read it on a device of plan `pro` on `today`: rows under real day keys, the rest days spent
  * from its first practice day on, every counted row with a plan (stampRows).
  */
-function readCopy(ledger, pro, today) {
+function readCopy(ledger, pro, today, own = false) {
   const src = obj(obj(ledger).days);
   const rows = {};
   for (const k of Object.keys(src)) if (validDay(k)) rows[k] = isRow(src[k]) ? { ...src[k] } : {};
   const first = Object.keys(rows).filter((k) => restDay(k) && counted(rows[k])).sort()[0];
   const spent = list(obj(obj(ledger).rest).used).filter((k) => validDay(k) && first !== undefined && k >= first);
-  const stamp = stampRows(ledger, rows, spent, pro, today);
+  const stamp = stampRows(ledger, rows, spent, pro, today, own);
   return { rows, spent, backfilled: !!obj(ledger).backfilled, stamp };
 }
 
@@ -471,7 +492,13 @@ function staleStep(kind, log) {
   const account = staleTab.win.VTDays.merge(env.store.days, pushed);
   staleTab.win.VTStorage.setDays(account);
   const writes = dance(account);
-  const plansLost = plans.size > 1 || (plans.has(true) && !env.plan.pro);
+  // Also a plan the read gave back otherwise, as the rules stamp the stripped copy: Pro rows read free on a Pro
+  // device since free gives their bank back too (QA-99 round 5: found when the shifted generator reached one; the
+  // strip losing plans is stated since round 4).
+  const now = daysOf(env.store.days);
+  const told = readCopy(account, env.plan.pro, today, true).rows;
+  const otherwise = Object.entries(daysOf(was)).some(([k, row]) => counted(row) && typeof row.pro === "boolean" && isRow(now[k]) && now[k].pro !== row.pro && told[k]?.pro === now[k].pro);
+  const plansLost = plans.size > 1 || (plans.has(true) && !env.plan.pro) || otherwise;
   const dropped = usedOf(was).length > 120;
   list(log).push({ kind, today, shown, now: seen(env.store.days, today), plansLost, dropped, writes });
 }
@@ -583,11 +610,12 @@ function deviceLedger(f, device, memo = {}) {
     steps.push({ days: w.store.days, clock: w.clock.now, pro: w.plan.pro, stale: stale[0] || null });
     if (i + 1 === int(d.snap, 0, 99)) then = w.store.days;
   });
+  if (d.legacy && d.lapse) day = playLapse(d.lapse, day, w);
   const end = Math.max(day - 1, lastSung(w.store.days));
   w.clock.now = noon(end);
   if (w.store.days) w.win.VTDays.read();
   const own = w.store.days;
-  const run = { own, then, pro: w.plan.pro, today: keyOf(end), clock: noon(end), legacy: !!d.legacy, junk: !!d.junk, start: start.days, steps };
+  const run = { own, then, pro: w.plan.pro, today: keyOf(end), clock: noon(end), legacy: !!d.legacy, lapse: !!(d.legacy && d.lapse), junk: !!d.junk, start: start.days, steps };
   // The steps after the earlier copy: all of them when it is the start (`snap` 0, or past the last step).
   const later = steps.slice(int(d.snap, 0, 99) > steps.length ? 0 : int(d.snap, 0, 99));
   run.plansLost = later.some((x) => x.stale?.plansLost);
@@ -596,6 +624,26 @@ function deviceLedger(f, device, memo = {}) {
   if (d.legacy && own) run.shown = onDevice(older, run.pro, run.clock, () => seen(own, run.today, older));
   run.ledger = d.junk ? spoil(copy(own), d.junk) : own;
   return run;
+}
+
+/**
+ * A Pro learner on the older build who lapses (QA-99 round 5, F1): Pro for `pro` days (20 to 120), then free for
+ * `free` (0 to 30) up to the upgrade, a day skipped now and then (opened on some, which spends rest), every take
+ * recorded when it is sung, as the app records it. The day after.
+ */
+function playLapse(lapse, day, w) {
+  const [pro, free, seed] = list(lapse);
+  const r = makeRandom(int(seed, 0, 2 ** 20));
+  const patchy = r.pick([0.05, 0.12, 0.2]);
+  const until = day + int(pro, 1, 150);
+  const end = until + int(free, 0, 30);
+  for (let d = day; d < end; d += 1) {
+    w.plan.pro = d < until;
+    if (!r.bool(patchy)) take(onDevice(w, w.plan.pro, at(d, 20), () => w), "lapse-take", 120);
+    else if (r.bool(0.3)) onDevice(w, w.plan.pro, at(d, 8), () => w.win.VTDays.read());
+  }
+  w.plan.pro = false;
+  return end;
 }
 
 /*
@@ -640,6 +688,8 @@ const genDevice = (r, most = 8) => {
   const d = { pro: r.bool(), steps: genSteps(r, most), snap: r.int(0, most) };
   if (r.bool(0.1)) d.junk = genJunk(r);
   if (r.bool(0.15)) d.legacy = true;
+  // A Pro learner who lapsed before the upgrade (QA-99 round 5, F1).
+  if (d.legacy && r.bool(0.3)) d.lapse = [r.int(20, 120), r.int(0, 30), r.int(0, 2 ** 20)];
   return d;
 };
 
@@ -779,7 +829,7 @@ function quietRead(label, ledger) {
 
 
 /** What the one-device law compared: devices of each build, the steps after which it compared, older tabs' steps. */
-const oneDevice = { own: 0, older: 0, steps: 0, stale: 0, plansLost: 0, moreRest: 0, fewerRest: 0 };
+const oneDevice = { own: 0, older: 0, lapsed: 0, steps: 0, stale: 0, plansLost: 0, moreRest: 0, fewerRest: 0 };
 
 /**
  * What a learner sees after a sync, against what they saw before it, when the sync may bring up to `extra` rest days
@@ -798,6 +848,18 @@ function atMostMore(label, was, now, extra, fewer = 0) {
   if (gained < -fewer || gained > extra) return `${label}: bank ${was.bank} became ${now.bank} with ${covered} days newly covered, ${extra} more and ${fewer} fewer allowed`;
   oneDevice[gained < 0 ? "fewerRest" : "moreRest"] += gained ? 1 : 0;
   return now.streak >= was.streak && now.best >= was.best ? true : same(`${label}: a run got shorter`, was, now);
+}
+
+/**
+ * The bank a device of this build holds against the rules lived day by day over its own days and spent days
+ * (oracleRest, written out in this file), not against another merge: both sides of the law's other checks work the
+ * bank out with the same code (replayRest), which a fault in it would pass (QA-99 round 5).
+ */
+function bankAsLived(label, ledger, pro, today) {
+  const { rows, spent } = readCopy(ledger, pro, today, true);
+  const want = oracleRest(rows, spent, today).bank;
+  const got = obj(obj(ledger).rest).bank;
+  return got === want ? true : `${label}: bank ${got}, where the rules lived day by day give ${want}`;
 }
 
 /** The rest record of a ledger as a law compares it: the bank and the rest days spent, each once, in order. */
@@ -836,6 +898,8 @@ function stepHolds(step, prev) {
   const quiet = quietRead("the step's read", opened);
   if (quiet !== true) return quiet;
   const own = restOf(opened);
+  const lived = bankAsLived("the device", opened, env.plan.pro, VTDays.dayKey());
+  if (lived !== true) return lived;
   const self = same("the device against merge(it, itself)", own, restOf(DM(opened, opened)));
   const back = restOf(DM(opened, prev || opened));
   // A merge with the step before gives back the plans an older tab's sync lost (more), and the spent days past the
@@ -860,7 +924,8 @@ function afterEachStep(run) {
  * and read() of the merged copy writes nothing, also when the clock was wrong (every read works the bank out as a
  * merge does, on the device's own clock: QA-99 round 4); and so after each of its own steps (afterEachStep). A copy
  * from before an older tab's sync that lost plans gives them back: up to a rest day more for each, which read() may
- * spend on the days just missed.
+ * spend on the days just missed; and lists again the spent days past the newest 120 that sync dropped (L2:
+ * cutSince), each shown as rest once more (QA-99 round 5: found when the lapses were added to the generator).
  */
 function asTheDeviceShows(t, run) {
   const on = (fn) => onDevice(env, run.pro, run.clock, fn);
@@ -868,8 +933,9 @@ function asTheDeviceShows(t, run) {
   const shown = on(() => seen(run.own, run.today));
   const then = on(() => seen(merged("then", run.then), run.today));
   return all(
+    on(() => bankAsLived("the device", run.own, run.pro, run.today)),
     run.plansLost || run.dropped
-      ? atMostMore("the device against merge(now, a copy from before plans or spent days were lost)", shown, then, 3, run.dropped ? 3 : 0)
+      ? atMostMore("the device against merge(now, a copy from before plans or spent days were lost)", shown, then, 3 + cutSince(run.then, run.own), run.dropped ? 3 : 0)
       : same("the device against merge(now, an earlier copy of itself)", shown, then),
     same("the device against merge(now, now)", shown, on(() => seen(merged("now", run.own), run.today))),
     on(() => quietRead("merge(now, now)", merged("now", run.own))),
@@ -912,7 +978,7 @@ function asTheOlderBuildShowed(t, run) {
   // The rest days given back (M1), a wrong clock's one, and those an older build that kept the newest 120 spent
   // days only (L2) charged for days it then dropped: up to the cap.
   const back = refunds(run.own, run.today) + wrong + (usedOf(run.own).length >= 120 ? 3 : 0);
-  const fewer = wrong + (readCopy(run.own, run.pro, run.today).stamp === "only Pro, read free" ? 1 : 0);
+  const fewer = wrong + (readCopy(run.own, run.pro, run.today, true).stamp === "only Pro, read free" ? 1 : 0);
   return all(
     atMostMore("what the older build showed against this build's first read", run.shown, first, back, fewer),
     same("this build's first read against its first sync with its own copy", first, on(() => seen(synced("now", run.own), run.today))),
@@ -930,6 +996,7 @@ function sameAsOneDevice(t) {
   const run = runs[0];
   if (!run.own || run.junk) return true;
   oneDevice[run.legacy ? "older" : "own"] += 1;
+  oneDevice.lapsed += run.lapse ? 1 : 0;
   return run.legacy ? asTheOlderBuildShowed(t, run) : asTheDeviceShows(t, run);
 }
 
@@ -1249,8 +1316,8 @@ function lawTests(merge, laws, gen, salt, family) {
       const res = forAll(values, check, SEED + salt);
       t.diagnostic(`${merge} ${law}: ${res.passed}/${res.runs} triples passed (seed ${SEED}${salt ? ` + ${salt}` : ""})`);
       if (check === sameAsOneDevice) {
-        t.diagnostic(`compared: ${oneDevice.own} ledgers of this build, after ${oneDevice.steps} of their steps, and ${oneDevice.older} of the older build (the others spoiled)`);
-        t.diagnostic(`older tabs' steps: ${oneDevice.stale}, of which ${oneDevice.plansLost} syncs lost plans (days of both plans, or Pro days on a free device)`);
+        t.diagnostic(`compared: ${oneDevice.own} ledgers of this build, after ${oneDevice.steps} of their steps, and ${oneDevice.older} of the older build, ${oneDevice.lapsed} of them a Pro learner's who lapsed (the others spoiled)`);
+        t.diagnostic(`older tabs' steps: ${oneDevice.stale}, of which ${oneDevice.plansLost} syncs lost plans (days of both plans, Pro days on a free device, or Pro days read free since free gives their bank back too)`);
         t.diagnostic(`${oneDevice.moreRest} comparisons showed rest days given back (F8) or plans given back, ${oneDevice.fewerRest} one fewer (a wrong clock on the older build, a lapsed Pro learner's copy read free)`);
       }
       if (!res.failure) return;
@@ -1704,9 +1771,224 @@ test("VTDays F1: a Pro learner whose older build charged two covered days later 
       return 14;
     }, pro);
     // A Pro device reads them Pro: the older rule's Pro bank is 1 and its free bank 0. A lapsed learner's free
-    // device reads them free (only Pro gives the bank back: stated in docs/41 QA-99), one rest day fewer.
+    // device reads them free, one rest day fewer (stated in docs/41 QA-99): its own copy is not taken as proof of
+    // the plan, since a covered day that counts as practised is also what an older merge of two devices leaves,
+    // whose bank is another device's (round 5, F1).
     assert.deepEqual([u.was.bank, u.first.bank, u.synced.bank], [1, bank, bank], `on a ${pro ? "Pro" : "free"} device`);
   }
+});
+
+// QA-99 round 5, F1 (red team 5, s/r1-lapsed-streak.mjs). Wrong behaviour rejected (346c105): the device's own copy
+// was read with the plan the licence reads now, so on the free device of a lapsed Pro learner its rows read free
+// although only Pro gives back the 1 it kept: the bank worked out to 0, day 15 turned missed, the run of 13 broke
+// and the comeback showed. Control: the older build, and the same copy on a device that reads Pro.
+test("VTDays F1 (round 5): a lapsed Pro learner's own copy, read on the free device that kept it, keeps the run the older build showed", () => {
+  freshDevice(true, 0, older);
+  for (let d = 0; d <= 11; d += 1) practise(d, "s4-lip-trills", older);
+  openOn(14, older);
+  practise(14, "s4-lip-trills", older);
+  older.plan.pro = false;
+  const ledger = copy(older.store.days);
+  assert.deepEqual([ledger.rest.bank, ledger.rest.used], [1, [keyOf(12), keyOf(13)]], "Pro's 3, less days 12 and 13");
+  const was = onDevice(older, false, noon(16), () => seen(ledger, keyOf(16), older));
+  assert.deepEqual([was.bank, was.streak, was.comeback, was.states[15]], [0, 13, false, "rest"], "the older build covered day 15");
+  const free = onPlan(false, () => seen(ledger, keyOf(16)), noon(16));
+  const plans = [...new Set(Object.values(env.store.days.days).map((x) => x.pro))];
+  assert.equal(same("this build's first read on the free device against the older build", free, was), true);
+  assert.deepEqual(plans, [true], "its rows read Pro: only Pro gives back the 1 it kept");
+  assert.equal(same("the first sync with its own copy", onPlan(false, () => seen(syncWith(ledger), keyOf(16)), noon(16)), was), true);
+  assert.equal(same("the same copy on a Pro device", onPlan(true, () => seen(ledger, keyOf(16)), noon(16)), was), true);
+});
+
+// QA-99 round 5, F1 (red team 5, s/u5-lapse-window.mjs: on 346c105, 245 of 3,000 such learners saw a rest day
+// fewer and 36 a run broken). Wrong behaviour rejected: as above, on generated histories. The control count shows
+// the generator reaches the copies only Pro gives back, which a device reading its licence alone reads free.
+test("VTDays F1 (round 5): generated Pro learners who lapsed 0 to 30 days before the upgrade, one device on the older build: the first read on the free device shows what that build showed", () => {
+  const r = makeRandom(SEED + 31);
+  const differ = [];
+  let onlyPro = 0;
+  for (let i = 0; i < 300; i += 1) {
+    freshDevice(true, 0, older);
+    const end = playLapse([r.int(20, 120), r.int(0, 30), r.int(0, 2 ** 20)], 0, older);
+    const today = end - 1 + r.pick([0, 1, 1, 2]);
+    const ledger = copy(older.store.days);
+    onlyPro += readCopy(ledger, false, keyOf(today)).stamp === "only Pro, read free" ? 1 : 0;
+    const was = onDevice(older, false, noon(today), () => seen(ledger, keyOf(today), older));
+    const verdict = same(`history ${i}`, onPlan(false, () => seen(ledger, keyOf(today)), noon(today)), was);
+    if (verdict !== true) differ.push(verdict);
+  }
+  assert.ok(onlyPro >= 10, `${onlyPro} of 300 copies only Pro gives back`);
+  assert.deepEqual(differ.slice(0, 2), [], `${differ.length} of 300 differ from what the older build showed`);
+});
+
+/*
+ * The app's rule for one device lived day by day, written out apart from the code (QA-99 round 5): one rest day to
+ * start; a read (an opening, each take's, the page drawn after a take) covers the days missed since the last
+ * practice day, all of them or none, when the bank holds them all and they are three or fewer; a take on a day not
+ * yet practised counts it, and every sixth such day earns a rest day below the cap of the plan it was sung on.
+ */
+function livedDevice() {
+  const m = { bank: 1, sung: new Set(), spent: new Set(), count: 0 };
+  m.read = (d) => {
+    const last = Math.max(-1, ...[...m.sung].filter((x) => x < d));
+    if (last < 0) return;
+    const gap = [];
+    for (let k = last + 1; k < d; k += 1) if (!m.spent.has(k)) gap.push(k);
+    if (!gap.length || gap.length > Math.min(3, m.bank)) return;
+    gap.forEach((k) => m.spent.add(k));
+    m.bank -= gap.length;
+  };
+  m.take = (d, pro) => {
+    m.read(d);
+    if (m.sung.has(d)) return;
+    m.sung.add(d);
+    m.count += 1;
+    if (m.count % 6 === 0 && m.bank < (pro ? 3 : 2)) m.bank += 1;
+  };
+  return m;
+}
+
+// QA-99 round 5 (red team 5: the same-as-one-device law's bank check compared the replay with itself). The bank
+// and the rest days spent of one device on a right clock, after every day of generated takes, openings and plan
+// changes, against the rule lived day by day (livedDevice), which shares no code with the replay. Wrong behaviour
+// rejected: any replay that differs from what the device lived, a cap, a sixth day, a gap covered in part.
+test("VTDays (round 5): one device, generated days of takes, openings and plan changes: the bank and the spent days are the rule lived day by day", () => {
+  const r = makeRandom(SEED + 51);
+  const differ = [];
+  let earnedAtCap = 0;
+  for (let run = 0; run < 150; run += 1) {
+    freshDevice(r.bool());
+    const lived = livedDevice();
+    const steady = r.bool();
+    for (let d = 0; d < 60 && differ.length < 3; d += 1) {
+      if (r.bool(0.06)) env.plan.pro = !env.plan.pro;
+      const what = r.pick(steady ? ["take", "take", "take", "take", "takes", "takes", "open", "none"] : ["take", "take", "takes", "open", "none", "none"]);
+      if (what === "open") {
+        env.clock.now = at(d, 9);
+        VTDays.read();
+        lived.read(d);
+      }
+      for (let i = 0; i < { take: 1, takes: 2 }[what] || 0; i += 1) {
+        env.clock.now = at(d, 18, i);
+        const capped = lived.count % 6 === 5 && lived.bank === (env.plan.pro ? 3 : 2);
+        if (VTDays.record({ exerciseId: "s4-lip-trills", sec: 90 }).becameDay) VTDays.summary();
+        earnedAtCap += capped && !lived.sung.has(d) ? 1 : 0;
+        lived.take(d, env.plan.pro);
+        lived.read(d);
+      }
+      env.clock.now = at(d, 23);
+      const bank = VTDays.summary().rest.bank;
+      lived.read(d);
+      const got = { bank, spent: [...env.store.days.rest.used].sort() };
+      const want = { bank: lived.bank, spent: [...lived.spent].sort((x, y) => x - y).map(keyOf) };
+      const verdict = same(`run ${run}, day ${d}`, got, want);
+      if (verdict !== true) differ.push(verdict);
+    }
+  }
+  assert.deepEqual(differ.slice(0, 2), [], `${differ.length} days differ`);
+  assert.ok(earnedAtCap >= 10, `${earnedAtCap} sixth days found the bank at the cap`);
+});
+
+// QA-99 round 5, F1. The plan proof is the device's own copy alone. A learner who was never Pro, two devices on the
+// older build syncing now and then (found by the round-5 probe of B5's population): device A's copy holds 2, which
+// only Pro gives back, and no day it spent a rest day on counts as practised. Wrong behaviour rejected: such a copy
+// read Pro when it comes from outside (the account's copy, merged on a free device), where B5's risk lives. The
+// control is the stated cost: on device A itself the copy is read Pro (6 of 1,600 such learners in the probe).
+test("VTDays F1 (round 5): a copy that only Pro gives back is read Pro on the device that kept it, never when it comes from outside to a free device", () => {
+  const second = loadWindow(OLDER_BUILD);
+  freshDevice(false, 0, older);
+  freshDevice(false, 0, second);
+  let account = null;
+  const script = "B3 B4 A5 A6 A7 A10 mA A11 A12 A13 mA B14 mB B15 A17 A20 A21 B22 mB A24 B25 A26 mA A27 mA".split(" ");
+  for (const step of script) {
+    const w = step.endsWith("A") || step.startsWith("A") ? older : second;
+    if (step.startsWith("m")) {
+      account = account ? w.win.VTDays.merge(w.store.days, account) : w.store.days;
+      w.store.days = account;
+    } else practise(Number(step.slice(1)), "s4-lip-trills", w);
+  }
+  const own = copy(older.store.days);
+  assert.deepEqual([own.rest.bank, own.rest.used], [2, [keyOf(18), keyOf(19)]]);
+  const outside = onPlan(false, () => VTDays.merge(copy(own), null), noon(28));
+  assert.deepEqual([...new Set(Object.values(outside.days).map((x) => x.pro))], [false], "from outside, on a free device: free");
+  assert.ok(outside.rest.bank <= 2);
+  onPlan(false, () => seen(own, keyOf(28)), noon(28));
+  assert.deepEqual([...new Set(Object.values(env.store.days.days).map((x) => x.pro))], [true], "on the device that kept it: Pro (the stated cost)");
+});
+
+/** The work `fn` does in this build's window: the days of the sets it makes, a replay's sets hold every day. */
+function workOf(fn) {
+  const before = env.count.work;
+  fn();
+  return env.count.work - before;
+}
+
+// QA-99 round 5, F2 (red team 5, s/p2-perf-median.mjs and s/p3-browser.mjs: on 346c105 a page load replayed a
+// 10-year ledger 42 times, 1,617 to 1,989 ms of script at 4x CPU, and a redraw 20 times). Wrong behaviour rejected:
+// every read() replays every day, though nothing changed since the last. Controls: a first read, a new day, a copy
+// another writer saved, and a read that changed the ledger each replay (or are kept after it); the count an older
+// tab keeps, which a read does not save (A4), does not stop the next read being answered as stored.
+test("VTDays F2 (round 5): read() of the ledger it read last, unchanged, on the same day, replays nothing", () => {
+  freshDevice(false);
+  for (let d = 0; d < 400; d += 1) if (d % 9) practise(d);
+  env.clock.now = noon(400);
+  const replay = 400;
+  assert.ok(workOf(() => VTDays.read()) > replay, "the first read of the day replays");
+  assert.ok(workOf(() => VTDays.read()) < 10, "the second replays nothing");
+  // Day 401 missed: the read on day 402 spends a rest day on it and saves; the next read is answered as saved.
+  env.clock.now = noon(402);
+  assert.ok(workOf(() => VTDays.read()) > replay, "a new day replays");
+  assert.deepEqual(env.store.days.rest.used.slice(-1), [keyOf(401)]);
+  assert.ok(workOf(() => VTDays.read()) < 10, "a read after a read that changed the ledger replays nothing");
+  // An older tab's count of earned days (A4), which a read does not save: the copy is still answered as stored.
+  env.store.days = { ...copy(env.store.days), rest: { ...env.store.days.rest, earnedAt: 6 } };
+  assert.ok(workOf(() => VTDays.read()) > replay, "another writer's copy replays");
+  assert.equal(env.store.days.rest.earnedAt, 6, "the count alone is not saved (A4)");
+  assert.ok(workOf(() => VTDays.read()) < 10, "and is then answered as stored");
+});
+
+// QA-99 round 5, F2. Wrong behaviour rejected: a read answered from the last one when the day or the stored text
+// changed: a day missed in between is not covered, rows an older tab wrote with no plan keep none. Controls: the
+// same reads on a window that keeps nothing between reads (a page just loaded).
+test("VTDays F2 (round 5): a read on a new day, or of a copy another tab wrote, is not answered from the last read", () => {
+  freshDevice(false);
+  for (let d = 0; d < 6; d += 1) practise(d);
+  openOn(6);
+  openOn(6);
+  const s = VTDays.summary({ today: keyOf(8) });
+  assert.deepEqual([env.store.days.rest.used, s.rest.bank, s.streak], [[keyOf(6), keyOf(7)], 0, 6], "days 6 and 7 covered by the two rest days");
+  openOn(9);
+  staleTab.win.VTDays.record({ exerciseId: "stale-take", sec: 90 });
+  const rows = VTDays.read().days;
+  assert.equal(typeof rows[keyOf(9)].pro, "boolean", "the older tab's row is given a plan");
+  assert.equal(same("the read against a page just loaded", VTDays.read(), loadWindow(THIS_BUILD, env).win.VTDays.read()), true);
+});
+
+// QA-99 round 5, F2: the law of the memory. On generated days of takes, late ratings, plan changes, days opened and
+// an older tab's takes, each read on this window, which keeps the last, gives what a read on a page just loaded
+// gives, and that read then saves nothing: the ledger answered as stored was settled.
+test("VTDays F2 (round 5): generated days: every read gives what a page just loaded reads, which then saves nothing", () => {
+  const r = makeRandom(SEED + 41);
+  const differ = [];
+  for (let run = 0; run < 12; run += 1) {
+    freshDevice(r.bool());
+    let day = 0;
+    for (let step = 0; step < 40; step += 1) {
+      day += r.pick([0, 0, 1, 1, 1, 2, 3]);
+      env.clock.now = at(day, r.int(7, 22));
+      if (r.bool(0.1)) env.plan.pro = !env.plan.pro;
+      const kind = r.pick(["take", "take", "late", "open", "stale"]);
+      if (kind === "take") practise(day);
+      if (kind === "late" && day > 0) take(env, "late-take", 30, { saved: true, day: keyOf(day - r.int(1, 3)) });
+      if (kind === "stale") staleTab.win.VTDays.record({ exerciseId: "stale-take", sec: 90 });
+      const kept = VTDays.read();
+      const stored = canon(env.store.days);
+      const loaded = loadWindow(THIS_BUILD, env).win.VTDays.read();
+      const verdict = same(`run ${run}, step ${step}`, kept, loaded);
+      if (verdict !== true || canon(env.store.days) !== stored) differ.push(verdict === true ? `run ${run}, step ${step}: the loaded page saved` : verdict);
+    }
+  }
+  assert.deepEqual(differ.slice(0, 2), [], `${differ.length} reads differ`);
 });
 
 test("VTDays F1 (b3): older-build ledgers backfilled and sung on one plan keep their bank at the first sync, on either plan", () => {
@@ -2157,11 +2439,11 @@ test("VTDays B5: a learner who was never Pro, two devices on the older build syn
 });
 
 /**
- * A take sung on window `w` on day `d`, also kept in `progress` as the app's history keeps it (a handover splits by
- * these), and the page drawn again after it (a read).
+ * A take sung on window `w` on day `d` (at `hour`), also kept in `progress` as the app's history keeps it (a handover
+ * splits by these), and the page drawn again after it (a read).
  */
-function singKept(w, progress, d, extra = {}) {
-  w.clock.now = noon(d);
+function singKept(w, progress, d, extra = {}, hour = 12) {
+  w.clock.now = at(d, hour);
   w.win.VTDays.record({ exerciseId: "s4-lip-trills", sec: 90, saved: true, ...extra });
   w.win.VTDays.read();
   const row = (progress["s4-lip-trills"] ||= { completedCount: 0, history: [] });
@@ -2216,6 +2498,71 @@ test("VTSync.splitBag C2: the newcomer's first opening covers the owner's last d
   assert.equal(owner.bank, 2);
 });
 
+// QA-99 round 5, F3 (red team 5, s/r2-handover-owner-opened.mjs: 91 of 455 handovers where the owner opened the app
+// after their last take). Wrong behaviour rejected (346c105): a spent day went with the first day practised on or
+// after it, the newcomer's, though the owner's own opening spent it two days before the newcomer signed in: the
+// owner's part showed days 12 and 13 missed and one rest day more than the owner alone. Control: the owner alone.
+test("VTSync.splitBag F3 (round 5): rest days the owner's opening spent after their last take, before the newcomer came, are the owner's", () => {
+  // Pro: the owner sings days 0 to 11 (bank 3) and opens the app on day 14 (days 12 and 13 covered: bank 1). The
+  // newcomer signs in at 14:00 on day 16 and sings days 16 and 17.
+  const progress = {};
+  freshDevice(true);
+  for (let d = 0; d <= 11; d += 1) singKept(env, progress, d);
+  openOn(14);
+  for (const d of [16, 17]) singKept(env, progress, d, {}, 18);
+  const parts = copy(onPlan(true, () => VTSync.splitBag({ v: 1, profileId: "default", progress, reviews: [], holdLogs: [], days: env.store.days }, at(16, 14)), noon(18)));
+  assert.deepEqual(parts.before.days.rest.used, [keyOf(12), keyOf(13)], "the owner's opening spent them");
+  const owner = aloneShows(true, () => {
+    for (let d = 0; d <= 11; d += 1) singKept(env, {}, d);
+    openOn(14);
+  }, 18);
+  assert.equal(same("the owner's part on day 18 against the owner alone", partShows(parts.before, true, 18), owner), true);
+  assert.deepEqual([owner.bank, owner.states.slice(12, 14)], [1, ["rest", "rest"]]);
+});
+
+// QA-99 round 5, F3. On the day of the split the owner's reads ran first: on their first take, and on the page drawn
+// after it (VTLoop.onPractice reads the summary when a take makes the day). Wrong behaviour rejected: the bank they
+// had before that take judged alone, so a rest day the take itself earned, and the owner's next read spent, went to
+// the newcomer (the read-day rule's first draft; 346c105, which went by the day practised, passes this, and it
+// guards the new rule). Control: the owner alone, and C2 (an owner who did not sing that day spent nothing on it).
+test("VTSync.splitBag F3 (round 5): a rest day the owner's own take earned on the day of the split, and spent then, is the owner's", () => {
+  // Free: the owner sings days 0 to 3 and 5 (day 4 covered on day 5), misses day 6, and on day 7 sings the sixth day,
+  // which earns the rest day that covers day 6. The newcomer signs in at 14:00 on day 7 and sings days 7 and 8.
+  const progress = {};
+  const ownerDays = [0, 1, 2, 3, 5, 7];
+  freshDevice(false);
+  for (const d of ownerDays) singKept(env, progress, d);
+  assert.deepEqual(env.store.days.rest.used, [keyOf(4), keyOf(6)]);
+  for (const d of [7, 8]) singKept(env, progress, d, {}, 18);
+  const parts = copy(onPlan(false, () => VTSync.splitBag({ v: 1, profileId: "default", progress, reviews: [], holdLogs: [], days: env.store.days }, at(7, 14)), noon(9)));
+  assert.deepEqual(parts.before.days.rest.used, [keyOf(4), keyOf(6)], "both the owner's");
+  const owner = aloneShows(false, () => ownerDays.forEach((d) => singKept(env, {}, d)), 9);
+  assert.equal(same("the owner's part on day 9 against the owner alone", partShows(parts.before, false, 9), owner), true);
+});
+
+// QA-99 round 5, F4 (red team 5, s/r3-handover-same-day-plan.mjs). Wrong behaviour rejected (346c105): on a same-day
+// handover the owner's part kept the day's row as the shared browser left it, Pro once a Pro newcomer sang on it,
+// so a free owner's part banked that day under Pro's cap (3, over the free cap); and the newcomer's part took the
+// shared row's plan, a Pro owner's. Control: each person alone, on either side.
+test("VTSync.splitBag F4 (round 5): on a same-day handover each part's row of that day carries its own person's plan", () => {
+  for (const [ownerPro, theirPro] of [[false, true], [true, false]]) {
+    // The owner sings days 0 to 11 at noon; the newcomer signs in at 14:00 on day 11 and sings days 11 to 22 at 18:00.
+    const progress = {};
+    freshDevice(ownerPro);
+    for (let d = 0; d <= 11; d += 1) singKept(env, progress, d);
+    env.plan.pro = theirPro;
+    for (let d = 11; d <= 22; d += 1) singKept(env, progress, d, {}, 18);
+    assert.equal(env.store.days.days[keyOf(11)].pro, true, "the shared row says Pro: one of them was");
+    const parts = copy(onPlan(theirPro, () => VTSync.splitBag({ v: 1, profileId: "default", progress, reviews: [], holdLogs: [], days: env.store.days }, at(11, 14)), noon(23)));
+    const label = `owner ${ownerPro ? "Pro" : "free"}, newcomer ${theirPro ? "Pro" : "free"}`;
+    assert.deepEqual([parts.before.days.days[keyOf(11)].pro, parts.after.days.days[keyOf(11)].pro], [ownerPro, theirPro], label);
+    const owner = aloneShows(ownerPro, () => [...Array(12).keys()].forEach((d) => singKept(env, {}, d)), 23);
+    const theirs = aloneShows(theirPro, () => [...Array(12).keys()].forEach((d) => singKept(env, {}, d + 11, {}, 18)), 23);
+    assert.equal(same(`${label}: the owner's part against the owner alone`, partShows(parts.before, ownerPro, 23), owner), true);
+    assert.equal(same(`${label}: the newcomer's part against the newcomer alone`, partShows(parts.after, theirPro, 23), theirs), true);
+  }
+});
+
 test("VTDays D2: a take sung with the clock set back ten days, then the clock put right: the device shows what the next sync shows", () => {
   // Free: days 0 to 4, days 5 and 6 missed (one rest day: not covered), days 7 to 13 (the twelfth day at the cap),
   // day 14 missed and covered on day 15 (bank 1). The date is set back to day 5 for a take, then put right.
@@ -2233,15 +2580,18 @@ test("VTDays D2: a take sung with the clock set back ten days, then the clock pu
 });
 
 /*
- * A handover, generated (QA-99 round 4, C1): on a shared browser the owner plays their steps; a newcomer signs in
- * at 08:00 the day after (`since`) and plays theirs. The split's owner part shows what the owner alone on a device
- * of their own shows: every rest day the owner spent was paid from the owner's own bank. The newcomer's part holds
- * the newcomer's days and the rest days spent for them, none the shared browser did not spend, and shows what the
- * newcomer alone shows when the shared browser covered the days the newcomer alone covered. Where the shared bank
- * differed (the owner's rest days covered a gap of the newcomer's that their own bank could not have, or had gone
- * to the owner's last days), the part shows what the newcomer was told on the shared browser: generous by choice
- * (F3), stated in docs/41 QA-99. The owner's last step sings: rest days an opening after it spent are read as the
- * newcomer's first opening's (C2), also stated.
+ * A handover, generated (QA-99 round 4, C1; round 5, F3 and F4): on a shared browser the owner plays their steps,
+ * then may open the app without singing, one to three days after their last take (`open`, which spends rest); a
+ * newcomer signs in at 08:00 the day after, or at 14:00 on the owner's last day (`same`), and plays theirs (from
+ * 18:00 on that day). The split's owner part shows what the owner alone on a device of their own shows: every rest
+ * day the owner spent was paid from the owner's own bank. The newcomer's part holds the newcomer's days and the rest
+ * days spent for them, none the shared browser did not spend, and shows what the newcomer alone shows when the shared
+ * browser covered the days the newcomer alone covered. Where the shared bank differed (the owner's rest days covered
+ * a gap of the newcomer's that their own bank could not have, or had gone to the owner's last days), the part shows
+ * what the newcomer was told on the shared browser: generous by choice (F3), stated in docs/41 QA-99. Two cases the
+ * ledger cannot tell apart are counted, not checked, and stated: one gap two reads covered in turn, the owner's
+ * opening and then the newcomer's first read (the day the owner opened, missed, is covered with the days before it);
+ * and a same-day handover where a person's plan changed on that day.
  */
 const genPersonStep = (r) => {
   const s = { gap: r.pick([0, 0, 0, 1, 1, 2, 3]), ex: r.int(0, 2) };
@@ -2250,11 +2600,20 @@ const genPersonStep = (r) => {
   if (r.bool(0.08)) s.flip = true;
   return s;
 };
-const genHandover = (r) => ({ owner: { pro: r.bool(), steps: r.array(1, 12, genPersonStep) }, newcomer: { pro: r.bool(), steps: r.array(1, 10, genPersonStep) } });
+const genHandover = (r) => {
+  const h = { owner: { pro: r.bool(), steps: r.array(1, 12, genPersonStep) }, newcomer: { pro: r.bool(), steps: r.array(1, 10, genPersonStep) } };
+  if (r.bool(0.3)) h.open = r.int(1, 3);
+  else if (r.bool(0.3)) h.same = true;
+  return h;
+};
 
-/** One person's steps on this build's window from `day`, each take kept in `progress`; the day after, and the plan then. */
-function playPerson(person, day, progress, from, sings) {
+/**
+ * One person's steps on this build's window from `day`, each take kept in `progress`, at `hour`: the day after, the
+ * plan then, and the plan of each day sung.
+ */
+function playPerson(person, day, progress, from, sings, hour = 12) {
   let d = day;
+  const plans = {};
   env.plan.pro = !!obj(person).pro;
   list(obj(person).steps).forEach((step, i, steps) => {
     const s = obj(step);
@@ -2266,17 +2625,35 @@ function playPerson(person, day, progress, from, sings) {
     }
     d += gap;
     const late = int(s.late, 0, 2);
-    if (late && d - late >= from) singKept(env, progress, d, { day: keyOf(d - late) });
+    if (late && d - late >= from) singKept(env, progress, d, { day: keyOf(d - late) }, hour);
     const n = sings && i === steps.length - 1 ? Math.max(1, int(s.ex, 0, 2)) : int(s.ex, 0, 2);
-    for (let k = 0; k < n; k += 1) singKept(env, progress, d);
-    env.clock.now = noon(d);
+    for (let k = 0; k < n; k += 1) singKept(env, progress, d, {}, hour);
+    if (n) plans[d] = env.plan.pro;
+    env.clock.now = at(d, hour);
     d += 1;
   });
-  return { day: d, pro: env.plan.pro };
+  return { day: d, pro: env.plan.pro, plans };
 }
 
-/** How many generated handovers covered the newcomer's gaps otherwise than their own bank would have. */
-const handovers = { differed: 0 };
+/**
+ * The owner's side of a generated handover: their steps, then an opening `open` days after the last take, or none;
+ * the newcomer's first day and when they sign in: 08:00 the day after the owner's last day, or 14:00 on the day of
+ * the owner's last take (`same`).
+ */
+function ownerSide(h, progress) {
+  const owner = playPerson(obj(h).owner, 0, progress, 0, true);
+  const last = owner.day - 1;
+  if (obj(h).same) return { ...owner, last, start: last, since: at(last, 14), hour: 18 };
+  const open = int(obj(h).open, 0, 3);
+  if (open) {
+    env.clock.now = at(last + open, 10);
+    VTDays.read();
+  }
+  return { ...owner, last, opened: open ? last + open : null, start: last + open + 1, since: at(last + open + 1, 8), hour: 12 };
+}
+
+/** How many generated handovers covered the newcomer's gaps otherwise than their own bank would have, and the two cases counted, not checked. */
+const handovers = { differed: 0, ownerOpened: 0, sameDay: 0, twoReads: 0, planThatDay: 0 };
 
 /**
  * The newcomer's part: their days, none of the owner's, and only rest days the shared browser spent; what the
@@ -2297,18 +2674,39 @@ function theirsHolds(part, alone, shared, shows) {
   return shows();
 }
 
+/**
+ * The cases the ledger cannot tell apart (see above): the owner's opening spent rest days and the newcomer's first
+ * read covered the day it was on, so one run of spent days was two reads'; or on a same-day handover where both
+ * sang, the owner's plan that day differs from their day before, or the newcomer's from their day after.
+ */
+function untold(h, owner, newcomer, shared) {
+  const used = new Set(usedOf(shared));
+  if (owner.opened !== null && owner.opened !== undefined && used.has(keyOf(owner.opened)) && used.has(keyOf(owner.opened - 1))) return "twoReads";
+  if (!obj(h).same || !(owner.last in owner.plans) || !(owner.last in newcomer.plans)) return null;
+  const before = Object.keys(owner.plans).map(Number).filter((d) => d < owner.last).sort((x, y) => x - y).pop();
+  const after = Object.keys(newcomer.plans).map(Number).filter((d) => d > owner.last).sort((x, y) => x - y)[0];
+  const moved = (plans, d) => d !== undefined && plans[d] !== plans[owner.last];
+  return moved(owner.plans, before) || moved(newcomer.plans, after) ? "planThatDay" : null;
+}
+
 function handoverHolds(h) {
   const progress = {};
   freshDevice(false);
-  const owner = playPerson(obj(h).owner, 0, progress, 0, true);
-  const since = at(owner.day, 8);
-  const newcomer = playPerson(obj(h).newcomer, owner.day, progress, owner.day, false);
-  const last = newcomer.day - 1;
+  const owner = ownerSide(h, progress);
+  const newcomer = playPerson(obj(h).newcomer, owner.start, progress, owner.start, false, owner.hour);
+  const last = Math.max(newcomer.day - 1, owner.start + 1);
   const shared = env.store.days;
   const bag = { v: 1, profileId: "default", progress, reviews: [], holdLogs: [], days: shared };
-  const parts = copy(onPlan(newcomer.pro, () => VTSync.splitBag(bag, since), noon(last)));
-  const ownerAlone = aloneShows(false, () => playPerson(obj(h).owner, 0, {}, 0, true), last);
-  const newcomerAlone = aloneShows(false, () => playPerson(obj(h).newcomer, owner.day, {}, owner.day, false), last);
+  const parts = copy(onPlan(newcomer.pro, () => VTSync.splitBag(bag, owner.since), noon(last)));
+  handovers.ownerOpened += owner.opened !== null && owner.opened !== undefined ? 1 : 0;
+  handovers.sameDay += obj(h).same ? 1 : 0;
+  const skip = untold(h, owner, newcomer, shared);
+  if (skip) {
+    handovers[skip] += 1;
+    return true;
+  }
+  const ownerAlone = aloneShows(false, () => ownerSide(h, {}), last);
+  const newcomerAlone = aloneShows(false, () => playPerson(obj(h).newcomer, owner.start, {}, owner.start, false, owner.hour), last);
   const alone = env.store.days;
   const theirs = () => {
     if (!parts.after?.days) return true;
@@ -2322,5 +2720,6 @@ test(`VTSync.splitBag: each part of a handover shows what its own person alone s
   const values = Array.from({ length: Math.ceil(RUNS / 4) }, () => genHandover(r));
   const res = forAll(values, handoverHolds, SEED + 4);
   t.diagnostic(`handovers: ${res.passed}/${res.runs} passed (seed ${SEED} + 4); ${handovers.differed} covered the newcomer's gaps otherwise than their own bank would have`);
+  t.diagnostic(`${handovers.ownerOpened} with the owner opening after their last take, ${handovers.sameDay} on the day of it; not told apart: ${handovers.twoReads} gaps two reads covered, ${handovers.planThatDay} plans changed on the day`);
   if (res.failure) assert.fail(`a handover's parts are not their people's: ${JSON.stringify(res.failure.minimal)}\n  ${res.failure.detail}`);
 });

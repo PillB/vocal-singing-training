@@ -178,7 +178,9 @@ queued behind the 282 KB core bundle would wait for all of it.
   own ready has released by then.
 - **The first exercise on a slow line waits** for the runtime if it is opened
   before the prefetch finishes; it says so instead of showing a Start that
-  does nothing.
+  does nothing. Once an open has asked, the prefetch asks for nothing more:
+  after a failed open on a bad line, the runtime comes only when the next
+  open asks, which says so if it fails again.
 - **The finder's dialog and the report dialog wait for their bundles**: a
   press in the first seconds after ready on a slow line waits for them (the
   page says so after 300 ms). The finder now needs the runtime to open at
@@ -246,8 +248,8 @@ Not measured, rejected on their face:
   `tests/node/exercise-catalog.test.mjs` holds the catalog file to the locale
   file, and `tests/node/report-entry.test.mjs` the control's rules to the
   dialog's.
-- Mutants in `qa/mutate.mjs` (sets `lint` and `boot`): BB1-BB12, RL1-RL10,
-  EC1-EC3, PB1-PB4, PS1-PS2, BH1-BH5, MR1-MR3, D89-D121. A browser mutant that edits a
+- Mutants in `qa/mutate.mjs` (sets `lint` and `boot`): BB1-BB12, RL1-RL11,
+  EC1-EC3, PB1-PB4, PS1-PS2, BH1-BH5, MR1-MR3, D89-D124. A browser mutant that edits a
   bundle member rebuilds the bundles before its tests and after (`needsRebuild`),
   and so does the macOS WebKit check that runs SL1 on its own
   (`qa/check-safari-selector.sh`, through `plantMutant`).

@@ -204,6 +204,26 @@ Local, Chromium from Playwright's pinned build (1.61.1), 2026-12-14.
   (`score-integrity`, `finish-rating`, `class-lessons`, `noise-bleed`,
   `audio-regression`, `exercise-viz-dynamics`, `exercise-viz-resonance`)
   113 of 113; `scoring` 13 of 13 killed (10.9 s each).
+- On the merge with #108's head `b1bbf67` (groups 3 and 4 plus mic
+  honesty), `e9ea0c7`: lint green; `test:core` 3,475 tests, 3,425 pass,
+  0 fail, 50 TODOs; mutants `coaching` 18 of 18, `noise` 33 of 33,
+  `scoring` 13 of 13, `noiseui` 10 of 10. Browser rerun of 58 specs
+  (1,082 tests): 1,040 pass, 42 fail. One is a load flake that passes
+  alone (`focus-not-obscured`); every other failure sampled also fails on
+  `b1bbf67` alone and passes on #82's `fdb367a`, so it comes with mic
+  honesty: a Start that never goes live under the test clock
+  (`practice-hidden-time`, `learner-flows` FLOW-10, four `marketing-claims`
+  journeys, `production-contracts`, `voice-path`, `ab-events`). Reported
+  to that branch; listed in the project file
+  `plans/score-integrity-e9ea0c7-browser-failures.md`.
+- `lessonsui` 32 of 32 and `lessonsui-kit-tail` 40 of 41 killed, run on
+  `4f15506` because their baselines include `practice-hidden-time`. #67's
+  LK31 survived: this round's guard in `setMicRating` (no estimate over a
+  mode's measure) covers its case, so its test could no longer tell. The
+  s9 test now has a second take the mode measured nothing in, where the
+  game's 1.5 s in tune must still leave accuracy and precision unrated;
+  LK31 turns it red (checked by hand on the head: `accuracy: "5"` and
+  `precision: "2"` saved as the game's).
 - Found by the runs and fixed: the copy gate caught "Saved, not rated" (an
   "X, not Y" tail); SCB1's test title had changed, so its baseline was red;
   SCB12 survived (nothing repainted an unrated slider), so a test of a

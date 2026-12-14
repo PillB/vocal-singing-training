@@ -49,7 +49,19 @@ export function loadVoiceType() {
   return win.VTVoiceType;
 }
 
-/** Frames as the finder records them ({t, hz, conf}), the engine reading every 1/fps s. */
+/** The RMS of a frame, as the practice engine's _rms gives it. */
+function frameRms(frame) {
+  let s = 0;
+  for (let i = 0; i < frame.length; i++) s += frame[i] * frame[i];
+  return Math.sqrt(s / frame.length);
+}
+
+/**
+ * Frames as the finder records them ({t, hz, conf, rms}), the engine reading every 1/fps s. `conf` is the
+ * frame's clarity where the detector gives one, as js/voice-finder.js onFrame takes it, so a noisy frame the
+ * detector still names a pitch for is dropped by the finder's own MIN_CONF here too; 0.7 for a pitch
+ * otherwise. `rms` is the frame's level, the engine's `rms`.
+ */
 export function framesOf(x, sr, detect, fps = 30) {
   const N = frameSize(sr);
   const frame = new Float32Array(N);
@@ -57,8 +69,10 @@ export function framesOf(x, sr, detect, fps = 30) {
   const out = [];
   for (let end = N; end <= x.length; end += hop) {
     frame.set(x.subarray(end - N, end));
-    const hz = detect(frame, sr);
-    out.push({ t: end / sr, hz: Number.isFinite(hz) && hz > 0 ? hz : null, conf: Number.isFinite(hz) && hz > 0 ? 0.7 : 0 });
+    const raw = detect(frame, sr);
+    const hz = Number.isFinite(raw) && raw > 0 ? raw : null;
+    const clarity = detect.clarity ? detect.clarity() : null;
+    out.push({ t: end / sr, hz, conf: Number.isFinite(clarity) ? clarity : hz ? 0.7 : 0, rms: frameRms(frame) });
   }
   return out;
 }
@@ -78,25 +92,50 @@ const median = (v) => {
   return s.length ? (s.length % 2 ? s[(s.length - 1) / 2] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2) : null;
 };
 
-/** The finder's cues for one singer, each step's recordings read as the finder reads a step. */
-export function measureSinger(files, dataDir, VT, detect) {
-  const steps = stepsOf(files);
-  const frames = (f) => {
+/**
+ * The finder's cues for one singer, each step's recordings read as the finder reads a step. `transform`, when
+ * given, is applied to each recording's samples first (x, sr, file) => y: how qa/eval/voice-type-degraded.mjs
+ * puts a phone, a room or noise between the singer and the detector.
+ */
+export function measureSinger(files, dataDir, VT, detect, transform = null) {
+  return cuesOf(files, VT, (f) => {
     const { x, sr } = readWav(path.join(dataDir, f));
-    return framesOf(x, sr, detect);
+    return framesOf(transform ? transform(x, sr, f) : x, sr, detect);
+  });
+}
+
+/**
+ * The cues from each file's frames, however they were read: `frames(file)` gives a file's {t, hz, conf, rms}
+ * frames. Each file is one take of a step, as the finder would hear it, with its room check (voiceOverRoom):
+ * the low and high notes come from one take each (the one that held the extreme), so their rooms are that
+ * take's; the speech and the song are medians over their takes, and so are their rooms. `takes` lists every
+ * take with its room and what it measured, for the room check's own evidence (riskBySnr in
+ * qa/eval/voice-type-degraded.mjs).
+ */
+export function cuesOf(files, VT, frames) {
+  const steps = stepsOf(files);
+  const take = (file, step) => {
+    const fr = frames(file);
+    const m = VT.measure(step === "held" ? { low: fr, high: fr } : { [step]: fr });
+    const room = m.room ? m.room[step === "held" ? "low" : step] : null;
+    return { file, step, room, speak: m.speak ? m.speak.p50 : null, song: m.song ? m.song.p50 : null, low: m.low, high: m.high };
   };
-  const speak = steps.speak.map((f) => VT.measure({ speak: frames(f) }).speak).filter(Boolean);
-  const songs = steps.song.map((f) => VT.measure({ song: frames(f) }).song).filter(Boolean);
-  const held = steps.held.map((f) => frames(f));
-  const lows = held.map((fr) => VT.measure({ low: fr }).low).filter(Number.isFinite);
-  const highs = held.map((fr) => VT.measure({ high: fr }).high).filter(Number.isFinite);
+  const takes = [...steps.speak.map((f) => take(f, "speak")), ...steps.song.map((f) => take(f, "song")), ...steps.held.map((f) => take(f, "held"))];
+  const heard = (step, cue) => takes.filter((t) => t.step === step && Number.isFinite(t[cue]));
+  const extreme = (cue, better) => heard("held", cue).reduce((a, t) => (!a || better(t[cue], a[cue]) ? t : a), null);
+  const speak = heard("speak", "speak");
+  const songs = heard("song", "song");
+  const lowest = extreme("low", (a, b) => a < b);
+  const highest = extreme("high", (a, b) => a > b);
   return {
-    speak: speak.length ? { p50: median(speak.map((s) => s.p50)) } : null,
-    song: songs.length ? { p50: median(songs.map((s) => s.p50)) } : null,
-    low: lows.length ? Math.min(...lows) : null,
-    high: highs.length ? Math.max(...highs) : null,
+    speak: speak.length ? { p50: median(speak.map((t) => t.speak)) } : null,
+    song: songs.length ? { p50: median(songs.map((t) => t.song)) } : null,
+    low: lowest ? lowest.low : null,
+    high: highest ? highest.high : null,
     shift: null,
-    counts: { speak: speak.length, song: songs.length, held: held.length }
+    room: { speak: median(speak.map((t) => t.room)), song: median(songs.map((t) => t.room)), low: lowest ? lowest.room : null, high: highest ? highest.room : null },
+    takes,
+    counts: { speak: speak.length, song: songs.length, held: steps.held.length }
   };
 }
 
@@ -160,17 +199,27 @@ export function speechPlace(VT, speak, song) {
 }
 
 /** Run every singer twice: every cue as measured, and speech with the sheet's octave only. */
-export function runReplay(manifest, dataDir, { VT = loadVoiceType(), detect = shippedDetector() } = {}) {
+export function runReplay(manifest, dataDir, { VT = loadVoiceType(), detect = shippedDetector(), transform = null } = {}) {
   const singers = [];
   for (const [id, info] of Object.entries(manifest.singers)) {
     const files = Object.keys(manifest.files).filter((f) => f.startsWith(`data_by_singer/${id}/`));
-    const m = measureSinger(files, dataDir, VT, detect);
+    const m = measureSinger(files, dataDir, VT, detect, transform);
     const answers = { age: "adult", training: "lessons" };
     const all = VT.classify(answers, m, null, Date.now());
     const cues = { speak: m.speak?.p50 ?? null, song: m.song?.p50 ?? null, low: m.low, high: m.high };
     const spoken = speechPlace(VT, cues.speak, cues.song);
     const want = finderLabel(info.type).ids;
-    singers.push({ id, type: info.type, cues, counts: m.counts, all: scoreSinger(info.type, all), speech: { type: spoken, right: want.length ? want.includes(spoken) : null } });
+    singers.push({
+      id,
+      type: info.type,
+      cues,
+      counts: m.counts,
+      all: scoreSinger(info.type, all),
+      speech: { type: spoken, right: want.length ? want.includes(spoken) : null },
+      noisy: all.noisy === true,
+      room: m.room,
+      takes: m.takes
+    });
   }
   return { singers, summary: summarize(singers) };
 }

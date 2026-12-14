@@ -10,12 +10,14 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import zlib from "node:zlib";
-import { finderLabel, framesOf, loadVoiceType, scoreSinger, speechPlace, summarize } from "../../qa/eval/voice-type-replay.mjs";
+import { createRequire } from "node:module";
+import { cuesOf, finderLabel, framesOf, loadVoiceType, scoreSinger, speechPlace, summarize } from "../../qa/eval/voice-type-replay.mjs";
 import { shippedDetector } from "../../qa/eval/pitch-benchmark.mjs";
 import { openRemoteZip, rewrapOffsets, unwrap32 } from "../../qa/eval/vocalset-zip.mjs";
 
 const MANIFEST = JSON.parse(readFileSync(new URL("../../qa/eval/vocalset-voice-type.v1.json", import.meta.url), "utf8"));
 const VT = loadVoiceType();
+const V = createRequire(import.meta.url)("../helpers/voice-type-voices.cjs");
 
 test("the manifest gives each singer the type VocalSet's readme gives, and pins every file it uses", () => {
   // Wrong behaviour: a singer filed under the wrong type (the replay then scores the finder against it), a file
@@ -92,6 +94,60 @@ test("the frames are the shipped detector's, at 30 a second, on a sung A3", () =
   const voiced = frames.filter((f) => f.hz);
   assert.ok(voiced.length > frames.length * 0.9, `${voiced.length} of ${frames.length} voiced`);
   assert.ok(voiced.every((f) => Math.abs(1200 * Math.log2(f.hz / 220)) < 20), "every voiced frame within 20 cents of 220 Hz");
+});
+
+test("each frame's confidence is the engine's clarity, so the finder drops noise the detector names a pitch for", () => {
+  // Wrong behaviour: a fixed 0.7 for every frame with a pitch (how the replay read frames before docs/66 §20),
+  // which passes the finder's MIN_CONF of 0.6 for any noise the detector happens to name, and so made the
+  // replay blame noise for notes the app itself would never have counted.
+  const sr = 16000;
+  const sung = new Float32Array(sr * 2);
+  for (let i = 0; i < sung.length; i++) sung[i] = 0.3 * Math.sin((2 * Math.PI * 220 * i) / sr);
+  const tone = framesOf(sung, sr, shippedDetector()).filter((f) => f.hz);
+  assert.ok(tone.every((f) => f.conf >= 0.85), `a steady tone reads clear: lowest ${Math.min(...tone.map((f) => f.conf))}`);
+  let seed = 3;
+  const rnd = () => ((seed = (Math.imul(seed, 1103515245) + 12345) >>> 0) / 4294967296);
+  const hiss = Float32Array.from({ length: sr * 4 }, () => 0.5 * (rnd() * 2 - 1));
+  const frames = framesOf(hiss, sr, shippedDetector());
+  assert.ok(frames.every((f) => f.conf < 0.6), `hiss stays under the finder's 0.6: highest ${Math.max(...frames.map((f) => f.conf)).toFixed(2)}`);
+  // Control: a detector without clarity still gets the old stand-in, so other detectors keep working.
+  const plain = (frame, rate) => 220 + 0 * frame.length * rate;
+  assert.ok(framesOf(sung, sr, plain).every((f) => f.conf === 0.7));
+});
+
+test("each frame carries its level as the engine's rms, the square root of its samples' mean square", () => {
+  // Wrong behaviour: no level (the room check would read nothing), or a level that is not the engine's (peak,
+  // or the whole recording's), so the replay's room check would not be the app's.
+  const sr = 16000;
+  const x = Float32Array.from({ length: sr }, (_, i) => (i < sr / 2 ? 0.2 : 0.02) * Math.sin((2 * Math.PI * 220 * i) / sr));
+  const frames = framesOf(x, sr, shippedDetector());
+  const early = frames.find((f) => f.t > 0.2 && f.t < 0.4);
+  const late = frames.find((f) => f.t > 0.8);
+  assert.ok(Math.abs(early.rms - 0.2 / Math.SQRT2) < 0.003, `a 0.2 sine reads ${early.rms.toFixed(4)}`);
+  assert.ok(Math.abs(late.rms - 0.02 / Math.SQRT2) < 0.0005, `a 0.02 sine reads ${late.rms.toFixed(5)}`);
+});
+
+test("a singer's low and high carry the room of the take that held them; speech and song the median of theirs", () => {
+  // Wrong behaviour: one room for all the held takes (a noisy take that set the lowest note would hide behind
+  // quiet ones, as a median over 15 takes did while this was built), or the room of another take than the one
+  // whose note was kept.
+  const p = V.SINGERS.baritone;
+  const leveled = (frames, roomDb) => frames.map((f) => Object.assign({}, f, { rms: f.hz ? 0.1 : 0.1 * Math.pow(10, -roomDb / 20) }));
+  const takes = {
+    "s/x/long_tones/straight/a.wav": leveled(V.frames(V.low(p)), 40),
+    "s/x/scales/straight/b.wav": leveled(V.frames(V.low(Object.assign({}, p, { low: p.low + 4 }))), 30),
+    "s/x/arpeggios/straight/c.wav": leveled(V.frames(V.high(p)), 8),
+    "s/x/excerpts/straight/s1.wav": leveled(V.frames(V.song(p)), 20),
+    "s/x/excerpts/straight/s2.wav": leveled(V.frames(V.song(p)), 10),
+    "s/x/excerpts/straight/s3.wav": leveled(V.frames(V.song(p)), 30),
+    "s/x/excerpts/spoken/t.wav": leveled(V.frames(V.speak(p)), 25)
+  };
+  const m = cuesOf(Object.keys(takes), VT, (f) => takes[f]);
+  assert.ok(Math.abs(m.low - p.low) < 0.5 && Math.abs(m.high - p.high) < 0.5, `low ${m.low}, high ${m.high}`);
+  const r = (v) => Math.round(v);
+  assert.deepEqual([r(m.room.low), r(m.room.high), r(m.room.song), r(m.room.speak)], [40, 8, 20, 25]);
+  assert.equal(m.takes.length, 7);
+  assert.equal(VT.classify({ age: "25+", training: "none" }, m, null, 0).noisy, true, "the noisy high take warns the answer");
 });
 
 /** A one-member zip, stored or deflated, as bytes, read back through the same range reader the replay uses. */

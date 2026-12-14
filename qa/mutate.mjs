@@ -80,6 +80,10 @@ const VOICE_TYPE_ELSEWHERE = {
   "workers/entitlements/src/events.js": ["workers/entitlements/test/voice-calibration.test.mjs"],
   "js/voice-finder.js": ["--test-name-pattern", "every event carries only the props in the plan", "tests/node/promise-guards.test.mjs"]
 };
+// The degraded replay's and the famous singers' tests (docs/66 §20, §21): the harnesses whose numbers the room check rests on.
+const VTR_TEST = "tests/node/voice-type-replay.test.mjs";
+const VTD_TEST = "tests/node/voice-type-degraded.test.mjs";
+const VTH_TEST = "tests/node/historical-singers.test.mjs";
 // The finder's pages to share (voz/, voice/): their preview, their button and the finder's promises they repeat.
 const LANDING = "tests/node/voice-landing.test.mjs";
 const READINGS = "tests/node/evidence-readings.test.mjs";
@@ -544,7 +548,32 @@ export const MUTANTS = {
     ["LND3 the finder counts the page's visits as the app's", "js/voice-finder.js", 'return src === "voz" || src === "voice" ? "landing" : "app";', 'return src === "voz" ? "landing" : "app";', [LANDING]],
     ["LND4 anything in ?src= rides out on the finder's events", "js/voice-finder.js", 'return src === "voz" || src === "voice" ? "landing" : "app";', 'return src || "app";', [LANDING]],
     ["LND5 the shared link names the app again, whose preview is not the test's", "js/voice-finder.js", '${loc.pathname.replace(/[^/]*$/, "")}${lang() === "en" ? "voice/" : "voz/"}`', '${loc.pathname}#${lang() === "en" ? "voice-type" : "tipo-de-voz"}`', [LANDING]],
-    ["LND6 the finder's promise changes and the page keeps the old one", "js/voice-finder.js", 'introLead: "Cinco pasos cortos, unos 4 minutos.', 'introLead: "Cinco pasos cortos, unos 6 minutos.', [LANDING]]
+    ["LND6 the finder's promise changes and the page keeps the old one", "js/voice-finder.js", 'introLead: "Cinco pasos cortos, unos 4 minutos.', 'introLead: "Cinco pasos cortos, unos 6 minutos.', [LANDING]],
+    // The room check (docs/66 §20): when a step is called noisy, what that changes, and what is kept.
+    ["VTY98 the room is read at its median level, so breaths and note tails between phrases count as room", "js/voice-type.js", "const ROOM_QUANTILE = 0.2;", "const ROOM_QUANTILE = 0.5;"],
+    ["VTY99 a step 14 dB over the room passes as quiet", "js/voice-type.js", "const NOISY_DB = 15;", "const NOISY_DB = 12;"],
+    ["VTY100 a step 16 dB over the room is called noisy", "js/voice-type.js", "const NOISY_DB = 15;", "const NOISY_DB = 20;"],
+    ["VTY101 the glide's room is never checked", "js/voice-type.js", "const STEP_IDS = [\"speak\", \"glide\", \"low\", \"high\", \"song\"];", "const STEP_IDS = [\"speak\", \"low\", \"high\", \"song\"];"],
+    ["VTY102 a noisy take that a retest agrees with names one type first", "js/voice-type.js", "confidenceOf(a, m.shift, !noisy && agreesWith(previous, names[0], band, now));", "confidenceOf(a, m.shift, agreesWith(previous, names[0], band, now));"],
+    ["VTY103 a noisy earlier take counts as the retest that agrees", "js/voice-type.js", "prev.status !== \"labelled\" || prev.noisy || ", "prev.status !== \"labelled\" || "],
+    ["VTY104 the stored result forgets it was heard over a noisy room", "js/voice-type.js", "      noisy: raw.noisy === true,\n", ""],
+    ["VTY105 a room of a few quiet frames is measured", "js/voice-type.js", "if (voice.length < ROOM_MIN_FRAMES || room.length < ROOM_MIN_FRAMES) return null;", "if (voice.length < ROOM_MIN_FRAMES || !room.length) return null;"],
+    ["VTY106 an answer with too little range drops the noisy caution", "js/voice-type.js", "return { status: \"insufficient\", band, noisy };", "return { status: \"insufficient\", band };"],
+    ["VTY107 a take is called noisy only when every step was", "js/voice-type.js", "STEP_IDS.some((id) => Number.isFinite(room[id]) && room[id] < NOISY_DB)", "STEP_IDS.every((id) => !Number.isFinite(room[id]) || room[id] < NOISY_DB)"],
+    ["VTR1 the replay gives every pitched frame the finder's 0.7, so noise the detector names a pitch for passes as voice", "qa/eval/voice-type-replay.mjs", "conf: Number.isFinite(clarity) ? clarity : hz ? 0.7 : 0,", "conf: hz ? 0.7 : 0,", [VTR_TEST]],
+    ["VTR2 the replay's frames carry no level, so no take's room is measured", "qa/eval/voice-type-replay.mjs", ", rms: frameRms(frame) });", " });", [VTR_TEST]],
+    ["VTR3 the low note carries the median room of all held takes, not the room of the take that held it", "qa/eval/voice-type-replay.mjs", "low: lowest ? lowest.room : null,", "low: median(heard(\"held\", \"low\").map((t) => t.room)),", [VTR_TEST]],
+    ["VTD1 hum's harmonics at full level", "qa/eval/voice-type-degraded.mjs", "(2 * Math.PI * f0 * k * i) / sr + ph) / k;", "(2 * Math.PI * f0 * k * i) / sr + ph);", [VTD_TEST]],
+    ["VTD2 the 4th-order low-cut is two equal 2nd-order stages (−6 dB at the corner, not a Butterworth)", "qa/eval/voice-type-degraded.mjs", "y = highPassBiquad(y, sr, f0, 1 / (2 * Math.cos(((2 * k - 1) * Math.PI) / (2 * order))));", "y = highPassBiquad(y, sr, f0, Math.SQRT1_2);", [VTD_TEST]],
+    ["VTD3 the interferer alone keeps the singer", "qa/eval/voice-type-degraded.mjs", "for (let i = 0; i < y.length; i++) out[i] = y[i] - x[i];", "for (let i = 0; i < y.length; i++) out[i] = y[i];", [VTD_TEST]],
+    ["VTD4 a changed answer counts as unwarned even when its room check warned", "qa/eval/voice-type-degraded.mjs", "unwarned: changed.filter((id) => !warned.includes(id)),", "unwarned: changed,", [VTD_TEST]],
+    ["VTD5 a cue heard only under the noise does not count as moved", "qa/eval/voice-type-degraded.mjs", "    if (Number.isFinite(x) !== Number.isFinite(y)) return true;\n", "", [VTD_TEST]],
+    ["VTD6 noise mixed against the whole recording's level, pauses included", "qa/eval/voice-type-degraded.mjs", "const scale = (activeRms(x, sr) / Math.max(rmsOf(n), 1e-12))", "const scale = (rmsOf(x) / Math.max(rmsOf(n), 1e-12))", [VTD_TEST]],
+    ["VTD7 a second seed repeats the first draw, so a repeat proves nothing", "qa/eval/voice-type-degraded.mjs", "const key = (file) => (seed ? `${file}#${seed}` : file);", "const key = (file) => file;", [VTD_TEST]],
+    ["VTY108 the English line for a step over a noisy room is lost, so English singers read it in Spanish", "js/voice-finder.js", "      stepNoisy: \"There was a lot of background sound (TV, voices or a fan), which can hide or shift your notes. If you can, redo it somewhere quieter.\",\n", "", ["tests/node/voice-room-copy.test.mjs"]],
+    ["VTH1 Jonckheere's J counts neighbouring types only (bass against tenor never)", "qa/eval/historical-singers.mjs", "for (let b = a + 1; b < groups.length; b++) {", "for (let b = a + 1; b < Math.min(a + 2, groups.length); b++) {", [VTH_TEST]],
+    ["VTH2 the order test's p counts the deals with a larger J only", "qa/eval/historical-singers.mjs", "jonckheere(d).j >= j).length;", "jonckheere(d).j > j).length;", [VTH_TEST]],
+    ["VTH3 the written range forgives no transfer speed error", "qa/eval/historical-singers.mjs", "export function insideWritten(d, written, slack = SPEED_ST) {", "export function insideWritten(d, written, slack = 0) {", [VTH_TEST]]
   ].map(([name, file, from, to, tests]) => ({
     name,
     file,
@@ -633,7 +662,14 @@ export const MUTANTS = {
     ["VF66 no microphone reads as a refused permission", "js/voice-finder.js", "    return name === \"NotFoundError\" || name === \"OverconstrainedError\" ? \"missing\" : \"denied\";\n", "    return \"denied\";\n", "no microphone at all"],
     ["VF67 a finished test is no longer told apart by how it was reached (finder_done without via)", "js/voice-finder.js", 'track("finder_done", { via: VIA });', 'track("finder_done");', "a baritone"],
     ["VF68 every visit is counted as the page's", "js/voice-finder.js", 'return src === "voz" || src === "voice" ? "landing" : "app";', 'return "landing";', "a baritone"],
-    ["VF69 the finder never measures the held notes, so one retake must not hide it", "js/voice-finder.js", "      low: st.frames.low,\n      high: st.frames.high,\n", "      low: [],\n      high: [],\n", "under 16: a developing"]
+    ["VF69 the finder never measures the held notes, so one retake must not hide it", "js/voice-finder.js", "      low: st.frames.low,\n      high: st.frames.high,\n", "      low: [],\n      high: [],\n", "under 16: a developing"],
+    ["VF70 a take heard over a loud fan still asks the teacher question", "js/voice-finder.js", "!TEACHABLE.includes(r.status) || r.noisy) return false;", "!TEACHABLE.includes(r.status)) return false;", "over a loud fan"],
+    ["VF71 over a loud fan Next stays first and primary", "js/voice-finder.js", "return stepNoisy(s.id) ? `${b(\"redo\", tx(\"redo\"), \"btn-primary\")}${next()}` : ", "return false ? `${b(\"redo\", tx(\"redo\"), \"btn-primary\")}${next()}` : ", "over a loud fan"],
+    ["VF72 a step heard over a loud fan says only what it heard", "js/voice-finder.js", "return stepNoisy(id) ? `${heard} ${tx(\"stepNoisy\")}` : heard;", "return heard;", "over a loud fan"],
+    ["VF73 over a loud fan the focus lands on Next", "js/voice-finder.js", "$(`#vtype-step-actions [data-vt='${stepNoisy(STEPS[st.step].id) ? \"redo\" : \"next\"}']`)?.focus();", "$(`#vtype-step-actions [data-vt='next']`)?.focus();", "over a loud fan"],
+    ["VF74 the finder keeps no level with its frames, so no room is ever checked", "js/voice-finder.js", "(st.frames[id] = st.frames[id] || []).push({ t, hz, conf, rms });", "(st.frames[id] = st.frames[id] || []).push({ t, hz, conf });", "over a loud fan"],
+    ["VF75 the result drops the caution a noisy take carries", "js/voice-finder.js", "${resultHead(r)}${keyboardSvg(r)}${noisyHtml(r)}", "${resultHead(r)}${keyboardSvg(r)}", "over a loud fan"],
+    ["VF76 a take too short to estimate is told to take its estimate as a first one", "js/voice-finder.js", "tx(r.status === \"insufficient\" ? \"insNoisy\" : \"resultNoisy\")", "tx(\"resultNoisy\")", "too short to estimate"]
   ].map(([name, file, from, to, grep, also]) => ({
     name,
     file,

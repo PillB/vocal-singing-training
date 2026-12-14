@@ -467,7 +467,7 @@ const PROP_STRING_RE = /^[A-Za-z0-9_.:-]{0,64}$/;
 const MAX_PROPS = 12;
 const BOT_UA_RE = /bot|crawl|spider|slurp|headless|playwright|puppeteer|phantomjs|lighthouse|pagespeed|wget|curl|python-requests|node-fetch|undici/i;
 // An app_open prop that re-asserts an arm: `x_<experiment key>: <arm>`.
-const REASSERT_RE = /^x_([a-z0-9_]{3,30})$/;
+export const REASSERT_RE = /^x_([a-z0-9_]{3,30})$/;
 
 /**
  * Events whose props are fixed by name, not only filtered: each keeps the one
@@ -487,6 +487,123 @@ export const ID_ONLY_EVENTS = new Map([
 
 /** An exercise id as js/exercises-data.js writes every one: "s29-m-scale", "v10-power-pause". */
 export const EXERCISE_ID_RE = /^[a-z]+[0-9]+(?:-[a-z0-9]+)+$/;
+
+/**
+ * The props each event may keep, by name: the keys js/ sends with it and no
+ * others. The generic rules (sanitizeProps) judge a value's shape, and a
+ * number, a flag or a short dotted list passes them whatever it means, so a
+ * later change that put an effort answer, a score or a pitch contour on an
+ * event the site already sends would be stored. Here a key nobody planned is
+ * dropped on arrival. That is data minimisation (the proportionality
+ * principle of Ley 29733; GDPR art. 5(1)(c)): each key has a purpose, the
+ * readout that counts or groups by it, and an unlisted key has none.
+ *
+ * tests/node/event-props.test.mjs reads every call site in js/ and holds this
+ * list to what they send, both ways: a key sent and not listed would be lost
+ * without a sound, and a key listed and never sent would widen what a post at
+ * the route can store. js/analytics.js applies the same list before an event
+ * leaves (WIRE_PROPS), and tests/node/analytics-wire.test.mjs holds the two
+ * to each other. A key added to the site reaches the table only once this
+ * worker is deployed with it, as a new event name does.
+ */
+export const EVENT_PROPS = new Map([
+  ["account_panel_open", ["state"]],
+  ["ad_click", ["slot", "id", "mode"]],
+  ["ad_dismiss", ["slot", "id"]],
+  ["ad_impression", ["slot", "id", "mode"]],
+  ["ad_suppressed_practice", ["slot"]],
+  ["ad_suppressed_pro", ["slot"]],
+  ["ad_unfilled", ["slot", "mode", "status"]],
+  // And `x_<experiment>: <arm>` for each arm it re-asserts (REASSERT_RE).
+  ["app_open", ["day", "loop"]],
+  ["audio_compare", []],
+  ["basics_complete", ["tier", "track", "first", "practiced", "steps", "practiceDays", "comeback", "surprise"]],
+  ["basics_incomplete", ["tier", "track", "practiced", "steps"]],
+  ["basics_start", ["tier", "track", "steps", "sec"]],
+  ["comeback", ["daysAway", "restBank"]],
+  ["experiment_expose", ["experiment", "variant", "forced", "enabled"]],
+  ["experiment_forced_view", ["experiment", "variant", "enabled"]],
+  ["finder_done", []],
+  ["finder_open", []],
+  ["finder_share", ["how"]],
+  ["first_track_pick", ["track"]],
+  ["first_win", ["exerciseId"]],
+  ["first_win_micro", []],
+  ["layout_session", ["ver", "src", "n"]],
+  ["layout_switch", ["from", "to", "via", "sec"]],
+  ["layout_time", ["ver", "sec"]],
+  ["lesson_complete", ["exerciseId"]],
+  ["lesson_start", ["exerciseId"]],
+  ["loop_cards_open", ["n"]],
+  ["loop_goal_set", ["goal"]],
+  ["loop_remind_click", []],
+  ["loop_tier_pick", ["tier"]],
+  ["mic_blocked", ["exerciseId", "canRun"]],
+  ["mic_primer_accept", []],
+  ["mic_primer_decline", []],
+  ["mic_primer_dismiss", []],
+  ["mic_primer_show", []],
+  ["milestone", ["n"]],
+  ["path_hide", ["off"]],
+  ["path_new", ["id"]],
+  ["path_open", ["from"]],
+  ["path_share", ["how"]],
+  ["practice_day", ["n", "source", "structured"]],
+  ["practice_recorded", ["exerciseId", "source", "durationSec", "structured", "micro", "firstOfDay"]],
+  ["practice_start", ["exerciseId", "mode", "micro"]],
+  ["pro_paid_first", []],
+  ["remind_due_shown", []],
+  ["reminder_enable", ["enabled"]],
+  ["rest_used", ["days"]],
+  ["session_save", ["exerciseId", "score", "durationSec", "firstWin", "feel"]],
+  ["set_complete", ["set", "track", "practiced", "steps"]],
+  ["set_start", ["set", "track", "steps", "sec"]],
+  ["sets_open", ["track", "n"]],
+  ["signin_fail", ["method", "reason"]],
+  ["signin_start", ["method"]],
+  ["signin_success", ["method"]],
+  ["step_done_choice", ["exerciseId", "choice"]],
+  ["step_done_shown", ["exerciseId", "mic"]],
+  ["surprise_shown", ["kind", "id", "reason"]],
+  ["tour_complete", ["pack", "lastStepId", "n", "total"]],
+  ["tour_dismiss", ["pack", "lastStepId", "n", "total"]],
+  ["tour_guide_open", ["stepId", "pack"]],
+  ["tour_invite_accept", []],
+  ["tour_invite_dismiss", []],
+  ["tour_skip", ["pack", "lastStepId", "n", "total"]],
+  ["tour_start", ["pack", "steps", "authored", "fromButton", "variant"]],
+  ["tour_step", ["pack", "stepId", "n", "total"]],
+  ["trial_click", ["where"]],
+  ["trial_cta_view", ["where"]],
+  ["trial_first_practice", ["kind"]],
+  ["trial_result", ["outcome", "where", "kind"]],
+  ["trial_started", ["where", "kind"]]
+]);
+
+/** The one event whose props may also carry `x_<experiment>` keys: it re-asserts the arms (addReassertedExposures). */
+export const REASSERT_EVENT = "app_open";
+
+/**
+ * An event's props cut to the keys EVENT_PROPS lists for it, in the order
+ * they came (an unknown event keeps none). Anything that is not a plain
+ * object passes through for sanitizeProps to empty.
+ * @param {string} name Event name.
+ * @param {unknown} raw Props from the client.
+ * @returns {unknown} Props for sanitizeProps.
+ */
+export function listedProps(name, raw) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    return raw;
+  }
+  const keys = EVENT_PROPS.get(name) || [];
+  const out = {};
+  for (const key of Object.keys(raw)) {
+    if (keys.includes(key) || (name === REASSERT_EVENT && REASSERT_RE.test(key))) {
+      out[key] = raw[key];
+    }
+  }
+  return out;
+}
 
 /**
  * An id-only event's props, cut to its one key when that holds an exercise
@@ -583,7 +700,7 @@ export function sanitizeEvent(raw, registry) {
   if (!CID_RE.test(cid)) {
     return { ok: false, reason: "bad_cid" };
   }
-  const props = sanitizeProps(idOnlyProps(name, raw.props));
+  const props = sanitizeProps(listedProps(name, idOnlyProps(name, raw.props)));
   const event = { name, cid, day: eventDay(raw.day), tz: eventTz(raw.tz), props, exposures: [], unregistered: 0 };
 
   if (name === "experiment_expose") {

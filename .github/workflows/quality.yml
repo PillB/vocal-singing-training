@@ -1,9 +1,12 @@
 name: Quality and production regressions
 
 # PR gate: lint + catalog + Node/Worker + mutation check, the browser mutation sets
-# (one job each), then the headless Chromium suite in 6 shards, split by test count
-# (one generated test per exercise; by time they run about 7 to 26 minutes), and the
-# first-load budget (perf-budget).
+# (one job each), then the headless Chromium suite in 6 shards cut by measured time
+# (qa/flake/shards.mjs, from qa/flake/timing/), and the first-load budget (perf-budget).
+# A draft PR runs only contracts, integration-focus and perf-budget; marking it ready
+# for review runs every job family. ci-completion runs on a draft too and is red there
+# ("draft"), never skipped: GitHub reads a skipped required check as success, and that
+# verdict would stand on the commit until the ready run's ci-completion is created.
 # Nightly / manual: the headed "watch" sweeps (Playwright project `sweep`)
 # and the live GitHub Pages check. Those take ~40 min, write screenshots and
 # reports, and were never meant to gate a pull request.
@@ -12,6 +15,7 @@ on:
   push:
     branches: [main]
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
   schedule:
     - cron: "17 6 * * *"
   workflow_dispatch:
@@ -25,7 +29,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: quality-${{ github.workflow }}-${{ github.ref }}
+  group: quality-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -45,7 +49,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: '24'
+          node-version-file: .nvmrc
           cache: npm
       - run: npm ci --ignore-scripts
       - name: Prefer official archive over the degraded AWS mirror
@@ -71,7 +75,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: '24'
+          node-version-file: .nvmrc
           cache: npm
       - run: npm ci --ignore-scripts
       - name: Prefer official archive over the degraded AWS mirror
@@ -88,12 +92,13 @@ jobs:
           if-no-files-found: ignore
 
   safari-layout:
-    runs-on: macos-latest
+    runs-on: macos-15
     strategy:
       fail-fast: false
       matrix:
         shard: [1, 2]
     timeout-minutes: 28
+    if: github.event.pull_request.draft != true
     env:
       CI: '1'
       MIC_HELP: '0'
@@ -101,10 +106,12 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: '24'
+          node-version-file: .nvmrc
           cache: npm
       - run: npm ci --ignore-scripts
       - run: npx playwright install webkit
+      - name: Cut the layout project into 2 shards by measured time (qa/flake/shards.mjs)
+        run: node qa/flake/shards.mjs split webkit-layout 2 shards
       - name: macOS WebKit design selection and device layouts
         # Shards split by test count, not cost: the one with phone-fit.spec.js (22 tests of 30 to 45 s each on
         # these runners) and session-sets ran 9 to 10.8 min against a 10 min global timeout, and timed out with
@@ -112,8 +119,10 @@ jobs:
         # and about 2 runs in 13 land on a macOS runner some 1.3x slower (about 16 min), which #66's 15 min
         # timed out. 20 min covers that; the job's 28 min leaves 8 for setup and still bounds a hang
         # (tests/node/mutation-matrix.test.mjs holds every global timeout 5 min under its job's limit).
-        # Duration-balanced shards are the durable fix (the nightly's thread).
-        run: npx playwright test --project=webkit-layout --shard=${{ matrix.shard }}/2 --workers=2 --reporter=line --global-timeout=1200000
+        # The shards are now cut by measured time (the step above): on shard-timing run 47881770451 the two
+        # halves weigh 9.2 and 9.1 test-minutes by p90, against 13.6 and 4.7 when cut by count. The 20 min
+        # timeout stays for the slower macOS runners until a fortnight of nights shows the new spread.
+        run: npx playwright test --project=webkit-layout --test-list=shards/shard-${{ matrix.shard }}.txt --workers=2 --reporter=line --global-timeout=1200000
       - name: Native select regression must be detected on macOS
         if: matrix.shard == 1
         env:
@@ -138,7 +147,7 @@ jobs:
           fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
-          node-version: '24'
+          node-version-file: .nvmrc
           cache: npm
       - run: npm ci --ignore-scripts
       - run: npm run test:core
@@ -169,6 +178,7 @@ jobs:
   node-mutation:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
+    if: github.event.pull_request.draft != true
     strategy:
       fail-fast: false
       matrix:
@@ -177,7 +187,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: '24'
+          node-version-file: .nvmrc
           cache: npm
       - run: npm ci --ignore-scripts
       - name: "Mutation check (${{ matrix.set }}): every planted defect must turn a test red"
@@ -186,6 +196,7 @@ jobs:
   browser-contracts:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    if: github.event.pull_request.draft != true
     env:
       CI: '1'
       MIC_HELP: '0'
@@ -193,7 +204,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: '24'
+          node-version-file: .nvmrc
           cache: npm
       - run: npm ci --ignore-scripts
       - name: Prefer official archive over the degraded AWS mirror
@@ -233,6 +244,7 @@ jobs:
     runs-on: ubuntu-24.04
     # Separate setup and execution ceilings, with cleanup headroom.
     timeout-minutes: 50
+    if: github.event.pull_request.draft != true
     strategy:
       fail-fast: false
       matrix:
@@ -244,7 +256,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: '24'
+          node-version-file: .nvmrc
           cache: npm
       - run: npm ci --ignore-scripts
       - name: Prefer official archive over the degraded AWS mirror
@@ -270,6 +282,7 @@ jobs:
   safari-audio:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
+    if: github.event.pull_request.draft != true
     env:
       CI: '1'
       MIC_HELP: '0'
@@ -277,7 +290,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: '24'
+          node-version-file: .nvmrc
           cache: npm
       - run: npm ci --ignore-scripts
       - name: Prefer official archive over the degraded AWS mirror
@@ -298,13 +311,16 @@ jobs:
   browser:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    if: github.event.pull_request.draft != true
     strategy:
       fail-fast: false
       matrix:
         # Six, not four or five: shards split by test count, not cost. Shard 2 of 4 (exercise-viz and the long take
         # specs) took 29.8 min on main (1421c88) and 35.0 of its 35 min on PR #66 (4a8f0f1), while the others took
         # 13 to 20 (RT4-CI-1); the class lessons' audio-timed specs then join that group. Timed from the 30 Nov run's
-        # logs, six shards put the heaviest at about 26 minutes of tests, the others 8 to 19.
+        # logs, six shards put the heaviest at about 26 minutes of tests, the others 8 to 19. Cut by measured time
+        # instead (the split step below), each of the six weighs the same by p90; a test added since the timing
+        # weighs the median until shard-timing.yml measures it again.
         shard: [1, 2, 3, 4, 5, 6]
     env:
       CI: '1'
@@ -313,14 +329,16 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: '24'
+          node-version-file: .nvmrc
           cache: npm
       - run: npm ci --ignore-scripts
       - name: Prefer official archive over the degraded AWS mirror
         run: bash qa/ci-apt-mirrors.sh
       - run: npx playwright install --with-deps chromium
+      - name: Cut the Chromium gate into 6 shards by measured time (qa/flake/shards.mjs)
+        run: node qa/flake/shards.mjs split chromium 6 shards
       - name: Chromium PR gate (shard ${{ matrix.shard }} of 6)
-        run: xvfb-run -a npx playwright test --project=chromium --workers=2 --shard=${{ matrix.shard }}/6 --global-timeout=2100000
+        run: xvfb-run -a npx playwright test --project=chromium --workers=2 --test-list=shards/shard-${{ matrix.shard }}.txt --global-timeout=2100000
       - name: Preserve browser failures for forensic review
         if: failure()
         uses: actions/upload-artifact@v4
@@ -345,7 +363,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: '24'
+          node-version-file: .nvmrc
           cache: npm
       - run: npm ci --ignore-scripts
       - name: Prefer official archive over the degraded AWS mirror
@@ -390,7 +408,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: '24'
+          node-version-file: .nvmrc
           cache: npm
       - run: npm ci --ignore-scripts
       - name: Prefer official archive over the degraded AWS mirror
@@ -432,7 +450,7 @@ jobs:
   # Exercise the nightly-only report path and fullscreen controls on PRs,
   # rather than letting another two scheduled runs fail before investigation.
   sweep-smoke:
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' && github.event.pull_request.draft != true
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
@@ -445,7 +463,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: '24'
+          node-version-file: .nvmrc
           cache: npm
       - run: npm ci --ignore-scripts
       - name: Prefer official archive over the degraded AWS mirror
@@ -478,8 +496,9 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: '24'
+          node-version-file: .nvmrc
       - name: Reject incomplete PR job families
         env:
           NEEDS_JSON: ${{ toJSON(needs) }}
+          DRAFT: ${{ github.event.pull_request.draft }}
         run: node qa/ci-completion.mjs

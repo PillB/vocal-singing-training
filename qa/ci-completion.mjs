@@ -22,7 +22,10 @@ export function incompleteJobs(needs) {
   });
 }
 
-export function main(raw, log = console.log, error = console.error) {
+/** The job families a draft PR runs (quality.yml); the rest wait for ready_for_review. */
+export const DRAFT_JOBS = Object.freeze(["contracts","integration-focus","perf-budget"]);
+
+export function main(raw, log = console.log, error = console.error, draft = false) {
   let needs;
   try {
     needs = JSON.parse(raw);
@@ -32,6 +35,7 @@ export function main(raw, log = console.log, error = console.error) {
   }
   const bad = incompleteJobs(needs);
   if (bad.length) {
+    if (draft) error(`CI completion: draft PR, so only ${DRAFT_JOBS.join(", ")} ran. Mark it ready for review to run every job family; a draft is never complete`);
     bad.forEach((line) => error(`CI completion: ${line}`));
     return 1;
   }
@@ -40,5 +44,5 @@ export function main(raw, log = console.log, error = console.error) {
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  process.exitCode = main(process.env.NEEDS_JSON);
+  process.exitCode = main(process.env.NEEDS_JSON, console.log, console.error, process.env.DRAFT === "true");
 }

@@ -1,0 +1,599 @@
+{
+  "suite": "safari-audio",
+  "measuredAt": "2026-12-07",
+  "reports": 1,
+  "tests": {
+    "[mobile-safari] › cross-browser-audio.spec.js › Cross-browser audio › Solfege Empezar has piano activity": {
+      "p90": 3.9,
+      "n": 3
+    },
+    "[mobile-safari] › cross-browser-audio.spec.js › Cross-browser audio › Stop does not permanently close AudioContext": {
+      "p90": 6.2,
+      "n": 3
+    },
+    "[mobile-safari] › cross-browser-audio.spec.js › Cross-browser audio › Web Audio unlock + playProgression produces signal": {
+      "p90": 1.8,
+      "n": 3
+    },
+    "[mobile-safari] › exercise-start-visibility.spec.js › Start remains visible and clickable across exercises at 1280×800": {
+      "p90": 7.6,
+      "n": 3
+    },
+    "[mobile-safari] › exercise-start-visibility.spec.js › Start remains visible and clickable across exercises at 390×844": {
+      "p90": 6.1,
+      "n": 3
+    },
+    "[mobile-safari] › exercise-start-visibility.spec.js › Start remains visible and clickable across exercises at 844×390": {
+      "p90": 5.7,
+      "n": 3
+    },
+    "[mobile-safari] › piano-dropped-call.spec.js › A stopped while its context was held does not silence B when the context settles": {
+      "p90": 2.5,
+      "n": 3
+    },
+    "[mobile-safari] › piano-dropped-call.spec.js › CONTROL: with nothing stale, the progression that was asked for plays after a held context settles": {
+      "p90": 1.9,
+      "n": 3
+    },
+    "[mobile-safari] › piano-dropped-call.spec.js › a progression a Stop dropped does not cut the reference note played after the Stop": {
+      "p90": 2.5,
+      "n": 3
+    },
+    "[mobile-safari] › piano-dropped-call.spec.js › an older progression still waiting for a held context does not silence the newer one": {
+      "p90": 2.6,
+      "n": 3
+    },
+    "[mobile-safari] › practice-hidden-time.spec.js › QA-77 a hidden page is not practice › a minute sung, half an hour in another app: the card, the clock and the day say a minute": {
+      "p90": 3.2,
+      "n": 3
+    },
+    "[mobile-safari] › practice-hidden-time.spec.js › QA-77 a hidden page is not practice › control: a take never hidden is credited all of it": {
+      "p90": 3.3,
+      "n": 3
+    },
+    "[mobile-safari] › practice-hidden-time.spec.js › QA-77 a hidden page is not practice › hidden for a while and shown again mid-take: the clock runs on from the return": {
+      "p90": 3.6,
+      "n": 3
+    },
+    "[mobile-safari] › practice-hidden-time.spec.js › QA-78 a take is ended once › the rate ladder's minutes stay what the take measured when the learner leaves through Puntuar ahora": {
+      "p90": 5,
+      "n": 3
+    },
+    "[mobile-safari] › practice-hidden-time.spec.js › QA-79 the next take does not hear the last one › a take playing in the rating card stops when Empezar is pressed": {
+      "p90": 3.8,
+      "n": 3
+    },
+    "[mobile-safari] › practice-hidden-time.spec.js › practice clock boundaries after permission and in the rate ladder › control: two foreground minutes still fill two rate-ladder minutes": {
+      "p90": 3.3,
+      "n": 3
+    },
+    "[mobile-safari] › practice-hidden-time.spec.js › practice clock boundaries after permission and in the rate ladder › permission granted after hiding starts no practice credit until the page returns": {
+      "p90": 3.4,
+      "n": 3
+    },
+    "[mobile-safari] › practice-hidden-time.spec.js › practice clock boundaries after permission and in the rate ladder › the rate ladder's minutes exclude hidden time just like the take clock": {
+      "p90": 3.2,
+      "n": 3
+    },
+    "[mobile-safari] › safari-mobile-recovery.spec.js › #btn-inhale-ticks tapped on a held session and stopped before it sounded announces nothing": {
+      "p90": 2.6,
+      "n": 3
+    },
+    "[mobile-safari] › safari-mobile-recovery.spec.js › #btn-loop-prog tapped on a held session and stopped before it sounded plays nothing": {
+      "p90": 2.5,
+      "n": 3
+    },
+    "[mobile-safari] › safari-mobile-recovery.spec.js › #btn-play-prog tapped on a held session and stopped before it sounded plays nothing": {
+      "p90": 2.7,
+      "n": 3
+    },
+    "[mobile-safari] › safari-mobile-recovery.spec.js › #btn-ref-pitch tapped on a held session and stopped before it sounded announces nothing": {
+      "p90": 2.7,
+      "n": 3
+    },
+    "[mobile-safari] › safari-mobile-recovery.spec.js › Stop while the permission prompt is up cancels that Start; the microphone granted later is released": {
+      "p90": 2.4,
+      "n": 3
+    },
+    "[mobile-safari] › safari-mobile-recovery.spec.js › a Loop on the next page keeps playing when a Start replaced at its permission prompt lets go of the piano": {
+      "p90": 5.3,
+      "n": 3
+    },
+    "[mobile-safari] › safari-mobile-recovery.spec.js › a Loop on the next page keeps playing when a Start replaced at piano wait 1 lets go of the piano": {
+      "p90": 4.4,
+      "n": 3
+    },
+    "[mobile-safari] › safari-mobile-recovery.spec.js › a Loop on the next page keeps playing when a Start replaced at piano wait 3 lets go of the piano": {
+      "p90": 4.2,
+      "n": 3
+    },
+    "[mobile-safari] › safari-mobile-recovery.spec.js › a Start replaced by a new Start of the same exercise asks for nothing once the session lets go": {
+      "p90": 3.9,
+      "n": 3
+    },
+    "[mobile-safari] › safari-mobile-recovery.spec.js › a chord drill's Start replaced at wait 1 of its piano step plays nothing after the Stop": {
+      "p90": 3.2,
+      "n": 3
+    },
+    "[mobile-safari] › safari-mobile-recovery.spec.js › a chord drill's Start replaced at wait 2 of its piano step plays nothing after the Stop": {
+      "p90": 10.2,
+      "n": 3
+    },
+    "[mobile-safari] › safari-mobile-recovery.spec.js › a chord drill's Start replaced at wait 3 of its piano step plays nothing after the Stop": {
+      "p90": 10.6,
+      "n": 3
+    },
+    "[mobile-safari] › safari-mobile-recovery.spec.js › a chord drill's Start replaced at wait 4 of its piano step plays nothing after the Stop": {
+      "p90": 3.5,
+      "n": 3
+    },
+    "[mobile-safari] › safari-mobile-recovery.spec.js › a piano option changed just before Stop, while the session was held, leaves the stopped page silent": {
+      "p90": 4.6,
+      "n": 3
+    },
+    "[mobile-safari] › safari-mobile-recovery.spec.js › a piano option changed on a held session, then Stop piano in its resume, leaves the piano stopped": {
+      "p90": 3.5,
+      "n": 3
+    },
+    "[mobile-safari] › safari-mobile-recovery.spec.js › a piano option changed on a held session, then Stop piano in the progression's own wait, leaves the piano stopped": {
+      "p90": 4,
+      "n": 3
+    },
+    "[mobile-safari] › safari-mobile-recovery.spec.js › a piano option changed, then a Start replaced while its recovery waited, says nothing on the next take": {
+      "p90": 6.9,
+      "n": 3
+    },
+    "[mobile-safari] › safari-mobile-recovery.spec.js › a reference-note Start replaced while its piano step waited sounds no note after the Stop": {
+      "p90": 3.3,
+      "n": 3
+    },
+    "[mobile-safari] › safari-mobile-recovery.spec.js › a reference-note Start replaced while its recovery waited does not replay the note after the Stop": {
+      "p90": 3.7,
+      "n": 3
+    },
+    "[mobile-safari] › safari-mobile-recovery.spec.js › a resume that timed out and a microphone that ended while Start built the graph each get their own message": {
+      "p90": 2.2,
+      "n": 3
+    },
+    "[mobile-safari] › safari-mobile-recovery.spec.js › an older prompt answered (deny) after the newer Start went live leaves that take running": {
+      "p90": 4.1,
+      "n": 3
+    },
+    "[mobile-safari] › safari-mobile-recovery.spec.js › an older prompt answered (grant) after the newer Start went live leaves that take running": {
+      "p90": 4,
+      "n": 3
+    },
+    "[mobile-safari] › safari-mobile-recovery.spec.js › an older prompt answered while the newer one is still up brings no Start back under it": {
+      "p90": 3.7,
+      "n": 3
+    },
+    "[mobile-safari] › safari-mobile-recovery.spec.js › busy, denied, missing, and delayed microphones show distinct guidance before Retry succeeds": {
+      "p90": 3.7,
+      "n": 3
+    },
+    "[mobile-safari] › safari-mobile-recovery.spec.js › held pitch stays visible through a brief dropout but only fresh audio earns points": {
+      "p90": 2.9,
+      "n": 3
+    },
+    "[mobile-safari] › safari-mobile-recovery.spec.js › interrupted shared AudioContext stops stale scoring and offers microphone Retry": {
+      "p90": 4.7,
+      "n": 3
+    },
+    "[mobile-safari] › safari-mobile-recovery.spec.js › microphone track ending stops scoring and exposes an explicit retry": {
+      "p90": 3.6,
+      "n": 3
+    },
+    "[mobile-safari] › safari-mobile-recovery.spec.js › recording with a live practice reuses one stream and preserves the microphone": {
+      "p90": 2.5,
+      "n": 3
+    },
+    "[mobile-safari] › safari-mobile-recovery.spec.js › recovery control is not occluded at 360×740": {
+      "p90": 2.5,
+      "n": 3
+    },
+    "[mobile-safari] › safari-mobile-recovery.spec.js › recovery control is not occluded at 844×390": {
+      "p90": 2.5,
+      "n": 3
+    },
+    "[mobile-safari] › safari-mobile-recovery.spec.js › running-but-frozen audio clock rejects stale singing frames and requires a new gesture": {
+      "p90": 5.7,
+      "n": 3
+    },
+    "[mobile-safari] › safari-mobile-recovery.spec.js › the next take's own chords keep playing when the Start it replaced lets go of the piano": {
+      "p90": 4.6,
+      "n": 3
+    },
+    "[mobile-safari] › safari-mobile-recovery.spec.js › the sound-paused banner covers no control at 320×568": {
+      "p90": 4.1,
+      "n": 3
+    },
+    "[mobile-safari] › safari-mobile-recovery.spec.js › the sound-paused banner covers no control at 390×844": {
+      "p90": 4.4,
+      "n": 3
+    },
+    "[mobile-safari] › safari-mobile-recovery.spec.js › the sound-paused banner covers no control at 568×320": {
+      "p90": 5.6,
+      "n": 3
+    },
+    "[mobile-safari] › safari-mobile-recovery.spec.js › the sound-paused banner moves off the controls a rail brings up under it": {
+      "p90": 6.4,
+      "n": 3
+    },
+    "[mobile-safari] › safari-mobile-recovery.spec.js › the sound-paused banner never sits under the sticky header when the stage has scrolled under it": {
+      "p90": 6.6,
+      "n": 3
+    },
+    "[mobile-safari] › skill-discovery-access.spec.js › a second new tab with the same storage reveals one optional entry without changing the daily CTA or taking focus": {
+      "p90": 3.3,
+      "n": 3
+    },
+    "[mobile-safari] › skill-discovery-access.spec.js › a signed account trial shows its real seven-day end while retaining the shorter verification limit": {
+      "p90": 4.9,
+      "n": 3
+    },
+    "[mobile-safari] › skill-discovery-access.spec.js › a spent trial stays expired after sheet visits and reload instead of restarting its clock": {
+      "p90": 5.2,
+      "n": 3
+    },
+    "[mobile-safari] › skill-discovery-access.spec.js › an explicit trial opt-in unlocks new skill starts and records a fixed expiry": {
+      "p90": 8.3,
+      "n": 3
+    },
+    "[mobile-safari] › skill-discovery-access.spec.js › first website session keeps both skill entries hidden; reload is not a return visit": {
+      "p90": 2.1,
+      "n": 3
+    },
+    "[mobile-safari] › skill-discovery-access.spec.js › future Pro policy gates new skill starts without starting a trial or removing individual exercises and earned history": {
+      "p90": 7.4,
+      "n": 3
+    },
+    "[mobile-safari] › skill-discovery-access.spec.js › reduced motion has no running discovery animation and never forces the sheet": {
+      "p90": 3,
+      "n": 3
+    },
+    "[mobile-safari] › skill-discovery-access.spec.js › returning discovery also works for an existing learner with a recorded practice day": {
+      "p90": 3.7,
+      "n": 3
+    },
+    "[mobile-safari] › skill-discovery-access.spec.js › returning discovery reopens, filters, closes by keyboard and starts the selected set at 200% CSS layout scale": {
+      "p90": 11.1,
+      "n": 3
+    },
+    "[mobile-safari] › skill-discovery-access.spec.js › returning discovery reopens, filters, closes by keyboard and starts the selected set at desktop": {
+      "p90": 10.4,
+      "n": 3
+    },
+    "[mobile-safari] › skill-discovery-access.spec.js › returning discovery reopens, filters, closes by keyboard and starts the selected set at landscape": {
+      "p90": 8,
+      "n": 3
+    },
+    "[mobile-safari] › skill-discovery-access.spec.js › returning discovery reopens, filters, closes by keyboard and starts the selected set at mobile": {
+      "p90": 8.2,
+      "n": 3
+    },
+    "[mobile-safari] › skill-discovery-access.spec.js › returning discovery reopens, filters, closes by keyboard and starts the selected set at narrow": {
+      "p90": 7,
+      "n": 3
+    },
+    "[mobile-safari] › skill-discovery-access.spec.js › verified signed Pro permits a skill start under the future policy": {
+      "p90": 4.8,
+      "n": 3
+    },
+    "[mobile-safari] › skill-teaching.spec.js › a running set retains its actual Observe, Try and Transfer instructions and safety fallback (en)": {
+      "p90": 6.9,
+      "n": 3
+    },
+    "[mobile-safari] › skill-teaching.spec.js › a running set retains its actual Observe, Try and Transfer instructions and safety fallback (es)": {
+      "p90": 7,
+      "n": 3
+    },
+    "[mobile-safari] › skill-teaching.spec.js › clarity starts with a listen-first task instead of the contradictory over-articulation exercise": {
+      "p90": 3,
+      "n": 3
+    },
+    "[mobile-safari] › skill-teaching.spec.js › pitch graph off/on preserves the take and piano, then resets for the next step and individual practice (desktop)": {
+      "p90": 19,
+      "n": 3
+    },
+    "[mobile-safari] › skill-teaching.spec.js › pitch graph off/on preserves the take and piano, then resets for the next step and individual practice (phone)": {
+      "p90": 15.5,
+      "n": 3
+    },
+    "[webkit] › cross-browser-audio.spec.js › Cross-browser audio › Solfege Empezar has piano activity": {
+      "p90": 7,
+      "n": 3
+    },
+    "[webkit] › cross-browser-audio.spec.js › Cross-browser audio › Stop does not permanently close AudioContext": {
+      "p90": 4.5,
+      "n": 3
+    },
+    "[webkit] › cross-browser-audio.spec.js › Cross-browser audio › Web Audio unlock + playProgression produces signal": {
+      "p90": 5,
+      "n": 3
+    },
+    "[webkit] › exercise-start-visibility.spec.js › Start remains visible and clickable across exercises at 1280×800": {
+      "p90": 4.5,
+      "n": 3
+    },
+    "[webkit] › exercise-start-visibility.spec.js › Start remains visible and clickable across exercises at 390×844": {
+      "p90": 4.6,
+      "n": 3
+    },
+    "[webkit] › exercise-start-visibility.spec.js › Start remains visible and clickable across exercises at 844×390": {
+      "p90": 4.5,
+      "n": 3
+    },
+    "[webkit] › piano-dropped-call.spec.js › A stopped while its context was held does not silence B when the context settles": {
+      "p90": 2.4,
+      "n": 3
+    },
+    "[webkit] › piano-dropped-call.spec.js › CONTROL: with nothing stale, the progression that was asked for plays after a held context settles": {
+      "p90": 1.6,
+      "n": 3
+    },
+    "[webkit] › piano-dropped-call.spec.js › a progression a Stop dropped does not cut the reference note played after the Stop": {
+      "p90": 2,
+      "n": 3
+    },
+    "[webkit] › piano-dropped-call.spec.js › an older progression still waiting for a held context does not silence the newer one": {
+      "p90": 2.3,
+      "n": 3
+    },
+    "[webkit] › practice-hidden-time.spec.js › QA-77 a hidden page is not practice › a minute sung, half an hour in another app: the card, the clock and the day say a minute": {
+      "p90": 2.3,
+      "n": 3
+    },
+    "[webkit] › practice-hidden-time.spec.js › QA-77 a hidden page is not practice › control: a take never hidden is credited all of it": {
+      "p90": 2.4,
+      "n": 3
+    },
+    "[webkit] › practice-hidden-time.spec.js › QA-77 a hidden page is not practice › hidden for a while and shown again mid-take: the clock runs on from the return": {
+      "p90": 2.5,
+      "n": 3
+    },
+    "[webkit] › practice-hidden-time.spec.js › QA-78 a take is ended once › the rate ladder's minutes stay what the take measured when the learner leaves through Puntuar ahora": {
+      "p90": 3,
+      "n": 3
+    },
+    "[webkit] › practice-hidden-time.spec.js › QA-79 the next take does not hear the last one › a take playing in the rating card stops when Empezar is pressed": {
+      "p90": 2.9,
+      "n": 3
+    },
+    "[webkit] › practice-hidden-time.spec.js › practice clock boundaries after permission and in the rate ladder › control: two foreground minutes still fill two rate-ladder minutes": {
+      "p90": 6.9,
+      "n": 3
+    },
+    "[webkit] › practice-hidden-time.spec.js › practice clock boundaries after permission and in the rate ladder › permission granted after hiding starts no practice credit until the page returns": {
+      "p90": 2.6,
+      "n": 3
+    },
+    "[webkit] › practice-hidden-time.spec.js › practice clock boundaries after permission and in the rate ladder › the rate ladder's minutes exclude hidden time just like the take clock": {
+      "p90": 5.6,
+      "n": 3
+    },
+    "[webkit] › safari-mobile-recovery.spec.js › #btn-inhale-ticks tapped on a held session and stopped before it sounded announces nothing": {
+      "p90": 2.3,
+      "n": 3
+    },
+    "[webkit] › safari-mobile-recovery.spec.js › #btn-loop-prog tapped on a held session and stopped before it sounded plays nothing": {
+      "p90": 2.2,
+      "n": 3
+    },
+    "[webkit] › safari-mobile-recovery.spec.js › #btn-play-prog tapped on a held session and stopped before it sounded plays nothing": {
+      "p90": 2.1,
+      "n": 3
+    },
+    "[webkit] › safari-mobile-recovery.spec.js › #btn-ref-pitch tapped on a held session and stopped before it sounded announces nothing": {
+      "p90": 2.1,
+      "n": 3
+    },
+    "[webkit] › safari-mobile-recovery.spec.js › Stop while the permission prompt is up cancels that Start; the microphone granted later is released": {
+      "p90": 1.7,
+      "n": 3
+    },
+    "[webkit] › safari-mobile-recovery.spec.js › a Loop on the next page keeps playing when a Start replaced at its permission prompt lets go of the piano": {
+      "p90": 4.3,
+      "n": 3
+    },
+    "[webkit] › safari-mobile-recovery.spec.js › a Loop on the next page keeps playing when a Start replaced at piano wait 1 lets go of the piano": {
+      "p90": 3.7,
+      "n": 3
+    },
+    "[webkit] › safari-mobile-recovery.spec.js › a Loop on the next page keeps playing when a Start replaced at piano wait 3 lets go of the piano": {
+      "p90": 3.7,
+      "n": 3
+    },
+    "[webkit] › safari-mobile-recovery.spec.js › a Start replaced by a new Start of the same exercise asks for nothing once the session lets go": {
+      "p90": 3,
+      "n": 3
+    },
+    "[webkit] › safari-mobile-recovery.spec.js › a chord drill's Start replaced at wait 1 of its piano step plays nothing after the Stop": {
+      "p90": 7.5,
+      "n": 3
+    },
+    "[webkit] › safari-mobile-recovery.spec.js › a chord drill's Start replaced at wait 2 of its piano step plays nothing after the Stop": {
+      "p90": 2.7,
+      "n": 3
+    },
+    "[webkit] › safari-mobile-recovery.spec.js › a chord drill's Start replaced at wait 3 of its piano step plays nothing after the Stop": {
+      "p90": 3.8,
+      "n": 3
+    },
+    "[webkit] › safari-mobile-recovery.spec.js › a chord drill's Start replaced at wait 4 of its piano step plays nothing after the Stop": {
+      "p90": 2.8,
+      "n": 3
+    },
+    "[webkit] › safari-mobile-recovery.spec.js › a piano option changed just before Stop, while the session was held, leaves the stopped page silent": {
+      "p90": 3,
+      "n": 3
+    },
+    "[webkit] › safari-mobile-recovery.spec.js › a piano option changed on a held session, then Stop piano in its resume, leaves the piano stopped": {
+      "p90": 2.9,
+      "n": 3
+    },
+    "[webkit] › safari-mobile-recovery.spec.js › a piano option changed on a held session, then Stop piano in the progression's own wait, leaves the piano stopped": {
+      "p90": 3,
+      "n": 3
+    },
+    "[webkit] › safari-mobile-recovery.spec.js › a piano option changed, then a Start replaced while its recovery waited, says nothing on the next take": {
+      "p90": 4,
+      "n": 3
+    },
+    "[webkit] › safari-mobile-recovery.spec.js › a reference-note Start replaced while its piano step waited sounds no note after the Stop": {
+      "p90": 2.7,
+      "n": 3
+    },
+    "[webkit] › safari-mobile-recovery.spec.js › a reference-note Start replaced while its recovery waited does not replay the note after the Stop": {
+      "p90": 2.8,
+      "n": 3
+    },
+    "[webkit] › safari-mobile-recovery.spec.js › a resume that timed out and a microphone that ended while Start built the graph each get their own message": {
+      "p90": 2,
+      "n": 3
+    },
+    "[webkit] › safari-mobile-recovery.spec.js › an older prompt answered (deny) after the newer Start went live leaves that take running": {
+      "p90": 3.2,
+      "n": 3
+    },
+    "[webkit] › safari-mobile-recovery.spec.js › an older prompt answered (grant) after the newer Start went live leaves that take running": {
+      "p90": 3.1,
+      "n": 3
+    },
+    "[webkit] › safari-mobile-recovery.spec.js › an older prompt answered while the newer one is still up brings no Start back under it": {
+      "p90": 7.6,
+      "n": 3
+    },
+    "[webkit] › safari-mobile-recovery.spec.js › busy, denied, missing, and delayed microphones show distinct guidance before Retry succeeds": {
+      "p90": 3.5,
+      "n": 3
+    },
+    "[webkit] › safari-mobile-recovery.spec.js › held pitch stays visible through a brief dropout but only fresh audio earns points": {
+      "p90": 2,
+      "n": 3
+    },
+    "[webkit] › safari-mobile-recovery.spec.js › interrupted shared AudioContext stops stale scoring and offers microphone Retry": {
+      "p90": 3.5,
+      "n": 3
+    },
+    "[webkit] › safari-mobile-recovery.spec.js › microphone track ending stops scoring and exposes an explicit retry": {
+      "p90": 2.2,
+      "n": 3
+    },
+    "[webkit] › safari-mobile-recovery.spec.js › recording with a live practice reuses one stream and preserves the microphone": {
+      "p90": 2.3,
+      "n": 3
+    },
+    "[webkit] › safari-mobile-recovery.spec.js › recovery control is not occluded at 360×740": {
+      "p90": 1.9,
+      "n": 3
+    },
+    "[webkit] › safari-mobile-recovery.spec.js › recovery control is not occluded at 844×390": {
+      "p90": 2.3,
+      "n": 3
+    },
+    "[webkit] › safari-mobile-recovery.spec.js › running-but-frozen audio clock rejects stale singing frames and requires a new gesture": {
+      "p90": 4.1,
+      "n": 3
+    },
+    "[webkit] › safari-mobile-recovery.spec.js › the next take's own chords keep playing when the Start it replaced lets go of the piano": {
+      "p90": 3.1,
+      "n": 3
+    },
+    "[webkit] › safari-mobile-recovery.spec.js › the sound-paused banner covers no control at 320×568": {
+      "p90": 3.5,
+      "n": 3
+    },
+    "[webkit] › safari-mobile-recovery.spec.js › the sound-paused banner covers no control at 390×844": {
+      "p90": 3.4,
+      "n": 3
+    },
+    "[webkit] › safari-mobile-recovery.spec.js › the sound-paused banner covers no control at 568×320": {
+      "p90": 3.6,
+      "n": 3
+    },
+    "[webkit] › safari-mobile-recovery.spec.js › the sound-paused banner moves off the controls a rail brings up under it": {
+      "p90": 5.1,
+      "n": 3
+    },
+    "[webkit] › safari-mobile-recovery.spec.js › the sound-paused banner never sits under the sticky header when the stage has scrolled under it": {
+      "p90": 5.7,
+      "n": 3
+    },
+    "[webkit] › skill-discovery-access.spec.js › a second new tab with the same storage reveals one optional entry without changing the daily CTA or taking focus": {
+      "p90": 3.4,
+      "n": 3
+    },
+    "[webkit] › skill-discovery-access.spec.js › a signed account trial shows its real seven-day end while retaining the shorter verification limit": {
+      "p90": 3.5,
+      "n": 3
+    },
+    "[webkit] › skill-discovery-access.spec.js › a spent trial stays expired after sheet visits and reload instead of restarting its clock": {
+      "p90": 3.8,
+      "n": 3
+    },
+    "[webkit] › skill-discovery-access.spec.js › an explicit trial opt-in unlocks new skill starts and records a fixed expiry": {
+      "p90": 5.2,
+      "n": 3
+    },
+    "[webkit] › skill-discovery-access.spec.js › first website session keeps both skill entries hidden; reload is not a return visit": {
+      "p90": 1.6,
+      "n": 3
+    },
+    "[webkit] › skill-discovery-access.spec.js › future Pro policy gates new skill starts without starting a trial or removing individual exercises and earned history": {
+      "p90": 5.1,
+      "n": 3
+    },
+    "[webkit] › skill-discovery-access.spec.js › reduced motion has no running discovery animation and never forces the sheet": {
+      "p90": 2.7,
+      "n": 3
+    },
+    "[webkit] › skill-discovery-access.spec.js › returning discovery also works for an existing learner with a recorded practice day": {
+      "p90": 4.1,
+      "n": 3
+    },
+    "[webkit] › skill-discovery-access.spec.js › returning discovery reopens, filters, closes by keyboard and starts the selected set at 200% CSS layout scale": {
+      "p90": 5.8,
+      "n": 3
+    },
+    "[webkit] › skill-discovery-access.spec.js › returning discovery reopens, filters, closes by keyboard and starts the selected set at desktop": {
+      "p90": 6.5,
+      "n": 3
+    },
+    "[webkit] › skill-discovery-access.spec.js › returning discovery reopens, filters, closes by keyboard and starts the selected set at landscape": {
+      "p90": 4.3,
+      "n": 3
+    },
+    "[webkit] › skill-discovery-access.spec.js › returning discovery reopens, filters, closes by keyboard and starts the selected set at mobile": {
+      "p90": 5.8,
+      "n": 3
+    },
+    "[webkit] › skill-discovery-access.spec.js › returning discovery reopens, filters, closes by keyboard and starts the selected set at narrow": {
+      "p90": 4.5,
+      "n": 3
+    },
+    "[webkit] › skill-discovery-access.spec.js › verified signed Pro permits a skill start under the future policy": {
+      "p90": 3.8,
+      "n": 3
+    },
+    "[webkit] › skill-teaching.spec.js › a running set retains its actual Observe, Try and Transfer instructions and safety fallback (en)": {
+      "p90": 4.4,
+      "n": 3
+    },
+    "[webkit] › skill-teaching.spec.js › a running set retains its actual Observe, Try and Transfer instructions and safety fallback (es)": {
+      "p90": 4.2,
+      "n": 3
+    },
+    "[webkit] › skill-teaching.spec.js › clarity starts with a listen-first task instead of the contradictory over-articulation exercise": {
+      "p90": 1.9,
+      "n": 3
+    },
+    "[webkit] › skill-teaching.spec.js › pitch graph off/on preserves the take and piano, then resets for the next step and individual practice (desktop)": {
+      "p90": 7,
+      "n": 3
+    },
+    "[webkit] › skill-teaching.spec.js › pitch graph off/on preserves the take and piano, then resets for the next step and individual practice (phone)": {
+      "p90": 6,
+      "n": 3
+    }
+  }
+}

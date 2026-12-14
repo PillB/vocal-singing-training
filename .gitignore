@@ -33,3 +33,6 @@ __pycache__/
 
 # Arm packages for the noise benchmark (qa/eval/arms/fetch-arms.mjs)
 .arms/
+
+# The warm-outreach log holds real people: keep it out of git (docs/launch/03-TRACKING-SHEET.md).
+data/launch/*.private.csv

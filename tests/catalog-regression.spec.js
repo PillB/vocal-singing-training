@@ -4,6 +4,7 @@
  * game-HUD chrome, progressions, modes, and bilingual titles.
  */
 const { test, expect } = require("@playwright/test");
+const { runtimeReady } = require("./helpers/bundles");
 const snap = require("./fixtures/catalog-snapshot.json");
 
 const BASE = process.env.BASE_URL || "http://127.0.0.1:8765";
@@ -19,6 +20,8 @@ async function boot(page) {
     }
   });
   await page.goto(BASE, { waitUntil: "domcontentloaded" });
+  // The exercise runtime arrives after the app is ready (js/runtime-loader.js); these tests read its modes
+  await runtimeReady(page);
 }
 
 async function openExercise(page, ex) {

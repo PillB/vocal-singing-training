@@ -18,6 +18,7 @@
  * a short message still leaves at 2,8 s.
  */
 const { test, expect } = require("@playwright/test");
+const { runtimeReady } = require("./helpers/bundles");
 const { boot, openExercise, startPractice } = require("./helpers/e2e");
 
 const VIEWPORTS = [
@@ -248,6 +249,8 @@ test("a short message stays up for the 2,8 s floor, not for the 1,5 s plus 50 ms
 test("a toast raised while the view is still moving ends up centred on the row once it settles", async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 780 });
   await boot(page, { lang: "es" });
+  // The exercise opens in the task that asks only once its runtime has run (js/runtime-loader.js)
+  await runtimeReady(page);
   // Raised in the same task that opens the exercise: the entrance animation has not run
   const moving = await page.evaluate(() => {
     sessionStorage.removeItem("vt_e2e");

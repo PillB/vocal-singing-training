@@ -234,13 +234,69 @@ holds that line: a wrong note on more than 10 % of the frames answered at
 committed report fails the run (`NOISE_WRONG_MAX`, `NOISE_RPA_DROP`), so
 that saying nothing everywhere cannot pass it.
 
+### Devices and rooms
+
+What a cheap phone, a call or a room does to the voice before the detector
+hears it, as a fixed suite of corruptions (`qa/eval/degrade.cjs`), each
+checked against the property it is named for in
+`tests/node/pitch-degrade.test.mjs`: the telephone band (ITU-T G.712,
+300-3400 Hz), a narrowband call (8 kHz, 8-bit mu-law, G.711), hard clipping
+at half and a fifth of the peak, two rooms (an exponentially decaying noise
+tail: RT60 0.3 s with a direct-to-reverberant ratio of 0 dB, a phone held
+near the mouth in a furnished room; RT60 0.8 s at -5 dB, a phone on a table
+across a bare room or a bathroom), a phone's automatic gain control (5 ms
+attack, 300 ms release, up to +30 dB) and 5 % of 20 ms packets lost. Mains
+hum is already in the synthetic voices.
+
+**On synthetic singing** (measured 2026-12-11): four sung lines, a low man
+from G2, a man from C3, a woman from A3 and from G4, each a scale up a fifth
+and an octave and back, then a high and a low note alone, over a pink
+background 40 dB down. Readings / wrong notes among readings / silent frames
+read as a note, in %:
+
+| Corruption | man G2 | man C3 | woman A3 | woman G4 |
+| --- | --- | --- | --- | --- |
+| clean | 97.6 / 2.5 / 0 | 98.1 / 2.0 / 0 | 99.0 / 4.9 / 0 | 100 / 5.8 / 0 |
+| telephone band | 96.6 / 2.0 / 0 | 98.1 / 2.5 / 0 | 98.6 / 4.9 / 0 | 100 / 5.3 / 0 |
+| narrowband call | 97.6 / 2.0 / 0 | 98.6 / 2.5 / 0 | 99.0 / 5.4 / 0 | 100 / 5.3 / 0 |
+| clipped at 1/2 | 97.1 / 2.0 / 0 | 98.6 / 2.5 / 0 | 99.0 / 5.9 / 0 | 100 / 5.3 / 0 |
+| clipped at 1/5 | 96.6 / 2.0 / 0 | 99.0 / 3.4 / 0 | 98.6 / 4.9 / 0 | 100 / 5.3 / 0 |
+| automatic gain | 97.6 / 2.5 / 0 | 98.1 / 2.0 / 0 | 98.6 / 4.4 / 0 | 100 / 5.8 / 0 |
+| 5 % packets lost | 94.7 / 2.6 / 0 | 97.6 / 4.0 / 0 | 98.6 / 6.4 / 0 | 100 / 6.8 / 0 |
+| room 0.3 s, 0 dB | 97.1 / 3.0 / 18 | 99.0 / 6.8 / 16 | 98.6 / 9.8 / 14 | 99.0 / 9.8 / 16 |
+| room 0.8 s, -5 dB | 98.6 / 8.8 / 62 | 99.0 / 16.6 / 60 | 98.1 / 36.9 / 60 | 99.0 / 24.4 / 68 |
+
+The device side changes almost nothing: the detector reads periodicity, so
+a fundamental cut by the telephone band is still heard from its harmonics,
+and clipping keeps the period. The test holds each of them to at most 5
+points fewer readings and 2 more wrong notes or false alarms than clean.
+
+**Rooms are the weakness.** In a small room the tail after a note reads as
+the note going on (14-18 % of silent frames) and wrong notes rise to about
+10 %. In a hard room wrong notes reach 37 % of readings on the woman's line,
+mostly an octave down just after the octave leap, while the lower note is
+still ringing, and two thirds of the silent frames read as a note. The same
+5-point rule turns red there (the test checks that it does), and the room
+rows are held to ceilings at the measured values plus a small margin, so
+they can only get better. A fix is a separate piece of work: a voicing gate
+that recognises a tail decaying at the room's rate, or an octave check that
+prefers the newer onset; neither is attempted here.
+
+**On real singing**, the full nightly run now adds one row per corruption to
+the report (`report.device`), and `--devices` adds them to a quick run.
+They are reported, not gated: the real-data numbers have not been measured
+yet (the recordings cannot be downloaded in the session that wrote this),
+and a gate set before a first measurement would be a guess. Once a nightly
+report has them, the gate can take the same shape as Noise's.
+
 ### Real noise, rooms and the app's piano (provisional)
 
 Real recordings of homes, streets, a bus, television stand-ins, a second
 singer and the app's own piano, mixed under the singing at an active-level
 signal-to-noise ratio (ITU-T P.56, both sides), as the plan pre-registered
-([NOISE-BENCHMARK-PLAN.md](NOISE-BENCHMARK-PLAN.md)). The bands below are
-provisional: they come from mixtures, not from learners' rooms, and the
+([NOISE-BENCHMARK-PLAN.md](NOISE-BENCHMARK-PLAN.md)). Unlike the devices and
+rooms above, these are recordings and measured room responses, not filters
+and a synthetic tail. The bands below are provisional: they come from mixtures, not from learners' rooms, and the
 app does not show them yet. Every number below is written by
 `node qa/eval/noise-card.mjs --write` from
 [noise-benchmark.json](noise-benchmark.json); a test fails when the two
@@ -473,13 +529,16 @@ either side of it.)
   learners are mostly untrained Spanish speakers on phones. Andrew Ng's rule
   applies: the dev set must look like deployment. A consented set of learner
   recordings with corrected F0 is the next step.
-- **Real noise is mixed, not recorded in a room.** The real-noise section
-  adds recorded homes, streets, television stand-ins, a second singer, the
-  app's piano, eight measured rooms and three phone bands, but each is
-  mixed under a clean studio voice: no learner sang in those rooms, the
-  rooms (a hotel room, offices and meeting rooms, RT60 1.0-1.65 s) ring
-  longer than most furnished homes, and phone automatic gain control is
-  untested. Its bands are provisional until a
+- **Noise and rooms are mixed, not recorded.** The noise sweep is
+  synthetic (white and pink), and so are the devices and rooms under
+  "Devices and rooms" (filters, a codec, a decaying noise tail, a gain
+  control). The real-noise section adds recorded homes, streets, television
+  stand-ins, a second singer, the app's piano, eight measured rooms and
+  three phone bands, but each is mixed under a clean studio voice: no
+  learner sang in those rooms, the measured rooms (a hotel room, offices
+  and meeting rooms, RT60 1.0-1.65 s) ring longer than most furnished
+  homes, and real phones' processing chains (their own gain control, noise
+  suppression and codecs) are untested. Its bands are provisional until a
   room check.
 - **Level:** the engine's gain at the default sensitivity is applied to
   recordings at their own level; the app's real input level depends on the
@@ -526,4 +585,5 @@ re-measures and commits a new report with its reason.
 (PE1-PE26: a planted counting, interval, gate, alignment, judging-moment, verdict,
 noise, ablation or decoding defect must turn
 `tests/node/pitch-benchmark.test.mjs` red), and the detector's stages too
-(PD1-PD38, on synthetic voices in `tests/node/pitch-voices.test.mjs`).
+(PD1-PD38, on synthetic voices in `tests/node/pitch-voices.test.mjs`), and
+the corruptions (DEV1-DEV9 in `tests/node/pitch-degrade.test.mjs`).

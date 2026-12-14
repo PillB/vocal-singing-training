@@ -408,16 +408,23 @@ four cores were busy; the other two matched at r 1.000 with the file's own
 verdict. Readings judged at the wrong moments, not the suppressor, made the
 loss.
 
-So a capture is now aligned from 100 ms before the file's start, each
-second of it is matched against the mixture, and a capture in which two
-seconds in a row sit at the same offset of 0.5 ms or more (a slip moves
-every later sample alike) is taken again (at most five takes; the report
-counts retakes). A single second a pitch period off is not a slip: with
-suppression on, sustained singing moved single seconds by a period while
-the next second matched at the right lag, and the first version of the
-check, which refused any second off by more than 2 samples, refused every
-take of a clean recording for that. The suppression-off captures of the
-clean recordings must then match their files (the report's `offMinR`),
-which is what lets the shipped detector on the mixture stand for the
-capture path without suppression. The full run captures on an otherwise
-idle machine. The criteria are unchanged.
+So a capture is now aligned from 100 ms before the file's start, and each
+second of it is matched against the mixture within 50 ms. A slip is a lost
+or repeated buffer, so it moves every later sample alike by a whole number
+of buffers: Chromium's 10 ms (480 samples) or the recorder's render quantum
+(128 samples). A capture in which two matched seconds in a row sit at the
+same offset, and that offset is whole buffers (within 2 samples), is taken
+again, at most five times; the report counts retakes. Other offsets are
+the suppressor's, not slips. Two earlier versions of the check refused
+good takes: one refused any second off by more than 2 samples, and with
+suppression on a sustained note's phase moved single seconds by a pitch
+period; the next refused two seconds in a row at the same offset, and one
+held note sat 243 samples off for several seconds on every take, which is
+no buffer size. A recording that slips on all five takes is set aside on
+both sides of the pairing (the arm and the shipped detector) and counted in
+the report, so one recording cannot stop the run and none is scored at the
+wrong moments. The suppression-off captures of the clean recordings must
+then match their files (the report's `offMinR`), which is what lets the
+shipped detector on the mixture stand for the capture path without
+suppression. The full run captures on an otherwise idle machine. The
+criteria are unchanged.

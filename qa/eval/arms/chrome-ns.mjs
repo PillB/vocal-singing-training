@@ -13,11 +13,12 @@
  * with noiseSuppression false give the baseline lag; the difference is the
  * suppressor's own delay.
  *
- * Under CPU load Chromium's audio path drops or repeats 10 ms buffers, which
- * moves every later sample (seen: 480 samples from 14 s on). Such a capture
- * would be scored at the wrong moments, so each second of it is checked
- * against the mixture at the global lag and a capture that slips is taken
- * again (captureSlips, at most CAPTURE_TRIES times).
+ * Under CPU load Chromium's audio path drops or repeats buffers, which moves
+ * every later sample by whole buffers (seen: 480 samples from 14 s on).
+ * Such a capture would be scored at the wrong moments, so each second of it
+ * is matched against the mixture and a capture that slips (captureSlips) is
+ * taken again, at most CAPTURE_TRIES times; a recording that slips on every
+ * take is set aside on both sides of the pairing and counted (takeAll).
  */
 import http from "node:http";
 import { createRequire } from "node:module";

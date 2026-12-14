@@ -225,6 +225,13 @@ test("an arm's entry: paired differences by singer, the worst family by its lowe
   assert.ok(Math.abs(e.noise.worstFamilyNoteWrong.lo95 - 0.3) < 1e-9, "the kitchen's wrong share rose 30 points for every singer");
   assert.deepEqual([e.cost.delayMs.point, e.cost.realTimeFactor.point, e.licence.ok], [12, 0.1, true]);
   assert.equal(e.high, null, "no high-voice rows, no high-voice entry: D4 then fails rather than passes");
+  // a recording set aside for the arm (its capture slipped on every take) leaves both sides of the pairing
+  const setAside = noteRows("a", 0, ["clean"], "x");
+  setAside.counts.shipped = setAside.counts.x;
+  delete setAside.counts.x;
+  const kept = armEntry("x", [...rows, setAside], { delayMs: 12, realTimeFactor: 0.1, licence: { ok: true }, boot: { reps: 200, seed: 7 } });
+  assert.equal(kept.pooled.clean.shipped.noteAcc45, 1, "the shipped detector is not scored on a recording the arm has no capture of");
+  assert.equal(kept.clean.noteAcc45.point, 0, "set aside on both sides of the pairing");
   assert.equal(paired([], "x", { reps: 10, seed: 1 }), null);
   // four takes of one singer are one singer: no spread to resample
   const one = [10, 9, 8, 7].map((right) => noteRows("solo", right, ["clean"], "x"));

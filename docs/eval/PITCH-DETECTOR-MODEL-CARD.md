@@ -239,8 +239,8 @@ that saying nothing everywhere cannot pass it.
 Real recordings of homes, streets, a bus, television stand-ins, a second
 singer and the app's own piano, mixed under the singing at an active-level
 signal-to-noise ratio (ITU-T P.56, both sides), as the plan pre-registered
-([NOISE-BENCHMARK-PLAN.md](NOISE-BENCHMARK-PLAN.md)). The bands at the end
-are provisional: they come from mixtures, not from learners' rooms, and the
+([NOISE-BENCHMARK-PLAN.md](NOISE-BENCHMARK-PLAN.md)). The bands below are
+provisional: they come from mixtures, not from learners' rooms, and the
 app does not show them yet. Every number below is written by
 `node qa/eval/noise-card.mjs --write` from
 [noise-benchmark.json](noise-benchmark.json); a test fails when the two
@@ -477,8 +477,9 @@ either side of it.)
   adds recorded homes, streets, television stand-ins, a second singer, the
   app's piano, eight measured rooms and three phone bands, but each is
   mixed under a clean studio voice: no learner sang in those rooms, the
-  rooms are reverberant halls and offices (RT60 1.0-1.65 s), and phone
-  automatic gain control is untested. Its bands are provisional until a
+  rooms (a hotel room, offices and meeting rooms, RT60 1.0-1.65 s) ring
+  longer than most furnished homes, and phone automatic gain control is
+  untested. Its bands are provisional until a
   room check.
 - **Level:** the engine's gain at the default sensitivity is applied to
   recordings at their own level; the app's real input level depends on the

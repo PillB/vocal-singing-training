@@ -746,11 +746,17 @@
    * Both devices' checks, one per id, newest first. Each device keeps 12
    * (js/pitch-check.js KEEP, which trims to its newest and its baseline);
    * the union is trimmed the same way when the page has that file, else to 24.
+   * A join (QA-99 laws): two copies of one id keep the one whose canonical
+   * text sorts last, and checks of one moment go by id, so neither which copy
+   * is local nor the order they arrive in changes what is kept.
    */
   function mergeChecks(local, remote) {
     const byId = new Map();
-    for (const c of [...list(local), ...list(remote)]) if (c && !byId.has(c.id)) byId.set(c.id, c);
-    const all = [...byId.values()].sort((x, y) => ms(y.at) - ms(x.at));
+    for (const c of [...list(local), ...list(remote)]) {
+      const had = c && byId.get(c.id);
+      if (c && (!had || canonical(c) > canonical(had))) byId.set(c.id, c);
+    }
+    const all = [...byId.values()].sort((x, y) => ms(y.at) - ms(x.at) || (x.id < y.id ? -1 : x.id > y.id ? 1 : 0));
     const PC = global.VTPitchCheck;
     return PC && typeof PC.tidy === "function" ? PC.tidy(all) : all.slice(0, 24);
   }

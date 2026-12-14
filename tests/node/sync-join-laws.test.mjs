@@ -1245,7 +1245,8 @@ function bagOracle(a, pro) {
     v: 1, profileId: a.profileId, progress: {}, achievements: a.achievements,
     reviews: oracleLog(a.reviews, 40), holdLogs: oracleLog(a.holdLogs, 100),
     days: a.days ? oracleLedger([a.days], pro, MERGE_TODAY()) : null,
-    loop: a.loop
+    loop: a.loop,
+    pitchChecks: oracleChecks(a.pitchChecks)
   };
 }
 
@@ -1346,6 +1347,80 @@ function lawTests(merge, laws, gen, salt, family) {
 lawTests("VTDays.merge", DAYS_LAWS, genPick, 0, genDaysFamily);
 lawTests("mergeLog", LOG_LAWS, genLogTriple, 1);
 lawTests("mergeBag", BAG_LAWS, genPick, 2, genBagFamily);
+
+/* —— The pitch checks a bag carries (js/pitch-check.js), merged by mergeChecks —— */
+
+// The rules, written from the stated contract and not from the code: a check is kept once by its id, and of two
+// copies of one id the one whose canonical text sorts last; newest first, a moment's checks by id; without
+// js/pitch-check.js the newest 24, with it its tidy(): the newest 12, or the newest 11 and the oldest check with an
+// outcome when that one is older than all of them.
+const checkSort = (x, y) => Date.parse(y.at) - Date.parse(x.at) || (x.id < y.id ? -1 : x.id > y.id ? 1 : 0);
+function uniqueChecks(entries) {
+  const byId = new Map();
+  for (const e of list(entries)) {
+    const ok = e && typeof e.id === "string" && !Number.isNaN(Date.parse(e.at)) && Array.isArray(e.trials);
+    if (ok && (!byId.has(e.id) || canon(e) > canon(byId.get(e.id)))) byId.set(e.id, e);
+  }
+  return [...byId.values()].sort(checkSort);
+}
+function oracleChecks(entries) {
+  return uniqueChecks(entries).slice(0, 24);
+}
+function oracleTidy(entries) {
+  const all = uniqueChecks(entries);
+  if (all.length <= 12) return all;
+  const base = all.filter((c) => c.summary && c.summary.valid).pop();
+  const kept = all.slice(0, 12);
+  return base && !kept.includes(base) ? kept.slice(0, 11).concat(base) : kept;
+}
+
+// A check is made once with its id and its moment (js/pitch-check.js makeRecord): copies of one id differ only in
+// what was kept of it (its trials, its outcome). Ids share moments, so the order within a moment is drawn too, and a
+// pool of 40 now and then takes the union past both caps.
+const genCheckTriple = (r) => ({
+  pool: r.array(1, r.bool(0.15) ? 40 : 12, () => [r.int(0, 30), r.int(0, 2), r.int(0, 1)]),
+  sides: [0, 1, 2].map(() => r.array(0, 14, () => r.int(0, 39)))
+});
+const checkOf = (p) => {
+  const k = int(list(p)[0], 0, 30);
+  const trials = Array.from({ length: int(list(p)[1], 0, 2) }, (_, i) => ({ target: 60 + i, cents: 10 * i }));
+  return { id: `pc-${k}`, at: new Date(Date.UTC(2026, 7, 1 + (k % 9), k % 2)).toISOString(), trials, summary: { valid: int(list(p)[2], 0, 1) === 1 } };
+};
+function checksOf(t, i) {
+  const pool = list(obj(t).pool);
+  return pool.length ? list(list(obj(t).sides)[i]).map((j) => checkOf(pool[int(j, 0, 99) % pool.length])) : [];
+}
+
+/** The laws of the checks' merge on a page with or without js/pitch-check.js, against that page's rule. */
+function checkLaws(w, rule, label) {
+  const bag = (pcs) => ({ v: 1, profileId: "default", progress: {}, reviews: [], holdLogs: [], pitchChecks: pcs });
+  const M = (x, y) => w.win.VTSync.mergeBag(bag(x), bag(y)).pitchChecks;
+  const sides = (t) => [0, 1, 2].map((i) => checksOf(t, i));
+  return {
+    commutative: (t) => {
+      const [a, b] = sides(t);
+      return same(`${label}: mergeBag(a, b) against mergeBag(b, a)`, M(a, b), M(b, a));
+    },
+    associative: (t) => {
+      const [a, b, c] = sides(t);
+      return same(`${label}: mergeBag(mergeBag(a, b), c) against mergeBag(a, mergeBag(b, c))`, M(M(a, b), c), M(a, M(b, c)));
+    },
+    idempotent: (t) => {
+      const [a, b] = sides(t);
+      const m = M(a, b);
+      return all(same(`${label}: mergeBag(a, a) against the rule`, M(a, a), rule(a)), same(`${label}: mergeBag(m, m) against m`, M(m, m), m));
+    },
+    "no lost check": (t) => {
+      const [a, b] = sides(t);
+      const m = M(a, b);
+      const lost = rule([...a, ...b]).filter((c) => !m.some((k) => canon(k) === canon(c)));
+      return lost.length ? `${label}: the rule keeps checks the merge dropped: ${canon(lost)}` : true;
+    }
+  };
+}
+
+lawTests("mergeBag's pitch checks (page without js/pitch-check.js)", checkLaws(loadWindow(THIS_BUILD), oracleChecks, "cap 24"), genCheckTriple, 3);
+lawTests("mergeBag's pitch checks (page with js/pitch-check.js)", checkLaws(loadWindow([source("../../js/pitch-check.js"), ...THIS_BUILD]), oracleTidy, "tidy"), genCheckTriple, 4);
 
 /* —— The counterexamples found, pinned —— */
 

@@ -127,6 +127,9 @@ async function boot(page, { days = null, lang = "es", now = NOW, person = false,
         osc.connect(g);
         g.connect(dest);
         osc.start();
+        // Silent while the take hears the room before a loop, as it asks (js/noise-guard.js), with the piano out of
+        // the microphone (earphones): the check passes and the loop plays along, as every take here is heard
+        window.VTNoiseGuard?.bleed?.on?.((status) => (g.gain.value = status === "checking" ? 0 : 0.05));
         return dest.stream;
       }
       if (!navigator.mediaDevices) Object.defineProperty(navigator, "mediaDevices", { value: {}, configurable: true });
@@ -242,6 +245,19 @@ const heard = (page) =>
     pianoOn: !!document.querySelector("#chk-auto-piano")?.checked
   }));
 
+/**
+ * Before a loop under the microphone the live take first hears the room: a 1 s note while the learner is silent
+ * (js/noise-guard.js, docs/75). The loop, and the frames the take may count, follow it, so a take is watched once
+ * no check is under way. Bounded on the page's clock, and says so when it is not over.
+ */
+async function roomHeard(page, label) {
+  for (let ms = 0; ms < 4000; ms += 100) {
+    if ((await page.evaluate(() => window.VTNoiseGuard?.bleed?.status)) !== "checking") return;
+    await page.clock.runFor(100);
+  }
+  throw new Error(`${label}: the room's check before the loop was still under way 4 s of the page's clock after Start`);
+}
+
 /** Seconds left on the live take's clock. */
 const secondsLeft = (page) => page.evaluate(() => (window.VTApp.getState().timer.endAt - performance.now()) / 1000);
 
@@ -316,6 +332,7 @@ function readFrames() {
  * take's end.
  */
 async function hears(page, label, { mic = true, end = false } = {}) {
+  await roomHeard(page, label);
   const now = await heard(page);
   if (now.pianoOn && LOOPS.has(now.id)) {
     expect(now.loop, `${label}: the reference progression loops, as it does for the whole take`).toBe(true);

@@ -158,6 +158,27 @@ test("check: a Stop in the middle leaves it unchecked and concludes nothing", as
   assert.equal(c.g.reason, "stopped");
 });
 
+// The take is live through the check, so the piano can be stopped while its
+// note sounds (Stop piano, Auto unticked). The microphone then hears a room
+// with no piano in it: judged, that passes as clear and the loop would play
+// along with the learner. Wrong: a cut check judged like a whole one (NG34).
+test("check: a note cut by a piano Stop is not judged; the same silent room with the note whole is clear", async () => {
+  const silentRoom = () => ({ rms: 0.0005, rawFreq: null });
+  let stoppedAt = null;
+  const c = checkWith((t) => {
+    if (stoppedAt == null && t >= 1000 + CHECK.baseSec * 1000 + 200) stoppedAt = t;
+    return silentRoom();
+  });
+  const res = await c.g.check({ piano: c.piano, freqs: [hzOf(A3)], cut: () => stoppedAt != null });
+  assert.equal(res, null, "a cut check concludes nothing");
+  assert.deepEqual({ status: c.g.status, reason: c.g.reason, result: c.g.result }, { status: "unchecked", reason: "stopped", result: null });
+  assert.equal(c.g.wantsTurns(), true, "the room stays unknown: any loop after it plays in turns");
+  // Control: nothing cut, the same frames are judged
+  const whole = checkWith(silentRoom);
+  const ok = await whole.g.check({ piano: whole.piano, freqs: [hzOf(A3)], cut: () => false });
+  assert.equal(ok.verdict, "clear");
+});
+
 test("check: nothing to play, or no piano context, is unsure, not clear", async () => {
   const g = createBleedGuard({ wait: async () => {} });
   assert.equal(await g.check({ piano: { ctx: null, playNote() {} }, freqs: [220] }), null);

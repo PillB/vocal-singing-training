@@ -40,9 +40,10 @@ function entryProblems(t, values) {
  * @param {object} ropa The records.
  * @param {string[]} tables The tables schema.js creates.
  * @param {string[]} erased The tables DELETE /v1/me empties (erasure.js ERASED_TABLES).
- * @param {string} privacyHtml The privacy page, which must name every recipient.
+ * @param {string} privacyHtml The privacy page, which must name every recipient that receives data.
+ * @param {{[key: string]: string}} [config] wrangler.toml's values a recipient's `when` is read against.
  */
-export function ropaProblems(ropa, tables, erased, privacyHtml) {
+export function ropaProblems(ropa, tables, erased, privacyHtml, config = {}) {
   const out = [];
   const listed = ropa.tables.map((t) => t.table);
   for (const t of tables) if (!listed.includes(t)) out.push(`${t} is created by schema.js but missing from the records of processing`);
@@ -54,8 +55,35 @@ export function ropaProblems(ropa, tables, erased, privacyHtml) {
     const entry = ropa.tables.find((x) => x.table === t);
     if (entry && !["erased", "anonymous"].includes(entry.onErasure)) out.push(`${t} is emptied by DELETE /v1/me but the records say ${entry.onErasure}`);
   }
-  for (const r of ropa.recipients) if (!privacyHtml.includes(r.who.split(" (")[0])) out.push(`${r.who} receives data but privacy.html never names it`);
+  out.push(...recipientProblems(ropa.recipients, privacyHtml, config));
   return out;
+}
+
+/**
+ * The privacy page against the recipients. One with `when` (an email provider
+ * that EMAIL_PROVIDER picks) receives data only while every value it names is
+ * set in wrangler.toml: the page names it then, and naming it otherwise lists a
+ * company that receives nothing (docs/40-GO-LIVE-GATE.md step 7, GDPR art.
+ * 13(1)(e), Ley 29733 art. 18). tests/rt2-p2-privacy-recipients.spec.js checks
+ * the same rule on the rendered page, sentence by sentence.
+ */
+export function recipientProblems(recipients, privacyHtml, config = {}) {
+  const out = [];
+  for (const r of recipients) {
+    const name = r.who.split(" (")[0];
+    const on = !r.when || Object.entries(r.when).every(([k, v]) => String(config[k] || "").trim().toLowerCase() === v);
+    const named = privacyHtml.includes(name);
+    if (on && !named) out.push(`${r.who} receives data but privacy.html never names it`);
+    if (!on && named) out.push(`${r.who} receives nothing while ${Object.keys(r.when).join(", ")} is off, but privacy.html names it`);
+  }
+  return out;
+}
+
+/** The values a recipient's `when` can name, as workers/entitlements/wrangler.toml sets them. */
+export function workerConfig(toml = read("workers/entitlements/wrangler.toml")) {
+  const m = /^EMAIL_PROVIDER\s*=\s*"([^"]*)"/m.exec(toml);
+  if (!m) throw new Error("wrangler.toml has no EMAIL_PROVIDER line; qa/launch/ropa.mjs needs updating");
+  return { EMAIL_PROVIDER: m[1].trim().toLowerCase() };
 }
 
 /** The records as a markdown table. */
@@ -81,7 +109,7 @@ export function docBlock(md) {
 
 /** The shipped files, checked. */
 export function shippedProblems() {
-  return ropaProblems(JSON.parse(read("data/privacy/ropa.v1.json")), schemaTables(), ERASED_TABLES, read("privacy.html"));
+  return ropaProblems(JSON.parse(read("data/privacy/ropa.v1.json")), schemaTables(), ERASED_TABLES, read("privacy.html"), workerConfig());
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

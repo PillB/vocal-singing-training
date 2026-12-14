@@ -329,3 +329,28 @@ test("every exercise id in the catalog passes the lesson events' id rule, on the
   // Control: the rule is not "anything": a drifted id is caught
   assert.deepEqual(wireOf(A, "lesson_start", { exerciseId: "s37_new_lesson" }), {});
 });
+
+test("props are judged as they arrive through JSON on every path: an id-only event, a listed key, app_open's open keys", () => {
+  // The worker reads the body through JSON, so the browser must judge what JSON sends, not what was raised: an id
+  // with its own toJSON arrives as its string, a NaN as null, a date as its ISO text. Phase 2's list read the props
+  // through JSON a second time, and each reading then hid the other from every test (mutant PW7 survived), so the
+  // filter reads them once, in wireEvent. This case holds that one reading on all three paths.
+  const { A } = loadAnalytics();
+  const id = { toJSON: () => "s29-m-scale" };
+  const day = new Date(Date.UTC(2026, 11, 14));
+  const raised = [
+    ["lesson_complete", { exerciseId: id }, { exerciseId: "s29-m-scale" }],
+    ["practice_start", { exerciseId: id, mode: Number.NaN }, { exerciseId: "s29-m-scale", mode: null }],
+    ["app_open", { day, x_loop_home: id }, { day: "2026-12-14T00:00:00.000Z", x_loop_home: "s29-m-scale" }]
+  ];
+  for (const [name, props, sent] of raised) {
+    assert.deepEqual(wireOf(A, name, props), sent, name);
+    assert.deepEqual(keptBy(name, JSON.parse(JSON.stringify(props))), sent, `${name}: the worker keeps the same`);
+  }
+  // Control: the same source without its one JSON reading judges the objects as raised, and every case differs:
+  // the id and the date are dropped as objects, and the NaN is not a null
+  const ONE_READING = "    props = viaJson(props);\n";
+  assert.equal(readFileSync("js/analytics.js", "utf8").split(ONE_READING).length, 2, "control: the reading's line is where this control expects it");
+  const unread = loadAnalytics(undefined, (src) => src.replace(ONE_READING, "")).A;
+  for (const [name, props, sent] of raised) assert.notDeepEqual(unread.wireEvent(name, props).props, sent, `control, ${name}`);
+});

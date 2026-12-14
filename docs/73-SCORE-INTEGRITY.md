@@ -204,6 +204,33 @@ Local, Chromium from Playwright's pinned build (1.61.1), 2026-12-14.
   (`score-integrity`, `finish-rating`, `class-lessons`, `noise-bleed`,
   `audio-regression`, `exercise-viz-dynamics`, `exercise-viz-resonance`)
   113 of 113; `scoring` 13 of 13 killed (10.9 s each).
+- On the merge with #108's head `b1bbf67` (groups 3 and 4 plus mic
+  honesty), `e9ea0c7`: lint green; `test:core` 3,475 tests, 3,425 pass,
+  0 fail, 50 TODOs; mutants `coaching` 18 of 18, `noise` 33 of 33,
+  `scoring` 13 of 13, `noiseui` 10 of 10. Browser rerun of 58 specs
+  (1,082 tests): 1,040 pass, 42 fail. One is a load flake that passes
+  alone (`focus-not-obscured`); every other failure sampled also fails on
+  `b1bbf67` alone and passes on #82's `fdb367a`, so it comes with mic
+  honesty: a Start that never goes live under the test clock
+  (`practice-hidden-time`, `learner-flows` FLOW-10, four `marketing-claims`
+  journeys, `production-contracts`, `voice-path`, `ab-events`). Reported
+  to that branch; listed in the project file
+  `plans/score-integrity-e9ea0c7-browser-failures.md`.
+- On the merge with #108's fixed head `7b2e9da` (Start goes live at once
+  again; the pitch picture no longer scores the piano's turn, Codex's
+  finding on this PR): lint green; `test:core` 3,482 tests, 3,432 pass,
+  0 fail, 50 TODOs; mutants `coaching` 18 of 18, `noise` 34 of 34,
+  `scoring` 13 of 13, `noiseui` 20 of 20, `lessonsui-kit-tail` 41 of 41 (LK31 among them);
+  the ten specs that held the 42 failures plus `score-integrity`,
+  `finish-rating` and `class-lessons`, 179 of 179.
+- `lessonsui` 32 of 32 and `lessonsui-kit-tail` 40 of 41 killed, run on
+  `4f15506` because their baselines include `practice-hidden-time`. #67's
+  LK31 survived: this round's guard in `setMicRating` (no estimate over a
+  mode's measure) covers its case, so its test could no longer tell. The
+  s9 test now has a second take the mode measured nothing in, where the
+  game's 1.5 s in tune must still leave accuracy and precision unrated;
+  LK31 turns it red (checked by hand on the head: `accuracy: "5"` and
+  `precision: "2"` saved as the game's).
 - Found by the runs and fixed: the copy gate caught "Saved, not rated" (an
   "X, not Y" tail); SCB1's test title had changed, so its baseline was red;
   SCB12 survived (nothing repainted an unrated slider), so a test of a
@@ -269,7 +296,7 @@ These are Chromium checks, not a fresh human, Safari or device sign-off.
 
 ## Remaining gates
 
-- Hosted CI on the merged head.
+- Hosted CI on the merged head (pushed with `[skip ci]` for the merge train).
 - A measured MDC for this score, from test-retest takes, to replace the 1.0
   floor.
 - Whether `hold_5` / `hold_10` and s1's "+1–2 seconds" copy should go too.

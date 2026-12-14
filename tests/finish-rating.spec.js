@@ -882,6 +882,20 @@ test.describe("Rating: where a 1–5 rating came from", () => {
     // Wrong (before): { accuracy: "2", precision: "2" }, the mode's measure replaced by the game's at every save
     expect(take.metrics).toMatchObject({ accuracy: "4", precision: "5" });
     expect(take.ratedBy).toEqual({ accuracy: "mode", precision: "mode" });
+
+    // Take 2, in which the mode measured nothing: the game's second and a half, in tune, still never rates a
+    // pitch match's own skills. Only the mode measures them, so with no measure they stay unrated.
+    await take20(page);
+    expect(await feedGame(page, 1500, 0)).toBe(1500);
+    await page.locator("#btn-practice-stop").click();
+    await page.locator('.rate-btn[data-feel="hard"]').click();
+    await page.clock.runFor(300);
+    const second = await newest(page, "s9-pitch-match");
+    expect(second.takes).toBe(2);
+    // Wrong: { accuracy: "5", precision: "2" } saved as the game's, an estimate where only the mode measures
+    expect(second.metrics).toMatchObject({ accuracy: "", precision: "" });
+    expect(second.ratedBy.accuracy).toBeUndefined();
+    expect(second.ratedBy.precision).toBeUndefined();
   });
 
   test("the pitch game's reading is an estimate only from a second of voice heard", async ({ page }) => {

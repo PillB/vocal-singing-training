@@ -184,9 +184,11 @@
        * Play `freqs` (the loop's first note, or its chord) held for one
        * second at `velocity` on `piano`, after a moment of the room, and
        * judge what the microphone heard. `gain` is the MIC gain now.
-       * Resolves with the verdict, or null when reset() came first.
+       * Resolves with the verdict, or null when reset() came first, or when
+       * `cut()` says the piano was stopped meanwhile: a note cut short heard
+       * nothing, and would pass the room as clear.
        */
-      async check({ piano, freqs, velocity = 0.55, gain = null } = {}) {
+      async check({ piano, freqs, velocity = 0.55, gain = null, cut = null } = {}) {
         const token = ++g._token;
         const ctx = piano && piano.ctx;
         const list = (freqs || []).filter((f) => f > 0);
@@ -203,6 +205,11 @@
         await wait(rec.endAt - t0 + 30);
         if (token !== g._token) return null;
         g._rec = null;
+        if (cut && cut()) {
+          g.result = null;
+          g._set("unchecked", "stopped");
+          return null;
+        }
         const targets = list.map((f) => 69 + 12 * Math.log2(f / 440));
         const res = Object.assign(judgeBleed({ base: rec.base, note: rec.note, targets }), { gain, frames: rec.note.length });
         g.result = res;

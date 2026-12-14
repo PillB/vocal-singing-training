@@ -305,7 +305,7 @@ async function watchPiano(page, holdAt = 0) {
         return held(real.resume);
       }
       const s = st();
-      if (!(s.practiceStarting && s.practice.running) || ++seen !== n) return real.resume();
+      if (!((s.practiceStarting || s.practiceLive) && s.practice.running) || ++seen !== n) return real.resume();
       return held(real.resume);
     };
   }, holdAt);
@@ -351,7 +351,9 @@ const SILENT_AFTER_STOP = { played: [], chords: 0, loop: false, voices: 0, live:
 // Reviews of the startPractice split: a Start replaced while iOS held its piano went on asking for sound for the
 // rest of its piano step (about 10 s on a held session), so its chord loop, or a fallback note, played under the
 // next take and set that take's targets. The chord drill's piano step waits four times: its own resume, the
-// sound's, the progression's and the piano's before it plays (dropped at the Stop).
+// sound's, the progression's and the piano's before it plays (dropped at the Stop). The take now goes live as the
+// room's check begins (docs/75), so the fourth, the piano's own before the loop's first pass, comes in the live take
+// once the room was heard: the waits are counted from Start until the loop plays, live or not.
 for (const nth of [1, 2, 3, 4]) {
   test(`a chord drill's Start replaced at wait ${nth} of its piano step plays nothing after the Stop`, async ({ page }) => {
     test.setTimeout(60000);

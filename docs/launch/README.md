@@ -42,17 +42,28 @@ the worker's own unit tests, which a deliberate change edits with it. The
 mutants live in the claims set of `qa/mutate.mjs` until that file is split per
 set.
 
-## Phase 2, after the payment queue lands
+## Phase 2: privacy and launch safety (14 December 2026)
 
-Waits for PRs #72 to #75 and the deploy thread, because they add tables:
+Built once PRs #72 to #75 had landed, then merged with main on 14 December.
 
-1. `DELETE /v1/me` over every table in `schema.js`, with a scan that finds 0
-   rows for the account afterwards, except tables the records of processing
-   keep by law.
-2. A record of processing activities checked against `schema.js`: a table
-   missing from it turns a test red.
-3. A server-side allowlist of event properties.
-4. The minimum age of 14 in both languages (counsel's question 8), with a
-   test that fails on "13 años".
-5. An incident runbook with the 48-hour clocks (DS 016-2024-JUS art. 34;
-   counsel's question 11).
+| File | What it is | Who acts on it |
+|---|---|---|
+| [06-RECORDS-OF-PROCESSING.md](06-RECORDS-OF-PROCESSING.md) | What each of the worker's 32 tables keeps, why, for how long and who else receives it; how `DELETE /v1/me` erases an account and its three refusals | Counsel (questions 10 and 12); Pablo builds the button |
+| [07-INCIDENT-RUNBOOK.md](07-INCIDENT-RUNBOOK.md) | The 48-hour clocks of DS 016-2024-JUS arts. 34 to 36, the first hour, every secret and how to rotate it, the processors, and a record template | Pablo, on the day; counsel (question 11) |
+
+| Test | What turns it red | Mutants |
+|---|---|---|
+| `workers/entitlements/test/erasure.test.mjs` | After `DELETE /v1/me`, any row in any table SQLite holds that names the person (id, email in any case, Google subject, browser id, checkout reference, HMAC) other than the licence id in a table kept by law; the other person losing a row; erasure without the email typed back, for an operator, or while a subscription renews; the browser's events or voice label left behind when its id was sent | DP1 to DP5, DP16 |
+| `tests/node/ropa.test.mjs` | A table in `schema.js` missing from the records, or listed and gone; a table marked deleted that the erasure skips, or emptied and marked kept; a table kept with no law; a recipient `privacy.html` does not name; the doc's table going stale | DP6, DP7 |
+| `tests/node/minimum-age.test.mjs` | "13 años", "13 or older" or a reworded age on the terms, privacy page, home page or `js/i18n.js` | DP8, DP9 |
+| `tests/node/event-props.test.mjs` | A key the site sends with an event that the worker's list drops, a listed key nothing sends, a send call the scan cannot read, the browser's list differing from the worker's, a voice label the calibration turns away after the cut | DP10, DP11, DP13 to DP15, DP17 |
+| `tests/node/analytics-wire.test.mjs` | The props that leave the browser differing from the ones the worker keeps, for any event | DP12 |
+| `tests/node/incident-runbook.test.mjs` | A clock that is not 48 hours to the ANPD and to the people, or not counted from knowing; a secret in `wrangler.toml` with no rotation row, or a row for one that is gone; a recipient in the records with no processor row | RB1 to RB3 |
+
+When main was merged in, two of these caught real drift at once. The voice
+finder had added `finder_label` and a `via` key, which the event list would
+have dropped; every voice label would have been turned away. It had also added
+two tables, which the records did not have.
+
+Not built yet: the "delete my account" button in the account panel. It needs
+a confirmation screen in both languages and a new script in the page bundles.

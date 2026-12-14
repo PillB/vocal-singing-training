@@ -28,6 +28,7 @@ import "./progress-race.test.mjs";
 import "./cost.test.mjs";
 import "./google.test.mjs";
 import "./email.test.mjs";
+import "./erasure.test.mjs";
 import "./api.test.mjs";
 import "./stats.test.mjs";
 import "./events.test.mjs";

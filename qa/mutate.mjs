@@ -1610,7 +1610,7 @@ export const MUTANTS = {
     ["B44 the report dialog's fields are under 16px, so an iPhone zooms into them", "js/reports.js", "\n  font-size:max(16px,1rem);color:inherit;", "\n  color:inherit;", ["tests/reports.spec.js"]],
     ["B45 the privacy page's list of what a report keeps leaves out the time zone", "privacy.html", "        <strong>zona horaria</strong> (solo la diferencia con UTC), si tu navegador\n", "        si tu navegador\n", ["tests/reports.spec.js"]],
     ["B46 the privacy page names Stripe, which no market sells on, instead of Creem", "privacy.html", "        país, <strong>Creem</strong> (Armitage", "        país, <strong>Stripe</strong> (Armitage", ["tests/node/privacy-rails.test.mjs"]],
-    ["B47 the terms say \"Haces falta tener 13 años\"", "terms.html", "Hace falta tener 13 años", "Haces falta tener 13 años", ["tests/terms-page.spec.js"]],
+    ["B47 the terms say \"Haces falta tener 14 años\"", "terms.html", "Hace falta tener 14 años", "Haces falta tener 14 años", ["tests/terms-page.spec.js"]],
     // The accessibility pass on the merge: what a keyboard and a screen reader got from the report dialog.
     ["B48 a screen reader is not told the report was saved, or its reference", "js/reports.js", "    announce(`${t(\"thanksTitle\")}. ${reference}`);\n", "", ["tests/reports.spec.js"]],
     ["B49 a screen reader is not told why the report was not saved", "js/reports.js", "    announce(`${t(\"failTitle\")}. ${failureText(res)}`);\n", "", ["tests/reports.spec.js"]],
@@ -2187,7 +2187,7 @@ export const MUTANTS = {
     ["WS5 a dispute of an already-refunded payment moves the reversal the record holds to the dispute's date, so month one refunded, then disputed, then the renewal rolling the period answers 402 ending at the dispute, not at the refund (since round 8 license.js reads the time the period's own buyer's money went back from the record's list, so the Creem test of round 7 no longer reaches it)", "workers/entitlements/src/store.js", "    && paymentId === record.periodPaymentId\n    && record.reversedPaymentId !== record.periodPaymentId;", "    && paymentId === record.periodPaymentId;", "workers/entitlements/test/refund-evidence.test.mjs", "^VG-100, Stripe, (?:D1|KV): month one refunded, then disputed, then the renewal rolls the period: 402 ending at the refund, not at the dispute, in all 6 orders$"],
     ["WS6 a period a payment restored after a deletion is not written to ended:, so an older copy's write loses it", "workers/entitlements/src/store.js", "  if ((update.terminal && !stale) || restored || capped || (ended && isReversal(update))) {", "  if ((update.terminal && !stale) || capped || (ended && isReversal(update))) {", "workers/entitlements/test/split-store.test.mjs"],
     ["WRT1 POST to /v1/me/progress is answered 405: the route table takes only PUT as a write, so a POST save is lost", "workers/entitlements/src/api.js", "      PUT: withoutUrl(handlePutProgress),\n      POST: withoutUrl(handlePutProgress),\n", "      PUT: withoutUrl(handlePutProgress),\n", "workers/entitlements/test/split-routes.test.mjs"],
-    ["WRT2 a refused method on /v1/me is told GET only, though POST works too", "workers/entitlements/src/api.js", "[\"/v1/me\", accountRoute(\"GET, POST\", {", "[\"/v1/me\", accountRoute(\"GET\", {", "workers/entitlements/test/split-routes.test.mjs"],
+    ["WRT2 a refused method on /v1/me is told GET only, though POST and DELETE work too", "workers/entitlements/src/api.js", "[\"/v1/me\", accountRoute(\"GET, POST, DELETE\", {", "[\"/v1/me\", accountRoute(\"GET\", {", "workers/entitlements/test/split-routes.test.mjs"],
     ["WRT3 a refused method on /v1/me/progress is told GET, PUT only: DELETE is dropped from its allow", "workers/entitlements/src/api.js", "accountRoute(\"GET, PUT, DELETE\", {", "accountRoute(\"GET, PUT\", {", "workers/entitlements/test/split-routes.test.mjs"],
     ["RG3 the progress UPDATE loses its rev = ?5 compare-and-swap: two devices writing from the same revision both win", "workers/entitlements/src/progress.js", "       WHERE account_id = ?1 AND profile_id = ?2 AND rev = ?5`", "       WHERE account_id = ?1 AND profile_id = ?2`", "workers/entitlements/test/progress-race.test.mjs"],
     // The Pro dialog's plan card, split out of a map callback of complexity 29 in the merge of #26.
@@ -3635,6 +3635,37 @@ MUTANTS.claims.push(...[
   ["OF23 the log takes a yes at S/ 14.90 from someone who said yes at S/ 19.90", "qa/launch/outreach-report.mjs", "if (row.yes_at_price_on && row.yes_at_lower_on) out.push(", "if (false) out.push(", OUTREACH],
   ["OF24 docs/41's newest row records another option than the offer file", "docs/41-PRO-VS-FREE.md", "| 2026-12-07 | A (prices only", "| 2026-12-07 | B (prices only", OFFER],
   ["OF25 the price check's bar is loosened so S/ 14.90 wins on a few yeses", "data/launch/outreach-bar.v1.json", '"bar": 0.2678,', '"bar": 0.1,', OUTREACH]
+].map(([name, file, from, to, spec]) => ({ name, file, from, to, cmd: node([spec]) })));
+
+// Launch phase 2 (docs/launch/06 and 07): DELETE /v1/me over every table, the records of processing held to
+// schema.js, the minimum age of 14, and the per-event prop list at the worker and on the wire. Light Node tests too.
+const ERASURE = "workers/entitlements/test/erasure.test.mjs";
+const ROPA = "tests/node/ropa.test.mjs";
+const AGE = "tests/node/minimum-age.test.mjs";
+const EVENT_PROPS_TEST = "tests/node/event-props.test.mjs";
+const WIRE_TEST = "tests/node/analytics-wire.test.mjs";
+const RUNBOOK_TEST = "tests/node/incident-runbook.test.mjs";
+MUTANTS.claims.push(...[
+  ["DP1 DELETE /v1/me leaves the account's saved progress behind", "workers/entitlements/src/erasure.js", '  ["progress", "DELETE FROM progress WHERE account_id = ?1", ["id"]],\n', "", ERASURE],
+  ["DP2 DELETE /v1/me forgets a report sent signed out with the account's email as its contact", "workers/entitlements/src/erasure.js", '"DELETE FROM reports WHERE account_id = ?1 OR lower(trim(contact)) = ?2"', '"DELETE FROM reports WHERE account_id = ?1 OR contact = ?2"', ERASURE],
+  ["DP3 DELETE /v1/me erases without the account's email typed back", "workers/entitlements/src/erasure.js", "  if (normalizeEmail(body && body.confirm) !== account.email_normalized) {", "  if (false) {", ERASURE],
+  ["DP4 DELETE /v1/me erases an account whose subscription still renews", "workers/entitlements/src/erasure.js", "  if (open) {", "  if (false) {", ERASURE],
+  ["DP5 DELETE /v1/me keeps the browser's anonymous events when it is asked to forget them", "workers/entitlements/src/erasure.js", "  if (cid) {\n    statements.push(", "  if (false) {\n    statements.push(", ERASURE],
+  ["DP6 a table created by schema.js and missing from the records of processing passes", "qa/launch/ropa.mjs", "  for (const t of tables) if (!listed.includes(t)) out.push(", "  for (const t of tables) if (false) out.push(", ROPA],
+  ["DP7 a table kept after erasure needs no law that requires it", "qa/launch/ropa.mjs", '  if (t.onErasure === "kept_by_law" && !String(t.law || "").trim()) out.push(', "  if (false) out.push(", ROPA],
+  ["DP8 the Spanish terms go back to 13 years", "terms.html", "Hace falta tener 14 años o más", "Hace falta tener 13 años o más", AGE],
+  ["DP9 the English terms go back to 13 years", "terms.html", "You need to be 14 or older", "You need to be 13 or older", AGE],
+  ["DP10 the worker keeps any key an event arrives with", "workers/entitlements/src/events.js", "    if (keys.includes(key) || (name === REASSERT_EVENT && REASSERT_RE.test(key))) {", "    if (true) {", EVENT_PROPS_TEST],
+  ["DP11 any event may carry x_ keys, not only app_open", "workers/entitlements/src/events.js", "    if (keys.includes(key) || (name === REASSERT_EVENT && REASSERT_RE.test(key))) {", "    if (keys.includes(key) || REASSERT_RE.test(key)) {", EVENT_PROPS_TEST],
+  ["DP12 the browser sends every key again, listed or not", "js/analytics.js", "    props = wireListed(name, wireIdOnly(name, props));", "    props = wireIdOnly(name, props);", WIRE_TEST],
+  ["DP13 the worker lists a key nothing sends, widening what a post can store", "workers/entitlements/src/events.js", '  ["practice_recorded", ["exerciseId", "source", "durationSec", "structured", "micro", "firstOfDay"]],', '  ["practice_recorded", ["exerciseId", "source", "durationSec", "structured", "micro", "firstOfDay", "f0"]],', EVENT_PROPS_TEST],
+  ["DP14 a later change sends a key the list lacks, and it is lost without a sound", "js/daily-loop.js", 'track("milestone", { n })', 'track("milestone", { n, streak: n })', EVENT_PROPS_TEST],
+  ["DP15 the browser's list drops a key the worker keeps", "js/analytics.js", 'practice_start: "exerciseId mode micro"', 'practice_start: "exerciseId mode"', EVENT_PROPS_TEST],
+  ["DP16 DELETE /v1/me with the browser id leaves the voice-type label it sent", "workers/entitlements/src/erasure.js", "forgetLabel(db, cid), markChanged(", 'db.prepare("SELECT 1"), markChanged(', ERASURE],
+  ["DP17 the worker's list drops the voice test's duration, so the calibration turns every label away as too fast", "workers/entitlements/src/events.js", '["type", "src", "when", "low", "high", "center", "speak", "brk", "ms", "pick"]', '["type", "src", "when", "low", "high", "center", "speak", "brk", "pick"]', EVENT_PROPS_TEST],
+  ["RB1 the runbook gives the ANPD 72 hours (the GDPR's clock) instead of 48", "docs/launch/07-INCIDENT-RUNBOOK.md", "| Tell the ANPD | 48 hours |", "| Tell the ANPD | 72 hours |", RUNBOOK_TEST],
+  ["RB2 a secret wrangler.toml asks for has no rotation row", "docs/launch/07-INCIDENT-RUNBOOK.md", "| `EVENTS_IP_KEY` | the per-address buckets of the events route | Rotate freely. Only today's rate-limit buckets reset. |\n", "", RUNBOOK_TEST],
+  ["RB3 an email sender in the records of processing has no processor row", "docs/launch/07-INCIDENT-RUNBOOK.md", "| MailerSend | as above, when it is the sender | As above. |\n", "", RUNBOOK_TEST]
 ].map(([name, file, from, to, spec]) => ({ name, file, from, to, cmd: node([spec]) })));
 
 const LESSON_FILES = [LESSON_0, LESSON_1, LESSON_2, LESSON_3, LESSON_4, LESSON_5, LESSON_6];

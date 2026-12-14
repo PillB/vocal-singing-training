@@ -1915,3 +1915,44 @@ Verified three claims of the Workers/D1 audit against the code. All three held. 
 ## 2026-12-11 — Learner copy style gate
 
 Pablo asked that learner copy follow the writing rules and avoid AI-writing giveaways (staccato runs, "not X but Y"). AGENTS.md gains a "Learner copy" section (agent.md points to it), and `qa/check-copy-style.mjs` parses the copy files with espree and flags the contrast frame (EN and ES), "it's not about" and runs of three or more sentences of at most three words. The 97 existing hits are listed in `qa/copy-style-baseline.json`, which only shrinks. Trade-offs: pattern matching misses the rule-of-three list, intensifiers and headline wording, which the AGENTS.md rule leaves to review; "X, no Y" in Spanish is flagged only with an article after "no", so "sin tarjeta, no hace falta cuenta" (absence) is not taken for a contrast; a legitimate contrast in new copy has to be reworded. Tests: `tests/node/copy-style.test.mjs` (each shape and its near miss, staccato boundary, parser skips comments, repository against baseline, planted and fixed controls). Mutants COPY1–COPY4 killed.
+
+## 2026-12-14 — Launch phase 2: account erasure, records of processing, event-property list, age 14, incident runbook
+
+**Preamble.** Brief section 2, phase 2 (docs/launch/README.md). Routes compared: for erasure, (a) a cascade of
+foreign keys, rejected because D1 tables here carry no `ON DELETE CASCADE` and the payment tables must keep the licence
+id by law; (b) one `db.batch` of explicit statements per table, chosen, checked by an oracle that reads every table
+SQLite holds. For event props, (a) a global key list, rejected because one event's key (an effort, a score) would be
+allowed on every event; (b) a list per event at the worker only, rejected because the browser would still send what the
+worker drops, which the third red team showed is how a contour leaves; (c) the same list per event at the worker and on
+the wire, chosen, held to the call sites by an AST scan. Expected to fail: tests that encoded "DELETE /v1/me is
+refused" and wire tests that compared the browser with the generic rules alone.
+
+**Change.** `DELETE /v1/me` (workers/entitlements/src/erasure.js) erases every row that names the account in one batch,
+and the browser's events, exposures and voice label when it sends its id; it refuses without the email typed back,
+for an operator, and while a subscription renews. `data/privacy/ropa.v1.json` records all 32 tables and 8 recipients;
+`privacy.html` now names the sign-in email sender (es, en). Terms ask for 14 years in both languages.
+`EVENT_PROPS` (worker) and `WIRE_PROPS` (js/analytics.js) keep, per event, only the keys js/ sends.
+`docs/launch/07-INCIDENT-RUNBOOK.md` gives the DS 016-2024-JUS art. 34 to 36 clocks, the first hour, a rotation row
+per secret and a row per processor.
+
+**Retrospective: what failed and why.** (1) Three worker tests and two mutants still encoded the old routes and age
+(`DELETE /v1/me` refused, "13 años"): the phase 2 commit 8b92140 had been run against its own tests only. Fixed by
+re-anchoring, and `erasure.test.mjs` was not imported by `test/index.mjs`, which config.test caught. (2) Merging
+main eb55f1a: the voice finder had added `finder_label` (ten keys) and `via` on three events. The event-props test
+turned red at once; without it every voice label would have been dropped at the worker and refused by the calibration
+as `type`/`no_range`. The same merge added `voice_labels` and `voice_calibration`, which the records test caught.
+Shared cause: lists typed by hand that describe code elsewhere. Every such list in this change now has a test reading
+its source (schema.js, the send calls, wrangler.toml, the ROPA recipients). Simulated drift: a key planted at a call
+site, a listed key nothing sends, a new table, a new secret, a new processor, a 72-hour clock; each turns its test red.
+
+**Trade-offs.** A new key reaches the table only once the worker is deployed with it, as a new event name already
+does; the page is published first, so for that window the key is dropped and not counted (no ingest counter yet). Values
+are still judged by the generic rules per key: an `exerciseId` slot on `practice_start` would keep a short dotted list.
+The runbook takes the cautious reading of art. 34.1 until counsel answers question 11, and names two possible ANPD
+channels because their status is unclear (El Peruano, 27 March 2026). The account panel has no delete button yet.
+
+**Tests.** erasure (7), ropa (6), minimum-age (4), event-props (6), analytics-wire (8, four rewritten), incident-runbook
+(5), worker events (2 updated), api and split-routes (`PUT /v1/me` now the refused method). Mutants DP1 to DP17 and
+RB1 to RB3 (claims set), LE1, LE3, B47 and WRT2 re-anchored: claims 67 of 67, lessons 211 of 211 killed. The page does
+not call `DELETE /v1/me` yet, so the deployed worker serves the live page unchanged; the browser's new list sends a
+subset of what it sent, which the deployed worker accepts.

@@ -7109,6 +7109,13 @@ body .app-header {
   max-height: calc(100% - var(--rail-h, 6rem) - 1rem);
   overflow-y: auto;
 }
+/* The sound paused (audio-recovery.js): its banner and "Restore sound" are
+   the one thing to do, and neither card means anything while no piano
+   sounds. They wait under it, however the banner was raised. */
+#sound-blocked:not([hidden]) ~ #bleed-note,
+#sound-blocked:not([hidden]) ~ #ios-hear {
+  display: none;
+}
 /* "Prepara tu espacio": one folded line at the top of "Pasos y consejos" until it is opened */
 .space-guide > summary {
   min-height: var(--min-tap);

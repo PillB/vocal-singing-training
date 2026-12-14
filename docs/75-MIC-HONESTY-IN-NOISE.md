@@ -38,7 +38,9 @@ noise"; critic gaps 5 and 8, noise plan steps 1 and 4). Code:
   sensitivity or a louder chord does not cross it). Until a check passes,
   every loop plays **in turns** (the piano, then as long a silence), and a
   frame earns credit only when no piano note or its 0.3 s tail is in it.
-  Trade-offs: 1.7 s at the first Start of each loop exercise; in turns the
+  Trade-offs: the loop starts 1.7 s after Start at each loop exercise (the
+  take is live and its clock runs through the check, as it runs through a
+  reference note; its frames earn nothing then); in turns the
   learner sings after the piano, not with it (a different skill: recall, not
   accompaniment); a phone volume raised after a passed check is invisible to
   a page (the guide asks for half volume or less); the check plays the first
@@ -68,13 +70,16 @@ first take with a new microphone; the verdict then holds for that microphone.
   exercise, a Stop during a check, and *Comprobar de nuevo*. A passed check
   that lapses mid-loop stops the loop, checks again and restarts it.
 - **Turns** (`js/piano.js` `playProgression({ turns })`): each chord or note
-  is followed by an equal silence; `isSounding()` in turns answers from each
-  scheduled note's own span. The chord picture (`pzChord.sched`) lays each
+  is followed by an equal silence; `soundsNow()` answers from each
+  scheduled note's own span, so the silences are the learner's
+  (`isSounding()` keeps main's meaning: from the first note to the last). The chord picture (`pzChord.sched`) lays each
   event out over both halves.
 - **The frame the take may count** (`app.js heardFrame`): while a loop's
   piano can be in the microphone and no check has passed, the frame's pitch
   and sound are taken out before the mode, the highway and its game see it;
-  the level meter still reads the microphone. A hold the engine logged while
+  the level meter still reads the microphone. The pitch picture is told so
+  (`pushFrame(…, { pianoTurn })`): a frame with no pitch otherwise falls back
+  to the engine's own reading, which would be the piano's. A hold the engine logged while
   the piano sounded into it is not saved (`holdHadPiano`). Reference notes
   without a loop are unchanged (their modes already wait for the piano).
 - **Processed input** (`inputProcessingOf`): reasons `agc`, `ns`,
@@ -150,21 +155,30 @@ narrow ones (they are at 48 kHz).
 
 ## Tests and mutants
 
-- Node: `noise-guard` (18), `input-processing` (15), `resonance-band` (3),
+- Node: `noise-guard` (19), `input-processing` (15), `resonance-band` (3),
   `narrowband-calibration` (3), `noise-copy` (3), `chord-turns` (2). Set
-  `noise` in `qa/mutate.mjs`: 33 mutants, 33 killed (2.7 s each locally; its
+  `noise` in `qa/mutate.mjs`: 34 mutants, 34 killed (2.7 s each locally; its
   own CI job, since in the contracts step it took that step's estimate to
   12.8 of 25 minutes),
   one per processing flag, per loudness mode, per check rule, per band rule,
   the restored `sr < 16000` guard, the chord cockpit's layout in turns, and
-  the five found merging main (below).
-- Browser: `tests/noise-bleed.spec.js` (14). Set `noiseui`: the frame not
+  the five found merging main (below), and a check judged on a note a
+  piano Stop cut short (NG34).
+- Browser: `tests/noise-bleed.spec.js` (17). Set `noiseui`: the frame not
   taken out, no check, no turns, the note never shown, a hold the piano
   sounded into going to the hold history, the loop playing the options read
   before the check, the guide opening inside a folded card, the iPhone
-  question and the note open together, the folded note over the menus, and
-  an open card reaching the bottom rail. 10 mutants, 10 killed (15 s each
-  locally).
+  question and the note open together, the folded note over the menus, an
+  open card reaching the bottom rail, Start going live only after the check,
+  a changed option's loop or a ▶ pass playing over the check's note, and the
+  iPhone question opening during the check, either side of the hand-off
+  that keeps a taken-out frame off the pitch picture, and the check's own
+  frames let through while no loop plays yet, and the room's note over the
+  sound-paused banner, an option hot-applied during the check answering
+  before its loop sounds, the Start's older loop playing instead of the
+  newer one, and the deferred loop playing after a piano Stop. 20 mutants
+  (NGU6, the loop read before the check, retired: that code is gone and
+  NGU12 and NGU20 cover the same promise), 20 killed (13 s each locally).
 - Moved from the browser set to Node: the chord picture laid out without the
   turn and the chord lost as the loop goes into turns both survived the
   browser run. The on-pitch voice follows the app's own target, so it lands
@@ -207,6 +221,38 @@ narrow ones (they are at 48 kHz).
    bumped. Both mutant sets are in CI (`noise` in contracts, `noiseui` in
    the browser matrix).
 
+## Red-team passes (round 2: the check inside a live take)
+
+1. **Malformed and adversarial input.** A learner who sings through the
+   check in a noisy room: the check is `unsure`, the loop plays in turns,
+   and the seconds before the verdict hold nothing (0 ms voiced at the
+   verdict, test; NGU17). The fake microphone that sang through the check
+   in `marketing-claims` was itself the adversary: it made the loop play in
+   turns, by design.
+2. **State, races, interruptions.** A mode changed during the check: its
+   loop is the one that plays, once, after the note (NGU19, NGU20). A ▶
+   pass during the check: it plays once the room was heard, and as without
+   a check it replaces the loop that waited. Stop piano during the check:
+   nothing plays after it and the cut note is not judged (NGU21, NG34). The
+   retry and re-check buttons stop the piano before they ask for a loop, so
+   their own request is not cut by their own Stop; retry is refused while
+   a check runs. Residual, on the safe side: a Stop and a new loop within
+   the same 1.7 s leaves the room unchecked, so that loop plays in turns
+   until the next loop checks again; nothing earns credit while it does.
+3. **Accessibility and occlusion.** The iPhone question no longer opens over
+   the note that asks for silence (NGU14); the note and the question wait
+   under the sound-paused banner, whose "Restore sound" is the one thing to
+   do then (NGU18, at 320×568, 568×320 and 844×390).
+4. **Numerical and scientific.** The early answer is given to Start alone,
+   so "applied" means heard for every other caller; the practice clock
+   starts at Start as on main, and the 1.7 s of the check count as practice
+   time with no score, the same as the piano's turns.
+5. **Integration, CI.** No new dependency or inline script. Every test this
+   round added turns red on its mutant (above); MK79 and MK83, the Start
+   timing set's, were re-anchored to the new code and still turn red. The
+   full Chromium suite ran on the fix and on `fdb367a` as its control
+   (below).
+
 ## Shared-path regressions found by the focused suites
 
 Six browser tests that pass on main failed here; each was a real effect of
@@ -214,10 +260,139 @@ the change, not a flake (rerun alone, same result):
 
 - A loop now starts after the 1 s check, so tests that pressed Start and
   sang or hot-applied an option 250–400 ms later met the check. The shared
-  voice helper now sings once the take is live (a learner who keeps the
-  silence the check asks for), and the hot-apply test waits for the loop.
-  The product side of the same finding: options chosen during the check
-  were dropped (fixed above).
+  voice helper now sings once the take is live and the check is over (a
+  learner who keeps the silence the check asks for), and the hot-apply test
+  waits for the loop. The product side of the same finding: options chosen
+  during the check were dropped (fixed above).
+- **Start went live only after the check** (reported by the score-integrity
+  thread on #108 after merging it: `ab-events` "first_win is sent at all").
+  Observed root cause: Start awaited the whole sound start, and the loop's
+  sound now awaited the 1.7 s check, so `practiceLive` stayed false through
+  it. Tests that time a take from Start on the page's clock (`page.clock`)
+  jumped the clock during the check and timed almost no practice, or with a
+  paused clock never saw the take go live. Front-run on Chromium before the
+  fix: 42 more tests in 6 specs failed the same way (`practice-hidden-time`
+  QA-77/79/86/92/96 and the rate ladder, `learner-flows` FLOW-10,
+  `class2-journey`, `marketing-claims` ×4, `production-contracts:37`,
+  `usage-calendar:109`); all pass on the base `fdb367a`. Routes compared:
+  *A (selected)* keep main's contract, Start goes live at once, and run the
+  check inside the live take (its frames are already taken out while it
+  runs); *B* keep the delay and teach every test helper to wait, rejected:
+  it moves the practice clock's start for every learner and every caller
+  that reads `practiceLive`, and the 42 tests are the contract, not a
+  harness detail. Fix: `playLoopAndSee` answers as the check's note is
+  scheduled (`loopTurns`'s `onCheck`) and the loop follows on its own; a
+  loop hot-applied during the check, and a ▶ pass, wait for it
+  (`bleedCheckOver`), so nothing plays over the note the room is judged on.
+  Found in review of the fix: the iPhone question, asked as the take goes
+  live, would now open during the check, hide the note that asks for
+  silence and invite an answer over the check's note; it is asked once the
+  check is over, with the loop playing (NGU14). The merge train asked what
+  happens to the seconds sung before the verdict now that the take is live
+  through the check: they are taken out like the piano's (`pianoTakenOut`
+  holds every frame while the status is `checking`). The sing-through test
+  now reads the take as the verdict lands, in a noisy room with the voice
+  from the first frame: the picture's voiced time is 0 ms (1613 ms with
+  NGU17, which lets the check's frames through while no loop plays), no
+  hold, no note. The mode's hold is 0 either way, since it has no target
+  before the loop's first chord, so the picture is the reading that turns
+  red.
+  `marketing-claims` asserted the loop the instant the take was live and
+  its fake microphone sang through the check (so the loop played in turns
+  and the mode was handed silence in the piano's turns, by design): its
+  fake microphone now keeps the check's silence, and its `hears` waits for
+  the check before it asserts the loop. NGU11–14 and the re-anchored MK79,
+  MK83 and NGU6 turn the new tests red.
+- **The room's note over the sound-paused banner** (#104's CI on
+  `b1bbf67`: three `safari-mobile-recovery` tests that pass on main). The
+  note took the stage's card place with the iPhone question, one at a
+  time, but the banner was left out: at 320×568 and 568×320 its buttons
+  sat under the banner, and with the stage scrolled under the header the
+  note's text lay over "Restore sound". Without a fix two tests fail every
+  run and the third 3 of 3 here. While the sound is paused the banner is
+  the one thing to do and no piano sounds, so the note and the iPhone
+  card wait under it, in CSS, however the banner was raised (a test sets
+  its `hidden` directly). The noise-bleed card test now raises the banner
+  over the note (NGU18).
+- **The full Chromium run on the fix (`668c490`): 2850 passed, 14
+  skipped, 9 failed** (54 min). Three were the banner above. One,
+  `rt2-p2-privacy-recipients:105`, fails the same way on the base `fdb367a`
+  (the privacy page named an email provider `wrangler.toml` leaves off) and
+  passes once #82's head `9b91ec79` is merged in, which fixes it: not this
+  change. Five were this change, all where the check now runs inside a live
+  take (`audio-regression:226`, `full-journey:199`, and three
+  `safari-mobile-recovery` tests at :354, :490 and :529). Observed root
+  causes, one per path:
+  - An option changed during the check (`_hotApplyPromise`) took the early
+    answer meant for Start and reported "applied" as the check's note was
+    scheduled, 1.7 s before its loop sounded; a caller that then read the
+    loop saw none. Only a Start takes the early answer now
+    (`state.practiceStarting`); a hot-apply settles when its loop sounds
+    (NGU19).
+  - The Start's loop and the hot-applied one both waited for the check and
+    both played after it, the older last, so the loop played the mode the
+    learner had just changed away from. Without a check a newer request
+    replaces the older loop at once; now only the newest request plays
+    after the check (`state.loopAsks`, NGU20).
+  - A piano Stop (Stop piano, Auto unticked) during the check stopped the
+    note, but the loop waiting for the verdict played after it anyway, and
+    the check judged a room from a note cut short: silence after the Stop
+    reads as a clear room. The deferred loop now yields to a Stop
+    (`VTPiano._stopGen`, NGU21), and a check whose note was cut is not
+    judged: the room goes back to unchecked ("stopped"), so the next loop
+    checks again (`cut`, NG34; the same silent room with the note whole is
+    clear).
+  - The test at :354 counted the drill's four piano waits only while Start
+    was still starting. The fourth, the piano's own before the loop's first
+    pass, now comes in the live take after the check (route A above), so
+    the counter never reached 4 and the test held nothing: it now counts
+    from Start until the loop plays, live or not. Its assertion (nothing
+    plays after the Stop) is unchanged.
+  Routes compared for the first three: *(selected)* keep Start's early
+  answer for Start alone and make every later request settle on its own
+  sound; *rejected*: give every caller the early answer and teach the tests
+  to wait for the loop, since "applied" would then not mean "heard", and a
+  learner who changes the mode during the check would hear the old one.
+  All five pass on the fix, with the 17 noise-bleed tests.
+  Two of the new tests then failed on a busy machine (the full suite
+  running beside them): the press sent by the test after it saw the check
+  begin (▶, Stop piano) landed after the check's 1.7 s, 2 runs in 12, and
+  their controls said so. The press now comes from the page's own timer
+  200 ms into the check, which falls before the check's end; 16 of 16 under
+  the same load, and NGU13 and NGU21 still turn them red.
+- **The full Chromium run on the round 2 fix (`c225a1b`): 2859 passed, 14
+  skipped, 1 failed** (55.8 min, 3 workers). The one,
+  `class-safety:86` (Clase 2's control, step 4's rating still hidden after
+  three Next presses), did not come back: its spec passed 52 of 52 alone on
+  the fix and 52 of 52 on `fdb367a`, and the test itself 18 of 18 at 6
+  workers on each. It failed at 18:45, while 4 more browsers of mine ran
+  beside the suite's 3. Its root cause is not verified; the lesson has no
+  chord loop (`noProgression`), so no room check runs in it.
+- **Boot and Start time** (asked by the merge train: across group 5's links
+  each exercise booted about 14 % slower than on `fdb367a`, and
+  `phone-fit:474`, every pitch exercise in English on an iPhone mini, ended
+  at 239.5 s of its 240 s on macOS in #104's run, which ran round 1's
+  `b1bbf67`). Timed here one at a time, 1 worker, nothing else running,
+  twice each: the fix 19.1 s and 18.5 s, `fdb367a` 18.9 s and 18.5 s,
+  round 1 24.2 s and 24.3 s (+30 %). The cost was round 1's Start, which
+  waited for the 1.7 s check before the take went live in every exercise
+  with a loop, and the test waits for live at each one; round 2 removes it.
+  `noise-guard.js` adds 16 KB to the core bundle (902 to 918 KB); within the
+  runs' spread it costs nothing measurable, so no lazy load is needed.
+- **The pitch picture scored the piano** (found by Codex reviewing #111,
+  traced by the score-integrity thread). `pianoTakenOut` handed the picture
+  frames with no pitch, but `pushFrame` scores the engine's own reading
+  (`_scoreableExternalPitch` → `scoringPitch`, so a grace-held label never
+  earns a point), and that reading was the piano's. With nobody singing and
+  the piano at −50 dBFS, the picture counted 7.7 s voiced in 16 on s2 and
+  5.9 s on s13, drew the piano as the learner's line and ticked its game;
+  the estimate it saves from 1 s voiced could rate a take. Front-run: no
+  other code reads the engine's pitch behind the take (`scoringPitch` has
+  one caller; the range adapter and the modes read the frame). Fix: the
+  take tells `pushFrame` the frame was taken out, and it scores nothing;
+  every other frame keeps the grace-hold rule. Tests: the picture voiced on
+  at most 2 % of a silent run (s2, s13), and more than 3 s for a voice on
+  the note in its turns; NGU15 and NGU16 break each side alone.
 - The resonance voices (`qa/voices/resonance.js`) left 4.5–7 kHz 96 dB
   under 0.3–4 kHz, darker than the 8 kHz call path; the probe called them
   narrowband and hid the vowels. Real singers read −41 to −21 dB. The
@@ -281,6 +456,41 @@ the change, not a flake (rerun alone, same result):
 4. **English.** "Listen / Your turn", "Check again", "Set up your space":
    nothing truncated at either width; the guide's five lines read as the
    Spanish ones.
+
+Round 2 (the check inside a live take), on the fix, s2 with the piano in
+the microphone, each in three states: during the check, after it, and with
+the sound-paused banner raised. Start was reached as a learner would, by
+scrolling just far enough to see it.
+
+1. **Desktop 1280×800.** During the check the header says "En vivo" and the
+   clock runs while the note asks for a moment of silence: the count-in
+   pattern, nothing contradicts it. After it, the turns note. With the
+   banner, only "Reactivar sonido" shows over the stage.
+2. **Phone 390×844 and 320×568 (English).** The check's note sits under the
+   header, above the chord menus, with Stop in view below it; the iPhone
+   card does not open during the check. Found on the way, in the harness,
+   not the app: Playwright's own click on Start at 320×568, sent while the
+   exercise was still laying out, scrolled the page to its end and left the
+   note above the viewport; a learner's scroll to Start leaves it in view.
+3. **200 % zoom (640×400 CSS px).** The note covers the top rail's chips
+   for the 1.7 s of the check, as the microphone notice does; Stop and the
+   prompt line stay in view; no horizontal scroll.
+4. **English.** "Quiet for a moment: checking whether the microphone hears
+   the piano." wraps to three lines at 320 px with nothing cut.
+
+   Found, not fixed in this round: during the check the tuning corner
+   (`#hud-acc`) says "centrado" with nobody singing. It is main's own: a
+   readout with no target reads a silence as 0 cents, and its corner skips
+   the "nothing heard yet" rule the long readout has, so a hold (s1) says
+   "centrado" from Start on main too, measured in both. The check makes it
+   visible for 1.7 s at every chord loop's Start, under a note that asks for
+   silence. Routes: a fix inside `updatePitchStatsLabel` (complexity 102,
+   a legacy exception) makes it an edited function that must come under 15,
+   a refactor of the whole readout; clearing `nearest` before the first
+   voice changes the label from "Nota" to "Objetivo" too. Neither belongs
+   in the Start fix the merge waits on; it is a follow-up with its own test
+   (silence reads "—" in the check and in a hold; a voice in the centre of
+   its note still reads "centrado").
 
 ## Remaining gates (unverified until done)
 

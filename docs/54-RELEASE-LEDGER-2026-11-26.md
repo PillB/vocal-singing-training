@@ -2008,6 +2008,52 @@ stop the piano on Next only while isSounding says it plays, and the
 note-by-note answer this branch had given it said "silent" in a gap of a
 demo, so the rest played into the next step. isSounding is main's again;
 the bleed check asks a new soundsNow (NG32, NG33). Fixed, 16 of 16.
+Then the score-integrity thread merged #108 and ab-events' "first_win is
+sent at all" failed. Observed root cause: Start awaited the loop's sound,
+which now awaited the 1.7 s check, so the take went live only after it.
+Tests that time a take from Start on the page's clock jumped the clock
+during the check, or never saw the take go live. Front-run before the fix:
+42 more tests in 6 specs failed the same way, all passing on fdb367a. My
+focused set had not run those specs, which is how it reached a merge. The
+take goes live at Start again; the check runs inside it (its frames were
+already taken out), and the loop, a loop hot-applied then, or a ▶ pass
+waits for it (NGU11 to NGU13; NGU6, MK79 and MK83 re-anchored). The
+iPhone question, asked as the take goes live, would have opened over the
+check's "silence" note; it waits for the check now (NGU14). Codex, on
+#111, found the pitch picture still scored the piano: frames handed to it
+with no pitch made it ask the engine for its own reading (7.7 s of 16
+voiced on s2 with nobody singing). The take now tells it which frames it
+took out (NGU15, NGU16). Asked by the merge train: a voice sung through
+the check in a noisy room holds nothing as the verdict lands (the picture
+0 ms voiced; 1613 ms with NGU17, the check's frames let through).
+#104's CI found the room's note over the sound-paused banner, its text over
+"Restore sound" (three safari-mobile-recovery tests that pass on main); the
+note and the iPhone card now wait under the banner (NGU18).
+marketing-claims' fake microphone now keeps the check's silence, and its
+`hears` waits for the check before it asserts the loop.
+The full Chromium run on that fix (668c490): 2850 passed, 14 skipped, 9
+failed. Three were the banner. One (rt2-p2-privacy-recipients:105) fails
+the same way on fdb367a and passes with #82's 9b91ec79 merged in. Five
+were this change, where the check runs inside a live take: an option
+changed during the check took Start's early answer and reported
+"applied" 1.7 s before its loop sounded (only Start takes it now, NGU19);
+the Start's loop and the newer hot-applied one both played after the
+check, the older last (only the newest request plays now, NGU20); and a
+piano Stop during the check was followed by the loop anyway, with the
+room judged on the cut note, whose silence reads as clear (the loop
+yields to the Stop, NGU21, and a cut check goes back to unchecked, NG34).
+The safari test at :354 counted the drill's piano waits only while Start
+was starting; the fourth now comes in the live take, so it counts until
+the loop plays. NGU6 is retired: its code is gone, and NGU12 and NGU20
+cover its promise.
+The full run on the round 2 fix (c225a1b): 2859 passed, 14 skipped, 1
+failed (class-safety:86, not reproduced in 70 runs on the fix and 70 on
+fdb367a; it failed while 4 more of my browsers ran beside the suite).
+Two new tests pressed ▶ and Stop piano too late under that load (2 in
+12); the page now presses on its own timer inside the check. The merge
+train's slow boot was round 1's Start waiting for the check:
+phone-fit:474 took 24.2 and 24.3 s on b1bbf67, 19.1 and 18.5 s on the
+fix, 18.9 and 18.5 s on fdb367a.
 
 Aesthetic passes found two more problems, both now fixed and tested. On a
 phone, the iPhone question covered Stop and opened together with the note;
@@ -2020,9 +2066,10 @@ Local results:
 - 12 focused browser spec files after that merge (noise, resonance, audio
   regression, every class lesson): 152 pass, 0 fail, 0 skipped; earlier,
   28 files: 353 pass.
-- Set `noise`: 33/33 mutants killed (2.7 s each).
-- Set `noiseui`: 10/10 mutants killed (17 s each).
-- Set `lint`: every mutant killed, L88 (the noise job) included.
+- Set `noise`: 34/34 mutants killed (1.75 s each).
+- Set `noiseui`: 20/20 mutants killed (13 s each).
+- Set `promises-time-2`: 15/15 killed, with MK79 and MK83 re-anchored.
+- Set `lint`: 146/146 killed, L88 (the noise job) included.
 - Lint and complexity pass, and the baseline shrank.
 
 Unverified gates: the level at the ear and real bleed on Pablo's phones
@@ -2308,6 +2355,22 @@ killed, and IJ21 killed again. One more failure in that run, "the sound-paused b
 the banner's place in a single frame while `js/audio-recovery.js` re-places it a frame after a rail resizes, and
 neither file is touched here, so it is left to its owner with this note.
 
+**Two boot mutants that survived on the group's head, and a retry that missed (fixed).** The first-run thread found
+D96 and D116 surviving `tryMutant` on #103's head ab67db0. D96 (bindTour starts the tour with an open still waiting)
+was masked by this change's own second guard: `js/tour.js` refuses while `data-runtime-loading` is set, so bindTour's
+`!openPending` matters only when the runtime comes inside the tour's 600 ms wait. A new browser test stills the page's
+clock (Playwright `page.clock`), lets the runtime come and draw the exercise, then moves the clock: no tour; its control,
+on the home with the same clock, opens the tour. D116 (`settled()` at once) passed because the test let the runtime in
+before the page loaded, so it had come before the idle callback ran; the test now holds the runtime past that callback
+and finds no report request until it comes. While checking these, "a runtime that fails to arrive … the next open asks
+again" missed 4 of 96 repeats on the group's head (0 of 48 on main and on this branch alone). Root cause, from the
+requests and console: the runtime's prefetch, still waiting for an idle moment, fired after the failed open and asked
+again on the failing line; the next open joined that request and failed with it. `js/runtime-loader.js` now skips a
+prefetch once any load has started (the open brought the bundle, or failed and said so, and the next open asks again);
+96 of 96 after. Tests: a browser test that runs the page's idle callbacks by hand after the failed open, and two Node
+tests (the late prefetch asks for nothing; control: a prefetch with no open before it still fetches). Mutants D124 and
+RL11 (the guard removed) killed; D96 and D116 killed; the boot set run on the group's head with these changes.
+
 ## 2026-12-14 — Score integrity: the numbers a learner sees (gap 6)
 
 Screen: score card, details form ("Más detalles"), History, coach focus and
@@ -2377,7 +2440,11 @@ the 41 real failures also failing on `b1bbf67` alone and passing on
 mic honesty). `lessonsui` 32/32 and `lessonsui-kit-tail` 40/41 on
 `4f15506`: #67's LK31 survived behind the wider `setMicRating` guard, and
 a new s9 second-take case (the mode measured nothing, the game heard
-1.5 s) turns it red. Hosted CI not yet run on the merged head.
+1.5 s) turns it red. After merging #108's fix `7b2e9da`: lint green,
+`test:core` 3,432 of 3,482, 0 fail; `coaching` 18/18, `noise` 34/34,
+`scoring` 13/13, `noiseui` 20/20, `lessonsui-kit-tail` 41/41 (LK31 among them); the ten
+specs that held the 42 failures plus this round's three, 179 of 179.
+Hosted CI not yet run on the merged head.
 
 Red team (five lenses, docs/73): malformed stored kinds and feel keys;
 re-rate, refused-tap and second-take interruptions; an unrated slider showed

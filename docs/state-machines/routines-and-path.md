@@ -1399,7 +1399,7 @@ inventory's scenario must find a labelled row for `breath:5`, and the other trac
   (`js/daily-loop.js:950-954`). Harmless.
 - **Sessions goal met, day goal not** (R8 against R4). Not harmless: SM-PTH-01.
 - **Fallback badge list** (R8). `achievements()` builds the old grid, `goal_week` included, only when `VTPath` is
-  missing (`js/value-pulse.js:346-363`); `index.html` loads `js/voice-path.js` (`index.html:1426`), so it is
+  missing (`js/value-pulse.js:346-363`); the page runs `js/voice-path.js` (`qa/bundles.json:66`, the core bundle), so it is
   unreachable there. Harmless dead code.
 - **Legacy stage states** (P1). Written only by the pre-merge builds 622052a and d8206e9, never on main, so the
   migration is effectively dormant in production. Harmless, except that it is the one writer that breaks the wait

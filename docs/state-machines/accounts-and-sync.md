@@ -949,7 +949,7 @@ using the site past the session's fixed 90-day end. (Before QA-88 two more ways 
 `admin.html`, and letting `guide.html` be the first page to meet a revoked session. Since QA-95 a refused session leads
 here on purpose for one licence, on every page: a paid licence no account brought stays, signed out, until the buyer's
 next sign-in links it, because a refusal is not a sign-out (VG-88).) Reload `index.html`. The header says "Entrar" and
-Pro is on: `license.js` (`index.html:1420`) verifies the stored token before `account.js` (`index.html:1439`) finds no
+Pro is on: `license.js` (`qa/bundles.json:43`) verifies the stored token before `account.js` (`qa/bundles.json:57`) finds no
 session and so installs no refresher (`js/account.js:1434-1445`). A trial clears at the first load 24 hours after it was
 issued, because `/v1/license` answers 404 for a `grant_` id (`workers/entitlements/src/index.js:558-559`). A paid
 licence is re-issued by id for as long as the subscription runs (`:561-566`), so on a shared computer the next person
@@ -1021,8 +1021,9 @@ tab, the same read every page load already makes.
 
 **SM-ACC-06. `license.js` can clear a trial licence before `account.js` is ready.** A signed-in trial or gift holder
 (token subject `grant_` plus 22 characters) opens `index.html` with a token at least 24 hours old. `license.js`
-(`index.html:1384`) finishes its WebCrypto check while the parser still waits on one of the 14 scripts before
-`account.js` (`index.html:1403`). `needsRefresh` calls `refresh()` with no refresher installed
+(`qa/bundles.json:43`) finishes its WebCrypto check while the parser still waits on one of the 14 scripts before
+`account.js` (`qa/bundles.json:57`). (Found when they were separate scripts. Since main's core bundle they run in one
+script with no parser wait between them, so this race is unverified until reproduced again; 2026-12-14.) `needsRefresh` calls `refresh()` with no refresher installed
 (`js/license.js:319`, `:423-425`), which posts the bare id to `/v1/license` (`:333`). The worker answers 404 on the
 id's shape alone (`workers/entitlements/src/index.js:558-559`), and `clear()` removes `vt_license_v1`
 (`js/license.js:342-344`). The learner sees Free until `/v1/me` answers (up to 15 s), for the whole visit if it

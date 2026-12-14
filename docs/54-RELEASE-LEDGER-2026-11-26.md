@@ -2194,3 +2194,19 @@ killed, and IJ21 killed again. One more failure in that run, "the sound-paused b
 320×568" (`tests/safari-mobile-recovery.spec.js`), passed 24 of 24 repeats under four workers on its own; it reads
 the banner's place in a single frame while `js/audio-recovery.js` re-places it a frame after a rail resizes, and
 neither file is touched here, so it is left to its owner with this note.
+
+**Two boot mutants that survived on the group's head, and a retry that missed (fixed).** The first-run thread found
+D96 and D116 surviving `tryMutant` on #103's head ab67db0. D96 (bindTour starts the tour with an open still waiting)
+was masked by this change's own second guard: `js/tour.js` refuses while `data-runtime-loading` is set, so bindTour's
+`!openPending` matters only when the runtime comes inside the tour's 600 ms wait. A new browser test stills the page's
+clock (Playwright `page.clock`), lets the runtime come and draw the exercise, then moves the clock: no tour; its control,
+on the home with the same clock, opens the tour. D116 (`settled()` at once) passed because the test let the runtime in
+before the page loaded, so it had come before the idle callback ran; the test now holds the runtime past that callback
+and finds no report request until it comes. While checking these, "a runtime that fails to arrive … the next open asks
+again" missed 4 of 96 repeats on the group's head (0 of 48 on main and on this branch alone). Root cause, from the
+requests and console: the runtime's prefetch, still waiting for an idle moment, fired after the failed open and asked
+again on the failing line; the next open joined that request and failed with it. `js/runtime-loader.js` now skips a
+prefetch once any load has started (the open brought the bundle, or failed and said so, and the next open asks again);
+96 of 96 after. Tests: a browser test that runs the page's idle callbacks by hand after the failed open, and two Node
+tests (the late prefetch asks for nothing; control: a prefetch with no open before it still fetches). Mutants D124 and
+RL11 (the guard removed) killed; D96 and D116 killed; the boot set run on the group's head with these changes.

@@ -32,7 +32,8 @@ export const OFF_MATCH_MIN = 0.9;
 function captureInvalid(r) {
   const a = r.method?.alignment;
   if (!a) return null;
-  if (a.offMinR >= OFF_MATCH_MIN) return null;
+  if (a.offMinR >= OFF_MATCH_MIN && !a.offFailed) return null;
+  if (a.offMinR == null || a.offFailed) return `capture check: ${a.offFailed || "every"} unsuppressed take${a.offFailed === 1 ? "" : "s"} of the clean recordings never held, so the capture path is unverified; capture again before judging`;
   return `capture check: an unsuppressed take of a clean recording matched its file at r ${Number(a.offMinR).toFixed(2)}, under ${OFF_MATCH_MIN}; capture again before judging`;
 }
 

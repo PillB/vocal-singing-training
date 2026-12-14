@@ -366,6 +366,9 @@ async function main() {
 
 const median = (a) => [...a].sort((x, y) => x - y)[Math.floor(a.length / 2)];
 
+/** The lowest of a list, or null when it is empty (Math.min of nothing is Infinity, which would pass any floor). */
+export const lowest = (a) => (a.length ? Math.min(...a) : null);
+
 /** Each in-process arm's own delay: the median over the clean test recordings (samples at SR). */
 async function armDelays(transforms, opts) {
   const runs = await runJobs(transforms.map((arm) => ({ id: `delay:${arm}`, kind: "delay", arm, arms: [arm] })), { ...opts, delays: {} });
@@ -428,7 +431,7 @@ async function runBrowser(jobs, results, wavDir, opts) {
     delayMs: median(lagDiff),
     lagDiffMs: { min: Math.min(...lagDiff), max: Math.max(...lagDiff) },
     realTimeFactor: nsRealTimeFactor(cpuOn, cpuOff),
-    alignment: { minR: Math.min(...whole(on).map((x) => x.r)), medianR: median(whole(on).map((x) => x.r)), offMinR: Math.min(...whole(off).map((x) => x.r)), retakes: [...on, ...off].reduce((n, x) => n + x.tries - 1, 0), captures: on.length + off.length, unverified: [...lost] },
+    alignment: { minR: lowest(whole(on).map((x) => x.r)), medianR: median(whole(on).map((x) => x.r)), offMinR: lowest(whole(off).map((x) => x.r)), offFailed: off.length - whole(off).length, retakes: [...on, ...off].reduce((n, x) => n + x.tries - 1, 0), captures: on.length + off.length, unverified: [...lost] },
     settings: whole(on)[0]?.settings
   };
 }

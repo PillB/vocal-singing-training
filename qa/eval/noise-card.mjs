@@ -169,7 +169,7 @@ export function armsTable(report, registry) {
 /** How a browser arm's captures held: takes taken again, recordings set aside, and how well the unsuppressed takes matched their files. */
 export function captureNote(name, al) {
   const aside = al.unverified.length;
-  return `${name}: ${al.captures} takes captured in real time, ${al.retakes} taken again for a slip or a take that did not match its file; ${aside ? `${aside} recording${aside > 1 ? "s" : ""} failed every take and ${aside > 1 ? "are" : "is"} left out of both sides of the pairing` : "none left out"}. The unsuppressed takes of the clean recordings matched their files at r ${al.offMinR.toFixed(3)} or more.`;
+  return `${name}: ${al.captures} takes captured in real time, ${al.retakes} taken again for a slip or a take that did not match its file; ${aside ? `${aside} recording${aside > 1 ? "s" : ""} failed every take and ${aside > 1 ? "are" : "is"} left out of both sides of the pairing` : "none left out"}. ${al.offMinR == null ? "No unsuppressed take of a clean recording held." : `The unsuppressed takes of the clean recordings matched their files at r ${al.offMinR.toFixed(3)} or more.`}`;
 }
 
 /**

@@ -648,6 +648,7 @@ test("the card says how a browser arm's captures held: retakes, recordings left 
   const two = captureNote("Chrome's noise suppression", { captures: 784, retakes: 166, unverified: ["a.wav", "b.wav"], offMinR: 0.99912 });
   assert.equal(two, "Chrome's noise suppression: 784 takes captured in real time, 166 taken again for a slip or a take that did not match its file; 2 recordings failed every take and are left out of both sides of the pairing. The unsuppressed takes of the clean recordings matched their files at r 0.999 or more.");
   assert.match(captureNote("x", { captures: 10, retakes: 0, unverified: [], offMinR: 1 }), /taken again for a slip or a take that did not match its file; none left out\./);
+  assert.match(captureNote("x", { captures: 10, retakes: 9, unverified: [], offMinR: null }), /none left out\. No unsuppressed take of a clean recording held\.$/);
 });
 
 test("Vocadito note files parse to onset, pitch and duration", () => {

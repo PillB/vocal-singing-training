@@ -71,6 +71,11 @@ test("a verdict: go only when every criterion of one use holds; one bound short,
   assert.equal(armVerdict(ns, registry, captured(0.998)).verdict, "go", "captures that match their files: judged by the criteria");
   assert.deepEqual(armVerdict(ns, registry, captured(0.0287)), { verdict: "not judged", failed: ["capture check: an unsuppressed take of a clean recording matched its file at r 0.03, under 0.9; capture again before judging"] });
   assert.equal(armVerdict(ns, registry, captured(undefined)).verdict, "not judged", "no unsuppressed take at all is not a pass");
+  assert.equal(armVerdict(ns, registry, captured(lowest([]))).verdict, "not judged", "every unsuppressed take set aside: the lowest of none is no match, not Infinity");
+  const someFailed = captured(0.998);
+  someFailed.arms["chrome-ns"].method.alignment.offFailed = 2;
+  assert.deepEqual(armVerdict(ns, registry, someFailed).failed, ["capture check: 2 unsuppressed takes of the clean recordings never held, so the capture path is unverified; capture again before judging"]);
+  assert.deepEqual([lowest([0.98, 0.31, 0.5]), lowest([])], [0.31, null]);
   assert.equal(criterionHolds({ x: { lo95: NaN } }, { metric: "x", bound: "lo95", op: ">=", value: 0 }), false);
   // A second tracker passes by either of its uses: as a second opinion alone here
   const pesto = registry.arms.find((a) => a.id === "pesto");
@@ -140,7 +145,7 @@ test("the gate guard reads a branch's changes from its merge base, as a pull req
 /* ---------- the arms' runner (qa/eval/arms), without the packages ---------- */
 
 import { measureDelay, advance, through, workletProcessor, ARM_SR } from "../../qa/eval/arms/runtime.mjs";
-import { armJobs, armEntry, paired, LICENCES, DENOISERS, ARM_SNRS } from "../../qa/eval/arms/run-arms.mjs";
+import { armJobs, armEntry, paired, lowest, LICENCES, DENOISERS, ARM_SNRS } from "../../qa/eval/arms/run-arms.mjs";
 import { integrityOf, npmPackages, fetchArms } from "../../qa/eval/arms/fetch-arms.mjs";
 import { trackCounts } from "../../qa/eval/noise-metrics.mjs";
 

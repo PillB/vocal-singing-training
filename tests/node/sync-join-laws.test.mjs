@@ -1419,8 +1419,8 @@ function checkLaws(w, rule, label) {
   };
 }
 
-lawTests("mergeBag's pitch checks (page without js/pitch-check.js)", checkLaws(loadWindow(THIS_BUILD), oracleChecks, "cap 24"), genCheckTriple, 3);
-lawTests("mergeBag's pitch checks (page with js/pitch-check.js)", checkLaws(loadWindow([source("../../js/pitch-check.js"), ...THIS_BUILD]), oracleTidy, "tidy"), genCheckTriple, 4);
+lawTests("mergeBag's pitch checks (page without js/pitch-check.js)", checkLaws(loadWindow(THIS_BUILD), oracleChecks, "cap 24"), genCheckTriple, 7);
+lawTests("mergeBag's pitch checks (page with js/pitch-check.js)", checkLaws(loadWindow([source("../../js/pitch-check.js"), ...THIS_BUILD]), oracleTidy, "tidy"), genCheckTriple, 8);
 
 /* —— The counterexamples found, pinned —— */
 
@@ -2903,4 +2903,16 @@ test(`VTSync.splitBag: each part of a handover shows what its own person alone s
   t.diagnostic(`${handovers.dayAlone} same-day handovers where a part holds that day alone, ${handovers.unproven} of them a Pro person's part made free on it (M1)`);
   assert.ok(RUNS < 2000 || handovers.dayAlone >= 10, `control: only ${handovers.dayAlone} handovers with a part that holds the day alone`);
   if (res.failure) assert.fail(`a handover's parts are not their people's: ${JSON.stringify(res.failure.minimal)}\n  ${res.failure.detail}`);
+});
+
+// QA-99 round 5, F3, pinned when the merge with group 5 ran the whole syncing mutant set: round 6's draws for M1 moved
+// the generator's stream, and the one handover above that held a spent day of the split day since practised was no
+// longer drawn (SY188 survived on 66f1f80). The case is the law's own at d8ad055, as it shrank it: the owner's steps
+// below (a missed day, the app opened, a take rated late), the newcomer arriving the same day. Wrong behaviour
+// rejected: a spent day of the split day that was since practised still counted as one the owner's bank had to pay,
+// so the owner's part showed that day missed with its rest day still banked (bank 1, streak 1), against the day rested
+// (bank 0, streak 3) for the owner alone.
+test("VTSync.splitBag: each part of a handover keeps a spent day of the split day that was since practised off the owner's bill (F3, pinned)", () => {
+  const h = { owner: { steps: [{ ex: 1 }, {}, { gap: 1, open: true, late: 2 }] }, same: true };
+  assert.equal(handoverHolds(h), true);
 });

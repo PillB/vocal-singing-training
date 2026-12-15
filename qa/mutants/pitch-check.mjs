@@ -4,8 +4,10 @@
  * pzNote*). qa/mutate.mjs runs them as two sets:
  *
  *   pitchcheck    Node: tests/node/pitch-check.test.mjs (measurement, outcome,
- *                 MDC, records) and tests/node/pitch-check-robust.test.mjs
- *                 (slow phones, scoops, vibrato). In DEFAULT_SETS.
+ *                 MDC, records), tests/node/pitch-check-robust.test.mjs
+ *                 (slow phones, scoops, vibrato) and
+ *                 tests/node/pitch-check-short-notes.test.mjs (a pattern
+ *                 note's vibrato fitted out). In DEFAULT_SETS.
  *   pitchcheckui  Chromium: tests/pitch-check.spec.js (no feedback while it
  *                 runs, the app's own sound, a closed check, a slow device) and
  *                 tests/pitch-notes.spec.js (s9 and the scale steps store
@@ -27,6 +29,9 @@ const NODE_TEST = node(["tests/node/pitch-check.test.mjs"]);
 // The robustness sweeps (slow phones, scoops, vibrato): their own file, so a mutant runs only the tests that can catch it
 const ROBUST_TEST = node(["tests/node/pitch-check-robust.test.mjs"]);
 const ROBUST = new Set(["PK21", "PK22", "PK25", "PK26", "PK27", "PK29", "PK30"]);
+// The centre of a short note (the vibrato fit): its own file, a second's run
+const SHORT_TEST = node(["tests/node/pitch-check-short-notes.test.mjs"]);
+const SHORT = new Set(["PK32", "PK33", "PK34", "PK35"]);
 
 export const PITCH_CHECK_MUTANTS = {
   pitchcheck: [
@@ -100,12 +105,24 @@ export const PITCH_CHECK_MUTANTS = {
       "return Math.abs(mid(a.slice(-3)) - mid(b.slice(0, 3)));",
       "return Math.abs(mid(a) - mid(b));"],
     ["PK30 a single note's centre is the plain mean of its central half: a ±100 c vibrato cut mid-cycle leaves it 3-7 c off", PC,
-      "    if (!(total >= TAPER_MIN_MS)) return mean(core.filter(keep));\n",
+      "    if (!(total >= TAPER_MIN_MS)) return shortCentre(core, dts, keep);\n",
       "    return mean(core.filter(keep));\n"],
     ["PK31 the stray filter centres on the median of the central half: a note split evenly between two pitches keeps no reading and is stored 6000 c off", PC,
       "    const mid = sorted[(sorted.length - 1) >> 1];\n",
-      "    const mid = median(core);\n"]
-  ].map(([name, file, from, to]) => ({ name, file, from, to, cmd: ROBUST.has(name.split(" ")[0]) ? ROBUST_TEST : NODE_TEST })).concat(
+      "    const mid = median(core);\n"],
+    ["PK32 a pattern note's centre is the plain mean of 1.4 vibrato cycles: a busy device's uneven frames leave a ±10 c vibrato's note up to 5 c off (the CI failure of 2026-12-15), a ±100 c one's up to 22 c", PC,
+      "    return centre == null ? mean(ms) : centre;\n",
+      "    return mean(ms);\n"],
+    ["PK33 a fit whose best rate is at the edge of the range is taken: a 3 Hz wobble is fitted as a 3.5 Hz vibrato, 3-8 c off its plain mean", PC,
+      "    if (!best || best.k === 0 || best.k === steps) return null;\n",
+      "    if (!best) return null;\n"],
+    ["PK34 the vibrato is fitted through four readings: as many as its unknowns, any centre fits", PC,
+      "const FIT_MIN_READINGS = 6;",
+      "const FIT_MIN_READINGS = 4;"],
+    ["PK35 a reading is timed at the middle of its frame, not its end: on uneven frames the fitted vibrato is out of phase", PC,
+      "      at += dts[i];\n      if (!keep(m)) return;\n      ts.push(at / 1000);\n",
+      "      at += dts[i];\n      if (!keep(m)) return;\n      ts.push((at - dts[i] / 2) / 1000);\n"]
+  ].map(([name, file, from, to]) => ({ name, file, from, to, cmd: SHORT.has(name.split(" ")[0]) ? SHORT_TEST : ROBUST.has(name.split(" ")[0]) ? ROBUST_TEST : NODE_TEST })).concat(
     [
       ["PK18 the Pro tip calls a change inside the bar an improvement", "js/value-pulse.js",
         'if (ch.change === "better") {',

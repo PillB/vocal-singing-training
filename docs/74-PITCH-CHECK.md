@@ -72,10 +72,25 @@ every animation frame of a run).
   time: the leak falls to about A/(πfT(f²T²−1)), and the same 8 phases read
   within 1.3 c (mutant PK30; the test's bound is 2.5 c at any phase). Under
   two vibrato cycles (450 ms, two cycles of a 4.5 Hz vibrato) the taper leaks
-  more than the plain mean, so a pattern note's 300 ms central half keeps the
-  plain mean. Found when main's new detector (December, "read the newest
-  periods") moved the phase at which the old 6 c bound was read and turned it
-  red: the bound had passed by phase, not by design.
+  more than the plain mean. Found when main's new detector (December, "read
+  the newest periods") moved the phase at which the old 6 c bound was read and
+  turned it red: the bound had passed by phase, not by design.
+- **A pattern note's centre** (`shortCentre`, since 2026-12-15). A pattern
+  note's central half is about 260 ms, 1.4 cycles of a 5.5 Hz vibrato; its
+  plain mean is off by up to 2.2 c for a ±10 c vibrato and 22 c for a ±100 c
+  one, and a busy device's uneven frames bunch its readings at one phase and
+  add more. So the vibrato is fitted out: the least-squares centre of
+  c + a·sin(2πft) + b·cos(2πft) through the readings at the times they were
+  read (each frame's end), for the rate f in 3.5–9 Hz that fits best, around
+  the usual 4.5–7 Hz (Prame 1994; Sundberg 1987). A best rate at either end
+  of that range is a slower wobble, a drift or a faster tremor, which 260 ms
+  cannot tell from the centre; those, and a central half under 6 readings (a
+  fit needs more than its four unknowns), keep the plain mean, exactly.
+  Found in CI (run 49461408840, 2026-12-15): a note sung 60 c off was stored
+  at 63.3 c, frames 26 ms on average, the note's full 522 ms voiced and a
+  5 c spread (no leak from the next note). With frames of 17 or 35 ms at
+  random, the browser singer's ±10 c pattern had a note over 3 c in 12 % of
+  draws (up to 5 c); none now, the worst 1.7 c (mutants PK32–PK35).
 - **Octaves.** Samples an octave from the note's own median are folded to it
   (the note's majority octave, not the target's). The error is then folded to
   the nearest octave of the target with the octave kept beside it, so a man
@@ -114,16 +129,16 @@ every animation frame of a run).
 
   | Vibrato | Pattern notes measured | Off by over 25 c | Worst / mean | Single notes, worst |
   |---|---|---|---|---|
-  | ±50 c, 5 Hz | 384/384 | 0 | 11.1 / 5.5 c | 0.9 c |
-  | ±50 c, 6.5 Hz | 384/384 | 0 | 6.2 / 1.9 c | 0.8 c |
-  | ±80 c, 5 Hz | 384/384 | 0 | 18.2 / 8.5 c | 1.1 c |
-  | ±80 c, 6.5 Hz | 384/384 | 0 | 11.6 / 3.7 c | 0.9 c |
-  | ±100 c, 5 Hz | 384/384 | 1 | 28.9 / 10.3 c | 1.3 c |
-  | ±100 c, 6.5 Hz | 384/384 | 4 | 578 / 6.7 c | 0.8 c |
+  | ±50 c, 5 Hz | 384/384 | 0 | 1.6 / 0.4 c | 0.9 c |
+  | ±50 c, 6.5 Hz | 384/384 | 0 | 1.5 / 0.4 c | 0.8 c |
+  | ±80 c, 5 Hz | 384/384 | 0 | 1.9 / 0.4 c | 1.1 c |
+  | ±80 c, 6.5 Hz | 384/384 | 0 | 3.6 / 0.4 c | 0.9 c |
+  | ±100 c, 5 Hz | 384/384 | 0 | 1.7 / 0.4 c | 1.3 c |
+  | ±100 c, 6.5 Hz | 384/384 | 4 | 581 / 2.9 c | 0.8 c |
 
-  What remains on patterns is the mean of 1.5 vibrato cycles in a 0.6 s
-  note's central half: a short note with a wide vibrato has no sharper pitch
-  to give. **Known limit:** a fast ±100 c vibrato (2 semitones peak to peak)
+  With the plain mean of the central half (before 2026-12-15) the pattern
+  notes read 6.2–28.9 c worst and 1.9–10.3 c on average, and one ±100 c,
+  5 Hz note was over 25 c. **Known limit:** a fast ±100 c vibrato (2 semitones peak to peak)
   over a one-semitone step can move a note's boundary, and 3 of 384 notes
   took a neighbour's pitch (up to 578 c). The earlier table, read at one
   phase, did not show it. Professional opera singers average about ±71 c
@@ -195,10 +210,12 @@ every animation frame of a run).
 - **MDC95 = 18 c** (provisional). From `qa/eval/pitch-check-retest.mjs`: 30
   synthetic singers in three tiers (accurate 20 ± 10 c, moderate 50 ± 25,
   poor 120 ± 60), each run twice through the app's own detector:
-  pooled SD of differences 8.9 c, SEM 6.3 c, **MDC95 = 1.96·√2·SEM = 17.5 c**,
-  ICC(2,1) = 0.973 (Weir 2005; Shrout & Fleiss 1979, whose worked example the
-  test reproduces at .29). By tier: 5.4 / 16.8 / 25.8 c (on main's detector
-  of December, with the tapered mean; 17.6 c before). Rounded up to 18.
+  pooled SD of differences 9.0 c, SEM 6.3 c, **MDC95 = 1.96·√2·SEM = 17.6 c**,
+  ICC(2,1) = 0.972 (Weir 2005; Shrout & Fleiss 1979, whose worked example the
+  test reproduces at .29). By tier: 5.4 / 16.7 / 26.1 c (on main's detector
+  of December, with the tapered mean on single notes and the vibrato fit on
+  pattern notes; 17.5 c with the plain mean on patterns, 17.6 c before the
+  taper). Rounded up to 18.
 - **A change counts** only when it is larger than both the MDC95 and this
   learner's own noise, 1.96 standard errors of the difference of the two means
   from each check's note-to-note spread. Anything smaller reads "sin cambio
@@ -313,8 +330,20 @@ runs: the tip 3333–3358 ms (311.8 KB), this branch 3374–3384 ms (318.2 KB).
     period estimate (none is reliable over 3.5 cycles) and leaves under 1.5 c
     of a ±100 c vibrato at any phase; it spends a 1.5 times wider noise band,
     so a steady note's random error grows by about 1.2 times, and the retest's
-    MDC95 moved from 17.6 to 17.5 c, within its own noise. Pattern notes keep
-    the plain mean (under two cycles the taper leaks more).
+    MDC95 moved from 17.6 to 17.5 c, within its own noise. Pattern notes get
+    the fit below (under two cycles the taper leaks more).
+14. **A vibrato fitted out of pattern notes.** A statistician would ask
+    whether a four-unknown fit through a dozen readings overfits. Where no
+    vibrato is sung it costs little: on readings with ±5–10 c of noise and no
+    vibrato the centre's random error grew by 1–3 % (rms 1.27 → 1.31 c at
+    17 ms frames), and on the synthetic retest the MDC95 moved 17.5 → 17.6 c,
+    within its noise. Where a vibrato is sung it is the difference between a
+    number and a guess: a ±100 c vibrato's pattern notes 28.9 → 1.7 c worst.
+    A rate outside 3.5–9 Hz is never fitted (a slow wobble, a drift and a
+    tremor keep the plain mean exactly), so the fit cannot make those worse.
+    Not fixed here, and the same before and after: a note whose pitch drifts
+    across it, read on uneven frames, can be 4 c off, because the central
+    half is chosen by count, not by time.
 13. **The dialog off the first load.** A web-performance engineer would load
     an interaction's code on that interaction. The cost: a tap in the first
     seconds, or by a visitor who asked to save data (whose runtime comes only
@@ -354,8 +383,14 @@ runs: the tip 3333–3358 ms (311.8 KB), this branch 3374–3384 ms (318.2 KB).
   a failed fetch or a runtime without the dialog says so; Historial.
 - `tests/pitch-notes.spec.js` (2): s9 and s10 with a singer 5–100 c off store
   every note within 3 c, time-outs flagged, locked notes not.
-- `qa/mutants/pitch-check.mjs`: sets `pitchcheck` (28 Node mutants, PK1–PK31 without PK23, PK24 and PK28;
-  8.0 s each) and `pitchcheckui` (20 browser mutants, PU1–PU20; about 26 s each); every one killed
+- `tests/node/pitch-check-short-notes.test.mjs` (4, about 2 s): the CI
+  failure of 2026-12-15 (the browser singer's ±10 c pattern at frames of 17
+  or 35 ms, 300 draws, every note within 3 c; 54 notes over 3 c before the
+  fix); a ±100 c vibrato at 4–8 Hz and 12 phases within 1 c; a 3 Hz wobble,
+  a 10 Hz tremor and a drift keep the plain mean exactly; a slow phone's few
+  readings keep it too. Mutants PK32–PK35 run it alone.
+- `qa/mutants/pitch-check.mjs`: sets `pitchcheck` (32 Node mutants, PK1–PK35 without PK23, PK24 and PK28;
+  9.1 s each) and `pitchcheckui` (20 browser mutants, PU1–PU20; about 26 s each); every one killed
   locally on main eb55f1a merged, and again on the merge of #108 and score integrity e9ea0c7.
 - **Load precondition.** The two tests with a cents bound on a full-speed
   device first check `env.slowShare` ≤ 0.05. Eight browsers on four cores
@@ -523,3 +558,48 @@ Pablo's pilot with 20–30 beginners:
     at 320 px (no horizontal scroll, both buttons on one row); the intro in
     English at 1280 px; Historial's card in English at 375 px after two
     checks. Nothing to fix.
+- **Round 6, 2026-12-15, a red run in CI (group 6's gate, run 49461408840,
+  browser (5)).** `tests/pitch-check.spec.js` stored a note sung 60 c off at
+  63.3 c, over its 3 c bound; it had passed on main and 10 of 10 times
+  locally.
+  - **Root cause.** The record in the run's trace: frames 26 ms on average
+    (17 on a steady runner), `slowShare` 0, the note's full 522 ms voiced, a
+    5 c spread. So not a leak from the next note (the first guess: a leak
+    would shorten or widen the note) and not a slow device: the singer's
+    ±10 c vibrato, averaged over 1.4 cycles by a plain mean (up to 2.2 c by
+    phase alone), with uneven frames bunching the readings at one phase. In
+    simulation (the app's detector, frames of 17 or 35 ms at random) 12 % of
+    draws had a note over 3 c, up to 5 c; with the vibrato off, none over
+    2 c. The test's precondition counts frames under 11 a second, and these
+    were not.
+  - **Routes compared.** (a) Loosen the test to 5 c, or make its
+    precondition require 60 frames a second: rejected, a phone's jank is real
+    and the product would keep a 5 c error the test stops seeing. (b) Weight
+    each reading by its frame time: 12 % → 7 %, still over. (c) Pick the
+    central half by time, not count: no better on vibrato. (d) Fit the
+    vibrato: none over 3 c, kept, with the plain mean wherever the best rate
+    is at the edge of 3.5–9 Hz (a 3 Hz wobble was 4.5 → 7.8 c without that
+    rule) or the readings are too few.
+  - **Proof.** `tests/node/pitch-check-short-notes.test.mjs`, red on main (54
+    notes over 3 c in 300 draws; a ±100 c vibrato 22 c off), green on the fix;
+    PK32–PK35 killed. In the browser, the spec's 3 c test repeated 12 times
+    at a time under two CPU burners and four workers, alternating: main had a
+    note over 3 c in 3 of 19 verified runs (3.5, 3.6 and 5.4 c), the fix in 0
+    of 33; the rest stopped on the precondition, unverified.
+  - **Red-team passes:** (1) a slow wobble, a tremor and a drift keep the
+    plain mean exactly (test); (2) a slow phone's few readings keep it too
+    (test), and the 11–19 frames a second sweep still holds; (3) noise with
+    no vibrato: the centre's random error 1–3 % larger, the retest's MDC95
+    17.5 → 17.6 c; (4) scoops: the sweep's 150 ms scoops 3.7 → 1.4 c worst,
+    the longer ones unchanged; (5) cost: 0.9 ms to score a pattern trial.
+  - **Shared-path regressions checked:** s9 and the scale steps measure
+    their notes with the same `measureNote` (tests/pitch-notes.spec.js, 3 c,
+    passes); single notes keep the taper (their tests unchanged).
+  - **Simulated source drift:** a check stored before this change and one
+    after are compared as they are: for a learner with a ±50 c vibrato the
+    old pattern notes carried up to 11 c of random phase error (5.5 c on
+    average), which can move the mean error by about 3 c, under the 18 c
+    MDC95. The record's format is unchanged.
+  - **Aesthetic passes:** none needed; nothing on screen changed.
+  - **Known limit, not fixed here:** a note whose pitch drifts across it,
+    read on uneven frames, can be 4 c off (section 8, 14).

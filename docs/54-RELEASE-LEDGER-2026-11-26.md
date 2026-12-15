@@ -2259,6 +2259,65 @@ frames a second, ±30 % jitter, dropped frames, one long task a second of
 0.05–0.25 s, frames in pairs and uneven 150/280 ms frames, in the node
 sweeps; 0 of 9,000 steady and jittered rounds differ from before.
 
+## 2026-12-14 — Slow phones: I to A, stalls and short vowels are the device's
+
+Fifth lesson of the slow-phone follow-up (docs/65 section 18). Alternatives
+compared for a stall at a breath's start or end: read the frames seen
+after it as the breath (rejected: the I may lie in the gap, and right
+singers read "didn't open" on 51–84 of 84 takes at 5–60 frames a second);
+widen every window to the stall (rejected: an uneven clock's ordinary
+long steps, 0.53 s at 4 a second, would leave most breaths unjudged); call
+a breath whose onset ends a stall over 0.6 s, or whose voice was last heard
+before one, not judged (chosen: an I of 0.7 s and more stays safe; a skewed
+clock's tail passes the line on 1–4 % of onsets at 4–5 a second). Root
+causes observed: counts ran on the engine's capped step; a thin run near a
+breath's end fell back to "too short", a measured miss; an end too thin to
+fill read "unread", whose words blame the microphone; a locked vibrato
+was claimed never to read clean. Shared paths: none outside
+vowel-bridge.js, its tests, voices and mutants. Simulated drift: even,
+skewed and long-tailed clocks at 4–60 frames a second, 21,504 stalled
+takes, short As and Is, vibrato at and near the frame rate, sags inside
+one long step, in the node sweeps; 20 frames a second and up change no
+verdict.
+
+## 2026-12-14 — Slow phones: M scales, a count the frames chose is not the learner's
+
+Sixth lesson of the slow-phone follow-up (docs/65 section 19). Alternatives
+compared for an s30 pass whose openings a slow phone could not all read:
+write the openings read (rejected: a right singer at the guide's tempo
+wrote 1–7 of 9 at 4–8 frames a second); withhold at two unread (the
+review's proposal; rejected: at 9–10 frames a second a pass with one
+opening missed wrote 8); withhold at one unread when the frames are over
+55 ms apart (chosen: a right singer writes 9 or nothing at 2–60 frames a
+second with up to 1 dB of balance noise; with 2 dB, 10–13 passes of 20 at
+5–12 a second write nothing). For s29 under 3 frames a second: state it
+(rejected: a right singer landed 0.3–3.75 notes at 2–2.7 and Stop wrote
+them); withhold over a mean frame step of 0.32 s (chosen: 9 from 3.2 a
+second up, nothing under 3.1). That mean first left out every step of a
+second or more, meant for a reference sounding mid-pass; code review on
+#128 found that frames 1–1.5 s apart then wrote the 1 or 9 notes they
+landed. Now every step between fed frames counts and only the time a
+reference sounds is left out (soloStep). For a note's start when the M may be one
+frame: the darker of three (rejected: a thump before a real opening left
+it unjudged); the darker frame that is no louder, with both other frames
+open against it (chosen: a right singer's 2–8 "not heard" at 4–5 frames a
+second become unjudged, and two noisy frames of one M stay read). Root
+causes observed: the gate counted pooled verdicts, not frames, so a median
+of two counted one frame twice; measured() took any read opening as a
+measurement; the panel's "too short: open sooner" blamed the learner for
+the frame rate; the step was a median of single steps, which vsync pairs
+pull to 17 ms; two noisy frames over a hum opened it; the brighter of two
+head frames set the bar when the first held the last note's A; a gap frame
+aged the pool at any rate. A dead guard (a late frame nearer the last note
+than this one) was removed: no verdict changed in 3,500 simulated passes.
+Shared paths: none outside class-scale.js, its tests, voices and mutants;
+class-kit.js unchanged. Simulated drift: even, jittered (±10–20 %) and
+vsync-paired clocks at 2–60 frames a second, balance noise 0–2 dB, pitch
+noise, level noise, thumps, plosives, a last note's A in the first frame,
+late notes, detector dropouts, vibrato ±20–50 cents, jolts of 50–80 cents,
+pushed hums. At 60 frames a second every verdict is the one read before,
+but for a dropout next to an opening, now read (7–9 passes of 150).
+
 ## 2026-12-14 — The held English page is judged by its states, not by a frame count
 
 Source: main at eb55f1a. Main's push run on f939e26 (47933256330, 7 Dec)

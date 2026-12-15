@@ -32,6 +32,16 @@
  * measures the soft palate, the "space" (that is the learner's sensation),
  * the folds, air pressure or airflow.
  *
+ * A busy phone draws 4–8 frames a second, unevenly, and the engine reads one
+ * frame per animation frame. A breath counts wall time between its samples
+ * (never the engine's 50 ms-capped dtMs); a reading window whose own seconds
+ * hold too few frames takes the three readings nearest it. Under 12.5 frames
+ * a second no pitch verdict is given that the frames' sparseness could flip
+ * (a vibrato read two frames a cycle or aliased, a sag between two frames;
+ * under 10, a note off centre: "unsteady"). Frames over 0.25 s apart on
+ * average, or a window that cannot be filled, leave the breath unjudged
+ * ("slow"). Neither counts as a miss.
+ *
  * The decision logic sits above the browser guard (window.VTClassLogic.vowelBridge)
  * so tests/node/class-vowel-bridge.test.mjs runs it without a page.
  */
@@ -69,6 +79,49 @@
     headSec: 0.4,
     tailSec: 0.4,
     minReadings: 3,
+    // A slow phone has one or two frames in 400 ms and none in 100 ms, often
+    // unevenly spaced (a busy main thread: most steps short, a few long). A
+    // reading window whose own seconds hold fewer than three frames of any
+    // kind (`thin`) takes the three readings nearest its anchor instead, when
+    // they lie within this: three at 4 frames a second, half a step of jitter
+    // to spare (4 × S.FRAME_MAX_SEC). A window short of readings among many
+    // frames (the voice dropping out at 60 fps) is not stretched: "too
+    // short", as before. Where a thin window cannot be filled inside a breath
+    // long enough for it, the breath is not judged ("slow"), never "too short"
+    stretchSec: 1,
+    // Sparse frames: on average over 0.08 s apart (under 12.5 a second, two
+    // frames per cycle of a 6.25 Hz vibrato). A 5–7 Hz vibrato (Prame, JASA
+    // 1994) is then read at two frames a cycle or fewer, or aliased slower:
+    // the 3–4 readings of a 300 ms window can sit on one side of its swing,
+    // the two windows either side of the change can differ by twice its
+    // extent with no jump at all. There a pitch call the swing could flip is
+    // not made ("unsteady"): the swing is √2 × the half interquartile range
+    // of the pitch (a sine's, spreadOf), twice that for the jump. Node sim
+    // at 10–12 a second without it: a 40¢ jump under ±6¢ read clean in 4–15
+    // of 48 takes, a right singer's ±40¢ vibrato a "jump" in 7–20. From 13 a
+    // second up the windows hold 4 readings or more, as at 16–20. The cost,
+    // not judged and never a miss (5.5 Hz, 42 takes): a vibrato of ±20¢ is
+    // credited on 0–4 at 8–12 a second, ±25–40¢ on none from 4 to 12 (all 42
+    // from 14 up). Between 13 and 18 a second the windows hold 4–5 readings:
+    // a voice 45¢ off under ±25¢ reads clean on up to 14 of 84 takes, 50¢ off
+    // under ±40¢ on up to 10 (none at 20 and 60; at 24 and 30 frames a second
+    // 10 and 4 of 84, as before frames were counted in wall time)
+    sparseStepSec: 0.08,
+    // Under 10 a second a vibrato can sit at the frame rate itself (5 Hz at 5
+    // a second, aliased to 0 Hz): every frame at one phase, an offset that no
+    // spread shows. There "on the note" is credited only sparseCreditCents or
+    // more inside ±40¢, and a voice more than 15¢ off is not credited (16–25¢:
+    // none at 4–8 a second, all at 10–14). No sampling can see through the
+    // lock: on even frames a vibrato of ±E¢ at the frame rate lets a voice up
+    // to 15 + E¢ off read on the note, and a right singer with E over 40 off
+    // it (at 5 a second, 5 Hz: 45–60¢ off under ±40–60¢ reads clean on up to
+    // 29 of 84 takes, at 4.9 or 5.1 Hz on 5–14; a right singer's ±50¢ reads
+    // off the note on 18 of 42, ±60–70¢ on 26). Uneven frames, a busy phone's,
+    // break the lock (none). Widening the credit past E would credit no one
+    // with vibrato; a floor on the "off" side would leave a steady voice 60¢
+    // flat unjudged
+    aliasStepSec: 0.1,
+    sparseCreditCents: 25,
     // An opening: F2 falls at least 27 % (ln 0.32) from the I to the A, or
     // the high/low balance falls at least 6 dB. Spanish men's F2 (Chládková,
     // Escudero & Boersma, JASA 2011): /i/ ≈ 2190, /e/ ≈ 1830–1930, /a/ ≈
@@ -88,11 +141,36 @@
     pitchWinSec: 0.3,
     levelWinSec: 0.6,
     // A breath on your own: starts at an onset after 150 ms of quiet, ends
-    // after 300 ms of silence once 0.8 s was sung, or after 8 s
+    // after 300 ms of silence once 0.8 s was sung, or after 8 s. All of it
+    // wall time between the samples (S.stepSec, at most S.FRAME_MAX_SEC): at
+    // 5 frames a second the engine's 50 ms-capped dtMs counted a 3 s breath
+    // as 0.75 s, a false start (review RV58). A step where the voice came or
+    // went counts at most edgeMs to the sung time and to the quiet (stepTo):
+    // the engine's own cap, so at 20 frames a second and up every frame
+    // counts its whole step as before, and on a slow phone one frame never
+    // makes 150 ms of quiet nor carries a 0.75 s cough to 0.8 s. The silence
+    // counts every quiet sample's whole step: (k − 1) to k steps for k quiet
+    // frames, centred on the 300 ms line: a break of 0.15–0.28 s at the change
+    // ends the breath on some of them, and the I alone reads "didn't open"
+    // (uneven frames at 5–8 a second, 72 takes: 0.15 s 3, 0.2 s 7, 0.25 s 18,
+    // 0.28 s 29; even frames at 4–8 a second, 0.25 s 5 of 28, 0.28 s 11). At
+    // 60 a second it is clean; at 20–30 a second 0.25 s reads "too short",
+    // as before (where 4–8 a second read every such breath short or reset)
     quietMs: 150,
     endGapMs: 300,
+    // An onset that ends a stall longer than this is a blind start: the voice
+    // began somewhere in the gap and its I may lie there, so the first frames
+    // seen can be the glide or the A, read "didn't open" at any frame rate
+    // (an I of 0.8–1.2 s and a stall ending 0.1 s before its end: 51–84 of
+    // 84 takes at 5–60 a second). The same at the end: a voice last heard
+    // before such a stall may have sung its A inside it. Neither is judged
+    // (slow). 0.6 s keeps an I of 0.7 s and more safe, and leaves the uneven
+    // clocks' long steps alone (0.53 s at 4 a second; a skewed clock's tail
+    // passes it on 1–4 % of onsets at 4–5 a second)
+    blindSec: 0.6,
     minVoicedMs: 800,
     maxRepSec: 8,
+    edgeMs: 50,
     // LPC formants are read only at or below this pitch, and within 20 dB of
     // the learner's own median level: pitched tails further down are noise.
     // Not 12 dB (s20's window): a learner who pushes the A 12 dB would hide
@@ -115,9 +193,6 @@
   }
   function centsTo(midi, target) {
     return foldCents((midi - target) * 100);
-  }
-  function dtOf(s) {
-    return Math.min(100, Math.max(0, finite(s.dtMs) ? s.dtMs : 16));
   }
   function voiced(s) {
     return !!s && finite(s.midi);
@@ -192,21 +267,61 @@
   /* —— One breath on your own —— */
 
   function newRep(midi, quiet) {
-    return { midi, frames: [], started: false, t0: null, quietMs: quiet ? CFG.quietMs : 0, voicedMs: 0, gapMs: 0, lastVoiced: null, processed: false, early: false };
+    return {
+      midi,
+      frames: [],
+      started: false,
+      t0: null,
+      quietMs: quiet ? CFG.quietMs : 0,
+      voicedMs: 0,
+      gapMs: 0,
+      lastVoiced: null,
+      // The sample before (its time, whether it was voiced): what stepTo measures from
+      lastT: null,
+      lastOn: false,
+      processed: false,
+      early: false,
+      // The onset ended a stall over CFG.blindSec (repStart)
+      blind: false
+    };
+  }
+  /**
+   * The wall time since the sample before `s` (`ms`, at most
+   * S.FRAME_MAX_SEC; 0 for the first), and `part`, what of it counts as
+   * sung or as quiet: all of it between two samples alike, at most
+   * CFG.edgeMs where the voice came or went somewhere inside the step (the
+   * engine's cap: the whole step at 20 frames a second and up, as before).
+   * A 0.75 s cough at 5 frames a second counts 0.65 s at most, not 0.8, and
+   * one quiet frame is never 150 ms of quiet. Silence counts every quiet
+   * sample's whole `ms`: a 0.5 s break between the I and the A always ends
+   * the breath. `gap`: the whole step (s), uncapped, 0 for the first.
+   */
+  function stepTo(rep, s) {
+    const on = voiced(s);
+    const ms = 1000 * S.stepSec(rep.lastT, s.t);
+    const gap = rep.lastT == null ? 0 : s.t - rep.lastT;
+    const alike = rep.lastOn === on;
+    rep.lastT = s.t;
+    rep.lastOn = on;
+    return { ms, part: alike ? ms : Math.min(ms, CFG.edgeMs), gap };
+  }
+  /** The quiet before a breath: a voice sets it back to 0. */
+  function quietStep(rep, s, d) {
+    rep.quietMs = voiced(s) ? 0 : rep.quietMs + d.part;
   }
   /** While the reference sounds nothing is read: only whether the learner is quiet. */
   function repListen(rep, s) {
-    if (rep.started) return;
-    rep.quietMs = voiced(s) ? 0 : rep.quietMs + dtOf(s);
+    const d = stepTo(rep, s);
+    if (!rep.started) quietStep(rep, s, d);
   }
   /**
    * A breath starts at an onset after 150 ms of quiet. A voice already on
    * (it began while the note still sounded) is "early": the head of its I
    * may be gone, and the piano may be in it.
    */
-  function repStart(rep, s) {
+  function repStart(rep, s, d) {
     if (!voiced(s)) {
-      rep.quietMs += dtOf(s);
+      quietStep(rep, s, d);
       rep.early = false;
       return "wait";
     }
@@ -217,6 +332,7 @@
     }
     rep.started = true;
     rep.early = false;
+    rep.blind = d.gap > CFG.blindSec;
     rep.t0 = s.t;
     return "sing";
   }
@@ -226,22 +342,24 @@
     return "reset";
   }
   /**
-   * One microphone sample { t (s), dtMs, midi | null, db, f2 | null,
+   * One microphone sample { t (s, the wall clock), midi | null, db, f2 | null,
    * bal | null, processed } for the breath being sung. Returns "wait",
-   * "early", "sing", "reset" or "end".
+   * "early", "sing", "reset" or "end". Every count is wall time (stepTo):
+   * 300 ms and 0.8 s are over S.FRAME_MAX_SEC, so neither is met by one frame.
    */
   function repFeed(rep, s) {
+    const d = stepTo(rep, s);
     if (!rep.started) {
-      const ev = repStart(rep, s);
+      const ev = repStart(rep, s, d);
       if (ev !== "sing") return ev;
     }
     if (s.processed) rep.processed = true;
     rep.frames.push(s);
     if (voiced(s)) {
-      rep.voicedMs += dtOf(s);
+      rep.voicedMs += d.part;
       rep.gapMs = 0;
       rep.lastVoiced = s.t;
-    } else rep.gapMs += dtOf(s);
+    } else rep.gapMs += d.ms;
     if (rep.gapMs >= CFG.endGapMs) return rep.voicedMs >= CFG.minVoicedMs ? "end" : restart(rep);
     return s.t - rep.t0 >= CFG.maxRepSec ? "end" : "sing";
   }
@@ -253,18 +371,101 @@
     if (key === "f2") return f.f2 > 0 ? Math.log(f.f2) : null;
     return finite(f.bal) ? f.bal : null;
   }
-  /** The breath's own I (its first 400 ms) and A (its last 400 ms) on one measure, or null. */
+  /** The time between the breath's frames (s, to the ms): their mean step, one over the frame rate (a stall counts in full). */
+  function stepOf(frames) {
+    const n = frames.length;
+    return n > 1 ? Math.round((1000 * Math.max(0, frames[n - 1].t - frames[0].t)) / (n - 1)) / 1000 : 0;
+  }
+  /**
+   * A reading window. `inside` tells its own seconds (as at 60 fps), `pool`
+   * holds the readings on its side of `anchor` in time order, and `all` every
+   * frame of the breath. Where its own seconds hold fewer than minReadings
+   * readings and fewer than twice that many frames of any kind (`thin`: a
+   * slow phone, a stall, a dropout among few frames), the window is the
+   * minReadings readings nearest the anchor instead (`dir` 1: after it, −1:
+   * before it), when they lie within CFG.stretchSec of it. Many frames and
+   * few readings (the voice breaking up at 60 fps) stay as they are. Returns
+   * { frames, own: its own seconds' readings, thin }.
+   */
+  function readingsIn(all, pool, inside, anchor, dir) {
+    const n = CFG.minReadings;
+    const own = pool.filter(inside);
+    const thin = own.length < n && all.filter(inside).length < 2 * n;
+    const near = !thin ? [] : dir > 0 ? pool.slice(0, n) : pool.slice(-n);
+    const ok = near.length === n && near.every((f) => Math.abs(f.t - anchor) < CFG.stretchSec);
+    return { frames: ok ? near : own, own, thin };
+  }
+  /**
+   * How widely a list spreads: half its interquartile range (0 under two
+   * values). A sine's is 0.71 of its extent, as its median deviation is; but
+   * read two frames a cycle (5 Hz at 10 a second) the values alternate above
+   * and below, and the median deviation of an odd count of them is 0.
+   */
+  function spreadOf(list) {
+    const v = list.slice().sort((a, b) => a - b);
+    const q = (p) => {
+      const i = p * (v.length - 1);
+      const lo = Math.floor(i);
+      return v[lo] + (v[Math.min(lo + 1, v.length - 1)] - v[lo]) * (i - lo);
+    };
+    return v.length < 2 ? 0 : (q(0.75) - q(0.25)) / 2;
+  }
+  /** The breath's two ends among `pool` (readingsIn): its first CFG.headSec and its last CFG.tailSec. */
+  function endWindows(rep, pool) {
+    const t0 = rep.t0;
+    const lv = rep.lastVoiced;
+    return {
+      head: readingsIn(rep.frames, pool, (f) => f.t < t0 + CFG.headSec, t0, 1),
+      tail: readingsIn(rep.frames, pool, (f) => f.t > lv - CFG.tailSec && f.t <= lv, lv, -1)
+    };
+  }
+  /** The median of a stretched window's own frames on `key` (readingsIn), or null where it was not stretched or held none. */
+  function ownMedian(w, key) {
+    return w.frames !== w.own && w.own.length ? S.median(w.own.map((f) => coordOf(f, key))) : null;
+  }
+  /**
+   * The breath's own I (its first 400 ms) and A (its last 400 ms) on one
+   * measure, or null. On a slow phone each end stretches to three readings
+   * (readingsIn); `sepOwn` is the separation on the ends' own frames where a
+   * stretch reached past them, towards the glide (null otherwise): the I's
+   * forward after a stall at its start, the A's back from a short A.
+   */
   function endsOn(rep, key) {
     if (rep.t0 == null || rep.lastVoiced == null) return null;
     const r = rep.frames.filter((f) => voiced(f) && coordOf(f, key) != null);
-    const head = r.filter((f) => f.t < rep.t0 + CFG.headSec);
-    const tail = r.filter((f) => f.t > rep.lastVoiced - CFG.tailSec);
+    const ends = endWindows(rep, r);
+    const head = ends.head.frames;
+    const tail = ends.tail.frames;
     if (head.length < CFG.minReadings || tail.length < CFG.minReadings) return null;
     const vi = S.median(head.map((f) => coordOf(f, key)));
     const va = S.median(tail.map((f) => coordOf(f, key)));
     // The level of the A's end over the I's, for the balance's loudness tilt
     const dbStep = S.median(tail.map((f) => f.db)) - S.median(head.map((f) => f.db));
-    return { key, readings: r, vi, va, sep: vi - va, dbStep: finite(dbStep) ? dbStep : 0 };
+    const viOwn = ownMedian(ends.head, key);
+    const vaOwn = ownMedian(ends.tail, key);
+    const sepOwn = viOwn == null && vaOwn == null ? null : (viOwn == null ? vi : viOwn) - (vaOwn == null ? va : vaOwn);
+    return { key, frames: rep.frames, readings: r, vi, va, sep: vi - va, sepOwn, dbStep: finite(dbStep) ? dbStep : 0 };
+  }
+  /**
+   * Whether the voice was last heard before a stall over CFG.blindSec: the
+   * frame after its last voiced one came that much later, so the A may have
+   * been sung inside the gap. A breath closed while the voice was on (Stop,
+   * the 8 s cap) has no such frame.
+   */
+  function blindEnd(rep) {
+    const next = rep.frames.find((f) => f.t > rep.lastVoiced);
+    return !!next && next.t - rep.lastVoiced > CFG.blindSec;
+  }
+  /**
+   * Whether an end of the breath was too thin to fill (readingsIn): its own
+   * seconds held few frames and the readings nearest it lay over
+   * CFG.stretchSec away (a stall, a slow phone). The device, not the mic:
+   * at 60 fps an end is never thin, and a vowel not read there is the mic's.
+   */
+  function thinEnd(rep) {
+    if (rep.t0 == null || rep.lastVoiced == null) return false;
+    const ends = endWindows(rep, rep.frames.filter(voiced));
+    return [ends.head, ends.tail].some((w) => w.thin && w.frames.length < CFG.minReadings);
   }
   /** The formants where they can be read, else the balance; null when neither was heard at both ends. */
   function readVowel(rep) {
@@ -296,14 +497,40 @@
     const c = coordOf(f, read.key);
     return c == null || !(read.sep > 0) ? null : S.clamp((read.vi - c) / read.sep, 0, 1);
   }
-  /** The change: the first frame at least half way from I to A that stays there for 100 ms. */
+  /**
+   * When the vowel crossed half way, reading k being the first at or past it:
+   * where the reading before is under half way and over CFG.edgeMs earlier
+   * (sparse frames), the linear crossing between the two. Reading k's own
+   * time would be up to a frame late, and pull the pitch window before the
+   * change into the glide, where a jump has begun. Else k's time, as at 60 fps.
+   */
+  function crossing(read, r, k) {
+    const p1 = progressOf(read, r[k]);
+    const p0 = k > 0 ? progressOf(read, r[k - 1]) : null;
+    const dt = k > 0 ? r[k].t - r[k - 1].t : 0;
+    if (p0 == null || p0 >= 0.5 || 1000 * dt <= CFG.edgeMs) return r[k].t;
+    return r[k].t - (dt * (p1 - 0.5)) / (p1 - p0);
+  }
+  /**
+   * The change: the first frame at least half way from I to A that stays
+   * there for 100 ms (three readings: on a slow phone that reading and the
+   * next two, readingsIn, so the change never walks past a thin run), timed
+   * where the vowel crossed half way (crossing). null: the vowel never got
+   * there. NaN: it got there on a thin run that the breath ended before
+   * three readings filled (an A held 0.3–0.7 s at 4–16 frames a second):
+   * the frames left it unknown, so the breath is not judged; at 60 fps a run
+   * is never thin, and 0.1 s of A is three readings.
+   */
   function findChange(read) {
     const r = read.readings;
     for (let k = 0; k < r.length; k++) {
       const p = progressOf(read, r[k]);
       if (p == null || p < 0.5) continue;
-      const run = r.filter((f) => f.t >= r[k].t && f.t < r[k].t + CFG.runSec).map((f) => progressOf(read, f));
-      if (run.length >= CFG.minReadings && S.median(run) >= 0.5) return r[k].t;
+      const t = r[k].t;
+      const w = readingsIn(read.frames, r.slice(k), (f) => f.t >= t && f.t < t + CFG.runSec, t, 1);
+      const run = w.frames.map((f) => progressOf(read, f));
+      if (run.length >= CFG.minReadings && S.median(run) >= 0.5) return crossing(read, r, k);
+      if (w.thin && run.length < CFG.minReadings) return NaN;
     }
     return null;
   }
@@ -311,28 +538,129 @@
     return rep.frames.filter((f) => voiced(f) && f.t >= a && f.t < b);
   }
   /**
-   * The pitch 300 ms before the change against 300 ms after it (150 ms each
-   * side skipped: the glide itself), and the level before against the first
-   * 600 ms of the A. Null when either side is too short to read.
+   * How far the pitch wavers (cents): the larger of the I's and the A's
+   * spread (spreadOf), the glide left out. On sparse frames the change is
+   * found up to a frame late, so the I is read up to S.FRAME_MAX_SEC earlier.
    */
-  function pitchLevelAt(rep, at) {
-    const before = windowOf(rep, at - CFG.skipSec - CFG.pitchWinSec, at - CFG.skipSec);
-    const afterP = windowOf(rep, at + CFG.skipSec, at + CFG.skipSec + CFG.pitchWinSec);
-    const afterL = windowOf(rep, at + CFG.skipSec, at + CFG.skipSec + CFG.levelWinSec);
-    if (before.length < CFG.minReadings || afterP.length < CFG.minReadings) return null;
-    const p = S.transitionFacts(before, afterP);
+  function wobbleOf(rep, at) {
+    const midis = (a, b) => windowOf(rep, a, b).map((f) => f.midi);
+    return 100 * Math.max(spreadOf(midis(rep.t0, at - CFG.skipSec - S.FRAME_MAX_SEC)), spreadOf(midis(at + CFG.skipSec, Infinity)));
+  }
+  /**
+   * The windows at the change: the pitch 300 ms before it and 300 ms after
+   * (150 ms each side skipped: the glide itself), the level over the first
+   * 600 ms of the A; each one three readings at least where its own seconds
+   * are thin (readingsIn).
+   */
+  function windowsAt(rep, at) {
+    const v = rep.frames.filter(voiced);
+    const a = at - CFG.skipSec;
+    const b = at + CFG.skipSec;
+    const pre = v.filter((f) => f.t < a);
+    const post = v.filter((f) => f.t >= b);
+    const from = (sec) => (f) => f.t >= b && f.t < b + sec;
     return {
-      centsBefore: Math.round(centsTo(S.median(before.map((f) => f.midi)), rep.midi)),
-      centsAfter: Math.round(centsTo(S.median(afterP.map((f) => f.midi)), rep.midi)),
-      blipCents: Math.round(foldCents(p.blipCents)),
-      stepDb: S.transitionFacts(before, afterL).stepDb
+      before: readingsIn(rep.frames, pre, (f) => f.t >= a - CFG.pitchWinSec && f.t < a, a, -1),
+      after: readingsIn(rep.frames, post, from(CFG.pitchWinSec), b, 1),
+      level: readingsIn(rep.frames, post, from(CFG.levelWinSec), b, 1).frames
     };
   }
-  function judged(pl, levelJudged) {
+  /**
+   * Why a pitch window could not be read: "few" when every window short of
+   * readings was thin and their seconds lay inside the breath (a slow phone:
+   * not judged), else "short" (the breath itself was), as at 60 fps.
+   */
+  function missingOf(rep, at, w) {
+    const lost = [w.before, w.after].filter((x) => x.frames.length < CFG.minReadings);
+    // The window is inside the breath when its three readings at 60 fps would be (2/60 s past the skip), not its
+    // whole pitchWinSec: at 60 fps three readings fill it, and a breath that held them is judged there. Not a
+    // frame step beyond the first and last frames: that changed only an I of 0.1 s on uneven frames (4 of 2,655
+    // takes), mostly "didn't open" either way, from "too short" to not judged
+    const reach = (CFG.minReadings - 1) / 60;
+    const inside = at - CFG.skipSec - reach >= rep.t0 && at + CFG.skipSec + reach <= rep.lastVoiced;
+    return inside && lost.every((x) => x.thin) ? "few" : "short";
+  }
+  /**
+   * The margins where frames are sparse (`wobble`: cents, null where not
+   * looked at). `m`: the swing a window's median may sit off the voice by,
+   * √2 × the spread (a sine's). `credit`: how far inside ±40¢ "on the note"
+   * must sit, at least `floor` (CFG.sparseCreditCents under 10 frames a
+   * second: a vibrato read at one phase shows no spread). Both 0 where
+   * frames are not sparse.
+   */
+  function marginsOf(wobble, floor) {
+    const m = wobble == null ? 0 : Math.SQRT2 * wobble;
+    return { m, credit: wobble == null ? 0 : Math.max(m, floor) };
+  }
+  /** Whether |c| is over `lim` whichever way a swing of ±m moved it: 1 surely over, −1 surely within (by `credit`), 0 either. */
+  function side(c, lim, m, credit = m) {
+    const x = Math.abs(c);
+    if (x - m > lim) return 1;
+    return x + credit > lim ? 0 : -1;
+  }
+  /**
+   * Where a pitch window was stretched past its own seconds, what its own
+   * frames say one by one (1 over `lim`, 0 open, −1 not over): two surely
+   * over make it over; one, or none at all in its own seconds, leave it open
+   * (a sag the stretched median would hide; a stall across the window). −1
+   * where not stretched: the median alone decides, as at 60 fps.
+   */
+  function ownCall(win, ref, lim, m) {
+    if (win.frames === win.own) return -1;
+    if (!win.own.length) return 0;
+    const over = win.own.filter((f) => side(centsTo(f.midi, ref), lim, m) > 0).length;
+    return Math.min(1, over - 1);
+  }
+  /** The own frames' calls (ownCall): off the note before and after, and off the other window's median (the jump). */
+  function ownCallsOf(rep, w, mb, ma, m) {
     return {
-      inTune: Math.abs(pl.centsBefore) <= CFG.tolCents && Math.abs(pl.centsAfter) <= CFG.tolCents,
-      jump: Math.abs(pl.blipCents) > CFG.blipOkCents,
-      pushed: levelJudged && pl.stepDb != null && pl.stepDb > CFG.pushDb
+      before: ownCall(w.before, rep.midi, CFG.tolCents, m),
+      after: ownCall(w.after, rep.midi, CFG.tolCents, m),
+      jump: Math.max(ownCall(w.after, mb, CFG.blipOkCents, 2 * m), ownCall(w.before, ma, CFG.blipOkCents, 2 * m))
+    };
+  }
+  /**
+   * The pitch before the change against after it, and the level step, from
+   * windowsAt; `step`: the breath's mean frame step, over CFG.sparseStepSec
+   * too sparse for a vibrato, over CFG.aliasStepSec for one at the frame
+   * rate (floorCents). { missing } when a pitch window is too short to read
+   * (missingOf).
+   */
+  function pitchLevelAt(rep, at, step) {
+    const w = windowsAt(rep, at);
+    if (w.before.frames.length < CFG.minReadings || w.after.frames.length < CFG.minReadings) return { missing: missingOf(rep, at, w) };
+    const mb = S.median(w.before.frames.map((f) => f.midi));
+    const ma = S.median(w.after.frames.map((f) => f.midi));
+    // Only where the frames are too sparse for a vibrato (null: not looked at)
+    const wobbleCents = step > CFG.sparseStepSec ? Math.round(wobbleOf(rep, at)) : null;
+    return {
+      centsBefore: Math.round(centsTo(mb, rep.midi)),
+      centsAfter: Math.round(centsTo(ma, rep.midi)),
+      blipCents: Math.round(foldCents(S.transitionFacts(w.before.frames, w.after.frames).blipCents)),
+      stepDb: S.transitionFacts(w.before.frames, w.level).stepDb,
+      wobbleCents,
+      floorCents: step > CFG.aliasStepSec ? CFG.sparseCreditCents : 0,
+      own: ownCallsOf(rep, w, mb, ma, marginsOf(wobbleCents, 0).m)
+    };
+  }
+  /**
+   * The pitch and level calls. Where the frames are sparse each window's
+   * median may sit a vibrato's swing (m) off the voice's own pitch, the jump
+   * between two of them twice that, and "on the note" needs `credit` inside
+   * the line: a call they could flip is "unsteady", not made.
+   */
+  function judged(pl, levelJudged) {
+    const { m, credit } = marginsOf(pl.wobbleCents, pl.floorCents);
+    // Each call: the window's median (side), or its own frames where they say more (ownCall)
+    const before = Math.max(side(pl.centsBefore, CFG.tolCents, m, credit), pl.own.before);
+    const after = Math.max(side(pl.centsAfter, CFG.tolCents, m, credit), pl.own.after);
+    const step = Math.max(side(pl.blipCents, CFG.blipOkCents, 2 * m), pl.own.jump);
+    return {
+      offBefore: before > 0,
+      inTune: before < 0 && after < 0,
+      jump: step > 0,
+      pushed: levelJudged && pl.stepDb != null && pl.stepDb > CFG.pushDb,
+      unsteady: before === 0 || after === 0 || step === 0
     };
   }
   /** The breath's own I and A ends, in readable units. */
@@ -343,12 +671,15 @@
   }
   /** The first thing that kept a breath from counting (the I off the note before a jump, a jump before the A drifting). */
   function verdict(f) {
+    if (f.slow) return "slow";
     if (!f.measure) return "unread";
     if (!f.judgeable) return "autoGain";
     if (!f.found) return "noOpen";
     if (!f.readable) return "short";
-    if (Math.abs(f.centsBefore) > CFG.tolCents) return "offNote";
+    if (f.offBefore) return "offNote";
     if (f.jump) return "jump";
+    // A call the sparse frames could flip is not made; the level still is
+    if (f.unsteady) return f.pushed ? "pushed" : "unsteady";
     if (!f.inTune) return "offNote";
     return f.pushed ? "pushed" : "clean";
   }
@@ -357,16 +688,42 @@
    * sat on the note, the pitch moved ≤ 35¢ across the change, and the A came
    * out ≤ 6 dB over the I (or the level could not be compared). autoGain: the
    * balance was the only reading and the level was not trusted (canJudge).
+   * unsteady: the frames were too sparse for the pitch call (judged). slow:
+   * the frames came over S.FRAME_MAX_SEC apart on average (under 4 a
+   * second), a window at the change or an end was too thin to fill
+   * (missingOf, thinEnd), or the onset ended a stall or the voice was last
+   * heard before one (CFG.blindSec).
+   * Neither is a measured miss (passSummary).
    */
+  /**
+   * Whether the frames kept the breath's ends from being read (repFacts'
+   * "slow" before the change is looked for): too sparse on average, a blind
+   * start or end (CFG.blindSec), an end stretched into the glide whose own
+   * frames opened where the three did not, or no vowel read because an end
+   * was too thin to fill (the device, never "unread", the mic's words).
+   */
+  function endsFailed(rep, read, out, step) {
+    if (step > S.FRAME_MAX_SEC || rep.blind || blindEnd(rep)) return true;
+    if (!read) return thinEnd(rep);
+    return out.judgeable && !out.found && read.sepOwn != null && openEnough(Object.assign({}, read, { sep: read.sepOwn }));
+  }
   function repFacts(rep, idx) {
     const read = readVowel(rep);
     const levelJudged = !rep.processed;
     const judgeable = canJudge(read, levelJudged);
+    const step = stepOf(rep.frames);
     const out = { idx, midi: rep.midi, voicedSec: round1(rep.voicedMs / 1000), measure: read ? read.key : null, judgeable, found: judgeable && openEnough(read), levelJudged, readable: false };
     if (read) Object.assign(out, endsFacts(read));
-    const at = out.found ? findChange(read) : null;
-    const pl = at == null ? null : pitchLevelAt(rep, at);
-    if (pl) Object.assign(out, pl, judged(pl, out.levelJudged), { at, readable: true });
+    out.slow = endsFailed(rep, read, out, step);
+    let at = out.found ? findChange(read) : null;
+    // The breath ended before a thin run could fill (findChange): not judged, as where a window cannot (missingOf)
+    if (Number.isNaN(at)) {
+      out.slow = true;
+      at = null;
+    }
+    const pl = at == null ? null : pitchLevelAt(rep, at, step);
+    if (pl && pl.missing) out.slow = out.slow || pl.missing === "few";
+    else if (pl) Object.assign(out, pl, judged(pl, out.levelJudged), { at, readable: true });
     out.reason = verdict(out);
     out.clean = out.reason === "clean";
     return out;
@@ -402,13 +759,17 @@
   function count(list, key) {
     return list.filter((r) => r[key]).length;
   }
+  /** A breath whose opening was judged: a clean one or a measured miss. */
+  function measured(r) {
+    return r.judgeable && r.reason !== "unsteady" && r.reason !== "slow";
+  }
   function passSummary(pass) {
     const reps = pass.reps.slice();
     return {
       total: pass.seq.length,
       sung: reps.length,
-      // Read: the opening could be judged (an autoGain breath is not a measured miss)
-      read: count(reps, "judgeable"),
+      // Read: the opening could be judged (an autoGain, unsteady or slow breath is not a measured miss)
+      read: reps.filter(measured).length,
       clean: count(reps, "clean"),
       jumps: reps.filter((r) => r.reason === "jump").length,
       pushed: count(reps, "pushed"),
@@ -620,11 +981,14 @@
     }
     s.bal = X.balanceOf(RK.powerSpectrum(frame.buf), sr);
   }
-  /** A frame as a breath reads it: pitch and level before the MIC slider (K.sampleOf), plus dt, AGC and the vowel. */
+  /**
+   * A frame as a breath reads it: pitch and level before the MIC slider, and
+   * its wall-clock time t (K.sampleOf; the breath counts its time from t, not
+   * from the engine's 50 ms-capped dtMs), plus AGC and the vowel.
+   */
   function sampleOf(st, frame, now, vowel) {
     const s = K.sampleOf(frame, now);
     if (frame && frame.sounding === false) s.midi = null;
-    s.dtMs = frame && frame.dtMs;
     s.processed = !K.levelTrusted(frame);
     s.f2 = null;
     s.bal = null;
@@ -884,14 +1248,27 @@
     if (pass.rep.early) return L("Empieza después de la nota del piano: así la app te oye solo a ti.", "Start after the piano note, so the app hears only you.");
     return L(`Tú solo: I en ${es} y ábrela a A, en una respiración.`, `On your own: I on ${en}, then open it to A, in one breath.`);
   }
+  /** Sung, and no breath judged because of the frames: every one "unsteady" or "slow" (the device, not the vowel). */
+  function deviceOnly(reps) {
+    return reps.length > 0 && reps.every((r) => r.reason === "unsteady" || r.reason === "slow");
+  }
   function doneCue(st) {
     const p = st.lastPass;
     if (!p) return L("No se oyó ninguna I-A tuya. Puedes repetir el paso 3 o decir cómo te sentiste.", "No I-A of yours was heard. You can repeat step 3 or say how it felt.");
-    // Sung, but no opening could be judged ("unread", "autoGain"): not "0 of 3 clean"
+    // Sung, but no breath judged: not "0 of 3 clean". The frames, not the vowel, when every breath was "unsteady" or "slow"
+    if (!p.read && deviceOnly(p.reps))
+      return L(
+        "Se te oyó, pero este dispositivo se atascó o leyó el micrófono tan pocas veces por segundo que ninguna apertura se pudo juzgar: abajo dice por qué.",
+        "You were heard, but this device stalled or read the microphone so few times a second that no opening could be judged: the reason is below."
+      );
     if (!p.read) return L("Se te oyó, pero la apertura de la vocal no se pudo leer: abajo dice por qué.", "You were heard, but the vowel's opening could not be read: the reason is below.");
+    // The breaths sung but not judged are named, not counted against the learner as "not clean"
+    const open = p.sung - p.read;
+    const es = open ? ` (${open} sin juzgar)` : "";
+    const en = open ? ` (${open} not judged)` : "";
     return L(
-      `Tu pasada: ${p.clean} de ${p.total} aperturas limpias (misma nota, sin salto ni volumen de más).`,
-      `Your pass: ${p.clean} of ${p.total} clean openings (same note, no jump, no extra volume).`
+      `Tu pasada: ${p.clean} de ${p.total} aperturas limpias${es} (misma nota, sin salto ni volumen de más).`,
+      `Your pass: ${p.clean} of ${p.total} clean openings${en} (same note, no jump, no extra volume).`
     );
   }
   function cueFor(st) {
@@ -954,6 +1331,8 @@
     if (r.reason === "offNote") return L("fuera de la nota", "off the note");
     if (r.reason === "noOpen") return L("sin apertura a A", "no opening to A");
     if (r.reason === "autoGain") return L("no legible (volumen automático)", "not readable (automatic volume)");
+    if (r.reason === "unsteady") return L("no juzgada (afinación incierta)", "not judged (pitch uncertain)");
+    if (r.reason === "slow") return L("no juzgada (pocas lecturas)", "not judged (too few readings)");
     return r.reason === "short" ? L("muy corta", "too short") : L("vocal no legible", "vowel not readable");
   }
   /** What to do about the last breath (or the level that could not be compared). */
@@ -965,6 +1344,16 @@
       noOpen: () => L("No se oyó el cambio de I a A: canta I y, sin cortar el sonido, ábrela a A.", "No change from I to A was heard: sing I and, without stopping the sound, open it to A."),
       short: () => L("Muy corta para leer: sostén la I un segundo y luego la A.", "Too short to read: hold the I about a second, then the A."),
       unread: () => L("No se pudo leer la vocal (micrófono de banda estrecha o sonido muy bajo).", "The vowel could not be read (a narrow-band mic, or a very quiet sound)."),
+      unsteady: () =>
+        L(
+          "Este dispositivo lee el micrófono pocas veces por segundo: con tan pocas lecturas no se puede confirmar que la nota se quedó donde pide esta apertura (ondula, se movió un momento o quedó algo fuera del centro), y no se juzga. Canta justo en el centro de la nota, sin vibrato, o cierra otras apps.",
+          "This device reads the microphone only a few times a second: with so few readings it cannot confirm that your note stayed where this opening needs it (it wavers, moved for a moment, or sat a little off centre), so it is not judged. Sing right in the centre of the note without vibrato, or close other apps."
+        ),
+      slow: () =>
+        L(
+          "Este dispositivo se atascó o leyó el micrófono muy pocas veces por segundo en esta respiración: con tan pocas lecturas la apertura no se puede juzgar. Cierra otras apps o pestañas y vuelve a intentarlo.",
+          "This device stalled or read the microphone too few times a second during this breath to judge the opening. Close other apps or tabs and try again."
+        ),
       // Says the level line's point itself: noteText leaves that line out here
       autoGain: () =>
         L(
@@ -1086,9 +1475,15 @@
   }
   function summaryOf(st) {
     const t = totals(st);
+    if (!t.read && t.sung && deviceOnly(st.passes.flatMap((p) => p.reps || [])))
+      return L("Se te oyó, pero este dispositivo se atascó o leyó el micrófono muy pocas veces por segundo: ninguna apertura se pudo juzgar", "You were heard, but this device stalled or read the microphone too few times a second: no opening could be judged");
     if (!t.read && t.sung) return L("Se te oyó, pero la apertura de la vocal no se pudo leer", "You were heard, but the vowel's opening could not be read");
     if (!t.read) return L("Sin I-A tuya medida: el paso 3 es el que se mide", "No I-A of yours was measured: step 3 is the part that is measured");
-    return L(`Tú solo: ${t.clean} de ${t.sung} aperturas de I a A limpias (aprox.)`, `On your own: ${t.clean} of ${t.sung} I-to-A openings clean (approx.)`);
+    const open = t.sung - t.read;
+    return L(
+      `Tú solo: ${t.clean} de ${t.sung} aperturas de I a A limpias${open ? ` (${open} sin juzgar)` : ""} (aprox.)`,
+      `On your own: ${t.clean} of ${t.sung} I-to-A openings clean${open ? ` (${open} not judged)` : ""} (approx.)`
+    );
   }
   function reviewRows(st) {
     const p = st.lastPass;

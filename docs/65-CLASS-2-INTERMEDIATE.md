@@ -1060,3 +1060,160 @@ every frame phase. That is closed here (chord-hold.js, header and verdict).
   through the real engine (not measured; the cue and rows name the
   device). Mutants CH1 to CH37 and CHB1 to CHB20 are killed; CH36 and CH37
   pin the 1.5 typical gaps and the median gap.
+
+## 18. Slow phones: I to A
+
+**Open the vowel from I to A (s34).** Two independent reviews and a third
+check of the fixes. The second review held back two things: a right singer
+with a short A got a measured miss on a slow phone, and a vibrato locked to
+the frame rate was claimed never to read clean. A stall probe found a third:
+a stall of about a second at the I's start made right singers read "didn't
+open", and an end too thin to read blamed the microphone. All three are
+closed or stated here.
+
+- A breath counts wall time between its frames, never the engine's 50 ms
+  capped step: at 5 frames a second a 3 s breath is about 3 s, not 0.75 s.
+  A reading window whose own seconds hold under three frames takes the
+  three readings nearest it, within 1 s. Frames over 0.25 s apart on
+  average, or a window that cannot be filled, leave the breath unjudged
+  ("slow"), never "too short".
+- A short A (0.3 to 0.7 s after the glide): when the breath ends before a
+  thin run or window fills, the breath is not judged. At 20 to 60 frames a
+  second it is clean, as before.
+- Stalls: an onset that ends a stall longer than 0.6 s is a blind start
+  (the I may lie in the gap), and a voice last heard before such a stall a
+  blind end (the A may lie in it). Neither is judged. An end whose own
+  frames opened where the stretched three readings did not, and an end too
+  thin to fill, are the device's ("slow"), never the microphone's words.
+  Over 21,504 stalled takes (4 to 60 frames a second, an I of 0.8 to
+  1.5 s), none is now a measured miss; before, a stall ending just before
+  the I's end read "didn't open" on 51 to 84 of 84 takes.
+- What the learner hears: "this device stalled or read the microphone too
+  few times a second during this breath to judge the opening". When no
+  breath of a pass could be judged for that reason, the pass line and the
+  summary blame the device; otherwise the count adds "(N sin juzgar)".
+- Under 12.5 frames a second a pitch call that sparse frames could flip is
+  not made ("unsteady"), and under 10 a voice more than 15 cents off centre
+  is not credited "on the note". Each own-frame call (before, across and
+  after the change) stands on its own, and needs two frames over its line.
+- Stated limits, measured in the node sweeps (vowel-bridge.js, CFG):
+  - a vibrato locked to the frame rate (5 Hz at 5 a second) is read at one
+    phase, an offset no sampling can see: on even frames a voice up to
+    15 + E cents off under a ±E cent vibrato can read on the note (45 to
+    60 cents off under ±40 to 60: up to 29 of 84 takes clean; at 4.9 or
+    5.1 Hz, 5 to 14), and a right singer with ±50 cents reads off the note
+    on 18 of 42 (±60 to 70: 26). Uneven frames, a busy phone's, break the
+    lock (none);
+  - the cost of not judging, never a miss: a ±20 cent vibrato is credited
+    on 0 to 4 of 42 takes at 8 to 12 frames a second, ±25 to 40 on none
+    from 4 to 12 (all 42 from 14 up); a steady voice 16 to 25 cents off on
+    none at 4 to 8;
+  - between 13 and 18 frames a second a voice 45 cents off under ±25 cents
+    reads clean on up to 14 of 84 takes (none at 20 and 60; 10 and 4 of 84
+    at 24 and 30, as before);
+  - a break of 0.15 to 0.28 s at the change ends the breath on some takes
+    and the I alone reads "didn't open" (uneven frames at 5 to 8 a second,
+    72 takes: 3, 7, 18 and 29 for 0.15, 0.2, 0.25 and 0.28 s);
+  - an I of only 0.15 to 0.25 s at 4 to 8 frames a second reads "didn't
+    open" on up to 14 of 28 takes where 60 a second reads clean (the lesson
+    asks for an I of about a second);
+  - a 0.3 s sag can fall inside one long step: on a long-tailed clock at 5
+    frames a second it reads clean on 3 of 24 takes.
+- Tests: 45 node tests and 20 browser tests, among them a singer 20 cents
+  sharp at 5 frames a second (in tune at the engine's rate): not judged,
+  the cue and the summary blame the device, and Stop writes nothing.
+  Mutants VB1 to VB69 and VBB16 to VBB23 are killed.
+- Mutation sets: vowel bridge runs in `lessonsui-5`, a CI job of its own
+  (section 15).
+
+## 19. Slow phones: M scales and M to MA
+
+**Hum the scale (s29) and open each note from M to MA (s30).** Two
+independent reviews and a third check of the fixes. The third review held
+back two major findings: at 6.7 to 9 frames a second one frame counted
+twice landed a note for a singer 60 cents flat, and s30 at the guide's own
+tempo wrote a partial count for a right singer and told them to "open
+sooner". It also found frames in vsync pairs misread, balance noise
+opening a hum at 8 to 30 frames a second, dropout frames aging the gate's
+pool at 20 to 60, and one mutant's words. Two more cases of the same kind
+were found while closing them: s29 under 3 frames a second, and a first
+frame that still holds the last note's A. All are closed or stated here
+(class-scale.js header and CFG).
+
+- A note lands only on two frames that are themselves within 50 cents of
+  it. The gate's median of two is their mean, so one frame near the note
+  counted twice: a 60 cent flat scale with one frame a note at the note
+  landed 9 of 9 at 7 to 8 frames a second; now 0.2 a pass at 7 to 9 and
+  0.8 at 10 (the scoop and the glitch, two real frames).
+- A count the frames chose is never written as the learner's. On a slow
+  phone (frames over 55 ms apart) one s30 opening heard and not read
+  leaves the pass with no count, and under about 3 frames a second (the
+  pass's mean frame step over 0.32 s, a stall of a second or more counted
+  too; only the time a reference sounds, such as a piano key mid-pass, is
+  left out) s29 writes none. Code review caught the first version leaving
+  out every step of a second or more: on frames 1 to 1.5 s apart it wrote
+  the 1 or 9 notes the frames happened to land. With up to 1 dB of
+  frame-to-frame balance noise a right singer's pass writes 9 or nothing
+  at 2 to 60 frames a second, simulated: s30 at the guide's tempo (an A of
+  0.65 s) nothing at 4 to 8 a second (the reviewed patch wrote 1 to 7) and
+  9 in 16 passes of 20 at 10; with 1.7 s notes 9 from 5 a second up; s29 9
+  from 3.2 a second up (6 to 9 notes of 9 landed at 3, 0.3 at 2).
+- What the learner sees then: "En 7 notas la A no se pudo leer: este
+  dispositivo leyó el sonido muy pocas veces por segundo, y no se contó
+  ninguna apertura. Cierra otras apps y prueba otra vez, o sostén más cada
+  A." The pass line and the summary name the device, and the count shows
+  "—", never "0/9" or the count Stop will not write. s29 has its own line.
+  The same dash now shows for a hum that never opened.
+- A note's start on two frames: when the M may have been one frame between
+  brighter ones (the first frame's window still held the last note's A, or
+  the A came on the third frame), the start is not judged. Before, the
+  brighter frame set the bar, 2 to 8 openings of 9 read "not heard: start
+  on mmm" for a singer who opened them all at 4 to 5 frames a second, and
+  Stop wrote 1 to 7. A louder dark frame is a thump and is passed over as
+  before; two frames of one M that differ by noise are an M of one frame
+  only when both other frames sit 4 dB over the darker.
+- A note the gate heard a frame late keeps the frames just before it that
+  sit on it (within 40 cents; the scoop from the note before stays out):
+  with 1.7 s notes the M was cut to one frame and read "not heard" on 0.5
+  of 9 a pass at 6 to 7 frames a second and 3 at 4; now none at 4 to 12
+  (at 4 to 5 an unclear start is not judged).
+- Frame pacing: the opening's windows take their step from the median
+  two-frame span, and a frame counts up to twice the typical step, so
+  frames in vsync pairs (17 ms, then 183 ms) read as the 5 a second they
+  average: s29 lands 9 of 9 at 4 to 8 a second in pairs (the reviewed
+  patch 3.7 at 4), and s30 with 1.7 s notes reads 9 smooth openings where
+  the reviewed patch read 0 to 3 and wrote 1 to 3.
+- Two to five frames over a hum's balance open a note only when it stays
+  open: with 2 dB of balance noise a hum wrote one opening in 4 to 36
+  passes of 60 at 8 to 30 frames a second; now in none at 4 to 12 and 1 to
+  2 of 20 at 16 to 60, as at 60.
+- A dropout frame ages the gate's pool only when frames are 75 ms apart or
+  more. At 60 frames a second every verdict is the one read before (13
+  singers, frames up to ±20 % irregular), but for a detector dropout next
+  to an opening: with dropouts (1.5 % of frames start a gap of 1 to 8
+  frames) one or two openings that read "not heard" before now read in 7
+  to 9 passes of 150, smooth for a right singer and as a jump for a 50 to
+  80 cent jolt; a hum reads the same, and s29 lands the same notes.
+- Stated limits, measured in the node sweeps (class-scale.js header):
+  - the cost of not judging: with 2 dB of balance noise (four times the
+    0.5 dB two frames of one M differ by in Chromium) a right singer with
+    1.7 s notes writes no count in 10 to 13 passes of 20 at 5 to 12 frames
+    a second, where the reviewed patch wrote 7 to 9 in all; at 4 frames a
+    second about half the passes of 1.7 s notes are withheld;
+  - a pushed hum (12 dB louder, no vowel change) with 2 dB of balance noise
+    writes a small count (1 to 3) in 10 to 19 passes of 20 at 60 frames a
+    second, as the code before did, and in 0 to 7 of 20 at 5 to 24;
+  - at 20 frames a second with detector dropouts, s29 lands more notes than
+    before in 10 passes of 150 and fewer in 2: the gate's pool then holds
+    three frames, and the simulated singer moves on without waiting for the
+    note to land, where a learner sees the note and holds it;
+  - a pass in which no note lands (under about 2.5 frames a second) ends on
+    Next or Stop with "no pass of yours was heard", and writes nothing;
+  - the vibrato, pitch-noise, short-A and level limits in the header are
+    unchanged.
+- Tests: 53 node tests and 19 browser tests, among them s30 at 5 frames a
+  second at the guide's tempo (the device line, "—", no smoothOpens) and
+  s29 at 2.9 frames a second (the device line, "—", no scaleNotes). Node
+  mutants CSC40 to CSC56 and browser mutants CSCB11 to CSCB18 cover each new
+  rule; CSC2 and CSC30 follow the edited lines, CSCB9's words now say what
+  it does (the openings read "too short to read").

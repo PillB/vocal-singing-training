@@ -15,6 +15,14 @@
  *   classScaleJolt    in tune on the M, the pitch jumps 80¢ up when it opens to A
  *   classScaleLoud    in tune, 14 dB louder at the top (s29); the A 12 dB over the M (s30)
  *   classScaleHum     in tune, but s30's mmm never opens to MA (the hum runs on)
+ *   classScaleRightSlow  as classScaleRight, 1.7 s a note (s30: mmm 0.6 s, then MA
+ *                     1.1 s): at 5 frames a second (0.2 s apart) the M gives three
+ *                     frames, two of them clear of the vowel change, and the A two
+ *                     past the opening and before the glide on
+ *   classScaleJoltSlow   as classScaleJolt, 1.7 s a note, opening at 0.6 s
+ *   classScaleRightSlowVib  as classScaleRightSlow with a ±30¢ vibrato at 5.5 Hz
+ *                     (the others carry ±6¢): in tune, no jump at any opening; at 5
+ *                     frames a second the frames see it as a slow drift
  *   classScaleBleed   never sings; the app's piano is wired into the microphone
  *                     (a phone speaker with no headphones)
  */
@@ -39,11 +47,11 @@
     h.ramp(h.nodes().tone.frequency, open ? OPEN_HZ : HUM_HZ, sec);
   }
 
-  /** One pass of the scale on the singer's own clock (0.7 s a note; s30 1.1 s, opening at 0.45 s). */
+  /** One pass of the scale on the singer's own clock (0.7 s a note; s30 1.1 s, opening at 0.45 s; or o.noteMs, o.openMs). */
   function singPass(h, st, o) {
     const seq = st.solo.seq.slice();
     const ma = st.variant === "ma";
-    const d = ma ? 1100 : 700;
+    const d = o.noteMs || (ma ? 1100 : 700);
     const top = Math.max(...seq);
     const low = Math.min(...seq);
     seq.forEach((m, k) => {
@@ -54,7 +62,7 @@
         h.setPitch(f, 0.05);
         h.voiceOn(g, 0.05);
         if (!ma || o.humOnly) return;
-        h.at(450, () => {
+        h.at(o.openMs || 450, () => {
           timbre(h, true, 0.12);
           if (o.blip) h.setPitch(f * Math.pow(2, o.blip / 1200), 0.06);
           h.voiceOn(g * Math.pow(10, o.stepDb / 20), 0.12);
@@ -69,7 +77,7 @@
     const o = Object.assign({ cents: 0, blip: 0, topDb: 0, stepDb: 2, gain: 0.1 }, opts);
     return (h) => {
       let sungFor = null;
-      h.vibrato(6);
+      h.vibrato(o.vib != null ? o.vib : 6);
       timbre(h, false, 0.01);
       h.every(40, () => {
         const st = lesson();
@@ -104,6 +112,9 @@
   V.define("classScaleJolt", singer({ blip: 80 }));
   V.define("classScaleLoud", singer({ topDb: 14, stepDb: 12, gain: 0.06 }));
   V.define("classScaleHum", singer({ humOnly: true }));
+  V.define("classScaleRightSlow", singer({ noteMs: 1700, openMs: 600 }));
+  V.define("classScaleJoltSlow", singer({ blip: 80, noteMs: 1700, openMs: 600 }));
+  V.define("classScaleRightSlowVib", singer({ vib: 30, noteMs: 1700, openMs: 600 }));
 
   V.define("classScaleBleed", (h) => {
     h.voiceOff(0.01);

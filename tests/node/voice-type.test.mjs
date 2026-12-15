@@ -466,6 +466,73 @@ test("one name first needs lessons, a shift both ways and an agreeing retest on 
   assert.equal(T.classify(lessons, m, other, DAY).confidence, "low", "another first name does not agree");
 });
 
+/** A step's frames with levels: `voice` while the contour sings (hz set), `room` everywhere else. */
+function leveled(frames, voice, room) {
+  return frames.map((f) => Object.assign({}, f, { rms: f.hz ? voice : room }));
+}
+/** A room `db` under a voice at 0.1. */
+const roomAt = (db) => 0.1 * Math.pow(10, -db / 20);
+
+test("the room check: the voice's level over the quiet between its notes, in dB", () => {
+  const low = V.frames(V.low(V.SINGERS.tenor));
+  assert.ok(Math.abs(T.voiceOverRoom(leveled(low, 0.1, 0.001)) - 40) < 0.01, "a quiet room reads 40 dB");
+  assert.ok(Math.abs(T.voiceOverRoom(leveled(low, 0.1, roomAt(14))) - 14) < 0.01, "a TV-loud room reads 14 dB");
+  // Breath and the tail of each note sit between the notes too: the room is the quietest fifth of those frames.
+  // Here three in five are breath at 0.05; the median or the mean of the gaps would call a quiet room noisy.
+  const breathy = leveled(low, 0.1, 0.001).map((f, i) => (f.hz ? f : Object.assign({}, f, { rms: i % 5 < 3 ? 0.05 : 0.001 })));
+  const gaps = breathy.filter((f) => !f.hz).map((f) => f.rms).sort((a, b) => a - b);
+  assert.ok(20 * Math.log10(0.1 / gaps[gaps.length >> 1]) < T.NOISY_DB, "control: the gaps' median reads noisy");
+  assert.ok(T.voiceOverRoom(breathy) > 39, "the quiet fifth is the room");
+  // Creak after the low note is the singer (periodicity under the voiced threshold), never the room's level.
+  const creak = leveled(V.frames(V.low(Object.assign({}, V.SINGERS.tenor, { fryTail: true }))), 0.1, 0.001).map((f) => (f.hz && f.conf < 0.6 ? Object.assign({}, f, { rms: 0.02 }) : f));
+  assert.ok(creak.filter((f) => f.rms === 0.02).length > 60, "the creak lasts over a second");
+  assert.ok(T.voiceOverRoom(creak) > 39, "a creak tail leaves the room quiet");
+});
+
+test("the room check is unknown, never quiet, without levels or with too few frames of voice or room", () => {
+  const low = V.frames(V.low(V.SINGERS.tenor));
+  assert.equal(T.voiceOverRoom(low), null, "frames without levels (a stored take, an old page)");
+  const voiced = leveled(low, 0.1, 0.001).filter((f) => f.hz);
+  const quiet = leveled(low, 0.1, 0.001).filter((f) => !f.hz);
+  assert.equal(T.voiceOverRoom([...voiced, ...quiet.slice(0, 9)]), null, "nine frames of room are too few");
+  assert.ok(Number.isFinite(T.voiceOverRoom([...voiced, ...quiet.slice(0, 10)])), "ten are enough");
+  assert.equal(T.voiceOverRoom([...voiced.slice(0, 9), ...quiet]), null, "nine frames of voice are too few");
+  assert.equal(T.voiceOverRoom(null), null);
+});
+
+test("a take heard over a noisy room says so, keeps its names, and never puts one name first", () => {
+  const p = V.SINGERS.tenor;
+  const lessons = { age: "25+", training: "lessons" };
+  const steps = (rooms) => {
+    const s = V.protocol(p);
+    const at = (id) => roomAt(rooms[id] == null ? 40 : rooms[id]);
+    return {
+      speak: leveled(s.speak, 0.1, at("speak")),
+      glide: { frames: leveled(s.glide.frames, 0.1, at("glide")), taps: [] },
+      low: leveled(s.low, 0.1, at("low")),
+      high: leveled(s.high, 0.1, at("high")),
+      song: leveled(s.song, 0.1, at("song"))
+    };
+  };
+  const clean = T.measure(steps({}));
+  const first = T.classify(lessons, clean, null, 0);
+  assert.equal(first.noisy, false);
+  const prev = Object.assign({}, first, { at: 0 });
+  assert.equal(T.classify(lessons, clean, prev, DAY).confidence, "medium", "control: a clean retest that agrees puts one name first");
+  for (const id of ["speak", "glide", "low", "high", "song"]) {
+    const r = T.classify(lessons, T.measure(steps({ [id]: 14 })), prev, DAY);
+    assert.equal(r.noisy, true, `${id} at 14 dB is noisy`);
+    assert.deepEqual(plain(r.candidates), plain(first.candidates), `${id}: the names stay`);
+    assert.equal(r.confidence, "low", `${id}: a noisy take never puts one name first`);
+    assert.equal(T.classify(lessons, T.measure(steps({ [id]: 16 })), prev, DAY).noisy, false, `${id} at 16 dB is not`);
+  }
+  assert.equal(T.classify(lessons, clean, Object.assign({}, prev, { noisy: true }), DAY).confidence, "low", "a noisy earlier take is no retest");
+  assert.equal(T.classify(lessons, T.measure(V.protocol(p)), null, 0).noisy, false, "steps without levels are unknown, not noisy");
+  const none = T.classify(ADULT, T.measure({ low: leveled(V.frames(V.low(p)), 0.1, roomAt(10)) }), null, 0);
+  assert.equal(none.status, "insufficient");
+  assert.equal(none.noisy, true, "too little heard, and a noisy room: the result says both");
+});
+
 test("zones are neutral words read from the measured middle", () => {
   assert.deepEqual(plain([50, 53, 57, 61, 65].map(T.zoneOf)), ["low", "midLow", "mid", "midHigh", "high"]);
 });
@@ -572,7 +639,10 @@ test("note names: fixed Do in Spanish, letters in English", () => {
 
 test("a stored result is read back safely, newest first, five at most", () => {
   const good = { status: "labelled", candidates: ["tenor", "baritone"], confidence: "low", band: { low: 48, high: 69 }, center: 56, at: 5, extra: "x" };
-  assert.deepEqual(plain(T.sanitize(good)), { status: "labelled", candidates: ["tenor", "baritone"], confidence: "low", band: { low: 48, high: 69 }, center: 56, sung: false, shiftAt: null, zone: "mid", at: 5 });
+  assert.deepEqual(plain(T.sanitize(good)), { status: "labelled", candidates: ["tenor", "baritone"], confidence: "low", band: { low: 48, high: 69 }, center: 56, sung: false, shiftAt: null, zone: "mid", noisy: false, at: 5 });
+  // A take heard over a noisy room says so after a reload too; only a real true counts.
+  assert.equal(T.sanitize(Object.assign({}, good, { noisy: true })).noisy, true);
+  assert.equal(T.sanitize(Object.assign({}, good, { noisy: "yes" })).noisy, false);
   // What is kept of a fresh result: the shift as one note only when heard both ways; never frames, speech or scores.
   const both = T.sanitize(Object.assign({}, good, { sung: true, speak: 47, scores: [1], shift: { consistent: true, estimate: 66.6, events: [{ m1: 66 }] } }));
   assert.equal(both.shiftAt, 66.6);

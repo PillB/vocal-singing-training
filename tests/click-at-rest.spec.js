@@ -5,7 +5,12 @@
  * (docs/issues/nightly-flakes-2026-12.md, sections 2 and 3).
  *
  * The first case is the control: Playwright's own click still presses while its scroll glides, so
- * the others prove something about the helper, not about a page that never moves.
+ * the others prove something about the helper, not about a page that never moves. Its twin presses
+ * the same page with the helper. The control reads nothing off the engine's frames, which race the
+ * press (WebKit glides 1 ms a pixel, at most 200 ms) and which a busy main thread on macOS may never
+ * see: the page tells a smooth scroll from an instant one by how it was asked for, carries a smooth
+ * one for 3 s, and the control asserts that Playwright's scroll was smooth and that its press came
+ * before the page came to rest (docs/issues/nightly-flakes-2026-12.md, section 12).
  */
 const { test, expect } = require("@playwright/test");
 const { clickAtRest } = require("./helpers/e2e");
@@ -19,7 +24,7 @@ const PAGE = (extra = "") => `<!doctype html><html><head><style>
   ${extra}
 </style></head><body><div id="pad"></div><button id="go">Go</button><div id="tail"></div><script>
   window.seen = [];
-  addEventListener("pointerdown", (e) => seen.push({ at: "press", y: scrollY, on: e.target.id }), true);
+  addEventListener("pointerdown", (e) => seen.push({ at: "press", y: scrollY, on: e.target.id, t: performance.now() }), true);
   addEventListener("scroll", () => seen.push({ at: "scroll", y: scrollY }), true);
   document.getElementById("go").addEventListener("click", () => seen.push({ at: "click", y: scrollY }));
 </script></body></html>`;
@@ -32,6 +37,8 @@ async function outcome(page) {
     const go = document.getElementById("go").getBoundingClientRect();
     return {
       press: press && Math.round(press.y),
+      pressAt: press && press.y,
+      pressT: press && press.t,
       on: press && press.on,
       clicked: window.seen.some((s) => s.at === "click"),
       rest: Math.round(scrollY),
@@ -55,18 +62,89 @@ test.use({ viewport: { width: 320, height: 568 } });
 // A control that slides 160 px up over 600 ms as the page opens, as Start did after an exercise opened
 const SETTLING = "#pad { height: 700px; } #pad.settle { height: 540px; transition: height 0.6s linear; }";
 
-async function settling(page) {
-  await page.setContent(PAGE(SETTLING));
+async function settling(page, css = SETTLING) {
+  await page.setContent(PAGE(css));
   await page.evaluate(() => document.getElementById("pad").classList.add("settle"));
 }
 
+// The control's page: a button 260 px tall that settles with its lower edge 200 px below the fold, so it stays on
+// screen however far the page has scrolled toward it, and a press read anywhere on the way lands on it
+const FAR = "#go { height: 260px; } #pad { height: 668px; } #pad.settle { height: 508px; transition: height 0.6s linear; }";
+const CARRY_MS = 3000;
+
+/**
+ * Marks the page's first scroll smooth or instant by how it was asked for, never by the frames it shows: a scroll
+ * the page's script asked for has the behaviour it named, or the stylesheet's; one it did not ask for (Playwright's
+ * own, sent by the browser's protocol) has the stylesheet's. A smooth one is carried for 3 s in instant steps from
+ * where it got to, ending where the button rests, with a 10 px dip on the way so the page moves even when the
+ * engine's glide was already over. `window.glide` keeps the kind, the first step, the end and when the page
+ * came to rest.
+ */
+function carryGlides(page) {
+  return page.evaluate((ms) => {
+    const glide = (window.glide = { kind: null, first: null, to: null, end: null, done: false });
+    const root = document.documentElement;
+    const smoothNow = () => getComputedStyle(root).scrollBehavior === "smooth";
+    let asked = null;
+    const jump = window.scrollTo.bind(window);
+    for (const [owner, name] of [[Element.prototype, "scrollIntoView"], [window, "scrollTo"], [window, "scroll"], [window, "scrollBy"]]) {
+      const original = owner[name];
+      owner[name] = function (...args) {
+        const named = args[0] && typeof args[0] === "object" ? args[0].behavior : undefined;
+        asked = named && named !== "auto" ? named : smoothNow() ? "smooth" : "instant";
+        return original.apply(this, args);
+      };
+    }
+    const rest = () => Object.assign(glide, { end: performance.now(), done: true });
+    addEventListener("scroll", function first() {
+      removeEventListener("scroll", first, true);
+      const from = scrollY;
+      const to = Math.round(document.getElementById("go").getBoundingClientRect().bottom + scrollY - innerHeight);
+      Object.assign(glide, { kind: asked ?? (smoothNow() ? "smooth" : "instant"), first: Math.round(from), to });
+      if (glide.kind !== "smooth") return void rest();
+      const t0 = performance.now();
+      (function step() {
+        const k = Math.min(1, (performance.now() - t0) / ms);
+        jump({ top: from + (to - from) * k - 10 * Math.sin(Math.PI * k), behavior: "instant" });
+        if (k < 1) requestAnimationFrame(step);
+        else rest();
+      })();
+    }, true);
+  }, CARRY_MS);
+}
+
+/** The glide as `carryGlides` saw it, once the page is at rest, with where and when the press found the page. */
+async function carried(page) {
+  await page.waitForFunction(() => window.glide.done, null, { timeout: CARRY_MS + 5000 });
+  return { ...(await page.evaluate(() => window.glide)), ...(await outcome(page)) };
+}
+
 test("control: Playwright's own click on a settling control presses while the page still glides", async ({ page }) => {
-  await settling(page);
+  await settling(page, FAR);
+  await carryGlides(page);
   await page.locator("#go").click();
-  const out = await outcome(page);
+  const out = await carried(page);
+  expect(out.on).toBe("go");
   expect(out.clicked).toBe(true);
-  expect(out.rest, "the page scrolled to show the button").toBeGreaterThan(0);
-  expect(out.press, "the press came before the page stopped").not.toBe(out.rest);
+  expect(out.to, "the button settled 200 px below the fold").toBe(200);
+  // Playwright's scroll goes by the stylesheet (css: smooth); were it asked for at once, it would be instant
+  expect(out.kind, "Playwright's own scroll is a smooth one").toBe("smooth");
+  expect(out.rest).toBe(200);
+  // Playwright reads the point and presses with no wait for its scroll to end: the press comes before the rest
+  expect(out.pressT, "the press came before the page came to rest").toBeLessThan(out.end);
+});
+
+test("control's twin: the helper on the same page jumps once, so there is no glide, and presses at rest", async ({ page }) => {
+  await settling(page, FAR);
+  await carryGlides(page);
+  await clickAtRest(page.locator("#go"));
+  const out = await carried(page);
+  expect(out.on).toBe("go");
+  expect(out.kind, "the helper asked for its scroll at once").toBe("instant");
+  expect(out.end, "the page was at rest before the press").toBeLessThan(out.pressT);
+  expect(out.press, "nothing moved the page from the press on").toBe(out.rest);
+  expect(out.rest).toBe(200);
+  expect(await scrollsBeforePress(page)).toEqual([200]);
 });
 
 test("clickAtRest waits for the control to settle, scrolls the least a learner would, then presses a still page", async ({ page }) => {

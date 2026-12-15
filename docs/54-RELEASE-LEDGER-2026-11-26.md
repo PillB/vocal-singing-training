@@ -2071,6 +2071,12 @@ note it judges. It happens only then; a new test pins that a later option
 change sounds within 800 ms with no new check (NGU22). The test and its
 twin wait for the verdict before their 5 s wait for the hold. WebKit is
 not installed here, so that repeat is the merge train's.
+With 4 workers on 4 CPUs both tests then failed on WebKit. Reproduced on
+Chromium at CPU ×16 and ×30: the check got too few frames and ended
+unsure, the loop played in turns, and the option test's one-read fake
+"suspended" was spent by the loop's frames before the recovery looked.
+The fake now stays suspended until a resume, and the stale-Start test
+waits for the check's end, not a clear verdict. 8 of 8 at ×16 and ×30.
 
 Aesthetic passes found two more problems, both now fixed and tested. On a
 phone, the iPhone question covered Stop and opened together with the note;
@@ -2308,6 +2314,8 @@ keeps each exercise's catalog line in `js/exercises-catalog-es.js`, written from
 | main eb55f1a, CI | 3614 ms | 353.2 KB |
 | main eb55f1a, this machine (CPU index 23 483) | 3740 ms | 353.2 KB |
 | this branch, this machine (CPU index 23 870) | 3351 ms | 304.7 KB |
+| this branch, CI (group 3's run 49318185391, ab67db0, CPU index 24 971) | 3327 ms | 304.7 KB |
+| main after groups 3 to 5, CI (run 49421056385, a7a1c1e, CPU index 34 278) | 3321 ms | 322.3 KB |
 
 **Trade-offs.** A press on the finder or the report control in the first seconds after ready on a slow line waits
 for its bundle, and the finder now needs the runtime to open at all, as an exercise does (said, and asked again on the
@@ -2600,3 +2608,222 @@ replaced-Start tests a wait for the room's verdict, and adds NGU22. Runs on the 
 mobile-safari at four workers: 130 passed, 2 failed (safari-mobile-recovery 584 in WebKit and 416 in mobile-safari).
 Repeated three times each at CI's two workers, both passed 12 of 12, which points to CPU load on timing-bound
 WebKit tests rather than this merge.
+
+## 2026-12-14 — Real noise, rooms and the app's piano: benchmark, bands and arms
+
+Base `main` at `eb55f1a` (PR71's benchmark and PR77's detector merged),
+branch `claude/project-thread-9z9g2m`, no product code: the detector,
+engine and modes are measured as shipped. Plan pre-registered before any
+result ([NOISE-BENCHMARK-PLAN.md](eval/NOISE-BENCHMARK-PLAN.md), sections
+1-10), amended five times before the runs that each amendment touches
+(11-15). Full run: 195 conditions on both singer folds (15 calibration, 14
+test singers), 57 min on 4 cores; arms on the test fold, then Chrome NS
+captured on an idle machine. The [model card](eval/PITCH-DETECTOR-MODEL-CARD.md)
+section and [noise-bands.v1.json](eval/noise-bands.v1.json) are written
+from [noise-benchmark.json](eval/noise-benchmark.json) by
+`qa/eval/noise-card.mjs`; a test fails when they disagree.
+
+Corpus: 138 clips pinned by SHA-256 in `qa/eval/corpus/noise-corpus.v1.json`
+(DEMAND living, kitchen, traffic, bus; FSD50K CC0 and CC BY home and street
+events; MUSAN speech, babble from four talkers, music with and without
+singing; eight BUT ReverbDB responses; VocalSet's female singers), fetched
+from the original archives by byte range and checked member by member; no
+audio committed. A pinned Python environment re-runs pYIN to the committed
+RPA exactly (98.392 %, tolerance 0.1 point).
+
+Results (test fold, notes within 45 c, 95 % singer intervals): clean 98.9 %
+(97.8 to 99.6). At 10 dB every real family keeps 92-98 %; at 0 dB they fall
+to 42-83 %, music worst (41.6 % with singing, 44.3 % instrumental), babble
+52.7 %, and wrong notes rise to 6-52 % of the notes measured. A second
+singer at 0 dB: 50.3 %, the detector on the other voice 30.9 % of its
+answers. The app's piano: unison and an octave above are harmless from 0 dB
+(97.0 % and 94.9 %); an octave below wrecks it (10.9 % at 0 dB, 54.4 % with
+the voice 10 dB louder), 2 semitones above takes it to 43.5 % at 0 dB, the
+chord loop to 40.9 %. Phone bands cost under 1.3 points; the BUT rooms
+(RT60 1.0-1.65 s) 7-28 points. High voices (VocalSet, silver labels) 99.4 %
+clean, 19.0 % under babble at 0 dB. Provisional bands: calibration amber
+under 12.6 dB, red under 13.9 dB; test 9.0 (8.6 to 9.4) and 9.1 (8.4 to 9.9)
+dB, red set by wrong notes passing 5 % in both folds, so there is no amber
+band: the pre-registered rules give one line, not two.
+
+Arms (paired against the shipped detector on the same mixtures, test fold):
+RNNoise 0.2 **go** in front of the detector (noisy notes +10.7 points, +9.7
+to +11.8; wrong notes -7.5; clean +0.1; high voices -0.6, -1.9 to +0.0,
+against a -2 bar; 20 ms; 0.045 of real time in Node). SwiftF0 **go as a
+second opinion after each note** (wrong share of measured notes in noise
+-11.7, clean notes still measured -0.9), no-go live (176 ms look-ahead
+against 40). GTCRN no-go on high voices (-3.2, -6.6 to +0.0); Speex no-go
+(no noise benefit, -2.0 on the clean verdict, high voices -3.8); AEC3 no-go
+(lock onto the piano down 39 % against 50 %, and in unison at +10 dB it
+removes the voice: -24.8 notes); PESTO no-go (clean -2.7, high voices -43.7,
+more lock onto a second voice or the piano); Chrome's noise suppression
+**no-go**, captured in Chromium in real time (784 takes, 177 retaken, four
+recordings of the longest singer left out on both sides after ten takes;
+unsuppressed takes matched their files at r 0.979 or more): noisy notes
++6.8 points (+5.4 to +7.9) and wrong notes -3.4, but clean notes (low end
+-1.1 against -1), the clean verdict (-2.5 against -2) and high voices (-2.6
+against -2) are not shown harmless; 3 ms. A go is not a ship: none of
+them is in the app, and a test refuses one that reaches it without a go.
+
+Observed root causes this round, each from a run, not a hypothesis:
+(1) PESTO's confidence is a classifier on the input's energy
+(`pesto/model.py`), so its 0.5 bar dropped 96 % of a quiet singer's frames
+it pitched right: both trackers now hear the mixture at -26 dBov (amendment
+13). (2) Chromium's fake capture dropped a 10 ms buffer under CPU load and
+once started 16 ms into the file, past a lag search that only looked
+forward: both scored readings at the wrong moments, and the quick run's
+7.5-point loss on clean singing came with them; captures are now aligned
+from 100 ms early, matched second by second, and taken again when two
+seconds in a row sit whole buffers (128 or 480 samples) off; a recording
+that slips on all five takes is set aside on both sides of the pairing and
+counted (amendment 14). Two looser rules came first and each refused good
+takes: suppression moves a held note's phase by a pitch period (seen: 243
+samples for several seconds, every take alike), which is no buffer size. (3) BUT
+names every response file alike, so five room rows pooled two or three
+positions each: rows now carry the member path. (4) Arms kept state from a
+worker's earlier recordings, and AEC3 and RNNoise made a wasm module per
+recording that was never freed (a process listener each, memory climbing
+about 90 MB a minute): one module per thread, a
+fresh state per recording. (5) The singer bootstrap sorted every pooled
+cents array on each of 2000 draws, 21 s per row and fold, over two hours in
+all and past the nightly job's limit: arrays are merged once and medians
+read by a weighted walk, the same numbers 120 times faster. (6) Two mutant
+anchors (NB28, NA18) had gone stale with the code they pointed at; the
+anchor test caught both. (7) The first full Chrome NS run failed its own
+validity check (a suppression-off take matched its clean file at r 0.03,
+a suppressed one its mixture at 0.01): a take that matches nowhere has no
+second at a whole-buffer offset, so the slip check passed it and it was
+scored. Its no-go is not reported. A take must now match its mixture in a
+quarter of its sounding seconds; real 0 dB takes matched 54-100 %, measured
+before the rerun (amendment 15). Shared cause checked: the slip test's own
+noise had a DC offset (a centred generator centred again), which let any
+offset correlate; fixed with the new test. (8) Red-team: the capture
+check read the lowest unsuppressed match with Math.min, which is Infinity
+when every take was set aside, so an arm with no verified capture path
+would have been judged; lowest() now gives null and a take that never held
+counts against the check. (9) Main's minified bundles write false as !1,
+which the shipped-app scan read as processing switched on; it now reads
+!1 as false and !0 as true. (10) Drift caught by the anchor test: NB17 still pointed at the bootstrap from before the pooler, and
+five lint mutants at the CI lines this branch moved.
+
+Rejected routes: committing the audio subset (25 GB of sources, licences
+that need attribution per clip; a hashed manifest and fetcher instead);
+judging PESTO at Vocadito's raw levels (rejects it for its singers'
+recording level, not its pitch); a per-level PESTO bar (needs the level
+the gain stage would fix anyway); capturing every Chrome NS recording twice
+as its own baseline (doubles an hour of real-time capture; the slip check
+and the suppression-off match on clean recordings, `offMinR`, show the
+capture path without suppression is the file itself); dropping the
+medians' intervals to save time (D1 reads one); running the worklets in
+Chromium's OfflineAudioContext for every recording (the Node host is
+sample-identical, `worklet-parity.mjs`, and needs no browser per job).
+
+Trade-offs, stated: the shipped-app guard lets any arm with a go into the
+app whatever use it passed, so SwiftF0 (a go only as a second opinion after
+each note; its 176 ms look-ahead fails the live bar) needs its own review
+before any live use. Chrome NS's delay is the median difference of capture
+lags from separate browser sessions, whose start offsets differ by up to
+about 20 ms (one recording 95 ms): 3 ms is far under the 40 ms bar, but not
+a precise figure. Four Chrome NS rows lack the longest test recording
+(38.7 s), which slipped on all ten takes; both sides of the pairing drop it.
+
+Shared-path regressions checked: `npm run test:core` 2,596 pass, 4 TODOs
+(the payment holes already marked on main) and one fail, the mutation
+budget (the contracts step at 13.7 of its 25 minutes with the new mutants),
+fixed by running pitch as its own node-mutation job and re-run alone (16 of
+16); `node
+qa/mutate.mjs pitch` 188 of 188 killed (0.88 s each), NA29-NA50 and NB58-NB67
+new (NA45-NA50 re-run after the last change); `node qa/mutate.mjs lint` 138
+of 138, after re-anchoring the five mutants (L64, L65, L67, L76, L79) that
+read the CI lines pitch's move changed, with L89 for the move itself; lint complexity <= 15 on every new or edited function. Simulated
+source drift: the clarity and bleed controls patch the shipped files by
+exact anchors that throw when moved; the mixtures pin every clip's hash;
+the arms pin each package's npm integrity; the gate and its guard are read
+from the base branch in CI, so a pull request cannot loosen what judges it;
+main moved 257 files while this branch waited, none of them the detector,
+and three rows rerun on the merge were byte-identical to the committed ones.
+
+Negative controls: the three planted defects moved beyond the shipped
+intervals on both folds (December 6's white and pink RPA reproduced to the
+fifth decimal; MIN_CLARITY 0.55 to 0.3 raised babble's false answers at 0, 5
+and 10 dB, test VFA 48.5 to 76.3 % at 10 dB; removing the trill's 250 ms
+piano blank doubled the piano's credit, 13.2 to 27.2 % at -10 dB); the
+nightly gate fails a row 1 point worse than committed; the guard refuses a
+change to the detector and its gate together; every verdict is recomputed
+from the report.
+
+Five review lenses: malformed input (a tampered member, a cut tar stream, a
+missing VocalSet, a capture that slips, starts late or matches nowhere, an
+arm that throws: each refused, resumed, skipped with the reason, retaken, or
+freed);
+numerical validity (P.56 on both sides, singer-clustered intervals,
+Bonferroni 99.3 % for benefit claims, a single singer gives a zero-width
+interval, never a wide one); state (fresh detector per condition, fresh arm
+state per recording, the resample cache keyed by hash, span and rate);
+integration and CI (nightly noise job with the corpus cached by the
+manifest's hash, weekly pYIN reproduction, the arms on demand, the mutation
+budget test still under half its limit); privacy and licences (no recording
+of a person committed, every clip's licence and attribution in the
+manifest, PESTO's LGPL conditions on the card). Aesthetic passes: the card
+names every condition in words (rooms by kind, mic distance and RT60, the
+piano by mode and interval), shows lock only where the interferer has a
+pitch, says when red starts before amber, says which use an arm passes, and
+says how a browser arm's captures held (takes, retakes, recordings left
+out, the unsuppressed match).
+
+Merge group 6, link 2: merged with #109's head `ef347d3` (group 5's tip
+and the sync round). The chain changed the detector's files (the piano's
+turn in `pushFrame`, the engine and the modes); clean, babble at 0 dB and
+the bleed control rerun on the merge are byte-identical to the committed
+rows. The workflows here now pin their runners and read Node from .nvmrc
+as the chain requires, and the node-mutation matrix is [audio, guards,
+ops, lessons, voicetype, ledger, noise, pitchcheck, pitch] with L64-L89
+anchored on it. On the merge: `npm run test:core` 3,624 pass, 0 fail, 50
+known TODOs; `node qa/mutate.mjs pitch` 190, `lint` 148 and `noise` 34,
+every mutant killed.
+
+Not shown here: Lombard singing, a phone's own processing, the piano
+through a real speaker, learners in Lima homes, children, a phone's CPU.
+The bands wait for Pablo's phones and 3-5 consented homes.
+
+## 2026-12-14 — The voice finder on rough recordings, and famous singers' recordings
+
+Requests (Pablo, 2026-12-09): "consider adding artifacts and degrading the recordings on purpose following best practices of signal robustness and ml on audio and low quality devices ... to improve the reliability", and "validate the proposed ranges from famous historical singers of the different types". Long form: docs/66 §20 and §21; round record in §13.
+
+Built: `qa/eval/voice-type-degraded.mjs` replays the 19 typed VocalSet singers through phone chains, rooms, clipping, automatic gain, packet loss, pink noise and four-talker babble at 20/10/5 dB (ITU-T P.56 active level), mains hum, low-cut filters, and each interferer alone as a negative control, paired against the same recordings clean, with `--seed` for fresh draws. Found: phone chains change nothing; damage mostly fails safe (a right answer the noise cost usually turns "unclear"; over three noise draws four turned wrong, all at 5 dB and all warned); babble at 10 dB and hum 20 dB under the voice are the real risks. Root causes: the replay had given every pitched frame 0.7 confidence where the page uses the detector's clarity (fixed; clean now 17 listed, 10 first); hum and a soft note share a long period that the detector reads as a note near 61–65 Hz (not fixed, documented). Shipped: a per-step room check (`voiceOverRoom`, median voice level over the 20th percentile of the gaps; under 15 dB the step says so and puts Redo first, the result carries a caution, its confidence stays low, a noisy take never counts as the retest that agrees, and it never asks the teacher question). Takes moved in 6 % at 15 dB and over and 57 % under (6–7 % and 55–60 % in each half of the singers and in each of three noise draws); no clean take reads under 20 dB; the check warned 76 of the 77 answers noise changed over three draws. The level stays on the device; the privacy page now says the teacher question is not asked over loud background sound.
+
+`qa/eval/historical-singers.mjs` measures 12 public-domain recordings (1903–1924, two singers per type whose type reference works agree on, pinned by SHA-256, not committed) with the shipped detector. Men are in order (11 of 12 pairs, exact p = 0.033), women less clearly (9 of 12, p = 0.167); the step between types is 3.0 and 2.8 semitones against the anchors' 3.0. The middles sit a uniform 6 and 8 semitones above the untrained anchors, as trained performers in arias should. No anchor moved; the repertoire confound and the transfers' speed error are stated.
+
+Trade-offs: a warning, not a refusal; a noisy result can still be shared without the caution; the check misses hum and reverberation, which move notes without lowering the level; the threshold comes from 19 trained singers with synthetic mixing, checked by singer halves and three noise draws, not by real phones in real homes (open gate). Tests: tests/node/voice-type.test.mjs, voice-type-replay, voice-type-degraded, historical-singers, voice-room-copy, tests/voice-finder.spec.js ("over a loud fan", "too short to estimate"). Mutants VTY98–VTY108, VTR1–VTR3, VTD1–VTD7, VTH1–VTH3 (voicetype set) and VF70–VF76 (voicefinder-tail): all killed locally.
+
+## 2026-12-15 — The axe scan reads a page at rest
+
+**Observed root cause.** `tests/a11y-axe.spec.js` "es 360x740: microphone refused (the notice)" failed in 2 runs of
+3 on main 4b3ed349 (`target-size` on `#btn-mic-close`, obscured by `#btn-account` and `#btn-more`). The state
+pressed Start with `locator.click()`. Playwright's own scroll to Start ran as a 159 px glide under
+`html { scroll-behavior: smooth }` and went on after the press (scroll events from 50 to 240 ms after the click),
+while axe was already reading the page. Part of the scan saw the notice's ✕ under the header's buttons, part of it
+did not. A script click and a raw mouse press at the button's centre moved nothing, so the glide is the test's, not
+the app's. The same mechanism was found by the nightly thread for WebKit (`clickAtRest`, tests/helpers/e2e.js).
+
+**Fix.** The three states that press a control (exercise live, microphone refused, rating card) press through
+`clickAtRest`. Every state waits for the page to hold still (`holdsStill` on the root) before the scan, and a
+control asserts that the scroll position and the root box are the same after the scan as before it.
+
+**Counterexample tests.** FR26 (firstrun set) keeps the page jumping between 0 and 40 px after a refused Start. The
+new spec kills it; the old spec passed it 8 of 8 (es/en, 360/1280, twice). FR23 still killed. The three click
+states passed 96 of 96 (`--repeat-each=8`), against 3 of 3, 4 of 6 and 3 of 4 failing on main.
+
+**Shared-path regressions.** None: only this spec and one mutant changed; `startPractice` in tests/helpers/e2e.js is
+untouched, so no other spec's timing moved. Lint passes; `npm run test:core` 3,519 tests, 3,469 passed, 50 known
+TODOs.
+
+**Simulated source drift.** If `clickAtRest` stops making Playwright's scroll instant, or a state's own reveal
+scroll is smooth, `holdsStill` waits it out (5 s cap, then the run fails with where the page kept moving), and the
+control catches any motion that starts after the wait.
+
+**Trade-offs.** The scan now reads the page where it rests after the press. With `clickAtRest` that is 159 px down
+at 360x740, the same place Playwright's own scroll ends; a learner who taps Start without scrolling sees the page at
+0. At 159 px the notice's top and its ✕ sit under the sticky header, and axe at rest does not flag it (the ✕ is
+partly above the viewport). That is a product question the scan does not settle, and it predates this round (main
+eb55f1a rests in the same place). It is filed for the first-run thread, not fixed here.

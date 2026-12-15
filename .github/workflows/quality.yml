@@ -491,8 +491,11 @@ jobs:
   # Required PR aggregate: skipped/cancelled jobs are not evidence of success.
   # Independent suites run even when another suite fails; mutation sets still
   # require their own green baseline. Keep this check required in branch protection.
+  # !cancelled(), not always(): it still runs after any failure, and when its run is cancelled it ends
+  # "cancelled" at once with no runner (which a required check does not accept), where always() queued
+  # for a runner and held the next run's concurrency group (ledger section 16; probe run 49543810055).
   ci-completion:
-    if: ${{ always() && github.event_name == 'pull_request' }}
+    if: ${{ !cancelled() && github.event_name == 'pull_request' }}
     needs: [contracts, integration-focus, perf-budget, safari-layout, node-mutation, browser-contracts, mutation, safari-audio, browser, sweep-smoke]
     runs-on: ubuntu-24.04
     timeout-minutes: 5

@@ -455,6 +455,36 @@ control (run 49477083429) was cancelled at 06:11 before it had a runner.
 - The control run was re-run once on its own commit (a re-run keeps the commit and inputs), after the change's
   run ended, so the shared group could not cancel either.
 
+### 16. A cancelled run's gate held the next run for half an hour
+
+Raised by the merge-train thread on 2026-12-15: group 7's gate waited 30 minutes behind a superseded run of its
+own, run 49478407743, whose ci-completion sat queued for a runner from 06:59 until it was force-cancelled at
+07:30.
+
+- Root cause, observed: Quality's concurrency is per workflow, so a new run waits until the old run has finished.
+  ci-completion was `if: always()`, so in a cancelled run it still queued for a runner, and with some 165 jobs
+  queued that took half an hour.
+- The fix that is usual elsewhere, `!cancelled()`, was safe only if a waiting job in a cancelled run ends
+  "cancelled", not "skipped": GitHub accepts a required check that is successful, skipped or neutral (About
+  protected branches), so a skip after a manual cancel would read as green. The docs say how running jobs are
+  re-judged on a cancel, not jobs waiting on `needs`. Probe run 49543810055 (a throwaway workflow on this
+  branch, deleted in the next commit) cancelled a run while two jobs waited on a running one. The `!cancelled()`
+  job ended "cancelled" at once, with no runner and no steps, and its check run reads "cancelled". The `always()`
+  job queued for a runner until force-cancelled.
+- Fix: ci-completion runs on `if: ${{ !cancelled() && github.event_name == 'pull_request' }}`. After any failure
+  it still runs, since only a cancelled run makes `cancelled()` true, and a job that times out does not. A
+  cancelled run ends it at once, and the check blocks.
+- Test: tests/node/ci-completion.test.mjs wants exactly that condition. Controls: no status function (skipped
+  after a failure) and `always()` (waits for a runner) are named. Mutants: L80 and QT4 re-anchored, and MW5 (back
+  to `always()`), all killed. AGENTS.md says so in "CI completion and independent diagnostics".
+- Trade-off: a cancelled run leaves a "cancelled" ci-completion on its commit, not a red "failure" with the
+  missing jobs listed. On a superseded commit nobody reads it; on a PR's head it still blocks the merge, and the
+  next run's verdict replaces it.
+- Shared paths: no other job needs ci-completion, and it runs only on pull_request, so a night (a schedule run)
+  never has it and the nightly issue reads nothing new.
+- Source drift, simulated: if GitHub ever reported such a job as "skipped", the gate would read as success after a
+  manual cancel. The probe's workflow is kept in this commit's history to run again.
+
 ## Proofs on main after #80 landed (2026-12-15)
 
 | Proof | Evidence | State |

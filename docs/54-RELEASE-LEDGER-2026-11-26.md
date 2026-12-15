@@ -2314,6 +2314,8 @@ keeps each exercise's catalog line in `js/exercises-catalog-es.js`, written from
 | main eb55f1a, CI | 3614 ms | 353.2 KB |
 | main eb55f1a, this machine (CPU index 23 483) | 3740 ms | 353.2 KB |
 | this branch, this machine (CPU index 23 870) | 3351 ms | 304.7 KB |
+| this branch, CI (group 3's run 49318185391, ab67db0, CPU index 24 971) | 3327 ms | 304.7 KB |
+| main after groups 3 to 5, CI (run 49421056385, a7a1c1e, CPU index 34 278) | 3321 ms | 322.3 KB |
 
 **Trade-offs.** A press on the finder or the report control in the first seconds after ready on a slow line waits
 for its bundle, and the finder now needs the runtime to open at all, as an exercise does (said, and asked again on the

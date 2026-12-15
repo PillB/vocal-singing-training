@@ -428,6 +428,10 @@ press. Not reproduced as a failure here (60 of 60 green under load).
 - Target `stop-after-fast-forward-webkit` in qa/flake/targets.json, 50 runs on safari-audio's runner,
   first on the old `stopTake` as the control. If the control does not reproduce the miss, 50 green runs
   with the change say nothing about it, and the miss stays open here.
+- Result (2026-12-15): the control on the old `stopTake`, run 49477083429 attempt 2 on 658ff89, passed 50 of
+  50; the change, run 49477119941 on 5f89a18, passed 50 of 50. Each failure rate is 0 of 50, below 7.1 % at 95 %
+  (Wilson). The miss did not reproduce, so the change stands as hardening against the stall the probe showed, and
+  run 49307902158's miss stays open here. (Attempt 1 of the control was cancelled by the change's run, section 15.)
 - Trade-off: the helper leaves the page where a stalled glide stood, not where the app was taking it
   (313, not 353, in the probe). A learner presses what they see; a later assertion on the scroll
   position after such a click would read the stopped place.

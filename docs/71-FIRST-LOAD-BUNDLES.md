@@ -71,9 +71,12 @@ Three things no first visit draws left the first load:
 | `main` eb55f1a, this machine (CPU index 23 483) | 3.74 s | 353.2 KB |
 | + finder dialog lazy, this machine | 3.59 s | 334.3 KB |
 | + report dialog and Spanish guides lazy, this machine | **3.35 s** | **304.7 KB** |
+| the same, CI (group 3's run, ab67db0) | **3.33 s** | **304.7 KB** |
+| `main` after groups 3 to 5 landed, CI (a7a1c1e) | 3.32 s | 322.3 KB |
 
-That is 48.5 KB and about 390 ms off on the same machine, and the budget is
-3.5 s again.
+That is 48.5 KB and about 390 ms off on the same machine, 287 ms off on CI,
+and the budget is 3.5 s again. Groups 4 and 5 then added 17.6 KB of their
+own to the first load and landed at 3.32 s, 178 ms under it.
 
 Weighed and not taken:
 

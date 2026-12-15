@@ -124,7 +124,7 @@ function makeStorage(store, quota, wrote = () => {}) {
 /**
  * One browser tab: its own storage, the three real modules, and a fetch to `worker`.
  * @param {object} worker From createWorker().
- * @param {{store?: Map, quota?: number, extra?: object, days?: boolean, storageEvents?: boolean, licence?: object, billing?: boolean, sources?: object}} [opts] Shared
+ * @param {{store?: Map, quota?: number, extra?: object, days?: boolean, read?: boolean, storageEvents?: boolean, licence?: object, billing?: boolean, sources?: object}} [opts] Shared
  *   storage (a reload, or a second tab), a quota in characters, more window globals
  *   (VT_WEEK_ELEMENTS), and the real day ledger (js/practice-days.js), which a take
  *   then records on as the app's save does. storageEvents: this tab hears the storage writes of the other
@@ -134,6 +134,7 @@ function makeStorage(store, quota, wrote = () => {}) {
  *   billing: the real js/billing.js too, after js/license.js as index.html loads it (needs licence), on a page
  *   with no checkout to come back from.
  *   sources: a module's text by file name ("storage.js"), for a test that plants a defect in it.
+ *   read: false leaves out the first read of the day ledger that the page makes as it draws.
  */
 /**
  * What js/billing.js reads of the page: the app's address with no checkout to come back from, an es-US browser, and
@@ -153,6 +154,11 @@ function page() {
 function loads(name, opts) {
   const optional = { "practice-days.js": opts.days, "license.js": opts.licence, "billing.js": opts.billing };
   return !(name in optional) || !!optional[name];
+}
+
+/** Whether a tab made with these options reads the day ledger as it first draws: `read: false` is a page whose sync came first (QA-99 round 6, M2). */
+function readsFirst(opts) {
+  return !!opts.days && opts.read !== false;
 }
 
 /** The open tabs that hear each other's storage writes, by the storage they share (opts.storageEvents). */
@@ -249,7 +255,7 @@ export function createBrowser(worker, opts = {}) {
   }
   // The page reads the ledger as it first draws (its backfill runs then, once),
   // before any take is recorded on it.
-  if (opts.days) win.VTDays.read();
+  if (readsFirst(opts)) win.VTDays.read();
 
   /**
    * Let everything under way finish: until no request is being answered and

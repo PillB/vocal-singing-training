@@ -94,6 +94,9 @@
       songBody: "En el tono que te salga natural, sin pensarlo. Con la primera estrofa basta.",
       songDone: "Tu canción se movió alrededor de {note}.",
       songNone: "No oímos suficiente melodía. Puedes repetir o seguir.",
+      stepNoisy: "Se oía mucho sonido de fondo (tele, voces o un ventilador), y eso puede tapar o mover tus notas. Si puedes, repite en un sitio más tranquilo.",
+      resultNoisy: "Parte de la prueba se grabó con mucho sonido de fondo, que puede tapar o mover notas. Tómalo como una primera estimación y repite la prueba en un sitio tranquilo para confirmarla.",
+      insNoisy: "Se oía mucho sonido de fondo, y eso puede haber tapado tus notas.",
       resultKicker: "Tu voz hoy se parece a",
       resultKickerPast: "El {date} tu voz se parecía a",
       provisional: "Provisional",
@@ -266,6 +269,9 @@
       songBody: "In whatever key comes naturally, without thinking about it. The first verse is enough.",
       songDone: "Your song moved around {note}.",
       songNone: "We didn't hear enough melody. Redo it or go on.",
+      stepNoisy: "There was a lot of background sound (TV, voices or a fan), which can hide or shift your notes. If you can, redo it somewhere quieter.",
+      resultNoisy: "Part of the test was recorded with a lot of background sound, which can hide or shift notes. Take this as a first estimate and retake the test somewhere quiet to confirm it.",
+      insNoisy: "There was a lot of background sound, which may have hidden your notes.",
       resultKicker: "Your voice today resembles",
       resultKickerPast: "On {date} your voice resembled",
       provisional: "Provisional",
@@ -736,7 +742,9 @@
     }
     if (st.phase === "done") {
       const last = st.step === STEPS.length - 1;
-      return `${b("next", last ? tx("seeResult") : tx("next"), "btn-primary")}${b("redo", tx("redo"))}`;
+      const next = (cls) => b("next", last ? tx("seeResult") : tx("next"), cls);
+      // Over a noisy room, the redo comes first; going on stays one press away.
+      return stepNoisy(s.id) ? `${b("redo", tx("redo"), "btn-primary")}${next()}` : `${next("btn-primary")}${b("redo", tx("redo"))}`;
     }
     const skipNote = s.need ? `<p class="vtype-note">${esc(tx("skipNeeded"))}</p>` : "";
     // While the mic opens, Start would open it a second time and cancel the
@@ -745,13 +753,26 @@
     return `${start}${b("skip", tx("skip"))}${skipNote}`;
   }
 
-  /** What the finished step heard, in one sentence. */
+  /** What the finished step heard, in a sentence, and a second when the room drowned the voice. */
   function doneLine() {
     const id = STEPS[st.step].id;
+    const heard = heardLine(id);
+    return stepNoisy(id) ? `${heard} ${tx("stepNoisy")}` : heard;
+  }
+
+  function heardLine(id) {
     const m = stepMeasure(id);
     if (id === "glide") return glideLine(m);
     if (m == null) return tx(id + "None");
     return tx(id + "Done", { note: note(m) });
+  }
+
+  /** Whether the step's voice stood under VT().NOISY_DB over the room; unknown is never noisy. */
+  function stepNoisy(id) {
+    const T = VT();
+    const f = st.frames[id] || [];
+    const db = T.voiceOverRoom ? T.voiceOverRoom(f) : null;
+    return Number.isFinite(db) && db < T.NOISY_DB;
   }
 
   function glideLine(shift) {
@@ -958,14 +979,23 @@
       <textarea class="vtype-share-text" id="vtype-share-text" rows="3" readonly hidden aria-label="${esc(tx("shareCopy"))}"></textarea></section>`;
   }
 
+  /**
+   * The caution a take heard over a noisy room carries, wherever it is shown again. A take too short to
+   * estimate has no estimate to doubt, and its body already asks for a quiet room: it names the cause alone.
+   */
+  function noisyHtml(r) {
+    if (!r.noisy) return "";
+    return `<p class="vtype-note vtype-noisy" role="note">${esc(tx(r.status === "insufficient" ? "insNoisy" : "resultNoisy"))}</p>`;
+  }
+
   function resultScreen() {
     const r = st.result;
     if (r.status === "insufficient") {
-      return `${resultHead(r)}<p class="vtype-lead">${esc(tx("insBody"))}</p>
+      return `${resultHead(r)}<p class="vtype-lead">${esc(tx("insBody"))}</p>${noisyHtml(r)}
         <div class="vtype-actions"><button type="button" class="btn btn-primary" data-vt="retake">${esc(tx("retake"))}</button>
         <button type="button" class="btn btn-ghost" data-vt="manual">${esc(tx("pickByHand"))}</button></div>`;
     }
-    return `${resultHead(r)}${keyboardSvg(r)}${factsHtml(r)}${honestHtml(r)}${planHtml(r)}${shareHtml(r)}${teachHtml(r)}
+    return `${resultHead(r)}${keyboardSvg(r)}${noisyHtml(r)}${factsHtml(r)}${honestHtml(r)}${planHtml(r)}${shareHtml(r)}${teachHtml(r)}
       <details class="vtype-more"><summary>${esc(tx("how"))}</summary><p>${esc(tx("howBody"))}</p></details>
       <details class="vtype-more"><summary>${esc(tx("ctTitle"))}</summary><p>${esc(tx("ctBody"))}</p></details>
       <div class="vtype-actions"><button type="button" class="btn btn-ghost" data-vt="retake">${esc(tx("retake"))}</button>
@@ -979,9 +1009,13 @@
   /** Ages that may answer: under 16 never, and nor does anyone who would rather not say. */
   const TEACH_AGES = ["16-24", "25+"];
 
-  /** Whether the question shows: a result this dialog just measured, an adult whose voice is not changing, statistics that leave. */
+  /**
+   * Whether the question shows: a result this dialog just measured over a quiet room, an adult whose voice is
+   * not changing, statistics that leave. A noisy take never asks: its notes may have moved, and a teacher's
+   * answer set against them would teach the calibration the room (docs/66 §20).
+   */
   function canTeach(r) {
-    if (!st.fresh || !st.teach || !TEACHABLE.includes(r.status)) return false;
+    if (!st.fresh || !st.teach || !TEACHABLE.includes(r.status) || r.noisy) return false;
     if (!TEACH_AGES.includes(st.answers.age) || st.answers.changing) return false;
     return !!global.VTAnalytics?.remoteState?.()?.sending;
   }
@@ -1298,7 +1332,9 @@
     const hz = Number.isFinite(fr.rawFreq) ? fr.rawFreq : null;
     const conf = Number.isFinite(fr.clarity) ? fr.clarity : hz ? 0.7 : 0;
     const id = STEPS[st.step].id;
-    (st.frames[id] = st.frames[id] || []).push({ t, hz, conf });
+    // The level goes with each frame for the room check (VT().voiceOverRoom), and stays on this device.
+    const rms = Number.isFinite(fr.rms) ? fr.rms : null;
+    (st.frames[id] = st.frames[id] || []).push({ t, hz, conf, rms });
     if (hz && conf >= 0.6) {
       st.lastVoice = t;
       st.note2 = note(VT().toMidi(hz));
@@ -1402,7 +1438,7 @@
     const line = doneLine();
     const live = $("#vtype-live");
     if (live) live.textContent = line;
-    $("#vtype-step-actions [data-vt='next']")?.focus();
+    $(`#vtype-step-actions [data-vt='${stepNoisy(STEPS[st.step].id) ? "redo" : "next"}']`)?.focus();
   }
 
   function redo() {

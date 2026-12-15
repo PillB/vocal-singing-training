@@ -48,12 +48,23 @@ function jobHeader(yaml, name) {
 /** The one condition a required job may carry: a draft PR skips it, and ci-completion is red for the skip. */
 const DRAFT_IF = "if: github.event.pull_request.draft != true";
 
+/**
+ * Why a completion condition other than `!cancelled() && <a PR>` is wrong. With no status function it is
+ * success() and the gate is skipped after a failure, a skip reading as success; with always() a cancelled run's
+ * gate still waits for a runner and holds the next run's concurrency group (ledger section 16).
+ */
+function gateConditionProblem(cond) {
+  if (cond.includes("always()")) return "completion condition: a cancelled run's gate waits for a runner";
+  return "completion condition";
+}
+
 function wiringProblems(yaml) {
   const problems = [];
   const gate = jobHeader(yaml, "ci-completion");
   const names = gate.match(/\n    needs: \[([^\]]+)\]/)?.[1].split(/,\s*/) || [];
   if (JSON.stringify([...names].sort()) !== JSON.stringify([...expected].sort())) problems.push("completion dependencies");
-  if (!gate.includes("always() && github.event_name == 'pull_request'")) problems.push("completion condition");
+  const cond = gate.match(/(?:^|\n) {4}if: \$\{\{ (.+) \}\}/)?.[1] ?? "";
+  if (cond !== "!cancelled() && github.event_name == 'pull_request'") problems.push(gateConditionProblem(cond));
   for (const name of expected) {
     const header = jobHeader(yaml, name);
     if (!header.trim() || /^    needs:/m.test(header)) problems.push(`${name}: dependency or missing`);
@@ -69,6 +80,7 @@ test("all PR job families are independently scheduled and audited", () => {
   assert.deepEqual(wiringProblems(yaml), []);
   assert.deepEqual(wiringProblems(yaml.replace("\n  mutation:\n", "\n  mutation:\n    needs: contracts\n")), ["mutation: dependency or missing"]);
   assert.deepEqual(wiringProblems(yaml.replace("needs: [contracts, ", "needs: [")), ["completion dependencies"]);
-  assert.deepEqual(wiringProblems(yaml.replace("always() && github.event_name", "github.event_name")), ["completion condition"]);
+  assert.deepEqual(wiringProblems(yaml.replace("!cancelled() && github.event_name", "github.event_name")), ["completion condition"], "skipped after an upstream failure");
+  assert.deepEqual(wiringProblems(yaml.replace("!cancelled() && github.event_name", "always() && github.event_name")), ["completion condition: a cancelled run's gate waits for a runner"]);
   assert.deepEqual(wiringProblems(yaml.replace("  mutation:\n    runs-on: ubuntu-24.04\n", "  mutation:\n    runs-on: ubuntu-24.04\n    if: github.event_name == 'push'\n")), ["mutation: conditional skip"], "any condition but the draft one is a skip");
 });

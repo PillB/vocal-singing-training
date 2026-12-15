@@ -19,6 +19,17 @@
  *   - a language switch mid-take leaving Spanish (the kit's advice line) after Stop
  *   - s30: a hum that never opens written as a measured 0; s29: loudness earning notes
  *   - English in the Spanish lesson; a phone at 360 px or 740×360 scrolling sideways
+ *   - at 5 frames a second (a busy phone, review RV58): a singer at the guide's
+ *     tempo landing 1 note of 9 (each frame counted the engine's 50 ms-capped
+ *     dtMs) while a singer 60¢ flat still lands none; s30 notes of 1.7 s read as
+ *     "no opening heard" (3 frames in 100 ms cannot be met), or "too short to
+ *     read" where the frame at the vowel change or a late frame cut the M to
+ *     one frame, while an 80¢ jolt still reads as a jump; a ±30¢ vibrato the
+ *     frames cannot follow read as jumps (3–4 of 9) and written as a count
+ *   - on a slow phone, a count the frames chose written as the learner's: s30
+ *     at the guide's tempo (an A of 0.65 s) read 2 of 9 openings at 5 frames a
+ *     second, told the learner to "open sooner", and Stop wrote 2; s29 under 3
+ *     frames a second landed 1–4 notes of 9 and Stop wrote that
  * Screenshots of each step and the result go to qa/screenshots/class-scale-*.png.
  */
 const { test, expect } = require("@playwright/test");
@@ -27,6 +38,7 @@ const path = require("path");
 const { boot, openExercise, startPractice, stopPractice } = require("./helpers/e2e");
 const { useVoice, playVoice } = require("./helpers/voice");
 const { tapFloorLimit } = require("./helpers/tap-floor");
+const { useFrameRate, frameRateSeen } = require("./helpers/frame-rate");
 
 const SHOTS = path.join(__dirname, "..", "qa", "screenshots");
 
@@ -54,7 +66,7 @@ async function lesson(page) {
       variant: st.variant,
       listening: !!st.soloListening,
       solo: st.solo ? { idx: st.solo.idx, landed: st.solo.landed.length, out: st.solo.gate.out } : null,
-      passes: (st.passes || []).map((p) => ({ landed: p.landed, total: p.total, complete: p.complete, smoothOpens: p.smoothOpens, jumps: p.jumps, level: p.level })),
+      passes: (st.passes || []).map((p) => ({ landed: p.landed, total: p.total, complete: p.complete, smoothOpens: p.smoothOpens, jumps: p.jumps, level: p.level, unread: p.unread, sparse: p.sparse })),
       planSec: st.plan ? st.plan.endsAt - st.plan.t0 : null,
       bleed: bleed(),
       cue: text("[data-cls-cue]"),
@@ -87,6 +99,7 @@ async function open(page, id, opts = {}) {
     }
   });
   if (opts.viewport) await page.setViewportSize(opts.viewport);
+  if (opts.fps) await useFrameRate(page, opts.fps);
   await boot(page, { lang: opts.lang || "es", mic: "real" });
   await openExercise(page, id);
 }
@@ -402,6 +415,7 @@ test.describe("class lesson · M scales (classScale)", () => {
     await expect(page.locator("[data-cs-note]")).toContainText(/En 9 notas no se oyó la apertura de M a A: empieza en mmm y luego abre/);
     // Not "0 of 9 opened with no jump": nothing about the openings could be read
     await expect(page.locator("[data-cls-cue]")).toHaveText(/9 de 9 notas afinadas; no se pudo leer ninguna apertura a MA/);
+    await expect(page.locator('[data-cs-v="third"]'), "an unmeasured pass shown as a count").toHaveText("—");
     await shot(page, "ma-hum");
     await stopPractice(page);
     await expect.poll(async () => (await metric(page, "easyOpen")) != null).toBe(true);
@@ -430,6 +444,183 @@ test.describe("class lesson · M scales (classScale)", () => {
     await stopPractice(page);
     await expect.poll(async () => (await metric(page, "scaleNotes"))?.value).toBe("9");
     expect((await metric(page, "evenHum"))?.measured, "the level verdict was written into the learner's own rating").toBeNull();
+  });
+
+  /** What the last pass read at each note's opening, for a failure message: blip ¢, or why it was not read. */
+  async function openings(page) {
+    return page.evaluate(() => {
+      const p = window.VTApp.getState().modeInstance.state.lastPass;
+      return p ? p.notes.map((n) => (!n.open.found ? "closed" : n.open.readable ? `${n.open.blipCents}¢` : "unread")).join(" ") : "no pass";
+    });
+  }
+
+  /** Steps 1 and 2 by the lesson's own button, then the pass on your own; the frame rate the lesson got. */
+  async function toSolo(page) {
+    const seen = await frameRateSeen(page);
+    await next(page);
+    await waitStage(page, 1, 5000);
+    await next(page);
+    await waitStage(page, 2, 5000);
+    return seen;
+  }
+
+  test("at 5 frames a second (a busy phone), a singer at the guide's tempo lands all 9 notes and Stop writes 9", async ({ page }) => {
+    test.setTimeout(60000);
+    await open(page, "s29-m-scale", { fps: 5 });
+    await start(page, "classScaleRight");
+    const seen = await toSolo(page);
+    expect(seen.medianWallMs, `precondition: the lesson gets about 5 frames a second (${JSON.stringify(seen)})`).toBeGreaterThanOrEqual(150);
+    // 9 notes of 0.7 s after the 1.2 s starting note. Wrong (before): each frame counted the engine's
+    // 50 ms-capped dtMs and the median held five frames, so a note took 1–1.4 s and 1 of 9 landed
+    await waitStage(page, 3, 20000);
+    const s = await lesson(page);
+    expect(s.passes[0], "an in-tune singer at the guide's tempo was not counted at 5 frames a second").toMatchObject({ landed: 9, total: 9, complete: true });
+    await expect(page.locator('[data-cs-v="notes"]')).toHaveText("9/9");
+    await stopPractice(page);
+    await expect.poll(async () => (await metric(page, "scaleNotes"))?.value).toBe("9");
+  });
+
+  test("at 5 frames a second, a singer 60¢ flat sings the whole pass and still lands nothing", async ({ page }) => {
+    test.setTimeout(60000);
+    await open(page, "s29-m-scale", { fps: 5 });
+    await start(page, "classScaleFlat");
+    const seen = await toSolo(page);
+    expect(seen.medianWallMs, `precondition: about 5 frames a second (${JSON.stringify(seen)})`).toBeGreaterThanOrEqual(150);
+    await page.waitForFunction(() => !window.VTApp.getState().modeInstance.state.soloListening, null, { timeout: 8000 });
+    await page.waitForTimeout(7500);
+    const voiced = await page.evaluate(() => {
+      const st = window.VTApp.getState().modeInstance.state;
+      const from = performance.now() - 7500;
+      return st.trace.pts.filter((p) => p.m != null && p.t >= from).length;
+    });
+    // About 37 frames in 7.5 s at 5 a second: the singer was heard
+    expect(voiced, "the flat singer was not heard at all (precondition)").toBeGreaterThan(25);
+    const s = await lesson(page);
+    expect(s.stage).toBe(2);
+    expect(s.solo.landed, "a note 60¢ flat landed at 5 frames a second").toBe(0);
+    await stopPractice(page);
+    await expect.poll(async () => (await metric(page, "evenHum")) != null).toBe(true);
+    expect((await metric(page, "scaleNotes"))?.value).toBe("");
+  });
+
+  test("s30 at 5 frames a second: an in-tune mmm-MA of 1.7 s a note (M 0.6 s, A 1.1 s) opens 9 times with no jump, and Stop writes 9", async ({ page }) => {
+    test.setTimeout(90000);
+    await open(page, "s30-m-to-ma", { fps: 5 });
+    await start(page, "classScaleRightSlow");
+    const seen = await toSolo(page);
+    expect(seen.medianWallMs, `precondition: about 5 frames a second (${JSON.stringify(seen)})`).toBeGreaterThanOrEqual(150);
+    // Wrong (before): 3 frames inside 100 ms and 6 inside 300 ms cannot be met at 5 a second,
+    // so every opening read "no opening from M to A was heard: start on mmm, then open"
+    await waitStage(page, 3, 30000);
+    const s = await lesson(page);
+    const opens = await openings(page);
+    expect(s.passes[0], `an in-tune mmm-MA of 1.7 s a note was not read at 5 frames a second: ${opens}`).toMatchObject({ landed: 9, complete: true, smoothOpens: 9, jumps: 0 });
+    await expect(page.locator('[data-cs-v="third"]')).toHaveText("9/9");
+    await expect(page.locator("[data-cs-note]")).not.toContainText(/no se oyó la apertura/);
+    await stopPractice(page);
+    await expect.poll(async () => (await metric(page, "smoothOpens"))?.value).toBe("9");
+  });
+
+  test("s30 at 5 frames a second: an 80¢ jolt at every opening, 1.7 s a note, is read as a jump, never as smooth", async ({ page }) => {
+    test.setTimeout(90000);
+    await open(page, "s30-m-to-ma", { fps: 5 });
+    await start(page, "classScaleJoltSlow");
+    const seen = await toSolo(page);
+    expect(seen.medianWallMs, `precondition: about 5 frames a second (${JSON.stringify(seen)})`).toBeGreaterThanOrEqual(150);
+    await waitStage(page, 3, 30000);
+    const s = await lesson(page);
+    const opens = await openings(page);
+    expect(s.passes[0].landed, "the M of each note is in tune (precondition)").toBe(9);
+    expect(s.passes[0].smoothOpens, `an 80¢ jump at the opening counted as smooth at 5 frames a second: ${opens}`).toBe(0);
+    // As at 60 frames a second: Mi jolted up 80¢ is within 40¢ of Fa and lands it, so Mi and Fa read "closed"
+    expect(s.passes[0].jumps, opens).toBeGreaterThanOrEqual(7);
+    await expect(page.locator("[data-cs-note]")).toContainText(/saltó al abrir/);
+    // A jump is never written as smooth: Stop writes 0. Under load one opening the frames could not read
+    // at 5 a second is the device's, and leaves the pass with no count (seen once in 20 runs here)
+    const { unread, sparse } = s.passes[0];
+    if (unread > 0) {
+      expect(sparse, `an opening unread on a slow phone left the pass measured: ${opens}`).toBe(true);
+      await expect(page.locator("[data-cs-note]")).toContainText(/dispositivo/);
+    }
+    await stopPractice(page);
+    await expect.poll(async () => (await metric(page, "smoothOpens"))?.value, opens).toBe(unread > 0 ? "" : "0");
+  });
+
+  test("s30 at 5 frames a second: an in-tune mmm-MA with a ±30¢ vibrato reads no jump; no opening is judged and Stop writes no count", async ({ page }) => {
+    test.setTimeout(90000);
+    await open(page, "s30-m-to-ma", { fps: 5 });
+    await start(page, "classScaleRightSlowVib");
+    const seen = await toSolo(page);
+    expect(seen.medianWallMs, `precondition: about 5 frames a second (${JSON.stringify(seen)})`).toBeGreaterThanOrEqual(150);
+    // 5 frames a second sample a 5.5 Hz vibrato as a slow drift: the M's frames and the A's differ by
+    // up to 60¢. Wrong: 3–4 smooth openings of 9 read "the pitch jumped as you opened", and Stop wrote 4–5
+    await waitStage(page, 3, 30000);
+    const s = await lesson(page);
+    const opens = await openings(page);
+    expect(s.passes[0].landed, `the vibrato is in tune: every note lands (precondition): ${opens}`).toBe(9);
+    expect([s.passes[0].jumps, s.passes[0].smoothOpens], `a vibrato read as jumps at the openings: ${opens}`).toEqual([0, 0]);
+    await expect(page.locator("[data-cs-note]")).toContainText(/oscila dentro de cada nota/);
+    await expect(page.locator("[data-cs-note]")).not.toContainText(/saltó al abrir/);
+    await expect(page.locator("[data-cls-cue]")).toHaveText(/9 de 9 notas afinadas; no se pudo leer ninguna apertura a MA/);
+    await stopPractice(page);
+    await expect.poll(async () => (await metric(page, "easyOpen")) != null).toBe(true);
+    expect((await metric(page, "smoothOpens"))?.value, "a count read through the vibrato was written").toBe("");
+  });
+
+  test("s30 at 5 frames a second at the guide's tempo: openings the frames could not read leave no count; the panel names the device and Stop writes no smoothOpens", async ({ page }) => {
+    test.setTimeout(90000);
+    await open(page, "s30-m-to-ma", { fps: 5 });
+    await start(page, "classScaleRight");
+    const seen = await toSolo(page);
+    expect(seen.medianWallMs, `precondition: about 5 frames a second (${JSON.stringify(seen)})`).toBeGreaterThanOrEqual(150);
+    // 1.1 s a note, an A of 0.65 s: two or three frames of A at 5 a second, so where the frames fall
+    // decides which openings are read. Wrong (before): 2 read openings of 9 were written as the count,
+    // and the 7 unread ones told the learner to "open sooner and hold the A"
+    await waitStage(page, 3, 30000);
+    const s = await lesson(page);
+    const opens = await openings(page);
+    expect(s.passes[0].landed, `precondition: every note lands: ${opens}`).toBe(9);
+    expect((opens.match(/unread/g) || []).length, `precondition: at 5 frames a second some As are too short for the frames: ${opens}`).toBeGreaterThanOrEqual(1);
+    expect(s.passes[0].jumps, `a smooth opening read as a jump: ${opens}`).toBe(0);
+    await expect(page.locator('[data-cs-v="third"]')).toHaveText("—");
+    await expect(page.locator("[data-cs-note]")).toContainText(/la A no se pudo leer: este dispositivo leyó el sonido muy pocas veces por segundo, y no se contó ninguna apertura/);
+    await expect(page.locator("[data-cs-note]")).not.toContainText(/abre antes y sostén la A/);
+    await expect(page.locator("[data-cls-cue]")).toHaveText(/9 de 9 notas afinadas; este dispositivo leyó muy pocas veces por segundo para contar las aperturas a MA/);
+    await shot(page, "ma-slow-guide");
+    await stopPractice(page);
+    await expect.poll(async () => (await metric(page, "easyOpen")) != null).toBe(true);
+    expect((await metric(page, "smoothOpens"))?.value, "a count the phone's frames chose was written").toBe("");
+    const summary = await page.evaluate(() => window.VTApp.getState().rate?.summary || "");
+    expect(summary).toMatch(/este dispositivo leyó muy pocas veces por segundo para contar las aperturas a MA/);
+  });
+
+  test("s29 under 3 frames a second: the notes the frames could land are not the count; the panel names the device and Stop writes no scaleNotes", async ({ page }) => {
+    test.setTimeout(90000);
+    await open(page, "s29-m-scale", { fps: 2.9 });
+    await start(page, "classScaleRight");
+    const seen = await toSolo(page);
+    expect(seen.medianWallMs, `precondition: under 3 frames a second (${JSON.stringify(seen)})`).toBeGreaterThanOrEqual(330);
+    // The singer's 9 notes of 0.7 s after the 1.2 s starting note; at 2.9 frames a second some land and
+    // the pass can stall on one, so Next ends it. Wrong (before): the 2–9 notes that landed were written
+    await page.waitForFunction(() => window.VTApp.getState().modeInstance?.state?.solo?.landed.length > 0, null, { timeout: 15000 });
+    // The singer is done 6.3 s after its first note; a pass that lands all 9 ends by itself before that
+    await page.waitForFunction(() => window.VTApp.getState().modeInstance?.state?.stage === 3, null, { timeout: 9000 }).catch(() => null);
+    if ((await lesson(page)).stage === 2) await next(page);
+    await waitStage(page, 3, 10000);
+    const last = await page.evaluate(() => {
+      const p = window.VTApp.getState().modeInstance.state.lastPass;
+      return p ? { landed: p.landed, sparse: p.sparse } : null;
+    });
+    expect(last && last.landed, `precondition: a note landed (${JSON.stringify(last)})`).toBeGreaterThan(0);
+    expect(last.sparse, "frames 0.34 s apart read as a measured pass").toBe(true);
+    await expect(page.locator('[data-cs-v="notes"]')).toHaveText("—");
+    await expect(page.locator("[data-cs-note]")).toContainText(/Este dispositivo leyó el sonido muy pocas veces por segundo para seguir tus notas: no se contó ninguna/);
+    await expect(page.locator("[data-cls-cue]")).toHaveText(/Tu pasada: este dispositivo leyó muy pocas veces por segundo para contar tus notas/);
+    await stopPractice(page);
+    await expect.poll(async () => (await metric(page, "evenHum")) != null).toBe(true);
+    expect((await metric(page, "scaleNotes"))?.value, "a count the phone's frames chose was written").toBe("");
+    const summary = await page.evaluate(() => window.VTApp.getState().rate?.summary || "");
+    expect(summary).toMatch(/este dispositivo leyó muy pocas veces por segundo para contar tus notas/);
   });
 
   for (const vp of [

@@ -719,6 +719,126 @@ async function returnPair(tag, { number, paid, ms, claimAfter = 0 }) {
   return [linked.status, claimed.status];
 }
 
+/**
+ * Puts a payer's link and claim, sent together, in the one order that reaches takeTries' second read of the
+ * number's record (api.js): both read the record before either writes; one takes the block's last try (the
+ * record, the block and the ceiling in one INSERT); only then does the other read the block, find it spent, and
+ * read the record again, which its twin has just written. Left to timer ticks and crypto.subtle, that order came
+ * up in 4 to 7 of the 15 runs of the two tests above, and CI's run 49533342750 missed it in all of them (mutant
+ * B93 survived). A barrier, not a wait: the INSERT is held until both records have been read, the second read of
+ * the block until the INSERT has run, and the hit's give-back of the block's try until that read is done.
+ * Wrap after remoteDatabase. Returns the throttle's reads and writes in order, so a test can show the path was
+ * taken. A hold gives up after `patience` ms and is counted in `gaveUp`: a change that stops reading the record
+ * twice fails the path check instead of hanging. `order: "after"` holds the second request's first read of the
+ * record until after the INSERT instead, the order in which that request is refused at the record and never
+ * reaches the second read (the control).
+ */
+function twinsMeetAtTheBlock(env, { order = "before", patience = 2000 } = {}) {
+  const db = env.DB;
+  const log = [];
+  const state = { recordStarts: 0, recordReads: 0, blockReads: 0, inserted: false, secondBlockRead: false, gaveUp: 0 };
+  const waiting = [];
+  const wake = () => {
+    for (const w of [...waiting]) if (w.ready()) w.go(true);
+  };
+  const until = (ready) => new Promise((resolve) => {
+    if (ready()) return resolve();
+    const w = { ready };
+    const timer = setTimeout(() => w.go(false), patience);
+    w.go = (met) => {
+      clearTimeout(timer);
+      waiting.splice(waiting.indexOf(w), 1);
+      if (!met) state.gaveUp += 1;
+      resolve();
+    };
+    waiting.push(w);
+  });
+  const kindOf = (sql, values) => {
+    if (/^\s*INSERT INTO rate_limits/.test(sql)) return "insert";
+    if (/^\s*UPDATE rate_limits SET count = count - 1/.test(sql)) return "give-back";
+    if (!/FROM rate_limits WHERE bucket = \?1/.test(sql)) return null;
+    const bucket = String(values[0]);
+    if (bucket.startsWith("mpclaimn:")) return "record";
+    if (bucket.startsWith("mpclaim:") && bucket !== "mpclaim:all") return "block";
+    return null;
+  };
+  // What a statement waits for before it runs, and what it records once it has.
+  const before = {
+    // Counted as each read starts, not as it ends: two reads in flight at once are two
+    record: () => (++state.recordStarts === 2 && order === "after" ? until(() => state.inserted) : null),
+    block: () => (++state.blockReads === 2 ? until(() => state.inserted) : null),
+    insert: () => until(() => state.recordReads >= (order === "after" ? 1 : 2)),
+    "give-back": () => (order === "before" ? until(() => state.secondBlockRead) : null)
+  };
+  const after = {
+    record: () => { state.recordReads += 1; },
+    block: () => { if (state.blockReads === 2) state.secondBlockRead = true; },
+    insert: () => { state.inserted = true; },
+    "give-back": () => {}
+  };
+  const held = (kind, call) => async (...args) => {
+    if (!kind) return call(...args);
+    await before[kind]();
+    const out = await call(...args);
+    log.push(kind);
+    after[kind]();
+    wake();
+    return out;
+  };
+  const wrap = (statement, sql, values = []) => {
+    const kind = kindOf(sql, values);
+    return {
+      inner: statement.inner || statement,
+      bind: (...more) => wrap(statement.bind(...more), sql, more),
+      first: held(kind, (column) => statement.first(column)),
+      all: held(kind, () => statement.all()),
+      run: held(kind, () => statement.run())
+    };
+  };
+  env.DB = { prepare: (sql) => wrap(db.prepare(sql), sql), batch: (statements) => db.batch(statements), exec: (sql) => db.exec(sql) };
+  return { log, state };
+}
+
+/** A payer's link and claim of `number`, sent together with the block one try short, met at the block (twinsMeetAtTheBlock). */
+async function metPair(tag, { number, paid, order }) {
+  const env = createAccountEnv();
+  const token = await signIn(env, `${tag}@example.test`);
+  if (paid) {
+    const api = mpApi({ [`/v1/payments/${number}`]: { id: Number(number), status: "approved", date_approved: iso(T), date_created: iso(T), payer: { id: 5 } } });
+    assert.equal((await mercadoPago(env, { kind: "payment", notificationId: `n-${tag}`, signedId: number, bodyId: number, api: api.fetchImpl })).status, 200);
+  }
+  await misses(env, MP_CLAIM_IP_LIMIT[0] - 1, () => "192.0.2.97", H + 10, 9200);
+  remoteDatabase(env);
+  const met = twinsMeetAtTheBlock(env, { order });
+  const [linked, claimed] = await Promise.all([linkAt(env, token, number, "192.0.2.97", H + 20), claimAt(env, number, "192.0.2.97", H + 20)]);
+  return { statuses: [linked.status, claimed.status], ...met };
+}
+
+/** The throttle's reads after the twin's INSERT, up to the next write: the spent block, then the record read again. */
+const afterTheInsert = (log) => log.slice(log.indexOf("insert") + 1).filter((kind) => kind === "record" || kind === "block");
+
+test("met at the block, the twin refused at the block's last try reads the record again, and the link and claim both pass", async () => {
+  // The order the two tests above leave to chance, made to happen: one request reads the block only after the
+  // other has taken its last try, finds it spent, and must read the number's record again rather than refuse.
+  for (const [paid, number, want] of [[true, "4505", [200, 200]], [false, "4405", [202, 202]]]) {
+    const { statuses, log, state } = await metPair(`met${number}`, { number, paid, order: "before" });
+    // The path was taken: both records read before the INSERT, the spent block read after it, then the record.
+    assert.equal(state.gaveUp, 0, `${number}: every hold was met, none gave up (${log.join(" ")})`);
+    assert.deepEqual(log.slice(0, log.indexOf("insert")).filter((kind) => kind === "record"), ["record", "record"], `${number}: ${log.join(" ")}`);
+    assert.deepEqual(afterTheInsert(log), ["block", "record"], `${number}: ${log.join(" ")}`);
+    assert.deepEqual(statuses, want, `${number}: the link and the claim`);
+  }
+});
+
+test("control: with the twin's record read after the INSERT instead, it is refused at the record and never reads the block", async () => {
+  // The other order passes the same way without the second read of the record (a recorded number costs nothing),
+  // which is why a test that reaches it only by chance could not hold B93: here the path is not taken.
+  const { statuses, log, state } = await metPair("metafter", { number: "4506", paid: true, order: "after" });
+  assert.equal(state.gaveUp, 0, log.join(" "));
+  assert.deepEqual(afterTheInsert(log), ["record"], log.join(" "));
+  assert.deepEqual(statuses, [200, 200]);
+});
+
 test("a payer whose webhook is late gets 202 for both the link and the claim sent together with one try left", async () => {
   // The request refused at the block's last try reads the number's record
   // again: its twin wrote it in the same statement as that try.

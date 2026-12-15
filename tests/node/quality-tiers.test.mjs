@@ -120,7 +120,7 @@ test("a draft runs the cheap tier, ready_for_review the rest, and ci-completion 
   const contracts = jobText(quality, "contracts");
   assert.deepEqual(tierProblems(quality.replace(contracts, contracts.replace("    runs-on:", `    ${DRAFT_IF}\n    runs-on:`))), [`contracts: ${DRAFT_IF}`], "a draft runs no check at all");
   assert.deepEqual(tierProblems(quality.replace(SWEEP_SMOKE_IF, "if: github.event_name == 'pull_request'")), ["sweep-smoke: if: github.event_name == 'pull_request'"]);
-  assert.deepEqual(tierProblems(quality.replace("always() && github.event_name == 'pull_request' }}", "always() && github.event_name == 'pull_request' && github.event.pull_request.draft != true }}")), ["ci-completion: skipped on a draft"]);
+  assert.deepEqual(tierProblems(quality.replace("!cancelled() && github.event_name == 'pull_request' }}", "!cancelled() && github.event_name == 'pull_request' && github.event.pull_request.draft != true }}")), ["ci-completion: skipped on a draft"]);
 });
 
 test("ci-completion is red on a draft and says why; a ready PR's verdict is unchanged", () => {

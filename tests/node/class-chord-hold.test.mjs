@@ -322,6 +322,382 @@ test("each step-1 listen decides the speaker afresh once it has 20 frames; until
   assert.equal(CH.probeState(CH.probeOf({ frames: 5, heard: 0 }, null)), "unknown");
 });
 
+/* —— A busy phone: few frames a second (review RV58) —— */
+
+// The app analyses one microphone frame per animation frame, so a busy phone gives the lesson 5 frames a
+// second, each standing for 0.2 s of the plan. Counting each as at most 0.1 s read a learner who sang the
+// whole round as "not heard" at 5 frames a second (at half the frame phases; at 4.5 a second always). The
+// oracles below are the design's verdicts (the same as at 100 frames a second), never the code's own output;
+// each rate is run at 8 frame phases, since where the frames fall decides which of them land on a short stay.
+
+/** Samples at `fps` frames a second from `phase` s on (times to the µs, so 3.5 s is 3.5); `fn(t)` is the pitch (MIDI) or null. */
+function traceAt(fps, phase, fn) {
+  const out = [];
+  for (let j = 0; phase + j / fps <= END + 0.3; j++) {
+    const t = +(phase + j / fps).toFixed(6);
+    out.push({ t, midi: fn(t) });
+  }
+  return out;
+}
+function judgeAt(fps, phase, round, fn, on = false) {
+  const ch = CH.chordFor(round, 0);
+  return CH.judgeRound(traceAt(fps, phase, (t) => (sung(t) ? fn(t, ch) : null)), ch, CH.soloPlan(ch), on);
+}
+/** The distinct outcomes ("held,held", …) over 8 frame phases at `fps`. */
+function outcomesAt(fps, round, fn, on = false) {
+  const seen = new Set();
+  for (let k = 0; k < 8; k++) seen.add(outcomes(judgeAt(fps, k / 8 / fps, round, fn, on)).join(","));
+  return [...seen];
+}
+/**
+ * 10 a second is left out on purpose: its frames sit exactly 0.1 s apart, on the edge of the ±0.1 s median,
+ * so whether a neighbour counts turns on the rounding of its time (the same before and after RV58: the old
+ * 0.1 s count was a 10-a-second frame's own time).
+ */
+// 4 a second here is frames exactly 0.25 s apart. The engine's frames at a nominal 4 a second arrive about 0.26 s apart
+// (3.8 to 3.9 a second) and read "not heard": in practice the lesson needs about 4.1 frames a second delivered.
+const SLOW = [4, 4.5, 5, 6, 8, 12, 16];
+
+test("at 4 to 16 frames a second (a busy phone) a learner who holds the note is held at every frame phase, in every round", () => {
+  // Precondition: these frames really stand for 0.2 s each at 5 a second (the old count gave them 0.1 s)
+  const five = traceAt(5, 0, () => C3);
+  assert.ok(five.length < 50 && Math.abs(five[1].t - five[0].t - 0.2) < 1e-9);
+  for (const fps of SLOW) {
+    for (let r = 0; r < 3; r++) {
+      assert.deepEqual(outcomesAt(fps, r, (t, ch) => vib(ch.mine, t)), ["held,held"], `${fps} fps, round ${r}, 25-cent vibrato`);
+      assert.deepEqual(outcomesAt(fps, r, (t, ch) => vib(ch.mine, t, 10)), ["held,held"], `${fps} fps, round ${r}, 10-cent vibrato`);
+    }
+    // Tuning onto the note as the chord fills in is still a correction, not a pull
+    assert.deepEqual(outcomesAt(fps, 0, (t) => vib(t < E1 + 0.1 ? C3 - 0.35 : C3, t)), ["held,held"], `${fps} fps, flat then on the note`);
+  }
+});
+
+test("control: at 4 to 16 frames a second each wrong singer keeps the verdict it gets at 100 a second, at every frame phase", () => {
+  const slide = (t, ch) => vib(t < E1 + 0.45 ? ch.mine : t < E2 + 0.45 ? ch.others[0] : ch.others[1], t);
+  const wrong = [
+    ["slides onto each voice", 0, slide, false, "pulled,pulled"],
+    ["slides onto each voice (the fifth's round)", 2, slide, false, "pulled,pulled"],
+    ["drifts 35 cents toward the voice (a straight tone)", 0, (t) => (t < E1 + 0.1 ? C3 : C3 + 0.35), false, "pulled,pulled"],
+    ["0.5 s on E3 in the first window", 0, (t) => (t >= 4.5 && t < 5 ? E3 : vib(C3, t)), false, "pulled,held"],
+    ["55 cents flat", 0, (t) => vib(C3 - 0.55, t, 10), false, "off,off"],
+    ["a wide vibrato centred 60 cents flat", 0, (t) => vib(C3 - 0.6, t, 60), false, "off,off"],
+    ["stops when the voice enters", 0, (t) => (t < E1 + 0.2 ? vib(C3, t) : null), false, "stopped,stopped"],
+    ["never sings", 0, () => null, false, "silent,silent"],
+    // Through a speaker: the same rules, in the same seconds
+    ["slides onto each voice, through a speaker", 0, slide, true, "bleed,bleed"],
+    ["a mixture read between the tones, through a speaker", 0, (t) => (t < E1 ? vib(C3, t) : t < E2 ? 51 : null), true, "bleed,bleed"],
+    ["a second on E3, through a speaker", 0, (t) => (t >= 4 && t < 5 ? E3 : vib(C3, t)), true, "bleed,held"],
+    // 0.5 s: two or three frames at 4 to 6 a second, which the old 0.1 s a frame timed as 0.2 or 0.3 s
+    ["0.5 s on E3, through a speaker", 0, (t) => (t >= 4.5 && t < 5 ? E3 : vib(C3, t)), true, "bleed,held"]
+  ];
+  for (const [name, round, fn, on, want] of wrong) {
+    assert.deepEqual(outcomes(judge(round, fn, on)).join(","), want, `100 fps: ${name}`);
+    for (const fps of SLOW) assert.deepEqual(outcomesAt(fps, round, fn, on), [want], `${fps} fps: ${name}`);
+  }
+  // A correct singer through a speaker is still held, and 0.2 s read on the piano's tone (one frame) is not a lock
+  for (const fps of SLOW) assert.deepEqual(outcomesAt(fps, 0, (t) => vib(C3, t), true), ["held,held"], `${fps} fps, a held note through a speaker`);
+  assert.deepEqual(outcomesAt(5, 0, (t) => (t >= 4 && t < 4.2 ? E3 : vib(C3, t)), true), ["held,held"], "5 fps, one frame on the piano's tone");
+});
+
+test("a slow phone times a stay in wall seconds: at 5 frames a second two frames on another chord tone are a lock, one frame is not", () => {
+  // Frames every 0.2 s on C3 with vibrato; `on` lists the frame times (s) that read E3
+  const ch = CH.chordFor(0, 0);
+  const at5 = (on) => traceAt(5, 0.1, (t) => (!sung(t) ? null : on.some((x) => Math.abs(t - x) < 1e-6) ? E3 : vib(C3, t)));
+  const run = (on) => CH.judgeRound(at5(on), ch, CH.soloPlan(ch), false);
+  // Two frames 0.2 s apart on E3: the singer was there between 0.2 and 0.6 s, 0.4 s as the frames count it
+  const two = run([4.5, 4.7]);
+  assert.deepEqual(outcomes(two), ["pulled", "held"], "the old count, 0.1 s a frame, timed these two frames as 0.2 s: no lock");
+  assert.equal(two.entries[0].how, "lock");
+  assert.equal(two.entries[0].toward, E3);
+  assert.ok(Math.abs(two.entries[0].lockSec - 0.4) < 1e-6, `lock ${two.entries[0].lockSec} s`);
+  // One frame (a detector glitch, a piano bleed) never decides: 0.2 s, under the 0.3 s of a lock
+  assert.deepEqual(outcomes(run([4.5])), ["held", "held"]);
+  // Nor one frame after a stall, though it stands for the kit's most, 0.25 s: drop the frames before it
+  const stalled = at5([4.7]).filter((s) => !(s.t > 4.3 && s.t < 4.69));
+  assert.ok(stalled.some((s, i) => i > 0 && Math.abs(s.t - 4.7) < 1e-6 && s.t - stalled[i - 1].t > 0.3), "precondition: E3 is read right after a stall");
+  assert.deepEqual(outcomes(CH.judgeRound(stalled, ch, CH.soloPlan(ch), false)), ["held", "held"]);
+});
+
+test("a pull read from the window's median needs two frames: one frame near the entering voice, the rest an octave up, is not a pull", () => {
+  // At 5 frames a second the ±0.1 s median has no neighbour, so a glitch frame stays as it was read. The singer
+  // holds C3, then sings C4 (its note, an octave up) through the first entry; frames at C4 are outside the reach
+  // of a pull, so a frame read on E3 would be the window's whole median
+  const ch = CH.chordFor(0, 0);
+  const glitch = (at) => traceAt(5, 0.1, (t) => {
+    if (!sung(t)) return null;
+    if (at.some((x) => Math.abs(t - x) < 1e-6)) return E3;
+    return t >= E1 && t < E2 ? C3 + 12 : C3;
+  });
+  const one = CH.judgeRound(glitch([4.5]), ch, CH.soloPlan(ch), false);
+  assert.deepEqual(outcomes(one), ["held", "held"], "one frame on E3 read as a 400-cent pull");
+  assert.equal(one.entries[0].toward, null);
+  // Two such frames, apart (no lock), are the least a median may rest on: they read as a shift toward E3
+  const two = CH.judgeRound(glitch([4.5, 5.3]), ch, CH.soloPlan(ch), false);
+  assert.deepEqual(outcomes(two), ["pulled", "held"]);
+  assert.equal(two.entries[0].how, "shift");
+});
+
+test("under 4 frames a second the frames cannot time a 0.3 s lock: every entry is 'not heard', never 'held'; at 4.5 a second they are judged", () => {
+  const hold = (t, ch) => vib(ch.mine, t);
+  const lock = (t) => (t >= 4.5 && t < 5 ? E3 : vib(C3, t));
+  for (const fps of [2, 2.5, 3, 3.5, 3.9]) {
+    assert.deepEqual(outcomesAt(fps, 0, hold), ["silent,silent"], `${fps} fps, a held note`);
+    // The wrong behaviour this replaces: judged at 3.5 a second (gaps of 0.29 s, each shorter than a lock, so every
+    // frame counts as watched), this 0.5 s lock read "held" at 2 of 8 frame phases, at 3.9 a second at 1 of 8. Under
+    // 3.33 a second each gap is a lock long and watches nothing
+    assert.deepEqual(outcomesAt(fps, 0, lock), ["silent,silent"], `${fps} fps, 0.5 s on E3`);
+  }
+  // The same frame delivered twice (an audio clock that did not move) is one look, not two: still under 4 a second.
+  // At 3.5 a second each gap (0.29 s) is shorter than a lock, so only the frame rate can tell (at 3 a second the
+  // 0.33 s gaps already watch nothing); counted twice, the frames passed as 7 a second and this lock read "held"
+  const twice = (k) => traceAt(3.5, k / 24, (t) => (sung(t) ? lock(t) : null)).flatMap((s) => [s, { ...s }]);
+  for (let k = 0; k < 8; k++) assert.deepEqual(outcomes(CH.judgeRound(twice(k), CH.chordFor(0, 0), CH.soloPlan(CH.chordFor(0, 0)), false)), ["silent", "silent"], `3.5 fps, each frame twice, phase ${k}`);
+  // Nothing measured: Stop writes nothing, and the round says the device could not follow (not "use headphones",
+  // and not "I didn't hear you: sing your note" to a learner who sang it)
+  const res = judgeAt(3, 0, 0, hold);
+  assert.deepEqual(plain(CH.roundCounts(res)), { held: 0, measured: 0 });
+  assert.deepEqual(plain(res.entries.map((e) => e.device)), [true, true]);
+  assert.equal(CH.abstainWhy(res, "clear"), "frames");
+  // Control: a learner who never sings on a phone fast enough to follow is not heard, and the device is not blamed
+  const quiet = judgeAt(5, 0, 0, () => null);
+  assert.deepEqual(outcomes(quiet), ["silent", "silent"]);
+  assert.deepEqual(plain(quiet.entries.map((e) => e.device)), [false, false]);
+  assert.equal(CH.abstainWhy(quiet, "clear"), "silent");
+  // Control: just above, the same singers are judged
+  assert.deepEqual(outcomesAt(4.5, 0, hold), ["held,held"]);
+  assert.deepEqual(outcomesAt(4.5, 0, lock), ["pulled,held"]);
+});
+
+test("a phone that paces its frames unevenly (150 ms, then 280 ms: 4.65 a second) is judged as an even one at that rate", () => {
+  // Gaps over 0.25 s half the time, but a 0.3 s stay still spans one of each pair: the window's rate decides, not one gap
+  const uneven = (phase, fn) => {
+    const out = [];
+    for (let t = phase, j = 0; t <= END + 0.3; t = +(t + (j++ % 2 ? 0.28 : 0.15)).toFixed(6)) out.push({ t, midi: fn(t) });
+    return out;
+  };
+  const ch = CH.chordFor(0, 0);
+  const run = (phase, fn) => outcomes(CH.judgeRound(uneven(phase, (t) => (sung(t) ? fn(t) : null)), ch, CH.soloPlan(ch), false)).join(",");
+  const lens = uneven(0, () => C3).slice(1).map((s, i, a) => +(s.t - (i ? a[i - 1].t : 0)).toFixed(2));
+  assert.ok(lens.includes(0.28) && lens.includes(0.15), "precondition: the gaps alternate");
+  const slide = (t) => vib(t < E1 + 0.45 ? C3 : t < E2 + 0.45 ? E3 : G3, t);
+  for (const phase of [0, 0.05, 0.1, 0.2, 0.3, 0.4]) {
+    assert.equal(run(phase, (t) => vib(C3, t)), "held,held", `phase ${phase}: a held note`);
+    assert.equal(run(phase, slide), "pulled,pulled", `phase ${phase}: a slide`);
+  }
+});
+
+test("a tab that stops drawing part-way through a window: under half the window watched is not heard; the frame time before the window opened is not the window's", () => {
+  // Frames every 0.2 s on the note (one lands on the window's opening at 3.5 s), none from `stop` to 6.5 s
+  const ch = CH.chordFor(0, 0);
+  const frozen = (stop) => traceAt(5, 0.1, (t) => (sung(t) ? vib(C3, t) : null)).filter((s) => s.t <= stop + 1e-6 || s.t >= 6.5 - 1e-6);
+  // Frames 3.5 … 4.7 s: they watched 3.5–4.7 s, 1.2 s of the window's 2.7 s, under half. Counting the 0.2 s before
+  // 3.5 s that the first of them stands for makes it 1.4 s, over half
+  assert.deepEqual(outcomes(CH.judgeRound(frozen(4.7), ch, CH.soloPlan(ch), false)), ["silent", "held"]);
+  // Control: frames to 4.9 s watched 1.4 s of the window, and the frames after the stall the whole second window
+  assert.deepEqual(outcomes(CH.judgeRound(frozen(4.9), ch, CH.soloPlan(ch), false)), ["held", "held"]);
+});
+
+/** A take at the given frame times (s); `fn(t, ch)` is the pitch (MIDI) or null while the learner sings. */
+function judgeTimes(times, round, fn, on = false) {
+  const ch = CH.chordFor(round, 0);
+  return CH.judgeRound(times.map((t) => ({ t, midi: sung(t) ? fn(t, ch) : null })), ch, CH.soloPlan(ch), on);
+}
+/** 60 frames a second from `phase`, keeping only the frames `keep(t)` lets through (a page that stalls). */
+function at60(keep, phase = 0) {
+  const out = [];
+  for (let j = 0; phase + j / 60 <= END + 0.3; j++) {
+    const t = +(phase + j / 60).toFixed(6);
+    if (keep(t)) out.push(t);
+  }
+  return out;
+}
+
+test("after a stall a stay is timed both ways: 83 ms read on E3 right after a 0.5 s stall is a lock only with the stall's time, so it is 'not heard', neither a pull nor 'held'; a real lock after it is a pull", () => {
+  // 60 frames a second, none from 4.5 to 5.0 s (the page stalled for 0.5 s), then `len` s on E3 from 5.0 s, then C3 again.
+  // The first frame on E3 stands for the 0.25 s before it, which nobody watched: the singer may have left C3 at its very end
+  const stalled = at60((t) => !(t > 4.5 && t < 5.0));
+  const steady = at60(() => true);
+  const blip = (len) => (t) => (t >= 5.0 && t < 5.0 + len ? E3 : vib(C3, t));
+  const gapBefore = stalled[stalled.indexOf(5) - 1];
+  assert.ok(5 - gapBefore > 0.45, "precondition: E3 is read right after a 0.5 s stall");
+  // Six frames (83 ms) on E3: the old count added the stall's 0.25 s to them and read a 0.33 s lock, "pulled". The
+  // singer may have left C3 at the stall's very end (83 ms, no lock) or 0.25 s before it (a lock): the frames cannot
+  // tell, so the entry is "not heard" and the device says so; "held" would credit a lock nobody saw as a hold
+  const short = judgeTimes(stalled, 0, blip(0.09));
+  assert.deepEqual(outcomes(short), ["silent", "held"]);
+  assert.ok(short.entries[0].lockSec < 0.15, `lock ${short.entries[0].lockSec} s at the least`);
+  assert.ok(short.entries[0].lockHiSec >= 0.3, `lock ${short.entries[0].lockHiSec} s at the most`);
+  assert.equal(short.entries[0].device, true);
+  // Control: the same six frames with no stall before them are no lock either way: held
+  assert.deepEqual(outcomes(judgeTimes(steady, 0, blip(0.09))), ["held", "held"]);
+  // Control: 0.4 s on E3 after the stall is a lock, as it is at a steady 60 a second
+  const real = judgeTimes(stalled, 0, blip(0.4));
+  assert.deepEqual(outcomes(real), ["pulled", "held"]);
+  assert.equal(real.entries[0].how, "lock");
+  assert.deepEqual(outcomes(judgeTimes(steady, 0, blip(0.4))), ["pulled", "held"]);
+  // A stay that spans the stall (E3 seen before and after it) keeps the stall's time: both ends were on the tone
+  const across = judgeTimes(stalled, 0, (t) => (t >= 4.45 && t < 5.1 ? E3 : vib(C3, t)));
+  assert.deepEqual(outcomes(across), ["pulled", "held"]);
+  // Through a speaker the set-aside run keeps the stall's time: 117 ms on the piano's E3 after the stall may be you on
+  // E3 for 0.37 s or the speaker, so it is "can't tell you from the speaker" (counted neither way), never "held"
+  const spk = judgeTimes(stalled, 0, blip(0.12), true);
+  assert.deepEqual(outcomes(spk), ["bleed", "held"]);
+  assert.ok(spk.entries[0].asideLockSec >= 0.3, `aside ${spk.entries[0].asideLockSec} s`);
+  // Controls: the same 117 ms with no stall before it is no run (a held note is held); 0.5 s there is set aside
+  assert.deepEqual(outcomes(judgeTimes(steady, 0, blip(0.12), true)), ["held", "held"]);
+  assert.deepEqual(outcomes(judgeTimes(stalled, 0, blip(0.5), true)), ["bleed", "held"], "control: 0.5 s there is still set aside");
+  // At a steady rate a stay's first frame keeps its whole time: at 5 a second two frames are 0.4 s (see the test above)
+  assert.ok(Math.abs(judgeAt(5, 0.1, 0, (t) => (t > 4.45 && t < 4.75 ? E3 : vib(C3, t))).entries[0].lockSec - 0.4) < 1e-6);
+});
+
+test("a stall is never credited as 'held': a 0.4 s stay on E3 that a 0.1 s long task at 60 a second cuts into, through phones or a speaker, and frames in pairs 17 ms apart", () => {
+  // 60 frames a second, none from 4.6 to 4.7 s (one 0.1 s long task); E3 from 4.558 s for 0.4 s. The frames on E3
+  // before the stall lose their right-hand neighbours to the median, so the stay's first frame is the one after it:
+  // capped at 1.5 frames (25 ms of its 117), the stay timed 0.26–0.29 s and a wrong singer read "held"
+  const ph = [0, 1, 2, 3].map((k) => k / 240);
+  const lockAt = (s, len) => (t) => (t >= s && t < s + len ? E3 : vib(C3, t));
+  for (const p of ph) {
+    const times = at60((t) => !(t > 4.6 && t < 4.7), p);
+    assert.deepEqual(outcomes(judgeTimes(at60(() => true, p), 0, lockAt(4.558, 0.4))), ["pulled", "held"], "control: steady 60 a second");
+    assert.notEqual(outcomes(judgeTimes(times, 0, lockAt(4.558, 0.4)))[0], "held", `phones, phase ${p}`);
+    assert.notEqual(outcomes(judgeTimes(times, 0, lockAt(4.558, 0.4), true))[0], "held", `speaker, phase ${p}`);
+    // Control: a held note across the same stall is held
+    assert.deepEqual(outcomes(judgeTimes(times, 0, (t) => vib(C3, t))), ["held", "held"]);
+  }
+  // Frames in pairs (17 ms, then 280 ms): 6.7 a second, but 3.4 looks a second, under the 4 a second a lock needs
+  const pairs = (k) => {
+    const times = [];
+    for (let t = (k / 12) * 0.297, j = 0; t <= END + 0.3; t = +(t + (j++ % 2 ? 0.28 : 1 / 60)).toFixed(6)) times.push(t);
+    return times;
+  };
+  for (let k = 0; k < 12; k++) {
+    const res = judgeTimes(pairs(k), 0, lockAt(4.5, 0.5));
+    assert.notEqual(outcomes(res)[0], "held", `pairs, phase ${k}`);
+    assert.deepEqual(outcomes(judgeTimes(pairs(k), 0, (t) => vib(C3, t))), ["silent", "silent"], `pairs, phase ${k}: too few looks for anyone`);
+  }
+  // Control: frames 50 ms apart are separate looks (20 a second): a held note is held, the lock is a pull
+  const at20 = at60((t) => Math.round(t * 60) % 3 === 0);
+  assert.deepEqual(outcomes(judgeTimes(at20, 0, (t) => vib(C3, t))), ["held", "held"]);
+  assert.deepEqual(outcomes(judgeTimes(at20, 0, lockAt(4.5, 0.5))), ["pulled", "held"]);
+});
+
+test("a stay's first frame after one dropped frame adds 1.5 of the window's median frame gaps toward a pull (half the two-frame gap, plus half a frame); counted whole it adds both", () => {
+  // 25 frames a second (0.04 s; the ±0.1 s median holds two frames each side, off the frame grid), a straight C3 and
+  // E3 from 4.4 s. The frame at 4.36 s is dropped, and four more elsewhere in the window: its mean gap is then 0.043 s,
+  // its median still 0.04 s
+  const drops = [3.8, 4.36, 5.2, 5.6, 5.9];
+  const ch = CH.chordFor(0, 0);
+  const run = (lockEnd, gone) => {
+    const frames = traceAt(25, 0, (t) => (sung(t) ? (t >= 4.4 - 1e-9 && t < lockEnd ? E3 : C3) : null)).filter((s) => !gone.some((x) => Math.abs(s.t - x) < 1e-6));
+    return CH.judgeRound(frames, ch, CH.soloPlan(ch), false).entries[0];
+  };
+  // Eight frames on E3 (4.40 … 4.68 s) after a gap of 0.08 s: the first adds 1.5 × 0.04 s at the least and 0.08 s at
+  // the most, the seven after it 0.04 s each
+  const one = run(4.69, drops);
+  assert.ok(Math.abs(one.lockSec - (0.06 + 7 * 0.04)) < 1e-6, `lock ${one.lockSec} s at the least`);
+  assert.ok(Math.abs(one.lockHiSec - (0.08 + 7 * 0.04)) < 1e-6, `lock ${one.lockHiSec} s at the most`);
+  assert.equal(one.outcome, "pulled");
+  // Two frames dropped (a 0.12 s gap) and six frames on E3: 0.26 s at the least, 0.32 s at the most: may be a lock
+  const two = run(4.61, drops.concat([4.32]));
+  assert.ok(Math.abs(two.lockSec - (0.06 + 5 * 0.04)) < 1e-6, `lock ${two.lockSec} s at the least`);
+  assert.ok(Math.abs(two.lockHiSec - (0.12 + 5 * 0.04)) < 1e-6, `lock ${two.lockHiSec} s at the most`);
+  assert.equal(two.outcome, "silent");
+  // Control: the same six frames after one dropped frame are 0.26 and 0.28 s: no lock either way, held
+  const six = run(4.61, drops);
+  assert.ok(six.lockHiSec < 0.3);
+  assert.equal(six.outcome, "held");
+});
+
+test("a page that draws in bursts between stalls is watched only in its bursts: 0.2 s at 60 a second, then 0.45 s of nothing, is not heard, never 'held' over a lock", () => {
+  // 18.5 frames a second on average (the mean gap, 0.054 s, is far under 0.25 s), but a whole 0.3 s lock fits in each
+  // stall. Counting each stall's frame as 0.25 s watched read 69 % of the window as watched with 31 % seen, and a
+  // 0.5 s lock on E3 read "held" at 11 of 40 phases (before RV58 the 0.1 s count read every one "not heard")
+  const jank = (b, g, ph) => at60((t) => (((t - ph) % (b + g)) + (b + g)) % (b + g) < b - 1e-9, ph);
+  const lockAt = (s, len) => (t) => (t >= s && t < s + len ? E3 : vib(C3, t));
+  for (let k = 0; k < 40; k++) {
+    const times = jank(0.2, 0.45, (k / 40) * 0.65);
+    const w = times.filter((t) => t >= 3.5 && t < 6.2);
+    assert.ok((w[w.length - 1] - w[0]) / (w.length - 1) < 0.07, "precondition: the window's mean gap is a fast phone's");
+    for (const len of [0.4, 0.5, 0.6]) assert.equal(outcomes(judgeTimes(times, 0, lockAt(4.0 + (k % 10) * 0.137, len)))[0], "silent", `phase ${k}, a ${len} s lock`);
+    // The cost, stated: a learner who holds the note on this page is not heard either (it was before, by the same count)
+    assert.deepEqual(outcomes(judgeTimes(times, 0, (t) => vib(C3, t))), ["silent", "silent"], `phase ${k}, a held note`);
+  }
+  // Controls: stalls shorter than a lock (0.2 s at 60 a second, then 0.2 s of nothing) are watched, and a 60-a-second
+  // take with one 0.5 s stall in a window is judged on the rest
+  for (let k = 0; k < 8; k++) {
+    assert.deepEqual(outcomes(judgeTimes(jank(0.2, 0.2, k * 0.05), 0, (t) => vib(C3, t))), ["held", "held"], `0.2/0.2, phase ${k}`);
+    assert.deepEqual(outcomes(judgeTimes(jank(0.2, 0.2, k * 0.05), 0, (t) => (t < E1 + 0.45 ? C3 : t < E2 + 0.45 ? E3 : G3))), ["pulled", "pulled"], `0.2/0.2, phase ${k}, a slide`);
+  }
+  assert.deepEqual(outcomes(judgeTimes(at60((t) => !(t > 4.5 && t < 5.0)), 0, (t) => vib(C3, t))), ["held", "held"]);
+});
+
+test("at 5 frames a second each count runs on wall seconds: 0.6 s of your note before the entries is a baseline, 45 % of a window voiced is singing", () => {
+  const SIX = Array.from({ length: 8 }, (_, k) => k / 8 / 5);
+  for (const phase of SIX) {
+    // The baseline (0.4 s of your own note before anything entered): sung from 2.55 s, three or four frames before
+    // 3.2 s, 0.6 s or more. Then a stop when the voice enters is a measured miss, not "not heard"
+    const late = judgeAt(5, phase, 0, (t) => (t >= 2.55 && t < 3.4 ? C3 : null));
+    assert.ok(late.baseSec >= 0.59, `phase ${phase}: base ${late.baseSec} s`);
+    assert.deepEqual(outcomes(late), ["stopped", "stopped"], `phase ${phase}`);
+    // Control: one frame (0.15 s sung) is no baseline, and a stop after it measures nothing
+    assert.deepEqual(outcomes(judgeAt(5, phase, 0, (t) => (t >= 3.05 && t < 3.4 ? C3 : null))), ["silent", "silent"], `phase ${phase}, 0.15 s`);
+    // Singing (30 % of the window voiced): 60 cents flat throughout the baseline, then only the first 45 % of each
+    // window. It is "off", as at 100 a second, not "stopped"
+    const part = (share) => (t) => (t < E1 + 0.3 + share * 2.7 || (t >= E2 && t < E2 + 0.3 + share * 2.7) ? C3 - 0.6 : null);
+    assert.deepEqual(outcomes(judgeAt(5, phase, 0, part(0.45))), ["off", "off"], `phase ${phase}, 45 % voiced`);
+    // Control: 20 % voiced is a stop
+    assert.deepEqual(outcomes(judgeAt(5, phase, 0, part(0.2))), ["stopped", "stopped"], `phase ${phase}, 20 % voiced`);
+  }
+  assert.deepEqual(outcomes(judge(0, (t) => (t >= 2.55 && t < 3.4 ? C3 : null))), ["stopped", "stopped"], "100 fps");
+  assert.deepEqual(outcomes(judge(0, (t) => (t < E1 + 0.3 + 0.45 * 2.7 || (t >= E2 && t < E2 + 0.3 + 0.45 * 2.7) ? C3 - 0.6 : null))), ["off", "off"], "100 fps");
+});
+
+/*
+ * What a slow phone cannot tell (rule 5), measured and pinned so that a change that makes it worse turns red. At 5
+ * frames a second a 5.5 Hz vibrato aliases into a 0.5 Hz swing that the window medians the drift is read from do not
+ * average out, so under a ±25-cent vibrato a true 35-cent drift reads 16 to 56 cents (32 to 38 at 60 a second); and a
+ * stay is timed to one frame, so a 0.25 s touch of another tone that two frames land on reads as a 0.4 s lock. The
+ * bounds below are the measured shares with a margin (the touch at 6 a second sits on its bound: two frames land on
+ * 0.25 s at exactly half the phases); the controls are the same singers at 100 frames a second.
+ */
+/** Entries of each outcome over 24 frame phases at `fps` (the vibrato's phase moves with the frames'). */
+function tallyAt(fps, round, fn, n = 24) {
+  const c = { held: 0, pulled: 0, off: 0, stopped: 0, bleed: 0, silent: 0 };
+  for (let k = 0; k < n; k++) judgeAt(fps, k / n / fps, round, fn).entries.forEach((e) => (c[e.outcome] += 1));
+  return c;
+}
+
+test("slow-phone limit, vibrato: at 5 and 6 frames a second a 35-cent drift under a ±25-cent vibrato is pulled at most entries, held at no more than a third", () => {
+  const drift = (d, w) => (t) => vib(t < E1 + 0.1 ? C3 : C3 + d, t, w);
+  assert.deepEqual(outcomes(judge(0, drift(0.35, 25))), ["pulled", "pulled"], "100 fps: the wrong singer");
+  assert.deepEqual(outcomes(judge(0, drift(0.2, 25))), ["held", "held"], "100 fps: 20 cents is not a pull");
+  for (const fps of [5, 6]) {
+    const wrong = tallyAt(fps, 0, drift(0.35, 25));
+    assert.ok(wrong.held <= 16 && wrong.pulled >= 24, `${fps} fps, 35 cents: ${JSON.stringify(wrong)}`);
+    // The same drift sung as a straight tone has nothing to alias: pulled at every phase
+    assert.equal(tallyAt(fps, 0, drift(0.35, 0)).pulled, 48, `${fps} fps, a straight tone`);
+    // A right singer 20 cents off is falsely "pulled" by the same swing at no more than a third of the entries
+    const right = tallyAt(fps, 0, drift(0.2, 25));
+    assert.ok(right.pulled <= 16 && right.held >= 32, `${fps} fps, 20 cents: ${JSON.stringify(right)}`);
+  }
+  // A ±50-cent vibrato on the note has no smoothing neighbour at 5 a second: judged frame by frame it is "off" at
+  // up to about half the entries (at 100 a second it is held), and never pulled at more than a tenth
+  const wide = tallyAt(5, 0, (t) => vib(C3, t, 50));
+  assert.ok(wide.held >= 19 && wide.pulled <= 5, `5 fps, ±50 cents on the note: ${JSON.stringify(wide)}`);
+});
+
+test("slow-phone limit, a stay is timed to one frame: a 0.25 s touch reads as a lock at no more than half the phases at 5 and 6 a second; a 0.5 s lock at every one", () => {
+  const touch = (len) => (t) => (t >= 4.5 && t < 4.5 + len ? E3 : vib(C3, t));
+  assert.deepEqual(outcomes(judge(0, touch(0.25))), ["held", "held"], "100 fps: a touch");
+  for (const fps of [5, 6]) {
+    const one = tallyAt(fps, 0, touch(0.25));
+    // Two frames land on 0.25 s at a quarter of the phases at 5 a second, at half of them at 6
+    assert.ok(one.pulled <= 12 && one.held >= 36, `${fps} fps, 0.25 s: ${JSON.stringify(one)}`);
+    assert.ok(tallyAt(fps, 0, touch(0.15)).pulled === 0, `${fps} fps: 0.15 s is one frame at most, never a lock`);
+    assert.equal(tallyAt(fps, 0, touch(0.5)).pulled, 24, `${fps} fps, 0.5 s on E3`);
+  }
+});
+
 /* —— Silence, malformed input —— */
 
 test("stopping when the voice enters is a measured miss ('stopped'); never singing is not measured", () => {
@@ -377,12 +753,17 @@ test("Stop writes only heldEntries, and only when step 3 measured an entry; neve
   assert.equal(Object.keys(CH.stopPatches(six)).includes("ownLane"), false);
 });
 
-test("why a round measured nothing: the speaker the listen heard, a listen never done (no 'use headphones' to a learner who may wear them), or silence", () => {
+test("why a round measured nothing: the speaker the listen heard, a listen never done (no 'use headphones' to a learner who may wear them), a device that could not follow, or silence", () => {
   const mk = (...o) => ({ entries: o.map((outcome) => ({ outcome })) });
   assert.equal(CH.abstainWhy(mk("bleed", "bleed"), "heard"), "speaker");
   assert.equal(CH.abstainWhy(mk("bleed", "silent"), "unknown"), "unchecked");
   assert.equal(CH.abstainWhy(mk("silent", "silent"), "unknown"), "silent");
   assert.equal(CH.abstainWhy(mk("silent", "silent"), "heard"), "silent", "nothing set aside: not the speaker");
+  // The device could not follow one entry: it says so, not "sing your note"; the speaker's words come first
+  const dev = (...o) => ({ entries: o.map(([outcome, device]) => ({ outcome, device })) });
+  assert.equal(CH.abstainWhy(dev(["silent", true], ["silent", false]), "clear"), "frames");
+  assert.equal(CH.abstainWhy(dev(["silent", false], ["silent", false]), "clear"), "silent");
+  assert.equal(CH.abstainWhy(dev(["bleed", false], ["silent", true]), "heard"), "speaker");
   // Controls: anything measured, held or missed, needs no excuse
   assert.equal(CH.abstainWhy(mk("bleed", "held"), "heard"), null);
   assert.equal(CH.abstainWhy(mk("bleed", "stopped"), "unknown"), null);

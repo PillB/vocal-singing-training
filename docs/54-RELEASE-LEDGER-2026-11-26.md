@@ -1,5 +1,47 @@
 # Release ledger — 2026-11-26
 
+## Pitch check: a dropout keeps its time in the vibrato fit — 2026-12-15
+
+Branch `claude/project-thread-ujyu0f` (PR #120), on `eb60b57`. Found by
+Codex's review of the group-7 tip (PR #123, comment 4925189928). Design
+record: [docs/74](74-PITCH-CHECK.md) section 3, section 6, section 8 (15) and
+section 11 (round 7). Not deployed; re-merged into group 7's tip.
+
+| Field | Entry |
+| --- | --- |
+| Screen / mode | The pitch check's notes; s9, the scale steps and hum targets (`pzNoteFeed`, the same `measureNote`). No screen changes. |
+| Evidence | The review's trace reproduced: 527 ms, 30 c sharp, ±100 c at 5.5 Hz, seven 17 ms frames unvoiced (8, 9, 18–20, 26, 28) read 57.7 c on `eb60b57`, 41.6 c on main. |
+| Impact | A short note with dropouts could be stored tens of cents off by the round-6 fit (p95 25 c, up to 65 c on 527 ms notes with a ±100 c vibrato and seven dropouts), enough to flip the 50 c criterion. |
+| Root cause | The fit timed each reading by summing only the voiced readings' frame times, so a dropout was cut out of the time axis. A pattern's cut (`runsOf`) and s9's feed set the unvoiced frames aside before `measureNote`, so the time was lost there too. |
+| Fix | `voicedOf` times each reading at its end on the note's clock, unvoiced frames included, without counting them as voiced; `scoreTrial` stamps a pattern's samples (`stampTimes`) before the cut; `pzNoteFeed` keeps a pitchless frame once the note began. The voiced-time floors and the taper's two cycles count voiced time only; the taper keeps its voiced-time window. |
+| Rejected routes | Real time in `measureNote` only (patterns and s9 lose the time before it); unvoiced samples kept inside a pattern's runs (the step finder and merge read every sample's pitch); the taper at clock times (p95 19.5 against 18.8 c with 30 of 90 frames dropped). |
+| Failed hypotheses | None this round: the review's mechanism held on the first check. |
+| Tests | `tests/node/pitch-check-short-notes.test.mjs` 4 new (8 in all): the review's trace at 30 c and 200 dropout placements within 0.5 c; 100 patterns with dropouts, every note within 0.5 c; 238 ms sung across 374 ms too short, a 408 ms central half stretched to 680 ms still fitted; s9's feed stores the review's trace at 30 c. `npm run test:core` 3477 pass, 0 fail; lint pass. |
+| Negative controls | PK36 (dropout time cut out), PK37 (a pattern timed after its cut: 352 of 400 notes over 0.5 c), PK38 (dropout time counted as voiced), PK39 (the taper's two cycles on the stretched span: 4–16 c off), PK40 (s9's feed drops a dropout's frames), PK41 (a pattern's stamps ignored): killed; set `pitchcheck` 38 of 38 killed. |
+| Trade-offs | None measured on notes without dropouts (identical readings); a long single note with many dropouts keeps main's taper error (p95 11.5 c at 15 of 90 frames dropped with a ±100 c vibrato). |
+| Remaining gate | Long notes with dropouts could move to the fit, but a real vibrato drifts over two or more cycles: a follow-up with its own evidence. Validity still needs Pablo's pilot. |
+
+## Pitch check: a pattern note's vibrato fitted out — 2026-12-15
+
+Branch `claude/project-thread-ujyu0f`, from main `4b3ed34`. Found by group 6's
+gate (run 49461408840, browser (5)); group 6 does not touch the check. Design
+record: [docs/74](74-PITCH-CHECK.md) section 3, section 8 (14) and section 11
+(round 6). Not deployed; the PR joins the merge train after #110.
+
+| Field | Entry |
+| --- | --- |
+| Screen / mode | The pitch check's pattern notes; s9, the scale steps and hum targets (the same `measureNote`). No screen changes. |
+| Evidence | `tests/pitch-check.spec.js`: a note sung 60 c off stored at 63.3 c (3 c bound). The trace's record: frames 26 ms on average, `slowShare` 0, 522 ms voiced, 5 c spread. |
+| Impact | On a busy or janky device a pattern note's stored cents carried up to 5 c of vibrato phase error at ±10 c, and up to 22 c at ±100 c on any device. |
+| Root cause | A pattern note's centre was the plain mean of its central half, about 1.4 cycles of a 5.5 Hz vibrato: off by up to A·\|sin(πfT)\|/(πfT) by phase, more when uneven frames bunch the readings at one phase. |
+| Fix | `shortCentre` in `js/pitch-check.js`: the least-squares centre of a sinusoid fitted through the readings at their frame times, for the best rate in 3.5–9 Hz; the plain mean when the best rate is at an edge of that range or there are under 6 readings. |
+| Rejected routes | Loosening the test to 5 c or requiring 60 frames a second in its precondition (the product would keep the error); weighting readings by frame time (12 % → 7 % of draws over 3 c); the central half by time (no better on vibrato). |
+| Failed hypotheses | The next note's onset leaking into the note under CI load: the record's full 522 ms voiced and 5 c spread rule it out. |
+| Tests | `tests/node/pitch-check-short-notes.test.mjs` (4; red on main: 54 of 1200 notes over 3 c, a ±100 c vibrato 22 c off). The spec's 3 c test under two CPU burners and four workers, alternating: main over 3 c in 3 of 19 verified runs, the fix in 0 of 33. `npm run test:core` 3473 pass, 0 fail; lint pass; pitch-check and pitch-notes specs 10 of 10. |
+| Negative controls | PK32 (the plain mean), PK33 (a fit at the edge of the range taken), PK34 (a fit on 4 readings), PK35 (readings timed at the middle of their frame): killed; set `pitchcheck` 32 of 32 killed. |
+| Trade-offs | Noise with no vibrato: the centre's random error 1–3 % larger; the synthetic retest's MDC95 17.5 → 17.6 c (the app keeps 18). A check stored before and one after are compared as they are (up to about 3 c of mean error for a ±50 c vibrato, under the MDC). |
+| Remaining gate | A note whose pitch drifts across it, read on uneven frames, can still be 4 c off (the central half is chosen by count). Validity still needs Pablo's pilot. |
+
 ## Unaided pitch check and uncensored pitch notes — 2026-12-07
 
 Branch `claude/project-thread-ujyu0f` (thread 7 of the 2026-12-07 plan), from
@@ -2081,6 +2123,27 @@ unsure, the loop played in turns, and the option test's one-read fake
 "suspended" was spent by the loop's frames before the recovery looked.
 The fake now stays suspended until a resume, and the stale-Start test
 waits for the check's end, not a clear verdict. 8 of 8 at ×16 and ×30.
+Main's push run 49429291440 on 4b3ed34 then lost "one card at a time"
+(740×360, "Restore sound is on top"). The test raised the sound banner by
+hand over a running context; a Start click asks the piano for its state
+2 s later and a running context takes the banner down. Since the room's
+check went inside the take, the hand-raised banner came 1952 to 2029 ms
+after Start, either side of that ask; judged after it, the old test
+failed 4 of 4. The test now pauses the sound as an interruption does,
+waits for the app's banner past Start's ask, then lets the sound back and
+needs the banner gone and the note back (NGU23: the banner stays). 20 of
+20 here; this spec and safari-mobile-recovery 112 of 112 at 4 workers.
+Then mobile-safari lost "a piano option changed just before Stop…" twice
+(main's run 49475868475 on 15ca726e; group 7's gate 49483884969): played
+["chords prog1"]. From the trace: the click on Stop waited 1.7 s for a
+stable button, the room's check ended in that wait, and the take's own
+loop started 0.4 s before the Stop landed. The test had marked "after the
+Stop" a step before the click. Nothing sounded after the Stop. Held back
+2 s on Chromium, the old test gave CI's result 3 of 3. The test now marks
+the Stop at its click and runs twice: with the loop playing, and with an
+option and Stop pressed from the page during the room's check. MC10 turns
+both red; new MC18 (both guards of the loop that waits for the check
+gone) turns the during-check one red, with the loop sounding after Stop.
 
 Aesthetic passes found two more problems, both now fixed and tested. On a
 phone, the iPhone question covered Stop and opened together with the note;
@@ -2094,7 +2157,8 @@ Local results:
   regression, every class lesson): 152 pass, 0 fail, 0 skipped; earlier,
   28 files: 353 pass.
 - Set `noise`: 34/34 mutants killed (1.75 s each).
-- Set `noiseui`: 21/21 mutants killed (12 s each), NGU22 included.
+- Set `noiseui`: 22/22 mutants killed (12 s each), NGU22 and NGU23 included.
+- Set `controls`, its orphan rows MC5 to MC18: 14/14 killed, MC18 new (the set is 48).
 - Set `promises-time-2`: 15/15 killed, with MK79 and MK83 re-anchored.
 - Set `lint`: 146/146 killed, L88 (the noise job) included.
 - Lint and complexity pass, and the baseline shrank.
@@ -2161,6 +2225,25 @@ median in the band was called "off". Shared paths: the mutation sets
 and vowel together were estimated at 25.2 of 25 minutes). Simulated drift:
 even and ±15–30 % jittered clocks, vibrato at and near the frame rate,
 glitch frames and notes found 80 ms early, in the node sweeps.
+
+## 2026-12-14 — Slow phones: melody memory segmented frame by frame
+
+Third lesson of the slow-phone follow-up (docs/65 section 16), after twang
+(#83) and harmony (#103). Alternatives compared under about 13 frames a
+second: keep the kit's ±0.12 s smoothing (rejected by the second review:
+it holds one or two frames there, and the median of two is their mean, a
+note between two real ones; at 8 frames a second on an uneven clock 454 of
+1,580 takes sung right read as a miss); demand three frames a note
+(rejected: at 10 a second it drops detached notes a fast phone keeps);
+segment frame by frame, a note on two frames, one gap frame or an octave
+slip mended (chosen). Root causes observed: counts ran on the engine's
+capped step, not wall time; smoothing averaged two frames into a third
+pitch; a note ending in a silence was timed a frame short, so the same two
+frames counted at 7 a second and not at 10. Shared paths: none outside
+melody-memory.js, its tests, voices and mutants. Simulated drift: even and
+±10–20 % jittered clocks, held-up frames (5–15 % for 0.15–0.7 s), detector
+octave slips and a learner a fifth faster than the demo, in the node
+sweeps; 20 frames a second and up change no verdict.
 
 ## 2026-12-14 — The held English page is judged by its states, not by a frame count
 
@@ -2831,6 +2914,17 @@ at 360x740, the same place Playwright's own scroll ends; a learner who taps Star
 0. At 159 px the notice's top and its ✕ sit under the sticky header, and axe at rest does not flag it (the ✕ is
 partly above the viewport). That is a product question the scan does not settle, and it predates this round (main
 eb55f1a rests in the same place). It is filed for the first-run thread, not fixed here.
+
+**Round 2 (group 7's gate, run 49508097833).** FR26 survived in `mutation (firstrun)` on CI while it was killed
+locally 3 of 3, once with the CPU saturated. Root cause, in the control: FR26 moves the page between 0 and 40 px
+every 30 ms, a 60 ms cycle. `holdsStill` reads 20 ms apart plus each read's round trip, and on a loaded runner its
+reads can fall on the same phase every time, so it reported a still page. The check after the scan compared only
+where the page ended, and a page that moves back and forth ends where it began about half the time. With
+`holdsStill` bypassed and FR26 planted (es 360x740, 12 runs), the end position matched in 8 of 12 runs, and the page
+scrolled 21 to 32 times during every scan. The control now counts every scroll event during the scan (window,
+capture phase, read two frames after the scan) and requires none, as well as the same end position. That catches
+motion that returns to its start, whatever the sampling rate. The 54 axe runs pass with it, so axe itself doesn't
+scroll the page. FR26 was killed 3 of 3 locally.
 
 ## 2026-12-15 — Voice use and the rest note; the pitch benchmark's held-out limit
 

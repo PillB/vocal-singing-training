@@ -320,6 +320,8 @@ async function openWith(page, ex, scenario) {
 /** Open `ex` with the fake microphone and press Start; the page, once the loop plays (after the room's check). */
 async function startWith(page, ex, scenario) {
   await openWith(page, ex, scenario);
+  // When Start was pressed: the app checks the sound 2 s after it (audio-recovery.js)
+  await page.evaluate(() => document.getElementById("btn-practice-start").addEventListener("click", () => (window.__startAt = performance.now()), { capture: true, once: true }));
   await page.locator("#btn-practice-start").click();
   await page.waitForFunction(() => !!window.__micOn && !!window.VTPiano?.loopActive, null, { timeout: 15000 });
 }
@@ -621,18 +623,40 @@ test.describe("iPhone: can you hear the piano?", () => {
       return !!top && (top.id === "btn-sound-resume" || !!top.closest("#btn-sound-resume"));
     });
   /**
-   * The sound paused: its banner and "Restore sound" are the one thing to do,
-   * and the room's note waits under it, however the banner was raised (here:
-   * its `hidden` set directly, as safari-mobile-recovery does). Wrong (#104's
-   * CI on b1bbf67): the note over the banner, its text over "Restore sound"
-   * (NGU18).
+   * The sound paused, as an interruption pauses it: the context reads "interrupted", the piano says so, and the app
+   * raises its banner (audio-recovery.js, 1.2 s on). It is judged once Start's own sound check, 2 s after the click,
+   * has run. The banner used to be raised by setting its `hidden`, which the app had no reason to keep: that check
+   * found the context running and took it down, and since the room's check the test raised it 1952 to 2029 ms after
+   * Start, either side of it (main's run 49429291440: "Restore sound is on top" false, the note back; 4 of 4 when
+   * judged after the check).
+   */
+  async function pauseSound(page) {
+    await page.evaluate(() => {
+      Object.defineProperty(window.VTPiano.ctx, "state", { get: () => "interrupted", configurable: true });
+      window.VTPiano.onStateChange("interrupted");
+    });
+    await expect(page.locator("#sound-blocked"), "the app raises its banner").toBeVisible({ timeout: 7000 });
+    await page.waitForFunction(() => performance.now() - window.__startAt > 2100, null, { timeout: 5000 });
+  }
+  /** The sound back: the context's own state again, and the piano says it runs. */
+  async function resumeSound(page) {
+    await page.evaluate(() => {
+      delete window.VTPiano.ctx.state;
+      window.VTPiano.onStateChange(window.VTPiano.ctx.state);
+    });
+  }
+  /**
+   * The sound paused: its banner and "Restore sound" are the one thing to do, and the room's note waits under it.
+   * Wrong (#104's CI on b1bbf67): the note over the banner, its text over "Restore sound" (NGU18). And the sound
+   * back, the banner goes and the note returns (NGU23: the banner stays).
    */
   async function noteWaitsUnderSoundBanner(page, note) {
-    await page.evaluate(() => (document.getElementById("sound-blocked").hidden = false));
+    await pauseSound(page);
     await expect(note, "the room's note waits under the sound banner").toBeHidden();
     expect(await restoreOnTop(page), "Restore sound is on top").toBe(true);
-    await page.evaluate(() => (document.getElementById("sound-blocked").hidden = true));
-    await expect(note, "and comes back with the sound").toBeVisible();
+    await resumeSound(page);
+    await expect(page.locator("#sound-blocked"), "the banner goes with the sound back").toBeHidden();
+    await expect(note, "and the note comes back").toBeVisible();
   }
   for (const vp of [
     { width: 390, height: 844 },

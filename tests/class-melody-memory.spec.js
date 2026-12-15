@@ -24,7 +24,17 @@
  *   drops what sounds under the reference, so it lost the start): the same
  *   phrase comes back, the level stays, nothing is counted;
  * - a demo cut short waits for "Listen again" instead of moving on at its
- *   planned end, and an octave change moves the phrase and plays the step again.
+ *   planned end, and an octave change moves the phrase and plays the step again;
+ * - on a busy phone (5 frames a second) a level-3 phrase sung right passes
+ *   and the level stays, a wrong one misses and drops it, as at the native
+ *   rate; sung right but faster than the demo it is never a miss (a note
+ *   may fall between frames: not judged); at 4 frames a second one off-pitch frame under the starting note
+ *   is no verdict ("early" needs two); at 3 frames a second a phrase sung
+ *   right is not judged (the device was too slow), never a miss; and step 1
+ *   counts what is sung outside the demo at the frame's wall time;
+ * - on frames 100 and 150 ms apart in turn (about 8 a second, unevenly)
+ *   phrases sung right are never a miss and never read a note between two:
+ *   the kit's smoothing would average two frames into one there.
  * Screenshots of each step go to qa/screenshots/class-melody-memory-*.png.
  */
 const { test, expect } = require("@playwright/test");
@@ -39,9 +49,17 @@ const SHOTS = path.join(__dirname, "..", "qa", "screenshots");
 /** What the learner sees: the viewport (a full-page capture draws the sticky header over the stage). */
 const shot = (page, name) => page.screenshot({ path: path.join(SHOTS, `class-melody-memory-${name}.png`) });
 
-async function open(page, { lang = "es", viewport = null, history = null, fps = null } = {}) {
+async function open(page, { lang = "es", viewport = null, history = null, fps = null, delays = null } = {}) {
   if (viewport) await page.setViewportSize(viewport);
   if (fps) await useFrameRate(page, fps);
+  // Frames `delays` ms apart in turn (uneven frames, as a busy phone's come)
+  if (delays) {
+    await page.addInitScript((ds) => {
+      let k = 0;
+      window.requestAnimationFrame = (cb) => setTimeout(() => cb(performance.now()), ds[k++ % ds.length]);
+      window.cancelAnimationFrame = (id) => clearTimeout(id);
+    }, delays);
+  }
   // The synthetic singer is the microphone (boot's "real" leaves getUserMedia to it)
   await useVoice(page);
   await page.addInitScript(snapshotScript);
@@ -412,6 +430,265 @@ test.describe("melody memory lesson (s31)", () => {
     expect(r.cue).toContain("Empezaste antes de que acabara la nota de partida: no cuenta");
     await stopAndRead(page);
   });
+
+  // Review RV58: at 5-8 frames a second the capture counted each frame as 0.1 s at most, so a level-3 phrase
+  // sung whole (5-6 notes) read as "not heard"; at 6 a second, before the kit's smoothing kept to its own
+  // time, as a miss that dropped the level. Each voice at 5 frames a second and at the native rate (control):
+  // the right one passes and stays on level 3 (two in a row move up), the wrong one misses and drops to 2.
+  for (const [voice, fps] of [["mmEcho", 5], ["mmEcho", null], ["mmWrong", 5], ["mmWrong", null]]) {
+    const right = voice === "mmEcho";
+    const rate = fps ? "at 5 frames a second (a busy phone)" : "at the native frame rate (control)";
+    test(`${rate}, a level-3 phrase sung ${right ? "back right passes and the level does not drop" : "back wrong alone misses and the level drops, as at any rate"}`, async ({ page }) => {
+      await open(page, { lang: "es", viewport: { width: 1280, height: 800 }, history: { topLevel: 4 }, fps });
+      const seen = await frameRateSeen(page);
+      if (fps) expect(seen.medianWallMs, `precondition: about 5 frames a second (${JSON.stringify(seen)})`).toBeGreaterThanOrEqual(150);
+      else expect(seen.medianWallMs, `precondition: the native rate (${JSON.stringify(seen)})`).toBeLessThan(50);
+      await playVoice(page, voice);
+      await until(page, () => { const s = window.__mmSnap(); return s.live && s.stage === 0 && s.item === 1 && s.level === 3; }, 8000);
+      await page.locator(".mode-melodyMemory [data-cls-next]").click();
+      await until(page, () => window.__mmSnap().phase === "result", 40000);
+      const take = await page.evaluate(() => {
+        const st = window.VTApp.getState().modeInstance.state;
+        const cap = st.s3.cap;
+        const gaps = cap.samples.slice(1).map((x, i) => x.t - cap.samples[i].t).sort((a, b) => a - b);
+        return { outcome: st.last.r.outcome, slow: !!st.last.r.slow, target: st.target, notes: (st.last.r.notes || []).map((n) => +n.midi.toFixed(1)), sound: +cap.sound.toFixed(2), need: cap.need, gapMs: Math.round(1000 * gaps[gaps.length >> 1]) };
+      });
+      const r = await lesson(page);
+      // The capture counted the wall time sung: the voice sings each note 0.5 s (qa/voices NOTE_MS), so n notes are
+      // n · 0.5 s, within two frames. Wrong (before): 0.1 s a frame at 5 frames a second counted half of it, which
+      // read "not heard" or a pass depending on the phrase's length and the frames' phase
+      const sungSec = take.target.length * 0.5;
+      expect(Math.abs(take.sound - sungSec), `${sungSec} s sung (${JSON.stringify(take)})`).toBeLessThanOrEqual(0.45);
+      expect(take.sound, `sung seconds counted (${JSON.stringify(take)})`).toBeGreaterThanOrEqual(take.need);
+      if (fps) expect(take.gapMs, "the turn's own frames came about 0.2 s apart").toBeGreaterThanOrEqual(150);
+      expect(take.outcome, JSON.stringify(take)).toBe(right ? "pass" : "miss");
+      expect([r.scored, r.passed, r.level]).toEqual(right ? [1, 1, 3] : [1, 0, 2]);
+      expect(r.cue).toContain(right ? "Una más bien y subes de nivel" : "Volvemos al nivel 2");
+      await stopAndRead(page);
+    });
+  }
+
+  // Review RV58 (second pass): a learner who sings the phrase right but faster than the demo, 0.7 of its 0.45 s a
+  // note (0.315 s), gets one frame on some notes at 5 frames a second; the segmenter cannot start a note on one
+  // frame, the take reads a note short, and it was a miss that dropped the level (the hole rule then needed three
+  // frames over a whole 0.45 s note). The frame left on that note is off the notes the take kept: the take is not
+  // judged, never a miss. The control: the same singer at the native rate passes.
+  for (const fps of [5, null]) {
+    const rate = fps ? "at 5 frames a second (a busy phone)" : "at the native frame rate (control)";
+    test(`${rate}, a level-3 phrase sung back right but faster than the demo is ${fps ? "never a miss: the level does not drop" : "a pass"}`, async ({ page }) => {
+      await open(page, { lang: "es", viewport: { width: 1280, height: 800 }, history: { topLevel: 4 }, fps });
+      const seen = await frameRateSeen(page);
+      if (fps) expect(seen.medianWallMs, `precondition: about 5 frames a second (${JSON.stringify(seen)})`).toBeGreaterThanOrEqual(150);
+      else expect(seen.medianWallMs, `precondition: the native rate (${JSON.stringify(seen)})`).toBeLessThan(50);
+      await playVoice(page, "mmQuick");
+      await until(page, () => { const s = window.__mmSnap(); return s.live && s.stage === 0 && s.item === 1 && s.level === 3; }, 8000);
+      await page.locator(".mode-melodyMemory [data-cls-next]").click();
+      await until(page, () => window.__mmSnap().phase === "result", 40000);
+      const take = await page.evaluate(() => {
+        const st = window.VTApp.getState().modeInstance.state;
+        const cap = st.s3.cap;
+        const voiced = cap.samples.filter((x) => x.midi != null);
+        const raw = window.VTClassLogic.melodyMemory.judge(st.target, cap.samples);
+        return { outcome: st.last.r.outcome, slow: !!st.last.r.slow, n: st.target.length, kept: raw.sung.length, voiced: voiced.length, span: +(voiced[voiced.length - 1].t - voiced[0].t).toFixed(2) };
+      });
+      const r = await lesson(page);
+      // Precondition: the learner sang the phrase faster than the demo's 0.45 s a note (one voiced stretch of n notes)
+      expect(take.span, JSON.stringify(take)).toBeLessThan(0.4 * take.n);
+      if (fps) {
+        // Wrong (before): a miss, back to level 2
+        expect(take.outcome === "pass" || (take.outcome === "unheard" && take.slow), JSON.stringify(take)).toBe(true);
+        expect(r.level, JSON.stringify(take)).toBe(3);
+        expect(r.cue).toContain(take.outcome === "pass" ? "Una más bien y subes de nivel" : "El dispositivo iba demasiado lento para seguir las notas: no cuenta");
+      } else {
+        expect([take.outcome, take.kept], JSON.stringify(take)).toEqual(["pass", take.n]);
+        expect([r.scored, r.passed, r.level]).toEqual([1, 1, 3]);
+      }
+      await stopAndRead(page);
+    });
+  }
+
+  // Review of the slow-phone fix: frames 100 and 150 ms apart in turn. The kit smooths over 0.12 s each side,
+  // which then holds two frames, and the median of two is their mean: a note invented between two real ones. A
+  // phrase sung right read as a miss and dropped the level in 3 of 8 runs, with a note invented in 6 of 8. Under
+  // about 13 frames a second the lesson now segments frame by frame (sparseNotes). Three phrases, so that a note
+  // invented in any one of them shows (each run invents one in about three of four phrases)
+  test("at about 8 frames a second, 100 and 150 ms apart in turn, three phrases sung right: none is a miss and none reads a note between two", async ({ page }) => {
+    test.setTimeout(200_000);
+    await open(page, { lang: "es", viewport: { width: 1280, height: 800 }, history: { topLevel: 4 }, delays: [100, 150] });
+    const seen = await frameRateSeen(page, 2);
+    expect(seen.medianWallMs, `precondition: about 8 frames a second (${JSON.stringify(seen)})`).toBeGreaterThanOrEqual(95);
+    expect(seen.medianWallMs, `precondition: about 8 frames a second (${JSON.stringify(seen)})`).toBeLessThanOrEqual(160);
+    await playVoice(page, "mmEcho");
+    const takes = [];
+    for (let item = 1; item <= 3; item++) {
+      await page.waitForFunction((k) => { const s = window.__mmSnap(); return s.live && s.stage === 0 && s.item === k; }, item, { timeout: 15000 });
+      await page.locator(".mode-melodyMemory [data-cls-next]").click();
+      await page.waitForFunction((k) => { const s = window.__mmSnap(); return s.item === k && s.stage === 2 && s.phase === "result"; }, item, { timeout: 45000 });
+      takes.push(
+        await page.evaluate(() => {
+          const st = window.VTApp.getState().modeInstance.state;
+          const s = st.s3.cap.samples;
+          const gaps = s.slice(1).map((x, i) => x.t - s[i].t).sort((a, b) => a - b);
+          return {
+            outcome: st.last.r.outcome,
+            slow: !!st.last.r.slow,
+            target: st.target,
+            notes: (st.last.r.notes || []).map((n) => `${n.midi.toFixed(1)}/${n.n}`),
+            shortGap: gaps[Math.floor(gaps.length * 0.1)],
+            longGap: gaps[Math.floor(gaps.length * 0.9)]
+          };
+        })
+      );
+    }
+    const r = await lesson(page);
+    for (const t of takes) {
+      // Precondition: the turn's own frames came unevenly, both gaps (a timer fires a few ms late)
+      expect(t.shortGap, JSON.stringify(t)).toBeLessThan(0.125);
+      expect(t.longGap, JSON.stringify(t)).toBeGreaterThan(0.14);
+      // Not judged (the frames may have lost a note) is allowed; a miss is not. Wrong (before): a miss, a level down
+      expect(t.outcome === "pass" || (t.outcome === "unheard" && t.slow), JSON.stringify(t)).toBe(true);
+      // Wrong (before): a pass with a note invented between two, the kit's mean of two frames
+      expect(t.notes.length, JSON.stringify(t)).toBeLessThanOrEqual(t.target.length);
+    }
+    expect(takes.filter((t) => t.outcome === "pass").length, JSON.stringify(takes)).toBeGreaterThanOrEqual(2);
+    expect(r.level, JSON.stringify(takes)).toBeGreaterThanOrEqual(3);
+    await stopAndRead(page);
+  });
+
+  /**
+   * One or two frames under the starting note read a fifth above it, as a detector glitch or a piano partial
+   * would (the frames counted from the first one in "cue"); every cue shown before the turn is recorded.
+   */
+  async function glitchUnderCue(page, which) {
+    await page.evaluate((list) => {
+      const m = window.VTApp.getState().modeInstance;
+      const orig = m.onFrame;
+      window.__mmCues = [];
+      let n = 0;
+      m.onFrame = function (frame, ...rest) {
+        const st = this.state;
+        if (st.s3 && st.s3.phase === "cue" && frame) {
+          n += 1;
+          if (list.includes(n)) {
+            frame.rawFreq = 440 * Math.pow(2, (st.target[0] + 7 - 69) / 12);
+            frame.sounding = true;
+          }
+        }
+        const out = orig.call(this, frame, ...rest);
+        if (st.stage === 2 && st.s3 && st.s3.phase !== "result") window.__mmCues.push(document.querySelector(".mode-melodyMemory [data-cls-cue]")?.textContent || "");
+        return out;
+      };
+    }, which);
+  }
+
+  // Review RV58: a frame stands for up to 0.25 s, all of EARLY_SEC, so at 4 frames a second (or on the frame after
+  // a 300 ms stall) ONE off-pitch frame under the starting note made a silent turn "early" ("you came in before the
+  // starting note ended") and showed "wait for the starting note to end". Two frames still do (the control).
+  for (const which of [[2], [1, 2]]) {
+    const one = which.length === 1;
+    test(`at 4 frames a second, ${one ? "one off-pitch frame under the starting note is no verdict: a silent turn is 'not heard', not 'early', and no warning shows" : "two off-pitch frames under the starting note make the silent turn 'early' and show the warning (control)"}`, async ({ page }) => {
+      await open(page, { lang: "es", viewport: { width: 1280, height: 800 }, fps: 4 });
+      const seen = await frameRateSeen(page);
+      expect(seen.medianWallMs, `precondition: about 4 frames a second (${JSON.stringify(seen)})`).toBeGreaterThanOrEqual(240);
+      await until(page, () => { const s = window.__mmSnap(); return s.live && s.stage === 0 && s.item === 1; }, 8000);
+      await glitchUnderCue(page, which);
+      await page.locator(".mode-melodyMemory [data-cls-next]").click();
+      await until(page, () => window.__mmSnap().phase === "result", 30000);
+      const s3 = await page.evaluate(() => {
+        const st = window.VTApp.getState().modeInstance.state;
+        return { early: st.s3.early, earlyN: st.s3.earlyN, outcome: st.last.r.outcome, cues: [...new Set(window.__mmCues)] };
+      });
+      const r = await lesson(page);
+      // Precondition: the glitch reached the lesson as singing off the note, and nothing else did: each frame worth
+      // a quarter second (S.frameSec caps it there), so as many quarter seconds as glitched frames
+      expect(s3.early, JSON.stringify(s3)).toBeGreaterThanOrEqual(0.24 * which.length);
+      expect(s3.early, JSON.stringify(s3)).toBeLessThanOrEqual(0.25 * which.length + 1e-9);
+      const warned = s3.cues.some((c) => c.includes("Espera a que acabe la nota de partida"));
+      expect([r.scored, r.level]).toEqual([0, 1]);
+      if (one) {
+        expect(s3.outcome).toBe("unheard");
+        expect(warned, `cues before the turn: ${JSON.stringify(s3.cues)}`).toBe(false);
+        expect(r.cue).toContain("No te oí lo bastante");
+      } else {
+        expect(s3.outcome).toBe("early");
+        expect(warned, `cues before the turn: ${JSON.stringify(s3.cues)}`).toBe(true);
+        expect(r.cue).toContain("Empezaste antes de que acabara la nota de partida");
+      }
+      await stopAndRead(page);
+    });
+  }
+
+  // Under about 4.4 frames a second a level-3 note (0.45 s) gets fewer than the two frames the segmenter needs
+  // to start it: a phrase sung right read as a miss and dropped the level. The take is now not judged, and the
+  // cue says why; the level stays. (The native-rate control is the level-3 test above: the same singer passes.)
+  test("at 3 frames a second a level-3 phrase sung right is not judged and the level stays: the cue says the device was too slow", async ({ page }) => {
+    await open(page, { lang: "es", viewport: { width: 1280, height: 800 }, history: { topLevel: 4 }, fps: 3 });
+    const seen = await frameRateSeen(page);
+    expect(seen.medianWallMs, `precondition: about 3 frames a second (${JSON.stringify(seen)})`).toBeGreaterThanOrEqual(300);
+    await playVoice(page, "mmEcho");
+    await until(page, () => { const s = window.__mmSnap(); return s.live && s.stage === 0 && s.item === 1 && s.level === 3; }, 8000);
+    await page.locator(".mode-melodyMemory [data-cls-next]").click();
+    await until(page, () => window.__mmSnap().phase === "result", 40000);
+    const take = await page.evaluate(() => {
+      const st = window.VTApp.getState().modeInstance.state;
+      return { outcome: st.last.r.outcome, slow: !!st.last.r.slow, sound: +st.s3.cap.sound.toFixed(2), need: st.s3.cap.need };
+    });
+    // Precondition: the learner was heard (enough sound to judge): what is missing is the frames, not the voice
+    expect(take.sound, JSON.stringify(take)).toBeGreaterThanOrEqual(take.need);
+    expect([take.outcome, take.slow]).toEqual(["unheard", true]);
+    const r = await lesson(page);
+    expect([r.scored, r.passed, r.level]).toEqual([0, 0, 3]);
+    expect(r.cue).toContain("El dispositivo iba demasiado lento para seguir las notas: no cuenta");
+    await stopAndRead(page);
+  });
+
+  // Step 1 counts the seconds the learner sang while nothing played (for "Just listen for now"). The piano's guard
+  // (VTClassKit.refSounding) covers the whole demo, scheduled up front, so in a take that plays to its end one frame
+  // counts: the one on which the demo reads done. Timed with the engine's 50 ms-capped dtMs, at 5 frames a second
+  // that frame was a quarter of its wall time. Controls: the same learner at the native rate (one 1/60 s frame), and
+  // a learner silent in step 1 at 5 frames a second (nothing counted).
+  for (const [voice, fps] of [["mmHum", 5], ["mmHum", null], ["mmEcho", 5]]) {
+    const hums = voice === "mmHum";
+    const rate = fps ? "at 5 frames a second" : "at the native frame rate (control)";
+    test(`${rate}, step 1 counts ${hums ? "the singing outside the demo at the frame's wall time" : "nothing for a learner who listens in silence (control)"}`, async ({ page }) => {
+      await open(page, { lang: "es", viewport: { width: 1280, height: 800 }, fps });
+      await until(page, () => { const s = window.__mmSnap(); return s.live && s.stage === 0 && s.item === 1; }, 8000);
+      await page.evaluate(() => {
+        const m = window.VTApp.getState().modeInstance;
+        const orig = m.onFrame;
+        window.__mmListen = { voiced: 0, sung: 0, told: false };
+        m.onFrame = function (frame, ...rest) {
+          const st = this.state;
+          const was = st.stage;
+          const out = orig.call(this, frame, ...rest);
+          if (was === 0) {
+            if (frame && frame.sounding && frame.rawFreq) window.__mmListen.voiced += 1;
+            window.__mmListen.sung = Math.max(window.__mmListen.sung, st.sungInListen || 0);
+            window.__mmListen.told = window.__mmListen.told || window.__mmSnap().cue.includes("Solo escucha por ahora");
+          }
+          return out;
+        };
+      });
+      const seen = await frameRateSeen(page);
+      if (fps) expect(seen.medianWallMs, `precondition: about 5 frames a second (${JSON.stringify(seen)})`).toBeGreaterThanOrEqual(150);
+      else expect(seen.medianWallMs, `precondition: the native rate (${JSON.stringify(seen)})`).toBeLessThan(50);
+      await playVoice(page, voice);
+      // Step 1 ends on its own once the phrase has played three times
+      await until(page, () => window.__mmSnap().stage === 1, 30000);
+      const heard = await page.evaluate(() => Object.assign({}, window.__mmListen, { sung: +window.__mmListen.sung.toFixed(3) }));
+      if (hums) {
+        // Precondition: the learner was heard through step 1, not only on the frame that counts
+        expect(heard.voiced, JSON.stringify(heard)).toBeGreaterThanOrEqual(fps ? 10 : 100);
+        // Wrong (the capped dtMs): 0.05 s at 5 frames a second
+        if (fps) expect(heard.sung, JSON.stringify(heard)).toBeGreaterThanOrEqual(0.15);
+        else expect([heard.sung > 0, heard.sung < 0.05], JSON.stringify(heard)).toEqual([true, true]);
+      } else {
+        expect(heard.voiced, JSON.stringify(heard)).toBe(0);
+        expect([heard.sung, heard.told], JSON.stringify(heard)).toEqual([0, false]);
+      }
+      await stopAndRead(page);
+    });
+  }
 
   test("a demo cut short waits for a replay instead of moving on, and an octave change moves the phrase and plays the step again", async ({ page }) => {
     await open(page, { lang: "es" });

@@ -334,7 +334,9 @@ test("PR 84 workload partitions preserve every original mutant exactly once", ()
   // 94f3aee (run 48156678302): the union was a superset, not a loss.
   const learnerLetters = [
     "LF40b", "LF40c", "LF41b", "LF56b", "LF56c", "LF56d", "LF56e", "LF56f", "LF56g", "LF56h", "LF56i", "LF56j", "LF56k",
-    "LF61b", "LF63b", "LF65b", "LF66b", "LF66c", "LF66d", "LF66e", "LF66f", "LF86b", "LF105b", "LF105c", "LF105d", "LF105e", "LF105f"
+    "LF61b", "LF63b", "LF65b", "LF66b", "LF66c", "LF66d", "LF66e", "LF66f", "LF86b", "LF105b", "LF105c", "LF105d", "LF105e", "LF105f",
+    // skill-teaching's own tap floor (main 4b3ed349's CI red): read at rest, float32 noise passes, a 43.5 px control does not.
+    "LF28b", "LF28c", "LF28d"
   ];
   assert.deepEqual(ids(["billing", "billing-tail"]), range("B", 1, 116).sort());
   const learner = ids(["learner", "learner-tail"]);

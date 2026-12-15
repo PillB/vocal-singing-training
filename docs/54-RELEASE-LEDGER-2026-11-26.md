@@ -2979,3 +2979,17 @@ hanging.
 **Trade-offs.** The barrier matches statements by their SQL text (`INSERT INTO rate_limits`, the give-back
 `UPDATE`, reads by bucket prefix). A rewrite of those statements fails the path check loudly, and the test has to
 follow the rewrite.
+
+**Round 2 (group 8's gate, run 49563402407).** `mutation (lessonsui-2)` timed out at its step's 25 minutes after
+killing 42 of its 45 mutants (CHB18 to CHB20 were never judged). Root cause: lessonsui-2 held three lessons
+(scale, melody memory and chord hold). #125's slow-phone rows for chord hold brought it to 45 rows and 31 distinct
+commands, and on CI these took 21.8 s a baseline and 19.9 s a mutant. The budget test still planned lessonsui-2 at
+the kit's 18 s and 10.5 s, which put it at 17.2 minutes, so it stayed green while the job overran. The slow rates
+that lessons 3 to 5 are planned at (30 s and 25 s) put it at 34.3 minutes. Fix: each lesson is a set of its own, as
+lessonsui-3 to 5 already are. Scale stays in lessonsui-2, melody memory is lessonsui-6, and chord hold is
+lessonsui-7. All three are planned at the slow rates (4.5, 15.4 and 14.3 minutes), and a control requires the three
+lessons together not to fit. Counterexamples: L90 puts the three lessons back into lessonsui-2, and L91 plans
+lessonsui-2 at the kit's rates. Both are killed, and L74, L75 and L86 are still killed. Shared paths: only the
+mutation matrix, the harness's usage line and the budget test changed. Every row runs, with the same command, in
+one more job. Trade-off: one more runner job of setup (about four minutes), in exchange for headroom. #128's scale
+rows will now land in a set that holds scale alone.

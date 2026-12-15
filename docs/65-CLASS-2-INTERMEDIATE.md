@@ -1125,3 +1125,92 @@ closed or stated here.
   Mutants VB1 to VB69 and VBB16 to VBB23 are killed.
 - Mutation sets: vowel bridge runs in `lessonsui-5`, a CI job of its own
   (section 15).
+
+## 19. Slow phones: M scales and M to MA
+
+**Hum the scale (s29) and open each note from M to MA (s30).** Two
+independent reviews and a third check of the fixes. The third review held
+back two major findings: at 6.7 to 9 frames a second one frame counted
+twice landed a note for a singer 60 cents flat, and s30 at the guide's own
+tempo wrote a partial count for a right singer and told them to "open
+sooner". It also found frames in vsync pairs misread, balance noise
+opening a hum at 8 to 30 frames a second, dropout frames aging the gate's
+pool at 20 to 60, and one mutant's words. Two more cases of the same kind
+were found while closing them: s29 under 3 frames a second, and a first
+frame that still holds the last note's A. All are closed or stated here
+(class-scale.js header and CFG).
+
+- A note lands only on two frames that are themselves within 50 cents of
+  it. The gate's median of two is their mean, so one frame near the note
+  counted twice: a 60 cent flat scale with one frame a note at the note
+  landed 9 of 9 at 7 to 8 frames a second; now 0.2 a pass at 7 to 9 and
+  0.8 at 10 (the scoop and the glitch, two real frames).
+- A count the frames chose is never written as the learner's. On a slow
+  phone (frames over 55 ms apart) one s30 opening heard and not read
+  leaves the pass with no count, and under about 3 frames a second (the
+  pass's mean frame step over 0.32 s; a pause of a second or more, such as
+  the starting note played again, is left out) s29 writes none. With up to 1 dB of
+  frame-to-frame balance noise a right singer's pass writes 9 or nothing
+  at 2 to 60 frames a second, simulated: s30 at the guide's tempo (an A of
+  0.65 s) nothing at 4 to 8 a second (the reviewed patch wrote 1 to 7) and
+  9 in 16 passes of 20 at 10; with 1.7 s notes 9 from 5 a second up; s29 9
+  from 3.2 a second up (6 to 9 notes of 9 landed at 3, 0.3 at 2).
+- What the learner sees then: "En 7 notas la A no se pudo leer: este
+  dispositivo leyó el sonido muy pocas veces por segundo, y no se contó
+  ninguna apertura. Cierra otras apps y prueba otra vez, o sostén más cada
+  A." The pass line and the summary name the device, and the count shows
+  "—", never "0/9" or the count Stop will not write. s29 has its own line.
+  The same dash now shows for a hum that never opened.
+- A note's start on two frames: when the M may have been one frame between
+  brighter ones (the first frame's window still held the last note's A, or
+  the A came on the third frame), the start is not judged. Before, the
+  brighter frame set the bar, 2 to 8 openings of 9 read "not heard: start
+  on mmm" for a singer who opened them all at 4 to 5 frames a second, and
+  Stop wrote 1 to 7. A louder dark frame is a thump and is passed over as
+  before; two frames of one M that differ by noise are an M of one frame
+  only when both other frames sit 4 dB over the darker.
+- A note the gate heard a frame late keeps the frames just before it that
+  sit on it (within 40 cents; the scoop from the note before stays out):
+  with 1.7 s notes the M was cut to one frame and read "not heard" on 0.5
+  of 9 a pass at 6 to 7 frames a second and 3 at 4; now none at 4 to 12
+  (at 4 to 5 an unclear start is not judged).
+- Frame pacing: the opening's windows take their step from the median
+  two-frame span, and a frame counts up to twice the typical step, so
+  frames in vsync pairs (17 ms, then 183 ms) read as the 5 a second they
+  average: s29 lands 9 of 9 at 4 to 8 a second in pairs (the reviewed
+  patch 3.7 at 4), and s30 with 1.7 s notes reads 9 smooth openings where
+  the reviewed patch read 0 to 3 and wrote 1 to 3.
+- Two to five frames over a hum's balance open a note only when it stays
+  open: with 2 dB of balance noise a hum wrote one opening in 4 to 36
+  passes of 60 at 8 to 30 frames a second; now in none at 4 to 12 and 1 to
+  2 of 20 at 16 to 60, as at 60.
+- A dropout frame ages the gate's pool only when frames are 75 ms apart or
+  more. At 60 frames a second every verdict is the one read before (13
+  singers, frames up to ±20 % irregular), but for a detector dropout next
+  to an opening: with dropouts (1.5 % of frames start a gap of 1 to 8
+  frames) one or two openings that read "not heard" before now read in 7
+  to 9 passes of 150, smooth for a right singer and as a jump for a 50 to
+  80 cent jolt; a hum reads the same, and s29 lands the same notes.
+- Stated limits, measured in the node sweeps (class-scale.js header):
+  - the cost of not judging: with 2 dB of balance noise (four times the
+    0.5 dB two frames of one M differ by in Chromium) a right singer with
+    1.7 s notes writes no count in 10 to 13 passes of 20 at 5 to 12 frames
+    a second, where the reviewed patch wrote 7 to 9 in all; at 4 frames a
+    second about half the passes of 1.7 s notes are withheld;
+  - a pushed hum (12 dB louder, no vowel change) with 2 dB of balance noise
+    writes a small count (1 to 3) in 10 to 19 passes of 20 at 60 frames a
+    second, as the code before did, and in 0 to 7 of 20 at 5 to 24;
+  - at 20 frames a second with detector dropouts, s29 lands more notes than
+    before in 10 passes of 150 and fewer in 2: the gate's pool then holds
+    three frames, and the simulated singer moves on without waiting for the
+    note to land, where a learner sees the note and holds it;
+  - a pass in which no note lands (under about 2.5 frames a second) ends on
+    Next or Stop with "no pass of yours was heard", and writes nothing;
+  - the vibrato, pitch-noise, short-A and level limits in the header are
+    unchanged.
+- Tests: 52 node tests and 19 browser tests, among them s30 at 5 frames a
+  second at the guide's tempo (the device line, "—", no smoothOpens) and
+  s29 at 2.9 frames a second (the device line, "—", no scaleNotes). Node
+  mutants CSC40 to CSC55 and browser mutants CSCB11 to CSCB17 cover each new
+  rule; CSC2 and CSC30 follow the edited lines, CSCB9's words now say what
+  it does (the openings read "too short to read").

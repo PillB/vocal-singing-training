@@ -2071,6 +2071,12 @@ note it judges. It happens only then; a new test pins that a later option
 change sounds within 800 ms with no new check (NGU22). The test and its
 twin wait for the verdict before their 5 s wait for the hold. WebKit is
 not installed here, so that repeat is the merge train's.
+With 4 workers on 4 CPUs both tests then failed on WebKit. Reproduced on
+Chromium at CPU ×16 and ×30: the check got too few frames and ended
+unsure, the loop played in turns, and the option test's one-read fake
+"suspended" was spent by the loop's frames before the recovery looked.
+The fake now stays suspended until a resume, and the stale-Start test
+waits for the check's end, not a clear verdict. 8 of 8 at ×16 and ×30.
 
 Aesthetic passes found two more problems, both now fixed and tested. On a
 phone, the iPhone question covered Stop and opened together with the note;

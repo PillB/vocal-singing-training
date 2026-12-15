@@ -430,6 +430,23 @@ the change, not a flake (rerun alone, same result):
   held in the runner, nothing waits for the room and it is unchanged.
   The mode-during-check test now chooses its mode from the page's timer,
   as ▶ and Stop piano do (same load flake class).
+- **Both of those tests then failed on WebKit with 4 workers on 4 CPUs**
+  (the first-run thread: the option test 8 of 8, the stale-Start test
+  once; both 12 of 12 at 2 workers). Reproduced here on Chromium by
+  slowing the page's CPU (`Emulation.setCPUThrottlingRate`): at ×16 three
+  of six failed, at ×30 six of six. Observed: on a slow page the check
+  gets 2 to 10 of the note's frames, under its 12, and ends unsure; the
+  loop then plays in turns, which is the product's answer to a stalled
+  clock. Two harness faults met that path. The option test's fake
+  context said "suspended" to one read only; in turns the loop's frames
+  read the state first (`soundsNow`, through `creditable`), so the
+  recovery saw a running context and never asked to resume. The fake now
+  stays suspended until something resumes it, as a real context does.
+  The stale-Start test demanded a clear verdict as its control; it now
+  waits for the check to end, whatever it concludes, since the loop it
+  is about plays either way. Both say the room's status, reason, verdict
+  and frames when they fail. After: 8 of 8 at ×16 and at ×30; controls
+  still kill every mutant. Not run on WebKit here.
 - **The pitch picture scored the piano** (found by Codex reviewing #111,
   traced by the score-integrity thread). `pianoTakenOut` handed the picture
   frames with no pitch, but `pushFrame` scores the engine's own reading

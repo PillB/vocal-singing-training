@@ -770,6 +770,52 @@ readers).** Root causes, each now pinned:
   route; a worker older than the client 404s it and the page keeps the
   literature (tested). A body of another version is refused (VTY80).
 
+### Rough-recordings round (degraded replay, room check, famous singers, 2026-12-14)
+
+- **Root cause: the replay was kinder to noise than the page, then harsher.**
+  The replay gave every frame with a pitch 0.7 confidence; the page takes
+  the detector's clarity. In noise the detector names pitches in hiss at a
+  clarity under the finder's 0.6, so the first degraded run counted frames
+  the page drops (§20). Fixed in the harness (`framesOf`), held by VTR1.
+- **Root cause: hum 20 dB under the voice moves the lowest note about an
+  octave down.** A soft note and the hum share a long common period, which
+  the detector reads as the note (about 61–65 Hz). Raising the floor to
+  63 Hz was tried and put back (the misread sits above it). Not fixed; the
+  agreement rule turns most of it into "unclear" (§20).
+- **Shared-path regressions checked.** The frames gained a level (`rms`);
+  every reader of the frames ignores unknown fields, and the tracking plan's
+  props test holds `finder_done` to what it sent before, so the level never
+  leaves the device. `sanitize` keeps one more key (`noisy`), and the stored
+  result's test lists every kept key. The teacher question's guard gained a
+  condition (VF70), so the calibration never learns a noisy room. The pitch
+  benchmark's `shippedDetector` gained `clarity()`, which nothing in the
+  benchmark's own numbers reads.
+- **Red-team passes (five).** (1) The research critic's corrections: the
+  harness header misread Android's CDD (rewritten), a spectral tuning
+  estimate was unreliable under operatic vibrato (dropped from the
+  manifest), Kirkby Lunn's public-domain basis rests on an unconfirmed first
+  issue (stated), the repertoire confounds the famous-singer order (stated in
+  §21). (2) The threshold was read off the data it is reported on: two more
+  noise draws and a split by singers added (§20). (3) `NOISY_DB`'s comment
+  said no take without added noise read under 20 dB; the hard room and
+  automatic gain put 7 takes under 15 (comment corrected). (4) A too-short
+  take heard over noise was told to "take this as a first estimate" when it
+  has none (its own line now, VF76). (5) Redo, skip and a kept result from
+  before this round: a redo starts the step's frames again, a skipped step
+  has no room, and an old result reads as not noisy (tested).
+- **Aesthetic passes (four).** The step over a fan at 320 and 390 px (Redo
+  primary and focused, Next one press away), the result's caution at 320,
+  390 and 1280 px (a callout in the meter's "careful" colour between the
+  keyboard and the facts), the too-short screen with its own line, and the
+  English copy at 320 px. Nothing scrolls sideways. One (dark) theme, so no
+  light-theme pass applies.
+- **Simulated source drift.** Every replayed file is pinned by SHA-256
+  (VocalSet's 381, the 14 famous recordings); a changed file fails the fetch,
+  not the numbers. Every line of the finder exists in both languages
+  (`tests/node/voice-room-copy.test.mjs`; `tx` would otherwise show a lost
+  English line in Spanish, VTY108). The 15 dB threshold lives in one constant that
+  the page and the harness share (`VT.NOISY_DB`).
+
 ## 14. Open gates
 
 - **Accuracy is not measured.** §15 is the plan, with its targets; until it
@@ -970,7 +1016,7 @@ which reads 381 pinned files out of the 6 GB archive by range requests):
 | --- | --- |
 | Singers with a finder type (the countertenor has none) | 19 |
 | The readme's type among the finder's names | 17 of 19 |
-| The readme's type first | 11 of 19 |
+| The readme's type first | 10 of 19 (11 before the replay took the engine's clarity, §20) |
 | Speaking pitch alone gives the readme's type | 13 of 19: 9 of 9 women, 4 of 10 men |
 | Missed | both basses (male4, male8): named baritone and tenor |
 
@@ -1174,5 +1220,389 @@ with a sample that is mostly adults and teenagers over 13. Neither gets a line.
   often in falsetto or edited, which is a full range, not a comfortable one.
   One peer-reviewed case shows the risk: Herbst et al. 2016 (Logopedics
   Phoniatrics Vocology) found Freddie Mercury was probably a baritone who sang
-  as a tenor, and the four-octave claim unsupported. So recorded singers are
-  not used to set or test anchors.
+  as a tenor, and the four-octave claim unsupported. So fan-site ranges are
+  never used, and recorded singers never set an anchor. §21 measures the
+  recordings themselves, which checks the order and spacing of the types and
+  nothing more.
+
+## 20. Rough recordings: the degraded replay and the room check (2026-12-14)
+
+Pablo asked (2026-12-09) to "consider adding artifacts and degrading the
+recordings on purpose following best practices of signal robustness and ml
+on audio and low quality devices ... to improve the reliability". The finder
+is used on phones, in flats with a television on, a fan or people talking.
+This section measures what that does to its answer and adds the one guard
+the evidence supports: a room check that says when the background was loud
+enough to move the notes.
+
+### Routes compared
+
+1. **Measure, then warn per step (built).** Replay real singers with the
+   damage added on purpose, find the level at which answers start to move,
+   and tell the singer at that step, while a redo is one press away.
+2. **Refuse to answer over noise.** Safer on paper, but a person in a noisy
+   flat would get nothing, and the numbers below show the estimate mostly
+   fails safe on its own (it mostly says "unclear" rather than naming a
+   wrong type).
+   Rejected; the confidence cap below keeps the answer honest.
+3. **Denoise before the detector** (spectral subtraction, RNNoise, the
+   browser's own noise suppression). Suppressors reshape harmonics and leave
+   "musical noise" that a pitch detector reads as notes, and the finder asks
+   the browser for no processing at all on purpose. Rejected.
+4. **Train a learned detector with noise augmentation** (SPICE trains with
+   SNR drawn from −5 to 25 dB; PESTO trained with noise holds 83 % RPA at
+   0 dB where its clean-trained twin falls to 50 %). The best route for the
+   detector in the long run, and a project of its own: a model on the page,
+   its size and its own benchmark. Recorded, not built.
+
+### What was replayed
+
+`qa/eval/voice-type-degraded.mjs` runs the VocalSet replay of §17 (19 typed
+singers, 381 files, the shipped detector and estimate) once clean and once
+per condition, and compares each singer's answer and each cue with the same
+recording clean: a paired comparison, the corruption-minus-clean measure of
+Hendrycks and Dietterich (2019).
+
+- **Phone and room**, the pitch benchmark's suite (`qa/eval/degrade.cjs`):
+  telephone band, an 8 kHz mu-law call, clipping at half and a fifth of the
+  peak, rooms with RT60 0.3 s and 0.8 s, automatic gain, 5 % packet loss.
+- **Background noise at a stated SNR**: pink noise (a fan, traffic) and the
+  babble of four other VocalSet singers talking at once (competing voices,
+  the hardest noise for pitch detectors in Jouvet and Laprie 2017), at 20,
+  10 and 5 dB. The SNR is the recording's active level (a simplified ITU-T
+  P.56: its 20 ms frames within 30 dB of the loudest) over the noise's RMS.
+  Home recordings with body-worn recorders centre on about 10 dB (Wu et al.
+  2018, older adults with hearing loss; context for the levels only).
+- **The rows a bass's lowest note is exposed to**: mains hum (60 Hz and five
+  harmonics) 30 and 20 dB under the voice, and a low-cut filter (2nd order
+  at 100 Hz; 4th order at 150 Hz, harsher than Android's CDD recommends). Chrome,
+  with the finder's constraints (no echo cancellation, noise suppression or
+  gain control), runs no WebRTC filter at all, so a low-cut is a phone
+  maker's processing.
+- **Negative controls**: each interferer alone, as it was mixed, with no
+  singer. A mixture that passes means nothing if the interferer alone would
+  pass too.
+- **Repeats**: the noise rows again with two more draws of the noise and
+  the crowd for every file (`--seed 1`, `--seed 2`).
+
+### A root cause found before the numbers: the replay's confidence
+
+The first run gave every frame with a pitch the finder's fallback
+confidence, 0.7. The page never does: the engine hands it the detector's
+clarity, and the finder keeps a frame only at 0.6 or more. In noise the
+detector names a pitch in hiss with a clarity well under 0.6, so the replay
+kept frames the page drops and overstated what noise does. The replay now
+takes the engine's clarity, as the page does (`each frame's confidence is
+the engine's clarity`, VTR1). The clean figures moved with it: 17 of 19
+listed, 10 first (11 before; §17's table is updated).
+
+### Results
+
+Each row against the same recordings clean. "Changed" is a singer whose
+names changed; "unclear" is an answer with no type. The room check columns
+are below.
+
+| Condition | Listed | First | Unclear | Changed | Room check warned | Changed, not warned |
+| --- | --- | --- | --- | --- | --- | --- |
+| Clean | 17 | 10 | 0 | | 0 | |
+| Telephone band, mu-law call, clipping, packet loss | 17 | 10 | 0 | 0 | 0 | 0 |
+| Room, RT60 0.3 s | 17 | 10 | 0 | 0 | 0 | 0 |
+| Room, RT60 0.8 s | 17 | 10 | 0 | 2 | 1 | 2 |
+| Automatic gain | 17 | 11 | 0 | 1 | 0 | 1 |
+| Low-cut, 2nd order at 100 Hz | 17 | 11 | 0 | 1 | 0 | 1 |
+| Low-cut, 4th order at 150 Hz | 17 | 10 | 0 | 0 | 0 | 0 |
+| Pink noise, 20 dB | 17 | 10 | 0 | 0 | 2 | 0 |
+| Babble, 20 dB | 17 | 10 | 0 | 0 | 3 | 0 |
+| Pink noise, 10 dB | 17 | 10 | 0 | 0 | all | 0 |
+| Babble, 10 dB | 15 | 9 | 2 | 6 | all | 0 |
+| Pink noise, 5 dB | 13 | 9 | 5 | 8 | all | 0 |
+| Babble, 5 dB | 9 | 4 | 9 | 12 | all | 0 |
+| Mains hum 30 dB under | 17 | 10 | 0 | 0 | 0 | 0 |
+| Mains hum 20 dB under | 8 | 5 | 11 | 13 | 10 | 4 |
+| Pink noise alone (control) | 0 | 0 | all | | none: no voice heard | |
+| Babble alone (control) | 2 | 1 | 18 | | all | |
+| Hum alone (control) | 0 | 0 | all | | none: no voice heard | |
+
+**Three draws.** The noise rows again with other noise and another crowd
+for every file (`--seed 1`, `--seed 2`):
+
+| Row | Changed (draws 0, 1, 2) | Changed, not warned |
+| --- | --- | --- |
+| Pink noise, 20 dB | 0, 0, 0 | 0 |
+| Babble, 20 dB | 0, 1, 2 | 1 (draw 1: female3, who became "unclear") |
+| Pink noise, 10 dB | 0, 0, 0 | 0 |
+| Babble, 10 dB | 6, 4, 2 | 0 |
+| Pink noise, 5 dB | 8, 6, 8 | 0 |
+| Babble, 5 dB | 12, 14, 14 | 0 |
+
+Of 77 answers the noise changed over the three draws, the room check
+warned 76.
+
+What the rows say:
+
+- **The phone is not the problem; the room's sound is.** Band limits,
+  codecs, clipping and packet loss change nothing. A hard room (RT60 0.8 s)
+  and automatic gain each flip one or two near-ties between neighbouring
+  types, the kind of answer the result already gives two names for (two of
+  those flips put the right type first).
+- **Damage mostly fails safe.** Most right answers the damage cost became
+  "unclear", not a wrong type. Over the three draws four became wrong
+  types, every one at 5 dB and every one warned: a soprano in babble, and
+  two men in pink noise (one of them in two draws). The agreement rule (§5:
+  the held notes and the song must agree) does that work. In the controls,
+  the babble alone gets a name for 2 of the 20 singers' recordings (their
+  own types turn up by chance in the crowd's), and the room check warns on
+  all 20.
+- **Babble is worse than pink noise at the same level**, as the pitch
+  literature finds: at 10 dB pink noise changes no answer in any draw,
+  babble changes two to six. Competing voices are periodic, and the
+  detector follows them into the gaps.
+- **Hum 20 dB under the voice moves the lowest note down about an octave**
+  (median 11.8 semitones, 13 singers). Root cause: where the voice is soft,
+  the hum and the note share a long common period, and the detector reads
+  that period (about 61–65 Hz) as the note. Raising the finder's floor from
+  55 to 63 Hz does not help, because the misread sits above it; it was
+  tried and put back. 30 dB under, the hum changes nothing.
+- **Octave and third-harmonic slips** remain even at 20 dB in a few takes
+  (11 held notes in about 7,400). A subharmonic check does not separate them
+  from real holds. A detector limitation, recorded and not patched.
+
+### The room check
+
+`voiceOverRoom` in js/voice-type.js estimates, for each step, how far the
+voice stood over the room: the median level of the frames the finder keeps
+as voice over the 20th percentile of the rest (the gaps, breaths and the
+quiet a step ends on). Voice against gaps is snreval's SNR_VAD (Ellis 2011)
+with the finder's own voice detection; a low quantile of the gaps is the
+noise floor as minimum statistics takes it (Martin 2001), because the gaps
+also hold breaths, consonants and note tails, which a mean would count as
+room. Fewer than 10 frames of voice or of room is unknown, and unknown
+never warns.
+
+Under 15 dB (NOISY_DB) a step is noisy:
+
+- the step says there was a lot of background sound that can hide or move
+  notes, and puts Repeat first, as the primary button with the focus; Next
+  stays one press away;
+- the result carries a caution and is never shown with one name first (its
+  confidence cannot reach "medium"), and a noisy earlier take never counts
+  as the retest that agrees;
+- it never asks the teacher question, so the calibration of §17 never
+  learns a room's noise as a voice;
+- the kept result keeps the flag (`noisy`), so a reopened result still says
+  so.
+
+The frame levels stay on the device. Nothing new is sent: `finder_done`
+carries what it did before.
+
+**Why 15 dB.** Every take of the clean and noise rows, binned by its own
+room level, and how many moved (a cue more than a semitone away from the
+same take clean, or heard in one and not the other):
+
+| Room check | Takes | Moved |
+| --- | --- | --- |
+| 0–5 dB | 279 | 79 % |
+| 5–10 dB | 923 | 59 % |
+| 10–15 dB | 344 | 35 % |
+| 15–20 dB | 421 | 10 % |
+| 20–25 dB | 197 | 9 % |
+| 25 dB and over | 471 | 2 % |
+| Unknown (too few frames) | 32 | 3 takes |
+
+At 15 dB and over a take moved in 6 % of takes (69 of 1,089); under it in
+57 % (889 of 1,546). The other two draws give 6 % and 7 % over, 56 % and
+58 % under. The threshold holds in both halves of the singers (alternate
+singers: 7 % and 6 % at 15 dB and over, 60 % and 55 % under; by sex: men
+5 % and 53 %, women 8 % and 63 %). No clean take reads under 20 dB. Of the
+device and room rows (4,191 takes through a phone chain, a room, hum 30 dB
+under or a low-cut filter), 7 read under 15: 6 in the hard room, whose
+reverberation fills the gaps, and 1 under automatic gain. None of those 7
+moved. On a phone in a quiet room the warning almost never shows.
+
+**What it catches.** Every answer the noise rows changed at the first draw
+was warned (26 of 26), and 76 of 77 over the three draws. The controls:
+the pink noise and the hum alone give no voice frames at all, so their
+rooms are unknown and they warn nothing; the babble alone is warned in 379
+of 381 takes. What it misses is damage the level does not show: the hum
+20 dB under (4 of 13 changed answers not warned), the hard room's
+reverberation, and one babble take at 20 dB in draw 1, where a talker's
+held vowel became the singer's lowest note and the answer became
+"unclear".
+
+### What the best expert would object to, and the answer
+
+- **"The threshold was tuned and reported on the same 19 singers."** It was
+  read off the risk table, and the table is reported on the same takes. The
+  split halves and the two extra noise draws show it does not hang on a few
+  singers or one draw of noise; they are not held-out data. Singers and
+  noise held out entirely, and real phones in real homes, are the open gates
+  below.
+- **"A voice-activity estimate of SNR is circular in noise."** In babble the
+  detector takes some talker frames for voice, so the voice's median sinks
+  toward the crowd and the estimate falls, which errs toward warning. In
+  steady noise the gaps' low quantile is the noise floor itself. Both
+  controls behave as expected.
+- **"Warn, not abstain, lets a wrong answer out."** The answer under noise
+  is capped at low confidence and keeps both names; the evidence above
+  shows it mostly turns "unclear" first, and the four that turned wrong
+  were all warned.
+- **"Synthetic mixing is not a real room."** Correct. Mixing at a stated SNR
+  isolates the noise; a real room adds reflections from a table, the phone's
+  own processing and a voice raised over the noise (about 0.5 dB per dB of
+  noise, the Lombard effect). Real paired recordings are the gate.
+
+### Trade-offs
+
+- **A warning, not a refusal**: people in noisy homes still get a result,
+  marked as a first estimate. The cost: a noisy result can still be shared,
+  and the share image does not carry the caution.
+- **One threshold for every step.** The speaking step and the song have
+  fewer gaps; a step that is sung through has an unknown room and never
+  warns.
+- **Level only.** Hum and reverberation move notes without lowering the
+  level ratio much; the check misses them, and the agreement rule is what
+  turns most of that damage into "unclear".
+- **19 trained singers, synthetic mixing, one recording chain, three
+  draws.** The numbers are evidence for the order of magnitude, not a
+  calibrated rate for the public.
+
+### Open gates
+
+1. Record 6–10 singers in 3–4 real homes, at once into a reference
+   microphone and into phones with the browsers the finder runs in, and
+   check that the simulated rows predict the real ones.
+2. Hold singers and noise recordings out of the threshold's choice.
+3. Measure the processing Android's MIC and CAMCORDER sources and iOS
+   apply with the finder's constraints (a sine sweep and a held two-tone
+   note), which no specification fixes.
+4. A targeted hum guard and a learned detector, each with its own
+   benchmark.
+
+Tests: `tests/node/voice-type.test.mjs` (the room level on built frames,
+with breath gaps and a creak tail as controls; unknown with too few frames
+or no levels; a noisy take for each of the five steps at 14 and 16 dB),
+`tests/node/voice-type-replay.test.mjs` (clarity and level per frame, the
+room of the take that held each note), `tests/node/voice-type-degraded.test.mjs`
+(the P.56 level, mixing at a stated SNR, pink noise, the babble's talkers,
+hum, the Butterworth low-cut's −3 dB corner, interferers alone, the repeats'
+fresh draws, the scoring and the risk table), `tests/node/voice-room-copy.test.mjs`
+(every line in both languages, and the too-short screen promises no
+estimate), and `tests/voice-finder.spec.js` ("over a loud fan": the step,
+Repeat first and focused, the caution, no teacher question, the kept flag;
+"too short to estimate": its own line, with a quiet take as the control).
+Mutants: VTY98–VTY108, VTR1–VTR3, VTD1–VTD7, VF70–VF76.
+
+Sources: Ellis D. (2011), snreval. Hendrycks D., Dietterich T. (2019),
+Benchmarking neural network robustness to common corruptions and
+perturbations, ICLR. ITU-T P.56 (2011), Objective measurement of active
+speech level. Jouvet D., Laprie Y. (2017), Performance analysis of several
+pitch detection algorithms on simulated and real noisy speech data,
+EUSIPCO. Martin R. (2001), Noise power spectral density estimation based on
+optimal smoothing and minimum statistics, IEEE TSAP 9(5). Gfeller B. et al.
+(2020), SPICE: self-supervised pitch estimation, IEEE/ACM TASLP. Riou A. et
+al. (2023), PESTO: pitch estimation with self-supervised transposition-
+equivariant objective, ISMIR. Wu Y.-H. et al. (2018), Characteristics of
+real-world signal-to-noise ratios and speech listening situations of older
+adults with mild-to-moderate hearing loss, Ear and Hearing 39(2). Pearsons
+K. S., Bennett R. L., Fidell S. (1977), Speech levels in various noise
+environments, US EPA-600/1-77-025.
+
+## 21. Famous singers' recordings: order and spacing (2026-12-14)
+
+Pablo asked (2026-12-09) to "validate the proposed ranges from famous
+historical singers of the different types as famous historical recorded
+baritones, sopranos etc." §19 rules out the published ranges of named
+singers (fan sites count every note ever recorded). What can be measured is
+the recordings: how high or low each singer's voice actually sits in a song,
+read by the finder's own detector and frame rules.
+
+### What was measured
+
+`qa/eval/historical-singers.mjs` with `qa/eval/historical-singers.v1.json`:
+two singers per finder type, each one whose type the reference works agree
+on (Baker's Biographical Dictionary, the Library of Congress's role field),
+recorded 1903–1924 and in the US public domain under 17 U.S.C. 1401 (the
+Music Modernization Act). Files come from the Library of Congress National
+Jukebox and archive.org, pinned by SHA-256 and never committed; `--fetch`
+downloads and checks them and ffmpeg decodes them to mono 22.05 kHz.
+
+| Type | Singers (recording) |
+| --- | --- |
+| Soprano | Melba (Ave Maria, Otello, 1910); Gadski (Du bist die Ruh, 1903) |
+| Mezzo | Gerhardt (An die Musik, 1911); Kirkby Lunn (Printemps qui commence, 1915) |
+| Contralto | Schumann-Heink (Der Tod und das Mädchen, 1907); Homer (Mon cœur s'ouvre à ta voix, 1906) |
+| Tenor | Caruso (Celeste Aida, 1904); McCormack (Il mio tesoro, 1916) |
+| Baritone | De Luca (Il balen, 1917); de Gogorza (O du mein holder Abendstern, 1909) |
+| Bass | Plançon (Qui sdegno, 1905); Chaliapin (Pilgrim's song, 1924) |
+
+Two more, Julia Culp and Maria Gay, are measured and left out of the test
+because their type is disputed (contralto or mezzo).
+
+Each recording is described by the frames the finder would keep (clarity at
+least 0.6, the 5-frame median): the 10th, 50th and 90th percentiles of the
+voiced pitch, and the lowest and highest notes held a second. The middle
+(50th percentile) is the measure; the 10th is pulled down wherever the piano
+or the orchestra plays alone. Within each sex the three types are tested for
+order with Jonckheere's J (every pair of singers across every pair of types,
+counted when the lower type sings lower), and the p-value is exact: the share
+of all 90 ways to deal the six middles into three pairs whose J is at least
+as large. That deal is the shuffled-label control, built in.
+
+### Results
+
+| | Lower type | Middle type | Upper type | Pairs in order | Exact p | Step between types | Above the centre anchors |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Men | bass 56.1 (G♯3) | baritone 59.4 | tenor 62.2 | 11 of 12 | 0.033 | 3.0 ST (anchors 3.0) | +6.1, +6.4, +6.2 ST |
+| Women | contralto 66.1 | mezzo 68.7 | soprano 71.7 | 9 of 12 | 0.167 | 2.8 ST (anchors 3.0) | +8.1, +7.7, +7.7 ST |
+
+- **Men**: the order holds, and the step from type to type matches the
+  anchors' three semitones. The one pair out of order is Chaliapin (57.8)
+  over de Gogorza (57.4), in a song written for baritone.
+- **Women**: the means are in order with the same spacing, but three pairs
+  are not, and with two singers a type that is not significant. Homer sings
+  Dalila's aria at 70.1, higher than both mezzos' middles.
+- **The offset is uniform.** Every type sits 6 (men) or 8 (women) semitones
+  over the finder's untrained centre anchors, by the same amount for each
+  type. Trained performers singing arias sit far above an untrained
+  person's comfortable middle; the offset says the recordings are in a
+  different register of use, and nothing about the anchors' absolute notes.
+- **Written ranges.** Where a part's written range is sourced, the middle
+  80 % should sit inside it, give or take the transfer's half semitone.
+  Plançon's (F♯2–C♯4) does. McCormack's top (G♯4) agrees with the part's A4,
+  and his low tail (B2) is the orchestra under a D3 floor.
+- **The finder's own answer** on an aria is mostly unclear or wrong, as
+  expected: an aria is not the five steps, and the estimate reads speech,
+  held notes and a song together.
+
+### What the best expert would object to, and the answer
+
+- **"The repertoire decides the result."** Largely, yes. A composer fixes an
+  aria's tessitura for its voice part, so ordering the types by a recording's
+  middle partly re-measures what was written; Chaliapin's song is written
+  for baritone, and Dalila's music is sung here by a contralto and a mezzo.
+  What the audio adds is that the shipped detector and frame rules recover
+  that order and spacing from band-limited acoustic recordings, singer by
+  singer. That is a consistency check of the anchors' spacing, the weakest
+  kind of evidence, and it is reported as such.
+- **"Acoustic recordings miss the low fundamentals."** Horn recording kept
+  little below a few hundred hertz, so a bass's fundamental is weak and the
+  detector reads the period from the harmonics. An octave error would move
+  a middle by 12 semitones; none of the middles is that far from its
+  neighbours, and Plançon's sits inside his written range.
+- **"Transfers are at the wrong speed."** Engineers set each transfer's speed
+  by ear (the Library of Congress's "Making the Jukebox"; CHARM; DAHR's
+  playback-speed notes): assume ±50 cents at best, and a semitone cannot be
+  ruled out. The step and the order tolerate that; an absolute note would
+  not. A spectral estimate of each transfer's tuning was tried and dropped:
+  on synthetic melodies tuned exactly to A440 it reads +45 to +49 cents once
+  vibrato reaches opera's ±50–75 cents.
+
+### Decision
+
+No anchor moves. The spacing agrees with the anchors and the absolute notes
+are untestable here. Copyright check: the manifest records each file's
+public-domain basis; Kirkby Lunn's transfer is a mid-1920s reissue, so its
+first issue (likely 1915) is not confirmed, and the harness keeps no copy of
+any file. Tests: `tests/node/historical-singers.test.mjs` (the manifest's
+sources and pins, J with ties, the exact p over 90 deals, the frame rules on
+synthetic songs, the written-range rule, the summary); mutants VTH1–VTH3.

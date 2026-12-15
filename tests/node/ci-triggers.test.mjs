@@ -106,6 +106,35 @@ test("a deployment's in-between reports cannot cancel the check in flight: concu
   assert.ok(minutes * 60 >= wait + 10 * 60, `the job leaves 10 minutes beyond the wait (${minutes} min for a ${wait}s wait)`);
 });
 
+/** The events a workflow starts on: the keys of its top-level `on:` block. */
+export function triggers(yaml) {
+  const block = yaml.match(/\non:\n((?: {2}.*\n|\n)*)/);
+  assert.ok(block, "an on: block");
+  return [...block[1].matchAll(/^ {2}([a-z_]+):/gm)].map((m) => m[1]);
+}
+
+/** What is wrong with a measuring workflow's events: anything but a run by hand. */
+export function measuringProblems(name, yaml) {
+  return triggers(yaml).filter((t) => t !== "workflow_dispatch").map((t) => `${name}: starts on ${t}`);
+}
+
+test("the measuring workflows start only by hand: a branch's merge of main queues neither", () => {
+  // Observed 2026-12-15: once #104 put #80 on main, each branch that merged main pushed a range touching
+  // qa/flake/targets.json and suites.json, and the push filters queued Flake repeat and Shard timing (eight jobs, one
+  // of them on macOS) on every such branch, beside the merge train's gates.
+  for (const name of ["flake-repeat.yml", "shard-timing.yml"]) {
+    const yaml = read(name);
+    assert.deepEqual(triggers(yaml), ["workflow_dispatch"], name);
+    assert.deepEqual(measuringProblems(name, yaml), []);
+  }
+  // Control: the push filter #80 shipped is caught
+  const before = read("flake-repeat.yml").replace("\npermissions:", "\n  push:\n    branches-ignore: [main]\n    paths:\n      - qa/flake/targets.json\n\npermissions:");
+  assert.deepEqual(measuringProblems("flake-repeat.yml", before), ["flake-repeat.yml: starts on push"]);
+  // and a schedule or a pull_request trigger too
+  const scheduled = read("shard-timing.yml").replace("\non:\n", "\non:\n  schedule:\n    - cron: '0 3 * * 1'\n  pull_request:\n");
+  assert.deepEqual(measuringProblems("shard-timing.yml", scheduled), ["shard-timing.yml: starts on schedule", "shard-timing.yml: starts on pull_request"]);
+});
+
 test("macOS WebKit layout runs on every event, a push to main included: a missing runner is re-run, never skipped", () => {
   // AGENTS.md, "CI completion": never skip a required test to get green CI; an infrastructure failure stays a
   // release blocker. Codex on #89 caught an earlier version of this PR that skipped main's push runs.

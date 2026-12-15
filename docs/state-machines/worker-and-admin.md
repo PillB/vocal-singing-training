@@ -17,7 +17,7 @@ browser, `admin.html` keeps its gate, its lists and their request numbers in pag
 (`js/admin.js:890-891`, `:1808-1814`, `:2000-2006`, `js/admin-layouts.js:161`, `:529`). It reads the session from the
 localStorage key `vt_account_session_v1` through `js/account.js` (`js/account.js:23`) and the language from `vt_lang`
 (`js/admin.js:668`), both shared by every tab of the browser. The learner's sign-in code step lives only in the DOM
-(`js/app.js:11535-11560`). Nothing in this part uses sessionStorage or IndexedDB; recordings never reach the worker
+(`js/app.js:12209-12234`). Nothing in this part uses sessionStorage or IndexedDB; recordings never reach the worker
 (`workers/entitlements/src/progress.js:14-15`). GitHub holds the health alarm's state as repository variables and an
 open issue (`.github/workflows/health-ping.yml:9-13`, `:128-178`). Checked on 2026-11-26 against branch
 `claude/project-thread-0x2uc3`, which is main plus the open PR #59; every line number below is that branch's. Every
@@ -57,7 +57,7 @@ deployment.
 
 **What it is for.** An emailed six-digit code proves the person holds the address. Asking for a code retires every live
 code for the address and stores a new one in one batch (`workers/entitlements/src/accounts.js:388-411`), then sends it
-(`workers/entitlements/src/api.js:360-366`). A right code is spent in the same batch that opens the session
+(`workers/entitlements/src/api.js:361-367`). A right code is spent in the same batch that opens the session
 (`workers/entitlements/src/accounts.js:290-305`); each code allows five wrong guesses
 (`workers/entitlements/src/accounts.js:27`, `:493-525`). Email sign-in is off in the shipped configuration
 (`EMAIL_PROVIDER = ""`, `workers/entitlements/wrangler.toml:96`), so every defect here is latent until go-live gate step
@@ -112,17 +112,17 @@ stateDiagram-v2
 - At most five judged guesses per code, under concurrency too. Holds: the attempt is reserved by a guarded update
   before the hash is compared (`workers/entitlements/src/accounts.js:493-500`).
 - The live code is one the person received. Broken: the new code is committed before the send, so a failed send
-  leaves an undelivered code live and the delivered one retired (`workers/entitlements/src/api.js:360-366`). See
+  leaves an undelivered code live and the delivered one retired (`workers/entitlements/src/api.js:361-367`). See
   SM-WKA-03.
 - An answer of `sent: true` means a mail went out. Broken: a full per-address bucket answers it with nothing sent
-  (`workers/entitlements/src/api.js:353-358`). See SM-WKA-04.
+  (`workers/entitlements/src/api.js:354-359`). See SM-WKA-04.
 - `consumed_at` carries four meanings (spent, burned, superseded, expired), so the verify answer cannot tell a person
   that a newer code replaced theirs; their digits are judged against the newest live row and read as `bad_code`
   (`workers/entitlements/src/accounts.js:460-467`).
 
 **Talks to, and the copy it can disagree with.** The email provider (`workers/entitlements/src/email.js:177-203`), the
 session (WA2), the rate-limit buckets `login:ip`, `login:email` and `verify:ip` (WA5), and the code step in the
-learner's panel (`showCodeStep`, `showEmailStep`, `js/app.js:11535-11560`). It disagrees with the person's inbox: two
+learner's panel (`showCodeStep`, `showEmailStep`, `js/app.js:12209-12234`). It disagrees with the person's inbox: two
 tabs or two devices asking for a code leave only the last issued one working, the mails can arrive in any order, and a
 reload drops the code step from the DOM, so the person asks again and retires the code they hold.
 
@@ -184,7 +184,7 @@ says signed in: that is the Dead state of A1 and issues SM-ACC-03 and SM-SYN-08 
 **What it is for.** One account per normalised address (`workers/entitlements/src/schema.js:52`), and one row per way
 the person proved themselves (`workers/entitlements/src/schema.js:62-70`). A Google sign-in finds its account by the
 Google `sub` first, and only a `sub` seen for the first time is matched by address; it may not join an account that
-already has another Google identity (`workers/entitlements/src/api.js:445-464`).
+already has another Google identity (`workers/entitlements/src/api.js:446-465`).
 
 ```mermaid
 stateDiagram-v2
@@ -221,16 +221,16 @@ stateDiagram-v2
 - One account per normalised address. Holds: `UNIQUE` on `email_normalized`, and the insert is
   `ON CONFLICT DO NOTHING` followed by a re-read (`workers/entitlements/src/accounts.js:182-203`).
 - At most one Google identity per account. Not enforced by the schema: `identitySubjects` is read
-  (`workers/entitlements/src/api.js:454`) and `recordIdentity` written (`:462`) as separate statements. See SM-WKA-11.
+  (`workers/entitlements/src/api.js:455`) and `recordIdentity` written (`:463`) as separate statements. See SM-WKA-11.
 - `accounts.role` decides nothing. `isAdmin` reads `ADMIN_EMAILS` only (`workers/entitlements/src/accounts.js:554-563`)
-  and `publicAccountFor` overwrites the column in every answer (`workers/entitlements/src/api.js:152-154`).
+  and `publicAccountFor` overwrites the column in every answer (`workers/entitlements/src/api.js:153-155`).
 - `accounts.locale` is written at creation and never updated (`workers/entitlements/src/accounts.js:194`).
 
 **Talks to, and the copy it can disagree with.** Sessions (WA2), grants and the trial latch (AD3), the admin lookup
 (AD2). `role` can disagree with `ADMIN_EMAILS` for an admin added or removed after their first sign-in, and the
 personal-data export in `docs/ADMIN-GUIDE.md:1287` prints the stale column. A Google account whose address changes
 keeps its account by `sub`, while an email code to the new address makes a second account with no merge path (the
-documented AUTHN-1 trade-off, `workers/entitlements/src/api.js:425-438`).
+documented AUTHN-1 trade-off, `workers/entitlements/src/api.js:426-439`).
 
 ### WA4. Stored progress row
 
@@ -268,9 +268,9 @@ stateDiagram-v2
   (`:289`), the opposite of `changedRows` (`workers/entitlements/src/db.js:228-231`), which only matters on a test shim.
 - At most three rows per account. Holds atomically (`workers/entitlements/src/progress.js:237-245`).
 - "Stored verbatim, so adding an exercise or a metric needs no migration" (`workers/entitlements/src/progress.js:4-6`).
-  Broken in practice: every client write is `mergeBag`'s closed list of keys (`js/sync.js:1017-1039`). See SM-WKA-07.
+  Broken in practice: every client write is `mergeBag`'s closed list of keys (`js/sync.js:1143-1165`). See SM-WKA-07.
 - The three-row cap "matches the client's Pro profile cap" (`workers/entitlements/src/progress.js:30`). Broken: the
-  client cap is per browser (`js/storage.js:25`) and ids are minted per browser (`js/storage.js:254-259`). See SM-WKA-01.
+  client cap is per browser (`js/storage.js:28`) and ids are minted per browser (`js/storage.js:327-332`). See SM-WKA-01.
 
 **Talks to, and the copy it can disagree with.** `js/sync.js`, the session, and the bucket `progress:acct`. The
 account's rows disagree with each browser's `vt_profiles_v1`: only the profile id `default` is shared between two
@@ -311,11 +311,11 @@ stateDiagram-v2
   (`workers/entitlements/src/db.js:337-361`).
 - Windows are epoch-aligned, so a burst can spend two windows' worth across a boundary. Accepted.
 - A slot is spent only for work done. Broken in two places: email start spends `login:email` before the send that
-  may fail (`workers/entitlements/src/api.js:353-366`), and the report route spends per-address slots before a later
+  may fail (`workers/entitlements/src/api.js:354-367`), and the report route spends per-address slots before a later
   gate refuses (`workers/entitlements/src/reports.js:828-865`).
 
 **Talks to, and the copy it can disagree with.** Every public write route. The sign-in buckets are keyed on the raw
-address (`workers/entitlements/src/api.js:349`, `:389`), so a classroom or a carrier NAT shares ten email starts an
+address (`workers/entitlements/src/api.js:350`, `:390`), so a classroom or a carrier NAT shares ten email starts an
 hour (SM-WKA-10) while an IPv6 /64 gets a fresh allowance per address (SM-WKA-05). The per-email bucket is shared by
 the owner of the address and every stranger, which is what makes SM-WKA-04 possible.
 
@@ -323,8 +323,8 @@ the owner of the address and every stranger, which is what makes SM-WKA-04 possi
 
 **What it is for.** `POST /v1/events` takes a batch of anonymous events from one browser id, refuses what is not
 ours to keep, sheds what is past the day's cap, and stores the rest with any first exposures in one batch
-(`workers/entitlements/src/events.js:854-900`). `POST /v1/events/forget` deletes what one browser id sent
-(`workers/entitlements/src/events.js:1088-1123`).
+(`workers/entitlements/src/events.js:974-1020`). `POST /v1/events/forget` deletes what one browser id sent
+(`workers/entitlements/src/events.js:1208-1243`).
 
 ```mermaid
 stateDiagram-v2
@@ -367,16 +367,16 @@ stateDiagram-v2
 ```
 
 **Invariants.**
-- A batch is stored whole or not at all. Holds: one `db.batch` (`workers/entitlements/src/events.js:1050-1072`).
+- A batch is stored whole or not at all. Holds: one `db.batch` (`workers/entitlements/src/events.js:1170-1192`).
 - The cap writes nothing when it refuses. Holds: the day's cap is peeked before any gate writes
-  (`workers/entitlements/src/events.js:984-994`).
+  (`workers/entitlements/src/events.js:1104-1114`).
 - Forget deletes everything stored under the browser id. Broken: it is a plain delete with no tombstone
-  (`workers/entitlements/src/events.js:1115-1119`), so a batch that commits after it is kept. See SM-WKA-06.
+  (`workers/entitlements/src/events.js:1235-1239`), so a batch that commits after it is kept. See SM-WKA-06.
 - `ingest_daily.exposure_new` equals the exposure rows inserted. Broken by racing batches: it is the length of a
-  pre-read, not of the insert (`workers/entitlements/src/events.js:896`). See SM-WKA-12.
+  pre-read, not of the insert (`workers/entitlements/src/events.js:1016`). See SM-WKA-12.
 
 **Talks to, and the copy it can disagree with.** `js/analytics.js`, which flushes every 4 s and on `pagehide`
-(`js/analytics.js:41`, `:272`, `:346`), and the privacy switch, which sends forget and then resets the browser id
+(`js/analytics.js:41`, `:358`, `:432`), and the privacy switch, which sends forget and then resets the browser id
 (`js/privacy-switch.js:146-151`). A stored batch's `finder_label` also goes to `recordVoiceLabels`, which keeps at
 most one label per browser id in `voice_labels`, and forget deletes that label in the same batch as the events
 (R10 in [routines-and-path.md](routines-and-path.md#r10-voice-type-finder-and-its-kept-results)). The rows a late batch leaves disagree with the browser's belief that it was
@@ -385,10 +385,10 @@ forgotten, and nobody holds the old id any more.
 ### WA7. Exposure and readout horizon
 
 **What it is for.** The first exposure of a browser id to an experiment fixes its arm
-(`workers/entitlements/src/events.js:542-567`, `:1050-1066`). The readout is recomputed on every admin read from the
+(`workers/entitlements/src/events.js:662-687`, `:1170-1186`). The readout is recomputed on every admin read from the
 exposures currently stored: the planned sample ends at the `nPerArm`-th earliest exposure of the slowest arm
 (`cohortEnd`), and the result opens once that cohort is past its longest window and `minDays`
-(`workers/entitlements/src/events.js:1354-1401`).
+(`workers/entitlements/src/events.js:1474-1521`).
 
 ```mermaid
 stateDiagram-v2
@@ -426,16 +426,16 @@ stateDiagram-v2
 
 **Invariants.**
 - The first exposure is the arm for good. Holds while the row lives (`INSERT OR IGNORE`,
-  `workers/entitlements/src/events.js:1063-1066`).
+  `workers/entitlements/src/events.js:1183-1186`).
 - An arm is judged only on people exposed at least the metric's window ago. Holds
-  (`workers/entitlements/src/events.js:1219`, `:1384`).
+  (`workers/entitlements/src/events.js:1339`, `:1504`).
 - Once the cohort is complete "it no longer changes, so looking again cannot move it"
-  (`workers/entitlements/src/events.js:1339-1343`). Broken once the sweep reaches the cohort's first exposures
+  (`workers/entitlements/src/events.js:1459-1463`). Broken once the sweep reaches the cohort's first exposures
   (`workers/entitlements/src/db.js:596`). See SM-WKA-02.
 
 **Talks to, and the copy it can disagree with.** Event ingest (WA6), the daily sweep (WA11) and the admin
 experiments panel (AD6). The readout disagrees with the experiment's own plan once rows age out, and an old
-participant's re-assertion counts as a fresh exposure (`workers/entitlements/src/events.js:555-566`). Forget also
+participant's re-assertion counts as a fresh exposure (`workers/entitlements/src/events.js:675-686`). Forget also
 shrinks a cohort that was meant to be fixed.
 
 ### WA8. Problem report and triage
@@ -563,7 +563,7 @@ what happened as soon as an hour has passed (SM-ADM-03).
 ### WA11. Daily sweep
 
 **What it is for.** Once a day at 09:17 UTC (`workers/entitlements/wrangler.toml:137`), or when the owner presses
-"Limpiar ahora" (`workers/entitlements/src/api.js:1240-1251`), the worker deletes what has aged out in chunks of
+"Limpiar ahora" (`workers/entitlements/src/api.js:1271-1282`), the worker deletes what has aged out in chunks of
 5,000 rows, at most three a table, and stops once the run has written 50,000 rows as D1 bills them, index entries
 included (`SWEEP_WRITE_BUDGET`, `workers/entitlements/src/db.js:650-815`). It runs in two passes: every table's
 first chunk, then one batch for each table whose first chunk came back full, sized by the budget left. A batch is
@@ -685,7 +685,7 @@ shared and revoked on the server (`js/account.js:619-630`).
 ### AD2. Lookup, give Pro and revoke
 
 **What it is for.** The owner looks an account up by address and sees its entitlement, sign-ins, grants and paid
-records (`js/admin.js:1029-1056`, `workers/entitlements/src/api.js:1189-1221`), gives days of Pro
+records (`js/admin.js:1029-1056`, `workers/entitlements/src/api.js:1220-1252`), gives days of Pro
 (`js/admin.js:1313-1339`) and takes a grant back (`js/admin.js:1230-1255`).
 
 ```mermaid
@@ -736,7 +736,7 @@ stateDiagram-v2
 **Invariants.**
 - A newer lookup always wins over an older answer (holds: `lookupSeq`, `js/admin.js:1023-1041`).
 - The lookup's entitlement is the same `resolveEntitlement` the learner's `/v1/me` uses, so the two pages agree on Pro
-  or not Pro (holds: `workers/entitlements/src/api.js:1200`).
+  or not Pro (holds: `workers/entitlements/src/api.js:1231`).
 - The lookup shows what the person holds. Broken for paid records: `paid` is the list already filtered to records that
   can issue a token (`workers/entitlements/src/grants.js:831-842`), so pending and suspended subscriptions are missing.
   See SM-ADM-04.
@@ -756,7 +756,7 @@ stateDiagram-v2
 `POST /v1/admin/grants/revoke`, `POST /v1/admin/accounts/disable` and `/enable`, `GET /v1/admin/audit` and the
 holders list (AD5). A second admin tab can revoke a grant this tab still shows
 as active; the worker refuses the second revoke correctly (`workers/entitlements/src/grants.js:386-397`) but the route
-drops the reason (`workers/entitlements/src/api.js:1141`), so this tab says it removed the access (SM-ADM-10).
+drops the reason (`workers/entitlements/src/api.js:1172`), so this tab says it removed the access (SM-ADM-10).
 
 ### AD3. Grant
 
@@ -831,7 +831,7 @@ stateDiagram-v2
 - `redeemed_count` never exceeds `max_redemptions`, and one account redeems a code once. Holds: both are checked in
   the redemption batch (`workers/entitlements/src/grants.js:713-757`).
 - Every code the owner made can be revoked from the page. Broken past the newest 100
-  (`workers/entitlements/src/api.js:1000-1003`). See SM-ADM-08.
+  (`workers/entitlements/src/api.js:1031-1034`). See SM-ADM-08.
 
 **Talks to, and the copy it can disagree with.** `POST` and `GET /v1/admin/gift-codes`,
 `POST /v1/admin/gift-codes/revoke` and `POST /v1/me/redeem`. Two tabs making codes race only on the redraw
@@ -1024,7 +1024,7 @@ stateDiagram-v2
 
 **Invariants.**
 - Deploying never touches secrets, D1 or KV (holds: `workers/entitlements/scripts/redeploy.sh:21-25`).
-- Every admin route re-checks `ADMIN_EMAILS` per request (holds: `workers/entitlements/src/api.js:913-922`).
+- Every admin route re-checks `ADMIN_EMAILS` per request (holds: `workers/entitlements/src/api.js:944-953`).
 - "Configured" and "working" are different questions (`workers/entitlements/src/index.js:650-655`). Only the probe asks
   the second, and none of the human readouts calls it (SM-ADM-02).
 - A failure is visible to the pinger for an hour (`workers/entitlements/src/db.js:675-685`). The pinger does not run
@@ -1052,29 +1052,29 @@ The report-triage lost update was found by both inventories and is listed once, 
 
 | ID | Severity | What goes wrong | Root cause (file:line) | Status | Verified |
 | --- | --- | --- | --- | --- | --- |
-| SM-WKA-01 | medium (high in the inventory) | A Pro learner who makes profiles on two devices, or recreates one after site data was cleared, is told "tu cuenta ya tiene sus 3 perfiles" while seeing fewer, and never sees the other device's profiles. | `workers/entitlements/src/progress.js:30-31`, `:241`, `js/storage.js:254-259` | Open (same defect as SM-SYN-07) | Verified (reproduced), in the verdict filed under sync for SM-SYN-07 |
-| SM-WKA-02 | medium | A slow experiment never reaches its result, and a reached one is recomputed on a different sample every day after day 180, while the admin readout presents it as fixed. | `workers/entitlements/src/events.js:1359-1372`, `:1339-1343`, `workers/entitlements/src/db.js:596` | Open | Not yet verified |
-| SM-WKA-03 | medium | With email sign-in on, a failed send makes the code already in the inbox answer "Código incorrecto o vencido"; failed sends also spend the hourly allowance, so a later request says "sent" and sends nothing. | `workers/entitlements/src/api.js:353`, `:360-366`, `workers/entitlements/src/accounts.js:399-409`, `:460-467` | Open (latent: email sign-in is off, `workers/entitlements/wrangler.toml:91`) | Not yet verified (the silent sixth request is confirmed in the verdict for SM-ACC-12) |
-| SM-WKA-04 | medium | With email sign-in on, five requests an hour from strangers lock one address out of email sign-in, and its owner is told a code was sent. | `workers/entitlements/src/api.js:353-358` | Open (latent) | Not yet verified (the silent answer is confirmed in the verdict for SM-ACC-12) |
-| SM-WKA-05 | medium | With email sign-in on, a burst from one IPv6 /64 or ten IPv4 addresses spends the email provider's daily quota, and every real email sign-in then fails for the rest of the day. | `workers/entitlements/src/api.js:70-77`, `:349` | Open (latent) | Not yet verified |
-| SM-WKA-06 | low | A beacon on the wire when the learner switches statistics off is stored after "forget" answered, under an id the browser has thrown away, so nobody can delete it for 180 days. | `workers/entitlements/src/events.js:1115-1119`, `js/privacy-switch.js:146-151` | Open | Not yet verified |
-| SM-WKA-07 | low (medium in the inventory) | A tab left open across a deploy erases a newer build's new progress section from the account copy on its next sync. | `js/sync.js:1017-1039`, `workers/entitlements/src/progress.js:4-6` | Open (same defect as SM-SYN-14) | Verified (reproduced), in the verdict filed under sync for SM-SYN-14 |
+| SM-WKA-01 | medium (high in the inventory) | A Pro learner who makes profiles on two devices, or recreates one after site data was cleared, is told "tu cuenta ya tiene sus 3 perfiles" while seeing fewer, and never sees the other device's profiles. | `workers/entitlements/src/progress.js:30-31`, `:241`, `js/storage.js:327-332` | Open (same defect as SM-SYN-07) | Verified (reproduced), in the verdict filed under sync for SM-SYN-07 |
+| SM-WKA-02 | medium | A slow experiment never reaches its result, and a reached one is recomputed on a different sample every day after day 180, while the admin readout presents it as fixed. | `workers/entitlements/src/events.js:1479-1492`, `:1459-1463`, `workers/entitlements/src/db.js:596` | Open | Not yet verified |
+| SM-WKA-03 | medium | With email sign-in on, a failed send makes the code already in the inbox answer "Código incorrecto o vencido"; failed sends also spend the hourly allowance, so a later request says "sent" and sends nothing. | `workers/entitlements/src/api.js:354`, `:361-367`, `workers/entitlements/src/accounts.js:399-409`, `:460-467` | Open (latent: email sign-in is off, `workers/entitlements/wrangler.toml:91`) | Not yet verified (the silent sixth request is confirmed in the verdict for SM-ACC-12) |
+| SM-WKA-04 | medium | With email sign-in on, five requests an hour from strangers lock one address out of email sign-in, and its owner is told a code was sent. | `workers/entitlements/src/api.js:354-359` | Open (latent) | Not yet verified (the silent answer is confirmed in the verdict for SM-ACC-12) |
+| SM-WKA-05 | medium | With email sign-in on, a burst from one IPv6 /64 or ten IPv4 addresses spends the email provider's daily quota, and every real email sign-in then fails for the rest of the day. | `workers/entitlements/src/api.js:71-78`, `:350` | Open (latent) | Not yet verified |
+| SM-WKA-06 | low | A beacon on the wire when the learner switches statistics off is stored after "forget" answered, under an id the browser has thrown away, so nobody can delete it for 180 days. | `workers/entitlements/src/events.js:1235-1239`, `js/privacy-switch.js:146-151` | Open | Not yet verified |
+| SM-WKA-07 | low (medium in the inventory) | A tab left open across a deploy erases a newer build's new progress section from the account copy on its next sync. | `js/sync.js:1143-1165`, `workers/entitlements/src/progress.js:4-6` | Open (same defect as SM-SYN-14) | Verified (reproduced), in the verdict filed under sync for SM-SYN-14 |
 | SM-WKA-08 | low | A retention sweep that fails every night, or cannot keep up, raises a flag nothing reads, so the probe stays green while events pass the promised 180 days. | `workers/entitlements/src/db.js:670-672`, `workers/entitlements/src/index.js:578`, `:596` | Open | Not yet verified |
 | SM-WKA-09 | low | Once D1's daily writes are spent, each signed-in browser's first request each hour answers 500, although it needed only reads. | `workers/entitlements/src/accounts.js:343-345`, `workers/entitlements/src/index.js:891` | Open | Not yet verified |
-| SM-WKA-10 | low | With email sign-in on, the eleventh to fifteenth pupil asking for a code on one school Wi-Fi or carrier NAT is told to wait for up to an hour. | `workers/entitlements/src/api.js:71`, `:349` | Open (latent) | Not yet verified |
-| SM-WKA-11 | low | Two Google accounts sharing one address that sign in at the same moment both join the same account, which keeps two Google identities for good. | `workers/entitlements/src/api.js:454-462`, `workers/entitlements/src/schema.js:62-70` | Open | Not yet verified |
-| SM-WKA-12 | low | The admin's ingest panel counts a new exposure twice when two tabs of one browser send it at once. | `workers/entitlements/src/events.js:817-837`, `:896` | Open | Not yet verified |
-| SM-WKA-13 | low | If a profile row is ever deleted, its revision restarts at 1, and a page that confirmed rev 1 before can overwrite the new copy without seeing it. | `workers/entitlements/src/progress.js:304-310`, `js/sync.js:1434-1437` | Open (latent: no client calls DELETE) | Not yet verified |
+| SM-WKA-10 | low | With email sign-in on, the eleventh to fifteenth pupil asking for a code on one school Wi-Fi or carrier NAT is told to wait for up to an hour. | `workers/entitlements/src/api.js:72`, `:350` | Open (latent) | Not yet verified |
+| SM-WKA-11 | low | Two Google accounts sharing one address that sign in at the same moment both join the same account, which keeps two Google identities for good. | `workers/entitlements/src/api.js:455-463`, `workers/entitlements/src/schema.js:62-70` | Open | Not yet verified |
+| SM-WKA-12 | low | The admin's ingest panel counts a new exposure twice when two tabs of one browser send it at once. | `workers/entitlements/src/events.js:937-957`, `:1016` | Open | Not yet verified |
+| SM-WKA-13 | low | If a profile row is ever deleted, its revision restarts at 1, and a page that confirmed rev 1 before can overwrite the new copy without seeing it. | `workers/entitlements/src/progress.js:304-310`, `js/sync.js:1580-1583` | Open (latent: no client calls DELETE) | Not yet verified |
 | SM-ADM-01 | medium | A second admin tab, saving from a card drawn earlier, erases the first tab's triage note and reopens a fixed report, with no error. | `workers/entitlements/src/reports.js:666-672`, `:679-680`, `js/admin.js:2128-2137`, `:2234-2238` | Open | Not yet verified |
 | SM-ADM-02 | medium | During an outage of purchase writes, the admin page, the glance strip, ADMIN-GUIDE 8.1 and `redeploy.sh` all tell the owner the server is fine. | `js/admin.js:1509`, `js/admin-layouts.js:558`, `workers/entitlements/scripts/redeploy.sh:116-120`, `docs/ADMIN-GUIDE.md:607-640` | Open | Not yet verified |
 | SM-ADM-03 | medium | Once armed, the health alarm will usually miss a burst of failed purchase writes: the flag stays red for an hour and GitHub runs the ping about every seven hours. | `workers/entitlements/src/db.js:675-685`, `.github/workflows/health-ping.yml:29`, `docs/43-WHEN-IT-BREAKS.md:408` | Open | Not yet verified |
-| SM-ADM-04 | medium | A buyer whose payment is pending or suspended looks, on the admin lookup, like someone who never paid, so the owner's natural move (gifting days) hides the payment problem. | `workers/entitlements/src/grants.js:831-842`, `workers/entitlements/src/api.js:1214` | Open | Not yet verified |
+| SM-ADM-04 | medium | A buyer whose payment is pending or suspended looks, on the admin lookup, like someone who never paid, so the owner's natural move (gifting days) hides the payment problem. | `workers/entitlements/src/grants.js:831-842`, `workers/entitlements/src/api.js:1245` | Open | Not yet verified |
 | SM-ADM-05 | medium | With only the Creem rail configured, the admin page says payments are off, and `redeploy.sh` never mentions Creem. | `js/admin.js:1521`, `workers/entitlements/scripts/redeploy.sh:140-141` | Open | Not yet verified |
 | SM-ADM-06 | medium | A push to main cancels the running nightly (sweeps and the wide mutation run), and a late nightly can cancel the CI of a just-merged commit that Pages has already deployed. | `.github/workflows/quality.yml:26-28` | Open | Not yet verified |
 | SM-ADM-07 | low | After a sign-out in another tab, or Back from the studio after Salir there, the admin page keeps the tools and the last lookups and reports on screen until a click fails. If someone else signed in there meanwhile, the clicks go out with their session under the old admin's address. | `js/admin.js:867-896` (no listener), `:893`, `admin.html:315-317` | Fixed in the follow-up to PR #59: the admin page draws its gate again when a session is followed, and a 401 forgets only the session it was sent with (`js/admin.js`) | Verified (tests/admin-follow.spec.js, red on the old code; mutants SY72, SY73, SY84) |
-| SM-ADM-08 | low | Gift codes past the newest 100 vanish from the page, so an older leaked code cannot be found or revoked there. | `workers/entitlements/src/api.js:1000-1003` | Open | Not yet verified |
+| SM-ADM-08 | low | Gift codes past the newest 100 vanish from the page, so an older leaked code cannot be found or revoked there. | `workers/entitlements/src/api.js:1031-1034` | Open | Not yet verified |
 | SM-ADM-09 | low | Pressing "Ver más antiguos" while a filter change is loading shows the old filter's rows, with revoke buttons, under the new chip, and misses some matching rows. | `js/admin.js:1916-1920`, `:2203-2207` | Open | Not yet verified |
-| SM-ADM-10 | low | Revoking a grant another tab already revoked says "Listo: se quitó el acceso". | `workers/entitlements/src/api.js:1141`, `js/admin.js:1952-1961` | Open | Not yet verified |
+| SM-ADM-10 | low | Revoking a grant another tab already revoked says "Listo: se quitó el acceso". | `workers/entitlements/src/api.js:1172`, `js/admin.js:1952-1961` | Open | Not yet verified |
 | SM-ADM-11 | low | A gift whose answer is lost after 8 s can be given twice, because the lookup that follows can run before the write commits. | `js/admin.js:1324-1332`, `workers/entitlements/src/grants.js:317-321` | Open | Not yet verified |
 | SM-ADM-12 | low | "Reintentar" pressed while the first `/v1/me` is still out waits on that request instead of asking again, so a retry within 15 s of a stall fails although the server is back. | `js/admin.js:2301-2309`, `:982-985`, `js/account.js:41`, `:641` | Open (same root cause as SM-ACC-10) | Verified (read), in the verdict filed under account for SM-ACC-10 |
 | SM-ADM-13 | low | The designs card and the rest of the admin page can be in different languages, and the admin's toggle changes the studio's language in every tab. | `js/admin.js:666-672`, `js/admin-layouts.js:163-169` | Open | Not yet verified |
@@ -1083,9 +1083,9 @@ The report-triage lost update was found by both inventories and is listed once, 
 **SM-WKA-01. The account's profile cap counts profiles no browser can see.** (1) A Pro learner creates Luis and
 Marta on the laptop and syncs; the account now holds `default` and two profile rows, which is the cap
 (`workers/entitlements/src/progress.js:31`, `:241`). (2) She signs in on the phone. Only the main profile appears,
-because `vt_profiles_v1` is never synced and profile ids are minted in each browser (`js/storage.js:254-259`). (3) She
+because `vt_profiles_v1` is never synced and profile ids are minted in each browser (`js/storage.js:327-332`). (3) She
 creates Sofía there and practises. The PUT answers 400 `profile_limit`, the panel says "No se guardó: tu cuenta ya
-tiene sus 3 perfiles." (`js/app.js:9825`) while the phone shows two, and every later take there is refused. (4) If
+tiene sus 3 perfiles." (`js/app.js:10499`) while the phone shows two, and every later take there is refused. (4) If
 the laptop's site data is cleared, a recreated Luis gets a new id and is refused for good, while the old Luis and
 Marta copies stay on the account, unreadable and holding the slots. No client lists the account's profiles
 (`workers/entitlements/src/progress.js:72`) or deletes one (`:304-310`). The verifier corrected the inventory's
@@ -1100,13 +1100,13 @@ it needs a confirmation that names the profile and its last practice date.
 with a longest metric window of 84 days (`workers/entitlements/src/events.js:327-339`). (1) At 5 exposures per arm a day, the cohort fills on day 113 and the result
 would open on day 197. (2) From day 180 the daily sweep deletes the earliest exposures (`first_at` older than 180
 days, `workers/entitlements/src/db.js:596`). (3) `computeHorizon` takes the 566th earliest exposure of the rows still
-stored (`workers/entitlements/src/events.js:1363-1370`), so `cohortEnd` moves later every day, `readyAt` recedes a
+stored (`workers/entitlements/src/events.js:1483-1490`), so `cohortEnd` moves later every day, `readyAt` recedes a
 day a day, and the result is never reached (the inventory's run: day 329, `cohortEnd` day 263, `readyAt` day 347).
 (4) At 7 per arm a day the result is reached on day 164; from day 180 `cohortEnd` slides daily, so the "fixed" result
 is recomputed on a different sample each day, which is the repeated peeking the plan exists to prevent and which
-the docstring says cannot happen (`workers/entitlements/src/events.js:1339-1343`). (5) A browser whose exposure was
+the docstring says cannot happen (`workers/entitlements/src/events.js:1459-1463`). (5) A browser whose exposure was
 swept comes back as a fresh exposure, dated now, through its `app_open` re-assertion
-(`workers/entitlements/src/events.js:555-566`). Suggested fix: freeze the readout when it is first reached (store the
+(`workers/entitlements/src/events.js:675-686`). Suggested fix: freeze the readout when it is first reached (store the
 verdict, `cohortEnd` and the per-arm counts, aggregates only), stop a re-assertion from adding an exposure to an
 experiment whose readout is frozen, and refuse to plan, or warn in the experiments panel about, an experiment whose
 expected fill time plus `maxTo` passes 180 days. An expert statistician would reject reading a fixed-horizon test on
@@ -1117,13 +1117,13 @@ Trade-off: a frozen result cannot be re-read later with a metric added after the
 **SM-WKA-03. A failed send retires the code the person holds.** (1) Ana asks for a code and receives it. (2) Two
 minutes later she presses "Pedir un código nuevo", or asks from a second tab. `issueLoginCode` retires her code and
 stores a new one in one batch (`workers/entitlements/src/accounts.js:399-409`), then the provider answers 503 and the
-route answers 502 `email_send_failed` (`workers/entitlements/src/api.js:360-366`). (3) She types the code from her
+route answers 502 `email_send_failed` (`workers/entitlements/src/api.js:361-367`). (3) She types the code from her
 inbox. `checkLoginCode` compares it with the newest live row, the one never delivered
 (`workers/entitlements/src/accounts.js:460-467`), takes one of that row's five attempts and answers `bad_code`, shown as
 "Código incorrecto o vencido". (4) Separately, Bea's provider is down for a few minutes and she retries five times,
-each a 502; each try spent her per-address allowance before the send (`workers/entitlements/src/api.js:353`). When the
+each a 502; each try spent her per-address allowance before the send (`workers/entitlements/src/api.js:354`). When the
 provider recovers, her sixth request answers 200 `sent: true` and nothing is sent for the rest of the hour
-(`:355-358`). The inventory reproduced both cases against the real router. Suggested fix: retire the older code
+(`:356-359`). The inventory reproduced both cases against the real router. Suggested fix: retire the older code
 only after a successful send. Store the new code as pending, send,
 and on a 2xx run the batch that retires the older code and activates the new one; on a definite failure delete the
 pending row and give the `login:email` slot back (`releaseRateLimits`, `workers/entitlements/src/db.js:471`). This is
@@ -1134,13 +1134,13 @@ minutes two codes are then live, and each guess has two chances in a million ins
 
 **SM-WKA-04. Strangers can lock an address out of email sign-in.** (1) In the first seconds of a clock hour someone
 sends five `POST /v1/auth/email/start` for Carla's address from five addresses, so `login:ip` does not stop them
-(`workers/entitlements/src/api.js:349`). (2) Carla receives five mails; the newest code expires 15 minutes later
+(`workers/entitlements/src/api.js:350`). (2) Carla receives five mails; the newest code expires 15 minutes later
 (`workers/entitlements/src/accounts.js:24`). (3) From minute 15 to minute 60, every request she makes answers 200
-`sent: true` and sends nothing (`workers/entitlements/src/api.js:353-358`), and the code in her inbox answers
+`sent: true` and sends nothing (`workers/entitlements/src/api.js:354-359`), and the code in her inbox answers
 `expired`. (4) Repeated hourly, five requests an hour keep her out; Google sign-in still works if her address is a
 Google account. The inventory reproduced it against the real router. Suggested fix: when the per-address bucket is full, send the still-live code again instead of nothing
 (no new row, so nothing is retired), under a small resend cap of its own and the same 200 body; or add a second,
-larger per-address bucket keyed per address block (`addressBlockKey`, `workers/entitlements/src/events.js:743`), so
+larger per-address bucket keyed per address block (`addressBlockKey`, `workers/entitlements/src/events.js:863`), so
 one block cannot spend the owner's allowance. Trade-off: a resend lets a stranger send Carla more mail, bounded by
 the new cap and by the deployment ceiling of SM-WKA-05; keying by block still lets someone with many blocks lock her
 out, only at a higher cost.
@@ -1148,12 +1148,12 @@ out, only at a higher cost.
 **SM-WKA-05. Email start has no deployment ceiling.** (1) Resend's free tier sends 100 mails a day
 (`docs/34-PERU-OPERATOR-RUNBOOK.md:170`). (2) Someone sends 100 email starts for 100 random addresses, each from a
 different address in one IPv6 /64. `login:ip` is keyed on the raw address with 10 an hour each
-(`workers/entitlements/src/api.js:71`, `:349`), and each target address is new, so `login:email` never fills. (3) All
+(`workers/entitlements/src/api.js:72`, `:350`), and each target address is new, so `login:email` never fills. (3) All
 100 answer 200 and spend the quota. (4) A real person who asks an hour later gets 502 `email_send_failed`, and so does
 everyone until the provider's day resets. Ten IPv4 addresses do the same in an hour, and mail to addresses that
 bounce is what gets a sending domain suspended. Reports and Mercado Pago claims already have deployment ceilings
 (`workers/entitlements/src/reports.js:815-826`); the one route that spends a third-party quota does not
-(`workers/entitlements/src/api.js:70-77`). The inventory reproduced the burst against the real router. Suggested fix:
+(`workers/entitlements/src/api.js:71-78`). The inventory reproduced the burst against the real router. Suggested fix:
 a `login:all` daily ceiling at or below the provider's quota,
 peeked before any write and spent before the send, as `rep:all` does, and `login:ip` keyed on the address block.
 Trade-off: once the ceiling is spent, email sign-in is refused for everyone for the rest of the day, now with an
@@ -1208,7 +1208,7 @@ stays for that case.
 account, and its record is `pending` (payment settling, the VG-83 situation) or `suspended` (Stripe unpaid or paused).
 (2) The owner looks the buyer up. `resolveEntitlement` keeps only records for which `isTokenIssuable` is true
 (`workers/entitlements/src/grants.js:831-842`), and the lookup returns that filtered list as `paid`
-(`workers/entitlements/src/api.js:1214`). (3) The page says "Sin Pro ahora mismo" with no paid block; the page's labels
+(`workers/entitlements/src/api.js:1245`). (3) The page says "Sin Pro ahora mismo" with no paid block; the page's labels
 for `pending` and `paused` can never show (`js/admin.js:795-798`). The inventory reproduced active and past-due records
 listed and pending and suspended ones missing. One function answers two questions, "what entitles now", which needs the
 filter, and "what does this person hold", which must not have it. Suggested fix: return every linked record in the
@@ -1248,11 +1248,11 @@ Actions minutes, and a push run that a newer push supersedes runs to the end.
 - **Exhausted, burn pending** (WA1). Exists only between the fifth reserved attempt and its burn, two statements
   apart (`workers/entitlements/src/accounts.js:493-525`), and nothing can act on it in between. Harmless.
 - **"Sent" with nothing sent** (WA1 and WA5). The full per-address bucket answers like success on purpose
-  (`workers/entitlements/src/api.js:355-358`). Not harmless: SM-WKA-04.
+  (`workers/entitlements/src/api.js:356-359`). Not harmless: SM-WKA-04.
 - **`consumeLoginCode`** (WA1). Exported, and no route uses it; the sign-in route spends the code with the session
   instead (`workers/entitlements/src/accounts.js:425-440`). Harmless dead code kept alive by its tests.
 - **`accounts.role`** (WA3). Written once at creation (`workers/entitlements/src/accounts.js:179-180`) and never read
-  for a decision (`workers/entitlements/src/accounts.js:554-563`, `workers/entitlements/src/api.js:152-154`), while
+  for a decision (`workers/entitlements/src/accounts.js:554-563`, `workers/entitlements/src/api.js:153-155`), while
   `isAdmin`'s comment says it is (`workers/entitlements/src/accounts.js:546-549`). The personal-data export prints it
   (`docs/ADMIN-GUIDE.md:1287`), so an admin added later is exported as `member` and a removed one as `admin`.
   Misleading, low harm (SM-ADM-14).
@@ -1273,7 +1273,7 @@ Actions minutes, and a push run that a newer push supersedes runs to the end.
 - **Exposure re-asserted after the sweep** (WA7 Swept to Assigned). An old participant counted as a new exposure
   with a new `first_at`. Not harmless: SM-WKA-02.
 - **Reached, then not reached** (WA7). A readout the docstring calls final goes back to waiting when the sweep moves
-  `cohortEnd` (`workers/entitlements/src/events.js:1339-1343`). Not harmless: SM-WKA-02.
+  `cohortEnd` (`workers/entitlements/src/events.js:1459-1463`). Not harmless: SM-WKA-02.
 - **Report `new` with a note** (WA8 Noted). `handled_by` is set and `handled_at` is empty
   (`workers/entitlements/src/reports.js:681-682`), so the row says someone handled it and never left `new`. Harmless
   but misleading in the operator's data; setting `handled_by` only with `handled_at` would remove it.
@@ -1297,7 +1297,7 @@ Actions minutes, and a push run that a newer push supersedes runs to the end.
   (`workers/entitlements/src/license.js:42`), while `suspended`, which is one, has no label. Not harmless together:
   the page cannot show the states support needs.
 - **"Ese acceso ya estaba quitado"** (AD2). The page checks for `already_revoked`
-  (`js/admin.js:1247`), and the route never sends it (`workers/entitlements/src/api.js:1141`). Unreachable; not
+  (`js/admin.js:1247`), and the route never sends it (`workers/entitlements/src/api.js:1172`). Unreachable; not
   harmless, because the page says something false instead (SM-ADM-10).
 - **Language split** (AD7 Split). Contradicts itself on one page. Cosmetic (SM-ADM-13).
 - **Probe ok after a failure an hour ago** (AD8 Probe503 to ProbeOk). The probe forgets a failure that happened, so

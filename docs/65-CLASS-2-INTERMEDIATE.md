@@ -897,3 +897,60 @@ five ship in later pull requests, each once its review findings are closed.
   TWB18 to TWB23 are killed, as are TW1 to TW29 and TWB1 to TWB17 again.
 - Unresolved, in the kit: its speaker probe needs 20 frames, about 4 s of
   the demo at 5 fps. A 5 fps bleed test waits for that change.
+
+## 15. Slow phones: harmony
+
+**Harmonise the phrase (s33).** Two independent reviews and a third check
+of the fixes; the second review held the swing rule back (one frame vetoed
+a whole take, and a learner who was heard was told "I didn't hear enough"
+with no way out). Both are closed here.
+
+- A note's time on its pitch is counted in wall seconds between frames
+  that heard the same thing, so at 5 frames a second a note held 0.4 s is
+  0.4 s, not 0.1 s. Under 4 frames a second (more than half of the
+  steps stalled) nothing is judged.
+- Under 10 frames a second the median of the last 0.2 s holds a frame or
+  two, and a vibrato read 5 times a second aliases into a slow drift that
+  can rest in the band while its centre is outside it. A take is not
+  judged when its voice is seen crossing the band's edge on at least two
+  frames (never one: a glitch or an onset), and only where judging it
+  could add a note in tune: a take with a note in tune, or one not sung
+  off on one side. A learner sharp or flat throughout hears the arrow.
+- What the learner hears: "this device reads your voice too few times a
+  second to judge the phrase: close other apps or tabs and sing it again".
+  A phrase it could not judge twice in a row is left uncounted and the
+  lesson moves on; Stop says why when nothing was counted.
+- Rule 2 on notes: a miss whose median is in the band, with under 125 ms
+  heard off, is "short", not "off"; two frames heard as "other" count as
+  one stretch only within 80 cents of each other.
+- Stated limits, measured on three phrases, eight phases, even and ±15–30 %
+  jittered clocks (harmony-line.js, at swings()):
+  - a vibrato centred 45–60 cents off is in tune on at most 1 % of notes at
+    5–7 frames a second (none on an even clock), but on up to 9 % when its
+    rate is the frame rate's;
+  - a singer 45 cents sharp or 50 flat with a real voice's scatter is
+    judged on 96–100 % of takes, 93 % and more of the notes off with the
+    arrow, none in tune;
+  - one glitch frame or a note found 80 ms early is judged; the glitch's
+    note is "short" on most takes under 10 a second, and "off" on 1 in 120
+    when the glitch is the last frame before a semitone step;
+  - a voice 20 cents off with 10 cents of scatter is not judged on 6–18 %
+    of takes; a centred vibrato past ±40 cents on 93–100 % at 5–8 a second,
+    and of ±80 cents 1–2 takes in 120 are called off at 5–6;
+  - from 10 a second the swing rule is off: ±80 cents reads 0.15–0.41 of
+    the notes in tune at 10–12 a second (the rest mostly "short"), ±50
+    cents 0.43–0.78; from 16, 0.96 and more. About 10 a second the rule is
+    on or off with each take's jitter (the browser's "10" is 9.6).
+  - 20 frames a second and up: no verdict changes against the reviewed
+    patch in the native-rate simulations.
+- Tests: 47 node tests and 17 browser tests, among them 3 frames a second
+  (the device's words, once more, then uncounted and on; Stop says why)
+  and 10 frames a second with a singer 50 cents sharp and a natural
+  vibrato (judged, told sharp). Mutants HL1 to HL58 and HLB15 to HLB19 are
+  killed, as are L74, L75 and L86.
+- Mutation sets: harmony's five new browser rows put `lessonsui-3`
+  (harmony and vowel bridge) at 25.2 of its 25 estimated minutes, at the
+  rates PR #83's run measured. Vowel bridge moved to a set of its own,
+  `lessonsui-5`, with its own CI job; `lessonsui-3` is harmony alone.
+- Not changed here, seen on the way: on a 360×740 phone the sticky
+  sub-header hides the cue's first line during step 3, for every result.

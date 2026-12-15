@@ -125,7 +125,9 @@ test("WT4: an invoice on the 2025+ API names its price under pricing.price_detai
   assert.equal(ours.handled, true);
   assert.equal(ours.update.subscriptionId, "sub_basil");
   assert.deepEqual([ours.update.plan, ours.update.planSource], ["pro_yearly", "price_id"]);
-  assert.deepEqual([ours.update.status, ours.update.paid], ["active", true]);
+  // Money, not the subscription's status (VG-103): it lifts only a license
+  // with no state yet.
+  assert.deepEqual([ours.update.status, ours.update.impliedStatus, ours.update.paid], [undefined, "active", true]);
 
   // The case that costs money: with a price table filled in, a renewal of a
   // price that is not ours is suspended and never marked paid. Wrong (WT4): the

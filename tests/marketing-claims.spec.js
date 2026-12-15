@@ -127,6 +127,9 @@ async function boot(page, { days = null, lang = "es", now = NOW, person = false,
         osc.connect(g);
         g.connect(dest);
         osc.start();
+        // Silent while the take hears the room before a loop, as it asks (js/noise-guard.js), with the piano out of
+        // the microphone (earphones): the check passes and the loop plays along, as every take here is heard
+        window.VTNoiseGuard?.bleed?.on?.((status) => (g.gain.value = status === "checking" ? 0 : 0.05));
         return dest.stream;
       }
       if (!navigator.mediaDevices) Object.defineProperty(navigator, "mediaDevices", { value: {}, configurable: true });
@@ -242,6 +245,19 @@ const heard = (page) =>
     pianoOn: !!document.querySelector("#chk-auto-piano")?.checked
   }));
 
+/**
+ * Before a loop under the microphone the live take first hears the room: a 1 s note while the learner is silent
+ * (js/noise-guard.js, docs/75). The loop, and the frames the take may count, follow it, so a take is watched once
+ * no check is under way. Bounded on the page's clock, and says so when it is not over.
+ */
+async function roomHeard(page, label) {
+  for (let ms = 0; ms < 4000; ms += 100) {
+    if ((await page.evaluate(() => window.VTNoiseGuard?.bleed?.status)) !== "checking") return;
+    await page.clock.runFor(100);
+  }
+  throw new Error(`${label}: the room's check before the loop was still under way 4 s of the page's clock after Start`);
+}
+
 /** Seconds left on the live take's clock. */
 const secondsLeft = (page) => page.evaluate(() => (window.VTApp.getState().timer.endAt - performance.now()) / 1000);
 
@@ -316,6 +332,7 @@ function readFrames() {
  * take's end.
  */
 async function hears(page, label, { mic = true, end = false } = {}) {
+  await roomHeard(page, label);
   const now = await heard(page);
   if (now.pianoOn && LOOPS.has(now.id)) {
     expect(now.loop, `${label}: the reference progression loops, as it does for the whole take`).toBe(true);
@@ -1328,12 +1345,48 @@ const keptBy = (page) =>
     };
   });
 
-/** A restart: what the browser keeps on disk, without the session's cookies and storage, opened `days` after NOW. */
+/** How many records each IndexedDB store holds, as "db/store": n, read in the page given (no app code runs). */
+const storeCounts = (page) =>
+  page.evaluate(async () => {
+    const out = {};
+    for (const { name } of await indexedDB.databases()) {
+      const db = await new Promise((done, fail) => {
+        const open = indexedDB.open(name);
+        open.onsuccess = () => done(open.result);
+        open.onerror = () => fail(open.error);
+      });
+      for (const store of db.objectStoreNames) {
+        out[`${name}/${store}`] = await new Promise((done) => {
+          const count = db.transaction(store).objectStore(store).count();
+          count.onsuccess = () => done(count.result);
+        });
+      }
+      db.close();
+    }
+    return out;
+  });
+
+/**
+ * A restart: what the browser keeps on disk, without the session's cookies and storage, opened `days` after NOW.
+ * The carrying is checked before the app runs, against what was read off the old page: a recording lost on the
+ * way is the harness's loss (Playwright's storageState), not the app's, and fails here by that name rather than
+ * as "0 recordings" further on (nightly 47056339379 read "recordings": 0 with no way to tell the two apart).
+ */
 async function restart(browser, from, days) {
+  const before = await storeCounts(from);
   const kept = await from.context().storageState({ indexedDB: true });
   kept.cookies = kept.cookies.filter((c) => c.expires > 0);
+  const carried = Object.fromEntries(
+    kept.origins.flatMap((o) => (o.indexedDB || []).flatMap((db) => db.stores.map((st) => [`${db.name}/${st.name}`, st.records.length])))
+  );
+  expect(carried, "the restart's saved state holds every IndexedDB record the old page had").toEqual(before);
   const context = await browser.newContext({ storageState: kept, timezoneId: "America/Lima", locale: "es-PE" });
   const page = await context.newPage();
+  // A blank page of the same origin, where no app code runs, to read what the browser restored
+  await page.route(`${BASE}/__restart-check`, (route) => route.fulfill({ contentType: "text/html", body: "<!doctype html><title>check</title>" }));
+  await page.goto(`${BASE}/__restart-check`);
+  expect(await storeCounts(page), "the restarted browser has every IndexedDB record the old page had, before the app runs").toEqual(before);
+  await page.unroute(`${BASE}/__restart-check`);
   await boot(page, { now: new Date(new Date(NOW).getTime() + days * DAY_MS).toISOString() });
   return { context, page };
 }

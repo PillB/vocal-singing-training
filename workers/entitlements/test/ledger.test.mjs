@@ -403,9 +403,12 @@ function overtaken(store, key, state, others) {
 }
 
 test("a renewal paid while the previous month is refunded keeps the month just paid (KV ends it)", async () => {
-  // Month 1 was paid with pi_1 and has just ended; the subscription has moved
-  // on to month 2, whose invoice (pi_2) is paid at the moment an operator
-  // refunds month 1. The refund reads the record first and writes last.
+  // Month 1 was paid with pi_1 and has just ended; month 2's invoice (pi_2)
+  // is paid at the moment an operator refunds month 1. The refund reads the
+  // record first and writes last. No subscription event has announced month
+  // 2 yet: once one has, the refund ends nothing either way, since a refund
+  // ends only what its payment bought (`periodRunsPastPayment`, round 6 of
+  // the VG-99 follow-up), and the race would no longer show.
   const o = (now) => ({ now, idSecret: "s" });
   const base = { provider: "stripe", subscriptionId: "sub_q", customerId: "cus_q" };
   const P1 = T - 60;
@@ -413,7 +416,6 @@ test("a renewal paid while the previous month is refunded keeps the month just p
   const setUp = async (store) => {
     await upsertEntitlement(store, { ...base, claimId: "cs_q", status: "active", paid: true, plan: "pro_monthly", planSource: "price_id", periodEnd: P1, occurredAt: P1 - 30 * DAY }, o(P1 - 30 * DAY));
     await upsertEntitlement(store, { ...base, status: "active", paid: true, paymentId: "pi_1", periodEnd: P1, periodEndIsFloor: true, occurredAt: P1 - 30 * DAY }, o(P1 - 30 * DAY));
-    await upsertEntitlement(store, { ...base, status: "active", periodEnd: P2, occurredAt: P1 }, o(P1));
   };
   const invoice = { ...base, status: "active", paid: true, paymentId: "pi_2", periodEnd: P2, periodEndIsFloor: true, occurredAt: T };
   const refund1 = { provider: "stripe", claimId: null, subscriptionId: null, paymentId: "pi_1", requireExisting: true, isReversal: true, reversedChargeAt: P1 - 30 * DAY, reversedAt: T, occurredAt: T };

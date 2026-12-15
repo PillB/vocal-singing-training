@@ -5,7 +5,7 @@
  * Physical iPhone route-switch and acoustic audibility remain manual gates.
  */
 const { test, expect } = require("@playwright/test");
-const { boot, openExercise, centerHitsSelf } = require("./helpers/e2e");
+const { boot, openExercise, centerHitsSelf, clickAtRest } = require("./helpers/e2e");
 const { takeState } = require("./helpers/take-state");
 
 async function startWithMic(page, exerciseId = "s2-solfege-chords") {
@@ -46,7 +46,10 @@ async function startWithMic(page, exerciseId = "s2-solfege-chords") {
     }
     document.querySelector("#chk-auto-piano").checked = true;
   });
-  await page.locator("#btn-practice-start").click();
+  // Pressed as a learner presses it: Start scrolled on screen, the page still. Playwright's own click
+  // left the page after Start at 27, 226 or 425 px from run to run (its retries align the button to
+  // the end, the centre or the start), and at 425 at 320×568 no band of the stage fits the banner.
+  await clickAtRest(page.locator("#btn-practice-start"));
   await expect.poll(() => page.evaluate(() => window.VTApp.getState().practiceLive), {
     timeout: 25000
   }).toBe(true);
@@ -104,7 +107,9 @@ test("busy, denied, missing, and delayed microphones show distinct guidance befo
   expect(await page.evaluate(() => window.__captureAttempts)).toBe(1);
   await page.evaluate(() => { window.__captureFailure = "NotAllowedError"; });
   await page.locator("#btn-mic-retry").click();
-  await expect(page.locator("#mic-blocked-text")).toContainText("address bar");
+  // Refused: how to allow it, in this browser's own words (js/mic-help.js: Safari on a Mac has no padlock or site
+  // button in its address bar, so "address bar" is not in every browser's sentence)
+  await expect(page.locator("#mic-blocked-text")).toContainText("To allow it");
   expect(await page.evaluate(() => window.__captureAttempts)).toBe(2);
   await page.evaluate(() => { window.__captureFailure = "NotFoundError"; });
   await page.locator("#btn-mic-retry").click();
@@ -300,10 +305,21 @@ async function watchPiano(page, holdAt = 0) {
         return held(real.resume);
       }
       const s = st();
-      if (!(s.practiceStarting && s.practice.running) || ++seen !== n) return real.resume();
+      if (!((s.practiceStarting || s.practiceLive) && s.practice.running) || ++seen !== n) return real.resume();
       return held(real.resume);
     };
   }, holdAt);
+}
+
+/**
+ * The take's room check is over. An option changed in its first 1.7 s plays its loop, and so reaches the waits this
+ * file holds, only once the room was heard (docs/75): 1.6 to 1.7 s after the change here, 14 to 73 ms on main (30
+ * runs each). The waits that follow keep the whole of their own time.
+ */
+async function roomHeard(page) {
+  await expect
+    .poll(() => page.evaluate(() => window.VTNoiseGuard?.bleed?.status !== "checking"), { message: "the take's room check ends", timeout: 8000 })
+    .toBe(true);
 }
 
 /** The app's toasts are quiet under e2e; these tests read them. */
@@ -346,7 +362,9 @@ const SILENT_AFTER_STOP = { played: [], chords: 0, loop: false, voices: 0, live:
 // Reviews of the startPractice split: a Start replaced while iOS held its piano went on asking for sound for the
 // rest of its piano step (about 10 s on a held session), so its chord loop, or a fallback note, played under the
 // next take and set that take's targets. The chord drill's piano step waits four times: its own resume, the
-// sound's, the progression's and the piano's before it plays (dropped at the Stop).
+// sound's, the progression's and the piano's before it plays (dropped at the Stop). The take now goes live as the
+// room's check begins (docs/75), so the fourth, the piano's own before the loop's first pass, comes in the live take
+// once the room was heard: the waits are counted from Start until the loop plays, live or not.
 for (const nth of [1, 2, 3, 4]) {
   test(`a chord drill's Start replaced at wait ${nth} of its piano step plays nothing after the Stop`, async ({ page }) => {
     test.setTimeout(60000);
@@ -386,6 +404,44 @@ test("the next take's own chords keep playing when the Start it replaced lets go
     played: 1, chords: undefined, loop: true, voices: after.voices, live: true, exercise: "s4-lip-trills"
   });
   expect(after.voices).toBeGreaterThan(0);
+  await page.locator("#btn-practice-stop").click();
+});
+
+// The room's check runs inside the take, and after it only the newest loop request plays (docs/75, state.loopAsks).
+// A Start replaced while held at its progression's own wait (the third) must stop there: let go while the next
+// take's loop waits for that take's check, it would take the loop's turn, and the next take would play no chords at
+// all. Before round 2 the same stale request played its own chords (MC7 either way). The breathing take of the
+// wait tests above runs no practice engine, so no check, and no loop, can wait there: this one needs a take that
+// plays a loop of its own.
+test("the next take keeps its loop when a Start held at its progression's wait lets go of the piano during that take's room check", async ({ page }) => {
+  test.setTimeout(60000);
+  await bootWithToasts(page);
+  await openExercise(page, "s2-solfege-chords");
+  await watchPiano(page, 3);
+  await page.locator("#btn-practice-start").click();
+  await expect.poll(() => page.evaluate(() => typeof window.__releasePiano), { timeout: 15000 }).toBe("function");
+  await page.evaluate(() => {
+    window.__stopped = true;
+    window.__released = null;
+    // Let go 200 ms into the next take's check, from the page: its timer falls before the check's end
+    const off = window.VTNoiseGuard.bleed.on((status) => {
+      if (status !== "checking") return;
+      off();
+      setTimeout(() => {
+        window.__released = window.VTNoiseGuard.bleed.status;
+        window.__releasePiano();
+      }, 200);
+    });
+  });
+  await openExercise(page, "s4-lip-trills");
+  await page.locator("#btn-practice-start").click();
+  await expect.poll(() => page.evaluate(() => window.__released), { message: "control: let go during the lip trills' check", timeout: 15000 }).toBe("checking");
+  await expect.poll(() => page.evaluate(() => window.VTNoiseGuard.bleed.status), { message: "control: their room was heard", timeout: 8000 }).toBe("clear");
+  await settleAWhile(page);
+  const after = await pianoScore(page);
+  expect({ loop: after.loop, live: after.live, exercise: after.exercise, played: after.played }, "the lip trills play their own loop, once").toEqual({
+    loop: true, live: true, exercise: "s4-lip-trills", played: ["chords " + (await page.evaluate(() => window.VTApp.getState().selectedProg))]
+  });
   await page.locator("#btn-practice-stop").click();
 });
 
@@ -504,6 +560,8 @@ for (const [where, holdIn] of [["its resume", "runner"], ["the progression's own
       }
       window.VTApp.applyPianoOptionsHot("sustain"); // its promise waits on the held session
     }, holdIn);
+    // Held in the progression's own wait, the hold comes once the room was heard; held in the runner, at once
+    if (holdIn !== "runner") await roomHeard(page);
     await expect.poll(() => page.evaluate(() => typeof window.__releasePiano)).toBe("function");
     await page.evaluate(() => {
       window.__stopped = true;
@@ -550,6 +608,7 @@ test("a piano option changed, then a Start replaced while its recovery waited, s
     });
     window.VTApp.applyPianoOptionsHot("sustain");
   });
+  await roomHeard(page);
   await expect.poll(() => page.evaluate(() => typeof window.__releasePiano)).toBe("function");
   await page.locator("#btn-practice-stop").click();
   await page.locator("#btn-practice-start").click();
@@ -886,6 +945,21 @@ function bannerView(maxFrames) {
   });
 }
 
+/**
+ * What the banner covers in the task that shows it, read before the page draws again. The show places it at once
+ * (SB1); a rail that changes as it comes up (the room's note gives way to it, docs/75) places it again a frame
+ * later through the rail watch, and a test of the show must not pass on that placement, as holdSoundBanner keeps
+ * the other triggers from placing it.
+ */
+async function watchBannerShow(page) {
+  await page.evaluate(`(() => {
+    const view = ${bannerView.toString()};
+    const el = document.getElementById("sound-blocked");
+    window.__atShow = null;
+    new MutationObserver(() => { if (!el.hidden && !window.__atShow) window.__atShow = view(); }).observe(el, { attributes: true, attributeFilter: ["hidden"] });
+  })()`);
+}
+
 async function raiseSoundBanner(page) {
   await page.evaluate(() => {
     Object.defineProperty(window.VTPiano.ctx, "state", { get: () => "interrupted", configurable: true });
@@ -913,7 +987,10 @@ for (const viewport of [{ width: 320, height: 568 }, { width: 568, height: 320 }
     test.setTimeout(60000);
     await page.setViewportSize(viewport);
     await startWithMic(page);
+    await watchBannerShow(page);
     await raiseSoundBanner(page);
+    const atShow = await page.evaluate(() => window.__atShow);
+    expect(atShow?.covered, "as it shows, the banner covers no control").toEqual([]);
     const out = await page.evaluate(bannerView);
     expect(out.covered, "every control stays free; Stop above all").toEqual([]);
     expect(out.inView, "Restore sound is on screen").toBe(true);

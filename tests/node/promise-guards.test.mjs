@@ -412,6 +412,7 @@ export const GUEST_KEYS = {
   voiceType: "vt_voice_type_v1",
   // The unaided pitch check's records (js/pitch-check.js), new on 2026-12-07
   pitchChecks: "vt_pitch_checks_v1",
+  voiceUse: "vt_voice_use_v1",
   DB_NAME: "vt_recordings_db",
   DB_STORE: "recordings"
 };

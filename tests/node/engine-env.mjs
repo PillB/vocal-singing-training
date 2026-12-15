@@ -34,8 +34,8 @@ export const toneWhile = (voiced) => (buf) => {
  * resume() waits until the test calls resumes[i](). piano: the page's
  * window.VTPiano (the engine resumes it as Start builds the graph).
  */
-export function engineEnv({ clock = performance, timers = null, signal = null, onResume = null, slowResume = false, piano = null } = {}) {
-  const win = piano ? { VTPiano: piano } : {};
+export function engineEnv({ clock = performance, timers = null, signal = null, onResume = null, slowResume = false, piano = null, globals = {} } = {}) {
+  const win = { ...(piano ? { VTPiano: piano } : {}), ...globals };
   const prompts = [];
   const resumes = [];
   const nodes = [];

@@ -722,6 +722,7 @@ export const MUTANTS = {
     ["NGU19 the Start's loop still plays after the check when an option hot-applied during it asked for a newer one", "js/app.js", "    const outrun = () => stopped() || mine !== state.loopAsks;\n", "    const outrun = () => stopped();\n", "chosen during the check"],
     ["NGU20 an option hot-applied during the check settles, and says applied, before its loop sounds", "js/app.js", "    const early = !!state.practiceStarting;\n", "    const early = true;\n", "chosen during the check"],
     ["NGU21 Stop piano during the check leaves the loop to start after it", "js/app.js", "    const outrun = () => stopped() || mine !== state.loopAsks;\n", "    const outrun = () => mine !== state.loopAsks;\n", "Stop piano during the check"],
+    ["NGU22 every option changed in a take checks the room again: each waits 1.7 s", "js/app.js", "      const turns = await loopTurns(loop, pianoOptions(), onCheck);\n", "      if (loop && !state.practiceStarting) bleedGuard()?.reset(\"retry\");\n      const turns = await loopTurns(loop, pianoOptions(), onCheck);\n", "an option changed after the check"],
     ["NGU18 the room's note stays over the sound-paused banner", "css/styles.css", "#sound-blocked:not([hidden]) ~ #bleed-note,\n#sound-blocked:not([hidden]) ~ #ios-hear {\n  display: none;\n}\n", "", "one card at a time"]
   ].map(([name, file, from, to, grep]) => ({
     name,

@@ -2054,6 +2054,23 @@ Two new tests pressed ▶ and Stop piano too late under that load (2 in
 train's slow boot was round 1's Start waiting for the check:
 phone-fit:474 took 24.2 and 24.3 s on b1bbf67, 19.1 and 18.5 s on the
 fix, 18.9 and 18.5 s on fdb367a.
+#104's gate then found SB1 and MC7 surviving on this branch (both killed
+on #82's 2acf158e). SB1: the room's note giving way to the banner resized
+a rail, and the rail watch placed the banner a frame later, so the tests
+never saw the show's own placement; they now read the banner as it shows.
+MC7: its reported kill at 2766c90 came from three orphan tests that fail
+there without it too; since round 2 the orphan tests' next take runs no
+practice engine, so a stale request stopped harmlessly after the room's
+check. A new test lets it go during a looping take's check, where it took
+that take's loop. Both killed.
+Group 6's WebKit run then lost safari's "a piano option changed, then a
+Start replaced…" once: the hold it waits for comes after the room's check
+here (1565 to 1728 ms on Chromium, 30 runs; 14 to 73 ms on 2acf158e). The
+wait is the product's: a loop inside the 1.7 s check would sound over the
+note it judges. It happens only then; a new test pins that a later option
+change sounds within 800 ms with no new check (NGU22). The test and its
+twin wait for the verdict before their 5 s wait for the hold. WebKit is
+not installed here, so that repeat is the merge train's.
 
 Aesthetic passes found two more problems, both now fixed and tested. On a
 phone, the iPhone question covered Stop and opened together with the note;
@@ -2067,7 +2084,7 @@ Local results:
   regression, every class lesson): 152 pass, 0 fail, 0 skipped; earlier,
   28 files: 353 pass.
 - Set `noise`: 34/34 mutants killed (1.75 s each).
-- Set `noiseui`: 20/20 mutants killed (13 s each).
+- Set `noiseui`: 21/21 mutants killed (12 s each), NGU22 included.
 - Set `promises-time-2`: 15/15 killed, with MK79 and MK83 re-anchored.
 - Set `lint`: 146/146 killed, L88 (the noise job) included.
 - Lint and complexity pass, and the baseline shrank.
@@ -2568,6 +2585,21 @@ The only conflicts were the generated files and the bundle stamps in index.html;
 firstrun mutants 28 of 28 killed; 258 Chromium specs (this branch's 14, the five group 5 changed, and the five that
 were red on the last gate run: usage-calendar, class2-journey, full-journey, exercise-features, sound-all-exercises);
 tests/keep-progress.spec.js and tests/safari-mobile-recovery.spec.js in WebKit and iPhone WebKit, 82 of 82.
+
+Group 5's gate run on d65e235 was green apart from two survivors in `mutation (controls)` and the macOS runners
+GitHub never assigned to safari-layout. Both survivors came from mic honesty's commits: SB1 from 2766c90 and MC7
+from e3d31db, found by running `tryMutant` on a worktree of each link. #108's 159769a adds tests that see them
+again. It changes only tests and docs, so it was merged in directly, ahead of the chain catching up. No loaded
+file changed, so no bump was needed. Runs on the merge: lint and `npm run test:core` (3,519 tests, 3,469 passed,
+50 known TODOs); the controls set, 47 of 47 killed; tests/safari-mobile-recovery.spec.js in Chromium, WebKit and
+mobile-safari, 114 of 114.
+
+#108's afc7114 was merged in the same way (tests and docs only, on top of 159769a). It gives the WebKit option and
+replaced-Start tests a wait for the room's verdict, and adds NGU22. Runs on the merge: lint and `npm run test:core`
+(3,519 tests, 3,469 passed, 50 known TODOs). noise-bleed and safari-mobile-recovery ran in Chromium, WebKit and
+mobile-safari at four workers: 130 passed, 2 failed (safari-mobile-recovery 584 in WebKit and 416 in mobile-safari).
+Repeated three times each at CI's two workers, both passed 12 of 12, which points to CPU load on timing-bound
+WebKit tests rather than this merge.
 
 ## 2026-12-14 — Real noise, rooms and the app's piano: benchmark, bands and arms
 

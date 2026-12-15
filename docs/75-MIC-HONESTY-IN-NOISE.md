@@ -164,7 +164,7 @@ narrow ones (they are at 48 kHz).
   the restored `sr < 16000` guard, the chord cockpit's layout in turns, and
   the five found merging main (below), and a check judged on a note a
   piano Stop cut short (NG34).
-- Browser: `tests/noise-bleed.spec.js` (17). Set `noiseui`: the frame not
+- Browser: `tests/noise-bleed.spec.js` (18). Set `noiseui`: the frame not
   taken out, no check, no turns, the note never shown, a hold the piano
   sounded into going to the hold history, the loop playing the options read
   before the check, the guide opening inside a folded card, the iPhone
@@ -176,9 +176,10 @@ narrow ones (they are at 48 kHz).
   frames let through while no loop plays yet, and the room's note over the
   sound-paused banner, an option hot-applied during the check answering
   before its loop sounds, the Start's older loop playing instead of the
-  newer one, and the deferred loop playing after a piano Stop. 20 mutants
+  newer one, the deferred loop playing after a piano Stop, and every
+  option changed later in the take checking the room again. 21 mutants
   (NGU6, the loop read before the check, retired: that code is gone and
-  NGU12 and NGU20 cover the same promise), 20 killed (13 s each locally).
+  NGU12 and NGU20 cover the same promise), 21 killed (13 s each locally).
 - Moved from the browser set to Node: the chord picture laid out without the
   turn and the chord lost as the loop goes into turns both survived the
   browser run. The on-pitch voice follows the app's own target, so it lands
@@ -379,6 +380,56 @@ the change, not a flake (rerun alone, same result):
   with a loop, and the test waits for live at each one; round 2 removes it.
   `noise-guard.js` adds 16 KB to the core bundle (902 to 918 KB); within the
   runs' spread it costs nothing measurable, so no lazy load is needed.
+- **Two older mutants survived round 2** (#104's gate on `d65e2357`, set
+  `controls`; both killed on #82's `2acf158e`, both surviving on `7b2e9da`):
+  - SB1 (the sound-paused banner shown without being placed). Killed up to
+    `668c490`, surviving from `2766c90`, which hides the room's note under
+    the banner. Observed: as the banner comes up the note gives way to it,
+    a rail of the stage changes size, and the rail watch places the banner
+    a frame later, so the test, reading the banner after it showed, never
+    saw the show's own placement. The banner tests now also read it in the
+    task that shows it (a MutationObserver on `hidden`), as
+    `holdSoundBanner` keeps the other triggers out; under SB1 it covers Stop
+    and the MIC slider at 568×320 and the octave buttons at 320×568.
+  - MC7 (a replaced Start goes on past its progression's resume). Reported
+    killed up to `2766c90` and surviving from `e3d31db`. Observed here: at
+    `2766c90` the orphan run fails the same three tests (:354, :490, :529)
+    with and without MC7; they are three of the five that `e3d31db` fixed,
+    so that kill was not MC7's. Since round 2 a stale request that gets
+    past the resume meets `loopTurns`, which returns at once in the orphan
+    tests' next take (a breathing take runs no practice engine), and then
+    the `current()` test after it: nothing plays, so MC7 could not be seen
+    there. Where it can be seen: a next take that plays a loop of its own,
+    let go during that take's check. The stale request takes the newest
+    ticket, and the next take plays no chords at all. New test in
+    `safari-mobile-recovery` ("the next take keeps its loop…"), red under
+    MC7 with `loop: false, played: []`. A second guard inside `loopTurns`
+    was rejected: it would make MC7 equivalent, not tested.
+- **`safari-mobile-recovery`'s "a piano option changed, then a Start
+  replaced while its recovery waited" failed once on WebKit** (group 6's
+  run, `aa61e49`): the held resume never came within the poll's 5 s.
+  WebKit is not installed in this container, so it was not repeated
+  there. On Chromium, 30 runs each, all passing: the hold came 1565 to
+  1728 ms after the option change here, always with the room's check
+  running, and 14 to 73 ms on `2acf158e`. The test changes the option
+  the instant the take is live, inside the check, so here its loop, and
+  the recovery the test holds, wait for the verdict; the poll kept 3.3 s
+  of its 5. Asked by the merge train whether that wait is right for a
+  learner: yes, and only there. The check judges the room by playing the
+  piano: a loop starting inside its 1.7 s would sound over the note it
+  measures and over the silence after it (NGU12), and starting the check
+  again for the new options would make the learner wait longer, not
+  less. The wait is bounded by the check, happens once per exercise in
+  the first 1.7 s of a take, under the note that asks for silence, and
+  "applied" is said only when the loop sounds (NGU20). Later in the take
+  an option applies at once, with no new check: a new test changes the
+  mode after the verdict and needs its loop within 800 ms and no status
+  change (NGU22, every change checking the room again, turns it red). The
+  WebKit test and its progression-wait twin now wait for the verdict
+  before their 5 s wait for the hold, so that wait keeps all of its time;
+  held in the runner, nothing waits for the room and it is unchanged.
+  The mode-during-check test now chooses its mode from the page's timer,
+  as ▶ and Stop piano do (same load flake class).
 - **The pitch picture scored the piano** (found by Codex reviewing #111,
   traced by the score-integrity thread). `pianoTakenOut` handed the picture
   frames with no pitch, but `pushFrame` scores the engine's own reading

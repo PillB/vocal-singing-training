@@ -484,6 +484,49 @@ own, run 49478407743, whose ci-completion sat queued for a runner from 06:59 unt
   never has it and the nightly issue reads nothing new.
 - Source drift, simulated: if GitHub ever reported such a job as "skipped", the gate would read as success after a
   manual cancel. The probe's workflow is kept in this commit's history to run again.
+- Result, on group 8's gate: run 49563402407 (80c69af) was superseded by run 49572380962 (6ef9511), created at
+  15:10:46 UTC. Its ci-completion ended "cancelled" at 15:11:03 with no runner and no steps, and the run ended at
+  15:11:04: the new run waited 18 s, not half an hour.
+
+### 17. Shard timing measured again on main (2026-12-15)
+
+Shard timing run 49543724839 on main e2a13f9: every job green, and no test failed or was flaky in it. Chromium's
+3,016 of 3,030 tests ran once in six parts; webkit-layout's 168 and safari-audio's 216 ran three times each, each
+suite on its own runner. The 14 not measured are skipped there (12 live-pages, 2 auth) and weigh the median, 1.6 s.
+
+- Root cause of the drift, observed: since the timing of 2026-12-07 (run 47881770451 on 2d47056) Chromium gained
+  591 tests (3,453 s), safari-audio 70 (334 s) and webkit-layout 11 (199 s). Of the webkit-layout tests measured
+  both times, the total went from 1,081 s to 1,494 s; phone-fit.spec.js accounts for 316 s of that, because its
+  "every pitch exercise" tests walk the catalogue, which grew.
+- Seconds of test time per shard, judged by today's p90s, before the two workers share them:
+
+| Suite | Count cut | Cut by the old timing | Cut by the new timing |
+| --- | --- | --- | --- |
+| Chromium, 6 shards | 1,038 / 2,807 / 3,369 / 1,972 / 1,163 / 1,715 | 1,916 / 1,935 / 2,190 / 1,899 / 2,156 / 1,969 | 2,011 each |
+| webkit-layout, 2 shards | 1,356 / 337 | 805 / 888 | 846 each |
+
+- The longest Chromium shard falls by 179 s of test time (8%, about a minute and a half with two workers), and
+  the longer webkit-layout shard by 42 s (5%). The old cut stayed within 9% of even because new tests weigh the
+  median (section 5). On main's push run 49543527201, under the old cut, the browser jobs took 15 to 20 minutes and
+  safari-layout took 7 and 8. To be read again on the first gate after this lands.
+- Headroom, observed, not changed: in their slowest run four tests used 73 to 76% of their own timeout. These are
+  tour-behaviour "every anchor lands clear of the sticky header" (45.9 of 60 s), voice-finder "after a measured take,
+  the teacher's type goes with the take's notes…" (45.5 of 60 s), marketing-claims "your voice stays on your device…"
+  (113 of 150 s), and phone-fit "every pitch exercise, Spanish, iPhone mini" on macOS (141, 168 and 174 s of 240 over
+  its three runs). The last grows with every pitch exercise added. None has failed. A budget is its spec owner's call.
+- Test: tests/node/flake-shards.test.mjs "each committed timing file is its own suite's…" checks every file with
+  `timingProblems` (qa/flake/shards.mjs). The file must name its suite and join every part's report: the measure
+  job runs after a failed part, so its artifact can hold five of six. It must hold only projects the suite runs,
+  each test timed at least the suite's `repeat` times, and a p90 in seconds. Controls: both of a suite's projects,
+  a test timed more often (a dispatch may ask for more runs), all six parts, and a p90 of 0. Mutants SH8 to SH11
+  and SH13 (each check off) and SH12 (the committed Chromium file joining five reports) are killed.
+- Trade-off: the check reads what a file says of itself, not the reports it came from, so a hand-edited file that
+  lies consistently would pass. Checking it against the run's artifacts would fail once they expire after 90 days.
+- Shared paths: the files are read only by `shards.mjs split`, in quality.yml's safari-layout and browser jobs and
+  in the nightly's run of the same jobs. safari-audio runs as one shard, so its file changes nothing.
+- Source drift, simulated: a test renamed after this measurement is unmeasured and weighs the median; a title that
+  changes between listing and running fails the split (`selects`, section 5). If Playwright's JSON report renamed
+  `results[].duration`, every p90 would be NaN, written as null, and the new check fails the file (SH13).
 
 ## Proofs on main after #80 landed (2026-12-15)
 

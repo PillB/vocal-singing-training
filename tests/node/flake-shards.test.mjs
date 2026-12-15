@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { measure, percentile, selects, split, suiteMatrix, suiteOf, testKey, testsOf } from "../../qa/flake/shards.mjs";
+import { measure, percentile, selects, split, suiteMatrix, suiteOf, testKey, testsOf, timingProblems } from "../../qa/flake/shards.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const longest = (result) => Math.max(...result.shards.map((s) => s.secs));
@@ -170,6 +170,33 @@ test("every suite names a runner, a browser and spec files that exist", () => {
   const parts = suiteMatrix().filter((m) => m.suite === "chromium").map((m) => m.part);
   assert.deepEqual(parts, Array.from({ length: suites.chromium.measureParts }, (_, i) => `${i + 1}/${suites.chromium.measureParts}`));
   assert.deepEqual(suiteMatrix().filter((m) => m.suite === "webkit-layout").map((m) => [m.os, m.part, m.repeat]), [["macos-15", "1/1", 3]]);
+});
+
+test("each committed timing file is its own suite's, from every part and the suite's number of runs", () => {
+  const suite = { args: ["--project=webkit", "--project=mobile-safari"], repeat: 3 };
+  const good = { suite: "audio", reports: 1, tests: { "[webkit] › a.spec.js › one": { p90: 2, n: 3 }, "[mobile-safari] › a.spec.js › one": { p90: 3, n: 5 } } };
+  assert.deepEqual(timingProblems("audio", good, suite), [], "both projects, three runs or more (a dispatch may ask for more)");
+  // Wrong behaviours, one at a time.
+  assert.match(timingProblems("layout", good, suite).join(), /layout: the file is audio's timing/);
+  const parts = { args: ["--project=chromium"], repeat: 1, measureParts: 6 };
+  const five = { suite: "chromium", reports: 5, tests: { "[chromium] › a.spec.js › one": { p90: 1, n: 1 } } };
+  assert.match(timingProblems("chromium", five, parts).join(), /5 reports joined, the suite is measured in 6/);
+  assert.deepEqual(timingProblems("chromium", { ...five, reports: 6 }, parts), [], "control: all six parts");
+  const other = { ...good, tests: { ...good.tests, "[chromium] › a.spec.js › one": { p90: 1, n: 3 } } };
+  assert.match(timingProblems("audio", other, suite).join(), /1 tests of a project it does not run \(\[chromium\]/);
+  const once = { ...good, tests: { ...good.tests, "[webkit] › a.spec.js › two": { p90: 9, n: 1 } } };
+  assert.match(timingProblems("audio", once, suite).join(), /1 tests timed fewer than 3 times \(\[webkit\] › a\.spec\.js › two: 1\)/);
+  assert.match(timingProblems("audio", { ...good, tests: {} }, suite).join(), /no test timed/);
+  const unread = { ...good, tests: { ...good.tests, "[webkit] › a.spec.js › two": { p90: null, n: 3 } } };
+  assert.match(timingProblems("audio", unread, suite).join(), /1 tests with no p90 in seconds \(\[webkit\] › a\.spec\.js › two: null\)/);
+  assert.deepEqual(timingProblems("audio", { ...good, tests: { ...good.tests, "[webkit] › a.spec.js › two": { p90: 0, n: 3 } } }, suite), [], "control: 0 s is a duration (a test that returns at once)");
+  // The files the CI shards are cut by.
+  const { suites } = JSON.parse(fs.readFileSync(path.join(root, "qa/flake/suites.json"), "utf8"));
+  for (const name of Object.keys(suites)) {
+    const file = path.join(root, "qa/flake/timing", `${name}.json`);
+    assert.ok(fs.existsSync(file), `${name}: no timing file; dispatch shard-timing.yml and commit its artifact`);
+    assert.deepEqual(timingProblems(name, JSON.parse(fs.readFileSync(file, "utf8")), suites[name]), []);
+  }
 });
 
 test("a shard file that would make Playwright skip a test, or add one, is reported", () => {

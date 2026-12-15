@@ -477,28 +477,76 @@ test("a Start replaced by a new Start of the same exercise asks for nothing once
   await page.locator("#btn-practice-stop").click();
 });
 
-test("a piano option changed just before Stop, while the session was held, leaves the stopped page silent", async ({ page }) => {
-  test.setTimeout(60000);
-  await bootWithToasts(page);
-  await openExercise(page, "s2-solfege-chords");
+/**
+ * "After the Stop" begins with the Stop itself: a capture listener marks it as the click arrives. The test used to
+ * mark it a step before Playwright's click, which waits for the button first; on WebKit under load that took 1.7 s
+ * (main's run 49475868475 on 15ca726e, mobile-safari), and the take's own loop, waiting for the room's check (docs/75),
+ * started inside the gap, 0.4 s before the Stop, and was counted as played after it. Chromium with the click held
+ * back 2 s: the same result, 3 of 3, the loop asked for with the room clear, and nothing sounding after the Stop.
+ */
+async function markStopAtItsClick(page) {
+  await page.evaluate(() => document.addEventListener("click", (e) => {
+    if (e.target.closest?.("#btn-practice-stop")) window.__stopped = true;
+  }, true));
+}
+
+/** Start the chord drill, and once the room was heard and its loop plays, change an option on a held session. */
+async function optionWithLoopPlaying(page) {
   await page.locator("#btn-practice-start").click();
   await expect.poll(() => page.evaluate(() => window.VTApp.getState().practiceLive), { timeout: 15000 }).toBe(true);
+  await roomHeard(page);
+  await expect.poll(() => page.evaluate(() => !!window.VTPiano.loopActive), { message: "control: the take's loop plays" }).toBe(true);
   await watchPiano(page);
-  await page.evaluate(() => { window.__holdNext = "resume"; });
+  await markStopAtItsClick(page);
   await page.evaluate(() => {
+    window.__holdNext = "resume";
     window.VTApp.applyPianoOptionsHot("oneNote"); // its promise waits on the held session
   });
   await expect.poll(() => page.evaluate(() => typeof window.__releasePiano)).toBe("function");
-  await page.evaluate(() => { window.__stopped = true; });
   await page.locator("#btn-practice-stop").click();
-  await page.evaluate(() => window.__releasePiano());
-  await settleAWhile(page);
-  const after = await pianoScore(page);
-  expect({ played: after.played, chords: after.chords, loop: after.loop, voices: after.voices, live: after.live }).toEqual({
-    played: [], chords: 0, loop: false, voices: 0, live: false
+}
+
+/**
+ * Start the chord drill and, from the page 100 ms into its room check, change an option on a held session and press
+ * Stop: the take's loop is still waiting for the check, so the Stop has two requests to void, the loop's and the
+ * option's. From the page, so that no wait of the runner can let the check end first.
+ */
+async function optionDuringRoomCheck(page) {
+  await watchPiano(page);
+  await page.evaluate(() => {
+    Object.assign(window, { __stopAt: null, __releasePiano: null });
+    const off = window.VTNoiseGuard.bleed.on((status) => {
+      if (status !== "checking") return;
+      off();
+      setTimeout(async () => {
+        window.__holdNext = "resume";
+        window.VTApp.applyPianoOptionsHot("oneNote");
+        for (let i = 0; i < 100 && typeof window.__releasePiano !== "function"; i++) await new Promise((r) => setTimeout(r, 5));
+        window.__stopAt = typeof window.__releasePiano === "function" ? window.VTNoiseGuard.bleed.status : "never held";
+        window.__stopped = true;
+        document.getElementById("btn-practice-stop").click();
+      }, 100);
+    });
   });
-  expect(await page.evaluate(() => window.__toasts.join(" | "))).not.toContain("Options applied");
-});
+  await page.locator("#btn-practice-start").click();
+  await expect.poll(() => page.evaluate(() => window.__stopAt), { message: "control: Stop with the room being checked and the option held", timeout: 15000 }).toBe("checking");
+}
+
+for (const [when, changeThenStop] of [["with the loop playing", optionWithLoopPlaying], ["during the room's check", optionDuringRoomCheck]]) {
+  test(`a piano option changed just before Stop, while the session was held, leaves the stopped page silent (${when})`, async ({ page }) => {
+    test.setTimeout(60000);
+    await bootWithToasts(page);
+    await openExercise(page, "s2-solfege-chords");
+    await changeThenStop(page);
+    await page.evaluate(() => window.__releasePiano());
+    await settleAWhile(page);
+    const after = await pianoScore(page);
+    expect({ played: after.played, chords: after.chords, loop: after.loop, voices: after.voices, live: after.live }, await roomState(page)).toEqual({
+      played: [], chords: 0, loop: false, voices: 0, live: false
+    });
+    expect(await page.evaluate(() => window.__toasts.join(" | "))).not.toContain("Options applied");
+  });
+}
 
 for (const [button, said] of [["#btn-ref-pitch", "Reference"], ["#btn-inhale-ticks", "inhale ticks"]]) {
   test(`${button} tapped on a held session and stopped before it sounded announces nothing`, async ({ page }) => {

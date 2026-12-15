@@ -191,6 +191,39 @@ test("clickAtRest leaves the page's own reply to the press smooth", async ({ pag
   expect(after.filter((y) => y > 0 && y < 20), `the page glided from 20 to 0: ${JSON.stringify(after)}`).not.toEqual([]);
 });
 
+/** The button whole on screen: 500 to 548 of the window's 568. */
+const ON_SCREEN = "#pad { height: 500px; }";
+
+test("a glide that goes on after the page read still is stopped where the page is, before the press", async ({ page }) => {
+  // The stall WebKit showed (practice-hidden-time.spec.js:618): the page holds still long enough for the helper's
+  // reads, then glides on. Here the glide starts inside the helper's last read of the button, which is on screen
+  // (500 to 548 of 568) before and after it, so no scroll of the helper's or Playwright's ends it by the way.
+  await page.setContent(PAGE(ON_SCREEN));
+  await page.evaluate(() => {
+    const go = document.getElementById("go");
+    const read = go.getBoundingClientRect.bind(go);
+    let reads = 0;
+    go.getBoundingClientRect = () => {
+      const r = read();
+      if (++reads === 4) window.scrollTo({ top: 400 }); // the first read and three equal ones; the stylesheet makes it a glide
+      return r;
+    };
+  });
+  await clickAtRest(page.locator("#go"));
+  const out = await outcome(page);
+  expect(out.on).toBe("go");
+  expect(out.press, "nothing moved the page from the press on").toBe(out.rest);
+  expect(out.rest, "the glide to 400 was stopped").toBeLessThan(400);
+});
+
+test("control: the same glide, left alone, carries the page to 400 and the button stays on screen", async ({ page }) => {
+  await page.setContent(PAGE(ON_SCREEN));
+  await page.evaluate(() => window.scrollTo({ top: 400 }));
+  const out = await outcome(page);
+  expect(out.rest).toBe(400);
+  expect(out.goBottom, "548 − 400: Playwright would wait for the glide and press there").toBe(148);
+});
+
 test("clickAtRest gives smooth scrolling back when the click throws", async ({ page }) => {
   await page.setContent(PAGE());
   await page.evaluate(() => { document.getElementById("go").disabled = true; });

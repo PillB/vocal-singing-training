@@ -90,6 +90,87 @@
     ["lesson_start", "exerciseId"]
   ]);
   const WIRE_EXERCISE_ID = /^[a-z]+[0-9]+(?:-[a-z0-9]+)+$/;
+  /**
+   * The keys each event may carry, space-separated (the worker's EVENT_PROPS): what the site sends with it and
+   * nothing else. A flag, a number or a short dotted list passes the generic rules whatever it means, so an
+   * effort answer or a contour put on an event the site already sends would leave by them; by this list a key
+   * nobody planned does not. app_open may also carry `x_<experiment>` keys, the arms it re-asserts
+   * (WIRE_REASSERT, the worker's REASSERT_RE). tests/node/event-props.test.mjs holds the list to the call sites.
+   */
+  const WIRE_PROPS = {
+    account_panel_open: "state",
+    ad_click: "slot id mode",
+    ad_dismiss: "slot id",
+    ad_impression: "slot id mode",
+    ad_suppressed_practice: "slot",
+    ad_suppressed_pro: "slot",
+    ad_unfilled: "slot mode status",
+    app_open: "day loop",
+    audio_compare: "",
+    basics_complete: "tier track first practiced steps practiceDays comeback surprise",
+    basics_incomplete: "tier track practiced steps",
+    basics_start: "tier track steps sec",
+    comeback: "daysAway restBank",
+    experiment_expose: "experiment variant forced enabled",
+    experiment_forced_view: "experiment variant enabled",
+    finder_done: "via",
+    finder_label: "type src when low high center speak brk ms pick",
+    finder_open: "via",
+    finder_share: "how via",
+    first_track_pick: "track",
+    first_win: "exerciseId",
+    first_win_micro: "",
+    layout_session: "ver src n",
+    layout_switch: "from to via sec",
+    layout_time: "ver sec",
+    lesson_complete: "exerciseId",
+    lesson_start: "exerciseId",
+    loop_cards_open: "n",
+    loop_goal_set: "goal",
+    loop_remind_click: "",
+    loop_tier_pick: "tier",
+    mic_blocked: "exerciseId canRun",
+    mic_primer_accept: "",
+    mic_primer_decline: "",
+    mic_primer_dismiss: "",
+    mic_primer_show: "",
+    milestone: "n",
+    path_hide: "off",
+    path_new: "id",
+    path_open: "from",
+    path_share: "how",
+    practice_day: "n source structured",
+    practice_recorded: "exerciseId source durationSec structured micro firstOfDay",
+    practice_start: "exerciseId mode micro",
+    pro_paid_first: "",
+    remind_due_shown: "",
+    reminder_enable: "enabled",
+    rest_used: "days",
+    session_save: "exerciseId score durationSec firstWin feel",
+    set_complete: "set track practiced steps",
+    set_start: "set track steps sec",
+    sets_open: "track n",
+    signin_fail: "method reason",
+    signin_start: "method",
+    signin_success: "method",
+    step_done_choice: "exerciseId choice",
+    step_done_shown: "exerciseId mic",
+    surprise_shown: "kind id reason",
+    tour_complete: "pack lastStepId n total",
+    tour_dismiss: "pack lastStepId n total",
+    tour_guide_open: "stepId pack",
+    tour_invite_accept: "",
+    tour_invite_dismiss: "",
+    tour_skip: "pack lastStepId n total",
+    tour_start: "pack steps authored fromButton variant",
+    tour_step: "pack stepId n total",
+    trial_click: "where",
+    trial_cta_view: "where",
+    trial_first_practice: "kind",
+    trial_result: "outcome where kind",
+    trial_started: "where kind"
+  };
+  const WIRE_REASSERT = /^x_([a-z0-9_]{3,30})$/;
 
   /** A value as it arrives through JSON, or null when it cannot be sent at all. */
   function viaJson(v) {
@@ -100,13 +181,23 @@
     }
   }
 
-  /** An id-only event's props cut to its exercise id (none when that is not one); any other event's as raised. */
-  function wireIdOnly(name, props) {
+  /** An id-only event's props (as read through JSON) cut to its exercise id (none when that is not one); any other event's as they are. */
+  function wireIdOnly(name, raw) {
     const key = WIRE_ID_ONLY.get(name);
-    if (!key) return props;
-    const raw = viaJson(props);
+    if (!key) return raw;
     const v = raw && typeof raw === "object" && !Array.isArray(raw) ? raw[key] : undefined;
     return typeof v === "string" && WIRE_EXERCISE_ID.test(v) ? { [key]: v } : {};
+  }
+
+  /** The props (as read through JSON) cut to the keys WIRE_PROPS lists for the event, in the order raised (the worker's listedProps). */
+  function wireListed(name, raw) {
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return raw;
+    const keys = Object.prototype.hasOwnProperty.call(WIRE_PROPS, name) ? WIRE_PROPS[name].split(" ").filter(Boolean) : [];
+    const out = {};
+    for (const key of Object.keys(raw)) {
+      if (keys.includes(key) || (name === "app_open" && WIRE_REASSERT.test(key))) out[key] = raw[key];
+    }
+    return out;
   }
 
   /**
@@ -120,18 +211,9 @@
     return undefined;
   }
 
-  /**
-   * The props as the worker keeps them, in the same order and with the same count. Read through JSON first,
-   * as the worker reads them, so a date, a NaN or a value with its own toJSON is judged as what would arrive.
-   */
-  function wireProps(props) {
+  /** The props (as read through JSON) as the worker keeps them, in the same order and with the same count. */
+  function wireProps(raw) {
     const out = {};
-    let raw;
-    try {
-      raw = JSON.parse(JSON.stringify(props ?? null));
-    } catch {
-      return out;
-    }
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) return out;
     let kept = 0;
     for (const key of Object.keys(raw)) {
@@ -150,8 +232,12 @@
    * @returns {{name: string, props: Object} | null}
    */
   function wireEvent(name, props) {
-    // An id-only event is cut to its id first, then judged like any other: the worker's order (sanitizeEvent)
-    props = wireIdOnly(name, props);
+    // Read through JSON once, as the worker reads the body, so a date, a NaN or a value with its own toJSON is
+    // judged as what would arrive. Then an id-only event is cut to its id, then to its listed keys, then judged
+    // like any other: the worker's order (sanitizeEvent). One reading, not one per step: a second hid the first
+    // from every test (mutant PW7 survived once phase 2 added the list).
+    props = viaJson(props);
+    props = wireListed(name, wireIdOnly(name, props));
     return WIRE_NAMES.has(name) ? { name, props: wireProps(props) } : null;
   }
 

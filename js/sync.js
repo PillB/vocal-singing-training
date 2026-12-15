@@ -422,11 +422,16 @@
    * plan, a goal, a review. A first visit writes an empty day ledger, which
    * is nobody's practice.
    */
+  /** Whether any of a bag's lists (reviews, hold logs, pitch checks) holds an entry. */
+  function bagHasLists(bag) {
+    return ["reviews", "holdLogs", "pitchChecks"].some((k) => Array.isArray(bag[k]) && bag[k].length > 0);
+  }
+
   function bagHasPractice(bag) {
     if (!bag) return false;
     const rows = Object.values(bag.progress || {});
     if (rows.some((r) => r && ((r.history || []).length || Number(r.completedCount) > 0))) return true;
-    if ((bag.reviews || []).length || (bag.holdLogs || []).length) return true;
+    if (bagHasLists(bag)) return true;
     if (bag.weekPlan || bag.goals || bag.loop) return true;
     if (bag.achievements && Object.values(bag.achievements).some(Boolean)) return true;
     return !!(bag.days && bag.days.days && Object.keys(bag.days.days).length);
@@ -727,6 +732,30 @@
   }
 
   /**
+   * One pitch check (js/pitch-check.js): an id, a believable time and its
+   * trials as a list, or null. Its numbers stay as the check wrote them; the
+   * page reads them through VTPitchCheck, which escapes what it draws.
+   */
+  function normalizeCheck(entry) {
+    const e = obj(entry);
+    if (!e || typeof e.id !== "string" || !when(e.at) || !Array.isArray(e.trials)) return null;
+    return { ...e, at: when(e.at) };
+  }
+
+  /**
+   * Both devices' checks, one per id, newest first. Each device keeps 12
+   * (js/pitch-check.js KEEP, which trims to its newest and its baseline);
+   * the union is trimmed the same way when the page has that file, else to 24.
+   */
+  function mergeChecks(local, remote) {
+    const byId = new Map();
+    for (const c of [...list(local), ...list(remote)]) if (c && !byId.has(c.id)) byId.set(c.id, c);
+    const all = [...byId.values()].sort((x, y) => ms(y.at) - ms(x.at));
+    const PC = global.VTPitchCheck;
+    return PC && typeof PC.tidy === "function" ? PC.tidy(all) : all.slice(0, 24);
+  }
+
+  /**
    * A whole bag read through the shapes above. The day ledger and the loop's
    * memory are left to their own merges, which normalize them.
    * @param {object} bag A sync bag, this browser's or the account's.
@@ -742,7 +771,8 @@
       goals: normalizeGoals(b.goals),
       achievements: normalizeFlags(b.achievements),
       days: obj(b.days),
-      loop: obj(b.loop)
+      loop: obj(b.loop),
+      pitchChecks: list(b.pitchChecks).map(normalizeCheck).filter(Boolean)
     };
   }
 
@@ -804,7 +834,7 @@
         const day = days[key] || (days[key] = { sec: 0, n: 0, ex: [] });
         day.sec += Math.max(0, Number(h.durationSec) || 0);
         day.n += 1;
-        if (h.score !== null && h.score !== undefined) day.saved = true;
+        if ((h.score !== null && h.score !== undefined) || h.rated) day.saved = true;
         if (!day.ex.includes(ex)) day.ex.push(ex);
       }
     }
@@ -1043,7 +1073,9 @@
       goals: newerSetting(a.goals, b.goals, isDefaultGoals),
       achievements: { ...b.achievements, ...a.achievements },
       days: global.VTDays?.merge ? global.VTDays.merge(a.days, b.days) : a.days || b.days,
-      loop: global.VTLoop?.merge ? global.VTLoop.merge(a.loop, b.loop) : a.loop || b.loop
+      loop: global.VTLoop?.merge ? global.VTLoop.merge(a.loop, b.loop) : a.loop || b.loop,
+      // A check is never edited once kept: the two lists' union, by its id
+      pitchChecks: mergeChecks(a.pitchChecks, b.pitchChecks)
     };
   }
 

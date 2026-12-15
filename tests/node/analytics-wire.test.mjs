@@ -13,7 +13,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
 import { parse } from "espree";
-import { EVENT_NAMES, ID_ONLY_EVENTS, sanitizeEvent, sanitizeProps } from "../../workers/entitlements/src/events.js";
+import { EVENT_NAMES, EVENT_PROPS, ID_ONLY_EVENTS, sanitizeEvent, sanitizeProps } from "../../workers/entitlements/src/events.js";
 
 /**
  * The names in js/analytics.js's WIRE_NAMES, read from the source rather than asked of the filter, and every other
@@ -125,7 +125,8 @@ const VALUES = (r) => [
   Math.round(r() * 1e6) / 1e3
 ];
 
-function randomProps(r) {
+/** Random props; `listed` are keys the event may keep (EVENT_PROPS), drawn half the time so the value rules are tried on kept keys too. */
+function randomProps(r, listed = []) {
   const roll = r();
   if (roll < 0.04) return null;
   if (roll < 0.06) return [1, 2, 3];
@@ -133,12 +134,18 @@ function randomProps(r) {
   const out = {};
   const n = Math.floor(r() * 16);
   for (let i = 0; i < n; i++) {
-    const key = r() < 0.7 ? KEYS[Math.floor(r() * KEYS.length)] : "k" + i;
+    const pool = listed.length && r() < 0.5 ? listed : KEYS;
+    const key = r() < 0.7 ? pool[Math.floor(r() * pool.length)] : "k" + i;
     const values = VALUES(r);
     out[key] = values[Math.floor(r() * values.length)];
   }
   return out;
 }
+
+/** What the worker keeps of an event's props, through its own sanitizeEvent: the per-event rules included. */
+const keptBy = (name, props) => sanitizeEvent({ name, cid: "a1b2c3d4e5f60718", props }).event.props;
+/** The props the browser lets leave, as plain data of this realm (the page runs in a vm context of its own). */
+const wireOf = (A, name, props) => JSON.parse(JSON.stringify(A.wireEvent(name, props).props));
 
 test("the browser sends only the events the worker keeps, every one of them", () => {
   // The list itself, both ways: a name added to the browser's list alone would let an event the worker does not
@@ -157,21 +164,26 @@ test("the browser sends only the events the worker keeps, every one of them", ()
 });
 
 test("the props that leave are the ones the worker keeps, for every case tried", () => {
+  // app_open is the one event whose keys are open-ended (`x_<experiment>` for each arm it re-asserts), so it is
+  // where the generic rules are tried in full: the count limit, the key and value shapes, JSON's own conversions.
   const { A } = loadAnalytics();
   const r = rng(20261123);
+  const open = ["day", "loop", "x_loop_home_2026_10", "x_ab", `x_${"k".repeat(31)}`, "x_Bad", ...KEYS];
   // Hand-picked first: the count limit with every key good, so the thirteenth is the only one to drop.
-  const many = Object.fromEntries(Array.from({ length: 16 }, (_, i) => ["k" + i, i]));
-  const picked = [many, { ...many, bad: [1] }, { at: new Date(Date.UTC(2026, 10, 23)), n: Number.NaN, own: { toJSON: () => "x" } }];
+  const many = Object.fromEntries(Array.from({ length: 16 }, (_, i) => ["x_k" + String(i).padStart(2, "0"), i]));
+  const picked = [many, { ...many, x_bad: [1] }, { day: new Date(Date.UTC(2026, 10, 23)), loop: Number.NaN, x_own: { toJSON: () => "x" } }];
+  let full = 0;
   for (let i = 0; i < 3000 + picked.length; i++) {
-    const props = i < picked.length ? picked[i] : randomProps(r);
+    const props = i < picked.length ? picked[i] : randomProps(r, open);
     // Through JSON, as the worker sees them: a function or undefined is not sent at all.
     const arrived = props && typeof props === "object" ? JSON.parse(JSON.stringify(props)) : props;
-    assert.deepEqual(
-      JSON.parse(JSON.stringify(A.wireEvent("practice_start", props).props)),
-      sanitizeProps(arrived),
-      `case ${i}: ${JSON.stringify(arrived)}`
-    );
+    const wire = wireOf(A, "app_open", props);
+    assert.deepEqual(wire, keptBy("app_open", arrived), `case ${i}: ${JSON.stringify(arrived)}`);
+    if (Object.keys(wire).length === 12) full += 1;
   }
+  // Control: the cap is reached, and the first hand-picked case keeps exactly its first twelve keys.
+  assert.ok(full >= 2, `control: the twelve-prop cap is reached (${full})`);
+  assert.deepEqual(Object.keys(wireOf(A, "app_open", many)), Object.keys(many).slice(0, 12));
 });
 
 test("what an event can no longer carry: the take, a pitch contour, an unknown event; and what it still does", async () => {
@@ -201,7 +213,7 @@ test("what an event can no longer carry: the take, a pitch contour, an unknown e
 test("control: without the filter the same events would carry the take and the contour out", () => {
   // js/analytics.js run with wireEvent passing everything through, which is what it sent before the filter:
   // this recorder would see the take and the contour leave, so their absence above is the filter's doing.
-  const FILTER = "    return WIRE_NAMES.has(name) ? { name, props: wireProps(props) } : null;";
+  const FILTER = "    props = wireListed(name, wireIdOnly(name, props));\n    return WIRE_NAMES.has(name) ? { name, props: wireProps(props) } : null;";
   const source = readFileSync("js/analytics.js", "utf8");
   assert.equal(source.split(FILTER).length, 2, "control: the filter's line is where this control expects it");
   const take = "UklGRi4AAABXQVZF".repeat(8);
@@ -212,9 +224,10 @@ test("control: without the filter the same events would carry the take and the c
   open.A.flush();
   const wire = open.sent.join("");
   assert.ok(wire.includes(take) && wire.includes(contour), "unfiltered, the take and the contour leave");
-  // And the worker's own rules keep the contour, which is why the event name is the browser's first gate:
-  // a short dotted list is an id as far as the value rule can tell.
+  // And the worker's value rules keep the contour, which is why the event name and the event's listed keys are
+  // the gates: a short dotted list is an id as far as the value rule can tell, and `f0` is a key no event lists.
   assert.equal(sanitizeProps(raw).f0, contour);
+  assert.equal(keptBy("practice_recorded", raw).f0, undefined);
   const { A } = loadAnalytics();
   assert.equal(A.wireEvent("take_shape", raw), null);
 });
@@ -234,15 +247,10 @@ test("events held for a visitor's answer to the consent bar leave filtered too, 
   const events = sent.flatMap((b) => JSON.parse(b).events);
   assert.deepEqual(
     events.map((e) => [e.name, e.props]),
-    [["practice_recorded", { exerciseId: "v10-power-pause", f0: "220.5.221.0.223.4" }]],
-    "control: the yes sends what was held; the unknown event stays behind, and the take's base64 is not an id"
+    [["practice_recorded", { exerciseId: "v10-power-pause" }]],
+    "control: the yes sends what was held; the unknown event stays behind, and neither the contour nor the take is a key the event lists"
   );
 });
-
-/** What the worker keeps of an event's props, through its own sanitizeEvent: the per-event rules included. */
-const keptBy = (name, props) => sanitizeEvent({ name, cid: "a1b2c3d4e5f60718", props }).event.props;
-/** The props the browser lets leave, as plain data of this realm (the page runs in a vm context of its own). */
-const wireOf = (A, name, props) => JSON.parse(JSON.stringify(A.wireEvent(name, props).props));
 
 test("a class lesson's start and finish leave with the exercise id and nothing else: no take, no score, no effort, no text", () => {
   // The lesson frame (js/modes/class-kit.js) raises these from code that reads the microphone's frames and the
@@ -262,9 +270,15 @@ test("a class lesson's start and finish leave with the exercise id and nothing e
     assert.deepEqual(wireOf(A, "lesson_complete", { exerciseId: bad }), {}, JSON.stringify(bad));
     assert.deepEqual(keptBy("lesson_complete", { exerciseId: bad }), {}, `the worker: ${JSON.stringify(bad)}`);
   }
-  // Control: the same props on an ordinary event keep the effort, the score, the contour and even a 64-character
-  // piece of the take, so it is the per-event rule that cut them above, not the generic one
-  assert.deepEqual(wireOf(A, "practice_start", raised), { exerciseId: "s29-m-scale", effort: 7, score: 88, pain: true, take, f0: "220.5.221.0.223.4", mode: "classScale" });
+  // Control: with the listed keys switched off, the same props on an ordinary event keep the effort, the score,
+  // the contour and even a 64-character piece of the take, and the lesson event still keeps only its id: so the
+  // id-only rule cut them above on its own, not the generic one and not only the list
+  const LISTED = "    props = wireListed(name, wireIdOnly(name, props));";
+  assert.equal(readFileSync("js/analytics.js", "utf8").split(LISTED).length, 2, "control: the list's line is where this control expects it");
+  const unlisted = loadAnalytics(undefined, (src) => src.replace(LISTED, "    props = wireIdOnly(name, props);")).A;
+  assert.deepEqual(wireOf(unlisted, "practice_start", raised), { exerciseId: "s29-m-scale", effort: 7, score: 88, pain: true, take, f0: "220.5.221.0.223.4", mode: "classScale" });
+  assert.deepEqual(wireOf(unlisted, "lesson_complete", raised), { exerciseId: "s29-m-scale" });
+  assert.deepEqual(sanitizeProps(raised).effort, 7, "the worker's generic rules alone would keep the effort too");
   // On the wire, through track(): the id leaves; the device's own log keeps what was raised, as it always has
   A.track("lesson_complete", raised);
   A.flush();
@@ -284,17 +298,20 @@ test("for every event the worker knows, the props that leave are the ones it kee
   const lessons = [...ID_ONLY_EVENTS.keys()];
   assert.deepEqual(lessons.slice().sort(), ["lesson_complete", "lesson_start"], "control: the worker's id-only events");
   let ids = 0;
+  let kept = 0;
   for (let i = 0; i < 4000; i++) {
     // Every other case is a lesson event, so the id-only rule is tried as often as all the others together
     const name = i % 2 ? lessons[(i >> 1) % lessons.length] : names[Math.floor(r() * names.length)];
-    let props = randomProps(r);
+    let props = randomProps(r, EVENT_PROPS.get(name));
     if (i % 6 === 1) props = { ...(props && typeof props === "object" && !Array.isArray(props) ? props : {}), exerciseId: r() < 0.5 ? "s29-m-scale" : "v10-power-pause" };
     const arrived = props && typeof props === "object" ? JSON.parse(JSON.stringify(props)) : props;
     const wire = wireOf(A, name, props);
     assert.deepEqual(wire, keptBy(name, arrived), `case ${i} ${name}: ${JSON.stringify(arrived)}`);
     if (lessons.includes(name) && wire.exerciseId) ids += 1;
+    if (!lessons.includes(name) && Object.keys(wire).length) kept += 1;
   }
   assert.ok(ids > 500, `control: the generated lesson events reach a kept id (${ids})`);
+  assert.ok(kept > 500, `control: the other events keep listed keys often enough to compare (${kept})`);
 });
 
 test("every exercise id in the catalog passes the lesson events' id rule, on the wire and at the worker", () => {
@@ -311,4 +328,29 @@ test("every exercise id in the catalog passes the lesson events' id rule, on the
   assert.deepEqual(lost, [], "an exercise id the lesson events would drop: change EXERCISE_ID_RE (worker) and WIRE_EXERCISE_ID (js/analytics.js) together");
   // Control: the rule is not "anything": a drifted id is caught
   assert.deepEqual(wireOf(A, "lesson_start", { exerciseId: "s37_new_lesson" }), {});
+});
+
+test("props are judged as they arrive through JSON on every path: an id-only event, a listed key, app_open's open keys", () => {
+  // The worker reads the body through JSON, so the browser must judge what JSON sends, not what was raised: an id
+  // with its own toJSON arrives as its string, a NaN as null, a date as its ISO text. Phase 2's list read the props
+  // through JSON a second time, and each reading then hid the other from every test (mutant PW7 survived), so the
+  // filter reads them once, in wireEvent. This case holds that one reading on all three paths.
+  const { A } = loadAnalytics();
+  const id = { toJSON: () => "s29-m-scale" };
+  const day = new Date(Date.UTC(2026, 11, 14));
+  const raised = [
+    ["lesson_complete", { exerciseId: id }, { exerciseId: "s29-m-scale" }],
+    ["practice_start", { exerciseId: id, mode: Number.NaN }, { exerciseId: "s29-m-scale", mode: null }],
+    ["app_open", { day, x_loop_home: id }, { day: "2026-12-14T00:00:00.000Z", x_loop_home: "s29-m-scale" }]
+  ];
+  for (const [name, props, sent] of raised) {
+    assert.deepEqual(wireOf(A, name, props), sent, name);
+    assert.deepEqual(keptBy(name, JSON.parse(JSON.stringify(props))), sent, `${name}: the worker keeps the same`);
+  }
+  // Control: the same source without its one JSON reading judges the objects as raised, and every case differs:
+  // the id and the date are dropped as objects, and the NaN is not a null
+  const ONE_READING = "    props = viaJson(props);\n";
+  assert.equal(readFileSync("js/analytics.js", "utf8").split(ONE_READING).length, 2, "control: the reading's line is where this control expects it");
+  const unread = loadAnalytics(undefined, (src) => src.replace(ONE_READING, "")).A;
+  for (const [name, props, sent] of raised) assert.notDeepEqual(unread.wireEvent(name, props).props, sent, `control, ${name}`);
 });

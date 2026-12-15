@@ -84,7 +84,8 @@ glided on to 226 or 418 after it.
 - Test: tests/click-at-rest.spec.js, on a page built to show the fault (smooth scrolling, a 320×568
   window, a button that settles 160 px up over 600 ms with its lower edge below the fold). Its
   control is the defect: Playwright's own click presses at 0 and the page glides on to 20, 8 runs of
-  8 (Chromium) and 3 of 3 (Linux WebKit). With the helper: one jump to 20, the press at 20, nothing
+  8 (Chromium) and 3 of 3 (Linux WebKit). Since section 12 the control has its own page, which carries the glide for
+  3 s, so it no longer races the engine. With the helper: one jump to 20, the press at 20, nothing
   after it. Runs on Chromium (PR gate) and in the webkit-layout project, so on macOS too.
 - Mutants CL1–CL6 (stage set: no instant scroll for Playwright, no wait before the scroll, smooth
   scrolling back only after the click, none back when the click throws, a centred scroll, a gliding
@@ -278,7 +279,7 @@ Ten of the eleven fell on 2026-12-07 between 14:05 and 16:39 UTC, the other on t
   here, are green (counts above). `clickAtRest` leaves no style on `<html>`, also when the click
   throws (CL4).
 - Source drift, simulated: if Playwright waits for its own scroll, or stops aligning on retries, the
-  helper spec's control turns red and says the helper can go. If css/styles.css drops smooth
+  helper spec's control turns red and says the helper can go (the first, mutant CL8, since section 12). If css/styles.css drops smooth
   scrolling, the helper spec keeps its own and the specs lose nothing. A spec that holds the page's
   clock (session-sets) is still served, because the stillness is read from Node.
 - Red team, five passes: a locator matching two elements (fails as `click` does, strict mode); a
@@ -312,6 +313,89 @@ family that did not succeed), Chromium in 6 shards, `perf-budget`, the event-dri
 - Test: tests/node/quality-tiers.test.mjs (tiers, ready_for_review, ci-completion on a draft, pins,
   `.nvmrc` against `engines`, one list per shard job, cut before the run, suites.json agreeing with
   the job). Mutants QT1 to QT10 (ops set), each killed.
+
+### 12. The click spec's control raced WebKit's glide (click-at-rest.spec.js:63, macOS)
+
+Round 1, raised by the audit thread from group 6's run on aa61e49 (run 49411918945, safari-layout (1)): the
+control found the press at 20 and the page at rest at 20, where it expects the press inside the glide.
+
+- Root cause, observed: WebKit's smooth scroll runs 1 ms a pixel, at most 200 ms (`ScrollAnimationSmooth.cpp`:
+  `animationSpeed` 1000, `maxAnimationDuration` 200 ms). The control's glide was 20 px, so some 20 ms. The run's
+  trace has Playwright "scrolling into view" at 6299.2 ms, "done scrolling" at 6312.9 and "performing click
+  action" at 6336.7: the press came 37 ms after the scroll began, when the glide was over. Here both engines
+  press before the glide's first frame (the press at 0; the first scroll at 7 to 9 px on WebKit, 3 on Chromium).
+  The same trace has the evaluate that starts the settle taking 830 ms: the runner stalls.
+- Round 1 fix: a 200 px glide (WebKit's longest), carried on for 3 s by the page when its first scroll event
+  stopped short, and the control asserted that first step short of 200. It left one condition, written down
+  then: a frame painted inside the 200 ms glide.
+
+Round 2, the same control red in group 6's gate on 16421c5 (run 49435653407, safari-layout (2), job
+152203191228), the only failure of 83: "its first step stopped short", 200 received.
+
+- Root cause, observed: the first scroll event the page saw already read 200. Playwright's scroll ran from
+  5706.4 to 5768.9 ms (62 ms), and the trace's next screencast frame, at 5795.6, shows the page at 200, 89 ms
+  in: the end, not a glide in progress. The 830 ms stall shows again (between "locator resolved" and "attempting
+  click action"). Whether macOS WebKit glided faster than its source says, jumped, or the main thread missed the
+  frames, the trace cannot tell; either way a reading on the main thread cannot prove a glide there. Reproduced
+  here on both engines by stalling the main thread 250 ms in every 280 (the old control red 6 of 6, first step
+  200, the gate's error; Chromium scrolls on its compositor, as macOS WebKit does on its scrolling thread).
+- Fix: the control reads nothing off frames. The page marks its first scroll by how it was asked for: a scroll
+  its script asked for has the behaviour it named, or the stylesheet's; one it did not ask for (Playwright's,
+  sent through the browser's protocol) has the stylesheet's. A smooth one is carried for 3 s from wherever it got
+  to, ending at 200, with a 10 px dip on the way, so the page still moves when the engine's glide was already
+  over. The control asserts Playwright's scroll was smooth, and that the press came before the page came to rest
+  (press time before the carry's end). The twin asserts the helper's scroll was instant and the page at rest
+  before its press. With the stalled main thread: 6 of 6 green.
+- Checked here: the control-side cases 12 times on both engines with all four cores held busy, 96 of 96; the spec
+  twice on both engines, 24 of 24.
+- Mutants, the control alone (`--grep`): CL7 takes smooth scrolling off the page and the control reads an
+  instant scroll; CL8 has Playwright wait for its scroll (a hover, then the carry's end, then the click) and the
+  press comes after the rest. CL6 (the helper's scroll without "instant") turns the twin red: a smooth scroll.
+  CL1 to CL8 killed.
+- What the control no longer shows: that the engine glides. That is the engine's, seen here on Linux (first steps
+  of 3 to 9 px) and in sections 2 and 3 on macOS; the control shows the scroll is asked for smooth and that
+  Playwright does not wait for the page to come to rest, the two facts the helper answers.
+- Trade-off: the 3 s carry is the page's pace, not the engine's; the control proves the mechanism, not that a
+  given runner is slow enough to be hit by it. The page wraps `scrollIntoView`, `scrollTo`, `scroll` and
+  `scrollBy` to know what was asked: a helper that scrolled some other way (`scrollTop =`) would read as the
+  stylesheet's. The control costs about 4 s a run.
+- Shared paths: the helper and the 20 px page of its own cases are unchanged; the press entry gains its time
+  (`pressT`), which the other cases do not read.
+- Source drift, simulated: Playwright waiting for its scroll (CL8) turns the control red and says the helper can
+  go; smooth scrolling gone from the page (CL7) turns it red too; a main thread stalled through the glide (the
+  probe above) no longer does.
+- Red team, five passes: a press before the page saw any scroll (Chromium under the stall: press 2,334 ms, carry
+  from 2,348 ms; still before the rest, and still a press that did not wait); the button leaving the point
+  mid-carry (260 px tall, at most 10 px of dip, and on Linux the carry from the first step on); the helper
+  punished for a carry it did not start (its scroll is asked for instant, the twin); a retry's own scroll (made
+  in Playwright's world, unwrapped, read as the stylesheet's, and only the first scroll is judged); a stalled
+  runner (the carry is timed by the clock, and the spec waits for its end up to 8 s).
+- Aesthetic passes, four: names say what the page does (`carryGlides`, `carried`, `FAR`); one comment for each
+  step that is not plain; each assertion message says what it shows; the spec's header points here.
+
+### 13. Measuring runs queued by every merge of main
+
+Seen on 2026-12-15, half an hour after #104 put #80 on main: Flake repeat and Shard timing queued on
+claude/surprise-first-win, claude/admin-safeguards-v2 and claude/project-thread-gxsd77, eight jobs a branch with
+one on macOS, beside the merge train's gates (runs 49429586821, 49429586834, 49433433350 and others).
+
+- Root cause, observed: both workflows also started on a branch push whose range touched qa/flake/targets.json,
+  suites.json, shards.mjs or the workflow. They were meant to start on that branch's own change only, but a push
+  filter reads the pushed range, and a merge of main brings main's changes to those files into it. Every open branch
+  that merged main after #80 queued both. Until #80 landed this was the only way to start them on a branch
+  (`workflow_dispatch` needs the file on the default branch); now it is on main, a run by hand starts on any branch.
+- Fix: both start only by hand (`workflow_dispatch`); each header gives the one command, with `ref` for the branch.
+- Test: tests/node/ci-triggers.test.mjs reads each file's `on:` block and accepts only `workflow_dispatch`.
+  Controls: the push filter #80 shipped, and a schedule or pull_request trigger, are named. Mutants MW1 and MW2
+  put the push filter back on each workflow; both killed.
+- Trade-off: a branch that adds a flake target or changes a suite must start the run itself (one command). An
+  automatic start that tells a branch's own change from main's would need the merge base read in a job that
+  already holds a runner, which is the cost being removed.
+- Shared paths: no other workflow calls these two, and no test or gate waits for them; ci-completion does not
+  need them.
+- Source drift, simulated: if GitHub filtered pushes by the branch's own commits, the push trigger would be safe
+  again; nothing here depends on that, and MW1 and MW2 keep it from coming back unseen.
+- Runs already queued on other branches were left to their owners and the merge-train thread.
 
 ## Round log: merging main and binding the tiers (2026-12-14)
 

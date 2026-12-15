@@ -1,0 +1,4 @@
+-r requirements-crepe.in
+pesto-pitch==2.0.1
+swift-f0==0.3.0
+onnxruntime

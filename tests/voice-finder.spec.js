@@ -98,6 +98,21 @@ async function boot(page, o = {}) {
         src.start();
         return spec.sec;
       };
+      let room = null;
+      /** A fan running in the room, `db` under the singer's level (−30 dBFS), looped until called with null. */
+      window.__room = (db) => {
+        if (room) room.stop();
+        room = null;
+        if (db == null) return;
+        const sig = window.VTPitchSim.render({ kind: "noise", noise: "fan", levelDb: -30 - db, sec: 2, seed: 5 }, ac.sampleRate);
+        const buf = ac.createBuffer(1, sig.x.length, ac.sampleRate);
+        buf.getChannelData(0).set(sig.x);
+        room = ac.createBufferSource();
+        room.buffer = buf;
+        room.loop = true;
+        room.connect(out);
+        room.start();
+      };
       window.__shared = [];
       window.__shareCalls = 0;
       window.__copied = null;
@@ -355,7 +370,8 @@ test.describe("through the five steps", () => {
     // Kept: names, band, date and the shift note; never frames, speech or scores.
     const kept = await page.evaluate(() => JSON.parse(localStorage.getItem("vt_voice_type_v1")));
     expect(kept).toHaveLength(1);
-    expect(Object.keys(kept[0]).sort()).toEqual(["at", "band", "candidates", "center", "confidence", "shiftAt", "status", "sung", "zone"]);
+    expect(Object.keys(kept[0]).sort()).toEqual(["at", "band", "candidates", "center", "confidence", "noisy", "shiftAt", "status", "sung", "zone"]);
+    expect(kept[0].noisy, "a quiet room").toBe(false);
     // The engine is given back as it was.
     await page.locator('#vtype .vtype-actions [data-vt="close"]').click();
     const restored = await page.evaluate(() => {
@@ -1051,6 +1067,67 @@ test.describe("the teacher question and the served anchors", () => {
     const r = await expectMeasured(page);
     expect(["labelled", "unclear"], `an adult take with a measured band produced status "${r.status}", which never asks`).toContain(r.status);
   }
+
+  test("over a loud fan a step says so and puts Repeat first; the result carries the caution and never asks", async ({ page }) => {
+    // Wrong behaviours: no word of the room; Next still first; the caution lost from the result or from what is
+    // kept; the teacher asked under a take whose notes the room may have moved (docs/66 §20). The low note is
+    // sung in a quiet room, the control: it says nothing of the room and keeps Next first.
+    await boot(page);
+    await statsOn(page);
+    await openFinder(page);
+    await answer(page, "25+", "none");
+    await page.locator('#vtype [data-vt="begin"]').click();
+    const noisy = "Se oía mucho sonido de fondo";
+    for (const step of STEPS) {
+      await waitPhase(page, step, "listening");
+      if (step !== "low" && step !== "high") {
+        await page.locator('#vtype [data-vt="done"]').click();
+      } else {
+        // The high note over a fan 5 dB under the voice, running from before the note to after it.
+        if (step === "high") await page.evaluate(() => window.__room(5));
+        await page.evaluate(([w, s]) => window.__sing(w, s), ["baritone", step]);
+      }
+      await waitPhase(page, step, "done", 45000);
+      const first = page.locator("#vtype-step-actions button").first();
+      if (step === "high") {
+        await expect(page.locator("#vtype-status")).toContainText(noisy);
+        await expect(first).toHaveAttribute("data-vt", "redo");
+        await expect(first).toHaveClass(/btn-primary/);
+        await expect(first).toBeFocused();
+        await expect(page.locator('#vtype-step-actions [data-vt="next"]')).not.toHaveClass(/btn-primary/);
+        await page.evaluate(() => window.__room(null));
+      } else {
+        await expect(page.locator("#vtype-status"), `${step}: a quiet room says nothing of it`).not.toContainText(noisy);
+        await expect(first).toHaveAttribute("data-vt", "next");
+      }
+      await page.locator('#vtype [data-vt="next"]').click();
+    }
+    await page.waitForFunction(() => window.VTVoiceFinder.state().screen === "result", null, { timeout: 10000 });
+    await expectAsks(page);
+    expect((await state(page)).result.noisy).toBe(true);
+    await expect(page.locator("#vtype .vtype-noisy")).toContainText("Parte de la prueba se grabó con mucho sonido de fondo");
+    await expect(page.locator(TEACH), "a noisy take never asks for the teacher's type").toHaveCount(0);
+    const kept = await page.evaluate(() => JSON.parse(localStorage.getItem("vt_voice_type_v1")));
+    expect(kept[0].noisy, "the caution is kept with the result").toBe(true);
+    // Reopened from storage, the result still says so.
+    await page.locator('#vtype .vtype-actions [data-vt="close"]').click();
+    await openFinder(page);
+    await expect(page.locator("#vtype .vtype-noisy")).toBeVisible();
+  });  test("a kept take too short to estimate, heard over a loud fan, names the room as the cause and promises no estimate", async ({ page }) => {
+    // Wrong behaviour: the result's caution ("take this as a first estimate") under a screen that has no
+    // estimate; or no word of the room. The control is the same take kept without the flag.
+    const take = (noisy) => [{ status: "insufficient", band: { low: 52, high: 55 }, noisy, at: Date.now() }];
+    await boot(page, { stored: take(true) });
+    await openFinder(page);
+    await expect(page.locator("#vtype .vtype-noisy")).toHaveText("Se oía mucho sonido de fondo, y eso puede haber tapado tus notas.");
+    await expect(page.locator("#vtype")).not.toContainText("primera estimación");
+    const quiet = await page.context().newPage();
+    await boot(quiet, { stored: take(false) });
+    await openFinder(quiet);
+    await expect(quiet.locator("#vtype .vtype-lead")).toBeVisible();
+    await expect(quiet.locator("#vtype .vtype-noisy")).toHaveCount(0);
+  });
+
 
   test("after a measured take, the teacher's type goes with the take's notes, once; a kept result never asks", async ({ page }) => {
     // Wrong behaviours: no question; a send with nothing chosen; the label without the notes, or with them finer

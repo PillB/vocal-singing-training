@@ -1,0 +1,1916 @@
+{
+ "version": 1,
+ "about": "The noise benchmark's corpus subset: which members of which public archives, pinned by SHA-256. Built by qa/eval/corpus/fetch-corpus.mjs; chosen by the rules in qa/eval/corpus/select-corpus.py. Not committed as audio: see docs/eval/NOISE-BENCHMARK-PLAN.md, 'Why a manifest and not the audio'.",
+ "sources": {
+  "demand-dliving": {
+   "kind": "zip",
+   "url": "https://zenodo.org/api/records/1227121/files/DLIVING_48k.zip/content",
+   "size": 253978613,
+   "archiveMd5": "6ea02bb944e7e5950274f9e7d5faab4b",
+   "license": "CC BY 4.0",
+   "citation": "Thiemann, Ito & Vincent (2013), DEMAND, Zenodo 10.5281/zenodo.1227121",
+   "sampleRate": 48000
+  },
+  "demand-dkitchen": {
+   "kind": "zip",
+   "url": "https://zenodo.org/api/records/1227121/files/DKITCHEN_48k.zip/content",
+   "size": 336992458,
+   "archiveMd5": "b4d38241fbd50d8a17f8742ca6870c10",
+   "license": "CC BY 4.0",
+   "citation": "Thiemann, Ito & Vincent (2013), DEMAND, Zenodo 10.5281/zenodo.1227121",
+   "sampleRate": 48000
+  },
+  "demand-straffic": {
+   "kind": "zip",
+   "url": "https://zenodo.org/api/records/1227121/files/STRAFFIC_48k.zip/content",
+   "size": 348263839,
+   "archiveMd5": "ffbcdebb7e1c39d3d5b7920b0594e20b",
+   "license": "CC BY 4.0",
+   "citation": "Thiemann, Ito & Vincent (2013), DEMAND, Zenodo 10.5281/zenodo.1227121",
+   "sampleRate": 48000
+  },
+  "demand-tbus": {
+   "kind": "zip",
+   "url": "https://zenodo.org/api/records/1227121/files/TBUS_48k.zip/content",
+   "size": 376202003,
+   "archiveMd5": "f7d6657314d90c6f270955eaed411ddc",
+   "license": "CC BY 4.0",
+   "citation": "Thiemann, Ito & Vincent (2013), DEMAND, Zenodo 10.5281/zenodo.1227121",
+   "sampleRate": 48000
+  },
+  "fsd50k-eval": {
+   "kind": "zip",
+   "volumes": [
+    {
+     "url": "https://zenodo.org/api/records/4060432/files/FSD50K.eval_audio.z01/content",
+     "size": 3221225472,
+     "archiveMd5": "3090670eaeecc013ca1ff84fe4442aeb"
+    },
+    {
+     "url": "https://zenodo.org/api/records/4060432/files/FSD50K.eval_audio.zip/content",
+     "size": 3037675767,
+     "archiveMd5": "6fa47636c3a3ad5c7dfeba99f2637982"
+    }
+   ],
+   "license": "per clip: only CC0 1.0 and CC BY 3.0 clips are used (FSD50K.metadata eval_clips_info)",
+   "citation": "Fonseca, Favory, Pons, Font & Serra (2022), FSD50K, IEEE/ACM TASLP 30; Zenodo 10.5281/zenodo.4060432",
+   "sampleRate": 44100
+  },
+  "vocalset": {
+   "kind": "zip",
+   "url": "https://zenodo.org/api/records/1442513/files/VocalSet1-2.zip/content",
+   "size": 5991573193,
+   "archiveMd5": "c5e5efab412637fc94972b93c343a2f0",
+   "license": "CC BY 4.0",
+   "citation": "Wilkins, Seetharaman, Wahl & Pardo (2018), VocalSet, ISMIR; Zenodo 10.5281/zenodo.1442513",
+   "sampleRate": 44100
+  },
+  "musan": {
+   "kind": "tar.gz",
+   "url": "https://www.openslr.org/resources/17/musan.tar.gz",
+   "license": "per file: public domain (LibriVox speech) or CC BY (music); no share-alike, no-derivatives or non-commercial file is used",
+   "citation": "Snyder, Chen & Povey (2015), MUSAN, arXiv:1510.08484; OpenSLR 17",
+   "sampleRate": 16000,
+   "size": 11086114085,
+   "mirrors": [
+    "https://openslr.elda.org/resources/17/musan.tar.gz",
+    "https://openslr.trmal.net/resources/17/musan.tar.gz"
+   ]
+  },
+  "but-reverbdb": {
+   "kind": "tar.gz",
+   "url": "http://merlin.fit.vutbr.cz/ReverbDB/BUT_ReverbDB_rel_19_06_RIR-Only.tgz",
+   "size": 9308593693,
+   "license": "CC BY 4.0",
+   "citation": "Szöke, Skácel, Mošner, Paliesek & Černocký (2019), Building and evaluation of a real room impulse response dataset, IEEE JSTSP 13(4)"
+  }
+ },
+ "clips": [
+  {
+   "source": "demand-dliving",
+   "member": "DLIVING/ch01.wav",
+   "family": "demand-living",
+   "fold": "cal",
+   "use": {
+    "start": 0,
+    "sec": 150
+   },
+   "license": "CC BY 4.0",
+   "attribution": "DEMAND DLIVING channel 1 (Thiemann, Ito & Vincent 2013)",
+   "memberSha256": "f41cc62375d5c3bed3a277f917d2212da4dd92338b336c9a0edd1557755582e4",
+   "sha256": "f41cc62375d5c3bed3a277f917d2212da4dd92338b336c9a0edd1557755582e4"
+  },
+  {
+   "source": "demand-dliving",
+   "member": "DLIVING/ch01.wav",
+   "family": "demand-living",
+   "fold": "test",
+   "use": {
+    "start": 150,
+    "sec": 150
+   },
+   "license": "CC BY 4.0",
+   "attribution": "DEMAND DLIVING channel 1 (Thiemann, Ito & Vincent 2013)",
+   "memberSha256": "f41cc62375d5c3bed3a277f917d2212da4dd92338b336c9a0edd1557755582e4",
+   "sha256": "f41cc62375d5c3bed3a277f917d2212da4dd92338b336c9a0edd1557755582e4"
+  },
+  {
+   "source": "demand-dkitchen",
+   "member": "DKITCHEN/ch01.wav",
+   "family": "demand-kitchen",
+   "fold": "cal",
+   "use": {
+    "start": 0,
+    "sec": 150
+   },
+   "license": "CC BY 4.0",
+   "attribution": "DEMAND DKITCHEN channel 1 (Thiemann, Ito & Vincent 2013)",
+   "memberSha256": "f7e2a2868219da6294749c2f63fcfe9d7dd17a91f70dd97ac844e8ca0dcf92c6",
+   "sha256": "f7e2a2868219da6294749c2f63fcfe9d7dd17a91f70dd97ac844e8ca0dcf92c6"
+  },
+  {
+   "source": "demand-dkitchen",
+   "member": "DKITCHEN/ch01.wav",
+   "family": "demand-kitchen",
+   "fold": "test",
+   "use": {
+    "start": 150,
+    "sec": 150
+   },
+   "license": "CC BY 4.0",
+   "attribution": "DEMAND DKITCHEN channel 1 (Thiemann, Ito & Vincent 2013)",
+   "memberSha256": "f7e2a2868219da6294749c2f63fcfe9d7dd17a91f70dd97ac844e8ca0dcf92c6",
+   "sha256": "f7e2a2868219da6294749c2f63fcfe9d7dd17a91f70dd97ac844e8ca0dcf92c6"
+  },
+  {
+   "source": "demand-straffic",
+   "member": "STRAFFIC/ch01.wav",
+   "family": "demand-traffic",
+   "fold": "cal",
+   "use": {
+    "start": 0,
+    "sec": 150
+   },
+   "license": "CC BY 4.0",
+   "attribution": "DEMAND STRAFFIC channel 1 (Thiemann, Ito & Vincent 2013)",
+   "memberSha256": "5cd76b6a746746009de5d2b3e6955a3facbb7d1f9e5ba3450140372694dc33f1",
+   "sha256": "5cd76b6a746746009de5d2b3e6955a3facbb7d1f9e5ba3450140372694dc33f1"
+  },
+  {
+   "source": "demand-straffic",
+   "member": "STRAFFIC/ch01.wav",
+   "family": "demand-traffic",
+   "fold": "test",
+   "use": {
+    "start": 150,
+    "sec": 150
+   },
+   "license": "CC BY 4.0",
+   "attribution": "DEMAND STRAFFIC channel 1 (Thiemann, Ito & Vincent 2013)",
+   "memberSha256": "5cd76b6a746746009de5d2b3e6955a3facbb7d1f9e5ba3450140372694dc33f1",
+   "sha256": "5cd76b6a746746009de5d2b3e6955a3facbb7d1f9e5ba3450140372694dc33f1"
+  },
+  {
+   "source": "demand-tbus",
+   "member": "TBUS/ch01.wav",
+   "family": "demand-bus",
+   "fold": "cal",
+   "use": {
+    "start": 0,
+    "sec": 150
+   },
+   "license": "CC BY 4.0",
+   "attribution": "DEMAND TBUS channel 1 (Thiemann, Ito & Vincent 2013)",
+   "memberSha256": "4c24b6789b7a96fa5500d0a785093324ffbbb01a772914cef9483762a2d8c34f",
+   "sha256": "4c24b6789b7a96fa5500d0a785093324ffbbb01a772914cef9483762a2d8c34f"
+  },
+  {
+   "source": "demand-tbus",
+   "member": "TBUS/ch01.wav",
+   "family": "demand-bus",
+   "fold": "test",
+   "use": {
+    "start": 150,
+    "sec": 150
+   },
+   "license": "CC BY 4.0",
+   "attribution": "DEMAND TBUS channel 1 (Thiemann, Ito & Vincent 2013)",
+   "memberSha256": "4c24b6789b7a96fa5500d0a785093324ffbbb01a772914cef9483762a2d8c34f",
+   "sha256": "4c24b6789b7a96fa5500d0a785093324ffbbb01a772914cef9483762a2d8c34f"
+  },
+  {
+   "source": "fsd50k-eval",
+   "member": "FSD50K.eval_audio/100032.wav",
+   "family": "fsd-home-events",
+   "fold": "cal",
+   "license": "CC0 1.0",
+   "attribution": "Freesound 100032 by nfrae (FSD50K, Fonseca et al. 2022)",
+   "labels": [
+    "Bark",
+    "Dog"
+   ],
+   "memberSha256": "d09193eaf5533419a43ff47746285425363168133810e3c53c56edb7d61e062a",
+   "sha256": "d09193eaf5533419a43ff47746285425363168133810e3c53c56edb7d61e062a"
+  },
+  {
+   "source": "fsd50k-eval",
+   "member": "FSD50K.eval_audio/187281.wav",
+   "family": "fsd-home-events",
+   "fold": "test",
+   "license": "CC BY 3.0",
+   "attribution": "Freesound 187281 by HazMattt (FSD50K, Fonseca et al. 2022)",
+   "labels": [
+    "Door"
+   ],
+   "memberSha256": "7bf4eb85b4ce7b72c83e3b094fea14d851cba85a18c35aa8398a1e03088d3595",
+   "sha256": "7bf4eb85b4ce7b72c83e3b094fea14d851cba85a18c35aa8398a1e03088d3595"
+  },
+  {
+   "source": "fsd50k-eval",
+   "member": "FSD50K.eval_audio/369250.wav",
+   "family": "fsd-home-events",
+   "fold": "cal",
+   "license": "CC BY 3.0",
+   "attribution": "Freesound 369250 by Dinky_Mixy (FSD50K, Fonseca et al. 2022)",
+   "labels": [
+    "Ringtone",
+    "Telephone"
+   ],
+   "memberSha256": "bed9cec90c1480c5caccbc1ee324fd1ff44c765df5f0e248428a9f05557bb2e1",
+   "sha256": "bed9cec90c1480c5caccbc1ee324fd1ff44c765df5f0e248428a9f05557bb2e1"
+  },
+  {
+   "source": "fsd50k-eval",
+   "member": "FSD50K.eval_audio/275581.wav",
+   "family": "fsd-home-events",
+   "fold": "test",
+   "license": "CC0 1.0",
+   "attribution": "Freesound 275581 by hinzebeat (FSD50K, Fonseca et al. 2022)",
+   "labels": [
+    "Cutlery_and_silverware",
+    "Door",
+    "Knock"
+   ],
+   "memberSha256": "345b0601b478792967dac937a673602076bd80227657acc900ba30c37843f348",
+   "sha256": "345b0601b478792967dac937a673602076bd80227657acc900ba30c37843f348"
+  },
+  {
+   "source": "fsd50k-eval",
+   "member": "FSD50K.eval_audio/274499.wav",
+   "family": "fsd-home-events",
+   "fold": "cal",
+   "license": "CC0 1.0",
+   "attribution": "Freesound 274499 by tonikasan (FSD50K, Fonseca et al. 2022)",
+   "labels": [
+    "Frying_(food)"
+   ],
+   "memberSha256": "2e7a767bc7f07c9ae7d1aab2f37c01aa138a2f194ec32ce7f73edd02ea3f9330",
+   "sha256": "2e7a767bc7f07c9ae7d1aab2f37c01aa138a2f194ec32ce7f73edd02ea3f9330"
+  },
+  {
+   "source": "fsd50k-eval",
+   "member": "FSD50K.eval_audio/340917.wav",
+   "family": "fsd-home-events",
+   "fold": "test",
+   "license": "CC BY 3.0",
+   "attribution": "Freesound 340917 by passAirmangrace (FSD50K, Fonseca et al. 2022)",
+   "labels": [
+    "Microwave_oven"
+   ],
+   "memberSha256": "e498f5150d491c3eebf486c84d3b22f429bf82e12bc7e317ea145ed98bfbc742",
+   "sha256": "e498f5150d491c3eebf486c84d3b22f429bf82e12bc7e317ea145ed98bfbc742"
+  },
+  {
+   "source": "fsd50k-eval",
+   "member": "FSD50K.eval_audio/413691.wav",
+   "family": "fsd-home-events",
+   "fold": "cal",
+   "license": "CC0 1.0",
+   "attribution": "Freesound 413691 by limetoe (FSD50K, Fonseca et al. 2022)",
+   "labels": [
+    "Ringtone",
+    "Telephone"
+   ],
+   "memberSha256": "9828ea343b99239263a37c26da76657dab1c20dc3a0ca43005d18feb8ff190ec",
+   "sha256": "9828ea343b99239263a37c26da76657dab1c20dc3a0ca43005d18feb8ff190ec"
+  },
+  {
+   "source": "fsd50k-eval",
+   "member": "FSD50K.eval_audio/402143.wav",
+   "family": "fsd-home-events",
+   "fold": "test",
+   "license": "CC0 1.0",
+   "attribution": "Freesound 402143 by Mickael_Leroi (FSD50K, Fonseca et al. 2022)",
+   "labels": [
+    "Cupboard_open_or_close"
+   ],
+   "memberSha256": "e2339c61a89b76d9621335ec213b3617bfce7af76e646c14926d730f865ebaff",
+   "sha256": "e2339c61a89b76d9621335ec213b3617bfce7af76e646c14926d730f865ebaff"
+  },
+  {
+   "source": "fsd50k-eval",
+   "member": "FSD50K.eval_audio/96025.wav",
+   "family": "fsd-home-events",
+   "fold": "cal",
+   "license": "CC BY 3.0",
+   "attribution": "Freesound 96025 by samule44 (FSD50K, Fonseca et al. 2022)",
+   "labels": [
+    "Dishes_and_pots_and_pans"
+   ],
+   "memberSha256": "a0b6d174593dbef133f4fc54e149df1e9a80cd8c81fd055419cfacea82f86bd1",
+   "sha256": "a0b6d174593dbef133f4fc54e149df1e9a80cd8c81fd055419cfacea82f86bd1"
+  },
+  {
+   "source": "fsd50k-eval",
+   "member": "FSD50K.eval_audio/122818.wav",
+   "family": "fsd-home-events",
+   "fold": "test",
+   "license": "CC BY 3.0",
+   "attribution": "Freesound 122818 by geodylabs (FSD50K, Fonseca et al. 2022)",
+   "labels": [
+    "Water_tap_and_faucet"
+   ],
+   "memberSha256": "1d7ccb013e038a24c2d4ac8437b1e541f888148d4e07f0c5ebc3e5e5f9c35c46",
+   "sha256": "1d7ccb013e038a24c2d4ac8437b1e541f888148d4e07f0c5ebc3e5e5f9c35c46"
+  },
+  {
+   "source": "fsd50k-eval",
+   "member": "FSD50K.eval_audio/186394.wav",
+   "family": "fsd-home-events",
+   "fold": "cal",
+   "license": "CC0 1.0",
+   "attribution": "Freesound 186394 by jeicob22 (FSD50K, Fonseca et al. 2022)",
+   "labels": [
+    "Sink_(filling_or_washing)",
+    "Water_tap_and_faucet"
+   ],
+   "memberSha256": "f6f5cffe1cd4d270503e716b321d743ac364f13df3f13f0a21aa235a76cb139b",
+   "sha256": "f6f5cffe1cd4d270503e716b321d743ac364f13df3f13f0a21aa235a76cb139b"
+  },
+  {
+   "source": "fsd50k-eval",
+   "member": "FSD50K.eval_audio/232784.wav",
+   "family": "fsd-home-events",
+   "fold": "test",
+   "license": "CC0 1.0",
+   "attribution": "Freesound 232784 by helenacm (FSD50K, Fonseca et al. 2022)",
+   "labels": [
+    "Door"
+   ],
+   "memberSha256": "80ad5a6ac8fa37fa5c647f6247d7f960cb915317e2663e81f29224df198e247a",
+   "sha256": "80ad5a6ac8fa37fa5c647f6247d7f960cb915317e2663e81f29224df198e247a"
+  },
+  {
+   "source": "fsd50k-eval",
+   "member": "FSD50K.eval_audio/371510.wav",
+   "family": "fsd-home-events",
+   "fold": "cal",
+   "license": "CC0 1.0",
+   "attribution": "Freesound 371510 by kintana24 (FSD50K, Fonseca et al. 2022)",
+   "labels": [
+    "Mechanical_fan"
+   ],
+   "memberSha256": "e47205a44a9262bd91625af7893c646b15408e2882b82088f724b663e7359e9d",
+   "sha256": "e47205a44a9262bd91625af7893c646b15408e2882b82088f724b663e7359e9d"
+  },
+  {
+   "source": "fsd50k-eval",
+   "member": "FSD50K.eval_audio/178413.wav",
+   "family": "fsd-home-events",
+   "fold": "test",
+   "license": "CC BY 3.0",
+   "attribution": "Freesound 178413 by Motion_S (FSD50K, Fonseca et al. 2022)",
+   "labels": [
+    "Microwave_oven"
+   ],
+   "memberSha256": "ec5615c4291d752c9e15adee66978b639a995c62ad570095f2f77a4667676a6b",
+   "sha256": "ec5615c4291d752c9e15adee66978b639a995c62ad570095f2f77a4667676a6b"
+  },
+  {
+   "source": "fsd50k-eval",
+   "member": "FSD50K.eval_audio/185842.wav",
+   "family": "fsd-home-events",
+   "fold": "cal",
+   "license": "CC0 1.0",
+   "attribution": "Freesound 185842 by LloydEvans09 (FSD50K, Fonseca et al. 2022)",
+   "labels": [
+    "Drawer_open_or_close"
+   ],
+   "memberSha256": "7971a1efd337bb6ade84fc3c437566418dd529f5d5e18a8a60f21b12e6d9a6b9",
+   "sha256": "7971a1efd337bb6ade84fc3c437566418dd529f5d5e18a8a60f21b12e6d9a6b9"
+  },
+  {
+   "source": "fsd50k-eval",
+   "member": "FSD50K.eval_audio/333320.wav",
+   "family": "fsd-home-events",
+   "fold": "test",
+   "license": "CC0 1.0",
+   "attribution": "Freesound 333320 by producerdan (FSD50K, Fonseca et al. 2022)",
+   "labels": [
+    "Door"
+   ],
+   "memberSha256": "1cb6cd8b2e984b5142411dd275bb8d885ca89b1fcb8d9aae2fd3ea8a0cc27d76",
+   "sha256": "1cb6cd8b2e984b5142411dd275bb8d885ca89b1fcb8d9aae2fd3ea8a0cc27d76"
+  },
+  {
+   "source": "fsd50k-eval",
+   "member": "FSD50K.eval_audio/383879.wav",
+   "family": "fsd-home-events",
+   "fold": "cal",
+   "license": "CC0 1.0",
+   "attribution": "Freesound 383879 by deleted_user_7146007 (FSD50K, Fonseca et al. 2022)",
+   "labels": [
+    "Printer"
+   ],
+   "memberSha256": "7f6fc494f6aa43e7a6606233c04952c0b6ebc8d3d096257c19ea1e4038f0c2ba",
+   "sha256": "7f6fc494f6aa43e7a6606233c04952c0b6ebc8d3d096257c19ea1e4038f0c2ba"
+  },
+  {
+   "source": "fsd50k-eval",
+   "member": "FSD50K.eval_audio/117415.wav",
+   "family": "fsd-home-events",
+   "fold": "test",
+   "license": "CC BY 3.0",
+   "attribution": "Freesound 117415 by joedeshon (FSD50K, Fonseca et al. 2022)",
+   "labels": [
+    "Door"
+   ],
+   "memberSha256": "52145addb492351bd3ade3bbce2afe0efc90712c5f560e8ac7ffb2f5e7de786e",
+   "sha256": "52145addb492351bd3ade3bbce2afe0efc90712c5f560e8ac7ffb2f5e7de786e"
+  },
+  {
+   "source": "fsd50k-eval",
+   "member": "FSD50K.eval_audio/186419.wav",
+   "family": "fsd-home-events",
+   "fold": "cal",
+   "license": "CC BY 3.0",
+   "attribution": "Freesound 186419 by calopa310 (FSD50K, Fonseca et al. 2022)",
+   "labels": [
+    "Dishes_and_pots_and_pans"
+   ],
+   "memberSha256": "84840045cb9aacb6d55b8bbbed9725de659a23f739d460006908a00550b06a37",
+   "sha256": "84840045cb9aacb6d55b8bbbed9725de659a23f739d460006908a00550b06a37"
+  },
+  {
+   "source": "fsd50k-eval",
+   "member": "FSD50K.eval_audio/152614.wav",
+   "family": "fsd-home-events",
+   "fold": "test",
+   "license": "CC0 1.0",
+   "attribution": "Freesound 152614 by rob3rt (FSD50K, Fonseca et al. 2022)",
+   "labels": [
+    "Door",
+    "Knock"
+   ],
+   "memberSha256": "4a8689e5f61a69188509ddbd0a5586cc052715aa144c2d125c0e1ecfeb38013b",
+   "sha256": "4a8689e5f61a69188509ddbd0a5586cc052715aa144c2d125c0e1ecfeb38013b"
+  },
+  {
+   "source": "fsd50k-eval",
+   "member": "FSD50K.eval_audio/243659.wav",
+   "family": "fsd-home-events",
+   "fold": "cal",
+   "license": "CC0 1.0",
+   "attribution": "Freesound 243659 by flunkspagnargel (FSD50K, Fonseca et al. 2022)",
+   "labels": [
+    "Printer"
+   ],
+   "memberSha256": "ecc6fa40b680880243a716ad24368b260b2eae6514437edfe5d6f88c7415657c",
+   "sha256": "ecc6fa40b680880243a716ad24368b260b2eae6514437edfe5d6f88c7415657c"
+  },
+  {
+   "source": "fsd50k-eval",
+   "member": "FSD50K.eval_audio/254501.wav",
+   "family": "fsd-home-events",
+   "fold": "test",
+   "license": "CC0 1.0",
+   "attribution": "Freesound 254501 by Jimmutz (FSD50K, Fonseca et al. 2022)",
+   "labels": [
+    "Door"
+   ],
+   "memberSha256": "9df94a26f2c90fc6102d38b9a503d46849642edd5bc4123aa2d3a393098d4a8d",
+   "sha256": "9df94a26f2c90fc6102d38b9a503d46849642edd5bc4123aa2d3a393098d4a8d"
+  },
+  {
+   "source": "fsd50k-eval",
+   "member": "FSD50K.eval_audio/114305.wav",
+   "family": "fsd-home-events",
+   "fold": "cal",
+   "license": "CC BY 3.0",
+   "attribution": "Freesound 114305 by ryanplume (FSD50K, Fonseca et al. 2022)",
+   "labels": [
+    "Printer"
+   ],
+   "memberSha256": "1fb2e26d8a774719452a36b0eb833fe91094a655c55825efbe3556a2e4e80c89",
+   "sha256": "1fb2e26d8a774719452a36b0eb833fe91094a655c55825efbe3556a2e4e80c89"
+  },
+  {
+   "source": "fsd50k-eval",
+   "member": "FSD50K.eval_audio/420010.wav",
+   "family": "fsd-home-events",
+   "fold": "test",
+   "license": "CC0 1.0",
+   "attribution": "Freesound 420010 by 14Douderova_Adela (FSD50K, Fonseca et al. 2022)",
+   "labels": [
+    "Toilet_flush"
+   ],
+   "memberSha256": "70c3de1c13db4d0610f6bce754d63b2904eba5fa9c1ecd2413423318e041e2ff",
+   "sha256": "70c3de1c13db4d0610f6bce754d63b2904eba5fa9c1ecd2413423318e041e2ff"
+  },
+  {
+   "source": "fsd50k-eval",
+   "member": "FSD50K.eval_audio/154770.wav",
+   "family": "fsd-home-events",
+   "fold": "cal",
+   "license": "CC0 1.0",
+   "attribution": "Freesound 154770 by jpkweli (FSD50K, Fonseca et al. 2022)",
+   "labels": [
+    "Telephone"
+   ],
+   "memberSha256": "42a5fc3f14652e3835769953383c82e1cee993f8f66c77b636330c0f86bf76d7",
+   "sha256": "42a5fc3f14652e3835769953383c82e1cee993f8f66c77b636330c0f86bf76d7"
+  },
+  {
+   "source": "fsd50k-eval",
+   "member": "FSD50K.eval_audio/336792.wav",
+   "family": "fsd-home-events",
+   "fold": "test",
+   "license": "CC BY 3.0",
+   "attribution": "Freesound 336792 by luminadii (FSD50K, Fonseca et al. 2022)",
+   "labels": [
+    "Door"
+   ],
+   "memberSha256": "39a6c656db8fe2b9107bd30a3a4051f1c6321c0be5da9766c857828846211be7",
+   "sha256": "39a6c656db8fe2b9107bd30a3a4051f1c6321c0be5da9766c857828846211be7"
+  },
+  {
+   "source": "fsd50k-eval",
+   "member": "FSD50K.eval_audio/191850.wav",
+   "family": "fsd-home-events",
+   "fold": "cal",
+   "license": "CC BY 3.0",
+   "attribution": "Freesound 191850 by BiblicalBricksProductions (FSD50K, Fonseca et al. 2022)",
+   "labels": [
+    "Toilet_flush"
+   ],
+   "memberSha256": "cba8523a163bf44bbfc1c4059763f0ffa2cc88d5d9f361e08423cd2f5990bea8",
+   "sha256": "cba8523a163bf44bbfc1c4059763f0ffa2cc88d5d9f361e08423cd2f5990bea8"
+  },
+  {
+   "source": "fsd50k-eval",
+   "member": "FSD50K.eval_audio/345808.wav",
+   "family": "fsd-home-events",
+   "fold": "test",
+   "license": "CC0 1.0",
+   "attribution": "Freesound 345808 by knufds (FSD50K, Fonseca et al. 2022)",
+   "labels": [
+    "Telephone"
+   ],
+   "memberSha256": "35d0c0d82cf26758aa386b9ed53f16589266f3483cfb05fde7489d4783901afa",
+   "sha256": "35d0c0d82cf26758aa386b9ed53f16589266f3483cfb05fde7489d4783901afa"
+  },
+  {
+   "source": "fsd50k-eval",
+   "member": "FSD50K.eval_audio/217800.wav",
+   "family": "fsd-street-events",
+   "fold": "cal",
+   "license": "CC0 1.0",
+   "attribution": "Freesound 217800 by minian89 (FSD50K, Fonseca et al. 2022)",
+   "labels": [
+    "Car_passing_by"
+   ],
+   "memberSha256": "f5c7fb12f01e39213c5869c0fbd4d982fed06c207ac1a48131d7fa522e1f95b6",
+   "sha256": "f5c7fb12f01e39213c5869c0fbd4d982fed06c207ac1a48131d7fa522e1f95b6"
+  },
+  {
+   "source": "fsd50k-eval",
+   "member": "FSD50K.eval_audio/39533.wav",
+   "family": "fsd-street-events",
+   "fold": "test",
+   "license": "CC BY 3.0",
+   "attribution": "Freesound 39533 by THE_bizniss (FSD50K, Fonseca et al. 2022)",
+   "labels": [
+    "Drill",
+    "Power_tool"
+   ],
+   "memberSha256": "d4704de45e02b7ff89381e246f2d1626538d38b39032c56400cf27151ad72841",
+   "sha256": "d4704de45e02b7ff89381e246f2d1626538d38b39032c56400cf27151ad72841"
+  },
+  {
+   "source": "fsd50k-eval",
+   "member": "FSD50K.eval_audio/83486.wav",
+   "family": "fsd-street-events",
+   "fold": "cal",
+   "license": "CC0 1.0",
+   "attribution": "Freesound 83486 by bsumusictech (FSD50K, Fonseca et al. 2022)",
+   "labels": [
+    "Accelerating_and_revving_and_vroom",
+    "Motorcycle"
+   ],
+   "memberSha256": "214910811b7dda5db1ffe5e90df0fbcdd281796aa1c81cce7d6b5bf23a945488",
+   "sha256": "214910811b7dda5db1ffe5e90df0fbcdd281796aa1c81cce7d6b5bf23a945488"
+  },
+  {
+   "source": "fsd50k-eval",
+   "member": "FSD50K.eval_audio/238926.wav",
+   "family": "fsd-street-events",
+   "fold": "test",
+   "license": "CC BY 3.0",
+   "attribution": "Freesound 238926 by flosicalcat59 (FSD50K, Fonseca et al. 2022)",
+   "labels": [
+    "Traffic_noise_and_roadway_noise"
+   ],
+   "memberSha256": "508f56f47338bc8ee974c48a7ffac461b1f4f3720cc089591b7d3e057cd5aef5",
+   "sha256": "508f56f47338bc8ee974c48a7ffac461b1f4f3720cc089591b7d3e057cd5aef5"
+  },
+  {
+   "source": "fsd50k-eval",
+   "member": "FSD50K.eval_audio/191393.wav",
+   "family": "fsd-street-events",
+   "fold": "cal",
+   "license": "CC0 1.0",
+   "attribution": "Freesound 191393 by fabiopapa (FSD50K, Fonseca et al. 2022)",
+   "labels": [
+    "Bus"
+   ],
+   "memberSha256": "152bace96ff0b29a2ce9a70e8852a7f269d6707e0608f99c990d3e93e3a58b16",
+   "sha256": "152bace96ff0b29a2ce9a70e8852a7f269d6707e0608f99c990d3e93e3a58b16"
+  },
+  {
+   "source": "fsd50k-eval",
+   "member": "FSD50K.eval_audio/333320.wav",
+   "family": "fsd-street-events",
+   "fold": "test",
+   "license": "CC0 1.0",
+   "attribution": "Freesound 333320 by producerdan (FSD50K, Fonseca et al. 2022)",
+   "labels": [
+    "Accelerating_and_revving_and_vroom"
+   ],
+   "memberSha256": "1cb6cd8b2e984b5142411dd275bb8d885ca89b1fcb8d9aae2fd3ea8a0cc27d76",
+   "sha256": "1cb6cd8b2e984b5142411dd275bb8d885ca89b1fcb8d9aae2fd3ea8a0cc27d76"
+  },
+  {
+   "source": "fsd50k-eval",
+   "member": "FSD50K.eval_audio/208656.wav",
+   "family": "fsd-street-events",
+   "fold": "cal",
+   "license": "CC0 1.0",
+   "attribution": "Freesound 208656 by philippe b (FSD50K, Fonseca et al. 2022)",
+   "labels": [
+    "Truck"
+   ],
+   "memberSha256": "db67a37ff2e8bf559b4236f21ab7597dfe3f94e9d8a1e84a6b1f3461d1990954",
+   "sha256": "db67a37ff2e8bf559b4236f21ab7597dfe3f94e9d8a1e84a6b1f3461d1990954"
+  },
+  {
+   "source": "fsd50k-eval",
+   "member": "FSD50K.eval_audio/391914.wav",
+   "family": "fsd-street-events",
+   "fold": "test",
+   "license": "CC0 1.0",
+   "attribution": "Freesound 391914 by Trancox (FSD50K, Fonseca et al. 2022)",
+   "labels": [
+    "Hammer"
+   ],
+   "memberSha256": "decd9bdace77ca7fdcdb5a7ec77dc3425a826ea7255cf15a906b5bf225751ba2",
+   "sha256": "decd9bdace77ca7fdcdb5a7ec77dc3425a826ea7255cf15a906b5bf225751ba2"
+  },
+  {
+   "source": "fsd50k-eval",
+   "member": "FSD50K.eval_audio/376502.wav",
+   "family": "fsd-street-events",
+   "fold": "cal",
+   "license": "CC0 1.0",
+   "attribution": "Freesound 376502 by Cribbler (FSD50K, Fonseca et al. 2022)",
+   "labels": [
+    "Sawing"
+   ],
+   "memberSha256": "5bea554bca79db5067af259693566645783dd7e1ffe70a06db76521a1a1763e9",
+   "sha256": "5bea554bca79db5067af259693566645783dd7e1ffe70a06db76521a1a1763e9"
+  },
+  {
+   "source": "fsd50k-eval",
+   "member": "FSD50K.eval_audio/14833.wav",
+   "family": "fsd-street-events",
+   "fold": "test",
+   "license": "CC0 1.0",
+   "attribution": "Freesound 14833 by Heigh-hoo (FSD50K, Fonseca et al. 2022)",
+   "labels": [
+    "Car_passing_by"
+   ],
+   "memberSha256": "72497fc1f3b31cccbe634908dc27778252ffa301c279de126dd08b642ce51e38",
+   "sha256": "72497fc1f3b31cccbe634908dc27778252ffa301c279de126dd08b642ce51e38"
+  },
+  {
+   "source": "fsd50k-eval",
+   "member": "FSD50K.eval_audio/202231.wav",
+   "family": "fsd-street-events",
+   "fold": "cal",
+   "license": "CC0 1.0",
+   "attribution": "Freesound 202231 by deraj (FSD50K, Fonseca et al. 2022)",
+   "labels": [
+    "Hammer"
+   ],
+   "memberSha256": "fe027e1e07f5f4cf5e02b5f9e557b0374fbe3e011ce192158b763296f3a492c2",
+   "sha256": "fe027e1e07f5f4cf5e02b5f9e557b0374fbe3e011ce192158b763296f3a492c2"
+  },
+  {
+   "source": "fsd50k-eval",
+   "member": "FSD50K.eval_audio/118078.wav",
+   "family": "fsd-street-events",
+   "fold": "test",
+   "license": "CC0 1.0",
+   "attribution": "Freesound 118078 by ipears1 (FSD50K, Fonseca et al. 2022)",
+   "labels": [
+    "Vehicle_horn_and_car_horn_and_honking"
+   ],
+   "memberSha256": "7bc7f761b3cd262be5d97c1ba88c1c1edb272918f3bbd60fd57b895831976646",
+   "sha256": "7bc7f761b3cd262be5d97c1ba88c1c1edb272918f3bbd60fd57b895831976646"
+  },
+  {
+   "source": "fsd50k-eval",
+   "member": "FSD50K.eval_audio/211667.wav",
+   "family": "fsd-street-events",
+   "fold": "cal",
+   "license": "CC0 1.0",
+   "attribution": "Freesound 211667 by Sclolex (FSD50K, Fonseca et al. 2022)",
+   "labels": [
+    "Accelerating_and_revving_and_vroom",
+    "Idling",
+    "Motorcycle"
+   ],
+   "memberSha256": "edee39a9fedb38eebce3975cc68f0e9a3afb585b2c8c088d2ad3f4fb2ce21054",
+   "sha256": "edee39a9fedb38eebce3975cc68f0e9a3afb585b2c8c088d2ad3f4fb2ce21054"
+  },
+  {
+   "source": "fsd50k-eval",
+   "member": "FSD50K.eval_audio/62475.wav",
+   "family": "fsd-street-events",
+   "fold": "test",
+   "license": "CC0 1.0",
+   "attribution": "Freesound 62475 by bsumusictech (FSD50K, Fonseca et al. 2022)",
+   "labels": [
+    "Car_passing_by"
+   ],
+   "memberSha256": "e68bf8699d92d26de2ed6c994a81916396583c5d753b1132add9900b4e90d457",
+   "sha256": "e68bf8699d92d26de2ed6c994a81916396583c5d753b1132add9900b4e90d457"
+  },
+  {
+   "source": "fsd50k-eval",
+   "member": "FSD50K.eval_audio/44774.wav",
+   "family": "fsd-street-events",
+   "fold": "cal",
+   "license": "CC0 1.0",
+   "attribution": "Freesound 44774 by Heigh-hoo (FSD50K, Fonseca et al. 2022)",
+   "labels": [
+    "Car_passing_by",
+    "Traffic_noise_and_roadway_noise"
+   ],
+   "memberSha256": "8249d537f445393443a1a2a9e4df54d635e5c7b828d126029a244458cba926c9",
+   "sha256": "8249d537f445393443a1a2a9e4df54d635e5c7b828d126029a244458cba926c9"
+  },
+  {
+   "source": "fsd50k-eval",
+   "member": "FSD50K.eval_audio/398415.wav",
+   "family": "fsd-street-events",
+   "fold": "test",
+   "license": "CC0 1.0",
+   "attribution": "Freesound 398415 by bone666138 (FSD50K, Fonseca et al. 2022)",
+   "labels": [
+    "Truck"
+   ],
+   "memberSha256": "323169e06235607f92975532244c2d744e12f92d00cf8b5141206c7570fc0785",
+   "sha256": "323169e06235607f92975532244c2d744e12f92d00cf8b5141206c7570fc0785"
+  },
+  {
+   "source": "fsd50k-eval",
+   "member": "FSD50K.eval_audio/235363.wav",
+   "family": "fsd-street-events",
+   "fold": "cal",
+   "license": "CC0 1.0",
+   "attribution": "Freesound 235363 by 3863 (FSD50K, Fonseca et al. 2022)",
+   "labels": [
+    "Car_passing_by",
+    "Vehicle_horn_and_car_horn_and_honking"
+   ],
+   "memberSha256": "9af32cee4b380c2dc739f6b56f1e37320f9468eed0e167a43e2fc97ec369de58",
+   "sha256": "9af32cee4b380c2dc739f6b56f1e37320f9468eed0e167a43e2fc97ec369de58"
+  },
+  {
+   "source": "fsd50k-eval",
+   "member": "FSD50K.eval_audio/157381.wav",
+   "family": "fsd-street-events",
+   "fold": "test",
+   "license": "CC0 1.0",
+   "attribution": "Freesound 157381 by AAEPGranollers (FSD50K, Fonseca et al. 2022)",
+   "labels": [
+    "Bus"
+   ],
+   "memberSha256": "b9aa1dc37acd87f2a7ff8b03bf2f313e821e83b5cb332de6c146d84568562129",
+   "sha256": "b9aa1dc37acd87f2a7ff8b03bf2f313e821e83b5cb332de6c146d84568562129"
+  },
+  {
+   "source": "fsd50k-eval",
+   "member": "FSD50K.eval_audio/57584.wav",
+   "family": "fsd-street-events",
+   "fold": "cal",
+   "license": "CC0 1.0",
+   "attribution": "Freesound 57584 by cognito perceptu (FSD50K, Fonseca et al. 2022)",
+   "labels": [
+    "Drill",
+    "Power_tool"
+   ],
+   "memberSha256": "8ba4b85e8efbcb58dc67890a037cc8a6c64ab040bdc20ca93f1d6972884d12a9",
+   "sha256": "8ba4b85e8efbcb58dc67890a037cc8a6c64ab040bdc20ca93f1d6972884d12a9"
+  },
+  {
+   "source": "fsd50k-eval",
+   "member": "FSD50K.eval_audio/400867.wav",
+   "family": "fsd-street-events",
+   "fold": "test",
+   "license": "CC0 1.0",
+   "attribution": "Freesound 400867 by Mystikuum (FSD50K, Fonseca et al. 2022)",
+   "labels": [
+    "Sawing"
+   ],
+   "memberSha256": "e0f48206fde1521ed9e42326a4ac96855dda9395d7674d8cfa95706d9becdd88",
+   "sha256": "e0f48206fde1521ed9e42326a4ac96855dda9395d7674d8cfa95706d9becdd88"
+  },
+  {
+   "source": "fsd50k-eval",
+   "member": "FSD50K.eval_audio/107228.wav",
+   "family": "fsd-street-events",
+   "fold": "cal",
+   "license": "CC BY 3.0",
+   "attribution": "Freesound 107228 by lonemonk (FSD50K, Fonseca et al. 2022)",
+   "labels": [
+    "Accelerating_and_revving_and_vroom",
+    "Idling",
+    "Motorcycle"
+   ],
+   "memberSha256": "6cf234bfb03f4401af9a9c4b93a9d6e433d4d30a456aee929dc2cd495891db84",
+   "sha256": "6cf234bfb03f4401af9a9c4b93a9d6e433d4d30a456aee929dc2cd495891db84"
+  },
+  {
+   "source": "fsd50k-eval",
+   "member": "FSD50K.eval_audio/204946.wav",
+   "family": "fsd-street-events",
+   "fold": "test",
+   "license": "CC0 1.0",
+   "attribution": "Freesound 204946 by CapsLok (FSD50K, Fonseca et al. 2022)",
+   "labels": [
+    "Hammer"
+   ],
+   "memberSha256": "b9258ef87d141d69d655ce45f86b4b3ca91d66a59314344a1ba7e1a691988b77",
+   "sha256": "b9258ef87d141d69d655ce45f86b4b3ca91d66a59314344a1ba7e1a691988b77"
+  },
+  {
+   "source": "fsd50k-eval",
+   "member": "FSD50K.eval_audio/188089.wav",
+   "family": "fsd-street-events",
+   "fold": "cal",
+   "license": "CC0 1.0",
+   "attribution": "Freesound 188089 by severaltimes (FSD50K, Fonseca et al. 2022)",
+   "labels": [
+    "Motorcycle"
+   ],
+   "memberSha256": "9135658777ee7d748d38add5f478495e0c8bb6e3645dbe531a30445daa9514bb",
+   "sha256": "9135658777ee7d748d38add5f478495e0c8bb6e3645dbe531a30445daa9514bb"
+  },
+  {
+   "source": "fsd50k-eval",
+   "member": "FSD50K.eval_audio/395617.wav",
+   "family": "fsd-street-events",
+   "fold": "test",
+   "license": "CC0 1.0",
+   "attribution": "Freesound 395617 by BeeProductive (FSD50K, Fonseca et al. 2022)",
+   "labels": [
+    "Traffic_noise_and_roadway_noise"
+   ],
+   "memberSha256": "542398369c536ac6be00c69fef783bb1d4eb609a8579fdc531cd26313d3fc63f",
+   "sha256": "542398369c536ac6be00c69fef783bb1d4eb609a8579fdc531cd26313d3fc63f"
+  },
+  {
+   "source": "fsd50k-eval",
+   "member": "FSD50K.eval_audio/196694.wav",
+   "family": "fsd-street-events",
+   "fold": "cal",
+   "license": "CC BY 3.0",
+   "attribution": "Freesound 196694 by soundmary (FSD50K, Fonseca et al. 2022)",
+   "labels": [
+    "Motorcycle"
+   ],
+   "memberSha256": "a07d01ea4813e73604de86bc1512bd983c0968af884dbc11a88f4492e983fe20",
+   "sha256": "a07d01ea4813e73604de86bc1512bd983c0968af884dbc11a88f4492e983fe20"
+  },
+  {
+   "source": "fsd50k-eval",
+   "member": "FSD50K.eval_audio/424774.wav",
+   "family": "fsd-street-events",
+   "fold": "test",
+   "license": "CC BY 3.0",
+   "attribution": "Freesound 424774 by barbara.raposo (FSD50K, Fonseca et al. 2022)",
+   "labels": [
+    "Hammer",
+    "Traffic_noise_and_roadway_noise"
+   ],
+   "memberSha256": "f7ac0a120e6021b456f3066fe59ffcbed984081608b25ed692f94874b517498a",
+   "sha256": "f7ac0a120e6021b456f3066fe59ffcbed984081608b25ed692f94874b517498a"
+  },
+  {
+   "source": "fsd50k-eval",
+   "member": "FSD50K.eval_audio/378257.wav",
+   "family": "fsd-street-events",
+   "fold": "cal",
+   "license": "CC0 1.0",
+   "attribution": "Freesound 378257 by 13GPanska_Kubinova_Karolina (FSD50K, Fonseca et al. 2022)",
+   "labels": [
+    "Siren",
+    "Traffic_noise_and_roadway_noise"
+   ],
+   "memberSha256": "4e151b91979cdbf540911e378e688a9e980911d4bd44b7645071cd761b631f19",
+   "sha256": "4e151b91979cdbf540911e378e688a9e980911d4bd44b7645071cd761b631f19"
+  },
+  {
+   "source": "fsd50k-eval",
+   "member": "FSD50K.eval_audio/137886.wav",
+   "family": "fsd-street-events",
+   "fold": "test",
+   "license": "CC BY 3.0",
+   "attribution": "Freesound 137886 by deathicated (FSD50K, Fonseca et al. 2022)",
+   "labels": [
+    "Accelerating_and_revving_and_vroom",
+    "Motorcycle",
+    "Truck"
+   ],
+   "memberSha256": "19a4a077a881b6bb1e27a83df7274e046568019fbfecebe655ab874982b875e7",
+   "sha256": "19a4a077a881b6bb1e27a83df7274e046568019fbfecebe655ab874982b875e7"
+  },
+  {
+   "source": "musan",
+   "member": "musan/speech/librivox/speech-librivox-0144.wav",
+   "family": "speech",
+   "fold": "cal",
+   "license": "Public Domain (LibriVox)",
+   "attribution": "MUSAN speech-librivox-0144 (LibriVox, spanish, f); Snyder, Chen & Povey 2015",
+   "lang": "spanish",
+   "sex": "f",
+   "crop": {
+    "start": 20,
+    "sec": 90
+   },
+   "memberSha256": "82d4926c02a1d6ae001604044d9e66406213ec8080ed9c3bbb4f01ef9715b25b",
+   "sha256": "eafd91fb08fb054e7e9aabc322dcee50410f0db8c9609108355ddaa65a1698a4"
+  },
+  {
+   "source": "musan",
+   "member": "musan/speech/librivox/speech-librivox-0152.wav",
+   "family": "speech",
+   "fold": "test",
+   "license": "Public Domain (LibriVox)",
+   "attribution": "MUSAN speech-librivox-0152 (LibriVox, spanish, f); Snyder, Chen & Povey 2015",
+   "lang": "spanish",
+   "sex": "f",
+   "crop": {
+    "start": 20,
+    "sec": 90
+   },
+   "memberSha256": "2a524633824966814e8c29e74bd557a74fd65b3560e6c6d25bc82f53c2dc020b",
+   "sha256": "09cf088aaec96261f1b11ec1e3eb3e8dc58cd2411b976e1721c2c8aa86a4f170"
+  },
+  {
+   "source": "musan",
+   "member": "musan/speech/librivox/speech-librivox-0068.wav",
+   "family": "speech",
+   "fold": "cal",
+   "license": "Public Domain (LibriVox)",
+   "attribution": "MUSAN speech-librivox-0068 (LibriVox, spanish, f); Snyder, Chen & Povey 2015",
+   "lang": "spanish",
+   "sex": "f",
+   "crop": {
+    "start": 20,
+    "sec": 90
+   },
+   "memberSha256": "a38db3826210a20ce47d2c3ede1f407da613f2234a1fea46b88901848c2cbfc6",
+   "sha256": "78eb87e909647a9be56d7ab13fa44ec5768d2b7ef0daf39079e12d49ae6b219f"
+  },
+  {
+   "source": "musan",
+   "member": "musan/speech/librivox/speech-librivox-0067.wav",
+   "family": "speech",
+   "fold": "test",
+   "license": "Public Domain (LibriVox)",
+   "attribution": "MUSAN speech-librivox-0067 (LibriVox, spanish, f); Snyder, Chen & Povey 2015",
+   "lang": "spanish",
+   "sex": "f",
+   "crop": {
+    "start": 20,
+    "sec": 90
+   },
+   "memberSha256": "58d491eb3dcd6c5b7356c21d1c393eb013cc25a88714b3da05f0147b7cba7464",
+   "sha256": "c4f5ddcc54d937913645de5e8863b03e581cc2b8f8232fb69663881530cf04ff"
+  },
+  {
+   "source": "musan",
+   "member": "musan/speech/librivox/speech-librivox-0065.wav",
+   "family": "speech",
+   "fold": "cal",
+   "license": "Public Domain (LibriVox)",
+   "attribution": "MUSAN speech-librivox-0065 (LibriVox, spanish, m); Snyder, Chen & Povey 2015",
+   "lang": "spanish",
+   "sex": "m",
+   "crop": {
+    "start": 20,
+    "sec": 90
+   },
+   "memberSha256": "725adb1ab5289dbcd8c8016285ae34890c96ac4f150995f20d078a1cfd1ecbf3",
+   "sha256": "b2f5a11c31446a3f71f7f4e846fe144f2ca02d67bfeddd02b961984466944d77"
+  },
+  {
+   "source": "musan",
+   "member": "musan/speech/librivox/speech-librivox-0081.wav",
+   "family": "speech",
+   "fold": "test",
+   "license": "Public Domain (LibriVox)",
+   "attribution": "MUSAN speech-librivox-0081 (LibriVox, spanish, m); Snyder, Chen & Povey 2015",
+   "lang": "spanish",
+   "sex": "m",
+   "crop": {
+    "start": 20,
+    "sec": 90
+   },
+   "memberSha256": "6510d44dae78d66865518f5d7334cfb0723031ad6b7a87891c65fa95a136c4fa",
+   "sha256": "213cc078c6d3e114f28e066b6a662e4503f5daeabf6fcea5e95d8a1477e6ca66"
+  },
+  {
+   "source": "musan",
+   "member": "musan/speech/librivox/speech-librivox-0066.wav",
+   "family": "speech",
+   "fold": "cal",
+   "license": "Public Domain (LibriVox)",
+   "attribution": "MUSAN speech-librivox-0066 (LibriVox, spanish, m); Snyder, Chen & Povey 2015",
+   "lang": "spanish",
+   "sex": "m",
+   "crop": {
+    "start": 20,
+    "sec": 90
+   },
+   "memberSha256": "ec615cc950809ff4cad7be505b9a02f09fa6c0e32481e38068b044315a584689",
+   "sha256": "d04ec8fbfaf2478599b76691160dfc136179f90b8c2256744431da387acd7016"
+  },
+  {
+   "source": "musan",
+   "member": "musan/speech/librivox/speech-librivox-0127.wav",
+   "family": "speech",
+   "fold": "test",
+   "license": "Public Domain (LibriVox)",
+   "attribution": "MUSAN speech-librivox-0127 (LibriVox, spanish, m); Snyder, Chen & Povey 2015",
+   "lang": "spanish",
+   "sex": "m",
+   "crop": {
+    "start": 20,
+    "sec": 90
+   },
+   "memberSha256": "6da3db02e1e341d1c2f14fc076e07a8daf84909cbadccd14f4e40f1683141fcd",
+   "sha256": "898f476b18353b477c0c6c6828eea9cf1494ce9f0da0779da83662ea35d563f0"
+  },
+  {
+   "source": "musan",
+   "member": "musan/speech/librivox/speech-librivox-0096.wav",
+   "family": "speech",
+   "fold": "cal",
+   "license": "Public Domain (LibriVox)",
+   "attribution": "MUSAN speech-librivox-0096 (LibriVox, english, f); Snyder, Chen & Povey 2015",
+   "lang": "english",
+   "sex": "f",
+   "crop": {
+    "start": 20,
+    "sec": 90
+   },
+   "memberSha256": "ab22134121a7253fd895482da6f605c81e8a86b4a9de3e10e4675ad0e30a00e9",
+   "sha256": "047373f649a9eeeb4c634384ed8079a4b1e0337d9b20ff067ca041804009a102"
+  },
+  {
+   "source": "musan",
+   "member": "musan/speech/librivox/speech-librivox-0077.wav",
+   "family": "speech",
+   "fold": "test",
+   "license": "Public Domain (LibriVox)",
+   "attribution": "MUSAN speech-librivox-0077 (LibriVox, english, f); Snyder, Chen & Povey 2015",
+   "lang": "english",
+   "sex": "f",
+   "crop": {
+    "start": 20,
+    "sec": 90
+   },
+   "memberSha256": "70d1c3da91dcb18b6c9596bfb49febd65edce8dba9e3e05b48e6470b0bad01f9",
+   "sha256": "50919d4f2ea5054c32db2252cee5c715c1a56562d8faaa3d54a325b77d7cba3c"
+  },
+  {
+   "source": "musan",
+   "member": "musan/speech/librivox/speech-librivox-0028.wav",
+   "family": "speech",
+   "fold": "cal",
+   "license": "Public Domain (LibriVox)",
+   "attribution": "MUSAN speech-librivox-0028 (LibriVox, english, f); Snyder, Chen & Povey 2015",
+   "lang": "english",
+   "sex": "f",
+   "crop": {
+    "start": 20,
+    "sec": 90
+   },
+   "memberSha256": "421e8f20a2a7b61a18957ac0dd21f76a96e7cc68fe2a77006cc91ce0572e2dca",
+   "sha256": "4c51fd81199b337238abae8aefc6a9278bad1385491a38ce7bd8e0f0fcf6f419"
+  },
+  {
+   "source": "musan",
+   "member": "musan/speech/librivox/speech-librivox-0140.wav",
+   "family": "speech",
+   "fold": "test",
+   "license": "Public Domain (LibriVox)",
+   "attribution": "MUSAN speech-librivox-0140 (LibriVox, english, f); Snyder, Chen & Povey 2015",
+   "lang": "english",
+   "sex": "f",
+   "crop": {
+    "start": 20,
+    "sec": 90
+   },
+   "memberSha256": "6c92fb8e1bcea737b0a9f2556a570c7ce0642cefb02ff547e4ea7c5fc8700e19",
+   "sha256": "b1983532ecb848909c56af098d91a279b733b1cdc8b3b7dcde3cc982f9ae3800"
+  },
+  {
+   "source": "musan",
+   "member": "musan/speech/librivox/speech-librivox-0052.wav",
+   "family": "speech",
+   "fold": "cal",
+   "license": "Public Domain (LibriVox)",
+   "attribution": "MUSAN speech-librivox-0052 (LibriVox, english, m); Snyder, Chen & Povey 2015",
+   "lang": "english",
+   "sex": "m",
+   "crop": {
+    "start": 20,
+    "sec": 90
+   },
+   "memberSha256": "50d86f396488beed502081f0ae7b3e70a5ff7eb0172c7c79738ea5c1fcf34fc4",
+   "sha256": "9499f0a0b46851b812b841b8d07503676a5c45969e75493a874455b17cf03a30"
+  },
+  {
+   "source": "musan",
+   "member": "musan/speech/librivox/speech-librivox-0003.wav",
+   "family": "speech",
+   "fold": "test",
+   "license": "Public Domain (LibriVox)",
+   "attribution": "MUSAN speech-librivox-0003 (LibriVox, english, m); Snyder, Chen & Povey 2015",
+   "lang": "english",
+   "sex": "m",
+   "crop": {
+    "start": 20,
+    "sec": 90
+   },
+   "memberSha256": "8c1370aaca2843057072ded459deb739413910e7a2c5a1f21d3e04c2b3fe4c6b",
+   "sha256": "ed10c9499abc5ab27a2d37dc2548218dedd84cc7c7c422affe1426aeeb2699c0"
+  },
+  {
+   "source": "musan",
+   "member": "musan/speech/librivox/speech-librivox-0076.wav",
+   "family": "speech",
+   "fold": "cal",
+   "license": "Public Domain (LibriVox)",
+   "attribution": "MUSAN speech-librivox-0076 (LibriVox, english, m); Snyder, Chen & Povey 2015",
+   "lang": "english",
+   "sex": "m",
+   "crop": {
+    "start": 20,
+    "sec": 90
+   },
+   "memberSha256": "cf39bef30d689eacbe308ce2dfbdede83cce81ae982c8a9716f153b87264ea34",
+   "sha256": "d610822ad5e7bdf6c9d1d0bf735ddd7c8f97309bd01716c7de9ffb973a19c289"
+  },
+  {
+   "source": "musan",
+   "member": "musan/speech/librivox/speech-librivox-0168.wav",
+   "family": "speech",
+   "fold": "test",
+   "license": "Public Domain (LibriVox)",
+   "attribution": "MUSAN speech-librivox-0168 (LibriVox, english, m); Snyder, Chen & Povey 2015",
+   "lang": "english",
+   "sex": "m",
+   "crop": {
+    "start": 20,
+    "sec": 90
+   },
+   "memberSha256": "d5f2d58fffc2ed0694e5362ac047e3f0386a864fa0ff5f1c9d6ce66c399e4731",
+   "sha256": "23a9c0de8c2eb995078347616cfa64e125da4eabde7dfe656026c61c3d9550ee"
+  },
+  {
+   "source": "musan",
+   "member": "musan/music/fma/music-fma-0047.wav",
+   "family": "music-vocal",
+   "fold": "cal",
+   "license": "Attribution License.",
+   "attribution": "MUSAN music-fma-0047; Snyder, Chen & Povey 2015",
+   "crop": {
+    "start": 30,
+    "sec": 90
+   },
+   "memberSha256": "c926a1ac143942ec5b52ebc8773d5f9c1f3f1b4bfcd8d78a3e84bd3e2c385d5d",
+   "sha256": "8bbf5e430f75c80f799ae2afcf6e9ef326e7e7fc99c1c92e1f4d60b38a664113"
+  },
+  {
+   "source": "musan",
+   "member": "musan/music/fma/music-fma-0067.wav",
+   "family": "music-vocal",
+   "fold": "test",
+   "license": "Attribution License.",
+   "attribution": "MUSAN music-fma-0067; Snyder, Chen & Povey 2015",
+   "crop": {
+    "start": 30,
+    "sec": 90
+   },
+   "memberSha256": "000b94e2190e5edf1c0bb4e0fd627dfc6ef4dcc43eb6645a4a9ae015949b5d22",
+   "sha256": "1f60b3f9db396c83a3be861a06566e0d01b0819a93c718693d283c72d363bb5a"
+  },
+  {
+   "source": "musan",
+   "member": "musan/music/fma/music-fma-0078.wav",
+   "family": "music-vocal",
+   "fold": "cal",
+   "license": "Attribution License.",
+   "attribution": "MUSAN music-fma-0078; Snyder, Chen & Povey 2015",
+   "crop": {
+    "start": 30,
+    "sec": 90
+   },
+   "memberSha256": "125ea346f8622ed26f2468d8704612713a3ce85bb7e85d44b322b9e69b0a8fb8",
+   "sha256": "a3d25f827a66acbd982b90cf8288a5f88f33f1d1f537d8ede38e0172711468f2"
+  },
+  {
+   "source": "musan",
+   "member": "musan/music/fma/music-fma-0074.wav",
+   "family": "music-vocal",
+   "fold": "test",
+   "license": "Attribution License.",
+   "attribution": "MUSAN music-fma-0074; Snyder, Chen & Povey 2015",
+   "crop": {
+    "start": 30,
+    "sec": 90
+   },
+   "memberSha256": "2030e325f3c4d0fea387a918020d2ac757decf632f2c280f181e621ef36de7d3",
+   "sha256": "263b0a9a270cc71f7a2dd3311773b2369df6e6c0f991e89706cd2044c9ce05fc"
+  },
+  {
+   "source": "musan",
+   "member": "musan/music/jamendo/music-jamendo-0105.wav",
+   "family": "music-vocal",
+   "fold": "cal",
+   "license": "Attribution 3.0 Unported (CC BY 3.0)",
+   "attribution": "MUSAN music-jamendo-0105; Snyder, Chen & Povey 2015",
+   "crop": {
+    "start": 30,
+    "sec": 90
+   },
+   "memberSha256": "c279a5368ec8b8a64a8af416d872daeae2f4e60439cf34d0daab235da34085a5",
+   "sha256": "532bb4cc99c31123a38bd237454e4075ec7e2a18897989b47a3a80b8dd86eace"
+  },
+  {
+   "source": "musan",
+   "member": "musan/music/jamendo/music-jamendo-0141.wav",
+   "family": "music-vocal",
+   "fold": "test",
+   "license": "Attribution 3.0 Unported (CC BY 3.0)",
+   "attribution": "MUSAN music-jamendo-0141; Snyder, Chen & Povey 2015",
+   "crop": {
+    "start": 30,
+    "sec": 90
+   },
+   "memberSha256": "a8ebffd78158904538336a9f83f76a785920a069bd08575dbd88820ffe6bfa88",
+   "sha256": "ac43774f5187ccddfe4044aaaf8db82428fba07d45d32304568085bf366b74af"
+  },
+  {
+   "source": "musan",
+   "member": "musan/music/jamendo/music-jamendo-0102.wav",
+   "family": "music-vocal",
+   "fold": "cal",
+   "license": "Attribution 3.0 Unported (CC BY 3.0)",
+   "attribution": "MUSAN music-jamendo-0102; Snyder, Chen & Povey 2015",
+   "crop": {
+    "start": 30,
+    "sec": 90
+   },
+   "memberSha256": "df78af5deee639707a7ab416d4afd4294f1d10e224e3bf4054682ffff70012ba",
+   "sha256": "6c1ede3c85a368d6b8a902f6daae2e0c876a45174231901c70f943e478dde95d"
+  },
+  {
+   "source": "musan",
+   "member": "musan/music/jamendo/music-jamendo-0104.wav",
+   "family": "music-vocal",
+   "fold": "test",
+   "license": "Attribution 3.0 Unported (CC BY 3.0)",
+   "attribution": "MUSAN music-jamendo-0104; Snyder, Chen & Povey 2015",
+   "crop": {
+    "start": 30,
+    "sec": 90
+   },
+   "memberSha256": "8f8f70be150e23346498a3b17d9080d3b6bf1f544c8feaa62e1fa70ec8da9034",
+   "sha256": "5a2d3e8760407eea3aa83f050daf4502f25c97c095255b384a6cc38c49c7a3f9"
+  },
+  {
+   "source": "musan",
+   "member": "musan/music/rfm/music-rfm-0059.wav",
+   "family": "music-instrumental",
+   "fold": "cal",
+   "license": "CC BY 3.0",
+   "attribution": "MUSAN music-rfm-0059; Snyder, Chen & Povey 2015",
+   "crop": {
+    "start": 30,
+    "sec": 90
+   },
+   "memberSha256": "e4d81f4c22191984b9cb542dd730ed0e4cc825d8a73c2c9dcc9652c12990221e",
+   "sha256": "1a7491f9943f16b8d60fc22ada70d1bb1e3aeb2dbcb81df2d091a3b959ebc00e"
+  },
+  {
+   "source": "musan",
+   "member": "musan/music/rfm/music-rfm-0122.wav",
+   "family": "music-instrumental",
+   "fold": "test",
+   "license": "CC BY 3.0",
+   "attribution": "MUSAN music-rfm-0122; Snyder, Chen & Povey 2015",
+   "crop": {
+    "start": 30,
+    "sec": 90
+   },
+   "memberSha256": "3c1faf3285fa4b1a7b667a0455ec34b64b603e31e3870e49991641a952ad3c36",
+   "sha256": "fcb5dc12d379896d24a74892cd6c0f7f45f31eeb010089e6689961ece7bd0cf2"
+  },
+  {
+   "source": "musan",
+   "member": "musan/music/rfm/music-rfm-0089.wav",
+   "family": "music-instrumental",
+   "fold": "cal",
+   "license": "CC BY 3.0",
+   "attribution": "MUSAN music-rfm-0089; Snyder, Chen & Povey 2015",
+   "crop": {
+    "start": 30,
+    "sec": 90
+   },
+   "memberSha256": "2d2cd51d0063d375ba99bff6422094d34ae95f2c16d7f65c8308582c8c32ef3a",
+   "sha256": "aa41d0a765631bdaa27145f72b00b964cea97b343ba86102abe1b02e13f9bc3f"
+  },
+  {
+   "source": "musan",
+   "member": "musan/music/rfm/music-rfm-0121.wav",
+   "family": "music-instrumental",
+   "fold": "test",
+   "license": "CC BY 3.0",
+   "attribution": "MUSAN music-rfm-0121; Snyder, Chen & Povey 2015",
+   "crop": {
+    "start": 30,
+    "sec": 90
+   },
+   "memberSha256": "63e83f4ba62a1b9cad02f2a25b439827880bff8d16711cf70b148459976f9da4",
+   "sha256": "487ce81937b8247de26e5e6dcfa4aa74086a455929cf4cf24b7946458f635582"
+  },
+  {
+   "source": "musan",
+   "member": "musan/music/rfm/music-rfm-0132.wav",
+   "family": "music-instrumental",
+   "fold": "cal",
+   "license": "CC BY 3.0",
+   "attribution": "MUSAN music-rfm-0132; Snyder, Chen & Povey 2015",
+   "crop": {
+    "start": 30,
+    "sec": 90
+   },
+   "memberSha256": "fe870e30f7971da238771269fe1f1bba113fde01ae7d7c862bba2d8b23adfb10",
+   "sha256": "4eeb64b616a99fbd8d41830390c1adb7ec7372e6c9c090e8ac6365edd4a4bb8f"
+  },
+  {
+   "source": "musan",
+   "member": "musan/music/rfm/music-rfm-0120.wav",
+   "family": "music-instrumental",
+   "fold": "test",
+   "license": "CC BY 3.0",
+   "attribution": "MUSAN music-rfm-0120; Snyder, Chen & Povey 2015",
+   "crop": {
+    "start": 30,
+    "sec": 90
+   },
+   "memberSha256": "9709a963350cc7b5d7bb296c6495c497bb767467775248d02007c3d0d110d6cd",
+   "sha256": "9372014e1022bf44db12faffe30869102b1de4b2f75671016273f2e2e0f57fe6"
+  },
+  {
+   "source": "musan",
+   "member": "musan/music/rfm/music-rfm-0032.wav",
+   "family": "music-instrumental",
+   "fold": "cal",
+   "license": "CC BY 3.0",
+   "attribution": "MUSAN music-rfm-0032; Snyder, Chen & Povey 2015",
+   "crop": {
+    "start": 30,
+    "sec": 90
+   },
+   "memberSha256": "a80bd8f1617a033c2db7eda9eb04fd032512fe38d003d3bbc7df0666c1271eba",
+   "sha256": "6c841c2acf64b2e2d40143768f9d05b27bffeccc3ec9a7fc4f40f4d934d40239"
+  },
+  {
+   "source": "musan",
+   "member": "musan/music/rfm/music-rfm-0076.wav",
+   "family": "music-instrumental",
+   "fold": "test",
+   "license": "CC BY 3.0",
+   "attribution": "MUSAN music-rfm-0076; Snyder, Chen & Povey 2015",
+   "crop": {
+    "start": 30,
+    "sec": 90
+   },
+   "memberSha256": "33a040d601d05c5c965b36ce5eae7d334a84acd01035e82fb2fa557f4b9eb763",
+   "sha256": "1ec42226b1edbab5097e1ee119d5402d65e313f2fd777730a02504a375aa4913"
+  },
+  {
+   "source": "vocalset",
+   "member": "data_by_singer/female1/arpeggios/straight/f1_arpeggios_straight_a.wav",
+   "family": "vocalset-high",
+   "fold": "cal",
+   "singer": "female1",
+   "license": "CC BY 4.0",
+   "attribution": "VocalSet female1 (Wilkins, Seetharaman, Wahl & Pardo 2018)",
+   "memberSha256": "451381cd80d9006251a3af694251abb9c756bafa5051130635142abbc210f3de",
+   "sha256": "451381cd80d9006251a3af694251abb9c756bafa5051130635142abbc210f3de"
+  },
+  {
+   "source": "vocalset",
+   "member": "data_by_singer/female1/arpeggios/vibrato/f1_arpeggios_vibrato_a.wav",
+   "family": "vocalset-high",
+   "fold": "cal",
+   "singer": "female1",
+   "license": "CC BY 4.0",
+   "attribution": "VocalSet female1 (Wilkins, Seetharaman, Wahl & Pardo 2018)",
+   "memberSha256": "aaf9ad39b059c8465a794fcc48399623bcb9102e88b743b086bac5439c76a0b9",
+   "sha256": "aaf9ad39b059c8465a794fcc48399623bcb9102e88b743b086bac5439c76a0b9"
+  },
+  {
+   "source": "vocalset",
+   "member": "data_by_singer/female1/scales/straight/f1_scales_straight_a.wav",
+   "family": "vocalset-high",
+   "fold": "cal",
+   "singer": "female1",
+   "license": "CC BY 4.0",
+   "attribution": "VocalSet female1 (Wilkins, Seetharaman, Wahl & Pardo 2018)",
+   "memberSha256": "427ba76d22784db3ed1e7ef8c52977f8ad069be5b9639beccf02020876fa8e8e",
+   "sha256": "427ba76d22784db3ed1e7ef8c52977f8ad069be5b9639beccf02020876fa8e8e"
+  },
+  {
+   "source": "vocalset",
+   "member": "data_by_singer/female1/long_tones/straight/f1_long_straight_a.wav",
+   "family": "vocalset-high",
+   "fold": "cal",
+   "singer": "female1",
+   "license": "CC BY 4.0",
+   "attribution": "VocalSet female1 (Wilkins, Seetharaman, Wahl & Pardo 2018)",
+   "memberSha256": "e1ff90d89de7e30a4dd717dd642173e57b083832f38e74eb8033d349c02bc340",
+   "sha256": "e1ff90d89de7e30a4dd717dd642173e57b083832f38e74eb8033d349c02bc340"
+  },
+  {
+   "source": "vocalset",
+   "member": "data_by_singer/female6/arpeggios/straight/f6_arpeggios_straight_a.wav",
+   "family": "vocalset-high",
+   "fold": "test",
+   "singer": "female6",
+   "license": "CC BY 4.0",
+   "attribution": "VocalSet female6 (Wilkins, Seetharaman, Wahl & Pardo 2018)",
+   "memberSha256": "50aeb12dd4cc3ae0ec15148a8fd13d135af5bf8aac5c1ef2811e2b133a60a49b",
+   "sha256": "50aeb12dd4cc3ae0ec15148a8fd13d135af5bf8aac5c1ef2811e2b133a60a49b"
+  },
+  {
+   "source": "vocalset",
+   "member": "data_by_singer/female6/arpeggios/vibrato/f6_arpeggios_vibrato_a.wav",
+   "family": "vocalset-high",
+   "fold": "test",
+   "singer": "female6",
+   "license": "CC BY 4.0",
+   "attribution": "VocalSet female6 (Wilkins, Seetharaman, Wahl & Pardo 2018)",
+   "memberSha256": "4fb1a9cf0b310fd3e17f1ef4a1e7420ce770292700274c83e6ca44cd511abad9",
+   "sha256": "4fb1a9cf0b310fd3e17f1ef4a1e7420ce770292700274c83e6ca44cd511abad9"
+  },
+  {
+   "source": "vocalset",
+   "member": "data_by_singer/female6/scales/straight/f6_scales_straight_a.wav",
+   "family": "vocalset-high",
+   "fold": "test",
+   "singer": "female6",
+   "license": "CC BY 4.0",
+   "attribution": "VocalSet female6 (Wilkins, Seetharaman, Wahl & Pardo 2018)",
+   "memberSha256": "edc39a81d2bca21f4946f8f446bd7ee09059fd9e52793caf68caf1417e434d44",
+   "sha256": "edc39a81d2bca21f4946f8f446bd7ee09059fd9e52793caf68caf1417e434d44"
+  },
+  {
+   "source": "vocalset",
+   "member": "data_by_singer/female6/long_tones/straight/f6_long_straight_a.wav",
+   "family": "vocalset-high",
+   "fold": "test",
+   "singer": "female6",
+   "license": "CC BY 4.0",
+   "attribution": "VocalSet female6 (Wilkins, Seetharaman, Wahl & Pardo 2018)",
+   "memberSha256": "3df1274d60014e38960eb59b21ac4bb2b56613275ec52cfbe0f3ffd4772cde1b",
+   "sha256": "3df1274d60014e38960eb59b21ac4bb2b56613275ec52cfbe0f3ffd4772cde1b"
+  },
+  {
+   "source": "vocalset",
+   "member": "data_by_singer/female9/arpeggios/straight/f9_arpeggios_straight_a.wav",
+   "family": "vocalset-high",
+   "fold": "cal",
+   "singer": "female9",
+   "license": "CC BY 4.0",
+   "attribution": "VocalSet female9 (Wilkins, Seetharaman, Wahl & Pardo 2018)",
+   "memberSha256": "99a89076c48b2429c4d26defb832b3db217a14fcbb90a7ff99eeb8f8b9f85222",
+   "sha256": "99a89076c48b2429c4d26defb832b3db217a14fcbb90a7ff99eeb8f8b9f85222"
+  },
+  {
+   "source": "vocalset",
+   "member": "data_by_singer/female9/arpeggios/vibrato/f9_arpeggios_vibrato_a.wav",
+   "family": "vocalset-high",
+   "fold": "cal",
+   "singer": "female9",
+   "license": "CC BY 4.0",
+   "attribution": "VocalSet female9 (Wilkins, Seetharaman, Wahl & Pardo 2018)",
+   "memberSha256": "ea103d4ea047f4153b85637b146e3794e85c06b3392192733745a74355388458",
+   "sha256": "ea103d4ea047f4153b85637b146e3794e85c06b3392192733745a74355388458"
+  },
+  {
+   "source": "vocalset",
+   "member": "data_by_singer/female9/scales/straight/f9_scales_straight_a.wav",
+   "family": "vocalset-high",
+   "fold": "cal",
+   "singer": "female9",
+   "license": "CC BY 4.0",
+   "attribution": "VocalSet female9 (Wilkins, Seetharaman, Wahl & Pardo 2018)",
+   "memberSha256": "d82ce344ad264b91924b823b046e6ec2779c8e5dcc7d26b89f5cddeadb0d3e7f",
+   "sha256": "d82ce344ad264b91924b823b046e6ec2779c8e5dcc7d26b89f5cddeadb0d3e7f"
+  },
+  {
+   "source": "vocalset",
+   "member": "data_by_singer/female9/long_tones/straight/f9_long_straight_a.wav",
+   "family": "vocalset-high",
+   "fold": "cal",
+   "singer": "female9",
+   "license": "CC BY 4.0",
+   "attribution": "VocalSet female9 (Wilkins, Seetharaman, Wahl & Pardo 2018)",
+   "memberSha256": "e6d393abeb0d6473b5b425b0b5c7b2d4f47647ea2d7772d811f34088329d6f03",
+   "sha256": "e6d393abeb0d6473b5b425b0b5c7b2d4f47647ea2d7772d811f34088329d6f03"
+  },
+  {
+   "source": "vocalset",
+   "member": "data_by_singer/female2/arpeggios/straight/f2_arpeggios_straight_a.wav",
+   "family": "vocalset-high",
+   "fold": "test",
+   "singer": "female2",
+   "license": "CC BY 4.0",
+   "attribution": "VocalSet female2 (Wilkins, Seetharaman, Wahl & Pardo 2018)",
+   "memberSha256": "766e1ca0adfc17b24670e346a31371c6d71c7a4ef80a09e128a864fcbe183fa2",
+   "sha256": "766e1ca0adfc17b24670e346a31371c6d71c7a4ef80a09e128a864fcbe183fa2"
+  },
+  {
+   "source": "vocalset",
+   "member": "data_by_singer/female2/arpeggios/vibrato/f2_arpeggios_vibrato_a.wav",
+   "family": "vocalset-high",
+   "fold": "test",
+   "singer": "female2",
+   "license": "CC BY 4.0",
+   "attribution": "VocalSet female2 (Wilkins, Seetharaman, Wahl & Pardo 2018)",
+   "memberSha256": "a4e09c77f2d83a9144a41ae5a676865e7d15a6c28c4815159af50aedccdd499d",
+   "sha256": "a4e09c77f2d83a9144a41ae5a676865e7d15a6c28c4815159af50aedccdd499d"
+  },
+  {
+   "source": "vocalset",
+   "member": "data_by_singer/female2/scales/straight/f2_scales_straight_a.wav",
+   "family": "vocalset-high",
+   "fold": "test",
+   "singer": "female2",
+   "license": "CC BY 4.0",
+   "attribution": "VocalSet female2 (Wilkins, Seetharaman, Wahl & Pardo 2018)",
+   "memberSha256": "4c14ab18267636a64744ca45ba2de221b198ffb33c5dd22aaa225558015fe79f",
+   "sha256": "4c14ab18267636a64744ca45ba2de221b198ffb33c5dd22aaa225558015fe79f"
+  },
+  {
+   "source": "vocalset",
+   "member": "data_by_singer/female2/long_tones/straight/f2_long_straight_a.wav",
+   "family": "vocalset-high",
+   "fold": "test",
+   "singer": "female2",
+   "license": "CC BY 4.0",
+   "attribution": "VocalSet female2 (Wilkins, Seetharaman, Wahl & Pardo 2018)",
+   "memberSha256": "2ec3b7655fc7e9500d74fb21fc9c38c35153fd8bd548bfe654f10f2dd7b0ef2e",
+   "sha256": "2ec3b7655fc7e9500d74fb21fc9c38c35153fd8bd548bfe654f10f2dd7b0ef2e"
+  },
+  {
+   "source": "vocalset",
+   "member": "data_by_singer/female4/arpeggios/vibrato/f4_arpeggios_vibrato_a.wav",
+   "family": "vocalset-high",
+   "fold": "cal",
+   "singer": "female4",
+   "license": "CC BY 4.0",
+   "attribution": "VocalSet female4 (Wilkins, Seetharaman, Wahl & Pardo 2018)",
+   "memberSha256": "282b403a8a951f473ca4956aabe2dd28a28eb9780bd4a34fffe8dd7941793c6c",
+   "sha256": "282b403a8a951f473ca4956aabe2dd28a28eb9780bd4a34fffe8dd7941793c6c"
+  },
+  {
+   "source": "vocalset",
+   "member": "data_by_singer/female4/long_tones/straight/f4_long_straight_a.wav",
+   "family": "vocalset-high",
+   "fold": "cal",
+   "singer": "female4",
+   "license": "CC BY 4.0",
+   "attribution": "VocalSet female4 (Wilkins, Seetharaman, Wahl & Pardo 2018)",
+   "memberSha256": "4491c79131c68b10ec77aacf015339c1fa8bb795d3810e4383adbf8aa2679e73",
+   "sha256": "4491c79131c68b10ec77aacf015339c1fa8bb795d3810e4383adbf8aa2679e73"
+  },
+  {
+   "source": "vocalset",
+   "member": "data_by_singer/female5/arpeggios/straight/f5_arpeggios_straight_a.wav",
+   "family": "vocalset-high",
+   "fold": "test",
+   "singer": "female5",
+   "license": "CC BY 4.0",
+   "attribution": "VocalSet female5 (Wilkins, Seetharaman, Wahl & Pardo 2018)",
+   "memberSha256": "e2f31a36dd8d1a86935262523ddebc37f477082428227c98aef34b1ba7dd787b",
+   "sha256": "e2f31a36dd8d1a86935262523ddebc37f477082428227c98aef34b1ba7dd787b"
+  },
+  {
+   "source": "vocalset",
+   "member": "data_by_singer/female5/arpeggios/vibrato/f5_arpeggios_vibrato_a.wav",
+   "family": "vocalset-high",
+   "fold": "test",
+   "singer": "female5",
+   "license": "CC BY 4.0",
+   "attribution": "VocalSet female5 (Wilkins, Seetharaman, Wahl & Pardo 2018)",
+   "memberSha256": "1d3a9cce323281cba88d4c453a4f9893b09967711f8e909e5998f9dfb6d8d399",
+   "sha256": "1d3a9cce323281cba88d4c453a4f9893b09967711f8e909e5998f9dfb6d8d399"
+  },
+  {
+   "source": "vocalset",
+   "member": "data_by_singer/female5/scales/straight/f5_scales_straight_a.wav",
+   "family": "vocalset-high",
+   "fold": "test",
+   "singer": "female5",
+   "license": "CC BY 4.0",
+   "attribution": "VocalSet female5 (Wilkins, Seetharaman, Wahl & Pardo 2018)",
+   "memberSha256": "afc11f8ae14b35560949e004a923fd6a07d7f5c502799d279d4b4bf12cde8029",
+   "sha256": "afc11f8ae14b35560949e004a923fd6a07d7f5c502799d279d4b4bf12cde8029"
+  },
+  {
+   "source": "vocalset",
+   "member": "data_by_singer/female5/long_tones/straight/f5_long_straight_a.wav",
+   "family": "vocalset-high",
+   "fold": "test",
+   "singer": "female5",
+   "license": "CC BY 4.0",
+   "attribution": "VocalSet female5 (Wilkins, Seetharaman, Wahl & Pardo 2018)",
+   "memberSha256": "90161b7728264d0141612025f39c4ee07e48bdf78469e8fda40ac290d1f0da11",
+   "sha256": "90161b7728264d0141612025f39c4ee07e48bdf78469e8fda40ac290d1f0da11"
+  },
+  {
+   "source": "vocalset",
+   "member": "data_by_singer/female3/arpeggios/straight/f3_arpeggios_straight_a.wav",
+   "family": "vocalset-high",
+   "fold": "cal",
+   "singer": "female3",
+   "license": "CC BY 4.0",
+   "attribution": "VocalSet female3 (Wilkins, Seetharaman, Wahl & Pardo 2018)",
+   "memberSha256": "380ca745eeb3d809d24da83054788e38b49786c1f64eb1f87c6563d214d47458",
+   "sha256": "380ca745eeb3d809d24da83054788e38b49786c1f64eb1f87c6563d214d47458"
+  },
+  {
+   "source": "vocalset",
+   "member": "data_by_singer/female3/arpeggios/vibrato/f3_arpeggios_vibrato_a.wav",
+   "family": "vocalset-high",
+   "fold": "cal",
+   "singer": "female3",
+   "license": "CC BY 4.0",
+   "attribution": "VocalSet female3 (Wilkins, Seetharaman, Wahl & Pardo 2018)",
+   "memberSha256": "75a874a773cdf94fead0998fadbee26cbef13badb98f09a4f465777bd28d4323",
+   "sha256": "75a874a773cdf94fead0998fadbee26cbef13badb98f09a4f465777bd28d4323"
+  },
+  {
+   "source": "vocalset",
+   "member": "data_by_singer/female3/scales/straight/f3_scales_straight_a.wav",
+   "family": "vocalset-high",
+   "fold": "cal",
+   "singer": "female3",
+   "license": "CC BY 4.0",
+   "attribution": "VocalSet female3 (Wilkins, Seetharaman, Wahl & Pardo 2018)",
+   "memberSha256": "1f101f1d5be29ab6995f1428e5c6b33235f409fabdb413ba9ca296c71dc26bc5",
+   "sha256": "1f101f1d5be29ab6995f1428e5c6b33235f409fabdb413ba9ca296c71dc26bc5"
+  },
+  {
+   "source": "vocalset",
+   "member": "data_by_singer/female3/long_tones/straight/f3_long_straight_a.wav",
+   "family": "vocalset-high",
+   "fold": "cal",
+   "singer": "female3",
+   "license": "CC BY 4.0",
+   "attribution": "VocalSet female3 (Wilkins, Seetharaman, Wahl & Pardo 2018)",
+   "memberSha256": "01953e7b2f44625e3ca42452620570d5f2c59158d64e4766c8f03ea80b0f5818",
+   "sha256": "01953e7b2f44625e3ca42452620570d5f2c59158d64e4766c8f03ea80b0f5818"
+  },
+  {
+   "source": "vocalset",
+   "member": "data_by_singer/female8/arpeggios/straight/f8_arpeggios_straight_a.wav",
+   "family": "vocalset-high",
+   "fold": "test",
+   "singer": "female8",
+   "license": "CC BY 4.0",
+   "attribution": "VocalSet female8 (Wilkins, Seetharaman, Wahl & Pardo 2018)",
+   "memberSha256": "9cae980ea1ef9696268af1be84fbef633af282460fb0e25b9f28882d3ce6567a",
+   "sha256": "9cae980ea1ef9696268af1be84fbef633af282460fb0e25b9f28882d3ce6567a"
+  },
+  {
+   "source": "vocalset",
+   "member": "data_by_singer/female8/arpeggios/vibrato/f8_arpeggios_vibrato_a.wav",
+   "family": "vocalset-high",
+   "fold": "test",
+   "singer": "female8",
+   "license": "CC BY 4.0",
+   "attribution": "VocalSet female8 (Wilkins, Seetharaman, Wahl & Pardo 2018)",
+   "memberSha256": "44fb7744ccc271dd7a6251d6314fdd7b68d07bab95b7ac9e458556c9f3676a2f",
+   "sha256": "44fb7744ccc271dd7a6251d6314fdd7b68d07bab95b7ac9e458556c9f3676a2f"
+  },
+  {
+   "source": "vocalset",
+   "member": "data_by_singer/female8/scales/straight/f8_scales_straight_a.wav",
+   "family": "vocalset-high",
+   "fold": "test",
+   "singer": "female8",
+   "license": "CC BY 4.0",
+   "attribution": "VocalSet female8 (Wilkins, Seetharaman, Wahl & Pardo 2018)",
+   "memberSha256": "c6893dbc9650557991de925d574925eda2eb997a789065ceef12d103eaab2e67",
+   "sha256": "c6893dbc9650557991de925d574925eda2eb997a789065ceef12d103eaab2e67"
+  },
+  {
+   "source": "vocalset",
+   "member": "data_by_singer/female8/long_tones/straight/f8_long_straight_a.wav",
+   "family": "vocalset-high",
+   "fold": "test",
+   "singer": "female8",
+   "license": "CC BY 4.0",
+   "attribution": "VocalSet female8 (Wilkins, Seetharaman, Wahl & Pardo 2018)",
+   "memberSha256": "4878a0446f28957dc908a096af6ffe44d6d7a5ab6680282992396f1afe9093d8",
+   "sha256": "4878a0446f28957dc908a096af6ffe44d6d7a5ab6680282992396f1afe9093d8"
+  },
+  {
+   "source": "vocalset",
+   "member": "data_by_singer/female7/arpeggios/straight/f7_arpeggios_straight_a.wav",
+   "family": "vocalset-high",
+   "fold": "cal",
+   "singer": "female7",
+   "license": "CC BY 4.0",
+   "attribution": "VocalSet female7 (Wilkins, Seetharaman, Wahl & Pardo 2018)",
+   "memberSha256": "7bb27c61fad204101470d676590bf71491bd29a605d2f5f9a99a0ca5a1f40302",
+   "sha256": "7bb27c61fad204101470d676590bf71491bd29a605d2f5f9a99a0ca5a1f40302"
+  },
+  {
+   "source": "vocalset",
+   "member": "data_by_singer/female7/arpeggios/vibrato/f7_arpeggios_vibrato_a.wav",
+   "family": "vocalset-high",
+   "fold": "cal",
+   "singer": "female7",
+   "license": "CC BY 4.0",
+   "attribution": "VocalSet female7 (Wilkins, Seetharaman, Wahl & Pardo 2018)",
+   "memberSha256": "3d10aa71b89c7764312f18904c20582a0bfb235ae7c0e3f1875499d52be3ddb2",
+   "sha256": "3d10aa71b89c7764312f18904c20582a0bfb235ae7c0e3f1875499d52be3ddb2"
+  },
+  {
+   "source": "vocalset",
+   "member": "data_by_singer/female7/scales/straight/f7_scales_straight_a.wav",
+   "family": "vocalset-high",
+   "fold": "cal",
+   "singer": "female7",
+   "license": "CC BY 4.0",
+   "attribution": "VocalSet female7 (Wilkins, Seetharaman, Wahl & Pardo 2018)",
+   "memberSha256": "d57e4019d4b998fa49b9ca04bb94de5845da323e8b5ee1ce656ae2ab5fdfb17e",
+   "sha256": "d57e4019d4b998fa49b9ca04bb94de5845da323e8b5ee1ce656ae2ab5fdfb17e"
+  },
+  {
+   "source": "vocalset",
+   "member": "data_by_singer/female7/long_tones/straight/f7_long_straight_a.wav",
+   "family": "vocalset-high",
+   "fold": "cal",
+   "singer": "female7",
+   "license": "CC BY 4.0",
+   "attribution": "VocalSet female7 (Wilkins, Seetharaman, Wahl & Pardo 2018)",
+   "memberSha256": "021213b137928620abd7bfe7f888421976ee0a411036768d334723ec955262df",
+   "sha256": "021213b137928620abd7bfe7f888421976ee0a411036768d334723ec955262df"
+  },
+  {
+   "source": "but-reverbdb",
+   "member": "./Hotel_SkalskyDvur_Room112/MicID01/SpkID01_20170906_S/01/RIR/IR_sweep_15s_45Hzto22kHz_FS16kHz.v00.wav",
+   "family": "room",
+   "room": "Hotel_SkalskyDvur_Room112",
+   "roomKind": "hotel room",
+   "micDistanceM": 0.93,
+   "rt60s": 1.65,
+   "fold": "cal",
+   "license": "CC BY 4.0",
+   "attribution": "BUT Speech@FIT Reverb Database, Hotel_SkalskyDvur_Room112 (Szöke, Skácel, Mošner, Paliesek & Černocký 2019)",
+   "memberSha256": "59f2e5fffb7ce94f07af81df710d96bd2fb6fb9238b7628f53c847efa873af0a",
+   "sha256": "59f2e5fffb7ce94f07af81df710d96bd2fb6fb9238b7628f53c847efa873af0a"
+  },
+  {
+   "source": "but-reverbdb",
+   "member": "./VUT_FIT_L207/MicID01/SpkID03_20171229_S/01/RIR/IR_sweep_15s_45Hzto22kHz_FS16kHz.v00.wav",
+   "family": "room",
+   "room": "VUT_FIT_L207",
+   "roomKind": "small office",
+   "micDistanceM": 1.42,
+   "rt60s": 1.04,
+   "fold": "cal",
+   "license": "CC BY 4.0",
+   "attribution": "BUT Speech@FIT Reverb Database, VUT_FIT_L207 (Szöke, Skácel, Mošner, Paliesek & Černocký 2019)",
+   "memberSha256": "49dbf820bfc76a8d0ba93af33d3b5e5cee798b6f62e304c177c1970a8de0dcc8",
+   "sha256": "49dbf820bfc76a8d0ba93af33d3b5e5cee798b6f62e304c177c1970a8de0dcc8"
+  },
+  {
+   "source": "but-reverbdb",
+   "member": "./VUT_FIT_L207/MicID01/SpkID02_20171227_S/01/RIR/IR_sweep_15s_45Hzto22kHz_FS16kHz.v00.wav",
+   "family": "room",
+   "room": "VUT_FIT_L207",
+   "roomKind": "small office",
+   "micDistanceM": 1.15,
+   "rt60s": 1.28,
+   "fold": "test",
+   "license": "CC BY 4.0",
+   "attribution": "BUT Speech@FIT Reverb Database, VUT_FIT_L207 (Szöke, Skácel, Mošner, Paliesek & Černocký 2019)",
+   "memberSha256": "3ff5515f28d021066fdccf748aa846ca6730a253e6535099271fb2d17f1b8c55",
+   "sha256": "3ff5515f28d021066fdccf748aa846ca6730a253e6535099271fb2d17f1b8c55"
+  },
+  {
+   "source": "but-reverbdb",
+   "member": "./VUT_FIT_L207/MicID01/SpkID02_20171229_T/01/RIR/IR_sweep_15s_45Hzto22kHz_FS16kHz.v00.wav",
+   "family": "room",
+   "room": "VUT_FIT_L207",
+   "roomKind": "small office",
+   "micDistanceM": 1.16,
+   "rt60s": 1.29,
+   "fold": "cal",
+   "license": "CC BY 4.0",
+   "attribution": "BUT Speech@FIT Reverb Database, VUT_FIT_L207 (Szöke, Skácel, Mošner, Paliesek & Černocký 2019)",
+   "memberSha256": "d976d28502290651da666e1e66bfec58e06d8b033a3935d103861e22da49ae0b",
+   "sha256": "d976d28502290651da666e1e66bfec58e06d8b033a3935d103861e22da49ae0b"
+  },
+  {
+   "source": "but-reverbdb",
+   "member": "./VUT_FIT_L207/MicID01/SpkID01_20171223_S/01/RIR/IR_sweep_15s_45Hzto22kHz_FS16kHz.v00.wav",
+   "family": "room",
+   "room": "VUT_FIT_L207",
+   "roomKind": "small office",
+   "micDistanceM": 0.89,
+   "rt60s": 1.48,
+   "fold": "test",
+   "license": "CC BY 4.0",
+   "attribution": "BUT Speech@FIT Reverb Database, VUT_FIT_L207 (Szöke, Skácel, Mošner, Paliesek & Černocký 2019)",
+   "memberSha256": "c25966e64da06657470554010332f359fa3e831068b45f96e0c53e7d0ec0a8bf",
+   "sha256": "c25966e64da06657470554010332f359fa3e831068b45f96e0c53e7d0ec0a8bf"
+  },
+  {
+   "source": "but-reverbdb",
+   "member": "./VUT_FIT_L207/MicID01/SpkID01_20171225_T/01/RIR/IR_sweep_15s_45Hzto22kHz_FS16kHz.v00.wav",
+   "family": "room",
+   "room": "VUT_FIT_L207",
+   "roomKind": "small office",
+   "micDistanceM": 0.91,
+   "rt60s": 1.63,
+   "fold": "cal",
+   "license": "CC BY 4.0",
+   "attribution": "BUT Speech@FIT Reverb Database, VUT_FIT_L207 (Szöke, Skácel, Mošner, Paliesek & Černocký 2019)",
+   "memberSha256": "ffce7b47e881d871d85d3fd955d5da769fe7207f760855720e996001c48ad62b",
+   "sha256": "ffce7b47e881d871d85d3fd955d5da769fe7207f760855720e996001c48ad62b"
+  },
+  {
+   "source": "but-reverbdb",
+   "member": "./VUT_FIT_C236/MicID01/SpkID08_20190503_S/01/RIR/IR_sweep_15s_45Hzto22kHz_FS16kHz.v00.wav",
+   "family": "room",
+   "room": "VUT_FIT_C236",
+   "roomKind": "meeting room",
+   "micDistanceM": 1.49,
+   "rt60s": 1.35,
+   "fold": "cal",
+   "license": "CC BY 4.0",
+   "attribution": "BUT Speech@FIT Reverb Database, VUT_FIT_C236 (Szöke, Skácel, Mošner, Paliesek & Černocký 2019)",
+   "memberSha256": "8f6391d8996d73da8c88e2f10da4ab631b6f82eadb532eadca8f496f9512bcbf",
+   "sha256": "8f6391d8996d73da8c88e2f10da4ab631b6f82eadb532eadca8f496f9512bcbf"
+  },
+  {
+   "source": "but-reverbdb",
+   "member": "./VUT_FIT_C236/MicID01/SpkID02_20190503_S/01/RIR/IR_sweep_15s_45Hzto22kHz_FS16kHz.v00.wav",
+   "family": "room",
+   "room": "VUT_FIT_C236",
+   "roomKind": "meeting room",
+   "micDistanceM": 1.16,
+   "rt60s": 1.48,
+   "fold": "test",
+   "license": "CC BY 4.0",
+   "attribution": "BUT Speech@FIT Reverb Database, VUT_FIT_C236 (Szöke, Skácel, Mošner, Paliesek & Černocký 2019)",
+   "memberSha256": "cb7255cc16bf6d12551786dcc83b42b7bcfd645752138e41c937cf504bcd8d85",
+   "sha256": "cb7255cc16bf6d12551786dcc83b42b7bcfd645752138e41c937cf504bcd8d85"
+  }
+ ]
+}

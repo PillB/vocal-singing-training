@@ -954,3 +954,61 @@ with no way out). Both are closed here.
   `lessonsui-5`, with its own CI job; `lessonsui-3` is harmony alone.
 - Not changed here, seen on the way: on a 360×740 phone the sticky
   sub-header hides the cue's first line during step 3, for every result.
+
+## 16. Slow phones: melody memory
+
+**Sing the phrase back (s31).** Two independent reviews and a third check
+of the fixes. The second review found the reviewed patch made the lesson
+worse at 7–9 frames a second with an uneven clock; that is closed here,
+and every number below is measured against that patch on the same
+synthetic singers (melody-memory.js, at SPARSE_GAP and sparseNotes).
+
+- Every count runs on the frames' wall time: at 5 frames a second a frame
+  stands for 0.2 s, so a phrase sung whole is heard whole (the old 0.1 s cap
+  read it as too short to judge), and one frame off the starting note,
+  even one that stands for 0.25 s, never makes a take "early" on its own.
+- Frames too far apart to tell the phrase's notes apart, or a take a note
+  short where frames that far apart may have lost a note (a stray frame, or
+  a stall within a note of the singing), are not judged: the learner hears
+  that the device was too slow, and the level stays.
+- Under about 13 frames a second (median gap over 75 ms) the take is
+  segmented frame by frame. The kit's ±0.12 s smoothing then holds one or
+  two frames, and the median of two is their mean: a note between two real
+  ones. In its place, on those frames:
+  - one frame with no pitch between two with one, or up to 0.45 s of them
+    between two frames on one pitch, does not end a note;
+  - one frame an octave off both neighbours (a detector slip) is folded
+    back;
+  - a note needs two frames, and two are enough: a note that ends in a
+    silence is timed first frame to last, a frame short of how long it
+    sounded, so at 10 a second a detached note on two frames (0.1 s) was
+    dropped where at 7 a second the same two (0.14 s) counted.
+- Measured against the reviewed patch (1,580 takes sung right and 6,624
+  sung wrong per cell; six levels, six phrases, four frame phases):
+  - ±10–20 % uneven: sung right and read as a miss at 8 a second 454 and
+    416 → 0 and 1; at 7 a second ±20 % 206 → 6; at 9, 209 → 1. Sung wrong
+    and passed at 8 a second 80 and 66 → 0 and 1; at 9 ±20 % 55 → 0.
+  - even clock: sung right and missed at 7 a second 56 → 38, at 11 65 →
+    16; sung wrong and passed at 7 a second 11 → 7, at 11 9 → 1.
+  - a learner a fifth faster than the demo, detached, at 10 a second: not
+    judged on 4 of 144 takes → 0, and at 9 a second 29 → 0.
+  - 5–15 % of frames held up 0.15–0.7 s at 8 a second: sung right and
+    missed 96 of 720 → 2.
+  - 20 frames a second and up: no verdict changes.
+- Stated limits (what is still wrong, even clock unless said):
+  - a ±30-cent vibrato sampled 6, 7 or 11 times a second aliases into a
+    step: sung right and missed on 14, 7 and 15 of 144 takes, and sung
+    wrong and passed on 7 of 1,104 at 7 a second;
+  - with one frame in ten unvoiced at 7 a second, 20 of 144 takes sung
+    right miss: the frames lost every frame of a note;
+  - a learner a fifth faster than the demo at 5 frames a second is never
+    judged at level 3 (600 of 600 takes "too slow"), as before;
+  - stalls long enough to swallow a note leave about half the takes
+    unjudged at any frame rate, as before.
+- What the learner hears at 3 frames a second: "the device was too slow to
+  follow", and the level stays; a learner who stays silent hears that they
+  were not heard.
+- Tests: 50 node tests and 22 browser tests, among them about 8 frames a
+  second with gaps of 100 and 150 ms in turn (three phrases sung right:
+  none a miss, none reads a note between two). Mutants MM1 to MM45 and
+  MMB1 to MMB19 are killed.

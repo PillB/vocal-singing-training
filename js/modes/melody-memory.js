@@ -27,9 +27,14 @@
  * the same order every day (that would train recognition of known items).
  *
  * A turn the capture could not hear whole is not judged: a take too short
- * ("unheard"), or a miss after the learner came in under the starting note
- * (frames while the reference sounds are dropped as possible echo, so a
- * phrase begun with it reaches the capture without its start: "early").
+ * ("unheard"); one whose frames came too far apart to tell its notes apart,
+ * or that came out a note short where frames far apart may have lost a note
+ * (a busy phone or a stall: "unheard", `slow`; the lost note may have been
+ * right or wrong, so neither a pass nor a miss stands); or a miss after the
+ * learner came in under the starting note (frames while the reference sounds
+ * are dropped as possible echo, so a phrase begun with it reaches the capture
+ * without its start: "early"). Every count runs on the frames' wall time
+ * (S.stepSec, S.frameSec), and no verdict rests on one frame.
  *
  * The pure decisions sit above the browser guard as VTClassLogic.melodyMemory
  * so tests/node can run them without a page.
@@ -69,6 +74,49 @@
   const EARLY_OFF = 0.6;
   /** Seconds sung before the turn opened that make a missed take "early" (not judged). */
   const EARLY_SEC = 0.25;
+  /**
+   * Frames sung early that it takes before those seconds count, for the
+   * outcome and for the warning. A frame stands for up to S.FRAME_MAX_SEC
+   * (0.25 s, as much as EARLY_SEC): at 4 frames a second, or on the frame
+   * after a 300 ms stall, one analysis window (a detector glitch, a partial of
+   * the piano) would make a miss "early" on its own (review RV58).
+   */
+  const EARLY_FRAMES = 2;
+  /** Seconds sung in step 1, while nothing plays, that bring "Just listen for now". */
+  const LISTEN_SUNG = 0.6;
+  /**
+   * The shortest note, as a share of the phrase's own (`dur`), that a take
+   * must be able to resolve before one a note short is judged: about a
+   * learner a fifth faster than the demo who leaves a fifth of each note
+   * unvoiced (0.8 × 0.8; a consonant, a breath). 0.65 rather than 2/3 keeps
+   * the rule off whole frame rates (at 5 a second a frame is a third of a
+   * level-1 note's 0.6 s exactly).
+   */
+  const NOTE_MIN = 0.65;
+  /** S.segmentNotes drops a note shorter than this (the kit's SEG.minSec, which it does not export). */
+  const SEG_MIN_SEC = 0.12;
+  /**
+   * Semitones a frame may sit from the centre of the note it falls in and
+   * still be that note's: under half the smallest step a phrase takes (a
+   * semitone, which vibrato sampled 0.2 s apart blurs to 0.4–0.6), with room
+   * for the frames' own wobble. A frame further off (a note's only frame, a
+   * note merged into its neighbour) is a stray: a sign a note was lost there.
+   */
+  const STRAY_SEMIS = 0.35;
+  /**
+   * The median gap between frames (s) over which the take is segmented
+   * frame by frame (sparseNotes): under about 13 frames a second. The kit
+   * smooths over 0.12 s on each side, which then holds one or two frames,
+   * and the median of two is their mean: a note invented between two real
+   * ones. With frames 0.1–0.15 s apart and gaps ±10–20 % uneven, a phrase
+   * sung right was a miss in 12–29 % of takes at 7–9 frames a second and
+   * a wrong one passed in up to 1.3 %. 0.075 rather than 0.06: at 14–16 a
+   * second the smoothing still holds three frames and takes out a lone
+   * octave slip.
+   */
+  const SPARSE_GAP = 0.075;
+  /** The longest break with no pitch (s) a note runs through on sparse frames: two frames lost at 6.7 a second and up. */
+  const BRIDGE_SEC = 0.45;
 
   const LEVELS = Object.freeze([
     null,
@@ -264,12 +312,15 @@
   /**
    * One frame { t (s), midi | null } into the capture, unless the reference
    * is sounding (it bleeds into the microphone): those frames are not the
-   * learner's. Returns whether the frame was kept.
+   * learner's. Returns whether the frame was kept. A voiced frame adds the
+   * wall time since the last kept one (S.stepSec, up to S.FRAME_MAX_SEC): at
+   * 5 frames a second a frame stands for 0.2 s, and a cap of 0.1 s counted
+   * a phrase sung whole as too short to judge (review RV58).
    */
   function captureFeed(cap, s, refOn) {
     if (refOn || !s || !finite(s.t)) return false;
     const voiced = finite(s.midi);
-    const dt = cap.prev == null ? 0 : Math.min(0.1, Math.max(0, s.t - cap.prev));
+    const dt = S.stepSec(cap.prev, s.t);
     cap.prev = s.t;
     cap.samples.push({ t: s.t, midi: voiced ? s.midi : null });
     if (voiced) {
@@ -307,6 +358,29 @@
     if (phase === "cue") return finite(cueMidi) && foldDist(midi, cueMidi) > EARLY_OFF;
     return phase === "prep" && !!ev && !ev.startNote && !refOn;
   }
+  /** An early frame (earlyFrame) into step 3's counts: `dt` s (S.frameSec) more, and one frame more. */
+  function earlyAdd(s3, dt) {
+    s3.early = (s3.early || 0) + (finite(dt) && dt > 0 ? dt : 0);
+    s3.earlyN = (s3.earlyN || 0) + 1;
+    return s3;
+  }
+  /** The seconds sung early that count: none until EARLY_FRAMES frames were early. */
+  function earlyCounted(s3) {
+    return s3 && s3.earlyN >= EARLY_FRAMES && finite(s3.early) ? s3.early : 0;
+  }
+  /** Whether to say "Wait for the starting note to end": half of EARLY_SEC counted. */
+  function earlyWarn(s3) {
+    return earlyCounted(s3) >= EARLY_SEC / 2;
+  }
+  /**
+   * Step 1's count of singing (the cue asks for none): `sec` plus the wall
+   * time of this frame (S.frameSec) when it has a pitch and nothing plays;
+   * the piano heard in the microphone is not the learner.
+   */
+  function listenSung(sec, frame, refOn) {
+    const s = finite(sec) ? sec : 0;
+    return frame && frame.sounding && frame.rawFreq && !refOn ? s + S.frameSec(frame) : s;
+  }
   /** A pass or a miss: the outcomes that are judged, move the level and count. */
   function isScored(outcome) {
     return outcome === "pass" || outcome === "miss";
@@ -320,17 +394,168 @@
     if ((outcome === "miss" || outcome === "unheard") && earlySec >= EARLY_SEC) return "early";
     return outcome;
   }
-  /** The result of a turn that was not judged (too little sound). */
-  function notJudged(target) {
-    return { outcome: "unheard", correct: 0, total: Math.max(0, (target || []).length - 1), pairs: [], sung: [], notes: [] };
+  /** The result of a turn that was not judged: too little sound, or (`slow`) frames too far apart to tell its notes apart. */
+  function notJudged(target, slow) {
+    const r = { outcome: "unheard", correct: 0, total: Math.max(0, (target || []).length - 1), pairs: [], sung: [], notes: [] };
+    if (slow) r.slow = true;
+    return r;
   }
 
+  /** The median gap between frames `s` (s), or null under two frames. */
+  function medianGap(s) {
+    const gaps = [];
+    for (let i = 1; i < s.length; i++) gaps.push(s[i].t - s[i - 1].t);
+    return S.median(gaps);
+  }
+  /**
+   * Whether frame i of `s` has no pitch inside a break the note runs
+   * through: one frame between two with a pitch (a detector dropout, a
+   * consonant), or frames up to BRIDGE_SEC across between two on one pitch
+   * (within the kit's 0.6 semitone jump). A phrase never repeats a note, so
+   * two frames on one pitch either side of a break are one note.
+   */
+  function bridged(s, i) {
+    if (finite(s[i].midi)) return false;
+    let a = i - 1;
+    let b = i + 1;
+    while (a >= 0 && !finite(s[a].midi)) a--;
+    while (b < s.length && !finite(s[b].midi)) b++;
+    if (a < 0 || b >= s.length) return false;
+    return b - a === 2 || (s[b].t - s[a].t <= BRIDGE_SEC && Math.abs(s[b].midi - s[a].midi) <= 0.6);
+  }
+  /**
+   * Frame i of `s`, moved by whole octaves next to its neighbours with a
+   * pitch, when it is 9 semitones or more from each (no step of a phrase
+   * is wider than a fifth) and lands within 0.6 of one: a detector's octave
+   * slip on one frame, which the kit's smoothing takes out of dense frames.
+   */
+  function slipFold(s, i) {
+    const f = s[i];
+    const nb = [s[i - 1], s[i + 1]].filter((x) => x && finite(x.midi)).map((x) => x.midi);
+    if (!finite(f.midi) || !nb.length || nb.some((m) => Math.abs(m - f.midi) < 9)) return f;
+    const d = 12 * Math.round((f.midi - nb.reduce((a, b) => a + b, 0) / nb.length) / 12);
+    return d && nb.some((m) => Math.abs(f.midi - d - m) <= 0.6) ? Object.assign({}, f, { midi: f.midi - d }) : f;
+  }
+  /**
+   * The notes of a take whose frames are sparse (SPARSE_GAP): segmented
+   * frame by frame (no smoothing), across breaks with no pitch (bridged),
+   * octave slips folded (slipFold), and only notes heard on two frames or
+   * more, so one frame decides nothing. Under 6.7 frames a second the gap
+   * across one unvoiced frame passes the kit's gapSec (0.15 s), and it
+   * ended a note sung whole; a note of one frame (a scoop, a slip) made a
+   * phrase that forgot its first note pass at 5 a second. At an even 7
+   * frames a second, 3 % of them an octave off lost a note in 15 of 96
+   * takes sung right (1 with the fold); with 10 % of them unvoiced, 16 of
+   * 96 (14 with the bridge: the rest lost every frame of a note). Two frames
+   * are the shortest note here, not the kit's 0.12 s (minSec 0): a note
+   * that ends in a silence is timed from its first frame to its last, a
+   * frame short of how long it sounded, so at 10 a second a detached note
+   * read on two frames (0.1 s) was dropped where at 7 a second the same two
+   * (0.14 s) counted; a learner a fifth faster than the demo, detached,
+   * was then not judged in 31 of 144 takes at 10 a second (none now).
+   */
+  function sparseNotes(s) {
+    const fed = s.filter((f, i) => !bridged(s, i));
+    return S.segmentNotes(fed.map((f, i) => slipFold(fed, i)), { k: 1, minSec: 0 }).filter((n) => n.n >= 2);
+  }
   /** The sung take against the phrase: notes, octave slips repaired, aligned by interval. */
   function judge(target, samples) {
-    const notes = S.repairOctaves(S.segmentNotes(samples || []));
+    const s = samples || [];
+    const g = medianGap(s);
+    const notes = S.repairOctaves(g != null && g > SPARSE_GAP ? sparseNotes(s) : S.segmentNotes(s));
     const sung = notes.map((n) => n.midi);
     const al = S.alignMelody(target, sung, { tolCents: TOL });
     return Object.assign({}, al, { notes, sung, outcome: al.pass ? "pass" : "miss" });
+  }
+  /**
+   * Whether the capture's frames came close enough together to tell notes of
+   * `dur` s apart. The segmenter starts a note on its second sample
+   * (S.segmentNotes, holdSec), so it needs frames at most dur / 2 apart (the
+   * median gap: one stall is not the rate). Further apart, a phrase sung
+   * right reads as a miss and the level drops: at 4 frames a second 3 of 4
+   * level-3 phrases did, at 3 a second every one.
+   */
+  function resolvable(cap, dur) {
+    const g = medianGap((cap && cap.samples) || []);
+    return g == null || g <= dur / 2;
+  }
+  /** Whether one of frames p to q has a pitch off every note the take kept at its time (STRAY_SEMIS, octaves folded). */
+  function strayIn(s, p, q, notes) {
+    for (let i = p; i <= q; i++) {
+      const f = s[i];
+      if (finite(f.midi) && !notes.some((n) => f.t >= n.t0 && f.t <= n.t1 && foldDist(f.midi, n.midi) <= STRAY_SEMIS)) return true;
+    }
+    return false;
+  }
+  /** The time of the first frame with a pitch less `m` s, and of the last plus `m` (null: no frame had one). */
+  function sungSpan(s, m) {
+    const sung = s.filter((f) => finite(f.midi));
+    return sung.length ? { a: sung[0].t - m, b: sung[sung.length - 1].t + m } : null;
+  }
+  /**
+   * Whether the gap before frame p is longer than a note of `v` s and meets
+   * the singing's `span` (sungSpan, widened by one such note). Counted
+   * anywhere, a stall in the silence before the learner began, or in the
+   * 1.5 s after the last note, left a wrong take a note short not judged:
+   * with 5–15 % of frames held up 0.15–0.7 s, up to 7 % more of the wrong
+   * takes (2 % at 60 frames a second). Not widened, a stall just after a
+   * breath that held a whole last note lost it unseen: a phrase sung right
+   * read as a miss in up to 11 of 720 takes (30 a second, stalls 0.3–0.7 s).
+   */
+  function stallIn(s, p, v, span) {
+    return !!span && s[p].t - s[p - 1].t > v && s[p - 1].t <= span.b && s[p].t >= span.a;
+  }
+  /**
+   * Whether a note the learner sang may have been lost between the capture's
+   * frames, for a note as short as NOTE_MIN of the phrase's `dur`, given the
+   * `notes` the take kept (none: every frame with a pitch is a stray). The
+   * segmenter keeps a note that ends in silence only when its frames span
+   * SEG_MIN_SEC (one that runs into the next note, 0.08 s; one frame spans
+   * nothing), so a note may be lost where it fits between frame p − 1 and
+   * frame q + 1 with the frames inside it, p to q, less than SEG_MIN_SEC
+   * apart: frames a third of a note apart (one frame in it), a few frames
+   * after a stall. On sparse frames a note needs two (sparseNotes), and
+   * frames under SEG_MIN_SEC apart still bound where one may hide: two
+   * frames kept as a note are on it, not strays. It was, if the learner was
+   * heard there off the notes kept (a stray frame), or if no frame fell in
+   * it at all (a stall longer than the note, within the singing: stallIn).
+   * A learner who left a note out leaves no stray, and is judged.
+   */
+  function holeIn(cap, dur, notes) {
+    const s = (cap && cap.samples) || [];
+    const v = NOTE_MIN * dur;
+    const kept = notes || [];
+    const span = sungSpan(s, v);
+    let q = 0;
+    for (let p = 1; p < s.length; p++) {
+      if (stallIn(s, p, v, span)) return true;
+      q = Math.max(q, p);
+      while (q + 1 < s.length && s[q + 1].t - s[p].t < SEG_MIN_SEC) q++;
+      if (q + 1 < s.length && s[q + 1].t - s[p - 1].t > v && strayIn(s, p, q, kept)) return true;
+    }
+    return false;
+  }
+  /**
+   * A turn's result from its capture's verdict: judged on "score", unless
+   * its frames could not tell the phrase's notes apart (resolvable), or the
+   * take came out a note short (or more) where a note may have been lost
+   * between frames (holeIn). Those are not judged (`slow`). A miss a note
+   * short is not judged where a stray frame (or a gap longer than a note)
+   * shows a note was lost: that note may have been sung right, and the miss
+   * would drop the level of a learner who sang the phrase whole; a learner
+   * who forgot a note leaves no stray, and misses as at any rate. A pass a
+   * note short is not judged wherever a note could have been lost, stray or
+   * not: the missing note may have been the wrong one, and vibrato sampled
+   * that sparsely can read a wrong step as a right one (the pass rests on
+   * 4 of 5 steps). A take not heard whole on frames too far apart says so
+   * too (`slow`); silence does not.
+   */
+  function takeResult(target, cap, verdict, dur) {
+    if (verdict !== "score") return notJudged(target, !!cap && cap.sound > 0 && !resolvable(cap, dur));
+    if (!resolvable(cap, dur)) return notJudged(target, true);
+    const r = judge(target, cap.samples);
+    if (r.sung.length >= (target || []).length) return r;
+    return holeIn(cap, dur, r.outcome === "pass" ? [] : r.notes) ? notJudged(target, true) : r;
   }
   /** Each interval of the phrase: { semis, ok, sung (semitones, rounded) | null, si (sung interval index) | null }. */
   function intervalMarks(target, res) {
@@ -404,6 +629,13 @@
     END_SILENCE,
     EARLY_OFF,
     EARLY_SEC,
+    EARLY_FRAMES,
+    LISTEN_SUNG,
+    NOTE_MIN,
+    SEG_MIN_SEC,
+    STRAY_SEMIS,
+    SPARSE_GAP,
+    BRIDGE_SEC,
     levelOf,
     degSemis,
     phrase,
@@ -421,10 +653,17 @@
     captureVerdict,
     foldDist,
     earlyFrame,
+    earlyAdd,
+    earlyCounted,
+    earlyWarn,
+    listenSung,
     isScored,
     outcomeOf,
     notJudged,
     judge,
+    resolvable,
+    holeIn,
+    takeResult,
     intervalMarks,
     keyShift,
     advance,
@@ -524,9 +763,13 @@
     );
   }
 
-  /** The words for a turn that was not judged: too little heard, or begun under the starting note. */
+  /** The words for a turn that was not judged: too little heard, frames too far apart, or begun under the starting note. */
   function unjudgedWords(last) {
-    if (last.r.outcome !== "early") return L("No te oí lo bastante: la escuchas otra vez.", "I didn't hear enough: you'll hear it again.");
+    if (last.r.outcome !== "early") {
+      return last.r.slow
+        ? L("El dispositivo iba demasiado lento para seguir las notas: no cuenta. Cierra otras apps; la escuchas otra vez.", "The device was too slow to follow the notes: not counted. Close other apps; you'll hear it again.")
+        : L("No te oí lo bastante: la escuchas otra vez.", "I didn't hear enough: you'll hear it again.");
+    }
     return last.ph.startNote
       ? L("Empezaste antes de que acabara la nota de partida: no cuenta. Escúchala otra vez y canta cuando acabe.", "You came in before the starting note ended: not counted. Hear it again and sing when it ends.")
       : L("Empezaste antes de tu turno: no cuenta. Escúchala otra vez y espera a «Tu turno».", "You started before your turn: not counted. Hear it again and wait for “Your turn”.");
@@ -550,7 +793,7 @@
     const ps = K.planState(st.stepPlan);
     if (st.playFail) return L("No sonó la demo: toca «Escuchar otra vez».", "The demo did not sound: tap “Listen again”.");
     if (ps === "cut" || st.planCut) return L("La demo se cortó: toca «Escuchar otra vez».", "The demo was cut: tap “Listen again”.");
-    if (st.sungInListen >= 0.6) return L("Solo escucha por ahora: cantas en el paso siguiente.", "Just listen for now: you sing in the next step.");
+    if (st.sungInListen >= M.LISTEN_SUNG) return L("Solo escucha por ahora: cantas en el paso siguiente.", "Just listen for now: you sing in the next step.");
     return st.ph && st.ph.guide
       ? L("La frase suena 3 veces. Síguela por dentro, sin cantar.", "The phrase plays 3 times. Follow it in your head, without singing.")
       : L("La frase suena 3 veces. Ya no se muestra: apréndela de oído.", "The phrase plays 3 times. It is no longer shown: learn it by ear.");
@@ -572,7 +815,7 @@
     const s3 = st.s3;
     // "ready": the note has ended and its echo is dying away, the turn opens next
     if (s3.phase === "cue" || (s3.phase === "ready" && st.ph.startNote)) {
-      return s3.early >= M.EARLY_SEC / 2
+      return M.earlyWarn(s3)
         ? L("Espera a que acabe la nota de partida.", "Wait for the starting note to end.")
         : L("Escucha la nota de partida; canta cuando acabe.", "Hear the starting note; sing when it ends.");
     }
@@ -846,7 +1089,7 @@
     _listenFrame(frame) {
       const st = this.state;
       K.bleedFeed(st, frame);
-      if (frame && frame.sounding && frame.rawFreq && !K.refSounding()) st.sungInListen += S.frameSec(frame);
+      st.sungInListen = M.listenSung(st.sungInListen, frame, K.refSounding());
       if (this._demoEnded()) return "next";
       this._follow(frame, "listen");
     },
@@ -887,7 +1130,7 @@
     _soloEnter() {
       const st = this.state;
       const ev = M.soloEvents(st.ph, st.tonic);
-      st.s3 = { phase: "prep", ev, cap: null, hum: 0, early: 0, left: 0, until: 0 };
+      st.s3 = { phase: "prep", ev, cap: null, hum: 0, early: 0, earlyN: 0, left: 0, until: 0 };
       this._guide(false);
       this._play(ev.events);
     },
@@ -936,7 +1179,7 @@
       const refOn = K.refSounding();
       const dt = S.frameSec(frame);
       if (s3.phase === "wait" && midi != null && !refOn) s3.hum += dt;
-      if (M.earlyFrame(s3.phase, s3.ev, midi, st.target[0], refOn)) s3.early += dt;
+      if (M.earlyFrame(s3.phase, s3.ev, midi, st.target[0], refOn)) M.earlyAdd(s3, dt);
     },
     _openSing(now) {
       const st = this.state;
@@ -951,8 +1194,8 @@
       M.captureFeed(cap, { t: s.t, midi: s.sounding ? s.midi : null }, K.refSounding());
       const v = M.captureVerdict(cap, now / 1000);
       if (v === "listen") return;
-      const r = v === "score" ? M.judge(st.target, cap.samples) : M.notJudged(st.target);
-      r.outcome = M.outcomeOf(r.outcome, s3.early);
+      const r = M.takeResult(st.target, cap, v, st.ph.dur);
+      r.outcome = M.outcomeOf(r.outcome, M.earlyCounted(s3));
       this._settle(r, now);
     },
     /** A result: the staircase moves (or not), the counts change, the picture marks the steps that matched. */

@@ -2152,6 +2152,25 @@ and vowel together were estimated at 25.2 of 25 minutes). Simulated drift:
 even and ±15–30 % jittered clocks, vibrato at and near the frame rate,
 glitch frames and notes found 80 ms early, in the node sweeps.
 
+## 2026-12-14 — Slow phones: melody memory segmented frame by frame
+
+Third lesson of the slow-phone follow-up (docs/65 section 16), after twang
+(#83) and harmony (#103). Alternatives compared under about 13 frames a
+second: keep the kit's ±0.12 s smoothing (rejected by the second review:
+it holds one or two frames there, and the median of two is their mean, a
+note between two real ones; at 8 frames a second on an uneven clock 454 of
+1,580 takes sung right read as a miss); demand three frames a note
+(rejected: at 10 a second it drops detached notes a fast phone keeps);
+segment frame by frame, a note on two frames, one gap frame or an octave
+slip mended (chosen). Root causes observed: counts ran on the engine's
+capped step, not wall time; smoothing averaged two frames into a third
+pitch; a note ending in a silence was timed a frame short, so the same two
+frames counted at 7 a second and not at 10. Shared paths: none outside
+melody-memory.js, its tests, voices and mutants. Simulated drift: even and
+±10–20 % jittered clocks, held-up frames (5–15 % for 0.15–0.7 s), detector
+octave slips and a learner a fifth faster than the demo, in the node
+sweeps; 20 frames a second and up change no verdict.
+
 ## 2026-12-14 — The held English page is judged by its states, not by a frame count
 
 Source: main at eb55f1a. Main's push run on f939e26 (47933256330, 7 Dec)

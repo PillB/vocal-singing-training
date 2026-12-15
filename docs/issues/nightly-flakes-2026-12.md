@@ -399,6 +399,38 @@ one on macOS, beside the merge train's gates (runs 49429586821, 49429586834, 494
 - Source drift, simulated: if GitHub filtered pushes by the branch's own commits, the push trigger would be safe
   again; nothing here depends on that, and MW1 and MW2 keep it from coming back unseen.
 - Runs already queued on other branches were left to their owners and the merge-train thread.
+### 14. WebKit: a Stop that did not stop the take (practice-hidden-time.spec.js:618), and a glide that stalls
+
+Raised by the audit thread from PR #101's run 49307902158 (safari-audio, 69994f3): "Empezar instead of a
+rating, the take sung and stopped, then rated" stayed live after `stopTake`. Its trace: after
+`page.clock.fastForward(20000)` the app glides the page to the rating card (`revealRating`, a smooth
+`scrollBy`); Playwright's click on Stop logged "element is not stable", retried, read the button still
+and pressed at (181, 288). The input snapshot has the page at scrollTop 359, its maximum, and the
+screencast (800×450 frames of the 1280×720 page, scale 0.625) shows Stop at y ≈ 288 in page pixels and
+nothing moving from 150 ms before the press to 25 ms after it. So the trace shows a press on Stop at
+rest that never stopped the take (`stopPractice` has no early return). **Why is not explained yet.**
+
+Separately, a race in the same steps is shown. A probe on WebKit (scrollY and Stop's top read from Node
+every 15 ms after the fast-forward) saw the glide go 0, 128, 313, 313, 313, 350, 353 px: it held 313 for
+some 55 ms, three equal reads, and went on. A stillness check (Playwright's two frames, or
+`holdsStill`'s three reads 20 ms apart) can pass inside such a stall and the page move before the
+press. Not reproduced as a failure here (60 of 60 green under load).
+
+- `clickAtRest` now ends any smooth scroll still in flight once the page reads still: an instant scroll
+  of the document to where it is. CSSOM View has a new scroll abort the box's smooth scroll first;
+  checked on both engines here (a glide to 3000 stopped at 71 on Chromium and at 1414 on WebKit, and
+  ran to 3000 without it). On a page at rest it moves nothing.
+- `stopTake` in practice-hidden-time.spec.js presses Stop with `clickAtRest`: hardening against the
+  shown stall, not a claimed fix of run 49307902158.
+- tests/click-at-rest.spec.js starts a glide inside the helper's last read, with the button on screen
+  before and after it: stopped short of 400, pressed where the page rests (red without the abort on
+  both engines, 4 of 4); its control lets the same glide run to 400. Mutant CL9.
+- Target `stop-after-fast-forward-webkit` in qa/flake/targets.json, 50 runs on safari-audio's runner,
+  first on the old `stopTake` as the control. If the control does not reproduce the miss, 50 green runs
+  with the change say nothing about it, and the miss stays open here.
+- Trade-off: the helper leaves the page where a stalled glide stood, not where the app was taking it
+  (313, not 353, in the probe). A learner presses what they see; a later assertion on the scroll
+  position after such a click would read the stopped place.
 
 ## Round log: merging main and binding the tiers (2026-12-14)
 

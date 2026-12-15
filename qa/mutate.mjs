@@ -1374,15 +1374,20 @@ export const MUTANTS = {
     ["MC15 a sound request outlives Stop piano: Loop, Play once and an option changed during a take play after it", "js/app.js", "return () => gen === state.practiceGen && state.exercise === ex && pianoStop === window.VTPiano?._stopGen;", "return () => gen === state.practiceGen && state.exercise === ex;", "orphan"],
     ["MC16 a take replaced while its fallback or recovery waited reads the next take's piano as its own sound", "js/app.js", "    // Replaced while the fallback or the recovery waited: the piano sounding now is the next take's\n    if (!current()) return false;\n", "", "orphan"],
     ["MC17 a Start answered after a Stop stops the piano again, cutting what the learner played since", "js/app.js", "if (pianoStop === VTPiano._stopGen) VTPiano.stopAll();", "VTPiano.stopAll();", "orphan"],
+    // Two layers guard a take's loop that waits for the room's check from a Stop during it: the take's ticket after
+    // the check, and the piano's Stop count inside it. Either alone keeps the stopped page silent; the test that
+    // presses Stop during the check (with an option held) is the one that sees both gone.
+    ["MC18 the take's loop that waited for the room's check plays after the take's Stop", "js/app.js", "      if (!current() || turns === null) return;\n", "      if (turns === null) return;\n", "orphan", [{ file: "js/app.js", from: "    const outrun = () => stopped() || mine !== state.loopAsks;\n", to: "    const outrun = () => mine !== state.loopAsks;\n" }]],
     ["MB1 a resume that timed out tells the learner a permission prompt is still open", "js/app.js", "if ([\"interrupted\", \"AudioResumeTimeout\"].includes(name))", "if (name === \"interrupted\")", "micmsg"],
     ["MB2 a microphone that ended during Start is called blocked, not disconnected", "js/app.js", "|MediaStreamSource|ended while Start built/i", "|MediaStreamSource/i", "micmsg"],
     ["MB3 an error handed to the notice is read as what keeps running (a resume that timed out reads as blocked)", "js/app.js", "return typeof why === \"string\" || (!!why && typeof why === \"object\" && (\"name\" in why || \"message\" in why));", "return typeof why === \"string\";", "micmsg"],
     ["MB4 no device reads as a refused microphone again", "js/app.js", "    if (isMicMissing(name)) return `mic.missing.${generic}`;\n", "", "micguide"]
-  ].map(([name, file, from, to, area]) => ({
+  ].map(([name, file, from, to, area, also]) => ({
     name,
     file,
     from,
     to,
+    ...(also ? { also } : {}),
     cmd: [...PIANO_SPEC.slice(0, 3), ...CONTROL_SPECS[area], "--project=chromium", "--workers=2", "--reporter=dot"]
   })),
   // The open piano and the sticky stage (production-contracts "expanded piano").

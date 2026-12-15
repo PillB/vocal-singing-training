@@ -469,6 +469,38 @@ the change, not a flake (rerun alone, same result):
   banner the app had no reason to keep, and a race moved, not removed);
   making Start's ask leave a hand-raised banner alone (a product change
   to suit a test, and it would keep a stale banner over a running piano).
+- **"A piano option changed just before Stop… leaves the stopped page
+  silent" failed on mobile-safari twice** (main's push run 49475868475 on
+  `15ca726e`, and group 7's gate on `1f405086`, run 49483884969): played
+  `["chords prog1"]` and one chord change where none were expected. The
+  trace says when: Playwright's click on Stop waited 1.7 s for the button
+  to be stable on a busy WebKit page, and the room's check ended inside
+  that wait. The take's own loop, which waits for the check, started then
+  with the room clear, 0.4 s before the Stop landed (the turns lane shows
+  in the frame before the click). The test had marked "after the Stop" a
+  step before the click, so it counted that loop as played after it. At
+  the end nothing sounded: no loop, no voices. The option held on the
+  session, released after the Stop, played nothing. Reproduced on
+  Chromium by holding the click back 2 s: CI's exact result, 3 of 3, with
+  the loop asked for 370 ms before the Stop. So the fault is the test's;
+  the product did what a learner should hear, the take's loop until Stop
+  and silence after it. Fix: "after the Stop" now starts at the Stop's
+  click (a capture listener), and the test is two. With the loop playing:
+  the room heard, the loop sounding, an option changed on a held session,
+  then Stop. During the room's check: from the page, 100 ms into the
+  check, an option on a held session and then Stop, so no wait of the
+  runner can let the check end first (its control: the Stop lands while
+  the room is being checked). 10 of 10, and 6 of 6 with the page's CPU
+  slowed ×16 and ×30. MC10 (the option played after the
+  Stop) turns both red. A take's loop waiting for the check has two
+  guards against a Stop during it, the take's ticket after the check and
+  the piano's Stop count inside it; each alone keeps the page silent, so
+  MC18 removes both (`also`), and only the during-check test turns red
+  (the loop sounds on the stopped page, 96 voices). Routes rejected:
+  waiting longer before Stop (a race moved, not removed); taking the
+  option's loop ticket before its held session resumes, so the take's
+  loop yields to it (a product change: while the session is held, the
+  take would play no loop at all, and none if the resume fails).
 - **The pitch picture scored the piano** (found by Codex reviewing #111,
   traced by the score-integrity thread). `pianoTakenOut` handed the picture
   frames with no pitch, but `pushFrame` scores the engine's own reading

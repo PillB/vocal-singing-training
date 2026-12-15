@@ -6677,6 +6677,18 @@
       state.rate.end = null;
     }
     paintTakeSummary(null);
+    paintRestNote("");
+  }
+
+  /**
+   * The rest suggestion after a long stretch of voice (js/voice-use.js), kept on the card: its toast can come at
+   * the Stop, where the take's own summary toast replaces it within the same moment. A new take clears it.
+   */
+  function paintRestNote(text) {
+    const el = $("#rate-rest");
+    if (!el) return;
+    el.hidden = !text;
+    el.textContent = text || "";
   }
 
   /** The take's measured summary under the time, in the language it was measured in. */
@@ -13988,6 +14000,7 @@
     window.addEventListener("vt:storage-unsaved", say);
     if (window.VTStorage?.isUnsaved?.()) say();
     window.addEventListener("vt:class-rest", onClassRest);
+    window.addEventListener("vt:voice-rest", (e) => paintRestNote(e.detail?.text || ""));
   }
 
   document.addEventListener("DOMContentLoaded", init);

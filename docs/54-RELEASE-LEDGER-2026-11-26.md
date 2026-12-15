@@ -1,5 +1,26 @@
 # Release ledger — 2026-11-26
 
+## Pitch check: a pattern note's vibrato fitted out — 2026-12-15
+
+Branch `claude/project-thread-ujyu0f`, from main `4b3ed34`. Found by group 6's
+gate (run 49461408840, browser (5)); group 6 does not touch the check. Design
+record: [docs/74](74-PITCH-CHECK.md) section 3, section 8 (14) and section 11
+(round 6). Not deployed; the PR joins the merge train after #110.
+
+| Field | Entry |
+| --- | --- |
+| Screen / mode | The pitch check's pattern notes; s9, the scale steps and hum targets (the same `measureNote`). No screen changes. |
+| Evidence | `tests/pitch-check.spec.js`: a note sung 60 c off stored at 63.3 c (3 c bound). The trace's record: frames 26 ms on average, `slowShare` 0, 522 ms voiced, 5 c spread. |
+| Impact | On a busy or janky device a pattern note's stored cents carried up to 5 c of vibrato phase error at ±10 c, and up to 22 c at ±100 c on any device. |
+| Root cause | A pattern note's centre was the plain mean of its central half, about 1.4 cycles of a 5.5 Hz vibrato: off by up to A·\|sin(πfT)\|/(πfT) by phase, more when uneven frames bunch the readings at one phase. |
+| Fix | `shortCentre` in `js/pitch-check.js`: the least-squares centre of a sinusoid fitted through the readings at their frame times, for the best rate in 3.5–9 Hz; the plain mean when the best rate is at an edge of that range or there are under 6 readings. |
+| Rejected routes | Loosening the test to 5 c or requiring 60 frames a second in its precondition (the product would keep the error); weighting readings by frame time (12 % → 7 % of draws over 3 c); the central half by time (no better on vibrato). |
+| Failed hypotheses | The next note's onset leaking into the note under CI load: the record's full 522 ms voiced and 5 c spread rule it out. |
+| Tests | `tests/node/pitch-check-short-notes.test.mjs` (4; red on main: 54 of 1200 notes over 3 c, a ±100 c vibrato 22 c off). The spec's 3 c test under two CPU burners and four workers, alternating: main over 3 c in 3 of 19 verified runs, the fix in 0 of 33. `npm run test:core` 3473 pass, 0 fail; lint pass; pitch-check and pitch-notes specs 10 of 10. |
+| Negative controls | PK32 (the plain mean), PK33 (a fit at the edge of the range taken), PK34 (a fit on 4 readings), PK35 (readings timed at the middle of their frame): killed; set `pitchcheck` 32 of 32 killed. |
+| Trade-offs | Noise with no vibrato: the centre's random error 1–3 % larger; the synthetic retest's MDC95 17.5 → 17.6 c (the app keeps 18). A check stored before and one after are compared as they are (up to about 3 c of mean error for a ±50 c vibrato, under the MDC). |
+| Remaining gate | A note whose pitch drifts across it, read on uneven frames, can still be 4 c off (the central half is chosen by count). Validity still needs Pablo's pilot. |
+
 ## Unaided pitch check and uncensored pitch notes — 2026-12-07
 
 Branch `claude/project-thread-ujyu0f` (thread 7 of the 2026-12-07 plan), from

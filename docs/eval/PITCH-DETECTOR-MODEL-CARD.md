@@ -535,6 +535,12 @@ either side of it.)
   learners are mostly untrained Spanish speakers on phones. Andrew Ng's rule
   applies: the dev set must look like deployment. A consented set of learner
   recordings with corrected F0 is the next step.
+- **No held-out data.** The December changes were found with this benchmark
+  and measured on the same 40 recordings, so their gains are tuning-set
+  numbers: tuning and reporting on one set flatters the tuned detector, as
+  picking a voicing threshold on it does. A split by singer, or a second
+  corpus nobody tuned on, would say whether they generalise
+  ([docs/78-TOP-LAB-REVIEW.md](../78-TOP-LAB-REVIEW.md) §4).
 - **Noise and rooms are mixed, not recorded.** The noise sweep is
   synthetic (white and pink), and so are the devices and rooms under
   "Devices and rooms" (filters, a codec, a decaying noise tail, a gain

@@ -16,6 +16,11 @@
  *   vowelBridgeStay    never opens: the I goes on and gets 10 dB louder
  *   vowelBridgeJump    opens cleanly but the pitch drops 60¢ with the A
  *                      ("the pitch dropping as the mouth opens")
+ *   vowelBridgeSharp20 opens cleanly, the whole breath 20¢ sharp (in tune at
+ *                      60 fps; not judged under 10 frames a second)
+ *   vowelBridgeSharpMid the same on the second note only: the first and
+ *                      third on the note (one breath of three not judged
+ *                      under 10 frames a second)
  *   vowelBridgeBleed   never sings; the app's piano is wired into the
  *                      microphone (a phone speaker with no headphones)
  */
@@ -69,8 +74,9 @@
   }
 
   /** One breath on the singer's own clock: I, open to A at 1.2 s over 0.25 s, off at 2.9 s. */
-  function breath(h, set, midi, o) {
-    const f = hz(midi) * Math.pow(2, o.cents / 1200);
+  function breath(h, set, midi, o, idx) {
+    const cents = o.centsByNote ? o.centsByNote[idx] || 0 : o.cents;
+    const f = hz(midi) * Math.pow(2, cents / 1200);
     set("I", 0.02);
     h.setPitch(f, 0.03);
     h.voiceOn(o.gain, 0.05);
@@ -128,7 +134,7 @@
         if (mem.pass === pass && mem.idx === pass.idx) return undefined;
         mem.pass = pass;
         mem.idx = pass.idx;
-        breath(h, set, pass.rep.midi, o);
+        breath(h, set, pass.rep.midi, o, pass.idx);
         return undefined;
       });
     };
@@ -138,6 +144,9 @@
   V.define("vowelBridgeLoud", singer({ stepDb: 12, gain: 0.12 }));
   V.define("vowelBridgeStay", singer({ stay: true, stepDb: 10, gain: 0.12 }));
   V.define("vowelBridgeJump", singer({ blip: -60 }));
+  // In tune at 60 fps (20¢ sharp); under 10 frames a second "on the note" needs 25¢ inside the line: not judged
+  V.define("vowelBridgeSharp20", singer({ cents: 20 }));
+  V.define("vowelBridgeSharpMid", singer({ centsByNote: [0, 20, 0] }));
 
   V.define("vowelBridgeBleed", (h) => {
     h.voiceOff(0.01);

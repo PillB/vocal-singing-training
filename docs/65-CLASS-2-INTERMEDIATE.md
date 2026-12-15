@@ -1060,3 +1060,68 @@ every frame phase. That is closed here (chord-hold.js, header and verdict).
   through the real engine (not measured; the cue and rows name the
   device). Mutants CH1 to CH37 and CHB1 to CHB20 are killed; CH36 and CH37
   pin the 1.5 typical gaps and the median gap.
+
+## 18. Slow phones: I to A
+
+**Open the vowel from I to A (s34).** Two independent reviews and a third
+check of the fixes. The second review held back two things: a right singer
+with a short A got a measured miss on a slow phone, and a vibrato locked to
+the frame rate was claimed never to read clean. A stall probe found a third:
+a stall of about a second at the I's start made right singers read "didn't
+open", and an end too thin to read blamed the microphone. All three are
+closed or stated here.
+
+- A breath counts wall time between its frames, never the engine's 50 ms
+  capped step: at 5 frames a second a 3 s breath is about 3 s, not 0.75 s.
+  A reading window whose own seconds hold under three frames takes the
+  three readings nearest it, within 1 s. Frames over 0.25 s apart on
+  average, or a window that cannot be filled, leave the breath unjudged
+  ("slow"), never "too short".
+- A short A (0.3 to 0.7 s after the glide): when the breath ends before a
+  thin run or window fills, the breath is not judged. At 20 to 60 frames a
+  second it is clean, as before.
+- Stalls: an onset that ends a stall longer than 0.6 s is a blind start
+  (the I may lie in the gap), and a voice last heard before such a stall a
+  blind end (the A may lie in it). Neither is judged. An end whose own
+  frames opened where the stretched three readings did not, and an end too
+  thin to fill, are the device's ("slow"), never the microphone's words.
+  Over 21,504 stalled takes (4 to 60 frames a second, an I of 0.8 to
+  1.5 s), none is now a measured miss; before, a stall ending just before
+  the I's end read "didn't open" on 51 to 84 of 84 takes.
+- What the learner hears: "this device stalled or read the microphone too
+  few times a second during this breath to judge the opening". When no
+  breath of a pass could be judged for that reason, the pass line and the
+  summary blame the device; otherwise the count adds "(N sin juzgar)".
+- Under 12.5 frames a second a pitch call that sparse frames could flip is
+  not made ("unsteady"), and under 10 a voice more than 15 cents off centre
+  is not credited "on the note". Each own-frame call (before, across and
+  after the change) stands on its own, and needs two frames over its line.
+- Stated limits, measured in the node sweeps (vowel-bridge.js, CFG):
+  - a vibrato locked to the frame rate (5 Hz at 5 a second) is read at one
+    phase, an offset no sampling can see: on even frames a voice up to
+    15 + E cents off under a ±E cent vibrato can read on the note (45 to
+    60 cents off under ±40 to 60: up to 29 of 84 takes clean; at 4.9 or
+    5.1 Hz, 5 to 14), and a right singer with ±50 cents reads off the note
+    on 18 of 42 (±60 to 70: 26). Uneven frames, a busy phone's, break the
+    lock (none);
+  - the cost of not judging, never a miss: a ±20 cent vibrato is credited
+    on 0 to 4 of 42 takes at 8 to 12 frames a second, ±25 to 40 on none
+    from 4 to 12 (all 42 from 14 up); a steady voice 16 to 25 cents off on
+    none at 4 to 8;
+  - between 13 and 18 frames a second a voice 45 cents off under ±25 cents
+    reads clean on up to 14 of 84 takes (none at 20 and 60; 10 and 4 of 84
+    at 24 and 30, as before);
+  - a break of 0.15 to 0.28 s at the change ends the breath on some takes
+    and the I alone reads "didn't open" (uneven frames at 5 to 8 a second,
+    72 takes: 3, 7, 18 and 29 for 0.15, 0.2, 0.25 and 0.28 s);
+  - an I of only 0.15 to 0.25 s at 4 to 8 frames a second reads "didn't
+    open" on up to 14 of 28 takes where 60 a second reads clean (the lesson
+    asks for an I of about a second);
+  - a 0.3 s sag can fall inside one long step: on a long-tailed clock at 5
+    frames a second it reads clean on 3 of 24 takes.
+- Tests: 45 node tests and 20 browser tests, among them a singer 20 cents
+  sharp at 5 frames a second (in tune at the engine's rate): not judged,
+  the cue and the summary blame the device, and Stop writes nothing.
+  Mutants VB1 to VB69 and VBB16 to VBB23 are killed.
+- Mutation sets: vowel bridge runs in `lessonsui-5`, a CI job of its own
+  (section 15).

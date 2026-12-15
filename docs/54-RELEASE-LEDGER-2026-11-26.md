@@ -2259,6 +2259,27 @@ frames a second, ±30 % jitter, dropped frames, one long task a second of
 0.05–0.25 s, frames in pairs and uneven 150/280 ms frames, in the node
 sweeps; 0 of 9,000 steady and jittered rounds differ from before.
 
+## 2026-12-14 — Slow phones: I to A, stalls and short vowels are the device's
+
+Fifth lesson of the slow-phone follow-up (docs/65 section 18). Alternatives
+compared for a stall at a breath's start or end: read the frames seen
+after it as the breath (rejected: the I may lie in the gap, and right
+singers read "didn't open" on 51–84 of 84 takes at 5–60 frames a second);
+widen every window to the stall (rejected: an uneven clock's ordinary
+long steps, 0.53 s at 4 a second, would leave most breaths unjudged); call
+a breath whose onset ends a stall over 0.6 s, or whose voice was last heard
+before one, not judged (chosen: an I of 0.7 s and more stays safe; a skewed
+clock's tail passes the line on 1–4 % of onsets at 4–5 a second). Root
+causes observed: counts ran on the engine's capped step; a thin run near a
+breath's end fell back to "too short", a measured miss; an end too thin to
+fill read "unread", whose words blame the microphone; a locked vibrato
+was claimed never to read clean. Shared paths: none outside
+vowel-bridge.js, its tests, voices and mutants. Simulated drift: even,
+skewed and long-tailed clocks at 4–60 frames a second, 21,504 stalled
+takes, short As and Is, vibrato at and near the frame rate, sags inside
+one long step, in the node sweeps; 20 frames a second and up change no
+verdict.
+
 ## 2026-12-14 — The held English page is judged by its states, not by a frame count
 
 Source: main at eb55f1a. Main's push run on f939e26 (47933256330, 7 Dec)

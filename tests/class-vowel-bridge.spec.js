@@ -26,6 +26,14 @@
  *     English result rows
  *   - English in the Spanish lesson (and Spanish in the English one); a phone
  *     at 360 px or 740×360 scrolling sideways, buttons under 44 px
+ *   - a busy phone (5 frames a second): a clean breath counted from the
+ *     engine's 50 ms-capped dtMs (0.7 s of 2.9) and reset as a false start, or
+ *     read through windows too short for three frames; and, the other way, a
+ *     wrong singer (louder, never open) credited there
+ *   - frames that come unevenly (seeded, right-skewed or long-tailed, mean 8 a
+ *     second): a clean breath left 'short' or unread by windows with under
+ *     three readings, a breath not judged (a gap over 300 ms) written as
+ *     read, or a pushed A credited there
  * Screenshots of each step and the result go to qa/screenshots/class-vowel-bridge-*.png.
  */
 const { test, expect } = require("@playwright/test");
@@ -34,6 +42,7 @@ const path = require("path");
 const { boot, openExercise, startPractice, stopPractice } = require("./helpers/e2e");
 const { useVoice, playVoice } = require("./helpers/voice");
 const { tapFloorLimit } = require("./helpers/tap-floor");
+const { useFrameRate, frameRateSeen } = require("./helpers/frame-rate");
 
 const SHOTS = path.join(__dirname, "..", "qa", "screenshots");
 const ID = "s34-i-to-a";
@@ -88,8 +97,51 @@ async function metric(page, name) {
   }, name);
 }
 
+/**
+ * A busy phone whose frames come unevenly: each animation frame waits a delay
+ * drawn, from a seeded generator, around `meanMs`. "skew" is right-skewed
+ * (0.4 of the mean plus an exponential tail: most frames come early, a few
+ * very late); "longtail" is 85% at 0.8 of the mean and 15% at 2.13 of it.
+ * The phone a learner holds draws frames like this when other work competes,
+ * not on a metronome (useFrameRate draws them evenly).
+ */
+async function useUnevenFrames(page, { meanMs, kind, seed }) {
+  await page.addInitScript(([m, k, sd]) => {
+    let s = sd >>> 0 || 1;
+    const r = () => (s = (s * 1664525 + 1013904223) >>> 0) / 4294967296;
+    const draw = () => (k === "skew" ? m * (0.4 - 0.6 * Math.log(1 - r())) : r() < 0.85 ? m * 0.8 : m * 2.133);
+    window.requestAnimationFrame = (cb) => setTimeout(() => cb(performance.now()), draw());
+    window.cancelAnimationFrame = (id) => clearTimeout(id);
+  }, [meanMs, kind, seed]);
+}
+
+/** Keeps every wall-clock gap between the frames the lesson receives, from now on. */
+async function recordGaps(page) {
+  await page.evaluate(() => {
+    const m = window.VTApp.getState().modeInstance;
+    const orig = m.onFrame;
+    window.__vbGaps = [];
+    m.onFrame = function (frame) {
+      if (frame && Number.isFinite(frame.wallDtMs)) window.__vbGaps.push(frame.wallDtMs);
+      return orig.apply(this, arguments);
+    };
+  });
+}
+
+/** The gaps recorded: how many, their mean, median and longest (ms). */
+async function gapsSeen(page) {
+  return page.evaluate(() => {
+    const g = (window.__vbGaps || []).slice().sort((a, b) => a - b);
+    const mean = g.reduce((a, b) => a + b, 0) / (g.length || 1);
+    return { frames: g.length, meanMs: Math.round(mean), medianMs: g[g.length >> 1], maxMs: g[g.length - 1] };
+  });
+}
+
 async function open(page, opts = {}) {
   await useVoice(page);
+  // A busy phone: the engine analyses one frame per animation frame
+  if (opts.fps) await useFrameRate(page, opts.fps);
+  if (opts.uneven) await useUnevenFrames(page, opts.uneven);
   // Every take at the written octave (C3) unless asked, with no automatic octave moves
   await page.addInitScript((shift) => {
     try {
@@ -483,6 +535,135 @@ test.describe("class lesson · I to A on one note (vowelBridge)", () => {
     await expect(page.locator('[data-vb-row="1"] [data-vb-name]')).toHaveText("Re4");
     await stopPractice(page);
   });
+
+  // RV58: a breath counted the engine's dtMs, capped at 50 ms a frame, so at 5 frames a second the 2.9 s
+  // breath below was 0.7 s sung: reset as a false start, never read, and the lesson waited for ever. Its
+  // reading windows (400 ms, 100 ms) also held two frames where three are needed. It counts wall time now.
+  test("at 5 frames a second (a busy phone), a clean I → A is heard whole and counts on every note; Stop writes cleanOpens 3", async ({ page }) => {
+    test.setTimeout(90000);
+    await open(page, { fps: 5 });
+    await start(page, "vowelBridgeRight");
+    const seen = await frameRateSeen(page);
+    expect(seen.medianWallMs, `precondition: the lesson gets about 5 frames a second (${JSON.stringify(seen)})`).toBeGreaterThanOrEqual(150);
+    await toSolo(page);
+    await expect
+      .poll(async () => (await lesson(page)).pass?.reps.length || 0, { message: "the first breath was never read (cut as a false start?)", timeout: 15000 })
+      .toBeGreaterThanOrEqual(1);
+    await waitStage(page, 3, 40000);
+    const reps = await page.evaluate(() => window.VTApp.getState().modeInstance.state.lastPass.reps.map((r) => ({ reason: r.reason, measure: r.measure, voicedSec: r.voicedSec, blip: r.blipCents })));
+    expect(reps.map((r) => r.reason), `a clean I → A at 5 frames a second did not count: ${JSON.stringify(reps)}`).toEqual(["clean", "clean", "clean"]);
+    // Each breath counted near its 2.9 s of wall time (the capped dtMs made it 0.7 s)
+    reps.forEach((r) => expect(r.voicedSec).toBeGreaterThanOrEqual(2));
+    expect((await frameRateSeen(page)).medianWallMs, "the throttle let go before the end").toBeGreaterThanOrEqual(150);
+    await expect(page.locator("[data-cls-cue]")).toHaveText(/3 de 3 aperturas limpias/);
+    await stopPractice(page);
+    await expect.poll(async () => (await metric(page, "cleanOpens"))?.value).toBe("3");
+  });
+
+  test("at 5 frames a second a singer 20¢ sharp (in tune at the engine's rate) is not judged: the cue and the summary blame the device, and Stop writes nothing", async ({ page }) => {
+    test.setTimeout(90000);
+    await open(page, { fps: 5 });
+    await start(page, "vowelBridgeSharp20");
+    const seen = await frameRateSeen(page);
+    expect(seen.medianWallMs, `precondition: the lesson gets about 5 frames a second (${JSON.stringify(seen)})`).toBeGreaterThanOrEqual(150);
+    await toSolo(page);
+    await waitStage(page, 3, 40000);
+    const s = await lesson(page);
+    const said = JSON.stringify(s.lastPass);
+    expect(s.lastPass.sung, `the singer was heard on every note (precondition): ${said}`).toBe(3);
+    // Under 10 frames a second "on the note" needs 25¢ inside the 40¢ line, so no breath is judged (node: 20¢ sharp is clean at 60 fps)
+    expect(s.lastPass.reasons.every((r) => r === "unsteady" || r === "slow"), said).toBe(true);
+    expect(s.lastPass.read, said).toBe(0);
+    // Wrong: "0 of 3 clean", or the vowel blamed ("could not be read")
+    await expect(page.locator("[data-cls-cue]")).toHaveText(/se atascó o leyó el micrófono tan pocas veces por segundo que ninguna apertura se pudo juzgar/);
+    await stopPractice(page);
+    await expect.poll(async () => page.evaluate(() => window.VTApp.getState().rate?.summary || "")).toMatch(/se atascó o leyó el micrófono muy pocas veces por segundo/);
+    expect((await metric(page, "cleanOpens"))?.value, "breaths the device could not judge were written as a measured zero").toBe("");
+  });
+
+  test("at 5 frames a second a breath not judged is named, never counted as missed: the middle note 20¢ sharp reads '2 de 3 aperturas limpias (1 sin juzgar)', and Stop writes 2", async ({ page }) => {
+    test.setTimeout(90000);
+    await open(page, { fps: 5 });
+    await start(page, "vowelBridgeSharpMid");
+    const seen = await frameRateSeen(page);
+    expect(seen.medianWallMs, `precondition: the lesson gets about 5 frames a second (${JSON.stringify(seen)})`).toBeGreaterThanOrEqual(150);
+    await toSolo(page);
+    await waitStage(page, 3, 40000);
+    const s = await lesson(page);
+    const said = JSON.stringify(s.lastPass);
+    // Preconditions: every note heard; the notes on pitch judged clean, the one 20¢ sharp not judged (the test above)
+    expect(s.lastPass.sung, `the singer was heard on every note (precondition): ${said}`).toBe(3);
+    expect(s.lastPass.reasons[0], said).toBe("clean");
+    expect(s.lastPass.reasons[2], said).toBe("clean");
+    expect(["unsteady", "slow"], said).toContain(s.lastPass.reasons[1]);
+    expect(s.lastPass).toMatchObject({ read: 2, clean: 2 });
+    // Wrong: "2 de 3 aperturas limpias" alone, as if the third breath were sung and missed
+    await expect(page.locator("[data-cls-cue]")).toContainText("2 de 3 aperturas limpias (1 sin juzgar)");
+    await stopPractice(page);
+    await expect.poll(async () => page.evaluate(() => window.VTApp.getState().rate?.summary || "")).toMatch(/2 de 3 aperturas de I a A limpias \(1 sin juzgar\)/);
+    expect((await metric(page, "cleanOpens"))?.value).toBe("2");
+  });
+
+  test("at 5 frames a second, an I held and made 10 dB louder still reads 'no opening' on every note: the slow phone credits no wrong singer", async ({ page }) => {
+    test.setTimeout(90000);
+    await open(page, { fps: 5 });
+    await start(page, "vowelBridgeStay");
+    const seen = await frameRateSeen(page);
+    expect(seen.medianWallMs, `precondition: the lesson gets about 5 frames a second (${JSON.stringify(seen)})`).toBeGreaterThanOrEqual(150);
+    await toSolo(page);
+    await waitStage(page, 3, 40000);
+    const s = await lesson(page);
+    expect(s.lastPass.sung, "the singer was heard on every note (precondition)").toBe(3);
+    expect(s.lastPass.reasons, "a louder I counted as an opening on a slow phone").toEqual(["noOpen", "noOpen", "noOpen"]);
+    expect(s.lastPass).toMatchObject({ read: 3, clean: 0 });
+    await stopPractice(page);
+    await expect.poll(async () => (await metric(page, "cleanOpens"))?.value).toBe("0");
+  });
+
+  // RV59: frames that come unevenly (most early, a few very late, mean 8 a second) left reading windows
+  // with fewer than three readings, so the right singer read 'short' or went unread. Thin windows now take
+  // the three readings nearest their edge (within 1 s), and the 100 ms run that marks the change its first
+  // reading and the next two. The other way, a pushed A stays 'pushed' there: the level is judged when the
+  // pitch is not (the late-change defect behind a pushed A read clean is shown in node, VB36).
+  // A right-skewed schedule has gaps over 300 ms (about 1 in 28 at this mean): a pitch window with no frame
+  // of its own is not judged ('unsteady', never a miss, never written); the long-tailed one has none (its
+  // longest step is 267 ms), so there every note must count.
+  for (const c of [
+    { voice: "vowelBridgeRight", kind: "skew", seed: 3, want: "clean", stalls: true },
+    { voice: "vowelBridgeLoud", kind: "skew", seed: 3, want: "pushed" },
+    { voice: "vowelBridgeRight", kind: "longtail", seed: 5, want: "clean" }
+  ]) {
+    const what = c.voice === "vowelBridgeLoud" ? "an A pushed 12 dB louder is 'pushed' on every note, never clean" : c.stalls ? "a clean I → A counts where judged, never a miss, and Stop writes only those" : "a clean I → A counts on every note";
+    test(`uneven frames (${c.kind}, mean 8 a second): ${what}`, async ({ page }) => {
+      test.setTimeout(90000);
+      await open(page, { uneven: { meanMs: 125, kind: c.kind, seed: c.seed } });
+      await start(page, c.voice);
+      await toSolo(page);
+      await recordGaps(page);
+      await waitStage(page, 3, 45000);
+      const g = await gapsSeen(page);
+      // Preconditions: the throttle took (about 8 frames a second) and the frames came unevenly
+      expect(g.frames, `too few frames recorded to judge the schedule (${JSON.stringify(g)})`).toBeGreaterThanOrEqual(40);
+      expect(g.meanMs, `the frames came faster than a busy phone's (${JSON.stringify(g)})`).toBeGreaterThanOrEqual(100);
+      expect(g.maxMs, `no frame came late: the schedule was even (${JSON.stringify(g)})`).toBeGreaterThanOrEqual(1.8 * g.meanMs);
+      expect(g.medianMs, `most frames did not come early: the schedule was even (${JSON.stringify(g)})`).toBeLessThan(0.95 * g.meanMs);
+      const s = await lesson(page);
+      const seen = `${c.voice} on uneven frames: ${JSON.stringify(s.lastPass)}`;
+      expect(s.lastPass.sung, "the singer was heard on every note (precondition)").toBe(3);
+      if (c.stalls) {
+        // Wrong: 'short' or unread (windows of two readings), or a breath not judged counted as read
+        expect(s.lastPass.reasons.every((r) => r === "clean" || r === "unsteady"), seen).toBe(true);
+        expect(s.lastPass.clean, seen).toBeGreaterThanOrEqual(1);
+        expect(s.lastPass.read, `a breath not judged was counted as read: ${seen}`).toBe(s.lastPass.clean);
+        // The breaths not judged are named in the cue, never counted as "not clean" (wrong: "1 de 3" alone)
+        const open = s.lastPass.sung - s.lastPass.read;
+        if (open) await expect(page.locator("[data-cls-cue]")).toContainText(`(${open} sin juzgar)`);
+        else await expect(page.locator("[data-cls-cue]")).not.toContainText("sin juzgar");
+      } else expect(s.lastPass.reasons, seen).toEqual([c.want, c.want, c.want]);
+      await stopPractice(page);
+      await expect.poll(async () => (await metric(page, "cleanOpens"))?.value).toBe(String(s.lastPass.clean));
+    });
+  }
 
   for (const vp of [
     { name: "phone-360", width: 360, height: 740 },

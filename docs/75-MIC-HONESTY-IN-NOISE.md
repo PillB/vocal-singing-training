@@ -177,9 +177,10 @@ narrow ones (they are at 48 kHz).
   sound-paused banner, an option hot-applied during the check answering
   before its loop sounds, the Start's older loop playing instead of the
   newer one, the deferred loop playing after a piano Stop, and every
-  option changed later in the take checking the room again. 21 mutants
+  option changed later in the take checking the room again, and the
+  sound-paused banner staying once the sound is back. 22 mutants
   (NGU6, the loop read before the check, retired: that code is gone and
-  NGU12 and NGU20 cover the same promise), 21 killed (13 s each locally).
+  NGU12 and NGU20 cover the same promise), 22 killed (13 s each locally).
 - Moved from the browser set to Node: the chord picture laid out without the
   turn and the chord lost as the loop goes into turns both survived the
   browser run. The on-pitch voice follows the app's own target, so it lands
@@ -447,6 +448,27 @@ the change, not a flake (rerun alone, same result):
   is about plays either way. Both say the room's status, reason, verdict
   and frames when they fail. After: 8 of 8 at ×16 and at ×30; controls
   still kill every mutant. Not run on WebKit here.
+- **The "one card at a time" test failed once on main** (run
+  49429291440 on `4b3ed34`, 740×360: "Restore sound is on top" false;
+  here 4 of 20, once at "the room's note waits under the sound banner").
+  Root cause, a race in the test: it raised the sound banner by setting
+  its `hidden`, as if the sound had paused, while the context still ran.
+  A Start click asks the piano for its state 2 s later
+  (`audio-recovery.js`), and a running context takes the banner down.
+  Since the room's check went inside the take, the test raised the
+  banner 1952 to 2029 ms after Start, either side of that ask; judged
+  after it, the old test failed 4 of 4. The product did what it should:
+  the sound was never paused. Fix: the test pauses the sound as a real
+  interruption does (the context reads "interrupted" and the piano says
+  so), waits for the app's own banner, judges it after Start's ask, then
+  lets the sound back and needs the banner gone and the note back. 20 of
+  20, and 112 of 112 across this spec and `safari-mobile-recovery` twice
+  at 4 workers. New mutant NGU23 (the sound back, the banner stays)
+  fails at "the banner goes with the sound back"; NGU18 still fails at
+  the note. Routes rejected: a longer wait before judging (still a
+  banner the app had no reason to keep, and a race moved, not removed);
+  making Start's ask leave a hand-raised banner alone (a product change
+  to suit a test, and it would keep a stale banner over a running piano).
 - **The pitch picture scored the piano** (found by Codex reviewing #111,
   traced by the score-integrity thread). `pianoTakenOut` handed the picture
   frames with no pitch, but `pushFrame` scores the engine's own reading

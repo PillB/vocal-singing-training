@@ -1012,3 +1012,51 @@ synthetic singers (melody-memory.js, at SPARSE_GAP and sparseNotes).
   second with gaps of 100 and 150 ms in turn (three phrases sung right:
   none a miss, none reads a note between two). Mutants MM1 to MM45 and
   MMB1 to MMB19 are killed.
+
+## 17. Slow phones: chord hold
+
+**Hold your note over the chord (s32).** Two independent reviews and a
+third check of the fixes. The second review found that the reviewed patch
+turned a stall into "held": at 60 frames a second a 0.1 s long task cut a
+wrong singer's 0.4 s lock to 0.26–0.29 s, and the entry read "held" at
+every frame phase. That is closed here (chord-hold.js, header and verdict).
+
+- Every count runs on the frames' wall time, so a busy phone drawing 5
+  frames a second is timed like a desktop at 60; a frame after a gap a
+  whole lock fits in (0.3 s) watches none of the window.
+- Doubt is never "held". A stay on another chord tone is timed two ways:
+  with its first frame capped at 1.5 typical frame gaps (the least it may
+  have lasted; a pull needs this to reach 0.3 s) and with that frame's
+  whole time (the most). A stay that is a lock only the second way is
+  "not heard", never a pull and never "held". Through a speaker the
+  set-aside run keeps its whole time, so there doubt is "can't tell you
+  from the speaker", which counts neither way.
+- Under 4 looks a second nothing is judged; frames under 50 ms apart are
+  one look, so a page that draws in pairs (17 ms, then 280 ms apart)
+  looks 3.4 times a second, not 6.7.
+- What the learner hears when the device decided: "This device stalled or
+  read your voice too few times a second to follow this round: close
+  other apps or tabs", and the entry reads "couldn't follow you"; a
+  learner who did not sing still hears "I didn't hear you".
+- Measured over 400 rounds with one long task a second (wrong singer read
+  "held" / right singer read "pulled": before the slow-phone work →
+  reviewed patch → now):
+  - 0.05–0.15 s tasks at 60 a second: a 0.4 s lock 23 → 45 → 19, a 0.35 s
+    lock 63 → 82 → 46; a 0.25 s touch 24 → 3 → 2, and now "not heard" in
+    32;
+  - 0.1–0.25 s tasks at 60 a second: a 0.4 s lock 88 → 90 → 52;
+  - frames in pairs, a 0.5 s lock: "held" at 5 of 12 phases with the
+    reviewed patch, "not heard" at 12 of 12 now;
+  - steady 20–144 frames a second, ±30 % jitter and single dropped frames:
+    0 of 9,000 rounds differ from before.
+- Stated limits (the header's slow-phone list): a stay is timed to one
+  frame; a 5.5 Hz vibrato sampled 5 or 6 times a second aliases; uneven
+  150/280 ms frames read a 0.4 s lock "held" at 7 of 48 phases; at exactly
+  10 a second a 0.5 s lock is timed 0.29999… s and reads "held" at 3 of 12
+  phases (as before); the cost of doubt above; a frame after a long task
+  weighs its whole gap in the shares (4 of 600 rounds at 30 a second turn,
+  2 each way).
+- Tests: 42 node tests and 15 browser tests, among them 3 frames a second
+  through the real engine (not measured; the cue and rows name the
+  device). Mutants CH1 to CH37 and CHB1 to CHB20 are killed; CH36 and CH37
+  pin the 1.5 typical gaps and the median gap.

@@ -27,21 +27,26 @@
  *   gave; the scale self-rating (ownLane) stays theirs; with nothing
  *   measured it writes nothing;
  * - Spanish and English each render with no words of the other, and the
- *   panel fits a 360 px phone and a 740×360 landscape phone.
+ *   panel fits a 360 px phone and a 740×360 landscape phone;
+ * - at 5 frames a second (a busy phone, review RV58) a singer who holds the
+ *   note is held, not "I didn't hear you", and one who slides off it is
+ *   still pulled, never held.
  * Screenshots of each step go to qa/screenshots/class-chord-hold-*.png.
  */
 const { test, expect } = require("@playwright/test");
 const path = require("path");
 const { useVoice, playVoice, stopVoice } = require("./helpers/voice");
 const { boot, openExercise, startPractice } = require("./helpers/e2e");
+const { useFrameRate, frameRateSeen } = require("./helpers/frame-rate");
 
 const EX = "s32-chord-hold";
 const SHOTS = path.join(__dirname, "..", "qa", "screenshots");
 /** What the learner sees: the viewport (a full-page capture draws the sticky header over the stage). */
 const shot = (page, name) => page.screenshot({ path: path.join(SHOTS, `class-chord-hold-${name}.png`) });
 
-async function open(page, { lang = "es", viewport = null } = {}) {
+async function open(page, { lang = "es", viewport = null, fps = null } = {}) {
   if (viewport) await page.setViewportSize(viewport);
+  if (fps) await useFrameRate(page, fps);
   // The synthetic singer is the microphone (boot's "real" leaves getUserMedia to it)
   await useVoice(page);
   await page.addInitScript(snapshotScript);
@@ -127,6 +132,25 @@ function snapshotScript() {
 }
 
 const lesson = (page) => page.evaluate(() => window.__chSnap());
+
+/**
+ * Step 3's own frames (the scored step, on the audio clock): the median and the mean seconds between them, and the
+ * seconds lost in gaps a whole 0.3 s lock fits in. Under 4 frames a second (a mean gap over 0.25 s) the frames
+ * cannot time a lock, and a gap of 0.3 s or more watches none of the window, so the lesson reads "not heard" by
+ * design: a runner that slow, or that stalls for a second, fails the precondition, not the verdict.
+ */
+const stepFrames = (page) =>
+  page.evaluate(() => {
+    const t = (window.VTApp.getState().modeInstance.state.s3?.samples || []).map((x) => x.t);
+    const g = t.slice(1).map((x, i) => x - t[i]).sort((a, b) => a - b);
+    const stalled = g.filter((x) => x >= 0.3).reduce((a, x) => a + x, 0);
+    return { n: t.length, gap: g.length ? g[g.length >> 1] : null, mean: g.length ? (t[t.length - 1] - t[0]) / g.length : null, stalled };
+  });
+function expectFiveFps(f) {
+  expect(f.gap, `precondition: step 3's frames came about 0.2 s apart (${JSON.stringify(f)})`).toBeGreaterThanOrEqual(0.15);
+  expect(f.mean, `precondition: the runner kept step 3 above 4 frames a second (${JSON.stringify(f)})`).toBeLessThanOrEqual(0.25);
+  expect(f.stalled, `precondition: the runner did not stall for a second in step 3 (${JSON.stringify(f)})`).toBeLessThan(1);
+}
 
 /** Wait until `pred` (a self-contained page function over window.__chSnap()) holds. */
 function until(page, pred, timeout = 30000) {
@@ -327,6 +351,68 @@ test.describe("chord hold lesson (s32)", () => {
     expect(r2.bleedNote).toBe(false);
     const res = await stopAndRead(page);
     expect(res.patches).toEqual({ heldEntries: r1.held });
+  });
+
+  // Review RV58: the engine analyses one microphone frame per animation frame, so a busy phone gives the lesson
+  // 5 frames a second, each standing for 0.2 s. Counted as at most 0.1 s each, a round sung whole covered under
+  // half of each window: the singer below read "I didn't hear you this round" (entries silent, silent).
+  test("at 5 frames a second (a busy phone), a singer who holds the note: both entries held, as at 60", async ({ page }) => {
+    await open(page, { lang: "es", viewport: { width: 1280, height: 800 }, fps: 5 });
+    const seen = await frameRateSeen(page);
+    expect(seen.medianWallMs, `precondition: the lesson gets about 5 frames a second (${JSON.stringify(seen)})`).toBeGreaterThanOrEqual(150);
+    await playVoice(page, "chHold");
+    await until(page, () => window.__chSnap().phase === "result", 60000);
+    const [r, frames] = [await lesson(page), await stepFrames(page)];
+    expectFiveFps(frames);
+    expect(r.outcomes, "wrong (before): silent, silent").toEqual(["held", "held"]);
+    expect([r.rounds, r.held, r.measured, r.pulled, r.bleed]).toEqual([1, 2, 2, 0, 0]);
+    expect(r.cue).toBe("✓ Aguantaste 2 de 2 entradas: te quedaste en tu nota.");
+    expect(r.facts.map((f) => f.text)).toEqual(["Entra Mi3: te quedaste en tu nota", "Entra Sol3: te quedaste en tu nota"]);
+    const res = await stopAndRead(page);
+    expect(res.patches).toEqual({ heldEntries: 2 });
+  });
+
+  test("control: at 5 frames a second, a singer who slides onto each entering voice is still pulled, never held", async ({ page }) => {
+    await open(page, { lang: "es", fps: 5 });
+    const seen = await frameRateSeen(page);
+    expect(seen.medianWallMs, `precondition: the lesson gets about 5 frames a second (${JSON.stringify(seen)})`).toBeGreaterThanOrEqual(150);
+    await playVoice(page, "chPulled");
+    await until(page, () => window.__chSnap().phase === "result", 60000);
+    const [r, frames] = [await lesson(page), await stepFrames(page)];
+    expectFiveFps(frames);
+    // The step-1 listen counted its frames at 5 a second too: headphones (no speaker), so every frame is the singer's
+    expect(r.bleedNote).toBe(false);
+    expect(r.outcomes).toEqual(["pulled", "pulled"]);
+    expect([r.held, r.measured, r.pulled]).toEqual([0, 2, 2]);
+    expect(r.facts).toEqual([
+      { text: "Entra Mi3: te fuiste hacia Mi3", mark: "✗no aguantada" },
+      { text: "Entra Sol3: te fuiste hacia Sol3", mark: "✗no aguantada" }
+    ]);
+    const res = await stopAndRead(page);
+    expect(res.patches).toEqual({ heldEntries: 0 });
+  });
+
+  // Under 4 looks a second the frames cannot time a 0.3 s lock, so nothing is measured (node tests). What the learner
+  // is told must be the device, not "I didn't hear you: sing your note from the starting note" to someone who sang it
+  test("at 3 frames a second a singer who holds the note is not measured, and the cue and rows blame the device, not the singer", async ({ page }) => {
+    await open(page, { lang: "es", fps: 3 });
+    const seen = await frameRateSeen(page);
+    expect(seen.medianWallMs, `precondition: the lesson gets about 3 frames a second (${JSON.stringify(seen)})`).toBeGreaterThanOrEqual(280);
+    await playVoice(page, "chHold");
+    await until(page, () => window.__chSnap().phase === "result", 90000);
+    const [r, frames] = [await lesson(page), await stepFrames(page)];
+    expect(frames.mean, `precondition: step 3's frames came under 4 a second (${JSON.stringify(frames)})`).toBeGreaterThan(0.25);
+    expect(r.outcomes).toEqual(["silent", "silent"]);
+    expect([r.rounds, r.held, r.measured]).toEqual([1, 0, 0]);
+    expect(r.cue, "wrong (before): No te oí en esta vuelta: canta tu nota desde la nota de partida.").toBe(
+      "Este dispositivo se atascó o midió tu voz muy pocas veces por segundo y no pude seguir esta vuelta: cierra otras apps o pestañas."
+    );
+    expect(r.facts).toEqual([
+      { text: "Entra Mi3: no pude seguirte", mark: "—no cuenta" },
+      { text: "Entra Sol3: no pude seguirte", mark: "—no cuenta" }
+    ]);
+    const res = await stopAndRead(page);
+    expect(res.patches).toEqual({});
   });
 
   test("a language switch during the take turns the whole panel at once, not only at Stop; Start again begins afresh", async ({ page }) => {

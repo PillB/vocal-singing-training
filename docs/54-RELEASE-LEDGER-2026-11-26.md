@@ -2241,6 +2241,24 @@ melody-memory.js, its tests, voices and mutants. Simulated drift: even and
 octave slips and a learner a fifth faster than the demo, in the node
 sweeps; 20 frames a second and up change no verdict.
 
+## 2026-12-14 — Slow phones: chord hold, doubt is never "held"
+
+Fourth lesson of the slow-phone follow-up (docs/65 section 17). Alternatives
+compared for a stay timed across a long frame: cap its first frame at a
+fixed 0.25 s (the reviewed patch; rejected by the second review: at 60
+frames a second a 0.1 s long task cut a wrong singer's 0.4 s lock under
+0.3 s, and the entry read "held" at every phase); give the first frame its
+whole time (rejected: a 0.25 s touch after a stall became a pull); time the
+stay both ways, capped at 1.5 typical gaps and whole, and call a stay that
+is a lock only the second way "not heard" (chosen: doubt counts neither
+way). Root causes observed: counts ran on the engine's capped step; one
+cap served both "the least it lasted" and "the most"; a page drawing in
+pairs counted twice the looks it had. Shared paths: none outside
+chord-hold.js, its tests and mutants. Simulated drift: steady 20–144
+frames a second, ±30 % jitter, dropped frames, one long task a second of
+0.05–0.25 s, frames in pairs and uneven 150/280 ms frames, in the node
+sweeps; 0 of 9,000 steady and jittered rounds differ from before.
+
 ## 2026-12-14 — The held English page is judged by its states, not by a frame count
 
 Source: main at eb55f1a. Main's push run on f939e26 (47933256330, 7 Dec)

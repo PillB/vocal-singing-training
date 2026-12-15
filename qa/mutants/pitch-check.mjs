@@ -7,7 +7,8 @@
  *                 MDC, records), tests/node/pitch-check-robust.test.mjs
  *                 (slow phones, scoops, vibrato) and
  *                 tests/node/pitch-check-short-notes.test.mjs (a pattern
- *                 note's vibrato fitted out). In DEFAULT_SETS.
+ *                 note's vibrato fitted out, each reading at the time it
+ *                 was read across dropouts, s9's notes too). In DEFAULT_SETS.
  *   pitchcheckui  Chromium: tests/pitch-check.spec.js (no feedback while it
  *                 runs, the app's own sound, a closed check, a slow device) and
  *                 tests/pitch-notes.spec.js (s9 and the scale steps store
@@ -31,7 +32,7 @@ const ROBUST_TEST = node(["tests/node/pitch-check-robust.test.mjs"]);
 const ROBUST = new Set(["PK21", "PK22", "PK25", "PK26", "PK27", "PK29", "PK30"]);
 // The centre of a short note (the vibrato fit): its own file, a second's run
 const SHORT_TEST = node(["tests/node/pitch-check-short-notes.test.mjs"]);
-const SHORT = new Set(["PK32", "PK33", "PK34", "PK35"]);
+const SHORT = new Set(["PK32", "PK33", "PK34", "PK35", "PK36", "PK37", "PK38", "PK39", "PK40", "PK41"]);
 
 export const PITCH_CHECK_MUTANTS = {
   pitchcheck: [
@@ -45,7 +46,7 @@ export const PITCH_CHECK_MUTANTS = {
       "const octave = Math.round(raw / 1200) || 0;\n    const cents = raw - 1200 * octave;",
       "const octave = 0;\n    const cents = raw - 1200 * octave;"],
     ["PK4 the median of a few vibrato cycles instead of their mean (up to 4.5 c off)", PC,
-      "sung: taperedMean(core, voiced.slice(lo, hi).map(dtOf), keep),",
+      "sung: taperedMean(core, voiced.slice(lo, hi).map((s) => s.dt), voiced.slice(lo, hi).map((s) => s.at), keep),",
       "sung: median(core),"],
     ["PK5 a note under 250 ms is measured", PC,
       "if (voicedMs < MIN_VOICED_MS) return",
@@ -105,7 +106,7 @@ export const PITCH_CHECK_MUTANTS = {
       "return Math.abs(mid(a.slice(-3)) - mid(b.slice(0, 3)));",
       "return Math.abs(mid(a) - mid(b));"],
     ["PK30 a single note's centre is the plain mean of its central half: a ±100 c vibrato cut mid-cycle leaves it 3-7 c off", PC,
-      "    if (!(total >= TAPER_MIN_MS)) return shortCentre(core, dts, keep);\n",
+      "    if (!(total >= TAPER_MIN_MS)) return shortCentre(core, dts, ats, keep);\n",
       "    return mean(core.filter(keep));\n"],
     ["PK31 the stray filter centres on the median of the central half: a note split evenly between two pitches keeps no reading and is stored 6000 c off", PC,
       "    const mid = sorted[(sorted.length - 1) >> 1];\n",
@@ -120,8 +121,26 @@ export const PITCH_CHECK_MUTANTS = {
       "const FIT_MIN_READINGS = 6;",
       "const FIT_MIN_READINGS = 4;"],
     ["PK35 a reading is timed at the middle of its frame, not its end: on uneven frames the fitted vibrato is out of phase", PC,
-      "      at += dts[i];\n      if (!keep(m)) return;\n      ts.push(at / 1000);\n",
-      "      at += dts[i];\n      if (!keep(m)) return;\n      ts.push((at - dts[i] / 2) / 1000);\n"]
+      "      ts.push(ats[i] / 1000);\n",
+      "      ts.push((ats[i] - dts[i] / 2) / 1000);\n"],
+    ["PK36 a dropout inside a note is cut out of its time: the vibrato is fitted against squeezed time (the review's trace 57.7 c for 30 c sung)", PC,
+      "      clock += dtOf(s);\n      if (!s || !isHz(s.hz)) continue;\n",
+      "      if (!s || !isHz(s.hz)) continue;\n      clock += dtOf(s);\n"],
+    ["PK37 a pattern is cut before its samples are timed: each note's readings are timed by its voiced readings alone, the dropouts between them lost (p95 12 c, up to 16 c off)", PC,
+      "segmentNotes(stampTimes(samples), trial.targets.length)",
+      "segmentNotes(samples, trial.targets.length)"],
+    ["PK38 a dropout's time counts as voiced time: 238 ms sung across 374 ms is measured", PC,
+      "const voicedMs = voiced.reduce((t, s) => t + s.dt, 0);",
+      "const voicedMs = voiced.length ? voiced[voiced.length - 1].at - voiced[0].at + voiced[0].dt : 0;"],
+    ["PK39 the taper's two cycles are judged on a span a dropout stretched: a 408 ms central half gets the taper", PC,
+      "    const total = dts.reduce((t, d) => t + d, 0);\n    if (!(total >= TAPER_MIN_MS))",
+      "    const total = ats[ats.length - 1] - ats[0] + dts[0];\n    if (!(total >= TAPER_MIN_MS))"],
+    ["PK40 s9 and the scales drop a dropout's frames, and with them its time", PM,
+      "    if (!voiced && note.since == null) return;\n",
+      "    if (!voiced) return;\n"],
+    ["PK41 the times a pattern's samples were stamped with are ignored once cut", PC,
+      "    return stamped ? out.map((v) => Object.assign(v, { at: v.own })) : out;\n",
+      "    return out;\n"]
   ].map(([name, file, from, to]) => ({ name, file, from, to, cmd: SHORT.has(name.split(" ")[0]) ? SHORT_TEST : ROBUST.has(name.split(" ")[0]) ? ROBUST_TEST : NODE_TEST })).concat(
     [
       ["PK18 the Pro tip calls a change inside the bar an improvement", "js/value-pulse.js",
@@ -155,8 +174,8 @@ export const PITCH_CHECK_MUTANTS = {
       "return false;",
       "tests/pitch-notes.spec.js", "keep every note"],
     ["PU5 a practice note keeps only frames within 40 c of its target (the gate's censoring)", PM,
-      "if (note.samples.length < PZ_NOTE_FRAMES) note.samples.push({ hz, dt });",
-      "if (note.samples.length < PZ_NOTE_FRAMES && Math.abs(1200 * Math.log2(hz / pzHz(note.target))) <= 40) note.samples.push({ hz, dt });",
+      "if (note.samples.length < PZ_NOTE_FRAMES) note.samples.push({ hz: voiced ? hz : null, dt });",
+      "if (note.samples.length < PZ_NOTE_FRAMES && (!voiced || Math.abs(1200 * Math.log2(hz / pzHz(note.target))) <= 40)) note.samples.push({ hz: voiced ? hz : null, dt });",
       "tests/pitch-notes.spec.js", "keep every note"],
     ["PU6 the target as a prior on practice notes: each frame pulled half way to it", PM,
       "return PC.scoreNote(PC.measureNote(note.samples), note.target,",

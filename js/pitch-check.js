@@ -179,9 +179,40 @@
     return Number.isFinite(dt) && dt > 0 ? Math.min(dt, MAX_FRAME_MS) : FRAME_MS;
   }
 
-  /** The voiced samples of a note, in time order: those with a pitch. */
+  /**
+   * The voiced samples of a note, in time order, each as { hz, dt, at }: at
+   * is the time it was read, its end in ms on the note's clock. An unvoiced
+   * sample's time runs that clock on (a vibrato keeps moving through a
+   * dropout) but is no reading, so it adds to no voiced time. Samples a
+   * pattern was cut from carry their own `at` (stampTimes, on the answer's
+   * clock, before the cut sets the unvoiced ones aside); those win when
+   * every voiced sample has one.
+   */
   function voicedOf(samples) {
-    return (Array.isArray(samples) ? samples : []).filter((s) => s && isHz(s.hz));
+    const out = [];
+    let clock = 0;
+    let stamped = true;
+    for (const s of Array.isArray(samples) ? samples : []) {
+      clock += dtOf(s);
+      if (!s || !isHz(s.hz)) continue;
+      stamped = stamped && Number.isFinite(s.at);
+      out.push({ hz: s.hz, dt: dtOf(s), at: clock, own: s.at });
+    }
+    return stamped ? out.map((v) => Object.assign(v, { at: v.own })) : out;
+  }
+
+  /**
+   * An answer's samples, each with `at`: its end in ms since the answer
+   * opened, unvoiced samples' time included. Stamped before a pattern is cut
+   * into notes, so each note's readings keep the times they were read across
+   * the dropouts the cut leaves out.
+   */
+  function stampTimes(samples) {
+    let clock = 0;
+    return (Array.isArray(samples) ? samples : []).map((s) => {
+      clock += dtOf(s);
+      return Object.assign({}, s, { at: clock });
+    });
   }
 
   /**
@@ -204,11 +235,15 @@
    * shorter span, a pattern note's, is measured by shortCentre.
    * @param {number[]} core MIDI readings in time order.
    * @param {number[]} dts Each reading's time (ms).
+   * @param {number[]} ats Each reading's end on the note's clock (ms), dropouts included.
    * @param {(m: number) => boolean} keep Which readings count.
    */
-  function taperedMean(core, dts, keep) {
+  function taperedMean(core, dts, ats, keep) {
     const total = dts.reduce((t, d) => t + d, 0);
-    if (!(total >= TAPER_MIN_MS)) return shortCentre(core, dts, keep);
+    if (!(total >= TAPER_MIN_MS)) return shortCentre(core, dts, ats, keep);
+    // The window over voiced time: a dropout breaks a Hann window wherever it
+    // is placed, and the readings at their clock times leaked no less
+    // (2026-12-15, docs/74 section 8 item 15)
     let at = 0;
     let sum = 0;
     let weight = 0;
@@ -233,15 +268,13 @@
    * more (up to 5 c at ±10 c). The fit takes the vibrato out wherever the
    * readings fall in time.
    */
-  function shortCentre(core, dts, keep) {
+  function shortCentre(core, dts, ats, keep) {
     const ts = [];
     const ms = [];
-    let at = 0;
     core.forEach((m, i) => {
-      // A reading is the pitch of the audio up to its frame's own time: the frame's end
-      at += dts[i];
       if (!keep(m)) return;
-      ts.push(at / 1000);
+      // A reading is the pitch of the audio up to its frame's own time: the frame's end, on a clock a dropout does not stop
+      ts.push(ats[i] / 1000);
       ms.push(m);
     });
     const centre = vibratoCentre(ts, ms);
@@ -298,7 +331,7 @@
 
   function measureNote(samples) {
     const voiced = voicedOf(samples);
-    const voicedMs = voiced.reduce((t, s) => t + dtOf(s), 0);
+    const voicedMs = voiced.reduce((t, s) => t + s.dt, 0);
     if (!voiced.length) return { status: "none", reason: "silence", voicedMs: 0 };
     if (voicedMs < MIN_VOICED_MS) return { status: "none", reason: "short", voicedMs: Math.round(voicedMs) };
     if (voiced.length * 1000 < MIN_READINGS_PER_SEC * voicedMs) return { status: "none", reason: "few", voicedMs: Math.round(voicedMs) };
@@ -325,7 +358,7 @@
     const keep = (m) => Math.abs(m - mid) <= STRAY_SEMIS;
     return {
       status: "ok",
-      sung: taperedMean(core, voiced.slice(lo, hi).map(dtOf), keep),
+      sung: taperedMean(core, voiced.slice(lo, hi).map((s) => s.dt), voiced.slice(lo, hi).map((s) => s.at), keep),
       spread: (q(0.75) - q(0.25)) * 100,
       voicedMs: Math.round(voicedMs),
       n: voiced.length
@@ -645,7 +678,7 @@
       out.notes.push(scoreNote(measureNote(samples), trial.targets[0], { timedOut }));
       return out;
     }
-    const { segs, how } = segmentNotes(samples, trial.targets.length);
+    const { segs, how } = segmentNotes(stampTimes(samples), trial.targets.length);
     trial.targets.forEach((t, i) => {
       const meas = segs[i] ? measureNote(segs[i]) : { status: "none", reason: "missing", voicedMs: 0 };
       out.notes.push(scoreNote(meas, t, { timedOut, seg: how }));

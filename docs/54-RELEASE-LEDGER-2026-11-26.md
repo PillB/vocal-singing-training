@@ -2600,3 +2600,35 @@ replaced-Start tests a wait for the room's verdict, and adds NGU22. Runs on the 
 mobile-safari at four workers: 130 passed, 2 failed (safari-mobile-recovery 584 in WebKit and 416 in mobile-safari).
 Repeated three times each at CI's two workers, both passed 12 of 12, which points to CPU load on timing-bound
 WebKit tests rather than this merge.
+
+## 2026-12-15 — The axe scan reads a page at rest
+
+**Observed root cause.** `tests/a11y-axe.spec.js` "es 360x740: microphone refused (the notice)" failed in 2 runs of
+3 on main 4b3ed349 (`target-size` on `#btn-mic-close`, obscured by `#btn-account` and `#btn-more`). The state
+pressed Start with `locator.click()`. Playwright's own scroll to Start ran as a 159 px glide under
+`html { scroll-behavior: smooth }` and went on after the press (scroll events from 50 to 240 ms after the click),
+while axe was already reading the page. Part of the scan saw the notice's ✕ under the header's buttons, part of it
+did not. A script click and a raw mouse press at the button's centre moved nothing, so the glide is the test's, not
+the app's. The same mechanism was found by the nightly thread for WebKit (`clickAtRest`, tests/helpers/e2e.js).
+
+**Fix.** The three states that press a control (exercise live, microphone refused, rating card) press through
+`clickAtRest`. Every state waits for the page to hold still (`holdsStill` on the root) before the scan, and a
+control asserts that the scroll position and the root box are the same after the scan as before it.
+
+**Counterexample tests.** FR26 (firstrun set) keeps the page jumping between 0 and 40 px after a refused Start. The
+new spec kills it; the old spec passed it 8 of 8 (es/en, 360/1280, twice). FR23 still killed. The three click
+states passed 96 of 96 (`--repeat-each=8`), against 3 of 3, 4 of 6 and 3 of 4 failing on main.
+
+**Shared-path regressions.** None: only this spec and one mutant changed; `startPractice` in tests/helpers/e2e.js is
+untouched, so no other spec's timing moved. Lint passes; `npm run test:core` 3,519 tests, 3,469 passed, 50 known
+TODOs.
+
+**Simulated source drift.** If `clickAtRest` stops making Playwright's scroll instant, or a state's own reveal
+scroll is smooth, `holdsStill` waits it out (5 s cap, then the run fails with where the page kept moving), and the
+control catches any motion that starts after the wait.
+
+**Trade-offs.** The scan now reads the page where it rests after the press. With `clickAtRest` that is 159 px down
+at 360x740, the same place Playwright's own scroll ends; a learner who taps Start without scrolling sees the page at
+0. At 159 px the notice's top and its ✕ sit under the sticky header, and axe at rest does not flag it (the ✕ is
+partly above the viewport). That is a product question the scan does not settle, and it predates this round (main
+eb55f1a rests in the same place). It is filed for the first-run thread, not fixed here.

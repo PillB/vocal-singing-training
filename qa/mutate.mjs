@@ -2305,7 +2305,8 @@ export const MUTANTS = {
     ["FR22 Firefox is given Chrome's words", "js/mic-help.js", "    if (/\\bFirefox\\//.test(ua)) return /\\bAndroid\\b/.test(ua) ? \"android\" : \"firefox\";\n", "", "tests/node/mic-unblock.test.mjs"],
     ["FR23 a button with no name on the home view", "index.html", "<div class=\"start-main\">", "<div class=\"start-main\"><button type=\"button\" class=\"btn btn-ghost btn-sm\" id=\"btn-axe-probe\"></button>", "tests/a11y-axe.spec.js", "home, first visit"],
     ["FR24 the manifest's start_url is '/', the account's root on GitHub Pages", "manifest.webmanifest", "\"start_url\": \"./\",", "\"start_url\": \"/\",", "tests/node/web-manifest.test.mjs"],
-    ["FR25 the page no longer links its manifest", "index.html", "    <link rel=\"manifest\" href=\"manifest.webmanifest\" />\n", "", "tests/web-manifest.spec.js"]
+    ["FR25 the page no longer links its manifest", "index.html", "    <link rel=\"manifest\" href=\"manifest.webmanifest\" />\n", "", "tests/web-manifest.spec.js"],
+    ["FR26 after a refused Start the page never comes to rest: the scan would read a page in motion", "js/app.js", "      showMicBlocked(true, why);\n    } else hideMicBlocked();", "      showMicBlocked(true, why);\n      setInterval(() => window.scrollTo({ top: window.scrollY > 20 ? 0 : 40, behavior: \"instant\" }), 30);\n    } else hideMicBlocked();", "tests/a11y-axe.spec.js", "microphone refused"]
   ].map(([name, file, from, to, spec, grep]) => ({
     name,
     file,

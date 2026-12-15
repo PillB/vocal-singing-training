@@ -2077,6 +2077,16 @@ unsure, the loop played in turns, and the option test's one-read fake
 "suspended" was spent by the loop's frames before the recovery looked.
 The fake now stays suspended until a resume, and the stale-Start test
 waits for the check's end, not a clear verdict. 8 of 8 at ×16 and ×30.
+Main's push run 49429291440 on 4b3ed34 then lost "one card at a time"
+(740×360, "Restore sound is on top"). The test raised the sound banner by
+hand over a running context; a Start click asks the piano for its state
+2 s later and a running context takes the banner down. Since the room's
+check went inside the take, the hand-raised banner came 1952 to 2029 ms
+after Start, either side of that ask; judged after it, the old test
+failed 4 of 4. The test now pauses the sound as an interruption does,
+waits for the app's banner past Start's ask, then lets the sound back and
+needs the banner gone and the note back (NGU23: the banner stays). 20 of
+20 here; this spec and safari-mobile-recovery 112 of 112 at 4 workers.
 
 Aesthetic passes found two more problems, both now fixed and tested. On a
 phone, the iPhone question covered Stop and opened together with the note;
@@ -2090,7 +2100,7 @@ Local results:
   regression, every class lesson): 152 pass, 0 fail, 0 skipped; earlier,
   28 files: 353 pass.
 - Set `noise`: 34/34 mutants killed (1.75 s each).
-- Set `noiseui`: 21/21 mutants killed (12 s each), NGU22 included.
+- Set `noiseui`: 22/22 mutants killed (12 s each), NGU22 and NGU23 included.
 - Set `promises-time-2`: 15/15 killed, with MK79 and MK83 re-anchored.
 - Set `lint`: 146/146 killed, L88 (the noise job) included.
 - Lint and complexity pass, and the baseline shrank.

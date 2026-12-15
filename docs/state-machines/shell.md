@@ -5,19 +5,19 @@ which language, which of the two site designs is on, which view and address are 
 whether a dialog, the tour, the microphone primer or the leave question holds the keyboard, which routine the session
 banner names, and whether statistics and experiments may run at all. Most of it lives in the memory of one tab: the
 app's `state` (`state.view`, `state.structured`, `state.pendingLeave`, `state.leavePromptOpen`, `js/app.js:10`, `:14`,
-`:29`, `:59`), the router's `route` object (`js/app.js:1489-1498`), the banner's `endAsking` (`js/app.js:2272`), the
+`:29`, `:59`), the router's `route` object (`js/app.js:1663-1672`), the banner's `endAsking` (`js/app.js:2448`), the
 focus-trap stack (`js/focus-trap.js:42`), the tour's step list and flags (`js/tour.js:1093-1124`), the Progreso tab and
-catalog folds (`js/site-layout.js:33-34`), the statistics held for an answer (`js/analytics.js:286-299`), and classes on
+catalog folds (`js/site-layout.js:33-34`), the statistics held for an answer (`js/analytics.js:372-385`), and classes on
 `<html>` and `<body>` (`js/boot-head.js:384-385`). The URL hash and `history.state` hold the view for each history entry
-of the tab (`js/app.js:1600-1612`). sessionStorage holds, per tab, `vt_lang_link` (`js/boot-head.js:211`),
-`vt_wb_dismiss` (`js/app.js:9310`, `:9594`) and the upgrade-moment dismissals `vt_value_prompt_<id>`
-(`js/value-pulse.js:511-529`). localStorage, shared by every tab of the browser, holds `vt_lang` and `vt_lang_seen_v1`
+of the tab (`js/app.js:1774-1786`). sessionStorage holds, per tab, `vt_lang_link` (`js/boot-head.js:211`),
+`vt_wb_dismiss` (`js/app.js:9977`, `:10268`) and the upgrade-moment dismissals `vt_value_prompt_<id>`
+(`js/value-pulse.js:566-584`). localStorage, shared by every tab of the browser, holds `vt_lang` and `vt_lang_seen_v1`
 (`js/boot-head.js:148`, `:269`), `vt_site_version_v1` (`js/site-version.js:43`), `vt_ab_v1` (`js/experiments.js:25`),
 `vt_eu_consent_v1` (`js/region-gate.js:54`), `vt_analytics_v1` and `vt_analytics_optout_v1` (`js/analytics.js:35-36`),
 the tour keys `vt_tour_v1`, `vt_tour_auto_v1`, `vt_ui_tour_seen_v1`, `vt_ui_tour_off_v1` and `vt_mic_primed_v1`
 (`js/tour.js:29-34`), the ad throttles `vt_ads_last_home_v1` and `vt_ads_last_post_v1` (`js/ads.js:9-10`),
 `vt_reminders_v1` (`js/reminders.js:14`) and the guided session `vt_session_v1`, which is one key for the whole browser,
-not one per practice profile (`js/storage.js:10`, `:391-397`). No machine here writes IndexedDB, a D1 table or a KV key
+not one per practice profile (`js/storage.js:10`, `:465-471`). No machine here writes IndexedDB, a D1 table or a KV key
 itself: statistics leave through the worker's `/v1/events` once they are allowed, a problem report through
 `js/reports.js` (see [worker-and-admin.md](worker-and-admin.md)), and the practice a take records reaches the D1
 `progress` row only through sync ([accounts-and-sync.md](accounts-and-sync.md), S9). Checked on 2026-11-26 against
@@ -115,7 +115,7 @@ stateDiagram-v2
 
 **Talks to, and the copy it can disagree with.** It shares `VTLangPref.resolve()` with SH2, which `i18n.js` calls
 through `startLang()` so the hold and the app cannot pick different languages (`js/boot-head.js:279-293`,
-`js/i18n.js:2420-2427`). The state is per document; a page restored from the back-forward cache keeps the released
+`js/i18n.js:2514-2521`). The state is per document; a page restored from the back-forward cache keeps the released
 state. When storage is refused, `boot-head.js` swaps in an in-memory Storage (`js/boot-head.js:103-115`), so every
 later machine in this file silently keeps nothing across reloads while its copy may say "en este navegador".
 
@@ -124,7 +124,7 @@ later machine in this file silently keeps nothing across reloads while its copy 
 **What it is for.** The page speaks Spanish or English. The language is decided once at load, in this order: the
 address's `?lang=`, the stored choice `vt_lang`, the language an address named earlier in this tab
 (`vt_lang_link` in sessionStorage), and the browser's languages (`js/boot-head.js:286-288`, `:211-226`). Only the
-learner's own press stores a choice (`js/i18n.js:2380-2388`).
+learner's own press stores a choice (`js/i18n.js:2474-2482`).
 
 ```mermaid
 stateDiagram-v2
@@ -158,21 +158,21 @@ stateDiagram-v2
 ```
 
 **Invariants.**
-- `applyDom` resets every `[data-i18n]` node to its default text (`js/i18n.js:2433-2476`), so every node whose text
-  the app rewrites must be repainted by `VTI18n.onChange` (`js/app.js:11368-11397`: the catalog, the open exercise,
+- `applyDom` resets every `[data-i18n]` node to its default text (`js/i18n.js:2527-2570`), so every node whose text
+  the app rewrites must be repainted by `VTI18n.onChange` (`js/app.js:12042-12071`: the catalog, the open exercise,
   the step-done card, Plan and Historial, the session banner, the start panel, the billing chrome, the account panel,
   the value pulse and banner, the open Pro dialog, and an open tour).
-- A browser guess is never stored as a choice: `showLang` shows without storing (`js/i18n.js:2390-2396`), and the
-  back-forward cache restore uses it (`js/i18n.js:2490-2494`).
+- A browser guess is never stored as a choice: `showLang` shows without storing (`js/i18n.js:2484-2490`), and the
+  back-forward cache restore uses it (`js/i18n.js:2609-2613`).
 - A switch during a take relabels the panel when the take stops, not under the singer: `switchExerciseLanguage`
-  sets `state.langChangedMidTake` (`js/app.js:11344-11361`) and `takeModeResult` relabels the mode after its result
-  (`js/app.js:5316-5321`).
+  sets `state.langChangedMidTake` (`js/app.js:12018-12035`) and `takeModeResult` relabels the mode after its result
+  (`js/app.js:5844-5849`).
 
 **Talks to, and the copy it can disagree with.** Every renderer through `VTI18n.onChange`, and the consent bar and
 privacy switch through a `MutationObserver` on `html[lang]` (`js/privacy-switch.js:194-201`). It does not listen for the
 storage event, so two open tabs keep different languages until a reload or a return from the back-forward cache
-(`js/i18n.js:2490-2494`). An open dialog covers the language button, so no dialog is switched while open, though the Pro
-dialog would redraw if it were (`js/app.js:11396`). A language switch while the microphone prompt is up is
+(`js/i18n.js:2609-2613`). An open dialog covers the language button, so no dialog is switched while open, though the Pro
+dialog would redraw if it were (`js/app.js:12070`). A language switch while the microphone prompt is up is
 [practice-and-modes.md](practice-and-modes.md) SM-MOD-09.
 
 ## Page versions
@@ -224,7 +224,7 @@ stateDiagram-v2
 ```
 
 **Invariants.**
-- A design never changes mid-take: the control is hidden inside an exercise for that reason (`index.html:133-135`,
+- A design never changes mid-take: the control is hidden inside an exercise for that reason (`index.html:138-140`,
   `css/site-version.css:53`). Broken: another tab's choice is followed at once, whatever this tab is doing
   (`js/site-version.js:365-375`). See SM-SHL-07.
 - A forced experiment link stores nothing (`js/experiments.js:116-121`). Broken: `settleDefault` hands the forced arm
@@ -295,10 +295,10 @@ memory only and never disagree with storage, because none is kept.
 ### SH5. Views and addresses
 
 **What it is for.** Every view has an address, so Back, a reload and a shared link work: Practicar is the bare
-address, then `#plan`, `#historial` and `#ejercicio/<id>` (`js/app.js:1325-1331`). The browser's Back runs the same
-code as the buttons (`onRoute`, `js/app.js:1632-1665`), so leaving a started exercise still asks first. Leaving an
+address, then `#plan`, `#historial` and `#ejercicio/<id>` (`js/app.js:1499-1505`). The browser's Back runs the same
+code as the buttons (`onRoute`, `js/app.js:1806-1839`), so leaving a started exercise still asks first. Leaving an
 exercise for the page it was opened from steps the history back instead of adding an entry, so the phone's Back from
-Practicar still leaves the site (`js/app.js:1481-1492`).
+Practicar still leaves the site (`js/app.js:1655-1666`).
 
 ```mermaid
 stateDiagram-v2
@@ -333,21 +333,21 @@ stateDiagram-v2
 
 **Invariants.**
 - The address names the view on screen, except during the tour's stops, which are silent by design
-  (`tourShow`, `js/app.js:3061-3083`, `route.silent`).
-- Leaving an exercise with practice due always asks (`leaveExercise`, `js/app.js:2890-2899`). Two ways skip the
+  (`tourShow`, `js/app.js:3250-3272`, `route.silent`).
+- Leaving an exercise with practice due always asks (`leaveExercise`, `js/app.js:3066-3075`). Two ways skip the
   question and call `forceOpenExercise` directly: `VTApp.openExercise`, which is `forceOpenExercise` under another
-  name (`js/app.js:11266`), and the tour's exercise stop (`js/app.js:3072`). Both still record the practice first
-  (`js/app.js:2973`), but neither offers the rating. See SM-SHL-08.
-- Back from an exercise to its origin steps back instead of pushing (`js/app.js:1481-1492`), and a page left keeps
-  its scroll in its entry (`js/app.js:1510`, `:1694-1711`).
-- What is open over the page closes before the page changes (`closeOverPageForRoute`, `js/app.js:1580-1590`). Broken
+  name (`js/app.js:11940`), and the tour's exercise stop (`js/app.js:3261`). Both still record the practice first
+  (`js/app.js:3149`), but neither offers the rating. See SM-SHL-08.
+- Back from an exercise to its origin steps back instead of pushing (`js/app.js:1655-1666`), and a page left keeps
+  its scroll in its entry (`js/app.js:1684`, `:1868-1885`).
+- What is open over the page closes before the page changes (`closeOverPageForRoute`, `js/app.js:1754-1764`). Broken
   for the problem-report dialog, which the list leaves out. See SM-SHL-06.
 
 **Talks to, and the copy it can disagree with.** The leave question (SH7), the tour (ended on `popstate` with nothing
-recorded, `js/app.js:1645`), `site-layout.js` through a `MutationObserver` on `.view` (SH4), the goal sets, whose
+recorded, `js/app.js:1819`), `site-layout.js` through a `MutationObserver` on `.view` (SH4), the goal sets, whose
 dialogs close when Practicar loses `.active` (`js/session-sets.js:1036-1039`), and the daily loop's dialogs. The route
 is per tab and `history.state` per entry; nothing is shared across tabs. The redraw a storage event triggers calls
-`renderHistory` or `renderPlan` only for the view already open (`js/app.js:9054-9065`), so another tab's write never
+`renderHistory` or `renderPlan` only for the view already open (`js/app.js:9721-9732`), so another tab's write never
 moves this tab to another view.
 
 ### SH6. Exercise player, shell side
@@ -396,28 +396,28 @@ stateDiagram-v2
 
 **Invariants.**
 - One history entry per open: the automatic take is replaced by the rated one (`recordPracticeIfDue`,
-  `js/app.js:2776-2818`, `replaceId` at `:2786`; `completeExercise`, `:6261-6301`).
-- The day is credited each second once (`creditedSec`, `js/app.js:2800`).
-- No live microphone after leaving the view: every way out stops the take (`leaveExercise`, `js/app.js:2914-2931`;
-  `forceOpenExercise`, `:2979`; `advanceStructured`, `:7381`; `endStructured`, `:7410`).
+  `js/app.js:2952-2994`, `replaceId` at `:2962`; `completeExercise`, `:6852-6892`).
+- The day is credited each second once (`creditedSec`, `js/app.js:2976`).
+- No live microphone after leaving the view: every way out stops the take (`leaveExercise`, `js/app.js:3090-3107`;
+  `forceOpenExercise`, `:3155`; `advanceStructured`, `:8045`; `endStructured`, `:8074`).
 - Time with the page hidden is not practice. Fixed in PR #59 (QA-77): the take's credit clock pauses on hide and
-  resumes on return (`js/app.js:7900-7933`). Was SM-PRA-01.
+  resumes on return (`js/app.js:8564-8597`). Was SM-PRA-01.
 - The mode is asked for its result once per take. Fixed in PR #59 (QA-78): `stopPractice` asks only when a take was
-  live or starting (`js/app.js:5269-5297`). Was SM-MOD-01.
+  live or starting (`js/app.js:5797-5825`). Was SM-MOD-01.
 - An old take never plays into the new take's microphone. Fixed in PR #59 (QA-79): Empezar pauses every take player
-  first (`pauseTakePlayers`, `js/app.js:4584-4618`). Was SM-MOD-02.
-- A late primer answer never opens the microphone behind another page (`js/app.js:4690-4694`).
+  first (`pauseTakePlayers`, `js/app.js:5092-5126`). Was SM-MOD-02.
+- A late primer answer never opens the microphone behind another page (`js/app.js:5201-5205`).
 
 **Talks to, and the copy it can disagree with.** The leave question (SH7), the guided session (SH8), the day ledger
-and the daily loop (`js/app.js:2801`, `:2816`), the post-session ad slot (`js/app.js:6237`) and the upgrade moment
-(`js/app.js:6207`). The take is per tab; two tabs practising write the same `vt_progress_v1` and `vt_days_v1` keys,
+and the daily loop (`js/app.js:2977`, `:2992`), the post-session ad slot (`js/app.js:6237`) and the upgrade moment
+(`js/app.js:6813`). The take is per tab; two tabs practising write the same `vt_progress_v1` and `vt_days_v1` keys,
 which [accounts-and-sync.md](accounts-and-sync.md) covers (S10, S11).
 
 ### SH7. Leave question
 
 **What it is for.** Leaving an exercise that holds practice worth keeping, and not yet rated, asks "Puntuar ahora",
-"Salir sin puntuar" or "Seguir practicando" (`shouldPromptOnLeave`, `js/app.js:2752-2758`; `promptLeaveExercise`,
-`:2824-2888`). Practice is kept either way; only the rating is at stake.
+"Salir sin puntuar" or "Seguir practicando" (`shouldPromptOnLeave`, `js/app.js:2928-2934`; `promptLeaveExercise`,
+`:3000-3064`). Practice is kept either way; only the rating is at stake.
 
 ```mermaid
 stateDiagram-v2
@@ -442,12 +442,12 @@ stateDiagram-v2
 
 **Invariants.**
 - A second way out while the question is up never tears the take down: `leaveExercise` returns `false` at once
-  (`js/app.js:2895`), and Back or Forward answers it "Seguir practicando" and puts the address back
-  (`js/app.js:1568-1577`, `:1637-1640`).
-- "Salir sin puntuar" still records the practice (`js/app.js:2915`).
+  (`js/app.js:3071`), and Back or Forward answers it "Seguir practicando" and puts the address back
+  (`js/app.js:1742-1751`, `:1811-1814`).
+- "Salir sin puntuar" still records the practice (`js/app.js:3091`).
 - The destination kept by "Puntuar ahora" belongs to that rating. Holds since QA-96: Empezar drops it (`startPractice`,
-  `js/app.js:4884`), and one a rating took is not taken over a take started in its 400 ms (`followRatedTake`,
-  `js/app.js:6555-6587`); before, a later, unrelated rating navigated away
+  `js/app.js:5395`), and one a rating took is not taken over a take started in its 400 ms (`followRatedTake`,
+  `js/app.js:7146-7178`); before, a later, unrelated rating navigated away
   ([practice-and-modes.md](practice-and-modes.md) SM-PRA-06), and a Start waiting through the rating went live behind
   Inicio (RT4-TAKE-1).
 
@@ -459,8 +459,8 @@ waits for the answer before it starts (`js/tour.js:1126-1139`). Memory only, so 
 **What it is for.** A routine (a catalog route, today's basics, the daily class or a goal set) is one stored session:
 its order, its step, and whether it is active, paused or completed (`js/session.js:33-56`). The banner over every view
 names the step and offers Pausar, Reanudar and Terminar; past the first step, Terminar asks first
-(`js/app.js:2134-2206`). Siguiente in the exercise moves the routine one step (`advanceStructured`,
-`js/app.js:7376-7404`).
+(`js/app.js:2310-2382`). Siguiente in the exercise moves the routine one step (`advanceStructured`,
+`js/app.js:8040-8068`).
 
 ```mermaid
 stateDiagram-v2
@@ -499,17 +499,17 @@ stateDiagram-v2
 
 **Invariants.**
 - The banner describes the stored session. Broken across tabs: a storage event on `vt_session_v1` redraws the value
-  pulse, the catalog and the open Plan, Historial or start panel, never the banner (`js/app.js:9054-9065`,
-  `:9092-9098`). See SM-SHL-02.
-- Siguiente moves exactly one step: it marks complete only the step that is open (`js/app.js:7389`), and a rated save
+  pulse, the catalog and the open Plan, Historial or start panel, never the banner (`js/app.js:9721-9732`,
+  `:9759-9765`). See SM-SHL-02.
+- Siguiente moves exactly one step: it marks complete only the step that is open (`js/app.js:8053`), and a rated save
   does it once (`js/app.js:6245-6246`). Holds in one tab.
 - Starting a routine never throws away a half-done one without asking. Broken: `VTSession.start` overwrites the one
   key (`js/session.js:54`); this is [routines-and-path.md](routines-and-path.md) SM-RTN-08.
 
 **Talks to, and the copy it can disagree with.** The take (SH6), the daily loop's and the goal sets' completion cards
-(`js/app.js:7401-7402`), the ad gate, for which an active routine is practice (`js/ads.js:79-85`), and the tour, which
-shows the routine's step (`js/app.js:3044-3054`). The session is one key for the whole browser
-(`js/storage.js:391-397`), so it is shared by every tab and every profile ([routines-and-path.md](routines-and-path.md)
+(`js/app.js:8065-8066`), the ad gate, for which an active routine is practice (`js/ads.js:79-85`), and the tour, which
+shows the routine's step (`js/app.js:3233-3243`). The session is one key for the whole browser
+(`js/storage.js:465-471`), so it is shared by every tab and every profile ([routines-and-path.md](routines-and-path.md)
 SM-RTN-03); it is not synced across devices. Each tab's banner, `state.structured` and `endAsking` are its own copy
 and can disagree with the key.
 
@@ -551,24 +551,24 @@ stateDiagram-v2
 - Focus stays in the top dialog (`onKeydown` and `onFocusIn`, `js/focus-trap.js:162-198`).
 - Closing gives focus back to the opener, if the dialog still had it (`restore`, `js/focus-trap.js:150-160`;
   `release`, `:253-266`).
-- The account and Pro dialogs are never open together: each closes before the other opens (`js/app.js:9368-9369`,
-  `:10466-10467`, `:11056-11057`). Holds.
+- The account and Pro dialogs are never open together: each closes before the other opens (`js/app.js:10035-10036`,
+  `:11140-11141`, `:11730-11731`). Holds.
 - One Escape closes one dialog. Broken where two document-level handlers both see their dialog open: the Pro dialog's
-  (`js/app.js:11221-11225`), the account dialog's (`:10522-10526`) and the tour's (`js/tour.js:588-593`). See
+  (`js/app.js:11895-11899`), the account dialog's (`:11196-11200`) and the tour's (`js/tour.js:588-593`). See
   SM-SHL-05.
 - Redrawing a dialog keeps the keyboard where it was. Broken in the Pro dialog, which rebuilds its rail buttons and
-  plan cards (`js/app.js:9561-9582`, `:9354`). See SM-SHL-09.
+  plan cards (`js/app.js:10235-10256`, `:10021`). See SM-SHL-09.
 - A dialog whose content changes height under the field being typed in is anchored to the top, so only what is below the
   field moves, and its overlay scrolls when the card is taller than the window: the reminder dialog
-  (`css/styles.css:8140-8151`, QA-97). The other dialogs are centred.
+  (`css/styles.css:8330-8341`, QA-97). The other dialogs are centred.
 - A box whose change waits on the browser's answer (the reminder's notice box and the permission prompt for notices) is
   saved as the answer leaves it: a redraw while the prompt is up (another tab's save, the plan changing) does not
-  decide, and a change the learner makes to the box meanwhile wins over the answer (`js/app.js:9605-9619`, QA-97).
+  decide, and a change the learner makes to the box meanwhile wins over the answer (`js/app.js:10279-10293`, QA-97).
 
 **Talks to, and the copy it can disagree with.** The router closes the Pro, account, primer, reminder and daily-loop
-dialogs on Back or Forward (`js/app.js:1580-1590`), and the goal sets close theirs when Practicar loses `.active`
-(`js/session-sets.js:1036-1039`). Only the microphone primer sets `body.modal-open` (`js/tour.js:1450`); the Pro and
-account dialogs set `pricing-open` and `account-open` (`js/app.js:9609`, `:10393`), and the other dialogs set none,
+dialogs on Back or Forward (`js/app.js:1754-1764`), and the goal sets close theirs when Practicar loses `.active`
+(`js/session-sets.js:1036-1039`). Only the microphone primer sets `body.modal-open` (`js/tour.js:1452`); the Pro and
+account dialogs set `pricing-open` and `account-open` (`js/app.js:10283`, `:11067`), and the other dialogs set none,
 which is why the tour cannot tell that a dialog is open (SH10). Memory only.
 
 ### SH10. Site tour, help packs and mic primer
@@ -577,7 +577,7 @@ which is why the tour cannot tell that a dialog is open (SH10). Memory only.
 (`js/tour.js:1093-1124`, `:1064-1076`). An exercise's help pack is a short tour of one layout family, opened by itself
 the first time a learner who finished the site tour opens an exercise of that family (`js/tour.js:1173-1195`). The
 microphone primer says what the browser is about to ask before the first microphone exercise
-(`js/tour.js:1385-1455`).
+(`js/tour.js:1387-1457`).
 
 ```mermaid
 stateDiagram-v2
@@ -620,14 +620,14 @@ stateDiagram-v2
 **Invariants.**
 - The page under the tour is inert: the views, the header and the footer (`js/tour.js:1064-1076`), and design b's
   bars (`js/site-layout.js:349-357`). Holds.
-- Help never opens over a dialog or a take (`somethingIsAsking`, `js/tour.js:1197-1202`). Broken: it checks only
+- Help never opens over a dialog or a take (`somethingIsAsking`, `js/tour.js:1197-1204`). Broken: it checks only
   `body.modal-open`, the primer and a live take, so it opens over the Pro or account dialog. See SM-SHL-05.
-- The automatic tour opens once per browser (`vt_tour_auto_v1`, `js/tour.js:1315-1331`). Holds.
-- An idle `end()` does nothing, so a stray close never navigates (`js/tour.js:1225-1228`). Holds.
+- The automatic tour opens once per browser (`vt_tour_auto_v1`, `js/tour.js:1317-1333`). Holds.
+- An idle `end()` does nothing, so a stray close never navigates (`js/tour.js:1227-1230`). Holds.
 
-**Talks to, and the copy it can disagree with.** The router (`tourShow`, `js/app.js:3061-3083`; ended on Back,
-`js/app.js:1645`), SH12 for the `tour_shape_2026_10` arm (`js/tour.js:1318`), design b's bars, and the upgrade moment,
-which waits while `body.tour-active` (`js/app.js:9215-9223`). The record is per browser but not followed across tabs:
+**Talks to, and the copy it can disagree with.** The router (`tourShow`, `js/app.js:3250-3272`; ended on Back,
+`js/app.js:1819`), SH12 for the `tour_shape_2026_10` arm (`js/tour.js:1320`), design b's bars, and the upgrade moment,
+which waits while `body.tour-active` (`js/app.js:9882-9890`). The record is per browser but not followed across tabs:
 a tour dismissed in one tab leaves the other tab's invitation on screen until its start panel is drawn again.
 
 ## Statistics, experiments and ads
@@ -637,8 +637,8 @@ a tour dismissed in one tab leaves the other tab's invitation on screen until it
 **What it is for.** Where the law asks first, nothing statistical is kept or sent until the visitor says yes. The
 verdict comes from the clock and the browser's languages, confirmed by the worker's `/v1/geo`
 (`js/region-gate.js:337-357`, `:472-528`, `:788-803`). While the question is open, events wait in a held list in
-memory, at most 50 (`js/analytics.js:50-52`, `:286-299`); a yes writes and sends them, a no drops them
-(`js/analytics.js:305-330`). The footer's privacy switch can stop the sending anywhere and forget what was sent
+memory, at most 50 (`js/analytics.js:50-52`, `:372-385`); a yes writes and sends them, a no drops them
+(`js/analytics.js:391-416`). The footer's privacy switch can stop the sending anywhere and forget what was sent
 (`js/privacy-switch.js:122-165`).
 
 ```mermaid
@@ -675,9 +675,9 @@ stateDiagram-v2
 
 **Invariants.**
 - Nothing leaves before an ask-first visitor says yes (`blockedReason`, `js/region-gate.js:393-409`; `track`,
-  `js/analytics.js:358-370`). Holds.
+  `js/analytics.js:444-456`). Holds.
 - Held events are sent once the answer is yes. Broken in a tab that did not answer: the held list is released only
-  from `VTRegion.onChange` (`js/analytics.js:305-330`), and `notify()` runs only in the tab that answered
+  from `VTRegion.onChange` (`js/analytics.js:391-416`), and `notify()` runs only in the tab that answered
   (`setConsent`, `js/region-gate.js:530-543`). See SM-SHL-03.
 - A question answered is not asked again. Broken the same way: the bar has no `storage` or `pageshow` listener, so
   it stays up in the other tab, and pressing Reject there overwrites the first tab's yes for the whole browser.
@@ -731,7 +731,7 @@ stateDiagram-v2
   See SM-SHL-11.
 
 **Talks to, and the copy it can disagree with.** `js/analytics.js` (the id rides on every event,
-`js/analytics.js:344`), SH3, the tour, the daily loop's arms, and the worker's experiment presets. The bag is per
+`js/analytics.js:430`), SH3, the tour, the daily loop's arms, and the worker's experiment presets. The bag is per
 browser; a forced address is per tab.
 
 ### SH13. Ad slots
@@ -767,15 +767,15 @@ stateDiagram-v2
 untested in production while the switch is off.
 
 **Talks to, and the copy it can disagree with.** Billing (Pro), the session (an active routine), the views
-(`js/app.js:1742-1757`). Not redrawn on a language switch, so a shown card would keep the old language until the next
+(`js/app.js:1916-1931`). Not redrawn on a language switch, so a shown card would keep the old language until the next
 view change. The throttle is shared by every tab.
 
 ### SH14. Home and Historial banners
 
 **What it is for.** Three banners come and go on their own: the upgrade moment in Historial after a save or a drawn
-Historial (`showValueMoment`, `js/app.js:9261-9283`), the due reminder on Practicar once a reminder time has passed
-and nothing was practised today (`renderRemindDue`, `js/app.js:8787-8806`), and the welcome back after two or more
-days away in the classic arm (`renderWelcomeBack`, `js/app.js:8747-8762`).
+Historial (`showValueMoment`, `js/app.js:9928-9950`), the due reminder on Practicar once a reminder time has passed
+and nothing was practised today (`renderRemindDue`, `js/app.js:9453-9472`), and the welcome back after two or more
+days away in the classic arm (`renderWelcomeBack`, `js/app.js:9413-9428`).
 
 ```mermaid
 stateDiagram-v2
@@ -813,18 +813,18 @@ stateDiagram-v2
 ```
 
 **Invariants.**
-- One Pro offer at a time on the value card: a shown banner hides the card's own CTA (`js/app.js:9255-9256`). Holds.
+- One Pro offer at a time on the value card: a shown banner hides the card's own CTA (`js/app.js:9922-9923`). Holds.
 - The upgrade moment waits while a tour or an automated run is on screen (`valueMomentPaused`,
-  `js/app.js:9215-9223`), and is not offered to paid Pro except the trial's end (`js/app.js:9280`). Holds.
-- A due reminder stays until dismissed or until practice makes it moot (`js/app.js:9398-9403`). Holds. Each of several
+  `js/app.js:9882-9890`), and is not offered to paid Pro except the trial's end (`js/app.js:9947`). Holds.
+- A due reminder stays until dismissed or until practice makes it moot (`js/app.js:10065-10070`). Holds. Each of several
   times is told once, fixed in PR #59 (QA-80, QA-90, QA-93, QA-97: today's told times by minute, kept apart from times
   moved from a told one and from times not owed, and a tell while the plan settles covering either plan,
   `js/reminders.js:222-256`, `:304-325`); that defect was [routines-and-path.md](routines-and-path.md) SM-RTN-02.
 
 **Talks to, and the copy it can disagree with.** Billing (a change of plan redraws the due card and the way in while
-Inicio shows, `js/app.js:12308-12312`), the day ledger, the Pro dialog (the banner's CTA). The reminder's "told" mark is
+Inicio shows, `js/app.js:12982-12986`), the day ledger, the Pro dialog (the banner's CTA). The reminder's "told" mark is
 shared by every tab, so the first tab to draw Practicar shows the banner and the others stay quiet. The dismissals are
-per tab (`js/value-pulse.js:515-529`, `js/app.js:9354`, `:9642`), so a dismissed upgrade moment can come back in a new
+per tab (`js/value-pulse.js:570-584`, `js/app.js:10021`, `:10316`), so a dismissed upgrade moment can come back in a new
 tab.
 
 ## Saved practice
@@ -906,18 +906,18 @@ verdict.
 
 | ID | Severity | What goes wrong | Root cause (file:line) | Status | Verified |
 | --- | --- | --- | --- | --- | --- |
-| SM-SHL-01 | medium | A signed-in learner whose practice the account refused, or is holding back, reads "Tu progreso se guarda en tu cuenta" in three places while the panel's own sync line says "No se guardó". They may clear the browser or move device and lose the practice. | `js/app.js:10007-10037` (ledes read only the signed-in flag), `:9971` (a staff session counts as signed in), `:9870-9890` (the sync line reads the status) | Open | Not yet verified |
-| SM-SHL-02 | medium | With a routine open in two tabs, ending or restarting it in one leaves the other's banner on "Ejercicio 2 de 9": its Siguiente does nothing, or drops the learner into the other tab's routine, and their own routine is gone without a word. | `js/app.js:9054-9065` (the storage redraw skips the banner), `:7379` (Siguiente returns silently with no session), `js/session.js:54`, `js/storage.js:391-397` (one key, last writer wins) | Open (case (a) is also [routines-and-path.md](routines-and-path.md) SM-RTN-09, rated low there) | Not yet verified (the inventory's `session-two-tabs.mjs`, run again on the branch, still shows both cases) |
-| SM-SHL-03 | medium | An ask-first visitor with two tabs open accepts statistics in one: the other keeps asking, never sends what it held (the visit that brought them is lost), and a Reject pressed there turns the first tab's yes into a no for the whole browser. | `js/region-gate.js:530-543` (`notify()` only in the answering tab, no `storage` listener), `:376-378`, `js/analytics.js:305-330` (held list released only on `onChange`) | Open | Not yet verified (the inventory's `consent-two-tabs.mjs`, run again on the branch, still shows it) |
-| SM-SHL-04 | low | A browser trial started in one tab leaves another open tab's header on "Probar Pro" while that tab's Pro gates already read the trial. Before PR #59 a sign-in, a sign-out or a licence stored by another tab was not followed either. | `js/billing.js:63-70`, `:160-165` (read on each call, no listener), `js/app.js:9086` (the storage redraw ignores the billing and licence keys) | Partly fixed in PR #59 (QA-76): a sign-in or sign-out in another tab is followed (`js/account.js:844-891`), and `VTAccount.onChange` redraws the header (`js/app.js:10994-11001`). The branch now also follows a licence another tab adopts or clears (`js/license.js:407-416`, `:484-490`), added while this file was being checked and not yet in the QA-76 row; it narrows payment finding F4 ([billing-and-payments.md](billing-and-payments.md) SM-BIL-06), which stays open, pre-existing, to be fixed before any payment rail opens. Open: a browser trial (`vt_billing_trial_started_v1`), which nothing follows | Not yet verified (the sign-in half is the account finding the verifier reproduced, [accounts-and-sync.md](accounts-and-sync.md) SM-ACC-03) |
-| SM-SHL-05 | low | Pressing "Probar Pro" or "Entrar" just after opening an exercise lets the exercise's help open over the dialog; the card points at controls under it, takes the keyboard, and one Escape closes both. | `js/tour.js:1197-1202` (checks only `modal-open`, the primer and a take), `js/app.js:9609`, `:10393` (those dialogs set other classes), `js/tour.js:588-593`, `js/app.js:11221-11225` (two Escape handlers) | Open | Not yet verified |
-| SM-SHL-06 | low | Back or Forward with the problem-report dialog open leaves it over a different page, and the report is filed with the new page's address. | `js/app.js:1580-1590` (report dialog not closed), `js/reports.js:324-330`, `:509` (address read at send) | Open | Not yet verified |
+| SM-SHL-01 | medium | A signed-in learner whose practice the account refused, or is holding back, reads "Tu progreso se guarda en tu cuenta" in three places while the panel's own sync line says "No se guardó". They may clear the browser or move device and lose the practice. | `js/app.js:10681-10711` (ledes read only the signed-in flag), `:10645` (a staff session counts as signed in), `:10544-10564` (the sync line reads the status) | Open | Not yet verified |
+| SM-SHL-02 | medium | With a routine open in two tabs, ending or restarting it in one leaves the other's banner on "Ejercicio 2 de 9": its Siguiente does nothing, or drops the learner into the other tab's routine, and their own routine is gone without a word. | `js/app.js:9721-9732` (the storage redraw skips the banner), `:8043` (Siguiente returns silently with no session), `js/session.js:54`, `js/storage.js:465-471` (one key, last writer wins) | Open (case (a) is also [routines-and-path.md](routines-and-path.md) SM-RTN-09, rated low there) | Not yet verified (the inventory's `session-two-tabs.mjs`, run again on the branch, still shows both cases) |
+| SM-SHL-03 | medium | An ask-first visitor with two tabs open accepts statistics in one: the other keeps asking, never sends what it held (the visit that brought them is lost), and a Reject pressed there turns the first tab's yes into a no for the whole browser. | `js/region-gate.js:530-543` (`notify()` only in the answering tab, no `storage` listener), `:376-378`, `js/analytics.js:391-416` (held list released only on `onChange`) | Open | Not yet verified (the inventory's `consent-two-tabs.mjs`, run again on the branch, still shows it) |
+| SM-SHL-04 | low | A browser trial started in one tab leaves another open tab's header on "Probar Pro" while that tab's Pro gates already read the trial. Before PR #59 a sign-in, a sign-out or a licence stored by another tab was not followed either. | `js/billing.js:63-70`, `:160-165` (read on each call, no listener), `js/app.js:9753` (the storage redraw ignores the billing and licence keys) | Partly fixed in PR #59 (QA-76): a sign-in or sign-out in another tab is followed (`js/account.js:844-891`), and `VTAccount.onChange` redraws the header (`js/app.js:11668-11675`). The branch now also follows a licence another tab adopts or clears (`js/license.js:407-416`, `:484-490`), added while this file was being checked and not yet in the QA-76 row; it narrows payment finding F4 ([billing-and-payments.md](billing-and-payments.md) SM-BIL-06), which stays open, pre-existing, to be fixed before any payment rail opens. Open: a browser trial (`vt_billing_trial_started_v1`), which nothing follows | Not yet verified (the sign-in half is the account finding the verifier reproduced, [accounts-and-sync.md](accounts-and-sync.md) SM-ACC-03) |
+| SM-SHL-05 | low | Pressing "Probar Pro" or "Entrar" just after opening an exercise lets the exercise's help open over the dialog; the card points at controls under it, takes the keyboard, and one Escape closes both. | `js/tour.js:1197-1204` (checks only `modal-open`, the primer and a take), `js/app.js:10283`, `:11067` (those dialogs set other classes), `js/tour.js:588-593`, `js/app.js:11895-11899` (two Escape handlers) | Open | Not yet verified |
+| SM-SHL-06 | low | Back or Forward with the problem-report dialog open leaves it over a different page, and the report is filed with the new page's address. | `js/app.js:1754-1764` (report dialog not closed), `js/reports.js:324-330`, `:509` (address read at send) | Open | Not yet verified |
 | SM-SHL-07 | low | Choosing the other design in a second tab repaints the first tab in the middle of a take: the header swaps Plan and Historial for Progreso under the singer, and focus on a swapped button is lost. | `js/site-version.js:365-375` | Open | Not yet verified |
-| SM-SHL-08 | low | On the last step of "Vocal · Básico", "Practicar" in the week panel opens the focus exercise outside the routine: the banner still says "Ejercicio 9 de 9" over an exercise with no Siguiente, and finishing it never completes the routine. | `js/app.js:11266` (`openExercise` exported as `forceOpenExercise`), `js/practice-modes.js:2338-2341` | Open | Not yet verified |
-| SM-SHL-09 | low | In the Pro dialog, pressing a payment rail's button with the keyboard rebuilds the row and drops focus to the page; a plan card does the same when the billing state changes. Latent while pre-launch hides the rail row. | `js/app.js:9561-9582`, `:9354`, `:11139-11143` | Open (latent) | Not yet verified |
+| SM-SHL-08 | low | On the last step of "Vocal · Básico", "Practicar" in the week panel opens the focus exercise outside the routine: the banner still says "Ejercicio 9 de 9" over an exercise with no Siguiente, and finishing it never completes the routine. | `js/app.js:11940` (`openExercise` exported as `forceOpenExercise`), `js/practice-modes.js:2369-2372` | Open | Not yet verified |
+| SM-SHL-09 | low | In the Pro dialog, pressing a payment rail's button with the keyboard rebuilds the row and drops focus to the page; a plan card does the same when the billing state changes. Latent while pre-launch hides the rail row. | `js/app.js:10235-10256`, `:10021`, `:11813-11817` | Open (latent) | Not yet verified |
 | SM-SHL-10 | low | With `site_layout_2026_11` on, opening a forced `?ab_site_layout_2026_11=b` link stores b as the browser's default, so the next plain load flashes b before the real arm, and the visit is counted as a default one. Latent: the experiment is off. | `js/site-version.js:146-148`, `:162-175`, `:207` (`src` stays `default`) | Open (latent) | Not yet verified (the inventory's `site-version-arms.mjs`, run again on the branch, still paints b then a) |
 | SM-SHL-11 | low | After "No enviar y borrar lo enviado", the next load of an enabled experiment mints and stores a new browser id and exposure, and can move the visitor to another design. Latent: every experiment is off. | `js/experiments.js:63-82`, `:175-186`, `js/privacy-switch.js:146-155` | Open (latent) | Not yet verified (the inventory's `site-version-arms.mjs`, run again on the branch, still mints a new id) |
-| SM-SHL-12 | low | Every value-pulse redraw writes a streak into `#vp-streak`, which no page has; a reader may think a streak tile exists. | `js/app.js:8385` | Open | Not yet verified |
+| SM-SHL-12 | low | Every value-pulse redraw writes a streak into `#vp-streak`, which no page has; a reader may think a streak tile exists. | `js/app.js:9051` | Open | Not yet verified |
 
 Fixed in PR #59 and mapped in the other files, because their machines live there: hidden time credited as practice
 (QA-77, [practice-and-modes.md](practice-and-modes.md) SM-PRA-01), the mode asked twice for a take's result (QA-78,
@@ -929,14 +929,14 @@ VG-100 to VG-103, fixed in PR #56, touch no machine in this file.
 **SM-SHL-01. Signed in reads as saved, whatever sync says.** Ana is signed in on a free account, and her browser
 holds two practice profiles made during a trial, or her Pro account already holds three profiles. She practises; the
 push is refused (`lastError` is `"refused"`, `refusedReason` is `"profile_limit"`). She opens the account panel. Its
-sync line says "No se guardó: tu cuenta ya tiene sus 3 perfiles." (`js/app.js:9877-9881`), and right above it the lede
+sync line says "No se guardó: tu cuenta ya tiene sus 3 perfiles." (`js/app.js:10551-10555`), and right above it the lede
 says "Tu progreso se guarda en tu cuenta y te sigue en cualquier dispositivo." (`js/i18n.js:77`). Practicar's step 3
 says "Tu progreso se guarda en tu cuenta." and Historial's lede says her practice days "se guardan en tu cuenta"
-(`js/i18n.js:438`, `:876`). The same three lines show while the owner question or a handover holds her practice back
-(`otherOwner`, `handoverWaiting`, `js/sync.js:1492-1493`), and for a staff login that has no account at all, because
-`refreshAccountUI` counts the staff session as signed in (`js/app.js:9971`). The ledes are already redrawn on every
-sync change (`js/app.js:11002`); only their input is wrong: `paintAccountLedes(signedIn)` reads nothing else
-(`js/app.js:10007-10037`). Suggested fix: pick the three ledes from `VTSync.getStatus()`. Say "saved to your account"
+(`js/i18n.js:439`, `:877`). The same three lines show while the owner question or a handover holds her practice back
+(`otherOwner`, `handoverWaiting`, `js/sync.js:1638-1639`), and for a staff login that has no account at all, because
+`refreshAccountUI` counts the staff session as signed in (`js/app.js:10645`). The ledes are already redrawn on every
+sync change (`js/app.js:11676`); only their input is wrong: `paintAccountLedes(signedIn)` reads nothing else
+(`js/app.js:10681-10711`). Suggested fix: pick the three ledes from `VTSync.getStatus()`. Say "saved to your account"
 only when sync is available and has no `lastError`, `otherOwner` or `handoverWaiting`; otherwise say the practice is
 kept in this browser for now and point at the panel. Give a staff-only session the signed-out wording. Test: with a
 refused status, all four surfaces must say the same thing (red on the current code), and a control with a clean
@@ -947,10 +947,10 @@ merely waiting its 8 s) avoids flicker at the cost of saying "saved" a few secon
 **SM-SHL-02. Two tabs, one routine, one banner out of date.** Tab B is on step 2 of "Vocal · Básico" (banner
 "Ejercicio 2 de 9"). In tab A the learner presses Terminar and "Sí, terminar" (or starts the goal set "warm" on
 Canto). Tab B receives a storage event for `vt_session_v1` and redraws the value pulse and the catalog only
-(`js/app.js:9092-9098`, `:9054-9065`). (a) Routine cleared: B's Siguiente runs `advanceStructured`, finds no session
-and returns before doing anything (`js/app.js:7379`); the button does nothing and the banner still says step 2. (b)
+(`js/app.js:9759-9765`, `:9721-9732`). (a) Routine cleared: B's Siguiente runs `advanceStructured`, finds no session
+and returns before doing anything (`js/app.js:8043`); the button does nothing and the banner still says step 2. (b)
 Tab A started another routine: B's Siguiente records the practice, stops the take and opens `s4-lip-trills` as step 1
-of A's set (`js/app.js:7389-7394`), while B's track tab stays Vocal; B's routine is gone and nothing said so. The
+of A's set (`js/app.js:8053-8058`), while B's track tab stays Vocal; B's routine is gone and nothing said so. The
 inventory's `session-two-tabs.mjs`, run on the branch with the real `session.js` and the verbatim `advanceStructured`,
 shows both. Suggested fix: on a storage event for `vt_session_v1`, call `updateSessionBanner()`; if `state.structured`
 is set and the stored session no longer has the open exercise as its current step, set `state.structured = false`,
@@ -963,10 +963,10 @@ tab agree with what a reload would show.
 
 **SM-SHL-03. Consent answered in one tab is not heard in the other.** An ask-first visitor (time zone
 Europe/Berlin, languages `de-DE`) opens Practicar in tab A and tab B before answering. Both hold `app_open`; B also
-holds `tour_start` (`js/analytics.js:286-299`). They press Accept in tab A. A writes and sends its held events.
+holds `tour_start` (`js/analytics.js:372-385`). They press Accept in tab A. A writes and sends its held events.
 B's `blockedReason()` now reads the stored yes and returns `""` (`js/region-gate.js:376-378`), so B's new events send,
 but B never hears the answer: `notify()` runs only in A (`js/region-gate.js:530-543`), and B's held list is released
-only from `onChange` (`js/analytics.js:305-330`). B's `app_open` and `tour_start` are lost when B closes, and B's bar
+only from `onChange` (`js/analytics.js:391-416`). B's `app_open` and `tour_start` are lost when B closes, and B's bar
 is still on screen; pressing Reject there stores a no over A's yes for the whole browser. `app_open` is the funnel's
 denominator, so multi-tab ask-first visitors are under-counted. The inventory's `consent-two-tabs.mjs`, which runs the
 real `region-gate.js` and `analytics.js` in two contexts over one storage, still shows this on the branch. Suggested
@@ -991,7 +991,7 @@ at the cost of one more load of control.
   experiments ship `enabled: false` (`js/experiments-config.js:60-244`). Harmless today; SM-SHL-10 and SM-SHL-11 wait
   in them.
 - **Every ad state but Hidden** (SH13). Unreachable while `adsEnabled` is `false` (`js/ads-config.js:19`). Harmless.
-- **`#vp-streak`** (SH14). Written on every value-pulse redraw for an element no page has (`js/app.js:8385`). Useless,
+- **`#vp-streak`** (SH14). Written on every value-pulse redraw for an element no page has (`js/app.js:9051`). Useless,
   harmless (SM-SHL-12).
 - **A design chosen in another tab that this tab already shows** (SH3). `onStorage` returns when the versions match
   (`js/site-version.js:368`), so this tab keeps `live.src` at `default` while the store says `chosen`, and its
@@ -1006,16 +1006,16 @@ at the cost of one more load of control.
 - **A banner for a routine the store no longer has** (SH8 Stale). Contradicts `vt_session_v1`. Not harmless:
   SM-SHL-02.
 - **Completed routine kept in storage** (SH8). A finished session stays stored with `status: "completed"` until the
-  next start (`js/session.js:86-89`); the banner hides it and Reanudar says it is done (`js/app.js:7348-7351`).
+  next start (`js/session.js:86-89`); the banner hides it and Reanudar says it is done (`js/app.js:8012-8015`).
   Harmless.
 - **Destination kept after a new take** (SH7 SaveChosen). Gone since QA-96: Empezar drops it.
 - **Own Back that never lands** (SH5 PendingBack). Cleared after 1.5 s if no `popstate` arrives
-  (`js/app.js:1488-1490`). A safety net; harmless.
-- **Tour closed unrecorded** (SH10). Back or Forward ends the tour with nothing written (`js/app.js:1645`,
-  `js/tour.js:1555`), so the invitation stays and an automatic tour does not open again (`vt_tour_auto_v1`). Harmless
+  (`js/app.js:1662-1664`). A safety net; harmless.
+- **Tour closed unrecorded** (SH10). Back or Forward ends the tour with nothing written (`js/app.js:1819`,
+  `js/tour.js:1557`), so the invitation stays and an automatic tour does not open again (`vt_tour_auto_v1`). Harmless
   by design.
 - **Finished turned into Dismissed** (SH10). Replaying a finished tour and pressing Saltar writes `dismissed`
-  (`js/tour.js:1210-1222`), which stops exercise help opening by itself (`js/tour.js:1179`). Says the opposite of the
+  (`js/tour.js:1212-1224`), which stops exercise help opening by itself (`js/tour.js:1179`). Says the opposite of the
   earlier finish; arguably intended (the learner skipped the latest time), harmless.
 - **Legacy `"1"` in `vt_tour_v1`** (SH10). Still read as finished (`js/tour.js:85`). A migration value; harmless.
 - **Stale focus trap** (SH9). A dialog hidden without `release()` stays in the stack until `top()` pops it
@@ -1026,5 +1026,5 @@ at the cost of one more load of control.
   browser (`js/reminders.js:217-223`), so another tab drawn later shows nothing. Contradictory between tabs, arguably
   intended (one nudge); harmless.
 - **An upgrade moment dismissed in one tab only** (SH14). Dismissals live in sessionStorage
-  (`js/value-pulse.js:515-529`), not localStorage as the inventory listed, so a new tab offers the same moment again.
+  (`js/value-pulse.js:570-584`), not localStorage as the inventory listed, so a new tab offers the same moment again.
   Contradictory between tabs; low harm, a mild nag.

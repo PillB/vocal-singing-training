@@ -314,6 +314,47 @@
     return out;
   }
 
+  /* —— How loud the room was against the voice —— */
+
+  /**
+   * A step whose voice stood less than this many dB over the room is noisy.
+   * In the degraded replay (docs/66 §20: 19 VocalSet singers, pink noise and
+   * four-talker babble at 20, 10 and 5 dB), a take's own note or centre moved
+   * by more than a semitone in 6 % of the takes this check put at 15 dB and
+   * over (2–10 % by band) and in 57 % of those under it (35–79 %). No clean
+   * take read under 20 dB; of 4,191 takes through a phone chain, a room, hum
+   * 30 dB under or a low-cut filter, 7 read under 15 (a hard room's
+   * reverberation, automatic gain), and none of those moved.
+   */
+  const NOISY_DB = 15;
+  /** Fewer frames than this of voice, or of room, and the room is not measured. */
+  const ROOM_MIN_FRAMES = 10;
+  /** The room is this quantile of the levels between the notes. */
+  const ROOM_QUANTILE = 0.2;
+
+  /**
+   * The voice's level over the room's, in dB, from a step's own frames: the
+   * median level of the frames the finder takes for voice (isVoiced) over a
+   * low quantile of the rest, the gaps between phrases and the quiet a step
+   * ends on. The gaps also hold breaths, consonants and the tail of each
+   * note, which a mean would count as room; a low quantile is the noise
+   * floor, as minimum statistics takes it (Martin 2001). Voice against gaps
+   * is snreval's SNR_VAD (Ellis 2011) with the finder's own voice detection.
+   * Null without frame levels (`rms`) or with too few frames of either kind:
+   * unknown, never quiet.
+   * @param {{t:number,hz:number|null,conf:number,rms?:number}[]} frames
+   */
+  function voiceOverRoom(frames) {
+    const voice = [];
+    const room = [];
+    for (const f of frames || []) {
+      if (!f || !(f.rms > 0)) continue;
+      (isVoiced(f) ? voice : room).push(f.rms);
+    }
+    if (voice.length < ROOM_MIN_FRAMES || room.length < ROOM_MIN_FRAMES) return null;
+    return 20 * Math.log10(median(voice) / quantile(sorted(room), ROOM_QUANTILE));
+  }
+
   /** The lowest (or highest) note held for a second; null when none was held. */
   function heldExtreme(frames, which) {
     const notes = heldNotes(voicedTrack(frames)).map((h) => h.m);
@@ -514,6 +555,9 @@
 
   /* —— Everything the steps measured —— */
 
+  /** The finder's steps, in order. */
+  const STEP_IDS = ["speak", "glide", "low", "high", "song"];
+
   /**
    * @param {{speak?:object[], glide?:{frames:object[], taps:number[]}, low?:object[], high?:object[], song?:object[]}} steps
    */
@@ -526,8 +570,24 @@
       song: songCentre(s.song || []),
       shift,
       low: heldExtreme(s.low || [], "low"),
-      high: heldExtreme(s.high || [], "high")
+      high: heldExtreme(s.high || [], "high"),
+      room: roomOf(s)
     };
+  }
+
+  /** Each step's voice over its room in dB (voiceOverRoom), null where unknown. */
+  function roomOf(s) {
+    const out = {};
+    STEP_IDS.forEach((id) => {
+      out[id] = voiceOverRoom(id === "glide" ? (s.glide || {}).frames : s[id]);
+    });
+    return out;
+  }
+
+  /** Whether any step was heard over a noisy room (NOISY_DB); a step not measured never counts. */
+  function noisyOf(m) {
+    const room = (m && m.room) || {};
+    return STEP_IDS.some((id) => Number.isFinite(room[id]) && room[id] < NOISY_DB);
   }
 
   /* —— The estimate —— */
@@ -603,7 +663,7 @@
 
   /** A stored result from another day that names the same first type and the same band, ±2 ST. */
   function agreesWith(prev, first, band, now) {
-    if (!prev || prev.status !== "labelled" || !Array.isArray(prev.candidates)) return false;
+    if (!prev || prev.status !== "labelled" || prev.noisy || !Array.isArray(prev.candidates)) return false;
     if (prev.candidates[0] !== first || !(now - prev.at >= OTHER_DAY_MS)) return false;
     return Math.abs(prev.band.low - band.low) <= AGREE_ST && Math.abs(prev.band.high - band.high) <= AGREE_ST;
   }
@@ -628,17 +688,19 @@
     const a = answers || {};
     if (a.hoarse) return { status: "rest" };
     const band = { low: m && m.low, high: m && m.high };
-    if (!enoughBand(band)) return { status: "insufficient", band };
+    const noisy = noisyOf(m);
+    if (!enoughBand(band)) return { status: "insufficient", band, noisy };
     const song = m.song && m.song.p50;
     const sung = Number.isFinite(song);
     const center = sung ? song : (band.low + band.high) / 2;
-    const base = { band, center, sung, zone: zoneOf(center), shift: m.shift || null, speak: m.speak ? m.speak.p50 : null };
+    const base = { band, center, sung, zone: zoneOf(center), shift: m.shift || null, speak: m.speak ? m.speak.p50 : null, noisy };
     if (a.age === "u16" || a.changing) return Object.assign({ status: "developing" }, base);
     const inp = cues(base, m, !sung);
     const scores = scoreTypes(inp);
     const names = candidates(scores, a.training === "lessons");
     if (!nameable(scores, names[0], inp)) return Object.assign({ status: "unclear", scores }, base);
-    const confidence = confidenceOf(a, m.shift, agreesWith(previous, names[0], band, now));
+    // A noisy take never makes one name the first: a retest has to agree on a clean one.
+    const confidence = confidenceOf(a, m.shift, !noisy && agreesWith(previous, names[0], band, now));
     return Object.assign({ status: "labelled", candidates: names, confidence, scores }, base);
   }
 
@@ -959,6 +1021,7 @@
       sung: raw.sung === true,
       shiftAt: shiftNote(raw),
       zone: zoneOf(finiteOr(raw.center, (low + high) / 2)),
+      noisy: raw.noisy === true,
       at: finiteOr(raw.at, 0)
     };
   }
@@ -1043,6 +1106,8 @@
     voicedSeconds,
     heldNotes,
     heldExtreme,
+    NOISY_DB,
+    voiceOverRoom,
     speakingPitch,
     songCentre,
     registerShift,

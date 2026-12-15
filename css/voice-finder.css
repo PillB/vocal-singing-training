@@ -177,6 +177,15 @@
   flex-basis: 100%;
   margin-top: 0;
 }
+/* A result heard over a noisy room: the caution sits under the keyboard, marked in the meter's "careful" colour. */
+.vtype-noisy {
+  margin-top: 0.75rem;
+  padding: 0.6rem 0.85rem;
+  border-left: 3px solid var(--warn);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  background: rgba(240, 184, 79, 0.08);
+  color: var(--text);
+}
 
 /* —— The questions —— */
 .vtype-q {

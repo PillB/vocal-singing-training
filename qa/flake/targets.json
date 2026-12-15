@@ -12,6 +12,18 @@
       "repeat": 50,
       "workers": 4,
       "timeoutMinutes": 50
+    },
+    {
+      "id": "stop-after-fast-forward-webkit",
+      "nightly": "49307902158 safari-audio (PR #101's run), 2026-12-14, 69994f3",
+      "spec": "tests/practice-hidden-time.spec.js",
+      "grep": "Empezar instead of a rating, the take sung and stopped",
+      "title": "Empezar instead of a rating, the take sung and stopped, then rated: the learner stays on its page",
+      "project": "webkit",
+      "os": "ubuntu-24.04",
+      "repeat": 50,
+      "workers": 2,
+      "timeoutMinutes": 30
     }
   ]
 }

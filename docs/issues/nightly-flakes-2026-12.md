@@ -391,6 +391,9 @@ one on macOS, beside the merge train's gates (runs 49429586821, 49429586834, 494
 - Trade-off: a branch that adds a flake target or changes a suite must start the run itself (one command). An
   automatic start that tells a branch's own change from main's would need the merge base read in a job that
   already holds a runner, which is the cost being removed.
+- Who runs it (raised by the merge-train thread): whoever adds a target starts Flake repeat on that branch with
+  `only=<id>` before asking for review, and the PR and this ledger carry the run id and its Wilson 95 % bound. A
+  target with no run proves nothing. AGENTS.md, "CI completion and independent diagnostics", says so too.
 - Shared paths: no other workflow calls these two, and no test or gate waits for them; ci-completion does not
   need them.
 - Source drift, simulated: if GitHub filtered pushes by the branch's own commits, the push trigger would be safe

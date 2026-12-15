@@ -659,6 +659,9 @@ Store pages, forums, press and published studies. Vendor figures are directional
   [WebKit, tracking prevention](https://webkit.org/?p=10218), which notes that Home Screen web apps keep their own
   counter). The learner this hits is the one returning after a break, whom the comeback path exists to greet.
   Whether a granted `persist()` exempts a site from that seven-day rule is not documented **[hypothesis]**.
+  Since the "Protect first run and saved progress" branch, the browser is asked after the first save and Safari
+  learners with no account are told how to keep their practice, whether or not the storage is kept
+  ([shell.md](shell.md), SH15).
 - **A gap the rest days could not cover still drops the streak to zero, with no way back.** The evidence (Silverman &
   Barasch; Duolingo's restore) supports an "earn it back" path that costs no money: finish the Mínimo on the comeback
   day and the next, and the previous streak returns, while days sung are never changed. Run it as an experiment

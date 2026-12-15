@@ -820,6 +820,67 @@ body.home-zero #pro-insights-panel {
   accent-color: var(--accent);
 }
 
+/* The details form's 1–5 sliders are drawn by the page, so one not rated yet
+   (gap 6) shows a bare track and no thumb: a thumb waiting in the middle read
+   as a 3 the learner never gave, the default answer slider surveys avoid by
+   showing the handle only once the respondent clicks (Liu & Conrad, Social
+   Science Computer Review, doi:10.1177/0894439319879132). The "—" under it
+   and the "Sin calificar" a screen reader hears say the same in words. Track
+   and thumb are in the muted text colour and the accent, both well past the
+   3:1 a control needs on the card. */
+#metrics-form input[type="range"] {
+  -webkit-appearance: none;
+  appearance: none;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  width: 100%;
+  cursor: pointer;
+}
+#metrics-form input[type="range"]::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--text-muted);
+}
+#metrics-form input[type="range"]::-moz-range-track {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--text-muted);
+}
+#metrics-form input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 24px;
+  height: 24px;
+  margin-top: -9px;
+  border-radius: 50%;
+  background: var(--accent);
+  border: 3px solid var(--bg-card);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+#metrics-form input[type="range"]::-moz-range-thumb {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--accent);
+  border: 3px solid var(--bg-card);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+#metrics-form input[type="range"]:not([data-rated-by])::-webkit-slider-thumb {
+  opacity: 0;
+}
+#metrics-form input[type="range"]:not([data-rated-by])::-moz-range-thumb {
+  opacity: 0;
+}
+/* Forced colours repaint author backgrounds: keep the system's own slider there
+   (its thumb shows; the "—" and the spoken "Sin calificar" still say not rated). */
+@media (forced-colors: active) {
+  #metrics-form input[type="range"] {
+    -webkit-appearance: auto;
+    appearance: auto;
+  }
+}
+
 .score-card {
   background: linear-gradient(145deg, rgba(91, 159, 212, 0.12), rgba(124, 108, 240, 0.1));
   border: 1px solid var(--border);
@@ -4588,6 +4649,11 @@ body.account-open {
 .toast.in-row.show {
   transform: translate(0, -50%);
 }
+/* Nowhere on screen clear of the alerts and controls (js placeToast): the
+   message is read out (role="status") but not drawn over them. */
+.toast.show.toast-quiet {
+  opacity: 0;
+}
 .exercise-header-compact .ex-title-row {
   transition: opacity 0.2s ease;
 }
@@ -6192,6 +6258,13 @@ body.home-zero:not(.loop-on) #start-panel .start-sub {
     font-weight: 700;
     letter-spacing: 0.06em;
     text-transform: uppercase;
+  }
+  /* The open menu stands over the page's design select, all but a few px at its
+     rounded corner: a sliver anyone could tap by mistake, too small to be a
+     target (WCAG 2.5.8; axe target-size, tests/a11y-axe.spec.js). While the
+     menu is open the select steps out of the way; its label stays. */
+  body:has(.app-header .header-utils.is-open) #site-version {
+    visibility: hidden;
   }
 }
 @media (max-width: 360px) {
@@ -8300,10 +8373,12 @@ body.view-exercise .highway-stage {
 #catalog-panel {
   scroll-margin-top: calc(var(--header-h, 64px) + 8px);
 }
-#catalog-heading:focus {
+#catalog-heading:focus,
+#ex-title:focus {
   outline: none;
 }
-#catalog-heading:focus-visible {
+#catalog-heading:focus-visible,
+#ex-title:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 3px;
   border-radius: 4px;
@@ -8334,6 +8409,47 @@ body.view-exercise .highway-stage {
 /* The classic arm's own way in to the reminder, under its start panel. */
 .start-remind {
   margin: 0.4rem 0 0;
+}
+/* Safari's 7-day rule (js/keep-progress.js): a plain notice under the start panel, never over it.
+   Warn colour on the edge only; the text stays at body contrast. */
+.keep-progress {
+  display: grid;
+  gap: 0.55rem;
+  margin: 0 0 1.25rem;
+  padding: 0.85rem 1rem 0.95rem;
+  border-radius: var(--radius);
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--warn);
+}
+.keep-progress[hidden] {
+  display: none;
+}
+.keep-progress-title {
+  margin: 0;
+  font-size: 1.05rem;
+  letter-spacing: -0.01em;
+}
+.keep-progress p {
+  margin: 0;
+  max-width: 62ch;
+}
+.keep-progress-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.keep-progress-home {
+  margin: 0;
+  padding-left: 1.3rem;
+  display: grid;
+  gap: 0.3rem;
+  max-width: 62ch;
+}
+.keep-progress-home[hidden],
+.keep-progress [data-keep-on][hidden],
+.keep-progress [data-keep-account][hidden] {
+  display: none;
 }
 body.loop-on #start-panel .loop-remind-btn,
 body.loop-on #start-panel .loop-actions {

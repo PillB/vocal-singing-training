@@ -62,6 +62,7 @@
   "author": "PillB",
   "license": "MIT",
   "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
     "@playwright/test": "^1.61.1",
     "esbuild": "0.28.2",
     "eslint": "^10.14.0",

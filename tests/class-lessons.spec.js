@@ -105,10 +105,14 @@ test.describe("class lessons: the shared frame", () => {
     await expect(effort).toHaveValue("7");
     // The learner's own 1–5 rating stays theirs: not marked as measured
     expect(await page.locator('#metrics-form input[name="evenHum"]').getAttribute("data-measured")).toBeNull();
-    // The one-tap rating answers the slider, never the effort list
+    // The one-tap rating answers neither the effort list nor the slider (gap 6, docs/73): it is one row of its own
     await page.locator('.rate-btn[data-feel="easy"]').first().click();
     await expect(effort).toHaveValue("7");
-    await expect(page.locator('#metrics-form input[name="evenHum"]')).toHaveValue("5");
+    const hum = page.locator('#metrics-form input[name="evenHum"]');
+    await expect(hum).toHaveAttribute("aria-valuetext", "Sin calificar");
+    expect(await hum.getAttribute("data-rated-by")).toBeNull();
+    await expect(page.locator(".breakdown li", { hasText: "Hum parejo" })).toContainText("Sin calificar");
+    await expect(page.locator(".breakdown li", { hasText: "Cómo te fue" })).toContainText("un toque");
     // The score card lists the effort as an answer that is not scored
     const row = page.locator(".breakdown li", { hasText: "Esfuerzo que sentiste" });
     await expect(row).toContainText("Tu respuesta: 7/10 · no puntúa");

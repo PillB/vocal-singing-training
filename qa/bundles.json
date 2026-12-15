@@ -2,7 +2,7 @@
   "$comment": [
     "What qa/build-bundles.mjs builds (npm run assets:bump). Members run in the order listed, the order index.html used to load them as separate scripts.",
     "Not here, and loaded by index.html as files of their own: js/boot-head.js and js/site-version.js (blocking in <head>, they shape the first paint) and js/billing-config.js (the one file a deployment rewrites: qa/build-cloudflare-site.mjs closes the account backend in it).",
-    "app (stylesheets): the page's 15 stylesheets, minified into one, in the order index.html linked them. core: in the page, run at the end of <body> where the separate scripts ran. practice: the exercise runtime, fetched once the app is ready or when an exercise opens (js/runtime-loader.js); nothing in core reads it at load. reports: the report dialog, fetched after the runtime or when a report control is pressed (js/report-entry.js)."
+    "app (stylesheets): the page's 16 stylesheets, minified into one, in the order index.html linked them. core: in the page, run at the end of <body> where the separate scripts ran. practice: the exercise runtime, fetched once the app is ready or when an exercise opens (js/runtime-loader.js), or when the pitch check is opened before it (js/pitch-check-entry.js); nothing in core reads it at load. reports: the report dialog, fetched after the runtime or when a report control is pressed (js/report-entry.js)."
   ],
   "page": "index.html",
   "bundles": [
@@ -15,6 +15,7 @@
         "css/exercise-viz.css",
         "css/session-sets.css",
         "css/voice-path.css",
+        "css/pitch-check.css",
         "css/voice-finder.css",
         "css/scenes/speech.css",
         "css/scenes/speech-shape.css",
@@ -34,6 +35,7 @@
       "members": [
         "js/focus-trap.js",
         "js/i18n.js",
+        "js/mic-help.js",
         "js/i18n-early.js",
         "js/exercises-data.js",
         "js/exercises-catalog-es.js",
@@ -54,6 +56,7 @@
         "js/auth-users.generated.js",
         "js/auth.js",
         "js/account.js",
+        "js/keep-progress.js",
         "js/sync.js",
         "js/piano.js",
         "js/range-adapter.js",
@@ -64,6 +67,8 @@
         "js/session.js",
         "js/session-sets.js",
         "js/voice-path.js",
+        "js/pitch-check.js",
+        "js/pitch-check-entry.js",
         "js/daily-loop.js",
         "js/site-layout.js",
         "js/tour.js",
@@ -96,6 +101,7 @@
         "js/scenes/pitch.js",
         "js/scenes/dynamics.js",
         "js/scenes/resonance.js",
+        "js/pitch-check-ui.js",
         "js/practice-modes.js",
         "js/modes/class-kit.js",
         "js/modes/class-scale.js",

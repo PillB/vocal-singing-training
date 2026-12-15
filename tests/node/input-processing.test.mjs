@@ -132,7 +132,8 @@ const LOUDNESS_MODES = [
   },
   {
     id: "dynamicSwell",
-    state: () => ({ cur: null, done: [{ counted: true, rise: 9, peakCents: 6 }, { counted: true, rise: 11, peakCents: -4 }], swells: 2 }),
+    // Three peaks: pitch stability is rated from 3 or more (SWELL_MIN_PEAKS, docs/73)
+    state: () => ({ cur: null, done: [{ counted: true, rise: 9, peakCents: 6 }, { counted: true, rise: 11, peakCents: -4 }, { counted: true, rise: 10, peakCents: 8 }], swells: 3 }),
     level: ["swells"],
     kept: { pitchStable: 5 },
     shows: /median rise/

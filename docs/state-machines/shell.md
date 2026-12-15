@@ -48,6 +48,7 @@ storage, the sign-in flag and the sync status, the address and the dialog left o
 | [SH12. Experiment assignment and exposure](#sh12-experiment-assignment-and-exposure) | `js/experiments.js`, `js/experiments-config.js` | `vt_ab_v1`, `?ab_<key>=` | Which arm a browser is served and recorded in |
 | [SH13. Ad slots](#sh13-ad-slots) | `js/ads.js`, `js/ads-config.js`, `js/app.js` | ad throttle keys, slot DOM | Whether a slot shows anything (nothing, in this build) |
 | [SH14. Home and Historial banners](#sh14-home-and-historial-banners) | `js/app.js`, `js/value-pulse.js`, `js/reminders.js` | DOM, `vt_reminders_v1`, sessionStorage dismissals | Whether the upgrade moment, the due reminder or the welcome back is on screen |
+| [SH15. Kept storage and the Safari backup notice](#sh15-kept-storage-and-the-safari-backup-notice) | `js/keep-progress.js`, `js/storage.js` | `vt_persist_asked_v1`, `vt_keep_notice_later_v1`, tab memory, `#keep-progress[hidden]` | Whether the browser is asked to keep the site's storage, and whether a Safari learner is told how to keep their practice |
 
 ## Loading and language
 
@@ -825,6 +826,75 @@ Inicio shows, `js/app.js:12308-12312`), the day ledger, the Pro dialog (the bann
 shared by every tab, so the first tab to draw Practicar shows the banner and the others stay quiet. The dismissals are
 per tab (`js/value-pulse.js:515-529`, `js/app.js:9354`, `:9642`), so a dismissed upgrade moment can come back in a new
 tab.
+
+## Saved practice
+
+### SH15. Kept storage and the Safari backup notice
+
+**What it is for.** A learner's takes, days and recordings live in storage the browser may clear: by default a site's
+storage is "best effort", evicted under storage pressure, and Safari deletes script-written storage after seven days of
+Safari use without a visit to the site. Two machines answer that, both started by a save and never by a page load.
+`js/storage.js` sends `vt:saved` once a rated take or a kept recording is stored (`noteSaved`, `js/storage.js:86-92`,
+`:401`, `:596`). On the first one of a visit, `askToKeep` asks `navigator.storage.persist()`, unless the storage is kept
+already, a request went out within the past seven days (`vt_persist_asked_v1`), or the permission reads denied
+(`js/keep-progress.js:96-107`). The same event redraws the backup notice on home (`render` and `noticeFor`,
+`js/keep-progress.js:140-166`): Safari in its own window on an iPhone, iPad or Mac, not signed in, something saved
+(`hasSavedPractice`, `js/storage.js:609`), and no "Not now" within 30 days (`later`, `vt_keep_notice_later_v1`). It
+offers an account (history, days and plan; recordings stay on the device) and the Home Screen or Dock steps
+(`toggleSteps`). A Home Screen app gets no notice: it keeps its own storage and day count.
+
+```mermaid
+stateDiagram-v2
+  state StorageRequest {
+    state "Best effort, not asked this visit" as KBest
+    state "Asked this visit" as KAsked
+    state "Request stamped, vt_persist_asked_v1" as KStamped
+    state "Kept, persisted() true" as KKept
+    [*] --> KBest
+    KBest --> KAsked : first vt:saved of the visit
+    KAsked --> KKept : already kept, nothing asked
+    KAsked --> KBest : stamped within 7 days, denied, or no StorageManager
+    KAsked --> KStamped : persist() asked
+    KStamped --> KKept : granted
+    KStamped --> KBest : not granted, asked again after 7 days
+  }
+  state SafariNotice {
+    state "Hidden" as NHidden
+    state "Shown on home, iPhone or Mac steps" as NShown
+    state "Steps open" as NSteps
+    state "Not now, vt_keep_notice_later_v1" as NLater
+    [*] --> NHidden
+    NHidden --> NShown : Safari tab, not signed in, something saved
+    NShown --> NSteps : Home Screen or Dock button
+    NSteps --> NShown : the same button again
+    NShown --> NHidden : signed in, VTAccount.onChange
+    NShown --> NLater : Not now
+    NLater --> NHidden : 30 days later
+  }
+  note right of NShown
+    Both stamps are per browser, in localStorage.
+    The visit's "asked" flag is per tab, in memory.
+  end note
+  classDef stored fill:#dbe8ff,stroke:#2f5fa8,color:#111
+  class KStamped,NLater stored
+```
+
+**Invariants.**
+- Nothing is asked on load: the only caller of `persist()` is the `vt:saved` handler. Holds (tests/storage-persist.spec.js
+  KS1, KS2; mutant FR1).
+- One request per visit, however many saves land at once, and none within seven days of the last. Holds (KS5, KS7;
+  FR2, FR3, FR3b).
+- Storage the browser keeps does not hide the notice. WebKit documents persistent mode against eviction under storage
+  pressure ("Updates to Storage Policy", 2023) and grants it mostly to Home Screen apps; it does not say a kept Safari
+  tab is spared the seven-day rule ([research.md](research.md) lists that as a hypothesis), so the notice errs towards
+  telling. Holds (tests/keep-progress.spec.js KP7; FR12).
+- Only the newest of several overlapping draws writes the notice's `hidden` (a counter in `render`). Holds.
+
+**Talks to, and the copy it can disagree with.** The account (`VTAccount.onChange` redraws the notice on a sign-in or
+sign-out, and its button opens the sign-in), the microphone help's browser families (`VTMicHelp.current`, which tells
+Safari on an iPhone from Safari on a Mac and from other iOS browsers), and the practice store. The two stamps are
+shared by every tab of the browser, but the visit's flag is not: two tabs saving their first take in the same week ask
+once, because the second finds the first one's stamp.
 
 ## Issues found
 

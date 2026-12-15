@@ -963,10 +963,11 @@
       "events": [],
       "handlers": [
         { "name": "playRefPitch", "file": "js/piano.js" },
-        { "name": "isSounding", "file": "js/piano.js" }
+        { "name": "isSounding", "file": "js/piano.js" },
+        { "name": "timeOutChallengeNote", "file": "js/pitch-game.js" }
       ],
       "diagrams": [
-        { "index": 0, "kind": "stateDiagram-v2", "states": ["Listen", "Locked", "NoChallenge", "Review", "RoundDone", "Sing"] }
+        { "index": 0, "kind": "stateDiagram-v2", "states": ["Listen", "Locked", "NoChallenge", "Review", "RoundDone", "Sing", "TimedOut"] }
       ]
     },
     {
@@ -1324,6 +1325,65 @@
       ],
       "diagrams": [
         { "index": 0, "kind": "stateDiagram-v2", "states": ["External", "Idle", "Standalone", "Stopped"] }
+      ]
+    },
+    {
+      "id": "P14",
+      "doc": "docs/state-machines/practice-and-modes.md",
+      "heading": "### P14. Unaided pitch check",
+      "files": ["js/pitch-check-ui.js", "js/pitch-check-entry.js", "js/pitch-check.js", "js/storage.js", "js/sync.js"],
+      "storageKeys": [
+        { "key": "vt_pitch_checks_v1", "area": "localStorage", "file": "js/storage.js" },
+        { "key": "st.phase", "area": "memory", "file": "js/pitch-check-ui.js" },
+        { "key": "st.run", "area": "memory", "file": "js/pitch-check-ui.js" },
+        { "key": "st.resumeTo", "area": "memory", "file": "js/pitch-check-ui.js" }
+      ],
+      "events": [
+        { "name": "visibilitychange", "kind": "listens", "file": "js/pitch-check-ui.js" },
+        { "name": "keydown", "kind": "listens", "file": "js/pitch-check-ui.js" },
+        { "name": "click", "kind": "listens", "file": "js/pitch-check-ui.js" },
+        { "name": "click", "kind": "listens", "file": "js/pitch-check-entry.js" },
+        { "name": "DOMContentLoaded", "kind": "listens", "file": "js/pitch-check-ui.js" },
+        { "name": "DOMContentLoaded", "kind": "listens", "file": "js/pitch-check-entry.js" },
+        { "name": "MutationObserver", "kind": "observer", "file": "js/pitch-check-entry.js" }
+      ],
+      "handlers": [
+        { "name": "open", "file": "js/pitch-check-ui.js" },
+        { "name": "close", "file": "js/pitch-check-ui.js" },
+        { "name": "begin", "file": "js/pitch-check-ui.js" },
+        { "name": "endWarm", "file": "js/pitch-check-ui.js" },
+        { "name": "showBlock", "file": "js/pitch-check-ui.js" },
+        { "name": "startTrial", "file": "js/pitch-check-ui.js" },
+        { "name": "endAnswer", "file": "js/pitch-check-ui.js" },
+        { "name": "pause", "file": "js/pitch-check-ui.js" },
+        { "name": "resume", "file": "js/pitch-check-ui.js" },
+        { "name": "finish", "file": "js/pitch-check-ui.js" },
+        { "name": "fail", "file": "js/pitch-check-ui.js" },
+        { "name": "paintEntry", "file": "js/pitch-check-ui.js" },
+        { "name": "scoreLine", "file": "js/pitch-check-ui.js" },
+        { "name": "paint", "file": "js/pitch-check-entry.js" },
+        { "name": "open", "file": "js/pitch-check-entry.js" },
+        { "name": "show", "file": "js/pitch-check-entry.js" },
+        { "name": "whenRuntime", "file": "js/app.js" },
+        { "name": "measureNote", "file": "js/pitch-check.js" },
+        { "name": "makeRecord", "file": "js/pitch-check.js" },
+        { "name": "tidy", "file": "js/pitch-check.js" },
+        { "name": "save", "file": "js/pitch-check.js" },
+        { "name": "outcome", "file": "js/pitch-check.js" },
+        { "name": "advice", "file": "js/pitch-check.js" },
+        { "name": "getPitchChecks", "file": "js/storage.js" },
+        { "name": "setPitchChecks", "file": "js/storage.js" },
+        { "name": "deleteProfile", "file": "js/storage.js" },
+        { "name": "clearProfileData", "file": "js/storage.js" },
+        { "name": "normalizeCheck", "file": "js/sync.js" },
+        { "name": "mergeChecks", "file": "js/sync.js" },
+        { "name": "checkFocus", "file": "js/value-pulse.js" },
+        { "name": "pitchCheckLine", "file": "js/app.js" },
+        { "name": "paintPitchCheckEntry", "file": "js/app.js" }
+      ],
+      "diagrams": [
+        { "index": 0, "kind": "stateDiagram-v2", "states": ["CheckAnswer", "CheckBetween", "CheckBlock", "CheckClosed", "CheckDone", "CheckError", "CheckFetching", "CheckIntro", "CheckListen", "CheckPaused", "CheckStarting", "CheckWarm"] },
+        { "index": 1, "kind": "stateDiagram-v2", "states": ["ChecksNone", "ChecksSome"] }
       ]
     },
     {
@@ -2154,6 +2214,34 @@
       ],
       "diagrams": [
         { "index": 0, "kind": "stateDiagram-v2", "states": ["RHidden", "RShown", "VDismissed", "VHidden", "VShown", "WDismissed", "WHidden", "WShown"] }
+      ]
+    },
+    {
+      "id": "SH15",
+      "doc": "docs/state-machines/shell.md",
+      "heading": "### SH15. Kept storage and the Safari backup notice",
+      "files": ["js/keep-progress.js", "js/storage.js"],
+      "storageKeys": [
+        { "key": "vt_persist_asked_v1", "area": "localStorage", "file": "js/keep-progress.js" },
+        { "key": "vt_keep_notice_later_v1", "area": "localStorage", "file": "js/keep-progress.js" },
+        { "key": "askedThisPage", "area": "memory", "file": "js/keep-progress.js" }
+      ],
+      "events": [
+        { "name": "vt:saved", "kind": "dispatches", "file": "js/storage.js" },
+        { "name": "vt:saved", "kind": "listens", "file": "js/keep-progress.js" },
+        { "name": "VTAccount.onChange", "kind": "callback", "file": "js/keep-progress.js" }
+      ],
+      "handlers": [
+        { "name": "noteSaved", "file": "js/storage.js" },
+        { "name": "hasSavedPractice", "file": "js/storage.js" },
+        { "name": "askToKeep", "file": "js/keep-progress.js" },
+        { "name": "noticeFor", "file": "js/keep-progress.js" },
+        { "name": "render", "file": "js/keep-progress.js" },
+        { "name": "later", "file": "js/keep-progress.js" },
+        { "name": "toggleSteps", "file": "js/keep-progress.js" }
+      ],
+      "diagrams": [
+        { "index": 0, "kind": "stateDiagram-v2", "states": ["KAsked", "KBest", "KKept", "KStamped", "NHidden", "NLater", "NShown", "NSteps"] }
       ]
     },
     {

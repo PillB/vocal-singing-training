@@ -76,8 +76,11 @@ test("every mutation set runs in CI: the Node sets in contracts and node-mutatio
 // job 146693422693): 41 mutants at 1.23 s, VTY41's 30-second wait for a share that never comes included, rounded
 // up. It replaced a provisional 1 s (this container's 0.48 s, doubled) that the hosted run beat.
 // Any other set with no rate fails the budget below until one CI run of it is timed.
+// pitchcheck (the unaided pitch check, qa/mutants/pitch-check.mjs) is provisional: 7.95 s a mutant on a local
+// run of 2026-12-14 (Node 22, 28 mutants, the robustness sweeps in their own file), rounded up to 10; replace
+// it with its first node-mutation job's time.
 // noise: 2.7 s a mutant measured locally (33 mutants, 2026-12-14), doubled until a CI run is timed.
-export const SECONDS_PER_MUTANT = { audio: 5.6, pitch: 1.2, lint: 2.2, coaching: 0.2, sets: 0.2, ledger: 0.6, mpPaid: 1, claims: 0.2, path: 0.6, curriculum: 0.2, voicetype: 1.3, guards: 4.8, ops: 0.5, lessons: 1, noise: 5.5 };
+export const SECONDS_PER_MUTANT = { audio: 5.6, pitch: 1.2, lint: 2.2, coaching: 0.2, sets: 0.2, ledger: 0.6, mpPaid: 1, claims: 0.2, path: 0.6, curriculum: 0.2, voicetype: 1.3, guards: 4.8, ops: 0.5, lessons: 1, noise: 5.5, pitchcheck: 10 };
 
 /** A run's expected minutes from its mutants and the measured rates, and the sets it runs that have no rate. */
 export function estimate(sets, counts, rates) {

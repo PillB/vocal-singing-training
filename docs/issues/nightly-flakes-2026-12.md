@@ -432,6 +432,25 @@ press. Not reproduced as a failure here (60 of 60 green under load).
   (313, not 353, in the probe). A learner presses what they see; a later assertion on the scroll
   position after such a click would read the stopped place.
 
+### 15. A measuring run cancelled by the next one on its branch
+
+Seen on 2026-12-15 with #121: Flake repeat dispatched twice on claude/project-thread-b6wihb for
+stop-after-fast-forward-webkit, the control on 658ff89 (the old `stopTake`) and then the change on 5f89a18. The
+control (run 49477083429) was cancelled at 06:11 before it had a runner.
+
+- Root cause, observed: both measuring workflows had `group: <name>-${{ github.ref }}` with
+  `cancel-in-progress: true`, kept from when a push started them. With dispatch only (section 13), every run is
+  one someone asked for, and the group per branch let a run on the next commit drop the one before it.
+- Fix: one group per commit and inputs (`github.sha`, and `only` and `repeat`, or `repeat`), never cancelled.
+- Test: tests/node/ci-triggers.test.mjs reads each `concurrency:` block and wants the commit and every input in
+  the group and no cancel. Control: the shipped group is named on all four counts. Mutants MW3 (the shipped
+  group back on Flake repeat) and MW4 (Shard timing's group without its input) are killed.
+- Trade-off: a run dispatched twice on one commit with the same inputs now waits for the first instead of
+  replacing it, and a third waiting one replaces the second (GitHub keeps one pending run a group). A repeat
+  started by mistake costs its runner time; one cancelled by mistake cost the control.
+- The control run was re-run once on its own commit (a re-run keeps the commit and inputs), after the change's
+  run ended, so the shared group could not cancel either.
+
 ## Proofs on main after #80 landed (2026-12-15)
 
 | Proof | Evidence | State |

@@ -19,9 +19,11 @@ on:
 permissions:
   contents: read
 
+# One group per commit and inputs, never cancelled: a measurement someone asked for is not dropped for the next
+# one on the same branch (ledger section 15).
 concurrency:
-  group: shard-timing-${{ github.ref }}
-  cancel-in-progress: true
+  group: shard-timing-${{ github.sha }}-${{ inputs.repeat }}
+  cancel-in-progress: false
 
 jobs:
   plan:

@@ -3068,3 +3068,10 @@ real sheet in two held steps of 0.75 s, which Playwright's stability check takes
 short of its place. LF27b (strict 44), LF27c (a 43.5 px control passes) and LF27d (no wait) are killed. LF27, LF23
 and LF24 are still killed. The spec passes 48 of 48 runs (three of each test). Shared paths: none outside the spec,
 its three mutants and the partition inventory.
+
+**Round 3, Flake repeat (group 9, PR 130).** The test is registered as `skill-sheet-close-mid-rise` in
+`qa/flake/targets.json`. Flake repeat run 49591960602 on 04cd1f20 (`only=skill-sheet-close-mid-rise`, Chromium,
+ubuntu-24.04) passed 50 of 50: failure rate 0/50, 95 % Wilson interval 0.0 % to 7.1 %. The failure rate before the
+fix was low (one red in the gates seen), so 50 runs bound the rate but cannot tell the fixed spec from the old one.
+The deterministic counterexamples (LF27b to LF27d) are what show the fix. The target stays until a green run of at
+least 30 is recorded in docs/issues/nightly-flakes-2026-12.md, as that file requires.

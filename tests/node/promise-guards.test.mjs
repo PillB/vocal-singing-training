@@ -409,6 +409,7 @@ export const GUEST_KEYS = {
   days: "vt_days_v1",
   loop: "vt_loop_v1",
   voiceType: "vt_voice_type_v1",
+  voiceUse: "vt_voice_use_v1",
   DB_NAME: "vt_recordings_db",
   DB_STORE: "recordings"
 };

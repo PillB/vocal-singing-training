@@ -38,6 +38,7 @@ step's timer, a mode's own clock and the app's.
 | [P11. Shared audio context](#p11-shared-audio-context) | `js/piano.js`, `js/practice-engine.js` | `window.VTSharedAudioCtx`, `VTPiano.ctx` | Whether sound and analysis can run at all |
 | [P12. Screen wake lock](#p12-screen-wake-lock) | `js/wake-lock.js` | tab memory | Whether the screen stays on during a take |
 | [P13. Pitch picture run](#p13-pitch-picture-run) | `js/pitch-visualizer.js`, `js/app.js` | tab memory | Whether the pitch highway draws and scores live frames |
+| [P14. Voice use and the rest note](#p14-voice-use-and-the-rest-note) | `js/voice-use.js`, `js/practice-engine.js`, `js/storage.js`, `js/app.js` | tab memory, `vt_voice_use_v1` per profile, local only | When a long stretch of voice earns the rest note |
 | [M1. A mode under the take](#m1-a-mode-under-the-take) | `js/app.js`, `js/practice-modes.js` | tab memory (`state.modeInstance`, `practiceGen`) | When a mode is mounted, started and asked for its result |
 | [M2. Mode instance](#m2-mode-instance) | `js/practice-modes.js` | instance memory | What one mode object has been told so far |
 | [M3. Rate ladder](#m3-rate-ladder) | `js/practice-modes.js` | instance memory | Which rung the reader is on, and the minutes it reports |
@@ -702,6 +703,45 @@ stateDiagram-v2
 
 **Talks to, and the copy it can disagree with.** The engine, the pitch game (M7) and the range adapter (M6), fed in
 the same frame (`js/app.js:4848-4863`). `haltTake` stops it (`js/app.js:5303-5307`).
+
+### P14. Voice use and the rest note
+
+**What it is for.** It adds up the time the engine hears a voice (a frame that is `sounding` with a `rawFreq`, at
+most 100 ms a frame) per local day and per stretch, and tells the learner once a stretch holds 15 voiced minutes
+(`js/voice-use.js`). The engine reports every frame through `frame` and calls `flush` when a take stops
+(`js/practice-engine.js`); `paintRestNote` keeps the words on the take's card (`js/app.js`, `#rate-rest`), listening
+for `vt:voice-rest`. Evidence and trade-offs: [docs/78-TOP-LAB-REVIEW.md](../78-TOP-LAB-REVIEW.md) §3.
+
+```mermaid
+stateDiagram-v2
+  direction LR
+  state "Counting, under 15 voiced minutes" as Counting
+  state "Waiting for a pause" as Pending
+  state "Told, this stretch" as Told
+  [*] --> Counting
+  Counting --> Counting : voiced frame
+  Counting --> Pending : stretch reaches 15 voiced minutes
+  Pending --> Told : 1.5 s without voice, or Stop
+  Told --> Told : voiced frame
+  Told --> Counting : 5 minutes without voice
+  Counting --> Counting : 5 minutes without voice, stretch restarts
+  note right of Told
+    vt_voice_use_v1 per profile, never synced.
+    Waiting lives in tab memory only.
+  end note
+```
+
+**Invariants.**
+- A moment is counted once, however many times it is reported (`addVoiced` adds only time past `coveredUntil`).
+  Holds; `tests/node/voice-use.test.mjs`.
+- The note never lands mid-phrase: it waits for 1.5 s without voice, or for Stop. Holds.
+- One profile's stretch is not another's: the bag is read again when the active profile changes. Holds.
+- Waiting is not kept: a reload between the threshold and the pause tells the learner at the next voiced frame
+  past the threshold, since `nudged` is still false in the stored bag.
+
+**Talks to, and the copy it can disagree with.** The Stop toast (P5) replaces the note's toast when both come at
+Stop, which is why the card keeps the words. The day ledger (R2) counts practice days, not voice; the two are not
+compared.
 
 ## Mode machines
 

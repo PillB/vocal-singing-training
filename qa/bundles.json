@@ -40,6 +40,7 @@
         "js/practice-profiles.js",
         "js/storage.js",
         "js/practice-days.js",
+        "js/voice-use.js",
         "js/license.js",
         "js/billing.js",
         "js/ads-config.js",

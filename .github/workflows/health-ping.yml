@@ -40,7 +40,7 @@ jobs:
   probe:
     # One variable arms the whole thing. Unset, every run skips in a second.
     if: vars.HEALTH_PING == 'on'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       # Only the shipped scripts and the route check: the routes are read from
       # the site itself, so a call added to the site is probed from day one.

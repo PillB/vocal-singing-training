@@ -1196,6 +1196,8 @@
   /** A dialog is open, the mic primer is up, or a take is starting or live: the learner is mid-action. */
   function somethingIsAsking() {
     if (document.body.classList.contains("modal-open")) return true;
+    // An exercise or the voice-type finder waiting for the runtime it ships in (js/app.js runtimeLoading)
+    if (document.body.hasAttribute("data-runtime-loading")) return true;
     if (document.querySelector("#mic-primer:not([hidden])")) return true;
     if (anotherDialogIsOpen()) return true;
     const st = global.VTApp?.getState?.() || {};

@@ -789,3 +789,18 @@ test("/v1/health says whether the Creem rail can be honoured at all", async () =
   );
   assert.equal((await without.json()).creemConfigured, false, "the client must be able to stop a sale");
 });
+
+test("the README tells the operator to subscribe exactly the events this worker maps", async () => {
+  // The operator subscribes from the README's list. An event mapped here and
+  // missing from it is never delivered: subscription.past_due and
+  // subscription.unpaid were handled from 2026-11-30 (VG-100) and a list
+  // left as it was would keep Creem's own failed renewal unseen. One listed
+  // there and not mapped answers `unhandled_event_type`.
+  const { readFile } = await import("node:fs/promises");
+  const readme = await readFile(new URL("../README.md", import.meta.url), "utf8");
+  const section = readme.slice(readme.indexOf("### Creem"));
+  const list = section.slice(section.indexOf("Subscribe exactly these events"));
+  const table = list.slice(0, list.indexOf("\n\n", list.indexOf("|")));
+  const listed = [...table.matchAll(/^\| `([a-z_.]+)` \|/gm)].map((m) => m[1]);
+  assert.deepEqual([...listed].sort(), [...HANDLED_CREEM_EVENT_TYPES].sort());
+});

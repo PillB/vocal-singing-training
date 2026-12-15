@@ -89,7 +89,8 @@ test.describe("Insights: first-win & next step", () => {
     await page.locator("#fw-same").click();
     await rateTake(page, "easy");
     await expect(page.locator("#first-win-card"), "only the first rated take is a first win").toHaveCount(0);
-    await expect(page.locator("#score-result .score-compare")).toContainText(`Progreso: ${saved.toFixed(1)}`);
+    // "Progreso: 4.6 ↑ 5.8", or "Más o menos igual que la última vez (4.6 y ahora 5.0)" under a 1-point change: either sets this score beside the new one.
+    await expect(page.locator("#score-result .score-compare")).toContainText(saved.toFixed(1));
   });
 
   // Wrong behaviour: a button labelled "mañana" (tomorrow) that opens the exercise again straight away.

@@ -36,6 +36,18 @@ test("the gate ignores exactly the sweeps and the sweep project runs only them",
   assert.ok(gate.includes("all-flows-robust.spec.js"), "the per-exercise flow matrix gates PRs");
 });
 
+test("the gate collects specs only: Playwright loading a node:test file would run it", () => {
+  // Playwright's default match, **/*.@(spec|test).?(c|m)[jt]s?(x), takes tests/node/*.test.mjs, and
+  // importing a node:test file runs its tests: every chromium --list ran the Node suite (45 of 47 s).
+  const match = project("chromium").testMatch;
+  assert.ok(match instanceof RegExp, "the chromium project names what it collects");
+  const nodeFiles = readdirSync("tests/node").filter((f) => f.endsWith(".test.mjs"));
+  assert.ok(nodeFiles.length > 50, "control: there are node:test files under testDir");
+  assert.ok(nodeFiles.every((f) => /\.(spec|test)\.(c|m)?[jt]sx?$/.test(f)), "control: the default match would take each of them");
+  assert.deepEqual(nodeFiles.filter((f) => match.test(`/work/tests/node/${f}`)), []);
+  assert.deepEqual(specs.filter((f) => !match.test(`/work/tests/${f}`)), [], "every spec is still collected");
+});
+
 test("a gate spec whose name only ends like a sweep's stays in the gate (QA FAL-09)", () => {
   // Playwright matches the absolute path. The wrong behaviour: an unanchored pattern also matches a
   // longer name, and the spec is dropped from the PR gate and run by nobody.

@@ -2,11 +2,14 @@
   "name": "vocal-and-singing-training",
   "version": "1.0.0",
   "description": "Self-paced Vocal & Singing Training practice site",
+  "engines": {
+    "node": ">=24.22.3 <25"
+  },
   "scripts": {
     "test": "npm run test:core && playwright test --project=chromium",
-    "test:core": "npm run lint && node qa/check-catalog.mjs && node qa/check-redeploy.mjs && node qa/check-tiers.mjs && node qa/check-copy-style.mjs && node --test \"tests/node/*.test.mjs\" \"workers/entitlements/test/*.test.mjs\" qa/check-tiers.test.mjs qa/health-ping.test.mjs qa/health-ping-failure-paths.test.mjs",
+    "test:core": "npm run lint && node qa/check-catalog.mjs && node qa/check-redeploy.mjs && node qa/check-tiers.mjs && node qa/check-copy-style.mjs && node qa/check-docs-numbers.mjs && node --test \"tests/node/*.test.mjs\" \"workers/entitlements/test/*.test.mjs\" qa/check-tiers.test.mjs qa/health-ping.test.mjs qa/health-ping-failure-paths.test.mjs",
     "test:unit": "node --test \"tests/node/*.test.mjs\"",
-    "lint": "node qa/lint-complexity.mjs && node qa/lint-playwright-waits.mjs && node qa/build-bundles.mjs --check && node qa/asset-versions.mjs && node --test qa/lint-gate.test.mjs",
+    "lint": "node qa/lint-complexity.mjs && node qa/lint-playwright-waits.mjs && node qa/build-exercise-catalog.mjs --check && node qa/build-bundles.mjs --check && node qa/asset-versions.mjs && node --test qa/lint-gate.test.mjs",
     "lint:complexity": "node qa/lint-complexity.mjs",
     "lint:prune": "node qa/lint-complexity.mjs --prune-baseline",
     "test:e2e": "playwright test --project=chromium",
@@ -46,7 +49,7 @@
     "design-test:notes": "python3 qa/design-test/notes.py",
     "serve": "python3 -m http.server 8765",
     "start": "python3 -m http.server 8765",
-    "assets:bump": "node qa/build-bundles.mjs && node qa/asset-versions.mjs --bump",
+    "assets:bump": "node qa/build-exercise-catalog.mjs && node qa/build-bundles.mjs && node qa/asset-versions.mjs --bump",
     "build": "node qa/build-bundles.mjs",
     "perf:budget": "node qa/perf-budget.mjs --json test-results/perf-budget.json"
   },
@@ -59,6 +62,7 @@
   "author": "PillB",
   "license": "MIT",
   "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
     "@playwright/test": "^1.61.1",
     "esbuild": "0.28.2",
     "eslint": "^10.14.0",

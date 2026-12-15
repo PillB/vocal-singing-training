@@ -1,0 +1,37 @@
+name: Flake report
+
+# Every Monday: the last nights of main's nightly, with Wilson 95 % intervals for the green rate, each
+# job's red rate and each failure's, and whether a failure also passed on the same SHA (a flake, not
+# a regression). Kept in one issue labelled flake-report, its description rewritten each week.
+on:
+  schedule:
+    - cron: "23 7 * * 1"
+  workflow_dispatch:
+    inputs:
+      nights:
+        description: "How many of the latest nights to read"
+        type: string
+        default: "14"
+
+permissions:
+  actions: read
+  checks: read
+  issues: write
+
+concurrency:
+  group: flake-report
+  cancel-in-progress: false
+
+jobs:
+  report:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          NIGHTS: ${{ inputs.nights || '14' }}
+        run: node qa/flake/nightly.mjs report "$NIGHTS"

@@ -56,7 +56,9 @@
       // updates one take instead of adding a second (see recordPracticeIfDue).
       entryId: null,
       // Seconds of this open already credited to today's practice-day row.
-      creditedSec: 0
+      creditedSec: 0,
+      // Every note this open's takes sang, as History keeps them (js/pitch-check.js packNotes)
+      pitchNotes: []
     },
     leavePromptOpen: false,
     /** 5-minute micro-session mode (retention research) */
@@ -139,9 +141,10 @@
     }
     el.textContent = text;
     el.classList.toggle("toast-kept", !!opts.kept);
-    placeToast(el);
+    // Shown before it is placed, so it is measured where it will stand (.toast.show sets its top)
     el.classList.add("show");
     clearTimeout(toast._t);
+    placeToast(el);
     // Long enough to read: ~20 characters a second after the first glance
     const readMs = Math.min(8000, Math.max(2800, 1500 + text.length * 50));
     toast._t = setTimeout(hideToast, opts.durationMs || readMs);
@@ -191,10 +194,131 @@
    * stage's strip and not over Help. Elsewhere it keeps its place under the header.
    */
   function placeToast(el) {
+    el.classList.remove("toast-quiet");
     watchToastPlace();
     const span = toastRowSpan();
-    if (span && span.right - span.left >= TOAST_MIN_ROOM && placeInRow(el, span)) return;
+    if (span && span.right - span.left >= TOAST_MIN_ROOM && placeInRow(el, span) && !toastCoversAny(el)) return;
     placeUnderRow(el, span);
+    keepToastClear(el);
+  }
+
+  /**
+   * The one overlap rule (gap 17): a toast never stands over a visible
+   * role="alert" region or a control the learner can focus. On a first run with the
+   * microphone refused, "Piano en marcha · permite el micrófono" stood over the
+   * microphone notice's first lines and its ✕, and a long message over its
+   * Retry and Skip. A control that has keyboard focus is a control, so the rule
+   * also keeps focus in sight (WCAG 2.4.11). Where the usual place is taken the toast moves down to the
+   * first band that is clear; where none is (a screen full of controls) it is
+   * not drawn at all and is only read out, since role="status" still announces
+   * it. Its pointer-events: none was never enough: a tap went through, but
+   * what the learner had to read and press was hidden.
+   */
+  const TOAST_KEEP_OUT =
+    '[role="alert"], a[href], button, input:not([type="hidden"]), select, textarea, summary, audio[controls], video[controls], [tabindex]:not([tabindex="-1"]), [contenteditable="true"]';
+  /** Sampling step (px) for what is on top: smaller than the smallest target the page has (24 px). */
+  const TOAST_PROBE_STEP = 8;
+
+  /** The toast's box once its entrance has ended: its transform is a translation, and it ends known. */
+  function settledToastBox(el) {
+    const r = el.getBoundingClientRect();
+    const t = getComputedStyle(el).transform;
+    const m = t && t !== "none" ? new DOMMatrixReadOnly(t) : new DOMMatrixReadOnly();
+    const w = el.offsetWidth;
+    const h = el.offsetHeight;
+    const inRow = el.classList.contains("in-row");
+    const left = r.left - m.e - (inRow ? 0 : w / 2);
+    const top = r.top - m.f - (inRow ? h / 2 : 0);
+    return { left, top, right: left + w, bottom: top + h };
+  }
+
+  /** The part of `el` that is on top, sampled every few px (elementFromPoint looks through the toast), or null. */
+  function visiblePart(el, r = el.getBoundingClientRect()) {
+    const x0 = Math.max(0, r.left + 1);
+    const x1 = Math.min(innerWidth, r.right - 1);
+    const y0 = Math.max(0, r.top + 1);
+    const y1 = Math.min(innerHeight, r.bottom - 1);
+    if (x1 <= x0 || y1 <= y0) return null;
+    let box = null;
+    for (let y = y0; y <= y1; y += Math.min(TOAST_PROBE_STEP, y1 - y0 || 1)) {
+      for (let x = x0; x <= x1; x += Math.min(TOAST_PROBE_STEP, x1 - x0 || 1)) {
+        const hit = document.elementFromPoint(x, y);
+        if (!hit || (hit !== el && !el.contains(hit))) continue;
+        box = box
+          ? { left: Math.min(box.left, x), top: Math.min(box.top, y), right: Math.max(box.right, x), bottom: Math.max(box.bottom, y) }
+          : { left: x, top: y, right: x, bottom: y };
+      }
+    }
+    // A sample marks a point; the part it stands for reaches a step further, up to the element's own edge
+    const reach = TOAST_PROBE_STEP;
+    return (
+      box && {
+        left: Math.max(r.left, box.left - reach),
+        top: Math.max(r.top, box.top - reach),
+        right: Math.min(r.right, box.right + reach),
+        bottom: Math.min(r.bottom, box.bottom + reach)
+      }
+    );
+  }
+
+  /**
+   * Where a toast may not stand: what is on top of every alert and control.
+   * A heading given focus when its screen opens (#ex-title, tabindex -1) is not
+   * a control: a short message may take its place in the row for its few
+   * seconds, as before, and a screen reader has already read the heading.
+   *
+   * Only what could meet the toast where it stands or lower is sampled: the
+   * column under its box, down to the window's bottom. Sampling every control
+   * of the page took 23 ms a placement on the home view at 1280 px (a page of
+   * 208 controls), and a toast is placed again on every animationend.
+   */
+  function toastKeepOut(el, box) {
+    const boxes = [];
+    for (const k of document.querySelectorAll(TOAST_KEEP_OUT)) {
+      if (el.contains(k) || k.disabled) continue;
+      const r = k.getBoundingClientRect();
+      if (r.right <= box.left || r.left >= box.right || r.bottom <= box.top || r.top >= innerHeight) continue;
+      const part = visiblePart(k, r);
+      if (part) boxes.push(part);
+    }
+    return boxes;
+  }
+
+  const boxesMeet = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+
+  /** Focus from the keyboard (its ring shows) on an element the toast stands over. */
+  function focusUnderToast(el, target) {
+    if (!(target instanceof Element) || el.contains(target)) return false;
+    let keyboard = false;
+    try {
+      keyboard = target.matches(":focus-visible");
+    } catch {
+      /* a browser without :focus-visible: every focus counts */
+      keyboard = true;
+    }
+    return keyboard && boxesMeet(settledToastBox(el), target.getBoundingClientRect());
+  }
+
+  function toastCoversAny(el) {
+    const box = settledToastBox(el);
+    return toastKeepOut(el, box).some((b) => boxesMeet(box, b));
+  }
+
+  /** Under its usual place, the toast moves down to the first clear band, or is only read out. */
+  function keepToastClear(el) {
+    const box = settledToastBox(el);
+    const boxes = toastKeepOut(el, box);
+    if (!boxes.some((b) => boxesMeet(box, b))) return;
+    const h = box.bottom - box.top;
+    for (let top = Math.ceil(box.top); top + h <= innerHeight - 4; top += 4) {
+      const at = { left: box.left, right: box.right, top, bottom: top + h };
+      if (boxes.some((b) => boxesMeet(at, b))) continue;
+      el.style.top = `${top}px`;
+      return;
+    }
+    // Nowhere clear: announced (role="status"), not drawn over what the learner needs. It keeps the place
+    // placeUnderRow just gave it (the loop above writes `top` only where it finds a clear band).
+    el.classList.add("toast-quiet");
   }
 
   /** Just under the row (or under the header when no row is on screen): the whole message, wrapped as long as it needs. */
@@ -236,6 +360,23 @@
       if (el && el.classList.contains("show")) placeToast(el);
     };
     window.addEventListener("resize", again);
+    // Keyboard focus landing on a control under it (one drawn after it was placed: WCAG 2.4.11). Only then: placed
+    // again on every focus, a mouse press on Start moved the toast between press and release in WebKit, and the
+    // click never reached Start (tests/safari-mobile-recovery.spec.js "says nothing on the next take", 3 runs in 4).
+    document.addEventListener("focusin", (e) => {
+      const el = $("#toast");
+      if (el && el.classList.contains("show") && focusUnderToast(el, e.target)) placeToast(el);
+    });
+    // The page scrolling under it: placed again once the scroll rests
+    let rest = 0;
+    window.addEventListener(
+      "scroll",
+      () => {
+        clearTimeout(rest);
+        rest = setTimeout(again, 150);
+      },
+      { passive: true }
+    );
     window.addEventListener("orientationchange", () => setTimeout(again, 150));
     // A view's entrance animation moves the row a few px after the toast was placed
     document.addEventListener("animationend", again, true);
@@ -562,32 +703,55 @@
 
   /**
    * Who gave a 1–5 slider its value in this take, in data-rated-by: "self"
-   * (the learner's own hand or keys), "tap" (a one-tap answer, rateFeel), or
-   * the microphone's estimators, "mode" (a mode's own measure), "game" (the
-   * pitch game's time in the band) and "picture" (the pitch picture's cents).
-   * A slider left at the form's 3 has none. It goes with the saved take
+   * (the learner's own hand or keys), or the microphone's estimators, "mode"
+   * (a mode's own measure), "game" (the pitch game's time in the band) and
+   * "picture" (the pitch picture's cents). "tap" is only on takes saved before
+   * a one-tap answer stopped writing the sliders (rateFeel, gap 6). A slider
+   * nobody rated has none, and saves no value. It goes with the saved take
    * (takeRatedBy), so the coach ranks the learner's ratings and the estimates
    * apart and leaves out the rest (js/value-pulse.js weakestOf).
    *
    * An estimate never writes over the learner's own rating of the take: their
-   * correction stands (false, nothing written). It is only written from at
-   * least MIN_VOICED_MS of voice heard (gameEstimates, fillVizRatings).
+   * correction stands (false, nothing written). Nor over the mode's own
+   * measurement of it: s9's measured accuracy 5 was replaced at the save by
+   * the game's 4 (gap 6). It is only written from at least MIN_VOICED_MS of
+   * voice heard (gameEstimates, fillVizRatings).
    */
   function setMicRating(input, v, by) {
-    if (input.dataset.ratedBy === "self") return false;
+    const was = input.dataset.ratedBy;
+    if (was === "self" || (was === "mode" && by !== "mode")) return false;
     input.value = String(v);
     input.dataset.ratedBy = by;
     input.dispatchEvent(new Event("input"));
     return true;
   }
 
+  /**
+   * A details-form field as its rating stands: a 1–5 slider nobody rated shows
+   * "—", no thumb (css: :not([data-rated-by])) and says "Sin calificar" to a
+   * screen reader; a rated one shows its number (gap 6). Its starting 3 used
+   * to read, and be saved, as a rating: 6.0 / 10 for a form nobody touched.
+   */
+  function paintRatingField(input) {
+    if (input.type !== "range") return;
+    const span = $(`.scale-val[data-for="${input.name}"]`, input.form || document);
+    const rated = !!input.dataset.ratedBy;
+    if (span) span.textContent = rated ? input.value : "—";
+    if (rated) input.removeAttribute("aria-valuetext");
+    else input.setAttribute("aria-valuetext", tt("metrics.notRated"));
+  }
+
   /** The least voiced pitch an estimator must hear in a take before its reading is kept as an estimate. */
   const MIN_VOICED_MS = 1000;
 
-  /** Who gave each 1–5 slider its value, for the saved take: { id: "self" | "tap" | "mode" | "game" | "picture" }. */
+  /**
+   * Who gave each 1–5 slider, and each count the mode measured or the learner
+   * typed, its value, for the saved take: { id: "self" | "tap" | "mode" |
+   * "game" | "picture" }.
+   */
   function takeRatedBy() {
     const out = {};
-    $$('#metrics-form input[type="range"]').forEach((input) => {
+    $$('#metrics-form input[type="range"], #metrics-form input[type="number"]').forEach((input) => {
       if (input.dataset.ratedBy) out[input.name] = input.dataset.ratedBy;
     });
     return out;
@@ -610,7 +774,13 @@
     // the larger), so a silent second take was saved with the first take's count, e.g. 6 harmony notes heard.
     $$('#metrics-form input[type="number"], #metrics-form select[data-self-report]').forEach((el) => {
       el.value = el.tagName === "SELECT" ? "" : el.defaultValue;
+      delete el.dataset.ratedBy;
     });
+  }
+
+  /** The exercise's mode measures `id` itself (its profile's metricHints), so nothing else writes it. */
+  function modeMeasures(ex, id) {
+    return !!getProfile(ex)?.metricHints?.[id];
   }
 
   function applyMetricPatches(patches) {
@@ -625,8 +795,12 @@
         // The learner's own answer, given inside the lesson: the latest one stands.
         input.value = String(v);
       } else {
+        // A count keeps the best of this open's takes, or what the learner typed.
         const cur = Number(input.value);
-        if (!input.value || Number.isNaN(cur) || v > cur) input.value = v;
+        if (!input.value || Number.isNaN(cur) || v > cur) {
+          input.value = v;
+          input.dataset.ratedBy = "mode";
+        }
       }
     });
   }
@@ -1880,6 +2054,8 @@
     window.VTTour?.closeMicPrimer?.();
     closeReminders();
     window.VTLoop?.closeDialogs?.();
+    // A check left by Back keeps nothing (js/pitch-check-ui.js)
+    window.VTPitchCheckUI?.close?.();
   }
 
   /** Forward into the exercise you just left: same way back as before. */
@@ -2987,12 +3163,25 @@
       saved: false,
       entryId: null,
       creditedSec: 0,
+      // The take's notes as sung (s9, the scales): kept for History when the take stops (keepPitchNotes)
+      pitchNotes: [],
       // Seconds "30 s más" asked the next take to run, until the Start it made goes live or is stopped (a Start
       // the microphone refused keeps it for Reintentar); and the length this open's clock was asked for when that
       // take began a new open after a Save, until the clock is the step's again (red team round 2 of QA-86)
       askedSec: 0,
       lengthSec: 0
     };
+  }
+
+  /**
+   * A take's notes as sung (s9, the scales, hum targets), added to this
+   * open's: the open is one History entry, so its takes' notes go together.
+   */
+  function keepPitchNotes(modeResult) {
+    const rows = modeResult?.pitchNotes;
+    const sp = state.sessionPractice;
+    if (!Array.isArray(rows) || !rows.length || !sp) return;
+    sp.pitchNotes = (sp.pitchNotes || []).concat(rows).slice(0, 256);
   }
 
   /** Seconds a live take of this open spent hidden, the span still open included. */
@@ -3122,7 +3311,9 @@
         score: null,
         notes: "",
         durationSec: sec,
-        auto: true
+        auto: true,
+        // The take's notes as sung (s9, the scales), for History (js/storage.js pitch)
+        pitchNotes: sp.pitchNotes
       });
     } catch (e) {
       console.warn("[VT] practice record", e);
@@ -3333,15 +3524,23 @@
     }
   }
 
-  /** The page says an exercise is on its way, after a moment (a cached runtime never shows it). */
-  function runtimeLoading(on) {
+  /**
+   * The page says what is on its way (an exercise, or `key`'s), after a moment
+   * (a cached runtime never shows it); taking it down takes down those words.
+   */
+  function runtimeLoading(on, key = "toast.runtimeLoading") {
     clearTimeout(runtimeLoading._t);
     document.body.toggleAttribute("data-runtime-loading", on);
-    if (on) runtimeLoading._t = setTimeout(() => toast(tt("toast.runtimeLoading"), { durationMs: 8000 }), 300);
-    else if ($("#toast")?.textContent === tt("toast.runtimeLoading")) hideToast();
+    if (on) {
+      runtimeLoading.key = key;
+      runtimeLoading._t = setTimeout(() => toast(tt(key), { durationMs: 8000 }), 300);
+    } else if (runtimeLoading.key && $("#toast")?.textContent === tt(runtimeLoading.key)) hideToast();
   }
 
-  /** Forget an open still waiting for the runtime: another page was asked for. */
+  /** What an exercise's wait says (js/i18n.js); the voice-type finder brings its own (js/voice-entry.js). */
+  const EXERCISE_WAIT = { loading: "toast.runtimeLoading", failed: "toast.runtimeFailed", updated: "toast.runtimeUpdated" };
+
+  /** Forget an open still waiting for the runtime: another page, or another open, was asked for. */
   function cancelPendingOpen() {
     if (!openPending) return;
     openToken += 1;
@@ -3349,37 +3548,61 @@
     runtimeLoading(false);
   }
 
+  /**
+   * Run `open` once the lazy bundle `R` (js/runtime-loader.js: the exercise
+   * runtime, or the report dialog's) has come, saying so meanwhile with
+   * `words`. One open waits at a time, an exercise's, the finder's or the
+   * report dialog's: the last
+   * asked for wins, and going to another page cancels it (setView). A runtime
+   * that fails is told with `words.failed`; one of another build (a deploy
+   * since the page was opened, where a reload brings the runtime of its build)
+   * with `words.updated`.
+   */
+  function afterRuntime(open, words, R) {
+    const token = ++openToken;
+    runtimeLoading(true, words.loading);
+    const stillWanted = () => {
+      if (token !== openToken) return false;
+      openPending = null;
+      runtimeLoading(false);
+      return true;
+    };
+    openPending = R.load().then(
+      () => stillWanted() && open(),
+      (err) => {
+        if (!stillWanted()) return;
+        console.warn("[VT] lazy bundle", err);
+        toast(tt(err?.code === "skew" ? words.updated : words.failed), { kept: true });
+      }
+    );
+    return openPending;
+  }
+
+  /**
+   * Run `open` at once when the exercise runtime has run (or the page has
+   * none), else once it comes (afterRuntime). For what ships in the runtime
+   * but is opened from the home: the voice-type finder (js/voice-entry.js).
+   * `bundle` is another lazy bundle's loader to wait for instead: the report
+   * dialog's (js/report-entry.js).
+   */
+  function whenRuntime(open, words, bundle) {
+    const R = bundle || window.VTRuntime;
+    if (R && !R.ready()) return afterRuntime(open, words, R);
+    // An older open still waiting would land after this one (the runtime has
+    // run, its load event is a task away): this one is the last asked for.
+    cancelPendingOpen();
+    return Promise.resolve(open());
+  }
+
   function forceOpenExercise(id, fromStructured) {
     const R = window.VTRuntime;
     if (!findExercise(id) || !R || R.ready()) {
-      // An older open still waiting would land after this one (the runtime has
-      // run, its load event is a task away): this one is the last asked for.
+      // As in whenRuntime: an older open still waiting is the one dropped.
       cancelPendingOpen();
       return openExerciseNow(id, fromStructured);
     }
     const ctx = captureOpen();
-    const token = ++openToken;
-    runtimeLoading(true);
-    const settle = () => {
-      if (token !== openToken) return;
-      openPending = null;
-      runtimeLoading(false);
-    };
-    openPending = R.load().then(
-      () => {
-        if (token !== openToken) return;
-        settle();
-        withOpenContext(ctx, () => openExerciseNow(id, fromStructured));
-      },
-      (err) => {
-        if (token !== openToken) return;
-        settle();
-        console.warn("[VT] exercise runtime", err);
-        // A deploy since the page was opened: a reload brings the runtime of its build
-        toast(tt(err?.code === "skew" ? "toast.runtimeUpdated" : "toast.runtimeFailed"), { kept: true });
-      }
-    );
-    return openPending;
+    return afterRuntime(() => withOpenContext(ctx, () => openExerciseNow(id, fromStructured)), EXERCISE_WAIT, R);
   }
 
   function openExerciseNow(id, fromStructured) {
@@ -3422,9 +3645,13 @@
     state.recorder.clear();
     clearPostSessionAd();
     VTPiano.stopAll();
+    // Another loop, another level and register: its first Start checks the room again
+    bleedGuard()?.reset("exercise");
+    state.bleedNoteClosed = false;
     resetSessionPractice();
     renderExerciseAfresh();
     setView("exercise");
+    focusExerciseHeading();
     // Instant jump to top so game stage is the first viewport (no smooth lag).
     // "instant", not (0, 0): html has scroll-behavior: smooth, so that glided
     // for a third of a second from wherever the list was scrolled.
@@ -3439,6 +3666,25 @@
       const profile = getProfile(ex);
       if (window.VTTour?.maybeExerciseTour) VTTour.maybeExerciseTour(profile);
     }, 80);
+  }
+
+  /**
+   * An exercise is a new screen, so keyboard focus moves to its name (#ex-title,
+   * tabindex -1). The control that opened it ("Empezar", a catalog card, a
+   * routine's "Siguiente") is in the view that was just hidden, and a hidden
+   * element loses focus to <body>: a screen reader then said nothing about the
+   * new screen and the next Tab started again at the top of the header (gap 17).
+   * A dialog that is open keeps the focus it has; the exercise tour, which opens
+   * after this, takes it as a dialog does.
+   */
+  function focusExerciseHeading() {
+    const heading = $("#ex-title");
+    if (!heading || document.querySelector('[aria-modal="true"]:not([hidden])')) return;
+    try {
+      heading.focus({ preventScroll: true });
+    } catch {
+      /* an element that cannot take focus leaves it where it was */
+    }
   }
 
   /**
@@ -3658,7 +3904,23 @@
     }
     renderExercise();
     renderSkillTeaching();
+    paintSpaceGuide();
+    iosHearStep("");
     keepOpenLength();
+  }
+
+  /**
+   * "Prepara tu espacio" (in "Pasos y consejos") of an exercise that listens:
+   * its earphone and piano-volume lines only where a piano plays.
+   */
+  function paintSpaceGuide() {
+    const guide = $("#space-guide");
+    const ex = state.exercise;
+    if (!guide || !ex) return;
+    const profile = getProfile(ex);
+    guide.hidden = !(profile.showPitch || profile.showLevel !== false || profile.showHold);
+    const piano = exerciseWantsSound(ex, profile);
+    guide.querySelectorAll("[data-piano]").forEach((li) => (li.hidden = !piano));
   }
 
   /**
@@ -4086,8 +4348,8 @@
     // A saved take's score card: the same numbers, worked out again for their words.
     const r = state.rate;
     if (r.result && r.scored && !$("#score-result")?.hidden) {
-      const { values, timeSec, targetSec } = r.scored;
-      r.result = VTMetrics.compute(ex.metrics, values, { timeSec, targetSec });
+      const { values, timeSec, targetSec, feel, sources } = r.scored;
+      r.result = VTMetrics.compute(ex.metrics, values, { timeSec, targetSec, feel, sources });
       paintScore(ex);
     }
     syncStructuredProgress();
@@ -4522,7 +4784,246 @@
     return tt(loop ? "toast.loopProg" : "toast.playOnce");
   }
 
-  async function playSelectedProgression(loop, current = soundTicket()) {
+  /* —— The room: the piano in the microphone, and the microphone itself (js/noise-guard.js, docs/75) —— */
+
+  /** The bleed check's state, or null without js/noise-guard.js. */
+  function bleedGuard() {
+    return window.VTNoiseGuard?.bleed || null;
+  }
+
+  /**
+   * Before a loop under a live microphone: whether the microphone hears the
+   * piano (checked once per exercise, while the learner is silent), and so
+   * whether the loop plays in turns. Every loop plays in turns until a check
+   * passes; a loop with no microphone, or with no guard, never does.
+   */
+  async function loopTurns(loop, opts, onCheck) {
+    const G = bleedGuard();
+    if (!G || !state.practice?.running) return false;
+    const stopped = pianoStoppedSince();
+    // Only the newest request plays once the check is over, as a newer one replaces an older loop at once without
+    // a check: a Start's loop yields to the option hot-applied during its check
+    const mine = (state.loopAsks = (state.loopAsks || 0) + 1);
+    const outrun = () => stopped() || mine !== state.loopAsks;
+    // A pass asked for during the check waits for it: its silence would cut the check's note, and its chord be heard as the room
+    if (!loop) {
+      await bleedCheckOver(G);
+      return outrun() ? null : false;
+    }
+    if (G.status === "unchecked") startBleedCheck(G, opts, stopped);
+    // The take goes live as the check's note is scheduled (onCheck); this loop,
+    // or a hot-applied one, starts once the room was heard
+    if (G.status === "checking") {
+      onCheck?.();
+      await bleedCheckOver(G);
+    }
+    // The piano stopped during the check (Stop piano, Auto unticked), or a newer request came: not this one (null)
+    return outrun() ? null : G.wantsTurns();
+  }
+
+  /** Whether the piano was stopped (VTPiano.stopAll) since this was asked. */
+  function pianoStoppedSince() {
+    const at = VTPiano._stopGen;
+    return () => VTPiano._stopGen !== at;
+  }
+
+  /** The check before the loop: the loop's first chord, as hard as it plays; a note cut by a Stop is not judged (`cut`). */
+  function startBleedCheck(G, opts, cut) {
+    const probe = bleedProbeNotes(opts);
+    // A check that failed leaves the room unknown: in turns, never a loop waiting on it for ever
+    G.check({ piano: VTPiano, freqs: probe.freqs, velocity: probe.velocity, gain: state.practice.gainFor?.() ?? null, cut }).catch((e) => {
+      console.warn("[VT] room check failed", e);
+      G.reset("unsure");
+    });
+  }
+
+  /** Resolves once no check is under way: its verdict, a Stop or another microphone ended it. */
+  function bleedCheckOver(G) {
+    if (G.status !== "checking") return Promise.resolve();
+    return new Promise((resolve) => {
+      const off = G.on((status) => {
+        if (status === "checking") return;
+        off();
+        resolve();
+      });
+    });
+  }
+
+  /** The loop's first note, or its first chord, as the loop will play it: what the check plays, and how hard. */
+  function bleedProbeNotes(opts) {
+    const base = window.VT_PROGRESSIONS?.[state.selectedProg];
+    const prog = base && typeof window.VTTransposeProgression === "function" ? window.VTTransposeProgression(base, state.octaveShift || 0) : base;
+    const F = window.VT_NOTE_FREQ || {};
+    if (!prog?.chords?.length) return { freqs: [], velocity: 0.42 };
+    if (opts.oneNote) {
+      const first = window.VTMelodicEvents?.(prog)?.[0];
+      return { freqs: first ? [F[first.note]] : [], velocity: 0.55 };
+    }
+    return { freqs: prog.chords[0].notes.map((n) => F[n]), velocity: 0.42 };
+  }
+
+  /**
+   * The frame as the take may score it. While a loop's piano (or the check's
+   * note) can be in the microphone and no check has passed, its pitch and its
+   * sound are taken out: the mode, the highway and its game see silence, and
+   * the hold readout shows none. A frame of the learner's own turn, a frame
+   * after a passed check, and a reference note's frames (no loop: its modes
+   * wait for the piano themselves) go on unchanged.
+   */
+  function heardFrame(frame) {
+    const NG = window.VTNoiseGuard;
+    if (!NG) return frame;
+    NG.bleed.feed(frame);
+    const heard = pianoTakenOut(frame, NG.bleed);
+    noteInputBand(heard, NG);
+    paintTurn(NG.bleed);
+    return heard;
+  }
+
+  function pianoTakenOut(frame, G) {
+    const P = window.VTPiano;
+    if (G.creditable(P) || !(P?.loopActive || G.status === "checking")) return frame;
+    if (frame.sounding) state.bleedVoicedAt = performance.now();
+    return { ...frame, rawFreq: null, voiceFreq: null, voiced: false, sounding: false, holdSec: 0, holdSolid: false, holdGrace: false, pianoTurn: true };
+  }
+
+  /** A hold the engine logged that the piano sounded into (within it, or its end's silence) is not the learner's. */
+  function holdHadPiano(sec) {
+    const at = state.bleedVoicedAt;
+    return !!at && performance.now() - at < sec * 1000 + (window.VT_SILENCE_END_MS || 1500) + 500;
+  }
+
+  /**
+   * A call microphone (a Bluetooth headset's 8 kHz band) reaches the page at
+   * the context's rate; the probe hears its missing top band over the
+   * learner's voice. The frame says so (inputBand) for the resonance
+   * readings, its loudness is processed input, and the learner is told once
+   * a visit. The verdict is kept across takes on one microphone.
+   */
+  function noteInputBand(frame, NG) {
+    const probe = bandProbeFor(NG);
+    probe.feed(frame);
+    const band = probe.verdict;
+    frame.inputBand = band;
+    NG.input.band = band;
+    if (band !== "narrow") return;
+    frame.processedInput = true;
+    if (state.narrowSaid) return;
+    state.narrowSaid = true;
+    toast(tt("noise.narrow"), { kept: true });
+  }
+
+  function bandProbeFor(NG) {
+    const stream = state.practice?.stream || null;
+    if (!state.bandProbe || stream !== state.bandStream) {
+      const label = stream?.getAudioTracks?.()[0]?.label || "";
+      if (!state.bandProbe || label !== state.bandLabel) state.bandProbe = new NG.NarrowbandProbe();
+      state.bandStream = stream;
+      state.bandLabel = label;
+    }
+    return state.bandProbe;
+  }
+
+  /** Which note the room is in now: nothing, a check, or a loop in turns (and whose turn it is). */
+  function bleedNoteKind(G) {
+    if (!G || state.view !== "exercise" || $("#ios-hear")?.hidden === false) return "";
+    if (G.status === "checking") return "checking";
+    if (!state.practice?.running || !window.VTPiano?.loopActive || !window.VTPiano.turns) return "";
+    if (G.status === "bleed") return "bleed";
+    return G.reason === "unsure" ? "unsure" : "unchecked";
+  }
+
+  function paintBleedNote() {
+    const note = $("#bleed-note");
+    if (!note) return;
+    const kind = bleedNoteKind(bleedGuard());
+    note.hidden = !kind;
+    note.dataset.kind = kind;
+    note.classList.toggle("is-compact", !!kind && kind !== "checking" && !!state.bleedNoteClosed);
+    if (!kind) return;
+    const text = $("#bleed-text");
+    if (text) text.textContent = tt(`noise.${kind}`);
+    const actions = $("#bleed-actions");
+    if (actions) actions.hidden = kind === "checking";
+    const close = $("#btn-bleed-close");
+    if (close) close.hidden = kind === "checking" || !!state.bleedNoteClosed;
+    paintTurn(bleedGuard());
+  }
+
+  /** In turns: "Escucha" while the piano's note (or its tail) sounds, "Tu turno" in its silence. */
+  function paintTurn(G) {
+    const el = document.getElementById("bleed-turn");
+    if (!el) return;
+    const P = window.VTPiano;
+    const on = !!(P?.loopActive && P.turns && state.practice?.running);
+    const word = on ? tt(G.creditable(P) ? "noise.turnYou" : "noise.turnListen") : "";
+    if (el.textContent !== word) el.textContent = word;
+    if (el.hidden === on) el.hidden = !on;
+    el.classList.toggle("is-you", on && G.creditable(P));
+  }
+
+  /** Check again now (earphones plugged in, the volume turned down): the loop stops, the room is heard, the loop starts again. */
+  async function retryBleedCheck() {
+    const G = bleedGuard();
+    if (!G || G.status === "checking" || !state.practice?.running) return;
+    VTPiano.stopAll();
+    G.reset("retry");
+    await playSelectedProgression(true, soundTicket());
+  }
+
+  /**
+   * A passed check stopped holding (another audio device, more MIC gain)
+   * while its loop plays along with the learner: that loop would earn
+   * nothing from here on, so it stops and the room is checked again.
+   */
+  async function recheckLiveLoop() {
+    if (!state.practice?.running || !VTPiano.loopActive || VTPiano.turns) return;
+    VTPiano.stopAll();
+    await playSelectedProgression(true, soundTicket());
+  }
+
+  /** Open "Prepara tu espacio" (the first section of "Pasos y consejos", unfolded too) and take the learner to it. */
+  function openSpaceGuide() {
+    const guide = $("#space-guide");
+    if (!guide) return;
+    if (!state.guideOpen) $("#btn-toggle-guide")?.click();
+    guide.open = true;
+    guide.scrollIntoView({ behavior: scrollBehavior(), block: "start" });
+    guide.querySelector("summary")?.focus({ preventScroll: true });
+  }
+
+  function bindNoiseGuard() {
+    const G = bleedGuard();
+    if (!G) return;
+    G.on((status, g) => {
+      // Another microphone: its band is heard again too
+      if (g.reason === "device") state.bandProbe = null;
+      paintBleedNote();
+      if (status === "unchecked" && (g.reason === "device" || g.reason === "gain")) recheckLiveLoop();
+    });
+    $("#btn-bleed-retry")?.addEventListener("click", () => retryBleedCheck());
+    $("#btn-bleed-setup")?.addEventListener("click", openSpaceGuide);
+    const closeNote = (closed) => {
+      state.bleedNoteClosed = closed;
+      paintBleedNote();
+      // The button pressed is gone: its counterpart takes the focus
+      $(closed ? "#btn-bleed-more" : "#btn-bleed-retry")?.focus({ preventScroll: true });
+    };
+    $("#btn-bleed-close")?.addEventListener("click", () => closeNote(true));
+    $("#btn-bleed-more")?.addEventListener("click", () => closeNote(false));
+    $("#btn-ios-yes")?.addEventListener("click", () => iosHearStep(""));
+    $("#btn-ios-no")?.addEventListener("click", () => {
+      iosHearStep("help");
+      $("#btn-ios-ok")?.focus({ preventScroll: true });
+    });
+    $("#btn-ios-ok")?.addEventListener("click", () => iosHearStep(""));
+  }
+
+  /**
+   * `onCheck`: called when this loop has to wait for the room's check, with
+   * the check's note already scheduled (playLoopAndSee goes live then).
+   */
+  async function playSelectedProgression(loop, current = soundTicket(), onCheck = null) {
     try {
       await VTPiano.ensure();
       await VTPiano.resume?.();
@@ -4530,6 +5031,11 @@
       if (!state.selectedProg || !VT_PROGRESSIONS?.[state.selectedProg]) {
         state.selectedProg = "prog1";
       }
+      // A loop under a live microphone: does it hear the piano? (checked once per exercise)
+      const turns = await loopTurns(loop, pianoOptions(), onCheck);
+      if (!current() || turns === null) return;
+      // Read once the check is over: an option changed during it (its
+      // hot-apply waited for the check too) is this loop's own
       const opts = pianoOptions();
       // Sustain default ON for practice loops (helps newbies home in)
       if (opts.sustain == null) opts.sustain = true;
@@ -4543,8 +5049,10 @@
         oneNote: opts.oneNote,
         sustain: opts.sustain,
         sustainSec: opts.sustainSec,
-        octaveShift: state.octaveShift || 0
+        octaveShift: state.octaveShift || 0,
+        turns
       });
+      paintBleedNote();
       // null: a Stop, or a newer progression, came while the piano waited for its context
       if (!prog) return;
       // Re-apply same lock (same option) — never shrink to current chord
@@ -4616,12 +5124,15 @@
     }
   }
 
-  async function onChallengeNoteLocked(prevNote, nextNote) {
-    toast(
-      nextNote
-        ? tt("toast.lockedNext", { prev: prevNote, next: nextNote })
-        : tt("toast.lockedDone", { prev: prevNote })
-    );
+  /** The toast for a challenge note that is over: locked, or (info.timedOut) its time ran out. */
+  function challengeToast(prevNote, nextNote, info) {
+    // A note whose time ran out was not locked: the toast only names the next one
+    const key = info && info.timedOut ? (nextNote ? "toast.timedNext" : "toast.timedDone") : nextNote ? "toast.lockedNext" : "toast.lockedDone";
+    toast(tt(key, { prev: prevNote, next: nextNote }));
+  }
+
+  async function onChallengeNoteLocked(prevNote, nextNote, info) {
+    challengeToast(prevNote, nextNote, info);
     // Only retarget — highway range already locked to full challenge pool
     const nextS = effectiveNoteName(nextNote);
     if (nextS && VT_NOTE_FREQ[nextS]) {
@@ -4920,9 +5431,26 @@
     return { sec, inChallenge, hasProg, owned, refSec: owned ? Math.min(sec, 1.5) : sec };
   }
 
-  /** The loop, and whether it is now sounding. */
+  /**
+   * The loop, and whether it is now sounding. When the room is checked first,
+   * the answer comes as the check's note is scheduled: the take goes live
+   * then, as Start always did, its frames taken out until the room was
+   * heard (pianoTakenOut), and the loop follows the check on its own.
+   */
   async function playLoopAndSee(current) {
-    await playSelectedProgression(true, current);
+    // Only a Start takes the early answer, to go live; an option hot-applied
+    // (or the keep-alive) answers once its loop sounds, so "applied" means heard
+    const early = !!state.practiceStarting;
+    let checking;
+    const asked = new Promise((resolve) => {
+      checking = resolve;
+    });
+    const loop = playSelectedProgression(true, current, early ? () => checking(true) : null);
+    loop.then(
+      () => checking(false),
+      () => checking(false)
+    );
+    if (!(await asked)) await loop;
     return !!(VTPiano.loopActive || (VTPiano.playing && VTPiano.playing.length));
   }
 
@@ -5361,8 +5889,11 @@
   /** What the engine's frames, logged holds and finished recording do in this take. */
   function wireEngineForTake(ex, profile) {
     const showHold = !!profile.showHold;
-    state.practice.onFrame = (frame) => {
-      paintLevelAndChip(frame, profile);
+    state.bleedVoicedAt = 0;
+    state.practice.onFrame = (raw) => {
+      // The level meter reads the microphone; everything that scores reads what the take may count
+      paintLevelAndChip(raw, profile);
+      const frame = heardFrame(raw);
       if (showHold) paintHoldReadout(frame);
       feedPitchFrame(frame, profile);
       try {
@@ -5371,12 +5902,17 @@
         console.warn(err);
       }
     };
+    // A mode that measures the hold itself (s1: clear /A/, the fry before it
+    // not counted) logs its own on Stop (logModeHold). The engine's hold is any
+    // voicing, fry and the gaps it bridges included: 12 s where s1 measured
+    // 2.9 s of clear tone (gap 6).
+    const modeHolds = modeMeasures(ex, "maxHold");
     state.practice.onHoldLogged = (sec) => {
       // Counting aloud is not a held note: the engine logs any voicing of
       // 2 s or more, so a speaking drill (no hold readout) logs nothing.
       // Every singing exercise still logs its holds, trills and sirens
-      // included.
-      if (!showHold && ex.track !== "singing") return;
+      // included. A hold the piano sounded into is not the learner's.
+      if (modeHolds || (!showHold && ex.track !== "singing") || holdHadPiano(sec)) return;
       if (window.VTStorage) VTStorage.addHoldLog(sec);
       renderHoldHistory();
       const input = $('#metrics-form [name="maxHold"]');
@@ -5384,11 +5920,9 @@
         const prev = Number(input.value) || 0;
         if (sec > prev) input.value = sec;
       }
+      // No "new record" for seconds held (gap 6): a longer hold is not a
+      // better voice, and the engine's count includes fry and bridged gaps.
       toast(tt("toast.hold", { s: sec }));
-      if (sec >= 8) {
-        renderValuePulse();
-        setTimeout(() => showValueMoment("hold_pr"), 500);
-      }
     };
     // The final MediaRecorder chunk arrives asynchronously after Stop.
     // If the learner has already opened another exercise, never attach the
@@ -5442,7 +5976,8 @@
 
   function feedPitchFrame(frame, profile) {
     if (profile.showPitch && state.pitchViz) {
-      state.pitchViz.pushFrame(frame.voiceFreq, frame.targetFreq);
+      // A frame the take took out scores nothing on the picture (heardFrame)
+      state.pitchViz.pushFrame(frame.voiceFreq, frame.targetFreq, { pianoTurn: !!frame.pianoTurn });
     }
     // Adaptive range: detect plateau short of target while trying (not silence)
     if (profile.showPitch && state.rangeAuto && !profile.freeRange) {
@@ -5634,6 +6169,45 @@
     // tap meant to correct it is not taken for this take's in silence (round 3, UX3-1).
     if (lastTakeKept) $("#rate-note").textContent = tt("rate.lastKept");
     runLiveTake(ex, profile, plan, { micOk, soundOk });
+    askIosHearing(micOk && soundOk);
+  }
+
+  /**
+   * iPhone only, once a visit, at the first take with both the piano and the
+   * microphone on: can the piano be heard? Some iOS versions send it to the
+   * call earpiece while the microphone is open, where it is barely audible.
+   */
+  function askIosHearing(both) {
+    const card = $("#ios-hear");
+    if (!both || !card || state.iosHearAsked || !isIOS()) return;
+    // Asked once the room was heard: the take is live through the check, and
+    // the question would cover the note that asks for silence, inviting an
+    // answer over the check's note; with the loop playing it can be answered
+    const G = bleedGuard();
+    (G ? bleedCheckOver(G) : Promise.resolve()).then(() => {
+      if (!state.practiceLive || state.iosHearAsked) return;
+      state.iosHearAsked = true;
+      iosHearStep("ask");
+    });
+  }
+
+  function isIOS() {
+    const nav = window.navigator || {};
+    return /iPhone|iPad|iPod/i.test(nav.userAgent || "") || (nav.platform === "MacIntel" && nav.maxTouchPoints > 1);
+  }
+
+  /** The card's step: "ask", "help" (it cannot be heard: what to do), or "" (put away). */
+  function iosHearStep(step) {
+    const card = $("#ios-hear");
+    if (!card) return;
+    card.hidden = !step;
+    // One card on the stage at a time: the room's note waits for the answer
+    paintBleedNote();
+    if (!step) return;
+    $("#ios-hear-text").textContent = tt(step === "help" ? "noise.iosHelp" : "noise.iosAsk");
+    $("#btn-ios-yes").hidden = step !== "ask";
+    $("#btn-ios-no").hidden = step !== "ask";
+    $("#btn-ios-ok").hidden = step !== "help";
   }
 
   /** The clocks, the microphone notice, the piano's keep-alive and the first toast of a live take. */
@@ -5650,15 +6224,29 @@
     // and a guided step could never end (VG-40).
     const clockRuns = !!(ex.audio.timer && state.timer.total > 0);
     if (clockRuns) startTimer();
-    if ((needsMic || wantRecord) && !micOk) {
-      state.liveWithoutMic = true;
-      paintPracticeControls(true);
-      showMicBlocked(true, { piano: soundOk, clock: clockRuns });
-    } else hideMicBlocked();
+    paintMicNotice(needsMic, wantRecord, micOk, { piano: soundOk, clock: clockRuns });
 
     // Keep piano awake while practicing (tab blur / OS audio policies)
     if (wantPiano && soundOk) keepPianoAwake(ex, profile);
+    // The microphone notice already says the piano plays on and how to allow the
+    // microphone: the same words as a toast only stood over it (gap 17)
+    if (soundOk && micNoticeShown()) return;
     toast(liveToast(profile, { micOk, soundOk, wantPiano, wantRecord }));
+  }
+
+  /** A take that wanted the microphone and has none: the notice says so, and so does the pill (Sin micrófono). */
+  function paintMicNotice(needsMic, wantRecord, micOk, why) {
+    if ((needsMic || wantRecord) && !micOk) {
+      state.liveWithoutMic = true;
+      paintPracticeControls(true);
+      showMicBlocked(true, why);
+    } else hideMicBlocked();
+  }
+
+  /** Whether the refused-microphone notice is on screen now (shown, and not put away). */
+  function micNoticeShown() {
+    const box = $("#mic-blocked");
+    return !!box && !box.hidden;
   }
 
   function keepPianoAwake(ex, profile) {
@@ -5871,6 +6459,9 @@
     const answer = wasLive ? modeResult : null;
     haltTake();
     if (answer?.patches) applyMetricPatches(answer.patches);
+    // The take's notes as sung (s9, the scales) join this open's, for History: a live take's only
+    if (wasLive) keepPitchNotes(answer);
+    logModeHold(answer);
     // This take's own words, kept whether or not the Stop is announced: a timer
     // that ends the take must not leave the previous take's numbers on the card,
     // and a stop with no take must not take them off it. Kept before the card is
@@ -5895,6 +6486,18 @@
     state.practiceGen = (state.practiceGen || 0) + 1;
     state.practiceStarting = false;
     if (hadTake) state.sessionPractice.askedSec = 0;
+  }
+
+  /**
+   * The take's longest hold, as the mode that measures it said on Stop, into
+   * the hold log the best-hold stat and the Pro trend read: one per take, in
+   * place of the engine's (wireEngineForTake).
+   */
+  function logModeHold(modeResult) {
+    const sec = Number(modeResult?.patches?.maxHold);
+    if (!(sec > 0) || !modeMeasures(state.exercise, "maxHold") || !window.VTStorage) return;
+    VTStorage.addHoldLog(sec);
+    renderHoldHistory();
   }
 
   /** The mode's own end of the take: its patches and summary, or null. */
@@ -5936,7 +6539,10 @@
       state.practice.stop();
     }
     pauseTimer();
+    // A check cut short heard a note that was stopped: it says nothing
+    if (bleedGuard()?.status === "checking") bleedGuard().reset("stopped");
     VTPiano.stopAll();
+    paintBleedNote();
     if (state.pitchViz && state.pitchRunning) {
       state.pitchViz.stop();
       state.pitchRunning = false;
@@ -5990,8 +6596,8 @@
   }
 
   /* —— Rating: one tap after a take —— */
-  /** Self-ratings a one-tap answer sets, on the 1–5 sliders. */
-  const FEEL = { easy: 5, ok: 3, hard: 2 };
+  /** The one-tap answers and their points on the 1–5 scale (js/metrics.js). */
+  const FEEL = VTMetrics.FEEL;
   // An explicit rated Save is an intentional learner report, unlike passive
   // auto-credit on navigation. Fifteen real seconds is a credible minimum for
   // a short take; the stricter 15–45 s rule remains for automatic credit.
@@ -6145,7 +6751,7 @@
    * @param {object} r state.rate
    */
   function rateNote(r) {
-    if (r.result) return tt("rate.saved", { score: VTMetrics.formatScore(r.result) });
+    if (r.result) return r.result.max > 0 ? tt("rate.saved", { score: VTMetrics.formatScore(r.result) }) : tt("rate.savedUnrated");
     const sp = state.sessionPractice;
     if (state.practiceLive || (state.practiceStarting && !sp.everStarted)) return tt("rate.live");
     return !sp.everStarted || getPracticedSec() < RATED_MIN_TAKE_SEC ? shortTakeHint() : tt("rate.hint");
@@ -6223,33 +6829,18 @@
   }
 
   /**
-   * Whether a one-tap answer writes this slider: only one nobody else has
-   * rated this take. The tap says how the whole take felt; the learner's own
-   * rating of one skill, or the microphone's estimate of it, says more about
-   * that skill and stands.
-   */
-  function answeredByTap(input) {
-    const by = input.dataset.ratedBy;
-    return !by || by === "tap";
-  }
-
-  /**
-   * One tap: set the sliders nobody else rated (answeredByTap) and save
-   * through the same path as the form. Tapping another answer later re-rates
-   * the same take.
+   * One tap: the answer to "¿Cómo te fue?", saved through the same path as the
+   * form and scored as one row of its own (VTMetrics.FEEL). It answers no
+   * slider: the tap says how the whole take felt, not how each skill went.
+   * Copied into every slider nobody else rated, one "Fácil" read as 5 of 5 for
+   * each skill and counted once per slider in the score (gap 6). Tapping
+   * another answer later re-rates the same take.
    * @param {"easy"|"ok"|"hard"} feel
    */
   function rateFeel(feel) {
-    const v = FEEL[feel];
-    if (!v || !state.exercise) return;
-    // Rejected taps must not silently change the score sliders either.
+    if (!Object.prototype.hasOwnProperty.call(FEEL, feel) || !state.exercise) return;
+    // A tap the take cannot be saved for saves nothing (canSaveRatedTake shows why).
     if (!canSaveRatedTake()) return;
-    $$('#metrics-form input[type="range"]').forEach((input) => {
-      if (input.dataset.measured === "1" || !answeredByTap(input)) return;
-      input.value = String(v);
-      input.dataset.ratedBy = "tap";
-      input.dispatchEvent(new Event("input"));
-    });
     completeExercise({ feel });
   }
 
@@ -6692,8 +7283,8 @@
       } else if (m.type === "scale") {
         field.innerHTML = `
           <label for="m-${m.id}">${lab} (1–${m.max || 5})</label>
-          <input type="range" id="m-${m.id}" name="${m.id}" min="${m.min || 1}" max="${m.max || 5}" value="3" />
-          <span class="muted scale-val" data-for="${m.id}">3</span>
+          <input type="range" id="m-${m.id}" name="${m.id}" min="${m.min || 1}" max="${m.max || 5}" value="3" aria-valuetext="${escapeHtml(tt("metrics.notRated"))}" />
+          <span class="muted scale-val" data-for="${m.id}">—</span>
         `;
       } else {
         const tgt =
@@ -6725,13 +7316,27 @@
     notes.appendChild(notesTa);
     form.appendChild(notes);
 
-    $$('input[type="range"]', form).forEach((r) => {
-      const span = $(`.scale-val[data-for="${r.name}"]`, form);
-      r.addEventListener("input", (e) => {
-        if (span) span.textContent = r.value;
-        // Moved by the learner's own hand or keys: their rating of this take, which no estimate writes over
-        if (e.isTrusted) r.dataset.ratedBy = "self";
-      });
+    $$('input[type="range"], input[type="number"]', form).forEach(bindRatingField);
+  }
+
+  /**
+   * A details-form field: moved or typed by the learner's own hand or keys,
+   * it is their rating of this take, which no estimate writes over. A click on
+   * an unrated slider is an answer even where it leaves it at its 3 (the
+   * middle of the track), which no input event reports; a click that leaves a
+   * rated value as it was leaves its rater. Every key that sets a 1–5 slider
+   * moves it off its starting 3, so the input event covers the keyboard.
+   */
+  function bindRatingField(input) {
+    input.addEventListener("input", (e) => {
+      if (e.isTrusted) input.dataset.ratedBy = "self";
+      paintRatingField(input);
+    });
+    if (input.type !== "range") return;
+    input.addEventListener("click", (e) => {
+      if (!e.isTrusted || input.dataset.ratedBy) return;
+      input.dataset.ratedBy = "self";
+      paintRatingField(input);
     });
   }
 
@@ -6752,18 +7357,20 @@
     `;
   }
 
+  /** The details form's values. A slider nobody rated is "" (not rated), not its starting 3 (gap 6). */
   function collectMetrics() {
     const values = {};
     $$("#metrics-form [name]").forEach((el) => {
       if (el.name === "notes") return;
-      values[el.name] = el.value;
+      values[el.name] = el.type === "range" && !el.dataset.ratedBy ? "" : el.value;
     });
     const notes = $("#m-notes")?.value || "";
     return { values, notes };
   }
 
-  /** Prefer best auto-hold into metrics */
+  /** Prefer best auto-hold into metrics, unless the mode measures the hold itself (s1) */
   function fillBestHold() {
+    if (modeMeasures(state.exercise, "maxHold")) return;
     const best = state.practice.bestHold?.() || 0;
     if (best > 0) {
       const input = $('#metrics-form [name="maxHold"]');
@@ -6792,8 +7399,10 @@
    * The rated take's numbers, read off the details form: the values to keep,
    * the score worked out from them and the time the take took.
    */
-  function rateTake(ex) {
+  function rateTake(ex, feel) {
     const { values, notes } = collectMetrics();
+    const ratedBy = takeRatedBy();
+    const sources = sourcesOf(ratedBy);
     if (ex.audio.reviewWorkflow) {
       values.stepsDone = Object.values(state.reviewChecks).filter(Boolean).length;
     }
@@ -6805,8 +7414,8 @@
     const take = takeTimes();
     // What the score was worked out from, before the minutes below are filled
     // in: a language switch works it out again in its words (relabelExercise).
-    const scored = { values: { ...values }, timeSec: take.done, targetSec: take.total };
-    const result = VTMetrics.compute(ex.metrics, values, { timeSec: take.done, targetSec: take.total });
+    const scored = { values: { ...values }, timeSec: take.done, targetSec: take.total, feel, sources };
+    const result = VTMetrics.compute(ex.metrics, values, { timeSec: take.done, targetSec: take.total, feel, sources });
     // Stored as whole minutes, as before, so History and the Plan read it unchanged.
     (ex.metrics || []).filter((m) => VTMetrics.isTimeMetric(m)).forEach((m) => {
       if (!(Number(values[m.id]) > 0) && take.done > 0) {
@@ -6819,7 +7428,22 @@
         : state.timer.total > 0
           ? state.timer.total - state.timer.remaining
           : 0;
-    return { values, notes, scored, result, elapsed, ratedBy: takeRatedBy() };
+    return { values, notes, scored, result, elapsed, ratedBy, feel };
+  }
+
+  /** Who gave each value, as the score card names it: measured (the mode or the microphone), the learner, or one tap. */
+  const SOURCE_OF = { self: "self", tap: "tap", mode: "measured", game: "measured", picture: "measured" };
+  function sourcesOf(ratedBy) {
+    const out = {};
+    Object.keys(ratedBy).forEach((id) => {
+      if (SOURCE_OF[ratedBy[id]]) out[id] = SOURCE_OF[ratedBy[id]];
+    });
+    return out;
+  }
+
+  /** A take's score to keep and compare: none (null, "—") when nothing was rated or measured. */
+  function scoreOf(result) {
+    return result && result.max > 0 ? result.score : null;
   }
 
   /**
@@ -6827,7 +7451,7 @@
    * before: whether this open had saved it already, the score to compare
    * with, the day's record and whether it is the first rated take.
    */
-  function storeRatedTake(ex, { values, notes, result, elapsed, ratedBy }) {
+  function storeRatedTake(ex, { values, notes, result, elapsed, ratedBy, feel }) {
     // A take this open already recorded automatically is the same take: rate
     // it in place rather than adding a second one.
     const sp = state.sessionPractice;
@@ -6841,9 +7465,13 @@
       metrics: values,
       // Who gave each 1–5 rating: the learner, a one-tap answer or the microphone
       ratedBy,
-      score: result.score,
+      // Nothing rated or measured is no score: "—", never a 0 that reads as one
+      score: scoreOf(result),
+      rated: true,
+      feel,
       notes,
-      durationSec: elapsed
+      durationSec: elapsed,
+      pitchNotes: sp.pitchNotes
     });
     const elapsedSec = Math.max(0, Math.round(Number(elapsed) || 0));
     const dayRec = window.VTDays?.record?.({
@@ -6890,7 +7518,7 @@
       if (!plan) {
         window.VTAnalytics?.track?.("session_save", {
           exerciseId: ex.id,
-          score: result.score,
+          score: scoreOf(result),
           durationSec: elapsed,
           firstWin: isFirstWin,
           feel: opts.feel || "details"
@@ -6997,7 +7625,9 @@
     flushPracticeClock();
     fillBestHold();
     fillPitchGameScores();
-    const rating = rateTake(ex);
+    // A details save after a tap keeps the tap: it is still the answer on the card.
+    const feel = opts.feel || (state.sessionPractice.saved ? state.rate.feel : null) || null;
+    const rating = rateTake(ex, feel);
     const kept = storeRatedTake(ex, rating);
     announceRatedTake(ex, opts, rating, kept);
     reportLessonRated(ex, rating.values);
@@ -7013,7 +7643,7 @@
     // exercise's back and Ayuda buttons.
     if (!state.metricsOpen || rateQuiet()) toast(tt("toast.sessionSaved"));
     Object.assign(state.rate, {
-      feel: opts.feel || null,
+      feel,
       result: rating.result,
       prevScore: kept.prevScore,
       firstWin: kept.isFirstWin,
@@ -7028,77 +7658,46 @@
   }
 
   /**
-   * The score card under a saved take, written from what the save kept in
-   * state.rate. A language switch writes it again (relabelExercise): its words
-   * were the save's language, under a screen in the other one.
-   * @param {object} ex the open exercise
+   * Under a pitch exercise's score: what the unaided pitch check says about
+   * singing in tune (js/pitch-check-ui.js scoreLine). A take's score is sung
+   * with help on screen, so its arrow does not say that; the check's does.
    */
-  function paintScore(ex) {
-    const r = state.rate;
-    const result = r.result;
-    const box = $("#score-result");
-    if (!box || !result) return;
-    box.hidden = false;
-    const nextEx = r.nextId ? findExercise(r.nextId) : null;
-    const nextName = nextEx ? (window.VTI18n ? VTI18n.exTitle(nextEx) : nextEx.title) : "";
-    const feelHtml = FEEL[r.feel]
-      ? `<p class="score-feel">${escapeHtml(tt("rate.feel", { feel: tt(`rate.${r.feel}`) }))}</p>`
-      : "";
-    // In a routine the way on comes straight after the score: under the
-    // breakdown it sat a screen and a half below the answer that saved it.
-    const routineHtml = state.structured ? routineNextHtml(nextEx, nextName) : "";
-    box.innerHTML = `
-      <div class="score-big">${VTMetrics.formatScore(result)}</div>
-      ${feelHtml}
-      ${scoreCompareHtml(r.prevScore, result)}
-      ${routineHtml}
-      <p>${result.summary}</p>
-      <p class="muted" style="font-size:0.85rem;">${result.how}</p>
-      <ul class="breakdown">
-        ${scoreBreakdownHtml(ex, result)}
-      </ul>
-      <div class="encourage">${tt("toast.sessionEncourage")}</div>
-      ${state.structured ? "" : afterTakeHtml(ex, r, nextEx, nextName)}
-    `;
-    bindScoreActions(ex, nextEx);
+  function pitchCheckLine(ex) {
+    const UI = window.VTPitchCheckUI;
+    return UI && typeof UI.scoreLine === "function" ? UI.scoreLine(getProfile(ex)?.mode) : "";
   }
 
-  /** "Progreso: 6.0 ↑ 7.5": this take's score beside the last one saved for the same exercise. */
-  function scoreCompareHtml(prevScore, result) {
-    if (prevScore == null || result.score == null || !Number.isFinite(Number(prevScore))) return "";
-    const a = Number(prevScore);
-    const b = Number(result.score);
-    const delta = b - a;
-    const arrow = delta > 0.05 ? "↑" : delta < -0.05 ? "↓" : "→";
-    return `<p class="score-compare">${tt("retain.compare", {
-      prev: a.toFixed(1),
-      next: b.toFixed(1),
-      arrow
-    })}</p>`;
+  /**
+   * Last score against this one. A change under VTMetrics.MIN_REAL_CHANGE reads
+   * "about the same", with no arrow: 6.9 to 7.0 used to read ↑ (gap 6). No line
+   * when either is not a score (a take saved unrated). A pitch exercise's take
+   * gets no up or down arrow (`pitchCheck`): its score is sung with help on
+   * screen, and the arrow about singing in tune is the pitch check's.
+   */
+  function scoreCompareHtml(prevScore, result, pitchCheck) {
+    const change = VTMetrics.change(prevScore, scoreOf(result));
+    if (!change) return "";
+    const nums = { prev: Number(prevScore).toFixed(1), next: Number(result.score).toFixed(1) };
+    if (pitchCheck && change !== "same") return `<p class="score-compare">${escapeHtml(tt("retain.compare", { ...nums, arrow: "→" }))}</p>`;
+    const line =
+      change === "same" ? tt("retain.compareSame", nums) : tt("retain.compare", { ...nums, arrow: change === "up" ? "↑" : "↓" });
+    return `<p class="score-compare">${escapeHtml(line)}</p>`;
   }
 
-  /** Each metric's points, under its localized label (b.label is the English one). */
-  function scoreBreakdownHtml(ex, result) {
-    return result.breakdown
-      .map((b) => {
-        const def = (ex.metrics || []).find((m) => m.id === b.id) || b;
-        // A count left blank is not scored: "—", not 0/5.
-        const pts = b.skipped ? "—" : `${b.points}/${b.max}`;
-        return `<li><span>${metricLabel(def)}<br><small class="muted">${b.detail}</small></span><strong>${pts}</strong></li>`;
-      })
-      .join("");
+  /** The one-tap answer under the score, or nothing. */
+  function scoreFeelHtml(feel) {
+    if (!Object.prototype.hasOwnProperty.call(FEEL, feel)) return "";
+    return `<p class="score-feel">${escapeHtml(tt("rate.feel", { feel: tt(`rate.${feel}`) }))}</p>`;
   }
 
-  /** In a guided routine: the routine's next step, or its finish. */
-  function routineNextHtml(nextEx, nextName) {
-    return `<div class="first-win-card" id="post-session-next">
-          ${nextEx ? "" : `<h4>${escapeHtml(tt("loop.routineLastTitle"))}</h4>`}
-          <div class="first-win-actions">
-            <button type="button" class="btn btn-primary" id="ps-routine-next">${escapeHtml(
-              nextEx ? tt("stepDone.next", { name: nextName }) : tt("loop.routineFinish")
-            )}</button>
-          </div>
-        </div>`;
+  /** One row of the score's breakdown, in the form's own words. */
+  function breakdownRowHtml(ex, b) {
+    // The same localized label the form used; b.label is the English one (and
+    // the one-tap row's own, already in the interface language).
+    const def = (ex.metrics || []).find((m) => m.id === b.id) || b;
+    // A count left blank, or a slider nobody rated, is not scored: "—", not 0/5.
+    const pts = b.skipped ? "—" : `${b.points}/${b.max}`;
+    return `<li><span>${metricLabel(def)}<br><small class="muted">${b.detail}</small></span><strong>${pts}</strong></li>`;
   }
 
   /**
@@ -7114,10 +7713,26 @@
     return tt("retain.firstWinBodyNamed", { name });
   }
 
-  /** Outside a routine: the first-win card after the first rated take, the next-step card after the others. */
-  function afterTakeHtml(ex, r, nextEx, nextName) {
-    if (r.firstWin) {
-      return `<div class="first-win-card" id="first-win-card">
+  /**
+   * The way on under a saved take: in a routine its next step, else the first
+   * win's choices or the suggested next exercise.
+   */
+  function scoreNextHtml(ex, r, nextEx) {
+    const nextName = nextEx ? (window.VTI18n ? VTI18n.exTitle(nextEx) : nextEx.title) : "";
+    const routineHtml = state.structured
+      ? `<div class="first-win-card" id="post-session-next">
+          ${nextEx ? "" : `<h4>${escapeHtml(tt("loop.routineLastTitle"))}</h4>`}
+          <div class="first-win-actions">
+            <button type="button" class="btn btn-primary" id="ps-routine-next">${escapeHtml(
+              nextEx ? tt("stepDone.next", { name: nextName }) : tt("loop.routineFinish")
+            )}</button>
+          </div>
+        </div>`
+      : "";
+    const firstWinHtml = state.structured
+      ? routineHtml
+      : r.firstWin
+      ? `<div class="first-win-card" id="first-win-card">
           <h4>${tt("retain.firstWinTitle")}</h4>
           <p>${escapeHtml(firstWinBodyText(ex, r.result))}</p>
           <div class="first-win-actions">
@@ -7130,21 +7745,56 @@
                 : ""
             }
           </div>
-        </div>`;
-    }
-    if (!nextEx) return "";
-    return `<div class="first-win-card" id="post-session-next">
+        </div>`
+      : nextEx
+        ? `<div class="first-win-card" id="post-session-next">
             <h4>${tt("home.nextStepLabel")}</h4>
             <p class="muted">${tt("home.nextStepWhy")}</p>
             <div class="first-win-actions">
               <button type="button" class="btn btn-primary btn-sm" id="ps-next">${tt("home.nextStepCta")}: ${nextName}</button>
               <button type="button" class="btn btn-sm" id="ps-same">${tt("retain.firstWinSame")}</button>
             </div>
-          </div>`;
+          </div>`
+        : "";
+    return { routineHtml, firstWinHtml };
   }
 
-  /** The score card's buttons: first-win and next-step ways on (habit loop, kind only). */
-  function bindScoreActions(ex, nextEx) {
+  /**
+   * The score card under a saved take, written from what the save kept in
+   * state.rate. A language switch writes it again (relabelExercise): its words
+   * were the save's language, under a screen in the other one.
+   * @param {object} ex the open exercise
+   */
+  function paintScore(ex) {
+    const r = state.rate;
+    const result = r.result;
+    const box = $("#score-result");
+    if (!box || !result) return;
+    box.hidden = false;
+    // A pitch exercise's progress arrow is the pitch check's, on its own line
+    const checkHtml = pitchCheckLine(ex);
+    const compareHtml = scoreCompareHtml(r.prevScore, result, !!checkHtml);
+    const nextEx = r.nextId ? findExercise(r.nextId) : null;
+    const { routineHtml, firstWinHtml } = scoreNextHtml(ex, r, nextEx);
+    const feelHtml = scoreFeelHtml(r.feel);
+    // In a routine the way on comes straight after the score: under the
+    // breakdown it sat a screen and a half below the answer that saved it.
+    box.innerHTML = `
+      <div class="score-big">${VTMetrics.formatScore(result)}</div>
+      ${feelHtml}
+      ${compareHtml}
+      ${checkHtml}
+      ${state.structured ? routineHtml : ""}
+      <p>${result.summary}</p>
+      <p class="muted" style="font-size:0.85rem;">${result.how}</p>
+      <ul class="breakdown">
+        ${result.breakdown.map((b) => breakdownRowHtml(ex, b)).join("")}
+      </ul>
+      <div class="encourage">${tt("toast.sessionEncourage")}</div>
+      ${state.structured ? "" : firstWinHtml}
+    `;
+
+    // Wire first-win / next-step CTAs (habit loop — kind only)
     $("#fw-micro")?.addEventListener("click", () => {
       try {
         window.VTAnalytics?.track?.("first_win_micro");
@@ -8403,6 +9053,8 @@
     const micVal = $("#mic-sens-val");
     const applyMicSens = (raw) => {
       const n = state.practice.setSensitivity?.(raw) ?? Number(raw);
+      // More gain than a passed check had room for: the piano may now be loud enough to be named
+      bleedGuard()?.gainChanged(state.practice.gainFor?.(n));
       if (micVal) micVal.textContent = String(n);
       if (micRange) {
         micRange.value = String(n);
@@ -8840,6 +9492,7 @@
     bindNavigation();
     bindPracticeButtons();
     bindMicSensitivity();
+    bindNoiseGuard();
     bindManualSpace();
     bindGuideToggles();
     bindPianoPanel();
@@ -9444,7 +10097,14 @@
     }
   }
 
+  /** Historial's pitch-check card: it reads the same profile's records (js/pitch-check-entry.js). */
+  function paintPitchCheckEntry() {
+    const E = window.VTPitchCheckEntry;
+    if (E && typeof E.paint === "function") E.paint();
+  }
+
   function renderValuePulse() {
+    paintPitchCheckEntry();
     const pulse = window.VTValuePulse?.compute?.() || {
       sessions: 0,
       minutes: 0,
@@ -13077,6 +13737,8 @@
     leaveExercise,
     resetSessionPractice,
     openExercise: forceOpenExercise,
+    whenRuntime,
+    cancelPendingOpen,
     setView,
     tourShow,
     loopDrewPanel,
@@ -13139,7 +13801,12 @@
   function paintMicBlockedText() {
     const textEl = $("#mic-blocked-text");
     const said = state.micBlockedText;
-    if (textEl && said) textEl.textContent = tt(said.key, { runs: tt(said.runs) });
+    if (textEl && said) textEl.textContent = tt(said.key, { runs: tt(said.runs), how: tt(micUnblockKey()) });
+  }
+
+  /** This browser's words for allowing the microphone again (js/mic-help.js; the general ones without it). */
+  function micUnblockKey() {
+    return `mic.unblock.${window.VTMicHelp?.current?.() || "generic"}`;
   }
 
   function relabelMicBlocked() {
@@ -13175,7 +13842,9 @@
   /**
    * The intro tour's buttons, and the tour itself on a first visit. It is a
    * tour of Practicar: an address that opened another view, or an exercise
-   * still waiting for its runtime (forceOpenExercise), skips it.
+   * still waiting for its runtime (forceOpenExercise), skips it; so does the
+   * voice-type finder an address opens a task later, through the tour's own
+   * check for a wait (js/tour.js somethingIsAsking).
    */
   function bindTour() {
     if (!window.VTTour) return;

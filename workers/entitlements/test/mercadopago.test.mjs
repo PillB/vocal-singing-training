@@ -215,14 +215,20 @@ test("the notification target comes from the body or the query string", () => {
 test("status mapping follows the documented resource states", () => {
   // A subscription's charge: only an approved one is paid. One that is still
   // in flight or did not go through changes nothing and does not move the
-  // clock, while Mercado Pago retries it.
+  // clock, while Mercado Pago retries it. An approved one is money, not the
+  // subscription's status (VG-103): wrong, "active", which reopened a
+  // preapproval Mercado Pago calls irreversibly cancelled. It is still dated,
+  // to be judged by the clock and to say when the money came.
   const approved = mapAuthorizedPaymentResource({
     id: "ap_ok",
     preapproval_id: "pre_s",
     date_last_updated: "2026-03-01T10:00:00.000-05:00",
     payment: { status: "approved" }
   }, {});
-  assert.equal(approved.status, "active");
+  assert.equal(approved.status, undefined);
+  assert.equal(approved.moneyOnly, true);
+  assert.equal(approved.impliedStatus, "active", "only a license with no state yet is lifted");
+  assert.equal(approved.paid, true);
   assert.equal(approved.occurredAt, isoToUnixSeconds("2026-03-01T10:00:00.000-05:00"));
   for (const status of ["authorized", "pending", "in_process", "rejected", "cancelled", "something_new"]) {
     const charge = mapAuthorizedPaymentResource({
@@ -295,7 +301,13 @@ test("a subscription's charge that did not go through says nothing about the sub
     preapproval_id: "pre_r",
     date_approved: "2026-03-01T10:05:00.000-05:00"
   }, {});
-  assert.equal(approved.status, "active");
+  // Money, not the subscription's status (VG-103); a one-off payment's own
+  // status stays its license's (the control just below).
+  assert.equal(approved.status, undefined);
+  assert.equal(approved.moneyOnly, true);
+  assert.equal(approved.impliedStatus, "active");
+  assert.equal(mapPaymentResource({ id: 506, status: "approved", date_approved: "2026-03-01T10:05:00.000-05:00" }, {}).status, "active",
+    "a one-off payment is its own lifecycle");
   assert.equal(approved.plan, undefined, "the monthly default must not overwrite a yearly subscription");
   assert.equal(approved.periodEndFromCharge, isoToUnixSeconds("2026-03-01T10:05:00.000-05:00"));
 });
@@ -667,7 +679,8 @@ test("preapproval and authorized payment resources key on the preapproval id", (
     status: "processed",
     payment: { status: "approved" }
   }, {});
-  assert.equal(authorized.status, "active");
+  assert.equal(authorized.status, undefined, "money, not the subscription's status (VG-103)");
+  assert.equal(authorized.impliedStatus, "active");
   assert.equal(authorized.subscriptionId, "pre_9");
   assert.equal(authorized.plan, undefined, "a renewal charge must not rewrite the plan");
 

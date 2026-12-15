@@ -241,6 +241,21 @@
       }
     }
 
+    /**
+     * The current challenge note ran out of time without locking: move on to
+     * the next one without counting it as cleared or scoring it. The mode
+     * that asked stores the note as it was sung (js/pitch-check.js).
+     */
+    timeOutChallengeNote() {
+      if (!this.challengeMode) return;
+      this._lockMs = 0;
+      this.lockProgress = 0;
+      const note = this.currentChallengeNote();
+      this.challengeIndex++;
+      if (this.onLock) this.onLock(note, this.currentChallengeNote(), { timedOut: true });
+      if (this.challengeIndex >= this.challengeNotes.length) this.challengeMode = false;
+    }
+
     accuracyPct() {
       if (!this.totalMs) return 0;
       return Math.round((this.inZoneMs / this.totalMs) * 100);

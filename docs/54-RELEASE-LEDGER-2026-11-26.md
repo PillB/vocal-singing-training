@@ -3052,3 +3052,19 @@ lessonsui-2 at the kit's rates. Both are killed, and L74, L75 and L86 are still 
 mutation matrix, the harness's usage line and the budget test changed. Every row runs, with the same command, in
 one more job. Trade-off: one more runner job of setup (about four minutes), in exchange for headroom. #128's scale
 rows will now land in a set that holds scale alone.
+
+**Round 3 (group 8's gate, run 49572380962).** `browser (3)` failed once:
+`tests/skill-discovery-access.spec.js` "returning discovery ... at mobile" read the skill sheet's 44 px close button
+at 43.99999237060547. Nothing this group changed touches that spec, the sheet's CSS or js/session-sets.js. Root
+cause: on a phone the sheet rises (`sets-rise`, translateY 24 px to none, ease-out, 0.22 s). Playwright's stability
+check passes once the box holds still for two frames, and the end of an ease-out does that while it is still moving
+by less than a float32 step. The spec then compared float32 geometry with a strict 44, where every other tap-floor
+spec goes through `tests/helpers/tap-floor.js`. A press also leaves the pointer over the next card's button, whose
+hover lift and colours start as transitions after the sheet stops (seen at 320x640). Fix: `hittable` waits for every
+finite animation on the control or an ancestor to end, again until none is left, reads in the same task, and
+requires none to be running. Its floor is `tapFloorLimit(44)`. Counterexamples: one test freezes a 44 px button 2.7 px
+into a rise (Chromium reads exactly 44 - 2^-14, which must pass, while 43.5 px and 40 px must fail). Another moves the
+real sheet in two held steps of 0.75 s, which Playwright's stability check takes as still while the sheet is 24 px
+short of its place. LF27b (strict 44), LF27c (a 43.5 px control passes) and LF27d (no wait) are killed. LF27, LF23
+and LF24 are still killed. The spec passes 48 of 48 runs (three of each test). Shared paths: none outside the spec,
+its three mutants and the partition inventory.

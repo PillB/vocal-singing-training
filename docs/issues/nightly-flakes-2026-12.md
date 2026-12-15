@@ -357,6 +357,30 @@ found the press at 20 and the page at rest at 20, where it expects the press ins
 - Aesthetic passes, four: names say what the page does (`carryGlides`, `carried`, `FAR`); one comment for each
   step that is not plain; each assertion message says what it shows; the spec's header points here.
 
+### 13. Measuring runs queued by every merge of main
+
+Seen on 2026-12-15, half an hour after #104 put #80 on main: Flake repeat and Shard timing queued on
+claude/surprise-first-win, claude/admin-safeguards-v2 and claude/project-thread-gxsd77, eight jobs a branch with
+one on macOS, beside the merge train's gates (runs 49429586821, 49429586834, 49433433350 and others).
+
+- Root cause, observed: both workflows also started on a branch push whose range touched qa/flake/targets.json,
+  suites.json, shards.mjs or the workflow. They were meant to start on that branch's own change only, but a push
+  filter reads the pushed range, and a merge of main brings main's changes to those files into it. Every open branch
+  that merged main after #80 queued both. Until #80 landed this was the only way to start them on a branch
+  (`workflow_dispatch` needs the file on the default branch); now it is on main, a run by hand starts on any branch.
+- Fix: both start only by hand (`workflow_dispatch`); each header gives the one command, with `ref` for the branch.
+- Test: tests/node/ci-triggers.test.mjs reads each file's `on:` block and accepts only `workflow_dispatch`.
+  Controls: the push filter #80 shipped, and a schedule or pull_request trigger, are named. Mutants MW1 and MW2
+  put the push filter back on each workflow; both killed.
+- Trade-off: a branch that adds a flake target or changes a suite must start the run itself (one command). An
+  automatic start that tells a branch's own change from main's would need the merge base read in a job that
+  already holds a runner, which is the cost being removed.
+- Shared paths: no other workflow calls these two, and no test or gate waits for them; ci-completion does not
+  need them.
+- Source drift, simulated: if GitHub filtered pushes by the branch's own commits, the push trigger would be safe
+  again; nothing here depends on that, and MW1 and MW2 keep it from coming back unseen.
+- Runs already queued on other branches were left to their owners and the merge-train thread.
+
 ## Round log: merging main and binding the tiers (2026-12-14)
 
 - Root cause observed: #80's quality-gate and deploy check duplicated what main added on Dec 11;

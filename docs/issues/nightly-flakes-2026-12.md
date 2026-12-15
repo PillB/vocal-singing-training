@@ -432,6 +432,19 @@ press. Not reproduced as a failure here (60 of 60 green under load).
   (313, not 353, in the probe). A learner presses what they see; a later assertion on the scroll
   position after such a click would read the stopped place.
 
+## Proofs on main after #80 landed (2026-12-15)
+
+| Proof | Evidence | State |
+| --- | --- | --- |
+| A red night opens the issue | Nightly issue run 49429990536 (dispatched on main 4b3ed34) judged red night 47668118387 and opened #118 | done |
+| A green night closes it | Run 49433911818 judged green night 47537123344, commented "Green night, closing" and closed #118 (02:08 UTC) | done |
+| Live check on the deployed SHA, from a non-manual event | deployment_status runs 49148517796 (19f6801) and 49151791356 (eb55f1a), each on its deployed commit | done |
+| Ruleset canary | No ruleset or required check on main: open PRs with a red ci-completion read "unstable", which is mergeable. Asked Pablo when to add one | open |
+| 13 of 14 green nights on one SHA | The first scheduled night with #80 on main is 2026-12-15 | open |
+
+A dispatch judges the run it is given by that run's own event, so an old scheduled night is judged as a night;
+the dispatch itself is not one.
+
 ## Round log: merging main and binding the tiers (2026-12-14)
 
 - Root cause observed: #80's quality-gate and deploy check duplicated what main added on Dec 11;

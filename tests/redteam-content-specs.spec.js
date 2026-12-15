@@ -43,7 +43,12 @@ async function boot(page, lang = "es") {
     }
   }, lang);
   await page.goto(BASE + "/?e2e", { waitUntil: "domcontentloaded" });
-  await page.waitForFunction(() => !!window.VTApp?.openExercise && !!window.VTI18n);
+  await page.waitForFunction(() => !!window.VTApp?.openExercise && !!window.VTI18n && !!window.VTRuntime);
+  // The Spanish guides' steps, tips, mistakes and research come with the exercise runtime
+  // (js/exercises-locale-es.js; the first load has only the catalog lines), as on the exercise's page
+  await page.evaluate(async () => {
+    await window.VTRuntime.load();
+  });
 }
 
 /** One exercise's learner-facing text in `lang`, the way the screen reads it (VTI18n.exField). */

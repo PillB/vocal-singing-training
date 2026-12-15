@@ -693,7 +693,8 @@ test("methods are enforced on every account route", async () => {
     ["GET", "/v1/auth/email/start"],
     ["GET", "/v1/auth/google"],
     ["POST", "/v1/auth/methods"],
-    ["DELETE", "/v1/me"],
+    // DELETE /v1/me erases the account (erasure.test.mjs); PUT is still no method of it
+    ["PUT", "/v1/me"],
     ["GET", "/v1/me/trial"],
     ["PATCH", "/v1/me/progress"]
   ];

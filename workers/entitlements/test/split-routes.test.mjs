@@ -86,7 +86,7 @@ test("POST to /v1/me/progress saves, as PUT does", async () => {
 test("a refused method is told every method the path does take", async () => {
   const env = freshEnv();
   const cases = [
-    ["DELETE", "/v1/me", "GET, POST"],
+    ["PUT", "/v1/me", "GET, POST, DELETE"],
     ["PATCH", "/v1/me/progress", "GET, PUT, DELETE"],
     ["DELETE", "/v1/admin/gift-codes", "GET, POST"],
     ["DELETE", "/v1/admin/grants", "GET, POST"],

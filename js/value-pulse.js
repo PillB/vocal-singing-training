@@ -145,8 +145,9 @@
   /**
    * The measure a rating belongs to: "self" for the learner's own rating of
    * that skill, "mic" for an estimate, null for a value that rates no skill. A
-   * one-tap answer says how the whole take felt and is written on every slider
-   * alike, so it ranks exercises, not skills; a slider left at the form's 3 was
+   * one-tap answer says how the whole take felt, and on takes saved before it
+   * stopped writing the sliders (gap 6) it is on every slider alike, so it
+   * ranks exercises, not skills; a slider left at the form's 3 was
    * never rated; a take saved before the source was kept can hold either, or
    * an estimate proven false since (docs/63, "Rating source").
    */
@@ -420,6 +421,58 @@
     return def.label || String(id);
   }
 
+  /** Saved takes of exercises scored on singing in tune (js/pitch-check.js PITCH_MODES). */
+  function pitchTakes() {
+    const modes = new Set(global.VTPitchCheck?.PITCH_MODES || []);
+    const progress = global.VTStorage?.getProgress?.() || {};
+    let n = 0;
+    Object.values(global.VT_EXERCISES || {}).forEach((list) => {
+      (Array.isArray(list) ? list : []).forEach((ex) => {
+        if (ex && modes.has(ex.practice?.mode)) n += (progress[ex.id]?.history || []).length;
+      });
+    });
+    return n;
+  }
+
+  /**
+   * The Pro tip's pitch line, from the unaided pitch check alone
+   * (VTPitchCheck.advice): the only number in the app that may say someone
+   * sings more, or less, in tune. Null when it has nothing to add: under 3
+   * pitch takes, or a check too recent to repeat with nothing to compare.
+   */
+  function checkFocus(isEs) {
+    const PC = global.VTPitchCheck;
+    if (!PC || typeof PC.advice !== "function" || pitchTakes() < 3) return null;
+    const a = PC.advice();
+    const ch = a.outcome.change;
+    const c = (x) => `${Math.round(x)}¢`;
+    if (a.kind === "first") {
+      return isEs
+        ? "Foco: haz el Chequeo de afinación (Historial, 3 min sin ayudas en pantalla): es tu punto de partida para saber si afinas mejor."
+        : "Focus: take the pitch check (History, 3 min with no help on screen): your starting point to tell whether you sing more in tune.";
+    }
+    if (a.kind === "repeat") {
+      const err = c(a.outcome.latest.summary.meanAbs);
+      return isEs
+        ? `Foco: repite el Chequeo de afinación; el último fue hace ${a.days} días (${err} de error medio).`
+        : `Focus: take the pitch check again; the last one was ${a.days} days ago (${err} mean error).`;
+    }
+    if (a.kind !== "result") return null;
+    if (ch.change === "better") {
+      return isEs
+        ? `Afinación sin ayudas: ${c(ch.from)} → ${c(ch.to)} de error medio, una mejora mayor que el margen de medida (${c(ch.bar)}). Sigue con notas sueltas y escalas.`
+        : `Singing in tune with no help: ${c(ch.from)} → ${c(ch.to)} mean error, better by more than the measurement margin (${c(ch.bar)}). Keep going with single notes and scales.`;
+    }
+    if (ch.change === "worse") {
+      return isEs
+        ? `Afinación sin ayudas: ${c(ch.from)} → ${c(ch.to)} de error medio, más que el margen de medida (${c(ch.bar)}). Un mal día también cuenta: repítelo otro día antes de cambiar nada.`
+        : `Singing in tune with no help: ${c(ch.from)} → ${c(ch.to)} mean error, worse by more than the measurement margin (${c(ch.bar)}). A bad day counts too: take it again another day before changing anything.`;
+    }
+    return isEs
+      ? `Afinación sin ayudas: sin cambio medible (${c(ch.from)} → ${c(ch.to)}, margen ${c(ch.bar)}). Sigue practicando y repítelo dentro de dos semanas.`
+      : `Singing in tune with no help: no measurable change (${c(ch.from)} → ${c(ch.to)}, margin ${c(ch.bar)}). Keep practising and take it again in two weeks.`;
+  }
+
   /** Where a weakest rating came from, [es, en]: the tip never passes an estimate off as the learner's word, or the reverse. */
   const SOURCE_WORDS = {
     self: ["tu autoevaluación", "self-rated"],
@@ -481,11 +534,13 @@
         ? "Foco: practica 2 días seguidos — la consistencia supera la intensidad."
         : "Focus: practice 2 days in a row — consistency beats intensity.";
     }
-    if (s.bestHoldSec > 0 && s.bestHoldSec < 5) {
-      return isEs
-        ? "Foco: sostenidos suaves ≥5s (aire libre, sin empujar)."
-        : "Focus: easy holds ≥5s (free air, no push).";
-    }
+    // Whether you sing more in tune is the pitch check's to say, not a take's score
+    const pitch = checkFocus(isEs);
+    if (pitch) return pitch;
+    // No focus on seconds held (gap 6): the engine's holds count fry and gaps
+    // it bridged, and a longer hold is not a better voice. A goal of seconds
+    // invites pushing on to the end of the breath, the max-duration chase the
+    // breath exercises already refuse (tests/node/technical-coaching.test.mjs).
     if (s.weakestSelf || s.weakestMic) return weakestFocus(s, isEs);
     if (!s.goalMet) {
       return isEs
@@ -656,9 +711,7 @@
     if (s.sessions >= 3 && s.sessions < 20) {
       return { id: "sessions_3", priority: 5, sessions: s.sessions };
     }
-    if (s.bestHoldSec >= 8) {
-      return { id: "hold_pr", priority: 4, bestHoldSec: s.bestHoldSec };
-    }
+    // No "new record" moment for seconds held: see coachFocus.
     if (s.checkIns >= 2) {
       return { id: "plan_active", priority: 3 };
     }

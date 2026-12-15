@@ -26,6 +26,12 @@
  *             on the melody, 3–4 its line an octave up, 5–6 its line found
  *             late and held about 0.2 s (too briefly), 7 a semitone sharp,
  *             8 silent (the line with the guide in "Together")
+ *   hlOffVib  a wrong singer with a vibrato: the line 50 cents sharp, ±30
+ *             cents around it (the median of any 0.2 s sits outside the
+ *             ±40-cent band, so every note is off at 60 frames a second, yet
+ *             a third of the time the pitch is in the band). Its vibrato
+ *             runs at window.__hlVibHz when a test sets it (the voice's own
+ *             is 5.5 Hz)
  */
 (function () {
   const V = window.__VTVoice;
@@ -54,12 +60,13 @@
    * phrase) from `startP` on the piano's clock, legato, then stop. `from` and
    * `to` (fractions of the note) sing only part of it, silent around it.
    */
-  function line(h, notes, startP, noteSec) {
+  function line(h, notes, startP, noteSec, vib = 10) {
     const n = h.nodes();
     const P = window.VTPiano;
     if (!n || !P || !P.ctx) return;
     hush(h);
-    h.vibrato(10);
+    h.vibrato(vib);
+    if (Number.isFinite(window.__hlVibHz) && n.sources && n.sources[1]) n.sources[1].frequency.value = window.__hlVibHz;
     const ctx = n.osc.context;
     // The voice and the piano share a context in the app; if not, map the clocks
     const off = ctx.currentTime - P.ctx.currentTime;
@@ -85,7 +92,7 @@
    * 1 or 2); `onListen(st, on)` runs each tick of step 1 and returns whether
    * its own sound is on.
    */
-  function singer(h, pick, onListen) {
+  function singer(h, pick, onListen, vib) {
     const me = { key: null, listening: false };
     h.every(40, () => {
       const st = lesson();
@@ -97,7 +104,7 @@
       const k = singing ? `${st.stage}:${plan.t0}` : `idle:${st.stage}`;
       if (k === me.key) return;
       me.key = k;
-      if (singing) line(h, pick(st), plan.t0 + H.CFG.lead, H.CFG.note);
+      if (singing) line(h, pick(st), plan.t0 + H.CFG.lead, H.CFG.note, vib);
       else if (!me.listening) hush(h);
     });
   }
@@ -135,6 +142,10 @@
       return i === 6 ? { midi: m + 1, gain: SING } : null;
     });
   }
+  V.define("hlOffVib", (h) => {
+    singer(h, (st) => st.ph.harmony.map((m) => ({ midi: m + 0.5, gain: SING })), null, 30);
+  });
+
   V.define("hlMixed", (h) => {
     singer(h, (st) => (st.stage === 1 ? at(st.ph.harmony, SING) : mixedTurn(st.ph)));
   });

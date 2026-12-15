@@ -15,6 +15,12 @@
  * after the same payload is delivered again under a new id; and a stale payload resent AFTER a newer one does not take
  * access back. Wrong behaviour: a resend that moves a period (counted from "now"), adds a second payment, or shortens
  * what a later renewal granted.
+ *
+ * A Creem resend also carries a new, later `created_at` ("a manual resend is sent with a new `id` and `created_at`",
+ * docs.creem.io/code/webhooks) and the object sent the first time, with its own `updated_at`. These cases used to
+ * resend with the original `created_at`, which no manual resend has, and so passed while a resend moved the record's
+ * clock and the payment's date to the moment it was pressed (VG-115). The payloads here carry `updated_at` and the
+ * order's times, as Creem's do.
  */
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
@@ -38,14 +44,15 @@ function stripe(env, id, type, atDays, object) {
   const ts = Math.floor(Date.now() / 1000);
   return handleRequest(new Request("https://w.test/v1/webhooks/stripe", { method: "POST", body: raw, headers: { "Stripe-Signature": `t=${ts},v1=${hmacHex(env.STRIPE_WEBHOOK_SECRET, `${ts}.${raw}`)}` } }), env);
 }
-const sub = (status, s, e, over) => ({
+const sub = (status, s, e, edited, over) => ({
   id: "sub_1", object: "subscription", status, collection_method: "charge_automatically",
   product: { id: "prod_monthly", billing_period: "every-month" }, customer: { id: "cust_1" },
   items: [{ id: "si", product_id: "prod_monthly", units: 1 }],
-  current_period_start_date: iso(s), current_period_end_date: iso(e), canceled_at: null, ...(over || {})
+  current_period_start_date: iso(s), current_period_end_date: iso(e), canceled_at: null,
+  created_at: iso(0), updated_at: iso(edited), ...(over || {})
 });
-const paid = (tran, s, e, charged) => sub("active", s, e, { last_transaction_id: tran, last_transaction: { id: tran, amount: 1000, amount_paid: 1000, status: "paid" }, last_transaction_date: iso(charged) });
-const checkout = { id: "ch_1", object: "checkout", status: "completed", mode: "prod", order: { id: "ord_1", status: "paid", transaction: "tran_1" }, product: { id: "prod_monthly", billing_period: "every-month" }, customer: { id: "cust_1" }, subscription: { id: "sub_1" }, metadata: {} };
+const paid = (tran, s, e, charged) => sub("active", s, e, charged, { last_transaction_id: tran, last_transaction: { id: tran, amount: 1000, amount_paid: 1000, status: "paid" }, last_transaction_date: iso(charged) });
+const checkout = { id: "ch_1", object: "checkout", status: "completed", mode: "prod", order: { id: "ord_1", status: "paid", transaction: "tran_1", created_at: iso(0), updated_at: iso(0) }, product: { id: "prod_monthly", billing_period: "every-month" }, customer: { id: "cust_1" }, subscription: { id: "sub_1" }, metadata: {} };
 
 /** Everything stored, except the idempotency markers (named after event ids, expected to differ) and `updatedAt`. */
 function state(kv) {
@@ -74,7 +81,8 @@ test("Creem: the same renewal resent under a new event id, an hour later, change
   assert.ok(before.length > 50, "control: something was stored");
   const nMarkers = markers(kv).length;
   mock.timers.tick(3600 * 1000);
-  const resent = await creem(env, "c3-resent-by-hand", "subscription.paid", 31, paid("tran_2", 31, 62, 31));
+  // Pressed on day 34: a new id and a new created_at, the object as it was sent on day 31.
+  const resent = await creem(env, "c3-resent-by-hand", "subscription.paid", 34, paid("tran_2", 31, 62, 31));
   assert.equal(resent.status, 200);
   assert.ok(markers(kv).length > nMarkers, "control: the new id was NOT deduped as a duplicate (it is a new marker), so the write really ran");
   assert.equal(state(kv), before, "the resend changed the stored entitlement");
@@ -87,7 +95,7 @@ test("Creem: an OLD renewal resent under a new id after a newer one does not tak
   await creem(env, "c2", "subscription.paid", 0, paid("tran_1", 0, 31, 0));
   await creem(env, "c3", "subscription.paid", 31, paid("tran_2", 31, 62, 31));
   const before = state(kv);
-  const resent = await creem(env, "c2-resent-by-hand", "subscription.paid", 0, paid("tran_1", 0, 31, 0));
+  const resent = await creem(env, "c2-resent-by-hand", "subscription.paid", 34, paid("tran_1", 0, 31, 0));
   assert.equal(resent.status, 200);
   assert.equal(state(kv), before, "an earlier period, resent later, moved what the later renewal granted");
 });

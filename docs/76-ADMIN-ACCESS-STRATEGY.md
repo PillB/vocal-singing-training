@@ -53,6 +53,12 @@ first; `GET /v1/admin/audit` lists them all, narrowed by person if asked, for ad
 Admin requests are limited to 120 an hour per account, members' refusals included. The 121st gets `429` and is not
 logged, so the log cannot be flooded through the limit.
 
+
+**Deleting an account** (`DELETE /v1/me`) removes the log's rows about it: what an admin did to it and its own refused
+tries at an admin route, and the record of how each of its sessions was opened. Both tables are in the records of
+processing (`data/privacy/ropa.v1.json`) and the privacy page says so. The trade-off: once a person deletes their
+account, the record of who gave or took their access goes with it. No law requires keeping it, and keeping it would
+mean keeping their account id after they asked to be forgotten.
 ## 4. One gift per press
 
 Each press of "Dar Pro" sends a fresh `requestId`. If the answer is lost, the page asks once more with the same key

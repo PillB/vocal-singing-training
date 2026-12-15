@@ -699,6 +699,84 @@ function periodLineOf(invoice) {
 }
 
 /**
+ * Whether a paid invoice bought nothing: a trial's, which Stripe issues when a
+ * trial moves the billing date ("The customer receives a 0 USD invoice").
+ * Its total is 0 and nothing priced it there. The total, not the amount paid:
+ * one settled from the customer's credit balance has a total and pays 0, and
+ * that is money. A total of 0 is still the seller's own price for the period
+ * when a discount brought it there (a 100% coupon, a retention offer, a comp):
+ * Stripe settles it as paid ("It relates to a trial or free subscription"),
+ * no charge for that period will ever come, and read as nothing it left a
+ * refund of an earlier month waiting at 402 for that charge, for as long as
+ * the coupon ran (round 7's red team).
+ *
+ * A total below 0 can be a trial's too, and the total alone does not say:
+ * with Stripe's default prorations a trial added to a paid plan credits the
+ * unused time (a proration line, negative) and adds the trial's own line at
+ * 0 ("Starting or ending a trial offer or free trial period creates a
+ * non-proration debit", docs.stripe.com/billing/subscriptions/prorations).
+ * Read as money it kept the trial's 370 days with a token after the annual
+ * payment was refunded (round 8's red team; VG-133 again). So when the
+ * invoice has the subscription's own line, that line decides: priced above
+ * 0, the seller sold the period and something else made the total 0 or less
+ * (a negative invoice item, a separate `invoiceitem` line: a gift, like a
+ * coupon; round 8 read it as a trial's and left a refund of month one
+ * waiting at 402); at 0, nothing bought it.
+ *
+ * A renewal (`subscription_cycle`) is never a trial's invoice: a trial bills
+ * its first charge at its end, as a renewal priced above 0, and a renewal at
+ * 0 or below is a free subscription Stripe settles as paid ("It relates to a
+ * trial or free subscription"; a subscriber the seller moved to a price of 0
+ * renews with its own line at 0). Round 9 read that line and left a refund
+ * of an earlier month waiting at 402 for a charge that never comes, 403 once
+ * cancelled (round 9's red team). An invoice of side lines only (prorations)
+ * keeps round 8's reading, money below 0 and nothing at 0, unless a discount
+ * brought every line to 0 (`discountedToNothing`). Stripe does send
+ * one: a cancel date moved inside the period, or a cancellation that
+ * prorates, credits the unused time on an invoice of its own (a credit line,
+ * below 0; docs.stripe.com/billing/subscriptions/cancel). Read as money or as
+ * nothing, it changed no answer the red team tried; the credit line's period
+ * end read as paid-through is in the registry under VG-133.
+ * @param {Object|null} invoice Stripe invoice.
+ * @returns {boolean}
+ */
+function boughtNothing(invoice) {
+  if (!invoice || !(invoice.total <= 0) || invoice.billing_reason === "subscription_cycle") {
+    return false;
+  }
+  const discounts = Array.isArray(invoice.total_discount_amounts) ? invoice.total_discount_amounts : [];
+  if (discounts.some((discount) => discount && discount.amount > 0)) {
+    return false;
+  }
+  const own = periodLineOf(invoice);
+  if (own && !isSideLine(own)) {
+    return !(Number(own.amount) > 0);
+  }
+  return !(invoice.total < 0 || discountedToNothing(invoice));
+}
+
+/**
+ * Whether an invoice of side lines only was brought to 0 by a discount: every
+ * line at 0 and the invoice names one. A subscription started with a future
+ * billing anchor and a 100% coupon bills its first, partial period as a
+ * proration line already at the discounted price ("prorations incorporate the
+ * discounted price", docs.stripe.com/billing/subscriptions/prorations), and
+ * Stripe leaves proration discounts out of `total_discount_amounts`, so the
+ * total alone read it as a trial's and a deletion processed first ended the
+ * period the coupon gave (VG-136; `main` kept it; Codex's review of #82). A
+ * trial keeps its own line at 0 and is decided above, coupon or not, and
+ * lines that net to 0 (a credit and a debit) are no gift.
+ * @param {Object} invoice Stripe invoice.
+ * @returns {boolean}
+ */
+function discountedToNothing(invoice) {
+  const lines = invoice.lines && Array.isArray(invoice.lines.data) ? invoice.lines.data : [];
+  const named = (list) => Array.isArray(list) && list.length > 0;
+  return lines.length > 0 && lines.every((line) => line && Number(line.amount) === 0)
+    && (named(invoice.discounts) || Boolean(invoice.discount) || lines.some((line) => named(line.discounts) || named(line.discount_amounts)));
+}
+
+/**
  * Map an invoice.paid / invoice.payment_failed event to an entitlement update.
  * @param {Object} invoice Stripe invoice.
  * @param {Object} env Worker env bindings.
@@ -721,12 +799,29 @@ function mapInvoice(invoice, env, paid) {
     customerId: idOf(invoice && invoice.customer),
     plan: byPrice || undefined,
     planSource: byPrice ? "price_id" : undefined,
-    status: unlisted ? "suspended" : (paid ? "active" : "past_due"),
+    // An invoice is money, not the subscription's status (VG-103). Stripe:
+    // "After receiving `invoice.paid`, retrieve the associated subscription
+    // and confirm that its status is `active` before extending the
+    // customer's access", and a payment that succeeds leaves it "`active`,
+    // if the invoice or invoices governing subscription status are settled;
+    // otherwise, the existing `past_due` or `unpaid` status". Read as a
+    // status, a declined attempt or an older invoice paid on an `unpaid`
+    // subscription handed out Pro to the rolled-forward period end, and,
+    // processed first, made the unpaid event stale. The subscription's own
+    // events say its status; a failed invoice says dunning (`pastDueAt`,
+    // stampDunning). Only an unlisted price is refused here, which only takes
+    // access away.
+    ...invoiceMoney(paid, unlisted),
     // A paid invoice confirms money arrived; a failed one says nothing about
     // whether an earlier payment did.
     paid: paid && !unlisted ? true : undefined,
     paymentId: paid && !unlisted ? paymentIdForInvoice(invoice) : null,
-    periodEnd: unixOrNull(line && line.period && line.period.end),
+    // A trial's 0 USD invoice bought no period (`boughtNothing`), so it
+    // neither names nor clears the payment a refund is judged by (store.js
+    // `notePeriodPayment`).
+    chargedNothing: paid && boughtNothing(invoice) ? true : undefined,
+    // The period money paid for. A failed invoice paid for none.
+    periodEnd: paid ? unixOrNull(line && line.period && line.period.end) : undefined,
     // An invoice is about one billing period, not the subscription's current
     // state, so the period it names is a floor on paid-through and never a
     // ceiling. A subscription event carries `current_period_end` and does
@@ -737,6 +832,22 @@ function mapInvoice(invoice, env, paid) {
     // (QA round 5 re-attack, D2).
     periodEndIsFloor: true
   };
+}
+
+/**
+ * What an invoice says about the subscription's state: nothing, beyond the
+ * money (`moneyOnly`: judged by the clock, never moving it), except that a
+ * paid one lifts a license still waiting for its first payment ("pending",
+ * `impliedStatus`), and one on a price that is not ours is refused.
+ * @param {boolean} paid Whether the invoice was paid.
+ * @param {boolean} unlisted Whether its price is one this worker does not sell.
+ * @returns {{status: string|undefined, moneyOnly: boolean, impliedStatus: string|undefined}}
+ */
+function invoiceMoney(paid, unlisted) {
+  if (unlisted) {
+    return { status: "suspended", moneyOnly: false, impliedStatus: undefined };
+  }
+  return { status: undefined, moneyOnly: true, impliedStatus: paid ? "active" : undefined };
 }
 
 /** The price id of an invoice line, in the pre-2025 `price` shape or the newer `pricing.price_details` one. */
@@ -855,6 +966,69 @@ function updateForEvent(event, object, env) {
   return { update };
 }
 
+/**
+ * When a Stripe event says the subscription owed money (`pastDueAt`: its
+ * first or a renewal's invoice failed (`failureOwes`), or it is past_due, unpaid, paused
+ * or incomplete), owed if it already did (`owedIfOwingAt`: another invoice
+ * failed) or was active again (`activeAt`: the subscription is
+ * active), so a cancellation can tell, in any order, whether it ended a
+ * subscription that was not paid up (store.js `noteDunning`, VG-100).
+ * Stripe: a failed renewal "makes the subscription `past_due`"; `unpaid` is
+ * that dunning given up on; `paused` is a trial that ended with no payment
+ * method, so nothing has been paid for the time since; `incomplete` is a
+ * first payment that has not gone through. Each is cleared by a payment or
+ * by the subscription said active after it, so a paused subscription resumed
+ * and paid, or an incomplete one whose first invoice was paid, keeps its
+ * period when it is cancelled whatever order the events are processed in.
+ * @param {Object} update Entitlement update descriptor, already dated.
+ * @param {Object} event Stripe event.
+ * @param {Object} object The event's object.
+ * @returns {void}
+ */
+function stampDunning(update, event, object) {
+  if (!Number.isFinite(update.occurredAt)) {
+    return;
+  }
+  const subscriptionStatus = String(event.type).startsWith("customer.subscription.") ? object.status : null;
+  if ((event.type === "invoice.payment_failed" && failureOwes(object)) || OWING_STATUSES.includes(subscriptionStatus)) {
+    update.pastDueAt = update.occurredAt;
+  } else if (event.type === "invoice.payment_failed") {
+    // Another invoice's failure owes only if the subscription already did
+    // (license.js `owingAt`).
+    update.owedIfOwingAt = update.occurredAt;
+  } else if (subscriptionStatus === "active") {
+    update.activeAt = update.occurredAt;
+  }
+}
+
+/** Stripe subscription statuses that say it is not paid up (`stampDunning`). */
+const OWING_STATUSES = ["past_due", "unpaid", "paused", "incomplete"];
+
+/**
+ * Whether a failed invoice leaves the subscription owing: its first invoice
+ * or a renewal's, the ones whose failure makes it `incomplete` or `past_due`
+ * (or a payload that names no reason). Not a plan change's: with
+ * `pending_if_incomplete` "Stripe creates a pending update, which applies
+ * only if the payment eventually succeeds", and the subscription stays paid
+ * up; with the default `allow_incomplete` it goes `past_due`, and its own
+ * `customer.subscription.updated` says so. Not a manual or threshold
+ * invoice either: the subscription's own event says what their failure did.
+ * A later failed attempt on such an invoice comes with no subscription event
+ * (the status does not change), so it is kept as a debt that counts only
+ * while the subscription already owes (`owedIfOwingAt`, license.js
+ * `owingAt`): one past due through a plan change stays owing after paying an
+ * older invoice.
+ * `subscription` is the reason of invoices before May 2018, cycles included.
+ * @param {Object} invoice The failed invoice.
+ * @returns {boolean}
+ */
+function failureOwes(invoice) {
+  return !invoice.billing_reason || OWING_INVOICE_REASONS.includes(invoice.billing_reason);
+}
+
+/** Invoice billing reasons whose failure puts the subscription in arrears (`failureOwes`). */
+const OWING_INVOICE_REASONS = ["subscription_create", "subscription_cycle", "subscription"];
+
 /** Date an update by its event: when it happened, when money went back or a cancellation took effect, a paid checkout's start. */
 function stampEventTimes(update, event, object) {
   // When the event was emitted, so a delayed or retried delivery cannot undo a
@@ -886,6 +1060,7 @@ function stampEventTimes(update, event, object) {
   if (update.status === "canceled" && !Number.isFinite(update.endedAt)) {
     update.endedAt = update.occurredAt;
   }
+  stampDunning(update, event, object);
   // A checkout whose money arrived buys one plan interval from the moment it
   // arrived. This is a floor, never a ceiling: `extendForCharge` only ever
   // lengthens a period, and a subscription event that carries the real

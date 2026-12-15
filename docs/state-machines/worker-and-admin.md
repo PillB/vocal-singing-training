@@ -740,7 +740,7 @@ stateDiagram-v2
 - The lookup shows what the person holds. Broken for paid records: `paid` is the list already filtered to records that
   can issue a token (`workers/entitlements/src/grants.js:831-842`), so pending and suspended subscriptions are missing.
   See SM-ADM-04.
-- A gift is made once per press (holds since docs/74): each press carries a `requestId`, a lost answer is asked again
+- A gift is made once per press (holds since docs/76): each press carries a `requestId`, a lost answer is asked again
   once with the same key, and the worker answers a repeated key with the gift it saved, under a unique index on
   `admin_audit (actor_id, request_id)` (`newRequestId` and `give` in `js/admin.js`, `grantForRequest` in
   `workers/entitlements/src/admin-safety.js`). SM-ADM-11 is closed by this.

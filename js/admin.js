@@ -970,7 +970,7 @@
   let adminEmail = "";
   // Whether the worker keeps one gift per requestId. Only then is a gift whose
   // answer was lost asked again: a worker from before the safeguards ignores
-  // the key and would save it twice (docs/74 §6, site deployed first).
+  // the key and would save it twice (docs/76 §6, site deployed first).
   let workerKeepsGiftKeys = false;
   // Each boot takes a number. The page boots again when it follows another
   // tab's sign-in or sign-out, and a boot still waiting then (its probe, its

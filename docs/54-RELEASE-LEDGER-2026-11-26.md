@@ -2087,6 +2087,17 @@ failed 4 of 4. The test now pauses the sound as an interruption does,
 waits for the app's banner past Start's ask, then lets the sound back and
 needs the banner gone and the note back (NGU23: the banner stays). 20 of
 20 here; this spec and safari-mobile-recovery 112 of 112 at 4 workers.
+Then mobile-safari lost "a piano option changed just before Stop…" twice
+(main's run 49475868475 on 15ca726e; group 7's gate 49483884969): played
+["chords prog1"]. From the trace: the click on Stop waited 1.7 s for a
+stable button, the room's check ended in that wait, and the take's own
+loop started 0.4 s before the Stop landed. The test had marked "after the
+Stop" a step before the click. Nothing sounded after the Stop. Held back
+2 s on Chromium, the old test gave CI's result 3 of 3. The test now marks
+the Stop at its click and runs twice: with the loop playing, and with an
+option and Stop pressed from the page during the room's check. MC10 turns
+both red; new MC18 (both guards of the loop that waits for the check
+gone) turns the during-check one red, with the loop sounding after Stop.
 
 Aesthetic passes found two more problems, both now fixed and tested. On a
 phone, the iPhone question covered Stop and opened together with the note;
@@ -2101,6 +2112,7 @@ Local results:
   28 files: 353 pass.
 - Set `noise`: 34/34 mutants killed (1.75 s each).
 - Set `noiseui`: 22/22 mutants killed (12 s each), NGU22 and NGU23 included.
+- Set `controls`, its orphan rows MC5 to MC18: 14/14 killed, MC18 new (the set is 48).
 - Set `promises-time-2`: 15/15 killed, with MK79 and MK83 re-anchored.
 - Set `lint`: 146/146 killed, L88 (the noise job) included.
 - Lint and complexity pass, and the baseline shrank.

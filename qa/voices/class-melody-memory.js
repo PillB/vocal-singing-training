@@ -22,6 +22,10 @@
  *            turn opens): the first note, then the second held for 0.6 s,
  *            so it is off the starting note from 0.3 to 0.9 s on every
  *            phrase, also one that comes back to its first note
+ *   mmHum    does not wait to listen: hums the phrase's first note through
+ *            all of step 1 (the cue asks for none), silent after it
+ *   mmQuick  sings the phrase back right on its own, legato, faster than the
+ *            demo: 0.7 of its note (0.315 s at levels 3–6, 0.42 s at 1–2)
  */
 (function () {
   const V = window.__VTVoice;
@@ -77,7 +81,8 @@
 
   /**
    * A singer: `solo(st)` is what it sings when the app says "your turn"
-   * (`opts.early`: as soon as the starting note sounds), `opts.noteMs` a note.
+   * (`opts.early`: as soon as the starting note sounds), `opts.noteMs` a note
+   * (or `opts.noteMs(st)`, from the phrase).
    * `onListen(st)` runs on each tick of step 1.
    */
   function singer(h, solo, onListen, opts = {}) {
@@ -94,7 +99,8 @@
       if (wait == null) return;
       turns.add(s3);
       const notes = solo(st);
-      h.at(wait, () => phrase(h, notes, opts.noteMs || NOTE_MS));
+      const ms = typeof opts.noteMs === "function" ? opts.noteMs(st) : opts.noteMs;
+      h.at(wait, () => phrase(h, notes, ms || NOTE_MS));
     });
   }
 
@@ -118,6 +124,27 @@
       if (st.stage === 1) return st.target.slice();
       const first = st.target[0];
       return st.target.map((m) => first - (m - first));
+    });
+  });
+
+  V.define("mmQuick", (h) => {
+    singer(h, (st) => st.target.slice(), null, { noteMs: (st) => Math.round(700 * st.ph.dur) });
+  });
+
+  V.define("mmHum", (h) => {
+    let on = false;
+    h.every(40, () => {
+      const st = lesson();
+      const want = !!st && st.stage === 0 && Array.isArray(st.target);
+      if (want && !on) {
+        h.vibrato(10);
+        h.setPitch(hz(st.target[0]), 0.02);
+        h.voiceOn(0.3, 0.04);
+        on = true;
+      } else if (!want && on) {
+        h.voiceOff(0.05);
+        on = false;
+      }
     });
   });
 

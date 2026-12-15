@@ -5,6 +5,7 @@ const { test, expect } = require("@playwright/test");
 const { boot } = require("./helpers/e2e");
 const { patchBillingConfig } = require("./helpers/billing");
 const { takeState } = require("./helpers/take-state");
+const { tapFloorLimit } = require("./helpers/tap-floor");
 
 async function ready(page, lang = "en") {
   await patchBillingConfig(page, { skillSetsRequirePro: false, verification: { apiBaseUrl: "" } });
@@ -42,15 +43,56 @@ async function live(page) {
 
 async function ownsPointer(locator) {
   await locator.scrollIntoViewIfNeeded();
+  // Read at rest, or "inside" and "owns" describe a place the control is leaving. The exercise view slides in
+  // (css fadeIn, 0.22 s): wait for every finite animation on the control or an ancestor to end. Playwright's own
+  // two-frame stability check can pass while an animation waits to start (a pending or delayed start).
+  await locator.evaluate((el) => Promise.all(el.ownerDocument.getAnimations()
+    .filter((a) => a.effect && a.effect.target instanceof Element && a.effect.target.contains(el) && a.playState !== "paused" && Number.isFinite(a.effect.getComputedTiming().endTime))
+    .map((a) => a.finished.catch(() => null))));
   const hit = await locator.evaluate((el) => {
     const r = el.getBoundingClientRect();
     const target = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
     return { h: r.height, inside: r.top >= -1 && r.bottom <= innerHeight + 1, owns: el === target || el.contains(target) };
   });
-  expect(hit.h, JSON.stringify(hit)).toBeGreaterThanOrEqual(44);
+  // The floor goes through tests/helpers/tap-floor.js: the box is float32 geometry after every ancestor's transform.
+  // On main 4b3ed349's CI this 44 px toggle read 43.99993896484375 (44 - 2^-14) because #view-exercise was still
+  // in its 0.22 s slide-in (css fadeIn, translateY 6px to none). A fractional translate on a box that crosses
+  // 1024 px in the view's space costs one float32 step. CSS still made the button 44 px. The wait above removes
+  // the motion, and the allowance covers float error only.
+  expect(hit.h, JSON.stringify(hit)).toBeGreaterThanOrEqual(tapFloorLimit(44));
   expect(hit.inside, JSON.stringify(hit)).toBe(true);
   expect(hit.owns, JSON.stringify(hit)).toBe(true);
 }
+
+// The floor above, judged on its own (the CI red on main 4b3ed349). A 44 px button in a view frozen 2.7 px into
+// its slide-in, crossing 1024 px, reads exactly 43.99993896484375 in Chromium. It must clear the floor; a
+// 43.5 px or 40 px button must not, so the allowance is float32 noise and nothing a finger would notice.
+test("the 44 px tap floor reads a 44 px control through the view's slide-in, and still refuses a 43.5 or 40 px one", async ({ page, browserName }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const frozenSlideIn = (height) => page.setContent(`<style>body{margin:0}#v{transform:translateY(2.7px)}#pad{height:1000.125px}button{display:block;height:${height}px;padding:0;border:0}</style><section id="v"><div id="pad"></div><button type="button" id="b">x</button></section><div style="height:2000px"></div>`);
+  const button = page.locator("#b");
+  await frozenSlideIn(44);
+  await button.scrollIntoViewIfNeeded();
+  const raw = await button.evaluate((el) => el.getBoundingClientRect().height);
+  if (browserName === "chromium") {
+    expect(raw, "premise: float32 geometry reads this 44 px button a hair short").toBe(44 - 2 ** -14);
+  }
+  await ownsPointer(button);
+  for (const height of [43.5, 40]) {
+    await frozenSlideIn(height);
+    await expect(ownsPointer(button), `a ${height} px button must not clear the 44 px floor`).rejects.toThrow(/"h":/);
+  }
+});
+
+// The wait above, judged on its own. A 44 px button whose view waits 0.4 s below the window before it slides
+// up is still for long enough to pass a stability check, so only the animation's end tells the read to wait.
+test("the tap-floor read waits for a delayed slide-in to end before asking whether the control is on screen", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.setContent(`<style>html,body{margin:0;height:100%;overflow:hidden}#v{animation:up 0.5s linear 0.4s both}@keyframes up{from{transform:translateY(1200px)}to{transform:none}}#pad{height:300px}button{display:block;height:44px;padding:0;border:0}</style><section id="v"><div id="pad"></div><button type="button" id="b">x</button></section>`);
+  expect(await page.locator("#b").evaluate((el) => el.getBoundingClientRect().top), "premise: the button starts below the window").toBeGreaterThan(844);
+  await ownsPointer(page.locator("#b"));
+  expect(await page.locator("#b").evaluate((el) => Math.round(el.getBoundingClientRect().top))).toBe(300);
+});
 
 for (const words of [
   { lang: "en", first: "Mark a natural pause in your own sentence.", middle: "Sing a thought with a relaxed neck and shoulders.", transfer: "Try a fresh phrase and choose a comfortable pause.", safety: "Stop for pain or dizziness.", phase: "Transfer" },

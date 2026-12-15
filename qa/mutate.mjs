@@ -736,6 +736,7 @@ export const MUTANTS = {
     ["NGU20 an option hot-applied during the check settles, and says applied, before its loop sounds", "js/app.js", "    const early = !!state.practiceStarting;\n", "    const early = true;\n", "chosen during the check"],
     ["NGU21 Stop piano during the check leaves the loop to start after it", "js/app.js", "    const outrun = () => stopped() || mine !== state.loopAsks;\n", "    const outrun = () => mine !== state.loopAsks;\n", "Stop piano during the check"],
     ["NGU22 every option changed in a take checks the room again: each waits 1.7 s", "js/app.js", "      const turns = await loopTurns(loop, pianoOptions(), onCheck);\n", "      if (loop && !state.practiceStarting) bleedGuard()?.reset(\"retry\");\n      const turns = await loopTurns(loop, pianoOptions(), onCheck);\n", "an option changed after the check"],
+    ["NGU23 the sound back, its banner stays over the stage and the room's note never returns", "js/audio-recovery.js", "      if (audioState === \"running\") return hideSound();\n", "      if (audioState === \"running\") return;\n", "one card at a time"],
     ["NGU18 the room's note stays over the sound-paused banner", "css/styles.css", "#sound-blocked:not([hidden]) ~ #bleed-note,\n#sound-blocked:not([hidden]) ~ #ios-hear {\n  display: none;\n}\n", "", "one card at a time"]
   ].map(([name, file, from, to, grep]) => ({
     name,
@@ -1382,15 +1383,20 @@ export const MUTANTS = {
     ["MC15 a sound request outlives Stop piano: Loop, Play once and an option changed during a take play after it", "js/app.js", "return () => gen === state.practiceGen && state.exercise === ex && pianoStop === window.VTPiano?._stopGen;", "return () => gen === state.practiceGen && state.exercise === ex;", "orphan"],
     ["MC16 a take replaced while its fallback or recovery waited reads the next take's piano as its own sound", "js/app.js", "    // Replaced while the fallback or the recovery waited: the piano sounding now is the next take's\n    if (!current()) return false;\n", "", "orphan"],
     ["MC17 a Start answered after a Stop stops the piano again, cutting what the learner played since", "js/app.js", "if (pianoStop === VTPiano._stopGen) VTPiano.stopAll();", "VTPiano.stopAll();", "orphan"],
+    // Two layers guard a take's loop that waits for the room's check from a Stop during it: the take's ticket after
+    // the check, and the piano's Stop count inside it. Either alone keeps the stopped page silent; the test that
+    // presses Stop during the check (with an option held) is the one that sees both gone.
+    ["MC18 the take's loop that waited for the room's check plays after the take's Stop", "js/app.js", "      if (!current() || turns === null) return;\n", "      if (turns === null) return;\n", "orphan", [{ file: "js/app.js", from: "    const outrun = () => stopped() || mine !== state.loopAsks;\n", to: "    const outrun = () => mine !== state.loopAsks;\n" }]],
     ["MB1 a resume that timed out tells the learner a permission prompt is still open", "js/app.js", "if ([\"interrupted\", \"AudioResumeTimeout\"].includes(name))", "if (name === \"interrupted\")", "micmsg"],
     ["MB2 a microphone that ended during Start is called blocked, not disconnected", "js/app.js", "|MediaStreamSource|ended while Start built/i", "|MediaStreamSource/i", "micmsg"],
     ["MB3 an error handed to the notice is read as what keeps running (a resume that timed out reads as blocked)", "js/app.js", "return typeof why === \"string\" || (!!why && typeof why === \"object\" && (\"name\" in why || \"message\" in why));", "return typeof why === \"string\";", "micmsg"],
     ["MB4 no device reads as a refused microphone again", "js/app.js", "    if (isMicMissing(name)) return `mic.missing.${generic}`;\n", "", "micguide"]
-  ].map(([name, file, from, to, area]) => ({
+  ].map(([name, file, from, to, area, also]) => ({
     name,
     file,
     from,
     to,
+    ...(also ? { also } : {}),
     cmd: [...PIANO_SPEC.slice(0, 3), ...CONTROL_SPECS[area], "--project=chromium", "--workers=2", "--reporter=dot"]
   })),
   // The open piano and the sticky stage (production-contracts "expanded piano").
@@ -1416,13 +1422,14 @@ export const MUTANTS = {
     ["S17 the click harness takes anything at a control's centre for the control, so a covered button passes", "tests/helpers/fullscreen-clicks.js", "const ok = !!(top && (top === el || el.contains(top)));", "const ok = !!top;", HARNESS_SPEC],
     ["S18 the click harness scrolls to a control with no box, and waits there until the test's timeout", "tests/helpers/fullscreen-clicks.js", "  if (!hit.ok && hit.reason !== \"zero\" && hit.reason !== \"missing\") {", "  if (!hit.ok) {", HARNESS_SPEC],
     ["CL1 the click helper leaves the page's smooth scrolling on for Playwright's own scroll, so a covered control's retry presses mid-glide", "tests/helpers/e2e.js", "    root.style.setProperty(\"scroll-behavior\", \"auto\", \"important\");\n", "", CLICK_SPEC],
-    ["CL2 the click helper scrolls a control on screen while it is still settling, for where it passed rather than where it rests", "tests/helpers/e2e.js", "  await holdsStill(locator);\n  await locator.evaluate((el) => el.scrollIntoView", "  await locator.evaluate((el) => el.scrollIntoView", CLICK_SPEC],
+    ["CL2 the click helper scrolls a control on screen while it is still settling, for where it passed rather than where it rests", "tests/helpers/e2e.js", "  await holdsStill(locator);\n  await locator.evaluate((el) => {\n    // A scroll to where", "  await locator.evaluate((el) => {\n    // A scroll to where", CLICK_SPEC],
     ["CL3 the click helper gives smooth scrolling back only after the click, so the page's own reply to the press jumps", "tests/helpers/e2e.js", "    addEventListener(\"pointerdown\", restore, true);\n", "", CLICK_SPEC],
     ["CL4 a click that throws leaves the page without smooth scrolling", "tests/helpers/e2e.js", "    await locator.page().evaluate(() => window.__vtClickAtRestDone?.()).catch(() => {});\n", "", CLICK_SPEC],
     ["CL5 the click helper centres the control, scrolling further than a learner would", "tests/helpers/e2e.js", "block: \"nearest\", inline: \"nearest\", behavior: \"instant\"", "block: \"center\", inline: \"nearest\", behavior: \"instant\"", CLICK_SPEC],
     ["CL6 the click helper's own scroll glides, and Playwright presses before it ends", "tests/helpers/e2e.js", "block: \"nearest\", inline: \"nearest\", behavior: \"instant\"", "block: \"nearest\", inline: \"nearest\"", CLICK_SPEC],
     ["CL7 the click spec's page loses its smooth scrolling, so Playwright's scroll is a jump and the control has no glide to show", "tests/click-at-rest.spec.js", "  html { scroll-behavior: smooth; }\n", "", CLICK_CONTROL_SPEC],
     ["CL8 Playwright waits for its own scroll to end before it presses (the control's premise gone, so the helper could go)", "tests/click-at-rest.spec.js", "  await carryGlides(page);\n  await page.locator(\"#go\").click();\n", "  await carryGlides(page);\n  await page.locator(\"#go\").hover();\n  await page.waitForFunction(() => window.glide.done, null, { timeout: CARRY_MS + 5000 });\n  await page.locator(\"#go\").click();\n", CLICK_CONTROL_SPEC],
+    ["CL9 the click helper lets a glide that stalled past its still reads go on, so the press lands where the control was", "tests/helpers/e2e.js", "    window.scrollTo({ left: window.scrollX, top: window.scrollY, behavior: \"instant\" });\n", "", CLICK_SPEC],
     ["S19 the sweep re-clicks the metrics toggle the open card hides, so the card stays open", "tests/helpers/fullscreen-clicks.js", "      if (wasOpen && id === \"btn-toggle-metrics\") card.classList.add(\"collapsed\");\n", "", HARNESS_SPEC],
     // The mouse sweep's Start, pressed at its centre under the sticky Back button in a 560 px window.
     ["S20 the mouse sweep takes whatever is at Start's centre for Start, and presses the Back button over it", "tests/helpers/ui-forensics.js", "mine: !!top && (top === el || el.contains(top))", "mine: !!top", START_POINT_SPEC],
@@ -2793,6 +2800,10 @@ export const MUTANTS = {
     ["LF27 zoomed skill sheet ignores its available grid height", "css/session-sets.css", "max-height: min(calc(100dvh - 2rem), 100%);", "max-height: calc(100dvh - 2rem);", "200% CSS layout scale", "tests/skill-discovery-access.spec.js"],
     ["LF29 enlarged header refuses to shrink inside the viewport", "css/styles.css", "inside the available row rather than pushing Help out. */\n    flex: 0 1 auto;\n    min-width: 0;", "inside the available row rather than pushing Help out. */\n    flex: 0 0 auto;", "200% CSS layout scale", "tests/skill-discovery-access.spec.js"],
     ["LF28 desktop Stop shrinks below the practice hit target", "css/styles.css", "  padding: 0.4rem 0.75rem;\n  min-height: var(--min-tap);", "  padding: 0.4rem 0.75rem;\n  min-height: 40px;", "pitch graph off/on", "tests/skill-teaching.spec.js"],
+    // skill-teaching's own tap floor (ownsPointer): float32 noise passes, a real shortfall does not (main 4b3ed349's CI red).
+    ["LF28b the skill toggle's tap floor is strict again: a 44 px control mid slide-in reads 43.99994 and fails", "tests/skill-teaching.spec.js", "expect(hit.h, JSON.stringify(hit)).toBeGreaterThanOrEqual(tapFloorLimit(44));", "expect(hit.h, JSON.stringify(hit)).toBeGreaterThanOrEqual(44);", "tap floor reads a 44 px control", "tests/skill-teaching.spec.js"],
+    ["LF28d the skill toggle is read while its view waits to slide in: the control is called off screen", "tests/skill-teaching.spec.js", "  await locator.evaluate((el) => Promise.all(el.ownerDocument.getAnimations()", "  await locator.evaluate((el) => Promise.all([].concat(el.ownerDocument.getAnimations()).slice(0, 0)", "waits for a delayed slide-in", "tests/skill-teaching.spec.js"],
+    ["LF28c the skill toggle's tap floor lets a 43.5 px control through", "tests/skill-teaching.spec.js", "expect(hit.h, JSON.stringify(hit)).toBeGreaterThanOrEqual(tapFloorLimit(44));", "expect(hit.h, JSON.stringify(hit)).toBeGreaterThanOrEqual(tapFloorLimit(44) - 0.6);", "tap floor reads a 44 px control", "tests/skill-teaching.spec.js"],
     ["LF23 skill training overwhelms the first visit", "js/session-sets.js", "entry.hidden = !discovery.eligible;", "entry.hidden = false;", "first website session", "tests/skill-discovery-access.spec.js"],
     ["LF24 reloading the same tab counts as a return visit", "js/session-sets.js", 'if (session === "first" || session === "return") return { eligible: session === "return", celebrate: false };', "", "first website session", "tests/skill-discovery-access.spec.js"],
     ["LF25 optional quiet feedback never hides the trace", "css/session-sets.css", ".skill-feedback-quiet #pitch-canvas,", ".skill-feedback-quiet #removed-pitch-canvas,", "pitch graph off/on", "tests/skill-teaching.spec.js"],

@@ -2911,6 +2911,17 @@ at 360x740, the same place Playwright's own scroll ends; a learner who taps Star
 partly above the viewport). That is a product question the scan does not settle, and it predates this round (main
 eb55f1a rests in the same place). It is filed for the first-run thread, not fixed here.
 
+**Round 2 (group 7's gate, run 49508097833).** FR26 survived in `mutation (firstrun)` on CI while it was killed
+locally 3 of 3, once with the CPU saturated. Root cause, in the control: FR26 moves the page between 0 and 40 px
+every 30 ms, a 60 ms cycle. `holdsStill` reads 20 ms apart plus each read's round trip, and on a loaded runner its
+reads can fall on the same phase every time, so it reported a still page. The check after the scan compared only
+where the page ended, and a page that moves back and forth ends where it began about half the time. With
+`holdsStill` bypassed and FR26 planted (es 360x740, 12 runs), the end position matched in 8 of 12 runs, and the page
+scrolled 21 to 32 times during every scan. The control now counts every scroll event during the scan (window,
+capture phase, read two frames after the scan) and requires none, as well as the same end position. That catches
+motion that returns to its start, whatever the sampling rate. The 54 axe runs pass with it, so axe itself doesn't
+scroll the page. FR26 was killed 3 of 3 locally.
+
 ## 2026-12-15 — Voice use and the rest note; the pitch benchmark's held-out limit
 
 Source `eb55f1a`, branch `claude/project-thread-gxsd77`. Asked: review the app as the leading labs in each field would, and fix the gaps ([docs/78-TOP-LAB-REVIEW.md](78-TOP-LAB-REVIEW.md)). Screen: any exercise with the microphone, the take's card. Actual before: the app counted no voiced time, so nothing ever suggested rest, however long a learner sang. Expected: after 15 voiced minutes in one stretch (five quiet minutes end a stretch), one rest note at the next pause or at Stop, kept on the card. Root cause: no owner for voice load (Titze, Švec & Popolo 2003 time dose; Carroll et al. 2006). Fix: `js/voice-use.js` (P15 in the atlas), `vt_voice_use_v1` per profile, local only. Rejected routes: a daily cap (no evidence for a safe dose; a medical claim), a wall-clock timer (counts silence). Trade-offs: heuristic threshold, only the practice engine's microphone counted, time dose only (no SPL), one note a stretch, the Stop toast replaces the note's toast (the card keeps it). Negative controls: 13 node tests, 3 Chromium tests, mutants VOU1–VOU6 and two browser mutations each red. Shared paths: the pitch picture runs on the engine's frames and is not counted twice; profile deletion removes the key; sync does not carry it. Also: the pitch model card now says its December gains were measured on the data they were tuned on. Not verified: real microphones and singing, WebKit/Safari, learners' response to the note, a held-out pitch run.

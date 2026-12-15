@@ -1,5 +1,26 @@
 # Release ledger — 2026-11-26
 
+## Pitch check: a dropout keeps its time in the vibrato fit — 2026-12-15
+
+Branch `claude/project-thread-ujyu0f` (PR #120), on `eb60b57`. Found by
+Codex's review of the group-7 tip (PR #123, comment 4925189928). Design
+record: [docs/74](74-PITCH-CHECK.md) section 3, section 6, section 8 (15) and
+section 11 (round 7). Not deployed; re-merged into group 7's tip.
+
+| Field | Entry |
+| --- | --- |
+| Screen / mode | The pitch check's notes; s9, the scale steps and hum targets (`pzNoteFeed`, the same `measureNote`). No screen changes. |
+| Evidence | The review's trace reproduced: 527 ms, 30 c sharp, ±100 c at 5.5 Hz, seven 17 ms frames unvoiced (8, 9, 18–20, 26, 28) read 57.7 c on `eb60b57`, 41.6 c on main. |
+| Impact | A short note with dropouts could be stored tens of cents off by the round-6 fit (p95 25 c, up to 65 c on 527 ms notes with a ±100 c vibrato and seven dropouts), enough to flip the 50 c criterion. |
+| Root cause | The fit timed each reading by summing only the voiced readings' frame times, so a dropout was cut out of the time axis. A pattern's cut (`runsOf`) and s9's feed set the unvoiced frames aside before `measureNote`, so the time was lost there too. |
+| Fix | `voicedOf` times each reading at its end on the note's clock, unvoiced frames included, without counting them as voiced; `scoreTrial` stamps a pattern's samples (`stampTimes`) before the cut; `pzNoteFeed` keeps a pitchless frame once the note began. The voiced-time floors and the taper's two cycles count voiced time only; the taper keeps its voiced-time window. |
+| Rejected routes | Real time in `measureNote` only (patterns and s9 lose the time before it); unvoiced samples kept inside a pattern's runs (the step finder and merge read every sample's pitch); the taper at clock times (p95 19.5 against 18.8 c with 30 of 90 frames dropped). |
+| Failed hypotheses | None this round: the review's mechanism held on the first check. |
+| Tests | `tests/node/pitch-check-short-notes.test.mjs` 4 new (8 in all): the review's trace at 30 c and 200 dropout placements within 0.5 c; 100 patterns with dropouts, every note within 0.5 c; 238 ms sung across 374 ms too short, a 408 ms central half stretched to 680 ms still fitted; s9's feed stores the review's trace at 30 c. `npm run test:core` 3477 pass, 0 fail; lint pass. |
+| Negative controls | PK36 (dropout time cut out), PK37 (a pattern timed after its cut: 352 of 400 notes over 0.5 c), PK38 (dropout time counted as voiced), PK39 (the taper's two cycles on the stretched span: 4–16 c off), PK40 (s9's feed drops a dropout's frames), PK41 (a pattern's stamps ignored): killed; set `pitchcheck` 38 of 38 killed. |
+| Trade-offs | None measured on notes without dropouts (identical readings); a long single note with many dropouts keeps main's taper error (p95 11.5 c at 15 of 90 frames dropped with a ±100 c vibrato). |
+| Remaining gate | Long notes with dropouts could move to the fit, but a real vibrato drifts over two or more cycles: a follow-up with its own evidence. Validity still needs Pablo's pilot. |
+
 ## Pitch check: a pattern note's vibrato fitted out — 2026-12-15
 
 Branch `claude/project-thread-ujyu0f`, from main `4b3ed34`. Found by group 6's

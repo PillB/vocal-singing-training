@@ -20,7 +20,7 @@
  */
 const { test, expect } = require("@playwright/test");
 const { AxeBuilder } = require("@axe-core/playwright");
-const { boot, openExercise, startPractice } = require("./helpers/e2e");
+const { boot, openExercise, clickAtRest, holdsStill } = require("./helpers/e2e");
 
 const TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 const VIEWPORTS = [
@@ -45,7 +45,20 @@ async function seedPractice(page) {
   });
 }
 
-/** Each state: how to reach it, and the precondition that proves it was reached. */
+/** Where the page is scrolled to, and where the root box sits (a page that moves changes one of them). */
+async function scrollAt(page) {
+  return page.evaluate(() => {
+    const r = document.documentElement.getBoundingClientRect();
+    return [window.scrollX, window.scrollY, r.top, r.height].map((v) => Math.round(v));
+  });
+}
+
+/**
+ * Each state: how to reach it, and the precondition that proves it was reached. A press goes
+ * through clickAtRest (tests/helpers/e2e.js): with `locator.click()` Playwright's own scroll to
+ * Start turned into a 159 px glide under `html { scroll-behavior: smooth }` that ran on after the
+ * press, while axe was already reading the page.
+ */
 const STATES = {
   "home, first visit": async (page) => {
     await expect(page.locator("#start-panel")).toBeVisible();
@@ -60,19 +73,20 @@ const STATES = {
   },
   "exercise live (a take running)": async (page) => {
     await openExercise(page, "s4-lip-trills");
-    await startPractice(page);
+    await clickAtRest(page.locator("#btn-practice-start"));
     await expect(page.locator("#btn-practice-stop")).toBeVisible();
   },
   "microphone refused (the notice)": async (page) => {
     await openExercise(page, "s4-lip-trills");
-    await page.locator("#btn-practice-start").click();
+    await clickAtRest(page.locator("#btn-practice-start"));
     await expect(page.locator("#mic-blocked")).toBeVisible();
   },
   "rating card after a take": async (page) => {
     await openExercise(page, "v1-diction");
-    await startPractice(page);
+    await clickAtRest(page.locator("#btn-practice-start"));
+    await expect(page.locator("#btn-practice-stop")).toBeVisible();
     await page.waitForTimeout(400);
-    await page.locator("#btn-practice-stop").click();
+    await clickAtRest(page.locator("#btn-practice-stop"));
     await expect(page.locator("#metrics-card")).toBeVisible();
   },
   history: async (page) => {
@@ -133,7 +147,15 @@ for (const lang of ["es", "en"]) {
         await reach(page);
         // Let entrance animations end: axe reads colours, and a half-faded layer is not the page
         await page.evaluate(() => document.getAnimations().forEach((a) => a.effect?.getComputedTiming().endTime !== Infinity && a.finish()));
+        // And let the page come to rest: a learner reads it still. Read while the page glided, the
+        // notice's ✕ sat under the header's buttons for part of the scan and target-size failed
+        // in 2 runs of 3 (es 360x740, microphone refused).
+        const root = page.locator("html");
+        await holdsStill(root);
+        const before = await scrollAt(page);
         const result = await new AxeBuilder({ page }).withTags(TAGS).analyze();
+        // Control: the page did not move while axe read it, so what it found belongs to one page
+        expect(await scrollAt(page), "the page held still for the whole scan").toEqual(before);
         const incomplete = result.incomplete.map((r) => `${r.id} x${r.nodes.length}`);
         if (incomplete.length) testInfo.annotations.push({ type: "axe: needs review (not checked)", description: incomplete.join(", ") });
         const found = result.violations.map((v) => ({

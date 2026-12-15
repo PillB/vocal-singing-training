@@ -238,7 +238,11 @@ async function holdsStill(locator, { reads = 3, timeout = 5000 } = {}) {
  * 27, 226 or 425 px from run to run (night 46492016361, docs/issues/nightly-flakes-2026-12.md).
  *
  * Here: wait for the control to hold still, scroll it on screen the least amount (scroll-padding
- * keeps it clear of the sticky header), at once, as a finger does; then click. Any scroll Playwright
+ * keeps it clear of the sticky header), at once, as a finger does; then click. A glide can also
+ * stall: on WebKit the page's own glide to the rating card held one place for some 55 ms, three
+ * still reads, and went on (practice-hidden-time.spec.js after a fast-forward; docs/issues/
+ * nightly-flakes-2026-12.md, section 14). So once the page reads still, any glide still in flight is
+ * stopped where the page is, the place a learner sees and taps. Any scroll Playwright
  * still makes before the press (a covered point, a retry) is instant; the page's own scrolling is
  * smooth again from the press on, so what the page does in reply is what a learner sees.
  * @param {import('@playwright/test').Locator} locator
@@ -246,7 +250,12 @@ async function holdsStill(locator, { reads = 3, timeout = 5000 } = {}) {
  */
 async function clickAtRest(locator, options = {}) {
   await holdsStill(locator);
-  await locator.evaluate((el) => el.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" }));
+  await locator.evaluate((el) => {
+    // A scroll to where the page is ends a smooth scroll in flight (CSSOM View: a scroll first aborts the
+    // box's smooth scroll), on Chromium and WebKit alike; on a page at rest it moves nothing.
+    window.scrollTo({ left: window.scrollX, top: window.scrollY, behavior: "instant" });
+    el.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
+  });
   await locator.page().evaluate(() => {
     const root = document.documentElement;
     const was = [root.style.getPropertyValue("scroll-behavior"), root.style.getPropertyPriority("scroll-behavior")];

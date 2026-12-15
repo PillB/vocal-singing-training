@@ -391,11 +391,112 @@ one on macOS, beside the merge train's gates (runs 49429586821, 49429586834, 494
 - Trade-off: a branch that adds a flake target or changes a suite must start the run itself (one command). An
   automatic start that tells a branch's own change from main's would need the merge base read in a job that
   already holds a runner, which is the cost being removed.
+- Who runs it (raised by the merge-train thread): whoever adds a target starts Flake repeat on that branch with
+  `only=<id>` before asking for review, and the PR and this ledger carry the run id and its Wilson 95 % bound. A
+  target with no run proves nothing. AGENTS.md, "CI completion and independent diagnostics", says so too.
 - Shared paths: no other workflow calls these two, and no test or gate waits for them; ci-completion does not
   need them.
 - Source drift, simulated: if GitHub filtered pushes by the branch's own commits, the push trigger would be safe
   again; nothing here depends on that, and MW1 and MW2 keep it from coming back unseen.
 - Runs already queued on other branches were left to their owners and the merge-train thread.
+### 14. WebKit: a Stop that did not stop the take (practice-hidden-time.spec.js:618), and a glide that stalls
+
+Raised by the audit thread from PR #101's run 49307902158 (safari-audio, 69994f3): "Empezar instead of a
+rating, the take sung and stopped, then rated" stayed live after `stopTake`. Its trace: after
+`page.clock.fastForward(20000)` the app glides the page to the rating card (`revealRating`, a smooth
+`scrollBy`); Playwright's click on Stop logged "element is not stable", retried, read the button still
+and pressed at (181, 288). The input snapshot has the page at scrollTop 359, its maximum, and the
+screencast (800×450 frames of the 1280×720 page, scale 0.625) shows Stop at y ≈ 288 in page pixels and
+nothing moving from 150 ms before the press to 25 ms after it. So the trace shows a press on Stop at
+rest that never stopped the take (`stopPractice` has no early return). **Why is not explained yet.**
+
+Separately, a race in the same steps is shown. A probe on WebKit (scrollY and Stop's top read from Node
+every 15 ms after the fast-forward) saw the glide go 0, 128, 313, 313, 313, 350, 353 px: it held 313 for
+some 55 ms, three equal reads, and went on. A stillness check (Playwright's two frames, or
+`holdsStill`'s three reads 20 ms apart) can pass inside such a stall and the page move before the
+press. Not reproduced as a failure here (60 of 60 green under load).
+
+- `clickAtRest` now ends any smooth scroll still in flight once the page reads still: an instant scroll
+  of the document to where it is. CSSOM View has a new scroll abort the box's smooth scroll first;
+  checked on both engines here (a glide to 3000 stopped at 71 on Chromium and at 1414 on WebKit, and
+  ran to 3000 without it). On a page at rest it moves nothing.
+- `stopTake` in practice-hidden-time.spec.js presses Stop with `clickAtRest`: hardening against the
+  shown stall, not a claimed fix of run 49307902158.
+- tests/click-at-rest.spec.js starts a glide inside the helper's last read, with the button on screen
+  before and after it: stopped short of 400, pressed where the page rests (red without the abort on
+  both engines, 4 of 4); its control lets the same glide run to 400. Mutant CL9.
+- Target `stop-after-fast-forward-webkit` in qa/flake/targets.json, 50 runs on safari-audio's runner,
+  first on the old `stopTake` as the control. If the control does not reproduce the miss, 50 green runs
+  with the change say nothing about it, and the miss stays open here.
+- Result (2026-12-15): the control on the old `stopTake`, run 49477083429 attempt 2 on 658ff89, passed 50 of
+  50; the change, run 49477119941 on 5f89a18, passed 50 of 50. Each failure rate is 0 of 50, below 7.1 % at 95 %
+  (Wilson). The miss did not reproduce, so the change stands as hardening against the stall the probe showed, and
+  run 49307902158's miss stays open here. (Attempt 1 of the control was cancelled by the change's run, section 15.)
+- Trade-off: the helper leaves the page where a stalled glide stood, not where the app was taking it
+  (313, not 353, in the probe). A learner presses what they see; a later assertion on the scroll
+  position after such a click would read the stopped place.
+
+### 15. A measuring run cancelled by the next one on its branch
+
+Seen on 2026-12-15 with #121: Flake repeat dispatched twice on claude/project-thread-b6wihb for
+stop-after-fast-forward-webkit, the control on 658ff89 (the old `stopTake`) and then the change on 5f89a18. The
+control (run 49477083429) was cancelled at 06:11 before it had a runner.
+
+- Root cause, observed: both measuring workflows had `group: <name>-${{ github.ref }}` with
+  `cancel-in-progress: true`, kept from when a push started them. With dispatch only (section 13), every run is
+  one someone asked for, and the group per branch let a run on the next commit drop the one before it.
+- Fix: one group per commit and inputs (`github.sha`, and `only` and `repeat`, or `repeat`), never cancelled.
+- Test: tests/node/ci-triggers.test.mjs reads each `concurrency:` block and wants the commit and every input in
+  the group and no cancel. Control: the shipped group is named on all four counts. Mutants MW3 (the shipped
+  group back on Flake repeat) and MW4 (Shard timing's group without its input) are killed.
+- Trade-off: a run dispatched twice on one commit with the same inputs now waits for the first instead of
+  replacing it, and a third waiting one replaces the second (GitHub keeps one pending run a group). A repeat
+  started by mistake costs its runner time; one cancelled by mistake cost the control.
+- The control run was re-run once on its own commit (a re-run keeps the commit and inputs), after the change's
+  run ended, so the shared group could not cancel either.
+
+### 16. A cancelled run's gate held the next run for half an hour
+
+Raised by the merge-train thread on 2026-12-15: group 7's gate waited 30 minutes behind a superseded run of its
+own, run 49478407743, whose ci-completion sat queued for a runner from 06:59 until it was force-cancelled at
+07:30.
+
+- Root cause, observed: Quality's concurrency is per workflow, so a new run waits until the old run has finished.
+  ci-completion was `if: always()`, so in a cancelled run it still queued for a runner, and with some 165 jobs
+  queued that took half an hour.
+- The fix that is usual elsewhere, `!cancelled()`, was safe only if a waiting job in a cancelled run ends
+  "cancelled", not "skipped": GitHub accepts a required check that is successful, skipped or neutral (About
+  protected branches), so a skip after a manual cancel would read as green. The docs say how running jobs are
+  re-judged on a cancel, not jobs waiting on `needs`. Probe run 49543810055 (a throwaway workflow on this
+  branch, deleted in the next commit) cancelled a run while two jobs waited on a running one. The `!cancelled()`
+  job ended "cancelled" at once, with no runner and no steps, and its check run reads "cancelled". The `always()`
+  job queued for a runner until force-cancelled.
+- Fix: ci-completion runs on `if: ${{ !cancelled() && github.event_name == 'pull_request' }}`. After any failure
+  it still runs, since only a cancelled run makes `cancelled()` true, and a job that times out does not. A
+  cancelled run ends it at once, and the check blocks.
+- Test: tests/node/ci-completion.test.mjs wants exactly that condition. Controls: no status function (skipped
+  after a failure) and `always()` (waits for a runner) are named. Mutants: L80 and QT4 re-anchored, and MW5 (back
+  to `always()`), all killed. AGENTS.md says so in "CI completion and independent diagnostics".
+- Trade-off: a cancelled run leaves a "cancelled" ci-completion on its commit, not a red "failure" with the
+  missing jobs listed. On a superseded commit nobody reads it; on a PR's head it still blocks the merge, and the
+  next run's verdict replaces it.
+- Shared paths: no other job needs ci-completion, and it runs only on pull_request, so a night (a schedule run)
+  never has it and the nightly issue reads nothing new.
+- Source drift, simulated: if GitHub ever reported such a job as "skipped", the gate would read as success after a
+  manual cancel. The probe's workflow is kept in this commit's history to run again.
+
+## Proofs on main after #80 landed (2026-12-15)
+
+| Proof | Evidence | State |
+| --- | --- | --- |
+| A red night opens the issue | Nightly issue run 49429990536 (dispatched on main 4b3ed34) judged red night 47668118387 and opened #118 | done |
+| A green night closes it | Run 49433911818 judged green night 47537123344, commented "Green night, closing" and closed #118 (02:08 UTC) | done |
+| Live check on the deployed SHA, from a non-manual event | deployment_status runs 49148517796 (19f6801) and 49151791356 (eb55f1a), each on its deployed commit | done |
+| Ruleset canary | No ruleset or required check on main: open PRs with a red ci-completion read "unstable", which is mergeable. Asked Pablo when to add one | open |
+| 13 of 14 green nights on one SHA | The first scheduled night with #80 on main is 2026-12-15 | open |
+
+A dispatch judges the run it is given by that run's own event, so an old scheduled night is judged as a night;
+the dispatch itself is not one.
 
 ## Round log: merging main and binding the tiers (2026-12-14)
 

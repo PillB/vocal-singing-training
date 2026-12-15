@@ -85,6 +85,16 @@
    */
   const TAPER_MIN_MS = 450;
   /**
+   * The vibrato rates (Hz) a shorter central half is fitted for
+   * (vibratoCentre): around the usual 4.5-7 Hz (Prame 1994; Sundberg 1987),
+   * from an elderly singer's slow 4 Hz to 8 Hz. A best fit at either end of
+   * the range is a slower wobble, a drift or a faster tremor, which these few
+   * readings cannot tell from the pitch centre: those keep the plain mean.
+   */
+  const VIB_FIT = { minHz: 3.5, maxHz: 9, stepHz: 0.1 };
+  /** The fewest readings the vibrato fit runs on: more than its four unknowns (centre, two sinusoid terms, rate). */
+  const FIT_MIN_READINGS = 6;
+  /**
    * The fewest pitch readings a second a note is measured from. The app reads
    * the pitch once per drawn frame; a phone drawing fewer frames reads a
    * 5-7 Hz vibrato at nearly one phase, and the mean lands off: at 8-10
@@ -169,9 +179,40 @@
     return Number.isFinite(dt) && dt > 0 ? Math.min(dt, MAX_FRAME_MS) : FRAME_MS;
   }
 
-  /** The voiced samples of a note, in time order: those with a pitch. */
+  /**
+   * The voiced samples of a note, in time order, each as { hz, dt, at }: at
+   * is the time it was read, its end in ms on the note's clock. An unvoiced
+   * sample's time runs that clock on (a vibrato keeps moving through a
+   * dropout) but is no reading, so it adds to no voiced time. Samples a
+   * pattern was cut from carry their own `at` (stampTimes, on the answer's
+   * clock, before the cut sets the unvoiced ones aside); those win when
+   * every voiced sample has one.
+   */
   function voicedOf(samples) {
-    return (Array.isArray(samples) ? samples : []).filter((s) => s && isHz(s.hz));
+    const out = [];
+    let clock = 0;
+    let stamped = true;
+    for (const s of Array.isArray(samples) ? samples : []) {
+      clock += dtOf(s);
+      if (!s || !isHz(s.hz)) continue;
+      stamped = stamped && Number.isFinite(s.at);
+      out.push({ hz: s.hz, dt: dtOf(s), at: clock, own: s.at });
+    }
+    return stamped ? out.map((v) => Object.assign(v, { at: v.own })) : out;
+  }
+
+  /**
+   * An answer's samples, each with `at`: its end in ms since the answer
+   * opened, unvoiced samples' time included. Stamped before a pattern is cut
+   * into notes, so each note's readings keep the times they were read across
+   * the dropouts the cut leaves out.
+   */
+  function stampTimes(samples) {
+    let clock = 0;
+    return (Array.isArray(samples) ? samples : []).map((s) => {
+      clock += dtOf(s);
+      return Object.assign({}, s, { at: clock });
+    });
   }
 
   /**
@@ -191,14 +232,18 @@
    * half is the same) and spends a 1.5 times wider noise band. Under two
    * vibrato cycles (TAPER_MIN_MS) the taper leaks more than the plain mean
    * (half the depth at one cycle, where the plain mean leaks none), so a
-   * shorter span, a pattern note's, keeps the plain mean.
+   * shorter span, a pattern note's, is measured by shortCentre.
    * @param {number[]} core MIDI readings in time order.
    * @param {number[]} dts Each reading's time (ms).
+   * @param {number[]} ats Each reading's end on the note's clock (ms), dropouts included.
    * @param {(m: number) => boolean} keep Which readings count.
    */
-  function taperedMean(core, dts, keep) {
+  function taperedMean(core, dts, ats, keep) {
     const total = dts.reduce((t, d) => t + d, 0);
-    if (!(total >= TAPER_MIN_MS)) return mean(core.filter(keep));
+    if (!(total >= TAPER_MIN_MS)) return shortCentre(core, dts, ats, keep);
+    // The window over voiced time: a dropout breaks a Hann window wherever it
+    // is placed, and the readings at their clock times leaked no less
+    // (2026-12-15, docs/74 section 8 item 15)
     let at = 0;
     let sum = 0;
     let weight = 0;
@@ -212,9 +257,81 @@
     return weight > 0 ? sum / weight : mean(core.filter(keep));
   }
 
+  /**
+   * A central half too short for the taper (a pattern note's, about 1.4
+   * cycles of a 5.5 Hz vibrato): the centre of a vibrato fitted through its
+   * readings at the times they were read (vibratoCentre), or their plain
+   * mean when no vibrato rate fits. The plain mean of part of a cycle is off
+   * by up to A * |sin(pi f T)| / (pi f T): 2.2 c for a ±10 c vibrato over
+   * 260 ms, 22 c for a ±100 c one, and a busy device's uneven frames (26 ms
+   * on average in CI, 2026-12-15) bunch the readings at one phase and add
+   * more (up to 5 c at ±10 c). The fit takes the vibrato out wherever the
+   * readings fall in time.
+   */
+  function shortCentre(core, dts, ats, keep) {
+    const ts = [];
+    const ms = [];
+    core.forEach((m, i) => {
+      if (!keep(m)) return;
+      // A reading is the pitch of the audio up to its frame's own time: the frame's end, on a clock a dropout does not stop
+      ts.push(ats[i] / 1000);
+      ms.push(m);
+    });
+    const centre = vibratoCentre(ts, ms);
+    return centre == null ? mean(ms) : centre;
+  }
+
+  /**
+   * The least-squares centre c of c + a sin(2 pi f t) + b cos(2 pi f t)
+   * through readings `ms` (MIDI) read at times `ts` (s), for the vibrato
+   * rate f (Hz) in VIB_FIT that fits best; null with too few readings or a
+   * best rate at either end of the range (a movement no vibrato makes in this
+   * span). Every reading counts once: the model, not a weight, takes care of
+   * when it was read.
+   */
+  function vibratoCentre(ts, ms) {
+    if (ms.length < FIT_MIN_READINGS) return null;
+    const steps = Math.round((VIB_FIT.maxHz - VIB_FIT.minHz) / VIB_FIT.stepHz);
+    let best = null;
+    for (let k = 0; k <= steps; k++) {
+      const fit = sineFit(ts, ms, VIB_FIT.minHz + k * VIB_FIT.stepHz);
+      if (fit && (!best || fit.rss < best.rss)) best = Object.assign(fit, { k });
+    }
+    if (!best || best.k === 0 || best.k === steps) return null;
+    return best.c;
+  }
+
+  /** Least squares of c + a sin + b cos at `hz` through (ts, ms): { c, rss }, or null when the system is singular. */
+  function sineFit(ts, ms, hz) {
+    const w = 2 * Math.PI * hz;
+    const m0 = ms[0];
+    const A = [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
+    const B = [0, 0, 0];
+    const rows = ms.map((m, i) => [1, Math.sin(w * ts[i]), Math.cos(w * ts[i]), m - m0]);
+    rows.forEach((x) => {
+      for (let r = 0; r < 3; r++) {
+        B[r] += x[r] * x[3];
+        for (let c = 0; c < 3; c++) A[r][c] += x[r] * x[c];
+      }
+    });
+    const sol = solve3(A, B);
+    if (!sol) return null;
+    const rss = rows.reduce((t, x) => t + Math.pow(x[3] - sol[0] - sol[1] * x[1] - sol[2] * x[2], 2), 0);
+    return { c: m0 + sol[0], rss };
+  }
+
+  /** The 3x3 system A x = b by Cramer's rule, or null when A is singular. */
+  function solve3(A, b) {
+    const det = (M) =>
+      M[0][0] * (M[1][1] * M[2][2] - M[1][2] * M[2][1]) - M[0][1] * (M[1][0] * M[2][2] - M[1][2] * M[2][0]) + M[0][2] * (M[1][0] * M[2][1] - M[1][1] * M[2][0]);
+    const D = det(A);
+    if (!(Math.abs(D) > 1e-12)) return null;
+    return [0, 1, 2].map((k) => det(A.map((row, r) => row.map((v, c) => (c === k ? b[r] : v)))) / D);
+  }
+
   function measureNote(samples) {
     const voiced = voicedOf(samples);
-    const voicedMs = voiced.reduce((t, s) => t + dtOf(s), 0);
+    const voicedMs = voiced.reduce((t, s) => t + s.dt, 0);
     if (!voiced.length) return { status: "none", reason: "silence", voicedMs: 0 };
     if (voicedMs < MIN_VOICED_MS) return { status: "none", reason: "short", voicedMs: Math.round(voicedMs) };
     if (voiced.length * 1000 < MIN_READINGS_PER_SEC * voicedMs) return { status: "none", reason: "few", voicedMs: Math.round(voicedMs) };
@@ -241,7 +358,7 @@
     const keep = (m) => Math.abs(m - mid) <= STRAY_SEMIS;
     return {
       status: "ok",
-      sung: taperedMean(core, voiced.slice(lo, hi).map(dtOf), keep),
+      sung: taperedMean(core, voiced.slice(lo, hi).map((s) => s.dt), voiced.slice(lo, hi).map((s) => s.at), keep),
       spread: (q(0.75) - q(0.25)) * 100,
       voicedMs: Math.round(voicedMs),
       n: voiced.length
@@ -561,7 +678,7 @@
       out.notes.push(scoreNote(measureNote(samples), trial.targets[0], { timedOut }));
       return out;
     }
-    const { segs, how } = segmentNotes(samples, trial.targets.length);
+    const { segs, how } = segmentNotes(stampTimes(samples), trial.targets.length);
     trial.targets.forEach((t, i) => {
       const meas = segs[i] ? measureNote(segs[i]) : { status: "none", reason: "missing", voicedMs: 0 };
       out.notes.push(scoreNote(meas, t, { timedOut, seg: how }));

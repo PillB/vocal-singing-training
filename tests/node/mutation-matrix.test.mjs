@@ -140,7 +140,10 @@ export const LESSON_UI_SECONDS = { baseline: 18, mutant: 10.5 };
 // allow 30 s per distinct baseline (versus the earlier 18 s estimate).
 // These conservative planning rates are for the two shards of that measured workload; they are not new measurements.
 export const LESSON_UI_SLOW_SECONDS = { baseline: 30, mutant: 25 };
-const lessonRates = (set) => ["lessonsui-3", "lessonsui-4", "lessonsui-5"].includes(set) ? LESSON_UI_SLOW_SECONDS : LESSON_UI_SECONDS;
+// Group 8, run 49563402407 / job 152609012139: lessonsui-2 (scale, melody memory, chord hold) took 21.8 s a
+// baseline and 19.9 s a mutant, and timed out with 42 of 45 judged, where the kit's rates planned it at 17.2
+// minutes. Every lesson with slow-phone rows is planned at the slow rates.
+const lessonRates = (set) => ["lessonsui-2", "lessonsui-3", "lessonsui-4", "lessonsui-5", "lessonsui-6", "lessonsui-7"].includes(set) ? LESSON_UI_SLOW_SECONDS : LESSON_UI_SECONDS;
 
 /** A browser set's expected minutes: each distinct command's green baseline first, then each mutant. */
 export function browserMinutes(rows, rates) {
@@ -165,6 +168,10 @@ test("each class-lesson browser set is estimated at 25 or fewer of its job's 30 
   // Harmony and vowel bridge shared lessonsui-3 until harmony's slow-phone rows came: together they no longer fit
   assert.ok(browserMinutes([...MUTANTS["lessonsui-3"], ...MUTANTS["lessonsui-5"]], LESSON_UI_SLOW_SECONDS) > limit,
     "control: harmony and vowel bridge in one set do not fit");
+  // Scale, melody memory and chord hold shared lessonsui-2 until chord hold's slow-phone rows came: by the rates
+  // lessonsui-2 is planned at, together they do not fit, as CI found (42 of 45 judged at 25 minutes).
+  assert.ok(browserMinutes([...MUTANTS["lessonsui-2"], ...MUTANTS["lessonsui-6"], ...MUTANTS["lessonsui-7"]], lessonRates("lessonsui-2")) > limit,
+    "control: scale, melody memory and chord hold in one set do not fit");
   // Control: the one set they were is over the limit by this estimate, as CI found (45 of 118 judged).
   assert.ok(browserMinutes(sets.flatMap((s) => MUTANTS[s]), LESSON_UI_SECONDS) > limit, "control: all the lesson rows in one set do not fit");
   assert.equal(browserMinutes([{ cmd: ["a"] }, { cmd: ["a"] }, { cmd: ["b"] }], { baseline: 60, mutant: 30 }), 3.5, "control: one baseline per distinct command");
@@ -334,7 +341,9 @@ test("PR 84 workload partitions preserve every original mutant exactly once", ()
   // 94f3aee (run 48156678302): the union was a superset, not a loss.
   const learnerLetters = [
     "LF40b", "LF40c", "LF41b", "LF56b", "LF56c", "LF56d", "LF56e", "LF56f", "LF56g", "LF56h", "LF56i", "LF56j", "LF56k",
-    "LF61b", "LF63b", "LF65b", "LF66b", "LF66c", "LF66d", "LF66e", "LF66f", "LF86b", "LF105b", "LF105c", "LF105d", "LF105e", "LF105f"
+    "LF61b", "LF63b", "LF65b", "LF66b", "LF66c", "LF66d", "LF66e", "LF66f", "LF86b", "LF105b", "LF105c", "LF105d", "LF105e", "LF105f",
+    // skill-teaching's own tap floor (main 4b3ed349's CI red): read at rest, float32 noise passes, a 43.5 px control does not.
+    "LF28b", "LF28c", "LF28d"
   ];
   assert.deepEqual(ids(["billing", "billing-tail"]), range("B", 1, 116).sort());
   const learner = ids(["learner", "learner-tail"]);

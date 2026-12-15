@@ -53,6 +53,22 @@ async function scrollAt(page) {
   });
 }
 
+/** From now on, count every scroll of the page or of any box in it (scroll events reach window in the capture phase). */
+async function countScrolls(page) {
+  await page.evaluate(() => {
+    window.__axeScrolls = 0;
+    if (!window.__axeScrollCounter) {
+      window.__axeScrollCounter = () => window.__axeScrolls++;
+      addEventListener("scroll", window.__axeScrollCounter, { capture: true, passive: true });
+    }
+  });
+}
+
+/** The scrolls counted since countScrolls, read after one more frame so a scroll just made has fired its event. */
+async function scrollsSince(page) {
+  return page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve(window.__axeScrolls)))));
+}
+
 /**
  * Each state: how to reach it, and the precondition that proves it was reached. A press goes
  * through clickAtRest (tests/helpers/e2e.js): with `locator.click()` Playwright's own scroll to
@@ -153,8 +169,12 @@ for (const lang of ["es", "en"]) {
         const root = page.locator("html");
         await holdsStill(root);
         const before = await scrollAt(page);
+        await countScrolls(page);
         const result = await new AxeBuilder({ page }).withTags(TAGS).analyze();
-        // Control: the page did not move while axe read it, so what it found belongs to one page
+        // Control: the page did not move while axe read it, so what it found belongs to one page.
+        // Every scroll is counted, not only where the page ends up: a page that moves back and forth
+        // can end where it began, and sampled reads can fall on the same phase each time (CI, FR26).
+        expect(await scrollsSince(page), "scrolls while axe read the page").toBe(0);
         expect(await scrollAt(page), "the page held still for the whole scan").toEqual(before);
         const incomplete = result.incomplete.map((r) => `${r.id} x${r.nodes.length}`);
         if (incomplete.length) testInfo.annotations.push({ type: "axe: needs review (not checked)", description: incomplete.join(", ") });

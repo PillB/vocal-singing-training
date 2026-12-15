@@ -588,11 +588,12 @@
     },
 
     /** Voiced time today and in the current stretch; shape owned by js/voice-use.js (sanitize). Local only. */
-    getVoiceUse() {
-      return read(scopedKey(LS.voiceUse), null);
+    getVoiceUse(profileId) {
+      return read(scopedKey(LS.voiceUse, profileId), null);
     },
-    setVoiceUse(bag) {
-      write(scopedKey(LS.voiceUse), bag && typeof bag === "object" ? bag : null);
+    /** @param {string} [profileId] Whose bag; the active profile when omitted (a bag is written under the profile it was read for). */
+    setVoiceUse(bag, profileId) {
+      write(scopedKey(LS.voiceUse, profileId), bag && typeof bag === "object" ? bag : null);
     },
 
     getAchievementFlags() {

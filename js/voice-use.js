@@ -79,25 +79,32 @@
     return S && typeof S.getActiveProfileId === "function" ? S.getActiveProfileId() || "default" : "default";
   }
 
-  /** The active profile's bag: read again when the profile changed, so one person's voice is not another's. */
+  /**
+   * The active profile's bag. Storage is the record: the copy in memory lives only until the next save, so a take
+   * in another tab of the same profile (which saves its own totals and its own "told") is read before this tab
+   * adds to it, and a profile switch reads the new profile's bag. A note waiting for a pause belongs to the
+   * profile that earned it and is dropped on a switch.
+   */
   function load(at) {
     const day = today(at);
     const owner = profileId();
     if (!state.bag || state.owner !== owner) {
+      if (state.owner !== owner) state.pending = false;
       const S = global.VTStorage;
-      state.bag = sanitize(S && typeof S.getVoiceUse === "function" ? S.getVoiceUse() : null, day);
+      state.bag = sanitize(S && typeof S.getVoiceUse === "function" ? S.getVoiceUse(owner) : null, day);
       state.owner = owner;
-      state.pending = false;
     } else if (state.bag.day !== day) {
       state.bag = sanitize(state.bag, day);
     }
     return state.bag;
   }
 
+  /** Write the bag under the profile it was read for (never the one active now), then let go of the copy. */
   function save(at) {
     state.savedAt = at;
     const S = global.VTStorage;
-    if (S && typeof S.setVoiceUse === "function" && state.bag) S.setVoiceUse(state.bag);
+    if (S && typeof S.setVoiceUse === "function" && state.bag) S.setVoiceUse(state.bag, state.owner);
+    state.bag = null;
   }
 
   /** The suggestion, in the page's language, with the stretch and the day in whole minutes. */
@@ -111,8 +118,8 @@
     const bag = load(at);
     state.pending = false;
     bag.nudged = true;
-    save(at);
     const text = message(bag);
+    save(at);
     // Toast first: the page keeps the same words on the take's card (js/app.js, #rate-rest) when it hears the event.
     if (text && typeof global.VTToast === "function") global.VTToast(text, { durationMs: 12000 });
     const detail = { blockMin: Math.round(bag.blockSec / 60), dayMin: Math.round(bag.daySec / 60), text };
@@ -153,7 +160,8 @@
   function quiet(at = now()) {
     if (!state.pending) return;
     const bag = load(at);
-    if (at - bag.lastVoiceAt >= PAUSE_MS) emit(at);
+    if (bag.nudged) state.pending = false; // another tab of this profile told the learner
+    else if (at - bag.lastVoiceAt >= PAUSE_MS) emit(at);
   }
 
   /**
@@ -168,14 +176,16 @@
 
   /** The take stopped: write the totals and give a waiting suggestion now. */
   function flush(at = now()) {
-    if (!state.bag) return;
-    if (state.pending) emit(at);
-    else save(at);
+    if (state.pending && !load(at).nudged) return emit(at);
+    state.pending = false;
+    if (state.bag) save(at);
   }
 
   /** Today's voiced minutes and the current stretch's, for a summary line. */
   function summary(at = now()) {
+    const cached = state.bag;
     const bag = load(at);
+    if (!cached) state.bag = null; // a look is not a take: the next take reads storage again
     const live = bag.lastVoiceAt && at - bag.lastVoiceAt <= REST_GAP_MS;
     return { dayMin: Math.round(bag.daySec / 60), blockMin: live ? Math.round(bag.blockSec / 60) : 0 };
   }

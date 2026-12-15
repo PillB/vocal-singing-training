@@ -28,8 +28,9 @@ function page({ store = new Map(), profile = { id: "default" }, source = USE } =
   const win = {
     VTStorage: {
       getActiveProfileId: () => profile.id,
-      getVoiceUse: () => (store.has(profile.id) ? JSON.parse(store.get(profile.id)) : null),
-      setVoiceUse: (bag) => store.set(profile.id, JSON.stringify(bag))
+      // As js/storage.js: the named profile's key, the active one's when none is named
+      getVoiceUse: (id = profile.id) => (store.has(id) ? JSON.parse(store.get(id)) : null),
+      setVoiceUse: (bag, id = profile.id) => store.set(id, JSON.stringify(bag))
     },
     VTI18n: { t: (key, vars) => `${key}|${vars.n}` },
     VTToast: (text) => toasts.push(text),
@@ -180,6 +181,16 @@ test("the stretch survives a reload; malformed bags start over; a new day restar
 });
 
 test("another profile starts from its own bag", () => {
+  const store = new Map();
+  const first = { id: "default" };
+  const a = page({ store, profile: first });
+  let s = sing(a.U, T0, 62); // past a periodic save, so a copy is held when the profile changes
+  first.id = "p2";
+  s = sing(a.U, s, 3);
+  a.U.flush(s);
+  const p2 = JSON.parse(store.get("p2") || "null");
+  assert.ok(p2 && p2.daySec >= 2.9 && p2.daySec <= 3.1, `the second singer's three seconds are theirs: ${p2 && p2.daySec}`);
+
   const profile = { id: "default" };
   const { U, toasts } = page({ profile });
   let t = sing(U, T0, 10 * 60);
@@ -245,4 +256,34 @@ test("engine frames: the practice engine reports a sung tone as voice and silenc
   assert.ok(voiced.length >= 50, `the sung second is voice (${voiced.length} of ${seen.length})`);
   assert.ok(voiced.every((f) => Math.abs(f.rawFreq / 220 - 1) < 0.03), "at the sung pitch");
   assert.ok(seen.slice(-20).every((f) => !(f.sounding && f.rawFreq != null)), "the silent second is not voice");
+});
+
+test("two tabs of one profile taking turns add up, and a note one tab gave is not given again by the other", () => {
+  const store = new Map();
+  const A = page({ store });
+  const B = page({ store });
+  let t = sing(A.U, T0, 5 * 60);
+  A.U.flush(t);
+  t = sing(B.U, t + 10_000, 5 * 60);
+  B.U.flush(t);
+  t = sing(A.U, t + 10_000, 5 * 60 + 5);
+  pause(A.U, t);
+  assert.equal(A.toasts.length, 1, "fifteen minutes across two tabs is one stretch: tab A must not write its stale five over B's");
+  assert.equal(Math.round(JSON.parse(store.get("default")).daySec / 60), 15);
+  t = sing(B.U, t + 3000, 60);
+  pause(B.U, t);
+  B.U.flush(t + 2000);
+  assert.equal(B.toasts.length, 0, "tab A told the learner for this stretch");
+});
+
+test("a profile's totals are written under that profile, even when the take ends after a switch", () => {
+  const store = new Map();
+  const profile = { id: "default" };
+  const { U } = page({ store, profile });
+  let t = sing(U, T0, 10);
+  profile.id = "p2";
+  pause(U, t);
+  U.flush(t + 2000);
+  assert.equal(store.has("p2"), false, "the second profile got none of the first one's voice");
+  assert.ok(JSON.parse(store.get("default")).daySec >= 9.9, "the first profile kept its ten seconds");
 });

@@ -511,7 +511,9 @@ export const MUTANTS = {
     ["VOU3 a stalled frame credits its whole gap as voice", "js/voice-use.js", "const dt = Math.min(MAX_FRAME_MS, Math.max(0, Number(dtMs) || 0));", "const dt = Math.max(0, Number(dtMs) || 0);", "tests/node/voice-use.test.mjs", "stalled frame"],
     ["VOU4 a five-minute rest never ends a stretch", "js/voice-use.js", "if (bag.lastVoiceAt && at - bag.lastVoiceAt > REST_GAP_MS) {", "if (false) {", "tests/node/voice-use.test.mjs", "five quiet minutes"],
     ["VOU5 one profile's stretch carries over to the next", "js/voice-use.js", "if (!state.bag || state.owner !== owner) {", "if (!state.bag) {", "tests/node/voice-use.test.mjs", "another profile"],
-    ["VOU6 the engine never reports the voice it hears", "js/practice-engine.js", "        global.VTVoiceUse?.frame(frame);\n", "", "tests/node/voice-use.test.mjs", "engine frames"]
+    ["VOU6 the engine never reports the voice it hears", "js/practice-engine.js", "        global.VTVoiceUse?.frame(frame);\n", "", "tests/node/voice-use.test.mjs", "engine frames"],
+    ["VOU7 a tab keeps its own copy after saving and writes it over another tab's take (Codex on #116)", "js/voice-use.js", "S.setVoiceUse(state.bag, state.owner);\n    state.bag = null;", "S.setVoiceUse(state.bag, state.owner);", "tests/node/voice-use.test.mjs", "two tabs"],
+    ["VOU8 a take that ends after a profile switch is written under the new profile (Codex on #116)", "js/voice-use.js", "S.setVoiceUse(state.bag, state.owner);", "S.setVoiceUse(state.bag);", "tests/node/voice-use.test.mjs", "written under that profile"]
   ].map(([name, file, from, to, spec, pattern]) => ({ name, file, from, to, cmd: node(["--test-name-pattern", pattern, spec]) })),
   // Honest microphone scoring in a real room (docs/75): the bleed check, the loop in turns, processed input, the narrowband probe, the copy.
   noise: [

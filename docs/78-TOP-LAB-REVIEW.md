@@ -70,12 +70,12 @@ It never stops a take and names no limit. State machine: [P15 in the atlas](stat
 - *Storage.* One small local key per profile (`vt_voice_use_v1`), removed with the profile, never synced.
 - *Cost.* About 3 KB in the core bundle; one function call per engine frame.
 
-**Tests (falsifiable).** `tests/node/voice-use.test.mjs` (13): the note at 15 voiced minutes and not a frame
+**Tests (falsifiable).** `tests/node/voice-use.test.mjs` (15): the note at 15 voiced minutes and not a frame
 before, at a pause and never mid-phrase, once per stretch and again after five quiet minutes (four do not reset
 it), the same moments counted once, noise and air not counted, a stalled frame capped, reload, malformed stored
-bags, a new day, another profile, the real engine reporting a sung tone and not silence. `tests/voice-use.spec.js`
+bags, a new day, another profile (and a take that ends after a switch is written under the profile that sang it), two tabs of one profile taking turns, the real engine reporting a sung tone and not silence. `tests/voice-use.spec.js`
 (3, Chromium): a sung take adds 1–3.5 voiced seconds in 2.5 s and a silent mic adds none; past the threshold the
-note is on the card after Stop, whole at 360 and 1280 px, and leaves when the next take goes live. Mutants VOU1–VOU6
+note is on the card after Stop, whole at 360 and 1280 px, and leaves when the next take goes live. Mutants VOU1–VOU8
 (`ops` set) and two browser mutations (listener removed, engine hook removed) each turned a test red.
 
 **Not verified.** Real microphones and real singing (the synthetic 220 Hz tone stands in), Safari/WebKit, and

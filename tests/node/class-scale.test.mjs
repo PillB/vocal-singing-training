@@ -878,6 +878,23 @@ function passOf(variant, frames) {
   for (const s of frames) if (X.soloFeed(solo, s) === "done") break;
   return X.passFacts(solo, PATTERN);
 }
+/** passOf() through step 3's own entry: a frame marked `listening` comes while a reference sounds. */
+function passWith(variant, frames) {
+  const solo = X.newSolo(variant, X.sequence(48, PATTERN));
+  for (const s of frames) if (X.soloStep(solo, s, !!s.listening) === "done") break;
+  return X.passFacts(solo, PATTERN);
+}
+/**
+ * Frames with `sec` seconds cut in at `at` s: the voice waits and goes on after. With `fps`, frames come
+ * during the cut, marked `listening` (a reference sounding); with 0, none come (the device stalled).
+ */
+function withReference(frames, at, sec, fps) {
+  const out = frames.map((f) => (f.t > at ? Object.assign({}, f, { t: f.t + sec }) : f));
+  const during = [];
+  for (let t = at + 1 / (fps || 1); fps && t < at + sec; t += 1 / fps) during.push({ t, dtMs: 50, wallDtMs: 1000 / fps, midi: null, db: -120, tilt: null, processed: false, listening: true });
+  const k = out.findIndex((f) => f.t > at);
+  return k < 0 ? out.concat(during) : out.slice(0, k).concat(during, out.slice(k));
+}
 /** A 60 frames a second stream kept in a repeating pattern of steps (frames in pairs: [1, 11] is 17 ms, then 183 ms), its wall times redone. */
 function paced(frames, pattern, off = 0) {
   const out = [];
@@ -969,12 +986,15 @@ test("s29 under ~3 frames a second: notes the frames could not land leave the pa
       assert.equal(plain(X.stopPatches("m", [p], {})).scaleNotes, undefined, `${at}: a count the device could not land was written`);
     }
   }
-  // A replay of the starting note mid-pass feeds no frame while it sounds: at 3.5 a second a 1.5 s pause
-  // is not a frame step. Wrong: the pass's whole span over its frames read 0.36 s, and 9 notes went unwritten
+  // A reference that sounds mid-pass (a piano key) feeds no frame while it sounds, and the time it
+  // sounds is no frame step: at 3.5 a second a 3 s reference leaves 9 notes written. Wrong: the step
+  // across it counted, the mean read 0.40 s, and 9 notes went unwritten
   for (const ph of PHASES) {
-    const paused = framesAt({}, 3.5, ph).map((f) => (f.t > 4 ? Object.assign({}, f, { t: f.t + 1.5 }) : f));
-    const p = passOf("m", paused);
-    assert.deepEqual([p.landed, p.sparse, plain(X.stopPatches("m", [p], {})).scaleNotes], [9, false, 9], `3.5 frames a second with a 1.5 s pause, phase ${ph}`);
+    const p = passWith("m", withReference(framesAt({}, 3.5, ph), 4, 3, 3.5));
+    assert.deepEqual([p.landed, p.sparse, plain(X.stopPatches("m", [p], {})).scaleNotes], [9, false, 9], `3.5 frames a second with a 3 s reference, phase ${ph}`);
+    // Control: the same 3 s with no reference sounding is the device stalling, and it counts
+    const stalled = passWith("m", withReference(framesAt({}, 3.5, ph), 4, 3, 0));
+    assert.deepEqual([stalled.sparse, plain(X.stopPatches("m", [stalled], {})).scaleNotes], [true, undefined], `control: a 3 s stall at 3.5 frames a second, phase ${ph}`);
   }
   // Control: from 3.2 a second every note lands and the pass is written; 60¢ flat still lands nothing
   for (const fps of [3.2, 4, 60]) {
@@ -983,6 +1003,27 @@ test("s29 under ~3 frames a second: notes the frames could not land leave the pa
       assert.deepEqual([p.landed, p.sparse, plain(X.stopPatches("m", [p], {})).scaleNotes], [9, false, 9], `control: ${fps} frames a second, phase ${ph}`);
       assert.equal(passAt({ cents: -60 }, fps, ph).landed, 0, `control: ${fps} frames a second, 60¢ flat`);
     }
+  }
+});
+
+test("s29 on frames a second or more apart: every step counts, so the pass is unmeasured and Stop writes no count", () => {
+  // Wrong (before): steps of a second or more were taken for a reference sounding and left out, so the
+  // mean step was null, the pass read as not sparse, and Stop wrote what the frames chose to land
+  const cells = [];
+  for (const [gap, dur] of [[1, 1.5], [1.1, 1.5], [1.1, 2.4], [1.5, 2.4]]) {
+    for (const ph of PHASES) {
+      const p = passAt({ dur }, 1 / gap, ph);
+      cells.push(p);
+      const at = `frames ${gap} s apart, ${dur} s notes, phase ${ph}: ${p.landed} landed`;
+      assert.deepEqual([p.sparse, X.measured(p)], [true, false], at);
+      assert.equal(plain(X.stopPatches("m", [p], {})).scaleNotes, undefined, `${at}: a count the device could not land was written`);
+    }
+  }
+  assert.ok(cells.some((p) => p.landed > 0), "the frames land notes, so a count could be written");
+  // Control: the same 2.4 s notes at 4 frames a second land 9 and are written
+  for (const ph of PHASES) {
+    const p = passAt({ dur: 2.4 }, 4, ph);
+    assert.deepEqual([p.landed, p.sparse, plain(X.stopPatches("m", [p], {})).scaleNotes], [9, false, 9], `control: 4 frames a second, phase ${ph}`);
   }
 });
 

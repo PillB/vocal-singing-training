@@ -2293,7 +2293,11 @@ second with up to 1 dB of balance noise; with 2 dB, 10–13 passes of 20 at
 5–12 a second write nothing). For s29 under 3 frames a second: state it
 (rejected: a right singer landed 0.3–3.75 notes at 2–2.7 and Stop wrote
 them); withhold over a mean frame step of 0.32 s (chosen: 9 from 3.2 a
-second up, nothing under 3.1). For a note's start when the M may be one
+second up, nothing under 3.1). That mean first left out every step of a
+second or more, meant for a reference sounding mid-pass; code review on
+#128 found that frames 1–1.5 s apart then wrote the 1 or 9 notes they
+landed. Now every step between fed frames counts and only the time a
+reference sounds is left out (soloStep). For a note's start when the M may be one
 frame: the darker of three (rejected: a thump before a real opening left
 it unjudged); the darker frame that is no louder, with both other frames
 open against it (chosen: a right singer's 2–8 "not heard" at 4–5 frames a

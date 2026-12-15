@@ -66,7 +66,7 @@ async function lesson(page) {
       variant: st.variant,
       listening: !!st.soloListening,
       solo: st.solo ? { idx: st.solo.idx, landed: st.solo.landed.length, out: st.solo.gate.out } : null,
-      passes: (st.passes || []).map((p) => ({ landed: p.landed, total: p.total, complete: p.complete, smoothOpens: p.smoothOpens, jumps: p.jumps, level: p.level })),
+      passes: (st.passes || []).map((p) => ({ landed: p.landed, total: p.total, complete: p.complete, smoothOpens: p.smoothOpens, jumps: p.jumps, level: p.level, unread: p.unread, sparse: p.sparse })),
       planSec: st.plan ? st.plan.endsAt - st.plan.t0 : null,
       bleed: bleed(),
       cue: text("[data-cls-cue]"),
@@ -535,8 +535,15 @@ test.describe("class lesson · M scales (classScale)", () => {
     // As at 60 frames a second: Mi jolted up 80¢ is within 40¢ of Fa and lands it, so Mi and Fa read "closed"
     expect(s.passes[0].jumps, opens).toBeGreaterThanOrEqual(7);
     await expect(page.locator("[data-cs-note]")).toContainText(/saltó al abrir/);
+    // A jump is never written as smooth: Stop writes 0. Under load one opening the frames could not read
+    // at 5 a second is the device's, and leaves the pass with no count (seen once in 20 runs here)
+    const { unread, sparse } = s.passes[0];
+    if (unread > 0) {
+      expect(sparse, `an opening unread on a slow phone left the pass measured: ${opens}`).toBe(true);
+      await expect(page.locator("[data-cs-note]")).toContainText(/dispositivo/);
+    }
     await stopPractice(page);
-    await expect.poll(async () => (await metric(page, "smoothOpens"))?.value).toBe("0");
+    await expect.poll(async () => (await metric(page, "smoothOpens"))?.value, opens).toBe(unread > 0 ? "" : "0");
   });
 
   test("s30 at 5 frames a second: an in-tune mmm-MA with a ±30¢ vibrato reads no jump; no opening is judged and Stop writes no count", async ({ page }) => {

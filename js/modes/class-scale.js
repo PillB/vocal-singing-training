@@ -45,7 +45,9 @@
  * A count the frames chose is never written as the learner's (sparse): on a
  * slow phone (frames over fewSec apart) one s30 opening heard and not read
  * leaves the pass with no count, and under about 3 frames a second
- * (slowStepSec) s29 writes none. Simulated, with up to 1 dB of frame-to-frame
+ * (slowStepSec: the mean of every step between fed frames, a stall of a
+ * second or more too; the time a reference sounds is no step) s29 writes
+ * none. Simulated, with up to 1 dB of frame-to-frame
  * balance noise, a right singer's pass writes 9 or nothing at 2–60 frames a
  * second: s30 at the guide's tempo (an A of 0.65 s) nothing at 4–8 a second
  * (the code before wrote 1–7: review 3) and 9 in 16 passes of 20 at 10; with
@@ -503,6 +505,17 @@
    * voice arrives at the next note, so each note's segment runs from its
    * arrival to the next one's. Returns the gate's event, "tail" or "done".
    */
+  /**
+   * Step 3's frame. While a reference sounds (listening) nothing is fed: the
+   * speaker may be in the microphone. Its time is no frame step either, so
+   * the step across it is not counted (a piano key mid-pass is not the
+   * device stalling). Returns soloFeed's event, or undefined while listening.
+   */
+  function soloStep(solo, s, listening) {
+    if (!listening) return soloFeed(solo, s);
+    if (solo.span) solo.span.last = null;
+    return undefined;
+  }
   function soloFeed(solo, s) {
     if (solo.done) return "done";
     if (s.processed) solo.levelOk = false;
@@ -520,15 +533,15 @@
   }
 
   /**
-   * Every frame of the pass, for its mean step (meanStep): the steps between
-   * frames, but for a pause of a second or more (the starting note played
-   * again mid-pass: no frame is fed while it sounds).
+   * Every frame of the pass, for its mean step (meanStep): every step between
+   * fed frames, a device's stall of a second or more too. The time a
+   * reference sounds is no step: soloStep starts the count again after it.
    */
   function countFrame(span, s) {
     if (!span) return;
     const d = finite(span.last) ? s.t - span.last : null;
     span.last = s.t;
-    if (d != null && d < 1) {
+    if (d != null) {
       span.sum += d;
       span.k += 1;
     }
@@ -918,6 +931,7 @@
     soloHint,
     newSolo,
     soloFeed,
+    soloStep,
     findOpening,
     openingFacts,
     noteFacts,
@@ -1179,13 +1193,11 @@
     if (!pass || pass.finished) return undefined;
     const ps = soundState(st);
     st.soloListening = ps === "wait" || ps === "playing" || K.refSounding();
-    if (!st.soloListening) {
-      const ev = X.soloFeed(pass, sampleOf(frame, now));
-      if (ev === "lock") landed(st, now);
-      if (ev === "done") {
-        finishPass(mode);
-        return "next";
-      }
+    const ev = X.soloStep(pass, sampleOf(frame, now), st.soloListening);
+    if (ev === "lock") landed(st, now);
+    if (ev === "done") {
+      finishPass(mode);
+      return "next";
     }
     aim(mode, frame, pass.idx);
     if (st.viz) {

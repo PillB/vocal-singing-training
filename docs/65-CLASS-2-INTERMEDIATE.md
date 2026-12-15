@@ -1148,8 +1148,11 @@ frame that still holds the last note's A. All are closed or stated here
 - A count the frames chose is never written as the learner's. On a slow
   phone (frames over 55 ms apart) one s30 opening heard and not read
   leaves the pass with no count, and under about 3 frames a second (the
-  pass's mean frame step over 0.32 s; a pause of a second or more, such as
-  the starting note played again, is left out) s29 writes none. With up to 1 dB of
+  pass's mean frame step over 0.32 s, a stall of a second or more counted
+  too; only the time a reference sounds, such as a piano key mid-pass, is
+  left out) s29 writes none. Code review caught the first version leaving
+  out every step of a second or more: on frames 1 to 1.5 s apart it wrote
+  the 1 or 9 notes the frames happened to land. With up to 1 dB of
   frame-to-frame balance noise a right singer's pass writes 9 or nothing
   at 2 to 60 frames a second, simulated: s30 at the guide's tempo (an A of
   0.65 s) nothing at 4 to 8 a second (the reviewed patch wrote 1 to 7) and
@@ -1208,9 +1211,9 @@ frame that still holds the last note's A. All are closed or stated here
     Next or Stop with "no pass of yours was heard", and writes nothing;
   - the vibrato, pitch-noise, short-A and level limits in the header are
     unchanged.
-- Tests: 52 node tests and 19 browser tests, among them s30 at 5 frames a
+- Tests: 53 node tests and 19 browser tests, among them s30 at 5 frames a
   second at the guide's tempo (the device line, "—", no smoothOpens) and
   s29 at 2.9 frames a second (the device line, "—", no scaleNotes). Node
-  mutants CSC40 to CSC55 and browser mutants CSCB11 to CSCB17 cover each new
+  mutants CSC40 to CSC56 and browser mutants CSCB11 to CSCB18 cover each new
   rule; CSC2 and CSC30 follow the edited lines, CSCB9's words now say what
   it does (the openings read "too short to read").

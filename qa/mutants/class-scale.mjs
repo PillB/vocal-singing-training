@@ -76,7 +76,8 @@ export const NODE = [
   ["CSC52 s29 counts what lands on frames too far apart: at 2–3 frames a second a right singer lands 0–9 notes and Stop writes them", FILE, "    out.sparse = meanStep(solo.span) > CFG.slowStepSec;", "    out.sparse = false;", NODE_TEST],
   ["CSC53 s29 withholds only under 2.2 frames a second: at 2.5–3 a right singer's 1–9 notes of 9 are written", FILE, "    slowStepSec: 0.32,", "    slowStepSec: 0.45,", NODE_TEST],
   ["CSC54 a pass on frames too far apart is still measured when it has a count: s29 under 3 frames a second and s30 with openings unread on a slow phone write them", FILE, "    if (!p || !(p.landed > 0) || p.sparse) return false;", "    if (!p || !(p.landed > 0)) return false;", NODE_TEST],
-  ["CSC55 s29's mean frame step counts a pause: a replay of the starting note mid-pass (no frame fed for 1.5 s) at 3.5 frames a second reads 0.36 s, and 9 notes go unwritten", FILE, "    if (d != null && d < 1) {", "    if (d != null) {", NODE_TEST]
+  ["CSC55 s29's mean frame step counts the time a reference sounds: a piano key sounding 3 s mid-pass at 3.5 frames a second reads 0.40 s, and 9 notes go unwritten", FILE, "    if (solo.span) solo.span.last = null;", "    void solo;", NODE_TEST],
+  ["CSC56 s29's mean frame step leaves out every step of a second or more: on frames 1–1.5 s apart it is null, the pass reads as measured, and Stop writes the 1 or 9 notes the frames landed", FILE, "    if (d != null) {\n      span.sum += d;", "    if (d != null && d < 1) {\n      span.sum += d;", NODE_TEST]
 ];
 
 export const BROWSER = [
@@ -96,5 +97,6 @@ export const BROWSER = [
   ["CSCB14 s29 on frames too far apart says nothing of the device: in Chromium at 2.9 frames a second the panel has no device line", FILE, '    return p.sparse\n      ? [L("Este dispositivo', '    return false\n      ? [L("Este dispositivo', SPEC, "s29 under 3 frames a second"],
   ["CSCB15 s29 on frames too far apart shows the notes that landed as a count: in Chromium at 2.9 frames a second the panel reads '2/9'", FILE, 'const notes = p.variant !== "ma" && p.sparse ? "—" : ', 'const notes = false ? "—" : ', SPEC, "s29 under 3 frames a second"],
   ["CSCB16 s29 on frames too far apart reads 'Tu pasada: 2 de 9 notas afinadas' as if measured", FILE, '    if (p.variant !== "ma" && p.sparse) return L("Tu pasada:', '    if (false) return L("Tu pasada:', SPEC, "s29 under 3 frames a second"],
-  ["CSCB17 s29 on frames too far apart writes a measured-looking summary: 'Tú solo: 2 de 9 notas afinadas'", FILE, '    if (p.variant !== "ma" && p.sparse) return L("Tú solo:', '    if (false) return L("Tú solo:', SPEC, "s29 under 3 frames a second"]
+  ["CSCB17 s29 on frames too far apart writes a measured-looking summary: 'Tú solo: 2 de 9 notas afinadas'", FILE, '    if (p.variant !== "ma" && p.sparse) return L("Tú solo:', '    if (false) return L("Tú solo:', SPEC, "s29 under 3 frames a second"],
+  ["CSCB18 step 3 feeds the gate while a reference sounds: the speaker's starting note lands note 1 for a silent learner", FILE, "    if (!listening) return soloFeed(solo, s);", "    return soloFeed(solo, s);", SPEC, "bleed: with the speaker"]
 ];

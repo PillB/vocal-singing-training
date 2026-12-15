@@ -21,9 +21,11 @@ on:
 permissions:
   contents: read
 
+# One group per commit and inputs, never cancelled: a run is evidence someone asked for, and a group per branch
+# let the run for a fix cancel the control run on the commit before it (ledger section 15).
 concurrency:
-  group: flake-repeat-${{ github.ref }}
-  cancel-in-progress: true
+  group: flake-repeat-${{ github.sha }}-${{ inputs.only }}-${{ inputs.repeat }}
+  cancel-in-progress: false
 
 jobs:
   plan:

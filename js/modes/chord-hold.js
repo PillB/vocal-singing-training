@@ -38,6 +38,67 @@
  * sound's pitch; nothing here measures the larynx, the breath or "tonal
  * independence".
  *
+ * The times are wall seconds: each frame counts the time since the one
+ * before, up to the kit's 0.25 s, so a busy phone drawing 5 frames a second
+ * is timed like a desktop at 60. Time nobody watched counts for no one: a
+ * stay's first frame adds at most 1.5 typical frame gaps toward a pull
+ * (after a stall the frame stands for 0.25 s the singer may have spent
+ * anywhere), and a frame after a gap a whole lock fits in (0.3 s) covers
+ * none of the window. Doubt is never "held" either: a stay that is a lock
+ * only with its first frame's whole time is "not heard" (at 60 a second a
+ * 0.1 s long task cut a 0.4 s lock to 0.26–0.29 s, and a wrong singer read
+ * "held"); through a speaker the set-aside run keeps its whole time, so
+ * there the doubt is "can't tell you from the speaker". So a page that
+ * draws in bursts between such stalls (0.2 s at 60 a second, then 0.3 s or
+ * more of nothing) is "not heard", a held note too. Under 4 looks a second
+ * on average the frames cannot time a 0.3 s lock and an entry is "not
+ * heard" as well; frames under 50 ms apart are one look (a page that draws
+ * in pairs, 17 ms then 280 ms apart, looks 3.4 times a second, not 6.7).
+ * The engine's frames at a nominal 4 a second arrive about 0.26 s apart,
+ * so in practice the lesson needs about 4.1 frames a second delivered. An
+ * entry the frames could not follow says so ("this device stalled or read
+ * your voice too few times a second"), not "I didn't hear you".
+ *
+ * What a slow phone cannot tell, measured at 24 frame phases (node tests
+ * "slow-phone limit"; at 60 a second each of these reads right):
+ *   – a stay is timed to one frame: a 0.25 s touch of another tone reads as
+ *     a lock at 25 % of phases at 5 frames a second and 50 % at 6, and a
+ *     0.35 s lock is caught at 75 % at 5 a second (0.5 s always). A lock of
+ *     exactly 0.3 s is on the edge at any rate: 60 a second times it just
+ *     under 0.3 s, 5 a second catches it at half the phases;
+ *   – the ±0.1 s median finds no neighbour under 10 a second, so a vibrato
+ *     wider than ±40 cents is judged frame by frame: ±50 cents held on the
+ *     note reads "off" at 42 % of entries at 5 a second;
+ *   – a 5.5 Hz vibrato sampled 5 or 6 times a second aliases into a slow
+ *     swing the window medians do not average out: under a ±25-cent vibrato
+ *     a true 35-cent drift reads 16 to 56 cents (32 to 38 at 60 a second). It
+ *     is "held" at 27 % of entries at 5 and at 6 a second (4 % at 8, none at
+ *     12), and a right singer 20 cents off is "pulled" at 17–21 %. A vibrato
+ *     at the frame rate itself (6 Hz at 6 a second, 29 % held) is sampled at
+ *     one phase and has no spread to warn of it, so no abstention keyed to
+ *     the frames' spread can catch it. At 6–8 frames a second these were the
+ *     same before frames were counted in wall time; at 5 the old count read
+ *     half the entries "not heard";
+ *   – a phone that paces its frames unevenly is timed as an even one at its
+ *     mean rate, to one frame of the longer gap: at 150 ms then 280 ms
+ *     (4.65 a second) a 0.4 s lock reads "held" at 15 % of phases (7 of 48);
+ *   – at exactly 10 a second the ±0.1 s median's edge falls on the frames,
+ *     and a 0.5 s lock is timed 0.29999… s and reads "held" at 3 of 12
+ *     phases (as before frames were counted in wall time);
+ *   – a long task leaves the length of a stay next to it in doubt: with one
+ *     a second (0.05–0.15 s, at 60 a second, 400 rounds) a 0.25 s touch of
+ *     another tone reads "not heard" in 8 % of rounds and "pulled" in 0.5 %
+ *     (6 % before the stall's time was capped), and a 0.4 s lock "not heard"
+ *     in 7 %, "held" in 5 % (6 % before: the frames next to the stall lose
+ *     their median's neighbours and some of the lock is never seen);
+ *   – a page that draws in pairs (17 ms, then 280 ms apart) looks 3.4 times a
+ *     second: "not heard", a held note too;
+ *   – the shares (voiced, in tune, set aside) weigh each frame by the time
+ *     since the one before: a frame after a long task (0.05–0.15 s at 30 a
+ *     second) weighs that whole gap, where the old count gave it at most
+ *     0.1 s, so an entry on the edge of 60 % in tune can turn either way
+ *     (4 of 600 rounds with one such long task a second, 2 each way).
+ *
  * The speaker. With echo cancellation off, the piano coming out of a speaker
  * reaches the microphone, and a voice plus a piano tone is a mixture a
  * one-pitch detector cannot read: in the browser test a held C3 under the
@@ -87,6 +148,17 @@
     pullCents: 30,
     lockCents: 35,
     lockSec: 0.3,
+    /**
+     * A stay's first frame adds at most 1.5 of its window's typical frame
+     * gaps: the stay began somewhere in the gap before that frame, and after
+     * a stall (0.5 s with no frame at 60 a second) that gap is time nobody
+     * watched. 1.5 is what a stay began before its first frame on average
+     * when one frame was dropped (half the two-frame gap, plus half a frame
+     * for the end a run does not count); beyond that nothing is credited.
+     * Frames after the first add their whole time (both ends seen on the
+     * tone). At an even rate every gap is typical and nothing changes.
+     */
+    firstMax: 1.5,
     /** With the speaker heard, a frame within ±60 cents of your note's pitch class is still yours. */
     ownCents: 60,
     /** More than this share set aside as maybe the speaker: the entry counts neither way. */
@@ -96,8 +168,10 @@
     probeFrames: 20,
     /** Less voice than this share of the window: you were not singing. */
     voicedMin: 0.3,
-    /** Fewer frames than this share of the window (a stalled tab): not heard. */
+    /** Less of the window than this share watched by frames (a stalled tab, a page drawing in bursts): not heard. Under 4 looks a second: not heard either (tooSparse). */
     coverMin: 0.5,
+    /** Frames closer than this (s) are one look at the voice: a page that draws in pairs 17 ms apart looks at half its frame rate. */
+    lookSec: 0.05,
     /** Your own note before the entries needs this much voice to serve as the drift baseline. */
     baseMinSec: 0.4,
     /** A piano tone's sound in the microphone lasts a little past its end. */
@@ -108,7 +182,6 @@
      * pitch heard), while a step onto another note keeps its edges and length.
      */
     smoothSec: 0.1,
-    maxDt: 0.1,
     vel: Object.freeze({ demo: 0.36, double: 0.5, layer: 0.32, cue: 0.42 }),
     voiceGain: 0.13
   });
@@ -268,7 +341,14 @@
     });
   }
 
-  /** Samples { t (s into the plan), midi | null } in time order, smoothed, each with the time since the one before. */
+  /**
+   * Samples { t (s into the plan), midi | null } in time order, smoothed,
+   * each with the wall seconds it stands for (dt): the time since the one
+   * before, up to the kit's FRAME_MAX_SEC (0.25 s), and that time uncapped
+   * (gap). A busy phone draws 5 frames a second; a cap of 0.1 s counted each
+   * of its frames as half the time it stands for, so a learner who sang the
+   * whole round read "not heard" (review RV58).
+   */
   function prepare(samples) {
     const list = (samples || [])
       .filter((s) => s && finite(s.t))
@@ -276,13 +356,37 @@
       .sort((a, b) => a.t - b.t);
     let prev = null;
     return smooth(list).map((s) => {
-      const dt = prev == null ? 0 : clamp(s.t - prev, 0, CFG.maxDt);
+      const dt = S.stepSec(prev, s.t);
+      const gap = prev == null ? 0 : s.t - prev;
       prev = s.t;
-      return { t: s.t, midi: s.midi, dt };
+      return { t: s.t, midi: s.midi, dt, gap };
     });
   }
   function inWindow(list, w) {
     return list.filter((f) => f.t >= w[0] && f.t < w[1]);
+  }
+  /**
+   * A window's frames under 4 looks a second on average (their mean gap over
+   * the kit's FRAME_MAX_SEC, 0.25 s) cannot time a 0.3 s lock: it can fall
+   * between two of them, and the entry would read "held" over a pull it never
+   * saw. Such a window is "not heard". The mean, not each gap: a phone that
+   * paces its frames unevenly (150 ms, then 280 ms) times a stay as well as
+   * an even one at the same rate. A frame under CFG.lookSec after the last
+   * look is part of it (a frame repeated by an audio clock that did not
+   * move, or a page that draws two frames at once and then stalls): it adds
+   * no new look at the voice.
+   */
+  function tooSparse(frames) {
+    let last = -Infinity;
+    // 1 µs for the rounding of summed times
+    const n = frames.filter((f) => (f.t - last >= CFG.lookSec - 1e-6 ? ((last = f.t), true) : false)).length;
+    // 1 µs for the rounding of summed times: frames exactly 0.25 s apart are 4 a second
+    return n < 2 || (frames[frames.length - 1].t - frames[0].t) / (n - 1) > S.FRAME_MAX_SEC + 1e-6;
+  }
+  /** A window's typical frame gap: the median of its frames' gaps, up to the kit's FRAME_MAX_SEC. */
+  function typGap(frames) {
+    const m = S.median(frames.map((f) => f.gap).filter((g) => g > 0));
+    return m == null ? S.FRAME_MAX_SEC : Math.min(m, S.FRAME_MAX_SEC);
   }
   /** The octave you sing in, against your note, from voiced frames (0 when none). */
   function octaveOf(frames, mine) {
@@ -304,18 +408,30 @@
     acc.run = 0;
     acc.runTo = null;
   }
-  /** The longest stay within ±35 cents of one other chord tone. */
-  function lockStep(acc, cn, dt, targets) {
-    const hit = targets.find((x) => Math.abs(cn - x.cents) <= CFG.lockCents);
+  /** What a frame adds to a stay of `run` s: its whole time, or for the stay's first frame at most CFG.firstMax typical gaps. */
+  function stayAdd(run, dt, typ) {
+    return run > 0 ? dt : Math.min(dt, CFG.firstMax * typ);
+  }
+  /**
+   * The longest stay within ±35 cents of one other chord tone, timed two
+   * ways: `run` (lockMax) with the first frame capped, the least the stay
+   * may have lasted, and `runHi` (lockHi) with its whole time, the most. A
+   * pull needs the least to reach 0.3 s; "held" needs the most under it.
+   */
+  function lockStep(acc, cn, dt, o) {
+    const hit = o.lock.find((x) => Math.abs(cn - x.cents) <= CFG.lockCents);
     if (!hit) {
       breakRun(acc);
       return;
     }
     if (acc.runTo !== hit.midi) {
       acc.run = 0;
+      acc.runHi = 0;
       acc.runTo = hit.midi;
     }
-    acc.run += dt;
+    acc.run += stayAdd(acc.run, dt, o.typ);
+    acc.runHi += dt;
+    if (acc.runHi > acc.lockHi) acc.lockHi = acc.runHi;
     if (acc.run > acc.lockMax) {
       acc.lockMax = acc.run;
       acc.lockTo = hit.midi;
@@ -325,7 +441,10 @@
    * A frame set aside as maybe the speaker that sits on another chord tone
    * (in your octave, within the lock band). 0.3 s of them in a row is as
    * likely you sliding onto that voice as the speaker playing it: setting
-   * them aside and judging the rest would credit a pull as "held".
+   * them aside and judging the rest would credit a pull as "held". Each
+   * frame keeps its whole time, the first after a stall too: too long a run
+   * here can only make the entry "can't tell" (counted neither way), never
+   * a wrong verdict, and too short a one let a slide read "held".
    */
   function asideStep(acc, f, o) {
     const cn = finite(f.midi) ? 100 * (f.midi - o.ch.mine) - 1200 * o.k : null;
@@ -333,9 +452,23 @@
     acc.aside = onTone ? acc.aside + f.dt : 0;
     if (acc.aside > acc.asideMax) acc.asideMax = acc.aside;
   }
-  /** One frame of an entry window into its sums. */
+  /**
+   * One frame of an entry window into its sums. `cover` is the window's own
+   * time the frames watched: the first one's time before the window opened
+   * is not the window's (a tab that stopped drawing part-way through is not
+   * credited with it), and a frame after a gap a whole lock fits in (0.3 s
+   * or more) watched none of it: a page that draws in bursts between stalls
+   * (60 a second for 0.2 s, then 0.45 s of nothing) would otherwise read as
+   * two thirds watched with under one third seen, and a lock inside a stall
+   * as "held". The shares the verdict compares (voiced, in tune, set aside,
+   * of the total) keep each frame's whole time: while no gap is over 0.1 s
+   * (20 frames a second and up, no long task) the same sums as before frames
+   * were counted in wall time; a frame after a longer gap weighs all of it,
+   * up to 0.25 s (see the header's slow-phone limits).
+   */
   function addFrame(acc, f, o) {
     acc.total += f.dt;
+    if (f.gap < CFG.lockSec) acc.cover += Math.min(f.dt, f.t - o.from);
     const bleed = o.on && maySpeaker(f.midi, o.ch.mine, soundingAt(o.plan, o.ch, f.t));
     if (bleed) {
       acc.excl += f.dt;
@@ -355,7 +488,7 @@
       return;
     }
     acc.cents.push(cn);
-    lockStep(acc, cn, f.dt, o.lock);
+    lockStep(acc, cn, f.dt, o);
   }
 
   /**
@@ -366,20 +499,35 @@
    */
   function pullOf(acc, o) {
     if (acc.lockMax >= CFG.lockSec) return { how: "lock", toward: acc.lockTo, shift: null };
+    // A median of one frame is that frame (0.2 s at 5 frames a second, maybe a glitch): a shift needs two
+    if (o.base == null || acc.cents.length < 2) return null;
     const med = S.median(acc.cents);
-    if (o.base == null || med == null) return null;
     const shift = med - o.base;
     const dir = Math.sign(o.entered - o.ch.mine);
     return shift * dir >= CFG.pullCents && med * dir > Math.abs(o.base) ? { how: "shift", toward: o.entered, shift } : null;
   }
 
+  /** Too few looks, or too little of the window watched: the frames, not the voice, cannot be judged. */
+  function unwatched(acc, o) {
+    return o.sparse || acc.cover < CFG.coverMin * o.len;
+  }
   function verdict(acc, o, pull) {
-    if (acc.total < CFG.coverMin * o.len) return "silent";
+    if (unwatched(acc, o)) return "silent";
     if (acc.excl > CFG.bleedMax * acc.total || acc.asideMax >= CFG.lockSec) return "bleed";
     const meas = acc.total - acc.excl;
     if (acc.voiced < CFG.voicedMin * meas) return o.sangBefore ? "stopped" : "silent";
     if (pull) return "pulled";
-    return acc.inTune >= CFG.heldShare * meas ? "held" : "off";
+    if (acc.inTune < CFG.heldShare * meas) return "off";
+    // A lock the frames time under 0.3 s only by leaving out the stall before it may be a lock: not heard, never "held"
+    return acc.lockHi >= CFG.lockSec ? "silent" : "held";
+  }
+  /**
+   * A "not heard" the device decided: too few looks, a stall, or a lock it
+   * could not time; not a learner who did not sing (they hear "sing your
+   * note", the device's "close other apps").
+   */
+  function deviceMissed(acc, o, outcome) {
+    return outcome === "silent" && (unwatched(acc, o) || acc.voiced >= CFG.voicedMin * (acc.total - acc.excl));
   }
 
   function entryFacts(acc, o, pull, outcome) {
@@ -387,6 +535,7 @@
     const meas = acc.total - acc.excl;
     return {
       outcome,
+      device: deviceMissed(acc, o, outcome),
       entered: o.entered,
       toward: pull ? pull.toward : null,
       how: pull ? pull.how : null,
@@ -396,13 +545,14 @@
       share: meas > 0 ? acc.inTune / meas : 0,
       excluded: acc.total > 0 ? acc.excl / acc.total : 0,
       lockSec: acc.lockMax,
+      lockHiSec: acc.lockHi,
       asideLockSec: acc.asideMax
     };
   }
 
   /** One entry window: its frames against your note, the voice that entered and the others. */
   function judgeEntry(frames, o) {
-    const acc = { total: 0, excl: 0, voiced: 0, inTune: 0, cents: [], run: 0, runTo: null, lockMax: 0, lockTo: null, aside: 0, asideMax: 0 };
+    const acc = { total: 0, cover: 0, excl: 0, voiced: 0, inTune: 0, cents: [], run: 0, runHi: 0, lockHi: 0, runTo: null, lockMax: 0, lockTo: null, aside: 0, asideMax: 0 };
     frames.forEach((f) => addFrame(acc, f, o));
     const pull = pullOf(acc, o);
     return entryFacts(acc, o, pull, verdict(acc, o, pull));
@@ -412,7 +562,8 @@
    * A step-3 take against its plan. samples: [{ t (s into the plan, latency
    * removed), midi | null }]; `on`: set aside frames that may be the
    * speaker (bleedOn). Returns { base, baseSec, k, bleedOn, entries: [{ outcome,
-   * entered, toward, how, cents, drift, sd, share, excluded, lockSec }] }.
+   * device, entered, toward, how, cents, drift, sd, share, excluded, lockSec,
+   * lockHiSec, asideLockSec }] }.
    */
   function judgeRound(samples, ch, plan, on) {
     const list = prepare(samples);
@@ -421,7 +572,7 @@
     const entries = plan.windows.map((w, j) => {
       const frames = inWindow(list, w);
       const k = base.k != null ? base.k : octaveOf(frames, ch.mine);
-      const o = { ch, plan, on: !!on, k, base: base.cents, sangBefore: base.sec >= CFG.baseMinSec, entered: ch.others[j], lock, len: w[1] - w[0] };
+      const o = { ch, plan, on: !!on, k, base: base.cents, sangBefore: base.sec >= CFG.baseMinSec, entered: ch.others[j], lock, from: w[0], len: w[1] - w[0], sparse: tooSparse(frames), typ: typGap(frames) };
       return judgeEntry(frames, o);
     });
     return { base: base.cents == null ? null : Math.round(base.cents), baseSec: base.sec, k: base.k, bleedOn: !!on, entries };
@@ -465,13 +616,14 @@
    * Why a round measured nothing, for the words after it: "speaker" (the
    * step-1 listen heard it), "unchecked" (entries set aside, but no listen
    * ever checked: with headphones on, "use headphones" would be wrong),
-   * "silent", or null when something was measured.
+   * "frames" (the device could not follow: "sing your note" would blame a
+   * learner who did), "silent", or null when something was measured.
    */
   function abstainWhy(res, probe) {
     if (roundCounts(res).measured) return null;
-    const aside = ((res && res.entries) || []).some((e) => e.outcome === "bleed");
-    if (!aside) return "silent";
-    return probe === "unknown" ? "unchecked" : "speaker";
+    const list = (res && res.entries) || [];
+    if (list.some((e) => e.outcome === "bleed")) return probe === "unknown" ? "unchecked" : "speaker";
+    return list.some((e) => e.device) ? "frames" : "silent";
   }
   /** After a round: "rate" once the fifth's round is done, otherwise "next". */
   function afterRound(ch) {
@@ -589,6 +741,7 @@
   function abstainWords(why) {
     if (why === "speaker") return L("No te distingo del altavoz en esta vuelta: usa auriculares.", "I can't tell you from the speaker this round: use headphones.");
     if (why === "unchecked") return L("No te distingo del piano en esta vuelta. Escucha el paso 1 sin cantar: así la app comprueba si llevas auriculares.", "I can't tell you from the piano this round. Listen to step 1 without singing so the app can check for headphones.");
+    if (why === "frames") return L("Este dispositivo se atascó o midió tu voz muy pocas veces por segundo y no pude seguir esta vuelta: cierra otras apps o pestañas.", "This device stalled or read your voice too few times a second to follow this round: close other apps or tabs.");
     return L("No te oí en esta vuelta: canta tu nota desde la nota de partida.", "I didn't hear you this round: sing your note from the starting note.");
   }
   function resultWords(last) {
@@ -688,7 +841,7 @@
       case "bleed":
         return L(`Entra ${es}: no te distingo del piano`, `${en} enters: can't tell you from the piano`);
       default:
-        return L(`Entra ${es}: no te oí`, `${en} enters: didn't hear you`);
+        return e.device ? L(`Entra ${es}: no pude seguirte`, `${en} enters: couldn't follow you`) : L(`Entra ${es}: no te oí`, `${en} enters: didn't hear you`);
     }
   }
   function entryRow(e) {

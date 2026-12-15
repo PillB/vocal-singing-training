@@ -316,44 +316,60 @@ family that did not succeed), Chromium in 6 shards, `perf-budget`, the event-dri
 
 ### 12. The click spec's control raced WebKit's glide (click-at-rest.spec.js:63, macOS)
 
-Raised by the audit thread from group 6's run on aa61e49 (run 49411918945, safari-layout (1)): the control
-found the press at 20 and the page at rest at 20, where it expects the press inside the glide.
+Round 1, raised by the audit thread from group 6's run on aa61e49 (run 49411918945, safari-layout (1)): the
+control found the press at 20 and the page at rest at 20, where it expects the press inside the glide.
 
 - Root cause, observed: WebKit's smooth scroll runs 1 ms a pixel, at most 200 ms (`ScrollAnimationSmooth.cpp`:
   `animationSpeed` 1000, `maxAnimationDuration` 200 ms). The control's glide was 20 px, so some 20 ms. The run's
   trace has Playwright "scrolling into view" at 6299.2 ms, "done scrolling" at 6312.9 and "performing click
   action" at 6336.7: the press came 37 ms after the scroll began, when the glide was over. Here both engines
   press before the glide's first frame (the press at 0; the first scroll at 7 to 9 px on WebKit, 3 on Chromium).
-  The control raced two durations and lost on a slower Mac. The same trace has the evaluate that starts the
-  settle taking 830 ms: the runner stalled before the click, so the settle was over when Playwright checked it.
-- Fix: the control no longer races. Its page has a 260 px button that settles with its lower edge 200 px below
-  the fold, so the engine's glide is its longest (200 ms on WebKit) and the button stays on screen throughout.
-  If the page's first scroll stops short of where the button rests, the page carries it on from there for 3 s,
-  one instant step a frame (the first step ends the engine's glide, CSSOM View). The control asserts the two
-  facts the helper rests on, each alone: Playwright's own scroll glided (its first step short of 200), and
-  Playwright pressed inside the glide (the unrounded press below 200, the page at rest at 200). Its twin presses
-  the same page with `clickAtRest`: the first scroll lands at 200, nothing to carry, the press at rest.
-- Checked here: the five control-side cases 15 times each on Chromium and WebKit with all four cores held busy,
-  150 of 150; the whole spec 3 times on both engines, 36 of 36.
-- Mutants, the control alone (`--grep`): CL7 takes smooth scrolling off the spec's page and the first assertion
-  goes red (first step 200); CL8 has Playwright wait for its scroll (a hover, then the carry's end, then the
-  click) and the press assertion goes red (press 200) while the glide assertion holds. CL6 turns the twin red too
-  (first step 1 to 3). CL1 to CL8 killed.
-- What the control still needs: one frame painted inside WebKit's 200 ms glide. A runner stalled for those
-  200 ms reads a first step of 200 and fails naming it. Before, a 20 ms glide raced a 37 ms press.
-- Trade-off: the 3 s carry is the page's pace, not the engine's. The control proves the mechanism (Playwright
-  reads the point and presses with no wait for its scroll to end), not that a given runner is slow enough to be
-  hit by it. On WebKit a real 20 px glide is mostly over before the press, so the helper matters most on Chromium
-  and on longer glides (91 px in section 2). The control costs about 4 s a run.
-- Shared paths: the helper and the 20 px page of its own cases are unchanged; `outcome` adds `pressAt`, the
-  unrounded press, and the other cases do not read it.
+  The same trace has the evaluate that starts the settle taking 830 ms: the runner stalls.
+- Round 1 fix: a 200 px glide (WebKit's longest), carried on for 3 s by the page when its first scroll event
+  stopped short, and the control asserted that first step short of 200. It left one condition, written down
+  then: a frame painted inside the 200 ms glide.
+
+Round 2, the same control red in group 6's gate on 16421c5 (run 49435653407, safari-layout (2), job
+152203191228), the only failure of 83: "its first step stopped short", 200 received.
+
+- Root cause, observed: the first scroll event the page saw already read 200. Playwright's scroll ran from
+  5706.4 to 5768.9 ms (62 ms), and the trace's next screencast frame, at 5795.6, shows the page at 200, 89 ms
+  in: the end, not a glide in progress. The 830 ms stall shows again (between "locator resolved" and "attempting
+  click action"). Whether macOS WebKit glided faster than its source says, jumped, or the main thread missed the
+  frames, the trace cannot tell; either way a reading on the main thread cannot prove a glide there. Reproduced
+  here on both engines by stalling the main thread 250 ms in every 280 (the old control red 6 of 6, first step
+  200, the gate's error; Chromium scrolls on its compositor, as macOS WebKit does on its scrolling thread).
+- Fix: the control reads nothing off frames. The page marks its first scroll by how it was asked for: a scroll
+  its script asked for has the behaviour it named, or the stylesheet's; one it did not ask for (Playwright's,
+  sent through the browser's protocol) has the stylesheet's. A smooth one is carried for 3 s from wherever it got
+  to, ending at 200, with a 10 px dip on the way, so the page still moves when the engine's glide was already
+  over. The control asserts Playwright's scroll was smooth, and that the press came before the page came to rest
+  (press time before the carry's end). The twin asserts the helper's scroll was instant and the page at rest
+  before its press. With the stalled main thread: 6 of 6 green.
+- Checked here: the control-side cases 12 times on both engines with all four cores held busy, 96 of 96; the spec
+  twice on both engines, 24 of 24.
+- Mutants, the control alone (`--grep`): CL7 takes smooth scrolling off the page and the control reads an
+  instant scroll; CL8 has Playwright wait for its scroll (a hover, then the carry's end, then the click) and the
+  press comes after the rest. CL6 (the helper's scroll without "instant") turns the twin red: a smooth scroll.
+  CL1 to CL8 killed.
+- What the control no longer shows: that the engine glides. That is the engine's, seen here on Linux (first steps
+  of 3 to 9 px) and in sections 2 and 3 on macOS; the control shows the scroll is asked for smooth and that
+  Playwright does not wait for the page to come to rest, the two facts the helper answers.
+- Trade-off: the 3 s carry is the page's pace, not the engine's; the control proves the mechanism, not that a
+  given runner is slow enough to be hit by it. The page wraps `scrollIntoView`, `scrollTo`, `scroll` and
+  `scrollBy` to know what was asked: a helper that scrolled some other way (`scrollTop =`) would read as the
+  stylesheet's. The control costs about 4 s a run.
+- Shared paths: the helper and the 20 px page of its own cases are unchanged; the press entry gains its time
+  (`pressT`), which the other cases do not read.
 - Source drift, simulated: Playwright waiting for its scroll (CL8) turns the control red and says the helper can
-  go; smooth scrolling gone from the page (CL7) turns it red too.
-- Red team, five passes: a retry's scroll after the first (each instant step ends it); fractional offsets on
-  Chromium (the press is compared unrounded); the button leaving the screen mid-carry (60 px of it show at 0, so
-  Playwright never reads "outside of the viewport" and never retries); the helper punished for a carry it did not
-  start (a first scroll that lands at once is left alone, the twin); a stalled runner (the carry is timed by the
-  clock, not by frames, and the spec waits for its end up to 8 s).
+  go; smooth scrolling gone from the page (CL7) turns it red too; a main thread stalled through the glide (the
+  probe above) no longer does.
+- Red team, five passes: a press before the page saw any scroll (Chromium under the stall: press 2,334 ms, carry
+  from 2,348 ms; still before the rest, and still a press that did not wait); the button leaving the point
+  mid-carry (260 px tall, at most 10 px of dip, and on Linux the carry from the first step on); the helper
+  punished for a carry it did not start (its scroll is asked for instant, the twin); a retry's own scroll (made
+  in Playwright's world, unwrapped, read as the stylesheet's, and only the first scroll is judged); a stalled
+  runner (the carry is timed by the clock, and the spec waits for its end up to 8 s).
 - Aesthetic passes, four: names say what the page does (`carryGlides`, `carried`, `FAR`); one comment for each
   step that is not plain; each assertion message says what it shows; the spec's header points here.
 

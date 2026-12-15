@@ -45,6 +45,9 @@ function jobHeader(yaml, name) {
   return body.split(/\n  [\w-]+:\n/)[0].split(/\n    steps:/)[0];
 }
 
+/** The one condition a required job may carry: a draft PR skips it, and ci-completion is red for the skip. */
+const DRAFT_IF = "if: github.event.pull_request.draft != true";
+
 function wiringProblems(yaml) {
   const problems = [];
   const gate = jobHeader(yaml, "ci-completion");
@@ -54,7 +57,8 @@ function wiringProblems(yaml) {
   for (const name of expected) {
     const header = jobHeader(yaml, name);
     if (!header.trim() || /^    needs:/m.test(header)) problems.push(`${name}: dependency or missing`);
-    if (name !== "sweep-smoke" && /^    if:/m.test(header)) problems.push(`${name}: conditional skip`);
+    const ifs = header.match(/^    if: .*$/gm) || [];
+    if (name !== "sweep-smoke" && ifs.some((line) => line.trim() !== DRAFT_IF)) problems.push(`${name}: conditional skip`);
   }
   return problems;
 }
@@ -66,4 +70,5 @@ test("all PR job families are independently scheduled and audited", () => {
   assert.deepEqual(wiringProblems(yaml.replace("\n  mutation:\n", "\n  mutation:\n    needs: contracts\n")), ["mutation: dependency or missing"]);
   assert.deepEqual(wiringProblems(yaml.replace("needs: [contracts, ", "needs: [")), ["completion dependencies"]);
   assert.deepEqual(wiringProblems(yaml.replace("always() && github.event_name", "github.event_name")), ["completion condition"]);
+  assert.deepEqual(wiringProblems(yaml.replace("  mutation:\n    runs-on: ubuntu-24.04\n", "  mutation:\n    runs-on: ubuntu-24.04\n    if: github.event_name == 'push'\n")), ["mutation: conditional skip"], "any condition but the draft one is a skip");
 });

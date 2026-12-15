@@ -38,7 +38,8 @@ step's timer, a mode's own clock and the app's.
 | [P11. Shared audio context](#p11-shared-audio-context) | `js/piano.js`, `js/practice-engine.js` | `window.VTSharedAudioCtx`, `VTPiano.ctx` | Whether sound and analysis can run at all |
 | [P12. Screen wake lock](#p12-screen-wake-lock) | `js/wake-lock.js` | tab memory | Whether the screen stays on during a take |
 | [P13. Pitch picture run](#p13-pitch-picture-run) | `js/pitch-visualizer.js`, `js/app.js` | tab memory | Whether the pitch highway draws and scores live frames |
-| [P14. Voice use and the rest note](#p14-voice-use-and-the-rest-note) | `js/voice-use.js`, `js/practice-engine.js`, `js/storage.js`, `js/app.js` | tab memory, `vt_voice_use_v1` per profile, local only | When a long stretch of voice earns the rest note |
+| [P14. Unaided pitch check](#p14-unaided-pitch-check) | `js/pitch-check-ui.js`, `js/pitch-check-entry.js`, `js/pitch-check.js`, `js/storage.js`, `js/sync.js` | tab memory (`st.phase`), `vt_pitch_checks_v1` per profile, synced | Which screen of the 3-minute check is open, and which checks are kept |
+| [P15. Voice use and the rest note](#p15-voice-use-and-the-rest-note) | `js/voice-use.js`, `js/practice-engine.js`, `js/storage.js`, `js/app.js` | tab memory, `vt_voice_use_v1` per profile, local only | When a long stretch of voice earns the rest note |
 | [M1. A mode under the take](#m1-a-mode-under-the-take) | `js/app.js`, `js/practice-modes.js` | tab memory (`state.modeInstance`, `practiceGen`) | When a mode is mounted, started and asked for its result |
 | [M2. Mode instance](#m2-mode-instance) | `js/practice-modes.js` | instance memory | What one mode object has been told so far |
 | [M3. Rate ladder](#m3-rate-ladder) | `js/practice-modes.js` | instance memory | Which rung the reader is on, and the minutes it reports |
@@ -704,7 +705,113 @@ stateDiagram-v2
 **Talks to, and the copy it can disagree with.** The engine, the pitch game (M7) and the range adapter (M6), fed in
 the same frame (`js/app.js:4848-4863`). `haltTake` stops it (`js/app.js:5303-5307`).
 
-### P14. Voice use and the rest note
+### P14. Unaided pitch check
+
+**What it is for.** The Chequeo de afinación: 10 single pitches and 6 four-note patterns sung with nothing on screen
+that shows pitch, and the checks it keeps (`js/pitch-check-ui.js`, `js/pitch-check.js`, docs/74). The dialog runs in
+the exercise runtime; the first load carries the record and `js/pitch-check-entry.js`, which writes Historial's line
+and opens the dialog from any `data-pitch-check-open` button, through the app's one wait for the runtime
+(`whenRuntime` in `js/app.js`) when it has not arrived.
+The run is tab memory (`st.phase`, `js/pitch-check-ui.js:45-53`); a finished check is a record in `vt_pitch_checks_v1`, per profile
+and synced as `pitchChecks` (`js/storage.js:24`, `:245`, `:545-551`; `js/sync.js:775`, `:1078`). Checked on
+2026-12-14 against branch `claude/project-thread-ujyu0f` (main eb55f1a, #108's head b1bbf671 and score integrity
+e9ea0c7 merged); every line number here is that branch's.
+
+```mermaid
+stateDiagram-v2
+  state "Closed" as CheckClosed
+  state "Waiting for the runtime, button busy" as CheckFetching
+  state "Intro" as CheckIntro
+  state "Starting, microphone asked" as CheckStarting
+  state "Warm-up, a comfortable uu" as CheckWarm
+  state "Block card, Continuar" as CheckBlock
+  state "Listen, the stimulus plays" as CheckListen
+  state "Answer, the window is open" as CheckAnswer
+  state "Between trials" as CheckBetween
+  state "Paused, tab hidden" as CheckPaused
+  state "Done, the result saved" as CheckDone
+  state "Error, nothing saved" as CheckError
+  [*] --> CheckClosed
+  CheckClosed --> CheckIntro : a data-pitch-check-open button, the runtime has run
+  CheckClosed --> CheckFetching : a tap before the runtime has arrived
+  CheckFetching --> CheckIntro : the runtime ran, no later open asked for
+  CheckFetching --> CheckClosed : a later open, or another page, cancels the wait
+  CheckFetching --> CheckClosed : the fetch failed, or the runtime came without the dialog (a toast says so)
+  CheckIntro --> CheckStarting : Start
+  CheckStarting --> CheckWarm : microphone on
+  CheckStarting --> CheckError : microphone refused or busy
+  CheckWarm --> CheckBlock : 1.5 s sung and a short quiet, or 7 s
+  CheckBlock --> CheckListen : Continuar
+  CheckListen --> CheckAnswer : the stimulus ended, plus the gap
+  CheckListen --> CheckError : the sound could not play
+  CheckAnswer --> CheckBetween : sung then quiet, or the time-out
+  CheckBetween --> CheckListen : next trial of the same kind
+  CheckBetween --> CheckBlock : next trial of another kind
+  CheckBetween --> CheckDone : the last trial
+  CheckWarm --> CheckPaused : tab hidden
+  CheckListen --> CheckPaused : tab hidden
+  CheckAnswer --> CheckPaused : tab hidden
+  CheckBetween --> CheckPaused : tab hidden
+  CheckPaused --> CheckWarm : Resume in the warm-up
+  CheckPaused --> CheckListen : Resume, the trial again
+  CheckError --> CheckIntro : Try again
+  CheckDone --> CheckClosed : Done
+  note right of CheckAnswer
+    Memory only, per tab (st.phase).
+    Close or Escape from any state goes to Closed
+    and keeps nothing; only Done saves.
+  end note
+```
+
+```mermaid
+stateDiagram-v2
+  direction LR
+  state "No check kept" as ChecksNone
+  state "One to twelve checks, the baseline among them" as ChecksSome
+  [*] --> ChecksNone
+  ChecksNone --> ChecksSome : a check reaches Done
+  ChecksSome --> ChecksSome : another check; past 12 the oldest after the baseline goes
+  ChecksSome --> ChecksSome : a sync, both devices' checks by id
+  ChecksSome --> ChecksNone : profile deleted, or a handover puts practice aside
+  note right of ChecksSome
+    Per profile, synced as pitchChecks.
+    A check with under 60 % of its notes measured
+    is kept with no outcome, never a number.
+  end note
+```
+
+**Invariants.**
+- Only `finish` saves, through `save`, which keeps the record `makeRecord` wrote and trims with `tidy` (at most 12,
+  the oldest check with an outcome kept as the baseline; `js/pitch-check-ui.js:321-334`,
+  `js/pitch-check.js:670-694`). `close`, from any state, keeps nothing and gives the microphone back
+  (`js/pitch-check-ui.js:663-673`); `fail` saves nothing (`:336-341`). Holds (`tests/pitch-check.spec.js`, "closing
+  the check before the end keeps nothing", "a refused microphone").
+- Nothing on screen shows pitch, cents, a direction or a note name while the check runs (Warm-up to Between): a
+  frame-by-frame watch fails on any such text or a canvas (`tests/pitch-check.spec.js`, mutant PU1).
+- `pause` on `visibilitychange` to hidden stops the sound and drops the trial's readings; `resume` runs the trial
+  again from its stimulus (`js/pitch-check-ui.js:609-633`, `:676-678`). A hidden tab never scores an answer.
+- Try again after an error returns the run to Intro, the screen and `st.phase` together (`js/pitch-check-ui.js:569-572`, mutant PU16).
+- Each note is measured from its own readings, never the target (`measureNote`, `js/pitch-check.js:215`); a note
+  with no reading is kept as "no medido" with its reason, never as a miss.
+- A tap before the runtime has arrived marks its button busy and opens the check once the runtime has run, through
+  the app's one wait (`open` in `js/pitch-check-entry.js` hands `show` to `whenRuntime` in `js/app.js`, the wait the
+  exercise, the voice-type finder and the report form share): the last open asked for wins, another page cancels it,
+  and a failed or stale fetch says so in the check's words, as does a runtime without the dialog (`show`); the busy
+  mark goes when the wait ends (mutants PU17 to PU20). Without it the check's buttons were dead until the runtime
+  came, and for a Save-Data visitor until an exercise opened.
+- `outcome` and `advice` are the only learning numbers in the app (`js/pitch-check.js:701`, `:736`): the Historial
+  card (`paint` in `js/pitch-check-entry.js`, in the first load), the score card's line (`scoreLine`, read by `pitchCheckLine` in `js/app.js:7421`) and the Pro
+  tip (`checkFocus`, `js/value-pulse.js:443`) read them; `paintPitchCheckEntry` (`js/app.js:9844`) draws the card on
+  each progress redraw.
+
+**Talks to, and the copy it can disagree with.** The practice engine's microphone (P1) and the piano (M8), which
+the check uses the way a take does and gives back on every exit. `getPitchChecks` and `setPitchChecks` read and
+write the active profile's key; `deleteProfile` removes it, and `clearProfileData`, which a sync handover uses to put
+practice aside, clears it with the practice, so another account's checks never stay on this device. The account's
+copy is merged by id (`normalizeCheck`, `mergeChecks`, `js/sync.js:739-758`) and trimmed the same way, so two devices
+that each kept 12 agree on one list.
+
+### P15. Voice use and the rest note
 
 **What it is for.** It adds up the time the engine hears a voice (a frame that is `sounding` with a `rawFreq`, at
 most 100 ms a frame) per local day and per stretch, and tells the learner once a stretch holds 15 voiced minutes
@@ -1036,14 +1143,18 @@ stateDiagram-v2
   state "Listen, gameHold, 1.8 s" as Listen
   state "Sing, game counts the voice" as Sing
   state "Locked, next note plays 4 s" as Locked
+  state "TimedOut, kept as sung, not cleared" as TimedOut
   state "RoundDone, Otra ronda" as RoundDone
   state "Review, patches from the gate" as Review
   [*] --> NoChallenge
   NoChallenge --> Listen : take starts, eight notes drawn
   Listen --> Sing : 1.8 s passed, note may still ring
   Sing --> Locked : 800 ms within 35 cents, any source
+  Sing --> TimedOut : 5 s from the first sung frame, no lock
   Locked --> Listen : next note aimed
   Locked --> RoundDone : eighth note locked
+  TimedOut --> Listen : next note aimed
+  TimedOut --> RoundDone : eighth note
   Listen --> Review : Stop
   Sing --> Review : Stop
   RoundDone --> Review : Stop
@@ -1060,6 +1171,11 @@ stateDiagram-v2
 `js/pitch-visualizer.js:1408-1410` claim. Broken: the window is a fixed 1.8 s (`js/practice-modes.js:6033`,
 `:6200-6206`) against a 4 s sustained note that holds until 3.55 s (`js/app.js:4377-4380`, `js/piano.js:357-365`).
 See SM-MOD-03.
+
+A note the learner sings for 5 s without locking times out (`timeOutChallengeNote`, `js/pitch-game.js:249`): the game
+moves on without a ✓ or a lock's credit, and the note is kept with the take as it was sung, raw cents measured
+without the target (docs/74 section 6). A learner who stops singing is never timed out; the clock starts at the
+note's first sung frame.
 
 **Talks to, and the copy it can disagree with.** `VTPiano.playRefPitch` and the engine's frames, taken with echo
 cancellation off (`js/practice-engine.js:376`). The piano's own `isSounding()` (`js/piano.js:652-658`) knows the

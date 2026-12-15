@@ -1,6 +1,7 @@
 /**
  * A practice engine in a vm, with fakes complete enough to reach its logic.
- * getUserMedia waits until the test answers each prompt (prompts[i].grant()),
+ * getUserMedia waits until the test answers each prompt (prompts[i].grant(),
+ * optionally with the track's settings, or prompts[i].refuse(errorName)),
  * the audio clock runs with the page clock, and every node records whether it
  * is still connected. Shared by the engine's node tests; not a test itself.
  */
@@ -71,11 +72,20 @@ export function engineEnv({ clock = performance, timers = null, signal = null, o
   let asked = 0;
   const navigator = {
     mediaDevices: {
-      getUserMedia() {
+      getUserMedia(constraints) {
         asked++;
-        return new Promise((resolve) => {
+        return new Promise((resolve, reject) => {
           const t = track();
-          prompts.push({ track: t, grant: () => resolve(streamOf(t)) });
+          prompts.push({
+            track: t,
+            constraints,
+            grant: (settings = null) => {
+              // What the browser says it did with the request (MediaStreamTrack.getSettings)
+              if (settings) t.getSettings = () => ({ ...settings });
+              resolve(streamOf(t));
+            },
+            refuse: (name) => reject(Object.assign(new Error(name), { name }))
+          });
         });
       }
     }
@@ -83,7 +93,7 @@ export function engineEnv({ clock = performance, timers = null, signal = null, o
   const ctx = {
     window: win, navigator, AudioContext: FakeContext, performance: clock, Float32Array, Uint8Array,
     setTimeout: timers?.setTimeout || setTimeout, clearTimeout: timers?.clearTimeout || clearTimeout,
-    console: { ...console, warn() {} }, requestAnimationFrame: () => 1, cancelAnimationFrame() {}
+    console: { ...console, warn() {}, info() {} }, requestAnimationFrame: () => 1, cancelAnimationFrame() {}
   };
   runInNewContext(pitchSource, ctx);
   runInNewContext(engineSource, ctx);

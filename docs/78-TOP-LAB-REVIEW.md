@@ -18,7 +18,7 @@ rests on; anything not run is marked **not verified**.
 | An accessibility lab | Can a learner who cannot see the stage practise pitch? | Live words exist for screen readers (`js/practice-modes.js`, `aria-live`), axe in CI is in PR #104. Whether a blind singer can follow a pitch target while singing has not been tried with one. | **Not verified**; recommended study (§5) |
 | A safety / honesty lab | Are claims calibrated, and are medical lines kept? | Copy gate, hoarseness escalation test (four weeks, AAO-HNS 2018), no efficacy claims on the landing pages (searched 2026-12-15). | Holds |
 
-## 2. What the open pull requests already cover
+## 2. What other pull requests cover (merged on 2026-12-15 or still open)
 
 Score numbers (#111), noisy rooms (#108, #113), the unaided pitch check (#112), sync merges (#109), the voice finder
 in rough recordings (#110), first load (#106), first run and storage durability (#104), slow-phone timing (#103),
@@ -51,7 +51,7 @@ next 1.5-second pause or at Stop, in a toast and on the take's card:
 > El micrófono ha oído tu voz unos 15 minutos desde tu última pausa larga. Unos minutos en silencio ayudan a que
 > se recupere. Si la sientes cansada o tensa, termina por hoy.
 
-It never stops a take and names no limit. State machine: [P14 in the atlas](state-machines/practice-and-modes.md).
+It never stops a take and names no limit. State machine: [P15 in the atlas](state-machines/practice-and-modes.md).
 
 **Trade-offs, all of them.**
 - *Threshold is a heuristic.* 15 voiced minutes is under a cited estimate, not a validated limit; a trained

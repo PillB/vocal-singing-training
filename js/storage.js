@@ -19,6 +19,9 @@
     // loop's own memory — surprises found, milestones marked (js/daily-loop.js).
     days: "vt_days_v1",
     loop: "vt_loop_v1",
+    // The unaided pitch check's own records (js/pitch-check.js): the one
+    // learning outcome, kept apart from the practice takes.
+    pitchChecks: "vt_pitch_checks_v1",
     // "Descubre tu voz" (js/voice-finder.js): the last five provisional
     // results, kept on this device only, never synced.
     voiceType: "vt_voice_type_v1",
@@ -80,6 +83,18 @@
     unsavedAnnounced = true;
     try {
       global.dispatchEvent(new CustomEvent("vt:storage-unsaved"));
+    } catch {
+      /* no events */
+    }
+  }
+
+  /**
+   * Something the learner would not want to lose was just stored: js/keep-progress.js asks the browser to keep
+   * the site's storage on the first one of a visit (navigator.storage.persist()), never on load.
+   */
+  function noteSaved(kind) {
+    try {
+      global.dispatchEvent(new CustomEvent("vt:saved", { detail: { kind } }));
     } catch {
       /* no events */
     }
@@ -201,13 +216,71 @@
     };
     if (prev) entry.updatedAt = now;
     if (result.auto) entry.auto = true;
+    keepPitch(entry, result.pitchNotes, prev);
     // A rated take says who gave each 1–5 rating (js/app.js takeRatedBy): the
     // learner, a one-tap answer or one of the microphone's estimators. A
     // slider left at the form's 3 is not listed; a take without the field was
     // saved before it was kept, and the coach does not rank it.
     if (result.ratedBy && typeof result.ratedBy === "object") entry.ratedBy = ratedByOf(result.ratedBy);
-    return entry;
+    return Object.assign(entry, ratingFields(result, entry.score));
   }
+
+  /** History keeps the notes of this many of an exercise's newest takes (about 1 KB each). */
+  const PITCH_TAKES = 10;
+
+  /**
+   * A pitch take's notes as sung, kept with the take: n notes in all, the
+   * first 64 of them as [target MIDI, raw cents | null, flags]
+   * (js/pitch-check.js packNotes, unpackNotes), or null when none.
+   */
+  function pitchOf(rows) {
+    if (!Array.isArray(rows) || !rows.length) return null;
+    return { v: 1, n: rows.length, notes: rows.slice(0, 64) };
+  }
+
+  /** A pitch take keeps its notes as sung; an edit of the take keeps the ones it had. */
+  function keepPitch(entry, rows, prev) {
+    const pitch = pitchOf(rows) || (prev && prev.pitch);
+    if (pitch) entry.pitch = pitch;
+  }
+
+  /**
+   * What a synced bag writes, in this order: its field, its key and, for a
+   * list, how many entries it keeps (an object field has no limit).
+   */
+  const SYNC_FIELDS = [
+    ["progress", LS.progress],
+    ["weekPlan", LS.weekPlan],
+    ["reviews", LS.reviews, 40],
+    ["holdLogs", LS.holdLogs, 100],
+    ["goals", LS.goals],
+    ["achievements", LS.achievements],
+    ["days", LS.days],
+    ["loop", LS.loop],
+    ["pitchChecks", LS.pitchChecks, 24]
+  ];
+
+  /** A bag field as it is written: a list cut to `max`, an object as it is, anything else undefined (not written). */
+  function syncValue(v, max) {
+    if (max) return Array.isArray(v) ? v.slice(0, max) : undefined;
+    return v && typeof v === "object" ? v : undefined;
+  }
+
+  /**
+   * What a rated take keeps about its rating besides who gave each value
+   * (gap 6): the one-tap answer, scored as a row of its own, and `rated` for a
+   * take the learner rated with nothing scored ("—"), which is not an
+   * automatic credit, the other take with no score (sync's day rebuild reads it).
+   */
+  function ratingFields(result, score) {
+    const out = {};
+    if (!result.auto && score === null && result.rated) out.rated = true;
+    if (ONE_TAP.includes(result.feel)) out.feel = result.feel;
+    return out;
+  }
+
+  /** The one-tap answers a take can keep. */
+  const ONE_TAP = ["easy", "ok", "hard"];
 
   const Storage = {
     MAX_PROFILES_FREE,
@@ -316,6 +389,7 @@
         remove(`vt_prof_${id}_${LS.achievements}`);
         remove(`vt_prof_${id}_${LS.days}`);
         remove(`vt_prof_${id}_${LS.loop}`);
+        remove(`vt_prof_${id}_${LS.pitchChecks}`);
         remove(`vt_prof_${id}_${LS.voiceType}`);
         remove(`vt_prof_${id}_${LS.voiceUse}`);
       } catch {
@@ -364,7 +438,7 @@
     clearProfileData(profileId) {
       const id = profileId || this.getActiveProfileId();
       try {
-        [LS.progress, LS.holdLogs, LS.weekPlan, LS.reviews, LS.goals, LS.achievements, LS.days, LS.loop].forEach(
+        [LS.progress, LS.holdLogs, LS.weekPlan, LS.reviews, LS.goals, LS.achievements, LS.days, LS.loop, LS.pitchChecks].forEach(
           (base) => localStorage.removeItem(scopedKey(base, id))
         );
       } catch {
@@ -408,9 +482,16 @@
         row.completedCount += 1;
       }
       row.history = row.history.slice(0, 50);
+      // Older takes keep their score and minutes; their notes go, so a profile stays small to sync
+      row.history.slice(PITCH_TAKES).forEach((h) => {
+        if (h && h.pitch) delete h.pitch;
+      });
       if (entry.score != null) row.lastScore = entry.score;
+      // A take re-rated to "not scored" is not the last score any more
+      else if (prev && row.lastScore === prev.score) row.lastScore = row.history.find((h) => h && h.score != null)?.score ?? null;
       if (!row.lastAt || entry.at > row.lastAt) row.lastAt = entry.at;
       writeSynced(LS.progress, all);
+      noteSaved("take");
       return entry;
     },
     getSession() {
@@ -475,6 +556,15 @@
     },
     setDays(bag) {
       writeSynced(LS.days, bag);
+    },
+
+    /** The pitch check's records, newest first; shape owned by js/pitch-check.js. */
+    getPitchChecks() {
+      const list = read(scopedKey(LS.pitchChecks), []);
+      return Array.isArray(list) ? list : [];
+    },
+    setPitchChecks(list) {
+      writeSynced(LS.pitchChecks, Array.isArray(list) ? list : []);
     },
 
     /** Daily-loop memory; shape owned by js/daily-loop.js. */
@@ -551,7 +641,8 @@
         goals: read(key(LS.goals), null),
         achievements: read(key(LS.achievements), {}),
         days: read(key(LS.days), null),
-        loop: read(key(LS.loop), null)
+        loop: read(key(LS.loop), null),
+        pitchChecks: read(key(LS.pitchChecks), [])
       };
     },
 
@@ -568,20 +659,10 @@
     writeSyncBag(bag, profileId) {
       if (!bag || typeof bag !== "object") return { ok: false };
       const key = (base) => scopedKey(base, profileId || this.getActiveProfileId());
-      if (bag.progress && typeof bag.progress === "object") {
-        write(key(LS.progress), bag.progress);
-      }
-      if (bag.weekPlan && typeof bag.weekPlan === "object") {
-        write(key(LS.weekPlan), bag.weekPlan);
-      }
-      if (Array.isArray(bag.reviews)) write(key(LS.reviews), bag.reviews.slice(0, 40));
-      if (Array.isArray(bag.holdLogs)) write(key(LS.holdLogs), bag.holdLogs.slice(0, 100));
-      if (bag.goals && typeof bag.goals === "object") write(key(LS.goals), bag.goals);
-      if (bag.achievements && typeof bag.achievements === "object") {
-        write(key(LS.achievements), bag.achievements);
-      }
-      if (bag.days && typeof bag.days === "object") write(key(LS.days), bag.days);
-      if (bag.loop && typeof bag.loop === "object") write(key(LS.loop), bag.loop);
+      SYNC_FIELDS.forEach(([field, base, max]) => {
+        const v = syncValue(bag[field], max);
+        if (v !== undefined) write(key(base), v);
+      });
       return { ok: true };
     },
 
@@ -624,10 +705,24 @@
       return new Promise((resolve, reject) => {
         const tx = db.transaction(DB_STORE, "readwrite");
         tx.objectStore(DB_STORE).put(record);
-        tx.oncomplete = () =>
+        tx.oncomplete = () => {
+          noteSaved("recording");
           resolve({ id, createdAt: record.createdAt, size: record.size, exerciseId, label: record.label, profileId: record.profileId });
+        };
         tx.onerror = () => reject(tx.error);
       });
+    },
+
+    /**
+     * Whether the active profile has anything saved: a take in its history, or a kept recording. Read by
+     * js/keep-progress.js (Safari's 7-day notice is for a learner with something to lose), which so never
+     * reads a take itself.
+     * @returns {Promise<boolean>}
+     */
+    async hasSavedPractice() {
+      const rows = Object.values(this.getProgress() || {});
+      if (rows.some((r) => r && Array.isArray(r.history) && r.history.length)) return true;
+      return (await this.listRecordings()).length > 0;
     },
 
     /**

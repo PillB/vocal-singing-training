@@ -1,5 +1,26 @@
 # Release ledger — 2026-11-26
 
+## Unaided pitch check and uncensored pitch notes — 2026-12-07
+
+Branch `claude/project-thread-ujyu0f` (thread 7 of the 2026-12-07 plan), from
+main `1421c88`, merged with `a0510fe` and with `eb55f1a` (2026-12-14: #76's
+bundles, the new detector). Design record: [docs/74](74-PITCH-CHECK.md). Not
+deployed; the PR joins the merge train (group 5).
+
+| Field | Entry |
+| --- | --- |
+| Screen / mode | Historial card and dialog "Chequeo de afinación" (new); s9 pitchMatch, s10/s16 scaleSteps, s7 humTargets; score card of pitch exercises; Pro tip. |
+| Evidence | s9/s10 with a synthetic singer 45–100 c off: on main no note locked, the take stored no pitch number and s9 waited on note 3 for ever (browser test red on main for that reason, mutant PU4). |
+| Impact | The app could not show that anyone sings more in tune (critic gap 9); the learners most off pitch were invisible in their own data. |
+| Root cause | The only stored pitch number was the gate's in-band median, which exists only for notes that lock inside ±35–40 c; every learning claim came from take scores sung with feedback on screen. Shared path: every mode on `NoteGate` + "advance on lock". |
+| Fix | A 3-minute SSAP-style check with no feedback (5 voice-model + 5 piano single pitches, 6 four-note patterns), target-blind per-note measurement, abstention, MDC-gated comparison, packed records (about 2 KB, 12 + baseline). s9/scales: a 5 s time-out from the first sung frame and every note stored as raw cents. The check alone drives the pitch score card's arrow and the Pro tip. After main's bundles: the record and its door (`js/pitch-check-entry.js`) in the first load, the dialog in the exercise runtime, fetched on a tap that comes before it through the app's one wait for the runtime (`whenRuntime`), with its own words (first load +6.4 KB gzip; on the merge of #108 and score integrity e9ea0c7, 3374–3384 ms ready against the tip's 3333–3358 ms on one machine, budget 3500). |
+| Rejected routes | (a) Widen the gates to ±100 c: still a gate, still the target as a prior, and practice locks would mean nothing. (b) Score learning from take scores with a threshold: those takes are sung with help on screen. (c) Store traces: 40× the size for no outcome gain. |
+| Failed hypotheses | Median of the central half (the SSAP's): up to 4.5 c vibrato bias on synthetic voices; replaced by the trimmed mean (1.7 c). Time split of patterns for three notes sung as four: shifted notes; now only segments long enough for two notes split. A check test failed under load ("short, 238 ms voiced"); raising the core's per-sample cap (100 → 200 ms) did not reach it, because the engine's `dtMs` already stops at 50 ms; the wall time (`wallDtMs`) did. Red-team: a 100 ms scoop into each note became a note of its own (one note stored 273 c off); glides under 250 ms now join the note they lead into. A ±50–100 c vibrato split notes on the raw line (up to 607 c off); steps are now found on a 180 ms running median, and three rules that changed no result were removed. On main's detector: a ±100 c vibrato read 6.3 c off a single note against a 6 c bound that had passed by phase (a plain mean leaks up to 9 c), fixed with a Hann-tapered mean (1.3 c at 8 phases); a note held half on each of two pitches was stored 6000 c off, fixed; the long-scoop test no longer reached the rule PK29 guards (the detector reads into the gaps between notes), given the trial that does. |
+| Tests | tests/node/pitch-check.test.mjs (17), tests/node/pitch-check-robust.test.mjs (5: slow phones, scoops, vibrato at four phases), tests/node/pitch-check-focus.test.mjs (3), tests/pitch-check.spec.js (8, two with the device slowed to 14 and 7 frames a second, one with the runtime held, refused and served without the dialog), tests/pitch-notes.spec.js (2), the state-machine atlas (P14, M7): Chromium 1243 headless (Playwright 1.61.1), Node 22. `npm run test:core` 3450 pass, 0 fail on the merge of #108 and score integrity; first-load budget pass. |
+| Negative controls | 28 Node mutants (PK1–PK31; PK23, PK24 and PK28 retired with the rules they guarded) and 20 browser mutants (PU1–PU20) in `qa/mutants/pitch-check.mjs`, all killed locally on main eb55f1a merged and again on the merge of #108 and score integrity e9ea0c7; sets `pitchcheck` (node-mutation job) and `pitchcheckui` (mutation matrix). |
+| Trade-offs | docs/74 section 8: shortened SSAP, synthetic voice model, synthetic (provisional) MDC95 18 c (retest 17.5 c on main's detector), mean instead of median and tapered on single notes, abstention over imputation, processed input recorded not refused, bleed flagged not cleaned, 5 s time-out, retest familiarity, slow devices (under 11 readings a second) abstain, the dialog off the first load (an early tap waits for the runtime). |
+| Remaining gate | Validity and the real MDC need Pablo's pilot (docs/74 section 10). Real microphones, phones and rooms untested; known limits stated in docs/74 section 3: scoops of 250–300 ms and a fast ±100 c vibrato over a one-semitone step can move a pattern note to a neighbour's target. The CI rate for `pitchcheck` is a local estimate until its first job is timed. |
+
 ## 2026-12-07 — The voice-type finder learns from people a teacher placed
 
 Source: branch `claude/project-thread-nai3o7` on merge group 3's tip (`82d3807`,
@@ -1916,6 +1937,670 @@ Verified three claims of the Workers/D1 audit against the code. All three held. 
 
 Pablo asked that learner copy follow the writing rules and avoid AI-writing giveaways (staccato runs, "not X but Y"). AGENTS.md gains a "Learner copy" section (agent.md points to it), and `qa/check-copy-style.mjs` parses the copy files with espree and flags the contrast frame (EN and ES), "it's not about" and runs of three or more sentences of at most three words. The 97 existing hits are listed in `qa/copy-style-baseline.json`, which only shrinks. Trade-offs: pattern matching misses the rule-of-three list, intensifiers and headline wording, which the AGENTS.md rule leaves to review; "X, no Y" in Spanish is flagged only with an article after "no", so "sin tarjeta, no hace falta cuenta" (absence) is not taken for a contrast; a legitimate contrast in new copy has to be reworded. Tests: `tests/node/copy-style.test.mjs` (each shape and its near miss, staccato boundary, parser skips comments, repository against baseline, planted and fixed controls). Mutants COPY1–COPY4 killed.
 
+## 2026-12-07 — Honest microphone scoring in a real room
+
+[docs/75](75-MIC-HONESTY-IN-NOISE.md) has the root causes, the routes
+compared, the measurements and the five red-team passes. Root cause: no
+part of the take could tell the app's own piano, heard through the
+speaker, from the learner. In the chord loop (s2) a learner who sang
+nothing had 31.9 % of frames credited and 5 of 6 notes landed and saved,
+with the piano 20 dB under a −30 dBFS voice (red on main, green here). A
+second cause: loudness scores were read from input that the browser had
+processed (`echoCancellation: "all"`, Safari's `true`, `voiceIsolation`,
+the bare `{ audio: true }` fallback). A third: the 8 kHz Bluetooth path
+reaches the page at 48 kHz and passed the old `sr < 16000` guard.
+
+Fix: a 1 s check at session volume before any loop under a live mic. Every
+loop plays in turns until that check passes, and the piano's frames are
+taken out of the mode, the highway and the hold history. The engine says
+which request the browser answered and whether the input is processed;
+loudness modes then drop their level scores, and pitch and timing are kept.
+A narrowband probe (4.5–7 vs 2–3.4 kHz over the frames with sound under
+the call edge, plus a band-edge notch) replaces the guard. It separates all
+40 Vocadito excerpts with 3.8–28.8 dB margins; the result is committed and
+held by a CI test. The change also adds the
+'Prepara tu espacio' guide, the iPhone "can you hear the piano?" card, and
+a copy test against "sube el volumen".
+
+Shared-path regressions found and fixed on the way:
+- The cockpit's chord layout ignored the turns. It is now laid out with
+  them, and the chord sounding as the loop goes into turns is picked up
+  again (node `chord-turns`; both browser mutants for this had survived,
+  because a voice that follows the app's target lands whatever the layout
+  says).
+- An s2 assertion read a longest-hold field that s2 does not have, so the
+  test could not fail. It now reads the hold history, with a wired control.
+- The wired-earphone share bound sat at its own ceiling: 1 s held of each
+  3 s chord is about 30 %, and one run read 29.9 %. The bound is now 15 %,
+  still seven times the silent bound.
+- Seven older mutants (M110, L64, PX2, MK72, MK76–78) anchored on code this
+  change refactored. They are re-anchored, and each was run again and
+  killed.
+- Six focused browser tests that pass on main failed here, each for a
+  reason in this change: a loop now starts after the check. The voice helper
+  now sings once the take is live, and the hot-apply test waits for the
+  loop. Options chosen during the check were dropped; the loop now reads
+  them after it (NGU6). The resonance voice fixture was darker than an 8 kHz
+  call; it gets aspiration inside the 40 singers' range, and the test checks
+  the band. The guide under the stage pushed the rating off screen and was
+  focusable under the sticky stage; it moved into "Pasos y consejos" (NGU7).
+
+Source drift, observed: #67 (class lessons) merged first. Merging it
+turned 13 of its 95 browser tests and two formant-validation tests red,
+all from this change; all pass on main:
+- The formant reader's text is hashed by docs/72's validation. This branch
+  had split it into helpers to take the band. The validated text is back,
+  byte for byte, behind a band wrapper (NG13 re-anchored).
+- The lessons' sung demo moved the piano's soundingUntil by hand, which
+  isSounding here no longer reads alone. The piano has markSounding now,
+  and the kit uses it (NG29).
+- The probe took the lessons' M hum and a speaker's steady tone for a call
+  microphone: measured against the whole voice, a dark sound's empty top
+  looks cut. It now reads only frames with sound under the edge and
+  measures the top against that band. Re-measured on Vocadito, all 40
+  still separate (NG30, NG31). The vowel lesson's fixture shares the
+  resonance voice's breath noise.
+Then #76 (bundles) and later main: noise-guard.js is in the core bundle
+after practice-engine.js, and the noise mutants have their own CI job (in
+the contracts step they took its estimate to 12.8 of 25 minutes). One
+twang test failed 3 runs in 13 here and none in 24 on main: four lessons
+stop the piano on Next only while isSounding says it plays, and the
+note-by-note answer this branch had given it said "silent" in a gap of a
+demo, so the rest played into the next step. isSounding is main's again;
+the bleed check asks a new soundsNow (NG32, NG33). Fixed, 16 of 16.
+Then the score-integrity thread merged #108 and ab-events' "first_win is
+sent at all" failed. Observed root cause: Start awaited the loop's sound,
+which now awaited the 1.7 s check, so the take went live only after it.
+Tests that time a take from Start on the page's clock jumped the clock
+during the check, or never saw the take go live. Front-run before the fix:
+42 more tests in 6 specs failed the same way, all passing on fdb367a. My
+focused set had not run those specs, which is how it reached a merge. The
+take goes live at Start again; the check runs inside it (its frames were
+already taken out), and the loop, a loop hot-applied then, or a ▶ pass
+waits for it (NGU11 to NGU13; NGU6, MK79 and MK83 re-anchored). The
+iPhone question, asked as the take goes live, would have opened over the
+check's "silence" note; it waits for the check now (NGU14). Codex, on
+#111, found the pitch picture still scored the piano: frames handed to it
+with no pitch made it ask the engine for its own reading (7.7 s of 16
+voiced on s2 with nobody singing). The take now tells it which frames it
+took out (NGU15, NGU16). Asked by the merge train: a voice sung through
+the check in a noisy room holds nothing as the verdict lands (the picture
+0 ms voiced; 1613 ms with NGU17, the check's frames let through).
+#104's CI found the room's note over the sound-paused banner, its text over
+"Restore sound" (three safari-mobile-recovery tests that pass on main); the
+note and the iPhone card now wait under the banner (NGU18).
+marketing-claims' fake microphone now keeps the check's silence, and its
+`hears` waits for the check before it asserts the loop.
+The full Chromium run on that fix (668c490): 2850 passed, 14 skipped, 9
+failed. Three were the banner. One (rt2-p2-privacy-recipients:105) fails
+the same way on fdb367a and passes with #82's 9b91ec79 merged in. Five
+were this change, where the check runs inside a live take: an option
+changed during the check took Start's early answer and reported
+"applied" 1.7 s before its loop sounded (only Start takes it now, NGU19);
+the Start's loop and the newer hot-applied one both played after the
+check, the older last (only the newest request plays now, NGU20); and a
+piano Stop during the check was followed by the loop anyway, with the
+room judged on the cut note, whose silence reads as clear (the loop
+yields to the Stop, NGU21, and a cut check goes back to unchecked, NG34).
+The safari test at :354 counted the drill's piano waits only while Start
+was starting; the fourth now comes in the live take, so it counts until
+the loop plays. NGU6 is retired: its code is gone, and NGU12 and NGU20
+cover its promise.
+The full run on the round 2 fix (c225a1b): 2859 passed, 14 skipped, 1
+failed (class-safety:86, not reproduced in 70 runs on the fix and 70 on
+fdb367a; it failed while 4 more of my browsers ran beside the suite).
+Two new tests pressed ▶ and Stop piano too late under that load (2 in
+12); the page now presses on its own timer inside the check. The merge
+train's slow boot was round 1's Start waiting for the check:
+phone-fit:474 took 24.2 and 24.3 s on b1bbf67, 19.1 and 18.5 s on the
+fix, 18.9 and 18.5 s on fdb367a.
+#104's gate then found SB1 and MC7 surviving on this branch (both killed
+on #82's 2acf158e). SB1: the room's note giving way to the banner resized
+a rail, and the rail watch placed the banner a frame later, so the tests
+never saw the show's own placement; they now read the banner as it shows.
+MC7: its reported kill at 2766c90 came from three orphan tests that fail
+there without it too; since round 2 the orphan tests' next take runs no
+practice engine, so a stale request stopped harmlessly after the room's
+check. A new test lets it go during a looping take's check, where it took
+that take's loop. Both killed.
+Group 6's WebKit run then lost safari's "a piano option changed, then a
+Start replaced…" once: the hold it waits for comes after the room's check
+here (1565 to 1728 ms on Chromium, 30 runs; 14 to 73 ms on 2acf158e). The
+wait is the product's: a loop inside the 1.7 s check would sound over the
+note it judges. It happens only then; a new test pins that a later option
+change sounds within 800 ms with no new check (NGU22). The test and its
+twin wait for the verdict before their 5 s wait for the hold. WebKit is
+not installed here, so that repeat is the merge train's.
+
+Aesthetic passes found two more problems, both now fixed and tested. On a
+phone, the iPhone question covered Stop and opened together with the note;
+now one card shows at a time and neither reaches the bottom rail. The folded
+note covered the chord menu; it now sits under the top rail.
+
+Local results:
+- Core, after merging main at eb55f1a: 2580 tests, 2576 pass, 0 fail, 4
+  existing payment TODO.
+- 12 focused browser spec files after that merge (noise, resonance, audio
+  regression, every class lesson): 152 pass, 0 fail, 0 skipped; earlier,
+  28 files: 353 pass.
+- Set `noise`: 34/34 mutants killed (1.75 s each).
+- Set `noiseui`: 21/21 mutants killed (12 s each), NGU22 included.
+- Set `promises-time-2`: 15/15 killed, with MK79 and MK83 re-anchored.
+- Set `lint`: 146/146 killed, L88 (the noise job) included.
+- Lint and complexity pass, and the baseline shrank.
+
+Unverified gates: the level at the ear and real bleed on Pablo's phones
+with a meter; a real Bluetooth HFP microphone; an iPhone on an affected
+iOS version; a real hum into a phone's own microphone.
+
+## 2026-12-14 — Launch phase 2: account erasure, records of processing, event-property list, age 14, incident runbook
+
+**Preamble.** Brief section 2, phase 2 (docs/launch/README.md). Routes compared: for erasure, (a) a cascade of
+foreign keys, rejected because D1 tables here carry no `ON DELETE CASCADE` and the payment tables must keep the licence
+id by law; (b) one `db.batch` of explicit statements per table, chosen, checked by an oracle that reads every table
+SQLite holds. For event props, (a) a global key list, rejected because one event's key (an effort, a score) would be
+allowed on every event; (b) a list per event at the worker only, rejected because the browser would still send what the
+worker drops, which the third red team showed is how a contour leaves; (c) the same list per event at the worker and on
+the wire, chosen, held to the call sites by an AST scan. Expected to fail: tests that encoded "DELETE /v1/me is
+refused" and wire tests that compared the browser with the generic rules alone.
+
+**Change.** `DELETE /v1/me` (workers/entitlements/src/erasure.js) erases every row that names the account in one batch,
+and the browser's events, exposures and voice label when it sends its id; it refuses without the email typed back,
+for an operator, and while a subscription renews. `data/privacy/ropa.v1.json` records all 32 tables and 8 recipients;
+`privacy.html` now names the sign-in email sender (es, en). Terms ask for 14 years in both languages.
+`EVENT_PROPS` (worker) and `WIRE_PROPS` (js/analytics.js) keep, per event, only the keys js/ sends.
+`docs/launch/07-INCIDENT-RUNBOOK.md` gives the DS 016-2024-JUS art. 34 to 36 clocks, the first hour, a rotation row
+per secret and a row per processor.
+
+**Retrospective: what failed and why.** (1) Three worker tests and two mutants still encoded the old routes and age
+(`DELETE /v1/me` refused, "13 años"): the phase 2 commit 8b92140 had been run against its own tests only. Fixed by
+re-anchoring, and `erasure.test.mjs` was not imported by `test/index.mjs`, which config.test caught. (2) Merging
+main eb55f1a: the voice finder had added `finder_label` (ten keys) and `via` on three events. The event-props test
+turned red at once; without it every voice label would have been dropped at the worker and refused by the calibration
+as `type`/`no_range`. The same merge added `voice_labels` and `voice_calibration`, which the records test caught.
+Shared cause: lists typed by hand that describe code elsewhere. Every such list in this change now has a test reading
+its source (schema.js, the send calls, wrangler.toml, the ROPA recipients). Simulated drift: a key planted at a call
+site, a listed key nothing sends, a new table, a new secret, a new processor, a 72-hour clock; each turns its test red.
+
+**Trade-offs.** A new key reaches the table only once the worker is deployed with it, as a new event name already
+does; the page is published first, so for that window the key is dropped and not counted (no ingest counter yet). Values
+are still judged by the generic rules per key: an `exerciseId` slot on `practice_start` would keep a short dotted list.
+The runbook takes the cautious reading of art. 34.1 until counsel answers question 11, and names two possible ANPD
+channels because their status is unclear (El Peruano, 27 March 2026). The account panel has no delete button yet.
+
+**Tests.** erasure (7), ropa (6), minimum-age (4), event-props (6), analytics-wire (8, four rewritten), incident-runbook
+(5), worker events (2 updated), api and split-routes (`PUT /v1/me` now the refused method). Mutants DP1 to DP17 and
+RB1 to RB3 (claims set), LE1, LE3, B47 and WRT2 re-anchored: claims 67 of 67, lessons 211 of 211 killed. The page does
+not call `DELETE /v1/me` yet, so the deployed worker serves the live page unchanged; the browser's new list sends a
+subset of what it sent, which the deployed worker accepts.
+
+## 2026-12-14 — Slow phones: harmony on wall seconds
+
+Second lesson of the slow-phone follow-up (docs/65 section 15), after twang
+(#83). Alternatives compared for a vibrato read near the frame rate: judge
+on the 0.2 s median as at 60 fps (rejected: at 5 frames a second it aliases
+into a drift that can rest in the band while its centre is outside it);
+withhold any take with one frame across the band's edge (rejected by the
+second review: one glitch vetoed a whole take and a learner who was heard
+was told nothing useful); withhold only on two such frames, and only where
+judging could add a note in tune, with the device named and the phrase
+moved on after two (chosen). Root causes observed: a note's time counted
+frames, not seconds; a one-frame swing could veto a take; a miss with its
+median in the band was called "off". Shared paths: the mutation sets
+(vowel bridge moved to `lessonsui-5`, a CI job of its own, since harmony
+and vowel together were estimated at 25.2 of 25 minutes). Simulated drift:
+even and ±15–30 % jittered clocks, vibrato at and near the frame rate,
+glitch frames and notes found 80 ms early, in the node sweeps.
+
+## 2026-12-14 — The held English page is judged by its states, not by a frame count
+
+Source: main at eb55f1a. Main's push run on f939e26 (47933256330, 7 Dec)
+failed integration-focus on `tests/browser-language.spec.js`, "the tab's title
+is English while the page is held", while the same test passed on every group
+tip run. Screen: none (one Playwright spec; no page, script or stylesheet
+changed). Evidence date and method: from the job log and the failing test's
+Playwright trace (the run's `integration-focus-failures` artifact), then the
+failure reproduced locally by injecting the fault.
+
+| Item | Actual before | Expected | Root cause | Shared paths |
+|---|---|---|---|---|
+| "the tab's title is English while the page is held" | The control asked for more than 10 animation frames while the page was held. CI drew 6, over a hold of about 1.4 s (`js/i18n-early.js` answered after 976 ms) | Every state of the held page is judged, however few frames are drawn | The control counted frames, which measures the runner and Chromium's frame scheduling, not the page | The two "no frame shows the Spanish page" tests had the same "more than 10" control |
+
+The same run's other failure, the exact claim count in
+`tests/checkout-link-owner.spec.js` (RT3-XT-1), was fixed on main in #84
+(46c5e49c, the retry held at the stand-in worker), so this round leaves it.
+
+Failed hypothesis, recorded so it is not tried again: CPU load slows
+requestAnimationFrame. With Chrome DevTools CPU throttling at 4x and 8x, and
+on a saturated 4-core box (12 busy loops, 4 workers), the held page still drew
+about 60 frames a second, so load alone does not reproduce it. The sources that
+corrected it: HTML lets a browser throttle rendering opportunities
+([rendering opportunity](https://html.spec.whatwg.org/multipage/webappapis.html#rendering-opportunity)),
+and Chromium tested halving the frame rate after four frames with no pixel
+change, which is the held page, hidden
+([blink-dev, 7 Feb 2025](https://groups.google.com/a/chromium.org/g/blink-dev/c/xodJxrzjv30)).
+Neither promises a frame rate, so a frame count cannot be a control.
+
+Selected route:
+- The title test watches the held page with a MutationObserver on the class
+  and the title. That covers every state, with no frames involved. Its
+  controls ask that the page was seen held and seen let go.
+- The Spanish-frame tests keep sampling frames, because what is painted is
+  their property. Their control asks that the frames sampled span at least
+  half of the strings' 900 ms delay (`STRINGS_LATE_MS`).
+
+Rejected routes:
+- Lowering the threshold: "more than 2 frames" still measures the runner.
+- Playwright retries: they hide a real flake, and a retried pass is unverified
+  here.
+
+Trade-offs: the observer records the state that script leaves at each
+microtask checkpoint, which is what the tab strip can show; it does not prove a
+frame was painted with that title (the title is not painted in the page). The
+span control assumes the strings stay 900 ms late; one named constant now ties
+the delay to the control.
+
+Negative controls and mutants:
+- With frames starved to about 4 a second (requestAnimationFrame wrapped in a
+  220 ms timeout), the old controls failed with CI's own messages ("Expected:
+  > 10, Received: 6", and 4 for the title), and the new tests passed.
+- UL10, UL11, UL40 and UL55 (`lang`) are killed. UL55 fails the title
+  property itself (the held titles read the Spanish one), and UL10 fails the
+  Spanish-frame count (59 frames), with every control passing, so the new
+  controls do not stand in for the property.
+
+Red-team passes:
+1. Vacuity: a page never held leaves no held state, and the title control
+   fails.
+2. Defect sensitivity: the mutants above.
+3. Timing, both ways: the injected fault above, and the unchanged run.
+4. Shared paths: no other branch edits this spec.
+5. CI wiring: no test was renamed, so every `-g` filter in `qa/mutate.mjs`
+   still finds its test.
+
+Aesthetic passes: no screen changed; comments and messages were read for plain
+words.
+
+Remaining gates:
+- CI on the PR.
+- The same frame-count pattern remains in `tests/redteam-boot-a11y-privacy.spec.js`
+  (more than 20 frames after the hold) and `tests/class-scale.spec.js` (more
+  than 200). Neither has failed. They are left for a later round.
+
+## 2026-12-14 — One number, one document under docs/
+
+Source: main at eb55f1a. Screen: none (a Node check, its test, four mutants
+and an AGENTS.md rule). Evidence date and method: 14 Dec 2026, from the docs/
+listing on main and the compatibility plan of the 7 Dec merge train
+(`plans/pr-compatibility-2026-12-07.md` in the project files).
+
+| Item | Actual before | Expected | Root cause | Shared paths |
+|---|---|---|---|---|
+| Docs numbers | Nothing stopped two documents taking one number. On 7 Dec the voice finder and the score-integrity write-up both took docs/66, and three more branches renumbered by hand. Main already holds four such pairs: docs/40, 41, 48 and 58 | A second document on a taken number fails CI; the four old pairs are exempt, and the exemption only shrinks | Parallel threads each take "the next free number" from their own copy of main | Every branch that adds a numbered doc; the check reads only `docs/` |
+
+Selected route: `qa/check-docs-numbers.mjs` reads the entries directly under
+`docs/` (a numbered folder counts), compares numbers as numbers, and fails on
+a duplicate that `LEGACY` does not name, or on a `LEGACY` entry whose files are
+no longer all there. `tests/node/docs-numbers.test.mjs` runs it in the
+contracts job and pins `LEGACY` to the four original pairs.
+
+Rejected routes:
+- Renaming the old pairs: it breaks every link and ledger row that names them,
+  for no reader's benefit.
+- A baseline file compared against the base branch, as the copy gate does: it
+  takes a new workflow step in `quality.yml`, which four open branches also
+  edit. Four fixed pairs pinned in the test give the same shrink-only
+  guarantee.
+- A reservation file for numbers: threads would still race on it.
+
+Trade-offs: the check cannot see two open branches that take the same number.
+It fails on whichever merge brings the second one in, which is the group tip's
+run under the merge train. The four old pairs stay ambiguous to readers until
+someone renames them on purpose.
+
+Negative controls and mutants:
+- Each rule has a planted listing it must fail and a near miss it must pass
+  (seven tests).
+- DN1 (numbers compared as text), DN2 (two documents on a number pass), DN3
+  (a legacy number taken as a free slot) and DN4 (a fixed legacy pair never
+  reported) are all killed. DN4 dies only on a partial fix (one of docs/48's
+  three renamed), which is why that case is in the test.
+
+Red-team passes:
+1. Folders: `docs/eval` and other unnumbered folders are ignored; a numbered
+   folder would count.
+2. Leading zeros: 07 and 7 collide.
+3. Growth: adding to `LEGACY` fails the pin.
+4. Staleness: renaming a legacy file fails until the entry shrinks.
+5. Shared paths: no other test reads `docs/` this way.
+
+Aesthetic passes: no screen changed; messages and comments were read for plain
+words.
+
+The checker runs in `test:core` beside the copy gate, as `qa/check-tiers.test.mjs`
+requires of every `qa/check-*.mjs` (the first CI run caught it unregistered).
+
+Run: `npm run test:core` 2,543 tests, 2,539 pass, 0 fail, 4 known TODOs.
+Remaining gates: CI on the PR.
+
+## 2026-12-14 — First load back under 3.5 s: two dialogs and the Spanish guides off it
+
+**Root cause.** Group 3 landed with the time budget at 3.7 s (Pablo's choice of 2026-12-07) because the voice finder,
+the lessons and the payment work added 48.5 KB of gzip before ready, at about 7 ms per KB on the gate's slow 4G line.
+By main eb55f1a the finder had grown again and CI read 3614 ms, 86 ms under 3.7 s. The time is bytes: the core bundle
+arrives about 250 ms before ready, so only taking code off the first load moves it.
+
+**Change.** (1) The finder's dialog (`js/voice-finder.js`, `js/voice-share.js`) went to the exercise runtime; its hero
+button moved to a new core module, `js/voice-entry.js`, which draws it in both languages from the result kept and opens
+the dialog through `VTApp.whenRuntime`. (2) `js/app.js`: one wait for a lazy bundle at a time (`afterRuntime`), shared
+by an exercise, the finder and the report dialog: the last asked for wins, another page cancels it, a failure or a
+bundle of another build is said in the opener's own words. (3) The report dialog became a lazy bundle of its own
+(`js/bundles/reports.js`, `<template id="vt-lazy-reports">`): `js/runtime-loader.js` now makes a loader per lazy bundle
+(`VTRuntime`, `VTReportsBundle`, each with `settled()`), and `js/report-entry.js` fetches it after the runtime, or on a
+press, which it then replays. The footer control's rules moved into `css/styles.css` too. (4) The Spanish guides'
+steps, tips, mistakes and research went to the runtime with the whole of `js/exercises-locale-es.js`; the first load
+keeps each exercise's catalog line in `js/exercises-catalog-es.js`, written from that file by
+`qa/build-exercise-catalog.mjs` (`npm run assets:bump` writes it, `npm run lint` checks it). (5) `BUDGET.readyMs` 3700 →
+3500.
+
+| | ready (median of 5) | first-load JS (gzip) |
+|---|---|---|
+| main eb55f1a, CI | 3614 ms | 353.2 KB |
+| main eb55f1a, this machine (CPU index 23 483) | 3740 ms | 353.2 KB |
+| this branch, this machine (CPU index 23 870) | 3351 ms | 304.7 KB |
+
+**Trade-offs.** A press on the finder or the report control in the first seconds after ready on a slow line waits
+for its bundle, and the finder now needs the runtime to open at all, as an exercise does (said, and asked again on the
+next press, when it fails). A visitor saving data gets the report dialog only on a press. The Spanish catalog lines
+ship twice (about 1.5 KB of gzip) to keep one source. Not taken: the practice engine, piano and recorder (11.7 KB;
+`js/app.js` reaches them bare from about 60 places, some from the home) and one language's strings (a second blocking
+file for English visitors).
+
+**Shared-path regressions found and fixed.** The plan scanner in `tests/node/promise-guards.test.mjs` resolves calls
+by name, and a helper first called `settled` in `afterRuntime` joined the billing code's `settled`, so the practice
+path seemed to open the sale: renamed `stillWanted`. The state-machine atlas (R10) named `js/voice-finder.js` for the
+storage key and listener that moved to `js/voice-entry.js`: re-pointed, the finder's diagram gained the waiting state,
+and the floor rose. Nine mutant anchors moved with the code (VF28, VF30, VF47, D92, D94, D95, D99, RL2, RL4).
+
+**Simulated source drift.** An edit to the locale file alone fails `tests/node/exercise-catalog.test.mjs` and the lint
+check; a rule changed in one copy of the report control's style fails `tests/node/report-entry.test.mjs`; a runtime or
+report bundle of another build is told apart from a failed line (browser tests with the stamp rewritten).
+
+**Red-team passes.** (1) A Spanish page before the runtime reads guide text only on an exercise's page, which waits
+for the runtime, so no English steps show in a Spanish catalog (`exerciseCopy` is called from the open alone; the
+catalog row reads `summary`, else `original`, both in the first load). (2) There is no service worker, so no precache
+list had to learn the new bundle; `qa/asset-manifest.json` lists it. (3) Two presses, or a press while an exercise
+waits: the last asked for opens and the first is dropped, never both. (4) Save-Data: neither lazy bundle is fetched
+before a press. (5) A lazy bundle of another build runs none of its members and says to reload, instead of opening a
+dialog the page cannot drive.
+
+**Aesthetic passes.** (1) The report control looks the same before and after its dialog arrives (one set of rules,
+held equal by test). (2) The loading toast shows only after 300 ms, so a quick open does not flash it. (3) The
+finder's button is drawn in the visitor's language with the result kept from the first paint, so nothing moves when
+the runtime comes. (4) Each wait, failure and reload message names what was asked for ("Abriendo el formulario de
+reporte…"), not a generic loading line.
+
+**Tests.** Browser (`tests/runtime-gate.spec.js`, 10 new, one from the review below): the finder's button before the runtime with the kept result
+in both languages, its wait, failure and skew words, one wait shared with an exercise and cancelled by another page,
+the `#tipo-de-voz` address with no tour over it; the report control drawn whole, its wait, failure, skew, its fetch after
+the runtime and never for Save-Data before a press; Spanish catalog lines before the runtime and Spanish steps after.
+Node: `tests/node/report-entry.test.mjs`, `tests/node/exercise-catalog.test.mjs`, two in
+`tests/node/runtime-loader.test.mjs`, the budget's cases at 3500. Mutants D100–D121, RL8–RL10 and EC1–EC3: all killed
+locally, and the moved ones killed again.
+
+**Review finding (Codex, P2, fixed).** A report press once the dialog had come returned before the shared wait, so it
+did not drop an open still waiting: a visitor who had opened the form once while the runtime was on its way, then
+pressed the finder and then the form, got the finder over the form when the runtime came. `js/report-entry.js` now drops
+the waiting open (`VTApp.cancelPendingOpen`) on that press too. Test: "a report dialog already here is still the last
+open asked for" (with a control that the finder opens when asked again); mutants D120 (the drop removed) and D121 (the
+export removed) killed; D110 re-anchored and killed again.
+
+**Test race found by the full suite (fixed).** "The classic arm, forced" in `tests/daily-loop.spec.js` read the open
+exercise 400 ms of the page's fake clock after the reminder's press, but since #76 that open waits for the exercise
+runtime, which comes over the real network; with the runtime now larger it lost the race once under four workers. It now
+waits for `#view-exercise` to be active, as its sibling tests do, and so does the tour-stop helper (`tourStopAndStart`)
+with the same shape. The assertions are unchanged; mutant D122 (the classic arm starts the Mínimo) killed.
+
+**Tests that read the Spanish guide from the home (fixed).** The full suite also failed eight cases of
+`tests/redteam-content-specs.spec.js` and IJ21 of `tests/redteam-client.spec.js`: they read or planted the Spanish
+steps, tips and research through `VTI18n.exField` on the home, where since this change only the catalog lines are
+(the first case read English steps; IJ21's planted strings were replaced by the whole guide the runtime brought). Both
+now load the runtime first (`VTRuntime.load()`), as the exercise's page does; no learner sees the difference, since
+those fields are drawn only on that page. Mutant D123 (the Spanish filler list loses "este" in the runtime's guide)
+killed, and IJ21 killed again. One more failure in that run, "the sound-paused banner covers no control at
+320×568" (`tests/safari-mobile-recovery.spec.js`), passed 24 of 24 repeats under four workers on its own; it reads
+the banner's place in a single frame while `js/audio-recovery.js` re-places it a frame after a rail resizes, and
+neither file is touched here, so it is left to its owner with this note.
+
+**Two boot mutants that survived on the group's head, and a retry that missed (fixed).** The first-run thread found
+D96 and D116 surviving `tryMutant` on #103's head ab67db0. D96 (bindTour starts the tour with an open still waiting)
+was masked by this change's own second guard: `js/tour.js` refuses while `data-runtime-loading` is set, so bindTour's
+`!openPending` matters only when the runtime comes inside the tour's 600 ms wait. A new browser test stills the page's
+clock (Playwright `page.clock`), lets the runtime come and draw the exercise, then moves the clock: no tour; its control,
+on the home with the same clock, opens the tour. D116 (`settled()` at once) passed because the test let the runtime in
+before the page loaded, so it had come before the idle callback ran; the test now holds the runtime past that callback
+and finds no report request until it comes. While checking these, "a runtime that fails to arrive … the next open asks
+again" missed 4 of 96 repeats on the group's head (0 of 48 on main and on this branch alone). Root cause, from the
+requests and console: the runtime's prefetch, still waiting for an idle moment, fired after the failed open and asked
+again on the failing line; the next open joined that request and failed with it. `js/runtime-loader.js` now skips a
+prefetch once any load has started (the open brought the bundle, or failed and said so, and the next open asks again);
+96 of 96 after. Tests: a browser test that runs the page's idle callbacks by hand after the failed open, and two Node
+tests (the late prefetch asks for nothing; control: a prefetch with no open before it still fetches). Mutants D124 and
+RL11 (the guard removed) killed; D96 and D116 killed; the boot set run on the group's head with these changes.
+
+## 2026-12-14 — Score integrity: the numbers a learner sees (gap 6)
+
+Screen: score card, details form ("Más detalles"), History, coach focus and
+upgrade moments. Exercises: every one with a 1–5 slider (52; 47 rated only by
+the learner), s9 and s3 (pitch game), s1 (hold), s11 (swell). Source: red
+tests on main `1421c88` (`243b424`), fixed on `claude/project-thread-xeaew4`,
+then merged with main `eb55f1a` (no rebase), which already carried #67's
+rating sources. Detail, routes, evidence and trade-offs:
+[docs/73](73-SCORE-INTEGRITY.md).
+
+Actual vs expected on `eb55f1a`: one "Fácil" still wrote 5 into every slider
+nobody else rated (as `tap`), so v5 read 10.0 / 10 from three copies of one
+answer; an untouched form saved 6.0 / 10; 6.9 → 7.0 drew ↑; s1 saved and
+logged the engine's 12 s of fry and bridged gaps where the mode measured
+2.9 s of clear /A/; an 8 s hold earned "Nuevo récord" and under 5 s set the
+focus "sostenidos ≥5s"; one swell peak rated pitch stability 5 / 5; History's
+day rebuild read a rated take with no score as an automatic credit. #67 had
+already fixed s9's game-over-measure, s3's 2 of 5 from silence and the
+weakest-skill rule; this round keeps those and widens the first to any
+slider a mode measured. Root cause shared by all: a value's origin was not
+kept or not honoured, so a default, a copy of a tap, a game that heard
+nothing and a measurement looked the same. Shared paths: `setMicRating`,
+`applyMetricPatches`, `rateFeel`, `collectMetrics`, `VTMetrics.compute`,
+`storage.takeEntry`, value-pulse focus and moments, `sync.daysOf`.
+
+Routes: #67's `data-rated-by` with a visible "not rated" state and the tap
+as one row (chosen); #67 as shipped, tap copied into sliders (rejected: one
+answer scored three times); the default 3 as an answer (rejected: a slider's
+start draws answers to itself, Liu & Conrad doi:10.1177/0894439319879132);
+counting script events as the learner's (rejected for #67's `isTrusted`);
+rescoring old takes (rejected: no provenance, AGENTS.md); an MDC-based arrow
+(no test-retest data yet: a 1.0 floor, under Farrar et al. 2001's 2 points,
+PMID 11690728).
+
+Trade-offs, all in docs/73: a tap weighs one row (s4 "Normal" 7.0 → 8.0); old
+takes keep their scores; the arrow still compares takes rated differently;
+the 1.0 floor is a convention; the game floor is #67's 1 s; only trusted
+events rate; the mode overwrites a slider at Stop; s1 logs one hold per take;
+`hold_5`/`hold_10` and s1's "+1–2 seconds" copy left for the curriculum owner.
+
+Negative controls and mutants: `tests/node/score-integrity.test.mjs` (7),
+`tests/node/score-integrity-sync.test.mjs` (2), `tests/score-integrity.spec.js`
+(13), each with the wrong behaviour and a valid neighbour; #67's
+`finish-rating.spec.js` expectations moved from tap-written sliders to
+unrated ones. Mutants in `qa/mutants/score-integrity.mjs`: SCN1–6 and
+SCN11–17 ride `coaching`, SCB1 and SCB4–12 ride `scoring`; SCN7–10 and
+SCB2–3 retired (#67's LK21–34 and WK1–8 guard the same defects); LK29, LK33,
+WK7 and WK8 re-anchored to the merged code. Survivors found and fixed in the
+first round: a "float trap" fixture that was exact in IEEE 754 (8.2 − 7.2 is
+the real one), untested row-source text, a dead keydown handler.
+
+Runs (local, Chromium 1.61.1, 2026-12-14): on the main merge, `npm run
+lint` green, `npm run test:core` 2,541 of 2,545 pass, 0 fail, 4 existing
+payment TODOs; 52 browser specs that read the form, the score card, holds
+or the coach, 1,016 of 1,017 (#67's class-lessons tap test changed, then
+green); `coaching` 18 of 18 and `lessons` 229 of 229 killed. After merging
+mic honesty (`551ab41`): lint green, `test:core` 2,585 of 2,589, 0 fail;
+the seven specs both PRs touch 113 of 113; `scoring` 13 of 13 killed. Found
+and fixed on the way: "Saved, not rated" (copy gate), SCB1's stale test
+title (red baseline), SCB12 surviving (new second-take test). On `eb55f1a`
+the new tests fail 8 of 9 (Node) and 10 of 12 (browser); the rest are
+controls. On the merge with #108's `b1bbf67` (`e9ea0c7`): lint green,
+`test:core` 3,425 of 3,475, 0 fail, 50 TODOs; `coaching` 18/18, `noise`
+33/33, `scoring` 13/13, `noiseui` 10/10; 58 browser specs 1,040 of 1,082,
+the 41 real failures also failing on `b1bbf67` alone and passing on
+`fdb367a` (a Start that never goes live under the test clock, reported to
+mic honesty). `lessonsui` 32/32 and `lessonsui-kit-tail` 40/41 on
+`4f15506`: #67's LK31 survived behind the wider `setMicRating` guard, and
+a new s9 second-take case (the mode measured nothing, the game heard
+1.5 s) turns it red. After merging #108's fix `7b2e9da`: lint green,
+`test:core` 3,432 of 3,482, 0 fail; `coaching` 18/18, `noise` 34/34,
+`scoring` 13/13, `noiseui` 20/20, `lessonsui-kit-tail` 41/41 (LK31 among them); the ten
+specs that held the 42 failures plus this round's three, 179 of 179.
+Hosted CI not yet run on the merged head.
+
+Red team (five lenses, docs/73): malformed stored kinds and feel keys;
+re-rate, refused-tap and second-take interruptions; an unrated slider showed
+a thumb at 3 (attack) → bare track, accent-pixel test and SCB11 (defense) →
+green with the mutant killed (retest); float, sample-size and
+counted-three-times errors; no new data leaves the device. Aesthetic (four
+passes): 1280, 360, 640 at 2× and es/en; no overflow; forced colours fall
+back to the system slider. Chromium only, not a human, Safari or device
+sign-off.
+
+Remaining gates: hosted CI on the merged head; an MDC for this score.
+
+## Protect first run and saved progress — 2026-12-07 (gaps 15 and 17)
+
+Brief: thread 6 of the 2026-12-07 quality audit plan. Branch `claude/project-thread-c0wh8q`; lands after #66 and
+#76 (bundles), rebased and with the bundles rebuilt.
+
+| ID / screen | Actual vs expected; observed root cause | Fix / falsifiable evidence / shared path |
+| --- | --- | --- |
+| FR-01 · any save | No `navigator.storage.persist()` anywhere in `js/` (main and every open PR head): practice stayed "best effort", evictable under storage pressure and by Safari's 7-day rule. | `js/storage.js` sends `vt:saved` after a take or a recording is stored; `js/keep-progress.js` asks once per visit, never on load, not while `persisted()` is true, not after a denied permission, not within 7 days of the last request (a future-dated stamp counts as none). KS1–KS7 (spy on `StorageManager.prototype.persist` that records how many takes were stored at each call); FR1–FR6, FR3b. |
+| FR-02 · home, Safari | An iPhone learner with no account lost every take after 7 days of Safari use without a visit, unwarned. | `#keep-progress`: Safari on iPhone, iPad (also with a Mac agent and touch) and Mac only; not signed in, something saved (kept storage does not hide it: WebKit documents persistent mode against storage pressure, not the 7-day rule); account button (history, days, plan; recordings stay on the device), Home Screen or Dock steps (the app starts empty), "Not now" for 30 days. KP1–KP7 in iPhone WebKit and Chromium; a 15-test agent matrix in Chromium; FR7–FR16. |
+| FR-03 · install | No web app manifest: nothing to install on Android, and a Home Screen icon on an iPhone opened a Safari tab. | `manifest.webmanifest` (`id`/`start_url`/`scope` `./`, standalone, 192/512/maskable), `apple-touch-icon` 180 RGB, `apple-mobile-web-app-title`; icons rendered from `icons/icon.svg` by `qa/build-icons.mjs` (the header's ♪ brand mark). Node test reads the PNGs' real sizes and the maskable safe zone; Chromium's own manifest parser must ignore nothing (control: a broken manifest is reported). The Cloudflare preview build now ships the manifest and icons byte for byte. FR24–FR25. |
+| FR-04 · toasts | A toast stood over the microphone notice (67–75 % of its area) and over its ✕, Retry and Skip; at 360 px over the home view's page-view select. | One rule in `placeToast`: never over a visible `role=alert` or a focusable control (sampled with `elementFromPoint`, so hidden parts do not count); under its usual place it moves to the first clear band, else stays announced (`role=status`) but undrawn. The redundant "allow the microphone" toast is not raised while the notice says it. `tests/helpers/toast-room.js` is an independent oracle used by five older toast specs, which now read "just under, or just under the first control there". FR17–FR19; A14, A18, A20, A28 still killed. |
+| FR-05 · exercise open | Enter on Empezar opened the exercise and left focus on `<body>` (WCAG 2.4.3). | `#ex-title` takes focus (tabindex −1, ring only on `:focus-visible`), unless a modal is open. FR20. |
+| FR-06 · microphone refused | The notice sent everyone to "the padlock", which Chrome replaced in 117 and Safari on iPhone never had. | `js/mic-help.js` names 12 browser families; the words name the control by place and label. Node fixture over real agents (fails on "candado"/"padlock"), browser copy spec; guide.html lists each browser. FR21–FR22. |
+| FR-07 · axe | No automated WCAG 2.2 A/AA scan. Found and fixed on main: the Help button's name did not contain its visible label (2.5.3), and the page-view select under the open phone menu was a 24 px target overlapped by the menu (2.5.8). | `tests/a11y-axe.spec.js` (axe-core 4.14.1): 13 states × 2 viewports × 2 languages, plus the phone "Más" menu; runs in the Chromium gate. FR23 (a nameless button) turns it red. |
+
+Alternatives and trade-offs, stated:
+
+- Persist on load (simplest) was rejected: web.dev asks for it when the user has saved something, and Firefox shows a
+  prompt that would come before the visitor knows the site. A 7-day gap between requests spares a Firefox visitor
+  who closed the prompt; in Chrome, which decides silently, it can delay a grant that later engagement would earn.
+- The notice is for Safari only. WebKit documents the 7-day rule for Safari; Chrome and Firefox on iOS and in-app
+  browsers may or may not apply it, and their menus differ, so they get no notice rather than wrong steps.
+- Export is not offered in the notice: it is Pro-only and its JSON cannot be loaded back, so it is a record, not a
+  backup. Recordings are not kept by an account (sync excludes them); the notice says so.
+- When no band is clear the toast is announced but not drawn (quiet), rather than drawn over a control. A sighted
+  learner may miss a message in that rare case; the alternative hides what they are about to press.
+- Device labels for Safari's Page Menu, iOS 26's ··· menu and Firefox's crossed-out microphone come from vendor
+  documentation, not from a physical device in this round.
+- `short_name` "Voz y canto" (11 characters) is a new short label; the full name stays "Entrenamiento vocal y de canto".
+
+Five red-team passes: (1) malformed stamps (text, future dates) → `within()` treats a future stamp as none, KS5 −365
+days; (2) races: two saves in one task, account changes during the asynchronous checks → one request (KS7, FR2), only
+the latest render writes; (3) accessibility: the notice's steps button reports `aria-expanded`, "Not now" hands focus
+to the start heading, axe passes the notice state, the toast's quiet fallback stays `role=status`; (4) platforms:
+iPadOS with a Mac agent, Playwright's WebKit with no `StorageManager`, permissions that throw → all settle;
+(5) integration and privacy: the notice reads no take itself (`VTStorage.hasSavedPractice`), sends nothing off the
+device, and is written down in the promise guards (account and plan registries, voice files).
+
+Four aesthetic passes: the notice's account note moved above its buttons so the steps open right under the button
+that opened them; Spanish step 3 names "la práctica" instead of an ambiguous "Ábrela"; the app icon became the
+header's ♪ mark (one identity on the Home Screen and in the page) with a soft shadow for the note's edge on the light
+blue; the toast's moved place on the home view was checked at 360 px (under the select, over the start panel's
+kicker text, which is not a control).
+
+Shared-path regressions found by the existing suites, and fixed in this round:
+
+- Desktop WebKit lost the second ▶ Start after Stop (tests/safari-mobile-recovery.spec.js "says nothing on the next
+  take": 3 runs in 4 on this branch, 0 in 5 on main). Root cause: the toast was placed again on every `focusin`, so
+  the mouse press on Start re-placed it between press and release and WebKit dropped the click. Now only keyboard
+  focus (`:focus-visible`) on an element under the toast re-places it. New tests: a mouse press leaves the toast where
+  it is; keyboard focus on a control drawn under it moves it. FR18b and FR18c.
+- Placement cost: sampling every control on the page took 23 ms a placement on the home view at 1280 px (208
+  controls); sampling only the toast's column down to the window's bottom takes 11 ms there and 3.5 ms in an exercise.
+- The older toast specs pinned "within 12 px under the row", which the rule now breaks where the exercise's Start
+  button or the home view's select stands there; they now ask for the first clear place under the row
+  (tests/helpers/toast-room.js), and V3–V5 use a short message, since the long one's home and exercise places
+  coincided at every phone width and their control could no longer tell following from staying.
+- Toast mutant TB2 (a toast that leaves the row keeps the row's `top`) survived once the rule existed: at 360 and 390
+  px the stale top covered the home view's select and was moved to the reference's place. tests/toast-leaves-row.spec.js
+  now also runs at 1280 px, where nothing stands under the header in the toast's column; TB1 and TB2 are killed.
+  Re-run sets: a11y 33 of 33, toast 12 of 12 (with TB2), firstrun 28 of 28 killed.
+- Two existing mutant anchors moved with the code (MK50 in promises-account-ads, PG4 in guards), and A14's was kept
+  by ordering placeToast's first lines; every anchor resolves (tests/node/mutant-anchors.test.mjs).
+
+Runs on this branch before the rebase: core 1,683 tests (4 known payment TODOs); full Chromium 2,525 passed, 14
+skipped by design, 2 failed: the sound-paused banner at 320×568 (fails on main too) and KS5, edited while the run
+was going, which passes on its own. WebKit and iPhone WebKit list (the safari-audio job, now with
+tests/keep-progress.spec.js): 155 of 156; the one failure, the iPhone landscape recovery control, passed 16 of 16
+when repeated on this branch and on main, so it is recorded as load, not as fixed. Source drift to simulate at the
+rebase: #76 loads scripts from bundles, so js/mic-help.js and js/keep-progress.js must join qa/bundles.json or they
+never run; #66 edits docs/63 and the toast specs. #76 also registers mutants PS1 and PS2 (perf server), which the persist tests
+used as titles; tests/node/mutant-ids.test.mjs would have failed after #76 merged, so those tests are KS1 to KS7.
+
+After #66 merged (main 7e42cc9), merged into this branch. Stamps were re-derived with `npm run assets:bump`, not
+taken from either side. #66's atlas test found the two new keys owned by no state machine, so the storage request and
+the Safari notice are now `docs/state-machines/shell.md` SH15, in `inventory.json` and in `FLOORS`. Its research notes
+also label "a granted persist() spares a site Safari's 7-day rule" a hypothesis, which this branch had built in: the
+notice hid itself when `persisted()` was true. Root cause: an assumption taken for a documented rule. WebKit's
+"Updates to Storage Policy" (2023) describes persistent mode only against eviction under storage pressure and grants it
+mostly to Home Screen apps, so the notice now shows whether or not storage is kept (KP7, the agent matrix's "already
+kept" case; FR12 now plants the old rule, FR11 removes the "something saved" check). Runs on the merged branch: lint;
+core 1,806 tests, 1,802 passed and 4 known TODOs; 120 first-run, notice, manifest, focus, mic-copy and toast specs in
+Chromium; WebKit and iPhone WebKit list 212 of 212; firstrun mutants 28 of 28 killed.
+
+After #76 and the later groups (main eb55f1a, 2026-12-14), merged again. #76 runs the page from bundles, so
+js/mic-help.js (after js/i18n.js) and js/keep-progress.js (after js/account.js) are members of the core bundle in
+qa/bundles.json, and the bundles were rebuilt with `npm run assets:bump`; the head's manifest and touch-icon tags
+stay. Main had moved the refused-microphone branch of runLiveTake (it now marks the take "Sin micrófono"); its text is
+kept word for word in `paintMicNotice`, so mutants NM2 and NM3 still find it, and the toast's return reads the
+notice's state after it (`micNoticeShown`, FR19 re-anchored). Runs: lint (runLiveTake back under 15); core 2,548
+tests, 2,544 passed and 4 known TODOs; 207 Chromium specs (first run, notice, manifest, focus, mic copy, toasts, axe,
+the take red team); WebKit and iPhone WebKit list 216 of 216; firstrun mutants 28 of 28 killed with the bundles
+rebuilt around each one.
+
+As group 5's tip (2026-12-14), the pitch check's head 85dded2 (groups 3 and 4, mic honesty, score integrity, the pitch
+check, main eb55f1a) was merged in, no rebase. Generated files (the bundles, the asset manifest, the pages' stamps)
+were rebuilt from the merged sources with `npm run assets:bump`, not taken from either side. The mutation set list
+and the usage line are unions (`firstrun` kept in the browser matrix; #80's Node matrix untouched); the atlas floors
+take the larger of each pair, plus SH15. Runs on the merge: lint and `npm run test:core` (3,512 tests, 3,462
+passed, 50 known TODOs); `qa/check-copy-style.mjs` against main, none new; 174 Chromium specs (first run, notice,
+manifest, focus, mic copy, toasts, axe); tests/keep-progress.spec.js in WebKit and iPhone WebKit, 8 of 8; firstrun
+mutants 28 of 28 killed.
+
+Group 5's tip was re-merged on 2026-12-14 after the fixes landed upstream: the pitch check's head 881307d (b6f5ea5
+with score integrity 175f166, which holds #108's 7b2e9da on top of #82's 2acf158 and group 3's ab53b90), no rebase.
+The only conflicts were the generated files and the bundle stamps in index.html; both were rebuilt with
+`npm run assets:bump` (css/styles.css bumped, since the merged sheet is neither side's). Runs on the merge: lint and
+`npm run test:core` (3,519 tests, 3,469 passed, 50 known TODOs); `qa/check-copy-style.mjs` against main, none new;
+firstrun mutants 28 of 28 killed; 258 Chromium specs (this branch's 14, the five group 5 changed, and the five that
+were red on the last gate run: usage-calendar, class2-journey, full-journey, exercise-features, sound-all-exercises);
+tests/keep-progress.spec.js and tests/safari-mobile-recovery.spec.js in WebKit and iPhone WebKit, 82 of 82.
+
+Group 5's gate run on d65e235 was green apart from two survivors in `mutation (controls)` and the macOS runners
+GitHub never assigned to safari-layout. Both survivors came from mic honesty's commits: SB1 from 2766c90 and MC7
+from e3d31db, found by running `tryMutant` on a worktree of each link. #108's 159769a adds tests that see them
+again. It changes only tests and docs, so it was merged in directly, ahead of the chain catching up. No loaded
+file changed, so no bump was needed. Runs on the merge: lint and `npm run test:core` (3,519 tests, 3,469 passed,
+50 known TODOs); the controls set, 47 of 47 killed; tests/safari-mobile-recovery.spec.js in Chromium, WebKit and
+mobile-safari, 114 of 114.
+
+#108's afc7114 was merged in the same way (tests and docs only, on top of 159769a). It gives the WebKit option and
+replaced-Start tests a wait for the room's verdict, and adds NGU22. Runs on the merge: lint and `npm run test:core`
+(3,519 tests, 3,469 passed, 50 known TODOs). noise-bleed and safari-mobile-recovery ran in Chromium, WebKit and
+mobile-safari at four workers: 130 passed, 2 failed (safari-mobile-recovery 584 in WebKit and 416 in mobile-safari).
+Repeated three times each at CI's two workers, both passed 12 of 12, which points to CPU load on timing-bound
+WebKit tests rather than this merge.
+
 ## 2026-12-15 — Voice use and the rest note; the pitch benchmark's held-out limit
 
-Source `eb55f1a`, branch `claude/project-thread-gxsd77`. Asked: review the app as the leading labs in each field would, and fix the gaps ([docs/78-TOP-LAB-REVIEW.md](78-TOP-LAB-REVIEW.md)). Screen: any exercise with the microphone, the take's card. Actual before: the app counted no voiced time, so nothing ever suggested rest, however long a learner sang. Expected: after 15 voiced minutes in one stretch (five quiet minutes end a stretch), one rest note at the next pause or at Stop, kept on the card. Root cause: no owner for voice load (Titze, Švec & Popolo 2003 time dose; Carroll et al. 2006). Fix: `js/voice-use.js` (P14 in the atlas), `vt_voice_use_v1` per profile, local only. Rejected routes: a daily cap (no evidence for a safe dose; a medical claim), a wall-clock timer (counts silence). Trade-offs: heuristic threshold, only the practice engine's microphone counted, time dose only (no SPL), one note a stretch, the Stop toast replaces the note's toast (the card keeps it). Negative controls: 13 node tests, 3 Chromium tests, mutants VOU1–VOU6 and two browser mutations each red. Shared paths: the pitch picture runs on the engine's frames and is not counted twice; profile deletion removes the key; sync does not carry it. Also: the pitch model card now says its December gains were measured on the data they were tuned on. Not verified: real microphones and singing, WebKit/Safari, learners' response to the note, a held-out pitch run.
+Source `eb55f1a`, branch `claude/project-thread-gxsd77`. Asked: review the app as the leading labs in each field would, and fix the gaps ([docs/78-TOP-LAB-REVIEW.md](78-TOP-LAB-REVIEW.md)). Screen: any exercise with the microphone, the take's card. Actual before: the app counted no voiced time, so nothing ever suggested rest, however long a learner sang. Expected: after 15 voiced minutes in one stretch (five quiet minutes end a stretch), one rest note at the next pause or at Stop, kept on the card. Root cause: no owner for voice load (Titze, Švec & Popolo 2003 time dose; Carroll et al. 2006). Fix: `js/voice-use.js` (P15 in the atlas), `vt_voice_use_v1` per profile, local only. Rejected routes: a daily cap (no evidence for a safe dose; a medical claim), a wall-clock timer (counts silence). Trade-offs: heuristic threshold, only the practice engine's microphone counted, time dose only (no SPL), one note a stretch, the Stop toast replaces the note's toast (the card keeps it). Negative controls: 13 node tests, 3 Chromium tests, mutants VOU1–VOU6 and two browser mutations each red. Shared paths: the pitch picture runs on the engine's frames and is not counted twice; profile deletion removes the key; sync does not carry it. Also: the pitch model card now says its December gains were measured on the data they were tuned on. Not verified: real microphones and singing, WebKit/Safari, learners' response to the note, a held-out pitch run.

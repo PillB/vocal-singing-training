@@ -333,7 +333,11 @@ test("on a licence that never recorded which payment bought its period, only the
   // Records written before `periodPaymentId` existed have none, and a refund
   // replayed on one falls back to the record's latest charge as the one
   // refunded (store.js `reversedChargeTime`): month one's refund would end
-  // month two, a false alarm on a customer who paid for it.
+  // month two, a false alarm on a customer who paid for it. Such a record has
+  // no fact log either (the payments follow-up, #82, added it): with month
+  // one's payment fact in the log the store counts month one's refund from
+  // that payment's own charge and leaves month two alone, so the log is
+  // dropped too, as the record was written.
   const env = creemEnv();
   const licenseId = await buy(env);
   const renewed = creemSub({
@@ -348,6 +352,7 @@ test("on a licence that never recorded which payment bought its period, only the
     const record = JSON.parse(await kv.get(`lic:${licenseId}`));
     assert.equal(record.periodPaymentId, "tran_2", "precondition: the renewal bought the period");
     delete record.periodPaymentId;
+    delete record.dunningFacts;
     await kv.put(`lic:${licenseId}`, JSON.stringify(record));
   });
   const oldRefunded = creemTxn({ status: "refunded", refunded_amount: 799 });
@@ -360,6 +365,7 @@ test("on a licence that never recorded which payment bought its period, only the
   await runLedgerTransaction(env2, async (kv) => {
     const record = JSON.parse(await kv.get(`lic:${licence2}`));
     delete record.periodPaymentId;
+    delete record.dunningFacts;
     await kv.put(`lic:${licence2}`, JSON.stringify(record));
   });
   await runReconciliation(env2, { now: NOW + 6 * DAY, fetchImpl: fakeCreem({ subscriptions: [creemSub()], transactions: [oldRefunded] }).fetchImpl });

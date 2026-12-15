@@ -2943,3 +2943,39 @@ scroll the page. FR26 was killed 3 of 3 locally.
 ## 2026-12-15 — Voice use and the rest note; the pitch benchmark's held-out limit
 
 Source `eb55f1a`, branch `claude/project-thread-gxsd77`. Asked: review the app as the leading labs in each field would, and fix the gaps ([docs/78-TOP-LAB-REVIEW.md](78-TOP-LAB-REVIEW.md)). Screen: any exercise with the microphone, the take's card. Actual before: the app counted no voiced time, so nothing ever suggested rest, however long a learner sang. Expected: after 15 voiced minutes in one stretch (five quiet minutes end a stretch), one rest note at the next pause or at Stop, kept on the card. Root cause: no owner for voice load (Titze, Švec & Popolo 2003 time dose; Carroll et al. 2006). Fix: `js/voice-use.js` (P15 in the atlas), `vt_voice_use_v1` per profile, local only. Rejected routes: a daily cap (no evidence for a safe dose; a medical claim), a wall-clock timer (counts silence). Trade-offs: heuristic threshold, only the practice engine's microphone counted, time dose only (no SPL), one note a stretch, the Stop toast replaces the note's toast (the card keeps it). Negative controls: 13 node tests, 3 Chromium tests, mutants VOU1–VOU6 and two browser mutations each red. Shared paths: the pitch picture runs on the engine's frames and is not counted twice; profile deletion removes the key; sync does not carry it. Also: the pitch model card now says its December gains were measured on the data they were tuned on. Not verified: real microphones and singing, WebKit/Safari, learners' response to the note, a held-out pitch run.
+
+## 2026-12-15 — Group 7's gate: B93 was killed by chance, not by a test that forces its path
+
+**Observed root cause.** Gate run 49533342750 (group 7's tip 8424f250, which changed nothing under `workers/`)
+reported `mutation (billing-tail)` "B93 SURVIVED". B93 makes `takeTries` (workers/entitlements/src/api.js) refuse a
+number whenever a budget after the number's record refuses, even when its twin request has just recorded that
+number. Two tests kill it: a payer's link and claim sent together, for a paid number (10 runs) and for a late
+webhook (5 runs). Both reach the second read of the record only in one order: one request reads the record before
+the other's all-or-none INSERT, and reads the block after it. `remoteDatabase`'s 1 ms ticks did not force that
+order, and `crypto.subtle` work finishing on the thread pool moved it from run to run. With a log line on that path
+and correct code, the order came up in 4 to 7 of the 15 runs. The previous gate and five local runs killed B93,
+and this gate's 15 runs all missed the order. The gap had been on main since d9ffb613. Group 7 didn't cause it.
+
+**Fix (the payments thread, b3d7b2c, group 8).** `twinsMeetAtTheBlock` is a barrier, not a sleep, wrapped after
+`remoteDatabase`. It holds the twin's INSERT until both requests have read the record, holds the second read of the
+block until the INSERT has run, and holds the hit's give-back until that read is done. The test asserts that the
+path was taken (both records read before the INSERT, then the spent block, then the record) for a paid number and
+for a late webhook. A control puts the twin's first record read after the INSERT instead. In that order the twin is
+refused at the record and B93 passes, which is the way it survived.
+
+**Counterexample tests.** On this tip, with six busy loops on four cores, B93 was killed 3 of 3 through
+`qa/mutate.mjs`. With B93 planted, the new test alone was red 5 of 5 and the control stayed green. The payments
+thread measured 10 of 10 killed, the new test red 10 of 10 with B93, and 5 of 10 with the barrier reverted to a
+pass-through. The whole file passes 49 of 49 on correct code. The two repeated-run tests are unchanged and still
+check arrival order.
+
+**Shared-path regressions.** None. Only one test file and one registry row changed, and no worker code. Group 7
+was landed after the job's one allowed rerun, which passed, and that rerun is noted on PR 123.
+
+**Simulated source drift.** If `takeTries` stops reading the record a second time, or reads its budgets in another
+order, a hold is not met. It gives up after 2 s, the give-up is counted, and the path check fails rather than
+hanging.
+
+**Trade-offs.** The barrier matches statements by their SQL text (`INSERT INTO rate_limits`, the give-back
+`UPDATE`, reads by bucket prefix). A rewrite of those statements fails the path check loudly, and the test has to
+follow the rewrite.

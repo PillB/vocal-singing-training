@@ -320,6 +320,15 @@ async function roomHeard(page) {
     .toBe(true);
 }
 
+/** The room check's state, for a failure's message: its status, why it last went back to unchecked, its verdict. */
+function roomState(page) {
+  return page.evaluate(() => {
+    const g = window.VTNoiseGuard?.bleed;
+    const r = g?.result;
+    return `room: ${g?.status}/${g?.reason || "-"}, verdict ${r ? `${r.verdict || "-"} (${r.why || "-"}, ${r.frames} frames)` : "none"}, loop ${!!window.VTPiano?.loopActive}, turns ${!!window.VTPiano?.turns}`;
+  });
+}
+
 /** The app's toasts are quiet under e2e; these tests read them. */
 async function bootWithToasts(page) {
   await page.addInitScript(() => sessionStorage.setItem("vt_debug", "1"));
@@ -434,10 +443,12 @@ test("the next take keeps its loop when a Start held at its progression's wait l
   await openExercise(page, "s4-lip-trills");
   await page.locator("#btn-practice-start").click();
   await expect.poll(() => page.evaluate(() => window.__released), { message: "control: let go during the lip trills' check", timeout: 15000 }).toBe("checking");
-  await expect.poll(() => page.evaluate(() => window.VTNoiseGuard.bleed.status), { message: "control: their room was heard", timeout: 8000 }).toBe("clear");
+  // Over, whatever it concluded: on a slow page too few frames reach it and it ends unsure, and the loop plays in
+  // turns (WebKit with 4 workers on 4 CPUs; Chromium at CPU x16), which is still the lip trills' own loop
+  await roomHeard(page);
   await settleAWhile(page);
   const after = await pianoScore(page);
-  expect({ loop: after.loop, live: after.live, exercise: after.exercise, played: after.played }, "the lip trills play their own loop, once").toEqual({
+  expect({ loop: after.loop, live: after.live, exercise: after.exercise, played: after.played }, `the lip trills play their own loop, once\n${await roomState(page)}`).toEqual({
     loop: true, live: true, exercise: "s4-lip-trills", played: ["chords " + (await page.evaluate(() => window.VTApp.getState().selectedProg))]
   });
   await page.locator("#btn-practice-stop").click();
@@ -592,22 +603,35 @@ test("a piano option changed, then a Start replaced while its recovery waited, s
     let armed = true;
     P.playProgression = (...a) => prog(...a).then((r) => {
       if (r && armed) {
-        // The loop is scheduled, then the context reads suspended once: the restart runs its recovery, held
+        // The loop is scheduled, then the context reads suspended until something resumes it, as a real one does:
+        // the restart runs its recovery, held. A fake that said so to one read only was spent on a slow page, where
+        // the check ends unsure and the frames of the loop in turns read the state first (soundsNow), so the
+        // recovery saw a running context and never asked (WebKit with 4 workers on 4 CPUs; Chromium at CPU x16).
         armed = false;
         window.__holdNext = "resume";
         const ctx = P.ctx;
         let proto = ctx;
         while (proto && !Object.getOwnPropertyDescriptor(proto, "state")) proto = Object.getPrototypeOf(proto);
         const realState = Object.getOwnPropertyDescriptor(proto, "state").get;
-        let once = true;
-        Object.defineProperty(ctx, "state", { configurable: true, get() { if (!once) return realState.call(ctx); once = false; return "suspended"; } });
+        let suspended = true;
+        const resume = P.resume;
+        P.resume = (...b) => {
+          suspended = false;
+          return resume.apply(P, b);
+        };
+        Object.defineProperty(ctx, "state", { configurable: true, get: () => (suspended ? "suspended" : realState.call(ctx)) });
       }
       return r;
     });
     window.VTApp.applyPianoOptionsHot("sustain");
   });
   await roomHeard(page);
-  await expect.poll(() => page.evaluate(() => typeof window.__releasePiano)).toBe("function");
+  await expect
+    .poll(() => page.evaluate(() => typeof window.__releasePiano))
+    .toBe("function")
+    .catch(async (e) => {
+      throw new Error(`the option's restart never reached its recovery's resume\n${await roomState(page)}\n${await takeState(page)}\n${e.message}`);
+    });
   await page.locator("#btn-practice-stop").click();
   await page.locator("#btn-practice-start").click();
   await expect

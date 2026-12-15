@@ -35,7 +35,7 @@
  * never writes, so no anonymous request spends the write budget.
  */
 
-import { ensureSchema, hitRateLimit } from "./db.js";
+import { ensureSchema, hitRateLimit, peekRateLimit } from "./db.js";
 import { BAND_MAX_ST, BAND_MIN_ST, ORDER } from "./voice-calibration.js";
 
 /** What a count may name: a type, or that the finder gave no name. */
@@ -106,8 +106,12 @@ export function monthOf(at) {
 }
 
 /**
- * Add one count, after the block's and the day's limits. The block is asked
- * first, so one network past its share is refused without using up the day.
+ * Add one count, after the block's and the day's limits. A day already full is
+ * refused on a read, before the block's bucket is written, so a flood from
+ * fresh networks past the cap writes nothing (as the events' shedPastDailyCap).
+ * Then the block is asked, so one network past its share is refused without
+ * using up the day, and the day is spent with a write, because two requests
+ * can both see room in the read and only one may take it.
  * @param {Object} db D1 binding, schema ensured.
  * @param {{type: string, span: number}} body A body countProblem passed.
  * @param {number} at Unix seconds.
@@ -115,6 +119,8 @@ export function monthOf(at) {
  * @returns {Promise<{ok: boolean, reason?: string, retryAfter?: number}>} Whether it was added.
  */
 export async function addVoiceCount(db, body, at, blockKey) {
+  const room = await peekRateLimit(db, "vtc:all", COUNTS_PER_DAY[0], COUNTS_PER_DAY[1], at);
+  if (!room.ok) return { ok: false, reason: "daily_cap", retryAfter: room.retryAfter };
   const block = await hitRateLimit(db, `vtc:${await blockKey()}`, COUNTS_PER_BLOCK[0], COUNTS_PER_BLOCK[1], at);
   if (!block.ok) return { ok: false, reason: "rate_limited", retryAfter: block.retryAfter };
   const day = await hitRateLimit(db, "vtc:all", COUNTS_PER_DAY[0], COUNTS_PER_DAY[1], at);
@@ -129,8 +135,16 @@ export async function addVoiceCount(db, body, at, blockKey) {
   return { ok: true };
 }
 
-/** k of n in percent, to one decimal. */
-const pct = (k, n) => Math.round((k * 1000) / n) / 10;
+/**
+ * k of n in percent, to one decimal, rounded by `round` but never across an
+ * edge the exact counts did not cross: some of them is at least 0.1 and short
+ * of all of them at most 99.9, so 1,999 of 2,000 never reads as every test.
+ */
+export function pct(k, n, round = Math.round) {
+  if (k <= 0) return 0;
+  if (k >= n) return 100;
+  return Math.min(99.9, Math.max(0.1, round((k * 1000) / n) / 10));
+}
 
 /** The stored rows summed by type and by span; a row naming anything else is left out. */
 export function tally(rows) {
@@ -148,13 +162,17 @@ export function tally(rows) {
   return { total, types, spans };
 }
 
-/** For each span, the percent narrower and the percent at it, from the exact counts. */
+/**
+ * For each span, the percent narrower and the percent at it, from the exact
+ * counts. Narrower is rounded down, so "wider than" never says more than the
+ * counts do.
+ */
 function spanShares(spans, total) {
   const below = [];
   const at = [];
   let narrower = 0;
   for (const k of spans) {
-    below.push(pct(narrower, total));
+    below.push(pct(narrower, total, Math.floor));
     at.push(pct(k, total));
     narrower += k;
   }

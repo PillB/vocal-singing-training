@@ -1643,14 +1643,21 @@ pseudonymise the address, the visitor's yes in an ask-first country), refuses
 any body with a field outside `v, type, span, consent`, then allows 30 counts a
 day per block of addresses (an IPv4 address or IPv6 /56, under its own HMAC
 scope) and 2,000 a day in all, and adds one to a row of `(month, type, span,
-n)`. Nothing else is stored, nothing goes to the ingest's daily counters, and
+n)`. A day already full is refused on a read before the block's bucket is
+written, so a flood from fresh networks past the cap writes nothing; the day is
+still spent with a write after the block, because two requests can both read
+room and only one may take it (Codex review, 15 December). Nothing else is stored, nothing goes to the ingest's daily counters, and
 there is nothing for `/v1/events/forget` to delete.
 
 `GET /v1/voice-type/counts` sums the rows (memo one minute, `max-age=300`,
 writes nothing) and answers nulls below 1,000 results, then `n` rounded down to
 ten, each type's share and, for every span from 6 to 36, the share narrower and
 the share at it, to 0.1 %, worked out from the exact counts so the page never
-adds up rounded shares.
+adds up rounded shares. Rounding never crosses an edge the counts did not: some
+tests is at least 0.1 % and all but one at most 99.9 %, so 1,999 of 2,000 does
+not reach the page as 100 % (where its own "short of all tests never rounds up
+to 100 %" could no longer tell), and the share narrower is rounded down, so
+"wider than" never says more than the counts.
 
 ### What the result shows
 
@@ -1750,10 +1757,11 @@ same type is stored, not shown.
 
 `workers/entitlements/test/voice-counts.test.mjs` (what is kept and nothing
 else, the unjoinable key, refusals, gates, block and day limits, the
-1,000 boundary and hand-worked shares, rounding, the read-only memo);
+1,000 boundary and hand-worked shares, rounding and its edges, a full day's
+refusal without a write and the race for its last room, the read-only memo);
 `tests/node/voice-type-counts.test.mjs` (which test counts, the drift between
 page and worker, the sent body, the shares the page accepts, the standing and
 type lines); `tests/node/voice-range-standing.test.mjs` (the words);
 `tests/node/voice-count-privacy.test.mjs` (the privacy page names what is
 sent); `tests/voice-finder.spec.js` "the anonymous counts". Mutants VTY109 to
-VTY134 (voicetype set) and VF77 to VF81 (voicefinder-tail): all killed locally.
+VTY139 (voicetype set) and VF77 to VF81 (voicefinder-tail): all killed locally.

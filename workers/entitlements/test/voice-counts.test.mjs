@@ -15,6 +15,7 @@ import { ensureSchema, hitRateLimit, resetSchemaMemo } from "../src/db.js";
 import { clearGoogleJwksCache } from "../src/google.js";
 import { resetCalibrationMemo } from "../src/voice-calibration.js";
 import {
+  addVoiceCount,
   COUNT_TYPES,
   COUNTS_PER_BLOCK,
   COUNTS_PER_DAY,
@@ -295,6 +296,51 @@ test("the day adds at most its cap in all, however many blocks send", async () =
   assert.deepEqual((await counts(env)).map((r) => r.n), [1]);
 });
 
+/** The rate-limit buckets of single blocks of addresses, not the day's. */
+async function blockBuckets(env) {
+  return (await rows(env, "SELECT bucket FROM rate_limits")).map((r) => r.bucket).filter((b) => b.startsWith("vtc:") && b !== "vtc:all");
+}
+
+test("once the day is full, a request from a new network is refused on a read and writes no bucket", async () => {
+  // Wrong: the block's bucket written before the day is looked at, so a flood
+  // from fresh networks past the cap still costs a database write each.
+  const env = freshEnv();
+  await getShares(env);
+  const [cap, window] = COUNTS_PER_DAY;
+  assert.ok((await hitRateLimit(env.DB, "vtc:all", cap, window, NOW, cap - 1)).ok);
+  // Control: with room left, a new network's request writes its bucket and is counted.
+  assert.equal((await postCount(env, TENOR, { ip: "10.40.0.1" })).status, 200);
+  assert.equal((await blockBuckets(env)).length, 1);
+  // The day is full now: three more networks are refused and leave no bucket behind.
+  for (const ip of ["10.40.0.2", "10.40.0.3", "2001:db8:40::1"]) {
+    const res = await postCount(env, TENOR, { ip });
+    assert.equal(res.status, 429, ip);
+    assert.equal(res.body.reason, "daily_cap");
+    assert.ok(Number(res.headers.get("retry-after")) > 0);
+  }
+  assert.equal((await blockBuckets(env)).length, 1);
+  assert.deepEqual((await counts(env)).map((r) => r.n), [1]);
+});
+
+test("two counts that both saw the day's last room: only one is kept", async () => {
+  // Wrong: the read before the block taken as the day's limit, with no write
+  // after it, so every request that read room in the same moment is counted.
+  // The other request takes the last room between this one's read and its
+  // write, modelled by doing it while this one asks for its block's key.
+  const env = freshEnv();
+  await getShares(env);
+  const [cap, window] = COUNTS_PER_DAY;
+  assert.ok((await hitRateLimit(env.DB, "vtc:all", cap, window, NOW, cap - 1)).ok);
+  const other = async () => {
+    assert.ok((await hitRateLimit(env.DB, "vtc:all", cap, window, NOW)).ok, "the other request takes the last room");
+    return "0123456789abcdef01234567";
+  };
+  const out = await addVoiceCount(env.DB, TENOR, NOW, other);
+  assert.equal(out.ok, false);
+  assert.equal(out.reason, "daily_cap");
+  assert.deepEqual(await counts(env), []);
+});
+
 test("a method other than GET or POST is refused", async () => {
   const env = freshEnv();
   const res = await call(new Request(URL_COUNTS, { method: "PUT", headers: { Origin: TEST_ORIGIN } }), env);
@@ -347,6 +393,41 @@ test("the number of results is rounded down to ten, and the shares come from the
   // Span 30 (index 24): 0.1 % narrower, 99.9 % at it.
   assert.equal(b.spans.below[24], 0.1);
   assert.equal(b.spans.at[24], 99.9);
+});
+
+test("a share short of all tests never reads 100, and a share of some never reads 0", async () => {
+  // Wrong: shares rounded across an edge the counts did not cross, so the page
+  // says a type came first in every test, or that a range is wider than all.
+  const env = freshEnv();
+  // 3,000 results: 2,999 tenors spanning 20, 1 baritone spanning 14.
+  await seed(env, [["2027-01", "tenor", 20, 2999], ["2027-01", "baritone", 14, 1]]);
+  const b = (await getShares(env)).body;
+  // 2999/3000 = 99.97 % rounds to 100.0, but one test was not a tenor: 99.9.
+  assert.equal(b.types.tenor, 99.9);
+  // 1/3000 = 0.03 % rounds to 0.0, but one test was a baritone: 0.1.
+  assert.equal(b.types.baritone, 0.1);
+  // Control: a type no test had stays 0.
+  assert.equal(b.types.bass, 0);
+  // Span 14 (index 8): 0.1 % at it. Span 20 (index 14): one narrower, 0.1; 99.9 at it.
+  assert.equal(b.spans.at[8], 0.1);
+  assert.equal(b.spans.below[14], 0.1);
+  assert.equal(b.spans.at[14], 99.9);
+  // Control: from span 21 (index 15) every test is narrower, and that is 100.
+  assert.equal(b.spans.below[15], 100);
+});
+
+test("the share narrower is rounded down, never up", async () => {
+  // Wrong: narrower rounded to the nearest tenth, so "wider than" can say more than the counts.
+  const env = freshEnv();
+  // 3,000 results: 1,999 baritones spanning 14, 1 mezzo spanning 16, 998 tenors spanning 20, 2 basses spanning 30.
+  await seed(env, [["2027-01", "baritone", 14, 1999], ["2027-01", "mezzo", 16, 1], ["2027-01", "tenor", 20, 998], ["2027-01", "bass", 30, 2]]);
+  const b = (await getShares(env)).body;
+  // Narrower than 20 (index 14): 2,000 of 3,000 = 66.67 %: down to 66.6, where rounding gives 66.7.
+  assert.equal(b.spans.below[14], 66.6);
+  // Narrower than 30 (index 24): 2,998 of 3,000 = 99.93 %: 99.9.
+  assert.equal(b.spans.below[24], 99.9);
+  // Control: the type shares still round to the nearest: 998/3,000 = 33.27 % -> 33.3 (down would be 33.2).
+  assert.equal(b.types.tenor, 33.3);
 });
 
 test("the GET writes nothing, answers from memory for a minute, then reads the counts again", async () => {

@@ -20,7 +20,13 @@ export const NOT_ACQUIRED = /was not acquired by Runner/;
 /** quality.yml's ci-completion only reads the other jobs' results: it is red whenever one of them is. */
 export const GATE = "ci-completion";
 export const MAX_ATTEMPTS = 3;
-const WAIT_MS = 10 * 60 * 1000;
+export const WAIT_MS = 10 * 60 * 1000;
+/**
+ * How long a re-run's new attempt is given to list the jobs it queued again. GitHub answers the re-run before it
+ * makes the attempt: on run 49601729797 (2026-12-15) attempt 2 was a 404 0.7 s after the answer, was created
+ * 3 s later, and listed its 79 jobs over the next 10 s. Read at once, a re-run that worked was reported failed.
+ */
+export const REQUEUE_WAITS_MS = [5000, 10000, 20000, 40000, 60000];
 
 /** No runner took the job: red, no runner, no step, and GitHub's own words for it in its annotations. */
 export function neverStarted(job, notes = []) {
@@ -59,6 +65,32 @@ export async function attemptJobs(gh, runId, attempt) {
   return jobs;
 }
 
+/**
+ * After a re-run is asked for, wait until its attempt lists each named job queued again. Until GitHub has made the
+ * attempt it answers 404, and a 5xx when a read takes it too long; both mean "not yet", never "queued". Any other
+ * error is thrown at once: a token that may not read jobs does not get better with waiting.
+ * @returns {Promise<{left: string[], listed: boolean}>} The jobs not queued again when the waits ran out (none: all
+ *   were), and whether the attempt was ever listed.
+ */
+export async function awaitRequeued(gh, runId, attempt, names, sleep, waits = REQUEUE_WAITS_MS) {
+  let left = names;
+  let listed = false;
+  for (const ms of waits) {
+    await sleep(ms);
+    let next;
+    try {
+      next = await allJobs(gh, `repos/{repo}/actions/runs/${runId}/attempts/${attempt}/jobs`);
+    } catch (error) {
+      if (error.status === 404 || error.status >= 500) continue;
+      throw error;
+    }
+    listed = true;
+    left = names.filter((name) => !next.some((n) => n.name === name && n.status !== "completed"));
+    if (!left.length) break;
+  }
+  return { left, listed };
+}
+
 /** Re-run, then check that each job no runner took is queued again: GitHub documents "failed jobs", and these end cancelled. */
 export async function rerunCommand(gh, runId, sleep = (ms) => new Promise((done) => setTimeout(done, ms))) {
   const run = await gh.get(`repos/{repo}/actions/runs/${runId}`);
@@ -70,10 +102,12 @@ export async function rerunCommand(gh, runId, sleep = (ms) => new Promise((done)
   const now = await gh.get(`repos/{repo}/actions/runs/${runId}`);
   if (now.run_attempt !== run.run_attempt) return { kind: "none", why: `attempt ${now.run_attempt} began meanwhile` };
   await gh.post(`repos/{repo}/actions/runs/${runId}/rerun-failed-jobs`, {});
-  const { jobs: next } = await gh.get(`repos/{repo}/actions/runs/${runId}/attempts/${run.run_attempt + 1}/jobs?per_page=100`);
-  const left = jobs.filter((j) => j.unstarted && !next.some((n) => n.name === j.name && n.status !== "completed"));
-  if (left.length) throw new Error(`re-ran the failed jobs of run ${runId}, but not ${left.map((j) => j.name).join(", ")}: re-run by hand`);
-  return { ...decision, attempt: run.run_attempt + 1 };
+  const attempt = run.run_attempt + 1;
+  const { left, listed } = await awaitRequeued(gh, runId, attempt, jobs.filter((j) => j.unstarted).map((j) => j.name), sleep);
+  const waited = REQUEUE_WAITS_MS.reduce((a, b) => a + b, 0) / 1000;
+  if (!listed) throw new Error(`asked GitHub to re-run the failed jobs of run ${runId}, but attempt ${attempt} was not listed in ${waited} s: check the run by hand`);
+  if (left.length) throw new Error(`re-ran the failed jobs of run ${runId}, but not ${left.join(", ")}: re-run by hand`);
+  return { ...decision, attempt };
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

@@ -2245,6 +2245,83 @@ melody-memory.js, its tests, voices and mutants. Simulated drift: even and
 octave slips and a learner a fifth faster than the demo, in the node
 sweeps; 20 frames a second and up change no verdict.
 
+## 2026-12-14 — Slow phones: chord hold, doubt is never "held"
+
+Fourth lesson of the slow-phone follow-up (docs/65 section 17). Alternatives
+compared for a stay timed across a long frame: cap its first frame at a
+fixed 0.25 s (the reviewed patch; rejected by the second review: at 60
+frames a second a 0.1 s long task cut a wrong singer's 0.4 s lock under
+0.3 s, and the entry read "held" at every phase); give the first frame its
+whole time (rejected: a 0.25 s touch after a stall became a pull); time the
+stay both ways, capped at 1.5 typical gaps and whole, and call a stay that
+is a lock only the second way "not heard" (chosen: doubt counts neither
+way). Root causes observed: counts ran on the engine's capped step; one
+cap served both "the least it lasted" and "the most"; a page drawing in
+pairs counted twice the looks it had. Shared paths: none outside
+chord-hold.js, its tests and mutants. Simulated drift: steady 20–144
+frames a second, ±30 % jitter, dropped frames, one long task a second of
+0.05–0.25 s, frames in pairs and uneven 150/280 ms frames, in the node
+sweeps; 0 of 9,000 steady and jittered rounds differ from before.
+
+## 2026-12-14 — Slow phones: I to A, stalls and short vowels are the device's
+
+Fifth lesson of the slow-phone follow-up (docs/65 section 18). Alternatives
+compared for a stall at a breath's start or end: read the frames seen
+after it as the breath (rejected: the I may lie in the gap, and right
+singers read "didn't open" on 51–84 of 84 takes at 5–60 frames a second);
+widen every window to the stall (rejected: an uneven clock's ordinary
+long steps, 0.53 s at 4 a second, would leave most breaths unjudged); call
+a breath whose onset ends a stall over 0.6 s, or whose voice was last heard
+before one, not judged (chosen: an I of 0.7 s and more stays safe; a skewed
+clock's tail passes the line on 1–4 % of onsets at 4–5 a second). Root
+causes observed: counts ran on the engine's capped step; a thin run near a
+breath's end fell back to "too short", a measured miss; an end too thin to
+fill read "unread", whose words blame the microphone; a locked vibrato
+was claimed never to read clean. Shared paths: none outside
+vowel-bridge.js, its tests, voices and mutants. Simulated drift: even,
+skewed and long-tailed clocks at 4–60 frames a second, 21,504 stalled
+takes, short As and Is, vibrato at and near the frame rate, sags inside
+one long step, in the node sweeps; 20 frames a second and up change no
+verdict.
+
+## 2026-12-14 — Slow phones: M scales, a count the frames chose is not the learner's
+
+Sixth lesson of the slow-phone follow-up (docs/65 section 19). Alternatives
+compared for an s30 pass whose openings a slow phone could not all read:
+write the openings read (rejected: a right singer at the guide's tempo
+wrote 1–7 of 9 at 4–8 frames a second); withhold at two unread (the
+review's proposal; rejected: at 9–10 frames a second a pass with one
+opening missed wrote 8); withhold at one unread when the frames are over
+55 ms apart (chosen: a right singer writes 9 or nothing at 2–60 frames a
+second with up to 1 dB of balance noise; with 2 dB, 10–13 passes of 20 at
+5–12 a second write nothing). For s29 under 3 frames a second: state it
+(rejected: a right singer landed 0.3–3.75 notes at 2–2.7 and Stop wrote
+them); withhold over a mean frame step of 0.32 s (chosen: 9 from 3.2 a
+second up, nothing under 3.1). That mean first left out every step of a
+second or more, meant for a reference sounding mid-pass; code review on
+#128 found that frames 1–1.5 s apart then wrote the 1 or 9 notes they
+landed. Now every step between fed frames counts and only the time a
+reference sounds is left out (soloStep). For a note's start when the M may be one
+frame: the darker of three (rejected: a thump before a real opening left
+it unjudged); the darker frame that is no louder, with both other frames
+open against it (chosen: a right singer's 2–8 "not heard" at 4–5 frames a
+second become unjudged, and two noisy frames of one M stay read). Root
+causes observed: the gate counted pooled verdicts, not frames, so a median
+of two counted one frame twice; measured() took any read opening as a
+measurement; the panel's "too short: open sooner" blamed the learner for
+the frame rate; the step was a median of single steps, which vsync pairs
+pull to 17 ms; two noisy frames over a hum opened it; the brighter of two
+head frames set the bar when the first held the last note's A; a gap frame
+aged the pool at any rate. A dead guard (a late frame nearer the last note
+than this one) was removed: no verdict changed in 3,500 simulated passes.
+Shared paths: none outside class-scale.js, its tests, voices and mutants;
+class-kit.js unchanged. Simulated drift: even, jittered (±10–20 %) and
+vsync-paired clocks at 2–60 frames a second, balance noise 0–2 dB, pitch
+noise, level noise, thumps, plosives, a last note's A in the first frame,
+late notes, detector dropouts, vibrato ±20–50 cents, jolts of 50–80 cents,
+pushed hums. At 60 frames a second every verdict is the one read before,
+but for a dropout next to an opening, now read (7–9 passes of 150).
+
 ## 2026-12-14 — The held English page is judged by its states, not by a frame count
 
 Source: main at eb55f1a. Main's push run on f939e26 (47933256330, 7 Dec)
@@ -2929,3 +3006,53 @@ scroll the page. FR26 was killed 3 of 3 locally.
 ## 2026-12-15 — Voice use and the rest note; the pitch benchmark's held-out limit
 
 Source `eb55f1a`, branch `claude/project-thread-gxsd77`. Asked: review the app as the leading labs in each field would, and fix the gaps ([docs/78-TOP-LAB-REVIEW.md](78-TOP-LAB-REVIEW.md)). Screen: any exercise with the microphone, the take's card. Actual before: the app counted no voiced time, so nothing ever suggested rest, however long a learner sang. Expected: after 15 voiced minutes in one stretch (five quiet minutes end a stretch), one rest note at the next pause or at Stop, kept on the card. Root cause: no owner for voice load (Titze, Švec & Popolo 2003 time dose; Carroll et al. 2006). Fix: `js/voice-use.js` (P15 in the atlas), `vt_voice_use_v1` per profile, local only. Rejected routes: a daily cap (no evidence for a safe dose; a medical claim), a wall-clock timer (counts silence). Trade-offs: heuristic threshold, only the practice engine's microphone counted, time dose only (no SPL), one note a stretch, the Stop toast replaces the note's toast (the card keeps it). Negative controls: 13 node tests, 3 Chromium tests, mutants VOU1–VOU6 and two browser mutations each red. Shared paths: the pitch picture runs on the engine's frames and is not counted twice; profile deletion removes the key; sync does not carry it. Also: the pitch model card now says its December gains were measured on the data they were tuned on. Not verified: real microphones and singing, WebKit/Safari, learners' response to the note, a held-out pitch run.
+
+## 2026-12-15 — Group 7's gate: B93 was killed by chance, not by a test that forces its path
+
+**Observed root cause.** Gate run 49533342750 (group 7's tip 8424f250, which changed nothing under `workers/`)
+reported `mutation (billing-tail)` "B93 SURVIVED". B93 makes `takeTries` (workers/entitlements/src/api.js) refuse a
+number whenever a budget after the number's record refuses, even when its twin request has just recorded that
+number. Two tests kill it: a payer's link and claim sent together, for a paid number (10 runs) and for a late
+webhook (5 runs). Both reach the second read of the record only in one order: one request reads the record before
+the other's all-or-none INSERT, and reads the block after it. `remoteDatabase`'s 1 ms ticks did not force that
+order, and `crypto.subtle` work finishing on the thread pool moved it from run to run. With a log line on that path
+and correct code, the order came up in 4 to 7 of the 15 runs. The previous gate and five local runs killed B93,
+and this gate's 15 runs all missed the order. The gap had been on main since d9ffb613. Group 7 didn't cause it.
+
+**Fix (the payments thread, b3d7b2c, group 8).** `twinsMeetAtTheBlock` is a barrier, not a sleep, wrapped after
+`remoteDatabase`. It holds the twin's INSERT until both requests have read the record, holds the second read of the
+block until the INSERT has run, and holds the hit's give-back until that read is done. The test asserts that the
+path was taken (both records read before the INSERT, then the spent block, then the record) for a paid number and
+for a late webhook. A control puts the twin's first record read after the INSERT instead. In that order the twin is
+refused at the record and B93 passes, which is the way it survived.
+
+**Counterexample tests.** On this tip, with six busy loops on four cores, B93 was killed 3 of 3 through
+`qa/mutate.mjs`. With B93 planted, the new test alone was red 5 of 5 and the control stayed green. The payments
+thread measured 10 of 10 killed, the new test red 10 of 10 with B93, and 5 of 10 with the barrier reverted to a
+pass-through. The whole file passes 49 of 49 on correct code. The two repeated-run tests are unchanged and still
+check arrival order.
+
+**Shared-path regressions.** None. Only one test file and one registry row changed, and no worker code. Group 7
+was landed after the job's one allowed rerun, which passed, and that rerun is noted on PR 123.
+
+**Simulated source drift.** If `takeTries` stops reading the record a second time, or reads its budgets in another
+order, a hold is not met. It gives up after 2 s, the give-up is counted, and the path check fails rather than
+hanging.
+
+**Trade-offs.** The barrier matches statements by their SQL text (`INSERT INTO rate_limits`, the give-back
+`UPDATE`, reads by bucket prefix). A rewrite of those statements fails the path check loudly, and the test has to
+follow the rewrite.
+
+**Round 2 (group 8's gate, run 49563402407).** `mutation (lessonsui-2)` timed out at its step's 25 minutes after
+killing 42 of its 45 mutants (CHB18 to CHB20 were never judged). Root cause: lessonsui-2 held three lessons
+(scale, melody memory and chord hold). #125's slow-phone rows for chord hold brought it to 45 rows and 31 distinct
+commands, and on CI these took 21.8 s a baseline and 19.9 s a mutant. The budget test still planned lessonsui-2 at
+the kit's 18 s and 10.5 s, which put it at 17.2 minutes, so it stayed green while the job overran. The slow rates
+that lessons 3 to 5 are planned at (30 s and 25 s) put it at 34.3 minutes. Fix: each lesson is a set of its own, as
+lessonsui-3 to 5 already are. Scale stays in lessonsui-2, melody memory is lessonsui-6, and chord hold is
+lessonsui-7. All three are planned at the slow rates (4.5, 15.4 and 14.3 minutes), and a control requires the three
+lessons together not to fit. Counterexamples: L90 puts the three lessons back into lessonsui-2, and L91 plans
+lessonsui-2 at the kit's rates. Both are killed, and L74, L75 and L86 are still killed. Shared paths: only the
+mutation matrix, the harness's usage line and the budget test changed. Every row runs, with the same command, in
+one more job. Trade-off: one more runner job of setup (about four minutes), in exchange for headroom. #128's scale
+rows will now land in a set that holds scale alone.

@@ -239,6 +239,8 @@ jobs:
   # before its exit was recorded. Twang now runs independently in lessonsui-4; harmony runs in lessonsui-3
   # and vowel bridge in lessonsui-5 (harmony's slow-phone rows put the two together at 25.2 estimated
   # minutes). Keep the 30-minute ceiling and budget each of the new sets for slower runners.
+  # Group 8 (run 49563402407): scale, melody memory and chord hold in lessonsui-2 timed out at 25 minutes
+  # with 42 of 45 judged; scale stays in lessonsui-2, melody memory is lessonsui-6, chord hold lessonsui-7.
   # The class lessons' analytics events (lessonevents) have a job of their own: lessonsui was cancelled at
   # 30 minutes on 2c6ab6e with 20 of them spent on its baselines and 55 mutants judged (PR #67).
   # voicefinder (VF1–VF65) exceeded the 25-minute execution step on 94f3aee
@@ -252,7 +254,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        set: [stage, a11y, flows, regress, regress-ui, boot, billing, account, checkout, checkout-retry, checkout-rails, checkout-claims, held, pricing, opening, lapsed, links, scoring, controls, audit, toast, designs, splits, syncing, inject, learner, authwall, promises, promises-time-2, promises-time-3, promises-voice, promises-account-ads, lang, pathui, curriculumui, voicefinder, voicefinder-tail, phones, firstrun, lessonsui, lessonsui-2, lessonsui-3, lessonsui-4, lessonsui-5, lessonevents, libro, billing-tail, learner-tail, lessonsui-kit-tail, adminpage, noiseui, pitchcheckui]
+        set: [stage, a11y, flows, regress, regress-ui, boot, billing, account, checkout, checkout-retry, checkout-rails, checkout-claims, held, pricing, opening, lapsed, links, scoring, controls, audit, toast, designs, splits, syncing, inject, learner, authwall, promises, promises-time-2, promises-time-3, promises-voice, promises-account-ads, lang, pathui, curriculumui, voicefinder, voicefinder-tail, phones, firstrun, lessonsui, lessonsui-2, lessonsui-3, lessonsui-4, lessonsui-5, lessonsui-6, lessonsui-7, lessonevents, libro, billing-tail, learner-tail, lessonsui-kit-tail, adminpage, noiseui, pitchcheckui]
     env:
       CI: '1'
       MIC_HELP: '0'
@@ -491,8 +493,11 @@ jobs:
   # Required PR aggregate: skipped/cancelled jobs are not evidence of success.
   # Independent suites run even when another suite fails; mutation sets still
   # require their own green baseline. Keep this check required in branch protection.
+  # !cancelled(), not always(): it still runs after any failure, and when its run is cancelled it ends
+  # "cancelled" at once with no runner (which a required check does not accept), where always() queued
+  # for a runner and held the next run's concurrency group (ledger section 16; probe run 49543810055).
   ci-completion:
-    if: ${{ always() && github.event_name == 'pull_request' }}
+    if: ${{ !cancelled() && github.event_name == 'pull_request' }}
     needs: [contracts, integration-focus, perf-budget, safari-layout, node-mutation, browser-contracts, mutation, safari-audio, browser, sweep-smoke]
     runs-on: ubuntu-24.04
     timeout-minutes: 5

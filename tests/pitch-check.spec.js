@@ -112,8 +112,38 @@ async function slowFrames(page, ms) {
  * of the check in slower frames, two spent 0-1 %) leaves the test unverified,
  * and says so; the slowed-device tests cover slow devices on purpose.
  */
-function expectSteadyFrames(rec) {
-  expect(rec.env.slowShare, `precondition: ${Math.round(rec.env.slowShare * 100)} % of the check in frames under 11 a second (machine under load): unverified, not a pass`).toBeLessThanOrEqual(0.05);
+const STEADY_SHARE = 0.05;
+function expectSteadyFrames(rec, slow = [rec.env.slowShare]) {
+  const runs = slow.map((x) => `${Math.round(x * 100)} %`).join(", ");
+  expect(rec.env.slowShare, `precondition: ${runs} of the check in frames under 11 a second, run by run (machine under load): unverified, not a pass`).toBeLessThanOrEqual(STEADY_SHARE);
+}
+
+/**
+ * The check run until one run met that precondition, at most `tries` runs,
+ * and the last one judged: a run on a machine too loaded to read the pitch 11
+ * times a second is measured again, never judged, and three in a row stay
+ * unverified. CI's slowest runners left 6 and 9 % (docs/issues/nightly-flakes-
+ * 2026-12.md, 22); a run at 12 % here missed a note by 4 c, so the limit
+ * stays. Each run is sung afresh; `before(i)` runs before run i (from 0).
+ * Returns the judged run's record, what was sung in it, and each run's slow share.
+ */
+async function steadyCheck(page, only, { tries = 3, before } = {}) {
+  const slow = [];
+  for (;;) {
+    if (before) await before(slow.length);
+    await page.evaluate(() => {
+      window.__pcSing.done = new Set();
+      window.__pcSing.log = [];
+    });
+    expect(await runCheck(page, only)).toBe("done");
+    const [rec] = await stored(page);
+    slow.push(rec.env.slowShare);
+    if (rec.env.slowShare <= STEADY_SHARE || slow.length >= tries) {
+      return { rec, slow, sung: await page.evaluate(() => window.__pcSing.log) };
+    }
+    await page.locator("#pc-done").click();
+    await expect(page.locator("#pitch-check")).toBeHidden();
+  }
 }
 
 async function boot(page, hash = "") {
@@ -166,20 +196,16 @@ test.describe("pitch check", () => {
     await page.evaluate(() => {
       window.__pcSing.offsets = { 0: [5], 1: [20], 2: [45, 60, 100, -100] };
     });
-    const phase = await runCheck(page, SHORT);
-    expect(phase).toBe("done");
+    const { rec, slow, sung } = await steadyCheck(page, SHORT);
     const watch = await page.evaluate(() => ({ hits: window.__pcWatch.hits.slice(0, 10), phases: [...window.__pcWatch.phases], frames: window.__pcWatch.frames }));
     // Precondition: the run went through every phase that could have shown feedback
     expect(watch.phases).toEqual(expect.arrayContaining(["warm", "listen", "answer", "block"]));
     expect(watch.frames, "frames read while the check ran").toBeGreaterThan(300);
     expect(watch.hits, "text a learner could read as feedback").toEqual([]);
 
-    const list = await stored(page);
-    expect(list.length).toBe(1);
-    const rec = list[0];
+    expect((await stored(page)).length, "one record a run").toBe(slow.length);
     expect(rec.feedback).toBe(false);
-    expectSteadyFrames(rec);
-    const sung = await page.evaluate(() => window.__pcSing.log);
+    expectSteadyFrames(rec, slow);
     const notes = rec.notes;
     const truth = sung.flatMap((s) => s.offs.slice(0, s.targets.length));
     expect(notes.length).toBe(6);
@@ -195,17 +221,39 @@ test.describe("pitch check", () => {
     await expect(page.locator("#pc-body")).toContainText("50¢");
   });
 
+  // steadyCheck itself: a busy machine is made by drawing frames 100 ms apart (10 a second) on the runs chosen
+  for (const busy of [[0], [0, 1, 2]]) {
+    test(`a check run on a machine too busy to read the pitch is measured again, never judged: busy on run${busy.length > 1 ? "s" : ""} ${busy.map((i) => i + 1).join(", ")}`, async ({ page }) => {
+      await page.addInitScript(() => {
+        const raf = window.requestAnimationFrame.bind(window);
+        window.requestAnimationFrame = (cb) => (window.__busyRun ? setTimeout(() => cb(performance.now()), 100) : raf(cb));
+      });
+      await boot(page);
+      const { rec, slow } = await steadyCheck(page, [0], { before: (i) => page.evaluate((b) => (window.__busyRun = b), busy.includes(i)) });
+      expect(slow.length, `runs: ${slow}`).toBe(Math.min(3, busy.length + 1));
+      busy.forEach((i) => expect(slow[i], `run ${i + 1} was busy: ${slow}`).toBeGreaterThan(STEADY_SHARE));
+      expect((await stored(page)).length, "one record a run").toBe(slow.length);
+      if (busy.length < 3) {
+        // Control: the run after the busy one is steady, and it is the one judged
+        expect(rec.env.slowShare, `${slow}`).toBeLessThanOrEqual(STEADY_SHARE);
+        expect(rec.notes[0].status).toBe("ok");
+      } else {
+        // Three busy runs: the last is returned as it is, so the precondition stays red
+        expect(rec.env.slowShare, `${slow}`).toBeGreaterThan(STEADY_SHARE);
+      }
+    });
+  }
+
   test("a slow device drawing 14 frames a second still measures every note to within 5 cents", async ({ page }) => {
     await slowFrames(page, 70);
     await boot(page);
     await page.evaluate(() => {
       window.__pcSing.offsets = { 0: [5], 1: [45], 2: [30, -45, 60, -20] };
     });
-    expect(await runCheck(page, SHORT)).toBe("done");
-    const [rec] = await stored(page);
+    const { rec, slow } = await steadyCheck(page, SHORT);
     expect(rec.env.frameMs, "the record keeps how often the device read the pitch").toBeGreaterThanOrEqual(60);
     expect(rec.env.frameMs).toBeLessThanOrEqual(90);
-    expectSteadyFrames(rec);
+    expectSteadyFrames(rec, slow);
     const truth = [5, 45, 30, -45, 60, -20];
     rec.notes.forEach((n, i) => {
       expect(n.status, `note ${i} measured (${n.reason || ""}, ${n.voicedMs} ms voiced)`).toBe("ok");

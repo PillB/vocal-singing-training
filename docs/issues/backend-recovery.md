@@ -3,7 +3,15 @@
 Status: open release gate; do not infer ownership from git authors or OAuth
 client IDs. [Public topology](../53-DEPLOYMENT-OWNERSHIP-AND-RECOVERY.md).
 
-The current app still points at the existing `vocalstudio-pe` Worker. A
+Update for PR #107: the app now points at the Worker in the vocal-studio
+Cloudflare account, not at `vocalstudio-pe`. The original account could not
+be reached, so the cutover took the re-enrollment path: users sign in again,
+licences signed by the old key stop verifying (payment rails were off, so only
+gifted or test licences), and server-side accounts and progress start empty.
+The gates below that concern the original service stay open; the ones on the
+new Worker (alerting, export and restore drill) still apply to it.
+
+Before that, the app pointed at the existing `vocalstudio-pe` Worker. A
 separate selected-account replica was created and its D1/KV/JWK checks passed;
 it has fresh state and a different signing identity. This is a replacement
 environment, not a completed migration. The selected account's successful

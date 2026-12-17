@@ -28,6 +28,7 @@ import { MAX_BODY_BYTES } from "../src/limits.js";
 import { MAX_EVENTS_BODY_BYTES } from "../src/events.js";
 import { MAX_REPORT_BODY_BYTES } from "../src/reports.js";
 import { MAX_COMPLAINT_BODY_BYTES } from "../src/complaints.js";
+import { MAX_COUNT_BODY_BYTES } from "../src/voice-counts.js";
 import { resetSchemaMemo } from "../src/db.js";
 import { createAccountEnv, TEST_ORIGIN } from "./fixtures.mjs";
 
@@ -179,6 +180,7 @@ const ROUTES = [
   { label: "/v1/events", path: "/v1/events", cap: MAX_EVENTS_BODY_BYTES, small: '{"events":[]}' },
   { label: "/v1/reports", path: "/v1/reports", cap: MAX_REPORT_BODY_BYTES, small: '{"kind":"bug","summary":"el piano no suena"}' },
   { label: "/v1/complaints", path: "/v1/complaints", cap: MAX_COMPLAINT_BODY_BYTES, small: '{"kind":"queja"}' },
+  { label: "/v1/voice-type/counts", path: "/v1/voice-type/counts", cap: MAX_COUNT_BODY_BYTES, small: '{"type":"tenor"}' },
   { label: "/v1/claim", path: "/v1/claim", cap: MAX_BODY_BYTES, small: '{"sessionId":"cs_test"}' },
   {
     label: "/v1/webhooks/stripe",

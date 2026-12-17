@@ -358,7 +358,7 @@ test("PR 84 workload partitions preserve every original mutant exactly once", ()
   // VF66 (no microphone is not a refusal) joined the tail on 2026-12-11; VF67–VF68 (how a visit reached the finder)
   // and VF69 (a finder that never measures is not hidden by the under-16 test's one retake, PR 100) after it;
   // VF70–VF76 (a step heard over a loud fan, docs/66 §20) last.
-  assert.deepEqual(voice, range("VF", 1, 76).sort());
+  assert.deepEqual(voice, range("VF", 1, 81).sort());
   assert.equal(listed(["voicefinder"]).at(-1), "VF47", "VF1–VF47 stay in voicefinder");
   assert.equal(listed(["voicefinder-tail"])[0], "VF48", "the teacher-label rows start the tail");
   // Planning rates are the slower rounded-up seconds from run 48156678302, not guesses.

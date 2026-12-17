@@ -36,6 +36,30 @@
       "repeat": 50,
       "workers": 4,
       "timeoutMinutes": 20
+    },
+    {
+      "id": "power-pause-fan-rumble-seed3",
+      "nightly": "49961676779 browser (1) (main's Quality run), 2026-12-17, 2411e43",
+      "spec": "tests/exercise-viz.spec.js",
+      "grep": "seed 3",
+      "title": "power pause counts pauses over a fan's low rumble at 100 Hz (seed 3)",
+      "project": "chromium",
+      "os": "ubuntu-24.04",
+      "repeat": 50,
+      "workers": 2,
+      "timeoutMinutes": 25
+    },
+    {
+      "id": "s30-vibrato-slow-phone",
+      "nightly": "50011051703 mutation (lessonsui-2) baseline (group 11's gate), 2026-12-17, 39f623b",
+      "spec": "tests/class-scale.spec.js",
+      "grep": "vibrato reads no jump",
+      "title": "s30 at 5 frames a second: an in-tune mmm-MA with a ±30¢ vibrato reads no jump; no opening is judged and Stop writes no count",
+      "project": "chromium",
+      "os": "ubuntu-24.04",
+      "repeat": 50,
+      "workers": 2,
+      "timeoutMinutes": 40
     }
   ]
 }

@@ -236,6 +236,15 @@ export const PITCH_CHECK_MUTANTS = {
     ["PU20 the button stays marked busy once the check has opened, or the fetch failed: it looks stuck", "js/pitch-check-entry.js",
       "    return app.whenRuntime(() => show(btn), WAIT).then(idle, idle);\n",
       "    return app.whenRuntime(() => show(btn), WAIT);\n",
-      "tests/pitch-check.spec.js", "before the exercise runtime"]
+      "tests/pitch-check.spec.js", "before the exercise runtime"],
+    // The specs' own re-measure (nightly flakes, section 22): a run on a machine too busy to read the pitch is not judged
+    ["PU21 a run on a machine too busy to read the pitch is judged, never measured again", "tests/pitch-check.spec.js",
+      "    if (rec.env.slowShare <= STEADY_SHARE || slow.length >= tries) {",
+      "    if (true) {",
+      "tests/pitch-check.spec.js", "measured again"],
+    ["PU22 a busy machine is measured again without end, so a load the app made itself never goes red", "tests/pitch-check.spec.js",
+      "    if (rec.env.slowShare <= STEADY_SHARE || slow.length >= tries) {",
+      "    if (rec.env.slowShare <= STEADY_SHARE) {",
+      "tests/pitch-check.spec.js", "measured again"]
   ].map(([name, file, from, to, test, grep, also]) => Object.assign({ name, file, from, to, cmd: spec(test, grep) }, also ? { also } : {}))
 };

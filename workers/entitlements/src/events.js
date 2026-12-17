@@ -40,6 +40,7 @@
 
 "use strict";
 
+import { readCappedJson } from "./body.js";
 import { addressBlock, callerIp, ensureSchema, hitRateLimit, hmacSha256Hex, nowSec, peekRateLimit } from "./db.js";
 import { compareMeans, compareRates, homogeneity, meanFromSums, sampleRatioMismatch, wilson } from "./stats.js";
 import { handleLayouts, LAYOUT_EVENTS } from "./layouts.js";
@@ -1007,24 +1008,7 @@ export async function countIngest(db, at, counts) {
  * @returns {Promise<{ok: boolean, reason?: string, body?: unknown}>} Parsed body.
  */
 async function readEventsBody(request) {
-  const declared = Number.parseInt(request.headers.get("content-length") || "", 10);
-  if (Number.isFinite(declared) && declared > MAX_EVENTS_BODY_BYTES) {
-    return { ok: false, reason: "body_too_large" };
-  }
-  let buffer;
-  try {
-    buffer = await request.arrayBuffer();
-  } catch {
-    return { ok: false, reason: "bad_request" };
-  }
-  if (buffer.byteLength > MAX_EVENTS_BODY_BYTES) {
-    return { ok: false, reason: "body_too_large" };
-  }
-  try {
-    return { ok: true, body: JSON.parse(new TextDecoder().decode(buffer)) };
-  } catch {
-    return { ok: false, reason: "bad_request" };
-  }
+  return readCappedJson(request, MAX_EVENTS_BODY_BYTES);
 }
 
 /**

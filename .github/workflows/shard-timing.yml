@@ -32,8 +32,10 @@ jobs:
     outputs:
       matrix: ${{ steps.plan.outputs.matrix }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version-file: .nvmrc
       - id: plan
@@ -52,15 +54,17 @@ jobs:
       CI: '1'
       MIC_HELP: '0'
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci --ignore-scripts
       - name: Install the browser (and its Linux libraries)
         run: |
-          if [ "$RUNNER_OS" = "Linux" ]; then npx playwright install --with-deps ${{ matrix.browser }}; else npx playwright install ${{ matrix.browser }}; fi
+          if [ "$RUNNER_OS" = "Linux" ]; then node qa/ci-install-browser.mjs ${{ matrix.browser }}; else npx playwright install ${{ matrix.browser }}; fi
       - name: Run ${{ matrix.suite }} (part ${{ matrix.part }})
         env:
           REPEAT: ${{ inputs.repeat || matrix.repeat }}
@@ -71,7 +75,7 @@ jobs:
         env:
           PART: ${{ matrix.part }}
         run: echo "name=report-${{ matrix.suite }}-${PART%/*}" >> "$GITHUB_OUTPUT"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: ${{ steps.name.outputs.name }}
           path: report.json
@@ -82,13 +86,15 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci --ignore-scripts
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           pattern: report-*
           path: reports
@@ -99,7 +105,7 @@ jobs:
             node qa/flake/shards.mjs measure "$suite" reports/report-"$suite"-*/report.json
             node qa/flake/shards.mjs split "$suite" "$(node -p "require('./qa/flake/suites.json').suites['$suite'].shards")" "shards-$suite"
           done
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: timing
           path: qa/flake/timing/

@@ -258,3 +258,27 @@ test("BS5 no route reads a body around the cap: every request body goes through 
     `These read a request body without the streaming cap; use readCappedBytes or readCappedJson from src/body.js:\n${offenders.join("\n")}`
   );
 });
+
+for (const route of ROUTES) {
+  test(`BS6 ${route.label}: a small body that declares a Content-Length over the cap is refused before it is read`, async () => {
+    resetSchemaMemo();
+    const env = createAccountEnv({ SITE_ORIGIN: TEST_ORIGIN, ...COMPLAINT_ENV });
+    const body = new TextEncoder().encode(route.small);
+    const lying = new Request(`${BASE}${route.path}`, {
+      method: "POST",
+      headers: {
+        "content-type": "text/plain",
+        "content-length": String(route.cap + 1),
+        Origin: TEST_ORIGIN,
+        "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) AppleWebKit/605.1.15 Version/17.0 Safari/605.1.15",
+        ...(route.headers || {})
+      },
+      body
+    });
+    assert.equal(lying.headers.get("content-length"), String(route.cap + 1), "precondition: the declared length is the one sent");
+    const response = await handleRequest(lying, env, { now: NOW });
+    const answer = await response.json();
+    assert.equal(response.status, 413, `${route.label}: a declared ${route.cap + 1} bytes should be refused unread; got ${response.status} ${JSON.stringify(answer)}`);
+    assert.equal(answer.reason, "body_too_large");
+  });
+}

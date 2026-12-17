@@ -249,10 +249,8 @@ function refuseFiling(request, env, keys) {
   if (allowed && request.headers.get("Origin") !== allowed) {
     return { status: 403, reason: "origin_not_allowed" };
   }
-  const declared = Number.parseInt(request.headers.get("content-length") || "", 10);
-  if (Number.isFinite(declared) && declared > MAX_COMPLAINT_BODY_BYTES) {
-    return { status: 413, reason: "body_too_large" };
-  }
+  // Size is judged once, in body.js (readCappedBytes): a declared Content-Length over the cap is refused there
+  // before any byte is read, and a chunked body as its bytes arrive.
   return null;
 }
 

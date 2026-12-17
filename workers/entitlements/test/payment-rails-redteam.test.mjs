@@ -196,6 +196,29 @@ test("a webhook whose body stream breaks before it is signed raises no alarm, on
   }
 });
 
+test("a webhook that fails before its signature is read raises no alarm, on any rail", async () => {
+  // Since the body cap (src/body.js, red-team 2026-12-17) a broken stream is answered 400 instead of thrown, so
+  // the test above no longer throws before verification. Any other failure there must not raise the alarm
+  // either: nothing was signed, so nothing was a delivery. Here the signature header itself cannot be read.
+  // Wrapping a whole handler in the recorder (B53, B54) turns this into an alarm anyone could raise.
+  for (const rail of ["stripe", "creem", "mercadopago"]) {
+    const env = createAccountEnv();
+    const request = new Request(`${BASE}/v1/webhooks/${rail}?data.id=1&type=payment`, { method: "POST", body: '{"id":"evt_x"}' });
+    const headers = new Headers(request.headers);
+    const read = headers.get.bind(headers);
+    headers.get = (name) => {
+      if (/signature/i.test(name)) throw new Error("header unreadable");
+      return read(name);
+    };
+    Object.defineProperty(request, "headers", { value: headers });
+    const answer = await call(env, request);
+    assert.notEqual(answer.status, 200, `${rail}: not accepted`);
+    assert.ok(answer.thrown, `precondition, ${rail}: the failure happened before verification (status ${answer.status}, ${JSON.stringify(answer.body)})`);
+    assert.deepEqual(await flags(env), [], `${rail}: no failure recorded`);
+    assert.notEqual((await probe(env)).body.probe.writes, "failing", `${rail}: the probe stays green`);
+  }
+});
+
 test("control: a signed delivery whose write fails still raises the alarm, on every rail", async () => {
   // Without this, removing the recorder altogether would pass the tests above.
   // The ledger commits in one D1 batch; once the schema exists, every batch is refused.

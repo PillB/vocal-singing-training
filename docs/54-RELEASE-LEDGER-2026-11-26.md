@@ -3178,6 +3178,19 @@ Re-measured each BC and AHM mutant alone: all fail with an AssertionError (BC5 w
 peak RSS of any run is 90 MB. Shared path: any deepEqual whose actual value can become a large buffer under a mutant.
 None of the other worker tests compares bodies of more than a few KB.
 
+**Group 11's gate, second round (run 50000455291).** Two more of the same cause: moving the reads into body.js made
+older mutants equivalent. (1) `mutation (splits)` WR1 turned off the declared-length check in reports.js, but body.js
+made the same check right after it, so nothing changed. The duplicate checks in reports.js and complaints-api.js are
+gone, size is judged in body.js alone, WR1 is re-anchored there (split-reports' WR1 test kills it), and BS6 sends each of
+the seven routes a small body declaring cap + 1 bytes (BC3 now runs BS1 and BS6). (2) `mutation (billing)` B53 and B54
+wrap a whole webhook handler in the alarm recorder; their killer fed a broken stream, which threw before #135 and is a
+400 now, so nothing threw before the signature. New test in payment-rails-redteam: the signature header cannot be read
+(a Headers whose get throws, built in the test, with no hook in src), on all three rails. The correct code throws
+without an alarm, and under B53 and B54 the alarm flag is written; both are killed. Trade-off: the oracle stands for
+"any failure before the signature", which is now a header read rather than the stream; BC5 holds the stream case.
+Not run here: the browser half of the billing and splits sets (this container's Playwright build does not match its
+browser), which the gate runs.
+
 **Retrospective.** Root cause of 1: each reader was written to the same "check the header, then buffer" shape,
 copied five times (six with #122), and the earlier oversized-body tests all sent a Content-Length. Root cause of 2 to 4:
 workflow defaults (tags, persisted tokens, workflow-level permissions) were never questioned because no test read

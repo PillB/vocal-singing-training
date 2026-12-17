@@ -6,6 +6,7 @@
  */
 const { test, expect } = require("@playwright/test");
 const { patchBillingConfig, mintLicense, installLicense, waitForLicenseState } = require("./helpers/billing");
+const { tapFloorLimit } = require("./helpers/tap-floor");
 const BASE = process.env.BASE_URL || "http://127.0.0.1:8765";
 const TRIAL_KEY = "vt_billing_trial_started_v1";
 // The signed-license control uses an offline test API origin; CSP itself has its own production-policy suite.
@@ -47,15 +48,64 @@ async function showSkills(page) {
 /** A visible painted button is insufficient if sticky content actually takes its pointer. */
 async function hittable(locator) {
   await locator.scrollIntoViewIfNeeded();
-  const hit = await locator.evaluate((el) => {
+  // Read at rest, or "inside" and "owns" describe a place the control is leaving. On a phone the sheet rises
+  // (sets-rise, translateY 24px to none in 0.22 s), and a press leaves the pointer over the next button, whose
+  // hover lift and colours start as transitions after the sheet has stopped. Wait for every finite animation on the
+  // control or an ancestor to end, again until none is left (at most 20 rounds), then read in the same task.
+  const hit = await locator.evaluate(async (el) => {
+    const moving = () => el.ownerDocument.getAnimations().filter((a) => a.effect && a.effect.target instanceof Element &&
+      a.effect.target.contains(el) && a.playState !== "paused" && a.playState !== "finished" && Number.isFinite(a.effect.getComputedTiming().endTime));
+    for (let tries = 0; tries < 20; tries += 1) {
+      const left = moving();
+      if (!left.length) break;
+      await Promise.all(left.map((a) => a.finished.catch(() => null)));
+    }
     const r = el.getBoundingClientRect();
     const target = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
-    return { width: r.width, height: r.height, inside: r.x >= -1 && r.right <= innerWidth + 1 && r.y >= -1 && r.bottom <= innerHeight + 1, owns: el === target || el.contains(target) };
+    return { width: r.width, height: r.height, inside: r.x >= -1 && r.right <= innerWidth + 1 && r.y >= -1 && r.bottom <= innerHeight + 1, owns: el === target || el.contains(target), running: moving().length };
   });
-  expect(hit.height, JSON.stringify(hit)).toBeGreaterThanOrEqual(44);
+  expect(hit.running, `read while the control moves: ${JSON.stringify(hit)}`).toBe(0);
+  // The floor goes through tests/helpers/tap-floor.js: the box is float32 geometry after every ancestor's transform.
+  // Group 8's gate (run 49572380962) read this 44 px close button at 43.99999237060547 at 390x844, the sheet still
+  // in its rise. The wait above removes the motion, and the allowance covers float error only.
+  expect(hit.height, JSON.stringify(hit)).toBeGreaterThanOrEqual(tapFloorLimit(44));
   expect(hit.inside, JSON.stringify(hit)).toBe(true);
   expect(hit.owns, JSON.stringify(hit)).toBe(true);
 }
+
+// The floor above, judged on its own. A 44 px button in a view frozen 2.7 px into a rise, crossing 1024 px, reads
+// exactly 43.99993896484375 in Chromium. It must clear the floor; a 43.5 px or 40 px button must not.
+test("the sheet's 44 px tap floor reads a 44 px control through a rise, and still refuses a 43.5 or 40 px one", async ({ page, browserName }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const frozenRise = (height) => page.setContent(`<style>body{margin:0}#v{transform:translateY(2.7px)}#pad{height:1000.125px}button{display:block;height:${height}px;padding:0;border:0}</style><section id="v"><div id="pad"></div><button type="button" id="b">x</button></section><div style="height:2000px"></div>`);
+  const button = page.locator("#b");
+  await frozenRise(44);
+  await button.scrollIntoViewIfNeeded();
+  const raw = await button.evaluate((el) => el.getBoundingClientRect().height);
+  if (browserName === "chromium") {
+    expect(raw, "premise: float32 geometry reads this 44 px button a hair short").toBe(44 - 2 ** -14);
+  }
+  await hittable(button);
+  for (const height of [43.5, 40]) {
+    await frozenRise(height);
+    await expect(hittable(button), `a ${height} px button must not clear the 44 px floor`).rejects.toThrow(/"height":/);
+  }
+});
+
+// The wait above, judged on its own. Playwright's own stability check passes once the box holds still for two
+// frames, which the end of an ease-out does while it is still moving by less than a float32 step (the CI read).
+// Here the rise moves in two steps of 0.75 s each: the box holds still while the sheet is 24 px, then 12 px, short
+// of its place, so only the animation's end tells the read to wait.
+test("on a phone the skill sheet's close button is read once the sheet has finished rising", async ({ page, context }) => {
+  await initBrowser(context, "es");
+  const second = await returningPage(page, context);
+  await second.setViewportSize({ width: 390, height: 844 });
+  await second.addStyleTag({ content: "#sets-sheet:not([hidden]) .sets-card { animation-duration: 1.5s !important; animation-timing-function: steps(2, end) !important; }" });
+  await showSkills(second);
+  expect(await second.locator(".sets-card").evaluate((el) => el.getAnimations().filter((a) => a.playState === "running").length),
+    "premise: the sheet is still rising when it has just opened").toBeGreaterThan(0);
+  await hittable(second.locator("#sets-close"));
+});
 
 test("first website session keeps both skill entries hidden; reload is not a return visit", async ({ page, context }) => {
   await initBrowser(context);

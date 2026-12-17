@@ -87,7 +87,7 @@ instead and says the gift may already be saved.
    A lost answer to "Dar Pro" is not asked again until the worker says it keeps gift keys (§4), so the gap between
    the two deploys cannot save a gift twice.
 2. **Worker second** (`node workers/entitlements/scripts/deploy-main.mjs`; the runbook in PR "claude/runbook" adds the paste-ready commands). `ensureSchema` creates
-   `session_methods` and `admin_audit` (schema 12, new tables only). After this, every admin signs in with Google
+   `session_methods` and `admin_audit` (schema 13, new tables only). After this, every admin signs in with Google
    once, because sessions opened before the deploy have no recorded method.
 3. Check `ADMIN_EMAILS` on the `vocalstudio-pe` worker holds the address Pablo signs in with
    (`wrangler secret list` shows that it is set, not its value).

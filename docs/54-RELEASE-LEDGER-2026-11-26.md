@@ -3056,3 +3056,48 @@ lessonsui-2 at the kit's rates. Both are killed, and L74, L75 and L86 are still 
 mutation matrix, the harness's usage line and the budget test changed. Every row runs, with the same command, in
 one more job. Trade-off: one more runner job of setup (about four minutes), in exchange for headroom. #128's scale
 rows will now land in a set that holds scale alone.
+
+**Round 3 (group 8's gate, run 49572380962).** `browser (3)` failed once:
+`tests/skill-discovery-access.spec.js` "returning discovery ... at mobile" read the skill sheet's 44 px close button
+at 43.99999237060547. Nothing this group changed touches that spec, the sheet's CSS or js/session-sets.js. Root
+cause: on a phone the sheet rises (`sets-rise`, translateY 24 px to none, ease-out, 0.22 s). Playwright's stability
+check passes once the box holds still for two frames, and the end of an ease-out does that while it is still moving
+by less than a float32 step. The spec then compared float32 geometry with a strict 44, where every other tap-floor
+spec goes through `tests/helpers/tap-floor.js`. A press also leaves the pointer over the next card's button, whose
+hover lift and colours start as transitions after the sheet stops (seen at 320x640). Fix: `hittable` waits for every
+finite animation on the control or an ancestor to end, again until none is left, reads in the same task, and
+requires none to be running. Its floor is `tapFloorLimit(44)`. Counterexamples: one test freezes a 44 px button 2.7 px
+into a rise (Chromium reads exactly 44 - 2^-14, which must pass, while 43.5 px and 40 px must fail). Another moves the
+real sheet in two held steps of 0.75 s, which Playwright's stability check takes as still while the sheet is 24 px
+short of its place. LF27b (strict 44), LF27c (a 43.5 px control passes) and LF27d (no wait) are killed. LF27, LF23
+and LF24 are still killed. The spec passes 48 of 48 runs (three of each test). Shared paths: none outside the spec,
+its three mutants and the partition inventory.
+
+**Round 3, Flake repeat (group 9, PR 130).** The test is registered as `skill-sheet-close-mid-rise` in
+`qa/flake/targets.json`. Flake repeat run 49591960602 on 04cd1f20 (`only=skill-sheet-close-mid-rise`, Chromium,
+ubuntu-24.04) passed 50 of 50: failure rate 0/50, 95 % Wilson interval 0.0 % to 7.1 %. The failure rate before the
+fix was low (one red in the gates seen), so 50 runs bound the rate but cannot tell the fixed spec from the old one.
+The deterministic counterexamples (LF27b to LF27d) are what show the fix. The target stays until a green run of at
+least 30 is recorded in docs/issues/nightly-flakes-2026-12.md, as that file requires.
+
+## 2026-12-15 — How often each voice type and range came up here, from anonymous counts
+
+Request (Pablo, 2026-12-09): "a distribution ... about how many people are each type, how many people have n-semitones ... so we can show how rare or what % of population shares their characteristics or they have more semitones than". No survey counts voice types, so he chose (14 December) "Yes, anonymous counts". Long form: docs/66 §22.
+
+Built: a singer's first quiet measured test on a profile, while statistics leave, posts `{v: 1, type, span}` to `POST /v1/voice-type/counts` with no browser id, day, time zone or note (`js/voice-type.js countOf`, `js/voice-finder.js sendCount`). The worker (`voice-counts.js`, schema 12) passes the batch gates, refuses any other field, allows 30 a day per block of addresses and 2,000 a day in all, and keeps only `(month, type, span, n)`. `GET /v1/voice-type/counts` answers nulls below 1,000 results and then shares to 0.1 % with `n` rounded down to ten, writing nothing. From 1,000 the result says how often its first type came first among "first tests taken here" and sets the range against them instead of the other app's tests; the honest note and the privacy page (both languages) say what is sent, that it is not the population, and that a count can't be deleted on its own.
+
+Routes compared: the outcome on `finder_done` (ties it to the browser id; rejected), local differential privacy (about eight times the results for the same precision; rejected for now), the teacher labels (biased; rejected). Trade-offs: only the page stops duplicates; a forged script is bounded, not stopped; the totals outlive the 180-day statistics. Tests: worker 15, page 10 plus 3 on the words and 4 on the privacy page, 6 in the browser; mutants VTY109–VTY139 and VF77–VF81, all killed locally.
+
+Rebuilt on main `15ca726` (group 6, with #110) by cherry-picking the one commit made on #110's head, then
+`npm run assets:bump`. Conflicts: the generated files (main's, rebuilt), this ledger (both sections kept), R10's
+files in the state-machine inventory (both sides' files) and its floor, raised to 9 keys, 16 events and 35 handlers.
+Main's records of processing (`tests/node/ropa.test.mjs`, from launch phase 2) caught `voice_counts` missing from
+`data/privacy/ropa.v1.json`. It is recorded as holding no personal data, with the note that one test's count cannot
+be deleted on its own, and docs/launch/06 is regenerated from it. The schema version stays 12 (main is at 11).
+
+Codex's review of #122 (two P2 findings, both reproduced before fixing): a full day still wrote each fresh
+network's rate-limit bucket before refusing it, and 1,999 of 2,000 was served as 100.0 %, so the page's "never 100 %
+short of all tests" and its floored "wider than" could not hold. The day is now read first (the events'
+`shedPastDailyCap` pattern) and still spent with a write after the block; shares never cross 0.1 or 99.9 unless the
+counts do, and the share narrower is rounded down. Four worker tests (the full day without a write, the race for the
+last room, the edges, rounding down) and VTY136–VTY139; the 17 worker mutants on voice-counts.js all killed.

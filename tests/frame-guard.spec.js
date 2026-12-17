@@ -27,7 +27,7 @@ const path = require("path");
 const ROOT = path.join(__dirname, "..");
 const VICTIM = "https://victim.test";
 const ATTACKER = "https://attacker.test";
-const WORKER = "https://vocal-studio-entitlements.vocalstudio-pe.workers.dev";
+const WORKER = "https://vocal-studio-entitlements.vocal-studio.workers.dev";
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".json": "application/json", ".svg": "image/svg+xml", ".png": "image/png", ".webp": "image/webp", ".jpg": "image/jpeg", ".woff2": "font/woff2", ".mp3": "audio/mpeg", ".m4a": "audio/mp4", ".webmanifest": "application/manifest+json" };
 const PAGES = ["/", "/admin.html"];
 

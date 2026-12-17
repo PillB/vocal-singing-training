@@ -11,7 +11,7 @@
          (js/ads-config.js) needs the ad hosts added here first; the CSP tests
          fail on any violation. tests/node/csp.test.mjs checks every inline
          script's hash is listed. -->
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-jup4jIH0JhrgZhTaTnfk0rGi+ceKUBbGwEpXI/1l8is=' https://accounts.google.com/gsi/client; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self' data:; connect-src 'self' https://vocal-studio-entitlements.vocalstudio-pe.workers.dev https://accounts.google.com/gsi/; frame-src https://accounts.google.com/gsi/; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-jup4jIH0JhrgZhTaTnfk0rGi+ceKUBbGwEpXI/1l8is=' https://accounts.google.com/gsi/client; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self' data:; connect-src 'self' https://vocal-studio-entitlements.vocal-studio.workers.dev https://accounts.google.com/gsi/; frame-src https://accounts.google.com/gsi/; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta
       name="description"
@@ -137,11 +137,14 @@
         pregunta, cuando la página queda en reposo, si podemos cobrar en euros,
         para mostrarte el precio que se te cobraría.
         Hacer los ejercicios no envía nada más: ni tu voz, ni tus grabaciones, ni
-        lo que cantas. La única excepción la eliges tú: tras la prueba de tipo de
-        voz puedes decirnos qué tipo te dio un profesor, y solo si pulsas Enviar
-        se mandan, con ese tipo, cinco notas de la prueba (ver «Estadísticas
-        anónimas»). Al abrir esa prueba, el navegador nos pide además, una vez por
-        visita y sin ningún dato tuyo, las notas de referencia con que la puntúa.
+        lo que cantas. Hay dos excepciones, las dos de la prueba de tipo de voz
+        (ver «Estadísticas anónimas»): con las estadísticas activadas, tu primera
+        prueba suma uno a un recuento anónimo del tipo que dio y de cuántos
+        semitonos abarcó tu rango; y puedes decirnos qué tipo te dio un profesor,
+        que solo se manda si pulsas Enviar, con cinco notas de la prueba. Al abrir
+        esa prueba, el navegador nos pide además, una vez por visita y sin ningún
+        dato tuyo, las notas de referencia con que la puntúa y el reparto de ese
+        recuento.
       </p>
 
       <h2>Qué se guarda en tu dispositivo</h2>
@@ -224,6 +227,19 @@
         sola cambia nada. Guardamos solo la última respuesta de cada navegador,
         se borra a los 180 días o cuando borras lo que este navegador envió, y
         nunca se pregunta a menores de 16 años ni a quien no indicó su edad.
+      </p>
+      <p>
+        Con las estadísticas activadas, cuando termina tu primera prueba de tipo
+        de voz en este navegador (una por perfil), si no se grabó con mucho
+        sonido de fondo, se suma uno a un recuento: el tipo que la prueba nombró
+        primero, o que no nombró ninguno, y cuántos semitonos abarcó tu rango
+        cómodo. Solo eso, sin el número al azar de este navegador, sin día, sin
+        zona horaria y sin ninguna nota. Nunca se cuenta la prueba de una voz que
+        está cambiando ni un tipo elegido a mano. El servidor guarda solo cuántas
+        pruebas de cada mes dieron cada tipo y cada rango, así que no puede saber
+        cuál fue la tuya ni borrarla aparte, y esos totales no se borran a los
+        180 días. Cuando el recuento llega a 1000 pruebas, el resultado muestra
+        qué parte de ellas dio tu tipo y cuántas tenían un rango más estrecho.
       </p>
       <p>
         No guardamos tu nombre, tu correo, tu voz, tus grabaciones ni tu dirección IP, y nada de
@@ -421,12 +437,14 @@
           <a href="guide.html#privacidad-en">the guide</a> — has a button that stops
           that and deletes what this browser already sent.
           Doing the exercises sends nothing else — not your voice, not your
-          recordings — with one exception you choose: after the voice-type test
-          you can tell us which type a teacher gave you, and only if you press
-          Send does it go, with five notes the test measured (see the
-          statistics below). When you open that test, the browser also asks us
-          once a visit, with nothing about you, for the reference notes it
-          scores with. Progress stays in <strong>local storage</strong> on your
+          recordings — with two exceptions, both from the voice-type test (see
+          the statistics below): with statistics on, your first test adds one
+          to an anonymous count of the type it gave and how many semitones your
+          range spanned; and you can tell us which type a teacher gave you,
+          which goes only if you press Send, with five notes the test measured.
+          When you open that test, the browser also asks us once a visit, with
+          nothing about you, for the reference notes it scores with and for
+          how that count is spread. Progress stays in <strong>local storage</strong> on your
           device, and with no account we keep no copy of it on our server. The
           microphone is used only when you start practice; audio is processed in the
           browser. Paid checkout uses Mercado Pago or Creem hosted pages — card
@@ -473,6 +491,20 @@
           changes anything. We keep only each browser's latest answer; it is
           deleted after 180 days or when you delete what this browser sent, and
           nobody under 16, or who did not give their age, is ever asked.
+        </p>
+        <p>
+          With statistics on, when your first voice-type test in this browser
+          ends (one per profile), and it was not recorded over a lot of
+          background sound, one is added to a count: the type the test named
+          first, or that it named none, and how many semitones your comfortable
+          range spanned. Only that: not this browser's random number, not a
+          day, not a time zone and not a single note. The test of a voice that
+          is changing, and a type picked by hand, are never counted. The server
+          keeps only how many tests each month gave each type and each range,
+          so it cannot tell which was yours or delete it on its own, and those
+          totals are not deleted after 180 days. Once the count reaches 1,000
+          tests, the result shows what share of them gave your type and how
+          many had a narrower range.
         </p>
         <p>
           We don't keep your name, email, voice, recordings or IP address, and none of it is joined

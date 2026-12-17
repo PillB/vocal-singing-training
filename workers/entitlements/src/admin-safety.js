@@ -17,7 +17,7 @@
  * - Giving Pro is idempotent on a `requestId` the page sends, so a retry after
  *   a lost answer returns the first grant instead of adding a second one.
  *
- * Only new tables are used (schema.js version 12): this worker's schema runner
+ * Only new tables are used (schema.js version 13): this worker's schema runner
  * has no ALTER path, and a new column on `sessions` or `grants` would need one.
  */
 

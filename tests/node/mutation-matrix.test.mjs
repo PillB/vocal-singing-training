@@ -343,7 +343,9 @@ test("PR 84 workload partitions preserve every original mutant exactly once", ()
     "LF40b", "LF40c", "LF41b", "LF56b", "LF56c", "LF56d", "LF56e", "LF56f", "LF56g", "LF56h", "LF56i", "LF56j", "LF56k",
     "LF61b", "LF63b", "LF65b", "LF66b", "LF66c", "LF66d", "LF66e", "LF66f", "LF86b", "LF105b", "LF105c", "LF105d", "LF105e", "LF105f",
     // skill-teaching's own tap floor (main 4b3ed349's CI red): read at rest, float32 noise passes, a 43.5 px control does not.
-    "LF28b", "LF28c", "LF28d"
+    "LF28b", "LF28c", "LF28d",
+    // skill discovery's own tap floor (group 8's CI red, run 49572380962): the sheet read at rest, the same allowance.
+    "LF27b", "LF27c", "LF27d"
   ];
   assert.deepEqual(ids(["billing", "billing-tail"]), range("B", 1, 116).sort());
   const learner = ids(["learner", "learner-tail"]);
@@ -356,7 +358,7 @@ test("PR 84 workload partitions preserve every original mutant exactly once", ()
   // VF66 (no microphone is not a refusal) joined the tail on 2026-12-11; VF67–VF68 (how a visit reached the finder)
   // and VF69 (a finder that never measures is not hidden by the under-16 test's one retake, PR 100) after it;
   // VF70–VF76 (a step heard over a loud fan, docs/66 §20) last.
-  assert.deepEqual(voice, range("VF", 1, 76).sort());
+  assert.deepEqual(voice, range("VF", 1, 81).sort());
   assert.equal(listed(["voicefinder"]).at(-1), "VF47", "VF1–VF47 stay in voicefinder");
   assert.equal(listed(["voicefinder-tail"])[0], "VF48", "the teacher-label rows start the tail");
   // Planning rates are the slower rounded-up seconds from run 48156678302, not guesses.

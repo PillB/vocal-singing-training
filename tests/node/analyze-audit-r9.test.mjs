@@ -77,7 +77,7 @@ test("an uncaught exception during the phone run is a finding; the worker's refu
   bad.iterations[5].errors = ["pageerror: TypeError: x is undefined"];
   assert.deepEqual(findings(bad), [["errors", "pageerror: TypeError: x is undefined"]]);
   const noise = clean();
-  noise.iterations[5].errors = ["console: Failed to load resource: net::ERR_FAILED <https://vocal-studio-entitlements.vocalstudio-pe.workers.dev/v1/auth/methods>"];
+  noise.iterations[5].errors = ["console: Failed to load resource: net::ERR_FAILED <https://vocal-studio-entitlements.vocal-studio.workers.dev/v1/auth/methods>"];
   assert.deepEqual(findings(noise), [], "control: environment noise on the phone run stays quiet");
 });
 

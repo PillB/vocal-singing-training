@@ -528,6 +528,45 @@ suite on its own runner. The 14 not measured are skipped there (12 live-pages, 2
   changes between listing and running fails the split (`selects`, section 5). If Playwright's JSON report renamed
   `results[].duration`, every p90 would be NaN, written as null, and the new check fails the file (SH13).
 
+### 18. A re-run that worked, reported as failed
+
+Raised by the merge-train thread on 2026-12-15. On group 9's gate (run 49601729797), no macOS runner took
+safari-layout (1). "Re-run jobs no runner took" asked GitHub to re-run it at 19:05:15 UTC and the re-run happened,
+but its own job went red (run 49622807096, job 152822421804): `HTTP 404 for GET .../attempts/2/jobs`.
+
+- Root cause, observed: GitHub answers the re-run before it makes the new attempt. The script read attempt 2
+  0.7 s after the answer. GitHub dates attempt 2 at 19:05:18, and its 79 jobs were created from 19:05:19 to
+  19:05:29. A second fault was waiting behind the first: while attempt 2 ran, every read of 80 or 100 of its jobs
+  a page answered 502 "Server Error", GitHub's limit for a request that takes over 10 s, while 60 or fewer a page
+  answered 200, and attempt 1's 100 a page answered too. GitHub advises fewer items a page for that error
+  (docs.github.com/en/rest/using-the-rest-api/troubleshooting-the-rest-api).
+- Seen again, after the report: the re-run workflow's next run for the same gate, 49626044550 (19:20 UTC, after
+  attempt 2's Mac job also went without a runner), failed on its first read, `HTTP 502 for GET
+  .../attempts/2/jobs?per_page=100`, so it never asked for attempt 3. Group 9's gate stayed red until it was
+  re-run by hand at 02:24 UTC on 2026-12-17, 31 hours later. Run 49623097707 failed the same way on run
+  49591228427's attempt 3, and run 49608230153 (17:54) failed on a 404 like the first.
+- Fix: after the re-run, `awaitRequeued` (qa/flake/unstarted.mjs) looks at the new attempt after 5, 10, 20, 40 and
+  60 s, until each job no runner took is listed and not finished. A 404 or a 5xx means "not yet"; any other error,
+  such as a 403, is thrown at once. If the attempt is never listed, the job fails, saying so. `allJobs`
+  (qa/flake/actions.mjs) reads 30 jobs a page, GitHub's own default, and an error carries its HTTP status.
+- Rejected: taking a 404 right after the re-run as "started". It says nothing about the re-run, and checking that
+  the cancelled jobs were queued again is the point of the check, because GitHub documents re-running "failed
+  jobs" and these jobs end cancelled.
+- Test: tests/node/flake-unstarted.test.mjs gives the fake GitHub what the run showed: a 404, then a 502, then an
+  attempt holding only the jobs it copied. That re-run is found queued at the fourth look. The controls are an
+  attempt listed at the first look, an attempt never listed (red after every wait), and a 403 (red at once). The
+  workflow's 20-minute limit must hold the ten-minute wait, the 135 s of looks and five minutes more.
+  tests/node/flake-actions.test.mjs gives a fake that answers 502 to pages over 60 jobs, as GitHub did, and checks
+  a re-run's 80 jobs are each read once. Mutants RQ1 to RQ5, AC3 to AC5 and AC2 (re-anchored) killed.
+- Trade-off: when a re-run has failed, the job takes up to 135 s longer to say so, and a night's job list takes
+  three requests, not one.
+- Shared paths: `allJobs` also reads the nights for the nightly issue and the weekly report (qa/flake/nightly.mjs).
+  Only the page size changed there. Their tests pass, and a run that answered 502 at 100 a page now reads.
+  An error's status is a new property; no caller read the message for it.
+- Source drift, simulated: if GitHub made the attempt before answering, the first look finds it. If it took longer
+  than 135 s, the job is red and says to check the run by hand. If 30 a page also timed out, every read would be
+  red as before; the page size is one constant.
+
 ## Proofs on main after #80 landed (2026-12-15)
 
 | Proof | Evidence | State |

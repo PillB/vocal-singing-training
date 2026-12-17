@@ -397,6 +397,12 @@
   // OPEN_STEPS (1 s), counted from when the mic settled: the first frames
   // still hold the silence from before it opened
   const OPEN_SETTLE_SEC = 0.2;
+  // A first "word" shorter than this, with nothing said before it, is a click
+  // or a fan's swell over the margin for a frame or two, not talk: no
+  // syllable is that short (Silero VAD drops speech under 250 ms by default;
+  // this keeps a quick "sí"). Kept, it opened a pause that the power-pause
+  // drill counted before a word was said (docs/issues/nightly-flakes-2026-12.md, 21)
+  const FIRST_WORD_MIN_SEC = 0.1;
   const OPEN_STEPS = 30;
   const OPEN_FLAT_DB = 3;
   // Until the floor has heard a quiet room, a hum the learner talked over
@@ -992,12 +998,26 @@
       ) {
         const start = this._quietSince;
         const seg = this.segments[this.segments.length - 1];
+        if (this._blipBeforeTalk(seg, start)) return;
         if (seg && seg.kind === "speech") seg.end = start;
         this.state = "pause";
         this.pauseStart = start;
         this.segments.push({ kind: "pause", start, end: null });
         if (this.cb.onPause) this.cb.onPause(start);
       }
+    }
+    /**
+     * The speech `seg`, ending at `end`, was the take's first and shorter than
+     * FIRST_WORD_MIN_SEC: taken back to nothing said yet, and whoever drew it
+     * is told. True when it was.
+     */
+    _blipBeforeTalk(seg, end) {
+      if (this.segments.length !== 1 || !seg || seg.kind !== "speech" || end - seg.start >= FIRST_WORD_MIN_SEC) return false;
+      this.segments.pop();
+      this.state = "idle";
+      this.speechStart = null;
+      if (this.cb.onTakeBack) this.cb.onTakeBack(seg.start);
+      return true;
     }
     /** One learning step: does this frame's level belong to the room? */
     _learnFloor(frame, db) {

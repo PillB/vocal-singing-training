@@ -906,6 +906,167 @@ tests of the shard passed, and its neighbours at the time were light (voice-path
 - Simulated drift: if frames came twice as far apart (a slower runner), at 10 dB the 0 to 2 unvoiced frames would
   split the note only where they sit together in its middle. At 5 dB, with up to 9, that is the failure CI saw.
 
+### 25. A Next lost to the step's own words, and a glide shorter than the runner's pause (2026-12-17)
+
+Group 13's gate (PR 143 at 96e353f, run 50096653962) had two reds, one in each of two jobs. The other tests in
+both jobs passed.
+
+**A. browser (3), job 154457011616: tests/class-chord-hold.spec.js "English on a 360 px phone…"**
+
+The test presses Next three times in a row and expects step 4 within 3 s. The step stayed at 3.
+
+- Root cause, observed in the trace (artifact 17137723120): Playwright pressed while the step's words were
+  still being written.
+  - The screencast has a frame every ~16 ms, and every action returned quickly. The page was drawing at 60 fps,
+    so this was not a starved page.
+  - The three clicks went to y 315.6, 296.6 and 256.2. Clicks 1 and 2 moved the lesson to steps 2 and 3. Click 3
+    changed nothing. The page sat at scrollTop 58 throughout.
+  - In step 3 the cue line was empty, and it filled ("Now on your own…") just after click 3's press. That moved
+    the buttons 40 px down.
+  - Mechanism. A step change empties the cue (class-kit.js `goStage` calls `setStage(mode, stage, "")`). The mode
+    writes the cue on its next paint, which chord-hold throttles to 100 ms. Playwright checks what is under the
+    pointer only at the press: `setupHitTargetInterceptor` judges the first event and keeps that verdict. So the
+    release and the click fell on the cue line, the panel's handler found no Next, and the press was lost.
+  - 30 runs here under four busy loops did not reproduce it. The gap is about 100 ms per step change, and
+    Playwright's own checks spend part of it.
+- An app defect as well as a test one (raised in review). Measured on Chromium with a script tap: Next's place
+  in the page, every 10 ms for 3 s, after each tap on Next, in all six lessons. Sizes 360x740, 320x568 and
+  1280x800, Spanish and English: 72 step changes.
+  - Every one moved Next: up 20 to 41 px with the tap (the empty cue), then back down 10 to 110 ms later (the
+    words).
+  - The lessons' phases rewrite the cue during a step, and moved Next again by about 19 to 35 px at 0.2 to 2.4 s.
+  - A learner who taps Next twice, or taps as a phase changes, meets the same shift Playwright did. A finger's
+    tap is resolved where it lifts.
+- Fix (app): the Replay / Next row now comes right after the step pills, before the who-line, the cue and the
+  read-aloud line (js/modes/class-kit.js `stagesHtml`). The lines whose words change sit under the buttons.
+  - On a screen on its side the buttons already share the first row with the steps, so that layout does not
+    change.
+  - Visual order and DOM order still agree. Focus order is unchanged: the moved lines hold no controls.
+  - The row's bottom margin is 0.25rem (was 0.1rem), so the words below it don't crowd it.
+  - Measured again: 69 of the 72 step changes leave Next still. The other 3 are at 320x568 (see "still open").
+- Fix (tests): `nextStep(panel)` in tests/helpers/e2e.js presses Next the way a learner does.
+  - It presses once the step on screen has its words, then waits until a different step is current and has its
+    words. It polls on Node's clock every 50 ms, never on the page's frames.
+  - It does not wait for Next to stop moving. It records Next's place in the page at pointerdown and at
+    pointerup, and fails ("Next moved under the press in step N…") on any shift between them or on a release off
+    Next. One press, never retried.
+  - A move before the press is not judged: Playwright aims at Next where it is when it presses. The first full run
+    judged that too, and 8 of 364 tests failed on it. Next moved −21 to +53 px between the helper's read and the
+    press, never under the press, in landscape at 740x360 and 568x320 and at 360x740 with the page scrolled 470 px
+    down. That belongs to the open item below.
+  - All 90 bare Playwright clicks on Next in 9 specs now use it. A third rule in qa/lint-playwright-waits.mjs
+    (`npm run lint`) rejects a bare `.click()` on `[data-cls-next]`, whether called directly or through a const
+    bound to it, unless it carries `// next-click-ok: <reason>`.
+- Tests:
+  - class-lessons.spec.js "Next stays where a finger left it while a step's words arrive": 6 lessons at 360x740
+    (English) and 1280x800 (Spanish). tests/helpers/held-words.js holds each step's words until the next press on
+    Next, so they always land between press and release. Each test presses twice as the words land and requires
+    Next to move 0 px, the release on Next and the lesson moved on.
+    - Today's order (buttons under the cue): 12 of 12 red.
+    - The fix: 12 of 12 green.
+    - Mutant LK74 (buttons back under the cue, set lessonsui-kit-tail): killed, 12 failed.
+  - class-chord-hold.spec.js "nextStep presses once the step's words are written…" pins the helper (words held
+    1.5 s). Three shifts make it throw:
+    - Next pushed 10 px between press and release (the press still lands).
+    - Pushed 40 px (the release falls off Next).
+    - Covered at the press (it does not move, but the release lands on the cover).
+    - It also returns only once the opened step has words, and presses only once they are there.
+    - Planted defects, each red: no shift check, no release check, no wait before the press, and a return before
+      the words.
+  - qa/lint-gate.test.mjs, for the lint rule:
+    - It flags the three shapes the specs used, and a template-literal selector.
+    - It passes the helper, other controls (one bound to a name like `next` included), assertions, and a press
+      with a stated reason. An empty reason is still flagged.
+    - Planted rule defects, each red: bindings ignored, an empty reason accepted, template selectors not read.
+  - Runs on Chromium:
+    - Before the app change, the 9 class specs passed 153 of 153, after one fix in the vowel-bridge call site
+      (`nextStep(page)`; the helper now throws a TypeError naming the panel it needs).
+    - After it, the 16 specs that touch the lesson panel or the click helper ran 364 tests and 356 passed. The 8
+      reds were the first version of the shift check (above). With the press-only check those pass, 15 of 15
+      with their twins.
+    - phone-fit, stage-design, ui-tour, the red-team specs and class2-journey passed unchanged.
+- Rejected:
+  - Interval polling for the stage, as first suggested in review. The page was not starved, and a wait that ends
+    at the stage change still sends the next press into the gap.
+  - A helper that waits for Next to hold still. It makes every test pass and hides the shift a learner meets; this
+    round's first draft did that, and review rejected it.
+  - Reserving the cue line's height (min-height). Cues run 1 to 3 lines at 320 to 360 px. Two reserved lines would
+    leave a three-line cue moving Next, and would add an empty line over the lanes on desktop.
+  - Writing the cue in the same task as the step change, in each of the six modes. It removes the gap after a tap
+    but not the phases' rewrites during a step.
+  - A click retry, script clicks, `force`.
+- Trade-offs:
+  - Upright and on desktop, the buttons now come before the step's who-line and cue. A sighted learner sees the
+    action above the instruction. A screen reader reads the buttons first, and the cue is still announced on
+    change (aria-live polite).
+  - Each press waits for the step's words: one paint, about 100 ms (an engine frame of 200 to 330 ms in the
+    slowed tests).
+- Still open, for the app: at 320x568 the strip moves Next in 3 of the 24 step changes measured (rAF sampling,
+  clean runs).
+  - Twang (step 2) and harmony line (step 3), in Spanish: −51 px as the words land, with the strip's own height
+    change. Relief stays "strip" and its cap (173 px) is unchanged.
+  - Melody memory, in English, step 2: −35 then +35 px at about 1.8 and 2.4 s, with no change to the strip.
+    Something above it moves on the lesson's timeline.
+  - A pin of these (each move one of the day's, in any order) passed 24 of 24 idle and failed 12 of 12 on the old
+    order. Under four busy loops, though, melody memory moved four times in 1 of 36 runs, so it is recorded here
+    and not pinned. The new test leaves 320x568 out for this reason.
+  - Before a press, the strip also moved Next −21 to +53 px in 8 test runs (see the helper above): at 740x360 and
+    568x320 on its side, and at 360x740 with the page scrolled 470 px down. No press was lost to it; a finger
+    on its way to Next would meet it.
+  - The next step for the app: settle the strip's relief and height before a step's words are drawn, or leave
+    them alone while a step runs. Then a test can pin "Next does not move after a tap" at every size.
+- Shared paths:
+  - js/modes/class-kit.js `stagesHtml` (all six lessons), the bundles and their stamps.
+  - tests/helpers/e2e.js gains `drawnStep`, `untilDrawn` and `nextStep`. `holdsStill` and `clickAtRest` are
+    unchanged.
+  - The lint scans the same files as before. Nine class specs changed, and every changed line is a Next press.
+    Where a `next` binding was left unused, it became `hud` (the lesson's `#mode-hud`) or `panel` (the mode's own
+    hud).
+- Simulated drift:
+  - A new spec with a bare Next click fails `npm run lint`.
+  - A layout that puts a changing line above the buttons again turns the new 12 tests red (LK74).
+  - A mode that one day leaves a step's cue empty makes `nextStep` fail with "Next pressed in step N opened no
+    drawn step" instead of passing silently. Today all six modes write a cue at every step.
+
+**B. safari-layout (1), job 154457011676: tests/click-at-rest.spec.js:197, "a glide that goes on after the page
+read still is stopped…"**
+
+It failed with out.rest 400: "the glide to 400 was stopped".
+
+- Root cause, observed by reproducing it: the test assumed a glide still under way on a runner whose timing it does
+  not control.
+  - The test starts the glide inside `holdsStill`'s fourth read of the button. It expects the glide to still be
+    running two protocol calls later, when `clickAtRest` stops it.
+  - WebKit glides 1 ms a pixel, at most 200 ms (section 12). The busy macOS runner took longer than that to reach
+    the stop, so the glide had already ended at 400.
+  - Reproduced here: a 400 ms pause inserted between `holdsStill` and the stop gives the same "Received: 400" on
+    both webkit-layout and Chromium. Without the pause, the old test passes.
+- Fix: the page carries the glide for 3 s in instant steps, as the control's `carryGlides` already does (section
+  12). A scroll of the window asked for while the glide is under way ends it, as CSSOM View says a new scroll
+  aborts a smooth one in flight. The button stays on screen throughout, so the helper's `scrollIntoView` moves
+  nothing and does not end the glide by the way. The test asserts four things:
+  - a window scroll ended the glide;
+  - it did so before the press;
+  - nothing moved the page from the press on;
+  - the page rests where the glide was stopped, under 400.
+- Tests:
+  - The new version passes with and without the 400 ms pause, on webkit-layout and on Chromium.
+  - With the helper's stop removed, or its whole first evaluate removed, it turns red on both engines, with and
+    without the pause: 8 of 8.
+  - The whole spec passes 16 of 16 on the two projects.
+- Rejected:
+  - A farther glide. WebKit still caps it at 200 ms, and a target past 500 px takes the button off screen. The
+    helper's `scrollIntoView` would then end the glide by the way, and a helper without its stop would pass.
+  - Asserting only when the glide happened to be caught in flight. That passes, unverified, on exactly the runners
+    that miss it.
+  - A retry.
+- Trade-off: this test no longer runs the engine's own glide. That engines abort a glide on a new scroll is taken
+  from CSSOM View, and it is what the helper's own comment relies on. The premise tests (sections 2, 3 and 12)
+  still use the engine's glide.
+- Shared paths: this one test only. `clickAtRest` and `holdsStill` are unchanged.
+- Simulated drift: a runner that pauses up to about 3 s between the helper's last read and its stop still finds the
+  glide under way.
+
 ## Proofs on main after #80 landed (2026-12-15)
 
 | Proof | Evidence | State |

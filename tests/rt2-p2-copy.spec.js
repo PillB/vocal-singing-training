@@ -25,7 +25,7 @@ const { test, expect } = require("@playwright/test");
 const { patchBillingConfig } = require("./helpers/billing");
 
 const BASE = process.env.BASE_URL || "http://127.0.0.1:8765";
-const API = "https://vocal-studio-entitlements.vocalstudio-pe.workers.dev";
+const API = "https://vocal-studio-entitlements.vocal-studio.workers.dev";
 const MP_MONTHLY = "https://www.mercadopago.com.pe/subscriptions/checkout?preapproval_plan_id=rt2p2_monthly";
 const MP_YEARLY = "https://www.mercadopago.com.pe/subscriptions/checkout?preapproval_plan_id=rt2p2_yearly";
 const CREEM_LINK = "https://www.creem.io/payment/prod_rt2p2_monthly";

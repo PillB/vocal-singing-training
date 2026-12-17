@@ -748,6 +748,12 @@ its baseline, in group 11's third gate (run 50011051703, job 154160676336): ever
   smooth either, 4 of 4).
 - Not changed. Flake targets power-pause-fan-rumble-seed3 (the fix, 50 runs) and s30-vibrato-slow-phone (50 runs,
   with traces) are added; their runs go here.
+- Runs on CI at 25f4ce4c (Flake repeat 50045188264, two workers each): power-pause-fan-rumble-seed3 50 of 50
+  (job 154289212232, 5.8 min), s30-vibrato-slow-phone 50 of 50 (job 154289212110, 8.6 min). With no failure in
+  50, the 95 % Wilson interval puts the failure rate between 0 and 7.1 % for each. For the fan that is the fix
+  holding on CI's runner. For s30, which was not changed, it says the gate's red comes at most about 1 run in 14 when
+  the runner has only this test (two workers). It does not say it is gone: that red came beside a full shard, so the
+  target stays and the nights carry on.
 
 ### 22. The pitch check unverified on a slow runner (2026-12-17)
 

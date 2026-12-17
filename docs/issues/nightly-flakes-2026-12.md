@@ -1207,6 +1207,42 @@ tune…"). The other 18 mutants were killed, and the baseline was green. PR 145'
 - Simulated drift: a change that leaves this take with no note read in tune (a narrower band, a gentler vibrato)
   fails "the take tests the rule" instead of letting the rule's removal pass.
 
+### 28. A 20 px reply glide that fits inside one frame (2026-12-17)
+
+Main after group 15 (run 50154519199) went red in safari-layout (1), job 154660740798:
+tests/click-at-rest.spec.js:180, "clickAtRest leaves the page's own reply to the press smooth". It failed with "the
+page glided from 20 to 0: [0]": no scroll event between 20 and 0. This is the same family as section 25 B (line 197).
+Its re-run (attempt 2, job 154702066161, a second macos-15-arm64 runner) failed the same test the same way, with
+the other 87 tests of the shard green: the failure is not one runner's.
+
+- Root cause, reproduced: the test told a glide from a jump by the scroll events between them, and this glide is
+  too short to be sure of seeing one.
+  - The press finds the page at 20, and the page's reply, `scrollTo({ top: 0 })` with the stylesheet's smooth
+    scrolling, glides 20 px. WebKit glides 1 ms a pixel (section 12), so the whole glide lasts about 20 ms: one
+    frame at 60 a second, and less than one on a slow runner.
+  - Measured on Linux WebKit: idle, 12 of 12 runs saw exactly two scroll positions (one on the way, then 0), with no
+    margin. Under six busy loops, 2 of 12 saw only 0, the failure on CI.
+  - Chromium glides on its compositor and saw positions on the way even at CPU x20 (8 of 8 at x1, x6 and x20).
+- Fix (test only): it reads the reply in the call that asks for it. A smooth scroll is done over time (CSSOM View),
+  so when the call returns the page is still where the press found it (20). An instant one is already at 0. The
+  test also reads the behaviour in force at that moment ("smooth"), and that the page comes to rest at 0.
+- Tests:
+  - The new check: 10 of 10 on chromium and webkit-layout. With six busy loops on WebKit, 12 of 12, where the old
+    check failed 2 of 12.
+  - CL3 (smooth scrolling given back only after the click): the test is red 8 of 8 on both engines (the reply at 0
+    in the call). All of CL1 to CL9 are killed. The whole spec: 16 of 16 on the two projects.
+- Rejected:
+  - A longer glide (a reply from further down), the route the review offered. On WebKit it is still capped at
+    200 ms and still counted in frames, so a slow enough runner still sees only its end.
+  - A page-carried glide, as section 25 B uses. This test is about the engine's own smooth scrolling coming back,
+    which a carried glide would replace.
+- Trade-off: the test relies on the CSSOM View rule that a smooth scroll does not move the page within the call.
+  Both engines follow it here, and it is what tells smooth from instant by definition. It no longer watches the
+  glide's frames.
+- Shared paths: this one test. `clickAtRest` is unchanged.
+- Simulated drift: a runner of any speed reads the same two numbers in the call. An engine that one day moves the
+  page within a smooth scroll's call would turn this test red, saying "in the call", not pass.
+
 ## Proofs on main after #80 landed (2026-12-15)
 
 | Proof | Evidence | State |

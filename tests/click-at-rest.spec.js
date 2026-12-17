@@ -179,16 +179,26 @@ test("clickAtRest keeps the scrolls Playwright adds for a covered control instan
 
 test("clickAtRest leaves the page's own reply to the press smooth", async ({ page }) => {
   await page.setContent(PAGE());
-  // The page answers the click with a scroll of its own that names no behaviour, so the stylesheet's applies
-  await page.evaluate(() => document.getElementById("go").addEventListener("click", () => window.scrollTo({ top: 0 })));
+  // The page answers the click with a scroll of its own that names no behaviour, so the stylesheet's applies. A
+  // smooth scroll is done over time (CSSOM View): the page has not moved when the call returns, where an instant
+  // one is already there. Read in the call, that tells them apart on any runner. The scroll events cannot: the
+  // reply glides 20 px, which WebKit does in about 20 ms, within one frame of a slow macOS runner, so it showed only
+  // its end (main after group 15, run 50154519199; docs/issues/nightly-flakes-2026-12.md section 28)
+  await page.evaluate(() =>
+    document.getElementById("go").addEventListener("click", () => {
+      const from = Math.round(scrollY);
+      const behaviour = getComputedStyle(document.documentElement).scrollBehavior;
+      window.scrollTo({ top: 0 });
+      window.reply = { from, behaviour, inTheCall: Math.round(scrollY) };
+    })
+  );
   await clickAtRest(page.locator("#go"));
   const out = await outcome(page);
-  expect(out.rest).toBe(0);
-  const after = await page.evaluate(() => {
-    const i = window.seen.findIndex((s) => s.at === "click");
-    return [...new Set(window.seen.slice(i).filter((s) => s.at === "scroll").map((s) => Math.round(s.y)))];
-  });
-  expect(after.filter((y) => y > 0 && y < 20), `the page glided from 20 to 0: ${JSON.stringify(after)}`).not.toEqual([]);
+  const reply = await page.evaluate(() => window.reply);
+  // Wrong (smooth scrolling given back only after the click): the reply jumps, at 0 as the call returns
+  expect(reply, "the reply to the press glides: in the call the page is still where the press found it").toEqual({ from: 20, behaviour: "smooth", inTheCall: 20 });
+  expect(out.press).toBe(20);
+  expect(out.rest, "and the glide ends at the top").toBe(0);
 });
 
 /** The button whole on screen: 500 to 548 of the window's 568. */

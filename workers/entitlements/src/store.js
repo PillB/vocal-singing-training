@@ -358,28 +358,31 @@ function applyEndedMarker(record, ended) {
 
 /**
  * Apply the keys a cancellation can lose a race to on KV alone (VG-121), and
- * judge the cancellation again when they told the record something its
- * writer did not know. Each writer of a race read the record before the
+ * judge the cancellation again when they told the record of a debt its
+ * writer did not weigh. Each writer of a race read the record before the
  * other wrote, so whichever record won was judged without the other's fact:
  * the cancellation's record kept the period of a subscription that owed,
  * with the debt lost with the past due's record; or the past due's record,
  * read with the deletion's `ended:` key applied over it, held the period the
  * deletion kept. So a cancelled record is read with the debts in `owed:` its
- * log lacks added to it, and when the `ended:` key or a debt dated at or
- * before the cancellation was news, its period ends at the cancellation if a
- * debt was open then, as `capLateDunning` ends it for a debt processed after
- * the cancellation. A debt dated after it is no news to that question
- * (`dunningStateAt` reads only the facts up to the cancellation): counted as
- * news, a failed invoice after a paid-up cancellation, whose record a
- * payment processed at the same moment overwrote, judged the cancellation
- * again by that payment's log, trimmed of the payment that cleared an older
- * debt, and cut the paid period (Codex's second review of #134).
- *
- * Only then: a record written with every fact it needs (every record on D1,
- * and on KV every one no race touched) reads as written. Judged again on
- * every read, a cancellation that kept a paid period read as owing once its
- * log had trimmed the payment that cleared an older debt, while keeping
- * that debt (Codex review of #134).
+ * log lacks added to it, and its period ends at the cancellation if a debt
+ * was open then, as `capLateDunning` ends it for a debt processed after the
+ * cancellation, when the news is a debt the judgement can weigh:
+ *   - dated at or before the cancellation, the only facts the judgement reads
+ *     (`dunningStateAt`). A later failed invoice counted, and a payment's
+ *     record written over it was judged again and cut (Codex, second review
+ *     of #134);
+ *   - no older than the latest `DUNNING_FACTS_KEPT` facts the log keeps
+ *     (`debtsWithinLog`), so the log still holds every fact after it, the
+ *     payment that cleared it among them. For a debt from `owed:`, an older
+ *     one may be one the log trimmed with that payment (Codex, first review);
+ *     for the `ended:` key, which says only that the deletion is news, the
+ *     debts the record itself holds count by the same rule: a payment raced
+ *     with a delayed deletion trims the clearing payment as it adds its own,
+ *     and judged by the old debt it kept, a paid period was cut (Codex,
+ *     review of group 11).
+ * A record written with every fact it needs (every record on D1, and on KV
+ * every one no race touched) reads as written.
  * @param {Object} kv KV namespace.
  * @param {string} licenseId Opaque license id.
  * @param {Object} record Record being read.
@@ -396,10 +399,22 @@ async function applyCancellationKeys(kv, licenseId, record) {
   if (cancelAt === null) {
     return;
   }
+  const held = heard ? debtsWithinLog(record, debtsIn(record)) : [];
   const added = mergeDebts(record, debtsWithinLog(record, await readOwed(kv, licenseId)));
-  if (heard || added.some(([at]) => at <= cancelAt)) {
+  if ([...held, ...added].some(([at]) => at <= cancelAt)) {
     endOwingPeriodAtCancellation(record);
   }
+}
+
+/**
+ * The debts the record's log holds (`DEBT_KINDS`), in time order.
+ * @param {Object} record Record being read.
+ * @returns {Array} Debt facts.
+ */
+function debtsIn(record) {
+  return Array.isArray(record.dunningFacts)
+    ? record.dunningFacts.filter((fact) => Array.isArray(fact) && DEBT_KINDS.includes(fact[1]))
+    : [];
 }
 
 /**

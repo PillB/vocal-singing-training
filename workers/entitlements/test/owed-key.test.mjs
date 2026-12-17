@@ -17,12 +17,14 @@
  * And a debt processed after its cancellation cuts the stored copy, not only
  * the answer a read gives; a cancellation is judged again on a read only when
  * the key tells it of a debt its log would still hold, not one the log trimmed
- * with the payment that cleared it, and dated no later than the cancellation.
+ * with the payment that cleared it, and dated no later than the cancellation;
+ * and the deletion's `ended:` key, news by itself, counts the record's own
+ * debts by the same rule.
  *
- * Each test states the wrong behaviour it catches. Mutants WO40, WO65,
- * WO161 to WO163, WO166 to WO168 and WO171 in qa/mutate.mjs are judged by
- * this file, WO156 to WO160, WO164 to WO165 and WO169 to WO170 by the race
- * in webhook-order.test.mjs.
+ * Each test states the wrong behaviour it catches. Mutants WO40, WO65, WO159,
+ * WO161 to WO163, WO166 to WO168 and WO171 to WO173 in qa/mutate.mjs are
+ * judged by this file; WO156 to WO158, WO160, WO164 to WO165 and WO169 to
+ * WO170 by the race in webhook-order.test.mjs.
  */
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -277,6 +279,106 @@ test("a debt dated after a paid-up cancellation, raced with a payment written la
   assert.equal(read.periodEnd, NOW + 30 * DAY, "the answer keeps the paid period");
   assert.equal(isTokenIssuable(read, NOW + 8 * DAY), true);
   assert.ok(read.dunningFacts.some((fact) => fact[0] === failedAt), "the debt still joins the log, for the next writer to keep");
+});
+
+// Codex's review of group 11 (#136): the deletion's `ended:` key, applied to
+// a record that never saw the deletion, judged the cancellation again by
+// whatever debt that record held. A Stripe deletion delivered late, after
+// eleven payments dated after it, raced with a twelfth: the payment read the
+// record before the deletion wrote and wrote its own last. Adding its fact
+// trimmed the payment that cleared an older debt and kept that debt, so
+// judged again the record read as owing, though the deletion, which saw the
+// clearing payment, had kept the paid period. Wrong: the raced read cuts the
+// period the deletion's own `ended:` key keeps.
+test("a deletion raced with a payment written last keeps the period it kept, when that payment's log trims the one that cleared an older debt", async () => {
+  const kv = createFakeKv();
+  const { id, apply } = await paidSubscription(kv);
+  await apply(pastDue(NOW + DAY));
+  await apply({ status: "active", paid: true, paymentId: "pi_2", periodEnd: NOW + 30 * DAY, periodEndIsFloor: true, occurredAt: NOW + 2 * DAY });
+  const endedAt = NOW + 3 * DAY;
+  const latePayment = (i) => ({ paid: true, paymentId: `pi_late${i}`, occurredAt: NOW + 5 * DAY + i * 3600 });
+  for (let i = 0; i < 11; i += 1) {
+    await apply(latePayment(i));
+  }
+  // The race: the twelfth payment reads before the deletion writes anything,
+  // and writes its record after it.
+  const readByPayment = await kv.get(`lic:${id}`);
+  await apply({ status: "canceled", terminal: true, endedAt, periodEnd: NOW + 30 * DAY, occurredAt: endedAt });
+  assert.equal((await getEntitlement(kv, id)).periodEnd, NOW + 30 * DAY, "control: the deletion alone keeps the paid period");
+  const ended = await kv.get(`ended:${id}`);
+  await kv.put(`lic:${id}`, readByPayment);
+  await kv.delete(`ended:${id}`);
+  await apply(latePayment(11));
+  await kv.put(`ended:${id}`, ended);
+  const stored = JSON.parse(await kv.get(`lic:${id}`));
+  // Controls: the race is the one that exposed the defect.
+  assert.ok(!Number.isFinite(stored.endedAt), "the payment's record, written last, lacks the deletion");
+  assert.equal(JSON.parse(ended).periodEnd, NOW + 30 * DAY, "the deletion's key keeps the paid period");
+  assert.ok(stored.dunningFacts.some((fact) => fact[1] === "owed" && fact[0] === NOW + DAY)
+    && !stored.dunningFacts.some((fact) => fact[1] === "paid" && fact[0] === NOW + 2 * DAY),
+    `the log keeps the older debt and not its clearing payment (${JSON.stringify(stored.dunningFacts)})`);
+  const read = await getEntitlement(kv, id);
+  assert.equal(read.endedAt, endedAt, "the read applies the deletion");
+  assert.equal(read.periodEnd, NOW + 30 * DAY, "and keeps the paid period it kept");
+  assert.equal(isTokenIssuable(read, NOW + 6 * DAY), true);
+});
+
+test("a deletion raced with a debt dated after it keeps the period, when the debt before it was paid before it", async () => {
+  // The judgement the deletion's key brings back reads only the facts up to
+  // the cancellation. A Stripe invoice can be retried by hand after the
+  // deletion (VG-122): here the retry's failure, dated after the deletion,
+  // reads before it and is written last, holding the older debt and the
+  // payment that cleared it. Under the deletion's key that older debt is
+  // inside the span the log keeps whole, so the cancellation is judged again.
+  // Wrong: judged by every debt the log holds, whenever made, the retry's
+  // failure ends the paid period at the cancellation.
+  const kv = createFakeKv();
+  const { id, apply } = await paidSubscription(kv);
+  await apply(pastDue(NOW + DAY));
+  await apply({ status: "active", paid: true, paymentId: "pi_2", periodEnd: NOW + 30 * DAY, periodEndIsFloor: true, occurredAt: NOW + 2 * DAY });
+  const readByRetry = await kv.get(`lic:${id}`);
+  const endedAt = NOW + 3 * DAY;
+  await apply({ status: "canceled", terminal: true, endedAt, periodEnd: NOW + 30 * DAY, occurredAt: endedAt });
+  const ended = await kv.get(`ended:${id}`);
+  assert.equal(JSON.parse(ended).periodEnd, NOW + 30 * DAY, "control: the deletion kept the paid period");
+  await kv.put(`lic:${id}`, readByRetry);
+  await kv.delete(`ended:${id}`);
+  await apply({ paymentFailed: true, pastDueAt: NOW + 4 * DAY, occurredAt: NOW + 4 * DAY });
+  await kv.put(`ended:${id}`, ended);
+  const stored = JSON.parse(await kv.get(`lic:${id}`));
+  assert.ok(!Number.isFinite(stored.endedAt) && stored.dunningFacts.some((fact) => fact[0] === NOW + 4 * DAY),
+    "control: the retry's record, written last, lacks the deletion and holds its own debt");
+  const read = await getEntitlement(kv, id);
+  assert.equal(read.endedAt, endedAt, "the read applies the deletion");
+  assert.equal(read.periodEnd, NOW + 30 * DAY, "and keeps the period: paid up when it was cancelled");
+});
+
+test("the deletion's key over a full log still ends the period for a debt the deletion never saw", async () => {
+  // The other side of the test above: a full log is no reason to ignore a
+  // debt dated inside the span it keeps whole. The VG-121 race with twelve
+  // facts before the debt: the deletion reads before the past due writes,
+  // and the past due's record is written last. Wrong: the read keeps the
+  // unpaid period because the log is full.
+  const kv = createFakeKv();
+  const { id, apply } = await paidSubscription(kv);
+  for (let i = 1; i <= 12; i += 1) {
+    await apply({ paid: true, paymentId: `pi_seat${i}`, occurredAt: NOW + i * 3600 });
+  }
+  const before = { lic: await kv.get(`lic:${id}`), owed: await kv.get(owedKey(id)) };
+  await apply(pastDue(NOW + 4 * DAY));
+  const byDebt = { lic: await kv.get(`lic:${id}`), owed: await kv.get(owedKey(id)) };
+  await kv.put(`lic:${id}`, before.lic);
+  await kv.delete(owedKey(id));
+  const endedAt = NOW + 5 * DAY;
+  await apply({ status: "canceled", terminal: true, endedAt, periodEnd: NOW + 30 * DAY, occurredAt: endedAt });
+  assert.equal(JSON.parse(await kv.get(`ended:${id}`)).periodEnd, NOW + 30 * DAY, "control: the deletion, blind to the debt, kept the period");
+  await kv.put(`lic:${id}`, byDebt.lic);
+  await kv.put(owedKey(id), byDebt.owed);
+  const stored = JSON.parse(await kv.get(`lic:${id}`));
+  assert.ok(stored.dunningFacts.length >= 12 && !Number.isFinite(stored.endedAt), "control: the past due's record, written last, has a full log and lacks the deletion");
+  const read = await getEntitlement(kv, id);
+  assert.equal(read.periodEnd, endedAt, "the debt ends the period at the cancellation");
+  assert.equal(isTokenIssuable(read, NOW + 6 * DAY), false);
 });
 
 test("a debt the record never saw still ends the period when the log is full, if it is newer than the facts the log keeps", async () => {

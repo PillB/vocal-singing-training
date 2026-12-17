@@ -144,6 +144,11 @@ async function boot(page, o = {}) {
     },
     { mic: o.mic || "sim", micDelay: o.micDelay || 0, share: o.share || "files", clip: o.clip || "ok" }
   );
+  // The counts' route answers as a worker with fewer than 1,000 results would, so no test that lets the finder talk
+  // to the worker (vt_calib_e2e) reaches the real one; a test that routes it itself, after boot, is asked first.
+  await page.route("**/v1/voice-type/counts*", (route) =>
+    route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ v: 1, min: 1000, n: null, types: null, spans: null }) })
+  );
   await page.goto(`${BASE}/?e2e${o.hash || ""}`, { waitUntil: "domcontentloaded" });
   await page.waitForFunction(() => !!window.VTVoiceFinder && !!document.querySelector("#btn-voice-type") && !!window.VTApp?.getState?.().practice);
 }
@@ -1113,7 +1118,9 @@ test.describe("the teacher question and the served anchors", () => {
     await page.locator('#vtype .vtype-actions [data-vt="close"]').click();
     await openFinder(page);
     await expect(page.locator("#vtype .vtype-noisy")).toBeVisible();
-  });  test("a kept take too short to estimate, heard over a loud fan, names the room as the cause and promises no estimate", async ({ page }) => {
+  });
+
+  test("a kept take too short to estimate, heard over a loud fan, names the room as the cause and promises no estimate", async ({ page }) => {
     // Wrong behaviour: the result's caution ("take this as a first estimate") under a screen that has no
     // estimate; or no word of the room. The control is the same take kept without the flag.
     const take = (noisy) => [{ status: "insufficient", band: { low: 52, high: 55 }, noisy, at: Date.now() }];
@@ -1333,5 +1340,119 @@ test.describe("the teacher question and the served anchors", () => {
     await openFinder(page);
     await page.waitForTimeout(500);
     expect(asked).toBe(0);
+  });
+});
+
+/*
+ * The anonymous counts (docs/66 §22): a singer's first quiet test adds its first type and its span, with nothing
+ * else; once the counts rest on 1,000 results the result sets the type and the range against them. Each test names
+ * the wrong behaviour it would let through (`node qa/mutate.mjs voicefinder-tail`, VF77 on).
+ */
+test.describe("the anonymous counts", () => {
+  const statsOn = (page) => page.evaluate(() => (window.VTAnalytics.remoteState = () => ({ sending: true, reason: null, optedOut: false })));
+  /** Let the finder talk to the worker, and keep every count it posts. Routed after boot, so asked before boot's. */
+  async function watchCounts(page, shares) {
+    const posts = [];
+    await page.route("**/v1/voice-type/counts*", async (route) => {
+      const req = route.request();
+      if (req.method() === "POST") {
+        const headers = await req.allHeaders();
+        posts.push({ body: req.postData(), type: headers["content-type"] || "", cookie: headers.cookie || null, url: req.url() });
+        return route.fulfill({ status: 200, contentType: "application/json", body: '{"ok":true,"added":1}' });
+      }
+      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(shares || { v: 1, min: 1000, n: null, types: null, spans: null }) });
+    });
+    return posts;
+  }
+  /** A take with only the two held notes sung, as the teacher question's tests take it. */
+  async function quickTake(page) {
+    await answer(page, "25+", "none");
+    await page.locator('#vtype [data-vt="begin"]').click();
+    await runSteps(page, "baritone", ["speak", "glide", "song"]);
+    const r = (await state(page)).result || {};
+    expect(["labelled", "unclear"], `the take produced status "${r.status}"; on CI this means the played notes were not measured`).toContain(r.status);
+    return r;
+  }
+
+  test("a first quiet test with statistics on adds one count, its type and span only; the retake adds none", async ({ page }) => {
+    // Wrong behaviours: the count carries the browser id, a day or a note; it is sent as an event; it is sent with
+    // a cookie or a query; every retake counts again.
+    await page.addInitScript(() => sessionStorage.setItem("vt_calib_e2e", "1"));
+    await boot(page);
+    const posts = await watchCounts(page);
+    await statsOn(page);
+    await openFinder(page);
+    const r = await quickTake(page);
+    await expect.poll(() => posts.length).toBe(1);
+    const body = JSON.parse(posts[0].body);
+    expect(Object.keys(body).sort()).toEqual(["span", "type", "v"]);
+    expect(body).toEqual({ v: 1, type: r.status === "labelled" ? r.candidates[0] : "unclear", span: Math.round(r.band.high) - Math.round(r.band.low) });
+    expect(posts[0].type).toMatch(/^text\/plain/);
+    expect(posts[0].cookie).toBeNull();
+    expect(new URL(posts[0].url).search).toBe("");
+    await page.locator('#vtype [data-vt="retake"]').first().click();
+    await quickTake(page);
+    await page.waitForTimeout(500);
+    expect(posts.length, "a retake is not a first test").toBe(1);
+  });
+
+  for (const [why, stats, stored, calib] of [
+    ["statistics that do not leave", false, null, true],
+    ["a test kept from before, which was the first", true, [STORED_BARITONE], true],
+    ["a browser nobody sits at, even with statistics on", true, null, false]
+  ]) {
+    test(`no count with ${why}`, async ({ page }) => {
+      if (calib) await page.addInitScript(() => sessionStorage.setItem("vt_calib_e2e", "1"));
+      await boot(page, { stored });
+      const posts = await watchCounts(page);
+      if (stats) await statsOn(page);
+      await openFinder(page);
+      if (stored) await page.locator('#vtype [data-vt="retake"]').first().click();
+      await quickTake(page);
+      await page.waitForTimeout(500);
+      expect(posts).toEqual([]);
+    });
+  }
+
+  /** Counts as a worker with 1,200 results serves them: baritones 30 %, ranges of 12, 20 and 24 semitones. */
+  function served() {
+    const below = new Array(31).fill(0);
+    const at = new Array(31).fill(0);
+    at[6] = 10;
+    at[14] = 50;
+    at[18] = 40;
+    for (let i = 7; i < 31; i += 1) below[i] = below[i - 1] + at[i - 1];
+    return { v: 1, min: 1000, n: 1200, types: { bass: 5, baritone: 30, tenor: 20, contralto: 10, mezzo: 20, soprano: 10, unclear: 5 }, spans: { from: 6, below, at } };
+  }
+
+  test("once the counts rest on 1,000 results, a kept result gains its type's share and its range against tests here", async ({ page }) => {
+    // Wrong behaviours: the shares never shown on a result already on screen when they arrive; the range still set
+    // against the other app's tests; the type's share missing or for the wrong type. The kept baritone spans 45 to
+    // 65, 20 semitones: 10 % of the served tests were narrower.
+    await page.addInitScript(() => sessionStorage.setItem("vt_calib_e2e", "1"));
+    await boot(page, { stored: [STORED_BARITONE] });
+    await watchCounts(page, served());
+    await openFinder(page);
+    const facts = page.locator("#vtype .vtype-facts");
+    await expect(facts).toContainText("más amplio que el 10 % de 1200 primeras pruebas hechas aquí");
+    await expect(facts).toContainText("Barítono salió primero en el 30 % de 1200 primeras pruebas hechas aquí");
+    await expect(facts).not.toContainText("otra app de móvil");
+    await expect(page.locator("#vtype-title"), "focus stays on the result's title").toBeFocused();
+  });
+
+  test("before 1,000 results the range stays against the other app's tests and no type's share shows", async ({ page }) => {
+    await page.addInitScript(() => sessionStorage.setItem("vt_calib_e2e", "1"));
+    await boot(page, { stored: [STORED_BARITONE] });
+    let asked = 0;
+    await page.route("**/v1/voice-type/counts*", (route) => {
+      asked += 1;
+      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ...served(), n: 999 }) });
+    });
+    await openFinder(page);
+    await expect.poll(() => asked).toBe(1);
+    await page.waitForTimeout(300);
+    const facts = page.locator("#vtype .vtype-facts");
+    await expect(facts).toContainText("más amplio que al menos el 53 % de 8867 pruebas de rango hechas con otra app de móvil (2026)");
+    await expect(facts).not.toContainText("primeras pruebas hechas aquí");
   });
 });

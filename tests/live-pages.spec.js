@@ -3,6 +3,7 @@
  * Skip unless LIVE_URL is set or LIVE_PAGES=1.
  */
 const { test, expect } = require("@playwright/test");
+const { spawnSync } = require("node:child_process");
 
 const LIVE =
   process.env.LIVE_URL ||
@@ -89,7 +90,16 @@ describeLive("Live Pages validation", () => {
       await expect(page.locator("#account-signin")).toBeHidden();
       expect(external).toEqual([]);
     } else {
-      expect(api).toBe("https://vocal-studio-entitlements.vocalstudio-pe.workers.dev");
+      expect(api).toBe("https://vocal-studio-entitlements.vocal-studio.workers.dev");
+      // The worker the live site calls must sign with the key the site verifies with. Moving the site to a worker
+      // in another account (2026-12) changed both, and a page left holding the old key turns every licence that
+      // worker sends into "not valid", so nobody gets Pro.
+      const jwk = await page.evaluate(() => window.VT_BILLING_CONFIG.verification.publicKeyJwk);
+      const published = await (await fetch(`${api}/v1/jwks`, { signal: AbortSignal.timeout(20000) })).json();
+      expect(published.keys.map(({ x, y, kid }) => ({ x, y, kid }))).toContainEqual({ x: jwk.x, y: jwk.y, kid: jwk.kid });
+      // ...and must have every route the deployed site calls (qa/worker-routes.mjs, the health ping's check).
+      const routes = spawnSync(process.execPath, ["qa/worker-routes.mjs", api], { encoding: "utf8", timeout: 120000 });
+      expect(routes.status, routes.stdout + routes.stderr).toBe(0);
     }
   });
 

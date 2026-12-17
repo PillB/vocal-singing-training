@@ -17,7 +17,7 @@ const { expect } = require("@playwright/test");
 const { patchBillingConfig } = require("./billing");
 
 const BASE = process.env.BASE_URL || "http://127.0.0.1:8765";
-const API = "https://vocal-studio-entitlements.vocalstudio-pe.workers.dev";
+const API = "https://vocal-studio-entitlements.vocal-studio.workers.dev";
 const DAY = 86400;
 const CODE = "424242";
 /** The two people. `token` is the session the worker issues each of them. */

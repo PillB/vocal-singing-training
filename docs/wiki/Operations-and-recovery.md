@@ -6,7 +6,8 @@ Evidence snapshot: 2026-11-26. Canonical public inventory:
 | Component | Verified role | Important limit |
 | --- | --- | --- |
 | GitHub main / Pages | Source and static app at `pillb.github.io/vocal-singing-training/` | Main can advance before Pages finishes. Verify actual HTML and stamped assets, then live navigation. |
-| Original `vocalstudio-pe` Worker | Current frontend's account/entitlement backend | Existence is established; original account owner/recovery is unresolved. Git authors and Google client IDs cannot resolve it. |
+| vocal-studio account Worker | The frontend's account/entitlement backend since PR #107 | Fresh D1/KV and signing key. Users of the original Worker sign in again; their licences, accounts and server progress were not migrated. |
+| Original `vocalstudio-pe` Worker | The backend until PR #107; no longer called | Existence is established; original account owner/recovery is unresolved. Git authors and Google client IDs cannot resolve it. |
 | Selected-account replica | Separate Worker with new D1/KV and signing identity | Health probes passed on its deployed source. Existing users, licenses and progress were not migrated. Frontend was not repointed. |
 | Google OAuth | Public client configured | Client ID is not account ownership evidence. Verify Cloud project IAM/origins independently. |
 | Payment/email/ads providers | Implemented alternatives and configuration points | Supported code does not prove an approved/configured operator account. Payment activation remains gated. |

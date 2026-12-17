@@ -2,7 +2,9 @@
 
 **Written 8 December 2026, updated 14 December** for the voice-type
 finder's two tables (`voice_labels`, `voice_calibration`), which the test
-below caught missing as soon as main was merged in. What the account worker's database keeps, why,
+below caught missing as soon as main was merged in, **and 15 December** for
+its anonymous counts (`voice_counts`, [66 §22](../66-VOICE-TYPE-FINDER.md)),
+caught the same way. What the account worker's database keeps, why,
 for how long, who else receives it, and what happens to each table when a
 person deletes their account. DS 016-2024-JUS asks a controller to keep this
 record; counsel's question 10 ([05](05-COUNSEL-BRIEF.md)) is whether it also
@@ -114,6 +116,7 @@ script to the page bundles.
 | `complaints` | Hojas de Reclamación, sealed | what the consumer filed: name, document, address, contact, minor's guardian; sealed with a key outside the database | legal obligation (Libro de Reclamaciones) | two years from the later of filing and answer, plus 90 days (db.js sweep) | kept after the account is deleted, because a law requires it; holds no email and no account id: DS 011-2011-PCM art. 12 (Reglamento del Libro de Reclamaciones): kept at least two years |
 | `voice_labels` | calibrate the voice-type finder from the types teachers gave | browser's random id, the voice type the person chose, who gave it and when, five notes the test measured (half-semitone), the weight it carries | consent: sent only when the person presses Send under a result, with the statistics switched on | 180 days (db.js sweep), the latest label per browser | keyed by a random browser id the server cannot tie to an account; erased when the browser sends that id (not linked to the account; erased with it when the browser sends its id, and by the footer's forget) |
 | `voice_calibration` | the anchors the labels give, served to every visitor of the voice test | none: medians over at least three labels' weight, no browser id | operation of the service | one row, replaced when it is worked out again | holds no data about a member |
+| `voice_counts` | how often the voice-type finder named each type first, and how many semitones the range spanned, in singers' first tests; the shares are shown to every visitor once there are 1,000 | none: a month, a voice type (or none), a whole number of semitones and how many tests had them; no browser id, address, account, day or time | consent: sent only with the statistics switched on, once per profile | kept as monthly counts; nothing in a row is about one person | holds no data about a member (one test's count cannot be told apart from the others, so it cannot be deleted on its own; the privacy page says so) |
 
 | Who receives data | Role | Where |
 |---|---|---|

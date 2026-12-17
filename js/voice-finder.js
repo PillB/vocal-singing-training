@@ -117,6 +117,11 @@
       factStanding: "Frente a otras pruebas",
       standingAbove: "más amplio que al menos el {below} % de {tests} pruebas de rango hechas con otra app de móvil ({year})",
       standingLowest: "menos de una octava, como el {share} % de {tests} pruebas de rango hechas con otra app de móvil ({year})",
+      standingOwn: "más amplio que el {below} % de {tests} primeras pruebas hechas aquí",
+      standingOwnLowest: "entre los más estrechos de {tests} primeras pruebas hechas aquí",
+      factShare: "Tu tipo entre otras pruebas",
+      shareVal: "{name} salió primero en el {share} % de {tests} primeras pruebas hechas aquí",
+      shareValUnder: "{name} salió primero en menos del 1 % de {tests} primeras pruebas hechas aquí",
       factSong: "Tu canción",
       factShift: "Cambio de registro",
       factShiftVal: "cerca de {note}, al subir y al bajar",
@@ -178,7 +183,7 @@
       retake: "Repetir la prueba",
       how: "¿Cómo lo calculamos?",
       whyPlan: "¿Por qué estos ejercicios?",
-      howBody: "Pesa sobre todo dónde cantas con comodidad: tu nota grave y aguda sostenidas y dónde se mueve tu canción. El cambio de registro cuenta solo si lo oímos al subir y al bajar. Tu voz hablada solo desempata. No usamos el «brillo» del sonido, porque cada teléfono lo cambia. Si lo que oímos no se parece lo bastante a ningún tipo, o sus partes apuntan a voces distintas, no damos nombre. Dónde se sitúa cada tipo parte de la literatura y puede ajustarse, como mucho tres semitonos, con lo que nos cuentan personas a quienes un profesor clasificó. Aún no hemos medido cuántas veces coincide con un profesor de canto. La comparación con otras pruebas usa el único reparto publicado que encontramos: 8867 pruebas de rango de la app de móvil Perfect Pitch (2026), hechas por quien quiso probarla, sin separar por sexo ni edad. Ningún estudio ha contado cuántas personas tienen cada tipo de voz, así que no decimos lo raro que es el tuyo.",
+      howBody: "Pesa sobre todo dónde cantas con comodidad: tu nota grave y aguda sostenidas y dónde se mueve tu canción. El cambio de registro cuenta solo si lo oímos al subir y al bajar. Tu voz hablada solo desempata. No usamos el «brillo» del sonido, porque cada teléfono lo cambia. Si lo que oímos no se parece lo bastante a ningún tipo, o sus partes apuntan a voces distintas, no damos nombre. Dónde se sitúa cada tipo parte de la literatura y puede ajustarse, como mucho tres semitonos, con lo que nos cuentan personas a quienes un profesor clasificó. Aún no hemos medido cuántas veces coincide con un profesor de canto. Hasta que 1000 personas hayan hecho esta prueba aquí, la comparación con otras pruebas usa el único reparto publicado que encontramos: 8867 pruebas de rango de la app de móvil Perfect Pitch (2026), hechas por quien quiso probarla, sin separar por sexo ni edad. Ningún estudio ha contado cuántas personas tienen cada tipo de voz. Desde entonces mostramos qué parte de las primeras pruebas hechas aquí dio cada tipo y cada rango: son de quienes eligieron hacerla, y el tipo es el que estima la prueba, no un profesor, así que no dice cuánta gente en general tiene tu voz.",
       ctTitle: "¿Y el contratenor?",
       ctBody: "El contratenor canta sobre todo con una técnica de falsete entrenada; no es un tipo que se pueda deducir de unos minutos de micrófono. Si cantas así, elígelo con tu profesor.",
       manualTitle: "Elige tu tipo de voz",
@@ -292,6 +297,11 @@
       factStanding: "Compared with other tests",
       standingAbove: "wider than at least {below}% of {tests} range tests from another phone app ({year})",
       standingLowest: "under an octave, like {share}% of {tests} range tests from another phone app ({year})",
+      standingOwn: "wider than {below}% of {tests} first tests taken here",
+      standingOwnLowest: "among the narrowest of {tests} first tests taken here",
+      factShare: "Your type among other tests",
+      shareVal: "{name} came first in {share}% of {tests} first tests taken here",
+      shareValUnder: "{name} came first in under 1% of {tests} first tests taken here",
       factSong: "Your song",
       factShift: "Register shift",
       factShiftVal: "near {note}, going up and coming down",
@@ -353,7 +363,7 @@
       retake: "Retake the test",
       how: "How do we work it out?",
       whyPlan: "Why these exercises?",
-      howBody: "What weighs most is where you sing comfortably: your held low and high notes and where your song moves. The register shift counts only if heard going up and coming down. Your speaking voice only breaks ties. We don't use the sound's \"brightness\", because every phone changes it. If what we heard isn't close enough to any type, or its parts point to different voices, we give no name. Where each type sits starts from the literature and may be adjusted, by three semitones at most, from what people a teacher has placed tell us. How often it agrees with a voice teacher has not been measured yet. The comparison with other tests uses the only published spread we found: 8,867 range tests from the Perfect Pitch phone app (2026), taken by people who chose to try it, with no split by sex or age. No study has counted how many people have each voice type, so we don't say how rare yours is.",
+      howBody: "What weighs most is where you sing comfortably: your held low and high notes and where your song moves. The register shift counts only if heard going up and coming down. Your speaking voice only breaks ties. We don't use the sound's \"brightness\", because every phone changes it. If what we heard isn't close enough to any type, or its parts point to different voices, we give no name. Where each type sits starts from the literature and may be adjusted, by three semitones at most, from what people a teacher has placed tell us. How often it agrees with a voice teacher has not been measured yet. Until 1,000 people have taken this test here, the comparison with other tests uses the only published spread we found: 8,867 range tests from the Perfect Pitch phone app (2026), taken by people who chose to try it, with no split by sex or age. No study has counted how many people have each voice type. From then on, we show what share of the first tests taken here gave each type and each range: they come from people who chose to take it, and the type is the one this test estimates, not a teacher's, so it says nothing about how common your voice is in general.",
       ctTitle: "What about countertenor?",
       ctBody: "A countertenor sings mostly in a trained falsetto; it isn't a type a few minutes of mic can infer. If you sing that way, choose it with your teacher.",
       manualTitle: "Choose your voice type",
@@ -462,8 +472,10 @@
    * of result it was (a changing voice's says "under 16 or on hormones").
    * One event does carry what a take measured, and only when the person
    * presses Send on it: finder_label, the type a teacher gave them with the
-   * take's five notes (sendTeach, docs/66 §17).
-   * tests/node/promise-guards.test.mjs TRACKING_PLAN holds it.
+   * take's five notes (sendTeach, docs/66 §17). What a first test named and
+   * its span go apart, never as an event and never with the browser id
+   * (sendCount, docs/66 §22). tests/node/promise-guards.test.mjs TRACKING_PLAN
+   * holds the events.
    */
   function track(name, props) {
     try {
@@ -525,10 +537,11 @@
     global.VTVoiceEntry?.render?.();
   }
 
-  /* —— The anchors the worker has learned (docs/66 §17) —— */
+  /* —— What the worker has learned: the anchors (docs/66 §17) and the counts (§22) —— */
 
   const CALIBRATION_TIMEOUT_MS = 4000;
   let calibrationAsked = false;
+  let sharesAsked = false;
 
   /** The worker's address, as js/region-gate.js finds it; "" when there is none. */
   function workerBase() {
@@ -550,24 +563,84 @@
   }
 
   /**
-   * Once a page, ask the worker for the anchors it has learned from people a
-   * teacher placed. A GET with no id, no cookie and nothing of the voice. The
-   * literature's anchors stay when it cannot say: no worker, a worker not yet
-   * redeployed (404), a slow network, or an answer js/voice-type.js refuses.
+   * Ask the worker one of its reads and hand a 2xx answer's body to `take`. A
+   * GET with no id, no cookie and nothing of the voice; nothing happens when it
+   * cannot say: no worker, a worker not yet redeployed (404), a slow network.
    */
-  function loadCalibration() {
-    if (calibrationAsked) return;
-    calibrationAsked = true;
+  function askWorker(path, take) {
     const base = workerBase();
     if (!base || quietAutomation() || typeof global.fetch !== "function") return;
     const ctl = typeof AbortController === "function" ? new AbortController() : null;
     const timer = ctl ? setTimeout(() => ctl.abort(), CALIBRATION_TIMEOUT_MS) : 0;
     global
-      .fetch(`${base}/v1/voice-type/calibration`, { method: "GET", credentials: "omit", signal: ctl ? ctl.signal : undefined })
+      .fetch(`${base}${path}`, { method: "GET", credentials: "omit", signal: ctl ? ctl.signal : undefined })
       .then((res) => (res.ok ? res.json() : null))
-      .then((body) => body && VT().calibrate(body))
+      .then((body) => body && take(body))
       .catch(() => {})
       .finally(() => clearTimeout(timer));
+  }
+
+  /**
+   * Once a page, the anchors the worker has learned from people a teacher
+   * placed. The literature's stay when it cannot say, or when js/voice-type.js
+   * refuses the answer.
+   */
+  function loadCalibration() {
+    if (calibrationAsked) return;
+    calibrationAsked = true;
+    askWorker("/v1/voice-type/calibration", (body) => VT().calibrate(body));
+  }
+
+  /**
+   * Once a page, how often this site's first tests named each type and how
+   * wide their ranges were. The reference tests stay for the range, and no
+   * type's share shows, until the counts rest on 1,000 results; js/voice-type.js
+   * refuses anything short of that or that does not add up.
+   */
+  function loadShares() {
+    if (sharesAsked) return;
+    sharesAsked = true;
+    askWorker("/v1/voice-type/counts", (body) => {
+      if (VT().shares(body)) refreshFacts();
+    });
+  }
+
+  /**
+   * The counts can answer after a kept result is already on screen: its facts
+   * are drawn again in place, the only part they change. The list holds
+   * nothing focusable, so focus stays where it was.
+   */
+  function refreshFacts() {
+    const facts = $("#vtype .vtype-facts");
+    if (st.screen === "result" && st.result && facts) facts.outerHTML = factsHtml(st.result);
+  }
+
+  /**
+   * Add this test to the counts when it is the singer's first countable one
+   * kept here and statistics leave (js/voice-type.js countOf): the type it
+   * named first, or that it named none, and its span in semitones. Nothing
+   * else goes: no browser id, day, time zone or note. Posted as the test ends,
+   * no-cors like the statistics, so nothing waits on it and nothing retries it.
+   */
+  function sendCount(result, earlier) {
+    const count = VT().countOf(result, earlier);
+    const base = workerBase();
+    if (!count || !base || quietAutomation() || !global.VTAnalytics?.remoteState?.()?.sending || typeof global.fetch !== "function") return;
+    const body = { v: 1, type: count.type, span: count.span };
+    // Where the law wants the visitor asked first, the worker keeps a count only with their yes in it.
+    if (global.VTRegion?.consent?.() === "granted") body.consent = "granted";
+    try {
+      global
+        .fetch(`${base}/v1/voice-type/counts`, {
+          method: "POST",
+          headers: { "content-type": "text/plain" },
+          body: JSON.stringify(body),
+          keepalive: true,
+          mode: "no-cors",
+          credentials: "omit"
+        })
+        .catch(() => {});
+    } catch {}
   }
 
   /* —— The dialog —— */
@@ -609,6 +682,7 @@
     const modal = dialog();
     track("finder_open", { via: VIA });
     loadCalibration();
+    loadShares();
     st.opener = opener || doc.activeElement;
     st.asked = false;
     st.fresh = false;
@@ -888,6 +962,8 @@
     if (r.status === "manual") return `<dl class="vtype-facts">${rows.join("")}</dl>`;
     const standing = standingText(VT().rangeStanding(r));
     if (standing) rows.push(fact(tx("factStanding"), standing));
+    const share = shareText(VT().typeShare(r));
+    if (share) rows.push(fact(tx("factShare"), share));
     if (r.sung) rows.push(fact(tx("factSong"), tx("around", { note: note(r.center) })));
     rows.push(fact(tx("factShift"), shiftText(r)));
     const felt = r.shift && r.shift.felt && r.shift.felt.length ? r.shift.felt : null;
@@ -897,11 +973,28 @@
     return `<dl class="vtype-facts">${rows.join("")}</dl>`;
   }
 
-  /** The range against the reference tests (docs/66 §19), or "" when there is no fair comparison. */
+  /**
+   * The range against other tests, or "" when there is no fair comparison: the reference tests (docs/66 §19), or
+   * this site's own first tests once the worker's counts rest on 1,000 (§22). Under 1 % narrower, own counts say
+   * "among the narrowest" rather than "wider than 0 %".
+   */
   function standingText(st) {
     if (!st) return "";
     const tests = st.tests.toLocaleString(lang() === "en" ? "en-GB" : "es-ES");
+    if (st.own) return tx(st.below >= 1 ? "standingOwn" : "standingOwnLowest", { below: st.below, tests });
     return tx(st.below > 0 ? "standingAbove" : "standingLowest", { below: st.below, share: st.share, tests, year: st.year });
+  }
+
+  /**
+   * How often this site's first tests named the same type first (docs/66 §22), or "" before the counts rest on
+   * 1,000. Whole percents; under 1 % says so, and a share short of all of them never rounds up to 100 %.
+   */
+  function shareText(s) {
+    if (!s) return "";
+    const tests = s.tests.toLocaleString(lang() === "en" ? "en-GB" : "es-ES");
+    const name = VT().NAMES[lang()][s.type];
+    if (s.share < 1) return tx("shareValUnder", { name, tests });
+    return tx("shareVal", { name, tests, share: Math.min(Math.round(s.share), s.share < 100 ? 99 : 100) });
   }
 
   function shiftText(r) {
@@ -1485,6 +1578,8 @@
     const result = T.classify(st.answers, m, lastLabelled(), Date.now());
     st.frames = {};
     track("finder_done", { via: VIA });
+    // Before finishWith keeps the result, so the results it is set against are the earlier ones.
+    sendCount(result, history());
     finishWith(result, true);
   }
 

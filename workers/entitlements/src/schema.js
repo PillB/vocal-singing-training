@@ -20,7 +20,7 @@
  * the statements themselves (db.js `schemaFingerprint`), so a forgotten bump
  * or two branches choosing the same number cannot skip a table.
  */
-export const SCHEMA_VERSION = 11;
+export const SCHEMA_VERSION = 12;
 
 /**
  * Table and index definitions, in dependency order.
@@ -539,5 +539,17 @@ export const SCHEMA_STATEMENTS = [
      computed_at INTEGER NOT NULL,
      changed_at INTEGER NOT NULL,
      body TEXT NOT NULL
+   )`,
+  // Version 12: the voice-type finder's anonymous counts (voice-counts.js).
+  // How many singers' first quiet tests in a month the finder named each type
+  // first (or named none), and how many semitones their range spanned. No
+  // browser id, address, account, day or time: nothing in a row ties it to a
+  // visit, so /v1/events/forget has nothing of one browser's to delete here.
+  `CREATE TABLE IF NOT EXISTS voice_counts (
+     month TEXT NOT NULL,
+     type TEXT NOT NULL,
+     span INTEGER NOT NULL,
+     n INTEGER NOT NULL,
+     PRIMARY KEY (month, type, span)
    )`
 ];

@@ -613,12 +613,73 @@ The night run 49856063654 on a515c8f (issue #131) had two red jobs, and no test 
     Ubuntu updates.
   - A Playwright bump must also change the image tag (IB8 makes that red).
   - A Chromium install caught mid-sync takes up to three minutes longer before it goes red.
+- Observed on CI after the move: in group 11's gate runs 50000455291 and 50011051703, safari-audio took 31 and 32 s
+  from the start of its job to its first test (19 and 26 s to start the image, 10 and 5 s for checkout, setup-node
+  and `npm ci`), against the median of 52 s and the p90 of 243 s that the install alone took on the runner.
 - Shared paths: shard-timing.yml and flake-repeat.yml still run safari-audio on the runner, not in the image. Its one
   shard is not cut by time. A flake target in it would be repeated on the host. Observed, not changed: the
   safari-audio job runs tests/keep-progress.spec.js, which qa/flake/suites.json's safari-audio args do not list.
 - Source drift, simulated: Playwright bumped without the image (IB8, red). If apt changed its wording, the wrapper
   would fail at once, as before this change. If the tag left the registry, the pull would fail and the job would be
   red with the registry's own words.
+
+### 20. A banner test that timed the runner, not the page (2026-12-17)
+
+Group 11's third gate (run 50011051703, head 39f623b, job 154160675088) had one red test in safari-audio, the first
+run of that job in Playwright's image to fail: [mobile-safari] safari-mobile-recovery.spec.js:1145, "the
+sound-paused banner never sits under the sticky header when the stage has scrolled under it". The banner's top read
+93.84 against at least 113.5 for the whole 2 s poll: exactly where it stood before the scroll, 20 px under the chrome.
+
+- What the trace shows: the test step took 13.5 minutes, against 8.8 in the gate before (run 50000455291) and 7.8
+  here, so the runner was slow. The last screencast frame is at 8.77 s. The scroll ran at 9.33 s, and the poll
+  looked at 9.46, 9.62, 9.92 and 10.45 s, each answered in 20 to 47 ms. No frame was drawn after the scroll.
+  The page's script ran; the page did not draw.
+- Root cause, observed: the banner follows a scroll in frames. The scroll event is sent when a frame is drawn, and
+  its handler (`followSound`, js/audio-recovery.js) asks for an animation frame callback, which places the banner. A
+  WebKit starved of CPU drew no frame for over a second, so neither ran before the 2 s poll gave up. A phone that
+  draws no frame shows the learner no change either; once a frame is drawn, the event and the placing run in it
+  (the event loop runs scroll events before animation frame callbacks).
+- Reproduced here (4 cores), the test alone with `--repeat-each=40 --workers=2` and `CI=1` (a trace kept, as on
+  CI), the old test then the new one:
+
+  | Where | Load | Old test failed | New test failed |
+  | --- | --- | --- | --- |
+  | Playwright's image | none | 0 of 40 | |
+  | Playwright's image | 2 busy loops outside the container | 15 of 40 (Wilson 95 %: 24 to 53 %) | 0 of 40 (0 to 8.8 %) |
+  | Playwright's image | 2 busy loops inside it | 1 of 40 | |
+  | Playwright's image | 4 busy loops inside it | | 0 of 40 |
+  | The runner's own WebKit | 2 busy loops | 0 of 40 | |
+  | The runner's own WebKit | 4 busy loops | 2 of 40 | 0 of 40 |
+
+  Every failure read 93.84, the gate's error. Under the same load the old test failed 15 of 40 and the new one 0
+  of 40 (Fisher's exact test, p = 0.00001). The new one is 0 of 120 over the three loads (Wilson 95 %: 0 to 3.1 %).
+- Not the image, and how that was nearly misread: loops outside the container starved it more than the same loops
+  starved the runner's own processes, because Docker gives the container its own CPU group (cgroup v1, one share
+  against each loop). With the load inside the container the image failed 1 of 40, and the runner's own WebKit 2 of
+  40 under a heavier load. So the image is not the cause, and the test was already able to fail on the runner.
+- Fix: the test judges the banner in frames, as the rail test beside it does since run 44863358369. After the
+  scroll it looks once at once and then in each animation frame's callbacks, until the banner's top is below the
+  chrome or 12 frames have passed. It asserts the top, then that this came within four frames. Under load the banner
+  was placed in frame 0 (5 of 80), 1 (38) or 2 (37). A page that draws nothing for 10 s answers with what it shows
+  and says "the page stopped drawing", so a stall is still red, and says so, instead of being timed out.
+- Test: the same test, with `bannerView` taking `{ frames, top }` beside its number of frames. Mutant SB7 (no scroll
+  listener) is killed by it on Chromium and iPhone Safari: "looked at in frame 12", 93.84. A mutant here must be
+  judged with the bundles rebuilt (qa/build-bundles.mjs): planted in the member file alone, the page still ran the
+  old bundle and SB7 passed. qa/mutate.mjs rebuilds them.
+- Trade-offs: the test bounds frames, not the time a learner waits; a phone that draws slowly places the banner as
+  slowly as it draws everything else. A starved run can take up to 10 s longer to go red.
+- Shared paths: `bannerView` with a number (the rail test) is unchanged; the 15 banner tests pass on Chromium, WebKit
+  and iPhone Safari. The app is unchanged.
+- Source drift, simulated: if WebKit sent the scroll event at once rather than in a frame, the banner would be placed
+  in the next frame, still within four. If frames were held to 30 a second (Low Power Mode), the test counts frames,
+  not milliseconds. A scroll listener lost (SB7) stays red.
+- Red team, five passes: a page that never draws again (red, "the page stopped drawing"); a slower path that places
+  the banner later (the four-frame bound); a pass at frame 0 where nothing moved (the scroll is sized so an unmoved
+  banner sits 20 px under the chrome, and its control asserts the page scrolled the whole way); a mutant planted
+  without rebuilding the bundles (checked, as above); the rail test's use of the helper (unchanged, green).
+- Aesthetic passes, four: the assertion says which frame it looked in and whether the page stopped drawing; the
+  comment says why frames and points here; the helper's comment names both forms; the table above keeps old and new
+  results apart.
 
 ## Proofs on main after #80 landed (2026-12-15)
 

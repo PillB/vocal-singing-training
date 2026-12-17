@@ -6,7 +6,7 @@ owner triages them, the Pro the owner hands out (grants and gift codes), and whe
 healthy. Almost all of it lives in the worker's D1 database (`workers/entitlements/src/schema.js:44-279`), in the tables
 `accounts`, `identities`, `sessions`, `login_codes`, `progress`, `rate_limits`, `events`, `exposures`, `ingest_daily`,
 `reports`, `grants`, `gift_codes`, `gift_redemptions`, `license_links`, `checkout_refs`, `health_flags` and
-`schema_meta`; the voice-type finder's `voice_labels` and `voice_calibration` are drawn with the finder, in
+`schema_meta`; the voice-type finder's `voice_labels`, `voice_calibration` and `voice_counts` are drawn with the finder, in
 [routines-and-path.md](routines-and-path.md#r10-voice-type-finder-and-its-kept-results). The KV namespace `ENTITLEMENTS` holds a health flag under `health:flag:<name>` when D1 refuses it
 (`workers/entitlements/src/db.js:721-772`). The paid records the admin lookup reads come from the payment ledger, D1
 `ledger_kv` first and KV after it (`workers/entitlements/src/ledger.js:183-194`,

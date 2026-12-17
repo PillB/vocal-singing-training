@@ -14,7 +14,7 @@ const { isEnvNoise, errorLine } = envNoise;
 const FAILED = "Failed to load resource: net::ERR_FAILED";
 
 test("control: the worker's own failed load is noise", () => {
-  assert.equal(isEnvNoise(errorLine(FAILED, "https://vocal-studio-entitlements.vocalstudio-pe.workers.dev/v1/events")), true);
+  assert.equal(isEnvNoise(errorLine(FAILED, "https://vocal-studio-entitlements.vocal-studio.workers.dev/v1/events")), true);
 });
 test("a failed load from another https host is the app's problem (kills N1, N5)", () => {
   assert.equal(isEnvNoise(errorLine(FAILED, "https://cdn.other.example/lib.js")), false);

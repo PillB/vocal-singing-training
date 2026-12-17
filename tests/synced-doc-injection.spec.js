@@ -25,7 +25,7 @@ const { openExercise } = require("./helpers/e2e");
 const { enableQaPro } = require("./helpers/billing");
 
 const BASE = process.env.BASE_URL || "http://127.0.0.1:8765";
-const WORKER = "https://vocal-studio-entitlements.vocalstudio-pe.workers.dev";
+const WORKER = "https://vocal-studio-entitlements.vocal-studio.workers.dev";
 const AT = "2026-11-17T10:00:00.000Z";
 const OLDER = "2026-11-16T10:00:00.000Z";
 

@@ -3158,9 +3158,14 @@ month to the train. `persist-credentials: false` means a future step that pushes
 
 - *main has no branch protection and no ruleset* (`GET /branches/main`: `protected: false`; `GET /rulesets`: `[]`).
   Anyone with write access, any agent included, can push to main directly or merge a PR whose ci-completion is red.
-  deploy.yml still refuses to publish an untested commit, so the site is safe; the history is not. Already listed as
-  "Ruleset canary" in docs/issues/nightly-flakes-2026-12.md. **Owner's decision, 2026-12-17 04:24 UTC: leave main
-  unprotected.** The risk is accepted, not closed; the merge train's single gate per group is the control.
+  Already listed as "Ruleset canary" in docs/issues/nightly-flakes-2026-12.md. **Owner's decision, 2026-12-17 04:24
+  UTC: leave main unprotected.** The risk is accepted, not closed; the merge train's single gate per group is the
+  control. *Correction, 11:05 UTC:* the decision card said deploy.yml still refuses to publish an untested commit.
+  That was false. Pages still publishes from the branch (`build_type=legacy`; deploy run 49612516545 failed its own
+  preflight on it), so every push to main goes live through "pages build and deployment" whatever its tests say.
+  Group 11's 7bc12bd7 went live at 09:35 although main's Quality run on it ended red. Pablo was told and asked to
+  switch Pages to GitHub Actions or reopen the protection question. deploy.yml's narrowed permissions (#135) stay
+  unverified until its first real deploy.
 - *The production worker is behind main* (17 of 36 site routes 404 by `qa/worker-routes.mjs`). Known; the redeploy
   thread owns it. No open "Health probe failing" issue exists, which suggests `HEALTH_PING` is not on (the variable
   cannot be read through this session's proxy): unverified.

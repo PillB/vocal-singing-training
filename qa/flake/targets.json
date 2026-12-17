@@ -60,6 +60,18 @@
       "repeat": 50,
       "workers": 2,
       "timeoutMinutes": 40
+    },
+    {
+      "id": "voice-finder-loud-fan",
+      "nightly": "50060834364 browser (3) (main's Quality run), 2026-12-17, 54ebe66",
+      "spec": "tests/voice-finder.spec.js",
+      "grep": "over a loud fan a step says so",
+      "title": "over a loud fan a step says so and puts Repeat first; the result carries the caution and never asks",
+      "project": "chromium",
+      "os": "ubuntu-24.04",
+      "repeat": 50,
+      "workers": 2,
+      "timeoutMinutes": 30
     }
   ]
 }

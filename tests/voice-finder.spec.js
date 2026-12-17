@@ -1088,8 +1088,11 @@ test.describe("the teacher question and the served anchors", () => {
       if (step !== "low" && step !== "high") {
         await page.locator('#vtype [data-vt="done"]').click();
       } else {
-        // The high note over a fan 5 dB under the voice, running from before the note to after it.
-        if (step === "high") await page.evaluate(() => window.__room(5));
+        // The high note over a fan 10 dB under the voice, running from before the note to after it: docs/66 §20's
+        // 10 dB row, where every take is warned and pink noise changes no answer. The step reads 12 to 13.4 dB, under
+        // the 15 dB line. At 5 dB the fan's unvoiced frames split the 1.5 s note and left as little as 1.11 s of the
+        // second it must hold, and on CI less (docs/issues/nightly-flakes-2026-12.md, 24).
+        if (step === "high") await page.evaluate(() => window.__room(10));
         await page.evaluate(([w, s]) => window.__sing(w, s), ["baritone", step]);
       }
       await waitPhase(page, step, "done", 45000);

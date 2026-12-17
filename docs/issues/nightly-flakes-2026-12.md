@@ -846,6 +846,48 @@ in `open`, one in `newContext`. Neither was stuck, and the other 82 tests of the
 - Simulated drift: with 25 pitch exercises the old budget would run out on main's own runner (25 × 10 s = 250 s);
   this one gives 60 + 25 × 30 = 810 s, with 60 s for any one.
 
+### 24. The voice finder's high note split by a fan (2026-12-17)
+
+browser (3) of main's run on 54ebe66 (run 50060834364, job 154330902403) failed tests/voice-finder.spec.js:1076,
+"over a loud fan a step says so…", in its precondition: status "insufficient", band {low 45.0, high null}. The
+take's high note was never measured, so the result had no band to ask the teacher question under. The other 507
+tests of the shard passed, and its neighbours at the time were light (voice-path, manifest, weekly goal).
+
+- Root cause, observed: the test's fan sat at the edge of what a held note survives. The high step sings a slide
+  and then a held note of 1.5 s. The finder counts a note held for 1 s or more within 1.5 semitones in one phrase
+  (`heldNotes`), and a frame read as unvoiced between two voiced frames more than 0.12 s apart ends the phrase
+  (`MAX_GAP`). Frames come about 45 ms apart here, idle or loaded, so two unvoiced frames in a row, or one next to a
+  late frame, split the note. With the fan 5 dB under the voice, 1 to 9 of the note's 23 to 43 frames read as
+  unvoiced (conf under 0.6). Over 28 runs here, idle and under four busy loops, the longest piece left was 1.11 to
+  1.78 s: never under the 1 s, but as close as 0.11 s, and a split in the middle of the note leaves two pieces
+  under it. CI drew that once.
+- Measured by fan level, under four busy loops (a probe of the same test that kept the high step's frames):
+  5 dB: the step read 7.8 to 8.5 dB, the shortest note 1.11 s (16 runs). 8 dB: 10.3 to 11.5 dB, the shortest 1.39 s
+  (40 runs). 10 dB: 12.1 to 13.4 dB (mean 12.9, sd 0.24), the shortest 1.50 s and the next 1.88 s, at most 2
+  unvoiced frames (40 runs, all whole).
+- Fix: the test's fan plays 10 dB under the voice. That is docs/66 §20's 10 dB row, where the room check warned on
+  every take and pink noise changed no answer: the condition this test means, a room loud enough to warn on and a
+  take still measured. At 5 dB the same replay made 5 answers "unclear" and changed 8 in pink noise, so a 5 dB take
+  that must always measure asked more of the finder than the finder claims.
+- Test: VF70 to VF75 (the teacher asked, Next first, no word of the room, focus on Next, no level kept, no caution
+  in the result) all turn it red at 10 dB. The quiet low step is still the control. The teacher-question tests pass
+  26 of 26 (13 tests twice). Flake target voice-finder-loud-fan (50 runs, two workers) is added for CI.
+- Rejected: changing the finder's phrase rule so one or two unvoiced frames don't end a held note. That may be right
+  for a phone drawing frames slowly in a noisy room, but it moves results that docs/66's replay pinned (4,191 takes
+  through a phone chain), so it needs that replay run again, not a test fix. A longer held note for this test only
+  (the singer model is shared with every finder test). Holding the fan at 8 dB (both margins about even: 4 dB under
+  the 15 dB line, 0.39 s over the 1 s minimum). The 10 dB point has the smaller margin on the measure that does not
+  split (the room level, 9 sd) and the larger one on the measure that does (the note).
+- Trade-offs: the browser test no longer shows a 5 dB fan measuring. docs/66's replay table still reports 5 dB, and
+  the node tests check its mixing and scoring. The step's 12 to 13.4 dB is 1.6 dB under the line at worst. A change
+  that raised the room estimate by 2 dB would turn this test red. By the same numbers VTY99 (the line at 12 dB)
+  would too, though it was not run here: the node tests judge it.
+- Still open, for the finder, not the nightly: on a device drawing frames 0.12 s or more apart, one unvoiced frame
+  ends a phrase. Whether `MAX_GAP` should count frames as well as seconds is docs/66's question.
+- Shared paths: this one test. `__room` and the singers are unchanged, and no other test plays a fan.
+- Simulated drift: if frames came twice as far apart (a slower runner), at 10 dB the 0 to 2 unvoiced frames would
+  split the note only where they sit together in its middle. At 5 dB, with up to 9, that is the failure CI saw.
+
 ## Proofs on main after #80 landed (2026-12-15)
 
 | Proof | Evidence | State |

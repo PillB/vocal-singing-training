@@ -1,0 +1,17 @@
+# Keeps the commit pins in .github/ current (tests/node/actions-hardening.test.mjs requires every remote action
+# to be pinned to a commit, with its version as a comment, which is the form Dependabot updates in place).
+# Monthly and grouped into one pull request, so the merge train sees at most one extra link a month.
+# A release must be a week old before it is proposed, so a compromised release pulled within days never reaches
+# a pin. Security advisories for these actions still open their own pull request at once.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ["*"]
+    open-pull-requests-limit: 1
+    cooldown:
+      default-days: 7

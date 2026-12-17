@@ -203,3 +203,4 @@ import "./revenue.test.mjs";
 // The 30-second cache in front of the public ?probe=1 (src/probe-cache.js):
 // a repeat call spends no binding, and a failure is reported once the window ends.
 import "./probe-cache.test.mjs";
+import "./body-stream-cap.test.mjs";

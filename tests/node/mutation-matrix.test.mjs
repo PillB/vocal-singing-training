@@ -118,7 +118,7 @@ test("the budget reads the old shape as the one that ran out, and a set with no 
 function mutationBudgets(yaml) {
   const job = jobText(yaml, "mutation");
   const outer = Number(job.match(/\n {4}timeout-minutes: (\d+)/)?.[1] || 0);
-  const setup = Number(job.match(/\n {8}timeout-minutes: (\d+)\n {8}run: npx playwright install --with-deps chromium/)?.[1] || 0);
+  const setup = Number(job.match(/\n {8}timeout-minutes: (\d+)\n {8}run: node qa\/ci-install-browser\.mjs chromium/)?.[1] || 0);
   const execution = Number(job.match(/\n {8}timeout-minutes: (\d+)\n {8}run: node qa\/mutate\.mjs/)?.[1] || 0);
   return { outer, setup, execution };
 }
@@ -261,7 +261,7 @@ export function keepsTraces(job, matrixKey) {
   const steps = job.split(/\n {6}- /).slice(1);
   return steps.some((s) =>
     /\n\s+if: failure\(\)/.test(s) &&
-    /\buses: actions\/upload-artifact@v\d+/.test(s) &&
+    /\buses: actions\/upload-artifact@(?:v\d+|[0-9a-f]{40}\b)/.test(s) &&
     new RegExp(`\\n\\s+name: [^\\n]*\\$\\{\\{ matrix\\.${matrixKey} \\}\\}`).test(s) &&
     /\n\s+path: (?:\|[\s\S]*?\n\s+)?test-results\//.test(s)
   );

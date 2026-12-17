@@ -1073,54 +1073,98 @@ test.describe("the teacher question and the served anchors", () => {
     expect(["labelled", "unclear"], `an adult take with a measured band produced status "${r.status}", which never asks`).toContain(r.status);
   }
 
-  test("over a loud fan a step says so and puts Repeat first; the result carries the caution and never asks", async ({ page }) => {
-    // Wrong behaviours: no word of the room; Next still first; the caution lost from the result or from what is
-    // kept; the teacher asked under a take whose notes the room may have moved (docs/66 §20). The low note is
-    // sung in a quiet room, the control: it says nothing of the room and keeps Next first.
+  const NOISY_STEP = "Se oía mucho sonido de fondo";
+  const NOISY_RESULT = "Parte de la prueba se grabó con mucho sonido de fondo";
+  const NOISY_SHORT = "Se oía mucho sonido de fondo, y eso puede haber tapado tus notas.";
+
+  /**
+   * A baritone's take with a fan `db` under the voice (−30 dBFS) on the high note only, running from before the note
+   * to after it. Every step is checked as it ends: the high one says so and puts Repeat first and focused; the quiet
+   * ones (the low note is sung, the control) say nothing of the room and keep Next first. Returns the result.
+   */
+  async function takeOverFan(page, db) {
     await boot(page);
     await statsOn(page);
     await openFinder(page);
     await answer(page, "25+", "none");
     await page.locator('#vtype [data-vt="begin"]').click();
-    const noisy = "Se oía mucho sonido de fondo";
     for (const step of STEPS) {
       await waitPhase(page, step, "listening");
-      if (step !== "low" && step !== "high") {
-        await page.locator('#vtype [data-vt="done"]').click();
-      } else {
-        // The high note over a fan 10 dB under the voice, running from before the note to after it: docs/66 §20's
-        // 10 dB row, where every take is warned and pink noise changes no answer. The step reads 12 to 13.4 dB, under
-        // the 15 dB line. At 5 dB the fan's unvoiced frames split the 1.5 s note and left as little as 1.11 s of the
-        // second it must hold, and on CI less (docs/issues/nightly-flakes-2026-12.md, 24).
-        if (step === "high") await page.evaluate(() => window.__room(10));
-        await page.evaluate(([w, s]) => window.__sing(w, s), ["baritone", step]);
-      }
+      if (step === "high") await page.evaluate((d) => window.__room(d), db);
+      if (step === "low" || step === "high") await page.evaluate(([w, s]) => window.__sing(w, s), ["baritone", step]);
+      else await page.locator('#vtype [data-vt="done"]').click();
       await waitPhase(page, step, "done", 45000);
       const first = page.locator("#vtype-step-actions button").first();
       if (step === "high") {
-        await expect(page.locator("#vtype-status")).toContainText(noisy);
+        await expect(page.locator("#vtype-status"), `a fan ${db} dB under the voice is named`).toContainText(NOISY_STEP);
         await expect(first).toHaveAttribute("data-vt", "redo");
         await expect(first).toHaveClass(/btn-primary/);
         await expect(first).toBeFocused();
         await expect(page.locator('#vtype-step-actions [data-vt="next"]')).not.toHaveClass(/btn-primary/);
         await page.evaluate(() => window.__room(null));
       } else {
-        await expect(page.locator("#vtype-status"), `${step}: a quiet room says nothing of it`).not.toContainText(noisy);
+        await expect(page.locator("#vtype-status"), `${step}: a quiet room says nothing of it`).not.toContainText(NOISY_STEP);
         await expect(first).toHaveAttribute("data-vt", "next");
       }
       await page.locator('#vtype [data-vt="next"]').click();
     }
     await page.waitForFunction(() => window.VTVoiceFinder.state().screen === "result", null, { timeout: 10000 });
-    await expectAsks(page);
-    expect((await state(page)).result.noisy).toBe(true);
-    await expect(page.locator("#vtype .vtype-noisy")).toContainText("Parte de la prueba se grabó con mucho sonido de fondo");
+    return (await state(page)).result;
+  }
+
+  /**
+   * A result heard over a fan: the caution its status calls for and never the teacher question. A measured one is
+   * kept with its caution; one too short to estimate is not kept at all (keep() stores measured results only).
+   */
+  async function expectWarned(page, r) {
+    expect(r.noisy, "the take is marked noisy").toBe(true);
+    const short = r.status === "insufficient";
+    if (short) {
+      await expect(page.locator("#vtype .vtype-noisy")).toHaveText(NOISY_SHORT);
+      await expect(page.locator("#vtype"), "no estimate is promised where there is none").not.toContainText("primera estimación");
+    } else {
+      await expect(page.locator("#vtype .vtype-noisy")).toContainText(NOISY_RESULT);
+    }
     await expect(page.locator(TEACH), "a noisy take never asks for the teacher's type").toHaveCount(0);
     const kept = await page.evaluate(() => JSON.parse(localStorage.getItem("vt_voice_type_v1")));
-    expect(kept[0].noisy, "the caution is kept with the result").toBe(true);
+    if (short) expect(kept, "a take too short to estimate is not kept").toBeNull();
+    else expect(kept[0].noisy, "the caution is kept with the result").toBe(true);
+  }
+
+  test("over a loud fan a step says so and puts Repeat first; the result carries the caution and never asks", async ({ page }) => {
+    // Wrong behaviours: no word of the room; Next still first; the caution lost from the result or from what is
+    // kept; the teacher asked under a take whose notes the room may have moved (docs/66 §20). The fan is 10 dB
+    // under the voice: docs/66 §20's 10 dB row, where every take is warned and pink noise changes no answer. The
+    // step reads 12 to 13.4 dB, under the 15 dB line. At 5 dB the note can split (the next test).
+    const r = await takeOverFan(page, 10);
+    await expectAsks(page);
+    await expectWarned(page, r);
     // Reopened from storage, the result still says so.
     await page.locator('#vtype .vtype-actions [data-vt="close"]').click();
     await openFinder(page);
     await expect(page.locator("#vtype .vtype-noisy")).toBeVisible();
+  });
+
+  test("over a loud fan 5 dB under the voice the held note may split: whichever result comes, it is warned, never asks, and names no other type", async ({ page }) => {
+    // The harder case, pinned (docs/issues/nightly-flakes-2026-12.md, 24). The fan's unvoiced frames can split the
+    // 1.5 s high note under the 1 s the finder needs (1.11 s left at worst in 28 runs here, under it once on CI):
+    // then "too short to estimate", which must name the room and promise no estimate. Otherwise the note measures,
+    // and the result must carry the caution. Wrong behaviours, either way: no word of the room, the teacher asked, or
+    // a type other than the singer's named (a split shortens the note; it does not move it).
+    const r = await takeOverFan(page, 5);
+    expect(["insufficient", "labelled", "unclear"], `status "${r.status}"`).toContain(r.status);
+    await expectWarned(page, r);
+    if (r.status === "labelled") expect(r.candidates, "a type named over the fan is the singer's").toContain("baritone");
+  });
+
+  test("a fan as loud as the voice on the high note: too short to estimate, the room named as the cause, no type", async ({ page }) => {
+    // Wrong behaviours: a type named from a note the fan hid; the caution that promises "a first estimate" under a
+    // screen with none (VF76, live); no word of the room. At 0 dB the note never measured in 6 of 6 runs here.
+    const r = await takeOverFan(page, 0);
+    expect(r.status, `band ${JSON.stringify(r.band)}`).toBe("insufficient");
+    expect(r.band.high, "the high note was not measured").toBeNull();
+    await expectWarned(page, r);
+    await expect(page.locator("#vtype-title")).toHaveText("Necesitamos oír un poco más");
   });
 
   test("a kept take too short to estimate, heard over a loud fan, names the room as the cause and promises no estimate", async ({ page }) => {

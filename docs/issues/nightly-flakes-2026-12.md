@@ -871,7 +871,19 @@ tests of the shard passed, and its neighbours at the time were light (voice-path
   that must always measure asked more of the finder than the finder claims.
 - Test: VF70 to VF75 (the teacher asked, Next first, no word of the room, focus on Next, no level kept, no caution
   in the result) all turn it red at 10 dB. The quiet low step is still the control. The teacher-question tests pass
-  26 of 26 (13 tests twice). Flake target voice-finder-loud-fan (50 runs, two workers) is added for CI.
+  26 of 26 (13 tests twice). Flake target voice-finder-loud-fan (50 runs, two workers) is added: 50 of 50 on CI at
+  4286ddb (Flake repeat 50090401749, job 154434857198, 5.6 min), a failure rate between 0 and 7.1 % (Wilson, 95 %).
+- The harder cases, pinned rather than dropped (asked in review). The take is one helper now (`takeOverFan`), and
+  every step is checked as before at each level:
+  - 5 dB, where the note may split: whichever result comes, it is warned, the teacher is never asked, and a type
+    named is the singer's (a split shortens the note, it does not move it). Too short to estimate: the room's own
+    line, no estimate promised, nothing kept. Measured: the caution, kept with it. Here it came out "labelled"
+    (baritone, tenor) in 8 of 8, so the too-short branch is not met by this test in practice.
+  - 0 dB, a fan as loud as the voice: always too short to estimate (22 of 22 here, 8 of them under four busy loops),
+    the high note unmeasured, the room named, no type, nothing kept. This is VF76's case live, where before only a
+    stored result reached it.
+  - VF70 to VF75 turn both the 10 and the 5 dB tests red. VF76 turns both the stored and the 0 dB test red. The
+    three pass 12 of 12 idle; under four busy loops the 10 and 5 dB pass 16 of 16.
 - Rejected: changing the finder's phrase rule so one or two unvoiced frames don't end a held note. That may be right
   for a phone drawing frames slowly in a noisy room, but it moves results that docs/66's replay pinned (4,191 takes
   through a phone chain), so it needs that replay run again, not a test fix. A longer held note for this test only
@@ -882,9 +894,15 @@ tests of the shard passed, and its neighbours at the time were light (voice-path
   the node tests check its mixing and scoring. The step's 12 to 13.4 dB is 1.6 dB under the line at worst. A change
   that raised the room estimate by 2 dB would turn this test red. By the same numbers VTY99 (the line at 12 dB)
   would too, though it was not run here: the node tests judge it.
-- Still open, for the finder, not the nightly: on a device drawing frames 0.12 s or more apart, one unvoiced frame
-  ends a phrase. Whether `MAX_GAP` should count frames as well as seconds is docs/66's question.
-- Shared paths: this one test. `__room` and the singers are unchanged, and no other test plays a fan.
+- Still open, for the finder, not the nightly (docs/66's questions):
+  - On a device drawing frames 0.12 s or more apart, one unvoiced frame ends a phrase. Voicing hangover, bridging
+    one or two unvoiced frames inside a note as pYIN's voicing smoothing does, would answer it, but it would move
+    the replay's results.
+  - With the fan 5 dB louder than the voice, the high step says "No oímos una nota sostenida un segundo. Repite y
+    sostenla sin forzar." It does not name the room: with under 10 voiced frames the room is not measured (null,
+    "unknown, never quiet"), and the advice reads as the singer's fault. Seen in 6 of 6 runs here at −5 dB.
+- Shared paths: the teacher-question block only. `__room` and the singers are unchanged, and no other test plays a
+  fan. The two new tests add about 30 s to the Chromium shard that runs them.
 - Simulated drift: if frames came twice as far apart (a slower runner), at 10 dB the 0 to 2 unvoiced frames would
   split the note only where they sit together in its middle. At 5 dB, with up to 9, that is the failure CI saw.
 

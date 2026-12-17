@@ -112,7 +112,10 @@ function imageProblems(job, version) {
   const problems = [];
   const image = job.match(/\n {4}container:\n {6}image: (\S+)\n/)?.[1];
   if (!image) return ["no Playwright image: apt would fetch WebKit's libraries at run time"];
-  if (image !== `mcr.microsoft.com/playwright:v${version}-noble`) problems.push(`image ${image}, not Playwright ${version} on Ubuntu 24.04 (the runner's own release)`);
+  const [tag, digest] = image.split("@");
+  if (tag !== `mcr.microsoft.com/playwright:v${version}-noble`) problems.push(`image ${tag}, not Playwright ${version} on Ubuntu 24.04 (the runner's own release)`);
+  // A tag can be pushed again; a digest names one image, as every action here is pinned to one commit.
+  if (!/^sha256:[0-9a-f]{64}$/.test(digest || "")) problems.push(`image ${image} is not pinned by its digest`);
   if (!/\n {6}options: [^\n]*--ipc=host/.test(job) || !/\n {6}options: [^\n]*--init/.test(job)) problems.push("options without --ipc=host and --init");
   if (/playwright install|ci-install-browser|ci-apt-mirrors/.test(job)) problems.push("installs browsers or libraries in the image that already holds them");
   return problems;
@@ -125,10 +128,12 @@ test("safari-audio runs in Playwright's image for the locked Playwright, and fet
   // Wrong behaviours, one at a time: the image of another Playwright (its browsers would not be the ones the
   // test runner looks for), of another Ubuntu, unpinned, without the advised options, back on apt.
   const swap = (from, to) => job.replace(from, to);
-  const tag = `mcr.microsoft.com/playwright:v${version}-noble`;
-  assert.match(imageProblems(swap(tag, "mcr.microsoft.com/playwright:v1.60.0-noble"), version).join(), /not Playwright/);
-  assert.match(imageProblems(swap(tag, `mcr.microsoft.com/playwright:v${version}-jammy`), version).join(), /not Playwright/);
-  assert.match(imageProblems(swap(tag, "mcr.microsoft.com/playwright:latest"), version).join(), /not Playwright/);
+  const tag = `mcr.microsoft.com/playwright:v${version}-noble@`;
+  assert.match(imageProblems(swap(tag, "mcr.microsoft.com/playwright:v1.60.0-noble@"), version).join(), /not Playwright/);
+  assert.match(imageProblems(swap(tag, `mcr.microsoft.com/playwright:v${version}-jammy@`), version).join(), /not Playwright/);
+  assert.match(imageProblems(swap(tag, "mcr.microsoft.com/playwright:latest@"), version).join(), /not Playwright/);
+  assert.match(imageProblems(job.replace(/@sha256:[0-9a-f]{64}\n/, "\n"), version).join(), /is not pinned by its digest/, "a tag alone can be pushed again");
+  assert.match(imageProblems(job.replace(/@sha256:[0-9a-f]{64}\n/, "@sha256:5b8f\n"), version).join(), /is not pinned by its digest/);
   assert.match(imageProblems(swap("--ipc=host --init", "--init"), version).join(), /--ipc=host and --init/);
   assert.match(imageProblems(`${job}      - run: npx playwright install --with-deps webkit\n`, version).join(), /already holds them/);
   assert.match(imageProblems(job.replace(/\n {4}container:\n(?: {6}.*\n)+/, "\n"), version).join(), /apt would fetch/);

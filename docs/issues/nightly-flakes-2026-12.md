@@ -604,7 +604,10 @@ The night run 49856063654 on a515c8f (issue #131) had two red jobs, and no test 
   - No workflow calls `npx playwright install --with-deps` directly; macOS installs WebKit alone.
   - safari-audio's image must be the Playwright that package-lock.json installs, on noble, with both options, and
     with no install step.
-  - Mutants IB1 to IB8 are killed; IB8 is a Playwright bump without the image. L85 is re-anchored and killed.
+  - The image is pinned by its digest as well as its tag, as every action is pinned to a commit (#135): a tag can
+    be pushed again. The digest is the one `docker pull` printed here and the registry lists for the tag.
+  - Mutants IB1 to IB9 are killed; IB8 is a Playwright bump without the image, IB9 the tag alone. L85 is
+    re-anchored and killed.
 - Trade-offs:
   - safari-audio's WebKit runs with the image's libraries (the set Playwright tested), not the runner's latest
     Ubuntu updates.

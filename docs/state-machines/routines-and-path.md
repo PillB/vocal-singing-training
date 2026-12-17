@@ -791,7 +791,13 @@ label has arrived. A batch that carried a label always looks; any other batch lo
 instance, so a quiet spell's last label is worked in by the next visitor's statistics. With the CDN's five minutes a
 label can take about twelve minutes to show, and no anonymous GET writes (`tests/node/worker-routes.test.mjs`). The
 page's anchors can therefore disagree with the worker's for the rest of a page's life; forget (WA6) deletes the
-browser's label, and the daily sweep (WA11) deletes labels after 180 days.
+browser's label, and the daily sweep (WA11) deletes labels after 180 days. The counts (docs/66 §22) are the third
+copy, and it holds nobody: `sendCount`, as `finish` ends, posts `{v, type, span}` to `POST /v1/voice-type/counts`
+when `countOf` finds the profile's first countable test and statistics leave, before `finishWith` keeps the result;
+the worker adds one to `voice_counts (month, type, span, n)`. `loadShares` asks `GET /v1/voice-type/counts` once a
+page beside `loadCalibration` (both through `askWorker`); `shares` takes the answer only from 1,000 results, and
+`refreshFacts` redraws a result already on screen. Neither forget nor the sweep touches the counts: no row is a
+browser's.
 
 ## Tu camino and Historial machines
 

@@ -1159,7 +1159,9 @@ octave, like 24% of 8,867 range tests from another phone app (2026)".
   and conservatory counts describe who joins choirs and conservatories, and
   McKinney's "assume medium" is a teaching rule, not a measurement. So the
   finder says nothing about how rare a voice type is, and its honest note says
-  why.
+  why. Since §22 it shows how often each type came up among this site's own
+  first tests once there are 1,000 of them, and says that this is not the
+  population.
 
 ### Why bins and "at least"
 
@@ -1197,9 +1199,8 @@ with a sample that is mostly adults and teenagers over 13. Neither gets a line.
   range. The lowest bin's wording says the range is common, not that it ranks
   last; nothing grades the range as good or bad.
 - **Replace with our own data.** The better reference is this app's own
-  anonymised ranges ("compared with N people who took this test"). That needs
-  the range sent to the worker, which the finder does not do today (it keeps
-  the take on the device). Proposed, not built.
+  anonymised ranges ("compared with N people who took this test"). Built in
+  §22: from 1,000 first tests the line sets the range against them instead.
 
 ### The anchors against the literature and recorded singers
 
@@ -1606,3 +1607,161 @@ first issue (likely 1915) is not confirmed, and the harness keeps no copy of
 any file. Tests: `tests/node/historical-singers.test.mjs` (the manifest's
 sources and pins, J with ties, the exact p over 90 deals, the frame rules on
 synthetic songs, the written-range rule, the summary); mutants VTH1–VTH3.
+
+## 22. How often each type and range came up here: anonymous counts (2026-12-14)
+
+Pablo asked, on 9 December, for "a distribution ... about how many people are
+each type, how many people have n-semitones ... so we can show how rare or what
+% of population shares their characteristics or they have more semitones than".
+No survey has counted voice types (§19), so the only honest distribution is
+this site's own. On 14 December he chose "Yes, anonymous counts": with
+statistics on, the result's type and range go to the server as counts with no
+browser id, and each share appears once it rests on 1,000 results.
+
+### What is counted, and when
+
+A singer's **first quiet measured test** on a profile adds one count: the type
+the finder named first (or `unclear` when it named none) and the comfortable
+span in whole semitones, the rounded top note minus the rounded bottom one, as
+the result's own fact shows it (`js/voice-type.js countOf`). Never counted: a
+noisy take (§20), a voice still developing (that kind of result says under 16
+or on hormones), a hand-picked type, a rest day, too little heard, a span
+outside 6–36 semitones. "First" means no earlier result kept on the profile
+would have counted, sent or not: a retaker is one result, not ten, and the
+counts are first tries like the Perfect Pitch reference (§19). An earlier noisy
+take or hand pick does not stop the first real one.
+
+The page posts `{v: 1, type, span}` (plus `consent: "granted"` where the law
+asks first) to `POST /v1/voice-type/counts`, no-cors, only while statistics
+leave (`VTAnalytics.remoteState().sending`: consent where it is asked, no
+Global Privacy Control, not switched off) and never from an automated browser.
+No browser id, day, time zone or note goes, and the count is not an event.
+
+The worker (`workers/entitlements/src/voice-counts.js`, schema 12) passes the
+batch gates first (kill switch, GPC, automation, the site's origin, a key to
+pseudonymise the address, the visitor's yes in an ask-first country), refuses
+any body with a field outside `v, type, span, consent`, then allows 30 counts a
+day per block of addresses (an IPv4 address or IPv6 /56, under its own HMAC
+scope) and 2,000 a day in all, and adds one to a row of `(month, type, span,
+n)`. A day already full is refused on a read before the block's bucket is
+written, so a flood from fresh networks past the cap writes nothing; the day is
+still spent with a write after the block, because two requests can both read
+room and only one may take it (Codex review, 15 December). Nothing else is stored, nothing goes to the ingest's daily counters, and
+there is nothing for `/v1/events/forget` to delete.
+
+`GET /v1/voice-type/counts` sums the rows (memo one minute, `max-age=300`,
+writes nothing) and answers nulls below 1,000 results, then `n` rounded down to
+ten, each type's share and, for every span from 6 to 36, the share narrower and
+the share at it, to 0.1 %, worked out from the exact counts so the page never
+adds up rounded shares. Rounding never crosses an edge the counts did not: some
+tests is at least 0.1 % and all but one at most 99.9 %, so 1,999 of 2,000 does
+not reach the page as 100 % (where its own "short of all tests never rounds up
+to 100 %" could no longer tell), and the share narrower is rounded down, so
+"wider than" never says more than the counts.
+
+### What the result shows
+
+From 1,000 results, a named result gains "Tu tipo entre otras pruebas: Barítono
+salió primero en el 30 % de 1200 primeras pruebas hechas aquí" ("Baritone came
+first in 30% of 1,200 first tests taken here"), and the range line changes from
+the other app's tests to "más amplio que el 10 % de 1200 primeras pruebas
+hechas aquí" ("wider than 10% of 1,200 first tests taken here"). Shares are
+whole percents: under 1 % says "under 1%", a share short of all tests never
+rounds up to 100 %, and under 1 % narrower says "among the narrowest" instead
+of "wider than 0%". The narrower share is floored, so "wider than" never says
+more than the counts. A kept result already on screen is redrawn in place when
+the counts arrive, without moving focus. The honest note says the counts come
+from people who chose to take the test, that the type is the test's estimate
+and not a teacher's, and that it says nothing about how common a voice is in
+general. The page refuses served counts on fewer than 1,000 results, with
+shares that do not add up to 100 ± 1, or with a narrower share that shrinks as
+the span grows.
+
+### Routes compared
+
+1. **The outcome on `finder_done`.** One prop more on an existing event, but it
+   ties a type and a range to the browser id and its 180 days of events, which
+   the decision ruled out; a "developing" outcome would say under 16 or on
+   hormones. Rejected.
+2. **Anonymous counters (built).** Nothing that identifies anybody is kept, so
+   no single count can be read back, joined or deleted. Costs: duplicates can
+   only be stopped by the page (first test per profile), and abuse only by
+   address limits.
+3. **Local differential privacy** (randomised response: Warner 1965; RAPPOR,
+   Erlingsson et al. 2014). Each page would report a randomised type so not even
+   the request reveals it. With 7 categories at ε = ln 3, direct randomised
+   response keeps the true answer with p = 1/3 and reports each other with
+   q = 1/9; the variance of a share's estimate is about q(1 − q)/(n(p − q)²) =
+   2/n against at most 0.25/n plain, eight times larger, so the same precision
+   needs about 8,000 results instead of 1,000, and far more for 31 spans.
+   Rejected for now: the worker already keeps nothing per request, and the view
+   this would hide (an address and a type in one request, in transit) is one the
+   worker does not store.
+4. **The teacher labels** (§17). Only people a teacher placed, a biased few.
+   Rejected as a population.
+
+### Why 1,000, and why rounded
+
+At 1,000 results the 95 % interval of a share is at most ±3.1 points
+(1.96 × √(0.25/1000)); a 10 % share is ±1.9. Whole percents on the page sit
+inside that. `n` rounded down to ten and shares to 0.1 % behind a five-minute
+cache make one count hard to see arrive: a single count moves a share by less
+than 1/(n + 1), under 0.1 point from 1,000 on.
+
+### What the best expert would object to, and the answer
+
+- **"Self-selected tests, not the population."** True, and the words say so:
+  "first tests taken here", never people or the population
+  (`tests/node/voice-range-standing.test.mjs` refuses those words), and the
+  honest note says it says nothing about voices in general.
+- **"The type is the finder's estimate, not validated against teachers."**
+  Also true (§17 is still collecting). The line says which type *came first*
+  in the test, and the note says it is the test's estimate.
+- **"A script can stuff the counts."** Origin and user agent can be forged.
+  What bounds it: 30 a day per block of addresses (one network moves 1,000
+  results by at most 3 % a day) and 2,000 a day in all; month rows show an odd
+  month, and the owner can delete one. It is not prevented, and nothing rides
+  on it but a number on a result screen.
+- **"The count and the finder_done event arrive together and can be joined."**
+  Not from what is stored: the count keeps no time finer than the month, and its
+  address limit is keyed under its own scope, so its rate-limit row never
+  matches the events' row for the same address (a test plants the shared scope
+  and fails). Cloudflare's own request logs sit outside this code, as for every
+  request.
+- **"Consent."** Sent only while statistics leave; the worker checks GPC,
+  automation and, in an ask-first country, the visitor's yes again.
+- **"Why keep the type and the span together?"** One row per type and span is
+  one write per count instead of two, and it allows a later range comparison
+  within a type. It identifies nobody either way.
+
+### Trade-offs
+
+- First tests only: a singer whose first test was taken with statistics off is
+  never counted, and one whose first five later results push the counted one
+  out of the kept history (five results are kept) could count again.
+- Counts can't be withdrawn: nothing ties a count to anybody, so the privacy
+  page says it cannot be deleted on its own and that the totals outlive the
+  180-day statistics.
+- A test taken while the region question is unanswered is not counted, and
+  never will be, because the next test is not a first one.
+- Until 1,000 the page shows what it showed before; the shares wait on traffic.
+- The 2,000-a-day cap would refuse real counts on a day with more first tests
+  than that; raise it with traffic.
+
+### Open
+
+The share image does not carry the share yet; the range against tests of the
+same type is stored, not shown.
+
+### Tests
+
+`workers/entitlements/test/voice-counts.test.mjs` (what is kept and nothing
+else, the unjoinable key, refusals, gates, block and day limits, the
+1,000 boundary and hand-worked shares, rounding and its edges, a full day's
+refusal without a write and the race for its last room, the read-only memo);
+`tests/node/voice-type-counts.test.mjs` (which test counts, the drift between
+page and worker, the sent body, the shares the page accepts, the standing and
+type lines); `tests/node/voice-range-standing.test.mjs` (the words);
+`tests/node/voice-count-privacy.test.mjs` (the privacy page names what is
+sent); `tests/voice-finder.spec.js` "the anonymous counts". Mutants VTY109 to
+VTY139 (voicetype set) and VF77 to VF81 (voicefinder-tail): all killed locally.

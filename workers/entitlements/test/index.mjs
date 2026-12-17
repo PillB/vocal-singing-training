@@ -39,6 +39,8 @@ import "./events.test.mjs";
 import "./layouts.test.mjs";
 // The voice-type finder's live calibration (src/voice-calibration.js).
 import "./voice-calibration.test.mjs";
+// The voice-type finder's anonymous counts (src/voice-counts.js).
+import "./voice-counts.test.mjs";
 import "./reports.test.mjs";
 import "./complaints.test.mjs";
 import "./scrub-killers.test.mjs";

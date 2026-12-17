@@ -51,6 +51,7 @@ import {
   refreshCalibration,
   VOICE_CALIBRATION_EVENTS
 } from "./voice-calibration.js";
+import { addVoiceCount, countProblem, currentShares, readCountBody } from "./voice-counts.js";
 
 const DAY = 86400;
 
@@ -2103,6 +2104,9 @@ export async function routeEventsApi(request, env, url, path, deps) {
   if (path === "/v1/voice-type/calibration") {
     return handleVoiceCalibration(request, env, deps, nowSec(deps.now));
   }
+  if (path === "/v1/voice-type/counts") {
+    return routeVoiceCounts(request, env, deps);
+  }
   if (path === "/v1/events" || path === "/v1/events/forget") {
     if (request.method !== "POST") {
       return json({ ok: false, reason: "method_not_allowed" }, 405, { ...cors, allow: "POST" });
@@ -2110,6 +2114,59 @@ export async function routeEventsApi(request, env, url, path, deps) {
     return path === "/v1/events" ? handleIngest(request, env, deps) : handleForget(request, env, deps);
   }
   return EVENTS_ADMIN_PATHS.has(path) ? routeEventsAdmin(request, env, url, path, deps) : null;
+}
+
+/**
+ * /v1/voice-type/counts (voice-counts.js): GET reads the shares, POST adds one
+ * count. A POST passes the gates a batch of events passes before anything is
+ * kept: the kill switch, Global Privacy Control and automation (202, nothing
+ * kept), the site's origin (403), a database and a key to pseudonymise the
+ * address under (503), and, where the law wants the visitor asked first, their
+ * yes in the body (202). Nothing is added to the ingest's counters: a count
+ * must not leave a trace by day of the visit that sent it.
+ */
+async function routeVoiceCounts(request, env, deps) {
+  const { json, cors } = deps;
+  const at = nowSec(deps.now);
+  if (request.method === "GET") {
+    return json(await currentShares(env, at), 200, { ...cors, "cache-control": "public, max-age=300" });
+  }
+  if (request.method !== "POST") {
+    return json({ ok: false, reason: "method_not_allowed" }, 405, { ...cors, allow: "GET, POST" });
+  }
+  const refused = countRefusal(request, env);
+  if (refused) {
+    return json(refused.body, refused.status, cors);
+  }
+  const read = await readCountBody(request);
+  if (asksFirst(request) && !(read.body && read.body.consent === "granted")) {
+    return json({ ok: true, added: 0, reason: "eu_no_consent" }, 202, cors);
+  }
+  const problem = read.reason || countProblem(read.body);
+  if (problem) {
+    return json({ ok: false, reason: problem }, problem === "body_too_large" ? 413 : 400, cors);
+  }
+  await ensureSchema(env.DB);
+  const added = await addVoiceCount(env.DB, read.body, at, () => addressBlockKey(env, request, at, "vtcount"));
+  if (!added.ok) {
+    return json({ ok: false, reason: added.reason, retryAfter: added.retryAfter }, 429, { ...cors, "retry-after": String(added.retryAfter) });
+  }
+  return json({ ok: true, added: 1 }, 200, cors);
+}
+
+/** A count refused before its body is read, as refuseBeforeReading refuses a batch, or null. */
+function countRefusal(request, env) {
+  const refusal = ingestRefusal(request, env);
+  if (refusal) {
+    return { status: 202, body: { ok: true, added: 0, reason: refusal } };
+  }
+  if (!fromSite(request, env)) {
+    return { status: 403, body: { ok: false, reason: "origin_not_allowed" } };
+  }
+  if (!env.DB || !ipSecret(env)) {
+    return { status: 503, body: { ok: false, reason: "events_not_configured" } };
+  }
+  return null;
 }
 
 /** The owner's reads of the statistics: GET only, behind the admin check. */

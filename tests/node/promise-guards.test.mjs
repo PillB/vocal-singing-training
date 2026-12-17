@@ -175,7 +175,8 @@ export const EGRESS = {
   },
   "js/tour.js": { "render › set:href": [1, "a link to the guide"] },
   "js/voice-finder.js": {
-    "loadCalibration › fetch": [1, "the voice-type finder's anchors, asked once a page when it opens: a GET with no id, no cookie and nothing of the voice (docs/66 §17)"],
+    "askWorker › fetch": [1, "the voice-type finder's two reads, each asked once a page when it opens: the anchors (docs/66 §17) and the shares of the anonymous counts (§22); GETs with no id, no cookie and nothing of the voice"],
+    "sendCount › fetch": [1, "a singer's first quiet test added to the anonymous counts, only while statistics leave: the type it named first (or that it named none) and its span in whole semitones, never the browser id, a day, a note or the take (docs/66 §22)"],
     "teachHtml › html:input": [1, "the hidden field under the teacher question that only a form-filling script fills: in no form, so nothing submits it, and its value is read only to send nothing (sendTeach)"]
   },
   "js/voice-share.js": {

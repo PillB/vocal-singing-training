@@ -1785,6 +1785,10 @@ failing a test. Tests: tests/node/take-state.test.mjs (a Start held on a
 resume, a wait left by an earlier context, a live take against an idle one,
 and the line built in a page from the function's source, with a page that
 cannot answer). Mutants TST1 to TST3 (ops set) are killed here.
+The next failure said (group 14's gate, 2026-12-17): the replacing Start
+never ran. No resume was pending; Start's press was released off it while the
+page glided to the rating card. Root cause, fix and lint rule in
+docs/issues/nightly-flakes-2026-12.md section 26.
 
 A finder take that came out "insufficient" on a busy runner (PR #100,
 2026-12-11). On efbe012, browser (6) failed voice-finder.spec.js's under-16

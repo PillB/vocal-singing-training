@@ -18,6 +18,7 @@
  */
 const { test, expect } = require("@playwright/test");
 const { useVoice, playVoice, stopVoice } = require("./helpers/voice");
+const { clickAtRest } = require("./helpers/e2e");
 
 const BASE = process.env.BASE_URL || "http://127.0.0.1:8765";
 
@@ -271,7 +272,7 @@ test.describe("score integrity", () => {
     await start(page);
     await page.clock.fastForward(17000);
     await page.locator("#btn-practice-stop").click();
-    await page.locator('.rate-btn[data-feel="easy"]').click();
+    await clickAtRest(page.locator('.rate-btn[data-feel="easy"]'));
     await expect(page.locator("#score-result .score-big")).toHaveText("10.0 / 10");
     const s = await saved(page, "v5-neutral-ears");
     // Wrong (main): { personaReady: "5", storyStructure: "5", confidence: "5" }

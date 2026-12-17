@@ -3197,3 +3197,18 @@ workflow defaults (tags, persisted tokens, workflow-level permissions) were neve
 them. Shared paths re-run: full `npm run test:core` (3,778 pass, 0 fail, 50 todo), `node qa/mutate.mjs lint` (150
 killed). Simulated drift: a seventh reader added with `request.text()` (BS5 names its file and line); a Dependabot
 bump that drops the version comment (AH2 names the line); a new workflow with a bare checkout (AH4).
+
+## 2026-12-17 — Dependabot's first run batched eight major action releases (#138)
+
+Source: main 7bc12bd7. #135's `.github/dependabot.yml` grouped every action update into one monthly PR with no limit
+on the version step, so its first run (#138, 09:36 UTC) moved all eight actions up by a major: checkout 4.4.0 to
+7.0.1, setup-node to 7.2.0, upload-artifact to 7.0.2, download-artifact to 8.0.2, cache to 6.1.0, setup-python to
+7.1.0, upload-pages-artifact to 5.0.0, deploy-pages to 5.0.1. Each new commit is the one its tag names (checked with
+`git ls-remote --tags`), so the pins are honest. The risk is in the breaking changes. upload-pages-artifact v4 stopped
+packing dotfiles (the site's only one is `.nojekyll`, which an Actions deploy does not need), and the other majors were
+not reviewed. Root cause: my config. Expected was one small PR a month; observed was eight majors at once, spending
+runners while two gates queued. Fix: an ignore rule for `version-update:semver-major` and a group limited to minor and
+patch. Test AH6 in tests/node/actions-hardening.test.mjs (red on 7bc12bd7's config, with controls for no rule, a patch
+rule and another ecosystem's rule); mutant AHM5. Trade-off: the rule may also hold back a security update that exists
+only in a new major. The advisory still shows in Dependabot alerts, and a major upgrade becomes a reviewed PR of its
+own. #138 should be closed, not merged. That is left to Pablo.

@@ -6,7 +6,7 @@
  * behaviour; its mutant in the "learner" set of qa/mutate.mjs puts it back.
  */
 const { test, expect } = require("@playwright/test");
-const { boot, openExercise } = require("./helpers/e2e");
+const { boot, openExercise, clickAtRest } = require("./helpers/e2e");
 
 /** The page's clock, paused a moment ahead, so a take lasts exactly what the test fast-forwards. */
 async function ownClock(page) {
@@ -42,9 +42,13 @@ async function holdMic(page) {
 const takeState = (page) =>
   page.evaluate(() => ({ live: VTApp.getState().practiceLive, starting: VTApp.getState().practiceStarting }));
 
-/** Stop the live take and wait until it is over. */
+/**
+ * Stop the live take and wait until it is over. At rest: after a fast-forward the page glides some 350 px to
+ * the rating card, and on WebKit that glide stalls for some 55 ms on its way, long enough to read as still
+ * (docs/issues/nightly-flakes-2026-12.md, section 14).
+ */
 async function stopTake(page) {
-  await page.locator("#btn-practice-stop").click();
+  await clickAtRest(page.locator("#btn-practice-stop"));
   await expect.poll(() => page.evaluate(() => VTApp.getState().practiceLive)).toBe(false);
 }
 

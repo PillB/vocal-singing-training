@@ -4769,14 +4769,22 @@
     return { target: Math.round(midi * 100) / 100, samples: [], since: null, overlapMs: 0 };
   }
 
-  /** One frame of the note: the raw pitch only, and whether the app's own sound was playing. */
+  /**
+   * One frame of the note: the raw pitch only, and whether the app's own
+   * sound was playing. A frame with no pitch once the note has begun is kept
+   * without one: its time is time the voice's vibrato kept moving, which
+   * measureNote's fit reads each pitch against (2026-12-15).
+   */
   function pzNoteFeed(note, frame, now) {
-    const hz = frame && frame.rawFreq;
-    if (!note || !(hz > 0) || frame.sounding === false) return;
+    if (!note || !frame) return;
+    const hz = frame.rawFreq;
+    const voiced = hz > 0 && frame.sounding !== false;
+    if (!voiced && note.since == null) return;
     // Wall time (the engine's dtMs stops at 50 ms): a slow phone's frames still add up to the note's length
     const dt = Math.min(200, Math.max(0, Number(frame.wallDtMs) || Number(frame.dtMs) || 16));
     if (note.since == null) note.since = now;
-    if (note.samples.length < PZ_NOTE_FRAMES) note.samples.push({ hz, dt });
+    if (note.samples.length < PZ_NOTE_FRAMES) note.samples.push({ hz: voiced ? hz : null, dt });
+    if (!voiced) return;
     const P = global.VTPiano;
     if (P && typeof P.isSounding === "function" && P.isSounding(0.05)) note.overlapMs += dt;
   }
@@ -11983,6 +11991,9 @@
     pzLevel,
     pzSec,
     pzPl,
+    pzNote,
+    pzNoteFeed,
+    pzNoteScore,
     quantile,
     recording
   });

@@ -24,7 +24,10 @@
     pitchChecks: "vt_pitch_checks_v1",
     // "Descubre tu voz" (js/voice-finder.js): the last five provisional
     // results, kept on this device only, never synced.
-    voiceType: "vt_voice_type_v1"
+    voiceType: "vt_voice_type_v1",
+    // How long the microphone heard this profile's voice today and in the
+    // current stretch (js/voice-use.js). Local only, never synced.
+    voiceUse: "vt_voice_use_v1"
   };
 
   const MAX_PROFILES_FREE = 1;
@@ -388,6 +391,7 @@
         remove(`vt_prof_${id}_${LS.loop}`);
         remove(`vt_prof_${id}_${LS.pitchChecks}`);
         remove(`vt_prof_${id}_${LS.voiceType}`);
+        remove(`vt_prof_${id}_${LS.voiceUse}`);
       } catch {
         /* ignore */
       }
@@ -581,6 +585,15 @@
     },
     setVoiceType(list) {
       write(scopedKey(LS.voiceType), Array.isArray(list) ? list.slice(0, 5) : []);
+    },
+
+    /** Voiced time today and in the current stretch; shape owned by js/voice-use.js (sanitize). Local only. */
+    getVoiceUse(profileId) {
+      return read(scopedKey(LS.voiceUse, profileId), null);
+    },
+    /** @param {string} [profileId] Whose bag; the active profile when omitted (a bag is written under the profile it was read for). */
+    setVoiceUse(bag, profileId) {
+      write(scopedKey(LS.voiceUse, profileId), bag && typeof bag === "object" ? bag : null);
     },
 
     getAchievementFlags() {

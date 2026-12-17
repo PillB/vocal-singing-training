@@ -135,6 +135,42 @@ test("the measuring workflows start only by hand: a branch's merge of main queue
   assert.deepEqual(measuringProblems("shard-timing.yml", scheduled), ["shard-timing.yml: starts on schedule", "shard-timing.yml: starts on pull_request"]);
 });
 
+/** The `concurrency:` block of a workflow: its group and whether a new run cancels the one in progress. */
+export function concurrency(yaml) {
+  const m = yaml.match(/\nconcurrency:\n {2}group: (.+)\n {2}cancel-in-progress: (true|false)\n/);
+  assert.ok(m, "a top-level concurrency block with a group and cancel-in-progress");
+  return { group: m[1], cancels: m[2] === "true" };
+}
+
+/** What is wrong with a measuring run's concurrency: anything that lets one run cancel another commit's or inputs'. */
+export function evidenceProblems(name, yaml, inputs) {
+  const { group, cancels } = concurrency(yaml);
+  const problems = cancels ? [`${name}: a new run cancels the one in progress`] : [];
+  for (const key of ["github.sha", ...inputs.map((i) => `inputs.${i}`)]) {
+    if (!group.includes(`\${{ ${key} }}`)) problems.push(`${name}: the group does not name ${key}`);
+  }
+  return problems;
+}
+
+test("a measuring run is never cancelled by another commit's run, nor by other inputs", () => {
+  // Observed 2026-12-15: two dispatches of Flake repeat on one branch, the control on 658ff89 and the change on
+  // 5f89a18; the group was flake-repeat-<ref> with cancel-in-progress, so the second cancelled the control
+  // (run 49477083429) before it had a runner.
+  const want = { "flake-repeat.yml": ["only", "repeat"], "shard-timing.yml": ["repeat"] };
+  for (const [name, inputs] of Object.entries(want)) {
+    assert.deepEqual(evidenceProblems(name, read(name), inputs), [], name);
+  }
+  // Control: the group #80 shipped is caught on both counts
+  const shipped = read("flake-repeat.yml").replace(/\nconcurrency:\n {2}group: .+\n {2}cancel-in-progress: false\n/,
+    "\nconcurrency:\n  group: flake-repeat-${{ github.ref }}\n  cancel-in-progress: true\n");
+  assert.deepEqual(evidenceProblems("flake-repeat.yml", shipped, want["flake-repeat.yml"]), [
+    "flake-repeat.yml: a new run cancels the one in progress",
+    "flake-repeat.yml: the group does not name github.sha",
+    "flake-repeat.yml: the group does not name inputs.only",
+    "flake-repeat.yml: the group does not name inputs.repeat"
+  ]);
+});
+
 test("macOS WebKit layout runs on every event, a push to main included: a missing runner is re-run, never skipped", () => {
   // AGENTS.md, "CI completion": never skip a required test to get green CI; an infrastructure failure stays a
   // release blocker. Codex on #89 caught an earlier version of this PR that skipped main's push runs.

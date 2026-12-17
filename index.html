@@ -64,7 +64,7 @@
     <link rel="preload" href="js/boot-head.js?v=20261207c" as="script" />
     <link rel="preload" href="js/site-version.js?v=20261113a" as="script" />
     <link rel="preload" href="js/billing-config.js?v=20261130a" as="script" />
-    <link rel="preload" href="js/bundles/core.js?v=4d8b91fb852bd21d" as="script" />
+    <link rel="preload" href="js/bundles/core.js?v=725eecce3ffaf9e2" as="script" />
     <script src="js/boot-head.js?v=20261207c"></script>
     <!-- In <head> and not deferred: it paints the visitor's design of the site
          before the first frame. A file, because the policy above allows no
@@ -761,6 +761,7 @@
               <h3 class="rate-q" id="rate-q" tabindex="-1" data-i18n="rate.q">¿Cómo te fue?</h3>
               <p class="rate-time" id="rate-time" hidden></p>
               <p class="rate-sum" id="rate-sum" hidden></p>
+              <p class="rate-sum rate-rest" id="rate-rest" role="status" hidden></p>
               <div class="rate-row" role="group" aria-labelledby="rate-q">
                 <button type="button" class="btn rate-btn" data-feel="easy" aria-pressed="false" data-i18n="rate.easy">Fácil</button>
                 <button type="button" class="btn rate-btn" data-feel="ok" aria-pressed="false" data-i18n="rate.ok">Normal</button>
@@ -1477,14 +1478,14 @@
          absent gate as permission. -->
     <script>window.VT_REGION_REQUIRED = true;</script>
     <script src="js/billing-config.js?v=20261130a"></script>
-    <script src="js/bundles/core.js?v=4d8b91fb852bd21d"></script>
+    <script src="js/bundles/core.js?v=725eecce3ffaf9e2"></script>
     <!-- The exercise runtime (the modes, their scenes and the pitch
          visualizer): never run by the parser. js/runtime-loader.js fetches it
          once the app is ready, or as soon as an exercise is opened. -->
-    <template id="vt-lazy-practice"><script src="js/bundles/practice.js?v=2bf73da3b391081d"></script></template>
+    <template id="vt-lazy-practice"><script src="js/bundles/practice.js?v=8b98f13e49599c62"></script></template>
     <!-- The report dialog (js/reports.js), opened by few visits: never run by
          the parser. js/report-entry.js fetches it after the exercise runtime,
          or as soon as a report control is pressed. -->
-    <template id="vt-lazy-reports"><script src="js/bundles/reports.js?v=7f77f6435ed652c7"></script></template>
+    <template id="vt-lazy-reports"><script src="js/bundles/reports.js?v=7ab74de8f6bb5e23"></script></template>
   </body>
 </html>

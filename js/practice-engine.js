@@ -786,6 +786,7 @@
 
       if (this.raf) cancelAnimationFrame(this.raf);
       this.raf = null;
+      flushVoiceUse();
       this.running = false;
       clearTimeout(this._micMuteTimer);
       this._micMuteTimer = null;
@@ -1152,6 +1153,11 @@
     }
   }
 
+  /** A take is over: a rest suggestion waiting for a pause is given now, and the totals are kept (js/voice-use.js). */
+  function flushVoiceUse() {
+    global.VTVoiceUse?.flush();
+  }
+
   // Protect the legacy analysis loop at its entry boundary. This small
   // decorator keeps the CC>15 legacy DSP method unchanged while the global
   // lint gate continues to prohibit new/modified overly complex functions.
@@ -1179,6 +1185,8 @@
         // How long before this frame's end the moment rawFreq describes is
         // (null with no fresh reading); the microphone's own latency is not in it.
         frame.pitchAgeMs = frame.rawFreq != null ? engine._latestPitchAgeMs : null;
+        // The voice heard, for the rest suggestion (js/voice-use.js)
+        global.VTVoiceUse?.frame(frame);
       }
       return deliver.call(this, frame);
     };

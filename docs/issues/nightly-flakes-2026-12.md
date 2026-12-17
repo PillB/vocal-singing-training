@@ -749,6 +749,97 @@ its baseline, in group 11's third gate (run 50011051703, job 154160676336): ever
 - Not changed. Flake targets power-pause-fan-rumble-seed3 (the fix, 50 runs) and s30-vibrato-slow-phone (50 runs,
   with traces) are added; their runs go here.
 
+### 22. The pitch check unverified on a slow runner (2026-12-17)
+
+browser (3) of main's run on 7bc12bd (run 50021937523, job 154197352148) stopped tests/pitch-check.spec.js:164 on
+its precondition: "9 % of the check in frames under 11 a second … unverified, not a pass", against 5 %. The same
+precondition stopped it at 6 % in group 11's second gate (run 50000455291, job 154125339041).
+
+- Root cause, observed: the runner, not the shard. Shard 3's test step took 1,119 and 1,143 s in those two runs, and
+  914 to 1,036 s in the four other completed runs of the day: the two slowest are the two trips. Beside it ran
+  pitch-range.spec.js (detectPitch on synthetic voices); here the check beside those tests read 0 % slow in 3 of 3.
+  Alone with two workers: 0 to 1 % (docs/74 says the same). With two cores held busy: 0 to 5 % (one of those 12 runs
+  failed on another line, its message not kept, and 6 more did not repeat it); with four, 1 to 9 % (5 of 18 over 5 %). The page draws about 34 frames a second even idle: a median frame of 16.7 ms, with about one
+  in seven 33 to 50 ms late and no long task behind them. Its frame callbacks cost 0.7 ms (the test's own watcher
+  included), so a busy machine stretches those late frames past 91 ms.
+- The limit is right where it is: with six busy loops, runs at 2 to 6 % slow kept every note within 3 c (2.6 c the
+  worst), and the run at 12 % missed two notes by 3.7 and 4.2 c.
+- Fix: such a run is measured again rather than judged (`steadyCheck`), up to three runs, and the last is the one
+  judged. A run on a busy machine says nothing about the app; one that met the precondition is judged as before.
+  Three busy runs in a row still stop on it, red, with each run's share in the message. The two tests with a
+  cents bound use it; "one record a run" is asserted.
+- Test: two cases of the helper make a run busy by drawing frames 100 ms apart. Busy on run 1: two runs, the first
+  over 5 %, the second steady and judged (note "ok"). Busy on runs 1 to 3 (the control): three runs, the last
+  returned over 5 %, so the precondition stays red. PU21 (the first run judged: "runs: 1") and PU22 (no limit on
+  runs: "runs: 1,1,1,0.02") turn them red. The 3 c and 14-frames tests pass with it.
+- Rejected: raising the limit (the 12 % run above); `test.skip` on a busy machine (a blocked test is unverified,
+  never passed); Playwright's retries (they would re-run a real miss too, and the config has none); a job of its own
+  at one worker (CI's slowness came from the runner, which a job of its own shares).
+- Trade-offs: a busy run costs about 25 s more, up to 50 s. A slowdown the app made itself, intermittent enough that
+  one of three runs comes in steady, would be judged on the steady run; a steady slowdown still stops on all three
+  (PU22's case), and the slowed-device tests cover slow frames on purpose.
+- Shared paths: only the two tests with a cents bound; the 7-frames-a-second test still asserts its 90 % slow share
+  on one run.
+- Still open: with two cores held busy, the 3 c test with this change passed 10 of 12, and the 2 reds were steady
+  runs that missed 3 c (a note at 96.9 c sung 100, one at 56.6 c sung 60). This is what docs/74's round 6 saw:
+  uneven frames bunch a short note's readings at one phase of the singer's vibrato. Its vibrato fit made that rare,
+  and here it is 2 of 12 again under load. The re-measure takes away the unverified reds, not these. Whether 3 c is
+  the bound for a jittery device, or the fit can do better, is the pitch check's own question (docs/74, section 8).
+
+### 23. Phone-fit loops that outran one budget on a slow Mac (2026-12-17)
+
+safari-layout (1) of group 12's gate (run 50023689995, job 154203339677, macos-15) stopped both Spanish runs of
+tests/phone-fit.spec.js:474, "every pitch exercise" (iPhone mini and iPhone 11 Pro), at their 240 s test timeout: one
+in `open`, one in `newContext`. Neither was stuck, and the other 82 tests of the shard passed.
+
+- Root cause, observed: one budget for a serial loop of pages, on a slower runner. The test opens a fresh page for
+  each of the 17 pitch exercises. On main's run of 7bc12bd, shard 1 (job 154252118480) ran the two side by side in
+  175 and 180 s: about 10 s an exercise. On the red runner the server had logged 35 of the two tests' 36 page loads
+  when both ran out: about 14 s an exercise, 40 % slower. docs/75 saw the same test end at 239.5 s of 240 s in #104's
+  run, when a slower Start was the cause.
+- The same loop on main's shard 2 (job 154252140231) is closer still. The English run took about 232 s, from its
+  start to the next test's, and the class lesson test beside it, six lessons in one loop, about 223 s of its 240 s.
+  In that window the server logged no page for 24 s, and later for 25 s, so one exercise took that long at least
+  once. The stored p90s (qa/flake/timing, 2026-12-15, three runs) were 137 to 174 s for the pitch loops and 151 s
+  for the lessons.
+- Fix, pitch loop: each exercise runs as a step of its own with 60 s, 2.4 times the slowest exercise seen (25 s),
+  and the test has 60 s plus 30 s for each pitch exercise in the catalogue, twice the slowest average (14 s). The
+  budget grows when exercises are added, and a runner slow throughout still stops inside the job's 28 min, with the
+  test's own message. A hang is reported under the step's name, the exercise's id. Before, a timeout named no
+  exercise.
+- Fix, class lessons: one test a lesson, each with 120 s. The list is fixed, so the framework's own way applies:
+  each lesson has its own budget, its own title in the flake report, and its own place in the shards. All six are
+  now judged even when the first fails.
+- Tests, simulated here on WebKit (Spanish, iPhone mini) by a copy of the spec with a wait after `open`:
+  - Every exercise 13 s slower, more than either runner: the old version ran out at 240 s on both tests; the new
+    one passed in 4.2 min. That run had 30 s a step; the test's 570 s is the same now.
+  - One exercise (s9-pitch-match) held 90 s: the final version stopped on "Step timeout of 60000ms exceeded" in
+    step s9-pitch-match. Held 60 s, a 45 s step stopped the same way. Held 40 s with the rest 13 s slower, a 30 s
+    step stopped the same way at 134 s, and the old version ran out at 240 s and named no exercise.
+  - What the loop is for still turns it red. With a row added to the top rail in every take
+    (`railGainsARowAtEmpezar`), it passes with the relief and fails without it (PH1's change, bundles rebuilt):
+    "s27-lip-trill-solfege: Detener 588..636 on a 629 px page". PH1 alone leaves this test green here, as before the
+    change, because on this machine's fonts no pitch exercise's rail gains a row by itself.
+  - PH22 (the strip never gives way) turns all six lesson tests red on Chromium, each naming its lesson, and they pass
+    without it. Before, the loop stopped at the first.
+  - The final version: the three pitch runs and the six lessons pass on webkit-layout (28.6 to 32.3 s a pitch run
+    and 3.2 to 4.1 s a lesson here), and the six lessons on Chromium.
+- Rejected: a bigger fixed budget (it runs out again as the catalogue grows, and still names nothing); one test per
+  pitch exercise (that list comes from the page's profiles, so it is not known when tests are declared, and a copy
+  of that logic at collection could drift from it); retries (the config has none, and they would re-run a real loss
+  too); a shard of its own (the slowness was the runner's, which that shard would share).
+- Trade-offs: a runner slower in every exercise now passes where it ran out. That also removes an alarm this test
+  gave by accident: it is how round 1's 30 % slower Start was found (docs/75). The perf-budget gate (ready in 3.5 s on
+  slow 4G, median of five) covers the first load, not Start, so Start has no budget of its own now. That belongs in
+  the perf gate, timed as a median, not in a layout test's timeout. A real hang takes up to 60 s to report. The six
+  lesson tests are new titles: the shards weigh them at the median, 4 s each, until shard-timing.yml measures them,
+  against the 151 s p90 of the loop they replace, so one shard can run about 2.5 min longer until then.
+- Shared paths: phone-fit only. `freshPage`, `ready`, `open`, `facts`, `settle` and `wheelToCue` are unchanged.
+  The landscape loops keep their 300 s (p90 112 and 116 s, the most headroom of the long tests). PH22, PH23 and
+  PH25 grep "class lesson's strip that grows", which every lesson's title keeps.
+- Simulated drift: with 25 pitch exercises the old budget would run out on main's own runner (25 × 10 s = 250 s);
+  this one gives 60 + 25 × 30 = 810 s, with 60 s for any one.
+
 ## Proofs on main after #80 landed (2026-12-15)
 
 | Proof | Evidence | State |

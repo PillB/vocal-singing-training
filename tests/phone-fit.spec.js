@@ -29,6 +29,15 @@ async function ready(page, lang = "es") {
   await page.waitForFunction(() => !!window.VTApp && !!window.VTLoop && !!window.VTSession);
 }
 
+// Budgets for the long tests below, from macOS runners (docs/issues/nightly-flakes-2026-12.md, 23). A pitch
+// exercise takes 8 to 14 s on average and once about 25 s; its step has 60 s, for one slow page, and the loop 30 s an
+// exercise, twice the slowest average, so a runner slow throughout still stops inside the job's 28 min with this
+// test's own message. A class lesson with its strip took 25 to 37 s; each is a test of its own with 120 s.
+const EXERCISE_STEP_MS = 60000;
+const EXERCISE_AVG_MS = 30000;
+const TEST_BASE_MS = 60000;
+const LESSON_MS = 120000;
+
 /**
  * A page in a context of its own, for one take: a take leaves a recording, a rating card and a clock
  * behind. Not a second page of one context: boot() asks for the microphone permission, which WebKit
@@ -425,12 +434,12 @@ test.describe("stage-relief: Detener stays on the page during a take", () => {
   // (CI, 2c6ab6e). How much a strip grows depends on the font, so the strip is given 300 px more
   // during the take (stripGrowsAtEmpezar), above its words: whatever the font, Detener would end
   // under a 375x629 page.
-  test("a class lesson's strip that grows at Empezar scrolls inside it: Detener is on the page and the strip's cue can be scrolled to", async ({ browser, page: first }) => {
-    test.setTimeout(240000);
-    await ready(first, "es");
-    const lessons = ["s29-m-scale", "s31-melody-memory", "s32-chord-hold", "s33-harmony-line", "s34-i-to-a", "s35-twang-ney"];
-    for (const id of lessons) {
-      const page = await freshPage(browser, { width: 375, height: 629 });
+  // One test a lesson: the list is fixed, so each gets its own budget, its own line in the flake report, and its
+  // own place in the shards. As one loop of six it took 223 s of its 240 s on main's macOS runner (ledger, 23).
+  for (const id of ["s29-m-scale", "s31-melody-memory", "s32-chord-hold", "s33-harmony-line", "s34-i-to-a", "s35-twang-ney"]) {
+    test(`a class lesson's strip that grows at Empezar scrolls inside it, ${id}: Detener is on the page and the strip's cue can be scrolled to`, async ({ page }) => {
+      test.setTimeout(LESSON_MS);
+      await page.setViewportSize({ width: 375, height: 629 });
       await ready(page, "es");
       await stripGrowsAtEmpezar(page);
       await open(page, id);
@@ -446,9 +455,8 @@ test.describe("stage-relief: Detener stays on the page during a take", () => {
       expect(during.button.bottom, `${id}: Detener ends on the page`).toBeLessThanOrEqual(during.vh - 2);
       expect(s.scrolls, `${id}: the strip that gave way scrolls`).toBe(true);
       expect(s.cueInView, `${id}: scrolled down, its cue is in view`).toBe(true);
-      await page.context().close();
-    }
-  });
+    });
+  }
 
   // Control: on a tall page nothing gives way, the strip is whole and does not scroll.
   test("a class lesson's strip on a tall page (390x844) keeps its height during a take", async ({ page }) => {
@@ -472,31 +480,39 @@ test.describe("stage-relief: Detener stays on the page during a take", () => {
     // these takes need the relief differs from font to font, the outcome does not. Wrong behaviour: any
     // pitch exercise whose rail gains a row during the take loses Detener under the page.
     test(`every pitch exercise, ${run.name}: where Empezar was on the page, Detener is too`, async ({ browser, page: first }) => {
-      test.setTimeout(240000);
+      test.setTimeout(TEST_BASE_MS);
       await ready(first, run.lang);
       const pitch = (await catalogue(first)).filter((e) => e.pitch && e.takes).map((e) => e.id);
       expect(pitch.length, "the catalogue has pitch exercises").toBeGreaterThanOrEqual(8);
+      // A budget for each exercise, named in the step that runs out, and a test budget that grows with the
+      // catalogue: one 240 s budget for the whole loop ran out on a macOS runner 40 % slower than main's, with 35 of
+      // the 36 pages done (docs/issues/nightly-flakes-2026-12.md, 23)
+      test.setTimeout(TEST_BASE_MS + pitch.length * EXERCISE_AVG_MS);
       const lost = [];
       let judged = 0;
       for (const id of pitch) {
-        const page = await freshPage(browser, run);
-        await ready(page, run.lang);
-        await open(page, id);
-        const before = await facts(page);
-        if (reachable(before)) {
-          judged += 1;
-          await startTake(page);
-          let during = await facts(page);
-          // A row that arrived this very frame is answered on the next one: look again before judging.
-          if (!reachable(during)) {
-            await settle(page);
-            during = await facts(page);
+        await test.step(id, async () => {
+          const page = await freshPage(browser, run);
+          try {
+            await ready(page, run.lang);
+            await open(page, id);
+            const before = await facts(page);
+            if (!reachable(before)) return;
+            judged += 1;
+            await startTake(page);
+            let during = await facts(page);
+            // A row that arrived this very frame is answered on the next one: look again before judging.
+            if (!reachable(during)) {
+              await settle(page);
+              during = await facts(page);
+            }
+            if (during.scrollY !== 0 || !reachable(during)) {
+              lost.push(`${id}: Detener ${Math.round(during.button?.top)}..${Math.round(during.button?.bottom)} on a ${during.vh} px page, scrolled ${during.scrollY}`);
+            }
+          } finally {
+            await page.context().close();
           }
-          if (during.scrollY !== 0 || !reachable(during)) {
-            lost.push(`${id}: Detener ${Math.round(during.button?.top)}..${Math.round(during.button?.bottom)} on a ${during.vh} px page, scrolled ${during.scrollY}`);
-          }
-        }
-        await page.context().close();
+        }, { timeout: EXERCISE_STEP_MS });
       }
       // Not vacuous: at these sizes Empezar is on the page in most pitch exercises, whatever the font.
       expect(judged, "pitch exercises whose Empezar was on the page").toBeGreaterThanOrEqual(Math.ceil(pitch.length / 2));

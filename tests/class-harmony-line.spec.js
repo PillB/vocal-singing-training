@@ -30,10 +30,10 @@
  *   joins the melody is still not counted (the control: the slower clock
  *   lets no wrong singer through); step 1's singing counter tells a
  *   singer to just listen after ~0.6 s of singing, not after 2.4 s; a singer
- *   50 cents sharp with a ±30-cent vibrato (0.4 Hz off the frame rate, so the
- *   frames read it drifting in and out of the band) is never counted in tune
- *   (the phrase is not judged, or judged off), where judging each frame on
- *   its own pitch counted notes in tune; and step 1 left after about 1.2 s
+ *   50 cents sharp with a ±30-cent vibrato (0.25 Hz off the frame rate, so the
+ *   frames read it drifting in and out of the band, resting in it for a whole
+ *   note on every take) is not judged, where judging each frame on its own
+ *   pitch counted notes in tune; and step 1 left after about 1.2 s
  *   has measured the speaker's level (a third of a second and 3 frames), so
  *   its melody in step 3 is the speaker, not a slip, where a 20-frame rule
  *   (4 s at 5 a second) left no level and called it "joined the melody";
@@ -607,12 +607,17 @@ test.describe("harmony line lesson (s33)", () => {
     await stopVoice(page);
   });
 
-  test("at 5 frames a second, a singer 50 cents sharp with a ±30-cent vibrato is never counted in tune: the phrase is not judged, or judged off", async ({ page }) => {
+  test("at 5 frames a second, a singer 50 cents sharp with a ±30-cent vibrato is never counted in tune: the phrase is not judged", async ({ page }) => {
     await openSlow(page);
-    // The vibrato 0.4 Hz faster than the frames come, so 5 frames a second read it as a slow drift in and out of
-    // the band (one at the frame rate itself reads as a steady tone: a blind spot the lesson states)
+    // The vibrato 0.25 Hz faster than the frames come, so 5 frames a second read it as a slow drift in and out of
+    // the band (one at the frame rate itself reads as a steady tone: a blind spot the lesson states). The drift
+    // rests in the band about 1.6 s of its 4 s (|50 + 30 sin| <= 40 for 39 % of it): longer than a note's 0.8 s
+    // plus its 0.65 s window, and step 3's 6.4 s of notes hold a whole cycle and a rest, so the frames read a note
+    // in tune on every take. At 0.4 Hz the rest was 1 s, and 1 take in 9 read none: a take that tests nothing,
+    // where the rule's removal survived (main's mutation run 50136730561, docs/issues/nightly-flakes-2026-12.md
+    // section 27)
     const seen = await frameRateSeen(page);
-    const vibHz = 1000 / seen.medianWallMs + 0.4;
+    const vibHz = 1000 / seen.medianWallMs + 0.25;
     await page.evaluate((v) => (window.__hlVibHz = v), vibHz);
     await playVoice(page, "hlOffVib");
     const { r, slow } = await firstSolo(page);
@@ -622,11 +627,16 @@ test.describe("harmony line lesson (s33)", () => {
     const inBand = cents.filter((c) => Math.abs(c) <= 40).length;
     expect(inBand, `cents read: ${cents} (vibrato ${vibHz.toFixed(2)} Hz)`).toBeGreaterThanOrEqual(2);
     expect(cents.length - inBand, `cents read: ${cents}`).toBeGreaterThanOrEqual(2);
-    // Wrong (each frame judged on its own pitch, nothing else): notes in tune where the drift rests in the band
+    // Precondition: the frames read a note in tune on their own (the drift rested in the band for a note's window),
+    // so judging the take would count it. A take with none is judged alike with the rule or without it
+    expect(r.last.ok, `the take tests the rule: notes read in tune (verdicts ${r.last.verdicts}; cents ${cents})`).toBeGreaterThanOrEqual(1);
+    // Wrong (each frame judged on its own pitch, nothing else): those notes counted in tune
     const counted = r.last.outcome === "scored" ? r.last.ok : 0;
     expect(counted, `${r.last.outcome}: ${r.last.verdicts}; cents ${cents}`).toBe(0);
+    const why = await page.evaluate(() => window.VTApp.getState().modeInstance.state.last.r.why);
+    expect({ outcome: r.last.outcome, why }).toEqual({ outcome: "unheard", why: "sparse" });
     const res = await stopAndRead(page);
-    expect([{}, { harmonyNotes: 0 }]).toContainEqual(res.patches);
+    expect(res.patches).toEqual({});
   });
 
   test("at too few frames a second to judge (3), the cue says so, asks once more, then leaves the phrase uncounted and moves on; Stop says why", async ({ page }) => {

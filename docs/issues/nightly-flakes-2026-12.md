@@ -1156,6 +1156,93 @@ nor starting, Start shown, practiceGen 3. This is the failure docs/54 left open 
   - If Playwright one day waits for its own scroll to end, or presses and releases in one frame, these presses are
     safe without the helper, which then only costs time.
 
+### 27. A mutant that the test's take did not always reach (2026-12-17)
+
+Main's run for group 14 (bb52969d, run 50136730561) went red on mutation (lessonsui-3), job 154598173285: HLB15
+survived ("the swing rule is gone: at 5 frames a second a singer 50 cents sharp with a ±30-cent vibrato is counted in
+tune…"). The other 18 mutants were killed, and the baseline was green. PR 145's gate had killed HLB15 in the same set.
+
+- Root cause, measured: the test's take did not always exercise the rule it guards.
+  - The test (tests/class-harmony-line.spec.js, "…is never counted in tune…") plays a singer 50 cents sharp with a
+    ±30-cent vibrato, set 0.4 Hz faster than the frames come (5 a second). The frames read it as a slow drift in
+    and out of the ±40-cent band. The rule (`swings()` and `withheld()` in js/modes/harmony-line.js) withholds a
+    take in which the frames read a note in tune while the voice crosses the band's edge.
+  - Without the rule, the take is judged, and the notes the frames read in tune are counted: the test's red. That
+    needs at least one note read in tune. A take with none is judged alike with the rule and without it: the singer
+    is sharp throughout and hears the arrow. Then the mutant passes.
+  - At 0.4 Hz the drift rests in the band about 1 s of each 2.5 s (|50 + 30 sin| <= 40 for 39 % of a cycle). That
+    is about one note's window, and the frames' timing decides whether a whole window falls inside it. With the
+    mutant planted, 9 of 80 takes read no note in tune.
+- Not the Next change (8724f866), which the review suspected. With the mutant planted, it survived 4 of 20 at 2
+  workers and 1 of 20 at 4 before the change (646ed626), and 4 of 20 and 0 of 20 after it (bb52969d). Step 3 may
+  now start at another point of the drift, but that point was never fixed.
+- Fix (test only):
+  - The drift is 0.25 Hz. It rests in the band about 1.6 s of 4 s. That is longer than a note's 0.8 s plus its
+    0.65 s window (1.45 s), so a whole window falls inside it. Step 3's 6.4 s of notes hold a whole cycle and a rest
+    (5.6 s), so this happens on every take.
+  - The test now requires that its take tests the rule (the frames read at least one note in tune). It asserts the
+    take is not judged ("unheard", "sparse") and that Stop writes nothing. Before, it accepted "not judged, or judged
+    off".
+  - qa/flake/timing/chromium.json renames the test's key to its new title, keeping its p90.
+- Tests, Chromium, at 2 and 4 workers:
+  - Right code: 100 of 100 takes not judged, each with 1 to 4 notes read in tune (80 in a logging copy, 20 of the
+    test itself).
+  - HLB15 planted: killed 100 of 100 (80 and 20 the same way). Before, it survived 9 of 80.
+  - The lessonsui-3 set as CI runs it (`node qa/mutate.mjs lessonsui-3`): baseline green, 19 of 19 killed.
+- Rejected:
+  - Taking more takes until one reads a note in tune. It brings the lesson's flow (the next phrase and its steps)
+    into the test, and each take that reads none still tests nothing.
+  - A voice whose pitch is set each frame. That is deterministic, but it models the frames, not a singer: the rule
+    exists for a real vibrato read by slow frames.
+  - Keeping the old precondition alone (two frames in the band, two out). The two frames in the band can fall in
+    two notes, and then no note reads in tune.
+- Trade-offs:
+  - A slower drift crosses the band's edge fewer times in a take. This test now checks the clause that withholds a
+    take with a note in tune and two fifths of its pitches out of the band (`swingOut`). The crossing count is
+    covered in Node (HL38 to HL42, HL49).
+  - The drift's rate is set from the frames measured just before step 3. A runner that slows by a fifth during
+    the take changes it. If the frames then read no note in tune, the precondition fails and says so (unverified,
+    red); it does not pass.
+- Shared paths: one test, its title, and its timing key. The app is unchanged.
+- Simulated drift: a change that leaves this take with no note read in tune (a narrower band, a gentler vibrato)
+  fails "the take tests the rule" instead of letting the rule's removal pass.
+
+### 28. A 20 px reply glide that fits inside one frame (2026-12-17)
+
+Main after group 15 (run 50154519199) went red in safari-layout (1), job 154660740798:
+tests/click-at-rest.spec.js:180, "clickAtRest leaves the page's own reply to the press smooth". It failed with "the
+page glided from 20 to 0: [0]": no scroll event between 20 and 0. This is the same family as section 25 B (line 197).
+Its re-run (attempt 2, job 154702066161, a second macos-15-arm64 runner) failed the same test the same way, with
+the other 87 tests of the shard green: the failure is not one runner's.
+
+- Root cause, reproduced: the test told a glide from a jump by the scroll events between them, and this glide is
+  too short to be sure of seeing one.
+  - The press finds the page at 20, and the page's reply, `scrollTo({ top: 0 })` with the stylesheet's smooth
+    scrolling, glides 20 px. WebKit glides 1 ms a pixel (section 12), so the whole glide lasts about 20 ms: one
+    frame at 60 a second, and less than one on a slow runner.
+  - Measured on Linux WebKit: idle, 12 of 12 runs saw exactly two scroll positions (one on the way, then 0), with no
+    margin. Under six busy loops, 2 of 12 saw only 0, the failure on CI.
+  - Chromium glides on its compositor and saw positions on the way even at CPU x20 (8 of 8 at x1, x6 and x20).
+- Fix (test only): it reads the reply in the call that asks for it. A smooth scroll is done over time (CSSOM View),
+  so when the call returns the page is still where the press found it (20). An instant one is already at 0. The
+  test also reads the behaviour in force at that moment ("smooth"), and that the page comes to rest at 0.
+- Tests:
+  - The new check: 10 of 10 on chromium and webkit-layout. With six busy loops on WebKit, 12 of 12, where the old
+    check failed 2 of 12.
+  - CL3 (smooth scrolling given back only after the click): the test is red 8 of 8 on both engines (the reply at 0
+    in the call). All of CL1 to CL9 are killed. The whole spec: 16 of 16 on the two projects.
+- Rejected:
+  - A longer glide (a reply from further down), the route the review offered. On WebKit it is still capped at
+    200 ms and still counted in frames, so a slow enough runner still sees only its end.
+  - A page-carried glide, as section 25 B uses. This test is about the engine's own smooth scrolling coming back,
+    which a carried glide would replace.
+- Trade-off: the test relies on the CSSOM View rule that a smooth scroll does not move the page within the call.
+  Both engines follow it here, and it is what tells smooth from instant by definition. It no longer watches the
+  glide's frames.
+- Shared paths: this one test. `clickAtRest` is unchanged.
+- Simulated drift: a runner of any speed reads the same two numbers in the call. An engine that one day moves the
+  page within a smooth scroll's call would turn this test red, saying "in the call", not pass.
+
 ## Proofs on main after #80 landed (2026-12-15)
 
 | Proof | Evidence | State |

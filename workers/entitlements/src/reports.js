@@ -38,6 +38,7 @@
 
 "use strict";
 
+import { readCappedJson } from "./body.js";
 import { ensureSchema, hitRateLimit, mintId, normalizeEmail, nowSec, peekRateLimit } from "./db.js";
 import { ipBucketKey, ipKeyConfigured } from "./events.js";
 
@@ -755,10 +756,8 @@ function refuseReportRequest(request, env) {
   if (allowed && request.headers.get("Origin") !== allowed) {
     return { status: 403, reason: "origin_not_allowed" };
   }
-  const declared = Number.parseInt(request.headers.get("content-length") || "", 10);
-  if (Number.isFinite(declared) && declared > MAX_REPORT_BODY_BYTES) {
-    return { status: 413, reason: "body_too_large" };
-  }
+  // Size is judged once, in body.js (readCappedBytes): a declared Content-Length over the cap is refused there
+  // before any byte is read, and a chunked body as its bytes arrive.
   return null;
 }
 
@@ -769,15 +768,8 @@ function refuseReportRequest(request, env) {
  * @returns {Promise<{ok: true, body: *}|{ok: false, status: number, reason: string}>} Body.
  */
 async function readReportBody(request) {
-  try {
-    const buffer = await request.arrayBuffer();
-    if (buffer.byteLength > MAX_REPORT_BODY_BYTES) {
-      return { ok: false, status: 413, reason: "body_too_large" };
-    }
-    return { ok: true, body: JSON.parse(new TextDecoder().decode(buffer)) };
-  } catch {
-    return { ok: false, status: 400, reason: "bad_request" };
-  }
+  const parsed = await readCappedJson(request, MAX_REPORT_BODY_BYTES);
+  return parsed.ok ? parsed : { ...parsed, status: parsed.reason === "body_too_large" ? 413 : 400 };
 }
 
 /** The signed-in reporter's account id, or null: a session is welcome but never required. */

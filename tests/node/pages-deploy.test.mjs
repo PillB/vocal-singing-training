@@ -116,7 +116,7 @@ test("the evaluator is strict: an operator it does not know throws instead of pa
 
 test("it checks out and publishes the commit the tests ran on, not main's newest", () => {
   const build = jobText(deploy, "build");
-  assert.match(build, /- uses: actions\/checkout@v4\n\s+with:\n\s+ref: \$\{\{ github\.event\.workflow_run\.head_sha \}\}/);
+  assert.match(build, /- uses: actions\/checkout@[0-9a-f]{40} # v4[.0-9]*\n\s+with:\n(?:\s+persist-credentials: false\n)?\s+ref: \$\{\{ github\.event\.workflow_run\.head_sha \}\}/);
   assert.match(build, /TESTED_SHA: \$\{\{ github\.event\.workflow_run\.head_sha \}\}/);
   assert.doesNotMatch(build, /github\.sha\b/, "github.sha under workflow_run is main's current tip, which the tests may not have seen");
 });
@@ -194,7 +194,7 @@ test("a deployment in progress is never cancelled, and nothing cancels at workfl
 });
 
 test("the published tree is the committed site and the live check runs on it after the deploy", () => {
-  assert.match(jobText(deploy, "build"), /uses: actions\/upload-pages-artifact@v3\n\s+with:\n\s+path: \.\n/);
+  assert.match(jobText(deploy, "build"), /uses: actions\/upload-pages-artifact@[0-9a-f]{40} # v3[.0-9]*\n\s+with:\n\s+path: \.\n/);
   assert.ok(existsSync(join(ROOT, ".nojekyll")), "without .nojekyll the branch build ran Jekyll, so the raw tree would differ from what was live");
   const verify = jobText(deploy, "verify");
   assert.ok(verify, "no live check after the deploy");

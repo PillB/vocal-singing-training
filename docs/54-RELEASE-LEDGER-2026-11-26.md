@@ -3098,6 +3098,106 @@ short of all tests" and its floored "wider than" could not hold. The day is now 
 counts do, and the share narrower is rounded down. Four worker tests (the full day without a write, the race for the
 last room, the edges, rounding down) and VTY136–VTY139; the 17 worker mutants on voice-counts.js all killed.
 
+## 2026-12-17 — Red team: the worker's request bodies, CI's supply chain and token scope
+
+Source: main 2411e43 (group 9), then merged with main 03beeaf9 (group 10). Group 10 added a sixth body reader
+(`readCountBody` in `voice-counts.js`, #122): on 03beeaf9's own copy BS4 and BS5 fail for it; it now reads through
+body.js too (mutant BC8).
+
+**Preamble.** Asked to try to break the site and the release process. Routes compared: (1) probe the deployed site
+and worker as an outsider, then read the code behind anything that answered oddly; (2) run a workflow linter
+(zizmor 1.x, offline) and read every trigger, token and checkout by hand. Expected to fail: anything earlier rounds
+(qa/round4, QA-01 to QA-75) did not reach, so neither CORS nor admin auth, which they covered in depth.
+
+**Held (attack, observed answer, 2026-12-17 03:00 UTC, production worker):**
+
+| Attack | Observed |
+| --- | --- |
+| Admin routes with no session, `//`, upper case, `%72` encoding, trailing slash | 401 `no_session` or 404; no path reached a handler unauthenticated |
+| CORS from `evil.com`, `null`, `pillb.github.io.evil.com`, `evilpillb.github.io`, `http://` | No `Access-Control-Allow-Origin`; only the site's exact origin is echoed |
+| Webhooks with no signature | 400 `secret_not_configured` (rails off in production) |
+| Secrets in all 1,416 commits (`sk_live_`, `whsec_`, private keys, a JWK `d`, `APP_USR-`, `ghp_`, `AIza`) | None; the only hits are the repo's own detectors |
+| Workflow expression injection (`${{ github.event.* }}` in `run:`) | None: every untrusted value goes through `env:` |
+| `workflow_run` workflows checking out a fork's code | None: deploy and live-pages gate on `head_repository`, the others run main's script |
+
+**Found and fixed:**
+
+1. *Chunked bodies were buffered whole before the cap.* All five body readers (`readRawBody`, `readJsonBody`,
+   `readEventsBody`, `readReportBody`, the complaints `readBody`) refused a declared Content-Length over the cap, then
+   called `request.arrayBuffer()` and compared after. A chunked upload has no Content-Length, so an anonymous POST to
+   `/v1/events`, `/v1/reports`, `/v1/complaints`, `/v1/claim` or a webhook made the isolate hold the whole body
+   (Cloudflare allows 100 MB on the free plan; an isolate has 128 MB shared by its requests) before answering 413.
+   Fix: `workers/entitlements/src/body.js` reads chunk by chunk and cancels the stream once past the cap; every reader
+   goes through it. Oracle `test/body-stream-cap.test.mjs`: a metered pull stream of 8x the cap must be refused with at
+   most the cap plus two chunks pulled (one is read ahead by the Request wrapper) and must be cancelled; a small
+   streamed body on the same route is the positive control; exact-cap and cap+1 are the boundary; a stream that errors
+   midway is 400. On main, 7 of the 9 tests fail (each route pulled 2 MiB or 8 MiB to the end). BS5 refuses any new
+   direct `request.arrayBuffer/text/json/formData/blob()` in `src/`, with controls on planted lines. Mutants BC1 to
+   BC7 (`ops`) are killed.
+2. *CI actions ran by movable tags.* 80 `uses:` lines named `@v3/@v4/@v5`. A retagged action runs with the job's token
+   (tj-actions/changed-files, CVE-2025-30066). Each is now the commit its tag named on 2026-12-17 (read with
+   `git ls-remote --tags`), with the release as a comment; the code that runs is unchanged.
+   `.github/dependabot.yml` updates them monthly in one grouped PR.
+3. *Every checkout left GITHUB_TOKEN in `.git/config`.* No workflow pushes, so all 29 set `persist-credentials: false`
+   (deploy's and pitch-benchmark's `git fetch` read a public repository and need no token).
+4. *deploy.yml gave `pages: write` and `id-token: write` to every job*, including `build`, which checks out and runs the
+   tested tree. Both now sit on the `deploy` job alone, which runs no repository code; `build` has `contents: read` and
+   `pages: read` for its preflight.
+   Oracle `tests/node/actions-hardening.test.mjs` (AH1 to AH5): on main AH2, AH4 and AH5 fail; AH1 and AH3 are the
+   checks' own controls. Mutants AHM1 to AHM4 (`ops`) are killed.
+5. *Dev dependencies:* `npm audit` reported cross-spawn (critical, Windows-only argument injection) and minimatch
+   (moderate, ReDoS) through eslint. `npm audit fix` moved eslint 10.14.0 to 10.17.0 inside the existing `^10.14.0`
+   range; 0 advisories after. Production code has no npm dependencies.
+
+**Trade-offs.** A stream error on a webhook now answers 413 with reason `bad_request` (the webhook handlers map any
+read failure to 413) where it threw a 500 before; nobody reads that answer, since the client has gone. Commit pins
+stop silent upgrades, security fixes included, until the monthly Dependabot PR lands. Dependabot adds up to one PR a
+month to the train. `persist-credentials: false` means a future step that pushes must ask for the token on purpose.
+
+**Not fixed, needs the owner:**
+
+- *main has no branch protection and no ruleset* (`GET /branches/main`: `protected: false`; `GET /rulesets`: `[]`).
+  Anyone with write access, any agent included, can push to main directly or merge a PR whose ci-completion is red.
+  deploy.yml still refuses to publish an untested commit, so the site is safe; the history is not. Already listed as
+  "Ruleset canary" in docs/issues/nightly-flakes-2026-12.md. **Owner's decision, 2026-12-17 04:24 UTC: leave main
+  unprotected.** The risk is accepted, not closed; the merge train's single gate per group is the control.
+- *The production worker is behind main* (17 of 36 site routes 404 by `qa/worker-routes.mjs`). Known; the redeploy
+  thread owns it. No open "Health probe failing" issue exists, which suggests `HEALTH_PING` is not on (the variable
+  cannot be read through this session's proxy): unverified.
+
+**Unverified.** The body cap ran in Node 22's undici, not workerd; workerd's `Request.body` is the same WHATWG stream,
+but a real chunked upload to a deployed worker was not sent (it would be an attack on production). The CI changes
+run for the first time on this PR's own CI.
+
+**Group 11's gate (2026-12-17, job 154106607140).** node-mutation (ops) lost its runner at BC1. Under BC1 the reader
+accepts the 2 MiB body, and BS1's `assert.deepEqual` on the whole result made node:assert/strict build a diff of the
+Uint8Array (16 KB takes 2.2 GB RSS; 2 MiB exhausts the machine). Locally BC1 counted as killed only because the process
+was OOM-killed, so the kill was a crash, not a red assertion: the mutation check did not catch it, because any non-zero
+exit reads as killed. Fix: every refusal check compares `verdict(result)`, which is `{ok, reason, size}`, never the bytes.
+Re-measured each BC and AHM mutant alone: all fail with an AssertionError (BC5 with the stream's own error), and the
+peak RSS of any run is 90 MB. Shared path: any deepEqual whose actual value can become a large buffer under a mutant.
+None of the other worker tests compares bodies of more than a few KB.
+
+**Group 11's gate, second round (run 50000455291).** Two more of the same cause: moving the reads into body.js made
+older mutants equivalent. (1) `mutation (splits)` WR1 turned off the declared-length check in reports.js, but body.js
+made the same check right after it, so nothing changed. The duplicate checks in reports.js and complaints-api.js are
+gone, size is judged in body.js alone, WR1 is re-anchored there (split-reports' WR1 test kills it), and BS6 sends each of
+the seven routes a small body declaring cap + 1 bytes (BC3 now runs BS1 and BS6). (2) `mutation (billing)` B53 and B54
+wrap a whole webhook handler in the alarm recorder; their killer fed a broken stream, which threw before #135 and is a
+400 now, so nothing threw before the signature. New test in payment-rails-redteam: the signature header cannot be read
+(a Headers whose get throws, built in the test, with no hook in src), on all three rails. The correct code throws
+without an alarm, and under B53 and B54 the alarm flag is written; both are killed. Trade-off: the oracle stands for
+"any failure before the signature", which is now a header read rather than the stream; BC5 holds the stream case.
+Not run here: the browser half of the billing and splits sets (this container's Playwright build does not match its
+browser), which the gate runs.
+
+**Retrospective.** Root cause of 1: each reader was written to the same "check the header, then buffer" shape,
+copied five times (six with #122), and the earlier oversized-body tests all sent a Content-Length. Root cause of 2 to 4:
+workflow defaults (tags, persisted tokens, workflow-level permissions) were never questioned because no test read
+them. Shared paths re-run: full `npm run test:core` (3,778 pass, 0 fail, 50 todo), `node qa/mutate.mjs lint` (150
+killed). Simulated drift: a seventh reader added with `request.text()` (BS5 names its file and line); a Dependabot
+bump that drops the version comment (AH2 names the line); a new workflow with a bare checkout (AH4).
+
 ## 2026-12-14 — A first win that names the exercise and its score; an honest 5-minute button
 
 Source SHA: main `eb55f1a`. Screen: the score card after the first rated take outside a routine (`#first-win-card`, js/app.js `paintScore`). Evidence: code reading and the live page of 2026-12-14 (same hero copy as main); no browser was available in the authoring environment. Pablo asked for Rory Sutherland's "optimize for surprise" and Alex Hormozi's offer ideas across his projects; the plan is outside the repo (growth plan of 2026-12-14).

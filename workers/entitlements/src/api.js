@@ -13,6 +13,7 @@
 
 "use strict";
 
+import { readCappedJson } from "./body.js";
 import {
   LOGIN_CODE_TTL_SECONDS,
   adminEmails,
@@ -84,31 +85,11 @@ export const RATE_LIMITS = {
  * @returns {Promise<{ok: boolean, reason?: string, body?: Object}>} Parsed body.
  */
 export async function readJsonBody(request) {
-  const declared = Number.parseInt(request.headers.get("content-length") || "", 10);
-  if (Number.isFinite(declared) && declared > MAX_API_BODY_BYTES) {
-    return { ok: false, reason: "body_too_large" };
-  }
-  let buffer;
-  try {
-    buffer = await request.arrayBuffer();
-  } catch {
+  const parsed = await readCappedJson(request, MAX_API_BODY_BYTES, { emptyAs: {} });
+  if (parsed.ok && (!parsed.body || typeof parsed.body !== "object" || Array.isArray(parsed.body))) {
     return { ok: false, reason: "bad_request" };
   }
-  if (buffer.byteLength > MAX_API_BODY_BYTES) {
-    return { ok: false, reason: "body_too_large" };
-  }
-  if (!buffer.byteLength) {
-    return { ok: true, body: {} };
-  }
-  try {
-    const parsed = JSON.parse(new TextDecoder().decode(buffer));
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-      return { ok: false, reason: "bad_request" };
-    }
-    return { ok: true, body: parsed };
-  } catch {
-    return { ok: false, reason: "bad_request" };
-  }
+  return parsed;
 }
 
 /**

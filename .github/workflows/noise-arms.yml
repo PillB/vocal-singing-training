@@ -26,7 +26,7 @@ jobs:
         with:
           python-version: '3.12'
       - run: npm ci --ignore-scripts
-      - run: npx playwright install --with-deps chromium
+      - run: node qa/ci-install-browser.mjs chromium
       - uses: ./.github/actions/vocadito
       - name: Cache the noise corpus
         uses: actions/cache@v4

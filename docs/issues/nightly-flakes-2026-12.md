@@ -567,6 +567,56 @@ but its own job went red (run 49622807096, job 152822421804): `HTTP 404 for GET 
   than 135 s, the job is red and says to check the run by hand. If 30 a page also timed out, every read would be
   red as before; the page size is one constant.
 
+### 19. A red night over apt, not over a test (2026-12-16)
+
+The night run 49856063654 on a515c8f (issue #131) had two red jobs, and no test failed in either.
+
+- safari-audio, cancelled at its 25-minute limit. `npx playwright install --with-deps webkit` ran from 17:12:56
+  to 17:31:48 UTC. It fetched 220 MB (181 new packages, and 46 upgrades that include the gcc 14 toolchain) at
+  204 kB/s from archive.ubuntu.com. The tests started at 17:31:56 and were cut off about 170 tests into 224.
+- mutation (links). apt-get update read security.ubuntu.com's noble-security Packages.xz at a size its Release file
+  (made at 15:19 UTC) did not list: "File has unexpected size (1312668 != 1312512). Mirror sync in progress?".
+  Playwright's install exited 100, before any mutant ran. This is a race in the archive's own layout (Launchpad bug
+  972077).
+- How often, observed: 748 install steps in 74 quality runs from 2026-12-13 to 12-17. The Chromium jobs had a median
+  of about 30 s and a p90 of about 55 s; 7 took over 5 minutes, and none lost its job. safari-audio had a median of
+  52 s, a p90 of 243 s and a maximum of 1,132 s. 5 of its 68 took over 5 minutes, and 3 cancelled the job (runs
+  49309968143, 49591228427 and this night). Section 6 is the same on 2026-12-02. WebKit's Linux libraries are many
+  times Chromium's, so a slow mirror costs safari-audio its job and the Chromium jobs a few minutes.
+- Fix 1: safari-audio runs in Playwright's own image, `mcr.microsoft.com/playwright:v1.61.1-noble`, with
+  `--ipc=host --init` as playwright.dev/docs/docker advises. The image holds WebKit's libraries, xvfb-run and git,
+  so nothing comes from apt at run time. Pulled here in 23 s (3.4 GB unpacked). Run inside it here, the job's own
+  command passed 228 of 228 in 7.8 minutes.
+- Fix 2: every other apt install goes through `qa/ci-install-browser.mjs`: quality.yml, live-pages, noise-arms,
+  shard-timing and flake-repeat. It tries again only on apt's words for a mirror mid-sync ("Mirror sync in
+  progress?", "Hash Sum mismatch"), after one minute and then after two more. Any other failure fails at once, as
+  before. No test runs in that step, so trying it again hides no result.
+- Rejected: the image for every browser job. The Chromium layout tests were measured with the runner's fonts
+  (DejaVu Sans among them; the image has none), and their installs have a median of 30 s. Caching apt packages:
+  Playwright's CI page says Linux dependencies are not cacheable, and apt-get update still reads the mirror.
+  Re-running the job after the run: a night green only on a re-run is not green (NI6), so the night stays red.
+  Trying any failure again: a 403 or a missing package is no race, and would be hidden for three minutes.
+- Test: tests/node/ci-install-browser.test.mjs.
+  - The wrapper is checked with apt's lines from this night's log next to four other apt failures that must fail
+    at once.
+  - A mid-sync then green takes two tries and waits a minute. Three mid-syncs are red, with apt's exit status.
+  - The CLI passes npx's output and exit status through.
+  - No workflow calls `npx playwright install --with-deps` directly; macOS installs WebKit alone.
+  - safari-audio's image must be the Playwright that package-lock.json installs, on noble, with both options, and
+    with no install step.
+  - Mutants IB1 to IB8 are killed; IB8 is a Playwright bump without the image. L85 is re-anchored and killed.
+- Trade-offs:
+  - safari-audio's WebKit runs with the image's libraries (the set Playwright tested), not the runner's latest
+    Ubuntu updates.
+  - A Playwright bump must also change the image tag (IB8 makes that red).
+  - A Chromium install caught mid-sync takes up to three minutes longer before it goes red.
+- Shared paths: shard-timing.yml and flake-repeat.yml still run safari-audio on the runner, not in the image. Its one
+  shard is not cut by time. A flake target in it would be repeated on the host. Observed, not changed: the
+  safari-audio job runs tests/keep-progress.spec.js, which qa/flake/suites.json's safari-audio args do not list.
+- Source drift, simulated: Playwright bumped without the image (IB8, red). If apt changed its wording, the wrapper
+  would fail at once, as before this change. If the tag left the registry, the pull would fail and the job would be
+  red with the registry's own words.
+
 ## Proofs on main after #80 landed (2026-12-15)
 
 | Proof | Evidence | State |

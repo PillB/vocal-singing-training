@@ -77,7 +77,7 @@ jobs:
           node qa/build-cloudflare-site.mjs "$CF_PREVIEW_SHA" "$RUNNER_TEMP/vocal-preview-release"
           git merge-base --is-ancestor "$CF_PREVIEW_SHA" HEAD
           node --input-type=module -e 'import {checkLiveRelease} from "./tests/helpers/live-release.mjs"; console.log(await checkLiveRelease(process.env.RUNNER_TEMP + "/vocal-preview-release/public", process.env.LIVE_URL));'
-      - run: npx playwright install --with-deps chromium
+      - run: node qa/ci-install-browser.mjs chromium
       - name: Real Pages navigation and practice controls
         env:
           CI: '1'

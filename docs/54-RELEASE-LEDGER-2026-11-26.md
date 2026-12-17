@@ -3053,6 +3053,29 @@ mutation matrix, the harness's usage line and the budget test changed. Every row
 one more job. Trade-off: one more runner job of setup (about four minutes), in exchange for headroom. #128's scale
 rows will now land in a set that holds scale alone.
 
+**Round 3 (group 8's gate, run 49572380962).** `browser (3)` failed once:
+`tests/skill-discovery-access.spec.js` "returning discovery ... at mobile" read the skill sheet's 44 px close button
+at 43.99999237060547. Nothing this group changed touches that spec, the sheet's CSS or js/session-sets.js. Root
+cause: on a phone the sheet rises (`sets-rise`, translateY 24 px to none, ease-out, 0.22 s). Playwright's stability
+check passes once the box holds still for two frames, and the end of an ease-out does that while it is still moving
+by less than a float32 step. The spec then compared float32 geometry with a strict 44, where every other tap-floor
+spec goes through `tests/helpers/tap-floor.js`. A press also leaves the pointer over the next card's button, whose
+hover lift and colours start as transitions after the sheet stops (seen at 320x640). Fix: `hittable` waits for every
+finite animation on the control or an ancestor to end, again until none is left, reads in the same task, and
+requires none to be running. Its floor is `tapFloorLimit(44)`. Counterexamples: one test freezes a 44 px button 2.7 px
+into a rise (Chromium reads exactly 44 - 2^-14, which must pass, while 43.5 px and 40 px must fail). Another moves the
+real sheet in two held steps of 0.75 s, which Playwright's stability check takes as still while the sheet is 24 px
+short of its place. LF27b (strict 44), LF27c (a 43.5 px control passes) and LF27d (no wait) are killed. LF27, LF23
+and LF24 are still killed. The spec passes 48 of 48 runs (three of each test). Shared paths: none outside the spec,
+its three mutants and the partition inventory.
+
+**Round 3, Flake repeat (group 9, PR 130).** The test is registered as `skill-sheet-close-mid-rise` in
+`qa/flake/targets.json`. Flake repeat run 49591960602 on 04cd1f20 (`only=skill-sheet-close-mid-rise`, Chromium,
+ubuntu-24.04) passed 50 of 50: failure rate 0/50, 95 % Wilson interval 0.0 % to 7.1 %. The failure rate before the
+fix was low (one red in the gates seen), so 50 runs bound the rate but cannot tell the fixed spec from the old one.
+The deterministic counterexamples (LF27b to LF27d) are what show the fix. The target stays until a green run of at
+least 30 is recorded in docs/issues/nightly-flakes-2026-12.md, as that file requires.
+
 ## 2026-12-14 — A first win that names the exercise and its score; an honest 5-minute button
 
 Source SHA: main `eb55f1a`. Screen: the score card after the first rated take outside a routine (`#first-win-card`, js/app.js `paintScore`). Evidence: code reading and the live page of 2026-12-14 (same hero copy as main); no browser was available in the authoring environment. Pablo asked for Rory Sutherland's "optimize for surprise" and Alex Hormozi's offer ideas across his projects; the plan is outside the repo (growth plan of 2026-12-14).

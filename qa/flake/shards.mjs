@@ -93,6 +93,35 @@ export function split(keys, timing, k) {
   return { shards, unmeasured, fallback };
 }
 
+/**
+ * What is wrong with a timing file as a measurement of its suite; empty when nothing is. The measure job
+ * runs even when a part's job failed, so its artifact can hold five of six parts' reports; a file copied
+ * under another suite's name would deal that suite by another runner's times; a local run with fewer
+ * runs than the suite's `repeat` passes one sample off as a p90; a report read without its durations
+ * gives no p90 at all.
+ * @param {string} name The suite, as qa/flake/suites.json names it.
+ * @param {{suite: string, reports: number, tests: Object<string, {p90: number, n: number}>}} body
+ * @param {{args: string[], repeat: number, measureParts?: number}} suite
+ * @returns {string[]}
+ */
+export function timingProblems(name, body, suite) {
+  const problems = [];
+  if (body.suite !== name) problems.push(`${name}: the file is ${body.suite}'s timing`);
+  const parts = suite.measureParts || 1;
+  if (body.reports !== parts) problems.push(`${name}: ${body.reports} reports joined, the suite is measured in ${parts}`);
+  const projects = new Set(suite.args.filter((a) => a.startsWith("--project=")).map((a) => `[${a.slice("--project=".length)}]`));
+  const entries = Object.entries(body.tests || {});
+  if (!entries.length) problems.push(`${name}: no test timed`);
+  const foreign = entries.filter(([key]) => !projects.has(key.split(" › ")[0]));
+  if (foreign.length) problems.push(`${name}: ${foreign.length} tests of a project it does not run (${foreign[0][0]})`);
+  const short = entries.filter(([, t]) => !(t.n >= suite.repeat));
+  if (short.length) problems.push(`${name}: ${short.length} tests timed fewer than ${suite.repeat} times (${short[0][0]}: ${short[0][1].n})`);
+  // A report whose durations were not read (a renamed field) gives NaN, which JSON writes as null.
+  const unread = entries.filter(([, t]) => !(Number.isFinite(t.p90) && t.p90 >= 0));
+  if (unread.length) problems.push(`${name}: ${unread.length} tests with no p90 in seconds (${unread[0][0]}: ${unread[0][1].p90})`);
+  return problems;
+}
+
 function timingFile(suite) {
   return path.join(here, "timing", `${suite}.json`);
 }

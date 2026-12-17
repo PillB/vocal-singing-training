@@ -343,7 +343,9 @@ test("PR 84 workload partitions preserve every original mutant exactly once", ()
     "LF40b", "LF40c", "LF41b", "LF56b", "LF56c", "LF56d", "LF56e", "LF56f", "LF56g", "LF56h", "LF56i", "LF56j", "LF56k",
     "LF61b", "LF63b", "LF65b", "LF66b", "LF66c", "LF66d", "LF66e", "LF66f", "LF86b", "LF105b", "LF105c", "LF105d", "LF105e", "LF105f",
     // skill-teaching's own tap floor (main 4b3ed349's CI red): read at rest, float32 noise passes, a 43.5 px control does not.
-    "LF28b", "LF28c", "LF28d"
+    "LF28b", "LF28c", "LF28d",
+    // skill discovery's own tap floor (group 8's CI red, run 49572380962): the sheet read at rest, the same allowance.
+    "LF27b", "LF27c", "LF27d"
   ];
   assert.deepEqual(ids(["billing", "billing-tail"]), range("B", 1, 116).sort());
   const learner = ids(["learner", "learner-tail"]);

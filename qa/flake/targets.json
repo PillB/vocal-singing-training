@@ -24,6 +24,18 @@
       "repeat": 50,
       "workers": 2,
       "timeoutMinutes": 30
+    },
+    {
+      "id": "skill-sheet-close-mid-rise",
+      "nightly": "49572380962 browser (3) (PR #126's gate), 2026-12-15, 6ef9511",
+      "spec": "tests/skill-discovery-access.spec.js",
+      "grep": "starts the selected set at mobile",
+      "title": "returning discovery reopens, filters, closes by keyboard and starts the selected set at mobile",
+      "project": "chromium",
+      "os": "ubuntu-24.04",
+      "repeat": 50,
+      "workers": 4,
+      "timeoutMinutes": 20
     }
   ]
 }

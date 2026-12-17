@@ -203,3 +203,4 @@ import "./probe-cache.test.mjs";
 // 12 hours for admin work, a rate limit, reasons, one gift per key, deferred
 // gifts, switching an account off, and the audit log.
 import "./admin-safety.test.mjs";
+import "./body-stream-cap.test.mjs";

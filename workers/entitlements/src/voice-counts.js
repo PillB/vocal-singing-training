@@ -35,6 +35,7 @@
  * never writes, so no anonymous request spends the write budget.
  */
 
+import { readCappedJson } from "./body.js";
 import { ensureSchema, hitRateLimit, peekRateLimit } from "./db.js";
 import { BAND_MAX_ST, BAND_MIN_ST, ORDER } from "./voice-calibration.js";
 
@@ -66,21 +67,9 @@ export const SHARES_MEMO_SECONDS = 60;
  * @returns {Promise<{body?: unknown, reason?: string}>} Parsed body or why not.
  */
 export async function readCountBody(request) {
-  const declared = Number.parseInt(request.headers.get("content-length") || "", 10);
-  if (Number.isFinite(declared) && declared > MAX_COUNT_BODY_BYTES) return { reason: "body_too_large" };
-  let buffer;
-  try {
-    buffer = await request.arrayBuffer();
-  } catch {
-    return { reason: "bad_request" };
-  }
-  // Bytes, not characters: a body of accented or emoji text is longer on the wire than its length says.
-  if (buffer.byteLength > MAX_COUNT_BODY_BYTES) return { reason: "body_too_large" };
-  try {
-    return { body: JSON.parse(new TextDecoder().decode(buffer)) };
-  } catch {
-    return { reason: "bad_request" };
-  }
+  // Bytes, not characters, and counted as they arrive (body.js): a chunked body has no Content-Length to refuse.
+  const parsed = await readCappedJson(request, MAX_COUNT_BODY_BYTES);
+  return parsed.ok ? { body: parsed.body } : { reason: parsed.reason };
 }
 
 /**

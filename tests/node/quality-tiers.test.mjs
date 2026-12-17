@@ -59,7 +59,7 @@ export function pinProblems(files) {
     for (const [, runner] of yaml.matchAll(/^\s+runs-on: (.+)$/gm)) {
       if (runner !== "${{ matrix.os }}" && !/^(?:ubuntu-\d\d\.\d\d|macos-\d+)$/.test(runner)) problems.push(`${file}: runs-on ${runner}`);
     }
-    for (const [, how] of yaml.matchAll(/uses: actions\/setup-node@v4\n {8}with:\n {10}(node-version[\w-]*: .+)/g)) {
+    for (const [, how] of yaml.matchAll(/uses: actions\/setup-node@[0-9a-f]{40} # v4[.0-9]*\n {8}with:\n {10}(node-version[\w-]*: .+)/g)) {
       if (how !== "node-version-file: .nvmrc") problems.push(`${file}: ${how}`);
     }
     if (/^\s+node-version: /m.test(yaml)) problems.push(`${file}: a Node version written in the workflow`);
@@ -142,7 +142,7 @@ test("every runner is a pinned image and every setup-node reads .nvmrc", () => {
   assert.deepEqual(pinProblems(workflows), []);
   assert.deepEqual(pinProblems({ "q.yml": quality.replace("runs-on: macos-15", "runs-on: macos-latest") }), ["q.yml: runs-on macos-latest"]);
   assert.deepEqual(pinProblems({ "q.yml": "    runs-on: ubuntu-latest\n" }), ["q.yml: runs-on ubuntu-latest"]);
-  const literal = "      - uses: actions/setup-node@v4\n        with:\n          node-version: '24'\n";
+  const literal = "      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0\n        with:\n          node-version: '24'\n";
   assert.deepEqual(pinProblems({ "q.yml": literal }), ["q.yml: node-version: '24'", "q.yml: a Node version written in the workflow"]);
   assert.deepEqual(pinProblems({ "q.yml": literal.replace("node-version: '24'", "node-version-file: .nvmrc") }), [], "control");
   const pkg = JSON.parse(read("package.json"));

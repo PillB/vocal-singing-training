@@ -16,7 +16,7 @@
  * Mutants: qa/mutants/class-kit.mjs LK50 on.
  */
 const { test, expect } = require("@playwright/test");
-const { boot, openExercise, startPractice, stopPractice } = require("./helpers/e2e");
+const { boot, openExercise, startPractice, stopPractice, nextStep } = require("./helpers/e2e");
 
 /** A practice day yesterday, so the start panel offers the sizes (Clase 2 among them), and the Canto track. */
 async function seedSungDay(page) {
@@ -58,8 +58,8 @@ async function nextExercise(page) {
 /** The open lesson's take, walked to step 4 ("¿Cómo fue?") with the Next button. */
 async function toStep4(page) {
   await startPractice(page);
-  const next = page.locator("#mode-hud [data-cls-next]");
-  for (let i = 0; i < 3; i++) await next.click();
+  const hud = page.locator("#mode-hud");
+  for (let i = 0; i < 3; i++) await nextStep(hud);
   await expect(page.locator("#mode-hud [data-cls-rate]"), "step 4 asks how it went").toBeVisible();
 }
 
@@ -235,8 +235,8 @@ test.describe("class lessons: the rest card is whole on screen", () => {
     await startClass2(page);
     await startPractice(page);
     const next = page.locator("#mode-hud [data-cls-next]");
-    await next.click();
-    await next.click();
+    await nextStep(page.locator("#mode-hud"));
+    await nextStep(page.locator("#mode-hud"));
     // Step 3 moves the strip when it hides the live tuning readouts. A pointer
     // left at the button's lower edge must not make the hit area oscillate.
     for (const button of [next, page.locator("#mode-hud [data-cls-replay]")]) {
@@ -261,7 +261,7 @@ test.describe("class lessons: the rest card is whole on screen", () => {
       });
       expect(spread, "the control does not move away from the pointer").toBeLessThan(0.1);
     }
-    await next.click();
+    await nextStep(page.locator("#mode-hud"));
     await expect(page.locator("#mode-hud [data-cls-rate]")).toBeVisible();
   });
 });
@@ -295,10 +295,10 @@ async function watchSpoken(page, onlyStep = 0) {
 /** Steps 1 and 2 of the open lesson, then into step 3 with the spoken regions watched. */
 async function intoStep3(page) {
   await startPractice(page);
-  const next = page.locator("#mode-hud [data-cls-next]");
-  await next.click();
+  const hud = page.locator("#mode-hud");
+  await nextStep(hud);
   await watchSpoken(page, 3);
-  await next.click();
+  await nextStep(hud);
   await expect(page.locator("#mode-hud .cls-stage").nth(2)).toHaveAttribute("aria-current", "step");
   return page.evaluate(() => performance.now());
 }
@@ -317,7 +317,7 @@ test.describe("class lessons: step 3 read aloud for a listener on headphones", (
       // Control: step 3 has words on the page, and the recorder hears a change in step 4 (its cue is announced again)
       await expect(page.locator("#mode-hud [data-cls-cue]")).not.toHaveText("");
       await page.evaluate(() => (window.__onlyStep = 0));
-      await page.locator("#mode-hud [data-cls-next]").click();
+      await nextStep(page.locator("#mode-hud"));
       await expect.poll(() => page.evaluate(() => window.__spoken.length), { message: `${id}: control, step 4 speaks` }).toBeGreaterThan(0);
       await stopPractice(page);
     }
@@ -367,16 +367,16 @@ test.describe("class lessons: step 3 read aloud for a listener on headphones", (
     await openExercise(page, "s29-m-scale");
     await startPractice(page);
     const say = page.locator("#mode-hud [data-cls-say]");
-    const next = page.locator("#mode-hud [data-cls-next]");
+    const hud = page.locator("#mode-hud");
     // Each step's cue is written on entry and the frames run on: time enough for a region that reads every step
     await page.waitForTimeout(1500);
     await expect(say, "step 1").toHaveText("");
-    await next.click();
+    await nextStep(hud);
     await page.waitForTimeout(1500);
     await expect(say, "step 2").toHaveText("");
-    await next.click();
+    await nextStep(hud);
     await expect(say, "control: step 3 is read").toHaveText(/^Paso 3\. /);
-    await next.click();
+    await nextStep(hud);
     await expect(page.locator("#mode-hud [data-cls-rate]")).toBeVisible();
     await page.waitForTimeout(1500);
     await expect(say, "step 4").toHaveText("");
@@ -388,12 +388,12 @@ test.describe("class lessons: step 3 read aloud for a listener on headphones", (
     await boot(page, { lang: "es" });
     await openExercise(page, "s29-m-scale");
     await startPractice(page);
-    const next = page.locator("#mode-hud [data-cls-next]");
-    await next.click();
+    const hud = page.locator("#mode-hud");
+    await nextStep(hud);
     // What the step-1 probe records when the reference reaches the microphone (js/modes/class-kit.js bleedFeed)
     await page.evaluate(() => (window.VTApp.getState().modeInstance.state.bleed = { frames: 40, heard: 40 }));
     await watchSpoken(page, 3);
-    await next.click();
+    await nextStep(hud);
     await page.waitForTimeout(3000);
     expect(await page.evaluate(() => window.__spoken), "nothing read through a speaker the microphone hears").toEqual([]);
     await expect(page.locator("#mode-hud [data-cls-say-opt]"), "control: the choice is on").toHaveAttribute("aria-pressed", "true");

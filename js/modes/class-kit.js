@@ -468,7 +468,13 @@
     ];
   }
 
-  /** The step pills, the cue line and the replay / next buttons. */
+  /**
+   * The step pills, the replay / next buttons, then the who-line and the cue line. The buttons come before the
+   * lines whose words change: a step change empties the cue and the mode writes it on its next paint, and its
+   * phases re-wrap it, so buttons under it moved 20 to 41 px up to 110 ms after a tap on Next, and a second tap
+   * could land on the words instead (docs/issues/nightly-flakes-2026-12.md section 25). On a screen on its side
+   * the buttons already share the first row with the steps (css/scenes/class.css).
+   */
   function stagesHtml() {
     const names = stageNames();
     const pills = names
@@ -482,14 +488,14 @@
     // same moment is not reliably announced (MDN, ARIA live regions).
     return `
       <ol class="cls-stages" aria-label="${L("Pasos de la lección", "Lesson steps")}">${pills}</ol>
-      <p class="mode-meta cls-who" data-cls-who>${stageWho()[0]}</p>
-      <p class="mode-meta cls-cue" data-cls-cue aria-live="polite"></p>
-      <p class="cls-say" data-cls-say aria-live="polite" aria-atomic="true"></p>
       <div class="cls-row">
         <button type="button" class="btn btn-sm cls-btn" data-cls-replay>${L("▶ Escuchar otra vez", "▶ Listen again")}</button>
         <button type="button" class="btn btn-sm cls-btn" data-cls-next>${L("Siguiente paso →", "Next step →")}</button>
         ${sayOptHtml()}
-      </div>`;
+      </div>
+      <p class="mode-meta cls-who" data-cls-who>${stageWho()[0]}</p>
+      <p class="mode-meta cls-cue" data-cls-cue aria-live="polite"></p>
+      <p class="cls-say" data-cls-say aria-live="polite" aria-atomic="true"></p>`;
   }
 
   /**

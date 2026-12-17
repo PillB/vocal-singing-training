@@ -18,7 +18,7 @@ import {
   violations,
   main
 } from "./lint-complexity.mjs";
-import { findMisplacedWaits, fixMisplacedWaits, findSwallowedWaits } from "./lint-playwright-waits.mjs";
+import { findMisplacedWaits, fixMisplacedWaits, findSwallowedWaits, findBlindNextClicks } from "./lint-playwright-waits.mjs";
 
 const REPO = process.cwd();
 
@@ -162,6 +162,27 @@ test("a swallowed waitFor*().catch(() => {}) needs a stated reason", () => {
   assert.equal(findSwallowedWaits(reasoned).length, 0);
   assert.equal(findSwallowedWaits(handled).length, 0);
   assert.equal(findSwallowedWaits(emptyReason).length, 1, "an empty reason is not a reason");
+});
+
+test("a lesson's Next pressed by a bare click is flagged, directly or through a binding; nextStep() and a stated reason are not", () => {
+  // Wrong: the three shapes the class specs used before group 14 (docs/issues/nightly-flakes-2026-12.md section 25)
+  const direct = 'await page.locator(".mode-chordHold [data-cls-next]").click();';
+  const looped = 'for (let k = 0; k < 3; k++) await panel.locator("[data-cls-next]").click();';
+  const bound = 'const next = page.locator("#mode-hud [data-cls-next]");\nawait next.click();\nawait next.click();';
+  const templ = "const next = page.locator(`${sel} [data-cls-next]`);\nawait next.click();";
+  assert.equal(findBlindNextClicks(direct).length, 1);
+  assert.equal(findBlindNextClicks(looped).length, 1);
+  assert.equal(findBlindNextClicks(bound).length, 2, "each press through the binding is its own finding");
+  assert.equal(findBlindNextClicks(templ).length, 1, "a template literal selector is read too");
+  // Right: the helper; other controls (even one bound to a name like next); a reasoned exception
+  assert.equal(findBlindNextClicks('await nextStep(page.locator(".mode-chordHold"));').length, 0);
+  assert.equal(findBlindNextClicks('const next = page.locator("#btn-next");\nawait next.click();').length, 0, "only a lesson's Next");
+  assert.equal(findBlindNextClicks('await page.locator("[data-cls-replay]").click();').length, 0);
+  assert.equal(findBlindNextClicks('await expect(page.locator("[data-cls-next]")).toBeHidden();').length, 0, "an assertion presses nothing");
+  const reasoned = '// next-click-ok: the helper\'s own press\nawait next.click();\nconst next = panel.locator("[data-cls-next]");';
+  assert.equal(findBlindNextClicks(reasoned).length, 0);
+  const emptyReason = 'const next = panel.locator("[data-cls-next]");\n// next-click-ok:\nawait next.click();';
+  assert.equal(findBlindNextClicks(emptyReason).length, 1, "an empty reason is not a reason");
 });
 
 test("a pasted copy of an exempt function expression is new debt (QA-07)", async () => {

@@ -145,8 +145,8 @@ async function licenseAnswer(env, provider, subscriptionId) {
   assert.ok(id, `a license exists for ${subscriptionId}`);
   const record = await getEntitlement(store, id);
   const res = await answer(await handleRequest(post("/v1/license", JSON.stringify({ licenseId: id }), {}), env));
-  // Since VG-121 a read judges a cancelled record again, so the answer alone
-  // no longer shows a write that left its cut or its restore undone. On D1
+  // Since VG-121 a read can judge a cancelled record again, so the answer
+  // alone need not show a write that left its cut or its restore undone. On D1
   // every writer saw every fact, so the stored record must hold the period
   // the worker answers: it is what a worker rolled back to code before that
   // read serves, and what an operator reads in D1.

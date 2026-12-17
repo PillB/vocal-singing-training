@@ -15,11 +15,14 @@
  *     from the read is a log the rules can read.
  *
  * And a debt processed after its cancellation cuts the stored copy, not only
- * the answer a read gives.
+ * the answer a read gives; a cancellation is judged again on a read only when
+ * the key tells it of a debt its log would still hold, not one the log trimmed
+ * with the payment that cleared it.
  *
- * Each test states the wrong behaviour it catches. Mutants WO40, WO65 and
- * WO161 to WO163 in qa/mutate.mjs are judged by this file, WO156 to WO160
- * and WO164 to WO165 by the race in webhook-order.test.mjs.
+ * Each test states the wrong behaviour it catches. Mutants WO40, WO65,
+ * WO161 to WO163 and WO166 to WO168 in qa/mutate.mjs are judged by this file,
+ * WO156 to WO160, WO164 to WO165 and WO169 to WO170 by the race in
+ * webhook-order.test.mjs.
  */
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -131,9 +134,9 @@ test("a cancelled record's read takes from owed: only dated debts, and ends the 
   assert.deepEqual(owed.dunningFacts.filter((fact) => fact[1] === "owed"), [[NOW + 4 * DAY, "owed"]], "the debt joins the log, in whole seconds");
 });
 
-// The read judges a cancelled record again (VG-121), so a debt processed
-// after its cancellation reads as ending the period even if its own write
-// left the stored record uncut. The write must still cut it: the stored
+// The read judges a cancelled record again when `owed:` holds a debt its log
+// lacks (VG-121), so a debt processed after its cancellation whose own write
+// left the stored record uncut could still read as ending the period. The write must still cut it: the stored
 // record and the deletion's `ended:` key are what a worker rolled back to
 // code before that read serves, and what an operator reads in KV or D1.
 // Wrong: the late debt's cut (`capLateDunning`) is left to the read, so the
@@ -163,3 +166,91 @@ for (const [kind, late, before] of [
     assert.equal(JSON.parse(await kv.get(`ended:${id}`)).periodEnd, endedAt, "and so is the deletion's key");
   });
 }
+
+// Codex's review of #134: the read added back from `owed:` a debt that the
+// record's log had trimmed together with the payment that cleared it, and
+// judged every cancelled record again on every read. The log keeps its latest
+// twelve facts and, of the older ones, the latest debt but not the payment
+// after it (store.js `keptFacts`), so once later facts trim that payment the
+// log alone reads as owing when it was cancelled. Written once, a cancellation
+// is judged by the log as it then was; judged again later, by a log that has
+// forgotten what cleared the debt, its paid period was cut. Wrong: both
+// sequences below cut the paid period to the cancellation, in the answer and
+// in the stored copy every later writer persists from that answer.
+//   - with no debt after the cancellation, the latest debt is the old one, kept
+//     in the log without its payment, and only judging again cuts the period;
+//   - with a debt dated after the cancellation, the log keeps that one and
+//     drops the old debt, which the key alone still holds and brings back.
+for (const [label, afterCancel] of [
+  ["", []],
+  [", with a debt dated after the cancellation", [{ paymentFailed: true, pastDueAt: NOW + 4 * DAY, occurredAt: NOW + 4 * DAY }]]
+]) {
+  test(`a cancellation that kept a paid period keeps it once later facts trim the payment that cleared an older debt${label}`, async () => {
+    const kv = createFakeKv();
+    const { id, apply } = await paidSubscription(kv);
+    await apply(pastDue(NOW + DAY));
+    await apply({ status: "active", paid: true, paymentId: "pi_2", periodEnd: NOW + 30 * DAY, periodEndIsFloor: true, occurredAt: NOW + 2 * DAY });
+    const endedAt = NOW + 3 * DAY;
+    await apply({ status: "canceled", terminal: true, endedAt, periodEnd: NOW + 30 * DAY, occurredAt: endedAt });
+    for (const update of afterCancel) {
+      await apply(update);
+    }
+    assert.equal(JSON.parse(await kv.get(`lic:${id}`)).periodEnd, NOW + 30 * DAY, "control: the debt was paid before the cancellation, so the period was kept");
+    for (let i = 0; i < 13; i += 1) {
+      await apply({ paid: true, paymentId: `pi_late${i}`, occurredAt: NOW + 5 * DAY + i * 3600 });
+    }
+    const stored = JSON.parse(await kv.get(`lic:${id}`));
+    // Controls: the case is the one that exposed the defect. The payment that
+    // cleared the debt is trimmed from the log, and the key still holds that debt.
+    assert.ok(!stored.dunningFacts.some((fact) => fact[1] === "paid" && fact[0] === NOW + 2 * DAY),
+      `the clearing payment is trimmed from the log (${JSON.stringify(stored.dunningFacts)})`);
+    assert.deepEqual(JSON.parse(await kv.get(owedKey(id)))[0], [NOW + DAY, "owed"], "owed: still holds the old debt");
+    const read = await getEntitlement(kv, id);
+    assert.equal(read.periodEnd, NOW + 30 * DAY, "the answer keeps the paid period");
+    assert.equal(isTokenIssuable(read, NOW + 6 * DAY), true);
+    assert.equal(JSON.parse(await kv.get(`lic:${id}`)).periodEnd, NOW + 30 * DAY, "and so does the stored record");
+  });
+}
+
+// VG-163, found by the red team of the fix above, and on `main` alike: the
+// log's own trim. With the clearing payment trimmed and the old debt kept as
+// the latest, a failure that owes only while owing (a plan change's retry),
+// dated after the cancellation and processed after those later facts, judges
+// the cancellation by that log (`capLateDunning`) and cuts the paid period.
+// A past due in its place does not: it becomes the latest debt, and the old
+// one is trimmed before the judgement.
+test("VG-163: a failure that owes while owing, dated after the cancellation, keeps a period the log trimmed the clearing payment of", { todo: "VG-163 the log keeps the latest debt but not the payment that cleared it" }, async () => {
+  const kv = createFakeKv();
+  const { id, apply } = await paidSubscription(kv);
+  await apply(pastDue(NOW + DAY));
+  await apply({ status: "active", paid: true, paymentId: "pi_2", periodEnd: NOW + 30 * DAY, periodEndIsFloor: true, occurredAt: NOW + 2 * DAY });
+  const endedAt = NOW + 3 * DAY;
+  await apply({ status: "canceled", terminal: true, endedAt, periodEnd: NOW + 30 * DAY, occurredAt: endedAt });
+  for (let i = 0; i < 13; i += 1) {
+    await apply({ paid: true, paymentId: `pi_late${i}`, occurredAt: NOW + 5 * DAY + i * 3600 });
+  }
+  await apply({ paymentFailed: true, owedIfOwingAt: NOW + 4 * DAY, occurredAt: NOW + 4 * DAY });
+  assert.equal(JSON.parse(await kv.get(`lic:${id}`)).periodEnd, NOW + 30 * DAY, "the debt was paid before the cancellation, so the period stays");
+});
+
+test("a debt the record never saw still ends the period when the log is full, if it is newer than the facts the log keeps", async () => {
+  // The other side of the test above: only a debt older than every fact the
+  // log keeps whole can be one it trimmed. A full log is no reason to ignore
+  // a debt dated inside it, which the race on KV loses as before (VG-121).
+  // Wrong: the key's debts are ignored once the log holds twelve facts.
+  const kv = createFakeKv();
+  const { id, apply } = await paidSubscription(kv);
+  for (let i = 1; i <= 12; i += 1) {
+    await apply({ paid: true, paymentId: `pi_seat${i}`, occurredAt: NOW + i * 3600 });
+  }
+  const endedAt = NOW + 5 * DAY;
+  await apply({ status: "canceled", terminal: true, endedAt, periodEnd: NOW + 30 * DAY, occurredAt: endedAt });
+  const before = await getEntitlement(kv, id);
+  assert.ok(before.dunningFacts.length >= 12, `control: the log is full (${before.dunningFacts.length} facts)`);
+  assert.equal(before.periodEnd, NOW + 30 * DAY, "control: with no debt the cancellation keeps the paid period");
+  // The past due the cancellation raced with: its record lost, its key stayed.
+  await kv.put(owedKey(id), JSON.stringify([[NOW + 4 * DAY, "owed"]]));
+  const read = await getEntitlement(kv, id);
+  assert.equal(read.periodEnd, endedAt, "the debt, dated after every fact the log keeps, ends the period at the cancellation");
+  assert.equal(isTokenIssuable(read, NOW + 6 * DAY), false);
+});

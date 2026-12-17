@@ -545,8 +545,9 @@ test("race gate: it holds every key store.js keeps per license, and says so when
 // kept the period the cancellation judged without the debt. Both stayed open
 // until the period ended (Stripe 20 days, Creem 21). The debt now has a key
 // of its own (`owed:`, written only by an update that states one), and a
-// cancelled record is read with the debts in it and judged again by the rule
-// every write applies (store.js `applyCancellationKeys`).
+// cancelled record is read with the debts in it that its log lacks, and judged
+// again by the rule every write applies when they or the `ended:` key were
+// news to it (store.js `applyCancellationKeys`).
 //
 // Every expected value is the cancellation's own time: Stripe's `ended_at`,
 // Creem's `canceled_at`, both NEW_AT.

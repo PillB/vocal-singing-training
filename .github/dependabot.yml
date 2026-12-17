@@ -2,7 +2,8 @@
 # to be pinned to a commit, with its version as a comment, which is the form Dependabot updates in place).
 # Monthly and grouped into one pull request, so the merge train sees at most one extra link a month.
 # A release must be a week old before it is proposed, so a compromised release pulled within days never reaches
-# a pin. Security advisories for these actions still open their own pull request at once.
+# a pin. The ignore rule below may also hold back a Dependabot security update that exists only in a new major;
+# the advisory itself still shows under Security > Dependabot alerts, so that case is a person's call.
 version: 2
 updates:
   - package-ecosystem: github-actions
@@ -12,6 +13,13 @@ updates:
     groups:
       actions:
         patterns: ["*"]
+        update-types: ["minor", "patch"]
     open-pull-requests-limit: 1
+    # Minor and patch releases only. A major release changes inputs, runtimes or what an artifact contains
+    # (upload-pages-artifact v4 stopped packing dotfiles), so it is a reviewed change of its own, never a
+    # monthly batch: the first run of this file (#138) proposed eight majors in one PR.
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
     cooldown:
       default-days: 7

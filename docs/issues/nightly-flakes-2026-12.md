@@ -1067,6 +1067,95 @@ It failed with out.rest 400: "the glide to 400 was stopped".
 - Simulated drift: a runner that pauses up to about 3 s between the helper's last read and its stop still finds the
   glide under way.
 
+### 26. Start pressed in the page's glide after Stop (2026-12-17)
+
+Group 14's gate (PR 145 at 0b96b46, run 50124429498) had one red, in safari-audio (job 154554889174):
+tests/safari-mobile-recovery.spec.js:643, "a piano option changed, then a Start replaced while its recovery waited,
+says nothing on the next take". It failed with "the replacing Start did not go live", with the take neither live
+nor starting, Start shown, practiceGen 3. This is the failure docs/54 left open on Dec 11 (PR #99's webkit run).
+
+- Root cause, observed: the replacing Start never ran. Its press was released off the button.
+  - Reproduced here on Linux WebKit: 1 of 6 runs at 3 workers with the spec as it was, and 3 of 60 and 2 of 40 at
+    4 to 5 workers with a copy that logs the page's events, scrolls and calls.
+  - In every failure no `click` reached Start. The Stop counted practiceGen to 3, and nothing counted it to 4. There
+    was no console error, no exception and no call into the piano. The Dec 11 hypothesis (a resume left pending)
+    is ruled out: no resume was waiting, and the context was running.
+  - Stop glides the page to the rating card. The page asks for one scroll, `window.scrollBy({ top: 550, behavior:
+    "smooth" })`, and Start, in the sticky stage, goes from y 607 to 181.
+  - The CI trace shows Playwright's first try finding Start "not stable" (that glide). Its retry scrolls the control
+    with `scrollIntoView({ block: "end", inline: "end" })` (playwright-core `_retryPointerAction`). The page's
+    `html { scroll-behavior: smooth }` turns that into a glide too. Playwright logs "done scrolling" at once and
+    presses where Start was.
+  - Measured: that call from 550 leaves the page at 550 right after it, and at 56 800 ms later, with Start at 594.
+    Every failing run ended at that place (56, Start at 595), with no scroll asked for by the page.
+  - In the failures the press went down on Start at 545 to 549 and came up 10 to 20 ms later at 501 to 521, on
+    `.hud-corner` or the pitch canvas. The click went to an ancestor (`#highway-stage`, `#view-exercise`).
+    Playwright judges only the first event, so it reported the click done. In the runs that passed, the release
+    came 1 to 2 ms after the press, before the glide had moved.
+  - A second form, seen with a slower press: the page's own glide was still under way while Start, held by its
+    sticky stage, read still. It was pressed at 63 and released at 182.
+- The same class as sections 2 and 3 (night 47357818592's goal picker, the banner test's Start): Playwright's
+  scroll and the page's glide, not a lost tap. What is new is where it happens: the press right after Stop, which always meets the
+  glide to the rating card.
+- Measured on the app with a press as long as a finger's (80 ms between press and release) right after Stop:
+  Playwright's own click missed Start in 6 of 8 runs on WebKit and 5 of 8 on Chromium. `clickAtRest` started the
+  take in 8 of 8 on each.
+- Fix (tests):
+  - The 13 presses that come right after a press on Stop now use `clickAtRest`: Start in safari-mobile-recovery
+    and noise-bleed, the rating buttons in csp, finish-rating (6), production-contracts (2) and score-integrity, and
+    "Completar" in validation.
+  - A fourth lint rule, `findPressesAfterStop` (qa/lint-playwright-waits.mjs). It fails `npm run lint` on a bare
+    `.click()` or `page.click()` in the statement right after one that presses Stop. Stop counts as pressed through
+    a locator, a name bound to one, `page.click`, `querySelector` or `getElementById` in a page function, or
+    `clickAtRest`. The way out is `// after-stop-ok: <reason>`. One such reason stands: safari-mobile-recovery's
+    room-check case sets its Stop to fire later, inside the take its Start opens.
+  - A flake target, `start-after-stop-webkit`: 50 runs on webkit at 2 workers, the job's own settings.
+- Tests:
+  - The fixed test passed 120 of 120 at 5 workers on WebKit (two runs of 60). Before, 3 of 60 failed at the same
+    settings. 0 of 120 bounds the rate below 3.1 % (Wilson 95 %).
+  - The six changed Chromium specs: 108 of 108. safari-mobile-recovery: 156 of 156 on webkit, mobile-safari,
+    chromium and mobile-chrome. Firefox is not installed here, so it is unverified locally; CI's firefox job runs it.
+  - The rule's own test in qa/lint-gate.test.mjs: eight wrong shapes red, six right shapes and a reasoned exception
+    green, an empty reason red. A second new test runs the gate from the command line on one finding of each of its
+    four rules and expects each to fail it, naming the rule.
+  - Nine defects planted in the rule, all caught: no bare press seen, bindings ignored, `clickAtRest` on Stop
+    ignored, `page.click` on Stop ignored, the reason ignored, any earlier Stop counted instead of the one right
+    before, a Stop inside a page function missed, the Next rule unwired, this rule unwired.
+  - `npm run lint` passes (417 files).
+- Rejected:
+  - Fixing only the line that failed. The same glide meets the 12 other presses after Stop, and this is the third
+    round of "where it flaked" for the same cause (sections 2 and 3, 14 and this one).
+  - `clickAtRest` for every click (114 bare Start presses alone): about 100 ms each, and the reasons under
+    "Trade-offs recorded" stand.
+  - `html { scroll-behavior: auto }` for every spec, `force: true`, a fixed wait, a retry: the reasons under
+    "Rejected routes" stand.
+  - A slow-press test of the real app in the suite. Its control, Playwright's own click, misses in 5 or 6 runs of
+    8, not in every run, so its mutant could not be killed every time. tests/click-at-rest.spec.js already pins the
+    helper on a page built to fail every run.
+  - Teaching the rule which page functions run later (timers, listeners). That would be a static guess, and a
+    reasoned comment is visible in review.
+- Trade-offs:
+  - About 100 ms for each changed press, 13 presses: about 1.3 s across the suites.
+  - The rule reads only the next statement. It does not flag a press after a statement that does not wait out the
+    glide (an `evaluate`), or a press after a helper that presses Stop inside it. The helper guards those, not the
+    lint.
+  - In the specs that hold the page's clock, the glide may not start until the clock runs. `clickAtRest` costs the
+    same there, and keeps those presses right if the clock or the scroll changes.
+- Still open, an interaction question for the app (the same family as section 25's Next), raised in review:
+  - Stop moves Start some 420 px up over about 400 ms as the page glides to the rating card. A learner who taps
+    Start again at once meets that move, and the tap is lost the way Playwright's press was (the second form above).
+  - Not changed in this round: a lost tap here is harmless, and rating the take is the expected next step.
+  - Candidates. A jump instead of the glide: the page already jumps for learners who ask for reduced motion
+    (`scrollBehavior()` in js/app.js, and styles.css drops the CSS glide for them), so the question is whether
+    everyone should get it, at the cost of the glide's sense of where the card is. Or keep Start out of the region
+    that glides.
+- Shared paths: tests/helpers/e2e.js is unchanged. Seven specs change, and each changed line is a press after Stop.
+  The lint scans the same files.
+- Simulated drift:
+  - A new spec that presses anything bare right after Stop fails `npm run lint`.
+  - If Playwright one day waits for its own scroll to end, or presses and releases in one frame, these presses are
+    safe without the helper, which then only costs time.
+
 ## Proofs on main after #80 landed (2026-12-15)
 
 | Proof | Evidence | State |

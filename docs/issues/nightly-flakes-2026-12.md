@@ -681,6 +681,74 @@ sound-paused banner never sits under the sticky header when the stage has scroll
   comment says why frames and points here; the helper's comment names both forms; the table above keeps old and new
   results apart.
 
+### 21. Three more reds on a loaded runner: a speed budget, a fan's swell, a slow phone's vibrato (2026-12-17)
+
+Reported by the merge-train thread from main's own Quality runs, red since a515c8f, so no deploy ran, and from
+group 11's gate.
+
+**The five-years speed test (tests/node/voice-path.test.mjs).** contracts on 03beeaf (run 49986626852, job
+154080122937): "one evaluation of 1825 days took 60.9 ms" against 60 ms, the mean of 5 timed by the wall clock.
+
+- Root cause, observed: the code is not slow; the mean was. Here one evaluation takes 6 to 9 ms alone, and single
+  evaluations ran from 6 to 20 ms with four busy loops. The contracts job runs many test files at once, so a mean of
+  5 carries whatever else held the CPU, and a collection.
+- Fix: the fastest of 9 evaluations, against the same 60 ms. Other work only adds time, so the minimum is the code's
+  own cost. Python's timeit says the same: higher values are "typically not caused by variability" in the code but
+  "by other processes interfering", so the minimum is the number to read. The message lists all 9.
+- Test: mutant VP81 copies and sorts each area's days again for every day added. It gives the same days, and its
+  fastest of 9 is 105 ms here: killed. A cheaper quadratic, such as an `includes` scan of the days, costs under 60 ms
+  at 1825 days and was never in this budget's reach, before or after.
+- Trade-off: a slowdown that shows only under contention (one that allocates and pays in collections) reads at its
+  best case. VP81 clears the budget by 1.75 times on this machine, so the mutant holds on a runner as fast as this one.
+
+**The fan's rumble before the first word (tests/exercise-viz.spec.js, power pause, seed 3).** browser (1) on 2411e43
+(run 49961676779, job 153998211479): "nothing said before the voice", segments "s1.30 p1.35 s2.15 p5.34 s6.49
+p9.67 s10.80".
+
+- Reproduced here with four busy loops: 3 of 36 (s1.26 p1.32, s1.24 p1.30, s1.30 p1.35); idle, none.
+- Root cause, observed: the Vad logged frame by frame. In every run the 100 Hz rumble swells to −26.8 to −27.1 dB
+  about 1.3 s in. Speech needs more than the floor plus 8 dB for 40 ms, and the floor is the 10th percentile of the
+  quiet steps since the room was learned at 0.6 s. Which frames those steps fall on moves it from −34.0 to −35.5 dB.
+  Idle, the floor read −34.4, so the swell stayed 0.4 dB short. In the failing runs it read −35.0 and −35.5, so two
+  frames (61 and 46 ms) cleared it by up to 0.7 dB and opened "speech". The silence until the voice then closed as
+  a 1.1 s pause, inside the drill's 0.8 to 3 s band, so the learner was credited "Pausa de 1,1 s ✓" before a word.
+  The load does not make the swell; it moves a floor that sat 0.4 dB from the margin. The simulator shows the same
+  without any load: seed 29 of the wobbling rumble at 60 frames a second opened 20 ms of "speech" at Start, then a
+  2 s pause.
+- Fix (js/voice-features.js): a first speech run shorter than 0.1 s, with nothing said before it, is taken back to
+  nothing said, as a fan read as speech already is (`_roomFound`), and whoever drew it is told (`onTakeBack`). No
+  syllable is that short. Silero VAD drops speech under 250 ms by default; 0.1 s keeps a quick "sí".
+- Test: tests/vad-floor.spec.js, "a fan's swell or a click before the first word is not a word". Seed 29 at 60
+  frames a second has no pause before the voice and one take-back. Seeds 1 to 8 at 30 and 20 frames a second have
+  no pause before the voice. Controls: a 0.25 s "sí" over the rumble is kept, with its pause reported, at 60 and 20
+  frames a second (it measures 0.15 s over the fan). So is a 0.12 s word in a quiet room. Mutants FW1 (the rule
+  gone: "the swell at Start") and FW2 (the limit at 1 s: the "sí" over the rumble lost) are killed.
+- Checked: vad-floor.spec.js 38 of 38. exercise-viz.spec.js 36 of 36 at CI's two workers (at four on four cores, 5
+  power-pause timings missed, talk 0.03 to 0.5 s short and one pause 0.3 s late, and passed again at two). The seed-3 case with four busy loops:
+  0 of 36, against 3 of 36 before. At these counts that alone is not significant (Fisher's p = 0.24); the simulator
+  case is the deterministic proof.
+- Trade-offs: a first word that measures under 0.1 s is not talk. Over a loud fan a 0.12 s word measures 0.10 s and
+  is dropped with its pause. Only the first word is judged this way. A blip inside a later pause still splits it;
+  that was not seen here, and taking it back would mean holding every pause's end until the next word proves itself.
+- Shared paths: every drill on the Vad (power pause, kill fillers, guided, speech scenes) gets the take-back through
+  `onTakeBack`, as for a fan; a drill without it just never sees the blip. The bundles are rebuilt.
+- Source drift, simulated: a floor read another way (the 5th percentile, say) moves the swell's distance from the
+  margin, and the rule does not depend on it. Frames slower than 50 ms (the engine's cap) make two loud frames
+  measure 100 ms, which is kept: the rule's edge.
+
+**The slow phone's vibrato (tests/class-scale.spec.js, s30 at 5 frames a second, ±30¢).** mutation (lessonsui-2),
+its baseline, in group 11's third gate (run 50011051703, job 154160676336): every opening judged, 9 jumps of 41 to
+55¢, and the pass not flagged as wavering. It passed on that gate's re-run and on the three gates before.
+
+- Not reproduced: 12 of 12 with four busy loops (Wilson 95 % upper bound 24 %).
+- In the unit model (tests/node/class-scale.test.mjs `framesAt`), regular frames at 4, 4.5 and 5 a second never
+  judge the vibrato (0 of 20 passes each). At 3.5 a second 2 of 20 passes judge one or two openings; frames ±30 %
+  irregular, 5 of 20 at 5 a second and 16 of 20 at 4. None reads 9 jumps, so the gate's reading is not explained.
+  Irregular frames on a phone at 4 a second are an open question for the lesson (a steady voice was not read 9
+  smooth either, 4 of 4).
+- Not changed. Flake targets power-pause-fan-rumble-seed3 (the fix, 50 runs) and s30-vibrato-slow-phone (50 runs,
+  with traces) are added; their runs go here.
+
 ## Proofs on main after #80 landed (2026-12-15)
 
 | Proof | Evidence | State |

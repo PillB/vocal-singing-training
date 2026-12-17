@@ -49,6 +49,7 @@
 
 "use strict";
 
+import { readCappedBytes } from "./body.js";
 import { readJsonBody, requireSession, routeAccountApi, authMethods, requireAdmin, lookUpClaimId } from "./api.js";
 import { asksFirst, callerCountry, routeEventsApi } from "./events.js";
 import {
@@ -153,15 +154,8 @@ export function json(body, status, headers) {
  * @returns {Promise<{ok: boolean, text?: string, reason?: string}>} Body or refusal.
  */
 export async function readRawBody(request) {
-  const declared = Number.parseInt(request.headers.get("content-length") || "", 10);
-  if (Number.isFinite(declared) && declared > MAX_BODY_BYTES) {
-    return { ok: false, reason: "body_too_large" };
-  }
-  const buffer = await request.arrayBuffer();
-  if (buffer.byteLength > MAX_BODY_BYTES) {
-    return { ok: false, reason: "body_too_large" };
-  }
-  return { ok: true, text: new TextDecoder().decode(buffer) };
+  const read = await readCappedBytes(request, MAX_BODY_BYTES);
+  return read.ok ? { ok: true, text: new TextDecoder().decode(read.bytes) } : read;
 }
 
 /**

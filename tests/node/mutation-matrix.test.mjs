@@ -261,7 +261,7 @@ export function keepsTraces(job, matrixKey) {
   const steps = job.split(/\n {6}- /).slice(1);
   return steps.some((s) =>
     /\n\s+if: failure\(\)/.test(s) &&
-    /\buses: actions\/upload-artifact@v\d+/.test(s) &&
+    /\buses: actions\/upload-artifact@(?:v\d+|[0-9a-f]{40}\b)/.test(s) &&
     new RegExp(`\\n\\s+name: [^\\n]*\\$\\{\\{ matrix\\.${matrixKey} \\}\\}`).test(s) &&
     /\n\s+path: (?:\|[\s\S]*?\n\s+)?test-results\//.test(s)
   );

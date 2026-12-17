@@ -3075,3 +3075,79 @@ ubuntu-24.04) passed 50 of 50: failure rate 0/50, 95 % Wilson interval 0.0 % to 
 fix was low (one red in the gates seen), so 50 runs bound the rate but cannot tell the fixed spec from the old one.
 The deterministic counterexamples (LF27b to LF27d) are what show the fix. The target stays until a green run of at
 least 30 is recorded in docs/issues/nightly-flakes-2026-12.md, as that file requires.
+
+## 2026-12-17 — Red team: the worker's request bodies, CI's supply chain and token scope
+
+Source: main 2411e43 (group 9). Group 10 (#133) was in flight and is not touched; #133 adds a sixth body reader
+(`readCountBody` in `voice-counts.js`), which BS5 below will flag once both are on main.
+
+**Preamble.** Asked to try to break the site and the release process. Routes compared: (1) probe the deployed site
+and worker as an outsider, then read the code behind anything that answered oddly; (2) run a workflow linter
+(zizmor 1.x, offline) and read every trigger, token and checkout by hand. Expected to fail: anything earlier rounds
+(qa/round4, QA-01 to QA-75) did not reach, so neither CORS nor admin auth, which they covered in depth.
+
+**Held (attack, observed answer, 2026-12-17 03:00 UTC, production worker):**
+
+| Attack | Observed |
+| --- | --- |
+| Admin routes with no session, `//`, upper case, `%72` encoding, trailing slash | 401 `no_session` or 404; no path reached a handler unauthenticated |
+| CORS from `evil.com`, `null`, `pillb.github.io.evil.com`, `evilpillb.github.io`, `http://` | No `Access-Control-Allow-Origin`; only the site's exact origin is echoed |
+| Webhooks with no signature | 400 `secret_not_configured` (rails off in production) |
+| Secrets in all 1,416 commits (`sk_live_`, `whsec_`, private keys, a JWK `d`, `APP_USR-`, `ghp_`, `AIza`) | None; the only hits are the repo's own detectors |
+| Workflow expression injection (`${{ github.event.* }}` in `run:`) | None: every untrusted value goes through `env:` |
+| `workflow_run` workflows checking out a fork's code | None: deploy and live-pages gate on `head_repository`, the others run main's script |
+
+**Found and fixed:**
+
+1. *Chunked bodies were buffered whole before the cap.* All five body readers (`readRawBody`, `readJsonBody`,
+   `readEventsBody`, `readReportBody`, the complaints `readBody`) refused a declared Content-Length over the cap, then
+   called `request.arrayBuffer()` and compared after. A chunked upload has no Content-Length, so an anonymous POST to
+   `/v1/events`, `/v1/reports`, `/v1/complaints`, `/v1/claim` or a webhook made the isolate hold the whole body
+   (Cloudflare allows 100 MB on the free plan; an isolate has 128 MB shared by its requests) before answering 413.
+   Fix: `workers/entitlements/src/body.js` reads chunk by chunk and cancels the stream once past the cap; every reader
+   goes through it. Oracle `test/body-stream-cap.test.mjs`: a metered pull stream of 8x the cap must be refused with at
+   most the cap plus two chunks pulled (one is read ahead by the Request wrapper) and must be cancelled; a small
+   streamed body on the same route is the positive control; exact-cap and cap+1 are the boundary; a stream that errors
+   midway is 400. On main, 7 of the 9 tests fail (each route pulled 2 MiB or 8 MiB to the end). BS5 refuses any new
+   direct `request.arrayBuffer/text/json/formData/blob()` in `src/`, with controls on planted lines. Mutants BC1 to
+   BC7 (`ops`) are killed.
+2. *CI actions ran by movable tags.* 80 `uses:` lines named `@v3/@v4/@v5`. A retagged action runs with the job's token
+   (tj-actions/changed-files, CVE-2025-30066). Each is now the commit its tag named on 2026-12-17 (read with
+   `git ls-remote --tags`), with the release as a comment; the code that runs is unchanged.
+   `.github/dependabot.yml` updates them monthly in one grouped PR.
+3. *Every checkout left GITHUB_TOKEN in `.git/config`.* No workflow pushes, so all 29 set `persist-credentials: false`
+   (deploy's and pitch-benchmark's `git fetch` read a public repository and need no token).
+4. *deploy.yml gave `pages: write` and `id-token: write` to every job*, including `build`, which checks out and runs the
+   tested tree. Both now sit on the `deploy` job alone, which runs no repository code; `build` has `contents: read` and
+   `pages: read` for its preflight.
+   Oracle `tests/node/actions-hardening.test.mjs` (AH1 to AH5): on main AH2, AH4 and AH5 fail; AH1 and AH3 are the
+   checks' own controls. Mutants AHM1 to AHM4 (`ops`) are killed.
+5. *Dev dependencies:* `npm audit` reported cross-spawn (critical, Windows-only argument injection) and minimatch
+   (moderate, ReDoS) through eslint. `npm audit fix` moved eslint 10.14.0 to 10.17.0 inside the existing `^10.14.0`
+   range; 0 advisories after. Production code has no npm dependencies.
+
+**Trade-offs.** A stream error on a webhook now answers 413 with reason `bad_request` (the webhook handlers map any
+read failure to 413) where it threw a 500 before; nobody reads that answer, since the client has gone. Commit pins
+stop silent upgrades, security fixes included, until the monthly Dependabot PR lands. Dependabot adds up to one PR a
+month to the train. `persist-credentials: false` means a future step that pushes must ask for the token on purpose.
+
+**Not fixed, needs the owner:**
+
+- *main has no branch protection and no ruleset* (`GET /branches/main`: `protected: false`; `GET /rulesets`: `[]`).
+  Anyone with write access, any agent included, can push to main directly or merge a PR whose ci-completion is red.
+  deploy.yml still refuses to publish an untested commit, so the site is safe; the history is not. Already listed as
+  "Ruleset canary" in docs/issues/nightly-flakes-2026-12.md. Only the repository owner can add it.
+- *The production worker is behind main* (17 of 36 site routes 404 by `qa/worker-routes.mjs`). Known; the redeploy
+  thread owns it. No open "Health probe failing" issue exists, which suggests `HEALTH_PING` is not on (the variable
+  cannot be read through this session's proxy): unverified.
+
+**Unverified.** The body cap ran in Node 22's undici, not workerd; workerd's `Request.body` is the same WHATWG stream,
+but a real chunked upload to a deployed worker was not sent (it would be an attack on production). The CI changes
+run for the first time on this PR's own CI.
+
+**Retrospective.** Root cause of 1: each reader was written to the same "check the header, then buffer" shape,
+copied five times (six with #133), and the earlier oversized-body tests all sent a Content-Length. Root cause of 2 to 4:
+workflow defaults (tags, persisted tokens, workflow-level permissions) were never questioned because no test read
+them. Shared paths re-run: full `npm run test:core` (3,778 pass, 0 fail, 50 todo), `node qa/mutate.mjs lint` (150
+killed). Simulated drift: a seventh reader added with `request.text()` (BS5 names its file and line); a Dependabot
+bump that drops the version comment (AH2 names the line); a new workflow with a bare checkout (AH4).

@@ -197,23 +197,51 @@ const ON_SCREEN = "#pad { height: 500px; }";
 test("a glide that goes on after the page read still is stopped where the page is, before the press", async ({ page }) => {
   // The stall WebKit showed (practice-hidden-time.spec.js:618): the page holds still long enough for the helper's
   // reads, then glides on. Here the glide starts inside the helper's last read of the button, which is on screen
-  // (500 to 548 of 568) before and after it, so no scroll of the helper's or Playwright's ends it by the way.
+  // (500 to 548 of 568) before and after it. WebKit's own glide lasts at most 200 ms, less than the two calls
+  // between that read and the helper's stop on a busy macOS runner, so the page carries it for 3 s in instant steps
+  // (as the control's carryGlides does), and a scroll of the window asked for while it is under way ends it, as
+  // CSSOM View says a new scroll aborts a smooth one in flight. The button stays on screen, so the helper's
+  // scrollIntoView moves nothing and is not that scroll (group 13's gate, docs/issues/nightly-flakes-2026-12.md 25).
   await page.setContent(PAGE(ON_SCREEN));
-  await page.evaluate(() => {
+  await page.evaluate((ms) => {
     const go = document.getElementById("go");
     const read = go.getBoundingClientRect.bind(go);
+    const jump = window.scrollTo.bind(window);
+    const glide = (window.glide = { on: false, startT: null, stopT: null, stoppedAt: null, by: null });
+    for (const name of ["scrollTo", "scroll", "scrollBy"]) {
+      const original = window[name];
+      window[name] = function (...args) {
+        if (glide.on) Object.assign(glide, { on: false, stopT: performance.now(), stoppedAt: Math.round(scrollY), by: name });
+        return original.apply(this, args);
+      };
+    }
     let reads = 0;
     go.getBoundingClientRect = () => {
       const r = read();
-      if (++reads === 4) window.scrollTo({ top: 400 }); // the first read and three equal ones; the stylesheet makes it a glide
+      // The first read and three equal ones: the glide to 400 starts as the helper decides the page is still
+      if (++reads === 4) {
+        Object.assign(glide, { on: true, startT: performance.now() });
+        (function step() {
+          if (!glide.on) return;
+          const k = Math.min(1, (performance.now() - glide.startT) / ms);
+          jump({ top: 400 * k, behavior: "instant" });
+          if (k < 1) requestAnimationFrame(step);
+          else glide.on = false;
+        })();
+      }
       return r;
     };
-  });
+  }, CARRY_MS);
   await clickAtRest(page.locator("#go"));
   const out = await outcome(page);
+  const glide = await page.evaluate(() => window.glide);
   expect(out.on).toBe("go");
+  // Wrong: a helper that presses without asking for a scroll leaves the glide running under the press
+  expect(glide.stopT, `a scroll of the helper's ended the glide (${JSON.stringify(glide)})`).not.toBeNull();
+  expect(glide.stopT, "it was ended before the press").toBeLessThan(out.pressT);
   expect(out.press, "nothing moved the page from the press on").toBe(out.rest);
-  expect(out.rest, "the glide to 400 was stopped").toBeLessThan(400);
+  expect(out.rest, "the glide to 400 was stopped where it was").toBe(glide.stoppedAt);
+  expect(out.rest).toBeLessThan(400);
 });
 
 test("control: the same glide, left alone, carries the page to 400 and the button stays on screen", async ({ page }) => {

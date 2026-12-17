@@ -44,7 +44,7 @@
 const { test, expect } = require("@playwright/test");
 const path = require("path");
 const { useVoice, playVoice, stopVoice } = require("./helpers/voice");
-const { boot, openExercise, startPractice } = require("./helpers/e2e");
+const { boot, openExercise, startPractice, nextStep } = require("./helpers/e2e");
 const { useFrameRate, frameRateSeen } = require("./helpers/frame-rate");
 
 const EX = "s35-twang-ney";
@@ -356,7 +356,7 @@ test.describe("twang lesson (s35)", () => {
     await playVoice(page, "twLouder");
     await until(page, () => { const s = window.__twSnap(); return s.live && s.stage === 0; }, 8000);
     // Skip the demo (Next); the calibration still runs
-    await page.locator(".mode-twangCompare [data-cls-next]").click();
+    await nextStep(page.locator(".mode-twangCompare"));
     await until(page, () => window.__twSnap().calPhase === "done", 25000);
     await until(page, () => window.__twSnap().judged >= 1, 15000);
     await until(page, () => window.__twSnap().cue.startsWith("Más fuerte"), 2000);
@@ -385,7 +385,7 @@ test.describe("twang lesson (s35)", () => {
     await open(page, { lang: "es" });
     await playVoice(page, "twVowel");
     await until(page, () => { const s = window.__twSnap(); return s.live && s.stage === 0; }, 8000);
-    await page.locator(".mode-twangCompare [data-cls-next]").click();
+    await nextStep(page.locator(".mode-twangCompare"));
     await until(page, () => window.__twSnap().calPhase === "done", 25000);
     // The neutral's vowel was read (the check is live, not skipped for lack of readings)
     const cal = await lesson(page);
@@ -415,7 +415,7 @@ test.describe("twang lesson (s35)", () => {
     await until(page, () => { const s = window.__twSnap(); return s.live && s.stage === 0; }, 8000);
     await page.locator("#btn-oct-up").click();
     await until(page, () => { const s = window.__twSnap(); return s.midi === 60 && s.stage === 0; }, 5000);
-    await page.locator(".mode-twangCompare [data-cls-next]").click();
+    await nextStep(page.locator(".mode-twangCompare"));
     await until(page, () => window.__twSnap().calPhase === "done", 25000);
     // The neutral /e/'s F1 is read over the line (471 Hz at C4), near the 2nd harmonic
     const cal = await lesson(page);
@@ -447,7 +447,7 @@ test.describe("twang lesson (s35)", () => {
     await until(page, () => { const s = window.__twSnap(); return s.live && s.stage === 0; }, 8000);
     const seen = await frameRateSeen(page);
     expect(seen.medianWallMs, `precondition: the lesson gets about ${fps} frames a second (${JSON.stringify(seen)})`).toBeGreaterThanOrEqual(minWallMs);
-    await page.locator(".mode-twangCompare [data-cls-next]").click();
+    await nextStep(page.locator(".mode-twangCompare"));
     // Wrong (before): a frame counted 0.1 s at most, so the singer's 1.6 s Neys counted about 0.8 s and were
     // dropped as too short: the neutral was never learned
     await until(page, () => window.__twSnap().calPhase === "done", 60000);
@@ -548,7 +548,7 @@ test.describe("twang lesson (s35)", () => {
     await playVoice(page, "twBright");
     await until(page, () => { const s = window.__twSnap(); return s.live && s.stage === 0; }, 8000);
     await page.evaluate(() => (window.VTViz.scenes.resonanceKit.formants = () => null));
-    await page.locator(".mode-twangCompare [data-cls-next]").click();
+    await nextStep(page.locator(".mode-twangCompare"));
   }
 
   test("at 5 frames a second, a neutral Ney whose vowel was not read is sung again: the cue says so, in both languages, and no neutral is learned", async ({ page }) => {
@@ -596,7 +596,7 @@ test.describe("twang lesson (s35)", () => {
     await playVoice(page, "twBright");
     await until(page, () => { const s = window.__twSnap(); return s.live && s.stage === 0; }, 8000);
     const panel = page.locator(".mode-twangCompare");
-    await panel.locator("[data-cls-next]").click();
+    await nextStep(panel);
     await until(page, () => window.__twSnap().calTakes === 1, 15000);
     // Step 2's line says what happens here (the guide gives the note, then you sing), not "sing with the guide"
     await expect(panel.locator("[data-cls-who]")).toHaveText("Lo hacemos juntos: la guía da la nota y tú cantas tu neutro, siempre a la misma distancia del micrófono.");
@@ -635,14 +635,14 @@ test.describe("twang lesson (s35)", () => {
     });
     // Said while the demo still plays, before any take was sung
     await until(page, () => { const s = window.__twSnap(); return s.stage === 0 && s.warn.startsWith("Tu navegador ajusta el volumen solo"); }, 3000);
-    await page.locator(".mode-twangCompare [data-cls-next]").click();
+    await nextStep(page.locator(".mode-twangCompare"));
     // The singer's first neutral Ney is heard and refused: the level it carries is not the voice's
     await until(page, () => window.VTApp.getState().modeInstance.state.cal?.last?.issue === "unverified", 15000);
     const l = await lesson(page);
     expect([l.calTakes, l.model, l.takes]).toEqual([0, false, 0]);
     expect(l.cue).toContain("Tu navegador ajusta el volumen solo: así no puedo comparar al mismo nivel.");
     // Step 3 with no neutral compares nothing, but its "▶ Oír la nota" still plays the note, as it says
-    await page.locator(".mode-twangCompare [data-cls-next]").click();
+    await nextStep(page.locator(".mode-twangCompare"));
     await until(page, () => { const s = window.__twSnap(); return s.stage === 2 && s.phase === "nomodel"; }, 5000);
     await page.waitForFunction(() => !window.VTPiano?.isSounding?.(0), null, { timeout: 6000 });
     const rep = page.locator(".mode-twangCompare [data-cls-replay]");
@@ -679,7 +679,7 @@ test.describe("twang lesson (s35)", () => {
     await playVoice(page, "twBright");
     await until(page, () => { const s = window.__twSnap(); return s.live && s.stage === 0; }, 8000);
     const panel = page.locator(".mode-twangCompare");
-    await panel.locator("[data-cls-next]").click();
+    await nextStep(panel);
     await until(page, () => { const s = window.__twSnap(); return s.stage === 2 && s.model && s.phase === "listen"; }, 40000);
 
     // Control: Next 0.2–0.6 s into a take, under the 0.8 s a take needs: nothing to judge, nothing counted
@@ -718,7 +718,7 @@ test.describe("twang lesson (s35)", () => {
     await open(page, { lang: "es" });
     await playVoice(page, "twBright");
     await until(page, () => { const s = window.__twSnap(); return s.live && s.stage === 0; }, 8000);
-    await page.locator(".mode-twangCompare [data-cls-next]").click();
+    await nextStep(page.locator(".mode-twangCompare"));
     await until(page, () => { const s = window.__twSnap(); return s.stage === 2 && s.model && s.phase === "listen"; }, 40000);
     // The mode has painted step 3 under its own key, in Spanish: one row that says what brightness is
     await page.waitForFunction(() => /^true\|2\|/.test(window.VTApp.getState().modeInstance?.state?.factsKey || ""), null, { timeout: 2000 });
@@ -747,7 +747,7 @@ test.describe("twang lesson (s35)", () => {
     await open(page, { lang: "es" });
     await until(page, () => { const s = window.__twSnap(); return s.live && s.stage === 0; }, 8000);
     const panel = page.locator(".mode-twangCompare");
-    await panel.locator("[data-cls-next]").click();
+    await nextStep(panel);
     await expect(panel.locator("[data-cls-who]")).toHaveText("Lo hacemos juntos: la guía da la nota y tú cantas tu neutro, siempre a la misma distancia del micrófono.", { timeout: 3000 });
     await stopAndRead(page);
     await page.evaluate(() => window.VTI18n.setLang("en"));
@@ -760,7 +760,7 @@ test.describe("twang lesson (s35)", () => {
     await open(page, { lang: "es", viewport: { width: 568, height: 320 } });
     await playVoice(page, "twBright");
     await until(page, () => { const s = window.__twSnap(); return s.live && s.stage === 0; }, 8000);
-    await page.locator(".mode-twangCompare [data-cls-next]").click();
+    await nextStep(page.locator(".mode-twangCompare"));
     await until(page, () => { const s = window.__twSnap(); return s.stage === 2 && s.model && s.phase !== "nomodel"; }, 40000);
     for (const vp of [{ width: 568, height: 320 }, { width: 740, height: 360 }]) {
       await page.setViewportSize(vp);
@@ -808,14 +808,14 @@ test.describe("twang lesson (s35)", () => {
     await panel.scrollIntoViewIfNeeded();
     await shot(page, "phone-en");
     // Into step 3 with no neutral learned: it says so instead of comparing anything
-    for (let k = 0; k < 2; k++) await panel.locator("[data-cls-next]").click();
+    for (let k = 0; k < 2; k++) await nextStep(panel);
     await until(page, () => { const s = window.__twSnap(); return s.stage === 2 && s.phase === "nomodel"; }, 3000);
     await expect(panel.locator("[data-cls-cue]")).toContainText("First teach the app your neutral Ney (step 2)");
     await expect(panel.locator("[data-tw-recal]")).toBeVisible();
     const text = await panel.innerText();
     expect(text).not.toMatch(/\b(Escucha|Juntos|Tú solo|Toma|Neutro otra vez|nivel|brillante|Siguiente|esfuerzo|aprox)\b/);
     await shot(page, "phone-en-nomodel");
-    await panel.locator("[data-cls-next]").click();
+    await nextStep(panel);
     await until(page, () => window.__twSnap().stage === 3, 3000);
     const fit = await page.evaluate(() => {
       const p = document.querySelector(".mode-twangCompare");
@@ -837,7 +837,7 @@ test.describe("twang lesson (s35)", () => {
     await playVoice(page, "twBright");
     await until(page, () => { const s = window.__twSnap(); return s.live && s.stage === 0; }, 8000);
     const panel = page.locator(".mode-twangCompare");
-    await page.locator(".mode-twangCompare [data-cls-next]").click();
+    await nextStep(page.locator(".mode-twangCompare"));
     await until(page, () => window.__twSnap().judged >= 1, 30000);
     const text = await panel.innerText();
     expect(text).not.toMatch(/\b(Listen|Together|On your own|How was it|Take|level|bright|Next step|Neutral again|approx|louder|brightness)\b/i);

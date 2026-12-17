@@ -16,6 +16,13 @@
  * so the test carries on against a page that never reached the state it waited
  * for. Allowed only with a `// wait-may-fail: <reason>` comment on the call or
  * the line above it, naming what checks the outcome instead.
+ *
+ * Third rule: a class lesson's "Next step →" (`[data-cls-next]`) is pressed with
+ * nextStep() from tests/helpers/e2e.js, never a bare `.click()`. A step change
+ * empties the cue line and the mode writes it on its next paint, which moves
+ * Next; a click sent in that gap was released on the cue and lost (group 13's
+ * gate, docs/issues/nightly-flakes-2026-12.md section 25). A bare click is
+ * allowed only with a `// next-click-ok: <reason>` comment.
  */
 import { parse } from "espree";
 import { readFileSync, readdirSync, writeFileSync } from "node:fs";
@@ -98,6 +105,48 @@ export function findSwallowedWaits(source) {
   return hits;
 }
 
+const NEXT_SELECTOR = "[data-cls-next]";
+
+/** The words of a string or template literal (a template's fixed parts), else "". */
+function literalText(node) {
+  if (node?.type === "Literal" && typeof node.value === "string") return node.value;
+  if (node?.type === "TemplateLiteral") return node.quasis.map((q) => q.value.cooked).join("");
+  return "";
+}
+
+/** `<anything>.locator("…[data-cls-next]…")`. */
+function isNextLocator(node) {
+  return node?.type === "CallExpression" && node.callee?.property?.name === "locator" && literalText(node.arguments[0]).includes(NEXT_SELECTOR);
+}
+
+/** The names a file binds to a Next locator (`const next = page.locator("#mode-hud [data-cls-next]")`). */
+function nextBindings(ast) {
+  const names = new Set();
+  walk(ast, (node) => {
+    if (node.type === "VariableDeclarator" && node.id?.type === "Identifier" && isNextLocator(node.init)) names.add(node.id.name);
+  });
+  return names;
+}
+
+function isBlindNextClick(node, names) {
+  if (node.type !== "CallExpression" || node.callee?.property?.name !== "click") return false;
+  const target = node.callee.object;
+  return isNextLocator(target) || (target?.type === "Identifier" && names.has(target.name));
+}
+
+/** A bare `.click()` on a class lesson's Next, without a `next-click-ok:` reason. */
+export function findBlindNextClicks(source) {
+  const ast = parseAny(source);
+  const names = nextBindings(ast);
+  const hits = [];
+  walk(ast, (node) => {
+    if (!isBlindNextClick(node, names)) return;
+    if (nearbyComments(ast.comments || [], node).some((c) => /next-click-ok:\s*\S/.test(c.value))) return;
+    hits.push({ line: node.loc.start.line });
+  });
+  return hits;
+}
+
 /** @returns {{ line: number, insertAt: number }[]} */
 export function findMisplacedWaits(source) {
   const hits = [];
@@ -143,7 +192,11 @@ function checkFile(abs, file, fix) {
   for (const h of swallowed) {
     console.error(`SWALLOWED waitFor*().catch(() => {}) without "// wait-may-fail: <reason>" ${file}:${h.line}`);
   }
-  return (fix ? 0 : misplaced.length) + swallowed.length;
+  const blind = findBlindNextClicks(source);
+  for (const h of blind) {
+    console.error(`BLIND click on a lesson's Next: use nextStep() from tests/helpers/e2e.js, or "// next-click-ok: <reason>" ${file}:${h.line}`);
+  }
+  return (fix ? 0 : misplaced.length) + swallowed.length + blind.length;
 }
 
 function main(argv) {
@@ -161,7 +214,7 @@ function main(argv) {
     console.error(`FAIL: ${total} Playwright wait problem(s).`);
     process.exit(1);
   }
-  console.log(`PASS: Playwright waits are bound and none is silently swallowed (${files.length} files).`);
+  console.log(`PASS: Playwright waits are bound, none is silently swallowed, and a lesson's Next is pressed through nextStep() (${files.length} files).`);
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

@@ -21,7 +21,7 @@
 const { test, expect } = require("@playwright/test");
 const { readdirSync, readFileSync } = require("node:fs");
 const path = require("node:path");
-const { boot, openExercise, startPractice } = require("./helpers/e2e");
+const { boot, openExercise, startPractice, nextStep } = require("./helpers/e2e");
 
 const ENDPOINT = "https://events.test/v1/events";
 // Outside the region where the law asks first, so events are sent at once (js/region-gate.js reads the zone).
@@ -166,9 +166,9 @@ async function startLesson(page) {
 
 /** Next to step 4 (how was it?), whose effort question is then on screen. A step that moved on by itself is not pressed again. */
 async function toStepFour(page) {
-  const next = page.locator("#mode-hud [data-cls-next]");
+  const hud = page.locator("#mode-hud");
   const four = page.locator("#mode-hud .cls-stage").nth(3);
-  for (let i = 0; i < 3 && (await four.getAttribute("aria-current")) !== "step"; i++) await next.click();
+  for (let i = 0; i < 3 && (await four.getAttribute("aria-current")) !== "step"; i++) await nextStep(hud);
   await expect(four).toHaveAttribute("aria-current", "step");
   await expect(page.locator("#mode-hud [data-cls-rate]")).toBeVisible();
 }
@@ -200,7 +200,7 @@ test.describe("class lessons: lesson_start and lesson_complete", () => {
     await page.locator('#mode-hud [data-cls-effort="4"]').click();
     await page.locator("#mode-hud [data-cs-again]").click();
     await expect(page.locator("#mode-hud .cls-stage").nth(2)).toHaveAttribute("aria-current", "step");
-    await page.locator("#mode-hud [data-cls-next]").click();
+    await nextStep(page.locator("#mode-hud"));
     await expect(page.locator("#mode-hud .cls-stage").nth(3)).toHaveAttribute("aria-current", "step");
     await page.locator('#mode-hud [data-cls-effort="2"]').click();
     await expect(page.locator('#mode-hud [data-cls-effort="2"]')).toHaveAttribute("aria-pressed", "true");

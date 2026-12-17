@@ -149,7 +149,8 @@ const CONTROL_SPECS = {
   race: ["tests/safari-mobile-recovery.spec.js", "-g", "older prompt answered"],
   orphan: ["tests/safari-mobile-recovery.spec.js", "-g", "Start replaced|lets go of the piano|piano option changed|held session and stopped"],
   focus: ["tests/exercise-viz-guided.spec.js", "-g", "Enter on Next past the last step|ends while Next has keyboard focus"],
-  banner: ["tests/safari-mobile-recovery.spec.js", "-g", "sound-paused banner"]
+  banner: ["tests/safari-mobile-recovery.spec.js", "-g", "sound-paused banner"],
+  firstword: ["tests/vad-floor.spec.js", "-g", "swell or a click before the first word"]
 };
 
 // QA-45. Every a11y mutant (A6 on) used to be judged by all six browser specs together, ~70 s each; 21 of them
@@ -476,6 +477,9 @@ export const MUTANTS = {
     ["VP78 legacy pending stages never migrate", "js/voice-path.js", 'return migrateStages(f && typeof f === "object" && !Array.isArray(f) ? { ...f } : {});', 'return f && typeof f === "object" && !Array.isArray(f) ? { ...f } : {};'],
     ["VP79 speaking days are shared as singing", "js/voice-path.js", 'singing: ["This week I practised my voice on 1 day", "This week I practised my voice on {n} days"]', 'singing: ["This week I sang on 1 day", "This week I sang on {n} days"]'],
     ["VP80 malformed stage keys are displayed", "js/voice-path.js", "validStage(m) && flags[k]", "m && flags[k]"],
+    // Nightly flakes, section 21: the five-years test judges the fastest of 9 evaluations, which must still catch a
+    // day count that scans every day again.
+    ["VP81 each area's days copied and sorted again for every day added: the same days, five years take 100 ms", "js/voice-path.js", "      hit.forEach((a) => out[a].push(k));", "      hit.forEach((a) => (out[a] = [...out[a], k].sort()));"],
   ].map(([name, file, from, to]) => ({ name, file, from, to, cmd: node(["tests/node/voice-path.test.mjs"]) })),
   // Tu camino in the page: where the card shows, when news counts as seen, the cards that end a
   // routine. Each mutant runs the one test written for it in tests/voice-path.spec.js.
@@ -692,6 +696,7 @@ export const MUTANTS = {
     ["AHM1 the deploy runs deploy-pages by a tag that can be moved", ".github/workflows/deploy.yml", "uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4.0.5", "uses: actions/deploy-pages@v4", "tests/node/actions-hardening.test.mjs", "AH2"],
     ["AHM2 the deploy's checkout leaves its token in .git/config", ".github/workflows/deploy.yml", "          persist-credentials: false\n          ref: ${{ github.event.workflow_run.head_sha }}", "          ref: ${{ github.event.workflow_run.head_sha }}", "tests/node/actions-hardening.test.mjs", "AH4"],
     ["AHM3 every deploy job may publish the site again", ".github/workflows/deploy.yml", "permissions:\n  contents: read\n\n# No workflow-level", "permissions:\n  contents: read\n  pages: write\n\n# No workflow-level", "tests/node/actions-hardening.test.mjs", "AH5"],
+    ["AHM5 Dependabot batches major action releases into the monthly PR again", ".github/dependabot.yml", "        update-types: [\"version-update:semver-major\"]", "        update-types: [\"version-update:semver-patch\"]", "tests/node/actions-hardening.test.mjs", "AH6"],
     ["AHM4 the build job, which runs the tested tree, may mint the deploy's OIDC token", ".github/workflows/deploy.yml", "      contents: read\n      pages: read\n", "      contents: read\n      pages: read\n      id-token: write\n", "tests/node/actions-hardening.test.mjs", "AH5"],
     // Voice use (js/voice-use.js): the rest note after a long stretch of voice.
     ["VOU1 two listeners on one take count it twice, so the rest note comes at half the voice", "js/voice-use.js", "const from = Math.max(at - dt, state.coveredUntil);", "const from = at - dt;", "tests/node/voice-use.test.mjs", "count it once"],
@@ -1450,6 +1455,9 @@ export const MUTANTS = {
     ["SB5 the banner may sit under the sticky header", "js/audio-recovery.js", "const top = Math.max(s.top, 0, stickyChromeHeight());", "const top = Math.max(s.top, 0);", "banner"],
     ["SB6 a rail that changes under the banner leaves it where it was", "js/audio-recovery.js", "if (stage && typeof global.ResizeObserver === \"function\") {", "if (false) {", "banner"],
     ["SB7 a scroll leaves the banner where the stage took it", "js/audio-recovery.js", "    global.addEventListener?.(\"scroll\", nextFrame, { passive: true });\n", "", "banner"],
+    // Nightly flakes, section 21: a fan's swell before the first word read as a word, and the pause after it counted
+    ["FW1 a fan's swell before the first word is kept as a word, and the silence after it is a pause", "js/voice-features.js", "        if (this._blipBeforeTalk(seg, start)) return;\n", "", "firstword"],
+    ["FW2 a first word of any length is taken back, so a short 'sí' and its pause are lost", "js/voice-features.js", "end - seg.start >= FIRST_WORD_MIN_SEC) return false;", "end - seg.start >= 1) return false;", "firstword"],
     ["CP1 the Plan button says it starts a week it cannot start", "js/app.js", "      : tt(\"plan.chooseFocus\");", "      : tt(\"plan.startWith\", { n: plan.weekNumber, element: \"\" });", "copy"],
     ["CP2 one saved session read as \"1 sesiones\"", "js/i18n.js", "\"pricing.personalHave\": \"Sesiones guardadas: {sessions} ·", "\"pricing.personalHave\": \"Hasta hoy: {sessions} sesiones ·", "copy"],
     ["CP3 one saved session read as \"1 sessions\"", "js/i18n.js", "\"pricing.personalHave\": \"Saved sessions: {sessions} ·", "\"pricing.personalHave\": \"So far: {sessions} sessions ·", "copy"],

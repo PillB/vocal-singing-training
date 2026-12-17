@@ -674,6 +674,41 @@ test.describe("pause floor (Vad)", () => {
     eachPauseMeasured(r, "sensitivity 10, 3 s lead-in");
   });
 
+  test("a fan's swell or a click before the first word is not a word: no pause is reported before the learner speaks", async ({ page }) => {
+    // Seed 29 of a wobbling rumble swells over the margin for 20 ms at Start;
+    // the CI runs had a swell of 50 ms at 1.3 s (run 49961676779). Kept, each
+    // opened a pause of 1-2 s, in the power-pause drill's count before a word
+    // was said (docs/issues/nightly-flakes-2026-12.md, 21).
+    const fan = { db: -40, wobble: 7, hf: 0.015 };
+    const parts = [QUIET(2), ...turns(3, SPEECH(3, OVER_FAN), QUIET(1.2))];
+    let r = await sim(page, { parts, fan, seed: 29 });
+    expect(r.segs, "the swell at Start").toMatch(/^s2\.0\d-5\.0\d p5\.0\d/);
+    expect(r.ended.filter((e) => e.start < 1.8), r.segs).toEqual([]);
+    expect(r.takenBack, `the swell is taken back · ${r.segs}`).toHaveLength(1);
+    expect(r.takenBack[0], r.segs).toBeLessThan(0.1);
+    eachPauseMeasured(r, "seed 29");
+    // At a busy phone's frame rates too
+    for (const fps of [30, 20]) {
+      for (const seed of [1, 2, 3, 4, 5, 6, 7, 8]) {
+        r = await sim(page, { parts, fan, seed, fps });
+        expect(r.ended.filter((e) => e.start < 1.8), `${fps} fps, seed ${seed} · ${r.segs}`).toEqual([]);
+        eachPauseMeasured(r, `${fps} fps, seed ${seed}`);
+      }
+    }
+    // Controls: a short first word is a word, and the pause after it is
+    // reported: a 0.25 s "sí" over the rumble (it reads 0.15 s over it), and
+    // a 0.12 s one in a quiet room
+    for (const fps of [60, 20]) {
+      r = await sim(page, { parts: [QUIET(2), SPEECH(0.25, OVER_FAN), QUIET(1.2), SPEECH(3, OVER_FAN)], fan, seed: 29, fps });
+      expect(r.segs, `the short word over the rumble is kept, ${fps} fps`).toMatch(/^s2\.0\d-2\.[12]\d p2\.[12]\d-3\.\d\d s3\./);
+      expect(r.ended, r.segs).toHaveLength(1);
+      r = await sim(page, { parts: [QUIET(2), SPEECH(0.12), QUIET(1.2), SPEECH(3)], fps });
+      expect(r.segs, `the short word in a quiet room is kept, ${fps} fps`).toMatch(/^s2\.0\d-2\.1\d p2\.1\d-3\.\d\d s3\./);
+      expect(r.ended, r.segs).toHaveLength(1);
+      expect(r.takenBack, r.segs).toEqual([]);
+    }
+  });
+
   test("a fan switched on mid-pause: one pause, reported once", async ({ page }) => {
     // The fan comes on 1 s into a 4 s pause. It read as speech from then
     // on; now it is taken back and the pause runs on to the next word.

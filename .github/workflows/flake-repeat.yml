@@ -68,7 +68,7 @@ jobs:
       - run: npm ci --ignore-scripts
       - name: Install the browser (and its Linux libraries)
         run: |
-          if [ "$RUNNER_OS" = "Linux" ]; then npx playwright install --with-deps ${{ matrix.browser }}; else npx playwright install ${{ matrix.browser }}; fi
+          if [ "$RUNNER_OS" = "Linux" ]; then node qa/ci-install-browser.mjs ${{ matrix.browser }}; else npx playwright install ${{ matrix.browser }}; fi
       - name: "Run ${{ matrix.id }} many times"
         env:
           REPEAT: ${{ inputs.repeat }}

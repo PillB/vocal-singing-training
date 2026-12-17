@@ -118,7 +118,7 @@ test("the budget reads the old shape as the one that ran out, and a set with no 
 function mutationBudgets(yaml) {
   const job = jobText(yaml, "mutation");
   const outer = Number(job.match(/\n {4}timeout-minutes: (\d+)/)?.[1] || 0);
-  const setup = Number(job.match(/\n {8}timeout-minutes: (\d+)\n {8}run: npx playwright install --with-deps chromium/)?.[1] || 0);
+  const setup = Number(job.match(/\n {8}timeout-minutes: (\d+)\n {8}run: node qa\/ci-install-browser\.mjs chromium/)?.[1] || 0);
   const execution = Number(job.match(/\n {8}timeout-minutes: (\d+)\n {8}run: node qa\/mutate\.mjs/)?.[1] || 0);
   return { outer, setup, execution };
 }

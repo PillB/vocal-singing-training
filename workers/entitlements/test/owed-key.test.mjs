@@ -17,12 +17,12 @@
  * And a debt processed after its cancellation cuts the stored copy, not only
  * the answer a read gives; a cancellation is judged again on a read only when
  * the key tells it of a debt its log would still hold, not one the log trimmed
- * with the payment that cleared it.
+ * with the payment that cleared it, and dated no later than the cancellation.
  *
  * Each test states the wrong behaviour it catches. Mutants WO40, WO65,
- * WO161 to WO163 and WO166 to WO168 in qa/mutate.mjs are judged by this file,
- * WO156 to WO160, WO164 to WO165 and WO169 to WO170 by the race in
- * webhook-order.test.mjs.
+ * WO161 to WO163, WO166 to WO168 and WO171 in qa/mutate.mjs are judged by
+ * this file, WO156 to WO160, WO164 to WO165 and WO169 to WO170 by the race
+ * in webhook-order.test.mjs.
  */
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -231,6 +231,52 @@ test("VG-163: a failure that owes while owing, dated after the cancellation, kee
   }
   await apply({ paymentFailed: true, owedIfOwingAt: NOW + 4 * DAY, occurredAt: NOW + 4 * DAY });
   assert.equal(JSON.parse(await kv.get(`lic:${id}`)).periodEnd, NOW + 30 * DAY, "the debt was paid before the cancellation, so the period stays");
+});
+
+// Codex's second review of #134: a debt dated after the cancellation is no
+// news to whether the subscription owed when it was cancelled (the rules read
+// only the facts up to then), but the read counted it as news. A failed
+// invoice after a paid-up cancellation, processed at the same moment as a
+// payment whose record is written last, left the debt in `owed:` alone; the
+// read added it, judged the cancellation again by the payment's log, which
+// keeps the older debt but has trimmed the payment that cleared it, and cut
+// the paid period. Delivered one after the other, the period stays. Wrong:
+// the raced read answers with the period cut to the cancellation.
+test("a debt dated after a paid-up cancellation, raced with a payment written last, does not judge it again", async () => {
+  const kv = createFakeKv();
+  const { id, apply } = await paidSubscription(kv);
+  await apply(pastDue(NOW + DAY));
+  await apply({ status: "active", paid: true, paymentId: "pi_2", periodEnd: NOW + 30 * DAY, periodEndIsFloor: true, occurredAt: NOW + 2 * DAY });
+  const endedAt = NOW + 3 * DAY;
+  await apply({ status: "canceled", terminal: true, endedAt, periodEnd: NOW + 30 * DAY, occurredAt: endedAt });
+  for (let i = 0; i < 13; i += 1) {
+    await apply({ paid: true, paymentId: `pi_late${i}`, occurredAt: NOW + 5 * DAY + i * 3600 });
+  }
+  // The race: the payment reads the record and `owed:` before the failed
+  // invoice writes anything, and writes its record after it. A payment never
+  // writes `owed:`, so the debt's write of that key stands.
+  const readByPayment = { lic: await kv.get(`lic:${id}`), owed: await kv.get(owedKey(id)) };
+  const failedAt = NOW + 7 * DAY;
+  await apply({ paymentFailed: true, pastDueAt: failedAt, occurredAt: failedAt });
+  assert.equal((await getEntitlement(kv, id)).periodEnd, NOW + 30 * DAY, "control: delivered after the payments, the failed invoice keeps the paid period");
+  const owedByDebt = await kv.get(owedKey(id));
+  await kv.put(`lic:${id}`, readByPayment.lic);
+  await kv.put(owedKey(id), readByPayment.owed);
+  await apply({ paid: true, paymentId: "pi_race", occurredAt: failedAt + 60 });
+  await kv.put(owedKey(id), owedByDebt);
+  const stored = JSON.parse(await kv.get(`lic:${id}`));
+  // Controls: the race is the one that exposed the defect. The payment's
+  // record lacks the debt, which only the key holds, and its log keeps the
+  // older debt without the payment that cleared it.
+  assert.ok(!stored.dunningFacts.some((fact) => fact[0] === failedAt), "the payment's record, written last, lacks the debt");
+  assert.ok(JSON.parse(owedByDebt).some(([at]) => at === failedAt), "owed: holds it");
+  assert.ok(stored.dunningFacts.some((fact) => fact[1] === "owed" && fact[0] === NOW + DAY)
+    && !stored.dunningFacts.some((fact) => fact[1] === "paid" && fact[0] === NOW + 2 * DAY),
+    `the log keeps the older debt and not its clearing payment (${JSON.stringify(stored.dunningFacts)})`);
+  const read = await getEntitlement(kv, id);
+  assert.equal(read.periodEnd, NOW + 30 * DAY, "the answer keeps the paid period");
+  assert.equal(isTokenIssuable(read, NOW + 8 * DAY), true);
+  assert.ok(read.dunningFacts.some((fact) => fact[0] === failedAt), "the debt still joins the log, for the next writer to keep");
 });
 
 test("a debt the record never saw still ends the period when the log is full, if it is newer than the facts the log keeps", async () => {

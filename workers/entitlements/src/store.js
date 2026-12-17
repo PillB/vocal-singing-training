@@ -365,9 +365,15 @@ function applyEndedMarker(record, ended) {
  * with the debt lost with the past due's record; or the past due's record,
  * read with the deletion's `ended:` key applied over it, held the period the
  * deletion kept. So a cancelled record is read with the debts in `owed:` its
- * log lacks added to it, and when the `ended:` key or a debt was news, its
- * period ends at the cancellation if a debt was open then, as
- * `capLateDunning` ends it for a debt processed after the cancellation.
+ * log lacks added to it, and when the `ended:` key or a debt dated at or
+ * before the cancellation was news, its period ends at the cancellation if a
+ * debt was open then, as `capLateDunning` ends it for a debt processed after
+ * the cancellation. A debt dated after it is no news to that question
+ * (`dunningStateAt` reads only the facts up to the cancellation): counted as
+ * news, a failed invoice after a paid-up cancellation, whose record a
+ * payment processed at the same moment overwrote, judged the cancellation
+ * again by that payment's log, trimmed of the payment that cleared an older
+ * debt, and cut the paid period (Codex's second review of #134).
  *
  * Only then: a record written with every fact it needs (every record on D1,
  * and on KV every one no race touched) reads as written. Judged again on
@@ -386,11 +392,12 @@ async function applyCancellationKeys(kv, licenseId, record) {
     applyEndedMarker(record, ended);
     heard = Boolean(ended);
   }
-  if (cancellationTime(record) === null) {
+  const cancelAt = cancellationTime(record);
+  if (cancelAt === null) {
     return;
   }
   const added = mergeDebts(record, debtsWithinLog(record, await readOwed(kv, licenseId)));
-  if (heard || added) {
+  if (heard || added.some(([at]) => at <= cancelAt)) {
     endOwingPeriodAtCancellation(record);
   }
 }
@@ -419,7 +426,7 @@ function debtsWithinLog(record, debts) {
  * Add the debts from `owed:` that the record's log lacks, in time order.
  * @param {Object} record Record being read.
  * @param {Array} debts Facts from `readOwed`.
- * @returns {boolean} Whether any was added.
+ * @returns {Array} The debts added.
  */
 function mergeDebts(record, debts) {
   const facts = Array.isArray(record.dunningFacts) ? record.dunningFacts.filter(Array.isArray) : [];
@@ -427,7 +434,7 @@ function mergeDebts(record, debts) {
   if (unseen.length) {
     record.dunningFacts = [...facts, ...unseen].sort((a, b) => a[0] - b[0]);
   }
-  return unseen.length > 0;
+  return unseen;
 }
 
 /** The kinds of fact `owed:` keeps: the debts (`noteDunning`). */
@@ -468,7 +475,7 @@ async function putOwed(kv, licenseId, update) {
     return;
   }
   const holder = { dunningFacts: await readOwed(kv, licenseId) };
-  if (mergeDebts(holder, debts)) {
+  if (mergeDebts(holder, debts).length) {
     await kv.put(owedKey(licenseId), JSON.stringify(holder.dunningFacts.slice(-DUNNING_FACTS_KEPT)));
   }
 }

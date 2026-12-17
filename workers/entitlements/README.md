@@ -354,9 +354,9 @@ before the write: a payment or a return to active that rewrote it from an older
 read would erase a debt processed at the same moment. A cancelled record is
 read with those its log lacks and would still hold (none older than the latest
 twelve facts it keeps, which could be one it trimmed with the payment that
-cleared it), and when they or the `ended:` key were news to it, its period ends
-at the cancellation if a debt was open then, the rule every write applies
-(VG-121). `reversed:` holds the latest refunded or charged-back charge, with the
+cleared it), and when the `ended:` key or a debt dated no later than the
+cancellation was news to it, its period ends at the cancellation if a debt was
+open then, the rule every write applies (VG-121). `reversed:` holds the latest refunded or charged-back charge, with the
 payment it named when the provider named one (read back with that name, so
 a refund is judged by which payment went back, not only by when it was
 charged: VG-131), and every payment whose money went back, the latest twelve,

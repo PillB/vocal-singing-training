@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { GATE, MAX_ATTEMPTS, infraOnly, neverStarted, rerunCommand, rerunDecision } from "../../qa/flake/unstarted.mjs";
+import { GATE, MAX_ATTEMPTS, REQUEUE_WAITS_MS, WAIT_MS, infraOnly, neverStarted, rerunCommand, rerunDecision } from "../../qa/flake/unstarted.mjs";
 import { decide, flakeStats, issueCommand } from "../../qa/flake/nightly.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
@@ -53,16 +53,29 @@ test("re-run only when every red job never started; at most twice, the second af
   assert.equal(infraOnly([green]), false, "nothing red, nothing to re-run");
 });
 
-/** An in-memory GitHub for one run: its attempts' jobs, annotations, and what a re-run does. */
-function fakeActions({ run, attempts, notes, rerunIncludes = true }) {
+const httpError = (status) => Object.assign(new Error(`github: HTTP ${status}`), { status });
+
+/**
+ * An in-memory GitHub for one run: its attempts' jobs, annotations, and what a re-run does. GitHub answers the
+ * re-run before it has made the new attempt (run 49601729797): `pending` lists what the next reads of that attempt
+ * get first, in order: a status (404 before it exists, 502 when a read takes too long) or "partial" (the attempt
+ * listed with only the jobs it copied, not yet the ones it queued again).
+ */
+function fakeActions({ run, attempts, notes, rerunIncludes = true, pending = [] }) {
   const posts = [];
   const strip = (p) => p.replace("{repo}/", "");
+  let made = 0;
   const gh = {
     get: async (p) => {
       const q = strip(p);
       let m;
       if ((m = q.match(/^repos\/actions\/runs\/(\d+)$/))) return structuredClone(run);
-      if ((m = q.match(/^repos\/actions\/runs\/\d+\/attempts\/(\d+)\/jobs/))) return { jobs: structuredClone(attempts[m[1]] || []) };
+      if ((m = q.match(/^repos\/actions\/runs\/\d+\/attempts\/(\d+)\/jobs/))) {
+        const first = Number(m[1]) === made && pending.length ? pending.shift() : null;
+        if (typeof first === "number") throw httpError(first);
+        const jobs = structuredClone(attempts[m[1]] || []);
+        return { jobs: first === "partial" ? jobs.filter((j) => j.status === "completed") : jobs };
+      }
       if ((m = q.match(/^repos\/check-runs\/(\d+)\/annotations/))) return (notes[m[1]] || []).map(note);
       throw new Error(`unexpected GET ${p}`);
     },
@@ -72,6 +85,7 @@ function fakeActions({ run, attempts, notes, rerunIncludes = true }) {
       posts.push({ q, body });
       const before = attempts[run.run_attempt];
       run.run_attempt += 1;
+      made = run.run_attempt;
       run.status = "queued";
       attempts[run.run_attempt] = before.map((j) => (j.conclusion === "success" || !rerunIncludes && j.conclusion === "cancelled" ? j : { ...j, id: j.id + 1000, status: "queued", conclusion: null }));
       return {};
@@ -99,7 +113,7 @@ test("end to end: the re-run is asked for once, after the wait, and its new atte
   const out = await quiet(() => rerunCommand(world.gh, "9", async (ms) => waits.push(ms)));
   assert.equal(out.kind, "rerun");
   assert.equal(out.attempt, 3);
-  assert.deepEqual(waits, [600000]);
+  assert.deepEqual(waits, [600000, REQUEUE_WAITS_MS[0]], "ten minutes before the re-run, then one look at its attempt");
   assert.deepEqual(world.posts.map((p) => p.q), ["repos/actions/runs/9/rerun-failed-jobs"]);
   // Control: a red that ran is left alone, and nothing is posted
   const ran = fakeActions({ run: { id: 8, conclusion: "failure", run_attempt: 1, status: "completed" }, attempts: { 1: [job({ id: 21, conclusion: "failure", runner_name: "GitHub Actions 3", steps: [{}] }), gate] }, notes: {} });
@@ -110,6 +124,38 @@ test("end to end: the re-run is asked for once, after the wait, and its new atte
 test("a re-run GitHub makes without the cancelled jobs fails loudly, naming them", async () => {
   const world = fakeActions({ run: { id: 7, conclusion: "cancelled", run_attempt: 1, status: "completed" }, attempts: { 1: [job({ id: 31 }), job({ id: 32, name: GATE, conclusion: "failure", runner_name: "r", steps: [{}] })] }, notes: { 31: [NOT_ACQUIRED] }, rerunIncludes: false });
   await assert.rejects(quiet(() => rerunCommand(world.gh, "7", async () => {})), /but not safari-layout \(1\): re-run by hand/);
+});
+
+// Wrong behaviour (run 49622807096): the attempt was read 0.7 s after GitHub took the re-run, answered 404, and a
+// re-run that worked was reported as failed. GitHub makes the attempt a few seconds later and lists its jobs over
+// some more: a 404, a 5xx, or an attempt without the queued job yet is "not yet".
+test("GitHub makes the re-run's attempt after it answers: a 404, a 502 and an attempt still filling in are waited out", async () => {
+  const world = (pending) => {
+    const green = job({ id: 52, name: "browser (1)", conclusion: "success", runner_name: "GitHub Actions 8", steps: [{}] });
+    return fakeActions({ run: { id: 5, conclusion: "failure", run_attempt: 1, status: "completed" }, attempts: { 1: [job({ id: 51 }), green] }, notes: { 51: [NOT_ACQUIRED] }, pending });
+  };
+  const late = world([404, 502, "partial"]);
+  const waits = [];
+  const out = await quiet(() => rerunCommand(late.gh, "5", async (ms) => waits.push(ms)));
+  assert.deepEqual([out.kind, out.attempt, late.posts.length], ["rerun", 2, 1], "asked for once, and found queued on the fourth look");
+  assert.deepEqual(waits, REQUEUE_WAITS_MS.slice(0, 4));
+  // Control: an attempt listed at the first look is not waited on further.
+  const prompt = world([]);
+  const soon = [];
+  assert.equal((await quiet(() => rerunCommand(prompt.gh, "5", async (ms) => soon.push(ms)))).attempt, 2);
+  assert.deepEqual(soon, REQUEUE_WAITS_MS.slice(0, 1));
+});
+
+test("an attempt that is never listed, or a token that may not read it, fails loudly, and only a 404 or 5xx is waited out", async () => {
+  const world = (pending) => fakeActions({ run: { id: 4, conclusion: "cancelled", run_attempt: 1, status: "completed" }, attempts: { 1: [job({ id: 61 })] }, notes: { 61: [NOT_ACQUIRED] }, pending });
+  const waits = [];
+  const never = world(REQUEUE_WAITS_MS.map(() => 404));
+  await assert.rejects(quiet(() => rerunCommand(never.gh, "4", async (ms) => waits.push(ms))), /run 4, but attempt 2 was not listed in 135 s: check the run by hand/);
+  assert.deepEqual(waits, REQUEUE_WAITS_MS, "every wait, then red");
+  const denied = world([403]);
+  const once = [];
+  await assert.rejects(quiet(() => rerunCommand(denied.gh, "4", async (ms) => once.push(ms))), /HTTP 403/);
+  assert.deepEqual(once, REQUEUE_WAITS_MS.slice(0, 1), "a 403 is not waited out");
 });
 
 test("a re-run someone else started during the wait is not doubled", async () => {
@@ -177,7 +223,9 @@ test("the workflow: follows every quality.yml run, re-runs with actions: write o
   assert.doesNotMatch(yml, /branches:/, "a PR's run and main's nightly alike");
   assert.match(yml, /\npermissions:\n  actions: write\n  checks: read\n\n/);
   assert.match(yml, /if: github\.event\.workflow_run\.conclusion == 'failure' \|\| github\.event\.workflow_run\.conclusion == 'cancelled'/);
-  assert.match(yml, /timeout-minutes: (1[5-9]|2\d)\n/, "longer than the ten-minute wait");
+  const minutes = Number(yml.match(/timeout-minutes: (\d+)\n/)[1]);
+  const waits = WAIT_MS + REQUEUE_WAITS_MS.reduce((a, b) => a + b, 0);
+  assert.ok(minutes * 60000 >= waits + 5 * 60000, `${minutes} min: the ten-minute wait, the look at the new attempt (${waits / 60000} min in all) and five to spare`);
   assert.match(yml, /RUN_ID: \$\{\{ github\.event\.workflow_run\.id \}\}\n        run: node qa\/flake\/unstarted\.mjs "\$RUN_ID"/);
   assert.match(yml, /group: unstarted-rerun-\$\{\{ github\.event\.workflow_run\.id \}\}/, "one run's re-runs never race each other");
   assert.doesNotMatch(yml, /actions\/checkout@[^\n]*\n\s+with:\n\s+ref:/, "it runs main's script, never a PR's");

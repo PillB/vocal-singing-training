@@ -19,7 +19,7 @@ import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 
 const ROOT = new URL("../../", import.meta.url);
-const WORKER = "https://vocal-studio-entitlements.vocalstudio-pe.workers.dev";
+const WORKER = "https://vocal-studio-entitlements.vocal-studio.workers.dev";
 const GSI = "https://accounts.google.com/gsi/";
 // the one inline script the site ships, written out here and hashed here (not read from any page)
 const FLAG_HASH = `'sha256-${createHash("sha256").update("window.VT_REGION_REQUIRED = true;").digest("base64")}'`;

@@ -1055,20 +1055,129 @@
    * Where a measured range falls among the reference tests: the share of
    * tests in its bin and the share that held less, whole percents. "Below"
    * is a lower bound (every test in a lower bin held less), so a result can
-   * say "wider than at least". Null for a hand-picked type (nothing was
-   * measured) and for a voice still developing (the reference is adults and
-   * teenagers over 13, mixed).
+   * say "wider than at least". Once the worker's own counts rest on enough
+   * results (shares()), among this site's first tests instead, with `own`
+   * set. Null for a hand-picked type (nothing was measured) and for a voice
+   * still developing (the reference is adults and teenagers over 13, mixed,
+   * and the counts never hold one).
    */
   function rangeStanding(r) {
     if (!r || !r.band || r.status === "manual" || r.status === "developing" || r.status === "insufficient") return null;
-    const n = Math.round(r.band.high) - Math.round(r.band.low);
+    const n = spanOf(r);
     if (!Number.isFinite(n) || n < MIN_BAND_ST) return null;
+    return own ? ownStanding(n) : referenceStanding(n);
+  }
+
+  /** The span against RANGE_REFERENCE's bins. */
+  function referenceStanding(n) {
     let below = 0;
     for (const [bound, share] of RANGE_REFERENCE.bins) {
       if (n < bound) return { n, below: Math.floor(below + 1e-9), share: Math.round(share), tests: RANGE_REFERENCE.tests, year: RANGE_REFERENCE.year };
       below += share;
     }
     return null;
+  }
+
+  /**
+   * The span against this site's own first tests: "below" is the share with a
+   * narrower span, floored to a whole percent so "wider than" never says more
+   * than the counts do. A span past the counts' widest is set against the
+   * widest, which still holds as a lower bound.
+   */
+  function ownStanding(n) {
+    const i = Math.min(n, COUNT_SPAN[1]) - COUNT_SPAN[0];
+    return { n, below: Math.floor(own.below[i] + 1e-9), share: Math.round(own.at[i]), tests: own.n, own: true };
+  }
+
+  /* —— The counts this site's own tests add up to (docs/66 §22) —— */
+
+  /** What a count names when the finder gave no name. */
+  const COUNT_UNCLEAR = "unclear";
+  /** The spans a count may carry, in whole semitones: the worker's SPAN_MIN and SPAN_MAX (a test keeps them equal). */
+  const COUNT_SPAN = [6, 36];
+  /** No share from the counts is shown on fewer results than this: the worker's MIN_RESULTS. */
+  const OWN_MIN_RESULTS = 1000;
+  /** The counts the worker answered, once they rest on OWN_MIN_RESULTS results and add up; null until then. */
+  let own = null;
+
+  /** A result's span in whole semitones, the rounded top note minus the rounded bottom one. */
+  function spanOf(r) {
+    return Math.round(r.band.high) - Math.round(r.band.low);
+  }
+
+  /** The name a measured result is counted under: its first type, or "unclear"; "" for anything else. */
+  function countedName(r) {
+    if (r.status === "unclear") return COUNT_UNCLEAR;
+    const first = r.status === "labelled" && Array.isArray(r.candidates) ? r.candidates[0] : "";
+    return ORDER.includes(first) ? first : "";
+  }
+
+  /**
+   * What one result would add to the counts, {type, span}, or null. Only a test
+   * that named a type, or said it could name none, over a quiet room, with a
+   * span the worker takes. A changing voice never counts (that kind of result
+   * says under 16 or on hormones), nor does a hand pick, a rest day or too
+   * little heard.
+   */
+  function countable(r) {
+    if (!r || r.noisy || !r.band) return null;
+    const type = countedName(r);
+    const span = spanOf(r);
+    if (!type || !Number.isInteger(span) || span < COUNT_SPAN[0] || span > COUNT_SPAN[1]) return null;
+    return { type, span };
+  }
+
+  /**
+   * What a fresh result adds to the counts: its count when it is the singer's
+   * first countable test kept here, null otherwise. `earlier` is this profile's
+   * kept results before it; one that would have counted, sent or not, means
+   * this is not a first test. The counts are of first tests, as the reference
+   * is (first tries), so a singer who retakes ten times is one result, not ten.
+   */
+  function countOf(r, earlier) {
+    const mine = countable(r);
+    if (!mine) return null;
+    return (Array.isArray(earlier) ? earlier : []).some((e) => countable(sanitize(e))) ? null : mine;
+  }
+
+  const isPct = (v) => Number.isFinite(v) && v >= 0 && v <= 100;
+
+  /** Every type's share and "unclear"'s, each a percent and adding up to 100 give or take rounding; else null. */
+  function typeSharesOf(t) {
+    if (!t || typeof t !== "object") return null;
+    const keys = ORDER.concat(COUNT_UNCLEAR);
+    if (!keys.every((k) => isPct(t[k]))) return null;
+    const sum = keys.reduce((a, k) => a + t[k], 0);
+    return Math.abs(sum - 100) <= 1 ? Object.fromEntries(keys.map((k) => [k, t[k]])) : null;
+  }
+
+  /** Narrower and at-this-span shares for every span the counts take, narrower never shrinking; else null. */
+  function spanSharesOf(s) {
+    const len = COUNT_SPAN[1] - COUNT_SPAN[0] + 1;
+    if (!s || s.from !== COUNT_SPAN[0] || !Array.isArray(s.below) || !Array.isArray(s.at)) return null;
+    if (s.below.length !== len || s.at.length !== len || !s.below.every(isPct) || !s.at.every(isPct)) return null;
+    return s.below.every((v, i) => i === 0 || v >= s.below[i - 1]) ? { below: s.below.slice(), at: s.at.slice() } : null;
+  }
+
+  /** The served counts if they rest on enough results and every share reads right; null otherwise. */
+  function sharesOf(served) {
+    if (!served || served.v !== 1 || !Number.isInteger(served.n) || served.n < OWN_MIN_RESULTS) return null;
+    const types = typeSharesOf(served.types);
+    const spans = spanSharesOf(served.spans);
+    return types && spans ? Object.freeze({ n: served.n, types, below: spans.below, at: spans.at }) : null;
+  }
+
+  /** Compare with the served counts from now on; anything else puts the reference back. True when taken. */
+  function shares(served) {
+    own = sharesOf(served);
+    return !!own;
+  }
+
+  /** How often this site's first tests named the result's first type: {type, share, tests}, or null. */
+  function typeShare(r) {
+    if (!own || !r || r.status !== "labelled") return null;
+    const type = countedName(r);
+    return type ? { type, share: own.types[type], tests: own.n } : null;
   }
 
   function shiftNote(r) {
@@ -1123,6 +1232,11 @@
     shiftNote,
     rangeStanding,
     RANGE_REFERENCE,
+    COUNT_SPAN,
+    OWN_MIN_RESULTS,
+    countOf,
+    shares,
+    typeShare,
     keyboard,
     pushHistory
   };

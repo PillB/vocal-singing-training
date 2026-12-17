@@ -17,7 +17,7 @@ function fixture(edit = () => {}) {
   const git = (...args) => execFileSync("git", args, { cwd: repo, encoding: "utf8" });
   git("init", "-q");
   const put = (path, content) => { mkdirSync(join(repo, path, ".."), { recursive: true }); writeFileSync(join(repo, path), content); };
-  const config = 'window.VT_BILLING_CONFIG = {verification:{apiBaseUrl: "https://vocal-studio-entitlements.vocalstudio-pe.workers.dev",required:true},demoUnlockEnabled:false};';
+  const config = 'window.VT_BILLING_CONFIG = {verification:{apiBaseUrl: "https://vocal-studio-entitlements.vocal-studio.workers.dev",required:true},demoUnlockEnabled:false};';
   const manifest = { "js/billing-config.js": { v: "original", sha: createHash("sha256").update(config).digest("hex").slice(0, 16) } };
   put("js/billing-config.js", config);
   put("js/auth-users.generated.js", "window.fixtureGenerated = true;");

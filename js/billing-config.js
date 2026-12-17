@@ -51,7 +51,7 @@
      */
     verification: {
       /** Base URL of the entitlements worker, e.g. https://entitlements.example.workers.dev */
-      apiBaseUrl: "https://vocal-studio-entitlements.vocalstudio-pe.workers.dev",
+      apiBaseUrl: "https://vocal-studio-entitlements.vocal-studio.workers.dev",
       /**
        * Public half of the worker's signing key (ECDSA P-256 / ES256 JWK).
        * Public by design: it only verifies signatures, it cannot make them. The
@@ -60,8 +60,8 @@
       publicKeyJwk: {
         kty: "EC",
         crv: "P-256",
-        x: "G-6nu_L_-Qpf9-0XD94mO9IAs57laAFWkb7kqYu43Hc",
-        y: "RqsjrqxMmiDeX7fbZ90u0s3-hDLIZcENch5L5KP5yyI",
+        x: "6F1CcCj46wTb8QPwx0rsrwFfw7yWLQOUfat5u7lGsg4",
+        y: "ybAIx3F3RzdcTRw17u9or5LNTGFfXG13Vi3m9CiHg48",
         alg: "ES256",
         use: "sig",
         kid: "k1",

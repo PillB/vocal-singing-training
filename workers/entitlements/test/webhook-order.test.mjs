@@ -128,7 +128,7 @@ const writer = new AsyncLocalStorage();
  * a writer on KV is held: the record is not the only one, and a Stripe
  * deletion or a Creem cancellation writes its `ended:` key before the record.
  */
-const LICENSE_KEYS = ["lic:", "paid:", "ended:", "reversed:", "charged:"];
+const LICENSE_KEYS = ["lic:", "paid:", "owed:", "ended:", "reversed:", "charged:"];
 
 function deferred() {
   let resolve;
@@ -350,10 +350,14 @@ const RAILS = {
 
 /**
  * Set the rail up, then deliver its two events: in sequence (newer first), or
- * raced in `arm`'s commit order with the `first` writer reading first.
+ * raced in `arm`'s commit order with the `first` writer reading first. A case
+ * may name its own pair (`older`, `newer`, by the time each happened), and
+ * events delivered one at a time before the race (`earlier`) and once both
+ * are done (`after`).
  */
-async function race(railName, makeEnv, arm, first = "older") {
+async function race(railName, makeEnv, arm, first = "older", { earlier = [], older, newer, after = [] } = {}) {
   const rail = RAILS[railName];
+  const pair = { older: older || rail.older, newer: newer || rail.newer };
   const env = makeEnv();
   for (const event of rail.setUp) {
     const a = await rail.deliver(env, event);
@@ -361,14 +365,22 @@ async function race(railName, makeEnv, arm, first = "older") {
   }
   const before = (await recordFor(env, rail.provider, rail.subscriptionId)).record;
   assert.equal(before && before.status, "active", "set-up leaves an active subscription");
+  for (const event of earlier) {
+    const a = await rail.deliver(env, event);
+    assert.equal(a.status, 200, `an event before the race answered ${a.status} ${JSON.stringify(a.body)}`);
+  }
   let gate = null;
   let answers;
   if (arm === "in sequence") {
-    answers = [await rail.deliver(env, rail.newer), await rail.deliver(env, rail.older)];
+    answers = [await rail.deliver(env, pair.newer), await rail.deliver(env, pair.older)];
   } else {
     gate = installGate(env, arm === "older commits last" ? ["newer", "older"] : ["older", "newer"]);
-    const byLabel = await runWriters(gate, { older: () => rail.deliver(env, rail.older), newer: () => rail.deliver(env, rail.newer) }, first);
+    const byLabel = await runWriters(gate, { older: () => rail.deliver(env, pair.older), newer: () => rail.deliver(env, pair.newer) }, first);
     answers = [byLabel.older, byLabel.newer];
+  }
+  for (const event of after) {
+    const a = await rail.deliver(env, event);
+    assert.equal(a.status, 200, `an event after the race answered ${a.status} ${JSON.stringify(a.body)}`);
   }
   const { id, record } = await recordFor(env, rail.provider, rail.subscriptionId);
   const raw = JSON.parse((await ledgerReader(env).get(`lic:${id}`)) || "null");
@@ -525,27 +537,208 @@ test("race gate: it holds every key store.js keeps per license, and says so when
 // refused, so the unpaid period stayed open. The dunning is now a fact with
 // its own time, kept in any order (store.js `noteDunning`), and a dunning
 // processed after the cancellation it came before ends the period there.
-for (const railName of ["stripe", "creem"]) {
-  test(`${railName}: a subscription cancelled while past due gets no token in any order`, { timeout: DEADLINE }, async () => {
-    for (const arm of ["in sequence", "older commits last", "newer commits last"]) {
-      const { record } = await race(railName, () => createAccountEnv(), arm);
-      assert.equal(record.status, "canceled");
-      assert.equal(isTokenIssuable(record, NOW), false, `${arm}: periodEnd ${record.periodEnd - NOW}s from now`);
-    }
-  });
+//
+// Without the ledger (KV only, VG-121) the two writers each read before the
+// other wrote, and the later write of each key wins. With the cancellation's
+// record written last, the debt was lost with the past due's record; with the
+// past due's written last, the cancellation's `ended:` key, read over it,
+// kept the period the cancellation judged without the debt. Both stayed open
+// until the period ended (Stripe 20 days, Creem 21). The debt now has a key
+// of its own (`owed:`, written only by an update that states one), and a
+// cancelled record is read with the debts in it and judged again by the rule
+// every write applies (store.js `applyCancellationKeys`).
+//
+// Every expected value is the cancellation's own time: Stripe's `ended_at`,
+// Creem's `canceled_at`, both NEW_AT.
+// A debt dated after the cancellation is not one the cancellation ended:
+// Stripe lets an open invoice be retried by hand after a deletion (VG-122),
+// and its failure changes no subscription status. Creem has no such debt to
+// send: it cancels a subscription once its retries run out, and a past-due
+// snapshot dated after the cancellation is not a sequence it produces (on
+// one, in sequence, the cancellation is judged by the past due's status, on
+// `main` too).
+const LATE_FAILURE = { id: "evt_late_failed", type: "invoice.payment_failed", created: NEW_AT + DAY, data: { object: { subscription: "sub_race", customer: "cus_race", billing_reason: "subscription_cycle", lines: { data: [{ period: { end: T0 + 30 * DAY }, price: { id: "price_m" } }] } } } };
+const PAID_UP = {
+  // An older event that says the subscription was paid up, not owing.
+  stripe: { id: "evt_old_active", type: "customer.subscription.updated", created: OLD_AT, data: { object: stripeSub("active") } },
+  creem: creemEvent("cevt_old_active", "subscription.update", OLD_AT, creemSub("active", { updated_at: iso(OLD_AT) }))
+};
+/** The period each rail's set-up paid for, which a paid-up cancellation keeps. */
+const PAID_END = { stripe: T0 + 30 * DAY, creem: T0 + 31 * DAY };
 
-  // Without the ledger (KV only), the two writers each read before the other
-  // wrote: the cancellation's `ended:` key wins what the worker reads, and the
-  // dunning fact lives on the record alone, which that key overrides. A side
-  // key for it, as `paid:` is for a payment, would close it (VG-121).
-  test(`${railName}, KV: a subscription cancelled while past due gets no token in any order`, { timeout: DEADLINE, todo: "VG-121 the dunning fact has no side key, so on KV the race loses it" }, async () => {
-    for (const arm of ["in sequence", "older commits last", "newer commits last"]) {
-      const { record } = await race(railName, () => createTestEnv(), arm);
-      assert.equal(record.status, "canceled");
-      assert.equal(isTokenIssuable(record, NOW), false, `${arm}: periodEnd ${record.periodEnd - NOW}s from now`);
+/** Every arm of a race, each raced one with either writer reading first, with the case's own events. */
+async function eachArm(railName, store, makeEnv, events, check) {
+  for (const arm of ["in sequence", "older commits last", "newer commits last"]) {
+    for (const first of firstReaders(arm)) {
+      const outcome = await race(railName, makeEnv, arm, first, events);
+      const how = `${store}, ${arm === "in sequence" ? arm : `${arm}, ${first} read first`}`;
+      assert.deepEqual(outcome.answers.map((a) => a.status), [200, 200], `both deliveries acknowledged (${how})`);
+      if (arm !== "in sequence") {
+        assertForced(outcome, store, arm);
+      }
+      check(outcome.record, how);
     }
-  });
+  }
 }
+
+for (const railName of ["stripe", "creem"]) {
+  for (const [store, makeEnv] of ENVS) {
+    test(`${railName}, ${store}: a subscription cancelled while past due gets no token in any order`, { timeout: DEADLINE }, async () => {
+      await eachArm(railName, store, makeEnv, {}, (record, how) => {
+        assert.equal(record.status, "canceled", how);
+        assert.equal(record.periodEnd, NEW_AT, `the unpaid period ends at the cancellation (${how})`);
+        assert.equal(isTokenIssuable(record, NOW), false, how);
+      });
+    });
+
+    // Controls: what the re-judged read must leave alone. A paid-up
+    // subscription keeps the period it paid for, and on Stripe so does one
+    // whose debt came after the cancellation, though a debt is then on the
+    // record and in `owed:` (a read that judged at any time but the
+    // cancellation's, or re-judged with no debt, ends it).
+    const controls = [["an older event saying paid up", PAID_UP[railName], undefined]];
+    if (railName === "stripe") {
+      controls.push(["a debt dated a day after it", RAILS.stripe.newer, LATE_FAILURE]);
+    }
+    for (const [what, older, newer] of controls) {
+      test(`${railName}, ${store}: CONTROL, a cancellation raced with ${what} keeps the paid period in any order`, { timeout: DEADLINE }, async () => {
+        await eachArm(railName, store, makeEnv, { older, newer }, (record, how) => {
+          assert.equal(record.status, "canceled", how);
+          assert.equal(record.periodEnd, PAID_END[railName], `the paid period stays (${how})`);
+          assert.equal(isTokenIssuable(record, NOW), true, how);
+        });
+      });
+    }
+  }
+}
+
+// Every other kind of debt each rail states (store.js `noteDunning`), raced
+// the same way: on KV alone the same arms kept the unpaid period on `main`,
+// every raced arm of every kind (Stripe 20 days, Creem 21).
+const OTHER_DEBTS = {
+  stripe: {
+    "an unpaid subscription": { id: "evt_old_unpaid", type: "customer.subscription.updated", created: OLD_AT, data: { object: stripeSub("unpaid") } },
+    "a paused subscription": { id: "evt_old_paused", type: "customer.subscription.updated", created: OLD_AT, data: { object: stripeSub("paused") } },
+    "a renewal's failed invoice": { id: "evt_old_failed", type: "invoice.payment_failed", created: OLD_AT, data: { object: { subscription: "sub_race", customer: "cus_race", billing_reason: "subscription_cycle", lines: { data: [{ period: { end: T0 + 30 * DAY }, price: { id: "price_m" } }] } } } }
+  },
+  creem: {
+    "subscription.past_due": creemEvent("cevt_old_pd", "subscription.past_due", OLD_AT, creemSub("past_due", { updated_at: iso(OLD_AT) })),
+    "subscription.unpaid": creemEvent("cevt_old_unpaid", "subscription.unpaid", OLD_AT, creemSub("unpaid", { updated_at: iso(OLD_AT) })),
+    "subscription.paused": creemEvent("cevt_old_paused", "subscription.paused", OLD_AT, creemSub("paused", { updated_at: iso(OLD_AT) }))
+  }
+};
+for (const railName of ["stripe", "creem"]) {
+  for (const [kind, older] of Object.entries(OTHER_DEBTS[railName])) {
+    for (const [store, makeEnv] of ENVS) {
+      test(`${railName}, ${store}: ${kind} raced with its cancellation, which ends the unpaid period there in any order`, { timeout: DEADLINE }, async () => {
+        await eachArm(railName, store, makeEnv, { older }, (record, how) => {
+          assert.equal(record.status, "canceled", how);
+          assert.equal(record.periodEnd, NEW_AT, `the unpaid period ends at the cancellation (${how})`);
+          assert.equal(isTokenIssuable(record, NOW), false, how);
+        });
+      });
+    }
+  }
+}
+
+// A payment's write must not carry the debt key: a payment made before the
+// debt (here a plan change's invoice paid at T0 + 50, processed late) raced
+// with the past due. KV shows a write at other edge locations up to about a
+// minute later, so the payment's writer can read `owed:` as it stood before
+// the debt was written however late it reads it (modelled here: its reads of
+// `owed:` are answered as of when its delivery began). A payment that
+// rewrote the key from that read would erase the debt from both copies once
+// it committed last, and the cancellation processed next keeps the unpaid
+// period. Only an update that states a debt writes the key.
+/**
+ * Answer the `label` writer's reads of keys starting with `prefix` as they
+ * stood when that writer made its first read of anything.
+ */
+function staleReadsFor(env, label, prefix) {
+  const kv = env.ENTITLEMENTS;
+  const history = new Map();
+  let writes = 0;
+  let asOf = null;
+  ["put", "delete"].forEach((method) => {
+    const write = kv[method].bind(kv);
+    kv[method] = async (key, ...rest) => {
+      const done = await write(key, ...rest);
+      writes += 1;
+      if (String(key).startsWith(prefix)) {
+        history.set(key, [...(history.get(key) || []), { at: writes, value: method === "put" ? rest[0] : null }]);
+      }
+      return done;
+    };
+  });
+  const get = kv.get.bind(kv);
+  kv.get = async (key, ...rest) => {
+    if (writer.getStore() !== label) {
+      return get(key, ...rest);
+    }
+    asOf = asOf === null ? writes : asOf;
+    if (!String(key).startsWith(prefix)) {
+      return get(key, ...rest);
+    }
+    const then = (history.get(key) || []).filter((w) => w.at <= asOf).pop();
+    return then ? then.value : null;
+  };
+  return env;
+}
+
+test("stale reads: the named writer reads a key as it stood when it began, the others as it is", { timeout: DEADLINE }, async () => {
+  const env = staleReadsFor(createTestEnv(), "older", "owed:");
+  const kv = env.ENTITLEMENTS;
+  await kv.put("owed:L", "before");
+  const seen = {};
+  await writer.run("older", async () => {
+    await kv.get("lic:L");
+    await writer.run("newer", () => kv.put("owed:L", "after"));
+    seen.older = await kv.get("owed:L");
+    seen.olderOther = await kv.get("lic:L");
+  });
+  seen.newer = await writer.run("newer", () => kv.get("owed:L"));
+  assert.equal(seen.older, "before", "the older writer, which began before the write, does not see it");
+  assert.equal(seen.newer, "after", "control: another writer sees the write");
+  assert.equal(seen.olderOther, null, "keys outside the prefix are read as they are");
+});
+
+test("stripe, KV: a payment made before the debt, raced with it, does not erase it, so a cancellation after both keeps none of the unpaid period", { timeout: DEADLINE }, async () => {
+  const olderPayment = { id: "evt_old_paid", type: "invoice.paid", created: T0 + 50, data: { object: { subscription: "sub_race", customer: "cus_race", payment_intent: "pi_0", billing_reason: "subscription_update", lines: { data: [{ period: { end: T0 + 30 * DAY }, price: { id: "price_m" } }] } } } };
+  await eachArm("stripe", "KV", () => staleReadsFor(createTestEnv(), "older", "owed:"), { older: olderPayment, newer: RAILS.stripe.older, after: [RAILS.stripe.newer] }, (record, how) => {
+    assert.equal(record.status, "canceled", how);
+    assert.equal(record.periodEnd, NEW_AT, `the unpaid period ends at the cancellation (${how})`);
+  });
+});
+
+// VG-162, found by the red team of VG-121: the mirror of the race above. A
+// subscription that owed (past due at OLD_AT, processed alone) and was then
+// back to active (OLD_AT + 50) was paid up when it was cancelled (NEW_AT), so
+// in the provider's order it keeps the period it paid for. On D1 it does,
+// in either commit order (`restoreRecoveredPeriod` when the deletion commits
+// first). On KV alone the return to active is lost to the race as the debt
+// was: with the deletion's record written last it was never seen, and with
+// the active one's written last the deletion's `ended:` key ends the period
+// it judged owing, which nothing on a read gives back. The debt's key cannot
+// carry it: a return to active that rewrote `owed:` from what it read would
+// erase a debt processed at the same moment. Pinned as `todo`, on `main` the
+// same in every raced arm.
+const BACK_TO_ACTIVE = {
+  stripe: { earlier: [RAILS.stripe.older], older: { id: "evt_back_active", type: "customer.subscription.updated", created: OLD_AT + 50, data: { object: stripeSub("active") } } },
+  creem: { earlier: [RAILS.creem.older], older: creemEvent("cevt_back_active", "subscription.active", OLD_AT + 50, creemSub("active", { updated_at: iso(OLD_AT + 50) })) }
+};
+for (const railName of ["stripe", "creem"]) {
+  for (const [store, makeEnv] of ENVS) {
+    const todo = store === "KV" ? "VG-162 on KV alone a return to active raced with its cancellation is lost, and the paid period with it" : false;
+    test(`${railName}, ${store}: a subscription back to active before its cancellation keeps the paid period in any order`, { timeout: DEADLINE, todo }, async () => {
+      await eachArm(railName, store, makeEnv, BACK_TO_ACTIVE[railName], (record, how) => {
+        assert.equal(record.status, "canceled", how);
+        assert.equal(record.periodEnd, PAID_END[railName], `the paid period stays (${how})`);
+        assert.equal(isTokenIssuable(record, NOW), true, how);
+      });
+    });
+  }
+}
+
 
 // ------------------------------------------- refunds stay off the clock
 

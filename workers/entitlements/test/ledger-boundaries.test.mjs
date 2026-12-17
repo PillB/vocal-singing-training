@@ -228,10 +228,11 @@ test("a key written without being read is not validated, so another writer chang
   assert.equal(await ledgerReader(env).get("lic:L"), "mine", "the later commit wins, which is a valid serial order");
 });
 
-test("a license's five keys are read in one query, in a transaction and in the read-only view", async () => {
-  // store.js reads these together for every webhook and every claim; five
-  // round trips instead of one cost latency and D1 rows read.
-  const family = ["lic:", "paid:", "ended:", "reversed:", "charged:"];
+test("a license's six keys are read in one query, in a transaction and in the read-only view", async () => {
+  // store.js reads these together for every webhook and every claim; six
+  // round trips instead of one cost latency and D1 rows read. `owed:` joined
+  // them for VG-121.
+  const family = ["lic:", "paid:", "owed:", "ended:", "reversed:", "charged:"];
   const env = createAccountEnv();
   const db = env.DB;
   const prepare = db.prepare.bind(db);

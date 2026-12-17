@@ -61,7 +61,7 @@ export const LEDGER_BACKOFF_CAP_MS = 400;
 export const LEDGER_VALIDATE_CHUNK = 40;
 
 /** The prefixes store.js keeps a license's own keys under (see its header). */
-const LICENSE_FAMILY = ["lic:", "paid:", "ended:", "reversed:", "charged:"];
+const LICENSE_FAMILY = ["lic:", "paid:", "owed:", "ended:", "reversed:", "charged:"];
 
 /** Thrown when a unit of work kept conflicting with other writers. */
 export class LedgerConflictError extends Error {

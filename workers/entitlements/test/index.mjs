@@ -124,6 +124,10 @@ import "./rt2-creem-reversal.test.mjs";
 // on all three rails on D1 and on KV, and the two clocks the stale check was
 // handed wrong (a refund's; a Mercado Pago charge's last edit). 2026-11-25.
 import "./webhook-order.test.mjs";
+// The debt's own key beside the record on KV, so the race cannot lose the
+// debt a cancellation is judged by (VG-121): who writes it, what it keeps,
+// what a read takes from it, and the cut a late debt leaves in what is stored.
+import "./owed-key.test.mjs";
 
 // A Creem event resent by hand from the dashboard carries a new id and a new
 // created_at and the object it sent the first time: dated by the object's own

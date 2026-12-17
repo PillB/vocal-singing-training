@@ -88,7 +88,7 @@ import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
 
 import { handleRequest } from "../src/index.js";
-import { ledgerReader } from "../src/ledger.js";
+import { ledgerEnabled, ledgerReader } from "../src/ledger.js";
 import { hmacSha256Hex } from "../src/license.js";
 import { getEntitlement, getLicenseIdForSubscription } from "../src/store.js";
 import { createAccountEnv, createTestEnv } from "./fixtures.mjs";
@@ -145,6 +145,15 @@ async function licenseAnswer(env, provider, subscriptionId) {
   assert.ok(id, `a license exists for ${subscriptionId}`);
   const record = await getEntitlement(store, id);
   const res = await answer(await handleRequest(post("/v1/license", JSON.stringify({ licenseId: id }), {}), env));
+  // Since VG-121 a read judges a cancelled record again, so the answer alone
+  // no longer shows a write that left its cut or its restore undone. On D1
+  // every writer saw every fact, so the stored record must hold the period
+  // the worker answers: it is what a worker rolled back to code before that
+  // read serves, and what an operator reads in D1.
+  if (ledgerEnabled(env)) {
+    const stored = JSON.parse(await store.get(`lic:${id}`));
+    assert.equal(stored.periodEnd, record.periodEnd, `on D1 the stored record holds the period answered (stored ${stored.periodEnd - NOW}s, read ${record.periodEnd - NOW}s from now)`);
+  }
   return { status: res.status, reason: res.body.reason, token: res.body.token, record };
 }
 

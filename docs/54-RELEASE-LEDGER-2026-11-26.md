@@ -3169,6 +3169,15 @@ month to the train. `persist-credentials: false` means a future step that pushes
 but a real chunked upload to a deployed worker was not sent (it would be an attack on production). The CI changes
 run for the first time on this PR's own CI.
 
+**Group 11's gate (2026-12-17, job 154106607140).** node-mutation (ops) lost its runner at BC1. Under BC1 the reader
+accepts the 2 MiB body, and BS1's `assert.deepEqual` on the whole result made node:assert/strict build a diff of the
+Uint8Array (16 KB takes 2.2 GB RSS; 2 MiB exhausts the machine). Locally BC1 counted as killed only because the process
+was OOM-killed, so the kill was a crash, not a red assertion: the mutation check did not catch it, because any non-zero
+exit reads as killed. Fix: every refusal check compares `verdict(result)`, which is `{ok, reason, size}`, never the bytes.
+Re-measured each BC and AHM mutant alone: all fail with an AssertionError (BC5 with the stream's own error), and the
+peak RSS of any run is 90 MB. Shared path: any deepEqual whose actual value can become a large buffer under a mutant.
+None of the other worker tests compares bodies of more than a few KB.
+
 **Retrospective.** Root cause of 1: each reader was written to the same "check the header, then buffer" shape,
 copied five times (six with #122), and the earlier oversized-body tests all sent a Content-Length. Root cause of 2 to 4:
 workflow defaults (tags, persisted tokens, workflow-level permissions) were never questioned because no test read

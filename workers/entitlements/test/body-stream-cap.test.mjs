@@ -110,6 +110,17 @@ function attackSize(cap) {
  * reader asked for, so the bound is the cap plus two chunks. A drained stream
  * is at least eight times the cap, so the margin cannot hide one.
  */
+/**
+ * A reader's answer reduced to its verdict. Under a mutant a refusal can come back as an accepted body of
+ * megabytes, and node:assert/strict's diff of a large Uint8Array or string takes gigabytes (group 11's gate:
+ * BC1 killed the runner, not the assertion). Comparing the verdict and the size keeps the failure readable
+ * and the memory bounded.
+ */
+function verdict(result) {
+  const size = result.bytes ? result.bytes.byteLength : typeof result.text === "string" ? result.text.length : undefined;
+  return { ok: result.ok, reason: result.reason, ...(size === undefined ? {} : { size }) };
+}
+
 function assertStoppedEarly(meter, cap, label) {
   const bound = cap + 2 * CHUNK;
   assert.ok(
@@ -122,7 +133,7 @@ function assertStoppedEarly(meter, cap, label) {
 test("BS1 readCappedBytes stops at the cap and cancels; under the cap it returns the exact bytes", async () => {
   const { stream, meter } = meteredStream(attackSize(1000));
   const over = await readCappedBytes(streamed("/x", stream), 1000);
-  assert.deepEqual(over, { ok: false, reason: "body_too_large" });
+  assert.deepEqual(verdict(over), { ok: false, reason: "body_too_large" });
   assertStoppedEarly(meter, 1000, "readCappedBytes");
 
   // Boundary: exactly the cap is accepted, one byte more is not.
@@ -130,7 +141,7 @@ test("BS1 readCappedBytes stops at the cap and cancels; under the cap it returns
   assert.equal(exact.ok, true);
   assert.equal(exact.bytes.byteLength, 1000);
   const oneMore = await readCappedBytes(streamed("/x", meteredStream(1001).stream), 1000);
-  assert.deepEqual(oneMore, { ok: false, reason: "body_too_large" });
+  assert.deepEqual(verdict(oneMore), { ok: false, reason: "body_too_large" });
 
   // Multi-byte text split across chunks comes back intact.
   const text = '{"nombre":"Ñandú 🎤"}';
@@ -140,7 +151,7 @@ test("BS1 readCappedBytes stops at the cap and cancels; under the cap it returns
 
   // A declared length over the cap is still refused before any read.
   const declared = new Request(`${BASE}/x`, { method: "POST", body: "{}", headers: { "content-length": "5000" } });
-  assert.deepEqual(await readCappedBytes(declared, 1000), { ok: false, reason: "body_too_large" });
+  assert.deepEqual(verdict(await readCappedBytes(declared, 1000)), { ok: false, reason: "body_too_large" });
 
   // No body at all is an empty body.
   const empty = await readCappedBytes(new Request(`${BASE}/x`, { method: "POST" }), 1000);
@@ -156,16 +167,16 @@ test("BS2 a stream that errors midway is bad_request, never a thrown 500", async
       else controller.error(new Error("client went away"));
     }
   });
-  assert.deepEqual(await readCappedBytes(streamed("/x", broken), 1000), { ok: false, reason: "bad_request" });
+  assert.deepEqual(verdict(await readCappedBytes(streamed("/x", broken), 1000)), { ok: false, reason: "bad_request" });
 });
 
 test("BS3 readRawBody (webhooks, /v1/claim) and readJsonBody (account routes) stop a chunked body at their cap", async () => {
   const raw = meteredStream(attackSize(MAX_BODY_BYTES));
-  assert.deepEqual(await readRawBody(streamed("/v1/claim", raw.stream)), { ok: false, reason: "body_too_large" });
+  assert.deepEqual(verdict(await readRawBody(streamed("/v1/claim", raw.stream))), { ok: false, reason: "body_too_large" });
   assertStoppedEarly(raw.meter, MAX_BODY_BYTES, "readRawBody");
 
   const api = meteredStream(attackSize(MAX_API_BODY_BYTES));
-  assert.deepEqual(await readJsonBody(streamed("/v1/me", api.stream)), { ok: false, reason: "body_too_large" });
+  assert.deepEqual(verdict(await readJsonBody(streamed("/v1/me", api.stream))), { ok: false, reason: "body_too_large" });
   assertStoppedEarly(api.meter, MAX_API_BODY_BYTES, "readJsonBody");
 
   // Positive controls: the same readers take a small streamed body whole.

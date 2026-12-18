@@ -3134,7 +3134,10 @@ export const MUTANTS = {
     ["SY199 the own-copy reading of this browser's ledger stamps its rows as an outside copy's: a lapsed Pro learner's rows read free on a sync that came first (QA-99 round 6, M2)", "js/practice-days.js", "    stampLegacy(bag, today);\n    return bag;", "    return clean(value);", "sync-upgrade-order"],
     // Group 5 brought the pitch checks into the bag (mergeChecks); merged here they became part of the join laws.
     ["SY200 of two copies of one pitch check, the local one is kept whatever it holds: the account keeps one version and this browser another, for ever (QA-99, group 5 merge)", "js/sync.js", "      if (c && (!had || canonical(c) > canonical(had))) byId.set(c.id, c);", "      if (c && !had) byId.set(c.id, c);", "sync-join-laws", "pitch checks"],
-    ["SY201 pitch checks of one moment keep the order the copies came in: the phone and the laptop list them differently, and a cap cuts a different one on each (QA-99, group 5 merge)", "js/sync.js", "ms(y.at) - ms(x.at) || (x.id < y.id ? -1 : x.id > y.id ? 1 : 0)", "ms(y.at) - ms(x.at)", "sync-join-laws", "pitch checks"]
+    ["SY201 pitch checks of one moment keep the order the copies came in: the phone and the laptop list them differently, and a cap cuts a different one on each (QA-99, group 5 merge)", "js/sync.js", "ms(y.at) - ms(x.at) || (x.id < y.id ? -1 : x.id > y.id ? 1 : 0)", "ms(y.at) - ms(x.at)", "sync-join-laws", "pitch checks"],
+    // Nightly ledger section 29: the 401 tests now wait for what the page has sent, not for what has reached the
+    // route. A 401 that reads a list again must still be seen after that wait, never taken for part of the follow.
+    ["SY202 a 401 for the last admin's request reads the new admin's holders list again (nightly ledger 29, UX-2)", "js/admin.js", "    if (sent && now && now !== sent) return t(\"sentBefore\");\n", "    if (sent && now && now !== sent) {\n      loadHolders();\n      return t(\"sentBefore\");\n    }\n", "admin-follow.spec.js"],
   ].map(([name, file, from, to, test, grep]) => ({
     name,
     file,

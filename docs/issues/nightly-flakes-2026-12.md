@@ -1243,6 +1243,61 @@ the other 87 tests of the shard green: the failure is not one runner's.
 - Simulated drift: a runner of any speed reads the same two numbers in the call. An engine that one day moves the
   page within a smooth scroll's call would turn this test red, saying "in the call", not pass.
 
+### 29. The admin page's own reads, logged after the test's mark (2026-12-17)
+
+Group 16's gate (run 50170428948, PR #147 at 4e51a2b4) went red in mutation (syncing), job 154716863496, on the
+baseline before any mutant: tests/admin-follow.spec.js:191 (UX-2), "nothing is asked again as Bruno", expected
+`GET /v1/auth/methods?sentinel=1`, received `GET /v1/admin/grants?limit=25&state=active`. The PR touches neither
+the spec nor js/admin.js.
+
+- Root cause, read from the job's trace (artifact mutation-failures-syncing), not guessed:
+  - The test waits until the admin page has followed Bruno, marks where "after" begins, releases Ana's held
+    clean-up (401) and sends a request of its own. The first admin request logged after the mark must be that one.
+  - Its wait before the mark read the route's log: "no request logged and still unanswered". A request the page has
+    sent but the route has not seen yet is not in the log, so the wait passed over it.
+  - In the trace, Bruno's boot drew his gate and sent its reads at once (health twice, reports, grants, layouts,
+    complaints, all started between 1379 and 1386 ms). Health and reports reached the route by 1424 ms; grants,
+    layouts and complaints only at about 1601 ms, after the mark (about 1462 ms) and the 401 (1472 ms), and before
+    the test's own request (1706 ms). The page was not drawn again (the gates list stayed empty) and nothing on the
+    401 path reads the holders: the reads were the follow's own, late.
+  - Locally they reached the route 36 to 250 ms before the mark (60 runs, idle and under six busy loops): one more
+    slow step on the runner was enough.
+- Fix (test only; js/admin.js is unchanged):
+  - The page keeps its own list of the requests it has sent to the worker and not had answered (`window.__asking`,
+    an init script around `fetch`). A request is on it from the moment the page sends it. The test waits until that
+    list holds nothing but the held clean-up before it marks.
+  - After its own request, it waits until the list is empty again, and then asserts that everything the admin page
+    sent after the mark is that one request, not only that it came first. A sign-out or a read sent after the
+    sentinel would have passed the old check.
+  - Every run now meets the order the runner met by chance: what the page asks as Bruno after the two reads that
+    draw his gate reaches the route only once the test has marked, or 600 ms late if the test waits for it
+    (`LATE_MS`). This costs up to 600 ms per test, as section "Trade-offs recorded" accepts for the admin
+    reproduction's held request.
+- Tests:
+  - The fixed spec: 90 of 90 idle and 90 of 90 under six busy loops (9 tests, 10 repeats, 4 workers).
+  - The old wait put back, with the late arrival: UX-2 red 8 of 8, received the four late reads (reports, layouts,
+    grants, complaints). The not-an-admin test stays green: Bruno draws no tools there, so nothing reads late.
+  - New mutant SY202, a 401 for the last admin's request that reads the holders list again: killed, both 401
+    tests red 8 of 8 with the grants read in the list. A wait that took the follow's reads as settled by time or by
+    counting the log could also take this one for part of the follow; this one cannot.
+  - Every syncing mutant judged by this spec (SY72, SY73, SY84, SY86, SY107, SY108, SY109, SY202): killed.
+  - Lint (complexity, waits) and the Node tests (1976 of 1976) pass.
+- Rejected:
+  - Waiting for the boot's known reads by name (grants, reports and so on). It names today's loaders; a section
+    added to the page tomorrow brings the race back, and the page's own list needs no names.
+  - Waiting for a quiet log (no new request for some ms). A guess at a runner's speed, which is what failed here.
+  - Playwright's `request` event. With routing on, Playwright 1.61 emits it only once Chromium has paused the request
+    for the route (it pairs `requestWillBeSent` with `Fetch.requestPaused`), so it is as late as the log.
+  - A re-run. The job checked nothing on this PR; a re-run would only hide the race.
+- Trade-off: the page's list sees requests made through `fetch` only. Every request this page makes to the worker
+  goes through `VTAccount.request`, which uses `fetch`; the route's log still catches any other kind after the mark.
+  A load the page started on a timer after its gate would not be on the list yet when the test marks.
+- Shared paths: tests/admin-follow.spec.js (the two 401 tests share the helpers; the other tests' routes gain a
+  hook they do not use and the list they do not read) and the syncing set in qa/mutate.mjs.
+- Simulated drift: a slower runner moves the late reads further from the mark; the test still waits for them,
+  because it reads the page and not the clock. A new loader on the admin page is on the page's list as soon as it is
+  sent, with no change to the test.
+
 ## Proofs on main after #80 landed (2026-12-15)
 
 | Proof | Evidence | State |

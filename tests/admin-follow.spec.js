@@ -19,6 +19,14 @@
  * still waiting (its /v1/me, its probe of an admin route, or the sign-in methods), and whichever finished last drew
  * the gate: the last admin's tools and gift codes under the newcomer's address, or a sign-in gate (or "the server
  * did not answer") while the newcomer is signed in. Mutants SY107 to SY109.
+ *
+ * The 401 tests judge what the page asks after the refusal, so they first wait until the page has had an answer to
+ * everything it asked as it followed the new session. The route's log could not tell them that: a request the page
+ * has sent reaches the route some time later, and on a slow runner (run 50170428948) three of the newcomer's list
+ * reads reached it after the test had marked where "after" begins. The page now keeps its own list of the requests
+ * it has sent and not had answered, and the newcomer's reads after his gate always reach the route late here
+ * (LATE_MS), so every run meets that order. Mutant SY202 (a 401 that reads the list again) is the wrong behaviour
+ * the wait must not hide.
  */
 const { test, expect } = require("@playwright/test");
 const path = require("path");
@@ -32,9 +40,15 @@ const API = "https://entitlements.test";
 const REPO = path.join(__dirname, "..");
 /** What admin.js says for a request that went out with the session the page held before it followed another tab. */
 const SENT_BEFORE = "No se hizo: se envió con la sesión anterior, que ya se cerró. Vuelve a intentarlo.";
-/** A request the test sends from the admin page after the 401, so the page's own next request can be told apart. */
+/** A request the test sends from the admin page after the 401, so what the page itself sends after it can be told apart. */
 const SENTINEL = "/v1/auth/methods";
 const SENTINEL_QUERY = "?sentinel=1";
+/**
+ * How late the newcomer's reads after his gate reach the route. Longer than the test takes from seeing the gate to
+ * marking where "after" begins (36 to 250 ms measured, idle and under six busy loops), so a wait that reads only the
+ * route's log marks too early on every run, not on a slow runner's.
+ */
+const LATE_MS = 600;
 
 async function localWorker(admins = "ana@example.com") {
   const { createLocalWorker } = await import(pathToFileURL(path.join(REPO, "qa", "admin", "local-worker.mjs")).href);
@@ -42,7 +56,30 @@ async function localWorker(admins = "ana@example.com") {
 }
 
 /**
- * Route a page to the worker; `hooks.before(entry)` may return a promise to wait on before the worker answers, and
+ * In the page, before its own scripts: the path of every request the page has sent to the worker and not yet had
+ * an answer to, in `window.__asking`. A request is on it from the moment the page sends it, which is earlier than
+ * the route sees it.
+ * @param {string} api The worker's origin.
+ */
+function keepAsking(api) {
+  window.__asking = [];
+  const send = window.fetch;
+  window.fetch = function (input, init) {
+    const call = send.call(window, input, init);
+    const url = String((input && input.url) || input);
+    if (url.startsWith(api)) {
+      const asked = new URL(url).pathname;
+      window.__asking.push(asked);
+      const answered = () => window.__asking.splice(window.__asking.indexOf(asked), 1);
+      call.then(answered, answered);
+    }
+    return call;
+  };
+}
+
+/**
+ * Route a page to the worker; `hooks.arrive(entry)` may return a promise to wait on before the request is logged (a
+ * request that reaches the route late), `hooks.before(entry)` one to wait on before the worker answers, and
  * `hooks.after(entry)` one to wait on after it has answered (`entry.answered`), before the page has the answer.
  */
 async function wire(page, worker, rec, log, hooks) {
@@ -75,6 +112,7 @@ async function wire(page, worker, rec, log, hooks) {
     },
     { rec }
   );
+  await page.addInitScript(keepAsking, API);
   await page.route("https://accounts.google.com/**", (route) => route.abort("failed"));
   await page.route(`${API}/**`, async (route) => {
     const request = route.request();
@@ -89,6 +127,8 @@ async function wire(page, worker, rec, log, hooks) {
       query: url.search,
       token: (headers.authorization || "").replace(/^Bearer /, "")
     };
+    const arriving = hooks.arrive && hooks.arrive(entry);
+    if (arriving) await arriving;
     log.push(entry);
     const wait = hooks.before && hooks.before(entry);
     if (wait) await wait;
@@ -115,7 +155,8 @@ async function wire(page, worker, rec, log, hooks) {
 
 /**
  * The admin page with Ana signed in, and a second admin page where the other tab's sign-out and sign-in are made.
- * Ana's clean-up (sweep) is held on its way until `releaseSweep()`.
+ * Ana's clean-up (sweep) is held on its way until `held.releaseSweep()`; `held.marked()` says the test has marked where
+ * "after" begins.
  */
 async function anaSweepsWhileBrunoSignsIn(context, admins) {
   const worker = await localWorker(admins);
@@ -127,7 +168,19 @@ async function anaSweepsWhileBrunoSignsIn(context, admins) {
   const sweepReached = new Promise((r) => (sweepHeld = r));
 
   const admin = await context.newPage();
-  const hold = { name: "admin", before: (e) => (e.path === "/v1/admin/sweep" ? (sweepHeld(e), sweepGate) : null) };
+  // Bruno's two reads that draw his gate (who he is, then whether he may use the tools) reach the route at once.
+  // What the page asks as him after that reaches it once the test has marked where "after" begins, or LATE_MS
+  // late if the test waits for it: the order run 50170428948 met by chance.
+  let brunoToken = null;
+  let marked;
+  const atMark = new Promise((r) => (marked = r));
+  const drawsGate = new Set(["/v1/me", "/v1/admin/gift-codes"]);
+  const late = () => Promise.race([atMark, new Promise((r) => setTimeout(r, LATE_MS))]);
+  const hold = {
+    name: "admin",
+    arrive: (e) => (e.token && e.token === brunoToken && !drawsGate.has(e.path) ? late() : null),
+    before: (e) => (e.path === "/v1/admin/sweep" ? (sweepHeld(e), sweepGate) : null)
+  };
   await wire(admin, worker, { token: ana.token, expiresAt: ana.expiresAt }, log, hold);
   await admin.goto(`${BASE}/admin.html`, { waitUntil: "domcontentloaded" });
   await expect(admin.locator("body"), "control: Ana is the admin").toHaveAttribute("data-gate", "admin", { timeout: 15000 });
@@ -145,41 +198,47 @@ async function anaSweepsWhileBrunoSignsIn(context, admins) {
   // In the other tab Ana signs out everywhere, and Bruno signs in.
   await app.evaluate(() => window.VTAccount.signOut({ everywhere: true }));
   const bruno = await worker.signIn("bruno@example.com", { displayName: "Bruno" });
+  brunoToken = bruno.token;
   await app.evaluate((rec) => localStorage.setItem("vt_account_session_v1", JSON.stringify(rec)), { token: bruno.token, expiresAt: bruno.expiresAt });
-  return { worker, log, admin, app, bruno, releaseSweep };
+  return { worker, log, admin, app, bruno, held: { releaseSweep, marked } };
 }
 
 /**
- * Release Ana's held clean-up and wait until the admin page has written what it makes of the 401; then send one
- * request from the page and return the admin page's first request after the 401. A page that signs out sends
- * POST /v1/auth/logout first, one that draws itself again GET /v1/me; a page that only reports sends nothing, and
- * the sentinel comes first.
+ * Wait until the admin page has had an answer to everything it asked but Ana's held clean-up, mark where "after"
+ * begins, release the clean-up and wait until the page has written what it makes of the 401. Then send one request
+ * from the page, wait until the page has had every answer it asked for, and return every request the admin page sent
+ * after the mark. A page that signs out sends POST /v1/auth/logout, one that draws itself again GET /v1/me, one that
+ * reads a list again that list; a page that only reports sends nothing, and the sentinel is all there is.
  */
-async function answeredAfterRefusal(admin, log, releaseSweep) {
-  // Whatever the page asked for as it followed the new session has been answered first.
-  await expect.poll(() => log.filter((e) => e.tab === "admin" && e.path !== "/v1/admin/sweep" && e.status === undefined).length).toBe(0);
+async function answeredAfterRefusal(admin, log, held) {
+  // The page's own list, not the route's log: a request is on the list from the moment the page sends it, and in
+  // the log only once it reaches the route, which a slow runner may let happen after the mark.
+  const asking = () => admin.evaluate(() => window.__asking.filter((p) => p !== "/v1/admin/sweep"));
+  await expect.poll(asking, { message: "the page has had every answer it asked for as it followed the new session", timeout: 10000 }).toEqual([]);
   await admin.evaluate(() => {
     window.__said = [];
   });
   const mark = log.length;
-  releaseSweep();
+  held.marked();
+  held.releaseSweep();
   await expect.poll(() => log.some((e) => e.path === "/v1/admin/sweep" && e.status === 401), { message: "control: Ana's request was refused" }).toBe(true);
   await expect.poll(() => admin.evaluate(() => window.__said.length), { message: "the page has reported the answer" }).toBeGreaterThan(0);
   const said = (await admin.evaluate(() => window.__said))[0];
   await admin.evaluate((p) => window.VTAccount.request("GET", p, null, { auth: false }), SENTINEL + SENTINEL_QUERY);
-  const next = log.slice(mark).find((e) => e.tab === "admin");
-  return { said, next: next && `${next.method} ${next.path}${next.query}` };
+  await expect.poll(() => admin.evaluate(() => window.__asking), { message: "the page has had every answer it asked for after the 401", timeout: 10000 }).toEqual([]);
+  const asked = log.slice(mark).filter((e) => e.tab === "admin");
+  return { said, asked: asked.map((e) => `${e.method} ${e.path}${e.query}`) };
 }
 
 test("a 401 for the session the admin page used to hold leaves the one another tab has since signed in", async ({ context }) => {
-  const { worker, log, admin, app, bruno, releaseSweep } = await anaSweepsWhileBrunoSignsIn(context);
+  const { worker, log, admin, app, bruno, held } = await anaSweepsWhileBrunoSignsIn(context);
 
   // The admin page follows Bruno, who is not an admin: it says so, rather than Ana's tools.
   await expect(admin.locator("body"), "the admin page follows the new session").toHaveAttribute("data-gate", "notAdmin", { timeout: 10000 });
 
   // Ana's held request now comes back 401.
-  const { said, next } = await answeredAfterRefusal(admin, log, releaseSweep);
-  expect(next, "the page's next request is the test's own: no sign-out, nothing asked again").toBe(`GET ${SENTINEL}${SENTINEL_QUERY}`);
+  const { said, asked } = await answeredAfterRefusal(admin, log, held);
+  expect(asked, "the page's only request after the 401 is the test's own: no sign-out, nothing asked again").toEqual([`GET ${SENTINEL}${SENTINEL_QUERY}`]);
   expect(said, "the answer is reported as a request sent with the session that left").toBe(SENT_BEFORE);
   expect(log.filter((e) => e.path === "/v1/auth/logout" && e.token === bruno.token), "Bruno's session is not revoked").toEqual([]);
   expect((await worker.call("GET", "/v1/me", { token: bruno.token })).status, "and the worker still knows it").toBe(200);
@@ -189,7 +248,7 @@ test("a 401 for the session the admin page used to hold leaves the one another t
 });
 
 test("a 401 for the last admin's request, after another admin signed in, leaves the new admin's page as it is (UX-2)", async ({ context }) => {
-  const { log, admin, bruno, releaseSweep } = await anaSweepsWhileBrunoSignsIn(context, "ana@example.com,bruno@example.com");
+  const { log, admin, bruno, held } = await anaSweepsWhileBrunoSignsIn(context, "ana@example.com,bruno@example.com");
 
   // Bruno is an admin too: the page follows him and shows his tools.
   await expect(admin.locator("#gate-admin-who"), "the admin page follows Bruno").toHaveText("bruno@example.com", { timeout: 10000 });
@@ -199,10 +258,10 @@ test("a 401 for the last admin's request, after another admin signed in, leaves 
     window.__gates = [];
   });
 
-  const { said, next } = await answeredAfterRefusal(admin, log, releaseSweep);
+  const { said, asked } = await answeredAfterRefusal(admin, log, held);
   expect(said, "Bruno is not told his session ended: Ana's clean-up was not done").toBe(SENT_BEFORE);
   expect(await admin.evaluate(() => window.__gates), "the page is not drawn again: Bruno's forms and lists stay").toEqual([]);
-  expect(next, "nothing is asked again as Bruno").toBe(`GET ${SENTINEL}${SENTINEL_QUERY}`);
+  expect(asked, "nothing is asked again as Bruno: the test's own request is all the page sent after the 401").toEqual([`GET ${SENTINEL}${SENTINEL_QUERY}`]);
   await expect(admin.locator("#gate-admin-who")).toHaveText("bruno@example.com");
   expect(await admin.evaluate(() => window.VTAccount.getSessionToken()), "Bruno is still signed in").toBe(bruno.token);
 });

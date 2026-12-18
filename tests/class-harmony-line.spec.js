@@ -30,10 +30,10 @@
  *   joins the melody is still not counted (the control: the slower clock
  *   lets no wrong singer through); step 1's singing counter tells a
  *   singer to just listen after ~0.6 s of singing, not after 2.4 s; a singer
- *   50 cents sharp with a ±30-cent vibrato (0.4 Hz off the frame rate, so the
- *   frames read it drifting in and out of the band) is never counted in tune
- *   (the phrase is not judged, or judged off), where judging each frame on
- *   its own pitch counted notes in tune; and step 1 left after about 1.2 s
+ *   50 cents sharp with a ±30-cent vibrato (0.25 Hz off the frame rate, so the
+ *   frames read it drifting in and out of the band, resting in it for a whole
+ *   note on every take) is not judged, where judging each frame on its own
+ *   pitch counted notes in tune; and step 1 left after about 1.2 s
  *   has measured the speaker's level (a third of a second and 3 frames), so
  *   its melody in step 3 is the speaker, not a slip, where a 20-frame rule
  *   (4 s at 5 a second) left no level and called it "joined the melody";
@@ -51,7 +51,7 @@ const { test, expect } = require("@playwright/test");
 const path = require("path");
 const { useVoice, playVoice, stopVoice } = require("./helpers/voice");
 const { useFrameRate, frameRateSeen } = require("./helpers/frame-rate");
-const { boot, openExercise, startPractice } = require("./helpers/e2e");
+const { boot, openExercise, startPractice, nextStep } = require("./helpers/e2e");
 
 const EX = "s33-harmony-line";
 const SHOTS = path.join(__dirname, "..", "qa", "screenshots");
@@ -151,11 +151,11 @@ const formValue = (page, name) =>
 
 /** Skip to step 3 of the phrase now in step 1 (Next twice), then wait for its result. */
 async function soloOfNext(page, scored) {
-  const next = page.locator(".mode-harmonyLine [data-cls-next]");
+  const panel = page.locator(".mode-harmonyLine");
   await until(page, () => window.__hlSnap().stage === 0, 10000);
-  await next.click();
+  await nextStep(panel);
   await until(page, () => window.__hlSnap().stage === 1, 3000);
-  await next.click();
+  await nextStep(panel);
   await until(page, () => window.__hlSnap().stage === 2, 3000);
   await page.waitForFunction((n) => window.__hlSnap().phase === "result" && window.__hlSnap().scored === n, scored, { timeout: 20000 });
   return lesson(page);
@@ -254,7 +254,7 @@ test.describe("harmony line lesson (s33)", () => {
     await playVoice(page, "hlMelody");
     await until(page, () => window.__hlSnap().live, 8000);
     // Skip listening; precondition: it really sings the line in the together step
-    await page.locator(".mode-harmonyLine [data-cls-next]").click();
+    await nextStep(page.locator(".mode-harmonyLine"));
     await until(page, () => window.__hlSnap().stage === 1, 3000);
     await page.waitForFunction(
       () => {
@@ -304,7 +304,7 @@ test.describe("harmony line lesson (s33)", () => {
     await until(page, () => window.__hlSnap().stage === 1, 25000);
     const l = await lesson(page);
     expect(l.bleed).toBe(true);
-    await page.locator(".mode-harmonyLine [data-cls-next]").click();
+    await nextStep(page.locator(".mode-harmonyLine"));
     await until(page, () => window.__hlSnap().scored >= 1, 20000);
     const r = await lesson(page);
     expect(r.bleed).toBe(true);
@@ -324,9 +324,9 @@ test.describe("harmony line lesson (s33)", () => {
     await open(page, { lang: "es" });
     await playVoice(page, "hlLine");
     await until(page, () => window.__hlSnap().live, 8000);
-    const next = page.locator(".mode-harmonyLine [data-cls-next]");
-    await next.click();
-    await next.click();
+    const panel = page.locator(".mode-harmonyLine");
+    await nextStep(panel);
+    await nextStep(panel);
     await until(page, () => window.__hlSnap().phase === "result", 20000);
     // Control: the result is in Spanish before the switch
     expect((await lesson(page)).facts[0]).toMatch(/^Tu línea afinada \(aprox\.\)/);
@@ -352,9 +352,9 @@ test.describe("harmony line lesson (s33)", () => {
     await open(page, { lang: "es" });
     await playVoice(page, "hlLine");
     await until(page, () => window.__hlSnap().live, 8000);
-    const next = page.locator(".mode-harmonyLine [data-cls-next]");
-    await next.click();
-    await next.click();
+    const panel = page.locator(".mode-harmonyLine");
+    await nextStep(panel);
+    await nextStep(panel);
     await until(page, () => window.__hlSnap().phase === "result", 20000);
     await page.waitForFunction(() => /\|result\|/.test(window.VTApp.getState().modeInstance?.state?.factsKey || ""), null, { timeout: 2000 });
     // relabel() mends the words it recorded; a text it cannot mend (written outside a step, or a piece of a
@@ -376,9 +376,9 @@ test.describe("harmony line lesson (s33)", () => {
     await open(page, { lang: "es" });
     await playVoice(page, "hlMixed");
     await until(page, () => window.__hlSnap().live, 8000);
-    const next = page.locator(".mode-harmonyLine [data-cls-next]");
-    await next.click();
-    await next.click();
+    const panel = page.locator(".mode-harmonyLine");
+    await nextStep(panel);
+    await nextStep(panel);
     await until(page, () => window.__hlSnap().phase === "result" && window.__hlSnap().scored === 1, 20000);
     const r = await lesson(page);
     // Precondition: the phrase holds the pieces a row builds from (a noun, a list with "y", the octave's words)
@@ -421,7 +421,7 @@ test.describe("harmony line lesson (s33)", () => {
     expect(text).not.toMatch(/\b(Escucha|Juntos|Tú solo|frase|Siguiente|melodía|línea|esfuerzo|Otra)\b/);
     await panel.scrollIntoViewIfNeeded();
     await shot(page, "phone-en");
-    for (let k = 0; k < 3; k++) await panel.locator("[data-cls-next]").click();
+    for (let k = 0; k < 3; k++) await nextStep(panel);
     await until(page, () => window.__hlSnap().stage === 3, 3000);
     const fit = await page.evaluate(() => {
       const p = document.querySelector(".mode-harmonyLine");
@@ -446,8 +446,8 @@ test.describe("harmony line lesson (s33)", () => {
     await expect(panel.locator("[data-hl-phrase]")).toContainText("frase 1/3");
     const read = async () => panel.innerText();
     expect(await read()).not.toMatch(/\b(Listen|Together|On your own|How was it|phrase|Next step|Again|Another round|melody|line|approx|guide|headphones)\b/i);
-    await panel.locator("[data-cls-next]").click();
-    await panel.locator("[data-cls-next]").click();
+    await nextStep(panel);
+    await nextStep(panel);
     await until(page, () => window.__hlSnap().stage === 2, 3000);
     await expect(panel.locator("[data-cls-replay]")).toHaveText("▶ Otra vez");
     expect(await read()).not.toMatch(/\b(Listen|Together|On your own|How was it|phrase|Next step|Again|Another round|melody|line|approx|guide|headphones)\b/i);
@@ -504,10 +504,10 @@ test.describe("harmony line lesson (s33)", () => {
     await open(page, { lang: "es" });
     await playVoice(page, "hlOctave");
     await until(page, () => window.__hlSnap().live, 8000);
-    const next = page.locator(".mode-harmonyLine [data-cls-next]");
-    await next.click();
+    const panel = page.locator(".mode-harmonyLine");
+    await nextStep(panel);
     await until(page, () => window.__hlSnap().stage === 1, 3000);
-    await next.click();
+    await nextStep(panel);
     await until(page, () => window.__hlSnap().phase === "result" && window.__hlSnap().scored === 1, 20000);
     const r = await lesson(page);
     expect(r.last.ok).toBe(0);
@@ -536,11 +536,11 @@ test.describe("harmony line lesson (s33)", () => {
   }
   /** Skip to step 3 of the first phrase and wait for its result; also the frame rate during step 3 itself. */
   async function firstSolo(page) {
-    const next = page.locator(".mode-harmonyLine [data-cls-next]");
+    const panel = page.locator(".mode-harmonyLine");
     await until(page, () => { const s = window.__hlSnap(); return s.live && s.stage === 0; }, 15000);
-    await next.click();
+    await nextStep(panel);
     await until(page, () => window.__hlSnap().stage === 1, 5000);
-    await next.click();
+    await nextStep(panel);
     await until(page, () => window.__hlSnap().stage === 2, 5000);
     // Measured while step 3 plays its count-in and first notes (1 s of its 8)
     const slow = await frameRateSeen(page);
@@ -607,12 +607,17 @@ test.describe("harmony line lesson (s33)", () => {
     await stopVoice(page);
   });
 
-  test("at 5 frames a second, a singer 50 cents sharp with a ±30-cent vibrato is never counted in tune: the phrase is not judged, or judged off", async ({ page }) => {
+  test("at 5 frames a second, a singer 50 cents sharp with a ±30-cent vibrato is never counted in tune: the phrase is not judged", async ({ page }) => {
     await openSlow(page);
-    // The vibrato 0.4 Hz faster than the frames come, so 5 frames a second read it as a slow drift in and out of
-    // the band (one at the frame rate itself reads as a steady tone: a blind spot the lesson states)
+    // The vibrato 0.25 Hz faster than the frames come, so 5 frames a second read it as a slow drift in and out of
+    // the band (one at the frame rate itself reads as a steady tone: a blind spot the lesson states). The drift
+    // rests in the band about 1.6 s of its 4 s (|50 + 30 sin| <= 40 for 39 % of it): longer than a note's 0.8 s
+    // plus its 0.65 s window, and step 3's 6.4 s of notes hold a whole cycle and a rest, so the frames read a note
+    // in tune on every take. At 0.4 Hz the rest was 1 s, and 1 take in 9 read none: a take that tests nothing,
+    // where the rule's removal survived (main's mutation run 50136730561, docs/issues/nightly-flakes-2026-12.md
+    // section 27)
     const seen = await frameRateSeen(page);
-    const vibHz = 1000 / seen.medianWallMs + 0.4;
+    const vibHz = 1000 / seen.medianWallMs + 0.25;
     await page.evaluate((v) => (window.__hlVibHz = v), vibHz);
     await playVoice(page, "hlOffVib");
     const { r, slow } = await firstSolo(page);
@@ -622,11 +627,16 @@ test.describe("harmony line lesson (s33)", () => {
     const inBand = cents.filter((c) => Math.abs(c) <= 40).length;
     expect(inBand, `cents read: ${cents} (vibrato ${vibHz.toFixed(2)} Hz)`).toBeGreaterThanOrEqual(2);
     expect(cents.length - inBand, `cents read: ${cents}`).toBeGreaterThanOrEqual(2);
-    // Wrong (each frame judged on its own pitch, nothing else): notes in tune where the drift rests in the band
+    // Precondition: the frames read a note in tune on their own (the drift rested in the band for a note's window),
+    // so judging the take would count it. A take with none is judged alike with the rule or without it
+    expect(r.last.ok, `the take tests the rule: notes read in tune (verdicts ${r.last.verdicts}; cents ${cents})`).toBeGreaterThanOrEqual(1);
+    // Wrong (each frame judged on its own pitch, nothing else): those notes counted in tune
     const counted = r.last.outcome === "scored" ? r.last.ok : 0;
     expect(counted, `${r.last.outcome}: ${r.last.verdicts}; cents ${cents}`).toBe(0);
+    const why = await page.evaluate(() => window.VTApp.getState().modeInstance.state.last.r.why);
+    expect({ outcome: r.last.outcome, why }).toEqual({ outcome: "unheard", why: "sparse" });
     const res = await stopAndRead(page);
-    expect([{}, { harmonyNotes: 0 }]).toContainEqual(res.patches);
+    expect(res.patches).toEqual({});
   });
 
   test("at too few frames a second to judge (3), the cue says so, asks once more, then leaves the phrase uncounted and moves on; Stop says why", async ({ page }) => {
@@ -638,11 +648,11 @@ test.describe("harmony line lesson (s33)", () => {
       const st = window.VTApp.getState().modeInstance.state;
       return { why: st.last && st.last.r.why, sparse: st.sparse, idx: st.idx };
     });
-    const next = page.locator(".mode-harmonyLine [data-cls-next]");
+    const panel = page.locator(".mode-harmonyLine");
     await until(page, () => { const s = window.__hlSnap(); return s.live && s.stage === 0; }, 15000);
-    await next.click();
+    await nextStep(panel);
     await until(page, () => window.__hlSnap().stage === 1, 8000);
-    await next.click();
+    await nextStep(panel);
     await until(page, () => window.__hlSnap().stage === 2 && window.__hlSnap().phase === "result", 40000);
     const first = await lesson(page);
     expect(await why(page)).toEqual({ why: "sparse", sparse: 1, idx: 0 });
@@ -719,10 +729,10 @@ test.describe("harmony line lesson (s33)", () => {
     });
     // Precondition: a count of 20 frames (a third of a second at 60 a second, 4 s at 5) would not trust it yet
     expect(probe.levels, JSON.stringify(probe)).toBeLessThan(20);
-    const next = page.locator(".mode-harmonyLine [data-cls-next]");
-    await next.click();
+    const panel = page.locator(".mode-harmonyLine");
+    await nextStep(panel);
     await until(page, () => window.__hlSnap().stage === 1, 5000);
-    await next.click();
+    await nextStep(panel);
     await until(page, () => window.__hlSnap().stage === 2, 5000);
     await until(page, () => window.__hlSnap().phase === "result", 30000);
     const r = await lesson(page);

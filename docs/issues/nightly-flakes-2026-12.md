@@ -748,6 +748,12 @@ its baseline, in group 11's third gate (run 50011051703, job 154160676336): ever
   smooth either, 4 of 4).
 - Not changed. Flake targets power-pause-fan-rumble-seed3 (the fix, 50 runs) and s30-vibrato-slow-phone (50 runs,
   with traces) are added; their runs go here.
+- Runs on CI at 25f4ce4c (Flake repeat 50045188264, two workers each): power-pause-fan-rumble-seed3 50 of 50
+  (job 154289212232, 5.8 min), s30-vibrato-slow-phone 50 of 50 (job 154289212110, 8.6 min). With no failure in
+  50, the 95 % Wilson interval puts the failure rate between 0 and 7.1 % for each. For the fan that is the fix
+  holding on CI's runner. For s30, which was not changed, it says the gate's red comes at most about 1 run in 14 when
+  the runner has only this test (two workers). It does not say it is gone: that red came beside a full shard, so the
+  target stays and the nights carry on.
 
 ### 22. The pitch check unverified on a slow runner (2026-12-17)
 
@@ -839,6 +845,458 @@ in `open`, one in `newContext`. Neither was stuck, and the other 82 tests of the
   PH25 grep "class lesson's strip that grows", which every lesson's title keeps.
 - Simulated drift: with 25 pitch exercises the old budget would run out on main's own runner (25 × 10 s = 250 s);
   this one gives 60 + 25 × 30 = 810 s, with 60 s for any one.
+
+### 24. The voice finder's high note split by a fan (2026-12-17)
+
+browser (3) of main's run on 54ebe66 (run 50060834364, job 154330902403) failed tests/voice-finder.spec.js:1076,
+"over a loud fan a step says so…", in its precondition: status "insufficient", band {low 45.0, high null}. The
+take's high note was never measured, so the result had no band to ask the teacher question under. The other 507
+tests of the shard passed, and its neighbours at the time were light (voice-path, manifest, weekly goal).
+
+- Root cause, observed: the test's fan sat at the edge of what a held note survives. The high step sings a slide
+  and then a held note of 1.5 s. The finder counts a note held for 1 s or more within 1.5 semitones in one phrase
+  (`heldNotes`), and a frame read as unvoiced between two voiced frames more than 0.12 s apart ends the phrase
+  (`MAX_GAP`). Frames come about 45 ms apart here, idle or loaded, so two unvoiced frames in a row, or one next to a
+  late frame, split the note. With the fan 5 dB under the voice, 1 to 9 of the note's 23 to 43 frames read as
+  unvoiced (conf under 0.6). Over 28 runs here, idle and under four busy loops, the longest piece left was 1.11 to
+  1.78 s: never under the 1 s, but as close as 0.11 s, and a split in the middle of the note leaves two pieces
+  under it. CI drew that once.
+- Measured by fan level, under four busy loops (a probe of the same test that kept the high step's frames):
+  5 dB: the step read 7.8 to 8.5 dB, the shortest note 1.11 s (16 runs). 8 dB: 10.3 to 11.5 dB, the shortest 1.39 s
+  (40 runs). 10 dB: 12.1 to 13.4 dB (mean 12.9, sd 0.24), the shortest 1.50 s and the next 1.88 s, at most 2
+  unvoiced frames (40 runs, all whole).
+- Fix: the test's fan plays 10 dB under the voice. That is docs/66 §20's 10 dB row, where the room check warned on
+  every take and pink noise changed no answer: the condition this test means, a room loud enough to warn on and a
+  take still measured. At 5 dB the same replay made 5 answers "unclear" and changed 8 in pink noise, so a 5 dB take
+  that must always measure asked more of the finder than the finder claims.
+- Test: VF70 to VF75 (the teacher asked, Next first, no word of the room, focus on Next, no level kept, no caution
+  in the result) all turn it red at 10 dB. The quiet low step is still the control. The teacher-question tests pass
+  26 of 26 (13 tests twice). Flake target voice-finder-loud-fan (50 runs, two workers) is added: 50 of 50 on CI at
+  4286ddb (Flake repeat 50090401749, job 154434857198, 5.6 min), a failure rate between 0 and 7.1 % (Wilson, 95 %).
+- The harder cases, pinned rather than dropped (asked in review). The take is one helper now (`takeOverFan`), and
+  every step is checked as before at each level:
+  - 5 dB, where the note may split: whichever result comes, it is warned, the teacher is never asked, and a type
+    named is the singer's (a split shortens the note, it does not move it). Too short to estimate: the room's own
+    line, no estimate promised, nothing kept. Measured: the caution, kept with it. Here it came out "labelled"
+    (baritone, tenor) in 8 of 8, so the too-short branch is not met by this test in practice.
+  - 0 dB, a fan as loud as the voice: always too short to estimate (22 of 22 here, 8 of them under four busy loops),
+    the high note unmeasured, the room named, no type, nothing kept. This is VF76's case live, where before only a
+    stored result reached it.
+  - VF70 to VF75 turn both the 10 and the 5 dB tests red. VF76 turns both the stored and the 0 dB test red. The
+    three pass 12 of 12 idle; under four busy loops the 10 and 5 dB pass 16 of 16.
+- Rejected: changing the finder's phrase rule so one or two unvoiced frames don't end a held note. That may be right
+  for a phone drawing frames slowly in a noisy room, but it moves results that docs/66's replay pinned (4,191 takes
+  through a phone chain), so it needs that replay run again, not a test fix. A longer held note for this test only
+  (the singer model is shared with every finder test). Holding the fan at 8 dB (both margins about even: 4 dB under
+  the 15 dB line, 0.39 s over the 1 s minimum). The 10 dB point has the smaller margin on the measure that does not
+  split (the room level, 9 sd) and the larger one on the measure that does (the note).
+- Trade-offs: the browser test no longer shows a 5 dB fan measuring. docs/66's replay table still reports 5 dB, and
+  the node tests check its mixing and scoring. The step's 12 to 13.4 dB is 1.6 dB under the line at worst. A change
+  that raised the room estimate by 2 dB would turn this test red. By the same numbers VTY99 (the line at 12 dB)
+  would too, though it was not run here: the node tests judge it.
+- Still open, for the finder, not the nightly (docs/66's questions):
+  - On a device drawing frames 0.12 s or more apart, one unvoiced frame ends a phrase. Voicing hangover, bridging
+    one or two unvoiced frames inside a note as pYIN's voicing smoothing does, would answer it, but it would move
+    the replay's results.
+  - With the fan 5 dB louder than the voice, the high step says "No oímos una nota sostenida un segundo. Repite y
+    sostenla sin forzar." It does not name the room: with under 10 voiced frames the room is not measured (null,
+    "unknown, never quiet"), and the advice reads as the singer's fault. Seen in 6 of 6 runs here at −5 dB.
+- Shared paths: the teacher-question block only. `__room` and the singers are unchanged, and no other test plays a
+  fan. The two new tests add about 30 s to the Chromium shard that runs them.
+- Simulated drift: if frames came twice as far apart (a slower runner), at 10 dB the 0 to 2 unvoiced frames would
+  split the note only where they sit together in its middle. At 5 dB, with up to 9, that is the failure CI saw.
+
+### 25. A Next lost to the step's own words, and a glide shorter than the runner's pause (2026-12-17)
+
+Group 13's gate (PR 143 at 96e353f, run 50096653962) had two reds, one in each of two jobs. The other tests in
+both jobs passed.
+
+**A. browser (3), job 154457011616: tests/class-chord-hold.spec.js "English on a 360 px phone…"**
+
+The test presses Next three times in a row and expects step 4 within 3 s. The step stayed at 3.
+
+- Root cause, observed in the trace (artifact 17137723120): Playwright pressed while the step's words were
+  still being written.
+  - The screencast has a frame every ~16 ms, and every action returned quickly. The page was drawing at 60 fps,
+    so this was not a starved page.
+  - The three clicks went to y 315.6, 296.6 and 256.2. Clicks 1 and 2 moved the lesson to steps 2 and 3. Click 3
+    changed nothing. The page sat at scrollTop 58 throughout.
+  - In step 3 the cue line was empty, and it filled ("Now on your own…") just after click 3's press. That moved
+    the buttons 40 px down.
+  - Mechanism. A step change empties the cue (class-kit.js `goStage` calls `setStage(mode, stage, "")`). The mode
+    writes the cue on its next paint, which chord-hold throttles to 100 ms. Playwright checks what is under the
+    pointer only at the press: `setupHitTargetInterceptor` judges the first event and keeps that verdict. So the
+    release and the click fell on the cue line, the panel's handler found no Next, and the press was lost.
+  - 30 runs here under four busy loops did not reproduce it. The gap is about 100 ms per step change, and
+    Playwright's own checks spend part of it.
+- An app defect as well as a test one (raised in review). Measured on Chromium with a script tap: Next's place
+  in the page, every 10 ms for 3 s, after each tap on Next, in all six lessons. Sizes 360x740, 320x568 and
+  1280x800, Spanish and English: 72 step changes.
+  - Every one moved Next: up 20 to 41 px with the tap (the empty cue), then back down 10 to 110 ms later (the
+    words).
+  - The lessons' phases rewrite the cue during a step, and moved Next again by about 19 to 35 px at 0.2 to 2.4 s.
+  - A learner who taps Next twice, or taps as a phase changes, meets the same shift Playwright did. A finger's
+    tap is resolved where it lifts.
+- Fix (app): the Replay / Next row now comes right after the step pills, before the who-line, the cue and the
+  read-aloud line (js/modes/class-kit.js `stagesHtml`). The lines whose words change sit under the buttons.
+  - On a screen on its side the buttons already share the first row with the steps, so that layout does not
+    change.
+  - Visual order and DOM order still agree. Focus order is unchanged: the moved lines hold no controls.
+  - The row's bottom margin is 0.25rem (was 0.1rem), so the words below it don't crowd it.
+  - Measured again: 69 of the 72 step changes leave Next still. The other 3 are at 320x568 (see "still open").
+- Fix (tests): `nextStep(panel)` in tests/helpers/e2e.js presses Next the way a learner does.
+  - It presses once the step on screen has its words, then waits until a different step is current and has its
+    words. It polls on Node's clock every 50 ms, never on the page's frames.
+  - It does not wait for Next to stop moving. It records Next's place in the page at pointerdown and at
+    pointerup, and fails ("Next moved under the press in step N…") on any shift between them or on a release off
+    Next. One press, never retried.
+  - A move before the press is not judged: Playwright aims at Next where it is when it presses. The first full run
+    judged that too, and 8 of 364 tests failed on it. Next moved −21 to +53 px between the helper's read and the
+    press, never under the press, in landscape at 740x360 and 568x320 and at 360x740 with the page scrolled 470 px
+    down. That belongs to the open item below.
+  - All 90 bare Playwright clicks on Next in 9 specs now use it. A third rule in qa/lint-playwright-waits.mjs
+    (`npm run lint`) rejects a bare `.click()` on `[data-cls-next]`, whether called directly or through a const
+    bound to it, unless it carries `// next-click-ok: <reason>`.
+- Tests:
+  - class-lessons.spec.js "Next stays where a finger left it while a step's words arrive": 6 lessons at 360x740
+    (English) and 1280x800 (Spanish). tests/helpers/held-words.js holds each step's words until the next press on
+    Next, so they always land between press and release. Each test presses twice as the words land and requires
+    Next to move 0 px, the release on Next and the lesson moved on.
+    - Today's order (buttons under the cue): 12 of 12 red.
+    - The fix: 12 of 12 green.
+    - Mutant LK74 (buttons back under the cue, set lessonsui-kit-tail): killed, 12 failed.
+  - class-chord-hold.spec.js "nextStep presses once the step's words are written…" pins the helper (words held
+    1.5 s). Three shifts make it throw:
+    - Next pushed 10 px between press and release (the press still lands).
+    - Pushed 40 px (the release falls off Next).
+    - Covered at the press (it does not move, but the release lands on the cover).
+    - It also returns only once the opened step has words, and presses only once they are there.
+    - Planted defects, each red: no shift check, no release check, no wait before the press, and a return before
+      the words.
+  - qa/lint-gate.test.mjs, for the lint rule:
+    - It flags the three shapes the specs used, and a template-literal selector.
+    - It passes the helper, other controls (one bound to a name like `next` included), assertions, and a press
+      with a stated reason. An empty reason is still flagged.
+    - Planted rule defects, each red: bindings ignored, an empty reason accepted, template selectors not read.
+  - Runs on Chromium:
+    - Before the app change, the 9 class specs passed 153 of 153, after one fix in the vowel-bridge call site
+      (`nextStep(page)`; the helper now throws a TypeError naming the panel it needs).
+    - After it, the 16 specs that touch the lesson panel or the click helper ran 364 tests and 356 passed. The 8
+      reds were the first version of the shift check (above). With the press-only check those pass, 15 of 15
+      with their twins.
+    - phone-fit, stage-design, ui-tour, the red-team specs and class2-journey passed unchanged.
+- Rejected:
+  - Interval polling for the stage, as first suggested in review. The page was not starved, and a wait that ends
+    at the stage change still sends the next press into the gap.
+  - A helper that waits for Next to hold still. It makes every test pass and hides the shift a learner meets; this
+    round's first draft did that, and review rejected it.
+  - Reserving the cue line's height (min-height). Cues run 1 to 3 lines at 320 to 360 px. Two reserved lines would
+    leave a three-line cue moving Next, and would add an empty line over the lanes on desktop.
+  - Writing the cue in the same task as the step change, in each of the six modes. It removes the gap after a tap
+    but not the phases' rewrites during a step.
+  - A click retry, script clicks, `force`.
+- Trade-offs:
+  - Upright and on desktop, the buttons now come before the step's who-line and cue. A sighted learner sees the
+    action above the instruction. A screen reader reads the buttons first, and the cue is still announced on
+    change (aria-live polite).
+  - Each press waits for the step's words: one paint, about 100 ms (an engine frame of 200 to 330 ms in the
+    slowed tests).
+- Still open, for the app: at 320x568 the strip moves Next in 3 of the 24 step changes measured (rAF sampling,
+  clean runs).
+  - Twang (step 2) and harmony line (step 3), in Spanish: −51 px as the words land, with the strip's own height
+    change. Relief stays "strip" and its cap (173 px) is unchanged.
+  - Melody memory, in English, step 2: −35 then +35 px at about 1.8 and 2.4 s, with no change to the strip.
+    Something above it moves on the lesson's timeline.
+  - A pin of these (each move one of the day's, in any order) passed 24 of 24 idle and failed 12 of 12 on the old
+    order. Under four busy loops, though, melody memory moved four times in 1 of 36 runs, so it is recorded here
+    and not pinned. The new test leaves 320x568 out for this reason.
+  - Before a press, the strip also moved Next −21 to +53 px in 8 test runs (see the helper above): at 740x360 and
+    568x320 on its side, and at 360x740 with the page scrolled 470 px down. No press was lost to it; a finger
+    on its way to Next would meet it.
+  - The next step for the app: settle the strip's relief and height before a step's words are drawn, or leave
+    them alone while a step runs. Then a test can pin "Next does not move after a tap" at every size.
+- Shared paths:
+  - js/modes/class-kit.js `stagesHtml` (all six lessons), the bundles and their stamps.
+  - tests/helpers/e2e.js gains `drawnStep`, `untilDrawn` and `nextStep`. `holdsStill` and `clickAtRest` are
+    unchanged.
+  - The lint scans the same files as before. Nine class specs changed, and every changed line is a Next press.
+    Where a `next` binding was left unused, it became `hud` (the lesson's `#mode-hud`) or `panel` (the mode's own
+    hud).
+- Simulated drift:
+  - A new spec with a bare Next click fails `npm run lint`.
+  - A layout that puts a changing line above the buttons again turns the new 12 tests red (LK74).
+  - A mode that one day leaves a step's cue empty makes `nextStep` fail with "Next pressed in step N opened no
+    drawn step" instead of passing silently. Today all six modes write a cue at every step.
+
+**B. safari-layout (1), job 154457011676: tests/click-at-rest.spec.js:197, "a glide that goes on after the page
+read still is stopped…"**
+
+It failed with out.rest 400: "the glide to 400 was stopped".
+
+- Root cause, observed by reproducing it: the test assumed a glide still under way on a runner whose timing it does
+  not control.
+  - The test starts the glide inside `holdsStill`'s fourth read of the button. It expects the glide to still be
+    running two protocol calls later, when `clickAtRest` stops it.
+  - WebKit glides 1 ms a pixel, at most 200 ms (section 12). The busy macOS runner took longer than that to reach
+    the stop, so the glide had already ended at 400.
+  - Reproduced here: a 400 ms pause inserted between `holdsStill` and the stop gives the same "Received: 400" on
+    both webkit-layout and Chromium. Without the pause, the old test passes.
+- Fix: the page carries the glide for 3 s in instant steps, as the control's `carryGlides` already does (section
+  12). A scroll of the window asked for while the glide is under way ends it, as CSSOM View says a new scroll
+  aborts a smooth one in flight. The button stays on screen throughout, so the helper's `scrollIntoView` moves
+  nothing and does not end the glide by the way. The test asserts four things:
+  - a window scroll ended the glide;
+  - it did so before the press;
+  - nothing moved the page from the press on;
+  - the page rests where the glide was stopped, under 400.
+- Tests:
+  - The new version passes with and without the 400 ms pause, on webkit-layout and on Chromium.
+  - With the helper's stop removed, or its whole first evaluate removed, it turns red on both engines, with and
+    without the pause: 8 of 8.
+  - The whole spec passes 16 of 16 on the two projects.
+- Rejected:
+  - A farther glide. WebKit still caps it at 200 ms, and a target past 500 px takes the button off screen. The
+    helper's `scrollIntoView` would then end the glide by the way, and a helper without its stop would pass.
+  - Asserting only when the glide happened to be caught in flight. That passes, unverified, on exactly the runners
+    that miss it.
+  - A retry.
+- Trade-off: this test no longer runs the engine's own glide. That engines abort a glide on a new scroll is taken
+  from CSSOM View, and it is what the helper's own comment relies on. The premise tests (sections 2, 3 and 12)
+  still use the engine's glide.
+- Shared paths: this one test only. `clickAtRest` and `holdsStill` are unchanged.
+- Simulated drift: a runner that pauses up to about 3 s between the helper's last read and its stop still finds the
+  glide under way.
+
+### 26. Start pressed in the page's glide after Stop (2026-12-17)
+
+Group 14's gate (PR 145 at 0b96b46, run 50124429498) had one red, in safari-audio (job 154554889174):
+tests/safari-mobile-recovery.spec.js:643, "a piano option changed, then a Start replaced while its recovery waited,
+says nothing on the next take". It failed with "the replacing Start did not go live", with the take neither live
+nor starting, Start shown, practiceGen 3. This is the failure docs/54 left open on Dec 11 (PR #99's webkit run).
+
+- Root cause, observed: the replacing Start never ran. Its press was released off the button.
+  - Reproduced here on Linux WebKit: 1 of 6 runs at 3 workers with the spec as it was, and 3 of 60 and 2 of 40 at
+    4 to 5 workers with a copy that logs the page's events, scrolls and calls.
+  - In every failure no `click` reached Start. The Stop counted practiceGen to 3, and nothing counted it to 4. There
+    was no console error, no exception and no call into the piano. The Dec 11 hypothesis (a resume left pending)
+    is ruled out: no resume was waiting, and the context was running.
+  - Stop glides the page to the rating card. The page asks for one scroll, `window.scrollBy({ top: 550, behavior:
+    "smooth" })`, and Start, in the sticky stage, goes from y 607 to 181.
+  - The CI trace shows Playwright's first try finding Start "not stable" (that glide). Its retry scrolls the control
+    with `scrollIntoView({ block: "end", inline: "end" })` (playwright-core `_retryPointerAction`). The page's
+    `html { scroll-behavior: smooth }` turns that into a glide too. Playwright logs "done scrolling" at once and
+    presses where Start was.
+  - Measured: that call from 550 leaves the page at 550 right after it, and at 56 800 ms later, with Start at 594.
+    Every failing run ended at that place (56, Start at 595), with no scroll asked for by the page.
+  - In the failures the press went down on Start at 545 to 549 and came up 10 to 20 ms later at 501 to 521, on
+    `.hud-corner` or the pitch canvas. The click went to an ancestor (`#highway-stage`, `#view-exercise`).
+    Playwright judges only the first event, so it reported the click done. In the runs that passed, the release
+    came 1 to 2 ms after the press, before the glide had moved.
+  - A second form, seen with a slower press: the page's own glide was still under way while Start, held by its
+    sticky stage, read still. It was pressed at 63 and released at 182.
+- The same class as sections 2 and 3 (night 47357818592's goal picker, the banner test's Start): Playwright's
+  scroll and the page's glide, not a lost tap. What is new is where it happens: the press right after Stop, which always meets the
+  glide to the rating card.
+- Measured on the app with a press as long as a finger's (80 ms between press and release) right after Stop:
+  Playwright's own click missed Start in 6 of 8 runs on WebKit and 5 of 8 on Chromium. `clickAtRest` started the
+  take in 8 of 8 on each.
+- Fix (tests):
+  - The 13 presses that come right after a press on Stop now use `clickAtRest`: Start in safari-mobile-recovery
+    and noise-bleed, the rating buttons in csp, finish-rating (6), production-contracts (2) and score-integrity, and
+    "Completar" in validation.
+  - A fourth lint rule, `findPressesAfterStop` (qa/lint-playwright-waits.mjs). It fails `npm run lint` on a bare
+    `.click()` or `page.click()` in the statement right after one that presses Stop. Stop counts as pressed through
+    a locator, a name bound to one, `page.click`, `querySelector` or `getElementById` in a page function, or
+    `clickAtRest`. The way out is `// after-stop-ok: <reason>`. One such reason stands: safari-mobile-recovery's
+    room-check case sets its Stop to fire later, inside the take its Start opens.
+  - A flake target, `start-after-stop-webkit`: 50 runs on webkit at 2 workers, the job's own settings.
+- Tests:
+  - The fixed test passed 120 of 120 at 5 workers on WebKit (two runs of 60). Before, 3 of 60 failed at the same
+    settings. 0 of 120 bounds the rate below 3.1 % (Wilson 95 %).
+  - The six changed Chromium specs: 108 of 108. safari-mobile-recovery: 156 of 156 on webkit, mobile-safari,
+    chromium and mobile-chrome. Firefox is not installed here, so it is unverified locally; CI's firefox job runs it.
+  - The rule's own test in qa/lint-gate.test.mjs: eight wrong shapes red, six right shapes and a reasoned exception
+    green, an empty reason red. A second new test runs the gate from the command line on one finding of each of its
+    four rules and expects each to fail it, naming the rule.
+  - Nine defects planted in the rule, all caught: no bare press seen, bindings ignored, `clickAtRest` on Stop
+    ignored, `page.click` on Stop ignored, the reason ignored, any earlier Stop counted instead of the one right
+    before, a Stop inside a page function missed, the Next rule unwired, this rule unwired.
+  - `npm run lint` passes (417 files).
+- Rejected:
+  - Fixing only the line that failed. The same glide meets the 12 other presses after Stop, and this is the third
+    round of "where it flaked" for the same cause (sections 2 and 3, 14 and this one).
+  - `clickAtRest` for every click (114 bare Start presses alone): about 100 ms each, and the reasons under
+    "Trade-offs recorded" stand.
+  - `html { scroll-behavior: auto }` for every spec, `force: true`, a fixed wait, a retry: the reasons under
+    "Rejected routes" stand.
+  - A slow-press test of the real app in the suite. Its control, Playwright's own click, misses in 5 or 6 runs of
+    8, not in every run, so its mutant could not be killed every time. tests/click-at-rest.spec.js already pins the
+    helper on a page built to fail every run.
+  - Teaching the rule which page functions run later (timers, listeners). That would be a static guess, and a
+    reasoned comment is visible in review.
+- Trade-offs:
+  - About 100 ms for each changed press, 13 presses: about 1.3 s across the suites.
+  - The rule reads only the next statement. It does not flag a press after a statement that does not wait out the
+    glide (an `evaluate`), or a press after a helper that presses Stop inside it. The helper guards those, not the
+    lint.
+  - In the specs that hold the page's clock, the glide may not start until the clock runs. `clickAtRest` costs the
+    same there, and keeps those presses right if the clock or the scroll changes.
+- Still open, an interaction question for the app (the same family as section 25's Next), raised in review:
+  - Stop moves Start some 420 px up over about 400 ms as the page glides to the rating card. A learner who taps
+    Start again at once meets that move, and the tap is lost the way Playwright's press was (the second form above).
+  - Not changed in this round: a lost tap here is harmless, and rating the take is the expected next step.
+  - Candidates. A jump instead of the glide: the page already jumps for learners who ask for reduced motion
+    (`scrollBehavior()` in js/app.js, and styles.css drops the CSS glide for them), so the question is whether
+    everyone should get it, at the cost of the glide's sense of where the card is. Or keep Start out of the region
+    that glides.
+- Shared paths: tests/helpers/e2e.js is unchanged. Seven specs change, and each changed line is a press after Stop.
+  The lint scans the same files.
+- Simulated drift:
+  - A new spec that presses anything bare right after Stop fails `npm run lint`.
+  - If Playwright one day waits for its own scroll to end, or presses and releases in one frame, these presses are
+    safe without the helper, which then only costs time.
+
+### 27. A mutant that the test's take did not always reach (2026-12-17)
+
+Main's run for group 14 (bb52969d, run 50136730561) went red on mutation (lessonsui-3), job 154598173285: HLB15
+survived ("the swing rule is gone: at 5 frames a second a singer 50 cents sharp with a ±30-cent vibrato is counted in
+tune…"). The other 18 mutants were killed, and the baseline was green. PR 145's gate had killed HLB15 in the same set.
+
+- Root cause, measured: the test's take did not always exercise the rule it guards.
+  - The test (tests/class-harmony-line.spec.js, "…is never counted in tune…") plays a singer 50 cents sharp with a
+    ±30-cent vibrato, set 0.4 Hz faster than the frames come (5 a second). The frames read it as a slow drift in
+    and out of the ±40-cent band. The rule (`swings()` and `withheld()` in js/modes/harmony-line.js) withholds a
+    take in which the frames read a note in tune while the voice crosses the band's edge.
+  - Without the rule, the take is judged, and the notes the frames read in tune are counted: the test's red. That
+    needs at least one note read in tune. A take with none is judged alike with the rule and without it: the singer
+    is sharp throughout and hears the arrow. Then the mutant passes.
+  - At 0.4 Hz the drift rests in the band about 1 s of each 2.5 s (|50 + 30 sin| <= 40 for 39 % of a cycle). That
+    is about one note's window, and the frames' timing decides whether a whole window falls inside it. With the
+    mutant planted, 9 of 80 takes read no note in tune.
+- Not the Next change (8724f866), which the review suspected. With the mutant planted, it survived 4 of 20 at 2
+  workers and 1 of 20 at 4 before the change (646ed626), and 4 of 20 and 0 of 20 after it (bb52969d). Step 3 may
+  now start at another point of the drift, but that point was never fixed.
+- Fix (test only):
+  - The drift is 0.25 Hz. It rests in the band about 1.6 s of 4 s. That is longer than a note's 0.8 s plus its
+    0.65 s window (1.45 s), so a whole window falls inside it. Step 3's 6.4 s of notes hold a whole cycle and a rest
+    (5.6 s), so this happens on every take.
+  - The test now requires that its take tests the rule (the frames read at least one note in tune). It asserts the
+    take is not judged ("unheard", "sparse") and that Stop writes nothing. Before, it accepted "not judged, or judged
+    off".
+  - qa/flake/timing/chromium.json renames the test's key to its new title, keeping its p90.
+- Tests, Chromium, at 2 and 4 workers:
+  - Right code: 100 of 100 takes not judged, each with 1 to 4 notes read in tune (80 in a logging copy, 20 of the
+    test itself).
+  - HLB15 planted: killed 100 of 100 (80 and 20 the same way). Before, it survived 9 of 80.
+  - The lessonsui-3 set as CI runs it (`node qa/mutate.mjs lessonsui-3`): baseline green, 19 of 19 killed.
+- Rejected:
+  - Taking more takes until one reads a note in tune. It brings the lesson's flow (the next phrase and its steps)
+    into the test, and each take that reads none still tests nothing.
+  - A voice whose pitch is set each frame. That is deterministic, but it models the frames, not a singer: the rule
+    exists for a real vibrato read by slow frames.
+  - Keeping the old precondition alone (two frames in the band, two out). The two frames in the band can fall in
+    two notes, and then no note reads in tune.
+- Trade-offs:
+  - A slower drift crosses the band's edge fewer times in a take. This test now checks the clause that withholds a
+    take with a note in tune and two fifths of its pitches out of the band (`swingOut`). The crossing count is
+    covered in Node (HL38 to HL42, HL49).
+  - The drift's rate is set from the frames measured just before step 3. A runner that slows by a fifth during
+    the take changes it. If the frames then read no note in tune, the precondition fails and says so (unverified,
+    red); it does not pass.
+- Shared paths: one test, its title, and its timing key. The app is unchanged.
+- Simulated drift: a change that leaves this take with no note read in tune (a narrower band, a gentler vibrato)
+  fails "the take tests the rule" instead of letting the rule's removal pass.
+
+### 28. A 20 px reply glide that fits inside one frame (2026-12-17)
+
+Main after group 15 (run 50154519199) went red in safari-layout (1), job 154660740798:
+tests/click-at-rest.spec.js:180, "clickAtRest leaves the page's own reply to the press smooth". It failed with "the
+page glided from 20 to 0: [0]": no scroll event between 20 and 0. This is the same family as section 25 B (line 197).
+Its re-run (attempt 2, job 154702066161, a second macos-15-arm64 runner) failed the same test the same way, with
+the other 87 tests of the shard green: the failure is not one runner's.
+
+- Root cause, reproduced: the test told a glide from a jump by the scroll events between them, and this glide is
+  too short to be sure of seeing one.
+  - The press finds the page at 20, and the page's reply, `scrollTo({ top: 0 })` with the stylesheet's smooth
+    scrolling, glides 20 px. WebKit glides 1 ms a pixel (section 12), so the whole glide lasts about 20 ms: one
+    frame at 60 a second, and less than one on a slow runner.
+  - Measured on Linux WebKit: idle, 12 of 12 runs saw exactly two scroll positions (one on the way, then 0), with no
+    margin. Under six busy loops, 2 of 12 saw only 0, the failure on CI.
+  - Chromium glides on its compositor and saw positions on the way even at CPU x20 (8 of 8 at x1, x6 and x20).
+- Fix (test only): it reads the reply in the call that asks for it. A smooth scroll is done over time (CSSOM View),
+  so when the call returns the page is still where the press found it (20). An instant one is already at 0. The
+  test also reads the behaviour in force at that moment ("smooth"), and that the page comes to rest at 0.
+- Tests:
+  - The new check: 10 of 10 on chromium and webkit-layout. With six busy loops on WebKit, 12 of 12, where the old
+    check failed 2 of 12.
+  - CL3 (smooth scrolling given back only after the click): the test is red 8 of 8 on both engines (the reply at 0
+    in the call). All of CL1 to CL9 are killed. The whole spec: 16 of 16 on the two projects.
+- Rejected:
+  - A longer glide (a reply from further down), the route the review offered. On WebKit it is still capped at
+    200 ms and still counted in frames, so a slow enough runner still sees only its end.
+  - A page-carried glide, as section 25 B uses. This test is about the engine's own smooth scrolling coming back,
+    which a carried glide would replace.
+- Trade-off: the test relies on the CSSOM View rule that a smooth scroll does not move the page within the call.
+  Both engines follow it here, and it is what tells smooth from instant by definition. It no longer watches the
+  glide's frames.
+- Shared paths: this one test. `clickAtRest` is unchanged.
+- Simulated drift: a runner of any speed reads the same two numbers in the call. An engine that one day moves the
+  page within a smooth scroll's call would turn this test red, saying "in the call", not pass.
+
+### 29. The admin page's own reads, logged after the test's mark (2026-12-17)
+
+Group 16's gate (run 50170428948, PR #147 at 4e51a2b4) went red in mutation (syncing), job 154716863496, on the
+baseline before any mutant: tests/admin-follow.spec.js:191 (UX-2), "nothing is asked again as Bruno", expected
+`GET /v1/auth/methods?sentinel=1`, received `GET /v1/admin/grants?limit=25&state=active`. The PR touches neither
+the spec nor js/admin.js.
+
+- Root cause, read from the job's trace (artifact mutation-failures-syncing), not guessed:
+  - The test waits until the admin page has followed Bruno, marks where "after" begins, releases Ana's held
+    clean-up (401) and sends a request of its own. The first admin request logged after the mark must be that one.
+  - Its wait before the mark read the route's log: "no request logged and still unanswered". A request the page has
+    sent but the route has not seen yet is not in the log, so the wait passed over it.
+  - In the trace, Bruno's boot drew his gate and sent its reads at once (health twice, reports, grants, layouts,
+    complaints, all started between 1379 and 1386 ms). Health and reports reached the route by 1424 ms; grants,
+    layouts and complaints only at about 1601 ms, after the mark (about 1462 ms) and the 401 (1472 ms), and before
+    the test's own request (1706 ms). The page was not drawn again (the gates list stayed empty) and nothing on the
+    401 path reads the holders: the reads were the follow's own, late.
+  - Locally they reached the route 36 to 250 ms before the mark (60 runs, idle and under six busy loops): one more
+    slow step on the runner was enough.
+- Fix (test only; js/admin.js is unchanged):
+  - The page keeps its own list of the requests it has sent to the worker and not had answered (`window.__asking`,
+    an init script around `fetch`). A request is on it from the moment the page sends it. The test waits until that
+    list holds nothing but the held clean-up before it marks.
+  - After its own request, it waits until the list is empty again, and then asserts that everything the admin page
+    sent after the mark is that one request, not only that it came first. A sign-out or a read sent after the
+    sentinel would have passed the old check.
+  - Every run now meets the order the runner met by chance: what the page asks as Bruno after the two reads that
+    draw his gate reaches the route only once the test has marked, or 600 ms late if the test waits for it
+    (`LATE_MS`). This costs up to 600 ms per test, as section "Trade-offs recorded" accepts for the admin
+    reproduction's held request.
+- Tests:
+  - The fixed spec: 90 of 90 idle and 90 of 90 under six busy loops (9 tests, 10 repeats, 4 workers).
+  - The old wait put back, with the late arrival: UX-2 red 8 of 8, received the four late reads (reports, layouts,
+    grants, complaints). The not-an-admin test stays green: Bruno draws no tools there, so nothing reads late.
+  - New mutant SY202, a 401 for the last admin's request that reads the holders list again: killed, both 401
+    tests red 8 of 8 with the grants read in the list. A wait that took the follow's reads as settled by time or by
+    counting the log could also take this one for part of the follow; this one cannot.
+  - Every syncing mutant judged by this spec (SY72, SY73, SY84, SY86, SY107, SY108, SY109, SY202): killed.
+  - Lint (complexity, waits) and the Node tests (1976 of 1976) pass.
+- Rejected:
+  - Waiting for the boot's known reads by name (grants, reports and so on). It names today's loaders; a section
+    added to the page tomorrow brings the race back, and the page's own list needs no names.
+  - Waiting for a quiet log (no new request for some ms). A guess at a runner's speed, which is what failed here.
+  - Playwright's `request` event. With routing on, Playwright 1.61 emits it only once Chromium has paused the request
+    for the route (it pairs `requestWillBeSent` with `Fetch.requestPaused`), so it is as late as the log.
+  - A re-run. The job checked nothing on this PR; a re-run would only hide the race.
+- Trade-off: the page's list sees requests made through `fetch` only. Every request this page makes to the worker
+  goes through `VTAccount.request`, which uses `fetch`; the route's log still catches any other kind after the mark.
+  A load the page started on a timer after its gate would not be on the list yet when the test marks.
+- Shared paths: tests/admin-follow.spec.js (the two 401 tests share the helpers; the other tests' routes gain a
+  hook they do not use and the list they do not read) and the syncing set in qa/mutate.mjs.
+- Simulated drift: a slower runner moves the late reads further from the mark; the test still waits for them,
+  because it reads the page and not the clock. A new loader on the admin page is on the page's list as soon as it is
+  sent, with no change to the test.
 
 ## Proofs on main after #80 landed (2026-12-15)
 

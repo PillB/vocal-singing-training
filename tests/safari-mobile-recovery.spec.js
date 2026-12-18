@@ -528,6 +528,7 @@ async function optionDuringRoomCheck(page) {
       }, 100);
     });
   });
+  // after-stop-ok: the Stop above is set to fire later, inside the take this Start opens
   await page.locator("#btn-practice-start").click();
   await expect.poll(() => page.evaluate(() => window.__stopAt), { message: "control: Stop with the room being checked and the option held", timeout: 15000 }).toBe("checking");
 }
@@ -683,12 +684,14 @@ test("a piano option changed, then a Start replaced while its recovery waited, s
       throw new Error(`the option's restart never reached its recovery's resume\n${await roomState(page)}\n${await takeState(page)}\n${e.message}`);
     });
   await page.locator("#btn-practice-stop").click();
-  await page.locator("#btn-practice-start").click();
+  // Stop glides the page to the rating card; Start pressed in that glide was released off it, so the next take
+  // never started (group 14's gate; docs/issues/nightly-flakes-2026-12.md section 26)
+  await clickAtRest(page.locator("#btn-practice-start"));
   await expect
     .poll(() => page.evaluate(() => window.VTApp.getState().practiceLive), { timeout: 15000 })
     .toBe(true)
     .catch(async (e) => {
-      // PR #99's webkit run: the replacing Start never went live, with no word of why
+      // PR #99's webkit run and group 14's gate: the replacing Start never went live, with no word of why
       throw new Error(`the replacing Start did not go live\n${await takeState(page)}\n${e.message}`);
     });
   await expect.poll(() => page.evaluate(() => !!window.VTPiano.loopActive), { timeout: 15000 }).toBe(true);

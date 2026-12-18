@@ -334,7 +334,9 @@ test("PR 84 workload partitions preserve every original mutant exactly once", ()
   const range = (prefix, lo, hi) => Array.from({ length: hi - lo + 1 }, (_, i) => prefix + (i + lo));
   const expectedKit = [
     ...range("CB", 1, 32), "CJ1", "CJ2", ...range("CR", 2, 8),
-    ...range("LK", 28, 34), "LK73", ...range("WK", 6, 11), ...range("LK", 55, 72)
+    ...range("LK", 28, 34), "LK73", ...range("WK", 6, 11), ...range("LK", 55, 72),
+    // The lesson buttons back under the cue (group 13's gate, nightly ledger section 25)
+    "LK74"
   ];
   // Letter suffixes are real mutants (QA-97 / RV4-REM), not artifacts of the split.
   // A numeric LF1–LF105 range drops them, which is what turned contracts red on

@@ -1,6 +1,6 @@
 const { test, expect } = require("@playwright/test");
 const { runtimeReady } = require("./helpers/bundles");
-const { boot } = require("./helpers/e2e");
+const { boot, clickAtRest } = require("./helpers/e2e");
 
 const BASE = process.env.BASE_URL || "http://127.0.0.1:8765";
 
@@ -237,7 +237,7 @@ test.describe("Exercise-specific practice modes", () => {
     await expect(page.locator("#btn-practice-stop")).toBeVisible();
     await page.clock.fastForward(16000);
     await page.locator("#btn-practice-stop").click();
-    await page.click("#btn-complete");
+    await clickAtRest(page.locator("#btn-complete"));
     await expect(page.locator("#score-result .score-big")).toContainText("/ 10");
   });
 

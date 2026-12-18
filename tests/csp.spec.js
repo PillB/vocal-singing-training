@@ -7,7 +7,7 @@
  *   panel. A violation here is a feature the policy silently switched off.
  */
 const { test, expect } = require("@playwright/test");
-const { boot, openExercise } = require("./helpers/e2e");
+const { boot, openExercise, clickAtRest } = require("./helpers/e2e");
 
 /** Record every policy violation from the first byte of the page. */
 function recordViolations() {
@@ -61,7 +61,7 @@ test("a learner's whole visit raises no violation: practise, piano, rate, accoun
   await expect(page.locator("#btn-practice-stop")).toBeVisible();
   await page.clock.fastForward(16000);
   await page.locator("#btn-practice-stop").click();
-  await page.locator('.rate-btn[data-feel="ok"]').click();
+  await clickAtRest(page.locator('.rate-btn[data-feel="ok"]'));
   await page.locator("#btn-back-home").click();
   await openExercise(page, "s2-solfege-chords");
   await page.locator("#btn-toggle-piano").click();

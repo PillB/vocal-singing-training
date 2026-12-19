@@ -2,7 +2,7 @@
  * First-win loop + next-step card (user insights UI-09).
  */
 const { test, expect } = require("@playwright/test");
-const { boot: bootApp, openExercise } = require("./helpers/e2e");
+const { boot: bootApp, openExercise, clickAtRest } = require("./helpers/e2e");
 
 const BASE = process.env.BASE_URL || "http://127.0.0.1:8765";
 
@@ -58,7 +58,7 @@ test.describe("Insights: first-win & next step", () => {
     await expect.poll(() => page.evaluate(() => VTApp.getState().practiceLive)).toBe(true);
     await page.clock.fastForward(15000);
     await page.locator("#btn-practice-stop").click();
-    await page.locator(`.rate-btn[data-feel="${feel}"]`).click();
+    await clickAtRest(page.locator(`.rate-btn[data-feel="${feel}"]`));
   }
 
   /** The first take saved, its score as History keeps it, the clock paused (see production-contracts.spec.js). */

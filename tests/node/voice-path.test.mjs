@@ -1179,10 +1179,17 @@ test("five years of daily practice evaluate quickly enough to run on every home 
   const keys = every("2021-11-18", 1, 5 * 365);
   const { P } = page({ days: daysOf(keys, ["s4-lip-trills", "s9-pitch-match", "s18-costal-breath", "s3-song-stanzas"], { basics: 1, saved: true }) });
   P.evaluate();
-  const t0 = process.hrtime.bigint();
-  for (let i = 0; i < 5; i += 1) P.evaluate();
-  const ms = Number(process.hrtime.bigint() - t0) / 1e6 / 5;
-  assert.ok(ms < 60, `one evaluation of ${keys.length} days took ${ms.toFixed(1)} ms`);
+  // The fastest of 9: a shared runner only adds time (a collection, another job), never takes it away, so the
+  // minimum is the code's own cost (Python's timeit; Chen and Revels, "Robust benchmarking in noisy
+  // environments", 2016). A mean of 5 read 60.9 ms in CI's contracts job (run 49986626852), where one evaluation
+  // takes about 6 ms alone. Each area's days sorted again for every day added (VP81) take about 100 ms.
+  const runs = Array.from({ length: 9 }, () => {
+    const t0 = process.hrtime.bigint();
+    P.evaluate();
+    return Number(process.hrtime.bigint() - t0) / 1e6;
+  });
+  const ms = Math.min(...runs);
+  assert.ok(ms < 60, `the fastest of 9 evaluations of ${keys.length} days took ${ms.toFixed(1)} ms (each: ${runs.map((r) => r.toFixed(0)).join(", ")})`);
   assert.equal(plain(P.areas("singing")).find((a) => a.id === "warm").stage, 5, "and the arithmetic holds at that size");
 });
 

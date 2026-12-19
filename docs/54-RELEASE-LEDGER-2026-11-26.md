@@ -1785,6 +1785,10 @@ failing a test. Tests: tests/node/take-state.test.mjs (a Start held on a
 resume, a wait left by an earlier context, a live take against an idle one,
 and the line built in a page from the function's source, with a page that
 cannot answer). Mutants TST1 to TST3 (ops set) are killed here.
+The next failure said (group 14's gate, 2026-12-17): the replacing Start
+never ran. No resume was pending; Start's press was released off it while the
+page glided to the rating card. Root cause, fix and lint rule in
+docs/issues/nightly-flakes-2026-12.md section 26.
 
 A finder take that came out "insufficient" on a busy runner (PR #100,
 2026-12-11). On efbe012, browser (6) failed voice-finder.spec.js's under-16
@@ -3162,9 +3166,14 @@ month to the train. `persist-credentials: false` means a future step that pushes
 
 - *main has no branch protection and no ruleset* (`GET /branches/main`: `protected: false`; `GET /rulesets`: `[]`).
   Anyone with write access, any agent included, can push to main directly or merge a PR whose ci-completion is red.
-  deploy.yml still refuses to publish an untested commit, so the site is safe; the history is not. Already listed as
-  "Ruleset canary" in docs/issues/nightly-flakes-2026-12.md. **Owner's decision, 2026-12-17 04:24 UTC: leave main
-  unprotected.** The risk is accepted, not closed; the merge train's single gate per group is the control.
+  Already listed as "Ruleset canary" in docs/issues/nightly-flakes-2026-12.md. **Owner's decision, 2026-12-17 04:24
+  UTC: leave main unprotected.** The risk is accepted, not closed; the merge train's single gate per group is the
+  control. *Correction, 11:05 UTC:* the decision card said deploy.yml still refuses to publish an untested commit.
+  That was false. Pages still publishes from the branch (`build_type=legacy`; deploy run 49612516545 failed its own
+  preflight on it), so every push to main goes live through "pages build and deployment" whatever its tests say.
+  Group 11's 7bc12bd7 went live at 09:35 although main's Quality run on it ended red. Pablo was told and asked to
+  switch Pages to GitHub Actions or reopen the protection question. deploy.yml's narrowed permissions (#135) stay
+  unverified until its first real deploy.
 - *The production worker is behind main* (17 of 36 site routes 404 by `qa/worker-routes.mjs`). Known; the redeploy
   thread owns it. No open "Health probe failing" issue exists, which suggests `HEALTH_PING` is not on (the variable
   cannot be read through this session's proxy): unverified.
@@ -3201,3 +3210,18 @@ workflow defaults (tags, persisted tokens, workflow-level permissions) were neve
 them. Shared paths re-run: full `npm run test:core` (3,778 pass, 0 fail, 50 todo), `node qa/mutate.mjs lint` (150
 killed). Simulated drift: a seventh reader added with `request.text()` (BS5 names its file and line); a Dependabot
 bump that drops the version comment (AH2 names the line); a new workflow with a bare checkout (AH4).
+
+## 2026-12-17 — Dependabot's first run batched eight major action releases (#138)
+
+Source: main 7bc12bd7. #135's `.github/dependabot.yml` grouped every action update into one monthly PR with no limit
+on the version step, so its first run (#138, 09:36 UTC) moved all eight actions up by a major: checkout 4.4.0 to
+7.0.1, setup-node to 7.2.0, upload-artifact to 7.0.2, download-artifact to 8.0.2, cache to 6.1.0, setup-python to
+7.1.0, upload-pages-artifact to 5.0.0, deploy-pages to 5.0.1. Each new commit is the one its tag names (checked with
+`git ls-remote --tags`), so the pins are honest. The risk is in the breaking changes. upload-pages-artifact v4 stopped
+packing dotfiles (the site's only one is `.nojekyll`, which an Actions deploy does not need), and the other majors were
+not reviewed. Root cause: my config. Expected was one small PR a month; observed was eight majors at once, spending
+runners while two gates queued. Fix: an ignore rule for `version-update:semver-major` and a group limited to minor and
+patch. Test AH6 in tests/node/actions-hardening.test.mjs (red on 7bc12bd7's config, with controls for no rule, a patch
+rule and another ecosystem's rule); mutant AHM5. Trade-off: the rule may also hold back a security update that exists
+only in a new major. The advisory still shows in Dependabot alerts, and a major upgrade becomes a reviewed PR of its
+own. #138 should be closed, not merged. That is left to Pablo.

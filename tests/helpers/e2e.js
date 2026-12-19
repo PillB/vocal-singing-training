@@ -277,6 +277,72 @@ async function clickAtRest(locator, options = {}) {
   }
 }
 
+/** A class lesson's step as drawn: the step pill marked current (-1: none) and the cue's words ("" while unwritten). */
+function drawnStep(panel) {
+  return panel.evaluate((p) => {
+    const cur = p.querySelector('[data-cls-stage][aria-current="step"]');
+    const cue = p.querySelector("[data-cls-cue]");
+    return { stage: cur ? Number(cur.dataset.clsStage) : -1, cue: cue ? cue.textContent.trim() : "" };
+  });
+}
+
+/** Poll the drawn step every 50 ms on Node's clock (never the page's frames) until `ok`; throw naming `what` if never. */
+async function untilDrawn(panel, ok, what, timeout) {
+  const end = Date.now() + timeout;
+  let s = await drawnStep(panel);
+  while (!ok(s)) {
+    if (Date.now() > end) throw new Error(`${what} within ${timeout} ms (step ${s.stage + 1} current, cue "${s.cue}")`);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    s = await drawnStep(panel);
+  }
+  return s;
+}
+
+/**
+ * Tap a class lesson's "Next step →" the way a learner does: once the step on screen has its words; then wait
+ * until the step it opens has its words in turn. Returns that step's index (0 to 3).
+ *
+ * A step change empties the cue line (class-kit.js goStage) and the mode writes it on its next paint, up to some
+ * 100 ms later. With the buttons under the cue, the words pushed Next 20 to 40 px down, and a press sent in that
+ * gap was released on the cue line and lost (group 13's gate, docs/issues/nightly-flakes-2026-12.md section 25).
+ * The buttons now sit above the lines that change. A person reads the step before tapping again, so this waits
+ * for the words; it does not wait for Next to stop moving. A Next that moves between press and release is the
+ * defect: it fails here, with where Next was at the press and at the release. A move before the press is not
+ * judged here: Playwright aims at Next where it is when it presses, and the page's strip still moves it at some
+ * sizes (section 25, still open). One press, never retried.
+ *
+ * @param {import('@playwright/test').Locator} panel the lesson's panel (the mode's hud, e.g. ".mode-chordHold")
+ */
+async function nextStep(panel, { timeout = 10000 } = {}) {
+  // A Page has no .page(): it would read the document, not the lesson (the panel holds the pills and the cue)
+  if (typeof panel?.page !== "function") throw new TypeError('nextStep takes the lesson panel\'s locator, e.g. page.locator("#mode-hud")');
+  const next = panel.locator("[data-cls-next]");
+  const from = (await untilDrawn(panel, (s) => s.stage >= 0 && s.cue !== "", "the step on screen was not drawn", timeout)).stage;
+  // On screen at once, as a finger scrolls before it taps: Playwright's own scroll would glide (css: smooth)
+  await next.evaluate((el) => {
+    el.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
+    // Where Next is in the page (a scroll of the page is not a move): before the press (reported only), at it, at
+    // the release
+    const at = () => { const r = el.getBoundingClientRect(); return `${Math.round(r.left + scrollX)},${Math.round(r.top + scrollY)}`; };
+    const seen = (window.__vtNextPress = { before: at(), down: null, up: null, upOnNext: null });
+    const down = () => { seen.down = at(); };
+    const up = (e) => {
+      Object.assign(seen, { up: at(), upOnNext: el.contains(e.target) });
+      removeEventListener("pointerdown", down, true);
+      removeEventListener("pointerup", up, true);
+    };
+    addEventListener("pointerdown", down, true);
+    addEventListener("pointerup", up, true);
+  });
+  // next-click-ok: the press this helper exists to make, once the step's words are there
+  await next.click();
+  const p = await panel.page().evaluate(() => window.__vtNextPress);
+  if (!(p.down && p.down === p.up && p.upOnNext)) {
+    throw new Error(`Next moved under the press in step ${from + 1}: at ${p.down} at the press, ${p.up} at the release${p.upOnNext ? "" : ", released off Next"} (${p.before} before it)`);
+  }
+  return (await untilDrawn(panel, (s) => s.stage !== from && s.cue !== "", `Next pressed in step ${from + 1} opened no drawn step`, timeout)).stage;
+}
+
 /**
  * @param {import('@playwright/test').Page} page
  * @param {string} sel
@@ -305,5 +371,6 @@ module.exports = {
   centerHitsSelf,
   holdsStill,
   clickAtRest,
+  nextStep,
   alertMicHelp
 };

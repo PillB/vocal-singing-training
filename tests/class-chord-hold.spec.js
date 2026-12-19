@@ -36,7 +36,8 @@
 const { test, expect } = require("@playwright/test");
 const path = require("path");
 const { useVoice, playVoice, stopVoice } = require("./helpers/voice");
-const { boot, openExercise, startPractice } = require("./helpers/e2e");
+const { boot, openExercise, startPractice, nextStep } = require("./helpers/e2e");
+const { holdStepWords } = require("./helpers/held-words");
 const { useFrameRate, frameRateSeen } = require("./helpers/frame-rate");
 
 const EX = "s32-chord-hold";
@@ -237,7 +238,7 @@ test.describe("chord hold lesson (s32)", () => {
       await page.waitForFunction((r) => { const s = window.__chSnap(); return s.stage === 0 && s.round === r; }, round, { timeout: 8000 });
       const s0 = await lesson(page);
       expect([s0.stage, s0.round, s0.mine, s0.note]).toEqual([0, round, mine, note]);
-      for (let k = 0; k < 2; k++) await page.locator(".mode-chordHold [data-cls-next]").click();
+      for (let k = 0; k < 2; k++) await nextStep(page.locator(".mode-chordHold"));
       await page.waitForFunction((r) => window.__chSnap().rounds === r, round + 1, { timeout: 16000 });
       expect((await lesson(page)).held).toBe(2 * (round + 1));
     }
@@ -327,7 +328,7 @@ test.describe("chord hold lesson (s32)", () => {
     // Round 1 through the speaker: the listen hears the demo
     await until(page, () => window.__chSnap().stage === 1, 15000);
     expect((await lesson(page)).bleedNote).toBe(true);
-    await page.locator(".mode-chordHold [data-cls-next]").click();
+    await nextStep(page.locator(".mode-chordHold"));
     await until(page, () => window.__chSnap().rounds >= 1, 20000);
     const r1 = await lesson(page);
     // The singer held Do3 throughout: each entry is held or "can't tell you from the speaker", never a miss
@@ -340,7 +341,7 @@ test.describe("chord hold lesson (s32)", () => {
     await until(page, () => { const s = window.__chSnap(); return s.round === 1 && s.stage === 1; }, 20000);
     const l2 = await lesson(page);
     expect([l2.mine, l2.bleedNote]).toEqual([52, false]);
-    await page.locator(".mode-chordHold [data-cls-next]").click();
+    await nextStep(page.locator(".mode-chordHold"));
     await until(page, () => window.__chSnap().rounds >= 2, 20000);
     const r2 = await lesson(page);
     expect(r2.outcomes).toEqual(["pulled", "pulled"]);
@@ -431,7 +432,7 @@ test.describe("chord hold lesson (s32)", () => {
     await expect(panel.locator("[data-ch-note]")).toHaveText(" · your note: C3 (root)");
     expect(await panel.innerText()).not.toMatch(spanish);
     // On to "together", and back to Spanish there
-    await panel.locator("[data-cls-next]").click();
+    await nextStep(panel);
     await until(page, () => window.__chSnap().stage === 1, 3000);
     await page.evaluate(() => window.VTI18n.setLang("es"));
     await expect(panel.locator('[data-cls-stage="1"]')).toContainText("Juntos", { timeout: 3000 });
@@ -452,7 +453,7 @@ test.describe("chord hold lesson (s32)", () => {
     await playVoice(page, "chHold");
     await until(page, () => { const s = window.__chSnap(); return s.live && s.stage === 0; }, 8000);
     const panel = page.locator(".mode-chordHold");
-    for (let k = 0; k < 2; k++) await panel.locator("[data-cls-next]").click();
+    for (let k = 0; k < 2; k++) await nextStep(panel);
     await until(page, () => { const s = window.__chSnap(); return s.phase === "result" && s.facts.length === 2; }, 25000);
     // The mode has painted this result under its own key, in Spanish
     await page.waitForFunction(() => /^true\|2\|result\|/.test(window.VTApp.getState().modeInstance?.state?.factsKey || ""), null, { timeout: 2000 });
@@ -477,7 +478,7 @@ test.describe("chord hold lesson (s32)", () => {
     await playVoice(page, "chHold");
     await until(page, () => { const s = window.__chSnap(); return s.live && s.stage === 0; }, 8000);
     const panel = page.locator(".mode-chordHold");
-    for (let k = 0; k < 2; k++) await panel.locator("[data-cls-next]").click();
+    for (let k = 0; k < 2; k++) await nextStep(panel);
     // The root's round, then the third's first step: the root's row stays listed until the next cycle begins
     await until(page, () => { const s = window.__chSnap(); return s.round === 1 && s.stage === 0 && s.rounds === 1; }, 25000);
     const res = await stopAndRead(page);
@@ -514,7 +515,7 @@ test.describe("chord hold lesson (s32)", () => {
   test("a guide cut short in step 2 keeps the step, stops its chips and says so; Listen again plays it whole and the step moves on by itself", async ({ page }) => {
     await open(page, { lang: "es" });
     await until(page, () => { const s = window.__chSnap(); return s.live && s.stage === 0; }, 8000);
-    await page.locator(".mode-chordHold [data-cls-next]").click();
+    await nextStep(page.locator(".mode-chordHold"));
     // Cut the guide (the app's piano stopped, as unticking the auto-piano does) once it sounds, before its first voice enters at 2 s
     const handle = await page.waitForFunction(
       () => {
@@ -560,7 +561,7 @@ test.describe("chord hold lesson (s32)", () => {
       window.__ensure = window.VTPiano.ensure;
       window.VTPiano.ensure = () => Promise.reject(new Error("blocked"));
     });
-    await page.locator(".mode-chordHold [data-cls-next]").click();
+    await nextStep(page.locator(".mode-chordHold"));
     await until(page, () => window.__chSnap().stage === 1 && window.VTApp.getState().modeInstance.state.playFail === true, 5000);
     await until(page, () => window.__chSnap().head.startsWith("No sonó"), 3000);
     const s = await lesson(page);
@@ -602,7 +603,7 @@ test.describe("chord hold lesson (s32)", () => {
     // Heard whole this time: the lesson moves on by itself
     await until(page, () => window.__chSnap().stage === 1, 15000);
     // Step 3 cut short: the voices never entered, so the round is not judged, however long it waits
-    await page.locator(".mode-chordHold [data-cls-next]").click();
+    await nextStep(page.locator(".mode-chordHold"));
     await page.waitForFunction(() => window.__chSnap().stage === 2 && window.VTApp.getState().modeInstance.state.stepPlan && window.VTPiano.isSounding(0), null, { timeout: 8000 });
     const end3 = await page.evaluate(() => {
       const st = window.VTApp.getState().modeInstance.state;
@@ -629,7 +630,7 @@ test.describe("chord hold lesson (s32)", () => {
     expect(text).not.toMatch(/\b(Escucha|Juntos|Tú solo|tu nota|Entra|Vuelta|Siguiente|Otra vuelta|aprox|esfuerzo|auriculares|Do3)\b/);
     await panel.scrollIntoViewIfNeeded();
     await shot(page, "phone-en");
-    for (let k = 0; k < 3; k++) await panel.locator("[data-cls-next]").click();
+    for (let k = 0; k < 3; k++) await nextStep(panel);
     await until(page, () => window.__chSnap().stage === 3, 3000);
     const fit = await page.evaluate(() => {
       const p = document.querySelector(".mode-chordHold");
@@ -647,6 +648,65 @@ test.describe("chord hold lesson (s32)", () => {
     expect(res.summary).toBe("No entries measured: only step 3 (on your own) counts.");
   });
 
+  test("nextStep presses once the step's words are written, returns once the step it opened has its own, and fails on a Next that moves under the press", async ({ page }) => {
+    // Group 13's gate (docs/issues/nightly-flakes-2026-12.md section 25): a step change empties the cue line and
+    // the mode writes it on its next paint. Here the words wait 1.5 s after each step change (or for a press), so
+    // a helper that pressed or returned in that gap is seen doing it.
+    await open(page, { lang: "en", viewport: { width: 360, height: 740 } });
+    await until(page, () => { const s = window.__chSnap(); return s.live && s.stage === 0; }, 8000);
+    const words = await holdStepWords(page, ".mode-chordHold", { holdMs: 1500 });
+    const panel = page.locator(".mode-chordHold");
+    const next = panel.locator("[data-cls-next]");
+    const cue = () => page.evaluate(() => document.querySelector(".mode-chordHold [data-cls-cue]").textContent.trim());
+    // The buttons pushed down between press and release, as the cue's words did when they sat above them
+    // (a document listener: it runs after the helper's window listener has read where Next was at the press)
+    const push = (px) => page.evaluate((v) => {
+      const row = document.querySelector(".mode-chordHold [data-cls-next]").closest(".cls-row");
+      if (v) document.addEventListener("pointerdown", () => { row.style.marginTop = v; }, { capture: true, once: true });
+      else row.style.marginTop = "";
+    }, px);
+    // Wrong, fails instead of being waited out: 10 px (the release still on Next, so the lesson moves on) ...
+    await push("10px");
+    await expect(nextStep(panel)).rejects.toThrow(/^Next moved under the press in step 1: at \d+,\d+ at the press, \d+,\d+ at the release \(/);
+    await push(null);
+    await until(page, () => window.__chSnap().stage === 1, 3000);
+    // ... and 40 px (the release off Next, so the step stays)
+    await push("40px");
+    await expect(nextStep(panel)).rejects.toThrow(/^Next moved under the press in step 2: .*, released off Next/);
+    await push(null);
+    expect(await page.evaluate(() => window.__chSnap().stage)).toBe(1);
+    // ... and a Next covered at the press: it does not move, but the release lands on what covers it
+    await page.evaluate(() => {
+      const next = document.querySelector(".mode-chordHold [data-cls-next]");
+      document.addEventListener("pointerdown", () => {
+        const r = next.getBoundingClientRect();
+        const cover = Object.assign(document.createElement("div"), { id: "__cover" });
+        cover.style.cssText = `position:fixed;left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px;z-index:2147483647`;
+        document.body.append(cover);
+      }, { capture: true, once: true });
+    });
+    await expect(nextStep(panel)).rejects.toThrow(/^Next moved under the press in step 2: at (\d+,\d+) at the press, \1 at the release, released off Next/);
+    await page.evaluate(() => document.getElementById("__cover").remove());
+    expect(await page.evaluate(() => window.__chSnap().stage)).toBe(1);
+    // After the press: it returns once step 3 has its words, not while they are held
+    expect(await nextStep(panel)).toBe(2);
+    expect(await cue(), "step 3 returned before its words were written").not.toBe("");
+    // Before the press: back to step 1 ("Another round", nothing measured), then into step 3 by a bare click with
+    // its words held; nextStep waits for them, then presses
+    await next.click(); // next-click-ok: into step 4 from a drawn step 3
+    await until(page, () => window.__chSnap().stage === 3 && document.querySelector(".mode-chordHold [data-cls-cue]").textContent.trim() !== "", 5000);
+    await panel.locator("[data-ch-more]").click();
+    await until(page, () => window.__chSnap().stage === 0, 5000);
+    expect(await nextStep(panel)).toBe(1);
+    await next.click(); // next-click-ok: into step 3 from a drawn step 2
+    await words.wordsHeld();
+    expect(await nextStep(panel)).toBe(3);
+    const press = await words.lastPress();
+    expect(press.words, `pressed while step 3's words were still held (${JSON.stringify(press)})`).toBeNull();
+    expect(press.upOnNext).toBe(true);
+    await stopAndRead(page);
+  });
+
   test("Spanish on a landscape phone: the panel fits with no English in it, through step 3", async ({ page }) => {
     await open(page, { lang: "es", viewport: { width: 740, height: 360 } });
     await playVoice(page, "chHold");
@@ -655,7 +715,7 @@ test.describe("chord hold lesson (s32)", () => {
     expectStripInView(await stripInView(page));
     const english = /\b(Listen|Together|On your own|How was it|Round|your note|enters|held|Next step|Another round|approx|headphones|speaker|C3)\b/i;
     expect(await panel.innerText()).not.toMatch(english);
-    for (let k = 0; k < 2; k++) await panel.locator("[data-cls-next]").click();
+    for (let k = 0; k < 2; k++) await nextStep(panel);
     await until(page, () => window.__chSnap().phase === "result", 16000);
     expect(await panel.innerText()).not.toMatch(english);
     const fit = await page.evaluate(() => ({ scrollW: document.documentElement.scrollWidth, w: innerWidth }));

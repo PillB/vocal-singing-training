@@ -41,7 +41,7 @@ const { test, expect } = require("@playwright/test");
 const path = require("path");
 const { useVoice, playVoice, stopVoice } = require("./helpers/voice");
 const { tapFloorLimit } = require("./helpers/tap-floor");
-const { boot, openExercise, startPractice } = require("./helpers/e2e");
+const { boot, openExercise, startPractice, nextStep } = require("./helpers/e2e");
 const { useFrameRate, frameRateSeen } = require("./helpers/frame-rate");
 
 const EX = "s31-melody-memory";
@@ -183,7 +183,7 @@ test.describe("melody memory lesson (s31)", () => {
 
     // The next phrase starts at step 1 on its own; skip its listening (Next)
     await until(page, () => { const s = window.__mmSnap(); return s.stage === 0 && s.item === 2; }, 8000);
-    await page.locator(".mode-melodyMemory [data-cls-next]").click();
+    await nextStep(page.locator(".mode-melodyMemory"));
     await until(page, () => { const s = window.__mmSnap(); return s.stage === 1; }, 3000);
     await until(page, () => { const s = window.__mmSnap(); return s.phase === "result" && s.scored === 2; }, 25000);
     const r2 = await lesson(page);
@@ -196,7 +196,7 @@ test.describe("melody memory lesson (s31)", () => {
 
     // Step 4 through Next: the effort answer
     await until(page, () => { const s = window.__mmSnap(); return s.stage === 0 && s.item === 3; }, 8000);
-    for (let k = 0; k < 3; k++) await page.locator(".mode-melodyMemory [data-cls-next]").click();
+    for (let k = 0; k < 3; k++) await nextStep(page.locator(".mode-melodyMemory"));
     await until(page, () => { const s = window.__mmSnap(); return s.stage === 3 && s.pill === 3; }, 3000);
     expect((await lesson(page)).rateShown).toBe(true);
     await expect(page.locator(".mode-melodyMemory [data-mm-more]")).toBeVisible();
@@ -309,7 +309,7 @@ test.describe("melody memory lesson (s31)", () => {
     expect(text).not.toMatch(/\b(Escucha|Juntos|Tú solo|Nivel|frase|Siguiente|Cuenta solo|esfuerzo)\b/);
     await panel.scrollIntoViewIfNeeded();
     await shot(page, "phone-en");
-    for (let k = 0; k < 3; k++) await panel.locator("[data-cls-next]").click();
+    for (let k = 0; k < 3; k++) await nextStep(panel);
     await until(page, () => { const s = window.__mmSnap(); return s.stage === 3; }, 3000);
     const fit = await page.evaluate(() => {
       const p = document.querySelector(".mode-melodyMemory");
@@ -359,7 +359,7 @@ test.describe("melody memory lesson (s31)", () => {
     expect(live, "Spanish left in the running panel after the switch").not.toMatch(/\b(Memoria|nivel|Escucha|Juntos|Tú solo|Cómo fue|Siguiente|otra vez|frase)\b/);
     await shot(page, "landscape-en-switched");
     // Step 4 on its side: "Keep going" is on screen, 44 px tall, and a tap at its centre reaches it
-    for (let k = 0; k < 3; k++) await panel.locator("[data-cls-next]").click();
+    for (let k = 0; k < 3; k++) await nextStep(panel);
     await until(page, () => window.__mmSnap().stage === 3, 3000);
     const more = panel.locator("[data-mm-more] button");
     await expect(more).toHaveText("Keep going: another phrase →");
@@ -383,7 +383,7 @@ test.describe("melody memory lesson (s31)", () => {
     await open(page, { lang: "es", viewport: { width: 1280, height: 800 } });
     await playVoice(page, "mmEarly");
     await until(page, () => { const s = window.__mmSnap(); return s.live && s.stage === 0 && s.item === 1; }, 8000);
-    await page.locator(".mode-melodyMemory [data-cls-next]").click();
+    await nextStep(page.locator(".mode-melodyMemory"));
     // Precondition: it really sings under the starting note (step 3's cue phase)
     await until(page, () => { const s = window.__mmSnap(); return s.stage === 2 && s.phase === "cue"; }, 12000);
     await page.waitForFunction(() => { const st = window.VTApp.getState().modeInstance.state; return st.s3 && st.s3.early >= 0.25; }, null, { timeout: 4000 });
@@ -418,7 +418,7 @@ test.describe("melody memory lesson (s31)", () => {
     expect(seen.medianWallMs, `precondition: the lesson gets about 5 frames a second (${JSON.stringify(seen)})`).toBeGreaterThanOrEqual(150);
     await playVoice(page, "mmRush");
     await until(page, () => { const s = window.__mmSnap(); return s.live && s.stage === 0 && s.item === 1; }, 8000);
-    await page.locator(".mode-melodyMemory [data-cls-next]").click();
+    await nextStep(page.locator(".mode-melodyMemory"));
     await until(page, () => window.__mmSnap().phase === "result", 25000);
     const early = await page.evaluate(() => window.VTApp.getState().modeInstance.state.s3.early);
     const r = await lesson(page);
@@ -445,7 +445,7 @@ test.describe("melody memory lesson (s31)", () => {
       else expect(seen.medianWallMs, `precondition: the native rate (${JSON.stringify(seen)})`).toBeLessThan(50);
       await playVoice(page, voice);
       await until(page, () => { const s = window.__mmSnap(); return s.live && s.stage === 0 && s.item === 1 && s.level === 3; }, 8000);
-      await page.locator(".mode-melodyMemory [data-cls-next]").click();
+      await nextStep(page.locator(".mode-melodyMemory"));
       await until(page, () => window.__mmSnap().phase === "result", 40000);
       const take = await page.evaluate(() => {
         const st = window.VTApp.getState().modeInstance.state;
@@ -482,7 +482,7 @@ test.describe("melody memory lesson (s31)", () => {
       else expect(seen.medianWallMs, `precondition: the native rate (${JSON.stringify(seen)})`).toBeLessThan(50);
       await playVoice(page, "mmQuick");
       await until(page, () => { const s = window.__mmSnap(); return s.live && s.stage === 0 && s.item === 1 && s.level === 3; }, 8000);
-      await page.locator(".mode-melodyMemory [data-cls-next]").click();
+      await nextStep(page.locator(".mode-melodyMemory"));
       await until(page, () => window.__mmSnap().phase === "result", 40000);
       const take = await page.evaluate(() => {
         const st = window.VTApp.getState().modeInstance.state;
@@ -522,7 +522,7 @@ test.describe("melody memory lesson (s31)", () => {
     const takes = [];
     for (let item = 1; item <= 3; item++) {
       await page.waitForFunction((k) => { const s = window.__mmSnap(); return s.live && s.stage === 0 && s.item === k; }, item, { timeout: 15000 });
-      await page.locator(".mode-melodyMemory [data-cls-next]").click();
+      await nextStep(page.locator(".mode-melodyMemory"));
       await page.waitForFunction((k) => { const s = window.__mmSnap(); return s.item === k && s.stage === 2 && s.phase === "result"; }, item, { timeout: 45000 });
       takes.push(
         await page.evaluate(() => {
@@ -592,7 +592,7 @@ test.describe("melody memory lesson (s31)", () => {
       expect(seen.medianWallMs, `precondition: about 4 frames a second (${JSON.stringify(seen)})`).toBeGreaterThanOrEqual(240);
       await until(page, () => { const s = window.__mmSnap(); return s.live && s.stage === 0 && s.item === 1; }, 8000);
       await glitchUnderCue(page, which);
-      await page.locator(".mode-melodyMemory [data-cls-next]").click();
+      await nextStep(page.locator(".mode-melodyMemory"));
       await until(page, () => window.__mmSnap().phase === "result", 30000);
       const s3 = await page.evaluate(() => {
         const st = window.VTApp.getState().modeInstance.state;
@@ -627,7 +627,7 @@ test.describe("melody memory lesson (s31)", () => {
     expect(seen.medianWallMs, `precondition: about 3 frames a second (${JSON.stringify(seen)})`).toBeGreaterThanOrEqual(300);
     await playVoice(page, "mmEcho");
     await until(page, () => { const s = window.__mmSnap(); return s.live && s.stage === 0 && s.item === 1 && s.level === 3; }, 8000);
-    await page.locator(".mode-melodyMemory [data-cls-next]").click();
+    await nextStep(page.locator(".mode-melodyMemory"));
     await until(page, () => window.__mmSnap().phase === "result", 40000);
     const take = await page.evaluate(() => {
       const st = window.VTApp.getState().modeInstance.state;

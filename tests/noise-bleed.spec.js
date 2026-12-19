@@ -26,6 +26,7 @@
  * (`state.gate`, the one whose locks are counted), and by the saved metric.
  */
 const { test, expect } = require("@playwright/test");
+const { clickAtRest } = require("./helpers/e2e");
 
 const BASE = process.env.BASE_URL || "http://127.0.0.1:8765";
 
@@ -596,7 +597,7 @@ test.describe("iPhone: can you hear the piano?", () => {
     await expect(card).toBeHidden();
     // A second take: not asked again
     await page.locator("#btn-practice-stop").click();
-    await page.locator("#btn-practice-start").click();
+    await clickAtRest(page.locator("#btn-practice-start"));
     await page.waitForFunction(() => !!window.VTPiano?.loopActive, null, { timeout: 15000 });
     await expect(card).toBeHidden();
   });

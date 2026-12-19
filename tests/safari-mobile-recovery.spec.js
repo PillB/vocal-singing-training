@@ -528,6 +528,7 @@ async function optionDuringRoomCheck(page) {
       }, 100);
     });
   });
+  // after-stop-ok: the Stop above is set to fire later, inside the take this Start opens
   await page.locator("#btn-practice-start").click();
   await expect.poll(() => page.evaluate(() => window.__stopAt), { message: "control: Stop with the room being checked and the option held", timeout: 15000 }).toBe("checking");
 }
@@ -683,12 +684,14 @@ test("a piano option changed, then a Start replaced while its recovery waited, s
       throw new Error(`the option's restart never reached its recovery's resume\n${await roomState(page)}\n${await takeState(page)}\n${e.message}`);
     });
   await page.locator("#btn-practice-stop").click();
-  await page.locator("#btn-practice-start").click();
+  // Stop glides the page to the rating card; Start pressed in that glide was released off it, so the next take
+  // never started (group 14's gate; docs/issues/nightly-flakes-2026-12.md section 26)
+  await clickAtRest(page.locator("#btn-practice-start"));
   await expect
     .poll(() => page.evaluate(() => window.VTApp.getState().practiceLive), { timeout: 15000 })
     .toBe(true)
     .catch(async (e) => {
-      // PR #99's webkit run: the replacing Start never went live, with no word of why
+      // PR #99's webkit run and group 14's gate: the replacing Start never went live, with no word of why
       throw new Error(`the replacing Start did not go live\n${await takeState(page)}\n${e.message}`);
     });
   await expect.poll(() => page.evaluate(() => !!window.VTPiano.loopActive), { timeout: 15000 }).toBe(true);
@@ -983,11 +986,12 @@ for (const viewport of [{ width: 360, height: 740 }, { width: 844, height: 390 }
 
 /**
  * What the up "sound paused" banner covers, and whether its button is on screen.
- * With `maxFrames`, it looks again on each animation frame until the banner
- * covers no control or that many frames have passed, and says in `frame` which
- * frame it last looked in (0: at once).
+ * With `until`, it looks again on each animation frame until the banner covers
+ * no control (a number: that many frames at most) or its top has reached
+ * `until.top` (`{ frames, top }`), and says in `frame` which frame it last
+ * looked in (0: at once).
  */
-function bannerView(maxFrames) {
+function bannerView(until) {
   const look = () => {
     const banner = document.getElementById("sound-blocked");
     const b = banner.getBoundingClientRect();
@@ -1002,14 +1006,16 @@ function bannerView(maxFrames) {
     return { covered, top: b.top, inView: btn.top >= 0 && btn.bottom <= innerHeight && btn.left >= 0 && btn.right <= innerWidth,
       said: banner.textContent.replace(/\s+/g, " ").trim() };
   };
-  if (!maxFrames) return look();
+  if (!until) return look();
+  const { frames: maxFrames, top } = typeof until === "number" ? { frames: until } : until;
+  const reached = (view) => (top === undefined ? !view.covered.length : view.top >= top);
   return new Promise((done) => {
     let frame = 0;
     // A page that stops drawing answers with what it shows (and says so), not with the test's timeout
     setTimeout(() => done({ ...look(), frame, stalled: true }), 10000);
     const again = () => {
       const view = look();
-      if (!view.covered.length || frame >= maxFrames) return done({ ...view, frame });
+      if (reached(view) || frame >= maxFrames) return done({ ...view, frame });
       frame++;
       requestAnimationFrame(again);
     };
@@ -1183,7 +1189,17 @@ test("the sound-paused banner never sits under the sticky header when the stage 
     return window.scrollY - y;
   }, scroll);
   expect(moved, "control: the page scrolled the whole way").toBe(scroll);
-  await expect.poll(async () => (await page.evaluate(bannerView)).top, { timeout: 2000 }).toBeGreaterThanOrEqual(chrome - 0.5);
+  // The scroll answers in frames, not seconds, as the rail's change above: the
+  // frame that draws it sends the scroll event, whose handler asks for an
+  // animation frame callback, which places the banner; looked at in a frame's
+  // callbacks, it is clear by the second. A 2 s poll judged the runner instead:
+  // in run 50011051703 a starved WebKit drew no frame for over a second after
+  // the scroll, so neither the event nor the placing ran before the poll gave up
+  // (ledger section 20).
+  const followed = await page.evaluate(bannerView, { frames: 12, top: chrome - 0.5 });
+  expect(followed.top, `the banner followed the stage below the chrome (looked at in frame ${followed.frame}${followed.stalled ? ", the page stopped drawing" : ""})`)
+    .toBeGreaterThanOrEqual(chrome - 0.5);
+  expect(followed.frame, "within four frames of the scroll (two by the event loop's order, two spare)").toBeLessThanOrEqual(4);
   const after = await page.evaluate(bannerView);
   expect(after.covered, `covers ${after.covered}`).not.toContain("btn-practice-stop");
   expect(after.inView, "Restore sound is still on screen").toBe(true);

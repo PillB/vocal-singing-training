@@ -169,3 +169,24 @@ test("AH5 deploy.yml grants Pages write and the OIDC token to the deploy job alo
   assert.deepEqual(writes(job).sort(), ["id-token", "pages"], "deploy-pages needs pages: write and id-token: write on its own job");
   assert.doesNotMatch(job, /actions\/checkout@/, "the job holding the write token must run no repository code");
 });
+
+/** Whether a dependabot.yml text keeps semver-major action updates out of its batches, as an ignore rule. */
+export function ignoresMajors(text) {
+  const block = /\n\s+-\s+package-ecosystem:\s*github-actions\n([\s\S]*?)(?=\n\s+-\s+package-ecosystem:|$)/.exec(`\n${text}`);
+  if (!block) return false;
+  return /\n\s+ignore:\n\s+-\s+dependency-name:\s*"\*"\n\s+update-types:\s*\[\s*"version-update:semver-major"\s*\]/.test(block[1]);
+}
+
+test("AH6 Dependabot proposes minor and patch pins only; a major action release is a reviewed change of its own", () => {
+  // The first run without this rule (#138) bumped eight actions by a major version in one PR,
+  // upload-pages-artifact v3 to v5 among them (v4 stopped packing dotfiles).
+  const base = "version: 2\nupdates:\n  - package-ecosystem: github-actions\n    directory: /\n";
+  const rule = '    ignore:\n      - dependency-name: "*"\n        update-types: ["version-update:semver-major"]\n';
+  assert.equal(ignoresMajors(base), false, "control: no rule, majors are proposed");
+  assert.equal(ignoresMajors(base + rule), true, "control: the rule is seen");
+  assert.equal(ignoresMajors(base + rule.replace("semver-major", "semver-patch")), false, "ignoring patches is not ignoring majors");
+  assert.equal(ignoresMajors("version: 2\nupdates:\n  - package-ecosystem: npm\n" + rule + base), false, "another ecosystem's rule is not this one's");
+  const real = read(".github/dependabot.yml");
+  assert.match(real, /package-ecosystem:\s*github-actions/, "precondition: Dependabot keeps the action pins current");
+  assert.equal(ignoresMajors(real), true, ".github/dependabot.yml would batch major action releases into the monthly PR");
+});

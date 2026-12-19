@@ -149,7 +149,8 @@ const CONTROL_SPECS = {
   race: ["tests/safari-mobile-recovery.spec.js", "-g", "older prompt answered"],
   orphan: ["tests/safari-mobile-recovery.spec.js", "-g", "Start replaced|lets go of the piano|piano option changed|held session and stopped"],
   focus: ["tests/exercise-viz-guided.spec.js", "-g", "Enter on Next past the last step|ends while Next has keyboard focus"],
-  banner: ["tests/safari-mobile-recovery.spec.js", "-g", "sound-paused banner"]
+  banner: ["tests/safari-mobile-recovery.spec.js", "-g", "sound-paused banner"],
+  firstword: ["tests/vad-floor.spec.js", "-g", "swell or a click before the first word"]
 };
 
 // QA-45. Every a11y mutant (A6 on) used to be judged by all six browser specs together, ~70 s each; 21 of them
@@ -476,6 +477,9 @@ export const MUTANTS = {
     ["VP78 legacy pending stages never migrate", "js/voice-path.js", 'return migrateStages(f && typeof f === "object" && !Array.isArray(f) ? { ...f } : {});', 'return f && typeof f === "object" && !Array.isArray(f) ? { ...f } : {};'],
     ["VP79 speaking days are shared as singing", "js/voice-path.js", 'singing: ["This week I practised my voice on 1 day", "This week I practised my voice on {n} days"]', 'singing: ["This week I sang on 1 day", "This week I sang on {n} days"]'],
     ["VP80 malformed stage keys are displayed", "js/voice-path.js", "validStage(m) && flags[k]", "m && flags[k]"],
+    // Nightly flakes, section 21: the five-years test judges the fastest of 9 evaluations, which must still catch a
+    // day count that scans every day again.
+    ["VP81 each area's days copied and sorted again for every day added: the same days, five years take 100 ms", "js/voice-path.js", "      hit.forEach((a) => out[a].push(k));", "      hit.forEach((a) => (out[a] = [...out[a], k].sort()));"],
   ].map(([name, file, from, to]) => ({ name, file, from, to, cmd: node(["tests/node/voice-path.test.mjs"]) })),
   // Tu camino in the page: where the card shows, when news counts as seen, the cards that end a
   // routine. Each mutant runs the one test written for it in tests/voice-path.spec.js.
@@ -692,6 +696,7 @@ export const MUTANTS = {
     ["AHM1 the deploy runs deploy-pages by a tag that can be moved", ".github/workflows/deploy.yml", "uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4.0.5", "uses: actions/deploy-pages@v4", "tests/node/actions-hardening.test.mjs", "AH2"],
     ["AHM2 the deploy's checkout leaves its token in .git/config", ".github/workflows/deploy.yml", "          persist-credentials: false\n          ref: ${{ github.event.workflow_run.head_sha }}", "          ref: ${{ github.event.workflow_run.head_sha }}", "tests/node/actions-hardening.test.mjs", "AH4"],
     ["AHM3 every deploy job may publish the site again", ".github/workflows/deploy.yml", "permissions:\n  contents: read\n\n# No workflow-level", "permissions:\n  contents: read\n  pages: write\n\n# No workflow-level", "tests/node/actions-hardening.test.mjs", "AH5"],
+    ["AHM5 Dependabot batches major action releases into the monthly PR again", ".github/dependabot.yml", "        update-types: [\"version-update:semver-major\"]", "        update-types: [\"version-update:semver-patch\"]", "tests/node/actions-hardening.test.mjs", "AH6"],
     ["AHM4 the build job, which runs the tested tree, may mint the deploy's OIDC token", ".github/workflows/deploy.yml", "      contents: read\n      pages: read\n", "      contents: read\n      pages: read\n      id-token: write\n", "tests/node/actions-hardening.test.mjs", "AH5"],
     // Voice use (js/voice-use.js): the rest note after a long stretch of voice.
     ["VOU1 two listeners on one take count it twice, so the rest note comes at half the voice", "js/voice-use.js", "const from = Math.max(at - dt, state.coveredUntil);", "const from = at - dt;", "tests/node/voice-use.test.mjs", "count it once"],
@@ -1450,6 +1455,9 @@ export const MUTANTS = {
     ["SB5 the banner may sit under the sticky header", "js/audio-recovery.js", "const top = Math.max(s.top, 0, stickyChromeHeight());", "const top = Math.max(s.top, 0);", "banner"],
     ["SB6 a rail that changes under the banner leaves it where it was", "js/audio-recovery.js", "if (stage && typeof global.ResizeObserver === \"function\") {", "if (false) {", "banner"],
     ["SB7 a scroll leaves the banner where the stage took it", "js/audio-recovery.js", "    global.addEventListener?.(\"scroll\", nextFrame, { passive: true });\n", "", "banner"],
+    // Nightly flakes, section 21: a fan's swell before the first word read as a word, and the pause after it counted
+    ["FW1 a fan's swell before the first word is kept as a word, and the silence after it is a pause", "js/voice-features.js", "        if (this._blipBeforeTalk(seg, start)) return;\n", "", "firstword"],
+    ["FW2 a first word of any length is taken back, so a short 'sí' and its pause are lost", "js/voice-features.js", "end - seg.start >= FIRST_WORD_MIN_SEC) return false;", "end - seg.start >= 1) return false;", "firstword"],
     ["CP1 the Plan button says it starts a week it cannot start", "js/app.js", "      : tt(\"plan.chooseFocus\");", "      : tt(\"plan.startWith\", { n: plan.weekNumber, element: \"\" });", "copy"],
     ["CP2 one saved session read as \"1 sesiones\"", "js/i18n.js", "\"pricing.personalHave\": \"Sesiones guardadas: {sessions} ·", "\"pricing.personalHave\": \"Hasta hoy: {sessions} sesiones ·", "copy"],
     ["CP3 one saved session read as \"1 sessions\"", "js/i18n.js", "\"pricing.personalHave\": \"Saved sessions: {sessions} ·", "\"pricing.personalHave\": \"So far: {sessions} sessions ·", "copy"],
@@ -1513,8 +1521,9 @@ export const MUTANTS = {
     ["CL2 the click helper scrolls a control on screen while it is still settling, for where it passed rather than where it rests", "tests/helpers/e2e.js", "  await holdsStill(locator);\n  await locator.evaluate((el) => {\n    // A scroll to where", "  await locator.evaluate((el) => {\n    // A scroll to where", CLICK_SPEC],
     ["CL3 the click helper gives smooth scrolling back only after the click, so the page's own reply to the press jumps", "tests/helpers/e2e.js", "    addEventListener(\"pointerdown\", restore, true);\n", "", CLICK_SPEC],
     ["CL4 a click that throws leaves the page without smooth scrolling", "tests/helpers/e2e.js", "    await locator.page().evaluate(() => window.__vtClickAtRestDone?.()).catch(() => {});\n", "", CLICK_SPEC],
-    ["CL5 the click helper centres the control, scrolling further than a learner would", "tests/helpers/e2e.js", "block: \"nearest\", inline: \"nearest\", behavior: \"instant\"", "block: \"center\", inline: \"nearest\", behavior: \"instant\"", CLICK_SPEC],
-    ["CL6 the click helper's own scroll glides, and Playwright presses before it ends", "tests/helpers/e2e.js", "block: \"nearest\", inline: \"nearest\", behavior: \"instant\"", "block: \"nearest\", inline: \"nearest\"", CLICK_SPEC],
+    // Anchored with clickAtRest's stop on the line before: nextStep (same file) scrolls Next into view the same way
+    ["CL5 the click helper centres the control, scrolling further than a learner would", "tests/helpers/e2e.js", "top: window.scrollY, behavior: \"instant\" });\n    el.scrollIntoView({ block: \"nearest\", inline: \"nearest\", behavior: \"instant\"", "top: window.scrollY, behavior: \"instant\" });\n    el.scrollIntoView({ block: \"center\", inline: \"nearest\", behavior: \"instant\"", CLICK_SPEC],
+    ["CL6 the click helper's own scroll glides, and Playwright presses before it ends", "tests/helpers/e2e.js", "top: window.scrollY, behavior: \"instant\" });\n    el.scrollIntoView({ block: \"nearest\", inline: \"nearest\", behavior: \"instant\"", "top: window.scrollY, behavior: \"instant\" });\n    el.scrollIntoView({ block: \"nearest\", inline: \"nearest\"", CLICK_SPEC],
     ["CL7 the click spec's page loses its smooth scrolling, so Playwright's scroll is a jump and the control has no glide to show", "tests/click-at-rest.spec.js", "  html { scroll-behavior: smooth; }\n", "", CLICK_CONTROL_SPEC],
     ["CL8 Playwright waits for its own scroll to end before it presses (the control's premise gone, so the helper could go)", "tests/click-at-rest.spec.js", "  await carryGlides(page);\n  await page.locator(\"#go\").click();\n", "  await carryGlides(page);\n  await page.locator(\"#go\").hover();\n  await page.waitForFunction(() => window.glide.done, null, { timeout: CARRY_MS + 5000 });\n  await page.locator(\"#go\").click();\n", CLICK_CONTROL_SPEC],
     ["CL9 the click helper lets a glide that stalled past its still reads go on, so the press lands where the control was", "tests/helpers/e2e.js", "    window.scrollTo({ left: window.scrollX, top: window.scrollY, behavior: \"instant\" });\n", "", CLICK_SPEC],
@@ -3150,7 +3159,10 @@ export const MUTANTS = {
     ["SY199 the own-copy reading of this browser's ledger stamps its rows as an outside copy's: a lapsed Pro learner's rows read free on a sync that came first (QA-99 round 6, M2)", "js/practice-days.js", "    stampLegacy(bag, today);\n    return bag;", "    return clean(value);", "sync-upgrade-order"],
     // Group 5 brought the pitch checks into the bag (mergeChecks); merged here they became part of the join laws.
     ["SY200 of two copies of one pitch check, the local one is kept whatever it holds: the account keeps one version and this browser another, for ever (QA-99, group 5 merge)", "js/sync.js", "      if (c && (!had || canonical(c) > canonical(had))) byId.set(c.id, c);", "      if (c && !had) byId.set(c.id, c);", "sync-join-laws", "pitch checks"],
-    ["SY201 pitch checks of one moment keep the order the copies came in: the phone and the laptop list them differently, and a cap cuts a different one on each (QA-99, group 5 merge)", "js/sync.js", "ms(y.at) - ms(x.at) || (x.id < y.id ? -1 : x.id > y.id ? 1 : 0)", "ms(y.at) - ms(x.at)", "sync-join-laws", "pitch checks"]
+    ["SY201 pitch checks of one moment keep the order the copies came in: the phone and the laptop list them differently, and a cap cuts a different one on each (QA-99, group 5 merge)", "js/sync.js", "ms(y.at) - ms(x.at) || (x.id < y.id ? -1 : x.id > y.id ? 1 : 0)", "ms(y.at) - ms(x.at)", "sync-join-laws", "pitch checks"],
+    // Nightly ledger section 29: the 401 tests now wait for what the page has sent, not for what has reached the
+    // route. A 401 that reads a list again must still be seen after that wait, never taken for part of the follow.
+    ["SY202 a 401 for the last admin's request reads the new admin's holders list again (nightly ledger 29, UX-2)", "js/admin.js", "    if (sent && now && now !== sent) return t(\"sentBefore\");\n", "    if (sent && now && now !== sent) {\n      loadHolders();\n      return t(\"sentBefore\");\n    }\n", "admin-follow.spec.js"],
   ].map(([name, file, from, to, test, grep]) => ({
     name,
     file,

@@ -16,6 +16,22 @@
  * so the test carries on against a page that never reached the state it waited
  * for. Allowed only with a `// wait-may-fail: <reason>` comment on the call or
  * the line above it, naming what checks the outcome instead.
+ *
+ * Third rule: a class lesson's "Next step →" (`[data-cls-next]`) is pressed with
+ * nextStep() from tests/helpers/e2e.js, never a bare `.click()`. A step change
+ * empties the cue line and the mode writes it on its next paint, which moves
+ * Next; a click sent in that gap was released on the cue and lost (group 13's
+ * gate, docs/issues/nightly-flakes-2026-12.md section 25). A bare click is
+ * allowed only with a `// next-click-ok: <reason>` comment.
+ *
+ * Fourth rule: the press that comes right after a press on Stop
+ * (`#btn-practice-stop`) goes through clickAtRest() from tests/helpers/e2e.js,
+ * never a bare `.click()`. Stop glides the page some 550 px to the rating card,
+ * so the next press meets a moving page: Playwright's retry scrolls the control
+ * with the page's smooth scrolling and presses before that glide ends, and Start
+ * in its sticky stage reads still while the page under it moves. The press was
+ * released off the control and the next take never started (group 14's gate,
+ * section 26). A bare click is allowed only with `// after-stop-ok: <reason>`.
  */
 import { parse } from "espree";
 import { readFileSync, readdirSync, writeFileSync } from "node:fs";
@@ -98,6 +114,113 @@ export function findSwallowedWaits(source) {
   return hits;
 }
 
+const NEXT_SELECTOR = "[data-cls-next]";
+
+/** The words of a string or template literal (a template's fixed parts), else "". */
+function literalText(node) {
+  if (node?.type === "Literal" && typeof node.value === "string") return node.value;
+  if (node?.type === "TemplateLiteral") return node.quasis.map((q) => q.value.cooked).join("");
+  return "";
+}
+
+/** `<anything>.locator("…[data-cls-next]…")`. */
+function isNextLocator(node) {
+  return node?.type === "CallExpression" && node.callee?.property?.name === "locator" && literalText(node.arguments[0]).includes(NEXT_SELECTOR);
+}
+
+/** The names a file binds to a Next locator (`const next = page.locator("#mode-hud [data-cls-next]")`). */
+function nextBindings(ast) {
+  const names = new Set();
+  walk(ast, (node) => {
+    if (node.type === "VariableDeclarator" && node.id?.type === "Identifier" && isNextLocator(node.init)) names.add(node.id.name);
+  });
+  return names;
+}
+
+function isBlindNextClick(node, names) {
+  if (node.type !== "CallExpression" || node.callee?.property?.name !== "click") return false;
+  const target = node.callee.object;
+  return isNextLocator(target) || (target?.type === "Identifier" && names.has(target.name));
+}
+
+/** A bare `.click()` on a class lesson's Next, without a `next-click-ok:` reason. */
+export function findBlindNextClicks(source) {
+  const ast = parseAny(source);
+  const names = nextBindings(ast);
+  const hits = [];
+  walk(ast, (node) => {
+    if (!isBlindNextClick(node, names)) return;
+    if (nearbyComments(ast.comments || [], node).some((c) => /next-click-ok:\s*\S/.test(c.value))) return;
+    hits.push({ line: node.loc.start.line });
+  });
+  return hits;
+}
+
+const STOP_ID = "btn-practice-stop";
+
+/** A call or name that reaches Stop: `locator("#btn-practice-stop")`, `querySelector(…)`, or a name bound to one. */
+function reachesStop(node, stopNames) {
+  if (node?.type === "Identifier") return stopNames.has(node.name);
+  return node?.type === "CallExpression" && node.arguments.some((a) => literalText(a).includes(STOP_ID));
+}
+
+/** The names a file binds to Stop (`const stop = page.locator("#btn-practice-stop")`). */
+function stopBindings(ast) {
+  const names = new Set();
+  walk(ast, (node) => {
+    if (node.type === "VariableDeclarator" && node.id?.type === "Identifier" && reachesStop(node.init, names)) names.add(node.id.name);
+  });
+  return names;
+}
+
+/** One press on Stop: `.click()` on it (from Node or in the page), `page.click("#btn-practice-stop")`, or clickAtRest on it. */
+function isStopPress(node, stopNames) {
+  if (node.type !== "CallExpression") return false;
+  if (node.callee?.name === "clickAtRest") return reachesStop(node.arguments[0], stopNames);
+  if (node.callee?.property?.name !== "click") return false;
+  return reachesStop(node.callee.object, stopNames) || literalText(node.arguments[0]).includes(STOP_ID);
+}
+
+function pressesStop(statement, stopNames) {
+  let found = false;
+  walk(statement, (node) => {
+    found ||= isStopPress(node, stopNames);
+  });
+  return found;
+}
+
+/** `await <locator>.click(…)` or `await page.click(…)`: Playwright's own press, with its own scroll. */
+function isBarePress(statement) {
+  const call = statement?.type === "ExpressionStatement" && statement.expression.type === "AwaitExpression" ? statement.expression.argument : null;
+  return call?.type === "CallExpression" && call.callee?.property?.name === "click";
+}
+
+/** The statement lists of a file: a program's, a block's, a switch case's. */
+function statementLists(ast) {
+  const lists = [];
+  walk(ast, (node) => {
+    if ((node.type === "Program" || node.type === "BlockStatement") && Array.isArray(node.body)) lists.push(node.body);
+    else if (node.type === "SwitchCase") lists.push(node.consequent);
+  });
+  return lists;
+}
+
+/** A bare press right after a press on Stop, without an `after-stop-ok:` reason. */
+export function findPressesAfterStop(source) {
+  const ast = parseAny(source);
+  const stopNames = stopBindings(ast);
+  const hits = [];
+  for (const list of statementLists(ast)) {
+    const steps = list.filter((s) => s.type !== "EmptyStatement");
+    for (let i = 1; i < steps.length; i++) {
+      if (!isBarePress(steps[i]) || !pressesStop(steps[i - 1], stopNames)) continue;
+      if (nearbyComments(ast.comments || [], steps[i]).some((c) => /after-stop-ok:\s*\S/.test(c.value))) continue;
+      hits.push({ line: steps[i].loc.start.line });
+    }
+  }
+  return hits;
+}
+
 /** @returns {{ line: number, insertAt: number }[]} */
 export function findMisplacedWaits(source) {
   const hits = [];
@@ -143,7 +266,15 @@ function checkFile(abs, file, fix) {
   for (const h of swallowed) {
     console.error(`SWALLOWED waitFor*().catch(() => {}) without "// wait-may-fail: <reason>" ${file}:${h.line}`);
   }
-  return (fix ? 0 : misplaced.length) + swallowed.length;
+  const blind = findBlindNextClicks(source);
+  for (const h of blind) {
+    console.error(`BLIND click on a lesson's Next: use nextStep() from tests/helpers/e2e.js, or "// next-click-ok: <reason>" ${file}:${h.line}`);
+  }
+  const afterStop = findPressesAfterStop(source);
+  for (const h of afterStop) {
+    console.error(`PRESS right after Stop meets the page's glide to the rating card: use clickAtRest() from tests/helpers/e2e.js, or "// after-stop-ok: <reason>" ${file}:${h.line}`);
+  }
+  return (fix ? 0 : misplaced.length) + swallowed.length + blind.length + afterStop.length;
 }
 
 function main(argv) {
@@ -161,7 +292,7 @@ function main(argv) {
     console.error(`FAIL: ${total} Playwright wait problem(s).`);
     process.exit(1);
   }
-  console.log(`PASS: Playwright waits are bound and none is silently swallowed (${files.length} files).`);
+  console.log(`PASS: Playwright waits are bound, none is silently swallowed, a lesson's Next is pressed through nextStep(), and the press after Stop through clickAtRest() (${files.length} files).`);
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

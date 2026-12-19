@@ -2909,7 +2909,12 @@ export const MUTANTS = {
     ["LF25 optional quiet feedback never hides the trace", "css/session-sets.css", ".skill-feedback-quiet #pitch-canvas,", ".skill-feedback-quiet #removed-pitch-canvas,", "pitch graph off/on", "tests/skill-teaching.spec.js"],
     ["LF26 skill task disappears after opening the exercise", "js/app.js", "    renderExercise();\n    renderSkillTeaching();", "    renderExercise();", "a running set retains", "tests/skill-teaching.spec.js"],
     ["LF22 hidden late permission is subtracted from the visible timer card", "js/app.js", "    if (document.hidden && state.sessionPractice.hiddenSince == null) {\n      state.sessionPractice.hiddenSince = performance.now();\n    }\n", "", "permission granted after hiding", "tests/practice-hidden-time.spec.js"],
-    ["LF21 a synced custom weekly session target is shown as the old default", "js/app.js", "      goalSel.value = t;", "      goalSel.value = \"3\";", "weekly units stay distinct", "tests/weekly-goal-units.spec.js"]
+    ["LF21 a synced custom weekly session target is shown as the old default", "js/app.js", "      goalSel.value = t;", "      goalSel.value = \"3\";", "weekly units stay distinct", "tests/weekly-goal-units.spec.js"],
+    // The first win (growth plan 2026-12-14): it names what was saved and the score the next save is compared with.
+    ["LF106 the first win says the same words to everybody again, with no exercise and no score", "js/app.js", '    if (result.max > 0) return tt("retain.firstWinBodyScore", { name, score: VTMetrics.formatScore(result) });\n    return tt("retain.firstWinBodyNamed", { name });', '    return tt("retain.firstWinTitle");', "the first win names the exercise", "tests/insights-first-win.spec.js"],
+    ["LF107 the first win names a score other than the one History kept", "js/app.js", 'tt("retain.firstWinBodyScore", { name, score: VTMetrics.formatScore(result) })', 'tt("retain.firstWinBodyScore", { name, score: `${result.pct} / 10` })', "the first win names the exercise", "tests/insights-first-win.spec.js"],
+    ["LF108 the next save of the same exercise shows no comparison, the one the first win promises", "js/app.js", "    if (!change) return \"\";", "    return \"\";", "the first win names the exercise", "tests/insights-first-win.spec.js"],
+    ["LF109 the 5-minute button says tomorrow again while it opens the exercise now", "js/i18n.js", '"retain.firstWinMicro": "▶ Practicar 5 min ahora",', '"retain.firstWinMicro": "▶ 5 min mañana",', "the 5-minute button says now", "tests/insights-first-win.spec.js"]
   ].map(([name, file, from, to, grep, spec, also]) => ({
     name,
     file,

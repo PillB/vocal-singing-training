@@ -1019,7 +1019,7 @@ for (const [store, makeEnv] of ENVS) {
 // ============================================ KV: two refunds processed together (WO121)
 
 // Two webhooks processed at the same moment on KV, which has no
-// compare-and-swap (README, "`paid:`, `ended:`, `reversed:` and `charged:`").
+// compare-and-swap (README, "`paid:`, `owed:`, `ended:`, `reversed:` and `charged:`").
 // One refund's worker reads the record and the `reversed:` key; the other
 // refund is then processed in full; the first worker writes after it. Stripe
 // sends each refund as its own event, at once, and does not order them

@@ -179,6 +179,16 @@ export function chargedKey(licenseId) {
 }
 
 /**
+ * Key for when a subscription was said to owe money: its debts, as the
+ * record's log holds them (VG-121).
+ * @param {string} licenseId Opaque license id.
+ * @returns {string} KV key.
+ */
+export function owedKey(licenseId) {
+  return `owed:${licenseId}`;
+}
+
+/**
  * Check-then-set the idempotency marker for a webhook event.
  * @param {Object} kv KV namespace.
  * @param {string} provider "stripe" | "mercadopago".
@@ -277,10 +287,9 @@ export async function getEntitlement(kv, licenseId) {
   if (record.paid === false && (await readPayment())) {
     record.paid = true;
   }
-  // Likewise a subscription's record that does not show its deletion.
-  if (record.subscriptionId && !Number.isFinite(record.endedAt)) {
-    applyEndedMarker(record, await readEnded(kv, licenseId));
-  }
+  // Likewise a subscription's record that does not show its deletion, and
+  // the debts a cancelled one may have lost (VG-121).
+  await applyCancellationKeys(kv, licenseId, record);
   // A payment made before a Stripe deletion that ended a period it did not
   // know to be paid restores that period (see upsertEntitlement), also when
   // the payment was processed at the same moment as the deletion and one of
@@ -344,6 +353,145 @@ function applyEndedMarker(record, ended) {
   }
   if (Number.isFinite(ended.paidAtWhenEnded)) {
     record.paidAtWhenEnded = ended.paidAtWhenEnded;
+  }
+}
+
+/**
+ * Apply the keys a cancellation can lose a race to on KV alone (VG-121), and
+ * judge the cancellation again when they told the record of a debt its
+ * writer did not weigh. Each writer of a race read the record before the
+ * other wrote, so whichever record won was judged without the other's fact:
+ * the cancellation's record kept the period of a subscription that owed,
+ * with the debt lost with the past due's record; or the past due's record,
+ * read with the deletion's `ended:` key applied over it, held the period the
+ * deletion kept. So a cancelled record is read with the debts in `owed:` its
+ * log lacks added to it, and its period ends at the cancellation if a debt
+ * was open then, as `capLateDunning` ends it for a debt processed after the
+ * cancellation, when the news is a debt the judgement can weigh:
+ *   - dated at or before the cancellation, the only facts the judgement reads
+ *     (`dunningStateAt`). A later failed invoice counted, and a payment's
+ *     record written over it was judged again and cut (Codex, second review
+ *     of #134);
+ *   - no older than the latest `DUNNING_FACTS_KEPT` facts the log keeps
+ *     (`debtsWithinLog`), so the log still holds every fact after it, the
+ *     payment that cleared it among them. For a debt from `owed:`, an older
+ *     one may be one the log trimmed with that payment (Codex, first review);
+ *     for the `ended:` key, which says only that the deletion is news, the
+ *     debts the record itself holds count by the same rule: a payment raced
+ *     with a delayed deletion trims the clearing payment as it adds its own,
+ *     and judged by the old debt it kept, a paid period was cut (Codex,
+ *     review of group 11).
+ * A record written with every fact it needs (every record on D1, and on KV
+ * every one no race touched) reads as written.
+ * @param {Object} kv KV namespace.
+ * @param {string} licenseId Opaque license id.
+ * @param {Object} record Record being read.
+ * @returns {Promise<void>} Resolves when applied.
+ */
+async function applyCancellationKeys(kv, licenseId, record) {
+  let heard = false;
+  if (record.subscriptionId && !Number.isFinite(record.endedAt)) {
+    const ended = await readEnded(kv, licenseId);
+    applyEndedMarker(record, ended);
+    heard = Boolean(ended);
+  }
+  const cancelAt = cancellationTime(record);
+  if (cancelAt === null) {
+    return;
+  }
+  const held = heard ? debtsWithinLog(record, debtsIn(record)) : [];
+  const added = mergeDebts(record, debtsWithinLog(record, await readOwed(kv, licenseId)));
+  if ([...held, ...added].some(([at]) => at <= cancelAt)) {
+    endOwingPeriodAtCancellation(record);
+  }
+}
+
+/**
+ * The debts the record's log holds (`DEBT_KINDS`), in time order.
+ * @param {Object} record Record being read.
+ * @returns {Array} Debt facts.
+ */
+function debtsIn(record) {
+  return Array.isArray(record.dunningFacts)
+    ? record.dunningFacts.filter((fact) => Array.isArray(fact) && DEBT_KINDS.includes(fact[1]))
+    : [];
+}
+
+/**
+ * The debts no older than the oldest of the latest `DUNNING_FACTS_KEPT`
+ * facts of the record's log: the span `keptFacts` never trims. A debt in it
+ * that the log lacks is one its writer never saw. An older one may be a debt
+ * the log trimmed together with the payment that cleared it, and added back
+ * alone it reads as open: a cancellation that kept a paid period lost it
+ * when a debt dated after the cancellation was the one the log anchored.
+ * @param {Object} record Record being read.
+ * @param {Array} debts Facts from `readOwed`.
+ * @returns {Array} The debts the log would still hold had it seen them.
+ */
+function debtsWithinLog(record, debts) {
+  const facts = Array.isArray(record.dunningFacts) ? record.dunningFacts.filter(Array.isArray) : [];
+  if (facts.length < DUNNING_FACTS_KEPT) {
+    return debts;
+  }
+  const horizon = facts[facts.length - DUNNING_FACTS_KEPT][0];
+  return debts.filter(([at]) => at >= horizon);
+}
+
+/**
+ * Add the debts from `owed:` that the record's log lacks, in time order.
+ * @param {Object} record Record being read.
+ * @param {Array} debts Facts from `readOwed`.
+ * @returns {Array} The debts added.
+ */
+function mergeDebts(record, debts) {
+  const facts = Array.isArray(record.dunningFacts) ? record.dunningFacts.filter(Array.isArray) : [];
+  const unseen = debts.filter(([at, kind]) => !facts.some(([seen, seenKind]) => seen === at && seenKind === kind));
+  if (unseen.length) {
+    record.dunningFacts = [...facts, ...unseen].sort((a, b) => a[0] - b[0]);
+  }
+  return unseen;
+}
+
+/** The kinds of fact `owed:` keeps: the debts (`noteDunning`). */
+const DEBT_KINDS = ["owed", "owedIfOwing"];
+
+/**
+ * Read the debts kept in `owed:`, oldest first; none when the key is absent
+ * or unreadable, and no entry that is not a dated debt.
+ * @param {Object} kv KV namespace.
+ * @param {string} licenseId Opaque license id.
+ * @returns {Promise<Array<[number, string]>>} Debts.
+ */
+async function readOwed(kv, licenseId) {
+  const stored = parseRecord(await kv.get(owedKey(licenseId)));
+  return Array.isArray(stored)
+    ? stored.filter((fact) => Array.isArray(fact) && Number.isFinite(fact[0]) && DEBT_KINDS.includes(fact[1])).map(([at, kind]) => [Math.floor(at), kind])
+    : [];
+}
+
+/**
+ * Keep the debts an update states in `owed:`, beside the record (VG-121).
+ * Only an update that states one writes it: a payment or a return to active
+ * that rewrote the key from what it read before a debt processed at the same
+ * moment was written would erase that debt from both copies. Read again just
+ * before the write and merged with it, as `reversed:` is, and the latest
+ * `DUNNING_FACTS_KEPT` kept; nothing is written when the key already holds
+ * them all, so a resent event costs no write.
+ * @param {Object} kv KV namespace.
+ * @param {string} licenseId Opaque license id.
+ * @param {Object} update Entitlement update descriptor.
+ * @returns {Promise<void>} Resolves when written, or at once.
+ */
+async function putOwed(kv, licenseId, update) {
+  const debts = [[update.pastDueAt, "owed"], [update.owedIfOwingAt, "owedIfOwing"]]
+    .filter(([at]) => Number.isFinite(at))
+    .map(([at, kind]) => [Math.floor(at), kind]);
+  if (!debts.length) {
+    return;
+  }
+  const holder = { dunningFacts: await readOwed(kv, licenseId) };
+  if (mergeDebts(holder, debts).length) {
+    await kv.put(owedKey(licenseId), JSON.stringify(holder.dunningFacts.slice(-DUNNING_FACTS_KEPT)));
   }
 }
 
@@ -1893,9 +2041,21 @@ function dunningOpenAt(record, cancelAt) {
  * @returns {boolean} Whether the period was ended.
  */
 function capLateDunning(record, update) {
+  return (Number.isFinite(update.pastDueAt) || Number.isFinite(update.owedIfOwingAt))
+    && endOwingPeriodAtCancellation(record);
+}
+
+/**
+ * End the period at the cancellation when a debt was open then and the
+ * period runs past it: what a cancellation does to a subscription that was
+ * not paid up, asked again once a debt it did not know of is known
+ * (`capLateDunning`, and on a read `applyCancellationKeys`).
+ * @param {Object} record Record being built or read.
+ * @returns {boolean} Whether the period was ended.
+ */
+function endOwingPeriodAtCancellation(record) {
   const cancelAt = cancellationTime(record);
-  if (!(Number.isFinite(update.pastDueAt) || Number.isFinite(update.owedIfOwingAt))
-    || !(record.periodEnd > cancelAt) || !dunningOpenAt(record, cancelAt)) {
+  if (!(record.periodEnd > cancelAt) || !dunningOpenAt(record, cancelAt)) {
     return false;
   }
   endPeriodAtCancellation(record, cancelAt, Number.isFinite(record.endedAt));
@@ -2456,6 +2616,7 @@ async function putOneWayFacts(kv, licenseId, record, update, { stale, ended, res
   if (update.paid === true && update.chargedNothing !== true) {
     await putPaid(kv, licenseId, record, update);
   }
+  await putOwed(kv, licenseId, update);
   if (!ended && Number.isFinite(update.periodEndFromCharge)) {
     // Read again first: a later charge processed alongside this one may have
     // written its own since this record was read, and the key only moves on.

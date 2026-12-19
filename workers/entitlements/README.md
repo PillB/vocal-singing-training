@@ -329,6 +329,8 @@ ended:<licenseId>                     {endedAt, periodEnd, periodEndIfPaid?,    
 reversed:<licenseId>                  {reversedChargeAt, reversedAt,            a charge's money went back (refund, chargeback)
                                        reversedPaymentId?, reversedPayments?}
 charged:<licenseId>                   chargedAt                                 when the latest charge that went through was made
+owed:<licenseId>                      [[at, "owed"|"owedIfOwing"], ...]         when the subscription was said to owe money, the
+                                                                                latest twelve (VG-121)
 refused:<provider>:<eventId>          unix seconds                    30d TTL   when that event was first unprocessable (an MP resource
                                                                                 its API refuses; a Stripe refund of a payment we do
                                                                                 not know). Retried for a day, then acknowledged
@@ -340,11 +342,22 @@ first time it is seen beside something that does identify the license — a
 checkout session, or an invoice on an API version that still names one. It
 outlives a yearly plan plus the card networks' dispute windows (400 days).
 
-`paid:`, `ended:`, `reversed:` and `charged:` repeat facts the record also
+`paid:`, `owed:`, `ended:`, `reversed:` and `charged:` repeat facts the record also
 holds, each in a key nothing else writes, so that two webhooks processed at the
 same time cannot lose them: KV has no compare-and-swap, and the later of two
 concurrent writes of the record wins. Every read of a record applies them over
-it. `reversed:` holds the latest refunded or charged-back charge, with the
+it. `owed:` holds the subscription's debts (a failed renewal, a subscription
+said past due, unpaid, paused or waiting for its first payment: the `owed` and
+`owedIfOwing` facts of the record's log), the latest twelve, written only by an
+update that states one and merged with what the key holds when read again just
+before the write: a payment or a return to active that rewrote it from an older
+read would erase a debt processed at the same moment. A cancelled record is
+read with those its log lacks and would still hold (none older than the latest
+twelve facts it keeps, which could be one it trimmed with the payment that
+cleared it). When one of those, or under the `ended:` key of a deletion it
+never saw one of its own debts, is dated no later than the cancellation and
+inside the span the log keeps whole, its period ends at the cancellation if a
+debt was open then, the rule every write applies (VG-121). `reversed:` holds the latest refunded or charged-back charge, with the
 payment it named when the provider named one (read back with that name, so
 a refund is judged by which payment went back, not only by when it was
 charged: VG-131), and every payment whose money went back, the latest twelve,
@@ -696,9 +709,8 @@ Consequences worth understanding before you ship:
   when a debt was open at its time, and a debt processed after the
   cancellation it came before ends the period there. A payment made before a
   deletion and processed after it gives a period back only when, with it
-  counted, no debt was open at the deletion (above). Two orders it does not
-  settle are `todo` tests: on KV alone the race loses the fact (VG-121, it
-  has no side key), and a payment of an older invoice clears a later debt,
+  counted, no debt was open at the deletion (above). One order it does not
+  settle is a `todo` test: a payment of an older invoice clears a later debt,
   since the record does not know which period each is for (VG-126). What
   follows is the KV-only fallback, a worker deployed without D1.
   Two webhooks for one license processed at
@@ -706,10 +718,16 @@ Consequences worth understanding before you ship:
   payment, a deletion, a charge that went through (so a subscriber who pays
   and cancels at once keeps the interval it bought, on Stripe too: `paid:`
   says when the payment was made, so it restores the period the deletion
-  ended whichever of the two records wins) and a Mercado Pago refund survive
+  ended whichever of the two records wins), a debt (`owed:`, so a
+  cancellation processed at the same moment as the past due it came after
+  still ends the unpaid period, VG-121) and a Mercado Pago refund survive
   that through their own keys, and KV's eventual consistency only delays them
   (another edge location can take up to about a minute to see a write). Any
-  other change can be lost to it. A charge's key, and a payment's, is read
+  other change can be lost to it, a return to active among them: a
+  subscription back to active before its cancellation, processed at the same
+  moment as it, loses the period it paid for (VG-162, a `todo` test). Two
+  debts processed at the same moment can lose one from the key, as two
+  refunds can. A charge's key, and a payment's, is read
   again just before it is written and is written only for a later charge or
   payment than the one it read, so an earlier one processed at the same
   moment as a later one can set it back, but only when the later one's write

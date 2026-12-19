@@ -572,8 +572,13 @@
       "home.nextStepCta": "Abrir",
       "home.nextStepFirst": "Repite este ejercicio mañana (o el siguiente básico).",
       "retain.firstWinTitle": "¡Primera victoria!",
-      "retain.firstWinBody": "Guardaste tu primera sesión. La constancia gana a la intensidad: vuelve mañana, aunque sea 5 minutos.",
-      "retain.firstWinMicro": "▶ 5 min mañana",
+      // The first win names the exercise (set off as a title, so "de «El poder de la pausa»" reads right) and, when the
+      // take was scored, the score the next save of it is compared with (js/app.js firstWinBodyText). A take with
+      // nothing scored still saves lastScore 0, so its line promises no comparison. The 5-minute button opens the
+      // exercise again now with a 5-minute timer.
+      "retain.firstWinBodyScore": "Guardaste tu primera sesión de «{name}» con un {score}. Ese es tu punto de partida: la próxima vez que guardes este ejercicio, aquí verás si tu puntaje subió.",
+      "retain.firstWinBodyNamed": "Guardaste tu primera sesión de «{name}». Queda en tu Historial.",
+      "retain.firstWinMicro": "▶ Practicar 5 min ahora",
       "retain.firstWinRemind": "Recordatorio amable",
       "retain.firstWinNext": "Siguiente ejercicio",
       "retain.firstWinSame": "Repetir este",
@@ -1932,8 +1937,9 @@
       "home.nextStepCta": "Open",
       "home.nextStepFirst": "Repeat this tomorrow (or the next basic exercise).",
       "retain.firstWinTitle": "First win!",
-      "retain.firstWinBody": "You saved your first session. Consistency beats intensity — come back tomorrow, even for 5 minutes.",
-      "retain.firstWinMicro": "▶ 5 min tomorrow",
+      "retain.firstWinBodyScore": "You saved your first session of “{name}” with a {score}. That is your starting point: next time you save this exercise, you will see here whether your score went up.",
+      "retain.firstWinBodyNamed": "You saved your first session of “{name}”. It stays in your History.",
+      "retain.firstWinMicro": "▶ Practise 5 min now",
       "retain.firstWinRemind": "Kind reminder",
       "retain.firstWinNext": "Next exercise",
       "retain.firstWinSame": "Repeat this",

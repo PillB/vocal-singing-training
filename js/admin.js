@@ -157,6 +157,32 @@
       notFound:
         "No hay ninguna cuenta con {email}. Nadie ha entrado con ese correo y nadie le ha dado Pro. Si le das Pro, la cuenta se crea.",
       forbidden: "Tu cuenta ya no es administradora. Recarga la página.",
+      reauthNeeded: "Para administrar hace falta haber entrado con Google en las últimas 12 horas. Entra otra vez con Google.",
+      rateLimited: "Hiciste muchas acciones de admin en esta hora. Espera unos minutos y vuelve a intentarlo.",
+      reasonRevoke: "¿Por qué le quitas Pro a {email}? Queda en el registro de acciones (3 letras como mínimo).",
+      reasonDisable: "¿Por qué desactivas la cuenta de {email}? Se cierran todas sus sesiones y queda en el registro.",
+      reasonEnable: "¿Por qué reactivas la cuenta de {email}? Tendrá que volver a entrar. Queda en el registro.",
+      reasonShort: "No se hizo: escribe un motivo de al menos 3 letras.",
+      pendingActivation: "Aún no ha entrado nunca: el tiempo que le des empieza a contar cuando entre por primera vez.",
+      givenPending: "Listo: {email} tendrá {days} días de Pro a partir de su primera entrada.",
+      givenPendingCovered: "{email} ya tenía un regalo más largo, que empieza a contar cuando entre por primera vez. Este no cambia nada.",
+      givenRepeated: "Ese regalo ya estaba guardado; no se creó otro.",
+      disabledBadge: "Desactivada",
+      disableAccount: "Desactivar cuenta",
+      enableAccount: "Reactivar cuenta",
+      disabledDone: "Cuenta desactivada. Sus sesiones se cerraron.",
+      enabledDone: "Cuenta reactivada. Tendrá que volver a entrar.",
+      alreadyDisabled: "La cuenta ya estaba desactivada.",
+      alreadyEnabled: "La cuenta ya estaba activa.",
+      cannotDisableSelf: "No puedes desactivar tu propia cuenta.",
+      auditTitle: "Registro de acciones",
+      auditEmpty: "Ninguna acción registrada sobre esta cuenta.",
+      auditLine: "{date} · {actor}: {action}",
+      actGrantCreate: "dio Pro",
+      actGrantRevoke: "quitó Pro",
+      actDisable: "desactivó la cuenta",
+      actEnable: "reactivó la cuenta",
+      actAlready: "(ya estaba así)",
       sessionGone: "Tu sesión terminó. Vuelve a entrar.",
       sentBefore: "No se hizo: se envió con la sesión anterior, que ya se cerró. Vuelve a intentarlo.",
       offline: "No se pudo contactar al servidor. Revisa la conexión y vuelve a intentarlo.",
@@ -422,6 +448,32 @@
       notFound:
         "There is no account for {email}. Nobody has signed in with that address and nobody has given it Pro. Giving it Pro creates the account.",
       forbidden: "Your account is no longer an admin. Reload the page.",
+      reauthNeeded: "Admin work needs a Google sign-in from the last 12 hours. Sign in with Google again.",
+      rateLimited: "You made a lot of admin requests this hour. Wait a few minutes and try again.",
+      reasonRevoke: "Why are you taking Pro away from {email}? It is kept in the admin log (3 letters at least).",
+      reasonDisable: "Why are you switching off {email}'s account? All their sessions end, and it is kept in the log.",
+      reasonEnable: "Why are you switching {email}'s account back on? They will need to sign in again. It is kept in the log.",
+      reasonShort: "Not done: write a reason of at least 3 letters.",
+      pendingActivation: "Has never signed in: the time you give starts counting at their first sign-in.",
+      givenPending: "Done: {email} gets {days} days of Pro from their first sign-in.",
+      givenPendingCovered: "{email} already had a longer gift, which starts at their first sign-in. This one changes nothing.",
+      givenRepeated: "That gift was already saved; no second one was made.",
+      disabledBadge: "Switched off",
+      disableAccount: "Switch account off",
+      enableAccount: "Switch account back on",
+      disabledDone: "Account switched off. Its sessions have ended.",
+      enabledDone: "Account switched back on. They will need to sign in again.",
+      alreadyDisabled: "The account was already switched off.",
+      alreadyEnabled: "The account was already on.",
+      cannotDisableSelf: "You can't switch off your own account.",
+      auditTitle: "Admin log",
+      auditEmpty: "Nothing logged for this account.",
+      auditLine: "{date} · {actor}: {action}",
+      actGrantCreate: "gave Pro",
+      actGrantRevoke: "took Pro away",
+      actDisable: "switched the account off",
+      actEnable: "switched the account back on",
+      actAlready: "(it already was)",
       sessionGone: "Your session ended. Sign in again.",
       sentBefore: "Not done: it was sent with the previous session, which has closed. Try again.",
       offline: "Could not reach the server. Check the connection and try again.",
@@ -829,10 +881,37 @@
    * @returns {string} Message.
    */
   function failureText(res) {
+    const reason = res && res.data && res.data.reason;
     if (!res || res.status === 0) return t("offline");
+    // The session is fine; it is only too old (or not Google's) for admin
+    // work. Signing out here would throw away a session the studio still uses.
+    if (reason === "reauth_required") return askReauth();
     if (res.status === 401) return refusedText(res);
     if (res.status === 403) return t("forbidden");
-    return t("generic", { reason: (res.data && res.data.reason) || res.status });
+    if (res.status === 429) return t("rateLimited");
+    if (reason === "reason_required") return t("reasonShort");
+    if (reason === "cannot_disable_self") return t("cannotDisableSelf");
+    return t("generic", { reason: reason || res.status });
+  }
+
+  /** Put the Google button back up with the reason, keeping the session. */
+  function askReauth() {
+    showGate("signedOut", t("reauthNeeded"));
+    return t("reauthNeeded");
+  }
+
+  /**
+   * Ask for the reason an admin action needs. Null when the admin cancels; the
+   * worker checks the length again, so this only saves a round trip.
+   * @param {string} key String key of the question.
+   * @param {Object} vars Its values.
+   * @returns {string|null} The trimmed reason, "" when too short, null when cancelled.
+   */
+  function askReason(key, vars) {
+    const typed = window.prompt(t(key, vars), "");
+    if (typed === null) return null;
+    const reason = String(typed).trim();
+    return reason.length >= 3 ? reason : "";
   }
 
   /**
@@ -889,6 +968,10 @@
   const GATES = ["checking", "unconfigured", "unreachable", "signedOut", "notAdmin", "admin"];
   let gate = "checking";
   let adminEmail = "";
+  // Whether the worker keeps one gift per requestId. Only then is a gift whose
+  // answer was lost asked again: a worker from before the safeguards ignores
+  // the key and would save it twice (docs/76 §6, site deployed first).
+  let workerKeepsGiftKeys = false;
   // Each boot takes a number. The page boots again when it follows another
   // tab's sign-in or sign-out, and a boot still waiting then (its probe, its
   // /v1/me) answered for the session that left: drawn last, it showed the last
@@ -918,6 +1001,10 @@
     document.body.dataset.gate = name;
     if (name !== "admin") clearWork();
     if (name === "signedOut") drawSignIn(detail);
+    if (name === "unreachable") {
+      const line = $("#gate-unreachable p");
+      if (line) line.textContent = detail || t("gateUnreachable");
+    }
     if (name === "notAdmin") {
       const who = $("#gate-not-admin-who");
       if (who) who.textContent = t("gateNotAdminWho", { email: detail || "" });
@@ -1006,8 +1093,10 @@
 
   /** Draw what an admin route's refusal or failure means; false when it answered. */
   function probeRefused(probe) {
-    if (probe.status === 403) showGate("notAdmin", adminEmail);
+    if (probe.data && probe.data.reason === "reauth_required") showGate("signedOut", t("reauthNeeded"));
+    else if (probe.status === 403) showGate("notAdmin", adminEmail);
     else if (probe.status === 401) showGate("signedOut");
+    else if (probe.status === 429) showGate("unreachable", t("rateLimited"));
     else if (!probe.ok) showGate("unreachable");
     else return false;
     return true;
@@ -1045,6 +1134,7 @@
     adminEmail = (state.account && state.account.email) || "";
     const probe = await api("GET", "/v1/admin/gift-codes", null, { timeoutMs: 8000 });
     if (seq !== bootSeq || probeRefused(probe)) return;
+    workerKeepsGiftKeys = Boolean(probe.data && probe.data.grantKeys === true);
     showGate("admin");
     renderCodes(probe.data && probe.data.giftCodes);
     loadHealth();
@@ -1074,7 +1164,7 @@
       return null;
     }
     out.replaceChildren(el("p", { className: "muted", text: t("working") }));
-    const res = await api("GET", `/v1/admin/account?email=${encodeURIComponent(address)}`, null, { timeoutMs: 8000 });
+    const res = await askAccountOf(address);
     if (seq !== lookupSeq) return null;
     if (res.status === 404) {
       lastLookup = null;
@@ -1091,6 +1181,19 @@
     lastLookup = res.data;
     renderAccount(res.data, notice);
     return res.data;
+  }
+
+  /**
+   * The lookup is a POST, so the address stays out of URLs and request logs. A
+   * server from before that change answers 405, and only then is the old GET
+   * used, so this page works on both while the two are deployed in turn.
+   * @param {string} address Email address.
+   * @returns {Promise<Object>} The response.
+   */
+  async function askAccountOf(address) {
+    const res = await api("POST", "/v1/admin/account", { email: address }, { timeoutMs: 8000 });
+    if (res.status !== 405) return res;
+    return api("GET", `/v1/admin/account?email=${encodeURIComponent(address)}`, null, { timeoutMs: 8000 });
   }
 
   function giveMoreButton(email) {
@@ -1125,7 +1228,8 @@
       el("p", { className: "admin-account-email" }, [
         el("strong", { text: account.email || "" }),
         account.displayName ? el("span", { className: "muted", text: ` · ${account.displayName}` }) : null,
-        account.role === "admin" ? el("span", { className: "admin-badge", text: t("adminBadge") }) : null
+        account.role === "admin" ? el("span", { className: "admin-badge", text: t("adminBadge") }) : null,
+        account.disabled ? el("span", { className: "admin-badge admin-badge-off", "data-testid": "disabled-badge", text: t("disabledBadge") }) : null
       ]),
       el("p", { className: "admin-status", "data-tone": status.tone, "data-testid": "lookup-status", text: status.text })
     ]);
@@ -1135,6 +1239,7 @@
     facts.appendChild(el("li", { text: account.trialUsed ? t("trialUsed") : t("trialFree") }));
     // Present only once the worker reports it; an older deploy just omits the line.
     if (data.signIns) appendSignIns(facts, data.signIns);
+    if (data.pendingActivation) facts.appendChild(el("li", { className: "admin-warn", "data-testid": "pending-activation", text: t("pendingActivation") }));
 
     const grantsBlock = grantsSection(data, account);
 
@@ -1158,8 +1263,84 @@
       : null;
 
     out.replaceChildren(
-      ...[noticeNode, head, facts, grantsBlock, paidBlock, el("div", { className: "controls-row" }, [giveMoreButton(account.email)])].filter(Boolean)
+      ...[
+        noticeNode,
+        head,
+        facts,
+        grantsBlock,
+        paidBlock,
+        el("div", { className: "controls-row" }, [giveMoreButton(account.email), switchButton(account)]),
+        auditSection(data)
+      ].filter(Boolean)
     );
+  }
+
+  /**
+   * Switch the account off or back on. Drawn only by a server that reports
+   * the account's id (one with the switch); never for the admin's own account.
+   * @param {Object} account The account drawn.
+   * @returns {HTMLElement|null} The button.
+   */
+  function switchButton(account) {
+    if (!account.id || account.email === adminEmail) return null;
+    const off = !!account.disabled;
+    const button = el("button", {
+      type: "button",
+      className: off ? "btn btn-sm" : "btn btn-danger btn-sm",
+      "data-testid": off ? "enable-account" : "disable-account",
+      text: t(off ? "enableAccount" : "disableAccount")
+    });
+    button.addEventListener("click", () => switchAccount(account, off ? "enable" : "disable", button));
+    return button;
+  }
+
+  async function switchAccount(account, which, button) {
+    const reason = askReason(which === "disable" ? "reasonDisable" : "reasonEnable", { email: account.email });
+    if (reason === null) return;
+    const out = $("#lookup-result");
+    if (!reason) {
+      out?.prepend(el("p", { className: "admin-message", "data-tone": "error", role: "alert", text: t("reasonShort") }));
+      return;
+    }
+    button.disabled = true;
+    const res = await api("POST", `/v1/admin/accounts/${which}`, { accountId: account.id, reason }, { timeoutMs: 8000 });
+    if (!res.ok || !res.data) {
+      button.disabled = false;
+      out?.prepend(el("p", { className: "admin-message", "data-tone": "error", role: "alert", text: failureText(res) }));
+      return;
+    }
+    const key = res.data.changed ? (which === "disable" ? "disabledDone" : "enabledDone") : which === "disable" ? "alreadyDisabled" : "alreadyEnabled";
+    const fresh = await lookup(account.email);
+    if (fresh) {
+      renderAccount(fresh, { text: t(key), tone: "ok" });
+      $("#lookup-result .admin-message")?.focus();
+    }
+  }
+
+  const AUDIT_ACTIONS = { "grant.create": "actGrantCreate", "grant.revoke": "actGrantRevoke", "account.disable": "actDisable", "account.enable": "actEnable" };
+
+  /**
+   * What admins have done to this account, newest first: who, what and why.
+   * Absent on a server from before the log.
+   * @param {Object} data The lookup being drawn.
+   * @returns {HTMLElement|null} The block.
+   */
+  function auditSection(data) {
+    if (!Array.isArray(data.audit)) return null;
+    const block = el("div", { className: "admin-audit", "data-testid": "account-audit" }, [el("h3", { text: t("auditTitle") })]);
+    if (!data.audit.length) {
+      block.appendChild(el("p", { className: "muted", text: t("auditEmpty") }));
+      return block;
+    }
+    const list = el("ul", { className: "admin-facts" });
+    data.audit.forEach((entry) => {
+      const action = AUDIT_ACTIONS[entry.action] ? t(AUDIT_ACTIONS[entry.action]) : entry.action;
+      const already = /^already_/.test(entry.status || "") ? ` ${t("actAlready")}` : "";
+      const line = t("auditLine", { date: fmtDateTime(entry.at), actor: entry.actor || "?", action: action + already });
+      list.appendChild(el("li", {}, [line, entry.detail ? el("span", { className: "muted", text: ` · «${entry.detail}»` }) : null]));
+    });
+    block.appendChild(list);
+    return block;
   }
 
   /**
@@ -1273,8 +1454,14 @@
       others: others.length ? t("revokeOthers", { list: others.join("; ") }) : ""
     });
     if (!window.confirm(question)) return;
+    const reason = askReason("reasonRevoke", { email });
+    if (reason === null) return;
+    if (!reason) {
+      $("#lookup-result")?.prepend(el("p", { className: "admin-message", "data-tone": "error", role: "alert", text: t("reasonShort") }));
+      return;
+    }
     button.disabled = true;
-    const res = await api("POST", "/v1/admin/grants/revoke", { grantId: grant.id }, { timeoutMs: 8000 });
+    const res = await api("POST", "/v1/admin/grants/revoke", { grantId: grant.id, reason }, { timeoutMs: 8000 });
     if (!res.ok) {
       button.disabled = false;
       const out = $("#lookup-result");
@@ -1328,7 +1515,7 @@
    * @param {{email: string}} account The account it went to.
    * @returns {Promise<void>} Resolves when said.
    */
-  async function showGiven(result, grant, account) {
+  async function showGiven(result, grant, account, extra) {
     // Show the account as it now stands, so the admin sees the real end date
     // rather than this one gift's.
     const lookupInput = $("#lookup-email");
@@ -1336,15 +1523,30 @@
     const fresh = await lookup(account.email);
     const end = fresh && fresh.entitlement && fresh.entitlement.periodEnd;
     const noChange = Number.isFinite(end) && end > grant.endsAt;
-    const text = noChange
-      ? t("givenNoChange", { email: account.email, date: fmtDate(end) })
-      : t("given", { email: account.email, date: fmtDate(grant.endsAt) });
+    const text = givenText(account, grant, end, noChange, extra || {});
     setMessage(result, text, noChange ? "info" : "ok");
     if (fresh) renderAccount(fresh, { text, tone: noChange ? "info" : "ok" });
     // The list below now has a row it did not have.
     loadHolders();
     const noteInput = $("#give-note");
     if (noteInput) noteInput.value = "";
+  }
+
+  /**
+   * The sentence after a gift: already saved, waiting for a first sign-in,
+   * covered by something longer, or Pro until a date.
+   * @returns {string} The sentence.
+   */
+  function givenText(account, grant, end, noChange, extra) {
+    if (extra.repeated) return t("givenRepeated");
+    // Before a first sign-in every gift restarts then with its own length, so
+    // the end dates are no guide; the worker says how long the longest is.
+    if (extra.pending) {
+      const longer = Number(extra.pendingDays) > Number(extra.days);
+      return t(longer ? "givenPendingCovered" : "givenPending", { email: account.email, days: extra.days });
+    }
+    if (noChange) return t("givenNoChange", { email: account.email, date: fmtDate(end) });
+    return t("given", { email: account.email, date: fmtDate(grant.endsAt) });
   }
 
   async function give(event) {
@@ -1356,7 +1558,13 @@
     if (refusal) return setMessage(result, t(refusal), "error");
     setBusy(form, true);
     setMessage(result, t("working"), "");
-    const res = await api("POST", "/v1/admin/grants", { email, days, note, kind }, { timeoutMs: 8000 });
+    // One key per press. A lost answer is asked again once with the same key,
+    // and the server answers with the gift it already saved, never a second;
+    // with an older worker it is looked up instead (workerKeepsGiftKeys).
+    const requestId = newRequestId();
+    const body = { email, days, note, kind, requestId };
+    let res = await api("POST", "/v1/admin/grants", body, { timeoutMs: 8000 });
+    if (res.status === 0 && workerKeepsGiftKeys) res = await api("POST", "/v1/admin/grants", body, { timeoutMs: 8000 });
     setBusy(form, false);
     if (res.status === 0) {
       // The request may have reached the worker and only the answer got
@@ -1373,7 +1581,13 @@
     }
     const grant = res.data.grant;
     const account = res.data.account || { email };
-    await showGiven(result, grant, account);
+    await showGiven(result, grant, account, { pending: res.data.pendingActivation === true, pendingDays: res.data.pendingDays, repeated: res.data.repeated === true, days });
+  }
+
+  /** A fresh idempotency key: 8 to 80 letters, digits, dashes. */
+  function newRequestId() {
+    if (window.crypto && typeof window.crypto.randomUUID === "function") return window.crypto.randomUUID();
+    return `r-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
   }
 
   // --------------------------------------------------------------- codes

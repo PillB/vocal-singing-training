@@ -39,6 +39,9 @@ export const RECONCILE_RUN_RETENTION_SECONDS = 400 * 86400;
  * How long a Hoja de Reclamación is kept after the later of filing and
  * answer: two years (DS 011-2011-PCM art. 12) and ninety days. See sweepTargets.
  */
+/** How long admin audit rows and idempotency keys are kept (admin-safety.js). */
+export const ADMIN_AUDIT_RETENTION_SECONDS = 400 * 86400;
+
 export const COMPLAINT_RETENTION_SECONDS = (2 * 365 + 1 + 90) * 86400;
 
 /**
@@ -608,6 +611,9 @@ function sweepTargets(at) {
   return [
     ["login_codes", "expires_at < ?1 OR consumed_at IS NOT NULL", at - 3600],
     ["sessions", "expires_at < ?1", at - 86400],
+    // A session's sign-in method goes once its session has been swept.
+    ["session_methods", "created_at < ?1 AND session_id NOT IN (SELECT id FROM sessions)", at - 86400],
+    ["admin_audit", "created_at < ?1", at - ADMIN_AUDIT_RETENTION_SECONDS],
     ["rate_limits", "window_start < ?1", at - 86400],
     // Everything the statistics keep goes at the same age, exposures too:
     // the privacy page says 180 days, and an exposure holds the browser id.

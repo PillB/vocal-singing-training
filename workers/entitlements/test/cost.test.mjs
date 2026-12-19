@@ -51,7 +51,7 @@ import test from "node:test";
 
 import worker, { handleRequest } from "../src/index.js";
 import { resetSchemaMemo } from "../src/db.js";
-import { createAccountEnv, createFakeKv, createTestEnv } from "./fixtures.mjs";
+import { createAccountEnv, createFakeKv, createTestEnv, asGoogleIfAdmin } from "./fixtures.mjs";
 
 const DAY = 86400;
 // `ingestRefusal` refuses a request with no user-agent, so every case that is
@@ -302,6 +302,7 @@ async function signedIn() {
     env, { now: NOW + 1 }
   );
   assert.equal(verified.status, 200, JSON.stringify(verified.body));
+  await asGoogleIfAdmin(env, verified.body);
   return { env, meter: m, token: verified.body.sessionToken };
 }
 
@@ -622,6 +623,7 @@ test("the admin funnel reads the whole events table, which is a known cost with 
     env, { now: NOW + 1 }
   );
   assert.equal(admin.status, 200, JSON.stringify(admin.body));
+  await asGoogleIfAdmin(env, admin.body);
 
   m.reset();
   const funnel = await call(req("GET", "/v1/admin/funnel?days=28", { token: admin.body.sessionToken }), env, { now: NOW + 2 });

@@ -79,6 +79,11 @@ async function fill(db, p) {
   await run("INSERT INTO voice_labels (cid, at, type, weight, cues) VALUES (?1, ?2, 'tenor', 1, '{\"low\":46,\"high\":67}')", p.cid, NOW);
   // Kept by law: the money, keyed by licence id only.
   await run("INSERT INTO revenue_events (id, provider, kind, provider_ref, license_id, currency, amount_minor, occurred_at, dated_by, mode, recorded_at) VALUES (?1, 'creem', 'charge', ?2, ?3, 'USD', 799, ?4, 'provider', 'live', ?4)", `rev-${p.tag}`, `pay_${p.tag}`, p.licence, NOW);
+  // The admin log (admin-safety.js): an admin's gift to the person, and the person's own refused try at an admin route.
+  await run("INSERT INTO admin_audit (id, actor_id, action, target, ref, status, detail, created_at) VALUES (?1, 'admin-op', 'grant.create', ?2, ?3, 'ok', 'gift 30d', ?4)", `adm1-${p.tag}`, p.id, `grt-${p.tag}`, NOW);
+  await run("INSERT INTO admin_audit (id, actor_id, action, status, created_at) VALUES (?1, ?2, '/v1/admin/grants', 'forbidden', ?3)", `adm2-${p.tag}`, p.id, NOW);
+  // How each of the person's sessions was opened. Its key is the session id, which names no one by itself.
+  await run("INSERT OR IGNORE INTO session_methods (session_id, method, created_at) SELECT id, 'email', ?2 FROM sessions WHERE account_id = ?1", p.id, NOW);
   await run("INSERT INTO reconcile_findings (id, provider, check_name, subject, license_id, severity, first_seen_at, last_seen_at) VALUES (?1, 'creem', 'amount', ?2, ?2, 'low', ?3, ?3)", `fnd-${p.tag}`, p.licence, NOW);
 }
 
@@ -123,13 +128,17 @@ async function traces(db, p) {
   return [...new Set(found)];
 }
 
+/** The session_methods rows of the person's sessions, read before those sessions go. */
+const sessionIds = async (db, p) => (await db.prepare("SELECT id FROM sessions WHERE account_id = ?1").bind(p.id).all()).results.map((r) => r.id);
+const methodsOf = async (db, ids) => (await db.prepare("SELECT session_id FROM session_methods").all()).results.filter((r) => ids.includes(r.session_id)).length;
+
 const counts = async (db) => new Map([...(await allRows(db))].map(([t, rows]) => [t, rows.length]));
 const erase = (env, p, body) => call(req("DELETE", "/v1/me", { token: p.token, body }), env, { now: NOW + 100 });
 
 test("the scan sees both people before anything is erased (the oracle is not blind)", async () => {
   const { env, a } = await world();
   const found = await traces(env.DB, a);
-  for (const table of ["accounts", "sessions", "login_codes", "identities", "grants", "gift_redemptions", "license_links", "checkout_refs", "checkout_attempts", "checkout_reviews", "license_payers", "payer_evidence", "license_link_audit", "progress", "reports", "events", "exposures", "rate_limits", "voice_labels"]) {
+  for (const table of ["accounts", "sessions", "login_codes", "identities", "grants", "gift_redemptions", "license_links", "checkout_refs", "checkout_attempts", "checkout_reviews", "license_payers", "payer_evidence", "license_link_audit", "progress", "reports", "events", "exposures", "rate_limits", "voice_labels", "admin_audit"]) {
     assert.ok(found.some((f) => f.startsWith(`${table}:`)), `before erasure the scan finds ${table}: ${found.join(", ")}`);
   }
 });
@@ -137,9 +146,12 @@ test("the scan sees both people before anything is erased (the oracle is not bli
 test("DELETE /v1/me leaves nothing that names the account in any table, except the licence id where the law keeps it", async () => {
   const { env, a, b } = await world();
   const before = await counts(env.DB);
+  const aSessions = await sessionIds(env.DB, a);
+  assert.ok(aSessions.length > 0 && (await methodsOf(env.DB, aSessions)) > 0, "control: the person's sessions have their sign-in method on record");
   const done = await erase(env, a, { confirm: ` ${a.email.toUpperCase()} `, cid: a.cid });
   assert.equal(done.status, 200, JSON.stringify(done.body));
   assert.deepEqual(await traces(env.DB, a), []);
+  assert.equal(await methodsOf(env.DB, aSessions), 0, "how the erased account's sessions were opened goes with them");
   // The calibration is marked to be worked out again without the label, as /v1/events/forget marks it
   assert.equal((await env.DB.prepare("SELECT changed_at FROM voice_calibration WHERE id = 1").first()).changed_at, NOW + 100);
   assert.equal(done.body.deleted.voice_labels, 1);
@@ -155,8 +167,11 @@ test("DELETE /v1/me leaves nothing that names the account in any table, except t
 test("control: the other account keeps every one of its rows", async () => {
   const { env, a, b } = await world();
   const bBefore = await traces(env.DB, b);
+  const bSessions = await sessionIds(env.DB, b);
+  const bMethods = await methodsOf(env.DB, bSessions);
   await erase(env, a, { confirm: a.email, cid: a.cid });
   assert.deepEqual(await traces(env.DB, b), bBefore);
+  assert.equal(await methodsOf(env.DB, bSessions), bMethods, "the other account's sign-in methods stay");
 });
 
 test("refused without the email typed back, for an operator, and while a subscription is open; nothing is deleted", async () => {

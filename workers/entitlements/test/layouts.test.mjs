@@ -20,7 +20,7 @@ import {
   MAX_SESSIONS_PER_BROWSER,
   windowDays
 } from "../src/layouts.js";
-import { createAccountEnv, TEST_ORIGIN } from "./fixtures.mjs";
+import { createAccountEnv, TEST_ORIGIN, asGoogleIfAdmin } from "./fixtures.mjs";
 
 const BASE = "https://entitlements.test";
 const UA =
@@ -92,6 +92,7 @@ async function signIn(env, email, now) {
   await call(post("/v1/auth/email/start", { email }), env, { now, fetchImpl });
   const verified = await call(post("/v1/auth/email/verify", { email, code }), env, { now: now + 1 });
   assert.equal(verified.status, 200, JSON.stringify(verified.body));
+  await asGoogleIfAdmin(env, verified.body);
   return verified.body.sessionToken;
 }
 

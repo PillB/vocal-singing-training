@@ -152,8 +152,10 @@ test("amounts are kept in the currency's minor unit, without float error, and ne
 // ------------------------------------------------------------------ the report
 
 /** An admin's session on `env`. */
-async function adminToken(env) {
-  return signIn(env, fakeServices(), "admin@example.test", NOW + 30);
+// Admin work needs a Google sign-in from the last 12 hours, so the operator
+// signs in shortly before `at`, the time of the first admin call that follows.
+async function adminToken(env, at = NOW + 60) {
+  return signIn(env, fakeServices(), "admin@example.test", at - 30);
 }
 
 async function report(env, token, query, now) {
@@ -165,8 +167,8 @@ async function report(env, token, query, now) {
 test("440 forged pro_paid_first events leave the revenue report unchanged; one real charge changes it", async () => {
   const env = await soldEnv();
   await runReconciliation(env, { now: NOW + DAY, fetchImpl: creemLists([sub()], [txn()]) });
-  const token = await adminToken(env);
   const at = NOW + DAY + 100;
+  const token = await adminToken(env, at);
   const before = await report(env, token, "", at);
   assert.equal(before.currencies.USD.totals.gross, 799, "precondition: the report reads the real charge");
 

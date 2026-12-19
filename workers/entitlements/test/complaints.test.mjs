@@ -31,7 +31,7 @@ import { COMPLAINT_LIMITS_RATE, complaintNumber } from "../src/complaints-api.js
 import { HOJA_LEGENDS, PENDING, isValidRuc, sanitizeComplaint } from "../src/complaints.js";
 import { addWeekdays, answerDueDate, limaDate, weekdaysLeft } from "../src/complaints-time.js";
 import { decodeKeySecret } from "../src/complaints-crypto.js";
-import { createAccountEnv, TEST_ORIGIN } from "./fixtures.mjs";
+import { createAccountEnv, TEST_ORIGIN, asGoogleIfAdmin } from "./fixtures.mjs";
 
 const BASE = "https://entitlements.test";
 /** 32 bytes, base64: a sealing key for the tests. */
@@ -135,10 +135,17 @@ async function signIn(e, email, now) {
   const verified = await post("/v1/auth/email/verify", { email, code }, now + 1);
   assert.equal(verified.status, 200, JSON.stringify(verified.body));
   assert.ok(verified.body.sessionToken, "control: a session was issued");
+  await asGoogleIfAdmin(e, verified.body);
   return verified.body.sessionToken;
 }
 
-function admin(e, method, path, token, body, deps) {
+// Stands for "the operator, freshly signed in with Google just before this call".
+const ADMIN = Symbol("fresh admin session");
+
+async function admin(e, method, path, token, body, deps) {
+  if (token === ADMIN) {
+    return admin(e, method, path, await signIn(e, "admin@example.test", deps.now - 10), body, deps);
+  }
   return call(
     new Request(`${BASE}${path}`, {
       method,
@@ -383,7 +390,9 @@ test("LR15 only an admin reads the book; overdue Hojas are counted", async () =>
   assert.equal((await admin(e, "GET", "/v1/admin/complaints", null, undefined, { now: MONDAY + 60 })).status, 401);
   const member = await signIn(e, "someone@example.test", MONDAY + 60);
   assert.equal((await admin(e, "GET", "/v1/admin/complaints", member, undefined, { now: MONDAY + 120 })).status, 403);
-  const token = await signIn(e, "admin@example.test", MONDAY + 60);
+  // These steps are days apart and admin work needs a Google sign-in from the
+  // last 12 hours, so each call signs the operator in again just before it.
+  const token = ADMIN;
   const onTime = await admin(e, "GET", "/v1/admin/complaints", token, undefined, { now: MONDAY + 120 });
   assert.equal(onTime.body.complaints[0].daysLeft, 15);
   assert.equal(onTime.body.counts.overdue, 0);
@@ -403,7 +412,9 @@ test("LR16 an answer is recorded once, sealed, with its date; a second answer is
   const e = env();
   await file(e, hoja());
   const [row] = await rows(e);
-  const token = await signIn(e, "admin@example.test", MONDAY + 60);
+  // These steps are days apart and admin work needs a Google sign-in from the
+  // last 12 hours, so each call signs the operator in again just before it.
+  const token = ADMIN;
   const mail = mailbox(200);
   const answerText = "Confirmamos el cobro duplicado y lo devolvimos el 9 de diciembre.";
   const first = await admin(e, "POST", "/v1/admin/complaints/answer", token, { id: row.id, answer: answerText, channel: "email" }, { now: MONDAY + 2 * DAY, fetchImpl: mail.fetchImpl });
@@ -429,7 +440,9 @@ test("LR17 an answer sent another way needs a real date between filing and today
   const e = env();
   await file(e, hoja());
   const [row] = await rows(e);
-  const token = await signIn(e, "admin@example.test", MONDAY + 60);
+  // Every step is on the same afternoon, three days after filing, so one Google
+  // sign-in that morning covers them all.
+  const token = await signIn(e, "admin@example.test", MONDAY + 3 * DAY - 60);
   const answer = "Le enviamos una carta con la devolución.";
   for (const date of ["2026-12-06", "2026-12-20", "2026-02-30", ""]) {
     const res = await admin(e, "POST", "/v1/admin/complaints/answer", token, { id: row.id, answer, channel: "other", communicatedOn: date }, { now: MONDAY + 3 * DAY });
@@ -450,7 +463,9 @@ test("LR22 no answer is emailed that could not then be recorded: no current key,
   const e = env();
   await file(e, hoja());
   const [row] = await rows(e);
-  const token = await signIn(e, "admin@example.test", MONDAY + 60);
+  // These steps are days apart and admin work needs a Google sign-in from the
+  // last 12 hours, so each call signs the operator in again just before it.
+  const token = ADMIN;
   const answer = "Confirmamos el cobro duplicado y lo devolvimos hoy.";
   e.COMPLAINTS_KEY = "";
   e.COMPLAINTS_KEY_PREVIOUS = KEY;

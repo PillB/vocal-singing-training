@@ -62,6 +62,8 @@ const BILLED_LICENCES = `SELECT license_id FROM license_payers WHERE account_id 
 export const ERASE_STATEMENTS = [
   ["payer_evidence", "DELETE FROM payer_evidence WHERE email_hmac = ?2 OR license_id IN (SELECT license_id FROM license_payers WHERE account_id = ?1)", ["id", "evidence"]],
   ["identities", "DELETE FROM identities WHERE account_id = ?1", ["id"]],
+  // How each of the account's sessions was opened (admin-safety.js); gone before the sessions it names.
+  ["session_methods", "DELETE FROM session_methods WHERE session_id IN (SELECT id FROM sessions WHERE account_id = ?1)", ["id"]],
   ["sessions", "DELETE FROM sessions WHERE account_id = ?1", ["id"]],
   ["login_codes", "DELETE FROM login_codes WHERE email_normalized = ?1", ["email"]],
   ["grants", "DELETE FROM grants WHERE account_id = ?1", ["id"]],
@@ -72,6 +74,8 @@ export const ERASE_STATEMENTS = [
   ["checkout_reviews", "DELETE FROM checkout_reviews WHERE account_id = ?1", ["id"]],
   ["license_payers", "DELETE FROM license_payers WHERE account_id = ?1", ["id"]],
   ["license_link_audit", "DELETE FROM license_link_audit WHERE from_account_id = ?1 OR to_account_id = ?1", ["id"]],
+  // The admin log's rows about the account: what an admin did to it, and its own refused tries at an admin route.
+  ["admin_audit", "DELETE FROM admin_audit WHERE target = ?1 OR actor_id = ?1", ["id"]],
   ["progress", "DELETE FROM progress WHERE account_id = ?1", ["id"]],
   ["reports", "DELETE FROM reports WHERE account_id = ?1 OR lower(trim(contact)) = ?2", ["id", "email"]],
   ["rate_limits", "DELETE FROM rate_limits WHERE bucket = 'login:email:' || ?1", ["email"]],

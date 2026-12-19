@@ -219,6 +219,15 @@
 .admin-facts .admin-warn {
   color: #ffe0a3;
 }
+.admin-badge-off {
+  border-color: var(--danger);
+}
+.admin-audit {
+  margin-top: 1rem;
+}
+.admin-audit li {
+  overflow-wrap: anywhere;
+}
 
 .admin-table-wrap {
   overflow-x: auto;

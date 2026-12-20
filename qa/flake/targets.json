@@ -84,6 +84,18 @@
       "repeat": 50,
       "workers": 2,
       "timeoutMinutes": 20
+    },
+    {
+      "id": "harmony-line-melody-slip",
+      "nightly": "50569910008 mutation (lessonsui-3) baseline (#134's gate), 2026-12-20, 0c3e488",
+      "spec": "tests/class-harmony-line.spec.js",
+      "grep": "joins the melody alone",
+      "title": "a singer who joins the melody alone is not counted, and each slip is marked",
+      "project": "chromium",
+      "os": "ubuntu-24.04",
+      "repeat": 50,
+      "workers": 2,
+      "timeoutMinutes": 20
     }
   ]
 }

@@ -9,6 +9,9 @@
  *   and after the third phrase the lesson goes to "How was it?";
  * - a singer who sings the line with the guide but joins the melody alone is
  *   NOT counted, and each slip is marked (the together step is never scored);
+ *   a note the page read no frame for (a stall) is left out, and a page that
+ *   read under half the phrase fails, never passes (wrong: a lesson that
+ *   stops listening after note 5 says "Sin oírte" for notes it heard);
  * - a speaker reaching the microphone is reported; the line sung alone still
  *   counts, and the speaker's melody heard while the learner is silent is not
  *   called a slip;
@@ -120,6 +123,50 @@ function snapshotScript() {
 }
 
 const lesson = (page) => page.evaluate(() => window.__hlSnap());
+
+/**
+ * From now on, record outside the mode the audio-clock time of every frame
+ * the running mode receives, and the note windows of each take it judges.
+ * notesRead() then says which notes of a phrase the page read at all.
+ */
+function watchFrames(page) {
+  return page.evaluate(() => {
+    const m = window.VTApp.getState().modeInstance;
+    const orig = m.onFrame;
+    const rec = (window.__hlRead = { tc: [], judged: [] });
+    let seen = null;
+    m.onFrame = function (frame) {
+      const P = window.VTPiano;
+      if (P && P.ctx) rec.tc.push(P.ctx.currentTime);
+      const out = orig.apply(this, arguments);
+      const st = this.state;
+      const take = st.s3 && st.s3.take;
+      if (st.last && st.last !== seen && take) {
+        seen = st.last;
+        rec.judged.push({ outcome: st.last.r.outcome, wins: take.wins.map((w) => [w.a, w.b]) });
+      }
+      return out;
+    };
+  });
+}
+
+/**
+ * Whether each note of the first scored phrase was read: no gap between two
+ * frames longer than the mode's own stall (VTClassScoring.FRAME_MAX_SEC)
+ * touches its window. A page that stalls (CI run 50569910008: no frame for
+ * 2.8 s over notes 6–8) sends no frame for a note, and the lesson says it did
+ * not hear it ("Sin oírte"): such a note tests nothing about a slip.
+ */
+function notesRead(page) {
+  return page.evaluate(() => {
+    const rec = window.__hlRead;
+    const take = rec.judged.find((j) => j.outcome === "scored");
+    const max = window.VTClassScoring.FRAME_MAX_SEC;
+    const stalls = rec.tc.flatMap((t, i) => (i > 0 && t - rec.tc[i - 1] > max ? [[rec.tc[i - 1], t]] : []));
+    const read = take ? take.wins.map(([a, b]) => !stalls.some(([p, q]) => p < b && q > a)) : [];
+    return { read, stalls: stalls.map(([p, q]) => [Number(p.toFixed(2)), Number(q.toFixed(2))]) };
+  });
+}
 
 /** Wait until `pred` (a self-contained page function over window.__hlSnap()) holds. */
 function until(page, pred, timeout = 30000) {
@@ -253,6 +300,7 @@ test.describe("harmony line lesson (s33)", () => {
     await open(page, { lang: "es", viewport: { width: 1280, height: 800 } });
     await playVoice(page, "hlMelody");
     await until(page, () => window.__hlSnap().live, 8000);
+    await watchFrames(page);
     // Skip listening; precondition: it really sings the line in the together step
     await nextStep(page.locator(".mode-harmonyLine"));
     await until(page, () => window.__hlSnap().stage === 1, 3000);
@@ -268,8 +316,17 @@ test.describe("harmony line lesson (s33)", () => {
     // The first phrase that gets a result, wherever it gets it
     await until(page, () => window.__hlSnap().scored >= 1, 30000);
     const r = await lesson(page);
+    // Every note it read but one is a slip, as before with all 8 read; a note in a page stall is left out, and a
+    // page that read under half the phrase proves nothing: red, not passed (docs/issues/nightly-flakes-2026-12.md, section 31)
+    const { read, stalls } = await notesRead(page);
+    const verdicts = r.last.verdicts;
+    const heard = verdicts.filter((v, i) => read[i]);
+    const why = `verdicts ${verdicts}; read ${read}; stalls ${JSON.stringify(stalls)}`;
+    if (heard.length < verdicts.length) test.info().annotations.push({ type: "page stall", description: why });
+    expect(heard.length, `precondition: the page read half the phrase or more (${why})`).toBeGreaterThanOrEqual(4);
     expect(r.last.ok).toBe(0);
-    expect(r.last.melody).toBeGreaterThanOrEqual(7);
+    expect(heard.filter((v) => v === "melody").length, why).toBeGreaterThanOrEqual(heard.length - 1);
+    expect(heard.filter((v) => v === "quiet"), `a note the page read is never "not heard" (${why})`).toEqual([]);
     expect(r.cue).toMatch(/En \d notas te fuiste a la melodía \(♪\)\.$/);
     expect(r.facts.some((f) => /^A la melodía: notas [0-9, y]+♪/.test(f))).toBe(true);
     // Step 1 was skipped, so the speaker was (almost always) never measured: the slip count says it is approximate.
@@ -286,7 +343,8 @@ test.describe("harmony line lesson (s33)", () => {
         return { scrollW: document.documentElement.scrollWidth, w: innerWidth, rows: rows.length, right: Math.max(...rows.map((li) => li.getBoundingClientRect().right)) };
       });
       expect(fit.scrollW, `${w}×${h}: no sideways scroll`).toBeLessThanOrEqual(fit.w);
-      expect(fit.rows, `${w}×${h}: the result's rows`).toBe(unknown ? 3 : 2);
+      // Notes lost to a page stall add the row that says so ("Sin oírte: notas 6, 7 y 8")
+      expect(fit.rows, `${w}×${h}: the result's rows`).toBe((unknown ? 3 : 2) + (verdicts.includes("quiet") ? 1 : 0));
       expect(fit.right, `${w}×${h}: rows inside the screen`).toBeLessThanOrEqual(fit.w);
       await page.locator(".mode-harmonyLine [data-hl-facts]").scrollIntoViewIfNeeded();
       await shot(page, name);

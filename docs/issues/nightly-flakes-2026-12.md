@@ -1359,6 +1359,69 @@ band {low null, high 65.0}. This time the quiet low note was the one not measure
   still splits the note, and the test still fails naming "insufficient", not passing. The flake target
   voice-finder-loud-fan (50 runs) is re-run on this branch.
 
+### 31. A page stall over the last three notes of a harmony phrase (2026-12-20)
+
+The mutation job lessonsui-3 of #134's gate (run 50569910008, job 156039182170, 0c3e488) failed its unmutated
+baseline, so none of its mutants were judged. The failing test was tests/class-harmony-line.spec.js:252, "a singer
+who joins the melody alone…", at line 272: `r.last.melody` was 5, and the test wanted 7 or more. #134 does not
+touch the lesson or its test.
+
+- Root cause, read from the job's trace and reproduced:
+  - The result on screen said "A la melodía: notas 1, 2, 3, 4 y 5" and "Sin oírte: notas 6, 7 y 8". So the last
+    three notes were judged "quiet" (under 0.25 s of voice in their windows), not sung on the right line.
+  - The screencast drew a frame every 0.22 s through step 3, then none for 2,821 ms, right over notes 6 to 8
+    (3 × 0.8 s). The frames on both sides show the same pitch trace, and the clock shows 02:46 and 02:45, then
+    02:42 a fifth of a second later. So the page's main thread stopped for about 2.8 s and then caught up.
+  - The lesson reads one microphone frame per drawn frame. A stall sends no frame, and a gap longer than
+    `FRAME_MAX_SEC` (0.25 s) counts as 0.25 s at most. Notes with no frame have no voice, so they are "quiet".
+    The singer's line is scheduled on the audio clock, which kept running, so the singer did sing them.
+  - Reproduced by blocking the page's main thread for 2.8 s from the start of note 6's window. The old test failed
+    3 of 3, with CI's own message ("Expected: >= 7, Received: 5").
+- Fix (test only; the lesson is unchanged):
+  - `watchFrames` records, outside the mode, the audio-clock time of every frame the mode receives, and the note
+    windows of each take it judges. `notesRead` marks a note as read when no gap between two frames longer than
+    `FRAME_MAX_SEC` touches its window.
+  - Every note the page read but one must be a slip, and no note it read may be "quiet". With all 8 read, that is
+    the old rule (7 or more). A note in a stall is left out.
+  - A page that read fewer than 4 notes (half the phrase) proves nothing, and the test fails on that precondition.
+    It does not pass. Any left-out note is written into the test's annotations, with the stalls' times.
+  - The phone-size checks count one more row when some note is "quiet": the row that says which notes were not
+    heard.
+- Tests:
+  - Under the same 2.8 s stall from note 6: 5 of 5 pass, with notes 6 to 8 left out. Under 2.8 s from note 3:
+    2 of 2 pass, with notes 3 to 6 left out. With no stall, 2 of 2 pass, all 8 read.
+  - A 4.5 s stall from note 4 leaves 3 notes read. The test fails 2 of 2 on its precondition, naming the stall.
+  - The whole spec passes, 17 of 17.
+  - Two new browser mutants are judged by this test in lessonsui-3. HLB20 drops the melody verdict, so every slip
+    reads as off pitch. HLB21 stops the lesson listening after note 5, which gives CI's result (5 slips, 3 "Sin
+    oírte") with no stall. Both are killed, and so is HLB1. Planted by hand, HLB21 fails on CI's numbers, with all 8
+    notes read and no stall.
+  - Lint and the mutation-matrix budget test pass.
+- Rejected:
+  - Lowering the count to 5. That would pass a lesson that stops listening after note 5 (HLB21).
+  - Waiting for another phrase when the first one had a stall. That is a retry, and the phrase the learner sees is
+    the first one.
+  - Feeding the lesson recorded frames. Its windows and its frames share the audio clock, and the singer is
+    scheduled on it, so a replay would need a fake audio clock as well. The Node tests already judge recorded frames
+    (tests/node/class-harmony-line.test.mjs).
+- Trade-offs:
+  - In a run with a stall, the slip rule is checked on fewer notes, 4 at the least.
+  - A defect that stops the engine from sending frames would look like a stall. The test would then fail only once
+    fewer than 4 notes were read. Other tests cover a mode that gets no frames.
+  - `watchFrames` replaces the mode's `onFrame` for the test, as `frameRateSeen` does for a second. The wrapper
+    records times and calls the original unchanged.
+- Still open, for the lesson (docs/65), not the nightly: on a phone that stalls for 2.8 s, the lesson tells the
+  learner "Sin oírte: notas 6, 7 y 8" and counts them against the phrase ("5 de 8"), though it heard nothing at all.
+  Chord hold already says "no pude seguirte" (the device) for a stretch with too few frames. Marking a note with no
+  frame the same way, and leaving it out of the count, would answer it. It changes learner copy and the count Stop
+  writes, so it needs the lesson's review.
+- Shared paths: the other counting tests in the spec (`ok` ≥ 7, 6 and 4 by phrase, 17 of 20, the octave and the
+  5-frames-a-second tests) are just as exposed to a stall of several seconds. None of them has failed in the
+  ledger's runs, so they keep their counts, and `notesRead` can serve them if one does.
+- Simulated drift: a runner that stalls over up to half a phrase now changes nothing. A longer stall fails on the
+  precondition and names the stall, not passing. The flake target harmony-line-melody-slip (50 runs) is added in
+  qa/flake/targets.json and run on this branch.
+
 ## Proofs on main after #80 landed (2026-12-15)
 
 | Proof | Evidence | State |

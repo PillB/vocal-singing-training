@@ -35,6 +35,15 @@ const BASE = process.env.BASE_URL || "http://127.0.0.1:8765";
 const SIM = fs.readFileSync(path.join(__dirname, "helpers", "pitch-sim.js"), "utf8");
 const VOICES = fs.readFileSync(path.join(__dirname, "helpers", "voice-type-voices.cjs"), "utf8");
 const STEPS = ["speak", "glide", "low", "high", "song"];
+/**
+ * How long the page's singer holds the low and high notes in a take that must be measured. The take plays in real
+ * time, and the finder ends a note where the page drew no frame for more than 0.4 s (MAX_DROP in js/voice-type.js):
+ * on main 9b9c85e (run 50426688260) a stall of about 0.45 s cut the helper's 1.5 s low note into two halves of
+ * about 0.5 s, under the 1 s a held note needs. Held 3 s, a stall of up to about 1 s anywhere in the note leaves a
+ * second whole (nightly ledger, section 30). The 1.5 s note stays where a split is the subject (the fan at 5 and
+ * 0 dB) and in the Node tests, which replay frames at a fixed rate.
+ */
+const HELD_SEC = 3;
 
 /** A labelled result as js/voice-type.js keeps it: names, band, date; nothing heard. Measured on 1 Oct 2026, at noon UTC. */
 const STORED_AT = Date.UTC(2026, 9, 1, 12);
@@ -83,11 +92,14 @@ async function boot(page, o = {}) {
         out = ac.createMediaStreamDestination();
         return out.stream;
       };
-      /** Sing one step of a singer from tests/helpers/voice-type-voices.cjs; returns its length in seconds. */
-      window.__sing = (singer, step) => {
+      /**
+       * Sing one step of a singer from tests/helpers/voice-type-voices.cjs, a held note held `hold` s (the
+       * helper's 1.5 when not given); returns its length in seconds.
+       */
+      window.__sing = (singer, step, hold) => {
         const V = window.VTVoiceTypeVoices;
         const p = V.SINGERS[singer];
-        const spec = V.simSpec(V[step](p), p.voice, 3);
+        const spec = V.simSpec(V[step](p, { hold }), p.voice, 3);
         const sig = window.VTPitchSim.render(spec, ac.sampleRate);
         const buf = ac.createBuffer(1, sig.x.length, ac.sampleRate);
         buf.getChannelData(0).set(sig.x);
@@ -202,7 +214,7 @@ async function runSteps(page, singer, quiet = []) {
         await page.locator('#vtype [data-vt="redo"]').click();
         await waitPhase(page, step, "listening");
       }
-      await page.evaluate(([w, s]) => window.__sing(w, s), [singer, step]);
+      await page.evaluate(([w, s, h]) => window.__sing(w, s, h), [singer, step, HELD_SEC]);
       if (step === "glide") {
         await page.waitForTimeout(2600);
         await page.locator('#vtype [data-vt="tap"]').click();
@@ -1080,9 +1092,10 @@ test.describe("the teacher question and the served anchors", () => {
   /**
    * A baritone's take with a fan `db` under the voice (−30 dBFS) on the high note only, running from before the note
    * to after it. Every step is checked as it ends: the high one says so and puts Repeat first and focused; the quiet
-   * ones (the low note is sung, the control) say nothing of the room and keep Next first. Returns the result.
+   * ones (the low note is sung, the control) say nothing of the room and keep Next first. Both notes are held
+   * `hold` s (the helper's 1.5 when not given; HELD_SEC where the take must be measured). Returns the result.
    */
-  async function takeOverFan(page, db) {
+  async function takeOverFan(page, db, hold) {
     await boot(page);
     await statsOn(page);
     await openFinder(page);
@@ -1091,7 +1104,7 @@ test.describe("the teacher question and the served anchors", () => {
     for (const step of STEPS) {
       await waitPhase(page, step, "listening");
       if (step === "high") await page.evaluate((d) => window.__room(d), db);
-      if (step === "low" || step === "high") await page.evaluate(([w, s]) => window.__sing(w, s), ["baritone", step]);
+      if (step === "low" || step === "high") await page.evaluate(([w, s, h]) => window.__sing(w, s, h), ["baritone", step, hold]);
       else await page.locator('#vtype [data-vt="done"]').click();
       await waitPhase(page, step, "done", 45000);
       const first = page.locator("#vtype-step-actions button").first();
@@ -1136,7 +1149,7 @@ test.describe("the teacher question and the served anchors", () => {
     // kept; the teacher asked under a take whose notes the room may have moved (docs/66 §20). The fan is 10 dB
     // under the voice: docs/66 §20's 10 dB row, where every take is warned and pink noise changes no answer. The
     // step reads 12 to 13.4 dB, under the 15 dB line. At 5 dB the note can split (the next test).
-    const r = await takeOverFan(page, 10);
+    const r = await takeOverFan(page, 10, HELD_SEC);
     await expectAsks(page);
     await expectWarned(page, r);
     // Reopened from storage, the result still says so.

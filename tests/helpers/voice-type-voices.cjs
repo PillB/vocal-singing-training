@@ -92,15 +92,20 @@
     return { segs: p.brk == null ? [[0.3, 0.3 + up, lo, hi], [0.3 + up, 0.3 + 2 * up, hi, lo]] : segs };
   }
 
-  /** Slide from the middle down to the lowest note, held 1.5 s. */
-  function low(p) {
-    const segs = [[0.2, 1.4, p.center, p.low], [1.4, 2.9, p.low, p.low]];
-    return { segs, fry: p.fryTail ? [[2.95, 4.2]] : [] };
+  /**
+   * Slide from the middle down to the lowest note, held `o.hold` s (1.5, half a second over the finder's 1 s, by
+   * default; the Node tests all use it). A browser take that must be measured holds longer (tests/voice-finder.spec.js
+   * HELD_SEC): it plays in real time, and a page that draws no frame for more than 0.4 s ends the note there.
+   */
+  function low(p, o = {}) {
+    const end = 1.4 + (o.hold || 1.5);
+    const segs = [[0.2, 1.4, p.center, p.low], [1.4, end, p.low, p.low]];
+    return { segs, fry: p.fryTail ? [[end + 0.05, end + 1.3]] : [] };
   }
 
-  /** Slide from the middle up to the highest note, held 1.5 s. */
-  function high(p) {
-    return { segs: [[0.2, 1.4, p.center, p.high], [1.4, 2.9, p.high, p.high]] };
+  /** Slide from the middle up to the highest note, held `o.hold` s (1.5 by default), as `low`. */
+  function high(p, o = {}) {
+    return { segs: [[0.2, 1.4, p.center, p.high], [1.4, 1.4 + (o.hold || 1.5), p.high, p.high]] };
   }
 
   /** "Cumpleaños feliz", tonic = center (its median note), 0.42 s a note. */

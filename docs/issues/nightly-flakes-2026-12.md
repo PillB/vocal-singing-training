@@ -1298,6 +1298,67 @@ the spec nor js/admin.js.
   because it reads the page and not the clock. A new loader on the admin page is on the page's list as soon as it is
   sent, with no change to the test.
 
+### 30. A page stall that cut the finder's low note in two (2026-12-20)
+
+browser (3) of main's run after #114 (run 50426688260, main 9b9c85e5, job 155589887360) failed
+tests/voice-finder.spec.js:1134, "over a loud fan a step says so…", in its precondition: status "insufficient",
+band {low null, high 65.0}. This time the quiet low note was the one not measured, not the high note under the fan
+(section 24). The other 510 tests of the shard passed, and main's next run (060194ee) was green.
+
+- Root cause, read from the job's trace and reproduced:
+  - The low step listened its full 15 s and ended with "No oímos una nota sostenida un segundo": the finder never
+    found a note held for 1 s.
+  - The trace's screenshots show the take's line in the step's graph. The slide comes down to La2 and the note is
+    held, but with a hole of about 0.4 to 0.45 s in its middle (16 to 18 px at 41 px a second), which leaves two
+    pieces of about 0.5 s. The screencast also has its only gap over 0.3 s, 513 ms, at that point.
+  - The finder ends a phrase where the page drew no frame for more than 0.4 s (`MAX_DROP` in js/voice-type.js:
+    "past it nothing is known"). The helper's singer holds the note 1.5 s, so a stall just over 0.4 s in its
+    middle leaves no piece of a second.
+  - Reproduced by blocking the page's main thread once in the middle of the held low note: 300 and 380 ms were
+    bridged, 3 of 3 each, and the note measured whole. At 450 and 600 ms the test failed 3 of 3 each, with CI's own
+    message (band low null, high 65). Without a forced stall, 28 runs here (two and four workers, eight busy loops,
+    tracing on) measured the note whole, at 1.26 to 1.74 s, with no frame gap over 0.32 s.
+- Fix (test only; the finder is unchanged):
+  - The singer helper's low and high notes take an optional length (`low(p, { hold })`, `high(p, { hold })`). The
+    default stays 1.5 s, and the Node tests all use it.
+  - Browser takes that must be measured (`runSteps`, so every measured take, and the 10 dB fan test) hold their
+    notes 3 s (`HELD_SEC`). A stall of up to about 1 s anywhere in the note leaves a second whole.
+  - The 5 dB and 0 dB fan tests keep 1.5 s: there a split is the subject.
+- Tests:
+  - With the same forced stalls in the 3 s note: 450 ms at two places, 900 ms and 1,100 ms in its middle, all pass,
+    3 of 3 each.
+  - The whole spec: 52 of 52. All 81 finder mutants (VF1 to VF81, both sets) are killed, VF69 included (the
+    finder never measures the held notes).
+  - The 10 dB step still warns. It read 11.8 to 12.9 dB over 16 runs, idle and under six busy loops (12.1 to 13.4
+    with the 1.5 s note), with the high note whole at 3.06 to 3.18 s.
+  - Lint and the Node tests (1976 of 1976) pass.
+- Rejected:
+  - Raising `MAX_DROP`, or counting only the heard time across a longer frame-less gap. That is a product rule for
+    slow phones as much as for runners, and it is the finder's question, not the nightly's (below).
+  - Re-singing the step when the take comes out unmeasured, as `runStepsMeasured` already does once for some takes.
+    That is a retry: a finder that misses one take in two would pass. This fix makes the take measurable, not
+    luckier. `runStepsMeasured` now rarely fires; whether to drop it is left to a separate review, because some
+    tests still lean on it.
+  - Running the finder tests on fewer workers. That slows every shard and only makes a stall less likely.
+  - Feeding the finder recorded frames instead of sound. The finder stamps each frame with the page's clock when it
+    arrives, so a stall moves replayed frames too; only a fake clock would help, and it would no longer match the
+    audio.
+- Trade-offs:
+  - The browser tests no longer show that a note held only 1.5 s is measured in a page. The Node tests still do, on
+    the same singer at a fixed frame rate, and the 5 and 0 dB browser tests still sing 1.5 s.
+  - A browser-only fault that cut a note's measured length by less than about 2 s would pass the measured takes.
+  - Each measured take is about 3 s longer, which adds about a minute across the finder's browser tests. The shard
+    timings (qa/flake/timing/chromium.json) still hold the old times until the next shard-timing run.
+- Still open, for the finder (docs/66), not the nightly: on a phone that stalls for half a second in the middle of
+  a held note, the finder tells the singer it heard no held note, though nothing was heard to stop. Bridging a
+  frame-less gap of any length when the note on both sides is the same, counting only the heard time towards the
+  second, would answer it. docs/66's replay has no frame-less gaps, so its pinned results would not move, but it is
+  a product rule and needs the finder's review.
+- Shared paths: tests/helpers/voice-type-voices.cjs (default unchanged) and tests/voice-finder.spec.js.
+- Simulated drift: a runner that stalls for up to about 1 s in a held note now changes nothing. A longer stall
+  still splits the note, and the test still fails naming "insufficient", not passing. The flake target
+  voice-finder-loud-fan (50 runs) is re-run on this branch.
+
 ## Proofs on main after #80 landed (2026-12-15)
 
 | Proof | Evidence | State |

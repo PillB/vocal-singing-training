@@ -12,7 +12,7 @@ import { createHmac } from "node:crypto";
 
 import { handleRequest } from "../src/index.js";
 import { resetSchemaMemo } from "../src/db.js";
-import { createAccountEnv } from "./fixtures.mjs";
+import { createAccountEnv, asGoogleIfAdmin } from "./fixtures.mjs";
 
 export const BASE = "https://entitlements.test";
 export const NOW = 1800000000;
@@ -92,6 +92,7 @@ export async function signIn(env, services, email, now) {
   assert.equal(started.status, 200);
   const verified = await call(req("POST", "/v1/auth/email/verify", { body: { email, code: services.code() } }), env, { now: now + 1 });
   assert.equal(verified.status, 200, JSON.stringify(verified.body));
+  await asGoogleIfAdmin(env, verified.body);
   return verified.body.sessionToken;
 }
 

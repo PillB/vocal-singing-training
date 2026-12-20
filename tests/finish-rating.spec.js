@@ -17,6 +17,7 @@
  */
 const { test, expect } = require("@playwright/test");
 const { tapFloorLimit } = require("./helpers/tap-floor");
+const { clickAtRest } = require("./helpers/e2e");
 
 const BASE = process.env.BASE_URL || "http://127.0.0.1:8765";
 const NOW = "2026-09-23T10:00:00-05:00";
@@ -521,7 +522,7 @@ test.describe("Rating: one tap after a take", () => {
     await start(page);
     await page.clock.fastForward(16000);
     await page.locator("#btn-practice-stop").click();
-    await page.locator('.rate-btn[data-feel="easy"]').click();
+    await clickAtRest(page.locator('.rate-btn[data-feel="easy"]'));
     await expect(page.locator("#score-result .score-big")).toHaveText("10.0 / 10");
     await expect(page.locator("#score-result")).toContainText("Cómo te fue: Fácil");
     const row = page.locator("#score-result .breakdown li", { hasText: "Sin registrar" });
@@ -888,7 +889,7 @@ test.describe("Rating: where a 1–5 rating came from", () => {
     await take20(page);
     expect(await feedGame(page, 1500, 0)).toBe(1500);
     await page.locator("#btn-practice-stop").click();
-    await page.locator('.rate-btn[data-feel="hard"]').click();
+    await clickAtRest(page.locator('.rate-btn[data-feel="hard"]'));
     await page.clock.runFor(300);
     const second = await newest(page, "s9-pitch-match");
     expect(second.takes).toBe(2);
@@ -916,7 +917,7 @@ test.describe("Rating: where a 1–5 rating came from", () => {
     await take20(page);
     expect(await feedGame(page, 500, 0)).toBe(500);
     await page.locator("#btn-practice-stop").click();
-    await page.locator('.rate-btn[data-feel="hard"]').click();
+    await clickAtRest(page.locator('.rate-btn[data-feel="hard"]'));
     await page.clock.runFor(300);
     take = await newest(page, "s3-song-stanzas");
     expect(take.takes).toBe(2);
@@ -927,7 +928,7 @@ test.describe("Rating: where a 1–5 rating came from", () => {
     await take20(page);
     expect(await feedGame(page, 1500, 0)).toBe(1500);
     await page.locator("#btn-practice-stop").click();
-    await page.locator('.rate-btn[data-feel="hard"]').click();
+    await clickAtRest(page.locator('.rate-btn[data-feel="hard"]'));
     await page.clock.runFor(300);
     take = await newest(page, "s3-song-stanzas");
     expect(take.takes).toBe(3);
@@ -984,13 +985,13 @@ test.describe("Rating: where a 1–5 rating came from", () => {
     await silentTake(page, "s11-dynamics");
     await patchStop(page, { pitchStable: 2 });
     await page.locator("#btn-practice-stop").click();
-    await page.locator('.rate-btn[data-feel="ok"]').click();
+    await clickAtRest(page.locator('.rate-btn[data-feel="ok"]'));
     await expect(page.locator("#score-result")).toBeVisible();
     expect((await newest(page, "s11-dynamics")).ratedBy).toEqual({ pitchStable: "mode" });
     // Take 2, silent: the mode measures nothing
     await take20(page);
     await page.locator("#btn-practice-stop").click();
-    await page.locator('.rate-btn[data-feel="easy"]').click();
+    await clickAtRest(page.locator('.rate-btn[data-feel="easy"]'));
     await page.clock.runFor(300);
     let take = await newest(page, "s11-dynamics");
     expect(take.takes).toBe(2);

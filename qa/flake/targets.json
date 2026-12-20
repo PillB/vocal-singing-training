@@ -36,6 +36,54 @@
       "repeat": 50,
       "workers": 4,
       "timeoutMinutes": 20
+    },
+    {
+      "id": "power-pause-fan-rumble-seed3",
+      "nightly": "49961676779 browser (1) (main's Quality run), 2026-12-17, 2411e43",
+      "spec": "tests/exercise-viz.spec.js",
+      "grep": "seed 3",
+      "title": "power pause counts pauses over a fan's low rumble at 100 Hz (seed 3)",
+      "project": "chromium",
+      "os": "ubuntu-24.04",
+      "repeat": 50,
+      "workers": 2,
+      "timeoutMinutes": 25
+    },
+    {
+      "id": "s30-vibrato-slow-phone",
+      "nightly": "50011051703 mutation (lessonsui-2) baseline (group 11's gate), 2026-12-17, 39f623b",
+      "spec": "tests/class-scale.spec.js",
+      "grep": "vibrato reads no jump",
+      "title": "s30 at 5 frames a second: an in-tune mmm-MA with a ±30¢ vibrato reads no jump; no opening is judged and Stop writes no count",
+      "project": "chromium",
+      "os": "ubuntu-24.04",
+      "repeat": 50,
+      "workers": 2,
+      "timeoutMinutes": 40
+    },
+    {
+      "id": "voice-finder-loud-fan",
+      "nightly": "50060834364 browser (3) (main's Quality run), 2026-12-17, 54ebe66",
+      "spec": "tests/voice-finder.spec.js",
+      "grep": "over a loud fan a step says so",
+      "title": "over a loud fan a step says so and puts Repeat first; the result carries the caution and never asks",
+      "project": "chromium",
+      "os": "ubuntu-24.04",
+      "repeat": 50,
+      "workers": 2,
+      "timeoutMinutes": 30
+    },
+    {
+      "id": "start-after-stop-webkit",
+      "nightly": "50124429498 safari-audio (group 14's gate, PR #145), 2026-12-17, 0b96b46",
+      "spec": "tests/safari-mobile-recovery.spec.js",
+      "grep": "a Start replaced while its recovery waited",
+      "title": "a piano option changed, then a Start replaced while its recovery waited, says nothing on the next take",
+      "project": "webkit",
+      "os": "ubuntu-24.04",
+      "repeat": 50,
+      "workers": 2,
+      "timeoutMinutes": 20
     }
   ]
 }

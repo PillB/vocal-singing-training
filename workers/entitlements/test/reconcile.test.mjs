@@ -197,7 +197,6 @@ test("a finding raises the alarm once it outlasts the providers' retries, an adm
   const env = creemEnv();
   await buy(env);
   const services = fakeServices();
-  const admin = await signIn(env, services, "admin@example.test", NOW + 30);
   const cancelledAt = NOW + 10 * DAY;
   const cancelled = creemSub({ status: "canceled", canceled_at: iso(cancelledAt), updated_at: iso(cancelledAt) });
   const creem = fakeCreem({ subscriptions: [cancelled], transactions: [creemTxn()] });
@@ -211,6 +210,9 @@ test("a finding raises the alarm once it outlasts the providers' retries, an adm
   assert.equal(still.first_seen_at, first, "the first sighting is kept while it stays open");
   assert.ok(first + DAY - still.first_seen_at >= RECONCILE_CONFIRM_SECONDS);
   assert.deepEqual(await probe(env, first + DAY + 60), { status: 503, reconcile: "mismatch" });
+  // The operator signs in with Google when the alarm goes off; an admin
+  // session from the day of the sale would be long past its 12 hours.
+  const admin = await signIn(env, services, "admin@example.test", first + DAY);
   const listed = await call(req("GET", "/v1/admin/reconcile", { token: admin }), env, { now: first + DAY + 60 });
   assert.equal(listed.status, 200);
   assert.equal(listed.body.health, "mismatch");
@@ -233,11 +235,11 @@ test("an acknowledged finding that resolves and comes back raises the alarm agai
   const env = creemEnv();
   await buy(env);
   const services = fakeServices();
-  const admin = await signIn(env, services, "admin@example.test", NOW + 30);
   const lapsed = creemSub({ status: "canceled", canceled_at: iso(NOW + 10 * DAY), updated_at: iso(NOW + 10 * DAY) });
   const t = NOW + 11 * DAY;
   await runReconciliation(env, { now: t, fetchImpl: fakeCreem({ subscriptions: [lapsed], transactions: [] }).fetchImpl });
   const [f] = await openFindings(env);
+  const admin = await signIn(env, services, "admin@example.test", t);
   assert.equal((await call(req("POST", "/v1/admin/reconcile/ack", { token: admin, body: { id: f.id } }), env, { now: t + 60 })).status, 200);
   // The provider agrees for a day (its list says active again), then not.
   await runReconciliation(env, { now: t + DAY, fetchImpl: fakeCreem({ subscriptions: [creemSub()], transactions: [] }).fetchImpl });
@@ -453,7 +455,9 @@ test("an admin's run: 409 with no provider's key and nothing written, 200 with o
   // CONTROL: the same admin route with Creem's key runs, records who started it, and answers 200.
   const env = creemEnv();
   await buy(env);
-  const admin = await signIn(env, services, "admin@example.test", NOW + 30);
+  // Signed in an hour before the run: admin work needs a Google sign-in under
+  // 12 hours old (docs/76), so a session from the day before is asked again.
+  const admin = await signIn(env, services, "admin@example.test", NOW + DAY - 3600);
   const creem = fakeCreem({ subscriptions: [creemSub()], transactions: [creemTxn()] });
   const ran = await call(req("POST", "/v1/admin/reconcile", { token: admin }), env, { now: NOW + DAY, fetchImpl: creem.fetchImpl });
   assert.equal(ran.status, 200, JSON.stringify(ran.body));

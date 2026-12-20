@@ -3,7 +3,7 @@
  * These are negative AND positive oracles, not click-only smoke tests.
  */
 const { test, expect } = require("@playwright/test");
-const { boot, openExercise } = require("./helpers/e2e");
+const { boot, openExercise, clickAtRest } = require("./helpers/e2e");
 
 async function progress(page, id) {
   return page.evaluate((x) => ({
@@ -48,14 +48,14 @@ test("a take 1 ms short of 15 seconds is rejected; one more millisecond saves, a
   // The app's real practice clock (performance.now), not a mocked persisted progress row.
   await page.clock.fastForward(14999);
   await page.locator("#btn-practice-stop").click();
-  await page.locator('.rate-btn[data-feel="ok"]').click();
+  await clickAtRest(page.locator('.rate-btn[data-feel="ok"]'));
   const premature = await progress(page, "s4-lip-trills");
   expect(premature.progress?.completedCount || 0).toBe(0);
   await page.locator("#btn-practice-start").click();
   await expect.poll(() => page.evaluate(() => VTApp.getState().practiceLive)).toBe(true);
   await page.clock.fastForward(1);
   await page.locator("#btn-practice-stop").click();
-  await page.locator('.rate-btn[data-feel="ok"]').click();
+  await clickAtRest(page.locator('.rate-btn[data-feel="ok"]'));
   const first = await progress(page, "s4-lip-trills");
   expect(first.progress?.completedCount).toBe(1);
   expect(first.progress.history[0].durationSec).toBeGreaterThanOrEqual(15);

@@ -18,6 +18,7 @@ import { webcrypto } from "node:crypto";
 import { handleRequest } from "../../workers/entitlements/src/index.js";
 import { ensureAccount, createSession, recordIdentity, adminEmails } from "../../workers/entitlements/src/accounts.js";
 import { ensureSchema } from "../../workers/entitlements/src/db.js";
+import { recordSessionMethod } from "../../workers/entitlements/src/admin-safety.js";
 import { createD1 } from "../../workers/entitlements/test/d1-fake.mjs";
 import { createFakeKv } from "../../workers/entitlements/test/fixtures.mjs";
 
@@ -100,7 +101,8 @@ export async function createLocalWorker(options) {
   /**
    * Sign somebody in the way the Google route does once Google has vouched
    * for the address: find or create the account, record a Google identity,
-   * open a session.
+   * open a session and mark it as opened by Google, which the admin gate
+   * needs (an admin session must be a Google one less than 12 hours old).
    * @param {string} email Address.
    * @param {{displayName?: string, at?: number}} [extra] Name and time.
    * @returns {Promise<{token: string, expiresAt: number, accountId: string}>} Session.
@@ -115,6 +117,7 @@ export async function createLocalWorker(options) {
     );
     await recordIdentity(env.DB, account.id, "google", `sandbox-${account.id}`, at);
     const session = await createSession(env.DB, account.id, at);
+    await recordSessionMethod(env.DB, session.sessionId, "google", at);
     return { token: session.token, expiresAt: session.expiresAt, accountId: account.id };
   }
 
@@ -192,6 +195,10 @@ const DAY = 86400;
 export async function seedBeta(worker) {
   const now = worker.now();
   const admin = await worker.signIn(PEOPLE.admin.email, { displayName: PEOPLE.admin.displayName, at: now - 20 * DAY });
+  // The admin's account dates from twenty days ago, but admin work needs a
+  // Google session under 12 hours old, so the session used below is today's.
+  const adminToday = await worker.signIn(PEOPLE.admin.email, { displayName: PEOPLE.admin.displayName, at: now - 60 });
+  admin.token = adminToday.token;
   const tokens = { admin: admin.token };
 
   // Bruno: signed in two weeks ago, gifted a month, practising.

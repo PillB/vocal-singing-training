@@ -214,6 +214,7 @@
       "auth.err.emailUnavailable": "El acceso por correo no está disponible todavía",
       "auth.err.accountsOff": "Las cuentas no están activas en este sitio todavía",
       "auth.err.disabled": "Esta cuenta está desactivada. Si crees que es un error, cuéntanoslo con «Reportar un problema».",
+      "auth.err.reauth": "Para dar Pro o crear códigos hace falta haber entrado con Google en las últimas 12 horas. Sal, vuelve a entrar con Google y repítelo.",
       "auth.err.identityConflict": "Este correo ya está unido a otra cuenta de Google aquí. Entra con el código por correo.",
       "auth.err.identityConflictNoEmail": "Este correo ya está unido a otra cuenta de Google aquí. Cuéntanoslo con «Reportar un problema» y lo resolvemos.",
       "auth.err.generic": "Algo falló — inténtalo de nuevo",
@@ -571,8 +572,13 @@
       "home.nextStepCta": "Abrir",
       "home.nextStepFirst": "Repite este ejercicio mañana (o el siguiente básico).",
       "retain.firstWinTitle": "¡Primera victoria!",
-      "retain.firstWinBody": "Guardaste tu primera sesión. La constancia gana a la intensidad: vuelve mañana, aunque sea 5 minutos.",
-      "retain.firstWinMicro": "▶ 5 min mañana",
+      // The first win names the exercise (set off as a title, so "de «El poder de la pausa»" reads right) and, when the
+      // take was scored, the score the next save of it is compared with (js/app.js firstWinBodyText). A take with
+      // nothing scored still saves lastScore 0, so its line promises no comparison. The 5-minute button opens the
+      // exercise again now with a 5-minute timer.
+      "retain.firstWinBodyScore": "Guardaste tu primera sesión de «{name}» con un {score}. Ese es tu punto de partida: la próxima vez que guardes este ejercicio, aquí verás si tu puntaje subió.",
+      "retain.firstWinBodyNamed": "Guardaste tu primera sesión de «{name}». Queda en tu Historial.",
+      "retain.firstWinMicro": "▶ Practicar 5 min ahora",
       "retain.firstWinRemind": "Recordatorio amable",
       "retain.firstWinNext": "Siguiente ejercicio",
       "retain.firstWinSame": "Repetir este",
@@ -1586,6 +1592,7 @@
       "auth.err.emailUnavailable": "Email sign-in is not available yet",
       "auth.err.accountsOff": "Accounts are not switched on for this site yet",
       "auth.err.disabled": "This account is switched off. If you think that is a mistake, tell us with “Report a problem”.",
+      "auth.err.reauth": "Giving Pro or making codes needs a Google sign-in from the last 12 hours. Sign out, sign in with Google again and repeat it.",
       "auth.err.identityConflict": "This email already belongs to a different Google account here. Sign in with the emailed code instead.",
       "auth.err.identityConflictNoEmail": "This email already belongs to a different Google account here. Tell us with “Report a problem” and we will sort it out.",
       "auth.err.generic": "Something went wrong — try again",
@@ -1930,8 +1937,9 @@
       "home.nextStepCta": "Open",
       "home.nextStepFirst": "Repeat this tomorrow (or the next basic exercise).",
       "retain.firstWinTitle": "First win!",
-      "retain.firstWinBody": "You saved your first session. Consistency beats intensity — come back tomorrow, even for 5 minutes.",
-      "retain.firstWinMicro": "▶ 5 min tomorrow",
+      "retain.firstWinBodyScore": "You saved your first session of “{name}” with a {score}. That is your starting point: next time you save this exercise, you will see here whether your score went up.",
+      "retain.firstWinBodyNamed": "You saved your first session of “{name}”. It stays in your History.",
+      "retain.firstWinMicro": "▶ Practise 5 min now",
       "retain.firstWinRemind": "Kind reminder",
       "retain.firstWinNext": "Next exercise",
       "retain.firstWinSame": "Repeat this",

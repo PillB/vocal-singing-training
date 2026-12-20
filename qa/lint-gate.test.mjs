@@ -6,7 +6,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { ESLint } from "eslint";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, copyFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -18,7 +18,7 @@ import {
   violations,
   main
 } from "./lint-complexity.mjs";
-import { findMisplacedWaits, fixMisplacedWaits, findSwallowedWaits } from "./lint-playwright-waits.mjs";
+import { findMisplacedWaits, fixMisplacedWaits, findSwallowedWaits, findBlindNextClicks, findPressesAfterStop } from "./lint-playwright-waits.mjs";
 
 const REPO = process.cwd();
 
@@ -162,6 +162,79 @@ test("a swallowed waitFor*().catch(() => {}) needs a stated reason", () => {
   assert.equal(findSwallowedWaits(reasoned).length, 0);
   assert.equal(findSwallowedWaits(handled).length, 0);
   assert.equal(findSwallowedWaits(emptyReason).length, 1, "an empty reason is not a reason");
+});
+
+test("a lesson's Next pressed by a bare click is flagged, directly or through a binding; nextStep() and a stated reason are not", () => {
+  // Wrong: the three shapes the class specs used before group 14 (docs/issues/nightly-flakes-2026-12.md section 25)
+  const direct = 'await page.locator(".mode-chordHold [data-cls-next]").click();';
+  const looped = 'for (let k = 0; k < 3; k++) await panel.locator("[data-cls-next]").click();';
+  const bound = 'const next = page.locator("#mode-hud [data-cls-next]");\nawait next.click();\nawait next.click();';
+  const templ = "const next = page.locator(`${sel} [data-cls-next]`);\nawait next.click();";
+  assert.equal(findBlindNextClicks(direct).length, 1);
+  assert.equal(findBlindNextClicks(looped).length, 1);
+  assert.equal(findBlindNextClicks(bound).length, 2, "each press through the binding is its own finding");
+  assert.equal(findBlindNextClicks(templ).length, 1, "a template literal selector is read too");
+  // Right: the helper; other controls (even one bound to a name like next); a reasoned exception
+  assert.equal(findBlindNextClicks('await nextStep(page.locator(".mode-chordHold"));').length, 0);
+  assert.equal(findBlindNextClicks('const next = page.locator("#btn-next");\nawait next.click();').length, 0, "only a lesson's Next");
+  assert.equal(findBlindNextClicks('await page.locator("[data-cls-replay]").click();').length, 0);
+  assert.equal(findBlindNextClicks('await expect(page.locator("[data-cls-next]")).toBeHidden();').length, 0, "an assertion presses nothing");
+  const reasoned = '// next-click-ok: the helper\'s own press\nawait next.click();\nconst next = panel.locator("[data-cls-next]");';
+  assert.equal(findBlindNextClicks(reasoned).length, 0);
+  const emptyReason = 'const next = panel.locator("[data-cls-next]");\n// next-click-ok:\nawait next.click();';
+  assert.equal(findBlindNextClicks(emptyReason).length, 1, "an empty reason is not a reason");
+});
+
+test("a bare press right after a press on Stop is flagged, whatever form either takes; clickAtRest() and a stated reason are not", () => {
+  // Wrong: the shapes the specs used before section 26 (docs/issues/nightly-flakes-2026-12.md)
+  const start = 'await page.locator("#btn-practice-stop").click();\nawait page.locator("#btn-practice-start").click();';
+  const rate = 'await page.locator("#btn-practice-stop").click();\nawait page.locator(\'.rate-btn[data-feel="ok"]\').click();';
+  const pageClick = 'await page.locator("#btn-practice-stop").click();\nawait page.click("#btn-complete");';
+  const inPage = 'await page.evaluate(() => document.querySelector("#btn-practice-stop").click());\nawait page.locator("#x").click();';
+  const byId = 'await page.evaluate(() => {\n  document.getElementById("btn-practice-stop").click();\n});\nawait page.locator("#x").click();';
+  const stopAtRest = 'await clickAtRest(page.locator("#btn-practice-stop"));\nawait page.locator("#btn-practice-start").click();';
+  const bound = 'const stop = page.locator("#btn-practice-stop");\nawait stop.click();\nawait page.locator("#btn-practice-start").click();';
+  const nested = 'test("t", async ({ page }) => {\n  if (go) {\n    await page.click("#btn-practice-stop");\n    await start.click({ delay: 80 });\n  }\n});';
+  for (const [name, src] of Object.entries({ start, rate, pageClick, inPage, byId, stopAtRest, bound, nested })) {
+    assert.equal(findPressesAfterStop(src).length, 1, name);
+  }
+  assert.equal(findPressesAfterStop(start)[0].line, 2, "the finding names the press, not the Stop");
+  // Right: the helper; a statement between (the glide is waited out or the press is not the next step);
+  // Stop's own press after Start (the rule is about the press that follows Stop); a reasoned exception
+  assert.equal(findPressesAfterStop('await page.locator("#btn-practice-stop").click();\nawait clickAtRest(page.locator("#btn-practice-start"));').length, 0);
+  assert.equal(findPressesAfterStop('await page.locator("#btn-practice-stop").click();\nawait expect(card).toBeVisible();\nawait page.locator("#x").click();').length, 0);
+  assert.equal(findPressesAfterStop('await page.locator("#btn-practice-start").click();\nawait page.locator("#btn-practice-stop").click();').length, 0);
+  assert.equal(findPressesAfterStop('await expect(page.locator("#btn-practice-stop")).toBeVisible();\nawait page.locator("#x").click();').length, 0, "an assertion on Stop presses nothing");
+  assert.equal(findPressesAfterStop('await page.locator("#btn-stop-piano").click();\nawait page.locator("#x").click();').length, 0, "only the take's Stop");
+  assert.equal(findPressesAfterStop('if (a) await page.locator("#btn-practice-stop").click();\nelse await page.locator("#x").click();').length, 0, "two branches are not one after the other");
+  const reasoned = 'await page.evaluate(() => setTimeout(() => document.querySelector("#btn-practice-stop").click(), 100));\n// after-stop-ok: the Stop fires later, inside the take this Start opens\nawait page.locator("#btn-practice-start").click();';
+  assert.equal(findPressesAfterStop(reasoned).length, 0);
+  const emptyReason = 'await page.locator("#btn-practice-stop").click();\n// after-stop-ok:\nawait page.locator("#btn-practice-start").click();';
+  assert.equal(findPressesAfterStop(emptyReason).length, 1, "an empty reason is not a reason");
+});
+
+test("the waits gate runs each of its rules: a file with one finding of a rule fails it, naming that rule", () => {
+  // Wrong: a rule written and tested but never called by the gate, so `npm run lint` passes its finding
+  const cases = {
+    "MISPLACED waitForFunction options": "await page.waitForFunction(() => ok(), { timeout: 8000 });",
+    "SWALLOWED waitFor*().catch": 'await page.waitForSelector("#x").catch(() => {});',
+    "BLIND click on a lesson's Next": 'await page.locator("[data-cls-next]").click();',
+    "PRESS right after Stop": 'await page.locator("#btn-practice-stop").click();\nawait page.locator("#btn-practice-start").click();'
+  };
+  const gate = path.join(REPO, "qa/lint-playwright-waits.mjs");
+  const run = (src) => {
+    const dir = mkdtempSync(path.join(tmpdir(), "waits-gate-"));
+    writeFileSync(path.join(dir, "case.spec.js"), src);
+    return spawnSync(process.execPath, [gate, "--file", "case.spec.js"], { cwd: dir, encoding: "utf8" });
+  };
+  for (const [rule, src] of Object.entries(cases)) {
+    const r = run(src);
+    assert.equal(r.status, 1, `${rule}: the gate passed its finding`);
+    assert.match(r.stderr, new RegExp(rule.replace(/[.*()]/g, "\\$&")), rule);
+  }
+  // Right: the same steps done the ways the rules ask pass
+  const clean = run('await page.waitForFunction(() => ok(), null, { timeout: 8000 });\nawait nextStep(panel);\nawait page.locator("#btn-practice-stop").click();\nawait clickAtRest(page.locator("#btn-practice-start"));');
+  assert.equal(clean.status, 0, clean.stderr);
 });
 
 test("a pasted copy of an exempt function expression is new debt (QA-07)", async () => {

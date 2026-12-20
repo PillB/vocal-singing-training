@@ -265,7 +265,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        set: [stage, a11y, flows, regress, regress-ui, boot, billing, account, checkout, checkout-retry, checkout-rails, checkout-claims, held, pricing, opening, lapsed, links, scoring, controls, audit, toast, designs, splits, syncing, inject, learner, authwall, promises, promises-time-2, promises-time-3, promises-voice, promises-account-ads, lang, pathui, curriculumui, voicefinder, voicefinder-tail, phones, firstrun, lessonsui, lessonsui-2, lessonsui-3, lessonsui-4, lessonsui-5, lessonsui-6, lessonsui-7, lessonevents, libro, billing-tail, learner-tail, lessonsui-kit-tail, noiseui, pitchcheckui]
+        set: [stage, a11y, flows, regress, regress-ui, boot, billing, account, checkout, checkout-retry, checkout-rails, checkout-claims, held, pricing, opening, lapsed, links, scoring, controls, audit, toast, designs, splits, syncing, inject, learner, authwall, promises, promises-time-2, promises-time-3, promises-voice, promises-account-ads, lang, pathui, curriculumui, voicefinder, voicefinder-tail, phones, firstrun, lessonsui, lessonsui-2, lessonsui-3, lessonsui-4, lessonsui-5, lessonsui-6, lessonsui-7, lessonevents, libro, billing-tail, learner-tail, lessonsui-kit-tail, adminpage, noiseui, pitchcheckui]
     env:
       CI: '1'
       MIC_HELP: '0'

@@ -35,7 +35,7 @@ import { ledgerReader } from "../src/ledger.js";
 import { hmacSha256Hex } from "../src/license.js";
 import { buildMercadoPagoManifest } from "../src/mercadopago.js";
 import { getEntitlement } from "../src/store.js";
-import { createAccountEnv, createFakeKv, createTestEnv } from "./fixtures.mjs";
+import { createAccountEnv, createFakeKv, createTestEnv, asGoogleIfAdmin } from "./fixtures.mjs";
 
 const BASE = "https://entitlements.test";
 const DAY = 86400;
@@ -124,6 +124,7 @@ async function signIn(env, email) {
   assert.equal((await call(env, jsonRequest("POST", "/v1/auth/email/start", { email }), { now: T, fetchImpl })).status, 200);
   const verified = await call(env, jsonRequest("POST", "/v1/auth/email/verify", { email, code }), { now: T + 1 });
   assert.equal(verified.status, 200, `${email} signed in`);
+  await asGoogleIfAdmin(env, verified.body);
   return verified.body.sessionToken;
 }
 
@@ -223,7 +224,7 @@ test("every route that reads a license finds one that exists in D1 alone", async
   assert.ok(me.body.token, "and mints the license token for it");
 
   const admin = await signIn(env, "admin@example.test");
-  const lookup = await call(env, jsonRequest("GET", "/v1/admin/account?email=buyer%40example.test", undefined, admin), { now: T + 5 });
+  const lookup = await call(env, jsonRequest("POST", "/v1/admin/account", { email: "buyer@example.test" }, admin), { now: T + 5 });
   assert.equal(lookup.status, 200);
   assert.equal(lookup.body.entitlement.pro, true, "support staff see the customer as paying");
 });

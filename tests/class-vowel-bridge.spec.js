@@ -39,7 +39,7 @@
 const { test, expect } = require("@playwright/test");
 const fs = require("fs");
 const path = require("path");
-const { boot, openExercise, startPractice, stopPractice } = require("./helpers/e2e");
+const { boot, openExercise, startPractice, stopPractice, nextStep } = require("./helpers/e2e");
 const { useVoice, playVoice } = require("./helpers/voice");
 const { tapFloorLimit } = require("./helpers/tap-floor");
 const { useFrameRate, frameRateSeen } = require("./helpers/frame-rate");
@@ -165,7 +165,7 @@ async function start(page, voice) {
 
 /** Next step, by the lesson's own button. */
 async function next(page) {
-  await page.locator("[data-cls-next]").click();
+  await nextStep(page.locator("#mode-hud"));
 }
 
 /** Straight to step 3 by the lesson's own buttons. */

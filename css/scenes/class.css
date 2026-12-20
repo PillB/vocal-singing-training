@@ -246,9 +246,11 @@
 .stage-coach .mode-meta.cls-cue:empty {
   display: none;
 }
+/* Under the steps, above the who-line and the cue: their words change while the step runs, so the buttons
+   above them stay where a finger left them (js/modes/class-kit.js stagesHtml) */
 .stage-coach .cls-row {
   display: flex;
-  margin: 0.2rem 0 0.1rem;
+  margin: 0.2rem 0 0.25rem;
 }
 .stage-coach .cls-row .btn {
   margin: 0;

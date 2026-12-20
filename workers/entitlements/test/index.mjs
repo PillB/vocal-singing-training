@@ -203,4 +203,8 @@ import "./revenue.test.mjs";
 // The 30-second cache in front of the public ?probe=1 (src/probe-cache.js):
 // a repeat call spends no binding, and a failure is reported once the window ends.
 import "./probe-cache.test.mjs";
+// The admin safeguards copied from PyArcana (docs/76): a Google sign-in under
+// 12 hours for admin work, a rate limit, reasons, one gift per key, deferred
+// gifts, switching an account off, and the audit log.
+import "./admin-safety.test.mjs";
 import "./body-stream-cap.test.mjs";

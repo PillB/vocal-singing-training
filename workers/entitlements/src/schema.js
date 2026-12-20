@@ -20,7 +20,7 @@
  * the statements themselves (db.js `schemaFingerprint`), so a forgotten bump
  * or two branches choosing the same number cannot skip a table.
  */
-export const SCHEMA_VERSION = 12;
+export const SCHEMA_VERSION = 13;
 
 /**
  * Table and index definitions, in dependency order.
@@ -551,5 +551,37 @@ export const SCHEMA_STATEMENTS = [
      span INTEGER NOT NULL,
      n INTEGER NOT NULL,
      PRIMARY KEY (month, type, span)
-   )`
+   )`,
+  // Version 13: admin safeguards (admin-safety.js), new tables only, because
+  // this runner has no ALTER path.
+  //
+  // How a session was opened, for Google sessions only: admin work needs a
+  // Google sign-in under twelve hours old. Swept with its session.
+  `CREATE TABLE IF NOT EXISTS session_methods (
+     session_id TEXT PRIMARY KEY,
+     method TEXT NOT NULL,
+     created_at INTEGER NOT NULL
+   )`,
+  // One row per admin request: who (account id), what (route or action), on
+  // whom (account id or code), how it ended, and the operator's reason with
+  // any email address blanked. `ref` names the grant a write made or took
+  // back. `request_id` is the idempotency key "give Pro" sends, unique per
+  // admin, so a retry after a lost answer finds the first grant here instead
+  // of making a second. One table rather than two keeps the sweep inside D1's
+  // 50 queries per invocation (housekeeping-edges.test.mjs). Kept 400 days.
+  `CREATE TABLE IF NOT EXISTS admin_audit (
+     id TEXT PRIMARY KEY,
+     actor_id TEXT,
+     action TEXT NOT NULL,
+     target TEXT,
+     ref TEXT,
+     request_id TEXT,
+     status TEXT NOT NULL,
+     detail TEXT,
+     created_at INTEGER NOT NULL
+   )`,
+  `CREATE INDEX IF NOT EXISTS idx_admin_audit_created ON admin_audit (created_at)`,
+  `CREATE INDEX IF NOT EXISTS idx_admin_audit_target ON admin_audit (target, created_at)`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS idx_admin_audit_request
+     ON admin_audit (actor_id, request_id) WHERE request_id IS NOT NULL`
 ];

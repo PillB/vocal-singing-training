@@ -26,7 +26,7 @@ import test from "node:test";
 import { handleRequest } from "../src/index.js";
 import { ensureSchema, resetSchemaMemo } from "../src/db.js";
 import { REPORT_LIMITS, insertReport, sanitizeReport, updateReport } from "../src/reports.js";
-import { createAccountEnv, TEST_ORIGIN } from "./fixtures.mjs";
+import { createAccountEnv, TEST_ORIGIN, asGoogleIfAdmin } from "./fixtures.mjs";
 
 const BASE = "https://entitlements.test";
 const NOW = 1800000000;
@@ -79,6 +79,7 @@ async function signIn(env, email, now) {
   await call(req("POST", "/v1/auth/email/start", { body: { email } }), env, { now, fetchImpl });
   const verified = await call(req("POST", "/v1/auth/email/verify", { body: { email, code: sentCode } }), env, { now: now + 1 });
   assert.equal(verified.status, 200, JSON.stringify(verified.body));
+  await asGoogleIfAdmin(env, verified.body);
   return verified.body.sessionToken;
 }
 

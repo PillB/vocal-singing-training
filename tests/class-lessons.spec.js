@@ -8,8 +8,9 @@
  * Each test models the wrong behaviour it guards against (qa/mutants/class-kit.mjs).
  */
 const { test, expect } = require("@playwright/test");
-const { boot, openExercise, startPractice, stopPractice } = require("./helpers/e2e");
+const { boot, openExercise, startPractice, stopPractice, nextStep } = require("./helpers/e2e");
 const { runtimeReady } = require("./helpers/bundles");
+const { holdStepWords } = require("./helpers/held-words");
 
 /** Credit the take with 20 s of practice: a rating needs 15 s (canSaveRatedTake). */
 async function creditTake(page) {
@@ -77,7 +78,7 @@ test.describe("class lessons: the shared frame", () => {
     const next = page.locator("#mode-hud [data-cls-next]");
     await expect(next).toBeVisible();
     for (const i of [1, 2, 3]) {
-      await next.click();
+      await nextStep(page.locator("#mode-hud"));
       await expect(pills.nth(i)).toHaveAttribute("aria-current", "step");
       await expect(pills.nth(i - 1)).toHaveClass(/is-done/);
     }
@@ -92,8 +93,8 @@ test.describe("class lessons: the shared frame", () => {
     await boot(page, { lang: "es" });
     await openExercise(page, "s29-m-scale");
     await startPractice(page);
-    const next = page.locator("#mode-hud [data-cls-next]");
-    for (let i = 0; i < 3; i++) await next.click();
+    const hud = page.locator("#mode-hud");
+    for (let i = 0; i < 3; i++) await nextStep(hud);
     await page.locator('#mode-hud [data-cls-effort="7"]').click();
     await expect(page.locator('#mode-hud [data-cls-effort="7"]')).toHaveAttribute("aria-pressed", "true");
     await expect(page.locator("#mode-hud [data-cls-advice]")).toContainText("Mucho esfuerzo");
@@ -138,8 +139,8 @@ test.describe("class lessons: the strip on phones and on its side", () => {
     await boot(page, { lang: "es" });
     await openExercise(page, "s29-m-scale");
     await startPractice(page);
-    const next = page.locator("#mode-hud [data-cls-next]");
-    for (let i = 0; i < 3; i++) await next.click();
+    const hud = page.locator("#mode-hud");
+    for (let i = 0; i < 3; i++) await nextStep(hud);
     await page.locator('#mode-hud [data-cls-effort="4"]').click();
     await stopPractice(page);
     await creditTake(page);
@@ -180,7 +181,7 @@ test.describe("class lessons: the strip on phones and on its side", () => {
     await boot(page, { lang: "es" });
     await openExercise(page, id);
     await startPractice(page);
-    const next = page.locator("#mode-hud [data-cls-next]");
+    const hud = page.locator("#mode-hud");
     for (let step = 1; step <= 3; step++) {
       // The canvas is measured a frame after the strip settles
       await page.waitForTimeout(300);
@@ -207,7 +208,7 @@ test.describe("class lessons: the strip on phones and on its side", () => {
       expect(g.spill, `step ${step}: title, steps and buttons side by side inside the panel`).toBeLessThanOrEqual(1);
       // At 568x320 every exercise's lanes are under the 120px floor (s9 too): there only the row is checked
       if (height >= 360) expect(g.drawn, `step ${step}: the drawing is no taller than its box (no letterbox)`).toBeLessThanOrEqual(g.box + 2);
-      if (step < 3) await next.click();
+      if (step < 3) await nextStep(hud);
     }
     await stopPractice(page);
   });
@@ -217,8 +218,7 @@ test.describe("class lessons: the strip on phones and on its side", () => {
     await boot(page, { lang: "es" });
     await openExercise(page, "s29-m-scale");
     await startPractice(page);
-    const next = page.locator("#mode-hud [data-cls-next]");
-    for (let i = 0; i < 3; i++) await next.click();
+    for (let i = 0; i < 3; i++) await nextStep(page.locator("#mode-hud"));
     // Step 4 draws on the next engine frame; measure once its chips are there and the layout has settled
     await expect(page.locator("#mode-hud [data-cls-effort]")).toHaveCount(11);
     await expect
@@ -246,14 +246,50 @@ test.describe("class lessons: the strip on phones and on its side", () => {
   });
 });
 
+test.describe("class lessons: Next stays where a finger left it while a step's words arrive", () => {
+  // Group 13's gate (docs/issues/nightly-flakes-2026-12.md section 25): a step change empties the cue line and the
+  // mode writes it on its next paint. With the buttons under the cue, the words pushed Next 20 to 41 px down up to
+  // 110 ms after a tap (all six lessons, 360x740 and 1280x800, both languages), so a second tap pressed Next and
+  // was released on the words. Here the words wait for the press, so they always land between press and release.
+  // Wrong (the buttons under the cue): Next moves and the press is lost. 320x568 is left out: there the strip still
+  // moves Next for reasons of its own, on the lesson's timeline, so a pin of it was not stable under load (section
+  // 25, still open).
+  const LESSONS = ["s29-m-scale", "s31-melody-memory", "s32-chord-hold", "s33-harmony-line", "s34-i-to-a", "s35-twang-ney"];
+  for (const [w, h, lang] of [[360, 740, "en"], [1280, 800, "es"]]) {
+    for (const id of LESSONS) test(`${id}, ${w}x${h}: a tap as step 2's and step 3's words land stays on Next and moves the lesson on`, async ({ page }) => {
+      await page.setViewportSize({ width: w, height: h });
+      await boot(page, { lang });
+      await openExercise(page, id);
+      await startPractice(page);
+      const hud = page.locator("#mode-hud");
+      const next = hud.locator("[data-cls-next]");
+      const stage = () => page.evaluate(() => Number(document.querySelector('#mode-hud [data-cls-stage][aria-current="step"]').dataset.clsStage));
+      // Live, and step 1 has its words: they are not held (the hold starts at the next step change)
+      await expect(hud.locator("[data-cls-cue]")).not.toHaveText("", { timeout: 15000 });
+      const words = await holdStepWords(page, "#mode-hud");
+      await next.click(); // next-click-ok: into step 2, its words held until the next press
+      for (const step of [2, 3]) {
+        await words.wordsHeld();
+        await next.click(); // next-click-ok: the press this test makes as the step's words land
+        const press = await words.lastPress();
+        expect(press.words, `control: step ${step}'s words landed at this press`).not.toBeNull();
+        expect([press.movedX, press.movedY, press.upOnNext], `Next stayed put under the press in step ${step} (${JSON.stringify(press)})`).toEqual([0, 0, true]);
+        // Steps count from 1 here and from 0 in data-cls-stage: step 3 is index 2
+        expect(await stage(), `the press moved the lesson on from step ${step}`).toBe(step);
+      }
+      await stopPractice(page);
+    });
+  }
+});
+
 test.describe("class lessons: a language switch in the middle of a lesson", () => {
   test("switched during step 3, the lesson reads in English once the take stops: who-line, steps and the cue written mid-take", async ({ page }) => {
     await boot(page, { lang: "es" });
     await openExercise(page, "s29-m-scale");
     await startPractice(page);
-    const next = page.locator("#mode-hud [data-cls-next]");
-    await next.click();
-    await next.click();
+    const hud = page.locator("#mode-hud");
+    await nextStep(hud);
+    await nextStep(hud);
     // Step 3, written during the take (its cue too), in Spanish
     await expect(page.locator("#mode-hud [data-cls-who]")).toHaveText(/Lo haces tú/);
     const cueEs = (await page.locator("#mode-hud [data-cls-cue]").textContent()).trim();
@@ -339,7 +375,7 @@ test.describe("class lessons: the frame at Stop, in step 3 and through a languag
     const next = page.locator("#mode-hud [data-cls-next]");
     const replay = page.locator("#mode-hud [data-cls-replay]");
     const pills = page.locator("#mode-hud .cls-stage");
-    await next.click();
+    await nextStep(page.locator("#mode-hud"));
     await expect(pills.nth(1)).toHaveAttribute("aria-current", "step");
     await expect(next, "control: live, Next is there").toBeVisible();
     await expect(replay, "control: live, Replay is there").toBeVisible();
@@ -361,7 +397,6 @@ test.describe("class lessons: the frame at Stop, in step 3 and through a languag
     await boot(page, { lang: "es" });
     await openExercise(page, "s32-chord-hold");
     await startPractice(page);
-    const next = page.locator("#mode-hud [data-cls-next]");
     const spoken = () => page.locator("#mode-hud [data-cls-cue]").getAttribute("aria-live");
     const seen = () =>
       page.evaluate(() => ["#pitch-stats", "#pitch-game-hud", "#pitch-game-hud > .hud-quality", "#pitch-game-hud > .hud-acc", "#pitch-game-hud > .hud-score", "#pitch-game-hud > .hud-combo"].map((s) => getComputedStyle(document.querySelector(s)).visibility));
@@ -369,23 +404,23 @@ test.describe("class lessons: the frame at Stop, in step 3 and through a languag
     const gone = ["hidden", "hidden", "hidden", "hidden", "hidden", "hidden"];
     expect(await seen(), "step 1 (listen)").toEqual(shown);
     expect(await spoken(), "step 1: the cue is announced").toBe("polite");
-    await next.click();
+    await nextStep(page.locator("#mode-hud"));
     expect(await seen(), "step 2 (together): guided, so the readouts help").toEqual(shown);
     expect(await spoken(), "step 2: the cue is announced").toBe("polite");
-    await next.click();
+    await nextStep(page.locator("#mode-hud"));
     await expect.poll(seen, { message: "step 3 (on your own): no live cents or 'go up'" }).toEqual(gone);
     // A screen reader reading the cue through the speaker would be measured as the voice
     expect(await spoken(), "step 3: the cue is written, not announced").toBe("off");
     await expect(page.locator("#mode-hud [data-cls-cue]"), "control: step 3 still has its words on the page").not.toHaveText("");
-    await next.click();
+    await nextStep(page.locator("#mode-hud"));
     await expect.poll(seen, { message: "step 4 (how was it): back" }).toEqual(shown);
     expect(await spoken(), "step 4: announced again").toBe("polite");
     await stopPractice(page);
     // Stopped in the middle of step 3: the readouts come back with the review
     await openExercise(page, "s31-melody-memory");
     await startPractice(page);
-    await next.click();
-    await next.click();
+    await nextStep(page.locator("#mode-hud"));
+    await nextStep(page.locator("#mode-hud"));
     await expect.poll(seen, { message: "control: step 3 of another lesson" }).toEqual(gone);
     await stopPractice(page);
     await expect.poll(seen, { message: "after Stop in step 3" }).toEqual(shown);
@@ -414,8 +449,8 @@ test.describe("class lessons: the frame at Stop, in step 3 and through a languag
     await boot(page, { lang: "es" });
     await openExercise(page, "s32-chord-hold");
     await startPractice(page);
-    const next = page.locator("#mode-hud [data-cls-next]");
-    for (let i = 0; i < 3; i++) await next.click();
+    const hud = page.locator("#mode-hud");
+    for (let i = 0; i < 3; i++) await nextStep(hud);
     const rate = page.locator("#mode-hud [data-cls-rate]");
     await expect(rate, "control: step 4 shows the rating").toBeVisible();
     await page.locator("#mode-hud [data-ch-more]").click();
@@ -429,8 +464,8 @@ test.describe("class lessons: the frame at Stop, in step 3 and through a languag
     await boot(page, { lang: "es" });
     await openExercise(page, "s33-harmony-line");
     await startPractice(page);
-    const next = page.locator("#mode-hud [data-cls-next]");
-    for (let i = 0; i < 3; i++) await next.click();
+    const hud = page.locator("#mode-hud");
+    for (let i = 0; i < 3; i++) await nextStep(hud);
     await expect(page.locator("#mode-hud [data-hl-more]")).toBeVisible();
     const g = await page.evaluate(() => {
       const box = (el) => el.getBoundingClientRect();
@@ -448,8 +483,8 @@ test.describe("class lessons: the frame at Stop, in step 3 and through a languag
     await boot(page, { lang: "es" });
     await openExercise(page, "s29-m-scale");
     await startPractice(page);
-    const next = page.locator("#mode-hud [data-cls-next]");
-    for (let i = 0; i < 3; i++) await next.click();
+    const hud = page.locator("#mode-hud");
+    for (let i = 0; i < 3; i++) await nextStep(hud);
     await page.locator('#mode-hud [data-cls-effort="8"]').click();
     const advice = page.locator("#mode-hud [data-cls-advice]");
     await expect(advice, "control: the advice in Spanish").toContainText("Mucho esfuerzo");

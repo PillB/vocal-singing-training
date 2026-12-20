@@ -7713,10 +7713,23 @@
   }
 
   /**
+   * The first win's words name what was just saved. A scored take gives the
+   * number the next save of this exercise is compared with (scoreCompareHtml);
+   * a take with nothing scored says only where it is kept and promises no
+   * comparison: it still saves lastScore 0, which the next save would set
+   * beside a number the learner never saw.
+   */
+  function firstWinBodyText(ex, result) {
+    const name = window.VTI18n ? VTI18n.exTitle(ex) : ex.title;
+    if (result.max > 0) return tt("retain.firstWinBodyScore", { name, score: VTMetrics.formatScore(result) });
+    return tt("retain.firstWinBodyNamed", { name });
+  }
+
+  /**
    * The way on under a saved take: in a routine its next step, else the first
    * win's choices or the suggested next exercise.
    */
-  function scoreNextHtml(r, nextEx) {
+  function scoreNextHtml(ex, r, nextEx) {
     const nextName = nextEx ? (window.VTI18n ? VTI18n.exTitle(nextEx) : nextEx.title) : "";
     const routineHtml = state.structured
       ? `<div class="first-win-card" id="post-session-next">
@@ -7733,7 +7746,7 @@
       : r.firstWin
       ? `<div class="first-win-card" id="first-win-card">
           <h4>${tt("retain.firstWinTitle")}</h4>
-          <p>${tt("retain.firstWinBody")}</p>
+          <p>${escapeHtml(firstWinBodyText(ex, r.result))}</p>
           <div class="first-win-actions">
             <button type="button" class="btn btn-primary btn-sm" id="fw-micro">${tt("retain.firstWinMicro")}</button>
             <button type="button" class="btn btn-sm" id="fw-remind">${tt("retain.firstWinRemind")}</button>
@@ -7774,7 +7787,7 @@
     const checkHtml = pitchCheckLine(ex);
     const compareHtml = scoreCompareHtml(r.prevScore, result, !!checkHtml);
     const nextEx = r.nextId ? findExercise(r.nextId) : null;
-    const { routineHtml, firstWinHtml } = scoreNextHtml(r, nextEx);
+    const { routineHtml, firstWinHtml } = scoreNextHtml(ex, r, nextEx);
     const feelHtml = scoreFeelHtml(r.feel);
     // In a routine the way on comes straight after the score: under the
     // breakdown it sat a screen and a half below the answer that saved it.
@@ -12001,7 +12014,11 @@
     // an address another Google account already holds here (red team AUTHN-1/2).
     // The emailed code still proves the inbox, so that is the way in it names.
     disabled: "auth.err.disabled",
-    identity_conflict: "auth.err.identityConflict"
+    identity_conflict: "auth.err.identityConflict",
+    // Admin routes want a Google sign-in from the last 12 hours
+    // (workers/entitlements/src/admin-safety.js); an older or emailed-code
+    // session is still a good session for everything else.
+    reauth_required: "auth.err.reauth"
   };
 
   function accountError(message) {
@@ -13031,7 +13048,7 @@
         giftResult(tt("auth.giftMinted", { code: res.data.giftCode.code }));
         renderGiftCodes();
       } else {
-        giftResult(tt("auth.err.generic"));
+        giftResult(tt(ACCOUNT_ERROR_KEYS[res?.data?.reason] || "auth.err.generic"));
       }
     });
 

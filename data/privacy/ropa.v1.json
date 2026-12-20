@@ -102,6 +102,14 @@
       "onErasure": "erased"
     },
     {
+      "table": "session_methods",
+      "purpose": "how each session was opened (emailed code or Google), so admin work can ask for a recent Google sign-in",
+      "data": "session id, method, date",
+      "basis": "security of the admin routes",
+      "retention": "the session's life plus 1 day (db.js sweep), or account deletion",
+      "onErasure": "erased"
+    },
+    {
       "table": "login_codes",
       "purpose": "email sign-in codes",
       "data": "normalized email, hash of the code",
@@ -188,6 +196,14 @@
       "data": "account ids, licence id, reason",
       "basis": "security of payments",
       "retention": "until the person deletes the account",
+      "onErasure": "erased"
+    },
+    {
+      "table": "admin_audit",
+      "purpose": "log of what admins did (gifts, take-backs, account switch-off) and of refused tries at admin routes",
+      "data": "admin's account id, the account or gift code acted on, the admin's reason with addresses blanked, dates",
+      "basis": "security of the accounts and accountability for admin access",
+      "retention": "400 days (db.js sweep), or deletion of the account it names",
       "onErasure": "erased"
     },
     {

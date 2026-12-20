@@ -8,7 +8,11 @@
 //   - Node mutants rebuilt for nothing (their tests read the sources; hundreds of them run per CI job);
 //   - a mutant planted for a check that runs its own command (qa/check-safari-selector.sh, SL1 on a stylesheet in
 //     css/bundles/app.css) written to its member alone: the page never shows it, SL1 "survives", and CI reads red for a
-//     defect it never saw (PR #76's first safari-layout run).
+//     defect it never saw (PR #76's first safari-layout run);
+//   - a defect planted in the source of a member written from it (qa/bundles.json "derived": js/exercises-data.js
+//     for js/exercises-catalog.js and js/exercises-guides.js) built without running its script again, so the page
+//     runs the member as it was and the mutant survives unseen;
+//   - a defect planted in such a member itself (D119) wiped by writing the member again from its source.
 // The command here is a tiny Node script that exits 0 only when the built bundle holds the planted text, so SURVIVED
 // proves the rebuild happened before it ran. It names "playwright" as an argument: that is what marks a browser run.
 import test from "node:test";
@@ -107,4 +111,60 @@ test("the Safari selector mutant plants its defect in a member of the stylesheet
   assert.equal(sl1.file, "css/site-version.css");
   assert.equal(needsRebuild(sl1, REPO), true, "SL1 is judged in a browser on a member of css/bundles/app.css");
   assert.match(readFileSync(path.join(REPO, "qa/check-safari-selector.sh"), "utf8"), /plantMutant\(MUTANTS\['safari-layout'\]\[0\]\)/, "the check plants SL1 through plantMutant");
+});
+
+/** The tree above, with js/a.js written from js/src.js by qa/gen.mjs, as qa/bundles.json "derived" says (or not). */
+function derivedTree(listed = true) {
+  const root = tree();
+  writeFileSync(path.join(root, "js/src.js"), "window.a = 'safe-a';\n");
+  writeFileSync(path.join(root, "qa/gen.mjs"), "import fs from 'node:fs';\nfs.writeFileSync('js/a.js', fs.readFileSync('js/src.js', 'utf8'));\n");
+  const cfg = JSON.parse(readFileSync(path.join(root, "qa/bundles.json"), "utf8"));
+  if (listed) cfg.derived = [{ from: "js/src.js", by: "qa/gen.mjs", writes: ["js/a.js"] }];
+  writeFileSync(path.join(root, "qa/bundles.json"), JSON.stringify(cfg));
+  execFileSync(process.execPath, ["qa/build-bundles.mjs"], { cwd: root, stdio: "pipe" });
+  return root;
+}
+
+test("a browser mutant on a derived member's source is judged on the member written again and built, and the tree is put back", () => {
+  const root = derivedTree();
+  const before = snapshot(root);
+  const m = { name: "t", file: "js/src.js", from: "safe-a", to: "bad-a", cmd: bundleHas("bad-a") };
+  assert.equal(needsRebuild(m, root), true);
+  assert.equal(tryMutant(m, root), "SURVIVED", "the command saw the source's planted text in the bundle");
+  assert.deepEqual(snapshot(root), before, "the member written from the source, the bundle and the page are back");
+  assert.equal(readFileSync(path.join(root, "js/src.js"), "utf8"), "window.a = 'safe-a';\n");
+});
+
+test("control: the same source not listed as derived is not rebuilt for, so the command sees the old bundle", () => {
+  const root = derivedTree(false);
+  const m = { name: "t", file: "js/src.js", from: "safe-a", to: "bad-a", cmd: bundleHas("bad-a") };
+  assert.equal(needsRebuild(m, root), false);
+  assert.equal(tryMutant(m, root), "KILLED");
+});
+
+test("a mutant planted in a derived member itself stays planted: its script is not run over it", () => {
+  const root = derivedTree();
+  const before = snapshot(root);
+  const m = { name: "t", file: "js/a.js", from: "safe-a", to: "bad-a", cmd: bundleHas("bad-a") };
+  assert.equal(tryMutant(m, root), "SURVIVED", "the bundle holds the member's planted text, not the source's");
+  assert.deepEqual(snapshot(root), before);
+});
+
+test("a browser mutant on a derived member's script is rebuilt for", () => {
+  const root = derivedTree();
+  const m = { name: "t", file: "qa/gen.mjs", from: "fs.readFileSync('js/src.js', 'utf8')", to: "\"window.a = 'bad-a';\"", cmd: bundleHas("bad-a") };
+  assert.equal(needsRebuild(m, root), true);
+  assert.equal(tryMutant(m, root), "SURVIVED");
+});
+
+test("every derived member in the repository is written by a script run in npm run assets:bump and checked in npm run lint", () => {
+  const cfg = JSON.parse(readFileSync(path.join(REPO, "qa/bundles.json"), "utf8"));
+  const scripts = JSON.parse(readFileSync(path.join(REPO, "package.json"), "utf8")).scripts;
+  const members = new Set(cfg.bundles.flatMap((b) => b.members));
+  assert.ok(cfg.derived.length >= 3, "control: the Spanish catalog, the English split and the kept voice result");
+  for (const d of cfg.derived) {
+    assert.ok(d.writes.every((f) => members.has(f)), `${d.by} writes bundle members`);
+    assert.ok(scripts["assets:bump"].split(" && ").indexOf(`node ${d.by}`) >= 0 && scripts["assets:bump"].indexOf(`node ${d.by}`) < scripts["assets:bump"].indexOf("qa/build-bundles.mjs"), `${d.by} runs before the build`);
+    assert.ok(scripts.lint.includes(`node ${d.by} --check`), `${d.by} --check is in lint`);
+  }
 });

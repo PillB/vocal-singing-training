@@ -28,24 +28,24 @@
  * per request: it has no TCP slow start and no packet loss, so it is a
  * repeatable line, not a field measurement.
  *
- * THE PHONE'S CPU, ON ANY RUNNER. A CPU slowdown is relative to the machine
- * it runs on: 4x of a fast runner is a faster phone than 4x of a slow one.
- * Lighthouse sets 4x for a host in its "high-end desktop" bracket and says to
- * calibrate the multiplier to the host's benchmark index anywhere else
- * (docs/throttling.md, "Calibrating multipliers"). So the gate measures this
- * machine's index first and slows it by 4 x index / REFERENCE_INDEX: the
- * same phone on every runner. With 4x everywhere, the same page read 3.31 s
- * on a fast runner and 3.53 s on a slow one, and only the slow one, inside
- * Lighthouse's bracket, measured Lighthouse's phone
- * (docs/issues/nightly-flakes-2026-12.md, section 32).
+ * THE PHONE'S CPU ON A RUNNER. A CPU slowdown is relative to the machine it
+ * runs on: 4x of a fast runner is a faster phone than 4x of a slow one. The
+ * same page read 3.31 s on a fast runner and 3.53 s on a slow one, and only
+ * the slow one sits in the bracket Lighthouse sets its 4x for (a "high-end
+ * desktop", benchmarkIndex 1500 to 2000: this file's index is Lighthouse's
+ * times ten). Slowing each runner by 4 x index / 17 500 to make them all that
+ * host was tried on eight runners and read worse: 3.57 to 3.84 s against 3.35
+ * to 3.45 s at 4x (a page's main thread does not scale with this benchmark).
+ * So the gate keeps 4x, and the page is held to fit on a runner as slow as
+ * Lighthouse's reference host (docs/issues/nightly-flakes-2026-12.md,
+ * section 32). The report says where this runner's index falls.
  *
  * THE SERVER. HTTP/2 with gzip, as GitHub Pages serves (qa/perf-server.mjs).
  *
  * THE STATISTIC. The median of the measured runs must be under the time
  * budget (one slow run on a shared CI machine does not fail the build; three
  * of five do), and every run must stay under the byte budget, which does not
- * vary between runs. A run that never reaches ready fails the gate by itself,
- * and so does a machine too slow to be the phone at all (a slowdown under 1).
+ * vary between runs. A run that never reaches ready fails the gate by itself.
  *
  * What it does not prove: a real phone's radio, a real Android CPU (4x on a CI
  * core is a model of one), Safari, or a warm cache. The byte budget is exact;
@@ -67,21 +67,16 @@ export const THROTTLE = Object.freeze({
 });
 
 /**
- * The host Lighthouse's 4x is set for, as this file's CPU index: its throttling docs give 4x for a "high-end
+ * The hosts Lighthouse's 4x is set for, as this file's CPU index: its throttling docs give 4x for a "high-end
  * desktop" host, benchmarkIndex 1500 to 2000, and this file's index is Lighthouse's times ten (Lighthouse's
- * core/lib/page-functions.js divides both of its counts by 10). The middle of the bracket.
+ * core/lib/page-functions.js divides both of its counts by 10).
  */
-export const REFERENCE_INDEX = 17500;
+export const REFERENCE_HOSTS = Object.freeze({ low: 15000, high: 20000 });
 
-/**
- * The CPU slowdown that makes a machine of CPU index `index` Lighthouse's phone: `t`'s 4x on the reference host,
- * proportionally more on a faster one and less on a slower one. Null for no index, or for a machine too slow to
- * slow down at all (under 1x it would have to run faster than it can).
- */
-export function calibratedRate(index, t = THROTTLE, ref = REFERENCE_INDEX) {
+/** Where a runner's index falls against Lighthouse's reference hosts: "slower", "inside" or "faster". */
+export function hostClass(index, ref = REFERENCE_HOSTS) {
   if (!(index > 0)) return null;
-  const rate = (t.cpuSlowdownMultiplier * index) / ref;
-  return rate >= 1 ? Math.round(rate * 100) / 100 : null;
+  return index < ref.low ? "slower" : index > ref.high ? "faster" : "inside";
 }
 
 /**
@@ -148,8 +143,7 @@ export function firstLoadScripts(entries, readyAt) {
  * ready, a median over the time budget, a run over the byte budget, or no
  * runs at all. Empty when the gate passes.
  */
-export function budgetProblems(runs, budget = BUDGET, cpu = null) {
-  if (cpu && !(cpu.rate >= 1)) return [`this machine's CPU index (${cpu.index}) cannot be slowed to the phone: no run was measured`];
+export function budgetProblems(runs, budget = BUDGET) {
   if (!runs.length) return ["no run was measured"];
   const problems = [];
   runs.forEach((r, i) => {
@@ -211,9 +205,10 @@ function probe() {
  * How fast this machine's CPU is, unthrottled, in the manner of Lighthouse's
  * benchmark index (page-functions computeBenchmarkIndex: string building, which
  * collects garbage, and array copying, which does not, each for half a
- * second). The slowdown is relative to the machine it runs on, so the gate
- * sets it from this index (calibratedRate): the report keeps the index, its
- * samples and the slowdown beside the times.
+ * second). The slowdown is relative to the machine it runs on, so a run on a
+ * slower runner is a slower phone: the report keeps the index, its samples and
+ * where it falls against Lighthouse's reference hosts beside the times, to
+ * tell a slower machine from a slower page. Not gated.
  */
 function benchmarkIndex() {
   const gc = () => {
@@ -319,6 +314,12 @@ function printRuns(runs) {
 
 const cell = (v, unit = " ms") => (Number.isFinite(v) ? `${v}${unit}` : "-");
 
+const HOST_WORDS = {
+  slower: "Slower than the hosts Lighthouse sets 4x for (index 15000 to 20000): a slower phone than Lighthouse's.",
+  inside: "Inside the hosts Lighthouse sets 4x for (index 15000 to 20000): Lighthouse's phone.",
+  faster: "Faster than the hosts Lighthouse sets 4x for (index 15000 to 20000): a faster phone than Lighthouse's, so the page has less margin than this run shows."
+};
+
 /**
  * The report as the job's summary on the pull request (GitHub's step summary, Markdown): the verdict, the medians
  * against the budget, every run, the line and the machine, so a red gate is read where it is seen.
@@ -343,23 +344,21 @@ export function summaryMarkdown(report) {
     ...runs.map((r, i) => `| ${i + 1} | ${cell(r.readyMs)} | ${cell(r.fcpMs)} | ${cell(r.lcpMs)} | ${cell(r.dclMs)} | ${r.error ? `never ready: ${r.error}` : kb(r.firstLoadJsBytes)} |`),
     "",
     `Line: ${t.requestLatencyMs} ms latency, ${t.downloadThroughputKbps} Kbps down, ${t.uploadThroughputKbps} Kbps up (Lighthouse's slow 4G as DevTools applies it).`,
-    `CPU: this machine's index, unthrottled, is ${cpu.index ?? "-"} (samples ${(cpu.samples || []).join(", ") || "-"}; ${cpu.after ?? "-"} after the runs), slowed ${cell(cpu.rate, "x")}${cpu.given ? " (given)" : ""}: ${THROTTLE.cpuSlowdownMultiplier}x on Lighthouse's reference host, index ${cpu.reference ?? "-"}.`,
+    `CPU: this machine's index, unthrottled, is ${cpu.index ?? "-"} (samples ${(cpu.samples || []).join(", ") || "-"}; ${cpu.after ?? "-"} after the runs), slowed ${cell(cpu.rate, "x")}${cpu.given ? " (given)" : ""}. ${HOST_WORDS[hostClass(cpu.index)] || ""}`.trimEnd(),
     ...report.problems.map((p) => `- ${p}`),
     ""
   ].join("\n");
 }
 
 /**
- * The machine's index, the slowdown that makes it the phone (or `given`, a diagnostic: `--rate 4` measures as the
- * gate did before it was calibrated), then a warm-up and `runs` cold loads at that slowdown, then the index again.
- * `use` lets a test stand in for the browser.
+ * The machine's index, then a warm-up and `runs` cold loads at the gate's slowdown (or `given`, a diagnostic:
+ * `--rate 8` measures a slower phone), then the index again. `use` lets a test stand in for the browser.
  */
-export async function measureCalibrated(browser, url, runs, given, use = { machineIndex, measureOnce }) {
+export async function measureRuns(browser, url, runs, given, use = { machineIndex, measureOnce }) {
   const { index, samples } = await use.machineIndex(browser);
-  const rate = given || calibratedRate(index);
-  const cpu = { index, samples, rate, given: !!given, reference: REFERENCE_INDEX, after: null };
+  const rate = given || THROTTLE.cpuSlowdownMultiplier;
+  const cpu = { index, samples, rate, given: !!given, host: hostClass(index), after: null };
   const measured = [];
-  if (!(rate >= 1)) return { cpu, measured };
   const throttle = { ...THROTTLE, cpuSlowdownMultiplier: rate };
   await use.measureOnce(browser, url, { throttle }); // warm-up: the browser's own first start is not the page's
   for (let i = 0; i < runs; i++) measured.push(await use.measureOnce(browser, url, { throttle }));
@@ -376,21 +375,21 @@ export async function main(args = process.argv.slice(2)) {
   const browser = await chromium.launch();
   let got;
   try {
-    got = await measureCalibrated(browser, server.url, runs, given);
+    got = await measureRuns(browser, server.url, runs, given);
   } finally {
     await browser.close();
     await server.close();
   }
   const { cpu, measured } = got;
   printRuns(measured);
-  const problems = budgetProblems(measured, BUDGET, cpu);
+  const problems = budgetProblems(measured);
   const report = { throttle: THROTTLE, budget: BUDGET, phone: PHONE, cpu, cpuIndex: cpu.index, medianReadyMs: median(measured.map((r) => r.readyMs)), runs: measured, problems };
   if (out) {
     if (!existsSync(path.dirname(out))) mkdirSync(path.dirname(out), { recursive: true });
     writeFileSync(out, JSON.stringify(report, null, 2) + "\n");
   }
   const jsMax = measured.length ? kb(Math.max(...measured.map((r) => r.firstLoadJsBytes))) : "-";
-  console.log(`median ready ${Math.round(report.medianReadyMs)} ms (budget ${BUDGET.readyMs}); first-load JS ${jsMax} (budget ${kb(BUDGET.firstLoadJsBytes)}); this machine's CPU index ${cpu.index} unthrottled, slowed ${cpu.rate}x${cpu.given ? " (given)" : ""} (${THROTTLE.cpuSlowdownMultiplier}x at ${REFERENCE_INDEX}); ${cpu.after} after the runs`);
+  console.log(`median ready ${Math.round(report.medianReadyMs)} ms (budget ${BUDGET.readyMs}); first-load JS ${jsMax} (budget ${kb(BUDGET.firstLoadJsBytes)}); this machine's CPU index ${cpu.index} unthrottled (${cpu.host === "inside" ? "inside" : `${cpu.host} than`} the hosts Lighthouse sets 4x for), slowed ${cpu.rate}x${cpu.given ? " (given)" : ""}; ${cpu.after} after the runs`);
   // On GitHub Actions the verdict and every run also show on the job's summary page
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, summaryMarkdown(report));
   for (const p of problems) console.error(`BUDGET ${p}`);

@@ -2,9 +2,15 @@
   "$comment": [
     "What qa/build-bundles.mjs builds (npm run assets:bump). Members run in the order listed, the order index.html used to load them as separate scripts.",
     "Not here, and loaded by index.html as files of their own: js/boot-head.js and js/site-version.js (blocking in <head>, they shape the first paint) and js/billing-config.js (the one file a deployment rewrites: qa/build-cloudflare-site.mjs closes the account backend in it).",
-    "app (stylesheets): the page's 16 stylesheets, minified into one, in the order index.html linked them. core: in the page, run at the end of <body> where the separate scripts ran. practice: the exercise runtime, fetched once the app is ready or when an exercise opens (js/runtime-loader.js), or when the pitch check is opened before it (js/pitch-check-entry.js); nothing in core reads it at load. reports: the report dialog, fetched after the runtime or when a report control is pressed (js/report-entry.js)."
+    "app (stylesheets): the page's 16 stylesheets, minified into one, in the order index.html linked them. core: in the page, run at the end of <body> where the separate scripts ran. practice: the exercise runtime, fetched once the app is ready or when an exercise opens (js/runtime-loader.js), or when the pitch check is opened before it (js/pitch-check-entry.js); nothing in core reads it at load. reports: the report dialog, fetched after the runtime or when a report control is pressed (js/report-entry.js).",
+    "derived: members written from another file by a script (npm run assets:bump runs each before the build, npm run lint each with --check). A defect planted in the source reaches the page only once its script has run again (qa/mutate.mjs needsRebuild, buildBundles)."
   ],
   "page": "index.html",
+  "derived": [
+    { "from": "js/exercises-locale-es.js", "by": "qa/build-exercise-catalog.mjs", "writes": ["js/exercises-catalog-es.js"] },
+    { "from": "js/exercises-data.js", "by": "qa/build-exercise-guides.mjs", "writes": ["js/exercises-catalog.js", "js/exercises-guides.js"] },
+    { "from": "js/voice-type.js", "by": "qa/build-voice-kept.mjs", "writes": ["js/voice-kept.js"] }
+  ],
   "bundles": [
     {
       "name": "app",
@@ -37,7 +43,7 @@
         "js/i18n.js",
         "js/mic-help.js",
         "js/i18n-early.js",
-        "js/exercises-data.js",
+        "js/exercises-catalog.js",
         "js/exercises-catalog-es.js",
         "js/practice-profiles.js",
         "js/storage.js",
@@ -78,7 +84,7 @@
         "js/app.js",
         "js/audio-recovery.js",
         "js/wake-lock.js",
-        "js/voice-type.js",
+        "js/voice-kept.js",
         "js/voice-entry.js",
         "js/report-entry.js",
         "js/boot-ready.js"
@@ -88,6 +94,7 @@
       "name": "practice",
       "load": "lazy",
       "members": [
+        "js/exercises-guides.js",
         "js/exercises-locale-es.js",
         "js/pitch-visualizer.js",
         "js/pitch-game.js",
@@ -111,6 +118,7 @@
         "js/modes/harmony-line.js",
         "js/modes/vowel-bridge.js",
         "js/modes/twang-compare.js",
+        "js/voice-type.js",
         "js/voice-share.js",
         "js/voice-finder.js"
       ]

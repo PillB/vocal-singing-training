@@ -1412,7 +1412,7 @@ test.describe("the first paint is the app's own home", () => {
   test("[L] es 1280px, this browser's first load whose early script stalls: the hero keeps its layout when the hold is let go before the app, and after", async ({ browser }) => {
     test.setTimeout(60000);
     const { ctx, page } = await open(browser, { vp: LAPTOP, fresh: true });
-    await routeMembers(page, { "js/exercises-data.js": { hold: after(11000) } });
+    await routeMembers(page, { "js/exercises-catalog.js": { hold: after(11000) } });
     await page.goto(BASE + "/", { waitUntil: "commit" });
     await page.waitForSelector(".app-footer", { state: "attached" });
     await page.waitForTimeout(500);

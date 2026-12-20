@@ -1,6 +1,6 @@
-# TEMPORARY (removed before this PR is marked ready): checks on eight runners that the calibrated CPU slowdown
-# (qa/perf-budget.mjs calibratedRate) reads the same page the same on every runner, beside the old fixed 4x.
-name: Perf calibration probe
+# TEMPORARY (removed before this PR is marked ready): the first load of this branch against its base, at the gate's
+# 4x, on eight runners, each reading head, base, head, base (docs/issues/nightly-flakes-2026-12.md, section 32).
+name: Perf head-vs-base probe
 
 on:
   pull_request:
@@ -32,11 +32,18 @@ jobs:
       - name: Prefer official archive over the degraded AWS mirror
         run: bash qa/ci-apt-mirrors.sh
       - run: node qa/ci-install-browser.mjs chromium
-      - name: Calibrated, then 4x, then calibrated again
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: base
+          persist-credentials: false
+      - name: Head, base, head, base, each served from its own tree at 4x
         run: |
-          node qa/perf-budget.mjs --json test-results/cal-1.json || true
-          node qa/perf-budget.mjs --rate 4 --json test-results/four.json || true
-          node qa/perf-budget.mjs --json test-results/cal-2.json || true
+          ln -s "$PWD/node_modules" base/node_modules
+          node qa/perf-budget.mjs --json test-results/head-1.json || true
+          node base/qa/perf-budget.mjs --json test-results/base-1.json || true
+          node qa/perf-budget.mjs --json test-results/head-2.json || true
+          node base/qa/perf-budget.mjs --json test-results/base-2.json || true
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:

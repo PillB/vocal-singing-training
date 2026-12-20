@@ -1424,6 +1424,102 @@ touch the lesson or its test.
   qa/flake/targets.json and run on this branch: Flake repeat run 50576142920 at 83aa6017 (#149) passed 50 of 50
   in 9.2 minutes, a Wilson 95 % lower bound of 92.9 %. #149 merged as main 7423448d.
 
+### 32. The first-load budget read over 3.5 s on a slower runner (2026-12-20)
+
+The perf-budget job of the gate on main 7423448d failed at 3,526 ms against the 3,500 ms budget. Its re-run passed at
+3,351 ms. Nothing in the page changed between the two runs.
+
+- Root cause: the runners' CPUs differ, and the gate's 4x slowdown is relative to the machine it runs on.
+  - The failing runner's unthrottled CPU index was 18,967. The re-run's was 35,344.
+  - Over 42 CI runs of unchanged code, ready ≈ 3,184 ms + 6.55 × 10⁶ / index, with a residual SD of 24 ms. On a slow
+    runner the page reads about 180 ms slower than on a fast one.
+  - #114 and #105, which landed just before, add nothing measurable: −2.7 ± 9.7 ms, and 0.3 KB.
+  - Lighthouse sets 4x for a host with a benchmark index of 1,500 to 2,000 (docs/throttling.md). This script reports
+    ten times Lighthouse's scale (core/lib/page-functions.js divides by 10, checked in lighthouse 13.9.1), so 15,000
+    to 20,000. On a host inside that range the page read 3.53 to 3.56 s: over the budget, on Lighthouse's own phone.
+- Pablo's decision: measure on Lighthouse's phone, and make the page faster to fit 3.5 s there. The budget is not
+  loosened.
+- Hypothesis 1, falsified: set the slowdown from each runner's index (4 × index / 17,500), so that every runner acts
+  as the reference host.
+  - Pre-registered: the spread across 8 runners at most 60 ms, and below that of the plain 4x.
+  - Probe run 50645094242, 8 runners, each reading calibrated, 4x, calibrated: calibrated median 3,629 ms (3,565 to
+    3,836, SD 94); 4x median 3,371 ms (3,346 to 3,445, SD 35). The fastest runners (index 40,000 to 43,000, slowed
+    9.4 to 9.85x) read 3.80 to 3.84 s.
+  - So the slowdown does not scale the load time in proportion: the network and the parser's fixed costs do not
+    shrink with a faster CPU. DebugBear's notes on CPU throttling say the same: it is relative, with no claim of
+    equivalence at other multipliers. Reverted.
+- Fix: the gate keeps 4x and says where the runner sits (`hostClass`: inside, slower or faster than Lighthouse's
+  hosts; PB5 to PB8). The page is made to fit on a runner as slow as those hosts. Two things no first visit draws
+  left the first load (docs/71, "Lighthouse's phone on every runner"):
+  - The finder's measurement, `js/voice-type.js`. The home keeps the type names, a note's name, sanitize and the
+    plans, copied into `js/voice-kept.js` by `qa/build-voice-kept.mjs` (4.8 KB of gzip net).
+  - The English guides' steps, tips, mistakes and research. `qa/build-exercise-guides.mjs` writes the first load's
+    `js/exercises-catalog.js` and the runtime's `js/exercises-guides.js` from `js/exercises-data.js`, which stays the
+    one source; the guides go on the same exercise objects (22.3 KB).
+  - First-load JS gzip: 314,322 to 287,179 bytes (−27.1 KB).
+- Measured, head against base at 4x:
+  - This machine, 9 interleaved pairs: −212 ms median (−83 to −311).
+  - Probe run 50650785290 (7e4d0e9c), 8 runners requested, each reading head, base, head, base from its own tree.
+    The 7 that finished (runner 1 hung installing the browser): −143 ms median, −126 to −148. Head read 3.16 to
+    3.33 s at indexes 23,700 to 45,900.
+  - Fitted on those 28 readings: base ≈ 3,174 + 7.0 × 10⁶ / index, head ≈ 3,024 + 7.0 × 10⁶ / index (residual SD
+    20 and 21 ms). Head at Lighthouse's hosts: 3.39 s at 20,000, 3.44 s at 17,500, 3.51 s at 15,000 (extrapolated:
+    no runner that slow has been seen, the slowest in about 100 runs being 18,967, where head reads 3.39 s).
+  - The gate on 7e4d0e9c: 3,202 ms at index 37,530.
+- Found on the way, and fixed: with the finder's measurement gone from the first load, a voice plan still running
+  was called "Rutina por objetivo" on its banner until the runtime came (`js/session-sets.js` resolve read
+  `VT_VOICE_SETS`). The plans are now kept with the rest (VK1, D127).
+- Tests:
+  - `tests/node/exercise-guides.test.mjs` (8): the two files are what the source writes; run in order they give back
+    the source's globals; the guides keep the objects the home holds; the build refuses a lost field, a guide left
+    in the first load, guides on new objects and a property sharing a line; nothing in the first load reads a guide
+    field but the exercise's page (an AST scan of every core member); the first load carries no field only the page
+    reads.
+  - `tests/node/voice-kept.test.mjs` (4): the kept file is what the source writes; names, all 128 notes in both
+    languages, 258 kept results (good, damaged and foreign) and the plans read the same as the finder's own; a
+    piece the source no longer declares fails the build.
+  - `tests/runtime-gate.spec.js`, two new tests: an English exercise's page shows its steps, tips, mistakes and
+    research once the runtime has come, on the object the home held, with its practice profile; a voice plan still
+    running is named on its banner before the runtime. The whole spec passes, 20 of 20.
+  - Mutants, all killed: EG1 to EG6 and VK1 to VK3 (Node), D125 to D128 (browser, boot), MR4 to MR6 (the mutant
+    runner). D118 and D119 still killed.
+  - The Node suite: 3,910 pass, 0 fail, 51 todo. Browser specs that read the catalog, the guides or the plans
+    (catalog-regression, i18n-copy, exercise-viz-guided, daily-session, session-sets, skill-sets, voice-finder,
+    and the boot holds): 215 of 216. The one was voice-finder "after a measured take, the teacher's type goes…",
+    which ran out its 60 s with four workers on four cores, then passed 6 of 6 alone. Section 17 already
+    found it at 73 to 76 % of its budget on CI; this change does not touch the finder's flow.
+- The mutant runner, fixed on the way: a member written from another file is now listed in `qa/bundles.json`
+  ("derived"). A browser mutant on its source or its script writes it again before the build (`needsRebuild`,
+  `buildBundles`). Before, a defect planted in `js/exercises-locale-es.js` reached the runtime but not
+  `js/exercises-catalog-es.js` in the first load; no mutant planted one there, so none survived unseen. A mutant
+  planted in a derived member itself (D119) stays planted.
+- Rejected:
+  - The calibrated slowdown (above).
+  - A budget per runner (3.5 s scaled by its index): it changes what the budget means, which is Pablo's call, and he
+    chose Lighthouse's phone.
+  - Moving `js/session-sets.js` (18 KB), `js/daily-loop.js` (12 KB) or `js/tour.js` (6 KB): the home draws them, or
+    the boot waits on them.
+  - Keeping `js/voice-type.js` whole in the first load for the plans (8.3 KB) instead of copying the pieces (4.8).
+- Trade-offs:
+  - The runtime is 22 KB of gzip bigger, fetched after ready. The exercise's page already waited for the runtime,
+    and a runtime that fails says so, as before, so no page opens without its guide.
+  - 4.8 KB of `js/voice-type.js` is sent twice: once in the first load, once with the runtime.
+  - At the slow end of Lighthouse's range (index 15,000) the page would read about 3.51 s. The summary marks a run on
+    a slower runner, so such a red is read as the machine, not the page.
+  - A pass on a runner faster than Lighthouse's hosts (most of them) says less than one inside; the summary says so.
+- Shared paths: `qa/bundles.json` (every bundle's build id changes), the mutant runner's rebuild (every browser
+  mutant on a bundle member), the exercise page's guide (`exerciseCopy`, `exField`), the hero's finder button and
+  the set banner.
+- Simulated drift:
+  - A new reader of a guide field in the first load turns the AST scan red (EG6), so it is moved with the guides or
+    the field is kept.
+  - A new field on the exercise page that the first load does not read turns "the first load carries no field that
+    only the exercise's page reads" red until it is moved or listed.
+  - An edit to `js/exercises-data.js` or `js/voice-type.js` alone fails `npm run lint` until `npm run assets:bump`.
+  - A piece renamed in `js/voice-type.js` fails the build by name (VK3).
+  - A slower runner pool: the gate reads red with "slower than the hosts Lighthouse sets 4x for", and section 32's fit
+    says how much of it is the machine.
+
 ## Proofs on main after #80 landed (2026-12-15)
 
 | Proof | Evidence | State |

@@ -1357,7 +1357,8 @@ band {low null, high 65.0}. This time the quiet low note was the one not measure
 - Shared paths: tests/helpers/voice-type-voices.cjs (default unchanged) and tests/voice-finder.spec.js.
 - Simulated drift: a runner that stalls for up to about 1 s in a held note now changes nothing. A longer stall
   still splits the note, and the test still fails naming "insufficient", not passing. The flake target
-  voice-finder-loud-fan (50 runs) is re-run on this branch.
+  voice-finder-loud-fan (50 runs) is re-run on this branch: Flake repeat run 50576142920 at 83aa6017 (#149)
+  passed 50 of 50 in 6.5 minutes, a Wilson 95 % lower bound of 92.9 %.
 
 ### 31. A page stall over the last three notes of a harmony phrase (2026-12-20)
 
@@ -1420,7 +1421,8 @@ touch the lesson or its test.
   ledger's runs, so they keep their counts, and `notesRead` can serve them if one does.
 - Simulated drift: a runner that stalls over up to half a phrase now changes nothing. A longer stall fails on the
   precondition and names the stall, not passing. The flake target harmony-line-melody-slip (50 runs) is added in
-  qa/flake/targets.json and run on this branch.
+  qa/flake/targets.json and run on this branch: Flake repeat run 50576142920 at 83aa6017 (#149) passed 50 of 50
+  in 9.2 minutes, a Wilson 95 % lower bound of 92.9 %. #149 merged as main 7423448d.
 
 ## Proofs on main after #80 landed (2026-12-15)
 

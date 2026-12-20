@@ -92,5 +92,8 @@ export const BROWSER = [
   ["HLB16 a phrase too sparse to judge twice is not left: the lesson says 'we move on' and asks for phrase 1 again", FILE, "st.last && H.afterResult(st.idx, st.last.r.outcome, st.sparse) !== \"again\") this._nextPhrase();", "st.last && st.last.r.outcome === \"scored\") this._nextPhrase();", SPEC, "too few frames a second"],
   ["HLB17 takes too sparse to judge are not counted in a row: the lesson asks for the phrase again with no end", FILE, "st.sparse = r.why === \"sparse\" ? st.sparse + 1 : 0;", "st.sparse = 0;", SPEC, "too few frames a second"],
   ["HLB18 the cue ignores how many takes in a row were too sparse: it says 'sing it again' as the lesson moves on", FILE, "say(H.resultPair(st.last.r, st.sparse))", "say(H.resultPair(st.last.r, 0))", SPEC, "too few frames a second"],
-  ["HLB19 the swing rule withholds a take sung sharp throughout: at 10 frames a second a singer 50 cents sharp with a vibrato is 'not heard', never told '↑'", FILE, "swings(take, ok) && (ok > 0 || !offOneSide(take, notes))", "swings(take, ok)", SPEC, "told it is sharp"]
+  ["HLB19 the swing rule withholds a take sung sharp throughout: at 10 frames a second a singer 50 cents sharp with a vibrato is 'not heard', never told '↑'", FILE, "swings(take, ok) && (ok > 0 || !offOneSide(take, notes))", "swings(take, ok)", SPEC, "told it is sharp"],
+  // The slip test leaves out notes a page stall kept from being read (CI run 50569910008); these two keep it red on a lesson that misses the slips
+  ["HLB20 joining the melody is never told apart in the browser: every slip reads as off pitch", FILE, "if (a.melody >= CFG.minHold) return \"melody\";", "", SPEC, "joins the melody alone"],
+  ["HLB21 the lesson stops listening after the fifth note: with no page stall the last three read 'not heard', CI's result without its cause", FILE, "if (k < 0 || dt <= 0) return k;", "if (k < 0 || k > 4 || dt <= 0) return k;", SPEC, "joins the melody alone"]
 ];

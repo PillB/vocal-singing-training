@@ -1551,7 +1551,7 @@ export const MUTANTS = {
   ].map(([name, file, from, to, cmd]) => ({ name, file, from, to, cmd: cmd || PIANO_SPEC })),
   // Accessibility contracts that only a browser can see.
   a11y: [
-    ["A1 the narrow-phone header removes the page's h1 (QA-04)", "css/styles.css", "  body .app-header:has(#btn-more) .brand {\n    position: absolute;", "  body .app-header:has(#btn-more) .brand {\n    display: none;"],
+    ["A1 the narrow-phone header removes the page's h1 (QA-04)", "css/styles.css", "  body .app-header#studio-header .brand {\n    position: absolute;", "  body .app-header#studio-header .brand {\n    display: none;"],
     ["A2 privacy's English half read with Spanish rules", "privacy.html", '<section lang="en" aria-labelledby="en">', '<section aria-labelledby="en">'],
     ["A3 privacy's English title a second h1 again", "privacy.html", '<h2 id="en" class="part-title">Privacy (English)</h2>', '<h1 id="en" class="part-title">Privacy (English)</h1>'],
     ["A4 the phone rule empties privacy's header", "privacy.html", "      body:not(.view-exercise) .app-header .brand .brand-name {\n        display: block;\n      }\n", ""],
@@ -2057,6 +2057,9 @@ export const MUTANTS = {
     ["D86 under reduced motion the hold ends with its transitions: the page under the header turns visible a level per frame", "js/boot-ready.js", "    if (held) instant();\n", "", "tests/redteam-boot-a11y-privacy.spec.js", "arrives in one frame when the hold ends"],
     ["D87 the design row is drawn whole at once while the hero's content fades in under it", "js/boot-ready.js", ", #start-panel > :not(.start-main), #site-version-bar\";", ", #start-panel > :not(.start-main)\";", "tests/redteam-boot-a11y-privacy.spec.js", "fades in under its words"],
     ["D88 a scrollbar forced on only while held, at 1024 px: the title, sized by the window, grows 1.5 % as the app starts", "css/styles.css", "html.vt-scrollbar-room {\n  scrollbar-gutter: stable;\n}\n", "html.vt-boot-pending {\n  overflow-y: scroll;\n}\n", "tests/redteam-boot-a11y-privacy.spec.js", "nor does the title change size"],
+    // PR #151's gate (CI): the phone's header row waited for its Más button, parsed after the brand and the sections
+    ["D129 the phone's header row keyed on Más again: a page cut inside the header draws the wide header, 112 px tall, until Más arrives", "css/styles.css", "  body .app-header#studio-header .header-inner {\n    position: relative;", "  body .app-header:has(#btn-more) .header-inner {\n    position: relative;", "tests/redteam-boot-a11y-privacy.spec.js", "cut before the header"],
+    ["D130 the phone's hidden title keyed on Más again: a page cut inside the header shows the site's name beside the mark until Más arrives", "css/styles.css", "  body .app-header#studio-header .brand h1 {", "  body .app-header:has(#btn-more) .brand h1 {", "tests/redteam-boot-a11y-privacy.spec.js", "cut before the header"],
   ].map(([name, file, from, to, spec, grep, also]) => ({
     name,
     file,

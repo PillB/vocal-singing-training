@@ -836,6 +836,40 @@ test("a take heard too little on frames too far apart says the device was too sl
   assert.deepEqual([little.v, little.r.outcome, !!little.r.slow], ["unheard", "unheard", false]);
 });
 
+test("a take heard too little because a stall hid part of the singing says the device was too slow; a stall that could not have held the rest, or one in the silence, does not", () => {
+  // A learner who sings a level-3 phrase right but faster than the demo (0.315 s a note, 1.89 s in all) and a page
+  // that sends no frame for 0.8 s in the middle of it: each frame counts 0.25 s at most, so the take counts about
+  // 1.35 s of the 1.5 s needed and times out "unheard" (CI run 50713320991, at 5 frames a second). Wrong (before):
+  // the frames' median gap could tell the notes apart, so not "slow": "I didn't hear enough", and the learner sings
+  // louder. Both at 60 frames a second and at 5
+  const ph = { semis: [0, 4, 2, 5, 7, 4], dur: 0.45 };
+  const target = ph.semis.map((s) => 48 + s);
+  const quick = voiceOf(target, 0.315);
+  for (const [fps, phase] of [[60, 0], [5, 0.25], [5, 0.75]]) {
+    const frames = framesAt(fps, phase, 14);
+    // Control: with no stall the take is heard enough to judge (at 60 a pass; at 5 one frame on some notes, see
+    // "faster than the demo" above)
+    assert.equal(takeOn(ph, frames, quick).v, "score", `control: no stall at ${fps} a second`);
+    const hid = takeOn(ph, frames.filter((t) => t < 1.1 || t > 1.9), quick);
+    assert.ok(hid.v === "unheard" && hid.cap.sound < hid.cap.need, `precondition: counted too little at ${fps} a second (${hid.cap.sound} of ${hid.cap.need} s)`);
+    assert.equal(M.resolvable(hid.cap, ph.dur), true, `precondition: frames close enough to tell the notes apart at ${fps} a second`);
+    assert.deepEqual([hid.r.outcome, hid.r.slow], ["unheard", true], `${fps} frames a second`);
+  }
+  // Controls. A learner who sang two notes (0.63 s) and stopped, with a 0.5 s stall in them: the stall cannot have
+  // held the rest. Wrong (any stall in a take heard too little): "too slow"
+  const two = voiceOf(target.slice(0, 2), 0.315);
+  const at60 = framesAt(60, 0, 14);
+  const short = takeOn(ph, at60.filter((t) => t < 0.4 || t > 0.9), two);
+  assert.deepEqual([short.v, short.r.outcome, !!short.r.slow], ["unheard", "unheard", false], "two notes and a 0.5 s stall in them");
+  // The same two notes and a 1.6 s stall in the silence after them, frames silent at both ends: it hid nothing.
+  // Wrong (a stall anywhere counted as singing it may have hidden): "too slow"
+  const after = takeOn(ph, at60.filter((t) => t < 1.2 || t > 2.8), two);
+  assert.deepEqual([M.unseenSec(after.cap), after.r.outcome, !!after.r.slow], [0, "unheard", false], "two notes and a stall in the silence after");
+  // Silence with the same stall: nothing sung, nothing hidden
+  const silent = takeOn(ph, at60.filter((t) => t < 1.1 || t > 1.9), () => null);
+  assert.deepEqual([silent.v, silent.r.outcome, !!silent.r.slow], ["unheard", "unheard", false], "silence with a stall");
+});
+
 test("a note lost in a stall is not judged; a stall that lost nothing, or a note the learner left out, is judged", () => {
   const ph = { semis: [0, 4, 2, 5, 7], dur: 0.45 }; // C E D F G, 0.45 s a note from 0.3 s: the E sounds 0.75–1.2 s
   const target = ph.semis.map((s) => 48 + s);

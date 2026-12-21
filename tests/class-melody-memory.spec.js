@@ -472,7 +472,9 @@ test.describe("melody memory lesson (s31)", () => {
   // note (0.315 s), gets one frame on some notes at 5 frames a second; the segmenter cannot start a note on one
   // frame, the take reads a note short, and it was a miss that dropped the level (the hole rule then needed three
   // frames over a whole 0.45 s note). The frame left on that note is off the notes the take kept: the take is not
-  // judged, never a miss. The control: the same singer at the native rate passes.
+  // judged, never a miss. A page that stalls in the phrase leaves it counted too little: not judged either, and the
+  // cue says the device was slow (CI run 50713320991 said "not heard" to a learner who sang it whole; the Node test
+  // "a stall hid part of the singing" pins it). The control: the same singer at the native rate passes.
   for (const fps of [5, null]) {
     const rate = fps ? "at 5 frames a second (a busy phone)" : "at the native frame rate (control)";
     test(`${rate}, a level-3 phrase sung back right but faster than the demo is ${fps ? "never a miss: the level does not drop" : "a pass"}`, async ({ page }) => {
@@ -488,8 +490,12 @@ test.describe("melody memory lesson (s31)", () => {
         const st = window.VTApp.getState().modeInstance.state;
         const cap = st.s3.cap;
         const voiced = cap.samples.filter((x) => x.midi != null);
-        const raw = window.VTClassLogic.melodyMemory.judge(st.target, cap.samples);
-        return { outcome: st.last.r.outcome, slow: !!st.last.r.slow, n: st.target.length, kept: raw.sung.length, voiced: voiced.length, span: +(voiced[voiced.length - 1].t - voiced[0].t).toFixed(2) };
+        const M = window.VTClassLogic.melodyMemory;
+        const raw = M.judge(st.target, cap.samples);
+        // The frames themselves, for a red on CI: [s after the turn opened, MIDI or null]
+        const frames = cap.samples.map((x) => [+(x.t - cap.t0).toFixed(2), x.midi == null ? null : +x.midi.toFixed(1)]);
+        const heard = { sound: +cap.sound.toFixed(2), need: cap.need, unseen: +M.unseenSec(cap).toFixed(2), frames };
+        return { outcome: st.last.r.outcome, slow: !!st.last.r.slow, n: st.target.length, kept: raw.sung.length, voiced: voiced.length, span: +(voiced[voiced.length - 1].t - voiced[0].t).toFixed(2), heard };
       });
       const r = await lesson(page);
       // Precondition: the learner sang the phrase faster than the demo's 0.45 s a note (one voiced stretch of n notes)

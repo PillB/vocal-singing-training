@@ -536,6 +536,36 @@
     return false;
   }
   /**
+   * Seconds the capture's frames did not see while the learner may have been
+   * singing: each stall (frames more than S.FRAME_MAX_SEC apart) with a
+   * pitch on a frame at either end, less what captureFeed counted for it
+   * (S.FRAME_MAX_SEC, when the frame after it has a pitch). A stall between
+   * two silent frames, before or after the singing, hid nothing.
+   */
+  function unseenSec(cap) {
+    const s = (cap && cap.samples) || [];
+    let sec = 0;
+    for (let p = 1; p < s.length; p++) {
+      const gap = s[p].t - s[p - 1].t;
+      const after = finite(s[p].midi);
+      if (gap > S.FRAME_MAX_SEC && (after || finite(s[p - 1].midi))) sec += gap - (after ? S.FRAME_MAX_SEC : 0);
+    }
+    return sec;
+  }
+  /**
+   * Whether a take heard too little (captureVerdict "unheard") may have been
+   * sung whole: its frames too far apart to tell notes apart (resolvable),
+   * or a stall in the singing long enough to have held the rest of the
+   * quarter second a note (unseenSec). At 5 frames a second one 0.8 s stall
+   * in a level-3 phrase sung whole leaves it counted 1.35 s of the 1.5 s
+   * needed (CI run 50713320991): the learner sang, and "I didn't hear
+   * enough" would have them sing louder.
+   */
+  function slowUnheard(cap, dur) {
+    if (!cap || !(cap.sound > 0)) return false;
+    return !resolvable(cap, dur) || cap.sound + unseenSec(cap) >= cap.need;
+  }
+  /**
    * A turn's result from its capture's verdict: judged on "score", unless
    * its frames could not tell the phrase's notes apart (resolvable), or the
    * take came out a note short (or more) where a note may have been lost
@@ -547,11 +577,11 @@
    * note short is not judged wherever a note could have been lost, stray or
    * not: the missing note may have been the wrong one, and vibrato sampled
    * that sparsely can read a wrong step as a right one (the pass rests on
-   * 4 of 5 steps). A take not heard whole on frames too far apart says so
-   * too (`slow`); silence does not.
+   * 4 of 5 steps). A take heard too little where the frames may have lost
+   * the rest says so too (`slow`, slowUnheard); silence does not.
    */
   function takeResult(target, cap, verdict, dur) {
-    if (verdict !== "score") return notJudged(target, !!cap && cap.sound > 0 && !resolvable(cap, dur));
+    if (verdict !== "score") return notJudged(target, slowUnheard(cap, dur));
     if (!resolvable(cap, dur)) return notJudged(target, true);
     const r = judge(target, cap.samples);
     if (r.sung.length >= (target || []).length) return r;
@@ -663,6 +693,7 @@
     judge,
     resolvable,
     holeIn,
+    unseenSec,
     takeResult,
     intervalMarks,
     keyShift,

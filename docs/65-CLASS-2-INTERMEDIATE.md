@@ -971,6 +971,15 @@ synthetic singers (melody-memory.js, at SPARSE_GAP and sparseNotes).
   short where frames that far apart may have lost a note (a stray frame, or
   a stall within a note of the singing), are not judged: the learner hears
   that the device was too slow, and the level stays.
+- A take heard too little where a stall in the singing could have held the
+  rest (the seconds counted plus the stalls the frames did not see, with a
+  pitch on a frame at either end, reach a quarter second a note) is the
+  device too: at 5 frames a second one 0.8 s stall in a level-3 phrase
+  sung whole left it counted 1.35 s of the 1.5 s needed, and the learner
+  heard "I didn't hear enough" (CI run 50713320991; one stall of 0.3–1 s
+  in the singing did so on 4,322 of 15,840 simulated takes, now none). Two
+  notes sung and a stall in them, or a stall in the silence after, still
+  hear that they were not heard.
 - Under about 13 frames a second (median gap over 75 ms) the take is
   segmented frame by frame. The kit's ±0.12 s smoothing then holds one or
   two frames, and the median of two is their mean: a note between two real

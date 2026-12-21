@@ -14,6 +14,12 @@
  * The words the dialog shares with the button (its titles for a voice still
  * developing or with no clear type, "or") live here once; js/voice-finder.js
  * adds them to its own.
+ *
+ * The type names, a note's name and the kept result made safe come from
+ * window.VTVoiceKept (js/voice-kept.js, copied from js/voice-type.js by
+ * qa/build-voice-kept.mjs): the finder's whole measurement went to the
+ * runtime with the dialog, 8 KB of gzip off the first load (Lighthouse's
+ * phone: docs/issues/nightly-flakes-2026-12.md, section 32).
  */
 (function (global) {
   "use strict";
@@ -74,7 +80,7 @@
   }
 
   function VT() {
-    return global.VTVoiceType;
+    return global.VTVoiceKept;
   }
 
   function note(midi) {

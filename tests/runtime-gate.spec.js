@@ -38,6 +38,13 @@
  * The Spanish guides' steps and tips come with the runtime too (js/exercises-locale-es.js); the first load has each
  * exercise's catalog line (js/exercises-catalog-es.js, written from it). Wrong behaviours rejected: a Spanish catalog
  * that reads English lines until the runtime has come, and an exercise's page in Spanish with English steps.
+ *
+ * So do the English ones (js/exercises-guides.js), put on the exercise objects of the first load's catalog
+ * (js/exercises-catalog.js; both written from js/exercises-data.js), and the finder's measurement (js/voice-type.js),
+ * of which the first load keeps the names, the kept result's reading and the plans (js/voice-kept.js). Wrong
+ * behaviours rejected: an English exercise's page with no steps, tips, mistakes or research; the guides on new
+ * objects, so the home's lose what was set on them; and a voice plan still running called "Rutina por objetivo" on
+ * its banner until the runtime has come.
  */
 const { test, expect } = require("@playwright/test");
 
@@ -602,5 +609,71 @@ test("a Spanish catalog reads its own lines before the runtime; an exercise's pa
   const spanish = await page.evaluate(() => window.VT_EXERCISE_LOCALE_ES["v2-volume"].steps);
   expect(spanish?.length, "control: the runtime brought the Spanish steps").toBeGreaterThan(0);
   await expect(steps).toHaveText(spanish);
+  await ctx.close();
+});
+
+test("an English catalog has no steps before the runtime; an exercise's page shows its guide once it has come, on the objects the home holds", async ({ browser }) => {
+  const { ctx, page, runtime } = await visitor(browser);
+  await page.addInitScript(() => localStorage.setItem("vt_lang", "en"));
+  await page.goto(BASE + "/", { waitUntil: "domcontentloaded" });
+  await ready(page);
+  const first = await page.evaluate(() => {
+    window.__held = window.VT_EXERCISES.vocal.find((ex) => ex.id === "v2-volume");
+    return { steps: window.__held.steps, research: window.__held.research, mode: window.__held.practice?.mode || null };
+  });
+  expect(first.steps, "control: the first load has the exercise, not its steps").toBe(undefined);
+  expect(first.research).toBe(undefined);
+  expect(first.mode, "and its practice profile is set on it").toBeTruthy();
+  await expect(page.locator('#exercise-list .card-ex[data-id="v2-volume"] .card-ex-desc'), "the catalog's line is in the first load").toContainText("Count from 1 to 10");
+  // Not awaited: the open waits for the runtime the test holds
+  await page.evaluate(() => {
+    window.VTApp.openExercise("v2-volume");
+  });
+  runtime.release();
+  await page.waitForSelector("#view-exercise.active", { timeout: 10000 });
+  const steps = page.locator("#ex-steps li");
+  await expect(steps.first(), "the steps, from the guides the runtime brought").toBeAttached();
+  const now = await page.evaluate(() => {
+    const ex = window.VT_EXERCISES.vocal.find((e) => e.id === "v2-volume");
+    return { same: ex === window.__held, mode: ex.practice?.mode || null, steps: ex.steps, tips: ex.tips, mistakes: ex.mistakes, research: ex.research };
+  });
+  expect(now.same, "the guides went on the object the home held, not a new one").toBe(true);
+  expect(now.mode, "which keeps its practice profile").toBe(first.mode);
+  expect(now.steps?.length, "control: the runtime brought the steps").toBeGreaterThan(0);
+  await expect(steps).toHaveText(now.steps);
+  await expect(page.locator("#ex-tips li")).toHaveText(now.tips);
+  await expect(page.locator("#ex-mistakes li")).toHaveText(now.mistakes);
+  await expect(page.locator("#ex-research")).toContainText(now.research);
+  await ctx.close();
+});
+
+// A voice-type plan started from the finder's result (js/session-sets.js start), as js/session.js keeps it
+const RUNNING_PLAN = {
+  mode: "structured",
+  track: "singing",
+  path: "set",
+  order: ["s17-jaw-neck-release", "s4-lip-trills", "s21-chest-resonance", "s7-humming", "s10-five-note"],
+  index: 1,
+  status: "active",
+  startedAt: "2026-12-01T12:00:00.000Z",
+  pausedAt: null,
+  completedIds: ["s17-jaw-neck-release"],
+  sec: { "s17-jaw-neck-release": 60, "s4-lip-trills": 90, "s21-chest-resonance": 120, "s7-humming": 90, "s10-five-note": 120 },
+  set: "vt-low"
+};
+
+test("a voice plan still running is named on its banner before the runtime has come, as after", async ({ browser }) => {
+  const { ctx, page, runtime } = await visitor(browser);
+  await page.addInitScript((s) => localStorage.setItem("vt_session_v1", JSON.stringify(s)), RUNNING_PLAN);
+  await page.goto(BASE + "/", { waitUntil: "domcontentloaded" });
+  await ready(page);
+  expect(await page.evaluate(() => !!window.VTVoiceType), "control: the finder's measurement has not run").toBe(false);
+  const banner = page.locator("#session-banner");
+  await expect(banner, "the plan's banner shows").toHaveClass(/visible/);
+  await expect(banner, "with the plan's own name").toContainText("Plan para voces graves");
+  runtime.release();
+  await page.waitForFunction(() => !!window.VTVoiceType, null, { timeout: 10000 });
+  await page.evaluate(() => window.VTI18n.setLang("en"));
+  await expect(banner, "the same plan once the runtime has come, in the page's language").toContainText(await page.evaluate(() => window.VT_VOICE_SETS.find((s) => s.id === "vt-low").en.name));
   await ctx.close();
 });

@@ -90,11 +90,59 @@ Weighed and not taken:
   46 KB), but the strings must be there before the first draw, and a second
   blocking file for English visitors would cost them a round trip.
 
+### Lighthouse's phone on every runner (2026-12-20)
+
+On 2026-12-20 the gate on `main` 7423448d read 3.53 s on one runner and 3.35 s
+on its re-run, with no change to the page. The 4x slowdown is relative to the
+machine it runs on: a runner whose CPU index is 35 000 reads about 180 ms
+faster than one at 19 000. Lighthouse sets 4x for a host of index 1 500 to
+2 000 on its own scale, 15 000 to 20 000 on this script's (ten times
+Lighthouse's). 42 CI runs of unchanged code fit ready ≈ 3 184 ms +
+6.55 × 10⁶ / index (residual 24 ms). On a host inside Lighthouse's range the
+page read 3.53 to 3.56 s, over the budget. Pablo chose to measure on
+Lighthouse's phone and make the page faster, not to loosen 3.5 s.
+
+Setting the slowdown from each runner's index, so that every runner acts as
+the reference host, was tried on 8 runners and read worse: 3.57 to 3.84 s
+(SD 94 ms), against 3.35 to 3.45 s (SD 35 ms) at a plain 4x. The gate keeps
+4x, and its summary says whether the runner was inside, slower or faster than
+Lighthouse's hosts (`hostClass`); a pass on a faster runner says less.
+
+Two more things no first visit draws left the first load:
+
+- **The finder's measurement** (`js/voice-type.js`). The hero's button needs
+  only the type names, a note's name and the kept result made safe, and the
+  banner of a voice plan still running needs the plans: `js/voice-kept.js`
+  copies those pieces character for character, written by
+  `qa/build-voice-kept.mjs`.
+- **The English guides' steps, tips, mistakes and research**, two thirds of
+  `js/exercises-data.js`. `qa/build-exercise-guides.mjs` writes the first
+  load's `js/exercises-catalog.js` (the source with those four properties
+  cut) and the runtime's `js/exercises-guides.js`, which puts them on the
+  same exercise objects. Only the exercise's page reads them, and it opens
+  once the runtime has run.
+
+Both sources stay the one source: `npm run assets:bump` writes the derived
+files, `npm run lint` fails on a stale one, and `qa/bundles.json` lists them
+under `derived` so a mutant planted in a source is judged on the page built
+from it (`qa/mutate.mjs` `needsRebuild`).
+
+| | ready (median of 5) | first-load JS (gzip) |
+|---|---|---|
+| `main` 7423448d, CI runner at index 18 967 | 3.53 s | 314.3 KB |
+| `main` 7423448d, this machine (index 18 100 to 19 500) | 3.76 s | 314.3 KB |
+| + both moves, this machine (9 interleaved pairs: −212 ms, −83 to −311) | **3.51 s** | **287.2 KB** |
+
+This machine reads slower than a CI runner of the same index, so its
+absolute times are not the gate's; the difference is. CI's head-against-base
+reading on 8 runners is in docs/issues/nightly-flakes-2026-12.md, section 32.
+
 ## How it is measured (`npm run perf:budget`, `qa/perf-budget.mjs`)
 
 - **The line**: Lighthouse's "slow 4G" as Chrome DevTools applies it
   (562.5 ms latency, 1474.56 Kbps down, 675 Kbps up) and a 4x slower CPU,
-  on a 412 x 823 phone. These are Lighthouse's own constants
+  on a 412 x 823 phone. 4x is relative to the runner; the summary names
+  where the runner sits against the hosts Lighthouse sets 4x for. These are Lighthouse's own constants
   (`core/config/constants.js`), checked in `tests/node/perf-budget.test.mjs`.
 - **The server**: `qa/perf-server.mjs`, HTTP/2 with gzip for text only and
   ten minutes' cache, as GitHub Pages serves (a server without gzip would

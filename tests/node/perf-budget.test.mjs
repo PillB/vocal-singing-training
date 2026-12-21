@@ -6,6 +6,8 @@
 //   - one slow run on a shared machine failing the gate, or three slow runs of five passing it;
 //   - a run marked ready before the app had drawn anything taken as a time (a deferred variant "passed" so);
 //   - a summary on the pull request that calls a failed gate a pass, or leaves out the run that failed it;
+//   - a gate whose runs, or whose warm-up only, go unslowed, or a report that calls a runner faster than the hosts
+//     Lighthouse sets 4x for Lighthouse's phone (there the same page read 3.31 s, and 3.53 s on one inside them);
 //   - a server that sends uncompressed text (every byte counted three times over) or compresses what is compressed
 //     already, or serves a file outside the tree.
 import test from "node:test";
@@ -14,7 +16,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { gunzipSync } from "node:zlib";
-import { BUDGET, THROTTLE, budgetProblems, cdpConditions, firstLoadScripts, median, summaryMarkdown } from "../../qa/perf-budget.mjs";
+import { BUDGET, REFERENCE_HOSTS, THROTTLE, budgetProblems, cdpConditions, firstLoadScripts, hostClass, measureRuns, median, summaryMarkdown } from "../../qa/perf-budget.mjs";
 import { resolveRequest, respond } from "../../qa/perf-server.mjs";
 
 test("the line is Lighthouse's slow 4G as DevTools applies it, with a 4x slower CPU, and the budgets are the task's", () => {
@@ -27,6 +29,43 @@ test("the line is Lighthouse's slow 4G as DevTools applies it, with a 4x slower 
   assert.deepEqual({ ...BUDGET }, { readyMs: 3500, firstLoadJsBytes: 600 * 1024 });
   // DevTools takes bytes per second; Lighthouse floors kbps * 1024 / 8
   assert.deepEqual(cdpConditions(), { offline: false, latency: 562.5, downloadThroughput: 188743, uploadThroughput: 86400 });
+});
+
+test("the runner against the hosts Lighthouse sets 4x for: slower, inside or faster", () => {
+  // Lighthouse docs/throttling.md: 4x for a "high-end desktop" host, benchmarkIndex 1500-2000; this file's index is
+  // Lighthouse's times ten (core/lib/page-functions.js divides both counts by 10)
+  assert.deepEqual({ ...REFERENCE_HOSTS }, { low: 15000, high: 20000 });
+  // main 7423448d's two runs: 18967 read 3526 ms, 35344 read 3351 ms, the same code
+  assert.equal(hostClass(18967), "inside");
+  assert.equal(hostClass(35344), "faster");
+  assert.equal(hostClass(12000), "slower");
+  assert.equal(hostClass(15000), "inside");
+  assert.equal(hostClass(20000), "inside");
+  assert.equal(hostClass(20001), "faster");
+  for (const bad of [0, NaN, null, undefined, -5]) assert.equal(hostClass(bad), null, String(bad));
+});
+
+test("the gate slows the warm-up and every run by its 4x, and keeps the index before and after", async () => {
+  const seen = [];
+  const indexes = [{ index: 35000, samples: [34000, 35000, 36000] }, { index: 33000, samples: [33000] }];
+  const use = {
+    machineIndex: async () => indexes.shift(),
+    measureOnce: async (browser, url, o) => {
+      seen.push(o && o.throttle);
+      return { readyMs: 3300, drawnAtReady: 60, firstLoadJsBytes: 300 * 1024 };
+    }
+  };
+  const got = await measureRuns({}, "https://h/", 3, null, use);
+  assert.equal(seen.length, 4, "a warm-up and three runs");
+  for (const t of seen) assert.deepEqual(t, { ...THROTTLE }, "every load at the gate's own 4x");
+  assert.equal(got.measured.length, 3);
+  assert.deepEqual(got.cpu, { index: 35000, samples: [34000, 35000, 36000], rate: 4, given: false, host: "faster", after: 33000 });
+  // A slowdown given on the command line (a diagnostic) is used as given, and said so
+  seen.length = 0;
+  indexes.push({ index: 35000, samples: [35000] }, { index: 35000, samples: [35000] });
+  const eight = await measureRuns({}, "https://h/", 1, 8, use);
+  assert.deepEqual(seen.map((t) => t.cpuSlowdownMultiplier), [8, 8]);
+  assert.equal(eight.cpu.given, true);
 });
 
 test("the median: the middle run, the mean of the middle two, and runs that never finished left out", () => {
@@ -94,9 +133,13 @@ test("the server serves the tree as Pages does: a folder's index.html, gzip for 
 
 test("the job summary: the verdict, the median and the largest run against the budget, every run, and why it failed", () => {
   const run = (readyMs, over = {}) => ({ readyMs, fcpMs: 1700, lcpMs: 1700, dclMs: readyMs, drawnAtReady: 60, firstLoadJsBytes: 300 * 1024, ...over });
-  const report = (runs) => ({ throttle: THROTTLE, budget: BUDGET, cpuIndex: 24000, medianReadyMs: median(runs.map((r) => r.readyMs)), runs, problems: budgetProblems(runs) });
+  const cpu = { index: 24000, samples: [23500, 24000, 24400], rate: 4, given: false, host: "faster", after: 23800 };
+  const report = (runs) => ({ throttle: THROTTLE, budget: BUDGET, cpu, cpuIndex: 24000, medianReadyMs: median(runs.map((r) => r.readyMs)), runs, problems: budgetProblems(runs) });
   const pass = summaryMarkdown(report([run(3200), run(3300, { firstLoadJsBytes: 310 * 1024 }), run(3250)]));
-  assert.match(pass, /^### First load on slow 4G with a 4x slower CPU: PASS$/m);
+  assert.match(pass, /^### First load on slow 4G and Lighthouse's phone CPU: PASS$/m);
+  assert.match(pass, /^CPU: this machine's index, unthrottled, is 24000 \(samples 23500, 24000, 24400; 23800 after the runs\), slowed 4x\. Faster than the hosts Lighthouse sets 4x for \(index 15000 to 20000\): a faster phone than Lighthouse's, so the page has less margin than this run shows\.$/m);
+  const inside = summaryMarkdown({ ...report([run(3200)]), cpu: { ...cpu, index: 18967 } });
+  assert.match(inside, /, slowed 4x\. Inside the hosts Lighthouse sets 4x for \(index 15000 to 20000\): Lighthouse's phone\.$/m);
   assert.match(pass, /^\| app ready \(median of 3\) \| 3250 ms \| 3500 ms \|$/m);
   assert.match(pass, /^\| first-load JavaScript, gzip \(largest run\) \| 310\.0 KB \| 600\.0 KB \|$/m);
   assert.equal(pass.match(/^\| [123] \|/gm).length, 3, "a row for every run");

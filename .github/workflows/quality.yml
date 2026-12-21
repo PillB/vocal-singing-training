@@ -66,8 +66,9 @@ jobs:
           name: integration-focus-failures
           path: test-results/
 
-  # The first load on Lighthouse's slow 4G with a 4x slower CPU (qa/perf-budget.mjs): the app ready within 3.7 s
+  # The first load on Lighthouse's slow 4G with a 4x slower CPU (qa/perf-budget.mjs): the app ready within 3.5 s
   # (the median of five cold loads, after a warm-up) and at most 600 KB of gzip JavaScript asked for before then.
+  # 4x is relative to the runner: the page is held to fit on one as slow as the hosts Lighthouse sets 4x for.
   # The report is kept whatever the result (each run's times, the scripts it counted, the machine's unthrottled CPU
   # index), so a red run can be read, not only re-run.
   perf-budget:
@@ -85,7 +86,7 @@ jobs:
       - name: Prefer official archive over the degraded AWS mirror
         run: bash qa/ci-apt-mirrors.sh
       - run: node qa/ci-install-browser.mjs chromium
-      - name: First-load budget (ready within 3.7 s on slow 4G with a 4x slower CPU, at most 600 KB of first-load JS)
+      - name: First-load budget (ready within 3.5 s on slow 4G with a 4x slower CPU, at most 600 KB of first-load JS)
         run: npm run perf:budget
       - name: Keep the measurements
         if: always()

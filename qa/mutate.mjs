@@ -1399,12 +1399,26 @@ export const MUTANTS = {
     ["EC1 the Spanish catalog lines keep only the summaries: most exercises show their English line until the runtime comes", "qa/build-exercise-catalog.mjs", "export const FIELDS = [\"summary\", \"original\"];", "export const FIELDS = [\"summary\"];", ["tests/node/exercise-catalog.test.mjs"]],
     ["EC2 the Spanish catalog lines carry the steps too: the first load pays for what only an exercise's page shows", "qa/build-exercise-catalog.mjs", "export const FIELDS = [\"summary\", \"original\"];", "export const FIELDS = [\"summary\", \"original\", \"steps\"];", ["tests/node/exercise-catalog.test.mjs"]],
     ["EC3 the catalog lines replace the whole Spanish copy a page already ran", "qa/build-exercise-catalog.mjs", "  if (!global.VT_EXERCISE_LOCALE_ES) global.VT_EXERCISE_LOCALE_ES = ", "  global.VT_EXERCISE_LOCALE_ES = ", ["tests/node/exercise-catalog.test.mjs"]],
+    ["EG1 the research is carried in the first load: the split moves three of the four fields only an exercise's page reads", "qa/build-exercise-guides.mjs", "export const FIELDS = [\"steps\", \"tips\", \"mistakes\", \"research\"];", "export const FIELDS = [\"steps\", \"tips\", \"mistakes\"];", ["tests/node/exercise-guides.test.mjs"]],
+    ["EG2 the build lets a cut through that loses a field the home reads (the catalog no longer gives back the source)", "qa/build-exercise-guides.mjs", "  if (globalsOf(split) !== globalsOf(whole)) throw", "  if (false) throw", ["tests/node/exercise-guides.test.mjs"]],
+    ["EG3 the build lets a guide through that is left in the first load", "qa/build-exercise-guides.mjs", "  if (left.length) throw", "  if (false) throw", ["tests/node/exercise-guides.test.mjs"]],
+    ["EG4 the build lets guides through that replace the home's exercise objects, and the practice profiles set on them", "qa/build-exercise-guides.mjs", "  if (Object.values(split.VT_EXERCISES).flat().some((ex, i) => ex !== held[i])) throw", "  if (false) throw", ["tests/node/exercise-guides.test.mjs"]],
+    ["EG5 a guide property sharing a line with another is cut with its neighbour", "qa/build-exercise-guides.mjs", "  if (!tail || source.slice(start, p.range[0]).trim()) throw", "  if (!tail) throw", ["tests/node/exercise-guides.test.mjs"]],
+    ["EG6 the home reads an exercise's steps before the runtime has come, where they are undefined", "js/app.js", "  function sessionName(s) {\n    const set = window.VTSets?.bannerName(s);", "  function sessionName(s) {\n    if (!findExercise(s.order?.[s.index])?.steps?.length) return tt(\"sets.banner\");\n    const set = window.VTSets?.bannerName(s);", ["tests/node/exercise-guides.test.mjs"]],
+    ["VK1 the build lets a kept file through without the plans: a running voice plan's banner loses its name until the runtime", "qa/build-voice-kept.mjs", "  if (!Array.isArray(win.VT_VOICE_SETS) || !win.VT_VOICE_SETS.length) throw", "  if (false) throw", ["tests/node/voice-kept.test.mjs"]],
+    ["VK2 the home reads back a kept result the finder refuses (a confidence it does not know)", "js/voice-kept.js", "confidence: [\"low\", \"medium\", \"self\"].includes(raw.confidence)", "confidence: [\"low\", \"medium\", \"self\", \"high\"].includes(raw.confidence)", ["tests/node/voice-kept.test.mjs"]],
+    ["VK3 a piece the source no longer declares is copied from nowhere: the build writes the kept file without it", "qa/build-voice-kept.mjs", "  if (at.length !== 1) throw new Error(`${SOURCE}: expected one declaration of ${name}, found ${at.length}`);\n  return at[0] + 1;", "  if (!at.length) return source.length;\n  return at[0] + 1;", ["tests/node/voice-kept.test.mjs"]],
     ["BB11 a runtime of another build runs on the page all the same: new code against the old app", "qa/build-bundles.mjs", "if(${same.join(\"&&\") || \"true\"}){", "if(true){", ["tests/node/build-bundles.test.mjs"]],
     ["BB12 the build id leaves out the members: a deploy that changes only code keeps it, and an old page runs the new runtime", "qa/build-bundles.mjs", "(isScript(b) ? bodies[i] : \"\")", "(isScript(b) ? \"\" : \"\")", ["tests/node/build-bundles.test.mjs"]],
     ["PB1 a script still downloading at ready is left out of first-load JS", "qa/perf-budget.mjs", "isScript(e) && e.startTime < readyAt", "isScript(e) && e.responseEnd < readyAt", ["tests/node/perf-budget.test.mjs"]],
     ["PB2 a run marked ready before the app had drawn anything counts as a time", "qa/perf-budget.mjs", "    else if (!(r.drawnAtReady > 0)) problems.push", "    else if (false) problems.push", ["tests/node/perf-budget.test.mjs"]],
     ["PB3 the gate judges the fastest run, so one quick run passes a slow page", "qa/perf-budget.mjs", "  const mid = median(runs.map((r) => r.readyMs));", "  const mid = Math.min(...runs.map((r) => r.readyMs));", ["tests/node/perf-budget.test.mjs"]],
     ["PB4 DevTools handed Kbps as if bytes per second: a line 128 times slower than slow 4G", "qa/perf-budget.mjs", "    downloadThroughput: Math.floor((t.downloadThroughputKbps * 1024) / 8),", "    downloadThroughput: t.downloadThroughputKbps,", ["tests/node/perf-budget.test.mjs"]],
+    // The phone's CPU on a runner (docs/issues/nightly-flakes-2026-12.md, section 32): the slowdown, and where the runner falls against Lighthouse's
+    ["PB5 the gate's CPU slowdown is lost: every load runs at the runner's full speed", "qa/perf-budget.mjs", "  const rate = given || THROTTLE.cpuSlowdownMultiplier;", "  const rate = given || 1;", ["tests/node/perf-budget.test.mjs"]],
+    ["PB6 the warm-up is slowed but the measured runs are not", "qa/perf-budget.mjs", "  for (let i = 0; i < runs; i++) measured.push(await use.measureOnce(browser, url, { throttle }));", "  for (let i = 0; i < runs; i++) measured.push(await use.measureOnce(browser, url));", ["tests/node/perf-budget.test.mjs"]],
+    ["PB7 a runner faster than the hosts Lighthouse sets 4x for is reported as Lighthouse's phone", "qa/perf-budget.mjs", 'return index < ref.low ? "slower" : index > ref.high ? "faster" : "inside";', 'return index < ref.low ? "slower" : "inside";', ["tests/node/perf-budget.test.mjs"]],
+    ["PB8 Lighthouse's index read at its own scale: every runner reported ten times faster than its hosts", "qa/perf-budget.mjs", "export const REFERENCE_HOSTS = Object.freeze({ low: 15000, high: 20000 });", "export const REFERENCE_HOSTS = Object.freeze({ low: 1500, high: 2000 });", ["tests/node/perf-budget.test.mjs"]],
     ["PS1 the server sends text uncompressed: every byte counted three times over", "qa/perf-server.mjs", "  const gzip = COMPRESSIBLE.test(ext) && /\\bgzip\\b/.test(acceptEncoding);", "  const gzip = false;", ["tests/node/perf-budget.test.mjs"]],
     ["PS2 a path that climbs out of the tree is served", "qa/perf-server.mjs", "  if (file !== root && !file.startsWith(root + path.sep)) return null;\n", "", ["tests/node/perf-budget.test.mjs"]],
     ["BH1 a hold serves the whole bundle at once: the held member runs at once and the test holds nothing", "tests/helpers/bundles.js", "    if (how && holdable(how.hold)) parts.push", "    if (false) parts.push", ["tests/node/bundle-helper.test.mjs"]],
@@ -1412,9 +1426,12 @@ export const MUTANTS = {
     ["BH3 a replacement runs outside the try/catch a built member has", "tests/helpers/bundles.js", "  return `/*! vt:member ${file} */try{${code}\\n}catch(e){${REPORT}}\\n`;", "  return `/*! vt:member ${file} */${code}\\n`;", ["tests/node/bundle-helper.test.mjs"]],
     ["BH4 a hold allowed on the lazy runtime, where document.write after the page is read replaces the page", "tests/helpers/bundles.js", "    if (kind === \"hold\" && (b.load !== \"page\" || (b.kind || \"js\") !== \"js\")) throw", "    if (false) throw", ["tests/node/bundle-helper.test.mjs"]],
     ["BH5 a routed runtime loses the close of its build's block: it no longer parses, and the test runs no runtime", "tests/helpers/bundles.js", "tail + (last ? end : \"\") + ask", "tail + ask", ["tests/node/bundle-helper.test.mjs"]],
-    ["MR1 a browser mutant on a bundle's member is judged on the bundle built before it: it survives unseen", "qa/mutate.mjs", "    if (rebuild && !buildBundles(root)) return \"UNBUILT\";\n", "", ["tests/node/mutant-rebuild.test.mjs"]],
-    ["MR2 the bundles are left built from the last mutant: the tree, and the next set, run a mutated page", "qa/mutate.mjs", "    originals.forEach((src, f) => writeFileSync(f, src));\n    if (rebuild && !buildBundles(root)) throw", "    originals.forEach((src, f) => writeFileSync(f, src));\n    if (false) throw", ["tests/node/mutant-rebuild.test.mjs"]],
-    ["MR3 a mutant planted for a check of its own (SL1) is not built into the page: it survives unseen, and the check reads red for a defect it never saw", "qa/mutate.mjs", "  mutated.forEach((src, f) => writeFileSync(f, src));\n  if (needsRebuild(m, root) && !buildBundles(root)) throw", "  mutated.forEach((src, f) => writeFileSync(f, src));\n  if (false) throw", ["tests/node/mutant-rebuild.test.mjs"]],
+    ["MR1 a browser mutant on a bundle's member is judged on the bundle built before it: it survives unseen", "qa/mutate.mjs", "    if (rebuild && !buildBundles(root, m)) return \"UNBUILT\";\n", "", ["tests/node/mutant-rebuild.test.mjs"]],
+    ["MR2 the bundles are left built from the last mutant: the tree, and the next set, run a mutated page", "qa/mutate.mjs", "    originals.forEach((src, f) => writeFileSync(f, src));\n    if (rebuild && !buildBundles(root, m)) throw", "    originals.forEach((src, f) => writeFileSync(f, src));\n    if (false) throw", ["tests/node/mutant-rebuild.test.mjs"]],
+    ["MR3 a mutant planted for a check of its own (SL1) is not built into the page: it survives unseen, and the check reads red for a defect it never saw", "qa/mutate.mjs", "  mutated.forEach((src, f) => writeFileSync(f, src));\n  if (needsRebuild(m, root) && !buildBundles(root, m)) throw", "  mutated.forEach((src, f) => writeFileSync(f, src));\n  if (false) throw", ["tests/node/mutant-rebuild.test.mjs"]],
+    ["MR4 a browser mutant on a derived member's source is not rebuilt for: js/exercises-data.js's defects survive unseen", "qa/mutate.mjs", "concat(\"qa/bundles.json\", derivedOf(cfg).flatMap((d) => [d.from, d.by]))", "concat(\"qa/bundles.json\")", ["tests/node/mutant-rebuild.test.mjs"]],
+    ["MR5 the bundles are built without writing the derived members again: the page runs the catalog as it was before the defect", "qa/mutate.mjs", ".filter((d) => edited.has(d.from) || edited.has(d.by)).map((d) => d.by);\n  return [...scripts, \"qa/build-bundles.mjs\"]", ".filter(() => false).map((d) => d.by);\n  return [...scripts, \"qa/build-bundles.mjs\"]", ["tests/node/mutant-rebuild.test.mjs"]],
+    ["MR6 every derived member is written again for any mutant: one planted in the member itself (D119) is wiped before it is judged", "qa/mutate.mjs", ".filter((d) => edited.has(d.from) || edited.has(d.by)).map((d) => d.by);\n  return [...scripts, \"qa/build-bundles.mjs\"]", ".map((d) => d.by);\n  return [...scripts, \"qa/build-bundles.mjs\"]", ["tests/node/mutant-rebuild.test.mjs"]],
   ].map(([name, file, from, to, only, also]) => ({ name, file, from, to, cmd: node(only || LINT_TESTS), ...(also ? { also } : {}) })),
   // What a pitch frame may score (PR #25's grace-held label, the s9 challenge).
   scoring: [
@@ -2022,8 +2039,13 @@ export const MUTANTS = {
     ["D124 a prefetch still waiting when an open has failed asks again on the failing line: the next open joins that request and fails with it", "js/runtime-loader.js", "        if (asked) return;\n", "", "tests/runtime-gate.spec.js", "a prefetch still waiting when an open has failed"],
     ["D117 a visitor saving data is sent the report dialog before a press", "js/runtime-loader.js", "      if (ready() || pending || skew || savingData()) return;", "      if (ready() || pending || skew || (name === \"practice\" && savingData())) return;", "tests/runtime-gate.spec.js", "report dialog is fetched after the runtime"],
     // The Spanish guides with the runtime (js/exercises-locale-es.js), the catalog's lines in the first load (js/exercises-catalog-es.js)
-    ["D118 the runtime does not bring the Spanish guides: an exercise's page in Spanish shows its English steps", "qa/bundles.json", "      \"members\": [\n        \"js/exercises-locale-es.js\",\n", "      \"members\": [\n", "tests/runtime-gate.spec.js", "Spanish catalog reads its own lines"],
+    ["D118 the runtime does not bring the Spanish guides: an exercise's page in Spanish shows its English steps", "qa/bundles.json", "        \"js/exercises-guides.js\",\n        \"js/exercises-locale-es.js\",\n", "        \"js/exercises-guides.js\",\n", "tests/runtime-gate.spec.js", "Spanish catalog reads its own lines"],
     ["D119 the first load has no Spanish catalog lines: a Spanish catalog reads English until the runtime comes", "js/exercises-catalog-es.js", "  if (!global.VT_EXERCISE_LOCALE_ES) global.VT_EXERCISE_LOCALE_ES = {", "  if (false) global.VT_EXERCISE_LOCALE_ES = {", "tests/runtime-gate.spec.js", "Spanish catalog reads its own lines"],
+    // The English guides with the runtime (js/exercises-guides.js), the catalog in the first load (js/exercises-catalog.js), and the voice plans kept for a running plan's banner (js/voice-kept.js)
+    ["D125 the runtime does not bring the English guides: an exercise's page shows no steps, tips or research", "qa/bundles.json", "      \"members\": [\n        \"js/exercises-guides.js\",\n", "      \"members\": [\n", "tests/runtime-gate.spec.js", "English catalog has no steps"],
+    ["D126 the guides come on new exercise objects: the home's own lose their practice profiles", "qa/build-exercise-guides.mjs", "for (const ex of all[track] || []) if (GUIDES[ex.id]) Object.assign(ex, GUIDES[ex.id]);", "all[track] = (all[track] || []).map((ex) => Object.assign({}, ex, GUIDES[ex.id]));", "tests/runtime-gate.spec.js", "English catalog has no steps", [{"file": "qa/build-exercise-guides.mjs", "from": "  if (Object.values(split.VT_EXERCISES).flat().some((ex, i) => ex !== held[i])) throw", "to": "  if (false) throw"}]],
+    ["D127 the first load has no voice plans: a plan still running is called a goal set on its banner until the runtime comes", "qa/build-voice-kept.mjs", "    \"  global.VT_VOICE_SETS = VOICE_SETS;\",\n", "", "tests/runtime-gate.spec.js", "voice plan still running is named", [{"file": "qa/build-voice-kept.mjs", "from": "  if (!Array.isArray(win.VT_VOICE_SETS) || !win.VT_VOICE_SETS.length) throw", "to": "  if (false) throw"}]],
+    ["D128 the hero's entry reads the finder's whole measurement again: no button with the result kept until the runtime", "js/voice-entry.js", "    return global.VTVoiceKept;", "    return global.VTVoiceType;", "tests/runtime-gate.spec.js", "button is drawn before the runtime"],
     ["D120 a report dialog already here does not drop the open still waiting: the finder asked for before the form opens over it", "js/report-entry.js", "    if (global.VTReports) return app?.cancelPendingOpen?.();", "    if (global.VTReports) return;", "tests/runtime-gate.spec.js", "report dialog already here is still the last open"],
     ["D121 the page does not hand out the way to drop a waiting open: the report form cannot drop the finder waiting before it", "js/app.js", "    cancelPendingOpen,\n    setView,", "    setView,", "tests/runtime-gate.spec.js", "report dialog already here is still the last open"],
     ["D122 the classic arm's reminder starts the loop's Mínimo, not the old 5-minute session", "js/app.js", "      if (loopArm()) window.VTLoop.startTier(\"min\");", "      if (true) window.VTLoop.startTier(\"min\");", "tests/daily-loop.spec.js", "classic arm, forced: the reminder starts"],
@@ -2035,14 +2057,15 @@ export const MUTANTS = {
     ["D86 under reduced motion the hold ends with its transitions: the page under the header turns visible a level per frame", "js/boot-ready.js", "    if (held) instant();\n", "", "tests/redteam-boot-a11y-privacy.spec.js", "arrives in one frame when the hold ends"],
     ["D87 the design row is drawn whole at once while the hero's content fades in under it", "js/boot-ready.js", ", #start-panel > :not(.start-main), #site-version-bar\";", ", #start-panel > :not(.start-main)\";", "tests/redteam-boot-a11y-privacy.spec.js", "fades in under its words"],
     ["D88 a scrollbar forced on only while held, at 1024 px: the title, sized by the window, grows 1.5 % as the app starts", "css/styles.css", "html.vt-scrollbar-room {\n  scrollbar-gutter: stable;\n}\n", "html.vt-boot-pending {\n  overflow-y: scroll;\n}\n", "tests/redteam-boot-a11y-privacy.spec.js", "nor does the title change size"],
-  ].map(([name, file, from, to, spec, grep]) => ({
+  ].map(([name, file, from, to, spec, grep, also]) => ({
     name,
     file,
     from,
     to,
     cmd: spec.startsWith("tests/node/")
       ? node([spec])
-      : [...PIANO_SPEC.slice(0, 3), spec, "--project=chromium", "--workers=4", "--reporter=dot", ...(grep ? ["-g", grep] : [])]
+      : [...PIANO_SPEC.slice(0, 3), spec, "--project=chromium", "--workers=4", "--reporter=dot", ...(grep ? ["-g", grep] : [])],
+    ...(also ? { also } : {})
   })),
   // Console routes to Pro (QA-05), each closed by one freeze.
   billing: billingRows([
@@ -4572,12 +4595,12 @@ export function tryMutant(m, root = process.cwd()) {
   const rebuild = needsRebuild(m, root);
   mutated.forEach((src, f) => writeFileSync(f, src));
   try {
-    if (rebuild && !buildBundles(root)) return "UNBUILT";
+    if (rebuild && !buildBundles(root, m)) return "UNBUILT";
     if (runTests(m.cmd, root, m.env)) return "SURVIVED";
     return lastInfrastructure ? "INFRA" : "KILLED";
   } finally {
     originals.forEach((src, f) => writeFileSync(f, src));
-    if (rebuild && !buildBundles(root)) throw new Error(`the bundles did not build again after ${m.name}:\n${lastFailure}`);
+    if (rebuild && !buildBundles(root, m)) throw new Error(`the bundles did not build again after ${m.name}:\n${lastFailure}`);
   }
 }
 
@@ -4588,10 +4611,16 @@ export function tryMutant(m, root = process.cwd()) {
  */
 export function needsRebuild(m, root = process.cwd()) {
   if (!m.cmd.some((a) => /playwright/.test(a))) return false;
-  const cfg = JSON.parse(readFileSync(path.join(root, "qa/bundles.json"), "utf8"));
-  const members = new Set(cfg.bundles.flatMap((b) => b.members).concat("qa/bundles.json"));
-  return mutantEdits(m, root).some((e) => members.has(path.relative(root, e.file).split(path.sep).join("/")));
+  const cfg = bundleConfig(root);
+  // A member written from another file (qa/bundles.json "derived") is reached through its source
+  const members = new Set(cfg.bundles.flatMap((b) => b.members).concat("qa/bundles.json", derivedOf(cfg).flatMap((d) => [d.from, d.by])));
+  return editedFiles(m, root).some((f) => members.has(f));
 }
+
+const bundleConfig = (root) => JSON.parse(readFileSync(path.join(root, "qa/bundles.json"), "utf8"));
+const derivedOf = (cfg) => cfg.derived || [];
+/** The files a mutant edits, relative to `root` with forward slashes, as qa/bundles.json names them. */
+const editedFiles = (m, root) => mutantEdits(m, root).map((e) => path.relative(root, e.file).split(path.sep).join("/"));
 
 /**
  * Plant a mutant for a check that runs and judges its own command (qa/check-safari-selector.sh, which reads a JSON
@@ -4605,13 +4634,20 @@ export function plantMutant(m, root = process.cwd()) {
   const broken = unparsed(mutated, root);
   if (broken.length) throw new Error(`${m.name} leaves ${broken.join(", ")} unparseable: no check can judge it`);
   mutated.forEach((src, f) => writeFileSync(f, src));
-  if (needsRebuild(m, root) && !buildBundles(root)) throw new Error(`the bundles did not build with ${m.name} planted:\n${lastFailure}`);
+  if (needsRebuild(m, root) && !buildBundles(root, m)) throw new Error(`the bundles did not build with ${m.name} planted:\n${lastFailure}`);
   return true;
 }
 
-/** Build the bundles from the sources as they stand; false (and the reason in lastFailure) when they do not build. */
-function buildBundles(root) {
-  return runTests([process.execPath, "qa/build-bundles.mjs"], root);
+/**
+ * Build the bundles from the sources as they stand, each derived member written again from its source first (as
+ * npm run assets:bump does): a defect planted in js/exercises-data.js reaches the page only through
+ * js/exercises-catalog.js and js/exercises-guides.js. False (and the reason in lastFailure) when they do not build.
+ */
+function buildBundles(root, m) {
+  // Only those whose source or script the mutant edits: one planted in a derived member itself (D119) stays planted
+  const edited = new Set(m ? editedFiles(m, root) : []);
+  const scripts = derivedOf(bundleConfig(root)).filter((d) => edited.has(d.from) || edited.has(d.by)).map((d) => d.by);
+  return [...scripts, "qa/build-bundles.mjs"].every((script) => runTests([process.execPath, script], root));
 }
 
 function main(sets) {

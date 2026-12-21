@@ -858,6 +858,82 @@ async function trickling(overMs, chunks) {
   };
   return { url: `http://127.0.0.1:${server.address().port}`, close };
 }
+/**
+ * A server for a page that arrives in two parts: index.html as the server
+ * under test sends it, up to the tag of the element with id `before`, then
+ * after `pauseMs` the rest (a page cut by the network inside its header, as
+ * CI's runner drew it on PR #151's gate); every other file as the server
+ * under test sends it.
+ */
+async function inTwoParts(before, pauseMs) {
+  const http = require("http");
+  const markup = await (await fetch(BASE + "/")).text();
+  const cut = markup.lastIndexOf("<", markup.indexOf(`id="${before}"`));
+  if (!(cut > markup.indexOf("<body>"))) throw new Error(`no element #${before} in the page's body`);
+  const server = http.createServer(async (req, res) => {
+    if (/^\/(index\.html)?(\?|$)/.test(req.url)) {
+      res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" });
+      res.write(markup.slice(0, cut));
+      await new Promise((r) => setTimeout(r, pauseMs));
+      res.end(markup.slice(cut));
+      return;
+    }
+    const up = await fetch(BASE + req.url).catch(() => null);
+    if (!up) return res.writeHead(502).end();
+    res.writeHead(up.status, { "content-type": up.headers.get("content-type") || "application/octet-stream" });
+    res.end(Buffer.from(await up.arrayBuffer()));
+  });
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  const close = () => {
+    server.closeAllConnections();
+    return new Promise((r) => server.close(r));
+  };
+  return { url: `http://127.0.0.1:${server.address().port}`, close };
+}
+/**
+ * Every frame the header is drawn in, from its first until 30 frames after
+ * the app has started: its height, the brand's box (the mark alone on a
+ * phone, at the row's start, so nothing parsed after it moves it), whether
+ * the sections and the last button (Más) had arrived, and the hero title's
+ * top when it is shown.
+ */
+const headerWatch = () => {
+  window.__headerFrames = [];
+  window.__headerDone = false;
+  let after = 0;
+  const sample = () => {
+    const header = document.querySelector(".app-header");
+    if (header) {
+      const t = document.getElementById("start-title");
+      const shown = !!t && getComputedStyle(t).visibility === "visible";
+      const brand = header.querySelector(".brand").getBoundingClientRect();
+      window.__headerFrames.push({
+        height: Math.round(header.getBoundingClientRect().height * 10) / 10,
+        brand: [brand.left, brand.width].map((v) => Math.round(v * 10) / 10).join(" "),
+        sections: !!document.getElementById("btn-nav-home"),
+        more: !!document.getElementById("btn-more"),
+        title: shown ? Math.round(t.getBoundingClientRect().top * 10) / 10 : null
+      });
+    }
+    if (window.VTApp && ++after > 30) {
+      window.__headerDone = true;
+      return;
+    }
+    requestAnimationFrame(sample);
+  };
+  requestAnimationFrame(sample);
+};
+/**
+ * The frames, from the first with the header's sections, drawn otherwise than
+ * the last: the header another height, the brand another box, or the hero's
+ * title elsewhere. Each says where it falls, as unsteady() does.
+ */
+const unsteadyHeader = (frames) => {
+  const last = frames[frames.length - 1];
+  const apart = (a, b) => Math.abs(a - b) > 0.5;
+  const moved = (f) => apart(f.height, last.height) || f.brand !== last.brand || (f.title !== null && apart(f.title, last.title));
+  return frames.map((f, at) => ({ ...f, at, of: frames.length })).filter((f) => f.sections && moved(f));
+};
 /** The app's start, then a little over a second for anything that would still move. */
 async function settled(page) {
   await page.waitForFunction(() => !!window.VTApp && document.readyState !== "loading");
@@ -884,6 +960,30 @@ function expectAllHeld(held) {
   expect(held.header, "the header is, at once").toBe("visible");
 }
 const MID_DESKTOP = { width: 900, height: 700 };
+/** Under reduced motion and not, the page cut before the door (Entrar) and before Más. */
+const HEADER_CUTS = ["reduce", "no-preference"].flatMap((m) => ["btn-account", "btn-more"].map((before) => [m, before]));
+/** A first load at 390 px whose page arrives in two parts, cut inside the header before `before`. */
+function testHeaderCut(reducedMotion, before) {
+  const motion = reducedMotion === "reduce" ? "reduced motion, " : "";
+  test(`es 390px, ${motion}this browser's first load cut before the header's #${before}: the header is drawn as the phone's row from its first frame, and the hero where it stays`, async ({ browser }) => {
+    const server = await inTwoParts(before, 600);
+    try {
+      const { ctx, page } = await open(browser, { vp: PHONE, fresh: true, reducedMotion });
+      await page.addInitScript(headerWatch);
+      await page.goto(server.url + "/", { waitUntil: "commit" });
+      await settled(page);
+      await page.waitForFunction(() => window.__headerDone === true);
+      const frames = await page.evaluate(() => window.__headerFrames);
+      const last = frames[frames.length - 1];
+      expect(frames.filter((f) => f.sections && !f.more).length, "control: the header was drawn with its sections before Más arrived").toBeGreaterThan(0);
+      expect(last, "control: the page arrived whole, its hero shown").toMatchObject({ more: true, sections: true, title: expect.any(Number) });
+      expect(unsteadyHeader(frames), `drawn as it stays (header ${last.height}, brand at ${last.brand}, title at ${last.title}) in every frame from its sections' first`).toEqual([]);
+      await ctx.close();
+    } finally {
+      await server.close();
+    }
+  });
+}
 
 test.describe("the first paint is the app's own home", () => {
   for (const [lang, vp, days] of [
@@ -1187,6 +1287,19 @@ test.describe("the first paint is the app's own home", () => {
     expect(await page.evaluate(() => window.__revealed), "nothing fades in").toEqual([]);
     await ctx.close();
   });
+
+  /*
+   * The phone's header row was keyed on its Más button (:has(#btn-more)),
+   * parsed after the brand and the sections. A page cut by the network inside
+   * the header was drawn with the wide header, 95 px tall and its title
+   * showing, until Más arrived; under reduced motion the change to the row was
+   * then a 0.01 ms transition, drawn at its start, 7.5 px taller, in the frame
+   * the hero first showed in (CI, PR #151's gate: "held, top 176.3", where it
+   * stays at 168.8). The row is now keyed on the header's own id. The brand,
+   * at the row's start, is the mark alone from the first frame: a title shown
+   * beside it until Más came did not change the header's height.
+   */
+  for (const [reducedMotion, before] of HEADER_CUTS) testHeaderCut(reducedMotion, before);
 
   /*
    * Let go by its last resort (a script that never arrives), the page never

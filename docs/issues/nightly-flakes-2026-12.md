@@ -1616,6 +1616,8 @@ and main went green (76 jobs).
     quick test 12 of 12 alone); the vibrato test 8 of 8 alone; lint and the complexity gate pass.
   - Flake repeat at 49f7a23c (the stall fix alone), run 50725429533: harmony 50 of 50 (Wilson 95 % lower bound
     92.9 %); melody 48 of 50, the two reds the dropouts above.
+  - Flake repeat at 360e4aee (both fixes), run 50727705802: melody 50 of 50 and harmony 50 of 50 (Wilson 95 %
+    lower bound 92.9 % each).
 - Rejected:
   - Lowering the harmony count to 4 or 5: still a claim about one take, and some phases give none.
   - A drift-free frame clock in `useFrameRate`: it removes the drift, not the runner's timer jitter, which drives
@@ -1646,6 +1648,92 @@ and main went green (76 jobs).
   - A longer or second stall in a melody take: more unseen seconds, still `slow`; a stall in silence: nothing.
   - A change to the "short" rule or to `unproven` that turns sharp notes "short" fails the Node share (HL59), not
     a browser test on one take.
+
+### 34. The phone's header drawn taller in the hero's first frame (2026-12-21)
+
+PR #151's gate (run 50727713049, 360e4aee) failed the boot mutation set's baseline on one test:
+tests/redteam-boot-a11y-privacy.spec.js, "es 390px, reduced motion, this browser's first load: the hero does not blink
+out as the app starts". Frame 0 of 66, held: the title's top at 176.3 where it stays at 168.8. The same 176.3 was
+recorded on dc87dc9 (f8d031b0, 2026-11-18) and not reproduced then in 110 runs. #151 changes nothing on the first
+paint (only `?v=` stamps and the core bundle's build id). Its failed job gets its one re-run; the fix is group 22.
+
+- The trace (artifact mutation-failures-boot): at 2016 ms the screencast shows the header half read, the site's name
+  showing and the sections wrapping, with no Más yet; at 2090 ms the hero's first frame, the header 7.5 px taller
+  than at 2140 ms, where it stays.
+- Root cause. The phone's one-row header was keyed on its Más button (`.app-header:has(#btn-more)`), and Más is
+  parsed after the brand and the sections.
+  - A page cut by the network inside the header was drawn with the wide header (95.5 px at 390, the site's name
+    showing) until Más arrived. That is any visitor whose page arrives in parts, with or without reduced motion.
+  - Under reduced motion, `*, *::before, *::after { transition-duration: 0.01ms !important }` makes every change of
+    every property a transition (the initial `transition-property` is `all`), and a transition is drawn at its start
+    in its first frame. When Más arrived, the change to the phone's row was drawn once at the wide values: the
+    header 70.3 px, the title at 176.3. The hero is parsed with Más, so that was its first frame.
+- Reproduced: the page served in two parts, cut before Más, 400 to 600 ms apart, at 390 px, Spanish. Under reduced
+  motion the first frame with the hero has the header at 70.3 px and the title at 176.3, then 62.8 and 168.8: CI's
+  numbers. In that frame 16 transitions run (gap, padding and flex of `.header-inner`, `.brand` and
+  `.header-nav`). Without reduced motion there is no such frame, but the frames before Más show the 95.5 px header.
+- Ruled out:
+  - A `:has()` invalidation fault: a minimal page with the same rule and the same cut is restyled in the frame Más
+    arrives. In the real page, `matches(":has(#btn-more)")` is true in the stale frame.
+  - Fonts: the page loads none.
+  - The English hold (`vt-i18n-pending`): only an English visitor's page gets it, and its body is hidden then.
+- Fix: the header carries `id="studio-header"` in its first tag (index.html), and its 38 rules are keyed on
+  `.app-header#studio-header` instead of `:has(#btn-more)` and `:has(#header-nav)`.
+  - The specificity is the same (a class and an id). The pages are the same: both buttons are only on index.html,
+    and the guide, privacy, terms, admin and complaints pages match neither.
+  - Checked: every element's computed display, position, size, padding, margin, gap, flex, font size, visibility,
+    overflow and box position (1,170 to 1,199 elements) is the same before and after. That holds at 320, 360, 390,
+    420, 640, 641, 700, 1000, 1100 and 1280 px, on the home, with the menu open, and on Plan.
+  - Cut before the door or before Más, the header is 62.8 px from its first frame at 320 and 390, with and without
+    reduced motion.
+- Tests:
+  - New, browser (4): a first load at 390 px whose page arrives cut before the door (Entrar) or before Más, with and
+    without reduced motion. From the first frame with the sections, the header's height, the brand's box and the
+    hero title's top equal the last frame's. Controls: a frame drawn with the sections before Más; the page whole,
+    its hero shown.
+  - On 360e4aee's code all 4 are red.
+  - Mutants: D129 (the row's `.header-inner` keyed on Más again: the header 111.6 px until Más) and D130 (the hidden
+    site name keyed on Más: the brand 248 px wide, the height unchanged, so the test also reads the brand's box) are
+    killed. A1 is re-anchored on the new selector and still killed.
+  - Node suite 1,997 of 1,997; lint and the complexity gate pass.
+- Rejected:
+  - Moving Más before the sections in the markup: it changes the tab order, and a cut can still fall before it.
+  - A class instead of the id: one class less than `:has(#btn-more)`, so rules that won by that weight could lose.
+  - Changing the global reduced-motion rule here. It still makes any style change a one-frame step under reduced
+    motion, wherever an element changes. But replacing it touches every element, and js/app.js waits for a
+    `transitionend` that a 0.01 ms transition still fires and `transition: none` does not. It is left for a change
+    of its own.
+- Sweep (asked by the audit thread): every other rule that looks ahead in the page, and every cut point above the
+  fold.
+  - The page's other 51 selectors with `:has()` (css/styles.css, exercise-viz.css, scenes/guided.css and
+    scenes/class.css) do not change the first paint. Most style the exercise view, which is not drawn on a first
+    load. The rest follow a class or a state the app sets once running (`body.view-exercise`, `body.tour-active`,
+    `#session-banner.visible`, the menu's `.is-open`, the mic and bleed notes). The loop tiers' rules read
+    `[hidden]` on tiers that are hidden in the markup (`#loop-tiers hidden`) until the app fills them. No other
+    selector can look ahead: only `:has()` matches on what comes later.
+  - Measured: the page cut before each of 14 points (the header's sections, door and Más; the hero's kicker, title,
+    sub-line, question, next step, tiers, other ways, steps, today; the account offer; the catalog), 500 ms apart,
+    at 390 px with and without reduced motion, and 8 of them at 320, 700 and 1280 px. The header's and the brand's
+    boxes and the hero's kicker and title were recorded every frame from the first they are shown in. The hero never
+    moves. The header changes only in the three cases below, all before anything under it is parsed. None is keyed
+    on a later element: each is the header's own row filling as its buttons arrive, and keying cannot move it.
+- Trade-offs and what is left:
+  - Cut between the brand and the sections (the two opening tags there, about 150 bytes), the phone's header is
+    drawn shorter until the first section arrives: 49 px at 390, where the mark then drops 6.9 px to the row's
+    centre, and 13 px at 320, where the mark is not drawn. Reserving the row's height would copy the sections'
+    padding into a number for each width band. The shift counts for about 0.00004 of layout shift.
+  - At 641 to 1099 px the header wraps to two rows, 116 px, once its utilities arrive, after one row of 60 px. The
+    wrap follows the buttons' words (the language, a signed-in name), so no height can be kept for it. This
+    predates this change.
+  - At 1280 px the brand's box narrows as the buttons beside it arrive (the title is left-aligned and its height
+    stays 46.3 px). After the app starts it narrows 3.3 px more, when the app writes the header's buttons.
+  - A rule written again on `:has(#btn-more)` is caught when it changes the header's height or the brand's box. One
+    that moves only the sections or the door is not, because those move by design as later buttons arrive (the row
+    ends flush right).
+- Shared paths: every rule of the studio's header (phone row, the laptop's Ayuda menu, the wide row); `tour.js`
+  reads Más's visibility, unchanged.
+- Simulated drift: a slower network or a cut at another point inside the header's actions gives the same frames
+  (the row is laid out from its first tag). A server that sends the page whole never cuts it.
 
 ## Proofs on main after #80 landed (2026-12-15)
 

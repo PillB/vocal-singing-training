@@ -5008,20 +5008,20 @@ a.btn-util {
   display: none;
 }
 @media (min-width: 641px) and (max-width: 1099px) {
-  .app-header:has(#btn-more) .header-help {
+  .app-header#studio-header .header-help {
     display: block;
     position: relative;
   }
-  .app-header:has(#btn-more) .header-help-toggle {
+  .app-header#studio-header .header-help-toggle {
     display: inline-flex;
   }
-  .app-header:has(#btn-more) .header-help-toggle[aria-expanded="true"] .header-more-caret {
+  .app-header#studio-header .header-help-toggle[aria-expanded="true"] .header-more-caret {
     transform: rotate(180deg);
   }
-  .app-header:has(#btn-more) .header-help-items {
+  .app-header#studio-header .header-help-items {
     display: none;
   }
-  .app-header:has(#btn-more) .header-help-items.is-open {
+  .app-header#studio-header .header-help-items.is-open {
     display: flex;
     position: absolute;
     top: calc(100% + 6px);
@@ -5037,7 +5037,7 @@ a.btn-util {
     background: var(--bg-elevated);
     box-shadow: var(--shadow);
   }
-  .app-header:has(#btn-more) .header-help-items.is-open .btn {
+  .app-header#studio-header .header-help-items.is-open .btn {
     justify-content: flex-start;
   }
 }
@@ -6163,12 +6163,15 @@ body.home-zero:not(.loop-on) #start-panel .start-sub {
    readers by the title it stands in for), the three sections and "Más ▾",
    which opens Pro, Cuenta, idioma and Tour as a menu. Same buttons, same
    handlers (js/app.js bindHeaderMenu). Wider screens and the exercise view
-   keep the full header, and so do the guide and privacy pages (no Más). */
+   keep the full header, and so do the guide and privacy pages (no Más).
+   Keyed on the header's own id, in its first tag (index.html), not on Más
+   (:has(#btn-more)): that button is parsed after the brand and the sections,
+   so a page that arrived in parts drew the wide header until it came. */
 .header-more {
   display: none;
 }
 @media (max-width: 640px) {
-  body .app-header:has(#btn-more) .header-inner {
+  body .app-header#studio-header .header-inner {
     position: relative;
     flex-direction: row;
     flex-wrap: nowrap;
@@ -6176,18 +6179,18 @@ body.home-zero:not(.loop-on) #start-panel .start-sub {
     gap: 0.4rem;
     padding: 0.375rem 0.6rem;
   }
-  body .app-header:has(#btn-more) .brand {
+  body .app-header#studio-header .brand {
     flex: 0 0 auto;
     gap: 0;
   }
-  body .app-header:has(#btn-more) .brand-mark {
+  body .app-header#studio-header .brand-mark {
     display: grid;
     width: 36px;
     height: 36px;
     border-radius: 10px;
     font-size: 1rem;
   }
-  body .app-header:has(#btn-more) .brand h1 {
+  body .app-header#studio-header .brand h1 {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -6195,38 +6198,38 @@ body.home-zero:not(.loop-on) #start-panel .start-sub {
     clip-path: inset(50%);
     white-space: nowrap;
   }
-  body .app-header:has(#btn-more) .header-actions {
+  body .app-header#studio-header .header-actions {
     flex: 1 1 auto;
     min-width: 0;
     flex-wrap: nowrap;
     justify-content: flex-end;
     gap: 0.3rem;
   }
-  body .app-header:has(#btn-more) .header-nav {
+  body .app-header#studio-header .header-nav {
     flex-wrap: nowrap;
     min-width: 0;
   }
-  body .app-header:has(#btn-more) .header-more {
+  body .app-header#studio-header .header-more {
     display: inline-flex;
     flex: 0 0 auto;
     gap: 0.3rem;
     min-width: var(--min-tap);
     font-weight: 650;
   }
-  body .app-header:has(#btn-more) .header-more[aria-expanded="true"] {
+  body .app-header#studio-header .header-more[aria-expanded="true"] {
     background: rgba(110, 180, 232, 0.2);
     box-shadow: inset 0 0 0 1px rgba(110, 180, 232, 0.5);
   }
-  body .app-header:has(#btn-more) .header-more[aria-expanded="true"] .header-more-caret {
+  body .app-header#studio-header .header-more[aria-expanded="true"] .header-more-caret {
     transform: rotate(180deg);
   }
   .header-more-caret {
     display: inline-block;
   }
-  body .app-header:has(#btn-more) .header-utils {
+  body .app-header#studio-header .header-utils {
     display: none;
   }
-  body .app-header:has(#btn-more) .header-utils.is-open {
+  body .app-header#studio-header .header-utils.is-open {
     display: flex;
     position: absolute;
     top: calc(100% + 4px);
@@ -6242,13 +6245,13 @@ body.home-zero:not(.loop-on) #start-panel .start-sub {
     background: var(--bg-elevated);
     box-shadow: var(--shadow);
   }
-  body .app-header:has(#btn-more) .header-utils.is-open .btn {
+  body .app-header#studio-header .header-utils.is-open .btn {
     justify-content: flex-start;
     width: 100%;
     padding-inline: 0.9rem;
     font-size: 0.9rem;
   }
-  body .app-header:has(#btn-more) .header-utils.is-open .header-utils-label {
+  body .app-header#studio-header .header-utils.is-open .header-utils-label {
     display: block;
     margin: 0.3rem 0.9rem 0;
     padding-top: 0.45rem;
@@ -6278,15 +6281,15 @@ body.home-zero:not(.loop-on) #start-panel .start-sub {
 }
 @media (max-width: 359px) {
   /* 320px: the row still fits, with tighter pills (text stays at 12px). */
-  body .app-header:has(#btn-more) .header-inner {
+  body .app-header#studio-header .header-inner {
     gap: 0.3rem;
     padding-inline: 0.45rem;
   }
-  body .app-header:has(#btn-more) .header-actions,
-  body .app-header:has(#btn-more) .header-nav {
+  body .app-header#studio-header .header-actions,
+  body .app-header#studio-header .header-nav {
     gap: 0.15rem;
   }
-  body .app-header:has(#btn-more) .header-actions .btn-sm {
+  body .app-header#studio-header .header-actions .btn-sm {
     padding-inline: 0.45rem;
     font-size: 0.75rem;
   }
@@ -8128,15 +8131,15 @@ body.view-exercise .highway-stage {
 @media (max-width: 420px) {
   /* The same selector the phone-header pass uses (specificity matters here: a
      bare `.header-actions .btn-sm` loses to
-     `body .app-header:has(#btn-more) .header-actions .btn-sm`
+     `body .app-header#studio-header .header-actions .btn-sm`
      however late it appears). */
-  body .app-header:has(#btn-more) .header-actions {
+  body .app-header#studio-header .header-actions {
     gap: 0.3rem;
   }
-  body .app-header:has(#btn-more) .header-actions .btn-sm {
+  body .app-header#studio-header .header-actions .btn-sm {
     padding-inline: 0.25rem;
   }
-  body .app-header:has(#btn-more) .header-nav {
+  body .app-header#studio-header .header-nav {
     flex: 1 1 auto;
     min-width: 0;
     gap: 0.1rem;
@@ -8146,10 +8149,10 @@ body.view-exercise .highway-stage {
     scrollbar-width: none;
     -webkit-overflow-scrolling: touch;
   }
-  body .app-header:has(#btn-more) .header-nav::-webkit-scrollbar {
+  body .app-header#studio-header .header-nav::-webkit-scrollbar {
     display: none;
   }
-  body .app-header:has(#btn-more) .header-nav .nav-link {
+  body .app-header#studio-header .header-nav .nav-link {
     padding-inline: 0.3rem;
     flex: 0 0 auto;
   }
@@ -8244,17 +8247,17 @@ body.view-exercise .highway-stage {
 @media (max-width: 640px) {
   /* On a phone the row has no room for a name of any length, so the initial
      stands for it; the accessible name still starts with the name. */
-  body .app-header:has(#btn-more) .header-door.is-signed-in {
+  body .app-header#studio-header .header-door.is-signed-in {
     justify-content: center;
     min-width: var(--min-tap);
     padding-inline: 0;
   }
   /* "Plan" is the shortest word on the row; with the row's tight padding it
      drew 41px wide, under the 44px floor. */
-  body .app-header:has(#btn-more) .header-nav .nav-link {
+  body .app-header#studio-header .header-nav .nav-link {
     min-width: var(--min-tap);
   }
-  body .app-header:has(#btn-more) .header-door.is-signed-in .door-name {
+  body .app-header#studio-header .header-door.is-signed-in .door-name {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -8272,7 +8275,7 @@ body.view-exercise .highway-stage {
      readers: display: none took the page's only h1 out of the accessibility
      tree too (QA-04), so the brand is hidden visually, not removed, and only
      the mark, which would read the same name twice, is dropped. */
-  body .app-header:has(#btn-more) .brand {
+  body .app-header#studio-header .brand {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -8280,7 +8283,7 @@ body.view-exercise .highway-stage {
     clip-path: inset(50%);
     white-space: nowrap;
   }
-  body .app-header:has(#btn-more) .brand-mark {
+  body .app-header#studio-header .brand-mark {
     display: none;
   }
 }
@@ -8335,15 +8338,15 @@ body.view-exercise .highway-stage {
      the name wraps onto a second line beside the mark. */
   /* Scoped to the studio's own header: admin, guide and privacy pages share
      the .brand markup but not this row. */
-  body .app-header:has(#header-nav) .header-inner {
+  body .app-header#studio-header .header-inner {
     flex-wrap: nowrap;
   }
-  body .app-header:has(#header-nav) .brand {
+  body .app-header#studio-header .brand {
     flex: 1 1 0;
     min-width: 0;
     container-type: inline-size;
   }
-  body .app-header:has(#header-nav) .header-actions {
+  body .app-header#studio-header .header-actions {
     /* CSS zoom does not change viewport media queries. Allow the utility
        group to wrap inside the available row rather than pushing Help out. */
     flex: 0 1 auto;
@@ -8351,7 +8354,7 @@ body.view-exercise .highway-stage {
   }
 }
 @container (max-width: 20rem) {
-  .app-header:has(#header-nav) .brand p {
+  .app-header#studio-header .brand p {
     display: none;
   }
 }

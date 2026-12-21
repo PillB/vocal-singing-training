@@ -536,6 +536,55 @@
     return false;
   }
   /**
+   * Seconds of a stall before frame p (frames more than S.FRAME_MAX_SEC
+   * apart) with a pitch on a frame at either end, less what captureFeed
+   * counted for it (S.FRAME_MAX_SEC, when frame p has a pitch). A stall
+   * between two silent frames, before or after the singing, hid nothing.
+   */
+  function stallSec(s, p) {
+    const gap = s[p].t - s[p - 1].t;
+    const after = finite(s[p].midi);
+    if (!(gap > S.FRAME_MAX_SEC) || !(after || finite(s[p - 1].midi))) return 0;
+    return gap - (after ? S.FRAME_MAX_SEC : 0);
+  }
+  /**
+   * The stretch frame p stands for when the note runs through it (bridged):
+   * a lone frame with no pitch between two with one, a detector dropout (two
+   * on the leaps of a phrase sung whole, CI run 50725429533), or a break
+   * within one pitch. At 5 frames a second a dropout is 0.2 s the capture
+   * did not count; at 60, 17 ms. A breath between two notes is not bridged.
+   * A stall is stallSec's.
+   */
+  function dropSec(s, p) {
+    if (!bridged(s, p) || s[p].t - s[p - 1].t > S.FRAME_MAX_SEC) return 0;
+    return S.stepSec(s[p - 1].t, s[p].t);
+  }
+  /**
+   * Seconds the capture's frames may have missed while the learner sang,
+   * which captureFeed could not count: its stalls (stallSec) and its lone
+   * dropouts and breaks within a note (dropSec).
+   */
+  function unseenSec(cap) {
+    const s = (cap && cap.samples) || [];
+    let sec = 0;
+    for (let p = 1; p < s.length; p++) sec += stallSec(s, p) + dropSec(s, p);
+    return sec;
+  }
+  /**
+   * Whether a take heard too little (captureVerdict "unheard") may have been
+   * sung whole: its frames too far apart to tell notes apart (resolvable),
+   * or what they may have missed (unseenSec) enough to have held the rest of
+   * the quarter second a note. At about 5 frames a second a level-3 phrase
+   * sung whole, a little fast, with two lone dropouts on its leaps was
+   * counted 1.49 s of the 1.5 s needed (CI runs 50713320991, 50725429533);
+   * one 0.8 s stall in it, 1.35 s. The learner sang, and "I didn't hear
+   * enough" would have them sing louder.
+   */
+  function slowUnheard(cap, dur) {
+    if (!cap || !(cap.sound > 0)) return false;
+    return !resolvable(cap, dur) || cap.sound + unseenSec(cap) >= cap.need;
+  }
+  /**
    * A turn's result from its capture's verdict: judged on "score", unless
    * its frames could not tell the phrase's notes apart (resolvable), or the
    * take came out a note short (or more) where a note may have been lost
@@ -547,11 +596,11 @@
    * note short is not judged wherever a note could have been lost, stray or
    * not: the missing note may have been the wrong one, and vibrato sampled
    * that sparsely can read a wrong step as a right one (the pass rests on
-   * 4 of 5 steps). A take not heard whole on frames too far apart says so
-   * too (`slow`); silence does not.
+   * 4 of 5 steps). A take heard too little where the frames may have lost
+   * the rest says so too (`slow`, slowUnheard); silence does not.
    */
   function takeResult(target, cap, verdict, dur) {
-    if (verdict !== "score") return notJudged(target, !!cap && cap.sound > 0 && !resolvable(cap, dur));
+    if (verdict !== "score") return notJudged(target, slowUnheard(cap, dur));
     if (!resolvable(cap, dur)) return notJudged(target, true);
     const r = judge(target, cap.samples);
     if (r.sung.length >= (target || []).length) return r;
@@ -663,6 +712,7 @@
     judge,
     resolvable,
     holeIn,
+    unseenSec,
     takeResult,
     intervalMarks,
     keyShift,

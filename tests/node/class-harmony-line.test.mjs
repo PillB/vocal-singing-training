@@ -27,11 +27,13 @@
 // lesson's steady wrong singers keep their 60-frame verdict and its near
 // misses never pass at 5–8; a vibrato centred off the note is never in tune
 // on an even clock and at most 1 % of notes on a jittered one (a vibrato at
-// the frame rate itself is a stated blind spot); a wide vibrato centred on
-// the note is not judged rather than called off; a glide onto the note is
-// judged; no verdict rests on one frame; a frame out of order changes
-// nothing; a wide vibrato keeps its median at 16 frames a second; and under
-// 4 frames a second the take is not judged.
+// the frame rate itself is a stated blind spot), and about 10 frames a
+// second it is judged on most takes and told its side on two thirds of its
+// notes over every phase (one take alone can be none); a wide vibrato
+// centred on the note is not judged rather than called off; a glide onto
+// the note is judged; no verdict rests on one frame; a frame out of order
+// changes nothing; a wide vibrato keeps its median at 16 frames a second;
+// and under 4 frames a second the take is not judged.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -725,6 +727,54 @@ test("a busy phone (5–7 frames a second): a vibrato centred off the note is ne
         // Precondition: the frames really read it in tune three in a row somewhere (in 3 to 217 of the 1,000 windows)
         assert.ok(runs >= 3, `${name}: only ${runs} windows with three frames in tune in a row`);
         assert.ok(ok <= 0.01 * notes, `${name}: ${ok} of ${notes} notes in tune on the jittered clocks`);
+      }
+    }
+});
+
+/*
+ * About 10 frames a second (the browser's "10" is 9.6) the swing rule is on or
+ * off with each take's jitter, and a vibrato centred off the note is read by
+ * a median of two frames: which notes read "off ↑" and which "in tune, too
+ * briefly" depends on where the frames fall in its cycle. On one take it can
+ * be none of 8 told "↑" (a 5 Hz vibrato read 10 times a second, every frame on
+ * the same two points of its cycle), so a take's count is no test; the share
+ * over every phase and the jittered clocks is (CI runs 50721100676 and
+ * 50721181912: the browser test that wanted 6 of 8 off was red on 4 of 100
+ * takes, before and after the change it was first blamed on).
+ */
+test("about 10 frames a second (9–11): a vibrato centred 45–50 cents off the note is judged on most takes, never called the other way, never in tune on an even clock, and told its side on two thirds of its notes or more", () => {
+  for (const [off, depth] of [[0.5, 0.3], [-0.5, 0.3], [0.45, 0.2]])
+    for (const hz of [5, 5.5, 6]) {
+      const pickOf = vibrato(off, depth, hz);
+      for (const fps of [9, 9.6, 10, 11]) {
+        const name = `${off * 100}±${depth * 100} cents at ${hz} Hz, ${fps} a second`;
+        let takes = 0;
+        let judged = 0;
+        let notes = 0;
+        let told = 0;
+        let ok = 0;
+        let shaken = 0;
+        for (const { ph, times, at, exact } of clocks(fps)) {
+          const r = takeTimes(ph, times, pickOf(ph));
+          const arrows = r.notes.map((n) => n.dir);
+          assert.ok(!arrows.includes(-Math.sign(off)), `${name}, ${at}: the other way on ${r.notes.map((n) => `${n.verdict} ${n.cents} c`)}`);
+          takes += 1;
+          if (r.outcome !== "scored") continue;
+          judged += 1;
+          notes += r.n;
+          told += r.notes.filter((n) => n.verdict === "miss" && n.dir === Math.sign(off)).length;
+          if (exact) assert.equal(r.ok, 0, `${name}, ${at}: in tune on ${r.notes.map((n) => n.verdict)}`);
+          else {
+            ok += r.ok;
+            shaken += r.n;
+          }
+        }
+        // Wrong (the swing rule on a take with no note in tune): not judged; 87 % and more of the takes are
+        assert.ok(judged >= 0.8 * takes, `${name}: judged ${judged} of ${takes} takes`);
+        assert.ok(ok <= 0.01 * shaken, `${name}: ${ok} of ${shaken} notes in tune on the jittered clocks`);
+        // Wrong ("short" for a note whose centre is off, with little credited off it between sparse frames): told
+        // its side on 31 % of notes; the lesson tells 71 % and more
+        assert.ok(told >= (2 / 3) * notes, `${name}: told its side on ${told} of ${notes} notes`);
       }
     }
 });

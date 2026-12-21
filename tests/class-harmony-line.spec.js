@@ -47,7 +47,11 @@
  *   Stop says why nothing was measured and writes nothing;
  * - at 10 frames a second (9.6 in the browser, the swing rule on) a singer
  *   50 cents sharp with a natural vibrato is judged and told "↑", where the
- *   rule withheld every such take ("I didn't hear enough").
+ *   rule withheld every such take ("I didn't hear enough"): each note is off
+ *   or briefly in tune, each one off listed with "↑" exactly when its frames'
+ *   centre sits above the band (wrong: no arrows). How many of the 8 are off
+ *   depends on where the frames fall in the vibrato, 4 to 8 on CI, so the
+ *   share is pinned over every phase in the Node test, not on one take.
  * Screenshots of each step go to qa/screenshots/class-harmony-line-*.png.
  */
 const { test, expect } = require("@playwright/test");
@@ -151,21 +155,22 @@ function watchFrames(page) {
 }
 
 /**
- * Whether each note of the first scored phrase was read: no gap between two
- * frames longer than the mode's own stall (VTClassScoring.FRAME_MAX_SEC)
- * touches its window. A page that stalls (CI run 50569910008: no frame for
- * 2.8 s over notes 6–8) sends no frame for a note, and the lesson says it did
- * not hear it ("Sin oírte"): such a note tests nothing about a slip.
+ * Whether each note of the first scored phrase (with `last`, of the take
+ * judged last) was read: no gap between two frames longer than the mode's
+ * own stall (VTClassScoring.FRAME_MAX_SEC) touches its window. A page that
+ * stalls (CI run 50569910008: no frame for 2.8 s over notes 6–8) sends no
+ * frame for a note, and the lesson says it did not hear it ("Sin oírte"):
+ * such a note tests nothing about a slip, or about a note sung off.
  */
-function notesRead(page) {
-  return page.evaluate(() => {
+function notesRead(page, last = false) {
+  return page.evaluate((last) => {
     const rec = window.__hlRead;
-    const take = rec.judged.find((j) => j.outcome === "scored");
+    const take = last ? rec.judged[rec.judged.length - 1] : rec.judged.find((j) => j.outcome === "scored");
     const max = window.VTClassScoring.FRAME_MAX_SEC;
     const stalls = rec.tc.flatMap((t, i) => (i > 0 && t - rec.tc[i - 1] > max ? [[rec.tc[i - 1], t]] : []));
     const read = take ? take.wins.map(([a, b]) => !stalls.some(([p, q]) => p < b && q > a)) : [];
     return { read, stalls: stalls.map(([p, q]) => [Number(p.toFixed(2)), Number(q.toFixed(2))]) };
-  });
+  }, last);
 }
 
 /** Wait until `pred` (a self-contained page function over window.__hlSnap()) holds. */
@@ -736,34 +741,66 @@ test.describe("harmony line lesson (s33)", () => {
   test("at 10 frames a second, a singer 50 cents sharp with a natural vibrato is judged and told it is sharp, not withheld", async ({ page }) => {
     await open(page, { lang: "es", viewport: { width: 1280, height: 800 }, fps: 10 });
     await playVoice(page, "hlOffVib");
+    await until(page, () => window.__hlSnap().live, 8000);
+    await watchFrames(page);
+    // The take on screen, its verdicts and the cents it kept for each note, read at once
     const read = () =>
       page.evaluate(() => {
         const s = window.VTApp.getState().modeInstance.state;
-        return { perStep: s.s3.take.sec / s.s3.take.steps, cents: [].concat(...s.s3.take.acc.map((a) => a.cents)) };
+        return { snap: window.__hlSnap(), perStep: s.s3.take.sec / s.s3.take.steps, kept: s.s3.take.acc.map((a) => a.cents.slice()) };
       });
-    let { r: res } = await firstSolo(page);
+    await firstSolo(page);
     let st = await read();
-    // A note the frames read in tune withholds the take by design (about 1 in 100 at 10 a second): the next take is the test
-    if (res.last.outcome !== "scored" && res.last.ok > 0) {
+    // The take's centre read from the frames it kept, to the cent as the lesson rounds it (keepCents(), noteResult())
+    const centre = (xs) => {
+      const b = [...xs].sort((x, y) => x - y);
+      const m = b.length >> 1;
+      return b.length ? Math.round(b.length % 2 ? b[m] : (b[m - 1] + b[m]) / 2) : null;
+    };
+    // By design the swing rule may withhold a take that judging could add a note in tune to (withheld()): one with
+    // a note read in tune (about 1 in 100 at 10 a second), or one the frames read inside the band overall. Which
+    // takes those are depends on where the frames fall in the vibrato (tests/node/class-harmony-line.test.mjs
+    // runs every phase); the next take is the test
+    if (st.snap.last.ok > 0 || !(centre([].concat(...st.kept)) > 40)) {
       await until(page, () => window.__hlSnap().phase !== "result", 12000);
       await until(page, () => window.__hlSnap().phase === "result", 30000);
-      res = await lesson(page);
       st = await read();
     }
-    // Preconditions: the swing rule ran (on average over 0.1 s between frames), and the frames read the voice
-    // inside the band and out of it
+    const res = st.snap;
+    const all = [].concat(...st.kept);
+    const mid = st.kept.map(centre);
+    // A note a page stall sent no frame for is left out (notesRead()); a page that read under half the phrase fails
+    const { read: heard, stalls } = await notesRead(page, true);
+    const tested = heard.flatMap((ok, i) => (ok ? [i] : []));
+    expect(tested.length, `notes read: ${heard}, stalls ${JSON.stringify(stalls)}`).toBeGreaterThanOrEqual(4);
+    // Preconditions: the swing rule ran (on average over 0.1 s between frames); the frames read the voice inside
+    // the band and out of it; and sharp overall and on every note, so the take is off on one side (offOneSide())
     expect(st.perStep, `seconds per frame ${st.perStep}`).toBeGreaterThan(0.1);
-    const inBand = st.cents.filter((c) => Math.abs(c) <= 40).length;
-    expect(inBand, `cents read: ${st.cents}`).toBeGreaterThanOrEqual(2);
-    expect(st.cents.length - inBand, `cents read: ${st.cents}`).toBeGreaterThanOrEqual(2);
+    const inBand = all.filter((c) => Math.abs(c) <= 40).length;
+    expect(inBand, `cents read: ${all}`).toBeGreaterThanOrEqual(2);
+    expect(all.length - inBand, `cents read: ${all}`).toBeGreaterThanOrEqual(2);
+    expect(centre(all), `cents read: ${all}`).toBeGreaterThan(40);
+    expect(tested.filter((i) => !(mid[i] > 0)), `each note's centre: ${mid}`).toEqual([]);
     // Wrong (the swing rule on a take with no note in tune): "unheard", "No te oí lo bastante", never '↑'
-    expect(res.last.outcome, `${res.last.outcome}: ${res.last.verdicts}`).toBe("scored");
-    expect(res.last.ok).toBe(0);
-    expect(res.last.verdicts.filter((v) => v === "miss").length, `verdicts: ${res.last.verdicts}`).toBeGreaterThanOrEqual(6);
-    // The row lists each note off with its arrow: "Desafinadas (↑ alta, ↓ baja): 1↑, 2↑, …"
-    const off = res.facts.find((f) => f.startsWith("Desafinadas (↑ alta, ↓ baja): ")) || "";
-    expect((off.match(/\d↑/g) || []).length, `facts: ${res.facts.join(" | ")}`).toBeGreaterThanOrEqual(6);
-    expect(off).not.toMatch(/\d↓/);
+    const verdicts = `verdicts: ${res.last.verdicts}; each note's centre: ${mid}`;
+    expect(res.last.outcome, verdicts).toBe("scored");
+    expect(res.last.ok, verdicts).toBe(0);
+    // Each note sung is off, or on its note too briefly where its frames rested in the band: never in tune, quiet
+    // or the melody. How many of each depends on the frames' phase (4 to 8 off on CI); the rate is pinned on every
+    // phase in tests/node/class-harmony-line.test.mjs
+    expect(tested.filter((i) => !["miss", "short"].includes(res.last.verdicts[i])), verdicts).toEqual([]);
+    // The rows: each note off listed with '↑' exactly when its frames' centre sits above the band (a note in tune
+    // is never called high), none with '↓'; and the notes briefly in tune in their own row
+    const row = (head) => (res.facts.find((f) => f.startsWith(head)) || "").slice(head.length);
+    const off = row("Desafinadas (↑ alta, ↓ baja): ").match(/\d+[↑↓]?/g) || [];
+    const brief = (row("Afinadas, pero por poco tiempo: ").match(/\d+/g) || []).map(Number);
+    const listed = (i) => off.find((x) => parseInt(x, 10) === i + 1);
+    const was = (v) => tested.filter((i) => res.last.verdicts[i] === v);
+    expect(tested.filter((i) => listed(i) !== undefined).map(listed), `facts: ${res.facts.join(" | ")}; ${verdicts}`).toEqual(
+      was("miss").map((i) => `${i + 1}${mid[i] > 40 ? "↑" : ""}`)
+    );
+    expect(brief.filter((n) => tested.includes(n - 1)), `facts: ${res.facts.join(" | ")}`).toEqual(was("short").map((i) => i + 1));
+    expect(off.filter((x) => x.endsWith("↑")).length, `facts: ${res.facts.join(" | ")}`).toBeGreaterThanOrEqual(1);
   });
 
   test("at 5 frames a second, step 1 left after about a second has measured the speaker: in step 3 its melody is the speaker, not a slip", async ({ page }) => {

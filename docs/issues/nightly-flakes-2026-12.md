@@ -1519,6 +1519,133 @@ The perf-budget job of the gate on main 7423448d failed at 3,526 ms against the 
   - A piece renamed in `js/voice-type.js` fails the build by name (VK3).
   - A slower runner pool: the gate reads red with "slower than the hosts Lighthouse sets 4x for", and section 32's fit
     says how much of it is the machine.
+- #150 merged as main 9c04b1eb (gate run 50651791361, attempt 2: one job re-run after a slow package mirror stopped
+  it before any test ran).
+
+### 33. Two frame-rate lesson tests red on main's first run after #150 (2026-12-21)
+
+Main's first run after #150 (run 50713320991, 9c04b1eb) failed two browser tests. Both passed on their one re-run,
+and main went green (76 jobs).
+
+- browser (6): tests/class-melody-memory.spec.js:478, "at 5 frames a second (a busy phone), a level-3 phrase sung
+  back right but faster than the demo is never a miss". The take was `{"outcome":"unheard","slow":false,"n":6,
+  "kept":1,"voiced":7,"span":1.65}`: not judged, and not marked as the device's fault.
+- browser (5): tests/class-harmony-line.spec.js:736, "at 10 frames a second, a singer 50 cents sharp with a natural
+  vibrato is judged and told it is sharp". Verdicts miss,miss,short,miss,short,short,miss,miss: 5 off, and the test
+  wanted 6 or more.
+
+- Was it #150? No, for either.
+  - #150 adds no work per frame. The guides and the finder's code run once, when the runtime loads, before an
+    exercise opens. The traces show no gap between screencast frames over 400 ms.
+  - Flake repeat on CI, 50 runs of each test, 4 workers. After #150 (8d5addf9, run 50721100676): harmony 47 of 50,
+    melody 50 of 50. Before #150 (838d1d2d, main 7423448d's app tree, run 50721181912): harmony 49 of 50, melody
+    50 of 50.
+  - Harmony: Fisher's exact p = 0.62; after minus before +4 points, Newcombe 95 % −5.4 to +14.3. Red without #150
+    too: 4 of 100 pooled, Wilson 95 % 1.6 to 9.8 %. More repeats would not settle a difference of a few points, and
+    the fix below removes the question.
+  - Melody: 0 of 100 (Wilson upper bound 3.7 %). Not #150; the cause is below.
+
+- Harmony, root cause (the test). About 10 frames a second each note is read by a median of about two frames. A
+  note is "off" when that median sits outside the ±40-cent band, or "in tune, too briefly" (`short`, by design)
+  when its frames rested in the band for 125 ms. Which notes are which depends on where the frames fall in the
+  vibrato and on the clock's jitter. Simulated with the lesson's own code (50 cents sharp ±30, 5.5 Hz, 9.6 frames a
+  second): 5 or fewer off of 8 on 0 % of takes on an even clock, 1.5 % at ±10 % jitter, 8 % at ±20 %, 14 % at
+  ±30 %. CI's 4 % sits near ±15 %. On some phases (a 5 Hz vibrato read 10 times a second) a take can have none off.
+  "6 of 8 off" was a claim about one take of a count that depends on the phase.
+- Harmony, fix (tests only; the lesson is unchanged):
+  - The browser test asserts what holds at every phase, from the cents the take kept for each note: judged, no note
+    in tune, every note off or briefly in tune (never quiet or the melody); the "Desafinadas" row lists each note off
+    with "↑" exactly when its frames' centre is above the band, and none with "↓"; the "por poco tiempo" row lists
+    the short ones; at least one "↑". New preconditions: the frames read the take sharp overall and on every note,
+    the condition under which the lesson must judge it (`offOneSide`). A take the lesson may withhold by design (a
+    note read in tune, or frames reading the take in the band overall) is followed by the next take, as one with a
+    note in tune already was. A note a page stall sent no frame for is left out (`notesRead`, section 31, now able
+    to read the last take), and fewer than 4 notes read fails.
+  - Simulated false reds of the new rules (20,000 takes each, with the retry; the old precondition on the frame
+    rate aside): 0 at ±10 % and ±20 % jitter, 8 at ±30 %. The old rule: 1.5 %, 8 % and 14 %.
+  - The share moves to Node, on seeded clocks (tests/node/class-harmony-line.test.mjs, "about 10 frames a second
+    (9–11)…"): vibratos 50 cents sharp ±30, 50 flat ±30 and 45 sharp ±20, at 5, 5.5 and 6 Hz, at 9, 9.6, 10 and
+    11 frames a second, eight phases on an even clock and four jittered clocks each (4,320 takes). Never the other
+    arrow; never in tune on an even clock, and at most 1 % of notes on the jittered ones (0.6 % at most); judged on
+    80 % of takes or more (87 % at the least); told its side on two thirds of the notes or more (71 % at the least).
+- Melody, hypothesis 1, falsified as CI's cause: a stall. Each frame counts at most 0.25 s (`FRAME_MAX_SEC`), so
+  one 0.8 s stall in a phrase sung whole at 5 frames a second leaves it counted about 1.35 s of the 1.5 s needed;
+  the capture times out "unheard", and since the frames' median gap was under half a note (`resolvable`), the take
+  was not marked `slow`. Reproduced in Node with the lesson's code (one stall of 0.3 to 1 s in the singing, 0.2 to
+  0.22 s a frame, 20 phases: 4,322 of 15,840 takes "unheard" without `slow`), and fixed in 49f7a23c. But that
+  head's Flake repeat (run 50725429533) was red on 2 of 50, and the new failure message carried the frames: no
+  stall (unseen 0), frames 0.21 s apart throughout. The audit thread read the same frames the same way.
+- Melody, root cause (the lesson). The frames: `[0.43, 60.1], [0.65, null], [0.87, 53.1] … [1.71, 57.1], [1.93,
+  null], [2.15, 50]`. One frame with no pitch on each of two leaps, inside a phrase sung whole a fifth faster than
+  the demo (1.89 s). Each such frame costs its 0.21 s of counted sound at 5 frames a second (17 ms at 60), so 7
+  frames with a pitch counted 1.48 and 1.49 s of the 1.5 s needed: "unheard", not `slow`, and the learner heard
+  "No te oí lo bastante". The segmenter already bridges exactly that frame (`bridged`, MM44); the count did not.
+  Reproduced in Node: a hand-made singer whose notes are voiced 85 % of the way, at 4.5 to 6 frames a second, was
+  "unheard" without `slow` on 455 of 1,800 takes; none at 30 or 60 frames a second. CI's two takes, fed back as
+  recorded, give CI's result.
+- Melody, fix (the lesson, `slowUnheard`): a take heard too little is `slow` when its frames were too far apart (as
+  before), or when the seconds counted plus what the frames may have missed (`unseenSec`) reach a quarter second a
+  note. Missed: each stall with a pitch on a frame at either end, less what was counted (`stallSec`); and each
+  frame the segmenter bridges, for the stretch it stands for (`dropSec`). The learner hears the device's cue ("El
+  dispositivo iba demasiado lento…"). Neither result counts, so the level is unchanged; only the words change.
+  After: 0 of 1,800 dropout takes and 0 of 15,840 stall takes "unheard" without `slow`; CI's two takes `slow`.
+  docs/65 section 16 says so. The browser test's assertion is unchanged; its message carries the take's frames and
+  the seconds counted, needed and unseen.
+- Melody, a learner who sang only part of the phrase (asked by the audit thread), at 4.75 to 6 frames a second,
+  150 takes a case, main against this fix:
+  - 2, 3 or 4 notes of 6 at 0.7 of the demo's pace: "not heard" on every take, before and after.
+  - 4 notes at the demo's pace, voiced 85 % (1.53 s sung, judged a miss at 60 frames a second): 61 takes "not
+    heard" before, "too slow" after; the rest a miss, as before.
+  - 5 notes at 0.7 of the pace, voiced 85 % (1.34 s sung, "not heard" at 60): 119 "not heard" before, 65 after,
+    and 54 "too slow". There the frames cannot tell 1.34 s from 1.6 s.
+  - At 30 and 60 frames a second nothing changes: a breath between notes is not bridged.
+- Tests:
+  - Node, melody: "a take heard too little because the frames missed part of the singing…": CI's two takes as
+    recorded (preconditions: counted too little, frames close enough to tell the notes apart), `slow`; the
+    hand-made singer with dropouts at 4.75 and 5 frames a second on ten phases, never "not heard" (precondition:
+    some takes do time out); a quick phrase with a stall from 1.1 to 1.9 s at 60 and at 5, `slow`. Controls: with
+    no stall the take is heard enough to judge; at 60 frames a second a singer with a breath between notes who sang
+    1.3 s, "not heard"; two notes and a 0.5 s stall in them, two notes and a 1.6 s stall in the silence after, and
+    silence with the stall, none `slow`.
+  - Mutants, all killed by the new tests (HL59 and MM46 to MM49 by them alone): HL59 ("off" with no evidence ignores
+    the band; Node, harmony), HLB22 (the off row drops its arrows; browser, 2 of 2), MM46 (nothing missed is
+    looked for), MM47 (anything missed is "too slow"), MM48 (a stall between silent frames counts), MM49 (a dropout
+    counts as silence: CI's takes), MM50 (every frame with no pitch counts: the breath and the silence after). HLB19 is still killed by the rewritten browser test (4 of 4).
+    MM35 is re-anchored on the new line and killed by both "too slow" tests.
+  - Node suite 1,997 of 1,997; both lesson specs 39 of 39 in the browser (melody 22 of 22 after the second fix, its
+    quick test 12 of 12 alone); the vibrato test 8 of 8 alone; lint and the complexity gate pass.
+  - Flake repeat at 49f7a23c (the stall fix alone), run 50725429533: harmony 50 of 50 (Wilson 95 % lower bound
+    92.9 %); melody 48 of 50, the two reds the dropouts above.
+- Rejected:
+  - Lowering the harmony count to 4 or 5: still a claim about one take, and some phases give none.
+  - A drift-free frame clock in `useFrameRate`: it removes the drift, not the runner's timer jitter, which drives
+    the count; and the test's own precondition needs the browser's 9.6, not 10.
+  - Copying the lesson's per-note credit (time in the band against time off) into the browser test: it would copy
+    the code under test.
+  - For melody, crediting a bridged frame or a stall into the count itself (`captureFeed`), or letting "need" allow a
+    frame: the take would then be judged, pass or miss, on frames that could not tell, and a miss drops the level of
+    a learner who may have sung it right; crediting a dropout also needs the frame after it, which the count, made
+    frame by frame, does not have. Here only the words change. Retrying the take: the take the learner sees is the
+    first.
+- Trade-offs:
+  - The browser test no longer checks how many of 8 are off. Node checks the share on the lesson's code, not on
+    the page's frame path; in the browser, a page-path defect that made every note "short" would still fail on "at
+    least one ↑".
+  - A learner on a slow phone who sang only part of a phrase may hear that the device was slow, where the frames
+    cannot tell (above: 54 of 150 takes of 5 notes sung short). The take counts in neither case, and of the two
+    wrong words "too slow, close other apps" costs a retry, while "I didn't hear enough" tells a learner who sang to
+    sing louder. The lesson's own sound (an AudioWorklet reading pitch on the audio thread, as MDN describes for
+    processing that must not wait on the page) would remove the guess; that is a larger change than this fix.
+  - Seen, and left for the lesson's review (docs/65): about 10 frames a second, a note whose frames' centre reads
+    41 to 77 cents sharp can still be "in tune, too briefly" when two frames in a row rested in the band (simulated:
+    6 of 2,554 short notes at ±10 % jitter, 994 of 5,343 at ±30 %). Changing that changes what the learner reads.
+- Shared paths: `notesRead` (the slip test keeps its first scored take); the melody capture's verdict for every
+  take heard too little; the `slow` flag feeds only the cue.
+- Simulated drift:
+  - A runner with more jitter: more notes "short", and the browser test still holds; the share stays pinned in Node.
+  - A longer or second stall in a melody take: more unseen seconds, still `slow`; a stall in silence: nothing.
+  - A change to the "short" rule or to `unproven` that turns sharp notes "short" fails the Node share (HL59), not
+    a browser test on one take.
 
 ## Proofs on main after #80 landed (2026-12-15)
 

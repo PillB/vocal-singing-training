@@ -70,7 +70,9 @@ export const NODE = [
   ["HL55 a note with nothing heard off it is called off: one glitch frame among three in tune makes its note 'off' at 5 frames a second", FILE, "const verdict = v === \"miss\" && unproven(a, c) ? \"short\" : v;", "const verdict = v;", NODE_TEST],
   ["HL56 two frames heard as 'other' are one sound whatever their pitches: a glitch and the next note's first frame make 0.2 s off pitch", FILE, "    return kind !== \"other\" || Math.abs(q.midi - p.midi) <= (2 * CFG.tolCents) / 100;", "    return true;", NODE_TEST],
   ["HL57 Stop says 'only step 3 counts' when every take was too sparse to judge, as if the learner never sang alone", FILE, "    if (t && !t.scored && t.sparse) return SPARSE_NONE;\n", "", NODE_TEST],
-  ["HL58 a take too sparse to judge is not noted, so Stop cannot say why nothing was measured", FILE, "    if (r && r.why === \"sparse\") out.sparse += 1;\n", "", NODE_TEST]
+  ["HL58 a take too sparse to judge is not noted, so Stop cannot say why nothing was measured", FILE, "    if (r && r.why === \"sparse\") out.sparse += 1;\n", "", NODE_TEST],
+  // A sharp vibrato read about 10 times a second (CI runs 50721100676 and 50721181912): the share told its side, over every phase
+  ["HL59 'off' without evidence ignores the band: a note whose centre is 50 cents sharp, with little credited off it between sparse frames, is 'in tune, too briefly', not '↑'", FILE, "return c != null && inBand(c) && a.other + a.up + a.down + a.melody < CFG.minHold / 2;", "return c != null && a.other + a.up + a.down + a.melody < CFG.minHold / 2;", NODE_TEST]
 ];
 
 export const BROWSER = [
@@ -95,5 +97,6 @@ export const BROWSER = [
   ["HLB19 the swing rule withholds a take sung sharp throughout: at 10 frames a second a singer 50 cents sharp with a vibrato is 'not heard', never told '↑'", FILE, "swings(take, ok) && (ok > 0 || !offOneSide(take, notes))", "swings(take, ok)", SPEC, "told it is sharp"],
   // The slip test leaves out notes a page stall kept from being read (CI run 50569910008); these two keep it red on a lesson that misses the slips
   ["HLB20 joining the melody is never told apart in the browser: every slip reads as off pitch", FILE, "if (a.melody >= CFG.minHold) return \"melody\";", "", SPEC, "joins the melody alone"],
-  ["HLB21 the lesson stops listening after the fifth note: with no page stall the last three read 'not heard', CI's result without its cause", FILE, "if (k < 0 || dt <= 0) return k;", "if (k < 0 || k > 4 || dt <= 0) return k;", SPEC, "joins the melody alone"]
+  ["HLB21 the lesson stops listening after the fifth note: with no page stall the last three read 'not heard', CI's result without its cause", FILE, "if (k < 0 || dt <= 0) return k;", "if (k < 0 || k > 4 || dt <= 0) return k;", SPEC, "joins the melody alone"],
+  ["HLB22 the off row drops its arrows: a singer 50 cents sharp reads 'Desafinadas: 1, 2, 3…' and never '↑'", FILE, ".map((n) => `${n.i + 1}${n.dir > 0 ? \"↑\" : n.dir < 0 ? \"↓\" : \"\"}`);", ".map((n) => `${n.i + 1}`);", SPEC, "told it is sharp"]
 ];

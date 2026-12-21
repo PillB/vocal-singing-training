@@ -836,14 +836,43 @@ test("a take heard too little on frames too far apart says the device was too sl
   assert.deepEqual([little.v, little.r.outcome, !!little.r.slow], ["unheard", "unheard", false]);
 });
 
-test("a take heard too little because a stall hid part of the singing says the device was too slow; a stall that could not have held the rest, or one in the silence, does not", () => {
-  // A learner who sings a level-3 phrase right but faster than the demo (0.315 s a note, 1.89 s in all) and a page
-  // that sends no frame for 0.8 s in the middle of it: each frame counts 0.25 s at most, so the take counts about
-  // 1.35 s of the 1.5 s needed and times out "unheard" (CI run 50713320991, at 5 frames a second). Wrong (before):
-  // the frames' median gap could tell the notes apart, so not "slow": "I didn't hear enough", and the learner sings
-  // louder. Both at 60 frames a second and at 5
+/**
+ * Two takes from CI (run 50725429533, tests/class-melody-memory.spec.js, the quick phrase at 5 frames a second), as
+ * the page recorded them up to its last pitch: [s after the turn opened, MIDI or null]; the silence after it, to the
+ * capture's 8.4 s time-out, as frames 0.21 s apart, as recorded. A level-3 phrase sung whole, a little fast; no
+ * stall; one frame with no pitch on two of its leaps. Counted 1.48 and 1.49 s of the 1.5 needed.
+ */
+const CI_DROPOUTS = [
+  [[0.23, null], [0.43, 60.1], [0.65, null], [0.87, 53.1], [1.08, 54.9], [1.29, 51.9], [1.5, 52], [1.71, 57.1], [1.93, null], [2.15, 50]],
+  [[0.22, null], [0.44, 60.1], [0.65, 59.9], [0.86, 53], [1.07, 59.9], [1.28, null], [1.49, 53], [1.71, 60.1], [1.92, null], [2.13, 55]],
+].map((take) => take.concat(Array.from({ length: 30 }, (_, i) => [+(take[take.length - 1][0] + 0.21 * (i + 1)).toFixed(2), null])));
+
+test("a take heard too little because the frames missed part of the singing (a stall, or a dropout on a leap at 5 frames a second) says the device was too slow; a breath, a stall that could not have held the rest, or one in the silence, does not", () => {
   const ph = { semis: [0, 4, 2, 5, 7, 4], dur: 0.45 };
   const target = ph.semis.map((s) => 48 + s);
+  const fed = (frames) => takeOn(ph, frames.map(([t]) => t), (t) => (frames.find((f) => f[0] === t) || [t, null])[1]);
+  // CI's own takes. Wrong (before): the frames came close enough to tell the notes apart, so not "slow": "I didn't
+  // hear enough", and the learner sings louder
+  for (const [k, frames] of CI_DROPOUTS.entries()) {
+    const ci = fed(frames);
+    assert.ok(ci.v === "unheard" && ci.cap.sound < ci.cap.need, `precondition, CI take ${k + 1}: counted too little (${ci.cap.sound} of ${ci.cap.need} s)`);
+    assert.equal(M.resolvable(ci.cap, ph.dur), true, `precondition, CI take ${k + 1}: frames close enough to tell the notes apart`);
+    assert.deepEqual([ci.r.outcome, ci.r.slow], ["unheard", true], `CI take ${k + 1}`);
+  }
+  // The same singer made by hand: a phrase sung whole a fifth faster than the demo (0.315 s a note), each note's
+  // last 15 % unvoiced (a leap, a consonant), at about 5 frames a second on every phase. Never "not heard" without
+  // the device's words. Precondition: some takes do time out counted too little
+  const dropped = voiceOf(target, 0.315, 10, 0.85);
+  let quiet = 0;
+  for (const fps of [4.75, 5])
+    for (const phase of [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9]) {
+      const { v, r } = takeOn(ph, framesAt(fps, phase, 14), dropped);
+      quiet += v === "unheard" ? 1 : 0;
+      assert.ok(verdictOf(r) !== "unheard", `${fps} frames a second, phase ${phase}: ${verdictOf(r)}`);
+    }
+  assert.ok(quiet >= 2, `precondition: ${quiet} takes counted too little`);
+  // A stall: the same quick phrase, voiced throughout, and no frame from 1.1 to 1.9 s; each frame counts 0.25 s at
+  // most, so about 1.35 s of 1.5 is counted (at 60 frames a second and at 5)
   const quick = voiceOf(target, 0.315);
   for (const [fps, phase] of [[60, 0], [5, 0.25], [5, 0.75]]) {
     const frames = framesAt(fps, phase, 14);
@@ -855,8 +884,13 @@ test("a take heard too little because a stall hid part of the singing says the d
     assert.equal(M.resolvable(hid.cap, ph.dur), true, `precondition: frames close enough to tell the notes apart at ${fps} a second`);
     assert.deepEqual([hid.r.outcome, hid.r.slow], ["unheard", true], `${fps} frames a second`);
   }
-  // Controls. A learner who sang two notes (0.63 s) and stopped, with a 0.5 s stall in them: the stall cannot have
-  // held the rest. Wrong (any stall in a take heard too little): "too slow"
+  // Controls. At 60 frames a second the singer whose notes are voiced 70 % of the way (1.3 s of singing, a breath
+  // between each two): heard too little, and a breath is no dropout. Wrong (every frame with no pitch counted): "too
+  // slow" on a device that is not
+  const breaths = takeOn(ph, framesAt(60, 0, 14), voiceOf(target, 0.315, 10, 0.7));
+  assert.deepEqual([breaths.v, breaths.r.outcome, !!breaths.r.slow], ["unheard", "unheard", false], "breaths at 60 frames a second");
+  // A learner who sang two notes (0.63 s) and stopped, with a 0.5 s stall in them: the stall cannot have held the
+  // rest. Wrong (any stall in a take heard too little): "too slow"
   const two = voiceOf(target.slice(0, 2), 0.315);
   const at60 = framesAt(60, 0, 14);
   const short = takeOn(ph, at60.filter((t) => t < 0.4 || t > 0.9), two);

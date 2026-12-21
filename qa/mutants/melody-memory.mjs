@@ -59,7 +59,9 @@ export const NODE = [
   // A stall in a take heard too little (CI run 50713320991): the device, not the learner
   ["MM46 a take heard too little is 'slow' only on frames too far apart: a page that stalls 0.8 s in a phrase sung whole says 'I didn't hear enough', and the learner sings louder", FILE, "return !resolvable(cap, dur) || cap.sound + unseenSec(cap) >= cap.need;", "return !resolvable(cap, dur);", NODE_TEST],
   ["MM47 any stall in a take heard too little is 'too slow': a learner who sang two notes and stopped is told the device was slow, never that they were not heard", FILE, "cap.sound + unseenSec(cap) >= cap.need;", "unseenSec(cap) > 0;", NODE_TEST],
-  ["MM48 a stall between two silent frames counts as singing it may have hidden: a long one after two notes sung makes the take 'too slow'", FILE, "(after || finite(s[p - 1].midi))", "(true)", NODE_TEST]
+  ["MM48 a stall between two silent frames counts as singing it may have hidden: a long one after two notes sung makes the take 'too slow'", FILE, "if (!(gap > S.FRAME_MAX_SEC) || !(after || finite(s[p - 1].midi))) return 0;", "if (!(gap > S.FRAME_MAX_SEC)) return 0;", NODE_TEST],
+  ["MM49 a dropout is counted as silence: a phrase sung whole at 5 frames a second with one frame lost on each of two leaps (CI's own takes) is 'I didn't hear enough'", FILE, "if (!bridged(s, p) || s[p].t - s[p - 1].t > S.FRAME_MAX_SEC) return 0;", "return 0;", NODE_TEST],
+  ["MM50 every frame with no pitch may have been singing: a breath at 60 frames a second, or the silence after two notes, makes a take heard too little 'too slow'", FILE, "if (!bridged(s, p) || s[p].t - s[p - 1].t > S.FRAME_MAX_SEC) return 0;", "if (finite(s[p].midi) || s[p].t - s[p - 1].t > S.FRAME_MAX_SEC) return 0;", NODE_TEST]
 ];
 
 export const BROWSER = [

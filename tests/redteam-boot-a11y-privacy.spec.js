@@ -868,8 +868,11 @@ async function trickling(overMs, chunks) {
 async function inTwoParts(before, pauseMs) {
   const http = require("http");
   const markup = await (await fetch(BASE + "/")).text();
-  const cut = markup.lastIndexOf("<", markup.indexOf(`id="${before}"`));
-  if (!(cut > markup.indexOf("<body>"))) throw new Error(`no element #${before} in the page's body`);
+  // `before` is an element's id (cut before its tag) or a raw tag such as '<div class="brand">' (cut right before it)
+  const raw = before.startsWith("<");
+  const at = markup.indexOf(raw ? before : `id="${before}"`);
+  const cut = raw ? at : markup.lastIndexOf("<", at);
+  if (!(cut > markup.indexOf("<body>"))) throw new Error(`no ${raw ? before : "element #" + before} in the page's body`);
   const server = http.createServer(async (req, res) => {
     if (/^\/(index\.html)?(\?|$)/.test(req.url)) {
       res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" });
@@ -906,10 +909,16 @@ const headerWatch = () => {
     if (header) {
       const t = document.getElementById("start-title");
       const shown = !!t && getComputedStyle(t).visibility === "visible";
-      const brand = header.querySelector(".brand").getBoundingClientRect();
+      // The parser can stop between the header's tag and the brand's (on the real page cut before
+      // #btn-more, 1 load in 15 at 20x CPU throttle): that frame has a header and no brand yet. It
+      // is recorded without one; unsteadyHeader judges frames from the sections' first, which come
+      // after the brand. A TypeError here ended the watch, and __headerDone never came (night
+      // 51075678598, mutation (boot): the test's 60 s ran out at waitForFunction).
+      const mark = header.querySelector(".brand");
+      const brand = mark && mark.getBoundingClientRect();
       window.__headerFrames.push({
         height: Math.round(header.getBoundingClientRect().height * 10) / 10,
-        brand: [brand.left, brand.width].map((v) => Math.round(v * 10) / 10).join(" "),
+        brand: brand ? [brand.left, brand.width].map((v) => Math.round(v * 10) / 10).join(" ") : null,
         sections: !!document.getElementById("btn-nav-home"),
         more: !!document.getElementById("btn-more"),
         title: shown ? Math.round(t.getBoundingClientRect().top * 10) / 10 : null
@@ -984,6 +993,27 @@ function testHeaderCut(reducedMotion, before) {
     }
   });
 }
+
+test("the header watch reads a frame with the header and no brand yet, and goes on to the end", async ({ browser }) => {
+  // Deterministic: the page stops for 600 ms between <header> and the brand's tag
+  const server = await inTwoParts('<div class="brand">', 600);
+  try {
+    const { ctx, page } = await open(browser, { vp: PHONE, fresh: true });
+    const errors = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    await page.addInitScript(headerWatch);
+    await page.goto(server.url + "/", { waitUntil: "commit" });
+    await settled(page);
+    await page.waitForFunction(() => window.__headerDone === true, null, { timeout: 10000 });
+    const frames = await page.evaluate(() => window.__headerFrames);
+    expect(errors, "the watch threw in the page").toEqual([]);
+    expect(frames.filter((f) => f.brand === null).length, "control: a frame had the header and no brand").toBeGreaterThan(0);
+    expect(frames[frames.length - 1]).toMatchObject({ more: true, sections: true, brand: expect.any(String) });
+    await ctx.close();
+  } finally {
+    await server.close();
+  }
+});
 
 test.describe("the first paint is the app's own home", () => {
   for (const [lang, vp, days] of [

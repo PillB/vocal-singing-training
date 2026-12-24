@@ -8428,6 +8428,16 @@ body.view-exercise .highway-stage {
 .keep-progress[hidden] {
   display: none;
 }
+/* The move offer (js/origin-move.js): the same card, marked as news rather than a warning */
+.move-offer {
+  border-left-color: var(--accent);
+}
+.move-offer-status {
+  margin: 0;
+}
+.move-offer-status[hidden] {
+  display: none;
+}
 .keep-progress-title {
   margin: 0;
   font-size: 1.05rem;

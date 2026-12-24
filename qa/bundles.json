@@ -64,6 +64,7 @@
         "js/auth.js",
         "js/account.js",
         "js/keep-progress.js",
+        "js/origin-move.js",
         "js/sync.js",
         "js/piano.js",
         "js/range-adapter.js",

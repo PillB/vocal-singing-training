@@ -3215,6 +3215,22 @@ export const MUTANTS = {
     // Nightly ledger section 29: the 401 tests now wait for what the page has sent, not for what has reached the
     // route. A 401 that reads a list again must still be seen after that wait, never taken for part of the follow.
     ["SY202 a 401 for the last admin's request reads the new admin's holders list again (nightly ledger 29, UX-2)", "js/admin.js", "    if (sent && now && now !== sent) return t(\"sentBefore\");\n", "    if (sent && now && now !== sent) {\n      loadHolders();\n      return t(\"sentBefore\");\n    }\n", "admin-follow.spec.js"],
+    // The move to the app's own domain (js/origin-move.js, docs/55): the payload's shape, the merge, and who may
+    // send and receive it (tests/node/origin-move.test.mjs, tests/origin-move.spec.js, two real origins).
+    ["OM1 a payload with a credential beside the practice is kept", "js/origin-move.js", "    if (Object.keys(data).some((k) => !TOP_KEYS.has(k))) return refuse(\"unexpected_key\");\n", "", "origin-move", "refused whole"],
+    ["OM2 a credential among the settings is kept at the new address", "js/origin-move.js", "      if (!PREF_KEYS.has(k)) return \"unexpected_key\";\n", "", "origin-move", "refused whole"],
+    ["OM3 a payload past the size cap is parsed and kept", "js/origin-move.js", "    if (text.length > MAX_PAYLOAD_CHARS) return refuse(\"too_large\");\n", "", "origin-move", "size cap"],
+    ["OM4 the move overwrites this browser's own practice instead of merging", "js/origin-move.js", "      const merged = merge(S.readSyncBag(id), incoming);", "      const merged = incoming;", "origin-move", "merges it"],
+    ["OM5 a browser new to the address keeps the defaults the app wrote on arrival: the learner's settings from the old address are lost", "js/origin-move.js", "      if (fresh || lsGet(k) === null) lsSet(k, v);", "      if (lsGet(k) === null) lsSet(k, v);", "origin-move", "merges it"],
+    ["OM6 the exporter sends the sign-in with the settings", "js/origin-move.js", "prefs: readPrefs() });", "prefs: { ...readPrefs(), vt_settings_v1: lsGet(\"vt_account_session_v1\") } });", "origin-move", "exporter sends"],
+    ["OM7 the move does not tell the sync: a signed-in learner's account never gets the practice", "js/storage.js", "      if (opts.notify === true) tellSynced(id);\n", "", "origin-move", "merges it"],
+    ["OM8 the new site keeps an answer from any address, not only the old one", "js/origin-move.js", "    if (event.origin !== cfg().oldOrigin || event.source !== popup) return false;", "    if (event.source !== popup) return false;", "origin-move.spec.js", "MV5"],
+    ["OM9 the bridge posts the practice to whichever window opened it", "js/origin-move.js", "    opener.postMessage({ type: MSG, v: VERSION, nonce, payload: buildPayload() }, target);", "    opener.postMessage({ type: MSG, v: VERSION, nonce, payload: buildPayload() }, \"*\");", "origin-move.spec.js", "MV6"],
+    ["OM10 opening the bridge signs the learner out at the old address before anything moved", "js/origin-move.js", "    const target = cfg().newOrigin;\n    const opener = global.opener;", "    scrubCredentials();\n    const target = cfg().newOrigin;\n    const opener = global.opener;", "origin-move.spec.js", "MV3"],
+    ["OM11 the old address keeps its credentials after the move", "js/origin-move.js", "    scrubCredentials();\n    lsSet(LS_MOVED,", "    lsSet(LS_MOVED,", "origin-move.spec.js", "MV2"],
+    ["OM12 the old address offers the move to itself", "js/origin-move.js", "    if (global.location.origin !== cfg().newOrigin || !global.VTStorage) return false;", "    if (!global.VTStorage) return false;", "origin-move.spec.js", "MV7"],
+    ["OM13 Not now is forgotten: the notice is back on the next visit", "js/origin-move.js", "    lsSet(LS_OFFER_OFF, String(Date.now()));\n", "", "origin-move.spec.js", "MV7"],
+    ["OM14 a setting the learner chose at the new address is overwritten by the old one", "js/origin-move.js", "      if (fresh || lsGet(k) === null) lsSet(k, v);", "      lsSet(k, v);", "origin-move", "merges it"],
   ].map(([name, file, from, to, test, grep]) => ({
     name,
     file,

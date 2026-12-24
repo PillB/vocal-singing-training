@@ -147,6 +147,48 @@ before `rel` or single quotes do not slip past.
 Not yet verified: a real deploy. It needs the domain in the vocal-studio
 account, and a token with zone permissions for custom domains.
 
+## Carrying saved practice across
+
+Added 2026-12-24 (`js/origin-move.js`, `move.html`, `js/move-bridge.js`).
+A browser keeps practice per address, so on `arialto.com` every visitor starts
+empty although `pillb.github.io` still holds their takes. The app at the new
+address shows a notice, "¿Practicabas en la dirección anterior?", to a browser
+that arrived from the old one (`?from=old`) or has no practice yet. Its button
+opens `move.html` on the old address in a popup, which posts this browser's
+practice to the new address and closes.
+
+| Travels | Stays at the old address |
+| --- | --- |
+| Every profile's sync bag (takes, plan, reviews, hold logs, goals, achievements, days, loop, pitch checks) and the profiles' names | Sign-in, licence, plan and billing: never read, refused if named, and deleted once the move is kept |
+| Learner settings (language, microphone, octave, reminders, tours, analytics opt-out, sync owner) | Browser id, A/B arms and the EU consent answer: the new address asks again |
+| | Recordings (IndexedDB, megabytes each) |
+
+Why this way: a cross-site iframe reads a partitioned, empty storage in
+Chrome, Firefox and Safari, so the old address must be a top-level window.
+`postMessage` lets the browser attest the sender's origin; the old page posts
+only to the configured new origin, and the new page keeps only an answer from
+the old origin, from the popup it opened, with its one-time nonce. The payload
+is checked against an allow-list at every level and a 4 M-character cap, then
+merged with `VTSync.mergeBag` (never an overwrite; with no merge function it
+keeps nothing). A browser with no practice at the new address takes the old
+settings over the defaults the app wrote on arrival; one that already
+practised there keeps its own. The import tells the sync, so a signed-in
+learner's account gets the practice too.
+
+Opening `move.html` directly signs nobody out: credentials are deleted only
+after the new address acknowledges a kept move. `move.html` is on GitHub
+Pages from the merge on, inert until the new site opens it.
+
+Tests: `tests/origin-move.spec.js` (MV1–MV7) runs the shipped `move.html` and
+app on two real origins of the test server (127.0.0.1 and localhost, two
+sites, two storages); `tests/node/origin-move.test.mjs` checks each refusal
+against the real exporter's payload. Mutants OM1–OM14 (syncing set) are all
+killed.
+
+Known limits: a popup blocker stops it (the notice says how to allow it);
+practice made at the old address after the move needs another tap; the
+staff session lives in a tab's sessionStorage, which the popup cannot reach.
+
 ## Remaining gates and maintenance
 
 Keep the preview distinct until source ownership/backup recovery, explicit

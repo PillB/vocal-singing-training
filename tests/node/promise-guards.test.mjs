@@ -168,6 +168,14 @@ export const EGRESS = {
     "attach › new Audio": [1, "the take played back in the guided review, on the device"],
     "attach › set:src": [1, "its blob: address"]
   },
+  "js/origin-move.js": {
+    "serveBridge › postMessage": [1, "the move to the new address: this browser's practice, settings and profile names, posted from the old address only to the configured new origin, and only when the new site opened the bridge; no credential is in it"],
+    "request › window.open": [1, "the same move: the bridge on the old address, opened as a popup from the learner's tap"],
+    "onMessage › postMessage": [1, "the same move: the acknowledgement back to the old address only, after the practice was kept, so the bridge deletes the old sign-in"]
+  },
+  "js/move-bridge.js": {
+    "(top) › set:href": [1, "the bridge page's link to the new address, the configured constant"]
+  },
   "js/sync.js": {
     "readAccount › VTAccount.request": [1, "the signed-in visitor's progress, read from their account"],
     "runCycle › VTAccount.request": [1, "their progress (days, ratings, minutes) written to their account; takes stay (sync.js header)"],
@@ -382,6 +390,7 @@ export const SIGN_IN_FILES = {
   "js/billing.js": "a purchase tied to an account",
   "js/keep-progress.js": "the Safari backup notice (gap 15): told only to a visitor who is not signed in, and its account button opens the sign-in when pressed",
   "js/license.js": "the signed licence, whose claims name the account it was issued to",
+  "js/origin-move.js": "the move to the new address: deletes the old address's sign-in once the practice is kept and merges through the sync's own merge; it never asks whether the visitor is signed in",
   "js/reminders.js": "whether the plan may still change while a signed-in account's answer is out, for which times a reminder marks told",
   "js/reports.js": "a bug report's own list, for a signed-in reporter",
   "js/sync.js": "the progress sync, which runs only for a signed-in visitor",
@@ -431,6 +440,7 @@ export const PLAN_FILES = {
   "js/billing.js": "the plan itself",
   "js/keep-progress.js": "the Safari backup notice's account button opens the sign-in (VTApp.openAccount); it reads no plan",
   "js/license.js": "the signed licence itself, the only proof of a paid plan billing trusts",
+  "js/origin-move.js": "the move to the new address names the licence and billing keys only to delete them at the old address once the practice is kept; it reads no plan and sends none",
   "js/practice-days.js": "Pro's extra rest days for the streak",
   "js/reminders.js": "Pro's second reminder",
   "js/session-sets.js": "Pro-tagged skill curriculum with explicit launch preview; individual exercises and original goal routines remain free",
@@ -559,6 +569,9 @@ export const PLAN_USES = {
   "js/keep-progress.js": {
     openAccount: ["openAccount:3", "the Safari backup notice's 'Keep it with an account' button: opens the sign-in only when pressed, from home, never on the way to practice"],
     bind: ["openAccount:1", "binds that button to the function above"]
+  },
+  "js/origin-move.js": {
+    "(top)": ["vt_billing_v1:1 vt_license_held_v1:1 vt_license_v1:1", "the keys the move deletes at the old address once the practice is kept (CREDENTIAL_KEYS): never read, never sent, and nothing on the way to practice"]
   },
   "js/license.js": {
     "(top)": ["VTLicense:3 vt_license_held_v1:1 vt_license_v1:1", "the licence storage keys, export and initial verification promise; the promise does not gate practice"]
@@ -742,6 +755,10 @@ export const ACCOUNT_USES = {
     noticeFor: ["signedIn:1", "whether to draw the notice: the reader above, among Safari, 'Not now' and saved practice"],
     openAccount: ["openAccount:3", "the Safari backup notice's 'Keep it with an account' button: opens the sign-in only when pressed, from home, never on the way to practice"],
     bind: ["VTAccount:1 btn-keep-account:1 openAccount:1", "binds that button, and draws the notice again when the visitor signs in or out"]
+  },
+  "js/origin-move.js": {
+    applyImport: ["VTSync:2", "the move keeps the practice that came through the sync's own merge (VTSync.mergeBag), so it is a union; it asks nothing about the account"],
+    "(top)": ["vt_account_plan_v1:1 vt_account_session_v1:1 vt_sync_owner_v1:1", "the sign-in and plan keys the move deletes at the old address once the practice is kept, and the sync's owner mark, a setting that travels so the practice stays with its account"]
   },
   "js/license.js": {
     "(top)": ["VTLicense:3", "the signed licence itself: its export and initial verification promise, never a sign-in requirement for practice"]

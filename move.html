@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <!-- The bridge for the move to the app's own domain (js/origin-move.js, docs/55). Opened by the
+         new address as a popup, it hands this browser's practice over and closes. Opened directly,
+         it only points to the new address. It is never indexed. -->
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-jup4jIH0JhrgZhTaTnfk0rGi+ceKUBbGwEpXI/1l8is=' https://accounts.google.com/gsi/client; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self' data:; connect-src 'self' https://vocal-studio-entitlements.vocal-studio.workers.dev https://accounts.google.com/gsi/; frame-src https://accounts.google.com/gsi/; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'" />
+    <meta name="robots" content="noindex, nofollow" />
+    <title>La app tiene una dirección nueva · The app has a new address</title>
+    <style>
+      body { margin: 0; padding: 2rem 1.25rem; font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; background: #0c1118; color: #e8edf3; }
+      main { max-width: 32rem; margin: 0 auto; }
+      h1 { font-size: 1.3rem; line-height: 1.3; margin: 0 0 0.75rem; }
+      a { color: #6eb4e8; }
+      [data-move="popup"] .move-visit, .move-popup { display: none; }
+      [data-move="popup"] .move-popup { display: block; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <div class="move-popup" lang="es">
+        <h1>Copiando tu práctica…</h1>
+        <p>Esta ventana se cierra sola en un momento.</p>
+      </div>
+      <div class="move-popup" lang="en">
+        <p>Copying your practice. This window closes by itself in a moment.</p>
+      </div>
+      <div class="move-visit" lang="es">
+        <h1>La app tiene una dirección nueva</h1>
+        <p>Tu práctica sigue guardada en este navegador. Abre <a data-move-go href="https://arialto.com/?from=old">arialto.com</a> y toca «Traer mi práctica».</p>
+      </div>
+      <div class="move-visit" lang="en">
+        <h1>The app has a new address</h1>
+        <p>Your practice is still saved in this browser. Open <a data-move-go href="https://arialto.com/?from=old">arialto.com</a> and tap “Bring my practice”.</p>
+      </div>
+    </main>
+    <script src="js/storage.js?v=20261224a"></script>
+    <script src="js/origin-move.js?v=20261224c"></script>
+    <script src="js/move-bridge.js?v=20261224a"></script>
+  </body>
+</html>

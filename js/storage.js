@@ -156,9 +156,7 @@
   // writes what a sync brought back and deliberately does not tell them.
   const syncedListeners = new Set();
 
-  function writeSynced(base, value) {
-    const id = ensureProfiles().activeId || "default";
-    write(scopedKey(base, id), value);
+  function tellSynced(id) {
     syncedListeners.forEach((fn) => {
       try {
         fn(id);
@@ -166,6 +164,12 @@
         console.warn(err);
       }
     });
+  }
+
+  function writeSynced(base, value) {
+    const id = ensureProfiles().activeId || "default";
+    write(scopedKey(base, id), value);
+    tellSynced(id);
   }
 
   function defaultWeekPlan() {
@@ -653,17 +657,23 @@
      * Each section is written only when the bag actually carries it, so a bag
      * from an older build cannot blank out a section it never knew about.
      *
+     * A sync writes back what it read and must not hear about it again; an
+     * import from the old address (js/origin-move.js) is new practice here and
+     * asks, with `notify`, to be sent to the account like any other change.
+     *
      * @param {object} bag Sync bag, as produced by readSyncBag.
      * @param {string} [profileId] Whose bag; the active profile when omitted.
+     * @param {{notify?: boolean}} [opts] Whether a sync should hear about it.
      * @returns {{ ok: boolean }} Result.
      */
-    writeSyncBag(bag, profileId) {
+    writeSyncBag(bag, profileId, opts = {}) {
       if (!bag || typeof bag !== "object") return { ok: false };
-      const key = (base) => scopedKey(base, profileId || this.getActiveProfileId());
+      const id = profileId || this.getActiveProfileId();
       SYNC_FIELDS.forEach(([field, base, max]) => {
         const v = syncValue(bag[field], max);
-        if (v !== undefined) write(key(base), v);
+        if (v !== undefined) write(scopedKey(base, id), v);
       });
+      if (opts.notify === true) tellSynced(id);
       return { ok: true };
     },
 

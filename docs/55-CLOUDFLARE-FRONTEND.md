@@ -99,6 +99,54 @@ state and no external request; current Pages instead requires the original
 API config. A matching static package is not proof of microphone acoustics or
 physical iOS behavior.
 
+## Production on the app's own domain
+
+Added 2026-12-24 for the move to `arialto.com` (the plan is the project doc
+"Moving the app to arialto.com"). `--production` packages the same files
+as GitHub Pages serves, plus the two landing pages (`voz/`, `voice/`) and
+their preview pictures, which the preview left out:
+
+```sh
+node qa/build-cloudflare-site.mjs --production --site https://arialto.com \
+  --api https://api.arialto.com <exact-main-sha> <new-output-directory>
+```
+
+Unlike the preview it rewrites nothing. A commit is refused unless its
+`js/billing-config.js` already names `--api`, every page's own content
+security policy lets it reach `--api`, and every canonical, language and
+preview link a page gives about itself is on `--site`. What was reviewed and
+tested is then byte for byte what is served. It adds only:
+
+- `_headers`: HSTS (one year, subdomains), `frame-ancestors 'none'` and
+  `X-Frame-Options: DENY` (a `<meta>` policy cannot forbid framing),
+  `Cross-Origin-Opener-Policy: same-origin-allow-popups` (Google's sign-in
+  popup and the practice carry-over popup both need their opener), a
+  microphone permission for this site only, and `noindex` on `/admin*` and
+  `/qa/*`. Each page's `<meta>` policy still governs scripts and connections;
+  the header policy only adds what a `<meta>` cannot say, so the two never
+  disagree.
+- `robots.txt`, `release.json` (source commit, site, server) and
+  `wrangler.json`: Worker `arialto-site`, a custom domain on the site's host,
+  `workers_dev` off so no second public copy exists.
+
+`--rehearsal` builds a commit whose pages still name the old addresses (main
+before the cutover PR), for a check on the real domain before the switch. It
+then sends `noindex` on every response and a `robots.txt` that disallows all,
+so the rehearsal is never indexed as a duplicate.
+
+Tests: `tests/node/cloudflare-site.test.mjs` packages fixtures and main's own
+commit; for main it checks that every local `src` and `href` in every
+published page, the lazily loaded bundles included, is served (120 on
+`4c7c9a2`). Mutants OP33–OP39 (ops set) plant a commit that calls another
+server, a page whose policy cannot reach it, a page that names another
+address as its own (a look-alike host included), preview links left
+unchecked, the landing pages left out, framing allowed and an indexed
+rehearsal; all seven are killed. Self-links are read per tag, so `href`
+before `rel` or single quotes do not slip past.
+
+Not yet verified: a real deploy. It needs the domain in the vocal-studio
+account, and a token with zone permissions for custom domains.
+
 ## Remaining gates and maintenance
 
 Keep the preview distinct until source ownership/backup recovery, explicit

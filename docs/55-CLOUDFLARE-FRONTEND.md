@@ -203,16 +203,15 @@ staff session lives in a tab's sessionStorage, which the popup cannot reach.
 
 ## After the move
 
-The cutover change (held until `arialto.com` and `arialto.app` are in the
-vocal-studio Cloudflare account) is one merge to `main` plus one run of the
-cutover script. What it changes:
+The cutover change is held until `arialto.com` and `arialto.app` are in the
+vocal-studio Cloudflare account. What it changes:
 
 | Where | Before | After |
 | --- | --- | --- |
 | Every page: CSP `connect-src`, canonical, hreflang, `og:url`, `og:image` | `vocal-studio-entitlements.vocal-studio.workers.dev`, `pillb.github.io/vocal-singing-training/` | `api.arialto.com`, `arialto.com/` |
 | `js/billing-config.js` `apiBaseUrl` | the workers.dev address | `https://api.arialto.com` |
 | Worker `wrangler.toml` | `SITE_ORIGIN` and `LIBRO_PROVIDER_SITE` on GitHub | `https://arialto.com`; route `api.arialto.com` as a custom domain; workers.dev kept |
-| GitHub Pages (`deploy.yml`) | the whole tested tree | the forwarding site, `qa/build-moved-site.mjs` |
+| `deploy.yml`, after Quality passes on `main` | Pages publishes the whole tested tree | job `site` deploys the tested commit's production package to `arialto.com` and checks its bytes; only then Pages publishes the forwarding site, `qa/build-moved-site.mjs` |
 | Live check (`live-pages.yml`) | the app at the old address | `pages`: the forwarding site and `tests/moved-site.spec.js`; `production`: the package on `arialto.com` and `tests/live-pages.spec.js` |
 
 **The old address.** GitHub Pages cannot answer with a 301, so each page the
@@ -230,6 +229,23 @@ audience now name only `https://arialto.com`. The new address is read from
 `js/origin-move.js` at build time, so the forwarders and the bridge cannot
 name different sites.
 
+**Order, and what is done by hand.** Before the merge, in the dashboard: the
+two domains moved into the vocal-studio account; `api.arialto.com` added as a
+custom domain of `vocal-studio-entitlements` (so its certificate exists before
+anyone is sent there); `https://arialto.com` added to the Google client's
+authorized JavaScript origins; the repository secrets `CLOUDFLARE_API_TOKEN`
+(Account Workers Scripts Edit for vocal-studio; Zone Workers Routes Edit and
+Zone Read for arialto.com) and `CLOUDFLARE_ACCOUNT_ID`; Pages source set to
+GitHub Actions. Then merge. When Quality passes, `deploy.yml` puts the app on
+`arialto.com`, checks it, and only then turns the old address into
+forwarders; without the secrets the `site` job fails and the old address
+keeps serving the app. Last, `vt-redeploy.sh` deploys the server from that
+`main`, which flips `SITE_ORIGIN` to `https://arialto.com`. Between the
+forwarding going live and that redeploy, practice works on `arialto.com` but
+sign-in and Pro checks do not, so run it right away. `www.arialto.com` and
+`arialto.app` redirect to `https://arialto.com` with the path and query kept
+(Single Redirects, status 301; proxied placeholder records).
+
 **The server's address.** `deploy-main.mjs` accepts one route only: a custom
 domain that is a bare host under `SITE_ORIGIN`'s domain. A pattern such as
 `arialto.com/*` would put the API in front of the site. The workers.dev
@@ -242,13 +258,20 @@ move everyone signs in once on `arialto.com`; the account restores Pro and
 synced progress. Practice saved only in the browser comes across with
 "Traer mi práctica" (previous section).
 
+The `site` job keeps the token in its deploy step only, after the build ran
+without it, and pins Wrangler. The token is long-lived, unlike the operator's
+day tokens: it is scoped to one account and one zone, and rotating it is a
+secret update.
+
 Tests: `tests/node/moved-site.test.mjs` (the build, every forwarder, the
 mapping, refusals) and `tests/moved-site.spec.js` MF1–MF6 (the built site at
 the real old URL through request interception: query and anchor kept, the
 home's `?from=old`, `404.html`, no scripts, the bridge stays, no policy
-error). Mutants OA1–OA12 (syncing set) and OP40–OP45 (ops set: the Pages
-upload, the live check, the route guard, the redeploy's site check, the
-noise filter's look-alike label) are all killed.
+error); `tests/node/pages-deploy.test.mjs` for the `site` job and the order.
+Mutants OA1–OA12 (syncing set) and OP40–OP50 (ops set: the Pages upload, the
+live check, the route guard, the redeploy's site check, the noise filter's
+look-alike label, the `site` job's order, token guard, byte check, commit and
+checkout) are all killed.
 
 Rollback: revert the cutover merge on `main` (Pages publishes the app at the
 old address again once Quality passes) and `wrangler rollback` the Worker to

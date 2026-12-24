@@ -189,8 +189,32 @@ test("a deployment in progress is never cancelled, and nothing cancels at workfl
   const job = jobText(deploy, "deploy");
   assert.match(job, /concurrency:\n\s+group: pages\n\s+cancel-in-progress: false/);
   assert.doesNotMatch(deploy, /^concurrency:/m, "workflow-level concurrency lets a skipped run cancel a deployment midway");
-  assert.match(job, /needs: build\n\s+if: needs\.build\.outputs\.current == 'true'/);
+  assert.match(job, /needs: \[build, site\]\n\s+if: needs\.build\.outputs\.current == 'true'/);
   assert.match(job, /environment:\n\s+name: github-pages/);
+});
+
+test("arialto.com gets the tested commit before the old address forwards to it, and the token never meets repository code", () => {
+  const site = jobText(deploy, "site");
+  assert.ok(site, "nothing deploys the app to its own domain");
+  assert.match(site, /needs: build\n\s+if: needs\.build\.outputs\.current == 'true'/, "a commit that is not main's tested tip could deploy");
+  assert.match(site, /concurrency:\n\s+group: arialto-site\n\s+cancel-in-progress: false/);
+  assert.match(site, /ref: \$\{\{ github\.event\.workflow_run\.head_sha \}\}/);
+  // The package of exactly that commit, for the site and server its pages name
+  assert.match(site, /node qa\/build-cloudflare-site\.mjs --production --site https:\/\/arialto\.com --api https:\/\/api\.arialto\.com "\$TESTED_SHA" "\$RUNNER_TEMP\/arialto-site"/);
+  assert.match(site, /TESTED_SHA: \$\{\{ github\.event\.workflow_run\.head_sha \}\}/);
+  // The secrets appear once each, in the deploy step, after the build ran without them
+  const steps = site.split(/\n {6}- /);
+  const holding = steps.filter((step) => /secrets\./.test(step));
+  assert.equal(holding.length, 1, "the Cloudflare token is in more than one step");
+  assert.match(holding[0], /^name: Deploy it to arialto\.com\n/);
+  assert.match(holding[0], /npx --yes wrangler@\d+\.\d+\.\d+ deploy --config wrangler\.json/, "wrangler is not pinned");
+  assert.match(holding[0], /if \[ -z "\$CLOUDFLARE_API_TOKEN" \] \|\| \[ -z "\$CLOUDFLARE_ACCOUNT_ID" \]; then\n[^\n]*::error::[^\n]*\n\s+exit 1/, "a missing token would not stop the forwarding");
+  assert.ok(site.indexOf("build-cloudflare-site.mjs") < site.indexOf("secrets."), "the token is set before the build");
+  // What arialto.com serves is compared with the package before the job counts as done
+  assert.match(site, /node tests\/helpers\/live-release\.mjs "\$RUNNER_TEMP\/arialto-site\/public" https:\/\/arialto\.com\//);
+  assert.ok(site.indexOf("live-release.mjs") > site.indexOf("wrangler"), "checked before it is deployed");
+  // Only then may the old address start forwarding
+  assert.match(jobText(deploy, "deploy"), /needs: \[build, site\]/, "the old address could forward to a site that is not there yet");
 });
 
 test("since the move the old address publishes the forwarding site built from the tested commit, and the live check runs on it", () => {

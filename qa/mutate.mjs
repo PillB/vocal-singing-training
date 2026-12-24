@@ -1202,15 +1202,7 @@ export const MUTANTS = {
     ["M119 a retired take's microphone unmutes and cancels the new take's mute check (Codex on PR #32)", "js/practice-engine.js", "if (stillOwned()) clearTimeout(this._micMuteTimer);", "clearTimeout(this._micMuteTimer);"],
     ["SB8 the banner with no free band covers Stop like any other control", "js/audio-recovery.js", "weight: KEEP_CLEAR.includes(c.id) ? 100 : 1", "weight: 1"],
     ["SB9 the banner with no free band overflows the largest band again", "js/audio-recovery.js", "const y = band ? band.top + (band.h - h) / 2 : leastCovered(room, h);", "const y = band ? band.top + (band.h - h) / 2 : room.bands.reduce((a, b) => (b.h > a.h ? b : a)).top;"]
-  ].map(([name, file, from, to]) => ({ name, file, from, to, cmd: node(AUDIO_TESTS) })).concat([
-    {
-      name: "AR1 every note after a Stop is dropped: Start again plays nothing, on a running context",
-      file: "js/piano.js",
-      from: "      if (!ctx || !this.master) {\n        console.warn(\"Piano playNote: context not ready\");",
-      to: "      if (!ctx || !this.master || this._stopGen > 0) {\n        console.warn(\"Piano playNote: context not ready\");",
-      cmd: RESTART_SPEC
-    }
-  ]),
+  ].map(([name, file, from, to]) => ({ name, file, from, to, cmd: node(AUDIO_TESTS) })),
   // The NSDF pitch detector (McLeod & Wyvill 2005; PR #21), one stage at a time. Each mutant runs only the test
   // written to catch it (its title pattern), so the set costs seconds a mutant, not the whole audio suite. The
   // YIN detector's mutants (M1, M2, M4, M5, M49-M55, M67-M71) left with the code they planted defects in.
@@ -1577,7 +1569,9 @@ export const MUTANTS = {
     ["S19 the sweep re-clicks the metrics toggle the open card hides, so the card stays open", "tests/helpers/fullscreen-clicks.js", "      if (wasOpen && id === \"btn-toggle-metrics\") card.classList.add(\"collapsed\");\n", "", HARNESS_SPEC],
     // The mouse sweep's Start, pressed at its centre under the sticky Back button in a 560 px window.
     ["S20 the mouse sweep takes whatever is at Start's centre for Start, and presses the Back button over it", "tests/helpers/ui-forensics.js", "mine: !!top && (top === el || el.contains(top))", "mine: !!top", START_POINT_SPEC],
-    ["S21 the mouse sweep sees Start is covered and does not scroll to it", "tests/helpers/ui-forensics.js", "      el.scrollIntoView({ block: \"center\", behavior: \"instant\" });\n      p = at();\n", "", START_POINT_SPEC]
+    ["S21 the mouse sweep sees Start is covered and does not scroll to it", "tests/helpers/ui-forensics.js", "      el.scrollIntoView({ block: \"center\", behavior: \"instant\" });\n      p = at();\n", "", START_POINT_SPEC],
+    // The piano heard again after Stop and Start: a browser set, since node-mutation installs no browser (PR #157)
+    ["AR1 every note after a Stop is dropped: Start again plays nothing, on a running context", "js/piano.js", "      if (!ctx || !this.master) {\n        console.warn(\"Piano playNote: context not ready\");", "      if (!ctx || !this.master || this._stopGen > 0) {\n        console.warn(\"Piano playNote: context not ready\");", RESTART_SPEC],
   ].map(([name, file, from, to, cmd]) => ({ name, file, from, to, cmd: cmd || PIANO_SPEC })),
   // Accessibility contracts that only a browser can see.
   a11y: [

@@ -229,14 +229,22 @@ audience now name only `https://arialto.com`. The new address is read from
 `js/origin-move.js` at build time, so the forwarders and the bridge cannot
 name different sites.
 
-**Order, and what is done by hand.** Before the merge, in the dashboard: the
-two domains moved into the vocal-studio account; `api.arialto.com` added as a
-custom domain of `vocal-studio-entitlements` (so its certificate exists before
-anyone is sent there); `https://arialto.com` added to the Google client's
-authorized JavaScript origins; the repository secrets `CLOUDFLARE_API_TOKEN`
-(Account Workers Scripts Edit for vocal-studio; Zone Workers Routes Edit and
-Zone Read for arialto.com) and `CLOUDFLARE_ACCOUNT_ID`; Pages source set to
-GitHub Actions. Then merge. When Quality passes, `deploy.yml` puts the app on
+**Order, and what is done by hand.** Done in Cloudflare on 2026-12-24: the
+two domains moved into the vocal-studio account and active there;
+`api.arialto.com` a custom domain of `vocal-studio-entitlements` (so its
+certificate exists before anyone is sent there); the three redirects below;
+`soporte@arialto.com` forwarded by Email Routing; and an empty Worker
+`arialto-site` with workers.dev and preview addresses off. Creating a Worker
+takes the Workers Admin role, deploying an existing one only Editor
+([Workers authorization](https://developers.cloudflare.com/workers/authorization/workers/)),
+so the empty Worker lets the deploy token be limited to it. Still by hand
+before the merge: `https://arialto.com` added to the Google client's
+authorized JavaScript origins; the repository secrets `CLOUDFLARE_ACCOUNT_ID`
+and `CLOUDFLARE_API_TOKEN`, an account token of vocal-studio with Editor on
+the Worker `arialto-site` (scope Specified Workers) and Workers Routes Edit
+plus Zone Read on arialto.com (scope Specified Domains), no expiry; Pages
+source set to GitHub Actions. That token cannot change or delete the server.
+Then merge. When Quality passes, `deploy.yml` puts the app on
 `arialto.com`, checks it, and only then turns the old address into
 forwarders; without the secrets the `site` job fails and the old address
 keeps serving the app. Last, `vt-redeploy.sh` deploys the server from that

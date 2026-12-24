@@ -113,8 +113,10 @@ jobs:
   # whose policy cannot reach the server). It runs before the Pages job, which `needs` it, so the old
   # address only starts forwarding once arialto.com serves this commit; without the token it fails
   # and the old address keeps what it had. The token is only in the deploy step's environment, never
-  # where repository code runs: Account Workers Scripts Edit for the vocal-studio account, and Zone
-  # Workers Routes Edit plus Zone Read for arialto.com (the custom domain).
+  # where repository code runs. It is an account token of vocal-studio limited to the one Worker it
+  # deploys: Editor on Worker `arialto-site` (created empty on 2026-12-24, so no token needs the Admin
+  # role that creating a Worker takes), plus Workers Routes Edit and Zone Read on arialto.com for the
+  # custom domain. It cannot change or delete the server, `vocal-studio-entitlements`.
   site:
     needs: build
     if: needs.build.outputs.current == 'true'

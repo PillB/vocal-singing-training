@@ -32,7 +32,7 @@ const ROBUST_TEST = node(["tests/node/pitch-check-robust.test.mjs"]);
 const ROBUST = new Set(["PK21", "PK22", "PK25", "PK26", "PK27", "PK29", "PK30"]);
 // The centre of a short note (the vibrato fit): its own file, a second's run
 const SHORT_TEST = node(["tests/node/pitch-check-short-notes.test.mjs"]);
-const SHORT = new Set(["PK32", "PK33", "PK34", "PK35", "PK36", "PK37", "PK38", "PK39", "PK40", "PK41", "PK42", "PK43"]);
+const SHORT = new Set(["PK32", "PK33", "PK34", "PK35", "PK36", "PK37", "PK38", "PK39", "PK40", "PK41", "PK42", "PK43", "PK44"]);
 
 export const PITCH_CHECK_MUTANTS = {
   pitchcheck: [
@@ -147,7 +147,11 @@ export const PITCH_CHECK_MUTANTS = {
       "how: \"mean\""],
     ["PK43 the record drops the sparse flag: a check read back cannot tell a busy machine's note from a fitted one", PC,
       "| (n.sparse ? 8 : 0)",
-      ""]
+      ""],
+    // Over-flagging (the audit's review of #154): fitted notes called sparse would get the 5 c bound
+    ["PK44 the fit asks for 20 readings: every pattern note at a normal rate keeps the plain mean and is called sparse", PC,
+      "const FIT_MIN_READINGS = 6;",
+      "const FIT_MIN_READINGS = 20;"]
   ].map(([name, file, from, to]) => ({ name, file, from, to, cmd: SHORT.has(name.split(" ")[0]) ? SHORT_TEST : ROBUST.has(name.split(" ")[0]) ? ROBUST_TEST : NODE_TEST })).concat(
     [
       ["PK18 the Pro tip calls a change inside the bar an improvement", "js/value-pulse.js",
@@ -256,6 +260,10 @@ export const PITCH_CHECK_MUTANTS = {
     ["PU23 the stored check drops the sparse flag: the 3 c test holds a busy machine's sparse note to the fit's bound (CI's 103.3 c for 100 sung, 2026-12-24)", PC,
       "| (n.sparse ? 8 : 0)",
       "",
-      "tests/pitch-check.spec.js", "14 frames a second"]
+      "tests/pitch-check.spec.js", "14 frames a second"],
+    ["PU24 the fit asks for 20 readings: the 3 c test, bounded by the app's own flag, would quietly hold every pattern note to 5 c", PC,
+      "const FIT_MIN_READINGS = 6;",
+      "const FIT_MIN_READINGS = 20;",
+      "tests/pitch-check.spec.js", "within 3 cents of what was sung"]
   ].map(([name, file, from, to, test, grep, also]) => Object.assign({ name, file, from, to, cmd: spec(test, grep) }, also ? { also } : {}))
 };

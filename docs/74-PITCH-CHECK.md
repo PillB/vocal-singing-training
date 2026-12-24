@@ -124,7 +124,13 @@ every animation frame of a run).
   notes sparse, one after the other (PR #154, run 51508105094), so the test
   would have stopped unverified on such a runner. The
   slow-device test checks the flag end to end: its pattern notes are
-  `sparse`, its single notes not. **Known limit,** seen in the same sweep: the central half is
+  `sparse`, its single notes not. And because the 3 c test takes its bound
+  from the app's own flag, it also counts the engine's readings itself (each
+  frame's pitch as the engine relays it, on the test's clock, from each sung
+  note's start to 80 ms after its end) and requires the flag to agree where
+  the count can tell: 7 or more in the central half must be fitted, 4 or
+  fewer sparse. A fit that asked for 20 readings would otherwise have turned
+  it into a 5 c test unseen (PU24; PK44 in Node). **Known limit,** seen in the same sweep: the central half is
   taken by count, so a burst of slow frames moves it off the note's middle in
   time. With a 150 ms scoop and a burst, notes were up to 47 c off with no
   vibrato and 68–86 c with one (no burst: 10–18 c). Taking it by time would
@@ -449,7 +455,8 @@ runs: the tip 3333–3358 ms (311.8 KB), this branch 3374–3384 ms (318.2 KB).
   check alone (no arrow inside the bar, no singing check for a learner with no
   pitch exercise).
 - `tests/pitch-check.spec.js` (10): no feedback on any frame (and the stored
-  notes within 3 c, or 5 c for a `sparse` one); a device at 14 frames a second
+  notes within 3 c, or 5 c for a `sparse` one, the flag checked against the
+  test's own count of readings, PU24); a device at 14 frames a second
   stores every note within 5 c and its pattern notes as `sparse`, its single
   notes not (PU23); one at 7 frames a second stores no number, says why and records
   `slowShare` ≥ 0.9; a silent
@@ -472,9 +479,9 @@ runs: the tip 3333–3358 ms (311.8 KB), this branch 3374–3384 ms (318.2 KB).
   s9's note feed given the review's trace frame by frame stores 30 c.
   Since 2026-12-24 (9): a central half of 5 readings is `sparse` and one of
   6 fitted, at 6 phases, a long note tapered and a flat one `mean`, and the
-  record keeps the flag. Mutants PK32–PK43 run it alone.
-- `qa/mutants/pitch-check.mjs`: sets `pitchcheck` (40 Node mutants, PK1–PK43 without PK23, PK24 and PK28;
-  7.8 s each) and `pitchcheckui` (23 browser mutants, PU1–PU23; about 26 s each); every one killed
+  record keeps the flag. Mutants PK32–PK44 run it alone.
+- `qa/mutants/pitch-check.mjs`: sets `pitchcheck` (41 Node mutants, PK1–PK44 without PK23, PK24 and PK28;
+  7.8 s each) and `pitchcheckui` (24 browser mutants, PU1–PU24; about 26 s each); every one killed
   locally on main eb55f1a merged, and again on the merge of #108 and score integrity e9ea0c7 (PU21 and
   PU22, the specs' own re-measure, on 7bc12bd with it).
 - **Load precondition.** The two tests with a cents bound on a full-speed

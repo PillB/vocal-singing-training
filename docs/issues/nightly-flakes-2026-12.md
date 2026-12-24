@@ -821,6 +821,14 @@ precondition stopped it at 6 % in group 11's second gate (run 50000455291, job 1
   plain mean at ±10 c, on frames 35 to 100 ms apart, was 6.8 c (p99 4.6 c), so a runner that jittery could still stop
   it. A note on a learner's slow phone is measured as before; only the record
   now tells it apart. Records stored before Dec 24 have no flag 8.
+- Follow-up, from the audit's review of the merge (#154): the 3 c test took its bound from the app's own flag, so a
+  note the app wrongly called sparse got 5 c and nothing turned red. PK42, PK43 and PU23 covered a lost flag, none a
+  false one: a fit asking for 20 readings would call every pattern note sparse at a normal rate. The test now counts the
+  engine's readings itself (VTVoiceUse.frame, on its own clock, each sung note from its start to 80 ms after its end)
+  and requires the flag to agree where the count can tell (7 or more in the central half fitted, 4 or fewer sparse).
+  PU24 (that fit) turns it red on "note 2: 16 readings in the 525 ms it was sung, about 8 in its central half", and
+  PK44 turns the Node tests red. Frames drawn while the audio clock stalled carry no reading, so drawn frames were not
+  counted. With four cores held busy the test passed 8 of 8.
 - Shared paths: the 3 c and 14-frames tests read the flag; `measureNote` gained a field and the note a flag, which no
   screen reads, and the stored check note grows by nothing (flag 8 sits in the same number). Simulated source drift:
   a change to FIT_MIN_READINGS moves the label with it (one constant), and PK34 still goes red.

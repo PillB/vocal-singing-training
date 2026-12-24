@@ -51,22 +51,44 @@ function checkSinger() {
     const one = d.targets.length === 1;
     const noteMs = one ? 1500 : 520;
     const gapMs = 120;
+    // When each note was actually sung, on the page's clock (a late timer sings late)
+    const times = d.targets.map(() => ({}));
     d.targets.forEach((m, i) => {
       const hz = 440 * Math.pow(2, (m - 69 + (offs[i] || 0) / 100) / 12);
       h.at(150 + i * (noteMs + gapMs), () => {
         h.setPitch(hz, 0.01);
         h.voiceOn(0.3, 0.02);
+        times[i].on = performance.now();
       });
-      h.at(150 + i * (noteMs + gapMs) + noteMs, () => h.voiceOff(0.02));
+      h.at(150 + i * (noteMs + gapMs) + noteMs, () => {
+        h.voiceOff(0.02);
+        times[i].off = performance.now();
+      });
     });
-    S.log.push({ idx: d.idx, targets: d.targets, offs });
+    S.log.push({ idx: d.idx, targets: d.targets, offs, times });
   };
   setInterval(tick, 25);
 }
 
 /** Every text a learner could read anywhere on the page, recorded on each frame while the check runs. */
 function feedbackWatch() {
-  const W = (window.__pcWatch = { hits: [], phases: new Set(), frames: 0 });
+  const W = (window.__pcWatch = { hits: [], phases: new Set(), frames: 0, reads: [] });
+  /**
+   * When the engine handed the app a pitch, on the page's clock: it relays
+   * every analysed frame through VTVoiceUse.frame (js/practice-engine.js), so
+   * a frame drawn while the audio clock stalled, which carries no reading,
+   * is not counted. The test counts these itself (expectSparseAsRead).
+   */
+  const hookReads = () => {
+    const VU = window.VTVoiceUse;
+    if (!VU || VU.__pcReads) return;
+    const frame = VU.frame;
+    VU.frame = function (f) {
+      if (f && f.rawFreq > 0) W.reads.push(performance.now());
+      return frame.apply(this, arguments);
+    };
+    VU.__pcReads = true;
+  };
   // A pitch, a direction or a note name: none may show while the check runs
   const BAD = /([+\-−±]?\d+(?:[.,]\d+)?\s*(?:¢|cents?\b))|\b(?:alto|bajo|sube|baja|grave|agudo|afinad[oa]|desafinad[oa]|sharp|flat|higher|lower|in tune|out of tune)\b|[↑↓]|\b(?:Do|Re|Mi|Fa|Sol|La|Si)[♯#b]?\d\b|\b[A-G][#♯b]?\d\b|\d+\s*Hz\b/i;
   const RUNNING = new Set(["warm", "listen", "answer", "between", "block", "starting"]);
@@ -77,6 +99,7 @@ function feedbackWatch() {
       .map((e) => (e.textContent || "").trim() + (e.getAttribute("aria-label") ? ` ${e.getAttribute("aria-label")}` : ""))
       .filter(Boolean);
   const frame = () => {
+    hookReads();
     const UI = window.VTPitchCheckUI;
     const phase = UI && UI.debug().phase;
     const box = document.getElementById("pitch-check");
@@ -132,6 +155,38 @@ function expectSteadyFrames(rec, slow = [rec.env.slowShare]) {
 const SPARSE_BOUND = 5;
 function boundOf(n) {
   return n.sparse ? SPARSE_BOUND : 3;
+}
+
+/**
+ * The app's `sparse` flag against the readings the engine handed it,
+ * counted by the test on its own clock from each sung note's start to 80 ms
+ * after its end (the detector's lag): not the app's cut, not its threshold.
+ * A note's central half holds about half of them, the app's own rule for n
+ * readings: with 7 or more there the fit has its 6 even if the app's cut
+ * keeps 3 fewer readings than the count (its edges, a stray), so the note
+ * must not be sparse; with 4 or fewer it cannot, so it must be. Between the two the count cannot tell, and nothing
+ * is asserted. Without this the 3 c test would take its bound from the
+ * app's flag alone, and an app that called fitted notes sparse (the fit's
+ * threshold raised, PU24) would make it a 5 c test unseen (the audit's
+ * review of #154).
+ * @returns {number} how many notes the count could judge.
+ */
+async function expectSparseAsRead(page, rec, sung) {
+  const reads = await page.evaluate(() => window.__pcWatch.reads.slice());
+  expect(reads.length, "the engine's readings were counted (VTVoiceUse.frame hooked)").toBeGreaterThan(0);
+  const sang = sung.flatMap((s) => s.targets.map((_, i) => s.times[i]));
+  expect(sang.length, "every stored note was sung").toBe(rec.notes.length);
+  let judged = 0;
+  rec.notes.forEach((n, i) => {
+    const { on, off } = sang[i];
+    if (!(off > on)) return;
+    const count = reads.filter((t) => t >= on && t <= off + 80).length;
+    const central = Math.ceil((3 * count) / 4) - Math.floor(count / 4);
+    if (central > 4 && central < 7) return;
+    judged += 1;
+    expect(n.sparse, `note ${i}: ${count} readings in the ${Math.round(off - on)} ms it was sung, about ${central} in its central half`).toBe(central <= 4);
+  });
+  return judged;
 }
 
 /**
@@ -222,6 +277,8 @@ test.describe("pitch check", () => {
     expect((await stored(page)).length, "one record a run").toBe(slow.length);
     expect(rec.feedback).toBe(false);
     expectSteadyFrames(rec, slow);
+    // The single notes (1.5 s, tapered) are judged at any steady rate, so the count is never empty
+    expect(await expectSparseAsRead(page, rec, sung), "notes the reading count could judge").toBeGreaterThanOrEqual(2);
     const notes = rec.notes;
     const truth = sung.flatMap((s) => s.offs.slice(0, s.targets.length));
     expect(notes.length).toBe(6);

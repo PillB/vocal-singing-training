@@ -50,7 +50,7 @@ const generatedPath = path.join(ROOT, "js/auth-users.generated.js");
 const secretsMd = `# INTERNAL TEST ACCOUNTS — DO NOT COMMIT / DO NOT SHARE PUBLICLY
 
 Generated: ${new Date().toISOString()}
-App: Vocal & Singing Training (PillB)
+App: Arialto (PillB)
 
 **This file is gitignored.** Keep offline or in a password manager. Share only with the intended tester.
 

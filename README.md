@@ -1,4 +1,4 @@
-# Vocal & Singing Training
+# Arialto: vocal and singing training
 
 Deployment and account recovery: [service map](docs/53-DEPLOYMENT-OWNERSHIP-AND-RECOVERY.md).
 Use `./wrangler.sh --plan` to verify an existing Worker's exact-main update;

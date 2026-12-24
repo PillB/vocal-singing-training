@@ -14,8 +14,8 @@ const APP_MANIFEST = "manifest.webmanifest";
 const TOUCH_ICON = "icons/apple-touch-icon.png";
 const digest = (text) => createHash("sha256").update(text).digest("hex");
 const NOTICE = `<aside role="note" style="margin:1rem;padding:1rem;border:2px solid currentColor;border-radius:8px">
-<p lang="es"><strong>Vista previa de práctica local.</strong> Esta copia guarda el progreso solo en este navegador. Las cuentas, compras y sincronización existentes siguen en <a href="https://arialto.com/">Vocal Studio actual</a>.</p>
-<p lang="en"><strong>Local practice preview.</strong> This copy saves progress in this browser only. Existing accounts, purchases and sync remain on <a href="https://arialto.com/">current Vocal Studio</a>.</p>
+<p lang="es"><strong>Vista previa de práctica local.</strong> Esta copia guarda el progreso solo en este navegador. Las cuentas, compras y sincronización existentes siguen en <a href="https://arialto.com/">Arialto</a>.</p>
+<p lang="en"><strong>Local practice preview.</strong> This copy saves progress in this browser only. Existing accounts, purchases and sync remain on <a href="https://arialto.com/">Arialto</a>.</p>
 </aside>`;
 
 function git(root, args) {

@@ -106,7 +106,7 @@ GOOGLE_CLIENT_ID = "636631700114-g30d6j9nu6khf0k0in0ei0jjct4ki6bc.apps.googleuse
 # Empty disables email sign-in rather than silently dropping codes.
 EMAIL_PROVIDER = ""
 EMAIL_FROM = ""
-EMAIL_FROM_NAME = "Vocal Studio"
+EMAIL_FROM_NAME = "Arialto"
 # Anonymous usage events for A/B tests (POST /v1/events, stored in D1). Set to
 # "false" to stop recording at once; the site keeps working either way. A
 # one-off switch-off needs no edit here: `wrangler deploy --var

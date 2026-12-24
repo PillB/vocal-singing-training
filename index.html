@@ -20,7 +20,7 @@
     <!-- What a shared link shows (WhatsApp, Facebook, Telegram read these, not the script's words).
          Same words as meta.title and meta.desc in js/i18n.js: tests/node/marketing-copy.test.mjs. -->
     <meta property="og:type" content="website" />
-    <meta property="og:site_name" content="Entrenamiento vocal y de canto" />
+    <meta property="og:site_name" content="Arialto" />
     <meta property="og:title" content="Canto y oratoria: ejercicios gratis para tu voz" />
     <meta
       property="og:description"
@@ -63,8 +63,8 @@
          it twice (tests/node/boot-preload.test.mjs). -->
     <link rel="preload" href="js/boot-head.js?v=20261207c" as="script" />
     <link rel="preload" href="js/site-version.js?v=20261113a" as="script" />
-    <link rel="preload" href="js/billing-config.js?v=20261224a" as="script" />
-    <link rel="preload" href="js/bundles/core.js?v=6e4ef17934d16663" as="script" />
+    <link rel="preload" href="js/billing-config.js?v=20261224b" as="script" />
+    <link rel="preload" href="js/bundles/core.js?v=12eeee89851f2b8b" as="script" />
     <script src="js/boot-head.js?v=20261207c"></script>
     <!-- In <head> and not deferred: it paints the visitor's design of the site
          before the first frame. A file, because the policy above allows no
@@ -75,7 +75,7 @@
          without a visit (js/keep-progress.js). Safari takes the icon and the label from these tags, not the manifest. -->
     <link rel="manifest" href="manifest.webmanifest" />
     <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
-    <meta name="apple-mobile-web-app-title" content="Voz y canto" />
+    <meta name="apple-mobile-web-app-title" content="Arialto" />
   </head>
   <body>
     <!-- id="studio-header": what the studio's own header is laid out by
@@ -90,9 +90,9 @@
       <div class="header-inner">
         <div class="brand">
           <!-- On a phone the mark stands in for the name, so it carries it. -->
-          <div class="brand-mark" role="img" aria-labelledby="brand-title" data-i18n-title="brand.title" title="Entrenamiento vocal y de canto">♪</div>
+          <div class="brand-mark" role="img" aria-labelledby="brand-title" data-i18n-title="brand.title" title="Arialto">♪</div>
           <div>
-            <h1 id="brand-title" data-i18n="brand.title">Entrenamiento vocal y de canto</h1>
+            <h1 id="brand-title" data-i18n="brand.title">Arialto</h1>
             <p data-i18n="brand.tag">Práctica en casa · Grabar · Revisar · Crecer</p>
           </div>
         </div>
@@ -1420,7 +1420,7 @@
         <div class="pricing-head">
           <div>
             <p class="pricing-kicker" id="pricing-region-label">—</p>
-            <h3 id="pricing-title" data-i18n="pricing.title">Vocal Studio Pro</h3>
+            <h3 id="pricing-title" data-i18n="pricing.title">Arialto Pro</h3>
             <p class="muted pricing-sub" data-i18n="pricing.sub">
               Practicar es gratis y sin límite de minutos. Pro suma extras para seguir y compartir tu avance.
             </p>
@@ -1503,15 +1503,15 @@
          js/experiments.js keep nothing and send nothing rather than reading an
          absent gate as permission. -->
     <script>window.VT_REGION_REQUIRED = true;</script>
-    <script src="js/billing-config.js?v=20261224a"></script>
-    <script src="js/bundles/core.js?v=6e4ef17934d16663"></script>
+    <script src="js/billing-config.js?v=20261224b"></script>
+    <script src="js/bundles/core.js?v=12eeee89851f2b8b"></script>
     <!-- The exercise runtime (the modes, their scenes and the pitch
          visualizer): never run by the parser. js/runtime-loader.js fetches it
          once the app is ready, or as soon as an exercise is opened. -->
-    <template id="vt-lazy-practice"><script src="js/bundles/practice.js?v=4362ba4bdef8588a"></script></template>
+    <template id="vt-lazy-practice"><script src="js/bundles/practice.js?v=634b0409f0410400"></script></template>
     <!-- The report dialog (js/reports.js), opened by few visits: never run by
          the parser. js/report-entry.js fetches it after the exercise runtime,
          or as soon as a report control is pressed. -->
-    <template id="vt-lazy-reports"><script src="js/bundles/reports.js?v=78fdd8de77689e6e"></script></template>
+    <template id="vt-lazy-reports"><script src="js/bundles/reports.js?v=bf6c546ae192b582"></script></template>
   </body>
 </html>

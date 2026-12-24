@@ -786,7 +786,7 @@
         singing: ["Llevo 1 día de práctica.", "Llevo {n} días de práctica."],
         vocal: ["Llevo 1 día de práctica.", "Llevo {n} días de práctica."]
       },
-      shareTail: "Entreno con Entrenamiento vocal y de canto: {url}",
+      shareTail: "Entreno con Arialto: {url}",
       weekdays: "lunes,martes,miércoles,jueves,viernes,sábados,domingos",
       stage: ["", "Lo probaste", "Lo practicas", "En tu rutina", "Es tuyo", "De siempre"],
       groups: {
@@ -884,7 +884,7 @@
         singing: ["1 day of practice so far.", "{n} days of practice so far."],
         vocal: ["1 practice day so far.", "{n} practice days so far."]
       },
-      shareTail: "I practise with Vocal & Singing Training: {url}",
+      shareTail: "I practise with Arialto: {url}",
       weekdays: "Mondays,Tuesdays,Wednesdays,Thursdays,Fridays,Saturdays,Sundays",
       stage: ["", "Tried", "Practising", "In your routine", "Your own", "Second nature"],
       groups: {

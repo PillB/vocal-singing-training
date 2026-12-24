@@ -1,5 +1,5 @@
 /**
- * Vocal & Singing Training — app shell
+ * Arialto — app shell
  */
 (function () {
   "use strict";
@@ -13585,8 +13585,8 @@
         (window.VTValuePulse?.narrative?.(pulse, isEsLang()) || "") +
         "\n\n---\n" +
         (isEsLang()
-          ? "Exportado desde Estudio Vocal Pro · comparte este resumen con tu coach."
-          : "Exported from Vocal Studio Pro · share this summary with your coach.");
+          ? "Exportado desde Arialto Pro · comparte este resumen con tu coach."
+          : "Exported from Arialto Pro · share this summary with your coach.");
       const tb = new Blob([summary], { type: "text/plain;charset=utf-8" });
       const at = document.createElement("a");
       at.href = URL.createObjectURL(tb);

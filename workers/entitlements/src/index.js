@@ -1,5 +1,5 @@
 /**
- * Vocal Studio entitlements worker.
+ * Arialto entitlements worker.
  *
  * Receives Stripe and Mercado Pago webhooks, stores entitlements in KV and
  * issues short-lived ECDSA-signed license tokens the browser can verify against

@@ -54,9 +54,9 @@ export function forwardPage(site, page) {
 </head>
 <body>
 <main>
-<h1>La app tiene una dirección nueva</h1>
+<h1>La app ahora se llama Arialto</h1>
 <p>Ahora está en <a href="${to}">${host}</a>. Tu práctica sigue guardada en este navegador: ábrela allí y toca «Traer mi práctica».</p>
-<h1 lang="en">The app has a new address</h1>
+<h1 lang="en">The app is now called Arialto</h1>
 <p lang="en">It now lives at <a href="${to}">${host}</a>. Your practice is still saved in this browser: open it there and tap “Bring my practice”.</p>
 </main>
 </body>

@@ -9,8 +9,8 @@
   /** @type {import('./billing.js').BillingConfig} */
   const CONFIG = {
     /** Product brand shown on pricing */
-    productName: "Vocal Studio Pro",
-    productNameEs: "Estudio Vocal Pro",
+    productName: "Arialto Pro",
+    productNameEs: "Arialto Pro",
     /**
      * When true, all Pro features unlock without payment (local QA / demo only).
      * Ships **false**: a public build must never hand out the paid tier.

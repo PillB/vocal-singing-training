@@ -88,7 +88,7 @@ test.describe("F8 the progress export is safe to hand on", () => {
       expiresAt: new Date(license.claims.periodEnd * 1000).toISOString()
     });
     // The rest of the file is still the learner's progress.
-    expect(file.product).toBe("Vocal Studio Pro");
+    expect(file.product).toBe("Arialto Pro");
     expect(file).toHaveProperty("progress");
 
     const receipt = await page.evaluate(() => localStorage.getItem("vt_billing_v1") || "");

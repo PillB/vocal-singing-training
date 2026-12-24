@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Static red-team scan for Vocal Studio SPA (no network).
+ * Static red-team scan for the Arialto SPA (no network).
  * Exit 1 on P0 patterns (live secrets). Warnings printed for review.
  */
 import fs from "fs";

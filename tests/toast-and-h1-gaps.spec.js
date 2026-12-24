@@ -120,7 +120,7 @@ for (const w of [373, 374, 375]) {
   test(`E ${w}px: brand hidden up to 374 and shown from 375, h1 named either way`, async ({ page }) => {
     await page.setViewportSize({ width: w, height: 740 });
     await boot(page);
-    await expect(page.getByRole("heading", { level: 1 })).toHaveAccessibleName("Entrenamiento vocal y de canto");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveAccessibleName("Arialto");
     const shown = await page.locator(".app-header .brand").evaluate((b) => b.getBoundingClientRect().width > 2);
     expect(shown).toBe(w >= 375);
   });

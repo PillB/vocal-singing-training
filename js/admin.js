@@ -253,7 +253,7 @@
         "Se guardó el regalo, pero {email} ya tenía acceso hasta el {date}, así que su fecha final no cambia.",
       codeCreated: "Código creado: {days} días, {uses} uso(s).",
       codeMessage:
-        "Te regalo {days} días de Estudio Vocal Pro. Entra en {url} , toca «Entrar» (arriba a la derecha), entra con Google, escribe este código en «¿Tienes un código de regalo?» y pulsa «Canjear»: {code}",
+        "Te regalo {days} días de Arialto Pro. Entra en {url} , toca «Entrar» (arriba a la derecha), entra con Google, escribe este código en «¿Tienes un código de regalo?» y pulsa «Canjear»: {code}",
       copied: "Copiado.",
       copyFailed: "No se pudo copiar. Selecciónalo y cópialo a mano.",
       noCodes: "Todavía no hay códigos.",
@@ -544,7 +544,7 @@
         "The gift was saved, but {email} already had access until {date}, so their end date does not change.",
       codeCreated: "Code created: {days} days, {uses} use(s).",
       codeMessage:
-        "Here are {days} days of Vocal Studio Pro. Go to {url} , tap “Sign in” (top right), sign in with Google, type this code under “Have a gift code?” and press “Redeem”: {code}",
+        "Here are {days} days of Arialto Pro. Go to {url} , tap “Sign in” (top right), sign in with Google, type this code under “Have a gift code?” and press “Redeem”: {code}",
       copied: "Copied.",
       copyFailed: "Could not copy. Select it and copy it by hand.",
       noCodes: "No codes yet.",
@@ -777,7 +777,7 @@
       toggle.textContent = t("langToggle");
       toggle.setAttribute("lang", lang === "es" ? "en" : "es");
     }
-    document.title = `${t("title")} · ${lang === "es" ? "Estudio Vocal" : "Vocal Studio"}`;
+    document.title = `${t("title")} · Arialto`;
   }
 
   const locale = () => (lang === "es" ? "es-PE" : "en-US");

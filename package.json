@@ -1,7 +1,7 @@
 {
   "name": "vocal-and-singing-training",
   "version": "1.0.0",
-  "description": "Self-paced Vocal & Singing Training practice site",
+  "description": "Arialto: self-paced voice and singing practice site",
   "engines": {
     "node": ">=24.22.3 <25"
   },

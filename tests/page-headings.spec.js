@@ -22,13 +22,13 @@ const { test, expect } = require("@playwright/test");
 const BASE = process.env.BASE_URL || "http://127.0.0.1:8765";
 
 const PAGES = [
-  { file: "privacy.html", title: "Tu privacidad, en claro", en: "Privacy (English)", enText: "Vocal Studio is a browser practice tool" },
+  { file: "privacy.html", title: "Tu privacidad, en claro", en: "Privacy (English)", enText: "Arialto is a browser practice tool" },
   { file: "guide.html", title: "Guía de uso", en: null, enText: null },
   // #26's two pages, held to the same rules on the merge into main: terms.html had privacy.html's old three h1s
   // and an English half with no lang; the testers' page has bilingual paragraphs, one level-1 heading, and a
   // folder of its own (its header is styled by qa/qa.css as well as css/styles.css).
-  { file: "terms.html", title: "Términos de uso", en: "Terms of use (English)", enText: "Vocal Studio is run by the person behind the repository" },
-  { file: "qa/index.html", title: "Probar Estudio Vocal", en: null, enText: "This page is for the people helping us test" },
+  { file: "terms.html", title: "Términos de uso", en: "Terms of use (English)", enText: "Arialto is run by the person behind the repository" },
+  { file: "qa/index.html", title: "Probar Arialto", en: null, enText: "This page is for the people helping us test" },
   // The Libro de Reclamaciones (docs/70): a Spanish book with an English half, held to the same rules.
   { file: "libro-de-reclamaciones.html", title: "Libro de Reclamaciones", en: "Complaints Book (English)", enText: "This is our virtual Libro de Reclamaciones" }
 ];
@@ -51,10 +51,10 @@ test.describe("Side pages keep one h1 and mark their English half (one h1)", () 
         await expect(h1).toHaveCount(1);
         await expect(h1).toHaveAccessibleName(p.title);
         // The site name moved out of the h1 must not vanish with the phone rule
-        await expect(page.locator(".app-header .brand")).toContainText("Estudio Vocal");
+        await expect(page.locator(".app-header .brand")).toContainText("Arialto");
         const shown = await page
           .locator(".app-header .brand")
-          .getByText("Estudio Vocal", { exact: true })
+          .getByText("Arialto", { exact: true })
           .evaluate((e) => e.getBoundingClientRect().height > 4 && getComputedStyle(e).display !== "none");
         expect(shown, "the site name is visible in the header").toBe(true);
       });

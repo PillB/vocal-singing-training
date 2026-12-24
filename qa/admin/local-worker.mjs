@@ -75,7 +75,7 @@ export async function createLocalWorker(options) {
     GOOGLE_CLIENT_ID,
     EMAIL_PROVIDER: "",
     EMAIL_FROM: "",
-    EMAIL_FROM_NAME: "Vocal Studio",
+    EMAIL_FROM_NAME: "Arialto",
     ENTITLEMENTS: createFakeKv(),
     DB: createD1()
   };

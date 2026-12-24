@@ -58,7 +58,7 @@ test("the message carries the code in both the text and the HTML body", () => {
   assert.ok(message.text.includes("15"));
   assert.ok(/Vence|expires/i.test(message.text));
   // Spanish first, English underneath — the site's own default.
-  assert.ok(message.text.indexOf("Tu código") < message.text.indexOf("Your Vocal Studio"));
+  assert.ok(message.text.indexOf("Tu código") < message.text.indexOf("Your Arialto"));
 });
 
 test("each provider gets the request shape its API documents", () => {

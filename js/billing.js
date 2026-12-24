@@ -1864,7 +1864,7 @@
     const stored = storedForExport();
     const payload = {
       exportedAt: new Date().toISOString(),
-      product: "Vocal Studio Pro",
+      product: "Arialto Pro",
       profile: stored.profile,
       entitlement: exportedEntitlement(getEntitlement()),
       valuePulse: pulse,

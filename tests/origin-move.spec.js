@@ -65,8 +65,19 @@ async function openNew(context, query = "?from=old") {
   const page = await context.newPage();
   await routeAccounts(page, false);
   await page.addInitScript(() => {
-    window.__msgs = [];
-    window.addEventListener("message", (e) => window.__msgs.push({ origin: e.origin, text: JSON.stringify(e.data) }));
+    // Kept in this tab's sessionStorage, so the record outlives the reload that follows a kept move
+    const KEY = "__test_msgs";
+    window.__msgs = JSON.parse(sessionStorage.getItem(KEY) || "[]");
+    window.addEventListener("message", (e) => {
+      window.__msgs.push({ origin: e.origin, text: JSON.stringify(e.data) });
+      sessionStorage.setItem(KEY, JSON.stringify(window.__msgs));
+    });
+    // `window.__full = true`: this origin's storage refuses the practice from then on, as a full quota does
+    const setItem = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (k, v) {
+      if (window.__full && this === localStorage && /^vt_(profiles|progress|days|settings)/.test(k)) throw new DOMException("full", "QuotaExceededError");
+      return setItem.call(this, k, v);
+    };
   });
   await page.goto(`${NEW}/${query}`, { waitUntil: "domcontentloaded" });
   await page.waitForFunction(() => !!window.VTApp && !!window.VTStorage && !!window.VTMove);
@@ -224,5 +235,44 @@ test("MV7 the notice shows at the new address to a browser from the old one or w
   await old.waitForFunction(() => !!window.VTMove && !!window.VTApp);
   await expect(old.locator("#start-panel")).toBeVisible();
   await expect(old.locator("#move-offer")).toBeHidden();
+  await context.close();
+});
+
+test("MV8 after a kept move the running app reads what came: the microphone setting and language apply without a manual reload, and the result shows once", async ({ browser }) => {
+  const context = await browserWith(browser);
+  await seedOld(context);
+  const page = await openNew(context);
+  // Precondition: before the move this browser runs on the defaults, so the check below is not vacuous
+  await expect(page.locator("#mic-sensitivity")).not.toHaveValue("9");
+  await bring(context, page);
+  await expect(page.locator("#move-offer-status")).toContainText(/Done/, { timeout: 15000 });
+  // The setting the open app had already applied is the learner's own now, and so is the language
+  await expect(page.locator("#mic-sensitivity")).toHaveValue("9");
+  await expect(page.locator("html")).toHaveAttribute("lang", "en");
+  await expect(page.locator("#btn-move-bring")).toBeHidden();
+  // Shown once: the next load neither repeats the result nor offers the move again
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await page.waitForFunction(() => !!window.VTMove);
+  await expect(page.locator("#move-offer")).toBeHidden();
+  await context.close();
+});
+
+test("MV9 a move this browser cannot store is not kept: the learner is told why, and the old address keeps its sign-in", async ({ browser }) => {
+  const context = await browserWith(browser);
+  const { page: oldPage } = await seedOld(context);
+  const page = await openNew(context);
+  await page.evaluate(() => (window.__full = true));
+  await bring(context, page);
+  await expect(page.locator("#move-offer-status")).toContainText(/almacenamiento|storage/, { timeout: 15000 });
+  // Precondition: the practice did arrive, so what follows is the refusal to keep it, not a move that never came
+  const st = await newState(page);
+  expect(st.msgs.filter((m) => m.origin === OLD && m.text.includes('"vt-move"')).length).toBeGreaterThan(0);
+  expect(st.ls.vt_moved_v1).toBeUndefined();
+  await expect(page.locator("#btn-move-bring")).toBeVisible();
+  await oldPage.reload();
+  const left = await oldLeft(oldPage);
+  expect(left.session).toContain("DUMMY-SESSION-TOKEN");
+  expect(left.licence).toContain("DUMMY-LICENCE-TOKEN");
+  expect(left.moved).toBeNull();
   await context.close();
 });

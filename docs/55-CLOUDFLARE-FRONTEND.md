@@ -175,15 +175,27 @@ settings over the defaults the app wrote on arrival; one that already
 practised there keeps its own. The import tells the sync, so a signed-in
 learner's account gets the practice too.
 
+Kept means stored. When this browser's storage is full or switched off, a
+write is held in page memory only (QA-47) and would be gone on the next load.
+Then the import keeps nothing, takes no settings, sends no acknowledgement
+and says why ("move.fail.full"); the old address keeps its sign-in and its
+practice, so the learner can free space and tap again. After a kept move the
+page reloads once, so the open views and the settings the app had already
+applied (the microphone's sensitivity, the language) are read from what
+arrived; the result line is shown after that reload, once (a flag in this
+tab's sessionStorage). A signed-in learner's sync runs on that load: its
+cycle merges the stored practice with the account, so the reload loses no
+push.
+
 Opening `move.html` directly signs nobody out: credentials are deleted only
 after the new address acknowledges a kept move. `move.html` is on GitHub
 Pages from the merge on, inert until the new site opens it.
 
-Tests: `tests/origin-move.spec.js` (MV1–MV7) runs the shipped `move.html` and
+Tests: `tests/origin-move.spec.js` (MV1–MV9) runs the shipped `move.html` and
 app on two real origins of the test server (127.0.0.1 and localhost, two
 sites, two storages); `tests/node/origin-move.test.mjs` checks each refusal
-against the real exporter's payload. Mutants OM1–OM14 (syncing set) are all
-killed.
+against the real exporter's payload and a storage that refuses writes.
+Mutants OM1–OM22 (syncing set) are all killed.
 
 Known limits: a popup blocker stops it (the notice says how to allow it);
 practice made at the old address after the move needs another tap; the

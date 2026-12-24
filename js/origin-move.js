@@ -319,8 +319,7 @@
       const name = S.cleanProfileName(p.name) || p.id;
       bag.profiles[p.id] = { id: p.id, name, createdAt: String(p.createdAt || new Date().toISOString()) };
     });
-    lsSet("vt_profiles_v1", JSON.stringify(bag));
-    return skipped;
+    return { skipped, saved: lsSet("vt_profiles_v1", JSON.stringify(bag)) };
   }
 
   /**
@@ -344,6 +343,10 @@
    * browser already holds (VTSync.mergeBag, which reads both sides through its
    * own shapes), never replace it. The write tells the sync, so a signed-in
    * learner's account gets the practice too.
+   *
+   * Kept means stored: when this browser's storage is full or off, a write is held in page memory only (QA-47) and
+   * would be gone on the next load. Then nothing is reported as kept, so no acknowledgement goes back and the old
+   * address keeps its sign-in; its practice was never touched, so the learner can free space and try again.
    * @param {object} data What parsePayload() returned as `data`.
    * @returns {{ok: true, profiles: string[], skipped: string[], takes: number}|{ok: false, reason: string}} Summary.
    */
@@ -353,16 +356,19 @@
     // Without the merge, keeping would overwrite this browser's own practice: keep nothing instead
     if (typeof merge !== "function") return refuse("unavailable");
     const fresh = !hasPractice();
-    const skipped = adoptProfiles(data.profiles);
+    const { skipped, saved } = adoptProfiles(data.profiles);
+    if (!saved) return refuse("not_saved");
     const kept = [];
     let takes = 0;
+    let stored = true;
     Object.entries(data.bags).forEach(([id, incoming]) => {
       if (skipped.includes(id)) return;
       const merged = merge(S.readSyncBag(id), incoming);
-      S.writeSyncBag(merged, id, { notify: true });
+      stored = S.writeSyncBag(merged, id, { notify: true }).saved !== false && stored;
       takes += takesIn(merged);
       kept.push(id);
     });
+    if (!stored) return refuse("not_saved");
     adoptPrefs(data.prefs, fresh);
     lsSet(LS_MOVED, JSON.stringify({ at: new Date().toISOString(), from: cfg().oldOrigin }));
     global.dispatchEvent(new CustomEvent("vt:move-imported", { detail: { profiles: kept } }));
@@ -392,7 +398,26 @@
   }
 
   /** What the learner can do about each failure; the rest (a payload that is not practice) is one message. */
-  const FAIL_KEYS = { popup_blocked: "move.fail.blocked", popup_closed: "move.fail.none", timeout: "move.fail.none" };
+  const FAIL_KEYS = { popup_blocked: "move.fail.blocked", popup_closed: "move.fail.none", timeout: "move.fail.none", not_saved: "move.fail.full" };
+  /** The result of a kept move, read once after the reload that shows it (sessionStorage: this tab only). */
+  const SS_DONE = "vt_move_done_v1";
+
+  function ssGet(key) {
+    try {
+      return global.sessionStorage.getItem(key);
+    } catch {
+      return null;
+    }
+  }
+
+  function ssSet(key, value) {
+    try {
+      global.sessionStorage.setItem(key, value);
+      return true;
+    } catch {
+      return false;
+    }
+  }
 
   function say(key, vars) {
     const out = byId("move-offer-status");
@@ -408,13 +433,45 @@
     const result = await request();
     if (btn) btn.disabled = false;
     if (result.ok) {
-      say("move.done", { takes: result.takes, profiles: result.profiles.length });
-      if (btn) btn.hidden = true;
-      byId("btn-move-later")?.setAttribute("hidden", "");
+      // The open views and the settings already applied (the microphone's sensitivity) were read before the
+      // import; a reload reads them all from what was just stored, and shows the result after it.
+      if (ssSet(SS_DONE, JSON.stringify({ takes: result.takes, profiles: result.profiles.length }))) {
+        global.location.reload();
+        return result;
+      }
+      showDone({ takes: result.takes, profiles: result.profiles.length });
       return result;
     }
     say(FAIL_KEYS[result.reason] || "move.fail.bad");
     return result;
+  }
+
+  function showDone(counts) {
+    const box = byId("move-offer");
+    if (box) box.hidden = false;
+    say("move.done", counts);
+    byId("btn-move-bring")?.setAttribute("hidden", "");
+    byId("btn-move-later")?.setAttribute("hidden", "");
+  }
+
+  /** After the reload a kept move asked for: its result, once. */
+  function doneAfterReload() {
+    const raw = ssGet(SS_DONE);
+    if (raw === null) return false;
+    try {
+      global.sessionStorage.removeItem(SS_DONE);
+    } catch {
+      /* read once is enough */
+    }
+    let counts = null;
+    try {
+      counts = JSON.parse(raw);
+    } catch {
+      return false;
+    }
+    if (!counts || !Number.isFinite(counts.takes) || !Number.isFinite(counts.profiles)) return false;
+    showDone({ takes: counts.takes, profiles: counts.profiles });
+    return true;
   }
 
   function later() {
@@ -433,7 +490,7 @@
   function bind() {
     byId("btn-move-bring")?.addEventListener("click", bring);
     byId("btn-move-later")?.addEventListener("click", later);
-    offer();
+    if (!doneAfterReload()) offer();
   }
 
   if (doc() && byId) {

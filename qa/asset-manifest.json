@@ -56,16 +56,16 @@
     "sha": "d96695d2809b4884"
   },
   "js/bundles/core.js": {
-    "v": "7ed2dbfaa48354b3",
-    "sha": "7ed2dbfaa48354b3"
+    "v": "6e4ef17934d16663",
+    "sha": "6e4ef17934d16663"
   },
   "js/bundles/practice.js": {
-    "v": "ef97bc922650b47d",
-    "sha": "ef97bc922650b47d"
+    "v": "4362ba4bdef8588a",
+    "sha": "4362ba4bdef8588a"
   },
   "js/bundles/reports.js": {
-    "v": "98b16082342f4621",
-    "sha": "98b16082342f4621"
+    "v": "78fdd8de77689e6e",
+    "sha": "78fdd8de77689e6e"
   },
   "js/experiments-config.js": {
     "v": "20261121a",
@@ -92,8 +92,8 @@
     "sha": "8784d60c35dd76b0"
   },
   "js/origin-move.js": {
-    "v": "20261224c",
-    "sha": "2dfb0bbeb220fc62"
+    "v": "20261224d",
+    "sha": "9e1c7e24f2058dc5"
   },
   "js/privacy-switch.js": {
     "v": "20261111a",
@@ -116,8 +116,8 @@
     "sha": "ec7d58f3059f97f6"
   },
   "js/storage.js": {
-    "v": "20261224a",
-    "sha": "a3cb75da040ccf3c"
+    "v": "20261224b",
+    "sha": "c60a7f766fe3f539"
   },
   "qa/qa.css": {
     "v": "20261102a",

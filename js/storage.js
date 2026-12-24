@@ -100,14 +100,17 @@
     }
   }
 
+  /** @returns {boolean} Whether the value reached localStorage (false: it is held in page memory only). */
   function write(key, value) {
     const raw = JSON.stringify(value);
     try {
       localStorage.setItem(key, raw);
       unsaved.delete(key);
+      return true;
     } catch {
       unsaved.set(key, raw);
       noteUnsaved();
+      return false;
     }
   }
 
@@ -664,17 +667,19 @@
      * @param {object} bag Sync bag, as produced by readSyncBag.
      * @param {string} [profileId] Whose bag; the active profile when omitted.
      * @param {{notify?: boolean}} [opts] Whether a sync should hear about it.
-     * @returns {{ ok: boolean }} Result.
+     * @returns {{ ok: boolean, saved?: boolean }} Result; `saved` is false when any section is held in page memory
+     *   only (storage full or off, QA-47), so it will not survive a reload.
      */
     writeSyncBag(bag, profileId, opts = {}) {
       if (!bag || typeof bag !== "object") return { ok: false };
       const id = profileId || this.getActiveProfileId();
+      let saved = true;
       SYNC_FIELDS.forEach(([field, base, max]) => {
         const v = syncValue(bag[field], max);
-        if (v !== undefined) write(scopedKey(base, id), v);
+        if (v !== undefined) saved = write(scopedKey(base, id), v) && saved;
       });
       if (opts.notify === true) tellSynced(id);
-      return { ok: true };
+      return { ok: true, saved };
     },
 
     openDb() {

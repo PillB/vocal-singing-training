@@ -9,9 +9,11 @@ import { runInNewContext } from "node:vm";
 const read = (p) => readFileSync(new URL(`../../${p}`, import.meta.url), "utf8");
 
 /** The shipped js/storage.js and js/origin-move.js over a localStorage that is a Map. */
-function load({ withSync = true } = {}) {
+function load({ withSync = true, refuses = () => false } = {}) {
   const data = new Map();
-  const store = () => ({ getItem: (k) => (data.has(k) ? data.get(k) : null), setItem: (k, v) => data.set(k, String(v)), removeItem: (k) => data.delete(k) });
+  // `refuses(key)`: this browser's storage throws on that write, as a full quota does
+  const quota = () => Object.assign(new Error("QuotaExceededError"), { name: "QuotaExceededError" });
+  const store = () => ({ getItem: (k) => (data.has(k) ? data.get(k) : null), setItem: (k, v) => { if (refuses(k)) throw quota(); data.set(k, String(v)); }, removeItem: (k) => data.delete(k) });
   let seq = 0;
   const window = { localStorage: store(), sessionStorage: store(), addEventListener() {}, dispatchEvent() {}, location: { origin: "https://pillb.github.io", search: "", hash: "" } };
   const ctx = { window, localStorage: window.localStorage, crypto: { randomUUID: () => `id${++seq}` }, console, Math, Number, String, Object, Array, JSON, Date, Set, Map, URLSearchParams, CustomEvent: class { constructor(type, init) { this.type = type; this.detail = init && init.detail; } } };
@@ -127,4 +129,36 @@ test("keeping a payload merges it with this browser's practice and settings, and
   const once = takes();
   here.M.applyImport(here.M.parsePayload(text).data);
   assert.equal(takes(), once);
+});
+
+test("a move this browser cannot store is not kept: no settings, no moved flag, so no acknowledgement", () => {
+  const text = seeded().M.buildPayload();
+  // The page works on (QA-47 holds refused writes in memory), but none of it would survive a reload
+  for (const [label, refuses] of [
+    ["the profiles list", (k) => k === "vt_profiles_v1"],
+    ["one profile's practice", (k) => /^vt_progress_v1/.test(k)],
+    ["everything", () => true]
+  ]) {
+    let full = false;
+    const here = load({ refuses: (k) => full && refuses(k) });
+    here.S.getProfiles();
+    full = true;
+    const result = JSON.parse(JSON.stringify(here.M.applyImport(here.M.parsePayload(text).data)));
+    assert.deepEqual(result, { ok: false, reason: "not_saved" }, label);
+    assert.equal(here.data.get("vt_moved_v1"), undefined, `${label}: the move is not remembered, so it can be offered again`);
+    assert.equal(here.data.get("vt_lang"), undefined, `${label}: no setting is taken from a move that was not kept`);
+  }
+  // Control: the same payload into storage with room is kept
+  const roomy = load();
+  assert.equal(roomy.M.applyImport(roomy.M.parsePayload(text).data).ok, true);
+});
+
+test("a stored bag says it was stored; one held in memory says it was not", () => {
+  let full = false;
+  const here = load({ refuses: (k) => full && /^vt_progress_v1/.test(k) });
+  const bag = here.S.readSyncBag("default");
+  bag.progress = { "lip-trill": { history: [{ score: 70, at: "2026-12-24T00:00:00Z" }] } };
+  assert.equal(here.S.writeSyncBag(bag, "default").saved, true);
+  full = true;
+  assert.equal(here.S.writeSyncBag(bag, "default").saved, false);
 });

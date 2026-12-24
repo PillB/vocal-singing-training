@@ -157,6 +157,40 @@ test("too few readings to fit (a slow phone's central half) keeps the plain mean
   }
 });
 
+/*
+ * A central half read too seldom (nightly flakes, section 22, 2026-12-24):
+ * the 3 c browser test failed in CI at 103.3 c for 100 sung. Reproduced under
+ * load, the note read 9 times in 494 ms (frames 37-101 ms, 18 a second, over
+ * the 11 floor), so its central half had 5 readings, one short of the fit:
+ * the plain mean kept 2.7 c of the vibrato. Correct: such a note is measured
+ * as before (the plain mean) and says it was "sparse", and the record keeps
+ * that, so a test can tell a busy machine's note from a fitted one, and the
+ * pilot a struggling device's. Wrong, each red here: sparse labelled like a
+ * note no vibrato rate fits (PK42), the record dropping the flag (PK43).
+ */
+test("a central half read too seldom to fit the vibrato says so (5 readings, not 6), and the check's record keeps it", () => {
+  const vib = (ph) => (t) => 48.6 + 0.1 * Math.sin(2 * Math.PI * 5.5 * t + ph);
+  const sparse = [];
+  const fitted = [];
+  for (let ph = 0; ph < 6; ph++) {
+    // 9 readings over 540 ms, 17 a second: a central half of 5
+    const s = PC.measureNote(readings(vib(ph), { frame: () => 60 }));
+    // 10 over 520 ms: a central half of 6, enough to fit
+    const f = PC.measureNote(readings(vib(ph), { frame: () => 52 }));
+    assert.deepEqual([s.status, s.centre, f.status, f.centre], ["ok", "sparse", "ok", "fit"], `phase ${ph}`);
+    sparse.push(s);
+    fitted.push(f);
+  }
+  // Controls: a long note is tapered, a pattern note with no vibrato at fast frames fits no rate: neither is sparse
+  assert.equal(PC.measureNote(readings(vib(0), { ms: 1000 })).centre, "taper");
+  assert.equal(PC.measureNote(readings(() => 48.6)).centre, "mean");
+  const notes = [PC.scoreNote(sparse[0], 48), PC.scoreNote(fitted[0], 48), PC.scoreNote({ status: "none", reason: "few", voicedMs: 540 }, 48)];
+  assert.deepEqual(notes.map((n) => n.sparse), [true, false, undefined]);
+  const trials = [{ kind: "pattern", targets: [48, 48, 48], notes }];
+  const rec = PC.makeRecord({ trials, key: { tonic: 48, comfort: 52, from: "comfort" }, startedAt: 0, endedAt: 60000, now: new Date("2026-12-24T12:00:00Z") });
+  assert.deepEqual(PC.trialsOf(rec)[0].notes.map((n) => [n.status, n.sparse]), [["ok", true], ["ok", false], ["none", undefined]]);
+});
+
 /* —— Dropouts: the fit reads each pitch at the time it was read —— */
 
 /** `n` frames of `frame` ms of a pitch line (MIDI, t in s), the frames in `gaps` read with no pitch. */

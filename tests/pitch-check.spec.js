@@ -119,16 +119,33 @@ function expectSteadyFrames(rec, slow = [rec.env.slowShare]) {
 }
 
 /**
+ * Precondition, not the defect, for the 3 c bound: that bound is the vibrato
+ * fit's, and the fit needs 6 readings in a pattern note's central half (about
+ * 23 a second through its 260 ms). A machine that slowed under that through
+ * one note while the run stayed over 11 a second left that note to the plain
+ * mean (`sparse` in the record), whose bound is the slow-device test's 5 c:
+ * CI stored 103.3 c for 100 sung that way (nightly flakes, section 22,
+ * 2026-12-24). Such a run is measured again, as a busy one is.
+ */
+function expectFittedNotes(rec, sparse = []) {
+  const which = rec.notes.map((n, i) => (n.sparse ? i : -1)).filter((i) => i >= 0);
+  expect(which, `precondition: notes read too seldom to fit the vibrato out, ${sparse.join(", ")} run by run (machine under load): unverified, not a pass`).toEqual([]);
+}
+
+/**
  * The check run until one run met that precondition, at most `tries` runs,
  * and the last one judged: a run on a machine too loaded to read the pitch 11
  * times a second is measured again, never judged, and three in a row stay
  * unverified. CI's slowest runners left 6 and 9 % (docs/issues/nightly-flakes-
  * 2026-12.md, 22); a run at 12 % here missed a note by 4 c, so the limit
  * stays. Each run is sung afresh; `before(i)` runs before run i (from 0).
- * Returns the judged run's record, what was sung in it, and each run's slow share.
+ * With `fitted`, a run with a note read too seldom to fit the vibrato out
+ * (expectFittedNotes) is measured again too. Returns the judged run's record,
+ * what was sung in it, and each run's slow share and sparse notes.
  */
-async function steadyCheck(page, only, { tries = 3, before } = {}) {
+async function steadyCheck(page, only, { tries = 3, before, fitted = false } = {}) {
   const slow = [];
+  const sparse = [];
   for (;;) {
     if (before) await before(slow.length);
     await page.evaluate(() => {
@@ -138,8 +155,9 @@ async function steadyCheck(page, only, { tries = 3, before } = {}) {
     expect(await runCheck(page, only)).toBe("done");
     const [rec] = await stored(page);
     slow.push(rec.env.slowShare);
-    if (rec.env.slowShare <= STEADY_SHARE || slow.length >= tries) {
-      return { rec, slow, sung: await page.evaluate(() => window.__pcSing.log) };
+    sparse.push(fitted ? rec.notes.filter((n) => n.sparse).length : 0);
+    if ((rec.env.slowShare <= STEADY_SHARE && !sparse[sparse.length - 1]) || slow.length >= tries) {
+      return { rec, slow, sparse, sung: await page.evaluate(() => window.__pcSing.log) };
     }
     await page.locator("#pc-done").click();
     await expect(page.locator("#pitch-check")).toBeHidden();
@@ -196,7 +214,7 @@ test.describe("pitch check", () => {
     await page.evaluate(() => {
       window.__pcSing.offsets = { 0: [5], 1: [20], 2: [45, 60, 100, -100] };
     });
-    const { rec, slow, sung } = await steadyCheck(page, SHORT);
+    const { rec, slow, sparse, sung } = await steadyCheck(page, SHORT, { fitted: true });
     const watch = await page.evaluate(() => ({ hits: window.__pcWatch.hits.slice(0, 10), phases: [...window.__pcWatch.phases], frames: window.__pcWatch.frames }));
     // Precondition: the run went through every phase that could have shown feedback
     expect(watch.phases).toEqual(expect.arrayContaining(["warm", "listen", "answer", "block"]));
@@ -206,6 +224,7 @@ test.describe("pitch check", () => {
     expect((await stored(page)).length, "one record a run").toBe(slow.length);
     expect(rec.feedback).toBe(false);
     expectSteadyFrames(rec, slow);
+    expectFittedNotes(rec, sparse);
     const notes = rec.notes;
     const truth = sung.flatMap((s) => s.offs.slice(0, s.targets.length));
     expect(notes.length).toBe(6);
@@ -240,6 +259,31 @@ test.describe("pitch check", () => {
       } else {
         // Three busy runs: the last is returned as it is, so the precondition stays red
         expect(rec.env.slowShare, `${slow}`).toBeGreaterThan(STEADY_SHARE);
+      }
+    });
+  }
+
+  // The 3 c bound's own precondition: a run read too seldom for the vibrato fit is made by drawing frames 64 ms apart
+  // (16 a second: over the 11 that count as busy, under the fit's 23)
+  for (const thin of [[0], [0, 1, 2]]) {
+    test(`a run whose pattern notes were read too seldom to fit the vibrato is measured again, never judged at 3 c: thin on run${thin.length > 1 ? "s" : ""} ${thin.map((i) => i + 1).join(", ")}`, async ({ page }) => {
+      await page.addInitScript(() => {
+        const raf = window.requestAnimationFrame.bind(window);
+        window.requestAnimationFrame = (cb) => (window.__thinRun ? setTimeout(() => cb(performance.now()), 64) : raf(cb));
+      });
+      await boot(page);
+      const { rec, slow, sparse } = await steadyCheck(page, [11], { fitted: true, before: (i) => page.evaluate((b) => (window.__thinRun = b), thin.includes(i)) });
+      expect(slow.length, `runs: ${sparse}`).toBe(Math.min(3, thin.length + 1));
+      // Precondition: the thin run was no busy one, so the slow share alone would have judged it
+      expect(slow[0], `precondition: run 1 ${Math.round(slow[0] * 100)} % in frames under 11 a second`).toBeLessThanOrEqual(STEADY_SHARE);
+      thin.forEach((i) => expect(sparse[i], `run ${i + 1} was read too seldom: ${sparse}`).toBeGreaterThan(0));
+      if (thin.length < 3) {
+        // Control: the run after the thin one is read at the page's own rate, fitted, and it is the one judged
+        expect(sparse[sparse.length - 1], `${sparse}`).toBe(0);
+        rec.notes.forEach((n, i) => expect(n.status, `note ${i}`).toBe("ok"));
+      } else {
+        // Three thin runs: the last is returned as it is, so the precondition stays red
+        expect(rec.notes.some((n) => n.sparse), `${sparse}`).toBe(true);
       }
     });
   }

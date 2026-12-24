@@ -1182,7 +1182,16 @@ test.describe("Admin page", () => {
     expect(holder, "control: css/styles.css is in a bundle").toBeTruthy();
     const viaBundle = Object.keys(seen[`css/bundles/${holder.name}.css`] || {});
     expect(viaBundle, "control: index.html loads it through the bundle").toEqual(["index.html"]);
-    expect([...Object.keys(seen["css/styles.css"]), ...viaBundle].sort()).toEqual([...pages].sort());
+    // move.html is the bridge the new address opens as a popup that closes in a moment (docs/55): its few rules
+    // are inline, because a render-blocking 170 KB stylesheet would hold the hand-off. Exempt by name and only
+    // while it loads no stylesheet at all, so a stale copy of one cannot hide behind the exemption.
+    const BARE = ["move.html"];
+    for (const name of BARE) {
+      const sheets = Object.keys(seen).filter((file) => file.startsWith("css/") && seen[file][name]);
+      expect(sheets, `${name} loads no stylesheet`).toEqual([]);
+    }
+    const styled = pages.filter((name) => !BARE.includes(name));
+    expect([...Object.keys(seen["css/styles.css"]), ...viaBundle].sort()).toEqual([...styled].sort());
     for (const [file, byPage] of Object.entries(seen)) {
       expect(new Set(Object.values(byPage)).size, `${file}: ${JSON.stringify(byPage)}`).toBe(1);
     }

@@ -116,6 +116,9 @@ const PIANO_SPEC = [
   "-g",
   "expanded piano"
 ];
+// The piano heard again after Stop and Start (audio-regression.spec.js; its loudness is read over 1.5 s, not one
+// instant, since a single analyser window landed between two notes on a loaded runner, PR #157).
+const RESTART_SPEC = [...PIANO_SPEC.slice(0, 3), "tests/audio-regression.spec.js", "--project=chromium", "--workers=1", "--reporter=dot", "-g", "Stop then Start again"];
 // The 15 s rule for a rated take, on a clock the test owns (production-contracts "short of 15 seconds").
 const TAKE_SPEC = [...PIANO_SPEC.slice(0, -1), "short of 15 seconds"];
 // The stage in a 1280x560 window: the picture whole, the stage on the window (stage-design).
@@ -1199,7 +1202,15 @@ export const MUTANTS = {
     ["M119 a retired take's microphone unmutes and cancels the new take's mute check (Codex on PR #32)", "js/practice-engine.js", "if (stillOwned()) clearTimeout(this._micMuteTimer);", "clearTimeout(this._micMuteTimer);"],
     ["SB8 the banner with no free band covers Stop like any other control", "js/audio-recovery.js", "weight: KEEP_CLEAR.includes(c.id) ? 100 : 1", "weight: 1"],
     ["SB9 the banner with no free band overflows the largest band again", "js/audio-recovery.js", "const y = band ? band.top + (band.h - h) / 2 : leastCovered(room, h);", "const y = band ? band.top + (band.h - h) / 2 : room.bands.reduce((a, b) => (b.h > a.h ? b : a)).top;"]
-  ].map(([name, file, from, to]) => ({ name, file, from, to, cmd: node(AUDIO_TESTS) })),
+  ].map(([name, file, from, to]) => ({ name, file, from, to, cmd: node(AUDIO_TESTS) })).concat([
+    {
+      name: "AR1 every note after a Stop is dropped: Start again plays nothing, on a running context",
+      file: "js/piano.js",
+      from: "      if (!ctx || !this.master) {\n        console.warn(\"Piano playNote: context not ready\");",
+      to: "      if (!ctx || !this.master || this._stopGen > 0) {\n        console.warn(\"Piano playNote: context not ready\");",
+      cmd: RESTART_SPEC
+    }
+  ]),
   // The NSDF pitch detector (McLeod & Wyvill 2005; PR #21), one stage at a time. Each mutant runs only the test
   // written to catch it (its title pattern), so the set costs seconds a mutant, not the whole audio suite. The
   // YIN detector's mutants (M1, M2, M4, M5, M49-M55, M67-M71) left with the code they planted defects in.
@@ -2808,7 +2819,8 @@ export const MUTANTS = {
     ["AP11 the switch is drawn smaller than a finger on a phone", "css/admin.css", ".admin-badge-off {", ".admin-page .controls-row .btn-sm { min-height: 24px; }\n.admin-badge-off {", "tests/admin.spec.js", "on a phone, in English"],
     ["AP12 before a first sign-in, a shorter gift is announced as the days they will get", "js/admin.js", "      const longer = Number(extra.pendingDays) > Number(extra.days);", "      const longer = false;", "tests/admin.spec.js", "first sign-in"],
     ["AP13 a lost gift is asked again even when the worker ignores the key, so it is saved twice", "js/admin.js", "    if (res.status === 0 && workerKeepsGiftKeys) res = await api(\"POST\"", "    if (res.status === 0) res = await api(\"POST\"", "tests/admin.spec.js", "before the safeguards"],
-    ["AP14 the page never learns that the worker keeps gift keys, so a lost gift is never asked again", "js/admin.js", "    workerKeepsGiftKeys = Boolean(probe.data && probe.data.grantKeys === true);\n", "", "tests/admin.spec.js", "same key"]
+    ["AP14 the page never learns that the worker keeps gift keys, so a lost gift is never asked again", "js/admin.js", "    workerKeepsGiftKeys = Boolean(probe.data && probe.data.grantKeys === true);\n", "", "tests/admin.spec.js", "same key"],
+    ["AP15 the bridge page loads a stylesheet no other page shares the version of, and the exemption hides it", "move.html", "    <title>", "    <link rel=\"stylesheet\" href=\"css/styles.css?v=old\" />\n    <title>", "tests/admin.spec.js", "every page loads its own files"]
   ].map(([name, file, from, to, spec, grep]) => ({
     name,
     file,

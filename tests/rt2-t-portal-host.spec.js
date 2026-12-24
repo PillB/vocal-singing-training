@@ -29,7 +29,7 @@ const { test, expect } = require("@playwright/test");
 const { mintLicense, patchBillingConfig } = require("./helpers/billing");
 
 const BASE = process.env.BASE_URL || "http://127.0.0.1:8765";
-const API = "https://vocal-studio-entitlements.vocal-studio.workers.dev";
+const API = "https://api.arialto.com";
 const DAY = 86400;
 const SESSION = "sess-portal-host-1";
 const ACCOUNT = { id: "acct_portal_host_1", email: "payer@example.test", trialUsed: true };

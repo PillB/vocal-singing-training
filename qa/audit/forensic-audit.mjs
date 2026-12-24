@@ -13,7 +13,7 @@
  * Each run keeps a tick timeline (every 500 ms) of the state a learner sees,
  * console errors, analytics events and getUserMedia calls.
  *
- *   BASE_URL=https://pillb.github.io/vocal-singing-training/ \
+ *   BASE_URL=https://arialto.com/ \
  *   OUT=/tmp/audit node qa/audit/forensic-audit.mjs
  * Env: IDS=a,b  ITER=1,3  SECS=8  CONC=4  CHROME_PATH=…
  * Do not edit the served files while it runs: it reads whatever is on disk, and

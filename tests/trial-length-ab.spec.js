@@ -29,7 +29,7 @@ const { mintLicense, patchBillingConfig } = require("./helpers/billing");
 // whole sign-in and trial start raise no violation.
 
 const BASE = process.env.BASE_URL || "http://127.0.0.1:8765";
-const API = "https://vocal-studio-entitlements.vocal-studio.workers.dev";
+const API = "https://api.arialto.com";
 const DAY = 86400;
 const KEY = "trial_len_2026_11";
 

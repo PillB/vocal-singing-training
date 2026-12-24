@@ -29,7 +29,7 @@ const { test, expect } = require("@playwright/test");
 const { mintLicense, patchBillingConfig } = require("./helpers/billing");
 
 const BASE = process.env.BASE_URL || "http://127.0.0.1:8765";
-const API = "https://vocal-studio-entitlements.vocal-studio.workers.dev";
+const API = "https://api.arialto.com";
 const LINK = "https://www.creem.io/payment/prod_test_monthly";
 /** A deploy that signs in with Google only: no emailed codes. */
 const GOOGLE_ONLY = { email: false, google: true, googleClientId: "test-client.apps.googleusercontent.com", trialDays: 7 };

@@ -292,6 +292,12 @@ impossible — a deploy keeps secrets — so stop here and roll back:
 npx --yes wrangler@4 rollback"
   [ "$(health_field "$AFTER1" trialDays)" = "7" ] || die \
     "The free trial is not 7 days. TRIAL_DAYS in wrangler.toml should be \"7\"."
+  # The only site the worker answers and the audience of every licence: a wrong one
+  # signs everybody out of Pro on the next check (docs/55, "After the move").
+  SITE=$(sed -n 's/^SITE_ORIGIN = "\(.*\)"$/\1/p' "$TOML")
+  [ "$(health_field "$AFTER1" origin)" = "$SITE" ] || die \
+    "The worker allows $(health_field "$AFTER1" origin) as the site, not $SITE from
+wrangler.toml, so the app cannot reach it. Roll back: npx --yes wrangler@4 rollback"
   [ "$(health_field "$AFTER1" reports)" = "true" ] || die \
     "The reports route is not answering. If you meant to switch it off, that is
 REPORTS_ENABLED; otherwise this deploy is older than the route."
@@ -299,7 +305,7 @@ REPORTS_ENABLED; otherwise this deploy is older than the route."
   ok "statistics are off, as intended for this stage"
 
   say "Look at the admin page before going on"
-  note "https://pillb.github.io/vocal-singing-training/admin.html"
+  note "https://arialto.com/admin.html"
   note "  - Mantenimiento -> Estado del servidor matches the lines above"
   note "  - Buscar una cuenta finds somebody, with their sign-in line"
   note "  - Quién tiene Pro lists what you have handed out"

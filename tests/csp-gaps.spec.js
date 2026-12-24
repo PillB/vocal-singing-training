@@ -14,7 +14,7 @@ const { test, expect } = require("@playwright/test");
 const { openExercise } = require("./helpers/e2e");
 
 const BASE = process.env.BASE_URL || "http://127.0.0.1:8765";
-const WORKER = "https://vocal-studio-entitlements.vocal-studio.workers.dev";
+const WORKER = "https://api.arialto.com";
 
 function recordViolations() {
   window.__csp = [];

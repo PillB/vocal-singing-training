@@ -193,8 +193,14 @@ test("a deployment in progress is never cancelled, and nothing cancels at workfl
   assert.match(job, /environment:\n\s+name: github-pages/);
 });
 
-test("the published tree is the committed site and the live check runs on it after the deploy", () => {
-  assert.match(jobText(deploy, "build"), /uses: actions\/upload-pages-artifact@[0-9a-f]{40} # v3[.0-9]*\n\s+with:\n\s+path: \.\n/);
+test("since the move the old address publishes the forwarding site built from the tested commit, and the live check runs on it", () => {
+  const build = jobText(deploy, "build");
+  // Not the tree: the app left at the old address would run against a server that only answers the new one (docs/55)
+  assert.doesNotMatch(build, /\n\s+path: \.\n/, "the old address would still publish the whole app");
+  const made = build.match(/\n\s+run: node qa\/build-moved-site\.mjs "\$RUNNER_TEMP\/([\w-]+)"\n/);
+  assert.ok(made, "the forwarding site is not built");
+  assert.match(build, new RegExp(`uses: actions\\/upload-pages-artifact@[0-9a-f]{40} # v3[.0-9]*\\n\\s+with:\\n\\s+path: \\$\\{\\{ runner\\.temp \\}\\}\\/${made[1]}\\n`), "the upload is not the directory the forwarding site was built in");
+  assert.ok(build.indexOf("build-moved-site.mjs") < build.indexOf("upload-pages-artifact"), "uploaded before it is built");
   assert.ok(existsSync(join(ROOT, ".nojekyll")), "without .nojekyll the branch build ran Jekyll, so the raw tree would differ from what was live");
   const verify = jobText(deploy, "verify");
   assert.ok(verify, "no live check after the deploy");
@@ -203,4 +209,7 @@ test("the published tree is the committed site and the live check runs on it aft
   const live = read(".github/workflows/live-pages.yml");
   assert.match(live, /workflow_call:/, "live-pages.yml cannot be called");
   assert.match(live, /ref: \$\{\{ github\.event\.workflow_run\.head_sha \|\|/, "the live check would compare the site with another commit");
+  // The old address is compared with the forwarding site this commit builds, and its forwarding is checked in a browser
+  assert.match(live, /node qa\/build-moved-site\.mjs "\$RUNNER_TEMP\/moved-site"\n\s+node tests\/helpers\/live-release\.mjs "\$RUNNER_TEMP\/moved-site" "\$LIVE_URL"\n/, "the old address is compared with the app it no longer serves");
+  assert.match(live, /LIVE_MOVED: '1'\n\s+run: npx playwright test tests\/moved-site\.spec\.js/, "nobody checks that the old address forwards");
 });

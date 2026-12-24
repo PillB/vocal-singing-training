@@ -5,8 +5,8 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve, join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const API = "https://vocal-studio-entitlements.vocal-studio.workers.dev";
-const PAGES = ["index.html", "guide.html", "privacy.html", "terms.html", "libro-de-reclamaciones.html", "admin.html", "qa/index.html"];
+const API = "https://api.arialto.com";
+export const PAGES = ["index.html", "guide.html", "privacy.html", "terms.html", "libro-de-reclamaciones.html", "admin.html", "qa/index.html"];
 const DATA = "data/technical-coaching-protocol.v1.json";
 const CONFIG = "js/billing-config.js";
 // The web app manifest index.html links, and the icons it and the page name (an apple-touch-icon is read from the page)
@@ -14,8 +14,8 @@ const APP_MANIFEST = "manifest.webmanifest";
 const TOUCH_ICON = "icons/apple-touch-icon.png";
 const digest = (text) => createHash("sha256").update(text).digest("hex");
 const NOTICE = `<aside role="note" style="margin:1rem;padding:1rem;border:2px solid currentColor;border-radius:8px">
-<p lang="es"><strong>Vista previa de práctica local.</strong> Esta copia guarda el progreso solo en este navegador. Las cuentas, compras y sincronización existentes siguen en <a href="https://pillb.github.io/vocal-singing-training/">Vocal Studio actual</a>.</p>
-<p lang="en"><strong>Local practice preview.</strong> This copy saves progress in this browser only. Existing accounts, purchases and sync remain on <a href="https://pillb.github.io/vocal-singing-training/">current Vocal Studio</a>.</p>
+<p lang="es"><strong>Vista previa de práctica local.</strong> Esta copia guarda el progreso solo en este navegador. Las cuentas, compras y sincronización existentes siguen en <a href="https://arialto.com/">Vocal Studio actual</a>.</p>
+<p lang="en"><strong>Local practice preview.</strong> This copy saves progress in this browser only. Existing accounts, purchases and sync remain on <a href="https://arialto.com/">current Vocal Studio</a>.</p>
 </aside>`;
 
 function git(root, args) {
@@ -126,7 +126,7 @@ export function buildCloudflareSite(root, sha, output, options = {}) {
 // adds only the response headers GitHub Pages cannot send, robots.txt, release.json and the Worker's config.
 // The landing pages and their preview pictures: GitHub Pages serves every committed file, so links to them work
 // there; here a file is served only if it is listed.
-const LANDINGS = ["voz/index.html", "voice/index.html"];
+export const LANDINGS = ["voz/index.html", "voice/index.html"];
 const LANDING_IMAGES = ["voz/og.png", "voice/og.png"];
 const ORIGIN = /^https:\/\/[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/;
 // Absolute links a page gives about itself, where search engines and link previews send people: canonical and

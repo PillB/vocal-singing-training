@@ -87,15 +87,26 @@ jobs:
             exit 1
           fi
 
-      # The site is the committed tree as it stands: the bundles are built and versioned in the
-      # commit (npm run assets:bump), and .nojekyll already kept the branch build from changing
-      # anything. upload-pages-artifact leaves out .git and .github, which the branch build never
-      # served either.
-      - name: Upload the tested tree
+      # Since the move to the app's own domain (docs/55, "After the move") this address publishes
+      # no app: an app left here would run against a server that only answers the new address. It
+      # serves a page per app page that forwards to the same page there, a 404.html that forwards
+      # any other path, and the bridge page that brings this browser's saved practice across, all
+      # built from the tested commit by qa/build-moved-site.mjs. The new address is read from
+      # js/origin-move.js, so the forwarding and the app can never name different sites.
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        if: steps.tip.outputs.current == 'true'
+        with:
+          node-version-file: .nvmrc
+
+      - name: Build the forwarding site
+        if: steps.tip.outputs.current == 'true'
+        run: node qa/build-moved-site.mjs "$RUNNER_TEMP/moved-site"
+
+      - name: Upload the forwarding site
         if: steps.tip.outputs.current == 'true'
         uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3.0.1
         with:
-          path: .
+          path: ${{ runner.temp }}/moved-site
 
   deploy:
     needs: build

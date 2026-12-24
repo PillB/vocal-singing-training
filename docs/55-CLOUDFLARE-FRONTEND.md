@@ -201,6 +201,59 @@ Known limits: a popup blocker stops it (the notice says how to allow it);
 practice made at the old address after the move needs another tap; the
 staff session lives in a tab's sessionStorage, which the popup cannot reach.
 
+## After the move
+
+The cutover change (held until `arialto.com` and `arialto.app` are in the
+vocal-studio Cloudflare account) is one merge to `main` plus one run of the
+cutover script. What it changes:
+
+| Where | Before | After |
+| --- | --- | --- |
+| Every page: CSP `connect-src`, canonical, hreflang, `og:url`, `og:image` | `vocal-studio-entitlements.vocal-studio.workers.dev`, `pillb.github.io/vocal-singing-training/` | `api.arialto.com`, `arialto.com/` |
+| `js/billing-config.js` `apiBaseUrl` | the workers.dev address | `https://api.arialto.com` |
+| Worker `wrangler.toml` | `SITE_ORIGIN` and `LIBRO_PROVIDER_SITE` on GitHub | `https://arialto.com`; route `api.arialto.com` as a custom domain; workers.dev kept |
+| GitHub Pages (`deploy.yml`) | the whole tested tree | the forwarding site, `qa/build-moved-site.mjs` |
+| Live check (`live-pages.yml`) | the app at the old address | `pages`: the forwarding site and `tests/moved-site.spec.js`; `production`: the package on `arialto.com` and `tests/live-pages.spec.js` |
+
+**The old address.** GitHub Pages cannot answer with a 301, so each page the
+app had there becomes a page that forwards to the same page on the new
+address, the way `jekyll-redirect-from` does it: `js/moved.js` keeps the path,
+the query (a payment that started before the move returns there with its
+session) and the anchor; a `<meta http-equiv="refresh" content="0">` forwards
+a browser without scripts; a canonical link names the new page for search
+engines, which read an instant refresh as a permanent move. Any other path
+lands on `404.html` and forwards the same way. The home forwards with
+`?from=old`, which is what makes the new site offer to bring the practice.
+`move.html` and the three scripts it runs stay byte for byte. Nothing of the
+app stays: an app left there would call a server whose CORS and licence
+audience now name only `https://arialto.com`. The new address is read from
+`js/origin-move.js` at build time, so the forwarders and the bridge cannot
+name different sites.
+
+**The server's address.** `deploy-main.mjs` accepts one route only: a custom
+domain that is a bare host under `SITE_ORIGIN`'s domain. A pattern such as
+`arialto.com/*` would put the API in front of the site. The workers.dev
+address stays on: the deploy scripts probe there, independent of DNS, and a
+rollback to a version from before the move still answers. `redeploy.sh` stops
+when the live `siteOrigin` differs from `wrangler.toml`.
+
+**What a learner sees.** Licences are signed for `SITE_ORIGIN`, so after the
+move everyone signs in once on `arialto.com`; the account restores Pro and
+synced progress. Practice saved only in the browser comes across with
+"Traer mi práctica" (previous section).
+
+Tests: `tests/node/moved-site.test.mjs` (the build, every forwarder, the
+mapping, refusals) and `tests/moved-site.spec.js` MF1–MF6 (the built site at
+the real old URL through request interception: query and anchor kept, the
+home's `?from=old`, `404.html`, no scripts, the bridge stays, no policy
+error). Mutants OA1–OA12 (syncing set) and OP40–OP45 (ops set: the Pages
+upload, the live check, the route guard, the redeploy's site check, the
+noise filter's look-alike label) are all killed.
+
+Rollback: revert the cutover merge on `main` (Pages publishes the app at the
+old address again once Quality passes) and `wrangler rollback` the Worker to
+the version the cutover receipt names. The custom domain can stay attached.
+
 ## Remaining gates and maintenance
 
 Keep the preview distinct until source ownership/backup recovery, explicit

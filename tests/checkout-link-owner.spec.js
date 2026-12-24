@@ -47,7 +47,7 @@ const { test, expect } = require("@playwright/test");
 const { mintLicense, patchBillingConfig } = require("./helpers/billing");
 
 const BASE = process.env.BASE_URL || "http://127.0.0.1:8765";
-const API = "https://vocal-studio-entitlements.vocal-studio.workers.dev";
+const API = "https://api.arialto.com";
 const DAY = 86400;
 const CODE = "424242";
 const ANA = { key: "ana", id: "acct_owner_ana", email: "ana@example.test" };

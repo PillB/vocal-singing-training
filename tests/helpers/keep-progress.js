@@ -7,7 +7,7 @@ const { expect } = require("@playwright/test");
 
 const BASE = process.env.BASE_URL || "http://127.0.0.1:8765";
 // The account worker js/billing-config.js names: answered here, so "signed in" does not hang on a live network
-const API = "https://vocal-studio-entitlements.vocal-studio.workers.dev";
+const API = "https://api.arialto.com";
 
 /** The worker as it answers a learner with no plan: signed in when the test seeds a session, 401 otherwise. */
 async function routeAccounts(page, signedIn) {

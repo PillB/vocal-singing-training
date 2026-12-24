@@ -32,7 +32,7 @@ const ROBUST_TEST = node(["tests/node/pitch-check-robust.test.mjs"]);
 const ROBUST = new Set(["PK21", "PK22", "PK25", "PK26", "PK27", "PK29", "PK30"]);
 // The centre of a short note (the vibrato fit): its own file, a second's run
 const SHORT_TEST = node(["tests/node/pitch-check-short-notes.test.mjs"]);
-const SHORT = new Set(["PK32", "PK33", "PK34", "PK35", "PK36", "PK37", "PK38", "PK39", "PK40", "PK41"]);
+const SHORT = new Set(["PK32", "PK33", "PK34", "PK35", "PK36", "PK37", "PK38", "PK39", "PK40", "PK41", "PK42", "PK43"]);
 
 export const PITCH_CHECK_MUTANTS = {
   pitchcheck: [
@@ -46,7 +46,7 @@ export const PITCH_CHECK_MUTANTS = {
       "const octave = Math.round(raw / 1200) || 0;\n    const cents = raw - 1200 * octave;",
       "const octave = 0;\n    const cents = raw - 1200 * octave;"],
     ["PK4 the median of a few vibrato cycles instead of their mean (up to 4.5 c off)", PC,
-      "sung: taperedMean(core, voiced.slice(lo, hi).map((s) => s.dt), voiced.slice(lo, hi).map((s) => s.at), keep),",
+      "sung: centre.sung,",
       "sung: median(core),"],
     ["PK5 a note under 250 ms is measured", PC,
       "if (voicedMs < MIN_VOICED_MS) return",
@@ -107,13 +107,13 @@ export const PITCH_CHECK_MUTANTS = {
       "return Math.abs(mid(a) - mid(b));"],
     ["PK30 a single note's centre is the plain mean of its central half: a ±100 c vibrato cut mid-cycle leaves it 3-7 c off", PC,
       "    if (!(total >= TAPER_MIN_MS)) return shortCentre(core, dts, ats, keep);\n",
-      "    return mean(core.filter(keep));\n"],
+      "    return { sung: mean(core.filter(keep)), how: \"taper\" };\n"],
     ["PK31 the stray filter centres on the median of the central half: a note split evenly between two pitches keeps no reading and is stored 6000 c off", PC,
       "    const mid = sorted[(sorted.length - 1) >> 1];\n",
       "    const mid = median(core);\n"],
     ["PK32 a pattern note's centre is the plain mean of 1.4 vibrato cycles: a busy device's uneven frames leave a ±10 c vibrato's note up to 5 c off (the CI failure of 2026-12-15), a ±100 c one's up to 22 c", PC,
-      "    return centre == null ? mean(ms) : centre;\n",
-      "    return mean(ms);\n"],
+      "    if (centre != null) return { sung: centre, how: \"fit\" };\n",
+      ""],
     ["PK33 a fit whose best rate is at the edge of the range is taken: a 3 Hz wobble is fitted as a 3.5 Hz vibrato, 3-8 c off its plain mean", PC,
       "    if (!best || best.k === 0 || best.k === steps) return null;\n",
       "    if (!best) return null;\n"],
@@ -140,7 +140,14 @@ export const PITCH_CHECK_MUTANTS = {
       "    if (!voiced) return;\n"],
     ["PK41 the times a pattern's samples were stamped with are ignored once cut", PC,
       "    return stamped ? out.map((v) => Object.assign(v, { at: v.own })) : out;\n",
-      "    return out;\n"]
+      "    return out;\n"],
+    // Sparse central halves (nightly flakes, section 22): a note read too seldom for the fit says so, and its record keeps it
+    ["PK42 a central half read too seldom to fit is labelled like one no vibrato rate fits: a busy machine's note is judged at the fit's 3 c", PC,
+      "how: ms.length < FIT_MIN_READINGS ? \"sparse\" : \"mean\"",
+      "how: \"mean\""],
+    ["PK43 the record drops the sparse flag: a check read back cannot tell a busy machine's note from a fitted one", PC,
+      "| (n.sparse ? 8 : 0)",
+      ""]
   ].map(([name, file, from, to]) => ({ name, file, from, to, cmd: SHORT.has(name.split(" ")[0]) ? SHORT_TEST : ROBUST.has(name.split(" ")[0]) ? ROBUST_TEST : NODE_TEST })).concat(
     [
       ["PK18 the Pro tip calls a change inside the bar an improvement", "js/value-pulse.js",
@@ -245,6 +252,10 @@ export const PITCH_CHECK_MUTANTS = {
     ["PU22 a busy machine is measured again without end, so a load the app made itself never goes red", "tests/pitch-check.spec.js",
       "    if (rec.env.slowShare <= STEADY_SHARE || slow.length >= tries) {",
       "    if (rec.env.slowShare <= STEADY_SHARE) {",
-      "tests/pitch-check.spec.js", "measured again"]
+      "tests/pitch-check.spec.js", "measured again"],
+    ["PU23 the stored check drops the sparse flag: the 3 c test holds a busy machine's sparse note to the fit's bound (CI's 103.3 c for 100 sung, 2026-12-24)", PC,
+      "| (n.sparse ? 8 : 0)",
+      "",
+      "tests/pitch-check.spec.js", "14 frames a second"]
   ].map(([name, file, from, to, test, grep, also]) => Object.assign({ name, file, from, to, cmd: spec(test, grep) }, also ? { also } : {}))
 };

@@ -791,6 +791,42 @@ precondition stopped it at 6 % in group 11's second gate (run 50000455291, job 1
   uneven frames bunch a short note's readings at one phase of the singer's vibrato. Its vibrato fit made that rare,
   and here it is 2 of 12 again under load. The re-measure takes away the unverified reds, not these. Whether 3 c is
   the bound for a jittery device, or the fit can do better, is the pitch check's own question (docs/74, section 8).
+- Seen again 2026-12-24: browser (2) of PR #154's run 51495181037 (job 159140291237) stopped the same test on "note 4:
+  stored 103.3 c, sung 100 c". The PR changed one line of docs/53.
+- Root cause, observed: the 3 c bound is the vibrato fit's, and the fit needs 6 readings in a pattern note's 260 ms
+  central half, about 23 a second; the precondition counted only frames under 11 a second. Reproduced here with the
+  page's frames jittered and four cores held busy: one note read 9 times in 494 ms (frames 37 to 101 ms), its central
+  half 5 readings, so the fit was skipped and the plain mean kept 2.7 c of the singer's ±10 c vibrato (the same
+  readings fitted at 5.5 Hz: 0.0 c). The run's share under 11 a second stayed under 5 %, so it was judged. The audio
+  clock was ruled out first: the frames' wall times and the audio clock differed by 2.95 ms (SD), and the error was the
+  same on either. CI's own readings are not logged; its 103.3 c has this signature, not a proof.
+- Fix: such a note says so. `measureNote` reports how it found the centre, the note keeps `sparse`, and the record
+  keeps it (flag 8). The 3 c test holds each note to the bound of how it was measured: 3 c fitted or tapered, the
+  slow-device test's 5 c sparse. The busy re-measure is unchanged.
+- First fix, dropped on its own CI run: a run with a sparse note measured again, as a busy run is. On browser (6) of
+  run 51508105094 (job 159182672092) its own control failed: after a deliberately thin run, the two runs at the page's
+  own rate (frames 30 ms on average, 2 % under 11 a second) read 3 and 4 of 4 pattern notes sparse.
+  A loaded runner reads sparse in run after run, so the re-measure would have stopped the 3 c test unverified there.
+  Headless Chromium draws fewer frames under load, and the app reads the pitch once a frame; the bound has to follow
+  the readings, not ask for faster ones.
+- Tests: the slow-device test (14 frames a second) now checks the flag end to end: its four pattern notes are
+  `sparse` and its two single notes not. PU23 (the stored check drops flag 8) turns it red. A Node test pins the label
+  at its edge (a central half of 5 is `sparse`, of 6 `fit`, at 6 phases; a long note `taper`, a flat one `mean`) and
+  the record's round trip: PK42 and PK43 turn it red. PU21 and PU22 still turn the busy cases red.
+- Rejected, measured on simulated pattern notes (docs/74, section 3): seven ways to do better with 4 or 5 readings.
+  Those inside the central half did not help; those that borrow the rest of the note fixed the vibrato (p99 22 to 2-7 c
+  at ±50 c) but took a scoop or a drift for one, up to 330 c off where the plain mean was 44 c. Raising every note's
+  bound to 5 c would let a fitted note drift to 5 c unseen; Playwright's retries would re-run a real miss.
+- Trade-offs: a sparse note in the 3 c test may be off by up to 5 c, the slow-device test's bound. The sweep's worst
+  plain mean at ±10 c, on frames 35 to 100 ms apart, was 6.8 c (p99 4.6 c), so a runner that jittery could still stop
+  it. A note on a learner's slow phone is measured as before; only the record
+  now tells it apart. Records stored before Dec 24 have no flag 8.
+- Shared paths: the 3 c and 14-frames tests read the flag; `measureNote` gained a field and the note a flag, which no
+  screen reads, and the stored check note grows by nothing (flag 8 sits in the same number). Simulated source drift:
+  a change to FIT_MIN_READINGS moves the label with it (one constant), and PK34 still goes red.
+- Still open: the central half is taken by count, so a burst of slow frames moves it off the note's middle in time;
+  with a scoop that left notes up to 47 to 86 c off in the sweep (docs/74, section 3, known limit). Reading the pitch
+  at a fixed hop in an AudioWorklet, not once a drawn frame, would end sparse notes at the source.
 
 ### 23. Phone-fit loops that outran one budget on a slow Mac (2026-12-17)
 

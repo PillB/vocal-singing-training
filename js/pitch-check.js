@@ -237,6 +237,8 @@
    * @param {number[]} dts Each reading's time (ms).
    * @param {number[]} ats Each reading's end on the note's clock (ms), dropouts included.
    * @param {(m: number) => boolean} keep Which readings count.
+   * @returns {{sung: number, how: string}} The centre (MIDI) and how it was
+   *   found: "taper", or shortCentre's "fit", "mean" or "sparse".
    */
   function taperedMean(core, dts, ats, keep) {
     const total = dts.reduce((t, d) => t + d, 0);
@@ -254,7 +256,7 @@
       sum += w * m;
       weight += w;
     });
-    return weight > 0 ? sum / weight : mean(core.filter(keep));
+    return { sung: weight > 0 ? sum / weight : mean(core.filter(keep)), how: "taper" };
   }
 
   /**
@@ -266,7 +268,12 @@
    * 260 ms, 22 c for a ±100 c one, and a busy device's uneven frames (26 ms
    * on average in CI, 2026-12-15) bunch the readings at one phase and add
    * more (up to 5 c at ±10 c). The fit takes the vibrato out wherever the
-   * readings fall in time.
+   * readings fall in time. A central half read fewer than FIT_MIN_READINGS
+   * times (under about 23 readings a second, a slow or busy device) is
+   * "sparse": it keeps the plain mean, and the note says so (docs/74 section
+   * 3). Nothing read from outside the central half does better there: the
+   * whole note's vibrato carried into it took a scoop for a vibrato, up to
+   * 330 c off (2026-12-24).
    */
   function shortCentre(core, dts, ats, keep) {
     const ts = [];
@@ -278,7 +285,8 @@
       ms.push(m);
     });
     const centre = vibratoCentre(ts, ms);
-    return centre == null ? mean(ms) : centre;
+    if (centre != null) return { sung: centre, how: "fit" };
+    return { sung: mean(ms), how: ms.length < FIT_MIN_READINGS ? "sparse" : "mean" };
   }
 
   /**
@@ -356,9 +364,12 @@
     // nothing.
     const mid = sorted[(sorted.length - 1) >> 1];
     const keep = (m) => Math.abs(m - mid) <= STRAY_SEMIS;
+    const centre = taperedMean(core, voiced.slice(lo, hi).map((s) => s.dt), voiced.slice(lo, hi).map((s) => s.at), keep);
     return {
       status: "ok",
-      sung: taperedMean(core, voiced.slice(lo, hi).map((s) => s.dt), voiced.slice(lo, hi).map((s) => s.at), keep),
+      sung: centre.sung,
+      // How the centre was found (taperedMean): "sparse" is a central half read too seldom to fit a vibrato out
+      centre: centre.how,
       spread: (q(0.75) - q(0.25)) * 100,
       voicedMs: Math.round(voicedMs),
       n: voiced.length
@@ -393,7 +404,9 @@
       cents: round(cents, 1),
       abs: round(Math.abs(cents), 1),
       octave,
-      spread: round(meas.spread, 1)
+      spread: round(meas.spread, 1),
+      // Read too seldom to fit the vibrato out (measureNote's centre): its plain mean keeps part of the vibrato (docs/74 section 3)
+      sparse: meas.centre === "sparse"
     });
   }
 
@@ -431,11 +444,12 @@
    * under 512 KB, and the write as a page closes under 60 KB, js/sync.js):
    * [target MIDI, raw signed cents | null, absolute cents | null, voiced ms,
    * spread cents | null, flags, reason when not measured], flags 1 = its time
-   * ran out, 4 = a pattern split by time (no clear steps). About 2 KB a check.
+   * ran out, 4 = a pattern split by time (no clear steps), 8 = its centre read
+   * too seldom to fit the vibrato out (`sparse`). About 2 KB a check.
    */
   function packCheckNote(note) {
     const n = note || {};
-    const flags = (n.timedOut ? 1 : 0) | (n.seg === "time" ? 4 : 0);
+    const flags = (n.timedOut ? 1 : 0) | (n.seg === "time" ? 4 : 0) | (n.sparse ? 8 : 0);
     const voiced = Math.round(n.voicedMs || 0);
     if (n.status !== "ok" || !Number.isFinite(n.raw)) return [n.target, null, null, voiced, null, flags, n.reason || "silence"];
     return [n.target, n.raw, n.abs, voiced, Number.isFinite(n.spread) ? n.spread : null, flags];
@@ -449,7 +463,7 @@
     if (f & 4) base.seg = "time";
     if (!Number.isFinite(r[1])) return Object.assign(base, { status: "none", reason: r[6] || "silence", raw: null, cents: null, abs: null, octave: null });
     const octave = Math.round(r[1] / 1200) || 0;
-    return Object.assign(base, { status: "ok", raw: r[1], cents: round(r[1] - 1200 * octave, 1), abs: r[2], octave, spread: Number.isFinite(r[4]) ? r[4] : null });
+    return Object.assign(base, { status: "ok", raw: r[1], cents: round(r[1] - 1200 * octave, 1), abs: r[2], octave, spread: Number.isFinite(r[4]) ? r[4] : null, sparse: !!(f & 8) });
   }
 
   /** A record's trials with their notes read back (scoreTrial's shape). */

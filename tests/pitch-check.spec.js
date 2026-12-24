@@ -119,6 +119,22 @@ function expectSteadyFrames(rec, slow = [rec.env.slowShare]) {
 }
 
 /**
+ * A stored note's bound, by how it was measured. The 3 c bound is the vibrato
+ * fit's (and the taper's, on a single note), and the fit needs 6 readings in
+ * a pattern note's central half, about 23 a second through its 260 ms. A note
+ * read more seldom keeps the plain mean and says so (`sparse` in the record);
+ * its bound is the slow-device test's, 5 c. A machine that slowed through one
+ * note while the run stayed over 11 a second gave CI 103.3 c for 100 sung that
+ * way (nightly flakes, section 22, 2026-12-24); measuring such a run again was
+ * tried and dropped, as a loaded runner read 3 of 4 pattern notes sparse in
+ * run after run at 30 ms frames on average.
+ */
+const SPARSE_BOUND = 5;
+function boundOf(n) {
+  return n.sparse ? SPARSE_BOUND : 3;
+}
+
+/**
  * The check run until one run met that precondition, at most `tries` runs,
  * and the last one judged: a run on a machine too loaded to read the pitch 11
  * times a second is measured again, never judged, and three in a row stay
@@ -212,7 +228,8 @@ test.describe("pitch check", () => {
     expect(truth).toEqual([5, 20, 45, 60, 100, -100]);
     notes.forEach((n, i) => {
       expect(n.status, `note ${i} measured (${n.reason || ""}, ${n.voicedMs} ms voiced${n.seg ? ", split by " + n.seg : ""})`).toBe("ok");
-      expect(Math.abs(n.cents - truth[i]), `note ${i}: stored ${n.cents} c, sung ${truth[i]} c`).toBeLessThanOrEqual(3);
+      // The voice and piano notes are long (tapered): never sparse at these rates
+      expect(Math.abs(n.cents - truth[i]), `note ${i}: stored ${n.cents} c, sung ${truth[i]} c${n.sparse ? ", read too seldom to fit the vibrato" : ""}`).toBeLessThanOrEqual(boundOf(n));
       expect(n.abs).toBeCloseTo(Math.abs(n.cents), 5);
       expect(n.raw - 1200 * n.octave).toBeCloseTo(n.cents, 5);
     });
@@ -257,8 +274,11 @@ test.describe("pitch check", () => {
     const truth = [5, 45, 30, -45, 60, -20];
     rec.notes.forEach((n, i) => {
       expect(n.status, `note ${i} measured (${n.reason || ""}, ${n.voicedMs} ms voiced)`).toBe("ok");
-      expect(Math.abs(n.cents - truth[i]), `note ${i}: stored ${n.cents} c, sung ${truth[i]} c`).toBeLessThanOrEqual(5);
+      expect(Math.abs(n.cents - truth[i]), `note ${i}: stored ${n.cents} c, sung ${truth[i]} c`).toBeLessThanOrEqual(SPARSE_BOUND);
     });
+    // At 14 a second a pattern note's central half has about 4 readings, too few to fit; a single note's is tapered.
+    // The record says which, so the 3 c test can hold each note to its own bound.
+    expect(rec.notes.map((n) => n.sparse), "notes read too seldom to fit the vibrato, as the record keeps them").toEqual([false, false, true, true, true, true]);
   });
 
   test("a device drawing 7 frames a second gets 'no medido' and why, never a number read at one phase of the vibrato", async ({ page }) => {

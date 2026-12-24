@@ -91,6 +91,46 @@ every animation frame of a run).
   5 c spread (no leak from the next note). With frames of 17 or 35 ms at
   random, the browser singer's ±10 c pattern had a note over 3 c in 12 % of
   draws (up to 5 c); none now, the worst 1.7 c (mutants PK32–PK35).
+- **A central half read too seldom is `sparse`** (since 2026-12-24). The fit
+  needs 6 readings in a pattern note's 260 ms central half, about 23 a
+  second; the `few` floor is 11. Between the two, on a slow device or a busy
+  one that slowed through one note, the centre is the plain mean, and
+  `measureNote` says so (`centre`: `taper`, `fit`, `mean` when no vibrato
+  rate fits, or `sparse`); the note keeps `sparse` and the record keeps it
+  (flag 8), so the pilot can tell a struggling device's notes from fitted
+  ones. Records stored before 2026-12-24 have no flag 8: their notes read back
+  `sparse: false` either way, so a pilot must count only checks from that day
+  on. Found in CI (PR #154, run 51495181037): the 3 c test stored 103.3 c
+  for 100 sung. Reproduced under load: the note read 9 times in 494 ms
+  (frames 37–101 ms, 18 a second, so the run's share under 11 a second stayed
+  under 5 %), a central half of 5, and the plain mean 2.7 c off; the same
+  readings fitted at the singer's 5.5 Hz, 0.0 c. On simulated pattern notes
+  (500 a case, readings every 35–100 ms, a ±10 c vibrato at 4.5–6.5 Hz) the
+  plain mean is up to 6.8 c off (p99 4.6 c); at ±50 c, 27 c (p99 22 c).
+  **Nothing better is safe there.** Seven estimators were swept on the same
+  notes, with and without a linear drift and a 150–200 ms scoop. Those that
+  stay inside the central half (each reading weighted by its frame's time,
+  or the trapezoid area) did not help (p99 20–25 c at ±50 c). Those that
+  borrow from the rest of the note fixed the vibrato (p99 2–7 c at ±50 c):
+  its rate taken from the whole note and fitted in the middle, the whole
+  note's vibrato (with a trend) subtracted, or the window widened to 6
+  readings. All of them took a scoop or a drift for a vibrato: up to 38 c
+  off with a 30 c drift where the plain mean was 5.5 c, 90–330 c with a scoop
+  where it was 16–44 c. So a sparse note keeps the plain mean, and the 3 c
+  test holds each note to the bound of how it was measured: 3 c fitted or
+  tapered, the slow-device test's 5 c sparse. Measuring a run with a sparse
+  note again was tried first and dropped: on a loaded CI runner, runs at
+  30 ms frames on average (2 % under 11 a second) read 3 and 4 of 4 pattern
+  notes sparse, one after the other (PR #154, run 51508105094), so the test
+  would have stopped unverified on such a runner. The
+  slow-device test checks the flag end to end: its pattern notes are
+  `sparse`, its single notes not. **Known limit,** seen in the same sweep: the central half is
+  taken by count, so a burst of slow frames moves it off the note's middle in
+  time. With a 150 ms scoop and a burst, notes were up to 47 c off with no
+  vibrato and 68–86 c with one (no burst: 10–18 c). Taking it by time would
+  fix that. Reading the pitch at a fixed hop off the main thread (an
+  AudioWorklet), not once a drawn frame, would end sparse notes too, on slow
+  phones and loaded runners alike; neither is done yet.
 - **A dropout keeps its time** (since 2026-12-15, round 7). A reading's time
   is its end on the note's clock, and a frame with no pitch inside a note
   runs that clock on without adding a reading or any voiced time: the
@@ -204,8 +244,12 @@ every animation frame of a run).
   | 9.6 | 23.9 / 3.5 c without the rule; `few` with it | 3.6 / 1.8 c; `few` |
   | 8.2 | 24.8 / 6.6 c without the rule; `few` with it | 6.4 / 2.2 c; `few` |
 
-  At 11.5 frames a second or more the check measures as well as at 57; below
-  it a note is "no medido", never a number up to 25 c off. The record keeps
+  At 11.5 frames a second or more the check measured as well as at 57; below
+  it a note is "no medido", never a number up to 25 c off. (This table is
+  from before the pattern notes' vibrato fit, when every pattern note took
+  the plain mean. The fit needs about 23 readings a second, so since it a
+  pattern note read at 11–23 a second keeps the plain mean and is `sparse`,
+  above.) The record keeps
   the device's mean frame time (`env.frameMs`) and the share of the check
   spent in frames under 11 a second (`env.slowShare`), so the pilot can set
   checks from struggling devices apart. A check left without an
@@ -404,9 +448,10 @@ runs: the tip 3333–3358 ms (311.8 KB), this branch 3374–3384 ms (318.2 KB).
 - `tests/node/pitch-check-focus.test.mjs` (3): the Pro tip speaks from the
   check alone (no arrow inside the bar, no singing check for a learner with no
   pitch exercise).
-- `tests/pitch-check.spec.js` (8): no feedback on any frame (and the stored
-  notes within 3 c); a device at 14 frames a second stores every note within
-  5 c; one at 7 frames a second stores no number, says why and records
+- `tests/pitch-check.spec.js` (10): no feedback on any frame (and the stored
+  notes within 3 c, or 5 c for a `sparse` one); a device at 14 frames a second
+  stores every note within 5 c and its pattern notes as `sparse`, its single
+  notes not (PU23); one at 7 frames a second stores no number, says why and records
   `slowShare` ≥ 0.9; a silent
   learner with the speaker in the microphone stores no note; closing keeps
   nothing; a refused microphone, and Try again back on the intro; a tap
@@ -425,9 +470,11 @@ runs: the tip 3333–3358 ms (311.8 KB), this branch 3374–3384 ms (318.2 KB).
   dropouts a note, every note within 0.5 c; 238 ms sung across 374 ms is
   too short, and a 408 ms central half stretched to 680 ms is still fitted;
   s9's note feed given the review's trace frame by frame stores 30 c.
-  Mutants PK32–PK41 run it alone.
-- `qa/mutants/pitch-check.mjs`: sets `pitchcheck` (38 Node mutants, PK1–PK41 without PK23, PK24 and PK28;
-  7.8 s each) and `pitchcheckui` (22 browser mutants, PU1–PU22; about 26 s each); every one killed
+  Since 2026-12-24 (9): a central half of 5 readings is `sparse` and one of
+  6 fitted, at 6 phases, a long note tapered and a flat one `mean`, and the
+  record keeps the flag. Mutants PK32–PK43 run it alone.
+- `qa/mutants/pitch-check.mjs`: sets `pitchcheck` (40 Node mutants, PK1–PK43 without PK23, PK24 and PK28;
+  7.8 s each) and `pitchcheckui` (23 browser mutants, PU1–PU23; about 26 s each); every one killed
   locally on main eb55f1a merged, and again on the merge of #108 and score integrity e9ea0c7 (PU21 and
   PU22, the specs' own re-measure, on 7bc12bd with it).
 - **Load precondition.** The two tests with a cents bound on a full-speed

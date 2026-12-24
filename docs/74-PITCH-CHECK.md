@@ -116,14 +116,21 @@ every animation frame of a run).
   note's vibrato (with a trend) subtracted, or the window widened to 6
   readings. All of them took a scoop or a drift for a vibrato: up to 38 c
   off with a 30 c drift where the plain mean was 5.5 c, 90–330 c with a scoop
-  where it was 16–44 c. So a sparse note keeps the plain mean, and a test
-  whose bound is the fit's (3 c) measures a run with a sparse note again, as
-  it does a busy run; the slow-device test (14 frames a second) holds sparse
-  notes to 5 c. **Known limit,** seen in the same sweep: the central half is
+  where it was 16–44 c. So a sparse note keeps the plain mean, and the 3 c
+  test holds each note to the bound of how it was measured: 3 c fitted or
+  tapered, the slow-device test's 5 c sparse. Measuring a run with a sparse
+  note again was tried first and dropped: on a loaded CI runner, runs at
+  30 ms frames on average (2 % under 11 a second) read 3 and 4 of 4 pattern
+  notes sparse, one after the other (PR #154, run 51508105094), so the test
+  would have stopped unverified on such a runner. The
+  slow-device test checks the flag end to end: its pattern notes are
+  `sparse`, its single notes not. **Known limit,** seen in the same sweep: the central half is
   taken by count, so a burst of slow frames moves it off the note's middle in
   time. With a 150 ms scoop and a burst, notes were up to 47 c off with no
-  vibrato and 68–86 c with one (no burst: 10–18 c). Taking it by time, or
-  reading the audio a late frame skipped, would fix both; neither is done yet.
+  vibrato and 68–86 c with one (no burst: 10–18 c). Taking it by time would
+  fix that. Reading the pitch at a fixed hop off the main thread (an
+  AudioWorklet), not once a drawn frame, would end sparse notes too, on slow
+  phones and loaded runners alike; neither is done yet.
 - **A dropout keeps its time** (since 2026-12-15, round 7). A reading's time
   is its end on the note's clock, and a frame with no pitch inside a note
   runs that clock on without adding a reading or any voiced time: the
@@ -441,11 +448,10 @@ runs: the tip 3333–3358 ms (311.8 KB), this branch 3374–3384 ms (318.2 KB).
 - `tests/node/pitch-check-focus.test.mjs` (3): the Pro tip speaks from the
   check alone (no arrow inside the bar, no singing check for a learner with no
   pitch exercise).
-- `tests/pitch-check.spec.js` (12): no feedback on any frame (and the stored
-  notes within 3 c, judged on a run with no `sparse` note, the others measured
-  again: two cases with frames 64 ms apart on run 1 and on runs 1–3, PU23);
-  a device at 14 frames a second stores every note within
-  5 c; one at 7 frames a second stores no number, says why and records
+- `tests/pitch-check.spec.js` (10): no feedback on any frame (and the stored
+  notes within 3 c, or 5 c for a `sparse` one); a device at 14 frames a second
+  stores every note within 5 c and its pattern notes as `sparse`, its single
+  notes not (PU23); one at 7 frames a second stores no number, says why and records
   `slowShare` ≥ 0.9; a silent
   learner with the speaker in the microphone stores no note; closing keeps
   nothing; a refused microphone, and Try again back on the intro; a tap

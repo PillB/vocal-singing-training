@@ -246,16 +246,16 @@ export const PITCH_CHECK_MUTANTS = {
       "tests/pitch-check.spec.js", "before the exercise runtime"],
     // The specs' own re-measure (nightly flakes, section 22): a run on a machine too busy to read the pitch is not judged
     ["PU21 a run on a machine too busy to read the pitch is judged, never measured again", "tests/pitch-check.spec.js",
-      "    if ((rec.env.slowShare <= STEADY_SHARE && !sparse[sparse.length - 1]) || slow.length >= tries) {",
+      "    if (rec.env.slowShare <= STEADY_SHARE || slow.length >= tries) {",
       "    if (true) {",
       "tests/pitch-check.spec.js", "measured again"],
     ["PU22 a busy machine is measured again without end, so a load the app made itself never goes red", "tests/pitch-check.spec.js",
-      "    if ((rec.env.slowShare <= STEADY_SHARE && !sparse[sparse.length - 1]) || slow.length >= tries) {",
-      "    if (rec.env.slowShare <= STEADY_SHARE && !sparse[sparse.length - 1]) {",
-      "tests/pitch-check.spec.js", "measured again"],
-    ["PU23 a run read too seldom to fit the vibrato is judged at the fit's 3 c (CI's 103.3 c for 100 sung, 2026-12-24)", "tests/pitch-check.spec.js",
-      "    if ((rec.env.slowShare <= STEADY_SHARE && !sparse[sparse.length - 1]) || slow.length >= tries) {",
       "    if (rec.env.slowShare <= STEADY_SHARE || slow.length >= tries) {",
-      "tests/pitch-check.spec.js", "measured again"]
+      "    if (rec.env.slowShare <= STEADY_SHARE) {",
+      "tests/pitch-check.spec.js", "measured again"],
+    ["PU23 the stored check drops the sparse flag: the 3 c test holds a busy machine's sparse note to the fit's bound (CI's 103.3 c for 100 sung, 2026-12-24)", PC,
+      "| (n.sparse ? 8 : 0)",
+      "",
+      "tests/pitch-check.spec.js", "14 frames a second"]
   ].map(([name, file, from, to, test, grep, also]) => Object.assign({ name, file, from, to, cmd: spec(test, grep) }, also ? { also } : {}))
 };

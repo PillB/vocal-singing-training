@@ -249,11 +249,16 @@ test.describe("Exercise-specific practice modes", () => {
     });
     await page.goto(BASE);
     await expect(page.locator("html")).toHaveAttribute("lang", "es");
-    await expect(page.locator("h1")).toContainText("Entrenamiento");
+    // The header names the app, Arialto, in both languages (a name is not translated); the tagline under it is what
+    // changes with the language.
+    const tagline = page.locator('[data-i18n="brand.tag"]');
+    await expect(page.locator("h1")).toHaveText("Arialto");
+    await expect(tagline).toContainText("Práctica en casa");
     await expect(page.locator("#btn-continue")).toContainText("Continuar");
     await page.click("#btn-lang");
     await expect(page.locator("html")).toHaveAttribute("lang", "en");
-    await expect(page.locator("h1")).toContainText("Vocal");
+    await expect(page.locator("h1")).toHaveText("Arialto");
+    await expect(tagline).toContainText("Home practice");
     await expect(page.locator("#btn-continue")).toContainText("Continue");
     await page.click("#btn-lang");
     await expect(page.locator("html")).toHaveAttribute("lang", "es");

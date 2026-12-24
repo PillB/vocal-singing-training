@@ -47,7 +47,7 @@
     <link rel="alternate" hreflang="x-default" href="https://pillb.github.io/vocal-singing-training/" />
     <!-- The page's 16 stylesheets, minified into one by qa/build-bundles.mjs
          (qa/bundles.json): 74 KB of gzip became 32 KB, in one request. -->
-    <link rel="stylesheet" href="css/bundles/app.css?v=3261154491c89474" />
+    <link rel="stylesheet" href="css/bundles/app.css?v=20c5dea0a035a747" />
     <!-- Asked for here, before the first script that stops the parser
          (js/boot-head.js): Chromium's preload scanner does not look past the
          page's CSP <meta>, so whatever comes after that script was not even
@@ -64,7 +64,7 @@
     <link rel="preload" href="js/boot-head.js?v=20261207c" as="script" />
     <link rel="preload" href="js/site-version.js?v=20261113a" as="script" />
     <link rel="preload" href="js/billing-config.js?v=20261215e" as="script" />
-    <link rel="preload" href="js/bundles/core.js?v=6114f878f3a99db7" as="script" />
+    <link rel="preload" href="js/bundles/core.js?v=6e4ef17934d16663" as="script" />
     <script src="js/boot-head.js?v=20261207c"></script>
     <!-- In <head> and not deferred: it paints the visitor's design of the site
          before the first frame. A file, because the policy above allows no
@@ -366,6 +366,24 @@
             <li data-i18n="keep.steps.open">Abre la práctica siempre desde ese icono: así no se borra a los 7 días.</li>
             <li data-keep-account hidden data-i18n="keep.steps.empty">Empieza vacía: entra allí con tu cuenta para traer tu historial.</li>
           </ol>
+        </section>
+
+        <!-- The move to the app's own domain: on the new address only, to a browser
+             that came from the old one or has no practice yet, until it moved or
+             the learner said not now (js/origin-move.js, tests/origin-move.spec.js). -->
+        <section class="keep-progress move-offer" id="move-offer" aria-labelledby="move-offer-title" hidden>
+          <h2 class="keep-progress-title" id="move-offer-title" data-i18n="move.title">¿Practicabas en la dirección anterior?</h2>
+          <p class="keep-progress-why" data-i18n="move.why">
+            La app se mudó a esta dirección. Tu práctica sigue guardada en este navegador, en la dirección anterior. Tráela aquí: se abre una ventana un momento y se cierra sola.
+          </p>
+          <p class="keep-progress-note muted" data-i18n="move.note">
+            Se traen tus tomas, tus días, tus perfiles y tus ajustes. Las grabaciones y la sesión no: vuelve a entrar con tu cuenta.
+          </p>
+          <div class="keep-progress-actions">
+            <button type="button" class="btn btn-primary btn-sm" id="btn-move-bring" data-i18n="move.bring">Traer mi práctica</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-move-later" data-i18n="move.later">Ahora no</button>
+          </div>
+          <p class="move-offer-status" id="move-offer-status" role="status" aria-live="polite" hidden></p>
         </section>
 
         <!-- Catalog: primary IA (track switch + filters + list) — high contrast, above dense studio chrome when collapsed -->
@@ -1486,14 +1504,14 @@
          absent gate as permission. -->
     <script>window.VT_REGION_REQUIRED = true;</script>
     <script src="js/billing-config.js?v=20261215e"></script>
-    <script src="js/bundles/core.js?v=6114f878f3a99db7"></script>
+    <script src="js/bundles/core.js?v=6e4ef17934d16663"></script>
     <!-- The exercise runtime (the modes, their scenes and the pitch
          visualizer): never run by the parser. js/runtime-loader.js fetches it
          once the app is ready, or as soon as an exercise is opened. -->
-    <template id="vt-lazy-practice"><script src="js/bundles/practice.js?v=a1f595cb8f47731f"></script></template>
+    <template id="vt-lazy-practice"><script src="js/bundles/practice.js?v=4362ba4bdef8588a"></script></template>
     <!-- The report dialog (js/reports.js), opened by few visits: never run by
          the parser. js/report-entry.js fetches it after the exercise runtime,
          or as soon as a report control is pressed. -->
-    <template id="vt-lazy-reports"><script src="js/bundles/reports.js?v=12b9603fa7d7c563"></script></template>
+    <template id="vt-lazy-reports"><script src="js/bundles/reports.js?v=78fdd8de77689e6e"></script></template>
   </body>
 </html>

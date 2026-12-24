@@ -116,6 +116,9 @@ const PIANO_SPEC = [
   "-g",
   "expanded piano"
 ];
+// The piano heard again after Stop and Start (audio-regression.spec.js; its loudness is read over 1.5 s, not one
+// instant, since a single analyser window landed between two notes on a loaded runner, PR #157).
+const RESTART_SPEC = [...PIANO_SPEC.slice(0, 3), "tests/audio-regression.spec.js", "--project=chromium", "--workers=1", "--reporter=dot", "-g", "Stop then Start again"];
 // The 15 s rule for a rated take, on a clock the test owns (production-contracts "short of 15 seconds").
 const TAKE_SPEC = [...PIANO_SPEC.slice(0, -1), "short of 15 seconds"];
 // The stage in a 1280x560 window: the picture whole, the stage on the window (stage-design).
@@ -1566,7 +1569,9 @@ export const MUTANTS = {
     ["S19 the sweep re-clicks the metrics toggle the open card hides, so the card stays open", "tests/helpers/fullscreen-clicks.js", "      if (wasOpen && id === \"btn-toggle-metrics\") card.classList.add(\"collapsed\");\n", "", HARNESS_SPEC],
     // The mouse sweep's Start, pressed at its centre under the sticky Back button in a 560 px window.
     ["S20 the mouse sweep takes whatever is at Start's centre for Start, and presses the Back button over it", "tests/helpers/ui-forensics.js", "mine: !!top && (top === el || el.contains(top))", "mine: !!top", START_POINT_SPEC],
-    ["S21 the mouse sweep sees Start is covered and does not scroll to it", "tests/helpers/ui-forensics.js", "      el.scrollIntoView({ block: \"center\", behavior: \"instant\" });\n      p = at();\n", "", START_POINT_SPEC]
+    ["S21 the mouse sweep sees Start is covered and does not scroll to it", "tests/helpers/ui-forensics.js", "      el.scrollIntoView({ block: \"center\", behavior: \"instant\" });\n      p = at();\n", "", START_POINT_SPEC],
+    // The piano heard again after Stop and Start: a browser set, since node-mutation installs no browser (PR #157)
+    ["AR1 every note after a Stop is dropped: Start again plays nothing, on a running context", "js/piano.js", "      if (!ctx || !this.master) {\n        console.warn(\"Piano playNote: context not ready\");", "      if (!ctx || !this.master || this._stopGen > 0) {\n        console.warn(\"Piano playNote: context not ready\");", RESTART_SPEC],
   ].map(([name, file, from, to, cmd]) => ({ name, file, from, to, cmd: cmd || PIANO_SPEC })),
   // Accessibility contracts that only a browser can see.
   a11y: [
@@ -2808,7 +2813,8 @@ export const MUTANTS = {
     ["AP11 the switch is drawn smaller than a finger on a phone", "css/admin.css", ".admin-badge-off {", ".admin-page .controls-row .btn-sm { min-height: 24px; }\n.admin-badge-off {", "tests/admin.spec.js", "on a phone, in English"],
     ["AP12 before a first sign-in, a shorter gift is announced as the days they will get", "js/admin.js", "      const longer = Number(extra.pendingDays) > Number(extra.days);", "      const longer = false;", "tests/admin.spec.js", "first sign-in"],
     ["AP13 a lost gift is asked again even when the worker ignores the key, so it is saved twice", "js/admin.js", "    if (res.status === 0 && workerKeepsGiftKeys) res = await api(\"POST\"", "    if (res.status === 0) res = await api(\"POST\"", "tests/admin.spec.js", "before the safeguards"],
-    ["AP14 the page never learns that the worker keeps gift keys, so a lost gift is never asked again", "js/admin.js", "    workerKeepsGiftKeys = Boolean(probe.data && probe.data.grantKeys === true);\n", "", "tests/admin.spec.js", "same key"]
+    ["AP14 the page never learns that the worker keeps gift keys, so a lost gift is never asked again", "js/admin.js", "    workerKeepsGiftKeys = Boolean(probe.data && probe.data.grantKeys === true);\n", "", "tests/admin.spec.js", "same key"],
+    ["AP15 the bridge page loads a stylesheet no other page shares the version of, and the exemption hides it", "move.html", "    <title>", "    <link rel=\"stylesheet\" href=\"css/styles.css?v=old\" />\n    <title>", "tests/admin.spec.js", "every page loads its own files"]
   ].map(([name, file, from, to, spec, grep]) => ({
     name,
     file,
@@ -3215,6 +3221,30 @@ export const MUTANTS = {
     // Nightly ledger section 29: the 401 tests now wait for what the page has sent, not for what has reached the
     // route. A 401 that reads a list again must still be seen after that wait, never taken for part of the follow.
     ["SY202 a 401 for the last admin's request reads the new admin's holders list again (nightly ledger 29, UX-2)", "js/admin.js", "    if (sent && now && now !== sent) return t(\"sentBefore\");\n", "    if (sent && now && now !== sent) {\n      loadHolders();\n      return t(\"sentBefore\");\n    }\n", "admin-follow.spec.js"],
+    // The move to the app's own domain (js/origin-move.js, docs/55): the payload's shape, the merge, and who may
+    // send and receive it (tests/node/origin-move.test.mjs, tests/origin-move.spec.js, two real origins).
+    ["OM1 a payload with a credential beside the practice is kept", "js/origin-move.js", "    if (Object.keys(data).some((k) => !TOP_KEYS.has(k))) return refuse(\"unexpected_key\");\n", "", "origin-move", "refused whole"],
+    ["OM2 a credential among the settings is kept at the new address", "js/origin-move.js", "      if (!PREF_KEYS.has(k)) return \"unexpected_key\";\n", "", "origin-move", "refused whole"],
+    ["OM3 a payload past the size cap is parsed and kept", "js/origin-move.js", "    if (text.length > MAX_PAYLOAD_CHARS) return refuse(\"too_large\");\n", "", "origin-move", "size cap"],
+    ["OM4 the move overwrites this browser's own practice instead of merging", "js/origin-move.js", "      const merged = merge(S.readSyncBag(id), incoming);", "      const merged = incoming;", "origin-move", "merges it"],
+    ["OM5 a browser new to the address keeps the defaults the app wrote on arrival: the learner's settings from the old address are lost", "js/origin-move.js", "      if (fresh || lsGet(k) === null) lsSet(k, v);", "      if (lsGet(k) === null) lsSet(k, v);", "origin-move", "merges it"],
+    ["OM6 the exporter sends the sign-in with the settings", "js/origin-move.js", "prefs: readPrefs() });", "prefs: { ...readPrefs(), vt_settings_v1: lsGet(\"vt_account_session_v1\") } });", "origin-move", "exporter sends"],
+    ["OM7 the move does not tell the sync: a signed-in learner's account never gets the practice", "js/storage.js", "      if (opts.notify === true) tellSynced(id);\n", "", "origin-move", "merges it"],
+    ["OM8 the new site keeps an answer from any address, not only the old one", "js/origin-move.js", "    if (event.origin !== cfg().oldOrigin || event.source !== popup) return false;", "    if (event.source !== popup) return false;", "origin-move.spec.js", "MV5"],
+    ["OM9 the bridge posts the practice to whichever window opened it", "js/origin-move.js", "    opener.postMessage({ type: MSG, v: VERSION, nonce, payload: buildPayload() }, target);", "    opener.postMessage({ type: MSG, v: VERSION, nonce, payload: buildPayload() }, \"*\");", "origin-move.spec.js", "MV6"],
+    ["OM10 opening the bridge signs the learner out at the old address before anything moved", "js/origin-move.js", "    const target = cfg().newOrigin;\n    const opener = global.opener;", "    scrubCredentials();\n    const target = cfg().newOrigin;\n    const opener = global.opener;", "origin-move.spec.js", "MV3"],
+    ["OM11 the old address keeps its credentials after the move", "js/origin-move.js", "    scrubCredentials();\n    lsSet(LS_MOVED,", "    lsSet(LS_MOVED,", "origin-move.spec.js", "MV2"],
+    ["OM12 the old address offers the move to itself", "js/origin-move.js", "    if (global.location.origin !== cfg().newOrigin || !global.VTStorage) return false;", "    if (!global.VTStorage) return false;", "origin-move.spec.js", "MV7"],
+    ["OM13 Not now is forgotten: the notice is back on the next visit", "js/origin-move.js", "    lsSet(LS_OFFER_OFF, String(Date.now()));\n", "", "origin-move.spec.js", "MV7"],
+    ["OM14 a setting the learner chose at the new address is overwritten by the old one", "js/origin-move.js", "      if (fresh || lsGet(k) === null) lsSet(k, v);", "      lsSet(k, v);", "origin-move", "merges it"],
+    ["OM15 a storage write that failed reports success: a full browser acknowledges a move it holds only in memory", "js/storage.js", "      noteUnsaved();\n      return false;", "      noteUnsaved();\n      return true;", "origin-move", "says it was stored"],
+    ["OM16 one profile's practice held in memory still counts as stored", "js/storage.js", "        if (v !== undefined) saved = write(scopedKey(base, id), v) && saved;", "        if (v !== undefined) write(scopedKey(base, id), v);", "origin-move", "says it was stored"],
+    ["OM17 a profiles list the browser could not store is kept, and the old address signs out", "js/origin-move.js", "    if (!saved) return refuse(\"not_saved\");\n", "", "origin-move", "cannot store"],
+    ["OM18 practice the browser could not store is kept, and the old address signs out", "js/origin-move.js", "    if (!stored) return refuse(\"not_saved\");\n", "", "origin-move", "cannot store"],
+    ["OM19 the learner is told nothing came when the practice came but could not be stored", "js/origin-move.js", ", not_saved: \"move.fail.full\" };", " };", "origin-move.spec.js", "MV9"],
+    ["OM20 after a kept move the open app runs on its old settings until a manual reload", "js/origin-move.js", "        global.location.reload();\n", "", "origin-move.spec.js", "MV8"],
+    ["OM21 the result of a move is shown on every later visit", "js/origin-move.js", "      global.sessionStorage.removeItem(SS_DONE);\n", "", "origin-move.spec.js", "MV8"],
+    ["OM22 the reload after a move shows no result", "js/origin-move.js", "    if (!doneAfterReload()) offer();", "    offer();", "origin-move.spec.js", "MV8"],
   ].map(([name, file, from, to, test, grep]) => ({
     name,
     file,

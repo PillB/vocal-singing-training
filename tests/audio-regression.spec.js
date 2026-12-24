@@ -42,7 +42,15 @@ async function masterPeak(page) {
     await P.ensure();
     // Wait a bit for scheduled oscillators to start
     await new Promise((r) => setTimeout(r, 180));
-    const peak = typeof P.outputPeak === "function" ? P.outputPeak() : 0;
+    // The loudest of the analyser windows read over 1.5 s. One window is ~46 ms of a pattern that has gaps and
+    // releases between its notes: a loaded runner landed it in one (0.0047 on CI, PR #157) although the piano
+    // played. A piano that does not sound (a closed context, a muted master) stays silent in every window.
+    const read = () => (typeof P.outputPeak === "function" ? P.outputPeak() : 0);
+    let peak = read();
+    for (let waited = 0; peak <= 0.05 && waited < 1500; waited += 40) {
+      await new Promise((r) => setTimeout(r, 40));
+      peak = Math.max(peak, read());
+    }
     return {
       peak,
       ctx: P.ctx?.state || "none",

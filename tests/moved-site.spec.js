@@ -116,7 +116,9 @@ const describeLive = process.env.LIVE_MOVED === "1" ? test.describe : test.descr
 describeLive("the real old address after the move", () => {
   test("a page and the home forward to the app's own domain", async ({ page }) => {
     await page.goto(`${OLD}guide.html?lang=en`);
-    await page.waitForURL(`${NEW}/guide.html?lang=en`);
+    // The forwarder sends /guide.html; the production package serves with html_handling "auto-trailing-slash", so
+    // Cloudflare answers 307 to /guide and keeps the query (the local fixture above has no such hop).
+    await page.waitForURL(`${NEW}/guide?lang=en`);
     await page.goto(OLD);
     await page.waitForURL(/^https:\/\/arialto\.com\/\?from=old$/);
     const response = await page.request.get(`${OLD}move.html`);

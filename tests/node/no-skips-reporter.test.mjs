@@ -59,6 +59,16 @@ test("control: the skips that are by design do not trip it, and a neighbour in t
   assert.deepEqual(run(fake("auth.spec.js", "login UI opens and rejects bad password")).result, { status: "failed" });
 });
 
+test("control: the live-only forwarding test may skip in the PR gate, its local neighbours may not", () => {
+  const live = "a page and the home forward to the app's own domain";
+  assert.equal(run(fake("moved-site.spec.js", live)).result, undefined);
+  assert.deepEqual(run(fake("moved-site.spec.js", "MF4 the meta refresh still forwards to the same page")).result, { status: "failed" });
+  assert.deepEqual(run(fake("moved-site.spec.js", `${live} too`)).result, { status: "failed" }, "the entry names one test, not a prefix");
+  const spec = readFileSync(new URL("../moved-site.spec.js", import.meta.url), "utf8");
+  assert.match(spec, /const describeLive = process\.env\.LIVE_MOVED === "1" \? test\.describe : test\.describe\.skip;/, "it skips only without LIVE_MOVED");
+  assert.ok(spec.includes(`test("${live}"`), "the allowed title is the live test's real title");
+});
+
 test("a skip is recognised from the test's outcome as well as the attempt's status", () => {
   const t = fake("x.spec.js", "outcome only", "skipped");
   t[1] = { status: "passed" };
@@ -68,7 +78,7 @@ test("a skip is recognised from the test's outcome as well as the attempt's stat
 test("the reviewed list is exactly the one a reviewer read, and each entry still names a spec that skips", () => {
   assert.deepEqual(
     Reporter.ALLOWED.map((a) => `${a.file} ${a.title.source}`),
-    ["live-pages.spec.js .", "auth.spec.js login success with secrets file", "auth.spec.js tester account gets Pro without admin panel"]
+    ["live-pages.spec.js .", "auth.spec.js login success with secrets file", "auth.spec.js tester account gets Pro without admin panel", "moved-site.spec.js ^a page and the home forward to the app's own domain$"]
   );
   for (const a of Reporter.ALLOWED) {
     assert.ok(a.why.length > 20, `${a.file}: a reason is written`);

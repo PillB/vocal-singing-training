@@ -245,6 +245,11 @@ export const PITCH_CHECK_MUTANTS = {
     ["PU22 a busy machine is measured again without end, so a load the app made itself never goes red", "tests/pitch-check.spec.js",
       "    if (rec.env.slowShare <= STEADY_SHARE || slow.length >= tries) {",
       "    if (rec.env.slowShare <= STEADY_SHARE) {",
+      "tests/pitch-check.spec.js", "measured again"],
+    // The busy-run test checks steadyCheck's own rule (stop at the first steady run), not a fixed count (Dec 22)
+    ["PU23 a steady run is measured again anyway, so the run judged is not the first steady one", "tests/pitch-check.spec.js",
+      "    if (rec.env.slowShare <= STEADY_SHARE || slow.length >= tries) {",
+      "    if (slow.length >= tries) {",
       "tests/pitch-check.spec.js", "measured again"]
   ].map(([name, file, from, to, test, grep, also]) => Object.assign({ name, file, from, to, cmd: spec(test, grep) }, also ? { also } : {}))
 };

@@ -1199,6 +1199,11 @@ test.describe("the teacher question and the served anchors", () => {
   test("after a measured take, the teacher's type goes with the take's notes, once; a kept result never asks", async ({ page }) => {
     // Wrong behaviours: no question; a send with nothing chosen; the label without the notes, or with them finer
     // than half a semitone; a second send; the question again under a result reopened from storage.
+    // The whole five-step take plays in real time, so it gets the 150 s that "through the five steps" gives the
+    // same take: the steps' own limits add up to 94 s (15 + 24 + 15 + 15 + 25, js/voice-finder.js), over the
+    // 60 s default before setup. CI takes 46 to 49 s; a step that ran to its limit on Dec 23 timed out at 60 s.
+    // A stuck step still goes red at its own 15 or 45 s wait (waitPhase), which names the step.
+    test.setTimeout(150000);
     await boot(page);
     await recordEvents(page);
     await statsOn(page);

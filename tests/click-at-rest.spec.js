@@ -147,6 +147,27 @@ test("control's twin: the helper on the same page jumps once, so there is no gli
   expect(await scrollsBeforePress(page)).toEqual([200]);
 });
 
+// The renderer of a loaded runner draws no frame for a while: the transition holds its start value, and three equal
+// reads said "still" (nightly 51075678598, mutation (stage): [356] where 200 was meant). Chromium's DevTools protocol
+// holds the page's animation clock the same way, deterministically. Tagged @cdp: webkit-layout leaves it out
+// (playwright.config.js), as it has no such protocol; it is not skipped anywhere it runs.
+test("a renderer that draws no frame: the helper waits for the clock to move, then presses at rest", { tag: "@cdp" }, async ({ page }) => {
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Animation.enable");
+  await cdp.send("Animation.setPlaybackRate", { playbackRate: 0 });
+  await settling(page, FAR);
+  await carryGlides(page);
+  const pressed = clickAtRest(page.locator("#go"));
+  await page.waitForTimeout(400);
+  const early = await page.evaluate(() => scrollY);
+  await cdp.send("Animation.setPlaybackRate", { playbackRate: 1 });
+  await pressed;
+  const out = await carried(page);
+  expect(early, "nothing scrolled while the clock stood").toBe(0);
+  expect(out.press, "nothing moved the page from the press on").toBe(out.rest);
+  expect(await scrollsBeforePress(page)).toEqual([200]);
+});
+
 test("clickAtRest waits for the control to settle, scrolls the least a learner would, then presses a still page", async ({ page }) => {
   await settling(page);
   await clickAtRest(page.locator("#go"));

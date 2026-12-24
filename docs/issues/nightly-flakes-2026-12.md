@@ -1735,6 +1735,162 @@ paint (only `?v=` stamps and the core bundle's build id). Its failed job gets it
 - Simulated drift: a slower network or a cut at another point inside the header's actions gives the same frames
   (the row is laid out from its first tag). A server that sends the page whole never cuts it.
 
+### 35. The live smoke red for seven nights: the worker behind the site (2026-12-17 to 12-23)
+
+sweeps (fullscreen), step "Live GitHub Pages smoke", was red every night from 12-17 to 12-23 (jobs 154323081166,
+155142993551, 155774448017, 156206108818, 156879497985, 157707379703, 158633580044). Each time one test failed,
+tests/live-pages.spec.js:102: "2 of the 37 routes the site calls are missing on this worker:
+/v1/voice-type/calibration (404), /v1/voice-type/counts (404)". The other 11 live tests passed.
+
+- Root cause: a real outage, not a flake. The production worker ran 11de208f (2026-12-08), which has neither route.
+  The site has called calibration since 01c39f9b and counts since cacb7c28, so the voice finder's calls got 404s in
+  production. The route check, the switch to the vocal-studio worker and its key came in one commit (3dec9f29,
+  through group 10, 03beeaf9, 12-17), which said to merge only after a redeploy. PR #133 merged it with that
+  trade-off written down, and the redeploy came on 2026-12-24 at 02:49 UTC. So the nightly went red on the day the
+  check arrived, not the day the outage began.
+- Proof: Deployed Pages verification run 50747431354 ran the same spec on the same commit (a037b3d) twice. Attempt 1
+  (12-21) failed with the same message; attempt 2 (12-24, 02:50 UTC, a minute after the redeploy) passed 12 of 12.
+  Locally after the redeploy: the live spec 12 of 12, `node qa/worker-routes.mjs` 37 of 37.
+- Fix: none in code. The check caught a production outage; weakening it would have hidden it.
+- Why it ran a week: the dedicated alarm (health-ping.yml) was never armed. Its repository variables are unset, so
+  all 120 runs since 11-13 were skipped, and the red was one more daily comment on issue #131 beside other groups.
+  Owner action: set ENTITLEMENTS_BASE to the workers.dev URL and HEALTH_PING to `on`. GitHub starts that schedule 1
+  to 6 times a day, so it detects in hours, not 20 minutes.
+- Process: a PR whose site calls a new worker route deploys the worker first, or right after merging (docs/53).
+- Simulated drift: the next route added to js/ without a redeploy turns this step and Deployed Pages verification
+  red again, by design. A stub worker that answers 404 to the two routes reproduces CI's message word for word.
+
+### 36. The geometry sweep outgrew its hour (2026-12-17, 21, 22, 23)
+
+sweeps (geometry) failed four nights out of fifteen since 12-08 (jobs 154323081179, 156879498139, 157707379563,
+158633580294) with "Test timeout of 3600000ms exceeded" at tests/exercise-ui-forensics.spec.js:348, then a 60 s
+teardown overrun while a 515 to 559 MB trace was written. On every red night the report swept all 60 exercises
+with no issue: only the time ran out, by 10 to 40 s.
+
+- Root cause: one test sweeps every exercise serially under a 60-minute `test.setTimeout`, set when there were 36.
+  PR #72 (f939e26b, 12-07) took the catalog from 52 to 60, and the loop from about 50 min to 57 to 61 min. Runner
+  speed decides the rest: every exercise ran about 4 s slower on the red nights than on the fast 12-20 night (57:12),
+  evenly, on 7bc12bd7 as on a037b3d6. It is not the live worker (the sweep serves 127.0.0.1) and not the image.
+- Fix: one job per track (`geometry-vocal`, 24 exercises, about 21 min; `geometry-singing`, 36, about 40 min). The
+  step takes the track's ids from js/exercises-catalog.js through qa/forensics-ids.mjs, and afterwards checks that
+  the report swept exactly that track: with FORENSICS_IDS set the spec asks only for one exercise, so this puts back
+  its "at least 36", stricter. The id list is assigned, then exported: `export X=$(cmd)` hides a failure under
+  bash -e.
+- Tests: tests/node/nightly-sweep-contract.test.mjs, 4 of 17 red on the old workflow, 17 of 17 after, with negative
+  controls (a track dropped, doubled or misspelt; a masked id list; a report not checked; the list after the run).
+  Mutants L92 to L96 killed.
+- Rejected: a longer timeout only moves the cliff (about a minute per exercise, with the 80-minute suite and
+  90-minute job next), and editing the test body voids its complexity-baseline entry. One test per exercise scales
+  best, but needs the 83-complexity body split first: a change of its own.
+- Trade-offs: one more runner a night; two artifacts instead of one. The singing job still grows with the catalog
+  (about 54 exercises fit at 66 s each); a split by count (`--shard`) would then be next.
+- Not proven until the next nightly: that the two jobs take about 21 and 40 min on CI.
+- Shared paths: the fullscreen and formats sweeps keep their matrix entries; `partitionFaults` now reads a track
+  split as it reads a format split.
+
+### 37. Two test budgets narrower than the rule they test (2026-12-22, 12-23)
+
+- browser (5), 12-22 (job 157707379750): tests/pitch-check.spec.js:226, "busy on run 1": "runs: 1,0.12,0, Expected
+  2, Received 3". The test slows only run 1 and asserted exactly two runs. Run 2, not slowed, came in at 12 % on a
+  runner shared with phone-fit's take, and steadyCheck measured it again, as it promises. The test now checks the
+  rule itself: every busy run is measured again, the first steady run (or the third) is the last, and a run with no
+  steady run in three is unverified, red, with each run's share in the message.
+  - Red before, green after, deterministically: with run 2 also slowed (CI's case replayed), the old assertion fails
+    "runs: 1,1,0, Expected 2, Received 3" and the new one passes. PU21 and PU22 still killed; PU23 (a steady run
+    measured again anyway) is new and killed.
+  - Trade-off: PU23 is caught only where run 2 comes in steady; a run needing three takes costs about 7 s.
+- browser (1), 12-23 (job 158633579932): tests/voice-finder.spec.js:1199 timed out at 60 s. The test plays the whole
+  five-step take in real time, and its steps' own limits add up to 94 s (15 + 24 + 15 + 15 + 25); "through the five
+  steps" gives the same take 150 s. On CI it takes 46 to 49 s; on 12-23 one step ran long while its neighbours ran at
+  normal speed. It now has 150 s. A stuck step still goes red at its own 15 or 45 s wait, which names it.
+  - Red before, green after: with the speak and song steps hearing the voice 8 and 11 s late (both still within their
+    limits, every assertion unchanged), the 60 s budget times out and 150 s passes in 1.1 min.
+  - Trade-off: a real hang there costs up to 150 s of shard time instead of 60.
+- Open, not fixed here: PR #154's browser (2), tests/pitch-check.spec.js:194, "note 4: stored 103.3 c, sung 100 c"
+  (bound 3 c), after the slow-frame precondition passed. A simulation with the repo's own detector and singer gives
+  notes over 3 c only when frames of 50 to 90 ms are common, which the precondition (frames over 91 ms) does not see.
+  The failing run's frame data (artifact 17731708172) is unread. Two routes, the owner's call (docs/74, 8): make 3 c
+  hold on uneven frames, or keep 3 c for steady frames and measure again on jitter. Until then this gate goes red
+  about once in eight runs on a busy runner.
+
+### 38. A renderer that drew no frame, and a header without its brand yet (mutation, 2026-12-22)
+
+Three mutation sets went red on their unmutated baselines the same night (run 51075678598), the first three browser
+mutation jobs to start; none judged a mutant, and none failed on 12-21 or 12-23.
+
+- stage (job 157707380496): click-at-rest.spec.js:147, "[356] where [200]". `holdsStill` (tests/helpers/e2e.js)
+  took three equal reads 20 ms apart for "at rest". A transition holds its start value until the renderer draws a
+  frame, so a renderer that drew none read as still: the helper scrolled for the pad's start (360; 356 with one frame
+  drawn) and Playwright scrolled again after the press. On a loaded Mac the unchanged twin failed 59 of 60 runs.
+  - Fix: while an animation runs, a read counts only if the page's animation clock moved since the read before; a
+    read with no new frame neither counts nor starts the count again.
+  - Test: "a renderer that draws no frame" holds the animation clock through Chromium's DevTools protocol, then
+    lets it go: red with the old rule ("nothing scrolled while the clock stood": 360), green with the new. Tagged
+    `@cdp`; webkit-layout leaves it out (grepInvert), as WebKit has no such protocol, so it is never a skip.
+    CL10 (the old rule) is killed; CL1, CL2 and CL9 still are.
+  - Dropped from the first draft: a "pending" clause that no test could kill.
+  - Proven on Chromium only. An independent review read the pad every 20 ms mid-transition: in WebKit 4 of 145 read
+    pairs had the clock move with the box still (never two in a row), in Chromium 0 of 151. Three in a row are
+    needed, so the risk on WebKit is small, and webkit-layout's click-at-rest and WebKit's practice-hidden-time and
+    safari-mobile-recovery pass (8 and 77 here). Firefox, which runs practice-hidden-time, was not run here.
+- boot (job 157707380499): the header watch (tests/redteam-boot-a11y-privacy.spec.js) read `.brand` on every frame
+  with a header. A frame drawn between `<header>` and the brand's tag threw a TypeError, ended the watch, and the
+  test waited out its 60 s. Reproduced on the real page cut before Más at 20x CPU throttle (1 load in 15).
+  - Fix: that frame is recorded with no brand; unsteadyHeader judges frames from the sections' first, which come
+    after the brand.
+  - Test: the page cut right before `<div class="brand">` for 600 ms: no page error, the watch ends, a frame with no
+    brand is seen (control), the last frame whole. D131 (the guard removed) is killed.
+- account (job 157707380481): pricing-prelaunch.spec.js:211 ran out of its 60 s inside a Tab loop. Not explained,
+  not reproduced (20 of 20 alone; 111 of 111 with 4 workers at load 46). The trace (artifact 17554421779) is unread.
+  The test also reaches the live worker (/v1/auth/methods, /v1/health), with 6 s timeouts: worth routing, not shown
+  to be the cause.
+- Shared paths: the 13 specs that use clickAtRest, 315 of 320 green on this Mac at load average about 100. Of the 5
+  red, three noise-bleed tests saw too few frames under that load ("frames the mode saw": 271, at least 300 wanted)
+  and pass with either helper at lower load; noise-bleed :296 and safari-mobile-recovery :851 fail with the old
+  helper too, on this Mac.
+- Simulated drift: a page whose spinner runs for ever still settles (the clock moves); a page with no animation is
+  read as before.
+
+### 39. Chromium installs lost to a slow mirror (2026-12-22, 12-23): section 19 revised
+
+mutation (promises) on 12-22 (job 157707381007) and (lessonsui-5) on 12-23 (job 158633581440) were cancelled at the
+18-minute install, apt fetching from azure.archive.ubuntu.com at 18 to 24 kB/s, with no apt error. Each night 1 to 4
+of the 54 installs ran past 4 minutes; the rest took about 45 s. Section 19's "none lost its job" no longer holds.
+
+- Root cause: runner networking to the image's default mirror (qa/ci-apt-mirrors.sh rewrites the list only on EC2
+  runners). Chromium's 22.7 MB of packages are mostly fonts the layout tests were measured with.
+- Fix: the mutation job keeps the .deb files in the Actions cache, keyed on the runner image and the Playwright
+  version. A later job hands them to apt before the install. apt still reads the signed index and fetches any
+  package whose kept file is not the index's version and size; a kept file of the right size it takes without
+  hashing it. So the files are trusted as the cache is: only this repository's runs write it, and a PR's own saves
+  stay in that PR. A job saves only after a miss, and only when apt left packages behind.
+- Why section 19's rejection no longer stands: Playwright's note is about installed OS state, not .deb files, and
+  the index (apt-get update) took 48 to 88 s on the slow runners seen; the packages took the rest.
+- Test: tests/node/mutation-apt-cache.test.mjs (order, key, hand-over, save rules, with negative controls), red on the
+  old workflow; L97 to L99 killed.
+- Not proven until a hosted run: that a hit's install says "Need to get 0 B" or close, and that apt leaves its
+  packages on the runner. The step logs how many it kept, so the first nights show it.
+- Trade-offs: about 23 MB of the repository's cache; the first night after each image update still uses the
+  mirror, and parallel misses race to save (the losers warn). Only the mutation job (54 installs a night) has it.
+- Rejected: a longer install ceiling (a slower mirror still fails); archive.ubuntu.com first (no faster on average,
+  section 19); dropping the fonts (layout baselines); killing and retrying apt (a held dpkg lock).
+
+### 40. A reload that Linux WebKit failed internally (skill-discovery-access.spec.js:139, 2026-12-23)
+
+- Observed: nightly 51347305437 (a037b3d6), safari-audio, [mobile-safari] "a second new tab with the same
+  storage...": `page.reload: WebKit encountered an internal error` at :139, after the checks at :131 to :138 passed.
+  The server answered the reload's `GET /` (200); the document then asked for nothing more. The [webkit] project
+  passed the same test that night, and both passed on 12-21, 12-22 and 12-24 (228 of 228).
+- Rate: 1 red in at least 94 runs of this test (at least 47 completed safari-audio jobs times two projects, 12-15 to
+  12-24; 24 run lookups returned HTTP 502 and are not counted), Wilson 95 % 0.19 to 5.8 %.
+- Cause: the engine's internal error after the request was sent; the server log fits a lost network process. A
+  failed IPC, a web-process crash and a cancellation are excluded. Not the app, the test or the live worker (this
+  spec runs offline).
+- Fix: none to the app or the test, and no retry. Target `second-tab-reload-webkit-internal` in qa/flake/targets.json
+  (mobile-safari, 240 repeats). 0 of 240 bounds only the isolated loop; a red with the same text at the reload
+  confirms the cause. Owner: dispatch flake-repeat.yml with that target, and read trace.zip in artifact 17668204180
+  before changing any test.
+
 ## Proofs on main after #80 landed (2026-12-15)
 
 | Proof | Evidence | State |

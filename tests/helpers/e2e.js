@@ -206,20 +206,33 @@ async function stopPractice(page) {
  * Resolve once `locator` and the page have held still for `reads` reads in a row, 20 ms apart.
  * Read from Node, not with requestAnimationFrame: a spec that installs Playwright's clock holds
  * the page's frames and timers, and CSS transitions run on without them.
+ *
+ * While an animation runs, a read counts only if the renderer drew a frame since the read before
+ * (the page's animation clock moved on): a renderer that draws nothing holds a settling control
+ * where it started, and three equal reads of that said "still". The helper then scrolled for the
+ * start and Playwright scrolled again before the press (nightly 51075678598, mutation (stage):
+ * [356] where 200 was meant; on a loaded machine 59 of 60 runs of the twin in
+ * tests/click-at-rest.spec.js). A read with no new frame neither counts nor starts the count again.
  * @param {import('@playwright/test').Locator} locator
  */
 async function holdsStill(locator, { reads = 3, timeout = 5000 } = {}) {
   const where = () => locator.evaluate((el) => {
     const r = el.getBoundingClientRect();
-    return [r.left, r.top, r.width, r.height, window.scrollX, window.scrollY].map((v) => Math.round(v)).join(",");
+    const running = document.getAnimations().some((a) => a.playState === "running");
+    return {
+      at: [r.left, r.top, r.width, r.height, window.scrollX, window.scrollY].map((v) => Math.round(v)).join(","),
+      clock: running ? document.timeline.currentTime : null
+    };
   });
   const end = Date.now() + timeout;
   let last = await where();
   for (let same = 0; same < reads;) {
-    if (Date.now() > end) throw new Error(`${locator} kept moving for ${timeout} ms (last at ${last})`);
+    if (Date.now() > end) throw new Error(`${locator} kept moving, or the page drew no frame, for ${timeout} ms (last at ${last.at})`);
     await new Promise((resolve) => setTimeout(resolve, 20));
     const now = await where();
-    same = now === last ? same + 1 : 0;
+    const drawn = now.clock === null || last.clock === null || now.clock > last.clock;
+    if (now.at !== last.at) same = 0;
+    else if (drawn) same++;
     last = now;
   }
 }

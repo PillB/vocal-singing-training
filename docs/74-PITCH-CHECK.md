@@ -427,16 +427,17 @@ runs: the tip 3333–3358 ms (311.8 KB), this branch 3374–3384 ms (318.2 KB).
   s9's note feed given the review's trace frame by frame stores 30 c.
   Mutants PK32–PK41 run it alone.
 - `qa/mutants/pitch-check.mjs`: sets `pitchcheck` (38 Node mutants, PK1–PK41 without PK23, PK24 and PK28;
-  7.8 s each) and `pitchcheckui` (22 browser mutants, PU1–PU22; about 26 s each); every one killed
+  7.8 s each) and `pitchcheckui` (23 browser mutants, PU1–PU23; about 26 s each); every one killed
   locally on main eb55f1a merged, and again on the merge of #108 and score integrity e9ea0c7 (PU21 and
-  PU22, the specs' own re-measure, on 7bc12bd with it).
+  PU22, the specs' own re-measure, on 7bc12bd with it; PU23, its stop at the first steady run, on a037b3d6 with
+  it, 2026-12-24).
 - **Load precondition.** The two tests with a cents bound on a full-speed
   device first check `env.slowShare` ≤ 0.05. Eight browsers on four cores
   spent 9–64 % of a check in frames under 11 a second; there the tests stop
   with "precondition … unverified, not a pass" instead of a wrong cause. Two
   browsers (CI's `--workers=2`) spent 0–1 %. Since 2026-12-17 such a run is
   measured again, up to three runs, and only a run that met the precondition
-  is judged (`steadyCheck`; PU21 and PU22 run its own two tests). CI's slowest
+  is judged (`steadyCheck`; PU21 to PU23 run its own two tests). CI's slowest
   runners left 6 and 9 %, and a run at 12 % here missed a note by 4 c, so the
   limit stays (docs/issues/nightly-flakes-2026-12.md, 22).
 

@@ -304,12 +304,17 @@ test.describe("pitch check", () => {
       });
       await boot(page);
       const { rec, slow } = await steadyCheck(page, [0], { before: (i) => page.evaluate((b) => (window.__busyRun = b), busy.includes(i)) });
-      expect(slow.length, `runs: ${slow}`).toBe(Math.min(3, busy.length + 1));
       busy.forEach((i) => expect(slow[i], `run ${i + 1} was busy: ${slow}`).toBeGreaterThan(STEADY_SHARE));
+      // steadyCheck's contract, not a fixed count: every busy run is measured again, and the first steady run (or
+      // the third) is the last. A run the test did not slow can still come in slow on a loaded runner (CI, Dec 22:
+      // runs 1, 0.12, 0, "Expected 2, Received 3"); it is measured again too, as steadyCheck promises.
+      const firstSteady = slow.findIndex((share) => share <= STEADY_SHARE);
+      expect(slow.length, `runs: ${slow}`).toBe(firstSteady < 0 ? 3 : Math.min(3, firstSteady + 1));
+      expect(slow.length, `each busy run measured again: ${slow}`).toBeGreaterThanOrEqual(Math.min(3, busy.length + 1));
       expect((await stored(page)).length, "one record a run").toBe(slow.length);
       if (busy.length < 3) {
-        // Control: the run after the busy one is steady, and it is the one judged
-        expect(rec.env.slowShare, `${slow}`).toBeLessThanOrEqual(STEADY_SHARE);
+        // Control: a steady run came, and it is the one judged. None in three runs is unverified, never a pass.
+        expect(rec.env.slowShare, `precondition: no steady run in ${slow}: unverified, not a pass`).toBeLessThanOrEqual(STEADY_SHARE);
         expect(rec.notes[0].status).toBe("ok");
       } else {
         // Three busy runs: the last is returned as it is, so the precondition stays red

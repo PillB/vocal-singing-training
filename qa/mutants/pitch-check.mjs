@@ -264,6 +264,11 @@ export const PITCH_CHECK_MUTANTS = {
     ["PU24 the fit asks for 20 readings: the 3 c test, bounded by the app's own flag, would quietly hold every pattern note to 5 c", PC,
       "const FIT_MIN_READINGS = 6;",
       "const FIT_MIN_READINGS = 20;",
-      "tests/pitch-check.spec.js", "within 3 cents of what was sung"]
+      "tests/pitch-check.spec.js", "within 3 cents of what was sung"],
+    // The busy-run test checks steadyCheck's own rule (stop at the first steady run), not a fixed count (Dec 22)
+    ["PU25 a steady run is measured again anyway, so the run judged is not the first steady one", "tests/pitch-check.spec.js",
+      "    if (rec.env.slowShare <= STEADY_SHARE || slow.length >= tries) {",
+      "    if (slow.length >= tries) {",
+      "tests/pitch-check.spec.js", "measured again"]
   ].map(([name, file, from, to, test, grep, also]) => Object.assign({ name, file, from, to, cmd: spec(test, grep) }, also ? { also } : {}))
 };

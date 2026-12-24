@@ -100,7 +100,9 @@ module.exports = {
       name: "webkit-layout",
       use: { browserName: "webkit" },
       // click-at-rest: the click helper's premise (Playwright's own click glides) checked where it failed, macOS WebKit
-      testMatch: /(site-version|site-version-devices|touch-hover|session-sets|song-library|phone-fit|click-at-rest)\.spec\.js/
+      testMatch: /(site-version|site-version-devices|touch-hover|session-sets|song-library|phone-fit|click-at-rest)\.spec\.js/,
+      // A test that holds the animation clock through Chromium's DevTools protocol (click-at-rest): WebKit has none
+      grepInvert: /@cdp/
     },
     {
       name: "mobile-chrome",

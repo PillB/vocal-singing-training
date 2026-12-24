@@ -120,6 +120,18 @@
       "repeat": 50,
       "workers": 4,
       "timeoutMinutes": 25
+    },
+    {
+      "id": "second-tab-reload-webkit-internal",
+      "nightly": "51347305437 safari-audio (main's nightly), 2026-12-23, a037b3d6",
+      "spec": "tests/skill-discovery-access.spec.js",
+      "grep": "a second new tab with the same storage",
+      "title": "a second new tab with the same storage reveals one optional entry without changing the daily CTA or taking focus",
+      "project": "mobile-safari",
+      "os": "ubuntu-24.04",
+      "repeat": 240,
+      "workers": 2,
+      "timeoutMinutes": 30
     }
   ]
 }

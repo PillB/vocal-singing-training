@@ -11437,7 +11437,9 @@
     btn.disabled = false;
     btn.removeAttribute("aria-busy");
     // Only when nothing else took it meanwhile (the sign-in panel, a dialog).
-    const lost = !document.activeElement || document.activeElement === document.body;
+    // Lost, it is on what holds the button: the page, or the dialog whose focus trap caught it.
+    const at = document.activeElement;
+    const lost = !at || at.contains(btn);
     if (btn.dataset.refocus === "1" && lost && btn.isConnected) btn.focus();
     delete btn.dataset.refocus;
   }

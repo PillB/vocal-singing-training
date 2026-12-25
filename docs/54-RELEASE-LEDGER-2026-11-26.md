@@ -3262,6 +3262,7 @@ Branch `claude/project-thread-opu9si`, from main `31c59541`. Full record: [docs/
 | Rejected routes | Focus on the first control (it is Close: the next Enter shuts the dialog). Half a second of dead Start after every Stop, mouse included: it also swallowed a deliberate quick Start, which a dozen existing tests do; a mouse says itself which press is the second. |
 | Trade-offs | A deliberate Start or Stop within half a second of the other by finger, or of the clock running out, is ignored with no message. Focus on the dialog itself shows a ring round it for keyboard users. |
 | Tests | `tests/explorer-round1.spec.js` (10), `tests/node/explorer.test.mjs`, `tests/node/calibration.test.mjs`. |
+| Caught in review | CI (checkout-retry, pricing): a refused checkout gives the pressed plan button its focus back only when focus is on the page, and the trap had now put it on the dialog. `js/app.js` counts either as lost: focus is on what holds the button. |
 | Negative controls | LF110 to LF116, XP1 to XP6 (the explorer's own checks), ICAL1 to ICAL5 (the calibration arithmetic), 11 planted defects in the explorer's self-test. |
 | Red team | Done: hostile input order and state races (400 random visits), accessibility of focus, calibration arithmetic, privacy (no request leaves the machine). Not done as separate passes: a fresh reviewer, WebKit by hand. |
 | Aesthetic passes | The focus ring on a dialog was measured, not judged by eye in every theme. The other three passes were not done: no layout, colour or copy changed. |

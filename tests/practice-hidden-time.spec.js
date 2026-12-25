@@ -9,6 +9,18 @@ const { test, expect } = require("@playwright/test");
 const { boot, openExercise, clickAtRest } = require("./helpers/e2e");
 
 /** The page's clock, paused a moment ahead, so a take lasts exactly what the test fast-forwards. */
+/**
+ * The fake clock starts at noon today, not at the wall clock. Started within two minutes of midnight (in CI the browser
+ * runs on UTC), a test that fast-forwards through two takes put one on each side of it, and the day kept only the
+ * second: safari-audio on 2026-12-24 at 23:58 UTC read 60 s for a day of 50 + 60. Noon keeps today's date, which the
+ * trial and the "past an hour today" counts read, and is hours from either midnight.
+ */
+function noonToday() {
+  const d = new Date();
+  d.setHours(12, 0, 0, 0);
+  return d;
+}
+
 async function ownClock(page) {
   await page.clock.pauseAt(new Date((await page.evaluate(() => Date.now())) + 10000));
 }
@@ -164,7 +176,7 @@ test.describe("QA-77 a hidden page is not practice", () => {
   });
 
   test("a minute sung, half an hour in another app: the card, the clock and the day say a minute", async ({ page }) => {
-    await page.clock.install();
+    await page.clock.install({ time: noonToday() });
     await boot(page, { lang: "es", mic: "silent" });
     await openExercise(page, "s4-lip-trills");
     const total = await page.evaluate(() => VTApp.getState().timer.total);
@@ -187,7 +199,7 @@ test.describe("QA-77 a hidden page is not practice", () => {
   });
 
   test("hidden for a while and shown again mid-take: the clock runs on from the return", async ({ page }) => {
-    await page.clock.install();
+    await page.clock.install({ time: noonToday() });
     await boot(page, { lang: "es", mic: "silent" });
     await openExercise(page, "s4-lip-trills");
     await ownClock(page);
@@ -208,7 +220,7 @@ test.describe("QA-77 a hidden page is not practice", () => {
   // Red team round 1: the step timer belongs to the open, the practice clock to the take since the last Save, so
   // a take after a Save read the time the timer had run before it, the hidden 90 s included.
   test("after a Save, the next take's card says that take's time", async ({ page }) => {
-    await page.clock.install();
+    await page.clock.install({ time: noonToday() });
     await boot(page, { lang: "es", mic: "silent" });
     await openExercise(page, "s4-lip-trills");
     await ownClock(page);
@@ -231,7 +243,7 @@ test.describe("QA-77 a hidden page is not practice", () => {
   });
 
   test("control: a take never hidden is credited all of it", async ({ page }) => {
-    await page.clock.install();
+    await page.clock.install({ time: noonToday() });
     await boot(page, { lang: "es", mic: "silent" });
     await openExercise(page, "s4-lip-trills");
     await ownClock(page);
@@ -256,7 +268,7 @@ test.describe("QA-78 a take is ended once", () => {
   });
 
   test("the rate ladder's minutes stay what the take measured when the learner leaves through Puntuar ahora", async ({ page }) => {
-    await page.clock.install();
+    await page.clock.install({ time: noonToday() });
     await boot(page, { lang: "es", mic: "silent" });
     await openExercise(page, "v1-diction");
     await ownClock(page);
@@ -294,7 +306,7 @@ test.describe("QA-78 a take is ended once", () => {
   // Red team round 1: the QA-78 guard counted a Start still opening the microphone as a take. Its fresh mode had
   // heard nothing, and its answer replaced the last take's words, and filled its fields, while that take was rated.
   test("a Start that never went live leaves the last take's card as it was", async ({ page }) => {
-    await page.clock.install();
+    await page.clock.install({ time: noonToday() });
     await boot(page, { lang: "es", mic: "silent" });
     await openExercise(page, "v1-diction");
     await ownClock(page);
@@ -345,7 +357,7 @@ test.describe("QA-86 a rating while the next Start waits", () => {
    */
   async function takeOneThenHeldStart(page, id, sing, { record = false } = {}) {
     if (record) await recorderWhereMissing(page);
-    await page.clock.install();
+    await page.clock.install({ time: noonToday() });
     await boot(page, { lang: "es", mic: "silent" });
     await openExercise(page, id);
     if (record) await recordTakes(page);
@@ -553,7 +565,7 @@ test.describe("QA-96 a take started after Puntuar ahora keeps the learner on its
 
   /** Take 1 of 50 s on s4-lip-trills, then Inicio and "Puntuar ahora": the card is open, the way out kept. */
   async function takeOneThenPuntuarAhora(page) {
-    await page.clock.install();
+    await page.clock.install({ time: noonToday() });
     await boot(page, { lang: "es", mic: "silent" });
     await openExercise(page, "s4-lip-trills");
     await ownClock(page);
@@ -694,7 +706,7 @@ test.describe("QA-96 a take started after Puntuar ahora keeps the learner on its
  */
 test.describe("QA-79 the next take does not hear the last one", () => {
   test("a take playing in the rating card stops when Empezar is pressed", async ({ page }) => {
-    await page.clock.install();
+    await page.clock.install({ time: noonToday() });
     await boot(page, { lang: "es", mic: "silent" });
     await openExercise(page, "s4-lip-trills");
     await ownClock(page);
@@ -731,7 +743,7 @@ test.describe("QA-79 the next take does not hear the last one", () => {
   test("a take player started mid-take is stopped again, and the learner is told why", async ({ page }) => {
     // Toasts are quiet under automation; this one is the point, so it is shown.
     await page.addInitScript(() => sessionStorage.setItem("vt_debug", "1"));
-    await page.clock.install();
+    await page.clock.install({ time: noonToday() });
     await boot(page, { lang: "es", mic: "silent" });
     await openExercise(page, "s4-lip-trills");
     await ownClock(page);
@@ -773,7 +785,7 @@ test.describe("QA-79 the next take does not hear the last one", () => {
   // again when the take goes live, so a player started in that wait played into the take.
   test("a take player started while Start waits on the microphone is stopped too", async ({ page }) => {
     await page.addInitScript(() => sessionStorage.setItem("vt_debug", "1"));
-    await page.clock.install();
+    await page.clock.install({ time: noonToday() });
     await boot(page, { lang: "es", mic: "silent" });
     await openExercise(page, "s4-lip-trills");
     await ownClock(page);
@@ -814,7 +826,7 @@ test.describe("QA-79 the next take does not hear the last one", () => {
     await page.addInitScript(() => sessionStorage.setItem("vt_debug", "1"));
     await page.addInitScript(() => sessionStorage.setItem("vt_rate_e2e", "1"));
     await recorderWhereMissing(page);
-    await page.clock.install();
+    await page.clock.install({ time: noonToday() });
     await boot(page, { lang: "es", mic: "silent" });
     await openExercise(page, "s4-lip-trills");
     await recordTakes(page);
@@ -950,7 +962,7 @@ test.describe("QA-92 the rating card through a take", () => {
 
   /** Take 1 of 50 s on s4-lip-trills, stopped: its card is open. */
   async function takeOne(page) {
-    await page.clock.install();
+    await page.clock.install({ time: noonToday() });
     await boot(page, { lang: "es", mic: "silent" });
     await openExercise(page, "s4-lip-trills");
     await ownClock(page);
@@ -988,7 +1000,7 @@ test.describe("practice clock boundaries after permission and in the rate ladder
   });
 
   test("permission granted after hiding starts no practice credit until the page returns", async ({ page }) => {
-    await page.clock.install();
+    await page.clock.install({ time: noonToday() });
     await boot(page, { lang: "es", mic: "silent" });
     await openExercise(page, "s4-lip-trills");
     await ownClock(page);
@@ -1028,7 +1040,7 @@ test.describe("practice clock boundaries after permission and in the rate ladder
   });
 
   test("the rate ladder's minutes exclude hidden time just like the take clock", async ({ page }) => {
-    await page.clock.install();
+    await page.clock.install({ time: noonToday() });
     await boot(page, { lang: "es", mic: "silent" });
     await openExercise(page, "v1-diction");
     await ownClock(page);
@@ -1048,7 +1060,7 @@ test.describe("practice clock boundaries after permission and in the rate ladder
   });
 
   test("control: two foreground minutes still fill two rate-ladder minutes", async ({ page }) => {
-    await page.clock.install();
+    await page.clock.install({ time: noonToday() });
     await boot(page, { lang: "es", mic: "silent" });
     await openExercise(page, "v1-diction");
     await ownClock(page);

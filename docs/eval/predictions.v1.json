@@ -1,0 +1,126 @@
+{
+ "comment": "Predictions written and committed before the result exists; outcome 1 (came true) or 0. Scored by qa/eval/predictions.mjs.",
+ "predictions": [
+  {
+   "id": "R1-1",
+   "round": 1,
+   "registered": "2026-12-25T04:00Z",
+   "area": "pitch",
+   "claim": "Pitch accuracy (RPA, centred) on singers nobody tuned on is at least 97.0 %",
+   "p": 0.8,
+   "resolvedBy": "qa/eval/holdout-benchmark.mjs on the 16 Choral Singing Dataset singers (Niño Dios, first 60 s), silver labels",
+   "outcome": null,
+   "observed": null
+  },
+  {
+   "id": "R1-2",
+   "round": 1,
+   "registered": "2026-12-25T04:00Z",
+   "area": "pitch",
+   "claim": "Median error when right is under 4 cents",
+   "p": 0.8,
+   "resolvedBy": "qa/eval/holdout-benchmark.mjs on the 16 Choral Singing Dataset singers (Niño Dios, first 60 s), silver labels",
+   "outcome": null,
+   "observed": null
+  },
+  {
+   "id": "R1-3",
+   "round": 1,
+   "registered": "2026-12-25T04:00Z",
+   "area": "pitch",
+   "claim": "The octave-down rate is 1.0 % or less",
+   "p": 0.75,
+   "resolvedBy": "qa/eval/holdout-benchmark.mjs on the 16 Choral Singing Dataset singers (Niño Dios, first 60 s), silver labels",
+   "outcome": null,
+   "observed": null
+  },
+  {
+   "id": "R1-4",
+   "round": 1,
+   "registered": "2026-12-25T04:00Z",
+   "area": "pitch",
+   "claim": "The December detector beats the one before it (main 1421c88) on live RPA by at least 5 points",
+   "p": 0.85,
+   "resolvedBy": "qa/eval/holdout-benchmark.mjs on the 16 Choral Singing Dataset singers (Niño Dios, first 60 s), silver labels",
+   "outcome": null,
+   "observed": null
+  },
+  {
+   "id": "R1-5",
+   "round": 1,
+   "registered": "2026-12-25T04:00Z",
+   "area": "pitch",
+   "claim": "Silence read as a note (VFA) is under 35 %",
+   "p": 0.55,
+   "resolvedBy": "qa/eval/holdout-benchmark.mjs on the 16 Choral Singing Dataset singers (Niño Dios, first 60 s), silver labels",
+   "outcome": null,
+   "observed": null
+  },
+  {
+   "id": "R1-6",
+   "round": 1,
+   "registered": "2026-12-25T04:00Z",
+   "area": "calibration",
+   "claim": "Raw clarity, read as the chance a reading is within 50 cents, has a calibration error (ECE, 10 equal-count bins) under 5 points",
+   "p": 0.35,
+   "resolvedBy": "qa/eval/holdout-benchmark.mjs on the 16 Choral Singing Dataset singers (Niño Dios, first 60 s), silver labels",
+   "outcome": null,
+   "observed": null
+  },
+  {
+   "id": "R1-7",
+   "round": 1,
+   "registered": "2026-12-25T04:00Z",
+   "area": "calibration",
+   "claim": "A two-parameter (Platt) calibration fitted on Vocadito's calibration singers brings the ECE on the new singers under 2 points",
+   "p": 0.6,
+   "resolvedBy": "qa/eval/holdout-benchmark.mjs on the 16 Choral Singing Dataset singers (Niño Dios, first 60 s), silver labels",
+   "outcome": null,
+   "observed": null
+  },
+  {
+   "id": "R1-8",
+   "round": 1,
+   "registered": "2026-12-25T04:00Z",
+   "area": "app",
+   "claim": "The random explorer finds at least one real defect in the app",
+   "p": 0.75,
+   "resolvedBy": "qa/explore/run.mjs, first 200 random sessions on main 31c59541",
+   "outcome": null,
+   "observed": null
+  },
+  {
+   "id": "R1-9",
+   "round": 1,
+   "registered": "2026-12-25T04:00Z",
+   "area": "app",
+   "claim": "The explorer finds an uncaught JavaScript exception",
+   "p": 0.35,
+   "resolvedBy": "qa/explore/run.mjs, first 200 random sessions on main 31c59541",
+   "outcome": null,
+   "observed": null
+  },
+  {
+   "id": "R1-10",
+   "round": 1,
+   "registered": "2026-12-25T04:00Z",
+   "area": "app",
+   "claim": "The explorer finds a microphone left open after leaving an exercise",
+   "p": 0.15,
+   "resolvedBy": "qa/explore/run.mjs, first 200 random sessions on main 31c59541",
+   "outcome": null,
+   "observed": null
+  },
+  {
+   "id": "R1-11",
+   "round": 1,
+   "registered": "2026-12-25T04:00Z",
+   "area": "app",
+   "claim": "At least a third of the explorer's distinct alarms turn out to be its own mistakes, not the app's",
+   "p": 0.8,
+   "resolvedBy": "qa/explore/run.mjs, first 200 random sessions on main 31c59541",
+   "outcome": null,
+   "observed": null
+  }
+ ]
+}

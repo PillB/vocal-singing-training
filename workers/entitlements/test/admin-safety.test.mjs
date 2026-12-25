@@ -599,6 +599,28 @@ test("the lookup is a POST with the address in the body; a GET with it in the UR
   assert.deepEqual(byId.body.audit.map((e) => e.action), ["grant.create"]);
 });
 
+test("actions in the same second are listed in the order they happened, the last one first", async () => {
+  // Wrong behaviour: rows of one second are ordered by their random ids, so a revoke made in the same second as the
+  // gift it takes back can be listed under it, and the person's lookup reads as if Pro were given after it was
+  // taken (tests/admin.spec.js, browser (3) on PR #158). Twelve gifts in one second leave one order in 12! to chance.
+  const env = freshEnv();
+  const boss = await admin(env, NOW);
+  const emails = Array.from({ length: 12 }, (_, i) => `same-second-${i}@example.test`);
+  for (const email of emails) assert.equal((await give(env, boss.token, { email, days: 30 }, NOW + 10)).status, 200, email);
+  const all = await call(req("GET", "/v1/admin/audit?limit=200", { token: boss.token }), env, { now: NOW + 20 });
+  const ids = new Map();
+  for (const email of emails) ids.set((await lookup(env, boss.token, { email }, NOW + 30)).body.account.id, email);
+  const listed = all.body.entries.filter((e) => e.action === "grant.create").map((e) => ids.get(e.target));
+  assert.deepEqual(listed, [...emails].reverse(), "the last gift first, then each one before it");
+  // Control: different seconds still sort by time first, whatever order they were written in.
+  const env2 = freshEnv();
+  const boss2 = await admin(env2, NOW);
+  await give(env2, boss2.token, { email: "later@example.test", days: 30 }, NOW + 50);
+  await give(env2, boss2.token, { email: "earlier@example.test", days: 30 }, NOW + 40);
+  const two = await call(req("GET", "/v1/admin/audit?limit=200", { token: boss2.token }), env2, { now: NOW + 60 });
+  assert.deepEqual(two.body.entries.filter((e) => e.action === "grant.create").map((e) => e.at), [NOW + 50, NOW + 40]);
+});
+
 test("the audit list is newest first, can be narrowed to one person, and is for admins only", async () => {
   const env = freshEnv();
   const boss = await admin(env, NOW);

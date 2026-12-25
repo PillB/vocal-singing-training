@@ -140,6 +140,7 @@
       const trap = stack[stack.length - 1];
       if (isOpen(trap.container)) return trap;
       stack.pop();
+      trap.watcher?.disconnect();
       restore(trap);
     }
     unbind();
@@ -158,6 +159,38 @@
     // Only take focus back if the dialog still had it.
     if (active && active !== document.body && !trap.container.contains(active)) return;
     focus(el);
+  }
+
+  /** Whether focus is nowhere: on the page itself, or on something no longer drawn. */
+  function focusIsLost() {
+    const a = document.activeElement;
+    return !a || a === document.body || a === document.documentElement || !a.getClientRects().length;
+  }
+
+  /**
+   * Keep focus in a dialog whose focused control goes away. Pressing a button
+   * that the dialog then removes, hides or disables ("Start the trial" in the
+   * plans dialog) drops focus on the page behind it, and no event says so: a
+   * keyboard or screen-reader user is left outside an open dialog (WCAG 2.4.3).
+   * The dialog itself takes focus then, not its first control: that is usually
+   * Close, and the Enter that follows a press must not shut it.
+   *
+   * A frame after the change, because browsers move focus off a hidden or
+   * disabled control only when they next draw, and because the dialog's own
+   * code may be about to place focus itself.
+   */
+  function watch(trap) {
+    if (typeof MutationObserver === "undefined") return;
+    let waiting = false;
+    trap.watcher = new MutationObserver(() => {
+      if (waiting) return;
+      waiting = true;
+      requestAnimationFrame(() => setTimeout(() => {
+        waiting = false;
+        if (stack.length && top() === trap && focusIsLost()) focusContainer(trap.container);
+      }, 0));
+    });
+    trap.watcher.observe(trap.container, { childList: true, subtree: true, attributes: true, attributeFilter: ["hidden", "disabled", "class", "style", "open"] });
   }
 
   function onKeydown(e) {
@@ -233,6 +266,7 @@
     if (returnTo === document.body || (returnTo && container.contains(returnTo))) returnTo = null;
     const trap = { container, returnTo, fallback: o.fallbackFocus };
     stack.push(trap);
+    watch(trap);
     bind();
     // A requested target that is hidden or disabled is no target at all: focus()
     // would quietly fail and leave the dialog open with focus on the body.
@@ -255,6 +289,7 @@
     if (i === -1) return false;
     const trap = stack.splice(i, 1)[0];
     if (!stack.length) unbind();
+    trap.watcher?.disconnect();
     if (!opts || opts.restoreFocus !== false) restore(trap);
     // Re-assert the dialog underneath, if any.
     const next = top();

@@ -5930,12 +5930,13 @@
     // The take's open is the one it goes live in, which goLive may begin after this wiring (`take.open`).
     const recordingExerciseId = ex.id;
     const take = { open: state.sessionPractice };
-    state.practice.onRecordingReady = (result) => {
+    const engine = state.practice;
+    engine.onRecordingReady = (result) => {
       if (!result) return;
       if (state.view !== "exercise" ||
           state.exercise?.id !== recordingExerciseId ||
           state.sessionPractice !== take.open) {
-        URL.revokeObjectURL(result.url);
+        engine.dropRecording(result.url);
         return;
       }
       showPlayback(result);

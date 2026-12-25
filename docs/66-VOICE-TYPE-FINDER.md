@@ -145,6 +145,7 @@ measurement), U unverified secondary.
 |---|---|---|---|
 | Comfortable low and high | lowest/highest note held ≥ 1 s within 1.5 ST | McKinney ranges narrowed for untrained voices (D) | held-notes tests; VTY23/24 |
 | A busy page is not a breath | no frame for ≤ 0.4 s continues the phrase; frames heard as silence end it after 0.12 s | This round's root cause (§13) | "a busy page…" test; VTY23, VTY24 |
+| A stall inside a held note | no frame for up to 1 s between two pieces of one note (within its 1.5 ST) keeps the note whole; only the time heard counts towards its second; a held note a stall left unmeasured says the device paused, with Repeat first | Nightly ledger §30: a 0.45–0.6 s stall split a 1.5 s note on CI; a stall shows no stop, a breath does (D) | "held notes: a stall…" tests; VTY140–146; "a phone that stalls…" browser tests; VF82–84 |
 | Song middle | median of the song, outliers beyond 9 ST dropped, ≥ 5 s and ≥ 2 ST of melody | Sulter 1996 self-chosen pitch (D for type spacing) | song test |
 | Register shift | jump 2–17 ST, not an octave ±1 (the detector), heard up and down, the way down no higher than up + 1 and within 6 ST | Miller 1986/1993/2008 passaggi (P); Švec et al. 1999 jump sizes and hysteresis; Henrich et al. 2003 (O) | shift tests; VTY4–7 |
 | Jump windows | 2.2 × the median frame gap, at least 60 ms | Phones draw 20–30 frames a second | "busy phone" test; VTY7 |
@@ -382,8 +383,9 @@ paper, and a letter the ledger has no record of is refused, not skipped
 
 ## 11. Tests and planted defects
 
-- `tests/node/voice-type.test.mjs` (42): measurement on synthetic singers,
-  busy-page and breath cases, shift both ways at 20–60 frames a second,
+- `tests/node/voice-type.test.mjs` (56): measurement on synthetic singers,
+  busy-page and breath cases, stalls inside a held note (bridged up to a
+  second, only the time heard counted), shift both ways at 20–60 frames a second,
   each typical singer's names, sex-independence, gates, the contralto rule,
   plans inside the band and safety first, the changing voice's octave, the
   keyboard, storage, two singers through the real pitch detector, the
@@ -815,6 +817,79 @@ readers).** Root causes, each now pinned:
   (`tests/node/voice-room-copy.test.mjs`; `tx` would otherwise show a lost
   English line in Spanish, VTY108). The 15 dB threshold lives in one constant that
   the page and the harness share (`VT.NOISY_DB`).
+
+### Slow-phone round (a stall inside a held note, 2026-12-25)
+
+Asked by Pablo on 2026-12-25 ("go ahead with your recommendations re slow
+phone"), from the open item in the nightly ledger §30. Branch
+`claude/project-thread-dvygs2`, from main `31c59541`.
+
+- **Behaviour before.** A phone that drew no frame for more than 0.4 s
+  (`MAX_DROP`) in the middle of a held note ended the phrase there. A 1.5 s
+  note with a 0.45 s stall in its middle left two pieces of about 0.5 s, and
+  the step said "No oímos una nota sostenida un segundo. Repite y quédate
+  quieto en la nota.": the singer, who held the note, was told to hold it
+  better and asked to sing it again (main 9b9c85e, run 50426688260,
+  reproduced 3 of 3 at 450 and 600 ms).
+- **Routes compared.** (1) Raise `MAX_DROP` to about a second. An expert in
+  measurement would reject it: it counts time nobody heard as voice, in
+  every step (a 0.4 s piece, a 0.9 s stall and a 0.1 s piece read as a
+  1.4 s hold), and it moves the speaking pitch, the song and the siren,
+  which a stall does not trouble. (2) Keep the rule and change only the
+  line. Honest, but the slow phone's singer still sings every stalled note
+  again. (3) Chosen: carry a held note across a stall of up to 1 s
+  (`MAX_BRIDGE`) when the frames on both sides are the same note (the
+  hold's 1.5 ST), and count only the time heard towards its second
+  (`heardSeconds`). Phrases, the voice's seconds, the song and the siren
+  are unchanged. A stall that still leaves the note unmeasured says the
+  device paused (`heldStalled`) and puts Repeat first.
+- **What the best expert would object to, and the answer.** "Two pieces of
+  one note either side of a stall may be two attempts." Only a gap with no
+  frame at all is bridged; a frame heard as silence or breath still ends the
+  note (VTY143), the note may not change across it (VTY144), the gap is at
+  most the second the note needs (VTY142), and the second is counted from
+  what was heard (VTY141). Two pieces on one note heard for a second in all
+  are still evidence the singer holds that note. "The bound is a guess."
+  It is: no study measures phone stalls during singing. A second is the
+  length the step asks for; past it more of the note would be unknown than
+  heard. CI's stalls were 0.45–0.6 s.
+- **Trade-offs.** A held note now reads where a singer stopped and started
+  again on the same note within a stall of up to a second, without the page
+  seeing the stop. The bound makes a 1.1 s stall ask for the note again
+  where a 0.9 s one does not. A gap just over 0.4 s adds nothing to the
+  second where one just under it counts whole (the busy-page rule kept as
+  it was, so no measured note on main moves). Repeat now comes first after
+  any held note that measured nothing, the step with nothing sung included,
+  because its line asks for the note again.
+- **Shared paths.** `voicedTrack` gained a `drop` field; `voicedSeconds`,
+  the siren's windows (`jumpWindow`, `joined`) and the song read only `p`,
+  so their results are unchanged (the replay and degraded tests, whose
+  frames have no stalls, pass unchanged). The melody lesson's slow-device
+  verdict (#151) and the pitch check's sparse notes (#154, #155) handle
+  their own stalls; the practice engine's held-note grace is 0.9 s of wall
+  time for coaching, not a measurement. The siren still loses a jump that
+  falls inside a stall, and its line says that is normal; the speaking and
+  song steps only lose the stall's own time.
+- **Red-team passes (five).** (1) Malformed input: frames with no time, a
+  stall before the first voiced frame, a stall in the quiet before the note
+  (no stall of the voice, tested). (2) Races: Repeat after a stalled take
+  starts the step's frames again (`beginListening`, read, not a new test),
+  so the next take's line is its own; a step that runs out its 15 s after a
+  stall still says the device paused (the browser test's high step). (3)
+  Access: the line is the step's status and its live region, and focus
+  lands on Repeat, the button the line asks for (tested). (4) Numbers: the
+  heard time is checked against hand-made frame times (1.35 s of 1.95 s
+  spanned; 0.75 s heard under a 1.35 s span is no note), and the bound is
+  tested on both sides (0.95 s bridged, 1.2 s not). (5) Integration: the
+  bundles carry the new module (`npm run assets:bump`); the line exists in
+  both languages and names the device in each (VTY146).
+- **Aesthetic passes (four).** The step after a stall at 320 and 390 px and
+  at 1280 px: the line wraps in the status block, Repeat is primary and
+  focused, Next one press away; English at 320 px. One theme.
+- **Simulated source drift.** A frame list kept from before this round has
+  no `drop` field; the track works it out from the frames' times, so
+  nothing stored changes. `heldNotes` gained `sec` beside `t0` and `t1`;
+  its only reader in the page is `heldExtreme`, which reads `m`.
 
 ## 14. Open gates
 

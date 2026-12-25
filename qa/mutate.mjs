@@ -1006,7 +1006,15 @@ export const MUTANTS = {
     ["VTY136 a full day still writes a new network's bucket before refusing it", "workers/entitlements/src/voice-counts.js", "  if (!room.ok) return { ok: false, reason: \"daily_cap\", retryAfter: room.retryAfter };\n", "", [VTC_WORKER]],
     ["VTY137 1,999 of 2,000 reads as every test", "workers/entitlements/src/voice-counts.js", "  return Math.min(99.9, Math.max(0.1, round((k * 1000) / n) / 10));", "  return Math.max(0.1, round((k * 1000) / n) / 10);", [VTC_WORKER]],
     ["VTY138 one test of 3,000 reads as none", "workers/entitlements/src/voice-counts.js", "  return Math.min(99.9, Math.max(0.1, round((k * 1000) / n) / 10));", "  return Math.min(99.9, round((k * 1000) / n) / 10);", [VTC_WORKER]],
-    ["VTY139 the share narrower is rounded up to the nearest tenth", "workers/entitlements/src/voice-counts.js", "    below.push(pct(narrower, total, Math.floor));", "    below.push(pct(narrower, total));", [VTC_WORKER]]
+    ["VTY139 the share narrower is rounded up to the nearest tenth", "workers/entitlements/src/voice-counts.js", "    below.push(pct(narrower, total, Math.floor));", "    below.push(pct(narrower, total));", [VTC_WORKER]],
+    // A phone that stalls mid-note (docs/66 §6, nightly ledger §30): bridged up to a second, only the time heard counted.
+    ["VTY140 a stall inside a held note splits it, as before, and a slow phone sings the note again", "js/voice-type.js", "return joined(a, b) || (b.drop && b.t - a.t <= MAX_BRIDGE);", "return joined(a, b);"],
+    ["VTY141 a stall's unheard time counts towards the held note's second", "js/voice-type.js", "return voicedSeconds(track.slice(i, j + 1));", "return track[j].t - track[i].t;"],
+    ["VTY142 a stall of any length is bridged", "js/voice-type.js", "return joined(a, b) || (b.drop && b.t - a.t <= MAX_BRIDGE);", "return joined(a, b) || b.drop;"],
+    ["VTY143 a breath heard mid-note is bridged as a stall", "js/voice-type.js", "drop: !same && !silence", "drop: !same"],
+    ["VTY144 the note's range starts again after a stall, so two notes either side of it count as one held note", "js/voice-type.js", "      const m = track[j + 1].m;\n      if (Math.max(hi, m) - Math.min(lo, m) > spread) break;", "      const m = track[j + 1].m;\n      if (track[j + 1].drop) [lo, hi] = [m, m];\n      if (Math.max(hi, m) - Math.min(lo, m) > spread) break;"],
+    ["VTY145 any new phrase reads as a stall, a breath too", "js/voice-type.js", "return phrases(frames).some((x) => x.drop);", "return phrases(frames).some((x) => x.p > 0);"],
+    ["VTY146 the line for a held note a stall left unmeasured no longer names the device", "js/voice-finder.js", "      heldStalled: \"Your device paused for a moment while you sang, so we missed part of the note. Redo it, and if it happens again, close other apps.\",", "      heldStalled: \"We didn't hear a note held for a second. Redo it and stay still on the note.\",", ["tests/node/voice-room-copy.test.mjs"]]
   ].map(([name, file, from, to, tests]) => ({
     name,
     file,
@@ -1097,9 +1105,9 @@ export const MUTANTS = {
     ["VF68 every visit is counted as the page's", "js/voice-finder.js", 'return src === "voz" || src === "voice" ? "landing" : "app";', 'return "landing";', "a baritone"],
     ["VF69 the finder never measures the held notes, so one retake must not hide it", "js/voice-finder.js", "      low: st.frames.low,\n      high: st.frames.high,\n", "      low: [],\n      high: [],\n", "under 16: a developing"],
     ["VF70 a take heard over a loud fan still asks the teacher question", "js/voice-finder.js", "!TEACHABLE.includes(r.status) || r.noisy) return false;", "!TEACHABLE.includes(r.status)) return false;", "over a loud fan"],
-    ["VF71 over a loud fan Next stays first and primary", "js/voice-finder.js", "return stepNoisy(s.id) ? `${b(\"redo\", tx(\"redo\"), \"btn-primary\")}${next()}` : ", "return false ? `${b(\"redo\", tx(\"redo\"), \"btn-primary\")}${next()}` : ", "over a loud fan"],
+    ["VF71 over a loud fan Next stays first and primary", "js/voice-finder.js", "return redoFirst(s.id) ? `${b(\"redo\", tx(\"redo\"), \"btn-primary\")}${next()}` : ", "return false ? `${b(\"redo\", tx(\"redo\"), \"btn-primary\")}${next()}` : ", "over a loud fan"],
     ["VF72 a step heard over a loud fan says only what it heard", "js/voice-finder.js", "return stepNoisy(id) ? `${heard} ${tx(\"stepNoisy\")}` : heard;", "return heard;", "over a loud fan"],
-    ["VF73 over a loud fan the focus lands on Next", "js/voice-finder.js", "$(`#vtype-step-actions [data-vt='${stepNoisy(STEPS[st.step].id) ? \"redo\" : \"next\"}']`)?.focus();", "$(`#vtype-step-actions [data-vt='next']`)?.focus();", "over a loud fan"],
+    ["VF73 over a loud fan the focus lands on Next", "js/voice-finder.js", "$(`#vtype-step-actions [data-vt='${redoFirst(STEPS[st.step].id) ? \"redo\" : \"next\"}']`)?.focus();", "$(`#vtype-step-actions [data-vt='next']`)?.focus();", "over a loud fan"],
     ["VF74 the finder keeps no level with its frames, so no room is ever checked", "js/voice-finder.js", "(st.frames[id] = st.frames[id] || []).push({ t, hz, conf, rms });", "(st.frames[id] = st.frames[id] || []).push({ t, hz, conf });", "over a loud fan"],
     ["VF75 the result drops the caution a noisy take carries", "js/voice-finder.js", "${resultHead(r)}${keyboardSvg(r)}${noisyHtml(r)}", "${resultHead(r)}${keyboardSvg(r)}", "over a loud fan"],
     ["VF76 a take too short to estimate is told to take its estimate as a first one", "js/voice-finder.js", "tx(r.status === \"insufficient\" ? \"insNoisy\" : \"resultNoisy\")", "tx(\"resultNoisy\")", "too short to estimate"],
@@ -1107,7 +1115,10 @@ export const MUTANTS = {
     ["VF78 the count is set against no earlier results, so a retaker's next test counts", "js/voice-finder.js", "    sendCount(result, history());", "    sendCount(result, []);", "no count with a test kept from before"],
     ["VF79 a browser nobody sits at posts counts", "js/voice-finder.js", "if (!count || !base || quietAutomation() || ", "if (!count || !base || ", "no count with a browser nobody sits at"],
     ["VF80 the shares never reach a result already on screen", "js/voice-finder.js", "      if (VT().shares(body)) refreshFacts();", "      VT().shares(body);", "a kept result gains its type"],
-    ["VF81 a first test is never counted", "js/voice-finder.js", "    sendCount(result, history());\n", "", "a first quiet test with statistics on"]
+    ["VF81 a first test is never counted", "js/voice-finder.js", "    sendCount(result, history());\n", "", "a first quiet test with statistics on"],
+    ["VF82 a stall in the middle of a held note splits it again, and the slow phone's singer sings it again", "js/voice-type.js", "return joined(a, b) || (b.drop && b.t - a.t <= MAX_BRIDGE);", "return joined(a, b);", "a stall of 0.8 s in the middle of the low note"],
+    ["VF83 a held note a stall left unmeasured tells the singer no held note was heard", "js/voice-finder.js", "return isHeld(id) && VT().stalledVoice?.(st.frames[id] || []) ? \"heldStalled\" : id + \"None\";", "return id + \"None\";", "a long stall left unmeasured"],
+    ["VF84 an unmeasured held note keeps Next first under a line that asks for the note again", "js/voice-finder.js", "return stepNoisy(id) || (isHeld(id) && stepMeasure(id) == null);", "return stepNoisy(id);", "a long stall left unmeasured"]
   ].map(([name, file, from, to, grep, also]) => ({
     name,
     file,

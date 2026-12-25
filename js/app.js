@@ -5680,6 +5680,28 @@
     return !!ex && startPlan(ex, getProfile(ex)).wantRecord;
   }
 
+  /** The two halves of a double press, by the usual system setting. */
+  const DOUBLE_PRESS_MS = 500;
+
+  /** Start and Stop take no press for a moment: each comes up where the other was, under the hand. */
+  function holdStartStop() {
+    state.startStopHeldUntil = performance.now() + DOUBLE_PRESS_MS;
+  }
+
+  /**
+   * Start or Stop as the learner presses it. The second half of a double press
+   * lands on the button that took the first one's place: on Stop it began a new
+   * take at once, which let go of the recording of the one just sung, and on
+   * Start it ended the take as it began (docs/79, round 2). A mouse says which
+   * press is the second; a finger does not in every browser, so there both wait.
+   */
+  function onStartStopPress(event, act) {
+    if (event.detail > 1 || performance.now() < (state.startStopHeldUntil || 0)) return;
+    const finger = event.pointerType ? event.pointerType === "touch" : matchMedia("(pointer: coarse)").matches;
+    if (finger) holdStartStop();
+    act();
+  }
+
   async function startPractice() {
     const ex = state.exercise;
     if (!ex || state.practiceLive || state.practiceStarting) return;
@@ -5930,12 +5952,13 @@
     // The take's open is the one it goes live in, which goLive may begin after this wiring (`take.open`).
     const recordingExerciseId = ex.id;
     const take = { open: state.sessionPractice };
-    state.practice.onRecordingReady = (result) => {
+    const engine = state.practice;
+    engine.onRecordingReady = (result) => {
       if (!result) return;
       if (state.view !== "exercise" ||
           state.exercise?.id !== recordingExerciseId ||
           state.sessionPractice !== take.open) {
-        URL.revokeObjectURL(result.url);
+        engine.dropRecording(result.url);
         return;
       }
       showPlayback(result);
@@ -7861,6 +7884,7 @@
       // with the mic open and nothing on screen changed (PR-1).
       const micWasOn = !!state.practice?.running;
       stopPractice(true);
+      holdStartStop();
       // A guided step says so on the stage; a single exercise asks how it went.
       if (state.structured ? showStepDone(micWasOn) : showExerciseEnd(micWasOn)) return;
       toast(tt("toast.timerDone"));
@@ -9047,8 +9071,8 @@
 
   /** Start, Stop, Continue and the jump to the exercise list. */
   function bindPracticeButtons() {
-    $("#btn-practice-start")?.addEventListener("click", startPractice);
-    $("#btn-practice-stop")?.addEventListener("click", () => stopPractice(false));
+    $("#btn-practice-start")?.addEventListener("click", (e) => onStartStopPress(e, startPractice));
+    $("#btn-practice-stop")?.addEventListener("click", (e) => onStartStopPress(e, () => stopPractice(false)));
     $("#btn-continue")?.addEventListener("click", continuePractice);
     // The list is the one way in "Otras formas" did not offer: jump to it and
     // put focus on its heading, so a keyboard or screen reader lands there too.
@@ -11413,7 +11437,9 @@
     btn.disabled = false;
     btn.removeAttribute("aria-busy");
     // Only when nothing else took it meanwhile (the sign-in panel, a dialog).
-    const lost = !document.activeElement || document.activeElement === document.body;
+    // Lost, it is on what holds the button: the page, or the dialog whose focus trap caught it.
+    const at = document.activeElement;
+    const lost = !at || at.contains(btn);
     if (btn.dataset.refocus === "1" && lost && btn.isConnected) btn.focus();
     delete btn.dataset.refocus;
   }

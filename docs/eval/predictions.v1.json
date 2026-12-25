@@ -1,0 +1,181 @@
+{
+ "comment": "Predictions written and committed before the result exists; outcome 1 (came true) or 0. Scored by qa/eval/predictions.mjs.",
+ "predictions": [
+  {
+   "id": "R1-1",
+   "round": 1,
+   "registered": "2026-12-25T04:00Z",
+   "area": "pitch",
+   "claim": "Pitch accuracy (RPA, centred) on singers nobody tuned on is at least 97.0 %",
+   "p": 0.8,
+   "resolvedBy": "qa/eval/holdout-benchmark.mjs on the 16 Choral Singing Dataset singers (Niño Dios, first 60 s), silver labels",
+   "outcome": 1,
+   "observed": "97.5 % (95 % interval 97.2 to 97.7), 16 singers"
+  },
+  {
+   "id": "R1-2",
+   "round": 1,
+   "registered": "2026-12-25T04:00Z",
+   "area": "pitch",
+   "claim": "Median error when right is under 4 cents",
+   "p": 0.8,
+   "resolvedBy": "qa/eval/holdout-benchmark.mjs on the 16 Choral Singing Dataset singers (Niño Dios, first 60 s), silver labels",
+   "outcome": 0,
+   "observed": "4.13 cents; the detector before December gave 3.68"
+  },
+  {
+   "id": "R1-3",
+   "round": 1,
+   "registered": "2026-12-25T04:00Z",
+   "area": "pitch",
+   "claim": "The octave-down rate is 1.0 % or less",
+   "p": 0.75,
+   "resolvedBy": "qa/eval/holdout-benchmark.mjs on the 16 Choral Singing Dataset singers (Niño Dios, first 60 s), silver labels",
+   "outcome": 1,
+   "observed": "0.04 %"
+  },
+  {
+   "id": "R1-4",
+   "round": 1,
+   "registered": "2026-12-25T04:00Z",
+   "area": "pitch",
+   "claim": "The December detector beats the one before it (main 1421c88) on live RPA by at least 5 points",
+   "p": 0.85,
+   "resolvedBy": "qa/eval/holdout-benchmark.mjs on the 16 Choral Singing Dataset singers (Niño Dios, first 60 s), silver labels",
+   "outcome": 0,
+   "observed": "94.7 % against 91.9 %: +2.8 points (2.4 to 3.3), about half of what was expected"
+  },
+  {
+   "id": "R1-5",
+   "round": 1,
+   "registered": "2026-12-25T04:00Z",
+   "area": "pitch",
+   "claim": "Silence read as a note (VFA) is under 35 %",
+   "p": 0.55,
+   "resolvedBy": "qa/eval/holdout-benchmark.mjs on the 16 Choral Singing Dataset singers (Niño Dios, first 60 s), silver labels",
+   "outcome": 1,
+   "observed": "2.3 %; the silver reference counts only silence that both trackers agree on"
+  },
+  {
+   "id": "R1-6",
+   "round": 1,
+   "registered": "2026-12-25T04:00Z",
+   "area": "calibration",
+   "claim": "Raw clarity, read as the chance a reading is within 50 cents, has a calibration error (ECE, 10 equal-count bins) under 5 points",
+   "p": 0.35,
+   "resolvedBy": "qa/eval/holdout-benchmark.mjs on the 16 Choral Singing Dataset singers (Niño Dios, first 60 s), silver labels",
+   "outcome": 1,
+   "observed": "3.0 points (2.1 to 4.0): right more often than its clarity says"
+  },
+  {
+   "id": "R1-7",
+   "round": 1,
+   "registered": "2026-12-25T04:00Z",
+   "area": "calibration",
+   "claim": "A two-parameter (Platt) calibration fitted on Vocadito's calibration singers brings the ECE on the new singers under 2 points",
+   "p": 0.6,
+   "resolvedBy": "qa/eval/holdout-benchmark.mjs on the 16 Choral Singing Dataset singers (Niño Dios, first 60 s), silver labels",
+   "outcome": 1,
+   "observed": "0.8 points (0.4 to 1.2)"
+  },
+  {
+   "id": "R1-8",
+   "round": 1,
+   "registered": "2026-12-25T04:00Z",
+   "area": "app",
+   "claim": "The random explorer finds at least one real defect in the app",
+   "p": 0.75,
+   "resolvedBy": "qa/explore/run.mjs, first 200 random sessions on main 31c59541",
+   "outcome": 1,
+   "observed": "three in round 1 (focus dropped out of a dialog by a button that goes away, and by a double click; a refused recording half let go), three more in round 2"
+  },
+  {
+   "id": "R1-9",
+   "round": 1,
+   "registered": "2026-12-25T04:00Z",
+   "area": "app",
+   "claim": "The explorer finds an uncaught JavaScript exception",
+   "p": 0.35,
+   "resolvedBy": "qa/explore/run.mjs, first 200 random sessions on main 31c59541",
+   "outcome": 0,
+   "observed": "none in 400 visits and 14,023 actions"
+  },
+  {
+   "id": "R1-10",
+   "round": 1,
+   "registered": "2026-12-25T04:00Z",
+   "area": "app",
+   "claim": "The explorer finds a microphone left open after leaving an exercise",
+   "p": 0.15,
+   "resolvedBy": "qa/explore/run.mjs, first 200 random sessions on main 31c59541",
+   "outcome": 0,
+   "observed": "none in 400 visits"
+  },
+  {
+   "id": "R1-11",
+   "round": 1,
+   "registered": "2026-12-25T04:00Z",
+   "area": "app",
+   "claim": "At least a third of the explorer's distinct alarms turn out to be its own mistakes, not the app's",
+   "p": 0.8,
+   "resolvedBy": "qa/explore/run.mjs, first 200 random sessions on main 31c59541",
+   "outcome": 1,
+   "observed": "3 of 8 distinct alarms in round 1"
+  },
+  {
+   "id": "R3-1",
+   "round": 3,
+   "registered": "2026-12-25T05:00Z",
+   "area": "explorer",
+   "claim": "200 new visits find at least one real defect that rounds 1 and 2 did not",
+   "p": 0.6,
+   "resolvedBy": "qa/explore/run.mjs --seeds 401..600 on the code of round 3, each alarm judged by hand",
+   "outcome": null,
+   "observed": null
+  },
+  {
+   "id": "R3-2",
+   "round": 3,
+   "registered": "2026-12-25T05:00Z",
+   "area": "explorer",
+   "claim": "No visit ends with focus outside an open dialog",
+   "p": 0.8,
+   "resolvedBy": "qa/explore/run.mjs --seeds 401..600 on the code of round 3, each alarm judged by hand",
+   "outcome": null,
+   "observed": null
+  },
+  {
+   "id": "R3-3",
+   "round": 3,
+   "registered": "2026-12-25T05:00Z",
+   "area": "explorer",
+   "claim": "The explorer finds an uncaught JavaScript exception",
+   "p": 0.12,
+   "resolvedBy": "qa/explore/run.mjs --seeds 401..600 on the code of round 3, each alarm judged by hand",
+   "outcome": null,
+   "observed": null
+  },
+  {
+   "id": "R3-4",
+   "round": 3,
+   "registered": "2026-12-25T05:00Z",
+   "area": "explorer",
+   "claim": "At least half of the distinct alarms are the explorer's own mistakes",
+   "p": 0.55,
+   "resolvedBy": "qa/explore/run.mjs --seeds 401..600 on the code of round 3, each alarm judged by hand",
+   "outcome": null,
+   "observed": null
+  },
+  {
+   "id": "R3-5",
+   "round": 3,
+   "registered": "2026-12-25T05:00Z",
+   "area": "hand",
+   "claim": "One exercise done with the keyboard alone, start to saved rating, shows at least one defect",
+   "p": 0.6,
+   "resolvedBy": "the hand area of round 3 (docs/79 section 5, area 1)",
+   "outcome": null,
+   "observed": null
+  }
+ ]
+}

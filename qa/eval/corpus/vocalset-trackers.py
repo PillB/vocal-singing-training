@@ -31,7 +31,7 @@ def out_path(root, clip):
     return os.path.join(root, clip["source"], re.sub(r"[^\w.-]+", "_", clip["member"]))
 
 
-def crepe_track(x, sr):
+def crepe_track(x, sr, batch=2048):
     import librosa
     import torch
     sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
@@ -41,7 +41,7 @@ def crepe_track(x, sr):
     torch.manual_seed(0)
     a16 = librosa.resample(x, orig_sr=sr, target_sr=16000)
     f0, per = torchcrepe.predict(torch.tensor(a16, dtype=torch.float32)[None], 16000, 160, 50, 1500, "full",
-                                 decoder=torchcrepe.decode.viterbi, batch_size=2048, device="cpu", return_periodicity=True)
+                                 decoder=torchcrepe.decode.viterbi, batch_size=batch, device="cpu", return_periodicity=True)
     return f0[0].numpy(), per[0].numpy()
 
 

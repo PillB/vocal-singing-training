@@ -40,7 +40,7 @@ def main(folder, parts):
         x = x[: SECONDS * sr]
         if x.ndim > 1:
             x = x.mean(axis=1)
-        crepe, periodicity = trackers.crepe_track(x, sr)
+        crepe, periodicity = trackers.crepe_track(x, sr, batch=256)  # 2048 frames at once take 4.7 GB
         pyin = trackers.pyin_track(x, sr)
         n = min(len(crepe), len(pyin))
         out = {"sr": sr, "crepeHz": [round(float(v), 2) for v in crepe[:n]],

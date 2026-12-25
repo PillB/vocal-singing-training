@@ -84,25 +84,28 @@ export function onScreen() {
   return { controls: all.filter((e) => !isField(e)).map(say), fields: all.filter(isField).map(say) };
 }
 
-/** Where to press, after scrolling as a finger would; null when it is gone or covered. */
+/** Where to press, after scrolling as a finger would; null when it is gone, or something else lies over it by now. */
 async function pointOf(page, target) {
   return page.evaluate((selector) => {
     const el = document.querySelector(selector);
     if (!el) return null;
     el.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
     const r = el.getBoundingClientRect();
-    return r.width && r.height ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : null;
+    const at = { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    const hit = document.elementFromPoint(at.x, at.y);
+    return hit && (el.contains(hit) || hit.contains(el) || hit.closest("label")?.control === el) ? at : null;
   }, target.selector);
 }
 
 async function press(page, a, opts) {
   const p = await pointOf(page, a.target);
   if (p) await page.mouse.click(p.x, p.y, opts);
+  return !!p;
 }
 
 /** A list gets one of its options, a slider a place on its track, a field the words. */
 async function fill(page, a) {
-  await press(page, a);
+  if (!(await press(page, a))) return;
   const type = await page.evaluate((s) => document.querySelector(s)?.type || "", a.target.selector);
   const box = page.locator(a.target.selector);
   if (type === "select-one") {

@@ -75,11 +75,27 @@ async function openVisit(browser, visitor, { base, plant }) {
   return { page, context, errors, base, offline: false, before: null };
 }
 
+const MOVING = /navigation|context was destroyed|Access is denied for this document|ERR_ABORTED/;
+
+/** Read the page; while it is on its way to another one, wait for that one and read again. */
+async function read(page, fn) {
+  for (let tries = 0; ; tries++) {
+    try {
+      return await page.evaluate(fn);
+    } catch (e) {
+      if (tries >= 4 || !MOVING.test(String(e.message))) throw e;
+      await page.waitForLoadState("load");
+      await page.waitForTimeout(150);
+    }
+  }
+}
+
 /** The app's page, or a way back to it when a link led to another page of the site. */
 async function backToApp(s) {
   if (s.page.url() === "about:blank") await s.page.goForward({ waitUntil: "load" }); // Back past the first page
-  const path = new URL(s.page.url()).pathname;
-  if (path === "/" || path === "/index.html") return true;
+  const at = new URL(s.page.url());
+  // A link followed offline ends on the browser's own error page, whose path is "/" too
+  if (at.origin === new URL(s.base).origin && /^\/(index\.html)?$/.test(at.pathname)) return true;
   if (s.offline) await s.page.context().setOffline((s.offline = false));
   await s.page.goto(`${s.base}/`, { waitUntil: "load" });
   return false;
@@ -87,7 +103,7 @@ async function backToApp(s) {
 
 async function look(s) {
   const t0 = Date.now();
-  const now = await s.page.evaluate(probe);
+  const now = await read(s.page, probe);
   now.probeMs = Date.now() - t0;
   // Offline, every failed fetch is a console line by design; exceptions still count
   now.errors = s.offline || s.wasOffline ? s.errors.filter((e) => e.startsWith("exception")) : [...s.errors];
@@ -122,23 +138,26 @@ async function step(s, action, i) {
     trouble = String(e.message || e).split("\n")[0];
   }
   // A reload that lands mid-look is ours; a page that never answers again is not
-  if (/navigation|context was destroyed|Access is denied for this document|ERR_ABORTED|Timeout .*(goBack|goForward)/.test(trouble)) return [];
+  if (MOVING.test(trouble) || /(goBack|goForward).*Timeout/.test(trouble)) return [];
   return [{ oracle: "explorer", message: `the step could not be done: ${trouble}`, step: i, signature: `explorer: ${trouble.replace(/\d+/g, "#")}` }];
 }
 
 /** Leave whatever is open and wait past the microphone's grace, for the last look. */
 async function goodbye(s, i) {
   if (s.offline) await s.page.context().setOffline((s.offline = false));
-  await s.page.evaluate(() => { window.VTApp?.setView?.("home"); });
+  await backToApp(s);
+  await s.page.waitForFunction(() => !!window.VTApp, null, { timeout: 15000 });
+  await s.page.evaluate(() => window.VTApp.goHome());
   await s.page.waitForTimeout(3200);
   return (await check(s)).map((b) => ({ ...b, step: i, signature: signature(b) }));
 }
 
 /**
  * A whole visit. With `script`, those actions are replayed instead of drawn.
- * Stops at the first alarm (what follows a broken page is noise).
+ * Stops at the first alarm (what follows a broken page is noise), with a
+ * picture of it in the folder `shots`.
  */
-export async function visit(browser, seed, { base, steps = 40, script = null, plant = null }) {
+export async function visit(browser, seed, { base, steps = 40, script = null, plant = null, shots = null }) {
   const visitor = visitorFrom(seed);
   const d = dice(seed);
   const s = await openVisit(browser, visitor, { base, plant });
@@ -149,7 +168,7 @@ export async function visit(browser, seed, { base, steps = 40, script = null, pl
     alarms = (await check(s)).map((b) => ({ ...b, step: -1, signature: signature(b) }));
     const n = script ? script.length : steps;
     for (let i = 0; i < n && !alarms.length; i++) {
-      const action = script ? script[i] : choose(d, { ...(await s.page.evaluate(onScreen)), exercises: EXERCISES });
+      const action = script ? script[i] : choose(d, { ...(await read(s.page, onScreen)), exercises: EXERCISES });
       log.push(action);
       alarms = await step(s, action, i);
     }
@@ -157,6 +176,8 @@ export async function visit(browser, seed, { base, steps = 40, script = null, pl
   } catch (e) {
     alarms.push({ oracle: "explorer", message: String(e.message || e).split("\n")[0], step: log.length, signature: "explorer: the visit broke off" });
   } finally {
+    // The picture is a help, not a check: a page too broken to draw must not hide its alarm
+    if (shots && alarms.length) await s.page.screenshot({ path: `${shots}/seed-${seed}.png` }).catch((e) => console.error(`seed ${seed}: no picture (${String(e.message).split("\n")[0]})`));
     await s.context.close();
   }
   return { seed, visitor, log, story: log.map(describe), alarms };

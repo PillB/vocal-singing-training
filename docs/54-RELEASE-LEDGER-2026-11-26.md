@@ -3247,3 +3247,22 @@ Source SHA: main `eb55f1a`. Screen: the score card after the first rated take ou
 **Required checks not done.** AGENTS.md (task protocol, steps 2 and 5) asks for each task: `npm run lint` and `npm run test:core` green (not met: `build-bundles --check` fails until the bundle is rebuilt, see above); focused browser suites with browser and version logged (not run: no browser here); five recorded red-team passes (malformed input, state/race interruptions, accessibility/occlusion, numerical errors, integration/privacy/CI) — none recorded for this change; four aesthetic/legibility passes (desktop, narrow mobile, high zoom/keyboard, color/animation/locale) — none done, in particular the wrap of the longer first-win body on a narrow phone and its repaint on an ES/EN switch are unchecked. This row stays **unverified** until the bundle is rebuilt (`npm ci --ignore-scripts && npm run assets:bump`), LF106–LF109 and the new tests run in a browser, and these passes are recorded.
 
 **After merging main (2026-12-15).** Main split `paintScore` on its own (`pitchCheckLine`, `scoreCompareHtml` on `VTMetrics.change`, `scoreFeelHtml`, `breakdownRowHtml`, `scoreNextHtml`), so this PR's split was dropped in favour of main's. What is left of this PR in `js/app.js` is `firstWinBodyText` and its call in `scoreNextHtml`, which now takes the exercise. Under main's 1-point `MIN_REAL_CHANGE` a second take can read "Más o menos igual que la última vez (…)" in place of "Progreso: …", so the test checks for the first score in either line. LF108 now cuts main's `if (!change) return "";` guard.
+
+## 2026-12-25 — The improvement loop's first two rounds: focus kept in dialogs, a double press on Stop, held-out pitch
+
+Branch `claude/project-thread-opu9si`, from main `31c59541`. Full record: [docs/79](79-IMPROVEMENT-LOOP.md). Not deployed.
+
+| Field | Entry |
+| --- | --- |
+| Screen / mode | Every dialog that uses `VTFocusTrap` (plans, account, report, tour); every exercise with Start, Stop and a recording. |
+| Evidence | `qa/explore/run.mjs`: 67 of 200 random visits to main ended in an app defect; 1 of the next 200. |
+| Actual / expected | Focus fell on the page behind an open dialog: it stays in the dialog. A double click on Stop began a new take and let go of the one just sung: it ends the take and nothing else; a double click on Start ended the take as it began: it runs. A take left halfway left `practice.recUrl` on a released address: it is forgotten with it. |
+| Root cause | Browsers drop focus without a `focusin` when a control goes away or a press lands on nothing, and the trap listened to `focusin` alone. Start takes Stop's place under the pointer. Release and forget were two owners. |
+| Fix | `js/focus-trap.js` `keepFocus` (a mutation observer and `focusout`); `js/app.js` `onStartStopPress`, `holdStartStop`; `js/practice-engine.js` `dropRecording`. |
+| Rejected routes | Focus on the first control (it is Close: the next Enter shuts the dialog). Half a second of dead Start after every Stop, mouse included: it also swallowed a deliberate quick Start, which a dozen existing tests do; a mouse says itself which press is the second. |
+| Trade-offs | A deliberate Start or Stop within half a second of the other by finger, or of the clock running out, is ignored with no message. Focus on the dialog itself shows a ring round it for keyboard users. |
+| Tests | `tests/explorer-round1.spec.js` (10), `tests/node/explorer.test.mjs`, `tests/node/calibration.test.mjs`. |
+| Negative controls | LF110 to LF116, XP1 to XP6 (the explorer's own checks), ICAL1 to ICAL5 (the calibration arithmetic), 11 planted defects in the explorer's self-test. |
+| Red team | Done: hostile input order and state races (400 random visits), accessibility of focus, calibration arithmetic, privacy (no request leaves the machine). Not done as separate passes: a fresh reviewer, WebKit by hand. |
+| Aesthetic passes | The focus ring on a dialog was measured, not judged by eye in every theme. The other three passes were not done: no layout, colour or copy changed. |
+| Not verified | Safari and Firefox here (CI runs WebKit), real phones, sign-in and payment, real voices. |

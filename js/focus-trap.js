@@ -116,7 +116,7 @@
     return moved;
   }
 
-  /** Focus a container that has nothing tabbable in it yet. */
+  /** Focus the dialog itself: nothing in it is tabbable yet, or what was focused is gone. */
   function focusContainer(container) {
     if (!container.hasAttribute("tabindex")) container.setAttribute("tabindex", "-1");
     return focus(container);
@@ -170,7 +170,7 @@
   /**
    * Keep focus in a dialog whose focused control goes away. Pressing a button
    * that the dialog then removes, hides or disables ("Start the trial" in the
-   * plans dialog) drops focus on the page behind it, and no event says so: a
+   * plans dialog) drops focus on the page behind it: a
    * keyboard or screen-reader user is left outside an open dialog (WCAG 2.4.3).
    * The dialog itself takes focus then, not its first control: that is usually
    * Close, and the Enter that follows a press must not shut it.
@@ -179,18 +179,27 @@
    * disabled control only when they next draw, and because the dialog's own
    * code may be about to place focus itself.
    */
+  function keepFocus(trap) {
+    if (trap.checking) return;
+    trap.checking = true;
+    requestAnimationFrame(() => setTimeout(() => {
+      trap.checking = false;
+      if (stack.length && top() === trap && focusIsLost()) focusContainer(trap.container);
+    }, 0));
+  }
+
+  /** Chromium says "focusout" when a focused control goes; the HTML standard has browsers say nothing, so the dialog is watched too. */
   function watch(trap) {
     if (typeof MutationObserver === "undefined") return;
-    let waiting = false;
-    trap.watcher = new MutationObserver(() => {
-      if (waiting) return;
-      waiting = true;
-      requestAnimationFrame(() => setTimeout(() => {
-        waiting = false;
-        if (stack.length && top() === trap && focusIsLost()) focusContainer(trap.container);
-      }, 0));
-    });
+    trap.watcher = new MutationObserver(() => keepFocus(trap));
     trap.watcher.observe(trap.container, { childList: true, subtree: true, attributes: true, attributeFilter: ["hidden", "disabled", "class", "style", "open"] });
+  }
+
+  /** Focus leaving for nowhere: a press on the page behind the dialog, which moves focus without a focusin. */
+  function onFocusOut(e) {
+    if (e.relatedTarget) return;
+    const trap = top();
+    if (trap) keepFocus(trap);
   }
 
   function onKeydown(e) {
@@ -232,6 +241,7 @@
     if (bound) return;
     document.addEventListener("keydown", onKeydown, true);
     document.addEventListener("focusin", onFocusIn, true);
+    document.addEventListener("focusout", onFocusOut, true);
     bound = true;
   }
 
@@ -239,6 +249,7 @@
     if (!bound) return;
     document.removeEventListener("keydown", onKeydown, true);
     document.removeEventListener("focusin", onFocusIn, true);
+    document.removeEventListener("focusout", onFocusOut, true);
     bound = false;
   }
 

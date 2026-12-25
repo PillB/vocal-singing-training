@@ -3,7 +3,7 @@
  * The random explorer: visits the app like people who press things in no
  * sensible order, and stops at the first broken promise (qa/explore/oracles.mjs).
  *
- *   node qa/explore/run.mjs [--seeds 1..200] [--steps 40] [--workers 3] [--out report.json]
+ *   node qa/explore/run.mjs [--seeds 1..200] [--steps 40] [--workers 3] [--out report.json] [--shots DIR]
  *   node qa/explore/run.mjs --replay report.json [--signature "<text>"]   # shrink and print the steps
  *   node qa/explore/run.mjs --self-test                                   # every oracle against its planted defect
  *
@@ -76,8 +76,10 @@ async function pool(list, workers, job) {
 async function explore(browser, base, args) {
   const seeds = seedsOf(args.seeds);
   const t0 = Date.now();
+  let done = 0;
   const visits = await pool(seeds, Number(args.workers), async (seed) => {
-    const v = await visit(browser, seed, { base, steps: Number(args.steps) });
+    const v = await visit(browser, seed, { base, steps: Number(args.steps), shots: args.shots });
+    if (++done % 25 === 0) console.log(`${done} of ${seeds.length} visits, ${Math.round((Date.now() - t0) / 1000)} s`);
     for (const a of v.alarms) console.log(`seed ${seed}, step ${a.step + 1}: ${a.oracle}: ${a.message}`);
     return v;
   });
@@ -96,7 +98,7 @@ async function replay(browser, base, args) {
   const rows = report.distinct.filter((r) => !args.signature || r.signature.includes(args.signature));
   for (const row of rows) {
     const v = report.failing.find((f) => f.seed === row.seeds[0]);
-    const again = await visit(browser, v.seed, { base, script: v.log });
+    const again = await visit(browser, v.seed, { base, script: v.log, shots: args.shots });
     console.log(`\n${row.example}\n  seed ${v.seed}: ${JSON.stringify(v.visitor)}`);
     if (!again.alarms.some((a) => a.signature === row.signature)) {
       console.log(`  did not come back on replay (${again.alarms[0]?.message || "no alarm"}): timing, or the network`);
@@ -124,7 +126,7 @@ async function selfTest(browser, base) {
 }
 
 async function main() {
-  const { values: args } = parseArgs({ options: { seeds: { type: "string", default: "1..40" }, steps: { type: "string", default: "40" }, workers: { type: "string", default: "3" }, out: { type: "string" }, replay: { type: "string" }, signature: { type: "string" }, "self-test": { type: "boolean" } } });
+  const { values: args } = parseArgs({ options: { seeds: { type: "string", default: "1..40" }, steps: { type: "string", default: "40" }, workers: { type: "string", default: "3" }, out: { type: "string" }, replay: { type: "string" }, signature: { type: "string" }, shots: { type: "string" }, "self-test": { type: "boolean" } } });
   const server = await serve();
   const browser = await chromium.launch({ args: ["--autoplay-policy=no-user-gesture-required"] });
   try {
